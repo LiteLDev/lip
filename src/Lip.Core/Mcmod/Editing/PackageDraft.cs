@@ -313,7 +313,11 @@ public sealed class DependencyDraft {
 /// An asset of an entry.
 public sealed class AssetDraft {
   /// The types of assets, in the order of protocol/lip.toml.md.
-  public static readonly string[] Types = ["self", "zip", "mcmod"];
+  public static readonly string[] Types = ["self", "zip", "mcmod", "mcpack", "mcaddon", "mcworld"];
+
+  /// Whether an asset of the type may have place: "self" and "zip".
+  public static bool AllowsPlace(string type) => type is not ("mcmod" or "mcpack" or "mcaddon"
+      or "mcworld");
 
   public string Type { get; set; } = "self";
   public List<string> Urls { get; set; } = [];
@@ -369,7 +373,7 @@ public sealed class AssetDraft {
       place.Add((JsonNode)value);
     }
 
-    if (place.Count > 0 || result["place"] is JsonArray { Count: 0 } && Type != "mcmod") {
+    if (place.Count > 0 || result["place"] is JsonArray { Count: 0 } && AllowsPlace(Type)) {
       if (!JsonNode.DeepEquals(result["place"], place)) {
         result["place"] = place;
       }

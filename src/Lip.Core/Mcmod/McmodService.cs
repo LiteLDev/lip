@@ -1261,6 +1261,16 @@ public partial class McmodService(
         }
       }
 
+      // Activating packs, after every package of the operation (protocol/lip-workspace.md,
+      // "Carrying out an operation" step 7).
+      await new PackActivation(_fs).Apply(
+          workspace.Root,
+          paths,
+          [.. plans.Select(p => p.Plan).Where(installs.Contains)],
+          [.. plans.Select(p => p.Plan).Where(p => !installs.Contains(p))],
+          transaction,
+          options.CancellationToken);
+
       final = final with {
         Packages = [
           .. final.Packages.Select(

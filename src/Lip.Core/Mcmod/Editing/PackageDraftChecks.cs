@@ -51,16 +51,16 @@ public enum DraftProblemKind {
   /// The range is not a range; Detail is Semver's reason.
   NotRange,
 
-  /// The type of an asset is not "self", "zip" or "mcmod".
+  /// The type of an asset is not one of AssetDraft.Types.
   NotAssetType,
 
-  /// An asset of type "zip" or "mcmod" has no URL.
+  /// An asset of a type other than "self" has no URL.
   UrlsRequired,
 
   /// A URL does not start with "https://".
   NotHttpsUrl,
 
-  /// An asset of type "mcmod" has place.
+  /// An asset of a type other than "self" and "zip" has place.
   PlaceNotAllowed,
 
   /// The entry has another asset of type "mcmod".
@@ -214,7 +214,8 @@ public static partial class PackageDraftChecks {
 
   /// The URLs of an asset as a whole: whether it has one when it needs one.
   public static DraftProblem? Urls(AssetDraft asset) =>
-      asset.Type is "zip" or "mcmod" && !asset.Urls.Any(url => url.Length > 0)
+      asset.Type != "self" && AssetDraft.Types.Contains(asset.Type)
+          && !asset.Urls.Any(url => url.Length > 0)
           ? new DraftProblem(DraftProblemKind.UrlsRequired)
           : null;
 
@@ -231,7 +232,7 @@ public static partial class PackageDraftChecks {
 
   /// Place in an asset of its type.
   public static DraftProblem? PlaceAllowed(AssetDraft asset) =>
-      asset.Type == "mcmod" && asset.Place.Count > 0
+      !AssetDraft.AllowsPlace(asset.Type) && asset.Place.Count > 0
           ? new DraftProblem(DraftProblemKind.PlaceNotAllowed)
           : null;
 

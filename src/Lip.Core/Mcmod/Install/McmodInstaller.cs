@@ -45,7 +45,9 @@ public class AmbiguousPathException(string path, IReadOnlyList<string> names)
 /// mounted at its index; "self" and "zip" assets carry out their placements, "mcmod" assets are
 /// written whole into the mod directory. The mod directory is named by the mod
 /// name, the "name" of the manifest.json of the mcmod asset (Candidate.GetModManifest); lip
-/// writes that manifest.json as it is, like any other file.
+/// writes that manifest.json as it is, like any other file. "mcpack", "mcaddon" and "mcworld"
+/// assets write the packs and the world they hold (BedrockContent); the files of a world are
+/// owned by no package.
 ///
 /// Ownership: a file is owned by a package when the package wrote it. A file that exists when it
 /// would be written and matches preserve is kept and not written, so it is not owned by the
@@ -112,7 +114,8 @@ public partial class McmodInstaller(
     }
 
     MountSource source = new(mounts);
-    List<PlannedWrite> plan = await Plan(candidate, source, root, context, view, paths);
+    (List<PlannedWrite> plan, List<BedrockPack> packs, List<string> worlds) =
+        await Plan(candidate, source, root, context, view, paths);
     foreach (PlannedWrite write in plan) {
       view.AddFile(write.FullPath);
     }
@@ -158,13 +161,16 @@ public partial class McmodInstaller(
         && package.Variant == BedrockServer.LinuxVariant;
     steps.AddRange(plan.Select(w => new WriteStep(
         w.Target, w.FullPath, w.Source, w.SourceKey, entry.PreserveFiles, w.Keep,
-        linuxServer && paths.AreEqual(w.Target, BedrockServer.LinuxExecutable))));
+        linuxServer && paths.AreEqual(w.Target, BedrockServer.LinuxExecutable), w.Owned)));
     if (entry.Hooks.PostInstall.Count > 0) {
       steps.Add(new ScriptStep(
           "post_install", entry.Hooks.PostInstall, context.Environment.Platform));
     }
 
-    return new PackagePlan(name, root, OwnedFiles(plan), steps, paths);
+    return new PackagePlan(name, root, OwnedFiles(plan), steps, paths) {
+      Packs = packs,
+      Worlds = worlds,
+    };
   }
 
   /// Plans uninstalling the package from the workspace as the view shows it, and adds the
@@ -283,7 +289,12 @@ public partial class McmodInstaller(
 
     RunTrace.Write("install", $"{package.Identity}: {files.Count} files and"
         + $" {steps.OfType<DeleteDirectoryStep>().Count()} directories to delete");
-    return new PackagePlan(package.Identity, root, [], steps, paths);
+    return new PackagePlan(package.Identity, root, [], steps, paths) {
+      // The packs to deactivate (protocol/lip-workspace.md, "Bedrock content").
+      Packs = entry.Assets.Any(a => a.Type is AssetType.Mcpack or AssetType.Mcaddon)
+          ? BedrockContent.OwnedPacks(package.Files.Select(NormalizeRelative), paths)
+          : [],
+    };
   }
 
   /// Runs the steps of a plan, making every file change through the transaction, and returns the
@@ -330,7 +341,7 @@ public partial class McmodInstaller(
                   + $" {LockStore.LipDirectory}, which is reserved for lip. Report this to the"
                   + " author of the package.");
             }
-            if (owners.OwnerOf(target) is string owner
+            if (write.Owned && owners.OwnerOf(target) is string owner
                 && !PackageNames.AreEqual(owner, plan.Name)) {
               throw new McmodInstallException(
                   $"Cannot install {plan.Name}: it writes '{target}', which belongs to {owner}."
@@ -352,6 +363,11 @@ public partial class McmodInstaller(
             catch (Exception ex) when (ex is not OperationCanceledException) {
               throw new McmodInstallException(
                   $"Cannot install {plan.Name}: lip cannot write '{target}'.", ex);
+            }
+
+            // The files of a world are owned by no package.
+            if (!write.Owned) {
+              break;
             }
 
             owners.Add(target, plan.Name);
@@ -553,7 +569,7 @@ public partial class McmodInstaller(
     }
 
     EntryAsset asset = entry.Assets[i];
-    string type = asset.Type.ToString().ToLowerInvariant();
+    string type = asset.Type.ToToml();
     return asset.Type == AssetType.Self || asset.Urls.Count == 0
         ? $"type \"{type}\", the archive of the package itself"
         : $"type \"{type}\", from {string.Join(" or ", asset.Urls)}";
@@ -564,7 +580,8 @@ public partial class McmodInstaller(
 
   /// Plans the writes of step 2 of installing a package (protocol/lip-workspace.md, "Installing and
   /// uninstalling").
-  private async Task<List<PlannedWrite>> Plan(
+  private async Task<(List<PlannedWrite> Writes, List<BedrockPack> Packs, List<string> Worlds)>
+      Plan(
       Candidate candidate,
       MountSource source,
       string root,
@@ -584,8 +601,9 @@ public partial class McmodInstaller(
 
     // Target (workspace-relative) -> source and key. Later writes of the same target win.
     List<string> order = [];
-    Dictionary<string, (string Target, ISource Source, string Key)> targets = new(paths.Comparer);
-    void Add(string target, ISource from, string key) {
+    Dictionary<string, (string Target, ISource Source, string Key, bool Owned)> targets =
+        new(paths.Comparer);
+    void Add(string target, ISource from, string key, bool owned = true) {
       // "a/./b" is "a/b". Windows drops trailing dots and spaces, which would alias another
       // path, e.g. one in .lip or owned by another package, and takes ':' for an alternate data
       // stream; so does Wine for a Windows platform.
@@ -617,7 +635,14 @@ public partial class McmodInstaller(
       if (!targets.ContainsKey(target)) {
         order.Add(target);
       }
-      targets[target] = (target, from, key);
+      targets[target] = (target, from, key, owned);
+    }
+
+    List<BedrockPack> packs = [];
+    List<string> worlds = [];
+    bool WorldExists(string directory) {
+      string full = ToFullPath(root, LongName(root, directory, paths) ?? directory);
+      return view.DirectoryExists(full) || view.FileExists(full);
     }
 
     // Step 2.
@@ -649,6 +674,23 @@ public partial class McmodInstaller(
         continue;
       }
 
+      // Bedrock content (protocol/lip-workspace.md, "Bedrock content").
+      if (asset.Type.IsBedrockContent()) {
+        BedrockPlan bedrock = await BedrockContent.Plan(
+            label, i, asset, new BedrockContent.AssetFiles(source, files), WorldExists);
+        foreach (BedrockWrite write in bedrock.Writes) {
+          Add(write.Target, write.Source, write.Key, write.Owned);
+        }
+
+        foreach (BedrockPack pack in bedrock.Packs) {
+          packs.RemoveAll(p => p.Id == pack.Id);
+          packs.Add(pack);
+        }
+
+        worlds.AddRange(bedrock.Worlds.Where(w => !worlds.Contains(w, paths.Comparer)));
+        continue;
+      }
+
       foreach (EntryPlacement placement in asset.Placements) {
         PlanPlacement(label, i, placement, files, (target, key) => Add(target, source, key));
       }
@@ -663,7 +705,7 @@ public partial class McmodInstaller(
     }
 
     List<string> conflicts = [.. order
-        .Where(owners.ContainsKey)
+        .Where(t => targets[t].Owned && owners.ContainsKey(t))
         .Select(t => $"{t} (owned by {owners[t]})")];
     if (conflicts.Count > 0) {
       RunTrace.Write("install", $"{label}: conflicts with installed packages: "
@@ -677,7 +719,7 @@ public partial class McmodInstaller(
     List<PlannedWrite> plan = [];
     HashSet<string> checkedDirectories = new(paths.Comparer);
     foreach (string normalized in order) {
-      (string target, ISource from, string key) = targets[normalized];
+      (string target, ISource from, string key, bool owned) = targets[normalized];
       string full = ToFullPath(root, target);
       if (!IsInside(root, full)) {
         throw new McmodInstallException(
@@ -702,9 +744,10 @@ public partial class McmodInstaller(
 
       plan.Add(new PlannedWrite(
           target, from, key, full,
-          MatchesAny(entry.PreserveFiles, target, paths) && view.FileExists(full)));
+          MatchesAny(entry.PreserveFiles, target, paths) && view.FileExists(full),
+          owned));
     }
-    return plan;
+    return (plan, packs, worlds);
   }
 
   /// Plans the writes of one placement of a "self" or "zip" asset (protocol/lip-workspace.md,
@@ -763,7 +806,7 @@ public partial class McmodInstaller(
   }
 
   private static List<string> OwnedFiles(List<PlannedWrite> plan) =>
-      [.. plan.Where(w => !w.Keep).Select(w => w.Target)];
+      [.. plan.Where(w => !w.Keep && w.Owned).Select(w => w.Target)];
 
   private async Task RunScripts(
       string name,
@@ -1115,5 +1158,6 @@ public partial class McmodInstaller(
       ISource Source,
       string SourceKey,
       string FullPath,
-      bool Keep);
+      bool Keep,
+      bool Owned = true);
 }

@@ -674,6 +674,12 @@ public class PackageFileParserTests {
   [InlineData(
       """{ "type": "mcmod", "urls": [ "https://a.example/x.mcmod" ], "place": [] }""",
       ".place")]
+  [InlineData("""{ "type": "mcpack" }""", ".urls")]
+  [InlineData("""{ "type": "mcaddon", "urls": [] }""", ".urls")]
+  [InlineData(
+      """{ "type": "mcworld", "urls": [ "https://a.example/x.mcworld" ], "place": [] }""",
+      ".place")]
+  [InlineData("""{ "type": "MCPACK", "urls": [ "https://a.example/x.mcpack" ] }""", ".type")]
   [InlineData("""{ "type": "self", "place": {} }""", ".place")]
   [InlineData("\"self\"", "")]
   public void Parse_InvalidAsset_Throws(string asset, string member) {
@@ -776,6 +782,31 @@ public class PackageFileParserTests {
     // Assert
     Assert.Empty(entry.PreserveFiles);
     Assert.Empty(entry.RemoveFiles);
+  }
+
+  [Fact]
+  public void Parse_BedrockContentAssets_AreAcceptedSeveralTimes() {
+    // Arrange
+    JsonObject document = WithMembers("""
+        "assets": [
+          { "type": "mcpack", "urls": [ "https://a.example/a.mcpack" ] },
+          { "type": "mcpack", "urls": [ "https://a.example/b.mcpack" ] },
+          { "type": "mcaddon", "urls": [ "https://a.example/c.mcaddon" ] },
+          { "type": "mcworld", "urls": [ "https://a.example/d.mcworld" ] },
+          { "type": "mcmod", "urls": [ "https://a.example/e.mcmod" ] }
+        ]
+        """);
+
+    // Act
+    IReadOnlyList<EntryAsset> assets = ParseEntry(document).Assets;
+
+    // Assert
+    Assert.Equal(
+        [AssetType.Mcpack, AssetType.Mcpack, AssetType.Mcaddon, AssetType.Mcworld,
+            AssetType.Mcmod],
+        assets.Select(a => a.Type));
+    Assert.Equal(["https://a.example/d.mcworld"], assets[3].Urls);
+    Assert.All(assets, a => Assert.Empty(a.Placements));
   }
 
   [Fact]

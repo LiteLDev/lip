@@ -15,6 +15,13 @@ public sealed record PackagePlan(
     IReadOnlyList<string> OwnedFiles,
     IReadOnlyList<PlannedStep> Steps,
     WorkspacePaths Paths) {
+  /// For an install, the packs its Bedrock content assets write; for an uninstall, the packs of
+  /// the package (protocol/lip-workspace.md, "Bedrock content").
+  public IReadOnlyList<BedrockPack> Packs { get; init; } = [];
+
+  /// For an install, the world directories of its "mcworld" assets (workspace-relative).
+  public IReadOnlyList<string> Worlds { get; init; } = [];
+
   /// The absolute paths the plan writes.
   public IEnumerable<string> WrittenPaths =>
       Steps.OfType<WriteStep>().Select(s => s.FullPath);
@@ -47,7 +54,9 @@ public sealed record ScriptStep(string Stage, IReadOnlyList<string> Commands, st
 /// Preserve: the globs of preserve of the package; a file there when the step runs that matches
 /// one is kept instead. PlannedKeep: whether the file is kept with the workspace as planned,
 /// i.e. unless hook commands change it. Executable: whether the file written gets the mode 0755
-/// when lip does not run on Windows (protocol/lip-package.md, "The server").
+/// when lip does not run on Windows (protocol/lip-package.md, "The server"). Owned: whether the
+/// package owns the file it writes; the files of a world are owned by no package
+/// (protocol/lip-workspace.md, "Bedrock content").
 public sealed record WriteStep(
     string Target,
     string FullPath,
@@ -55,7 +64,8 @@ public sealed record WriteStep(
     string Key,
     IReadOnlyList<PathGlob> Preserve,
     bool PlannedKeep = false,
-    bool Executable = false) : PlannedStep;
+    bool Executable = false,
+    bool Owned = true) : PlannedStep;
 
 /// Deletes a file, if it still exists then.
 public sealed record DeleteFileStep(string FullPath) : PlannedStep;

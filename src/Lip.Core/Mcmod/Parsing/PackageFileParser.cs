@@ -275,13 +275,25 @@ public static partial class PackageFileParser {
             ReadRequired(element, "urls", path, ReadUrls),
             ReadOptional(element, "place", path, ReadPlacements) ?? []);
       case "mcmod":
+      case "mcpack":
+      case "mcaddon":
+      case "mcworld":
         if (element.TryGetProperty("place", out _)) {
-          throw Invalid($"{path}.place", "is not allowed for an asset of type \"mcmod\"");
+          throw Invalid($"{path}.place", $"is not allowed for an asset of type \"{type}\"");
         }
 
-        return new EntryAsset(AssetType.Mcmod, ReadRequired(element, "urls", path, ReadUrls), []);
+        return new EntryAsset(
+            type switch {
+              "mcmod" => AssetType.Mcmod,
+              "mcpack" => AssetType.Mcpack,
+              "mcaddon" => AssetType.Mcaddon,
+              _ => AssetType.Mcworld,
+            },
+            ReadRequired(element, "urls", path, ReadUrls),
+            []);
       default:
-        throw Invalid($"{path}.type", "must be \"self\", \"zip\" or \"mcmod\"");
+        throw Invalid($"{path}.type",
+            "must be \"self\", \"zip\", \"mcmod\", \"mcpack\", \"mcaddon\" or \"mcworld\"");
     }
   }
 

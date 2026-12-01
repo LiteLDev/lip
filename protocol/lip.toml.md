@@ -43,7 +43,7 @@ An entry:
 | `side` | required | A string: a side. |
 | `platform` | required | A string: a platform. |
 | `deps` | optional | A table of strings. Each key is `<package id>` or `<package id>#<variant>`, the variant other than `""`, and each value is a range. |
-| `assets` | optional | An array of assets. At most one has the `type` `"mcmod"`. |
+| `assets` | optional | An array of assets. At most one has the `type` `"mcmod"`; any number have the `type` `"mcpack"`, `"mcaddon"` or `"mcworld"`. |
 | `preserve` | optional | An array of globs. |
 | `purge` | optional | An array of globs. |
 | `hooks` | optional | A table with the optional keys `pre_install`, `post_install`, `pre_uninstall` and `post_uninstall`, each an array of strings. |
@@ -59,6 +59,9 @@ An asset is a table whose `type` is one of:
 | `"self"` | ignored | optional | The archive of the package file itself. |
 | `"zip"` | required | optional | A ZIP archive downloaded from `urls`. |
 | `"mcmod"` | required | not allowed | A ZIP archive downloaded from `urls`, with a LeviLamina `manifest.json` at its root, written whole into `mods/<the name in that manifest.json>/`. |
+| `"mcpack"` | required | not allowed | A ZIP archive downloaded from `urls` holding one Bedrock pack, written into the pack directories its modules name ([lip-workspace(7), "Bedrock content"](lip-workspace.md#bedrock-content)). |
+| `"mcaddon"` | required | not allowed | A ZIP archive downloaded from `urls` holding Bedrock packs, as `.mcpack` files or as directories, each written as an `"mcpack"` asset is. |
+| `"mcworld"` | required | not allowed | A ZIP archive downloaded from `urls` holding a Bedrock world, written into `worlds/` unless a world of its name is there. |
 
 - `urls`: An array of one or more strings: HTTPS URLs of the same file, tried in order.
 - `place`: An array of tables, each with the required keys `src` and `dest`.

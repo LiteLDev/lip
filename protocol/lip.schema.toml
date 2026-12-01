@@ -86,6 +86,27 @@ properties.type = { const = "mcmod" }
 properties.urls = { "$ref" = "#/definitions/urls" }
 not = { required = ["place"] }
 
+[[properties.variants.additionalProperties.items.properties.assets.items.oneOf]]
+description = "A ZIP archive downloaded from urls holding one Bedrock pack, written into the pack directories its modules name."
+required = ["type", "urls"]
+properties.type = { const = "mcpack" }
+properties.urls = { "$ref" = "#/definitions/urls" }
+not = { required = ["place"] }
+
+[[properties.variants.additionalProperties.items.properties.assets.items.oneOf]]
+description = "A ZIP archive downloaded from urls holding Bedrock packs, as .mcpack files or as directories, each written as an mcpack asset is."
+required = ["type", "urls"]
+properties.type = { const = "mcaddon" }
+properties.urls = { "$ref" = "#/definitions/urls" }
+not = { required = ["place"] }
+
+[[properties.variants.additionalProperties.items.properties.assets.items.oneOf]]
+description = "A ZIP archive downloaded from urls holding a Bedrock world, written into worlds/ unless a world of its name is there."
+required = ["type", "urls"]
+properties.type = { const = "mcworld" }
+properties.urls = { "$ref" = "#/definitions/urls" }
+not = { required = ["place"] }
+
 [properties.variants.additionalProperties.items.properties.preserve]
 "$ref" = "#/definitions/globs"
 

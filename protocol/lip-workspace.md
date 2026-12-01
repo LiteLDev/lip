@@ -100,6 +100,7 @@ A package **owns** every file it writes to the workspace by the steps below. The
      - Glob form: every file whose path matches the glob `src` is written into `dest`, at its path relative to the leading segments of `src` containing none of `*`, `?` and `[`. A glob matching no file writes nothing.
      - The package file of P is never written.
    - `"mcmod"`: every file of the archive of the asset is written into the mod directory, at its path in the archive.
+   - `"mcpack"`, `"mcaddon"` and `"mcworld"`: the files that "Bedrock content" names are written.
 
    When two members of `place` or two assets write the same path, the later one wins.
 3. Run `hooks.post_install`.
@@ -113,6 +114,8 @@ When a file is written to the workspace:
 
 The globs of `preserve` and `purge` are matched against paths relative to the workspace.
 
+A file of an `"mcworld"` asset is not owned by P ("Bedrock content").
+
 **Uninstalling** a package P is, in order:
 
 1. Run `hooks.pre_uninstall`.
@@ -123,6 +126,31 @@ The globs of `preserve` and `purge` are matched against paths relative to the wo
 Each directory that steps 2 and 3 left empty, except `mods`, is deleted when the operation completes, if it is empty then ([journal(5), "Recovery"](journal.md#recovery)).
 
 **Updating** a package uninstalls the old package, then installs the new one.
+
+### Bedrock content
+
+A **pack** is a directory of an archive that has a file `manifest.json`, a [JSON] object, optionally with `//` and `/* */` comments and trailing commas, whose `header.uuid` is a string in the 8-4-4-4-12 hexadecimal form of a UUID and whose `header.version` is present. Its **pack id** is that `header.uuid` with `A`–`F` replaced by `a`–`f`. Its **kinds** are, for each member of its `modules` array whose `type` is:
+
+| `type` | Kind | Pack directory |
+|---|---|---|
+| `"resources"` | resource pack | `resource_packs/<pack id>/` |
+| `"data"`, `"script"` or `"javascript"` | behavior pack | `behavior_packs/<pack id>/` |
+
+Other module types, such as `"skin_pack"`, name no kind. Writing a pack writes every file below its directory into each of its pack directories, at its path relative to the directory of the pack, and the package owns these files.
+
+- `"mcpack"`: the pack is the directory, among those of the archive that have a `manifest.json`, with the fewest segments; of several, the first in ordinal order of their paths. It is written. When the archive has no `manifest.json`, or that one is not a pack, it is a failure.
+- `"mcaddon"`: every file of the archive whose name ends with `.mcpack`, compared ASCII case-insensitively, is a ZIP archive written as the archive of an `"mcpack"` asset is; it is a failure when it is not a ZIP archive or has no pack. Every other directory of the archive that has a `manifest.json` that is a pack, and that is not the root and not below another such directory, is a pack, and is written. When the archive has no pack, it is a failure.
+- `"mcworld"`: the **world** is the directory of the archive, among those that have a file `level.dat`, with the fewest segments; of several, the first in ordinal order of their paths. Without one, it is a failure. Its **world name** is the first line of its `levelname.txt`, without leading and trailing white space, with each character that is `/`, `\`, `:`, `*`, `?`, `"`, `<`, `>`, `|` or a control character replaced by `_`, and without trailing `.` and spaces; when that is empty or the file is missing, the last segment of the path of the first of `urls`, without its extension; when that is empty too, `world`. Its **world directory** is `worlds/<world name>/`. When the world directory exists in the workspace, nothing is written. Otherwise every file below the world is written into the world directory, at its path relative to the world. These files are not owned by the package: no package owns them, uninstalling never deletes them, and writing one is not a failure because another package owns it.
+
+The **packs of a package** P are, when its entry has an asset of the type `"mcpack"` or `"mcaddon"`, the pack ids `x` for which P owns `behavior_packs/x/manifest.json` (its behavior packs) or `resource_packs/x/manifest.json` (its resource packs).
+
+**Activating packs** makes the packs that an operation installs active in worlds of the workspace. It is done once per operation, after every package of it has been uninstalled and installed and before the state file is written, as changes of the operation:
+
+1. The **target worlds** are the world directory `worlds/<level name>/`, where the level name is the value of the property `level-name` of the file `server.properties` at the workspace root, without leading and trailing white space, or `Bedrock level` when that file, that property or its value is missing or empty; together with the world directory of each `"mcworld"` asset of each package the operation installs.
+2. For each target world and each of `world_behavior_packs.json` (behavior packs) and `world_resource_packs.json` (resource packs) in it, the **pack list** is the JSON array that file holds, read as `manifest.json` is, or an empty array when the file is missing. A file that is not a JSON array is a failure, and the operation is undone ("Atomicity" rule 2).
+3. From each pack list, each member that is an object whose `pack_id` is a string equal, ASCII case-insensitively, to a pack of the same kind of a package that the operation uninstalls and does not install again, is removed.
+4. For each package that the operation installs, in installation order, and each of its packs of that kind, in ordinal order of pack id: when a member of the pack list is an object whose `pack_id` equals the pack id ASCII case-insensitively, its `version` becomes the `header.version` of the pack's `manifest.json`; otherwise `{"pack_id": <pack id>, "version": <that header.version>}` is appended.
+5. A pack list that differs from the one of step 2 is written to its file, creating the target world when it is missing. No package owns these files.
 
 ### Operations
 
@@ -144,7 +172,7 @@ Installing a package again from the state file installs it with the package file
 
 An operation succeeds or fails as a whole.
 
-1. **Early failures change nothing.** When an operation fails for a reason that does not depend on changing the workspace ("Valid states", an archive or asset that cannot be obtained, a missing `src`, a file owned by another package, a mod name that cannot be read, a `mods` that is a link, a system dependency that cannot be installed), no hook command of it runs, no change is made, and the state file does not change. Each step is checked against the workspace as the steps before it leave it.
+1. **Early failures change nothing.** When an operation fails for a reason that does not depend on changing the workspace ("Valid states", an archive or asset that cannot be obtained, a missing `src`, an asset that is not Bedrock content as "Bedrock content" requires, a file owned by another package, a mod name that cannot be read, a `mods` that is a link, a system dependency that cannot be installed), no hook command of it runs, no change is made, and the state file does not change. Each step is checked against the workspace as the steps before it leave it.
 2. **Later failures are undone.** When a step fails while the workspace is being changed (a file cannot be written or deleted, a hook command fails, the operation is cancelled), every change the operation made is undone ([journal(5), "Recovery"](journal.md#recovery)). The state file does not change.
 3. **Hook commands are not undone.** Hook commands that already ran are neither run again nor reversed. They should be safe to run again, and should not assume that the files of the operation stay in place.
 4. The paths that uninstallation steps 2 and 3 delete are those that match when the step is carried out, including paths that hook commands of the operation created.
@@ -197,7 +225,7 @@ An operation does, in order:
 4. When the operation makes no change and runs no hook command, write the new state file to `.lip/state.json.tmp`, rename it to `.lip/state.json`, and go to step 11.
 5. When the operation runs a hook command and the platform of its environment is a Windows platform, prepare the system ("System dependencies"). A failure here is an early failure ("Atomicity", rule 1).
 6. Create `.lip/journal` with a `"Begin"` record. A journal that already exists is never overwritten.
-7. Make the changes and run the hook commands ("Environment and layout", "Installing and uninstalling"), each change after its record. When a step fails or the operation is cancelled, undo the operation ([journal(5), "Recovery"](journal.md#recovery)) and fail.
+7. Make the changes and run the hook commands ("Environment and layout", "Installing and uninstalling"), then activate packs ("Bedrock content"), each change after its record. When a step fails or the operation is cancelled, undo the operation ([journal(5), "Recovery"](journal.md#recovery)) and fail.
 8. Write the new state file to `.lip/state.json.tmp`.
 9. Append a `"Commit"` record to the journal, and flush it to the operating system.
 10. Rename `.lip/state.json.tmp` to `.lip/state.json`, then complete the operation ([journal(5), "Recovery"](journal.md#recovery)).
@@ -213,6 +241,7 @@ When step 10 fails to rename the file, the implementation replaces the journal b
 [config.toml(5)]: config.toml.md
 [state.json(5)]: state.json.md
 [journal(5)]: journal.md
+[JSON]: https://www.rfc-editor.org/rfc/rfc8259
 [CreateFileW]: https://learn.microsoft.com/windows/win32/api/fileapi/nf-fileapi-createfilew
 [flock(2)]: https://man7.org/linux/man-pages/man2/flock.2.html
 [Wine]: https://www.winehq.org/
