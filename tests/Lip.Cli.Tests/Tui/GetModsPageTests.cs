@@ -1220,11 +1220,12 @@ public sealed class GetModsPageTests {
     await tui.WaitFor(GetModsText.ClearFilters);
     tui.Press(ConsoleKey.DownArrow);
     tui.Press(ConsoleKey.Enter);
-    tui.Press(ConsoleKey.DownArrow, 2);
+    // The featured tags in Modrinth's order: economy, then management.
+    tui.Press(ConsoleKey.DownArrow);
     tui.Press(ConsoleKey.Spacebar);
     await tui.WaitFor($"[+] {ModDetailsText.Tag("economy", "Economy")}");
     tui.Snapshot("getmods-filters");
-    tui.Press(ConsoleKey.UpArrow);
+    tui.Press(ConsoleKey.DownArrow);
     tui.Press(ConsoleKey.Spacebar, 2);
     await tui.WaitFor($"[-] {ModDetailsText.Tag("management", "Management")}");
     tui.Snapshot("getmods-filters-excluded");
