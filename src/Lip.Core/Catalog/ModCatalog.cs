@@ -684,25 +684,37 @@ public sealed record CatalogNames(Func<string, string> Tag, Func<string, string>
 
 /// Searching, filtering and ordering the mods of the catalogue, as levimc.org/mods does.
 public static class CatalogQuery {
-  /// The featured tags of levimc.org/mods, in its order, with the tags that count as each.
+  /// The featured tags of levimc.org/mods, in its order, with the tags that count as each:
+  /// Modrinth's mod categories, with its ids and in its order
+  /// (https://api.modrinth.com/v2/tag/category, project_type "mod"). The aliases are tags mods
+  /// already use, the former featured tags (visual, teleport, anticheat, bugfix, protocol) among
+  /// them, so that older manifests still group.
   public static IReadOnlyList<FeaturedTag> FeaturedTags { get; } = [
-    new("library", "Library / API",
+    new("adventure", "Adventure", []),
+    new("cursed", "Cursed", []),
+    new("decoration", "Decoration", []),
+    new("economy", "Economy", ["money"]),
+    new("equipment", "Equipment", []),
+    new("food", "Food", []),
+    new("game-mechanics", "Game mechanics", ["gameplay", "vanilla-plus", "achievement"]),
+    new("library", "Library",
         ["api", "modapi", "nativeapi", "event", "export", "form", "pland:library"]),
+    new("magic", "Magic", []),
+    new("management", "Management",
+        ["backup", "ban", "whitelist", "login", "command", "land", "checkbag", "anticheat",
+          "antixray"]),
+    new("minigame", "Minigame", []),
+    new("mobs", "Mobs", []),
+    new("optimization", "Optimization", ["performance", "cleaner"]),
+    new("social", "Social", ["chat"]),
+    new("storage", "Storage", []),
+    new("technology", "Technology", ["redstone", "piston", "automation"]),
+    new("transportation", "Transportation", ["teleport", "tp", "waystones"]),
     new("utility", "Utility",
         ["tools", "essential", "inventory", "waila", "info-display", "tooltip", "recipe-viewer",
-          "item-list"]),
-    new("management", "Server management",
-        ["backup", "ban", "whitelist", "login", "command", "land", "checkbag"]),
-    new("game-mechanics", "Game mechanics", ["gameplay", "vanilla-plus", "achievement"]),
-    new("adventure", "Content & adventure", ["worldgen", "terrain", "biome"]),
-    new("visual", "Visual & HUD", ["hud", "sidebar", "shader", "replay", "recording"]),
-    new("economy", "Economy", ["money"]),
-    new("teleport", "Teleport", ["tp", "waystones"]),
-    new("anticheat", "Anti-cheat", ["antixray"]),
-    new("optimization", "Optimization", ["performance", "cleaner"]),
-    new("bugfix", "Bug fixes", ["fix"]),
-    new("technology", "Technical & redstone", ["redstone", "piston", "automation"]),
-    new("protocol", "Protocol & multi-version", ["multiversion"]),
+          "item-list", "visual", "hud", "sidebar", "shader", "replay", "recording", "bugfix",
+          "fix", "protocol", "multiversion"]),
+    new("worldgen", "World generation", ["terrain", "biome"]),
   ];
 
   private static readonly Dictionary<string, FeaturedTag> _featured = FeaturedTags

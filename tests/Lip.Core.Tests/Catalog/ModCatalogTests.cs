@@ -162,7 +162,7 @@ public class ModCatalogTests {
     Assert.Equal(["library", "economy"], CatalogQuery.DisplayTags(index.Mods[0]));
     // "land" counts as the featured tag "management"; "server" says what the side does.
     Assert.Equal(["management", "pland"], CatalogQuery.DisplayTags(index.Mods[1]));
-    Assert.Equal("Server management", CatalogQuery.Label("management"));
+    Assert.Equal("Management", CatalogQuery.Label("management"));
     Assert.Equal("pland", CatalogQuery.Label("pland"));
   }
 
@@ -171,7 +171,7 @@ public class ModCatalogTests {
   [InlineData("library,economy", "", "", "LegacyMoney")]
   [InlineData("library,management", "", "", "")]
   [InlineData("", "economy", "", "PLand,Arke")]
-  [InlineData("", "economy,visual", "", "PLand")]
+  [InlineData("", "economy,utility", "", "PLand")]
   [InlineData("library", "economy", "", "")]
   [InlineData("", "", "1.26.51", "LegacyMoney")]
   [InlineData("", "", "1.21.0,1.26.60", "LegacyMoney")]
@@ -534,7 +534,7 @@ public class ModCatalogTests {
   private static readonly CatalogNames _chinese = new(
       tag => tag switch {
         "economy" => "经济",
-        "visual" => "视觉与 HUD",
+        "utility" => "实用",
         _ => CatalogQuery.Label(tag),
       },
       family => family switch {
@@ -547,7 +547,7 @@ public class ModCatalogTests {
   [Theory]
   // The name of a featured tag as the interface shows it, and its English name all the same.
   [InlineData("经济", "LegacyMoney")]
-  [InlineData("视觉", "Arke")]
+  [InlineData("实用", "Arke")]
   [InlineData("Economy", "LegacyMoney")]
   // A license family, by the name shown, by its English name and by its id, and a license
   // by its SPDX id or the start of it.

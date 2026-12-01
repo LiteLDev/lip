@@ -1226,7 +1226,7 @@ public sealed class GetModsPageTests {
     tui.Snapshot("getmods-filters");
     tui.Press(ConsoleKey.UpArrow);
     tui.Press(ConsoleKey.Spacebar, 2);
-    await tui.WaitFor($"[-] {ModDetailsText.Tag("management", "Server management")}");
+    await tui.WaitFor($"[-] {ModDetailsText.Tag("management", "Management")}");
     tui.Snapshot("getmods-filters-excluded");
     tui.Press(ConsoleKey.Escape);
     await tui.WaitUntilGone(GetModsText.ClearFilters);
