@@ -94,7 +94,7 @@ public static class PinnedSystemDependencies {
       "11.21",
       new PinnedFile(
           "https://github.com/Gcenx/macOS_Wine_builds/releases/download/11.21/"
-              + "wine-devel-11.21-osx64.tar.xz",
+              + "wine-devel-11.21-macos-x64.tar.xz",
           "9909b486657e10ab66c7279371ae1f990345b596b3b1b3a0cf21f28af24fa0ce"),
       "Wine Devel.app/Contents/Resources/wine/bin/wine");
 
