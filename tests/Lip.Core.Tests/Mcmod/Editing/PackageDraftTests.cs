@@ -258,6 +258,22 @@ public class PackageDraftTests {
     Assert.False(PackageDraftChecks.HasProblems(PackageDraft.Read(Written(Commented))));
   }
 
+  [Theory]
+  [InlineData("mcpack")]
+  [InlineData("mcaddon")]
+  [InlineData("mcworld")]
+  public void Checks_BedrockContentAsset_NeedsUrlsAndHasNoPlace(string type) {
+    Assert.Null(PackageDraftChecks.AssetType(type));
+    Assert.Equal(
+        DraftProblemKind.UrlsRequired,
+        PackageDraftChecks.Urls(new AssetDraft { Type = type })?.Kind);
+    Assert.Equal(
+        DraftProblemKind.PlaceNotAllowed,
+        PackageDraftChecks.PlaceAllowed(new AssetDraft { Type = type, Place = [new PlaceDraft()] })
+            ?.Kind);
+    Assert.False(AssetDraft.AllowsPlace(type));
+  }
+
   [Fact]
   public void Checks_InvalidValues_SayWhy() {
     Assert.Equal(DraftProblemKind.NotRange, PackageDraftChecks.Range(">>1")?.Kind);

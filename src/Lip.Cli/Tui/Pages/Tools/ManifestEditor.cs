@@ -382,7 +382,7 @@ public sealed partial class ManifestEditor {
           new MenuItem(ManifestEditorText.AddPlace, () => {
             asset.Place.Add(new PlaceDraft());
             Build($"{key}.p{asset.Place.Count - 1}.src");
-          }, asset.Type != "mcmod"),
+          }, AssetDraft.AllowsPlace(asset.Type)),
           new MenuItem(ManifestEditorText.RemoveAsset, () => {
             entry.Assets.Remove(asset);
             Build(EntryKey(entry) + ".assets");

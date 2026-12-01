@@ -77,6 +77,25 @@ public enum AssetType {
   Self,
   Zip,
   Mcmod,
+  Mcpack,
+  Mcaddon,
+  Mcworld,
+}
+
+public static class AssetTypeExtensions {
+  /// Whether the asset is Bedrock content (protocol/lip-workspace.md, "Bedrock content").
+  public static bool IsBedrockContent(this AssetType type) =>
+      type is AssetType.Mcpack or AssetType.Mcaddon or AssetType.Mcworld;
+
+  /// The "type" of the asset as lip.toml writes it.
+  public static string ToToml(this AssetType type) => type switch {
+    AssetType.Self => "self",
+    AssetType.Zip => "zip",
+    AssetType.Mcmod => "mcmod",
+    AssetType.Mcpack => "mcpack",
+    AssetType.Mcaddon => "mcaddon",
+    _ => "mcworld",
+  };
 }
 
 /// An asset of an entry (lip.schema.toml, the items of "assets").

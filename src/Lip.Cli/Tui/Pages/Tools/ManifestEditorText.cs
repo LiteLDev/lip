@@ -330,11 +330,14 @@ public static class ManifestEditorText {
       DraftProblemKind.NotRange => L.T(
           "Not a version range.", "不是有效的版本范围。", "不是有效的版本範圍。"),
       DraftProblemKind.NotAssetType => L.T(
-          "Must be self, zip or mcmod.", "必须是 self、zip 或 mcmod。", "必須是 self、zip 或 mcmod。"),
+          "Must be self, zip, mcmod, mcpack, mcaddon or mcworld.",
+          "必须是 self、zip、mcmod、mcpack、mcaddon 或 mcworld。",
+          "必須是 self、zip、mcmod、mcpack、mcaddon 或 mcworld。"),
       DraftProblemKind.UrlsRequired => L.T(
           "Needs a URL: Enter, then Add URL.", "需要网址：按 Enter，选择“添加网址”。", "需要網址：按 Enter，選擇「新增網址」。"),
       DraftProblemKind.PlaceNotAllowed => L.T(
-          "An mcmod asset has no places.", "mcmod 资源不能设置放置。", "mcmod 資源不能設定放置。"),
+          "Only a self or zip asset has places.", "只有 self 和 zip 资源能设置放置。",
+          "只有 self 和 zip 資源能設定放置。"),
       DraftProblemKind.SecondMcmod => L.T(
           "An entry has at most one mcmod asset.", "每个条目最多一个 mcmod 资源。", "每個條目最多一個 mcmod 資源。"),
       DraftProblemKind.NotPath => L.T(
