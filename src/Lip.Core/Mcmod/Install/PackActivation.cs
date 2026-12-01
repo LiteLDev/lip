@@ -123,10 +123,12 @@ public sealed class PackActivation(IFileSystem fileSystem) {
       if (member is not null) {
         member["version"] = pack.Version?.DeepClone();
       } else {
-        list.Add(new JsonObject {
+        // The JsonNode overload: the generic one is not safe to trim.
+        JsonNode entry = new JsonObject {
           ["pack_id"] = pack.Id,
           ["version"] = pack.Version?.DeepClone(),
-        });
+        };
+        list.Add(entry);
       }
     }
 
