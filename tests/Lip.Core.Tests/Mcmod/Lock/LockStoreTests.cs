@@ -554,4 +554,62 @@ public class LockStoreTests {
         + " \"runtime\" to \"platform\".",
         cause.Message);
   }
+
+  [Fact]
+  public async Task SaveAndLoad_WithOverrides_RoundTripsAndValidates() {
+    // Arrange
+    string hash = new('a', 64);
+    LockFile lockFile = new() {
+      Side = "server",
+      Platform = "win-x64",
+      Packages = [
+        new LockedPackage {
+          Manifest = JsonDocument.Parse(ManifestJson("github.com/a/b")).RootElement.Clone(),
+          Variant = "",
+          Explicit = true,
+          Source = "github.com/a/b",
+          Commit = _commit,
+          Files = ["server.properties"],
+          Overrides = [
+            new FileOverride {
+              Path = "server.properties",
+              Owner = "github.com/LiteLDev/bds",
+              Backup = hash,
+              Executable = false,
+            },
+          ],
+        },
+      ],
+    };
+
+    // Act
+    await _store.Save(_root, lockFile);
+    LockFile? loaded = await _store.Load(_root);
+
+    // Assert
+    Assert.NotNull(loaded);
+    FileOverride ov = Assert.Single(loaded.Packages[0].Overrides!);
+    Assert.Equal("server.properties", ov.Path);
+    Assert.Equal("github.com/LiteLDev/bds", ov.Owner);
+    Assert.Equal(hash, ov.Backup);
+    Assert.False(ov.Executable);
+  }
+
+  [Fact]
+  public async Task Load_InvalidOverrideBackupHash_ThrowsLockFormatException() {
+    // Arrange
+    string manifest = ManifestJson("github.com/a/b");
+    _fs.AddFile(LipLockPath, new MockFileData($$"""
+        { "format": 4, "side": "server", "platform": "win-x64", "packages": [ {
+          "manifest": {{manifest}}, "variant": "", "explicit": true, "ref": "github.com/a/b",
+          "commit": "{{_commit}}", "files": ["cfg.ini"],
+          "overrides": [ { "path": "cfg.ini", "owner": "github.com/a/lib", "backup": "not-a-hash" } ]
+        } ] }
+        """));
+
+    // Act & Assert
+    LockFormatException ex =
+        await Assert.ThrowsAsync<LockFormatException>(() => _store.Load(_root));
+    Assert.Contains("64 lowercase hexadecimal digits", ex.InnerException!.Message);
+  }
 }

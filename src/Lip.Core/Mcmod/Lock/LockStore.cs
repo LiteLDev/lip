@@ -27,6 +27,7 @@ public partial class LockStore(IFileSystem fs) {
   public const string MutexFileName = "lock";
   public const string ServerLockFileName = "server.lock";
   public const string JournalFileName = "journal";
+  public const string OverridesDirectory = "overrides";
 
   private static readonly JsonSerializerOptions _readOptions = new() {
     RespectNullableAnnotations = true,
@@ -45,6 +46,53 @@ public partial class LockStore(IFileSystem fs) {
 
   /// The path of the journal (WorkspaceTransaction), &lt;root&gt;/.lip/journal.
   public string GetJournalPath(string workspaceRoot) => LipPath(workspaceRoot, JournalFileName);
+
+  /// The directory of saved copies of overridden files, &lt;root&gt;/.lip/overrides.
+  public string GetOverridesDirectory(string workspaceRoot) =>
+      LipPath(workspaceRoot, OverridesDirectory);
+
+  /// Removes files in .lip/overrides that no package in the state file references any more, and
+  /// removes .lip/overrides when it is empty. Best effort; returns what could not be removed.
+  public IReadOnlyList<Exception> PruneOverrides(string workspaceRoot, LockFile lockFile) {
+    string directory = GetOverridesDirectory(workspaceRoot);
+    if (!_fs.Directory.Exists(directory)) {
+      return [];
+    }
+
+    HashSet<string> referenced = new(
+        lockFile.Packages
+            .Where(p => p.Overrides is not null)
+            .SelectMany(p => p.Overrides!)
+            .Select(o => o.Backup),
+        StringComparer.OrdinalIgnoreCase);
+
+    List<Exception> errors = [];
+    try {
+      foreach (string file in _fs.Directory.EnumerateFiles(directory)) {
+        string name = _fs.Path.GetFileName(file);
+        if (referenced.Contains(name)) {
+          continue;
+        }
+
+        try {
+          _fs.File.Delete(file);
+          RunTrace.Write("workspace", $"Removed unreferenced override backup {name}");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+          errors.Add(WorkspaceErrors.Wrap(ex, $"Cannot delete override backup '{file}'."));
+        }
+      }
+
+      if (!_fs.Directory.EnumerateFileSystemEntries(directory).Any()) {
+        _fs.Directory.Delete(directory);
+      }
+    }
+    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+      errors.Add(WorkspaceErrors.Wrap(ex, $"Cannot clean override backups in '{directory}'."));
+    }
+
+    return errors;
+  }
 
   private string LipPath(string workspaceRoot, string name) =>
       _fs.Path.Join(NormalizeRoot(workspaceRoot), LipDirectory, name);
@@ -360,6 +408,27 @@ public partial class LockStore(IFileSystem fs) {
             $"{at}.commit is \"{package.Commit}\", but it must be 40 lowercase hexadecimal"
             + " digits.");
       }
+
+      if (package.Overrides is not null) {
+        for (int j = 0; j < package.Overrides.Count; j++) {
+          FileOverride item = package.Overrides[j]
+              ?? throw new LockFormatException(
+                  $"{at}.overrides[{j}] is null, but it must be an object.");
+          if (string.IsNullOrEmpty(item.Path)) {
+            throw new LockFormatException(
+                $"{at}.overrides[{j}].path is missing or empty.");
+          }
+          if (string.IsNullOrEmpty(item.Owner)) {
+            throw new LockFormatException(
+                $"{at}.overrides[{j}].owner is missing or empty.");
+          }
+          if (item.Backup is null || !Sha256Regex().IsMatch(item.Backup)) {
+            throw new LockFormatException(
+                $"{at}.overrides[{j}].backup is \"{item.Backup}\", but it must be 64 lowercase"
+                + " hexadecimal digits.");
+          }
+        }
+      }
     }
   }
 
@@ -369,4 +438,7 @@ public partial class LockStore(IFileSystem fs) {
 
   [GeneratedRegex(@"^[0-9a-f]{40}\z")]
   private static partial Regex CommitRegex();
+
+  [GeneratedRegex(@"^[0-9a-f]{64}\z")]
+  private static partial Regex Sha256Regex();
 }

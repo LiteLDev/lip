@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using System.IO.Abstractions;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -170,6 +171,7 @@ public partial class McmodInstaller(
     return new PackagePlan(name, root, OwnedFiles(plan), steps, paths) {
       Packs = packs,
       Worlds = worlds,
+      OverridableOwners = context.OverridableOwners ?? new HashSet<string>(),
     };
   }
 
@@ -186,28 +188,43 @@ public partial class McmodInstaller(
     // The paths to delete are planned against the workspace before pre_uninstall runs; a
     // DeleteMatchesStep deletes what matches only after hook commands ran. Each deletion is
     // checked again against the owners when it is carried out (Apply).
-    HashSet<string> ownedByOthers = new(
-        context.Lock.Packages
-            .Where(p => !PackageNames.AreEqual(p.Identity, package.Identity))
-            .SelectMany(p => p.Files)
-            .Select(f => LongName(root, NormalizeRelative(f), paths) ?? NormalizeRelative(f)),
-        paths.Comparer);
+    FileOwners activeOwners = Owners(root, context.Lock.Packages, context.Environment);
+    bool IsOwnedByAnother(string path) =>
+        activeOwners.OwnerOf(path) is string owner
+        && !PackageNames.AreEqual(owner, package.Identity);
 
-    // 2. Owned files not matching preserve_files.
+    Dictionary<string, FileOverride> overrideByPath = new(paths.Comparer);
+    if (package.Overrides is not null) {
+      foreach (FileOverride item in package.Overrides) {
+        string normalized = NormalizeRelative(item.Path);
+        string resolved = LongName(root, normalized, paths) ?? normalized;
+        overrideByPath[resolved] = item;
+      }
+    }
+
+    // 2. Owned files not matching preserve_files: restore overridden files, delete the rest.
     List<string> files = [];
     HashSet<string> fileSet = new(paths.Comparer);
+    List<(string Path, FileOverride Override)> restores = [];
+    HashSet<string> restoreSet = new(paths.Comparer);
     List<string> ownedToDelete = [];
     foreach (string recorded in package.Files.Select(NormalizeRelative)) {
       // A path whose long name cannot be read is not deleted: it might name .lip.
       string file = LongName(root, recorded, paths) ?? "";
       if (!IsSafeRelativePath(file) || paths.IsLipPath(file)
-          || ownedByOthers.Contains(file)) {
+          || IsOwnedByAnother(file)) {
         RunTrace.Write("install", $"{package.Identity}: not deleting {recorded}: it is not a"
             + " safe workspace path, is inside .lip, or another package owns it");
         continue;
       }
       if (MatchesAny(entry.PreserveFiles, file, paths)) {
         RunTrace.Write("install", $"{package.Identity}: keeping {file} (preserve_files)");
+        continue;
+      }
+      if (overrideByPath.TryGetValue(file, out FileOverride? overrode)) {
+        if (restoreSet.Add(file)) {
+          restores.Add((file, overrode));
+        }
         continue;
       }
       ownedToDelete.Add(file);
@@ -225,7 +242,7 @@ public partial class McmodInstaller(
           if (!paths.IsModsDirectory(path) && directorySet.Add(path)) {
             directories.Add(path);
           }
-        } else if (!ownedByOthers.Contains(path) && fileSet.Add(path)) {
+        } else if (!IsOwnedByAnother(path) && !restoreSet.Contains(path) && fileSet.Add(path)) {
           files.Add(path);
         }
       }
@@ -233,6 +250,9 @@ public partial class McmodInstaller(
 
     if (context.DryRun) {
       // The caller tells the user what the package would uninstall; the files are for the trace.
+      foreach ((string file, FileOverride overrode) in restores) {
+        RunTrace.Write("install", $"Would restore {file} (owned by {overrode.Owner})");
+      }
       foreach (string file in files) {
         RunTrace.Write("install", $"Would delete {file}");
       }
@@ -245,6 +265,11 @@ public partial class McmodInstaller(
     if (entry.Hooks.PreUninstall.Count > 0) {
       steps.Add(new ScriptStep(
           "pre_uninstall", entry.Hooks.PreUninstall, context.Environment.Platform));
+    }
+
+    foreach ((string file, FileOverride overrode) in restores) {
+      string full = ToFullPath(root, file);
+      steps.Add(new RestoreFileStep(file, full, overrode.Owner, overrode.Backup, overrode.Executable));
     }
 
     foreach (string file in files) {
@@ -298,12 +323,13 @@ public partial class McmodInstaller(
   }
 
   /// Runs the steps of a plan, making every file change through the transaction, and returns the
-  /// files the package owns afterwards (workspace-relative, '/'-separated; none for an
-  /// uninstall). Each write is checked against the write rules as the workspace and owners are
-  /// then (protocol/lip-workspace.md, "Installing and uninstalling"), and adds the file it writes
-  /// to owners; a file that another package owns then is not deleted. Throws McmodInstallException
-  /// when a step fails; the caller rolls the transaction back.
-  public async Task<IReadOnlyList<string>> Apply(
+  /// files the package owns afterwards and any files of other packages it overrode
+  /// (workspace-relative, '/'-separated; none for an uninstall). Each write is checked against
+  /// the write rules as the workspace and owners are then (protocol/lip-workspace.md, "Installing
+  /// and uninstalling"), and adds the file it writes to owners; a file that another package owns
+  /// then is not deleted. Throws McmodInstallException when a step fails; the caller rolls the
+  /// transaction back.
+  public async Task<ApplyResult> Apply(
       PackagePlan plan,
       WorkspaceTransaction transaction,
       FileOwners owners,
@@ -312,6 +338,7 @@ public partial class McmodInstaller(
     WorkspacePaths paths = plan.Paths;
     List<string> owned = [];
     HashSet<string> ownedSet = new(paths.Comparer);
+    List<FileOverride> overrides = [];
     foreach (PlannedStep step in plan.Steps) {
       cancellationToken.ThrowIfCancellationRequested();
       switch (step) {
@@ -341,19 +368,36 @@ public partial class McmodInstaller(
                   + $" {LockStore.LipDirectory}, which is reserved for lip. Report this to the"
                   + " author of the package.");
             }
+            string full = ToFullPath(plan.Root, target);
+            string? overriddenOwner = null;
             if (write.Owned && owners.OwnerOf(target) is string owner
                 && !PackageNames.AreEqual(owner, plan.Name)) {
-              throw new McmodInstallException(
-                  $"Cannot install {plan.Name}: it writes '{target}', which belongs to {owner}."
-                  + " Uninstall one of the packages first, or ask the authors of the packages to"
-                  + " resolve the conflict.");
+              if (!plan.OverridableOwners.Contains(PackageNames.Fold(owner))) {
+                throw new McmodInstallException(
+                    $"Cannot install {plan.Name}: it writes '{target}', which belongs to {owner}."
+                    + " Uninstall one of the packages first, or ask the authors of the packages to"
+                    + " resolve the conflict.");
+              }
+
+              overriddenOwner = owner;
             }
 
-            // An existing file matching preserve is kept, as it is now.
-            string full = ToFullPath(plan.Root, target);
-            if (MatchesAny(write.Preserve, target, paths) && _fs.File.Exists(full)) {
+            // An existing file matching preserve is kept, unless this write overrides another
+            // package's file (protocol/lip-workspace.md, "Installing and uninstalling").
+            if (overriddenOwner is null && MatchesAny(write.Preserve, target, paths)
+                && _fs.File.Exists(full)) {
               RunTrace.Write("install", $"{plan.Name}: keeping the existing {target} (preserve)");
               break;
+            }
+
+            if (overriddenOwner is not null && _fs.File.Exists(full)) {
+              FileOverride saved = await SaveOverrideBackup(
+                  plan.Root, target, full, overriddenOwner, cancellationToken);
+              overrides.RemoveAll(o => paths.AreEqual(o.Path, target));
+              overrides.Add(saved);
+              RunTrace.Write("install",
+                  $"{plan.Name}: overriding {target} (owned by {overriddenOwner},"
+                  + $" backup {saved.Backup})");
             }
 
             try {
@@ -374,6 +418,38 @@ public partial class McmodInstaller(
             if (ownedSet.Add(target)) {
               owned.Add(target);
             }
+            break;
+          }
+        case RestoreFileStep restore: {
+            if (OwnedByAnother(plan, owners, restore.FullPath)) {
+              break;
+            }
+
+            string backupPath = _fs.Path.Join(
+                plan.Root, LockStore.LipDirectory, LockStore.OverridesDirectory, restore.Backup);
+            try {
+              if (_fs.File.Exists(backupPath)) {
+                await using Stream backup = _fs.File.OpenRead(backupPath);
+                await transaction.WriteFile(
+                    restore.FullPath, backup, cancellationToken, restore.Executable);
+                RunTrace.Write("install",
+                    $"{plan.Name}: restored {restore.Target} for {restore.Owner}"
+                    + $" from backup {restore.Backup}");
+              } else {
+                RunTrace.Write("install",
+                    $"{plan.Name}: override backup {restore.Backup} for {restore.Target} is"
+                    + " missing; deleting overridden file");
+                if (_fs.File.Exists(restore.FullPath)) {
+                  transaction.DeleteFile(restore.FullPath);
+                }
+              }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException) {
+              throw new McmodInstallException(
+                  $"Cannot uninstall {plan.Name}: lip cannot restore '{restore.Target}'.", ex);
+            }
+
+            owners.Release(restore.Target, plan.Name);
             break;
           }
         case DeleteFileStep delete:
@@ -419,7 +495,54 @@ public partial class McmodInstaller(
       }
     }
 
-    return owned;
+    return new ApplyResult(owned, overrides);
+  }
+
+  /// Saves a content-addressed copy of an overridden file into &lt;root&gt;/.lip/overrides/&lt;sha256&gt;.
+  private async Task<FileOverride> SaveOverrideBackup(
+      string root,
+      string target,
+      string full,
+      string owner,
+      CancellationToken cancellationToken) {
+    try {
+      byte[] data = await _fs.File.ReadAllBytesAsync(full, cancellationToken);
+      string hash = Convert.ToHexStringLower(SHA256.HashData(data));
+      bool executable = !OperatingSystem.IsWindows()
+          && _fs.File.GetUnixFileMode(full).HasFlag(UnixFileMode.UserExecute);
+      string directory = _fs.Path.Join(root, LockStore.LipDirectory, LockStore.OverridesDirectory);
+      string backupPath = _fs.Path.Join(directory, hash);
+      if (!_fs.File.Exists(backupPath)) {
+        _fs.Directory.CreateDirectory(directory);
+        string tempPath = _fs.Path.Join(directory, $".{hash}.{Guid.NewGuid():N}.tmp");
+        try {
+          await _fs.File.WriteAllBytesAsync(tempPath, data, cancellationToken);
+          _fs.File.Move(tempPath, backupPath, overwrite: true);
+        }
+        catch {
+          try {
+            if (_fs.File.Exists(tempPath)) {
+              _fs.File.Delete(tempPath);
+            }
+          }
+          catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+            // Best-effort cleanup of temp file.
+          }
+          throw;
+        }
+      }
+
+      return new FileOverride {
+        Path = target,
+        Owner = owner,
+        Backup = hash,
+        Executable = executable,
+      };
+    }
+    catch (Exception ex) when (ex is not OperationCanceledException) {
+      throw new McmodInstallException(
+          $"Cannot save backup of overridden file '{target}'.", ex);
+    }
   }
 
   /// Deletes what uninstallation steps 2–4 match in the workspace as it is now
@@ -517,7 +640,8 @@ public partial class McmodInstaller(
 
   /// The owners of the files of the installed packages (protocol/lip-workspace.md, "Installing and
   /// uninstalling"), by the long names of the files, compared as the paths of the workspace are
-  /// for the environment; the first package recording a file owns it.
+  /// for the environment; packages are recorded in installation order so that an overriding
+  /// package becomes the active owner on top of the ownership stack.
   public FileOwners Owners(
       string root, IEnumerable<LockedPackage> packages, LipEnvironment environment) {
     string full = _fs.Path.GetFullPath(root);
@@ -525,7 +649,7 @@ public partial class McmodInstaller(
     FileOwners owners = new(paths);
     foreach (LockedPackage package in packages) {
       foreach (string file in package.Files.Select(NormalizeRelative)) {
-        owners.TryAdd(LongName(full, file, paths) ?? file, package.Identity);
+        owners.Add(LongName(full, file, paths) ?? file, package.Identity);
       }
     }
 
@@ -700,12 +824,14 @@ public partial class McmodInstaller(
     foreach (LockedPackage locked in context.Lock.Packages
         .Where(p => !PackageNames.AreEqual(p.Identity, package.Identity))) {
       foreach (string file in locked.Files.Select(NormalizeRelative)) {
-        owners.TryAdd(LongName(root, file, paths) ?? file, locked.Identity);
+        owners[LongName(root, file, paths) ?? file] = locked.Identity;
       }
     }
 
+    IReadOnlySet<string> overridable = context.OverridableOwners ?? new HashSet<string>();
     List<string> conflicts = [.. order
-        .Where(t => targets[t].Owned && owners.ContainsKey(t))
+        .Where(t => targets[t].Owned && owners.TryGetValue(t, out string? owner)
+            && !overridable.Contains(PackageNames.Fold(owner)))
         .Select(t => $"{t} (owned by {owners[t]})")];
     if (conflicts.Count > 0) {
       RunTrace.Write("install", $"{label}: conflicts with installed packages: "
@@ -742,9 +868,10 @@ public partial class McmodInstaller(
         }
       }
 
+      bool isOverride = owned && owners.ContainsKey(normalized);
       plan.Add(new PlannedWrite(
           target, from, key, full,
-          MatchesAny(entry.PreserveFiles, target, paths) && view.FileExists(full),
+          !isOverride && MatchesAny(entry.PreserveFiles, target, paths) && view.FileExists(full),
           owned));
     }
     return (plan, packs, worlds);

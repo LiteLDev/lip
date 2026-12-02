@@ -109,15 +109,32 @@ public partial class McmodService(
     Workspace workspace = await OpenWorkspace(options);
     List<(string Argument, PackageRequest Request)> requests = ParseRequests(packages);
 
-    // Arguments that name the server or the loader make the install a setup
-    // (protocol/lip-install.md, "Setting up").
-    if (requests.Any(r => GameSetup.NamesServer(r.Request.Ref)
-        || GameSetup.NamesLoader(r.Request.Ref))) {
-      SetupRequest setup = await SetupFromArguments(workspace, requests);
-      return await SetUp(workspace, setup, [
-        .. requests.Where(r => !GameSetup.NamesServer(r.Request.Ref)
-            && !GameSetup.NamesLoader(r.Request.Ref)),
-      ], options);
+    // Arguments that name the server, name the loader, or are packs (directly depending on the
+    // server source) make the install a setup (protocol/lip-install.md, "Setting up").
+    List<(string Argument, PackageRequest Request)> others = [
+      .. requests.Where(r => !GameSetup.NamesServer(r.Request.Ref)
+          && !GameSetup.NamesLoader(r.Request.Ref)),
+    ];
+    bool directSetup = others.Count < requests.Count;
+
+    // Detect duplicate direct server/loader arguments before resolving other arguments.
+    if (directSetup && (requests.Count(r => GameSetup.NamesServer(r.Request.Ref)) > 1
+        || requests.Count(r => GameSetup.NamesLoader(r.Request.Ref)) > 1)) {
+      await SetupFromArguments(workspace, requests, []);
+    }
+
+    List<(string Argument, Candidate Candidate, PackageDependency ServerDep,
+        PackageDependency? LoaderDep)> packs = [];
+    foreach ((string argument, PackageRequest request) in others) {
+      Candidate candidate = await FirstCandidate(workspace, argument, request);
+      if (GameSetup.ServerDependency(candidate) is { } serverDep) {
+        packs.Add((argument, candidate, serverDep, GameSetup.LoaderDependency(candidate)));
+      }
+    }
+
+    if (directSetup || packs.Count > 0) {
+      SetupRequest setup = await SetupFromArguments(workspace, requests, packs);
+      return await SetUp(workspace, setup, others, options);
     }
 
     (List<Candidate> candidates, Dictionary<string, Candidate> requested, List<string> unpinned) =
@@ -1019,8 +1036,38 @@ public partial class McmodService(
       }
     }
 
+    // Strict transitive dependencies for each member in needed: P may override files of O when
+    // P reaches O in the dependency graph and O does not reach P (protocol/lip-workspace.md).
+    Dictionary<int, HashSet<int>> reachable = [];
+    foreach (int start in needed) {
+      HashSet<int> visited = [];
+      Stack<int> stack = new(graph.Dependencies[start]);
+      while (stack.TryPop(out int dep)) {
+        if (needed.Contains(dep) && visited.Add(dep)) {
+          foreach (int next in graph.Dependencies[dep]) {
+            stack.Push(next);
+          }
+        }
+      }
+      reachable[start] = visited;
+    }
+
+    Dictionary<string, HashSet<string>> overridableOwners = new(StringComparer.Ordinal);
+    foreach (int i in needed) {
+      HashSet<string> strict = new(StringComparer.Ordinal);
+      foreach (int j in reachable[i]) {
+        if (j != i && !reachable[j].Contains(i)) {
+          strict.Add(Fold(graph.Order[j].Package.Identity));
+        }
+      }
+      overridableOwners[Fold(graph.Order[i].Package.Identity)] = strict;
+    }
+
     return new Plan(
-        [.. graph.Order.Where((_, i) => needed.Contains(i))], finalExplicit, notes);
+        [.. graph.Order.Where((_, i) => needed.Contains(i))],
+        finalExplicit,
+        notes,
+        overridableOwners);
   }
 
   #endregion
@@ -1037,8 +1084,11 @@ public partial class McmodService(
   private sealed record UninstallChange(LockedPackage Package) : Change;
 
   /// Note: why the package is not the newest version, or null.
-  private sealed record InstallChange(Candidate Candidate, bool Explicit, string? Note = null)
-      : Change;
+  private sealed record InstallChange(
+      Candidate Candidate,
+      bool Explicit,
+      string? Note = null,
+      IReadOnlySet<string>? OverridableOwners = null) : Change;
 
   /// The changes from the installed packages to the planned package set: uninstalling what
   /// leaves or changes (in reverse installation order), then installing what enters (in
@@ -1055,6 +1105,26 @@ public partial class McmodService(
           .Select(p => Fold(p.Identity)),
     ];
 
+    // When a replaced or uninstalled package O is overridden by a kept package P, reinstall P so
+    // it cleanly re-overrides O's new files (protocol/lip-workspace.md, "Installing and
+    // uninstalling").
+    bool changed;
+    do {
+      changed = false;
+      foreach (LockedPackage package in workspace.Lock.Packages) {
+        string key = Fold(package.Identity);
+        if (!kept.Contains(key) || package.Overrides is null or { Count: 0 }) {
+          continue;
+        }
+
+        if (package.Overrides.Any(o => !kept.Contains(Fold(o.Owner)))) {
+          kept.Remove(key);
+          changed = true;
+        }
+      }
+    }
+    while (changed);
+
     List<Change> changes = [];
     foreach (LockedPackage package in Enumerable.Reverse(workspace.Lock.Packages)) {
       if (!kept.Contains(Fold(package.Identity))) {
@@ -1066,7 +1136,10 @@ public partial class McmodService(
       string key = Fold(candidate.Package.Identity);
       if (!kept.Contains(key)) {
         changes.Add(new InstallChange(
-            candidate, plan.Explicit.Contains(key), plan.Notes.GetValueOrDefault(key)));
+            candidate,
+            plan.Explicit.Contains(key),
+            plan.Notes.GetValueOrDefault(key),
+            plan.OverridableOwners.GetValueOrDefault(key)));
       }
     }
 
@@ -1145,7 +1218,7 @@ public partial class McmodService(
       options.CancellationToken.ThrowIfCancellationRequested();
       RunTrace.Write("workspace", "Planning " + change switch {
         UninstallChange(LockedPackage p) => $"to uninstall {p.Identity}@{p.Version}",
-        InstallChange(Candidate c, bool e, _) => $"to install {c.Package.Identity}"
+        InstallChange(Candidate c, bool e, _, _) => $"to install {c.Package.Identity}"
             + $"@{c.Package.Version} from {c.Archive.Key}{(e ? " (explicit)" : "")}",
         _ => change.GetType().Name,
       });
@@ -1163,7 +1236,7 @@ public partial class McmodService(
             remaining.Remove(package);
             break;
           }
-        case InstallChange(Candidate candidate, bool isExplicit, _) install: {
+        case InstallChange(Candidate candidate, bool isExplicit, _, var overridable) install: {
             // A package is named as the plan of a dry run names it; where it comes from is
             // said only when the name does not say it: for a URL and a local path.
             string from = candidate.Source.Kind == RefKind.Spec
@@ -1171,7 +1244,7 @@ public partial class McmodService(
                 : $" from {candidate.Archive.Key}";
             string what = $" {PackageDisplay.NameAndVersion(candidate)}{from}";
             PackagePlan plan = await _installer.PlanInstall(
-                candidate, Context(workspace, options, remaining), view);
+                candidate, Context(workspace, options, remaining, overridable), view);
             if (options.DryRun) {
               // The files are listed in the run trace only (McmodInstaller.PlanInstall).
               await _ui.PrintInfo(
@@ -1249,13 +1322,13 @@ public partial class McmodService(
       // uninstalling"). Each write is checked against the owners as they are then.
       FileOwners owners = _installer.Owners(
           workspace.Root, workspace.Lock.Packages, workspace.Environment);
-      Dictionary<string, IReadOnlyList<string>> owned = new(StringComparer.Ordinal);
+      Dictionary<string, ApplyResult> applied = new(StringComparer.Ordinal);
       foreach ((string message, PackagePlan plan) in plans) {
         await _ui.PrintInfo(message);
-        IReadOnlyList<string> files =
+        ApplyResult applyResult =
             await _installer.Apply(plan, transaction, owners, options.CancellationToken);
         if (installs.Contains(plan)) {
-          owned[Fold(plan.Name)] = files;
+          applied[Fold(plan.Name)] = applyResult;
         } else {
           owners.Release(plan.Name);
         }
@@ -1274,8 +1347,11 @@ public partial class McmodService(
       final = final with {
         Packages = [
           .. final.Packages.Select(
-              p => owned.TryGetValue(Fold(p.Identity), out IReadOnlyList<string>? actual)
-                  ? p with { Files = [.. actual] }
+              p => applied.TryGetValue(Fold(p.Identity), out ApplyResult? actual)
+                  ? p with {
+                    Files = [.. actual.OwnedFiles],
+                    Overrides = actual.Overrides.Count > 0 ? [.. actual.Overrides] : null,
+                  }
                   : p),
         ],
       };
@@ -1315,7 +1391,8 @@ public partial class McmodService(
     }
 
     RunTrace.Write("workspace", $"Committed {plans.Count} package changes");
-    foreach (Exception error in transaction.Complete()) {
+    foreach (Exception error in transaction.Complete()
+        .Concat(_lockStore.PruneOverrides(workspace.Root, final))) {
       RunTrace.Write("workspace", $"Cleanup warning: {error}");
       await _ui.PrintWarning(error.Message);
     }
@@ -1338,12 +1415,14 @@ public partial class McmodService(
   private static InstallContext Context(
       Workspace workspace,
       OperationOptions options,
-      List<LockedPackage> remaining) {
+      List<LockedPackage> remaining,
+      IReadOnlySet<string>? overridableOwners = null) {
     return new InstallContext(
         workspace.Root,
         workspace.Environment,
         LockWith(workspace, remaining),
-        options.DryRun);
+        options.DryRun,
+        overridableOwners);
   }
 
   /// The state file with the given packages and the environment, once known.
@@ -1476,10 +1555,11 @@ public partial class McmodService(
       GraphSolver Solver);
 
   /// The new package set in installation order, the folded identities of its explicitly
-  /// installed members, and, by folded identity, why a member is not the newest version its
-  /// requirement accepts.
+  /// installed members, why a member is not the newest version its requirement accepts, and
+  /// the folded identities of packages each member is allowed to override.
   private sealed record Plan(
       IReadOnlyList<Candidate> Members,
       HashSet<string> Explicit,
-      IReadOnlyDictionary<string, string> Notes);
+      IReadOnlyDictionary<string, string> Notes,
+      IReadOnlyDictionary<string, HashSet<string>> OverridableOwners);
 }

@@ -30,13 +30,21 @@ When the workspace has no game, and `lip install` is not carried out as a setup,
 
 ### Setting up
 
-A package argument **names the server** when its source is a remote repository whose location is `github.com/LiteLDev/bds`, and **names the loader** when its source is a remote repository whose location is `github.com/LiteLDev/LeviLamina`, without a variant, and without a ref or with the ref `<version>`; locations are compared ASCII case-insensitively. When two package arguments name the server, or two name the loader, the command fails.
+A package argument **names the server** when its source is a remote repository whose location is `github.com/LiteLDev/bds`, and **names the loader** when its source is a remote repository whose location is `github.com/LiteLDev/LeviLamina`, without a variant, and without a ref or with the ref `<version>`; locations are compared ASCII case-insensitively.
 
-When a package argument names the server or the loader, `lip install` is carried out as a setup ([lip-setup(1), "Setting up"](lip-setup.md#setting-up)) whose requests include those of the other package arguments, and which is otherwise that of `lip setup` with:
+A package argument **is a pack** when it neither names the server nor names the loader, and the first candidate of its request has a dependency in `deps` whose key has the location `github.com/LiteLDev/bds`, compared ASCII case-insensitively. When that dependency's variant is `"linux"`, the pack selects the build `linux`; when it is `""` or `"windows"`, the build `windows`; any other variant fails the command. The pack has a **loader dependency** when that candidate also has a dependency in `deps` whose key has the location `github.com/LiteLDev/LeviLamina` without a variant, compared ASCII case-insensitively.
 
-- the build `linux` when the argument that names the server has the variant `linux`, and `windows` otherwise;
-- the loader `levilamina@<V>` when an argument names the loader with the ref `<V>`, `levilamina` when one names it without a ref and an argument names the server with a ref, the version of the first candidate of the request of the argument that names the loader when only that argument gives a version, and no loader when no argument names the loader;
-- the game version of the ref of the argument that names the server; without such a ref, when an argument names the loader, the version of the first candidate of Resolve(game request without its ref, R, environment), R the range of the dependency on the server source of the loader that the item above gives (a loader that has none fails the command); otherwise the version of the first candidate of Resolve(game request without its ref, any version, environment).
+When two package arguments name the server or are packs, or when two package arguments name the loader or are packs with a loader dependency, the command fails.
+
+When a package argument names the server, names the loader, or is a pack, `lip install` is carried out as a setup ([lip-setup(1), "Setting up"](lip-setup.md#setting-up)) whose requests include those of the other package arguments (including the pack argument), and which is otherwise that of `lip setup` with:
+
+- the build `linux` when the argument that names the server has the variant `linux`, or when the pack selects the build `linux`; and `windows` otherwise;
+- when no package argument is a pack:
+  - the loader `levilamina@<V>` when an argument names the loader with the ref `<V>`, `levilamina` when one names it without a ref and an argument names the server with a ref, the version of the first candidate of the request of the argument that names the loader when only that argument gives a version, and no loader when no argument names the loader;
+  - the game version of the ref of the argument that names the server; without such a ref, when an argument names the loader, the version of the first candidate of Resolve(game request without its ref, R, environment), R the range of the dependency on the server source of the loader that the item above gives (a loader that has none fails the command); otherwise the version of the first candidate of Resolve(game request without its ref, any version, environment).
+- when a package argument is a pack, with game range R_game (the range of its dependency on the server source):
+  - when the pack has no loader dependency and no argument names the loader: no loader, and the game version of the first candidate of Resolve(game request without its ref, R_game, environment);
+  - when the pack has a loader dependency with range R_loader, or an argument names the loader (with its own request and range): the loader version and the game version of the first pair (L, G) — searching candidates L of the loader source satisfying R_loader (or the loader argument's request) in order, and for each L taking the first candidate G of Resolve(game request without its ref, R_game, environment) that L fits — that exists; when none exists, the command fails.
 
 `--accept-eula` is that of `lip setup`.
 
