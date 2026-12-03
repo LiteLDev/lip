@@ -119,8 +119,10 @@ A file F is **installable** when its `isAvailable` is `true`, its `downloadUrl` 
 |---|---|
 | `side` | `"server"` |
 | `platform` | `"win-x64"` |
-| `deps` | For each member of the `dependencies` of F whose `relationType` is 3 (a required dependency), the key `curseforge.com/<modId>`, `<modId>` the `modId` of that member, with the value `"*"`. |
+| `deps` | For each member of the `dependencies` of F whose `relationType` is 3 (a required dependency), the key `curseforge.com/<modId>`, `<modId>` the `modId` of that member, with the value `"*"`; and, when F has a game line, the key `github.com/LiteLDev/bds` with the game range of F. |
 | `assets` | One asset, whose `type` is the extension of the `fileName` of F without its `.` and in lowercase (`"mcaddon"`, `"mcpack"` or `"mcworld"`), and whose `urls` is `[<downloadUrl>]`, `<downloadUrl>` the `downloadUrl` of F. |
+
+The **game lines** of F are read from the strings of its `gameVersions`. A string that is two or three decimal numbers separated by `.`, each read without its leading zeros, names a game version: `1.B.C` for `1.B` and `1.B.C`, and `1.A.B` for `A.B` and `A.B.C` when A is not 1 (CurseForge names the game `1.26.60` as `26.60`). Every other string is ignored. The game line of a game version `1.X.P` is `>=1.X.L <1.X.M`, L being P rounded down to a multiple of 10 and M being L + 10: the version and its hotfixes, such as `1.26.60` to `1.26.69` for `26.60` and `26.62`. The **game range** of F is its distinct game lines, from the highest to the lowest, joined with ` || `; for example `>=1.26.60 <1.26.70 || >=1.21.130 <1.21.140`.
 
 Without a ref, the source names these packages from the highest version to the lowest; with the ref `<version>`, the package of that version; with any other ref, none. Where a page names the archive of such a package, it is an archive without files.
 

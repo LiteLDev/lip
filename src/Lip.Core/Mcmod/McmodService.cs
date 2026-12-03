@@ -129,6 +129,12 @@ public partial class McmodService(
     List<(string Argument, Candidate Candidate, PackageDependency ServerDep,
         PackageDependency? LoaderDep)> packs = [];
     foreach ((string argument, PackageRequest request) in others) {
+      // A package of CurseForge depends on the server for the games its file is for, which
+      // makes it no pack: installing it does not change the game.
+      if (CurseForge.IsCurseForge(request.Ref)) {
+        continue;
+      }
+
       Candidate candidate = await FirstCandidate(workspace, argument, request);
       if (GameSetup.ServerDependency(candidate) is { } serverDep) {
         packs.Add((argument, candidate, serverDep, GameSetup.LoaderDependency(candidate)));
