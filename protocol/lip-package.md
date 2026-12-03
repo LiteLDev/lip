@@ -32,7 +32,7 @@ A **source** is a string naming packages, in one of four forms:
 |---|---|---|
 | Remote repository | `<repo>[#<variant>][@<ref>]` | A git repository; a git archive per selected commit |
 | URL | `<url>[#<variant>]` | A ZIP archive downloaded over HTTPS |
-| Local file | `<local-path>[#<variant>]` | A ZIP archive on the local file system |
+| Local file | `<local-path>[#<variant>]` | A ZIP archive, or the archive of a package file, on the local file system |
 | Local directory | `<local-path>[#<variant>]` | A directory archive on the local file system |
 
 | Placeholder | Value |
@@ -113,7 +113,7 @@ A **URL** names the ZIP archive in the response body of an HTTPS GET of the loca
 
 ### Local paths
 
-A **local file** is a local path naming a file, which must be a ZIP archive. A **local directory** is a local path naming a directory, which is a directory archive.
+A **local file** is a local path naming a file. When the name of the file ends with `.toml`, compared ASCII case-insensitively, the local file is a **local package file**: it names the archive whose only file is `lip.toml`, holding the bytes of the file. Any other local file must be a ZIP archive. A **local directory** is a local path naming a directory, which is a directory archive.
 
 ### Resolution
 

@@ -112,6 +112,19 @@ public class PackageArgumentsTests {
   }
 
   [Fact]
+  public void Parse_ExistingTomlFile_IsALocalFile() {
+    // Arrange
+    _ws.AddFile("pkg.toml", "format = 4");
+
+    // Act
+    PackageRequest request = Parse("pkg.toml");
+
+    // Assert
+    Assert.Equal(RefKind.File, request.Ref.Kind);
+    Assert.Equal(_ws.Path("pkg.toml"), request.Ref.LocalPath);
+  }
+
+  [Fact]
   public void Parse_MissingMcmodFile_IsNotALocalPath() {
     // Act
     PackageRequest request = Parse("example.com/x.mcmod");

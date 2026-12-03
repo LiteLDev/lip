@@ -93,7 +93,7 @@ A package **owns** every file it writes to the workspace by the steps below. The
 **Installing** a package P is, in order:
 
 1. Run `hooks.pre_install`.
-2. Write the files of each asset of the entry, in order. The archive of an asset is the archive of P for `"self"`, and the ZIP archive downloaded over HTTPS from the first of its `urls` that can be obtained otherwise; when none can, it is a failure.
+2. Write the files of each asset of the entry, in order. The archive of an asset is the archive of P for `"self"`; when the source of P is a local package file ([lip-package(7), "Local paths"](lip-package.md#local-paths)), a `"self"` asset is a failure, and its message should say to install the package from a ZIP archive or a directory. The archive of any other asset is the ZIP archive downloaded over HTTPS from the first of its `urls` that can be obtained; when none can, it is a failure.
    - `"self"` and `"zip"`: every member of `place` is carried out, in order, its `src` a path in the archive of the asset:
      - File form: the file `src` is written to `dest`; without that file, it is a failure.
      - Directory form: every file below the directory `src` is written into `dest`, at its path relative to `src`; without a file below `src`, it is a failure.

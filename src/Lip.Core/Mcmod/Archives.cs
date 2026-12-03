@@ -6,8 +6,10 @@ namespace Lip.Core.Mcmod;
 /// An opened archive: a key naming it in messages and caches, its file tree, and, for a git
 /// archive, the commit (lowercase hex) it is the tree of, which the state file records
 /// (protocol/state.json.md). Source keys are '/'-separated relative file paths, as for every
-/// ISource.
-public record ArchiveHandle(string Key, ISource Source, string? Commit = null);
+/// ISource. PackageFile names the local package file (protocol/lip-package.md, "Local paths")
+/// that the archive is made of, whose package cannot have a "self" asset.
+public record ArchiveHandle(
+    string Key, ISource Source, string? Commit = null, string? PackageFile = null);
 
 /// A version of a remote repository: a version tag "v" + version.
 public record SpecVersion(SemVersion Version, string Tag);
@@ -21,7 +23,7 @@ public class ArchiveUnavailableException(string message, Exception? inner = null
 /// Obtains archives of sources and assets (protocol/lip-package.md, "Sources" and "Resolution" step
 /// 1).
 public interface IArchiveProvider {
-  /// Opens the archive of a URL or a local path (a ZIP file or a directory). Throws
+  /// Opens the archive of a URL or a local path (a ZIP file, a package file or a directory). Throws
   /// ArchiveUnavailableException when the archive cannot be obtained or is invalid.
   public Task<ArchiveHandle> Open(Ref target);
 

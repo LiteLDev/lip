@@ -180,6 +180,46 @@ public class ArchiveProviderTests {
     Assert.Contains("not a ZIP archive", ex.Message);
   }
 
+  [Theory]
+  [InlineData("pkg.toml")]
+  [InlineData("My Package.TOML")]
+  public async Task Open_LocalTomlFile_IsAnArchiveOfOnlyLipToml(string name) {
+    // Arrange
+    string path = Path.Combine(_workspace, name);
+    _fileSystem.AddFile(path, new MockFileData("format = 4"));
+    Ref file = Ref.FromFile(path);
+
+    // Act
+    ArchiveHandle archive = await CreateProvider().Open(file);
+
+    // Assert
+    Assert.Equal(file.Target, archive.Key);
+    Assert.Equal(path, archive.PackageFile);
+    Assert.Equal(["lip.toml"], archive.Source.Keys);
+    Assert.Equal("format = 4", await Read(archive, "lip.toml"));
+    _downloader.VerifyNoOtherCalls();
+  }
+
+  [Fact]
+  public async Task Open_LocalTomlFileMissing_ThrowsArchiveUnavailable() {
+    // Act & Assert
+    await Assert.ThrowsAsync<ArchiveUnavailableException>(
+        () => CreateProvider().Open(Ref.FromFile(Path.Combine(_workspace, "missing.toml"))));
+  }
+
+  [Fact]
+  public async Task Open_LocalZipFile_HasNoPackageFile() {
+    // Arrange
+    string path = Path.Combine(_workspace, "pkg.zip");
+    _fileSystem.AddFile(path, new MockFileData(Zip(("lip.toml", "{}"))));
+
+    // Act
+    ArchiveHandle archive = await CreateProvider().Open(Ref.FromFile(path));
+
+    // Assert
+    Assert.Null(archive.PackageFile);
+  }
+
   [Fact]
   public async Task Open_LocalFileMissing_ThrowsArchiveUnavailable() {
     // Act & Assert

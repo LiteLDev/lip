@@ -1556,6 +1556,39 @@ public class McmodInstallerAssetDownloadTests {
   }
 
   [Fact]
+  public async Task Install_FromLocalPackageFile_DownloadsItsAssets() {
+    // Arrange
+    WorkspaceHarness h = new();
+    h.AddDownload("https://one.example.com/a.zip", WorkspaceHarness.Zip(new() { ["a.txt"] = "one" }));
+    h.AddFile("a.toml", WorkspaceHarness.LipToml(
+        "example.com/a", "1.0.0", ZipEntry("https://one.example.com/a.zip")));
+
+    // Act
+    await h.Service.Install(["a.toml"], _options);
+
+    // Assert
+    Assert.Equal("one", h.Fs.File.ReadAllText(h.Path("out/a.txt")));
+    Assert.Equal(["out/a.txt"], Assert.Single((await h.Lock()).Packages).Files);
+  }
+
+  [Fact]
+  public async Task Install_FromLocalPackageFileWithSelfAsset_FailsWithoutChanges() {
+    // Arrange
+    WorkspaceHarness h = new();
+    h.AddFile("a.toml", WorkspaceHarness.LipToml(
+        "example.com/a", "1.0.0", WorkspaceHarness.SelfAsset("a.txt", "a.txt")));
+    SortedDictionary<string, string> before = Workspace(h);
+
+    // Act
+    AssetUnavailableException ex = await Assert.ThrowsAsync<AssetUnavailableException>(
+        () => h.Service.Install(["a.toml"], _options));
+
+    // Assert
+    Assert.Contains("ZIP file or a folder", ex.InnerException!.Message);
+    Assert.Equal(before, Workspace(h));
+  }
+
+  [Fact]
   public async Task Install_ZipAssetNoUrlCanBeObtained_FailsWithoutChanges() {
     // Arrange
     WorkspaceHarness h = new();

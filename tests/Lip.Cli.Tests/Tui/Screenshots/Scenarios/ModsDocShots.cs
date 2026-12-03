@@ -200,8 +200,9 @@ public sealed class ModsDocShots(ShotRun run) {
         Note.Callout(
             1, At.Row(ModsText.Browse),
             shot.T(
-                "A .zip file or a folder on this computer.", "这台电脑上的 .zip 文件或文件夹。",
-                "這台電腦上的 .zip 檔案或資料夾。")),
+                "A .zip file, .toml file or folder on this computer.",
+                "这台电脑上的 .zip 文件、.toml 文件或文件夹。",
+                "這台電腦上的 .zip 檔案、.toml 檔案或資料夾。")),
         Note.Callout(
             2, At.Row(ModsText.TypeSource),
             shot.T(
@@ -209,7 +210,7 @@ public sealed class ModsDocShots(ShotRun run) {
                 "輸入或貼上儲存庫或網址。")),
         Note.Keys("Enter"));
 
-    // Browse: the folder browser, which lists folders and .zip files.
+    // Browse: the folder browser, which lists folders, .zip files and .toml files.
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor($"─ {ModsText.InstallLocal} ─");
     await tui.WaitUntilGone(PathPickerText.Reading);

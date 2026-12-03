@@ -18,9 +18,15 @@ public sealed class AssetHandle {
 
   public AssetType Type { get; }
 
-  /// The archive of the package itself.
+  /// The archive of the package itself. A package read from a local package file has none
+  /// (protocol/lip-workspace.md, "Installing and uninstalling" step 2).
   public static AssetHandle Self(ArchiveHandle archive) =>
-      new(AssetType.Self, () => Task.FromResult(archive.Source));
+      new(AssetType.Self, () => archive.PackageFile is string file
+          ? Task.FromException<ISource>(new ArchiveUnavailableException(
+              $"The package is read from the package file {file} alone, so it has no files of"
+              + " its own for a \"self\" asset. Install it from a ZIP file or a folder that"
+              + " holds its files and its lip.toml instead."))
+          : Task.FromResult(archive.Source));
 
   /// An asset downloaded from the first of its URLs that can be obtained.
   public static AssetHandle Download(IArchiveProvider provider, EntryAsset asset) =>
