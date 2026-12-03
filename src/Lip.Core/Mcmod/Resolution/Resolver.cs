@@ -58,7 +58,8 @@ public class Resolver(
     IArchiveReader archiveReader,
     Action<string>? onWarning = null,
     Func<Task<string>>? downloadServerBuilds = null,
-    ResolverCache? cache = null) : ICausalResolver, ISpeculativeResolver {
+    ResolverCache? cache = null,
+    Func<string, Task<string>>? readCurseForge = null) : ICausalResolver, ISpeculativeResolver {
   /// How many archives that follow the one a candidate sequence is at are read ahead at most,
   /// once the sequence has moved past its first archive; the window doubles with each archive
   /// passed, up to this.
@@ -88,6 +89,9 @@ public class Resolver(
   /// The builds list of the server (protocol/lip-package.md, "The server"), downloaded once.
   private readonly Func<Task<string>> _downloadServerBuilds =
       downloadServerBuilds ?? BedrockServer.Download;
+
+  /// Reads a URL of the CurseForge API (protocol/lip-package.md, "CurseForge").
+  private readonly Func<string, Task<string>> _readCurseForge = readCurseForge ?? CurseForge.Get;
 
   /// The commits that version refs are pinned to (PinCommit).
   private readonly ConcurrentDictionary<string, string> _pinned = new();
@@ -280,6 +284,14 @@ public class Resolver(
       yield break;
     }
 
+    if (CurseForge.IsCurseForge(source)) {
+      await foreach (Candidate candidate in ResolveCurseForge(walk)) {
+        yield return candidate;
+      }
+
+      yield break;
+    }
+
     // Step 1: the archives the source names.
     if (source.Kind != RefKind.Spec) {
       ArchiveHandle archive;
@@ -446,6 +458,73 @@ public class Resolver(
       }
 
       walk.Trace($"Candidate {packageFile.Id}@{version}, defined by lip");
+      yield return Candidate.Create(
+          new Package(packageFile.Id, source.Variant, version, entry) { Manifest = json },
+          archive,
+          source,
+          _archiveProvider);
+    }
+  }
+
+  /// The files of a project of CurseForge, read once. Throws ArchiveUnavailableException when
+  /// they cannot be obtained.
+  public Task<CurseForge> CurseForgeProject(string location) => Cached(
+      _remote.CurseForgeProjects, CurseForge.ProjectId(location),
+      () => CurseForge.Load(location, _readCurseForge));
+
+  /// The candidates of a source of CurseForge (protocol/lip-package.md, "CurseForge"): the
+  /// packages lip defines for the installable files of the project, from highest to lowest.
+  private async IAsyncEnumerable<Candidate> ResolveCurseForge(Walk walk) {
+    Ref source = walk.Source;
+    if (source.GitRef is { Kind: not GitRefKind.Version }) {
+      walk.Report(source.ToString(),
+          "lip installs a package of CurseForge by version only (e.g."
+          + $" '{source.Target}@1234567.0.0', the version of the file 1234567), not by branch,"
+          + " tag or commit");
+      yield break;
+    }
+
+    CurseForge project;
+    try {
+      project = await CurseForgeProject(source.Target);
+    }
+    catch (ArchiveUnavailableException ex) {
+      walk.Report(source.ToString(), ex.Message, ex);
+      yield break;
+    }
+
+    SemVersion? only = source.GitRef is GitRef gitRef
+        ? SemVersion.Parse(gitRef.Name, SemVersionStyles.Strict)
+        : null;
+    List<SemVersion> matching = [
+      .. project.Versions.Where(v => (only is null || v.Equals(only))
+          && (walk.Range?.IsSatisfiedBy(v) ?? true)),
+    ];
+    if (matching.Count == 0) {
+      walk.Report(source.ToString(), project.Versions.Count == 0
+          ? "the project has no file that lip can install (a .mcaddon, .mcpack or .mcworld file"
+              + " that CurseForge lets other programs download); download it from the website of"
+              + " CurseForge and install the file instead"
+          : $"the project has no version {(only is null ? $"that satisfies {walk.Range}" : only)};"
+              + " it has the versions " + string.Join(", ", project.Versions.Take(10))
+              + (project.Versions.Count > 10
+                  ? $" and {project.Versions.Count - 10} older ones"
+                  : "")
+              + " (newest first; the version of the file 1234567 is 1234567.0.0)");
+      yield break;
+    }
+
+    foreach (SemVersion version in matching) {
+      JsonElement json = project.PackageFile(version)!.Value;
+      PackageFile packageFile = PackageFileParser.Parse(json);
+      ArchiveHandle archive = CurseForge.Archive(source.Target, version);
+      PackageEntry? entry = packageFile.SelectEntry(source.Variant, walk.Environment);
+      if (entry is null) {
+        ReportNoEntry(walk, archive, packageFile, "package file", source.Variant);
+        continue;
+      }
+
+      walk.Trace($"Candidate {packageFile.Id}@{version}, defined by lip from CurseForge");
       yield return Candidate.Create(
           new Package(packageFile.Id, source.Variant, version, entry) { Manifest = json },
           archive,
@@ -667,6 +746,9 @@ public sealed class ResolverCache {
   internal ConcurrentDictionary<string, Lazy<Task<PackageDocument>>> Documents { get; } = new();
 
   internal ConcurrentDictionary<string, Lazy<Task<BedrockServer>>> Server { get; } = new();
+
+  /// By project id, the files of a project of CurseForge.
+  internal ConcurrentDictionary<string, Lazy<Task<CurseForge>>> CurseForgeProjects { get; } = new();
 
   /// By "spec@ref", the commit that the ref was resolved to.
   internal ConcurrentDictionary<string, Lazy<Task<string>>> Commits { get; } = new();

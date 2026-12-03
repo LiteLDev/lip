@@ -62,6 +62,15 @@ internal sealed class WorkspaceHarness {
         : throw new ArchiveUnavailableException("The test has no builds list of the server.");
   }
 
+  /// The responses of the CurseForge API (protocol/lip-package.md, "CurseForge"), by URL; any
+  /// other URL cannot be obtained.
+  public Dictionary<string, string> CurseForgeApi { get; } = [];
+
+  private Task<string> ReadCurseForge(string url) =>
+      CurseForgeApi.TryGetValue(url, out string? response)
+          ? Task.FromResult(response)
+          : throw new ArchiveUnavailableException($"The test has no response for {url}.");
+
   /// Starts over with a new archive provider and service, as a new lip process does, so that
   /// tags added since are seen; or, with what a session shares (PublicApi.OperationSession), as
   /// the next command of the session does.
@@ -80,7 +89,8 @@ internal sealed class WorkspaceHarness {
         workspaceRoot: () => Root,
         systemPreparer: SystemPreparer.Object,
         downloadServerBuilds: DownloadServerBuilds,
-        resolverCache: resolverCache);
+        resolverCache: resolverCache,
+        readCurseForge: ReadCurseForge);
   }
 
   /// Prepares the system for programs (protocol/lip-workspace.md, "System dependencies"); does
