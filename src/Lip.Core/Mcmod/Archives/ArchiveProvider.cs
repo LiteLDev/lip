@@ -102,6 +102,10 @@ public class ArchiveProvider(
     return [.. (await GetTaggedVersions(spec)).Select(v => v.Version)];
   }
 
+  public async Task<string?> VersionCommit(string spec, SpecVersion version) =>
+      (await GetTaggedVersions(spec)).FirstOrDefault(v => v.Version.Tag == version.Tag)?.Commit
+          .ToLowerInvariant();
+
   public async Task<ArchiveHandle> OpenVersion(string spec, SpecVersion version) {
     TaggedVersion tagged = (await GetTaggedVersions(spec))
         .FirstOrDefault(v => v.Version.Tag == version.Tag)

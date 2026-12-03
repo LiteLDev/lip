@@ -20,6 +20,11 @@ namespace Lip.Core.Mcmod.Resolution;
 /// candidate is looked up directly: the requirement's remote repository is resolved for exactly
 /// that version.
 ///
+/// A resolver that reads ahead (ISpeculativeResolver) is told, while the search runs, the
+/// requirements it is about to meet, so that it reads their candidates in the background while
+/// the search decides others. The search still decides one requirement after another, in the same
+/// order, from the same candidates, so reading ahead changes how long it takes, not what it finds.
+///
 /// Two members clash when they have the same identity, or are both mods of the same mod name
 /// (Section 3 rule 3). A member resolved from a remote repository with a ref stands in for the
 /// versions of that repository (Section 3), but its candidates are not candidates of a source
@@ -445,6 +450,7 @@ public class GraphSolver(IResolver resolver) {
       RunTrace.Write("resolve", $"Solving {requests.Count} requests with {pinned.Count}"
           + $" installed packages kept, for ({environment.Side.ToSpecString()},"
           + $" {environment.Platform})");
+      using IDisposable? speculation = (resolver as ISpeculativeResolver)?.BeginSpeculation();
       foreach (PackageRequest request in requests) {
         _agenda.Add(RequestRequirement(request));
       }
@@ -486,6 +492,8 @@ public class GraphSolver(IResolver resolver) {
         _members.Add(key.Identity, new Member(candidate, key, -1));
         AddEdges(candidate, -1, installed: true);
       }
+
+      ReadAhead(0);
 
       HashSet<int>? nogood = await Solve(0, 0);
       if (_tracedSteps > MaxTracedSteps) {
@@ -656,6 +664,7 @@ public class GraphSolver(IResolver resolver) {
         string? note = i > 0 ? Note(candidate, choices, newestFailed) : null;
         _members.Add(key.Identity, new Member(candidate, key, level, requirement, note));
         AddEdges(candidate, level, installed: false);
+        ReadAhead(agendaCount);
 
         HashSet<int>? result = await Solve(index + 1, level + 1);
         if (result is null) {
@@ -863,11 +872,10 @@ public class GraphSolver(IResolver resolver) {
 
       // Only members named like a candidate are looked up, so that members of unrelated packages
       // never make the requirement's repository open the tag of their version.
-      if (!await choices.Has(0)) {
+      if (await CandidateIdentities(requirement, choices) is not HashSet<string> identities) {
         return null;
       }
 
-      HashSet<string> identities = [.. choices.CandidateKeys.Select(k => k.Identity)];
       foreach (Member member in _members.Values.ToList()) {
         if (identities.Contains(member.Key.Identity) && await IsCandidate(requirement, member)) {
           return member.Candidate;
@@ -891,11 +899,10 @@ public class GraphSolver(IResolver resolver) {
         }
       }
 
-      if (!await choices.Has(0)) {
+      if (await CandidateIdentities(requirement, choices) is not HashSet<string> identities) {
         return null;
       }
 
-      HashSet<string> identities = [.. choices.CandidateKeys.Select(k => k.Identity)];
       foreach (Candidate candidate in preferred) {
         PackageKey key = PackageKey.Of(candidate);
         if (identities.Contains(key.Identity)
@@ -906,6 +913,24 @@ public class GraphSolver(IResolver resolver) {
 
       return null;
     }
+
+    /// The folded identities of the candidates of a requirement, or null when it has none. A remote repository has candidates only of its own package id and the
+    /// variant of the source (protocol/lip-package.md, "Remote repositories"), so their identity
+    /// is known without reading one, which would read the newest version of the repository even
+    /// when a member, such as an installed package, is the one to look up. For other sources and
+    /// the server, the loaded candidates tell.
+    private static async Task<HashSet<string>?> CandidateIdentities(
+        Requirement requirement, Choices choices) {
+      if (requirement.Ref.Kind == RefKind.Spec && !BedrockServer.IsServer(requirement.Ref)) {
+        return [Identity(requirement.Ref)];
+      }
+
+      return await choices.Has(0) ? [.. choices.CandidateKeys.Select(k => k.Identity)] : null;
+    }
+
+    /// The folded identity of the candidates of a remote repository without the server.
+    private static string Identity(Ref reference) =>
+        PackageNames.Fold(Package.GetIdentity(reference.Target, reference.Variant));
 
     /// The member that is one of the loaded-on-demand candidates, walking all of them.
     private async Task<Candidate?> MemberAmongCandidates(Choices choices) {
@@ -940,10 +965,10 @@ public class GraphSolver(IResolver resolver) {
     /// Whether a candidate resolved from a remote repository with a ref stands in for a
     /// requirement without a ref (protocol/lip-workspace.md, "Valid states"): same repository
     /// (ignoring ASCII case) and variant, a version in the requirement's range, and a candidate of
-    /// the requirement to stand in for, of which only the first is loaded. A package of a ref thus
+    /// the requirement to stand in for, of which only one is loaded. A package of a ref thus
     /// stands in for the tag versions of its repository, while a requirement with a ref still needs
     /// exactly its own candidates.
-    private static async ValueTask<bool> IsPinnedSatisfier(
+    private async ValueTask<bool> IsPinnedSatisfier(
         Requirement requirement, Choices choices, Candidate candidate) {
       if (candidate.Source is not { Kind: RefKind.Spec, GitRef: not null } pinned
           || requirement.Ref is not { Kind: RefKind.Spec, GitRef: null } wanted) {
@@ -955,9 +980,22 @@ public class GraphSolver(IResolver resolver) {
         return false;
       }
 
-      return PackageNames.AreEqual(wanted.Target, pinned.Target)
-          && wanted.Variant == candidate.Package.Variant
-          && await choices.Has(0);
+      if (!PackageNames.AreEqual(wanted.Target, pinned.Target)
+          || wanted.Variant != candidate.Package.Variant) {
+        return false;
+      }
+
+      // A candidate of the tag of its own version, which is one of the requirement's, is the
+      // cheapest to find: when the tag points to the commit of an installed package, the resolver
+      // gives it without reading the archive again; the newest candidate, otherwise loaded
+      // first, would be read for nothing.
+      if (choices.Candidates.Count == 0
+          && await Resolve(requirement.Ref, new ExactVersionConstraint(candidate.Package.Version))
+              .Has(0)) {
+        return true;
+      }
+
+      return await choices.Has(0);
     }
 
     /// Whether a member is one of the candidates of a requirement, without enumerating the
@@ -998,6 +1036,27 @@ public class GraphSolver(IResolver resolver) {
             dependency.Source,
             dependency.Range,
             OwnerInstalled: installed));
+      }
+    }
+
+    /// Tells a resolver that reads ahead about the requirements of the agenda from position from
+    /// on, which the search is about to meet.
+    private void ReadAhead(int from) {
+      if (resolver is ISpeculativeResolver speculative) {
+        for (int i = from; i < _agenda.Count; i++) {
+          Requirement requirement = _agenda[i];
+          IVersionConstraint? range = requirement.Range;
+          // A member that may satisfy it is looked up by its version (SatisfyingMember), not by
+          // the newest candidate.
+          if (requirement.Ref is { Kind: RefKind.Spec, GitRef: null }
+              && !BedrockServer.IsServer(requirement.Ref)
+              && _members.TryGetValue(Identity(requirement.Ref), out Member? member)
+              && (range?.IsSatisfiedBy(member.Key.Version) ?? true)) {
+            range = new ExactVersionConstraint(member.Key.Version);
+          }
+
+          speculative.Prefetch(requirement.Ref, range, environment);
+        }
       }
     }
 

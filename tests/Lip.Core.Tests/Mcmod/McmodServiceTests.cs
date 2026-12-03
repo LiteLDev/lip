@@ -694,6 +694,23 @@ public class McmodServiceTests {
   }
 
   [Fact]
+  public async Task Uninstall_KeptPackagesAtTheirTags_ReadsOnlyTags() {
+    // Arrange: lib 1.0.0 is installed, though 1.1.0 is newer; app needs lib.
+    AddLibAndApp(withApp2: false);
+    await _ws.Service.Install([$"{Lib}@1.0.0", App], _options);
+    _ws.Git.ListedTrees.Clear();
+    _ws.Git.ListedRefs.Clear();
+
+    // Act
+    await _ws.Service.Uninstall([Lib], _options);
+
+    // Assert: the tags of lib still point to the installed commit, which names the archive, so
+    // no archive is read again, the newest version of lib neither.
+    Assert.False((await _ws.Lock()).Packages.Single(p => p.Id == Lib).Explicit);
+    Assert.Empty(_ws.Git.ListedTrees);
+  }
+
+  [Fact]
   public async Task Uninstall_DependencyPackage_Throws() {
     // Arrange: every named package must be explicitly installed (protocol/lip-uninstall.md).
     AddLibAndApp();

@@ -661,6 +661,21 @@ public partial class McmodService(
     Workspace? workspace = null;
     workspace = new Workspace(root, lockFile, environment, resolver, new GraphSolver(
         new InstalledPackageResolver(resolver, c => AsInstalled(workspace!, c))));
+    // The installed packages are the candidates of the tags that still point to their commits,
+    // which the resolver then need not read again (an uninstall, above all, reads only tags).
+    if (recorded is not null
+        && recorded.Side == environment.Side.ToSpecString()
+        && recorded.Platform == environment.Platform) {
+      foreach (LockedPackage package in lockFile.Packages) {
+        try {
+          resolver.KnowInstalled(PinnedCandidate(workspace, package));
+        }
+        catch (InvalidOperationException) {
+          // Reported when the operation uses the package.
+        }
+      }
+    }
+
     return workspace;
   }
 
@@ -684,7 +699,21 @@ public partial class McmodService(
 
   /// A resolver whose candidates are mapped, for the graph solver.
   private sealed class InstalledPackageResolver(IResolver resolver, Func<Candidate, Candidate> map)
-      : ICausalResolver {
+      : ICausalResolver, ISpeculativeResolver {
+    // Reading ahead is the wrapped resolver's, when it reads ahead.
+    public IDisposable BeginSpeculation() =>
+        resolver is ISpeculativeResolver speculative ? speculative.BeginSpeculation() : NoScope.Instance;
+
+    public void Prefetch(Ref source, IVersionConstraint? range, LipEnvironment environment) =>
+        (resolver as ISpeculativeResolver)?.Prefetch(source, range, environment);
+
+    private sealed class NoScope : IDisposable {
+      public static readonly NoScope Instance = new();
+
+      public void Dispose() {
+      }
+    }
+
     public async IAsyncEnumerable<Candidate> ResolveLazy(
         Ref source,
         IVersionConstraint? range,

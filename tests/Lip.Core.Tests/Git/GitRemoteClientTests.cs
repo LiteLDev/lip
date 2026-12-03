@@ -35,17 +35,60 @@ public class GitRemoteClientTests {
       new GitRemoteRef("refs/tags/v1.0.0", a, b),
       new GitRemoteRef("refs/tags/v1.1.0", c, null),
     ], refs);
-    httpTest.ShouldHaveCalled($"{RepoUrl}/info/refs?service=git-upload-pack")
-        .WithVerb(HttpMethod.Get)
-        .WithHeader("Git-Protocol", "version=2")
-        .WithHeader("User-Agent", "git/2.0 (lip)");
-    string body = await RequestBody(httpTest, 1);
+    // The command goes to the server at once, without reading what it offers first.
+    httpTest.ShouldNotHaveCalled("*/info/refs*");
+    string body = await RequestBody(httpTest, 0);
     Assert.Contains("command=ls-refs\n", body);
     Assert.Contains("ref-prefix refs/tags/v\n", body);
     Assert.Contains("peel\n", body);
     httpTest.ShouldHaveCalled($"{RepoUrl}/git-upload-pack")
         .WithVerb(HttpMethod.Post)
+        .WithHeader("Git-Protocol", "version=2")
+        .WithHeader("User-Agent", "git/2.0 (lip)")
         .WithContentType("application/x-git-upload-pack-request");
+  }
+
+  [Fact]
+  public async Task ListRefs_ServerRejectsCommandWithoutAdvertisement_ReadsItAndRetriesOnce() {
+    using HttpTest httpTest = new();
+    httpTest.RespondWith("bad request", 400)
+        .RespondWith(() => Content(PackBuilder.Advertisement()))
+        .RespondWith(() => Content(PackBuilder.PktLines(
+            $"{new string('a', 40)} refs/tags/v1.0.0", "FLUSH")))
+        .RespondWith(() => Content(PackBuilder.PktLines(
+            $"{new string('a', 40)} refs/tags/v1.0.0", "FLUSH")));
+    GitRemoteClient client = new(githubProxy: null);
+
+    IReadOnlyList<GitRemoteRef> first = await client.ListRefs(new Url(RepoUrl), ["refs/tags/v"]);
+    IReadOnlyList<GitRemoteRef> second = await client.ListRefs(new Url(RepoUrl), ["refs/tags/v"]);
+
+    Assert.Equal("refs/tags/v1.0.0", Assert.Single(first).Name);
+    Assert.Equal(first, second);
+    // POST (rejected), GET info/refs, POST; then the server is not assumed again.
+    Assert.Equal(
+        [HttpMethod.Post, HttpMethod.Get, HttpMethod.Post, HttpMethod.Post],
+        httpTest.CallLog.Select(c => c.HttpRequestMessage.Method));
+    httpTest.ShouldHaveCalled($"{RepoUrl}/info/refs*").Times(1);
+  }
+
+  [Fact]
+  public async Task ListRefs_ConcurrentCallsToServerNeedingAdvertisement_ReadItOnce() {
+    using HttpTest httpTest = new();
+    bool advertised = false;
+    // The server answers commands only once its advertisement was read.
+    httpTest.ForCallsTo("*/git-upload-pack").With(_ => !Volatile.Read(ref advertised))
+        .RespondWith("bad request", 400);
+    httpTest.ForCallsTo("*/git-upload-pack").RespondWith(() => Content(PackBuilder.PktLines("FLUSH")));
+    httpTest.ForCallsTo("*/info/refs*").RespondWith(() => {
+      Volatile.Write(ref advertised, true);
+      return Content(PackBuilder.Advertisement());
+    });
+    GitRemoteClient client = new(githubProxy: null);
+
+    await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(
+        () => client.ListRefs(new Url(RepoUrl), []))));
+
+    httpTest.ShouldHaveCalled($"{RepoUrl}/info/refs*").Times(1);
   }
 
   [Fact]
@@ -95,9 +138,6 @@ public class GitRemoteClientTests {
     await client.ListRefs(new Url("https://github.com/LiteLDev/LeviLamina.git"), []);
 
     httpTest.ShouldHaveCalled(
-        "https://proxy.example.com/gh/https://github.com/LiteLDev/LeviLamina.git/info/refs"
-            + "?service=git-upload-pack");
-    httpTest.ShouldHaveCalled(
         "https://proxy.example.com/gh/https://github.com/LiteLDev/LeviLamina.git/git-upload-pack");
   }
 
@@ -117,8 +157,10 @@ public class GitRemoteClientTests {
     Assert.Equal("refs/tags/v1.0.0", Assert.Single(first).Name);
     Assert.Equal(first, second);
     // A request that fails through the proxy goes to GitHub directly; the next one tries the
-    // proxy again (protocol/config.toml.md).
-    httpTest.ShouldHaveCalled("https://proxy.example.com/*").Times(2);
+    // proxy again (protocol/config.toml.md). The first, sent to the proxy as to a git server,
+    // reads what it offers (and fails again) before falling back.
+    httpTest.ShouldHaveCalled("https://proxy.example.com/*/git-upload-pack").Times(1);
+    httpTest.ShouldHaveCalled("https://proxy.example.com/*/info/refs*").Times(2);
     httpTest.ShouldHaveCalled("https://github.com/LiteLDev/LeviLamina.git/git-upload-pack").Times(2);
   }
 
@@ -177,8 +219,28 @@ public class GitRemoteClientTests {
   }
 
   [Fact]
+  public async Task ListRefs_CommandRedirected_FollowsWithGitProtocol() {
+    using HttpTest httpTest = new();
+    httpTest.ForCallsTo("https://github.com/Old/Name.git/git-upload-pack")
+        .RespondWith("", 308, new { Location = "https://github.com/New/Name.git/git-upload-pack" });
+    httpTest.ForCallsTo("https://github.com/New/Name.git/git-upload-pack")
+        .RespondWith(() => Content(PackBuilder.PktLines("FLUSH")));
+    GitRemoteClient client = new(githubProxy: null);
+
+    await client.ListRefs(new Url("https://github.com/Old/Name.git"), []);
+
+    // Without Git-Protocol the redirect target would answer with protocol version 0.
+    httpTest.ShouldHaveCalled("https://github.com/New/Name.git/git-upload-pack")
+        .WithVerb(HttpMethod.Post)
+        .WithHeader("Git-Protocol", "version=2");
+    httpTest.ShouldNotHaveCalled("*/info/refs*");
+  }
+
+  [Fact]
   public async Task ListRefs_RedirectedRepository_PostsToRedirectTarget() {
     using HttpTest httpTest = new();
+    // A server that answers the command only after its advertisement was read.
+    httpTest.ForCallsTo("https://github.com/Old/Name.git/git-upload-pack").RespondWith("", 400);
     httpTest.ForCallsTo("https://github.com/Old/Name.git/info/refs*")
         .RespondWith("", 301, new { Location = "https://github.com/New/Name.git/info/refs?service=git-upload-pack" });
     httpTest.ForCallsTo("https://github.com/New/Name.git/info/refs*").RespondWith(() => Content(PackBuilder.Advertisement()));
@@ -192,7 +254,7 @@ public class GitRemoteClientTests {
         .WithHeader("Git-Protocol", "version=2")
         .WithHeader("User-Agent", "git/2.0 (lip)");
     httpTest.ShouldHaveCalled("https://github.com/New/Name.git/git-upload-pack");
-    httpTest.ShouldNotHaveCalled("https://github.com/Old/Name.git/git-upload-pack");
+    httpTest.ShouldHaveCalled("https://github.com/Old/Name.git/git-upload-pack").Times(1);
   }
 
   [Fact]
@@ -231,7 +293,7 @@ public class GitRemoteClientTests {
     ], entries);
     Assert.Equal(100644, entries.Single(e => e.Path == "lip.toml").Mode);
 
-    string body = await RequestBody(httpTest, 1);
+    string body = await RequestBody(httpTest, 0);
     Assert.Contains($"want {tagId}\n", body);
     Assert.Contains("deepen 1\n", body);
     Assert.Contains("filter blob:none\n", body);
@@ -335,15 +397,53 @@ public class GitRemoteClientTests {
   [InlineData("filter")]
   [InlineData("")]
   public async Task ListTree_WithoutShallowPartialFetch_ThrowsWithoutFetching(string fetchFeatures) {
-    // Arrange
+    // Arrange: a server that rejects the shallow partial fetch it was assumed to support.
     using HttpTest httpTest = new();
     httpTest.ForCallsTo("*/info/refs*").RespondWith(() => Content(PackBuilder.Advertisement(fetchFeatures)));
+    httpTest.ForCallsTo("*/git-upload-pack").RespondWith(() => Content(PackBuilder.PktLines(
+        "ERR unexpected line: 'filter blob:none'", "FLUSH")));
     GitRemoteClient client = new(githubProxy: null);
 
-    // Act & Assert: the repository is never cloned in full.
-    await Assert.ThrowsAsync<GitProtocolException>(
+    // Act & Assert: the repository is never cloned in full; only the shallow partial fetch was
+    // asked for.
+    GitProtocolException ex = await Assert.ThrowsAsync<GitProtocolException>(
         () => client.ListTree(new Url(RepoUrl), new string('a', 40)));
-    httpTest.ShouldNotHaveCalled("*/git-upload-pack");
+    Assert.Contains("shallow and partial fetches", ex.Message);
+    httpTest.ShouldHaveCalled("*/git-upload-pack").Times(1);
+    string body = await RequestBody(httpTest, 0);
+    Assert.Contains("deepen 1\n", body);
+    Assert.Contains("filter blob:none\n", body);
+  }
+
+  [Fact]
+  public async Task ListTreeAndFetchBlobs_SharedObjectCache_ReadEachObjectOnceAcrossClients() {
+    (byte[] withoutBlobs, string tagId, Dictionary<string, string> blobIds) =
+        CreateRepositoryPack(includeBlobs: false);
+    (byte[] withBlobs, _, _) = CreateRepositoryPack(includeBlobs: true);
+    using HttpTest httpTest = new();
+    httpTest.RespondWith(() => Content(PackBuilder.FetchResponse(withoutBlobs)))
+        .RespondWith(() => Content(PackBuilder.FetchResponse(withBlobs)));
+    GitObjectCache objects = new();
+    Url repo = new("https://github.com/owner/repo.git");
+
+    async Task<(IReadOnlyList<GitTreeEntry>, byte[])> Read(GitRemoteClient client) {
+      IReadOnlyList<GitTreeEntry> tree = await client.ListTree(repo, tagId);
+      byte[] content = [];
+      await client.FetchBlobs(repo, [blobIds["lip.toml"]], async (_, stream) => {
+        using MemoryStream memory = new();
+        await stream.CopyToAsync(memory);
+        content = memory.ToArray();
+      });
+      return (tree, content);
+    }
+
+    (IReadOnlyList<GitTreeEntry> firstTree, byte[] firstBlob) = await Read(new(null, objects));
+    (IReadOnlyList<GitTreeEntry> secondTree, byte[] secondBlob) = await Read(new(null, objects));
+
+    Assert.Equal(firstTree, secondTree);
+    Assert.Equal(s_packageFile, firstBlob);
+    Assert.Equal(s_packageFile, secondBlob);
+    Assert.Equal(2, httpTest.CallLog.Count);
   }
 
   [Fact]
@@ -374,7 +474,7 @@ public class GitRemoteClientTests {
     // Assert
     Assert.Equal(s_readme, blobs[readmeId]);
     Assert.Equal(modified, blobs[modifiedId]);
-    string body = await RequestBody(httpTest, 1);
+    string body = await RequestBody(httpTest, 0);
     Assert.Contains($"want {readmeId}\n", body);
     Assert.Contains($"want {modifiedId}\n", body);
     Assert.DoesNotContain("deepen", body);
@@ -392,7 +492,7 @@ public class GitRemoteClientTests {
     await Assert.ThrowsAsync<GitProtocolException>(
         () => client.FetchBlobs(new Url(RepoUrl), ids, (_, _) => Task.CompletedTask));
 
-    Assert.Equal(3, httpTest.CallLog.Count);
+    Assert.Equal(2, httpTest.CallLog.Count);
   }
 
   [Fact]

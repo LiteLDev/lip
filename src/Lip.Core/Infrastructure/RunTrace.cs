@@ -55,9 +55,12 @@ public static class RunTrace {
   /// Traces every HTTP request made through Flurl: its method, URL, status and duration, or the
   /// error it failed with; and sends it through the proxy that the environment variables of the
   /// invocation name (InvocationProxy). Before each, checks that .NET can load OpenSSL
-  /// (OpenSsl.EnsureLoadable).
+  /// (OpenSsl.EnsureLoadable). Requests ask for HTTP/2 and fall back to HTTP/1.1 where the server
+  /// or proxy does not offer it, so that concurrent requests to one host share a connection
+  /// instead of each opening its own.
   public static void TraceHttp() {
     FlurlHttp.Clients.WithDefaults(builder => builder
+        .WithSettings(settings => settings.HttpVersion = "2.0")
         .ConfigureInnerHandler(handler => {
           handler.Proxy = InvocationProxy.Instance;
           handler.UseProxy = true;
@@ -71,7 +74,8 @@ public static class RunTrace {
         .AfterCall(call => {
           if (call.Exception is null) {
             Write("http", $"{call.Request.Verb} {call.Request.Url} -> {call.Response?.StatusCode}"
-                + $" in {call.Duration?.TotalMilliseconds:0} ms");
+                + $" in {call.Duration?.TotalMilliseconds:0} ms"
+                + $" over HTTP/{call.Response?.ResponseMessage.Version}");
           }
         }));
   }

@@ -29,6 +29,10 @@ public interface IArchiveProvider {
   /// is ordered by tag name, lexicographically larger first. Other tags are ignored.
   public Task<IReadOnlyList<SpecVersion>> ListVersions(string spec);
 
+  /// The commit the tag of one version of a remote repository points to, as ListVersions read
+  /// it; null when the provider cannot tell it without opening the archive.
+  public Task<string?> VersionCommit(string spec, SpecVersion version) => Task.FromResult<string?>(null);
+
   /// Opens the git archive of one version of a remote repository. Its key is "spec@version".
   public Task<ArchiveHandle> OpenVersion(string spec, SpecVersion version);
 
