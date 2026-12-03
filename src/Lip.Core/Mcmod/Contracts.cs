@@ -235,7 +235,8 @@ public record InstallContext(
     string WorkspaceRoot,
     LipEnvironment Environment,
     LockFile Lock,
-    bool DryRun);
+    bool DryRun,
+    IReadOnlySet<string>? OverridableOwners = null);
 
 /// The state file (protocol/state.json.md, state.schema.json).
 public record LockFile {
@@ -287,6 +288,12 @@ public record LockedPackage {
   [JsonPropertyName("files")]
   public required List<string> Files { get; init; }
 
+  /// Files of other installed packages that this package overrode, backed up under .lip/overrides/
+  /// (protocol/state.json.md). Null or empty when the package overrode no files.
+  [JsonPropertyName("overrides")]
+  [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+  public List<FileOverride>? Overrides { get; init; }
+
   /// The package id, the "id" of the manifest.
   [JsonIgnore]
   public string Id => StringMember("id");
@@ -305,4 +312,24 @@ public record LockedPackage {
       && value.ValueKind == JsonValueKind.String
           ? value.GetString()!
           : "";
+}
+
+/// One file of another installed package that a package overrode (protocol/state.json.md).
+public record FileOverride {
+  /// Workspace-relative, '/'-separated path of the overridden file.
+  [JsonPropertyName("path")]
+  public required string Path { get; init; }
+
+  /// Identity of the package that owned the file before the override.
+  [JsonPropertyName("owner")]
+  public required string Owner { get; init; }
+
+  /// 64 lowercase hexadecimal digits: SHA-256 of the saved copy in .lip/overrides/&lt;backup&gt;.
+  [JsonPropertyName("backup")]
+  public required string Backup { get; init; }
+
+  /// Whether the saved copy had mode 0755 off Windows.
+  [JsonPropertyName("executable")]
+  [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+  public bool Executable { get; init; }
 }

@@ -398,7 +398,8 @@ internal sealed class SoloInstaller(
           fs, new LockStore(fs).GetJournalPath(root), plan.WrittenPaths, plan.Paths);
       IReadOnlyList<string> owned;
       try {
-        owned = await installer.Apply(plan, transaction, owners, CancellationToken.None);
+        owned = (await installer.Apply(plan, transaction, owners, CancellationToken.None))
+            .OwnedFiles;
       }
       catch {
         transaction.Rollback(() => { });

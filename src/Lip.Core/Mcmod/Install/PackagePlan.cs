@@ -22,25 +22,36 @@ public sealed record PackagePlan(
   /// For an install, the world directories of its "mcworld" assets (workspace-relative).
   public IReadOnlyList<string> Worlds { get; init; } = [];
 
-  /// The absolute paths the plan writes.
+  /// Folded identities of installed packages whose files this package may override
+  /// (strict transitive dependencies, protocol/lip-workspace.md, "Installing and uninstalling").
+  public IReadOnlySet<string> OverridableOwners { get; init; } = new HashSet<string>();
+
+  /// The absolute paths the plan writes or restores.
   public IEnumerable<string> WrittenPaths =>
-      Steps.OfType<WriteStep>().Select(s => s.FullPath);
+      Steps.OfType<WriteStep>().Select(s => s.FullPath)
+          .Concat(Steps.OfType<RestoreFileStep>().Select(s => s.FullPath));
 
   /// Whether the plan runs a hook command.
   public bool RunsHooks => Steps.OfType<ScriptStep>().Any(s => s.Commands.Count > 0);
 
   /// Whether the plan may change the workspace (protocol/lip-workspace.md, "Terms"): it writes a
-  /// file, deletes a file or a directory, or, when hook commands of the operation run (hooksRun),
-  /// writes a file planned to be kept or deletes what they leave matching when it runs
-  /// (protocol/lip-workspace.md, "Atomicity" rule 4); without them the workspace stays as planned.
-  /// Hook commands alone are no change.
+  /// file, restores an overridden file, deletes a file or a directory, or, when hook commands of
+  /// the operation run (hooksRun), writes a file planned to be kept or deletes what they leave
+  /// matching when it runs (protocol/lip-workspace.md, "Atomicity" rule 4); without them the
+  /// workspace stays as planned. Hook commands alone are no change.
   public bool MayChange(bool hooksRun) => Steps.Any(s => s switch {
     WriteStep w => hooksRun || !w.PlannedKeep,
-    DeleteFileStep or DeleteDirectoryStep => true,
+    RestoreFileStep or DeleteFileStep or DeleteDirectoryStep => true,
     DeleteMatchesStep m => hooksRun && (m.OwnedFiles.Count > 0 || m.Purge.Count > 0),
     _ => false,
   });
 }
+
+/// The result of applying a PackagePlan: the workspace-relative files the package owns afterwards,
+/// and any files of other installed packages that it overrode.
+public sealed record ApplyResult(
+    IReadOnlyList<string> OwnedFiles,
+    IReadOnlyList<FileOverride> Overrides);
 
 /// One step of a package plan. Paths are absolute.
 public abstract record PlannedStep;
@@ -66,6 +77,15 @@ public sealed record WriteStep(
     bool PlannedKeep = false,
     bool Executable = false,
     bool Owned = true) : PlannedStep;
+
+/// Restores a file that the package being uninstalled had overridden, from its saved copy under
+/// .lip/overrides/&lt;Backup&gt;, returning ownership to Owner.
+public sealed record RestoreFileStep(
+    string Target,
+    string FullPath,
+    string Owner,
+    string Backup,
+    bool Executable) : PlannedStep;
 
 /// Deletes a file, if it still exists then.
 public sealed record DeleteFileStep(string FullPath) : PlannedStep;

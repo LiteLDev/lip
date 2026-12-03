@@ -728,4 +728,135 @@ public class McmodServiceSetupTests {
   }
 
   #endregion
+
+  #region Modpack auto-setup
+
+  [Fact]
+  public async Task Install_ModpackWithBdsAndLeviLamina_SetsUpAndOverridesServerProperties() {
+    // Arrange: a modpack depending on bds, LeviLamina, and a mod, overriding server.properties
+    const string pack = "example.com/modpack";
+    _ws.AddTag(pack, "1.0.0", new() {
+      ["lip.toml"] = WorkspaceHarness.LipToml(
+          pack, "1.0.0",
+          $$""" "deps": { "{{Bds}}": "1.21.0", "{{LeviLamina}}": "^2.0.0", "{{Mod}}": "^1.0.0" }, """
+              + WorkspaceHarness.SelfAsset("server.properties", "server.properties")),
+      ["server.properties"] = "server-name=My Modpack Server",
+    });
+
+    // Act: install directly in an empty workspace without manual lip setup
+    await _ws.Service.Install([pack], _accept);
+
+    // Assert
+    Dictionary<string, LockedPackage> packages = await Packages();
+    Assert.Equal("1.21.0", packages[Bds].Version);
+    Assert.Equal("2.0.0", packages[LeviLamina].Version);
+    Assert.Equal("1.0.0", packages[Mod].Version);
+    Assert.Equal("1.0.0", packages[pack].Version);
+    Assert.True(packages[pack].Explicit);
+    Assert.Equal("server-name=My Modpack Server", _ws.Fs.File.ReadAllText(_ws.Path("server.properties")));
+
+    // Uninstall modpack -> restores BDS's original server.properties
+    await _ws.Service.Uninstall([pack], new OperationOptions());
+    Assert.Equal("server-name=Dedicated Server", _ws.Fs.File.ReadAllText(_ws.Path("server.properties")));
+  }
+
+  [Fact]
+  public async Task Install_ModpackWithBdsOnly_SetsUpWithoutLoader() {
+    // Arrange: vanilla BDS pack (no LeviLamina)
+    const string pack = "example.com/vanilla-pack";
+    _ws.AddTag(pack, "1.0.0", new() {
+      ["lip.toml"] = WorkspaceHarness.LipToml(
+          pack, "1.0.0",
+          $$""" "deps": { "{{Bds}}": "1.21.0" }, """
+              + WorkspaceHarness.SelfAsset("server.properties", "server.properties")),
+      ["server.properties"] = "server-name=Vanilla Pack",
+    });
+
+    // Act
+    await _ws.Service.Install([pack], _accept);
+
+    // Assert
+    Dictionary<string, LockedPackage> packages = await Packages();
+    Assert.Equal("1.21.0", packages[Bds].Version);
+    Assert.DoesNotContain(LeviLamina, packages.Keys);
+    Assert.Equal("server-name=Vanilla Pack", _ws.Fs.File.ReadAllText(_ws.Path("server.properties")));
+  }
+
+  [Fact]
+  public async Task Install_ModpackWithLinuxBdsOnly_SetsUpLinuxBuild() {
+    // Arrange
+    const string pack = "example.com/linux-pack";
+    _ws.AddTag(pack, "1.0.0", new() {
+      ["lip.toml"] = WorkspaceHarness.LipToml(
+          pack, "1.0.0",
+          $$""" "deps": { "{{Bds}}#linux": "1.21.0" }"""),
+    });
+
+    // Act
+    await _ws.Service.Install([pack], _accept);
+
+    // Assert
+    Dictionary<string, LockedPackage> packages = await Packages();
+    Assert.Equal("1.21.0", packages[$"{Bds}#linux"].Version);
+    Assert.True(_ws.Exists("bedrock_server"));
+  }
+
+  [Fact]
+  public async Task Install_ModpackOnExistingOlderWorkspace_SwitchesGameAndLoader() {
+    // Arrange: workspace already has 1.20.0 + LeviLamina 1.0.0
+    await _ws.Service.Setup(new SetupRequest(_old, GameBuild.Windows, Loader: true), _accept);
+    const string pack = "example.com/modpack";
+    _ws.AddTag(pack, "1.0.0", new() {
+      ["lip.toml"] = WorkspaceHarness.LipToml(
+          pack, "1.0.0",
+          $$""" "deps": { "{{Bds}}": "1.21.0", "{{LeviLamina}}": "^2.0.0" }"""),
+    });
+
+    // Act
+    await _ws.Service.Install([pack], _accept);
+
+    // Assert
+    Dictionary<string, LockedPackage> packages = await Packages();
+    Assert.Equal("1.21.0", packages[Bds].Version);
+    Assert.Equal("2.0.0", packages[LeviLamina].Version);
+    Assert.Equal("1.0.0", packages[pack].Version);
+  }
+
+  [Fact]
+  public async Task Install_ModpackWithLinuxBdsAndLeviLamina_Fails() {
+    // Arrange
+    const string pack = "example.com/bad-linux-pack";
+    _ws.AddTag(pack, "1.0.0", new() {
+      ["lip.toml"] = WorkspaceHarness.LipToml(
+          pack, "1.0.0",
+          $$""" "deps": { "{{Bds}}#linux": "1.21.0", "{{LeviLamina}}": "^2.0.0" }"""),
+    });
+
+    // Act & Assert
+    InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(
+        () => _ws.Service.Install([pack], _accept));
+    Assert.Contains("Linux", ex.Message);
+  }
+
+  [Fact]
+  public async Task Install_TwoModpacks_FailsAsDuplicateServer() {
+    // Arrange
+    const string pack1 = "example.com/pack1";
+    const string pack2 = "example.com/pack2";
+    _ws.AddTag(pack1, "1.0.0", new() {
+      ["lip.toml"] = WorkspaceHarness.LipToml(
+          pack1, "1.0.0", $$""" "deps": { "{{Bds}}": "1.21.0" }"""),
+    });
+    _ws.AddTag(pack2, "1.0.0", new() {
+      ["lip.toml"] = WorkspaceHarness.LipToml(
+          pack2, "1.0.0", $$""" "deps": { "{{Bds}}": "1.21.0" }"""),
+    });
+
+    // Act & Assert
+    InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(
+        () => _ws.Service.Install([pack1, pack2], _accept));
+    Assert.Contains("both name the game", ex.Message);
+  }
+
+  #endregion
 }

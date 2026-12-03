@@ -107,9 +107,12 @@ A package **owns** every file it writes to the workspace by the steps below. The
 
 When a file is written to the workspace:
 
-- When it is `.lip` or below it, or is owned by another installed package, it is a failure.
+- When it is `.lip` or below it, it is a failure.
+- When it is owned by another installed package O:
+  - When P depends on O (directly or through other installed packages) and O does not depend on P, P **overrides** that file of O: before writing P's file, `lip` saves a copy of the existing file (and its executable bit off Windows) under `.lip/overrides/`, records the override in the state file ([state.json(5)]), writes P's file even if the path matches a glob of `preserve` of P, and P becomes the active owner of the file.
+  - Otherwise it is a failure.
 - When `lip` runs on Windows or the platform of the environment is a Windows platform, and a segment of its path other than `.` contains `:` or ends in `.` or a space, it is a failure.
-- When it exists and matches a glob of the `preserve` of P, the existing file is kept.
+- When it is not an override, exists, and matches a glob of the `preserve` of P, the existing file is kept.
 - Otherwise it is written, replacing an existing one.
 
 The globs of `preserve` and `purge` are matched against paths relative to the workspace.
@@ -119,13 +122,15 @@ A file of an `"mcworld"` asset is not owned by P ("Bedrock content").
 **Uninstalling** a package P is, in order:
 
 1. Run `hooks.pre_uninstall`.
-2. Delete each file owned by P that matches no glob of its `preserve`.
+2. For each file owned by P that matches no glob of its `preserve`:
+   - When P overrode that file of another package O, restore the saved copy from `.lip/overrides/` (with its executable bit off Windows) and return ownership of the file to O.
+   - Otherwise delete the file.
 3. Delete each path that matches a glob of its `purge` and is not owned by another package; a directory is deleted with everything below it. `mods` and `.lip` at the workspace root, and everything below `.lip`, never match, and a path below `mods` does not match a glob only because `mods` does.
 4. Run `hooks.post_uninstall`.
 
 Each directory that steps 2 and 3 left empty, except `mods`, is deleted when the operation completes, if it is empty then ([journal(5), "Recovery"](journal.md#recovery)).
 
-**Updating** a package uninstalls the old package, then installs the new one.
+**Updating** a package uninstalls the old package, then installs the new one. When an operation replaces a package O that another kept package P overrides, P is also uninstalled before O and installed again after O, so that P overrides the files of the new O.
 
 ### Bedrock content
 
@@ -192,6 +197,7 @@ An operation succeeds or fails as a whole.
 | `logs` | The directory of failure reports ([lip(1), EXIT STATUS](lip.md#exit-status)). |
 | `wine` | The Wine prefix that "Running programs" names. |
 | `config.toml` | The workspace configuration ([config.toml(5)]). |
+| `overrides` | Saved copies of files overridden by installed packages ("Installing and uninstalling"); files no longer referenced by the state file are removed when an operation completes. |
 
 On Windows `.lip` should have the hidden attribute. Its other entries are not defined here, and an implementation must not read meaning into them.
 

@@ -77,13 +77,25 @@ public static class GameSetup {
       source.Kind == RefKind.Spec && IsLoaderRepository(source.Target) && source.Variant == ""
       && source.GitRef is null or { Kind: GitRefKind.Version };
 
+  /// The dependency of a package on the server source, or null when it has none
+  /// (protocol/lip-install.md, "Setting up").
+  public static PackageDependency? ServerDependency(Candidate candidate) =>
+      candidate.Package.Entry.Dependencies
+          .FirstOrDefault(d => d.Source.Kind == RefKind.Spec
+              && BedrockServer.IsRepository(d.Source.Target));
+
+  /// The dependency of a package on the loader source without a variant, or null when it has none
+  /// (protocol/lip-install.md, "Setting up").
+  public static PackageDependency? LoaderDependency(Candidate candidate) =>
+      candidate.Package.Entry.Dependencies
+          .FirstOrDefault(d => d.Source.Kind == RefKind.Spec
+              && IsLoaderRepository(d.Source.Target)
+              && d.Source.Variant == "");
+
   /// The range of the dependency of a package of the loader on the server source, or null when
   /// it has none.
   public static VersionRange? GameRange(Candidate loader) =>
-      loader.Package.Entry.Dependencies
-          .FirstOrDefault(d => d.Source.Kind == RefKind.Spec
-              && BedrockServer.IsRepository(d.Source.Target))
-          ?.Range;
+      ServerDependency(loader)?.Range;
 
   /// Whether a package of the loader fits a game version (protocol/lip-setup.md, "Terms").
   public static bool Fits(Candidate loader, SemVersion game) =>
@@ -150,10 +162,13 @@ public partial class McmodService {
       && server.Versions.Any(v => v.ComparePrecedenceTo(game) < 0 && range.IsSatisfiedBy(v))
       && !server.Versions.Any(v => v.ComparePrecedenceTo(game) >= 0 && range.IsSatisfiedBy(v));
 
-  /// The setup that lip install with arguments naming the server or the loader is carried out as
-  /// (protocol/lip-install.md, "Setting up").
+  /// The setup that lip install with arguments naming the server, naming the loader, or being a
+  /// pack is carried out as (protocol/lip-install.md, "Setting up").
   private async Task<SetupRequest> SetupFromArguments(
-      Workspace workspace, List<(string Argument, PackageRequest Request)> requests) {
+      Workspace workspace,
+      List<(string Argument, PackageRequest Request)> requests,
+      List<(string Argument, Candidate Candidate, PackageDependency ServerDep,
+          PackageDependency? LoaderDep)> packs) {
     List<(string Argument, Ref Source)> servers = [
       .. requests.Where(r => GameSetup.NamesServer(r.Request.Ref))
           .Select(r => (r.Argument, r.Request.Ref)),
@@ -162,12 +177,25 @@ public partial class McmodService {
       .. requests.Where(r => GameSetup.NamesLoader(r.Request.Ref))
           .Select(r => (r.Argument, r.Request.Ref)),
     ];
-    if (servers.Count > 1 || loaders.Count > 1) {
-      List<(string Argument, Ref Source)> twice = servers.Count > 1 ? servers : loaders;
+    List<string> serverSpecifiers = [
+      .. servers.Select(s => s.Argument),
+      .. packs.Select(p => p.Argument),
+    ];
+    List<string> loaderSpecifiers = [
+      .. loaders.Select(l => l.Argument),
+      .. packs.Where(p => p.LoaderDep is not null).Select(p => p.Argument),
+    ];
+    if (serverSpecifiers.Count > 1 || loaderSpecifiers.Count > 1) {
+      bool isServer = serverSpecifiers.Count > 1;
+      List<string> twice = isServer ? serverSpecifiers : loaderSpecifiers;
       throw new InvalidOperationException(
-          $"The arguments '{twice[0].Argument}' and '{twice[1].Argument}' both name the"
-          + (servers.Count > 1 ? " game" : " loader") + " of the server, which a workspace has"
+          $"The arguments '{twice[0]}' and '{twice[1]}' both name the"
+          + (isServer ? " game" : " loader") + " of the server, which a workspace has"
           + " once. Name it once.");
+    }
+
+    if (packs.Count == 1) {
+      return await SetupFromPack(workspace, packs[0], loaders.Count == 1 ? loaders[0] : null);
     }
 
     (string Argument, Ref Source)? server = servers.Count == 1 ? servers[0] : null;
@@ -233,6 +261,87 @@ public partial class McmodService {
 
     return new SetupRequest(
         gameCandidate.Package.Version, build, Loader: true, candidate.Package.Version);
+  }
+
+  /// Resolves the setup for a pack whose deps directly include the server source, optionally with
+  /// a loader dependency or a separate loader argument (protocol/lip-install.md, "Setting up").
+  private async Task<SetupRequest> SetupFromPack(
+      Workspace workspace,
+      (string Argument, Candidate Candidate, PackageDependency ServerDep,
+          PackageDependency? LoaderDep) pack,
+      (string Argument, Ref Source)? loaderArg) {
+    string variant = pack.ServerDep.Source.Variant;
+    if (variant is not ("" or "windows" or BedrockServer.LinuxVariant)) {
+      throw new InvalidOperationException(
+          $"{PackageDisplay.NameAndVersion(pack.Candidate)} depends on variant '{variant}' of the"
+          + $" server, which has none: its variants are {BedrockServer.Repository} (the Windows"
+          + $" server, also #windows) and {BedrockServer.Repository}#{BedrockServer.LinuxVariant}.");
+    }
+
+    GameBuild build = variant == BedrockServer.LinuxVariant
+        ? GameBuild.Linux
+        : GameBuild.Windows;
+    VersionRange gameRange = pack.ServerDep.Range;
+    Ref gameSource = GameSource(build, null);
+
+    if (pack.LoaderDep is null && loaderArg is null) {
+      Candidate? gameCandidate = await FirstOrDefault(workspace.Resolver.ResolveLazy(
+          gameSource, gameRange, workspace.Environment));
+      if (gameCandidate is null) {
+        throw new InvalidOperationException(
+            $"{PackageDisplay.NameAndVersion(pack.Candidate)} needs the game {gameRange}, which"
+            + $" the server {BedrockServer.Repository} does not have"
+            + (build == GameBuild.Linux ? " for Linux" : "") + ".");
+      }
+
+      return new SetupRequest(gameCandidate.Package.Version, build, Loader: false);
+    }
+
+    if (build == GameBuild.Linux) {
+      throw new InvalidOperationException(
+          "LeviLamina has no Linux build, so the Linux server cannot have it. Set up the Windows"
+          + " server (--build windows, which lip runs through Wine off Windows), or the Linux"
+          + " server without a loader (--no-loader).");
+    }
+
+    Ref loaderSource = pack.LoaderDep is not null
+        ? GameSetup.LoaderSource(null)
+        : loaderArg!.Value.Source;
+    IVersionConstraint? loaderRange = pack.LoaderDep?.Range;
+
+    List<Candidate> matchingGames = [];
+    await foreach (Candidate gameCandidate in workspace.Resolver.ResolveLazy(
+        gameSource, gameRange, workspace.Environment)) {
+      matchingGames.Add(gameCandidate);
+    }
+
+    if (matchingGames.Count == 0) {
+      throw new InvalidOperationException(
+          $"{PackageDisplay.NameAndVersion(pack.Candidate)} needs the game {gameRange}, which"
+          + $" the server {BedrockServer.Repository} does not have.");
+    }
+
+    await foreach (Candidate loaderCandidate in workspace.Resolver.ResolveLazy(
+        loaderSource, loaderRange, workspace.Environment)) {
+      VersionRange? loaderGameRange = GameSetup.GameRange(loaderCandidate);
+      if (loaderGameRange is null) {
+        continue;
+      }
+
+      Candidate? matchedGame = matchingGames.FirstOrDefault(
+          g => loaderGameRange.IsSatisfiedBy(g.Package.Version));
+      if (matchedGame is not null) {
+        return new SetupRequest(
+            matchedGame.Package.Version, build, Loader: true, loaderCandidate.Package.Version);
+      }
+    }
+
+    string loaderDesc = pack.LoaderDep is not null
+        ? $"{GameSetup.LoaderRepository} ({pack.LoaderDep.Range})"
+        : loaderArg!.Value.Argument;
+    throw new InvalidOperationException(
+        $"No combination of {BedrockServer.Repository} ({gameRange}) and {loaderDesc} satisfies"
+        + $" {PackageDisplay.NameAndVersion(pack.Candidate)}.");
   }
 
   /// Carries out a setup (protocol/lip-setup.md, "Setting up") with the requests of the other

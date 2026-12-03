@@ -1017,23 +1017,24 @@ public class McmodServiceTests {
 
   [Fact]
   public async Task Install_PreservedFileWrittenAfterHookThenWrittenByAnother_FailsAndUndoes() {
-    // Arrange: lib keeps cfg.ini as planned, but its pre_install deletes it, so lib writes and
-    // owns it; app, installed after lib, then writing it is a failure (protocol/lip-workspace.md,
-    // "Installing and uninstalling").
+    // Arrange: unrelated packages: first keeps cfg.ini as planned, but its pre_install deletes it,
+    // so first writes and owns it; second, installed after first, then writing it is a failure
+    // (protocol/lip-workspace.md, "Installing and uninstalling").
+    const string first = "example.com/aaa";
+    const string second = "example.com/zzz";
     _ws.AddFile("cfg.ini", "user");
-    _ws.AddTag(Lib, "1.0.0", new() {
+    _ws.AddTag(first, "1.0.0", new() {
       ["lip.toml"] = WorkspaceHarness.LipToml(
-          Lib, "1.0.0",
+          first, "1.0.0",
           WorkspaceHarness.SelfAsset("cfg.ini", "cfg.ini")
               + """, "preserve": [ "cfg.ini" ], "hooks": { "pre_install": [ "reset" ] }"""),
-      ["cfg.ini"] = "lib",
+      ["cfg.ini"] = "first",
     });
-    _ws.AddTag(App, "1.0.0", new() {
+    _ws.AddTag(second, "1.0.0", new() {
       ["lip.toml"] = WorkspaceHarness.LipToml(
-          App, "1.0.0",
-          $$""" "deps": { "{{Lib}}": "1.0.0" }, """
-              + WorkspaceHarness.SelfAsset("cfg.ini", "cfg.ini")),
-      ["cfg.ini"] = "app",
+          second, "1.0.0",
+          WorkspaceHarness.SelfAsset("cfg.ini", "cfg.ini")),
+      ["cfg.ini"] = "second",
     });
     _ws.CommandRunner.Setup(r => r.Run("reset", _ws.Root, It.IsAny<string>()))
         .Callback(() => _ws.Fs.File.Delete(_ws.Path("cfg.ini")))
@@ -1041,7 +1042,7 @@ public class McmodServiceTests {
 
     // Act & Assert
     McmodInstallException ex = await Assert.ThrowsAsync<McmodInstallException>(
-        () => _ws.Service.Install([App], _options));
+        () => _ws.Service.Install([first, second], _options));
     Assert.Contains("cfg.ini", ex.Message);
     Assert.False(_ws.Fs.File.Exists(_ws.LockPath));
     Assert.False(_ws.Exists("cfg.ini"));
@@ -1050,24 +1051,26 @@ public class McmodServiceTests {
 
   [Fact]
   public async Task Install_WriteOfFileWrittenByEarlierPackage_FailsAtTheWrite() {
-    // Arrange: lib's pre_install deletes cfg.ini, which lib was to keep, so lib writes and owns
-    // it; app writing it then is the failure itself (protocol/lip-workspace.md, "Installing and
-    // uninstalling"), so app's post_install never runs.
+    // Arrange: unrelated packages: first's pre_install deletes cfg.ini, which first was to keep,
+    // so first writes and owns it; second writing it then is the failure itself
+    // (protocol/lip-workspace.md, "Installing and uninstalling"), so second's post_install never
+    // runs.
+    const string first = "example.com/aaa";
+    const string second = "example.com/zzz";
     _ws.AddFile("cfg.ini", "user");
-    _ws.AddTag(Lib, "1.0.0", new() {
+    _ws.AddTag(first, "1.0.0", new() {
       ["lip.toml"] = WorkspaceHarness.LipToml(
-          Lib, "1.0.0",
+          first, "1.0.0",
           WorkspaceHarness.SelfAsset("cfg.ini", "cfg.ini")
               + """, "preserve": [ "cfg.ini" ], "hooks": { "pre_install": [ "reset" ] }"""),
-      ["cfg.ini"] = "lib",
+      ["cfg.ini"] = "first",
     });
-    _ws.AddTag(App, "1.0.0", new() {
+    _ws.AddTag(second, "1.0.0", new() {
       ["lip.toml"] = WorkspaceHarness.LipToml(
-          App, "1.0.0",
-          $$""" "deps": { "{{Lib}}": "1.0.0" }, """
-              + WorkspaceHarness.SelfAsset("cfg.ini", "cfg.ini")
-              + """, "hooks": { "post_install": [ "app-post" ] }"""),
-      ["cfg.ini"] = "app",
+          second, "1.0.0",
+          WorkspaceHarness.SelfAsset("cfg.ini", "cfg.ini")
+              + """, "hooks": { "post_install": [ "second-post" ] }"""),
+      ["cfg.ini"] = "second",
     });
     _ws.CommandRunner.Setup(r => r.Run("reset", _ws.Root, It.IsAny<string>()))
         .Callback(() => _ws.Fs.File.Delete(_ws.Path("cfg.ini")))
@@ -1075,11 +1078,12 @@ public class McmodServiceTests {
 
     // Act
     McmodInstallException ex = await Assert.ThrowsAsync<McmodInstallException>(
-        () => _ws.Service.Install([App], _options));
+        () => _ws.Service.Install([first, second], _options));
 
     // Assert
-    Assert.Contains($"'cfg.ini', which belongs to {Lib}", ex.Message);
-    _ws.CommandRunner.Verify(r => r.Run("app-post", It.IsAny<string>(), It.IsAny<string>()), Times.Never);
+    Assert.Contains($"'cfg.ini', which belongs to {first}", ex.Message);
+    _ws.CommandRunner.Verify(
+        r => r.Run("second-post", It.IsAny<string>(), It.IsAny<string>()), Times.Never);
     Assert.False(_ws.Fs.File.Exists(_ws.LockPath));
     Assert.False(_ws.Exists("cfg.ini"));
   }
@@ -2056,4 +2060,212 @@ public class McmodServiceTests {
           $$"""{{entry}} "assets": [ { "type": "mcmod", "urls": [ "{{url}}" ] } ]"""),
     });
   }
+
+  #region Dependency file overrides
+
+  [Fact]
+  public async Task Install_DependentOverridesFile_AndUninstallRestoresOriginalAndPrunesBackup() {
+    // Arrange
+    _ws.AddTag(Lib, "1.0.0", new() {
+      ["lip.toml"] = WorkspaceHarness.LipToml(
+          Lib, "1.0.0", WorkspaceHarness.SelfAsset("cfg.ini", "cfg.ini")),
+      ["cfg.ini"] = "lib-default",
+    });
+    _ws.AddTag(App, "1.0.0", new() {
+      ["lip.toml"] = WorkspaceHarness.LipToml(
+          App, "1.0.0",
+          $$""" "deps": { "{{Lib}}": "1.0.0" }, """
+              + WorkspaceHarness.SelfAsset("cfg.ini", "cfg.ini")),
+      ["cfg.ini"] = "app-override",
+    });
+
+    await _ws.Service.Install([Lib], _options);
+    Assert.Equal("lib-default", _ws.Fs.File.ReadAllText(_ws.Path("cfg.ini")));
+
+    // Act: install App overriding Lib's cfg.ini
+    await _ws.Service.Install([App], _options);
+
+    // Assert: overridden content in place and recorded in state.json
+    Assert.Equal("app-override", _ws.Fs.File.ReadAllText(_ws.Path("cfg.ini")));
+    LockFile lockAfterInstall = await _ws.Lock();
+    LockedPackage appPkg = lockAfterInstall.Packages.Single(p => p.Identity == App);
+    FileOverride ov = Assert.Single(appPkg.Overrides!);
+    Assert.Equal("cfg.ini", ov.Path);
+    Assert.Equal(Lib, ov.Owner);
+    string overridesDir = new LockStore(_ws.Fs).GetOverridesDirectory(_ws.Root);
+    Assert.True(_ws.Fs.File.Exists(_ws.Fs.Path.Join(overridesDir, ov.Backup)));
+
+    // Act: uninstall App
+    await _ws.Service.Uninstall([App], _options);
+
+    // Assert: Lib's original file is restored and backup is pruned
+    Assert.Equal("lib-default", _ws.Fs.File.ReadAllText(_ws.Path("cfg.ini")));
+    Assert.False(_ws.Fs.Directory.Exists(overridesDir));
+
+    // Uninstalling Lib now deletes the restored file
+    await _ws.Service.Uninstall([Lib], _options);
+    Assert.False(_ws.Exists("cfg.ini"));
+  }
+
+  [Fact]
+  public async Task Install_MultiLayerOverrideStack_RestoresLayerByLayer() {
+    // Arrange: top -> mid -> base, all three write cfg.ini
+    const string top = "example.com/top";
+    const string mid = "example.com/mid";
+    const string basePkg = "example.com/base";
+    _ws.AddTag(basePkg, "1.0.0", new() {
+      ["lip.toml"] = WorkspaceHarness.LipToml(
+          basePkg, "1.0.0", WorkspaceHarness.SelfAsset("cfg.ini", "cfg.ini")),
+      ["cfg.ini"] = "base",
+    });
+    _ws.AddTag(mid, "1.0.0", new() {
+      ["lip.toml"] = WorkspaceHarness.LipToml(
+          mid, "1.0.0",
+          $$""" "deps": { "{{basePkg}}": "1.0.0" }, """
+              + WorkspaceHarness.SelfAsset("cfg.ini", "cfg.ini")),
+      ["cfg.ini"] = "mid",
+    });
+    _ws.AddTag(top, "1.0.0", new() {
+      ["lip.toml"] = WorkspaceHarness.LipToml(
+          top, "1.0.0",
+          $$""" "deps": { "{{mid}}": "1.0.0" }, """
+              + WorkspaceHarness.SelfAsset("cfg.ini", "cfg.ini")),
+      ["cfg.ini"] = "top",
+    });
+
+    await _ws.Service.Install([basePkg], _options);
+    await _ws.Service.Install([mid], _options);
+    await _ws.Service.Install([top], _options);
+    Assert.Equal("top", _ws.Fs.File.ReadAllText(_ws.Path("cfg.ini")));
+
+    // Act & Assert: uninstall top -> restores mid
+    await _ws.Service.Uninstall([top], _options);
+    Assert.Equal("mid", _ws.Fs.File.ReadAllText(_ws.Path("cfg.ini")));
+
+    // Act & Assert: uninstall mid -> restores base
+    await _ws.Service.Uninstall([mid], _options);
+    Assert.Equal("base", _ws.Fs.File.ReadAllText(_ws.Path("cfg.ini")));
+  }
+
+  [Fact]
+  public async Task Install_TransitiveDependencyOverride_SucceedsAndRestores() {
+    // Arrange: top -> mid -> base; top overrides base's file directly
+    const string top = "example.com/top";
+    const string mid = "example.com/mid";
+    const string basePkg = "example.com/base";
+    _ws.AddTag(basePkg, "1.0.0", new() {
+      ["lip.toml"] = WorkspaceHarness.LipToml(
+          basePkg, "1.0.0", WorkspaceHarness.SelfAsset("cfg.ini", "cfg.ini")),
+      ["cfg.ini"] = "base",
+    });
+    _ws.AddTag(mid, "1.0.0", new() {
+      ["lip.toml"] = WorkspaceHarness.LipToml(
+          mid, "1.0.0", $$""" "deps": { "{{basePkg}}": "1.0.0" }"""),
+    });
+    _ws.AddTag(top, "1.0.0", new() {
+      ["lip.toml"] = WorkspaceHarness.LipToml(
+          top, "1.0.0",
+          $$""" "deps": { "{{mid}}": "1.0.0" }, """
+              + WorkspaceHarness.SelfAsset("cfg.ini", "cfg.ini")),
+      ["cfg.ini"] = "top",
+    });
+
+    await _ws.Service.Install([basePkg], _options);
+    await _ws.Service.Install([top], _options);
+    Assert.Equal("top", _ws.Fs.File.ReadAllText(_ws.Path("cfg.ini")));
+
+    await _ws.Service.Uninstall([top], _options);
+    Assert.Equal("base", _ws.Fs.File.ReadAllText(_ws.Path("cfg.ini")));
+  }
+
+  [Fact]
+  public async Task Install_OverrideWithPreserve_WritesOverDependencyAndKeepsOnUninstall() {
+    // Arrange: App has preserve = ["cfg.ini"] and depends on Lib which owns cfg.ini
+    _ws.AddTag(Lib, "1.0.0", new() {
+      ["lip.toml"] = WorkspaceHarness.LipToml(
+          Lib, "1.0.0", WorkspaceHarness.SelfAsset("cfg.ini", "cfg.ini")),
+      ["cfg.ini"] = "lib-default",
+    });
+    _ws.AddTag(App, "1.0.0", new() {
+      ["lip.toml"] = WorkspaceHarness.LipToml(
+          App, "1.0.0",
+          $$""" "deps": { "{{Lib}}": "1.0.0" }, """
+              + WorkspaceHarness.SelfAsset("cfg.ini", "cfg.ini")
+              + """, "preserve": [ "cfg.ini" ]"""),
+      ["cfg.ini"] = "app-override",
+    });
+
+    // Act: install App in one go (Lib first, then App overrides Lib even though preserve matches)
+    await _ws.Service.Install([Lib], _options);
+    await _ws.Service.Install([App], _options);
+    Assert.Equal("app-override", _ws.Fs.File.ReadAllText(_ws.Path("cfg.ini")));
+
+    // User edits cfg.ini, then uninstalls App -> preserved file stays untouched
+    _ws.AddFile("cfg.ini", "user-edited");
+    await _ws.Service.Uninstall([App], _options);
+    Assert.Equal("user-edited", _ws.Fs.File.ReadAllText(_ws.Path("cfg.ini")));
+  }
+
+  [Fact]
+  public async Task Update_OverriddenDependency_ReinstallsOverriderWithNewBackup() {
+    // Arrange: App overrides Lib's cfg.ini; Lib updates from 1.0.0 to 1.1.0
+    _ws.AddTag(Lib, "1.0.0", new() {
+      ["lip.toml"] = WorkspaceHarness.LipToml(
+          Lib, "1.0.0", WorkspaceHarness.SelfAsset("cfg.ini", "cfg.ini")),
+      ["cfg.ini"] = "lib-v1",
+    });
+    _ws.AddTag(Lib, "1.1.0", new() {
+      ["lip.toml"] = WorkspaceHarness.LipToml(
+          Lib, "1.1.0", WorkspaceHarness.SelfAsset("cfg.ini", "cfg.ini")),
+      ["cfg.ini"] = "lib-v2",
+    });
+    _ws.AddTag(App, "1.0.0", new() {
+      ["lip.toml"] = WorkspaceHarness.LipToml(
+          App, "1.0.0",
+          $$""" "deps": { "{{Lib}}": "^1.0.0" }, """
+              + WorkspaceHarness.SelfAsset("cfg.ini", "cfg.ini")),
+      ["cfg.ini"] = "app-override",
+    });
+
+    await _ws.Service.Install([$"{Lib}@1.0.0"], _options);
+    await _ws.Service.Install([App], _options);
+    Assert.Equal("app-override", _ws.Fs.File.ReadAllText(_ws.Path("cfg.ini")));
+
+    // Act: update Lib to 1.1.0 while App stays at 1.0.0
+    await _ws.Service.Update([Lib], _options);
+    Assert.Equal("app-override", _ws.Fs.File.ReadAllText(_ws.Path("cfg.ini")));
+
+    // Uninstall App -> should restore Lib v2's file, not v1's
+    await _ws.Service.Uninstall([App], _options);
+    Assert.Equal("lib-v2", _ws.Fs.File.ReadAllText(_ws.Path("cfg.ini")));
+  }
+
+  [Fact]
+  public async Task Install_OverrideFailsInPostInstall_RollsBackToOriginalFile() {
+    // Arrange
+    _ws.AddTag(Lib, "1.0.0", new() {
+      ["lip.toml"] = WorkspaceHarness.LipToml(
+          Lib, "1.0.0", WorkspaceHarness.SelfAsset("cfg.ini", "cfg.ini")),
+      ["cfg.ini"] = "lib-default",
+    });
+    _ws.AddTag(App, "1.0.0", new() {
+      ["lip.toml"] = WorkspaceHarness.LipToml(
+          App, "1.0.0",
+          $$""" "deps": { "{{Lib}}": "1.0.0" }, """
+              + WorkspaceHarness.SelfAsset("cfg.ini", "cfg.ini")
+              + """, "hooks": { "post_install": [ "boom" ] }"""),
+      ["cfg.ini"] = "app-override",
+    });
+    _ws.CommandRunner.Setup(r => r.Run("boom", _ws.Root, It.IsAny<string>()))
+        .ThrowsAsync(new InvalidOperationException("hook failed"));
+
+    await _ws.Service.Install([Lib], _options);
+
+    // Act & Assert
+    await Assert.ThrowsAsync<McmodInstallException>(() => _ws.Service.Install([App], _options));
+    Assert.Equal("lib-default", _ws.Fs.File.ReadAllText(_ws.Path("cfg.ini")));
+    Assert.Single((await _ws.Lock()).Packages);
+  }
+
+  #endregion
 }

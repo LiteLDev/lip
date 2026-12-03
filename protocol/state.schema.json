@@ -42,6 +42,28 @@
             "items": {
               "type": "string"
             }
+          },
+          "overrides": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "owner": {
+                  "type": "string"
+                },
+                "backup": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                },
+                "executable": {
+                  "type": "boolean"
+                }
+              },
+              "required": ["path", "owner", "backup"]
+            }
           }
         },
         "required": ["manifest", "variant", "explicit", "ref", "files"]
