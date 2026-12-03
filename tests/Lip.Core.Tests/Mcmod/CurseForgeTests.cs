@@ -22,11 +22,17 @@ public class CurseForgeTests {
         """),
   });
 
-  /// A file of the API: (id, fileName, releaseType, required dependencies), with a download
-  /// URL unless downloadable is false.
+  /// A file of the API: (id, fileName, releaseType, required dependencies, gameVersions), with a
+  /// download URL unless downloadable is false.
   private static JsonObject File(
-      long id, string fileName, int releaseType = 1, long[]? deps = null, bool downloadable = true) =>
+      long id,
+      string fileName,
+      int releaseType = 1,
+      long[]? deps = null,
+      bool downloadable = true,
+      string[]? games = null) =>
       new() {
+        ["gameVersions"] = new JsonArray([.. (games ?? []).Select(g => (JsonNode)g)]),
         ["id"] = id,
         ["isAvailable"] = true,
         ["fileName"] = fileName,
@@ -40,15 +46,19 @@ public class CurseForgeTests {
 
   /// Makes the API describe a project with its files, and makes the download URL of each file
   /// serve content.
-  private void AddProject(long project, byte[] content, int gameId = 78022, params JsonObject[] files) {
-    _ws.CurseForgeApi[$"https://api.curseforge.com/v1/mods/{project}"] = new JsonObject {
+  private void AddProject(long project, byte[] content, int gameId = 78022, params JsonObject[] files) =>
+      AddProject(_ws, project, content, gameId, files);
+
+  private static void AddProject(
+      WorkspaceHarness ws, long project, byte[] content, int gameId = 78022, params JsonObject[] files) {
+    ws.CurseForgeApi[$"https://api.curseforge.com/v1/mods/{project}"] = new JsonObject {
       ["data"] = new JsonObject { ["id"] = project, ["gameId"] = gameId, ["name"] = $"P{project}" },
     }.ToJsonString();
-    _ws.CurseForgeApi[$"https://api.curseforge.com/v1/mods/{project}/files?index=0&pageSize=50"] =
+    ws.CurseForgeApi[$"https://api.curseforge.com/v1/mods/{project}/files?index=0&pageSize=50"] =
         new JsonObject { ["data"] = new JsonArray([.. files]) }.ToJsonString();
     foreach (JsonObject file in files) {
       if (file["downloadUrl"]?.GetValue<string>() is string url) {
-        _ws.AddDownload(url, content);
+        ws.AddDownload(url, content);
       }
     }
   }
@@ -134,6 +144,58 @@ public class CurseForgeTests {
         () => _ws.Service.Install(["curseforge.com/100"], _options));
     Assert.Contains("download it from the website", ex.ToString(), StringComparison.Ordinal);
   }
+
+  [Fact]
+  public async Task Install_GameVersions_SelectsNewestFileOfTheGameOfTheWorkspace() {
+    // Arrange: the workspace has the game 1.21.0; the newest file is for 26.60 only.
+    WorkspaceHarness ws = new(withGame: true) {
+      ServerBuilds = """{ "server/win-x64": ["1.26.60.06", "1.21.0.03"] }""",
+    };
+    AddProject(ws, 100, Addon(Bp), files: [
+      File(30, "A.mcaddon", games: ["26.60", "26.62"]),
+      File(20, "A.mcaddon", games: ["1.21.2", "1.20.80"]),
+      File(10, "A.mcaddon", games: ["1.20.80"]),
+    ]);
+
+    // Act
+    await ws.Service.Install(["curseforge.com/100"], _options);
+
+    // Assert
+    LockedPackage package = Assert.Single(
+        (await ws.Lock()).Packages, p => p.Id == "curseforge.com/100");
+    Assert.Equal("20.0.0", package.Version);
+    Assert.Equal(">=1.21.0 <1.21.10 || >=1.20.80 <1.20.90",
+        package.Manifest.GetProperty("variants").GetProperty("")[0].GetProperty("deps")
+            .GetProperty(BedrockServer.Repository).GetString());
+  }
+
+  [Fact]
+  public async Task Install_NoFileOfTheGameOfTheWorkspace_Fails() {
+    // Arrange
+    WorkspaceHarness ws = new(withGame: true) {
+      ServerBuilds = """{ "server/win-x64": ["1.26.60.06", "1.21.0.03"] }""",
+    };
+    AddProject(ws, 100, Addon(Bp), files: [File(30, "A.mcaddon", games: ["26.60"])]);
+
+    // Act / Assert: the game stays as it is; installing a package of CurseForge is no setup.
+    DependencyResolutionException ex = await Assert.ThrowsAsync<DependencyResolutionException>(
+        () => ws.Service.Install(["curseforge.com/100"], _options));
+    Assert.Contains(ex.Hints, h => h.Contains("lip setup", StringComparison.Ordinal));
+    LockFile lockFile = await ws.Lock();
+    Assert.DoesNotContain(lockFile.Packages, p => p.Id == "curseforge.com/100");
+    Assert.Equal(WorkspaceHarness.GameVersion,
+        Assert.Single(lockFile.Packages, p => p.Id == BedrockServer.Repository).Version);
+  }
+
+  [Theory]
+  [InlineData(new[] { "26.60", "26.62", "26.63" }, ">=1.26.60 <1.26.70")]
+  [InlineData(new[] { "1.21.130", "26.60", "1.21.132", "26.0.02", "26.0", "1.21" },
+      ">=1.26.60 <1.26.70 || >=1.26.0 <1.26.10 || >=1.21.130 <1.21.140 || >=1.21.0 <1.21.10")]
+  [InlineData(new[] { "1.6", "Java 1.20", "26", "1.2.3.4" }, ">=1.6.0 <1.6.10")]
+  [InlineData(new string[0], null)]
+  public void GameRange_GameLinesFromHighestToLowest(string[] games, string? expected) =>
+      Assert.Equal(expected, CurseForge.GameRange(
+          System.Text.Json.JsonSerializer.SerializeToElement(new { gameVersions = games })));
 
   [Theory]
   [InlineData("curseforge.com/100", true)]

@@ -195,6 +195,10 @@ public sealed partial class CurseForge {
       }
     }
 
+    if (GameRange(file) is string gameRange) {
+      deps[BedrockServer.Repository] = gameRange;
+    }
+
     JsonObject entry = new() {
       ["side"] = "server",
       ["platform"] = "win-x64",
@@ -222,6 +226,41 @@ public sealed partial class CurseForge {
     using JsonDocument json = JsonDocument.Parse(packageFile.ToJsonString());
     return (version, json.RootElement.Clone());
   }
+
+  /// The game range of a file: its distinct game lines, from the highest to the lowest, joined
+  /// with " || "; null when it has none. A string of its gameVersions that is two or three
+  /// decimal numbers names the game 1.B.C for 1.B and 1.B.C, and 1.A.B for A.B and A.B.C when A
+  /// is not 1; its game line is that version and its hotfixes, &gt;=1.X.L &lt;1.X.L+10, L the patch
+  /// rounded down to a multiple of 10.
+  public static string? GameRange(JsonElement file) {
+    if (!file.TryGetProperty("gameVersions", out JsonElement versions)
+        || versions.ValueKind != JsonValueKind.Array) {
+      return null;
+    }
+
+    SortedSet<(BigInteger Minor, BigInteger Line)> lines = new(
+        Comparer<(BigInteger Minor, BigInteger Line)>.Create(
+            (a, b) => a.Minor != b.Minor ? b.Minor.CompareTo(a.Minor) : b.Line.CompareTo(a.Line)));
+    foreach (JsonElement version in versions.EnumerateArray()) {
+      if (version.ValueKind != JsonValueKind.String
+          || GameVersionRegex().Match(version.GetString()!) is not { Success: true } match) {
+        continue;
+      }
+
+      BigInteger first = BigInteger.Parse(match.Groups[1].Value);
+      BigInteger second = BigInteger.Parse(match.Groups[2].Value);
+      BigInteger third = match.Groups[3].Success ? BigInteger.Parse(match.Groups[3].Value) : 0;
+      (BigInteger minor, BigInteger patch) = first == 1 ? (second, third) : (first, second);
+      lines.Add((minor, patch / 10 * 10));
+    }
+
+    return lines.Count == 0
+        ? null
+        : string.Join(" || ", lines.Select(l => $">=1.{l.Minor}.{l.Line} <1.{l.Minor}.{l.Line + 10}"));
+  }
+
+  [GeneratedRegex(@"^([0-9]+)\.([0-9]+)(?:\.([0-9]+))?\z")]
+  private static partial Regex GameVersionRegex();
 
   [GeneratedRegex(@"^curseforge\.com/([1-9][0-9]*)\z", RegexOptions.IgnoreCase)]
   private static partial Regex LocationRegex();
