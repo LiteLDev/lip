@@ -643,15 +643,15 @@ public sealed class ModsPage : Page {
           },
           selected: selected));
 
-  /// Asks for a local .zip file or folder with the file browser, from the workspace, then
-  /// installs it. The path is one package argument, whatever characters it has. Esc goes back
-  /// to the choice.
+  /// Asks for a local .zip file, .toml package file or folder with the file browser, from the
+  /// workspace, then installs it. The path is one package argument, whatever characters it has.
+  /// Esc goes back to the choice.
   private void BrowseInstall() {
     System.IO.Abstractions.IPath paths = Context.FileSystem.Path;
     WorkspaceList workspaces = Context.Workspaces;
     string workspace = Context.Workspace;
     Context.Show(PathPicker.OpenFile(
-        ModsText.InstallLocal, Context.Workspace, [".zip"],
+        ModsText.InstallLocal, Context.Workspace, [".zip", ".toml"],
         path => {
           // The title names the file or the folder, not the way to it.
           string name = paths.GetFileName(path);

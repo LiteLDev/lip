@@ -12,9 +12,9 @@ public static class ModsText {
       L.T("Install from source…", "从来源安装…", "從來源安裝…");
   public static string InstallFromSourceDetail =>
       L.T(
-          "A repository, an https:// URL of a .zip file, or a local .zip file or folder.",
-          "可以是仓库、.zip 文件的 https:// 网址，或本地的 .zip 文件或文件夹。",
-          "可以是儲存庫、.zip 檔案的 https:// 網址，或本機的 .zip 檔案或資料夾。");
+          "A repository, an https:// URL of a .zip file, or a local .zip file, .toml file or folder.",
+          "可以是仓库、.zip 文件的 https:// 网址，或本地的 .zip 文件、.toml 文件或文件夹。",
+          "可以是儲存庫、.zip 檔案的 https:// 網址，或本機的 .zip 檔案、.toml 檔案或資料夾。");
   public static string UpdateAll => L.T("Update all", "全部更新", "全部更新");
   public static string UpdateAllDetail =>
       L.T(
@@ -92,9 +92,9 @@ public static class ModsText {
   public static string Browse => L.T("Browse…", "浏览…", "瀏覽…");
   public static string BrowseDetail =>
       L.T(
-          "Choose a local .zip file or folder.",
-          "选择本地的 .zip 文件或文件夹。",
-          "選擇本機的 .zip 檔案或資料夾。");
+          "Choose a local .zip file, .toml file or folder.",
+          "选择本地的 .zip 文件、.toml 文件或文件夹。",
+          "選擇本機的 .zip 檔案、.toml 檔案或資料夾。");
   public static string TypeSource => L.T("Type a source…", "输入来源…", "輸入來源…");
   public static string TypeSourceDetail =>
       L.T(

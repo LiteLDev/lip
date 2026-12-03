@@ -49,7 +49,9 @@ public class ArchiveProvider(
       RefKind.Url => await OpenUrl(target.Target),
       RefKind.File => _fileSystem.Directory.Exists(target.LocalPath)
           ? OpenDirectory(target.Target, target.LocalPath)
-          : OpenFile(target.Target, target.LocalPath),
+          : IsPackageFile(target.LocalPath)
+              ? OpenPackageFile(target.Target, target.LocalPath)
+              : OpenFile(target.Target, target.LocalPath),
       _ => throw new ArgumentException(
           $"Internal error: {target} is a remote repository, which lip opens by version or"
           + " commit, not as a URL or local path."),
@@ -382,13 +384,35 @@ public class ArchiveProvider(
     return new ArchiveHandle(key, new DirectorySource(_fileSystem, full));
   }
 
+  /// Whether a local file is a local package file (protocol/lip-package.md, "Local paths").
+  private static bool IsPackageFile(string path) =>
+      path.EndsWith(".toml", StringComparison.OrdinalIgnoreCase);
+
+  /// Opens a local package file: the archive whose only file is lip.toml, with its bytes.
+  private ArchiveHandle OpenPackageFile(string key, string path) {
+    byte[] content = ReadLocalFile(path);
+    RunTrace.Write("archive", $"Opening the local package file {path} ({content.Length} bytes)");
+    return new ArchiveHandle(
+        key, new SingleFileSource(PackageFormat.FileName, content), PackageFile: path);
+  }
+
   /// Opens a local ZIP file.
   private ArchiveHandle OpenFile(string key, string path) {
     // Read once, so that the files installed are exactly the bytes validated and hashed, even if
     // the file changes meanwhile.
-    byte[] content;
+    byte[] content = ReadLocalFile(path);
+    RunTrace.Write("archive", $"Opening the local ZIP file {path} ({content.Length} bytes)");
+    using (MemoryStream stream = new(content, writable: false)) {
+      ZipValidator.Validate(stream, $"The local file {path}");
+    }
+
+    return new ArchiveHandle(key, new ZipSource(content, $"the local file {path}"));
+  }
+
+  /// The bytes of a local file. Throws ArchiveUnavailableException when it cannot be read.
+  private byte[] ReadLocalFile(string path) {
     try {
-      content = _fileSystem.File.ReadAllBytes(path);
+      return _fileSystem.File.ReadAllBytes(path);
     }
     catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) {
       throw new ArchiveUnavailableException(
@@ -398,13 +422,6 @@ public class ArchiveProvider(
     catch (Exception ex) when (IsUnavailable(ex)) {
       throw new ArchiveUnavailableException($"Could not read the local file {path}.", ex);
     }
-
-    RunTrace.Write("archive", $"Opening the local ZIP file {path} ({content.Length} bytes)");
-    using (MemoryStream stream = new(content, writable: false)) {
-      ZipValidator.Validate(stream, $"The local file {path}");
-    }
-
-    return new ArchiveHandle(key, new ZipSource(content, $"the local file {path}"));
   }
 
   private async Task<ArchiveHandle> OpenGit(string key, string spec, string commit) {

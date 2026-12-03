@@ -587,9 +587,9 @@ Context.Show(PathPicker.Folder(WorkspacesText.AddFolder, Context.Workspace, fold
 Context.Show(PathPicker.SaveFile(
     title, Context.Workspace, "package.zip", ".zip", output => Write(output)));
 
-// Mods, install from a source: a local .zip, or the folder of a package.
+// Mods, install from a source: a local .zip, a .toml package file, or the folder of a package.
 Context.Show(PathPicker.OpenFile(
-    ModsText.InstallLocal, Context.Workspace, [".zip"], path => Install(path), orFolder: true));
+    ModsText.InstallLocal, Context.Workspace, [".zip", ".toml"], path => Install(path), orFolder: true));
 ```
 
 In a test, wait for the folder before pressing keys: the list takes none while it is read.
