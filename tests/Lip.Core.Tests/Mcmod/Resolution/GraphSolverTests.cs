@@ -70,6 +70,32 @@ public class GraphSolverTests {
     Assert.Equal(resolver.Calls.Count, resolver.Calls.Distinct().Count());
   }
 
+  [Fact]
+  public async Task Solve_SpeculativeResolver_ReadsAheadEveryRequirementWithinOneScope() {
+    // Arrange: a needs b, whose newest version needs a missing package, so b falls back.
+    FakeResolver plain = new();
+    plain.Add(Package("github.com/a/a", "1.0.0", dependencies: [Dependency("github.com/b/b")]));
+    plain.Add(Package("github.com/b/b", "2.0.0", dependencies: [Dependency("github.com/x/missing")]));
+    plain.Add(Package("github.com/b/b", "1.0.0", dependencies: [Dependency("github.com/c/c")]));
+    plain.Add(Package("github.com/c/c", "1.0.0"));
+    SpeculatingResolver speculating = new(plain);
+
+    // Act
+    SolvedGraph expected = await new GraphSolver(plain).SolveGraph(
+        [Request("github.com/a/a")], [], s_environment);
+    SolvedGraph actual = await new GraphSolver(speculating).SolveGraph(
+        [Request("github.com/a/a")], [], s_environment);
+
+    // Assert: the same result; every requirement met was read ahead, inside one scope that ended.
+    Assert.Equal(Names(expected.Order), Names(actual.Order));
+    Assert.Equal(expected.Notes, actual.Notes);
+    Assert.Equal(
+        ["github.com/a/a", "github.com/b/b", "github.com/x/missing", "github.com/c/c"],
+        speculating.Prefetched.Distinct());
+    Assert.Equal(1, speculating.Scopes);
+    Assert.False(speculating.InScope);
+  }
+
   // Identities (protocol/lip-package.md, "Resolution", protocol/lip-workspace.md, "Valid states"
   // rule 3)
 
@@ -984,6 +1010,37 @@ public class GraphSolverTests {
 
   /// Maps a source, as written, to its candidates in order, and filters them by range like the
   /// real resolver.
+  /// A resolver that records what it is asked to read ahead, and its scopes.
+  private sealed class SpeculatingResolver(IResolver inner) : IResolver, ISpeculativeResolver {
+    public List<string> Prefetched { get; } = [];
+
+    public int Scopes { get; private set; }
+
+    public bool InScope { get; private set; }
+
+    public IDisposable BeginSpeculation() {
+      Scopes++;
+      InScope = true;
+      return new Scope(this);
+    }
+
+    public void Prefetch(Ref source, IVersionConstraint? range, LipEnvironment environment) {
+      Assert.True(InScope);
+      Prefetched.Add(source.ToString());
+    }
+
+    public IAsyncEnumerable<Candidate> ResolveLazy(
+        Ref source,
+        IVersionConstraint? range,
+        LipEnvironment environment,
+        Action<string>? onDiagnostic = null) =>
+        inner.ResolveLazy(source, range, environment, onDiagnostic);
+
+    private sealed class Scope(SpeculatingResolver resolver) : IDisposable {
+      public void Dispose() => resolver.InScope = false;
+    }
+  }
+
   private sealed class FakeResolver : IResolver {
     private readonly Dictionary<string, List<Candidate>> _candidates = [];
 

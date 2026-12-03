@@ -40,7 +40,9 @@ public sealed class OperationSession {
   internal sealed class Network(string? githubProxyValue, Url? githubProxy) {
     public string? GithubProxyValue { get; } = githubProxyValue;
 
-    public GitRemoteClient Git { get; } = new(githubProxy);
+    // Objects are immutable, so every command of the process (of the daemon above all) shares
+    // what was read of them.
+    public GitRemoteClient Git { get; } = new(githubProxy, GitObjectCache.Shared);
 
     public ArchiveMemory Archives { get; } = new();
 

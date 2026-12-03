@@ -11,6 +11,13 @@ namespace Lip.Core.Git;
 
 /// A managed client for the git smart-HTTP protocol version 2 (read-only, upload-pack).
 ///
+/// The first request to a repository is sent straight to its git-upload-pack endpoint, assuming a
+/// protocol version 2 server with shallow and partial fetches (as GitHub is), which saves the
+/// capability advertisement round trip. When that request fails, the client reads the
+/// advertisement (GET info/refs) as it would otherwise have done first, and repeats the request
+/// with what the server really offers; a server that does not answer as assumed is never assumed
+/// again, so its behavior is that of a client that always reads the advertisement first.
+///
 /// ListTree uses a shallow partial fetch (deepen 1, filter blob:none) so only commits and trees
 /// are transferred; FetchBlobs then fetches individual blobs by object id. A remote that does not
 /// support both is not used, so a repository is never cloned in full.
@@ -21,9 +28,12 @@ namespace Lip.Core.Git;
 /// The stream passed to FetchBlobs' onBlob callback is only valid during the callback, which must
 /// read it before returning. Callbacks are invoked sequentially, never concurrently.
 ///
+/// File lists of commits and blobs are kept in objects (a GitObjectCache of its own unless one is
+/// given), and read from it instead of the remote.
+///
 /// Every failure names what the client was trying to do and with which server; the technical
 /// detail (status line, malformed data, the server's own message) is kept as inner exception.
-public class GitRemoteClient(Url? githubProxy) : IGitRemoteClient {
+public class GitRemoteClient(Url? githubProxy, GitObjectCache? objects = null) : IGitRemoteClient {
   public const string UserAgent = "git/2.0 (lip)";
 
   private const int MaxWantsPerRequest = 256;
@@ -33,7 +43,9 @@ public class GitRemoteClient(Url? githubProxy) : IGitRemoteClient {
   private const string GitProtocolHeader = "version=2";
 
   private readonly Url? _githubProxy = githubProxy;
-  private readonly ConcurrentDictionary<string, RemoteInfo> _remotes = new();
+  private readonly GitObjectCache _objects = objects ?? new GitObjectCache();
+  private readonly ConcurrentDictionary<string, Lazy<Task<RemoteInfo>>> _remotes = new();
+  private readonly ConcurrentDictionary<string, byte> _notAssumable = new();
   private readonly Lock _treesLock = new();
   private readonly Dictionary<string, Lazy<Task<IReadOnlyList<GitTreeEntry>>>> _trees = [];
   private readonly Queue<string> _treeOrder = new();
@@ -58,9 +70,7 @@ public class GitRemoteClient(Url? githubProxy) : IGitRemoteClient {
         repoUrl,
         $"list the tags and branches of {repoUrl}",
         notFound: null,
-        async url => {
-          RemoteInfo remote = await Discover(url);
-
+        url => WithRemote(url, async remote => {
           List<GitRemoteRef> result = [];
           await PostCommand(remote, body, async reader => {
             while (true) {
@@ -78,7 +88,7 @@ public class GitRemoteClient(Url? githubProxy) : IGitRemoteClient {
             }
           });
           return result;
-        });
+        }));
 
     // ref-prefix is only a hint to the server, so filter again.
     IReadOnlyList<GitRemoteRef> matching = prefixes.Count == 0
@@ -130,6 +140,17 @@ public class GitRemoteClient(Url? githubProxy) : IGitRemoteClient {
       IReadOnlyCollection<string> blobObjectIds,
       Func<string, Stream, Task> onBlob) {
     HashSet<string> remaining = [.. blobObjectIds.Select(NormalizeObjectId)];
+    string repoKey = GetRepoKey(repoUrl);
+    foreach (string objectId in remaining.ToList()) {
+      if (_objects.TryGetBlob(repoKey, objectId, out byte[] kept)) {
+        remaining.Remove(objectId);
+        using MemoryStream stream = new(kept, writable: false);
+        await onBlob(objectId, stream);
+      }
+    }
+    if (remaining.Count < blobObjectIds.Count) {
+      RunTrace.Write("git", $"Reuse {blobObjectIds.Count - remaining.Count} blobs of {repoUrl} read earlier");
+    }
     if (remaining.Count == 0) {
       return;
     }
@@ -178,7 +199,7 @@ public class GitRemoteClient(Url? githubProxy) : IGitRemoteClient {
 
       GitPackFile pack;
       try {
-        pack = await FetchPack(await Discover(url), wanted, deepen: false, filterBlobs: false);
+        pack = await WithRemote(url, remote => FetchPack(remote, wanted, deepen: false, filterBlobs: false));
       }
       catch (Exception ex) {
         errors.Add(Explain(ex, url, repoUrl, purpose, notFound));
@@ -195,6 +216,7 @@ public class GitRemoteClient(Url? githubProxy) : IGitRemoteClient {
               throw new UnusableRepositoryException(
                   $"the object {obj.ObjectId} was requested as a file (blob) but is a {GitObject.GetTypeName(obj.Type)}");
             }
+            _objects.AddBlob(GetRepoKey(repoUrl), obj.ObjectId, obj.Content);
             using MemoryStream stream = new(obj.Content, writable: false);
             await onBlob(obj.ObjectId, stream);
           }
@@ -221,6 +243,12 @@ public class GitRemoteClient(Url? githubProxy) : IGitRemoteClient {
   }
 
   private async Task<IReadOnlyList<GitTreeEntry>> FetchTree(Url repoUrl, string objectId) {
+    string repoKey = GetRepoKey(repoUrl);
+    if (_objects.TryGetTree(repoKey, objectId, out IReadOnlyList<GitTreeEntry> kept)) {
+      RunTrace.Write("git", $"Reuse the file list of commit {objectId} in {repoUrl} read earlier");
+      return kept;
+    }
+
     RunTrace.Write("git", $"Fetch commit {objectId} of {repoUrl} to list its files");
     string notFound = $"The git repository {repoUrl} has no commit {objectId}. The commit may"
         + " have been removed from the repository (for example by a force push), or the commit"
@@ -230,8 +258,7 @@ public class GitRemoteClient(Url? githubProxy) : IGitRemoteClient {
         repoUrl,
         $"list the files of commit {objectId} in {repoUrl}",
         notFound,
-        async url => {
-          RemoteInfo remote = await Discover(url);
+        url => WithRemote(url, async remote => {
           if (!remote.SupportsShallow || !remote.SupportsFilter) {
             throw new UnsupportedServerException(
                 $"The server at {url} does not support shallow partial fetches (the 'shallow'"
@@ -248,9 +275,10 @@ public class GitRemoteClient(Url? githubProxy) : IGitRemoteClient {
 
           // Inside the fallback, so an incomplete pack from the proxy is retried directly.
           return (IReadOnlyList<GitTreeEntry>)WalkTree(objects, objectId);
-        });
+        }));
 
     RunTrace.Write("git", $"Commit {objectId} of {repoUrl} has {entries.Count} files");
+    _objects.AddTree(repoKey, objectId, entries);
     return entries;
   }
 
@@ -433,11 +461,40 @@ public class GitRemoteClient(Url? githubProxy) : IGitRemoteClient {
     return key.EndsWith(".git", StringComparison.Ordinal) ? key[..^4] : key;
   }
 
+  /// Runs operation against the remote at repoUrl. Until the capabilities of the remote are
+  /// known, it is first run against the remote as assumed (see the class summary); when that
+  /// fails, the capabilities are read and it is run again with them, so that it fails, if it
+  /// does, as it would have without the assumption.
+  private async Task<T> WithRemote<T>(Url repoUrl, Func<RemoteInfo, Task<T>> operation) {
+    string key = GetRepoKey(repoUrl);
+    if (!_remotes.ContainsKey(key) && !_notAssumable.ContainsKey(key)) {
+      try {
+        return await operation(new RemoteInfo(repoUrl, SupportsFilter: true, SupportsShallow: true));
+      }
+      catch (Exception ex) when (ex is not OperationCanceledException || ex.InnerException is TimeoutException) {
+        _notAssumable[key] = 0;
+        RunTrace.Write("git", $"{repoUrl} did not answer as a git protocol version 2 server"
+            + $" ({ex.GetType().Name}: {ex.Message}); read what it offers and try again");
+      }
+    }
+    return await operation(await Discover(repoUrl));
+  }
+
+  /// The capabilities of the remote at repoUrl, read once per client; concurrent callers share
+  /// one request, and a failure is not kept.
   private async Task<RemoteInfo> Discover(Url repoUrl) {
     string key = GetRepoKey(repoUrl);
-    if (_remotes.TryGetValue(key, out RemoteInfo? cached)) {
-      return cached;
+    Lazy<Task<RemoteInfo>> lazy = _remotes.GetOrAdd(key, _ => new(() => ReadAdvertisement(repoUrl)));
+    try {
+      return await lazy.Value;
     }
+    catch {
+      _remotes.TryRemove(new(key, lazy));
+      throw;
+    }
+  }
+
+  private static async Task<RemoteInfo> ReadAdvertisement(Url repoUrl) {
 
     Url url = repoUrl.Clone()
         .AppendPathSegments("info", "refs")
@@ -480,12 +537,10 @@ public class GitRemoteClient(Url? githubProxy) : IGitRemoteClient {
     }
 
     string[] fetchFeatures = fetch?.Split(' ', StringSplitOptions.RemoveEmptyEntries) ?? [];
-    RemoteInfo info = new(
+    return new RemoteInfo(
         endpoint,
         SupportsFilter: fetchFeatures.Contains("filter"),
         SupportsShallow: fetchFeatures.Contains("shallow"));
-    _remotes[key] = info;
-    return info;
   }
 
   private static async Task<Dictionary<string, string?>> ReadCapabilities(
@@ -626,6 +681,7 @@ public class GitRemoteClient(Url? githubProxy) : IGitRemoteClient {
         .WithHeader("Git-Protocol", GitProtocolHeader)
         .WithHeader("User-Agent", UserAgent)
         .WithHeader("Accept", "application/x-git-upload-pack-result")
+        .WithSettings(settings => settings.Redirects.ForwardHeaders = true)
         .WithTimeout(TimeSpan.FromMinutes(30))
         .AllowAnyHttpStatus()
         .PostAsync(content, HttpCompletionOption.ResponseHeadersRead);

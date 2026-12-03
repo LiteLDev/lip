@@ -684,7 +684,21 @@ public partial class McmodService(
 
   /// A resolver whose candidates are mapped, for the graph solver.
   private sealed class InstalledPackageResolver(IResolver resolver, Func<Candidate, Candidate> map)
-      : ICausalResolver {
+      : ICausalResolver, ISpeculativeResolver {
+    // Reading ahead is the wrapped resolver's, when it reads ahead.
+    public IDisposable BeginSpeculation() =>
+        resolver is ISpeculativeResolver speculative ? speculative.BeginSpeculation() : NoScope.Instance;
+
+    public void Prefetch(Ref source, IVersionConstraint? range, LipEnvironment environment) =>
+        (resolver as ISpeculativeResolver)?.Prefetch(source, range, environment);
+
+    private sealed class NoScope : IDisposable {
+      public static readonly NoScope Instance = new();
+
+      public void Dispose() {
+      }
+    }
+
     public async IAsyncEnumerable<Candidate> ResolveLazy(
         Ref source,
         IVersionConstraint? range,

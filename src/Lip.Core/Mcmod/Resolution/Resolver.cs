@@ -19,6 +19,21 @@ public interface ICausalResolver : IResolver {
       Action<ResolveDiagnostic> onDiagnostic);
 }
 
+/// A resolver that can read ahead, in the background, what a search will likely ask it for, so
+/// that independent reads overlap instead of following one another. Reading ahead changes no
+/// result: what is read ahead is what the resolver would read when asked, kept in the caches the
+/// resolver reads from, and a read ahead that fails is read again when asked.
+public interface ISpeculativeResolver {
+  /// Starts reading ahead; reading ahead stops when every scope begun is disposed. Within a
+  /// scope, a resolver may also read ahead the archives that follow the one a candidate sequence
+  /// is at.
+  public IDisposable BeginSpeculation();
+
+  /// Reads ahead, in the background, the first candidate of Resolve(source, range, environment)
+  /// and, transitively, the first candidates of its dependencies. Does nothing outside a scope.
+  public void Prefetch(Ref source, IVersionConstraint? range, LipEnvironment environment);
+}
+
 /// Resolve(source, range, environment) (protocol/lip-package.md, "Resolution"), reading an archive
 /// without a package file as protocol/lip-compatibility.md, "tooth.json" does.
 ///
@@ -34,12 +49,30 @@ public interface ICausalResolver : IResolver {
 /// a package whose package id equals the repository, and, with a package file, whose version
 /// equals its tag version; the version of a package read from a tooth.json is its tag version,
 /// whatever it declares (onWarning is told once per archive).
+///
+/// Within a speculation scope (ISpeculativeResolver), it reads ahead only remote repositories and
+/// the builds list of the server, whose reads show nothing to the user: never URLs or local
+/// paths, nor assets.
 public class Resolver(
     IArchiveProvider archiveProvider,
     IArchiveReader archiveReader,
     Action<string>? onWarning = null,
     Func<Task<string>>? downloadServerBuilds = null,
-    ResolverCache? cache = null) : ICausalResolver {
+    ResolverCache? cache = null) : ICausalResolver, ISpeculativeResolver {
+  /// How many archives that follow the one a candidate sequence is at are read ahead at most,
+  /// once the sequence has moved past its first archive; the window doubles with each archive
+  /// passed, up to this.
+  private const int MaxLookahead = 16;
+
+  /// Archives are read ahead only in a repository whose last archive opened has at most this many
+  /// files: the file list of a commit is downloaded whole, so reading ahead those of a large
+  /// repository (a megabyte each for LeviLamina) would take bandwidth from the one the search
+  /// waits for.
+  private const int MaxLookaheadFiles = 2000;
+
+  /// How many first candidates are read ahead at the same time at most.
+  private const int MaxPrefetches = 16;
+
   private readonly IArchiveProvider _archiveProvider = archiveProvider;
   private readonly IArchiveReader _archiveReader = archiveReader;
   private readonly Action<string> _onWarning = onWarning ?? (_ => { });
@@ -58,6 +91,12 @@ public class Resolver(
 
   /// The commits that version refs are pinned to (PinCommit).
   private readonly ConcurrentDictionary<string, string> _pinned = new();
+
+  private readonly System.Threading.Lock _speculationGate = new();
+  private int _speculationScopes;
+  private CancellationTokenSource? _speculation;
+  private readonly ConcurrentDictionary<string, byte> _prefetched = new();
+  private readonly SemaphoreSlim _prefetchSlots = new(MaxPrefetches);
 
   /// Makes a version ref resolve to the commit a workspace recorded for it, as updating it gives
   /// the same commit even when its tag has moved since (protocol/lip-workspace.md, "Operations",
@@ -84,8 +123,129 @@ public class Resolver(
       IVersionConstraint? range,
       LipEnvironment environment,
       Action<ResolveDiagnostic> onDiagnostic) {
-    Walk walk = new(source, range, environment, onDiagnostic);
-    RunTrace.Write("resolve", $"Resolving {source} {range?.ToString() ?? "(any version)"}"
+    await foreach (Candidate candidate in Resolve(new Walk(source, range, environment, onDiagnostic))) {
+      yield return candidate;
+    }
+  }
+
+  public IDisposable BeginSpeculation() {
+    lock (_speculationGate) {
+      if (_speculationScopes++ == 0) {
+        _speculation = new CancellationTokenSource();
+        _prefetched.Clear();
+      }
+    }
+
+    return new SpeculationScope(this);
+  }
+
+  private void EndSpeculation() {
+    lock (_speculationGate) {
+      if (--_speculationScopes == 0) {
+        // Reads under way go on, since a search may be waiting for them too; no new one starts.
+        _speculation?.Cancel();
+        _speculation?.Dispose();
+        _speculation = null;
+      }
+    }
+  }
+
+  /// The token of the current speculation scope, or null outside one.
+  private CancellationToken? Speculating() {
+    lock (_speculationGate) {
+      return _speculation?.Token;
+    }
+  }
+
+  public void Prefetch(Ref source, IVersionConstraint? range, LipEnvironment environment) {
+    if (Speculating() is not CancellationToken token
+        || source.Kind != RefKind.Spec
+        || !_prefetched.TryAdd(
+            $"{source} {range} {environment.Side.ToSpecString()} {environment.Platform}", 0)) {
+      return;
+    }
+
+    _ = Task.Run(() => PrefetchFirst(source, range, environment, token), CancellationToken.None);
+  }
+
+  private async Task PrefetchFirst(
+      Ref source, IVersionConstraint? range, LipEnvironment environment, CancellationToken token) {
+    Candidate? first = null;
+    try {
+      await _prefetchSlots.WaitAsync(token);
+      try {
+        token.ThrowIfCancellationRequested();
+        RunTrace.Write("prefetch", $"Reading ahead the newest candidate of {source}"
+            + $" {range?.ToString() ?? "(any version)"}");
+        Walk walk = new(source, range, environment, _ => { }, Speculative: true, token);
+        await foreach (Candidate candidate in Resolve(walk)) {
+          first = candidate;
+          break;
+        }
+
+        // A mod in its own archive is read for its mod name before it is tried.
+        if (first is { Package.Entry.McmodAsset: int index }
+            && first.Assets[index].Type == AssetType.Self
+            && first.Archive.Source.Keys.Contains(PackageFormat.ModManifestFileName)) {
+          await using Stream _ = await first.Archive.Source.OpenRead(
+              PackageFormat.ModManifestFileName);
+        }
+      }
+      finally {
+        _prefetchSlots.Release();
+      }
+    }
+    catch (Exception ex) {
+      // Only read ahead: the search reads it again, and reports what fails then.
+      RunTrace.Write("prefetch", $"Stopped reading ahead {source}: {ex.GetType().Name}: {ex.Message}");
+      return;
+    }
+
+    foreach (PackageDependency dependency in first?.Package.Entry.Dependencies ?? []) {
+      Prefetch(dependency.Source, dependency.Range, environment);
+    }
+  }
+
+  /// Reads ahead, in the background, the archive of a version tag and its package file.
+  private void PrefetchTag(string spec, SpecVersion version) {
+    if (Speculating() is not CancellationToken token) {
+      return;
+    }
+
+    _ = Task.Run(async () => {
+      try {
+        token.ThrowIfCancellationRequested();
+        ArchiveHandle archive = await Cached(
+            _remote.Archives, $"{spec}@{version.Tag}",
+            () => _archiveProvider.OpenVersion(spec, version));
+        token.ThrowIfCancellationRequested();
+        await Cached(_remote.Documents, DocumentKey(archive), () => _archiveReader.Read(archive));
+      }
+      catch (Exception ex) {
+        RunTrace.Write("prefetch", $"Stopped reading ahead {spec}@{version.Tag}:"
+            + $" {ex.GetType().Name}: {ex.Message}");
+      }
+    }, CancellationToken.None);
+  }
+
+  private sealed class SpeculationScope(Resolver resolver) : IDisposable {
+    private int _disposed;
+
+    public void Dispose() {
+      if (Interlocked.Exchange(ref _disposed, 1) == 0) {
+        resolver.EndSpeculation();
+      }
+    }
+  }
+
+  private static string DocumentKey(ArchiveHandle archive) =>
+      archive.Commit is null ? archive.Key : $"{archive.Key} {archive.Commit}";
+
+  private async IAsyncEnumerable<Candidate> Resolve(Walk walk) {
+    Ref source = walk.Source;
+    IVersionConstraint? range = walk.Range;
+    LipEnvironment environment = walk.Environment;
+    walk.Trace($"Resolving {source} {range?.ToString() ?? "(any version)"}"
         + $" for ({environment.Side.ToSpecString()}, {environment.Platform})");
 
     if (BedrockServer.IsServer(source)) {
@@ -133,7 +293,7 @@ public class Resolver(
       yield break;
     }
 
-    RunTrace.Write("resolve", $"{source.Target} has {versions.Count} version tags"
+    walk.Trace($"{source.Target} has {versions.Count} version tags"
         + (versions.Count == 0 ? "" : $": {string.Join(", ", versions.Select(v => v.Tag))}"));
     List<SpecVersion> matching = [.. versions.Where(v => range?.IsSatisfiedBy(v.Version) ?? true)];
     if (matching.Count == 0) {
@@ -146,7 +306,22 @@ public class Resolver(
       yield break;
     }
 
-    foreach (SpecVersion version in matching) {
+    int prefetchedUpTo = 1;
+    bool lastArchiveSmall = false;
+    for (int position = 0; position < matching.Count; position++) {
+      // A read ahead stops with its scope, not to read archives no search waits for.
+      walk.Stop.ThrowIfCancellationRequested();
+      SpecVersion version = matching[position];
+      if (position > 0 && lastArchiveSmall && !walk.Speculative) {
+        // Past the first archive, the search is likely to go on: read the next ones ahead.
+        int window = Math.Min(MaxLookahead, 1 << Math.Min(position, 4));
+        for (prefetchedUpTo = Math.Max(prefetchedUpTo, position + 1);
+            prefetchedUpTo < Math.Min(matching.Count, position + 1 + window);
+            prefetchedUpTo++) {
+          PrefetchTag(source.Target, matching[prefetchedUpTo]);
+        }
+      }
+
       ArchiveHandle archive;
       try {
         archive = await Cached(
@@ -158,6 +333,8 @@ public class Resolver(
         continue;
       }
 
+      lastArchiveSmall = !walk.Speculative && Speculating() is not null
+          && archive.Source.Keys.Take(MaxLookaheadFiles + 1).Count() <= MaxLookaheadFiles;
       if (await ResolveArchive(walk, archive, version.Version, _remote) is Candidate candidate) {
         yield return candidate;
       }
@@ -217,7 +394,7 @@ public class Resolver(
         continue;
       }
 
-      RunTrace.Write("resolve", $"Candidate {packageFile.Id}@{version}, defined by lip");
+      walk.Trace($"Candidate {packageFile.Id}@{version}, defined by lip");
       yield return Candidate.Create(
           new Package(packageFile.Id, source.Variant, version, entry) { Manifest = json },
           archive,
@@ -238,7 +415,7 @@ public class Resolver(
           ? pinned
           : await Cached(
               _remote.Commits, key, () => _archiveProvider.ResolveGitRef(source.Target, gitRef));
-      RunTrace.Write("resolve", $"{source.Target}@{gitRef} is the commit {commit}");
+      walk.Trace($"{source.Target}@{gitRef} is the commit {commit}");
       // The archive of a version ref is named like that of the same version without a ref.
       archive = gitRef.Kind == GitRefKind.Version
           ? await Cached(
@@ -271,10 +448,7 @@ public class Resolver(
     PackageDocument document;
     try {
       // A version ref names its archive like the version, whatever commit it is pinned to.
-      document = await Cached(
-          cache.Documents,
-          archive.Commit is null ? archive.Key : $"{archive.Key} {archive.Commit}",
-          () => _archiveReader.Read(archive));
+      document = await Cached(cache.Documents, DocumentKey(archive), () => _archiveReader.Read(archive));
     }
     catch (ArchiveUnavailableException ex) {
       walk.Report(archive.Key, ex.Message, ex);
@@ -302,7 +476,8 @@ public class Resolver(
 
       // protocol/lip-compatibility.md, "tooth.json": the version of a package read from a
       // tooth.json is its tag version.
-      if (SemVersion.PrecedenceComparer.Compare(version, tagVersion) != 0
+      if (!walk.Speculative
+          && SemVersion.PrecedenceComparer.Compare(version, tagVersion) != 0
           && _warned.TryAdd(archive.Key, 0)) {
         _onWarning($"{archive.Key}: its tooth.json declares the version {version}, but it is"
             + $" tagged as version {tagVersion}; using the tag version {tagVersion}.");
@@ -332,7 +507,7 @@ public class Resolver(
       return null;
     }
 
-    RunTrace.Write("resolve", $"Candidate {packageFile.Id}"
+    walk.Trace($"Candidate {packageFile.Id}"
         + (variant == "" ? "" : $"#{variant}") + $"@{version} from {archive.Key}");
     return Candidate.Create(
         new Package(packageFile.Id, variant, version, entry) { Manifest = packageFile.Json },
@@ -396,14 +571,23 @@ public class Resolver(
     }
   }
 
-  /// The parameters shared by a whole Resolve call.
+  /// The parameters shared by a whole Resolve call. A speculative one reads ahead (Prefetch):
+  /// it traces nothing of what it decides, which the search traces when it gets there.
   private sealed record Walk(
       Ref Source,
       IVersionConstraint? Range,
       LipEnvironment Environment,
-      Action<ResolveDiagnostic> Sink) {
+      Action<ResolveDiagnostic> Sink,
+      bool Speculative = false,
+      CancellationToken Stop = default) {
+    public void Trace(string message) {
+      if (!Speculative) {
+        RunTrace.Write("resolve", message);
+      }
+    }
+
     public void Report(string archive, string reason, Exception? cause = null) {
-      RunTrace.Write("resolve", $"Rejected {archive} for {Source}: {reason}");
+      Trace($"Rejected {archive} for {Source}: {reason}");
       Sink(new ResolveDiagnostic($"{archive}: {reason}", cause));
     }
   }

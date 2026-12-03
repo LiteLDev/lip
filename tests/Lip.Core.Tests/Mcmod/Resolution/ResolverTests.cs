@@ -455,6 +455,126 @@ public class ResolverTests {
     Assert.Equal(1, _archives.ListCount);
   }
 
+  // Reading ahead (ISpeculativeResolver)
+
+  /// Waits until condition holds, as reading ahead runs in the background.
+  private static async Task Eventually(Func<bool> condition) {
+    for (int i = 0; i < 500 && !condition(); i++) {
+      await Task.Delay(10, TestContext.Current.CancellationToken);
+    }
+
+    Assert.True(condition());
+  }
+
+  [Fact]
+  public async Task Prefetch_OutsideScope_ReadsNothing() {
+    _archives.AddTag(Spec, "v1.0.0", Simple4(Spec, "1.0.0"));
+    Resolver resolver = CreateResolver();
+
+    resolver.Prefetch(Source(Spec), null, s_server);
+    using (resolver.BeginSpeculation()) {
+    }
+    resolver.Prefetch(Source(Spec), null, s_server);
+    await Task.Delay(100, TestContext.Current.CancellationToken);
+
+    Assert.Equal(0, _archives.ListCount);
+    Assert.Empty(_archives.Opened);
+  }
+
+  [Fact]
+  public async Task Prefetch_ReadsFirstCandidatesTransitively_WhichResolveThenReuses() {
+    // Arrange: pkg 2.0.0 needs dep, which needs leaf; older tags are not read ahead.
+    _archives.AddTag(Spec, "v1.0.0", Simple4(Spec, "1.0.0"));
+    _archives.AddTag(Spec, "v2.0.0", Simple4(Spec, "2.0.0",
+        "\"deps\": { \"example.com/user/dep\": \"^1.0.0\" }"));
+    _archives.AddTag("example.com/user/dep", "v1.0.0", Simple4("example.com/user/dep", "1.0.0",
+        "\"deps\": { \"example.com/user/leaf\": \"*\" }"));
+    _archives.AddTag("example.com/user/leaf", "v1.0.0", Simple4("example.com/user/leaf", "1.0.0"));
+    Resolver resolver = CreateResolver();
+    using IDisposable scope = resolver.BeginSpeculation();
+
+    // Act
+    resolver.Prefetch(Source(Spec), null, s_server);
+    await Eventually(() => _reader.Counts.ContainsKey("example.com/user/leaf@1.0.0"));
+    Candidate first = await resolver.ResolveLazy(Source(Spec), null, s_server)
+        .FirstAsync(TestContext.Current.CancellationToken);
+    ResolveResult dep = await resolver.Resolve(
+        Source("example.com/user/dep"), Range("^1.0.0"), s_server);
+
+    // Assert: what was read ahead is what resolving reads, read once.
+    Assert.Equal("2.0.0", first.Package.Version.ToString());
+    Assert.Equal("1.0.0", Assert.Single(dep.Candidates).Package.Version.ToString());
+    Assert.Equal(
+        [$"{Spec}@v2.0.0", "example.com/user/dep@v1.0.0", "example.com/user/leaf@v1.0.0"],
+        _archives.Opened);
+    Assert.All(_reader.Counts.Values, count => Assert.Equal(1, count));
+  }
+
+  [Fact]
+  public async Task ResolveLazy_InScopePastFirstArchive_ReadsAheadSameCandidates() {
+    // Arrange: every other tag is not a package of the repository.
+    for (int i = 1; i <= 40; i++) {
+      _archives.AddTag(Spec, $"v1.0.{i}", i % 2 == 0
+          ? Simple4("github.com/user/other", $"1.0.{i}")
+          : Simple4(Spec, $"1.0.{i}"));
+    }
+
+    ResolveResult expected = await CreateResolver().Resolve(Source(Spec), null, s_server);
+    int openedBefore = _archives.Opened.Count;
+    Resolver resolver = new(_archives, _reader);
+
+    // Act
+    ResolveResult actual;
+    using (resolver.BeginSpeculation()) {
+      actual = await resolver.Resolve(Source(Spec), null, s_server);
+    }
+
+    // Assert
+    Assert.Equal(
+        expected.Candidates.Select(c => c.Package.Version.ToString()),
+        actual.Candidates.Select(c => c.Package.Version.ToString()));
+    Assert.Equal(expected.Diagnostics, actual.Diagnostics);
+    // Each archive is opened once, whether read ahead or not.
+    Assert.Equal(40, _archives.Opened.Count - openedBefore);
+  }
+
+  [Fact]
+  public async Task ResolveLazy_InScopeLargeArchives_ReadsNothingAhead() {
+    // Archives of more than 2000 files are not read ahead, to leave the bandwidth to the
+    // archive the search waits for.
+    Dictionary<string, string> files = Enumerable.Range(0, 2001).ToDictionary(i => $"f{i}", _ => "");
+    for (int i = 1; i <= 10; i++) {
+      _archives.AddTag(Spec, $"v1.0.{i}", Simple4("github.com/user/other", $"1.0.{i}"));
+    }
+    _archives.ExtraFiles = files;
+    Resolver resolver = CreateResolver();
+    using IDisposable scope = resolver.BeginSpeculation();
+
+    ResolveResult result = await resolver.Resolve(Source(Spec), null, s_server);
+    await Task.Delay(100, TestContext.Current.CancellationToken);
+
+    Assert.Empty(result.Candidates);
+    Assert.Equal(
+        Enumerable.Range(1, 10).Reverse().Select(i => $"{Spec}@v1.0.{i}"),
+        _archives.Opened);
+  }
+
+  [Fact]
+  public async Task ResolveLazy_InScopeAtFirstArchive_ReadsNothingAhead() {
+    for (int i = 1; i <= 10; i++) {
+      _archives.AddTag(Spec, $"v1.0.{i}", Simple4(Spec, $"1.0.{i}"));
+    }
+
+    Resolver resolver = CreateResolver();
+    using IDisposable scope = resolver.BeginSpeculation();
+
+    await resolver.ResolveLazy(Source(Spec), null, s_server)
+        .FirstAsync(TestContext.Current.CancellationToken);
+    await Task.Delay(100, TestContext.Current.CancellationToken);
+
+    Assert.Equal([$"{Spec}@v1.0.10"], _archives.Opened);
+  }
+
   // Refs (protocol/lip-package.md, "Remote repositories")
 
   [Fact]
@@ -869,10 +989,10 @@ public class ResolverTests {
   private sealed class CountingReader : IArchiveReader {
     private readonly ArchiveReader _inner = new();
 
-    public Dictionary<string, int> Counts { get; } = [];
+    public System.Collections.Concurrent.ConcurrentDictionary<string, int> Counts { get; } = [];
 
     public Task<PackageDocument> Read(ArchiveHandle archive) {
-      Counts[archive.Key] = Counts.GetValueOrDefault(archive.Key) + 1;
+      Counts.AddOrUpdate(archive.Key, 1, (_, count) => count + 1);
       return _inner.Read(archive);
     }
   }
@@ -881,18 +1001,22 @@ public class ResolverTests {
   /// commits. Each archive holds its lip.toml or tooth.json only (FileName).
   private sealed class FakeArchives : IArchiveProvider {
     private readonly Dictionary<string, string?> _urls = [];
-    private readonly Dictionary<string, Repository> _repositories = [];
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, Repository> _repositories = [];
+    private int _listCount;
     private int _commits;
 
     /// The archives opened from remote repositories, in order.
-    public List<string> Opened { get; } = [];
+    public System.Collections.Concurrent.ConcurrentQueue<string> Opened { get; } = [];
 
     /// The refs resolved to commits, in order.
-    public List<string> ResolvedRefs { get; } = [];
+    public System.Collections.Concurrent.ConcurrentQueue<string> ResolvedRefs { get; } = [];
 
-    public int ListCount { get; private set; }
+    public int ListCount => _listCount;
 
     public HashSet<string> FailOnce { get; } = [];
+
+    /// Files added to every archive besides its package file.
+    public Dictionary<string, string> ExtraFiles { get; set; } = [];
 
     /// Adds the archive of a URL or a file: URI; null stands for an archive without
     /// a package file.
@@ -928,7 +1052,7 @@ public class ResolverTests {
     }
 
     public Task<IReadOnlyList<SpecVersion>> ListVersions(string spec) {
-      ListCount++;
+      Interlocked.Increment(ref _listCount);
       List<SpecVersion> versions = [
         .. Get(spec).Tags.Keys
             .Select(t => (Tag: t, Version: ArchiveProvider.ParseVersionTag($"refs/tags/{t}")))
@@ -941,13 +1065,13 @@ public class ResolverTests {
     }
 
     public Task<ArchiveHandle> OpenVersion(string spec, SpecVersion version) {
-      Opened.Add($"{spec}@{version.Tag}");
+      Opened.Enqueue($"{spec}@{version.Tag}");
       return Task.FromResult(GitHandle($"{spec}@{version.Version}", spec,
           Get(spec).Tags[version.Tag]));
     }
 
     public Task<string> ResolveGitRef(string spec, GitRef gitRef) {
-      ResolvedRefs.Add(gitRef.ToString());
+      ResolvedRefs.Enqueue(gitRef.ToString());
       Repository repository = Get(spec);
       string? commit = gitRef.Kind switch {
         GitRefKind.Version => repository.Tags.GetValueOrDefault($"v{gitRef.Name}"),
@@ -961,7 +1085,7 @@ public class ResolverTests {
     }
 
     public Task<ArchiveHandle> OpenCommit(string spec, string commit) {
-      Opened.Add($"{spec}@rev:{commit}");
+      Opened.Enqueue($"{spec}@rev:{commit}");
       return Task.FromResult(GitHandle($"{spec}@rev:{commit}", spec, commit));
     }
 
@@ -975,13 +1099,7 @@ public class ResolverTests {
     }
 
     private Repository Get(string spec) {
-      string key = PackageNames.Fold(spec);
-      if (!_repositories.TryGetValue(key, out Repository? repository)) {
-        repository = new Repository();
-        _repositories[key] = repository;
-      }
-
-      return repository;
+      return _repositories.GetOrAdd(PackageNames.Fold(spec), _ => new Repository());
     }
 
     private ArchiveHandle GitHandle(string key, string spec, string commit) =>
@@ -992,12 +1110,16 @@ public class ResolverTests {
     private static string FileName(string content) =>
         content.Contains("\"format_version\"", StringComparison.Ordinal) ? "tooth.json" : "lip.toml";
 
-    private static ArchiveHandle Handle(string key, string? content, string? commit) =>
-        new(key,
-            new ZipSource(WorkspaceHarness.Zip(content is null
-                ? new() { ["readme.txt"] = "" }
-                : new() { [FileName(content)] = content })),
-            commit);
+    private ArchiveHandle Handle(string key, string? content, string? commit) {
+      Dictionary<string, string> files = new(ExtraFiles);
+      if (content is null) {
+        files["readme.txt"] = "";
+      } else {
+        files[FileName(content)] = content;
+      }
+
+      return new(key, new ZipSource(WorkspaceHarness.Zip(files)), commit);
+    }
 
     private sealed class Repository {
       public Dictionary<string, string> Tags { get; } = [];

@@ -20,6 +20,11 @@ namespace Lip.Core.Mcmod.Resolution;
 /// candidate is looked up directly: the requirement's remote repository is resolved for exactly
 /// that version.
 ///
+/// A resolver that reads ahead (ISpeculativeResolver) is told, while the search runs, the
+/// requirements it is about to meet, so that it reads their candidates in the background while
+/// the search decides others. The search still decides one requirement after another, in the same
+/// order, from the same candidates, so reading ahead changes how long it takes, not what it finds.
+///
 /// Two members clash when they have the same identity, or are both mods of the same mod name
 /// (Section 3 rule 3). A member resolved from a remote repository with a ref stands in for the
 /// versions of that repository (Section 3), but its candidates are not candidates of a source
@@ -445,6 +450,7 @@ public class GraphSolver(IResolver resolver) {
       RunTrace.Write("resolve", $"Solving {requests.Count} requests with {pinned.Count}"
           + $" installed packages kept, for ({environment.Side.ToSpecString()},"
           + $" {environment.Platform})");
+      using IDisposable? speculation = (resolver as ISpeculativeResolver)?.BeginSpeculation();
       foreach (PackageRequest request in requests) {
         _agenda.Add(RequestRequirement(request));
       }
@@ -486,6 +492,8 @@ public class GraphSolver(IResolver resolver) {
         _members.Add(key.Identity, new Member(candidate, key, -1));
         AddEdges(candidate, -1, installed: true);
       }
+
+      ReadAhead(0);
 
       HashSet<int>? nogood = await Solve(0, 0);
       if (_tracedSteps > MaxTracedSteps) {
@@ -656,6 +664,7 @@ public class GraphSolver(IResolver resolver) {
         string? note = i > 0 ? Note(candidate, choices, newestFailed) : null;
         _members.Add(key.Identity, new Member(candidate, key, level, requirement, note));
         AddEdges(candidate, level, installed: false);
+        ReadAhead(agendaCount);
 
         HashSet<int>? result = await Solve(index + 1, level + 1);
         if (result is null) {
@@ -998,6 +1007,16 @@ public class GraphSolver(IResolver resolver) {
             dependency.Source,
             dependency.Range,
             OwnerInstalled: installed));
+      }
+    }
+
+    /// Tells a resolver that reads ahead about the requirements of the agenda from position from
+    /// on, which the search is about to meet.
+    private void ReadAhead(int from) {
+      if (resolver is ISpeculativeResolver speculative) {
+        for (int i = from; i < _agenda.Count; i++) {
+          speculative.Prefetch(_agenda[i].Ref, _agenda[i].Range, environment);
+        }
       }
     }
 
