@@ -14,7 +14,7 @@ lip-package - archives, packages, sources and resolution
   - **directory archive**: a directory, taken as the archive of its contents. The name of each file and directory below it must not contain `\`.
   - **git archive**: the tree of a git commit ([Git objects]), with only its regular files (modes `100644` and `100755`) and trees. The name of each entry of each of its trees must not be empty, `.` or `..`, or contain `/` or `\`.
 - **package file**: The TOML file `lip.toml` at the root of an archive, read with its templates rendered ([lip.toml(5)]).
-- **package**: An archive whose package file is valid ([lip.toml(5)]), or one that [lip-compatibility(7), "tooth.json"](lip-compatibility.md#toothjson) reads as such, or one that "The server" defines.
+- **package**: An archive whose package file is valid ([lip.toml(5)]), or one that [lip-compatibility(7), "tooth.json"](lip-compatibility.md#toothjson) reads as such, or one that "The server" or "CurseForge" defines.
 - **package id**: The `id` of a package, a [Go module path], compared ASCII case-insensitively.
 - **version**: A [SemVer] version, without a leading `v`.
 - **version of a package**: The `version` of its package file.
@@ -107,6 +107,23 @@ A workspace holds at most one package of this source, whatever its variant ([lip
 
 Without a ref, the source names these packages from the highest version to the lowest; with the ref `<version>`, the package of that version; with any other ref, none. Where a page names the archive of such a package, it is an archive without files.
 
+### CurseForge
+
+A source whose location is `curseforge.com/<project>`, compared ASCII case-insensitively, `<project>` a decimal number without leading zeros, names the files of the project `<project>` of [CurseForge]. It names no git repository: `lip` defines its packages itself, from the CurseForge API, and they are in no archive.
+
+`lip` reads the API with HTTPS GET requests that have the header `x-api-key`, whose value is not defined here, following redirects. The **project** is the member `data` of the [JSON] response to `https://api.curseforge.com/v1/mods/<project>`. Its **files** are the members of the arrays `data` of the responses to `https://api.curseforge.com/v1/mods/<project>/files?index=<index>&pageSize=50`, `<index>` being 0, 50, 100 and so on, until a response has fewer than 50 of them. When a response cannot be obtained or is not of this form, or the `gameId` of the project is not 78022 (Minecraft Bedrock), the source names no package.
+
+A file F is **installable** when its `isAvailable` is `true`, its `downloadUrl` is a string starting with `https://`, and its `fileName` ends with `.mcaddon`, `.mcpack` or `.mcworld`, compared ASCII case-insensitively. The source names one package for each installable file, without a tag version and without a commit. Its version is `<id>.0.0` when the `releaseType` of F is 1 (release), `<id>.0.0-beta` when it is 2 (beta), and `<id>.0.0-alpha` otherwise, `<id>` being the `id` of F. Its package file has `format` 4, the `id` `curseforge.com/<project>`, that version, an `info` that is not defined here, and one variant, `""`, with one entry:
+
+| Key | Value |
+|---|---|
+| `side` | `"server"` |
+| `platform` | `"win-x64"` |
+| `deps` | For each member of the `dependencies` of F whose `relationType` is 3 (a required dependency), the key `curseforge.com/<modId>`, `<modId>` the `modId` of that member, with the value `"*"`. |
+| `assets` | One asset, whose `type` is the extension of the `fileName` of F without its `.` and in lowercase (`"mcaddon"`, `"mcpack"` or `"mcworld"`), and whose `urls` is `[<downloadUrl>]`, `<downloadUrl>` the `downloadUrl` of F. |
+
+Without a ref, the source names these packages from the highest version to the lowest; with the ref `<version>`, the package of that version; with any other ref, none. Where a page names the archive of such a package, it is an archive without files.
+
 ### URLs
 
 A **URL** names the ZIP archive in the response body of an HTTPS GET of the location, following redirects; the location must be an absolute URI ([RFC 3986]) with a non-empty host.
@@ -148,3 +165,4 @@ A candidate is a **mod** when its selected entry has an asset of type `"mcmod"`.
 [RID]: https://learn.microsoft.com/dotnet/core/rid-catalog
 [RFC 3986]: https://www.rfc-editor.org/info/rfc3986
 [JSON]: https://www.rfc-editor.org/info/rfc8259
+[CurseForge]: https://www.curseforge.com/minecraft-bedrock

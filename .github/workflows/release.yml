@@ -38,15 +38,19 @@ jobs:
           echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
           echo "NAME=lip-${GITHUB_REF_NAME#v}-${{ matrix.runtime }}" >> "$GITHUB_ENV"
 
-      # Self-contained: lip needs no .NET runtime where it runs.
+      # Self-contained: lip needs no .NET runtime where it runs. The CurseForge API key goes into
+      # the build only (src/Lip.Core/Lip.Core.csproj), never into the repository.
       - shell: bash
+        env:
+          CURSEFORGE_API_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
         run: |
           dotnet publish src/Lip.Cli \
             -o bin \
             -r ${{ matrix.runtime }} \
             --self-contained \
             -p:DebugType=embedded \
-            -p:Version="$VERSION"
+            -p:Version="$VERSION" \
+            -p:CurseForgeApiKey="$CURSEFORGE_API_KEY"
           mkdir dist
 
       - if: runner.os == 'Linux'

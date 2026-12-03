@@ -33,7 +33,7 @@ A member of `packages`:
 | `variant` | required | A string: the variant of the source of the package. |
 | `explicit` | required | A boolean: whether a request named the package. Such a package is **explicitly installed**; any other is a **dependency package**. |
 | `ref` | required | A string: the source of the package, a local path recorded as the [`file:` URI] of its absolute path. |
-| `commit` | for a remote repository | A string of 40 lowercase hexadecimal digits: the commit the archive of the package was at. A package of [lip-package(7), "The server"](lip-package.md#the-server) has none. |
+| `commit` | for a remote repository | A string of 40 lowercase hexadecimal digits: the commit the archive of the package was at. A package of [lip-package(7), "The server"](lip-package.md#the-server) or of [lip-package(7), "CurseForge"](lip-package.md#curseforge) has none. |
 | `files` | required | An array of strings: the paths of the files the package owns. |
 | `overrides` | optional | An array of objects: files of other installed packages that this package overrode ([lip-workspace(7), "Installing and uninstalling"](lip-workspace.md#installing-and-uninstalling)). Each object has required `path` (workspace-relative path), `owner` (the identity of the overridden package), `backup` (64 lowercase hexadecimal digits: the SHA-256 of the saved copy in `.lip/overrides/<backup>`), and optional `executable` (boolean, default `false`: whether the saved copy had mode 0755 off Windows). |
 

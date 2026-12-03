@@ -75,7 +75,8 @@ public sealed record OperationResult(
 /// downloadServerBuilds downloads the builds list of the server (protocol/lip-package.md, "The
 /// server"); without it, from its URL. resolverCache is what the resolvers of the service share
 /// with those of the other services of its session (PublicApi.OperationSession); without it,
-/// every operation resolves anew.
+/// every operation resolves anew. readCurseForge reads a URL of the CurseForge API
+/// (protocol/lip-package.md, "CurseForge"); without it, with the API key of this build.
 public partial class McmodService(
     IFileSystem fileSystem,
     IUserInteraction userInteraction,
@@ -86,7 +87,8 @@ public partial class McmodService(
     Func<string>? workspaceRoot = null,
     ISystemPreparer? systemPreparer = null,
     Func<Task<string>>? downloadServerBuilds = null,
-    ResolverCache? resolverCache = null) {
+    ResolverCache? resolverCache = null,
+    Func<string, Task<string>>? readCurseForge = null) {
   /// The state file as the user sees it from the workspace root.
   private const string WorkspaceFile = LockStore.LipDirectory + "/" + LockStore.FileName;
 
@@ -102,6 +104,7 @@ public partial class McmodService(
   private readonly ISystemPreparer? _systemPreparer = systemPreparer;
   private readonly Func<Task<string>>? _downloadServerBuilds = downloadServerBuilds;
   private readonly ResolverCache? _resolverCache = resolverCache;
+  private readonly Func<string, Task<string>>? _readCurseForge = readCurseForge;
 
   public async Task<OperationResult> Install(
       IReadOnlyList<string> packages, OperationOptions options) {
@@ -620,12 +623,17 @@ public partial class McmodService(
   }
 
   /// The versions of a package id, as Resolve reads them (protocol/lip-package.md,
-  /// "Resolution"): those of the version tags of its repository, or, for the server, those that
-  /// the builds list names. Reads nothing else, and writes no file.
+  /// "Resolution"): those of the version tags of its repository; for the server, those that
+  /// the builds list names; for CurseForge, those of the installable files of the project. Reads
+  /// nothing else, and writes no file.
   public async Task<IReadOnlyList<SemVersion>> PackageVersions(string id) {
     if (BedrockServer.IsRepository(id)) {
       BedrockServer server = await CreateResolver().Server();
       return server.Versions;
+    }
+
+    if (CurseForge.IsRepository(id)) {
+      return (await CreateResolver().CurseForgeProject(id)).Versions;
     }
 
     return [.. (await _archiveProvider.ListVersions(id)).Select(v => v.Version)];
@@ -686,7 +694,8 @@ public partial class McmodService(
       _archiveReader,
       message => RunTrace.Write("resolve", message),
       _downloadServerBuilds,
-      _resolverCache);
+      _resolverCache,
+      _readCurseForge);
 
   /// The installed package with the identity, version and commit of a candidate, with the
   /// source of the candidate; otherwise the candidate. Such a package is not replaced
@@ -1482,9 +1491,10 @@ public partial class McmodService(
         Manifest = package.Manifest,
       };
       Ref source = ParseRecordedSource(package);
-      // The packages of the server are in no archive, and have no commit.
+      // The packages of the server and of CurseForge are in no archive, and have no commit.
       bool server = BedrockServer.IsServer(source);
-      if (source.Kind == RefKind.Spec && package.Commit is null && !server) {
+      bool curseForge = CurseForge.IsCurseForge(source);
+      if (source.Kind == RefKind.Spec && package.Commit is null && !server && !curseForge) {
         throw new LockFormatException(
             $"The entry of '{package.Identity}' has no \"commit\" field, which every package"
             + $" from a remote repository ({source}) must have.");
@@ -1494,10 +1504,11 @@ public partial class McmodService(
       ArchiveHandle archive = new(
           key,
           server ? BedrockServer.Archive(rebuilt.Version).Source
+          : curseForge ? CurseForge.Archive(source.Target, rebuilt.Version).Source
           : new DeferredSource(async () => (source.Kind == RefKind.Spec
               ? await _archiveProvider.OpenCommit(source.Target, package.Commit!)
               : await _archiveProvider.Open(source.WithVariant(""))).Source),
-          source.Kind == RefKind.Spec && !server ? package.Commit : null);
+          source.Kind == RefKind.Spec && !server && !curseForge ? package.Commit : null);
       return Candidate.Create(rebuilt, archive, source, _archiveProvider);
     }
     catch (Exception ex) when (ex is McmodInstallException or FormatException

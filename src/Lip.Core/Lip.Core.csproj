@@ -16,6 +16,21 @@
     <PackageReference Include="Tomlyn" Version="2.10.2" />
   </ItemGroup>
 
+  <!-- The CurseForge API key of this build (protocol/lip-package.md, "CurseForge"), from
+       -p:CurseForgeApiKey=...; empty without it. It is written to a generated source file in obj/,
+       never to the repository. -->
+  <Target Name="WriteCurseForgeApiKey" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <_CurseForgeApiKeyFile>$(IntermediateOutputPath)CurseForgeApiKey.g.cs</_CurseForgeApiKeyFile>
+      <_CurseForgeApiKeySource>namespace Lip.Core.Mcmod%3B internal static class CurseForgeApiKey { public const string Value = "$(CurseForgeApiKey)"%3B }</_CurseForgeApiKeySource>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(_CurseForgeApiKeyFile)" Lines="$(_CurseForgeApiKeySource)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <Compile Include="$(_CurseForgeApiKeyFile)" />
+      <FileWrites Include="$(_CurseForgeApiKeyFile)" />
+    </ItemGroup>
+  </Target>
+
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
