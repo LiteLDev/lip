@@ -92,6 +92,10 @@ public class Resolver(
   /// The commits that version refs are pinned to (PinCommit).
   private readonly ConcurrentDictionary<string, string> _pinned = new();
 
+  /// The installed packages of remote repositories (KnowInstalled), by repository, variant,
+  /// version and commit.
+  private readonly ConcurrentDictionary<string, Candidate> _installed = new();
+
   private readonly System.Threading.Lock _speculationGate = new();
   private int _speculationScopes;
   private CancellationTokenSource? _speculation;
@@ -106,6 +110,26 @@ public class Resolver(
       _pinned.TryAdd($"{PackageNames.Fold(reference.Target)}@{gitRef}", commit.ToLowerInvariant());
     }
   }
+
+  /// Makes the candidate of a version tag that points to the commit of an installed package be
+  /// that package, as the state file records it, instead of reading the archive again: a commit
+  /// names its files, so the archive, its package file and the candidate it gives are those the
+  /// package was installed from. The tag is still read, since it may point elsewhere now. Only
+  /// packages installed for the environment resolved for, whose version is their tag version
+  /// (a remote repository without a ref, or with a version ref), are given.
+  public void KnowInstalled(Candidate installed) {
+    if (installed.Source is { Kind: RefKind.Spec, GitRef: null or { Kind: GitRefKind.Version } }
+        && installed.Archive.Commit is string commit
+        && !BedrockServer.IsServer(installed.Source)) {
+      _installed.TryAdd(
+          InstalledKey(installed.Source.Target, installed.Package.Variant,
+              installed.Package.Version, commit),
+          installed);
+    }
+  }
+
+  private static string InstalledKey(string spec, string variant, SemVersion version, string commit) =>
+      $"{PackageNames.Fold(spec)}#{variant}@{version} {commit.ToLowerInvariant()}";
 
   public IAsyncEnumerable<Candidate> ResolveLazy(
       Ref source,
@@ -322,6 +346,15 @@ public class Resolver(
         }
       }
 
+      if (_installed.IsEmpty is false
+          && await InstalledAt(source, version) is Candidate installed) {
+        walk.Trace($"Candidate {installed.Package.Identity}@{version.Version} from"
+            + $" {source.Target}@{version.Tag}, the installed package at the same commit");
+        lastArchiveSmall = false;
+        yield return installed with { Source = source };
+        continue;
+      }
+
       ArchiveHandle archive;
       try {
         archive = await Cached(
@@ -339,6 +372,24 @@ public class Resolver(
         yield return candidate;
       }
     }
+  }
+
+  /// The installed package (KnowInstalled) that the tag of version points to, or null.
+  private async Task<Candidate?> InstalledAt(Ref source, SpecVersion version) {
+    string? commit;
+    try {
+      commit = await _archiveProvider.VersionCommit(source.Target, version);
+    }
+    catch (ArchiveUnavailableException) {
+      return null;
+    }
+
+    return commit is not null
+        && _installed.TryGetValue(
+            InstalledKey(source.Target, source.Variant, version.Version, commit),
+            out Candidate? installed)
+        ? installed
+        : null;
   }
 
   /// The builds list of the server. Throws ArchiveUnavailableException when it cannot be
@@ -416,6 +467,16 @@ public class Resolver(
           : await Cached(
               _remote.Commits, key, () => _archiveProvider.ResolveGitRef(source.Target, gitRef));
       walk.Trace($"{source.Target}@{gitRef} is the commit {commit}");
+      if (gitRef.Kind == GitRefKind.Version
+          && _installed.TryGetValue(
+              InstalledKey(source.Target, source.Variant,
+                  SemVersion.Parse(gitRef.Name, SemVersionStyles.Strict), commit),
+              out Candidate? installed)) {
+        walk.Trace($"Candidate {installed.Package.Identity}@{installed.Package.Version} from"
+            + $" {source.Target}@{gitRef}, the installed package at the same commit");
+        return installed with { Source = source };
+      }
+
       // The archive of a version ref is named like that of the same version without a ref.
       archive = gitRef.Kind == GitRefKind.Version
           ? await Cached(

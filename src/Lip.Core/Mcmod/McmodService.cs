@@ -661,6 +661,21 @@ public partial class McmodService(
     Workspace? workspace = null;
     workspace = new Workspace(root, lockFile, environment, resolver, new GraphSolver(
         new InstalledPackageResolver(resolver, c => AsInstalled(workspace!, c))));
+    // The installed packages are the candidates of the tags that still point to their commits,
+    // which the resolver then need not read again (an uninstall, above all, reads only tags).
+    if (recorded is not null
+        && recorded.Side == environment.Side.ToSpecString()
+        && recorded.Platform == environment.Platform) {
+      foreach (LockedPackage package in lockFile.Packages) {
+        try {
+          resolver.KnowInstalled(PinnedCandidate(workspace, package));
+        }
+        catch (InvalidOperationException) {
+          // Reported when the operation uses the package.
+        }
+      }
+    }
+
     return workspace;
   }
 

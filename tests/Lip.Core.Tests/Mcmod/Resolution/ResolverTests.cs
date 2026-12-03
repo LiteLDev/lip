@@ -575,6 +575,35 @@ public class ResolverTests {
     Assert.Equal([$"{Spec}@v1.0.10"], _archives.Opened);
   }
 
+  // Installed packages (KnowInstalled)
+
+  [Theory]
+  [InlineData(false)]
+  [InlineData(true)]
+  public async Task Resolve_TagOfInstalledPackage_GivesItWithoutReadingUnlessTagMoved(bool moved) {
+    // Arrange: 1.0.0 was installed from its tag.
+    string commit = _archives.AddTag(Spec, "v1.0.0", Simple4(Spec, "1.0.0"));
+    _archives.AddTag(Spec, "v2.0.0", Simple4(Spec, "2.0.0"));
+    Resolver resolver = CreateResolver();
+    Candidate installed = Assert.Single((await new Resolver(_archives, _reader)
+        .Resolve(Source(Spec), Range("=1.0.0"), s_server)).Candidates);
+    Assert.Equal(commit, installed.Archive.Commit);
+    resolver.KnowInstalled(installed);
+    if (moved) {
+      _archives.AddTag(Spec, "v1.0.0", Simple4(Spec, "1.0.0"));
+    }
+
+    int opened = _archives.Opened.Count;
+
+    // Act
+    ResolveResult result = await resolver.Resolve(Source(Spec), Range("<2.0.0"), s_server);
+
+    // Assert: the installed package itself, unless the tag points elsewhere now.
+    Candidate candidate = Assert.Single(result.Candidates);
+    Assert.Equal(moved, !ReferenceEquals(installed.Archive, candidate.Archive));
+    Assert.Equal(moved ? 1 : 0, _archives.Opened.Count - opened);
+  }
+
   // Refs (protocol/lip-package.md, "Remote repositories")
 
   [Fact]
@@ -1063,6 +1092,9 @@ public class ResolverTests {
       ];
       return Task.FromResult<IReadOnlyList<SpecVersion>>(versions);
     }
+
+    public Task<string?> VersionCommit(string spec, SpecVersion version) =>
+        Task.FromResult(Get(spec).Tags.GetValueOrDefault(version.Tag));
 
     public Task<ArchiveHandle> OpenVersion(string spec, SpecVersion version) {
       Opened.Enqueue($"{spec}@{version.Tag}");
