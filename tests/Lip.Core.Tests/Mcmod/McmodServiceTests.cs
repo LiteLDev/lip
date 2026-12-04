@@ -368,9 +368,10 @@ public class McmodServiceTests {
         r => r.Run(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()), Times.Never);
   }
 
-  /// protocol/lip.md, "Dry run": no file is created, replaced or deleted, in the cache either.
+  /// protocol/lip.md, "Dry run": no file is created, replaced or deleted, but the entries of the
+  /// cache.
   [Fact]
-  public async Task Install_DryRunOfUrl_CreatesNoCacheFile() {
+  public async Task Install_DryRunOfUrl_CachesTheDownloadOnly() {
     // Arrange
     const string url = "https://example.com/pkg.zip";
     _ws.AddDownload(url, WorkspaceHarness.Zip(new() {
@@ -384,14 +385,15 @@ public class McmodServiceTests {
     await _ws.Service.Install([url], _options with { DryRun = true });
 
     // Assert
-    Assert.False(_ws.Fs.Directory.Exists(LipDirectories.Cache));
+    Assert.Single(CacheSnapshot());
     Assert.False(_ws.Fs.File.Exists(_ws.Path("x.txt")));
+    Assert.False(_ws.Fs.Directory.Exists(_ws.Path(".lip")));
   }
 
   /// protocol/lip.md, "Dry run": the URL is downloaded again (protocol/lip-workspace.md,
-  /// "Operations"), without deleting or replacing its cached download.
+  /// "Operations"), into the cache, and nothing else changes.
   [Fact]
-  public async Task Update_DryRunOfUrl_LeavesTheCacheAsItIs() {
+  public async Task Update_DryRunOfUrl_DownloadsItAgainIntoTheCacheOnly() {
     // Arrange
     const string url = "https://example.com/pkg.zip";
     _ws.AddDownload(url, WorkspaceHarness.Zip(new() {
@@ -400,20 +402,22 @@ public class McmodServiceTests {
       ["x.txt"] = "1",
     }));
     await _ws.Service.Install([url], _options);
-    _ws.AddDownload(url, WorkspaceHarness.Zip(new() {
+    byte[] newer = WorkspaceHarness.Zip(new() {
       ["lip.toml"] = WorkspaceHarness.LipToml(
           "example.com/pkg", "2.0.0", WorkspaceHarness.SelfAsset("x.txt", "x.txt")),
       ["x.txt"] = "2",
-    }));
+    });
+    _ws.AddDownload(url, newer);
     _ws.Restart();
     Dictionary<string, string> cacheBefore = CacheSnapshot();
 
     // Act
     await _ws.Service.Update([url], _options with { DryRun = true });
 
-    // Assert: the new version was read, but nothing changed.
-    Assert.NotEmpty(cacheBefore);
-    Assert.Equal(cacheBefore, CacheSnapshot());
+    // Assert: the new version was read and cached, but the workspace did not change.
+    Dictionary<string, string> cacheAfter = CacheSnapshot();
+    Assert.Equal(cacheBefore.Keys, cacheAfter.Keys);
+    Assert.Equal([Convert.ToHexString(newer)], cacheAfter.Values);
     Assert.Equal("1", _ws.Fs.File.ReadAllText(_ws.Path("x.txt")));
     _ws.Ui.Verify(u => u.PrintInfo(It.Is<string>(m => m.Contains("2.0.0"))), Times.AtLeastOnce);
   }

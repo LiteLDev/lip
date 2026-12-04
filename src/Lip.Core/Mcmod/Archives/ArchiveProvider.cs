@@ -23,9 +23,7 @@ namespace Lip.Core.Mcmod;
 /// one cannot be resolved without fetching the history.
 ///
 /// The providers of one session (PublicApi.OperationSession) are given the same ArchiveMemory:
-/// the version tags that one listed and the downloads that one keeps in memory
-/// (LeaveCacheUnchanged) are those of the others, and a download kept in memory is stored in the
-/// cache by the first of them that may change it, instead of being downloaded again.
+/// the version tags that one listed and the URLs that one forgot are those of the others.
 public class ArchiveProvider(
     IGitRemoteClient gitRemoteClient,
     ICacheService cacheService,
@@ -42,7 +40,6 @@ public class ArchiveProvider(
   private readonly IFileDownloader _fileDownloader = fileDownloader;
 
   private readonly ArchiveMemory _memory = memory ?? new ArchiveMemory();
-  private bool _leaveCacheUnchanged;
 
   public async Task<ArchiveHandle> Open(Ref target) {
     return target.Kind switch {
@@ -117,25 +114,11 @@ public class ArchiveProvider(
     return await OpenGit($"{spec}@{version.Version}", spec, tagged.Commit.ToLowerInvariant());
   }
 
-  public void LeaveCacheUnchanged() {
-    RunTrace.Write("cache", "Leaving the cache unchanged: downloads are kept in memory");
-    _leaveCacheUnchanged = true;
-  }
-
   public async Task Forget(string url) {
     url = WithoutFragment(url);
     // Once per ArchiveMemory: what was downloaded since the URL was forgotten is not forgotten
-    // again by the next provider. A cached download that was only left unused, since the
-    // cache was left unchanged then, is deleted by the first provider that may.
-    bool first = _memory.Forgotten.TryAdd(url, false);
-    if (_leaveCacheUnchanged) {
-      RunTrace.Write("cache", first
-          ? $"Not using the cached download of {url}, if any"
-          : $"{url} was forgotten already");
-      return;
-    }
-
-    if (!first && _memory.Forgotten.TryGetValue(url, out bool deleted) && deleted) {
+    // again by the next provider.
+    if (!_memory.Forgotten.TryAdd(url, true)) {
       RunTrace.Write("cache", $"{url} was forgotten already");
       return;
     }
@@ -148,8 +131,6 @@ public class ArchiveProvider(
           "cache", $"Forgetting the cached download of {url}: deleting {file.FullName}");
       DeleteCached(file, url);
     }
-
-    _memory.Forgotten[url] = true;
   }
 
   public async Task<ISource> OpenAsset(IReadOnlyList<string> urls) {
@@ -203,26 +184,9 @@ public class ArchiveProvider(
   /// exactly what was validated, even if another process deletes or replaces the cache entry
   /// meanwhile.
   ///
-  /// After LeaveCacheUnchanged, a damaged cached download is not deleted, and a download that is
-  /// not cached, is damaged, or was forgotten since is downloaded into memory instead. Without
-  /// it, a download that the ArchiveMemory keeps is stored in the cache and used.
   private async Task<ZipSource> DownloadZip(string url) {
     url = WithoutFragment(url);
-    if (!_leaveCacheUnchanged && await KeptDownload(url) is { } kept) {
-      return await StoreKept(url, kept);
-    }
-
-    // A download that was forgotten while the cache was left unchanged is still in the cache.
-    bool stale = _memory.Forgotten.TryGetValue(url, out bool deleted) && !deleted;
-    IFileInfo? file = _leaveCacheUnchanged && stale
-        ? null
-        : await _cacheService.TryGetFile(CacheKeys.Http(url));
-    if (file is not null && stale) {
-      RunTrace.Write("cache", $"Deleting the forgotten download of {url}: {file.FullName}");
-      DeleteCached(file, url);
-      file = null;
-    }
-
+    IFileInfo? file = await _cacheService.TryGetFile(CacheKeys.Http(url));
     if (file is not null) {
       try {
         byte[] content = _fileSystem.File.ReadAllBytes(file.FullName);
@@ -233,9 +197,7 @@ public class ArchiveProvider(
       catch (ArchiveUnavailableException ex) {
         RunTrace.Write("cache", $"The cached download of {url} is damaged, downloading it again:"
             + $" {ex.Message}");
-        if (!_leaveCacheUnchanged) {
-          DeleteCached(file, url);
-        }
+        DeleteCached(file, url);
       }
       catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) {
         RunTrace.Write("cache", $"The cached download of {url} was deleted meanwhile,"
@@ -253,10 +215,6 @@ public class ArchiveProvider(
       RunTrace.Write("cache", $"{url} is not cached yet");
     }
 
-    if (_leaveCacheUnchanged) {
-      return new ZipSource(await DownloadIntoMemory(url), $"the download of {url}");
-    }
-
     // Download validates what it downloads; the content read back is validated again, since
     // another process may have replaced the file meanwhile.
     IFileInfo downloaded = await Download(url);
@@ -272,85 +230,7 @@ public class ArchiveProvider(
     }
 
     ValidateZip(downloadedContent, $"The download of {url} ({downloaded.FullName})");
-    Stored(url);
     return CachedZipSource(url, downloaded, downloadedContent);
-  }
-
-  /// The download of a URL that the ArchiveMemory keeps, or null when it keeps none.
-  private async Task<byte[]?> KeptDownload(string url) {
-    if (!_memory.Downloads.TryGetValue(url, out Lazy<Task<byte[]>>? kept)) {
-      return null;
-    }
-
-    try {
-      return await kept.Value;
-    }
-    catch (Exception) {
-      // The provider that started it said why it failed, or was cancelled; this one downloads
-      // the URL itself.
-      _memory.Downloads.TryRemove(new(url, kept));
-      return null;
-    }
-  }
-
-  /// Stores a download that the ArchiveMemory keeps in the cache, replacing the cached download
-  /// of the URL, which it was downloaded instead of; the ArchiveMemory then lets go of it.
-  /// The providers that open the URL at the same time store it once.
-  private async Task<ZipSource> StoreKept(string url, byte[] content) {
-    Lazy<Task<IFileInfo>> storing = _memory.Storing.GetOrAdd(
-        url, _ => new(() => WriteKept(url, content)));
-    try {
-      return CachedZipSource(url, await storing.Value, content);
-    }
-    finally {
-      _memory.Storing.TryRemove(new(url, storing));
-    }
-  }
-
-  private async Task<IFileInfo> WriteKept(string url, byte[] content) {
-    RunTrace.Write("cache", $"Storing the download of {url} that was kept in memory");
-    if (await _cacheService.TryGetFile(CacheKeys.Http(url)) is { } cached) {
-      if (HasContent(cached, content)) {
-        // Stored a moment ago, by this session or by another process.
-        Stored(url);
-        return cached;
-      }
-
-      DeleteCached(cached, url);
-    }
-
-    IFileInfo stored;
-    try {
-      stored = await _cacheService.GetOrCreateFile(CacheKeys.Http(url), destination =>
-          _fileSystem.File.WriteAllBytesAsync(destination.FullName, content));
-    }
-    catch (Exception ex) when (IsUnavailable(ex)) {
-      throw new ArchiveUnavailableException(
-          $"Could not store the download of {url} in the lip cache ({LipDirectories.Cache}).", ex);
-    }
-
-    Stored(url);
-    return stored;
-  }
-
-  /// Whether a file holds exactly the content; false when it cannot be read.
-  private bool HasContent(IFileInfo file, byte[] content) {
-    try {
-      return file.Length == content.Length
-          && _fileSystem.File.ReadAllBytes(file.FullName).AsSpan().SequenceEqual(content);
-    }
-    catch (Exception ex) when (FileSystemExtensions.IsFileError(ex)) {
-      return false;
-    }
-  }
-
-  /// The cache holds a new download of the URL: it is not kept in memory any more, and the
-  /// download that was forgotten is gone.
-  private void Stored(string url) {
-    _memory.Downloads.TryRemove(url, out _);
-    if (_memory.Forgotten.ContainsKey(url)) {
-      _memory.Forgotten[url] = true;
-    }
   }
 
   private static string WithoutFragment(string url) => url.Split('#', 2)[0];
@@ -512,25 +392,6 @@ public class ArchiveProvider(
     }
   }
 
-  /// Downloads a URL into memory, as Download downloads it into the cache, once per
-  /// ArchiveMemory (LeaveCacheUnchanged).
-  private async Task<byte[]> DownloadIntoMemory(string url) {
-    Lazy<Task<byte[]>> lazy = _memory.Downloads.GetOrAdd(url, _ => new(() =>
-        Downloading(url, () => _fileDownloader.Download(
-            url,
-            (content, downloadUrl) =>
-                ValidateZip(content, $"The file downloaded from {downloadUrl}")))));
-
-    try {
-      return await lazy.Value;
-    }
-    catch {
-      // Do not keep failures (e.g. network errors) so that later calls can retry.
-      _memory.Downloads.TryRemove(new(url, lazy));
-      throw;
-    }
-  }
-
   /// The result of download, the download of url. Throws ArchiveUnavailableException when it
   /// fails.
   private static async Task<T> Downloading<T>(string url, Func<Task<T>> download) {
@@ -558,20 +419,11 @@ public class ArchiveProvider(
 internal sealed record TaggedVersion(SpecVersion Version, string Commit);
 
 /// What the archive providers of one session (PublicApi.OperationSession) share, in memory: the
-/// version tags listed, the downloads kept in memory while the cache was left unchanged, and
-/// the URLs forgotten.
+/// version tags listed and the URLs forgotten.
 public sealed class ArchiveMemory {
   internal ConcurrentDictionary<string, Lazy<Task<IReadOnlyList<TaggedVersion>>>> Tags { get; } =
       new();
 
-  /// The URLs forgotten, each with whether its cached download was deleted since: one that was
-  /// forgotten while the cache was left unchanged is still there, and is not to be used.
+  /// The URLs whose cached download was forgotten (deleted) in the session.
   internal ConcurrentDictionary<string, bool> Forgotten { get; } = new();
-
-  internal ConcurrentDictionary<string, Lazy<Task<byte[]>>> Downloads { get; } = new();
-
-  /// The downloads that are being stored in the cache now.
-  internal ConcurrentDictionary<string, Lazy<Task<System.IO.Abstractions.IFileInfo>>> Storing {
-    get;
-  } = new();
 }

@@ -101,8 +101,8 @@ public class McmodServiceSetupTests {
   /// The next command of a session: a new service that shares what the session shares.
   private void NextOfSession(ArchiveMemory memory, ResolverCache cache) => _ws.Restart(memory, cache);
 
-  private int ServerDownloadsIntoMemory() => _ws.Downloader.Invocations.Count(
-      i => i.Method.Name == nameof(IFileDownloader.Download)
+  private int ServerDownloads() => _ws.Downloader.Invocations.Count(
+      i => i.Method.Name == nameof(IFileDownloader.DownloadFile)
           && i.Arguments[0] is Url url && url.ToString().Contains("bedrockdedicatedserver"));
 
   [Fact]
@@ -117,13 +117,13 @@ public class McmodServiceSetupTests {
         _new, TestContext.Current.CancellationToken);
     Assert.Equal(["2.0.0"], loaders.Select(v => v.ToString()));
     NextOfSession(memory, cache);
-    SortedDictionary<string, string> before = _ws.Snapshot();
+    SortedDictionary<string, string> before = WorkspaceSnapshot();
     OperationResult plan = await _ws.Service.Setup(
         new SetupRequest(_new, GameBuild.Windows, Loader: true, SemVersion.Parse("2.0.0")),
         new OperationOptions(DryRun: true));
     Assert.True(plan.Changes);
-    Assert.Equal(before, _ws.Snapshot());
-    Assert.Equal(1, ServerDownloadsIntoMemory());
+    Assert.Equal(before, WorkspaceSnapshot());
+    Assert.Equal(1, ServerDownloads());
     int refs = _ws.Git.ListedRefs.Count;
     int trees = _ws.Git.ListedTrees.Count;
 
@@ -138,11 +138,10 @@ public class McmodServiceSetupTests {
     Assert.Equal(1, _ws.ServerBuildsDownloads);
     Assert.Equal(refs, _ws.Git.ListedRefs.Count);
     Assert.Equal(trees, _ws.Git.ListedTrees.Count);
-    Assert.Equal(1, ServerDownloadsIntoMemory());
-    VerifyServerNotDownloaded();
+    Assert.Equal(1, ServerDownloads());
     Assert.True(_ws.Exists("bedrock_server.exe"));
     Assert.True(_ws.Exists("bedrock_server_mod.exe"));
-    // The download that the dry run kept in memory is in the cache now.
+    // The dry run stored the download in the cache, where the setup took it from.
     Assert.Single(
         _ws.Fs.AllFiles, f => f.StartsWith(LipDirectories.Cache, StringComparison.Ordinal));
   }
@@ -162,13 +161,8 @@ public class McmodServiceSetupTests {
     // Assert
     Assert.Equal(2, _ws.ServerBuildsDownloads);
     Assert.Equal(2 * refs, _ws.Git.ListedRefs.Count);
-    Assert.Equal(1, ServerDownloadsIntoMemory());
-    _ws.Downloader.Verify(
-        d => d.DownloadFile(
-            It.Is<Url>(u => u.ToString().Contains("bedrockdedicatedserver")),
-            It.IsAny<System.IO.Abstractions.IFileInfo>(),
-            It.IsAny<Action<Url>?>()),
-        Times.Once);
+    // The download is in the cache since the dry run (protocol/lip.md, "Dry run").
+    Assert.Equal(1, ServerDownloads());
   }
 
   [Fact]
@@ -856,6 +850,159 @@ public class McmodServiceSetupTests {
     InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(
         () => _ws.Service.Install([pack1, pack2], _accept));
     Assert.Contains("both name the game", ex.Message);
+  }
+
+  #endregion
+
+  #region Updating a pack (protocol/lip-update.md, "Updating a pack")
+
+  private const string Pack = "example.com/modpack";
+
+  private void AddPack(string id, string version, string game, string? loader) =>
+      _ws.AddTag(id, version, new() {
+        ["lip.toml"] = WorkspaceHarness.LipToml(id, version,
+            $$""" "deps": { "{{Bds}}": "{{game}}" """
+            + (loader is null ? "" : $$""", "{{LeviLamina}}": "{{loader}}" """) + "}"),
+      });
+
+  /// The pack 1.0.0 for the old game, installed, and its version 2.0.0 for the new one.
+  private async Task InstallPackForTheOldGame() {
+    AddPack(Pack, "1.0.0", "1.20.0", "^1.0.0");
+    await _ws.Service.Install([Pack], _accept);
+    AddPack(Pack, "2.0.0", "1.21.0", "^2.0.0");
+    _ws.Restart();
+  }
+
+  [Fact]
+  public async Task Update_PackNeedingALoaderTheWorkspaceLacks_SetsUpTheLoaderAndKeepsTheGame() {
+    // Arrange
+    AddPack(Pack, "1.0.0", "1.20.0", null);
+    await _ws.Service.Install([Pack], _accept);
+    AddPack(Pack, "2.0.0", "1.20.0", "^1.0.0");
+    _ws.Restart();
+    Assert.DoesNotContain(LeviLamina, (await Packages()).Keys);
+
+    // Act
+    await _ws.Service.Update([Pack], new OperationOptions());
+
+    // Assert
+    Dictionary<string, LockedPackage> packages = await Packages();
+    Assert.Equal("1.20.0", packages[Bds].Version);
+    Assert.Equal("1.0.0", packages[LeviLamina].Version);
+    Assert.Equal("2.0.0", packages[Pack].Version);
+    _ws.Ui.Verify(u => u.Ask(It.IsAny<string>()), Times.Never);
+  }
+
+  [Fact]
+  public async Task Update_PackNeedingANewerGame_SetsUpWithoutAskingForTheLicense() {
+    // Arrange
+    await InstallPackForTheOldGame();
+
+    // Act
+    await _ws.Service.Update([Pack], new OperationOptions());
+
+    // Assert
+    Dictionary<string, LockedPackage> packages = await Packages();
+    Assert.Equal("1.21.0", packages[Bds].Version);
+    Assert.Equal("2.0.0", packages[LeviLamina].Version);
+    Assert.Equal("2.0.0", packages[Pack].Version);
+    Assert.True(packages[Pack].Explicit);
+    Assert.Equal("server 1.21.0.03", _ws.Fs.File.ReadAllText(_ws.Path("bedrock_server.exe")));
+    _ws.Ui.Verify(u => u.Ask(It.IsAny<string>()), Times.Never);
+  }
+
+  [Fact]
+  public async Task Update_WithoutOperands_PackNeedingANewerGame_SetsUpAndUpdatesTheMods() {
+    // Arrange: a mod for the old loader is installed too.
+    await InstallPackForTheOldGame();
+    await _ws.Service.Install([Mod], _accept);
+    Assert.Equal("0.9.0", (await Packages())[Mod].Version);
+    _ws.Restart();
+
+    // Act
+    await _ws.Service.Update([], new OperationOptions());
+
+    // Assert
+    Dictionary<string, LockedPackage> packages = await Packages();
+    Assert.Equal("1.21.0", packages[Bds].Version);
+    Assert.Equal("2.0.0", packages[LeviLamina].Version);
+    Assert.Equal("2.0.0", packages[Pack].Version);
+    Assert.Equal("1.0.0", packages[Mod].Version);
+    Assert.True(packages[Mod].Explicit);
+  }
+
+  [Fact]
+  public async Task Update_PackFittingTheGame_KeepsTheGameAndTheLoader() {
+    // Arrange
+    AddPack(Pack, "1.0.0", "1.20.0", "^1.0.0");
+    await _ws.Service.Install([Pack], _accept);
+    AddPack(Pack, "2.0.0", ">=1.20.0", ">=1.0.0");
+    _ws.Restart();
+
+    // Act
+    await _ws.Service.Update([Pack], new OperationOptions());
+
+    // Assert
+    Dictionary<string, LockedPackage> packages = await Packages();
+    Assert.Equal("1.20.0", packages[Bds].Version);
+    Assert.Equal("1.0.0", packages[LeviLamina].Version);
+    Assert.Equal("2.0.0", packages[Pack].Version);
+  }
+
+  [Fact]
+  public async Task Update_TwoPacksNeedingASetup_FailsBeforeAnythingChanges() {
+    // Arrange
+    const string other = "example.com/other-pack";
+    AddPack(Pack, "1.0.0", "1.20.0", null);
+    AddPack(other, "1.0.0", "1.20.0", null);
+    await _ws.Service.Install([Pack], _accept);
+    await _ws.Service.Install([other], _accept);
+    AddPack(Pack, "2.0.0", "1.21.0", null);
+    AddPack(other, "2.0.0", "1.21.0", null);
+    _ws.Restart();
+    SortedDictionary<string, string> before = WorkspaceSnapshot();
+
+    // Act
+    InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(
+        () => _ws.Service.Update([], new OperationOptions()));
+
+    // Assert
+    Assert.Contains("one at a time", ex.Message);
+    Assert.Equal(before, WorkspaceSnapshot());
+  }
+
+  [Fact]
+  public async Task Update_PackSetupLeavingOutAModWithoutATerminal_FailsBeforeAnythingChanges() {
+    // Arrange: a mod pinned to a version for the old loader only.
+    await InstallPackForTheOldGame();
+    await _ws.Service.Install([$"{Mod}@0.9.0"], _accept);
+    _ws.Restart();
+    CannotAsk();
+    SortedDictionary<string, string> before = WorkspaceSnapshot();
+
+    // Act & Assert
+    InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(
+        () => _ws.Service.Update([Pack], new OperationOptions()));
+    Assert.Contains("would uninstall", ex.Message);
+    Assert.Contains($"{Mod} 0.9.0", ex.Message);
+    Assert.Equal(before, WorkspaceSnapshot());
+  }
+
+  [Fact]
+  public async Task Update_DryRunOfAPackNeedingANewerGame_SaysTheSetupAndChangesNothing() {
+    // Arrange
+    await InstallPackForTheOldGame();
+    SortedDictionary<string, string> before = WorkspaceSnapshot();
+
+    // Act
+    await _ws.Service.Update([Pack], new OperationOptions(DryRun: true));
+
+    // Assert
+    Assert.Equal(before, WorkspaceSnapshot());
+    _ws.Ui.Verify(
+        u => u.PrintInfo(It.Is<string>(m => m.Contains("Setting up the game 1.21.0"))),
+        Times.Once);
+    _ws.Ui.Verify(u => u.Ask(It.IsAny<string>()), Times.Never);
   }
 
   #endregion

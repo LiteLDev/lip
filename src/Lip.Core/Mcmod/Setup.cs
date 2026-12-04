@@ -92,6 +92,29 @@ public static class GameSetup {
               && IsLoaderRepository(d.Source.Target)
               && d.Source.Variant == "");
 
+  /// Whether a pack with these dependencies needs a setup to be updated: the workspace has a
+  /// game, and the game or the loader does not satisfy them (protocol/lip-update.md, "Updating a
+  /// pack").
+  public static bool PackNeedsSetup(
+      LockFile lockFile, PackageDependency serverDep, PackageDependency? loaderDep) {
+    if (Game(lockFile) is not { } game) {
+      return false;
+    }
+
+    GameBuild build = serverDep.Source.Variant == BedrockServer.LinuxVariant
+        ? GameBuild.Linux
+        : GameBuild.Windows;
+    if (build != BuildOf(game) || !serverDep.Range.IsSatisfiedBy(Version(game))) {
+      return true;
+    }
+
+    return loaderDep is not null && (Loader(lockFile) is not { } loader
+        || !loaderDep.Range.IsSatisfiedBy(Version(loader)));
+
+    static SemVersion Version(LockedPackage package) =>
+        SemVersion.Parse(package.Version, SemVersionStyles.Strict);
+  }
+
   /// The range of the dependency of a package of the loader on the server source, or null when
   /// it has none.
   public static VersionRange? GameRange(Candidate loader) =>
@@ -345,12 +368,15 @@ public partial class McmodService {
   }
 
   /// Carries out a setup (protocol/lip-setup.md, "Setting up") with the requests of the other
-  /// package arguments of lip install, if any.
+  /// package arguments of lip install, if any. For lip update (protocol/lip-update.md, "Updating
+  /// a pack"), updated holds the identities of the packages that others request again: they may
+  /// be installed already, are chosen again, and are not kept packages.
   private async Task<OperationResult> SetUp(
       Workspace workspace,
       SetupRequest request,
       List<(string Argument, PackageRequest Request)> others,
-      OperationOptions options) {
+      OperationOptions options,
+      List<string>? updated = null) {
     if (request.Build == GameBuild.Linux && request.Loader) {
       throw new InvalidOperationException(
           "LeviLamina has no Linux build, so the Linux server cannot have it. Set up the Windows"
@@ -372,16 +398,18 @@ public partial class McmodService {
         + $" ({GameSetup.Name(request.Build)})"
         + (loader is null ? " without a loader." : $" with LeviLamina {loader.Package.Version}."));
 
-    (_, Dictionary<string, Candidate> pinnedAs, List<string> othersUnpinned) =
-        await InstallRequests(workspace, others);
+    (_, Dictionary<string, Candidate> pinnedAs, List<string> othersUnpinned) = updated is null
+        ? await InstallRequests(workspace, others)
+        : ([], new(StringComparer.Ordinal), updated);
     List<PackageRequest> requests = [.. setupRequests, .. others.Select(o => o.Request)];
 
     // The game and the loader the workspace had are chosen again; every other explicitly
-    // installed package is kept.
+    // installed package is kept, but those that lip update requests again.
     List<string> previous = GameAndLoader(workspace);
     List<LockedPackage> kept = [
       .. workspace.Lock.Packages.Where(
-          p => p.Explicit && !previous.Any(i => SameIdentity(i, p.Identity))),
+          p => p.Explicit && !previous.Any(i => SameIdentity(i, p.Identity))
+              && !(updated ?? []).Any(i => SameIdentity(i, p.Identity))),
     ];
     List<string> unpinned = [.. previous, .. othersUnpinned];
 
@@ -393,7 +421,8 @@ public partial class McmodService {
           requests,
           unpinned: unpinned,
           explicitIdentities: [.. kept.Select(p => p.Identity)],
-          pinnedAs: pinnedAs);
+          pinnedAs: pinnedAs,
+          preferDependencyPackages: updated is not null);
       RequireNoLoader(plan, loader);
     }
     catch (DependencyResolutionException first) {

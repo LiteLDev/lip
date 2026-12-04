@@ -133,7 +133,7 @@ When the user interrupts `lip` (Ctrl+C) while a workspace operation changes the 
 
 ### Dry run
 
-With `-n` or `--dry-run`, the command carries out every step that changes nothing, and writes as messages what the operation would do to which packages; the page of the command says what. It does not take the workspace lock. When `.lip/journal` exists, it writes a message that an operation was interrupted, does not recover it, and plans with the workspace as it is. It creates, replaces or deletes no file or directory other than a failure report (EXIT STATUS), and runs no hook command.
+With `-n` or `--dry-run`, the command carries out every step that changes nothing, and writes as messages what the operation would do to which packages; the page of the command says what. It does not take the workspace lock. When `.lip/journal` exists, it writes a message that an operation was interrupted, does not recover it, and plans with the workspace as it is. It creates, replaces or deletes no file or directory other than a failure report (EXIT STATUS) and the entries of the cache directory ([lip-userspace(7), "Cache"](lip-userspace.md#cache)), and runs no hook command.
 
 ## OPTIONS
 
