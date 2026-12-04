@@ -1,8 +1,5 @@
-# No paths filter: ci-ok is a required check, and a required check must report on every pull
-# request, docs-only ones included. A merge queue does not support paths filters either. Instead,
-# the job changes decides which jobs the change needs, and the others are skipped.
-# Pushes to main are not tested: merge_group already tests the exact commit that lands on main.
-# Pushes to release/** still are, since they do not go through the merge queue.
+# Builds, lints and tests every pull request, every merge group and every push to release/**, which
+# does not go through the merge queue. e2e.yml tests lip end to end after it lands.
 on:
   pull_request:
   merge_group:
@@ -16,75 +13,7 @@ permissions:
   contents: read
 
 jobs:
-  # Decides which jobs to run from the files the pull request or merge group changes. A change to
-  # this workflow runs every job; a change to src, or to what every project builds with, every job
-  # but install, which installs a released lip; a change to tests runs lint and test; a change to
-  # install.sh runs build, e2e, lint and install; a change to packaging runs build and e2e, and one to
-  # .github/scripts, which e2e runs, build, e2e and lint; a change to .editorconfig runs lint; any
-  # other change, like one to the docs or protocol, runs none. Pushes and manual runs run every
-  # job. e2e runs whenever build does.
-  changes:
-    runs-on: ubuntu-latest
-    outputs:
-      build: ${{ steps.changes.outputs.build }}
-      install: ${{ steps.changes.outputs.install }}
-      lint: ${{ steps.changes.outputs.lint }}
-      test: ${{ steps.changes.outputs.test }}
-    steps:
-      # The commit of a pull request merges it into main; its first parent is main.
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 2
-
-      - id: changes
-        shell: bash
-        env:
-          MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
-        run: |
-          set -euo pipefail
-
-          case "$GITHUB_EVENT_NAME" in
-            pull_request) base=HEAD^1 ;;
-            merge_group)
-              base=$MERGE_GROUP_BASE_SHA
-              git fetch --no-tags --depth=1 origin "$base"
-              ;;
-            *) base= ;;
-          esac
-
-          build=false install=false lint=false test=false
-          if [ -z "$base" ]; then
-            build=true install=true lint=true test=true
-          else
-            # Without renames, a file moved out of src is listed under its old path too.
-            while IFS= read -r file; do
-              echo "$file"
-              case "$file" in
-                .github/workflows/ci.yml) build=true install=true lint=true test=true ;;
-                src/* | lip.slnx | global.json | [Nn]u[Gg]et.config | Directory.*)
-                  build=true lint=true test=true ;;
-                tests/*) lint=true test=true ;;
-                install.sh) build=true install=true lint=true ;;
-                packaging/*) build=true ;;
-                .github/scripts/*) build=true lint=true ;;
-                .editorconfig) lint=true ;;
-              esac
-            done < <(git diff --name-only --no-renames "$base" HEAD)
-          fi
-
-          echo "build=$build install=$install lint=$lint test=$test"
-          {
-            echo "build=$build"
-            echo "install=$install"
-            echo "lint=$lint"
-            echo "test=$test"
-          } >> "$GITHUB_OUTPUT"
-
-  # lip is not built for Linux on arm64: no Wine there runs a LeviLamina server (see the
-  # job e2e).
   build:
-    needs: changes
-    if: needs.changes.outputs.build == 'true'
     runs-on: ${{ matrix.runs-on }}
     strategy:
       fail-fast: false
@@ -117,14 +46,7 @@ jobs:
           LIP_TEST_EXECUTABLE="$dir/$(ls bin | grep -E '^lip(\.exe)?$')" \
             dotnet test tests/Lip.Cli.Tests --filter FullyQualifiedName~UsageErrorTests
 
-      - uses: actions/upload-artifact@v7
-        with:
-          name: lip-${{ github.sha }}-${{ matrix.runtime }}
-          path: bin/
-
   lint:
-    needs: changes
-    if: needs.changes.outputs.lint == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -135,154 +57,13 @@ jobs:
 
       - run: dotnet format --verify-no-changes
 
-      # install.sh runs in any POSIX shell (#!/bin/sh), so ShellCheck checks it as sh. The scripts
-      # of .github/scripts are checked as their first lines say.
-      - run: shellcheck install.sh .github/scripts/*.sh
+      # install.sh runs in any POSIX shell (#!/bin/sh), so ShellCheck checks it as sh.
+      - run: shellcheck install.sh
 
       # Code style and the .NET analyzers at build time, with every warning failing the build.
       - run: dotnet build -warnaserror -p:EnforceCodeStyleInBuild=true
 
-  # The end-to-end test, on every system lip is released for: installs the lip that was built the
-  # way a user does, sets up the newest game that LeviLamina supports with LeviLamina, runs the
-  # server, has it answer list and stop, and checks that lip run exits with 0
-  # (.github/scripts/e2e-server.sh). Where the system is not Windows, the Wine that lip installs
-  # runs the server.
-  #
-  # - Linux: in a new container of each distribution below, where install.sh, run as in
-  #   curl -fsSL https://levimc.org/lip/install.sh | sh, installs lip, and a user without root runs
-  #   it. Only what install.sh needs is installed first, curl and xz
-  #   (.github/scripts/e2e-linux-container.sh).
-  # - macOS: install.sh installs lip, and a new standard user, not an administrator, runs it.
-  # - Windows: a new standard user, not an administrator, installs lip with its Windows Installer
-  #   package, which installs it for that user, and runs it from the PATH that the package set
-  #   (.github/scripts/e2e-windows-user.ps1). lip installs the Visual C++ runtime for the user.
-  #
-  # install.sh downloads the lip that was built, as the archive of a release v0.0.0-ci, from a
-  # local server that LIP_GITHUB_PROXY points it to.
-  #
-  # Linux on arm64 is not among them. There, Hangover runs the server of Minecraft, but not the
-  # one LeviLamina has modified; the Wine for x64 loses the exit codes of Windows programs under
-  # box64, and under FEX ran a LeviLamina server in two of six attempts: PeEditor.exe was killed
-  # in two, and the server failed as it stopped in two.
-  e2e:
-    needs: [changes, build]
-    if: needs.changes.outputs.build == 'true'
-    name: e2e (${{ matrix.name }})
-    runs-on: ${{ matrix.runs-on }}
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: linux-x64, ubuntu:latest
-            runtime: linux-x64
-            runs-on: ubuntu-latest
-            image: ubuntu:latest
-          - name: linux-x64, debian:stable-slim
-            runtime: linux-x64
-            runs-on: ubuntu-latest
-            image: debian:stable-slim
-          - name: osx-arm64
-            runtime: osx-arm64
-            runs-on: macos-latest
-          - name: osx-x64
-            runtime: osx-x64
-            runs-on: macos-15-intel
-          - name: win-arm64
-            runtime: win-arm64
-            runs-on: windows-11-arm
-          - name: win-x64
-            runtime: win-x64
-            runs-on: windows-latest
-    env:
-      LIP_VERSION: 0.0.0-ci
-      LIP_GITHUB_PROXY: http://127.0.0.1:8765/
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/download-artifact@v8
-        with:
-          name: lip-${{ github.sha }}-${{ matrix.runtime }}
-          path: bin
-
-      # The archive and SHA256SUMS of the release v0.0.0-ci, at the paths that install.sh requests
-      # through LIP_GITHUB_PROXY, served by a local server.
-      - if: runner.os != 'Windows'
-        run: |
-          chmod +x bin/lip
-          release="$RUNNER_TEMP/proxy/https:/github.com/LiteLDev/lip/releases/download/v$LIP_VERSION"
-          mkdir -p "$release"
-          name=lip-$LIP_VERSION-${{ matrix.runtime }}
-          if [ "$RUNNER_OS" = Linux ]; then
-            tar -cJf "$release/$name.tar.xz" -C bin .
-          else
-            (cd bin && zip -qr9 "$release/$name.zip" .)
-          fi
-          (cd "$release" && shasum -a 256 lip-* > SHA256SUMS)
-          nohup python3 -m http.server 8765 --bind 127.0.0.1 --directory "$RUNNER_TEMP/proxy" \
-            > "$RUNNER_TEMP/proxy.log" 2>&1 &
-
-      - if: runner.os == 'Linux'
-        run: |
-          docker run --rm --network host -v "$PWD:/repo:ro" \
-            -e LIP_VERSION -e LIP_GITHUB_PROXY \
-            ${{ matrix.image }} sh /repo/.github/scripts/e2e-linux-container.sh
-
-      # sysadminctl makes a standard user unless given -admin.
-      - if: runner.os == 'macOS'
-        run: |
-          sudo sysadminctl -addUser player -password "$(openssl rand -hex 16)"
-          sudo createhomedir -c -u player > /dev/null
-          # The checkout is in the home of the runner's user, which player cannot read.
-          repo=$(mktemp -d /tmp/repo.XXXXXX)
-          cp install.sh .github/scripts/e2e-server.sh "$repo"
-          chmod -R a+rX "$repo"
-          sudo -u player -H env LIP_VERSION="$LIP_VERSION" LIP_GITHUB_PROXY="$LIP_GITHUB_PROXY" \
-            bash -c 'cd && sh < "$1/install.sh" && bash "$1/e2e-server.sh" "$HOME/.local/bin/lip"' \
-            _ "$repo"
-
-      - if: runner.os == 'Windows'
-        uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: 10
-
-      # The runner has the Visual C++ runtime installed for the system. Its registry value says
-      # it is not, so that lip installs it for the user, as on a Windows without it.
-      - if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $arch = '${{ matrix.runtime }}' -replace '^win-'
-          ./packaging/wix/build.ps1 -Version $env:LIP_VERSION -Arch $arch -BinDir bin -OutDir dist
-
-          $dir = 'C:\e2e'
-          New-Item -ItemType Directory $dir | Out-Null
-          Copy-Item "dist/lip-$env:LIP_VERSION-win-$arch.msi", .github/scripts/e2e-server.sh, .github/scripts/e2e-windows-user.ps1 $dir
-          icacls $dir /grant 'Users:(OI)(CI)F' | Out-Null
-
-          # Windows Server, unlike Windows 10 and 11, lets only administrators run a Windows
-          # Installer package by default (the policy DisableMSI).
-          $policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Installer'
-          New-Item -Force $policy | Out-Null
-          Set-ItemProperty $policy DisableMSI 0 -Type DWord
-
-          foreach ($view in 'Registry64', 'Registry32') {
-            $key = [Microsoft.Win32.RegistryKey]::OpenBaseKey('LocalMachine', $view).OpenSubKey(
-                'SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64', $true)
-            if ($key) { $key.SetValue('Installed', 0, 'DWord'); $key.Close() }
-          }
-
-          $password = ConvertTo-SecureString ('Pw-' + [guid]::NewGuid().ToString('N') + '!a1') -AsPlainText -Force
-          New-LocalUser -Name player -Password $password | Out-Null
-          $credential = New-Object PSCredential('player', $password)
-          $p = Start-Process powershell -Credential $credential -LoadUserProfile -Wait -PassThru `
-              -WorkingDirectory $dir -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', `
-              '-File', "$dir\e2e-windows-user.ps1", "$dir\lip-$env:LIP_VERSION-win-$arch.msi", $dir
-          Get-Content "$dir\out.txt"
-          if ($p.ExitCode -ne 0) { throw "The test as a standard user exited with $($p.ExitCode)." }
-
   test:
-    needs: changes
-    if: needs.changes.outputs.test == 'true'
     runs-on: ${{ matrix.runs-on }}
     # The tests take minutes. A test that never ends must not hold a runner for hours.
     timeout-minutes: 30
@@ -307,55 +88,12 @@ jobs:
       # job fails.
       - run: dotnet test --blame-hang --blame-hang-timeout 10m --blame-hang-dump-type none
 
-  # Installs the latest release of lip with install.sh, as curl -fsSL .../install.sh | sh does,
-  # without changing PATH, and runs it.
-  install:
-    needs: changes
-    if: needs.changes.outputs.install == 'true'
-    runs-on: ${{ matrix.runs-on }}
-    strategy:
-      fail-fast: false
-      matrix:
-        runs-on:
-          - ubuntu-latest
-          - macos-latest
-    steps:
-      - uses: actions/checkout@v7
-
-      - run: |
-          dir=$(mktemp -d)
-          LIP_INSTALL_DIR="$dir" LIP_NO_MODIFY_PATH=1 sh install.sh < /dev/null
-          "$dir/lip" -v
-
-  # The single check that the ruleset of main requires: it fails unless every job the change
-  # needs succeeded, so the ruleset need not name each job of each matrix. It checks each job
-  # against what the change needs, not only for a failure: a job skipped as a job it needs did not
-  # succeed, or whose runner never came, does not report a failure.
+  # The single check that the ruleset of main requires, so that it need not name each job of each
+  # matrix: it fails unless every job succeeded.
   ci-ok:
-    needs: [changes, build, e2e, install, lint, test]
+    needs: [build, lint, test]
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - env:
-          # job=result:needed, one per line.
-          RESULTS: |
-            changes=${{ needs.changes.result }}:true
-            build=${{ needs.build.result }}:${{ needs.changes.outputs.build }}
-            e2e=${{ needs.e2e.result }}:${{ needs.changes.outputs.build }}
-            install=${{ needs.install.result }}:${{ needs.changes.outputs.install }}
-            lint=${{ needs.lint.result }}:${{ needs.changes.outputs.lint }}
-            test=${{ needs.test.result }}:${{ needs.changes.outputs.test }}
-        run: |
-          status=0
-          for entry in $RESULTS; do
-            job=${entry%%=*}
-            result=${entry#*=}
-            needed=${result#*:}
-            result=${result%%:*}
-            echo "$job: $result"
-            if [ "$needed" = true ] && [ "$result" != success ]; then
-              echo "::error::The change needs $job, which did not succeed: $result."
-              status=1
-            fi
-          done
-          exit $status
+      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
+        run: exit 1

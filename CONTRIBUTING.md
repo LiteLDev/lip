@@ -22,21 +22,22 @@ dotnet build -warnaserror -p:EnforceCodeStyleInBuild=true
 dotnet publish src/Lip.Cli -o bin -r win-x64 --self-contained -p:DebugType=embedded   # a release build
 ```
 
-`.github/workflows/ci.yml` runs the same, on every system `lip` is released for, and also tests the `lip` it
-built end to end: it installs it as a user does (with `install.sh` on Linux and macOS, in new `ubuntu:latest` and
-`debian:stable-slim` containers on Linux, and with the Windows Installer package on Windows), as a user without
-administrator rights where it can, and runs a real server with it. It runs only the jobs a change needs: a change
-to `ci.yml` runs them all; a change to `src` or what every project builds with runs all but the installation of
-the latest release with `install.sh`; a change to `tests` runs only the lint and the tests; a change to
-`install.sh` runs the lint (with ShellCheck), the end-to-end test and an installation of the latest release with
-it on Linux and macOS; a change to `packaging` or `.github/scripts` runs the end-to-end test (and, for
-`.github/scripts`, the lint); and a change to nothing of these, like one to the docs, runs none. Its job `ci-ok` succeeds
-only when every job the change needs ran and succeeded, and is the check that pull requests and the merge queue require.
+`.github/workflows/ci.yml` runs the same, on every system `lip` is released for, for every pull request, every
+merge group and every push to a `release/**` branch. Its job `ci-ok` succeeds only when the build, the lint and the
+tests all succeeded, and is the check that pull requests and the merge queue require.
+
+`.github/workflows/e2e.yml` runs on every push to `main` or a `release/**` branch, and cancels the run of the same
+branch that has not finished. It tests the `lip` it built end to end: it installs it as a user does (with `install.sh`
+on Linux and macOS, in new `ubuntu:latest` and `debian:stable-slim` containers on Linux, and with the Windows Installer
+package on Windows), as a user without administrator rights where it can, and runs a real server with it. It also
+installs the latest release with `install.sh` on Linux and macOS.
 
 Pull requests land through the merge queue, whose merge method is squash, so each one becomes a single commit on
 `main`. `gh pr merge` adds a pull request to the queue instead of merging it at once; the queue, not a flag, picks
-the merge method. The queue runs `ci.yml` on the exact commit that will land, so a push to `main` does not run it
-again; a push to a `release/**` branch still does.
+the merge method. The title of a pull request follows [Conventional Commits](https://www.conventionalcommits.org/):
+the release notes, in the [Keep a Changelog](https://keepachangelog.com/) format, list it under Added (`feat`),
+Fixed (`fix`), Changed (`perf`, `refactor`, `revert`, and a breaking change, `type!`) or Removed (a breaking change
+that removes something), and leave out `docs`, `ci`, `test`, `chore`, `style` and `build`.
 
 ## The documentation
 

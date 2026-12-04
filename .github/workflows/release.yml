@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 jobs:
-  # Not for Linux on arm64, where a LeviLamina server does not run (see ci.yml).
+  # Not for Linux on arm64, where a LeviLamina server does not run (see e2e.yml).
   build:
     runs-on: ${{ matrix.runs-on }}
     strategy:
@@ -89,14 +89,12 @@ jobs:
           path: dist
           merge-multiple: true
 
-      # SHA256SUMS lets people verify what they download; lip self-update does not read it.
-      - working-directory: dist
-        run: |
-          sha256sum -- * > ../SHA256SUMS
-          mv ../SHA256SUMS SHA256SUMS
-
-      # The notes list the pull requests since the newest stable release below the tag's version, which
-      # need not be an ancestor of the tag (v0.37.0 was released from a rollback branch).
+      # The notes follow Keep a Changelog (https://keepachangelog.com/en/1.1.0/). They list the pull
+      # requests since the newest stable release below the tag's version, which need not be an ancestor
+      # of the tag (v0.37.0 was released from a rollback branch), sorted by the Conventional Commits type
+      # of their titles: feat under Added, fix under Fixed, perf, refactor and revert under Changed, and a
+      # breaking change (type!) under Changed, or Removed when it removes something. docs, ci, test,
+      # chore, style and build change nothing a user sees and are left out.
       - run: |
           if [[ "$GITHUB_REF_NAME" == *-* ]]; then
             flags=(--prerelease)
@@ -108,11 +106,59 @@ jobs:
           base="${GITHUB_REF_NAME%%-*}"
           previous=$({ git tag --list 'v*' | grep -vF -- - | grep -vxF "$base"; echo "$base"; } \
             | sort -V | grep -B1 -xF "$base" | grep -vxF "$base" || true)
+
+          added='' changed='' removed='' fixed=''
+          pr='^\* (.+) by @[^ ]+ in (https://[^ ]+/pull/([0-9]+))$'
+          conventional='^([a-z]+)(\([^)]*\))?(!?): *(.+)$'
+          while IFS= read -r line; do
+            [[ $line =~ $pr ]] || continue
+            title=${BASH_REMATCH[1]} url=${BASH_REMATCH[2]} number=${BASH_REMATCH[3]}
+            section=changed text=$title breaking=
+            if [[ $title =~ $conventional ]]; then
+              breaking=${BASH_REMATCH[3]} text=${BASH_REMATCH[4]}
+              case ${BASH_REMATCH[1]} in
+                feat) section=added ;;
+                fix) section=fixed ;;
+                perf | refactor | revert) ;;
+                docs | ci | test | chore | style | build) [ -n "$breaking" ] || continue ;;
+                *) text=$title ;;
+              esac
+            fi
+            if [ -n "$breaking" ]; then
+              section=changed
+              shopt -s nocasematch
+              [[ $text == remove* ]] && section=removed
+              shopt -u nocasematch
+            fi
+            text="$(tr '[:lower:]' '[:upper:]' <<< "${text:0:1}")${text:1}"
+            text=${text//</\\<}
+            [ -z "$breaking" ] || text="**Breaking:** $text"
+            printf -v "$section" '%s- %s ([#%s](%s))\n' "${!section}" "$text" "$number" "$url"
+          done < <(gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
+            -f tag_name="$GITHUB_REF_NAME" ${previous:+-f previous_tag_name="$previous"} -q .body)
+
+          version=${GITHUB_REF_NAME#v}
+          if [ -n "$previous" ]; then
+            link="https://github.com/$GITHUB_REPOSITORY/compare/$previous...$GITHUB_REF_NAME"
+          else
+            link="https://github.com/$GITHUB_REPOSITORY/releases/tag/$GITHUB_REF_NAME"
+          fi
+          {
+            echo "## [$version] - $(date -u +%F)"
+            [ -n "$added$changed$removed$fixed" ] || changed=$'- No user-facing changes.\n'
+            for section in Added Changed Removed Fixed; do
+              entries=$(tr '[:upper:]' '[:lower:]' <<< "$section")
+              entries=${!entries}
+              [ -z "$entries" ] || printf '\n### %s\n\n%s' "$section" "$entries"
+            done
+            printf '\n[%s]: %s\n' "$version" "$link"
+          } > "$RUNNER_TEMP/notes.md"
+          cat "$RUNNER_TEMP/notes.md"
+
           gh release create "$GITHUB_REF_NAME" dist/* \
             --verify-tag \
             --title "$GITHUB_REF_NAME" \
-            --generate-notes \
-            ${previous:+--notes-start-tag "$previous"} \
+            --notes-file "$RUNNER_TEMP/notes.md" \
             "${flags[@]}"
         env:
           GH_TOKEN: ${{ github.token }}
