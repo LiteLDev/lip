@@ -128,7 +128,7 @@ public sealed class LipClient {
     FileDownloader fileDownloader = new(userInteraction, githubProxy);
 
     CommandRunner commandRunner = new(hookOutput);
-    // One provider per command: whether it leaves the cache unchanged is of the command.
+    // One provider per command, sharing what the session shares (OperationSession).
     ArchiveProvider archiveProvider = new(
         network.Git, cacheService, fileSystem, fileDownloader, network.Archives);
 

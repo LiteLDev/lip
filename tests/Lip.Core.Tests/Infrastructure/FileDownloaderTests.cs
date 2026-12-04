@@ -18,12 +18,12 @@ public class FileDownloaderTests {
 
   private readonly MockFileSystem _fs = new();
 
-  private static FileDownloader Create(Url? proxy) {
+  private static FileDownloader Create(Url? proxy, long segmentedFrom = 8 << 20) {
     Mock<IUserInteraction> ui = new();
     ui.Setup(u => u.RunWithProgress(It.IsAny<string>(), It.IsAny<Func<IProgress<double>, Task>>()))
         .Returns((string _, Func<IProgress<double>, Task> action) =>
             action(new Progress<double>()));
-    return new(ui.Object, proxy);
+    return new(ui.Object, proxy, segmentedFrom);
   }
 
   [Fact]
@@ -124,4 +124,89 @@ public class FileDownloaderTests {
     Assert.Equal("direct", Encoding.UTF8.GetString(content));
     http.ShouldNotHaveCalled("https://proxy.example/*");
   }
+
+  #region Ranges
+
+  private const string Body = "0123456789ABCDEFGHIJKLMN";
+  private const string Located = "https://objects.example/a.zip";
+
+  /// A server at Located that accepts byte ranges, as the GitHub one redirected to does.
+  private static void ServeRanges(
+      HttpTest http, bool givesRanges = true, int? failing = null, bool acceptsRanges = true) {
+    for (int i = 0; i < FileDownloader.Segments; i++) {
+      int from = i * 3;
+      int to = from + 2;
+      FilteredHttpTestSetup range =
+          http.ForCallsTo(Located).WithHeader("Range", $"bytes={from}-{to}");
+      if (i == failing) {
+        range.RespondWith("", 500);
+      } else if (givesRanges) {
+        range.RespondWith(Body[from..(to + 1)], 206, new {
+          Content_Range = $"bytes {from}-{to}/{Body.Length}",
+        });
+      } else {
+        range.RespondWith(Body, 200, new { Accept_Ranges = "bytes" });
+      }
+    }
+
+    http.ForCallsTo(Located).WithoutHeader("Range").RespondWith(
+        Body, 200, acceptsRanges ? new { Accept_Ranges = "bytes" } : new { Accept_Ranges = "none" });
+  }
+
+  [Fact]
+  public async Task DownloadFile_LargeBodyOfAServerThatGivesRanges_DownloadsTheRangesAtOnce() {
+    using HttpTest http = new();
+    ServeRanges(http);
+
+    await Create(null, segmentedFrom: 16).DownloadFile(Located, _fs.FileInfo.New("/a.zip"));
+
+    Assert.Equal(Body, _fs.File.ReadAllText("/a.zip"));
+    http.ShouldHaveCalled(Located).WithHeader("Range").Times(FileDownloader.Segments);
+  }
+
+  [Fact]
+  public async Task Download_ServerThatDoesNotGiveTheRangeAsked_DownloadsTheBodyAgainWhole() {
+    using HttpTest http = new();
+    ServeRanges(http, givesRanges: false);
+
+    byte[] body = await Create(null, segmentedFrom: 16).Download(Located);
+
+    Assert.Equal(Body, Encoding.UTF8.GetString(body));
+    http.ShouldHaveCalled(Located).WithoutHeader("Range").Times(2);
+  }
+
+  [Fact]
+  public async Task DownloadFile_RangeThatFails_DownloadsTheBodyAgainWhole() {
+    using HttpTest http = new();
+    ServeRanges(http, failing: 5);
+
+    await Create(null, segmentedFrom: 16).DownloadFile(Located, _fs.FileInfo.New("/a.zip"));
+
+    Assert.Equal(Body, _fs.File.ReadAllText("/a.zip"));
+    http.ShouldHaveCalled(Located).WithoutHeader("Range").Times(2);
+  }
+
+  [Fact]
+  public async Task DownloadFile_LargeBodyOfAServerThatDoesNotAcceptRanges_IsDownloadedWhole() {
+    using HttpTest http = new();
+    ServeRanges(http, acceptsRanges: false);
+
+    await Create(null, segmentedFrom: 16).DownloadFile(Located, _fs.FileInfo.New("/a.zip"));
+
+    Assert.Equal(Body, _fs.File.ReadAllText("/a.zip"));
+    Assert.DoesNotContain(http.CallLog, call => call.Request.Headers.Contains("Range"));
+  }
+
+  [Fact]
+  public async Task DownloadFile_BodySmallerThanTheThreshold_IsDownloadedWhole() {
+    using HttpTest http = new();
+    ServeRanges(http);
+
+    await Create(null).DownloadFile(Located, _fs.FileInfo.New("/a.zip"));
+
+    Assert.Equal(Body, _fs.File.ReadAllText("/a.zip"));
+    Assert.DoesNotContain(http.CallLog, call => call.Request.Headers.Contains("Range"));
+  }
+
+  #endregion
 }

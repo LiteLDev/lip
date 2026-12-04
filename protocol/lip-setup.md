@@ -54,7 +54,7 @@ Without `--loader` and `--no-loader`, the loader is `levilamina` when the build 
 
 The **license** of the game is the Minecraft End User License Agreement, `https://www.minecraft.net/eula`, and the Microsoft Privacy Policy, `https://go.microsoft.com/fwlink/?LinkId=521839`.
 
-When the setup installs a package of the server source, `lip` writes these two URLs in a message, and asks the user on the terminal whether they accept the license; when the user does not answer yes, the command fails before anything changes. With `--accept-eula`, `lip` does not ask. Without it, when standard input or standard error is not a terminal, the command fails before anything changes. The answer is not recorded; every setup that installs a package of the server source asks again.
+When the setup installs a package of the server source, `lip` writes these two URLs in a message, and asks the user on the terminal whether they accept the license; when the user does not answer yes, the command fails before anything changes. With `--accept-eula`, `lip` does not ask. Without it, when standard input or standard error is not a terminal, the command fails before anything changes. The answer is not recorded; every setup that installs a package of the server source asks again, except a setup that `lip update` carries out ([lip-update(1), "Updating a pack"](lip-update.md#updating-a-pack)).
 
 ### Order
 

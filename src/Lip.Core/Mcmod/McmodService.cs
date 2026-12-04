@@ -339,6 +339,38 @@ public partial class McmodService(
       requested.Add(requests[i].Request);
     }
 
+    // A pack that needs another game or loader is updated by a setup (protocol/lip-update.md,
+    // "Updating a pack").
+    List<(string Argument, Candidate Candidate, PackageDependency ServerDep,
+        PackageDependency? LoaderDep)> packs = [];
+    for (int i = 0; i < candidates.Count; i++) {
+      if (GameSetup.ServerDependency(candidates[i]) is { } serverDep) {
+        PackageDependency? loaderDep = GameSetup.LoaderDependency(candidates[i]);
+        if (GameSetup.PackNeedsSetup(workspace.Lock, serverDep, loaderDep)) {
+          packs.Add((requests[i].Argument, candidates[i], serverDep, loaderDep));
+        }
+      }
+    }
+
+    if (packs.Count > 1) {
+      throw new InvalidOperationException(
+          $"The packs {string.Join(", ", packs.Select(p => PackageDisplay.NameAndVersion(p.Candidate)))}"
+          + " each need another game or loader than the workspace has, and lip updates the game"
+          + " and the loader for one pack at a time. Update them one at a time, e.g. 'lip update"
+          + $" {packs[0].Argument}'.");
+    }
+
+    if (packs.Count == 1) {
+      RunTrace.Write("workspace", $"{PackageDisplay.NameAndVersion(packs[0].Candidate)} needs"
+          + " another game or loader: updating it by a setup");
+      SetupRequest setup = await SetupFromPack(workspace, packs[0], null);
+      // The workspace had the game, whose license the user accepted (protocol/lip-update.md,
+      // "Updating a pack").
+      return await SetUp(
+          workspace, setup, requests, options with { AcceptEula = true },
+          updated: [.. identities, .. replaced]);
+    }
+
     Plan plan;
     try {
       plan = await MakePlan(
@@ -780,8 +812,7 @@ public partial class McmodService(
   private async Task<WorkspaceMutex?> BeginOperation(OperationOptions options) {
     string root = _fs.Path.GetFullPath(_workspaceRoot());
     if (options.DryRun) {
-      // A dry run changes no file, the cache included (protocol/lip.md, "Dry run").
-      _archiveProvider.LeaveCacheUnchanged();
+      // A dry run changes no file but the entries of the cache (protocol/lip.md, "Dry run").
       await RecoverInterrupted(root, options);
       return null;
     }
@@ -1221,6 +1252,53 @@ public partial class McmodService(
     };
   }
 
+  /// How many assets PrefetchAssets downloads at once.
+  private const int MaxAssetPrefetches = 4;
+
+  /// Starts to obtain the downloaded assets of the packages that the changes install, in order,
+  /// a few at a time, while the packages are planned one after another: planning a package
+  /// awaits the download of its assets, which then is under way or done. A failure is left for
+  /// planning to report, in order.
+  private static void PrefetchAssets(ChangeSet changeSet, CancellationToken cancellationToken) {
+    List<AssetHandle> assets = [.. changeSet.Changes
+        .OfType<InstallChange>()
+        .SelectMany(change => change.Candidate.Assets)
+        .Where(asset => asset.Type != AssetType.Self)];
+    if (assets.Count < 2) {
+      return;
+    }
+
+    _ = Task.Run(async () => {
+      using SemaphoreSlim slots = new(MaxAssetPrefetches);
+      List<Task> opening = [];
+      foreach (AssetHandle asset in assets) {
+        try {
+          await slots.WaitAsync(cancellationToken);
+        }
+        catch (OperationCanceledException) {
+          break;
+        }
+
+        opening.Add(Prefetch(asset, slots));
+      }
+
+      await Task.WhenAll(opening);
+    }, CancellationToken.None);
+  }
+
+  private static async Task Prefetch(AssetHandle asset, SemaphoreSlim slots) {
+    try {
+      await asset.Open();
+    }
+    catch (Exception ex) {
+      RunTrace.Write("download", $"Obtaining an asset ahead failed: {ex.GetType().Name}:"
+          + $" {ex.Message}");
+    }
+    finally {
+      slots.Release();
+    }
+  }
+
   /// Plans every change against a view of the workspace as the earlier changes leave it, so
   /// that every check and every fetch happens before anything changes; then applies the plans
   /// in one transaction and writes the state file last. A failure while applying (or
@@ -1243,58 +1321,67 @@ public partial class McmodService(
     List<LockedPackage> remaining = [.. workspace.Lock.Packages];
     List<(string Message, PackagePlan Plan)> plans = [];
     HashSet<PackagePlan> installs = new(ReferenceEqualityComparer.Instance);
-    foreach (Change change in changeSet.Changes) {
-      options.CancellationToken.ThrowIfCancellationRequested();
-      RunTrace.Write("workspace", "Planning " + change switch {
-        UninstallChange(LockedPackage p) => $"to uninstall {p.Identity}@{p.Version}",
-        InstallChange(Candidate c, bool e, _, _) => $"to install {c.Package.Identity}"
-            + $"@{c.Package.Version} from {c.Archive.Key}{(e ? " (explicit)" : "")}",
-        _ => change.GetType().Name,
-      });
-      switch (change) {
-        case UninstallChange(LockedPackage package): {
-            string what = $" {PackageDisplay.Name(package)} {package.Version}";
-            PackagePlan plan = await _installer.PlanUninstall(
-                package, Context(workspace, options, remaining), view);
-            if (options.DryRun) {
-              await _ui.PrintInfo($"Dry run: would uninstall {PackageDisplay.Name(package)}"
-                  + $" {package.Version} ({Files(package.Files.Count)})");
-            }
+    // Assets are obtained ahead only while the changes are planned.
+    using CancellationTokenSource prefetching =
+        CancellationTokenSource.CreateLinkedTokenSource(options.CancellationToken);
+    PrefetchAssets(changeSet, prefetching.Token);
+    try {
+      foreach (Change change in changeSet.Changes) {
+        options.CancellationToken.ThrowIfCancellationRequested();
+        RunTrace.Write("workspace", "Planning " + change switch {
+          UninstallChange(LockedPackage p) => $"to uninstall {p.Identity}@{p.Version}",
+          InstallChange(Candidate c, bool e, _, _) => $"to install {c.Package.Identity}"
+              + $"@{c.Package.Version} from {c.Archive.Key}{(e ? " (explicit)" : "")}",
+          _ => change.GetType().Name,
+        });
+        switch (change) {
+          case UninstallChange(LockedPackage package): {
+              string what = $" {PackageDisplay.Name(package)} {package.Version}";
+              PackagePlan plan = await _installer.PlanUninstall(
+                  package, Context(workspace, options, remaining), view);
+              if (options.DryRun) {
+                await _ui.PrintInfo($"Dry run: would uninstall {PackageDisplay.Name(package)}"
+                    + $" {package.Version} ({Files(package.Files.Count)})");
+              }
 
-            plans.Add(("Uninstalling" + what, plan));
-            remaining.Remove(package);
-            break;
-          }
-        case InstallChange(Candidate candidate, bool isExplicit, _, var overridable) install: {
-            // A package is named as the plan of a dry run names it; where it comes from is
-            // said only when the name does not say it: for a URL and a local path.
-            string from = candidate.Source.Kind == RefKind.Spec
-                ? ""
-                : $" from {candidate.Archive.Key}";
-            string what = $" {PackageDisplay.NameAndVersion(candidate)}{from}";
-            PackagePlan plan = await _installer.PlanInstall(
-                candidate, Context(workspace, options, remaining, overridable), view);
-            if (options.DryRun) {
-              // The files are listed in the run trace only (McmodInstaller.PlanInstall).
-              await _ui.PrintInfo(
-                  $"Dry run: would install{what} ({Files(plan.OwnedFiles.Count)})");
+              plans.Add(("Uninstalling" + what, plan));
+              remaining.Remove(package);
+              break;
             }
+          case InstallChange(Candidate candidate, bool isExplicit, _, var overridable) install: {
+              // A package is named as the plan of a dry run names it; where it comes from is
+              // said only when the name does not say it: for a URL and a local path.
+              string from = candidate.Source.Kind == RefKind.Spec
+                  ? ""
+                  : $" from {candidate.Archive.Key}";
+              string what = $" {PackageDisplay.NameAndVersion(candidate)}{from}";
+              PackagePlan plan = await _installer.PlanInstall(
+                  candidate, Context(workspace, options, remaining, overridable), view);
+              if (options.DryRun) {
+                // The files are listed in the run trace only (McmodInstaller.PlanInstall).
+                await _ui.PrintInfo(
+                    $"Dry run: would install{what} ({Files(plan.OwnedFiles.Count)})");
+              }
 
-            if (install.Note is string note) {
-              // In a dry run, it belongs to the line above.
-              await _ui.PrintInfo(options.DryRun ? $"  {note}" : note);
+              if (install.Note is string note) {
+                // In a dry run, it belongs to the line above.
+                await _ui.PrintInfo(options.DryRun ? $"  {note}" : note);
+              }
+
+              plans.Add(("Installing" + what, plan));
+              installs.Add(plan);
+              remaining.Add(Locked(candidate, isExplicit, plan.OwnedFiles));
+              break;
             }
-
-            plans.Add(("Installing" + what, plan));
-            installs.Add(plan);
-            remaining.Add(Locked(candidate, isExplicit, plan.OwnedFiles));
-            break;
-          }
-        default:
-          throw new ArgumentException(
-              $"Internal error: lip planned an unknown kind of change ({change}). This is a bug"
-              + " in lip.", nameof(changeSet));
+          default:
+            throw new ArgumentException(
+                $"Internal error: lip planned an unknown kind of change ({change}). This is a bug"
+                + " in lip.", nameof(changeSet));
+        }
       }
+    }
+    finally {
+      await prefetching.CancelAsync();
     }
 
     bool hooksRun = plans.Any(p => p.Plan.RunsHooks);

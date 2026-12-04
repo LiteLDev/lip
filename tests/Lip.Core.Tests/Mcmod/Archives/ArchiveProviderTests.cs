@@ -554,84 +554,17 @@ public class ArchiveProviderTests {
 
   // A dry run changes no file of the cache (protocol/lip.md, "Dry run").
 
-  [Fact]
-  public async Task LeaveCacheUnchanged_UrlNotCached_DownloadsIntoMemoryOnce() {
-    // Arrange
-    _downloads[_url] = Zip(("lip.toml", "{}"));
-    ArchiveProvider provider = CreateProvider();
-    provider.LeaveCacheUnchanged();
-
-    // Act
-    ArchiveHandle first = await provider.Open(Ref.Parse(_url, allowFile: false));
-    ArchiveHandle second = await provider.Open(Ref.Parse(_url, allowFile: false));
-
-    // Assert
-    Assert.Equal("{}", await Read(first, "lip.toml"));
-    Assert.Equal("{}", await Read(second, "lip.toml"));
-    Assert.False(_fileSystem.Directory.Exists(LipDirectories.Cache));
-    VerifyDownloadsIntoMemory(Times.Once());
-    VerifyDownloadsToFiles(Times.Never());
-  }
-
-  [Fact]
-  public async Task LeaveCacheUnchanged_Forget_KeepsTheEntryAndDownloadsAgainIntoMemory() {
-    // Arrange
-    byte[] cached = Zip(("lip.toml", "old"));
-    string entry = Path.Combine(LipDirectories.Cache, CacheKeys.Http(_url));
-    _fileSystem.AddFile(entry, new MockFileData(cached));
-    _downloads[_url] = Zip(("lip.toml", "new"));
-    ArchiveProvider provider = CreateProvider();
-    provider.LeaveCacheUnchanged();
-
-    // Act
-    await provider.Forget(_url);
-    ArchiveHandle archive = await provider.Open(Ref.Parse(_url, allowFile: false));
-
-    // Assert
-    Assert.Equal("new", await Read(archive, "lip.toml"));
-    Assert.Equal(cached, _fileSystem.File.ReadAllBytes(entry));
-    Assert.Equal([CacheKeys.Http(_url)], CachedFiles());
-  }
-
   // The providers of one session share an ArchiveMemory (PublicApi.OperationSession).
 
   [Fact]
-  public async Task SharedMemory_DownloadKeptByADryRun_IsStoredAndUsedWithoutDownloadingAgain() {
-    // Arrange: the provider of a dry run downloads the URL into memory.
-    byte[] content = Zip(("lip.toml", "{}"));
-    _downloads[_url] = content;
-    ArchiveMemory memory = new();
-    ArchiveProvider dryRun = CreateProvider(memory: memory);
-    dryRun.LeaveCacheUnchanged();
-    await dryRun.Open(Ref.Parse(_url, allowFile: false));
-    Assert.False(_fileSystem.Directory.Exists(LipDirectories.Cache));
-
-    // Act: the provider of the command after it, then one of a later process.
-    ArchiveHandle archive = await CreateProvider(memory: memory)
-        .Open(Ref.Parse(_url, allowFile: false));
-    ArchiveHandle later = await CreateProvider().Open(Ref.Parse(_url, allowFile: false));
-
-    // Assert
-    Assert.Equal("{}", await Read(archive, "lip.toml"));
-    Assert.Equal("{}", await Read(later, "lip.toml"));
-    Assert.Equal([CacheKeys.Http(_url)], CachedFiles());
-    Assert.Equal(
-        content,
-        _fileSystem.File.ReadAllBytes(Path.Combine(LipDirectories.Cache, CacheKeys.Http(_url))));
-    VerifyDownloadsIntoMemory(Times.Once());
-    VerifyDownloadsToFiles(Times.Never());
-  }
-
-  [Fact]
   public async Task SharedMemory_Forget_DownloadsOnceAndReplacesTheCachedDownload() {
-    // Arrange: lip update as a dry run forgets the URL, and downloads it into memory.
+    // Arrange: lip update as a dry run forgets the URL, and downloads it into the cache.
     string entry = Path.Combine(LipDirectories.Cache, CacheKeys.Http(_url));
     _fileSystem.AddFile(entry, new MockFileData(Zip(("lip.toml", "old"))));
     byte[] content = Zip(("lip.toml", "new"));
     _downloads[_url] = content;
     ArchiveMemory memory = new();
     ArchiveProvider dryRun = CreateProvider(memory: memory);
-    dryRun.LeaveCacheUnchanged();
     await dryRun.Forget(_url);
     await dryRun.Open(Ref.Parse(_url, allowFile: false));
 
@@ -643,73 +576,7 @@ public class ArchiveProviderTests {
     // Assert
     Assert.Equal("new", await Read(archive, "lip.toml"));
     Assert.Equal(content, _fileSystem.File.ReadAllBytes(entry));
-    VerifyDownloadsIntoMemory(Times.Once());
-    VerifyDownloadsToFiles(Times.Never());
-  }
-
-  [Fact]
-  public async Task SharedMemory_ForgottenByADryRunThatDidNotDownload_IsDownloadedAgain() {
-    // Arrange
-    string entry = Path.Combine(LipDirectories.Cache, CacheKeys.Http(_url));
-    _fileSystem.AddFile(entry, new MockFileData(Zip(("lip.toml", "old"))));
-    byte[] content = Zip(("lip.toml", "new"));
-    _downloads[_url] = content;
-    ArchiveMemory memory = new();
-    ArchiveProvider dryRun = CreateProvider(memory: memory);
-    dryRun.LeaveCacheUnchanged();
-    await dryRun.Forget(_url);
-
-    // Act: the command after it forgets the URL for good, whether or not it opens it.
-    ArchiveProvider provider = CreateProvider(memory: memory);
-    await provider.Forget(_url);
-    Assert.False(_fileSystem.File.Exists(entry));
-    ArchiveHandle archive = await provider.Open(Ref.Parse(_url, allowFile: false));
-
-    // Assert
-    Assert.Equal("new", await Read(archive, "lip.toml"));
-    Assert.Equal(content, _fileSystem.File.ReadAllBytes(entry));
     VerifyDownloadsToFiles(Times.Once());
-  }
-
-  [Fact]
-  public async Task SharedMemory_DownloadThatFailedInADryRun_IsDownloadedByTheCommandAfterIt() {
-    // Arrange: the URL cannot be downloaded yet.
-    ArchiveMemory memory = new();
-    ArchiveProvider dryRun = CreateProvider(memory: memory);
-    dryRun.LeaveCacheUnchanged();
-    await Assert.ThrowsAsync<ArchiveUnavailableException>(
-        () => dryRun.Open(Ref.Parse(_url, allowFile: false)));
-    _downloads[_url] = Zip(("lip.toml", "{}"));
-
-    // Act
-    ArchiveHandle archive = await CreateProvider(memory: memory)
-        .Open(Ref.Parse(_url, allowFile: false));
-
-    // Assert
-    Assert.Equal("{}", await Read(archive, "lip.toml"));
-    Assert.Equal([CacheKeys.Http(_url)], CachedFiles());
-  }
-
-  [Fact]
-  public async Task SharedMemory_KeptDownloadOpenedTwiceAtOnce_IsStoredOnce() {
-    // Arrange
-    _downloads[_url] = Zip(("lip.toml", "{}"));
-    ArchiveMemory memory = new();
-    ArchiveProvider dryRun = CreateProvider(memory: memory);
-    dryRun.LeaveCacheUnchanged();
-    await dryRun.Open(Ref.Parse(_url, allowFile: false));
-    ArchiveProvider provider = CreateProvider(memory: memory);
-
-    // Act
-    ArchiveHandle[] archives = await Task.WhenAll(
-        provider.Open(Ref.Parse(_url, allowFile: false)),
-        provider.Open(Ref.Parse(_url, allowFile: false)));
-
-    // Assert
-    Assert.All(archives, archive => Assert.NotNull(archive.Source));
-    Assert.Equal([CacheKeys.Http(_url)], CachedFiles());
-    VerifyDownloadsIntoMemory(Times.Once());
-    VerifyDownloadsToFiles(Times.Never());
   }
 
   [Fact]
@@ -727,41 +594,6 @@ public class ArchiveProviderTests {
     Assert.Equal(["v1.0.0"], versions.Select(v => v.Tag));
     _git.Verify(
         c => c.ListRefs(It.IsAny<Url>(), It.IsAny<IEnumerable<string>>()), Times.Once);
-  }
-
-  [Fact]
-  public async Task LeaveCacheUnchanged_CachedUrl_IsReadFromTheCache() {
-    // Arrange
-    _fileSystem.AddFile(
-        Path.Combine(LipDirectories.Cache, CacheKeys.Http(_url)),
-        new MockFileData(Zip(("lip.toml", "cached"))));
-    ArchiveProvider provider = CreateProvider();
-    provider.LeaveCacheUnchanged();
-
-    // Act
-    ArchiveHandle archive = await provider.Open(Ref.Parse(_url, allowFile: false));
-
-    // Assert
-    Assert.Equal("cached", await Read(archive, "lip.toml"));
-    VerifyDownloadsIntoMemory(Times.Never());
-  }
-
-  [Fact]
-  public async Task LeaveCacheUnchanged_CachedUrlCorrupted_KeepsItAndDownloadsIntoMemory() {
-    // Arrange
-    string entry = Path.Combine(LipDirectories.Cache, CacheKeys.Http(_url));
-    _fileSystem.AddFile(entry, new MockFileData("corrupted"));
-    _downloads[_url] = Zip(("lip.toml", "{}"));
-    ArchiveProvider provider = CreateProvider();
-    provider.LeaveCacheUnchanged();
-
-    // Act
-    ArchiveHandle archive = await provider.Open(Ref.Parse(_url, allowFile: false));
-
-    // Assert
-    Assert.Equal("{}", await Read(archive, "lip.toml"));
-    Assert.Equal("corrupted", _fileSystem.File.ReadAllText(entry));
-    Assert.Equal([CacheKeys.Http(_url)], CachedFiles());
   }
 
   [Fact]

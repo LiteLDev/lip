@@ -11,15 +11,12 @@ namespace Lip.Core.PublicApi;
 ///
 /// A command with a session reads of the network only what no command of the session read
 /// before it: the version tags and the refs of the remote repositories, the files of their
-/// commits, their package files, and the builds list of the server. A download that a dry run
-/// kept in memory, since a dry run changes no file of the cache, is stored in the cache and
-/// used by the command that comes after it, instead of being downloaded again; and a URL that
-/// lip update downloads again is downloaded again once in the session. Everything else is of
+/// commits, their package files, and the builds list of the server. A URL that lip update
+/// downloads again is downloaded again once in the session. Everything else is of
 /// each command: it takes the workspace lock, recovers, reads the state file and the
 /// configuration, and solves, as it does without a session.
 ///
-/// A session is for commands that come one after another. It holds what its dry runs
-/// downloaded until a command stores it: let go of the session with the flow.
+/// A session is for commands that come one after another: let go of the session with the flow.
 public sealed class OperationSession {
   private readonly Lock _gate = new();
   private Network? _network;

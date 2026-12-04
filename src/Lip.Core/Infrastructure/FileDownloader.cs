@@ -29,10 +29,20 @@ public interface IFileDownloader {
 /// is; with the proxy and GitHub, an HttpRequestException naming both, with both failures.
 ///
 /// githubProxy: the value of github_proxy as a URL; null when it is not set or empty.
-public class FileDownloader(IUserInteraction userInteraction, Url? githubProxy = null)
+///
+/// A body of at least segmentedFrom bytes from a server that accepts byte ranges is downloaded
+/// as Segments ranges at once, each over a connection of its own, since servers such as that of
+/// GitHub releases send each connection far slower than they send several; when a range is not
+/// given as asked, the body is downloaded again whole.
+public class FileDownloader(
+    IUserInteraction userInteraction, Url? githubProxy = null, long segmentedFrom = 8 << 20)
     : IFileDownloader {
+  /// How many ranges a large body is downloaded as.
+  public const int Segments = 8;
+
   private readonly IUserInteraction _userInteraction = userInteraction;
   private readonly Url? _githubProxy = githubProxy;
+  private readonly long _segmentedFrom = segmentedFrom;
 
   public async Task DownloadFile(Url url, IFileInfo destination, Action<Url>? validate = null) {
     await FromFirstAddress(url, direct: false, async address => {
@@ -124,28 +134,25 @@ public class FileDownloader(IUserInteraction userInteraction, Url? githubProxy =
   /// naming it destinationName in messages.
   private async Task Download(
       Url url, Func<Stream> open, bool disposeDestination, string destinationName) {
-    IFlurlResponse response;
+    IFlurlResponse response = await Get(url);
     try {
-      response = await url
-          .AllowAnyHttpStatus()
-          .GetAsync(HttpCompletionOption.ResponseHeadersRead);
-    }
-    catch (FlurlHttpTimeoutException ex) {
-      throw new HttpRequestException(
-          $"Could not download {url}: the server did not answer in time.", ex);
-    }
-    catch (FlurlHttpException ex) {
-      throw new HttpRequestException(
-          $"Could not download {url}: the connection to the server failed.", ex);
-    }
-
-    using (response) {
-      if (response.StatusCode is < 200 or >= 300) {
-        throw new HttpRequestException(
-            DescribeStatus(url, response), null, (HttpStatusCode)response.StatusCode);
-      }
 
       long? length = response.ResponseMessage.Content.Headers.ContentLength;
+      if (length >= _segmentedFrom && length >= Segments && length <= Array.MaxLength
+          && response.ResponseMessage.Headers.AcceptRanges.Contains("bytes")) {
+        Url located = response.ResponseMessage.RequestMessage?.RequestUri is { } uri
+            ? new Url(uri)
+            : url;
+        byte[]? body = await DownloadSegmented(url, located, length.Value);
+        if (body is not null) {
+          await WriteBody(url, body, open, disposeDestination, destinationName);
+          return;
+        }
+
+        response.Dispose();
+        response = await Get(url);
+      }
+
       long total = 0;
       await _userInteraction.RunWithProgress($"Downloading {url}", async progress => {
         await using Stream body = await response.GetStreamAsync();
@@ -190,6 +197,132 @@ public class FileDownloader(IUserInteraction userInteraction, Url? githubProxy =
       });
 
       RunTrace.Write("download", $"Downloaded {total} bytes from {url}");
+    }
+    finally {
+      response.Dispose();
+    }
+  }
+
+  /// The response to a GET of url, once its headers have arrived. Throws HttpRequestException
+  /// when it fails or its status is not 2xx.
+  private static async Task<IFlurlResponse> Get(
+      Url url, string? range = null, CancellationToken cancellationToken = default) {
+    IFlurlResponse response;
+    try {
+      IFlurlRequest request = url.AllowAnyHttpStatus();
+      if (range is not null) {
+        // Over HTTP/1.1, so that each range has a connection of its own: the ranges of one
+        // HTTP/2 connection share what the server sends that connection (RunTrace.TraceHttp).
+        request = request.WithHeader("Range", range)
+            .WithSettings(settings => settings.HttpVersion = "1.1");
+      }
+
+      response = await request.GetAsync(
+          HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+    }
+    catch (FlurlHttpTimeoutException ex) {
+      throw new HttpRequestException(
+          $"Could not download {url}: the server did not answer in time.", ex);
+    }
+    catch (FlurlHttpException ex) {
+      throw new HttpRequestException(
+          $"Could not download {url}: the connection to the server failed.", ex);
+    }
+
+    if (response.StatusCode is < 200 or >= 300) {
+      using (response) {
+        throw new HttpRequestException(
+            DescribeStatus(url, response), null, (HttpStatusCode)response.StatusCode);
+      }
+    }
+
+    return response;
+  }
+
+  /// The body of url, of length bytes, downloaded from located (where url redirected to) as
+  /// Segments ranges at once; null when a range is not given as asked, or fails.
+  private async Task<byte[]?> DownloadSegmented(Url url, Url located, long length) {
+    RunTrace.Write("download", $"Downloading {url} ({length} bytes) as {Segments} ranges at once");
+    byte[] body = new byte[length];
+    long size = (length + Segments - 1) / Segments;
+    long total = 0;
+    bool whole = false;
+    await _userInteraction.RunWithProgress($"Downloading {url}", async progress => {
+      using CancellationTokenSource failed = new();
+      async Task<bool> Range(int i) {
+        long from = i * size;
+        long to = Math.Min(length, from + size) - 1;
+        try {
+          using IFlurlResponse response = await Get(located, $"bytes={from}-{to}", failed.Token);
+          System.Net.Http.Headers.ContentRangeHeaderValue? given =
+              response.ResponseMessage.Content.Headers.ContentRange;
+          if (response.StatusCode != 206 || given?.From != from || given.To != to
+              || given.Length is { } all && all != length) {
+            RunTrace.Write("download", $"{located} did not give the bytes {from}-{to} as asked"
+                + $" (HTTP {response.StatusCode}, {given})");
+            return false;
+          }
+
+          await using Stream stream = await response.GetStreamAsync();
+          long at = from;
+          while (at <= to) {
+            int read = await stream.ReadAsync(
+                body.AsMemory((int)at, (int)Math.Min(81920, to + 1 - at)), failed.Token);
+            if (read == 0) {
+              RunTrace.Write("download", $"The bytes {from}-{to} of {located} broke off at {at}");
+              return false;
+            }
+
+            at += read;
+            progress.Report(100.0 * Interlocked.Add(ref total, read) / length);
+          }
+
+          return true;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException
+            or OperationCanceledException) {
+          RunTrace.Write("download", $"The bytes {from}-{to} of {located} failed:"
+              + $" {ex.GetType().Name}: {ex.Message}");
+          return false;
+        }
+      }
+
+      // The first range that fails stops the others.
+      bool[] complete = await Task.WhenAll(Enumerable.Range(0, Segments).Select(async i => {
+        bool ok = await Range(i);
+        if (!ok) {
+          await failed.CancelAsync();
+        }
+
+        return ok;
+      }));
+      whole = complete.All(ok => ok);
+    });
+
+    if (!whole) {
+      RunTrace.Write("download", $"Downloading {url} again, whole");
+      return null;
+    }
+
+    RunTrace.Write("download", $"Downloaded {length} bytes from {url}");
+    return body;
+  }
+
+  /// Writes a body downloaded whole to the stream that open gives.
+  private static async Task WriteBody(
+      Url url, byte[] body, Func<Stream> open, bool disposeDestination, string destinationName) {
+    Stream file = open();
+    try {
+      await file.WriteAsync(body);
+    }
+    catch (Exception ex) when (FileSystemExtensions.IsFileError(ex)) {
+      throw FileSystemExtensions.WrapFileError(
+          $"Could not write the download of {url} to {destinationName}.", ex);
+    }
+    finally {
+      if (disposeDestination) {
+        await file.DisposeAsync();
+      }
     }
   }
 

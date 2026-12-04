@@ -51,15 +51,73 @@ public class ConsoleUserInteraction(IAnsiConsole console, Invocation invocation)
             $"lip needs {question}, but standard input ended before it was answered.");
   }
 
+  /// Runs at once with other calls: their bars share one display, which Spectre.Console allows
+  /// only one of at a time, and which ends when the last of them ends.
   public async Task RunWithProgress(string message, Func<IProgress<double>, Task> action) {
     RunTrace.Write("progress", message);
-    Progress progress = _console.Progress();
+    Task<ProgressContext> context;
+    lock (_progressGate) {
+      if (_progressUsers++ == 0) {
+        TaskCompletionSource<ProgressContext> started =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+        _progressEnded = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        _progressDisplay = ShowProgress(_progressDisplay, started, _progressEnded.Task);
+        _progressContext = started.Task;
+      }
 
-    await progress.StartAsync(async ctx => {
-      ProgressTask task = ctx.AddTask(Markup.Escape(message));
+      context = _progressContext!;
+    }
 
-      await action(task);
-    });
+    try {
+      ProgressTask task = (await context).AddTask(Markup.Escape(message));
+      try {
+        await action(task);
+      }
+      finally {
+        task.StopTask();
+      }
+    }
+    finally {
+      Task? display = null;
+      lock (_progressGate) {
+        if (--_progressUsers == 0) {
+          _progressEnded!.TrySetResult();
+          display = _progressDisplay;
+        }
+      }
+
+      if (display is not null) {
+        await display;
+      }
+    }
+  }
+
+  private readonly Lock _progressGate = new();
+  private int _progressUsers;
+  private Task<ProgressContext>? _progressContext;
+  private TaskCompletionSource? _progressEnded;
+  private Task _progressDisplay = Task.CompletedTask;
+
+  /// Shows the progress display once the one before it has ended, until ended completes.
+  private async Task ShowProgress(
+      Task previous, TaskCompletionSource<ProgressContext> started, Task ended) {
+    try {
+      await previous;
+    }
+    catch (Exception) {
+      // The caller of the previous display was told why it failed.
+    }
+
+    try {
+      await _console.Progress().StartAsync(async ctx => {
+        started.TrySetResult(ctx);
+        await ended;
+      });
+    }
+    catch (Exception ex) {
+      started.TrySetException(ex);
+      throw;
+    }
   }
 
   /// A line of input without its line break, or null when input ends first.
