@@ -48,17 +48,16 @@ The script reads these environment variables:
 
 The script, in order:
 
-1. Fails unless `curl` is found, `HOME` is set and not empty, and `sha256sum` or `shasum` is found; on Linux, fails unless `xz` is found, with a message that says how to install it.
+1. Fails unless `curl` is found and `HOME` is set and not empty; on Linux, fails unless `xz` is found, with a message that says how to install it.
 2. Finds the platform and the version.
-3. Downloads the archive and the asset `SHA256SUMS` of the release to a new temporary directory, which it deletes when it exits.
-4. Fails unless `SHA256SUMS` has a line that is the lowercase hexadecimal SHA-256 digest of the archive, two spaces (or a space and `*`), and the name of the archive.
-5. Extracts the archive, and fails unless it has the file `lip` at its root.
-6. Creates the installation directory with its parent directories. For each regular file of the archive, at the path P relative to its root, writes it to `P.tmp` in the installation directory, creating its parent directories, makes it executable, and renames it to P, replacing any file of that name. Files of the installation directory that are not in the archive are kept.
-7. Runs `<installation directory>/lip -v`, and fails when it does not exit with code 0. Otherwise it writes the path of `lip` and the output of `lip -v`.
-8. Sets up `PATH` ("PATH").
-9. Writes that `mkdir servers && cd servers && lip` sets up a server; on the platform `osx-arm64`, also that `lip` offers to install Rosetta 2 when it needs it.
+3. Downloads the archive to a new temporary directory, which it deletes when it exits.
+4. Extracts the archive, and fails unless it has the file `lip` at its root.
+5. Creates the installation directory with its parent directories. For each regular file of the archive, at the path P relative to its root, writes it to `P.tmp` in the installation directory, creating its parent directories, makes it executable, and renames it to P, replacing any file of that name. Files of the installation directory that are not in the archive are kept.
+6. Runs `<installation directory>/lip -v`, and fails when it does not exit with code 0. Otherwise it writes the path of `lip` and the output of `lip -v`.
+7. Sets up `PATH` ("PATH").
+8. Writes that `mkdir servers && cd servers && lip` sets up a server; on the platform `osx-arm64`, also that `lip` offers to install Rosetta 2 when it needs it.
 
-A failure in steps 1 to 5 changes no file outside the temporary directory.
+A failure in steps 1 to 4 changes no file outside the temporary directory.
 
 The script writes no `install.json`, so the installation kind of the `lip` it installs is `"portable"` ([lip-self-update(1), "Terms"](lip-self-update.md#terms)).
 

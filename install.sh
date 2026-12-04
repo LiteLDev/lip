@@ -4,8 +4,8 @@
 #   curl -fsSL https://levimc.org/lip/install.sh | sh
 #
 # protocol/install.sh.md says what it does. In short: it downloads the release archive of lip for this
-# system from GitHub, checks it against the release's SHA256SUMS, puts lip in ~/.local/bin, and offers
-# to add that directory to PATH. These environment variables change what it does:
+# system from GitHub, puts lip in ~/.local/bin, and offers to add that directory to PATH. These
+# environment variables change what it does:
 #
 #   LIP_VERSION           the version to install, like 0.42.0 or v0.42.0; the latest release by default
 #   LIP_INSTALL_DIR       the directory to install lip to; ~/.local/bin by default
@@ -67,16 +67,6 @@ latest_version() {
 	*/LiteLDev/lip/releases/tag/v*) printf '%s' "${e##*/releases/tag/v}" ;;
 	*) die "could not find the latest release of lip at $u" ;;
 	esac
-}
-
-sha256() {
-	if command -v sha256sum >/dev/null 2>&1; then
-		sha256sum "$1" | cut -d ' ' -f 1
-	elif command -v shasum >/dev/null 2>&1; then
-		shasum -a 256 "$1" | cut -d ' ' -f 1
-	else
-		die "found neither sha256sum nor shasum to check the download with"
-	fi
 }
 
 # The platform of the release archive for this system.
@@ -239,8 +229,6 @@ setup_path() {
 main() {
 	command -v curl >/dev/null 2>&1 || die "curl is needed to download lip; install it and try again"
 	[ -n "${HOME:-}" ] || die "HOME is not set"
-	command -v sha256sum >/dev/null 2>&1 || command -v shasum >/dev/null 2>&1 ||
-		die "sha256sum or shasum is needed to check the download; install one and try again"
 
 	detect_platform
 	case $platform in
@@ -279,13 +267,6 @@ main() {
 
 	say "Downloading lip $version for $platform..."
 	download "$base/$name" "$tmp/$name" || die "could not download $base/$name"
-	download "$base/SHA256SUMS" "$tmp/SHA256SUMS" || die "could not download $base/SHA256SUMS"
-
-	expected=$(awk -v n="$name" '$2 == n || $2 == "*" n { print $1; exit }' "$tmp/SHA256SUMS")
-	[ -n "$expected" ] || die "SHA256SUMS of lip $version does not list $name"
-	actual=$(sha256 "$tmp/$name")
-	[ "$actual" = "$expected" ] ||
-		die "the SHA-256 checksum of $name is $actual, but SHA256SUMS says $expected; nothing was installed"
 
 	mkdir "$tmp/x"
 	case $ext in
