@@ -10,6 +10,8 @@ public class ConsoleUserInteractionTests {
         Ansi = AnsiSupport.Yes,
         Interactive = InteractionSupport.Yes,
         Out = new AnsiConsoleOutput(output),
+        // Without the enrichers, which make the console of a CI system not interactive.
+        Enrichment = new ProfileEnrichment { UseDefaultEnrichers = false },
       }),
       Invocation.Process);
 
