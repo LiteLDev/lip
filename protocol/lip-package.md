@@ -119,8 +119,17 @@ A file F is **installable** when its `isAvailable` is `true`, its `downloadUrl` 
 |---|---|
 | `side` | `"server"` |
 | `platform` | `"win-x64"` |
-| `deps` | For each member of the `dependencies` of F whose `relationType` is 3 (a required dependency), the key `curseforge.com/<modId>`, `<modId>` the `modId` of that member, with the value `"*"`; and, when F has a game line, the key `github.com/LiteLDev/bds` with the game range of F. |
-| `assets` | One asset, whose `type` is the extension of the `fileName` of F without its `.` and in lowercase (`"mcaddon"`, `"mcpack"` or `"mcworld"`), and whose `urls` is `[<downloadUrl>]`, `<downloadUrl>` the `downloadUrl` of F. |
+| `deps` | For each member of the `dependencies` of each file of the release of F whose `relationType` is 3 (a required dependency), the key `curseforge.com/<modId>`, `<modId>` the `modId` of that member, with the value `"*"`; and, when F has a game line, the key `github.com/LiteLDev/bds` with the game range of F. |
+| `assets` | For each file G of the release of F, ordered by `id`, one asset, whose `type` is the extension of the `fileName` of G without its `.` and in lowercase (`"mcaddon"`, `"mcpack"` or `"mcworld"`), and whose `urls` is `[<downloadUrl>]`, `<downloadUrl>` the `downloadUrl` of G. |
+
+Many projects publish the behavior pack and the resource pack of one release as two files. Two installable files F and G are **released together** when all of these hold:
+
+- the `fileName` of each ends with `.mcpack`, compared ASCII case-insensitively;
+- they have the same `releaseType`, and their `gameVersions` have the same set of strings;
+- each has a `fileDate` that is an [RFC 3339] date-time, and these are at most 30 minutes apart;
+- their **base names** are equal and not empty. The base name of a file is its `fileName` without `.mcpack`, in ASCII lowercase, split into words at every character that is not an ASCII letter or digit, without the words `b`, `r`, `bp`, `rp`, `beh`, `res`, `behavior`, `behaviour`, `behaviors`, `resource`, `resources` and `pack` and without the words that match `v?[0-9]+`, the remaining words joined with one space.
+
+The **release** of F is F and every installable file that is connected to F through a chain of files released together. For example, `Frontline_BP_v1.2.mcpack` and `Frontline_RP_v1.2.mcpack` uploaded together are one release, so installing either version installs both packs; `Furniture Lite.mcpack` and `Furniture Full.mcpack` are not.
 
 The **game lines** of F are read from the strings of its `gameVersions`. A string that is two or three decimal numbers separated by `.`, each read without its leading zeros, names a game version: `1.B.C` for `1.B` and `1.B.C`, and `1.A.B` for `A.B` and `A.B.C` when A is not 1 (CurseForge names the game `1.26.60` as `26.60`). Every other string is ignored. The game line of a game version `1.X.P` is `>=1.X.L <1.X.M`, L being P rounded down to a multiple of 10 and M being L + 10: the version and its hotfixes, such as `1.26.60` to `1.26.69` for `26.60` and `26.62`. The **game range** of F is its distinct game lines, from the highest to the lowest, joined with ` || `; for example `>=1.26.60 <1.26.70 || >=1.21.130 <1.21.140`.
 
@@ -165,6 +174,7 @@ A candidate is a **mod** when its selected entry has an asset of type `"mcmod"`.
 [SemVer]: https://semver.org/spec/v2.0.0.html
 [`SemVersionRange.Parse`]: https://github.com/WalkerCodeRanger/semver/tree/v3.0.0
 [RID]: https://learn.microsoft.com/dotnet/core/rid-catalog
+[RFC 3339]: https://www.rfc-editor.org/info/rfc3339
 [RFC 3986]: https://www.rfc-editor.org/info/rfc3986
 [JSON]: https://www.rfc-editor.org/info/rfc8259
 [CurseForge]: https://www.curseforge.com/minecraft-bedrock

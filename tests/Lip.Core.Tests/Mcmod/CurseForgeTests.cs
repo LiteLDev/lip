@@ -15,6 +15,12 @@ public class CurseForgeTests {
 
   private readonly WorkspaceHarness _ws = new();
 
+  private static byte[] Pack(string uuid, string module) => WorkspaceHarness.ZipBytes(new() {
+    ["manifest.json"] = Encoding.UTF8.GetBytes($$"""
+        { "header": { "uuid": "{{uuid}}", "version": [1, 0, 0] }, "modules": [ { "type": "{{module}}" } ] }
+        """),
+  });
+
   private static byte[] Addon(string uuid) => WorkspaceHarness.ZipBytes(new() {
     [$"Addon/manifest.json"] = Encoding.UTF8.GetBytes($$"""
         { "format_version": 2, "header": { "name": "a", "uuid": "{{uuid}}", "version": [1, 0, 0] },
@@ -30,8 +36,10 @@ public class CurseForgeTests {
       int releaseType = 1,
       long[]? deps = null,
       bool downloadable = true,
-      string[]? games = null) =>
+      string[]? games = null,
+      string? date = null) =>
       new() {
+        ["fileDate"] = date,
         ["gameVersions"] = new JsonArray([.. (games ?? []).Select(g => (JsonNode)g)]),
         ["id"] = id,
         ["isAvailable"] = true,
@@ -185,6 +193,82 @@ public class CurseForgeTests {
     Assert.DoesNotContain(lockFile.Packages, p => p.Id == "curseforge.com/100");
     Assert.Equal(WorkspaceHarness.GameVersion,
         Assert.Single(lockFile.Packages, p => p.Id == BedrockServer.Repository).Version);
+  }
+
+  [Fact]
+  public async Task Install_FileOfSplitRelease_InstallsEveryPackOfTheRelease() {
+    // Arrange: a behavior pack and a resource pack uploaded together, and an older addon.
+    AddProject(100, Addon(Bp), files: [
+      File(21, "Frontline_RP_v1.2.mcpack", date: "2026-01-01T10:05:00Z"),
+      File(20, "Frontline_BP_v1.2.mcpack", deps: [200], date: "2026-01-01T10:00:00.123Z"),
+      File(10, "Old.mcaddon"),
+    ]);
+    _ws.AddDownload("https://edge.forgecdn.net/files/21/Frontline_RP_v1.2.mcpack", Pack(Rp, "resources"));
+    AddProject(200, Pack("33333333-3333-3333-3333-333333333333", "data"), files: [File(40, "C.mcpack")]);
+
+    // Act
+    await _ws.Service.Install(["curseforge.com/100@20.0.0"], _options);
+
+    // Assert
+    Assert.True(_ws.Exists($"behavior_packs/{Bp}/manifest.json"));
+    Assert.True(_ws.Exists($"resource_packs/{Rp}/manifest.json"));
+    LockFile lockFile = await _ws.Lock();
+    Assert.Equal("20.0.0", Assert.Single(lockFile.Packages, p => p.Id == "curseforge.com/100").Version);
+    Assert.Contains(lockFile.Packages, p => p.Id == "curseforge.com/200");
+  }
+
+  [Fact]
+  public async Task Update_FileOfSplitRelease_KeepsEveryPackOfTheRelease() {
+    // Arrange: the resource pack of the release is uploaded after the behavior pack is installed.
+    JsonObject b = File(20, "Furnicraft [B].mcpack", date: "2026-01-01T10:00:00Z");
+    AddProject(100, Pack(Bp, "data"), files: [b]);
+    await _ws.Service.Install(["curseforge.com/100"], _options);
+    AddProject(100, Pack(Bp, "data"), files: [
+      File(21, "Furnicraft [R].mcpack", date: "2026-01-01T10:05:00Z"),
+      (JsonObject)b.DeepClone(),
+    ]);
+    _ws.AddDownload("https://edge.forgecdn.net/files/21/Furnicraft [R].mcpack", Pack(Rp, "resources"));
+    _ws.Restart();
+
+    // Act
+    await _ws.Service.Update([], _options);
+
+    // Assert
+    Assert.Equal("21.0.0", Assert.Single((await _ws.Lock()).Packages).Version);
+    Assert.True(_ws.Exists($"behavior_packs/{Bp}/manifest.json"));
+    Assert.True(_ws.Exists($"resource_packs/{Rp}/manifest.json"));
+  }
+
+  [Theory]
+  [InlineData("Frontline_BP_v1.2.mcpack", "Frontline_RP_v1.2.mcpack", 1, "26.60", 5, true)]
+  [InlineData("Furnicraft [B].mcpack", "Furnicraft [R].mcpack", 1, "26.60", 0, true)]
+  [InlineData("Ships Behavior Pack 1.0.MCPACK", "ships-resources-pack-1.0.mcpack", 1, "26.60", 30, true)]
+  [InlineData("Furniture Lite.mcpack", "Furniture Full.mcpack", 1, "26.60", 0, false)]
+  [InlineData("X_BP.mcpack", "X_RP.mcpack", 1, "26.50", 0, false)]
+  [InlineData("X_BP.mcpack", "X_RP.mcpack", 1, "26.60", 31, false)]
+  [InlineData("X_BP.mcpack", "X_RP.mcpack", 2, "26.60", 0, false)]
+  [InlineData("X_BP.mcpack", "X.mcaddon", 1, "26.60", 0, false)]
+  [InlineData("BP.mcpack", "RP.mcpack", 1, "26.60", 0, false)]
+  public async Task Load_FilesReleasedTogether_AreAssetsOfEachOther(
+      string first, string second, int secondReleaseType, string secondGame, int minutes, bool together) {
+    // Arrange
+    WorkspaceHarness ws = new();
+    AddProject(ws, 100, [], files: [
+      File(20, first, games: ["26.60"], date: "2026-01-01T10:00:00Z"),
+      File(21, second, releaseType: secondReleaseType, games: [secondGame],
+          date: new DateTimeOffset(2026, 1, 1, 10, minutes, 0, TimeSpan.Zero).ToString("O")),
+    ]);
+
+    // Act
+    CurseForge project = await CurseForge.Load(
+        "curseforge.com/100", url => Task.FromResult(ws.CurseForgeApi[url]));
+
+    // Assert
+    foreach (Semver.SemVersion version in project.Versions) {
+      System.Text.Json.JsonElement assets = project.PackageFile(version)!.Value
+          .GetProperty("variants").GetProperty("")[0].GetProperty("assets");
+      Assert.Equal(together ? 2 : 1, assets.GetArrayLength());
+    }
   }
 
   [Theory]
