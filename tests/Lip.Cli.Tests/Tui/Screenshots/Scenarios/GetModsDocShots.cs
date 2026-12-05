@@ -422,6 +422,11 @@ public sealed class GetModsDocShots(ShotRun run) {
     await tui.GoTo(PageId.GetMods);
     await tui.WaitFor("ChatBridge · steve-builds");
 
+    // ChatBridge is not the most popular: the search finds it.
+    tui.Press(ConsoleKey.UpArrow, 3);
+    tui.Type("ChatBridge");
+    tui.Press(ConsoleKey.Enter);
+    await tui.WaitFor(GetModsText.Count(1));
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor(GetModsText.Install);
     tui.Press(ConsoleKey.Enter);

@@ -73,6 +73,9 @@ public sealed class AppContext {
   /// Reads the catalogue (protocol/lip-tui.md, "Catalogue").
   public ModCatalogClient Catalog => _options.Catalog;
 
+  /// Reads CurseForge for the Marketplace (protocol/lip-tui.md, "CurseForge").
+  public CurseForgeCatalogClient CurseForge => _options.CurseForge;
+
   /// Checks that GitHub is reached, or null when the interface does not check
   /// (protocol/lip-tui.md, "GitHub reachability").
   public GithubProbe? GithubProbe => _options.GithubProbe;

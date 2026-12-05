@@ -131,7 +131,7 @@ public sealed class ModDetails {
 
   /// The details of a mod as lines of at most width columns. A field without a value has no
   /// line: the downloads when the catalogue does not count them or counts none, the stars when
-  /// there are none.
+  /// there are none, the source of a mod of the catalogue.
   public static List<StyledLine> Lines(
       CatalogMod mod, CatalogDetail? detail, bool failed, int width, bool spaced = true) {
     width = Math.Max(8, width);
@@ -147,6 +147,11 @@ public sealed class ModDetails {
         .Select(tag => ModDetailsText.Tag(tag, CatalogQuery.Label(tag)));
     List<(string Name, string Value, Style Style)> fields = [
       (ModDetailsText.Author, mod.Owner, Theme.Accent),
+      // The source is said of a project of CurseForge only: the catalogue is the default one.
+      (
+        ModDetailsText.Source,
+        mod.Source == CatalogSource.CurseForge ? ModDetailsText.SourceName(mod.Source) : "",
+        default),
       (
         ModDetailsText.Downloads, mod.Downloads is > 0 and { } count ? Cells.Count(count) : "",
         default),

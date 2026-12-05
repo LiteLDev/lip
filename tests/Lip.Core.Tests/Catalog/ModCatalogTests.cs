@@ -192,13 +192,13 @@ public class ModCatalogTests {
   [Theory]
   // Under one of the license families.
   [InlineData("permissive", "", "", "LegacyMoney")]
-  [InlineData("permissive,weak-copyleft", "", "", "LegacyMoney,PLand")]
+  [InlineData("permissive,weak-copyleft", "", "", "PLand,LegacyMoney")]
   [InlineData("none", "", "", "Arke")]
   [InlineData("copyleft", "", "", "")]
   // Depending on every included package, in any case and variant, and on no excluded one.
-  [InlineData("", "github.com/liteldev/levilamina", "", "LegacyMoney,PLand")]
+  [InlineData("", "github.com/liteldev/levilamina", "", "PLand,LegacyMoney")]
   [InlineData("", "github.com/liteldev/levilamina,github.com/liteldev/legacymoney", "", "PLand")]
-  [InlineData("", "", "github.com/liteldev/legacymoney", "LegacyMoney,Arke")]
+  [InlineData("", "", "github.com/liteldev/legacymoney", "Arke,LegacyMoney")]
   [InlineData("", "github.com/liteldev/levilamina", "github.com/liteldev/legacymoney", "LegacyMoney")]
   [InlineData("weak-copyleft", "github.com/liteldev/levilamina", "", "PLand")]
   public async Task Select_LicensesAndDependencies_Filter(
@@ -245,15 +245,18 @@ public class ModCatalogTests {
   }
 
   [Theory]
-  [InlineData("", "server", null, CatalogSort.Relevance, "LegacyMoney,PLand")]
-  // Arke has the most stars and no download, PLand no count of downloads.
+  // Without a search, the most popular first: PLand and Arke rank second by stars or by
+  // downloads (PLand has no count, which is none), LegacyMoney third by stars.
+  [InlineData("", "server", null, CatalogSort.Relevance, "PLand,LegacyMoney")]
   [InlineData("", null, null, CatalogSort.Popularity, "PLand,Arke,LegacyMoney")]
   [InlineData("", null, null, CatalogSort.Updated, "Arke,PLand,LegacyMoney")]
   [InlineData("", null, null, CatalogSort.Newest, "Arke,PLand,LegacyMoney")]
-  [InlineData("", "client", null, CatalogSort.Relevance, "LegacyMoney,Arke")]
+  [InlineData("", "client", null, CatalogSort.Relevance, "Arke,LegacyMoney")]
   [InlineData("", null, "management", CatalogSort.Relevance, "PLand")]
   [InlineData("领地", null, null, CatalogSort.Relevance, "PLand")]
-  [InlineData("liteldev", null, null, CatalogSort.Relevance, "LegacyMoney,Arke")]
+  // Equal matches, ranked among the mods that match: each is first by one count and second
+  // by the other, so the id decides.
+  [InlineData("liteldev", null, null, CatalogSort.Relevance, "Arke,LegacyMoney")]
   [InlineData("liteldev shader", null, null, CatalogSort.Relevance, "Arke")]
   [InlineData("economy", null, null, CatalogSort.Relevance, "LegacyMoney")]
   // The name before the description.
@@ -271,92 +274,161 @@ public class ModCatalogTests {
 
   /// A mod with what the orders and the popularity look at.
   private static CatalogMod Mod(
-      string id, int stars, long? downloads = null, double popularity = 0, int updated = 0,
-      int created = 0) =>
-      new(id, id, "", "", [], [], [], [], new Dictionary<string, string>(), stars,
+      string id, int stars, long? downloads = null, int updated = 0, int created = 0,
+      CatalogSource source = CatalogSource.LeviMC, double percentile = 0) =>
+      new(id, id, "", "", [], ["server"], [], [], new Dictionary<string, string>(), stars,
           updated == 0 ? null : new DateTimeOffset(2026, 1, updated, 0, 0, 0, TimeSpan.Zero),
           created == 0 ? null : new DateTimeOffset(2025, 1, created, 0, 0, 0, TimeSpan.Zero),
           0, "") {
         Downloads = downloads,
-        Popularity = popularity,
+        Source = source,
+        RankPercentile = percentile,
       };
 
   [Fact]
-  public void Popularity_IsTheMeanOfTheZScoresOfTheStarsAndTheDownloads() {
-    // ln(1 + x) of the stars is one of two values, three mods each: the mean is halfway and
-    // the population deviation is half their distance, so z is +1 or -1. The same holds for
-    // the downloads of the four mods that have a count.
-    IReadOnlyList<double> scores = CatalogPopularity.Scores([
-      Mod("a", 99, 1000),  // (+1 + +1) / 2
-      Mod("b", 99, 10),    // (+1 + -1) / 2
-      Mod("c", 99),        // no count: z of the stars twice
-      Mod("d", 0, 1000),   // (-1 + +1) / 2
-      Mod("e", 0, 10),     // (-1 + -1) / 2
-      Mod("f", 0),         // no count
+  public void Percentiles_TakeTheLowerOfTheRanksByStarsAndByDownloads() {
+    IReadOnlyList<double> percentiles = CatalogPopularity.Percentiles([
+      Mod("a", 99, 1000),  // first by stars, second by downloads
+      Mod("b", 99, 10),    // first by stars, third by downloads
+      Mod("c", 50, 5000),  // first by downloads, third by stars
+      Mod("d", 0),         // no count of downloads is none: last by both
     ]);
 
-    Assert.Equal([1, 0, 1, 0, -1, -1], scores);
+    // Ranks are how many mods have more: tied mods share theirs.
+    Assert.Equal([0.25, 0.5, 0.5, 0.75], percentiles);
+    Assert.Empty(CatalogPopularity.Percentiles([]));
   }
 
   [Fact]
-  public void Popularity_IsRoundedToThreeDecimals() {
-    // ln(1 + x) of 0, 1 and 3 stars is 0, ln 2 and 2 ln 2: the mean is ln 2 and the
-    // population deviation ln 2 * sqrt(2 / 3), so z is -sqrt(1.5), 0 and sqrt(1.5) =
-    // 1.2247...; no mod has a count of downloads.
-    IReadOnlyList<double> scores =
-        CatalogPopularity.Scores([Mod("a", 0), Mod("b", 1), Mod("c", 3)]);
-
-    Assert.Equal([-1.225, 0, 1.225], scores);
-  }
-
-  [Fact]
-  public void Popularity_OfModsThatDoNotDiffer_IsZero() {
-    // The deviation of the stars is 0, and so is that of the downloads of the one mod that
-    // has a count.
-    Assert.Equal([0, 0], CatalogPopularity.Scores([Mod("a", 5, 700), Mod("b", 5)]));
-    Assert.Equal([0], CatalogPopularity.Scores([Mod("a", 5)]));
-    Assert.Empty(CatalogPopularity.Scores([]));
-  }
-
-  [Fact]
-  public async Task GetIndex_GivesEveryModItsPopularity() {
+  public async Task GetIndex_GivesEveryModItsRankAndItsPopularity() {
     CatalogIndex index = await ReadIndex();
 
-    // Three mods, 12, 35 and 63 stars; the downloads of the two that have a count are 55912
-    // and 0, so their z is +1 and -1, and the mod without a count takes z of its stars twice.
-    double[] logs = [Math.Log(13), Math.Log(36), Math.Log(64)];
-    double mean = logs.Average();
-    double deviation = Math.Sqrt(logs.Sum(log => Math.Pow(log - mean, 2)) / 3);
-    double[] expected = [
-      Math.Round((((logs[0] - mean) / deviation) + 1) / 2, 3),
-      Math.Round((logs[1] - mean) / deviation, 3),
-      Math.Round((((logs[2] - mean) / deviation) - 1) / 2, 3),
-    ];
-    Assert.Equal(expected, index.Mods.Select(mod => mod.Popularity));
+    // LegacyMoney is third by stars; PLand second by stars and, without a count, second by
+    // downloads with Arke, which is first by stars.
+    Assert.Equal([2 / 3.0, 1 / 3.0, 1 / 3.0], index.Mods.Select(mod => mod.RankPercentile));
+    // PLand before Arke by their ids, then LegacyMoney: 1 - place / 3.
+    Assert.Equal(
+        [1 / 3.0, 1, 2 / 3.0], index.Mods.Select(mod => mod.Popularity),
+        new FloatingComparer());
   }
 
   [Theory]
-  // The most popular, then the most stars, then the last updated, then the id.
-  [InlineData(CatalogSort.Popularity, "b,D,c,a,e")]
+  // The most popular, then the id.
+  [InlineData(CatalogSort.Popularity, "b,c,D,a,e")]
   // The last updated, then the most popular, then the id, whatever its case.
   [InlineData(CatalogSort.Updated, "e,b,D,a,c")]
   // The last created, then the most popular, then the id.
   [InlineData(CatalogSort.Newest, "c,b,a,D,e")]
-  // The order of the catalogue.
-  [InlineData(CatalogSort.Relevance, "e,D,c,b,a")]
-  public void Select_OrdersAsLevimcOrgDoes(CatalogSort sort, string expected) {
+  // Without a search, the most popular.
+  [InlineData(CatalogSort.Relevance, "b,c,D,a,e")]
+  public void Select_Orders(CatalogSort sort, string expected) {
     CatalogIndex index = new([
-      Mod("e", stars: 1, popularity: -1, updated: 9, created: 1),
-      Mod("D", stars: 5, popularity: 1, updated: 3, created: 2),
-      Mod("c", stars: 5, popularity: 1, updated: 2, created: 9),
-      Mod("b", stars: 9, popularity: 1, updated: 3, created: 5),
-      Mod("a", stars: 5, popularity: 0.5, updated: 3, created: 5),
+      Mod("e", stars: 1, downloads: 1, updated: 9, created: 1),
+      Mod("D", stars: 5, downloads: 50, updated: 3, created: 2),
+      Mod("c", stars: 5, downloads: 50, updated: 2, created: 9),
+      Mod("b", stars: 9, downloads: 90, updated: 3, created: 5),
+      Mod("a", stars: 5, downloads: 10, updated: 3, created: 5),
     ]);
 
     IReadOnlyList<CatalogMod> mods = CatalogQuery.Select(
         index, "", new CatalogFilter(null, [], [], []), sort);
 
     Assert.Equal(expected, string.Join(',', mods.Select(mod => mod.Id)));
+  }
+
+  /// count mods of the catalogue, l0 the most popular, each less popular than the one before.
+  private static List<CatalogMod> Levimc(int count) =>
+      [.. Enumerable.Range(0, count).Select(i => Mod($"l{i:00}", 100 - i, 100 - i))];
+
+  /// Projects of CurseForge at positions of an order of popularity of total projects.
+  private static List<CatalogMod> Projects(int total, params int[] positions) =>
+      [
+        .. positions.Select(p => Mod(
+            $"curseforge.com/{p + 1}", 0, source: CatalogSource.CurseForge,
+            percentile: (double)p / total)),
+      ];
+
+  [Fact]
+  public void Rank_MovesProjectsOfCurseForgeTenPlacesBack() {
+    // Twenty mods of the catalogue at 0, 0.05, ... and the first project of CurseForge, at 0.
+    CatalogIndex index = new(Levimc(20));
+    CurseForgeListing listing = new(Projects(10, 0), Exhausted: true, 1, null);
+
+    CatalogSelection selection = CatalogQuery.Select(
+        index, listing, "", CatalogFilter.For(null), CatalogSort.Popularity);
+
+    // The mod of the catalogue at 0 first, then the project, which went past ten more.
+    Assert.Equal(21, selection.Mods.Count);
+    Assert.Equal("l10", selection.Mods[10].Id);
+    Assert.Equal("curseforge.com/1", selection.Mods[11].Id);
+    Assert.Equal("l11", selection.Mods[12].Id);
+    Assert.False(selection.More);
+    // Popularity is 1 - place / count.
+    Assert.Equal(1 - (11 / 21.0), selection.Mods[11].Popularity, 9);
+  }
+
+  [Fact]
+  public void Rank_ProjectsMoveBackPastModsOfTheCatalogueOnly() {
+    // Projects in a row keep their order: each moves past the mods of the catalogue after it.
+    CatalogPopularity.Ranking ranking = CatalogPopularity.Rank(
+        [
+          new(0, CatalogSource.CurseForge, "c1"),
+          new(0.1, CatalogSource.CurseForge, "c2"),
+          new(0.2, CatalogSource.LeviMC, "l1"),
+          new(0.3, CatalogSource.LeviMC, "l2"),
+        ],
+        next: null);
+
+    // l1, l2, c1, c2.
+    Assert.Equal([0.5, 0.25, 1, 0.75], ranking.Popularity);
+    Assert.All(ranking.Known, Assert.True);
+  }
+
+  [Fact]
+  public void Select_WhileCurseForgeIsRead_GivesTheModsWhosePlacesAreKnown() {
+    CatalogIndex index = new(Levimc(40));
+    // The first 2 of 10 projects are read: the next one is at 0.2, so it would rank after the
+    // mods of the catalogue up to 0.2, l08, and go 10 places back from there.
+    CurseForgeListing listing = new(Projects(10, 0, 1), Exhausted: false, 0.2, null);
+
+    CatalogSelection selection = CatalogQuery.Select(
+        index, listing, "", CatalogFilter.For(null), CatalogSort.Popularity);
+
+    Assert.True(selection.More);
+    // The places up to l08 are known; the two projects read go after l10 and l11, which are
+    // not known yet.
+    Assert.Equal(
+        [.. Enumerable.Range(0, 9).Select(i => $"l{i:00}")], selection.Mods.Select(m => m.Id));
+  }
+
+  [Fact]
+  public void Select_Sources_Filter() {
+    CatalogIndex index = new(Levimc(2));
+    CurseForgeListing listing = new(Projects(2, 0), Exhausted: true, 1, null);
+
+    Assert.Equal(
+        ["curseforge.com/1"],
+        CatalogQuery.Select(
+            index, listing, "", new CatalogFilter(null, [], [], []) {
+              Sources = [CatalogSource.CurseForge],
+            }, CatalogSort.Popularity).Mods.Select(m => m.Id));
+    Assert.Equal(
+        ["l00", "l01"],
+        CatalogQuery.Select(
+            index, listing, "", new CatalogFilter(null, [], [], []) {
+              Sources = [CatalogSource.LeviMC],
+            }, CatalogSort.Popularity).Mods.Select(m => m.Id));
+  }
+
+  [Fact]
+  public void MayMatch_TellsWhenNoProjectOfCurseForgeCan() {
+    CatalogFilter none = CatalogFilter.For(null);
+    Assert.True(none.MayMatch(CatalogSource.CurseForge));
+    Assert.False((none with { Sources = [CatalogSource.LeviMC] }).MayMatch(CatalogSource.CurseForge));
+    Assert.False((none with { Licenses = ["permissive"] }).MayMatch(CatalogSource.CurseForge));
+    Assert.True((none with { Licenses = ["none"] }).MayMatch(CatalogSource.CurseForge));
+    Assert.False((none with { IncludeDependencies = ["a"] }).MayMatch(CatalogSource.CurseForge));
+    Assert.True((none with { IncludeDependencies = ["a"] }).MayMatch(CatalogSource.LeviMC));
   }
 
   [Fact]
@@ -588,5 +660,12 @@ public class ModCatalogTests {
         ["LegacyMoney"],
         CatalogQuery.Select(index, "permissive", CatalogFilter.For(null), CatalogSort.Relevance)
             .Select(mod => mod.Name));
+  }
+
+  /// Compares doubles to nine decimals.
+  private sealed class FloatingComparer : IEqualityComparer<double> {
+    public bool Equals(double x, double y) => Math.Abs(x - y) < 1e-9;
+
+    public int GetHashCode(double obj) => 0;
   }
 }

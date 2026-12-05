@@ -267,6 +267,7 @@ The Home page offers "a proxy" of its GitHub question by navigating to Settings 
 |---|---|
 | `Version` | The version of lip. |
 | `Catalog` | `ModCatalogClient` for levimc.org. It keeps what it read in memory, for every page: `GetIndex()` gives the same `CatalogIndex` for ten minutes, `GetDetail(id)` the file of a mod as long. So ask it each time you need the catalogue, and keep no copy with a staleness rule of your own. Pass a `CancellationToken` where the user can stop waiting: the request is abandoned once nothing waits for it. |
+| `CurseForge` | `CurseForgeCatalogClient` for the projects of CurseForge that the Marketplace mixes in. `Feed(search, sort)` gives the same `CurseForgeFeed` for ten minutes; `ReadNext()` reads one more page of 50, and `Listing` is what was read. `GetDetail(id)` gives the files of a project as versions. `Available` is false for a build without an API key: show the catalogue alone then. |
 | `GithubProbe` | The reachability check, or null when the interface makes none. |
 | `ServerSetup` | `IServerSetup`: `GameVersions(client, session?)`, `LoaderVersions(client, game, token, session?)`, `Setup(client, request, run)`. Use it instead of `LipClient.Setup` so that tests can fake it. |
 | `SelfUpdate(client, checkOnly)` | `lip self-update [--check]` with a client that you read from `Client` before the operation started. For any thread. |

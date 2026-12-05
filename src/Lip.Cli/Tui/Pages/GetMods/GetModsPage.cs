@@ -6,10 +6,14 @@ using Lip.Core.PublicApi;
 namespace Lip.Cli.Tui.Pages.GetMods;
 
 /// The Get mods page: the mods of the catalogue (protocol/lip-tui.md, "Catalogue") that have a
-/// build for a server. From top to bottom: the search, the order, the filters; the mods; and
-/// the details of the selected mod, at the right of the mods where the page is wide enough.
-/// Enter on a mod offers to install it, which asks for the version, to read its README and to
-/// open its page in the browser.
+/// build for a server, mixed with the projects of CurseForge whose content a server uses
+/// (protocol/lip-tui.md, "CurseForge"), ranked as CatalogPopularity does. From top to bottom:
+/// the search, the order, the filters; the mods; and the details of the selected mod, at the
+/// right of the mods where the page is wide enough. Enter on a mod offers to install it, which
+/// asks for the version, to read its README and to open its page in the browser.
+///
+/// CurseForge is read a page at a time, as the mods shown come near the end of what was read:
+/// the mods whose places the projects not read yet may change are not shown until they are.
 public sealed class GetModsPage : Page {
   /// The areas of the page that take the keys.
   private enum Area {
@@ -44,6 +48,10 @@ public sealed class GetModsPage : Page {
   // How long the selection rests on a mod before its file is read, in milliseconds.
   private const int Rest = 300;
 
+  // How many pages of CurseForge are read one after the other, at most, without the user
+  // doing anything: when the filters select few of its projects, more are not read for ever.
+  private const int MostReads = 10;
+
   private readonly CatalogFilters _filters = new();
   private readonly TextRow _search;
   private readonly ChoiceRow _sort;
@@ -61,6 +69,18 @@ public sealed class GetModsPage : Page {
   private string? _installedOf;
   private int _installedRead;
   private CatalogIndex? _catalog;
+  // What is read of CurseForge for the search and the order, null when it cannot be read;
+  // whether reading it failed; whether more of it may add mods; how many pages were read
+  // since the user last did something.
+  private CurseForgeFeed? _feed;
+  private bool _feedFailed;
+  private bool _more;
+  private int _reads;
+  // Since when the feed is that of the search and the order: a search that is being typed is
+  // not read.
+  private long _feedSince;
+  // How many rows of mods are shown.
+  private int _listRows = 1;
   // How many times the catalogue was read: what is read of an earlier one is dropped.
   private int _generation;
   private string? _error;
@@ -76,13 +96,19 @@ public sealed class GetModsPage : Page {
 
   public GetModsPage(AppContext context) : base(context) {
     _search = new TextRow(() => GetModsText.Search, "", () => GetModsText.SearchExample) {
-      Changed = () => SelectMods(keep: false),
+      Changed = () => {
+        _feedFailed = false;
+        SelectMods(keep: false);
+      },
     };
     _sort = new ChoiceRow(
         () => GetModsText.Sort,
         [.. Enum.GetValues<CatalogSort>().Select(
             sort => (Func<string>)(() => GetModsText.SortName(sort)))]) {
-      Changed = () => SelectMods(keep: true),
+      Changed = () => {
+        _feedFailed = false;
+        SelectMods(keep: true);
+      },
     };
     _form = new Form(_search, _sort, new FiltersRow(() => GetModsText.Filters, _filters));
     _list = new ListView<CatalogMod>(Row) { Empty = () => GetModsText.NoMatch };
@@ -117,7 +143,8 @@ public sealed class GetModsPage : Page {
     // The catalogue is asked for each time: Context.Catalog keeps what it read for ten
     // minutes, shared with whatever else shows the catalogue, and reads it again after that.
     Load();
-    if (_catalog is not null && _searchedIn != Context.Language) {
+    if (_catalog is not null && (_searchedIn != Context.Language || _feedFailed)) {
+      _feedFailed = false;
       SelectMods(keep: true);
     }
 
@@ -141,10 +168,15 @@ public sealed class GetModsPage : Page {
     }
   }
 
-  /// Reads the file of the selected mod once the selection rested on it for a moment.
+  /// Reads more of CurseForge when the mods shown come near the end of what was read, and the
+  /// file of the selected mod once the selection rested on it for a moment.
   public override void OnTick() {
-    if (Context.CurrentPage != PageId.GetMods || !_list.HasCurrent
-        || Environment.TickCount64 - _restedSince <= Rest) {
+    if (Context.CurrentPage != PageId.GetMods) {
+      return;
+    }
+
+    ReadMore();
+    if (!_list.HasCurrent || Environment.TickCount64 - _restedSince <= Rest) {
       return;
     }
 
@@ -181,7 +213,7 @@ public sealed class GetModsPage : Page {
           _files.Clear();
           _detailReads.Clear();
           _detailsFailed.Clear();
-          _filters.Build(index);
+          BuildFilters();
           SelectMods(keep: true);
         },
         ex => {
@@ -228,7 +260,6 @@ public sealed class GetModsPage : Page {
       return;
     }
 
-    ModCatalogClient catalog = Context.Catalog;
     int generation = _generation;
     void Read(CatalogDetail? detail) {
       if (generation != _generation) {
@@ -244,7 +275,59 @@ public sealed class GetModsPage : Page {
       }
     }
 
-    Context.Background(() => catalog.GetDetail(id), Read, _ => Read(null), anyWorkspace: true);
+    Context.Background(() => GetDetail(id), Read, _ => Read(null), anyWorkspace: true);
+  }
+
+  /// The file of a mod, from where the mod is listed.
+  private Task<CatalogDetail> GetDetail(string id, CancellationToken cancellationToken = default) =>
+      CurseForgeCatalogClient.IsProject(id)
+          ? Context.CurseForge.GetDetail(id, cancellationToken)
+          : Context.Catalog.GetDetail(id, cancellationToken);
+
+  /// What was read of CurseForge for the search and the order, when the filters may select a
+  /// project of it; null otherwise, and when it cannot be read.
+  private CurseForgeListing? Listing() =>
+      _feed is { } feed && !_feedFailed && _filters.ToFilter().MayMatch(CatalogSource.CurseForge)
+          ? feed.Listing
+          : null;
+
+  /// The values of the filters, from the catalogue and from what was read of CurseForge.
+  private void BuildFilters() {
+    if (_catalog is not null) {
+      _filters.Build(
+          _catalog, Context.CurseForge.Available && !_feedFailed ? _feed?.Listing.Mods ?? [] : null);
+    }
+  }
+
+  /// Reads the next page of CurseForge when the mods shown, and those of the next screen, come
+  /// near the end of what is shown, and more of CurseForge may add mods.
+  private void ReadMore() {
+    if (_feed is not { } feed || !_more || _feedFailed || feed.Reading || _reads >= MostReads
+        || Environment.TickCount64 - _feedSince <= Rest
+        || (_list.Items.Count > 0 && _list.Selected + (2 * _listRows) < _list.Items.Count)) {
+      return;
+    }
+
+    _reads++;
+    Context.Background(
+        async () => {
+          await feed.ReadNext();
+          return true;
+        },
+        _ => {
+          if (ReferenceEquals(feed, _feed)) {
+            BuildFilters();
+            SelectMods(keep: true);
+          }
+        },
+        _ => {
+          if (ReferenceEquals(feed, _feed)) {
+            _feedFailed = true;
+            BuildFilters();
+            SelectMods(keep: true);
+          }
+        },
+        anyWorkspace: true);
   }
 
   /// Carries out an action of the user that needs the file of a mod: at once when the file was
@@ -257,14 +340,13 @@ public sealed class GetModsPage : Page {
       return;
     }
 
-    ModCatalogClient catalog = Context.Catalog;
     string id = mod.Id;
     int generation = _generation;
     Context.RunOperation(
         mod.Name,
         async token => {
           try {
-            return new DetailRead(await catalog.GetDetail(id, token), null);
+            return new DetailRead(await GetDetail(id, token), null);
           }
           catch (OperationCanceledException) when (token.IsCancellationRequested) {
             return new DetailRead(null, null);
@@ -294,14 +376,27 @@ public sealed class GetModsPage : Page {
     }
 
     string? before = _list.HasCurrent ? _list.Current.Id : null;
+    CatalogSort sort = (CatalogSort)_sort.Selected;
+    CurseForgeFeed? feed = Context.CurseForge.Available
+        ? Context.CurseForge.Feed(_search.Value, sort)
+        : null;
+    if (!ReferenceEquals(feed, _feed)) {
+      _feed = feed;
+      _feedSince = Environment.TickCount64;
+      _reads = 0;
+      BuildFilters();
+    }
+
     // The search matches the names of the tags and of the license families as they are
     // shown in the language of the interface, as well as the English ones.
     _searchedIn = Context.Language;
-    _list.Items = CatalogQuery.Select(
-        _catalog, _search.Value, _filters.ToFilter(), (CatalogSort)_sort.Selected,
+    CatalogSelection selection = CatalogQuery.Select(
+        _catalog, Listing(), _search.Value, _filters.ToFilter(), sort,
         new CatalogNames(
             tag => ModDetailsText.Tag(tag, CatalogQuery.Label(tag)),
             family => GetModsText.LicenseFamily(family, family)));
+    _list.Items = selection.Mods;
+    _more = selection.More;
     if (!keep || before is null || !_list.Select(mod => mod.Id == before)) {
       _list.Selected = 0;
     }
@@ -315,6 +410,7 @@ public sealed class GetModsPage : Page {
   /// once the selection rests, again when it could not be read before.
   private void Rested() {
     _restedSince = Environment.TickCount64;
+    _reads = 0;
     _view.ScrollToStart();
     _detailsFailed.Clear();
   }
@@ -351,11 +447,15 @@ public sealed class GetModsPage : Page {
       details = new Rect(body.X, list.Bottom, body.Width, below);
     }
 
+    string reading = _feedFailed && Context.CurseForge.Available
+        ? $" · {GetModsText.CurseForgeFailed}"
+        : _feed is { Reading: true } ? $" · {GetModsText.ReadingMore}" : "";
     Rule(
-        screen, list, $"{GetModsText.Count(_list.Items.Count)} · {GetModsText.Installed}",
+        screen, list, $"{GetModsText.Count(_list.Items.Count)} · {GetModsText.Installed}{reading}",
         focused && _area == Area.List);
     // The last column is that of the marks of rows above and below.
     _rowWidth = Math.Max(1, list.Width - 1);
+    _listRows = Math.Max(1, list.Height - 1);
     _list.Draw(screen, list.Shrink(top: 1), focused && _area == Area.List);
 
     CatalogMod? mod = _list.HasCurrent ? _list.Current : null;
@@ -411,14 +511,16 @@ public sealed class GetModsPage : Page {
   /// A mod as a row of the list: a mark when it is installed, its name and its author, and at
   /// the right, each in a column of its own, its downloads, its stars and when it was updated.
   /// The downloads are left out when the catalogue does not count them or counts none, and
-  /// the stars when there are none; a narrow list has no day, and a narrower one no downloads.
+  /// the stars when there are none; a project of CurseForge, which has no stars, says CF in
+  /// their place. A narrow list has no day, and a narrower one no downloads.
   private StyledLine Row(CatalogMod mod) {
     bool dated = _rowWidth >= 48;
     bool counted = _rowWidth >= 36;
     string downloads = counted && mod.Downloads is > 0 and { } count
         ? "↓ " + Cells.Compact(count)
         : "";
-    string stars = mod.Stars > 0 ? "★ " + Cells.Compact(mod.Stars) : "";
+    bool curseForge = mod.Source == CatalogSource.CurseForge;
+    string stars = curseForge ? "CF" : mod.Stars > 0 ? "★ " + Cells.Compact(mod.Stars) : "";
     int room = Math.Max(4, _rowWidth - 2 - 8 - (counted ? 8 : 0) - (dated ? 12 : 0));
     string name = TextWidth.Fit(mod.Name, room);
     int rest = room - TextWidth.Of(name);
@@ -431,7 +533,7 @@ public sealed class GetModsPage : Page {
       line.Add(Cells.PadLeft(downloads, 8), Theme.Accent with { Bold = false });
     }
 
-    line.Add(Cells.PadLeft(stars, 8), Theme.Warning);
+    line.Add(Cells.PadLeft(stars, 8), curseForge ? Theme.Tag : Theme.Warning);
     return dated ? line.Add("  " + Cells.Date(mod.Updated)) : line;
   }
 
@@ -462,7 +564,10 @@ public sealed class GetModsPage : Page {
     if (key.Key == ConsoleKey.Enter) {
       if (_form.Focus == FiltersField) {
         Context.Show(new FilterDialog(
-            _filters, () => _list.Items.Count, () => SelectMods(keep: true)));
+            _filters, () => _list.Items.Count, () => {
+              _reads = 0;
+              SelectMods(keep: true);
+            }));
         return true;
       }
 

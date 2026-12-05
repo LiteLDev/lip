@@ -88,7 +88,7 @@ When the user cancels a workspace operation in the interface while it changes th
 
 The user may ask the interface to create the package file `lip.toml` ([lip.toml(5)]) of the selected workspace when it has none, and to edit it when it has one. `lip` reads a `lip.toml` that exists as a TOML file ([README, "Files"](README.md#files)), and the interface does not let the user edit one that is not a TOML file, or in which a key that [lip.toml(5), "Keys"](lip.toml.md#keys) describes holds a value of another type than the one it states.
 
-While the user edits it, `lip` may read, for each dependency: the catalogue ("Catalogue"); for `github.com/LiteLDev/bds`, the builds list ([lip-package(7), "The server"](lip-package.md#the-server)); for a package id of CurseForge, the API that [lip-package(7), "CurseForge"](lip-package.md#curseforge) reads; and, for any other package id that the catalogue does not list, the version tags of its repository ([lip-package(7), "Remote repositories"](lip-package.md#remote-repositories)). Before it writes `lip.toml`, it may read the versions of the game and of the loader as "New server" reads them. It reads them as a dry run does ([lip(1), "Dry run"](lip.md#dry-run)), and writes nothing that it reads from them to a file.
+While the user edits it, `lip` may read, for each dependency: the catalogue ("Catalogue"); for `github.com/LiteLDev/bds`, the builds list ([lip-package(7), "The server"](lip-package.md#the-server)); for a package id of CurseForge, the API that [lip-package(7), "CurseForge"](lip-package.md#curseforge) reads, as "CurseForge" does; and, for any other package id that the catalogue does not list, the version tags of its repository ([lip-package(7), "Remote repositories"](lip-package.md#remote-repositories)). Before it writes `lip.toml`, it may read the versions of the game and of the loader as "New server" reads them. It reads them as a dry run does ([lip(1), "Dry run"](lip.md#dry-run)), and writes nothing that it reads from them to a file.
 
 `lip` writes `lip.toml` only when the user saves it and then confirms, and writes it atomically ([README, "Files"](README.md#files)). What it writes is a TOML file whose value is that of the file it read, or an empty object when there was none, with `format` set to `4` and each key that lip.toml(5) describes set to the value the user gave it, or removed when the user removed it; every other key keeps its value. An optional string that the user leaves empty, and an empty string in `info.tags`, `urls`, `preserve`, `purge` or `hooks`, are not written. `lip` saves no `lip.toml` that is not a valid package file. When `lip.toml` changed after `lip` read it, `lip` writes it only when the user confirms once more. Which characters of the file read, such as its comments, the file written keeps is not defined here.
 
@@ -136,6 +136,17 @@ The **catalogue** is the set of JSON files below `https://levimc.org/api/v4/mods
 
 A file of the catalogue that cannot be read is not a failure of a command.
 
+### CurseForge
+
+Besides the catalogue, the interface may list projects of [CurseForge] that the user can install as packages of [lip-package(7), "CurseForge"](lip-package.md#curseforge), naming each by the package argument `curseforge.com/<id>`, `<id>` its `id`. `lip` reads the API of CurseForge as that section does, with the header `x-api-key` and following redirects, and sends these HTTPS GET requests:
+
+- `https://api.curseforge.com/v1/categories?gameId=78022&classesOnly=true`;
+- `https://api.curseforge.com/v1/mods/search?gameId=78022&sortField=<field>&sortOrder=desc&index=<index>&pageSize=50`, optionally followed by `&searchFilter=<search>`, `<search>` the search of the user percent-encoded, `<field>` 2, 3 or 11, and `<index>` 0, 50, 100 and so on, below 10000;
+- `https://api.curseforge.com/v1/mods/<id>/description`; and
+- the requests of [lip-package(7), "CurseForge"](lip-package.md#curseforge) for a source `curseforge.com/<id>`.
+
+A project that it lists is one of the classes whose `slug` in the first response is `addons`, `maps`, `worlds`, `texture-packs` or `scripts`, and has in its `latestFilesIndexes` a member whose `filename` ends with `.mcaddon`, `.mcpack` or `.mcworld`, compared ASCII case-insensitively. A build of `lip` without an API key sends none of these requests. `lip` sends them only while the interface runs, and writes nothing that it reads from them to a file. A response that cannot be obtained is not a failure of a command.
+
 ## EXIT STATUS
 
 `lip` exits with code 0 when the user quits the interface, whatever the commands carried out in it did, and whatever code the servers exited with.
@@ -156,3 +167,4 @@ A file of the catalogue that cannot be read is not a failure of a command.
 [lip.toml(5)]: lip.toml.md
 [config.toml(5)]: config.toml.md
 [JSON]: https://www.rfc-editor.org/info/rfc8259
+[CurseForge]: https://www.curseforge.com/minecraft-bedrock

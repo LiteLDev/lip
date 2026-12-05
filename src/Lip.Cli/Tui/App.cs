@@ -30,6 +30,9 @@ public sealed class AppOptions {
   /// Reads the catalogue (protocol/lip-tui.md, "Catalogue").
   public required ModCatalogClient Catalog { get; init; }
 
+  /// Reads CurseForge for the Marketplace (protocol/lip-tui.md, "CurseForge").
+  public CurseForgeCatalogClient CurseForge { get; init; } = new();
+
   /// The version of lip.
   public required string Version { get; init; }
 
