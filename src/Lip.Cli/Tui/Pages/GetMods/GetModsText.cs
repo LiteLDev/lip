@@ -31,6 +31,14 @@ public static class GetModsText {
 
   public static string Installed => L.T("✓ Installed", "✓ 已安装", "✓ 已安裝");
   public static string NoMatch => L.T("No mods match.", "没有匹配的模组。", "沒有符合的模組。");
+
+  /// What the title of the mods says while more of CurseForge is read.
+  public static string ReadingMore =>
+      L.T("Reading CurseForge…", "正在读取 CurseForge…", "正在讀取 CurseForge…");
+
+  /// What the title of the mods says when CurseForge could not be read.
+  public static string CurseForgeFailed =>
+      L.T("CurseForge unavailable", "CurseForge 不可用", "CurseForge 無法使用");
   public static string Unavailable =>
       L.T("Cannot read the catalogue.", "无法读取模组目录。", "無法讀取模組目錄。");
   public static Hint HintRetry => new("Enter", CommonText.Retry);
@@ -43,6 +51,7 @@ public static class GetModsText {
   public static string ClearFilters => L.T("Clear filters", "清除筛选", "清除篩選");
 
   public static string Section(FilterSection section) => section switch {
+    FilterSection.Source => ModDetailsText.Source,
     FilterSection.GameVersion => L.T("Game version", "游戏版本", "遊戲版本"),
     FilterSection.Tags => ModDetailsText.Tags,
     FilterSection.License => ModDetailsText.License,

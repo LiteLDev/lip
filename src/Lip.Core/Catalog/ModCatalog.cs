@@ -28,12 +28,28 @@ public sealed record CatalogMod(
   /// the same as never.
   public long? Downloads { get; init; }
 
-  /// How popular the mod is among the mods of the catalogue, as levimc.org/mods orders them
-  /// (CatalogPopularity); 0 for a mod that was not read from index.json.
+  /// Where the mod is listed.
+  public CatalogSource Source { get; init; } = CatalogSource.LeviMC;
+
+  /// Where the mod ranks among the mods of its source by how popular it is, from 0 (the most
+  /// popular) to below 1 (CatalogPopularity).
+  public double RankPercentile { get; init; }
+
+  /// How popular the mod is: 1 for the first of the ranking of CatalogPopularity, down
+  /// towards 0 for the last; 0 for a mod that was not ranked.
   public double Popularity { get; init; }
 
   /// Whether the latest version of the mod has an entry for the side.
   public bool RunsOn(string side) => Sides.Contains(side, StringComparer.OrdinalIgnoreCase);
+}
+
+/// Where the mods of the Marketplace are listed.
+public enum CatalogSource {
+  /// The catalogue (protocol/lip-tui.md, "Catalogue").
+  LeviMC,
+
+  /// CurseForge (protocol/lip-tui.md, "CurseForge").
+  CurseForge,
 }
 
 /// One entry of a variant of a version of a mod: what the variant is built for, and the
@@ -240,9 +256,7 @@ public sealed class ModCatalogClient(
       }
     }
 
-    IReadOnlyList<double> popularity = CatalogPopularity.Scores(mods);
-    return new CatalogIndex(
-        [.. mods.Select((mod, i) => mod with { Popularity = popularity[i] })]);
+    return new CatalogIndex(CatalogPopularity.Ranked(mods));
   }
 
   /// Which versions of the game have a version of LeviLamina, as the file of LeviLamina in the
@@ -428,12 +442,12 @@ public sealed class ModCatalogClient(
   }
 }
 
-/// How the mods of the catalogue are ordered: the orders of levimc.org/mods, in its order.
+/// How the mods of the Marketplace are ordered: the orders of levimc.org/mods, in its order.
 public enum CatalogSort {
-  /// The order of index.json; with a search, the best match first.
+  /// The best match of the search first, then the most popular (CatalogPopularity).
   Relevance,
 
-  /// The most popular first (CatalogPopularity), then the most stars, then the last updated.
+  /// The most popular first (CatalogPopularity).
   Popularity,
 
   /// The last updated first, then the most popular.
@@ -443,47 +457,103 @@ public enum CatalogSort {
   Newest,
 }
 
-/// How popular the mods of the catalogue are, as levimc.org/mods computes it from index.json.
+/// How popular the mods of the Marketplace are.
+///
+/// Each mod has a rank percentile among the mods of its source, from 0 for the most popular:
+/// a mod of the catalogue is ranked by its stars and by its downloads (a mod whose downloads
+/// the catalogue does not count has none), each rank being how many mods have more, and takes
+/// the lower of the two ranks, over the number of mods; a project of CurseForge takes its
+/// position in the order of popularity of CurseForge, over the number of projects in that
+/// order. The mods are ordered by their rank percentiles, a mod of the catalogue before a
+/// project of CurseForge of the same, then by their ids in lower case; then every project of
+/// CurseForge moves CurseForgeShift places back past the mods of the catalogue after it. The
+/// popularity of the mod at position p of that ranking of n mods is 1 - p / n.
 public static class CatalogPopularity {
-  /// The mean and the population standard deviation of ln(1 + value) over values.
-  private sealed class Fit {
-    private readonly double _mean;
-    private readonly double _deviation;
+  /// How many places a project of CurseForge moves back in the ranking.
+  public const int CurseForgeShift = 10;
 
-    public Fit(IReadOnlyCollection<long> values) {
-      if (values.Count == 0) {
-        return;
-      }
+  /// A mod to rank: its rank percentile, its source, and its id.
+  public readonly record struct Entry(double Percentile, CatalogSource Source, string Id);
 
-      double mean = values.Average(value => Math.Log(1 + value));
-      _mean = mean;
-      _deviation = Math.Sqrt(
-          values.Sum(value => Math.Pow(Math.Log(1 + value) - mean, 2)) / values.Count);
-    }
+  /// The ranking of entries: the popularity of each, in their order, and whether its place is
+  /// known, which it is unless a project of CurseForge that is not read yet may come before it.
+  public sealed record Ranking(IReadOnlyList<double> Popularity, IReadOnlyList<bool> Known);
 
-    /// How many deviations ln(1 + value) is above the mean; 0 when the values do not differ.
-    public double Z(long value) =>
-        _deviation > 0 ? (Math.Log(1 + value) - _mean) / _deviation : 0;
+  /// The rank percentile of each of the mods of the catalogue among them, in their order.
+  public static IReadOnlyList<double> Percentiles(IReadOnlyList<CatalogMod> mods) {
+    long[] stars = [.. mods.Select(mod => (long)mod.Stars).OrderDescending()];
+    long[] downloads = [.. mods.Select(mod => mod.Downloads ?? 0).OrderDescending()];
+    return [
+      .. mods.Select(mod => (double)Math.Max(
+          Above(stars, mod.Stars), Above(downloads, mod.Downloads ?? 0)) / mods.Count),
+    ];
   }
 
-  /// The popularity of each of the mods, in their order. With z(x) = (ln(1 + x) - mean) / sd,
-  /// where the mean and the population standard deviation are those of ln(1 + x) over the
-  /// mods (z is 0 when sd is 0): the mean of z of the stars, fitted on the stars of every mod,
-  /// and z of the downloads, fitted on the downloads of the mods that have a count; a mod
-  /// without a count of downloads takes z of its stars for both. Rounded to three decimals.
-  public static IReadOnlyList<double> Scores(IReadOnlyList<CatalogMod> mods) {
-    Fit stars = new([.. mods.Select(mod => (long)mod.Stars)]);
-    Fit downloads = new([
-      .. mods.Where(mod => mod.Downloads is not null).Select(mod => mod.Downloads!.Value),
-    ]);
+  /// The mods of the catalogue, in their order, with their rank percentiles and their
+  /// popularity among them.
+  public static IReadOnlyList<CatalogMod> Ranked(IReadOnlyList<CatalogMod> mods) {
+    IReadOnlyList<double> percentiles = Percentiles(mods);
+    Ranking ranking = Rank([
+      .. mods.Select((mod, i) => new Entry(percentiles[i], CatalogSource.LeviMC, mod.Id)),
+    ], next: null);
     return [
-      .. mods.Select(mod => {
-        double ofStars = stars.Z(mod.Stars);
-        double ofDownloads = mod.Downloads is { } count ? downloads.Z(count) : ofStars;
-        // Half up, as levimc.org/mods rounds.
-        return Math.Floor(((ofStars + ofDownloads) / 2 * 1000) + 0.5) / 1000;
+      .. mods.Select((mod, i) => mod with {
+        RankPercentile = percentiles[i], Popularity = ranking.Popularity[i],
       }),
     ];
+  }
+
+  /// Ranks entries. next is the rank percentile of the first project of CurseForge that is not
+  /// read yet, null when every one was: such a project ranks after every entry whose rank
+  /// percentile is lower, and after every mod of the catalogue whose rank percentile is the
+  /// same.
+  public static Ranking Rank(IReadOnlyList<Entry> entries, double? next) {
+    int[] sorted = [
+      .. Enumerable.Range(0, entries.Count)
+          .OrderBy(i => entries[i].Percentile)
+          .ThenBy(i => entries[i].Source == CatalogSource.CurseForge ? 1 : 0)
+          .ThenBy(i => entries[i].Id.ToLowerInvariant(), StringComparer.Ordinal),
+    ];
+
+    // The places before which no project that is not read yet comes.
+    int before = next is { } frontier
+        ? sorted.Count(i => entries[i].Percentile < frontier
+            || (entries[i].Source == CatalogSource.LeviMC && entries[i].Percentile == frontier))
+        : int.MaxValue;
+
+    // A project of CurseForge at place k goes after the mods of the catalogue up to place
+    // k + CurseForgeShift; the projects keep their order. A project that is not read yet would
+    // be at a place of at least before, so it moves past none of the places below before.
+    (int Index, double Key)[] keyed = [
+      .. sorted.Select((index, place) => (index, entries[index].Source == CatalogSource.CurseForge
+              ? place + CurseForgeShift + 0.5
+              : place))
+          .OrderBy(entry => entry.Item2),
+    ];
+    double[] popularity = new double[entries.Count];
+    bool[] known = new bool[entries.Count];
+    for (int position = 0; position < keyed.Length; position++) {
+      popularity[keyed[position].Index] = 1 - ((double)position / keyed.Length);
+      known[keyed[position].Index] = keyed[position].Key < before;
+    }
+
+    return new Ranking(popularity, known);
+  }
+
+  /// How many of values, ordered from the highest, are higher than value.
+  private static int Above(long[] values, long value) {
+    int low = 0;
+    int high = values.Length;
+    while (low < high) {
+      int middle = (low + high) / 2;
+      if (values[middle] > value) {
+        low = middle + 1;
+      } else {
+        high = middle;
+      }
+    }
+
+    return low;
   }
 }
 
@@ -642,9 +712,25 @@ public sealed record CatalogFilter(
   /// The ids of the packages that the latest version of a mod must not depend on.
   public IReadOnlyCollection<string> ExcludeDependencies { get; init; } = [];
 
+  /// The sources a mod must be of one of, when any.
+  public IReadOnlyCollection<CatalogSource> Sources { get; init; } = [];
+
   public static CatalogFilter For(string? side) => new(side, [], [], []);
 
+  /// Whether a mod of a source may match: not when it is of no source the filter selects, and
+  /// not for a project of CurseForge, which has no license and whose dependencies the
+  /// Marketplace does not list, when a license or a dependency must be.
+  public bool MayMatch(CatalogSource source) =>
+      (Sources.Count == 0 || Sources.Contains(source))
+      && (source == CatalogSource.LeviMC
+          || ((Licenses.Count == 0 || Licenses.Contains("none"))
+              && IncludeDependencies.Count == 0));
+
   public bool Matches(CatalogMod mod) {
+    if (Sources.Count > 0 && !Sources.Contains(mod.Source)) {
+      return false;
+    }
+
     if (Side is not null && !mod.RunsOn(Side)) {
       return false;
     }
@@ -673,6 +759,10 @@ public sealed record CatalogFilter(
     return IncludeTags.All(tags.Contains) && !ExcludeTags.Any(tags.Contains);
   }
 }
+
+/// What the Marketplace shows: the mods, in order, and whether reading more of CurseForge may
+/// add mods to them.
+public sealed record CatalogSelection(IReadOnlyList<CatalogMod> Mods, bool More);
 
 /// A tag that groups other tags, as levimc.org/mods lists them first.
 public sealed record FeaturedTag(string Id, string Label, IReadOnlyList<string> Aliases);
@@ -816,51 +906,103 @@ public static class CatalogQuery {
     return family;
   }
 
-  /// The mods that the filter selects and that match every word of the search, ordered by sort.
-  /// names gives the names of the tags and of the license families as the user sees them, when
-  /// that is not in English: a word matches those too.
+  /// The mods of the catalogue that the filter selects and that match every word of the
+  /// search, ordered by sort. names gives the names of the tags and of the license families
+  /// as the user sees them, when that is not in English: a word matches those too.
   public static IReadOnlyList<CatalogMod> Select(
       CatalogIndex index,
+      string search,
+      CatalogFilter filter,
+      CatalogSort sort,
+      CatalogNames? names = null) =>
+      Select(index, null, search, filter, sort, names).Mods;
+
+  /// The mods of the Marketplace that the filter selects, ordered by sort: those of the
+  /// catalogue that match every word of the search, and the projects of CurseForge that were
+  /// read for it (CurseForgeListing), which CurseForge matched to the search. While projects
+  /// of CurseForge are not read yet, only the mods whose places they cannot change are given.
+  ///
+  /// The mods are ranked (CatalogPopularity) among those that match the search, before the
+  /// filter selects some. Ordered by updates or creation, only the mods of the catalogue are,
+  /// and the projects of CurseForge are the least popular.
+  public static CatalogSelection Select(
+      CatalogIndex index,
+      CurseForgeListing? curseForge,
       string search,
       CatalogFilter filter,
       CatalogSort sort,
       CatalogNames? names = null) {
     string[] words = search.Split(
         [' ', ',', '，', '、', '\t'], StringSplitOptions.RemoveEmptyEntries);
-    List<(CatalogMod Mod, int Score, int Order)> matches = [];
-    for (int order = 0; order < index.Mods.Count; order++) {
-      CatalogMod mod = index.Mods[order];
-      if (!filter.Matches(mod)) {
-        continue;
-      }
-
+    string phrase = search.Trim();
+    List<(CatalogMod Mod, int Score)> found = [];
+    foreach (CatalogMod mod in index.Mods) {
       int score = 0;
       bool all = true;
       foreach (string word in words) {
-        int quality = Match(mod, word, search.Trim(), names);
+        int quality = Match(mod, word, phrase, names);
         all &= quality > 0;
         score += quality;
       }
 
       if (all) {
-        matches.Add((mod, score, order));
+        found.Add((mod, score));
       }
     }
 
-    // The orders of levimc.org/mods; what they leave equal is ordered by the id in lower case.
-    IOrderedEnumerable<(CatalogMod Mod, int Score, int Order)> ordered = sort switch {
-      CatalogSort.Popularity => matches.OrderByDescending(m => m.Mod.Popularity)
-          .ThenByDescending(m => m.Mod.Stars).ThenByDescending(m => m.Mod.Updated),
+    int catalogue = found.Count;
+    IReadOnlyList<double> percentiles =
+        CatalogPopularity.Percentiles([.. found.Select(f => f.Mod)]);
+    for (int i = 0; i < catalogue; i++) {
+      found[i] = (found[i].Mod with { RankPercentile = percentiles[i] }, found[i].Score);
+    }
+
+    // CurseForge matched its projects to the search already; what it matches is not what lip
+    // does, so the words only order them.
+    foreach (CatalogMod mod in curseForge?.Mods ?? []) {
+      found.Add((mod, words.Sum(word => Match(mod, word, phrase, names))));
+    }
+
+    bool byDate = sort is CatalogSort.Updated or CatalogSort.Newest;
+    int ranked = byDate ? catalogue : found.Count;
+    CatalogPopularity.Ranking ranking = CatalogPopularity.Rank(
+        [
+          .. found.Take(ranked).Select(f => new CatalogPopularity.Entry(
+              f.Mod.RankPercentile, f.Mod.Source, f.Mod.Id)),
+        ],
+        byDate || curseForge is not { Exhausted: false } ? null : curseForge.Next);
+
+    DateTimeOffset? DateOf(CatalogMod mod) =>
+        sort == CatalogSort.Newest ? mod.Created : mod.Updated;
+
+    List<(CatalogMod Mod, int Score)> matches = [];
+    for (int i = 0; i < found.Count; i++) {
+      CatalogMod mod = i < ranked ? found[i].Mod with { Popularity = ranking.Popularity[i] }
+          : found[i].Mod with { Popularity = 0 };
+      // A mod is shown once no project that is not read yet can come before it.
+      bool known = !byDate ? ranking.Known[i]
+          : curseForge is not { Exhausted: false } listing || mod.Source == CatalogSource.CurseForge
+              || (DateOf(mod) is { } date && listing.Last is { } last && date > last);
+      if (known && filter.Matches(mod)) {
+        matches.Add((mod, found[i].Score));
+      }
+    }
+
+    // What the orders leave equal is ordered by the id in lower case.
+    IOrderedEnumerable<(CatalogMod Mod, int Score)> ordered = sort switch {
+      CatalogSort.Popularity => matches.OrderByDescending(m => m.Mod.Popularity),
       CatalogSort.Updated => matches.OrderByDescending(m => m.Mod.Updated)
           .ThenByDescending(m => m.Mod.Popularity),
       CatalogSort.Newest => matches.OrderByDescending(m => m.Mod.Created)
           .ThenByDescending(m => m.Mod.Popularity),
-      _ => matches.OrderByDescending(m => m.Score).ThenBy(m => m.Order),
+      _ => matches.OrderByDescending(m => m.Score).ThenByDescending(m => m.Mod.Popularity),
     };
-    return [
-      .. ordered.ThenBy(m => m.Mod.Id.ToLowerInvariant(), StringComparer.Ordinal)
-          .Select(m => m.Mod),
-    ];
+    return new CatalogSelection(
+        [
+          .. ordered.ThenBy(m => m.Mod.Id.ToLowerInvariant(), StringComparer.Ordinal)
+              .Select(m => m.Mod),
+        ],
+        curseForge is { Exhausted: false });
   }
 
   /// How well a mod matches a word of the search, which is phrase as a whole: its name before

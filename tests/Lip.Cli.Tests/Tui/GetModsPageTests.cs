@@ -26,7 +26,7 @@ public sealed class GetModsPageTests {
             "id": "github.com/acme/Alpha", "name": "Alpha", "owner": "acme",
             "description": "An economy core", "tags": ["type:mod", "money"],
             "side": ["server"], "platform": ["win-x64"], "gameVersions": ["1.26.60"],
-            "deps": {"github.com/LiteLDev/LeviLamina": "26.60.*"}, "stars": 7, "license": "MIT",
+            "deps": {"github.com/LiteLDev/LeviLamina": "26.60.*"}, "stars": 120, "license": "MIT",
             "downloads": 55912,
             "updated": "2026-11-01T00:00:00Z", "created": "2025-01-01T00:00:00Z",
             "url": "https://levimc.org/mods/github.com/acme/Alpha/", "requiredBy": 2
@@ -157,7 +157,8 @@ public sealed class GetModsPageTests {
       int height = 36,
       Func<string, string>? catalog = null,
       MockFileSystem? fs = null,
-      Mock<IArchiveProvider>? archives = null) {
+      Mock<IArchiveProvider>? archives = null,
+      Func<string, string?>? curseForge = null) {
     // A workspace with a game and a LeviLamina, unless the test has its own.
     fs ??= Workspace();
     return TuiHarness.Start(new TuiHarnessOptions {
@@ -166,6 +167,7 @@ public sealed class GetModsPageTests {
       Height = height,
       FileSystem = fs,
       Catalog = catalog ?? Catalog,
+      CurseForge = curseForge,
       // A client whose archives are those of the test: nothing is read from the network.
       CreateClient = archives is null ? null : (interaction, hookOutput, root) => new LipClient(
           fs, interaction, new CacheService(fs, interaction), new ConfigService(fs, interaction),
@@ -205,7 +207,7 @@ public sealed class GetModsPageTests {
     Assert.DoesNotContain("Shaders", tui.Screen);
     Assert.Contains("2 mods · ✓ Installed", tui.Screen);
     // Its downloads, its stars and the day; Beta has no count of downloads.
-    Assert.Contains("↓ 55.9k     ★ 7  2026-11-01", tui.Screen);
+    Assert.Contains("↓ 55.9k   ★ 120  2026-11-01", tui.Screen);
     Assert.Contains("★ 40  2026-10-01", tui.Screen);
     Assert.DoesNotContain("↓", tui.Screen.Split('\n')[RowOf(tui, "Beta · acme")]);
 
@@ -448,12 +450,12 @@ public sealed class GetModsPageTests {
     // The order is the second control from the mods.
     tui.Press(ConsoleKey.UpArrow, 2);
     await tui.WaitFor("←→ Change");
-    tui.Press(ConsoleKey.RightArrow);
+    tui.Press(ConsoleKey.RightArrow, 3);
 
-    await tui.WaitFor("‹ Popularity ›");
+    await tui.WaitFor("‹ Newest ›");
     Assert.True(RowOf(tui, "Beta · acme") < RowOf(tui, "Alpha · acme"));
 
-    tui.Press(ConsoleKey.LeftArrow);
+    tui.Press(ConsoleKey.LeftArrow, 3);
     await tui.WaitFor("‹ Relevance ›");
     Assert.True(RowOf(tui, "Alpha · acme") < RowOf(tui, "Beta · acme"));
   }
@@ -839,13 +841,122 @@ public sealed class GetModsPageTests {
     }
   }
 
-  // Three mods whose four orders all differ: Zeta has many downloads and no star, Eta many
-  // stars and no count of downloads, Theta a few stars and no download.
+  /// The API of CurseForge: two installable projects of the addons, ordered by popularity, and
+  /// the files of the first.
+  private static string? CurseForgeApi(string url) => url switch {
+    "https://api.curseforge.com/v1/categories?gameId=78022&classesOnly=true" =>
+        """{"data": [{"id": 1, "slug": "addons", "isClass": true}]}""",
+    "https://api.curseforge.com/v1/mods/search?gameId=78022&sortField=2&sortOrder=desc&index=0&pageSize=50" => """
+        {"data": [
+          {"id": 11, "name": "Gamma", "summary": "A magic addon", "classId": 1,
+           "downloadCount": 2000, "authors": [{"name": "cf"}],
+           "latestFilesIndexes": [{"filename": "g.mcaddon", "gameVersion": "26.60"}]},
+          {"id": 12, "name": "Delta", "summary": "A world", "classId": 1,
+           "downloadCount": 900, "authors": [{"name": "cf"}],
+           "latestFilesIndexes": [{"filename": "d.mcworld", "gameVersion": "26.60"}]}
+        ], "pagination": {"totalCount": 2}}
+        """,
+    "https://api.curseforge.com/v1/mods/11" =>
+        """{"data": {"id": 11, "gameId": 78022, "name": "Gamma"}}""",
+    "https://api.curseforge.com/v1/mods/11/files?index=0&pageSize=50" => """
+        {"data": [{"id": 110, "isAvailable": true, "fileName": "g.mcaddon", "releaseType": 1,
+          "downloadUrl": "https://edge.forgecdn.net/files/110/g.mcaddon",
+          "gameVersions": ["26.60"]}]}
+        """,
+    "https://api.curseforge.com/v1/mods/11/description" => """{"data": "<p>Gamma!</p>"}""",
+    _ => null,
+  };
+
+  [Fact]
+  public async Task CurseForge_IsMixedIn_AfterTheModsOfTheCatalogue_AndFilteredBySource() {
+    using TuiHarness tui = Start(curseForge: CurseForgeApi);
+    await tui.GoTo(PageId.GetMods);
+
+    // Alpha ranks first among the mods of the catalogue, and Gamma first of CurseForge; each
+    // project goes 10 places back, past every mod of the catalogue here.
+    await tui.WaitFor("Delta · cf");
+    Assert.Contains("4 mods", tui.Screen);
+    int alpha = RowOf(tui, "Alpha · acme");
+    int beta = RowOf(tui, "Beta · acme");
+    int gamma = RowOf(tui, "Gamma · cf");
+    int delta = RowOf(tui, "Delta · cf");
+    Assert.True(alpha < beta && beta < gamma && gamma < delta);
+    Assert.Contains("CF", tui.Screen.Split('\n')[gamma]);
+
+    // The filters offer the sources, first: the panel opens on them.
+    tui.Press(ConsoleKey.UpArrow);
+    tui.Press(ConsoleKey.Enter);
+    await tui.WaitFor(GetModsText.ClearFilters);
+    tui.Press(ConsoleKey.Enter);
+    await tui.WaitFor("[ ] CurseForge");
+    tui.Press(ConsoleKey.DownArrow, 2);
+    tui.Press(ConsoleKey.Spacebar);
+    await tui.WaitFor("[+] CurseForge");
+    await tui.WaitFor("2 mods");
+    tui.Press(ConsoleKey.Escape);
+    await tui.WaitUntilGone(GetModsText.ClearFilters);
+    Assert.DoesNotContain("Alpha · acme", tui.Screen);
+
+    // The details of a project of CurseForge say where it is listed, and its latest version.
+    await tui.WaitFor("CurseForge");
+    await tui.WaitFor("110.0.0");
+  }
+
+  [Fact]
+  public async Task CurseForge_IsReadAPageAtATime_WhileTheModsShownComeNearItsEnd() {
+    List<string> searches = [];
+    static string Page(int index) => new System.Text.Json.Nodes.JsonObject {
+      ["data"] = new System.Text.Json.Nodes.JsonArray([
+        .. Enumerable.Range(index + 1, 50).Select(id => (System.Text.Json.Nodes.JsonNode)
+            System.Text.Json.Nodes.JsonNode.Parse($$"""
+                {"id": {{id}}, "name": "P{{id}}", "classId": 1, "authors": [{"name": "cf"}],
+                 "latestFilesIndexes": [{"filename": "p.mcaddon"}]}
+                """)!),
+      ]),
+      ["pagination"] = new System.Text.Json.Nodes.JsonObject { ["totalCount"] = 100 },
+    }.ToJsonString();
+    using TuiHarness tui = Start(curseForge: url => {
+      if (url.Contains("/mods/search", StringComparison.Ordinal)) {
+        lock (searches) {
+          searches.Add(url);
+        }
+
+        return url.Contains("&index=0&", StringComparison.Ordinal) ? Page(0)
+            : url.Contains("&index=50&", StringComparison.Ordinal) ? Page(50)
+            : null;
+      }
+
+      return CurseForgeApi(url);
+    });
+    await tui.GoTo(PageId.GetMods);
+
+    // What the first page leaves unknown is near the top: the second one is read at once.
+    await tui.WaitFor("102 mods");
+    lock (searches) {
+      Assert.Equal(2, searches.Count);
+      Assert.Contains("&index=50&pageSize=50", searches[1], StringComparison.Ordinal);
+    }
+  }
+
+  [Fact]
+  public async Task CurseForge_ThatCannotBeRead_LeavesTheCatalogue() {
+    using TuiHarness tui = Start(curseForge: _ => null);
+    await tui.GoTo(PageId.GetMods);
+
+    await tui.WaitFor("CurseForge unavailable");
+    Assert.Contains("Alpha · acme", tui.Screen);
+    Assert.Contains("2 mods", tui.Screen);
+  }
+
+  // Three mods: Zeta has many downloads and no star, Eta many stars and no count of
+  // downloads, Theta a few stars and no download. Eta and Theta rank second by one count, Zeta
+  // last by stars, so without a search Eta and Theta come first; Zeta was updated last, and
+  // Theta created last.
   private const string OrderedIndex = """
       { "mods": [
         { "id": "github.com/acme/Zeta", "name": "Zeta", "owner": "acme", "side": ["server"],
           "stars": 0, "downloads": 1500000,
-          "updated": "2026-01-01T00:00:00Z", "created": "2024-01-01T00:00:00Z" },
+          "updated": "2026-04-01T00:00:00Z", "created": "2024-01-01T00:00:00Z" },
         { "id": "github.com/acme/Eta", "name": "Eta", "owner": "acme", "side": ["server"],
           "stars": 1200,
           "updated": "2026-03-01T00:00:00Z", "created": "2023-01-01T00:00:00Z" },
@@ -872,7 +983,7 @@ public sealed class GetModsPageTests {
     await tui.GoTo(PageId.GetMods);
     await tui.WaitFor($"‹ {relevance} ›");
     await tui.WaitFor("Theta · acme");
-    Assert.Equal("Zeta,Eta,Theta", Order(tui));
+    Assert.Equal("Eta,Theta,Zeta", Order(tui));
 
     // Downloads and stars are short counts in columns of their own; what is unknown or
     // none is left out, and the days stay in one column.
@@ -880,7 +991,7 @@ public sealed class GetModsPageTests {
     string zeta = rows[RowOf(tui, "Zeta · ")];
     string eta = rows[RowOf(tui, "Eta · ")];
     string theta = rows[RowOf(tui, "Theta · ")];
-    Assert.Contains("↓ 1.5M          2026-01-01", zeta);
+    Assert.Contains("↓ 1.5M          2026-04-01", zeta);
     Assert.DoesNotContain("★", zeta);
     Assert.Contains("★ 1.2k  2026-03-01", eta);
     Assert.DoesNotContain("↓", eta);
@@ -888,8 +999,8 @@ public sealed class GetModsPageTests {
     Assert.DoesNotContain("↓", theta);
     static int Column(string row, string text) =>
         TextWidth.Of(row[..row.IndexOf(text, StringComparison.Ordinal)]);
-    Assert.Equal(Column(zeta, "2026-01-01"), Column(eta, "2026-03-01"));
-    Assert.Equal(Column(zeta, "2026-01-01"), Column(theta, "2026-02-01"));
+    Assert.Equal(Column(zeta, "2026-04-01"), Column(eta, "2026-03-01"));
+    Assert.Equal(Column(zeta, "2026-04-01"), Column(theta, "2026-02-01"));
     tui.Snapshot("getmods-counts");
 
     // → on the order goes through the four of them.
@@ -897,16 +1008,16 @@ public sealed class GetModsPageTests {
     await tui.WaitFor(CommonText.HintChange.Text);
     tui.Press(ConsoleKey.RightArrow);
     await tui.WaitFor($"‹ {popularity} ›");
-    Assert.Equal("Eta,Zeta,Theta", Order(tui));
+    Assert.Equal("Eta,Theta,Zeta", Order(tui));
     tui.Press(ConsoleKey.RightArrow);
     await tui.WaitFor($"‹ {updated} ›");
-    Assert.Equal("Eta,Theta,Zeta", Order(tui));
+    Assert.Equal("Zeta,Eta,Theta", Order(tui));
     tui.Press(ConsoleKey.RightArrow);
     await tui.WaitFor($"‹ {newest} ›");
     Assert.Equal("Theta,Zeta,Eta", Order(tui));
     tui.Press(ConsoleKey.RightArrow);
     await tui.WaitFor($"‹ {relevance} ›");
-    Assert.Equal("Zeta,Eta,Theta", Order(tui));
+    Assert.Equal("Eta,Theta,Zeta", Order(tui));
   }
 
   [Theory]

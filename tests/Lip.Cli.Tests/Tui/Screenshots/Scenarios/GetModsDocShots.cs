@@ -183,8 +183,8 @@ public sealed class GetModsDocShots(ShotRun run) {
         Note.Callout(
             1, At.Text("LegacyRemoteCall"),
             shot.T(
-                "61 stars, but 171k downloads: above PLand", "星标只有 61，但下载量 17.1 万：排在 PLand 前面",
-                "星號只有 61，但下載次數 17.1 萬：排在 PLand 前面"),
+                "171k downloads, but 61 stars: below PLand", "下载量 17.1 万，但星标只有 61：排在 PLand 后面",
+                "下載次數 17.1 萬，但星號只有 61：排在 PLand 後面"),
             Side.Right),
         Note.Keys("←", "→"));
   }
@@ -422,6 +422,11 @@ public sealed class GetModsDocShots(ShotRun run) {
     await tui.GoTo(PageId.GetMods);
     await tui.WaitFor("ChatBridge · steve-builds");
 
+    // ChatBridge is not the most popular: the search finds it.
+    tui.Press(ConsoleKey.UpArrow, 3);
+    tui.Type("ChatBridge");
+    tui.Press(ConsoleKey.Enter);
+    await tui.WaitFor(GetModsText.Count(1));
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor(GetModsText.Install);
     tui.Press(ConsoleKey.Enter);

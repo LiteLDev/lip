@@ -5,6 +5,7 @@ namespace Lip.Cli.Tui.Pages.GetMods;
 
 /// The sections of the filters, in the order they are shown.
 public enum FilterSection {
+  Source,
   GameVersion,
   Tags,
   License,
@@ -19,8 +20,8 @@ public enum FilterState {
   Excluded,
 }
 
-/// A value that mods are filtered by: a game version, a tag, a license family or a dependency,
-/// with the number of mods for a server that have it.
+/// A value that mods are filtered by: a source, a game version, a tag, a license family or a
+/// dependency, with the number of mods for a server that have it.
 public sealed record FilterValue(FilterSection Section, string Key, string Label, int Count);
 
 /// The filters of the Get mods page: what the mods of the catalogue can be filtered by, and
@@ -28,6 +29,10 @@ public sealed record FilterValue(FilterSection Section, string Key, string Label
 /// server, the only side lip manages (protocol/lip.md, "Environment").
 public sealed class CatalogFilters {
   private const string Side = "server";
+
+  /// The keys of the values of the sources.
+  public const string LeviMCKey = "levimc";
+  public const string CurseForgeKey = "curseforge";
 
   private readonly Dictionary<FilterSection, HashSet<string>> _included = [];
   private readonly Dictionary<FilterSection, HashSet<string>> _excluded = [];
@@ -96,22 +101,32 @@ public sealed class CatalogFilters {
       new(
           Side, _included[FilterSection.Tags], _excluded[FilterSection.Tags],
           _included[FilterSection.GameVersion]) {
+        Sources = [
+          .. _included[FilterSection.Source].Select(
+              key => key == CurseForgeKey ? CatalogSource.CurseForge : CatalogSource.LeviMC),
+        ],
         Licenses = _included[FilterSection.License],
         IncludeDependencies = _included[FilterSection.Dependency],
         ExcludeDependencies = _excluded[FilterSection.Dependency],
       };
 
-  /// Reads the values from the catalogue: the game versions, newest first; the featured tags in
-  /// the order of levimc.org/mods, then the other tags, the most used first; the license
-  /// families; the dependencies, the most used first. Only what a mod for a server has. What
-  /// was chosen and is no longer there is forgotten.
-  public void Build(CatalogIndex index) {
+  /// Reads the values from the catalogue and from the projects of CurseForge read so far: the
+  /// sources, LeviMC then CurseForge, when CurseForge can be read (curseForge is not null); the game
+  /// versions, newest first; the featured tags in the order of levimc.org/mods, then the other
+  /// tags, the most used first; the license families; the dependencies, the most used first.
+  /// Only what a mod for a server has. What was chosen and is no longer there is forgotten.
+  public void Build(CatalogIndex index, IReadOnlyList<CatalogMod>? curseForge = null) {
     Dictionary<string, int> versions = new(StringComparer.Ordinal);
     Dictionary<string, int> tags = new(StringComparer.Ordinal);
     Dictionary<string, int> licenses = new(StringComparer.Ordinal);
     Dictionary<string, int> dependencies = new(StringComparer.Ordinal);
     Dictionary<string, string> dependencyNames = new(StringComparer.Ordinal);
-    foreach (CatalogMod mod in index.Mods.Where(mod => mod.RunsOn(Side))) {
+    int levimc = 0;
+    foreach (CatalogMod mod in index.Mods.Concat(curseForge ?? []).Where(mod => mod.RunsOn(Side))) {
+      if (mod.Source == CatalogSource.LeviMC) {
+        levimc++;
+      }
+
       foreach (string version in mod.GameVersions.Distinct(StringComparer.Ordinal)) {
         versions[version] = versions.GetValueOrDefault(version) + 1;
       }
@@ -133,6 +148,12 @@ public sealed class CatalogFilters {
     }
 
     Values = [
+      .. curseForge is null
+          ? []
+          : (FilterValue[])[
+            new FilterValue(FilterSection.Source, LeviMCKey, "LeviMC", levimc),
+            new FilterValue(FilterSection.Source, CurseForgeKey, "CurseForge", curseForge.Count),
+          ],
       .. versions
           .OrderByDescending(v => VersionKey(v.Key), StringComparer.Ordinal)
           .Select(v => new FilterValue(FilterSection.GameVersion, v.Key, v.Key, v.Value)),

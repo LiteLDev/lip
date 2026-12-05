@@ -1,4 +1,5 @@
 using Lip.Cli.Tui.I18n;
+using Lip.Core.Catalog;
 
 namespace Lip.Cli.Tui.Widgets;
 
@@ -6,6 +7,11 @@ namespace Lip.Cli.Tui.Widgets;
 public static class ModDetailsText {
   public static string Details => L.T("Details", "详情", "詳細資料");
   public static string Author => L.T("Author", "作者", "作者");
+  public static string Source => L.T("Source", "来源", "來源");
+
+  /// The name of a source of the Marketplace.
+  public static string SourceName(CatalogSource source) =>
+      source == CatalogSource.CurseForge ? "CurseForge" : "LeviMC";
   public static string Stars => L.T("Stars", "星标", "星號");
   public static string Downloads => L.T("Downloads", "下载量", "下載次數");
   public static string Id => L.T("ID", "ID", "ID");

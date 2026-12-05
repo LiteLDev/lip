@@ -52,6 +52,10 @@ public sealed class TuiHarnessOptions {
   /// was abandoned, which cancels the token: used in place of Catalog when given.
   public Func<string, CancellationToken, Task<string>>? CatalogRequest { get; init; }
 
+  /// What the API of CurseForge answers to a URL, null for a failure; CurseForge cannot be read
+  /// when not given.
+  public Func<string, string?>? CurseForge { get; init; }
+
   /// The reachability check of GitHub: not made when not given. new GithubProbe(send) fakes
   /// the request.
   public GithubProbe? GithubProbe { get; init; }
@@ -129,6 +133,11 @@ public sealed class TuiHarness : IDisposable {
       },
       Catalog = new ModCatalogClient(options.CatalogRequest ?? ((url, _) => Task.FromResult(
           options.Catalog?.Invoke(url) ?? "{\"mods\": []}"))),
+      CurseForge = options.CurseForge is { } curseForge
+          ? new CurseForgeCatalogClient((url, _) => curseForge(url) is { } text
+              ? Task.FromResult(text)
+              : throw new HttpRequestException($"404 {url}"))
+          : new CurseForgeCatalogClient(enabled: false),
       Version = options.Version,
       WorkingDirectory = Root,
       Link = options.Link,
