@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Numerics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -99,7 +100,7 @@ public sealed partial class CurseForge {
         ? n.GetString()
         : null;
 
-    List<(SemVersion, JsonElement)> packages = [];
+    List<CurseForgeFile> installable = [];
     for (int index = 0; ; index += PageSize) {
       JsonElement files = Data(
           await get($"{ApiUrl}/mods/{project}/files?index={index}&pageSize={PageSize}"), id);
@@ -109,13 +110,20 @@ public sealed partial class CurseForge {
       }
 
       foreach (JsonElement file in files.EnumerateArray()) {
-        if (Package(id, name, file) is { } package) {
-          packages.Add(package);
+        if (Installable(file) is { } f) {
+          installable.Add(f);
         }
       }
 
       if (files.GetArrayLength() < PageSize) {
         break;
+      }
+    }
+
+    List<(SemVersion, JsonElement)> packages = [];
+    foreach (IReadOnlyList<CurseForgeFile> release in Releases(installable)) {
+      foreach (CurseForgeFile file in release) {
+        packages.Add(Package(id, name, file, release));
       }
     }
 
@@ -150,8 +158,20 @@ public sealed partial class CurseForge {
         $"CurseForge answered about {id} in a form lip does not read.");
   }
 
-  /// The version and the package file of a file, or null when it is not installable.
-  private static (SemVersion, JsonElement)? Package(string id, string? name, JsonElement file) {
+  /// An installable file of a project: what lip reads of it.
+  private sealed record CurseForgeFile(
+      long Id,
+      string FileName,
+      string Type,
+      string Url,
+      int ReleaseType,
+      IReadOnlyList<long> Deps,
+      IReadOnlySet<string> GameVersions,
+      DateTimeOffset? Date,
+      JsonElement Json);
+
+  /// A file of the API, or null when it is not installable.
+  private static CurseForgeFile? Installable(JsonElement file) {
     if (file.ValueKind != JsonValueKind.Object
         || !file.TryGetProperty("id", out JsonElement fileId)
         || fileId.ValueKind != JsonValueKind.Number
@@ -172,14 +192,8 @@ public sealed partial class CurseForge {
         && r.ValueKind == JsonValueKind.Number && r.TryGetInt32(out int t)
         ? t
         : 0;
-    SemVersion version = new(new BigInteger(number), 0, 0);
-    version = releaseType switch {
-      1 => version,
-      2 => version.WithPrerelease("beta"),
-      _ => version.WithPrerelease("alpha"),
-    };
 
-    JsonObject deps = [];
+    List<long> deps = [];
     if (file.TryGetProperty("dependencies", out JsonElement dependencies)
         && dependencies.ValueKind == JsonValueKind.Array) {
       foreach (JsonElement dependency in dependencies.EnumerateArray()) {
@@ -190,28 +204,123 @@ public sealed partial class CurseForge {
             && dependency.TryGetProperty("modId", out JsonElement modId)
             && modId.ValueKind == JsonValueKind.Number
             && modId.TryGetInt64(out long mod) && mod > 0) {
-          deps[$"{Host}/{mod}"] = "*";
+          deps.Add(mod);
         }
       }
     }
 
-    if (GameRange(file) is string gameRange) {
+    HashSet<string> games = new(StringComparer.Ordinal);
+    if (file.TryGetProperty("gameVersions", out JsonElement versions)
+        && versions.ValueKind == JsonValueKind.Array) {
+      foreach (JsonElement version in versions.EnumerateArray()) {
+        if (version.ValueKind == JsonValueKind.String) {
+          games.Add(version.GetString()!);
+        }
+      }
+    }
+
+    DateTimeOffset? date = file.TryGetProperty("fileDate", out JsonElement d)
+        && d.ValueKind == JsonValueKind.String
+        && DateTimeOffset.TryParse(d.GetString(), CultureInfo.InvariantCulture,
+            DateTimeStyles.None, out DateTimeOffset parsed)
+        ? parsed
+        : null;
+
+    return new CurseForgeFile(number, fileName.GetString()!, type, url.GetString()!, releaseType,
+        deps, games, date, file);
+  }
+
+  /// The releases of installable files: the sets of files connected through files released
+  /// together, each ordered by id, in the order of their first files.
+  private static List<IReadOnlyList<CurseForgeFile>> Releases(IReadOnlyList<CurseForgeFile> files) {
+    int[] parent = [.. Enumerable.Range(0, files.Count)];
+    int Root(int i) {
+      while (parent[i] != i) {
+        i = parent[i] = parent[parent[i]];
+      }
+
+      return i;
+    }
+
+    string?[] bases = [.. files.Select(BaseName)];
+    for (int i = 0; i < files.Count; i++) {
+      for (int j = i + 1; j < files.Count; j++) {
+        if (ReleasedTogether(files[i], bases[i], files[j], bases[j])) {
+          parent[Root(i)] = Root(j);
+        }
+      }
+    }
+
+    return [.. Enumerable.Range(0, files.Count)
+        .GroupBy(Root)
+        .Select(g => (IReadOnlyList<CurseForgeFile>)[.. g.Select(i => files[i]).OrderBy(f => f.Id)])];
+  }
+
+  /// Whether two installable files are released together: both .mcpack files of the same
+  /// releaseType and gameVersions, uploaded at most 30 minutes apart, with equal base names.
+  private static bool ReleasedTogether(
+      CurseForgeFile a, string? baseA, CurseForgeFile b, string? baseB) =>
+      a.Type == "mcpack" && b.Type == "mcpack"
+      && a.ReleaseType == b.ReleaseType
+      && a.GameVersions.SetEquals(b.GameVersions)
+      && a.Date is { } dateA && b.Date is { } dateB
+      && (dateA - dateB).Duration() <= TimeSpan.FromMinutes(30)
+      && baseA is not null && baseA == baseB;
+
+  /// The base name of a .mcpack file: its name without the extension, in lowercase, without the
+  /// words that mark a behavior or resource pack and without version numbers; null when nothing
+  /// remains or it is not a .mcpack file.
+  private static string? BaseName(CurseForgeFile file) {
+    if (file.Type != "mcpack") {
+      return null;
+    }
+
+    string stem = file.FileName[..^".mcpack".Length].ToLowerInvariant();
+    string name = string.Join(' ', WordRegex().Matches(stem)
+        .Select(m => m.Value)
+        .Where(w => !_packMarks.Contains(w) && !VersionWordRegex().IsMatch(w)));
+    return name.Length == 0 ? null : name;
+  }
+
+  /// The words of a file name that mark a behavior or resource pack.
+  private static readonly HashSet<string> _packMarks = [
+    "b", "r", "bp", "rp", "beh", "res", "behavior", "behaviour", "behaviors", "resource",
+    "resources", "pack",
+  ];
+
+  /// The version and the package file of an installable file, whose assets are the files of its
+  /// release.
+  private static (SemVersion, JsonElement) Package(
+      string id, string? name, CurseForgeFile file, IReadOnlyList<CurseForgeFile> release) {
+    SemVersion version = new(new BigInteger(file.Id), 0, 0);
+    version = file.ReleaseType switch {
+      1 => version,
+      2 => version.WithPrerelease("beta"),
+      _ => version.WithPrerelease("alpha"),
+    };
+
+    JsonObject deps = [];
+    foreach (long mod in release.SelectMany(f => f.Deps)) {
+      deps[$"{Host}/{mod}"] = "*";
+    }
+
+    if (GameRange(file.Json) is string gameRange) {
       deps[BedrockServer.Repository] = gameRange;
     }
 
     JsonObject entry = new() {
       ["side"] = "server",
       ["platform"] = "win-x64",
-      ["assets"] = new JsonArray(new JsonObject {
-        ["type"] = type,
-        ["urls"] = new JsonArray(url.GetString()),
-      }),
+      ["assets"] = new JsonArray([.. release.Select(f => (JsonNode)new JsonObject {
+        ["type"] = f.Type,
+        ["urls"] = new JsonArray(f.Url),
+      })]),
     };
     if (deps.Count > 0) {
       entry["deps"] = deps;
     }
 
-    JsonObject info = new() { ["description"] = $"The file {number} of {id} on CurseForge." };
+    JsonObject info = new() { ["description"] = $"The file {file.Id} of {id} on CurseForge." };
     if (name is not null) {
       info["name"] = name;
     }
@@ -261,6 +370,12 @@ public sealed partial class CurseForge {
 
   [GeneratedRegex(@"^([0-9]+)\.([0-9]+)(?:\.([0-9]+))?\z")]
   private static partial Regex GameVersionRegex();
+
+  [GeneratedRegex("[a-z0-9]+")]
+  private static partial Regex WordRegex();
+
+  [GeneratedRegex(@"^v?[0-9]+\z")]
+  private static partial Regex VersionWordRegex();
 
   [GeneratedRegex(@"^curseforge\.com/([1-9][0-9]*)\z", RegexOptions.IgnoreCase)]
   private static partial Regex LocationRegex();
