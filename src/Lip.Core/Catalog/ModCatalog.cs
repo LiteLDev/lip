@@ -75,9 +75,9 @@ public sealed record CatalogVersion(
   public IEnumerable<CatalogBuild> ServerBuilds(string variant) =>
       Builds.Where(build => build.Side == "server" && build.Variant == variant);
 
-  /// Whether a version is a prerelease: whether it has a "-" before any build metadata (what
-  /// follows a "+"), as a prerelease of SemVer does.
-  public static bool IsPrerelease(string version) => version.Split('+')[0].Contains('-');
+  /// Whether a version is a prerelease: whether it has a "-", the rule every Marketplace client
+  /// (levimc.org, LeviLauncher, LeviLauncher-Android) follows, build metadata included.
+  public static bool IsPrerelease(string version) => version.Contains('-');
 
   /// The latest of versions, listed newest first: the newest that is not a prerelease, or the
   /// newest when every one is; null for none.
