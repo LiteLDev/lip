@@ -137,7 +137,7 @@ public sealed class LinkDialogTests {
     Mock<IArchiveProvider> archives = new(MockBehavior.Strict);
     using TuiHarness tui = Start("lip://install/github.com/evil/Thing", Files(Server), archives);
 
-    await tui.WaitFor("Not in the LeviMC catalogue.");
+    await tui.WaitFor("Not in the Marketplace.");
     Assert.Contains("github.com/evil/Thing", tui.Screen);
     Assert.Contains(LinkText.Unknown, tui.Screen);
 
@@ -175,7 +175,7 @@ public sealed class LinkDialogTests {
         "lip://install/github.com/acme/Alpha", Files(Server), archives, Language.ZhHans);
 
     await tui.WaitFor("从链接安装");
-    await tui.WaitFor("已收录于 LeviMC 模组目录。");
+    await tui.WaitFor("已收录于资源市场。");
     Assert.Contains("安装到", tui.Screen);
   }
 }

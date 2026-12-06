@@ -5,15 +5,16 @@ using Lip.Core.PublicApi;
 
 namespace Lip.Cli.Tui.Pages.GetMods;
 
-/// The Get mods page: the mods of the catalogue (protocol/lip-tui.md, "Catalogue") that have a
-/// build for a server, mixed with the projects of CurseForge whose content a server uses
-/// (protocol/lip-tui.md, "CurseForge"), ranked as CatalogPopularity does. From top to bottom:
-/// the search, the order, the filters; the mods; and the details of the selected mod, at the
-/// right of the mods where the page is wide enough. Enter on a mod offers to install it, which
-/// asks for the version, to read its README and to open its page in the browser.
+/// The Marketplace page: the mods of one source that have a build for a server, those of the
+/// catalogue (protocol/lip-tui.md, "Catalogue"), the default source, or the projects of
+/// CurseForge whose content a server uses (protocol/lip-tui.md, "CurseForge"); the filters
+/// choose the source, and the two are never listed together. From top to bottom: the search,
+/// the order, the filters; the mods; and the details of the selected mod, at the right of the
+/// mods where the page is wide enough. Enter on a mod offers to install it, which asks for the
+/// version, to read its README and to open its page in the browser.
 ///
-/// CurseForge is read a page at a time, as the mods shown come near the end of what was read:
-/// the mods whose places the projects not read yet may change are not shown until they are.
+/// CurseForge is read a page at a time, as the mods shown come near the end of what was read,
+/// in the order that CurseForge gives for the search.
 public sealed class GetModsPage : Page {
   /// The areas of the page that take the keys.
   private enum Area {
@@ -69,9 +70,9 @@ public sealed class GetModsPage : Page {
   private string? _installedOf;
   private int _installedRead;
   private CatalogIndex? _catalog;
-  // What is read of CurseForge for the search and the order, null when it cannot be read;
-  // whether reading it failed; whether more of it may add mods; how many pages were read
-  // since the user last did something.
+  // What is read of CurseForge for the search and the order, null while the source is LeviMC
+  // or CurseForge cannot be read; whether reading it failed; whether more of it may add mods;
+  // how many pages were read since the user last did something.
   private CurseForgeFeed? _feed;
   private bool _feedFailed;
   private bool _more;
@@ -85,11 +86,13 @@ public sealed class GetModsPage : Page {
   private int _generation;
   private string? _error;
   private bool _loading;
-  // The language that the mods were last searched in: the search matches the names shown.
-  private Language _searchedIn;
   private Area _area = Area.List;
   private long _restedSince;
   private int _rowWidth = 1;
+  // The widths of the columns at the right of the rows (Columns), and what they were measured
+  // for.
+  private (int Downloads, int Heat, int Updated) _columns;
+  private (IReadOnlyList<CatalogMod>? Items, Language Language, long Minute) _columnsOf;
   private bool _wide;
   // The details of the selected mod.
   private readonly ModDetails _view = new();
@@ -143,7 +146,7 @@ public sealed class GetModsPage : Page {
     // The catalogue is asked for each time: Context.Catalog keeps what it read for ten
     // minutes, shared with whatever else shows the catalogue, and reads it again after that.
     Load();
-    if (_catalog is not null && (_searchedIn != Context.Language || _feedFailed)) {
+    if (_catalog is not null && _feedFailed) {
       _feedFailed = false;
       SelectMods(keep: true);
     }
@@ -284,18 +287,12 @@ public sealed class GetModsPage : Page {
           ? Context.CurseForge.GetDetail(id, cancellationToken)
           : Context.Catalog.GetDetail(id, cancellationToken);
 
-  /// What was read of CurseForge for the search and the order, when the filters may select a
-  /// project of it; null otherwise, and when it cannot be read.
-  private CurseForgeListing? Listing() =>
-      _feed is { } feed && !_feedFailed && _filters.ToFilter().MayMatch(CatalogSource.CurseForge)
-          ? feed.Listing
-          : null;
-
-  /// The values of the filters, from the catalogue and from what was read of CurseForge.
+  /// The values of the filters, from the catalogue or from what was read of CurseForge; with
+  /// no source to choose when CurseForge cannot be read by this build.
   private void BuildFilters() {
     if (_catalog is not null) {
       _filters.Build(
-          _catalog, Context.CurseForge.Available && !_feedFailed ? _feed?.Listing.Mods ?? [] : null);
+          _catalog, Context.CurseForge.Available ? _feed?.Listing.Mods ?? [] : null);
     }
   }
 
@@ -377,26 +374,28 @@ public sealed class GetModsPage : Page {
 
     string? before = _list.HasCurrent ? _list.Current.Id : null;
     CatalogSort sort = (CatalogSort)_sort.Selected;
-    CurseForgeFeed? feed = Context.CurseForge.Available
-        ? Context.CurseForge.Feed(_search.Value, sort)
-        : null;
+    CurseForgeFeed? feed =
+        Context.CurseForge.Available && _filters.Source == CatalogSource.CurseForge
+            ? Context.CurseForge.Feed(_search.Value, sort)
+            : null;
     if (!ReferenceEquals(feed, _feed)) {
       _feed = feed;
+      _feedFailed = false;
       _feedSince = Environment.TickCount64;
       _reads = 0;
       BuildFilters();
     }
 
-    // The search matches the names of the tags and of the license families as they are
-    // shown in the language of the interface, as well as the English ones.
-    _searchedIn = Context.Language;
-    CatalogSelection selection = CatalogQuery.Select(
-        _catalog, Listing(), _search.Value, _filters.ToFilter(), sort,
-        new CatalogNames(
-            tag => ModDetailsText.Tag(tag, CatalogQuery.Label(tag)),
-            family => GetModsText.LicenseFamily(family, family)));
-    _list.Items = selection.Mods;
-    _more = selection.More;
+    if (feed is null) {
+      _list.Items = CatalogQuery.Select(_catalog, _search.Value, _filters.ToFilter(), sort);
+      _more = false;
+    } else {
+      // What was read stays listed when more cannot be.
+      CurseForgeListing listing = feed.Listing;
+      _list.Items = CatalogQuery.Select(listing, _filters.ToFilter());
+      _more = !_feedFailed && !listing.Exhausted;
+    }
+
     if (!keep || before is null || !_list.Select(mod => mod.Id == before)) {
       _list.Selected = 0;
     }
@@ -447,7 +446,7 @@ public sealed class GetModsPage : Page {
       details = new Rect(body.X, list.Bottom, body.Width, below);
     }
 
-    string reading = _feedFailed && Context.CurseForge.Available
+    string reading = _feedFailed && _feed is not null
         ? $" · {GetModsText.CurseForgeFailed}"
         : _feed is { Reading: true } ? $" · {GetModsText.ReadingMore}" : "";
     Rule(
@@ -508,20 +507,52 @@ public sealed class GetModsPage : Page {
         rect.X + 1, rect.Y, rect.Width - 2, $" {title} ", focused ? Theme.Accent : Theme.Strong);
   }
 
+  /// The texts at the right of a row of a mod: its downloads, its heat and how long ago it
+  /// was updated, each empty when there is none or it is not known.
+  private (string Downloads, string Heat, string Updated) Stats(CatalogMod mod) => (
+      mod.Downloads is > 0 and { } count ? "↓ " + Cells.Compact(count) : "",
+      mod.Heat > 0 ? "♨ " + Cells.Compact(mod.Heat) : "",
+      Cells.Ago(mod.Updated, Context.Now));
+
+  /// How wide the columns of the downloads, of the heat and of the dates are: as their
+  /// widest texts among the mods listed, measured again when the mods, the language or the
+  /// minute change.
+  private (int Downloads, int Heat, int Updated) Columns() {
+    long minute = Context.Now.ToUnixTimeSeconds() / 60;
+    if (!ReferenceEquals(_columnsOf.Items, _list.Items) || _columnsOf.Language != L.Current
+        || _columnsOf.Minute != minute) {
+      int downloads = 0;
+      int heat = 0;
+      int updated = 0;
+      foreach (CatalogMod mod in _list.Items) {
+        (string d, string h, string u) = Stats(mod);
+        downloads = Math.Max(downloads, TextWidth.Of(d));
+        heat = Math.Max(heat, TextWidth.Of(h));
+        updated = Math.Max(updated, TextWidth.Of(u));
+      }
+
+      _columnsOf = (_list.Items, L.Current, minute);
+      _columns = (downloads, heat, updated);
+    }
+
+    return _columns;
+  }
+
   /// A mod as a row of the list: a mark when it is installed, its name and its author, and at
-  /// the right, each in a column of its own, its downloads, its stars and when it was updated.
-  /// The downloads are left out when the catalogue does not count them or counts none, and
-  /// the stars when there are none; a project of CurseForge, which has no stars, says CF in
-  /// their place. A narrow list has no day, and a narrower one no downloads.
+  /// the right, each in a column of its own, its downloads, its heat (♨, which a mod of the
+  /// catalogue has only) and how long ago it was updated. A count is left out when there is
+  /// none or it is not known, and a column that no mod has a value in. A narrow list has no
+  /// date, and a narrower one no downloads.
   private StyledLine Row(CatalogMod mod) {
-    bool dated = _rowWidth >= 48;
-    bool counted = _rowWidth >= 36;
-    string downloads = counted && mod.Downloads is > 0 and { } count
-        ? "↓ " + Cells.Compact(count)
-        : "";
-    bool curseForge = mod.Source == CatalogSource.CurseForge;
-    string stars = curseForge ? "CF" : mod.Stars > 0 ? "★ " + Cells.Compact(mod.Stars) : "";
-    int room = Math.Max(4, _rowWidth - 2 - 8 - (counted ? 8 : 0) - (dated ? 12 : 0));
+    (int downloadsWidth, int heatWidth, int updatedWidth) = Columns();
+    (string downloads, string heat, string updated) = Stats(mod);
+    bool counted = _rowWidth >= 36 && downloadsWidth > 0;
+    bool dated = _rowWidth >= 36 + updatedWidth && updatedWidth > 0;
+    bool hot = heatWidth > 0;
+    int room = Math.Max(
+        4,
+        _rowWidth - 2 - (counted ? downloadsWidth + 2 : 0) - (hot ? heatWidth + 2 : 0)
+            - (dated ? updatedWidth + 2 : 0));
     string name = TextWidth.Fit(mod.Name, room);
     int rest = room - TextWidth.Of(name);
     string owner = rest > 5 && mod.Owner.Length > 0 ? TextWidth.Fit(" · " + mod.Owner, rest) : "";
@@ -530,11 +561,14 @@ public sealed class GetModsPage : Page {
         .Add(name)
         .Add(Cells.Pad(owner, rest), Theme.Muted);
     if (counted) {
-      line.Add(Cells.PadLeft(downloads, 8), Theme.Accent with { Bold = false });
+      line.Add(Cells.PadLeft(downloads, downloadsWidth + 2), Theme.Accent with { Bold = false });
     }
 
-    line.Add(Cells.PadLeft(stars, 8), curseForge ? Theme.Tag : Theme.Warning);
-    return dated ? line.Add("  " + Cells.Date(mod.Updated)) : line;
+    if (hot) {
+      line.Add(Cells.PadLeft(heat, heatWidth + 2), Theme.Warning);
+    }
+
+    return dated ? line.Add(Cells.PadLeft(updated, updatedWidth + 2)) : line;
   }
 
   #endregion

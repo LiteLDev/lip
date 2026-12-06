@@ -130,8 +130,9 @@ public sealed class ModDetails {
           : failed ? "—" : CommonText.Loading;
 
   /// The details of a mod as lines of at most width columns. A field without a value has no
-  /// line: the downloads when the catalogue does not count them or counts none, the stars when
-  /// there are none, the source of a mod of the catalogue.
+  /// line: the downloads when there are none or they are not counted, the heat when there is
+  /// none (as for a project of CurseForge), the source of a mod of the catalogue, the license
+  /// of a project of CurseForge.
   public static List<StyledLine> Lines(
       CatalogMod mod, CatalogDetail? detail, bool failed, int width, bool spaced = true) {
     width = Math.Max(8, width);
@@ -155,7 +156,7 @@ public sealed class ModDetails {
       (
         ModDetailsText.Downloads, mod.Downloads is > 0 and { } count ? Cells.Count(count) : "",
         default),
-      (ModDetailsText.Stars, mod.Stars > 0 ? Cells.Count(mod.Stars) : "", Theme.Warning),
+      (ModDetailsText.Heat, mod.Heat > 0 ? Cells.Count(mod.Heat) : "", Theme.Warning),
       (ModDetailsText.Id, mod.Id, default),
       (ModDetailsText.Latest, Latest(detail, failed), default),
       (ModDetailsText.Platform, string.Join(", ", mod.Platforms), default),
@@ -164,12 +165,17 @@ public sealed class ModDetails {
         string.Join(", ", mod.GameVersions.Take(3)) + (mod.GameVersions.Count > 3 ? ", …" : ""),
         default),
       (ModDetailsText.Tags, string.Join(", ", tags), Theme.Tag),
-      (ModDetailsText.License, CatalogQuery.LicenseOf(mod) ?? ModDetailsText.None, default),
+      // A project of CurseForge has no license that the Marketplace knows of.
+      (
+        ModDetailsText.License,
+        mod.Source == CatalogSource.CurseForge ? ""
+            : CatalogQuery.LicenseOf(mod) ?? ModDetailsText.None,
+        default),
       (
         ModDetailsText.Depends,
         string.Join(", ", mod.Dependencies.Select(d => $"{Cells.BareName(d.Key)} {d.Value}")),
         default),
-      (ModDetailsText.Updated, Cells.Date(mod.Updated), default),
+      (ModDetailsText.Updated, Cells.Day(mod.Updated), default),
     ];
     int names = fields.Max(field => TextWidth.Of(field.Name)) + 2;
     foreach ((string name, string value, Style style) in fields.Where(f => f.Value.Length > 0)) {

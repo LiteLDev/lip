@@ -4,7 +4,7 @@ using Lip.Cli.Tui.Pages.GetMods;
 
 namespace Lip.Cli.Tests.Tui.Screenshots.Scenarios;
 
-/// The Get mods page.
+/// The Marketplace page.
 public sealed class GetModsShots(ShotRun run) {
   [ShotTheory]
   [ClassData(typeof(AllLanguages))]
@@ -20,14 +20,15 @@ public sealed class GetModsShots(ShotRun run) {
         Note.Callout(
             1, At.Text(GetModsText.Search).To(At.Text(GetModsText.Filters)),
             shot.T(
-                "Search, order and filter the mods of levimc.org.",
-                "搜索、排序和筛选 levimc.org 上的模组。", "搜尋、排序和篩選 levimc.org 上的模組。")),
+                "Search, order and filter the resources of levimc.org.",
+                "搜索、排序和筛选 levimc.org 上的资源。", "搜尋、排序和篩選 levimc.org 上的資源。")),
         Note.Callout(
             2, At.Row("LegacyScriptEngine · LiteLDev"),
             shot.T(
-                "The mods, with their downloads, stars and last update. Enter opens the actions.",
-                "模组及其下载量、星标数和最近更新日期。按 Enter 打开操作菜单。",
-                "模組及其下載量、星標數和最近更新日期。按 Enter 開啟操作選單。")),
+                "The resources, with their downloads, popularity and last update. Enter opens the"
+                    + " actions.",
+                "资源及其下载、热度和最近更新。按 Enter 打开操作菜单。",
+                "資源及其下載、熱度和最近更新。按 Enter 開啟操作選單。")),
         Note.Callout(
             3, At.Text("─ LegacyScriptEngine ─"),
             shot.T(
@@ -42,7 +43,7 @@ public sealed class GetModsShots(ShotRun run) {
         Note.Box(At.Text("legacy")),
         Note.Arrow(
             At.Text(GetModsText.Count(3)),
-            shot.T("Mods that match", "匹配的模组", "符合的模組"), Side.Right),
+            shot.T("Resources that match", "匹配的资源", "符合的資源"), Side.Right),
         Note.Keys("Enter"));
 
     tui.Press(ConsoleKey.Backspace, 6);

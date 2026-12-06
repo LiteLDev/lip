@@ -27,25 +27,25 @@ public static class LinkText {
       : L.T($"latest ({version})", $"最新（{version}）", $"最新（{version}）");
 
   public static string Listed => L.T(
-      "Listed in the LeviMC catalogue.",
-      "已收录于 LeviMC 模组目录。",
-      "已收錄於 LeviMC 模組目錄。");
+      "Listed in the Marketplace.",
+      "已收录于资源市场。",
+      "已收錄於資源市場。");
 
   public static string NotListed => L.T(
-      "Not in the LeviMC catalogue. lip knows nothing about this package or who made it.",
-      "不在 LeviMC 模组目录中。lip 对此包及其作者一无所知。",
-      "不在 LeviMC 模組目錄中。lip 對此套件及其作者一無所知。");
+      "Not in the Marketplace. lip knows nothing about this package or who made it.",
+      "不在资源市场中。lip 对此包及其作者一无所知。",
+      "不在資源市場中。lip 對此套件及其作者一無所知。");
 
   public static string CatalogueUnreadable(string error) => L.T(
-      "The LeviMC catalogue cannot be read, so lip cannot tell whether it lists this package: "
+      "The Marketplace cannot be read, so lip cannot tell whether it lists this package: "
           + error,
-      $"无法读取 LeviMC 模组目录，lip 无法判断其中是否收录此包：{error}",
-      $"無法讀取 LeviMC 模組目錄，lip 無法判斷其中是否收錄此套件：{error}");
+      $"无法读取资源市场，lip 无法判断其中是否收录此包：{error}",
+      $"無法讀取資源市場，lip 無法判斷其中是否收錄此套件：{error}");
 
   public static string VersionNotListed(string version) => L.T(
-      $"The catalogue lists no version {version} of this mod.",
-      $"目录中没有此模组的 {version} 版本。",
-      $"目錄中沒有此模組的 {version} 版本。");
+      $"The Marketplace lists no version {version} of this package.",
+      $"资源市场中没有此包的 {version} 版本。",
+      $"資源市場中沒有此套件的 {version} 版本。");
 
   public static string NoWorkspace => L.T(
       "No folder chosen: choose where to install it.",

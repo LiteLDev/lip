@@ -306,8 +306,8 @@ public sealed class FirstServerShots(ShotRun run) {
         Note.Callout(
             2, At.Row(GetModsText.Title),
             shot.T(
-                "Next, mods: the Marketplace lists them.", "接下来是模组：市场里列出了它们。",
-                "接下來是模組：市集裡列出了它們。"),
+                "Next, mods: the Marketplace lists them.", "接下来是模组：资源市场里列出了它们。",
+                "接下來是模組：資源市場裡列出了它們。"),
             Side.Right),
         Note.Keys("Esc", "↓", "↓", "↓", "Enter"));
 
@@ -327,9 +327,9 @@ public sealed class FirstServerShots(ShotRun run) {
         Note.Callout(
             2, At.Row("LegacyScriptEngine · LiteLDev").To(At.Row("LegacyRemoteCall · LiteLDev")),
             shot.T(
-                "The mods of levimc.org, with downloads, stars and the last update.",
-                "levimc.org 上的模组，以及下载量、星标数和最近更新日期。",
-                "levimc.org 上的模組，以及下載量、星標數和最近更新日期。")),
+                "The resources of levimc.org, with downloads, popularity and the last update.",
+                "levimc.org 上的资源，以及下载、热度和最近更新。",
+                "levimc.org 上的資源，以及下載、熱度和最近更新。")),
         Note.Callout(
             3, At.Text("─ LegacyScriptEngine ─"),
             shot.T(

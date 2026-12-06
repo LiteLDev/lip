@@ -6,7 +6,8 @@ namespace Lip.Cli.Tui.Pages.GetMods;
 
 /// The filter panel of the Get mods page: a row that clears the filters, then the sections,
 /// each a heading that Enter opens and closes, with its values below it while it is open.
-/// Space on a value goes to its next state. The mods behind the panel follow at once.
+/// Space on a value goes to its next state; on a source, it chooses that source in place of the
+/// other one. The mods behind the panel follow at once.
 public sealed class FilterDialog : Dialog {
   private enum RowKind {
     Clear,
@@ -41,6 +42,7 @@ public sealed class FilterDialog : Dialog {
     _list.Current.Kind switch {
       RowKind.Clear => CommonText.HintSelect,
       RowKind.Heading => CommonText.HintOpen,
+      _ when CatalogFilters.IsSingleChoice(_list.Current.Section) => CommonText.HintSelect,
       _ => CommonText.HintToggleEither,
     },
     .. _list.PageHints,
@@ -62,7 +64,7 @@ public sealed class FilterDialog : Dialog {
     screen.Write(inner.X, inner.Bottom - 2, new string('─', inner.Width), Theme.Border);
     string count = GetModsText.Count(_matches());
     screen.Write(inner.Right - TextWidth.Of(count), inner.Bottom - 1, count, Theme.Muted);
-    if (_list.Current is { Value: { } value }) {
+    if (_list.Current is { Value: { } value } && !CatalogFilters.IsSingleChoice(value.Section)) {
       FilterState state = _filters.StateOf(value);
       screen.WriteFit(
           inner.X, inner.Bottom - 1, inner.Width - TextWidth.Of(count) - 1,
@@ -121,9 +123,12 @@ public sealed class FilterDialog : Dialog {
     }
 
     if (row.Value is not { } value) {
-      // A heading says how many of its values are chosen, or else how many it has.
+      // A heading says which source is chosen, how many of its values are chosen, or else how
+      // many it has.
       int chosen = _filters.CountOf(row.Section);
-      string note = chosen > 0
+      string note = CatalogFilters.IsSingleChoice(row.Section)
+          ? ModDetailsText.SourceName(_filters.Source)
+          : chosen > 0
           ? GetModsText.Selected(chosen)
           : _filters.Values.Count(v => v.Section == row.Section)
               .ToString(CultureInfo.InvariantCulture);
@@ -134,9 +139,11 @@ public sealed class FilterDialog : Dialog {
     }
 
     FilterState state = _filters.StateOf(value);
-    string mark = state switch {
-      FilterState.Included => "[+] ",
-      FilterState.Excluded => "[-] ",
+    string mark = (CatalogFilters.IsSingleChoice(value.Section), state) switch {
+      (true, FilterState.Included) => "(•) ",
+      (true, _) => "( ) ",
+      (_, FilterState.Included) => "[+] ",
+      (_, FilterState.Excluded) => "[-] ",
       _ => "[ ] ",
     };
     string label = value.Section switch {
@@ -144,7 +151,7 @@ public sealed class FilterDialog : Dialog {
       FilterSection.Tags => ModDetailsText.Tag(value.Key, value.Label),
       _ => value.Label,
     };
-    string count = value.Count.ToString(CultureInfo.InvariantCulture);
+    string count = value.Count?.ToString(CultureInfo.InvariantCulture) ?? "";
     return new StyledLine()
         .Add("  " + mark, StateStyle(state))
         .Add(Cells.Pad(label, NoteRoom(6, count)) + " ", StateStyle(state))
