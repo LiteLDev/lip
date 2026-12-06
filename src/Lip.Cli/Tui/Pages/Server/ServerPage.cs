@@ -579,7 +579,9 @@ public sealed class ServerPage(AppContext context, Func<bool>? runsLinuxServer =
     return Math.Min(area.Right, area.X + TextWidth.Of(text));
   }
 
-  private static (string Text, Style Style) State(WorkspaceServer? server) {
+  /// What the state of the server is, and since when or how it ended: also what the Workspace
+  /// page says of it.
+  internal static (string Text, Style Style) State(WorkspaceServer? server) {
     if (server is not { Running: true }) {
       return server?.ExitCode is int code
           ? ("○ " + ServerText.ExitedWith(code), code == 0 ? Theme.Muted : Theme.Warning)

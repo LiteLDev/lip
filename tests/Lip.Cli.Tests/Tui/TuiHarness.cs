@@ -388,23 +388,18 @@ public sealed class TuiHarness : IDisposable {
     await Settle();
   }
 
-  /// Opens the workspace picker as the user does: back to the sidebar, ↑ to the workspace of
-  /// the top bar, which is above the first page, and Enter.
+  /// Opens the workspace picker as a flow does, with AppContext.ChooseWorkspace: from another
+  /// page than the Workspace page, whose list the picker shows too, so that what is on the
+  /// screen is the picker's.
   public async Task OpenWorkspaces() {
     await Settle();
-    for (int level = 0; await Invoke(() => Context.ContentFocused); level++) {
-      if (level == 8) {
-        Assert.Fail($"Esc never left the page:{NewLine}{Screen}");
-      }
-
-      Press(ConsoleKey.Escape);
-      await Settle();
+    IReadOnlyList<PageEntry> entries = _options.Pages ?? PageRegistry.All;
+    if (await Invoke(() => Context.CurrentPage) == PageId.Workspace
+        && entries.LastOrDefault(e => e.Id != PageId.Workspace) is { } other) {
+      await GoTo(other.Id);
     }
 
-    IReadOnlyList<PageEntry> entries = _options.Pages ?? PageRegistry.All;
-    int current = entries.ToList().FindIndex(e => e.Id == Context.CurrentPage);
-    Press(ConsoleKey.UpArrow, current + 1);
-    Press(ConsoleKey.Enter);
+    await Invoke(() => Context.ChooseWorkspace());
     await WaitFor($"─ {Text(() => Lip.Cli.Tui.Pages.Workspaces.WorkspacesText.Title)} ─");
     await Settle();
   }

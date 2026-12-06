@@ -651,7 +651,7 @@ public sealed class GameConfigPageTests {
     await tui.GoTo(PageId.Config);
     await tui.WaitFor("gamemode     survival");
 
-    await tui.GoTo(PageId.Home);
+    await tui.GoTo(PageId.Workspace);
     tui.Fs.File.WriteAllText(
         File("server.properties"), Properties.Replace("gamemode=survival", "gamemode=adventure"));
     await tui.GoTo(PageId.Config);

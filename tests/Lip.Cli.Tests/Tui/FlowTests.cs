@@ -3,11 +3,10 @@ using Lip.Cli.Servers;
 using Lip.Cli.Tui;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Pages.GetMods;
-using Lip.Cli.Tui.Pages.Home;
 using Lip.Cli.Tui.Pages.Mods;
 using Lip.Cli.Tui.Pages.Server;
 using Lip.Cli.Tui.Pages.Settings;
-using Lip.Cli.Tui.Pages.Workspaces;
+using Lip.Cli.Tui.Pages.Workspace;
 using Lip.Cli.Tui.Widgets;
 using Lip.Core.Catalog;
 using Lip.Core.Infrastructure;
@@ -81,16 +80,18 @@ public sealed class FlowTests {
   private static string LastRow(TuiHarness tui) => tui.Screen.Split('\n')[^1];
 
   [Fact]
-  public async Task Home_SetUpTheServer_GoesThroughTheSetupOfTheServerPage_InTraditionalChinese() {
+  public async Task Workspace_ThenServer_SetsUpTheServer_InTraditionalChinese() {
     using TuiHarness tui = Start(out Func<FakeServerSetup> setup, game: false, Language.ZhHant);
-    await tui.WaitFor(HomeText.CreateServerDetail);
-    await tui.WaitFor(HomeText.NotInstalled);
+    // The Workspace page says that the workspace has no server yet.
+    await tui.WaitFor(WorkspaceText.NotSetUp);
+    Assert.Contains(WorkspaceText.NotInstalled, tui.Screen);
 
-    // Act: Enter on the step that the workspace, which has no game, needs first.
+    // Act: to the Server page, whose button sets up the server.
+    await tui.GoTo(PageId.Server);
+    await tui.WaitFor(ServerText.NoServer);
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor($"─ {SetupText.GameVersion} ─");
-    Assert.Equal(PageId.Server, await Page(tui));
-    tui.Snapshot("flow-home-set-up");
+    tui.Snapshot("flow-workspace-set-up");
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor($"─ {SetupText.Loader} ─");
     tui.Press(ConsoleKey.Enter);
@@ -117,78 +118,34 @@ public sealed class FlowTests {
 
     await Shown(tui, PageId.Server);
     Assert.Equal([tui.Root], tui.Workspaces.Read());
-    tui.Snapshot("flow-home-set-up-done");
+    tui.Snapshot("flow-workspace-set-up-done");
 
-    // Esc goes back to the sidebar, and from there the Home page is one key away.
-    tui.Press(ConsoleKey.Escape);
-    await tui.WaitUntil(() => !tui.Context.ContentFocused, "the sidebar");
-    await tui.GoTo(PageId.Home);
-    await tui.WaitFor(HomeText.NextSteps);
-  }
-
-  [Fact]
-  public async Task Home_SetUpTheServer_EscInTheSetup_ChangesNothing_AndStaysOnServer() {
-    using TuiHarness tui = Start(out Func<FakeServerSetup> setup, game: true);
-    await tui.WaitFor(HomeText.InstallModsDetail);
-    tui.Press(ConsoleKey.UpArrow);
-    await tui.WaitFor(HomeText.CreateServerDoneDetail);
-
-    // A workspace that has a game: the setup changes its versions.
-    tui.Press(ConsoleKey.Enter);
-    await tui.WaitFor($"─ {SetupText.GameVersion} ─");
-    Assert.Equal(PageId.Server, await Page(tui));
-    tui.Press(ConsoleKey.Escape);
-    await tui.WaitUntilGone($"─ {SetupText.GameVersion} ─");
-
-    await Shown(tui, PageId.Server);
-    Assert.True(await tui.Invoke(() => tui.Context.Idle));
-    Assert.Empty(setup().Calls);
-  }
-
-  [Fact]
-  public async Task Home_ChooseAWorkspace_OpensTheWorkspacePicker() {
-    using TuiHarness tui = Start(out Func<FakeServerSetup> setup, game: true);
-    await tui.WaitFor(HomeText.InstallModsDetail);
-    tui.Press(ConsoleKey.UpArrow, 2);
-    await tui.WaitFor(HomeText.ChooseWorkspaceDetail);
-    Assert.Contains("✓ 1  " + HomeText.ChooseWorkspace, tui.Screen);
-
-    tui.Press(ConsoleKey.Enter);
-
-    await tui.WaitFor($"─ {WorkspacesText.Title} ─");
+    // Back on the Workspace page, which reads the workspace again.
+    await tui.GoTo(PageId.Workspace);
     await tui.WaitFor("● " + tui.Root);
-    Assert.Equal(PageId.Home, await Page(tui));
+  }
+
+  [Fact]
+  public async Task Workspace_IsTheFirstPage_AndTheTopBarTakesNoFocus() {
+    using TuiHarness tui = Start(out Func<FakeServerSetup> setup, game: true);
+    await tui.WaitFor("1.21.0 · Windows");
+    Assert.Equal(PageId.Workspace, await Page(tui));
+    Assert.True(await tui.Invoke(() => tui.Context.ContentFocused));
+    await tui.WaitFor("● " + tui.Root);
+
+    // ↑ from the first page of the sidebar goes round to the last page, not to the top bar.
     tui.Press(ConsoleKey.Escape);
-    await tui.WaitUntilGone($"─ {WorkspacesText.Title} ─");
+    await tui.WaitUntil(() => !tui.Context.ContentFocused, "the sidebar");
+    tui.Press(ConsoleKey.UpArrow);
+    await tui.WaitUntil(() => tui.Context.CurrentPage == PageId.Settings, "the last page");
+    Assert.Equal(Theme.Muted, await tui.StyleOf(tui.Root));
+    tui.Press(ConsoleKey.DownArrow);
+    await tui.WaitUntil(() => tui.Context.CurrentPage == PageId.Workspace, "the first page");
     Assert.Empty(setup().Calls);
   }
 
   [Fact]
-  public async Task Home_InstallMods_OpensGetMods_WithTheModsReadyForEnter() {
-    using TuiHarness tui = Start(out _, game: true);
-    await tui.WaitFor(HomeText.InstallModsDetail);
-
-    // Act: the second step is selected in a workspace with a game and no mod.
-    tui.Press(ConsoleKey.Enter);
-
-    await Shown(tui, PageId.GetMods);
-    await tui.WaitFor("Alpha · acme");
-    await tui.WaitFor(_ => LastRow(tui).Contains("Enter Actions"), "the mods");
-    tui.Press(ConsoleKey.Enter);
-    await tui.WaitFor(GetModsText.Install);
-    tui.Snapshot("flow-home-get-mods");
-    Assert.Contains("─ Alpha ─", tui.Screen);
-    tui.Press(ConsoleKey.Escape);
-    await tui.WaitUntilGone(GetModsText.Install);
-
-    // Esc goes back to the sidebar, on the entry of the Get mods page.
-    tui.Press(ConsoleKey.Escape);
-    await tui.WaitUntil(() => !tui.Context.ContentFocused, "the sidebar");
-    Assert.Equal(PageId.GetMods, await Page(tui));
-  }
-
-  [Fact]
-  public async Task Home_StartTheServer_StartsIt_OnTheServerPage_WithTheInputLineReady() {
+  public async Task Server_StartsTheServer_AndTheWorkspacePageSaysItRuns() {
     Assert.SkipUnless(OperatingSystem.IsWindows(), "The server of the test is cmd.exe.");
     string root = TestClients.CmdWorkspace();
     ServerSessions servers = new();
@@ -199,35 +156,23 @@ public sealed class FlowTests {
             TestClients.CmdClient(fs, interaction, hookOutput, root),
         Servers = servers,
       });
-      await tui.WaitFor(HomeText.InstallModsDetail);
+      await tui.GoTo(PageId.Server);
+      await tui.WaitFor($"[ {ServerText.Start} ]");
 
-      // Act: ↓ to the third step, and Enter.
-      tui.Press(ConsoleKey.DownArrow);
-      await tui.WaitFor(HomeText.StartServerDetail);
+      // Act: Enter on the button that starts the server.
       tui.Press(ConsoleKey.Enter);
 
-      await Shown(tui, PageId.Server);
       await tui.WaitFor($"[ {ServerText.Stop} ]");
       await tui.WaitFor(_ => LastRow(tui).Contains("Enter Send"), "the input line");
-      tui.Type("echo from home");
+      tui.Type("echo from flow");
       tui.Press(ConsoleKey.Enter);
-      await tui.WaitFor("> echo from home");
-      tui.Snapshot("flow-home-start-server");
+      await tui.WaitFor("> echo from flow");
+      tui.Snapshot("flow-server-start");
 
-      // Esc goes back a level at a time: the output, then the sidebar. There the Home page
-      // ticks the step while the server runs, and Enter on it comes back to the server.
-      tui.Press(ConsoleKey.Escape);
-      await tui.WaitUntilGone("Enter Send");
-      Assert.True(await tui.Invoke(() => tui.Context.ContentFocused));
-      tui.Press(ConsoleKey.Escape);
-      await tui.WaitUntil(() => !tui.Context.ContentFocused, "the sidebar");
-      await tui.GoTo(PageId.Home);
-      await tui.WaitFor($"✓ 4  {HomeText.StartServer}");
-      await tui.WaitFor(HomeText.InstallModsDetail);
-      tui.Press(ConsoleKey.DownArrow);
-      await tui.WaitFor(HomeText.OpenServerDetail);
-      tui.Press(ConsoleKey.Enter);
-      await Shown(tui, PageId.Server);
+      // The Workspace page says that the server runs, and since when.
+      await tui.GoTo(PageId.Workspace);
+      await tui.WaitFor($"● {CommonText.ServerRunning} · 00:");
+      await tui.GoTo(PageId.Server);
       await tui.WaitFor(_ => LastRow(tui).Contains("Enter Send"), "the input line");
       tui.Type("exit 0");
       tui.Press(ConsoleKey.Enter);
@@ -239,21 +184,21 @@ public sealed class FlowTests {
   }
 
   [Fact]
-  public async Task Home_GithubUseAProxy_AsksForItOnTheSettingsPage_AndSavesIt_InSimplifiedChinese() {
+  public async Task Workspace_GithubUseAProxy_AsksForItOnTheSettingsPage_AndSavesIt_InSimplifiedChinese() {
     // GitHub is reached through the proxy only.
     GithubProbe probe = new((url, _) => Task.FromResult(
         url.ToString().StartsWith(Proxy, StringComparison.Ordinal) ? 200 : 503));
     using TuiHarness tui = Start(out _, game: false, Language.ZhHans, probe);
-    await tui.WaitFor(HomeText.GithubTitle);
+    await tui.WaitFor(WorkspaceText.GithubTitle);
 
     // Act: "Use a proxy" is selected: Enter, the URL, Enter.
-    await tui.WaitFor(HomeText.GithubProxyDetail);
+    await tui.WaitFor(WorkspaceText.GithubProxyDetail);
     tui.Snapshot("flow-github-question");
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor(SettingsText.ProxyPlaceholder);
     Assert.Equal(PageId.Settings, await Page(tui));
     Assert.Contains($"─ {SettingsText.GithubProxy} ─", tui.Screen);
-    Assert.DoesNotContain(HomeText.GithubQuestion, tui.Screen);
+    Assert.DoesNotContain(WorkspaceText.GithubQuestion, tui.Screen);
     tui.Snapshot("flow-github-proxy-prompt");
     tui.Type(Proxy);
     tui.Press(ConsoleKey.Enter);
@@ -269,7 +214,7 @@ public sealed class FlowTests {
     await tui.Settle();
     await Task.Delay(700, TestContext.Current.CancellationToken);
     await tui.Settle();
-    Assert.DoesNotContain(HomeText.GithubTitle, tui.Screen);
+    Assert.DoesNotContain(WorkspaceText.GithubTitle, tui.Screen);
     Assert.True(await tui.Invoke(() => tui.Context.Idle));
   }
 

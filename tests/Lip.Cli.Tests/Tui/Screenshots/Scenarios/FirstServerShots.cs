@@ -3,9 +3,9 @@ using Lip.Cli.Servers;
 using Lip.Cli.Tui;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Pages.GetMods;
-using Lip.Cli.Tui.Pages.Home;
 using Lip.Cli.Tui.Pages.Server;
 using Lip.Cli.Tui.Pages.Settings;
+using Lip.Cli.Tui.Pages.Workspace;
 using Lip.Cli.Tui.Pages.Workspaces;
 using Lip.Cli.Tui.Widgets;
 using Lip.Core.Infrastructure;
@@ -59,7 +59,7 @@ public sealed class FirstServerShots(ShotRun run) {
   ];
 
   /// The interface as it starts in an empty folder, a folder for the server from the
-  /// workspace picker, the setup of the Server page, and a mod of the Get mods page.
+  /// Workspace page, the setup of the Server page, and a mod of the Marketplace.
   [ShotTheory]
   [ClassData(typeof(AllLanguages))]
   public async Task FromAnEmptyFolderToAMod(Language language) {
@@ -72,17 +72,15 @@ public sealed class FirstServerShots(ShotRun run) {
     // Whatever becomes of the scenario, the setup does not wait for ever.
     using IDisposable released = new Released(release);
     TuiHarness tui = shot.Tui;
-    await tui.WaitFor(HomeText.CreateServerDetail);
-    await tui.WaitFor(HomeText.NotInstalled);
+    await tui.WaitFor(WorkspaceText.NotInstalled);
+    await tui.WaitFor("● " + _servers);
 
-    Target sidebar = At.Row(HomeText.Title, 2).To(At.Row(SettingsText.Title));
-    Target overview = At.Text(HomeText.Workspace).To(At.Text(HomeText.NotInstalled))
-        .To(At.Text(CommonText.ServerStopped)).Pad(1);
-    Target steps = At.Text("1  " + HomeText.ChooseWorkspace)
-        .To(At.Text("4  " + HomeText.StartServer)).Pad(1);
+    Target sidebar = At.Row(WorkspaceText.Title, 2).To(At.Row(SettingsText.Title));
+    Target list = At.Row(WorkspacesText.AddFolder).To(At.Row("● " + _servers)).Pad(1);
+    Target details = At.Text(WorkspaceText.Path).To(At.Text(WorkspaceText.NotInstalled)).Pad(1);
     Target hints = At.Text("↑↓").To(At.Text("Esc " + CommonText.HintBack.Text)).Pad(1);
     await shot.Capture(
-        "first-server-01-home",
+        "first-server-01-workspace",
         Note.Box(sidebar),
         Note.Callout(
             1, sidebar,
@@ -91,21 +89,21 @@ public sealed class FirstServerShots(ShotRun run) {
                 "侧边栏：lip 的各个页面，当前页面带有标记。",
                 "側邊欄：lip 的各個頁面，目前的頁面帶有標記。"),
             Side.Bottom),
-        Note.Box(overview),
+        Note.Box(list),
         Note.Callout(
-            2, overview,
+            2, list,
+            shot.T(
+                "The folders that lip knows. First, a folder for the server: Add folder.",
+                "lip 知道的文件夹。先为服务器准备一个文件夹：添加文件夹。",
+                "lip 知道的資料夾。先為伺服器準備一個資料夾：加入資料夾。"),
+            Side.Bottom),
+        Note.Box(details),
+        Note.Callout(
+            3, details,
             shot.T(
                 "The folder that lip works in, and what it holds: nothing yet.",
                 "lip 当前所在的文件夹，以及里面有什么：现在还什么都没有。",
                 "lip 目前所在的資料夾，以及裡面有什麼：現在還什麼都沒有。"),
-            Side.Right),
-        Note.Box(steps),
-        Note.Callout(
-            3, steps,
-            shot.T(
-                "The steps of this tutorial. First, a folder for the server: step 1.",
-                "本教程的各个步骤。先为服务器准备一个文件夹：第 1 步。",
-                "本教學的各個步驟。先為伺服器準備一個資料夾：第 1 步。"),
             Side.Right),
         Note.Box(hints),
         Note.Callout(
@@ -117,19 +115,14 @@ public sealed class FirstServerShots(ShotRun run) {
             Side.Right),
         Note.Keys("↑", "Enter"));
 
-    // Step 1 of the Home page opens the workspace picker, which adds a folder.
+    // The row above the list adds a folder.
     tui.Press(ConsoleKey.UpArrow);
-    await tui.WaitFor(HomeText.ChooseWorkspaceDetail);
-    tui.Press(ConsoleKey.Enter);
-    await tui.WaitFor($"─ {WorkspacesText.Title} ─");
-    await tui.WaitFor("● " + _servers);
-    tui.Press(ConsoleKey.Tab);
-    await tui.WaitFor(WorkspacesText.AddFolderDetail);
+    await tui.WaitFor($"Enter {CommonText.HintSelect.Text}");
     await shot.Capture(
         "first-server-02-where",
-        Note.Focus(At.Panel(WorkspacesText.Title)),
+        Note.Focus(At.Panel(WorkspaceText.List)),
         Note.Box(At.Row(WorkspacesText.AddFolder)),
-        Note.Keys("Tab", "Enter"));
+        Note.Keys("↑", "Enter"));
 
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor($"[ {CommonText.Cancel} ]");
@@ -173,11 +166,11 @@ public sealed class FirstServerShots(ShotRun run) {
     tui.Press(ConsoleKey.LeftArrow);
     tui.Press(ConsoleKey.Enter);
     await tui.WaitUntil(() => tui.Context.Workspace == _survival, "the new folder");
-    await tui.WaitUntilGone($"─ {WorkspacesText.Title} ─");
-    await tui.WaitFor(HomeText.CreateServerDetail);
+    await tui.WaitFor("● " + _survival);
+    await tui.WaitFor(WorkspaceText.NotInstalled);
     await tui.WaitUntilGone(CommonText.WorkspaceSelected + ": ");
     await shot.Capture(
-        "first-server-04-home-folder",
+        "first-server-04-workspace-folder",
         Note.Callout(
             1, At.Text(" · " + _survival),
             shot.T(
@@ -185,15 +178,22 @@ public sealed class FirstServerShots(ShotRun run) {
                 "顶栏显示 lip 现在所在的文件夹。", "頂端列顯示 lip 現在所在的資料夾。"),
             Side.Right),
         Note.Callout(
-            2, At.Row(HomeText.CreateServer),
+            2, At.Text(WorkspaceText.NotInstalled),
             shot.T(
-                "Step 2 is selected: Enter sets up the server.",
-                "第 2 步已被选中：按 Enter 安装服务器。",
-                "第 2 步已被選取：按 Enter 安裝伺服器。"),
-            Side.Right),
-        Note.Keys("Enter"));
+                "No server yet: the Server page, below this one, sets it up.",
+                "还没有服务器：下一个页面“服务器”会安装它。",
+                "還沒有伺服器：下一個頁面「伺服器」會安裝它。"),
+            Side.Bottom),
+        Note.Keys("Esc", "↓", "Enter", "Enter"));
 
-    // Step 2 opens the Server page, which asks for the versions.
+    // The Server page sets up the server: Esc to the sidebar, down to the Server page,
+    // Enter, and Enter on its button.
+    tui.Press(ConsoleKey.Escape);
+    tui.Press(ConsoleKey.DownArrow);
+    tui.Press(ConsoleKey.Enter);
+    await tui.WaitFor(ServerText.NoServer);
+    tui.Press(ConsoleKey.Enter);
+    // The setup asks for the versions.
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor($"─ {SetupText.GameVersion} ─");
     await tui.WaitFor("1.26.60");
@@ -287,30 +287,33 @@ public sealed class FirstServerShots(ShotRun run) {
             Side.Right),
         Note.Keys("Esc", "↑", "Enter"));
 
-    // Back to the Home page, as a user goes: Esc to the sidebar, up to Home, Enter. The first
-    // steps are done, and the third is selected.
+    // Back to the Workspace page, as a user goes: Esc to the sidebar, up to it, Enter.
     tui.Press(ConsoleKey.Escape);
     tui.Press(ConsoleKey.UpArrow);
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor("LeviLamina " + World.LoaderVersion);
-    await tui.WaitFor(HomeText.InstallModsDetail);
+    Target versions = At.Text(WorkspaceText.Game).To(At.Text("LeviLamina " + World.LoaderVersion))
+        .Pad(1);
     await shot.Capture(
-        "first-server-12-home-server",
-        Note.Box(At.Text(HomeText.Game).To(At.Text("LeviLamina " + World.LoaderVersion)).Pad(1)),
+        "first-server-12-workspace-server",
+        Note.Box(versions),
         Note.Callout(
-            1, At.Text(HomeText.Game).To(At.Text("LeviLamina " + World.LoaderVersion)).Pad(1),
+            1, versions,
             shot.T(
                 "The game and the loader that the folder now holds.",
                 "这个文件夹现在装有的游戏和加载器。", "這個資料夾現在裝有的遊戲和載入器。"),
             Side.Right),
         Note.Callout(
-            2, At.Row(HomeText.InstallMods),
+            2, At.Row(GetModsText.Title),
             shot.T(
-                "Steps 1 and 2 are ticked, and step 3 is selected.",
-                "第 1、2 步已打勾，第 3 步已被选中。", "第 1、2 步已打勾，第 3 步已被選取。")),
-        Note.Keys("Enter"));
+                "Next, mods: the Marketplace lists them.", "接下来是模组：市场里列出了它们。",
+                "接下來是模組：市集裡列出了它們。"),
+            Side.Right),
+        Note.Keys("Esc", "↓", "↓", "↓", "Enter"));
 
-    // Step 2 opens the Get mods page.
+    // The Marketplace.
+    tui.Press(ConsoleKey.Escape);
+    tui.Press(ConsoleKey.DownArrow, 3);
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor("LegacyScriptEngine · LiteLDev");
     await tui.WaitFor("0.13.2 #lua");
@@ -403,28 +406,32 @@ public sealed class FirstServerShots(ShotRun run) {
                 "✓ marks a mod that is installed.", "✓ 表示模组已安装。", "✓ 表示模組已安裝。")),
         Note.Keys("Esc", "↑", "↑", "↑", "Enter"));
 
-    // Back to the Home page again: three steps are done, and the fourth is selected.
+    // Back to the Workspace page again: the folder holds the mod.
     tui.Press(ConsoleKey.Escape);
     tui.Press(ConsoleKey.UpArrow, 3);
     tui.Press(ConsoleKey.Enter);
-    await tui.WaitFor(HomeText.StartServerDetail);
+    await tui.WaitFor("LeviLamina " + World.LoaderVersion);
+    await tui.WaitFor(screen => System.Text.RegularExpressions.Regex.IsMatch(
+        screen, $@"{WorkspaceText.Mods}\s+1\b"), "the mod");
     await shot.Capture(
-        "first-server-20-home-mods",
+        "first-server-20-workspace-mods",
         Note.Callout(
-            1, At.Text("✓ 1").To(At.Text("✓ 3  " + HomeText.InstallMods)),
+            1, At.Text(WorkspaceText.Dependencies),
             shot.T(
-                "Steps 1 to 3 are done.", "第 1 到 3 步已完成。", "第 1 到 3 步已完成。")),
-        Note.Callout(
-            2, At.Row(HomeText.StartServer),
-            shot.T(
-                "Step 4 is selected: Enter starts the server.",
-                "第 4 步已被选中：按 Enter 启动服务器。",
-                "第 4 步已被選取：按 Enter 啟動伺服器。"),
+                "How many mods you installed, and how many packages they need.",
+                "你安装了几个模组，以及它们需要几个依赖包。",
+                "你安裝了幾個模組，以及它們需要幾個相依套件。"),
             Side.Right),
-        Note.Keys("Enter"));
+        Note.Callout(
+            2, At.Row(ServerText.Title),
+            shot.T(
+                "Last, the Server page starts the server.", "最后，服务器页会启动服务器。",
+                "最後，伺服器頁會啟動伺服器。"),
+            Side.Right),
+        Note.Keys("Esc", "↓", "Enter", "Enter"));
   }
 
-  /// The server of the tutorial: started from the Home page, given a command, and stopped.
+  /// The server of the tutorial: started from the Server page, given a command, and stopped.
   /// As in ServerShots.Running, the server that runs is cmd.exe in a folder of its own on the
   /// disk, and what it wrote is replaced by what the game writes.
   [ShotTheory]
@@ -452,9 +459,10 @@ public sealed class FirstServerShots(ShotRun run) {
       using Shot shot = run.Start(world);
       TuiHarness tui = shot.Tui;
       await tui.WaitFor("LeviLamina " + World.LoaderVersion);
-      await tui.WaitFor(HomeText.StartServerDetail);
+      await tui.GoTo(PageId.Server);
+      await tui.WaitFor($"[ {ServerText.Start} ]");
 
-      // Step 3 starts the server and shows its console.
+      // The button starts the server and shows its console.
       tui.Press(ConsoleKey.Enter);
       await tui.WaitFor($"[ {ServerText.Stop} ]");
       await tui.WaitFor(_ => LastRow(tui).Contains($"Enter {ServerText.HintSend.Text}"), "Send");
@@ -534,22 +542,27 @@ public sealed class FirstServerShots(ShotRun run) {
   [ShotTheory]
   [ClassData(typeof(AllLanguages))]
   public async Task GithubUnreachable(Language language) {
+    // The check fails once the page has read what the workspace has, which the question then
+    // hides in part.
+    TaskCompletionSource read = new(TaskCreationOptions.RunContinuationsAsynchronously);
     World world = new(language, height: 22, workspace: _servers) {
-      GithubProbe = new GithubProbe((_, _) => Task.FromException<int>(
-          new HttpRequestException("Connection timed out (github.com:443)"))),
+      GithubProbe = new GithubProbe(async (_, _) => {
+        await read.Task;
+        throw new HttpRequestException("Connection timed out (github.com:443)");
+      }),
     };
     using Shot shot = run.Start(world);
     TuiHarness tui = shot.Tui;
-    await tui.WaitFor(HomeText.GithubQuestion);
-    await tui.WaitFor(HomeText.GithubProxyDetail);
-    // Behind the question, the page says what the workspace has once it has read it.
-    await tui.WaitFor(HomeText.NotInstalled);
+    await tui.WaitFor(WorkspaceText.NotInstalled);
+    read.SetResult();
+    await tui.WaitFor(WorkspaceText.GithubQuestion);
+    await tui.WaitFor(WorkspaceText.GithubProxyDetail);
 
     await shot.Capture(
         "first-server-25-github",
-        Note.Focus(At.Panel(HomeText.GithubTitle)),
+        Note.Focus(At.Panel(WorkspaceText.GithubTitle)),
         Note.Callout(
-            1, At.Row(HomeText.GithubProxy),
+            1, At.Row(WorkspaceText.GithubProxy),
             shot.T(
                 "You have the address of a GitHub proxy: lip tests it, then uses it.",
                 "你有 GitHub 代理的网址：lip 会先测试，然后使用它。",

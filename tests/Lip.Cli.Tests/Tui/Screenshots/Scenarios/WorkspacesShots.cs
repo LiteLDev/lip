@@ -7,7 +7,7 @@ using Lip.Core.Mcmod;
 
 namespace Lip.Cli.Tests.Tui.Screenshots.Scenarios;
 
-/// The workspace picker, and the Tools page.
+/// The list of the Workspace page, and the Tools page.
 public sealed class WorkspacesShots(ShotRun run) {
   [ShotTheory]
   [ClassData(typeof(AllLanguages))]
@@ -16,7 +16,6 @@ public sealed class WorkspacesShots(ShotRun run) {
     world.Fs.Directory.Delete(Worlds.Skyblock);
     using Shot shot = run.Start(world);
     TuiHarness tui = shot.Tui;
-    await tui.OpenWorkspaces();
     await tui.WaitFor(Worlds.Skyblock);
 
     await shot.Capture(

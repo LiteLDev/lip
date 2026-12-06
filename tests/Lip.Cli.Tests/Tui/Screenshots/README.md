@@ -46,7 +46,7 @@ dotnet test tests/Lip.Cli.Tests --filter "Category=DocsScreenshots"
   checkout, or a directory to look at pictures without touching the committed ones.
 - `LIP_TUI_DUMP=<directory>` also writes each captured frame as plain text
   (`<name>-<language>-<W>x<H>.txt`), which is the quickest way to see what a scenario reached.
-- Add `&FullyQualifiedName~HomeShots` to the filter to run one class, and
+- Add `&FullyQualifiedName~WorkspaceShots` to the filter to run one class, and
   `&DisplayName~ZhHans` for one language.
 - All of them take a few seconds. Run them on Windows: one scenario, the running server, runs
   `cmd.exe` as the server and is skipped elsewhere, and the paths that the interface shows are
@@ -182,7 +182,7 @@ its target; choose the side with nothing in between, or `Side.Top` and `Side.Bot
   `first-server-02-game-version`. The topic is the tutorial or the page, `nn` the order within
   it, from `01`. A name is used once across all scenarios.
 - The pictures of the pages, made by the scenarios that are there already, are named after the
-  page: `home-`, `new-server-`, `server-`, `mods-`, `get-mods-`, `game-config-`, `mod-config-`,
+  page: `workspace-`, `new-server-`, `server-`, `mods-`, `get-mods-`, `game-config-`, `mod-config-`,
   `workspaces-`, `tools-`, `settings-`, `plan-`, `dialog-`, `narrow-`. The Config page has two
   prefixes, `game-config-` for its game part and `mod-config-` for its mods.
 - A picture of a frame of 100 columns is 944 pixels wide at its own size, more with labels in

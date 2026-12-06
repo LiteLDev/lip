@@ -30,7 +30,7 @@ interface: `lip run --managed` and the daemon use them too.
 ```
  lip 1.2.3 · D:\servers\survival                         ● Running     top bar (shell)
 ┌────────────┐┌─ Mods ──────────────────────────────────────────────┐
-│ Home       ││                                                     │
+│ Workspace  ││                                                     │
 │ Server   ● ││   the page draws here: Draw(screen, area, focused)  │
 │ Mods       ││                                                     │
 │ …          ││                                                     │
@@ -41,10 +41,11 @@ interface: `lip run --managed` and the daemon use them too.
 The shell draws the top bar, the sidebar, the box of the content area with the title of the
 page, the bottom bar, and the dialogs. A page draws only inside `area`.
 
-The selected workspace in the top bar takes the focus too: ↑ from the first page of the
-sidebar (or ↓ from the last) goes to it, and Enter on it opens the workspace picker
-(`Pages/Workspaces/WorkspacePicker`, a dialog), from which the user selects, adds or removes a
-workspace; a page opens it with `Context.ChooseWorkspace()`. The picker installs nothing:
+The top bar only shows the selected workspace; it never takes the focus. The Workspace page,
+the first of the sidebar, selects, adds and removes workspaces, beside what is known of the one
+that has the focus. Its list (`Pages/Workspaces/WorkspaceListView`) is also that of the
+workspace picker (`Pages/Workspaces/WorkspacePicker`, a dialog), which a flow that needs
+another workspace selected opens with `Context.ChooseWorkspace()`. Neither installs anything:
 the Server page sets a workspace up (`Pages/Server/ServerWizard`, as `lip setup` does).
 
 - The terminal is at least 60×16; below that the shell shows a message, no page is drawn, and
@@ -192,7 +193,7 @@ What `Page` gives you (all called on the thread of the interface):
 | `Draw(screen, area, focused)` | Draw inside `area`. `focused` is false while the sidebar or a dialog takes the keys: draw selections with `focused` so that they look inactive then. |
 | `OnKey(key)` | Return true when the page took the key. What it does not take, the shell handles: Esc, ← and Tab go back to the sidebar; Ctrl+C asks to quit. So return false for ← at your leftmost pane, and for Tab at your last focus area. |
 | `OnTabIn(backward)` | Tab (or Shift+Tab, `backward`) brought the focus from the sidebar: give it to your first (or last) focus area. A page with one area needs nothing. |
-| `OnStart()` | Once, when the interface starts, for every page, before anything is drawn. The Home page starts the GitHub check here. |
+| `OnStart()` | Once, when the interface starts, for every page, before anything is drawn. The Workspace page starts the GitHub check here. |
 | `OnShown()` / `OnHidden()` | The page becomes / stops being the one shown. Moving through the sidebar shows each page it passes, so `OnShown` must be cheap: start loading in the background. |
 | `OnTick()` | Four times a second, for every page, shown or not. The screen is drawn again after each tick. |
 | `OnWorkspaceChanged()` | Another workspace was selected, or an operation changed the selected one (`PlanAndRun` succeeded, or a page called `NotifyWorkspaceChanged`). For every page. Drop what you read. |
@@ -242,7 +243,7 @@ Rules that keep the pages working together:
 | `PageRequest.InstallFromSource` | Mods | asks for a package to install from a source |
 | `PageRequest.GithubProxy` | Settings | asks for the GitHub proxy, tests it and saves it |
 
-The Home page offers "a proxy" of its GitHub question by navigating to Settings with
+The Workspace page offers "a proxy" of its GitHub question by navigating to Settings with
 `PageRequest.GithubProxy`; "direct" and "later" it handles itself.
 
 ## AppContext
@@ -263,7 +264,7 @@ The Home page offers "a proxy" of its GitHub question by navigating to Settings 
 | `AddWorkspace(path, out error, switched?)` | Adds an existing directory to the list and selects it; false with a localized `error` otherwise. |
 | `NotifyWorkspaceChanged()` | Tells every page that the workspace changed, after you changed it by other means than `PlanAndRun`. |
 | `ClientFor(directory)` | A client for another directory. |
-| `ChooseWorkspace()` | Opens the workspace picker, as Enter on the workspace of the top bar does. |
+| `ChooseWorkspace()` | Opens the workspace picker: the workspace list of the Workspace page, in a dialog. |
 
 **Parts of lip** (each is a seam that tests replace)
 
@@ -337,7 +338,7 @@ Context.ShowMenu(
 |---|---|
 | `Navigate(page, request?)` | Shows a page with the focus in its content area. |
 | `CurrentPage`, `ContentFocused` | What is shown, and where the focus is. |
-| `FocusContent()`, `FocusSidebar()` | Moves the focus. The interface starts with the focus in the sidebar; the Home page may call `FocusContent()` from `OnStart`. |
+| `FocusContent()`, `FocusSidebar()` | Moves the focus. The interface starts with the focus in the sidebar; the Workspace page may call `FocusContent()` from `OnStart`. |
 | `Show(dialog)` / `Close(dialog)` | Pushes / removes a dialog. A dialog closes itself with `Close()`. |
 | `Confirm(title, question, confirm, confirmed, cancel?)` | A question with two buttons. |
 | `Message(title, message, style?)` | A message with a Close button. |

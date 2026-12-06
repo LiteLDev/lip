@@ -1,7 +1,7 @@
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Widgets;
 
-namespace Lip.Cli.Tui.Pages.Home;
+namespace Lip.Cli.Tui.Pages.Workspace;
 
 /// What the user answers to the GitHub question (protocol/lip-tui.md, "GitHub reachability").
 public enum GithubAnswer {
@@ -42,7 +42,7 @@ public sealed class GithubDialog : Dialog {
     int detailRows = Math.Max(2, detail.Count);
     int answers = _answers.Items.Count;
     Rect inner = Ui.DialogFrame(
-        screen, HomeText.GithubTitle, width, failure.Count + answers + detailRows + 6);
+        screen, WorkspaceText.GithubTitle, width, failure.Count + answers + detailRows + 6);
     // On a small screen the failure is cut, never the answers.
     int room = Math.Max(0, inner.Height - answers - detailRows - 4);
     int y = inner.Y;
@@ -51,7 +51,7 @@ public sealed class GithubDialog : Dialog {
     }
 
     y++;
-    screen.WriteFit(inner.X, y, inner.Width, HomeText.GithubQuestion, Theme.Strong);
+    screen.WriteFit(inner.X, y, inner.Width, WorkspaceText.GithubQuestion, Theme.Strong);
     y += 2;
     _answers.Draw(screen, new Rect(inner.X, y, inner.Width, answers), true);
     y += answers;
@@ -78,15 +78,15 @@ public sealed class GithubDialog : Dialog {
 
   private static string Label(GithubAnswer answer) =>
       answer switch {
-        GithubAnswer.Proxy => HomeText.GithubProxy,
+        GithubAnswer.Proxy => WorkspaceText.GithubProxy,
         GithubAnswer.Direct => CommonText.ConnectDirectly,
         _ => CommonText.Later,
       };
 
   private static string Detail(GithubAnswer answer) =>
       answer switch {
-        GithubAnswer.Proxy => HomeText.GithubProxyDetail,
-        GithubAnswer.Direct => HomeText.GithubDirectDetail,
-        _ => HomeText.GithubLaterDetail,
+        GithubAnswer.Proxy => WorkspaceText.GithubProxyDetail,
+        GithubAnswer.Direct => WorkspaceText.GithubDirectDetail,
+        _ => WorkspaceText.GithubLaterDetail,
       };
 }

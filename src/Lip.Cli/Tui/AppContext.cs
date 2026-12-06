@@ -179,8 +179,9 @@ public sealed class AppContext {
   /// Gives the sidebar the focus.
   public void FocusSidebar() => _app.Focus(content: false);
 
-  /// Opens the workspace picker, which the workspace of the top bar opens too: the workspace
-  /// list, from which the user selects, adds or removes a workspace.
+  /// Opens the workspace picker: the workspace list of the Workspace page in a dialog, from
+  /// which the user selects, adds or removes a workspace, for a flow that needs another
+  /// workspace selected before it goes on.
   public void ChooseWorkspace() => _app.ChooseWorkspace();
 
   /// Opens the dialog above everything else; it takes every key until it closes.

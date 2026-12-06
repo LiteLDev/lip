@@ -1,16 +1,16 @@
 using Lip.Cli.Tui.Pages.Config;
 using Lip.Cli.Tui.Pages.GetMods;
-using Lip.Cli.Tui.Pages.Home;
 using Lip.Cli.Tui.Pages.Mods;
 using Lip.Cli.Tui.Pages.Server;
 using Lip.Cli.Tui.Pages.Settings;
 using Lip.Cli.Tui.Pages.Tools;
+using Lip.Cli.Tui.Pages.Workspace;
 
 namespace Lip.Cli.Tui;
 
 /// The pages of the interface.
 public enum PageId {
-  Home,
+  Workspace,
   Server,
   Mods,
   GetMods,
@@ -41,7 +41,7 @@ public sealed record PageEntry(PageId Id, string Icon, Func<AppContext, Page> Cr
 /// The pages of the interface, in the order of the sidebar: the only list of them.
 public static class PageRegistry {
   public static IReadOnlyList<PageEntry> All { get; } = [
-    new(PageId.Home, "⌂", context => new HomePage(context)),
+    new(PageId.Workspace, "⌂", context => new WorkspacePage(context)),
     new(PageId.Server, "►", context => new ServerPage(context)),
     new(PageId.Mods, "■", context => new ModsPage(context)),
     new(PageId.GetMods, "▼", context => new GetModsPage(context)),
