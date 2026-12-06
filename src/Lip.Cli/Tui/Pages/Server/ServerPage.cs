@@ -115,10 +115,8 @@ public sealed class ServerPage(AppContext context, Func<bool>? runsLinuxServer =
           hints.Add(CommonText.HintSwitch);
           if (_control == RestartControl) {
             hints.Add(CommonText.HintToggleEither);
-          } else if (_control == VersionsControl ? !Running
-              : Context.Server is not { Running: true, Stopping: true }) {
-            // The button that starts or stops does nothing while lip is asked to stop for the
-            // server, and the one that sets it up nothing while it runs.
+          } else if (_control != VersionsControl || !Running) {
+            // The button that sets it up does nothing while it runs.
             hints.Add(CommonText.HintSelect);
           }
 
@@ -165,8 +163,9 @@ public sealed class ServerPage(AppContext context, Func<bool>? runsLinuxServer =
   /// process has no server that runs. The page can neither start, stop, read nor write it.
   private bool Elsewhere => Context.ServerRunsElsewhere;
 
-  /// Whether lip can be asked to stop for the server now.
-  private bool CanStop => Context.Server is { Running: true, Stopping: false };
+  /// Whether lip can be asked to stop for the server now: also while it was asked already, so
+  /// that asking again ends a server that does not exit (protocol/lip-tui.md, "Server").
+  private bool CanStop => Context.Server is { Running: true };
 
   public override void OnShown() {
     Arrive();
@@ -634,7 +633,7 @@ public sealed class ServerPage(AppContext context, Func<bool>? runsLinuxServer =
         : Theme.Strong;
     int x = screen.Write(
         area.X, y, $"[ {(running ? ServerText.Stop : ServerText.Start)} ]",
-        Button(StartControl, !elsewhere && !(running && server!.Stopping)), area.Right);
+        Button(StartControl, !elsewhere), area.Right);
     Style toggle = _restart is null ? Theme.Muted : Button(RestartControl, enabled: true);
     x = screen.Write(
         x + 2, y, $"[{(_restart == true ? "x" : " ")}] {CommonText.AutoRestart}", toggle,

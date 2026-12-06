@@ -298,17 +298,21 @@ public sealed class WorkspaceServer {
     }
   }
 
-  /// Asks lip to stop (protocol/lip-run.md, "Stopping"): the server reads the line "stop".
+  /// Asks lip to stop (protocol/lip-run.md, "Stopping"): the server reads the line "stop" the
+  /// first time; asked again, lip ends a server that has not exited in time.
   public void Stop() {
     Action[] listeners;
     lock (Gate) {
-      if (!_running || _stopping) {
+      if (!_running) {
         return;
       }
 
-      _stopping = true;
+      if (!_stopping) {
+        _stopping = true;
+        Log.AddLine(new StyledLine("── asking the server to stop ──", LogStyle.Muted));
+      }
+
       listeners = [.. _stopListeners];
-      Log.AddLine(new StyledLine("── asking the server to stop ──", LogStyle.Muted));
     }
 
     foreach (Action stop in listeners) {

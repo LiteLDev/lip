@@ -46,6 +46,8 @@ The standard output and the standard error of the server are those of `lip`. The
 
 The first time `lip` is asked to stop while the server runs, the server reads next from its standard input the line `stop`, ended by LF (U+000A). When `lip` is asked to stop before the server started, the server reads that line once it has started. `lip` does not exit before the server does, however often it is asked to stop.
 
+When `lip` is asked to stop again while the server that read that line runs, and 10 seconds or more have passed since it read it, `lip` **ends the server** at once: on Windows with [TerminateProcess], elsewhere with the signal `SIGKILL` ([signal(7)]) sent to the process that `lip` started. `lip` writes a message that it ended the server. When `lip` is asked to stop again before then, it ends nothing, and writes a message that it waits for the server to exit and that being asked to stop again once 10 seconds have passed since the server read the line `stop` ends it.
+
 ### Restarting
 
 When the server exits with an exit code other than 0, `lip` has not been asked to stop, and `restart` of the workspace configuration ([config.toml(5), "Workspace configuration"](config.toml.md#workspace-configuration)), as it is when the server exits, is `on-failure`, the server is **restarted**: `lip` writes a message and waits 5 seconds (step 8). When `lip` is asked to stop while it waits, the server is not restarted.
@@ -102,3 +104,4 @@ With `--managed`, `lip run` exits with 0 when it ends with `--detach` or because
 
 [signal(7)]: https://man7.org/linux/man-pages/man7/signal.7.html
 [HandlerRoutine]: https://learn.microsoft.com/windows/console/handlerroutine
+[TerminateProcess]: https://learn.microsoft.com/windows/win32/api/processthreadsapi/nf-processthreadsapi-terminateprocess

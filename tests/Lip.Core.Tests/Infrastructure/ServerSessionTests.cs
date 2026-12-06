@@ -128,6 +128,110 @@ public class ServerSessionTests {
   }
 
   [Fact]
+  public async Task Run_AskedAgainWithinForceDelay_EndsNothingAndSaysItWaits() {
+    // Arrange (protocol/lip-run.md, "Stopping")
+    ManualClock clock = new();
+    List<string> messages = [];
+    Task<int> run = RunWith(clock, messages);
+    _stop.Request();
+    await _server.StandardInputUntil("stop\n");
+    await WaitForStopWritten();
+
+    // Act
+    clock.Advance(ServerSession.ForceDelay - TimeSpan.FromSeconds(1));
+    _stop.Request();
+
+    // Assert
+    string message = await NextMessage(messages);
+    Assert.Contains("waits for the server", message, StringComparison.Ordinal);
+    Assert.False(_server.Killed);
+    Assert.False(run.IsCompleted);
+    _server.Exit(0);
+    Assert.Equal(0, await run);
+  }
+
+  [Fact]
+  public async Task Run_AskedAgainAfterForceDelay_EndsTheServer() {
+    // Arrange (protocol/lip-run.md, "Stopping")
+    ManualClock clock = new();
+    List<string> messages = [];
+    Task<int> run = RunWith(clock, messages);
+    _stop.Request();
+    await _server.StandardInputUntil("stop\n");
+    await WaitForStopWritten();
+
+    // Act
+    clock.Advance(ServerSession.ForceDelay);
+    _stop.Request();
+
+    // Assert
+    Assert.Equal(137, await run);
+    Assert.True(_server.Killed);
+    Assert.Contains("ended the server", await NextMessage(messages), StringComparison.Ordinal);
+    Assert.Equal("stop\n", _server.StandardInputText);
+  }
+
+  [Fact]
+  public async Task Run_AskedAgainBeforeTheServerStarted_EndsNothing() {
+    // Arrange: both requests come before the server starts, so it has not read "stop" yet.
+    ManualClock clock = new();
+    FakeStarter starter = new(_server) {
+      OnStart = () => {
+        _stop.Request();
+        clock.Advance(TimeSpan.FromMinutes(1));
+        _stop.Request();
+      },
+    };
+
+    // Act
+    Task<int> run = ServerSession.Run(
+        starter, _start, _input, inputIsConsole: false, _stop.Listen, time: clock);
+
+    // Assert
+    Assert.Equal("stop\n", await _server.StandardInputUntil("stop\n"));
+    Assert.False(_server.Killed);
+    _server.Exit(0);
+    await run;
+  }
+
+  private Task<int> RunWith(TimeProvider clock, List<string> messages) =>
+      ServerSession.Run(
+          new FakeStarter(_server), _start, _input, inputIsConsole: false, _stop.Listen,
+          message => {
+            lock (messages) {
+              messages.Add(message);
+            }
+
+            return Task.CompletedTask;
+          },
+          clock);
+
+  /// The time the line "stop" was written is taken once the write has completed.
+  private static Task WaitForStopWritten() => Task.Delay(50, Token);
+
+  private static async Task<string> NextMessage(List<string> messages) {
+    while (true) {
+      lock (messages) {
+        if (messages.Count > 0) {
+          return messages[^1];
+        }
+      }
+
+      await Task.Delay(10, Token);
+    }
+  }
+
+  private sealed class ManualClock : TimeProvider {
+    private long _ticks;
+
+    public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+    public override long GetTimestamp() => Interlocked.Read(ref _ticks);
+
+    public void Advance(TimeSpan by) => Interlocked.Add(ref _ticks, by.Ticks);
+  }
+
+  [Fact]
   public async Task Run_AskedToStopBeforeTheServerStarted_WritesStopOnceStarted() {
     // Arrange
     FakeStarter starter = new(_server) { OnStart = _stop.Request };
@@ -192,7 +296,14 @@ public class ServerSessionTests {
 
     public string StandardInputText => _stdin.Text;
 
+    public bool Killed { get; private set; }
+
     public void Exit(int code) => _exit.SetResult(code);
+
+    public void Kill() {
+      Killed = true;
+      _exit.TrySetResult(137);
+    }
 
     public Task<int> WaitForExit() => _exit.Task;
 

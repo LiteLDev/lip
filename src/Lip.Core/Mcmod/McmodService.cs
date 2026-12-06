@@ -519,8 +519,9 @@ public partial class McmodService(
     _lockStore.CreateLipDirectory(root);
     using ServerLock serverLock =
         ServerLock.Acquire(_fs, _lockStore.GetServerLockPath(root), root);
-    using ServerSession session = new(starter, input, inputIsConsole, listen);
     RestartPolicy policy = options.Restart;
+    using ServerSession session = new(
+        starter, input, inputIsConsole, listen, _ui.PrintWarning, policy.Time);
     // When the server was restarted within the window.
     List<DateTimeOffset> restarts = [];
     while (true) {

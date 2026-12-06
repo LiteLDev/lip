@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -12,6 +13,11 @@ public interface IStartedProgram : IDisposable {
 
   /// Completes with the exit code of the program when it exits.
   Task<int> WaitForExit();
+
+  /// Ends the program at once (protocol/lip-run.md, "Stopping"): on Windows with
+  /// TerminateProcess, elsewhere with SIGKILL to the process that lip started. Does nothing when
+  /// it has exited.
+  void Kill();
 }
 
 /// Starts programs for lip run (protocol/lip-run.md).
@@ -48,6 +54,19 @@ public sealed class ProcessProgramStarter : IProgramStarter {
     return new StartedProcess(process);
   }
 
+  /// Ends the process, and not the processes it started: Process.Kill calls TerminateProcess on
+  /// Windows and sends SIGKILL elsewhere.
+  internal static void KillProcess(Process process) {
+    try {
+      process.Kill(entireProcessTree: false);
+    }
+    catch (Exception ex) when (ex is InvalidOperationException
+        or System.ComponentModel.Win32Exception) {
+      // It has exited, or exits meanwhile.
+      RunTrace.Write("run", $"Cannot end the server: {ex.Message}");
+    }
+  }
+
   private sealed class StartedProcess(Process process) : IStartedProgram {
     public Stream StandardInput => process.StandardInput.BaseStream;
 
@@ -55,6 +74,8 @@ public sealed class ProcessProgramStarter : IProgramStarter {
       await process.WaitForExitAsync();
       return process.ExitCode;
     }
+
+    public void Kill() => KillProcess(process);
 
     public void Dispose() => process.Dispose();
   }
@@ -140,6 +161,8 @@ public sealed class PipedProgramStarter(Action<byte[]> output, Action<byte[]> er
       return _process.ExitCode;
     }
 
+    public void Kill() => ProcessProgramStarter.KillProcess(_process);
+
     public void Dispose() => _process.Dispose();
 
     private async Task Pump(Stream stream, Action<byte[]> sink) {
@@ -172,9 +195,14 @@ public delegate IDisposable StopListener(Action stop);
 /// input are forwarded to the standard input of the server that runs, in order, and those read
 /// while none runs to the next one; input ending does not end the standard input of a server. The
 /// first time lip is asked to stop, the server that runs, or the next one once it starts, reads
-/// the line "stop". Stop requests are listened for from when the session is created until it is
-/// disposed, so that none ends lip meanwhile.
+/// the line "stop"; asked again once that server has had ForceDelay to exit, it is ended at once.
+/// Stop requests are listened for from when the session is created until it is disposed, so that
+/// none ends lip meanwhile.
 public sealed class ServerSession : IDisposable {
+  /// How long the server that read the line "stop" has to exit before lip, asked to stop again,
+  /// ends it (protocol/lip-run.md, "Stopping").
+  public static readonly TimeSpan ForceDelay = TimeSpan.FromSeconds(10);
+
   /// The line the server reads when lip is first asked to stop.
   private static readonly byte[] _stopLine = Encoding.ASCII.GetBytes("stop\n");
 
@@ -187,21 +215,37 @@ public sealed class ServerSession : IDisposable {
       new(TaskCreationOptions.RunContinuationsAsynchronously);
   private readonly CancellationTokenSource _ended = new();
   private readonly IDisposable _stopRegistration;
+  private readonly Func<string, Task> _message;
+  private readonly TimeProvider _time;
   private IStartedProgram? _server;
   private TaskCompletionSource _serverChanged =
       new(TaskCreationOptions.RunContinuationsAsynchronously);
   private bool _stopWritten;
+  // When the server that runs was given the line "stop", as a timestamp of _time; null when it
+  // was not.
+  private long? _stopWrittenAt;
   private bool _forwarding;
 
-  /// inputIsConsole: input is an interactive Windows console, whose input never ends.
+  /// inputIsConsole: input is an interactive Windows console, whose input never ends. message
+  /// writes the messages of lip about stopping the server; time measures ForceDelay.
   public ServerSession(
-      IProgramStarter starter, Stream input, bool inputIsConsole, StopListener listen) {
+      IProgramStarter starter,
+      Stream input,
+      bool inputIsConsole,
+      StopListener listen,
+      Func<string, Task>? message = null,
+      TimeProvider? time = null) {
     _starter = starter;
     _input = input;
     _inputIsConsole = inputIsConsole;
+    _message = message ?? (_ => Task.CompletedTask);
+    _time = time ?? TimeProvider.System;
     _stopRegistration = listen(() => {
-      _stopRequested.TrySetResult();
-      StopOnce();
+      if (_stopRequested.TrySetResult()) {
+        StopOnce();
+      } else {
+        StopAgain();
+      }
     });
   }
 
@@ -238,8 +282,10 @@ public sealed class ServerSession : IDisposable {
       ProgramStartInfo start,
       Stream input,
       bool inputIsConsole,
-      StopListener listen) {
-    using ServerSession session = new(starter, input, inputIsConsole, listen);
+      StopListener listen,
+      Func<string, Task>? message = null,
+      TimeProvider? time = null) {
+    using ServerSession session = new(starter, input, inputIsConsole, listen, message, time);
     return await session.RunServer(start);
   }
 
@@ -284,6 +330,7 @@ public sealed class ServerSession : IDisposable {
     TaskCompletionSource changed;
     lock (_sync) {
       _server = server;
+      _stopWrittenAt = null;
       changed = _serverChanged;
       _serverChanged = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
@@ -305,7 +352,58 @@ public sealed class ServerSession : IDisposable {
     }
 
     RunTrace.Write("run", "Writing the line 'stop' to the server");
-    _ = Write(server, _stopLine, _stopLine.Length);
+    _ = WriteStop(server);
+  }
+
+  private async Task WriteStop(IStartedProgram server) {
+    if (!await Write(server, _stopLine, _stopLine.Length)) {
+      return;
+    }
+
+    lock (_sync) {
+      if (ReferenceEquals(_server, server)) {
+        _stopWrittenAt = _time.GetTimestamp();
+      }
+    }
+  }
+
+  /// Asked to stop once more: ends the server that runs when it read the line "stop" ForceDelay
+  /// ago or more, and otherwise says that it waits for it (protocol/lip-run.md, "Stopping").
+  private void StopAgain() {
+    IStartedProgram server;
+    bool end;
+    lock (_sync) {
+      if (_server is null) {
+        return;
+      }
+
+      server = _server;
+      end = _stopWrittenAt is long at && _time.GetElapsedTime(at) >= ForceDelay;
+    }
+
+    string seconds = ForceDelay.TotalSeconds.ToString("0", CultureInfo.InvariantCulture);
+    if (end) {
+      RunTrace.Write("run", "Asked to stop again: ending the server");
+      server.Kill();
+      Say($"lip ended the server, which did not exit within {seconds} seconds of reading the"
+          + " line 'stop'. What it had not saved is lost.");
+    } else {
+      RunTrace.Write("run", "Asked to stop again: waiting for the server");
+      Say($"lip waits for the server to exit. Ask lip to stop again once {seconds} seconds have"
+          + " passed since the server read the line 'stop' to end it at once; what it has not"
+          + " saved is then lost.");
+    }
+  }
+
+  private void Say(string message) {
+    _ = Task.Run(async () => {
+      try {
+        await _message(message);
+      }
+      catch (Exception ex) when (ex is IOException or ObjectDisposedException) {
+        RunTrace.Write("run", $"Cannot write a message: {ex.Message}");
+      }
+    });
   }
 
   private async Task Forward() {

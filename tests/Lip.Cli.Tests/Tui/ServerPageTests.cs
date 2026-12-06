@@ -236,8 +236,14 @@ public sealed class ServerPageTests {
       // Ctrl+C asks lip to stop for the server; cmd.exe goes on until it reads "exit".
       tui.Interrupt();
       await tui.WaitFor("● " + CommonText.ServerStopping);
-      Assert.DoesNotContain($"Ctrl+C {CommonText.HintStop.Text}", LastRow(tui));
       tui.Snapshot("server-stopping");
+
+      // Ctrl+C again, before the server had 10 seconds to exit, ends nothing: lip says that it
+      // waits (protocol/lip-run.md, "Stopping").
+      Assert.Contains($"Ctrl+C {CommonText.HintStop.Text}", LastRow(tui));
+      tui.Interrupt();
+      await tui.WaitFor("lip waits for the server");
+      Assert.Contains("● " + CommonText.ServerStopping, tui.Screen);
       tui.Type("exit 7");
       tui.Press(ConsoleKey.Enter);
 
