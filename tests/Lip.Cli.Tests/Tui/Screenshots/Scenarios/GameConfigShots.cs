@@ -5,8 +5,8 @@ using static Lip.Cli.Tests.Tui.Screenshots.Scenarios.ConfigPagesText;
 
 namespace Lip.Cli.Tests.Tui.Screenshots.Scenarios;
 
-/// The Game config page as its page of the documentation walks through it: the properties,
-/// the players, saving, and what the page does while the server runs.
+/// The game part of the Config page as its page of the documentation walks through it: the
+/// properties, the players, saving, and what the page does while the server runs.
 public sealed class GameConfigShots(ShotRun run) {
   /// A player who is not on the lists of Worlds.Survival yet.
   private const string NewPlayer = "Sunny";
@@ -22,7 +22,7 @@ public sealed class GameConfigShots(ShotRun run) {
   public async Task Properties(Language language) {
     using Shot shot = run.Start(Worlds.Survival(language));
     TuiHarness tui = shot.Tui;
-    await tui.GoTo(PageId.GameConfig);
+    await tui.GoTo(PageId.Config);
     await tui.WaitFor("server-name");
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor($"Enter {CommonText.HintEdit.Text}");
@@ -141,7 +141,7 @@ public sealed class GameConfigShots(ShotRun run) {
   public async Task Players(Language language) {
     using Shot shot = run.Start(Worlds.Survival(language));
     TuiHarness tui = shot.Tui;
-    await tui.GoTo(PageId.GameConfig);
+    await tui.GoTo(PageId.Config);
     await tui.WaitFor("server-name");
     tui.Press(ConsoleKey.DownArrow);
     await tui.WaitFor("Steve");
@@ -308,7 +308,7 @@ public sealed class GameConfigShots(ShotRun run) {
             """);
     using Shot shot = run.Start(world);
     TuiHarness tui = shot.Tui;
-    await tui.GoTo(PageId.GameConfig);
+    await tui.GoTo(PageId.Config);
     await tui.WaitFor(Head(GameConfigText.Missing("server.properties")));
     await shot.Capture(
         "game-config-22-missing",
@@ -342,7 +342,7 @@ public sealed class GameConfigShots(ShotRun run) {
   public async Task WhileTheServerRuns(Language language) {
     using Shot shot = run.Start(Worlds.Survival(language, height: 24));
     TuiHarness tui = shot.Tui;
-    await tui.GoTo(PageId.GameConfig);
+    await tui.GoTo(PageId.Config);
     await tui.WaitFor("server-name");
     tui.Press(ConsoleKey.Enter);
     tui.Press(ConsoleKey.DownArrow, 3);
@@ -378,7 +378,7 @@ public sealed class GameConfigShots(ShotRun run) {
         "game-config-25-running-leave", Note.Focus(At.Panel(CommonText.UnsavedTitle)));
     tui.Press(ConsoleKey.LeftArrow);
     tui.Press(ConsoleKey.Enter);
-    await tui.WaitUntil(() => tui.Context.CurrentPage == PageId.ModConfig);
+    await tui.WaitUntil(() => tui.Context.CurrentPage == PageId.Tools);
 
     // The page while the server runs: Enter shows what could be done, and why not now.
     tui.Press(ConsoleKey.UpArrow);

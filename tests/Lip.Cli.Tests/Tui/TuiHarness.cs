@@ -352,6 +352,17 @@ public sealed class TuiHarness : IDisposable {
         return true;
       });
 
+  /// Goes to the Config page and down its list, once the files are read, from its first row
+  /// to a row of the mods, below the three sections of the game: the first of them, or the
+  /// one file rows further down.
+  public async Task GoToConfigMods(int file = 0) {
+    await GoTo(PageId.Config);
+    await WaitUntilGone(Text(() => CommonText.Loading));
+    Press(ConsoleKey.Home);
+    Press(ConsoleKey.DownArrow, 3 + file);
+    await Settle();
+  }
+
   /// Goes to a page with the keys of the user: Esc back to the sidebar when the content area
   /// has the focus, once for each level that the page is deep, ↑ or ↓ to the entry of the
   /// page, then Enter; waits until its content area has the focus.

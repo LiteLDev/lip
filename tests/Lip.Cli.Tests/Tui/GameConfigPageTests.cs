@@ -2,11 +2,12 @@ using System.IO.Abstractions.TestingHelpers;
 using System.Text.RegularExpressions;
 using Lip.Cli.Tui;
 using Lip.Cli.Tui.I18n;
+using Lip.Cli.Tui.Pages.Config;
 using Lip.Cli.Tui.Pages.GameConfig;
 
 namespace Lip.Cli.Tests.Tui;
 
-/// The Game config page of the interface, driven by the keys of a fake terminal.
+/// The game part of the Config page of the interface, driven by the keys of a fake terminal.
 public sealed class GameConfigPageTests {
   /// A server.properties as the server writes one, with CRLF line breaks and a line that is
   /// neither a property nor a comment of one.
@@ -87,22 +88,24 @@ public sealed class GameConfigPageTests {
   }
 
   [Theory]
-  [InlineData(Language.En, "Game Config")]
-  [InlineData(Language.ZhHans, "游戏配置")]
-  [InlineData(Language.ZhHant, "遊戲設定")]
+  [InlineData(Language.En, "Config")]
+  [InlineData(Language.ZhHans, "配置")]
+  [InlineData(Language.ZhHant, "組態")]
   public async Task Page_IsReachedFromTheSidebar_AndShowsItsTitle(Language language, string title) {
     using TuiHarness tui = TuiHarness.Start(new TuiHarnessOptions { Language = language });
 
-    await tui.GoTo(PageId.GameConfig);
+    await tui.GoTo(PageId.Config);
 
-    Assert.Equal(title, tui.Text(() => GameConfigText.Title));
+    Assert.Equal(title, tui.Text(() => ConfigText.Title));
     Assert.Contains($"─ {title} ─", tui.Screen);
+    Assert.Contains(tui.Text(() => ConfigText.Game), tui.Screen);
+    Assert.Contains(tui.Text(() => ConfigText.Mods), tui.Screen);
   }
 
   [Fact]
   public async Task Properties_ShowTheDescriptionOfTheSelectedOne_OnlyInTheDetails() {
     using TuiHarness tui = Start();
-    await tui.GoTo(PageId.GameConfig);
+    await tui.GoTo(PageId.Config);
     await tui.WaitFor("server-name  Dedicated Server");
 
     Assert.Contains(GameConfigText.AppliesOnStart, tui.Screen);
@@ -119,7 +122,7 @@ public sealed class GameConfigPageTests {
   [Fact]
   public async Task Space_TogglesABoolean_AndSaveReplacesOnlyItsValue() {
     using TuiHarness tui = Start();
-    await tui.GoTo(PageId.GameConfig);
+    await tui.GoTo(PageId.Config);
     await tui.WaitFor("allow-cheats [ ]");
     Assert.Contains($"[ {CommonText.Save} ] [ {CommonText.Discard} ]", tui.Screen);
 
@@ -147,7 +150,7 @@ public sealed class GameConfigPageTests {
   [Fact]
   public async Task Enter_OnABoolean_TogglesIt_AndEnterAgainOffersToResetIt() {
     using TuiHarness tui = Start();
-    await tui.GoTo(PageId.GameConfig);
+    await tui.GoTo(PageId.Config);
     await tui.WaitFor("allow-cheats [ ]");
     tui.Press(ConsoleKey.Enter);
     tui.Press(ConsoleKey.DownArrow, 2);
@@ -170,7 +173,7 @@ public sealed class GameConfigPageTests {
   [Fact]
   public async Task Enter_OnAnEnumeration_OpensItsChoices() {
     using TuiHarness tui = Start();
-    await tui.GoTo(PageId.GameConfig);
+    await tui.GoTo(PageId.Config);
     await tui.WaitFor("gamemode     survival");
     tui.Press(ConsoleKey.Enter);
     tui.Press(ConsoleKey.DownArrow);
@@ -203,7 +206,7 @@ public sealed class GameConfigPageTests {
   [Fact]
   public async Task Enter_OnAnInteger_AsksForIt_AndRefusesWhatIsNotOne() {
     using TuiHarness tui = Start();
-    await tui.GoTo(PageId.GameConfig);
+    await tui.GoTo(PageId.Config);
     await tui.WaitFor("server-port  19132");
     tui.Press(ConsoleKey.Enter);
     tui.Press(ConsoleKey.End);
@@ -252,7 +255,7 @@ public sealed class GameConfigPageTests {
         + "view-distance=32\n# Allowed values: Positive integer equal to 5 or greater.\n"
         + "player-idle-timeout=30\n# Allowed values: Any non-negative integer.\n";
     using TuiHarness tui = Start(language, properties);
-    await tui.GoTo(PageId.GameConfig);
+    await tui.GoTo(PageId.Config);
     await tui.WaitFor("max-players");
     tui.Press(ConsoleKey.Enter);
 
@@ -328,7 +331,7 @@ public sealed class GameConfigPageTests {
   public async Task Enter_OnAText_AsksForIt_AndAnUnchangedTextIsNoChange() {
     using TuiHarness tui = Start(
         properties: "level-name= Bedrock level\nmotd=\n# The message of the day.\n");
-    await tui.GoTo(PageId.GameConfig);
+    await tui.GoTo(PageId.Config);
     await tui.WaitFor("level-name");
     tui.Press(ConsoleKey.Enter);
 
@@ -357,9 +360,9 @@ public sealed class GameConfigPageTests {
   [Fact]
   public async Task MissingProperties_AreNotCreated_AndTheListsAreReadAsEmpty() {
     using TuiHarness tui = Start(properties: null);
-    await tui.GoTo(PageId.GameConfig);
+    await tui.GoTo(PageId.Config);
     await tui.WaitFor(screen => screen.Contains("server.properties does not exist yet."));
-    Assert.Contains("↑↓ Move  Tab Next  Esc Back", tui.Screen);
+    Assert.Contains("↑↓ Move  Esc Back", tui.Screen);
 
     // Nothing to enter at the right: the focus stays on the sections.
     tui.Press(ConsoleKey.Enter);
@@ -375,9 +378,23 @@ public sealed class GameConfigPageTests {
   }
 
   [Fact]
+  public async Task SmallTerminal_SaysBelowTheList_WhatTheSectionSaysInPlaceOfItsRows() {
+    using TuiHarness tui = Start(properties: null, allowlist: "{ \"not\": \"a list\" }", width: 60, height: 16);
+    await tui.GoTo(PageId.Config);
+    await tui.WaitFor("server.properties does not exist yet.");
+
+    // A file that lip cannot read is said so, and its text can be opened.
+    tui.Press(ConsoleKey.DownArrow);
+    await tui.WaitFor("lip cannot read allowlist.json.");
+    tui.Press(ConsoleKey.Enter);
+    await tui.WaitFor("a list");
+    Assert.DoesNotContain(GameConfigText.Permissions, tui.Screen);
+  }
+
+  [Fact]
   public async Task Allowlist_AddsAPlayer_ChangesAndRemovesOne_InSimplifiedChinese() {
     using TuiHarness tui = Start(Language.ZhHans, allowlist: Allowlist);
-    await tui.GoTo(PageId.GameConfig);
+    await tui.GoTo(PageId.Config);
     await tui.WaitFor("属性");
     tui.Press(ConsoleKey.DownArrow);
     await tui.WaitFor("Alex 111");
@@ -438,7 +455,7 @@ public sealed class GameConfigPageTests {
   [Fact]
   public async Task Allowlist_KeepsWhatItDoesNotShow_AndAPlayerNeedsNoXuid() {
     using TuiHarness tui = Start(allowlist: Allowlist);
-    await tui.GoTo(PageId.GameConfig);
+    await tui.GoTo(PageId.Config);
     tui.Press(ConsoleKey.DownArrow);
     await tui.WaitFor("Alex 111");
     tui.Press(ConsoleKey.Enter);
@@ -461,7 +478,7 @@ public sealed class GameConfigPageTests {
   [Fact]
   public async Task Permissions_AddAPlayer_ChangeAndRemoveOne_InTraditionalChinese() {
     using TuiHarness tui = Start(Language.ZhHant, permissions: Permissions);
-    await tui.GoTo(PageId.GameConfig);
+    await tui.GoTo(PageId.Config);
     await tui.WaitFor("屬性");
     tui.Press(ConsoleKey.DownArrow, 2);
     await tui.WaitFor("222 member");
@@ -520,7 +537,7 @@ public sealed class GameConfigPageTests {
   [Fact]
   public async Task Permissions_OfAListedXuid_AreChangedRatherThanAddedTwice() {
     using TuiHarness tui = Start(permissions: Permissions);
-    await tui.GoTo(PageId.GameConfig);
+    await tui.GoTo(PageId.Config);
     tui.Press(ConsoleKey.DownArrow, 2);
     await tui.WaitFor("222 member");
     tui.Press(ConsoleKey.Enter);
@@ -543,7 +560,7 @@ public sealed class GameConfigPageTests {
   public async Task AFileThatCannotBeRead_IsShown_AndNeverWritten() {
     const string broken = "{ \"not\": \"an array\" }";
     using TuiHarness tui = Start(allowlist: broken, permissions: "[ oops");
-    await tui.GoTo(PageId.GameConfig);
+    await tui.GoTo(PageId.Config);
     tui.Press(ConsoleKey.DownArrow);
     await tui.WaitFor("lip cannot read allowlist.json.");
     tui.Snapshot("gameconfig-unreadable");
@@ -573,7 +590,7 @@ public sealed class GameConfigPageTests {
     byte[] bytes = [0x6D, 0x6F, 0x74, 0x64, 0x3D, 0xFF, 0xFE, 0x0A];
     fs.AddFile(File("server.properties"), new MockFileData(bytes));
     using TuiHarness tui = TuiHarness.Start(new TuiHarnessOptions { FileSystem = fs });
-    await tui.GoTo(PageId.GameConfig);
+    await tui.GoTo(PageId.Config);
 
     await tui.WaitFor("lip cannot read server.properties.");
     Assert.DoesNotContain("motd", tui.Screen);
@@ -583,7 +600,7 @@ public sealed class GameConfigPageTests {
   [Fact]
   public async Task Save_AsksBeforeItOverwritesAFileThatChangedMeanwhile() {
     using TuiHarness tui = Start(allowlist: Allowlist);
-    await tui.GoTo(PageId.GameConfig);
+    await tui.GoTo(PageId.Config);
     tui.Press(ConsoleKey.DownArrow);
     await tui.WaitFor("Alex 111");
     tui.Press(ConsoleKey.Enter);
@@ -631,13 +648,13 @@ public sealed class GameConfigPageTests {
   [Fact]
   public async Task Page_ReadsTheFilesAgain_WheneverItIsShown() {
     using TuiHarness tui = Start();
-    await tui.GoTo(PageId.GameConfig);
+    await tui.GoTo(PageId.Config);
     await tui.WaitFor("gamemode     survival");
 
     await tui.GoTo(PageId.Workspace);
     tui.Fs.File.WriteAllText(
         File("server.properties"), Properties.Replace("gamemode=survival", "gamemode=adventure"));
-    await tui.GoTo(PageId.GameConfig);
+    await tui.GoTo(PageId.Config);
 
     await tui.WaitFor("gamemode     adventure");
   }
@@ -645,7 +662,7 @@ public sealed class GameConfigPageTests {
   [Fact]
   public async Task DiscardButton_AsksFirst_ThenReadsTheFilesAgain() {
     using TuiHarness tui = Start();
-    await tui.GoTo(PageId.GameConfig);
+    await tui.GoTo(PageId.Config);
     await tui.WaitFor("allow-cheats [ ]");
     tui.Press(ConsoleKey.Enter);
     tui.Press(ConsoleKey.DownArrow, 2);
@@ -683,7 +700,7 @@ public sealed class GameConfigPageTests {
   [Fact]
   public async Task LeavingWithChanges_AsksToSaveOrDiscard_AndCancelStays() {
     using TuiHarness tui = Start();
-    await tui.GoTo(PageId.GameConfig);
+    await tui.GoTo(PageId.Config);
     await tui.WaitFor("allow-cheats [ ]");
     tui.Press(ConsoleKey.Enter);
     tui.Press(ConsoleKey.DownArrow, 2);
@@ -700,7 +717,7 @@ public sealed class GameConfigPageTests {
     Assert.Contains("server.properties", tui.Screen);
     tui.Press(ConsoleKey.Escape);
     await tui.WaitUntilGone(CommonText.UnsavedQuestion);
-    Assert.Equal(PageId.GameConfig, tui.Context.CurrentPage);
+    Assert.Equal(PageId.Config, tui.Context.CurrentPage);
     Assert.Contains("* allow-cheats [x]", tui.Screen);
 
     // Discard leaves, and writes nothing.
@@ -708,7 +725,7 @@ public sealed class GameConfigPageTests {
     await tui.WaitFor(CommonText.UnsavedQuestion);
     tui.Press(ConsoleKey.RightArrow);
     tui.Press(ConsoleKey.Enter);
-    await tui.WaitUntil(() => tui.Context.CurrentPage == PageId.ModConfig);
+    await tui.WaitUntil(() => tui.Context.CurrentPage == PageId.Tools);
     Assert.Equal(Properties, tui.Fs.File.ReadAllText(File("server.properties")));
 
     // Coming back shows the file as it is.
@@ -720,7 +737,7 @@ public sealed class GameConfigPageTests {
   [Fact]
   public async Task LeavingWithChanges_SavesThemWhenAsked_ThenLeaves() {
     using TuiHarness tui = Start();
-    await tui.GoTo(PageId.GameConfig);
+    await tui.GoTo(PageId.Config);
     await tui.WaitFor("allow-cheats [ ]");
     tui.Press(ConsoleKey.Enter);
     tui.Press(ConsoleKey.DownArrow, 2);
@@ -741,7 +758,7 @@ public sealed class GameConfigPageTests {
   [Fact]
   public async Task Quitting_AndAnotherWorkspace_AskAboutChangesToo() {
     using TuiHarness tui = Start();
-    await tui.GoTo(PageId.GameConfig);
+    await tui.GoTo(PageId.Config);
     string other = Path.Join(TuiHarness.DefaultRoot, "other");
     tui.Fs.AddDirectory(other);
     tui.Fs.AddFile(Path.Join(other, "server.properties"), new MockFileData("motd=other\n"));
@@ -775,7 +792,7 @@ public sealed class GameConfigPageTests {
   [Fact]
   public async Task Tab_GoesRoundTheAreas_AndSkipsTheButtonsWithoutChanges() {
     using TuiHarness tui = Start();
-    await tui.GoTo(PageId.GameConfig);
+    await tui.GoTo(PageId.Config);
     await tui.WaitFor("allow-cheats [ ]");
     Assert.Contains("↑↓ Move  Enter Open  Tab Next  Esc Back", tui.Screen);
 
@@ -818,7 +835,7 @@ public sealed class GameConfigPageTests {
   [Fact]
   public async Task Esc_GoesBackOneLevelAtATime_FromTheButtonsToTheRowsToTheSections() {
     using TuiHarness tui = Start();
-    await tui.GoTo(PageId.GameConfig);
+    await tui.GoTo(PageId.Config);
     await tui.WaitFor("allow-cheats [ ]");
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor("Enter Edit");
@@ -854,14 +871,15 @@ public sealed class GameConfigPageTests {
         Properties + "server-authoritative-block-breaking-pick-range-scalar=1.5\n"
             + "# Allowed values: Any number\n",
         Allowlist, Permissions, width, height);
-    await tui.GoTo(PageId.GameConfig);
-    await tui.WaitFor("gamemode");
+    await tui.GoTo(PageId.Config);
+    // Where the list and the section do not fit side by side, the list is shown alone.
+    await tui.WaitFor($"Enter {CommonText.HintOpen.Text}");
     tui.Snapshot("gameconfig-sections");
 
     tui.Press(ConsoleKey.Enter);
     tui.Press(ConsoleKey.DownArrow, 2);
     tui.Press(ConsoleKey.Spacebar);
-    await tui.WaitFor(GameConfigText.Properties + " *");
+    await tui.WaitFor("* allow-cheats");
     tui.Snapshot("gameconfig-properties");
     // The buttons and the note are whole, and so is the hint bar.
     Assert.Contains(
@@ -877,7 +895,9 @@ public sealed class GameConfigPageTests {
     await tui.WaitFor("Allowed values: Any number");
     tui.Snapshot("gameconfig-long-property");
 
+    // The list marks the section that has changes.
     tui.Press(ConsoleKey.Escape);
+    await tui.WaitFor(GameConfigText.Properties + " *");
     tui.Press(ConsoleKey.DownArrow);
     tui.Press(ConsoleKey.RightArrow);
     tui.Press(ConsoleKey.DownArrow);
@@ -890,10 +910,11 @@ public sealed class GameConfigPageTests {
 
     tui.Press(ConsoleKey.Escape);
     tui.Press(ConsoleKey.DownArrow);
+    tui.Press(ConsoleKey.RightArrow);
     await tui.WaitFor("222 member");
     tui.Snapshot("gameconfig-permissions");
 
-    tui.Press(ConsoleKey.Tab, 2);
+    tui.Press(ConsoleKey.Tab);
     await tui.WaitFor($"←→ {CommonText.HintSwitch.Text}");
     tui.Snapshot("gameconfig-buttons");
   }
@@ -902,7 +923,7 @@ public sealed class GameConfigPageTests {
 
   /// Goes to the page and to the row of allow-cheats, a boolean, in the properties.
   private static async Task ToAllowCheats(TuiHarness tui) {
-    await tui.GoTo(PageId.GameConfig);
+    await tui.GoTo(PageId.Config);
     await tui.WaitFor("allow-cheats [ ]");
     tui.Press(ConsoleKey.Enter);
     tui.Press(ConsoleKey.DownArrow, 2);
@@ -986,7 +1007,7 @@ public sealed class GameConfigPageTests {
   [Fact]
   public async Task WhileTheServerRuns_TheAllowlistIsOnlyShown_InSimplifiedChinese() {
     using TuiHarness tui = Start(Language.ZhHans, allowlist: Allowlist);
-    await tui.GoTo(PageId.GameConfig);
+    await tui.GoTo(PageId.Config);
     await tui.WaitFor("属性");
     await tui.SetServerRunning(true);
     await tui.WaitFor("服务器运行中，停止后才能修改。");
@@ -1032,7 +1053,7 @@ public sealed class GameConfigPageTests {
   public async Task WhileTheServerRuns_ThePermissionsAreOnlyShown_InTraditionalChinese() {
     using TuiHarness tui = Start(Language.ZhHant, permissions: Permissions);
     await tui.SetServerRunning(true);
-    await tui.GoTo(PageId.GameConfig);
+    await tui.GoTo(PageId.Config);
     await tui.WaitFor("伺服器執行中，停止後才能修改。");
     tui.Press(ConsoleKey.DownArrow, 2);
     await tui.WaitFor("222 member");
@@ -1105,7 +1126,7 @@ public sealed class GameConfigPageTests {
     Assert.Contains("server.properties", tui.Screen);
     tui.Press(ConsoleKey.Enter);
     await tui.WaitUntilGone(GameConfigText.CannotSaveNow);
-    Assert.Equal(PageId.GameConfig, await tui.Invoke(() => tui.Context.CurrentPage));
+    Assert.Equal(PageId.Config, await tui.Invoke(() => tui.Context.CurrentPage));
     Assert.Contains("* allow-cheats [x]", tui.Screen);
     Assert.Equal(Properties, tui.Fs.File.ReadAllText(File("server.properties")));
 
@@ -1137,7 +1158,7 @@ public sealed class GameConfigPageTests {
     await tui.WaitFor(GameConfigText.CannotSaveNow);
     tui.Press(ConsoleKey.LeftArrow);
     tui.Press(ConsoleKey.Enter);
-    await tui.WaitUntil(() => tui.Context.CurrentPage == PageId.ModConfig);
+    await tui.WaitUntil(() => tui.Context.CurrentPage == PageId.Tools);
     Assert.Equal(Properties, tui.Fs.File.ReadAllText(File("server.properties")));
 
     // Coming back shows the file as it is, still only shown.
@@ -1150,7 +1171,7 @@ public sealed class GameConfigPageTests {
   [Fact]
   public async Task AServerThatStarts_WhileADialogAsksForAValue_KeepsTheValueUnsaved() {
     using TuiHarness tui = Start();
-    await tui.GoTo(PageId.GameConfig);
+    await tui.GoTo(PageId.Config);
     await tui.WaitFor("server-name  Dedicated Server");
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor("Enter Edit");
@@ -1177,7 +1198,7 @@ public sealed class GameConfigPageTests {
   [Fact]
   public async Task AServerThatStarts_WhileAMenuIsOpen_KeepsItsActionsFromChangingAnything() {
     using TuiHarness tui = Start(allowlist: Allowlist);
-    await tui.GoTo(PageId.GameConfig);
+    await tui.GoTo(PageId.Config);
     tui.Press(ConsoleKey.DownArrow);
     await tui.WaitFor("Alex 111");
     tui.Press(ConsoleKey.RightArrow);
@@ -1221,7 +1242,7 @@ public sealed class GameConfigPageTests {
   public async Task APageOpenedWhileTheServerRuns_ReadsItsFilesAgain_OnceTheServerHasStopped() {
     using TuiHarness tui = Start(allowlist: Allowlist);
     await tui.SetServerRunning(true);
-    await tui.GoTo(PageId.GameConfig);
+    await tui.GoTo(PageId.Config);
     await tui.WaitFor(GameConfigText.StopToEdit);
     tui.Press(ConsoleKey.DownArrow);
     await tui.WaitFor("Alex 111");
@@ -1275,7 +1296,7 @@ public sealed class GameConfigPageTests {
   [Fact]
   public async Task AServerThatStops_HasItsFilesReadAgain_UnlessTheyHaveChanges() {
     using TuiHarness tui = Start();
-    await tui.GoTo(PageId.GameConfig);
+    await tui.GoTo(PageId.Config);
     await tui.WaitFor("gamemode     survival");
     await tui.SetServerRunning(true);
     await tui.WaitFor(GameConfigText.StopToEdit);
@@ -1317,13 +1338,13 @@ public sealed class GameConfigPageTests {
   public async Task WhileTheServerRuns_ThePageFitsTheTerminal_InEveryLanguage(
       Language language, int width, int height) {
     using TuiHarness tui = Start(language, Properties, Allowlist, Permissions, width, height);
-    await tui.GoTo(PageId.GameConfig);
-    await tui.WaitFor("gamemode");
+    await tui.GoTo(PageId.Config);
+    await tui.WaitFor($"Enter {CommonText.HintOpen.Text}");
     tui.Snapshot("gameconfig-stopped");
     tui.Press(ConsoleKey.Enter);
     tui.Press(ConsoleKey.DownArrow, 2);
     tui.Press(ConsoleKey.Spacebar);
-    await tui.WaitFor(GameConfigText.Properties + " *");
+    await tui.WaitFor("* allow-cheats");
 
     // With changes: the note is whole, beside the buttons.
     await tui.SetServerRunning(true);

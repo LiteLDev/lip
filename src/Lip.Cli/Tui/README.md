@@ -17,6 +17,9 @@ Tui/
   Widgets/                    ListView, ButtonRow, Form, TextField, TextViewer, dialogs, Ui
   Pages/<Name>/<Name>Page.cs  one directory per page
   Pages/<Name>/<Name>Text.cs  the text of that page
+  Pages/GameConfig/, Pages/ModConfig/
+                              the two editors of the Config page (Pages/Config), which owns
+                              their list of sections and forwards the keys to them
 ```
 
 `Servers/` (managed servers, `AnsiLog`) and `Workspaces/` (`WorkspaceList`) are not part of the
@@ -131,7 +134,7 @@ These hold on every page. Tests enforce some of them; reviewers check the rest.
 ## Writing a page
 
 A page is a class in `Pages/<Name>/` in the namespace `Lip.Cli.Tui.Pages.<Name>`, derived from
-`Page`. The registry in `Pages.cs` already lists all eight; do not edit it.
+`Page`. The registry in `Pages.cs` already lists all seven; do not edit it.
 
 ```csharp
 namespace Lip.Cli.Tui.Pages.Mods;
@@ -197,7 +200,7 @@ What `Page` gives you (all called on the thread of the interface):
 | `OnRequest(request)` | Another page navigated here with a `PageRequest`. |
 | `CanLeave` / `ConfirmLeave(leave)` | Return false from `CanLeave` while there are unsaved changes. The shell then calls `ConfirmLeave` instead of leaving (for another page, another workspace, or quitting): show a dialog, and call `leave()` once the changes are saved or discarded. |
 
-Rules that keep ten pages working together:
+Rules that keep the pages working together:
 
 - Touch only your own `Pages/<Name>/` directory and `tests/Lip.Cli.Tests/Tui/<Name>PageTests.cs`.
   Put helper types in your page's namespace. When the shell lacks something, say so in the PR
@@ -222,8 +225,9 @@ Rules that keep ten pages working together:
 - Change the user configuration through `Context.Client.ConfigSet` / `ConfigDelete`; they are
   serialized within the process, so the keys do not overwrite each other.
 - No reflection: lip is published trimmed, and a trim warning fails the publish.
-- In a page namespace, `ModConfig` is the namespace `Lip.Cli.Tui.Pages.ModConfig`, not the type
-  of `Lip.Core.Config`: write `Lip.Core.Config.ModConfig`. In tests, `AppContext` is ambiguous
+- Within `Lip.Cli.Tui.Pages` (the Config page and its editors), `ModConfig` is the namespace
+  `Lip.Cli.Tui.Pages.ModConfig`, not the type of `Lip.Core.Config`: write
+  `Lip.Core.Config.ModConfig`. In tests, `AppContext` is ambiguous
   with `System.AppContext`: write `System.AppContext.BaseDirectory`, or alias
   `using TuiContext = Lip.Cli.Tui.AppContext;`.
 

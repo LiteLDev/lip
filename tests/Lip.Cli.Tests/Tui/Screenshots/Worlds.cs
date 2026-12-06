@@ -22,7 +22,7 @@ public static class Worlds {
   /// two more workspaces in the workspace list, one of them without a server. The Mods page
   /// lists the mods by identity: GMLIB, LegacyMoney, LegacyScriptEngine#lua, LeviOptimize;
   /// then the dependency LegacyRemoteCall, which LegacyMoney needs. With
-  /// configurable set, the Mod config page lists the mods (Installed.Mod); without it, lip
+  /// configurable set, the Config page lists the mods (Installed.Mod); without it, lip
   /// can plan to uninstall them.
   public static World Survival(
       Language language, int width = World.DefaultWidth, int height = World.DefaultHeight,
