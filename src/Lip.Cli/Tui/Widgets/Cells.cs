@@ -85,7 +85,7 @@ public static class Cells {
 
     long seconds = (long)Math.Round((now - t).TotalSeconds, MidpointRounding.AwayFromZero);
     foreach ((long size, Func<long, string> text) in (
-        (long, Func<long, string>)[]) [
+        (long, Func<long, string>)[])[
           (365 * 86400, Years), (30 * 86400, Months), (7 * 86400, Weeks), (86400, Days),
           (3600, Hours), (60, Minutes),
         ]) {
