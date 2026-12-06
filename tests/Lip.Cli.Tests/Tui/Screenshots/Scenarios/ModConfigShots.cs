@@ -5,12 +5,16 @@ using static Lip.Cli.Tests.Tui.Screenshots.Scenarios.ConfigPagesText;
 
 namespace Lip.Cli.Tests.Tui.Screenshots.Scenarios;
 
-/// The Mod config page as its page of the documentation walks through it: the files, the
-/// tree of a JSON file, the files that are only shown, saving, and the narrow layout.
+/// The mods of the Config page as their page of the documentation walks through them: the
+/// files, the tree of a JSON file, the files that are only shown, saving, and the narrow
+/// layout.
 public sealed class ModConfigShots(ShotRun run) {
   /// The start of the row of the file of LeviOptimize, whose end the list may cut.
   private const string OptimizeRow = "LeviOptimize · ";
   private const string GmlibFile = "GMLIB · config/config.json";
+
+  /// The row of the file of GMLIB among the mods of the list: below two mods without a file.
+  private const int Gmlib = 2;
 
   /// The start of the row of the file of GMLIB, and of the row of ignoredDimensions, whose
   /// ends the page cuts at the default width.
@@ -49,7 +53,7 @@ public sealed class ModConfigShots(ShotRun run) {
   /// Goes to the page, to the file of LeviOptimize, into its tree, and switches a value of
   /// its features.
   private static async Task ChangeOptimize(TuiHarness tui) {
-    await tui.GoTo(PageId.ModConfig);
+    await tui.GoToConfigMods(Gmlib);
     await tui.WaitFor(OptimizeRow);
     tui.Press(ConsoleKey.DownArrow);
     await tui.WaitFor(IgnoredRow);
@@ -68,7 +72,7 @@ public sealed class ModConfigShots(ShotRun run) {
   public async Task Tree(Language language) {
     using Shot shot = run.Start(Mods(language));
     TuiHarness tui = shot.Tui;
-    await tui.GoTo(PageId.ModConfig);
+    await tui.GoToConfigMods(Gmlib);
     await tui.WaitFor(OptimizeRow);
     await tui.WaitFor("placeholderApi");
 
@@ -85,7 +89,7 @@ public sealed class ModConfigShots(ShotRun run) {
             shot.T(
                 "A mod without a configuration file.", "没有配置文件的模组。", "沒有設定檔的模組。")),
         Note.Callout(
-            3, At.Panel("GMLIB"),
+            3, At.Text(GmlibFile),
             shot.T("The selected file.", "选中的文件。", "選取的檔案。"),
             Side.Top),
         Note.Keys("↑", "↓", "Enter"));
@@ -247,7 +251,7 @@ public sealed class ModConfigShots(ShotRun run) {
     world.File("mods/LegacyMoney/money.json", BrokenMoney);
     using Shot shot = run.Start(world);
     TuiHarness tui = shot.Tui;
-    await tui.GoTo(PageId.ModConfig);
+    await tui.GoToConfigMods(Gmlib);
     await tui.WaitFor(RankingFile);
 
     tui.Press(ConsoleKey.DownArrow, 3);
@@ -350,7 +354,7 @@ public sealed class ModConfigShots(ShotRun run) {
   public async Task Narrow(Language language) {
     using Shot shot = run.Start(Mods(language, width: 72, height: 20));
     TuiHarness tui = shot.Tui;
-    await tui.GoTo(PageId.ModConfig);
+    await tui.GoToConfigMods(Gmlib);
     await tui.WaitFor(MoneyFile);
     // The file of the selected row is read in the background: until then Enter does nothing.
     await tui.WaitUntilGone(CommonText.Loading);

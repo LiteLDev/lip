@@ -1,7 +1,6 @@
-using Lip.Cli.Tui.Pages.GameConfig;
+using Lip.Cli.Tui.Pages.Config;
 using Lip.Cli.Tui.Pages.GetMods;
 using Lip.Cli.Tui.Pages.Home;
-using Lip.Cli.Tui.Pages.ModConfig;
 using Lip.Cli.Tui.Pages.Mods;
 using Lip.Cli.Tui.Pages.Server;
 using Lip.Cli.Tui.Pages.Settings;
@@ -15,8 +14,7 @@ public enum PageId {
   Server,
   Mods,
   GetMods,
-  GameConfig,
-  ModConfig,
+  Config,
   Tools,
   Settings,
 }
@@ -47,8 +45,7 @@ public static class PageRegistry {
     new(PageId.Server, "►", context => new ServerPage(context)),
     new(PageId.Mods, "■", context => new ModsPage(context)),
     new(PageId.GetMods, "▼", context => new GetModsPage(context)),
-    new(PageId.GameConfig, "≡", context => new GameConfigPage(context)),
-    new(PageId.ModConfig, "≈", context => new ModConfigPage(context)),
+    new(PageId.Config, "≡", context => new ConfigPage(context)),
     new(PageId.Tools, "†", context => new ToolsPage(context)),
     new(PageId.Settings, "*", context => new SettingsPage(context)),
   ];

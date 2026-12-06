@@ -36,6 +36,34 @@ public sealed class WidgetTests {
   }
 
   [Fact]
+  public void ListView_CanSelect_SkipsHeadings_AndShowsTheFirstWhenAtTheTop() {
+    ListView<string> list = new(item => new StyledLine(item)) {
+      Items = ["# A", "a1", "a2", "# B", "b1"],
+      CanSelect = item => !item.StartsWith('#'),
+    };
+    ScreenBuffer screen = new(10, 2);
+    list.Selected = 1;
+
+    // ↑ on the first row that can be selected is not handled; ↓ steps over a heading.
+    Assert.False(list.OnKey(Key(ConsoleKey.UpArrow)));
+    Assert.True(list.OnKey(Key(ConsoleKey.DownArrow)));
+    Assert.True(list.OnKey(Key(ConsoleKey.DownArrow)));
+    Assert.Equal("b1", list.Current);
+    Assert.False(list.OnKey(Key(ConsoleKey.DownArrow)));
+
+    // PgUp and Home land on a row that can be selected, and the heading above it shows.
+    list.Draw(screen, new Rect(0, 0, 10, 1), focused: true);
+    Assert.True(list.OnKey(Key(ConsoleKey.PageUp)));
+    Assert.Equal("a2", list.Current);
+    Assert.True(list.OnKey(Key(ConsoleKey.PageDown)));
+    Assert.Equal("b1", list.Current);
+    Assert.True(list.OnKey(Key(ConsoleKey.Home)));
+    Assert.Equal("a1", list.Current);
+    list.Draw(screen, new Rect(0, 0, 10, 2), focused: true);
+    Assert.StartsWith("# A", screen.Text);
+  }
+
+  [Fact]
   public void ListView_Wrap_GoesRound_AndSpaceChecksOnlyWithMultiSelect() {
     ListView<string> list = new(item => new StyledLine(item)) {
       Wrap = true,

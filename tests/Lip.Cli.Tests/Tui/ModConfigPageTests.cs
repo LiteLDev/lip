@@ -1,11 +1,12 @@
 using System.IO.Abstractions.TestingHelpers;
 using Lip.Cli.Tui;
 using Lip.Cli.Tui.I18n;
+using Lip.Cli.Tui.Pages.Config;
 using Lip.Cli.Tui.Pages.ModConfig;
 
 namespace Lip.Cli.Tests.Tui;
 
-/// The Mod config page of the interface, driven by the keys of a fake terminal.
+/// The mods of the Config page of the interface, driven by the keys of a fake terminal.
 public sealed class ModConfigPageTests {
   private const string AlphaConfig = """
       {
@@ -63,31 +64,18 @@ public sealed class ModConfigPageTests {
 
   /// Goes to the page and into the tree of the first file, that of Alpha.
   private static async Task OpenAlpha(TuiHarness tui) {
-    await tui.GoTo(PageId.ModConfig);
+    await tui.GoToConfigMods();
     await tui.WaitFor("limits");
     tui.Press(ConsoleKey.Enter);
     await tui.Settle();
   }
 
-  [Theory]
-  [InlineData(Language.En, "Mod Config")]
-  [InlineData(Language.ZhHans, "模组配置")]
-  [InlineData(Language.ZhHant, "模組設定")]
-  public async Task Page_IsReachedFromTheSidebar_AndShowsItsTitle(Language language, string title) {
-    using TuiHarness tui = TuiHarness.Start(new TuiHarnessOptions { Language = language });
-
-    await tui.GoTo(PageId.ModConfig);
-
-    Assert.Equal(title, tui.Text(() => ModConfigText.Title));
-    Assert.Contains($"─ {title} ─", tui.Screen);
-  }
-
   [Fact]
   public async Task NoMods_OffersGetMods_WhichEnterOpens() {
     using TuiHarness tui = TuiHarness.Start();
-    await tui.GoTo(PageId.ModConfig);
+    await tui.GoToConfigMods();
     await tui.WaitFor("No configurable mods.");
-    Assert.Contains("[ Marketplace ]", tui.Screen);
+    Assert.Contains("Marketplace…", tui.Screen);
     Assert.Contains("Enter Select", tui.Screen);
 
     tui.Press(ConsoleKey.Enter);
@@ -99,7 +87,7 @@ public sealed class ModConfigPageTests {
   [Fact]
   public async Task Files_AreListedByMod_AndTheFirstIsShownAsATree() {
     using TuiHarness tui = Start();
-    await tui.GoTo(PageId.ModConfig);
+    await tui.GoToConfigMods();
 
     await tui.WaitFor("{…} 2 items");
     tui.Snapshot("modconfig-files");
@@ -123,7 +111,7 @@ public sealed class ModConfigPageTests {
   [Fact]
   public async Task Tab_GoesRoundTheFilesTheFileAndTheSidebar() {
     using TuiHarness tui = Start();
-    await tui.GoTo(PageId.ModConfig);
+    await tui.GoToConfigMods();
     await tui.WaitFor("{…} 2 items");
     Assert.Contains(" ↑↓ Move  Enter Open  Tab Next  Esc Back", tui.Screen);
 
@@ -280,7 +268,7 @@ public sealed class ModConfigPageTests {
   public async Task OtherFormats_AndBrokenJson_AreOnlyShown_InTraditionalChinese() {
     MockFileSystem fs = Workspace();
     using TuiHarness tui = Start(fs, Language.ZhHant);
-    await tui.GoTo(PageId.ModConfig);
+    await tui.GoToConfigMods();
     await tui.WaitFor("Beta · settings.toml");
 
     tui.Press(ConsoleKey.DownArrow);
@@ -299,7 +287,7 @@ public sealed class ModConfigPageTests {
     tui.Press(ConsoleKey.Enter);
     tui.Press(ConsoleKey.Spacebar);
     await tui.Settle();
-    Assert.Equal(PageId.ModConfig, await tui.Invoke(() => tui.Context.CurrentPage));
+    Assert.Equal(PageId.Config, await tui.Invoke(() => tui.Context.CurrentPage));
     Assert.Equal(
         "[general]\nmotd = \"hello\"\n",
         fs.File.ReadAllText(Path.Join(Root, "mods", "Beta", "settings.toml")));
@@ -322,14 +310,14 @@ public sealed class ModConfigPageTests {
     fs.AddFile(
         Path.Join(Root, "mods", Mod, "config", Name), new MockFileData("{ \"enabled\": false }"));
     using TuiHarness tui = Start(fs, language, width, height);
-    await tui.GoTo(PageId.ModConfig);
+    await tui.GoToConfigMods();
     await tui.WaitFor("enabled");
 
     // The row is cut in its middle: the mod and the end of the name of the file stay.
     string Row() => tui.Screen.Split('\n').First(
-        line => line.Contains("│ Legacy", StringComparison.Ordinal)
+        line => line.Contains("│   Legacy", StringComparison.Ordinal)
             && line.Contains('…', StringComparison.Ordinal));
-    Assert.Matches(@"│ Legacy\S*…\S*\.json\s+│", Row());
+    Assert.Matches(@"│   Legacy\S*…\S*\.json\s+│", Row());
     Assert.DoesNotContain("●", Row());
 
     // Act: a change that is not saved.
@@ -340,7 +328,7 @@ public sealed class ModConfigPageTests {
 
     // Assert: the mark is after the label, inside the box, and the label still has its
     // ellipsis and its end.
-    Assert.Matches(@"│ Legacy\S*…\S*\.json ●\s*│", Row());
+    Assert.Matches(@"│   Legacy\S*…\S*\.json ●\s*│", Row());
     tui.Snapshot("modconfig-long-row");
   }
 
@@ -366,14 +354,14 @@ public sealed class ModConfigPageTests {
     Assert.Contains("[ Save ] [ Discard ] [ Cancel ]", tui.Screen);
     tui.Press(ConsoleKey.Escape);
     await tui.WaitUntilGone("Save the changes?");
-    Assert.Equal(PageId.ModConfig, await tui.Invoke(() => tui.Context.CurrentPage));
+    Assert.Equal(PageId.Config, await tui.Invoke(() => tui.Context.CurrentPage));
     Assert.Contains("[x] true", tui.Screen);
 
     // Save writes the file, and the page is left.
     tui.Press(ConsoleKey.DownArrow);
     await tui.WaitFor("Save the changes?");
     tui.Press(ConsoleKey.Enter);
-    await tui.WaitUntil(() => tui.Context.CurrentPage != PageId.ModConfig);
+    await tui.WaitUntil(() => tui.Context.CurrentPage != PageId.Config);
     Assert.Contains("\"enabled\": true", fs.File.ReadAllText(AlphaPath));
   }
 
@@ -467,7 +455,7 @@ public sealed class ModConfigPageTests {
   [InlineData(Language.ZhHant)]
   public async Task SmallTerminal_ShowsTheFilesOrTheFile_WhicheverHasTheFocus(Language language) {
     using TuiHarness tui = Start(language: language, width: 60, height: 16);
-    await tui.GoTo(PageId.ModConfig);
+    await tui.GoToConfigMods();
     await tui.WaitFor("Beta · settings.toml");
     tui.Snapshot("modconfig-files");
     Assert.DoesNotContain("limits", tui.Screen);
@@ -476,7 +464,7 @@ public sealed class ModConfigPageTests {
     tui.Press(ConsoleKey.End);
     await tui.WaitFor(tui.Text(() => ModConfigText.NoFile));
     tui.Snapshot("modconfig-nofile");
-    tui.Press(ConsoleKey.Home);
+    tui.Press(ConsoleKey.UpArrow, 3);
     await tui.WaitUntilGone(tui.Text(() => ModConfigText.NoFile));
     await tui.Settle();
 
@@ -524,7 +512,7 @@ public sealed class ModConfigPageTests {
     tui.Press(ConsoleKey.DownArrow);
     await tui.Settle();
     tui.Snapshot("modconfig-tree");
-    Assert.Contains(tui.Text(() => ModConfigText.Files), tui.Screen);
+    Assert.Contains(tui.Text(() => ConfigText.Mods), tui.Screen);
     Assert.Contains($"{{…}} {tui.Text(() => ModConfigText.Items(2))}", tui.Screen);
   }
 
@@ -537,7 +525,7 @@ public sealed class ModConfigPageTests {
     MockFileSystem fs = Workspace();
     using TuiHarness tui = Start(fs, language, width, height);
     // On a narrow terminal the page shows the files, or the file that has the focus.
-    await tui.GoTo(PageId.ModConfig);
+    await tui.GoToConfigMods();
     await tui.WaitFor("Alpha · config/config.json");
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor("limits");
@@ -634,7 +622,7 @@ public sealed class ModConfigPageTests {
     await tui.WaitUntilGone("[ Overwrite ] [ Reload ] [ Cancel ]");
     await tui.Settle();
 
-    Assert.Equal(PageId.ModConfig, await tui.Invoke(() => tui.Context.CurrentPage));
+    Assert.Equal(PageId.Config, await tui.Invoke(() => tui.Context.CurrentPage));
     Assert.Equal(rewritten, fs.File.ReadAllText(AlphaPath));
     Assert.Contains("Unsaved", tui.Screen);
 
@@ -645,9 +633,9 @@ public sealed class ModConfigPageTests {
     await tui.WaitFor("[ Overwrite ] [ Reload ] [ Cancel ]");
     tui.Press(ConsoleKey.LeftArrow);
     tui.Press(ConsoleKey.Enter);
-    await tui.WaitUntil(() => tui.Context.CurrentPage != PageId.ModConfig, "another page");
+    await tui.WaitUntil(() => tui.Context.CurrentPage != PageId.Config, "another page");
     Assert.Equal(rewritten, fs.File.ReadAllText(AlphaPath));
-    await tui.GoTo(PageId.ModConfig);
+    await tui.GoToConfigMods();
     await tui.WaitFor("limits");
     Assert.DoesNotContain("Unsaved", tui.Screen);
     Assert.Contains("[ ] false", tui.Screen);
@@ -674,12 +662,12 @@ public sealed class ModConfigPageTests {
       Width = width,
       Height = height,
     });
-    await tui.GoTo(PageId.ModConfig);
+    await tui.GoToConfigMods();
 
     await tui.WaitFor(text);
     tui.Snapshot("modconfig-empty");
     Assert.DoesNotContain(CommonText.NoMods, tui.Screen);
-    Assert.Contains($"[ {CommonText.GetMods} ]", tui.Screen);
+    Assert.Contains($"{CommonText.GetMods}…", tui.Screen);
     Assert.Contains($"Enter {CommonText.HintSelect.Text}", tui.Screen);
 
     // The server changes nothing about it.
@@ -692,7 +680,7 @@ public sealed class ModConfigPageTests {
   [Fact]
   public async Task AModWithoutAFile_DoesNotPromiseOne() {
     using TuiHarness tui = Start(Mods(Root, "Gamma"));
-    await tui.GoTo(PageId.ModConfig);
+    await tui.GoToConfigMods();
 
     await tui.WaitFor("No config file. Starting the server may create one.");
     Assert.Contains("Gamma", tui.Screen);
@@ -703,7 +691,7 @@ public sealed class ModConfigPageTests {
   public async Task WhileTheServerRuns_FilesAreEditedAndSaved_AndThePageSaysARestartMayBeNeeded() {
     MockFileSystem fs = Workspace();
     using TuiHarness tui = Start(fs);
-    await tui.GoTo(PageId.ModConfig);
+    await tui.GoToConfigMods();
     await tui.WaitFor("limits");
     Assert.DoesNotContain("Changes may need a server restart.", tui.Screen);
 
@@ -762,7 +750,7 @@ public sealed class ModConfigPageTests {
     await tui.WaitFor("Save the changes?");
     Assert.Contains("[ Save ] [ Discard ] [ Cancel ]", tui.Screen);
     tui.Press(ConsoleKey.Enter);
-    await tui.WaitUntil(() => tui.Context.CurrentPage != PageId.ModConfig);
+    await tui.WaitUntil(() => tui.Context.CurrentPage != PageId.Config);
     Assert.Contains("\"enabled\": true", fs.File.ReadAllText(AlphaPath));
   }
 
@@ -777,7 +765,7 @@ public sealed class ModConfigPageTests {
       Language language, int width, int height) {
     MockFileSystem fs = Workspace();
     using TuiHarness tui = Start(fs, language, width, height);
-    await tui.GoTo(PageId.ModConfig);
+    await tui.GoToConfigMods();
     await tui.WaitFor("Beta · settings.toml");
     tui.Snapshot("modconfig-stopped-files");
     await tui.SetServerRunning(true);
@@ -789,7 +777,7 @@ public sealed class ModConfigPageTests {
     await tui.WaitFor(ModConfigText.NoFile);
     tui.Snapshot("modconfig-running-nofile");
     Assert.Contains(ModConfigText.MayNeedRestart, tui.Screen);
-    tui.Press(ConsoleKey.Home);
+    tui.Press(ConsoleKey.UpArrow, 3);
     await tui.WaitUntilGone(ModConfigText.NoFile);
     await tui.Settle();
 
