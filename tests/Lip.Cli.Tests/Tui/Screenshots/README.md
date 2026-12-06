@@ -218,8 +218,9 @@ no page of the documentation needs most of them, but do not rename or drop one w
   writes as `C:\Users\Steve\AppData\Local\lip\Cache`; that works while the row has room
   for the path, as it has at 100 columns.
 - Off Windows, the scenarios run on paths like `/D/servers/survival`, which `Capture` writes
-  back as `D:\servers\survival`. That was not tried on Linux or macOS: make the committed
-  pictures on Windows.
+  back as `D:\servers\survival`, in the frame and in the texts of `At.Text` and `At.Row`. On
+  macOS every scenario makes its pictures but the running server (`cmd.exe`) and the drives of
+  the folder browser (`tour-09-browser-drives`): make those on Windows.
 - The archives of a world are empty, so installing and updating fail unless a scenario sets
   `World.Archives` up; uninstalling, and the new server wizard with `SetupOfShots`, work.
 - `LIP_SCREENSHOTS=check` is not part of the CI.
