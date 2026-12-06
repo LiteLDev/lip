@@ -218,6 +218,14 @@ public sealed class Shot : IDisposable {
   // A path of the file system of the tests where it is not that of Windows: "/D/servers".
   private static readonly Regex _path = new(@"(?<![\w./\\-])/([A-Z])((?:/[^\s/│]*)*)");
 
+  private static string AsWindows(Match match) =>
+      $"{match.Groups[1].Value}:{match.Groups[2].Value.Replace('/', '\\')}";
+
+  /// The text as a picture shows it: off Windows a path like /D/servers is written back as
+  /// D:\servers in the frame, and so in the text of a target.
+  internal static string AsShown(string text) =>
+      OperatingSystem.IsWindows() ? text : _path.Replace(text, AsWindows);
+
   private readonly ShotRun _run;
   private readonly List<(Regex Pattern, string Replacement)> _scrubs = [];
 
@@ -274,8 +282,7 @@ public sealed class Shot : IDisposable {
     }
 
     if (!OperatingSystem.IsWindows()) {
-      frame = frame.Replace(
-          _path, match => $"{match.Groups[1].Value}:{match.Groups[2].Value.Replace('/', '\\')}");
+      frame = frame.Replace(_path, AsWindows);
     }
 
     Tui.Snapshot(name);

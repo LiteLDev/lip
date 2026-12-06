@@ -20,11 +20,11 @@ public abstract record Target {
 /// The targets of annotations.
 public static class At {
   /// The cells of a text of one row: its nth place, from the top and then from the left.
-  public static Target Text(string text, int nth = 1) => new TextTarget(text, nth);
+  public static Target Text(string text, int nth = 1) => new TextTarget(Shot.AsShown(text), nth);
 
   /// The row that shows the text, from the border at its left to the border at its right:
   /// the row of a list or of a menu.
-  public static Target Row(string text, int nth = 1) => new RowTarget(text, nth);
+  public static Target Row(string text, int nth = 1) => new RowTarget(Shot.AsShown(text), nth);
 
   /// The button with the label: "[ label ]".
   public static Target Button(string label, int nth = 1) => new TextTarget($"[ {label} ]", nth);
