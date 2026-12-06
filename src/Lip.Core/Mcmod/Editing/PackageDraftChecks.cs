@@ -48,6 +48,12 @@ public enum DraftProblemKind {
   /// Another dependency of the entry names the same package.
   DuplicateDependency,
 
+  /// The key starts with "@" but is not "@modpack", the only virtual dependency.
+  NotVirtualDependency,
+
+  /// The value of "@modpack" is not "*".
+  NotModpackRange,
+
   /// The range is not a range; Detail is Semver's reason.
   NotRange,
 
@@ -178,6 +184,16 @@ public static partial class PackageDraftChecks {
       return new DraftProblem(DraftProblemKind.Required);
     }
 
+    if (VirtualDependency.Is(dependency.Package)) {
+      if (dependency.Package != VirtualDependency.Modpack) {
+        return new DraftProblem(DraftProblemKind.NotVirtualDependency);
+      }
+
+      return entry.Count(other => other.Package == dependency.Package) > 1
+          ? new DraftProblem(DraftProblemKind.DuplicateDependency)
+          : null;
+    }
+
     if (!Ref.TryParse(dependency.Package, out Ref? source, out string? error)
         || source.Kind != RefKind.Spec || source.GitRef is not null) {
       return new DraftProblem(DraftProblemKind.NotDependencyKey, error);
@@ -188,6 +204,14 @@ public static partial class PackageDraftChecks {
         ? new DraftProblem(DraftProblemKind.DuplicateDependency)
         : null;
   }
+
+  /// The range of a dependency: "*" for the virtual dependency "@modpack", otherwise a range.
+  public static DraftProblem? DependencyRange(DependencyDraft dependency) =>
+      dependency.Package == VirtualDependency.Modpack
+          ? dependency.Range == VirtualDependency.ModpackRange
+              ? null
+              : new DraftProblem(DraftProblemKind.NotModpackRange)
+          : Range(dependency.Range);
 
   public static DraftProblem? Range(string range) {
     if (range.Length == 0) {
@@ -321,7 +345,7 @@ public static partial class PackageDraftChecks {
       foreach (EntryDraft entry in variant.Entries) {
         if (Side(entry.Side) is not null || Platform(entry, variant.Entries) is not null
             || entry.Dependencies.Any(d =>
-                DependencyKey(d, entry.Dependencies) is not null || Range(d.Range) is not null)
+                DependencyKey(d, entry.Dependencies) is not null || DependencyRange(d) is not null)
             || entry.Preserve.Concat(entry.Purge).Any(g => Glob(g) is not null)) {
           return true;
         }

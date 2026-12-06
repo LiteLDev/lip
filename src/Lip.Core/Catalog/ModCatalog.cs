@@ -253,7 +253,7 @@ public sealed class ModCatalogClient(
             Strings(mod, "side"),
             Strings(mod, "platform"),
             Strings(mod, "gameVersions"),
-            StringMap(mod, "deps"),
+            Dependencies(mod),
             Number(mod, "stars"),
             Time(mod, "updated"),
             Time(mod, "created"),
@@ -352,7 +352,7 @@ public sealed class ModCatalogClient(
         if (entry.ValueKind == JsonValueKind.Object) {
           builds.Add(new CatalogBuild(
               variant.Name, String(entry, "side") ?? "", String(entry, "platform") ?? "",
-              StringMap(entry, "deps")));
+              Dependencies(entry)));
         }
       }
     }
@@ -440,6 +440,17 @@ public sealed class ModCatalogClient(
     }
 
     return values;
+  }
+
+  /// The "deps" of a mod or an entry without its virtual dependencies, which name no package
+  /// (protocol/lip.toml.md, "Keys").
+  private static Dictionary<string, string> Dependencies(JsonElement element) {
+    Dictionary<string, string> deps = StringMap(element, "deps");
+    foreach (string key in deps.Keys.Where(VirtualDependency.Is).ToList()) {
+      deps.Remove(key);
+    }
+
+    return deps;
   }
 
   private static Dictionary<string, string> StringMap(JsonElement element, string name) {

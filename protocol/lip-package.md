@@ -157,7 +157,9 @@ Resolve(source, range, environment) is the ordered sequence of **candidates** th
 
 The **identity** of a candidate is its package id, followed by `#` and the variant of the source when that is not `""`.
 
-A member (key k, range R) of the `deps` of the selected entry is a **dependency**; it names the candidates of Resolve(k, R, environment).
+A member (key k, range R) of the `deps` of the selected entry, k not a virtual dependency ([lip.toml(5)]), is a **dependency**; it names the candidates of Resolve(k, R, environment).
+
+A candidate is a **modpack** when the `deps` of its selected entry has the virtual dependency `@modpack`.
 
 A candidate is a **mod** when its selected entry has an asset of type `"mcmod"`. The archive of that asset must have at its root a `manifest.json` that is a [JSON] object whose `name` matches `^[A-Za-z0-9][A-Za-z0-9._-]*$`: the **mod name**, compared ASCII case-insensitively.
 

@@ -177,7 +177,8 @@ public sealed class ManifestSaveDialog : Dialog {
 
     SemVersion? loader = Loader;
     EntryDraft? entry = InstallPrediction.Entry(_draft, variant);
-    foreach (DependencyDraft dependency in entry?.Dependencies ?? []) {
+    foreach (DependencyDraft dependency in (entry?.Dependencies ?? [])
+        .Where(d => !VirtualDependency.Is(d.Package))) {
       int index = _predictions.Count;
       _predictions.Add((dependency.Package, null));
       Task<PackageLookup> lookup = _lookup(dependency.Id);

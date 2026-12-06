@@ -326,6 +326,14 @@ public static class ManifestEditorText {
           "Not a package id, or a package id with #variant.",
           "不是包 ID，也不是带 #变体 的包 ID。",
           "不是套件 ID，也不是帶 #變體 的套件 ID。"),
+      DraftProblemKind.NotVirtualDependency => L.T(
+          "The only key starting with @ is @modpack.",
+          "以 @ 开头的键只能是 @modpack。",
+          "以 @ 開頭的鍵只能是 @modpack。"),
+      DraftProblemKind.NotModpackRange => L.T(
+          "The value of @modpack must be *.",
+          "@modpack 的值必须是 *。",
+          "@modpack 的值必須是 *。"),
       DraftProblemKind.DuplicateDependency => L.T(
           "This package is a dependency already.", "已依赖这个包。", "已相依這個套件。"),
       DraftProblemKind.NotRange => L.T(

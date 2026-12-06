@@ -18,7 +18,7 @@ public class ModCatalogTests {
             "tags": ["type:mod", "platform:levilamina", "library", "economy"],
             "side": ["server", "client"], "platform": ["win-x64"],
             "gameVersions": ["1.26.60", "1.26.51"],
-            "deps": {"github.com/LiteLDev/LeviLamina": "26.60.*"},
+            "deps": {"@modpack": "*", "github.com/LiteLDev/LeviLamina": "26.60.*"},
             "stars": 12, "downloads": 55912,
             "updated": "2026-11-03T13:14:02Z", "created": "2023-12-29T13:10:56Z",
             "license": "MIT",
@@ -66,6 +66,8 @@ public class ModCatalogTests {
     Assert.Equal("github.com/LiteLDev/LegacyMoney", money.Id);
     Assert.Equal(["server", "client"], money.Sides);
     Assert.Equal("26.60.*", money.Dependencies["github.com/LiteLDev/LeviLamina"]);
+    // A virtual dependency names no package.
+    Assert.DoesNotContain("@modpack", money.Dependencies.Keys);
     Assert.Equal(12, money.Stars);
     // The downloads are a count, or unknown when the file leaves them out: not none.
     Assert.Equal(55912, money.Downloads);

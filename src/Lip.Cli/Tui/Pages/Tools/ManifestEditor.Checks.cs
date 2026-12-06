@@ -62,7 +62,8 @@ public sealed partial class ManifestEditor {
     foreach (DependencyDraft dependency in Dependencies()) {
       if (_checks.TryGetValue(dependency, out DependencyCheck? check) && check.Result is null
           && !check.Running && check.Due <= now
-          && PackageDraftChecks.DependencyKey(dependency, []) is null) {
+          && PackageDraftChecks.DependencyKey(dependency, []) is null
+          && !VirtualDependency.Is(dependency.Package)) {
         Start(dependency, check);
       }
     }
@@ -96,8 +97,13 @@ public sealed partial class ManifestEditor {
       return Local(key);
     }
 
-    if (PackageDraftChecks.Range(dependency.Range) is { } range) {
+    if (PackageDraftChecks.DependencyRange(dependency) is { } range) {
       return Local(range);
+    }
+
+    // A virtual dependency names no package to check online.
+    if (VirtualDependency.Is(dependency.Package)) {
+      return Status.Valid;
     }
 
     if (!_checks.TryGetValue(dependency, out DependencyCheck? check) || check.Result is null) {
