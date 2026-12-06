@@ -7,8 +7,8 @@ using Lip.Cli.Workspaces;
 
 namespace Lip.Cli.Tests.Tui;
 
-/// The workspace picker, which the workspace of the top bar opens, driven by the keys of a fake
-/// terminal.
+/// The workspace picker, which a flow opens with AppContext.ChooseWorkspace, driven by the keys of
+/// a fake terminal.
 public sealed class WorkspacePickerTests {
   private static readonly string Root = TuiHarness.DefaultRoot;
   private static readonly string Alpha = Server("alpha");
@@ -93,16 +93,6 @@ public sealed class WorkspacePickerTests {
     await Browser(tui);
   }
 
-  /// The keys of the bottom bar while the workspace of the top bar has the focus.
-  private static string TopBarHints(TuiHarness tui) =>
-      tui.Text(() => $"↑↓ {CommonText.HintMove.Text}  Enter {CommonText.HintOpen.Text}"
-          + $"  Esc {CommonText.HintBack.Text}");
-
-  /// The keys of the bottom bar while the sidebar has the focus.
-  private static string SidebarHints(TuiHarness tui) =>
-      tui.Text(() => $"↑↓ {CommonText.HintMove.Text}  Enter {CommonText.HintOpen.Text}"
-          + $"  Esc {CommonText.HintQuit.Text}");
-
   /// Waits until the selected workspace is the one at path.
   private static Task Selected(TuiHarness tui, string path) =>
       tui.WaitUntil(
@@ -115,63 +105,23 @@ public sealed class WorkspacePickerTests {
   [InlineData(Language.En, "Workspaces")]
   [InlineData(Language.ZhHans, "工作区")]
   [InlineData(Language.ZhHant, "工作區")]
-  public async Task Picker_IsOpenedFromTheWorkspaceOfTheTopBar_AndIsNoPageOfTheSidebar(
-      Language language, string title) {
+  public async Task Picker_IsOpenedByAFlow_AndIsNoPageOfTheSidebar(Language language, string title) {
     using TuiHarness tui = Start(out _, language: language);
     await tui.Settle();
     Assert.DoesNotContain(PageRegistry.All, entry => entry.Id.ToString() == "Workspaces");
+    Assert.Equal(PageId.Workspace, PageRegistry.All[0].Id);
 
-    // ↑ from the first page of the sidebar: the workspace of the top bar stands out, and Enter
-    // opens it.
-    tui.Press(ConsoleKey.Escape);
-    await tui.WaitFor(SidebarHints(tui));
-    tui.Press(ConsoleKey.UpArrow);
-    await tui.WaitFor(TopBarHints(tui));
-    Assert.Equal(Theme.Selected, await tui.StyleOf(Root));
-    Assert.Contains(
-        $"↑↓ {CommonText.HintMove.Text}  Enter {CommonText.HintOpen.Text}"
-            + $"  Esc {CommonText.HintBack.Text}",
-        tui.Screen);
-    tui.Snapshot("picker-top-bar");
-    tui.Press(ConsoleKey.Enter);
+    await tui.OpenWorkspaces();
 
-    await tui.WaitFor($"─ {title} ─");
     Assert.Equal(title, tui.Text(() => WorkspacesText.Title));
     await tui.WaitFor("● " + Root);
     tui.Snapshot("picker");
 
-    // Esc closes it, and the top bar has the focus again; ↓ goes back to the first page.
+    // Esc closes it, and the page below it has the focus again.
     tui.Press(ConsoleKey.Escape);
     await tui.WaitUntilGone($"─ {title} ─");
-    await tui.WaitFor(TopBarHints(tui));
-    Assert.Equal(Theme.Selected, await tui.StyleOf(Root));
-    tui.Press(ConsoleKey.DownArrow);
-    await tui.WaitFor(SidebarHints(tui));
-    Assert.Equal(PageId.Home, await tui.Invoke(() => tui.Context.CurrentPage));
-    Assert.Equal(Theme.Muted, await tui.StyleOf(Root));
-  }
-
-  [Fact]
-  public async Task TopBar_IsBetweenTheLastPageAndTheFirst_AndEscGoesBackToTheSidebar() {
-    using TuiHarness tui = Start(out _);
-    await tui.GoTo(PageId.Settings);
-    tui.Press(ConsoleKey.Escape);
-    await tui.WaitUntil(() => !tui.Context.ContentFocused, "the sidebar");
-
-    // ↓ from the last page.
-    tui.Press(ConsoleKey.DownArrow);
-    await tui.WaitFor(TopBarHints(tui));
+    Assert.True(await tui.Invoke(() => tui.Context.ContentFocused));
     Assert.Equal(PageId.Settings, await tui.Invoke(() => tui.Context.CurrentPage));
-
-    // Esc goes back to the page of the sidebar, and ↑ from the top bar to the last page.
-    tui.Press(ConsoleKey.Escape);
-    await tui.WaitFor(SidebarHints(tui));
-    tui.Press(ConsoleKey.UpArrow, PageRegistry.All.Count - 1);
-    await tui.WaitUntil(() => tui.Context.CurrentPage == PageId.Home, "Home");
-    tui.Press(ConsoleKey.UpArrow);
-    await tui.WaitFor(TopBarHints(tui));
-    tui.Press(ConsoleKey.UpArrow);
-    await tui.WaitUntil(() => tui.Context.CurrentPage == PageId.Settings, "the last page");
   }
 
   [Fact]
@@ -276,7 +226,7 @@ public sealed class WorkspacePickerTests {
     Assert.Empty(setup().Calls);
 
     // Opened again, the picker is on the workspace now selected.
-    tui.Press(ConsoleKey.Enter);
+    await tui.OpenWorkspaces();
     await tui.WaitFor("● " + Alpha);
     Assert.DoesNotContain("● " + Root, tui.Screen);
   }

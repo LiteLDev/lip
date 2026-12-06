@@ -1509,7 +1509,7 @@ public sealed class ModsPageTests {
     Assert.Contains(ModsText.InstallFromSourceDetail, tui.Screen);
 
     // Another page installs a mod.
-    await tui.GoTo(PageId.Home);
+    await tui.GoTo(PageId.Workspace);
     tui.Fs.File.WriteAllText(StatePath(tui.Root), Server);
     await tui.Invoke(() => tui.Context.NotifyWorkspaceChanged());
     await tui.GoTo(PageId.Mods);

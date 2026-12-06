@@ -93,7 +93,7 @@ public sealed class ServerPageTests {
     tui.Snapshot("server-auto-restart");
 
     // Leaving and coming back reads it again; Space switches it off.
-    await tui.GoTo(PageId.Home);
+    await tui.GoTo(PageId.Workspace);
     await tui.GoTo(PageId.Server);
     await tui.WaitFor($"[x] {CommonText.AutoRestart}");
     tui.Press(ConsoleKey.Spacebar);
@@ -267,7 +267,7 @@ public sealed class ServerPageTests {
       });
       await tui.Settle();
 
-      // Act: what the Home page does to start the server.
+      // Act: what a page does to start the server through a request.
       await tui.Invoke(
           () => tui.Context.Navigate(PageId.Server, PageRequest.StartServer));
 
@@ -433,7 +433,7 @@ public sealed class ServerPageTests {
     Assert.DoesNotContain(tui.Text(() => ServerText.StartTitle), tui.Screen);
     Assert.Null(tui.Servers.Find(tui.Root));
 
-    // Asking to start it from another page, as the Home page does, starts nothing either.
+    // Asking to start it from another page, through a request, starts nothing either.
     await tui.Invoke(() => tui.Context.Navigate(PageId.Server, PageRequest.StartServer));
     await tui.Settle();
     Assert.DoesNotContain(CommonText.Failed, tui.Screen);

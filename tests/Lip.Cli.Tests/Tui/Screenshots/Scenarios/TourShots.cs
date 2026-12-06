@@ -1,10 +1,10 @@
 using Lip.Cli.Tui;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Pages.GetMods;
-using Lip.Cli.Tui.Pages.Home;
 using Lip.Cli.Tui.Pages.Mods;
 using Lip.Cli.Tui.Pages.Server;
 using Lip.Cli.Tui.Pages.Settings;
+using Lip.Cli.Tui.Pages.Workspace;
 using Lip.Cli.Tui.Pages.Workspaces;
 using Lip.Cli.Tui.Widgets;
 using Lip.Core.Mcmod;
@@ -25,7 +25,7 @@ public sealed class TourShots(ShotRun run) {
     TuiHarness tui = shot.Tui;
     await tui.WaitFor("LeviLamina " + World.LoaderVersion);
     await tui.SetServerRunning(true);
-    await tui.WaitFor("✓ 4");
+    await tui.WaitFor(WorkspacesText.ServerRunning);
 
     await shot.Capture(
         "tour-01-layout",
@@ -50,7 +50,7 @@ public sealed class TourShots(ShotRun run) {
                 "側邊欄：各個頁面。伺服器執行時，「伺服器」一項後面有 ●。"),
             Side.Bottom),
         Note.Callout(
-            4, At.Text($"─ {HomeText.Title} ─"),
+            4, At.Text($"─ {WorkspaceText.Title} ─"),
             shot.T(
                 "The page that is shown, with its name in the frame.", "当前显示的页面，边框上是它的名字。",
                 "目前顯示的頁面，邊框上是它的名字。"),
@@ -121,9 +121,11 @@ public sealed class TourShots(ShotRun run) {
     using Shot shot = run.Start(world);
     using IDisposable released = new Released(release);
     TuiHarness tui = shot.Tui;
-    await tui.WaitFor(HomeText.CreateServerDetail);
+    await tui.WaitFor(WorkspaceText.NotInstalled);
 
     // The setup of a server in this folder, up to the download of the game.
+    await tui.GoTo(PageId.Server);
+    await tui.WaitFor(ServerText.NoServer);
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor($"─ {SetupText.GameVersion} ─");
     await tui.WaitFor("1.26.60");
@@ -208,11 +210,11 @@ public sealed class TourShots(ShotRun run) {
     world.Fs.AddDirectory(World.PathOf(@"C:\Users\Steve\Documents"));
     using Shot shot = run.Start(world);
     TuiHarness tui = shot.Tui;
-    await tui.OpenWorkspaces();
     await tui.WaitFor(Worlds.Skyblock);
 
-    // Add folder…: the browser opens in the folder of the workspace.
-    tui.Press(ConsoleKey.Tab);
+    // Add folder… of the Workspace page: the browser opens in the folder of the workspace.
+    tui.Press(ConsoleKey.Home);
+    tui.Press(ConsoleKey.UpArrow);
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor($"─ {WorkspacesText.AddTitle} ─");
     await tui.WaitUntilGone(PathPickerText.Reading);

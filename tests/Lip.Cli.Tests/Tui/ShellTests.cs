@@ -72,7 +72,7 @@ public sealed class ShellTests {
       ManagedServers = options.ManagedServers,
       DescribeFailure = options.DescribeFailure,
       Pages = [
-        Entry(PageId.Home, "a", "Alpha"),
+        Entry(PageId.Workspace, "a", "Alpha"),
         Entry(PageId.Server, "b", "Beta"),
         Entry(PageId.Mods, "c", "Gamma"),
       ],
@@ -89,7 +89,7 @@ public sealed class ShellTests {
     Assert.Contains("─ Alpha ─", tui.Screen);
     Assert.DoesNotContain("[focused]", tui.Screen);
     Assert.Contains("↑↓ Move  Enter Open  Esc Quit", tui.Screen);
-    Assert.Equal(["start", "shown"], _pages[PageId.Home].Events);
+    Assert.Equal(["start", "shown"], _pages[PageId.Workspace].Events);
     Assert.Equal(["start"], _pages[PageId.Server].Events);
     Assert.Equal([tui.Root], tui.Workspaces.Read());
   }
@@ -103,18 +103,23 @@ public sealed class ShellTests {
     tui.Press(ConsoleKey.DownArrow);
     await tui.WaitFor("body of Beta");
     Assert.DoesNotContain("[focused]", tui.Screen);
-    Assert.Equal(["start", "shown", "hidden"], _pages[PageId.Home].Events);
+    Assert.Equal(["start", "shown", "hidden"], _pages[PageId.Workspace].Events);
 
     // Enter gives it the focus: the bottom bar shows its keys, and Esc.
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor("body of Beta [focused]");
     Assert.Contains("Enter Act  Esc Back", tui.Screen);
 
-    // Esc gives the focus back to the sidebar; ↑ from the first page goes to the workspace of
-    // the top bar, and on round to the last page.
+    // Esc gives the focus back to the sidebar; ↑ from the first page goes round to the last
+    // one, and ↓ from the last back to the first. The top bar never takes the focus.
     tui.Press(ConsoleKey.Escape);
     await tui.WaitUntilGone("[focused]");
-    tui.Press(ConsoleKey.UpArrow, 3);
+    tui.Press(ConsoleKey.UpArrow, 2);
+    await tui.WaitFor("body of Gamma");
+    tui.Press(ConsoleKey.DownArrow);
+    await tui.WaitFor("body of Alpha");
+    Assert.Equal(Theme.Muted, await tui.StyleOf(tui.Root));
+    tui.Press(ConsoleKey.UpArrow);
     await tui.WaitFor("body of Gamma");
 
     // → and Tab enter the page too; ← and Tab leave it when the page does not take them.
@@ -132,7 +137,7 @@ public sealed class ShellTests {
   public async Task Tab_FromTheSidebar_TellsThePageWhichWayItCame_AndEnterDoesNot() {
     using TuiHarness tui = Start();
     await tui.WaitFor("body of Alpha");
-    TestPage page = _pages[PageId.Home];
+    TestPage page = _pages[PageId.Workspace];
 
     // Enter and → give the page the focus where it was.
     tui.Press(ConsoleKey.Enter);
@@ -161,7 +166,7 @@ public sealed class ShellTests {
   public async Task BottomBar_ThatIsTooNarrow_LeavesOutHintsFromTheEnd_ButKeepsEsc() {
     using TuiHarness tui = Start(new TuiHarnessOptions { Width = 60, Height = 16 });
     await tui.WaitFor("body of Alpha");
-    _pages[PageId.Home].OwnHints = [
+    _pages[PageId.Workspace].OwnHints = [
       new Hint("↑↓", "Move"), new Hint("Enter", "Actions"), new Hint("Tab", "Next"),
       new Hint("PgUp/PgDn", "Page"), new Hint("Home/End", "Ends"),
     ];
@@ -186,7 +191,7 @@ public sealed class ShellTests {
     using TuiHarness tui = Start(
         new TuiHarnessOptions { Width = 60, Height = 16, Language = language });
     await tui.WaitFor("body of Alpha");
-    _pages[PageId.Home].OwnHints = [
+    _pages[PageId.Workspace].OwnHints = [
       CommonText.HintMove, CommonText.HintActions, CommonText.HintCheck, CommonText.HintNext,
       CommonText.HintPage, CommonText.HintEnds,
     ];
@@ -219,7 +224,7 @@ public sealed class ShellTests {
   public async Task BottomBar_WithManyKeysThatAct_StillShowsTheToast_InTenColumnsAtLeast() {
     using TuiHarness tui = Start(new TuiHarnessOptions { Width = 60, Height = 16 });
     await tui.WaitFor("body of Alpha");
-    _pages[PageId.Home].OwnHints = [
+    _pages[PageId.Workspace].OwnHints = [
       new Hint("Enter", "Carry out the action"), new Hint("Space", "Check the row"),
       new Hint("Ctrl+C", "Stop it"),
     ];
@@ -241,7 +246,7 @@ public sealed class ShellTests {
   public async Task BottomBar_ThatIsTooNarrow_KeepsEnterAndEsc_BeforeTheKeysThatMove() {
     using TuiHarness tui = Start(new TuiHarnessOptions { Width = 60, Height = 16 });
     await tui.WaitFor("body of Alpha");
-    _pages[PageId.Home].OwnHints = [
+    _pages[PageId.Workspace].OwnHints = [
       new Hint("↑↓/Tab", "Move between fields"), new Hint("←→", "Change the value"),
       new Hint("PgUp/PgDn", "Page"), new Hint("Enter/Space", "Toggle"),
     ];
@@ -369,7 +374,7 @@ public sealed class ShellTests {
     using TuiHarness tui = Start();
     await tui.WaitFor("body of Alpha");
     List<char> typed = [];
-    _pages[PageId.Home].Keys = key => {
+    _pages[PageId.Workspace].Keys = key => {
       if (key.Key == ConsoleKey.Escape) {
         return false;
       }
@@ -428,7 +433,7 @@ public sealed class ShellTests {
     using TuiHarness tui = Start();
     await tui.WaitFor("body of Alpha");
     int taken = 0;
-    _pages[PageId.Home].Keys = key => {
+    _pages[PageId.Workspace].Keys = key => {
       if (!Ui.IsInterrupt(key)) {
         return false;
       }
@@ -460,7 +465,7 @@ public sealed class ShellTests {
   public async Task UnsavedChanges_AreAskedAboutBeforeAnotherPageOrQuitting() {
     using TuiHarness tui = Start();
     await tui.WaitFor("body of Alpha");
-    _pages[PageId.Home].Dirty = true;
+    _pages[PageId.Workspace].Dirty = true;
 
     // Cancel keeps the page.
     tui.Press(ConsoleKey.DownArrow);
@@ -788,7 +793,7 @@ public sealed class ShellTests {
     await tui.WaitUntilGone("[ Accept ]");
 
     Assert.Equal(["dryRun=True acceptEula=False", "dryRun=True acceptEula=False"], calls);
-    Assert.DoesNotContain("workspace", _pages[PageId.Home].Events);
+    Assert.DoesNotContain("workspace", _pages[PageId.Workspace].Events);
     Assert.True(await tui.Invoke(() => tui.Context.Idle));
   }
 
@@ -969,7 +974,7 @@ public sealed class ShellTests {
     Assert.Equal(["dryRun=True"], calls);
     Assert.False(done);
     Assert.True(await tui.Invoke(() => tui.Context.Idle));
-    Assert.DoesNotContain("workspace", _pages[PageId.Home].Events);
+    Assert.DoesNotContain("workspace", _pages[PageId.Workspace].Events);
   }
 
   [Fact]
@@ -1069,7 +1074,7 @@ public sealed class ShellTests {
     Assert.DoesNotContain("Failed", tui.Screen);
     Assert.Equal(["dryRun=True acceptEula=False"], calls);
     Assert.True(await tui.Invoke(() => tui.Context.ServerRunning));
-    Assert.DoesNotContain("workspace", _pages[PageId.Home].Events);
+    Assert.DoesNotContain("workspace", _pages[PageId.Workspace].Events);
   }
 
   [Fact]
@@ -1133,7 +1138,7 @@ public sealed class ShellTests {
   public async Task PageThatFails_ShowsTheFailure_AndTheInterfaceGoesOn() {
     using TuiHarness tui = Start();
     await tui.WaitFor("body of Alpha");
-    _pages[PageId.Home].Keys = _ => throw new InvalidOperationException("The page broke.");
+    _pages[PageId.Workspace].Keys = _ => throw new InvalidOperationException("The page broke.");
 
     tui.Press(ConsoleKey.Enter);
     tui.Type("x");
@@ -1534,7 +1539,7 @@ public sealed class ShellTests {
             TestClients.CmdClient(fs, interaction, hookOutput, root),
         ManagedServers = true,
         Servers = servers,
-        Pages = [new PageEntry(PageId.Home, "a", context => new TestPage(context, "Alpha"))],
+        Pages = [new PageEntry(PageId.Workspace, "a", context => new TestPage(context, "Alpha"))],
       });
       await tui.WaitFor("body of Alpha");
       await tui.Invoke(() => tui.Context.StartServer("Start server"));

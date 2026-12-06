@@ -297,7 +297,7 @@ public sealed class GetModsPageTests {
     await tui.WaitFor(GetModsText.NoMatch);
 
     // In Traditional Chinese the tag is named as the search has it.
-    await tui.GoTo(PageId.Home);
+    await tui.GoTo(PageId.Workspace);
     await tui.Invoke(() => tui.Context.SetLanguage(Language.ZhHant));
     await tui.GoTo(PageId.GetMods);
 
@@ -321,7 +321,7 @@ public sealed class GetModsPageTests {
     await tui.WaitFor("1.3.0");
 
     // Shown again, the page asks for the catalogue again, and is given what was read.
-    await tui.GoTo(PageId.Home);
+    await tui.GoTo(PageId.Workspace);
     await tui.GoTo(PageId.GetMods);
     await tui.WaitFor("Alpha · acme");
     tui.Press(ConsoleKey.DownArrow);
@@ -1085,8 +1085,8 @@ public sealed class GetModsPageTests {
     await tui.Invoke(() => tui.Context.Show(new ModDetailsDialog(index.Mods[0])));
 
     // The latest version is a dash, and the README cannot be shown: the bottom bar says so.
-    await tui.WaitFor(screen => screen.Contains("—") && !screen.Contains(CommonText.Loading));
-    Assert.Contains("An economy core", tui.Screen);
+    await tui.WaitFor(screen => screen.Contains("An economy core") && screen.Contains("—")
+        && !screen.Contains(CommonText.Loading));
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor("Cannot read the details of this mod.");
 

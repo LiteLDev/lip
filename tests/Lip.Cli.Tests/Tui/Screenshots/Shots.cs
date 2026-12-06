@@ -257,7 +257,7 @@ public sealed class Shot : IDisposable {
   /// far, with the annotations above it, as the file name.svg of the language. Wait for
   /// what runs in the background (Tui.WaitFor) before the call.
   public async Task Capture(string name, params Note[] notes) {
-    Assert.True(_name.IsMatch(name), $"'{name}' is not a name like home-01-empty.");
+    Assert.True(_name.IsMatch(name), $"'{name}' is not a name like workspace-01-empty.");
     await Tui.Settle();
     (string[] rows, string text) = await Tui.Invoke(
         () => (Tui.App.ScreenAnsi.ToArray(), Tui.App.ScreenText));

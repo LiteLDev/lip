@@ -1,6 +1,7 @@
 using Lip.Cli.Tui;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Pages.Server;
+using Lip.Cli.Tui.Pages.Workspace;
 using Lip.Cli.Tui.Pages.Workspaces;
 using Lip.Cli.Tui.Widgets;
 using Lip.Core.Mcmod;
@@ -10,8 +11,8 @@ using static Lip.Cli.Tests.Tui.Screenshots.Scenarios.ConfigPagesText;
 
 namespace Lip.Cli.Tests.Tui.Screenshots.Scenarios;
 
-/// The workspace picker as its page of the documentation walks through it: the list and its
-/// marks, the menus, adding and removing a folder; and the choices of the setup of the Server
+/// The list of the Workspace page as its page of the documentation walks through it: the list
+/// and its marks, the menus, adding and removing a folder; and the choices of the setup of the Server
 /// page and of a change of versions that NewServerShots does not show.
 public sealed class WorkspacesDocShots(ShotRun run) {
   private static string Lobby { get; } = World.PathOf(@"D:\servers\lobby");
@@ -25,10 +26,9 @@ public sealed class WorkspacesDocShots(ShotRun run) {
     using Shot shot = run.Start(world);
     TuiHarness tui = shot.Tui;
     await tui.SetServerRunning(true, Worlds.Creative);
-    await tui.OpenWorkspaces();
     await tui.WaitFor(WorkspacesText.Missing);
     await tui.WaitFor(WorkspacesText.ServerRunning);
-    await tui.WaitFor(WorkspacesText.CurrentDetail);
+    await tui.WaitFor("LeviLamina " + World.LoaderVersion);
     await shot.Capture(
         "workspaces-03-marks",
         Note.Callout(
@@ -47,10 +47,11 @@ public sealed class WorkspacesDocShots(ShotRun run) {
                 "The folder no longer exists.", "文件夹已经不存在。", "資料夾已經不存在。"),
             Side.Right),
         Note.Callout(
-            4, At.Text(WorkspacesText.CurrentDetail),
+            4, At.Panel(WorkspaceText.Details),
             shot.T(
-                "The whole path of the row with the focus, and what it is.",
-                "焦点所在行的完整路径和说明。", "焦點所在列的完整路徑和說明。")));
+                "What the workspace with the focus holds.", "焦点所在工作区里有什么。",
+                "焦點所在工作區裡有什麼。"),
+            Side.Bottom));
 
     // A workspace whose server runs may be selected; nothing is installed from here.
     tui.Press(ConsoleKey.DownArrow);
@@ -87,14 +88,12 @@ public sealed class WorkspacesDocShots(ShotRun run) {
   public async Task Switch(Language language) {
     using Shot shot = run.Start(Worlds.Survival(language, height: 22));
     TuiHarness tui = shot.Tui;
-    await tui.OpenWorkspaces();
     await tui.WaitFor(Worlds.Skyblock);
 
     tui.Press(ConsoleKey.DownArrow);
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor(WorkspacesText.Switch);
     tui.Press(ConsoleKey.Enter);
-    await tui.WaitUntilGone($"─ {WorkspacesText.Title} ─");
     await tui.WaitFor($"{CommonText.WorkspaceSelected}: {Worlds.Creative}");
     await shot.Capture(
         "workspaces-09-switched",
@@ -125,13 +124,14 @@ public sealed class WorkspacesDocShots(ShotRun run) {
         new Installed(World.Loader, World.LoaderVersion));
     using Shot shot = run.Start(world);
     TuiHarness tui = shot.Tui;
-    await tui.OpenWorkspaces();
     await tui.WaitFor(Worlds.Skyblock);
 
-    tui.Press(ConsoleKey.Tab);
-    await tui.WaitFor(WorkspacesText.AddFolderDetail);
+    tui.Press(ConsoleKey.Home);
+    tui.Press(ConsoleKey.UpArrow);
+    await tui.WaitFor($"Enter {CommonText.HintSelect.Text}");
     await shot.Capture(
-        "workspaces-10-add-row", Note.Box(At.Row(WorkspacesText.AddFolder)), Note.Keys("Enter"));
+        "workspaces-10-add-row", Note.Box(At.Row(WorkspacesText.AddFolder)),
+        Note.Keys("↑", "Enter"));
 
     // The browser starts in the selected workspace: up one level are the other servers.
     tui.Press(ConsoleKey.Enter);
@@ -163,7 +163,6 @@ public sealed class WorkspacesDocShots(ShotRun run) {
 
     tui.Press(ConsoleKey.Tab);
     tui.Press(ConsoleKey.Enter);
-    await tui.WaitUntilGone($"─ {WorkspacesText.Title} ─");
     await tui.WaitFor($"{CommonText.WorkspaceSelected}: {Lobby}");
     await shot.Capture("workspaces-13-added", Note.Box(At.Text(Lobby, 1)));
   }
