@@ -21,12 +21,16 @@ public enum FilterState {
 }
 
 /// A value that mods are filtered by: a source, a game version, a tag, a license family or a
-/// dependency, with the number of mods for a server that have it.
-public sealed record FilterValue(FilterSection Section, string Key, string Label, int Count);
+/// dependency, with the number of mods for a server that have it; null for a source.
+public sealed record FilterValue(FilterSection Section, string Key, string Label, int? Count);
 
-/// The filters of the Get mods page: what the mods of the catalogue can be filtered by, and
-/// what the user chose of it. The catalogue is filtered to the mods that have a build for a
-/// server, the only side lip manages (protocol/lip.md, "Environment").
+/// The filters of the Get mods page: what the mods of the Marketplace can be filtered by, and
+/// what the user chose of it. The mods are filtered to those that have a build for a server,
+/// the only side lip manages (protocol/lip.md, "Environment").
+///
+/// The source is one of LeviMC, the catalogue, and CurseForge, never both: the mods of each
+/// are listed apart. LeviMC is the default one. A project of CurseForge has no license, and
+/// the Marketplace does not list its dependencies, so its source has no such filters.
 public sealed class CatalogFilters {
   private const string Side = "server";
 
@@ -53,24 +57,47 @@ public sealed class CatalogFilters {
   /// How many times the values were read from a catalogue.
   public int Revision { get; private set; }
 
-  /// How many values are chosen.
-  public int Count => _included.Values.Sum(v => v.Count) + _excluded.Values.Sum(v => v.Count);
+  /// The source whose mods are listed.
+  public CatalogSource Source { get; private set; } = CatalogSource.LeviMC;
 
-  /// How many values of a section are chosen.
+  /// How many values are chosen that filter the mods of the source; the default source does
+  /// not count.
+  public int Count => Enum.GetValues<FilterSection>().Sum(CountOf);
+
+  /// How many values of a section are chosen that filter the mods of the source.
   public int CountOf(FilterSection section) =>
-      _included[section].Count + _excluded[section].Count;
+      section == FilterSection.Source ? (Source == CatalogSource.LeviMC ? 0 : 1)
+          : !Applies(section) ? 0
+          : _included[section].Count + _excluded[section].Count;
+
+  /// Whether the mods of the source can be filtered by the values of a section: a project of
+  /// CurseForge has no license, and the Marketplace does not list its dependencies.
+  private bool Applies(FilterSection section) =>
+      Source == CatalogSource.LeviMC
+      || section is not (FilterSection.License or FilterSection.Dependency);
 
   /// Whether mods can be filtered to those that do not have a value of the section.
   public static bool CanExclude(FilterSection section) =>
       section is FilterSection.Tags or FilterSection.Dependency;
 
+  /// Whether one value of the section is chosen, always: that of the source.
+  public static bool IsSingleChoice(FilterSection section) => section == FilterSection.Source;
+
   public FilterState StateOf(FilterValue value) =>
-      _included[value.Section].Contains(value.Key) ? FilterState.Included
+      value.Section == FilterSection.Source
+          ? (SourceOf(value.Key) == Source ? FilterState.Included : FilterState.Any)
+          : _included[value.Section].Contains(value.Key) ? FilterState.Included
           : _excluded[value.Section].Contains(value.Key) ? FilterState.Excluded
           : FilterState.Any;
 
   /// The next state of a value: any, included, excluded where the section can be, and round.
+  /// A source is chosen in place of the other one.
   public void Cycle(FilterValue value) {
+    if (value.Section == FilterSection.Source) {
+      Source = SourceOf(value.Key);
+      return;
+    }
+
     switch (StateOf(value)) {
       case FilterState.Any:
         _included[value.Section].Add(value.Key);
@@ -88,51 +115,57 @@ public sealed class CatalogFilters {
     }
   }
 
-  /// Chooses nothing.
+  /// Chooses nothing, and the default source.
   public void Clear() {
+    Source = CatalogSource.LeviMC;
     foreach (FilterSection section in Enum.GetValues<FilterSection>()) {
       _included[section].Clear();
       _excluded[section].Clear();
     }
   }
 
-  /// What CatalogQuery.Select filters by.
-  public CatalogFilter ToFilter() =>
-      new(
-          Side, _included[FilterSection.Tags], _excluded[FilterSection.Tags],
-          _included[FilterSection.GameVersion]) {
-        Sources = [
-          .. _included[FilterSection.Source].Select(
-              key => key == CurseForgeKey ? CatalogSource.CurseForge : CatalogSource.LeviMC),
-        ],
-        Licenses = _included[FilterSection.License],
-        IncludeDependencies = _included[FilterSection.Dependency],
-        ExcludeDependencies = _excluded[FilterSection.Dependency],
-      };
+  /// What CatalogQuery.Select filters the mods of the source by.
+  public CatalogFilter ToFilter() {
+    bool levimc = Source == CatalogSource.LeviMC;
+    return new(
+        Side, _included[FilterSection.Tags], _excluded[FilterSection.Tags],
+        _included[FilterSection.GameVersion]) {
+      Licenses = levimc ? _included[FilterSection.License] : [],
+      IncludeDependencies = levimc ? _included[FilterSection.Dependency] : [],
+      ExcludeDependencies = levimc ? _excluded[FilterSection.Dependency] : [],
+    };
+  }
 
-  /// Reads the values from the catalogue and from the projects of CurseForge read so far: the
-  /// sources, LeviMC then CurseForge, when CurseForge can be read (curseForge is not null); the game
-  /// versions, newest first; the featured tags in the order of levimc.org/mods, then the other
-  /// tags, the most used first; the license families; the dependencies, the most used first.
-  /// Only what a mod for a server has. What was chosen and is no longer there is forgotten.
+  /// Reads the values from the mods of the source: from the catalogue, or from the projects of
+  /// CurseForge read so far. The sources, LeviMC then CurseForge, when CurseForge can be read
+  /// (curseForge is not null); the game versions, newest first; the featured tags in the order
+  /// of levimc.org/mods, then the other tags, the most used first; for LeviMC, the license
+  /// families and the dependencies, the most used first. Only what a mod for a server has.
+  /// What was chosen stays chosen, with no mod, when the mods no longer have it: until more
+  /// projects of CurseForge are read, say, or for the other source. Without CurseForge, the
+  /// source is LeviMC.
   public void Build(CatalogIndex index, IReadOnlyList<CatalogMod>? curseForge = null) {
+    if (curseForge is null) {
+      Source = CatalogSource.LeviMC;
+    }
+
     Dictionary<string, int> versions = new(StringComparer.Ordinal);
     Dictionary<string, int> tags = new(StringComparer.Ordinal);
     Dictionary<string, int> licenses = new(StringComparer.Ordinal);
     Dictionary<string, int> dependencies = new(StringComparer.Ordinal);
     Dictionary<string, string> dependencyNames = new(StringComparer.Ordinal);
-    int levimc = 0;
-    foreach (CatalogMod mod in index.Mods.Concat(curseForge ?? []).Where(mod => mod.RunsOn(Side))) {
-      if (mod.Source == CatalogSource.LeviMC) {
-        levimc++;
-      }
-
+    IEnumerable<CatalogMod> mods = Source == CatalogSource.LeviMC ? index.Mods : curseForge ?? [];
+    foreach (CatalogMod mod in mods.Where(mod => mod.RunsOn(Side))) {
       foreach (string version in mod.GameVersions.Distinct(StringComparer.Ordinal)) {
         versions[version] = versions.GetValueOrDefault(version) + 1;
       }
 
       foreach (string tag in CatalogQuery.DisplayTags(mod)) {
         tags[tag] = tags.GetValueOrDefault(tag) + 1;
+      }
+
+      if (Source == CatalogSource.CurseForge) {
+        continue;
       }
 
       string family = CatalogQuery.LicenseFamily(mod);
@@ -151,8 +184,8 @@ public sealed class CatalogFilters {
       .. curseForge is null
           ? []
           : (FilterValue[])[
-            new FilterValue(FilterSection.Source, LeviMCKey, "LeviMC", levimc),
-            new FilterValue(FilterSection.Source, CurseForgeKey, "CurseForge", curseForge.Count),
+            new FilterValue(FilterSection.Source, LeviMCKey, "LeviMC", null),
+            new FilterValue(FilterSection.Source, CurseForgeKey, "CurseForge", null),
           ],
       .. versions
           .OrderByDescending(v => VersionKey(v.Key), StringComparer.Ordinal)
@@ -173,15 +206,32 @@ public sealed class CatalogFilters {
           .Select(d => new FilterValue(
               FilterSection.Dependency, d.Key, dependencyNames[d.Key], d.Value)),
     ];
-    Revision++;
-    foreach (FilterSection section in Enum.GetValues<FilterSection>()) {
-      HashSet<string> keys = [
-        .. Values.Where(value => value.Section == section).Select(value => value.Key),
+    // What was chosen and no mod has.
+    List<FilterValue> values = [.. Values];
+    foreach (FilterSection section in Enum.GetValues<FilterSection>()
+        .Where(section => section != FilterSection.Source && Applies(section))) {
+      HashSet<string> shown = [
+        .. values.Where(value => value.Section == section).Select(value => value.Key),
       ];
-      _included[section].IntersectWith(keys);
-      _excluded[section].IntersectWith(keys);
+      foreach (string key in _included[section].Concat(_excluded[section])
+          .Where(key => !shown.Contains(key)).Order(StringComparer.Ordinal)) {
+        string label = section switch {
+          FilterSection.Tags => CatalogQuery.Label(key),
+          FilterSection.License => CatalogQuery.LicenseFamilyLabel(key),
+          FilterSection.Dependency => Cells.BareName(key),
+          _ => key,
+        };
+        int at = values.FindLastIndex(value => value.Section <= section) + 1;
+        values.Insert(at, new FilterValue(section, key, label, 0));
+      }
     }
+
+    Values = values;
+    Revision++;
   }
+
+  private static CatalogSource SourceOf(string key) =>
+      key == CurseForgeKey ? CatalogSource.CurseForge : CatalogSource.LeviMC;
 
   /// A version so that versions compare as their numbers do: each number padded.
   private static string VersionKey(string version) =>

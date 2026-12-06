@@ -76,6 +76,9 @@ public sealed class AppContext {
   /// Reads CurseForge for the Marketplace (protocol/lip-tui.md, "CurseForge").
   public CurseForgeCatalogClient CurseForge => _options.CurseForge;
 
+  /// The time now, as the dates of the interface count from it.
+  public DateTimeOffset Now => _options.Now?.Invoke() ?? DateTimeOffset.UtcNow;
+
   /// Checks that GitHub is reached, or null when the interface does not check
   /// (protocol/lip-tui.md, "GitHub reachability").
   public GithubProbe? GithubProbe => _options.GithubProbe;

@@ -3,7 +3,7 @@ using Lip.Core.Catalog;
 
 namespace Lip.Cli.Tui.Widgets;
 
-/// The text of the details of a mod of the catalogue (ModDetails, ModDetailsDialog).
+/// The text of the details of a mod of the Marketplace (ModDetails, ModDetailsDialog).
 public static class ModDetailsText {
   public static string Details => L.T("Details", "详情", "詳細資料");
   public static string Author => L.T("Author", "作者", "作者");
@@ -12,16 +12,18 @@ public static class ModDetailsText {
   /// The name of a source of the Marketplace.
   public static string SourceName(CatalogSource source) =>
       source == CatalogSource.CurseForge ? "CurseForge" : "LeviMC";
-  public static string Stars => L.T("Stars", "星标", "星號");
-  public static string Downloads => L.T("Downloads", "下载量", "下載次數");
-  public static string Id => L.T("ID", "ID", "ID");
+  public static string Downloads => L.T("Downloads", "下载", "下載");
+
+  /// How popular a mod is (CatalogPopularity), as levimc.org/mods names it.
+  public static string Heat => L.T("Popularity", "热度", "熱度");
+  public static string Id => L.T("Resource ID", "资源 ID", "資源 ID");
   public static string Latest => L.T("Latest", "最新版本", "最新版本");
   public static string Platform => L.T("Platform", "平台", "平台");
   public static string Game => L.T("Game", "游戏", "遊戲");
   public static string Tags => L.T("Tags", "标签", "標籤");
   public static string License => L.T("License", "许可证", "授權條款");
   public static string Depends => L.T("Depends", "依赖", "相依");
-  public static string Updated => L.T("Updated", "更新日期", "更新日期");
+  public static string Updated => L.T("Updated", "最近更新", "最近更新");
   public static string None => L.T("None", "无", "無");
 
   /// The name of a featured tag of the catalogue, by its id; other for any other tag.
@@ -55,8 +57,8 @@ public static class ModDetailsText {
 
   /// Why the page of a mod cannot be opened.
   public static string NoPage =>
-      L.T("This mod has no page.", "此模组没有页面。", "此模組沒有頁面。");
+      L.T("This resource has no page.", "此资源没有页面。", "此資源沒有頁面。");
   public static string NoReadme => L.T("No README.", "没有 README。", "沒有 README。");
   public static string NoFile => L.T(
-      "Cannot read the details of this mod.", "无法读取此模组的详情。", "無法讀取此模組的詳細資料。");
+      "Cannot read the details of this resource.", "无法读取此资源的详情。", "無法讀取此資源的詳細資料。");
 }

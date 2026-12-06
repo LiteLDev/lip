@@ -9,13 +9,10 @@ using Semver;
 namespace Lip.Core.Catalog;
 
 /// What was read of CurseForge for the Marketplace: the projects that it shows, in the order
-/// CurseForge gave them, each with its rank percentile when they are ordered by popularity;
-/// whether every project of the order was read; the rank percentile of the first one that is
-/// not; and the earliest date by which the order went, of the projects read.
-public sealed record CurseForgeListing(
-    IReadOnlyList<CatalogMod> Mods, bool Exhausted, double Next, DateTimeOffset? Last) {
+/// CurseForge gave them, and whether every project of the order was read.
+public sealed record CurseForgeListing(IReadOnlyList<CatalogMod> Mods, bool Exhausted) {
   /// Nothing read yet.
-  public static CurseForgeListing Empty { get; } = new([], false, 0, null);
+  public static CurseForgeListing Empty { get; } = new([], false);
 }
 
 /// The projects of CurseForge that one search of the Marketplace lists, in one order, read a
@@ -37,7 +34,6 @@ public sealed class CurseForgeFeed {
   private readonly List<CatalogMod> _mods = [];
   private int _read;
   private int _total = -1;
-  private DateTimeOffset? _last;
 
   internal CurseForgeFeed(CurseForgeCatalogClient client, string search, CatalogSort sort) {
     _client = client;
@@ -51,8 +47,7 @@ public sealed class CurseForgeFeed {
       lock (_gate) {
         int total = Math.Min(_total, Limit);
         bool exhausted = _total >= 0 && _read >= total;
-        return new CurseForgeListing(
-            [.. _mods], exhausted, _total > 0 ? (double)_read / _total : 0, _last);
+        return new CurseForgeListing([.. _mods], exhausted);
       }
     }
   }
@@ -114,34 +109,16 @@ public sealed class CurseForgeFeed {
     }
 
     List<CatalogMod> mods = [];
-    DateTimeOffset? last = null;
-    int position = index;
     foreach (JsonElement project in data.EnumerateArray()) {
       if (CurseForgeCatalogClient.Project(project, classes) is { } mod) {
-        mods.Add(mod with {
-          RankPercentile = _sort is CatalogSort.Updated or CatalogSort.Newest
-              ? 0
-              : (double)position / Math.Max(1, total),
-        });
+        mods.Add(mod);
       }
-
-      DateTimeOffset? date = _sort == CatalogSort.Newest
-          ? CurseForgeCatalogClient.Time(project, "dateCreated")
-          : CurseForgeCatalogClient.Time(project, "dateModified");
-      if (date is { } d && (last is null || d < last)) {
-        last = d;
-      }
-
-      position++;
     }
 
     lock (_gate) {
       _mods.AddRange(mods);
       _read = index + count;
       _total = total;
-      if (last is { } l && (_last is null || l < _last)) {
-        _last = l;
-      }
     }
   }
 
@@ -294,7 +271,7 @@ public sealed partial class CurseForgeCatalogClient(
       }
 
       versions.Add(new CatalogVersion(
-          version.ToString(), version.IsPrerelease, null, builds));
+          version.ToString(), CatalogVersion.IsPrerelease(version.ToString()), null, builds));
     }
 
     string? readme = null;
@@ -311,7 +288,7 @@ public sealed partial class CurseForgeCatalogClient(
     }
 
     return new CatalogDetail(
-        id, null, null, versions.FirstOrDefault()?.Version, versions.Count > 0 ? "" : null,
+        id, null, null, CatalogVersion.Latest(versions)?.Version, versions.Count > 0 ? "" : null,
         versions, readme);
   }
 

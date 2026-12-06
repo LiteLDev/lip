@@ -272,12 +272,13 @@ The Workspace page offers "a proxy" of its GitHub question by navigating to Sett
 |---|---|
 | `Version` | The version of lip. |
 | `Catalog` | `ModCatalogClient` for levimc.org. It keeps what it read in memory, for every page: `GetIndex()` gives the same `CatalogIndex` for ten minutes, `GetDetail(id)` the file of a mod as long. So ask it each time you need the catalogue, and keep no copy with a staleness rule of your own. Pass a `CancellationToken` where the user can stop waiting: the request is abandoned once nothing waits for it. |
-| `CurseForge` | `CurseForgeCatalogClient` for the projects of CurseForge that the Marketplace mixes in. `Feed(search, sort)` gives the same `CurseForgeFeed` for ten minutes; `ReadNext()` reads one more page of 50, and `Listing` is what was read. `GetDetail(id)` gives the files of a project as versions. `Available` is false for a build without an API key: show the catalogue alone then. |
+| `CurseForge` | `CurseForgeCatalogClient` for the projects of CurseForge, which the Marketplace lists apart from the catalogue when CurseForge is the chosen source, never mixed with it. `Feed(search, sort)` gives the same `CurseForgeFeed` for ten minutes; `ReadNext()` reads one more page of 50, and `Listing` is what was read. `GetDetail(id)` gives the files of a project as versions. `Available` is false for a build without an API key: show the catalogue alone then. |
 | `GithubProbe` | The reachability check, or null when the interface makes none. |
 | `ServerSetup` | `IServerSetup`: `GameVersions(client, session?)`, `LoaderVersions(client, game, token, session?)`, `Setup(client, request, run)`. Use it instead of `LipClient.Setup` so that tests can fake it. |
 | `SelfUpdate(client, checkOnly)` | `lip self-update [--check]` with a client that you read from `Client` before the operation started. For any thread. |
 | `DaemonStatus()` | `lip daemon status`: a `DaemonState`, or null when no daemon listens. For any thread. |
 | `OpenUrl(url)` | Opens an `http`/`https` URL in the browser; anything else is refused with a toast. |
+| `Now` | The time now: count dates such as "3 days ago" (`Cells.Ago`) from it, never from the clock of the system, so that tests can fix it. |
 
 **Server**
 
@@ -481,7 +482,8 @@ To write your own dialog, derive from `Dialog`: `Hints`, `Draw(screen)` (use
 ### The details of a mod
 
 `ModDetails` shows a mod of the catalogue as the Marketplace page does: its description, then
-Author, Downloads, Stars, ID, Latest, Platform, Game, Tags, License, Depends, Updated. Use it
+Author, Source, Downloads, Popularity (the heat of `CatalogPopularity`), Resource ID, Latest,
+Platform, Game, Tags, License, Depends, Updated. Use it
 wherever a mod is shown, so that it reads the same everywhere.
 
 - In a pane of a page: keep one `ModDetails`; in `Draw` call

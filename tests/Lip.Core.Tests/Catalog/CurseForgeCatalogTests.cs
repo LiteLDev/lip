@@ -73,10 +73,6 @@ public class CurseForgeCatalogTests {
         ["curseforge.com/1", "curseforge.com/3", "curseforge.com/5"],
         listing.Mods.Take(3).Select(mod => mod.Id));
     Assert.False(listing.Exhausted);
-    // The positions count every project of the order, listed or not.
-    Assert.Equal(0, listing.Mods[0].RankPercentile);
-    Assert.Equal(2 / 200.0, listing.Mods[1].RankPercentile);
-    Assert.Equal(50 / 200.0, listing.Next);
 
     CatalogMod first = listing.Mods[0];
     Assert.Equal(CatalogSource.CurseForge, first.Source);
@@ -84,6 +80,8 @@ public class CurseForgeCatalogTests {
     Assert.Equal("Project 1", first.Description);
     Assert.Equal("Author", first.Owner);
     Assert.Equal(999, first.Downloads);
+    // A project of CurseForge has no stars, so no heat.
+    Assert.Equal(0, first.Heat);
     Assert.Equal(["magic"], first.Tags);
     Assert.Equal(["1.26.60"], first.GameVersions);
     Assert.Equal(["1.21.130"], listing.Mods[1].GameVersions);
@@ -122,7 +120,7 @@ public class CurseForgeCatalogTests {
 
     Assert.Single(feed.Listing.Mods);
     Assert.True(feed.Listing.Exhausted);
-    Assert.Equal(new DateTimeOffset(2026, 10, 1, 0, 0, 0, TimeSpan.Zero), feed.Listing.Last);
+    Assert.Equal(new DateTimeOffset(2026, 10, 1, 0, 0, 0, TimeSpan.Zero), feed.Listing.Mods[0].Updated);
   }
 
   [Fact]
@@ -147,7 +145,8 @@ public class CurseForgeCatalogTests {
         "curseforge.com/7", TestContext.Current.CancellationToken);
 
     Assert.Equal(["71.0.0-beta", "70.0.0"], detail.Versions.Select(v => v.Version));
-    Assert.Equal("71.0.0-beta", detail.LatestVersion);
+    // The latest is the newest that is not a prerelease.
+    Assert.Equal("70.0.0", detail.LatestVersion);
     Assert.True(detail.Versions[0].Prerelease);
     CatalogBuild build = Assert.Single(detail.Versions[1].ServerBuilds(""));
     Assert.Equal("win-x64", build.Platform);

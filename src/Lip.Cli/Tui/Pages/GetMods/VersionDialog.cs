@@ -225,10 +225,14 @@ public sealed class VersionDialog : Dialog {
     Refresh();
   }
 
-  /// The rows of the chosen variant, the newest version selected.
+  /// The rows of the chosen variant, the newest version that is not a prerelease selected, or
+  /// the newest when every one is.
   private void Refresh() {
-    _list.Items = [.. Versions(_variant).Select(version => new Row(version)), new Row(null)];
-    _list.Selected = 0;
+    IReadOnlyList<CatalogVersion> versions = Versions(_variant);
+    _list.Items = [.. versions.Select(version => new Row(version)), new Row(null)];
+    _list.Selected = CatalogVersion.Latest(versions) is { } latest
+        ? versions.ToList().IndexOf(latest)
+        : 0;
   }
 
   private static StyledLine Render(Row row) =>

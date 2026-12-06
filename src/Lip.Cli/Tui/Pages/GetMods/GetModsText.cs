@@ -4,9 +4,9 @@ using Lip.Core.Catalog;
 
 namespace Lip.Cli.Tui.Pages.GetMods;
 
-/// The text of the Get mods page.
+/// The text of the Marketplace page.
 public static class GetModsText {
-  public static string Title => L.T("Marketplace", "市场", "市集");
+  public static string Title => CommonText.GetMods;
 
   // The controls above the mods.
   public static string Search => L.T("Search", "搜索", "搜尋");
@@ -21,16 +21,18 @@ public static class GetModsText {
   public static string SortName(CatalogSort sort) => sort switch {
     CatalogSort.Popularity => L.T("Popularity", "热度", "熱度"),
     CatalogSort.Updated => L.T("Updated", "最近更新", "最近更新"),
-    CatalogSort.Newest => L.T("Newest", "最新发布", "最新發佈"),
+    CatalogSort.Newest => L.T("Newest", "最新发布", "最新發布"),
     _ => L.T("Relevance", "相关性", "相關性"),
   };
 
-  // The mods.
+  // The resources.
   public static string Count(int count) =>
-      L.T(count == 1 ? "1 mod" : $"{count} mods", $"{count} 个模组", $"{count} 個模組");
+      L.T(
+          count == 1 ? "1 resource" : $"{count} resources", $"{count} 个资源", $"{count} 個資源");
 
   public static string Installed => L.T("✓ Installed", "✓ 已安装", "✓ 已安裝");
-  public static string NoMatch => L.T("No mods match.", "没有匹配的模组。", "沒有符合的模組。");
+  public static string NoMatch =>
+      L.T("No resources match.", "没有匹配的资源。", "沒有符合的資源。");
 
   /// What the title of the mods says while more of CurseForge is read.
   public static string ReadingMore =>
@@ -40,7 +42,7 @@ public static class GetModsText {
   public static string CurseForgeFailed =>
       L.T("CurseForge unavailable", "CurseForge 不可用", "CurseForge 無法使用");
   public static string Unavailable =>
-      L.T("Cannot read the catalogue.", "无法读取模组目录。", "無法讀取模組目錄。");
+      L.T("Cannot read the Marketplace.", "无法读取资源市场。", "無法讀取資源市場。");
   public static Hint HintRetry => new("Enter", CommonText.Retry);
   public static Hint HintResults => new("Enter", L.T("Results", "结果", "結果"));
 

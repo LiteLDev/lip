@@ -16,7 +16,7 @@ using Moq;
 
 namespace Lip.Cli.Tests.Tui;
 
-/// The Get mods page of the interface, driven by the keys of a fake terminal.
+/// The Marketplace page of the interface, driven by the keys of a fake terminal.
 public sealed class GetModsPageTests {
   // Two mods for a server, one of them with everything a mod can have, and one for clients.
   private const string Index = """
@@ -60,17 +60,17 @@ public sealed class GetModsPageTests {
             }
           },
           {
+            "version": "1.2.1-rc.1", "prerelease": false,
+            "variants": {
+              "": [{"side": "server", "deps": {"github.com/LiteLDev/LeviLamina": "26.60.*"}}]
+            }
+          },
+          {
             "version": "1.2.0", "prerelease": false, "released": "2026-11-01T00:00:00Z",
             "variants": {
               "": [{"side": "server", "deps": {"github.com/LiteLDev/LeviLamina": "26.60.*"}}],
               "lua": [{"side": "server", "deps": {"github.com/LiteLDev/LeviLamina": "26.60.*"}}],
               "client": [{"side": "client"}]
-            }
-          },
-          {
-            "version": "1.1.0", "prerelease": true,
-            "variants": {
-              "": [{"side": "server", "deps": {"github.com/LiteLDev/LeviLamina": "26.60.*"}}]
             }
           },
           {
@@ -184,8 +184,8 @@ public sealed class GetModsPageTests {
 
   [Theory]
   [InlineData(Language.En, "Marketplace")]
-  [InlineData(Language.ZhHans, "市场")]
-  [InlineData(Language.ZhHant, "市集")]
+  [InlineData(Language.ZhHans, "资源市场")]
+  [InlineData(Language.ZhHant, "資源市場")]
   public async Task Page_IsReachedFromTheSidebar_AndShowsItsTitle(Language language, string title) {
     using TuiHarness tui = TuiHarness.Start(new TuiHarnessOptions { Language = language });
 
@@ -205,11 +205,13 @@ public sealed class GetModsPageTests {
     await tui.WaitFor("✓ Alpha · acme");
     Assert.Contains("  Beta · acme", tui.Screen);
     Assert.DoesNotContain("Shaders", tui.Screen);
-    Assert.Contains("2 mods · ✓ Installed", tui.Screen);
-    // Its downloads, its stars and the day; Beta has no count of downloads.
-    Assert.Contains("↓ 55.9k   ★ 120  2026-11-01", tui.Screen);
-    Assert.Contains("★ 40  2026-10-01", tui.Screen);
+    Assert.Contains("2 resources · ✓ Installed", tui.Screen);
+    // Its downloads, its heat and how long ago it was updated; Beta has no count of
+    // downloads. No stars.
+    Assert.Contains("↓ 55.9K  ♨ 2.6K  2 weeks ago", tui.Screen);
+    Assert.Contains("♨ 5   last month", tui.Screen);
     Assert.DoesNotContain("↓", tui.Screen.Split('\n')[RowOf(tui, "Beta · acme")]);
+    Assert.DoesNotContain("★", tui.Screen);
 
     // The details of the selected mod; its file is read once the selection rests.
     Assert.Contains("An economy core", tui.Screen);
@@ -219,7 +221,9 @@ public sealed class GetModsPageTests {
     Assert.Contains("Economy", tui.Screen);
     Assert.Contains("MIT", tui.Screen);
     Assert.Contains("LeviLamina 26.60.*", tui.Screen);
-    Assert.Contains("Downloads  55,912", tui.Screen);
+    Assert.Contains("Downloads    55,912", tui.Screen);
+    Assert.Contains("Popularity   2,600", tui.Screen);
+    Assert.Contains("Updated      Nov 1, 2026", tui.Screen);
     await tui.WaitFor("1.3.0");
     Assert.Contains("↑↓ Move  Enter Actions  Tab Next  Esc Back", tui.Screen);
 
@@ -234,7 +238,7 @@ public sealed class GetModsPageTests {
   public async Task Search_FiltersTheModsAsTheUserTypes_InSimplifiedChinese() {
     using TuiHarness tui = Start(Language.ZhHans);
     await tui.GoTo(PageId.GetMods);
-    await tui.WaitFor("2 个模组");
+    await tui.WaitFor("2 个资源");
     Assert.Contains("搜索", tui.Screen);
     Assert.Contains("经济", tui.Screen);
 
@@ -242,7 +246,7 @@ public sealed class GetModsPageTests {
     tui.Press(ConsoleKey.UpArrow, 3);
     tui.Type("领地");
 
-    await tui.WaitFor("1 个模组");
+    await tui.WaitFor("1 个资源");
     Assert.Contains("Beta · acme", tui.Screen);
     Assert.DoesNotContain("Alpha · acme", tui.Screen);
     Assert.Contains("Enter 结果", tui.Screen);
@@ -258,23 +262,19 @@ public sealed class GetModsPageTests {
     // Erasing the search shows every mod again.
     tui.Press(ConsoleKey.UpArrow, 3);
     tui.Press(ConsoleKey.Backspace, 2);
-    await tui.WaitFor("2 个模组");
+    await tui.WaitFor("2 个资源");
   }
 
   [Theory]
-  // The names of the featured tags as the page shows them: Alpha has the tag "money", which
-  // is of "Economy".
+  // The names of the featured tags in every language, whatever the language of the page:
+  // Alpha has the tag "money", which is of "Economy".
   [InlineData(Language.ZhHans, "经济", "Alpha")]
-  [InlineData(Language.ZhHant, "經濟", "Alpha")]
+  [InlineData(Language.ZhHans, "經濟", "Alpha")]
   [InlineData(Language.ZhHant, "Economy", "Alpha")]
-  [InlineData(Language.En, "Economy", "Alpha")]
-  // The names of the license families: Alpha is under MIT, and Beta has no license.
-  [InlineData(Language.ZhHans, "宽松许可", "Alpha")]
-  [InlineData(Language.ZhHant, "寬鬆授權", "Alpha")]
-  [InlineData(Language.ZhHant, "無授權條款", "Beta")]
-  [InlineData(Language.ZhHans, "Permissive", "Alpha")]
-  [InlineData(Language.En, "Permissive", "Alpha")]
-  public async Task Search_MatchesTheNamesOfTagsAndLicenseFamilies_AsThePageShowsThem(
+  [InlineData(Language.En, "经济", "Alpha")]
+  // Beta has the tag "land", which is of "Management".
+  [InlineData(Language.En, "管理", "Beta")]
+  public async Task Search_MatchesTheNamesOfFeaturedTags_InEveryLanguage(
       Language language, string search, string found) {
     using TuiHarness tui = Start(language);
     await tui.GoTo(PageId.GetMods);
@@ -285,24 +285,6 @@ public sealed class GetModsPageTests {
 
     await tui.WaitFor(GetModsText.Count(1));
     Assert.Contains($"{found} · acme", tui.Screen);
-  }
-
-  [Fact]
-  public async Task Search_FollowsTheLanguage_WhenItChangesWhileThePageIsHidden() {
-    using TuiHarness tui = Start(Language.ZhHans);
-    await tui.GoTo(PageId.GetMods);
-    await tui.WaitFor(GetModsText.Count(2));
-    tui.Press(ConsoleKey.UpArrow, 3);
-    tui.Type("經濟");
-    await tui.WaitFor(GetModsText.NoMatch);
-
-    // In Traditional Chinese the tag is named as the search has it.
-    await tui.GoTo(PageId.Workspace);
-    await tui.Invoke(() => tui.Context.SetLanguage(Language.ZhHant));
-    await tui.GoTo(PageId.GetMods);
-
-    await tui.WaitFor(GetModsText.Count(1));
-    Assert.Contains("Alpha · acme", tui.Screen);
   }
 
   [Fact]
@@ -431,13 +413,13 @@ public sealed class GetModsPageTests {
   public async Task Search_ThatMatchesNothing_SaysSo() {
     using TuiHarness tui = Start();
     await tui.GoTo(PageId.GetMods);
-    await tui.WaitFor("2 mods");
+    await tui.WaitFor("2 resources");
 
     tui.Press(ConsoleKey.UpArrow, 3);
     tui.Type("nothing-like-this");
 
-    await tui.WaitFor("No mods match.");
-    Assert.Contains("0 mods", tui.Screen);
+    await tui.WaitFor("No resources match.");
+    Assert.Contains("0 resources", tui.Screen);
   }
 
   [Fact]
@@ -464,7 +446,7 @@ public sealed class GetModsPageTests {
   public async Task Filters_AreChosenInThePanel_AndCleared_InTraditionalChinese() {
     using TuiHarness tui = Start(Language.ZhHant);
     await tui.GoTo(PageId.GetMods);
-    await tui.WaitFor("2 個模組");
+    await tui.WaitFor("2 個資源");
 
     // Enter on the row of the filters opens the panel: a row that clears, and the sections.
     tui.Press(ConsoleKey.UpArrow);
@@ -484,7 +466,7 @@ public sealed class GetModsPageTests {
     await tui.WaitFor("Space 切換");
     tui.Press(ConsoleKey.Spacebar);
     await tui.WaitFor("[+] 1.26.60");
-    await tui.WaitFor("1 個模組");
+    await tui.WaitFor("1 個資源");
     Assert.Contains("篩選 (1)", tui.Screen);
     Assert.Contains("已選 1", tui.Screen);
     Assert.Contains("包含", tui.Screen);
@@ -493,7 +475,7 @@ public sealed class GetModsPageTests {
     tui.Press(ConsoleKey.Home);
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor("[ ] 1.26.60");
-    await tui.WaitFor("2 個模組");
+    await tui.WaitFor("2 個資源");
 
     // Esc closes the panel; the row of the filters says that none is chosen.
     tui.Press(ConsoleKey.Escape);
@@ -505,7 +487,7 @@ public sealed class GetModsPageTests {
   public async Task Filters_OfTagsAndDependencies_IncludeThenExclude() {
     using TuiHarness tui = Start();
     await tui.GoTo(PageId.GetMods);
-    await tui.WaitFor("2 mods");
+    await tui.WaitFor("2 resources");
     tui.Press(ConsoleKey.UpArrow);
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor("Clear filters");
@@ -519,7 +501,7 @@ public sealed class GetModsPageTests {
     // Space: the mods that depend on it.
     tui.Press(ConsoleKey.Spacebar);
     await tui.WaitFor("[+] LeviLamina");
-    await tui.WaitFor("1 mod ");
+    await tui.WaitFor("1 resource ");
     Assert.Contains("Included", tui.Screen);
     tui.Press(ConsoleKey.Escape);
     await tui.WaitUntilGone("Clear filters");
@@ -544,7 +526,7 @@ public sealed class GetModsPageTests {
     tui.Press(ConsoleKey.DownArrow, 4);
     tui.Press(ConsoleKey.Spacebar);
     await tui.WaitFor("[ ] LeviLamina");
-    await tui.WaitFor("2 mods");
+    await tui.WaitFor("2 resources");
 
     // A license family is chosen or not, with nothing to exclude; the page says how many
     // filters are chosen once the panel is closed.
@@ -561,7 +543,7 @@ public sealed class GetModsPageTests {
     await tui.WaitFor("[+] Permissive");
     tui.Press(ConsoleKey.Escape);
     await tui.WaitFor("1 active");
-    Assert.Contains("1 mod ", tui.Screen);
+    Assert.Contains("1 resource ", tui.Screen);
   }
 
   [Fact]
@@ -601,11 +583,12 @@ public sealed class GetModsPageTests {
     tui.Press(ConsoleKey.Enter);
 
     // Every variant with a build for a server is a tab, the chosen one in brackets; "client"
-    // has none. Only the versions for LeviLamina 26.60 are listed: not 1.3.0, not 1.0.0.
+    // has none. Only the versions for LeviLamina 26.60 are listed: not 1.3.0, not 1.0.0. A
+    // version with a "-" is a prerelease, and the newest that is not is chosen.
     await tui.WaitFor("[default] lua");
     Assert.DoesNotContain("client", tui.Screen);
     Assert.Contains("1.2.0", tui.Screen);
-    Assert.Contains("1.1.0", tui.Screen);
+    Assert.Contains("1.2.1-rc.1", tui.Screen);
     Assert.Contains("prerelease", tui.Screen);
     Assert.DoesNotContain("2026-11-10", tui.Screen);
     Assert.DoesNotContain("1.0.0 ", tui.Screen);
@@ -616,7 +599,7 @@ public sealed class GetModsPageTests {
     // → chooses the next variant from the versions, and → again goes round.
     tui.Press(ConsoleKey.RightArrow);
     await tui.WaitFor(" default [lua]");
-    await tui.WaitUntilGone("1.1.0");
+    await tui.WaitUntilGone("1.2.1-rc.1");
     Assert.Contains("github.com/acme/Alpha#lua@1.2.0", tui.Screen);
     tui.Press(ConsoleKey.RightArrow);
     await tui.WaitFor("[default] lua");
@@ -867,39 +850,79 @@ public sealed class GetModsPageTests {
     _ => null,
   };
 
-  [Fact]
-  public async Task CurseForge_IsMixedIn_AfterTheModsOfTheCatalogue_AndFilteredBySource() {
-    using TuiHarness tui = Start(curseForge: CurseForgeApi);
-    await tui.GoTo(PageId.GetMods);
-
-    // Alpha ranks first among the mods of the catalogue, and Gamma first of CurseForge; each
-    // project goes 10 places back, past every mod of the catalogue here.
-    await tui.WaitFor("Delta · cf");
-    Assert.Contains("4 mods", tui.Screen);
-    int alpha = RowOf(tui, "Alpha · acme");
-    int beta = RowOf(tui, "Beta · acme");
-    int gamma = RowOf(tui, "Gamma · cf");
-    int delta = RowOf(tui, "Delta · cf");
-    Assert.True(alpha < beta && beta < gamma && gamma < delta);
-    Assert.Contains("CF", tui.Screen.Split('\n')[gamma]);
-
-    // The filters offer the sources, first: the panel opens on them.
+  /// Chooses CurseForge as the source, in the filter panel, from the first mod.
+  private static async Task ChooseCurseForge(TuiHarness tui) {
     tui.Press(ConsoleKey.UpArrow);
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor(GetModsText.ClearFilters);
+    // The source is the first section: the panel opens on it.
     tui.Press(ConsoleKey.Enter);
-    await tui.WaitFor("[ ] CurseForge");
+    await tui.WaitFor("( ) CurseForge");
+    Assert.Contains("(•) LeviMC", tui.Screen);
     tui.Press(ConsoleKey.DownArrow, 2);
+    await tui.WaitFor($"Enter {CommonText.HintSelect.Text}");
     tui.Press(ConsoleKey.Spacebar);
-    await tui.WaitFor("[+] CurseForge");
-    await tui.WaitFor("2 mods");
+    await tui.WaitFor("(•) CurseForge");
+    Assert.Contains("( ) LeviMC", tui.Screen);
+    tui.Snapshot("getmods-source");
     tui.Press(ConsoleKey.Escape);
     await tui.WaitUntilGone(GetModsText.ClearFilters);
+  }
+
+  [Theory]
+  [InlineData(Language.En)]
+  [InlineData(Language.ZhHans)]
+  [InlineData(Language.ZhHant)]
+  public async Task CurseForge_IsListedApart_WhenItIsTheChosenSource(Language language) {
+    List<string> urls = [];
+    using TuiHarness tui = Start(language, curseForge: url => {
+      lock (urls) {
+        urls.Add(url);
+      }
+
+      return CurseForgeApi(url);
+    });
+    await tui.GoTo(PageId.GetMods);
+
+    // LeviMC is the default source: CurseForge is not even read.
+    await tui.WaitFor("Alpha · acme");
+    await tui.Settle();
+    Assert.Contains(GetModsText.Count(2), tui.Screen);
+    lock (urls) {
+      Assert.Empty(urls);
+    }
+
+    await ChooseCurseForge(tui);
+
+    // The projects of CurseForge alone, in its order: downloads and a date, no heat.
+    await tui.WaitFor("Delta · cf");
+    Assert.Contains(GetModsText.Count(2), tui.Screen);
     Assert.DoesNotContain("Alpha · acme", tui.Screen);
+    Assert.True(RowOf(tui, "Gamma · cf") < RowOf(tui, "Delta · cf"));
+    string gamma = tui.Screen.Split('\n')[RowOf(tui, "Gamma · cf")];
+    Assert.Contains("↓ " + Cells.Compact(2000), gamma);
+    Assert.DoesNotContain("♨", gamma);
+    Assert.Contains(GetModsText.FiltersActive(1), tui.Screen);
 
     // The details of a project of CurseForge say where it is listed, and its latest version.
-    await tui.WaitFor("CurseForge");
     await tui.WaitFor("110.0.0");
+    Assert.Contains(ModDetailsText.Source, tui.Screen);
+    tui.Snapshot("getmods-curseforge");
+
+    // Its filters have no license and no dependency.
+    tui.Press(ConsoleKey.Enter);
+    await tui.WaitFor(GetModsText.ClearFilters);
+    Assert.Contains("▸ " + GetModsText.Section(FilterSection.GameVersion), tui.Screen);
+    Assert.DoesNotContain("▸ " + GetModsText.Section(FilterSection.License), tui.Screen);
+    Assert.DoesNotContain("▸ " + GetModsText.Section(FilterSection.Dependency), tui.Screen);
+
+    // Clear filters goes back to LeviMC.
+    tui.Press(ConsoleKey.Home);
+    tui.Press(ConsoleKey.Enter);
+    await tui.WaitFor("(•) LeviMC");
+    tui.Press(ConsoleKey.Escape);
+    await tui.WaitFor("Alpha · acme");
+    Assert.DoesNotContain("Gamma · cf", tui.Screen);
   }
 
   [Fact]
@@ -929,9 +952,13 @@ public sealed class GetModsPageTests {
       return CurseForgeApi(url);
     });
     await tui.GoTo(PageId.GetMods);
+    await tui.WaitFor("Alpha · acme");
+    await ChooseCurseForge(tui);
 
-    // What the first page leaves unknown is near the top: the second one is read at once.
-    await tui.WaitFor("102 mods");
+    // The first page fills less than two screens: the second one is read at once, and is the
+    // last.
+    await tui.WaitFor("100 resources");
+    await tui.Settle();
     lock (searches) {
       Assert.Equal(2, searches.Count);
       Assert.Contains("&index=50&pageSize=50", searches[1], StringComparison.Ordinal);
@@ -939,19 +966,70 @@ public sealed class GetModsPageTests {
   }
 
   [Fact]
-  public async Task CurseForge_ThatCannotBeRead_LeavesTheCatalogue() {
+  public async Task CurseForge_PageThatCannotBeRead_LeavesWhatWasRead_AndTheChosenFilters() {
+    static string Page() => new System.Text.Json.Nodes.JsonObject {
+      ["data"] = new System.Text.Json.Nodes.JsonArray([
+        .. Enumerable.Range(1, 50).Select(id => (System.Text.Json.Nodes.JsonNode)
+            System.Text.Json.Nodes.JsonNode.Parse($$"""
+                {"id": {{id}}, "name": "P{{id}}", "classId": 1, "authors": [{"name": "cf"}],
+                 "latestFilesIndexes": [{"filename": "p.mcaddon", "gameVersion": "26.60"}]}
+                """)!),
+      ]),
+      ["pagination"] = new System.Text.Json.Nodes.JsonObject { ["totalCount"] = 100 },
+    }.ToJsonString();
+    using TuiHarness tui = Start(curseForge: url =>
+        url.Contains("/mods/search", StringComparison.Ordinal)
+            ? url.Contains("&index=0&", StringComparison.Ordinal) ? Page() : null
+            : CurseForgeApi(url));
+    await tui.GoTo(PageId.GetMods);
+    await tui.WaitFor("Alpha · acme");
+
+    // A game version is chosen for LeviMC; CurseForge, which is not read yet, keeps it.
+    tui.Press(ConsoleKey.UpArrow);
+    tui.Press(ConsoleKey.Enter);
+    await tui.WaitFor(GetModsText.ClearFilters);
+    tui.Press(ConsoleKey.DownArrow);
+    tui.Press(ConsoleKey.Enter);
+    await tui.WaitFor("[ ] 1.26.60");
+    tui.Press(ConsoleKey.DownArrow);
+    tui.Press(ConsoleKey.Spacebar);
+    await tui.WaitFor("[+] 1.26.60");
+    tui.Press(ConsoleKey.Escape);
+    await tui.WaitUntilGone(GetModsText.ClearFilters);
+    tui.Press(ConsoleKey.DownArrow);
+    await ChooseCurseForge(tui);
+
+    // The second page cannot be read: the first one stays listed.
+    await tui.WaitFor("CurseForge unavaila");
+    Assert.Contains("50 resources", tui.Screen);
+    Assert.Contains(GetModsText.FiltersActive(2), tui.Screen);
+  }
+
+  [Fact]
+  public async Task CurseForge_ThatCannotBeRead_SaysSo_AndLeviMCIsStillThere() {
     using TuiHarness tui = Start(curseForge: _ => null);
     await tui.GoTo(PageId.GetMods);
+    await tui.WaitFor("Alpha · acme");
 
-    await tui.WaitFor("CurseForge unavailable");
-    Assert.Contains("Alpha · acme", tui.Screen);
-    Assert.Contains("2 mods", tui.Screen);
+    await ChooseCurseForge(tui);
+
+    await tui.WaitFor("CurseForge unavaila");
+    Assert.Contains("0 resources", tui.Screen);
+    tui.Press(ConsoleKey.Enter);
+    await tui.WaitFor(GetModsText.ClearFilters);
+    tui.Press(ConsoleKey.Home);
+    tui.Press(ConsoleKey.Enter);
+    tui.Press(ConsoleKey.Escape);
+    await tui.WaitFor("Alpha · acme");
+    Assert.Contains("2 resources", tui.Screen);
+    Assert.DoesNotContain("CurseForge unavaila", tui.Screen);
   }
 
   // Three mods: Zeta has many downloads and no star, Eta many stars and no count of
-  // downloads, Theta a few stars and no download. Eta and Theta rank second by one count, Zeta
-  // last by stars, so without a search Eta and Theta come first; Zeta was updated last, and
-  // Theta created last.
+  // downloads, Theta a few stars and no download. Eta and Theta have one mod above them by
+  // downloads, Zeta two by stars, so by popularity Eta (updated after Theta) and Theta come
+  // first; Zeta was updated last, and Theta created last. Zeta has no heat: the stars and the
+  // downloads of the mods two from the top are none.
   private const string OrderedIndex = """
       { "mods": [
         { "id": "github.com/acme/Zeta", "name": "Zeta", "owner": "acme", "side": ["server"],
@@ -973,7 +1051,7 @@ public sealed class GetModsPageTests {
   [Theory]
   [InlineData(Language.En, 120, "Relevance", "Popularity", "Updated", "Newest")]
   [InlineData(Language.ZhHans, 120, "相关性", "热度", "最近更新", "最新发布")]
-  [InlineData(Language.ZhHant, 60, "相關性", "熱度", "最近更新", "最新發佈")]
+  [InlineData(Language.ZhHant, 60, "相關性", "熱度", "最近更新", "最新發布")]
   public async Task Sort_OffersTheOrdersOfLevimcOrg_AndTheRowsShowTheCounts(
       Language language, int width, string relevance, string popularity, string updated,
       string newest) {
@@ -983,24 +1061,27 @@ public sealed class GetModsPageTests {
     await tui.GoTo(PageId.GetMods);
     await tui.WaitFor($"‹ {relevance} ›");
     await tui.WaitFor("Theta · acme");
-    Assert.Equal("Eta,Theta,Zeta", Order(tui));
+    // Without a search, the order of index.json.
+    Assert.Equal("Zeta,Eta,Theta", Order(tui));
 
-    // Downloads and stars are short counts in columns of their own; what is unknown or
-    // none is left out, and the days stay in one column.
+    // Downloads and heat are short counts in columns of their own; what is unknown or none is
+    // left out, and the dates, how long ago, end in one column.
     string[] rows = tui.Screen.Split('\n');
     string zeta = rows[RowOf(tui, "Zeta · ")];
     string eta = rows[RowOf(tui, "Eta · ")];
     string theta = rows[RowOf(tui, "Theta · ")];
-    Assert.Contains("↓ 1.5M          2026-04-01", zeta);
-    Assert.DoesNotContain("★", zeta);
-    Assert.Contains("★ 1.2k  2026-03-01", eta);
+    string Ago(int months) => tui.Text(() => Cells.Ago(
+        TuiHarnessOptions.Today.AddDays(-30 * months), TuiHarnessOptions.Today));
+    Assert.Contains(tui.Text(() => "↓ " + Cells.Compact(1_500_000)), zeta);
+    Assert.DoesNotContain("♨", zeta);
+    Assert.Contains("♨ 1", eta);
     Assert.DoesNotContain("↓", eta);
-    Assert.Contains("★ 3  2026-02-01", theta);
+    Assert.Contains("♨ 1", theta);
     Assert.DoesNotContain("↓", theta);
-    static int Column(string row, string text) =>
-        TextWidth.Of(row[..row.IndexOf(text, StringComparison.Ordinal)]);
-    Assert.Equal(Column(zeta, "2026-04-01"), Column(eta, "2026-03-01"));
-    Assert.Equal(Column(zeta, "2026-04-01"), Column(theta, "2026-02-01"));
+    static int End(string row, string text) =>
+        TextWidth.Of(row[..(row.IndexOf(text, StringComparison.Ordinal) + text.Length)]);
+    Assert.Equal(End(zeta, Ago(7)), End(eta, Ago(8)));
+    Assert.Equal(End(zeta, Ago(7)), End(theta, Ago(9)));
     tui.Snapshot("getmods-counts");
 
     // → on the order goes through the four of them.
@@ -1017,7 +1098,7 @@ public sealed class GetModsPageTests {
     Assert.Equal("Theta,Zeta,Eta", Order(tui));
     tui.Press(ConsoleKey.RightArrow);
     await tui.WaitFor($"‹ {relevance} ›");
-    Assert.Equal("Eta,Theta,Zeta", Order(tui));
+    Assert.Equal("Zeta,Eta,Theta", Order(tui));
   }
 
   [Theory]
@@ -1088,7 +1169,7 @@ public sealed class GetModsPageTests {
     await tui.WaitFor(screen => screen.Contains("An economy core") && screen.Contains("—")
         && !screen.Contains(CommonText.Loading));
     tui.Press(ConsoleKey.Enter);
-    await tui.WaitFor("Cannot read the details of this mod.");
+    await tui.WaitFor("Cannot read the details of this resource.");
 
     // The page of the mod still opens.
     tui.Press(ConsoleKey.RightArrow);
@@ -1164,7 +1245,7 @@ public sealed class GetModsPageTests {
     await tui.WaitFor("Install…");
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor("github.com/acme/Alpha@…");
-    Assert.Contains("Cannot read the details of this mod.", tui.Screen);
+    Assert.Contains("Cannot read the details of this resource.", tui.Screen);
     Assert.DoesNotContain("1.2.0", tui.Screen);
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor("Custom version");
@@ -1182,7 +1263,7 @@ public sealed class GetModsPageTests {
     await tui.GoTo(PageId.GetMods);
 
     // Not a failure of a command: a short message, why, and a button.
-    await tui.WaitFor("Cannot read the catalogue.");
+    await tui.WaitFor("Cannot read the Marketplace.");
     Assert.Contains("offline", tui.Screen);
     Assert.Contains("[ Retry ]", tui.Screen);
     Assert.Contains("Enter Retry  Esc Back", tui.Screen);
@@ -1351,7 +1432,8 @@ public sealed class GetModsPageTests {
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor(GetModsText.Custom);
     tui.Snapshot("getmods-versions");
-    tui.Press(ConsoleKey.UpArrow);
+    // 1.2.0 is chosen, below the prerelease: ↑ twice goes to the tabs.
+    tui.Press(ConsoleKey.UpArrow, 2);
     await tui.WaitFor($"↓/Tab {CommonText.HintNext.Text}");
     tui.Snapshot("getmods-versions-tabs");
     tui.Press(ConsoleKey.DownArrow);

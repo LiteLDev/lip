@@ -31,6 +31,7 @@
 
   <ItemGroup>
     <None Include="Config\server.properties" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Catalog\testdata\heat.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Lip.Core.Catalog;
 using Lip.Core.Mcmod;
 using Semver;
@@ -135,6 +136,24 @@ public class ModCatalogTests {
   }
 
   [Theory]
+  // A version with a "-" is a prerelease, whatever the file says; the latest is the newest
+  // that is not one, or the newest when every one is.
+  [InlineData("""[{"version": "1.0.0-rc.1"}, {"version": "0.9.0", "prerelease": true}]""", "0.9.0")]
+  [InlineData("""[{"version": "1.0.0-rc.2"}, {"version": "1.0.0-rc.1"}]""", "1.0.0-rc.2")]
+  public async Task GetDetail_TellsPrereleasesByTheirVersions_AndTheLatestIsNotOne(
+      string versions, string latest) {
+    ModCatalogClient client = new((_, _) => Task.FromResult(
+        $$"""{"id": "github.com/a/b", "latest": {"version": "9.9.9"}, "versions": {{versions}}}"""));
+
+    CatalogDetail detail = await client.GetDetail(
+        "github.com/a/b", TestContext.Current.CancellationToken);
+
+    Assert.True(detail.Versions[0].Prerelease);
+    Assert.Equal(detail.Versions[1].Version.Contains('-'), detail.Versions[1].Prerelease);
+    Assert.Equal(latest, detail.LatestVersion);
+  }
+
+  [Theory]
   [InlineData("not json")]
   [InlineData("[]")]
   public async Task GetDetail_NotTheFileOfAMod_IsUnavailable(string content) {
@@ -192,13 +211,13 @@ public class ModCatalogTests {
   [Theory]
   // Under one of the license families.
   [InlineData("permissive", "", "", "LegacyMoney")]
-  [InlineData("permissive,weak-copyleft", "", "", "PLand,LegacyMoney")]
+  [InlineData("permissive,weak-copyleft", "", "", "LegacyMoney,PLand")]
   [InlineData("none", "", "", "Arke")]
   [InlineData("copyleft", "", "", "")]
   // Depending on every included package, in any case and variant, and on no excluded one.
-  [InlineData("", "github.com/liteldev/levilamina", "", "PLand,LegacyMoney")]
+  [InlineData("", "github.com/liteldev/levilamina", "", "LegacyMoney,PLand")]
   [InlineData("", "github.com/liteldev/levilamina,github.com/liteldev/legacymoney", "", "PLand")]
-  [InlineData("", "", "github.com/liteldev/legacymoney", "Arke,LegacyMoney")]
+  [InlineData("", "", "github.com/liteldev/legacymoney", "LegacyMoney,Arke")]
   [InlineData("", "github.com/liteldev/levilamina", "github.com/liteldev/legacymoney", "LegacyMoney")]
   [InlineData("weak-copyleft", "github.com/liteldev/levilamina", "", "PLand")]
   public async Task Select_LicensesAndDependencies_Filter(
@@ -245,21 +264,20 @@ public class ModCatalogTests {
   }
 
   [Theory]
-  // Without a search, the most popular first: PLand and Arke rank second by stars or by
-  // downloads (PLand has no count, which is none), LegacyMoney third by stars.
-  [InlineData("", "server", null, CatalogSort.Relevance, "PLand,LegacyMoney")]
-  [InlineData("", null, null, CatalogSort.Popularity, "PLand,Arke,LegacyMoney")]
+  // Without a search, the order of index.json.
+  [InlineData("", "server", null, CatalogSort.Relevance, "LegacyMoney,PLand")]
+  [InlineData("", "client", null, CatalogSort.Relevance, "LegacyMoney,Arke")]
+  // PLand and Arke have one mod above them, LegacyMoney two; Arke was updated last.
+  [InlineData("", null, null, CatalogSort.Popularity, "Arke,PLand,LegacyMoney")]
   [InlineData("", null, null, CatalogSort.Updated, "Arke,PLand,LegacyMoney")]
   [InlineData("", null, null, CatalogSort.Newest, "Arke,PLand,LegacyMoney")]
-  [InlineData("", "client", null, CatalogSort.Relevance, "Arke,LegacyMoney")]
   [InlineData("", null, "management", CatalogSort.Relevance, "PLand")]
   [InlineData("领地", null, null, CatalogSort.Relevance, "PLand")]
-  // Equal matches, ranked among the mods that match: each is first by one count and second
-  // by the other, so the id decides.
-  [InlineData("liteldev", null, null, CatalogSort.Relevance, "Arke,LegacyMoney")]
+  // Equal matches in the order of index.json.
+  [InlineData("liteldev", null, null, CatalogSort.Relevance, "LegacyMoney,Arke")]
   [InlineData("liteldev shader", null, null, CatalogSort.Relevance, "Arke")]
   [InlineData("economy", null, null, CatalogSort.Relevance, "LegacyMoney")]
-  // The name before the description.
+  // The name weighs most, then the repository and the tags, then the description.
   [InlineData("l", null, null, CatalogSort.Relevance, "LegacyMoney,PLand,Arke")]
   [InlineData("nothing-matches", null, null, CatalogSort.Relevance, "")]
   public async Task Select_FiltersSearchesAndOrders(
@@ -274,61 +292,76 @@ public class ModCatalogTests {
 
   /// A mod with what the orders and the popularity look at.
   private static CatalogMod Mod(
-      string id, int stars, long? downloads = null, int updated = 0, int created = 0,
-      CatalogSource source = CatalogSource.LeviMC, double percentile = 0) =>
+      string id, int stars, long? downloads = null, int updated = 0, int created = 0) =>
       new(id, id, "", "", [], ["server"], [], [], new Dictionary<string, string>(), stars,
           updated == 0 ? null : new DateTimeOffset(2026, 1, updated, 0, 0, 0, TimeSpan.Zero),
           created == 0 ? null : new DateTimeOffset(2025, 1, created, 0, 0, 0, TimeSpan.Zero),
           0, "") {
         Downloads = downloads,
-        Source = source,
-        RankPercentile = percentile,
       };
 
+  /// The heat fixture that every client of the catalogue shares (levimc.org's
+  /// src/mods/lib/testdata/heat.json): mods by their stars and downloads, with the k, the
+  /// percentile and the heat each must have.
   [Fact]
-  public void Percentiles_TakeTheLowerOfTheRanksByStarsAndByDownloads() {
-    IReadOnlyList<double> percentiles = CatalogPopularity.Percentiles([
-      Mod("a", 99, 1000),  // first by stars, second by downloads
-      Mod("b", 99, 10),    // first by stars, third by downloads
-      Mod("c", 50, 5000),  // first by downloads, third by stars
-      Mod("d", 0),         // no count of downloads is none: last by both
+  public void Ranks_AreThoseOfTheSharedFixture() {
+    using JsonDocument fixture = JsonDocument.Parse(
+        File.ReadAllText(Path.Join(AppContext.BaseDirectory, "Catalog", "testdata", "heat.json")));
+    JsonElement[] mods = [.. fixture.RootElement.GetProperty("mods").EnumerateArray()];
+
+    IReadOnlyList<CatalogPopularity.Rank> ranks = CatalogPopularity.Ranks([
+      .. mods.Select(mod => (
+          mod.GetProperty("stars").GetInt64(),
+          mod.TryGetProperty("downloads", out JsonElement d) ? d.GetInt64() : (long?)null)),
     ]);
 
-    // Ranks are how many mods have more: tied mods share theirs.
-    Assert.Equal([0.25, 0.5, 0.5, 0.75], percentiles);
-    Assert.Empty(CatalogPopularity.Percentiles([]));
+    Assert.Equal(8, ranks.Count);
+    for (int i = 0; i < mods.Length; i++) {
+      string id = mods[i].GetProperty("id").GetString()!;
+      Assert.True(
+          mods[i].GetProperty("k").GetInt32() == ranks[i].Above, $"k of {id}");
+      Assert.True(
+          mods[i].GetProperty("percentile").GetDouble() == ranks[i].Percentile,
+          $"percentile of {id}");
+      Assert.True(mods[i].GetProperty("heat").GetInt64() == ranks[i].Heat, $"heat of {id}");
+    }
+
+    Assert.Empty(CatalogPopularity.Ranks([]));
   }
 
   [Fact]
-  public async Task GetIndex_GivesEveryModItsRankAndItsPopularity() {
+  public async Task GetIndex_GivesEveryModItsPercentileAndItsHeat_AmongTheWholeIndex() {
     CatalogIndex index = await ReadIndex();
 
-    // LegacyMoney is third by stars; PLand second by stars and, without a count, second by
-    // downloads with Arke, which is first by stars.
-    Assert.Equal([2 / 3.0, 1 / 3.0, 1 / 3.0], index.Mods.Select(mod => mod.RankPercentile));
-    // PLand before Arke by their ids, then LegacyMoney: 1 - place / 3.
-    Assert.Equal(
-        [1 / 3.0, 1, 2 / 3.0], index.Mods.Select(mod => mod.Popularity),
-        new FloatingComparer());
+    // LegacyMoney has two mods above it by stars; PLand one by stars and, without a count,
+    // one by downloads; Arke none by stars and one by downloads.
+    Assert.Equal([2 / 3.0, 1 / 3.0, 1 / 3.0], index.Mods.Select(mod => mod.Percentile));
+    // S = 63, 35, 12 and D = 55912, 0, 0: sqrt(13 * 1) and sqrt(36 * 1), less one.
+    Assert.Equal([3, 5, 5], index.Mods.Select(mod => mod.Heat));
+
+    // A search or a filter does not rank the mods again.
+    CatalogMod pland = Assert.Single(
+        CatalogQuery.Select(index, "pland", CatalogFilter.For(null), CatalogSort.Relevance));
+    Assert.Equal(5, pland.Heat);
   }
 
   [Theory]
-  // The most popular, then the id.
-  [InlineData(CatalogSort.Popularity, "b,c,D,a,e")]
-  // The last updated, then the most popular, then the id, whatever its case.
+  // Least above first, then the last updated, then the id.
+  [InlineData(CatalogSort.Popularity, "b,D,c,a,e")]
+  // The last updated, then least above, then the id, whatever its case.
   [InlineData(CatalogSort.Updated, "e,b,D,a,c")]
-  // The last created, then the most popular, then the id.
+  // The last created, then least above, then the id.
   [InlineData(CatalogSort.Newest, "c,b,a,D,e")]
-  // Without a search, the most popular.
-  [InlineData(CatalogSort.Relevance, "b,c,D,a,e")]
+  // Without a search, the order of index.json.
+  [InlineData(CatalogSort.Relevance, "e,D,c,b,a")]
   public void Select_Orders(CatalogSort sort, string expected) {
-    CatalogIndex index = new([
+    CatalogIndex index = new(CatalogPopularity.Ranked([
       Mod("e", stars: 1, downloads: 1, updated: 9, created: 1),
       Mod("D", stars: 5, downloads: 50, updated: 3, created: 2),
       Mod("c", stars: 5, downloads: 50, updated: 2, created: 9),
       Mod("b", stars: 9, downloads: 90, updated: 3, created: 5),
       Mod("a", stars: 5, downloads: 10, updated: 3, created: 5),
-    ]);
+    ]));
 
     IReadOnlyList<CatalogMod> mods = CatalogQuery.Select(
         index, "", new CatalogFilter(null, [], [], []), sort);
@@ -336,99 +369,19 @@ public class ModCatalogTests {
     Assert.Equal(expected, string.Join(',', mods.Select(mod => mod.Id)));
   }
 
-  /// count mods of the catalogue, l0 the most popular, each less popular than the one before.
-  private static List<CatalogMod> Levimc(int count) =>
-      [.. Enumerable.Range(0, count).Select(i => Mod($"l{i:00}", 100 - i, 100 - i))];
-
-  /// Projects of CurseForge at positions of an order of popularity of total projects.
-  private static List<CatalogMod> Projects(int total, params int[] positions) =>
-      [
-        .. positions.Select(p => Mod(
-            $"curseforge.com/{p + 1}", 0, source: CatalogSource.CurseForge,
-            percentile: (double)p / total)),
-      ];
-
   [Fact]
-  public void Rank_MovesProjectsOfCurseForgeTenPlacesBack() {
-    // Twenty mods of the catalogue at 0, 0.05, ... and the first project of CurseForge, at 0.
-    CatalogIndex index = new(Levimc(20));
-    CurseForgeListing listing = new(Projects(10, 0), Exhausted: true, 1, null);
-
-    CatalogSelection selection = CatalogQuery.Select(
-        index, listing, "", CatalogFilter.For(null), CatalogSort.Popularity);
-
-    // The mod of the catalogue at 0 first, then the project, which went past ten more.
-    Assert.Equal(21, selection.Mods.Count);
-    Assert.Equal("l10", selection.Mods[10].Id);
-    Assert.Equal("curseforge.com/1", selection.Mods[11].Id);
-    Assert.Equal("l11", selection.Mods[12].Id);
-    Assert.False(selection.More);
-    // Popularity is 1 - place / count.
-    Assert.Equal(1 - (11 / 21.0), selection.Mods[11].Popularity, 9);
-  }
-
-  [Fact]
-  public void Rank_ProjectsMoveBackPastModsOfTheCatalogueOnly() {
-    // Projects in a row keep their order: each moves past the mods of the catalogue after it.
-    CatalogPopularity.Ranking ranking = CatalogPopularity.Rank(
-        [
-          new(0, CatalogSource.CurseForge, "c1"),
-          new(0.1, CatalogSource.CurseForge, "c2"),
-          new(0.2, CatalogSource.LeviMC, "l1"),
-          new(0.3, CatalogSource.LeviMC, "l2"),
-        ],
-        next: null);
-
-    // l1, l2, c1, c2.
-    Assert.Equal([0.5, 0.25, 1, 0.75], ranking.Popularity);
-    Assert.All(ranking.Known, Assert.True);
-  }
-
-  [Fact]
-  public void Select_WhileCurseForgeIsRead_GivesTheModsWhosePlacesAreKnown() {
-    CatalogIndex index = new(Levimc(40));
-    // The first 2 of 10 projects are read: the next one is at 0.2, so it would rank after the
-    // mods of the catalogue up to 0.2, l08, and go 10 places back from there.
-    CurseForgeListing listing = new(Projects(10, 0, 1), Exhausted: false, 0.2, null);
-
-    CatalogSelection selection = CatalogQuery.Select(
-        index, listing, "", CatalogFilter.For(null), CatalogSort.Popularity);
-
-    Assert.True(selection.More);
-    // The places up to l08 are known; the two projects read go after l10 and l11, which are
-    // not known yet.
-    Assert.Equal(
-        [.. Enumerable.Range(0, 9).Select(i => $"l{i:00}")], selection.Mods.Select(m => m.Id));
-  }
-
-  [Fact]
-  public void Select_Sources_Filter() {
-    CatalogIndex index = new(Levimc(2));
-    CurseForgeListing listing = new(Projects(2, 0), Exhausted: true, 1, null);
+  public void Select_ProjectsOfCurseForge_KeepTheOrderOfCurseForge_AndAreFiltered() {
+    CatalogMod Project(string id, string game) =>
+        Mod(id, 0, 10) with { GameVersions = [game], Source = CatalogSource.CurseForge };
+    CurseForgeListing listing = new(
+        [Project("curseforge.com/3", "1.21.0"), Project("curseforge.com/1", "1.26.60"),
+          Project("curseforge.com/2", "1.21.0")],
+        Exhausted: true);
 
     Assert.Equal(
-        ["curseforge.com/1"],
-        CatalogQuery.Select(
-            index, listing, "", new CatalogFilter(null, [], [], []) {
-              Sources = [CatalogSource.CurseForge],
-            }, CatalogSort.Popularity).Mods.Select(m => m.Id));
-    Assert.Equal(
-        ["l00", "l01"],
-        CatalogQuery.Select(
-            index, listing, "", new CatalogFilter(null, [], [], []) {
-              Sources = [CatalogSource.LeviMC],
-            }, CatalogSort.Popularity).Mods.Select(m => m.Id));
-  }
-
-  [Fact]
-  public void MayMatch_TellsWhenNoProjectOfCurseForgeCan() {
-    CatalogFilter none = CatalogFilter.For(null);
-    Assert.True(none.MayMatch(CatalogSource.CurseForge));
-    Assert.False((none with { Sources = [CatalogSource.LeviMC] }).MayMatch(CatalogSource.CurseForge));
-    Assert.False((none with { Licenses = ["permissive"] }).MayMatch(CatalogSource.CurseForge));
-    Assert.True((none with { Licenses = ["none"] }).MayMatch(CatalogSource.CurseForge));
-    Assert.False((none with { IncludeDependencies = ["a"] }).MayMatch(CatalogSource.CurseForge));
-    Assert.True((none with { IncludeDependencies = ["a"] }).MayMatch(CatalogSource.LeviMC));
+        ["curseforge.com/3", "curseforge.com/2"],
+        CatalogQuery.Select(listing, new CatalogFilter(null, [], [], ["1.21.0"]))
+            .Select(mod => mod.Id));
   }
 
   [Fact]
@@ -601,65 +554,44 @@ public class ModCatalogTests {
     Assert.False(support.Supports("1.26.61"));
   }
 
-  /// The names of an interface in Chinese, for the tags and the license families that the
-  /// tests search for.
-  private static readonly CatalogNames _chinese = new(
-      tag => tag switch {
-        "economy" => "经济",
-        "utility" => "实用",
-        _ => CatalogQuery.Label(tag),
-      },
-      family => family switch {
-        "permissive" => "宽松许可",
-        "weak-copyleft" => "弱 Copyleft",
-        "none" => "无许可证",
-        _ => family,
-      });
-
   [Theory]
-  // The name of a featured tag as the interface shows it, and its English name all the same.
+  // A featured tag by its name in any language.
   [InlineData("经济", "LegacyMoney")]
-  [InlineData("实用", "Arke")]
+  [InlineData("經濟", "LegacyMoney")]
   [InlineData("Economy", "LegacyMoney")]
-  // A license family, by the name shown, by its English name and by its id, and a license
-  // by its SPDX id or the start of it.
-  [InlineData("宽松许可", "LegacyMoney")]
-  [InlineData("弱 Copyleft", "PLand")]
-  [InlineData("无许可证", "Arke")]
-  [InlineData("Permissive", "LegacyMoney")]
-  [InlineData("weak copyleft", "PLand")]
-  [InlineData("weak-copyleft", "PLand")]
-  [InlineData("No license", "Arke")]
-  [InlineData("lgpl", "PLand")]
-  [InlineData("MIT", "LegacyMoney")]
-  // A part of a name of a license family names none: nearly every mod is of one of them.
-  [InlineData("permis", "")]
-  [InlineData("per", "")]
-  [InlineData("许可", "")]
-  [InlineData("弱", "")]
-  // Every word must match, whatever it matches.
-  [InlineData("经济 宽松许可", "LegacyMoney")]
-  [InlineData("经济 弱", "")]
-  public async Task Select_MatchesTheNamesThatTheUserSees_AsWellAsTheEnglishOnes(
+  [InlineData("实用", "Arke")]
+  // Words are split at white space and at , ， 、; every one must match.
+  [InlineData("liteldev，经济", "LegacyMoney")]
+  [InlineData("liteldev、领地", "")]
+  // Licenses are not searched.
+  [InlineData("MIT", "")]
+  [InlineData("permissive", "")]
+  public async Task Select_MatchesTheNamesOfFeaturedTagsInEveryLanguage(
       string search, string expected) {
     CatalogIndex index = await ReadIndex();
 
     IReadOnlyList<CatalogMod> mods = CatalogQuery.Select(
-        index, search, CatalogFilter.For(null), CatalogSort.Relevance, _chinese);
+        index, search, CatalogFilter.For(null), CatalogSort.Relevance);
 
     Assert.Equal(expected, string.Join(",", mods.Select(mod => mod.Name)));
   }
 
   [Fact]
-  public async Task Select_WithoutNames_MatchesTheEnglishNamesOnly() {
-    CatalogIndex index = await ReadIndex();
+  public void Scores_WeighTheFieldsAndHowWellTheyMatch() {
+    CatalogMod mod = new(
+        "github.com/acme/pack-tools", "Pack Tools", "Tools for packs, and a toolbox", "acme",
+        ["utility"], ["server"], [], [], new Dictionary<string, string>(), 0, null, null, 0, "");
+    CatalogIndex index = new([mod]);
 
-    Assert.Empty(CatalogQuery.Select(
-        index, "经济", CatalogFilter.For(null), CatalogSort.Relevance));
-    Assert.Equal(
-        ["LegacyMoney"],
-        CatalogQuery.Select(index, "permissive", CatalogFilter.For(null), CatalogSort.Relevance)
-            .Select(mod => mod.Name));
+    // "pack": a whole word of the name (3 × 3) and of the path, before a "-" (3 × 2), and the
+    // start of "packs" in the description (2 × 1).
+    Assert.Equal(17, CatalogQuery.Scores(index, "pack")![mod]);
+    // "tool": the start of a word of the name (2 × 3), of the path (2 × 2) and of the
+    // description (2 × 1).
+    Assert.Equal(12, CatalogQuery.Scores(index, "tool")![mod]);
+    // Both words, "tools" a whole word everywhere (9 + 6 + 3), and the name as a whole: 100.
+    Assert.Equal(17 + 18 + 100, CatalogQuery.Scores(index, " Pack TOOLS ")![mod]);
+    Assert.Null(CatalogQuery.Scores(index, "  "));
   }
 
   /// Compares doubles to nine decimals.

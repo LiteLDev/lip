@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json.Nodes;
 using Lip.Cli.Tui;
 using Lip.Cli.Tui.I18n;
@@ -7,8 +8,8 @@ using Lip.Core.Catalog;
 
 namespace Lip.Cli.Tests.Tui.Screenshots.Scenarios;
 
-/// The Get mods page, for content/lip/pages/interface/get_mods.md of liteldev.github.io: every
-/// state of it that GetModsShots does not show.
+/// The Marketplace page, for content/lip/pages/interface/get_mods.md of liteldev.github.io:
+/// every state of it that GetModsShots does not show.
 public sealed class GetModsDocShots(ShotRun run) {
   private const string ChatBridge = "github.com/steve-builds/ChatBridge";
 
@@ -20,6 +21,14 @@ public sealed class GetModsDocShots(ShotRun run) {
   private static string Row(CatalogueMod mod) => $"{mod.Name} · {mod.Owner}";
 
   private static CatalogueMod Mod(string id) => Catalogue.Mods.First(mod => mod.Id == id);
+
+  /// The heat of a mod of the catalogue of the screenshots (CatalogPopularity).
+  private static long Heat(CatalogueMod mod) {
+    IReadOnlyList<CatalogPopularity.Rank> ranks = CatalogPopularity.Ranks([
+      .. Catalogue.Mods.Select(m => ((long)m.Stars, (long?)m.Downloads)),
+    ]);
+    return ranks[Catalogue.Mods.ToList().IndexOf(mod)].Heat;
+  }
 
   /// The catalogue with one mod more, which has more variants than a row of tabs holds.
   private static string CatalogueWithChatBridge(string url) {
@@ -78,6 +87,10 @@ public sealed class GetModsDocShots(ShotRun run) {
     await tui.WaitUntilGone(CommonText.Loading);
 
     CatalogueMod land = Mod(Catalogue.Land);
+    CatalogueMod engine = Mod(Catalogue.ScriptEngine);
+    string updated = Cells.Ago(
+        DateTimeOffset.Parse(engine.Updated + "T00:00:00Z", CultureInfo.InvariantCulture),
+        TuiHarnessOptions.Today);
     await shot.Capture(
         "get-mods-06-columns",
         Note.Callout(
@@ -86,22 +99,26 @@ public sealed class GetModsDocShots(ShotRun run) {
                 "✓: installed in this workspace.", "✓：已安装在当前工作区。", "✓：已安裝在目前的工作區。")),
         Note.Callout(
             2, At.Text(Row(land)),
-            shot.T("The mod and its author.", "模组名称和作者。", "模組名稱和作者。"), Side.Right),
+            shot.T("The resource and its author.", "资源名称和作者。", "資源名稱和作者。"),
+            Side.Right),
         Note.Callout(
-            3, At.Text("↓ 186k"),
-            shot.T("Downloads.", "下载量。", "下載次數。"), Side.Top),
+            3, At.Text("↓ " + Cells.Compact(engine.Downloads)),
+            shot.T("Downloads.", "下载。", "下載。"), Side.Top),
         Note.Callout(
-            4, At.Text("★ 412"),
-            shot.T("Stars on GitHub.", "GitHub 星标数。", "GitHub 星號數。"), Side.Top),
+            4, At.Text("♨ " + Cells.Compact(Heat(engine))),
+            shot.T(
+                "Popularity, from its stars and its downloads.", "热度，由星标和下载得出。",
+                "熱度，由星號和下載得出。"),
+            Side.Top),
         Note.Callout(
-            5, At.Text("2026-11-08"),
-            shot.T("The day of its last update.", "最近一次更新的日期。", "最近一次更新的日期。"),
+            5, At.Text(updated),
+            shot.T("When it was last updated.", "最近一次更新的时间。", "最近一次更新的時間。"),
             Side.Top),
         Note.Callout(
             6, At.Text($"{GetModsText.Count(8)} · {GetModsText.Installed}"),
             shot.T(
-                "How many mods the list holds now, and what ✓ stands for.",
-                "列表中当前的模组数量，以及 ✓ 的含义。", "清單中目前的模組數量，以及 ✓ 的意義。"),
+                "How many resources the list holds now, and what ✓ stands for.",
+                "列表中当前的资源数量，以及 ✓ 的含义。", "清單中目前的資源數量，以及 ✓ 的意義。"),
             Side.Right));
 
     // The details scroll once they have the focus.
@@ -150,7 +167,7 @@ public sealed class GetModsDocShots(ShotRun run) {
     using Shot shot = run.Start(Worlds.Server(language, width: 124, height: 22));
     TuiHarness tui = shot.Tui;
     await tui.GoTo(PageId.GetMods);
-    await tui.WaitFor("LegacyScriptEngine · ");
+    await tui.WaitFor("LegacyScriptEngine ");
     await tui.WaitUntilGone(CommonText.Loading);
 
     // The search matches the names of the tags as the language of the interface has them.
@@ -183,8 +200,8 @@ public sealed class GetModsDocShots(ShotRun run) {
         Note.Callout(
             1, At.Text("LegacyRemoteCall"),
             shot.T(
-                "171k downloads, but 61 stars: below PLand", "下载量 17.1 万，但星标只有 61：排在 PLand 后面",
-                "下載次數 17.1 萬，但星號只有 61：排在 PLand 後面"),
+                "171.2K downloads, but 61 stars: last", "17.1 万次下载，但星标只有 61：排在最后",
+                "17.1 萬次下載，但星號只有 61：排在最後"),
             Side.Right),
         Note.Keys("←", "→"));
   }
@@ -209,7 +226,7 @@ public sealed class GetModsDocShots(ShotRun run) {
         Note.Focus(At.Panel(GetModsText.Filters)),
         Note.Callout(
             1, At.Row(GetModsText.ClearFilters),
-            shot.T("Removes every filter.", "清除所有筛选条件。", "清除所有篩選條件。")),
+            shot.T("Removes every filter.", "清除全部筛选条件。", "清除全部篩選條件。")),
         Note.Callout(
             2, At.Row(GetModsText.Section(FilterSection.GameVersion))
                 .To(At.Row(GetModsText.Section(FilterSection.Dependency))),
@@ -219,8 +236,8 @@ public sealed class GetModsDocShots(ShotRun run) {
         Note.Callout(
             3, At.Text(GetModsText.Count(8)),
             shot.T(
-                "The mods that the filters leave.", "筛选后剩下的模组数量。",
-                "篩選後剩下的模組數量。"),
+                "The resources that the filters leave.", "筛选后剩下的资源数量。",
+                "篩選後剩下的資源數量。"),
             Side.Right),
         Note.Keys("Enter"));
 
@@ -240,13 +257,13 @@ public sealed class GetModsDocShots(ShotRun run) {
         Note.Callout(
             1, At.Row("[+]"),
             shot.T(
-                "Included: only mods that have it.", "包含：只显示带有它的模组。",
-                "包含：只顯示帶有它的模組。")),
+                "Included: only resources that have it.", "包含：只显示带有它的资源。",
+                "包含：只顯示帶有它的資源。")),
         Note.Callout(
             2, At.Row("[-]"),
             shot.T(
-                "Excluded: no mod that has it.", "排除：不显示带有它的模组。",
-                "排除：不顯示帶有它的模組。")),
+                "Excluded: no resource that has it.", "排除：不显示带有它的资源。",
+                "排除：不顯示帶有它的資源。")),
         Note.Callout(
             3, At.Text(GetModsText.State(FilterState.Excluded)),
             shot.T(
@@ -284,7 +301,7 @@ public sealed class GetModsDocShots(ShotRun run) {
                 "只顯示相依於 LegacyRemoteCall 的模組。")),
         Note.Callout(
             3, At.Text(GetModsText.Count(2)),
-            shot.T("Two mods are left.", "还剩两个模组。", "還剩兩個模組。"), Side.Right));
+            shot.T("Two resources are left.", "还剩两个资源。", "還剩兩個資源。"), Side.Right));
 
     tui.Press(ConsoleKey.Escape);
     await tui.WaitFor(GetModsText.FiltersActive(1));
@@ -463,7 +480,7 @@ public sealed class GetModsDocShots(ShotRun run) {
         "get-mods-24-unreachable",
         Note.Callout(
             1, At.Text(GetModsText.Unavailable),
-            shot.T("The list could not be read.", "无法读取模组列表。", "無法讀取模組清單。")),
+            shot.T("The list could not be read.", "无法读取资源列表。", "無法讀取資源清單。")),
         Note.Callout(
             2, At.Text("Could not read"),
             shot.T("Why, as lip says it.", "原因（lip 的原话）。", "原因（lip 的原話）。")),

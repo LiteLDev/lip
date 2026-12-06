@@ -95,6 +95,9 @@ public sealed class AppOptions {
 
   /// The pages of the sidebar: PageRegistry.All when not given.
   public IReadOnlyList<PageEntry>? Pages { get; init; }
+
+  /// Tells the time: that of the system when not given.
+  public Func<DateTimeOffset>? Now { get; init; }
 }
 
 /// The interface (protocol/lip-tui.md): the commands of lip, the catalogue and the server, in
