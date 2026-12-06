@@ -3,7 +3,7 @@ using Lip.Cli.Tui.I18n;
 
 namespace Lip.Cli.Tests.Tui.Screenshots.Scenarios;
 
-/// What the scenarios of the Game config, Mod config, Workspaces, Tools and Settings pages
+/// What the scenarios of the Config, Workspaces, Tools and Settings pages
 /// share: how they find a text that the interface wraps, and what they write for a spinner.
 internal static class ConfigPagesText {
   /// The start of a text that a page or a dialog wraps over several rows, which a wait and a

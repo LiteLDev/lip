@@ -1,18 +1,19 @@
 using Lip.Cli.Tui;
 using Lip.Cli.Tui.I18n;
+using Lip.Cli.Tui.Pages.Config;
 using Lip.Cli.Tui.Pages.GameConfig;
 using Lip.Cli.Tui.Pages.ModConfig;
 
 namespace Lip.Cli.Tests.Tui.Screenshots.Scenarios;
 
-/// The Game config and the Mod config pages.
+/// The Config page: the files of the game, and those of the mods.
 public sealed class ConfigShots(ShotRun run) {
   [ShotTheory]
   [ClassData(typeof(AllLanguages))]
   public async Task GameConfig(Language language) {
     using Shot shot = run.Start(Worlds.Survival(language));
     TuiHarness tui = shot.Tui;
-    await tui.GoTo(PageId.GameConfig);
+    await tui.GoTo(PageId.Config);
     await tui.WaitFor("server-name");
 
     // Enter on the section goes to its rows.
@@ -65,7 +66,7 @@ public sealed class ConfigShots(ShotRun run) {
   public async Task GameConfigWhileTheServerRuns(Language language) {
     using Shot shot = run.Start(Worlds.Survival(language, height: 24));
     TuiHarness tui = shot.Tui;
-    await tui.GoTo(PageId.GameConfig);
+    await tui.GoTo(PageId.Config);
     await tui.WaitFor("server-name");
     await tui.SetServerRunning(true);
     await tui.WaitFor(GameConfigText.StopToEdit);
@@ -79,7 +80,8 @@ public sealed class ConfigShots(ShotRun run) {
   public async Task ModConfig(Language language) {
     using Shot shot = run.Start(Worlds.Survival(language, configurable: true));
     TuiHarness tui = shot.Tui;
-    await tui.GoTo(PageId.ModConfig);
+    // The file of GMLIB, below two mods without a file.
+    await tui.GoToConfigMods(2);
     await tui.WaitFor("LeviOptimize");
 
     // The file of LeviOptimize, then into its tree.
@@ -92,7 +94,7 @@ public sealed class ConfigShots(ShotRun run) {
     await shot.Capture(
         "mod-config-01-tree",
         Note.Callout(
-            1, At.Panel(ModConfigText.Files),
+            1, At.Text(ConfigText.Mods),
             shot.T(
                 "The mods and their JSON files.", "模组及其 JSON 文件。", "模組及其 JSON 檔案。"),
             Side.Top),
@@ -114,7 +116,7 @@ public sealed class ConfigShots(ShotRun run) {
   [ClassData(typeof(AllLanguages))]
   public async Task ModConfigWithoutMods(Language language) {
     using Shot shot = run.Start(Worlds.Server(language, height: 18));
-    await shot.Tui.GoTo(PageId.ModConfig);
+    await shot.Tui.GoToConfigMods();
     await shot.Tui.WaitFor(ModConfigText.NoMods);
 
     await shot.Capture("mod-config-02-empty");

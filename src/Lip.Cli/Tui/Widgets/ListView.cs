@@ -7,7 +7,8 @@ namespace Lip.Cli.Tui.Widgets;
 /// to the owner, which opens the row or shows its action menu.
 ///
 /// Without Wrap, ↑ on the first row and ↓ on the last are not handled, so that the owner can
-/// move the focus to what is above or below the list.
+/// move the focus to what is above or below the list. With CanSelect, the selection skips the
+/// rows that cannot be selected, such as the heading of a group.
 public sealed class ListView<T>(Func<T, StyledLine> render) where T : notnull {
   private IReadOnlyList<T> _items = [];
   private int _selected;
@@ -39,6 +40,9 @@ public sealed class ListView<T>(Func<T, StyledLine> render) where T : notnull {
 
   /// Which rows Space checks: all of them when not given.
   public Func<T, bool>? CanCheck { get; init; }
+
+  /// Which rows can be selected: all of them when not given.
+  public Func<T, bool>? CanSelect { get; init; }
 
   /// What an empty list shows.
   public Func<string>? Empty { get; init; }
@@ -85,30 +89,38 @@ public sealed class ListView<T>(Func<T, StyledLine> render) where T : notnull {
       return false;
     }
 
-    int last = _items.Count - 1;
+    int first = Nearest(0, 1);
+    int last = Nearest(_items.Count - 1, -1);
+    if (first < 0) {
+      return false;
+    }
+
     switch (key.Key) {
       case ConsoleKey.UpArrow:
-        if (_selected == 0 && !Wrap) {
+        int above = _selected > first ? Nearest(_selected - 1, -1) : -1;
+        if (above < 0 && !Wrap) {
           return false;
         }
 
-        _selected = _selected == 0 ? last : _selected - 1;
+        _selected = above < 0 ? last : above;
         return true;
       case ConsoleKey.DownArrow:
-        if (_selected == last && !Wrap) {
+        int below = _selected < last ? Nearest(_selected + 1, 1) : -1;
+        if (below < 0 && !Wrap) {
           return false;
         }
 
-        _selected = _selected == last ? 0 : _selected + 1;
+        _selected = below < 0 ? first : below;
         return true;
       case ConsoleKey.PageUp:
-        _selected = Math.Max(0, _selected - _rows);
+        _selected = Math.Max(first, NearestEither(Math.Max(0, _selected - _rows), -1));
         return true;
       case ConsoleKey.PageDown:
-        _selected = Math.Min(last, _selected + _rows);
+        _selected = Math.Min(
+            last, NearestEither(Math.Min(_items.Count - 1, _selected + _rows), 1));
         return true;
       case ConsoleKey.Home:
-        _selected = 0;
+        _selected = first;
         return true;
       case ConsoleKey.End:
         _selected = last;
@@ -127,6 +139,25 @@ public sealed class ListView<T>(Func<T, StyledLine> render) where T : notnull {
     }
   }
 
+  /// The first row from index on, in the direction of step, that can be selected; -1 when
+  /// there is none.
+  private int Nearest(int index, int step) {
+    for (int i = index; i >= 0 && i < _items.Count; i += step) {
+      if (CanSelect is null || CanSelect(_items[i])) {
+        return i;
+      }
+    }
+
+    return -1;
+  }
+
+  /// The row nearest to index that can be selected: the first in the direction of step, or
+  /// when there is none, the first in the other direction.
+  private int NearestEither(int index, int step) {
+    int found = Nearest(index, step);
+    return found >= 0 ? found : Nearest(index, -step);
+  }
+
   /// Draws the rows that fit rect, the selected one among them, highlighted as the list has the
   /// focus or not.
   public void Draw(ScreenBuffer screen, Rect rect, bool focused) {
@@ -138,6 +169,11 @@ public sealed class ListView<T>(Func<T, StyledLine> render) where T : notnull {
     if (_items.Count == 0) {
       screen.WriteFit(rect.X, rect.Y, rect.Width, Empty?.Invoke() ?? "", Theme.Muted);
       return;
+    }
+
+    // On the first row that can be selected, the rows above it, such as a heading, are shown.
+    if (_selected == Nearest(0, 1)) {
+      _top = 0;
     }
 
     _top = Ui.ScrollTo(_selected, Math.Min(_top, Math.Max(0, _items.Count - _rows)), _rows);

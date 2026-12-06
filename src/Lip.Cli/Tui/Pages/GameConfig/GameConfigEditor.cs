@@ -5,25 +5,32 @@ using Lip.Core.PublicApi;
 
 namespace Lip.Cli.Tui.Pages.GameConfig;
 
-/// The Game config page: server.properties, allowlist.json and permissions.json of the selected
-/// workspace (protocol/lip-tui.md, "Configuration"), as three sections picked from a list at
-/// the left. The files are read when the page is shown, changed in memory, and written only
-/// when the user saves. While the server of the workspace runs the page only shows them:
-/// nothing is changed, and nothing is saved.
-public sealed partial class GameConfigPage : Page {
-  /// The areas of the page that take the focus.
+/// The game part of the Config page: server.properties, allowlist.json and permissions.json of
+/// the selected workspace (protocol/lip-tui.md, "Configuration"), as three sections that the
+/// list of the Config page picks from. The files are read when the page is shown, changed in
+/// memory, and written only when the user saves. While the server of the workspace runs the
+/// editor only shows them: nothing is changed, and nothing is saved.
+///
+/// The editor has two areas that take the focus, the rows of the section and the buttons
+/// below them. A key that it does not take, such as Esc or ← on the rows, goes back to the
+/// Config page, which gives the focus to its list.
+public sealed partial class GameConfigEditor {
+  /// The areas of the editor that take the focus.
   private enum Area {
-    Sections,
     Entries,
     Buttons,
   }
 
-  private const int PropertiesSection = 0;
-  private const int AllowlistSection = 1;
-  private const int PermissionsSection = 2;
+  /// The sections, in the order of the list of the Config page.
+  public const int PropertiesSection = 0;
+  public const int AllowlistSection = 1;
+  public const int PermissionsSection = 2;
+  public const int SectionCount = 3;
+
   private const string ChangedMark = "*";
 
-  private readonly ListView<int> _sections;
+  // Whether the Config page is shown.
+  private readonly Func<bool> _shown;
   // The rows of each section: the index of a property or of a player, AddRow for "Add player…".
   private readonly ListView<int>[] _lists;
   private readonly TextViewer _viewer = new();
@@ -33,9 +40,10 @@ public sealed partial class GameConfigPage : Page {
   // The workspace that the files were read from.
   private string _workspace = "";
   private int _generation;
+  private int _section;
   private Area _area;
-  // The area that the focus came to the buttons from.
-  private Area _from;
+  // Whether the focus came to the buttons from the rows, and not from the Config page.
+  private bool _fromEntries;
   private GameFile? _viewed;
   // Whether the server ran since the files were read: it may have written them. Once it has
   // stopped they are read again, which _reloading says is under way.
@@ -46,10 +54,9 @@ public sealed partial class GameConfigPage : Page {
   private int _nameWidth;
   private int _entryWidth;
 
-  public GameConfigPage(AppContext context) : base(context) {
-    _sections = new ListView<int>(RenderSection) {
-      Items = [PropertiesSection, AllowlistSection, PermissionsSection],
-    };
+  public GameConfigEditor(AppContext context, Func<bool> shown) {
+    Context = context;
+    _shown = shown;
     _lists = [
       new ListView<int>(RenderProperty) { Empty = () => GameConfigText.NoProperties },
       new ListView<int>(index => RenderPlayer(AllowlistSection, index)),
@@ -60,19 +67,14 @@ public sealed partial class GameConfigPage : Page {
         new Button(() => CommonText.Discard, AskToDiscard) { Enabled = () => Dirty });
   }
 
-  public override string Title => GameConfigText.Title;
+  /// The services of the interface.
+  private AppContext Context { get; }
 
-  public override bool CanLeave => !Dirty;
-
-  public override IReadOnlyList<Hint> Hints {
+  /// The keys that the editor takes while it has the focus.
+  public IReadOnlyList<Hint> Hints {
     get {
       Settle();
       return _area switch {
-        Area.Sections => [
-          CommonText.HintMove,
-          .. EntriesFocusable ? [CommonText.HintOpen] : (Hint[])[],
-          CommonText.HintNext,
-        ],
         Area.Entries when CurrentFile is { Editable: true } =>
             [CommonText.HintMove, .. EntryHints, CommonText.HintNext, .. CurrentList.PageHints],
         Area.Entries when CurrentFile is { } file && ReferenceEquals(_viewed, file)
@@ -81,41 +83,82 @@ public sealed partial class GameConfigPage : Page {
               CommonText.HintEnds,
             ],
         Area.Entries => [CommonText.HintNext],
-        // ↑ goes back to where the focus came from. While the server runs only Discard can
-        // be chosen.
+        // ↑ goes back to the rows when the focus came from them. While the server runs only
+        // Discard can be chosen.
         _ => [
           .. ReadOnly ? (Hint[])[CommonText.HintSelect] : _buttons.Hints, CommonText.HintNext,
-          CommonText.HintMove,
+          .. _fromEntries && EntriesFocusable ? [CommonText.HintMove] : (Hint[])[],
         ],
       };
     }
   }
 
   /// Whether a file has changes that are not saved.
-  private bool Dirty => _files?.Any(file => file.Editable && file.Dirty) == true;
+  public bool Dirty => _files?.Any(file => file.Editable && file.Dirty) == true;
+
+  /// The section that is shown: one of PropertiesSection, AllowlistSection and
+  /// PermissionsSection.
+  public int Section {
+    get => _section;
+    set => _section = Math.Clamp(value, 0, SectionCount - 1);
+  }
 
   /// Whether the files are only shown: the server of the workspace runs, and its files are
   /// not saved meanwhile (protocol/lip-tui.md, "Configuration").
   private bool ReadOnly => Context.ServerRunning;
 
-  private int Section => _sections.Selected;
-
   private GameFile? CurrentFile => _files?[Section];
 
   private ListView<int> CurrentList => _lists[Section];
 
-  /// Whether the right side has something for the keys: rows, or text that scrolls.
-  private bool EntriesFocusable =>
+  /// Whether the rows of the section have something for the keys: rows, or text that
+  /// scrolls.
+  public bool EntriesFocusable =>
       CurrentFile is { } file
       && (file.Editable
           ? CurrentList.Items.Count > 0
-          : ReferenceEquals(_viewed, file) && _viewer.Scrollable);
+          : ReferenceEquals(_viewed, file) ? _viewer.Scrollable : file.Raw is not null);
 
-  public override void OnShown() => Load();
+  /// What the section says in place of its rows, or about them, in one line: that its file
+  /// does not exist, that lip cannot read it, or that the server runs; null otherwise.
+  public string? Summary =>
+      CurrentFile switch {
+        null => null,
+        { Missing: true } file => GameConfigText.Missing(file.Name),
+        { Editable: false } file => GameConfigText.Unreadable(file.Name),
+        _ when ReadOnly => GameConfigText.StopToEdit,
+        _ => null,
+      };
 
-  public override void OnHidden() => Drop();
+  /// Whether the editor has an area that Tab can give the focus to: the rows, or the buttons
+  /// while there are changes.
+  public bool Focusable => EntriesFocusable || Dirty;
 
-  public override void OnWorkspaceChanged() {
+  /// The name of a section, for the list of the Config page.
+  public static string SectionName(int section) => section switch {
+    PropertiesSection => GameConfigText.Properties,
+    AllowlistSection => GameConfigText.Allowlist,
+    _ => GameConfigText.Permissions,
+  };
+
+  /// The row of a section in the list of the Config page: its name, marked while its file
+  /// has changes that are not saved.
+  public StyledLine SectionRow(int section) {
+    StyledLine line = new(SectionName(section));
+    if (_files?[section] is { Editable: true, Dirty: true }) {
+      line.Add(" " + ChangedMark, Theme.Accent);
+    }
+
+    return line;
+  }
+
+  /// Called when the Config page is shown: the files are read.
+  public void OnShown() => Load();
+
+  /// Called when another page is shown: the files are forgotten.
+  public void OnHidden() => Drop();
+
+  public void OnWorkspaceChanged() {
     // Changes are kept when it is still their workspace, such as after another page's
     // operation; the shell asked about them before it selected another one.
     if (Dirty && Context.Workspaces.Same(_workspace, Context.Workspace)) {
@@ -124,14 +167,14 @@ public sealed partial class GameConfigPage : Page {
 
     Drop();
     RefreshEntries();
-    if (Context.CurrentPage == PageId.GameConfig) {
+    if (_shown()) {
       Load();
     }
   }
 
   /// Once the server has stopped, the files are read again unless they have changes: the
   /// server may have written them while it ran.
-  public override void OnTick() {
+  public void OnTick() {
     if (_files is null) {
       return;
     }
@@ -146,7 +189,7 @@ public sealed partial class GameConfigPage : Page {
       return;
     }
 
-    if (Dirty || Context.CurrentPage != PageId.GameConfig) {
+    if (Dirty || !_shown()) {
       // Saving asks before it overwrites what the server wrote.
       _ranSince = false;
       return;
@@ -156,26 +199,39 @@ public sealed partial class GameConfigPage : Page {
     Load(keep: true);
   }
 
-  /// Tab from the sidebar goes to the sections, and Shift+Tab to the last area that takes
-  /// keys: the buttons while there are changes, otherwise the right side when it has rows.
-  public override void OnTabIn(bool backward) {
-    _area = backward && EntriesFocusable ? Area.Entries : Area.Sections;
-    if (backward) {
-      ToButtons();
+  /// Gives the editor the focus from the list of the Config page. Tab, or Enter with
+  /// rowsOnly, goes to the rows, or to the buttons when there are none; Shift+Tab goes to the
+  /// last area that takes keys: the buttons while there are changes, otherwise the rows.
+  /// False when no area can have the focus.
+  public bool TabIn(bool backward, bool rowsOnly = false) {
+    bool toButtons = Dirty && !rowsOnly && (backward || !EntriesFocusable);
+    if (!toButtons && !EntriesFocusable) {
+      return false;
     }
+
+    _area = toButtons ? Area.Buttons : Area.Entries;
+    _fromEntries = toButtons && EntriesFocusable;
+    return true;
   }
 
-  public override void ConfirmLeave(Action leave) {
+  /// Asks whether to save or discard the changes, and calls then once they are saved or
+  /// discarded. Without changes, calls then at once.
+  public void ConfirmDiscard(Action then) {
+    if (!Dirty) {
+      then();
+      return;
+    }
+
     IEnumerable<StyledLine> names = (_files ?? [])
         .Where(file => file.Editable && file.Dirty)
         .Select(file => new StyledLine(file.Name, Theme.Muted));
-    void DiscardAndLeave() {
+    void DiscardAndGoOn() {
       Drop();
       int dropped = _generation;
-      leave();
-      // Still shown, as when the user then does not quit, and nothing read the files again,
-      // as another workspace does.
-      if (Context.CurrentPage == PageId.GameConfig && dropped == _generation) {
+      then();
+      // Still shown, as when the user then does not quit or only picked another section, and
+      // nothing read the files again, as another workspace does.
+      if (_shown() && dropped == _generation) {
         Load();
       }
     }
@@ -188,7 +244,7 @@ public sealed partial class GameConfigPage : Page {
           [CommonText.Discard, CommonText.Cancel],
           choice => {
             if (choice == 0) {
-              DiscardAndLeave();
+              DiscardAndGoOn();
             }
           }) { Selected = 1 });
       return;
@@ -200,10 +256,10 @@ public sealed partial class GameConfigPage : Page {
         choice => {
           switch (choice) {
             case 0:
-              Save(leave);
+              Save(then);
               break;
             case 1:
-              DiscardAndLeave();
+              DiscardAndGoOn();
               break;
           }
         }));
@@ -407,71 +463,57 @@ public sealed partial class GameConfigPage : Page {
 
   #region Keys
 
-  public override bool OnKey(ConsoleKeyInfo key) {
-    Settle();
+  /// Handles a key while the editor has the focus; false when it does not take it. Esc and ←
+  /// on the rows, ↑ and Esc on the buttons that the focus came to from the list, Tab past the
+  /// buttons and Shift+Tab past the rows are left to the Config page.
+  public bool OnKey(ConsoleKeyInfo key) {
+    if (!Settle()) {
+      return false;
+    }
+
     if (key.Key == ConsoleKey.Tab) {
-      return Ui.IsBackTab(key) ? PreviousArea() : NextArea();
+      return Ui.IsBackTab(key) ? PreviousArea() : ToButtons();
     }
 
-    switch (_area) {
-      case Area.Sections:
-        if (_sections.OnKey(key)) {
-          return true;
-        }
-
-        switch (key.Key) {
-          case ConsoleKey.Enter or ConsoleKey.RightArrow:
-            if (EntriesFocusable) {
-              _area = Area.Entries;
-            }
-
-            return true;
-          case ConsoleKey.DownArrow:
-            return ToButtons();
-          default:
-            return false;
-        }
-
-      case Area.Entries:
-        if (key.Key is ConsoleKey.LeftArrow or ConsoleKey.Escape) {
-          _area = Area.Sections;
-          return true;
-        }
-
-        if (CurrentFile is not { Editable: true }) {
-          return CurrentFile is { } shown && ReferenceEquals(_viewed, shown)
-              && _viewer.OnKey(key);
-        }
-
-        if (CurrentList.OnKey(key)) {
-          return true;
-        }
-
-        return key.Key switch {
-          ConsoleKey.Enter => Act(space: false),
-          ConsoleKey.Spacebar => Act(space: true),
-          ConsoleKey.DownArrow => ToButtons(),
-          _ => false,
-        };
-
-      default:
-        if (_buttons.OnKey(key)) {
-          return true;
-        }
-
-        // ↑ and Esc go back to where the focus came to the buttons from.
-        if (key.Key is ConsoleKey.UpArrow or ConsoleKey.Escape) {
-          _area = _from;
-          return true;
-        }
-
+    if (_area == Area.Entries) {
+      if (key.Key is ConsoleKey.LeftArrow or ConsoleKey.Escape) {
         return false;
+      }
+
+      if (CurrentFile is not { Editable: true }) {
+        return CurrentFile is { } shown && ReferenceEquals(_viewed, shown)
+            && _viewer.OnKey(key);
+      }
+
+      if (CurrentList.OnKey(key)) {
+        return true;
+      }
+
+      return key.Key switch {
+        ConsoleKey.Enter => Act(space: false),
+        ConsoleKey.Spacebar => Act(space: true),
+        ConsoleKey.DownArrow => ToButtons(),
+        _ => false,
+      };
     }
+
+    if (_buttons.OnKey(key)) {
+      return true;
+    }
+
+    // ↑ and Esc go back to the rows when the focus came to the buttons from them.
+    if (key.Key is ConsoleKey.UpArrow or ConsoleKey.Escape && _fromEntries && EntriesFocusable) {
+      _area = Area.Entries;
+      return true;
+    }
+
+    return false;
   }
 
-  /// The focus is on an area that can have it: the buttons only while there are changes, the
-  /// right side only while it has rows.
-  private void Settle() {
+  /// Puts the focus on an area that can have it: the buttons only while there are changes,
+  /// the rows only while there are any. False when neither can have it: the Config page then
+  /// takes the focus back.
+  public bool Settle() {
     // Once the server has stopped Save is chosen again, which could not be while it ran;
     // not under the hands of the user, while the buttons have the focus.
     bool readOnly = ReadOnly;
@@ -481,35 +523,20 @@ public sealed partial class GameConfigPage : Page {
 
     _wasReadOnly = readOnly;
     if (_area == Area.Buttons && !Dirty) {
-      _area = _from;
+      _area = Area.Entries;
     }
 
     // While the files are read again the focus waits where it is.
-    if (_area == Area.Entries && _files is not null && !EntriesFocusable) {
-      _area = Area.Sections;
-    }
+    return _files is null || EntriesFocusable || _area == Area.Buttons;
   }
 
-  private bool NextArea() {
-    if (_area == Area.Sections && EntriesFocusable) {
+  private bool PreviousArea() {
+    if (_area == Area.Buttons && EntriesFocusable) {
       _area = Area.Entries;
       return true;
     }
 
-    return ToButtons();
-  }
-
-  private bool PreviousArea() {
-    switch (_area) {
-      case Area.Buttons:
-        _area = EntriesFocusable ? Area.Entries : Area.Sections;
-        return true;
-      case Area.Entries:
-        _area = Area.Sections;
-        return true;
-      default:
-        return false;
-    }
+    return false;
   }
 
   /// Gives the buttons the focus; false when they are disabled, or have it.
@@ -518,7 +545,7 @@ public sealed partial class GameConfigPage : Page {
       return false;
     }
 
-    _from = _area;
+    _fromEntries = true;
     _area = Area.Buttons;
     return true;
   }
@@ -527,28 +554,17 @@ public sealed partial class GameConfigPage : Page {
 
   #region Drawing
 
-  public override void Draw(ScreenBuffer screen, Rect area, bool focused) {
-    if (area.Width < 20 || area.Height < 5) {
+  /// Draws the section in area: its rows, and the buttons below them. focused: whether the
+  /// editor takes the keys.
+  public void Draw(ScreenBuffer screen, Rect area, bool focused) {
+    if (area.Width < 8 || area.Height < 4) {
       return;
     }
 
     Settle();
     Rect body = area.Shrink(bottom: 2);
-    int left = Math.Min(
-        Enumerable.Range(0, 3).Max(section => TextWidth.Of(SectionName(section))) + 2,
-        area.Width / 2);
-    _sections.Draw(
-        screen, new Rect(body.X, body.Y, left, body.Height), focused && _area == Area.Sections);
-    int bar = body.X + left + 1;
-    for (int y = body.Y; y < body.Bottom; y++) {
-      screen.Write(bar, y, "│", Theme.Border);
-    }
-
     screen.Write(area.X, body.Bottom, new string('─', area.Width), Theme.Border);
-    screen.Write(bar, body.Bottom, "┴", Theme.Border);
-    DrawEntries(
-        screen, new Rect(bar + 2, body.Y, Math.Max(0, body.Right - bar - 2), body.Height),
-        focused && _area == Area.Entries);
+    DrawEntries(screen, body, focused && _area == Area.Entries);
 
     int row = area.Bottom - 1;
     int x = _buttons.Draw(screen, area.X, row, focused && _area == Area.Buttons, area.Right);
@@ -623,21 +639,6 @@ public sealed partial class GameConfigPage : Page {
     screen.Write(rect.X, y, new string('─', rect.Width), Theme.Border);
     _viewer.Draw(screen, rect.Shrink(top: y + 1 - rect.Y));
   }
-
-  private StyledLine RenderSection(int section) {
-    StyledLine line = new(SectionName(section));
-    if (_files?[section] is { Editable: true, Dirty: true }) {
-      line.Add(" " + ChangedMark, Theme.Accent);
-    }
-
-    return line;
-  }
-
-  private static string SectionName(int section) => section switch {
-    PropertiesSection => GameConfigText.Properties,
-    AllowlistSection => GameConfigText.Allowlist,
-    _ => GameConfigText.Permissions,
-  };
 
   /// The text in exactly width columns: cut with an ellipsis, or followed by spaces.
   private static string Pad(string text, int width) {

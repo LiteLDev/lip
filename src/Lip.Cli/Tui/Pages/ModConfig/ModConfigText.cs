@@ -2,10 +2,8 @@ using Lip.Cli.Tui.I18n;
 
 namespace Lip.Cli.Tui.Pages.ModConfig;
 
-/// The text of the Mod config page.
+/// The text of the mod part of the Config page.
 public static class ModConfigText {
-  public static string Title => L.T("Mod Config", "模组配置", "模組設定");
-
   // Nothing to list: no mod is installed, or none that has a directory of its own.
   public static string NoMods =>
       L.T("No configurable mods.", "没有可配置的模组。", "沒有可設定的模組。");
@@ -23,7 +21,6 @@ public static class ModConfigText {
           "已儲存，可能需重新啟動伺服器。");
 
   // The list of files.
-  public static string Files => L.T("Files", "文件", "檔案");
   public static string CannotList =>
       L.T("Cannot read the workspace", "无法读取工作区", "無法讀取工作區");
 

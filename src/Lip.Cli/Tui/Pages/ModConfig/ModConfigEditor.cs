@@ -7,14 +7,18 @@ using Lip.Core.PublicApi;
 
 namespace Lip.Cli.Tui.Pages.ModConfig;
 
-/// The Mod config page: the configuration files of the installed mods (protocol/lip-tui.md,
-/// "Configuration"). The files are listed at the left; the selected one is shown at the right.
-/// A JSON file is edited as a tree, in memory, and written only when the user saves it; any
-/// other file, and a JSON file that cannot be read, is only shown. The files are edited and
-/// saved while the server runs too; the page then says that a change may need a restart. The
-/// server and the mods write these files themselves: a file that changed on the disk since
+/// The mod part of the Config page: the configuration files of the installed mods
+/// (protocol/lip-tui.md, "Configuration"). The list of the Config page picks a file; the editor
+/// shows it. A JSON file is edited as a tree, in memory, and written only when the user saves
+/// it; any other file, and a JSON file that cannot be read, is only shown. The files are edited
+/// and saved while the server runs too; the editor then says that a change may need a restart.
+/// The server and the mods write these files themselves: a file that changed on the disk since
 /// it was read is saved only once the user said to overwrite it.
-public sealed class ModConfigPage : Page {
+///
+/// The editor has two areas that take the focus, the file and the buttons below it. A key
+/// that it does not take, such as Esc or ← on the top level of the file, goes back to the
+/// Config page, which gives the focus to its list.
+public sealed class ModConfigEditor {
   /// What saving a file came to.
   private enum Saved {
     Written,
@@ -22,29 +26,23 @@ public sealed class ModConfigPage : Page {
     Changed,
   }
 
-  /// The narrowest area that shows the files and the open file side by side; in a narrower one
-  /// the page shows the one that has the focus.
-  private const int WideWidth = 72;
-
-  /// The columns of the list of files, as last drawn.
-  private int _fileColumns = int.MaxValue / 2;
-
-  /// A row of the list of files: a configuration file of a mod, or a mod that has none.
+  /// A configuration file of a mod, or a mod that has none.
   private sealed record FileItem(string Mod, string? Path, string Name) {
     public string Label => Path is null ? Mod : $"{Mod} · {Name}";
   }
 
   private enum Area {
-    Files,
     Document,
     Buttons,
   }
 
+  // Whether the Config page is shown.
+  private readonly Func<bool> _shown;
+  // The files, of which the selected one is the one shown or being read.
   private readonly ListView<FileItem> _files;
   private readonly ListView<TreeRow> _rows;
   private readonly TextViewer _viewer = new();
   private readonly ButtonRow _buttons;
-  private readonly ButtonRow _getMods;
   private Area _focus;
   private bool _loaded;
   private string? _error;
@@ -59,103 +57,110 @@ public sealed class ModConfigPage : Page {
   private JsonTree? _tree;
   private Func<string>? _note;
   private Func<string>? _message;
-  // Whether the file that is read again takes the focus once it is shown.
+  // Whether the file that is read again takes the focus once it is shown, and whether it took
+  // it, which the Config page has not seen yet.
   private bool _refocus;
+  private bool _refocused;
   // The columns of the names and of the values of the tree, as last drawn.
   private int _nameWidth = 12;
   private int _valueWidth = 40;
 
-  public ModConfigPage(AppContext context) : base(context) {
+  public ModConfigEditor(AppContext context, Func<bool> shown) {
+    Context = context;
+    _shown = shown;
     _workspace = context.Workspace;
-    _files = new ListView<FileItem>(FileRow);
+    _files = new ListView<FileItem>(item => new StyledLine(item.Label));
     _rows = new ListView<TreeRow>(Row);
     _buttons = new ButtonRow(
         new Button(() => CommonText.Save, () => Save()) { Enabled = () => Dirty },
         new Button(() => CommonText.Discard, AskDiscard) { Enabled = () => Dirty });
-    _getMods = new ButtonRow(
-        new Button(() => CommonText.GetMods, () => Context.Navigate(PageId.GetMods)));
   }
 
-  public override string Title => ModConfigText.Title;
+  /// The services of the interface.
+  private AppContext Context { get; }
 
-  public override bool CanLeave => !Dirty;
+  /// Whether the open file has changes that are not saved.
+  public bool Dirty => _tree?.Dirty == true;
 
-  private bool Dirty => _tree?.Dirty == true;
+  /// Whether the list of the files was read.
+  public bool Loaded => _loaded;
+
+  /// Why the list of the files cannot be read, or null.
+  public string? Error => _error;
+
+  /// How many rows the list of the files has: one for each file, and one for each mod that
+  /// has none.
+  public int FileCount => _files.Items.Count;
+
+  /// The index of the file that is shown.
+  public int Selected => _files.Selected;
 
   /// Whether the list was read and names no mod: none is installed, or none that keeps files
   /// in a directory of its own.
-  private bool NoMods => _loaded && _error is null && _files.Items.Count == 0;
+  public bool NoMods => _loaded && _error is null && _files.Items.Count == 0;
 
   /// Whether the open file has something that takes keys: a tree, or text that scrolls.
-  private bool DocumentFocusable => _tree is not null || _note is not null;
+  public bool Focusable => _tree is not null || _note is not null;
 
-  public override IReadOnlyList<Hint> Hints {
+  /// What stands in place of the open file, such as that its mod has none; null when it is
+  /// shown.
+  public string? Message => _message?.Invoke();
+
+  /// The keys that the editor takes while it has the focus.
+  public IReadOnlyList<Hint> Hints {
     get {
       Settle();
-      if (NoMods) {
-        return [CommonText.HintSelect];
+      if (_focus == Area.Buttons) {
+        // ↑ goes back to the file.
+        return [.. _buttons.Hints, CommonText.HintNext, CommonText.HintMove];
       }
 
-      // Tab goes on wherever the page has more than the list of files to go to.
-      switch (_focus) {
-        case Area.Files:
-          return DocumentFocusable
-              ? [.. _files.Hints, CommonText.HintOpen, CommonText.HintNext, .. _files.PageHints]
-              : [.. _files.Hints, .. _files.PageHints];
-        case Area.Buttons:
-          // ↑ goes back to the file.
-          return [.. _buttons.Hints, CommonText.HintNext, CommonText.HintMove];
-        default:
-          if (_tree is null) {
-            return _viewer.Scrollable
-                ? [
-                  CommonText.HintScroll, CommonText.HintNext, CommonText.HintPage,
-                  CommonText.HintEnds,
-                ]
-                : [CommonText.HintNext];
-          }
-
-          List<Hint> hints = [CommonText.HintMove];
-          if (_rows.HasCurrent) {
-            TreeRow row = _rows.Current;
-            if (row.Kind == TreeRowKind.Add) {
-              hints.Add(CommonText.HintSelect);
-            } else if (row.ReadOnly) {
-              // Nothing changes the row.
-            } else if (row.Kind == TreeRowKind.Element) {
-              hints.Add(CommonText.HintActions);
-              if (row.IsBoolean) {
-                hints.Add(CommonText.HintToggle);
-              }
-            } else if (row.IsContainer) {
-              hints.Add(CommonText.HintOpen);
-            } else if (row.IsBoolean) {
-              hints.Add(CommonText.HintToggleEither);
-            } else {
-              hints.Add(CommonText.HintEdit);
-            }
-          }
-
-          hints.Add(CommonText.HintNext);
-          hints.AddRange(_rows.PageHints);
-          return hints;
+      if (_tree is null) {
+        return _viewer.Scrollable
+            ? [CommonText.HintScroll, CommonText.HintNext, CommonText.HintPage, CommonText.HintEnds]
+            : [CommonText.HintNext];
       }
+
+      List<Hint> hints = [CommonText.HintMove];
+      if (_rows.HasCurrent) {
+        TreeRow row = _rows.Current;
+        if (row.Kind == TreeRowKind.Add) {
+          hints.Add(CommonText.HintSelect);
+        } else if (row.ReadOnly) {
+          // Nothing changes the row.
+        } else if (row.Kind == TreeRowKind.Element) {
+          hints.Add(CommonText.HintActions);
+          if (row.IsBoolean) {
+            hints.Add(CommonText.HintToggle);
+          }
+        } else if (row.IsContainer) {
+          hints.Add(CommonText.HintOpen);
+        } else if (row.IsBoolean) {
+          hints.Add(CommonText.HintToggleEither);
+        } else {
+          hints.Add(CommonText.HintEdit);
+        }
+      }
+
+      hints.Add(CommonText.HintNext);
+      hints.AddRange(_rows.PageHints);
+      return hints;
     }
   }
 
-  public override void OnShown() {
-    // An edited file stays as it is; anything else is read again, since the server and the
-    // mods write these files.
+  /// Called when the Config page is shown. An edited file stays as it is; anything else is
+  /// read again, since the server and the mods write these files.
+  public void OnShown() {
     if (!Dirty) {
       Load();
     }
   }
 
-  public override void OnWorkspaceChanged() {
+  public void OnWorkspaceChanged() {
     if (Context.Workspaces.Same(_workspace, Context.Workspace)) {
       // An operation changed the workspace: the files are listed again, and the one shown
       // stays shown.
-      if (!Dirty && Context.CurrentPage == PageId.ModConfig) {
+      if (!Dirty && _shown()) {
         Load();
       }
 
@@ -171,18 +176,45 @@ public sealed class ModConfigPage : Page {
     _open = null;
     _text = null;
     ClearDocument();
-    _focus = Area.Files;
-    if (Context.CurrentPage == PageId.ModConfig) {
+    _focus = Area.Document;
+    if (_shown()) {
       Load();
     }
   }
 
-  public override void ConfirmLeave(Action leave) => AskUnsaved(leave);
+  /// Asks whether to save or discard the changes of the open file, and calls then once they
+  /// are saved or discarded. Without changes, calls then at once.
+  public void ConfirmDiscard(Action then) => AskUnsaved(then);
 
-  /// Tab from the sidebar goes to the files, and Shift+Tab to the last area that takes keys.
-  public override void OnTabIn(bool backward) {
-    _focus = !backward ? Area.Files : Dirty ? Area.Buttons : Area.Document;
-    Settle();
+  /// Gives the editor the focus from the list of the Config page: Tab, or Enter with
+  /// fileOnly, goes to the file, and Shift+Tab to the last area that takes keys. False when
+  /// the file has nothing that takes keys.
+  public bool TabIn(bool backward, bool fileOnly = false) {
+    if (!Focusable) {
+      return false;
+    }
+
+    _focus = backward && !fileOnly && Dirty ? Area.Buttons : Area.Document;
+    return true;
+  }
+
+  /// Shows the file at index of the list of the files. The changes of the file that was shown
+  /// are dropped: ConfirmDiscard asks about them first.
+  public void Select(int index) {
+    if (index == _files.Selected && _open is not null && _open == _files.Current) {
+      return;
+    }
+
+    _files.Selected = index;
+    _focus = Area.Document;
+    Open(_files.HasCurrent ? _files.Current : null);
+  }
+
+  /// Whether the open file took the focus once it was read again, since this was last asked.
+  public bool TakeRefocus() {
+    bool refocused = _refocused;
+    _refocused = false;
+    return refocused;
   }
 
   #region Reading
@@ -195,12 +227,12 @@ public sealed class ModConfigPage : Page {
         () => client.ListModConfigs(),
         mods => {
           if (load == _load) {
-            Loaded([.. mods.SelectMany(Items)], null);
+            ListRead([.. mods.SelectMany(Items)], null);
           }
         },
         exception => {
           if (load == _load) {
-            Loaded([], exception.Message);
+            ListRead([], exception.Message);
           }
         });
   }
@@ -217,7 +249,7 @@ public sealed class ModConfigPage : Page {
         file.StartsWith(prefix, StringComparison.Ordinal) ? file[prefix.Length..] : file));
   }
 
-  private void Loaded(IReadOnlyList<FileItem> items, string? error) {
+  private void ListRead(IReadOnlyList<FileItem> items, string? error) {
     if (error is not null && Dirty) {
       // The file that is edited stays reachable, so that it can be saved.
       return;
@@ -310,6 +342,7 @@ public sealed class ModConfigPage : Page {
         _rows.Selected = 0;
         if (refocus) {
           _focus = Area.Document;
+          _refocused = true;
         }
 
         return;
@@ -449,24 +482,21 @@ public sealed class ModConfigPage : Page {
 
   #region Keys
 
-  /// The focus is on something that takes keys.
-  private void Settle() {
+  /// Puts the focus on something that takes keys. False when the file has nothing that does:
+  /// the Config page then takes the focus back.
+  public bool Settle() {
     if (_focus == Area.Buttons && !Dirty) {
       _focus = Area.Document;
     }
 
-    if (_focus == Area.Document && !DocumentFocusable) {
-      _focus = Area.Files;
-    }
+    return Focusable;
   }
 
-  public override bool OnKey(ConsoleKeyInfo key) {
-    Settle();
-    if (NoMods) {
-      return key.Key is ConsoleKey.Enter or ConsoleKey.Spacebar && _getMods.OnKey(key);
-    }
-
-    if (!_loaded || _error is not null) {
+  /// Handles a key while the editor has the focus; false when it does not take it. Esc and ←
+  /// on the top level of the file or on the buttons, Tab past the buttons and Shift+Tab past
+  /// the file are left to the Config page.
+  public bool OnKey(ConsoleKeyInfo key) {
+    if (!Settle()) {
       return false;
     }
 
@@ -475,18 +505,12 @@ public sealed class ModConfigPage : Page {
     }
 
     return _focus switch {
-      Area.Files => FilesKey(key),
       Area.Buttons => ButtonsKey(key),
       _ => _tree is { } tree ? TreeKey(tree, key) : ViewerKey(key),
     };
   }
 
   private bool FocusNext() {
-    if (_focus == Area.Files && DocumentFocusable) {
-      _focus = Area.Document;
-      return true;
-    }
-
     if (_focus == Area.Document && Dirty) {
       _focus = Area.Buttons;
       return true;
@@ -496,57 +520,23 @@ public sealed class ModConfigPage : Page {
   }
 
   private bool FocusPrevious() {
-    if (_focus == Area.Files) {
+    if (_focus == Area.Document) {
       return false;
     }
 
-    _focus = _focus == Area.Buttons ? Area.Document : Area.Files;
-    return true;
-  }
-
-  private bool FilesKey(ConsoleKeyInfo key) {
-    if (key.Key is ConsoleKey.Enter or ConsoleKey.RightArrow) {
-      if (DocumentFocusable) {
-        _focus = Area.Document;
-      }
-
-      return true;
-    }
-
-    int before = _files.Selected;
-    if (!_files.OnKey(key)) {
-      return false;
-    }
-
-    int after = _files.Selected;
-    if (after == before) {
-      return true;
-    }
-
-    if (Dirty) {
-      // The edited file stays selected until the user says what becomes of its changes.
-      _files.Selected = before;
-      AskUnsaved(() => {
-        _files.Selected = after;
-        Open(_files.HasCurrent ? _files.Current : null);
-      });
-    } else {
-      Open(_files.Current);
-    }
-
+    _focus = Area.Document;
     return true;
   }
 
   private bool TreeKey(JsonTree tree, ConsoleKeyInfo key) {
     switch (key.Key) {
       case ConsoleKey.Escape or ConsoleKey.LeftArrow:
-        if (tree.Up() is { } selected) {
-          _rows.Items = tree.Rows();
-          _rows.Selected = selected;
-        } else {
-          _focus = Area.Files;
+        if (tree.Up() is not { } selected) {
+          return false;
         }
 
+        _rows.Items = tree.Rows();
+        _rows.Selected = selected;
         return true;
       case ConsoleKey.Enter:
         if (_rows.HasCurrent) {
@@ -575,30 +565,20 @@ public sealed class ModConfigPage : Page {
     return false;
   }
 
-  private bool ViewerKey(ConsoleKeyInfo key) {
-    if (key.Key is ConsoleKey.Escape or ConsoleKey.LeftArrow) {
-      _focus = Area.Files;
-      return true;
-    }
-
-    return _viewer.OnKey(key);
-  }
+  private bool ViewerKey(ConsoleKeyInfo key) =>
+      key.Key is not (ConsoleKey.Escape or ConsoleKey.LeftArrow) && _viewer.OnKey(key);
 
   private bool ButtonsKey(ConsoleKeyInfo key) {
     if (_buttons.OnKey(key)) {
       return true;
     }
 
-    switch (key.Key) {
-      case ConsoleKey.UpArrow or ConsoleKey.Escape:
-        _focus = Area.Document;
-        return true;
-      case ConsoleKey.LeftArrow:
-        _focus = Area.Files;
-        return true;
-      default:
-        return false;
+    if (key.Key is ConsoleKey.UpArrow or ConsoleKey.Escape) {
+      _focus = Area.Document;
+      return true;
     }
+
+    return false;
   }
 
   /// What Enter does on a row of the tree.
@@ -684,29 +664,11 @@ public sealed class ModConfigPage : Page {
 
   #region Drawing
 
-  public override void Draw(ScreenBuffer screen, Rect area, bool focused) {
+  /// Draws the open file in area, with the buttons below it. focused: whether the editor takes
+  /// the keys.
+  public void Draw(ScreenBuffer screen, Rect area, bool focused) {
     Settle();
     if (area.Width < 1 || area.Height < 1) {
-      return;
-    }
-
-    if (_error is { } error) {
-      List<string> lines = TextWidth.Wrap($"{ModConfigText.CannotList}: {error}", area.Width);
-      for (int i = 0; i < lines.Count && i < area.Height; i++) {
-        screen.Write(area.X, area.Y + i, lines[i], Theme.Bad, area.Right);
-      }
-
-      return;
-    }
-
-    if (!_loaded) {
-      screen.WriteFit(area.X, area.Y, area.Width, CommonText.Loading, Theme.Muted);
-      return;
-    }
-
-    if (NoMods) {
-      screen.WriteFit(area.X, area.Y, area.Width, ModConfigText.NoMods, Theme.Muted);
-      _getMods.Draw(screen, area.X, area.Y + 2, focused, area.Right);
       return;
     }
 
@@ -717,34 +679,7 @@ public sealed class ModConfigPage : Page {
       area = area.Shrink(bottom: 1);
     }
 
-    bool onFiles = _focus == Area.Files;
-    if (area.Width >= WideWidth) {
-      // The widest label, the mark of a file with changes, and the border of the box.
-      int widest = _files.Items.Max(item => TextWidth.Of(item.Label));
-      (Rect left, Rect right) = Panes.Columns(
-          area, Math.Clamp(widest + 6, 24, area.Width * 2 / 5));
-      DrawFiles(
-          screen, Ui.Panel(screen, left, ModConfigText.Files, focused && onFiles),
-          focused && onFiles);
-      DrawDocument(
-          screen, Ui.Panel(screen, right, _open?.Mod ?? "", focused && !onFiles),
-          focused && !onFiles, _open?.Name ?? "");
-    } else if (!onFiles) {
-      DrawDocument(screen, area, focused, _open?.Label ?? "");
-    } else if (_message is { } message && area.Height > 2) {
-      // There is no room for the file beside the list: what stands in place of it is said
-      // below the list.
-      DrawFiles(screen, area.Shrink(bottom: 2), focused);
-      screen.WriteFit(area.X, area.Bottom - 1, area.Width, message(), Theme.Muted);
-    } else {
-      DrawFiles(screen, area, focused);
-    }
-  }
-
-  /// Draws the list of files in rect, whose rows are fitted to its width.
-  private void DrawFiles(ScreenBuffer screen, Rect rect, bool focused) {
-    _fileColumns = rect.Width;
-    _files.Draw(screen, rect, focused);
+    DrawDocument(screen, area, focused, _open?.Label ?? "");
   }
 
   /// Draws the open file in rect: head, the name of the file, starts the line that says where
@@ -818,16 +753,21 @@ public sealed class ModConfigPage : Page {
     return text;
   }
 
-  /// A row of the list of files, marked while the file has changes that are not saved. The
-  /// mark is never cut off: the label is cut to the room that is left. The last column is that
-  /// of the marks of the rows that are hidden.
-  private StyledLine FileRow(FileItem item) {
+  /// The row of a file in the list of the Config page, in width columns, marked while the file
+  /// has changes that are not saved. The mark is never cut off: the label is cut to the room
+  /// that is left.
+  public StyledLine FileRow(int index, int width) {
     const string Mark = " ●";
+    FileItem item = _files.Items[index];
     bool dirty = Dirty && item == _open;
-    int room = Math.Max(1, _fileColumns - 1 - (dirty ? TextWidth.Of(Mark) : 0));
+    int room = Math.Max(1, width - (dirty ? TextWidth.Of(Mark) : 0));
     StyledLine line = new(FitLabel(item, room), item.Path is null ? Theme.Muted : default);
     return dirty ? line.Add(Mark, Theme.Warning) : line;
   }
+
+  /// The columns of the widest label of the files, with the mark of changes.
+  public int WidestFile =>
+      _files.Items.Count == 0 ? 0 : _files.Items.Max(item => TextWidth.Of(item.Label)) + 2;
 
   /// The label of a row of the list of files in at most width columns. One that is longer
   /// keeps the mod, and the end of the name of the file behind an ellipsis, as in

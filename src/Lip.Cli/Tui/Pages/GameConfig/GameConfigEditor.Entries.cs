@@ -6,8 +6,8 @@ using Lip.Core.Config;
 
 namespace Lip.Cli.Tui.Pages.GameConfig;
 
-/// The rows of the sections of the Game config page, and what Enter and Space do on them.
-public sealed partial class GameConfigPage {
+/// The rows of the sections of the game part of the Config page, and what Enter and Space do on them.
+public sealed partial class GameConfigEditor {
   /// The row "Add player…", before the players.
   private const int AddRow = -1;
 

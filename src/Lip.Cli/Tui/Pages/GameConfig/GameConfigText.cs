@@ -2,10 +2,8 @@ using Lip.Cli.Tui.I18n;
 
 namespace Lip.Cli.Tui.Pages.GameConfig;
 
-/// The text of the Game config page.
+/// The text of the game part of the Config page.
 public static class GameConfigText {
-  public static string Title => L.T("Game Config", "游戏配置", "遊戲設定");
-
   // The sections.
   public static string Properties => L.T("Properties", "属性", "屬性");
   public static string Allowlist => L.T("Allowlist", "白名单", "白名單");
@@ -42,7 +40,7 @@ public static class GameConfigText {
           "Changes cannot be saved while the server runs.",
           "服务器运行期间无法保存更改。",
           "伺服器執行期間無法儲存變更。");
-  public static string SaveTitle => L.T("Save game config", "保存游戏配置", "儲存遊戲設定");
+  public static string SaveTitle => L.T("Save game config", "保存游戏配置", "儲存遊戲組態");
 
   // A property.
   public static string Edit => L.T("Edit…", "编辑…", "編輯…");

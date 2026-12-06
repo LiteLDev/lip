@@ -17,7 +17,7 @@ using Semver;
 namespace Lip.Cli.Tests.Tui.Screenshots;
 
 /// A package that a workspace of a screenshot has installed. Mod: the package has the
-/// archive of a mod, as the Mod config page asks of the packages that it lists; the archives
+/// archive of a mod, as the Config page asks of the packages that it lists; the archives
 /// of the screenshots have none, so lip cannot plan to uninstall or update such a package.
 public sealed record Installed(
     string Id, string Version, bool Explicit = true, string Variant = "", bool Mod = false,
