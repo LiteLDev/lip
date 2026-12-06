@@ -117,7 +117,13 @@ public sealed partial class GameConfigEditor {
       CurrentFile is { } file
       && (file.Editable
           ? CurrentList.Items.Count > 0
-          : ReferenceEquals(_viewed, file) ? _viewer.Scrollable : file.Raw is not null);
+          : file.Raw is not null
+              && (TextAlone || !ReferenceEquals(_viewed, file) || _viewer.Scrollable));
+
+  /// Whether the editor is shown only while it has the focus, where there is no room for it
+  /// beside the list: the text of a file that lip cannot read is then seen only with the
+  /// focus, so it takes the focus even when all of it fits.
+  public bool TextAlone { get; set; }
 
   /// What the section says in place of its rows, or about them, in one line: that its file
   /// does not exist, that lip cannot read it, or that the server runs; null otherwise.

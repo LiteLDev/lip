@@ -267,6 +267,7 @@ public sealed class ConfigPage : Page {
       return;
     }
 
+    _game.TextAlone = area.Width < WideWidth;
     Settle();
     bool onList = _area == Area.Sections;
     if (area.Width >= WideWidth) {
