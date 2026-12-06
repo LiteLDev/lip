@@ -52,7 +52,7 @@ public sealed class GetModsShots(ShotRun run) {
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor(GetModsText.ClearFilters);
     // The tags: Enter on the heading shows them, Space on one chooses it.
-    tui.Press(ConsoleKey.DownArrow);
+    tui.Press(ConsoleKey.DownArrow, 2);
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor("[ ] ");
     tui.Press(ConsoleKey.DownArrow);

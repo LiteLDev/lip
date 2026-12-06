@@ -6,6 +6,7 @@ namespace Lip.Cli.Tui.Pages.GetMods;
 /// The sections of the filters, in the order they are shown.
 public enum FilterSection {
   Source,
+  Category,
   GameVersion,
   Tags,
   License,
@@ -20,8 +21,8 @@ public enum FilterState {
   Excluded,
 }
 
-/// A value that mods are filtered by: a source, a game version, a tag, a license family or a
-/// dependency, with the number of mods for a server that have it; null for a source.
+/// A value that mods are filtered by: a source, a category, a game version, a tag, a license
+/// family or a dependency, with the number of mods for a server that have it; null for a source.
 public sealed record FilterValue(FilterSection Section, string Key, string Label, int? Count);
 
 /// The filters of the Get mods page: what the mods of the Marketplace can be filtered by, and
@@ -29,8 +30,9 @@ public sealed record FilterValue(FilterSection Section, string Key, string Label
 /// the only side lip manages (protocol/lip.md, "Environment").
 ///
 /// The source is one of LeviMC, the catalogue, and CurseForge, never both: the mods of each
-/// are listed apart. LeviMC is the default one. A project of CurseForge has no license, and
-/// the Marketplace does not list its dependencies, so its source has no such filters.
+/// are listed apart. LeviMC is the default one. A project of CurseForge has no category and no
+/// license, and the Marketplace does not list its dependencies, so its source has no such
+/// filters.
 public sealed class CatalogFilters {
   private const string Side = "server";
 
@@ -71,10 +73,12 @@ public sealed class CatalogFilters {
           : _included[section].Count + _excluded[section].Count;
 
   /// Whether the mods of the source can be filtered by the values of a section: a project of
-  /// CurseForge has no license, and the Marketplace does not list its dependencies.
+  /// CurseForge has no category and no license, and the Marketplace does not list its
+  /// dependencies.
   private bool Applies(FilterSection section) =>
       Source == CatalogSource.LeviMC
-      || section is not (FilterSection.License or FilterSection.Dependency);
+      || section is not (FilterSection.Category or FilterSection.License
+          or FilterSection.Dependency);
 
   /// Whether mods can be filtered to those that do not have a value of the section.
   public static bool CanExclude(FilterSection section) =>
@@ -130,6 +134,7 @@ public sealed class CatalogFilters {
     return new(
         Side, _included[FilterSection.Tags], _excluded[FilterSection.Tags],
         _included[FilterSection.GameVersion]) {
+      Categories = levimc ? _included[FilterSection.Category] : [],
       Licenses = levimc ? _included[FilterSection.License] : [],
       IncludeDependencies = levimc ? _included[FilterSection.Dependency] : [],
       ExcludeDependencies = levimc ? _excluded[FilterSection.Dependency] : [],
@@ -138,9 +143,11 @@ public sealed class CatalogFilters {
 
   /// Reads the values from the mods of the source: from the catalogue, or from the projects of
   /// CurseForge read so far. The sources, LeviMC then CurseForge, when CurseForge can be read
-  /// (curseForge is not null); the game versions, newest first; the featured tags in the order
-  /// of levimc.org/mods, then the other tags, the most used first; for LeviMC, the license
-  /// families and the dependencies, the most used first. Only what a mod for a server has.
+  /// (curseForge is not null); for LeviMC, the categories in the order of levimc.org/mods,
+  /// every one of them; the game versions, newest first; the featured tags in the order of
+  /// levimc.org/mods, then the other tags, the most used first; for LeviMC, the license
+  /// families and the dependencies, the most used first. Only what a mod for a server has,
+  /// but the categories.
   /// What was chosen stays chosen, with no mod, when the mods no longer have it: until more
   /// projects of CurseForge are read, say, or for the other source. Without CurseForge, the
   /// source is LeviMC.
@@ -149,6 +156,7 @@ public sealed class CatalogFilters {
       Source = CatalogSource.LeviMC;
     }
 
+    Dictionary<string, int> categories = new(StringComparer.Ordinal);
     Dictionary<string, int> versions = new(StringComparer.Ordinal);
     Dictionary<string, int> tags = new(StringComparer.Ordinal);
     Dictionary<string, int> licenses = new(StringComparer.Ordinal);
@@ -168,6 +176,8 @@ public sealed class CatalogFilters {
         continue;
       }
 
+      string category = CatalogQuery.Category(mod);
+      categories[category] = categories.GetValueOrDefault(category) + 1;
       string family = CatalogQuery.LicenseFamily(mod);
       licenses[family] = licenses.GetValueOrDefault(family) + 1;
       HashSet<string> seen = new(StringComparer.Ordinal);
@@ -187,6 +197,11 @@ public sealed class CatalogFilters {
             new FilterValue(FilterSection.Source, LeviMCKey, "LeviMC", null),
             new FilterValue(FilterSection.Source, CurseForgeKey, "CurseForge", null),
           ],
+      .. Source == CatalogSource.LeviMC
+          ? CatalogQuery.Categories.Select(category => new FilterValue(
+              FilterSection.Category, category.Id, category.Label,
+              categories.GetValueOrDefault(category.Id)))
+          : [],
       .. versions
           .OrderByDescending(v => VersionKey(v.Key), StringComparer.Ordinal)
           .Select(v => new FilterValue(FilterSection.GameVersion, v.Key, v.Key, v.Value)),
@@ -216,6 +231,7 @@ public sealed class CatalogFilters {
       foreach (string key in _included[section].Concat(_excluded[section])
           .Where(key => !shown.Contains(key)).Order(StringComparer.Ordinal)) {
         string label = section switch {
+          FilterSection.Category => CatalogQuery.CategoryLabel(key),
           FilterSection.Tags => CatalogQuery.Label(key),
           FilterSection.License => CatalogQuery.LicenseFamilyLabel(key),
           FilterSection.Dependency => Cells.BareName(key),

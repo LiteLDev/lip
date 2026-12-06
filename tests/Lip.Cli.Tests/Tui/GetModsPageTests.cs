@@ -18,7 +18,8 @@ namespace Lip.Cli.Tests.Tui;
 
 /// The Marketplace page of the interface, driven by the keys of a fake terminal.
 public sealed class GetModsPageTests {
-  // Two mods for a server, one of them with everything a mod can have, and one for clients.
+  // Two mods for a server, one of them with everything a mod can have and the other a modpack,
+  // and one for clients.
   private const string Index = """
       {
         "mods": [
@@ -33,7 +34,7 @@ public sealed class GetModsPageTests {
           },
           {
             "id": "github.com/acme/Beta", "name": "Beta", "owner": "acme",
-            "description": "领地系统", "tags": ["land"],
+            "description": "领地系统", "tags": ["land"], "modpack": true,
             "side": ["server", "client"], "platform": ["win-x64"], "stars": 40,
             "updated": "2026-10-01T00:00:00Z", "created": "2026-01-01T00:00:00Z"
           },
@@ -448,18 +449,20 @@ public sealed class GetModsPageTests {
     await tui.GoTo(PageId.GetMods);
     await tui.WaitFor("2 個資源");
 
-    // Enter on the row of the filters opens the panel: a row that clears, and the sections.
+    // Enter on the row of the filters opens the panel: a row that clears, and the sections,
+    // the category first.
     tui.Press(ConsoleKey.UpArrow);
     await tui.WaitFor("Enter 開啟");
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor("清除篩選");
-    Assert.Contains("▸ 遊戲版本", tui.Screen);
+    Assert.True(RowOf(tui, "▸ 類別") < RowOf(tui, "▸ 遊戲版本"));
     Assert.Contains("▸ 標籤", tui.Screen);
     Assert.Contains("▸ 授權條款", tui.Screen);
     Assert.Contains("▸ 相依於", tui.Screen);
     Assert.DoesNotContain("[ ]", tui.Screen);
 
     // Enter on a heading shows its values; Space on a value chooses it.
+    tui.Press(ConsoleKey.DownArrow);
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor("[ ] 1.26.60");
     tui.Press(ConsoleKey.DownArrow);
@@ -492,8 +495,8 @@ public sealed class GetModsPageTests {
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor("Clear filters");
 
-    // The dependencies are the last section: ↑ from the first row goes round to it.
-    tui.Press(ConsoleKey.DownArrow, 3);
+    // The dependencies are the last section.
+    tui.Press(ConsoleKey.DownArrow, 4);
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor("[ ] LeviLamina");
     tui.Press(ConsoleKey.DownArrow);
@@ -511,7 +514,7 @@ public sealed class GetModsPageTests {
     // The panel opens as it was left. Space again: the mods that do not depend on it.
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor("[+] LeviLamina");
-    tui.Press(ConsoleKey.DownArrow, 4);
+    tui.Press(ConsoleKey.DownArrow, 5);
     tui.Press(ConsoleKey.Spacebar);
     await tui.WaitFor("[-] LeviLamina");
     Assert.Contains("Excluded", tui.Screen);
@@ -523,7 +526,7 @@ public sealed class GetModsPageTests {
     // And again: all of them.
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor("[-] LeviLamina");
-    tui.Press(ConsoleKey.DownArrow, 4);
+    tui.Press(ConsoleKey.DownArrow, 5);
     tui.Press(ConsoleKey.Spacebar);
     await tui.WaitFor("[ ] LeviLamina");
     await tui.WaitFor("2 resources");
@@ -870,6 +873,50 @@ public sealed class GetModsPageTests {
   }
 
   [Theory]
+  [InlineData(Language.En, "Mods", "Modpacks", "Modpack")]
+  [InlineData(Language.ZhHans, "模组", "整合包", "整合包")]
+  [InlineData(Language.ZhHant, "模組", "整合包", "整合包")]
+  public async Task Filters_OfCategories_SelectModsOrModpacks(
+      Language language, string mods, string modpacks, string modpack) {
+    using TuiHarness tui = Start(language);
+    await tui.GoTo(PageId.GetMods);
+    await tui.WaitFor(GetModsText.Count(2));
+    tui.Press(ConsoleKey.UpArrow);
+    tui.Press(ConsoleKey.Enter);
+    await tui.WaitFor(GetModsText.ClearFilters);
+
+    // The category is the first section, the panel opens on it, and it has both categories,
+    // in the order of levimc.org/mods, with the mods of each.
+    Assert.Contains("▸ " + GetModsText.Section(FilterSection.Category), tui.Screen);
+    tui.Press(ConsoleKey.Enter);
+    await tui.WaitFor("[ ] " + modpacks);
+    Assert.True(RowOf(tui, "[ ] " + mods) < RowOf(tui, "[ ] " + modpacks));
+
+    // Space on a category: its mods alone.
+    tui.Press(ConsoleKey.DownArrow, 2);
+    tui.Press(ConsoleKey.Spacebar);
+    await tui.WaitFor("[+] " + modpacks);
+    await tui.WaitFor(GetModsText.Count(1));
+
+    // Any of the categories chosen: the mods of each. A category is not excluded.
+    tui.Press(ConsoleKey.UpArrow);
+    tui.Press(ConsoleKey.Spacebar);
+    await tui.WaitFor("[+] " + mods);
+    await tui.WaitFor(GetModsText.Count(2));
+    tui.Press(ConsoleKey.Spacebar);
+    await tui.WaitFor("[ ] " + mods);
+    await tui.WaitFor(GetModsText.Count(1));
+    tui.Press(ConsoleKey.Escape);
+    await tui.WaitUntilGone(GetModsText.ClearFilters);
+    Assert.Contains("Beta · acme", tui.Screen);
+    Assert.DoesNotContain("Alpha · acme", tui.Screen);
+
+    // The details of a modpack say so.
+    await tui.WaitFor(ModDetailsText.Category);
+    Assert.Contains(modpack, tui.Screen);
+  }
+
+  [Theory]
   [InlineData(Language.En)]
   [InlineData(Language.ZhHans)]
   [InlineData(Language.ZhHant)]
@@ -909,10 +956,11 @@ public sealed class GetModsPageTests {
     Assert.Contains(ModDetailsText.Source, tui.Screen);
     tui.Snapshot("getmods-curseforge");
 
-    // Its filters have no license and no dependency.
+    // Its filters have no category, no license and no dependency.
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor(GetModsText.ClearFilters);
     Assert.Contains("▸ " + GetModsText.Section(FilterSection.GameVersion), tui.Screen);
+    Assert.DoesNotContain("▸ " + GetModsText.Section(FilterSection.Category), tui.Screen);
     Assert.DoesNotContain("▸ " + GetModsText.Section(FilterSection.License), tui.Screen);
     Assert.DoesNotContain("▸ " + GetModsText.Section(FilterSection.Dependency), tui.Screen);
 
@@ -988,7 +1036,7 @@ public sealed class GetModsPageTests {
     tui.Press(ConsoleKey.UpArrow);
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor(GetModsText.ClearFilters);
-    tui.Press(ConsoleKey.DownArrow);
+    tui.Press(ConsoleKey.DownArrow, 2);
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor("[ ] 1.26.60");
     tui.Press(ConsoleKey.DownArrow);
@@ -1410,7 +1458,7 @@ public sealed class GetModsPageTests {
     tui.Press(ConsoleKey.DownArrow);
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor(GetModsText.ClearFilters);
-    tui.Press(ConsoleKey.DownArrow);
+    tui.Press(ConsoleKey.DownArrow, 2);
     tui.Press(ConsoleKey.Enter);
     // The featured tags in Modrinth's order: economy, then management.
     tui.Press(ConsoleKey.DownArrow);

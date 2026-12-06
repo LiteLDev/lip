@@ -228,7 +228,7 @@ public sealed class GetModsDocShots(ShotRun run) {
             1, At.Row(GetModsText.ClearFilters),
             shot.T("Removes every filter.", "清除全部筛选条件。", "清除全部篩選條件。")),
         Note.Callout(
-            2, At.Row(GetModsText.Section(FilterSection.GameVersion))
+            2, At.Row(GetModsText.Section(FilterSection.Category))
                 .To(At.Row(GetModsText.Section(FilterSection.Dependency))),
             shot.T(
                 "The sections, each with the number of its values. Enter opens one.",
@@ -242,7 +242,7 @@ public sealed class GetModsDocShots(ShotRun run) {
         Note.Keys("Enter"));
 
     // Tags: Space includes a value, and Space again excludes it.
-    tui.Press(ConsoleKey.DownArrow);
+    tui.Press(ConsoleKey.DownArrow, 2);
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor("[ ] ");
     tui.Press(ConsoleKey.DownArrow);
@@ -274,7 +274,7 @@ public sealed class GetModsDocShots(ShotRun run) {
     tui.Press(ConsoleKey.Home);
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor(GetModsText.Count(8));
-    tui.Press(ConsoleKey.DownArrow, 2);
+    tui.Press(ConsoleKey.DownArrow, 3);
     tui.Press(ConsoleKey.Enter);
     await tui.WaitUntilGone("[ ] ");
     tui.Press(ConsoleKey.DownArrow);
