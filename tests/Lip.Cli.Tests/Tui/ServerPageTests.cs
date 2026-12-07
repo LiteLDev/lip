@@ -239,10 +239,14 @@ public sealed class ServerPageTests {
       tui.Snapshot("server-stopping");
 
       // Ctrl+C again, before the server had 10 seconds to exit, ends nothing: lip says that it
-      // waits (protocol/lip-run.md, "Stopping").
+      // waits (protocol/lip-run.md, "Stopping"). The output of the server is read rather than
+      // the screen: on a small terminal what cmd.exe prints next can push the line out of sight.
       Assert.Contains($"Ctrl+C {CommonText.HintStop.Text}", LastRow(tui));
       tui.Interrupt();
-      await tui.WaitFor("lip waits for the server");
+      WorkspaceServer server = servers.Find(tui.Root)!;
+      await tui.WaitUntil(
+          () => server.LastLines(50).Any(line => line.PlainText.Contains("lip waits for the server")),
+          "lip waits for the server");
       Assert.Contains("● " + CommonText.ServerStopping, tui.Screen);
       tui.Type("exit 7");
       tui.Press(ConsoleKey.Enter);
