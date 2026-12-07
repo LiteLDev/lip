@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO.Abstractions.TestingHelpers;
 using System.Reflection;
 using System.Text.Json;
@@ -39,8 +40,10 @@ public sealed class World {
       _releaseVersion ?? (ShotRun.Mode == ShotMode.Off
           ? "0.0.0"
           : throw new InvalidOperationException(
-              "The version of lip is not known: build the tests in a clone with the tags of the"
-                  + " releases (git fetch --tags), or give it with -p:LipReleaseVersion=X.Y.Z."));
+              "The version of lip is not known: build the tests in a clone with the history and"
+                  + " the tags of the releases (git fetch --unshallow --tags in a shallow clone,"
+                  + " git fetch --tags in a full one), or give it with"
+                  + " -p:LipReleaseVersion=X.Y.Z."));
 
   /// A release newer than Version, which the pictures of an update offer: the next minor one.
   public static string NewerVersion {
@@ -64,6 +67,29 @@ public sealed class World {
   public const string LoaderName = "LeviLamina";
   public const string GameVersion = "1.26.60";
   public const string LoaderVersion = "26.60.13";
+
+  /// A line that the game writes on the day that the screenshots take to be today
+  /// (TuiHarnessOptions.Today), from its time on: "11:15:02:114 INFO] Server started.".
+  public static string Log(string line) => $"[{Day} {line}";
+
+  /// The day that the screenshots take to be today, as the game writes it: "2026-12-07".
+  public static string Day =>
+      TuiHarnessOptions.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+  /// The build of a version of the game that the package of the game of that version, a tag of
+  /// github.com/LiteLDev/bds, installs: "1.26.60" is 1.26.60.6.
+  public static string GameBuild(string game) => $"{game}.{_builds[game]}";
+
+  private static readonly Dictionary<string, int> _builds = new() {
+    ["1.26.60"] = 6,
+    ["1.26.51"] = 1,
+    ["1.26.40"] = 8,
+    ["1.26.30"] = 5,
+    ["1.26.20"] = 5,
+    ["1.26.10"] = 4,
+    ["1.26.0"] = 2,
+    ["1.21.130"] = 4,
+  };
 
   /// The commit that every package of a state file of the screenshots was installed from.
   public const string Commit = "4f1c2d7a9b3e5f60718293a4b5c6d7e8f9012345";
@@ -154,7 +180,12 @@ public sealed class World {
   public Func<Exception, string[], bool, string, Failure> DescribeFailure { get; set; } =
       (exception, _, cancelled, _) => ErrorReporter.Describe(
           exception, cancelled,
-          (_, _) => Path.Join(".lip", "logs", "20261114T201502Z-4120.log"));
+          (_, _) => Path.Join(".lip", "logs", ReportName));
+
+  /// The name of the report of a failure: one of the start of the server of ServerOutput.
+  public static string ReportName =>
+      TuiHarnessOptions.Today.ToString("yyyyMMdd", CultureInfo.InvariantCulture)
+          + "T111502Z-4120.log";
 
   /// Writes the state file of a workspace, the selected one unless given.
   public World Install(params Installed[] packages) => InstallIn(Workspace, packages);
@@ -324,7 +355,7 @@ public sealed class SetupOfShots(TuiHarness harness, World world) : IServerSetup
 
     await ui.RunWithProgress(
         "Downloading https://www.minecraft.net/bedrockdedicatedserver/bin-win/"
-            + $"bedrock-server-{request.Game}.2.zip",
+            + $"bedrock-server-{World.GameBuild(request.Game.ToString())}.zip",
         progress => {
           progress.Report(100);
           return Task.CompletedTask;

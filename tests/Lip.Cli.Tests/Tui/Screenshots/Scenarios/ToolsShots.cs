@@ -8,7 +8,7 @@ namespace Lip.Cli.Tests.Tui.Screenshots.Scenarios;
 /// The Tools page as its page of the documentation walks through it: the two actions of
 /// someone who makes a package, in the folder of a mod of theirs.
 public sealed class ToolsShots(ShotRun run) {
-  private const string PackageId = "github.com/steve/WelcomeMod";
+  private const string PackageId = "github.com/steve-example/WelcomeMod";
 
   /// The folder of a mod that its author works on.
   private static string Project { get; } = World.PathOf(@"D:\projects\WelcomeMod");
@@ -20,7 +20,7 @@ public sealed class ToolsShots(ShotRun run) {
       {
         "format_version": 3,
         "format_uuid": "289f771f-2c9a-4d73-9f3f-8492495a924d",
-        "tooth": "github.com/steve/WelcomeMod",
+        "tooth": "github.com/steve-example/WelcomeMod",
         "version": "1.2.0",
         "info": {
           "name": "WelcomeMod",
@@ -39,7 +39,7 @@ public sealed class ToolsShots(ShotRun run) {
       {
         "format_version": 3,
         "format_uuid": "289f771f-2c9a-4d73-9f3f-8492495a924d",
-        "tooth": "github.com/steve/WelcomeMod",
+        "tooth": "github.com/steve-example/WelcomeMod",
         "info": { "name": "WelcomeMod", "description": "Greets players when they join" }
       }
       """;

@@ -23,7 +23,7 @@ public sealed class FirstServerShots(ShotRun run) {
   private const string ModVersion = "0.18.0";
   private const string ModName = "LeviOptimize";
   private const string AssetUrl =
-      "https://github.com/LiteLDev/LeviOptimize/releases/download/v0.18.0/LeviOptimize-windows-x64.zip";
+      "https://github.com/LiteLDev/LeviOptimize/releases/download/v0.18.0/LeviOptimize-server-windows-x64.zip";
 
   private static readonly string _servers = World.PathOf(@"D:\servers");
   private static readonly string _survival = World.PathOf(@"D:\servers\survival");
@@ -31,30 +31,30 @@ public sealed class FirstServerShots(ShotRun run) {
   /// What the server of the tutorial writes while it starts.
   private static readonly string[] _started = [
     "NO LOG FILE! - setting up server logging...",
-    "[2026-11-14 20:15:02:114 INFO] Starting Server",
-    "[2026-11-14 20:15:02:115 INFO] Version: 1.26.60.2",
-    "[2026-11-14 20:15:02:115 INFO] Session ID: 6f1c1c1e-0d0f-4a38-9a51-2f2b7c1d9e44",
-    "[2026-11-14 20:15:02:116 INFO] Level Name: Bedrock level",
-    "[2026-11-14 20:15:02:118 INFO] Game mode: 0 Survival",
-    "[2026-11-14 20:15:02:118 INFO] Difficulty: 1 EASY",
-    Loader("20:15:02.412", "LeviLamina 26.60.13 is loading mods..."),
-    Loader("20:15:02.731", "Loaded LeviOptimize v0.18.0"),
-    Loader("20:15:02.732", "1 mod(s) loaded"),
-    "[2026-11-14 20:15:03:902 INFO] opening worlds/Bedrock level/db",
-    "[2026-11-14 20:15:05:377 INFO] IPv4 supported, port: 19132: Used for gameplay and LAN",
-    "[2026-11-14 20:15:05:378 INFO] IPv6 supported, port: 19133: Used for gameplay",
-    "[2026-11-14 20:15:05:641 INFO] Server started.",
+    World.Log("11:15:02:114 INFO] Starting Server"),
+    World.Log($"11:15:02:115 INFO] Version: {World.GameBuild(World.GameVersion)}"),
+    World.Log("11:15:02:115 INFO] Session ID: 6f1c1c1e-0d0f-4a38-9a51-2f2b7c1d9e44"),
+    World.Log("11:15:02:116 INFO] Level Name: Bedrock level"),
+    World.Log("11:15:02:118 INFO] Game mode: 0 Survival"),
+    World.Log("11:15:02:118 INFO] Difficulty: 1 EASY"),
+    Loader("11:15:02.412", $"LeviLamina {World.LoaderVersion} is loading mods..."),
+    Loader("11:15:02.731", "Loaded LeviOptimize v0.18.0"),
+    Loader("11:15:02.732", "1 mod(s) loaded"),
+    World.Log("11:15:03:902 INFO] opening worlds/Bedrock level/db"),
+    World.Log("11:15:05:377 INFO] IPv4 supported, port: 19132: Used for gameplay and LAN"),
+    World.Log("11:15:05:378 INFO] IPv6 supported, port: 19133: Used for gameplay"),
+    World.Log("11:15:05:641 INFO] Server started."),
   ];
 
   /// What it writes when it reads "list".
   private static readonly string[] _listed = [
-    "[2026-11-14 20:17:40:052 INFO] There are 0/10 players online:",
+    World.Log("11:17:40:052 INFO] There are 0/10 players online:"),
   ];
 
   /// What it writes when it is asked to stop.
   private static readonly string[] _stopped = [
-    "[2026-11-14 20:21:09:310 INFO] Server stop requested.",
-    "[2026-11-14 20:21:09:377 INFO] Stopping server...",
+    World.Log("11:21:09:310 INFO] Server stop requested."),
+    World.Log("11:21:09:377 INFO] Stopping server..."),
     "Quit correctly",
   ];
 

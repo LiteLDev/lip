@@ -11,8 +11,9 @@ namespace Lip.Cli.Tests.Tui.Screenshots;
 
 /// The repositories of the mods of Catalogue, as the archives of a world: with them, lip can
 /// plan and carry out an install or an update in a scenario, and says what it says of a real
-/// one. Each version of a mod is a package whose files go to mods/&lt;name&gt;/, with the
-/// dependencies that the catalogue names. Nothing of it is on the disk or the network.
+/// one. Each version of a mod is a package whose files go to the folder in mods/ that the real
+/// one installs to (CatalogueMod.FolderOf), with the dependencies that the catalogue names.
+/// Nothing of it is on the disk or the network.
 public static class Repositories {
   /// Where the archives are: a directory that no folder browser of a scenario shows.
   private static readonly string _store =
@@ -79,7 +80,8 @@ public static class Repositories {
       }
 
       JsonObject deps = [];
-      foreach ((string dependency, string range) in Deps(mod, oldest: version == mod.Versions[^1])) {
+      foreach ((string dependency, string range) in Catalogue.DepsOf(
+          mod, oldest: version == mod.Versions[^1])) {
         deps[dependency] = range;
       }
 
@@ -99,7 +101,9 @@ public static class Repositories {
   public static World LocalPackage(
       this World world, string folder, string id, string version, params string[] files) {
     string name = id[(id.LastIndexOf('/') + 1)..];
-    Write(world.Fs, folder, Manifest(id, version, [""], Deps(null, false), name), name, files);
+    Write(
+        world.Fs, folder, Manifest(id, version, [""], Catalogue.DepsOf(null, false), _ => name),
+        [name], files);
     world.Archives.Setup(a => a.Open(It.Is<Ref>(
             r => r.Kind == RefKind.File && Same(r.LocalPath, folder))))
         .ReturnsAsync(() => new ArchiveHandle(folder, new DirectorySource(world.Fs, folder)));
@@ -111,7 +115,9 @@ public static class Repositories {
       this World world, string file, string id, string version, params string[] files) {
     string name = id[(id.LastIndexOf('/') + 1)..];
     string folder = Path.Join(_store, "zips", name);
-    Write(world.Fs, folder, Manifest(id, version, [""], Deps(null, false), name), name, files);
+    Write(
+        world.Fs, folder, Manifest(id, version, [""], Catalogue.DepsOf(null, false), _ => name),
+        [name], files);
     world.Fs.AddFile(file, new MockFileData("PK"));
     world.Archives.Setup(a => a.Open(It.Is<Ref>(
             r => r.Kind == RefKind.File && Same(r.LocalPath, file))))
@@ -124,7 +130,9 @@ public static class Repositories {
       this World world, string url, string id, string version, params string[] files) {
     string name = id[(id.LastIndexOf('/') + 1)..];
     string folder = Path.Join(_store, "urls", name);
-    Write(world.Fs, folder, Manifest(id, version, [""], Deps(null, false), name), name, files);
+    Write(
+        world.Fs, folder, Manifest(id, version, [""], Catalogue.DepsOf(null, false), _ => name),
+        [name], files);
     world.Archives.Setup(a => a.Open(It.Is<Ref>(r => r.Kind == RefKind.Url && r.Target == url)))
         .ReturnsAsync(() => new ArchiveHandle(url, new DirectorySource(world.Fs, folder)));
     return world;
@@ -184,6 +192,7 @@ public static class Repositories {
   private static void Add(World world, CatalogueMod mod) {
     string[] variants = mod.Variants ?? [""];
     Dictionary<string, string> folders = [];
+    string[] sources = [.. variants.Select(mod.FolderOf).Distinct()];
     for (int i = 0; i < mod.Versions.Length; i++) {
       string version = mod.Versions[i];
       string folder = Path.Join(_store, mod.Name, version);
@@ -191,9 +200,9 @@ public static class Repositories {
       Write(
           world.Fs, folder,
           Manifest(
-              mod.Id, version, variants, Deps(mod, oldest: i == mod.Versions.Length - 1),
-              mod.Name),
-          mod.Name, ["manifest.json", $"{mod.Name}.dll", $"{mod.Name}.pdb"]);
+              mod.Id, version, variants,
+              Catalogue.DepsOf(mod, oldest: i == mod.Versions.Length - 1), mod.FolderOf),
+          sources, ["manifest.json", $"{mod.Name}.dll", $"{mod.Name}.pdb"]);
     }
 
     string id = mod.Id.ToLowerInvariant();
@@ -235,19 +244,9 @@ public static class Repositories {
           Path.TrimEndingDirectorySeparator(a), Path.TrimEndingDirectorySeparator(b),
           StringComparison.OrdinalIgnoreCase);
 
-  /// The dependencies of a version of a mod, as Catalogue gives them to the catalogue.
-  private static Dictionary<string, string> Deps(CatalogueMod? mod, bool oldest) {
-    Dictionary<string, string> deps = new() { [World.Loader] = oldest ? "26.51.*" : "26.60.*" };
-    foreach (string id in mod?.Depends ?? []) {
-      deps[id] = ">=" + Catalogue.Mods.First(m => m.Id == id).Versions[^1];
-    }
-
-    return deps;
-  }
-
   private static string Manifest(
       string id, string version, string[] variants, Dictionary<string, string> deps,
-      string name) {
+      Func<string, string> folderOf) {
     StringBuilder toml = new();
     toml.Append(
         System.Globalization.CultureInfo.InvariantCulture,
@@ -261,18 +260,20 @@ public static class Repositories {
           $"deps = {{ {string.Join(", ", deps.Select(d => $"\"{d.Key}\" = \"{d.Value}\""))} }}\n");
       toml.Append(
           System.Globalization.CultureInfo.InvariantCulture,
-          $"assets = [ {{ type = \"self\", place = [ {{ src = \"{name}/\","
-              + $" dest = \"mods/{name}/\" }} ] }} ]\n");
+          $"assets = [ {{ type = \"self\", place = [ {{ src = \"{folderOf(variant)}/\","
+              + $" dest = \"mods/{folderOf(variant)}/\" }} ] }} ]\n");
     }
 
     return toml.ToString();
   }
 
   private static void Write(
-      MockFileSystem fs, string folder, string manifest, string name, string[] files) {
+      MockFileSystem fs, string folder, string manifest, string[] sources, string[] files) {
     fs.AddFile(Path.Join(folder, "lip.toml"), new MockFileData(manifest));
-    foreach (string file in files.Length == 0 ? ["manifest.json"] : files) {
-      fs.AddFile(Path.Join(folder, name, file), new MockFileData($"{name} {file}"));
+    foreach (string source in sources) {
+      foreach (string file in files.Length == 0 ? ["manifest.json"] : files) {
+        fs.AddFile(Path.Join(folder, source, file), new MockFileData($"{source} {file}"));
+      }
     }
   }
 }

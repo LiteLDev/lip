@@ -21,16 +21,18 @@ public static class Worlds {
   /// A server that has been played on: mods with their files, the files of the game, and
   /// two more workspaces in the workspace list, one of them without a server. The Mods page
   /// lists the mods by identity: GMLIB-Release, LegacyMoney, LegacyScriptEngine#lua, LeviOptimize;
-  /// then the dependency LegacyRemoteCall, which LegacyMoney needs. With
-  /// configurable set, the Config page lists the mods (Installed.Mod); without it, lip
-  /// can plan to uninstall them.
+  /// then the dependencies LegacyRemoteCall and iListenAttentively, which LegacyScriptEngine
+  /// needs, as it needs LegacyMoney. With configurable set, the Config page lists the mods
+  /// (Installed.Mod); without it, lip can plan to uninstall them.
   public static World Survival(
       Language language, int width = World.DefaultWidth, int height = World.DefaultHeight,
       bool configurable = false) {
     World world = new World(language, width, height).InstallServer(
         new Installed(
             Catalogue.ScriptEngine, "0.23.1", Variant: "lua", Mod: configurable,
-            Files: ["mods/legacy-script-engine-lua/manifest.json"]),
+            Files: ["mods/legacy-script-engine-lua/manifest.json"]) {
+          Deps = [Catalogue.RemoteCall, Catalogue.Money, Catalogue.Events],
+        },
         new Installed(
             Catalogue.RemoteCall, "0.23.0", Explicit: false, Mod: configurable,
             Files: ["mods/LegacyRemoteCall/manifest.json"]),
@@ -41,9 +43,10 @@ public static class Worlds {
             Files: ["mods/LeviOptimize/manifest.json"]),
         new Installed(
             Catalogue.Money, "0.23.0", Mod: configurable,
-            Files: ["mods/LegacyMoney/manifest.json"]) {
-          Deps = [Catalogue.RemoteCall],
-        });
+            Files: ["mods/LegacyMoney/manifest.json"]),
+        new Installed(
+            Catalogue.Events, "0.18.0", Explicit: false, Mod: configurable,
+            Files: ["mods/iListenAttentively/manifest.json"]));
     world.File("server.properties", Properties)
         .File("allowlist.json", Allowlist)
         .File("permissions.json", Permissions)
@@ -54,28 +57,30 @@ public static class Worlds {
     return world.List(Creative, Skyblock);
   }
 
-  /// What the server writes while it starts, as a player reads it in the Server page.
+  /// What the server writes while it starts, as a player reads it in the Server page: this
+  /// morning, Today.
   public static readonly string[] ServerOutput = [
     "NO LOG FILE! - setting up server logging...",
-    "[2026-11-14 20:15:02:114 INFO] Starting Server",
-    "[2026-11-14 20:15:02:115 INFO] Version: 1.26.60.2",
-    "[2026-11-14 20:15:02:115 INFO] Session ID: 6f1c1c1e-0d0f-4a38-9a51-2f2b7c1d9e44",
-    "[2026-11-14 20:15:02:116 INFO] Level Name: Bedrock level",
-    "[2026-11-14 20:15:02:118 INFO] Game mode: 0 Survival",
-    "[2026-11-14 20:15:02:118 INFO] Difficulty: 2 NORMAL",
-    Loader("20:15:02.412", "LeviLamina 26.60.13 is loading mods..."),
-    Loader("20:15:02.538", "Loaded LegacyRemoteCall v0.23.0"),
-    Loader("20:15:02.611", "Loaded legacy-script-engine-lua v0.23.1"),
-    Loader("20:15:02.684", "Loaded GMLIB v26.60.1"),
-    Loader("20:15:02.731", "Loaded LeviOptimize v0.18.0"),
-    Loader("20:15:02.790", "Loaded LegacyMoney v0.23.0"),
-    Loader("20:15:02.791", "5 mod(s) loaded"),
-    "[2026-11-14 20:15:03:902 INFO] opening worlds/Bedrock level/db",
-    "[2026-11-14 20:15:05:377 INFO] IPv4 supported, port: 19132: Used for gameplay and LAN",
-    "[2026-11-14 20:15:05:378 INFO] IPv6 supported, port: 19133: Used for gameplay",
-    "[2026-11-14 20:15:05:641 INFO] Server started.",
-    "[2026-11-14 20:16:12:208 INFO] Player connected: Steve, xuid: 2535416409681153",
-    "[2026-11-14 20:16:15:530 INFO] Player Spawned: Steve xuid: 2535416409681153",
+    World.Log("11:15:02:114 INFO] Starting Server"),
+    World.Log($"11:15:02:115 INFO] Version: {World.GameBuild(World.GameVersion)}"),
+    World.Log("11:15:02:115 INFO] Session ID: 6f1c1c1e-0d0f-4a38-9a51-2f2b7c1d9e44"),
+    World.Log("11:15:02:116 INFO] Level Name: Bedrock level"),
+    World.Log("11:15:02:118 INFO] Game mode: 0 Survival"),
+    World.Log("11:15:02:118 INFO] Difficulty: 2 NORMAL"),
+    Loader("11:15:02.412", $"LeviLamina {World.LoaderVersion} is loading mods..."),
+    Loader("11:15:02.538", "Loaded LegacyRemoteCall v0.23.0"),
+    Loader("11:15:02.574", "Loaded iListenAttentively v0.18.0"),
+    Loader("11:15:02.590", "Loaded LegacyMoney v0.23.0"),
+    Loader("11:15:02.611", "Loaded legacy-script-engine-lua v0.23.1"),
+    Loader("11:15:02.684", "Loaded GMLIB v26.60.1"),
+    Loader("11:15:02.731", "Loaded LeviOptimize v0.18.0"),
+    Loader("11:15:02.732", "6 mod(s) loaded"),
+    World.Log("11:15:03:902 INFO] opening worlds/Bedrock level/db"),
+    World.Log("11:15:05:377 INFO] IPv4 supported, port: 19132: Used for gameplay and LAN"),
+    World.Log("11:15:05:378 INFO] IPv6 supported, port: 19133: Used for gameplay"),
+    World.Log("11:15:05:641 INFO] Server started."),
+    World.Log("11:16:12:208 INFO] Player connected: Steve, xuid: 2535416409681153"),
+    World.Log("11:16:15:530 INFO] Player Spawned: Steve xuid: 2535416409681153"),
   ];
 
   /// A line that LeviLamina writes, with its colors.

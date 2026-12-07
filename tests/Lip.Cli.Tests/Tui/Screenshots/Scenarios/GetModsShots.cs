@@ -47,7 +47,7 @@ public sealed class GetModsShots(ShotRun run) {
         Note.Keys("Enter"));
 
     tui.Press(ConsoleKey.Backspace, 6);
-    await tui.WaitFor(GetModsText.Count(8));
+    await tui.WaitFor(GetModsText.Count(9));
     tui.Press(ConsoleKey.DownArrow, 2);
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor(GetModsText.ClearFilters);

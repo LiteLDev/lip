@@ -16,8 +16,8 @@ public sealed class WorldTests {
   public async Task Install_RecordsTheSourceWithTheVariant() {
     // Arrange
     World world = new World(Language.En).Install(
-        new Installed("github.com/acme/Engine", "0.13.1", Variant: "lua"),
-        new Installed("github.com/acme/Plain", "1.0.0"));
+        new Installed("github.com/example-acme/Engine", "0.13.1", Variant: "lua"),
+        new Installed("github.com/example-acme/Plain", "1.0.0"));
 
     // Act
     using JsonDocument state = JsonDocument.Parse(
@@ -28,13 +28,13 @@ public sealed class WorldTests {
 
     // Assert
     Assert.Equal(
-        ["github.com/acme/Engine#lua@0.13.1", "github.com/acme/Plain@1.0.0"],
+        ["github.com/example-acme/Engine#lua@0.13.1", "github.com/example-acme/Plain@1.0.0"],
         state.RootElement.GetProperty("packages").EnumerateArray()
             .Select(package => package.GetProperty("ref").GetString()));
     Assert.Equal(
         [
-          ("github.com/acme/Engine#lua", "github.com/acme/Engine#lua"),
-          ("github.com/acme/Plain", "github.com/acme/Plain"),
+          ("github.com/example-acme/Engine#lua", "github.com/example-acme/Engine#lua"),
+          ("github.com/example-acme/Plain", "github.com/example-acme/Plain"),
         ],
         packages.Select(package => (package.Identity, package.UpdateArgument)));
   }
@@ -57,7 +57,7 @@ public sealed class WorldTests {
     Assert.Equal(
         "Cannot migrate tooth.json.\n  caused by: The version is missing.", described.Summary);
     Assert.Equal(ErrorReporter.Hints(failure), described.Hints);
-    Assert.Equal(Path.Join(".lip", "logs", "20261114T201502Z-4120.log"), described.ReportPath);
+    Assert.Equal(Path.Join(".lip", "logs", "20261207T111502Z-4120.log"), described.ReportPath);
     Assert.False(world.Fs.Directory.Exists(Path.Join(world.Workspace, ".lip", "logs")));
     Assert.False(Directory.Exists(Path.Join(world.Workspace, ".lip")));
     Assert.True(cancelled.Cancelled);

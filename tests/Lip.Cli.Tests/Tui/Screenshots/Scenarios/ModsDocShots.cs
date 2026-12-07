@@ -10,10 +10,10 @@ namespace Lip.Cli.Tests.Tui.Screenshots.Scenarios;
 /// that ModsShots does not show.
 public sealed class ModsDocShots(ShotRun run) {
   private const string ScriptEngine = Catalogue.ScriptEngine + "#lua";
-  private const string WelcomeKit = "github.com/steve-builds/WelcomeKit";
-  private const string SpawnTweaks = "github.com/steve-builds/SpawnTweaks";
+  private const string WelcomeKit = "github.com/steve-example-builds/WelcomeKit";
+  private const string SpawnTweaks = "github.com/steve-example-builds/SpawnTweaks";
   private const string WelcomeKitUrl =
-      "https://github.com/steve-builds/WelcomeKit/releases/latest/download/WelcomeKit.zip";
+      "https://github.com/steve-example-builds/WelcomeKit/releases/latest/download/WelcomeKit.zip";
 
   private static string Downloads => World.PathOf(@"D:\downloads");
   private static string SpawnTweaksFolder => Path.Join(Downloads, "SpawnTweaks");
@@ -24,10 +24,18 @@ public sealed class ModsDocShots(ShotRun run) {
     World world = new World(language, height: height).InstallServer(
         new Installed(
             Catalogue.ScriptEngine, "0.23.1", Variant: "lua",
-            Files: ["mods/legacy-script-engine-lua/manifest.json"]),
+            Files: ["mods/legacy-script-engine-lua/manifest.json"]) {
+          Deps = [Catalogue.RemoteCall, Catalogue.Money, Catalogue.Events],
+        },
         new Installed(
             Catalogue.RemoteCall, "0.23.0", Explicit: false,
-            Files: ["mods/LegacyRemoteCall/manifest.json"]));
+            Files: ["mods/LegacyRemoteCall/manifest.json"]),
+        new Installed(
+            Catalogue.Money, "0.23.0", Explicit: false,
+            Files: ["mods/LegacyMoney/manifest.json"]),
+        new Installed(
+            Catalogue.Events, "0.18.0", Explicit: false,
+            Files: ["mods/iListenAttentively/manifest.json"]));
     return world.WithRepositories()
         .InstallFrom(
             Catalogue.Optimize, "0.18.0", Catalogue.Optimize + "@branch:main",
@@ -368,8 +376,8 @@ public sealed class ModsDocShots(ShotRun run) {
     await tui.GoTo(PageId.Mods);
     await tui.WaitFor(ScriptEngine);
 
-    // A dependency: no box, and no Uninstall.
-    tui.Press(ConsoleKey.DownArrow, 4);
+    // A dependency, the second: no box, and no Uninstall.
+    tui.Press(ConsoleKey.DownArrow, 5);
     await tui.WaitFor(ModsText.DependencyDetail);
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor(ModsText.UpdateTo);
@@ -399,30 +407,31 @@ public sealed class ModsDocShots(ShotRun run) {
     await tui.GoTo(PageId.Mods);
     await tui.WaitFor(ScriptEngine);
 
-    // Uninstall LegacyMoney, the second mod, and apply the plan.
-    tui.Press(ConsoleKey.DownArrow);
-    await tui.WaitFor(Catalogue.Money + "  0.23.0");
+    // Uninstall LegacyScriptEngine, the third mod, and apply the plan: its dependencies go
+    // with it.
+    tui.Press(ConsoleKey.DownArrow, 2);
+    await tui.WaitFor(ScriptEngine + "  0.23.1");
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor(ModsText.Uninstall);
     tui.Press(ConsoleKey.DownArrow, 3);
     await shot.Capture(
-        "mods-34-uninstall-menu", Note.Focus(At.Panel(Catalogue.Money)), Note.Keys("Enter"));
+        "mods-34-uninstall-menu", Note.Focus(At.Panel(ScriptEngine)), Note.Keys("Enter"));
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor($"[ {CommonText.Apply} ]");
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor("✓ " + CommonText.Done);
     await shot.Capture(
         "mods-35-uninstall-result",
-        Note.Focus(At.Panel(ModsText.UninstallOperation(Catalogue.Money))),
+        Note.Focus(At.Panel(ModsText.UninstallOperation(ScriptEngine))),
         Note.Keys("Enter"));
     tui.Press(ConsoleKey.Enter);
     await tui.WaitUntilGone("✓ " + CommonText.Done);
-    await tui.WaitFor(ModsText.Installed(4));
+    await tui.WaitFor(ModsText.Installed(3));
 
     // While the server runs, the page says so, and the action rows are disabled.
-    // The highlight is on the mod that took the row of the one uninstalled, the second.
+    // The highlight is on the mod that took the row of the one uninstalled, the third.
     await tui.SetServerRunning(true);
-    tui.Press(ConsoleKey.UpArrow, 2);
+    tui.Press(ConsoleKey.UpArrow, 3);
     await tui.WaitFor(CommonText.StopServerFirst);
     await shot.Capture(
         "mods-36-server-running-page",
