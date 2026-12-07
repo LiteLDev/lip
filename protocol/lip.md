@@ -30,7 +30,7 @@ lip <command> [<argument>...]
 | `cache clean` | [lip-cache(1)] |
 | `config get`, `config set`, `config list`, `config delete` | [lip-config(1)] |
 | `daemon status`, `daemon stop` | [lip-daemon(1)] |
-| `pkg init`, `pkg migrate` | [lip-pkg(1)] |
+| `pkg init`, `pkg migrate`, `pkg export` | [lip-pkg(1)] |
 | `self-update` | [lip-self-update(1)] |
 
 The commands of the command group `pkg` are for developing packages; `self-update` updates `lip` itself; the commands of the command group `daemon` manage the daemon; every other command is for running a server.

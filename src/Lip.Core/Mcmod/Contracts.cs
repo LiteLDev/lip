@@ -11,12 +11,17 @@ namespace Lip.Core.Mcmod;
 public sealed class AssetHandle {
   private readonly Lazy<Task<ISource>> _open;
 
-  private AssetHandle(AssetType type, Func<Task<ISource>> open) {
+  private AssetHandle(AssetType type, Func<Task<ISource>> open, bool downloaded = false) {
     Type = type;
+    Downloaded = downloaded;
     _open = new(open);
   }
 
   public AssetType Type { get; }
+
+  /// Whether the asset is downloaded from its URLs, rather than read from the archive of the
+  /// package.
+  public bool Downloaded { get; }
 
   /// The archive of the package itself. A package read from a local package file has none
   /// (protocol/lip-workspace.md, "Installing and uninstalling" step 2).
@@ -28,9 +33,51 @@ public sealed class AssetHandle {
               + " holds its files and its lip.toml instead."))
           : Task.FromResult(archive.Source));
 
+  /// An embedded asset (protocol/lip.toml.md, "Keys"): the file src of the archive of the
+  /// package, read as a ZIP archive (protocol/lip-workspace.md, "Installing and uninstalling"
+  /// step 2). A package read from a local package file has no archive to read it from.
+  public static AssetHandle Embedded(ArchiveHandle archive, EntryAsset asset) =>
+      new(asset.Type, () => OpenEmbedded(archive, asset));
+
+  private static async Task<ISource> OpenEmbedded(ArchiveHandle archive, EntryAsset asset) {
+    string src = asset.Src!;
+    string type = asset.Type.ToToml();
+    if (archive.PackageFile is string file) {
+      throw new ArchiveUnavailableException(
+          $"The package is read from the package file {file} alone, so it has no file '{src}'"
+          + $" for its asset of type \"{type}\". Install it from a ZIP file or a folder that"
+          + " holds its files and its lip.toml instead.");
+    }
+
+    if (!archive.Source.Keys.Contains(src)) {
+      throw new ArchiveUnavailableException(
+          $"The package has no file '{src}' for its asset of type \"{type}\". This is a problem"
+          + " of the package; report it to its author.");
+    }
+
+    byte[] content;
+    try {
+      await using Stream stream = await archive.Source.OpenRead(src);
+      using MemoryStream memory = new();
+      await stream.CopyToAsync(memory);
+      content = memory.ToArray();
+    }
+    catch (Exception ex) when (ex is IOException or InvalidDataException) {
+      throw new ArchiveUnavailableException(
+          $"Could not read the file '{src}' of the package for its asset of type \"{type}\".",
+          ex);
+    }
+
+    using (MemoryStream memory = new(content, writable: false)) {
+      ZipValidator.Validate(memory, $"The file '{src}' of the package");
+    }
+
+    return new ZipSource(content, $"the file '{src}' of the package");
+  }
+
   /// An asset downloaded from the first of its URLs that can be obtained.
   public static AssetHandle Download(IArchiveProvider provider, EntryAsset asset) =>
-      new(asset.Type, () => provider.OpenAsset(asset.Urls));
+      new(asset.Type, () => provider.OpenAsset(asset.Urls), downloaded: true);
 
   /// The files of the asset. Throws ArchiveUnavailableException when it cannot be obtained.
   public Task<ISource> Open() => _open.Value;
@@ -137,6 +184,8 @@ public record Candidate(
           [
             .. package.Entry.Assets.Select(a => a.Type == AssetType.Self
                 ? AssetHandle.Self(archive)
+                : a.Src is not null
+                ? AssetHandle.Embedded(archive, a)
                 : AssetHandle.Download(provider, a)),
           ]);
 }

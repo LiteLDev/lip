@@ -298,15 +298,22 @@ public static partial class PackageFileParser {
           throw Invalid($"{path}.place", $"is not allowed for an asset of type \"{type}\"");
         }
 
-        return new EntryAsset(
-            type switch {
-              "mcmod" => AssetType.Mcmod,
-              "mcpack" => AssetType.Mcpack,
-              "mcaddon" => AssetType.Mcaddon,
-              _ => AssetType.Mcworld,
-            },
-            ReadRequired(element, "urls", path, ReadUrls),
-            []);
+        AssetType assetType = type switch {
+          "mcmod" => AssetType.Mcmod,
+          "mcpack" => AssetType.Mcpack,
+          "mcaddon" => AssetType.Mcaddon,
+          _ => AssetType.Mcworld,
+        };
+        bool hasUrls = element.TryGetProperty("urls", out _);
+        bool hasSrc = element.TryGetProperty("src", out _);
+        if (hasUrls == hasSrc) {
+          throw Invalid(path, $"an asset of type \"{type}\" must have exactly one of \"urls\""
+              + " and \"src\"");
+        }
+
+        return hasSrc
+            ? new EntryAsset(assetType, [], [], ReadRequired(element, "src", path, ReadFilePath))
+            : new EntryAsset(assetType, ReadRequired(element, "urls", path, ReadUrls), []);
       default:
         throw Invalid($"{path}.type",
             "must be \"self\", \"zip\", \"mcmod\", \"mcpack\", \"mcaddon\" or \"mcworld\"");
@@ -362,6 +369,19 @@ public static partial class PackageFileParser {
       _ when value.Contains("//", StringComparison.Ordinal) => "must not contain '//'",
       _ when value.Contains('\\') => "must not contain '\\'",
       _ when value.Split('/').Contains("..") => "must not contain a '..' segment",
+      _ => null,
+    };
+
+    return reason is null ? value : throw Invalid(path, $"'{value}' {reason}");
+  }
+
+  /// The src of an embedded asset (protocol/lip.toml.md, "Keys"): a path of the file form.
+  private static string ReadFilePath(JsonElement element, string path) {
+    string value = ReadPath(element, path);
+    string? reason = value switch {
+      "" => "must name a file, not be empty",
+      _ when value.EndsWith('/') => "must name a file, not end with '/'",
+      _ when PathGlob.HasMetacharacters(value) => "must name one file, not contain '*', '?' or '['",
       _ => null,
     };
 

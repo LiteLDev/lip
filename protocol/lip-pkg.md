@@ -9,11 +9,12 @@ lip-pkg - develop packages
 ```
 lip pkg init [-h | --help]
 lip pkg migrate [-h | --help]
+lip pkg export [<FILE>] [--id <ID>] [--version <VERSION>] [--name <NAME>] [--no-worlds] [-n | --dry-run] [-h | --help]
 ```
 
 ## DESCRIPTION
 
-The commands of the command group `pkg` create and migrate packages ([lip-package(7)]). None of them is a workspace operation.
+The commands of the command group `pkg` create, migrate and export packages ([lip-package(7)]). None of them is a workspace operation.
 
 ### `lip pkg init`
 
@@ -25,10 +26,63 @@ When `lip.toml` exists, the command fails and writes nothing.
 
 `lip pkg migrate` migrates the current working directory as [lip-compatibility(7), "lip pkg migrate"](lip-compatibility.md#lip-pkg-migrate) defines.
 
+### `lip pkg export`
+
+`lip pkg export` writes the **modpack archive** of the workspace, the current working directory ([lip-workspace(7)]): a ZIP archive that is a package whose package file is that of a modpack ([lip-package(7), "Resolution"](lip-package.md#resolution)). It holds the content of the workspace that no package of a remote repository installed, and names each package of a remote repository that the workspace needs by its exact version, so that `lip install <FILE>` in another workspace sets it up as a pack ([lip-install(1), "Setting up"](lip-install.md#setting-up)) with the same game, loader and packages, and writes that content. It holds no file of the game.
+
+`<FILE>` is the path of the archive; by default, `<name>-<version>.zip` in the current working directory, `<name>` being the last segment of the package id and `<version>` the version of the package file. The command creates no file but `<FILE>` (writing it through a temporary file beside it, which it does not leave behind), reads the workspace without taking the workspace lock ([lip-workspace(7), "Workspace lock"](lip-workspace.md#workspace-lock)), and fails, writing nothing, when:
+
+- `<FILE>` exists;
+- `.lip/journal` exists;
+- the workspace has no state file ([state.json(5)]), its side is not `"server"`, or no installed package is a package of the server source ([lip-package(7), "The server"](lip-package.md#the-server));
+- `--id` is not a [Go module path], or `--version` is not a version; or
+- two worlds have the same file name ("What is shared"), or a file to be written to the archive has `\` in its path.
+
+#### What is shared
+
+In this section, an installed package is a **remote package** when its source is a remote repository, and a **bundled package** otherwise, its source being a local path or a URL; a remote package **owns** a file when the state file lists it in its `files`. Paths are relative to the workspace.
+
+- The **pinned packages** are the remote packages that are explicitly installed, that are a package of the server source or of the loader source (`github.com/LiteLDev/LeviLamina`), or that satisfy a dependency of a bundled package.
+- A **pack** is a directory `behavior_packs/<d>/` or `resource_packs/<d>/` that has a file `manifest.json` that is a pack ([lip-workspace(7), "Bedrock content"](lip-workspace.md#bedrock-content)), and below which no remote package owns a file. Of several such directories of one pack id, only the first is a pack: those of `behavior_packs` before those of `resource_packs`, each in ordinal order of `<d>`.
+- A **world** is, unless `--no-worlds` is given, a directory `worlds/<d>/` that has a file `level.dat`. Its **file name** is `<d>` with each `*`, `?` and `[` replaced by `_`.
+- A **mod directory** is a directory `mods/<m>/`. It is **bundled** when no remote package owns a file below it.
+- The **configuration files** of a mod directory `mods/<m>/` are those that [lip-tui(1), "Configuration"](lip-tui.md#configuration) names for a mod: the files below `mods/<m>/config/` whose names end with `.json` or `.toml`, and the files `mods/<m>/config.json` and `mods/<m>/config.toml`.
+- The **bundled files** are the files below each bundled mod directory, and the files that exist and that a bundled package owns; of these, none is a configuration file, below a pack or a world, or below `.lip`.
+
+#### The archive
+
+| Path | Content |
+|---|---|
+| `lip.toml` | The package file below. |
+| `content/packs/<pack id>.mcpack` | For each pack: a ZIP archive with every file below it, at its path relative to it. |
+| `content/worlds/<file name>.mcworld` | For each world: a ZIP archive with every file below it, at its path relative to it. |
+| `files/<path>` | Each bundled file `<path>`. |
+| `config/mods/<m>/<path>` | Each configuration file `mods/<m>/<path>`. |
+
+The package file, after its templates are rendered ([lip.toml(5), "Templates"](lip.toml.md#templates)), has exactly these members:
+
+- `format`: `4`.
+- `id`: `--id`; by default, `modpack.local/<w>`, `<w>` being the name of the workspace directory in lowercase with each run of characters other than `a`–`z` and `0`–`9` replaced by `-` and without leading and trailing `-`, or `modpack` when that is empty.
+- `version`: `--version`; by default, `1.0.0`.
+- `info.name`: `--name`; by default, the name of the workspace directory.
+- `variants`: `""` with one entry:
+  - `side`: `"server"`; `platform`: the platform of the environment ([lip(1), "Environment"](lip.md#environment)).
+  - `deps`: `"@modpack" = "*"`, and, for each pinned package, its identity ([lip-package(7), "Resolution"](lip-package.md#resolution)) with its version, without build metadata, as the range.
+  - `assets`, when it would not be empty: for each pack, in ordinal order of pack id, `{ type = "mcpack", src = "content/packs/<pack id>.mcpack" }`; for each world, in ordinal order of file name, `{ type = "mcworld", src = "content/worlds/<file name>.mcworld" }`; and, when there are bundled files or configuration files, `{ type = "self", place = [...] }`, whose `place` has `{ src = "files/", dest = "" }` when there are bundled files, and then `{ src = "config/mods/", dest = "mods/" }` when there are configuration files.
+  - `preserve`, when there are configuration files: for each of them, in ordinal order, a glob that matches its path alone.
+
+Installing the modpack writes the configuration files of the mods it depends on over their files, as a package that depends on another overrides its files ([lip-workspace(7), "Installing and uninstalling"](lip-workspace.md#installing-and-uninstalling)), and keeps those that exist where it installs, by `preserve`.
+
+#### Messages
+
+The messages name each pinned package with its version, each pack, each world and each bundled mod directory, and each other bundled file and each configuration file. With `-n` or `--dry-run`, the command writes these messages and no file.
+
 ## SEE ALSO
 
-[lip(1)](lip.md), [lip.toml(5)], [lip-package(7)], [lip-compatibility(7)](lip-compatibility.md)
+[lip(1)](lip.md), [lip-install(1)](lip-install.md), [lip.toml(5)], [state.json(5)], [lip-package(7)], [lip-workspace(7)], [lip-compatibility(7)](lip-compatibility.md)
 
 [lip.toml(5)]: lip.toml.md
+[state.json(5)]: state.json.md
 [lip-package(7)]: lip-package.md
+[lip-workspace(7)]: lip-workspace.md
 [Go module path]: https://pkg.go.dev/golang.org/x/mod/module#CheckPath

@@ -151,6 +151,8 @@ public static class LipApp {
             .WithDescription("Creates a lip.toml for a new package");
         pkg.AddCommand<PkgMigrateCommand>("migrate")
             .WithDescription("Migrates the tooth.json in the current directory to lip.toml");
+        pkg.AddCommand<PkgExportCommand>("export")
+            .WithDescription("Exports the workspace as a modpack");
       });
 
       config.AddCommand<SetupCommand>("setup")

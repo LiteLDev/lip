@@ -122,11 +122,24 @@ public static class AssetTypeExtensions {
   };
 }
 
-/// An asset of an entry (lip.schema.toml, the items of "assets").
+/// An asset of an entry (lip.schema.toml, the items of "assets"). Src is the path of the file of
+/// the archive of the package that an embedded asset is (protocol/lip.toml.md, "Keys"), or null;
+/// an embedded asset has no Urls.
 public record EntryAsset(
     AssetType Type,
     IReadOnlyList<string> Urls,
-    IReadOnlyList<EntryPlacement> Placements);
+    IReadOnlyList<EntryPlacement> Placements,
+    string? Src = null) {
+  /// The name of the file the asset is, for messages and for the world name of an "mcworld"
+  /// asset (protocol/lip-workspace.md, "Bedrock content"): the first URL, or the src.
+  public string Origin => Src ?? (Urls.Count > 0 ? Urls[0] : "");
+
+  /// Where the asset comes from, for messages: its URLs, or its file in the archive of the
+  /// package.
+  public string DescribeOrigin() => Src is { } src
+      ? $"embedded in the package as '{src}'"
+      : $"from {string.Join(" or ", Urls)}";
+}
 
 public enum PlacementForm {
   File,

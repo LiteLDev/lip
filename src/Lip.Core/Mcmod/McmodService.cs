@@ -1273,7 +1273,7 @@ public partial class McmodService(
     List<AssetHandle> assets = [.. changeSet.Changes
         .OfType<InstallChange>()
         .SelectMany(change => change.Candidate.Assets)
-        .Where(asset => asset.Type != AssetType.Self)];
+        .Where(asset => asset.Downloaded)];
     if (assets.Count < 2) {
       return;
     }

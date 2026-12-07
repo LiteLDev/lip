@@ -323,6 +323,10 @@ public sealed class AssetDraft {
   public List<string> Urls { get; set; } = [];
   public List<PlaceDraft> Place { get; set; } = [];
 
+  /// The src of an embedded asset (protocol/lip.toml.md, "Keys"): the file of the archive of the
+  /// package that the asset is; null when the asset has none.
+  public string? Src { get; set; }
+
   /// The asset as it was read; null for a new one.
   public JsonObject? Source { get; set; }
 
@@ -334,6 +338,7 @@ public sealed class AssetDraft {
     AssetDraft asset = new() {
       Type = PackageDraft.String(obj, "type", $"{path}.type"),
       Urls = PackageDraft.Strings(obj, "urls", $"{path}.urls"),
+      Src = obj.ContainsKey("src") ? PackageDraft.String(obj, "src", $"{path}.src") : null,
       Source = obj,
     };
     if (obj.ContainsKey("place")) {
@@ -363,6 +368,12 @@ public sealed class AssetDraft {
     // urls is ignored for "self", but kept when it is there.
     if (Type != "self" || result.ContainsKey("urls")) {
       PackageDraft.SetList(result, "urls", Urls);
+    }
+
+    if (Src is { Length: > 0 }) {
+      result["src"] = Src;
+    } else {
+      result.Remove("src");
     }
 
     JsonArray place = [];
