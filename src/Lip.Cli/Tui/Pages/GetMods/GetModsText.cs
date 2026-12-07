@@ -54,6 +54,7 @@ public static class GetModsText {
 
   public static string Section(FilterSection section) => section switch {
     FilterSection.Source => ModDetailsText.Source,
+    FilterSection.Category => ModDetailsText.Category,
     FilterSection.GameVersion => L.T("Game version", "游戏版本", "遊戲版本"),
     FilterSection.Tags => ModDetailsText.Tags,
     FilterSection.License => ModDetailsText.License,
@@ -67,6 +68,14 @@ public static class GetModsText {
     FilterState.Included => L.T("Included", "包含", "包含"),
     FilterState.Excluded => L.T("Excluded", "排除", "排除"),
     _ => L.T("Any", "不限", "不限"),
+  };
+
+  /// The name of a category of the catalogue, by its id, as levimc.org/mods names it; other
+  /// when lip knows no such category.
+  public static string Category(string id, string other) => id switch {
+    "mod" => L.T("Mods", "模组", "模組"),
+    "modpack" => L.T("Modpacks", "整合包", "整合包"),
+    _ => other,
   };
 
   /// The name of a license family of the catalogue, by its id; other when lip knows no such

@@ -20,6 +20,10 @@ public static class ModDetailsText {
   public static string Latest => L.T("Latest", "最新版本", "最新版本");
   public static string Platform => L.T("Platform", "平台", "平台");
   public static string Game => L.T("Game", "游戏", "遊戲");
+  public static string Category => L.T("Category", "类别", "類別");
+
+  /// The category of a modpack (CatalogMod.Modpack), as the details of a mod say it.
+  public static string Modpack => L.T("Modpack", "整合包", "整合包");
   public static string Tags => L.T("Tags", "标签", "標籤");
   public static string License => L.T("License", "许可证", "授權條款");
   public static string Depends => L.T("Depends", "依赖", "相依");

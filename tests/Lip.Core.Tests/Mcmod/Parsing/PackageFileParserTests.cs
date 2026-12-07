@@ -606,6 +606,44 @@ public class PackageFileParserTests {
     AssertInvalid(document, $"$.variants[\"\"][0].deps[\"{key}\"]");
   }
 
+  [Fact]
+  public void Parse_ModpackVirtualDependency_MarksTheEntryAndIsNoDependency() {
+    // Arrange
+    JsonObject document = WithMembers(
+        """ "deps": { "@modpack": "*", "example.com/a": "^1.0.0" } """);
+
+    // Act
+    PackageEntry entry = ParseEntry(document);
+
+    // Assert
+    Assert.True(entry.Modpack);
+    Assert.Equal("example.com/a", Assert.Single(entry.Dependencies).Source.Target);
+  }
+
+  [Fact]
+  public void Parse_WithoutModpack_IsNoModpack() {
+    // Act
+    PackageEntry entry = ParseEntry(WithMembers(""" "deps": { "example.com/a": "*" } """));
+
+    // Assert
+    Assert.False(entry.Modpack);
+  }
+
+  [Theory]
+  [InlineData("@modpack", "^1.0.0")]
+  [InlineData("@modpack", "1.0.0")]
+  [InlineData("@modpack", "")]
+  [InlineData("@Modpack", "*")]
+  [InlineData("@foo", "*")]
+  [InlineData("@", "*")]
+  public void Parse_InvalidVirtualDependency_Throws(string key, string range) {
+    // Arrange
+    JsonObject document = WithMembers($$""" "deps": { "{{key}}": "{{range}}" } """);
+
+    // Act & Assert
+    AssertInvalid(document, $"$.variants[\"\"][0].deps[\"{key}\"]");
+  }
+
   [Theory]
   [InlineData("*", "0.0.1", true)]
   [InlineData("1.2.3", "1.2.3", true)]

@@ -112,8 +112,8 @@ public partial class McmodService(
     Workspace workspace = await OpenWorkspace(options);
     List<(string Argument, PackageRequest Request)> requests = ParseRequests(packages);
 
-    // Arguments that name the server, name the loader, or are packs (directly depending on the
-    // server source) make the install a setup (protocol/lip-install.md, "Setting up").
+    // Arguments that name the server, name the loader, or are packs (modpacks, which depend on
+    // the server source) make the install a setup (protocol/lip-install.md, "Setting up").
     List<(string Argument, PackageRequest Request)> others = [
       .. requests.Where(r => !GameSetup.NamesServer(r.Request.Ref)
           && !GameSetup.NamesLoader(r.Request.Ref)),
@@ -129,14 +129,8 @@ public partial class McmodService(
     List<(string Argument, Candidate Candidate, PackageDependency ServerDep,
         PackageDependency? LoaderDep)> packs = [];
     foreach ((string argument, PackageRequest request) in others) {
-      // A package of CurseForge depends on the server for the games its file is for, which
-      // makes it no pack: installing it does not change the game.
-      if (CurseForge.IsCurseForge(request.Ref)) {
-        continue;
-      }
-
       Candidate candidate = await FirstCandidate(workspace, argument, request);
-      if (GameSetup.ServerDependency(candidate) is { } serverDep) {
+      if (GameSetup.PackDependency(candidate) is { } serverDep) {
         packs.Add((argument, candidate, serverDep, GameSetup.LoaderDependency(candidate)));
       }
     }
@@ -353,7 +347,7 @@ public partial class McmodService(
     List<(string Argument, Candidate Candidate, PackageDependency ServerDep,
         PackageDependency? LoaderDep)> packs = [];
     for (int i = 0; i < candidates.Count; i++) {
-      if (GameSetup.ServerDependency(candidates[i]) is { } serverDep) {
+      if (GameSetup.PackDependency(candidates[i]) is { } serverDep) {
         PackageDependency? loaderDep = GameSetup.LoaderDependency(candidates[i]);
         if (GameSetup.PackNeedsSetup(workspace.Lock, serverDep, loaderDep)) {
           packs.Add((requests[i].Argument, candidates[i], serverDep, loaderDep));

@@ -35,12 +35,16 @@ public record PackageFile {
 /// written, which the state file records (protocol/state.json.md).
 ///
 /// Dependencies, PreserveFiles and RemoveFiles are its "deps", "preserve" and "purge".
+/// Dependencies holds no virtual dependency; Modpack is whether "deps" has "@modpack"
+/// (protocol/lip.toml.md).
 public record PackageEntry {
   public required McmodSide Side { get; init; }
 
   public required string Platform { get; init; }
 
   public IReadOnlyList<PackageDependency> Dependencies { get; init; } = [];
+
+  public bool Modpack { get; init; }
 
   public IReadOnlyList<EntryAsset> Assets { get; init; } = [];
 
@@ -72,6 +76,26 @@ public record PackageEntry {
 /// A dependency (protocol/lip-package.md, "Resolution"): the source of the key, and the range of
 /// the value.
 public record PackageDependency(Ref Source, VersionRange Range);
+
+/// The virtual dependencies of "deps" (protocol/lip.toml.md, "Keys").
+public static class VirtualDependency {
+  /// The key that marks the entry of a modpack.
+  public const string Modpack = "@modpack";
+
+  /// The only value of Modpack.
+  public const string ModpackRange = "*";
+
+  /// Whether a key of "deps" is a virtual dependency: it starts with "@".
+  public static bool Is(string key) => key.StartsWith('@');
+
+  /// Why a member of "deps" with a virtual key is not valid, or null when it is valid.
+  public static string? Problem(string key, string range) =>
+      key != Modpack
+          ? $"'{key}' is not a virtual dependency: the only one is '{Modpack}'"
+          : range != ModpackRange
+          ? $"the value of '{Modpack}' must be \"{ModpackRange}\", not '{range}'"
+          : null;
+}
 
 public enum AssetType {
   Self,

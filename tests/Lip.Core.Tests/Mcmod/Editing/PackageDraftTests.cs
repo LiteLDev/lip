@@ -299,6 +299,22 @@ public class PackageDraftTests {
     Assert.NotNull(PackageDraftChecks.Document(Written("format = 4")));
   }
 
+  [Fact]
+  public void Checks_VirtualDependencies() {
+    DependencyDraft modpack = new() { Package = "@modpack", Range = "*" };
+    Assert.Null(PackageDraftChecks.DependencyKey(modpack, [modpack]));
+    Assert.Null(PackageDraftChecks.DependencyRange(modpack));
+    Assert.Equal(
+        DraftProblemKind.NotModpackRange,
+        PackageDraftChecks.DependencyRange(new DependencyDraft { Package = "@modpack", Range = "^1" })?.Kind);
+    Assert.Equal(
+        DraftProblemKind.NotVirtualDependency,
+        PackageDraftChecks.DependencyKey(new DependencyDraft { Package = "@foo", Range = "*" }, [])?.Kind);
+    Assert.Equal(
+        DraftProblemKind.DuplicateDependency,
+        PackageDraftChecks.DependencyKey(modpack, [modpack, new DependencyDraft { Package = "@modpack" }])?.Kind);
+  }
+
   private static CatalogDetail Detail(params (string Version, string? Loader)[] versions) =>
       new("github.com/acme/alpha", null, null, null, null,
           [

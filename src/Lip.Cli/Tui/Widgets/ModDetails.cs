@@ -131,8 +131,8 @@ public sealed class ModDetails {
 
   /// The details of a mod as lines of at most width columns. A field without a value has no
   /// line: the downloads when there are none or they are not counted, the heat when there is
-  /// none (as for a project of CurseForge), the source of a mod of the catalogue, the license
-  /// of a project of CurseForge.
+  /// none (as for a project of CurseForge), the source of a mod of the catalogue, the category
+  /// of what is not a modpack, the license of a project of CurseForge.
   public static List<StyledLine> Lines(
       CatalogMod mod, CatalogDetail? detail, bool failed, int width, bool spaced = true) {
     width = Math.Max(8, width);
@@ -164,6 +164,8 @@ public sealed class ModDetails {
         ModDetailsText.Game,
         string.Join(", ", mod.GameVersions.Take(3)) + (mod.GameVersions.Count > 3 ? ", …" : ""),
         default),
+      // Only a modpack says its category: most mods are none.
+      (ModDetailsText.Category, mod.Modpack ? ModDetailsText.Modpack : "", Theme.Tag),
       (ModDetailsText.Tags, string.Join(", ", tags), Theme.Tag),
       // A project of CurseForge has no license that the Marketplace knows of.
       (

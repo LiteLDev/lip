@@ -199,6 +199,7 @@ public static partial class PackageFileParser {
       throw Invalid($"{path}.assets", "has more than one asset of type \"mcmod\"");
     }
 
+    Deps? deps = ReadOptional(element, "deps", path, ReadDependencies);
     return new PackageEntry {
       Side = ReadRequired(element, "side", path, ReadSide),
       Platform = ReadRequired(element, "platform", path, (e, p) => {
@@ -207,7 +208,8 @@ public static partial class PackageFileParser {
             ? platform
             : throw Invalid(p, $"'{platform}' is not a runtime identifier");
       }),
-      Dependencies = ReadOptional(element, "deps", path, ReadDependencies) ?? [],
+      Dependencies = deps?.Dependencies ?? [],
+      Modpack = deps?.Modpack ?? false,
       Assets = assets,
       PreserveFiles = ReadOptional(element, "preserve", path, ArrayOf(ReadGlob)) ?? [],
       RemoveFiles = ReadOptional(element, "purge", path, ArrayOf(ReadGlob)) ?? [],
@@ -234,12 +236,26 @@ public static partial class PackageFileParser {
           ? side
           : throw Invalid(path, "must be \"server\" or \"client\"");
 
-  private static List<PackageDependency> ReadDependencies(JsonElement element, string path) {
+  /// The dependencies of "deps", and whether it has the virtual dependency "@modpack".
+  private sealed record Deps(List<PackageDependency> Dependencies, bool Modpack);
+
+  private static Deps ReadDependencies(JsonElement element, string path) {
     RequireObject(element, path);
 
     List<PackageDependency> dependencies = [];
+    bool modpack = false;
     foreach (JsonProperty property in element.EnumerateObject()) {
       string memberPath = $"{path}[\"{property.Name}\"]";
+      if (VirtualDependency.Is(property.Name)) {
+        string value = ReadString(property.Value, memberPath);
+        if (VirtualDependency.Problem(property.Name, value) is { } problem) {
+          throw Invalid(memberPath, problem);
+        }
+
+        modpack = true;
+        continue;
+      }
+
       if (!Ref.TryParse(property.Name, out Ref? source, out string? error)
           || source.Kind != RefKind.Spec || source.GitRef is not null) {
         throw Invalid(memberPath, $"'{property.Name}' is not <package id> or "
@@ -258,7 +274,7 @@ public static partial class PackageFileParser {
       dependencies.Add(new PackageDependency(source, range));
     }
 
-    return dependencies;
+    return new Deps(dependencies, modpack);
   }
 
   private static EntryAsset ReadAsset(JsonElement element, string path) {

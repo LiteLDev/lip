@@ -732,7 +732,7 @@ public class McmodServiceSetupTests {
     _ws.AddTag(pack, "1.0.0", new() {
       ["lip.toml"] = WorkspaceHarness.LipToml(
           pack, "1.0.0",
-          $$""" "deps": { "{{Bds}}": "1.21.0", "{{LeviLamina}}": "^2.0.0", "{{Mod}}": "^1.0.0" }, """
+          $$""" "deps": { "@modpack": "*", "{{Bds}}": "1.21.0", "{{LeviLamina}}": "^2.0.0", "{{Mod}}": "^1.0.0" }, """
               + WorkspaceHarness.SelfAsset("server.properties", "server.properties")),
       ["server.properties"] = "server-name=My Modpack Server",
     });
@@ -761,7 +761,7 @@ public class McmodServiceSetupTests {
     _ws.AddTag(pack, "1.0.0", new() {
       ["lip.toml"] = WorkspaceHarness.LipToml(
           pack, "1.0.0",
-          $$""" "deps": { "{{Bds}}": "1.21.0" }, """
+          $$""" "deps": { "@modpack": "*", "{{Bds}}": "1.21.0" }, """
               + WorkspaceHarness.SelfAsset("server.properties", "server.properties")),
       ["server.properties"] = "server-name=Vanilla Pack",
     });
@@ -783,7 +783,7 @@ public class McmodServiceSetupTests {
     _ws.AddTag(pack, "1.0.0", new() {
       ["lip.toml"] = WorkspaceHarness.LipToml(
           pack, "1.0.0",
-          $$""" "deps": { "{{Bds}}#linux": "1.21.0" }"""),
+          $$""" "deps": { "@modpack": "*", "{{Bds}}#linux": "1.21.0" }"""),
     });
 
     // Act
@@ -803,7 +803,7 @@ public class McmodServiceSetupTests {
     _ws.AddTag(pack, "1.0.0", new() {
       ["lip.toml"] = WorkspaceHarness.LipToml(
           pack, "1.0.0",
-          $$""" "deps": { "{{Bds}}": "1.21.0", "{{LeviLamina}}": "^2.0.0" }"""),
+          $$""" "deps": { "@modpack": "*", "{{Bds}}": "1.21.0", "{{LeviLamina}}": "^2.0.0" }"""),
     });
 
     // Act
@@ -823,7 +823,7 @@ public class McmodServiceSetupTests {
     _ws.AddTag(pack, "1.0.0", new() {
       ["lip.toml"] = WorkspaceHarness.LipToml(
           pack, "1.0.0",
-          $$""" "deps": { "{{Bds}}#linux": "1.21.0", "{{LeviLamina}}": "^2.0.0" }"""),
+          $$""" "deps": { "@modpack": "*", "{{Bds}}#linux": "1.21.0", "{{LeviLamina}}": "^2.0.0" }"""),
     });
 
     // Act & Assert
@@ -839,17 +839,64 @@ public class McmodServiceSetupTests {
     const string pack2 = "example.com/pack2";
     _ws.AddTag(pack1, "1.0.0", new() {
       ["lip.toml"] = WorkspaceHarness.LipToml(
-          pack1, "1.0.0", $$""" "deps": { "{{Bds}}": "1.21.0" }"""),
+          pack1, "1.0.0", $$""" "deps": { "@modpack": "*", "{{Bds}}": "1.21.0" }"""),
     });
     _ws.AddTag(pack2, "1.0.0", new() {
       ["lip.toml"] = WorkspaceHarness.LipToml(
-          pack2, "1.0.0", $$""" "deps": { "{{Bds}}": "1.21.0" }"""),
+          pack2, "1.0.0", $$""" "deps": { "@modpack": "*", "{{Bds}}": "1.21.0" }"""),
     });
 
     // Act & Assert
     InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(
         () => _ws.Service.Install([pack1, pack2], _accept));
     Assert.Contains("both name the game", ex.Message);
+  }
+
+  [Fact]
+  public async Task Install_PackageDependingOnBdsWithoutModpack_IsNoPack() {
+    // Arrange: depends on the server source, but has no "@modpack"
+    const string mod = "example.com/server-mod";
+    _ws.AddTag(mod, "1.0.0", new() {
+      ["lip.toml"] = WorkspaceHarness.LipToml(
+          mod, "1.0.0", $$""" "deps": { "{{Bds}}": "1.21.0" }"""),
+    });
+
+    // Act & Assert: no setup; without a game, lip asks for lip setup
+    InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(
+        () => _ws.Service.Install([mod], _accept));
+    Assert.Contains("lip setup", ex.Message);
+    Assert.False(_ws.Exists("bedrock_server.exe"));
+  }
+
+  [Fact]
+  public async Task Install_PackageDependingOnANewerBdsWithoutModpack_KeepsTheGame() {
+    // Arrange: the workspace has 1.20.0; the package needs 1.21.0 but is no modpack
+    await _ws.Service.Setup(new SetupRequest(_old, GameBuild.Windows, Loader: false), _accept);
+    const string mod = "example.com/server-mod";
+    _ws.AddTag(mod, "1.0.0", new() {
+      ["lip.toml"] = WorkspaceHarness.LipToml(
+          mod, "1.0.0", $$""" "deps": { "{{Bds}}": "1.21.0" }"""),
+    });
+
+    // Act & Assert
+    await Assert.ThrowsAnyAsync<Exception>(() => _ws.Service.Install([mod], _accept));
+    Assert.Equal("1.20.0", (await Packages())[Bds].Version);
+  }
+
+  [Fact]
+  public async Task Install_ModpackWithoutBds_Fails() {
+    // Arrange
+    const string pack = "example.com/gameless-pack";
+    _ws.AddTag(pack, "1.0.0", new() {
+      ["lip.toml"] = WorkspaceHarness.LipToml(
+          pack, "1.0.0", $$""" "deps": { "@modpack": "*", "{{Mod}}": "^1.0.0" }"""),
+    });
+
+    // Act & Assert
+    InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(
+        () => _ws.Service.Install([pack], _accept));
+    Assert.Contains("@modpack", ex.Message);
+    Assert.False(_ws.Exists("bedrock_server.exe"));
   }
 
   #endregion
@@ -861,7 +908,7 @@ public class McmodServiceSetupTests {
   private void AddPack(string id, string version, string game, string? loader) =>
       _ws.AddTag(id, version, new() {
         ["lip.toml"] = WorkspaceHarness.LipToml(id, version,
-            $$""" "deps": { "{{Bds}}": "{{game}}" """
+            $$""" "deps": { "@modpack": "*", "{{Bds}}": "{{game}}" """
             + (loader is null ? "" : $$""", "{{LeviLamina}}": "{{loader}}" """) + "}"),
       });
 

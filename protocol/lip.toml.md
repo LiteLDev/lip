@@ -42,11 +42,13 @@ An entry:
 |---|---|---|
 | `side` | required | A string: a side. |
 | `platform` | required | A string: a platform. |
-| `deps` | optional | A table of strings. Each key is `<package id>` or `<package id>#<variant>`, the variant other than `""`, and each value is a range. |
+| `deps` | optional | A table of strings. Each key is `<package id>` or `<package id>#<variant>`, the variant other than `""`, and each value is a range; or the key is a virtual dependency. |
 | `assets` | optional | An array of assets. At most one has the `type` `"mcmod"`; any number have the `type` `"mcpack"`, `"mcaddon"` or `"mcworld"`. |
 | `preserve` | optional | An array of globs. |
 | `purge` | optional | An array of globs. |
 | `hooks` | optional | A table with the optional keys `pre_install`, `post_install`, `pre_uninstall` and `post_uninstall`, each an array of strings. |
+
+A key of `deps` that starts with `@` is a **virtual dependency**. The only virtual dependency is `@modpack`, whose value is `"*"`: the entry is that of a modpack ([lip-package(7), "Resolution"](lip-package.md#resolution)). Any other key that starts with `@`, and `@modpack` with any other value, is not valid.
 
 No two entries of the same variant have the same `side` and the same `platform`.
 

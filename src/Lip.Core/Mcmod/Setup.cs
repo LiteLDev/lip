@@ -77,6 +77,20 @@ public static class GameSetup {
       source.Kind == RefKind.Spec && IsLoaderRepository(source.Target) && source.Variant == ""
       && source.GitRef is null or { Kind: GitRefKind.Version };
 
+  /// The dependency on the server source of a modpack, which makes it a pack
+  /// (protocol/lip-install.md, "Setting up"); null for a package that is no modpack. A modpack
+  /// without one fails: it names no game.
+  public static PackageDependency? PackDependency(Candidate candidate) {
+    if (!candidate.Package.Entry.Modpack) {
+      return null;
+    }
+
+    return ServerDependency(candidate) ?? throw new InvalidOperationException(
+        $"{PackageDisplay.NameAndVersion(candidate)} is a modpack ('{VirtualDependency.Modpack}')"
+        + $" but does not depend on {BedrockServer.Repository}: a modpack names the game it is"
+        + " for.");
+  }
+
   /// The dependency of a package on the server source, or null when it has none
   /// (protocol/lip-install.md, "Setting up").
   public static PackageDependency? ServerDependency(Candidate candidate) =>

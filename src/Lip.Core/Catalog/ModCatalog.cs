@@ -39,6 +39,11 @@ public sealed record CatalogMod(
   /// of CurseForge.
   public long Heat { get; init; }
 
+  /// Whether the latest version of the mod is a modpack: whether an entry of it depends on the
+  /// virtual dependency @modpack (protocol/lip.toml.md, "Keys"), as index.json says with
+  /// "modpack": true; false for a project of CurseForge.
+  public bool Modpack { get; init; }
+
   /// Whether the latest version of the mod has an entry for the side.
   public bool RunsOn(string side) => Sides.Contains(side, StringComparer.OrdinalIgnoreCase);
 }
@@ -253,7 +258,7 @@ public sealed class ModCatalogClient(
             Strings(mod, "side"),
             Strings(mod, "platform"),
             Strings(mod, "gameVersions"),
-            StringMap(mod, "deps"),
+            Dependencies(mod),
             Number(mod, "stars"),
             Time(mod, "updated"),
             Time(mod, "created"),
@@ -261,6 +266,9 @@ public sealed class ModCatalogClient(
             String(mod, "url") ?? "",
             String(mod, "license")) {
           Downloads = Count(mod, "downloads"),
+          Modpack = (mod.TryGetProperty("modpack", out JsonElement modpack)
+                  && modpack.ValueKind == JsonValueKind.True)
+              || StringMap(mod, "deps").ContainsKey(VirtualDependency.Modpack),
         });
       }
     }
@@ -352,7 +360,7 @@ public sealed class ModCatalogClient(
         if (entry.ValueKind == JsonValueKind.Object) {
           builds.Add(new CatalogBuild(
               variant.Name, String(entry, "side") ?? "", String(entry, "platform") ?? "",
-              StringMap(entry, "deps")));
+              Dependencies(entry)));
         }
       }
     }
@@ -440,6 +448,17 @@ public sealed class ModCatalogClient(
     }
 
     return values;
+  }
+
+  /// The "deps" of a mod or an entry without its virtual dependencies, which name no package
+  /// (protocol/lip.toml.md, "Keys").
+  private static Dictionary<string, string> Dependencies(JsonElement element) {
+    Dictionary<string, string> deps = StringMap(element, "deps");
+    foreach (string key in deps.Keys.Where(VirtualDependency.Is).ToList()) {
+      deps.Remove(key);
+    }
+
+    return deps;
   }
 
   private static Dictionary<string, string> StringMap(JsonElement element, string name) {
@@ -682,6 +701,9 @@ public sealed record CatalogFilter(
   /// The ids of the packages that the latest version of a mod must not depend on.
   public IReadOnlyCollection<string> ExcludeDependencies { get; init; } = [];
 
+  /// The categories (CatalogQuery.Category) a mod must be of one of, when any.
+  public IReadOnlyCollection<string> Categories { get; init; } = [];
+
   public static CatalogFilter For(string? side) => new(side, [], [], []);
 
   public bool Matches(CatalogMod mod) {
@@ -690,6 +712,10 @@ public sealed record CatalogFilter(
     }
 
     if (GameVersions.Count > 0 && !mod.GameVersions.Any(GameVersions.Contains)) {
+      return false;
+    }
+
+    if (Categories.Count > 0 && !Categories.Contains(CatalogQuery.Category(mod))) {
       return false;
     }
 
@@ -789,6 +815,16 @@ public static class CatalogQuery {
   public static string Label(string tag) =>
       _featured.TryGetValue(tag, out FeaturedTag? group) ? group.Label : tag;
 
+  /// The categories of levimc.org/mods, in its order, with their labels: mod, and modpack
+  /// (CatalogMod.Modpack).
+  public static IReadOnlyList<(string Id, string Label)> Categories { get; } = [
+    ("mod", "Mods"),
+    ("modpack", "Modpacks"),
+  ];
+
+  /// The id of the category of a mod (Categories).
+  public static string Category(CatalogMod mod) => mod.Modpack ? "modpack" : "mod";
+
   /// The license families of levimc.org/mods, in its order, with their labels.
   public static IReadOnlyList<(string Id, string Label)> LicenseFamilies { get; } = [
     ("permissive", "Permissive"),
@@ -841,6 +877,17 @@ public static class CatalogQuery {
 
   /// Whether a tag, as DisplayTags gives it, is a featured tag.
   public static bool IsFeatured(string tag) => _featured.ContainsKey(tag);
+
+  /// The label of a category, by its id; the id for what is none.
+  public static string CategoryLabel(string category) {
+    foreach ((string id, string label) in Categories) {
+      if (id == category) {
+        return label;
+      }
+    }
+
+    return category;
+  }
 
   /// The label of a license family, by its id; the id for what is none.
   public static string LicenseFamilyLabel(string family) {

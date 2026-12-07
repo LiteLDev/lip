@@ -58,8 +58,10 @@ type = "string"
 not = { enum = ["server", "client"] }
 
 [properties.variants.additionalProperties.items.properties.deps]
-description = 'Maps "<id>" or "<id>#<variant>" to a version range.'
+description = 'Maps "<id>" or "<id>#<variant>" to a version range. The virtual dependency "@modpack", whose value is "*", marks a modpack; no other key starts with "@".'
 type = "object"
+propertyNames = { anyOf = [{ not = { pattern = "^@" } }, { const = "@modpack" }] }
+properties."@modpack" = { const = "*" }
 additionalProperties = { type = "string" }
 
 [properties.variants.additionalProperties.items.properties.assets]

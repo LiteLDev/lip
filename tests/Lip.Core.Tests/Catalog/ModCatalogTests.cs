@@ -18,7 +18,7 @@ public class ModCatalogTests {
             "tags": ["type:mod", "platform:levilamina", "library", "economy"],
             "side": ["server", "client"], "platform": ["win-x64"],
             "gameVersions": ["1.26.60", "1.26.51"],
-            "deps": {"github.com/LiteLDev/LeviLamina": "26.60.*"},
+            "deps": {"@modpack": "*", "github.com/LiteLDev/LeviLamina": "26.60.*"},
             "stars": 12, "downloads": 55912,
             "updated": "2026-11-03T13:14:02Z", "created": "2023-12-29T13:10:56Z",
             "license": "MIT",
@@ -37,7 +37,7 @@ public class ModCatalogTests {
           {
             "id": "github.com/LiteLDev/Arke", "name": "Arke", "owner": "LiteLDev",
             "description": "Shader packs", "tags": ["shader"], "side": ["client"],
-            "platform": ["win-x64"], "stars": 63, "downloads": 0,
+            "platform": ["win-x64"], "stars": 63, "downloads": 0, "modpack": true,
             "updated": "2026-11-08T03:02:57Z", "created": "2026-11-07T05:55:46Z"
           },
           {"id": "github.com/LiteLDev/Arke", "name": "Duplicate"},
@@ -66,6 +66,10 @@ public class ModCatalogTests {
     Assert.Equal("github.com/LiteLDev/LegacyMoney", money.Id);
     Assert.Equal(["server", "client"], money.Sides);
     Assert.Equal("26.60.*", money.Dependencies["github.com/LiteLDev/LeviLamina"]);
+    // A virtual dependency names no package.
+    Assert.DoesNotContain("@modpack", money.Dependencies.Keys);
+    // A modpack, by "modpack": true or by "@modpack" in its "deps".
+    Assert.Equal([true, false, true], index.Mods.Select(mod => mod.Modpack));
     Assert.Equal(12, money.Stars);
     // The downloads are a count, or unknown when the file leaves them out: not none.
     Assert.Equal(55912, money.Downloads);
@@ -235,6 +239,27 @@ public class ModCatalogTests {
         CatalogSort.Relevance);
 
     Assert.Equal(expected, string.Join(',', mods.Select(mod => mod.Name)));
+  }
+
+  [Theory]
+  // Of one of the categories; of any when none is chosen.
+  [InlineData("", "LegacyMoney,PLand,Arke")]
+  [InlineData("mod", "PLand")]
+  [InlineData("modpack", "LegacyMoney,Arke")]
+  [InlineData("mod,modpack", "LegacyMoney,PLand,Arke")]
+  public async Task Select_Categories_Filter(string categories, string expected) {
+    CatalogIndex index = await ReadIndex();
+
+    IReadOnlyList<CatalogMod> mods = CatalogQuery.Select(
+        index, "",
+        new CatalogFilter(null, [], [], []) {
+          Categories = categories.Split(',', StringSplitOptions.RemoveEmptyEntries),
+        },
+        CatalogSort.Relevance);
+
+    Assert.Equal(expected, string.Join(',', mods.Select(mod => mod.Name)));
+    Assert.Equal(
+        ["mod", "modpack"], CatalogQuery.Categories.Select(category => category.Id));
   }
 
   [Theory]

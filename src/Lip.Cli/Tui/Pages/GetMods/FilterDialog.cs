@@ -147,6 +147,7 @@ public sealed class FilterDialog : Dialog {
       _ => "[ ] ",
     };
     string label = value.Section switch {
+      FilterSection.Category => GetModsText.Category(value.Key, value.Label),
       FilterSection.License => GetModsText.LicenseFamily(value.Key, value.Label),
       FilterSection.Tags => ModDetailsText.Tag(value.Key, value.Label),
       _ => value.Label,
