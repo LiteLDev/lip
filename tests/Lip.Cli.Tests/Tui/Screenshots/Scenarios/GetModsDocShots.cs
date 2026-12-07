@@ -11,7 +11,7 @@ namespace Lip.Cli.Tests.Tui.Screenshots.Scenarios;
 /// The Marketplace page, for content/lip/pages/interface/get_mods.md of liteldev.github.io:
 /// every state of it that GetModsShots does not show.
 public sealed class GetModsDocShots(ShotRun run) {
-  private const string ChatBridge = "github.com/steve-builds/ChatBridge";
+  private const string ChatBridge = "github.com/steve-example-builds/ChatBridge";
 
   private static readonly string[] _bridges = [
     "discord", "telegram", "matrix", "slack", "irc", "kook", "qq", "feishu", "dingtalk",
@@ -37,7 +37,7 @@ public sealed class GetModsDocShots(ShotRun run) {
       JsonNode entry = index["mods"]![0]!.DeepClone();
       entry["id"] = ChatBridge;
       entry["name"] = "ChatBridge";
-      entry["owner"] = "steve-builds";
+      entry["owner"] = "steve-example-builds";
       entry["description"] = "Relays the chat of the server to other chat platforms";
       entry["tags"] = new JsonArray("type:mod", "utility", "chat");
       entry["stars"] = 203;
@@ -115,7 +115,7 @@ public sealed class GetModsDocShots(ShotRun run) {
             shot.T("When it was last updated.", "最近一次更新的时间。", "最近一次更新的時間。"),
             Side.Top),
         Note.Callout(
-            6, At.Text($"{GetModsText.Count(8)} · {GetModsText.Installed}"),
+            6, At.Text($"{GetModsText.Count(9)} · {GetModsText.Installed}"),
             shot.T(
                 "How many resources the list holds now, and what ✓ stands for.",
                 "列表中当前的资源数量，以及 ✓ 的含义。", "清單中目前的資源數量，以及 ✓ 的意義。"),
@@ -150,7 +150,7 @@ public sealed class GetModsDocShots(ShotRun run) {
     TuiHarness tui = shot.Tui;
     await tui.GoTo(PageId.GetMods);
     await tui.WaitFor("✓ LegacyScriptEngine");
-    await tui.WaitFor("LGPL-3.0");
+    await tui.WaitFor("GPL-3.0");
     await tui.WaitUntilGone(CommonText.Loading);
     await shot.Capture(
         "get-mods-08-wide",
@@ -188,7 +188,7 @@ public sealed class GetModsDocShots(ShotRun run) {
     await tui.WaitFor(GetModsText.NoMatch);
     await shot.Capture("get-mods-10-no-match", Note.Box(At.Text(GetModsText.NoMatch)));
     tui.Press(ConsoleKey.Backspace, 6);
-    await tui.WaitFor(GetModsText.Count(8));
+    await tui.WaitFor(GetModsText.Count(9));
 
     // ↓ goes to the order; ← and → change it.
     tui.Press(ConsoleKey.DownArrow);
@@ -234,7 +234,7 @@ public sealed class GetModsDocShots(ShotRun run) {
                 "The sections, each with the number of its values. Enter opens one.",
                 "各个分类及其选项数量。按 Enter 展开。", "各個分類及其選項數量。按 Enter 展開。")),
         Note.Callout(
-            3, At.Text(GetModsText.Count(8)),
+            3, At.Text(GetModsText.Count(9)),
             shot.T(
                 "The resources that the filters leave.", "筛选后剩下的资源数量。",
                 "篩選後剩下的資源數量。"),
@@ -273,14 +273,14 @@ public sealed class GetModsDocShots(ShotRun run) {
     // Clear filters, close the tags, and open the two sections below them.
     tui.Press(ConsoleKey.Home);
     tui.Press(ConsoleKey.Enter);
-    await tui.WaitFor(GetModsText.Count(8));
+    await tui.WaitFor(GetModsText.Count(9));
     tui.Press(ConsoleKey.DownArrow, 3);
     tui.Press(ConsoleKey.Enter);
     await tui.WaitUntilGone("[ ] ");
     tui.Press(ConsoleKey.DownArrow);
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor("[ ] ");
-    tui.Press(ConsoleKey.DownArrow, 3);
+    tui.Press(ConsoleKey.DownArrow, 5);
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor("[ ] LeviLamina");
     tui.Press(ConsoleKey.DownArrow, 2);
@@ -297,8 +297,8 @@ public sealed class GetModsDocShots(ShotRun run) {
         Note.Callout(
             2, At.Row("[+]"),
             shot.T(
-                "Only the mods that need LegacyRemoteCall.", "只显示依赖 LegacyRemoteCall 的模组。",
-                "只顯示相依於 LegacyRemoteCall 的模組。")),
+                "Only the mods that need iListenAttentively.",
+                "只显示依赖 iListenAttentively 的模组。", "只顯示相依於 iListenAttentively 的模組。")),
         Note.Callout(
             3, At.Text(GetModsText.Count(2)),
             shot.T("Two resources are left.", "还剩两个资源。", "還剩兩個資源。"), Side.Right));
@@ -437,7 +437,7 @@ public sealed class GetModsDocShots(ShotRun run) {
     using Shot shot = run.Start(world);
     TuiHarness tui = shot.Tui;
     await tui.GoTo(PageId.GetMods);
-    await tui.WaitFor("ChatBridge · steve-builds");
+    await tui.WaitFor("ChatBridge · steve-example-builds");
 
     // ChatBridge is not the most popular: the search finds it.
     tui.Press(ConsoleKey.UpArrow, 3);
@@ -497,25 +497,25 @@ public sealed class GetModsDocShots(ShotRun run) {
     TuiHarness tui = shot.Tui;
     await tui.GoTo(PageId.GetMods);
     await tui.WaitFor(Row(Mod(Catalogue.ScriptEngine)));
-    tui.Press(ConsoleKey.DownArrow, 3);
-    await tui.WaitFor("─ LegacyMoney ─");
+    tui.Press(ConsoleKey.DownArrow, 4);
+    await tui.WaitFor("─ PLand ─");
     await tui.WaitUntilGone(CommonText.Loading);
 
-    // A mod with one variant: no tabs.
+    // A mod that needs another: its default variant.
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor(GetModsText.Install);
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor(GetModsText.Custom);
     await shot.Capture(
         "get-mods-25-versions-simple",
-        Note.Focus(At.Panel("LegacyMoney")),
+        Note.Focus(At.Panel("PLand")),
         Note.Callout(
-            1, At.Row("0.23.0"),
+            1, At.Row("0.26.1"),
             shot.T(
                 "The newest version that fits is highlighted.", "默认高亮相配的最新版本。",
                 "預設反白相符的最新版本。")),
         Note.Callout(
-            2, At.Text(Catalogue.Money + "@0.23.0"),
+            2, At.Text(Catalogue.Land + "@0.26.1"),
             shot.T("What Enter installs.", "按 Enter 会安装的内容。", "按 Enter 會安裝的內容。")),
         Note.Keys("Enter"));
 
@@ -524,12 +524,12 @@ public sealed class GetModsDocShots(ShotRun run) {
     await tui.WaitFor($"[ {CommonText.Apply} ]");
     await shot.Capture(
         "get-mods-26-install-plan",
-        Note.Focus(At.Panel(GetModsText.InstallTitle(Catalogue.Money + "@0.23.0"))),
+        Note.Focus(At.Panel(GetModsText.InstallTitle(Catalogue.Land + "@0.26.1"))),
         Note.Callout(
-            1, At.Text("LegacyRemoteCall"),
+            1, At.Text("iListenAttentively"),
             shot.T(
-                "A mod that LegacyMoney needs: lip installs it too.",
-                "LegacyMoney 需要的模组：lip 会一并安装。", "LegacyMoney 需要的模組：lip 會一併安裝。")),
+                "A mod that PLand needs: lip installs it too.",
+                "PLand 需要的模组：lip 会一并安装。", "PLand 需要的模組：lip 會一併安裝。")),
         Note.Callout(
             2, At.Button(CommonText.Apply),
             shot.T("Installs both.", "安装这两个模组。", "安裝這兩個模組。"), Side.Bottom),
@@ -539,16 +539,16 @@ public sealed class GetModsDocShots(ShotRun run) {
     await tui.WaitFor("✓ " + CommonText.Done);
     await shot.Capture(
         "get-mods-27-install-result",
-        Note.Focus(At.Panel(GetModsText.InstallTitle(Catalogue.Money + "@0.23.0"))),
+        Note.Focus(At.Panel(GetModsText.InstallTitle(Catalogue.Land + "@0.26.1"))),
         Note.Keys("Enter"));
 
     tui.Press(ConsoleKey.Enter);
     await tui.WaitUntilGone("✓ " + CommonText.Done);
-    await tui.WaitFor("✓ " + Row(Mod(Catalogue.Money)));
+    await tui.WaitFor("✓ " + Row(Mod(Catalogue.Land)));
     await shot.Capture(
         "get-mods-28-installed",
-        Note.Box(At.Row("✓ " + Row(Mod(Catalogue.Money)))),
-        Note.Box(At.Row("✓ " + Row(Mod(Catalogue.RemoteCall)))));
+        Note.Box(At.Row("✓ " + Row(Mod(Catalogue.Land)))),
+        Note.Box(At.Row("✓ " + Row(Mod(Catalogue.Events)))));
   }
 
   private static string LastRow(TuiHarness tui) => tui.Screen.Split('\n')[^1];

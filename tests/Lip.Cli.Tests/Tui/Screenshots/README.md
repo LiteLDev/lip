@@ -118,7 +118,7 @@ capture fails when a frame holds the user name, the home or the temp directory o
 |---|---|
 | `Worlds.Empty(language)` | A folder without a server, `D:\servers\survival`. |
 | `Worlds.Server(language)` | The game 1.26.60 and LeviLamina 26.60.13, no mods. |
-| `Worlds.Survival(language)` | A server with five mods, `server.properties`, `allowlist.json`, `permissions.json`, mod configuration files, and two more workspaces in the list. `configurable: true` makes the Config page list the mods; without it lip can plan to uninstall them. |
+| `Worlds.Survival(language)` | A server with four mods and two dependencies, `server.properties`, `allowlist.json`, `permissions.json`, mod configuration files, and two more workspaces in the list. `configurable: true` makes the Config page list the mods; without it lip can plan to uninstall them. |
 | `new World(language, width, height, workspace)` | Your own: `Install`, `InstallServer`, `File`, `List`, `Configure`, and the properties `Fs`, `Archives`, `CatalogFile`, `GithubProbe`, `ServerSetup`, `SelfUpdate`, `DaemonStatus`, `ManagedServers`, `CreateClient`, `DescribeFailure`. |
 
 - The size is 100×28 unless you give another. Take fewer rows for a page that shows little
@@ -128,15 +128,21 @@ capture fails when a frame holds the user name, the home or the temp directory o
   tests are built from, which the build reads from its tag (`git describe --tags --abbrev=0`,
   for tags `vX.Y.Z`; `LipReleaseVersion` in `Lip.Cli.Tests.csproj`). So the pictures show the
   lip that they are made with, and follow each release without a change of the tests. A clone
-  without the tags (`git clone --depth 1`, the checkout of the CI) does not know it: fetch them
-  (`git fetch --tags`), or give the version with `-p:LipReleaseVersion=X.Y.Z`; without it the
-  scenarios fail and say so, and the other tests see `0.0.0`. An update offers
+  without the tags or the history of the releases does not know it: a shallow clone
+  (`git clone --depth 1`, the checkout of the CI) needs both (`git fetch --unshallow --tags`;
+  `git fetch --tags` alone does not reach the tagged commits), a full clone without the tags
+  needs them (`git fetch --tags`). Or give the version with `-p:LipReleaseVersion=X.Y.Z`;
+  without it the scenarios fail and say so, and the other tests see `0.0.0`. An update offers
   `World.NewerVersion`, the next minor release.
-- The mods of `Catalogue` are public mods of levimc.org with their real repositories, versions
-  and days of release, as they were on the day that the tests take to be today
-  (`TuiHarnessOptions.Today`); their descriptions, licenses and numbers are made up. They are
-  constants, so that each run makes the same pictures: refresh them, and that day, from the
-  releases now and then. Name only public repositories: a reader may open what a picture shows.
+- The mods of `Catalogue` are public mods of levimc.org with their real repositories, versions,
+  days of release, licenses, install folders and dependencies, as they were on the day that the
+  tests take to be today (`TuiHarnessOptions.Today`); their descriptions and numbers are made
+  up. They are constants, so that each run makes the same pictures: refresh them, and that day,
+  from the releases now and then. Name only public repositories: a reader may open what a
+  picture shows. A package that is only an example, such as
+  `github.com/steve-example/WelcomeMod`, is made up, under an owner that is no GitHub account
+  (`gh api users/<owner>` answers 404), so that it cannot look like the private repository of a
+  real user.
 - The time since the server started is always shown as `00:12:34`. For anything else that
   differs from run to run, such as the spinner of a progress dialog, call
   `shot.Scrub(pattern, replacement)` before the capture.

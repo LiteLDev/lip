@@ -46,7 +46,7 @@ public sealed class ModsShots(ShotRun run) {
 
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor("README");
-    await tui.WaitFor("LGPL-3.0");
+    await tui.WaitFor("GPL-3.0");
     // The file of the mod is read after the dialog opens.
     await tui.WaitUntilGone(CommonText.Loading);
     await shot.Capture("mods-03-details");
@@ -78,15 +78,15 @@ public sealed class ModsShots(ShotRun run) {
   [ShotTheory]
   [ClassData(typeof(AllLanguages))]
   public async Task Plan(Language language) {
-    using Shot shot = run.Start(Worlds.Survival(language));
+    using Shot shot = run.Start(Worlds.Survival(language).WithRepositories());
     TuiHarness tui = shot.Tui;
     await tui.GoTo(PageId.Mods);
     await tui.WaitFor(ScriptEngine);
 
-    // Uninstall LegacyMoney, the second mod: its dependency, which nothing else needs, goes
-    // with it.
-    tui.Press(ConsoleKey.DownArrow);
-    await tui.WaitFor(Catalogue.Money + "  0.23.0");
+    // Uninstall LegacyScriptEngine, the third mod: its dependencies, which nothing else needs,
+    // go with it, and LegacyMoney, which was installed by itself, stays.
+    tui.Press(ConsoleKey.DownArrow, 2);
+    await tui.WaitFor(ScriptEngine + "  0.23.1");
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor(ModsText.Uninstall);
     tui.Press(ConsoleKey.DownArrow, 3);

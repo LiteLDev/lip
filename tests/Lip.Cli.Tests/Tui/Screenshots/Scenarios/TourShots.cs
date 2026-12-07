@@ -318,7 +318,7 @@ public sealed class TourShots(ShotRun run) {
 
       await harness.InteractionOf(client).RunWithProgress(
           "Downloading https://www.minecraft.net/bedrockdedicatedserver/bin-win/"
-              + $"bedrock-server-{request.Game}.2.zip",
+              + $"bedrock-server-{World.GameBuild(request.Game.ToString())}.zip",
           async progress => {
             progress.Report(37);
             await release;

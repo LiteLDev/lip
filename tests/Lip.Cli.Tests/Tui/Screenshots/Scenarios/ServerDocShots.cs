@@ -15,16 +15,16 @@ public sealed class ServerDocShots(ShotRun run) {
 
   /// What the game writes when it is asked to stop.
   private static readonly string[] _stopped = [
-    "[2026-11-14 21:40:07:512 INFO] Server stop requested.",
-    "[2026-11-14 21:40:07:540 INFO] Stopping server...",
+    World.Log("11:40:07:512 INFO] Server stop requested."),
+    World.Log("11:40:07:540 INFO] Stopping server..."),
     "Quit correctly",
   ];
 
   /// What the game writes when it crashes.
   private static readonly string[] _crashed = [
-    "[2026-11-14 20:31:48:006 INFO] Player disconnected: Steve, xuid: 2535416409681153",
-    "[2026-11-14 20:32:10:377 ERROR] Unhandled exception: access violation reading 0x18",
-    "[2026-11-14 20:32:10:381 ERROR] Crash dump: logs\\crash\\2026-11-14_20-32-10.dmp",
+    World.Log("11:31:48:006 INFO] Player disconnected: Steve, xuid: 2535416409681153"),
+    World.Log("11:32:10:377 ERROR] Unhandled exception: access violation reading 0x18"),
+    World.Log($"11:32:10:381 ERROR] Crash dump: logs\\crash\\{World.Day}_11-32-10.dmp"),
   ];
 
   [ShotTheory]
@@ -158,9 +158,9 @@ public sealed class ServerDocShots(ShotRun run) {
     await cmd.Enter("say Welcome to Survival");
     await cmd.Write([
       .. Worlds.ServerOutput[^4..],
-      "[2026-11-14 20:18:40:117 INFO] There are 1/10 players online:",
-      "[2026-11-14 20:18:40:117 INFO] Steve",
-      "[2026-11-14 20:19:02:731 INFO] [Server] Welcome to Survival",
+      World.Log("11:18:40:117 INFO] There are 1/10 players online:"),
+      World.Log("11:18:40:117 INFO] Steve"),
+      World.Log("11:19:02:731 INFO] [Server] Welcome to Survival"),
     ]);
     tui.Press(ConsoleKey.UpArrow, 2);
     await tui.WaitFor("> list");

@@ -73,7 +73,7 @@ public sealed class WorkspacesShots(ShotRun run) {
   [ClassData(typeof(AllLanguages))]
   public async Task Tools(Language language) {
     World world = Worlds.Survival(language, height: 22);
-    world.File("lip.toml", "format = 4\nid = \"github.com/steve/survival-pack\"\n");
+    world.File("lip.toml", "format = 4\nid = \"github.com/steve-example/survival-pack\"\n");
     using Shot shot = run.Start(world);
     TuiHarness tui = shot.Tui;
     await tui.GoTo(PageId.Tools);
