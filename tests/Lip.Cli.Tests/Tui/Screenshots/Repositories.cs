@@ -237,7 +237,7 @@ public static class Repositories {
 
   /// The dependencies of a version of a mod, as Catalogue gives them to the catalogue.
   private static Dictionary<string, string> Deps(CatalogueMod? mod, bool oldest) {
-    Dictionary<string, string> deps = new() { [World.Loader] = oldest ? "26.50.*" : "26.60.*" };
+    Dictionary<string, string> deps = new() { [World.Loader] = oldest ? "26.51.*" : "26.60.*" };
     foreach (string id in mod?.Depends ?? []) {
       deps[id] = ">=" + Catalogue.Mods.First(m => m.Id == id).Versions[^1];
     }

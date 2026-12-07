@@ -15,7 +15,8 @@ public sealed class SettingsDocShots(ShotRun run) {
   private const string DeadProxy = "https://old-proxy.example.com/";
   private const string LiveProxy = "https://proxy.example.com/";
 
-  private const string Newer = "0.42.0";
+  /// The release that an update offers.
+  private static string Newer => World.NewerVersion;
 
   [ShotTheory]
   [ClassData(typeof(AllLanguages))]

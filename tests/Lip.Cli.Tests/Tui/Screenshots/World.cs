@@ -1,4 +1,5 @@
 using System.IO.Abstractions.TestingHelpers;
+using System.Reflection;
 using System.Text.Json;
 using Lip.Cli.Servers;
 using Lip.Cli.Tui;
@@ -30,8 +31,29 @@ public sealed record Installed(
 /// the same in every run and on every machine that makes the screenshots. Nothing of it is
 /// on the disk or the network. Change it before the scenario starts the interface.
 public sealed class World {
-  /// The version of lip that the screenshots show.
-  public const string Version = "0.41.0";
+  /// The version of lip that the screenshots show: that of the newest release below the commit
+  /// that the tests were built from, which the build reads from its tag (LipReleaseVersion in
+  /// Lip.Cli.Tests.csproj), so that the pictures follow each release. Without it, as in a clone
+  /// without its tags, a scenario fails and says so; the other tests see 0.0.0.
+  public static string Version =>
+      _releaseVersion ?? (ShotRun.Mode == ShotMode.Off
+          ? "0.0.0"
+          : throw new InvalidOperationException(
+              "The version of lip is not known: build the tests in a clone with the tags of the"
+                  + " releases (git fetch --tags), or give it with -p:LipReleaseVersion=X.Y.Z."));
+
+  /// A release newer than Version, which the pictures of an update offer: the next minor one.
+  public static string NewerVersion {
+    get {
+      SemVersion version = SemVersion.Parse(Version);
+      return new SemVersion(version.Major, version.Minor + 1, 0).ToString();
+    }
+  }
+
+  private static readonly string? _releaseVersion = typeof(World).Assembly
+      .GetCustomAttributes<AssemblyMetadataAttribute>()
+      .FirstOrDefault(attribute => attribute.Key == "LipReleaseVersion")?.Value
+      is { Length: > 0 } version ? version : null;
 
   public const string Game = "github.com/LiteLDev/bds";
   public const string Loader = "github.com/LiteLDev/LeviLamina";
@@ -41,7 +63,7 @@ public sealed class World {
   public const string GameName = "bds";
   public const string LoaderName = "LeviLamina";
   public const string GameVersion = "1.26.60";
-  public const string LoaderVersion = "26.60.3";
+  public const string LoaderVersion = "26.60.13";
 
   /// The commit that every package of a state file of the screenshots was installed from.
   public const string Commit = "4f1c2d7a9b3e5f60718293a4b5c6d7e8f9012345";
@@ -258,7 +280,7 @@ public sealed class SetupOfShots(TuiHarness harness, World world) : IServerSetup
       LipClient client, OperationSession? session = null) =>
       Task.FromResult<IReadOnlyList<GameVersion>>([
         new GameVersion(SemVersion.Parse("1.26.60"), Windows: true, Linux: true),
-        new GameVersion(SemVersion.Parse("1.26.50"), Windows: true, Linux: true),
+        new GameVersion(SemVersion.Parse("1.26.51"), Windows: true, Linux: true),
         new GameVersion(SemVersion.Parse("1.26.40"), Windows: true, Linux: true),
         new GameVersion(SemVersion.Parse("1.26.30"), Windows: true, Linux: false),
         new GameVersion(SemVersion.Parse("1.26.20"), Windows: true, Linux: true),
@@ -273,8 +295,8 @@ public sealed class SetupOfShots(TuiHarness harness, World world) : IServerSetup
       CancellationToken cancellationToken,
       OperationSession? session = null) =>
       Task.FromResult<IReadOnlyList<SemVersion>>([
-        SemVersion.Parse("26.60.3"), SemVersion.Parse("26.60.2"), SemVersion.Parse("26.60.1"),
-        SemVersion.Parse("26.60.0"),
+        SemVersion.Parse("26.60.13"), SemVersion.Parse("26.60.12"), SemVersion.Parse("26.60.11"),
+        SemVersion.Parse("26.60.10"),
       ]);
 
   public async Task<OperationResult> Setup(

@@ -20,7 +20,7 @@ public static class Worlds {
 
   /// A server that has been played on: mods with their files, the files of the game, and
   /// two more workspaces in the workspace list, one of them without a server. The Mods page
-  /// lists the mods by identity: GMLIB, LegacyMoney, LegacyScriptEngine#lua, LeviOptimize;
+  /// lists the mods by identity: GMLIB-Release, LegacyMoney, LegacyScriptEngine#lua, LeviOptimize;
   /// then the dependency LegacyRemoteCall, which LegacyMoney needs. With
   /// configurable set, the Config page lists the mods (Installed.Mod); without it, lip
   /// can plan to uninstall them.
@@ -29,18 +29,18 @@ public static class Worlds {
       bool configurable = false) {
     World world = new World(language, width, height).InstallServer(
         new Installed(
-            Catalogue.ScriptEngine, "0.13.1", Variant: "lua", Mod: configurable,
+            Catalogue.ScriptEngine, "0.23.1", Variant: "lua", Mod: configurable,
             Files: ["mods/legacy-script-engine-lua/manifest.json"]),
         new Installed(
-            Catalogue.RemoteCall, "0.13.0", Explicit: false, Mod: configurable,
+            Catalogue.RemoteCall, "0.23.0", Explicit: false, Mod: configurable,
             Files: ["mods/LegacyRemoteCall/manifest.json"]),
         new Installed(
-            Catalogue.Gmlib, "1.6.0", Mod: configurable, Files: ["mods/GMLIB/manifest.json"]),
+            Catalogue.Gmlib, "26.60.1", Mod: configurable, Files: ["mods/GMLIB/manifest.json"]),
         new Installed(
-            Catalogue.Optimize, "1.8.1", Mod: configurable,
+            Catalogue.Optimize, "0.18.0", Mod: configurable,
             Files: ["mods/LeviOptimize/manifest.json"]),
         new Installed(
-            Catalogue.Money, "0.16.1", Mod: configurable,
+            Catalogue.Money, "0.23.0", Mod: configurable,
             Files: ["mods/LegacyMoney/manifest.json"]) {
           Deps = [Catalogue.RemoteCall],
         });
@@ -51,7 +51,7 @@ public static class Worlds {
         .File("mods/LegacyMoney/money.json", MoneyConfig)
         .File("mods/GMLIB/config/config.json", GmlibConfig);
     world.InstallIn(
-        Creative, new Installed(World.Game, "1.26.50"), new Installed(World.Loader, "26.50.2"));
+        Creative, new Installed(World.Game, "1.26.51"), new Installed(World.Loader, "26.51.9"));
     return world.List(Creative, Skyblock);
   }
 
@@ -64,12 +64,12 @@ public static class Worlds {
     "[2026-11-14 20:15:02:116 INFO] Level Name: Bedrock level",
     "[2026-11-14 20:15:02:118 INFO] Game mode: 0 Survival",
     "[2026-11-14 20:15:02:118 INFO] Difficulty: 2 NORMAL",
-    Loader("20:15:02.412", "LeviLamina 26.60.3 is loading mods..."),
-    Loader("20:15:02.538", "Loaded LegacyRemoteCall v0.13.0"),
-    Loader("20:15:02.611", "Loaded legacy-script-engine-lua v0.13.1"),
-    Loader("20:15:02.684", "Loaded GMLIB v1.6.0"),
-    Loader("20:15:02.731", "Loaded LeviOptimize v1.8.1"),
-    Loader("20:15:02.790", "Loaded LegacyMoney v0.16.1"),
+    Loader("20:15:02.412", "LeviLamina 26.60.13 is loading mods..."),
+    Loader("20:15:02.538", "Loaded LegacyRemoteCall v0.23.0"),
+    Loader("20:15:02.611", "Loaded legacy-script-engine-lua v0.23.1"),
+    Loader("20:15:02.684", "Loaded GMLIB v26.60.1"),
+    Loader("20:15:02.731", "Loaded LeviOptimize v0.18.0"),
+    Loader("20:15:02.790", "Loaded LegacyMoney v0.23.0"),
     Loader("20:15:02.791", "5 mod(s) loaded"),
     "[2026-11-14 20:15:03:902 INFO] opening worlds/Bedrock level/db",
     "[2026-11-14 20:15:05:377 INFO] IPv4 supported, port: 19132: Used for gameplay and LAN",

@@ -3,49 +3,63 @@ using Lip.Core.Catalog;
 
 namespace Lip.Cli.Tests.Tui.Screenshots;
 
-/// A mod of the catalogue of the screenshots.
+/// A mod of the catalogue of the screenshots: its versions, from the newest, and the days on
+/// which they were released.
 public sealed record CatalogueMod(
     string Id, string Description, string[] Tags, int Stars, int Downloads, string License,
-    string[] Versions, string Updated, string[]? Variants = null, int RequiredBy = 0,
+    string[] Versions, string[] Released, string[]? Variants = null, int RequiredBy = 0,
     string[]? Depends = null) {
+  /// The day of the newest release.
+  public string Updated => Released[0];
+
   public string Name => Id[(Id.LastIndexOf('/') + 1)..];
   public string Owner => Id.Split('/')[1];
 }
 
-/// The catalogue of the screenshots: mods as levimc.org lists them, with made-up numbers.
+/// The catalogue of the screenshots: public mods of levimc.org, by their real repositories, with
+/// their real versions and the days of their releases as they were on the day that the
+/// screenshots take to be today (TuiHarnessOptions.Today), and made-up descriptions, licenses and
+/// numbers. They are constants, so that every run makes the same pictures: refresh them, and
+/// Today, from the releases of the repositories now and then. Each version but the oldest is one
+/// for LeviLamina 26.60, and the oldest one for 26.51, as Detail gives them.
 public static class Catalogue {
   public const string ScriptEngine = "github.com/LiteLDev/LegacyScriptEngine";
   public const string RemoteCall = "github.com/LiteLDev/LegacyRemoteCall";
   public const string Money = "github.com/LiteLDev/LegacyMoney";
-  public const string Gmlib = "github.com/GroupMountain/GMLIB";
+  public const string Gmlib = "github.com/GroupMountain/GMLIB-Release";
   public const string Optimize = "github.com/LiteLDev/LeviOptimize";
   public const string AntiCheat = "github.com/LiteLDev/LeviAntiCheat";
-  public const string Land = "github.com/engsr6982/PLand";
+  public const string Land = "github.com/IceBlcokMC/PLand";
   public const string Dimensions = "github.com/LiteLDev/MoreDimensions";
 
   public static readonly IReadOnlyList<CatalogueMod> Mods = [
     new(ScriptEngine, "A plugin engine for running LLSE plugins on LeviLamina",
         ["type:mod", "engine", "script"], 412, 186240, "LGPL-3.0",
-        ["0.13.2", "0.13.1", "0.13.0", "0.12.4"], "2026-11-08",
+        ["0.23.2", "0.23.1", "0.23.0", "0.22.4"],
         Variants: ["lua", "quickjs", "nodejs", "python"], RequiredBy: 37,
-        Depends: [RemoteCall]),
+        Depends: [RemoteCall],
+        Released: ["2026-12-07", "2026-11-04", "2026-11-03", "2026-10-31"]),
     new(Optimize, "A performance optimization mod for LeviLamina",
         ["type:mod", "optimization"], 286, 142877, "LGPL-3.0",
-        ["1.8.1", "1.8.0", "1.7.3"], "2026-11-02"),
+        ["0.18.0", "0.17.1"], Released: ["2026-11-05", "2026-11-05"]),
     new(Gmlib, "A general mod library for LeviLamina", ["type:mod", "library"], 231, 97315,
-        "LGPL-3.0", ["1.6.0", "1.5.2", "1.5.1"], "2026-10-27", RequiredBy: 58),
+        "LGPL-3.0", ["26.60.1", "26.60.0", "26.51.3"], RequiredBy: 58,
+        Released: ["2026-11-14", "2026-11-06", "2026-11-05"]),
     new(Money, "An economy core with a simple API", ["type:mod", "economy"], 164, 81422,
-        "LGPL-3.0", ["0.16.1", "0.16.0", "0.15.0"], "2026-10-19", RequiredBy: 24,
-        Depends: [RemoteCall]),
+        "LGPL-3.0", ["0.23.0", "0.22.0"], RequiredBy: 24, Depends: [RemoteCall],
+        Released: ["2026-11-03", "2026-09-18"]),
     new(Land, "功能强大的领地系统", ["type:mod", "land", "protection"], 152, 63908, "AGPL-3.0",
-        ["0.19.0", "0.18.2"], "2026-11-05", Depends: [Money]),
+        ["0.26.1", "0.26.0", "0.25.0"],
+        Released: ["2026-11-21", "2026-11-04", "2026-10-03"]),
     new(AntiCheat, "An anti-cheat for Bedrock Dedicated Server", ["type:mod", "anti-cheat"], 118,
-        44170, "GPL-3.0", ["1.3.0", "1.2.1"], "2026-09-30"),
+        44170, "GPL-3.0", ["0.18.0", "0.17.7"],
+        Released: ["2026-11-03", "2026-11-03"]),
     new(Dimensions, "Adds custom dimensions to the game", ["type:mod", "library", "world"], 97,
-        29654, "LGPL-3.0", ["0.11.0", "0.10.3"], "2026-10-11", RequiredBy: 6),
+        29654, "LGPL-3.0", ["0.16.0", "0.15.0"], RequiredBy: 6,
+        Released: ["2026-11-18", "2026-10-12"]),
     new(RemoteCall, "Lets mods call the functions that other mods export",
-        ["type:mod", "library"], 61, 171206, "LGPL-3.0", ["0.13.0", "0.12.0"], "2026-10-02",
-        RequiredBy: 45),
+        ["type:mod", "library"], 61, 171206, "LGPL-3.0", ["0.23.0", "0.22.0"],
+        RequiredBy: 45, Released: ["2026-11-03", "2026-09-18"]),
   ];
 
   /// The text of the file of the catalogue at a URL.
@@ -95,7 +109,7 @@ public static class Catalogue {
     for (int i = 0; i < mod.Versions.Length; i++) {
       JsonObject deps = Deps(mod);
       if (i == mod.Versions.Length - 1) {
-        deps[World.Loader] = "26.50.*";
+        deps[World.Loader] = "26.51.*";
       }
 
       JsonObject variants = [];
@@ -110,7 +124,7 @@ public static class Catalogue {
       versions.Add(new JsonObject {
         ["version"] = mod.Versions[i],
         ["prerelease"] = false,
-        ["released"] = $"2026-{11 - i:00}-0{8 - i}T00:00:00Z",
+        ["released"] = mod.Released[i] + "T00:00:00Z",
         ["variants"] = variants,
       });
     }
@@ -135,8 +149,8 @@ public static class Catalogue {
   private static string LoaderDetail() {
     JsonArray versions = [];
     foreach ((string loader, string game) in new[] {
-      ("26.60.3", "1.26.60"), ("26.50.2", "1.26.50"), ("26.40.1", "1.26.40"),
-      ("26.20.4", "1.26.20"), ("26.10.2", "1.26.10"),
+      ("26.60.13", "1.26.60"), ("26.51.9", "1.26.51"), ("26.40.6", "1.26.40"),
+      ("26.20.7", "1.26.20"), ("26.10.14", "1.26.10"),
     }) {
       versions.Add(new JsonObject {
         ["version"] = loader,

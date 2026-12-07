@@ -13,7 +13,7 @@ public sealed class GetModsShots(ShotRun run) {
     TuiHarness tui = shot.Tui;
     await tui.GoTo(PageId.GetMods);
     await tui.WaitFor("LegacyScriptEngine · LiteLDev");
-    await tui.WaitFor("0.13.2 #lua");
+    await tui.WaitFor("0.23.2 #lua");
 
     await shot.Capture(
         "get-mods-01-list",
@@ -69,7 +69,7 @@ public sealed class GetModsShots(ShotRun run) {
     await tui.GoTo(PageId.GetMods);
     await tui.WaitFor("LegacyScriptEngine · LiteLDev");
     // The details behind the menu, once the file of the mod is read.
-    await tui.WaitFor("0.13.2 #lua");
+    await tui.WaitFor("0.23.2 #lua");
 
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor(GetModsText.Install);
@@ -88,13 +88,13 @@ public sealed class GetModsShots(ShotRun run) {
                 "The variants of the mod: ← and → choose one.", "模组的变体：按 ← 和 → 选择。",
                 "模組的變體：按 ← 和 → 選擇。")),
         Note.Callout(
-            2, At.Row("0.13.2"),
+            2, At.Row("0.23.2"),
             shot.T(
                 "The versions that fit the game and LeviLamina of this workspace.",
                 "与此工作区的游戏和 LeviLamina 相配的版本。",
                 "與此工作區的遊戲和 LeviLamina 相符的版本。")),
         Note.Callout(
-            3, At.Text(Catalogue.ScriptEngine + "#quickjs@0.13.2"),
+            3, At.Text(Catalogue.ScriptEngine + "#quickjs@0.23.2"),
             shot.T(
                 "What lip installs when you press Enter.", "按 Enter 后 lip 安装的内容。",
                 "按 Enter 後 lip 安裝的內容。")),

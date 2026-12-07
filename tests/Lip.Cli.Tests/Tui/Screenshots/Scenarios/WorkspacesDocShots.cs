@@ -240,7 +240,7 @@ public sealed class WorkspacesDocShots(ShotRun run) {
     await tui.WaitFor($"─ {SetupText.GameVersion} ─");
     tui.Press(ConsoleKey.UpArrow, 3);
     tui.Press(ConsoleKey.Enter);
-    await tui.WaitFor("LeviLamina 26.60.3");
+    await tui.WaitFor("LeviLamina 26.60.13");
     tui.Press(ConsoleKey.DownArrow, 4);
     await tui.WaitFor(SetupText.NoLoaderDetail);
     await shot.Capture(
@@ -322,7 +322,7 @@ public sealed class WorkspacesDocShots(ShotRun run) {
     world.ServerSetup = harness => new SetupOfVersions(harness, new SetupOfShots(harness, world)) {
       Plan = [
         $"Dry run: would uninstall {World.LoaderName} {World.LoaderVersion} (12 files)",
-        $"Dry run: would install {World.LoaderName} 26.60.2 (12 files)",
+        $"Dry run: would install {World.LoaderName} 26.60.12 (12 files)",
       ],
     };
     using Shot shot = run.Start(world);
@@ -344,12 +344,12 @@ public sealed class WorkspacesDocShots(ShotRun run) {
         Note.Keys("Enter"));
 
     tui.Press(ConsoleKey.Enter);
-    await tui.WaitFor("LeviLamina 26.60.2");
+    await tui.WaitFor("LeviLamina 26.60.12");
     tui.Press(ConsoleKey.DownArrow);
     await shot.Capture(
         "workspaces-15-change-loader",
         Note.Focus(At.Panel(SetupText.Loader)),
-        Note.Box(At.Row("LeviLamina 26.60.2")),
+        Note.Box(At.Row("LeviLamina 26.60.12")),
         Note.Keys("↓", "Enter"));
 
     tui.Press(ConsoleKey.Enter);
@@ -403,7 +403,7 @@ public sealed class WorkspacesDocShots(ShotRun run) {
                 "在你做任何選擇之前就會說明。")));
 
     tui.Press(ConsoleKey.Enter);
-    await tui.WaitFor("LeviLamina 26.60.3");
+    await tui.WaitFor("LeviLamina 26.60.13");
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor($"[ {CommonText.Apply} ] [ {CommonText.Cancel} ]");
     await shot.Capture(
@@ -416,11 +416,11 @@ public sealed class WorkspacesDocShots(ShotRun run) {
   /// setup says what Plan holds when it is given.
   private sealed class SetupOfVersions(TuiHarness harness, SetupOfShots setup) : IServerSetup {
     private static readonly Dictionary<string, string[]> _loaders = new() {
-      ["1.26.60"] = ["26.60.3", "26.60.2", "26.60.1", "26.60.0"],
-      ["1.26.50"] = ["26.50.2", "26.50.1", "26.50.0"],
-      ["1.26.40"] = ["26.40.1", "26.40.0"],
-      ["1.26.20"] = ["26.20.4", "26.20.3"],
-      ["1.26.10"] = ["26.10.2", "26.10.1"],
+      ["1.26.60"] = ["26.60.13", "26.60.12", "26.60.11", "26.60.10"],
+      ["1.26.51"] = ["26.51.9", "26.51.8", "26.51.7"],
+      ["1.26.40"] = ["26.40.6", "26.40.5"],
+      ["1.26.20"] = ["26.20.7", "26.20.6"],
+      ["1.26.10"] = ["26.10.14", "26.10.13"],
     };
 
     /// The lines of the dry run, as lip setup would say them; those of SetupOfShots when null.

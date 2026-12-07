@@ -35,4 +35,31 @@
     <ProjectReference Include="..\..\src\Lip.Cli\Lip.Cli.csproj" />
   </ItemGroup>
 
+  <!--
+    The version of lip that the screenshots show (World.Version): that of the newest release
+    whose tag, vX.Y.Z, is below the commit that is built, so that the pictures follow each release
+    without a change of the tests. -p:LipReleaseVersion=X.Y.Z gives it instead. Without either,
+    as in a clone without its tags, the attribute is empty: only the scenarios of the screenshots
+    need it, and they fail and say so.
+  -->
+  <Target Name="ReadLipReleaseVersion" BeforeTargets="GetAssemblyAttributes">
+    <Exec Condition="'$(LipReleaseVersion)' == ''"
+        Command="git describe --tags --abbrev=0 --match &quot;v[0-9]*&quot; --exclude &quot;v*-*&quot;"
+        WorkingDirectory="$(MSBuildProjectDirectory)" ConsoleToMSBuild="true"
+        IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true" EchoOff="true"
+        StandardOutputImportance="low" StandardErrorImportance="low">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_LipReleaseTag" />
+      <Output TaskParameter="ExitCode" PropertyName="_LipReleaseTagExitCode" />
+    </Exec>
+    <PropertyGroup Condition="'$(LipReleaseVersion)' == '' And '$(_LipReleaseTagExitCode)' == '0'">
+      <LipReleaseVersion>$(_LipReleaseTag.Trim().TrimStart('v'))</LipReleaseVersion>
+    </PropertyGroup>
+    <ItemGroup>
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+        <_Parameter1>LipReleaseVersion</_Parameter1>
+        <_Parameter2>$(LipReleaseVersion)</_Parameter2>
+      </AssemblyAttribute>
+    </ItemGroup>
+  </Target>
+
 </Project>
