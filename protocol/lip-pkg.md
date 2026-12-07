@@ -46,7 +46,7 @@ In this section, an installed package is a **remote package** when its source is
 - A **pack** is a directory `behavior_packs/<d>/` or `resource_packs/<d>/` that has a file `manifest.json` that is a pack ([lip-workspace(7), "Bedrock content"](lip-workspace.md#bedrock-content)), and below which no remote package owns a file. Of several such directories of one pack id, only the first is a pack: those of `behavior_packs` before those of `resource_packs`, each in ordinal order of `<d>`.
 - A **world** is, unless `--no-worlds` is given, a directory `worlds/<d>/` that has a file `level.dat`. Its **file name** is `<d>` with each `*`, `?` and `[` replaced by `_`.
 - A **mod directory** is a directory `mods/<m>/`. It is **bundled** when no remote package owns a file below it.
-- The **configuration files** of a mod directory `mods/<m>/` are the files below `mods/<m>/config/` whose names end with `.json` or `.toml`, and the files `mods/<m>/config.json` and `mods/<m>/config.toml`.
+- The **configuration files** of a mod directory `mods/<m>/` are those that [lip-tui(1), "Configuration"](lip-tui.md#configuration) names for a mod: the files below `mods/<m>/config/` whose names end with `.json` or `.toml`, and the files `mods/<m>/config.json` and `mods/<m>/config.toml`.
 - The **bundled files** are the files below each bundled mod directory, and the files that exist and that a bundled package owns; of these, none is a configuration file, below a pack or a world, or below `.lip`.
 
 #### The archive

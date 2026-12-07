@@ -2,6 +2,7 @@ using System.IO.Abstractions;
 using System.IO.Compression;
 using System.Text;
 using System.Text.Json.Nodes;
+using Lip.Core.Config;
 using Lip.Core.Json;
 using Lip.Core.Mcmod.Install;
 using Lip.Core.Mcmod.Lock;
@@ -113,7 +114,7 @@ public static class ModpackExport {
     SortedSet<string> configs = new(StringComparer.Ordinal);
     foreach (string mod in Subdirectories(fs, root, WorkspaceLayout.ModsDirectory)) {
       string directory = $"{WorkspaceLayout.ModsDirectory}/{mod}";
-      List<string> modConfigs = ConfigFiles(fs, root, mod);
+      IReadOnlyList<string> modConfigs = ModConfigs.Files(fs, root, mod);
       configs.UnionWith(modConfigs);
       if (remoteDirectories.Contains(directory)) {
         continue;
@@ -317,26 +318,6 @@ public static class ModpackExport {
 
     worlds.Sort((a, b) => string.CompareOrdinal(a.ArchivePath, b.ArchivePath));
     return worlds;
-  }
-
-  /// The configuration files of the mod directory mods/mod/: the files below config/ whose names
-  /// end with .json or .toml, and config.json and config.toml. This is the rule of
-  /// ModConfigs.Files once LiteLDev/lip#511 is merged.
-  private static List<string> ConfigFiles(IFileSystem fs, string root, string mod) {
-    string directory = $"{WorkspaceLayout.ModsDirectory}/{mod}";
-    List<string> files = [
-      .. FilesBelow(fs, root, $"{directory}/config")
-          .Where(f => f.EndsWith(".json", StringComparison.Ordinal)
-              || f.EndsWith(".toml", StringComparison.Ordinal))
-          .Select(f => $"{directory}/config/{f}"),
-    ];
-    foreach (string name in (string[])["config.json", "config.toml"]) {
-      if (fs.File.Exists(Full(fs, root, $"{directory}/{name}"))) {
-        files.Add($"{directory}/{name}");
-      }
-    }
-
-    return files;
   }
 
   /// The names of the directories in the workspace directory, in ordinal order.
