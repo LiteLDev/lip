@@ -43,8 +43,9 @@ that removes something), and leave out `docs`, `ci`, `test`, `chore`, `style` an
 
 The documentation at [levimc.org/lip](https://levimc.org/lip/) is written in
 [LiteLDev/liteldev.github.io](https://github.com/LiteLDev/liteldev.github.io) (`content/lip/`), with the documentation
-of the other LeviMC projects; that repository says how to build it and how to write a page. The pictures of the
-interface are still made here, by the tests, and committed there (`content/lip/public/screenshots/`): see
+of the other LeviMC projects; that repository says how to build it and how to write a page. It describes the newest
+release of `lip`, not `main`: a change reaches it after a release has the change, together with the pictures made
+from that release. The pictures of the interface are still made here, by the tests, and committed there (`content/lip/public/screenshots/`): see
 [tests/Lip.Cli.Tests/Tui/Screenshots/README.md](tests/Lip.Cli.Tests/Tui/Screenshots/README.md).
 
 `install.sh`, the script that installs `lip` on Linux and macOS ([install.sh(1)](protocol/install.sh.md)), is
