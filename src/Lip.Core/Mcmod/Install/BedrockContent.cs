@@ -294,11 +294,16 @@ public static partial class BedrockContent {
       return null;
     }
 
+    await using Stream stream = await files.Source.OpenRead(key);
+    using StreamReader reader = new(stream, Encoding.UTF8);
+    return ParsePack(await reader.ReadToEndAsync());
+  }
+
+  /// The pack of the text of a manifest.json; null when it is not a pack.
+  public static BedrockPack? ParsePack(string text) {
     JsonNode manifest;
     try {
-      await using Stream stream = await files.Source.OpenRead(key);
-      using StreamReader reader = new(stream, Encoding.UTF8);
-      manifest = JsonConfigFile.Parse(await reader.ReadToEndAsync());
+      manifest = JsonConfigFile.Parse(text);
     }
     catch (JsonException) {
       return null;

@@ -376,6 +376,46 @@ public sealed class LipClient {
     return _fileSystem.Path.Join(_workspaceRoot(), path);
   }
 
+  /// lip pkg export (protocol/lip-pkg.md, "lip pkg export"): writes messages naming what the
+  /// modpack archive of the workspace shares, and, unless dryRun, writes the archive to file, a
+  /// path relative to the workspace, or by default its default name there. Returns the absolute
+  /// path of the archive.
+  public async Task<string> ExportModpack(ModpackOptions options, string? file, bool dryRun) {
+    string root = _workspaceRoot();
+    LockFile? lockFile = await new LockStore(_fileSystem).Load(root);
+    ModpackPlan plan = ModpackExport.Plan(_fileSystem, root, lockFile, options);
+    string path = _fileSystem.Path.GetFullPath(
+        _fileSystem.Path.Combine(root, file ?? plan.DefaultFileName));
+
+    StringBuilder message = new();
+    void Group(string title, IEnumerable<string> lines) {
+      List<string> list = [.. lines];
+      message.AppendLine($"{title} ({list.Count}):");
+      foreach (string line in list) {
+        message.AppendLine($"  {line}");
+      }
+    }
+
+    Group("Packages pinned by version", plan.Pinned.Select(p => $"{p.Identity} {p.Version}"));
+    static string Files(int count) => count == 1 ? "1 file" : $"{count} files";
+    Group("Packs", plan.Packs.Select(d => $"{d.Path}/ ({Files(d.Files.Count)})"));
+    Group("Worlds", plan.Worlds.Select(d => $"{d.Path}/ ({Files(d.Files.Count)})"));
+    Group("Mod folders", plan.BundledModDirectories.Select(d =>
+        $"{d}/ ({Files(plan.Files.Count(f => f.Path.StartsWith(d + "/", StringComparison.Ordinal)))})"));
+    Group("Other files", plan.Files
+        .Where(f => !plan.BundledModDirectories.Any(
+            d => f.Path.StartsWith(d + "/", StringComparison.Ordinal)))
+        .Select(f => f.Path));
+    Group("Mod configuration files", plan.Configs.Select(f => f.Path));
+    await _userInteraction.PrintInfo(message.ToString().TrimEnd());
+
+    if (!dryRun) {
+      await ModpackExport.Write(_fileSystem, root, plan, path);
+    }
+
+    return path;
+  }
+
   /// Migrates the tooth.json of format 1, 2 or 3 in the current directory to a lip.toml
   /// (RepositoryMigrator, protocol/lip-compatibility.md, "lip pkg migrate"), asking the user for
   /// missing values. Everything dropped or converted with another meaning is reported as a warning.

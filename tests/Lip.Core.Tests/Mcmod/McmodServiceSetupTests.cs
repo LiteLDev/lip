@@ -899,6 +899,58 @@ public class McmodServiceSetupTests {
     Assert.False(_ws.Exists("bedrock_server.exe"));
   }
 
+
+  [Fact]
+  public async Task Install_ExportedModpack_SetsUpTheWorkspaceElsewhere() {
+    // Arrange: a server with LeviLamina, a mod with its configuration, a mod folder and a pack
+    // added by hand, a world, and a package installed from a local ZIP file that needs the mod.
+    const string pack = "11111111-1111-1111-1111-111111111111";
+    await _ws.Service.Install(["LeviLamina", Mod], _accept);
+    string outside = _ws.Root + "-out";
+    _ws.Fs.AddFile(_ws.Fs.Path.Combine(outside, "local.zip"), new(WorkspaceHarness.Zip(new() {
+      ["lip.toml"] = WorkspaceHarness.LipToml("example.com/local", "0.1.0",
+          $$""" "deps": { "{{Mod}}": "^1.0.0" }, """
+          + WorkspaceHarness.SelfAsset("x.txt", "plugins/x.txt")),
+      ["x.txt"] = "local",
+    })));
+    await _ws.Service.Install([_ws.Fs.Path.Combine(outside, "local.zip")], new OperationOptions());
+    _ws.AddFile("mods/Mod/config/config.json", "{ \"tuned\": true }");
+    _ws.AddFile("mods/Hand/Hand.dll", "hand");
+    _ws.AddFile("mods/Hand/config.toml", "a = 1");
+    _ws.AddFile($"behavior_packs/hand/manifest.json", $$"""
+        { "header": { "uuid": "{{pack}}", "version": [1, 0, 0] }, "modules": [ { "type": "data" } ] }
+        """);
+    _ws.AddFile("worlds/Bedrock level/level.dat", "level");
+    _ws.AddFile("worlds/Bedrock level/levelname.txt", "Bedrock level");
+    ModpackPlan plan = ModpackExport.Plan(
+        _ws.Fs, _ws.Root, await _ws.Lock(), new ModpackOptions(Id: "example.com/exported"));
+    string archive = _ws.Fs.Path.Combine(outside, "pack.zip");
+    await ModpackExport.Write(_ws.Fs, _ws.Root, plan, archive);
+
+    // Act: in an empty workspace.
+    _ws.Fs.Directory.Delete(_ws.Root, recursive: true);
+    _ws.Fs.AddDirectory(_ws.Root);
+    await _ws.Service.Install([archive], _accept);
+
+    // Assert
+    Dictionary<string, LockedPackage> packages = await Packages();
+    Assert.Equal("1.21.0", packages[Bds].Version);
+    Assert.Equal("2.0.0", packages[LeviLamina].Version);
+    Assert.Equal("1.0.0", packages[Mod].Version);
+    Assert.True(packages["example.com/exported"].Explicit);
+    Assert.DoesNotContain("example.com/local", packages.Keys);
+    Assert.Equal("{ \"tuned\": true }",
+        _ws.Fs.File.ReadAllText(_ws.Path("mods/Mod/config/config.json")));
+    Assert.Equal("Mod binary", _ws.Fs.File.ReadAllText(_ws.Path("mods/Mod/Mod.dll")));
+    Assert.Equal("hand", _ws.Fs.File.ReadAllText(_ws.Path("mods/Hand/Hand.dll")));
+    Assert.Equal("a = 1", _ws.Fs.File.ReadAllText(_ws.Path("mods/Hand/config.toml")));
+    Assert.Equal("local", _ws.Fs.File.ReadAllText(_ws.Path("plugins/x.txt")));
+    Assert.True(_ws.Exists($"behavior_packs/{pack}/manifest.json"));
+    Assert.Equal("level", _ws.Fs.File.ReadAllText(_ws.Path("worlds/Bedrock level/level.dat")));
+    Assert.Contains(pack, _ws.Fs.File.ReadAllText(
+        _ws.Path("worlds/Bedrock level/world_behavior_packs.json")));
+  }
+
   #endregion
 
   #region Updating a pack (protocol/lip-update.md, "Updating a pack")
