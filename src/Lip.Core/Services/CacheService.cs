@@ -11,6 +11,9 @@ public interface ICacheService {
 
   /// Returns the cached file for the key, or null if it is not cached. Never creates anything.
   Task<IFileInfo?> TryGetFile(string key);
+
+  /// Writes the entry of a key atomically, replacing the one there is.
+  Task PutFile(string key, byte[] content);
 }
 
 /// The lip cache (protocol/lip-userspace.md, "Cache"). Failures of the file system are IOExceptions
@@ -118,6 +121,26 @@ public class CacheService(IFileSystem fileSystem, IUserInteraction userInteracti
     RunTrace.Write("cache", $"Stored {key}: {cacheFile.FullName}");
 
     return cacheFile;
+  }
+
+  /// Writes the entry of a key atomically through a .tmp file, replacing the one there is with
+  /// a file of the same meaning (protocol/lip-userspace.md, "Cache").
+  public async Task PutFile(string key, byte[] content) {
+    IFileInfo cacheFile = GetCacheFile(key);
+    cacheFile.Directory?.Create();
+    string temporary = Path.Join(_cacheDirectory.FullName, $"{Guid.NewGuid():N}.tmp");
+    try {
+      await _fileSystem.File.WriteAllBytesAsync(temporary, content);
+      _fileSystem.File.Move(temporary, cacheFile.FullName, overwrite: true);
+    }
+    finally {
+      try {
+        _fileSystem.File.Delete(temporary);
+      }
+      catch (Exception ex) when (FileSystemExtensions.IsFileError(ex)) {
+        RunTrace.Write("cache", $"Could not delete {temporary}: {ex.Message}");
+      }
+    }
   }
 
   public Task<IFileInfo?> TryGetFile(string key) {

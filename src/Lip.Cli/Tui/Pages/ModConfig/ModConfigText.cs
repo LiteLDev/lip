@@ -34,12 +34,13 @@ public static class ModConfigText {
   public static string CannotRead => L.T("Cannot read the file", "无法读取文件", "無法讀取檔案");
 
   // The line above a file that is only shown.
-  public static string ReadOnly =>
-      L.T("Read-only. Use a text editor.", "只读，请用文本编辑器修改。", "唯讀，請用文字編輯器修改。");
   public static string InvalidJson =>
       L.T("Read-only: not valid JSON.", "只读：不是有效的 JSON。", "唯讀：不是有效的 JSON。");
 
-  // The tree of a JSON file.
+  public static string InvalidToml =>
+      L.T("Read-only: not valid TOML.", "只读：不是有效的 TOML。", "唯讀：不是有效的 TOML。");
+
+  // The tree of a JSON or TOML file.
   public static string Unsaved => L.T("Unsaved", "未保存", "未儲存");
   public static string AddValue => L.T("Add value…", "添加值…", "新增值…");
   public static string AddTitle => L.T("Add value", "添加值", "新增值");
@@ -72,6 +73,20 @@ public static class ModConfigText {
           "Enter text, a number, true, false or null.",
           "请输入文本、数字、true、false 或 null。",
           "請輸入文字、數字、true、false 或 null。");
+
+  public static string NoNullInToml =>
+      L.T(
+          "TOML has no null. Enter another value.",
+          "TOML 不支持 null，请输入其他值。",
+          "TOML 不支援 null，請輸入其他值。");
+
+  // The schema of a file. What the schema validator says follows in English.
+  public static string SchemaDetail =>
+      L.T("The schema of the file.", "文件的 schema。", "檔案的 schema。");
+  public static string SchemaNotUsed(string why) =>
+      L.T($"Schema not used: {why}", $"未使用 schema：{why}", $"未使用 schema：{why}");
+  public static string SchemaRejects(string why) =>
+      L.T($"Not allowed by the schema: {why}", $"schema 不允许：{why}", $"schema 不允許：{why}");
 
   // Saving. A file that the server or a mod wrote since it was read is not overwritten
   // unasked: the user overwrites it, reads it again, which drops their changes, or cancels.

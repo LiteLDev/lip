@@ -109,7 +109,7 @@ When `lip` itself carries out the interface ([lip-daemon(1), "Fallback"](lip-dae
 The interface shows the **configuration files** of the selected workspace, and lets the user edit them:
 
 - `server.properties`, `allowlist.json` and `permissions.json` at the workspace root, the files of the server; and
-- the configuration files of each installed mod ([lip-workspace(7), "Terms"](lip-workspace.md#terms)), found in its mod directory `mods/<mod name>/`: every regular file below `config/` in it; when there is none, the regular files directly in it, other than `manifest.json`, whose names end in `.json`, `.ini`, `.toml`, `.yml` or `.yaml`, and `data/config.json` in it.
+- the configuration files of each installed mod ([lip-workspace(7), "Terms"](lip-workspace.md#terms)), found in its mod directory `mods/<mod name>/`: the regular files in it whose names end in `.json` or `.toml`, below its directory `config/` at any depth, and `config.json` and `config.toml` directly in it.
 
 A configuration file that does not exist is not created, except `allowlist.json` and `permissions.json`, which `lip` reads as the empty array `[]` when they do not exist. The server and the mods should create their files when the server first starts.
 
@@ -121,7 +121,23 @@ A **property** of `server.properties` is a line of it that does not start with `
 
 `allowlist.json`, `permissions.json`, and a configuration file of a mod whose name ends in `.json`, are read as [JSON] texts in UTF-8 that may contain comments (`//` to the end of the line, and `/*` to `*/`) and a comma after the last member of an object or the last element of an array. Saving one writes it as a JSON file ([README, "Files"](README.md#files)) holding the value read with the user's changes, the members of each object in the order they were read in and the members the user added after them. The whitespace of the file written is not defined here; it holds no comments.
 
-A configuration file that `lip` cannot read as this section defines is shown, and is not written. The editing of other configuration files, and what the interface shows of each, are not defined here.
+A configuration file of a mod whose name ends in `.toml` is read as a TOML file ([README, "Files"](README.md#files)), and a value that the user gives in it is not null, which TOML cannot hold. Saving one changes its text only where the value saved differs from the value read: a key whose value changed holds the new value, written inline, in place of the old one; a key or a table that is gone is removed with its lines; a new key goes after the last key of its table, and a new table after the tables it belongs with. Every other character of the file, its comments included, stays as it is. When the value saved cannot be written so, such as when an element that is not a table was added to an array of tables, the file is written whole as a TOML file holding that value; it then holds no comments, and its layout is not defined here.
+
+A configuration file that `lip` cannot read as this section defines is shown, and is not written. What the interface shows of each configuration file is not defined here.
+
+#### Schemas
+
+A configuration file of a mod may have a **schema**, a [JSON Schema] that describes its value. Its **schema reference** is:
+
+- in a `.json` file, the value of the member `$schema` of the object that the file holds, when it is a string;
+- in a `.toml` file, the rest of the first line that starts with `#:schema` among the comment lines and blank lines that start the file, without the spaces around it, as [Taplo] reads it; without one, the value of the top-level key `$schema`, when it is a string;
+- otherwise, when the directory of the file has a regular file `<stem>.schema.json`, `<stem>` the name of the file without its last extension, that name.
+
+A reference that starts with `https://` is a URL. `lip` gets it with an HTTPS GET, following redirects, whatever `github_proxy` ([config.toml(5)]) is, and keeps the body in the cache as the `http-<H>` entry of that URL ([lip-userspace(7), "Cache"](lip-userspace.md#cache)); when the request fails, it uses that entry if it exists. Any other reference is a relative reference ([RFC 3986]), resolved against the file; it is used when it names a regular file in the mod directory, and not otherwise. A reference of another scheme, such as `http:` or `file:`, is not used.
+
+A schema is a JSON file ([README, "Files"](README.md#files)) holding a JSON Schema of draft-07, 2019-09 or 2020-12, by its own `$schema`, and of 2020-12 without one. A reference in it (`$ref`) is resolved against the URI of the schema as its draft defines, and the schema that it names is got as above: a URL, or a file in the mod directory. A schema that cannot be got or read, or that a reference of which cannot be, is not used: the file is edited as without a schema, and the interface says why.
+
+With a schema, the value of the file (for a `.toml` file, the JSON value it represents) is validated against it. The interface shows, for a value, the annotations `title` and `description` that the schema gives to its location, and marks a value at whose location, or below it, the validation gives an error. A change that the user makes is not taken when, with it, the validation gives an error at the location of the value changed, or below it, that it does not give without it; for a value added to an array or removed from it, at the location of the array. The member or key `$schema` that is the schema reference is not changed by the user. A file whose value is not valid against its schema is saved all the same. What else the interface shows of a schema is not defined here.
 
 ### Catalogue
 
@@ -155,6 +171,7 @@ A project that it lists is one of the classes whose `slug` in the first response
 
 - `workspaces.json` in the state directory: the workspace list ("Workspaces").
 - `config.toml` in the config directory: the user configuration, which gives the interface language ("Language"), and which "GitHub reachability" may write ([config.toml(5)]).
+- `http-<H>` entries in the cache directory: the schemas of configuration files that are URLs ("Schemas").
 
 ## SEE ALSO
 
@@ -167,4 +184,7 @@ A project that it lists is one of the classes whose `slug` in the first response
 [lip.toml(5)]: lip.toml.md
 [config.toml(5)]: config.toml.md
 [JSON]: https://www.rfc-editor.org/info/rfc8259
+[JSON Schema]: https://json-schema.org/specification
+[Taplo]: https://taplo.tamasfe.dev/
+[RFC 3986]: https://www.rfc-editor.org/info/rfc3986
 [CurseForge]: https://www.curseforge.com/minecraft-bedrock

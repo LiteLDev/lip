@@ -32,13 +32,88 @@ internal sealed record TreeRow(
       && value.GetValueKind() is JsonValueKind.True or JsonValueKind.False;
 }
 
-/// A JSON configuration file as it is edited (protocol/lip-tui.md, "Configuration"): a tree of
-/// objects and arrays, of which one level is shown at a time.
-internal sealed class JsonTree(JsonNode root) {
-  private readonly List<(JsonNode Node, string Name, int Selected)> _path = [];
-  private JsonNode _root = root;
-  private string _saved = JsonConfigFile.Serialize(root);
+/// A JSON or TOML configuration file as it is edited (protocol/lip-tui.md, "Configuration"): a
+/// tree of objects and arrays, of which one level is shown at a time. A TOML file is edited as
+/// the JSON value it represents.
+internal sealed class JsonTree {
+  // The levels opened, each with the JSON Pointer of its value.
+  private readonly List<(JsonNode Node, string Name, int Selected, string Pointer)> _path = [];
+  private readonly TomlConfigFile? _toml;
+  private JsonNode _root;
+  private string _saved;
   private bool? _dirty;
+
+  public JsonTree(JsonNode root) {
+    _root = root;
+    _saved = JsonConfigFile.Serialize(root);
+  }
+
+  public JsonTree(TomlConfigFile toml) : this(toml.Value) => _toml = toml;
+
+  /// The value of the file as it is edited.
+  public JsonNode Value => _root;
+
+  /// Whether the file is a TOML file, which cannot hold null.
+  public bool IsToml => _toml is not null;
+
+  /// The schema of the file, once it is loaded; null without one.
+  public ConfigSchema? Schema {
+    get;
+    set {
+      field = value;
+      _report = null;
+    }
+  }
+
+  /// Whether the top-level member $schema is the schema reference, which the user does not
+  /// change.
+  public bool SchemaMember { get; set; }
+
+  private SchemaReport? _report;
+
+  /// What the schema says of the value as it is now; null without a schema.
+  public SchemaReport? Report => Schema is null ? null : _report ??= Schema.Evaluate(_root);
+
+  /// The JSON Pointer of the level shown.
+  public string Pointer => _path.Count == 0 ? "" : _path[^1].Pointer;
+
+  /// The JSON Pointer of the value of a row of the level shown; for the row that adds a value,
+  /// of the array.
+  public string PointerOf(TreeRow row) => row.Kind switch {
+    TreeRowKind.Member => SchemaReport.Child(Pointer, row.Name),
+    TreeRowKind.Element => SchemaReport.Child(Pointer, row.Index),
+    _ => Pointer,
+  };
+
+  /// Why the schema does not take a change, or null when it does: the change, made to a copy
+  /// of the value at the level shown, gives an error at location or below it that the value
+  /// does not give.
+  public string? Rejects(string location, Action<JsonNode> change) {
+    if (Report is not { } before) {
+      return null;
+    }
+
+    JsonNode copy = _root.DeepClone();
+    JsonNode? level = copy;
+    foreach (string segment in Segments(Pointer)) {
+      level = level switch {
+        JsonObject o => o[segment],
+        JsonArray a when int.TryParse(segment, out int i) && i < a.Count => a[i],
+        _ => null,
+      };
+    }
+
+    if (level is null) {
+      return null;
+    }
+
+    change(level);
+    return Schema!.Evaluate(copy).NewErrorAtOrBelow(before, location);
+  }
+
+  private static IEnumerable<string> Segments(string pointer) =>
+      pointer.Length == 0 ? []
+          : pointer[1..].Split('/').Select(s => s.Replace("~1", "/").Replace("~0", "~"));
 
   /// Whether the tree is not what the file holds. Computed again only after a change: the
   /// screen asks several times a frame.
@@ -54,7 +129,7 @@ internal sealed class JsonTree(JsonNode root) {
     JsonObject o => [
       .. o.Select((member, i) => new TreeRow(
           TreeRowKind.Member, member.Key, member.Value,
-          JsonConfigFile.IsReadOnly(o, member.Key), i)),
+          JsonConfigFile.IsReadOnly(o, member.Key) || IsSchemaMember(o, member.Key), i)),
     ],
     JsonArray a => [
       .. a.Select((value, i) => new TreeRow(TreeRowKind.Element, $"[{i}]", value, false, i)),
@@ -63,11 +138,15 @@ internal sealed class JsonTree(JsonNode root) {
     _ => [new TreeRow(TreeRowKind.Value, "", Current, false, 0)],
   };
 
+  /// Whether a member of an object is the member $schema that is the schema reference.
+  public bool IsSchemaMember(JsonNode? container, string? member) =>
+      SchemaMember && container is JsonObject o && o.Parent is null && member == "$schema";
+
   /// Shows the level of the object or the array of a row; selected is the index of that row,
   /// which Up gives back.
   public void Open(TreeRow row, int selected) {
     if (row.Value is JsonObject or JsonArray) {
-      _path.Add((row.Value, row.Name, selected));
+      _path.Add((row.Value, row.Name, selected, PointerOf(row)));
     }
   }
 
@@ -100,6 +179,7 @@ internal sealed class JsonTree(JsonNode root) {
     }
 
     _dirty = null;
+    _report = null;
   }
 
   /// Switches the row between true and false.
@@ -114,6 +194,7 @@ internal sealed class JsonTree(JsonNode root) {
     if (Current is JsonArray a && row.Kind == TreeRowKind.Element && row.Index < a.Count) {
       a.RemoveAt(row.Index);
       _dirty = null;
+      _report = null;
     }
   }
 
@@ -126,15 +207,18 @@ internal sealed class JsonTree(JsonNode root) {
 
     a.Add(value);
     _dirty = null;
+    _report = null;
     return a.Count - 1;
   }
 
   /// The text of the file that holds the tree.
-  public string Serialize() => JsonConfigFile.Serialize(_root);
+  public string Serialize() => _toml?.Serialize() ?? JsonConfigFile.Serialize(_root);
 
-  /// The file now holds text.
+  /// The file now holds text, which Serialize gave.
   public void MarkSaved(string text) {
-    _saved = text;
+    _toml?.MarkSaved(text);
+    _saved = JsonConfigFile.Serialize(_root);
     _dirty = null;
+    _report = null;
   }
 }

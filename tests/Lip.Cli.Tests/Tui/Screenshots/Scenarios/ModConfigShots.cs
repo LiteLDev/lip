@@ -6,8 +6,7 @@ using static Lip.Cli.Tests.Tui.Screenshots.Scenarios.ConfigPagesText;
 namespace Lip.Cli.Tests.Tui.Screenshots.Scenarios;
 
 /// The mods of the Config page as their page of the documentation walks through them: the
-/// files, the tree of a JSON file, the files that are only shown, saving, and the narrow
-/// layout.
+/// files, the tree of a JSON file, a file that is only shown, saving, and the narrow layout.
 public sealed class ModConfigShots(ShotRun run) {
   /// The start of the row of the file of LeviOptimize, whose end the list may cut.
   private const string OptimizeRow = "LeviOptimize · ";
@@ -20,35 +19,22 @@ public sealed class ModConfigShots(ShotRun run) {
   /// ends the page cuts at the default width.
   private const string GmlibRow = "GMLIB · ";
   private const string IgnoredRow = "ignoredDimensio";
-  private const string MoneyFile = "LegacyMoney · money.json";
-  private const string RankingFile = "LegacyMoney · ranking.yml";
+  /// The row of LegacyMoney, the last mod of the list, which has no file.
+  private const string MoneyRow = "LegacyMoney";
 
-  /// A file that is not JSON, next to the JSON file of the same mod.
-  private const string Ranking = """
-      # The board of the richest players.
-      title: "Richest players"
-      size: 10
-      update_minutes: 5
-      show_offline: false
-      """;
-
-  /// A money.json that someone edited by hand and left a colon out of.
-  private const string BrokenMoney = """
+  /// A config.json of GMLIB that someone edited by hand and left a colon out of.
+  private const string BrokenGmlib = """
       {
-          "language": "en",
-          "def_money" 100,
-          "pay_tax": 0.05,
-          "currency_symbol": "$",
-          "enable_ranking": true
+          "version": 2,
+          "language" "en_US",
+          "placeholderApi": true
       }
       """;
 
-  /// The server of Worlds.Survival whose mods the page lists, one of them with a file that
-  /// is not JSON.
+  /// The server of Worlds.Survival whose mods the page lists.
   private static World Mods(
       Language language, int width = World.DefaultWidth, int height = World.DefaultHeight) =>
-      Worlds.Survival(language, width, height, configurable: true)
-          .File("mods/LegacyMoney/ranking.yml", Ranking);
+      Worlds.Survival(language, width, height, configurable: true);
 
   /// Goes to the page, to the file of LeviOptimize, into its tree, and switches a value of
   /// its features.
@@ -182,22 +168,24 @@ public sealed class ModConfigShots(ShotRun run) {
     tui.Press(ConsoleKey.Enter);
     await tui.WaitUntilGone("\"nether\"");
 
-    // The file of LegacyMoney: a number takes a number only.
-    tui.Press(ConsoleKey.Escape, 2);
-    await tui.WaitFor($"Enter {CommonText.HintOpen.Text}");
-    tui.Press(ConsoleKey.DownArrow);
-    await tui.WaitFor("def_money");
+    // A number takes a number only: maxPushTimes, back up and down into features.
+    tui.Press(ConsoleKey.Escape);
+    await tui.WaitFor(IgnoredRow);
+    tui.Press(ConsoleKey.UpArrow, 2);
     tui.Press(ConsoleKey.Enter);
+    await tui.WaitFor("optSeenPercent");
+    tui.Press(ConsoleKey.Enter);
+    await tui.WaitFor("maxPushTimes");
     tui.Press(ConsoleKey.DownArrow);
     tui.Press(ConsoleKey.Enter);
-    await tui.WaitFor("─ def_money ─");
-    tui.Press(ConsoleKey.Backspace, 3);
+    await tui.WaitFor("─ maxPushTimes ─");
+    tui.Press(ConsoleKey.Backspace);
     tui.Type("a lot");
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor(ModConfigText.NotNumber);
     await shot.Capture(
         "mod-config-10-number",
-        Note.Focus(At.Panel("def_money")),
+        Note.Focus(At.Panel("maxPushTimes")),
         Note.Callout(
             1, At.Text(ModConfigText.Number),
             shot.T(
@@ -208,13 +196,13 @@ public sealed class ModConfigShots(ShotRun run) {
                 "Why the value is not taken: the dialog stays open.",
                 "不接受这个值的原因；对话框不会关闭。", "不接受這個值的原因；對話方塊不會關閉。")));
     tui.Press(ConsoleKey.Backspace, 5);
-    tui.Type("250");
+    tui.Type("5");
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor(ModConfigText.Unsaved);
 
-    tui.Press(ConsoleKey.DownArrow, 3);
+    tui.Press(ConsoleKey.DownArrow);
     tui.Press(ConsoleKey.Spacebar);
-    await tui.WaitFor("[ ] false");
+    await tui.WaitUntilGone("[ ] false");
     await shot.Capture(
         "mod-config-11-unsaved",
         Note.Callout(
@@ -246,19 +234,12 @@ public sealed class ModConfigShots(ShotRun run) {
 
   [ShotTheory]
   [ClassData(typeof(AllLanguages))]
-  public async Task FilesThatAreOnlyShown(Language language) {
+  public async Task FileThatIsOnlyShown(Language language) {
     World world = Mods(language, height: 22);
-    world.File("mods/LegacyMoney/money.json", BrokenMoney);
+    world.File("mods/GMLIB/config/config.json", BrokenGmlib);
     using Shot shot = run.Start(world);
     TuiHarness tui = shot.Tui;
     await tui.GoToConfigMods(Gmlib);
-    await tui.WaitFor(RankingFile);
-
-    tui.Press(ConsoleKey.DownArrow, 3);
-    await tui.WaitFor(ModConfigText.ReadOnly);
-    await shot.Capture("mod-config-14-read-only", Note.Box(At.Text(ModConfigText.ReadOnly)));
-
-    tui.Press(ConsoleKey.UpArrow);
     await tui.WaitFor(ModConfigText.InvalidJson);
     await shot.Capture(
         "mod-config-15-invalid-json",
@@ -269,7 +250,7 @@ public sealed class ModConfigShots(ShotRun run) {
                 "文件不能显示为树的原因，以及出错的位置（英文）。",
                 "檔案不能顯示為樹狀的原因，以及出錯的位置（英文）。")),
         Note.Callout(
-            2, At.Text("\"def_money\" 100"),
+            2, At.Text("\"language\" \"en_US\""),
             shot.T(
                 "The broken line: a colon is missing.", "出错的一行：少了冒号。",
                 "出錯的一行：少了冒號。")));
@@ -355,7 +336,7 @@ public sealed class ModConfigShots(ShotRun run) {
     using Shot shot = run.Start(Mods(language, width: 72, height: 20));
     TuiHarness tui = shot.Tui;
     await tui.GoToConfigMods(Gmlib);
-    await tui.WaitFor(MoneyFile);
+    await tui.WaitFor(MoneyRow);
     // The file of the selected row is read in the background: until then Enter does nothing.
     await tui.WaitUntilGone(CommonText.Loading);
     await shot.Capture(

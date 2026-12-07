@@ -96,7 +96,8 @@ public sealed class ConfigShots(ShotRun run) {
         Note.Callout(
             1, At.Text(ConfigText.Mods),
             shot.T(
-                "The mods and their JSON files.", "模组及其 JSON 文件。", "模組及其 JSON 檔案。"),
+                "The mods and their JSON and TOML files.", "模组及其 JSON、TOML 文件。",
+                "模組及其 JSON、TOML 檔案。"),
             Side.Top),
         Note.Callout(
             2, At.Text("optPushEntity"),
