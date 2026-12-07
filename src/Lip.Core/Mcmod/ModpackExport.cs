@@ -387,27 +387,27 @@ public static class ModpackExport {
 
     JsonArray assets = [];
     foreach (ExportedDirectory pack in packs) {
-      assets.Add(new JsonObject { ["type"] = "mcpack", ["src"] = Template(pack.ArchivePath) });
+      assets.Add((JsonNode)new JsonObject { ["type"] = "mcpack", ["src"] = Template(pack.ArchivePath) });
     }
 
     foreach (ExportedDirectory world in worlds) {
-      assets.Add(new JsonObject { ["type"] = "mcworld", ["src"] = Template(world.ArchivePath) });
+      assets.Add((JsonNode)new JsonObject { ["type"] = "mcworld", ["src"] = Template(world.ArchivePath) });
     }
 
     JsonArray place = [];
     if (files.Count > 0) {
-      place.Add(new JsonObject { ["src"] = _filesDirectory, ["dest"] = "" });
+      place.Add((JsonNode)new JsonObject { ["src"] = _filesDirectory, ["dest"] = "" });
     }
 
     if (configs.Count > 0) {
-      place.Add(new JsonObject {
+      place.Add((JsonNode)new JsonObject {
         ["src"] = _configDirectory + WorkspaceLayout.ModsDirectory + "/",
         ["dest"] = WorkspaceLayout.ModsDirectory + "/",
       });
     }
 
     if (place.Count > 0) {
-      assets.Add(new JsonObject { ["type"] = "self", ["place"] = place });
+      assets.Add((JsonNode)new JsonObject { ["type"] = "self", ["place"] = place });
     }
 
     JsonObject entry = new() {
@@ -429,7 +429,7 @@ public static class ModpackExport {
       ["id"] = Template(id),
       ["version"] = Template(version),
       ["info"] = new JsonObject { ["name"] = Template(name) },
-      ["variants"] = new JsonObject { [""] = new JsonArray(entry) },
+      ["variants"] = new JsonObject { [""] = new JsonArray((JsonNode)entry) },
     };
     return TomlJson.Serialize(document);
   }
