@@ -24,7 +24,7 @@ public sealed class WorkspaceDocShots(ShotRun run) {
 
     // Another workspace: what it holds is read without selecting it.
     tui.Press(ConsoleKey.DownArrow);
-    await tui.WaitFor("LeviLamina 26.50.2");
+    await tui.WaitFor("LeviLamina 26.51.9");
     await shot.Capture(
         "workspace-03-other",
         Note.Callout(

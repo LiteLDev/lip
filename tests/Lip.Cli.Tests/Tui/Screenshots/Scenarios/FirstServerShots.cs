@@ -20,10 +20,10 @@ namespace Lip.Cli.Tests.Tui.Screenshots.Scenarios;
 /// pictures from levimc.org/lip/screenshots/): from an empty folder to a running server with one
 /// mod, in the order the tutorial tells it.
 public sealed class FirstServerShots(ShotRun run) {
-  private const string ModVersion = "1.8.1";
+  private const string ModVersion = "0.18.0";
   private const string ModName = "LeviOptimize";
   private const string AssetUrl =
-      "https://github.com/LiteLDev/LeviOptimize/releases/download/v1.8.1/LeviOptimize-windows-x64.zip";
+      "https://github.com/LiteLDev/LeviOptimize/releases/download/v0.18.0/LeviOptimize-windows-x64.zip";
 
   private static readonly string _servers = World.PathOf(@"D:\servers");
   private static readonly string _survival = World.PathOf(@"D:\servers\survival");
@@ -37,8 +37,8 @@ public sealed class FirstServerShots(ShotRun run) {
     "[2026-11-14 20:15:02:116 INFO] Level Name: Bedrock level",
     "[2026-11-14 20:15:02:118 INFO] Game mode: 0 Survival",
     "[2026-11-14 20:15:02:118 INFO] Difficulty: 1 EASY",
-    Loader("20:15:02.412", "LeviLamina 26.60.3 is loading mods..."),
-    Loader("20:15:02.731", "Loaded LeviOptimize v1.8.1"),
+    Loader("20:15:02.412", "LeviLamina 26.60.13 is loading mods..."),
+    Loader("20:15:02.731", "Loaded LeviOptimize v0.18.0"),
     Loader("20:15:02.732", "1 mod(s) loaded"),
     "[2026-11-14 20:15:03:902 INFO] opening worlds/Bedrock level/db",
     "[2026-11-14 20:15:05:377 INFO] IPv4 supported, port: 19132: Used for gameplay and LAN",
@@ -219,7 +219,7 @@ public sealed class FirstServerShots(ShotRun run) {
     await shot.Capture(
         "first-server-06-loader",
         Note.Focus(At.Panel(SetupText.Loader)),
-        Note.Box(At.Row("LeviLamina 26.60.3")),
+        Note.Box(At.Row("LeviLamina 26.60.13")),
         Note.Keys("Enter"));
 
     tui.Press(ConsoleKey.Enter);
@@ -316,7 +316,7 @@ public sealed class FirstServerShots(ShotRun run) {
     tui.Press(ConsoleKey.DownArrow, 3);
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor("LegacyScriptEngine · LiteLDev");
-    await tui.WaitFor("0.13.2 #lua");
+    await tui.WaitFor("0.23.2 #lua");
     await shot.Capture(
         "first-server-13-get-mods",
         Note.Callout(

@@ -23,15 +23,15 @@ public sealed class ModsDocShots(ShotRun run) {
   private static World Sourced(Language language, int height = World.DefaultHeight) {
     World world = new World(language, height: height).InstallServer(
         new Installed(
-            Catalogue.ScriptEngine, "0.13.1", Variant: "lua",
+            Catalogue.ScriptEngine, "0.23.1", Variant: "lua",
             Files: ["mods/legacy-script-engine-lua/manifest.json"]),
         new Installed(
-            Catalogue.RemoteCall, "0.13.0", Explicit: false,
+            Catalogue.RemoteCall, "0.23.0", Explicit: false,
             Files: ["mods/LegacyRemoteCall/manifest.json"]));
     return world.WithRepositories()
         .InstallFrom(
-            Catalogue.Optimize, "1.8.0", Catalogue.Optimize + "@branch:main",
-            Repositories.CommitOf(Catalogue.Optimize, "1.8.0"),
+            Catalogue.Optimize, "0.18.0", Catalogue.Optimize + "@branch:main",
+            Repositories.CommitOf(Catalogue.Optimize, "0.18.0"),
             "mods/LeviOptimize/manifest.json")
         .InstallFrom(WelcomeKit, "1.2.0", WelcomeKitUrl, null, "mods/WelcomeKit/manifest.json")
         .InstallFrom(
@@ -261,8 +261,8 @@ public sealed class ModsDocShots(ShotRun run) {
             1, At.Text(ModsText.SourcePlaceholder),
             shot.T("An example, not a value", "这是示例，不是已填的内容", "這是範例，不是已填的內容"),
             Side.Right));
-    tui.Type(Catalogue.Land + "@0.19.0");
-    await tui.WaitFor(Catalogue.Land + "@0.19.0");
+    tui.Type(Catalogue.Land + "@0.26.1");
+    await tui.WaitFor(Catalogue.Land + "@0.26.1");
     await shot.Capture(
         "mods-18-type-source", Note.Focus(At.Panel(ModsText.InstallTitle)), Note.Keys("Enter"));
 
@@ -270,7 +270,7 @@ public sealed class ModsDocShots(ShotRun run) {
     await tui.WaitFor($"[ {CommonText.Apply} ]");
     await shot.Capture(
         "mods-19-install-plan",
-        Note.Focus(At.Panel(ModsText.InstallOperation(Catalogue.Land + "@0.19.0"))),
+        Note.Focus(At.Panel(ModsText.InstallOperation(Catalogue.Land + "@0.26.1"))),
         Note.Keys("Enter"));
   }
 
@@ -295,7 +295,7 @@ public sealed class ModsDocShots(ShotRun run) {
 
     // Update to version…, of the third mod: a prompt for what follows the @.
     tui.Press(ConsoleKey.DownArrow, 3);
-    await tui.WaitFor(ScriptEngine + "  0.13.1");
+    await tui.WaitFor(ScriptEngine + "  0.23.1");
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor(ModsText.UpdateTo);
     tui.Press(ConsoleKey.DownArrow, 2);
@@ -311,15 +311,15 @@ public sealed class ModsDocShots(ShotRun run) {
         Note.Focus(At.Panel(ModsText.UpdateToTitle)),
         Note.Box(At.Text(ModsText.RefInvalid)));
     tui.Press(ConsoleKey.Backspace, 4);
-    tui.Type("0.13.0");
-    await tui.WaitFor("0.13.0");
+    tui.Type("0.23.0");
+    await tui.WaitFor("0.23.0");
     await shot.Capture(
         "mods-24-update-to", Note.Focus(At.Panel(ModsText.UpdateToTitle)), Note.Keys("Enter"));
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor($"[ {CommonText.Apply} ]");
     await shot.Capture(
         "mods-25-update-to-plan",
-        Note.Focus(At.Panel(ModsText.UpdateOperation(ScriptEngine + "@0.13.0"))));
+        Note.Focus(At.Panel(ModsText.UpdateOperation(ScriptEngine + "@0.23.0"))));
     tui.Press(ConsoleKey.Escape);
     await tui.WaitUntilGone($"[ {CommonText.Apply} ]");
 
@@ -341,12 +341,12 @@ public sealed class ModsDocShots(ShotRun run) {
         Note.Keys("Enter"));
     tui.Press(ConsoleKey.Enter);
     await tui.WaitUntilGone("✓ " + CommonText.Done);
-    await tui.WaitFor("0.13.2");
+    await tui.WaitFor("0.23.2");
     await shot.Capture(
         "mods-28-updated",
         Note.Box(At.Row(ScriptEngine)),
         Note.Callout(
-            1, At.Text("0.13.2"), shot.T("The new version", "新版本", "新版本"), Side.Right));
+            1, At.Text("0.23.2"), shot.T("The new version", "新版本", "新版本"), Side.Right));
 
     // Update once more: the highlight is still on the mod, and there is nothing to apply.
     tui.Press(ConsoleKey.Enter);
@@ -401,7 +401,7 @@ public sealed class ModsDocShots(ShotRun run) {
 
     // Uninstall LegacyMoney, the second mod, and apply the plan.
     tui.Press(ConsoleKey.DownArrow);
-    await tui.WaitFor(Catalogue.Money + "  0.16.1");
+    await tui.WaitFor(Catalogue.Money + "  0.23.0");
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor(ModsText.Uninstall);
     tui.Press(ConsoleKey.DownArrow, 3);

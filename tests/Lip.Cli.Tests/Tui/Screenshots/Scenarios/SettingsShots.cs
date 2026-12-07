@@ -17,7 +17,7 @@ public sealed class SettingsShots(ShotRun run) {
     world.GithubProbe = new GithubProbe((_, _) => Task.FromResult(200));
     world.SelfUpdate = (_, checkOnly) => Task.FromResult(new SelfUpdateResult(
         checkOnly ? SelfUpdateOutcome.Available : SelfUpdateOutcome.Replaced,
-        SemVersion.Parse("0.42.0")));
+        SemVersion.Parse(World.NewerVersion)));
     using Shot shot = run.Start(world);
     TuiHarness tui = shot.Tui;
     await tui.GoTo(PageId.Settings);
@@ -61,11 +61,11 @@ public sealed class SettingsShots(ShotRun run) {
     // A newer release.
     tui.Press(ConsoleKey.DownArrow, 3);
     tui.Press(ConsoleKey.Enter);
-    await tui.WaitFor(SettingsText.UpdateAvailable("0.42.0"));
+    await tui.WaitFor(SettingsText.UpdateAvailable(World.NewerVersion));
     await shot.Capture(
         "settings-04-update-available", Note.Box(At.Button(SettingsText.Install)));
     tui.Press(ConsoleKey.Escape);
-    await tui.WaitFor("0.41.0 → 0.42.0");
+    await tui.WaitFor($"{World.Version} → {World.NewerVersion}");
     await shot.Capture("settings-05-update-row", Note.Box(At.Row(SettingsText.InstallUpdate)));
   }
 

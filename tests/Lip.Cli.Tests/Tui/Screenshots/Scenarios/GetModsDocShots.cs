@@ -390,7 +390,7 @@ public sealed class GetModsDocShots(ShotRun run) {
   public async Task VersionsThatDoNotFit(Language language) {
     // A server of an older game: no version of the mod is for its LeviLamina.
     World world = new World(language, height: 22).Install(
-        new Installed(World.Game, "1.26.40"), new Installed(World.Loader, "26.40.1"));
+        new Installed(World.Game, "1.26.40"), new Installed(World.Loader, "26.40.6"));
     using Shot shot = run.Start(world);
     TuiHarness tui = shot.Tui;
     await tui.GoTo(PageId.GetMods);
@@ -402,12 +402,12 @@ public sealed class GetModsDocShots(ShotRun run) {
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor(GetModsText.Install);
     tui.Press(ConsoleKey.Enter);
-    await tui.WaitFor(GetModsText.NoVersionForLoader("26.40.1"));
+    await tui.WaitFor(GetModsText.NoVersionForLoader("26.40.6"));
     await shot.Capture(
         "get-mods-21-none-fits",
         Note.Focus(At.Panel("LeviOptimize")),
         Note.Callout(
-            1, At.Text(GetModsText.NoVersionForLoader("26.40.1")),
+            1, At.Text(GetModsText.NoVersionForLoader("26.40.6")),
             shot.T(
                 "Why the list is empty: what this workspace has.", "列表为空的原因：当前工作区的版本。",
                 "清單為空的原因：目前工作區的版本。")),
@@ -510,12 +510,12 @@ public sealed class GetModsDocShots(ShotRun run) {
         "get-mods-25-versions-simple",
         Note.Focus(At.Panel("LegacyMoney")),
         Note.Callout(
-            1, At.Row("0.16.1"),
+            1, At.Row("0.23.0"),
             shot.T(
                 "The newest version that fits is highlighted.", "默认高亮相配的最新版本。",
                 "預設反白相符的最新版本。")),
         Note.Callout(
-            2, At.Text(Catalogue.Money + "@0.16.1"),
+            2, At.Text(Catalogue.Money + "@0.23.0"),
             shot.T("What Enter installs.", "按 Enter 会安装的内容。", "按 Enter 會安裝的內容。")),
         Note.Keys("Enter"));
 
@@ -524,7 +524,7 @@ public sealed class GetModsDocShots(ShotRun run) {
     await tui.WaitFor($"[ {CommonText.Apply} ]");
     await shot.Capture(
         "get-mods-26-install-plan",
-        Note.Focus(At.Panel(GetModsText.InstallTitle(Catalogue.Money + "@0.16.1"))),
+        Note.Focus(At.Panel(GetModsText.InstallTitle(Catalogue.Money + "@0.23.0"))),
         Note.Callout(
             1, At.Text("LegacyRemoteCall"),
             shot.T(
@@ -539,7 +539,7 @@ public sealed class GetModsDocShots(ShotRun run) {
     await tui.WaitFor("✓ " + CommonText.Done);
     await shot.Capture(
         "get-mods-27-install-result",
-        Note.Focus(At.Panel(GetModsText.InstallTitle(Catalogue.Money + "@0.16.1"))),
+        Note.Focus(At.Panel(GetModsText.InstallTitle(Catalogue.Money + "@0.23.0"))),
         Note.Keys("Enter"));
 
     tui.Press(ConsoleKey.Enter);

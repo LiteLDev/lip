@@ -209,8 +209,8 @@ public sealed class GetModsPageTests {
     Assert.Contains("2 resources · ✓ Installed", tui.Screen);
     // Its downloads, its heat and how long ago it was updated; Beta has no count of
     // downloads. No stars.
-    Assert.Contains("↓ 55.9K  ♨ 2.6K  2 weeks ago", tui.Screen);
-    Assert.Contains("♨ 5   last month", tui.Screen);
+    Assert.Contains("↓ 55.9K  ♨ 2.6K    last month", tui.Screen);
+    Assert.Contains("♨ 5  2 months ago", tui.Screen);
     Assert.DoesNotContain("↓", tui.Screen.Split('\n')[RowOf(tui, "Beta · acme")]);
     Assert.DoesNotContain("★", tui.Screen);
 

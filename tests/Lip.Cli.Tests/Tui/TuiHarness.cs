@@ -60,8 +60,8 @@ public sealed class TuiHarnessOptions {
   public DateTimeOffset Now { get; init; } = Today;
 
   /// The day that the tests take to be today, so that a date shown relative to it is always
-  /// the same: 15 November 2026, at noon UTC.
-  public static readonly DateTimeOffset Today = new(2026, 11, 15, 12, 0, 0, TimeSpan.Zero);
+  /// the same: 7 December 2026, at noon UTC.
+  public static readonly DateTimeOffset Today = new(2026, 12, 7, 12, 0, 0, TimeSpan.Zero);
 
   /// The reachability check of GitHub: not made when not given. new GithubProbe(send) fakes
   /// the request.

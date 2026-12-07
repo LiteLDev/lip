@@ -18,7 +18,7 @@ public sealed class ModsShots(ShotRun run) {
 
     // The third of the mods, which are listed by identity.
     tui.Press(ConsoleKey.DownArrow, 2);
-    await tui.WaitFor(ScriptEngine + "  0.13.1");
+    await tui.WaitFor(ScriptEngine + "  0.23.1");
     await shot.Capture(
         "mods-01-list",
         Note.Callout(
@@ -60,7 +60,7 @@ public sealed class ModsShots(ShotRun run) {
     await tui.GoTo(PageId.Mods);
     await tui.WaitFor(ScriptEngine);
     tui.Press(ConsoleKey.DownArrow, 2);
-    await tui.WaitFor(ScriptEngine + "  0.13.1");
+    await tui.WaitFor(ScriptEngine + "  0.23.1");
     await tui.SetServerRunning(true);
 
     tui.Press(ConsoleKey.Enter);
@@ -86,7 +86,7 @@ public sealed class ModsShots(ShotRun run) {
     // Uninstall LegacyMoney, the second mod: its dependency, which nothing else needs, goes
     // with it.
     tui.Press(ConsoleKey.DownArrow);
-    await tui.WaitFor(Catalogue.Money + "  0.16.1");
+    await tui.WaitFor(Catalogue.Money + "  0.23.0");
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor(ModsText.Uninstall);
     tui.Press(ConsoleKey.DownArrow, 3);
