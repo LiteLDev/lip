@@ -9,7 +9,7 @@ public sealed record ModConfig(string ModName, string Identity, IReadOnlyList<st
 
 /// Finds the configuration files of the installed mods (protocol/lip-tui.md, "Configuration").
 public static class ModConfigs {
-  private static readonly string[] _extensions = [".json", ".ini", ".toml", ".yml", ".yaml"];
+  private static readonly string[] _extensions = [".json", ".toml"];
 
   /// The installed mods of the state file, in its order, with the configuration files in their
   /// mod directories.
@@ -26,7 +26,8 @@ public static class ModConfigs {
     return mods;
   }
 
-  /// The configuration files of the mod directory mods/name/.
+  /// The configuration files of the mod directory mods/name/: the JSON and TOML files below
+  /// config/, and config.json and config.toml.
   public static IReadOnlyList<string> Files(IFileSystem fs, string root, string name) {
     string directory = fs.Path.Join(root, WorkspaceLayout.ModsDirectory, name);
     string prefix = $"{WorkspaceLayout.ModsDirectory}/{name}/";
@@ -34,24 +35,23 @@ public static class ModConfigs {
     List<string> files = [];
     if (fs.Directory.Exists(config)) {
       files.AddRange(fs.Directory.EnumerateFiles(config, "*", SearchOption.AllDirectories)
+          .Where(IsConfigName)
           .Select(file => prefix + fs.Path.GetRelativePath(directory, file).Replace('\\', '/')));
     }
 
-    if (files.Count == 0 && fs.Directory.Exists(directory)) {
-      files.AddRange(fs.Directory.EnumerateFiles(directory)
-          .Select(fs.Path.GetFileName)
-          .Where(file => file is not null
-              && !file.Equals("manifest.json", StringComparison.OrdinalIgnoreCase)
-              && _extensions.Any(e => file.EndsWith(e, StringComparison.OrdinalIgnoreCase)))
-          .Select(file => prefix + file));
-      if (fs.File.Exists(fs.Path.Join(directory, "data", "config.json"))) {
-        files.Add(prefix + "data/config.json");
+    foreach (string file in (string[])["config.json", "config.toml"]) {
+      if (fs.File.Exists(fs.Path.Join(directory, file))) {
+        files.Add(prefix + file);
       }
     }
 
     files.Sort(StringComparer.Ordinal);
     return files;
   }
+
+  /// Whether a file name ends in .json or .toml.
+  private static bool IsConfigName(string file) =>
+      _extensions.Any(e => file.EndsWith(e, StringComparison.Ordinal));
 
   /// Whether the entry of the package for the side and the platform of the workspace has an
   /// asset of type "mcmod" (protocol/lip-package.md, "Resolution").

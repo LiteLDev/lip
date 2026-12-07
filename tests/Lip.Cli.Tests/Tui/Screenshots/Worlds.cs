@@ -48,7 +48,6 @@ public static class Worlds {
         .File("allowlist.json", Allowlist)
         .File("permissions.json", Permissions)
         .File("mods/LeviOptimize/config/config.json", OptimizeConfig)
-        .File("mods/LegacyMoney/money.json", MoneyConfig)
         .File("mods/GMLIB/config/config.json", GmlibConfig);
     world.InstallIn(
         Creative, new Installed(World.Game, "1.26.50"), new Installed(World.Loader, "26.50.2"));
@@ -180,16 +179,6 @@ public static class Worlds {
               "timing": { "enabled": true, "permission": "GameDirectors" }
           },
           "ignoredDimensions": ["the_end"]
-      }
-      """;
-
-  private const string MoneyConfig = """
-      {
-          "language": "en",
-          "def_money": 100,
-          "pay_tax": 0.05,
-          "currency_symbol": "$",
-          "enable_ranking": true
       }
       """;
 

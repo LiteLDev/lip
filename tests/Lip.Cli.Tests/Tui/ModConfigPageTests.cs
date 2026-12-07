@@ -39,18 +39,23 @@ public sealed class ModConfigPageTests {
   }
 
   /// The mods Alpha, with a JSON file, Beta, with a TOML file and a JSON file that is not
-  /// JSON, and Gamma, without a file.
+  /// JSON, and Gamma, without a file. Beta has a file of another format too, which is not a
+  /// configuration file.
   private static MockFileSystem Workspace() {
     MockFileSystem fs = Mods(Root, "Alpha", "Beta", "Gamma");
     fs.AddFile(AlphaPath, new MockFileData(AlphaConfig));
-    fs.AddFile(Path.Join(Root, "mods", "Beta", "broken.json"), new MockFileData("{ \"a\": }"));
-    fs.AddFile(
-        Path.Join(Root, "mods", "Beta", "settings.toml"),
-        new MockFileData("[general]\nmotd = \"hello\"\n"));
+    fs.AddFile(BrokenPath, new MockFileData("{ \"a\": }"));
+    fs.AddFile(SettingsPath, new MockFileData(SettingsConfig));
+    fs.AddFile(Path.Join(Root, "mods", "Beta", "config", "ranks.yml"), new MockFileData("a: 1\n"));
     return fs;
   }
 
   private static string AlphaPath => Path.Join(Root, "mods", "Alpha", "config", "config.json");
+  private static string BrokenPath => Path.Join(Root, "mods", "Beta", "config", "broken.json");
+  private static string SettingsPath =>
+      Path.Join(Root, "mods", "Beta", "config", "settings.toml");
+
+  private const string SettingsConfig = "# Beta\n[general]\nmotd = \"hello\" # shown on join\n";
 
   private static TuiHarness Start(
       MockFileSystem? fs = null, Language language = Language.En, int width = 120,
@@ -93,8 +98,8 @@ public sealed class ModConfigPageTests {
     tui.Snapshot("modconfig-files");
     string screen = tui.Screen;
     Assert.Contains("Alpha · config/config.json", screen);
-    Assert.Contains("Beta · broken.json", screen);
-    Assert.Contains("Beta · settings.toml", screen);
+    Assert.Contains("Beta · config/broken.json", screen);
+    Assert.Contains("Beta · config/settings.toml", screen);
     Assert.Contains("Gamma", screen);
     Assert.Contains("[ ] false", screen);
     Assert.Contains("[…] 2 items", screen);
@@ -265,21 +270,17 @@ public sealed class ModConfigPageTests {
   }
 
   [Fact]
-  public async Task OtherFormats_AndBrokenJson_AreOnlyShown_InTraditionalChinese() {
+  public async Task BrokenJson_IsOnlyShown_InTraditionalChinese() {
     MockFileSystem fs = Workspace();
     using TuiHarness tui = Start(fs, Language.ZhHant);
     await tui.GoToConfigMods();
-    await tui.WaitFor("Beta · settings.toml");
+    await tui.WaitFor("Beta · config/settings.toml");
+    Assert.DoesNotContain("ranks.yml", tui.Screen);
 
     tui.Press(ConsoleKey.DownArrow);
     await tui.WaitFor("唯讀：不是有效的 JSON。");
     Assert.Contains("{ \"a\": }", tui.Screen);
     tui.Snapshot("modconfig-broken");
-
-    tui.Press(ConsoleKey.DownArrow);
-    await tui.WaitFor("唯讀，請用文字編輯器修改。");
-    tui.Snapshot("modconfig-readonly");
-    Assert.Contains("motd = \"hello\"", tui.Screen);
     Assert.DoesNotContain($"[ {CommonText.Save} ]", tui.Screen);
 
     // Nothing in it takes Enter or Space.
@@ -288,11 +289,88 @@ public sealed class ModConfigPageTests {
     tui.Press(ConsoleKey.Spacebar);
     await tui.Settle();
     Assert.Equal(PageId.Config, await tui.Invoke(() => tui.Context.CurrentPage));
+    Assert.Equal("{ \"a\": }", fs.File.ReadAllText(BrokenPath));
+  }
+
+  [Fact]
+  public async Task TheSchemaNextToTheFile_DescribesValues_AndRejectsWhatItDoesNotAllow() {
+    MockFileSystem fs = Workspace();
+    fs.AddFile(
+        Path.Join(Root, "mods", "Alpha", "config", "config.schema.json"),
+        new MockFileData("""
+            {
+              "properties": {
+                "enabled": { "title": "Enabled", "description": "Whether the mod runs." },
+                "limits": { "properties": { "max": { "type": "integer", "maximum": 10 } } },
+                "tags": { "maxItems": 2 }
+              }
+            }
+            """));
+    using TuiHarness tui = Start(fs);
+    await OpenAlpha(tui);
+
+    tui.Press(ConsoleKey.DownArrow);
+    await tui.WaitFor("Enabled: Whether the mod runs.");
+
+    // A number above the maximum is not taken: the dialog says why and stays.
+    tui.Press(ConsoleKey.DownArrow);
+    tui.Press(ConsoleKey.Enter);
+    await tui.WaitFor("config/config.json › limits");
+    tui.Press(ConsoleKey.Enter);
+    await tui.WaitFor("─ max ─");
+    tui.Press(ConsoleKey.Backspace);
+    tui.Type("99");
+    tui.Press(ConsoleKey.Enter);
+    await tui.WaitFor("Not allowed by the schema:");
+    Assert.Contains("─ max ─", tui.Screen);
+    tui.Press(ConsoleKey.Backspace, 2);
+    tui.Type("7");
+    tui.Press(ConsoleKey.Enter);
+    await tui.WaitUntilGone("─ max ─");
+    await tui.WaitFor(screen => screen.Contains("max ") && screen.Contains(" 7"));
+
+    // A third tag is not added.
+    tui.Press(ConsoleKey.Escape);
+    await tui.WaitFor("{…} 2 items");
+    tui.Press(ConsoleKey.DownArrow);
+    tui.Press(ConsoleKey.Enter);
+    await tui.WaitFor(ModConfigText.AddValue);
+    tui.Press(ConsoleKey.DownArrow, 2);
+    tui.Press(ConsoleKey.Enter);
+    await tui.WaitFor($"─ {ModConfigText.AddTitle} ─");
+    tui.Type("c");
+    tui.Press(ConsoleKey.Enter);
+    await tui.WaitFor("Not allowed by the schema:");
+  }
+
+  [Fact]
+  public async Task Toml_IsEditedAsATree_AndSavedKeepingItsComments() {
+    MockFileSystem fs = Workspace();
+    using TuiHarness tui = Start(fs);
+    await tui.GoToConfigMods();
+    await tui.WaitFor("Beta · config/settings.toml");
+    tui.Press(ConsoleKey.DownArrow, 2);
+    await tui.WaitFor("general");
+    tui.Press(ConsoleKey.Enter);
+    await tui.Settle();
+
+    tui.Press(ConsoleKey.Enter);
+    await tui.WaitFor("config/settings.toml › general");
+    tui.Press(ConsoleKey.Enter);
+    await tui.WaitFor("─ motd ─");
+    tui.Type("!");
+    tui.Press(ConsoleKey.Enter);
+    await tui.WaitFor("\"hello!\"");
+    Assert.Equal(SettingsConfig, fs.File.ReadAllText(SettingsPath));
+
+    tui.Press(ConsoleKey.Tab);
+    await tui.WaitFor("←→ Switch  Enter Select");
+    tui.Press(ConsoleKey.Enter);
+    await tui.WaitFor("Saved.");
+    await tui.WaitUntilGone("Unsaved");
     Assert.Equal(
-        "[general]\nmotd = \"hello\"\n",
-        fs.File.ReadAllText(Path.Join(Root, "mods", "Beta", "settings.toml")));
-    Assert.Equal(
-        "{ \"a\": }", fs.File.ReadAllText(Path.Join(Root, "mods", "Beta", "broken.json")));
+        "# Beta\n[general]\nmotd = \"hello!\" # shown on join\n",
+        fs.File.ReadAllText(SettingsPath));
   }
 
   /// A row of the list of files that is longer than its column is cut with an ellipsis, in
@@ -456,7 +534,7 @@ public sealed class ModConfigPageTests {
   public async Task SmallTerminal_ShowsTheFilesOrTheFile_WhicheverHasTheFocus(Language language) {
     using TuiHarness tui = Start(language: language, width: 60, height: 16);
     await tui.GoToConfigMods();
-    await tui.WaitFor("Beta · settings.toml");
+    await tui.WaitFor("Beta · config/settings.toml");
     tui.Snapshot("modconfig-files");
     Assert.DoesNotContain("limits", tui.Screen);
 
@@ -493,7 +571,7 @@ public sealed class ModConfigPageTests {
 
     // Esc goes up a level, then to the files, then to the sidebar.
     tui.Press(ConsoleKey.Escape, 2);
-    await tui.WaitFor("Beta · settings.toml");
+    await tui.WaitFor("Beta · config/settings.toml");
     tui.Press(ConsoleKey.Escape);
     tui.Press(ConsoleKey.DownArrow);
     await tui.WaitFor(CommonText.UnsavedQuestion);
@@ -766,7 +844,7 @@ public sealed class ModConfigPageTests {
     MockFileSystem fs = Workspace();
     using TuiHarness tui = Start(fs, language, width, height);
     await tui.GoToConfigMods();
-    await tui.WaitFor("Beta · settings.toml");
+    await tui.WaitFor("Beta · config/settings.toml");
     tui.Snapshot("modconfig-stopped-files");
     await tui.SetServerRunning(true);
     await tui.WaitFor(ModConfigText.MayNeedRestart);

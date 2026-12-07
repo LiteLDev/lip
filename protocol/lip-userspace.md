@@ -27,7 +27,7 @@ Entries:
 
 | Entry | Content |
 |---|---|
-| `http-<H>` | A regular file: the body of a successful response to an HTTPS GET of URL U, following redirects. `<H>` is the lowercase hexadecimal SHA-256 of U in UTF-8; U is the URL as a source or package file writes it, without its fragment, whatever proxy was used. |
+| `http-<H>` | A regular file: the body of a successful response to an HTTPS GET of URL U, following redirects. `<H>` is the lowercase hexadecimal SHA-256 of U in UTF-8; U is the URL as a source, a package file or the schema reference of a configuration file ([lip-tui(1), "Schemas"](lip-tui.md#schemas)) writes it, without its fragment, whatever proxy was used. |
 | `<N>.tmp` | A file being written; `<N>` is any name. |
 | `self-update` | A directory that only `lip self-update` ([lip-self-update(1)](lip-self-update.md)) writes to, and only while it runs; this section does not apply to its content. |
 

@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Flurl;
+using Flurl.Http;
 using Lip.Core.Config;
 using Lip.Core.Git;
 using Lip.Core.Infrastructure;
@@ -329,6 +330,21 @@ public sealed class LipClient {
     // that is not UTF-8 cannot be read, rather than be written back with its bytes replaced.
     return new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true)
         .GetString(await _fileSystem.File.ReadAllBytesAsync(full));
+  }
+
+  /// Reads the body of an https URL that a schema reference names; replaceable by tests.
+  public Func<string, CancellationToken, Task<byte[]>> GetSchema { get; set; } =
+      static (url, cancellationToken) =>
+          url.WithTimeout(TimeSpan.FromSeconds(15)).GetBytesAsync(cancellationToken: cancellationToken);
+
+  /// The schema of a configuration file of a mod, at a '/'-separated path relative to the
+  /// workspace, whose text and value are given; null when it has none (protocol/lip-tui.md,
+  /// "Schemas"). Throws ConfigSchemaException.
+  public Task<ConfigSchema?> LoadConfigSchema(string path, string text, JsonNode value) {
+    string[] segments = path.Split('/');
+    string modDirectory = _fileSystem.Path.Join(_workspaceRoot(), segments[0], segments[1]);
+    return ConfigSchema.Load(
+        _fileSystem, ConfigFilePath(path), modDirectory, text, value, GetSchema, _cacheService);
   }
 
   /// Writes a configuration file of the workspace atomically (protocol/README.md, "Files").

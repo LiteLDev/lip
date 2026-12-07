@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Widgets;
 using Lip.Core.Config;
+using Lip.Core.Json;
 using Lip.Core.PublicApi;
 
 namespace Lip.Cli.Tui.Pages.ModConfig;
@@ -324,7 +325,8 @@ public sealed class ModConfigEditor {
         });
   }
 
-  /// Shows the text of the file at path: a JSON file as a tree, anything else as it is.
+  /// Shows the text of the file at path, a JSON or TOML file, as a tree; one that cannot be
+  /// read so, as it is.
   private void Show(string path, string? text) {
     ClearDocument();
     _text = text;
@@ -337,14 +339,7 @@ public sealed class ModConfigEditor {
 
     if (path.EndsWith(".json", StringComparison.OrdinalIgnoreCase)) {
       try {
-        _tree = new JsonTree(JsonConfigFile.Parse(text));
-        _rows.Items = _tree.Rows();
-        _rows.Selected = 0;
-        if (refocus) {
-          _focus = Area.Document;
-          _refocused = true;
-        }
-
+        ShowTree(new JsonTree(JsonConfigFile.Parse(text)), path, text, refocus);
         return;
       }
       catch (JsonException exception) {
@@ -353,11 +348,76 @@ public sealed class ModConfigEditor {
         _note = () => $"{ModConfigText.InvalidJson} {why}";
       }
     } else {
-      _note = () => ModConfigText.ReadOnly;
+      // Every other configuration file is a TOML file.
+      try {
+        ShowTree(new JsonTree(TomlConfigFile.Parse(text)), path, text, refocus);
+        return;
+      }
+      catch (TomlFormatException exception) {
+        // What the TOML reader says follows in English.
+        string why = exception.Message;
+        _note = () => $"{ModConfigText.InvalidToml} {why}";
+      }
     }
 
     _viewer.SetText(text.TrimStart('﻿'));
     _viewer.ScrollToStart();
+  }
+
+  private void ShowTree(JsonTree tree, string path, string text, bool refocus) {
+    _tree = tree;
+    JsonNode value = tree.Value.DeepClone();
+    tree.SchemaMember = ConfigSchema.WrittenReference(path, text, value, out bool member)
+        is not null && member;
+    LoadSchema(tree, path, text, value);
+    _rows.Items = tree.Rows();
+    _rows.Selected = 0;
+    if (refocus) {
+      _focus = Area.Document;
+      _refocused = true;
+    }
+  }
+
+  /// Loads the schema of the file of a tree in the background, and gives it to the tree when
+  /// it is still the one shown; one that cannot be used is not, and a toast says why.
+  private void LoadSchema(JsonTree tree, string path, string text, JsonNode value) {
+    LipClient client = Context.Client;
+    Context.Background(
+        () => client.LoadConfigSchema(path, text, value),
+        schema => {
+          if (ReferenceEquals(tree, _tree) && schema is not null) {
+            tree.Schema = schema;
+            _rows.Items = tree.Rows();
+          }
+        },
+        exception => {
+          if (ReferenceEquals(tree, _tree)) {
+            Context.Toast(ModConfigText.SchemaNotUsed(exception.Message), ToastKind.Warning);
+          }
+        });
+  }
+
+  /// Takes a change of the tree that the schema allows; one that it does not is not taken, and
+  /// a toast says why.
+  private bool Allowed(JsonTree tree, string location, Action<JsonNode> change) {
+    if (tree.Rejects(location, change) is not { } why) {
+      return true;
+    }
+
+    Context.Toast(ModConfigText.SchemaRejects(why), ToastKind.Bad);
+    return false;
+  }
+
+  /// Applies to the copy of a level what Set does to a row of it.
+  private static void SetIn(JsonNode level, TreeRow row, JsonNode? value) {
+    switch (level) {
+      case JsonObject o when row.Kind == TreeRowKind.Member:
+        o[row.Name] = value?.DeepClone();
+        break;
+      case JsonArray a when row.Kind == TreeRowKind.Element && row.Index < a.Count:
+        a[row.Index] = value?.DeepClone();
+        break;
+    }
   }
 
   private void ClearDocument() {
@@ -546,8 +606,7 @@ public sealed class ModConfigEditor {
         return true;
       case ConsoleKey.Spacebar:
         if (_rows.HasCurrent && _rows.Current is { IsBoolean: true, ReadOnly: false } row) {
-          tree.Toggle(row);
-          _rows.Items = tree.Rows();
+          Toggle(tree, row);
         }
 
         return true;
@@ -588,12 +647,20 @@ public sealed class ModConfigEditor {
           ModConfigText.AddTitle, ModConfigText.Value, "", "42",
           text => {
             if (ReferenceEquals(tree, _tree)) {
-              int added = tree.Add(JsonConfigFile.ParseValue(text));
+              JsonNode? value = JsonConfigFile.ParseValue(text);
+              if (!Allowed(tree, tree.Pointer, level => (level as JsonArray)?.Add(value?.DeepClone()))) {
+                return;
+              }
+
+              int added = tree.Add(value);
               _rows.Items = tree.Rows();
               _rows.Selected = Math.Max(0, added);
             }
           },
-          text => text.Trim().Length == 0 ? CommonText.Required : null));
+          text => text.Trim().Length == 0 ? CommonText.Required
+              : tree.IsToml && !TomlConfigFile.CanHold(JsonConfigFile.ParseValue(text))
+                  ? ModConfigText.NoNullInToml
+              : null));
     } else if (row.ReadOnly) {
       // The details area says why.
     } else if (row.Kind == TreeRowKind.Element) {
@@ -605,7 +672,8 @@ public sealed class ModConfigEditor {
                   : ModConfigText.Edit,
               () => Change(tree, row)),
           new MenuItem(ModConfigText.Remove, () => {
-            if (ReferenceEquals(tree, _tree)) {
+            if (ReferenceEquals(tree, _tree)
+                && Allowed(tree, tree.Pointer, level => (level as JsonArray)?.RemoveAt(row.Index))) {
               tree.Remove(row);
               _rows.Items = tree.Rows();
             }
@@ -629,8 +697,7 @@ public sealed class ModConfigEditor {
     }
 
     if (row.IsBoolean) {
-      tree.Toggle(row);
-      _rows.Items = tree.Rows();
+      Toggle(tree, row);
       return;
     }
 
@@ -642,15 +709,28 @@ public sealed class ModConfigEditor {
         "",
         text => {
           if (ReferenceEquals(tree, _tree) && text != before
-              && JsonConfigFile.TryEdit(current, text, out JsonNode? edited, out _)) {
+              && JsonConfigFile.TryEdit(current, text, out JsonNode? edited, out _)
+              && tree.Rejects(tree.PointerOf(row), level => SetIn(level, row, edited)) is null) {
             tree.Set(row, edited);
             _rows.Items = tree.Rows();
           }
         },
         text =>
-            JsonConfigFile.TryEdit(current, text, out _, out _) ? null
-                : kind == JsonValueKind.Number ? ModConfigText.NotNumber
-                : ModConfigText.NotScalar));
+            !JsonConfigFile.TryEdit(current, text, out JsonNode? edited, out _)
+                ? kind == JsonValueKind.Number ? ModConfigText.NotNumber : ModConfigText.NotScalar
+                : text == before ? null
+                : tree.Rejects(tree.PointerOf(row), level => SetIn(level, row, edited)) is { } why
+                    ? ModConfigText.SchemaRejects(why)
+                : null));
+  }
+
+  /// Switches the boolean of a row, when the schema allows it.
+  private void Toggle(JsonTree tree, TreeRow row) {
+    bool value = row.Value!.GetValueKind() != JsonValueKind.True;
+    if (Allowed(tree, tree.PointerOf(row), level => SetIn(level, row, JsonValue.Create(value)))) {
+      tree.Toggle(row);
+      _rows.Items = tree.Rows();
+    }
   }
 
   private static string KindLabel(JsonValueKind kind) => kind switch {
@@ -812,17 +892,38 @@ public sealed class ModConfigEditor {
         _ => (value.ToJsonString(), Theme.Strong),
       },
     };
-    return line.Add(TextWidth.Fit(text, _valueWidth), row.ReadOnly ? Theme.Muted : style);
+    bool invalid = _tree?.Report is { } report && report.HasErrorAtOrBelow(_tree.PointerOf(row));
+    return line.Add(
+        TextWidth.Fit(text, _valueWidth),
+        invalid ? Theme.Bad : row.ReadOnly ? Theme.Muted : style);
   }
 
-  /// One sentence about a row, for the line below the rows.
-  private static string Detail(TreeRow row) {
+  /// One sentence about a row, for the line below the rows: why it is not valid against the
+  /// schema, or what the schema says of it, or what kind of value it is.
+  private string Detail(TreeRow row) {
     if (row.Kind == TreeRowKind.Add) {
       return ModConfigText.AddDetail;
     }
 
     if (row.ReadOnly) {
-      return ModConfigText.VersionDetail;
+      return row.Name == "$schema" && _tree?.SchemaMember == true
+          ? ModConfigText.SchemaDetail
+          : ModConfigText.VersionDetail;
+    }
+
+    if (_tree is { Report: { } report } tree) {
+      string location = tree.PointerOf(row);
+      if (report.ErrorsAtOrBelow(location).FirstOrDefault() is { } error) {
+        return error;
+      }
+
+      string? title = report.Title(location);
+      string? description = report.Description(location);
+      if (title is not null || description is not null) {
+        return title is null ? description!
+            : description is null ? title
+            : $"{title}: {description}";
+      }
     }
 
     return row.Value switch {
