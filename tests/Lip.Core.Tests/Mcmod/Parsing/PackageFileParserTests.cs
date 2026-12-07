@@ -707,17 +707,32 @@ public class PackageFileParserTests {
   [InlineData("""{ "type": "zip", "urls": [] }""", ".urls")]
   [InlineData("""{ "type": "zip", "urls": "https://a.example/x.zip" }""", ".urls")]
   [InlineData("""{ "type": "zip", "urls": [ 1 ] }""", ".urls[0]")]
-  [InlineData("""{ "type": "mcmod" }""", ".urls")]
+  [InlineData("""{ "type": "mcmod" }""", "")]
   [InlineData("""{ "type": "mcmod", "urls": [] }""", ".urls")]
   [InlineData(
       """{ "type": "mcmod", "urls": [ "https://a.example/x.mcmod" ], "place": [] }""",
       ".place")]
-  [InlineData("""{ "type": "mcpack" }""", ".urls")]
+  [InlineData("""{ "type": "mcpack" }""", "")]
   [InlineData("""{ "type": "mcaddon", "urls": [] }""", ".urls")]
   [InlineData(
       """{ "type": "mcworld", "urls": [ "https://a.example/x.mcworld" ], "place": [] }""",
       ".place")]
   [InlineData("""{ "type": "MCPACK", "urls": [ "https://a.example/x.mcpack" ] }""", ".type")]
+  [InlineData(
+      """{ "type": "mcpack", "urls": [ "https://a.example/x.mcpack" ], "src": "x.mcpack" }""",
+      "")]
+  [InlineData("""{ "type": "mcworld", "src": "x.mcworld", "place": [] }""", ".place")]
+  [InlineData("""{ "type": "mcpack", "src": "" }""", ".src")]
+  [InlineData("""{ "type": "mcpack", "src": "packs/" }""", ".src")]
+  [InlineData("""{ "type": "mcpack", "src": "packs/*.mcpack" }""", ".src")]
+  [InlineData("""{ "type": "mcaddon", "src": "a?.mcaddon" }""", ".src")]
+  [InlineData("""{ "type": "mcaddon", "src": "[a].mcaddon" }""", ".src")]
+  [InlineData("""{ "type": "mcmod", "src": "../mod.zip" }""", ".src")]
+  [InlineData("""{ "type": "mcmod", "src": "/mod.zip" }""", ".src")]
+  [InlineData("""{ "type": "mcmod", "src": "C:mod.zip" }""", ".src")]
+  [InlineData("""{ "type": "mcmod", "src": "a//mod.zip" }""", ".src")]
+  [InlineData("""{ "type": "mcmod", "src": "a\\mod.zip" }""", ".src")]
+  [InlineData("""{ "type": "mcmod", "src": [ "mod.zip" ] }""", ".src")]
   [InlineData("""{ "type": "self", "place": {} }""", ".place")]
   [InlineData("\"self\"", "")]
   public void Parse_InvalidAsset_Throws(string asset, string member) {
@@ -845,6 +860,30 @@ public class PackageFileParserTests {
         assets.Select(a => a.Type));
     Assert.Equal(["https://a.example/d.mcworld"], assets[3].Urls);
     Assert.All(assets, a => Assert.Empty(a.Placements));
+  }
+
+  [Fact]
+  public void Parse_EmbeddedAssets_ReadSrcWithoutUrls() {
+    // Arrange
+    JsonObject document = WithMembers("""
+        "assets": [
+          { "type": "mcmod", "src": "mods/a.zip" },
+          { "type": "mcpack", "src": "content/packs/b.mcpack" },
+          { "type": "mcaddon", "src": "c.mcaddon" },
+          { "type": "mcworld", "src": "content/worlds/My World.mcworld" },
+          { "type": "zip", "urls": [ "https://a.example/e.zip" ], "src": "ignored" }
+        ]
+        """);
+
+    // Act
+    IReadOnlyList<EntryAsset> assets = ParseEntry(document).Assets;
+
+    // Assert
+    Assert.Equal(
+        ["mods/a.zip", "content/packs/b.mcpack", "c.mcaddon", "content/worlds/My World.mcworld",
+            null],
+        assets.Select(a => a.Src));
+    Assert.All(assets.Take(4), a => Assert.Empty(a.Urls));
   }
 
   [Fact]

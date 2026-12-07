@@ -694,9 +694,9 @@ public partial class McmodInstaller(
 
     EntryAsset asset = entry.Assets[i];
     string type = asset.Type.ToToml();
-    return asset.Type == AssetType.Self || asset.Urls.Count == 0
+    return asset.Type == AssetType.Self || (asset.Urls.Count == 0 && asset.Src is null)
         ? $"type \"{type}\", the archive of the package itself"
-        : $"type \"{type}\", from {string.Join(" or ", asset.Urls)}";
+        : $"type \"{type}\", {asset.DescribeOrigin()}";
   }
 
   /// Where asset i is mounted in the source of a package.

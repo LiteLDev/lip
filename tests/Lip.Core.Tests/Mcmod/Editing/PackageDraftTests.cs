@@ -71,6 +71,27 @@ public class PackageDraftTests {
   }
 
   [Fact]
+  public void Read_EmbeddedAsset_KeepsSrcAndNeedsNoUrls() {
+    const string toml = """
+        format = 4
+        id = "example.com/pack"
+        version = "1.0.0"
+
+        [[variants.""]]
+        side = "server"
+        platform = "win-x64"
+        assets = [{ type = "mcworld", src = "content/worlds/w.mcworld" }]
+        """;
+
+    PackageDraft draft = PackageDraft.Read(Written(toml));
+    AssetDraft asset = Assert.Single(draft.Variants[0].Entries[0].Assets);
+
+    Assert.Equal("content/worlds/w.mcworld", asset.Src);
+    Assert.Null(PackageDraftChecks.Urls(asset));
+    Assert.True(JsonNode.DeepEquals(Written(toml), draft.ToJson()));
+  }
+
+  [Fact]
   public void Read_KeyOfAnotherType_Throws() {
     Assert.Throws<PackageDraftException>(
         () => PackageDraft.Read(Written("format = 4\nversion = 1\nid = \"a.b/c\"")));

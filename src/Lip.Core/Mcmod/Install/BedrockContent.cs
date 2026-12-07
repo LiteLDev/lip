@@ -195,9 +195,10 @@ public static partial class BedrockContent {
     }
 
     string prefix = world == "" ? "" : world + "/";
-    string name = WorldName(
-        await ReadLevelName(files, prefix + _levelName),
-        entryAsset.Urls.Count > 0 ? entryAsset.Urls[0] : "");
+    string? levelName = await ReadLevelName(files, prefix + _levelName);
+    string name = entryAsset.Src is { } src
+        ? WorldName(levelName, src[(src.LastIndexOf('/') + 1)..], isUrl: false)
+        : WorldName(levelName, entryAsset.Origin);
     string directory = $"{WorldsDirectory}/{name}";
     worlds.Add(directory);
     if (worldExists(directory)) {
@@ -212,26 +213,28 @@ public static partial class BedrockContent {
   }
 
   /// The world name (protocol/lip-workspace.md, "Bedrock content"): of levelname.txt, or else of
-  /// the URL.
-  public static string WorldName(string? levelName, string url) {
+  /// the URL, or of the src of an embedded asset when isUrl is false.
+  public static string WorldName(string? levelName, string url, bool isUrl = true) {
     string name = Clean(levelName ?? "");
     if (name != "") {
       return name;
     }
 
-    string path = url;
-    int end = path.IndexOfAny(['?', '#']);
-    if (end >= 0) {
-      path = path[..end];
-    }
+    string last = url;
+    if (isUrl) {
+      int end = last.IndexOfAny(['?', '#']);
+      if (end >= 0) {
+        last = last[..end];
+      }
 
-    string last = path.TrimEnd('/');
-    last = last[(last.LastIndexOf('/') + 1)..];
-    try {
-      last = Uri.UnescapeDataString(last);
-    }
-    catch (UriFormatException) {
-      // The segment as it is.
+      last = last.TrimEnd('/');
+      last = last[(last.LastIndexOf('/') + 1)..];
+      try {
+        last = Uri.UnescapeDataString(last);
+      }
+      catch (UriFormatException) {
+        // The segment as it is.
+      }
     }
 
     int dot = last.LastIndexOf('.');
@@ -360,7 +363,7 @@ public static partial class BedrockContent {
   }
 
   private static string Describe(EntryAsset asset) =>
-      $"type \"{asset.Type.ToToml()}\", from {string.Join(" or ", asset.Urls)}";
+      $"type \"{asset.Type.ToToml()}\", {asset.DescribeOrigin()}";
 
   private static McmodInstallException Invalid(
       string label, int asset, EntryAsset entryAsset, string reason) =>

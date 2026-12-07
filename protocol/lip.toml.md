@@ -56,16 +56,19 @@ No entry has the key `runtime`, and no entry's `platform` is `"server"` or `"cli
 
 An asset is a table whose `type` is one of:
 
-| `type` | `urls` | `place` | The asset is |
-|---|---|---|---|
-| `"self"` | ignored | optional | The archive of the package file itself. |
-| `"zip"` | required | optional | A ZIP archive downloaded from `urls`. |
-| `"mcmod"` | required | not allowed | A ZIP archive downloaded from `urls`, with a LeviLamina `manifest.json` at its root, written whole into `mods/<the name in that manifest.json>/`. |
-| `"mcpack"` | required | not allowed | A ZIP archive downloaded from `urls` holding one Bedrock pack, written into the pack directories its modules name ([lip-workspace(7), "Bedrock content"](lip-workspace.md#bedrock-content)). |
-| `"mcaddon"` | required | not allowed | A ZIP archive downloaded from `urls` holding Bedrock packs, as `.mcpack` files or as directories, each written as an `"mcpack"` asset is. |
-| `"mcworld"` | required | not allowed | A ZIP archive downloaded from `urls` holding a Bedrock world, written into `worlds/` unless a world of its name is there. |
+| `type` | `urls` | `src` | `place` | The asset is |
+|---|---|---|---|---|
+| `"self"` | ignored | ignored | optional | The archive of the package file itself. |
+| `"zip"` | required | ignored | optional | A ZIP archive downloaded from `urls`. |
+| `"mcmod"` | one of the two | one of the two | not allowed | A ZIP archive with a LeviLamina `manifest.json` at its root, written whole into `mods/<the name in that manifest.json>/`. |
+| `"mcpack"` | one of the two | one of the two | not allowed | A ZIP archive holding one Bedrock pack, written into the pack directories its modules name ([lip-workspace(7), "Bedrock content"](lip-workspace.md#bedrock-content)). |
+| `"mcaddon"` | one of the two | one of the two | not allowed | A ZIP archive holding Bedrock packs, as `.mcpack` files or as directories, each written as an `"mcpack"` asset is. |
+| `"mcworld"` | one of the two | one of the two | not allowed | A ZIP archive holding a Bedrock world, written into `worlds/` unless a world of its name is there. |
+
+An asset of the type `"mcmod"`, `"mcpack"`, `"mcaddon"` or `"mcworld"` has exactly one of `urls` and `src`: its ZIP archive is downloaded from `urls`, or is the file `src` of the archive of the package file itself, an **embedded asset**.
 
 - `urls`: An array of one or more strings: HTTPS URLs of the same file, tried in order.
+- `src`: A string: the path of a file in the archive of the package file. It follows the rules of "Places" for a `src` of the file form: it contains none of `*`, `?` and `[`, does not end with `/`, and is not `""`.
 - `place`: An array of tables, each with the required keys `src` and `dest`.
 
 [lip-workspace(7), "Installing and uninstalling"](lip-workspace.md#installing-and-uninstalling) defines what `assets`, `preserve`, `purge` and `hooks` do.

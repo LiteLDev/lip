@@ -236,10 +236,12 @@ public static partial class PackageDraftChecks {
           ? null
           : new DraftProblem(DraftProblemKind.NotAssetType);
 
-  /// The URLs of an asset as a whole: whether it has one when it needs one.
+  /// The URLs of an asset as a whole: whether it has one when it needs one. An embedded asset,
+  /// one with a src (protocol/lip.toml.md, "Keys"), needs none.
   public static DraftProblem? Urls(AssetDraft asset) =>
       asset.Type != "self" && AssetDraft.Types.Contains(asset.Type)
           && !asset.Urls.Any(url => url.Length > 0)
+          && !(asset.Src is { Length: > 0 } && asset.Type != "zip")
           ? new DraftProblem(DraftProblemKind.UrlsRequired)
           : null;
 

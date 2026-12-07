@@ -199,7 +199,7 @@ public sealed partial class ManifestEditor {
         key, () => ManifestEditorText.Asset(index + 1), AssetDraft.Types, () => asset.Type,
         value => {
           asset.Type = value;
-          if (value != "self" && asset.Urls.Count == 0) {
+          if (value != "self" && asset.Urls.Count == 0 && asset.Src is null) {
             asset.Urls.Add("");
           }
 
@@ -226,6 +226,22 @@ public sealed partial class ManifestEditor {
             }),
             indent: 4));
       }
+    }
+
+    if (asset.Src is not null) {
+      rows.Add(Field(
+          $"{key}.src", () => ManifestEditorText.EmbeddedSrc, () => asset.Src ?? "",
+          value => asset.Src = value, () => Status.None,
+          () => ManifestEditorText.EmbeddedSrcHelp, () => "content/a.mcpack",
+          () => RemoveMenu(ManifestEditorText.EmbeddedSrc, () => {
+            asset.Src = null;
+            if (asset.Type != "self" && asset.Urls.Count == 0) {
+              asset.Urls.Add("");
+            }
+
+            Build(key);
+          }),
+          indent: 4));
     }
 
     for (int p = 0; p < asset.Place.Count; p++) {

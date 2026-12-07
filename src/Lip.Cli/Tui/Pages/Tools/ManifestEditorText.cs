@@ -126,6 +126,12 @@ public static class ManifestEditorText {
           "An https:// URL; more URLs of the same file are tried in order.",
           "https:// 网址；同一文件的多个网址会按顺序尝试。",
           "https:// 網址；同一檔案的多個網址會依序嘗試。");
+  public static string EmbeddedSrc => L.T("File in package", "包内文件", "套件內檔案");
+  public static string EmbeddedSrcHelp =>
+      L.T(
+          "The path of the file in this package's own archive that the asset is, instead of URLs.",
+          "该资源在本包自身归档中的文件路径，代替网址。",
+          "該資源在本套件自身封存中的檔案路徑，代替網址。");
   public static string PlaceSrc => L.T("Place from", "放置来源", "放置來源");
   public static string PlaceDest => L.T("Place to", "放置目标", "放置目標");
   public static string PlaceHelp =>

@@ -82,31 +82,39 @@ properties.urls = { "$ref" = "#/definitions/urls" }
 properties.place = { "$ref" = "#/definitions/place" }
 
 [[properties.variants.additionalProperties.items.properties.assets.items.oneOf]]
-description = "A ZIP archive downloaded from urls, with a LeviLamina manifest.json at its root, written whole into mods/<the name in that manifest.json>/."
-required = ["type", "urls"]
+description = "A ZIP archive, downloaded from urls or embedded at src, with a LeviLamina manifest.json at its root, written whole into mods/<the name in that manifest.json>/."
+required = ["type"]
+oneOf = [{ required = ["urls"] }, { required = ["src"] }]
 properties.type = { const = "mcmod" }
 properties.urls = { "$ref" = "#/definitions/urls" }
+properties.src = { "$ref" = "#/definitions/file" }
 not = { required = ["place"] }
 
 [[properties.variants.additionalProperties.items.properties.assets.items.oneOf]]
-description = "A ZIP archive downloaded from urls holding one Bedrock pack, written into the pack directories its modules name."
-required = ["type", "urls"]
+description = "A ZIP archive, downloaded from urls or embedded at src, holding one Bedrock pack, written into the pack directories its modules name."
+required = ["type"]
+oneOf = [{ required = ["urls"] }, { required = ["src"] }]
 properties.type = { const = "mcpack" }
 properties.urls = { "$ref" = "#/definitions/urls" }
+properties.src = { "$ref" = "#/definitions/file" }
 not = { required = ["place"] }
 
 [[properties.variants.additionalProperties.items.properties.assets.items.oneOf]]
-description = "A ZIP archive downloaded from urls holding Bedrock packs, as .mcpack files or as directories, each written as an mcpack asset is."
-required = ["type", "urls"]
+description = "A ZIP archive, downloaded from urls or embedded at src, holding Bedrock packs, as .mcpack files or as directories, each written as an mcpack asset is."
+required = ["type"]
+oneOf = [{ required = ["urls"] }, { required = ["src"] }]
 properties.type = { const = "mcaddon" }
 properties.urls = { "$ref" = "#/definitions/urls" }
+properties.src = { "$ref" = "#/definitions/file" }
 not = { required = ["place"] }
 
 [[properties.variants.additionalProperties.items.properties.assets.items.oneOf]]
-description = "A ZIP archive downloaded from urls holding a Bedrock world, written into worlds/ unless a world of its name is there."
-required = ["type", "urls"]
+description = "A ZIP archive, downloaded from urls or embedded at src, holding a Bedrock world, written into worlds/ unless a world of its name is there."
+required = ["type"]
+oneOf = [{ required = ["urls"] }, { required = ["src"] }]
 properties.type = { const = "mcworld" }
 properties.urls = { "$ref" = "#/definitions/urls" }
+properties.src = { "$ref" = "#/definitions/file" }
 not = { required = ["place"] }
 
 [properties.variants.additionalProperties.items.properties.preserve]
@@ -133,6 +141,10 @@ items = { type = "string" }
 [definitions.path]
 description = "'/'-separated; MUST NOT start with '/' or with an ASCII letter and ':', or contain '//', a '..' segment or '\\'."
 type = "string"
+
+[definitions.file]
+description = "The path of a file in the archive of the package file: a path that is not empty, does not end with '/' and contains none of '*', '?' and '['."
+allOf = [{ "$ref" = "#/definitions/path" }, { type = "string", pattern = "^[^*?\\[]*[^/*?\\[]$" }]
 
 [definitions.globs]
 description = "POSIX fnmatch patterns with FNM_PATHNAME and without FNM_PERIOD, matched segment by segment ('*', '?', bracket expressions; no escape character); a '**' segment matches zero or more segments; a trailing '/' matches directories and everything below them. A glob MUST NOT be empty, start with '/', or contain '//' or '\\'. Matched against paths relative to the workspace."
