@@ -59,7 +59,7 @@ public sealed class FirstServerShots(ShotRun run) {
   ];
 
   /// The interface as it starts in an empty folder, a folder for the server from the
-  /// Workspace page, the setup of the Server page, and a mod of the Marketplace.
+  /// Workspace page, the setup of the Server page, and a mod of Resources.
   [ShotTheory]
   [ClassData(typeof(AllLanguages))]
   public async Task FromAnEmptyFolderToAMod(Language language) {
@@ -306,12 +306,12 @@ public sealed class FirstServerShots(ShotRun run) {
         Note.Callout(
             2, At.Row(GetModsText.Title),
             shot.T(
-                "Next, mods: the Marketplace lists them.", "接下来是模组：资源市场里列出了它们。",
-                "接下來是模組：資源市場裡列出了它們。"),
+                "Next, mods: Resources lists them.", "接下来是模组：资源里列出了它们。",
+                "接下來是模組：資源裡列出了它們。"),
             Side.Right),
         Note.Keys("Esc", "↓", "↓", "↓", "Enter"));
 
-    // The Marketplace.
+    // Resources.
     tui.Press(ConsoleKey.Escape);
     tui.Press(ConsoleKey.DownArrow, 3);
     tui.Press(ConsoleKey.Enter);

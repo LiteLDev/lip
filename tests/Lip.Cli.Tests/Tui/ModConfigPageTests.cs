@@ -80,7 +80,7 @@ public sealed class ModConfigPageTests {
     using TuiHarness tui = TuiHarness.Start();
     await tui.GoToConfigMods();
     await tui.WaitFor("No configurable mods.");
-    Assert.Contains("Marketplace…", tui.Screen);
+    Assert.Contains("Resources…", tui.Screen);
     Assert.Contains("Enter Select", tui.Screen);
 
     tui.Press(ConsoleKey.Enter);

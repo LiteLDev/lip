@@ -23,9 +23,9 @@ public static class ModsText {
           "更新你安裝的所有模組。");
   public static string GetModsDetail =>
       L.T(
-          "Find mods and other resources in the Marketplace.",
-          "在资源市场中查找模组和其他资源。",
-          "在資源市場中尋找模組和其他資源。");
+          "Find mods and more in Resources.",
+          "在资源中查找模组等内容。",
+          "在資源中尋找模組等內容。");
   public static string SetUpServerDetail =>
       L.T(
           "This workspace has no server yet.",
@@ -77,16 +77,16 @@ public static class ModsText {
           $"卸载 {count} 个模组", $"解除安裝 {count} 個模組");
   public static string UncheckAll => L.T("Uncheck all", "取消全部勾选", "取消全部勾選");
 
-  // The details of a package, from the Marketplace.
+  // The details of a package, from Resources.
   public static string ReadingCatalogue =>
-      L.T("Reading the Marketplace…", "正在读取资源市场…", "正在讀取資源市場…");
+      L.T("Reading Resources…", "正在读取资源…", "正在讀取資源…");
   public static string NotInCatalogue =>
       L.T(
-          "The Marketplace has no entry for this mod.",
-          "资源市场中没有这个模组的信息。",
-          "資源市場中沒有這個模組的資訊。");
+          "Resources has no entry for this mod.",
+          "资源中没有这个模组的信息。",
+          "資源中沒有這個模組的資訊。");
   public static string CatalogueUnreadable =>
-      L.T("Cannot read the Marketplace.", "无法读取资源市场。", "無法讀取資源市場。");
+      L.T("Cannot read Resources.", "无法读取资源。", "無法讀取資源。");
 
   // The ways to name what to install.
   public static string Browse => L.T("Browse…", "浏览…", "瀏覽…");

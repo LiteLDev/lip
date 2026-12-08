@@ -3,13 +3,13 @@ using Lip.Core.Catalog;
 
 namespace Lip.Cli.Tui.Widgets;
 
-/// The text of the details of a mod of the Marketplace (ModDetails, ModDetailsDialog).
+/// The text of the details of a mod of Resources (ModDetails, ModDetailsDialog).
 public static class ModDetailsText {
   public static string Details => L.T("Details", "详情", "詳細資料");
   public static string Author => L.T("Author", "作者", "作者");
   public static string Source => L.T("Source", "来源", "來源");
 
-  /// The name of a source of the Marketplace.
+  /// The name of a source of Resources.
   public static string SourceName(CatalogSource source) =>
       source == CatalogSource.CurseForge ? "CurseForge" : "LeviMC";
   public static string Downloads => L.T("Downloads", "下载", "下載");

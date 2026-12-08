@@ -167,7 +167,7 @@ public sealed class ModDetails {
       // Only a modpack says its category: most mods are none.
       (ModDetailsText.Category, mod.Modpack ? ModDetailsText.Modpack : "", Theme.Tag),
       (ModDetailsText.Tags, string.Join(", ", tags), Theme.Tag),
-      // A project of CurseForge has no license that the Marketplace knows of.
+      // A project of CurseForge has no license that Resources knows of.
       (
         ModDetailsText.License,
         mod.Source == CatalogSource.CurseForge ? ""

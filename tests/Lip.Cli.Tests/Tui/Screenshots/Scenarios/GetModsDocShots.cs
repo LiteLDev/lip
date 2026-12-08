@@ -8,7 +8,7 @@ using Lip.Core.Catalog;
 
 namespace Lip.Cli.Tests.Tui.Screenshots.Scenarios;
 
-/// The Marketplace page, for content/lip/pages/interface/get_mods.md of liteldev.github.io:
+/// The Resources page, for content/lip/pages/interface/get_mods.md of liteldev.github.io:
 /// every state of it that GetModsShots does not show.
 public sealed class GetModsDocShots(ShotRun run) {
   private const string ChatBridge = "github.com/steve-example-builds/ChatBridge";

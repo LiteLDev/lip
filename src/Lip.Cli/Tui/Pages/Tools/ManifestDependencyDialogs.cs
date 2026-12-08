@@ -7,9 +7,9 @@ using Semver;
 
 namespace Lip.Cli.Tui.Pages.Tools;
 
-/// Finds a mod of the Marketplace (protocol/lip-tui.md, "Catalogue") to depend on: what is
-/// typed searches the mods as the Marketplace page does, ↑ and ↓ move, Enter chooses.
-public sealed class MarketplaceDialog : Dialog {
+/// Finds a mod of Resources (protocol/lip-tui.md, "Catalogue") to depend on: what is
+/// typed searches the mods as the Resources page does, ↑ and ↓ move, Enter chooses.
+public sealed class ResourcesDialog : Dialog {
   private readonly ModCatalogClient _catalog;
   private readonly Action<CatalogMod> _chosen;
   private readonly TextField _search = new();
@@ -18,7 +18,7 @@ public sealed class MarketplaceDialog : Dialog {
   private string? _error;
   private bool _loading;
 
-  public MarketplaceDialog(ModCatalogClient catalog, Action<CatalogMod> chosen) {
+  public ResourcesDialog(ModCatalogClient catalog, Action<CatalogMod> chosen) {
     _catalog = catalog;
     _chosen = chosen;
     _list = new ListView<CatalogMod>(mod => new StyledLine()
@@ -37,7 +37,7 @@ public sealed class MarketplaceDialog : Dialog {
     Load();
     int width = Ui.DialogWidth(screen, 90);
     Rect inner = Ui.DialogFrame(
-        screen, ManifestEditorText.MarketplaceTitle, width, Math.Min(screen.Height - 2, 24));
+        screen, ManifestEditorText.ResourcesTitle, width, Math.Min(screen.Height - 2, 24));
     int x = screen.Write(inner.X, inner.Y, ManifestEditorText.Search + ": ", Theme.Strong);
     _search.Draw(
         screen, x, inner.Y, inner.Right - x, true, ManifestEditorText.SearchPlaceholder);

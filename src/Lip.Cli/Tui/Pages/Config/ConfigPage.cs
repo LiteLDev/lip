@@ -34,7 +34,7 @@ public sealed class ConfigPage : Page {
     Mod,
 
     /// The only row of Mods while the list of the files is read, cannot be read, or names
-    /// no mod: Enter then opens the Marketplace.
+    /// no mod: Enter then opens Resources.
     ModsPlaceholder,
   }
 
@@ -350,7 +350,7 @@ public sealed class ConfigPage : Page {
     }
   }
 
-  /// The only row of the mods while there is no file to list: the Marketplace when no mod is
+  /// The only row of the mods while there is no file to list: Resources when no mod is
   /// installed, otherwise what keeps the files from being listed.
   private StyledLine Placeholder() =>
       _mod.Error is not null ? new StyledLine(ModConfigText.CannotList, Theme.Bad)

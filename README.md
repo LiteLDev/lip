@@ -46,7 +46,7 @@ cd servers
 lip
 ```
 
-The interface opens on its Workspace page, which selects the folder of your server and shows what it holds. Set the server up on the Server page, install mods from the Marketplace, and start the server on the Server page. The tutorial [Your first server](https://levimc.org/tutorials/server/first-server/) shows every step with a picture.
+The interface opens on its Workspace page, which selects the folder of your server and shows what it holds. Set the server up on the Server page, install mods from Resources, and start the server on the Server page. The tutorial [Your first server](https://levimc.org/tutorials/server/first-server/) shows every step with a picture.
 
 The same with commands:
 

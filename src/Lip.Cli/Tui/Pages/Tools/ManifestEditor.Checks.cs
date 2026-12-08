@@ -200,8 +200,8 @@ public sealed partial class ManifestEditor {
   private void AddDependency(EntryDraft entry) =>
       _context.ShowMenu(
           ManifestEditorText.Dependencies,
-          new MenuItem(ManifestEditorText.FromMarketplace, () => _context.Show(
-              new MarketplaceDialog(_context.Catalog, mod => Choose(entry, mod.Id, null)))),
+          new MenuItem(ManifestEditorText.FromResources, () => _context.Show(
+              new ResourcesDialog(_context.Catalog, mod => Choose(entry, mod.Id, null)))),
           new MenuItem(ManifestEditorText.TypeId, () => TypeId(entry, null)));
 
   private void DependencyMenu(EntryDraft entry, DependencyDraft dependency) =>

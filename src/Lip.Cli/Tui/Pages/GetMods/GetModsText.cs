@@ -4,7 +4,7 @@ using Lip.Core.Catalog;
 
 namespace Lip.Cli.Tui.Pages.GetMods;
 
-/// The text of the Marketplace page.
+/// The text of the Resources page.
 public static class GetModsText {
   public static string Title => CommonText.GetMods;
 
@@ -42,7 +42,7 @@ public static class GetModsText {
   public static string CurseForgeFailed =>
       L.T("CurseForge unavailable", "CurseForge 不可用", "CurseForge 無法使用");
   public static string Unavailable =>
-      L.T("Cannot read the Marketplace.", "无法读取资源市场。", "無法讀取資源市場。");
+      L.T("Cannot read Resources.", "无法读取资源。", "無法讀取資源。");
   public static Hint HintRetry => new("Enter", CommonText.Retry);
   public static Hint HintResults => new("Enter", L.T("Results", "结果", "結果"));
 

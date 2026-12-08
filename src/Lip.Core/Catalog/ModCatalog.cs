@@ -36,7 +36,7 @@ public sealed record CatalogMod(
   /// is more popular) to below 1 (CatalogPopularity); 0 for a project of CurseForge.
   public double Percentile { get; init; }
 
-  /// How popular the mod is, as the Marketplace shows it (CatalogPopularity); 0 for a project
+  /// How popular the mod is, as Resources shows it (CatalogPopularity); 0 for a project
   /// of CurseForge.
   public long Heat { get; init; }
 
@@ -49,7 +49,7 @@ public sealed record CatalogMod(
   public bool RunsOn(string side) => Sides.Contains(side, StringComparer.OrdinalIgnoreCase);
 }
 
-/// Where the mods of the Marketplace are listed.
+/// Where the mods of Resources are listed.
 public enum CatalogSource {
   /// The catalogue (protocol/lip-tui.md, "Catalogue").
   LeviMC,
@@ -83,7 +83,7 @@ public sealed record CatalogVersion(
   public IEnumerable<CatalogBuild> ServerBuilds(string variant) =>
       Builds.Where(build => build.Side == "server" && build.Variant == variant);
 
-  /// Whether a version is a prerelease: whether it has a "-", the rule every Marketplace client
+  /// Whether a version is a prerelease: whether it has a "-", the rule every client of Resources
   /// (levimc.org, LeviLauncher, LeviLauncher-Android) follows, build metadata included.
   public static bool IsPrerelease(string version) => version.Contains('-');
 
@@ -512,7 +512,7 @@ public sealed class ModCatalogClient(
   }
 }
 
-/// How the mods of the Marketplace are ordered: the orders of levimc.org/mods, in its order.
+/// How the mods of Resources are ordered: the orders of levimc.org/mods, in its order.
 public enum CatalogSort {
   /// The order of index.json; with a search, the best match first, then that order.
   Relevance,

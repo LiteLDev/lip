@@ -4,7 +4,7 @@ using Lip.Cli.Tui.Pages.GetMods;
 
 namespace Lip.Cli.Tests.Tui.Screenshots.Scenarios;
 
-/// The Marketplace page.
+/// The Resources page.
 public sealed class GetModsShots(ShotRun run) {
   [ShotTheory]
   [ClassData(typeof(AllLanguages))]
