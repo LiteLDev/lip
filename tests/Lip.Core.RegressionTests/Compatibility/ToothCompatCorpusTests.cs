@@ -65,16 +65,26 @@ public class ToothCompatCorpusTests {
         reference.Target, SemVersion.Parse(version, SemVersionStyles.Strict));
     PackageDocument document = await new ArchiveReader().Read(archive);
     PackageManifest manifest = Assert.IsType<PackageManifest>(document.Legacy);
+    // A label of a client build ("client", "client_<y>") is not read for the server
+    // (protocol/lip-compatibility.md, "tooth.json"); it is read, as every label is, for the client.
+    bool clientBuild = reference.Variant == "client"
+        || (reference.Variant.StartsWith("client_", StringComparison.Ordinal)
+            && reference.Variant.Length > "client_".Length);
+    LipEnvironment environment = clientBuild ? new(McmodSide.Client, "win-x64") : _environment;
+    if (clientBuild) {
+      Assert.Null(document.ReadFor(_environment).SelectEntry(reference.Variant, _environment));
+    }
+
     PackageManifestVariant? expected;
     try {
-      expected = manifest.GetVariant(reference.Variant, _environment.Platform);
+      expected = manifest.GetVariant(reference.Variant, environment.Platform);
     }
     catch (KeyNotFoundException) {
       expected = null;
     }
 
     // Act
-    PackageEntry? actual = document.ReadFor(_environment).SelectEntry(reference.Variant, _environment);
+    PackageEntry? actual = document.ReadFor(environment).SelectEntry(reference.Variant, environment);
 
     // Assert
     if (expected is null || expected.Assets.Any(a => a.Type is not (
