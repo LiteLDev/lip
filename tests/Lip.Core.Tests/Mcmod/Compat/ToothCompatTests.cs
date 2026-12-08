@@ -75,7 +75,7 @@ public class ToothCompatTests {
     // Assert
     Assert.Equal("github.com/user/repo", packageFile.Id);
     Assert.Equal(SemVersion.Parse("1.2.3"), packageFile.Version);
-    Assert.Equal(["", "client"], packageFile.Variants.Keys.Order(StringComparer.Ordinal));
+    Assert.Equal([""], packageFile.Variants.Keys.Order(StringComparer.Ordinal));
     PackageEntry entry = Assert.Single(packageFile.Variants[""]);
     Assert.Equal(McmodSide.Server, entry.Side);
     Assert.Equal("win-x64", entry.Platform);
@@ -89,8 +89,6 @@ public class ToothCompatTests {
     Assert.Equal(AssetType.Self, asset.Type);
     Assert.Equal([new EntryPlacement("a.dll", "plugins/a/a.dll")], asset.Placements);
     Assert.Same(entry, packageFile.SelectEntry("", _serverWin));
-    Assert.Equal(
-        ["github.com/user/clientdep"], Dependencies(Assert.Single(packageFile.Variants["client"])));
   }
 
   [Theory]
@@ -205,18 +203,19 @@ public class ToothCompatTests {
   }
 
   [Fact]
-  public void Derive_ServerSide_KeepsVariantEmptyAndClientLabel() {
+  public void Derive_ServerSide_ReadsNoClientBuild() {
     // Arrange
     PackageManifest manifest = Manifest(_multiPlatformV3);
 
     // Act
-    PackageFile packageFile = ToothCompat.Derive(manifest, _serverWin);
+    PackageFile server = ToothCompat.Derive(manifest, _serverWin);
+    PackageFile client = ToothCompat.Derive(manifest, new LipEnvironment(McmodSide.Client, "win-x64"));
 
-    // Assert
-    Assert.NotEqual(
-        Dependencies(Assert.Single(packageFile.Variants[""])),
-        Dependencies(Assert.Single(packageFile.Variants["client"])));
-    Assert.Equal(McmodSide.Server, packageFile.Variants["client"][0].Side);
+    // Assert: the label "client" holds the client build, which is not read for the server
+    Assert.False(server.Variants.ContainsKey("client"));
+    Assert.Null(server.SelectEntry("client", _serverWin));
+    Assert.Equal(
+        ["github.com/user/clientdep"], Dependencies(Assert.Single(client.Variants["client"])));
   }
 
   [Fact]

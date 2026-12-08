@@ -22,8 +22,9 @@ An archive without a package file whose `tooth.json` at its root is a [JSON] obj
 
 A format 3 `tooth.json` T is read, for an environment (s, r), as a package file with `format` 4, the `tooth` of T as `id`, the version of the package as `version`, the `info` of T except that its `avatar_url` becomes `logo` when it starts with `https://` and is dropped otherwise, and, for each label L of the variants of T:
 
-- Let V be the variants of T labeled L whose `platform`, a RID pattern of [tooth.json v3], is `""` or matches r as [tooth.json v3] matches it. When V is empty, the result has no variant L.
-- Otherwise the result maps L to one entry with `"side": s`, `"platform": r`, and, from the variants of V merged as [tooth.json v3] merges them:
+- When s is `"server"` and L is `client`, or `client_` followed by one or more characters, the result has no variant L: such a label holds the build for the client side, and the label `""`, or the one after `client_`, the build for the server side.
+- Otherwise, let V be the variants of T labeled L whose `platform`, a RID pattern of [tooth.json v3], is `""` or matches r as [tooth.json v3] matches it. When V is empty, the result has no variant L.
+- Otherwise, the result maps L to one entry with `"side": s`, `"platform": r`, and, from the variants of V merged as [tooth.json v3] merges them:
   - `deps`: the `dependencies`, as they are;
   - `assets`: each asset with its `type` and `urls`, and with `place` converted from its `placements` as below. When an asset has the type `tar`, `tgz` or `uncompressed`, the result has no variant L;
   - `preserve`: each pattern P of `preserve_files`, `\` replaced by `/`, as P when it contains `/`, and as `**/` followed by P otherwise;

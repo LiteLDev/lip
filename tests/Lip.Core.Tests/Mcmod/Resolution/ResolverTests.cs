@@ -843,7 +843,11 @@ public class ResolverTests {
     Assert.Equal(Spec, candidate.Package.Identity);
     Assert.Equal("client", MarkerOf(Assert.Single(clientLabel.Candidates)));
     Assert.Equal($"{Spec}#client", clientLabel.Candidates[0].Package.Identity);
-    Assert.Equal("client", MarkerOf(Assert.Single(serverLabel.Candidates)));
+    // On a server, the label "client" (the client build) is not read: asking for it says why.
+    Assert.Empty(serverLabel.Candidates);
+    string diagnostic = Assert.Single(serverLabel.Diagnostics);
+    Assert.Contains("keeps the client build in the variant \"client\", which lip does not install", diagnostic);
+    Assert.Contains("the server build is the default variant", diagnostic);
   }
 
   [Fact]

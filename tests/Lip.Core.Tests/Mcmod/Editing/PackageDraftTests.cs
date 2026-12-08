@@ -370,6 +370,36 @@ public class PackageDraftTests {
     Assert.Equal(RemoteStatus.Unknown, failed.Status);
   }
 
+  // A tooth.json's client build is a variant of its own ("client", "client_lua") of the package,
+  // though the catalogue lists it under "" or "lua"; a lip.toml version has no such variant.
+  [Fact]
+  public void DependencyChecks_ClientVariantsOfAToothJson() {
+    static CatalogVersion Version(string version, int? format, params (string Variant, string Side)[] builds) =>
+        new(version, false, null,
+            [.. builds.Select(b => new CatalogBuild(b.Variant, b.Side, "win-x64", new Dictionary<string, string>()))],
+            format);
+    PackageLookup lookup = PackageLookup.Of(new CatalogDetail(
+        "github.com/acme/alpha", null, null, null, null,
+        [
+          Version("2.0.0", 4, ("", "server"), ("", "client")),
+          Version("1.1.0", null, ("", "server"), ("", "client"), ("lua", "server"), ("lua", "client")),
+          Version("1.0.0", null, ("", "server"), ("client", "client")),
+        ],
+        null));
+
+    RemoteCheck client = DependencyChecks.Check(
+        new DependencyDraft { Package = "github.com/acme/alpha#client", Range = "*" }, lookup);
+    RemoteCheck clientLua = DependencyChecks.Check(
+        new DependencyDraft { Package = "github.com/acme/alpha#client_lua", Range = "*" }, lookup);
+    RemoteCheck clientOther = DependencyChecks.Check(
+        new DependencyDraft { Package = "github.com/acme/alpha#client_other", Range = "*" }, lookup);
+
+    Assert.Equal(new RemoteCheck(RemoteStatus.Valid, RemoteReason.NewestInRange, "1.1.0"), client);
+    Assert.Equal(["1.1.0", "1.0.0"], lookup.VersionsOf("client").Select(v => v.ToString()));
+    Assert.Equal(new RemoteCheck(RemoteStatus.Valid, RemoteReason.NewestInRange, "1.1.0"), clientLua);
+    Assert.Equal(new RemoteCheck(RemoteStatus.Invalid, RemoteReason.NoVariant, "client_other"), clientOther);
+  }
+
   [Fact]
   public void InstallPrediction_UsesTheGameAndTheLoader() {
     SemVersion game = SemVersion.Parse("1.21.50");

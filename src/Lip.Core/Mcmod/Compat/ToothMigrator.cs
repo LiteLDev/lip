@@ -209,12 +209,7 @@ public static class ToothMigrator {
   /// For a client variant of the tooth.json era ("client", or "client_" followed by y), the
   /// variant of a package file that holds its client entries ("", or y); null for any other
   /// variant.
-  private static string? ServerVariantOf(string variant) =>
-      variant == ClientVariant ? ""
-      : variant.StartsWith(ClientVariant + "_", StringComparison.Ordinal)
-          && variant.Length > ClientVariant.Length + 1
-          ? variant[(ClientVariant.Length + 1)..]
-      : null;
+  private static string? ServerVariantOf(string variant) => ToothCompat.ClientBuildBase(variant);
 
   /// Moves the migrated variants from the client variants of the tooth.json era to the form
   /// LeviLamina has had since its first package file, which has no variant "client" and whose

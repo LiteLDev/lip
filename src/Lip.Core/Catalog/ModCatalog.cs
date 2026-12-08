@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using Flurl.Http;
 using Lip.Core.Mcmod;
+using Lip.Core.Mcmod.Compat;
 using Semver;
 
 namespace Lip.Core.Catalog;
@@ -64,9 +65,11 @@ public sealed record CatalogBuild(
     string Variant, string Side, string Platform, IReadOnlyDictionary<string, string> Dependencies);
 
 /// One version of a mod, as its file of the catalogue lists it, with the entries of all of its
-/// variants; there is none when the file does not say which variants the version has.
+/// variants; there is none when the file does not say which variants the version has. Format is
+/// 4 for a version read from a lip.toml, null for one read from a tooth.json.
 public sealed record CatalogVersion(
-    string Version, bool Prerelease, DateTimeOffset? Released, IReadOnlyList<CatalogBuild> Builds) {
+    string Version, bool Prerelease, DateTimeOffset? Released, IReadOnlyList<CatalogBuild> Builds,
+    int? Format = null) {
   /// The variants of the version that have an entry for a server, the default variant ("")
   /// first; the default variant alone when the file does not say.
   public IReadOnlyList<string> Variants => Builds.Count == 0
@@ -139,7 +142,7 @@ public class CatalogUnavailableException(string message, Exception? inner = null
 /// milliseconds: that of the system when not given.
 public sealed class ModCatalogClient(
     Func<string, CancellationToken, Task<string>>? get = null, Func<long>? clock = null) {
-  public const string BaseUrl = "https://levimc.org/api/v4/mods/";
+  public const string BaseUrl = "https://levimc.org/api/v5/mods/";
 
   /// How long a file of the catalogue that was read is taken to be what the catalogue holds.
   public static readonly TimeSpan StaleAfter = TimeSpan.FromMinutes(10);
@@ -316,9 +319,12 @@ public sealed class ModCatalogClient(
         && list.ValueKind == JsonValueKind.Array) {
       foreach (JsonElement version in list.EnumerateArray()) {
         if (String(version, "version") is { Length: > 0 } name) {
+          int? format = version.TryGetProperty("format", out JsonElement f)
+              && f.ValueKind == JsonValueKind.Number && f.TryGetInt32(out int n) ? n : null;
+          List<CatalogBuild> builds = Builds(version);
           versions.Add(new CatalogVersion(
               name, CatalogVersion.IsPrerelease(name), Time(version, "released"),
-              Builds(version)));
+              format == 4 ? builds : FoldClientBuilds(builds), format));
         }
       }
     }
@@ -330,7 +336,8 @@ public sealed class ModCatalogClient(
     string? variant = latest.ValueKind == JsonValueKind.Object ? String(latest, "variant") : null;
     CatalogVersion? newest = CatalogVersion.Latest(versions);
     if (newest is not null && (variant is null || !newest.Variants.Contains(variant))) {
-      variant = newest.Variants[0];
+      // A version with no entry for a server has no variant to offer.
+      variant = newest.Variants.Count > 0 ? newest.Variants[0] : null;
     }
 
     return new CatalogDetail(
@@ -366,6 +373,35 @@ public sealed class ModCatalogClient(
     }
 
     return builds;
+  }
+
+  /// The entries of a version read from a tooth.json with its client builds where version 5 of
+  /// the catalogue has them: the client entries of a variant "client", or "client_" followed by
+  /// y, take the place of those of "", or y, on their platforms, and its other entries are left
+  /// out (protocol/lip-compatibility.md, "tooth.json", reads no such variant for the server). A
+  /// variant of such a name with no client entry stays. Entries already so are left as they are.
+  private static List<CatalogBuild> FoldClientBuilds(List<CatalogBuild> builds) {
+    List<CatalogBuild> client = [
+      .. builds.Where(build => build.Side == "client"
+          && ToothCompat.ClientBuildBase(build.Variant) is not null),
+    ];
+    if (client.Count == 0) {
+      return builds;
+    }
+
+    HashSet<string> folded = [.. client.Select(build => build.Variant)];
+    HashSet<(string, string)> replaced = [
+      .. client.Select(build => (ToothCompat.ClientBuildBase(build.Variant)!,
+          build.Platform.ToLowerInvariant())),
+    ];
+    List<CatalogBuild> result = [
+      .. builds.Where(build => !folded.Contains(build.Variant)
+          && !(build.Side == "client"
+              && replaced.Contains((build.Variant, build.Platform.ToLowerInvariant())))),
+    ];
+    result.AddRange(client.Select(
+        build => build with { Variant = ToothCompat.ClientBuildBase(build.Variant)! }));
+    return result;
   }
 
   /// The README in English when there is one, otherwise the first.

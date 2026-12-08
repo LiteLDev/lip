@@ -60,7 +60,7 @@ public class ModCatalogTests {
 
     CatalogIndex index = await client.GetIndex(TestContext.Current.CancellationToken);
 
-    Assert.Equal(["https://levimc.org/api/v4/mods/index.json"], urls);
+    Assert.Equal(["https://levimc.org/api/v5/mods/index.json"], urls);
     Assert.Equal(["LegacyMoney", "PLand", "Arke"], index.Mods.Select(mod => mod.Name));
     CatalogMod money = index.Mods[0];
     Assert.Equal("github.com/LiteLDev/LegacyMoney", money.Id);
@@ -98,6 +98,7 @@ public class ModCatalogTests {
             "versions": [
               {
                 "version": "0.23.1", "prerelease": false, "released": "2026-11-03T13:14:02Z",
+                "format": 4,
                 "variants": {
                   "lua": [{
                     "side": "server", "platform": "win-x64",
@@ -117,7 +118,7 @@ public class ModCatalogTests {
         "github.com/LiteLDev/LegacyMoney", TestContext.Current.CancellationToken);
 
     Assert.Equal(
-        ["https://levimc.org/api/v4/mods/github.com/LiteLDev/LegacyMoney/index.json"], urls);
+        ["https://levimc.org/api/v5/mods/github.com/LiteLDev/LegacyMoney/index.json"], urls);
     Assert.Equal("MIT", detail.License);
     Assert.Equal("0.23.1", detail.LatestVersion);
     Assert.Equal("English", detail.Readme);
@@ -137,6 +138,57 @@ public class ModCatalogTests {
     Assert.Equal("26.60.*", lua.Dependencies["github.com/LiteLDev/LeviLamina"]);
     Assert.Empty(detail.Versions[0].ServerBuilds("").Single().Dependencies);
     Assert.Empty(detail.Versions[1].Builds);
+  }
+
+  // A version read from a tooth.json lists its client builds as version 5 of the catalogue does:
+  // "client" (or "client_<y>") with a client entry is part of "" (or <y>); version 4 of the
+  // catalogue and version 5 read the same.
+  [Theory]
+  [InlineData("""
+      {"": [{"side": "server", "platform": "win-x64"}, {"side": "client", "platform": "win-x64", "deps": {"x": "1"}}],
+       "client": [{"side": "server", "platform": "win-x64"}, {"side": "client", "platform": "win-x64", "deps": {"y": "1"}}],
+       "lua": [{"side": "server", "platform": "win-x64"}],
+       "client_lua": [{"side": "client", "platform": "win-x64"}],
+       "client_other": [{"side": "server", "platform": "win-x64"}]}
+      """)]
+  [InlineData("""
+      {"": [{"side": "server", "platform": "win-x64"}, {"side": "client", "platform": "win-x64", "deps": {"y": "1"}}],
+       "lua": [{"side": "server", "platform": "win-x64"}, {"side": "client", "platform": "win-x64"}],
+       "client_other": [{"side": "server", "platform": "win-x64"}]}
+      """)]
+  public async Task GetDetail_FoldsTheClientBuildsOfAToothJson(string variants) {
+    ModCatalogClient client = new((_, _) => Task.FromResult($$"""
+        {"id": "github.com/a/b", "latest": {"variant": "client", "version": "1.0.0"},
+         "versions": [{"version": "1.0.0", "variants": {{variants}}}]}
+        """));
+
+    CatalogDetail detail = await client.GetDetail("github.com/a/b", TestContext.Current.CancellationToken);
+
+    CatalogVersion version = Assert.Single(detail.Versions);
+    Assert.Equal(
+        ["", "client_other", "lua"],
+        version.Builds.Select(build => build.Variant).Distinct().Order(StringComparer.Ordinal));
+    Assert.Equal(
+        ["server", "client:y"],
+        version.Builds.Where(build => build.Variant == "")
+            .Select(build => build.Side == "client" ? $"client:{string.Join(",", build.Dependencies.Keys)}" : build.Side));
+    Assert.Equal(["", "client_other", "lua"], version.Variants.Order(StringComparer.Ordinal));
+    Assert.Equal("", detail.LatestVariant);
+  }
+
+  // A newest version with no entry for a server has no variant to offer (it used to fail).
+  [Fact]
+  public async Task GetDetail_NewestVersionWithoutServerEntry_HasNoLatestVariant() {
+    ModCatalogClient client = new((_, _) => Task.FromResult("""
+        {"id": "github.com/a/b", "latest": {"variant": "", "version": "1.0.0"},
+         "versions": [{"version": "1.0.0", "format": 4,
+                       "variants": {"": [{"side": "client", "platform": "win-x64"}]}}]}
+        """));
+
+    CatalogDetail detail = await client.GetDetail("github.com/a/b", TestContext.Current.CancellationToken);
+
+    Assert.Null(detail.LatestVariant);
+    Assert.Empty(Assert.Single(detail.Versions).Variants);
   }
 
   [Theory]
@@ -574,7 +626,7 @@ public class ModCatalogTests {
     LoaderSupport support = await client.GetLoaderSupport(TestContext.Current.CancellationToken);
 
     Assert.Equal(
-        ["https://levimc.org/api/v4/mods/github.com/LiteLDev/LeviLamina/index.json"], urls);
+        ["https://levimc.org/api/v5/mods/github.com/LiteLDev/LeviLamina/index.json"], urls);
     Assert.True(support.Supports("1.26.60"));
     Assert.False(support.Supports("1.26.61"));
   }
