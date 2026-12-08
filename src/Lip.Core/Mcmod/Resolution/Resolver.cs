@@ -664,6 +664,15 @@ public class Resolver(
     string variantName = variant == "" ? "the default variant" : $"the variant \"{variant}\"";
     string wanted = $"no entry of {variantName} for the side"
         + $" {environment.Side.ToSpecString()} and the platform {environment.Platform}";
+    // protocol/lip-compatibility.md, "tooth.json": a tooth.json's client build is not read for
+    // the server.
+    if (fileName == Compat.ToothCompat.ToothFileName && environment.Side == McmodSide.Server
+        && Compat.ToothCompat.ClientBuildBase(variant) is string serverVariant) {
+      walk.Report(archive.Key, $"its {fileName} keeps the client build in {variantName}, which lip"
+          + " does not install: lip installs server builds, and the server build is "
+          + (serverVariant == "" ? "the default variant" : $"the variant \"{serverVariant}\""));
+      return;
+    }
     if (!packageFile.Variants.TryGetValue(variant, out IReadOnlyList<PackageEntry>? entries)
         || entries.Count == 0) {
       walk.Report(archive.Key, packageFile.Variants.Count == 0

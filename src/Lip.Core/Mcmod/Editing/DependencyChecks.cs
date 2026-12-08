@@ -1,4 +1,5 @@
 using Lip.Core.Catalog;
+using Lip.Core.Mcmod.Compat;
 using Semver;
 
 namespace Lip.Core.Mcmod.Editing;
@@ -28,10 +29,15 @@ public sealed record PackageLookup(
   }
 
   /// Whether a version of the catalogue has an entry of the variant: a version whose variants
-  /// the file does not list has the default one only.
+  /// the file does not list has the default one only. A version read from a tooth.json has the
+  /// variant "client", or "client_" followed by y, when it has a client build: the catalogue
+  /// lists that build under "", or y (the package itself still has the label, which a
+  /// launcher installs on a client).
   internal static bool HasVariant(CatalogVersion version, string variant) =>
       version.Builds.Count == 0 ? variant.Length == 0
-          : version.Builds.Any(build => build.Variant == variant);
+          : version.Builds.Any(build => build.Variant == variant)
+              || (version.Format != 4 && ToothCompat.ClientBuildBase(variant) is string server
+                  && version.Builds.Any(build => build.Variant == server && build.Side == "client"));
 
   internal static SemVersion? Parse(string version) =>
       SemVersion.TryParse(version, SemVersionStyles.Strict, out SemVersion? parsed) ? parsed : null;

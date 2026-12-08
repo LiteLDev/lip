@@ -199,6 +199,13 @@ public class CorpusTests {
         _unsatisfiableUpstream.ContainsKey(Key(entry.Package, entry.Version))) {
       return null;
     }
+    catch (DependencyResolutionException ex) when (
+        ex.Message.Contains("keeps the client build in the variant", StringComparison.Ordinal)) {
+      // A client mod: it depends on the client build of a tooth.json (such as
+      // LeviLamina#client), which lip does not install on a server
+      // (protocol/lip-compatibility.md, "tooth.json").
+      return null;
+    }
     catch (DependencyResolutionException ex) {
       return $"solving failed: {ex.Message}";
     }

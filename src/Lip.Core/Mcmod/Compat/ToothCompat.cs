@@ -52,6 +52,14 @@ public static class ToothCompat {
     }
   }
 
+  /// For a label of a tooth.json that holds a client build ("client", or "client_" followed by
+  /// y), the label of the server build next to it ("", or y); null for any other label.
+  internal static string? ClientBuildBase(string label) =>
+      label == "client" ? ""
+      : label.StartsWith("client_", StringComparison.Ordinal) && label.Length > "client_".Length
+          ? label["client_".Length..]
+      : null;
+
   /// The package file that a tooth.json of format 3 is read as for an environment
   /// (protocol/lip-compatibility.md, "tooth.json"), with the version of the package as its version:
   /// version, or else the version of the tooth.json. Throws PackageFormatException when the
@@ -62,6 +70,14 @@ public static class ToothCompat {
     version ??= manifest.Version;
     Dictionary<string, JsonObject?> derived = new(StringComparer.Ordinal);
     foreach (string label in manifest.Variants.Select(v => v.Label).Distinct()) {
+      // protocol/lip-compatibility.md, "tooth.json": for the server, a label of a client build is
+      // not read; the server build is the label next to it.
+      if (environment.Side == McmodSide.Server && ClientBuildBase(label) is not null) {
+        RunTrace.Write("compat", $"{manifest.Path} {version}: variant '{label}' is the client build,"
+            + " not read for the server");
+        continue;
+      }
+
       PackageManifestVariant merged;
       try {
         merged = manifest.GetVariant(label, environment.Platform);

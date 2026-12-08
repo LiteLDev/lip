@@ -141,14 +141,14 @@ With a schema, the value of the file (for a `.toml` file, the JSON value it repr
 
 ### Catalogue
 
-The **catalogue** is the set of JSON files below `https://levimc.org/api/v4/mods/`:
+The **catalogue** is the set of JSON files below `https://levimc.org/api/v5/mods/`:
 
 | File | Describes |
 |---|---|
 | `index.json` | Every mod of the catalogue. |
 | `<id>/index.json` | The mod whose member `id` in `index.json` is `<id>`. |
 
-`lip` reads a file of the catalogue with an HTTPS GET of its URL, following redirects, whatever `github_proxy` ([config.toml(5)]) is. It sends these requests only while the interface runs, and writes nothing that it reads from them to a file. The content of the files is not defined here, except that the member `id` of a mod is a package argument ([lip(1), "Package arguments"](lip.md#package-arguments)) that names the mod.
+`lip` reads a file of the catalogue with an HTTPS GET of its URL, following redirects, whatever `github_proxy` ([config.toml(5)]) is. It sends these requests only while the interface runs, and writes nothing that it reads from them to a file. The content of the files is not defined here, except that the member `id` of a mod is a package argument ([lip(1), "Package arguments"](lip.md#package-arguments)) that names the mod. The interface does not offer to install a variant `client`, or `client_` followed by one or more characters, of a version that the catalogue reads from a `tooth.json`: "tooth.json" ([lip-compatibility(7)](lip-compatibility.md#toothjson)) reads no such variant for the server.
 
 A file of the catalogue that cannot be read is not a failure of a command.
 
