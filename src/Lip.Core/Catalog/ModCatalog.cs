@@ -93,6 +93,10 @@ public sealed record CatalogVersion(
       versions.FirstOrDefault(version => !version.Prerelease) ?? versions.FirstOrDefault();
 }
 
+/// A README of a mod: its text and its language (a BCP 47 tag such as "en", "zh-Hans" or
+/// "zh-Hant"), or null when the language is not known.
+public sealed record CatalogReadme(string? Lang, string Text);
+
 /// What the file of a mod adds to its entry in index.json.
 public sealed record CatalogDetail(
     string Id,
@@ -101,7 +105,39 @@ public sealed record CatalogDetail(
     string? LatestVersion,
     string? LatestVariant,
     IReadOnlyList<CatalogVersion> Versions,
-    string? Readme) {
+    IReadOnlyList<CatalogReadme> Readmes) {
+  /// The README to show in an interface whose language is language ("en", "zh-Hans" or
+  /// "zh-Hant"), as levimc.org picks it: the one in that language; for Chinese, else the one in
+  /// the other script, else any other Chinese one; else the first. Null when there is none.
+  public string? Readme(string language) {
+    string[] wanted = language switch {
+      "zh-Hans" => ["zh-Hans", "zh-Hant"],
+      "zh-Hant" => ["zh-Hant", "zh-Hans"],
+      _ => [language],
+    };
+    foreach (string lang in wanted) {
+      if (Readmes.FirstOrDefault(readme => SameLanguage(readme.Lang, lang)) is { } hit) {
+        return hit.Text;
+      }
+    }
+
+    if (language.StartsWith("zh", StringComparison.Ordinal)
+        && Readmes.FirstOrDefault(readme => IsChinese(readme.Lang)) is { } chinese) {
+      return chinese.Text;
+    }
+
+    return Readmes.FirstOrDefault()?.Text;
+  }
+
+  private static bool SameLanguage(string? a, string b) =>
+      string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+
+  private static bool IsChinese(string? lang) =>
+      lang is not null
+      && (string.Equals(lang, "zh", StringComparison.OrdinalIgnoreCase)
+        || lang.StartsWith("zh-", StringComparison.OrdinalIgnoreCase)
+        || lang.StartsWith("zh_", StringComparison.OrdinalIgnoreCase));
+
   /// Every variant that a version of the mod has an entry for a server in, the default variant
   /// ("") first, the others as the file first names them; the default variant alone when the
   /// file lists no version.
@@ -347,7 +383,7 @@ public sealed class ModCatalogClient(
         newest?.Version ?? named,
         variant,
         versions,
-        Readme(root));
+        Readmes(root));
   }
 
   /// The entries of the variants of a version, in the order of the file.
@@ -404,27 +440,22 @@ public sealed class ModCatalogClient(
     return result;
   }
 
-  /// The README in English when there is one, otherwise the first.
-  private static string? Readme(JsonElement root) {
+  /// The READMEs of the file, in its order, without those that have no text.
+  private static List<CatalogReadme> Readmes(JsonElement root) {
+    List<CatalogReadme> result = [];
     if (!root.TryGetProperty("readmes", out JsonElement readmes)
         || readmes.ValueKind != JsonValueKind.Array) {
-      return null;
+      return result;
     }
 
-    string? first = null;
     foreach (JsonElement readme in readmes.EnumerateArray()) {
-      if (String(readme, "text") is not { Length: > 0 } text) {
-        continue;
+      if (readme.ValueKind == JsonValueKind.Object
+          && String(readme, "text") is { Length: > 0 } text) {
+        result.Add(new CatalogReadme(String(readme, "lang"), text));
       }
-
-      if (String(readme, "lang") == "en") {
-        return text;
-      }
-
-      first ??= text;
     }
 
-    return first;
+    return result;
   }
 
   private async Task<JsonDocument> Read(string url, CancellationToken cancellationToken) {

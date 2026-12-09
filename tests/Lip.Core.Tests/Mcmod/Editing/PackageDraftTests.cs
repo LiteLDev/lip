@@ -348,7 +348,7 @@ public class PackageDraftTests {
                           }),
                 ])),
           ],
-          null);
+          []);
 
   [Fact]
   public void DependencyChecks_FindTheNewestVersionInTheRange() {
@@ -385,7 +385,7 @@ public class PackageDraftTests {
           Version("1.1.0", null, ("", "server"), ("", "client"), ("lua", "server"), ("lua", "client")),
           Version("1.0.0", null, ("", "server"), ("client", "client")),
         ],
-        null));
+        []));
 
     RemoteCheck client = DependencyChecks.Check(
         new DependencyDraft { Package = "github.com/acme/alpha#client", Range = "*" }, lookup);

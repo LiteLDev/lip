@@ -289,7 +289,7 @@ public sealed partial class CurseForgeCatalogClient(
 
     return new CatalogDetail(
         id, null, null, CatalogVersion.Latest(versions)?.Version, versions.Count > 0 ? "" : null,
-        versions, readme);
+        versions, readme is null ? [] : [new CatalogReadme(null, readme)]);
   }
 
   /// A project of a page of the search API as a mod of Resources, or null when the

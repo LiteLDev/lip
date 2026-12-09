@@ -281,7 +281,8 @@ public sealed class ModDetailsDialog : Dialog {
   /// read, the bottom bar says so.
   private void ShowReadme() {
     if (_detail is not null) {
-      Context.Show(new ViewerDialog(_mod.Name, _detail.Readme ?? ModDetailsText.NoReadme));
+      string readme = _detail.Readme(Languages.Code(L.Current)) ?? ModDetailsText.NoReadme;
+      Context.Show(new ViewerDialog(_mod.Name, readme));
     } else if (_failed) {
       Context.Toast(ModDetailsText.NoFile, ToastKind.Bad);
     } else {

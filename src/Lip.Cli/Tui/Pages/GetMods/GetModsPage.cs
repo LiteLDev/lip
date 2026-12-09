@@ -751,7 +751,8 @@ public sealed class GetModsPage : Page {
         if (detail is null) {
           Context.Toast(error ?? ModDetailsText.NoFile, ToastKind.Bad);
         } else {
-          Context.Show(new ViewerDialog(mod.Name, detail.Readme ?? ModDetailsText.NoReadme));
+          string readme = detail.Readme(Languages.Code(L.Current)) ?? ModDetailsText.NoReadme;
+          Context.Show(new ViewerDialog(mod.Name, readme));
         }
       });
 
