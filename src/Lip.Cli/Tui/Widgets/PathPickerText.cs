@@ -38,7 +38,8 @@ public static class PathPickerText {
   public static string Files(string extensions) =>
       L.T($"Files: {extensions}", $"文件：{extensions}", $"檔案：{extensions}");
 
-  /// "Not a .zip file": a file that was typed is of another kind than the list shows.
+  /// "Not a .zip file", or "Not a .mcmodpack / .zip file": a file that was typed is of another
+  /// kind than the list shows.
   public static string WrongType(string extensions) =>
       L.T($"Not a {extensions} file", $"不是 {extensions} 文件", $"不是 {extensions} 檔案");
 

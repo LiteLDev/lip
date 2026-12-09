@@ -48,7 +48,9 @@ public class ArchiveProvider(
           ? OpenDirectory(target.Target, target.LocalPath)
           : IsPackageFile(target.LocalPath)
               ? OpenPackageFile(target.Target, target.LocalPath)
-              : OpenFile(target.Target, target.LocalPath),
+              : LocalContentFile.IsContentFile(target.LocalPath)
+                  ? OpenContentFile(target.Target, target.LocalPath)
+                  : OpenFile(target.Target, target.LocalPath),
       _ => throw new ArgumentException(
           $"Internal error: {target} is a remote repository, which lip opens by version or"
           + " commit, not as a URL or local path."),
@@ -274,6 +276,18 @@ public class ArchiveProvider(
     RunTrace.Write("archive", $"Opening the local package file {path} ({content.Length} bytes)");
     return new ArchiveHandle(
         key, new SingleFileSource(PackageFormat.FileName, content), PackageFile: path);
+  }
+
+  /// Opens a local content file: the archive of the file and of the package file that lip
+  /// defines for it (protocol/lip-package.md, "Local paths").
+  private ArchiveHandle OpenContentFile(string key, string path) {
+    byte[] content = ReadLocalFile(path);
+    RunTrace.Write("archive", $"Opening the local content file {path} ({content.Length} bytes)");
+    return new ArchiveHandle(
+        key,
+        new ZipSource(
+            LocalContentFile.Archive(_fileSystem.Path.GetFileName(path), content),
+            $"the local file {path}"));
   }
 
   /// Opens a local ZIP file.

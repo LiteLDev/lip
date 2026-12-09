@@ -24,9 +24,9 @@ public static class ToolsText {
           "將工作區中的 tooth.json 轉換為 lip.toml。");
   public static string ExportAbout =>
       L.T(
-          "Saves the server, its mods and worlds as a modpack .zip that lip installs.",
-          "将服务器及其模组和世界保存为可由 lip 安装的整合包 .zip。",
-          "將伺服器及其模組和世界儲存為可由 lip 安裝的整合包 .zip。");
+          "Saves the server, its mods and worlds as a .mcmodpack modpack that lip installs.",
+          "将服务器及其模组和世界保存为可由 lip 安装的 .mcmodpack 整合包。",
+          "將伺服器及其模組和世界儲存為可由 lip 安裝的 .mcmodpack 整合包。");
 
   // Why an action cannot be done in the selected workspace.
   public static string Exists(string file) =>

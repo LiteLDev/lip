@@ -92,9 +92,9 @@ public static class ModsText {
   public static string Browse => L.T("Browse…", "浏览…", "瀏覽…");
   public static string BrowseDetail =>
       L.T(
-          "Choose a local .zip file, .toml file or folder.",
-          "选择本地的 .zip 文件、.toml 文件或文件夹。",
-          "選擇本機的 .zip 檔案、.toml 檔案或資料夾。");
+          "Choose a local package, a .mcpack, .mcaddon or .mcworld file, or a folder.",
+          "选择本地的包、.mcpack、.mcaddon 或 .mcworld 文件，或文件夹。",
+          "選擇本機的套件、.mcpack、.mcaddon 或 .mcworld 檔案，或資料夾。");
   public static string TypeSource => L.T("Type a source…", "输入来源…", "輸入來源…");
   public static string TypeSourceDetail =>
       L.T(

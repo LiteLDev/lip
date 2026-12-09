@@ -440,7 +440,7 @@ public class LipClientTests {
         [new PinnedPackage(BedrockServer.Repository, WorkspaceHarness.GameVersion)], plan.Pinned);
     Assert.Equal(["worlds/One"], plan.Worlds.Select(w => w.Path));
     Assert.Empty(noWorlds.Worlds);
-    Assert.Empty(_ws.Fs.Directory.GetFiles(_ws.Root, "*.zip"));
+    Assert.Empty(_ws.Fs.Directory.GetFiles(_ws.Root, "*.mcmodpack"));
     _ws.Ui.Verify(u => u.PrintInfo(It.IsAny<string>()), Times.Never);
   }
 

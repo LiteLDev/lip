@@ -41,6 +41,9 @@ public sealed class TuiHarnessOptions {
   /// The lip: link that the interface is started for (AppOptions.Link): none when not given.
   public LipUri? Link { get; init; }
 
+  /// The file that the interface is started for (AppOptions.OpenFile): none when not given.
+  public string? OpenFile { get; init; }
+
   /// Makes the client of a workspace: LipClient.Create on the file system when not given. Wrap
   /// it to fake or record the commands.
   public Func<IUserInteraction, Func<Stream>, string, LipClient>? CreateClient { get; init; }
@@ -148,6 +151,7 @@ public sealed class TuiHarness : IDisposable {
       Version = options.Version,
       WorkingDirectory = Root,
       Link = options.Link,
+      OpenFile = options.OpenFile,
       DescribeFailure = options.DescribeFailure ?? ((exception, _, cancelled, _) => new Failure(
           exception.Message, ["a hint"], Path.Join(".lip", "logs", "report.log"), null, "",
           cancelled)),

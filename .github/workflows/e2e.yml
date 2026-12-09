@@ -264,6 +264,20 @@ jobs:
                   throw "The URL scheme lip opens links with $open, not with $lip --uri."
               }
 
+              # The files that lip opens with lip --open
+              # (protocol/lip-uri.md, "Registration").
+              foreach ($ext in @('mcmodpack', 'mcmod', 'mcpack', 'mcaddon', 'mcworld')) {
+                  $with = Get-ItemProperty "HKCU:\Software\Classes\.$ext\OpenWithProgids"
+                  if ($null -eq $with."lip.$ext") {
+                      throw "The package did not register lip for .$ext files."
+                  }
+                  $openFile = (Get-ItemProperty "HKCU:\Software\Classes\lip.$ext\shell\open\command").'(default)'
+                  "lip.$ext opens with: $openFile"
+                  if ($openFile -ine "`"$lip`" --open `"%1`"") {
+                      throw "lip.$ext opens files with $openFile, not with $lip --open."
+                  }
+              }
+
               $bash = Join-Path $env:ProgramFiles 'Git\bin\bash.exe'
               $lipPath = & $bash -c 'cygpath -u "$1"' _ $lip
               # Windows PowerShell makes each line a native program writes to standard error an error

@@ -42,13 +42,15 @@ public static class LipApp {
   /// it; returns the exit code of lip. clientLanguage is the client language, or null when there
   /// is none. farewell gets what is to reach the terminal once the interface has ended
   /// (AppOptions.Farewell). link is the lip: link that the interface is started for, or null
-  /// (AppOptions.Link). Throws when the interface fails.
+  /// (AppOptions.Link). openFile is the absolute path of the file that the interface is started
+  /// for, or null (AppOptions.OpenFile). Throws when the interface fails.
   public static int RunInterface(
       ITerminal terminal,
       string workingDirectory,
       Language? clientLanguage,
       Action<string> farewell,
-      LipUri? link = null) {
+      LipUri? link = null,
+      string? openFile = null) {
     System.IO.Abstractions.FileSystem fileSystem = new();
     return new App(new AppOptions {
       Terminal = terminal,
@@ -58,6 +60,7 @@ public static class LipApp {
       Version = DaemonProcess.Version,
       WorkingDirectory = workingDirectory,
       Link = link,
+      OpenFile = openFile,
       Workspaces = WorkspaceList.InStateDirectory(fileSystem),
       Servers = ServerSessions.Shared,
       GithubProbe = new GithubProbe(),

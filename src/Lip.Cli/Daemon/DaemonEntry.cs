@@ -59,7 +59,8 @@ public static class DaemonEntry {
                         invocation.Error.WriteLine(message);
                         invocation.Error.Flush();
                       },
-                      LinkOf(arguments));
+                      LinkOf(arguments),
+                      OpenFileOf(arguments, invocation.WorkingDirectory));
                 }
                 catch (Exception ex) {
                   return ErrorReporter.Report(
@@ -72,11 +73,13 @@ public static class DaemonEntry {
               start.Output.CreateConsole(invocation.Out),
               start.Error.CreateConsole(invocation.Error));
 
-  /// Whether lip runs the interface: without an argument, or with --uri and a link, when its
-  /// standard input and its standard output are both terminals (protocol/lip.md, OPTIONS).
+  /// Whether lip runs the interface: without an argument, with --uri and a link, or with --open
+  /// and a file, when its standard input and its standard output are both terminals
+  /// (protocol/lip.md, OPTIONS).
   public static bool RunsInterface(
       string[] arguments, bool inputRedirected, bool outputRedirected) =>
-      (arguments.Length == 0 || IsLink(arguments)) && !inputRedirected && !outputRedirected;
+      (arguments.Length == 0 || IsLink(arguments) || IsOpenFile(arguments))
+      && !inputRedirected && !outputRedirected;
 
   /// Whether the arguments are --uri and a link (protocol/lip-uri.md), with which the shell
   /// starts lip when the user opens a lip: link.
@@ -84,6 +87,18 @@ public static class DaemonEntry {
 
   /// The option that gives the link.
   public const string LinkOption = "--uri";
+
+  /// Whether the arguments are --open and a file (protocol/lip-uri.md, "Opening a file"), with
+  /// which the shell starts lip when the user opens a .mcmod or .mcmodpack file.
+  public static bool IsOpenFile(string[] arguments) => arguments is [OpenOption, _];
+
+  /// The option that gives the file to open.
+  public const string OpenOption = "--open";
+
+  /// The absolute path of the file of the arguments, relative to a working directory, or null
+  /// when they are not --open and a file.
+  private static string? OpenFileOf(string[] arguments, string workingDirectory) =>
+      IsOpenFile(arguments) ? Path.GetFullPath(arguments[1], workingDirectory) : null;
 
   /// The link of the arguments, or null when they are not --uri and a link. Throws
   /// FormatException when the link is not valid.
@@ -107,6 +122,42 @@ public static class DaemonEntry {
       return await RunInterfaceClient(args);
     }
 
+    return await Fail(failure);
+  }
+
+  /// lip --open with a file: runs the interface for it, as lip without arguments runs it, with
+  /// the absolute path of the file (protocol/lip-uri.md, "Opening a file"). A file that does
+  /// not exist, or standard streams that are not terminals, are a failure, kept on the screen as
+  /// for a link.
+  public static async Task<int> RunOpenFile(string[] args) {
+    string? failure = null;
+    string file = args[1];
+    try {
+      file = Path.GetFullPath(args[1]);
+      if (!File.Exists(file)) {
+        failure = $"lip cannot open the file '{args[1]}': {file} is no file.";
+      }
+    }
+    catch (Exception ex) when (ex is ArgumentException or NotSupportedException
+        or PathTooLongException) {
+      failure = $"lip cannot open the file '{args[1]}': {ex.Message}";
+    }
+
+    if (failure is null && (Console.IsInputRedirected || Console.IsOutputRedirected)) {
+      failure = "lip opens a file only when its standard input and its standard output are"
+          + " terminals.";
+    }
+
+    if (failure is null) {
+      return await RunInterfaceClient([OpenOption, file]);
+    }
+
+    return await Fail(failure);
+  }
+
+  /// Writes why lip --uri or lip --open cannot run the interface, and returns 1; a console that
+  /// only this process has is kept on the screen until the user presses a key.
+  private static async Task<int> Fail(string failure) {
     await Console.Error.WriteLineAsync(failure);
     if (!Console.IsInputRedirected && ConsoleOfThisProcessOnly()) {
       await Console.Error.WriteLineAsync("Press any key to close this window.");
@@ -133,7 +184,7 @@ public static class DaemonEntry {
   /// Has the daemon carry out the interface on the console of this process, and returns the exit
   /// code; when it cannot, runs the interface in this process (protocol/lip-daemon.md,
   /// "Fallback").
-  /// args are none, or --uri and a valid link.
+  /// args are none, --uri and a valid link, or --open and the absolute path of a file.
   public static async Task<int> RunInterfaceClient(string[]? args = null) {
     args ??= [];
     DaemonClient client = new(
@@ -184,7 +235,8 @@ public static class DaemonEntry {
                 farewell.WriteLine(message);
               }
             },
-            LinkOf(args));
+            LinkOf(args),
+            OpenFileOf(args, Environment.CurrentDirectory));
       }
     }
     catch (Exception ex) {

@@ -154,6 +154,33 @@ public class ArchiveProviderTests {
     Assert.False(_fileSystem.Directory.Exists(LipDirectories.Cache));
   }
 
+  [Theory]
+  [InlineData("My Pack v1.2.mcpack", "content.local/my-pack-v1-2", "mcpack")]
+  [InlineData("Castle.MCWORLD", "content.local/castle", "mcworld")]
+  [InlineData("!!.mcaddon", "content.local/content", "mcaddon")]
+  public async Task Open_LocalContentFile_IsThePackageLipDefines(
+      string name, string id, string type) {
+    // Arrange: protocol/lip-package.md, "Local paths".
+    byte[] content = Zip(("manifest.json", "{}"));
+    string path = Path.Combine(_workspace, name);
+    _fileSystem.AddFile(path, new MockFileData(content));
+
+    // Act
+    ArchiveHandle archive = await CreateProvider().Open(Ref.FromFile(path));
+    PackageDocument document = await new ArchiveReader().Read(archive);
+    PackageFile file = document.ReadFor(new LipEnvironment(McmodSide.Server, "win-x64"), null);
+    PackageEntry entry = file.SelectEntry("", new LipEnvironment(McmodSide.Server, "win-x64"))!;
+
+    // Assert
+    Assert.Equal(id, document.Id);
+    Assert.Equal("0.0.0", document.Version.ToString());
+    EntryAsset asset = Assert.Single(entry.Assets);
+    Assert.Equal(type, asset.Type.ToString().ToLowerInvariant());
+    using MemoryStream copy = new();
+    await (await archive.Source.OpenRead(name)).CopyToAsync(copy, TestContext.Current.CancellationToken);
+    Assert.Equal(content, copy.ToArray());
+  }
+
   [Fact]
   public async Task Open_LocalFileOfAnyName_IsAZipArchiveByContent() {
     // Arrange

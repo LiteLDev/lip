@@ -11,7 +11,7 @@ public class InstallCommand(LipClient lipClient, IUserInteraction userInteractio
 
   public class Settings : CommandSettings {
     [CommandArgument(0, "<PACKAGES>")]
-    [Description("The packages to install: path[[#variant]][[@version]], path[[#variant]]@branch:<name>, @tag:<name> or @rev:<commit>, an https:// URL of a .zip file, or a local .zip file, .toml package file or directory")]
+    [Description("The packages to install: path[[#variant]][[@version]], path[[#variant]]@branch:<name>, @tag:<name> or @rev:<commit>, an https:// URL of a .zip file, or a local .zip, .mcmod or .mcmodpack file, .toml package file or directory")]
     public required string[] Packages { get; init; }
 
     [CommandOption("--accept-eula")]

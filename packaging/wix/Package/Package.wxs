@@ -108,6 +108,46 @@
       </RegistryKey>
     </Component>
 
+    <!--
+      The files .mcmodpack, .mcmod, .mcpack, .mcaddon and .mcworld (protocol/lip-uri.md,
+      "Registration"): lip is a program that opens them, with its option open and the file, in a
+      console of its own. Under HKMU, as the URL scheme. Uninstalling removes the program
+      identifiers and the values below the extensions, not the keys of the extensions, which other
+      programs may use.
+    -->
+    <Component Id="FileAssociations" Directory="INSTALLFOLDER" Guid="{D66AB6A3-5EAA-4AEF-BA5F-85FF3357582E}">
+      <RegistryKey Root="HKMU" Key="Software\Classes\lip.mcmodpack">
+        <RegistryValue Type="string" Value="Levi Modpack" KeyPath="yes" />
+        <RegistryValue Key="DefaultIcon" Type="string" Value="&quot;[INSTALLFOLDER]lip.exe&quot;,0" />
+        <RegistryValue Key="shell\open\command" Type="string" Value="&quot;[INSTALLFOLDER]lip.exe&quot; --open &quot;%1&quot;" />
+      </RegistryKey>
+      <RegistryKey Root="HKMU" Key="Software\Classes\lip.mcmod">
+        <RegistryValue Type="string" Value="Levi Mod Package" />
+        <RegistryValue Key="DefaultIcon" Type="string" Value="&quot;[INSTALLFOLDER]lip.exe&quot;,0" />
+        <RegistryValue Key="shell\open\command" Type="string" Value="&quot;[INSTALLFOLDER]lip.exe&quot; --open &quot;%1&quot;" />
+      </RegistryKey>
+      <RegistryKey Root="HKMU" Key="Software\Classes\lip.mcpack">
+        <RegistryValue Type="string" Value="Minecraft Pack" />
+        <RegistryValue Key="DefaultIcon" Type="string" Value="&quot;[INSTALLFOLDER]lip.exe&quot;,0" />
+        <RegistryValue Key="shell\open\command" Type="string" Value="&quot;[INSTALLFOLDER]lip.exe&quot; --open &quot;%1&quot;" />
+      </RegistryKey>
+      <RegistryKey Root="HKMU" Key="Software\Classes\lip.mcaddon">
+        <RegistryValue Type="string" Value="Minecraft Add-On" />
+        <RegistryValue Key="DefaultIcon" Type="string" Value="&quot;[INSTALLFOLDER]lip.exe&quot;,0" />
+        <RegistryValue Key="shell\open\command" Type="string" Value="&quot;[INSTALLFOLDER]lip.exe&quot; --open &quot;%1&quot;" />
+      </RegistryKey>
+      <RegistryKey Root="HKMU" Key="Software\Classes\lip.mcworld">
+        <RegistryValue Type="string" Value="Minecraft World" />
+        <RegistryValue Key="DefaultIcon" Type="string" Value="&quot;[INSTALLFOLDER]lip.exe&quot;,0" />
+        <RegistryValue Key="shell\open\command" Type="string" Value="&quot;[INSTALLFOLDER]lip.exe&quot; --open &quot;%1&quot;" />
+      </RegistryKey>
+      <RegistryValue Root="HKMU" Key="Software\Classes\.mcmodpack\OpenWithProgids" Name="lip.mcmodpack" Type="string" Value="" />
+      <RegistryValue Root="HKMU" Key="Software\Classes\.mcmod\OpenWithProgids" Name="lip.mcmod" Type="string" Value="" />
+      <RegistryValue Root="HKMU" Key="Software\Classes\.mcpack\OpenWithProgids" Name="lip.mcpack" Type="string" Value="" />
+      <RegistryValue Root="HKMU" Key="Software\Classes\.mcaddon\OpenWithProgids" Name="lip.mcaddon" Type="string" Value="" />
+      <RegistryValue Root="HKMU" Key="Software\Classes\.mcworld\OpenWithProgids" Name="lip.mcworld" Type="string" Value="" />
+    </Component>
+
     <!-- lip on the PATH of every user, or of the user that installs it. -->
     <Component Id="PathMachine" Directory="INSTALLFOLDER" Guid="{8C1F5B2E-3D47-4A96-9E0B-6F2A7C4D1E83}"
       Condition="ALLUSERS">

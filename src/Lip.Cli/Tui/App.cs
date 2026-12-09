@@ -4,6 +4,7 @@ using System.Text;
 using Lip.Cli.Servers;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Pages.GetMods;
+using Lip.Cli.Tui.Pages.Workspace;
 using Lip.Cli.Tui.Pages.Workspaces;
 using Lip.Cli.Tui.Widgets;
 using Lip.Cli.Workspaces;
@@ -45,6 +46,12 @@ public sealed class AppOptions {
   /// directory, which the program that opened the link chose, to the workspace list: it
   /// selects the workspace of the list added last, and the user chooses another in the dialog.
   public LipUri? Link { get; init; }
+
+  /// The absolute path of the file that the interface is started for by lip --open
+  /// (protocol/lip-uri.md, "Opening a file"), or null. As for a link, the working directory is
+  /// not added to the workspace list. A modpack file adds a workspace from it on the Workspace
+  /// page, the user choosing the folder only; any other file opens OpenFileDialog for it.
+  public string? OpenFile { get; init; }
 
   /// Works out why a command failed and writes the failure report below the workspace given
   /// last: ErrorReporter.Describe when not given.
@@ -161,6 +168,7 @@ public sealed partial class App {
   private (string Text, ToastKind Kind, long At)? _toast;
   private readonly string? _workspaceListFailure;
   private readonly LipUri? _link;
+  private readonly string? _openFile;
   private readonly HashSet<Page> _tickFailed = [];
   private long _keysHandled;
   private long _frames;
@@ -192,9 +200,10 @@ public sealed partial class App {
     // The working directory of lip is added to the list and selected; for a link, the
     // workspace added last is selected instead, and nothing is added.
     _link = options.Link;
+    _openFile = options.OpenFile;
     _workspace = _workspaces.Normalize(options.WorkingDirectory);
     try {
-      if (_link is null) {
+      if (_link is null && _openFile is null) {
         _workspace = _workspaces.Add(_workspace);
       } else if (_workspaces.Read() is [.., string last]) {
         _workspace = last;
@@ -269,6 +278,18 @@ public sealed partial class App {
         Guard(() => {
           Navigate(PageId.GetMods, null);
           Show(new LinkDialog(link));
+        });
+      }
+
+      if (_openFile is { } file) {
+        Guard(() => {
+          if (GameDependency.IsModpackFile(Ref.FromFile(file, ""))) {
+            Navigate(PageId.Workspace, null);
+            _pages.OfType<WorkspacePage>().FirstOrDefault()?.OpenModpack(file);
+          } else {
+            Navigate(PageId.GetMods, null);
+            Show(new OpenFileDialog(file));
+          }
         });
       }
 

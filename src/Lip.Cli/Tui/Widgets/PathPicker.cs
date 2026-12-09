@@ -304,7 +304,7 @@ public sealed class PathPicker : Dialog {
       case Problem.NotAFolder:
         return (CommonText.NotADirectory, Theme.Bad);
       case Problem.WrongType:
-        return (PathPickerText.WrongType(extensions), Theme.Bad);
+        return (PathPickerText.WrongType(string.Join(" / ", _extensions)), Theme.Bad);
       case Problem.InvalidName:
         return (PathPickerText.InvalidName, Theme.Bad);
       case Problem.CannotCreate:

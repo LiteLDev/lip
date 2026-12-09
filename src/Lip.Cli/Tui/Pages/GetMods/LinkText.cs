@@ -57,6 +57,15 @@ public static class LinkText {
       "安装前会显示将要进行的更改，并在更改前再次确认。",
       "安裝前會顯示將要進行的變更，並在變更前再次確認。");
 
+  public static string FileTitle => L.T("Install from a file", "从文件安装", "從檔案安裝");
+
+  public static string FileAsked => L.T(
+      "A file was opened with lip. Install it only if you trust where it comes from.",
+      "有文件使用 lip 打开。请只在信任其来源时安装。",
+      "有檔案使用 lip 開啟。請只在信任其來源時安裝。");
+
+  public static string File => L.T("File", "文件", "檔案");
+
   public static string InstallButton => L.T("Install…", "安装…", "安裝…");
   public static string ChooseWorkspace =>
       L.T("Choose folder…", "选择文件夹…", "選擇資料夾…");

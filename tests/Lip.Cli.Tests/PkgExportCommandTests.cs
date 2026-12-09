@@ -86,6 +86,6 @@ public sealed class PkgExportCommandTests(LipProcess lip) : IDisposable, IClassF
     // Assert
     Assert.NotEqual(0, exitCode);
     Assert.Contains("lip setup", stderr);
-    Assert.False(Directory.EnumerateFiles(_workspace, "*.zip").Any());
+    Assert.False(Directory.EnumerateFiles(_workspace, "*.mcmodpack").Any());
   }
 }

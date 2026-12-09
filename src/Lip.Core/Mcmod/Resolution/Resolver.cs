@@ -284,6 +284,13 @@ public class Resolver(
       yield break;
     }
 
+    // protocol/lip-package.md, "The client game": a launcher defines its packages, lip none.
+    if (GameDependency.IsClientGame(source)) {
+      walk.Report(source.ToString(), "it is the client of Minecraft, which a launcher such as"
+          + " LeviLauncher sets up; lip installs no package of it");
+      yield break;
+    }
+
     if (CurseForge.IsCurseForge(source)) {
       await foreach (Candidate candidate in ResolveCurseForge(walk)) {
         yield return candidate;
@@ -644,6 +651,17 @@ public class Resolver(
 
     if (walk.Range is not null && !walk.Range.IsSatisfiedBy(version)) {
       walk.Report(archive.Key, $"version {version} does not satisfy {walk.Range}");
+      return null;
+    }
+
+    // protocol/lip-package.md, "Resolution": a modpack file names only modpacks with a game
+    // dependency.
+    if (GameDependency.IsModpackFile(source) && !GameDependency.IsModpackWithGame(entry)) {
+      walk.Report(archive.Key, entry.Modpack
+          ? $"it is a {GameDependency.ModpackExtension} file, but its {fileName} does not depend"
+            + $" on the game ({(entry.Side == McmodSide.Server ? BedrockServer.Repository : GameDependency.ClientGame)})"
+          : $"it is a {GameDependency.ModpackExtension} file, but its {fileName} is not that of a"
+            + $" modpack ('{VirtualDependency.Modpack}')");
       return null;
     }
 

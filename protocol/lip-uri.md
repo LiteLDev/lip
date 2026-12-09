@@ -2,13 +2,14 @@
 
 ## NAME
 
-lip-uri - links that open the interface to install a package
+lip-uri - links and files that open the interface to install a package
 
 ## SYNOPSIS
 
 ```
 lip://install/<module path>[?<parameter>[&<parameter>]...][#<fragment>]
 lip --uri <link>
+lip --open <file>
 ```
 
 ## DESCRIPTION
@@ -53,6 +54,17 @@ The **package argument of a link** is its module path, followed by `#` and its v
 
 `--uri` is an option only as the first of exactly two arguments; otherwise the arguments are read as [lip(1), "Arguments"](lip.md#arguments) defines.
 
+### Opening a file
+
+`lip --open <file>` opens the file `<file>`, such as one that the user opens in the file manager: it runs the interface as `lip --uri` does, with these differences:
+
+1. When `<file>` names no regular file, or the standard input or the standard output of `lip` is not a terminal, `lip` writes a message to standard error and exits with a non-zero code, before it runs the interface, as rule 1 of "Opening a link" defines. A relative `<file>` is relative to the working directory of `lip`.
+2. `lip` selects a workspace as rule 2 of "Opening a link" defines.
+3. When the name of `<file>` ends with `.mcmodpack`, compared ASCII case-insensitively, the interface adds a workspace from that modpack ([lip-tui(1), "Workspaces"](lip-tui.md#workspaces)), with `<file>` as the file that the user would choose: the user chooses the directory only. When the user cancels, nothing is added and nothing is installed.
+4. Otherwise, such as for a `.mcmod` file or a local content file ([lip-package(7), "Local paths"](lip-package.md#local-paths)), the interface asks the user, before anything else, whether to install `<file>` into the selected workspace. It shows the absolute path of `<file>` and the selected workspace, which the user may change there as "Workspaces" allows, or that no workspace of the list is selected. When the user confirms while a workspace of the workspace list is selected, `lip` carries out `lip install <path>` in it, `<path>` the absolute path of `<file>`, as [lip-tui(1), "Commands"](lip-tui.md#commands) defines; when the selected workspace has no game, the interface offers to set up its server instead, and installs nothing. When the user confirms while no workspace of the list is selected, `lip` installs nothing, and has the user choose one. When the user declines, `lip` installs nothing.
+
+`--open` is an option only as the first of exactly two arguments; otherwise the arguments are read as [lip(1), "Arguments"](lip.md#arguments) defines.
+
 ### Registration
 
 The Windows Installer package of `lip` registers the URL scheme `lip`, for the user or for every user, as it installs `lip` ([lip-self-update(1), "Terms"](lip-self-update.md#terms)), in the key `Software\Classes\lip` of `HKEY_CURRENT_USER` or `HKEY_LOCAL_MACHINE`:
@@ -64,11 +76,20 @@ The Windows Installer package of `lip` registers the URL scheme `lip`, for the u
 | `Software\Classes\lip\DefaultIcon` | (default) | `"<directory>lip.exe",0` |
 | `Software\Classes\lip\shell\open\command` | (default) | `"<directory>lip.exe" --uri "%1"` |
 
-`<directory>` is the installation directory, with a separator at its end. Windows starts `lip` with a console of its own when the user opens a link. Uninstalling the package removes these keys. `install.sh` ([install.sh(1)](install.sh.md)) registers no URL scheme.
+It registers too, below `Software\Classes` of the same root key, `lip` as a program that opens the files whose names end with `.<e>`, for each `<e>` of `mcmodpack`, `mcmod`, `mcpack`, `mcaddon` and `mcworld`, the extensions that LeviLauncher opens too:
+
+| Key | Value | Data |
+|---|---|---|
+| `Software\Classes\.<e>\OpenWithProgids` | `lip.<e>` | the empty string |
+| `Software\Classes\lip.<e>` | (default) | the name of the kind of file: `Levi Modpack`, `Levi Mod Package`, `Minecraft Pack`, `Minecraft Add-On` and `Minecraft World` |
+| `Software\Classes\lip.<e>\DefaultIcon` | (default) | `"<directory>lip.exe",0` |
+| `Software\Classes\lip.<e>\shell\open\command` | (default) | `"<directory>lip.exe" --open "%1"` |
+
+`<directory>` is the installation directory, with a separator at its end. Windows starts `lip` with a console of its own when the user opens a link or such a file. Uninstalling the package removes these keys and values; it does not remove the keys `Software\Classes\.<e>`, which other programs may use. `install.sh` ([install.sh(1)](install.sh.md)) registers no URL scheme and no file.
 
 ## EXIT STATUS
 
-`lip --uri` exits as the interface does ([lip-tui(1), EXIT STATUS](lip-tui.md#exit-status)), and with a non-zero code in the cases of rule 1 of "Opening a link".
+`lip --uri` and `lip --open` exit as the interface does ([lip-tui(1), EXIT STATUS](lip-tui.md#exit-status)), and with a non-zero code in the cases of rule 1 of "Opening a link" and of "Opening a file".
 
 ## SEE ALSO
 

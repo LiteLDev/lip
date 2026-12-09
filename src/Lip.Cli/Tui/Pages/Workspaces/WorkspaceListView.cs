@@ -2,6 +2,7 @@ using System.IO.Abstractions;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Widgets;
 using Lip.Cli.Workspaces;
+using Lip.Core.Mcmod;
 using Lip.Core.PublicApi;
 
 namespace Lip.Cli.Tui.Pages.Workspaces;
@@ -326,29 +327,41 @@ public sealed class WorkspaceListView {
     }));
   }
 
-  /// Asks for a modpack, a .zip file, then for an empty folder, which may be one that lip
+  /// Asks for a modpack, a .mcmodpack or .zip file, then for an empty folder, which may be one that lip
   /// creates; adds the folder to the list, selects it, and installs the modpack in it as
   /// lip install FILE does, which sets the workspace up (protocol/lip-tui.md, "Workspaces").
   /// The file browser starts at a folder, the selected workspace when none is given.
   private void ImportModpack(string? start = null) {
     AppContext context = Context;
     context.Show(PathPicker.OpenFile(
-        WorkspacesText.ImportTitle, start ?? context.Workspace, [".zip"],
+        WorkspacesText.ImportTitle, start ?? context.Workspace,
+        [GameDependency.ModpackExtension, ".zip"],
         modpack => ChooseFolder(
             modpack,
-            context.FileSystem.Path.GetDirectoryName(context.Workspace) ?? context.Workspace)));
+            context.FileSystem.Path.GetDirectoryName(context.Workspace) ?? context.Workspace,
+            opened: false)));
+  }
+
+  /// Adds a workspace from a modpack that lip --open was given (protocol/lip-uri.md, "Opening a
+  /// file"): the modpack is chosen, and the user chooses the folder only; Esc adds nothing.
+  public void OpenModpack(string modpack) {
+    AppContext context = Context;
+    ChooseFolder(
+        modpack,
+        context.FileSystem.Path.GetDirectoryName(context.Workspace) ?? context.Workspace,
+        opened: true);
   }
 
   /// Asks for the empty folder of the new workspace, starting at a folder; Esc goes back to the
-  /// choice of the modpack, in its folder.
-  private void ChooseFolder(string modpack, string start) {
+  /// choice of the modpack, in its folder, unless the modpack was opened, which it ends.
+  private void ChooseFolder(string modpack, string start, bool opened) {
     AppContext context = Context;
     IFileSystem fileSystem = context.FileSystem;
     context.Show(PathPicker.Folder(
         WorkspacesText.ImportFolderTitle,
         start,
-        folder => PrepareFolder(modpack, folder),
-        cancel: () => ImportModpack(fileSystem.Path.GetDirectoryName(modpack)),
+        folder => PrepareFolder(modpack, folder, opened),
+        cancel: opened ? null : () => ImportModpack(fileSystem.Path.GetDirectoryName(modpack)),
         // A folder that holds the modpack is not empty; the rest is looked at once chosen.
         validate: folder => WorkspaceList.PathComparer.Equals(
             fileSystem.Path.GetDirectoryName(modpack), folder)
@@ -360,11 +373,11 @@ public sealed class WorkspaceListView {
   /// Creates the folder, with its missing parents, unless it exists and is empty, while a
   /// progress dialog keeps the user waiting; then adds it and installs the modpack. The
   /// browser comes back at the folder, below why, when it is not empty or cannot be created.
-  private void PrepareFolder(string modpack, string folder) {
+  private void PrepareFolder(string modpack, string folder, bool opened) {
     AppContext context = Context;
     IFileSystem fileSystem = context.FileSystem;
     void Refuse(string error) {
-      ChooseFolder(modpack, folder);
+      ChooseFolder(modpack, folder, opened);
       context.Message(WorkspacesText.ImportTitle, error, Theme.Bad);
     }
 

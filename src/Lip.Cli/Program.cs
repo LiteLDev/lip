@@ -23,6 +23,12 @@ if (DaemonEntry.IsLink(args)) {
   return await DaemonEntry.RunLink(args);
 }
 
+// With --open and a file, which the shell gives when the user opens a .mcmod or .mcmodpack file,
+// lip runs the interface for the file (protocol/lip-uri.md, "Opening a file").
+if (DaemonEntry.IsOpenFile(args)) {
+  return await DaemonEntry.RunOpenFile(args);
+}
+
 // Without an argument, on a terminal, lip runs the interface (protocol/lip-tui.md), which the
 // daemon carries out like a command; otherwise it writes its help, as below.
 if (DaemonEntry.RunsInterface(args, Console.IsInputRedirected, Console.IsOutputRedirected)) {
