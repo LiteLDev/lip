@@ -89,10 +89,10 @@ public class ModpackExportTests {
         [new PinnedPackage("github.com/LiteLDev/bds#linux", "1.21.0"),
             new PinnedPackage("example.com/dep", "2.0.0")],
         plan.Pinned);
-    Assert.Equal([("behavior_packs/mine", $"content/packs/{Bp}.mcpack")],
+    Assert.Equal([("behavior_packs/mine", $"content/mcpack/{Bp}.mcpack")],
         plan.Packs.Select(p => (p.Path, p.ArchivePath)));
     ExportedDirectory world = Assert.Single(plan.Worlds);
-    Assert.Equal("content/worlds/A _1].mcworld", world.ArchivePath);
+    Assert.Equal("content/mcworld/A _1].mcworld", world.ArchivePath);
     Assert.Equal(["db/x", "level.dat"], world.Files);
     Assert.Equal(["mods/Hand"], plan.BundledModDirectories);
     Assert.Equal(["mods/Hand/Hand.dll", "plugins/a.txt"], plan.Files.Select(f => f.Path));
@@ -111,8 +111,8 @@ public class ModpackExportTests {
         ["github.com/LiteLDev/bds#linux", "example.com/dep"],
         entry.Dependencies.Select(d => d.Source.ToString()));
     Assert.Equal(
-        [(AssetType.Mcpack, $"content/packs/{Bp}.mcpack"),
-            (AssetType.Mcworld, "content/worlds/A _1].mcworld"), (AssetType.Self, null)],
+        [(AssetType.Mcpack, $"content/mcpack/{Bp}.mcpack"),
+            (AssetType.Mcworld, "content/mcworld/A _1].mcworld"), (AssetType.Self, null)],
         entry.Assets.Select(a => (a.Type, a.Src)));
     Assert.Equal(
         [new EntryPlacement("files/", ""), new EntryPlacement("config/mods/", "mods/")],

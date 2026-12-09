@@ -373,7 +373,7 @@ public sealed class ModsPage : Page {
   /// identity that is too long is cut in its middle, so that its name stays.
   private StyledLine Row(InstalledPackage package) {
     Style style = package.Explicit ? default : Theme.Muted;
-    return new StyledLine(PackageCells.PadMiddle(package.Identity, _nameWidth) + "  ", style)
+    return new StyledLine(PackageCells.PadMiddle(package.DisplayName, _nameWidth) + "  ", style)
         .Add(TextWidth.Fit(package.Version, _versionWidth), style);
   }
 
@@ -438,7 +438,7 @@ public sealed class ModsPage : Page {
     } else if (_focus.Index == 1 && _list.HasCurrent) {
       InstalledPackage package = _list.Current;
       int room = Math.Max(1, rect.Width - TextWidth.Of(package.Version) - 2);
-      title = new StyledLine(PackageCells.FitMiddle(package.Identity, room), Theme.Strong)
+      title = new StyledLine(PackageCells.FitMiddle(package.DisplayName, room), Theme.Strong)
           .Add("  " + package.Version);
       detail = Detail(package);
       source = package.SourceNote;
@@ -522,6 +522,8 @@ public sealed class ModsPage : Page {
         Item(label, run, reason ?? (running ? CommonText.StopServerFirst : null));
 
     string identity = package.Identity;
+    // The identity as it is shown, without levimc.internal/ (protocol/lip-tui.md).
+    string displayName = package.DisplayName;
     string title;
     List<MenuItem> items;
     if (targets.Length > 0) {
@@ -532,7 +534,7 @@ public sealed class ModsPage : Page {
       title = ModsText.Checked(targets.Length);
       items = [
         // Of the row that is highlighted, which may be none of the checked ones.
-        Item(ModsText.DetailsOf(Cells.BareName(identity)), () => ShowDetails(identity)),
+        Item(ModsText.DetailsOf(Cells.BareName(displayName)), () => ShowDetails(identity)),
         Change(
             ModsText.UpdateChecked(targets.Length),
             () => Update(sources, ModsText.UpdateChecked(targets.Length), newest: true)),
@@ -542,7 +544,7 @@ public sealed class ModsPage : Page {
         Item(ModsText.UncheckAll, _list.Checked.Clear),
       ];
     } else {
-      title = identity;
+      title = displayName;
       items = [Item(ModsText.Details, () => ShowDetails(identity))];
       // By the source that the state file records, not by the identity, which would name the
       // version tags of a repository: a package of a URL or of a local path has none, and a
@@ -553,7 +555,7 @@ public sealed class ModsPage : Page {
       items.Add(Change(
           ModsText.Update,
           () => Update(
-              [package.UpdateArgument], ModsText.UpdateOperation(identity), newest: true)));
+              [package.UpdateArgument], ModsText.UpdateOperation(displayName), newest: true)));
       // Only a repository has other versions to name.
       items.Add(Change(
           ModsText.UpdateTo, () => PromptUpdateTo(package),
@@ -562,7 +564,7 @@ public sealed class ModsPage : Page {
         // lip uninstall refuses a dependency: it leaves with what needs it.
         items.Add(Change(
             ModsText.Uninstall,
-            () => Uninstall([identity], ModsText.UninstallOperation(identity))));
+            () => Uninstall([identity], ModsText.UninstallOperation(displayName))));
       }
     }
 
@@ -643,8 +645,8 @@ public sealed class ModsPage : Page {
           },
           selected: selected));
 
-  /// Asks for a local .zip, .mcmod or .mcmodpack file, content file (.mcpack, .mcaddon, .mcworld),
-  /// .toml package file or folder with the file browser, from the
+  /// Asks for a local .zip, .mcmod, .mcmodpack, .mcpack, .mcaddon or .mcworld file, .toml package
+  /// file or folder (protocol/lip-package.md, "Local paths") with the file browser, from the
   /// workspace, then installs it. The path is one package argument, whatever characters it has.
   /// Esc goes back to the choice.
   private void BrowseInstall() {

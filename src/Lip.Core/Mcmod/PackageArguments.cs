@@ -147,8 +147,11 @@ public static partial class PackageArguments {
   }
 
   /// A remote repository whose location contains no '/' is a repository of LiteLDev: the
-  /// argument prefixed with "github.com/LiteLDev/".
-  private static string ExpandShorthand(string argument) {
+  /// argument prefixed with "github.com/LiteLDev/" (protocol/lip.md, "Package arguments"). A key
+  /// of "deps" is read so too (protocol/lip.toml.md, "Keys"), so "bds", "minecraft" and
+  /// "LeviLamina#x" stand for github.com/LiteLDev/bds, github.com/LiteLDev/minecraft and
+  /// github.com/LiteLDev/LeviLamina#x.
+  public static string ExpandShorthand(string argument) {
     int end = argument.IndexOf('@');
     string location = end < 0 ? argument : argument[..end];
     int hash = location.IndexOf('#');
@@ -160,14 +163,15 @@ public static partial class PackageArguments {
   }
 
   /// The reverse of the shorthand: the location of a remote repository of LiteLDev without
-  /// "github.com/LiteLDev/" (ignoring ASCII case), as a package argument may name it; any other
-  /// location as it is.
+  /// "github.com/LiteLDev/" (ignoring ASCII case), as a package argument may name it; that of an
+  /// internal package without "levimc.internal/", which is never shown (protocol/lip.md,
+  /// "Output"); any other location as it is.
   public static string Abbreviate(string location) =>
       location.Length > _liteLDevPrefix.Length
           && location.StartsWith(_liteLDevPrefix, StringComparison.OrdinalIgnoreCase)
           && !location.AsSpan(_liteLDevPrefix.Length).Contains('/')
               ? location[_liteLDevPrefix.Length..]
-              : location;
+              : InternalPackages.Display(location);
 
   private static Ref ParseSpec(string text, string argument) {
     Ref reference = ParseRef(text, argument);

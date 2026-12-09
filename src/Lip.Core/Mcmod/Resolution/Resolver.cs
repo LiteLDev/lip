@@ -187,7 +187,7 @@ public class Resolver(
 
   public void Prefetch(Ref source, IVersionConstraint? range, LipEnvironment environment) {
     if (Speculating() is not CancellationToken token
-        || source.Kind != RefKind.Spec
+        || source.Kind != RefKind.Spec || InternalPackages.IsContent(source)
         || !_prefetched.TryAdd(
             $"{source} {range} {environment.Side.ToSpecString()} {environment.Platform}", 0)) {
       return;
@@ -288,6 +288,15 @@ public class Resolver(
     if (GameDependency.IsClientGame(source)) {
       walk.Report(source.ToString(), "it is the client of Minecraft, which a launcher such as"
           + " LeviLauncher sets up; lip installs no package of it");
+      yield break;
+    }
+
+    // protocol/lip-package.md, "Content packages": taken only from what is installed, which an
+    // operation answers (McmodService); never read from an archive or the network.
+    if (InternalPackages.IsContent(source)) {
+      walk.Report(source.ToString(), $"it is the content package {InternalPackages.Display(source.Target)},"
+          + " which lip takes only from what is installed in the workspace; install it from its"
+          + " file or folder first");
       yield break;
     }
 

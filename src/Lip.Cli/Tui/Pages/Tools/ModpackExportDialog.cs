@@ -172,14 +172,13 @@ public sealed class ModpackExportDialog : Dialog {
       lines.AddRange(list.Select(item => new StyledLine("  " + item)));
     }
 
-    int FilesIn(string directory) =>
-        plan.Files.Count(f => f.Path.StartsWith(directory + "/", StringComparison.Ordinal));
-
     Group(ToolsText.Pinned, plan.Pinned.Select(p => $"{p.Identity} {p.Version}"));
     Group(ToolsText.Packs, plan.Packs.Select(d => $"{d.Path}/  {ToolsText.Files(d.Files.Count)}"));
+    Group(ToolsText.Addons, plan.Addons.Select(a => $"{InternalPackages.Display(a.Id)}  "
+        + string.Join(", ", a.Packs.Select(p => p.Path + "/"))));
     Group(ToolsText.Worlds, plan.Worlds.Select(d => $"{d.Path}/  {ToolsText.Files(d.Files.Count)}"));
     Group(ToolsText.ModFolders, plan.BundledModDirectories.Select(
-        d => $"{d}/  {ToolsText.Files(FilesIn(d))}"));
+        d => $"{d}/  {ToolsText.Files(plan.FilesIn(d))}"));
     Group(ToolsText.OtherFiles, plan.Files
         .Where(f => !plan.BundledModDirectories.Any(
             d => f.Path.StartsWith(d + "/", StringComparison.Ordinal)))

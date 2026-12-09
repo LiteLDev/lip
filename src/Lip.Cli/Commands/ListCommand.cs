@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
+using Lip.Core.Mcmod;
 using Lip.Core.PublicApi;
 using Spectre.Console;
 using Spectre.Console.Cli;
@@ -32,9 +33,10 @@ public class ListCommand(LipClient lipClient, CommandOutput output)
           new Installed(packages.ExplicitInstalled, packages.ImplicitInstalled),
           CliJsonContext.TypeInfo<Installed>(CliJsonContext.Indented)));
     } else {
+      // An identity is shown without levimc.internal/ (protocol/lip-list.md).
       Tree explicitTree = new("User-Requested");
       foreach (string package in packages.ExplicitInstalled) {
-        explicitTree.AddNode(package);
+        explicitTree.AddNode(InternalPackages.Display(package));
       }
       if (!packages.ExplicitInstalled.Any()) {
         explicitTree.AddNode("[grey italic]None[/]");
@@ -42,7 +44,7 @@ public class ListCommand(LipClient lipClient, CommandOutput output)
 
       Tree implicitTree = new("Dependencies");
       foreach (string package in packages.ImplicitInstalled) {
-        implicitTree.AddNode(package);
+        implicitTree.AddNode(InternalPackages.Display(package));
       }
       if (!packages.ImplicitInstalled.Any()) {
         implicitTree.AddNode("[grey italic]None[/]");

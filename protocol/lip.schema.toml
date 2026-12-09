@@ -58,14 +58,14 @@ type = "string"
 not = { enum = ["server", "client"] }
 
 [properties.variants.additionalProperties.items.properties.deps]
-description = 'Maps "<id>" or "<id>#<variant>" to a version range. The virtual dependency "@modpack", whose value is "*", marks a modpack; no other key starts with "@".'
+description = 'Maps "<id>" or "<id>#<variant>" to a version range; an <id> without "/" stands for "github.com/LiteLDev/<id>". The virtual dependency "@modpack", whose value is "*", marks a modpack; no other key starts with "@".'
 type = "object"
 propertyNames = { anyOf = [{ not = { pattern = "^@" } }, { const = "@modpack" }] }
 properties."@modpack" = { const = "*" }
 additionalProperties = { type = "string" }
 
 [properties.variants.additionalProperties.items.properties.assets]
-description = 'At most one asset has the type "mcmod".'
+description = 'At most one asset has the type "mcmod", unless "deps" has "@modpack".'
 type = "array"
 
 [[properties.variants.additionalProperties.items.properties.assets.items.oneOf]]

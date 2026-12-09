@@ -61,18 +61,7 @@ public class ArchiveReader : IArchiveReader {
     if (!hasPackageFile && !keys.Contains(ToothCompat.ToothFileName)) {
       RunTrace.Write("archive", $"{name} has neither {PackageFormat.FileName} nor"
           + $" {ToothCompat.ToothFileName} at its root");
-      // Only a package file one folder deep, as in GitHub's "Download ZIP" archives, suggests the
-      // whole package is in a folder; deeper ones are usually examples or vendored packages.
-      string? nested = keys.FirstOrDefault(
-          k => (k.EndsWith($"/{PackageFormat.FileName}", StringComparison.Ordinal)
-                  || k.EndsWith($"/{ToothCompat.ToothFileName}", StringComparison.Ordinal))
-              && k.Count(c => c == '/') == 1);
-      throw new ArchiveUnavailableException(
-          $"{name} is not a lip package: it has no {PackageFormat.FileName} at its root."
-          + (nested is null
-              ? ""
-              : $" There is one at '{nested}': the files of a package must be at the root of"
-                + " the archive, not in a folder."));
+      throw NotAPackage(name, keys);
     }
 
     byte[] content;
@@ -106,6 +95,24 @@ public class ArchiveReader : IArchiveReader {
       throw new ArchiveUnavailableException(
           $"The {fileName} of {name} is not valid.{advice}", ex);
     }
+  }
+
+  /// Why an archive named name, with the files keys, is not a package: it has no package file at
+  /// its root; what reads it, such as content, may say what else it is not (otherwise).
+  public static ArchiveUnavailableException NotAPackage(
+      string name, IEnumerable<string> keys, string otherwise = "") {
+    // Only a package file one folder deep, as in GitHub's "Download ZIP" archives, suggests the
+    // whole package is in a folder; deeper ones are usually examples or vendored packages.
+    string? nested = keys.FirstOrDefault(
+        k => (k.EndsWith($"/{PackageFormat.FileName}", StringComparison.Ordinal)
+                || k.EndsWith($"/{ToothCompat.ToothFileName}", StringComparison.Ordinal))
+            && k.Count(c => c == '/') == 1);
+    return new ArchiveUnavailableException(
+        $"{name} is not a lip package: it has no {PackageFormat.FileName} at its root{otherwise}."
+        + (nested is null
+            ? ""
+            : $" There is one at '{nested}': the files of a package must be at the root of"
+              + " the archive, not in a folder."));
   }
 
   /// The archive as the user knows it: the path of a local file or directory, else its key.

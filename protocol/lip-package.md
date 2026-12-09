@@ -32,8 +32,8 @@ A **source** is a string naming packages, in one of four forms:
 |---|---|---|
 | Remote repository | `<repo>[#<variant>][@<ref>]` | A git repository; a git archive per selected commit |
 | URL | `<url>[#<variant>]` | A ZIP archive downloaded over HTTPS |
-| Local file | `<local-path>[#<variant>]` | A ZIP archive, or the archive of a package file, on the local file system |
-| Local directory | `<local-path>[#<variant>]` | A directory archive on the local file system |
+| Local file | `<local-path>[#<variant>]` | A ZIP archive, the archive of a package file, or the archive of a content package, on the local file system |
+| Local directory | `<local-path>[#<variant>]` | A directory archive, or the archive of a content package, on the local file system |
 
 | Placeholder | Value |
 |---|---|
@@ -76,7 +76,7 @@ The git archive of each selected commit must be a package whose package id equal
 
 ### The server
 
-The source `github.com/LiteLDev/bds`, compared ASCII case-insensitively, names the Bedrock Dedicated Server of Minecraft. It names no git repository: `lip` defines its packages itself, from the builds list, and they are in no archive.
+The source `github.com/LiteLDev/bds`, compared ASCII case-insensitively, names the Bedrock Dedicated Server of Minecraft. It names no git repository: `lip` defines its packages itself, from the builds list, and they are in no archive. It is a **virtual package**: `lip` and the launchers define its packages, and never read a git repository for it.
 
 The **builds list** is the response body of an HTTPS GET of `https://levimc.org/api/v4/mc/versions/`, following redirects: a [JSON] object. Its members `server/win-x64` and `server/linux-x64`, when they are arrays, hold the builds of those platforms. A **build** is a string that is four decimal numbers separated by `.`. A build a.b.c.d is a build of two versions, written here without the leading zeros of its numbers: a.b.c, and a.b.c-patch.d, which no other build of the platform is a build of. Anything else in the builds list is ignored. A builds list that cannot be obtained, or is not a JSON object, names no package.
 
@@ -109,7 +109,7 @@ Without a ref, the source names these packages from the highest version to the l
 
 ### The client game
 
-The source `github.com/LiteLDev/minecraft`, compared ASCII case-insensitively, names the client of Minecraft: the game that a launcher, such as LeviLauncher, sets up and runs in an instance. It names no git repository and no archive, and `lip` names no package of it: Resolve of it is empty. A launcher defines its packages: one for each version of the game that it can set up, written as the versions of the server are, whose only entry has the `side` `"client"`; and it satisfies a dependency on this source with the game of the instance, whose version must satisfy the range of the dependency, instead of installing an archive.
+The source `github.com/LiteLDev/minecraft`, compared ASCII case-insensitively, names the client of Minecraft: the game that a launcher, such as LeviLauncher, sets up and runs in an instance. It names no git repository and no archive, and `lip` names no package of it: Resolve of it is empty. It is a virtual package, as "The server" is: no program reads a git repository for it. A launcher defines its packages: one for each version of the game that it can set up, written as the versions of the server are, whose only entry has the `side` `"client"`; and it satisfies a dependency on this source with the game of the instance, whose version must satisfy the range of the dependency, instead of installing an archive.
 
 ### CurseForge
 
@@ -143,18 +143,60 @@ Without a ref, the source names these packages from the highest version to the l
 
 A **URL** names the ZIP archive in the response body of an HTTPS GET of the location, following redirects; the location must be an absolute URI ([RFC 3986]) with a non-empty host.
 
-### Local paths
+### Internal packages
 
-A **local file** is a local path naming a file. When the name of the file ends with `.toml`, compared ASCII case-insensitively, the local file is a **local package file**: it names the archive whose only file is `lip.toml`, holding the bytes of the file. When the name of the file ends with `.mcpack`, `.mcaddon` or `.mcworld`, compared ASCII case-insensitively, the local file is a **local content file**, such as one that the user opens ([lip-uri(7), "Opening a file"](lip-uri.md#opening-a-file)): it names the archive of two files, the file itself at the path `<file name>`, its name with each `\` replaced by `_`, and `lip.toml`, a package file that `lip` defines, with:
+The package ids whose first element is `levimc.internal`, compared ASCII case-insensitively, name **internal packages**: packages that `lip` and the launchers define themselves, and that come from no repository. A remote repository source whose location is such a package id names no git repository, and no program reads the network for it.
+
+Wherever a program shows a package id or an identity to the user, it leaves out a leading `levimc.internal/` ([lip(1), "Output"](lip.md#output)).
+
+#### Content packages
+
+A **content package** is an internal package whose id is `levimc.internal/<type>/<key>`, `<type>` one of the types of assets `mcmod`, `mcpack`, `mcaddon` and `mcworld`, that `lip` defines for **content** read from a local path ("Local paths"): an archive that is a mod, a pack, an addon or a world. The **name** of the content is the name of its file without its last extension, or the name of its directory.
+
+| `<type>` | The content is | `<key>` | Version |
+|---|---|---|---|
+| `mcmod` | a mod: an archive whose root has a **mod manifest**, a file `manifest.json` that is a [JSON] object whose `name` is a mod name ("Resolution") | the mod name | the version of the member `version` of the mod manifest |
+| `mcpack` | a pack: an archive of which the `"mcpack"` asset type reads a pack ([lip-workspace(7), "Bedrock content"](lip-workspace.md#bedrock-content)) | its pack id | the version of the member `header.version` of its `manifest.json` |
+| `mcaddon` | an addon: an archive of which the `"mcaddon"` asset type reads packs | the slug of the name of the content | the highest version of its packs, by [SemVer] precedence, or `0.0.0` without one |
+| `mcworld` | a world: an archive of which the `"mcworld"` asset type reads a world | the slug of the first line of the `levelname.txt` of the world, without leading and trailing white space, or of the name of the content when that is empty or the file is missing | `0.0.0` |
+
+The **version** of a member is a.b.c when it is an array of three non-negative integers a, b and c; V when it is a string that is a version V; and `0.0.0` otherwise, or when it is missing.
+
+The **slug** of a string is the string with `A`–`Z` replaced by `a`–`z`, with each run of characters other than `a`–`z` and `0`–`9` replaced by `-` and without leading and trailing `-`; `content` when that is empty. It is followed by `-` when it matches `^v[0-9]+$` or is a name that Windows reserves (`con`, `prn`, `aux`, `nul`, `com1` to `com9`, `lpt1` to `lpt9`), so that it is an element of a valid package id.
+
+When `levimc.internal/<type>/<key>` is not a valid package id, such as for a mod named `con`, the archive is not content.
+
+The **archive of a content package** has two files: `lip.toml`, a package file that `lip` defines, and the **content file** `<n>.<type>`, `<n>` the name of the content with each `\`, `*`, `?` and `[` replaced by `_`, or `content` when that is empty. The content file is a ZIP archive with the files of the content: the bytes of a local file that is a ZIP archive, or a ZIP archive of the files of a local directory, each at its path relative to the directory. The package file has:
 
 | Key | Value |
 |---|---|
 | `format` | `4` |
-| `id` | `content.local/<n>`, `<n>` the name of the file without its extension, in lowercase, with each run of characters other than `a`–`z` and `0`–`9` replaced by `-` and without leading and trailing `-`; `content` when that is empty. |
-| `version` | `0.0.0` |
-| `variants` | `""` with one entry: `side` `"server"`, `platform` `"win-x64"`, and `assets` with one asset, whose `type` is the extension of the name of the file without its `.`, in lowercase, and whose `src` is `<file name>`. |
+| `id` | `levimc.internal/<type>/<key>` |
+| `version` | The version of the table above. |
+| `variants` | `""` with one entry: `side` `"server"`, `platform` `"win-x64"`, and `assets` with one asset, whose `type` is `<type>` and whose `src` is the content file. A launcher defines it with the side and the platform of its instance instead. |
 
-Any other local file must be a ZIP archive. When the name of the file ends with `.mcmodpack`, compared ASCII case-insensitively, the local file is a **modpack file**: it names only modpacks ("Resolution"). A **local directory** is a local path naming a directory, which is a directory archive.
+Resolve of a remote repository source whose location is the id of a content package is empty, and reads nothing: a content package is taken only from what is installed in a workspace ([lip-workspace(7), "Content packages"](lip-workspace.md#content-packages)).
+
+### Local paths
+
+A **local file** is a local path naming a file, and a **local directory** one naming a directory. A local path is read by the name of the file, compared ASCII case-insensitively:
+
+| Name | The local path is | It names |
+|---|---|---|
+| ends with `.toml` | a **local package file** | The archive whose only file is `lip.toml`, holding the bytes of the file. |
+| ends with `.mcmodpack` | a **modpack file** | The ZIP archive that the file must be. It names only modpacks ("Resolution"). |
+| ends with `.mcmod` | a ZIP archive, which it must be | The archive of the file when it has `lip.toml` or `tooth.json` at its root (a **LeviMC package**); otherwise the archive of the content package of the mod that it must be. |
+| ends with `.mcpack`, `.mcaddon` or `.mcworld` | a ZIP archive, which it must be | The archive of the content package of the pack, the addon or the world that it must be, by its extension. |
+| any other local file, or a local directory | a ZIP archive, which a file must be, or a directory archive | By the first of the rules below that applies. |
+
+1. It has `lip.toml` or `tooth.json` at its root: the archive itself, a LeviMC package.
+2. It is a mod: the archive of the content package of the mod.
+3. It has a file `level.dat`: the archive of the content package of the world.
+4. The `manifest.json` at its root is that of a pack: the archive of the content package of the pack.
+5. The `"mcaddon"` asset type reads two or more packs of it, or one that is a `.mcpack` file: the archive of the content package of the addon.
+6. The `"mcpack"` asset type reads a pack of it: the archive of the content package of the pack.
+7. The `"mcaddon"` asset type reads one pack of it: the archive of the content package of the addon.
+8. Otherwise it names no package.
 
 ### Resolution
 
@@ -176,7 +218,7 @@ A candidate is a **modpack** when the `deps` of its selected entry has the virtu
 
 The **game dependency** of a modpack is the dependency in the `deps` of its selected entry whose key has the location `github.com/LiteLDev/bds` ("The server") when the `side` of that entry is `"server"`, and `github.com/LiteLDev/minecraft`, without a variant ("The client game"), when it is `"client"`; locations are compared ASCII case-insensitively. A modpack is set up from its game dependency ([lip-install(1), "Setting up"](lip-install.md#setting-up)); a launcher sets up the game of a modpack whose entry has the side `"client"` as that section sets up the server of a pack, with the client game for the server and the versions of the game that the launcher can set up for the builds list.
 
-A candidate is a **mod** when its selected entry has an asset of type `"mcmod"`. The archive of that asset must have at its root a `manifest.json` that is a [JSON] object whose `name` matches `^[A-Za-z0-9][A-Za-z0-9._-]*$`: the **mod name**, compared ASCII case-insensitively.
+A candidate is a **mod** when its selected entry has an asset of type `"mcmod"`. The archive of each such asset must have at its root a `manifest.json` that is a [JSON] object whose `name` matches `^[A-Za-z0-9][A-Za-z0-9._-]*$`: the **mod name** of the asset, compared ASCII case-insensitively. The **mod names** of a mod are those of its assets of type `"mcmod"`, which must differ from each other; the entry of a modpack may have any number of them ([lip.toml(5)]), any other entry at most one.
 
 ## SEE ALSO
 

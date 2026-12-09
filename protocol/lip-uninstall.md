@@ -14,7 +14,7 @@ lip uninstall <PACKAGES>... [--accept-rosetta-license] [-n | --dry-run] [-h | --
 
 Each of `<PACKAGES>` names installed packages; it is not a package argument. It names the installed packages that match it by the first of these rules that matches any installed package:
 
-1. The identity of the package equals the operand.
+1. The identity of the package, or that identity without a leading `levimc.internal/` ([lip(1), "Output"](lip.md#output)), equals the operand.
 2. The source of the package equals the operand made into a source as a package argument is ([lip(1), "Package arguments"](lip.md#package-arguments)), with the locations compared ASCII case-insensitively. An operand without a variant matches every variant, and an operand without a ref matches every ref.
 
 When an operand names no installed package, the command fails.

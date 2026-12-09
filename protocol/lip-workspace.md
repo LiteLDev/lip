@@ -10,7 +10,7 @@ lip-workspace - workspaces and operations on them
 
 - **workspace**: A directory into which packages are installed. Paths in this page are relative to it and `/`-separated, unless said to be absolute.
 - **package**: In this page, a candidate ([lip-package(7), "Resolution"](lip-package.md#resolution)); its **entry** is its selected entry.
-- **mod**: A package that is a mod ([lip-package(7), "Resolution"](lip-package.md#resolution)). Its **mod directory** is `mods/<mod name>/`.
+- **mod**: A package that is a mod ([lip-package(7), "Resolution"](lip-package.md#resolution)). Its **mod directories** are `mods/<n>/` for each of its mod names `<n>`; the **mod directory** of an asset of type `"mcmod"` is that of its mod name.
 - **file package**: A package that is not a mod.
 - **identity**: The identity of a package ([lip-package(7), "Resolution"](lip-package.md#resolution)).
 - **source of a package**: The source of the request or the key of the dependency that it was resolved for.
@@ -82,7 +82,7 @@ The set S of packages installed in a workspace, given the requests that made its
 
 1. For every request (s, range), S contains a candidate of Resolve(s, range, environment), or a package that stands in for one.
 2. For every dependency (k, R) of every package in S, S contains a candidate of Resolve(k, R, environment), or a package that stands in for one.
-3. No two packages in S have the same identity, no two mods in S have the same mod name, compared ASCII case-insensitively, and no two packages in S are packages of [lip-package(7), "The server"](lip-package.md#the-server).
+3. No two packages in S have the same identity, no two mods in S have a mod name in common, compared ASCII case-insensitively, and no two packages in S are packages of [lip-package(7), "The server"](lip-package.md#the-server).
 
 An operation that cannot end in such an S is a failure. When several such S exist, packages earlier in the sequences of candidates should be preferred.
 
@@ -99,7 +99,7 @@ A package **owns** every file it writes to the workspace by the steps below. The
      - Directory form: every file below the directory `src` is written into `dest`, at its path relative to `src`; without a file below `src`, it is a failure.
      - Glob form: every file whose path matches the glob `src` is written into `dest`, at its path relative to the leading segments of `src` containing none of `*`, `?` and `[`. A glob matching no file writes nothing.
      - The package file of P is never written.
-   - `"mcmod"`: every file of the archive of the asset is written into the mod directory, at its path in the archive.
+   - `"mcmod"`: every file of the archive of the asset is written into the mod directory of the asset, at its path in the archive.
    - `"mcpack"`, `"mcaddon"` and `"mcworld"`: the files that "Bedrock content" names are written.
 
    When two members of `place` or two assets write the same path, the later one wins.
@@ -173,6 +173,26 @@ The package is replaced only when the package obtained differs in identity, vers
 
 Installing a package again from the state file installs it with the package file the state file records: for a remote repository, from the commit it records; otherwise from the archive its source names now.
 
+### Content packages
+
+A content package ([lip-package(7), "Content packages"](lip-package.md#content-packages)) is installed with the source of a local file `.lip/local/<h>` that holds its archive, as a ZIP archive with the files of that archive, `<h>` being the SHA-256 of the content of that file in lowercase hexadecimal: so it can be read again when the file that the user installed it from is moved or changed. When an operation installs a content package whose source is another one, `lip` writes the archive of the package to `.lip/local/<h>`, unless that file exists, before it starts to change the workspace, and the state file records that source instead of the other. When an operation completes, `lip` deletes each file of `.lip/local` that the state file does not record as a source, and `.lip/local` when it is then empty. A dry run writes nothing there.
+
+A request of `lip install` ([lip-install(1)](lip-install.md)) whose first candidate is a content package that is already explicitly installed does not fail: the package obtained replaces the installed one when it differs in version, as updating does ("Operations").
+
+Within an operation, the candidates of Resolve(s, R, environment), s being a remote repository source whose location is the id of a content package, are the installed package of the identity of s, rebuilt from the state file, when its version satisfies R; otherwise there are none. No archive is read for such a source, and nothing is read from the network.
+
+### Adoption
+
+**Adopting** content records the content of the workspace that no installed package owns as explicitly installed content packages. These are adopted, in this order, each in ordinal order of `<m>` or `<d>`:
+
+1. Each directory `mods/<m>/` that has a mod manifest ([lip-package(7), "Content packages"](lip-package.md#content-packages)), and below which no installed package owns a file: the content package of the mod read from that directory, which owns every file below it.
+2. Each directory `behavior_packs/<d>/` and `resource_packs/<d>/` that has a `manifest.json` that is a pack ("Bedrock content"), and below which no installed package owns a file: the content package of the pack read from that directory, which owns every file below it and below each other such directory of the same pack id, those of `behavior_packs` first.
+3. Each directory `worlds/<d>/` that has a file `level.dat`: the content package of the world read from that directory, which owns no file.
+
+Content of which no content package can be read, and content whose content package has the identity of an installed package or of a package adopted before it, is left alone: it is not adopted. Each package adopted is recorded in the state file as explicitly installed, with the package file of its archive and with the source of `.lip/local/<h>` ("Content packages"), to which its archive is written.
+
+Adopting changes no file of the workspace, and writes nothing but `.lip/local` and the state file. Content adopted is owned by a package, or, for a world, has the identity of an installed package, so adopting again adopts nothing more. A dry run adopts nothing.
+
 ### Atomicity
 
 An operation succeeds or fails as a whole.
@@ -198,10 +218,13 @@ An operation succeeds or fails as a whole.
 | `wine` | The Wine prefix that "Running programs" names. |
 | `config.toml` | The workspace configuration ([config.toml(5)]). |
 | `overrides` | Saved copies of files overridden by installed packages ("Installing and uninstalling"); files no longer referenced by the state file are removed when an operation completes. |
+| `local` | The archives of content packages ("Content packages"). |
 
 On Windows `.lip` should have the hidden attribute. Its other entries are not defined here, and an implementation must not read meaning into them.
 
 Creating `.lip` and `.lip/lock` is not a change, and an operation that fails early ("Atomicity", rule 1) may leave them. Creating `.lip` and `.lip/server.lock` is not a change either, and is not part of an operation.
+
+Creating `.lip/local` and writing or deleting below it is not a change, and is part of the operation that does it ("Content packages").
 
 Creating `.lip/logs` and writing or deleting below it is not a change, and any process may do so at any time. Neither is anything that Wine does below `.lip/wine`.
 
@@ -227,7 +250,7 @@ An operation does, in order:
 
 1. Take the workspace lock. When another process holds it, it is a failure.
 2. When `.lip/journal` exists, recover ([journal(5), "Recovery"](journal.md#recovery)).
-3. Read the state file, and decide what the operation does ("Valid states", "Installing and uninstalling", "Operations"). A failure here is an early failure ("Atomicity", rule 1).
+3. Read the state file, adopt content ("Adoption"), and decide what the operation does ("Valid states", "Installing and uninstalling", "Operations"). A failure here is an early failure ("Atomicity", rule 1).
 4. When the operation makes no change and runs no hook command, write the new state file to `.lip/state.json.tmp`, rename it to `.lip/state.json`, and go to step 11.
 5. When the operation runs a hook command and the platform of its environment is a Windows platform, prepare the system ("System dependencies"). A failure here is an early failure ("Atomicity", rule 1).
 6. Create `.lip/journal` with a `"Begin"` record. A journal that already exists is never overwritten.

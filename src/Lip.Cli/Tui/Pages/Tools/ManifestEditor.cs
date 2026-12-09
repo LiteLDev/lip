@@ -206,7 +206,8 @@ public sealed partial class ManifestEditor {
           Build();
         },
         () => Local(PackageDraftChecks.AssetType(asset.Type) ?? PackageDraftChecks.Urls(asset)
-            ?? PackageDraftChecks.Mcmod(asset, entry.Assets)
+            ?? PackageDraftChecks.Mcmod(asset, entry.Assets, entry.Dependencies.Any(
+                d => d.Package == VirtualDependency.Modpack))
             ?? PackageDraftChecks.PlaceAllowed(asset))) {
       Indent = 3,
       Help = () => ManifestEditorText.AssetHelp,

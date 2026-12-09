@@ -477,10 +477,10 @@ public class GraphSolver(IResolver resolver) {
               + " of them.");
         }
 
-        if (await ModName(candidate) is string modName) {
+        foreach (string modName in await ModNames(candidate)) {
           foreach (Member member in _members.Values) {
-            if (await ModName(member.Candidate) is string otherName
-                && PackageNames.AreEqual(modName, otherName)) {
+            if ((await ModNames(member.Candidate)).Any(
+                otherName => PackageNames.AreEqual(modName, otherName))) {
               throw Fail($"Installed packages {ShowSource(member.Candidate)} and "
                   + $"{ShowSource(candidate)} are mods of the same mod name '{modName}', so they"
                   + " would share one mod directory. Uninstall the explicitly installed packages"
@@ -766,9 +766,9 @@ public class GraphSolver(IResolver resolver) {
             Other: PackageDisplay.Name(server.Candidate)));
       }
 
-      string? modName;
+      IReadOnlyList<ModManifest> manifests;
       try {
-        modName = await candidate.GetModManifest() is ModManifest manifest ? manifest.Name : null;
+        manifests = await candidate.GetModManifests();
       }
       catch (McmodInstallException ex) {
         // A missing or invalid mod manifest fails whatever the other members are.
@@ -778,15 +778,16 @@ public class GraphSolver(IResolver resolver) {
         return (-1, obstacle);
       }
 
-      if (modName is null) {
+      if (manifests.Count == 0) {
         return null;
       }
 
       (int Level, Obstacle Obstacle)? best = null;
       foreach (Member member in _members.Values) {
+        IReadOnlyList<string> others = await ModNames(member.Candidate);
         if ((best is null || member.Level < best.Value.Level)
-            && await ModName(member.Candidate) is string other
-            && PackageNames.AreEqual(modName, other)) {
+            && manifests.Select(m => m.Name).FirstOrDefault(
+                n => others.Any(o => PackageNames.AreEqual(n, o))) is string modName) {
           string why = Why(member).Text;
           best = (member.Level, new Obstacle(
               $"{PackageDisplay.NameAndVersion(candidate)} is a mod of the same mod name"
@@ -947,14 +948,14 @@ public class GraphSolver(IResolver resolver) {
     /// Whether a candidate is a package of the server (protocol/lip-package.md, "The server").
     private static bool IsServer(Candidate candidate) => BedrockServer.IsServer(candidate.Source);
 
-    /// The mod name of a candidate, or null for a file package and for a mod whose mod manifest
+    /// The mod names of a candidate: none for a file package and for a mod whose mod manifests
     /// cannot be read (which installing it reports).
-    private static async Task<string?> ModName(Candidate candidate) {
+    private static async Task<IReadOnlyList<string>> ModNames(Candidate candidate) {
       try {
-        return (await candidate.GetModManifest())?.Name;
+        return [.. (await candidate.GetModManifests()).Select(m => m.Name)];
       }
       catch (McmodInstallException) {
-        return null;
+        return [];
       }
     }
 
@@ -1351,7 +1352,7 @@ public class GraphSolver(IResolver resolver) {
     }
 
     private static string Show(Candidate candidate) {
-      return $"{candidate.Package.Identity}@{candidate.Package.Version}";
+      return $"{InternalPackages.Display(candidate.Package.Identity)}@{candidate.Package.Version}";
     }
 
     /// A candidate with where it comes from, to tell apart packages of one identity.

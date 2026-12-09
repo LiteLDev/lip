@@ -354,7 +354,8 @@ public static class ManifestEditorText {
           "Only a self or zip asset has places.", "只有 self 和 zip 资源能设置放置。",
           "只有 self 和 zip 資源能設定放置。"),
       DraftProblemKind.SecondMcmod => L.T(
-          "An entry has at most one mcmod asset.", "每个条目最多一个 mcmod 资源。", "每個條目最多一個 mcmod 資源。"),
+          "Only a modpack has more than one mcmod asset.", "只有整合包能有多个 mcmod 资源。",
+          "只有整合包能有多個 mcmod 資源。"),
       DraftProblemKind.NotPath => L.T(
           $"Not a relative /-separated path ({problem.Detail}).",
           $"不是以 / 分隔的相对路径（{problem.Detail}）。",

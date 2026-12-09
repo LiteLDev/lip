@@ -90,21 +90,49 @@ public record Candidate(
     ArchiveHandle Archive,
     Ref Source,
     IReadOnlyList<AssetHandle> Assets) {
-  private Task<ModManifest?>? _modManifest;
+  private Task<IReadOnlyList<ModManifest>>? _modManifests;
 
   /// The mod manifest of a mod (protocol/lip-package.md, "Resolution"): the manifest.json at the
-  /// root of the archive of its asset of type "mcmod"; null for a package that is not a mod.
-  /// Obtains that asset. Throws McmodInstallException when the asset cannot be obtained or the mod
-  /// manifest is missing or invalid.
-  public Task<ModManifest?> GetModManifest() => _modManifest ??= LoadModManifest();
+  /// root of the archive of its first asset of type "mcmod"; null for a package that is not a
+  /// mod. Obtains that asset. Throws McmodInstallException when the asset cannot be obtained or the
+  /// mod manifest is missing or invalid.
+  public async Task<ModManifest?> GetModManifest() =>
+      (await GetModManifests()).FirstOrDefault();
 
-  private async Task<ModManifest?> LoadModManifest() {
-    if (Package.Entry.McmodAsset is not int index) {
-      return null;
+  /// The mod manifests of the assets of type "mcmod" of a mod, in order (the entry of a modpack
+  /// may have several, protocol/lip.toml.md, "Keys"); none for a package that is not a mod. Obtains
+  /// those assets. Throws McmodInstallException when one cannot be obtained, when a mod manifest is
+  /// missing or invalid, or when two have the same mod name.
+  public Task<IReadOnlyList<ModManifest>> GetModManifests() =>
+      _modManifests ??= LoadModManifests();
+
+  private async Task<IReadOnlyList<ModManifest>> LoadModManifests() {
+    List<ModManifest> manifests = [];
+    for (int index = 0; index < Package.Entry.Assets.Count; index++) {
+      if (Package.Entry.Assets[index].Type != AssetType.Mcmod) {
+        continue;
+      }
+
+      ModManifest manifest = await LoadModManifest(index);
+      if (manifests.FirstOrDefault(m => PackageNames.AreEqual(m.Name, manifest.Name))
+          is { } other) {
+        throw new McmodInstallException(
+            $"Cannot install {InternalPackages.Display(Package.Identity)} {Package.Version}: its"
+            + " assets of type \"mcmod\""
+            + $" {other.Asset} and {index} are mods of the same mod name '{manifest.Name}', which"
+            + " would share one mod directory. This is a problem of the package; report it to its"
+            + " author.");
+      }
+
+      manifests.Add(manifest);
     }
 
+    return manifests;
+  }
+
+  private async Task<ModManifest> LoadModManifest(int index) {
     string name = Package.Identity;
-    string label = $"{name} {Package.Version}";
+    string label = $"{InternalPackages.Display(name)} {Package.Version}";
     string manifestFile = PackageFormat.ModManifestFileName;
     RunTrace.Write("install", $"Reading the mod name of {name}@{Package.Version} from the"
         + $" {manifestFile} of its asset of type mcmod ({index}).");
@@ -132,18 +160,7 @@ public record Candidate(
       using MemoryStream memory = new();
       await stream.CopyToAsync(memory);
       using JsonDocument json = PackageFileParser.ParseJson(memory.ToArray(), manifestFile);
-      JsonElement root = json.RootElement;
-      if (root.ValueKind != JsonValueKind.Object
-          || !root.TryGetProperty("name", out JsonElement modName)
-          || modName.ValueKind != JsonValueKind.String
-          || !PackageNames.IsValid(modName.GetString()!)) {
-        string found = root.ValueKind != JsonValueKind.Object
-            ? $"a JSON {Kind(root)}"
-            : !root.TryGetProperty("name", out JsonElement value)
-                ? "an object without \"name\""
-                : value.ValueKind != JsonValueKind.String
-                    ? $"an object whose \"name\" is a {Kind(value)}"
-                    : $"an object whose \"name\" is \"{value.GetString()}\"";
+      if (ModManifest.ReadName(json.RootElement, out string found) is not string modName) {
         throw new McmodInstallException(
             $"Cannot install {label}: the {manifestFile} of its asset of type \"mcmod\" must be a"
             + " JSON object"
@@ -152,8 +169,8 @@ public record Candidate(
             + " it to its author.");
       }
 
-      RunTrace.Write("install", $"The mod name of {name} is '{modName.GetString()}'.");
-      return new ModManifest(modName.GetString()!);
+      RunTrace.Write("install", $"The mod name of {name} is '{modName}'.");
+      return new ModManifest(modName) { Asset = index };
     }
     catch (Exception ex) when (ex is ArchiveUnavailableException or FormatException
         or IOException or InvalidDataException) {
@@ -165,15 +182,6 @@ public record Candidate(
           ex);
     }
   }
-
-  private static string Kind(JsonElement element) => element.ValueKind switch {
-    JsonValueKind.Array => "array",
-    JsonValueKind.String => "string",
-    JsonValueKind.Number => "number",
-    JsonValueKind.True or JsonValueKind.False => "boolean",
-    JsonValueKind.Null => "null",
-    _ => "object",
-  };
 
   /// The candidate of a package in an archive, whose assets are downloaded when first needed.
   public static Candidate Create(
@@ -190,9 +198,40 @@ public record Candidate(
           ]);
 }
 
-/// The manifest.json at the root of the mcmod asset of a mod (protocol/lip-package.md,
-/// "Resolution"), of which lip reads only the mod name, its "name".
-public record ModManifest(string Name);
+/// The manifest.json at the root of an mcmod asset of a mod (protocol/lip-package.md,
+/// "Resolution"), of which lip reads only the mod name, its "name"; Asset is the index of that
+/// asset in its entry.
+public record ModManifest(string Name) {
+  public int Asset { get; init; }
+
+  /// The mod name of the value of a manifest.json: its "name" when it is a JSON object whose
+  /// "name" is a mod name; otherwise null, and found says what it is instead, such as "an object
+  /// without \"name\"".
+  public static string? ReadName(JsonElement root, out string found) {
+    found = root.ValueKind != JsonValueKind.Object
+        ? $"a JSON {Kind(root)}"
+        : !root.TryGetProperty("name", out JsonElement value)
+            ? "an object without \"name\""
+            : value.ValueKind != JsonValueKind.String
+                ? $"an object whose \"name\" is a {Kind(value)}"
+                : $"an object whose \"name\" is \"{value.GetString()}\"";
+    return root.ValueKind == JsonValueKind.Object
+        && root.TryGetProperty("name", out JsonElement name)
+        && name.ValueKind == JsonValueKind.String
+        && PackageNames.IsValid(name.GetString()!)
+            ? name.GetString()!
+            : null;
+  }
+
+  private static string Kind(JsonElement element) => element.ValueKind switch {
+    JsonValueKind.Array => "array",
+    JsonValueKind.String => "string",
+    JsonValueKind.Number => "number",
+    JsonValueKind.True or JsonValueKind.False => "boolean",
+    JsonValueKind.Null => "null",
+    _ => "object",
+  };
+}
 
 /// Resolve(source, range, environment) (protocol/lip-package.md, "Resolution").
 public interface IResolver {
@@ -234,7 +273,8 @@ public record SolvedGraph(
 
 /// How packages and sources are named in messages: as a package argument names them
 /// (protocol/lip.md, "Package arguments"), so a package of github.com/LiteLDev is named without
-/// that prefix, and with the casing of the source it was resolved for.
+/// that prefix, and with the casing of the source it was resolved for; an internal package
+/// without levimc.internal/ (protocol/lip.md, "Output").
 public static class PackageDisplay {
   /// The name of a candidate, without its version.
   public static string Name(Candidate candidate) =>
@@ -249,7 +289,7 @@ public static class PackageDisplay {
   /// source when it is the remote repository of the package id, which keeps its casing.
   private static string Name(string id, string variant, Ref? source) {
     if (source is not { Kind: RefKind.Spec } || !PackageNames.AreEqual(source.Target, id)) {
-      return Package.GetIdentity(id, variant);
+      return InternalPackages.Display(Package.GetIdentity(id, variant));
     }
 
     return PackageArguments.Abbreviate(source.Target)

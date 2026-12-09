@@ -161,6 +161,12 @@ public sealed partial class ManifestEditor {
             (await setup.GameVersions(client).WaitAsync(token)).Select(g => g.Version));
       }
 
+      // Neither is read from the network: a content package from the state file, the client
+      // game not at all (protocol/lip-tui.md, "Package file").
+      if (InternalPackages.IsContent(id) || PackageNames.AreEqual(id, GameDependency.ClientGame)) {
+        return PackageLookup.Of(await client.PackageVersions(id).WaitAsync(token));
+      }
+
       CatalogIndex? index = null;
       try {
         index = await catalog.GetIndex(token);

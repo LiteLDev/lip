@@ -183,13 +183,7 @@ public static partial class BedrockContent {
       Func<string, bool> worldExists,
       List<BedrockWrite> writes,
       List<string> worlds) {
-    string? world = files.Files
-        .Where(f => f.Path == _levelDat || f.Path.EndsWith("/" + _levelDat, StringComparison.Ordinal))
-        .Select(f => Parent(f.Path))
-        .OrderBy(d => d == "" ? 0 : d.Count(c => c == '/') + 1)
-        .ThenBy(d => d, StringComparer.Ordinal)
-        .Cast<string?>()
-        .FirstOrDefault();
+    string? world = FindWorld(files);
     if (world is null) {
       throw Invalid(label, asset, entryAsset, "has no level.dat of a world");
     }
@@ -252,6 +246,69 @@ public static partial class BedrockContent {
     return builder.ToString().TrimEnd('.', ' ');
   }
 
+  /// The world of an "mcworld" archive: the directory with a level.dat with the fewest
+  /// segments, the first in ordinal order of several ("" for the root); null without one.
+  internal static string? FindWorld(AssetFiles files) => files.Files
+      .Where(f => f.Path == _levelDat || f.Path.EndsWith("/" + _levelDat, StringComparison.Ordinal))
+      .Select(f => Parent(f.Path))
+      .OrderBy(d => d == "" ? 0 : d.Count(c => c == '/') + 1)
+      .ThenBy(d => d, StringComparer.Ordinal)
+      .Cast<string?>()
+      .FirstOrDefault();
+
+  /// The level name of the world in a directory ("" for the root): the first line of its
+  /// levelname.txt, or null without one.
+  internal static Task<string?> ReadLevelNameOf(AssetFiles files, string world) =>
+      ReadLevelName(files, (world == "" ? "" : world + "/") + _levelName);
+
+  /// The packs that an "mcaddon" asset of the archive writes, in order, each with whether it is
+  /// in a .mcpack file of the archive; a .mcpack file that is no ZIP archive or has no pack is
+  /// left out, as are the directories that are not packs.
+  internal static async Task<IReadOnlyList<(BedrockPack Pack, bool InFile)>> ReadAddonPacks(
+      AssetFiles files) {
+    List<(BedrockPack, bool)> found = [];
+    foreach ((string path, string key) in files.Files
+        .Where(f => f.Path.EndsWith(".mcpack", StringComparison.OrdinalIgnoreCase))
+        .OrderBy(f => f.Path, StringComparer.Ordinal)) {
+      byte[] content;
+      await using (Stream stream = await files.Source.OpenRead(key)) {
+        using MemoryStream buffer = new();
+        await stream.CopyToAsync(buffer);
+        content = buffer.ToArray();
+      }
+
+      try {
+        using MemoryStream check = new(content, writable: false);
+        ZipValidator.Validate(check, $"'{path}'");
+      }
+      catch (ArchiveUnavailableException) {
+        continue;
+      }
+
+      ZipSource nested = new(content, $"'{path}'");
+      if (await FindPack(new(nested, [.. nested.Keys.Select(k => (k, k))])) is { } pack) {
+        found.Add((pack.Pack, true));
+      }
+    }
+
+    List<string> packDirectories = [];
+    foreach (string directory in ManifestDirectories(files)
+        .Where(d => d != "")
+        .OrderBy(d => d.Count(c => c == '/'))
+        .ThenBy(d => d, StringComparer.Ordinal)) {
+      if (packDirectories.Any(p => directory.StartsWith(p + "/", StringComparison.Ordinal))) {
+        continue;
+      }
+
+      if (await ReadPack(files, directory) is BedrockPack pack) {
+        packDirectories.Add(directory);
+        found.Add((pack, false));
+      }
+    }
+
+    return found;
+  }
+
   private static async Task<string?> ReadLevelName(AssetFiles files, string path) {
     foreach ((string p, string key) in files.Files) {
       if (p != path) {
@@ -268,7 +325,7 @@ public static partial class BedrockContent {
 
   /// The pack of an "mcpack" archive: the directory with a manifest.json with the fewest
   /// segments, the first in ordinal order of several.
-  private static async Task<(string Dir, BedrockPack Pack)?> FindPack(AssetFiles files) {
+  internal static async Task<(string Dir, BedrockPack Pack)?> FindPack(AssetFiles files) {
     string? directory = ManifestDirectories(files)
         .OrderBy(d => d == "" ? 0 : d.Count(c => c == '/') + 1)
         .ThenBy(d => d, StringComparer.Ordinal)
@@ -287,7 +344,7 @@ public static partial class BedrockContent {
           .Distinct(StringComparer.Ordinal);
 
   /// Reads the manifest.json of a directory ("" for the root); null when it is not a pack.
-  private static async Task<BedrockPack?> ReadPack(AssetFiles files, string directory) {
+  internal static async Task<BedrockPack?> ReadPack(AssetFiles files, string directory) {
     string path = directory == "" ? ManifestFileName : $"{directory}/{ManifestFileName}";
     string? key = files.Files.FirstOrDefault(f => f.Path == path).Key;
     if (key is null) {

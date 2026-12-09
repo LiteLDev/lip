@@ -195,11 +195,13 @@ public static partial class PackageFileParser {
     }
 
     List<EntryAsset> assets = ReadOptional(element, "assets", path, ArrayOf(ReadAsset)) ?? [];
-    if (assets.Count(a => a.Type == AssetType.Mcmod) > 1) {
-      throw Invalid($"{path}.assets", "has more than one asset of type \"mcmod\"");
+    Deps? deps = ReadOptional(element, "deps", path, ReadDependencies);
+    // The entry of a modpack may have any number of mods (protocol/lip.toml.md, "Keys").
+    if (deps?.Modpack != true && assets.Count(a => a.Type == AssetType.Mcmod) > 1) {
+      throw Invalid($"{path}.assets", "has more than one asset of type \"mcmod\", which only the"
+          + $" entry of a modpack (with \"{VirtualDependency.Modpack}\" in \"deps\") may have");
     }
 
-    Deps? deps = ReadOptional(element, "deps", path, ReadDependencies);
     return new PackageEntry {
       Side = ReadRequired(element, "side", path, ReadSide),
       Platform = ReadRequired(element, "platform", path, (e, p) => {
@@ -256,7 +258,9 @@ public static partial class PackageFileParser {
         continue;
       }
 
-      if (!Ref.TryParse(property.Name, out Ref? source, out string? error)
+      // A name without '/' stands for a repository of LiteLDev (protocol/lip.toml.md, "Keys").
+      if (!Ref.TryParse(
+          PackageArguments.ExpandShorthand(property.Name), out Ref? source, out string? error)
           || source.Kind != RefKind.Spec || source.GitRef is not null) {
         throw Invalid(memberPath, $"'{property.Name}' is not <package id> or "
             + $"<package id>#<variant>{(error is null ? "" : $" ({error})")}");

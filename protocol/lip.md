@@ -96,6 +96,7 @@ The workspace of every command is the current working directory. A relative path
 
 - A result is written to standard output; a message is written to standard error.
 - When a command that has a `--json` option is given it, standard output receives only the result, as [JSON] of the shape the command defines, followed by a line break. When it is not given, the layout of the result is not defined here.
+- Wherever a message, a result written without `--json`, or the interface ([lip-tui(1)]) names a package id or an identity, a leading `levimc.internal/` ([lip-package(7), "Internal packages"](lip-package.md#internal-packages)) is left out: the content package `levimc.internal/mcpack/<uuid>` is named `mcpack/<uuid>`. A result written with `--json`, and the state file, keep it.
 
 ### Package arguments
 

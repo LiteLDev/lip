@@ -27,6 +27,13 @@ public sealed record ExportedDirectory(
 /// A file of the workspace, workspace-relative, and its path in the archive.
 public sealed record ExportedFile(string Path, string ArchivePath);
 
+/// An addon, an installed content package of the type mcaddon (protocol/lip-pkg.md, "What is
+/// shared"), written into the archive as a ZIP archive of its own: its package id, the path of
+/// that ZIP archive, and its packs, each with the directory it has in that ZIP archive as its
+/// ArchivePath.
+public sealed record ExportedAddon(
+    string Id, string ArchivePath, IReadOnlyList<ExportedDirectory> Packs);
+
 /// The modpack archive of a workspace (protocol/lip-pkg.md, "lip pkg export"): what it shares,
 /// and its package file.
 public sealed record ModpackPlan(
@@ -39,9 +46,22 @@ public sealed record ModpackPlan(
     IReadOnlyList<ExportedFile> Files,
     IReadOnlyList<ExportedFile> Configs,
     string PackageFile) {
+  /// The mods, each a bundled mod directory written as an "mcmod" asset; their configuration
+  /// files are among Configs.
+  public IReadOnlyList<ExportedDirectory> Mods { get; init; } = [];
+
+  /// The addons that have packs.
+  public IReadOnlyList<ExportedAddon> Addons { get; init; } = [];
+
   /// The default name of the archive: the last segment of the package id and the version.
   public string DefaultFileName =>
       $"{Id[(Id.LastIndexOf('/') + 1)..]}-{Version}{GameDependency.ModpackExtension}";
+
+  /// How many files of a bundled mod directory the archive holds, its configuration files left
+  /// out.
+  public int FilesIn(string directory) =>
+      Mods.FirstOrDefault(m => m.Path == directory)?.Files.Count
+      ?? Files.Count(f => f.Path.StartsWith(directory + "/", StringComparison.Ordinal));
 }
 
 /// Exports a workspace as a modpack archive (protocol/lip-pkg.md, "lip pkg export").
@@ -50,8 +70,10 @@ public static class ModpackExport {
   public const string DefaultIdPrefix = "modpack.local/";
   public const string DefaultVersion = "1.0.0";
 
-  private const string _packsDirectory = "content/packs/";
-  private const string _worldsDirectory = "content/worlds/";
+  private const string _modsDirectory = "content/mcmod/";
+  private const string _packsDirectory = "content/mcpack/";
+  private const string _addonsDirectory = "content/mcaddon/";
+  private const string _worldsDirectory = "content/mcworld/";
   private const string _filesDirectory = "files/";
   private const string _configDirectory = "config/";
   private const string _levelDat = "level.dat";
@@ -106,11 +128,17 @@ public static class ModpackExport {
     }
 
     List<PinnedPackage> pinned = Pinned(remote, bundled, environment);
-    List<ExportedDirectory> packs = Packs(fs, root, remoteDirectories);
+    List<ExportedDirectory> taken = Packs(fs, root, remoteDirectories);
+    List<ExportedAddon> addons = Addons(bundled, taken);
+    List<ExportedDirectory> packs = [
+      .. taken.Where(p => !addons.Any(a => a.Packs.Any(q => q.Path == p.Path))),
+    ];
     List<ExportedDirectory> worlds = options.NoWorlds ? [] : Worlds(fs, root);
 
-    // The mod directories and their configuration files.
+    // The mod directories and their configuration files: a mod is written as an "mcmod" asset,
+    // any other bundled mod directory as bundled files.
     List<string> bundledMods = [];
+    List<ExportedDirectory> mods = [];
     List<ExportedFile> files = [];
     SortedSet<string> configs = new(StringComparer.Ordinal);
     foreach (string mod in Subdirectories(fs, root, WorkspaceLayout.ModsDirectory)) {
@@ -122,16 +150,37 @@ public static class ModpackExport {
       }
 
       bundledMods.Add(directory);
-      files.AddRange(FilesBelow(fs, root, directory)
+      List<string> below = [
+        .. FilesBelow(fs, root, directory).Where(f => !modConfigs.Contains($"{directory}/{f}")),
+      ];
+      if (ModName(fs, root, directory) is string modName) {
+        if (mods.FirstOrDefault(m => PackageNames.AreEqual(
+            m.ArchivePath, $"{_modsDirectory}{modName}.mcmod")) is { } other) {
+          throw new InvalidOperationException(
+              $"The mod folders {other.Path} and {directory} hold mods of the same mod name"
+              + $" '{modName}', which a modpack holds once. Remove one of them, then export"
+              + " again.");
+        }
+
+        mods.Add(new ExportedDirectory(directory, $"{_modsDirectory}{modName}.mcmod", below));
+        continue;
+      }
+
+      files.AddRange(below
           .Select(f => $"{directory}/{f}")
-          .Where(f => !modConfigs.Contains(f))
           .Select(f => new ExportedFile(f, _filesDirectory + f)));
     }
 
-    // The files of the bundled packages.
-    string[] exported = [.. packs.Concat(worlds).Select(d => d.Path + "/"), ".lip/"];
+    mods.Sort((a, b) => string.CompareOrdinal(a.ArchivePath, b.ArchivePath));
+
+    // The files of the bundled packages but the content packages, whose content is written as
+    // assets (protocol/lip-pkg.md, "What is shared").
+    string[] exported = [
+      .. taken.Concat(worlds).Concat(mods).Select(d => d.Path + "/"), ".lip/",
+    ];
     HashSet<string> seen = new(files.Select(f => f.Path), StringComparer.Ordinal);
-    foreach (string file in bundled.SelectMany(p => p.Files)) {
+    foreach (string file in bundled.Where(p => !InternalPackages.IsContent(p.Id))
+        .SelectMany(p => p.Files)) {
       if (configs.Contains(file)
           || exported.Any(d => file.StartsWith(d, StringComparison.OrdinalIgnoreCase))
           || !fs.File.Exists(Full(fs, root, file)) || !seen.Add(file)) {
@@ -146,7 +195,8 @@ public static class ModpackExport {
       .. configs.Select(f => new ExportedFile(f, _configDirectory + f)),
     ];
     foreach (string path in files.Concat(configFiles).Select(f => f.Path)
-        .Concat(packs.Concat(worlds).SelectMany(d => d.Files.Select(f => $"{d.Path}/{f}")))) {
+        .Concat(taken.Concat(worlds).Concat(mods)
+            .SelectMany(d => d.Files.Select(f => $"{d.Path}/{f}")))) {
       if (path.Contains('\\')) {
         throw new InvalidOperationException(
             $"The file '{path}' has '\\' in its name, which a ZIP archive cannot hold. Rename"
@@ -155,9 +205,59 @@ public static class ModpackExport {
     }
 
     string packageFile = PackageFile(
-        id, version, name, environment.Platform, pinned, packs, worlds, files, configFiles);
+        id, version, name, environment.Platform, pinned, mods, packs, addons, worlds, files,
+        configFiles);
     return new ModpackPlan(
-        id, version, pinned, packs, worlds, bundledMods, files, configFiles, packageFile);
+        id, version, pinned, packs, worlds, bundledMods, files, configFiles, packageFile) {
+      Mods = mods,
+      Addons = addons,
+    };
+  }
+
+  /// The mod name of the mod manifest of a mod directory (protocol/lip-package.md, "Content
+  /// packages"), or null when it has none.
+  private static string? ModName(IFileSystem fs, string root, string directory) {
+    string manifest = Full(fs, root, $"{directory}/{PackageFormat.ModManifestFileName}");
+    try {
+      if (!fs.File.Exists(manifest)) {
+        return null;
+      }
+
+      using System.Text.Json.JsonDocument json = PackageFileParser.ParseJson(
+          fs.File.ReadAllBytes(manifest), PackageFormat.ModManifestFileName);
+      return ModManifest.ReadName(json.RootElement, out _);
+    }
+    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+        or PackageFormatException) {
+      return null;
+    }
+  }
+
+  /// The addons (protocol/lip-pkg.md, "What is shared"): the installed content packages of the
+  /// type mcaddon that own a file below one of the pack directories taken, in ordinal order of
+  /// their keys, each with those pack directories, in the order taken.
+  private static List<ExportedAddon> Addons(
+      List<LockedPackage> bundled, List<ExportedDirectory> taken) {
+    List<ExportedAddon> addons = [];
+    foreach (LockedPackage package in bundled
+        .Where(p => InternalPackages.ContentType(p.Id) == AssetType.Mcaddon)) {
+      List<ExportedDirectory> packs = [
+        .. taken
+            .Where(d => !addons.Any(a => a.Packs.Any(p => p.Path == d.Path))
+                && package.Files.Any(
+                    f => f.StartsWith(d.Path + "/", StringComparison.OrdinalIgnoreCase)))
+            .Select(d => d with {
+              ArchivePath = d.ArchivePath[_packsDirectory.Length..^".mcpack".Length] + "/",
+            }),
+      ];
+      if (packs.Count > 0) {
+        string key = package.Id[(package.Id.LastIndexOf('/') + 1)..];
+        addons.Add(new ExportedAddon(package.Id, $"{_addonsDirectory}{key}.mcaddon", packs));
+      }
+    }
+
+    addons.Sort((a, b) => string.CompareOrdinal(a.ArchivePath, b.ArchivePath));
+    return addons;
   }
 
   /// Writes the archive of a plan to file, which must not exist.
@@ -172,12 +272,25 @@ public static class ModpackExport {
       await using (Stream stream = fs.File.Create(temporary)) {
         using ZipArchive zip = new(stream, ZipArchiveMode.Create, leaveOpen: true);
         await WriteEntry(zip, PackageFormat.FileName, Encoding.UTF8.GetBytes(plan.PackageFile));
-        foreach (ExportedDirectory directory in plan.Packs.Concat(plan.Worlds)) {
+        foreach (ExportedDirectory directory in plan.Mods.Concat(plan.Packs).Concat(plan.Worlds)) {
           ZipArchiveEntry entry = CreateEntry(zip, directory.ArchivePath, CompressionLevel.NoCompression);
           await using Stream entryStream = entry.Open();
           using ZipArchive inner = new(entryStream, ZipArchiveMode.Create, leaveOpen: true);
           foreach (string path in directory.Files) {
             await WriteEntry(inner, path, fs, Full(fs, root, $"{directory.Path}/{path}"));
+          }
+        }
+
+        // An addon holds each of its packs in a directory of its own.
+        foreach (ExportedAddon addon in plan.Addons) {
+          ZipArchiveEntry entry = CreateEntry(zip, addon.ArchivePath, CompressionLevel.NoCompression);
+          await using Stream entryStream = entry.Open();
+          using ZipArchive inner = new(entryStream, ZipArchiveMode.Create, leaveOpen: true);
+          foreach (ExportedDirectory pack in addon.Packs) {
+            foreach (string path in pack.Files) {
+              await WriteEntry(
+                  inner, pack.ArchivePath + path, fs, Full(fs, root, $"{pack.Path}/{path}"));
+            }
           }
         }
 
@@ -248,7 +361,9 @@ public static class ModpackExport {
         continue;
       }
 
-      foreach (PackageDependency dependency in entry?.Dependencies ?? []) {
+      // A content package is never a dependency of the modpack: its content is in it.
+      foreach (PackageDependency dependency in (entry?.Dependencies ?? [])
+          .Where(d => !InternalPackages.IsContent(d.Source))) {
         needed.Add(Package.GetIdentity(dependency.Source.Target, dependency.Source.Variant));
       }
     }
@@ -358,7 +473,9 @@ public static class ModpackExport {
       string name,
       string platform,
       IReadOnlyList<PinnedPackage> pinned,
+      IReadOnlyList<ExportedDirectory> mods,
       IReadOnlyList<ExportedDirectory> packs,
+      IReadOnlyList<ExportedAddon> addons,
       IReadOnlyList<ExportedDirectory> worlds,
       IReadOnlyList<ExportedFile> files,
       IReadOnlyList<ExportedFile> configs) {
@@ -368,8 +485,16 @@ public static class ModpackExport {
     }
 
     JsonArray assets = [];
+    foreach (ExportedDirectory mod in mods) {
+      assets.Add((JsonNode)new JsonObject { ["type"] = "mcmod", ["src"] = Template(mod.ArchivePath) });
+    }
+
     foreach (ExportedDirectory pack in packs) {
       assets.Add((JsonNode)new JsonObject { ["type"] = "mcpack", ["src"] = Template(pack.ArchivePath) });
+    }
+
+    foreach (ExportedAddon addon in addons) {
+      assets.Add((JsonNode)new JsonObject { ["type"] = "mcaddon", ["src"] = Template(addon.ArchivePath) });
     }
 
     foreach (ExportedDirectory world in worlds) {

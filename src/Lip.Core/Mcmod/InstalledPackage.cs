@@ -19,6 +19,9 @@ public record InstalledPackage(string Identity, string Version, bool Explicit) {
 
   public string? Commit { get; init; }
 
+  /// The identity as it is shown (protocol/lip.md, "Output"): without levimc.internal/.
+  public string DisplayName => InternalPackages.Display(Identity);
+
   /// The sources of the dependencies of the entry of its package file for the environment of
   /// the workspace (protocol/lip-package.md, "Resolution"); none when that cannot be read.
   public IReadOnlyList<Ref> Needs { get; init; } = [];

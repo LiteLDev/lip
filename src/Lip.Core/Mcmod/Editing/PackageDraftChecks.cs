@@ -194,13 +194,16 @@ public static partial class PackageDraftChecks {
           : null;
     }
 
-    if (!Ref.TryParse(dependency.Package, out Ref? source, out string? error)
+    // A name without '/' stands for a repository of LiteLDev (protocol/lip.toml.md, "Keys").
+    string key = PackageArguments.ExpandShorthand(dependency.Package);
+    if (!Ref.TryParse(key, out Ref? source, out string? error)
         || source.Kind != RefKind.Spec || source.GitRef is not null) {
       return new DraftProblem(DraftProblemKind.NotDependencyKey, error);
     }
 
-    // Keys are compared as package ids are: ignoring ASCII case.
-    return entry.Count(other => PackageNames.AreEqual(other.Package, dependency.Package)) > 1
+    // Keys are compared as package ids are: ignoring ASCII case, each as it stands for.
+    return entry.Count(other => !VirtualDependency.Is(other.Package)
+        && PackageNames.AreEqual(PackageArguments.ExpandShorthand(other.Package), key)) > 1
         ? new DraftProblem(DraftProblemKind.DuplicateDependency)
         : null;
   }
@@ -250,9 +253,12 @@ public static partial class PackageDraftChecks {
           ? null
           : new DraftProblem(DraftProblemKind.NotHttpsUrl);
 
-  /// The type of an asset among the assets of its entry: at most one is "mcmod".
-  public static DraftProblem? Mcmod(AssetDraft asset, IEnumerable<AssetDraft> entry) =>
-      asset.Type == "mcmod" && entry.TakeWhile(other => other != asset).Any(o => o.Type == "mcmod")
+  /// The type of an asset among the assets of its entry: at most one is "mcmod", unless the
+  /// entry is that of a modpack (protocol/lip.toml.md, "Keys").
+  public static DraftProblem? Mcmod(
+      AssetDraft asset, IEnumerable<AssetDraft> entry, bool modpack = false) =>
+      !modpack && asset.Type == "mcmod"
+      && entry.TakeWhile(other => other != asset).Any(o => o.Type == "mcmod")
           ? new DraftProblem(DraftProblemKind.SecondMcmod)
           : null;
 
