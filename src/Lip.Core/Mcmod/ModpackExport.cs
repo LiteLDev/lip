@@ -40,7 +40,8 @@ public sealed record ModpackPlan(
     IReadOnlyList<ExportedFile> Configs,
     string PackageFile) {
   /// The default name of the archive: the last segment of the package id and the version.
-  public string DefaultFileName => $"{Id[(Id.LastIndexOf('/') + 1)..]}-{Version}.zip";
+  public string DefaultFileName =>
+      $"{Id[(Id.LastIndexOf('/') + 1)..]}-{Version}{GameDependency.ModpackExtension}";
 }
 
 /// Exports a workspace as a modpack archive (protocol/lip-pkg.md, "lip pkg export").

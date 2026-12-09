@@ -90,6 +90,10 @@ public sealed class WorkspacePage : Page {
             .. _list.PageHints,
           ];
 
+  /// Adds a workspace from a modpack that lip --open was given (protocol/lip-uri.md, "Opening a
+  /// file"): the user chooses the folder only.
+  public void OpenModpack(string modpack) => _list.OpenModpack(modpack);
+
   /// The interface starts on this page, with the list ready for Enter.
   public override void OnStart() {
     Context.FocusContent();

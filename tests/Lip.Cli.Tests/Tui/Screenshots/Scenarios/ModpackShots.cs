@@ -53,7 +53,7 @@ public sealed class ModpackShots(ShotRun run) {
   [ClassData(typeof(AllLanguages))]
   public async Task Import(Language language) {
     World world = Worlds.Survival(language, height: 22);
-    world.Fs.AddFile(Path.Join(Downloads, "survival-1.0.0.zip"), new("modpack"));
+    world.Fs.AddFile(Path.Join(Downloads, "survival-1.0.0.mcmodpack"), new("modpack"));
     using Shot shot = run.Start(world);
     TuiHarness tui = shot.Tui;
     await tui.WaitFor(Worlds.Skyblock);
@@ -67,7 +67,7 @@ public sealed class ModpackShots(ShotRun run) {
 
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor($"─ {WorkspacesText.ImportTitle} ─");
-    await TypeInBar(tui, Path.Join(Downloads, "survival-1.0.0.zip"));
+    await TypeInBar(tui, Path.Join(Downloads, "survival-1.0.0.mcmodpack"));
     await tui.WaitFor($"─ {WorkspacesText.ImportFolderTitle} ─");
     await tui.WaitUntilGone(PathPickerText.Reading);
     await tui.WaitFor($"{PathPickerText.Folder}  {Servers}");

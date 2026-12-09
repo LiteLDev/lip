@@ -261,8 +261,8 @@ public sealed class ToolsPageTests {
     Assert.Contains(ToolsText.Group(ToolsText.Worlds, 0), tui.Screen);
     tui.Press(ConsoleKey.Enter);
 
-    await SaveAsSuggested(tui, "ws-2.0.0.zip", "tools-export-save");
-    string path = InRoot("ws-2.0.0.zip");
+    await SaveAsSuggested(tui, "ws-2.0.0.mcmodpack", "tools-export-save");
+    string path = InRoot("ws-2.0.0.mcmodpack");
     await tui.WaitFor(ToolsText.Exported(path));
     await Frames(tui, "tools-export-result");
 
@@ -306,14 +306,14 @@ public sealed class ToolsPageTests {
     await tui.WaitUntilGone($"─ {ToolsText.SaveTitle} ─");
     await tui.Settle();
 
-    Assert.Empty(fs.Directory.GetFiles(TuiHarness.DefaultRoot, "*.zip", SearchOption.AllDirectories));
-    Assert.DoesNotContain(ToolsText.Exported(InRoot("ws-1.0.0.zip")), tui.Screen);
+    Assert.Empty(fs.Directory.GetFiles(TuiHarness.DefaultRoot, "*.mcmodpack", SearchOption.AllDirectories));
+    Assert.DoesNotContain(ToolsText.Exported(InRoot("ws-1.0.0.mcmodpack")), tui.Screen);
   }
 
   [Fact]
   public async Task Export_FileExists_AsksBeforeOverwriting() {
     MockFileSystem fs = ServerWorkspace();
-    string path = InRoot("ws-1.0.0.zip");
+    string path = InRoot("ws-1.0.0.mcmodpack");
     fs.AddFile(path, new MockFileData("old"));
     using TuiHarness tui = TuiHarness.Start(
         new TuiHarnessOptions { Language = Language.ZhHant, FileSystem = fs });
@@ -321,12 +321,12 @@ public sealed class ToolsPageTests {
     // Not overwritten: the file stays as it was.
     await OpenExport(tui);
     tui.Press(ConsoleKey.Enter);
-    await SaveAsSuggested(tui, "ws-1.0.0.zip");
-    await tui.WaitFor(ToolsText.Replace("ws-1.0.0.zip"));
+    await SaveAsSuggested(tui, "ws-1.0.0.mcmodpack");
+    await tui.WaitFor(ToolsText.Replace("ws-1.0.0.mcmodpack"));
     Assert.Contains($"[ {CommonText.Overwrite} ] [ {CommonText.Cancel} ]", tui.Screen);
     await Frames(tui, "tools-export-overwrite");
     tui.Press(ConsoleKey.Escape);
-    await tui.WaitUntilGone(ToolsText.Replace("ws-1.0.0.zip"));
+    await tui.WaitUntilGone(ToolsText.Replace("ws-1.0.0.mcmodpack"));
     await tui.Settle();
     Assert.Equal("old", fs.File.ReadAllText(path));
 
@@ -335,8 +335,8 @@ public sealed class ToolsPageTests {
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor($"─ {ToolsText.ExportTitle} ─");
     tui.Press(ConsoleKey.Enter);
-    await SaveAsSuggested(tui, "ws-1.0.0.zip");
-    await tui.WaitFor(ToolsText.Replace("ws-1.0.0.zip"));
+    await SaveAsSuggested(tui, "ws-1.0.0.mcmodpack");
+    await tui.WaitFor(ToolsText.Replace("ws-1.0.0.mcmodpack"));
     fs.AddFile(journal, new MockFileData(""));
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor("interrupted");
@@ -349,8 +349,8 @@ public sealed class ToolsPageTests {
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor($"─ {ToolsText.ExportTitle} ─");
     tui.Press(ConsoleKey.Enter);
-    await SaveAsSuggested(tui, "ws-1.0.0.zip");
-    await tui.WaitFor(ToolsText.Replace("ws-1.0.0.zip"));
+    await SaveAsSuggested(tui, "ws-1.0.0.mcmodpack");
+    await tui.WaitFor(ToolsText.Replace("ws-1.0.0.mcmodpack"));
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor(ToolsText.Exported(path));
     Assert.Equal(

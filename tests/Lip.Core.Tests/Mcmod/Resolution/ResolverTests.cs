@@ -191,6 +191,110 @@ public class ResolverTests {
     Assert.Equal("example.com/local", Assert.Single(file.Candidates).Package.Identity);
   }
 
+  // Modpack files and the client game (protocol/lip-package.md, "Local paths", "The client
+  // game" and "Resolution")
+
+  /// The file: source of a local file whose package file is lipToml.
+  private Ref LocalFile(string name, string lipToml) {
+    Ref source = Ref.FromFile(OperatingSystem.IsWindows() ? $@"C:\pkgs\{name}" : $"/pkgs/{name}");
+    _archives.AddUrl(source.Target, lipToml);
+    return source;
+  }
+
+  [Theory]
+  [InlineData("pack.mcmodpack")]
+  [InlineData("PACK.MCMODPACK")]
+  [InlineData("pack.zip")]
+  public async Task Resolve_ModpackWithGameDependency_IsCandidateOfAnyLocalFile(string name) {
+    // Arrange
+    Ref source = LocalFile(name, Simple4("modpack.local/a", "1.0.0",
+        "\"deps\": { \"@modpack\": \"*\", \"github.com/LiteLDev/bds\": \"1.21.130\" }"));
+
+    // Act
+    ResolveResult result = await CreateResolver().Resolve(source, null, s_server);
+
+    // Assert
+    Assert.True(Assert.Single(result.Candidates).Package.Entry.Modpack);
+  }
+
+  [Theory]
+  [InlineData("\"deps\": { \"github.com/LiteLDev/bds\": \"1.21.130\" }", "not that of a modpack")]
+  [InlineData("\"deps\": { \"@modpack\": \"*\" }", "does not depend on the game")]
+  [InlineData("", "not that of a modpack")]
+  public async Task Resolve_ModpackFileThatIsNoModpackWithGame_NoCandidate(
+      string members, string reason) {
+    // Arrange
+    Ref source = LocalFile("pack.mcmodpack", Simple4("modpack.local/a", "1.0.0", members));
+
+    // Act
+    ResolveResult result = await CreateResolver().Resolve(source, null, s_server);
+
+    // Assert
+    Assert.Empty(result.Candidates);
+    Assert.Contains(reason, Assert.Single(result.Diagnostics));
+  }
+
+  [Fact]
+  public async Task Resolve_ZipThatIsNoModpack_IsCandidate() {
+    // Arrange: only a .mcmodpack file names only modpacks.
+    Ref source = LocalFile("pack.zip", Simple4("example.com/a", "1.0.0"));
+
+    // Act
+    ResolveResult result = await CreateResolver().Resolve(source, null, s_server);
+
+    // Assert
+    Assert.Single(result.Candidates);
+  }
+
+  [Fact]
+  public async Task Resolve_ClientModpackFile_NeedsTheClientGame() {
+    // Arrange: a client entry depends on the client game, not on the server.
+    Ref withGame = LocalFile("a.mcmodpack", LipToml("modpack.local/a", "1.0.0",
+        $"\"\": [ {Entry("client", "win-x64", "\"deps\": { \"@modpack\": \"*\", \"github.com/LiteLDev/minecraft\": \"1.21.130\" }")} ]"));
+    Ref withServer = LocalFile("b.mcmodpack", LipToml("modpack.local/b", "1.0.0",
+        $"\"\": [ {Entry("client", "win-x64", "\"deps\": { \"@modpack\": \"*\", \"github.com/LiteLDev/bds\": \"1.21.130\" }")} ]"));
+
+    // Act
+    ResolveResult good = await CreateResolver().Resolve(withGame, null, s_client);
+    ResolveResult bad = await CreateResolver().Resolve(withServer, null, s_client);
+
+    // Assert
+    Assert.Single(good.Candidates);
+    Assert.Empty(bad.Candidates);
+  }
+
+  [Fact]
+  public async Task Resolve_DualModpackFile_SelectsTheEntryOfEachSide() {
+    // Arrange: one modpack for the server and for a launcher.
+    Ref source = LocalFile("dual.mcmodpack", LipToml("modpack.local/dual", "1.0.0", $$"""
+        "": [
+          {{Entry("server", "win-x64", "\"deps\": { \"@modpack\": \"*\", \"github.com/LiteLDev/bds\": \"1.21.130\" }")}},
+          {{Entry("client", "win-x64", "\"deps\": { \"@modpack\": \"*\", \"github.com/LiteLDev/minecraft\": \"1.21.130\" }")}}
+        ]
+        """));
+
+    // Act
+    ResolveResult server = await CreateResolver().Resolve(source, null, s_server);
+    ResolveResult client = await CreateResolver().Resolve(source, null, s_client);
+
+    // Assert
+    Assert.Equal(McmodSide.Server, Assert.Single(server.Candidates).Package.Entry.Side);
+    Assert.Equal(McmodSide.Client, Assert.Single(client.Candidates).Package.Entry.Side);
+  }
+
+  [Theory]
+  [InlineData("github.com/LiteLDev/minecraft")]
+  [InlineData("github.com/liteldev/Minecraft@1.21.130")]
+  public async Task Resolve_ClientGame_NoCandidateAndOpensNothing(string source) {
+    // Act
+    ResolveResult result = await CreateResolver().Resolve(Source(source), null, s_client);
+
+    // Assert
+    Assert.Empty(result.Candidates);
+    Assert.Contains("client of Minecraft", Assert.Single(result.Diagnostics));
+    Assert.Empty(_archives.Opened);
+  }
+
   [Fact]
   public async Task Resolve_UrlWithVersionOutsideRange_NoCandidate() {
     // Arrange

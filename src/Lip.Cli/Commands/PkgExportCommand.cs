@@ -14,7 +14,7 @@ public class PkgExportCommand(LipClient lipClient, IUserInteraction userInteract
 
   public class Settings : CommandSettings {
     [CommandArgument(0, "[FILE]")]
-    [Description("The modpack file to write; by default <name>-<version>.zip here")]
+    [Description("The modpack file to write; by default <name>-<version>.mcmodpack here")]
     public string? File { get; init; }
 
     [CommandOption("--id <ID>")]

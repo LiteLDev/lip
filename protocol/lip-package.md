@@ -107,6 +107,10 @@ A workspace holds at most one package of this source, whatever its variant ([lip
 
 Without a ref, the source names these packages from the highest version to the lowest; with the ref `<version>`, the package of that version; with any other ref, none. Where a page names the archive of such a package, it is an archive without files.
 
+### The client game
+
+The source `github.com/LiteLDev/minecraft`, compared ASCII case-insensitively, names the client of Minecraft: the game that a launcher, such as LeviLauncher, sets up and runs in an instance. It names no git repository and no archive, and `lip` names no package of it: Resolve of it is empty. A launcher defines its packages: one for each version of the game that it can set up, written as the versions of the server are, whose only entry has the `side` `"client"`; and it satisfies a dependency on this source with the game of the instance, whose version must satisfy the range of the dependency, instead of installing an archive.
+
 ### CurseForge
 
 A source whose location is `curseforge.com/<project>`, compared ASCII case-insensitively, `<project>` a decimal number without leading zeros, names the files of the project `<project>` of [CurseForge]. It names no git repository: `lip` defines its packages itself, from the CurseForge API, and they are in no archive.
@@ -141,7 +145,16 @@ A **URL** names the ZIP archive in the response body of an HTTPS GET of the loca
 
 ### Local paths
 
-A **local file** is a local path naming a file. When the name of the file ends with `.toml`, compared ASCII case-insensitively, the local file is a **local package file**: it names the archive whose only file is `lip.toml`, holding the bytes of the file. Any other local file must be a ZIP archive. A **local directory** is a local path naming a directory, which is a directory archive.
+A **local file** is a local path naming a file. When the name of the file ends with `.toml`, compared ASCII case-insensitively, the local file is a **local package file**: it names the archive whose only file is `lip.toml`, holding the bytes of the file. When the name of the file ends with `.mcpack`, `.mcaddon` or `.mcworld`, compared ASCII case-insensitively, the local file is a **local content file**, such as one that the user opens ([lip-uri(7), "Opening a file"](lip-uri.md#opening-a-file)): it names the archive of two files, the file itself at the path `<file name>`, its name with each `\` replaced by `_`, and `lip.toml`, a package file that `lip` defines, with:
+
+| Key | Value |
+|---|---|
+| `format` | `4` |
+| `id` | `content.local/<n>`, `<n>` the name of the file without its extension, in lowercase, with each run of characters other than `a`–`z` and `0`–`9` replaced by `-` and without leading and trailing `-`; `content` when that is empty. |
+| `version` | `0.0.0` |
+| `variants` | `""` with one entry: `side` `"server"`, `platform` `"win-x64"`, and `assets` with one asset, whose `type` is the extension of the name of the file without its `.`, in lowercase, and whose `src` is `<file name>`. |
+
+Any other local file must be a ZIP archive. When the name of the file ends with `.mcmodpack`, compared ASCII case-insensitively, the local file is a **modpack file**: it names only modpacks ("Resolution"). A **local directory** is a local path naming a directory, which is a directory archive.
 
 ### Resolution
 
@@ -153,13 +166,15 @@ Resolve(source, range, environment) is the ordered sequence of **candidates** th
 
    An archive that cannot be obtained, or is not a package, contributes no candidate.
 
-2. Entries. A package is a candidate, with the entry of `variants[v]` (v the variant of the source) whose `side` and `platform` equal the corresponding components of `environment`, when such an entry exists and the version of the package satisfies `range`. Otherwise it contributes no candidate.
+2. Entries. A package is a candidate, with the entry of `variants[v]` (v the variant of the source) whose `side` and `platform` equal the corresponding components of `environment`, when such an entry exists and the version of the package satisfies `range`. Otherwise it contributes no candidate. Of a modpack file ("Local paths"), a package whose entry is not that of a modpack with a game dependency contributes no candidate either.
 
 The **identity** of a candidate is its package id, followed by `#` and the variant of the source when that is not `""`.
 
 A member (key k, range R) of the `deps` of the selected entry, k not a virtual dependency ([lip.toml(5)]), is a **dependency**; it names the candidates of Resolve(k, R, environment).
 
 A candidate is a **modpack** when the `deps` of its selected entry has the virtual dependency `@modpack`.
+
+The **game dependency** of a modpack is the dependency in the `deps` of its selected entry whose key has the location `github.com/LiteLDev/bds` ("The server") when the `side` of that entry is `"server"`, and `github.com/LiteLDev/minecraft`, without a variant ("The client game"), when it is `"client"`; locations are compared ASCII case-insensitively. A modpack is set up from its game dependency ([lip-install(1), "Setting up"](lip-install.md#setting-up)); a launcher sets up the game of a modpack whose entry has the side `"client"` as that section sets up the server of a pack, with the client game for the server and the versions of the game that the launcher can set up for the builds list.
 
 A candidate is a **mod** when its selected entry has an asset of type `"mcmod"`. The archive of that asset must have at its root a `manifest.json` that is a [JSON] object whose `name` matches `^[A-Za-z0-9][A-Za-z0-9._-]*$`: the **mod name**, compared ASCII case-insensitively.
 

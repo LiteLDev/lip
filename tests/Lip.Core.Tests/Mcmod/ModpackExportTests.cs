@@ -48,6 +48,16 @@ public class ModpackExportTests {
   }
 
   [Fact]
+  public void DefaultFileName_IsLastSegmentAndVersion_WithTheModpackExtension() {
+    // Arrange
+    ModpackPlan plan = new(
+        "modpack.local/my-server", "1.2.0", [], [], [], [], [], [], "");
+
+    // Act & Assert: protocol/lip-pkg.md, "lip pkg export".
+    Assert.Equal("my-server-1.2.0.mcmodpack", plan.DefaultFileName);
+  }
+
+  [Fact]
   public void Plan_Workspace_SharesWhatNoRemotePackageInstalled() {
     // Arrange
     AddState();

@@ -643,7 +643,8 @@ public sealed class ModsPage : Page {
           },
           selected: selected));
 
-  /// Asks for a local .zip file, .toml package file or folder with the file browser, from the
+  /// Asks for a local .zip, .mcmod or .mcmodpack file, content file (.mcpack, .mcaddon, .mcworld),
+  /// .toml package file or folder with the file browser, from the
   /// workspace, then installs it. The path is one package argument, whatever characters it has.
   /// Esc goes back to the choice.
   private void BrowseInstall() {
@@ -651,7 +652,7 @@ public sealed class ModsPage : Page {
     WorkspaceList workspaces = Context.Workspaces;
     string workspace = Context.Workspace;
     Context.Show(PathPicker.OpenFile(
-        ModsText.InstallLocal, Context.Workspace, [".zip", ".toml"],
+        ModsText.InstallLocal, Context.Workspace, [".zip", ".mcmod", ".mcmodpack", ".mcpack", ".mcaddon", ".mcworld", ".toml"],
         path => {
           // The title names the file or the folder, not the way to it.
           string name = paths.GetFileName(path);

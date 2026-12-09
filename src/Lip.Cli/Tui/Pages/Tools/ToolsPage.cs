@@ -314,7 +314,7 @@ public sealed class ToolsPage : Page {
           Context.Show(new ModpackExportDialog(
               plans.Item1, plans.Item2, name,
               (options, plan) => Context.Show(PathPicker.SaveFile(
-                  ToolsText.SaveTitle, workspace, plan.DefaultFileName, ".zip",
+                  ToolsText.SaveTitle, workspace, plan.DefaultFileName, GameDependency.ModpackExtension,
                   file => SaveModpack(client, options, file)))));
         },
         ex => {
