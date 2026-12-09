@@ -2,6 +2,7 @@ using System.IO.Abstractions;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Widgets;
 using Lip.Cli.Workspaces;
+using Lip.Core.PublicApi;
 
 namespace Lip.Cli.Tui.Pages.Workspaces;
 
@@ -9,11 +10,16 @@ namespace Lip.Cli.Tui.Pages.Workspaces;
 public sealed record WorkspaceEntry(string Path, bool Missing);
 
 /// The workspace list (protocol/lip-tui.md, "Workspaces") below the row that adds a folder,
-/// which may be one that the folder browser creates: what the Workspace page and the workspace
+/// which may be one that the folder browser creates, and, where modpacks are offered, the row
+/// that sets up a new workspace from a modpack: what the Workspace page and the workspace
 /// picker show. Enter on a workspace offers to select it and to remove it from the list. A
-/// workspace whose server runs, whichever lip runs it, says so. Nothing is installed here: the
-/// Server page sets a workspace up.
+/// workspace whose server runs, whichever lip runs it, says so. Nothing else is installed here:
+/// the Server page sets a workspace up.
 public sealed class WorkspaceListView {
+  // The rows above the list.
+  private const int AddFolderRow = 0;
+  private const int ImportModpackRow = 1;
+
   // How many ticks pass between two readings of the list while it is shown: other interfaces
   // change it too.
   private const int TicksPerLoad = 8;
@@ -35,27 +41,40 @@ public sealed class WorkspaceListView {
   /// context: the interface that shows the list, once it is shown. done: called once a
   /// workspace was selected or added, which the workspace picker closes on. onCurrent: called
   /// for Enter on the selected workspace, which is neither selected again nor removed.
-  public WorkspaceListView(Func<AppContext> context, Action? done = null, Action? onCurrent = null) {
+  /// modpacks: whether the row that sets up a new workspace from a modpack is offered.
+  public WorkspaceListView(
+      Func<AppContext> context,
+      Action? done = null,
+      Action? onCurrent = null,
+      bool modpacks = true) {
     _context = context;
     _done = done;
     _onCurrent = onCurrent;
-    _actions = new ListView<int>(_ => new StyledLine(WorkspacesText.AddFolder, Theme.Accent)) {
-      Items = [0],
+    _actions = new ListView<int>(row => new StyledLine(
+        row == ImportModpackRow ? WorkspacesText.ImportModpack : WorkspacesText.AddFolder,
+        Theme.Accent)) {
+      Items = modpacks ? [AddFolderRow, ImportModpackRow] : [AddFolderRow],
     };
     _list = new ListView<WorkspaceEntry>(Row) { Empty = () => WorkspacesText.Empty };
   }
 
   private AppContext Context => _context();
 
-  /// Whether the row that adds a folder, and not a workspace, has the focus; it always has
-  /// while the list has no rows.
+  /// Whether a row above the list, and not a workspace, has the focus; one always has while
+  /// the list has no rows.
   public bool OnActions {
     get => _onActions || !_list.HasCurrent;
     set => _onActions = value;
   }
 
-  /// The workspace that has the focus, or null while the row that adds a folder has it.
+  /// The workspace that has the focus, or null while a row above the list has it.
   public WorkspaceEntry? Current => OnActions ? null : _list.Current;
+
+  /// The one sentence about the row above the list that has the focus, or would have it.
+  public string ActionDetail =>
+      _actions.Current == ImportModpackRow
+          ? WorkspacesText.ImportModpackDetail
+          : WorkspacesText.AddFolderDetail;
 
   /// How many rows the action row, the rule below it, and the list take where every workspace
   /// is shown.
@@ -116,13 +135,22 @@ public sealed class WorkspaceListView {
     _list.Draw(screen, list, focused && !OnActions);
   }
 
-  /// Handles a key: Enter adds a folder or opens the menu of a workspace, ↑ and ↓ move between
-  /// the action row and the list. False for any other key, and for ↑ on the action row and ↓ on
-  /// the last workspace.
+  /// Handles a key: Enter carries out the row above the list or opens the menu of a workspace,
+  /// ↑ and ↓ move through the rows above the list and the list. False for any other key, and
+  /// for ↑ on the first row and ↓ on the last workspace.
   public bool OnKey(ConsoleKeyInfo key) {
     if (OnActions) {
       if (key.Key is ConsoleKey.Enter or ConsoleKey.Spacebar) {
-        AddFolder(Context.Workspace);
+        if (_actions.Current == ImportModpackRow) {
+          ImportModpack();
+        } else {
+          AddFolder(Context.Workspace);
+        }
+
+        return true;
+      }
+
+      if (key.Key is ConsoleKey.UpArrow or ConsoleKey.DownArrow && _actions.OnKey(key)) {
         return true;
       }
 
@@ -146,17 +174,18 @@ public sealed class WorkspaceListView {
 
     if (key.Key == ConsoleKey.UpArrow) {
       _onActions = true;
+      _actions.Selected = _actions.Items.Count - 1;
       return true;
     }
 
     return false;
   }
 
-  /// What is said of the row that has the focus: one sentence for the action; the whole path
-  /// of a workspace, and one sentence about its state.
+  /// What is said of the row that has the focus: one sentence for a row above the list; the
+  /// whole path of a workspace, and one sentence about its state.
   public List<string> Details(int width) {
     if (Current is not { } entry) {
-      return TextWidth.Wrap(WorkspacesText.AddFolderDetail, width);
+      return TextWidth.Wrap(ActionDetail, width);
     }
 
     bool current = IsCurrent(entry);
@@ -295,6 +324,100 @@ public sealed class WorkspaceListView {
       AddFolder(folder);
       context.Message(WorkspacesText.AddTitle, error!, Theme.Bad);
     }));
+  }
+
+  /// Asks for a modpack, a .zip file, then for an empty folder, which may be one that lip
+  /// creates; adds the folder to the list, selects it, and installs the modpack in it as
+  /// lip install FILE does, which sets the workspace up (protocol/lip-tui.md, "Workspaces").
+  /// The file browser starts at a folder, the selected workspace when none is given.
+  private void ImportModpack(string? start = null) {
+    AppContext context = Context;
+    context.Show(PathPicker.OpenFile(
+        WorkspacesText.ImportTitle, start ?? context.Workspace, [".zip"],
+        modpack => ChooseFolder(
+            modpack,
+            context.FileSystem.Path.GetDirectoryName(context.Workspace) ?? context.Workspace)));
+  }
+
+  /// Asks for the empty folder of the new workspace, starting at a folder; Esc goes back to the
+  /// choice of the modpack, in its folder.
+  private void ChooseFolder(string modpack, string start) {
+    AppContext context = Context;
+    IFileSystem fileSystem = context.FileSystem;
+    context.Show(PathPicker.Folder(
+        WorkspacesText.ImportFolderTitle,
+        start,
+        folder => PrepareFolder(modpack, folder),
+        cancel: () => ImportModpack(fileSystem.Path.GetDirectoryName(modpack)),
+        // A folder that holds the modpack is not empty; the rest is looked at once chosen.
+        validate: folder => WorkspaceList.PathComparer.Equals(
+            fileSystem.Path.GetDirectoryName(modpack), folder)
+                ? WorkspacesText.FolderNotEmpty
+                : null,
+        mayNotExist: true));
+  }
+
+  /// Creates the folder, with its missing parents, unless it exists and is empty, while a
+  /// progress dialog keeps the user waiting; then adds it and installs the modpack. The
+  /// browser comes back at the folder, below why, when it is not empty or cannot be created.
+  private void PrepareFolder(string modpack, string folder) {
+    AppContext context = Context;
+    IFileSystem fileSystem = context.FileSystem;
+    void Refuse(string error) {
+      ChooseFolder(modpack, folder);
+      context.Message(WorkspacesText.ImportTitle, error, Theme.Bad);
+    }
+
+    // The work returns why the folder cannot be the workspace, or null; the text is read here.
+    string notEmpty = WorkspacesText.FolderNotEmpty;
+    context.RunOperation<string?>(
+        WorkspacesText.ImportTitle,
+        _ => Task.Run(() => {
+          try {
+            if (fileSystem.Directory.Exists(folder)) {
+              return fileSystem.Directory.EnumerateFileSystemEntries(folder).Any()
+                  ? $"{notEmpty}: {folder}"
+                  : null;
+            }
+
+            fileSystem.Directory.CreateDirectory(folder);
+            return null;
+          }
+          catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+              or ArgumentException or NotSupportedException) {
+            return ex.Message;
+          }
+        }),
+        refused => {
+          string? error = refused;
+          if (error is null) {
+            try {
+              if (context.AddWorkspace(folder, out error, () => Install(modpack))) {
+                return;
+              }
+            }
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException
+                or IOException) {
+              error = WorkspacesText.InvalidPath;
+            }
+          }
+
+          Refuse(error!);
+        });
+  }
+
+  /// Once the new workspace is selected: the focus goes to it, and the modpack is installed
+  /// in it. The workspace stays in the list whether or not the modpack is installed.
+  private void Install(string modpack) {
+    SelectCurrent();
+    AppContext context = Context;
+    LipClient client = context.Client;
+    // The plan that the user applies confirms what a setup uninstalls.
+    context.PlanAndRun(
+        WorkspacesText.ImportOperation(context.FileSystem.Path.GetFileName(modpack)),
+        run => client.Install(
+            [modpack], run.DryRun, run.Token, run.AcceptEula, confirmed: true, run.Session),
+        notApplied: () => context.Toast(WorkspacesText.ImportNotApplied, ToastKind.Info));
   }
 
   /// Once a folder was added and selected: the focus goes to it, and done is called.

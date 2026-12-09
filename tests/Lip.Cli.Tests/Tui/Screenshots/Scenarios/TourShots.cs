@@ -214,7 +214,7 @@ public sealed class TourShots(ShotRun run) {
 
     // Add folder… of the Workspace page: the browser opens in the folder of the workspace.
     tui.Press(ConsoleKey.Home);
-    tui.Press(ConsoleKey.UpArrow);
+    tui.Press(ConsoleKey.UpArrow, 2);
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor($"─ {WorkspacesText.AddTitle} ─");
     await tui.WaitUntilGone(PathPickerText.Reading);

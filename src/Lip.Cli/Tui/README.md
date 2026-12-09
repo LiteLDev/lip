@@ -45,8 +45,10 @@ The top bar only shows the selected workspace; it never takes the focus. The Wor
 the first of the sidebar, selects, adds and removes workspaces, beside what is known of the one
 that has the focus. Its list (`Pages/Workspaces/WorkspaceListView`) is also that of the
 workspace picker (`Pages/Workspaces/WorkspacePicker`, a dialog), which a flow that needs
-another workspace selected opens with `Context.ChooseWorkspace()`. Neither installs anything:
-the Server page sets a workspace up (`Pages/Server/ServerWizard`, as `lip setup` does).
+another workspace selected opens with `Context.ChooseWorkspace()`. Neither installs anything,
+but for Import modpack… of the Workspace page (not offered by the picker), which adds an empty
+folder and installs the modpack in it as `lip install <FILE>` does: the Server page sets a
+workspace up (`Pages/Server/ServerWizard`, as `lip setup` does).
 
 - The terminal is at least 60×16; below that the shell shows a message, no page is drawn, and
   the only key that works is Ctrl+C, which quits.

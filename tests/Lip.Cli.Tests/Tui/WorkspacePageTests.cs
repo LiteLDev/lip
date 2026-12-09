@@ -8,6 +8,7 @@ using Lip.Cli.Tui.Pages.Workspaces;
 using Lip.Cli.Tui.Widgets;
 using Lip.Cli.Workspaces;
 using Lip.Core.Infrastructure;
+using Lip.Core.Mcmod;
 using Lip.Core.PublicApi;
 using Lip.Core.Services;
 using Moq;
@@ -374,7 +375,7 @@ public sealed class WorkspacePageTests {
     using TuiHarness tui = Start();
     await tui.WaitFor("● " + Root);
 
-    tui.Press(ConsoleKey.UpArrow);
+    tui.Press(ConsoleKey.UpArrow, 2);
     await tui.WaitFor(_ => LastRow(tui).Contains($"Enter {CommonText.HintSelect.Text}"), "the action");
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor($"─ {WorkspacesText.AddTitle} ─");
@@ -393,7 +394,7 @@ public sealed class WorkspacePageTests {
   public async Task AddFolder_WhenTheListIsNotWritten_SaysWhy() {
     using TuiHarness tui = Start();
     await tui.WaitFor("● " + Root);
-    tui.Press(ConsoleKey.UpArrow);
+    tui.Press(ConsoleKey.UpArrow, 2);
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor($"─ {WorkspacesText.AddTitle} ─");
     tui.Fs.File.SetAttributes(tui.WorkspaceListPath, FileAttributes.ReadOnly);
@@ -701,5 +702,295 @@ public sealed class WorkspacePageTests {
     await tui.Settle();
     await Task.Delay(700, TestContext.Current.CancellationToken);
     await tui.Settle();
+  }
+
+  #region Importing a modpack
+
+  private static readonly string Downloads =
+      OperatingSystem.IsWindows() ? @"C:\downloads" : "/downloads";
+  private static readonly string PackZip = Path.Join(Downloads, "pack.zip");
+  private static readonly string NewServer = Server("new");
+
+  /// The folder that the folder browser of an import starts at: the one above the workspace.
+  private static readonly string AboveRoot = Path.GetDirectoryName(Root)!;
+
+  /// The Workspace page, whose clients install the modpack at PackZip as lip does.
+  private static TuiHarness StartImport(
+      out Modpacks modpacks, Language language = Language.En, int width = 120, int height = 36) {
+    MockFileSystem fs = Files();
+    Modpacks packs = new(fs, PackZip);
+    modpacks = packs;
+    return TuiHarness.Start(new TuiHarnessOptions {
+      Language = language,
+      Width = width,
+      Height = height,
+      FileSystem = fs,
+      Pages = Pages(),
+      CreateClient = packs.Client,
+    });
+  }
+
+  /// From the list, Import modpack…, which is right above it, then the modpack.
+  private static async Task ChooseModpack(TuiHarness tui) {
+    await tui.WaitFor("● " + Root);
+    tui.Press(ConsoleKey.UpArrow);
+    await tui.WaitFor(WorkspacesText.ImportModpackDetail);
+    tui.Snapshot("workspace-import-row");
+    tui.Press(ConsoleKey.Enter);
+    await tui.WaitFor($"─ {WorkspacesText.ImportTitle} ─");
+    await Modpacks.TypeInBar(tui, Root, PackZip);
+    await tui.WaitFor($"─ {WorkspacesText.ImportFolderTitle} ─");
+  }
+
+  [Theory]
+  [InlineData(Language.En)]
+  [InlineData(Language.ZhHans)]
+  [InlineData(Language.ZhHant)]
+  public async Task ImportModpack_AddsANewFolder_AndInstallsTheModpackInIt_AsLipInstallFile(
+      Language language) {
+    using TuiHarness tui = StartImport(out Modpacks modpacks, language);
+
+    await ChooseModpack(tui);
+    await tui.WaitUntilGone(PathPickerText.Reading);
+    tui.Snapshot("workspace-import-folder");
+    // A folder that does not exist yet: lip creates it.
+    await Modpacks.TypeInBar(tui, AboveRoot, NewServer);
+
+    // The plan of lip install <FILE>, run in the new workspace, which is added and selected.
+    await tui.WaitFor($"[ {CommonText.Apply} ]");
+    tui.Snapshot("workspace-import-plan");
+    Assert.Contains(WorkspacesText.ImportOperation("pack.zip"), tui.Screen);
+    Assert.Contains(GameSetup.EulaDryRunMessage, tui.Screen);
+    Assert.True(tui.Fs.Directory.Exists(NewServer));
+    Assert.Equal([Root, NewServer], tui.Workspaces.Read());
+    Assert.Equal(NewServer, await tui.Invoke(() => tui.Context.Workspace));
+    tui.Press(ConsoleKey.Enter);
+
+    // The license, then the result.
+    await tui.WaitFor($"[ {CommonText.Accept} ]");
+    Assert.Contains(GameSetup.EulaUrl, tui.Screen);
+    tui.Snapshot("workspace-import-eula");
+    tui.Press(ConsoleKey.Enter);
+    await tui.WaitFor("✓ " + CommonText.Done);
+    tui.Snapshot("workspace-import-done");
+    tui.Press(ConsoleKey.Enter);
+    await tui.WaitUntilGone("✓ " + CommonText.Done);
+
+    // Only the modpack chosen was asked for, and only in the new workspace.
+    lock (modpacks.Opened) {
+      Assert.NotEmpty(modpacks.Opened);
+      Assert.All(modpacks.Opened, opened => Assert.Equal($"{NewServer}: {PackZip}", opened));
+    }
+
+    Assert.Contains(Modpacks.Pack, modpacks.State(NewServer));
+    Assert.Contains(Modpacks.Game, modpacks.State(NewServer));
+    Assert.False(tui.Fs.File.Exists(Path.Join(Root, ".lip", "state.json")));
+    await tui.WaitFor("● " + NewServer);
+  }
+
+  [Fact]
+  public async Task ImportModpack_RefusesAFolderThatIsNotEmpty_AndAddsNothing() {
+    using TuiHarness tui = StartImport(out Modpacks modpacks);
+    await ChooseModpack(tui);
+
+    // Alpha has a workspace already.
+    await ChooseFolder(tui, AboveRoot, Alpha);
+
+    await tui.WaitFor($"{WorkspacesText.FolderNotEmpty}: {Alpha}");
+    tui.Snapshot("workspace-import-not-empty");
+    Assert.Equal([Root], tui.Workspaces.Read());
+    Assert.Equal(Root, await tui.Invoke(() => tui.Context.Workspace));
+    Assert.Empty(modpacks.Opened);
+
+    // The browser is back, at that folder.
+    tui.Press(ConsoleKey.Enter);
+    await tui.WaitUntilGone($"{WorkspacesText.FolderNotEmpty}: {Alpha}");
+    await tui.WaitFor($"{PathPickerText.Folder}  {Alpha}");
+    Assert.Contains($"─ {WorkspacesText.ImportFolderTitle} ─", tui.Screen);
+
+    // Esc goes back to the modpack, in its folder; the folder of the modpack is refused at
+    // once.
+    tui.Press(ConsoleKey.Escape);
+    await tui.WaitFor($"─ {WorkspacesText.ImportTitle} ─");
+    await tui.WaitFor($"{PathPickerText.Folder}  {Downloads}");
+    await tui.WaitUntilGone(PathPickerText.Reading);
+    await tui.WaitFor("pack.zip");
+    tui.Press(ConsoleKey.DownArrow);
+    tui.Press(ConsoleKey.Enter);
+    await tui.WaitFor($"─ {WorkspacesText.ImportFolderTitle} ─");
+    await ChooseFolder(tui, AboveRoot, Downloads);
+    await tui.WaitFor(WorkspacesText.FolderNotEmpty);
+    Assert.Equal([Root], tui.Workspaces.Read());
+  }
+
+  [Theory]
+  [InlineData(false)]
+  [InlineData(true)]
+  public async Task ImportModpack_NotApplied_KeepsTheNewWorkspace(bool fails) {
+    using TuiHarness tui = StartImport(out Modpacks modpacks);
+    modpacks.DownloadFails = fails;
+    await ChooseModpack(tui);
+    await Modpacks.TypeInBar(tui, AboveRoot, NewServer);
+    if (fails) {
+      // The archive of the game cannot be downloaded: the dry run fails.
+      await tui.WaitFor(CommonText.Failed);
+      tui.Snapshot("workspace-import-failed");
+      tui.Press(ConsoleKey.Enter);
+    } else {
+      // Cancel the plan.
+      await tui.WaitFor($"[ {CommonText.Apply} ]");
+      tui.Press(ConsoleKey.RightArrow);
+      tui.Press(ConsoleKey.Enter);
+    }
+
+    await tui.WaitFor(WorkspacesText.ImportNotApplied);
+    Assert.Equal([Root, NewServer], tui.Workspaces.Read());
+    Assert.Equal(NewServer, await tui.Invoke(() => tui.Context.Workspace));
+    Assert.True(tui.Fs.Directory.Exists(NewServer));
+    Assert.False(tui.Fs.File.Exists(Path.Join(NewServer, ".lip", "state.json")));
+  }
+
+  [Fact]
+  public async Task ImportModpack_IsNotOfferedByTheWorkspacePicker() {
+    using TuiHarness tui = StartImport(out _);
+    await tui.OpenWorkspaces();
+
+    Assert.Contains(WorkspacesText.AddFolder, tui.Screen);
+    Assert.DoesNotContain(WorkspacesText.ImportModpack, tui.Screen);
+  }
+
+  #endregion
+}
+
+/// A modpack in a ZIP file of the file system of a test, and clients that carry out lip install
+/// as lip does, over that file system: the builds list of the server names the game of the
+/// modpack, and the archive of that game is downloaded unless the test makes it fail.
+internal sealed class Modpacks {
+  public const string Pack = "example.com/pack";
+  public const string Game = "1.21.50";
+
+  public Modpacks(MockFileSystem fs, string zip) {
+    Fs = fs;
+    fs.AddFile(zip, new MockFileData(ZipOf(new() {
+      ["lip.toml"] = $$"""
+          format = 4
+          id = "{{Pack}}"
+          version = "1.0.0"
+
+          [[variants.""]]
+          side = "server"
+          platform = "win-x64"
+          deps = { "@modpack" = "*", "{{BedrockServer.Repository}}" = "{{Game}}" }
+          """,
+    })));
+  }
+
+  public MockFileSystem Fs { get; }
+
+  /// Whether the archive of the game cannot be downloaded, which fails the install.
+  public bool DownloadFails { get; set; }
+
+  /// What the clients opened as a local archive, as "workspace: path". Lock it to read it.
+  public List<string> Opened { get; } = [];
+
+  /// A client of the workspace, which the interface makes.
+  public LipClient Client(IUserInteraction interaction, Func<Stream> hookOutput, string workspace) {
+    Mock<IFileDownloader> downloader = new();
+    downloader
+        .Setup(d => d.DownloadFile(
+            It.IsAny<Flurl.Url>(), It.IsAny<System.IO.Abstractions.IFileInfo>(),
+            It.IsAny<Action<Flurl.Url>?>()))
+        .Returns<Flurl.Url, System.IO.Abstractions.IFileInfo, Action<Flurl.Url>?>(Download);
+    CacheService cache = new(Fs, interaction);
+    ArchiveProvider archives = new(
+        Mock.Of<Lip.Core.Git.IGitRemoteClient>(), cache, Fs, downloader.Object);
+    return new LipClient(
+        Fs, interaction, cache, new ConfigService(Fs, interaction),
+        new McmodService(
+            Fs, interaction, new Lip.Core.Mcmod.Lock.LockStore(Fs),
+            new Recording(archives, workspace, this), new ArchiveReader(),
+            new Lip.Core.Mcmod.Install.McmodInstaller(
+                Fs, new CommandRunner(hookOutput), interaction),
+            workspaceRoot: () => workspace,
+            downloadServerBuilds: () => Task.FromResult(
+                $$"""{ "server/win-x64": ["{{Game}}.01"] }""")));
+  }
+
+  /// In a path picker that shows the folder at shown: types a path in its bar, and presses
+  /// Enter, which chooses a file, or a folder that does not exist.
+  public static async Task TypeInBar(TuiHarness tui, string shown, string path) {
+    await tui.WaitFor($"[ {CommonText.Cancel} ]");
+    await tui.WaitUntilGone(PathPickerText.Reading);
+    tui.Press(ConsoleKey.Tab, modifiers: ConsoleModifiers.Shift);
+    await tui.WaitFor($"Enter {PathPickerText.HintGo.Text}");
+    tui.Press(ConsoleKey.Backspace, shown.Length);
+    tui.Type(path);
+    tui.Press(ConsoleKey.Enter);
+  }
+
+  /// Downloads the archive of the game, or fails as the test asks.
+  private Task Download(
+      Flurl.Url url, System.IO.Abstractions.IFileInfo destination, Action<Flurl.Url>? validate) {
+    if (DownloadFails) {
+      throw new HttpRequestException($"404 {url}");
+    }
+
+    Fs.Directory.CreateDirectory(destination.DirectoryName!);
+    Fs.File.WriteAllBytes(destination.FullName, ZipOf(new() {
+      ["bedrock_server.exe"] = "server",
+      ["server.properties"] = "server-name=Dedicated Server",
+    }));
+    validate?.Invoke(url);
+    return Task.CompletedTask;
+  }
+
+  /// The state file of a workspace.
+  public string State(string workspace) =>
+      Fs.File.ReadAllText(Path.Join(workspace, ".lip", "state.json"));
+
+  private static byte[] ZipOf(Dictionary<string, string> files) {
+    using MemoryStream memory = new();
+    using (System.IO.Compression.ZipArchive zip = new(
+        memory, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true)) {
+      foreach ((string path, string content) in files) {
+        using StreamWriter entry = new(zip.CreateEntry(path).Open());
+        entry.Write(content);
+      }
+    }
+
+    return memory.ToArray();
+  }
+
+  /// The archives of a client, which records the local archives that it opens.
+  private sealed class Recording(IArchiveProvider inner, string workspace, Modpacks modpacks)
+      : IArchiveProvider {
+    public Task<ArchiveHandle> Open(Ref target) {
+      if (target.Kind == RefKind.File) {
+        lock (modpacks.Opened) {
+          modpacks.Opened.Add($"{workspace}: {target.LocalPath}");
+        }
+      }
+
+      return inner.Open(target);
+    }
+
+    public Task<IReadOnlyList<SpecVersion>> ListVersions(string spec) => inner.ListVersions(spec);
+
+    public Task<string?> VersionCommit(string spec, SpecVersion version) =>
+        inner.VersionCommit(spec, version);
+
+    public Task<ArchiveHandle> OpenVersion(string spec, SpecVersion version) =>
+        inner.OpenVersion(spec, version);
+
+    public Task<string> ResolveGitRef(string spec, GitRef gitRef) =>
+        inner.ResolveGitRef(spec, gitRef);
+
+    public Task<ArchiveHandle> OpenCommit(string spec, string commit) =>
+        inner.OpenCommit(spec, commit);
+
+    public Task<Lip.Core.Sources.ISource> OpenAsset(IReadOnlyList<string> urls) =>
+        inner.OpenAsset(urls);
+
+    public Task Forget(string url) => inner.Forget(url);
   }
 }
