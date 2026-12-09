@@ -152,7 +152,7 @@ public class CurseForgeCatalogTests {
     Assert.Equal("win-x64", build.Platform);
     Assert.Equal("*", build.Dependencies["curseforge.com/8"]);
     Assert.Equal(">=1.26.60 <1.26.70", build.Dependencies["github.com/LiteLDev/bds"]);
-    Assert.Equal("Hello & welcome\nSecond", detail.Readme);
+    Assert.Equal("Hello & welcome\nSecond", detail.Readme("en"));
   }
 
   [Fact]

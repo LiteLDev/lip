@@ -121,7 +121,10 @@ public class ModCatalogTests {
         ["https://levimc.org/api/v5/mods/github.com/LiteLDev/LegacyMoney/index.json"], urls);
     Assert.Equal("MIT", detail.License);
     Assert.Equal("0.23.1", detail.LatestVersion);
-    Assert.Equal("English", detail.Readme);
+    // The README in the language of the interface; the one in Chinese for either script.
+    Assert.Equal("English", detail.Readme("en"));
+    Assert.Equal("中文", detail.Readme("zh-Hans"));
+    Assert.Equal("中文", detail.Readme("zh-Hant"));
     Assert.Equal(["0.23.1", "0.23.0-rc.1"], detail.Versions.Select(v => v.Version));
     Assert.True(detail.Versions[1].Prerelease);
     // The variants with a build for a server, the default one first; the default one alone
@@ -563,7 +566,7 @@ public class ModCatalogTests {
       Version("1.1.0", $"|server|{Loader} 26.50.*"),
       // A version whose variants the file does not list is of the default variant, and fits.
       Version("1.0.0"),
-    ], null);
+    ], []);
     CatalogWorkspace workspace = new("1.26.60", "26.60.7");
 
     Assert.Equal(
@@ -576,6 +579,33 @@ public class ModCatalogTests {
         CatalogCompatibility.Versions(detail, "lua", new CatalogWorkspace("1.26.60", null)));
     Assert.True(CatalogCompatibility.NeedsLoader(detail, "lua"));
     Assert.False(CatalogCompatibility.NeedsLoader(detail, "other"));
+  }
+
+  [Fact]
+  public void Readme_IsTheOneInTheInterfaceLanguage() {
+    CatalogDetail Detail(params (string? Lang, string Text)[] readmes) =>
+        new("github.com/acme/alpha", null, null, null, null, [],
+            [.. readmes.Select(readme => new CatalogReadme(readme.Lang, readme.Text))]);
+
+    CatalogDetail all = Detail(("en", "en"), ("zh-Hans", "hans"), ("zh-Hant", "hant"));
+    Assert.Equal("en", all.Readme("en"));
+    Assert.Equal("hans", all.Readme("zh-Hans"));
+    Assert.Equal("hant", all.Readme("zh-Hant"));
+
+    // Chinese in the other script before English.
+    CatalogDetail hans = Detail(("en", "en"), ("zh-Hans", "hans"));
+    Assert.Equal("hans", hans.Readme("zh-Hant"));
+    CatalogDetail hant = Detail(("en", "en"), ("zh-Hant", "hant"));
+    Assert.Equal("hant", hant.Readme("zh-Hans"));
+
+    // Otherwise the first, README.md: in English, in another language, or in none known.
+    CatalogDetail chineseOnly = Detail(("zh-Hans", "hans"));
+    Assert.Equal("hans", chineseOnly.Readme("en"));
+    CatalogDetail unknown = Detail((null, "first"), ("ja", "ja"));
+    Assert.Equal("first", unknown.Readme("zh-Hans"));
+    Assert.Equal("first", unknown.Readme("en"));
+
+    Assert.Null(Detail().Readme("en"));
   }
 
   [Fact]
@@ -592,7 +622,7 @@ public class ModCatalogTests {
       Version("0.4.2", "|server|github.com/tooth-hub/bds 1.20.50"),
       Version("0.4.1", $"client|client|{Game} 1.20.40"),
       Version("0.4.0"),
-    ], null));
+    ], []));
 
     Assert.Equal("26.60.7", support.VersionFor("1.26.60"));
     Assert.Equal("26.50.2", support.VersionFor("1.26.51"));
