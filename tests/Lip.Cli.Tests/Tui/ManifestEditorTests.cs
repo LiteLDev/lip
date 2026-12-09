@@ -117,7 +117,7 @@ public sealed partial class ManifestEditorTests {
   }
 
   [Fact]
-  public async Task Create_FillsTheForm_AddsADependencyFromTheMarketplace_AndSaves() {
+  public async Task Create_FillsTheForm_AddsADependencyFromResources_AndSaves() {
     using TuiHarness tui = Start();
     await tui.GoTo(PageId.Tools);
     await tui.WaitFor(ToolsText.Missing);
@@ -146,14 +146,14 @@ public sealed partial class ManifestEditorTests {
     await tui.WaitFor(ManifestEditorText.AllValid);
     Assert.Matches(@"1\.0\.0\s+✓", tui.Screen);
 
-    // A dependency from the Marketplace, at a version, with the recommended range.
+    // A dependency from Resources, at a version, with the recommended range.
     await Focus(tui, ManifestEditorText.Dependencies);
     tui.Press(ConsoleKey.Enter);
-    await tui.WaitFor(ManifestEditorText.FromMarketplace);
+    await tui.WaitFor(ManifestEditorText.FromResources);
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor("An economy core");
     tui.Type("alp");
-    await Frames(tui, "manifest-marketplace");
+    await Frames(tui, "manifest-resources");
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor(ManifestEditorText.VersionTitle("github.com/acme/Alpha"));
     await tui.WaitFor("1.4.3");

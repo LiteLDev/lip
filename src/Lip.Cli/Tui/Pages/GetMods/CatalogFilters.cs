@@ -25,13 +25,13 @@ public enum FilterState {
 /// family or a dependency, with the number of mods for a server that have it; null for a source.
 public sealed record FilterValue(FilterSection Section, string Key, string Label, int? Count);
 
-/// The filters of the Get mods page: what the mods of the Marketplace can be filtered by, and
+/// The filters of the Get mods page: what the mods of Resources can be filtered by, and
 /// what the user chose of it. The mods are filtered to those that have a build for a server,
 /// the only side lip manages (protocol/lip.md, "Environment").
 ///
 /// The source is one of LeviMC, the catalogue, and CurseForge, never both: the mods of each
 /// are listed apart. LeviMC is the default one. A project of CurseForge has no category and no
-/// license, and the Marketplace does not list its dependencies, so its source has no such
+/// license, and Resources does not list its dependencies, so its source has no such
 /// filters.
 public sealed class CatalogFilters {
   private const string Side = "server";
@@ -73,7 +73,7 @@ public sealed class CatalogFilters {
           : _included[section].Count + _excluded[section].Count;
 
   /// Whether the mods of the source can be filtered by the values of a section: a project of
-  /// CurseForge has no category and no license, and the Marketplace does not list its
+  /// CurseForge has no category and no license, and Resources does not list its
   /// dependencies.
   private bool Applies(FilterSection section) =>
       Source == CatalogSource.LeviMC

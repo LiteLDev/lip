@@ -8,14 +8,14 @@ using Semver;
 
 namespace Lip.Core.Catalog;
 
-/// What was read of CurseForge for the Marketplace: the projects that it shows, in the order
+/// What was read of CurseForge for Resources: the projects that it shows, in the order
 /// CurseForge gave them, and whether every project of the order was read.
 public sealed record CurseForgeListing(IReadOnlyList<CatalogMod> Mods, bool Exhausted) {
   /// Nothing read yet.
   public static CurseForgeListing Empty { get; } = new([], false);
 }
 
-/// The projects of CurseForge that one search of the Marketplace lists, in one order, read a
+/// The projects of CurseForge that one search of Resources lists, in one order, read a
 /// page of the search API at a time (protocol/lip-tui.md, "CurseForge"). A project is listed
 /// when it is of a class whose content a server uses (CurseForgeCatalogClient.Classes) and
 /// one of its latest files is installable (protocol/lip-package.md, "CurseForge").
@@ -134,7 +134,7 @@ public sealed class CurseForgeFeed {
   }
 }
 
-/// Reads CurseForge for the Marketplace (protocol/lip-tui.md, "CurseForge") with the API key of
+/// Reads CurseForge for Resources (protocol/lip-tui.md, "CurseForge") with the API key of
 /// this build, and keeps nothing on disk. A feed of a search in an order is kept for ten
 /// minutes (ModCatalogClient.StaleAfter), and so are the classes of Minecraft Bedrock and the
 /// files of the projects.
@@ -223,7 +223,7 @@ public sealed partial class CurseForgeCatalogClient(
     return classes;
   }
 
-  /// The file of a project as the Marketplace shows it: its installable files as versions,
+  /// The file of a project as Resources shows it: its installable files as versions,
   /// each with one entry of the default variant for a server, as its package file has it
   /// (protocol/lip-package.md, "CurseForge"); and its description as its README.
   public Task<CatalogDetail> GetDetail(string id, CancellationToken cancellationToken = default) {
@@ -292,8 +292,8 @@ public sealed partial class CurseForgeCatalogClient(
         versions, readme);
   }
 
-  /// A project of a page of the search API as a mod of the Marketplace, or null when the
-  /// Marketplace does not list it.
+  /// A project of a page of the search API as a mod of Resources, or null when the
+  /// Resources does not list it.
   internal static CatalogMod? Project(JsonElement project, IReadOnlySet<int> classes) {
     if (project.ValueKind != JsonValueKind.Object
         || !project.TryGetProperty("id", out JsonElement idElement)

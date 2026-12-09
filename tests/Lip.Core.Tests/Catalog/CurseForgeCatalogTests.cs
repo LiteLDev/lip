@@ -3,7 +3,7 @@ using Lip.Core.Catalog;
 
 namespace Lip.Core.Tests.Catalog;
 
-/// The projects of CurseForge in the Marketplace (protocol/lip-tui.md, "CurseForge").
+/// The projects of CurseForge in Resources (protocol/lip-tui.md, "CurseForge").
 public class CurseForgeCatalogTests {
   private const string Classes =
       "https://api.curseforge.com/v1/categories?gameId=78022&classesOnly=true";

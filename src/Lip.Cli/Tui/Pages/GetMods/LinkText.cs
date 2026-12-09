@@ -27,25 +27,25 @@ public static class LinkText {
       : L.T($"latest ({version})", $"最新（{version}）", $"最新（{version}）");
 
   public static string Listed => L.T(
-      "Listed in the Marketplace.",
-      "已收录于资源市场。",
-      "已收錄於資源市場。");
+      "Listed in Resources.",
+      "已收录于资源。",
+      "已收錄於資源。");
 
   public static string NotListed => L.T(
-      "Not in the Marketplace. lip knows nothing about this package or who made it.",
-      "不在资源市场中。lip 对此包及其作者一无所知。",
-      "不在資源市場中。lip 對此套件及其作者一無所知。");
+      "Not in Resources. lip knows nothing about this package or who made it.",
+      "不在资源中。lip 对此包及其作者一无所知。",
+      "不在資源中。lip 對此套件及其作者一無所知。");
 
   public static string CatalogueUnreadable(string error) => L.T(
-      "The Marketplace cannot be read, so lip cannot tell whether it lists this package: "
+      "Resources cannot be read, so lip cannot tell whether it lists this package: "
           + error,
-      $"无法读取资源市场，lip 无法判断其中是否收录此包：{error}",
-      $"無法讀取資源市場，lip 無法判斷其中是否收錄此套件：{error}");
+      $"无法读取资源，lip 无法判断其中是否收录此包：{error}",
+      $"無法讀取資源，lip 無法判斷其中是否收錄此套件：{error}");
 
   public static string VersionNotListed(string version) => L.T(
-      $"The Marketplace lists no version {version} of this package.",
-      $"资源市场中没有此包的 {version} 版本。",
-      $"資源市場中沒有此套件的 {version} 版本。");
+      $"Resources lists no version {version} of this package.",
+      $"资源中没有此包的 {version} 版本。",
+      $"資源中沒有此套件的 {version} 版本。");
 
   public static string NoWorkspace => L.T(
       "No folder chosen: choose where to install it.",

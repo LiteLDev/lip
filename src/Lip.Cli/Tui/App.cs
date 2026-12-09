@@ -30,7 +30,7 @@ public sealed class AppOptions {
   /// Reads the catalogue (protocol/lip-tui.md, "Catalogue").
   public required ModCatalogClient Catalog { get; init; }
 
-  /// Reads CurseForge for the Marketplace (protocol/lip-tui.md, "CurseForge").
+  /// Reads CurseForge for Resources (protocol/lip-tui.md, "CurseForge").
   public CurseForgeCatalogClient CurseForge { get; init; } = new();
 
   /// The version of lip.
@@ -41,7 +41,7 @@ public sealed class AppOptions {
   public required string WorkingDirectory { get; init; }
 
   /// The lip: link that the interface is started for (protocol/lip-uri.md), or null. The
-  /// interface then opens the Marketplace with LinkDialog for it, and does not add its working
+  /// interface then opens Resources with LinkDialog for it, and does not add its working
   /// directory, which the program that opened the link chose, to the workspace list: it
   /// selects the workspace of the list added last, and the user chooses another in the dialog.
   public LipUri? Link { get; init; }

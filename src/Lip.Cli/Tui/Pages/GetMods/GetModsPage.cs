@@ -5,7 +5,7 @@ using Lip.Core.PublicApi;
 
 namespace Lip.Cli.Tui.Pages.GetMods;
 
-/// The Marketplace page: the mods of one source that have a build for a server, those of the
+/// The Resources page: the mods of one source that have a build for a server, those of the
 /// catalogue (protocol/lip-tui.md, "Catalogue"), the default source, or the projects of
 /// CurseForge whose content a server uses (protocol/lip-tui.md, "CurseForge"); the filters
 /// choose the source, and the two are never listed together. From top to bottom: the search,

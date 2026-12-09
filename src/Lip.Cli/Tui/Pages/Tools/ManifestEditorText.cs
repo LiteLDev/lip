@@ -102,9 +102,9 @@ public static class ManifestEditorText {
   public static string AddDependency => L.T("+ Add…", "+ 添加…", "+ 新增…");
   public static string DependenciesHelp =>
       L.T(
-          "Enter: find a package in the Marketplace, or type its id.",
-          "Enter：从资源市场查找包，或手动输入包 ID。",
-          "Enter：從資源市場尋找套件，或手動輸入套件 ID。");
+          "Enter: find a package in Resources, or type its id.",
+          "Enter：在资源中查找包，或手动输入包 ID。",
+          "Enter：從資源尋找套件，或手動輸入套件 ID。");
   public static string RangeHelp =>
       L.T(
           "The versions it may be: ~1.2.0, ^1.2.0, 1.2.0 or *. Enter: more.",
@@ -165,8 +165,8 @@ public static class ManifestEditorText {
   public static string Actions => L.T("Actions", "操作", "操作");
 
   // The menus.
-  public static string FromMarketplace =>
-      L.T("Find in Marketplace…", "在资源市场中查找…", "在資源市場中尋找…");
+  public static string FromResources =>
+      L.T("Find in Resources…", "在资源中查找…", "在資源中尋找…");
   public static string TypeId => L.T("Type a package id…", "输入包 ID…", "輸入套件 ID…");
   public static string ChooseVersion => L.T("Choose version…", "选择版本…", "選擇版本…");
   public static string ChooseRange => L.T("Version range…", "版本范围…", "版本範圍…");
@@ -181,8 +181,8 @@ public static class ManifestEditorText {
   public static string AssetType => L.T("Asset type", "资源类型", "資源類型");
 
   // The dependency dialogs.
-  public static string MarketplaceTitle =>
-      L.T("Add from Marketplace", "从资源市场添加", "從資源市場新增");
+  public static string ResourcesTitle =>
+      L.T("Add from Resources", "从资源添加", "從資源新增");
   public static string Search => L.T("Search", "搜索", "搜尋");
   public static string SearchPlaceholder => L.T("name, id or tag", "名称、ID 或标签", "名稱、ID 或標籤");
   public static string NoMatch =>
@@ -261,9 +261,9 @@ public static class ManifestEditorText {
       L.T("Expected installation", "预计安装情况", "預計安裝情況");
   public static string PredictionAbout =>
       L.T(
-          "As the Marketplace tells, for a server with these versions. lip install decides.",
-          "依据资源市场的信息，针对使用以下版本的服务器。以 lip install 的实际结果为准。",
-          "依據資源市場的資訊，針對使用以下版本的伺服器。以 lip install 的實際結果為準。");
+          "As Resources tells, for a server with these versions. lip install decides.",
+          "依据资源的信息，针对使用以下版本的服务器。以 lip install 的实际结果为准。",
+          "依據資源的資訊，針對使用以下版本的伺服器。以 lip install 的實際結果為準。");
   public static string Bds => L.T("BDS", "BDS", "BDS");
   public static string LeviLamina => L.T("LeviLamina", "LeviLamina", "LeviLamina");
   public static string NoLoader => L.T("None", "不安装", "不安裝");
@@ -435,9 +435,9 @@ public static class ManifestEditorText {
         $"范围内没有适配这些版本的版本（最新 {prediction.Detail}）。",
         $"範圍內沒有適配這些版本的版本（最新 {prediction.Detail}）。"),
     PredictionReason.CompatibilityUnknown => L.T(
-        $"Would install {prediction.Detail}; not in the Marketplace, so whether it fits is unknown.",
-        $"将安装 {prediction.Detail}；它不在资源市场中，无法判断是否适配。",
-        $"將安裝 {prediction.Detail}；它不在資源市場中，無法判斷是否適配。"),
+        $"Would install {prediction.Detail}; not in Resources, so whether it fits is unknown.",
+        $"将安装 {prediction.Detail}；它不在资源中，无法判断是否适配。",
+        $"將安裝 {prediction.Detail}；它不在資源中，無法判斷是否適配。"),
     _ => L.T(
         $"Could not check: {prediction.Detail}", $"无法检查：{prediction.Detail}", $"無法檢查：{prediction.Detail}"),
   };

@@ -16,7 +16,7 @@ using Moq;
 
 namespace Lip.Cli.Tests.Tui;
 
-/// The Marketplace page of the interface, driven by the keys of a fake terminal.
+/// The Resources page of the interface, driven by the keys of a fake terminal.
 public sealed class GetModsPageTests {
   // Two mods for a server, one of them with everything a mod can have and the other a modpack,
   // and one for clients.
@@ -184,9 +184,9 @@ public sealed class GetModsPageTests {
       Array.FindIndex(tui.Screen.Split('\n'), row => row.Contains(text, StringComparison.Ordinal));
 
   [Theory]
-  [InlineData(Language.En, "Marketplace")]
-  [InlineData(Language.ZhHans, "资源市场")]
-  [InlineData(Language.ZhHant, "資源市場")]
+  [InlineData(Language.En, "Resources")]
+  [InlineData(Language.ZhHans, "资源")]
+  [InlineData(Language.ZhHant, "資源")]
   public async Task Page_IsReachedFromTheSidebar_AndShowsItsTitle(Language language, string title) {
     using TuiHarness tui = TuiHarness.Start(new TuiHarnessOptions { Language = language });
 
@@ -1311,7 +1311,7 @@ public sealed class GetModsPageTests {
     await tui.GoTo(PageId.GetMods);
 
     // Not a failure of a command: a short message, why, and a button.
-    await tui.WaitFor("Cannot read the Marketplace.");
+    await tui.WaitFor("Cannot read Resources.");
     Assert.Contains("offline", tui.Screen);
     Assert.Contains("[ Retry ]", tui.Screen);
     Assert.Contains("Enter Retry  Esc Back", tui.Screen);

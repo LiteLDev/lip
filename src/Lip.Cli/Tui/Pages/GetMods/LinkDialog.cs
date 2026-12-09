@@ -240,7 +240,7 @@ public sealed class LinkDialog : Dialog {
     AppContext context = Context;
     string package = _link.PackageArgument;
     Close();
-    // A workspace without a game is offered a server instead, as the Marketplace does.
+    // A workspace without a game is offered a server instead, as Resources does.
     LipClient client = context.Client;
     context.RunOperation(
         title,

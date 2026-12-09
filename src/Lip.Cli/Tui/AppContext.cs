@@ -73,7 +73,7 @@ public sealed class AppContext {
   /// Reads the catalogue (protocol/lip-tui.md, "Catalogue").
   public ModCatalogClient Catalog => _options.Catalog;
 
-  /// Reads CurseForge for the Marketplace (protocol/lip-tui.md, "CurseForge").
+  /// Reads CurseForge for Resources (protocol/lip-tui.md, "CurseForge").
   public CurseForgeCatalogClient CurseForge => _options.CurseForge;
 
   /// The time now, as the dates of the interface count from it.
