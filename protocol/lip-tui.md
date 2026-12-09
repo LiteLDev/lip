@@ -73,6 +73,7 @@ In the interface, the user asks for the commands of [lip(1)]. `lip` carries out 
 
 - A result, a message and help are shown in the interface, instead of being written to standard output or standard error as [lip(1), "Output"](lip.md#output) defines.
 - `lip pkg migrate` asks the user in the interface, and does not fail because a standard stream is not a terminal. The interface creates and edits `lip.toml` as "Package file" defines, instead of carrying out `lip pkg init`.
+- When `<FILE>` exists, `lip pkg export` asks the user in the interface whether to replace it, instead of failing; when the user answers yes, the archive replaces `<FILE>` once it is written, and `<FILE>` is left as it was when the command fails.
 - A setup ([lip-setup(1)](lip-setup.md)), by `lip setup` or `lip install`, asks the user in the interface whether they accept the license, unless the user gave `--accept-eula`, and does not fail because a standard stream is not a terminal. When the user applies a setup whose dry run named left out packages, that is their answer to whether to uninstall them.
 - Preparing the system ([lip-workspace(7), "System dependencies"](lip-workspace.md#system-dependencies)) asks the user in the interface whether to install Rosetta 2, unless the user gave `--accept-rosetta-license`, and does not fail because a standard stream is not a terminal.
 - A command that fails does not end the interface.
