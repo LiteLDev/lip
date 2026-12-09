@@ -419,6 +419,39 @@ public class LipClientTests {
     Assert.Empty(implicitPackages);
   }
 
+  #region PlanModpack
+
+  /// protocol/lip-pkg.md, "lip pkg export": the plan is what the export would share, and asking
+  /// for it writes and says nothing.
+  [Fact]
+  public async Task PlanModpack_Workspace_ReturnsWhatExportShares_WithoutWritingOrSaying() {
+    // Arrange
+    _ws.AddGame();
+    _ws.AddFile("worlds/One/level.dat", "a");
+    _ws.AddFile("plugins/a.txt", "a");
+
+    // Act
+    ModpackPlan plan = await _client.PlanModpack(new ModpackOptions(Version: "2.0.0"));
+    ModpackPlan noWorlds = await _client.PlanModpack(new ModpackOptions(NoWorlds: true));
+
+    // Assert
+    Assert.Equal("2.0.0", plan.Version);
+    Assert.Equal(
+        [new PinnedPackage(BedrockServer.Repository, WorkspaceHarness.GameVersion)], plan.Pinned);
+    Assert.Equal(["worlds/One"], plan.Worlds.Select(w => w.Path));
+    Assert.Empty(noWorlds.Worlds);
+    Assert.Empty(_ws.Fs.Directory.GetFiles(_ws.Root, "*.zip"));
+    _ws.Ui.Verify(u => u.PrintInfo(It.IsAny<string>()), Times.Never);
+  }
+
+  [Fact]
+  public async Task PlanModpack_NoGame_Throws() {
+    await Assert.ThrowsAsync<InvalidOperationException>(
+        () => _client.PlanModpack(new ModpackOptions()));
+  }
+
+  #endregion
+
   /// A TOML file as the JSON value it represents.
   private static JsonNode? Toml(byte[] toml) {
     using JsonDocument document = TomlJson.Parse(toml);

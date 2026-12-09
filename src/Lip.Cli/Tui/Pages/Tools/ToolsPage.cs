@@ -4,6 +4,7 @@ using Lip.Cli.Tui.Widgets;
 using Lip.Core.Mcmod;
 using Lip.Core.Mcmod.Compat;
 using Lip.Core.Mcmod.Editing;
+using Lip.Core.Mcmod.Lock;
 using Lip.Core.PublicApi;
 
 namespace Lip.Cli.Tui.Pages.Tools;
@@ -13,7 +14,10 @@ namespace Lip.Cli.Tui.Pages.Tools;
 /// workspace has a lip.toml and a tooth.json. An action that those files make fail (lip pkg
 /// migrate when lip.toml exists or there is no tooth.json) is shown as disabled, with the
 /// reason below its sentence, until the files change. The first action creates lip.toml, or
-/// edits it when it exists, in the editor (ManifestEditor), which then takes the page.
+/// edits it when it exists, in the editor (ManifestEditor), which then takes the page. The last
+/// exports the workspace as a modpack (lip pkg export): what it would share first, with its name,
+/// version and worlds to change (ModpackExportDialog), then where to save it; it is disabled while
+/// the workspace has no server.
 public sealed class ToolsPage : Page {
   // How many ticks pass between two looks at the files of the workspace: two seconds.
   private const int RefreshTicks = 8;
@@ -25,6 +29,10 @@ public sealed class ToolsPage : Page {
 
   // Counts the reads of the files, so that only the result of the last one is shown.
   private int _reads;
+
+  // Whether the state file, as it was last read, records a server: it is read again only when
+  // it changes.
+  private ServerStatus? _server;
 
   // The lip.toml editor while it is open, and the workspace that it edits the file of.
   private ManifestEditor? _editor;
@@ -43,6 +51,8 @@ public sealed class ToolsPage : Page {
           OpenEditor, () => null),
       new ToolAction(
           () => ToolsText.Migrate, () => ToolsText.MigrateAbout, Migrate, MigrateReason),
+      new ToolAction(
+          () => ToolsText.Export, () => ToolsText.ExportAbout, ExportModpack, ExportReason),
     ];
     _list = new ListView<ToolAction>(action => new StyledLine(
         action.Label(), action.Reason() is null ? default : Theme.Muted)) {
@@ -171,19 +181,26 @@ public sealed class ToolsPage : Page {
     return _list.OnKey(key);
   }
 
-  /// Reads, in the background, which of the two files the selected workspace has.
+  /// Reads, in the background, which of the two files the selected workspace has, and whether
+  /// it has a server.
   private void LoadStatus() {
     _ticks = 0;
     int read = ++_reads;
     IFileSystem fs = Context.FileSystem;
     string workspace = Context.Workspace;
+    ServerStatus? server = _server;
     Context.Background(
-        () => Task.FromResult(new FileStatus(
-            fs.File.Exists(fs.Path.Join(workspace, PackageFormat.FileName)),
-            fs.File.Exists(fs.Path.Join(workspace, ToothCompat.ToothFileName)))),
-        status => {
+        async () => {
+          ServerStatus now = await HasServer(fs, workspace, server);
+          return (Server: now, Files: new FileStatus(
+              fs.File.Exists(fs.Path.Join(workspace, PackageFormat.FileName)),
+              fs.File.Exists(fs.Path.Join(workspace, ToothCompat.ToothFileName)),
+              now.Server));
+        },
+        found => {
           if (read == _reads) {
-            _status = status;
+            _server = found.Server;
+            _status = found.Files;
           }
         },
         _ => {
@@ -201,6 +218,35 @@ public sealed class ToolsPage : Page {
         { ToothJson: false } => ToolsText.NoFile(ToothCompat.ToothFileName),
         _ => null,
       };
+
+  /// Why lip pkg export fails in the selected workspace, or null: it needs a server that lip
+  /// set up (protocol/lip-pkg.md, "lip pkg export").
+  private string? ExportReason() => _status is { Server: false } ? ToolsText.NoServer : null;
+
+  /// Whether the state file of the workspace records a server that lip set up; known is what
+  /// was found when it was last read, which holds while the file has not changed. A state file
+  /// that cannot be read counts as one: the export then says what is wrong with it.
+  private static async Task<ServerStatus> HasServer(
+      IFileSystem fs, string workspace, ServerStatus? known) {
+    string path = fs.Path.Join(workspace, LockStore.LipDirectory, LockStore.FileName);
+    IFileInfo file = fs.FileInfo.New(path);
+    (DateTime, long)? written = file.Exists ? (file.LastWriteTimeUtc, file.Length) : null;
+    if (known is { } status && status.Workspace == workspace && status.Written == written) {
+      return status;
+    }
+
+    bool server;
+    try {
+      LockFile? lockFile = written is null ? null : await new LockStore(fs).Load(workspace);
+      server = lockFile is { Side: "server" }
+          && lockFile.Packages.Any(p => BedrockServer.IsRepository(p.Id));
+    }
+    catch (Exception ex) when (ex is not OperationCanceledException) {
+      server = true;
+    }
+
+    return new ServerStatus(workspace, written, server);
+  }
 
   public override void OnTabIn(bool backward) => _editor?.TabIn(backward);
 
@@ -251,11 +297,87 @@ public sealed class ToolsPage : Page {
     });
   }
 
+  /// lip pkg export: plans the modpack, with the worlds and without them, and shows what it
+  /// would share; then asks where to save it, and whether to overwrite a file that is there.
+  private void ExportModpack() {
+    LipClient client = Context.Client;
+    IFileSystem fs = Context.FileSystem;
+    string workspace = Context.Workspace;
+    string name = fs.Path.GetFileName(fs.Path.TrimEndingDirectorySeparator(workspace));
+    _opening = true;
+    Context.Background(
+        async () => (
+            await client.PlanModpack(new ModpackOptions()),
+            await client.PlanModpack(new ModpackOptions(NoWorlds: true))),
+        plans => {
+          _opening = false;
+          Context.Show(new ModpackExportDialog(
+              plans.Item1, plans.Item2, name,
+              (options, plan) => Context.Show(PathPicker.SaveFile(
+                  ToolsText.SaveTitle, workspace, plan.DefaultFileName, ".zip",
+                  file => SaveModpack(client, options, file)))));
+        },
+        ex => {
+          _opening = false;
+          Context.Message(ToolsText.ExportTitle, ex.Message, Theme.Warning);
+        });
+  }
+
+  /// Writes the modpack to file, once the user agreed to overwrite a file that is there.
+  private void SaveModpack(LipClient client, ModpackOptions options, string file) {
+    IFileSystem fs = Context.FileSystem;
+    Context.Background(
+        () => Task.FromResult(fs.File.Exists(file)),
+        exists => {
+          if (exists) {
+            Context.Confirm(
+                ToolsText.ExportTitle, ToolsText.Replace(fs.Path.GetFileName(file)),
+                CommonText.Overwrite, () => WriteModpack(client, options, file, overwrite: true));
+          } else {
+            WriteModpack(client, options, file, overwrite: false);
+          }
+        },
+        // The modpack is of the workspace that the client is of, whichever is selected now.
+        anyWorkspace: true);
+  }
+
+  private void WriteModpack(LipClient client, ModpackOptions options, string file, bool overwrite) {
+    IFileSystem fs = Context.FileSystem;
+    string? written = null;
+    Context.RunOperation(
+        ToolsText.ExportTitle,
+        async _ => {
+          if (!overwrite) {
+            written = await client.ExportModpack(options, file, dryRun: false);
+            return;
+          }
+
+          // lip pkg export writes no file that exists: the modpack is written beside the one
+          // that the user agreed to replace, which it replaces only once it is whole.
+          string temporary = $"{file}.{Guid.NewGuid():N}.tmp";
+          try {
+            await client.ExportModpack(options, temporary, dryRun: false);
+            fs.File.Move(temporary, file, overwrite: true);
+            written = file;
+          }
+          finally {
+            if (fs.File.Exists(temporary)) {
+              fs.File.Delete(temporary);
+            }
+          }
+        },
+        done => Context.ShowResult(ToolsText.ExportTitle, done, ToolsText.Exported(written!)));
+  }
+
   /// An action of the page: its label and one sentence about it, in the language of the
   /// interface when they are read, what Enter does, and why it cannot be done now, or null.
   private sealed record ToolAction(
       Func<string> Label, Func<string> About, Action Run, Func<string?> Reason);
 
-  /// Whether the selected workspace has a lip.toml and a tooth.json.
-  private readonly record struct FileStatus(bool LipToml, bool ToothJson);
+  /// Whether the selected workspace has a lip.toml, a tooth.json, and a server that lip set up.
+  private readonly record struct FileStatus(bool LipToml, bool ToothJson, bool Server);
+
+  /// Whether the state file of a workspace, of the time it was written and the length in
+  /// Written (null: there is none), records a server that lip set up.
+  private sealed record ServerStatus(string Workspace, (DateTime, long)? Written, bool Server);
 }
