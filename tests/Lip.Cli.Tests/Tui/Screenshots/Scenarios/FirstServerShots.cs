@@ -115,8 +115,8 @@ public sealed class FirstServerShots(ShotRun run) {
             Side.Right),
         Note.Keys("↑", "Enter"));
 
-    // The row above the list adds a folder.
-    tui.Press(ConsoleKey.UpArrow);
+    // The first row above the list adds a folder.
+    tui.Press(ConsoleKey.UpArrow, 2);
     await tui.WaitFor($"Enter {CommonText.HintSelect.Text}");
     await shot.Capture(
         "first-server-02-where",

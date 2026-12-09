@@ -7,6 +7,7 @@ using Lip.Cli.Tui.Pages.Mods;
 using Lip.Cli.Tui.Pages.Server;
 using Lip.Cli.Tui.Pages.Settings;
 using Lip.Cli.Tui.Pages.Workspace;
+using Lip.Cli.Tui.Pages.Workspaces;
 using Lip.Cli.Tui.Widgets;
 using Lip.Core.Catalog;
 using Lip.Core.Infrastructure;
@@ -123,6 +124,57 @@ public sealed class FlowTests {
     // Back on the Workspace page, which reads the workspace again.
     await tui.GoTo(PageId.Workspace);
     await tui.WaitFor("● " + tui.Root);
+  }
+
+  [Theory]
+  [InlineData(Language.ZhHans)]
+  [InlineData(Language.ZhHant)]
+  public async Task Workspace_ImportModpack_SetsUpANewWorkspace_ThatModsAndServerShow(
+      Language language) {
+    string downloads = OperatingSystem.IsWindows() ? @"C:\downloads" : "/downloads";
+    string zip = Path.Join(downloads, "整合包.zip");
+    string folder = Path.Join(
+        OperatingSystem.IsWindows() ? @"C:\servers" : "/servers", "生存");
+    MockFileSystem fs = Workspace(game: false);
+    Modpacks modpacks = new(fs, zip);
+    using TuiHarness tui = TuiHarness.Start(new TuiHarnessOptions {
+      Language = language,
+      FileSystem = fs,
+      Pages = ServerSetupTests.Pages(linux: false),
+      Catalog = Catalog,
+      CreateClient = modpacks.Client,
+    });
+    await tui.WaitFor("● " + tui.Root);
+
+    // Act: Import modpack…, right above the list; the modpack; a new folder; the plan; the
+    // license.
+    tui.Press(ConsoleKey.UpArrow);
+    await tui.WaitFor(WorkspacesText.ImportModpackDetail);
+    tui.Press(ConsoleKey.Enter);
+    await tui.WaitFor($"─ {WorkspacesText.ImportTitle} ─");
+    await Modpacks.TypeInBar(tui, tui.Root, zip);
+    await tui.WaitFor($"─ {WorkspacesText.ImportFolderTitle} ─");
+    await Modpacks.TypeInBar(tui, Path.GetDirectoryName(tui.Root)!, folder);
+    await tui.WaitFor($"[ {CommonText.Apply} ] [ {CommonText.Cancel} ]");
+    Assert.Contains(WorkspacesText.ImportOperation("整合包.zip"), tui.Screen);
+    tui.Snapshot("flow-import-plan");
+    tui.Press(ConsoleKey.Enter);
+    await tui.WaitFor($"[ {CommonText.Accept} ]");
+    tui.Press(ConsoleKey.Enter);
+    await tui.WaitFor("✓ " + CommonText.Done);
+    tui.Press(ConsoleKey.Enter);
+    await tui.WaitUntilGone("✓ " + CommonText.Done);
+
+    // Assert: the new folder is a workspace of the list, selected, with the game of the
+    // modpack, which the Workspace page and the Mods page show.
+    Assert.Equal([tui.Root, folder], tui.Workspaces.Read());
+    Assert.Equal(folder, await tui.Invoke(() => tui.Context.Workspace));
+    await tui.WaitFor("● " + folder);
+    await tui.WaitFor($"{Modpacks.Game} · Windows");
+    tui.Snapshot("flow-import-done");
+    await tui.GoTo(PageId.Mods);
+    await tui.WaitFor(Modpacks.Pack);
+    tui.Snapshot("flow-import-mods");
   }
 
   [Fact]

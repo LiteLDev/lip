@@ -262,7 +262,7 @@ public sealed class WorkspacePage : Page {
   /// workspace, a line for each of what is known of it, "…" while it is read.
   private List<StyledLine> Lines(WorkspaceEntry? entry) {
     if (entry is null) {
-      return [new StyledLine(WorkspacesText.AddFolderDetail, Theme.Muted)];
+      return [new StyledLine(_list.ActionDetail, Theme.Muted)];
     }
 
     string[] labels = [

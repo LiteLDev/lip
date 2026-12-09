@@ -34,10 +34,11 @@ The **workspace list** is the JSON file ([README, "Files"](README.md#files)) `wo
 The interface has one **selected workspace** at a time. When it starts, `lip` adds its working directory to the end of the workspace list unless the list names it, and selects it; when it opens a link, it does as [lip-uri(7), "Opening a link"](lip-uri.md#opening-a-link) defines instead. The user may then:
 
 - select a workspace of the list;
-- add a directory to the end of the list, unless the list names it, and select it: a directory that exists, or one that `lip` first creates, with its missing parents, when the user asks for a new one; and
+- add a directory to the end of the list, unless the list names it, and select it: a directory that exists, or one that `lip` first creates, with its missing parents, when the user asks for a new one;
+- add a workspace from a modpack: the user chooses a ZIP file, then a directory that exists and is empty, or one that `lip` first creates, with its missing parents; `lip` adds and selects that directory as above, then carries out `lip install <FILE>` in it as "Commands" defines, `<FILE>` the absolute path of the ZIP file. A directory that is not empty is refused, and nothing is added. The directory stays in the list whether or not that command is carried out and succeeds; and
 - remove a workspace other than the selected one from the list, which changes no file in it.
 
-Selecting, adding and removing a workspace install nothing in it: a game is set up as "Server setup" defines.
+Other than a workspace added from a modpack, selecting, adding and removing a workspace install nothing in it: a game is set up as "Server setup" defines.
 
 Adding and removing read the workspace list again before they write it. The interfaces that one process runs at the same time make their changes one at a time, and all of them are kept.
 

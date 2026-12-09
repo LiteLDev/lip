@@ -13,6 +13,12 @@ public static class WorkspacesText {
           "Adds a folder to the list, or a new one that it creates. The Server page sets it up.",
           "把文件夹加入列表，也可以新建一个。服务器页会为它安装服务器。",
           "將資料夾加入清單，也可以新建一個。伺服器頁會為它安裝伺服器。");
+  public static string ImportModpack => L.T("Import modpack…", "导入整合包…", "匯入整合包…");
+  public static string ImportModpackDetail =>
+      L.T(
+          "Sets up a new workspace in an empty folder from a modpack file.",
+          "用整合包文件在空文件夹中建立新工作区。",
+          "以整合包檔案在空資料夾中建立新工作區。");
 
   // The list.
   public static string Empty => L.T("No workspaces.", "没有工作区。", "沒有工作區。");
@@ -44,4 +50,18 @@ public static class WorkspacesText {
   // Adding a folder.
   public static string AddTitle => L.T("Add folder", "添加文件夹", "加入資料夾");
   public static string InvalidPath => L.T("Not a valid path", "路径无效", "路徑無效");
+
+  // Importing a modpack.
+  public static string ImportTitle => L.T("Import modpack", "导入整合包", "匯入整合包");
+  public static string ImportFolderTitle =>
+      L.T("Workspace folder", "工作区文件夹", "工作區資料夾");
+  public static string FolderNotEmpty =>
+      L.T("The folder is not empty", "文件夹不是空的", "資料夾不是空的");
+  public static string ImportOperation(string modpack) =>
+      L.T($"Import {modpack}", $"导入 {modpack}", $"匯入 {modpack}");
+  public static string ImportNotApplied =>
+      L.T(
+          "The folder stays in the workspace list.",
+          "该文件夹仍在工作区列表中。",
+          "該資料夾仍在工作區清單中。");
 }

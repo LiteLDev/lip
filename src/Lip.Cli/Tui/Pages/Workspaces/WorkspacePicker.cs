@@ -14,7 +14,7 @@ public sealed class WorkspacePicker : Dialog {
   private readonly WorkspaceListView _list;
 
   public WorkspacePicker() {
-    _list = new WorkspaceListView(() => Context, done: Close, onCurrent: Close);
+    _list = new WorkspaceListView(() => Context, done: Close, onCurrent: Close, modpacks: false);
   }
 
   public override IReadOnlyList<Hint> Hints =>

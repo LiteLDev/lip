@@ -127,7 +127,7 @@ public sealed class WorkspacesDocShots(ShotRun run) {
     await tui.WaitFor(Worlds.Skyblock);
 
     tui.Press(ConsoleKey.Home);
-    tui.Press(ConsoleKey.UpArrow);
+    tui.Press(ConsoleKey.UpArrow, 2);
     await tui.WaitFor($"Enter {CommonText.HintSelect.Text}");
     await shot.Capture(
         "workspaces-10-add-row", Note.Box(At.Row(WorkspacesText.AddFolder)),
