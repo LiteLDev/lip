@@ -178,4 +178,88 @@ public sealed class LinkDialogTests {
     await tui.WaitFor("已收录于资源。");
     Assert.Contains("安装到", tui.Screen);
   }
+
+  private static readonly string Empty =
+      OperatingSystem.IsWindows() ? @"C:\servers\empty" : "/servers/empty";
+
+  // Alpha, a mod, and Beta, the modpack of ModpackWorld.
+  private const string IndexWithModpack = """
+      {
+        "mods": [
+          {
+            "id": "github.com/acme/Alpha", "name": "Alpha", "owner": "acme",
+            "side": ["server"], "platform": ["win-x64"],
+            "deps": {"github.com/LiteLDev/LeviLamina": "26.60.*"}
+          },
+          {
+            "id": "github.com/acme/Beta", "name": "Beta", "owner": "acme", "modpack": true,
+            "side": ["server"], "platform": ["win-x64"],
+            "deps": {"@modpack": "*", "github.com/LiteLDev/bds": "1.26.60"}
+          }
+        ]
+      }
+      """;
+
+  /// The interface for a link, over a workspace list that names the folder Empty, which has no
+  /// game, and whose client installs the modpack of ModpackWorld.
+  private static TuiHarness StartWithoutAGame(string link, Language language = Language.En) {
+    MockFileSystem fs = new(new Dictionary<string, MockFileData>(), TuiHarness.DefaultRoot);
+    fs.AddDirectory(Empty);
+    fs.AddFile(ListPath, new MockFileData(System.Text.Json.JsonSerializer.Serialize(
+        new[] { Empty })));
+    Mock<IArchiveProvider> archives = ModpackWorld.Archives();
+    return TuiHarness.Start(new TuiHarnessOptions {
+      Language = language,
+      FileSystem = fs,
+      Catalog = url => url == ModCatalogClient.BaseUrl + "index.json" ? IndexWithModpack
+          : url == ModCatalogClient.DetailUrl(ModpackWorld.Id) ? ModpackWorld.Detail
+          : Catalog(url),
+      Link = LipUri.Parse(link),
+      ServerSetup = harness => new FakeServerSetup(harness),
+      CreateClient = (interaction, hookOutput, root) =>
+          ModpackWorld.Client(fs, archives, interaction, hookOutput, root),
+    });
+  }
+
+  [Theory]
+  [InlineData(Language.En)]
+  [InlineData(Language.ZhHans)]
+  [InlineData(Language.ZhHant)]
+  public async Task Link_ToAModpack_InAWorkspaceWithoutAGame_InstallsItWithTheGame(
+      Language language) {
+    using TuiHarness tui = StartWithoutAGame(
+        "lip://install/github.com/acme/Beta?version=0.3.0", language);
+    await tui.WaitFor(tui.Text(() => LinkText.Listed));
+    Assert.Contains(Empty, tui.Screen);
+    tui.Snapshot("link-modpack");
+
+    // Install plans lip install of the modpack, which sets the folder up: no server is offered
+    // instead, and the license is asked.
+    tui.Press(ConsoleKey.Enter);
+    await tui.WaitFor(tui.Text(() => $"[ {CommonText.Apply} ]"));
+    Assert.Contains("Setting up the game 1.26.60", tui.Screen);
+    Assert.DoesNotContain(tui.Text(() => GetModsText.NoServer), tui.Screen);
+    tui.Snapshot("link-modpack-plan");
+    tui.Press(ConsoleKey.Enter);
+    await tui.WaitFor(tui.Text(() => $"[ {CommonText.Accept} ] [ {CommonText.Decline} ]"));
+    Assert.Contains(GameSetup.EulaUrl, tui.Screen);
+    tui.Snapshot("link-modpack-eula");
+    tui.Press(ConsoleKey.Enter);
+
+    await tui.WaitFor(tui.Text(() => CommonText.Done));
+    Assert.True(tui.Fs.File.Exists(Path.Join(Empty, "bedrock_server.exe")));
+  }
+
+  [Fact]
+  public async Task Link_ToAMod_InAWorkspaceWithoutAGame_OffersANewServerInstead() {
+    using TuiHarness tui = StartWithoutAGame("lip://install/github.com/acme/Alpha");
+    await tui.WaitFor(LinkText.Listed);
+    tui.Press(ConsoleKey.Enter);
+
+    await tui.WaitFor(GetModsText.NoServer);
+    Assert.Contains($"[ {CommonText.SetUpServer} ]", tui.Screen);
+    tui.Snapshot("link-mod-no-server");
+    tui.Press(ConsoleKey.Enter);
+    await tui.WaitUntil(() => tui.Context.CurrentPage == PageId.Server, "the Server page");
+  }
 }

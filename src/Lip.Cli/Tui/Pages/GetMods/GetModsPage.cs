@@ -716,9 +716,10 @@ public sealed class GetModsPage : Page {
   }
 
   /// Asks for the variant and the version, among those that fit the game and the LeviLamina
-  /// that the workspace has now. A workspace without a game is offered a server instead.
-  /// Without the file of the mod there is no version to choose from, and the user can still
-  /// write one.
+  /// that the workspace has now. A workspace without a game is offered a server instead, unless
+  /// the mod is a modpack: lip install of a modpack sets the workspace up (protocol/lip-install.md,
+  /// "Setting up"), so every version of it is offered. Without the file of the mod there is no
+  /// version to choose from, and the user can still write one.
   private void ChooseVersion(CatalogMod mod) {
     if (_workspace is { } known) {
       ChooseVersion(mod, known);
@@ -735,7 +736,7 @@ public sealed class GetModsPage : Page {
   }
 
   private void ChooseVersion(CatalogMod mod, CatalogWorkspace workspace) {
-    if (workspace.Game is null) {
+    if (workspace.Game is null && !mod.Modpack) {
       Context.Confirm(
           mod.Name, GetModsText.NoServer, CommonText.SetUpServer,
           () => Context.Navigate(PageId.Server, PageRequest.SetUpServer));
