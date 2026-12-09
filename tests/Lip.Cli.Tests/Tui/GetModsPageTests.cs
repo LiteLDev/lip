@@ -1516,4 +1516,204 @@ public sealed class GetModsPageTests {
     Assert.Contains(GetModsText.Unavailable, tui.Screen);
     tui.Snapshot("getmods-unavailable");
   }
+
+  /// The interface over a workspace of fs, whose catalogue lists Beta as the modpack of
+  /// ModpackWorld, and whose client installs it.
+  private static TuiHarness StartWithModpack(
+      Language language, MockFileSystem fs, Mock<IArchiveProvider> archives) =>
+      TuiHarness.Start(new TuiHarnessOptions {
+        Language = language,
+        FileSystem = fs,
+        Catalog = url => url == ModCatalogClient.DetailUrl(ModpackWorld.Id)
+            ? ModpackWorld.Detail
+            : Catalog(url),
+        ServerSetup = harness => new FakeServerSetup(harness),
+        CreateClient = (interaction, hookOutput, root) =>
+            ModpackWorld.Client(fs, archives, interaction, hookOutput, root),
+      });
+
+  [Theory]
+  [InlineData(Language.En)]
+  [InlineData(Language.ZhHans)]
+  [InlineData(Language.ZhHant)]
+  public async Task Install_OfAModpack_InAWorkspaceWithoutAGame_SetsTheWorkspaceUp(
+      Language language) {
+    MockFileSystem fs = Workspace(game: null, loader: null);
+    Mock<IArchiveProvider> archives = ModpackWorld.Archives();
+    using TuiHarness tui = StartWithModpack(language, fs, archives);
+    await tui.GoTo(PageId.GetMods);
+    await tui.WaitFor("Beta · acme");
+    tui.Press(ConsoleKey.DownArrow);
+    tui.Press(ConsoleKey.Enter);
+    await tui.WaitFor(tui.Text(() => GetModsText.Install));
+    tui.Press(ConsoleKey.Enter);
+
+    // No server is offered instead: every version that names a game is, though none fits a
+    // game that the workspace does not have, the newest selected. 0.1.0, a mod, which cannot
+    // set the workspace up, is not.
+    await tui.WaitFor("github.com/acme/Beta@0.3.0");
+    Assert.Contains("0.2.0", tui.Screen);
+    Assert.DoesNotContain("2026-09-20", tui.Screen);
+    Assert.DoesNotContain(tui.Text(() => GetModsText.NoServer), tui.Screen);
+    Assert.DoesNotContain(tui.Text(() => CommonText.SetUpServer), tui.Screen);
+    tui.Snapshot("getmods-modpack-versions");
+    tui.Press(ConsoleKey.Enter);
+
+    // lip install of the modpack, which sets the workspace up: its plan, then the license.
+    await tui.WaitFor(tui.Text(() => $"[ {CommonText.Apply} ]"));
+    Assert.Contains(tui.Text(() => GetModsText.InstallTitle("github.com/acme/Beta@0.3.0")), tui.Screen);
+    Assert.Contains("Setting up the game 1.26.60", tui.Screen);
+    tui.Snapshot("getmods-modpack-plan");
+    tui.Press(ConsoleKey.Enter);
+    await tui.WaitFor(tui.Text(() => $"[ {CommonText.Accept} ] [ {CommonText.Decline} ]"));
+    Assert.Contains(tui.Text(() => CommonText.EulaTitle), tui.Screen);
+    Assert.Contains(GameSetup.EulaUrl, tui.Screen);
+    tui.Snapshot("getmods-modpack-eula");
+
+    // Declined, nothing is installed, and the page stays.
+    tui.Press(ConsoleKey.RightArrow);
+    tui.Press(ConsoleKey.Enter);
+    await tui.WaitUntilGone(tui.Text(() => CommonText.EulaTitle));
+    await tui.Settle();
+    Assert.False(fs.File.Exists(Path.Join(TuiHarness.DefaultRoot, "bedrock_server.exe")));
+    Assert.Equal(PageId.GetMods, await tui.Invoke(() => tui.Context.CurrentPage));
+  }
+
+  [Fact]
+  public async Task Install_OfAModpack_InAWorkspaceWithoutAGame_Accepted_InstallsTheGameAndIt() {
+    MockFileSystem fs = Workspace(game: null, loader: null);
+    Mock<IArchiveProvider> archives = ModpackWorld.Archives();
+    using TuiHarness tui = StartWithModpack(Language.En, fs, archives);
+    await tui.GoTo(PageId.GetMods);
+    await tui.WaitFor("Beta · acme");
+    tui.Press(ConsoleKey.DownArrow);
+    tui.Press(ConsoleKey.Enter);
+    await tui.WaitFor("Install…");
+    tui.Press(ConsoleKey.Enter);
+    await tui.WaitFor("github.com/acme/Beta@0.3.0");
+    tui.Press(ConsoleKey.Enter);
+    await tui.WaitFor("[ Apply ]");
+    tui.Press(ConsoleKey.Enter);
+    await tui.WaitFor("[ Accept ] [ Decline ]");
+    tui.Press(ConsoleKey.Enter);
+
+    await tui.WaitFor("✓ Done.");
+    Assert.True(fs.File.Exists(Path.Join(TuiHarness.DefaultRoot, "bedrock_server.exe")));
+    string state = fs.File.ReadAllText(Path.Join(TuiHarness.DefaultRoot, ".lip", "state.json"));
+    Assert.Contains("github.com/LiteLDev/bds", state);
+    Assert.Contains(ModpackWorld.Id, state);
+  }
+
+  [Fact]
+  public async Task Install_OfAModpack_InAWorkspaceWithAGame_OffersTheVersionsThatFitIt() {
+    // The game 1.26.50 is that of Beta 0.2.0 alone.
+    MockFileSystem fs = Workspace(game: "1.26.50", loader: null);
+    Mock<IArchiveProvider> archives = ModpackWorld.Archives();
+    using TuiHarness tui = StartWithModpack(Language.En, fs, archives);
+    await tui.GoTo(PageId.GetMods);
+    await tui.WaitFor("Beta · acme");
+    tui.Press(ConsoleKey.DownArrow);
+    tui.Press(ConsoleKey.Enter);
+    await tui.WaitFor("Install…");
+    tui.Press(ConsoleKey.Enter);
+
+    // 0.3.0, for 1.26.60, released on 2026-11-20, is not offered.
+    await tui.WaitFor("github.com/acme/Beta@0.2.0");
+    Assert.Contains("2026-10-20", tui.Screen);
+    Assert.DoesNotContain("2026-11-20", tui.Screen);
+  }
+}
+
+/// A modpack, github.com/acme/Beta 0.3.0, that depends on the game 1.26.60 and on nothing else,
+/// as lip install reads it, and the game that it names. The archives, the builds list of the
+/// server and the archive of the server are those of the test: nothing is read from the network,
+/// and lip install of the modpack sets up a workspace without a game.
+public static class ModpackWorld {
+  public const string Id = "github.com/acme/Beta";
+  public const string Version = "0.3.0";
+  private const string Commit = "4f1c2d7a9b3e5f60718293a4b5c6d7e8f9012345";
+
+  /// The file of the modpack in the catalogue: two versions, each for a game that a workspace
+  /// without a game does not have, and an older one that was a mod, which names no game.
+  public const string Detail = """
+      {
+        "id": "github.com/acme/Beta", "latest": {"variant": "", "version": "0.3.0"},
+        "versions": [
+          {
+            "version": "0.3.0", "released": "2026-11-20T00:00:00Z",
+            "variants": { "": [{"side": "server", "platform": "win-x64",
+              "deps": {"@modpack": "*", "github.com/LiteLDev/bds": "1.26.60"}}] }
+          },
+          {
+            "version": "0.2.0", "released": "2026-10-20T00:00:00Z",
+            "variants": { "": [{"side": "server", "platform": "win-x64",
+              "deps": {"@modpack": "*", "github.com/LiteLDev/bds": "1.26.50"}}] }
+          },
+          {
+            "version": "0.1.0", "released": "2026-09-20T00:00:00Z",
+            "variants": { "": [{"side": "server", "platform": "win-x64",
+              "deps": {"github.com/LiteLDev/LeviLamina": "26.50.*"}}] }
+          }
+        ]
+      }
+      """;
+
+  private const string LipToml = """
+      format = 4
+      id = "github.com/acme/Beta"
+      version = "0.3.0"
+
+      [[variants.""]]
+      side = "server"
+      platform = "win-x64"
+      deps = { "@modpack" = "*", "github.com/LiteLDev/bds" = "1.26.60" }
+      """;
+
+  private const string ServerBuilds = """{ "server/win-x64": ["1.26.60.03"] }""";
+
+  /// The archives of the modpack and of the server.
+  public static Mock<IArchiveProvider> Archives() {
+    Mock<IArchiveProvider> archives = new(MockBehavior.Strict);
+    SpecVersion version = new(Semver.SemVersion.Parse(Version), "v" + Version);
+    archives.Setup(a => a.ListVersions(Id)).ReturnsAsync([version]);
+    archives.Setup(a => a.VersionCommit(Id, It.IsAny<SpecVersion>())).ReturnsAsync(Commit);
+    archives.Setup(a => a.ResolveGitRef(Id, It.IsAny<GitRef>())).ReturnsAsync(Commit);
+    archives.Setup(a => a.OpenVersion(Id, It.IsAny<SpecVersion>())).ReturnsAsync(Archive);
+    archives.Setup(a => a.OpenCommit(Id, Commit)).ReturnsAsync(Archive);
+    archives.Setup(a => a.OpenAsset(It.IsAny<IReadOnlyList<string>>())).ReturnsAsync(
+        () => new ZipSource(Zip(new() {
+          ["bedrock_server.exe"] = "server",
+          ["server.properties"] = "server-name=Dedicated Server",
+        })));
+    return archives;
+  }
+
+  private static ArchiveHandle Archive() => new(
+      $"{Id}@rev:{Commit}", new ZipSource(Zip(new() { ["lip.toml"] = LipToml })), Commit);
+
+  /// A client of the workspace root whose archives are those given, and whose builds list of
+  /// the server is that of the test.
+  public static LipClient Client(
+      MockFileSystem fs, Mock<IArchiveProvider> archives, IUserInteraction interaction,
+      Func<Stream> hookOutput, string root) =>
+      new(
+          fs, interaction, new CacheService(fs, interaction), new ConfigService(fs, interaction),
+          new McmodService(
+              fs, interaction, new LockStore(fs), archives.Object, new ArchiveReader(),
+              new McmodInstaller(fs, new CommandRunner(hookOutput), interaction),
+              workspaceRoot: () => root,
+              downloadServerBuilds: () => Task.FromResult(ServerBuilds)));
+
+  private static byte[] Zip(Dictionary<string, string> files) {
+    using MemoryStream memory = new();
+    using (System.IO.Compression.ZipArchive zip = new(
+        memory, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true)) {
+      foreach ((string path, string content) in files) {
+        using Stream entry = zip.CreateEntry(path).Open();
+        entry.Write(System.Text.Encoding.UTF8.GetBytes(content));
+      }
+    }
+
+    return memory.ToArray();
+  }
 }
