@@ -1,6 +1,5 @@
 using System.IO.Compression;
 using System.Text;
-using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace Lip.Core.Mcmod;
@@ -29,13 +28,13 @@ public static partial class LocalContentFile {
     string type = fileName[(fileName.LastIndexOf('.') + 1)..].ToLowerInvariant();
     return $$"""
         format = 4
-        id = {{JsonSerializer.Serialize(PackageId(fileName))}}
+        id = {{Toml(PackageId(fileName))}}
         version = "0.0.0"
 
         [[variants.""]]
         side = "server"
         platform = "win-x64"
-        assets = [{ type = {{JsonSerializer.Serialize(type)}}, src = {{JsonSerializer.Serialize(path)}} }]
+        assets = [{ type = {{Toml(type)}}, src = {{Toml(path)}} }]
 
         """;
   }
@@ -55,6 +54,21 @@ public static partial class LocalContentFile {
     }
 
     return stream.ToArray();
+  }
+
+  /// A TOML basic string of a string.
+  private static string Toml(string value) {
+    StringBuilder text = new("\"");
+    foreach (char c in value) {
+      _ = c switch {
+        '"' => text.Append("\\\""),
+        '\\' => text.Append("\\\\"),
+        < ' ' or '\u007f' => text.Append($"\\u{(int)c:X4}"),
+        _ => text.Append(c),
+      };
+    }
+
+    return text.Append('"').ToString();
   }
 
   [GeneratedRegex("[^a-z0-9]+")]
