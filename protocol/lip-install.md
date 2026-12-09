@@ -18,7 +18,7 @@ Each of `<PACKAGES>` is a package argument ([lip(1), "Package arguments"](lip.md
 
 - The requested packages, including those already installed as dependency packages, become explicitly installed.
 - An installed package keeps its version when that satisfies lip-workspace(7), "Valid states"; otherwise a dependency package may change version. Each dependency package that no explicitly installed package needs is uninstalled.
-- When a requested package is already explicitly installed, or two package arguments request the same identity, the command fails.
+- When a requested package is already explicitly installed, or two package arguments request the same identity, the command fails; except that a requested content package that is already explicitly installed is replaced by the one requested when that differs in version ([lip-workspace(7), "Content packages"](lip-workspace.md#content-packages)).
 
 ### The game and the loader
 

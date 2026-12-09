@@ -42,8 +42,8 @@ An entry:
 |---|---|---|
 | `side` | required | A string: a side. |
 | `platform` | required | A string: a platform. |
-| `deps` | optional | A table of strings. Each key is `<package id>` or `<package id>#<variant>`, the variant other than `""`, and each value is a range; or the key is a virtual dependency. |
-| `assets` | optional | An array of assets. At most one has the `type` `"mcmod"`; any number have the `type` `"mcpack"`, `"mcaddon"` or `"mcworld"`. |
+| `deps` | optional | A table of strings. Each key is `<id>` or `<id>#<variant>`, the variant other than `""`, and each value is a range; or the key is a virtual dependency. `<id>` is a package id, or a name without `/`, which stands for `github.com/LiteLDev/` followed by it, as in a package argument ([lip(1), "Package arguments"](lip.md#package-arguments)): `bds`, `minecraft` and `LeviLamina` are `github.com/LiteLDev/bds`, `github.com/LiteLDev/minecraft` and `github.com/LiteLDev/LeviLamina`. |
+| `assets` | optional | An array of assets. At most one has the `type` `"mcmod"`, unless the entry is that of a modpack, which may have any number of them; any number have the `type` `"mcpack"`, `"mcaddon"` or `"mcworld"`. |
 | `preserve` | optional | An array of globs. |
 | `purge` | optional | An array of globs. |
 | `hooks` | optional | A table with the optional keys `pre_install`, `post_install`, `pre_uninstall` and `post_uninstall`, each an array of strings. |
@@ -60,7 +60,7 @@ An asset is a table whose `type` is one of:
 |---|---|---|---|---|
 | `"self"` | ignored | ignored | optional | The archive of the package file itself. |
 | `"zip"` | required | ignored | optional | A ZIP archive downloaded from `urls`. |
-| `"mcmod"` | one of the two | one of the two | not allowed | A ZIP archive with a LeviLamina `manifest.json` at its root, written whole into `mods/<the name in that manifest.json>/`. |
+| `"mcmod"` | one of the two | one of the two | not allowed | A ZIP archive with a LeviLamina `manifest.json` at its root, written whole into `mods/<the name in that manifest.json>/`. Each asset of this type of the entry of a modpack is written so, into the directory of its own name. |
 | `"mcpack"` | one of the two | one of the two | not allowed | A ZIP archive holding one Bedrock pack, written into the pack directories its modules name ([lip-workspace(7), "Bedrock content"](lip-workspace.md#bedrock-content)). |
 | `"mcaddon"` | one of the two | one of the two | not allowed | A ZIP archive holding Bedrock packs, as `.mcpack` files or as directories, each written as an `"mcpack"` asset is. |
 | `"mcworld"` | one of the two | one of the two | not allowed | A ZIP archive holding a Bedrock world, written into `worlds/` unless a world of its name is there. |

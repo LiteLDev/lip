@@ -407,9 +407,11 @@ public sealed class LipClient {
     Group("Packages pinned by version", plan.Pinned.Select(p => $"{p.Identity} {p.Version}"));
     static string Files(int count) => count == 1 ? "1 file" : $"{count} files";
     Group("Packs", plan.Packs.Select(d => $"{d.Path}/ ({Files(d.Files.Count)})"));
+    Group("Addons", plan.Addons.Select(a => $"{InternalPackages.Display(a.Id)}"
+        + $" ({string.Join(", ", a.Packs.Select(p => p.Path + "/"))})"));
     Group("Worlds", plan.Worlds.Select(d => $"{d.Path}/ ({Files(d.Files.Count)})"));
     Group("Mod folders", plan.BundledModDirectories.Select(d =>
-        $"{d}/ ({Files(plan.Files.Count(f => f.Path.StartsWith(d + "/", StringComparison.Ordinal)))})"));
+        $"{d}/ ({Files(plan.FilesIn(d))})"));
     Group("Other files", plan.Files
         .Where(f => !plan.BundledModDirectories.Any(
             d => f.Path.StartsWith(d + "/", StringComparison.Ordinal)))

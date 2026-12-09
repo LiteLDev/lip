@@ -7,9 +7,15 @@ namespace Lip.Core.Mcmod;
 /// archive, the commit (lowercase hex) it is the tree of, which the state file records
 /// (protocol/state.json.md). Source keys are '/'-separated relative file paths, as for every
 /// ISource. PackageFile names the local package file (protocol/lip-package.md, "Local paths")
-/// that the archive is made of, whose package cannot have a "self" asset.
+/// that the archive is made of, whose package cannot have a "self" asset. Content is, for the
+/// archive of a content package that lip defines for content read from a local path
+/// (protocol/lip-package.md, "Content packages"), the bytes of that archive, a ZIP archive, which
+/// an operation keeps below .lip/local (protocol/lip-workspace.md, "Content packages"); otherwise
+/// null.
 public record ArchiveHandle(
-    string Key, ISource Source, string? Commit = null, string? PackageFile = null);
+    string Key, ISource Source, string? Commit = null, string? PackageFile = null) {
+  public byte[]? Content { get; init; }
+}
 
 /// A version of a remote repository: a version tag "v" + version.
 public record SpecVersion(SemVersion Version, string Tag);

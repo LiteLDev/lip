@@ -45,7 +45,7 @@ public class AmbiguousPathException(string path, IReadOnlyList<string> names)
 /// Installing writes the files of the assets of the entry, in order (step 2): each asset is
 /// mounted at its index; "self" and "zip" assets carry out their placements, "mcmod" assets are
 /// written whole into the mod directory. The mod directory is named by the mod
-/// name, the "name" of the manifest.json of the mcmod asset (Candidate.GetModManifest); lip
+/// name, the "name" of the manifest.json of the mcmod asset (Candidate.GetModManifests); lip
 /// writes that manifest.json as it is, like any other file. "mcpack", "mcaddon" and "mcworld"
 /// assets write the packs and the world they hold (BedrockContent); the files of a world are
 /// owned by no package.
@@ -684,7 +684,8 @@ public partial class McmodInstaller(
   }
 
   /// A package for messages: its identity and version.
-  private static string Label(Package package) => $"{package.Identity} {package.Version}";
+  private static string Label(Package package) =>
+      $"{InternalPackages.Display(package.Identity)} {package.Version}";
 
   /// An asset of an entry for messages: its type and where it comes from.
   private static string DescribeAsset(PackageEntry entry, int i) {
@@ -715,12 +716,12 @@ public partial class McmodInstaller(
     Package package = candidate.Package;
     string label = Label(package);
     PackageEntry entry = package.Entry;
-    ModManifest? modManifest = await candidate.GetModManifest();
-    string? modDirectory = modManifest is null
-        ? null
-        : $"{WorkspaceLayout.ModsDirectory}/{modManifest.Name}/";
-    if (modDirectory is not null) {
-      RunTrace.Write("install", $"{label}: the mod directory is {modDirectory}");
+    // The mod directory of each asset of type "mcmod" (protocol/lip-workspace.md, "Terms").
+    Dictionary<int, string> modDirectories = [];
+    foreach (ModManifest modManifest in await candidate.GetModManifests()) {
+      modDirectories[modManifest.Asset] = $"{WorkspaceLayout.ModsDirectory}/{modManifest.Name}/";
+      RunTrace.Write("install", $"{label}: the mod directory of asset {modManifest.Asset} is"
+          + $" {modDirectories[modManifest.Asset]}");
     }
 
     // Target (workspace-relative) -> source and key. Later writes of the same target win.
@@ -792,7 +793,7 @@ public partial class McmodInstaller(
 
       if (asset.Type == AssetType.Mcmod) {
         foreach ((string path, string key) in files) {
-          Add($"{modDirectory}{path}", source, key);
+          Add($"{modDirectories[i]}{path}", source, key);
         }
 
         continue;

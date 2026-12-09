@@ -36,26 +36,30 @@ When `lip.toml` exists, the command fails and writes nothing.
 - `.lip/journal` exists;
 - the workspace has no state file ([state.json(5)]), its side is not `"server"`, or no installed package is a package of the server source ([lip-package(7), "The server"](lip-package.md#the-server));
 - `--id` is not a [Go module path], or `--version` is not a version; or
-- two worlds have the same file name ("What is shared"), or a file to be written to the archive has `\` in its path.
+- two worlds have the same file name, or two mods have the same mod name, compared ASCII case-insensitively ("What is shared"), or a file to be written to the archive has `\` in its path.
 
 #### What is shared
 
-In this section, an installed package is a **remote package** when its source is a remote repository, and a **bundled package** otherwise, its source being a local path or a URL; a remote package **owns** a file when the state file lists it in its `files`. Paths are relative to the workspace.
+In this section, an installed package is a **remote package** when its source is a remote repository, and a **bundled package** otherwise, its source being a local path or a URL; a package **owns** a file when the state file lists it in its `files`. Paths are relative to the workspace. The content of the workspace, whether a content package ([lip-package(7), "Content packages"](lip-package.md#content-packages)) owns it or no package does, goes into the archive as embedded assets of its type, never as a dependency and never below `files/`.
 
 - The **pinned packages** are the remote packages that are explicitly installed, that are a package of the server source or of the loader source (`github.com/LiteLDev/LeviLamina`), or that satisfy a dependency of a bundled package.
-- A **pack** is a directory `behavior_packs/<d>/` or `resource_packs/<d>/` that has a file `manifest.json` that is a pack ([lip-workspace(7), "Bedrock content"](lip-workspace.md#bedrock-content)), and below which no remote package owns a file. Of several such directories of one pack id, only the first is a pack: those of `behavior_packs` before those of `resource_packs`, each in ordinal order of `<d>`.
+- A **pack directory** is a directory `behavior_packs/<d>/` or `resource_packs/<d>/` that has a file `manifest.json` that is a pack ([lip-workspace(7), "Bedrock content"](lip-workspace.md#bedrock-content)), and below which no remote package owns a file. Of several such directories of one pack id, only the first is taken: those of `behavior_packs` before those of `resource_packs`, each in ordinal order of `<d>`.
+- An **addon** is an installed content package of the type `mcaddon`; its **packs** are the pack directories taken below which it owns a file. Its **key** is the last element of its package id.
+- A **pack** is a pack directory taken that is not a pack of an addon.
 - A **world** is, unless `--no-worlds` is given, a directory `worlds/<d>/` that has a file `level.dat`. Its **file name** is `<d>` with each `*`, `?` and `[` replaced by `_`.
-- A **mod directory** is a directory `mods/<m>/`. It is **bundled** when no remote package owns a file below it.
+- A **mod directory** is a directory `mods/<m>/`. It is **bundled** when no remote package owns a file below it. A bundled mod directory is a **mod** when it has a mod manifest ([lip-package(7), "Content packages"](lip-package.md#content-packages)); its **mod name** is the `name` of that mod manifest.
 - The **configuration files** of a mod directory `mods/<m>/` are those that [lip-tui(1), "Configuration"](lip-tui.md#configuration) names for a mod: the files below `mods/<m>/config/` whose names end with `.json` or `.toml`, and the files `mods/<m>/config.json` and `mods/<m>/config.toml`.
-- The **bundled files** are the files below each bundled mod directory, and the files that exist and that a bundled package owns; of these, none is a configuration file, below a pack or a world, or below `.lip`.
+- The **bundled files** are the files below each bundled mod directory that is not a mod, and the files that exist and that a bundled package other than a content package owns; of these, none is a configuration file, below a mod, a pack directory or a world, or below `.lip`.
 
 #### The archive
 
 | Path | Content |
 |---|---|
 | `lip.toml` | The package file below. |
-| `content/packs/<pack id>.mcpack` | For each pack: a ZIP archive with every file below it, at its path relative to it. |
-| `content/worlds/<file name>.mcworld` | For each world: a ZIP archive with every file below it, at its path relative to it. |
+| `content/mcmod/<mod name>.mcmod` | For each mod: a ZIP archive with every file below it that is not a configuration file, at its path relative to it. |
+| `content/mcpack/<pack id>.mcpack` | For each pack: a ZIP archive with every file below it, at its path relative to it. |
+| `content/mcaddon/<key>.mcaddon` | For each addon that has packs: a ZIP archive with, for each of its packs, every file below it, at `<pack id>/` followed by its path relative to it. |
+| `content/mcworld/<file name>.mcworld` | For each world: a ZIP archive with every file below it, at its path relative to it. |
 | `files/<path>` | Each bundled file `<path>`. |
 | `config/mods/<m>/<path>` | Each configuration file `mods/<m>/<path>`. |
 
@@ -67,15 +71,15 @@ The package file, after its templates are rendered ([lip.toml(5), "Templates"](l
 - `info.name`: `--name`; by default, the name of the workspace directory.
 - `variants`: `""` with one entry:
   - `side`: `"server"`; `platform`: the platform of the environment ([lip(1), "Environment"](lip.md#environment)).
-  - `deps`: `"@modpack" = "*"`, and, for each pinned package, its identity ([lip-package(7), "Resolution"](lip-package.md#resolution)) with its version, without build metadata, as the range.
-  - `assets`, when it would not be empty: for each pack, in ordinal order of pack id, `{ type = "mcpack", src = "content/packs/<pack id>.mcpack" }`; for each world, in ordinal order of file name, `{ type = "mcworld", src = "content/worlds/<file name>.mcworld" }`; and, when there are bundled files or configuration files, `{ type = "self", place = [...] }`, whose `place` has `{ src = "files/", dest = "" }` when there are bundled files, and then `{ src = "config/mods/", dest = "mods/" }` when there are configuration files.
+  - `deps`: `"@modpack" = "*"`, and, for each pinned package, its identity ([lip-package(7), "Resolution"](lip-package.md#resolution)), with its full package id, with its version, without build metadata, as the range.
+  - `assets`, when it would not be empty: for each mod, in ordinal order of mod name, `{ type = "mcmod", src = "content/mcmod/<mod name>.mcmod" }`; for each pack, in ordinal order of pack id, `{ type = "mcpack", src = "content/mcpack/<pack id>.mcpack" }`; for each addon that has packs, in ordinal order of key, `{ type = "mcaddon", src = "content/mcaddon/<key>.mcaddon" }`; for each world, in ordinal order of file name, `{ type = "mcworld", src = "content/mcworld/<file name>.mcworld" }`; and, when there are bundled files or configuration files, `{ type = "self", place = [...] }`, whose `place` has `{ src = "files/", dest = "" }` when there are bundled files, and then `{ src = "config/mods/", dest = "mods/" }` when there are configuration files.
   - `preserve`, when there are configuration files: for each of them, in ordinal order, a glob that matches its path alone.
 
 Installing the modpack writes the configuration files of the mods it depends on over their files, as a package that depends on another overrides its files ([lip-workspace(7), "Installing and uninstalling"](lip-workspace.md#installing-and-uninstalling)), and keeps those that exist where it installs, by `preserve`.
 
 #### Messages
 
-The messages name each pinned package with its version, each pack, each world and each bundled mod directory, and each other bundled file and each configuration file. With `-n` or `--dry-run`, the command writes these messages and no file.
+The messages name each pinned package with its version, each pack, each addon, each world and each bundled mod directory, and each other bundled file and each configuration file. With `-n` or `--dry-run`, the command writes these messages and no file.
 
 ## SEE ALSO
 

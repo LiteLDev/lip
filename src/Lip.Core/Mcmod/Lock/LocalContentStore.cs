@@ -1,0 +1,91 @@
+using System.IO.Abstractions;
+using System.Security.Cryptography;
+using Lip.Core.Infrastructure;
+
+namespace Lip.Core.Mcmod.Lock;
+
+/// The archives of content packages in .lip/local (protocol/lip-workspace.md, "Content
+/// packages"): each in the file named by the SHA-256 of its content, in lowercase hexadecimal,
+/// which the state file records as the source of the package.
+public sealed class LocalContentStore(IFileSystem fs) {
+  /// The directory below .lip.
+  public const string DirectoryName = "local";
+
+  private readonly IFileSystem _fs = fs;
+
+  /// The directory .lip/local of a workspace.
+  public string Directory(string root) =>
+      _fs.Path.Join(_fs.Path.GetFullPath(root), LockStore.LipDirectory, DirectoryName);
+
+  /// The file that holds an archive.
+  public string PathOf(string root, byte[] archive) =>
+      _fs.Path.Join(Directory(root), Convert.ToHexStringLower(SHA256.HashData(archive)));
+
+  /// Whether a source is a file of .lip/local of the workspace.
+  public bool Holds(string root, Ref source) =>
+      source.Kind == RefKind.File
+      && string.Equals(
+          _fs.Path.GetDirectoryName(source.LocalPath), Directory(root),
+          OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
+              ? StringComparison.OrdinalIgnoreCase
+              : StringComparison.Ordinal);
+
+  /// Writes an archive to its file, unless it exists, and returns the source of that file. Throws
+  /// IOException or UnauthorizedAccessException when it cannot be written.
+  public Ref Store(string root, byte[] archive) {
+    string path = PathOf(root, archive);
+    if (!_fs.File.Exists(path)) {
+      _fs.Directory.CreateDirectory(Directory(root));
+      string temporary = path + ".tmp";
+      _fs.File.WriteAllBytes(temporary, archive);
+      _fs.File.Move(temporary, path, overwrite: true);
+      RunTrace.Write("workspace", $"Kept the archive of a content package as {path}");
+    }
+
+    return Ref.FromFile(path);
+  }
+
+  /// Deletes the files of .lip/local that no package of the state file has as its source, and
+  /// the directory when it is then empty. Best effort; returns what could not be deleted.
+  public IReadOnlyList<Exception> Prune(string root, LockFile lockFile) {
+    string directory = Directory(root);
+    if (!_fs.Directory.Exists(directory)) {
+      return [];
+    }
+
+    HashSet<string> referenced = new(StringComparer.OrdinalIgnoreCase);
+    foreach (LockedPackage package in lockFile.Packages) {
+      if (Ref.TryParse(package.Source, allowFile: true, out Ref? source, out _)
+          && Holds(root, source)) {
+        referenced.Add(_fs.Path.GetFileName(source.LocalPath));
+      }
+    }
+
+    List<Exception> errors = [];
+    try {
+      foreach (string file in _fs.Directory.EnumerateFiles(directory)) {
+        if (referenced.Contains(_fs.Path.GetFileName(file))) {
+          continue;
+        }
+
+        try {
+          _fs.File.Delete(file);
+          RunTrace.Write("workspace", $"Deleted {file}, which no installed package has as its"
+              + " source");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+          errors.Add(WorkspaceErrors.Wrap(ex, $"Cannot delete '{file}'."));
+        }
+      }
+
+      if (!_fs.Directory.EnumerateFileSystemEntries(directory).Any()) {
+        _fs.Directory.Delete(directory);
+      }
+    }
+    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+      errors.Add(WorkspaceErrors.Wrap(ex, $"Cannot clean '{directory}'."));
+    }
+
+    return errors;
+  }
+}

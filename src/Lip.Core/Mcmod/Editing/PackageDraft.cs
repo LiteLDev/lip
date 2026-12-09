@@ -306,8 +306,9 @@ public sealed class DependencyDraft {
   public string Package { get; set; } = "";
   public string Range { get; set; } = "";
 
-  /// The package id of the key, without its variant.
-  public string Id => Package.Split('#')[0];
+  /// The package id of the key, without its variant: a name without '/' stands for a
+  /// repository of LiteLDev (protocol/lip.toml.md, "Keys").
+  public string Id => PackageArguments.ExpandShorthand(Package.Split('#')[0]);
 }
 
 /// An asset of an entry.

@@ -951,6 +951,68 @@ public class McmodServiceSetupTests {
         _ws.Path("worlds/Bedrock level/world_behavior_packs.json")));
   }
 
+  [Fact]
+  public async Task Install_ExportedModpackWithContentPackages_EmbedsAndRestoresThem() {
+    // Arrange: a server, two mods and an addon installed from local files and folders, which
+    // become content packages, and a mod folder that a later operation adopts
+    // (protocol/lip-workspace.md, "Content packages" and "Adoption").
+    const string bp = "11111111-1111-1111-1111-111111111111";
+    const string rp = "22222222-2222-2222-2222-222222222222";
+    await _ws.Service.Install(["LeviLamina"], _accept);
+    string outside = _ws.Root + "-out";
+    _ws.Fs.AddFile(_ws.Fs.Path.Combine(outside, "a.mcmod"), new(WorkspaceHarness.Mcmod("A")));
+    _ws.Fs.AddFile(_ws.Fs.Path.Combine(outside, "B", "manifest.json"),
+        new("""{ "name": "B", "version": "1.2.3" }"""));
+    _ws.Fs.AddFile(_ws.Fs.Path.Combine(outside, "B", "B.dll"), new("B binary"));
+    _ws.Fs.AddFile(_ws.Fs.Path.Combine(outside, "Both.mcaddon"), new(WorkspaceHarness.Zip(new() {
+      ["bp/manifest.json"] = $$"""
+          { "header": { "uuid": "{{bp}}", "version": [1, 0, 0] }, "modules": [ { "type": "data" } ] }
+          """,
+      ["rp/manifest.json"] = $$"""
+          { "header": { "uuid": "{{rp}}", "version": [1, 1, 0] }, "modules": [ { "type": "resources" } ] }
+          """,
+    })));
+    await _ws.Service.Install(
+        [_ws.Fs.Path.Combine(outside, "a.mcmod"), _ws.Fs.Path.Combine(outside, "B"),
+          _ws.Fs.Path.Combine(outside, "Both.mcaddon")],
+        new OperationOptions());
+    _ws.AddFile("mods/C/manifest.json", """{ "name": "C" }""");
+    await _ws.Service.Uninstall(["mcmod/A"], new OperationOptions());
+    await _ws.Service.Install([_ws.Fs.Path.Combine(outside, "a.mcmod")], new OperationOptions());
+    Dictionary<string, LockedPackage> installed = await Packages();
+    Assert.Equal("1.2.3", installed["levimc.internal/mcmod/B"].Version);
+    Assert.Equal("1.1.0", installed["levimc.internal/mcaddon/both"].Version);
+    Assert.True(installed["levimc.internal/mcmod/C"].Explicit);
+    ModpackPlan plan = ModpackExport.Plan(
+        _ws.Fs, _ws.Root, await _ws.Lock(), new ModpackOptions(Id: "example.com/exported"));
+    string archive = _ws.Fs.Path.Combine(outside, "pack.mcmodpack");
+    await ModpackExport.Write(_ws.Fs, _ws.Root, plan, archive);
+
+    // Act: in an empty workspace.
+    _ws.Fs.Directory.Delete(_ws.Root, recursive: true);
+    _ws.Fs.AddDirectory(_ws.Root);
+    await _ws.Service.Install([archive], _accept);
+
+    // Assert: the content is embedded, never a dependency (protocol/lip-pkg.md).
+    PackageEntry entry = Assert.Single(PackageFileParser.Parse(
+        System.Text.Encoding.UTF8.GetBytes(plan.PackageFile)).Variants[""]);
+    Assert.DoesNotContain(entry.Dependencies, d => InternalPackages.IsContent(d.Source));
+    Assert.Equal(
+        [(AssetType.Mcmod, "content/mcmod/A.mcmod"), (AssetType.Mcmod, "content/mcmod/B.mcmod"),
+          (AssetType.Mcmod, "content/mcmod/C.mcmod"),
+          (AssetType.Mcaddon, "content/mcaddon/both.mcaddon")],
+        entry.Assets.Select(a => (a.Type, a.Src)));
+    Assert.Empty(plan.Files);
+    Dictionary<string, LockedPackage> packages = await Packages();
+    Assert.True(packages["example.com/exported"].Explicit);
+    Assert.DoesNotContain(packages.Keys, InternalPackages.IsContent);
+    Assert.Equal("A binary", _ws.Fs.File.ReadAllText(_ws.Path("mods/A/A.dll")));
+    Assert.Equal("B binary", _ws.Fs.File.ReadAllText(_ws.Path("mods/B/B.dll")));
+    Assert.True(_ws.Exists("mods/C/manifest.json"));
+    Assert.True(_ws.Exists($"behavior_packs/{bp}/manifest.json"));
+    Assert.True(_ws.Exists($"resource_packs/{rp}/manifest.json"));
+  }
+
   #endregion
 
   #region Updating a pack (protocol/lip-update.md, "Updating a pack")

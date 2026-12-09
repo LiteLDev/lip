@@ -58,6 +58,7 @@ public static class ToolsText {
   public static string SaveAs => L.T("Save as…", "另存为…", "另存新檔…");
   public static string Pinned => L.T("Packages by version", "按版本依赖的包", "依版本相依的套件");
   public static string Packs => L.T("Packs", "资源包与行为包", "資源包與行為包");
+  public static string Addons => L.T("Add-ons", "附加包", "附加包");
   public static string Worlds => L.T("Worlds", "世界", "世界");
   public static string ModFolders => L.T("Mod folders", "模组文件夹", "模組資料夾");
   public static string OtherFiles => L.T("Other files", "其他文件", "其他檔案");

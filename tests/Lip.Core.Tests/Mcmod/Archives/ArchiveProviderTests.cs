@@ -154,31 +154,49 @@ public class ArchiveProviderTests {
     Assert.False(_fileSystem.Directory.Exists(LipDirectories.Cache));
   }
 
+  public static TheoryData<string, string, string, string, string> ContentFiles => new() {
+    {
+      "My Pack v1.2.mcpack", "manifest.json",
+      """{ "header": { "uuid": "AAAAAAAA-1111-2222-3333-444444444444", "version": [1, 2, 3] } }""",
+      "levimc.internal/mcpack/aaaaaaaa-1111-2222-3333-444444444444", "1.2.3"
+    },
+    { "Castle.MCWORLD", "level.dat", "level", "levimc.internal/mcworld/castle", "0.0.0" },
+    {
+      "!!.mcaddon", "bp/manifest.json",
+      """{ "header": { "uuid": "aaaaaaaa-1111-2222-3333-444444444444", "version": "2.0.0" } }""",
+      "levimc.internal/mcaddon/content", "2.0.0"
+    },
+  };
+
   [Theory]
-  [InlineData("My Pack v1.2.mcpack", "content.local/my-pack-v1-2", "mcpack")]
-  [InlineData("Castle.MCWORLD", "content.local/castle", "mcworld")]
-  [InlineData("!!.mcaddon", "content.local/content", "mcaddon")]
-  public async Task Open_LocalContentFile_IsThePackageLipDefines(
-      string name, string id, string type) {
-    // Arrange: protocol/lip-package.md, "Local paths".
-    byte[] content = Zip(("manifest.json", "{}"));
+  [MemberData(nameof(ContentFiles))]
+  public async Task Open_LocalContentFile_IsTheContentPackageLipDefines(
+      string name, string file, string text, string id, string version) {
+    // Arrange: protocol/lip-package.md, "Content packages" and "Local paths".
+    byte[] content = Zip((file, text));
     string path = Path.Combine(_workspace, name);
     _fileSystem.AddFile(path, new MockFileData(content));
 
     // Act
     ArchiveHandle archive = await CreateProvider().Open(Ref.FromFile(path));
     PackageDocument document = await new ArchiveReader().Read(archive);
-    PackageFile file = document.ReadFor(new LipEnvironment(McmodSide.Server, "win-x64"), null);
-    PackageEntry entry = file.SelectEntry("", new LipEnvironment(McmodSide.Server, "win-x64"))!;
+    PackageFile packageFile =
+        document.ReadFor(new LipEnvironment(McmodSide.Server, "win-x64"), null);
+    PackageEntry entry =
+        packageFile.SelectEntry("", new LipEnvironment(McmodSide.Server, "win-x64"))!;
 
     // Assert
     Assert.Equal(id, document.Id);
-    Assert.Equal("0.0.0", document.Version.ToString());
+    Assert.Equal(version, document.Version.ToString());
     EntryAsset asset = Assert.Single(entry.Assets);
-    Assert.Equal(type, asset.Type.ToString().ToLowerInvariant());
+    string type = name[(name.LastIndexOf('.') + 1)..].ToLowerInvariant();
+    Assert.Equal(type, asset.Type.ToToml());
+    Assert.Equal($"{name[..name.LastIndexOf('.')]}.{type}", asset.Src);
     using MemoryStream copy = new();
-    await (await archive.Source.OpenRead(name)).CopyToAsync(copy, TestContext.Current.CancellationToken);
+    await (await archive.Source.OpenRead(asset.Src!)).CopyToAsync(
+        copy, TestContext.Current.CancellationToken);
     Assert.Equal(content, copy.ToArray());
+    Assert.NotNull(archive.Content);
   }
 
   [Fact]

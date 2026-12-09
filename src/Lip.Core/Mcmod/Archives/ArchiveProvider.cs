@@ -44,13 +44,7 @@ public class ArchiveProvider(
   public async Task<ArchiveHandle> Open(Ref target) {
     return target.Kind switch {
       RefKind.Url => await OpenUrl(target.Target),
-      RefKind.File => _fileSystem.Directory.Exists(target.LocalPath)
-          ? OpenDirectory(target.Target, target.LocalPath)
-          : IsPackageFile(target.LocalPath)
-              ? OpenPackageFile(target.Target, target.LocalPath)
-              : LocalContentFile.IsContentFile(target.LocalPath)
-                  ? OpenContentFile(target.Target, target.LocalPath)
-                  : OpenFile(target.Target, target.LocalPath),
+      RefKind.File => await OpenLocal(target.Target, target.LocalPath),
       _ => throw new ArgumentException(
           $"Internal error: {target} is a remote repository, which lip opens by version or"
           + " commit, not as a URL or local path."),
@@ -278,20 +272,80 @@ public class ArchiveProvider(
         key, new SingleFileSource(PackageFormat.FileName, content), PackageFile: path);
   }
 
-  /// Opens a local content file: the archive of the file and of the package file that lip
-  /// defines for it (protocol/lip-package.md, "Local paths").
-  private ArchiveHandle OpenContentFile(string key, string path) {
-    byte[] content = ReadLocalFile(path);
-    RunTrace.Write("archive", $"Opening the local content file {path} ({content.Length} bytes)");
-    return new ArchiveHandle(
-        key,
-        new ZipSource(
-            LocalContentFile.Archive(_fileSystem.Path.GetFileName(path), content),
-            $"the local file {path}"));
+  /// Opens a local path (protocol/lip-package.md, "Local paths"): a local package file, a
+  /// modpack file, a LeviMC package (a ZIP file or a directory with lip.toml or tooth.json at its
+  /// root), or else the archive of the content package of the mod, pack, addon or world it is.
+  private async Task<ArchiveHandle> OpenLocal(string key, string path) {
+    if (_fileSystem.Directory.Exists(path)) {
+      ArchiveHandle directory = OpenDirectory(key, path);
+      if (LocalContent.IsPackage(directory.Source)) {
+        return directory;
+      }
+
+      string name = _fileSystem.Path.GetFileName(
+          _fileSystem.Path.TrimEndingDirectorySeparator(_fileSystem.Path.GetFullPath(path)));
+      return await OpenContent(
+          key, directory.Source, name, null, () => LocalContent.Zip(directory.Source),
+          $"The local directory {path}");
+    }
+
+    if (IsPackageFile(path)) {
+      return OpenPackageFile(key, path);
+    }
+
+    (ArchiveHandle file, byte[] content) = OpenFile(key, path);
+    AssetType? type = LocalContent.TypeOfName(path);
+    if (GameDependency.IsModpackFile(Ref.FromFile(path))
+        || (type is null or AssetType.Mcmod && LocalContent.IsPackage(file.Source))) {
+      return file;
+    }
+
+    string fileName = _fileSystem.Path.GetFileName(path);
+    int dot = fileName.LastIndexOf('.');
+    return await OpenContent(
+        key, file.Source, dot > 0 ? fileName[..dot] : fileName, type,
+        () => Task.FromResult(content), $"The local file {path}");
   }
 
-  /// Opens a local ZIP file.
-  private ArchiveHandle OpenFile(string key, string path) {
+  /// Opens the archive of the content package of the files of source, named name, of the type
+  /// given or of the type they are (protocol/lip-package.md, "Content packages"). Throws
+  /// ArchiveUnavailableException when they are not such content.
+  private static async Task<ArchiveHandle> OpenContent(
+      string key, ISource source, string name, AssetType? type, Func<Task<byte[]>> content,
+      string subject) {
+    LocalContentPackage? package;
+    try {
+      package = await LocalContent.Read(source, name, type);
+    }
+    catch (Exception ex) when (IsUnavailable(ex)) {
+      throw new ArchiveUnavailableException($"Could not read {Lower(subject)}.", ex);
+    }
+
+    if (package is null) {
+      throw type is null
+          ? ArchiveReader.NotAPackage(
+              subject, source.Keys,
+              ", and it is no mod, world, addon or pack that lip can install")
+          : new ArchiveUnavailableException(type == AssetType.Mcmod
+              ? $"{subject} is not a mod: it has neither a {PackageFormat.FileName} nor a"
+                + $" {PackageFormat.ModManifestFileName} whose \"name\" is a mod name at its root."
+              : $"{subject} is not {type switch {
+                AssetType.Mcpack => "a pack: it has no manifest.json of a pack",
+                AssetType.Mcaddon => "an addon: it holds no pack",
+                _ => "a world: it has no level.dat",
+              }}.");
+    }
+
+    byte[] archive = LocalContent.Archive(package, await content());
+    RunTrace.Write("archive", $"{subject} is the content package {package.Id}"
+        + $" {package.Version} ({archive.Length} bytes)");
+    return new ArchiveHandle(key, new ZipSource(archive, Lower(subject))) { Content = archive };
+  }
+
+  private static string Lower(string subject) => char.ToLowerInvariant(subject[0]) + subject[1..];
+
+  /// Opens a local ZIP file, with its bytes.
+  private (ArchiveHandle, byte[]) OpenFile(string key, string path) {
     // Read once, so that the files installed are exactly the bytes validated and hashed, even if
     // the file changes meanwhile.
     byte[] content = ReadLocalFile(path);
@@ -300,7 +354,7 @@ public class ArchiveProvider(
       ZipValidator.Validate(stream, $"The local file {path}");
     }
 
-    return new ArchiveHandle(key, new ZipSource(content, $"the local file {path}"));
+    return (new ArchiveHandle(key, new ZipSource(content, $"the local file {path}")), content);
   }
 
   /// The bytes of a local file. Throws ArchiveUnavailableException when it cannot be read.
