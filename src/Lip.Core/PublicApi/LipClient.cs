@@ -376,14 +376,22 @@ public sealed class LipClient {
     return _fileSystem.Path.Join(_workspaceRoot(), path);
   }
 
+  /// What lip pkg export would share of the workspace with the options (protocol/lip-pkg.md,
+  /// "lip pkg export"), without writing anything or telling the user. Throws as ExportModpack
+  /// does when the workspace cannot be exported or an option is not valid.
+  public async Task<ModpackPlan> PlanModpack(ModpackOptions options) {
+    string root = _workspaceRoot();
+    LockFile? lockFile = await new LockStore(_fileSystem).Load(root);
+    return ModpackExport.Plan(_fileSystem, root, lockFile, options);
+  }
+
   /// lip pkg export (protocol/lip-pkg.md, "lip pkg export"): writes messages naming what the
   /// modpack archive of the workspace shares, and, unless dryRun, writes the archive to file, a
   /// path relative to the workspace, or by default its default name there. Returns the absolute
   /// path of the archive.
   public async Task<string> ExportModpack(ModpackOptions options, string? file, bool dryRun) {
     string root = _workspaceRoot();
-    LockFile? lockFile = await new LockStore(_fileSystem).Load(root);
-    ModpackPlan plan = ModpackExport.Plan(_fileSystem, root, lockFile, options);
+    ModpackPlan plan = await PlanModpack(options);
     string path = _fileSystem.Path.GetFullPath(
         _fileSystem.Path.Combine(root, file ?? plan.DefaultFileName));
 
