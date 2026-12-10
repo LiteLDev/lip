@@ -82,7 +82,7 @@ public static class DaemonEntry {
       && !inputRedirected && !outputRedirected;
 
   /// Whether the arguments are --uri and a link (protocol/lip-uri.md), with which the shell
-  /// starts lip when the user opens a lip: link.
+  /// starts lip when the user opens a levimc: link.
   public static bool IsLink(string[] arguments) => arguments is [LinkOption, _];
 
   /// The option that gives the link.
@@ -111,8 +111,19 @@ public static class DaemonEntry {
   /// browser starts it, keeps on the screen until the user presses a key.
   public static async Task<int> RunLink(string[] args) {
     string? failure = null;
-    if (!LipUri.TryParse(args[1], out _, out string? error)) {
+    if (!LipUri.TryParse(args[1], out LipUri? link, out string? error)) {
       failure = $"lip cannot open the link '{args[1]}': {error}.";
+    } else if (link.IsForClient) {
+      // A link of the client is LeviLauncher's (protocol/lip-uri.md, "Opening a link of the
+      // client").
+      if (LeviLauncher.Find() is string launcher && LeviLauncher.OpenLink(launcher, args[1])) {
+        return 0;
+      }
+
+      return await Fail(
+          $"The link '{args[1]}' installs a package of the client, which LeviLauncher installs,"
+          + $" not lip. Install LeviLauncher from {LeviLauncher.DownloadUrl} and open the link"
+          + " again.");
     } else if (Console.IsInputRedirected || Console.IsOutputRedirected) {
       failure = "lip opens a link only when its standard input and its standard output are"
           + " terminals.";

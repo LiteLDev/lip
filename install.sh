@@ -10,7 +10,7 @@
 #   LIP_VERSION           the version to install, like 0.42.0 or v0.42.0; the latest release by default
 #   LIP_INSTALL_DIR       the directory to install lip to; ~/.local/bin by default
 #   LIP_GITHUB_PROXY      a URL that requests to GitHub go through, as lip's github_proxy
-#   LIP_NO_MODIFY_PATH=1  never change a shell startup file
+#   LIP_NO_MODIFY_PATH=1  never change a shell startup file, nor register levimc:// links
 #
 # The whole script is a function called on its last line, so that a download cut short runs nothing.
 
@@ -226,6 +226,38 @@ setup_path() {
 	say "Until then, run lip as $dir/lip."
 }
 
+# On Linux, makes lip the program that opens levimc:// links, with a desktop entry in the user's
+# applications directory. A failure only says so: lip is installed all the same.
+register_scheme() {
+	[ "${LIP_NO_MODIFY_PATH:-}" != 1 ] || return 0
+	data=${XDG_DATA_HOME:-}
+	case $data in
+	/*) ;;
+	*) data=$HOME/.local/share ;;
+	esac
+	apps=$data/applications
+	if mkdir -p "$apps" 2>/dev/null && {
+		printf '%s\n' '[Desktop Entry]' 'Type=Application' 'Name=lip' \
+			"Exec=\"$dir/lip\" --uri %u" 'Terminal=true' 'NoDisplay=true' \
+			'MimeType=x-scheme-handler/levimc;'
+	} >"$apps/lip.desktop.tmp" 2>/dev/null && mv -f "$apps/lip.desktop.tmp" "$apps/lip.desktop"; then
+		ok=1
+		if command -v xdg-mime >/dev/null 2>&1; then
+			xdg-mime default lip.desktop x-scheme-handler/levimc >/dev/null 2>&1 || ok=
+		fi
+		if command -v update-desktop-database >/dev/null 2>&1; then
+			update-desktop-database "$apps" >/dev/null 2>&1 || ok=
+		fi
+		if [ -n "$ok" ]; then
+			say "levimc:// links open lip."
+			return 0
+		fi
+	else
+		rm -f "$apps/lip.desktop.tmp" 2>/dev/null || true
+	fi
+	say "Note: levimc:// links do not open lip: $apps/lip.desktop could not be registered."
+}
+
 main() {
 	command -v curl >/dev/null 2>&1 || die "curl is needed to download lip; install it and try again"
 	[ -n "${HOME:-}" ] || die "HOME is not set"
@@ -308,6 +340,9 @@ main() {
 		say ""
 		say "Note: another lip, $existing, comes first on PATH."
 	fi
+	case $platform in
+	linux-*) register_scheme ;;
+	esac
 
 	say ""
 	say "To set up a server, run:"

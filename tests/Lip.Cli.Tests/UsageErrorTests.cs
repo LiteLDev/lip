@@ -168,10 +168,13 @@ public sealed class UsageErrorTests(LipProcess lip) : IDisposable, IClassFixture
   /// lip --uri with a link that is not valid fails before it does anything, and so does one
   /// with a valid link whose standard streams are not terminals (protocol/lip-uri.md).
   [Theory]
-  [InlineData("lip://install/https://evil.example/x.zip", "cannot open the link")]
-  [InlineData("lip://install/github.com/a/b?version=branch:main", "cannot open the link")]
-  [InlineData("lip://uninstall/github.com/a/b", "cannot open the link")]
-  [InlineData("lip://install/github.com/a/b?version=1.0.0", "terminals")]
+  [InlineData("levimc://install/https://evil.example/x.zip", "cannot open the link")]
+  [InlineData("levimc://install/github.com/a/b?version=branch:main", "cannot open the link")]
+  [InlineData("levimc://uninstall/github.com/a/b", "cannot open the link")]
+  [InlineData("levimc://install/github.com/a/b?version=1.0.0", "terminals")]
+  [InlineData("levimc://install/github.com/a/b?side=server", "terminals")]
+  [InlineData("levimc://install/github.com/a/b?side=both", "cannot open the link")]
+  [InlineData("lip://install/github.com/a/b", "cannot open the link")]
   public async Task Link_ThatCannotBeOpened_Fails(string link, string expected) {
     (int exitCode, string stdout, string stderr) = await Run("--uri", link);
 
@@ -180,6 +183,64 @@ public sealed class UsageErrorTests(LipProcess lip) : IDisposable, IClassFixture
     Assert.Contains(expected, stderr);
     Assert.Empty(Directory.EnumerateFileSystemEntries(_workspace));
   }
+
+  /// A link of the client is handed to LeviLauncher, found on PATH, whatever the standard streams
+  /// are (protocol/lip-uri.md, "Opening a link of the client").
+  [Fact]
+  public async Task Link_OfTheClient_IsHandedToLeviLauncher() {
+    Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake LeviLauncher is a shell script.");
+
+    // Arrange
+    string bin = Path.Join(_workspace, "bin");
+    Directory.CreateDirectory(bin);
+    string received = Path.Join(_workspace, "received.txt");
+    string launcher = Path.Join(bin, "LeviLauncher");
+    CancellationToken token = TestContext.Current.CancellationToken;
+    await File.WriteAllTextAsync(
+        launcher, $"#!/bin/sh\nprintf '%s\\n' \"$@\" > '{received}.tmp' && mv '{received}.tmp' '{received}'\n", token);
+    if (!OperatingSystem.IsWindows()) {
+      File.SetUnixFileMode(launcher, UnixFileMode.UserRead | UnixFileMode.UserWrite
+          | UnixFileMode.UserExecute);
+    }
+
+    const string link = "levimc://install/github.com/a/b?version=1.0.0&side=client";
+
+    // Act
+    (int exitCode, string stdout, _) = await _lip.Run(
+        ["--uri", link], _workspace, "",
+        new Dictionary<string, string> { ["PATH"] = bin + ":/usr/bin:/bin", ["HOME"] = _workspace });
+
+    // Assert
+    Assert.Equal(0, exitCode);
+    Assert.Equal("", stdout);
+    for (int i = 0; i < 100 && !File.Exists(received); i++) {
+      await Task.Delay(100, token);
+    }
+
+    Assert.Equal($"--uri\n{link}\n", await File.ReadAllTextAsync(received, token));
+  }
+
+  /// Without LeviLauncher, a link of the client fails, and says to install it.
+  [Fact]
+  public async Task Link_OfTheClient_WithoutLeviLauncher_Fails() {
+    Assert.SkipWhen(OperatingSystem.IsWindows(), "LeviLauncher may be installed on Windows.");
+    Assert.SkipWhen(
+        File.Exists("/Applications/LeviLauncher.app/Contents/MacOS/LeviLauncher"),
+        "LeviLauncher is installed.");
+
+    // Act
+    (int exitCode, string stdout, string stderr) = await _lip.Run(
+        ["--uri", "levimc://install/github.com/a/b?side=client"], _workspace, "",
+        new Dictionary<string, string> { ["PATH"] = "/usr/bin:/bin", ["HOME"] = _workspace });
+
+    // Assert
+    Assert.NotEqual(0, exitCode);
+    Assert.Equal("", stdout);
+    Assert.Contains("LeviLauncher", stderr);
+    Assert.Contains(LeviLauncherUrl, stderr);
+  }
+
+  private const string LeviLauncherUrl = "https://levimc.org/LeviLauncher/";
 
   /// The package development commands are only in the command group pkg (protocol/lip.md,
   /// "Arguments"), which has no pack, view or versions (protocol/lip-pkg.md).

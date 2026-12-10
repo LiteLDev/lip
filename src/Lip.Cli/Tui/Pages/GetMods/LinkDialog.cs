@@ -6,7 +6,7 @@ using Lip.Core.PublicApi;
 
 namespace Lip.Cli.Tui.Pages.GetMods;
 
-/// What a lip: link (protocol/lip-uri.md) opens: the package that it names, what the catalogue
+/// What a levimc: link (protocol/lip-uri.md) opens: the package that it names, what the catalogue
 /// says about it, and the folder to install it into, which the user chooses here and the link
 /// never does. [Install…] carries out lip install of the package as every workspace operation
 /// goes, with its plan to apply or cancel; nothing is installed before. Esc, and [Cancel],

@@ -7,37 +7,38 @@ lip-uri - links and files that open the interface to install a package
 ## SYNOPSIS
 
 ```
-lip://install/<module path>[?<parameter>[&<parameter>]...][#<fragment>]
+levimc://install/<module path>[?<parameter>[&<parameter>]...][#<fragment>]
 lip --uri <link>
 lip --open <file>
 ```
 
 ## DESCRIPTION
 
-A **link** is a URI ([RFC 3986]) of the scheme `lip`, such as one of a web page, that asks `lip` to install a remote repository ([lip-package(7), "Sources"](lip-package.md#sources)) into a workspace that the user chooses. For example:
+A **link** is a URI ([RFC 3986]) of the scheme `levimc`, such as one of a web page, that asks `lip` to install a remote repository ([lip-package(7), "Sources"](lip-package.md#sources)) into a workspace that the user chooses. For example:
 
 ```
-lip://install/github.com/IceBlcokMC/PLand?version=0.26.1&variant=headless
+levimc://install/github.com/IceBlcokMC/PLand?version=0.26.1&variant=headless&side=server
 ```
 
 A link only opens the interface ([lip-tui(1)]): it installs nothing until the user confirms the operation there ("Opening a link"). The program that opens the link, and the web page that holds it, choose neither the workspace nor anything else than the package.
 
-LeviLauncher reads the links of the scheme `levilauncher` with the same grammar.
+LeviLauncher and LeviLauncher for Android read the links of the same scheme with the same grammar: a link names the side of the game that the package is for ("Reading a link"), and `lip` installs only the packages of the server ("Opening a link of the client").
 
 ### Reading a link
 
 A link is read as follows; a link that one of these rules rejects is **invalid**.
 
 1. It has at most 2048 characters, each of them one that RFC 3986 allows in a URI, every `%` starting a percent-encoded octet (`%` and two hexadecimal digits).
-2. It starts with `lip://`, compared ASCII case-insensitively.
+2. It starts with `levimc://`, compared ASCII case-insensitively. A link of the scheme `lip`, which lip before this version read, is invalid.
 3. The **fragment**, from the first `#` on, is not read. The **query** is what follows the first `?` before the fragment, and is empty when there is none.
-4. The **action** is the text after `lip://` up to the first `/`, `?` or `#`, compared ASCII case-insensitively. It must be `install`.
-5. The **path** is the text after that `/` up to the query or the fragment, without one `/` at its end. It must not be empty. Its percent-encoded octets are decoded, and the octets read as UTF-8, which they must be. The **module path** is the result, its case kept. It must be a valid module path, as the location of a remote repository is ([lip-package(7), "Sources"](lip-package.md#sources)); so it is not a URL, a local path or a package argument with a variant or a ref, and its first element, the host, has no uppercase letter. There is no shorthand: `lip://install/LeviLamina` is invalid.
+4. The **action** is the text after `levimc://` up to the first `/`, `?` or `#`, compared ASCII case-insensitively. It must be `install`.
+5. The **path** is the text after that `/` up to the query or the fragment, without one `/` at its end. It must not be empty. Its percent-encoded octets are decoded, and the octets read as UTF-8, which they must be. The **module path** is the result, its case kept. It must be a valid module path, as the location of a remote repository is ([lip-package(7), "Sources"](lip-package.md#sources)); so it is not a URL, a local path or a package argument with a variant or a ref, and its first element, the host, has no uppercase letter. There is no shorthand: `levimc://install/LeviLamina` is invalid.
 6. The query is split at each `&` into **parameters**, empty ones left out. A parameter is a name, and a value after its first `=`, or the empty value without one. The name and the value are decoded as in rule 5; `+` is itself, not a space. These parameters are read, and every other one is not:
    - `version`: The version to install, a SemVer version written without a leading `v`, as the ref `<version>` of a remote repository is ([lip-package(7), "Sources"](lip-package.md#sources)). A branch, a tag or a commit (`branch:`, `tag:`, `rev:`) is invalid. Without it, or with the empty value, the link names no version.
    - `variant`: The variant to install, valid as the variant of a source is ([lip-package(7), "Sources"](lip-package.md#sources)). Without it, or with the empty value, the link names the default variant.
+   - `side`: The side of the game that the package is for: `server` or `client`, compared case-sensitively; any other value, the empty one included, is invalid. Without it, the link names the side of the program that reads it, for `lip` the server.
 
-   A link that has `version` or `variant` more than once is invalid.
+   A link that has `version`, `variant` or `side` more than once is invalid.
 
 The **package argument of a link** is its module path, followed by `#` and its variant unless it names the default variant, followed by `@` and its version when it names one. It is a remote repository, never a URL or a local path, which only a command line installs.
 
@@ -51,6 +52,15 @@ The **package argument of a link** is its module path, followed by `#` and its v
 4. When the catalogue lists no such mod, or cannot be read, the interface says so as a warning, and the choice that is selected at first is to install nothing. When the link names a version that the catalogue does not list for the mod, it says so too. `lip` still lets the user install the package: a link names a remote repository, which a user may install with `lip install` all the same.
 5. When the user confirms, while a workspace of the workspace list is selected, `lip` carries out `lip install` of the package argument of the link in the selected workspace, as [lip-tui(1), "Commands"](lip-tui.md#commands) defines; the user applies or cancels its plan as for every workspace operation of the interface. When the selected workspace has no game, the interface offers to set up its server instead, and installs nothing, unless the catalogue lists the mod as a modpack (one whose latest version is a modpack, [lip-package(7), "Resolution"](lip-package.md#resolution)), or lists a dependency of its latest version on `github.com/LiteLDev/bds`, or on `github.com/LiteLDev/LeviLamina` without a variant, compared ASCII case-insensitively: then `lip` carries out `lip install` all the same, which sets up the workspace ([lip-install(1), "Setting up"](lip-install.md#setting-up)) and asks the user in the interface whether they accept the license of the game. When the user confirms while no workspace of the list is selected, `lip` installs nothing, and has the user choose one.
 6. When the user declines, the interface goes on, and `lip` installs nothing.
+
+### Opening a link of the client
+
+When a valid link names the side `client`, `lip --uri <link>` does none of "Opening a link": it does not run the interface, and does not need its standard streams to be terminals. It hands the link to **LeviLauncher**, the launcher of the client, when it finds its executable:
+
+- the first file named `LeviLauncher.exe` on Windows, and `LeviLauncher` elsewhere, in the directories of the environment variable `PATH`, in order; otherwise
+- on Windows, `%LOCALAPPDATA%\Programs\LeviLauncher\LeviLauncher.exe`, then `%ProgramFiles%\LeviLauncher\LeviLauncher.exe`; on macOS, `/Applications/LeviLauncher.app/Contents/MacOS/LeviLauncher`, then the same path below the home directory of the user; the first of them that is a regular file.
+
+`lip` starts that executable with the two arguments `--uri` and `<link>`, as it was given, without waiting for it to exit, and exits with code 0. When it finds none, or cannot start it, it writes a message to standard error that the link is for the client, and that the user should install LeviLauncher, naming `https://levimc.org/LeviLauncher/`, and exits with a non-zero code, keeping the message on the screen as rule 1 of "Opening a link" defines.
 
 `--uri` is an option only as the first of exactly two arguments; otherwise the arguments are read as [lip(1), "Arguments"](lip.md#arguments) defines.
 
@@ -67,14 +77,14 @@ The **package argument of a link** is its module path, followed by `#` and its v
 
 ### Registration
 
-The Windows Installer package of `lip` registers the URL scheme `lip`, for the user or for every user, as it installs `lip` ([lip-self-update(1), "Terms"](lip-self-update.md#terms)), in the key `Software\Classes\lip` of `HKEY_CURRENT_USER` or `HKEY_LOCAL_MACHINE`:
+The Windows Installer package of `lip` registers the URL scheme `levimc`, for the user or for every user, as it installs `lip` ([lip-self-update(1), "Terms"](lip-self-update.md#terms)), in the key `Software\Classes\levimc` of `HKEY_CURRENT_USER` or `HKEY_LOCAL_MACHINE`. LeviLauncher registers the same scheme; the program installed last opens the links, and hands those of the other side to the other program. The package does not register the scheme `lip`, and removes the key `Software\Classes\lip` that an earlier version of it wrote:
 
 | Key | Value | Data |
 |---|---|---|
-| `Software\Classes\lip` | (default) | `URL:lip` |
-| `Software\Classes\lip` | `URL Protocol` | the empty string |
-| `Software\Classes\lip\DefaultIcon` | (default) | `"<directory>lip.exe",0` |
-| `Software\Classes\lip\shell\open\command` | (default) | `"<directory>lip.exe" --uri "%1"` |
+| `Software\Classes\levimc` | (default) | `URL:levimc` |
+| `Software\Classes\levimc` | `URL Protocol` | the empty string |
+| `Software\Classes\levimc\DefaultIcon` | (default) | `"<directory>lip.exe",0` |
+| `Software\Classes\levimc\shell\open\command` | (default) | `"<directory>lip.exe" --uri "%1"` |
 
 It registers too, below `Software\Classes` of the same root key, `lip` as a program that opens the files whose names end with `.<e>`, for each `<e>` of `mcmodpack`, `mcmod`, `mcpack`, `mcaddon` and `mcworld`, the extensions that LeviLauncher opens too:
 
@@ -85,11 +95,11 @@ It registers too, below `Software\Classes` of the same root key, `lip` as a prog
 | `Software\Classes\lip.<e>\DefaultIcon` | (default) | `"<directory>lip.exe",0` |
 | `Software\Classes\lip.<e>\shell\open\command` | (default) | `"<directory>lip.exe" --open "%1"` |
 
-`<directory>` is the installation directory, with a separator at its end. Windows starts `lip` with a console of its own when the user opens a link or such a file. Uninstalling the package removes these keys and values; it does not remove the keys `Software\Classes\.<e>`, which other programs may use. `install.sh` ([install.sh(1)](install.sh.md)) registers no URL scheme and no file.
+`<directory>` is the installation directory, with a separator at its end. Windows starts `lip` with a console of its own when the user opens a link or such a file. Uninstalling the package removes these keys and values; it does not remove the keys `Software\Classes\.<e>`, which other programs may use. On Linux, `install.sh` ([install.sh(1), "Registration"](install.sh.md#registration)) registers the URL scheme `levimc` with a desktop entry; it registers no file. Elsewhere it registers no URL scheme and no file.
 
 ## EXIT STATUS
 
-`lip --uri` and `lip --open` exit as the interface does ([lip-tui(1), EXIT STATUS](lip-tui.md#exit-status)), and with a non-zero code in the cases of rule 1 of "Opening a link" and of "Opening a file".
+`lip --uri` and `lip --open` exit as the interface does ([lip-tui(1), EXIT STATUS](lip-tui.md#exit-status)), with a non-zero code in the cases of rule 1 of "Opening a link" and of "Opening a file", and, for a link of the client, as "Opening a link of the client" defines.
 
 ## SEE ALSO
 

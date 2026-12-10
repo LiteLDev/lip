@@ -24,8 +24,8 @@ The script reads these environment variables:
 - `LIP_VERSION`: The version to install, with or without a leading `v`.
 - `LIP_INSTALL_DIR`: The installation directory.
 - `LIP_GITHUB_PROXY`: As `github_proxy` with a URI as value ([config.toml(5), "User configuration"](config.toml.md#user-configuration)), for the HTTPS requests to `github.com` of the script. Unset or empty, they are sent directly.
-- `LIP_NO_MODIFY_PATH`: With the value `1`, the script changes no file outside the installation directory and the temporary directory.
-- `HOME`, `SHELL`, `ZDOTDIR`, `PATH`: As the sections below say.
+- `LIP_NO_MODIFY_PATH`: With the value `1`, the script changes no file outside the installation directory and the temporary directory: it neither sets up `PATH` nor registers the URL scheme.
+- `HOME`, `SHELL`, `ZDOTDIR`, `PATH`, `XDG_DATA_HOME`: As the sections below say.
 
 ### Terms
 
@@ -55,11 +55,28 @@ The script, in order:
 5. Creates the installation directory with its parent directories. For each regular file of the archive, at the path P relative to its root, writes it to `P.tmp` in the installation directory, creating its parent directories, makes it executable, and renames it to P, replacing any file of that name. Files of the installation directory that are not in the archive are kept.
 6. Runs `<installation directory>/lip -v`, and fails when it does not exit with code 0. Otherwise it writes the path of `lip` and the output of `lip -v`.
 7. Sets up `PATH` ("PATH").
-8. Writes that `mkdir servers && cd servers && lip` sets up a server; on the platform `osx-arm64`, also that `lip` offers to install Rosetta 2 when it needs it.
+8. On Linux, registers the URL scheme `levimc` ("Registration").
+9. Writes that `mkdir servers && cd servers && lip` sets up a server; on the platform `osx-arm64`, also that `lip` offers to install Rosetta 2 when it needs it.
 
 A failure in steps 1 to 4 changes no file outside the temporary directory.
 
 The script writes no `install.json`, so the installation kind of the `lip` it installs is `"portable"` ([lip-self-update(1), "Terms"](lip-self-update.md#terms)).
+
+### Registration
+
+On Linux, unless `LIP_NO_MODIFY_PATH` is `1`, the script registers `lip` as the program that opens the links of the URL scheme `levimc` ([lip-uri(7)](lip-uri.md)). It writes the [desktop entry] `lip.desktop` into the directory `applications` of the data directory, `$XDG_DATA_HOME`, or `$HOME/.local/share` when `XDG_DATA_HOME` is unset, empty or not an absolute path, creating its parent directories, through `lip.desktop.tmp` renamed to it, replacing any file of that name. Its lines are:
+
+```
+[Desktop Entry]
+Type=Application
+Name=lip
+Exec="<installation directory>/lip" --uri %u
+Terminal=true
+NoDisplay=true
+MimeType=x-scheme-handler/levimc;
+```
+
+When `xdg-mime` is found, the script then runs `xdg-mime default lip.desktop x-scheme-handler/levimc`; when `update-desktop-database` is found, it runs it with the directory `applications` as its argument. A failure of either, or of writing the entry, is not a failure of the script: it writes a message that links do not open `lip`, and goes on. The script registers no file type, and on macOS registers nothing.
 
 ### PATH
 
@@ -99,4 +116,6 @@ When the installation directory was an entry of `PATH`, and the first `lip` foun
 
 ## SEE ALSO
 
-[lip(1)](lip.md), [lip-self-update(1)](lip-self-update.md), [config.toml(5)](config.toml.md)
+[lip(1)](lip.md), [lip-self-update(1)](lip-self-update.md), [lip-uri(7)](lip-uri.md), [config.toml(5)](config.toml.md)
+
+[desktop entry]: https://specifications.freedesktop.org/desktop-entry-spec/latest/

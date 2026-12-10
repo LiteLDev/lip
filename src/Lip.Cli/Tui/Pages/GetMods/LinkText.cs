@@ -2,7 +2,7 @@ using Lip.Cli.Tui.I18n;
 
 namespace Lip.Cli.Tui.Pages.GetMods;
 
-/// The text of the dialog that a lip: link opens (LinkDialog).
+/// The text of the dialog that a levimc: link opens (LinkDialog).
 public static class LinkText {
   public static string Title => L.T("Install from a link", "从链接安装", "從連結安裝");
 
