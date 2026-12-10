@@ -28,6 +28,7 @@ public class ModCatalogTests {
             "id": "github.com/IceBlcokMC/PLand", "name": "PLand", "owner": "IceBlcokMC",
             "description": "基于 LeviLamina 的领地系统", "tags": ["land", "pland", "Server"],
             "side": ["server"], "platform": ["win-x64"], "stars": 35, "license": "LGPL-3.0",
+            "kinds": ["addon", "mod", "skin"],
             "deps": {
               "github.com/LiteLDev/LeviLamina": "26.60.*",
               "github.com/LiteLDev/LegacyMoney#lib": "0.23.*"
@@ -88,6 +89,10 @@ public class ModCatalogTests {
     Assert.DoesNotContain("@modpack", money.Dependencies.Keys);
     // A modpack, by "modpack": true or by "@modpack" in its "deps".
     Assert.Equal([true, false, true], index.Mods.Select(mod => mod.Modpack));
+    // Its kinds: the known ones of "kinds" in the categories' order; without them, by Modpack.
+    Assert.Equal(
+        [["modpack"], ["mod", "addon"], ["modpack"]],
+        index.Mods.Select(mod => mod.Kinds.ToArray()));
     Assert.Equal(12, money.Stars);
     // The downloads are a count, or unknown when the file leaves them out: not none.
     Assert.Equal(55912, money.Downloads);
@@ -320,6 +325,9 @@ public class ModCatalogTests {
   [InlineData("mod", "PLand")]
   [InlineData("modpack", "LegacyMoney,Arke")]
   [InlineData("mod,modpack", "LegacyMoney,PLand,Arke")]
+  [InlineData("addon", "PLand")]
+  [InlineData("world", "")]
+  [InlineData("addon,modpack", "LegacyMoney,PLand,Arke")]
   public async Task Select_Categories_Filter(string categories, string expected) {
     CatalogIndex index = await ReadIndex();
 
@@ -332,7 +340,7 @@ public class ModCatalogTests {
 
     Assert.Equal(expected, string.Join(',', mods.Select(mod => mod.Name)));
     Assert.Equal(
-        ["mod", "modpack"], CatalogQuery.Categories.Select(category => category.Id));
+        ["mod", "modpack", "addon", "world"], CatalogQuery.Categories.Select(category => category.Id));
   }
 
   [Theory]

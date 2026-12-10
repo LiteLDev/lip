@@ -129,6 +129,16 @@ public sealed class ModDetails {
               + (detail.LatestVariant is { Length: > 0 } variant ? $" #{variant}" : "")
           : failed ? "—" : CommonText.Loading;
 
+  /// The categories of a mod (CatalogQuery.CategoriesOf) other than a mod's, as the field shows
+  /// them: nothing for a mod alone, a project of CurseForge among them.
+  public static string Categories(CatalogMod mod) => mod.Source == CatalogSource.CurseForge ? ""
+      : string.Join(", ", CatalogQuery.CategoriesOf(mod).Select(category => category switch {
+        "modpack" => ModDetailsText.Modpack,
+        "addon" => ModDetailsText.Addon,
+        "world" => ModDetailsText.World,
+        _ => "",
+      }).Where(label => label.Length > 0));
+
   /// The details of a mod as lines of at most width columns. A field without a value has no
   /// line: the downloads when there are none or they are not counted, the heat when there is
   /// none (as for a project of CurseForge), the source of a mod of the catalogue, the category
@@ -164,8 +174,8 @@ public sealed class ModDetails {
         ModDetailsText.Game,
         string.Join(", ", mod.GameVersions.Take(3)) + (mod.GameVersions.Count > 3 ? ", …" : ""),
         default),
-      // Only a modpack says its category: most mods are none.
-      (ModDetailsText.Category, mod.Modpack ? ModDetailsText.Modpack : "", Theme.Tag),
+      // Only what is not just a mod says its categories: most mods are only mods.
+      (ModDetailsText.Category, Categories(mod), Theme.Tag),
       (ModDetailsText.Tags, string.Join(", ", tags), Theme.Tag),
       // A project of CurseForge has no license that Resources knows of.
       (
