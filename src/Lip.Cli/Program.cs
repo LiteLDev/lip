@@ -17,7 +17,7 @@ if (args is [DaemonProcess.Argument]) {
 // The console shows what lip and the servers it runs write, in UTF-8.
 ConsoleEncoding.UseUtf8();
 
-// With --uri and a link, which the shell gives when the user opens a lip: link, lip runs the
+// With --uri and a link, which the shell gives when the user opens a levimc: link, lip runs the
 // interface for the link (protocol/lip-uri.md).
 if (DaemonEntry.IsLink(args)) {
   return await DaemonEntry.RunLink(args);

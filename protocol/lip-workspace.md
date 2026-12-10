@@ -132,6 +132,25 @@ Each directory that steps 2 and 3 left empty, except `mods`, is deleted when the
 
 **Updating** a package uninstalls the old package, then installs the new one. When an operation replaces a package O that another kept package P overrides, P is also uninstalled before O and installed again after O, so that P overrides the files of the new O.
 
+### Confirming hook commands
+
+The hook commands of a package run only when the user lets them. An operation **may run hooks** unless the command was given `--no-hooks`, or `run_hooks` ([config.toml(5), "User configuration"](config.toml.md#user-configuration)) is `false`. When it may not, it runs no hook command: installing and uninstalling skip their steps "Run `hooks.…`", and nothing else changes.
+
+The **hooks hash** of a package is the lowercase hexadecimal SHA-256 of the UTF-8 octets of the JSON text that [RFC 8785] (JCS) makes of the object with the four members `pre_install`, `post_install`, `pre_uninstall` and `post_uninstall` of the `hooks` of its entry, each an array of strings, empty when the entry gives none. So two packages whose hook commands are the same have the same hooks hash, whatever else differs.
+
+When an operation may run hooks, a package that the operation installs, and whose `hooks` have a hook command, or that it uninstalls, and whose step "Run `hooks.…`" would run a hook command, **needs a confirmation** unless the state file records, for the installed package of the same identity, the hooks hash of that package as confirmed ([state.json(5)], `hooks_confirmed`). So a package needs a confirmation the first time that it is installed with hook commands, and each time that its hook commands change.
+
+When packages need a confirmation, `lip` writes, as messages, each of them with the hook commands of its `hooks`, and asks the user on the terminal whether to run them, once for all of them:
+
+- When the command was given `-y` or `--yes`, or when standard input or standard error is not a terminal, `lip` does not ask, and the answer is yes: such a command follows `run_hooks`, which is then `true`.
+- In the interface ([lip-tui(1), "Commands"](lip-tui.md#commands)), applying the plan of an operation whose dry run named these hook commands is the answer yes.
+- When the user answers yes, the hook commands run.
+- Otherwise, the operation runs no hook command of the packages that needed a confirmation, and goes on; the hook commands of other packages run.
+
+`lip` asks after it decides what the operation does ("Carrying out an operation", step 3), after the questions of a setup ([lip-setup(1), "Order"](lip-setup.md#order)), and before it changes anything. A dry run asks nothing: it names the hook commands that it would ask about.
+
+The new state file records as confirmed the hooks hash of each package that the operation installs and whose `hooks` have a hook command, when the operation may run hooks and the package needed no confirmation or the answer was yes, or when the state file before the operation recorded that hash as confirmed for the package of the same identity. Every other package keeps what the state file recorded for it.
+
 ### Bedrock content
 
 A **pack** is a directory of an archive that has a file `manifest.json`, a [JSON] object, optionally with `//` and `/* */` comments and trailing commas, whose `header.uuid` is a string in the 8-4-4-4-12 hexadecimal form of a UUID and whose `header.version` is present. Its **pack id** is that `header.uuid` with `A`–`F` replaced by `a`–`f`. Its **kinds** are, for each member of its `modules` array whose `type` is:
@@ -250,7 +269,7 @@ An operation does, in order:
 
 1. Take the workspace lock. When another process holds it, it is a failure.
 2. When `.lip/journal` exists, recover ([journal(5), "Recovery"](journal.md#recovery)).
-3. Read the state file, adopt content ("Adoption"), and decide what the operation does ("Valid states", "Installing and uninstalling", "Operations"). A failure here is an early failure ("Atomicity", rule 1).
+3. Read the state file, adopt content ("Adoption"), and decide what the operation does ("Valid states", "Installing and uninstalling", "Operations"), and which hook commands it runs ("Confirming hook commands"). A failure here is an early failure ("Atomicity", rule 1).
 4. When the operation makes no change and runs no hook command, write the new state file to `.lip/state.json.tmp`, rename it to `.lip/state.json`, and go to step 11.
 5. When the operation runs a hook command and the platform of its environment is a Windows platform, prepare the system ("System dependencies"). A failure here is an early failure ("Atomicity", rule 1).
 6. Create `.lip/journal` with a `"Begin"` record. A journal that already exists is never overwritten.
@@ -278,3 +297,4 @@ When step 10 fails to rename the file, the implementation replaces the journal b
 [Rosetta 2]: https://support.apple.com/102527
 [Registry views]: https://learn.microsoft.com/windows/win32/winprog64/registry-redirector
 [ld.so(8)]: https://man7.org/linux/man-pages/man8/ld.so.8.html
+[RFC 8785]: https://www.rfc-editor.org/info/rfc8785

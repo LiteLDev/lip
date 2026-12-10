@@ -100,7 +100,7 @@ public class ModpackExportTests {
     Assert.Equal(
         ["mods/Dep/config.toml", "mods/Dep/config/c.json", "mods/Hand/config/sub/h.json"],
         plan.Configs.Select(f => f.Path));
-    Assert.Equal("config/mods/Dep/config.toml", plan.Configs[0].ArchivePath);
+    Assert.Equal("config/mcmod/Dep/config.toml", plan.Configs[0].ArchivePath);
 
     // The package file, as lip reads it.
     PackageFile file = PackageFileParser.Parse(Encoding.UTF8.GetBytes(plan.PackageFile));
@@ -115,7 +115,7 @@ public class ModpackExportTests {
             (AssetType.Mcworld, "content/mcworld/A _1].mcworld"), (AssetType.Self, null)],
         entry.Assets.Select(a => (a.Type, a.Src)));
     Assert.Equal(
-        [new EntryPlacement("files/", ""), new EntryPlacement("config/mods/", "mods/")],
+        [new EntryPlacement("files/", ""), new EntryPlacement("config/mcmod/", "mods/")],
         entry.Assets[2].Placements);
     Assert.Equal(3, entry.PreserveFiles.Count);
     Assert.Equal("Pack", file.Json.GetProperty("info").GetProperty("name").GetString());

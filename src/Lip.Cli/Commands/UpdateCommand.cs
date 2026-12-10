@@ -19,6 +19,15 @@ public class UpdateCommand(LipClient lipClient, IUserInteraction userInteraction
         + " on a Mac with Apple silicon to run the server")]
     public bool AcceptRosettaLicense { get; init; }
 
+    [CommandOption("--no-hooks")]
+    [Description("Run no hook command of the packages")]
+    public bool NoHooks { get; init; }
+
+    [CommandOption("-y|--yes")]
+    [Description("Run the hook commands of the packages without asking, also those you have not"
+        + " let run before")]
+    public bool Yes { get; init; }
+
     [CommandOption("-n|--dry-run")]
     [Description("Run without making any changes")]
     public bool DryRun { get; init; }
@@ -29,7 +38,9 @@ public class UpdateCommand(LipClient lipClient, IUserInteraction userInteraction
         settings.Packages,
         settings.DryRun,
         cancellationToken,
-        acceptRosettaLicense: settings.AcceptRosettaLicense);
+        acceptRosettaLicense: settings.AcceptRosettaLicense,
+        noHooks: settings.NoHooks,
+        assumeYes: settings.Yes);
     if (settings.DryRun) {
       await _userInteraction.PrintInfo("Dry run: nothing was changed.");
     } else {

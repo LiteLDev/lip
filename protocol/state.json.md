@@ -35,6 +35,7 @@ A member of `packages`:
 | `ref` | required | A string: the source of the package, a local path recorded as the [`file:` URI] of its absolute path. |
 | `commit` | for a remote repository | A string of 40 lowercase hexadecimal digits: the commit the archive of the package was at. A package of [lip-package(7), "The server"](lip-package.md#the-server) or of [lip-package(7), "CurseForge"](lip-package.md#curseforge) has none. |
 | `files` | required | An array of strings: the paths of the files the package owns. |
+| `hooks_confirmed` | optional | A string of 64 lowercase hexadecimal digits: the hooks hash of the package whose hook commands the user let run ([lip-workspace(7), "Confirming hook commands"](lip-workspace.md#confirming-hook-commands)). |
 | `overrides` | optional | An array of objects: files of other installed packages that this package overrode ([lip-workspace(7), "Installing and uninstalling"](lip-workspace.md#installing-and-uninstalling)). Each object has required `path` (workspace-relative path), `owner` (the identity of the overridden package), `backup` (64 lowercase hexadecimal digits: the SHA-256 of the saved copy in `.lip/overrides/<backup>`), and optional `executable` (boolean, default `false`: whether the saved copy had mode 0755 off Windows). |
 
 A state file whose top-level object has the key `runtime`, or whose `platform` is `"server"` or `"client"`, is invalid: these are the keys of lip before v0.40.

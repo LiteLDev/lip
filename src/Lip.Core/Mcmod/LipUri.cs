@@ -6,12 +6,12 @@ using Semver;
 
 namespace Lip.Core.Mcmod;
 
-/// A lip: URI (protocol/lip-uri.md): a link, such as one of a web page, that asks the
+/// A levimc: link (protocol/lip-uri.md): a link, such as one of a web page, that asks the
 /// interface to install a remote repository. Parsing one installs nothing: it only says which
 /// package the link names, which the user is then asked to confirm.
 public sealed partial record LipUri {
   /// The scheme of the links, without the ':'.
-  public const string Scheme = "lip";
+  public const string Scheme = "levimc";
 
   /// The only action: install a package.
   public const string InstallAction = "install";
@@ -21,11 +21,18 @@ public sealed partial record LipUri {
 
   private static readonly UTF8Encoding _strictUtf8 = new(false, true);
 
-  private LipUri(string action, string modulePath, string? version, string variant) {
+  /// The side of a link of the server, which lip installs itself.
+  public const string ServerSide = "server";
+
+  /// The side of a link of the client, which lip hands to LeviLauncher.
+  public const string ClientSide = "client";
+
+  private LipUri(string action, string modulePath, string? version, string variant, string? side) {
     Action = action;
     ModulePath = modulePath;
     Version = version;
     Variant = variant;
+    Side = side;
   }
 
   /// The action, in lowercase: "install".
@@ -40,6 +47,14 @@ public sealed partial record LipUri {
   /// The variant, or "" for the default variant.
   public string Variant { get; }
 
+  /// The side that the link names, "server" or "client", or null when it names none, which is
+  /// the side of the program that reads it: for lip, the server.
+  public string? Side { get; }
+
+  /// Whether the link is for the client, which lip does not install (protocol/lip-uri.md,
+  /// "Opening a link of the client").
+  public bool IsForClient => Side == ClientSide;
+
   /// The package argument that lip install is given for the link (protocol/lip.md, "Package
   /// arguments"): the module path, "#" and the variant unless it is the default, and "@" and
   /// the version when the link names one.
@@ -51,7 +66,7 @@ public sealed partial record LipUri {
           ? uri
           : throw new FormatException($"The link '{s}' is not valid: {error}.");
 
-  /// Parses a link; false with why, in English, when it is not a valid lip: URI.
+  /// Parses a link; false with why, in English, when it is not a valid levimc: link.
   public static bool TryParse(
       string s,
       [NotNullWhen(true)] out LipUri? result,
@@ -93,7 +108,7 @@ public sealed partial record LipUri {
     string action = authority.ToLowerInvariant();
     if (action != InstallAction) {
       error = authority == ""
-          ? "it names no action, such as lip://install/github.com/owner/repo"
+          ? $"it names no action, such as {Scheme}://install/github.com/owner/repo"
           : $"'{authority}' is not an action of lip; the only one is '{InstallAction}'";
       return false;
     }
@@ -104,7 +119,7 @@ public sealed partial record LipUri {
     }
 
     if (path == "") {
-      error = "it names no package, as in lip://install/github.com/owner/repo";
+      error = $"it names no package, as in {Scheme}://install/github.com/owner/repo";
       return false;
     }
 
@@ -122,8 +137,10 @@ public sealed partial record LipUri {
 
     string? version = null;
     string variant = "";
+    string? side = null;
     bool versionSeen = false;
     bool variantSeen = false;
+    bool sideSeen = false;
     foreach (string parameter in query.Split('&')) {
       if (parameter == "") {
         continue;
@@ -174,10 +191,24 @@ public sealed partial record LipUri {
 
           variant = value;
           break;
+        case "side":
+          if (sideSeen) {
+            error = "it gives the side more than once";
+            return false;
+          }
+
+          sideSeen = true;
+          if (value is not (ServerSide or ClientSide)) {
+            error = $"the side '{value}' is neither '{ServerSide}' nor '{ClientSide}'";
+            return false;
+          }
+
+          side = value;
+          break;
       }
     }
 
-    result = new LipUri(action, modulePath, version, variant);
+    result = new LipUri(action, modulePath, version, variant, side);
     error = null;
     return true;
   }

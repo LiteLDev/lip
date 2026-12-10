@@ -41,7 +41,7 @@ public sealed class AppOptions {
   /// the interface is started for a link (Link).
   public required string WorkingDirectory { get; init; }
 
-  /// The lip: link that the interface is started for (protocol/lip-uri.md), or null. The
+  /// The levimc: link that the interface is started for (protocol/lip-uri.md), or null. The
   /// interface then opens Resources with LinkDialog for it, and does not add its working
   /// directory, which the program that opened the link chose, to the workspace list: it
   /// selects the workspace of the list added last, and the user chooses another in the dialog.

@@ -10,4 +10,8 @@ public static class CacheKeys {
   /// file names may be.
   public static string Http(string url) =>
       $"http-{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(url)))}";
+
+  /// What says when and how the Http entry of a URL was received, to revalidate it: the Http key
+  /// followed by ".meta" (protocol/lip-userspace.md, "Cache").
+  public static string HttpMeta(string url) => Http(url) + ".meta";
 }

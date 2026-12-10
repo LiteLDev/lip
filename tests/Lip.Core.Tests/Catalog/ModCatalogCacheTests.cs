@@ -1,209 +1,97 @@
+using System.IO.Abstractions.TestingHelpers;
 using Lip.Core.Catalog;
+using Lip.Core.Infrastructure;
+using Lip.Core.Services;
 
 namespace Lip.Core.Tests.Catalog;
 
-/// What ModCatalogClient keeps in memory of the catalogue (protocol/lip-tui.md, "Catalogue"),
-/// and how the calls for a file share its request.
+/// The catalogue in the cache: fresh for ten minutes, then revalidated, and read however old
+/// when the network fails (protocol/lip-tui.md, "Catalogue").
 public class ModCatalogCacheTests {
-  private const string Index = """
-      { "mods": [ { "id": "github.com/acme/Alpha", "name": "Alpha", "side": ["server"] } ] }
-      """;
+  private const string Index = """{"mods": [{"id": "github.com/a/b", "name": "B"}]}""";
+  private static readonly string _url = ModCatalogClient.BaseUrl + "index.json";
 
-  private const string Detail = """
-      { "id": "github.com/acme/Alpha", "versions": [ { "version": "1.0.0" } ] }
-      """;
+  private readonly MockFileSystem _fs = new();
+  private DateTimeOffset _now = new(2026, 12, 10, 0, 0, 0, TimeSpan.Zero);
+  private readonly List<(string? ETag, string? LastModified)> _requests = [];
+  private Func<CatalogResponse> _answer = () => new(200, Index, "\"v1\"", "Wed, 09 Dec 2026 00:00:00 GMT");
 
-  private static readonly string IndexUrl = ModCatalogClient.BaseUrl + "index.json";
-  private static readonly string DetailUrl = ModCatalogClient.DetailUrl("github.com/acme/Alpha");
-
-  /// A catalogue whose requests are counted, and a clock that the test sets.
-  private sealed class Catalogue {
-    private readonly List<string> _urls = [];
-
-    public long Now { get; set; } = 1_000;
-
-    /// What a request does in place of answering, when given.
-    public Func<string, CancellationToken, Task<string>>? Answer { get; set; }
-
-    public ModCatalogClient Client => field ??= new ModCatalogClient(
-        (url, token) => {
-          lock (_urls) {
-            _urls.Add(url);
-          }
-
-          return Answer?.Invoke(url, token)
-              ?? Task.FromResult(url == IndexUrl ? Index : Detail);
-        },
-        () => Now);
-
-    public int Requests(string url) {
-      lock (_urls) {
-        return _urls.Count(requested => requested == url);
-      }
-    }
-  }
+  /// A new client, as a new start of the interface makes, over the same cache.
+  private ModCatalogClient Client() => new(
+      cache: new CacheService(_fs, new SilentUserInteraction()),
+      fetch: (url, etag, lastModified, _) => {
+        Assert.Equal(_url, url);
+        _requests.Add((etag, lastModified));
+        return Task.FromResult(_answer());
+      },
+      now: () => _now);
 
   private static CancellationToken Token => TestContext.Current.CancellationToken;
 
   [Fact]
-  public async Task GetIndex_WithinTenMinutes_GivesWhatWasRead_AndReadsAgainAfterThat() {
-    Catalogue catalogue = new();
+  public async Task Index_IsKeptInTheCache_AndFreshForTenMinutes() {
+    Assert.Equal("B", Assert.Single((await Client().GetIndex(Token)).Mods).Name);
+    Assert.True(_fs.File.Exists(Path.Join(LipDirectories.Cache, CacheKeys.Http(_url))));
+    Assert.True(_fs.File.Exists(Path.Join(LipDirectories.Cache, CacheKeys.HttpMeta(_url))));
 
-    CatalogIndex first = await catalogue.Client.GetIndex(Token);
-    catalogue.Now += (long)ModCatalogClient.StaleAfter.TotalMilliseconds;
-    CatalogIndex second = await catalogue.Client.GetIndex(Token);
+    _now += TimeSpan.FromMinutes(9);
+    Assert.Equal("B", Assert.Single((await Client().GetIndex(Token)).Mods).Name);
 
-    // Ten minutes old is not stale yet: the same object, and one request.
-    Assert.Same(first, second);
-    Assert.Equal(1, catalogue.Requests(IndexUrl));
-
-    catalogue.Now += 1;
-    CatalogIndex third = await catalogue.Client.GetIndex(Token);
-
-    Assert.NotSame(first, third);
-    Assert.Equal(2, catalogue.Requests(IndexUrl));
+    Assert.Equal([(null, null)], _requests);
   }
 
   [Fact]
-  public async Task GetDetail_IsKeptById_WhateverItsCase_AndForTenMinutes() {
-    Catalogue catalogue = new();
+  public async Task Index_OlderThanTenMinutes_IsRevalidated_And304KeepsIt() {
+    await Client().GetIndex(Token);
+    _now += TimeSpan.FromMinutes(11);
+    _answer = () => new(304);
 
-    CatalogDetail first = await catalogue.Client.GetDetail("github.com/acme/Alpha", Token);
-    CatalogDetail second = await catalogue.Client.GetDetail("github.com/ACME/alpha/", Token);
+    Assert.Equal("B", Assert.Single((await Client().GetIndex(Token)).Mods).Name);
+    Assert.Equal(("\"v1\"", "Wed, 09 Dec 2026 00:00:00 GMT"), _requests[1]);
 
-    Assert.Same(first, second);
-    Assert.Equal(1, catalogue.Requests(DetailUrl));
-
-    catalogue.Now += (long)ModCatalogClient.StaleAfter.TotalMilliseconds + 1;
-    CatalogDetail third = await catalogue.Client.GetDetail("github.com/acme/Alpha", Token);
-
-    Assert.NotSame(first, third);
-    Assert.Equal(2, catalogue.Requests(DetailUrl));
+    // The 304 made it fresh again.
+    _now += TimeSpan.FromMinutes(5);
+    await Client().GetIndex(Token);
+    Assert.Equal(2, _requests.Count);
   }
 
   [Fact]
-  public async Task GetDetail_IsReadAgain_OnceTheIndexWasReadAgain() {
-    Catalogue catalogue = new();
-    await catalogue.Client.GetIndex(Token);
-    await catalogue.Client.GetDetail("github.com/acme/Alpha", Token);
+  public async Task Index_Changed_IsReplaced() {
+    await Client().GetIndex(Token);
+    _now += TimeSpan.FromMinutes(11);
+    _answer = () => new(200, """{"mods": [{"id": "github.com/a/c", "name": "C"}]}""", "\"v2\"");
 
-    // An index that is still kept leaves the files of the mods as they are.
-    await catalogue.Client.GetIndex(Token);
-    await catalogue.Client.GetDetail("github.com/acme/Alpha", Token);
-    Assert.Equal(1, catalogue.Requests(DetailUrl));
-
-    // A new index names the mods anew: their files are read again. The file is not stale by
-    // itself here, since it is read later than the index was.
-    catalogue.Now += (long)ModCatalogClient.StaleAfter.TotalMilliseconds - 10;
-    await catalogue.Client.GetDetail("github.com/acme/Beta", Token);
-    catalogue.Now += 20;
-    await catalogue.Client.GetIndex(Token);
-    await catalogue.Client.GetDetail("github.com/acme/Beta", Token);
-
-    Assert.Equal(2, catalogue.Requests(IndexUrl));
-    Assert.Equal(2, catalogue.Requests(ModCatalogClient.DetailUrl("github.com/acme/Beta")));
+    Assert.Equal("C", Assert.Single((await Client().GetIndex(Token)).Mods).Name);
+    _now += TimeSpan.FromMinutes(11);
+    _answer = () => new(304);
+    Assert.Equal("C", Assert.Single((await Client().GetIndex(Token)).Mods).Name);
+    Assert.Equal(("\"v2\"", (string?)null), _requests[2]);
   }
 
   [Fact]
-  public async Task AnIndexThatCannotBeReadAgain_DropsNoFileOfAMod() {
-    bool offline = false;
-    Catalogue catalogue = new();
-    catalogue.Answer = (url, _) => offline && url == IndexUrl
-        ? Task.FromException<string>(new IOException("offline"))
-        : Task.FromResult(url == IndexUrl ? Index : Detail);
-    await catalogue.Client.GetIndex(Token);
-    catalogue.Now += (long)ModCatalogClient.StaleAfter.TotalMilliseconds - 10;
-    await catalogue.Client.GetDetail("github.com/acme/Alpha", Token);
-    catalogue.Now += 20;
-    offline = true;
+  public async Task Index_WhenTheNetworkFails_IsReadFromTheCacheHoweverOld() {
+    await Client().GetIndex(Token);
+    _now += TimeSpan.FromDays(30);
+    _answer = () => throw new HttpRequestException("offline");
 
-    await Assert.ThrowsAsync<CatalogUnavailableException>(
-        () => catalogue.Client.GetIndex(Token));
-    await catalogue.Client.GetDetail("github.com/acme/Alpha", Token);
-
-    Assert.Equal(1, catalogue.Requests(DetailUrl));
+    Assert.Equal("B", Assert.Single((await Client().GetIndex(Token)).Mods).Name);
   }
 
   [Fact]
-  public async Task GetLoaderSupport_SharesTheFileOfLeviLamina() {
-    Catalogue catalogue = new();
-    string url = ModCatalogClient.DetailUrl("github.com/LiteLDev/LeviLamina");
+  public async Task Index_WithoutCacheAndNetwork_IsUnavailable() {
+    _answer = () => throw new HttpRequestException("offline");
 
-    await catalogue.Client.GetLoaderSupport(Token);
-    await catalogue.Client.GetDetail("github.com/LiteLDev/LeviLamina", Token);
-    await catalogue.Client.GetLoaderSupport(Token);
-
-    Assert.Equal(1, catalogue.Requests(url));
+    await Assert.ThrowsAsync<CatalogUnavailableException>(() => Client().GetIndex(Token));
   }
 
   [Fact]
-  public async Task AFileThatCannotBeRead_IsNotKept_TheNextCallReadsAgain() {
-    bool offline = true;
-    Catalogue catalogue = new() {
-      Answer = (url, _) => offline
-          ? Task.FromException<string>(new IOException("offline"))
-          : Task.FromResult(url == IndexUrl ? Index : Detail),
-    };
+  public async Task Meta_OfAnotherBody_IsNotUsed() {
+    await Client().GetIndex(Token);
+    // Another process wrote another body; the meta entry no longer describes it.
+    _fs.File.WriteAllText(Path.Join(LipDirectories.Cache, CacheKeys.Http(_url)), """{"mods": []}""");
 
-    await Assert.ThrowsAsync<CatalogUnavailableException>(
-        () => catalogue.Client.GetIndex(Token));
-    await Assert.ThrowsAsync<CatalogUnavailableException>(
-        () => catalogue.Client.GetDetail("github.com/acme/Alpha", Token));
-    offline = false;
+    await Client().GetIndex(Token);
 
-    Assert.Single((await catalogue.Client.GetIndex(Token)).Mods);
-    Assert.Equal("github.com/acme/Alpha", (await catalogue.Client.GetDetail(
-        "github.com/acme/Alpha", Token)).Id);
-    Assert.Equal(2, catalogue.Requests(IndexUrl));
-    Assert.Equal(2, catalogue.Requests(DetailUrl));
-  }
-
-  [Fact]
-  public async Task CallsWhileAFileIsRead_ShareTheOneRequest() {
-    TaskCompletionSource<string> answer = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    Catalogue catalogue = new() { Answer = (_, _) => answer.Task };
-
-    Task<CatalogIndex> first = catalogue.Client.GetIndex(Token);
-    Task<CatalogIndex> second = catalogue.Client.GetIndex(Token);
-    answer.SetResult(Index);
-
-    Assert.Same(await first, await second);
-    Assert.Equal(1, catalogue.Requests(IndexUrl));
-  }
-
-  [Fact]
-  public async Task ACallThatIsCancelled_AbandonsTheRequest_OnceNoCallWaitsForIt() {
-    TaskCompletionSource started = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    TaskCompletionSource abandoned = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    Catalogue catalogue = new() {
-      Answer = async (_, token) => {
-        token.Register(() => abandoned.TrySetResult());
-        started.TrySetResult();
-        await Task.Delay(Timeout.Infinite, token);
-        return Detail;
-      },
-    };
-    using CancellationTokenSource first = CancellationTokenSource.CreateLinkedTokenSource(Token);
-    using CancellationTokenSource second = CancellationTokenSource.CreateLinkedTokenSource(Token);
-    Task<CatalogDetail> one = catalogue.Client.GetDetail("github.com/acme/Alpha", first.Token);
-    Task<CatalogDetail> two = catalogue.Client.GetDetail("github.com/acme/Alpha", second.Token);
-    await started.Task.WaitAsync(TimeSpan.FromSeconds(15), Token);
-
-    // One of the two stops waiting: the other still waits, and the request goes on.
-    await first.CancelAsync();
-    await Assert.ThrowsAnyAsync<OperationCanceledException>(() => one);
-    Assert.False(abandoned.Task.IsCompleted);
-    Assert.False(two.IsCompleted);
-
-    // The last one stops waiting: the request is abandoned.
-    await second.CancelAsync();
-    await Assert.ThrowsAnyAsync<OperationCanceledException>(() => two);
-    await abandoned.Task.WaitAsync(TimeSpan.FromSeconds(15), Token);
-
-    // What was abandoned answers no later call: the file is asked for again.
-    catalogue.Answer = null;
-    Assert.Equal("github.com/acme/Alpha", (await catalogue.Client.GetDetail(
-        "github.com/acme/Alpha", Token)).Id);
-    Assert.Equal(2, catalogue.Requests(DetailUrl));
+    Assert.Equal((null, null), _requests[1]);
   }
 }

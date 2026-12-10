@@ -33,7 +33,7 @@ public sealed class SettingsDocShots(ShotRun run) {
     shot.Scrub(Spinner(), "/");
     TuiHarness tui = shot.Tui;
     await tui.GoTo(PageId.Settings);
-    await tui.WaitFor(SettingsText.NotSet);
+    await tui.WaitFor(SettingsText.Automatic);
     await tui.WaitFor(SettingsText.NotRunning);
 
     tui.Press(ConsoleKey.DownArrow);
@@ -53,7 +53,7 @@ public sealed class SettingsDocShots(ShotRun run) {
                 "No proxy, and lip does not ask about GitHub again.", "不用代理，lip 也不再询问 GitHub 的事。",
                 "不用代理伺服器，lip 也不再詢問 GitHub 的事。")),
         Note.Callout(
-            3, At.Row(SettingsText.Reset),
+            3, At.Row(SettingsText.UseAutomatic),
             shot.T(
                 "Back to \"Not set\": dimmed here, since nothing is set.",
                 "恢复为“未设置”；现在本来就没有设置，所以是灰色的。",
@@ -91,7 +91,7 @@ public sealed class SettingsDocShots(ShotRun run) {
     using Shot shot = run.Start(world);
     TuiHarness tui = shot.Tui;
     await tui.GoTo(PageId.Settings);
-    await tui.WaitFor(SettingsText.NotSet);
+    await tui.WaitFor(SettingsText.Automatic);
     await tui.WaitFor(SettingsText.NotRunning);
 
     tui.Press(ConsoleKey.DownArrow);
@@ -102,7 +102,7 @@ public sealed class SettingsDocShots(ShotRun run) {
     // The menu, which names the action as the row names the value in Traditional Chinese, is
     // gone, and the change is saved.
     await tui.WaitUntilGone(SettingsText.SetProxy);
-    await tui.WaitUntilGone(SettingsText.NotSet);
+    await tui.WaitUntilGone(SettingsText.Automatic);
     await tui.WaitFor(CommonText.Saved);
     await shot.Capture(
         "settings-12-direct",
@@ -119,7 +119,7 @@ public sealed class SettingsDocShots(ShotRun run) {
     using Shot shot = run.Start(world);
     TuiHarness tui = shot.Tui;
     await tui.GoTo(PageId.Settings);
-    await tui.WaitFor(SettingsText.NotSet);
+    await tui.WaitFor(SettingsText.Automatic);
     await tui.WaitFor(SettingsText.NotRunning);
 
     // What is typed must be a URL.
@@ -175,7 +175,7 @@ public sealed class SettingsDocShots(ShotRun run) {
     using Shot shot = run.Start(world);
     TuiHarness tui = shot.Tui;
     await tui.GoTo(PageId.Settings);
-    await tui.WaitFor(SettingsText.NotSet);
+    await tui.WaitFor(SettingsText.Automatic);
     await tui.WaitFor("PID 4120");
 
     // Auto restart.

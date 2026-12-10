@@ -277,9 +277,56 @@ public class ConfigServiceTests {
         new Dictionary<string, string?> {
           ["github_proxy"] = "https://proxy.com",
           ["language"] = language,
+          ["run_hooks"] = "true",
         },
         await service.List());
     ui.Verify(u => u.PrintError(It.IsAny<string>()), Times.Never);
+  }
+
+  /// run_hooks is a TOML boolean, true by default (protocol/config.toml.md).
+  [Fact]
+  public async Task RunHooks_IsABooleanDefaultTrue() {
+    (MockFileSystem fs, Mock<IUserInteraction> ui, ConfigService service) = Create([]);
+    Assert.True(await service.GetRunHooks());
+
+    await service.Set("run_hooks", "false");
+    Assert.Equal("format = 4\nrun_hooks = false\n", fs.File.ReadAllText(GetConfigPath()));
+    Assert.False(await service.GetRunHooks());
+    Assert.Equal("false", await service.Get("run_hooks"));
+
+    await service.Set("run_hooks", "true");
+    Assert.Equal("format = 4\n", fs.File.ReadAllText(GetConfigPath()));
+    await Assert.ThrowsAsync<ArgumentException>(() => service.Set("run_hooks", "no"));
+    ui.Verify(u => u.PrintError(It.IsAny<string>()), Times.Never);
+  }
+
+  [Fact]
+  public async Task RunHooks_AsAString_MakesTheFileInvalid() {
+    (_, Mock<IUserInteraction> ui, ConfigService service) = Create(new() {
+      [GetConfigPath()] = new("format = 4\nrun_hooks = \"false\"\n"),
+    });
+
+    Assert.True(await service.GetRunHooks());
+    ui.Verify(u => u.PrintError(It.IsAny<string>()), Times.Once);
+  }
+
+  /// Without github_proxy, the automatic proxy in mainland China, direct elsewhere; a configured
+  /// value, the empty one included, wins (protocol/config.toml.md, "Region").
+  [Theory]
+  [InlineData(null, true, "https://gh-proxy.org/https://github.com")]
+  [InlineData(null, false, null)]
+  [InlineData("", true, "")]
+  [InlineData("https://p.example/", true, "https://p.example/")]
+  public async Task EffectiveGithubProxy_FollowsTheRegion(
+      string? configured, bool inChina, string? expected) {
+    MockFileSystem fs = new(configured is null
+        ? new Dictionary<string, MockFileData>()
+        : new() { [GetConfigPath()] = new($"format = 4\ngithub_proxy = \"{configured}\"\n") });
+    ConfigService service = new(
+        fs, Mock.Of<IUserInteraction>(), configDirectory: Path.GetDirectoryName(GetConfigPath()),
+        inMainlandChina: () => inChina);
+
+    Assert.Equal(expected, await service.GetEffectiveGithubProxy());
   }
 
   [Fact]

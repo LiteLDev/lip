@@ -43,6 +43,10 @@
               "type": "string"
             }
           },
+          "hooks_confirmed": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
           "overrides": {
             "type": "array",
             "items": {

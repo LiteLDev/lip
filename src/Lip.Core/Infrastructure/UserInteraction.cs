@@ -33,3 +33,21 @@ public static class UserInteractionExtensions {
     }
   }
 }
+
+/// A user interaction that shows nothing and cannot ask: for what runs in the background, such
+/// as the cache of the catalogue.
+public sealed class SilentUserInteraction : IUserInteraction {
+  public Task PrintInfo(string message) => Task.CompletedTask;
+
+  public Task PrintSuccess(string message) => Task.CompletedTask;
+
+  public Task PrintWarning(string message) => Task.CompletedTask;
+
+  public Task PrintError(string message) => Task.CompletedTask;
+
+  public Task RunWithProgress(string message, Func<IProgress<double>, Task> action) =>
+      action(new Progress<double>());
+
+  public Task<string> Ask(string question) =>
+      throw new CannotAskException($"lip needs {question}, but cannot ask for it here.");
+}

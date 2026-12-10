@@ -252,16 +252,19 @@ jobs:
                   throw "The package installed lip to $lip, not for the user."
               }
 
-              # The URL scheme lip of the user, which opens a lip:// link with lip --uri
-              # (protocol/lip-uri.md).
-              $scheme = Get-ItemProperty 'HKCU:\Software\Classes\lip'
+              # The URL scheme levimc of the user, which opens a levimc:// link with lip --uri
+              # (protocol/lip-uri.md), and no scheme lip.
+              $scheme = Get-ItemProperty 'HKCU:\Software\Classes\levimc'
               if ($scheme.'URL Protocol' -ne '') {
-                  throw 'The package did not register the URL scheme lip for the user.'
+                  throw 'The package did not register the URL scheme levimc for the user.'
               }
-              $open = (Get-ItemProperty 'HKCU:\Software\Classes\lip\shell\open\command').'(default)'
-              "lip:// opens with: $open"
+              $open = (Get-ItemProperty 'HKCU:\Software\Classes\levimc\shell\open\command').'(default)'
+              "levimc:// opens with: $open"
               if ($open -ine "`"$lip`" --uri `"%1`"") {
-                  throw "The URL scheme lip opens links with $open, not with $lip --uri."
+                  throw "The URL scheme levimc opens links with $open, not with $lip --uri."
+              }
+              if (Test-Path 'HKCU:\Software\Classes\lip') {
+                  throw 'The package registered the URL scheme lip.'
               }
 
               # The files that lip opens with lip --open

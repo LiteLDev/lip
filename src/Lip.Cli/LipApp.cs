@@ -41,7 +41,7 @@ public static class LipApp {
   /// workspace list of the state directory and the servers of this process, until the user quits
   /// it; returns the exit code of lip. clientLanguage is the client language, or null when there
   /// is none. farewell gets what is to reach the terminal once the interface has ended
-  /// (AppOptions.Farewell). link is the lip: link that the interface is started for, or null
+  /// (AppOptions.Farewell). link is the levimc: link that the interface is started for, or null
   /// (AppOptions.Link). openFile is the absolute path of the file that the interface is started
   /// for, or null (AppOptions.OpenFile). Throws when the interface fails.
   public static int RunInterface(
@@ -56,7 +56,10 @@ public static class LipApp {
       Terminal = terminal,
       CreateClient = (interaction, hookOutput, workspace) =>
           LipClient.Create(fileSystem, interaction, hookOutput, workspace),
-      Catalog = new ModCatalogClient(),
+      // The catalogue is kept in the cache, and revalidated after ten minutes
+      // (protocol/lip-tui.md, "Catalogue").
+      Catalog = new ModCatalogClient(
+          cache: new Lip.Core.Services.CacheService(fileSystem, new SilentUserInteraction())),
       Version = DaemonProcess.Version,
       WorkingDirectory = workingDirectory,
       Link = link,

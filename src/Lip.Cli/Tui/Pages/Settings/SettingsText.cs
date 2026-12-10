@@ -22,10 +22,16 @@ public static class SettingsText {
           "A URL prefix that lip puts before GitHub URLs where GitHub is slow or blocked.",
           "GitHub 访问缓慢或受阻时，lip 加在 GitHub 网址前面的前缀。",
           "GitHub 連線緩慢或受阻時，lip 加在 GitHub 網址前面的前置網址。");
-  public static string NotSet => L.T("Not set", "未设置", "未設定");
+  public static string GithubProxyRegionDetail =>
+      L.T(
+          "Without a value, lip uses gh-proxy.org in mainland China, and connects directly"
+          + " elsewhere.",
+          "未设置时，lip 在中国大陆使用 gh-proxy.org，在其他地区直连。",
+          "未設定時，lip 在中國大陸使用 gh-proxy.org，在其他地區直接連線。");
+  public static string Automatic => L.T("Automatic", "自动", "自動");
   public static string Direct => L.T("Direct", "直连", "直接連線");
   public static string SetProxy => L.T("Set proxy…", "设置代理…", "設定代理伺服器…");
-  public static string Reset => L.T("Reset", "重置", "重設");
+  public static string UseAutomatic => L.T("Use automatic", "按地区决定", "依地區決定");
   public static string ProxyUrl => L.T("Proxy URL", "代理网址", "代理伺服器網址");
   public static string ProxyPlaceholder => "https://example.com/";
   public static string NotAUrl => L.T("Not a URL", "不是网址", "不是網址");

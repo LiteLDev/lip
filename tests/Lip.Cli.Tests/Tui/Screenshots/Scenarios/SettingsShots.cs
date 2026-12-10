@@ -21,7 +21,7 @@ public sealed class SettingsShots(ShotRun run) {
     using Shot shot = run.Start(world);
     TuiHarness tui = shot.Tui;
     await tui.GoTo(PageId.Settings);
-    await tui.WaitFor(SettingsText.NotSet);
+    await tui.WaitFor(SettingsText.Automatic);
     await tui.WaitFor(SettingsText.NotRunning);
 
     await shot.Capture(

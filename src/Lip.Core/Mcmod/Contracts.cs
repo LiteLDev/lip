@@ -383,6 +383,12 @@ public record LockedPackage {
   [JsonPropertyName("files")]
   public required List<string> Files { get; init; }
 
+  /// The hooks hash of the package whose hook commands the user let run (protocol/lip-workspace.md,
+  /// "Confirming hook commands"), or null.
+  [JsonPropertyName("hooks_confirmed")]
+  [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+  public string? HooksConfirmed { get; init; }
+
   /// Files of other installed packages that this package overrode, backed up under .lip/overrides/
   /// (protocol/state.json.md). Null or empty when the package overrode no files.
   [JsonPropertyName("overrides")]

@@ -15,7 +15,7 @@ using Moq;
 
 namespace Lip.Cli.Tests.Tui;
 
-/// The interface started for a lip: link (protocol/lip-uri.md), driven by the keys of a fake
+/// The interface started for a levimc: link (protocol/lip-uri.md), driven by the keys of a fake
 /// terminal: it asks before it installs anything, into a folder that the user chooses.
 public sealed class LinkDialogTests {
   private const string Index = """
@@ -94,7 +94,7 @@ public sealed class LinkDialogTests {
   public async Task Link_ShowsThePackageBeforeInstalling_AndAddsNoWorkspace() {
     Mock<IArchiveProvider> archives = new(MockBehavior.Strict);
     using TuiHarness tui = Start(
-        "lip://install/github.com/acme/Alpha?version=1.2.0&variant=lua", Files(Server), archives);
+        "levimc://install/github.com/acme/Alpha?version=1.2.0&variant=lua", Files(Server), archives);
 
     await tui.WaitFor(LinkText.Title);
     await tui.WaitFor(LinkText.Listed);
@@ -120,7 +120,7 @@ public sealed class LinkDialogTests {
   [Fact]
   public async Task Link_WithoutAVersion_IsTheLatest_AndEscInstallsNothing() {
     Mock<IArchiveProvider> archives = new(MockBehavior.Strict);
-    using TuiHarness tui = Start("lip://install/github.com/acme/Alpha/", Files(Server), archives);
+    using TuiHarness tui = Start("levimc://install/github.com/acme/Alpha/", Files(Server), archives);
 
     await tui.WaitFor(LinkText.Listed);
     Assert.Contains(LinkText.Latest("1.3.0"), tui.Screen);
@@ -135,7 +135,7 @@ public sealed class LinkDialogTests {
   [Fact]
   public async Task Link_ToAPackageOutsideTheCatalogue_WarnsAndChoosesCancel() {
     Mock<IArchiveProvider> archives = new(MockBehavior.Strict);
-    using TuiHarness tui = Start("lip://install/github.com/evil/Thing", Files(Server), archives);
+    using TuiHarness tui = Start("levimc://install/github.com/evil/Thing", Files(Server), archives);
 
     await tui.WaitFor("Not in Resources.");
     Assert.Contains("github.com/evil/Thing", tui.Screen);
@@ -151,7 +151,7 @@ public sealed class LinkDialogTests {
   [Fact]
   public async Task Link_WithoutAWorkspace_HasTheUserChooseOne() {
     Mock<IArchiveProvider> archives = new(MockBehavior.Strict);
-    using TuiHarness tui = Start("lip://install/github.com/acme/Alpha", Files(), archives);
+    using TuiHarness tui = Start("levimc://install/github.com/acme/Alpha", Files(), archives);
 
     await tui.WaitFor(LinkText.Listed);
     Assert.Contains(LinkText.NoWorkspace, tui.Screen);
@@ -172,7 +172,7 @@ public sealed class LinkDialogTests {
   public async Task Link_InSimplifiedChinese_SaysWhereItInstalls() {
     Mock<IArchiveProvider> archives = new(MockBehavior.Strict);
     using TuiHarness tui = Start(
-        "lip://install/github.com/acme/Alpha", Files(Server), archives, Language.ZhHans);
+        "levimc://install/github.com/acme/Alpha", Files(Server), archives, Language.ZhHans);
 
     await tui.WaitFor("从链接安装");
     await tui.WaitFor("已收录于资源。");
@@ -229,7 +229,7 @@ public sealed class LinkDialogTests {
   public async Task Link_ToAModpack_InAWorkspaceWithoutAGame_InstallsItWithTheGame(
       Language language) {
     using TuiHarness tui = StartWithoutAGame(
-        "lip://install/github.com/acme/Beta?version=0.3.0", language);
+        "levimc://install/github.com/acme/Beta?version=0.3.0", language);
     await tui.WaitFor(tui.Text(() => LinkText.Listed));
     Assert.Contains(Empty, tui.Screen);
     tui.Snapshot("link-modpack");
@@ -253,7 +253,7 @@ public sealed class LinkDialogTests {
 
   [Fact]
   public async Task Link_ToAMod_InAWorkspaceWithoutAGame_OffersANewServerInstead() {
-    using TuiHarness tui = StartWithoutAGame("lip://install/github.com/acme/Alpha");
+    using TuiHarness tui = StartWithoutAGame("levimc://install/github.com/acme/Alpha");
     await tui.WaitFor(LinkText.Listed);
     tui.Press(ConsoleKey.Enter);
 
