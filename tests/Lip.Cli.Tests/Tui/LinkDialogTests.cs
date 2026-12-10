@@ -182,14 +182,15 @@ public sealed class LinkDialogTests {
   private static readonly string Empty =
       OperatingSystem.IsWindows() ? @"C:\servers\empty" : "/servers/empty";
 
-  // Alpha, a mod, and Beta, the modpack of ModpackWorld.
+  // Alpha, a mod that names neither the game nor the loader, and Beta, the modpack of
+  // ModpackWorld.
   private const string IndexWithModpack = """
       {
         "mods": [
           {
             "id": "github.com/acme/Alpha", "name": "Alpha", "owner": "acme",
             "side": ["server"], "platform": ["win-x64"],
-            "deps": {"github.com/LiteLDev/LeviLamina": "26.60.*"}
+            "deps": {"github.com/acme/Lib": "1.*"}
           },
           {
             "id": "github.com/acme/Beta", "name": "Beta", "owner": "acme", "modpack": true,

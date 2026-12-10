@@ -750,10 +750,13 @@ public sealed class GetModsPageTests {
 
   [Fact]
   public async Task Install_InAWorkspaceWithoutAGame_OffersANewServerInstead() {
+    // Alpha, as a mod that names neither the game nor the loader, whose install cannot set the
+    // workspace up (protocol/lip-install.md, "Setting up").
     MockFileSystem fs = Workspace(game: null, loader: null);
     using TuiHarness tui = TuiHarness.Start(new TuiHarnessOptions {
       FileSystem = fs,
-      Catalog = Catalog,
+      Catalog = url => Catalog(url).Replace(
+          """{"github.com/LiteLDev/LeviLamina": "26.60.*"}""", "{}", StringComparison.Ordinal),
       ServerSetup = harness => new FakeServerSetup(harness),
     });
     await tui.GoTo(PageId.GetMods);
@@ -781,6 +784,30 @@ public sealed class GetModsPageTests {
     tui.Press(ConsoleKey.Enter);
     await tui.WaitUntil(() => tui.Context.CurrentPage == PageId.Server, "the Server page");
     await tui.WaitFor("─ Game version ─");
+  }
+
+  [Fact]
+  public async Task Install_OfAModThatNeedsTheLoader_InAWorkspaceWithoutAGame_OffersItsVersions() {
+    // Alpha depends on LeviLamina, so lip install of it sets the workspace up with the game that
+    // LeviLamina needs (protocol/lip-install.md, "Setting up"): no server is offered instead, and
+    // every version that names the loader is, though none fits a game that the workspace does
+    // not have.
+    MockFileSystem fs = Workspace(game: null, loader: null);
+    using TuiHarness tui = TuiHarness.Start(new TuiHarnessOptions {
+      FileSystem = fs,
+      Catalog = Catalog,
+      ServerSetup = harness => new FakeServerSetup(harness),
+    });
+    await tui.GoTo(PageId.GetMods);
+    await tui.WaitFor("Alpha · acme");
+    tui.Press(ConsoleKey.Enter);
+    await tui.WaitFor("Install…");
+    tui.Press(ConsoleKey.Enter);
+
+    await tui.WaitFor("github.com/acme/Alpha@1.3.0");
+    Assert.Contains("1.0.0", tui.Screen);
+    Assert.DoesNotContain("This folder has no server yet.", tui.Screen);
+    Assert.DoesNotContain("[ Set up server… ]", tui.Screen);
   }
 
   [Fact]
@@ -1634,7 +1661,8 @@ public static class ModpackWorld {
   private const string Commit = "4f1c2d7a9b3e5f60718293a4b5c6d7e8f9012345";
 
   /// The file of the modpack in the catalogue: two versions, each for a game that a workspace
-  /// without a game does not have, and an older one that was a mod, which names no game.
+  /// without a game does not have, and an older one that was a mod, which names neither the
+  /// game nor the loader.
   public const string Detail = """
       {
         "id": "github.com/acme/Beta", "latest": {"variant": "", "version": "0.3.0"},
@@ -1652,7 +1680,7 @@ public static class ModpackWorld {
           {
             "version": "0.1.0", "released": "2026-09-20T00:00:00Z",
             "variants": { "": [{"side": "server", "platform": "win-x64",
-              "deps": {"github.com/LiteLDev/LeviLamina": "26.50.*"}}] }
+              "deps": {"github.com/acme/Lib": "1.*"}}] }
           }
         ]
       }
