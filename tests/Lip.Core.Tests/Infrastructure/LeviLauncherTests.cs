@@ -42,6 +42,6 @@ public class LeviLauncherTests {
 
   [Fact]
   public void Find_Nowhere_IsNull() {
-    Assert.Null(LeviLauncher.Find(Env(new() { ["PATH"] = "/a" }), false, false, _ => true is false));
+    Assert.Null(LeviLauncher.Find(Env(new() { ["PATH"] = "/a" }), false, false, _ => false));
   }
 }
