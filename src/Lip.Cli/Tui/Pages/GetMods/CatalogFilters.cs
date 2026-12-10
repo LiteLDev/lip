@@ -176,8 +176,9 @@ public sealed class CatalogFilters {
         continue;
       }
 
-      string category = CatalogQuery.Category(mod);
-      categories[category] = categories.GetValueOrDefault(category) + 1;
+      foreach (string category in CatalogQuery.CategoriesOf(mod)) {
+        categories[category] = categories.GetValueOrDefault(category) + 1;
+      }
       string family = CatalogQuery.LicenseFamily(mod);
       licenses[family] = licenses.GetValueOrDefault(family) + 1;
       HashSet<string> seen = new(StringComparer.Ordinal);

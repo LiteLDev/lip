@@ -48,6 +48,12 @@ public sealed record CatalogMod(
   /// "modpack": true; false for a project of CurseForge.
   public bool Modpack { get; init; }
 
+  /// What the latest version of the mod installs, as index.json says with "kinds": "modpack"
+  /// alone, else any of "mod", "addon" (behavior or resource packs) and "world", in the order
+  /// of CatalogQuery.Categories; without them, "modpack" or "mod" by Modpack. Empty for a
+  /// project of CurseForge.
+  public IReadOnlyList<string> Kinds { get; init; } = [];
+
   /// Whether lip install of the latest version of the mod sets up a workspace without a game
   /// (protocol/lip-install.md, "Setting up"): it is a modpack, or depends on the server source
   /// or the loader source, as index.json says.
@@ -338,6 +344,9 @@ public sealed class ModCatalogClient(
           continue;
         }
 
+        bool modpack = (mod.TryGetProperty("modpack", out JsonElement flag)
+                && flag.ValueKind == JsonValueKind.True)
+            || StringMap(mod, "deps").ContainsKey(VirtualDependency.Modpack);
         mods.Add(new CatalogMod(
             id,
             String(mod, "name") ?? id[(id.LastIndexOf('/') + 1)..],
@@ -356,9 +365,8 @@ public sealed class ModCatalogClient(
             String(mod, "license")) {
           Downloads = Count(mod, "downloads"),
           ServerGames = ServerGames(mod),
-          Modpack = (mod.TryGetProperty("modpack", out JsonElement modpack)
-                  && modpack.ValueKind == JsonValueKind.True)
-              || StringMap(mod, "deps").ContainsKey(VirtualDependency.Modpack),
+          Modpack = modpack,
+          Kinds = KindsOf(Strings(mod, "kinds"), modpack),
         });
       }
     }
@@ -694,6 +702,17 @@ public sealed class ModCatalogClient(
           ? time
           : null;
 
+  /// The kinds of a mod of index.json: the known ones of "kinds", each once, in the order of
+  /// CatalogQuery.Categories, a modpack only a modpack; without any, a modpack or a mod.
+  private static List<string> KindsOf(List<string> kinds, bool modpack) {
+    List<string> known = [.. CatalogQuery.Categories.Select(c => c.Id).Where(kinds.Contains)];
+    if (known.Contains("modpack")) {
+      return ["modpack"];
+    }
+
+    return known.Count > 0 ? known : [modpack ? "modpack" : "mod"];
+  }
+
   private static List<string> Strings(JsonElement element, string name) {
     List<string> values = [];
     if (element.TryGetProperty(name, out JsonElement list)
@@ -981,7 +1000,7 @@ public sealed record CatalogFilter(
   /// The ids of the packages that the latest version of a mod must not depend on.
   public IReadOnlyCollection<string> ExcludeDependencies { get; init; } = [];
 
-  /// The categories (CatalogQuery.Category) a mod must be of one of, when any.
+  /// The categories (CatalogQuery.CategoriesOf) a mod must have one of, when any.
   public IReadOnlyCollection<string> Categories { get; init; } = [];
 
   public static CatalogFilter For(string? side) => new(side, [], [], []);
@@ -995,7 +1014,7 @@ public sealed record CatalogFilter(
       return false;
     }
 
-    if (Categories.Count > 0 && !Categories.Contains(CatalogQuery.Category(mod))) {
+    if (Categories.Count > 0 && !CatalogQuery.CategoriesOf(mod).Any(Categories.Contains)) {
       return false;
     }
 
@@ -1095,15 +1114,21 @@ public static class CatalogQuery {
   public static string Label(string tag) =>
       _featured.TryGetValue(tag, out FeaturedTag? group) ? group.Label : tag;
 
-  /// The categories of levimc.org/mods, in its order, with their labels: mod, and modpack
-  /// (CatalogMod.Modpack).
+  /// The categories of levimc.org/mods, in its order, with their labels: mod, modpack, addon
+  /// (behavior or resource packs) and world (CatalogMod.Kinds).
   public static IReadOnlyList<(string Id, string Label)> Categories { get; } = [
     ("mod", "Mods"),
     ("modpack", "Modpacks"),
+    ("addon", "Add-ons"),
+    ("world", "Worlds"),
   ];
 
-  /// The id of the category of a mod (Categories).
-  public static string Category(CatalogMod mod) => mod.Modpack ? "modpack" : "mod";
+  /// The ids of the categories of a mod (Categories): its kinds, else a modpack or a mod.
+  public static IReadOnlyList<string> CategoriesOf(CatalogMod mod) =>
+      mod.Kinds.Count > 0 ? mod.Kinds : [mod.Modpack ? "modpack" : "mod"];
+
+  /// The id of the first category of a mod (CategoriesOf).
+  public static string Category(CatalogMod mod) => CategoriesOf(mod)[0];
 
   /// The license families of levimc.org/mods, in its order, with their labels.
   public static IReadOnlyList<(string Id, string Label)> LicenseFamilies { get; } = [
