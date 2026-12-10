@@ -1,6 +1,9 @@
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Flurl.Http;
+using Lip.Core.Infrastructure;
 using Lip.Core.Mcmod;
 using Lip.Core.Mcmod.Compat;
 using Semver;
@@ -180,19 +183,35 @@ public sealed record CatalogIndex(IReadOnlyList<CatalogMod> Mods) {
 public class CatalogUnavailableException(string message, Exception? inner = null)
     : Exception(message, inner);
 
+/// The response to a GET of a file of the catalogue: its status, its body for a 2xx status, and
+/// its headers ETag and Last-Modified when it has them.
+public sealed record CatalogResponse(
+    int Status, string? Body = null, string? ETag = null, string? LastModified = null);
+
 /// Reads the catalogue (protocol/lip-tui.md, "Catalogue") with HTTPS GETs, whatever github_proxy
-/// is, and keeps nothing on disk.
+/// is.
 ///
-/// What was read is kept in memory, so that everything that shows the catalogue shares it:
+/// With a cache, each file is kept on disk as the http-<H> entry of its URL, with an
+/// http-<H>.meta entry that says when it was received and its validators: a file received or
+/// validated less than ten minutes ago is read from the disk; an older one is revalidated with
+/// If-None-Match and If-Modified-Since; one that cannot be read from the network is read from the
+/// disk, however old.
+///
+/// What was read is kept in memory too, so that everything that shows the catalogue shares it:
 /// index.json for ten minutes (StaleAfter), and the file of a mod as long, or until
 /// index.json is read again. What could not be read is not kept: the next call reads again.
 /// Calls that ask for a file while it is read share the one request. A call that is
 /// cancelled stops waiting, and the request is abandoned once no call waits for it.
 ///
-/// get reads the text at a URL: an HTTPS GET when not given. clock tells the time in
-/// milliseconds: that of the system when not given.
+/// get reads the text at a URL: an HTTPS GET when not given. fetch sends a GET with the
+/// validators given, and is made of get when not given. clock tells the time in milliseconds:
+/// that of the system when not given; now tells the time of the day for the meta entries.
 public sealed class ModCatalogClient(
-    Func<string, CancellationToken, Task<string>>? get = null, Func<long>? clock = null) {
+    Func<string, CancellationToken, Task<string>>? get = null,
+    Func<long>? clock = null,
+    Services.ICacheService? cache = null,
+    Func<string, string?, string?, CancellationToken, Task<CatalogResponse>>? fetch = null,
+    Func<DateTimeOffset>? now = null) {
   public const string BaseUrl = "https://levimc.org/api/v5/mods/";
 
   /// How long a file of the catalogue that was read is taken to be what the catalogue holds.
@@ -209,7 +228,12 @@ public sealed class ModCatalogClient(
     public long? ReadAt { get; set; }
   }
 
-  private readonly Func<string, CancellationToken, Task<string>> _get = get ?? Get;
+  private readonly Func<string, string?, string?, CancellationToken, Task<CatalogResponse>> _fetch =
+      fetch ?? (get is null
+          ? Fetch
+          : async (url, _, _, token) => new CatalogResponse(200, await get(url, token)));
+  private readonly Services.ICacheService? _cache = cache;
+  private readonly Func<DateTimeOffset> _now = now ?? (() => DateTimeOffset.UtcNow);
   private readonly Func<long> _clock = clock ?? (() => Environment.TickCount64);
   private readonly Lock _gate = new();
   private readonly Dictionary<string, Entry<CatalogDetail>> _details =
@@ -489,7 +513,7 @@ public sealed class ModCatalogClient(
 
   private async Task<JsonDocument> Read(string url, CancellationToken cancellationToken) {
     try {
-      return JsonDocument.Parse(await _get(url, cancellationToken));
+      return JsonDocument.Parse(await ReadText(url, cancellationToken));
     }
     catch (Exception ex) when (ex is not OperationCanceledException
         || !cancellationToken.IsCancellationRequested) {
@@ -498,8 +522,146 @@ public sealed class ModCatalogClient(
     }
   }
 
-  private static async Task<string> Get(string url, CancellationToken cancellationToken) =>
-      await url.WithTimeout(_timeout).GetStringAsync(cancellationToken: cancellationToken);
+  /// What the meta entry of a file says (protocol/lip-userspace.md, "Cache").
+  private sealed record Meta(
+      DateTimeOffset Fetched, string Sha256, string? ETag, string? LastModified);
+
+  /// The text of a file of the catalogue: from the cache while it is fresh, otherwise from the
+  /// network, revalidating what the cache holds, and from the cache however old when the
+  /// network fails (protocol/lip-tui.md, "Catalogue").
+  private async Task<string> ReadText(string url, CancellationToken cancellationToken) {
+    if (_cache is null) {
+      CatalogResponse plain = await _fetch(url, null, null, cancellationToken);
+      return plain.Status is >= 200 and < 300 && plain.Body is not null
+          ? plain.Body
+          : throw new HttpRequestException($"The server answered with the status {plain.Status}.");
+    }
+
+    (string? cached, Meta? meta) = await Cached(url);
+    if (cached is not null && meta is not null
+        && _now() - meta.Fetched < StaleAfter && meta.Fetched <= _now()) {
+      RunTrace.Write("catalog", $"{url}: fresh in the cache");
+      return cached;
+    }
+
+    CatalogResponse response;
+    try {
+      response = await _fetch(
+          url, cached is null ? null : meta?.ETag, cached is null ? null : meta?.LastModified,
+          cancellationToken);
+    }
+    catch (Exception ex) when (cached is not null && (ex is not OperationCanceledException
+        || !cancellationToken.IsCancellationRequested)) {
+      RunTrace.Write("catalog", $"{url}: using the cache, as the request failed: {ex.Message}");
+      return cached;
+    }
+
+    if (response.Status == 304 && cached is not null) {
+      RunTrace.Write("catalog", $"{url}: unchanged");
+      await Store(url, null, meta! with { Fetched = _now() });
+      return cached;
+    }
+
+    if (response.Status is >= 200 and < 300 && response.Body is not null) {
+      byte[] body = Encoding.UTF8.GetBytes(response.Body);
+      await Store(url, body, new Meta(
+          _now(), Convert.ToHexStringLower(SHA256.HashData(body)), response.ETag,
+          response.LastModified));
+      return response.Body;
+    }
+
+    if (cached is not null) {
+      RunTrace.Write("catalog", $"{url}: using the cache, as the server answered {response.Status}");
+      return cached;
+    }
+
+    throw new HttpRequestException($"The server answered with the status {response.Status}.");
+  }
+
+  /// The entry of a URL in the cache and its meta entry, each null when it is missing or cannot
+  /// be read; the meta entry only when it describes the entry.
+  private async Task<(string? Body, Meta? Meta)> Cached(string url) {
+    try {
+      if (await _cache!.TryGetFile(Services.CacheKeys.Http(url)) is not { } file) {
+        return (null, null);
+      }
+
+      byte[] body = await file.FileSystem.File.ReadAllBytesAsync(file.FullName);
+      string text = Encoding.UTF8.GetString(body);
+      if (await _cache.TryGetFile(Services.CacheKeys.HttpMeta(url)) is not { } metaFile) {
+        return (text, null);
+      }
+
+      using JsonDocument document =
+          JsonDocument.Parse(await metaFile.FileSystem.File.ReadAllBytesAsync(metaFile.FullName));
+      JsonElement root = document.RootElement;
+      string? sha = String(root, "sha256");
+      Meta? meta = sha == Convert.ToHexStringLower(SHA256.HashData(body))
+          && DateTimeOffset.TryParse(
+              String(root, "fetched"), CultureInfo.InvariantCulture,
+              DateTimeStyles.AssumeUniversal, out DateTimeOffset fetched)
+          ? new Meta(fetched, sha, String(root, "etag"), String(root, "last_modified"))
+          : null;
+      return (text, meta);
+    }
+    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException
+        or DecoderFallbackException) {
+      RunTrace.Write("catalog", $"{url}: the cache cannot be read: {ex.Message}");
+      return (null, null);
+    }
+  }
+
+  /// Writes the entry of a URL, when body is given, and then its meta entry. A cache that cannot
+  /// be written is no failure: the file is read all the same.
+  private async Task Store(string url, byte[]? body, Meta meta) {
+    try {
+      if (body is not null) {
+        await _cache!.PutFile(Services.CacheKeys.Http(url), body);
+      }
+
+      System.Text.Json.Nodes.JsonObject json = new() {
+        ["fetched"] = meta.Fetched.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss.fffK",
+            CultureInfo.InvariantCulture),
+        ["sha256"] = meta.Sha256,
+      };
+      if (meta.ETag is not null) {
+        json["etag"] = meta.ETag;
+      }
+
+      if (meta.LastModified is not null) {
+        json["last_modified"] = meta.LastModified;
+      }
+
+      await _cache!.PutFile(
+          Services.CacheKeys.HttpMeta(url), Encoding.UTF8.GetBytes(json.ToJsonString()));
+    }
+    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+      RunTrace.Write("catalog", $"{url}: the cache cannot be written: {ex.Message}");
+    }
+  }
+
+  /// A GET of a URL with the validators given, which takes 304 as an answer.
+  private static async Task<CatalogResponse> Fetch(
+      string url, string? etag, string? lastModified, CancellationToken cancellationToken) {
+    IFlurlRequest request = url.WithTimeout(_timeout).AllowHttpStatus(304);
+    if (etag is not null) {
+      request = request.WithHeader("If-None-Match", etag);
+    }
+
+    if (lastModified is not null) {
+      request = request.WithHeader("If-Modified-Since", lastModified);
+    }
+
+    using IFlurlResponse response = await request.GetAsync(cancellationToken: cancellationToken);
+    string? Header(string name) =>
+        response.Headers.TryGetFirst(name, out string? value) ? value : null;
+
+    return response.StatusCode == 304
+        ? new CatalogResponse(304, null, Header("ETag"), Header("Last-Modified"))
+        : new CatalogResponse(
+            response.StatusCode, await response.GetStringAsync(), Header("ETag"),
+            Header("Last-Modified"));
+  }
 
   private static string? String(JsonElement element, string name) =>
       element.ValueKind == JsonValueKind.Object

@@ -56,7 +56,10 @@ public static class LipApp {
       Terminal = terminal,
       CreateClient = (interaction, hookOutput, workspace) =>
           LipClient.Create(fileSystem, interaction, hookOutput, workspace),
-      Catalog = new ModCatalogClient(),
+      // The catalogue is kept in the cache, and revalidated after ten minutes
+      // (protocol/lip-tui.md, "Catalogue").
+      Catalog = new ModCatalogClient(
+          cache: new Lip.Core.Services.CacheService(fileSystem, new SilentUserInteraction())),
       Version = DaemonProcess.Version,
       WorkingDirectory = workingDirectory,
       Link = link,
