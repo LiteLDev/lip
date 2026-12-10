@@ -328,7 +328,7 @@ public class McmodServiceRunTests : IDisposable {
     Assert.Contains("setting up the same versions here does not bring the file back", ex.Message);
     Assert.Contains(
         _linux
-            ? "'lip setup --game 1.0.0 --build linux --no-loader' in an empty folder"
+            ? "'lip setup --game 1.0.0 --build linux' in an empty folder"
             : "'lip setup --game 1.0.0 --loader levilamina@1.0.0' in an empty folder",
         ex.Message);
   }
