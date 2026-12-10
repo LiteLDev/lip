@@ -169,6 +169,7 @@ public partial class McmodInstaller(
     }
 
     return new PackagePlan(name, root, OwnedFiles(plan), steps, paths) {
+      Hooks = entry.Hooks,
       Packs = packs,
       Worlds = worlds,
       OverridableOwners = context.OverridableOwners ?? new HashSet<string>(),
@@ -315,6 +316,7 @@ public partial class McmodInstaller(
     RunTrace.Write("install", $"{package.Identity}: {files.Count} files and"
         + $" {steps.OfType<DeleteDirectoryStep>().Count()} directories to delete");
     return new PackagePlan(package.Identity, root, [], steps, paths) {
+      Hooks = entry.Hooks,
       // The packs to deactivate (protocol/lip-workspace.md, "Bedrock content").
       Packs = entry.Assets.Any(a => a.Type is AssetType.Mcpack or AssetType.Mcaddon)
           ? BedrockContent.OwnedPacks(package.Files.Select(NormalizeRelative), paths)

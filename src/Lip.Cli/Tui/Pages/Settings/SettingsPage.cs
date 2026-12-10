@@ -38,6 +38,9 @@ public sealed class SettingsPage : Page {
 
   // The value of github_proxy: null when it has none, "" for a direct connection.
   private string? _proxy;
+  // The automatic proxy, which lip uses when github_proxy has no value, or null when lip then
+  // reaches GitHub directly (protocol/config.toml.md, "Region").
+  private string? _automaticProxy;
   private bool _proxyLoaded;
   private string? _proxyError;
 
@@ -207,7 +210,8 @@ public sealed class SettingsPage : Page {
         }
 
         return _proxy switch {
-          null => new StyledLine(SettingsText.NotSet, Theme.Muted),
+          null => new StyledLine(SettingsText.Automatic, Theme.Muted).Add(
+              " · " + (_automaticProxy ?? SettingsText.Direct), Theme.Muted),
           "" => new StyledLine(SettingsText.Direct),
           _ => new StyledLine(_proxy),
         };
@@ -288,6 +292,11 @@ public sealed class SettingsPage : Page {
       return lines;
     }
 
+    if (row == Row.Proxy) {
+      lines.AddRange(TextWidth.Wrap(SettingsText.GithubProxyRegionDetail, width)
+          .Select(line => new StyledLine(line, Theme.Muted)));
+    }
+
     if (row == Row.Daemon && _daemonLoaded && _daemon is { } daemon) {
       // The servers of this process are those of the daemon only when the daemon carries out
       // the interface.
@@ -319,7 +328,7 @@ public sealed class SettingsPage : Page {
             SettingsText.GithubProxy,
             new MenuItem(SettingsText.SetProxy, () => PromptProxy(_proxy ?? "")),
             new MenuItem(CommonText.ConnectDirectly, () => SaveProxy(""), !known || _proxy != ""),
-            new MenuItem(SettingsText.Reset, () => SaveProxy(null), !known || _proxy is not null));
+            new MenuItem(SettingsText.UseAutomatic, () => SaveProxy(null), !known || _proxy is not null));
         return true;
       case Row.Restart:
         ToggleRestart();
@@ -362,10 +371,12 @@ public sealed class SettingsPage : Page {
     LipClient client = Context.Client;
     int read = ++_reads;
     Context.Background(
-        () => client.ConfigGet(ConfigService.GithubProxyKey),
+        async () => (await client.ConfigGet(ConfigService.GithubProxyKey),
+            client.AutomaticGithubProxy()),
         value => {
           if (read == _reads) {
-            (_proxy, _proxyLoaded, _proxyError) = (value, true, null);
+            (_proxy, _automaticProxy, _proxyLoaded, _proxyError) =
+                (value.Item1, value.Item2, true, null);
           }
         },
         ex => {

@@ -13,3 +13,6 @@ anyOf = [{ const = "" }, { format = "uri" }]
 
 [properties.language]
 enum = ["en", "zh-Hans", "zh-Hant"]
+
+[properties.run_hooks]
+type = "boolean"

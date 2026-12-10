@@ -36,12 +36,12 @@ public sealed class SettingsPageTests {
     using TuiHarness tui = TuiHarness.Start();
 
     await tui.GoTo(PageId.Settings);
-    await tui.WaitFor(SettingsText.NotSet);
+    await tui.WaitFor(SettingsText.Automatic);
     await tui.WaitFor(SettingsText.NotRunning);
     await tui.WaitFor($"[ ] {SettingsText.Off}");
 
     Assert.Matches($@"{SettingsText.Language}\s+{SettingsText.FollowSystem}", tui.Screen);
-    Assert.Matches($@"{SettingsText.GithubProxy}\s+{SettingsText.NotSet}", tui.Screen);
+    Assert.Matches($@"{SettingsText.GithubProxy}\s+{SettingsText.Automatic}", tui.Screen);
     Assert.Matches($@"{SettingsText.CheckUpdates}\s+1\.2\.3", tui.Screen);
     Assert.Matches($@"{SettingsText.About}\s+lip 1\.2\.3", tui.Screen);
     Assert.Contains(SettingsText.ClearCache, tui.Screen);
@@ -127,13 +127,13 @@ public sealed class SettingsPageTests {
   public async Task Proxy_ThatReachesGithub_IsSaved() {
     using TuiHarness tui = TuiHarness.Start(new TuiHarnessOptions { GithubProbe = _probe });
     await tui.GoTo(PageId.Settings);
-    await tui.WaitFor(SettingsText.NotSet);
+    await tui.WaitFor(SettingsText.Automatic);
 
     tui.Press(ConsoleKey.DownArrow);
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor(SettingsText.SetProxy);
     Assert.Contains(CommonText.ConnectDirectly, tui.Screen);
-    Assert.Contains(SettingsText.Reset, tui.Screen);
+    Assert.Contains(SettingsText.UseAutomatic, tui.Screen);
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor(SettingsText.ProxyUrl);
     Assert.Contains(SettingsText.ProxyPlaceholder, tui.Screen);
@@ -154,7 +154,7 @@ public sealed class SettingsPageTests {
   public async Task Proxy_ThatFails_IsEnteredAgain_SavedAnyway_OrDropped() {
     using TuiHarness tui = TuiHarness.Start(new TuiHarnessOptions { GithubProbe = _probe });
     await tui.GoTo(PageId.Settings);
-    await tui.WaitFor(SettingsText.NotSet);
+    await tui.WaitFor(SettingsText.Automatic);
     tui.Press(ConsoleKey.DownArrow);
 
     tui.Press(ConsoleKey.Enter);
@@ -181,7 +181,7 @@ public sealed class SettingsPageTests {
     await tui.WaitUntilGone(SettingsText.ProxyFailed);
     await tui.Settle();
     Assert.Null(await tui.Config.Get(ConfigService.GithubProxyKey));
-    Assert.Contains(SettingsText.NotSet, tui.Screen);
+    Assert.Contains(SettingsText.Automatic, tui.Screen);
 
     // Save anyway.
     tui.Press(ConsoleKey.Enter);
@@ -201,7 +201,7 @@ public sealed class SettingsPageTests {
   public async Task Proxy_ConnectDirectly_SetsTheEmptyValue_AndResetRemovesIt() {
     using TuiHarness tui = TuiHarness.Start(new TuiHarnessOptions { GithubProbe = _probe });
     await tui.GoTo(PageId.Settings);
-    await tui.WaitFor(SettingsText.NotSet);
+    await tui.WaitFor(SettingsText.Automatic);
     tui.Press(ConsoleKey.DownArrow);
 
     tui.Press(ConsoleKey.Enter);
@@ -210,15 +210,15 @@ public sealed class SettingsPageTests {
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor(CommonText.Saved);
     await Configured(tui, ConfigService.GithubProxyKey, "");
-    await tui.WaitFor(screen => !screen.Contains(SettingsText.NotSet));
+    await tui.WaitFor(screen => !screen.Contains(SettingsText.Automatic));
     Assert.Matches($@"{SettingsText.GithubProxy}\s+{SettingsText.Direct}", tui.Screen);
 
     // Connect directly is what is configured, so ↓ from Set proxy… goes on to Reset.
     tui.Press(ConsoleKey.Enter);
-    await tui.WaitFor(SettingsText.Reset);
+    await tui.WaitFor(SettingsText.UseAutomatic);
     tui.Press(ConsoleKey.DownArrow);
     tui.Press(ConsoleKey.Enter);
-    await tui.WaitFor(SettingsText.NotSet);
+    await tui.WaitFor(SettingsText.Automatic);
     await Configured(tui, ConfigService.GithubProxyKey, null);
   }
 
@@ -226,7 +226,7 @@ public sealed class SettingsPageTests {
   public async Task Proxy_WithoutACheck_IsSavedAsEntered() {
     using TuiHarness tui = TuiHarness.Start();
     await tui.GoTo(PageId.Settings);
-    await tui.WaitFor(SettingsText.NotSet);
+    await tui.WaitFor(SettingsText.Automatic);
     tui.Press(ConsoleKey.DownArrow);
 
     tui.Press(ConsoleKey.Enter);
@@ -243,7 +243,7 @@ public sealed class SettingsPageTests {
   public async Task Proxy_ThatIsNoUri_IsNotTaken() {
     using TuiHarness tui = TuiHarness.Start();
     await tui.GoTo(PageId.Settings);
-    await tui.WaitFor(SettingsText.NotSet);
+    await tui.WaitFor(SettingsText.Automatic);
     tui.Press(ConsoleKey.DownArrow);
 
     tui.Press(ConsoleKey.Enter);
@@ -258,7 +258,7 @@ public sealed class SettingsPageTests {
     tui.Press(ConsoleKey.Escape);
     await tui.WaitUntilGone(SettingsText.ProxyUrl);
     Assert.Null(await tui.Config.Get(ConfigService.GithubProxyKey));
-    Assert.Contains(SettingsText.NotSet, tui.Screen);
+    Assert.Contains(SettingsText.Automatic, tui.Screen);
   }
 
   [Fact]
@@ -268,7 +268,7 @@ public sealed class SettingsPageTests {
       GithubProbe = new GithubProbe((_, token) => answer.Task.WaitAsync(token)),
     });
     await tui.GoTo(PageId.Settings);
-    await tui.WaitFor(SettingsText.NotSet);
+    await tui.WaitFor(SettingsText.Automatic);
     tui.Press(ConsoleKey.DownArrow);
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor(SettingsText.SetProxy);
@@ -695,7 +695,7 @@ public sealed class SettingsPageTests {
           SemVersion.Parse("1.3.0"))),
     });
     await tui.GoTo(PageId.Settings);
-    await tui.WaitFor(SettingsText.NotSet);
+    await tui.WaitFor(SettingsText.Automatic);
     await tui.WaitFor(CommonText.ServerRunning);
     tui.Snapshot("settings-1-language");
     foreach (string label in (string[])[

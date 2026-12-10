@@ -389,7 +389,7 @@ Context.PlanAndRun(
 
 // lip uninstall, which is never a setup.
 Context.PlanAndRun(
-    title, run => client.Uninstall(identities, run.DryRun, run.Token, run.Session));
+    title, run => client.Uninstall(identities, run.DryRun, run.Token, run.Session, confirmed: true));
 ```
 
 ### Sessions

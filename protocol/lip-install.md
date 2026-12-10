@@ -7,7 +7,7 @@ lip-install - install packages into the workspace
 ## SYNOPSIS
 
 ```
-lip install <PACKAGES>... [--accept-eula] [--accept-rosetta-license] [-n | --dry-run] [-h | --help]
+lip install <PACKAGES>... [--accept-eula] [--accept-rosetta-license] [--no-hooks] [-y | --yes] [-n | --dry-run] [-h | --help]
 ```
 
 ## DESCRIPTION
@@ -56,6 +56,8 @@ When a package argument names the server, names the loader, or declares the game
 
 - `--accept-eula`: The user accepts the license of the game ([lip-setup(1), "The license"](lip-setup.md#the-license)), for a `lip install` carried out as a setup; otherwise it has no effect.
 - `--accept-rosetta-license`: The user accepts the license of Rosetta 2, so that preparing the system installs Rosetta 2 without asking ([lip-workspace(7), "System dependencies"](lip-workspace.md#system-dependencies)).
+- `--no-hooks`: The operation runs no hook command ([lip-workspace(7), "Confirming hook commands"](lip-workspace.md#confirming-hook-commands)).
+- `-y`, `--yes`: `lip` does not ask whether to run hook commands that need a confirmation, and runs them ([lip-workspace(7), "Confirming hook commands"](lip-workspace.md#confirming-hook-commands)). It answers no other question.
 - `-n`, `--dry-run`: A dry run ([lip(1), "Dry run"](lip.md#dry-run)). The messages name the packages that the operation would install, uninstall or mark explicitly installed.
 
 ## SEE ALSO

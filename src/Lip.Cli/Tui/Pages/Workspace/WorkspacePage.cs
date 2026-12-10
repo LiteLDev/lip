@@ -365,7 +365,8 @@ public sealed class WorkspacePage : Page {
 
   #region GitHub reachability
 
-  /// Starts the check, once, unless github_proxy is configured; the interface goes on
+  /// Starts the check, once, unless github_proxy is configured or lip uses the automatic proxy
+  /// (protocol/lip-tui.md, "GitHub reachability"); the interface goes on
   /// meanwhile. The check belongs to the start of the interface and not to a workspace, so
   /// another workspace being selected does not drop its result.
   private void CheckGithub() {
@@ -375,7 +376,10 @@ public sealed class WorkspacePage : Page {
 
     LipClient client = Context.Client;
     Context.Background(
-        async () => await client.GithubProxy() is null ? await probe.Check(null) : null,
+        // In mainland China, lip uses the automatic proxy, and does not check.
+        async () => await client.GithubProxy() is null && client.AutomaticGithubProxy() is null
+            ? await probe.Check(null)
+            : null,
         failure => {
           if (failure is not null) {
             _githubFailure = failure;

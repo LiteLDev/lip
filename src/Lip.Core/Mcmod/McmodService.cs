@@ -16,12 +16,17 @@ namespace Lip.Core.Mcmod;
 /// interface, protocol/lip-tui.md), so a setup does not ask whether to uninstall the packages it
 /// leaves out. AcceptRosettaLicense: the user accepts the license of Rosetta 2, so that preparing
 /// the system installs it without asking (protocol/lip-workspace.md, "System dependencies").
+/// NoHooks: the operation runs no hook command, by --no-hooks or run_hooks = false; AssumeYes:
+/// -y, so that lip runs the hook commands that need a confirmation without asking
+/// (protocol/lip-workspace.md, "Confirming hook commands").
 public record OperationOptions(
     bool DryRun = false,
     CancellationToken CancellationToken = default,
     bool AcceptEula = false,
     bool Confirmed = false,
-    bool AcceptRosettaLicense = false);
+    bool AcceptRosettaLicense = false,
+    bool NoHooks = false,
+    bool AssumeYes = false);
 
 /// What a workspace operation changed, or, as a dry run, would change. Changes: whether it is
 /// anything at all: a package installed or uninstalled, with the directories and the files
@@ -1514,6 +1519,10 @@ public partial class McmodService(
       await prefetching.CancelAsync();
     }
 
+    // Which hook commands run (protocol/lip-workspace.md, "Confirming hook commands"): the plans
+    // of the packages whose hooks do not run lose their steps that run them.
+    Dictionary<string, string> confirmedHooks =
+        await ConfirmHooks(workspace, options, plans, installs);
     bool hooksRun = plans.Any(p => p.Plan.RunsHooks);
     bool changesWorkspace = plans.Any(p => p.Plan.MayChange(hooksRun));
     if (changesWorkspace) {
@@ -1524,6 +1533,13 @@ public partial class McmodService(
     }
 
     LockFile final = LockWith(workspace, await changeSet.Finish(remaining));
+    final = final with {
+      Packages = [
+        .. final.Packages.Select(p => confirmedHooks.TryGetValue(Fold(p.Identity), out string? hash)
+            ? p with { HooksConfirmed = hash }
+            : p),
+      ],
+    };
     // Without a change to a package, the state file is all that the operation writes.
     OperationResult result = plans.Count > 0
         ? OperationResult.Changed
@@ -1665,6 +1681,101 @@ public partial class McmodService(
   }
 
   private static string Files(int count) => count == 1 ? "1 file" : $"{count} files";
+
+  /// Decides which hook commands the operation runs (protocol/lip-workspace.md, "Confirming hook
+  /// commands"), asking the user about those of the packages that need a confirmation; the plans
+  /// whose hook commands do not run are replaced, in plans and in installs, by plans without
+  /// them. Returns, by folded identity, the hooks hash that the new state file records as
+  /// confirmed for each package installed.
+  private async Task<Dictionary<string, string>> ConfirmHooks(
+      Workspace workspace,
+      OperationOptions options,
+      List<(string Message, PackagePlan Plan)> plans,
+      HashSet<PackagePlan> installs) {
+    Dictionary<string, string?> recorded = new(StringComparer.Ordinal);
+    foreach (LockedPackage package in workspace.Lock.Packages) {
+      recorded[Fold(package.Identity)] = package.HooksConfirmed;
+    }
+
+    bool Recorded(PackagePlan plan) =>
+        recorded.GetValueOrDefault(Fold(plan.Name)) == HooksHash.Of(plan.Hooks);
+
+    // An install asks about every hook command of the package, an uninstall about those it runs.
+    List<int> needing = [.. Enumerable.Range(0, plans.Count).Where(i => {
+      PackagePlan plan = plans[i].Plan;
+      bool runs = installs.Contains(plan) ? HooksHash.HasCommands(plan.Hooks) : plan.RunsHooks;
+      return runs && !Recorded(plan);
+    })];
+    HashSet<int> skipped = [];
+    if (options.NoHooks) {
+      if (plans.Any(p => p.Plan.RunsHooks)) {
+        await _ui.PrintInfo((options.DryRun ? "Dry run: would run" : "Running")
+            + " no hook command (--no-hooks, or run_hooks is false).");
+      }
+
+      skipped.UnionWith(Enumerable.Range(0, plans.Count));
+    } else if (needing.Count > 0) {
+      string list = string.Join("\n", needing.Select(i => DescribeHooks(plans[i].Plan)));
+      if (options.DryRun) {
+        await _ui.PrintInfo(
+            "Dry run: would ask whether to run the hook commands of these packages, unless you"
+            + $" give --yes or --no-hooks:\n{list}");
+      } else {
+        await _ui.PrintInfo($"These packages have hook commands that you have not let run:\n{list}");
+        bool yes = true;
+        if (!options.AssumeYes && !options.Confirmed) {
+          try {
+            // A user interaction that returns no answer cannot ask.
+            string? answer = await _ui.Ask("yes to run these hook commands");
+            yes = answer is null || GameSetup.IsYes(answer);
+          }
+          catch (CannotAskException) {
+            // Without a terminal, lip follows run_hooks, which is true here.
+            RunTrace.Write("workspace", "cannot ask about the hook commands; running them");
+          }
+        }
+
+        if (!yes) {
+          await _ui.PrintWarning("lip does not run the hook commands of these packages.");
+          skipped.UnionWith(needing);
+        }
+      }
+    }
+
+    Dictionary<string, string> confirmed = new(StringComparer.Ordinal);
+    for (int i = 0; i < plans.Count; i++) {
+      PackagePlan plan = plans[i].Plan;
+      bool install = installs.Contains(plan);
+      if (install && HooksHash.HasCommands(plan.Hooks)
+          && (Recorded(plan) || (!skipped.Contains(i) && !options.DryRun))) {
+        confirmed[Fold(plan.Name)] = HooksHash.Of(plan.Hooks);
+      }
+
+      if (skipped.Contains(i) && plan.RunsHooks) {
+        PackagePlan without = plan with { Steps = [.. plan.Steps.Where(s => s is not ScriptStep)] };
+        plans[i] = (plans[i].Message, without);
+        if (install) {
+          installs.Remove(plan);
+          installs.Add(without);
+        }
+      }
+    }
+
+    return confirmed;
+  }
+
+  /// A package and its hook commands, for the question whether to run them.
+  private static string DescribeHooks(PackagePlan plan) {
+    List<string> lines = [$"  {plan.Name}:"];
+    foreach ((string stage, IReadOnlyList<string> commands) in new[] {
+      ("pre_install", plan.Hooks.PreInstall), ("post_install", plan.Hooks.PostInstall),
+      ("pre_uninstall", plan.Hooks.PreUninstall), ("post_uninstall", plan.Hooks.PostUninstall),
+    }) {
+      lines.AddRange(commands.Select(c => $"    {stage}: {c}"));
+    }
+
+    return string.Join("\n", lines);
+  }
 
   /// A candidate to install, with the source the state file records for it: for a content
   /// package, the file below .lip/local that holds its archive, whose bytes are added to archives

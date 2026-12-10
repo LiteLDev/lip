@@ -726,7 +726,7 @@ public sealed class ModsPage : Page {
     LipClient client = Context.Client;
     Context.PlanAndRun(
         ModsText.UpdateAll,
-        run => Newest(client.UpdateMods(run.DryRun, run.Token, run.Session)),
+        run => Newest(client.UpdateMods(run.DryRun, run.Token, run.Session, confirmed: true)),
         _list.Checked.Clear);
   }
 
@@ -739,7 +739,7 @@ public sealed class ModsPage : Page {
         title,
         run => {
           Task<OperationResult> update =
-              client.Update(arguments, run.DryRun, run.Token, run.Session);
+              client.Update(arguments, run.DryRun, run.Token, run.Session, confirmed: true);
           return newest ? Newest(update) : update;
         },
         _list.Checked.Clear);
@@ -760,7 +760,7 @@ public sealed class ModsPage : Page {
   private void Uninstall(IReadOnlyList<string> identities, string title) {
     LipClient client = Context.Client;
     Context.PlanAndRun(
-        title, run => client.Uninstall(identities, run.DryRun, run.Token, run.Session),
+        title, run => client.Uninstall(identities, run.DryRun, run.Token, run.Session, confirmed: true),
         _list.Checked.Clear);
   }
 

@@ -58,9 +58,9 @@ When the user has made these choices, `lip` carries out `lip setup --game G --bu
 
 ### GitHub reachability
 
-When the interface starts and `github_proxy` is not configured ([config.toml(5), "User configuration"](config.toml.md#user-configuration)), `lip` checks whether it reaches GitHub, while the interface goes on. Reading the configuration for this writes no file, as in a dry run ([lip(1), "Dry run"](lip.md#dry-run)).
+When the interface starts, `github_proxy` is not configured ([config.toml(5), "User configuration"](config.toml.md#user-configuration)), and the user is not in mainland China ([config.toml(5), "Region"](config.toml.md#region)), so that `lip` sends the GitHub requests directly, `lip` checks whether it reaches GitHub, while the interface goes on. When the user is in mainland China, `lip` uses the automatic proxy and makes no check. Reading the configuration for this writes no file, as in a dry run ([lip(1), "Dry run"](lip.md#dry-run)).
 
-The **reachability check** is an HTTPS GET of `https://github.com/LiteLDev/lip.git/info/refs?service=git-upload-pack`, sent directly, following redirects. It succeeds when the headers of a response whose status is 2xx arrive within 10 seconds of the start of the request; otherwise it fails. `lip` writes nothing that it reads from the response to a file. The check is made at most once per start of the interface, and only when `github_proxy` is not configured.
+The **reachability check** is an HTTPS GET of `https://github.com/LiteLDev/lip.git/info/refs?service=git-upload-pack`, sent directly, following redirects. It succeeds when the headers of a response whose status is 2xx arrive within 10 seconds of the start of the request; otherwise it fails. `lip` writes nothing that it reads from the response to a file. The check is made at most once per start of the interface, and only in the case above.
 
 When the check fails, the interface asks the user how `lip` reaches GitHub, offering:
 
@@ -69,6 +69,8 @@ When the check fails, the interface asks the user how `lip` reaches GitHub, offe
 - **later**: `lip` changes nothing, and asks again the next time the interface starts and the check fails.
 
 The interface asks once no other question is open in it; the question changes nothing until the user answers it.
+
+The interface shows the value of `github_proxy`, and, when it is not configured, whether `lip` uses the automatic proxy. The user may set it to a URI, to the empty string, or remove it, so that `lip` decides again by the region, as `lip config set` and `lip config delete` do.
 
 ### Commands
 

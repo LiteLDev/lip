@@ -32,14 +32,26 @@ The **value** of a configuration key is the value the file gives it; when the fi
 | `format` | required | `4`. |
 | `github_proxy` | optional | A string: a URI, or empty. |
 | `language` | optional | `"en"`, `"zh-Hans"` or `"zh-Hant"`. |
+| `run_hooks` | optional | A boolean. |
 
-The configuration keys of the user scope are `github_proxy` and `language`, both without a default.
+The configuration keys of the user scope are `github_proxy` and `language`, both without a default, and `run_hooks`, default `true`.
 
 `github_proxy` says how `lip` sends **GitHub requests**: its HTTPS requests whose URL has the host `github.com`, or a host ending with `.github.com` or `.githubusercontent.com` (git repositories, downloads and the other requests to GitHub that this protocol names):
 
 - A URI: a GitHub request for the URL U is sent to the URL that is the URI, followed by `/` unless it ends with `/`, followed by U; a request that fails through it is sent to U directly. A URI that ends with `/github.com` or `/https://github.com`, optionally followed by `/`, is read without that ending.
 - Empty: `lip` sends them directly.
-- No value: `lip` sends them directly. `github_proxy` is then **not configured**; with any value, it is configured.
+- No value: `github_proxy` is then **not configured**; with any value, it is configured. When the user is in mainland China ("Region"), `lip` sends them as for the URI `https://gh-proxy.org/https://github.com`, the **automatic proxy**; otherwise it sends them directly.
+
+#### Region
+
+The user is **in mainland China** when the time zone of the system, or a locale of the user, says so:
+
+- The time zone is `Asia/Shanghai`, `Asia/Chongqing`, `Asia/Chungking`, `Asia/Harbin`, `Asia/Urumqi` or `PRC`, or, on Windows, `China Standard Time`; compared ASCII case-insensitively.
+- A locale is, on Windows, the name of the display language and that of the format locale of the user, such as `zh-CN`; elsewhere, each value of the environment variables `LC_ALL`, `LC_MESSAGES` and `LANG` of the client ([lip-daemon(1)](lip-daemon.md)) that is not empty, without what follows its first `.` or `@`. Its subtags are its parts between `-` and `_`. A locale says so when one of its subtags after the first is `CN`, or when it is the single subtag `zh`; compared ASCII case-insensitively. So `zh_CN.UTF-8` and `zh` say so, and `zh-Hans`, `zh_TW` and `en_US` do not.
+
+LeviLauncher and LeviLauncher for Android decide the same way.
+
+`run_hooks` says whether the workspace operations run the hook commands of packages: with `false`, none runs, as with `--no-hooks`; with `true`, those that the user lets run ([lip-workspace(7), "Confirming hook commands"](lip-workspace.md#confirming-hook-commands)).
 
 `language` is the language of the interface ([lip-tui(1), "Language"](lip-tui.md#language)): English with `en`, Simplified Chinese with `zh-Hans`, and Traditional Chinese with `zh-Hant`.
 

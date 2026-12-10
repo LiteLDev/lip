@@ -116,7 +116,9 @@ public sealed class LipClient {
       OperationSession? session) {
     // An empty github_proxy, like an absent one, means GitHub is reached directly
     // (protocol/config.toml.md, "User configuration").
-    string? githubProxyValue = await configService.GetGithubProxy(dryRun);
+    // Not configured, it is the automatic proxy in mainland China (protocol/config.toml.md,
+    // "Region").
+    string? githubProxyValue = await configService.GetEffectiveGithubProxy(dryRun);
     Url? githubProxy = string.IsNullOrEmpty(githubProxyValue) ? null : Url.Parse(githubProxyValue);
     string described = ConfigService.DescribeProxy(githubProxyValue);
     RunTrace.Write("config", githubProxy is null
@@ -244,11 +246,14 @@ public sealed class LipClient {
       bool acceptEula = false,
       bool confirmed = false,
       OperationSession? session = null,
-      bool acceptRosettaLicense = false) {
+      bool acceptRosettaLicense = false,
+      bool noHooks = false,
+      bool assumeYes = false) {
     return await (await GetMcmodService(dryRun, session)).Install(
         [.. packages],
         new OperationOptions(
-            dryRun, cancellationToken, acceptEula, confirmed, acceptRosettaLicense));
+            dryRun, cancellationToken, acceptEula, confirmed, acceptRosettaLicense,
+            await NoHooks(noHooks), assumeYes));
   }
 
   /// lip setup (protocol/lip-setup.md). acceptEula: --accept-eula; confirmed: the user confirmed
@@ -262,11 +267,14 @@ public sealed class LipClient {
       bool acceptEula = false,
       bool confirmed = false,
       OperationSession? session = null,
-      bool acceptRosettaLicense = false) {
+      bool acceptRosettaLicense = false,
+      bool noHooks = false,
+      bool assumeYes = false) {
     return await (await GetMcmodService(dryRun, session)).Setup(
         request,
         new OperationOptions(
-            dryRun, cancellationToken, acceptEula, confirmed, acceptRosettaLicense));
+            dryRun, cancellationToken, acceptEula, confirmed, acceptRosettaLicense,
+            await NoHooks(noHooks), assumeYes));
   }
 
   /// The versions of the game that the interface offers for a server setup (protocol/lip-tui.md,
@@ -292,6 +300,15 @@ public sealed class LipClient {
   /// The value of github_proxy: a URI, "" (GitHub is reached directly), or null when it is not
   /// configured (protocol/config.toml.md, "User configuration"), read without writing a file.
   public async Task<string?> GithubProxy() => await _configService.GetGithubProxy(dryRun: true);
+
+  /// Whether an operation runs no hook command: with --no-hooks, or when run_hooks is false
+  /// (protocol/lip-workspace.md, "Confirming hook commands").
+  private async Task<bool> NoHooks(bool noHooks) =>
+      noHooks || !await _configService.GetRunHooks(dryRun: true);
+
+  /// The automatic proxy when the user is in mainland China, or null: the proxy that lip uses
+  /// when github_proxy is not configured (protocol/config.toml.md, "Region").
+  public string? AutomaticGithubProxy() => _configService.AutomaticGithubProxy();
 
   /// The value of language: en, zh-Hans or zh-Hant, or null when it has no value
   /// (protocol/config.toml.md, "User configuration"), read without writing a file.
@@ -470,7 +487,7 @@ public sealed class LipClient {
   /// repository at LIP_SELF_UPDATE_REPOSITORY when it is set, to test lip against a fake
   /// release; a Release build, which is what lip is released as, has no such hook.
   public async Task<SelfUpdateResult> SelfUpdate(Semver.SemVersion running, bool checkOnly) {
-    string? githubProxyValue = await _configService.GetGithubProxy();
+    string? githubProxyValue = await _configService.GetEffectiveGithubProxy();
     Url? githubProxy = string.IsNullOrEmpty(githubProxyValue) ? null : Url.Parse(githubProxyValue);
 #if DEBUG
     string? repository =
@@ -511,11 +528,16 @@ public sealed class LipClient {
       bool dryRun,
       CancellationToken cancellationToken = default,
       OperationSession? session = null,
-      bool acceptRosettaLicense = false) {
+      bool acceptRosettaLicense = false,
+      bool noHooks = false,
+      bool assumeYes = false,
+      bool confirmed = false) {
     return await (await GetMcmodService(dryRun, session)).Uninstall(
         [.. packages],
         new OperationOptions(
-            dryRun, cancellationToken, AcceptRosettaLicense: acceptRosettaLicense));
+            dryRun, cancellationToken, Confirmed: confirmed,
+            AcceptRosettaLicense: acceptRosettaLicense, NoHooks: await NoHooks(noHooks),
+            AssumeYes: assumeYes));
   }
 
   /// Updates the given packages to the requested (or newest) version; without packages, every
@@ -527,11 +549,16 @@ public sealed class LipClient {
       bool dryRun,
       CancellationToken cancellationToken = default,
       OperationSession? session = null,
-      bool acceptRosettaLicense = false) {
+      bool acceptRosettaLicense = false,
+      bool noHooks = false,
+      bool assumeYes = false,
+      bool confirmed = false) {
     return await (await GetMcmodService(dryRun, session)).Update(
         [.. packages],
         new OperationOptions(
-            dryRun, cancellationToken, AcceptRosettaLicense: acceptRosettaLicense));
+            dryRun, cancellationToken, Confirmed: confirmed,
+            AcceptRosettaLicense: acceptRosettaLicense, NoHooks: await NoHooks(noHooks),
+            AssumeYes: assumeYes));
   }
 
   /// Updates every mod that the user installed, each to the highest version that fits, or as
@@ -540,8 +567,10 @@ public sealed class LipClient {
   public async Task<OperationResult> UpdateMods(
       bool dryRun,
       CancellationToken cancellationToken = default,
-      OperationSession? session = null) {
+      OperationSession? session = null,
+      bool confirmed = false) {
     return await (await GetMcmodService(dryRun, session)).UpdateMods(
-        new OperationOptions(dryRun, cancellationToken));
+        new OperationOptions(
+            dryRun, cancellationToken, Confirmed: confirmed, NoHooks: await NoHooks(false)));
   }
 }

@@ -26,6 +26,10 @@ public sealed record PackagePlan(
   /// (strict transitive dependencies, protocol/lip-workspace.md, "Installing and uninstalling").
   public IReadOnlySet<string> OverridableOwners { get; init; } = new HashSet<string>();
 
+  /// The hooks of the entry of the package, whose hooks hash says whether the user confirmed
+  /// them (protocol/lip-workspace.md, "Confirming hook commands").
+  public Hooks Hooks { get; init; } = new();
+
   /// The absolute paths the plan writes or restores.
   public IEnumerable<string> WrittenPaths =>
       Steps.OfType<WriteStep>().Select(s => s.FullPath)

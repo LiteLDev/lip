@@ -11,7 +11,7 @@ namespace Lip.Core.Services;
 
 /// Reads and writes the configuration of the two scopes (protocol/config.toml.md): the user
 /// configuration, &lt;Config&gt;/config.toml (config.schema.toml), whose keys are github_proxy
-/// and language, both without a default; and the workspace configuration, .lip/config.toml in the workspace root
+/// and language, both without a default, and run_hooks, a boolean, default true; and the workspace configuration, .lip/config.toml in the workspace root
 /// (workspace-config.schema.toml), whose only key is restart, default "never". Each is a TOML file
 /// (protocol/README.md) with "format" 4 and a mapping of the keys of its scope to their values. A
 /// missing, unreadable or invalid file means every key of its scope is absent: it takes its
@@ -23,12 +23,18 @@ namespace Lip.Core.Services;
 /// liprc.json is deleted (protocol/lip-compatibility.md, "liprc.json"); a dry run reads it the same
 /// way but writes no config.toml and keeps it. Any other liprc.json is kept, and every key has its
 /// default.
+///
+/// When github_proxy is not configured, the proxy that lip uses is the automatic proxy when the
+/// user is in mainland China (protocol/config.toml.md, "Region"); inMainlandChina decides that,
+/// for tests, and MainlandChina.OfThisInvocation without it.
 public class ConfigService(
     IFileSystem fileSystem, IUserInteraction userInteraction, Func<string>? workspaceRoot = null,
-    string? configDirectory = null) {
+    string? configDirectory = null, Func<bool>? inMainlandChina = null) {
   public const string GithubProxyKey = "github_proxy";
 
   public const string LanguageKey = "language";
+
+  public const string RunHooksKey = "run_hooks";
 
   /// The values of language (protocol/config.toml.md, "User configuration").
   public static readonly IReadOnlyList<string> Languages = ["en", "zh-Hans", "zh-Hant"];
@@ -60,6 +66,11 @@ public class ConfigService(
       LanguageKey, null, value => Languages.Contains(value),
       "en, zh-Hans or zh-Hant", "\"zh-Hans\"");
 
+  private static readonly Key _runHooks = new(
+      RunHooksKey, "true", value => value is "true" or "false", "true or false", "false") {
+    Boolean = true,
+  };
+
   private static readonly Key _restart = new(
       RestartKey, RestartNever, value => value is RestartNever or RestartOnFailure,
       $"{RestartNever} or {RestartOnFailure}", $"\"{RestartOnFailure}\"");
@@ -68,6 +79,7 @@ public class ConfigService(
   // and writes it whole, and the daemon carries out the commands of several clients at once.
   private static readonly SemaphoreSlim s_changes = new(1, 1);
 
+  private readonly Func<bool>? _inMainlandChina = inMainlandChina;
   private readonly IFileSystem _fileSystem = fileSystem;
   private readonly IUserInteraction _userInteraction = userInteraction;
   private readonly Func<string> _workspaceRoot =
@@ -100,10 +112,26 @@ public class ConfigService(
     return ValueOf(_githubProxy, await Load(workspace: false, dryRun));
   }
 
+  /// The proxy that lip sends the GitHub requests through: the value of github_proxy when it is
+  /// configured, "" for none; otherwise the automatic proxy when the user is in mainland China,
+  /// and null, directly, when not.
+  public async Task<string?> GetEffectiveGithubProxy(bool dryRun = false) =>
+      await GetGithubProxy(dryRun) ?? AutomaticGithubProxy();
+
+  /// The automatic proxy when the user is in mainland China, or null (protocol/config.toml.md,
+  /// "Region"). It applies only when github_proxy is not configured.
+  public string? AutomaticGithubProxy() =>
+      (_inMainlandChina ?? MainlandChina.OfThisInvocation)() ? MainlandChina.AutomaticProxy : null;
+
   /// The value of language: one of Languages, or null when it has no value. A dry run reads a
   /// liprc.json without migrating it.
   public async Task<string?> GetLanguage(bool dryRun = false) {
     return ValueOf(_language, await Load(workspace: false, dryRun));
+  }
+
+  /// The value of run_hooks, true by default. A dry run reads a liprc.json without migrating it.
+  public async Task<bool> GetRunHooks(bool dryRun = false) {
+    return ValueOf(_runHooks, await Load(workspace: false, dryRun)) != "false";
   }
 
   /// The value of restart in the workspace configuration of the current directory.
@@ -156,10 +184,14 @@ public class ConfigService(
 
   /// A configuration key: its default, or null when it has none; whether a string is one of its
   /// values; and how to describe its values and give one in a TOML file.
+  /// A Boolean key holds a TOML boolean, which lip reads and writes as "true" or "false".
   private sealed record Key(
-      string Name, string? Default, Func<string, bool> IsValid, string Expected, string Example);
+      string Name, string? Default, Func<string, bool> IsValid, string Expected, string Example) {
+    public bool Boolean { get; init; }
+  }
 
-  private static Key[] KeysOf(bool workspace) => workspace ? [_restart] : [_githubProxy, _language];
+  private static Key[] KeysOf(bool workspace) =>
+      workspace ? [_restart] : [_githubProxy, _language, _runHooks];
 
   private static string ScopeName(bool workspace) =>
       workspace ? "the workspace configuration" : "the user configuration";
@@ -239,7 +271,13 @@ public class ConfigService(
           continue;
         }
 
-        if (value.ValueKind != JsonValueKind.String || !key.IsValid(value.GetString()!)) {
+        if (key.Boolean && value.ValueKind is JsonValueKind.True or JsonValueKind.False) {
+          values[key.Name] = value.ValueKind == JsonValueKind.True ? "true" : "false";
+          continue;
+        }
+
+        if (key.Boolean || value.ValueKind != JsonValueKind.String
+            || !key.IsValid(value.GetString()!)) {
           throw new InvalidDataException(
               $"Its field {key.Name} is not valid; it must be {key.Expected}.");
         }
@@ -337,7 +375,7 @@ public class ConfigService(
     JsonObject document = new() { [PackageFormat.FormatKey] = PackageFormat.Format };
     foreach (Key key in KeysOf(workspace)) {
       if (values.TryGetValue(key.Name, out string? value) && value != key.Default) {
-        document[key.Name] = value;
+        document[key.Name] = key.Boolean ? JsonValue.Create(value == "true") : value;
       }
     }
 
