@@ -164,7 +164,7 @@ public sealed class ServerSetupTests {
         fs.AddFile(
             Path.Join(Root, ".lip", "state.json"),
             new MockFileData(State(
-                request.Game.ToString(), request.Build == GameBuild.Linux ? "linux" : "",
+                request.Game!.ToString(), request.Build == GameBuild.Linux ? "linux" : "",
                 request.LoaderVersion?.ToString())));
       }
 
@@ -226,8 +226,8 @@ public sealed class ServerSetupTests {
 
     Assert.Equal(
         [
-          "1.21.50 Windows True 1.1.0 dryRun=True acceptEula=False",
-          "1.21.50 Windows True 1.1.0 dryRun=False acceptEula=True",
+          "1.21.50 Windows False  dryRun=True acceptEula=False",
+          "1.21.50 Windows False  dryRun=False acceptEula=True",
         ],
         Calls(setup()));
     Assert.Equal(Root, tui.WorkspaceOf(await tui.Invoke(() => tui.Context.Client)));
@@ -359,7 +359,6 @@ public sealed class ServerSetupTests {
 
     // The game 1.21.40 has the build windows only.
     await tui.WaitFor("─ Loader ─");
-    tui.Press(ConsoleKey.DownArrow, 2);
     await tui.WaitFor("A plain server, without mods.");
     tui.Press(ConsoleKey.Enter);
 
@@ -382,7 +381,7 @@ public sealed class ServerSetupTests {
     await tui.WaitFor("─ Loader ─");
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor("[ Apply ] [ Cancel ]");
-    Assert.Equal(["1.21.50 Windows True 1.1.0 dryRun=True acceptEula=False"], Calls(setup()));
+    Assert.Equal(["1.21.50 Windows False  dryRun=True acceptEula=False"], Calls(setup()));
   }
 
   [Fact]
@@ -554,7 +553,7 @@ public sealed class ServerSetupTests {
     await tui.WaitUntilGone($"[ {CommonText.Accept} ]");
     await tui.Settle();
     Assert.True(await tui.Invoke(() => tui.Context.Idle));
-    Assert.Equal(["1.21.50 Windows True 1.1.0 dryRun=True acceptEula=False"], Calls(setup()));
+    Assert.Equal(["1.21.50 Windows False  dryRun=True acceptEula=False"], Calls(setup()));
     Assert.Contains($"[ {CommonText.SetUpServer} ]", tui.Screen);
   }
 
@@ -743,11 +742,12 @@ public sealed class ServerSetupTests {
   [InlineData("1.21.50", "", null, true, true, "1.21.50 Windows False ")]
   // The Linux build, which has no loader to choose.
   [InlineData("1.21.50", "linux", null, true, false, "1.21.50 Linux False ")]
-  // A game version that has no Linux build: the build windows, which is not asked for, with
-  // the newest loader, since the Linux build could have none.
-  [InlineData("1.21.40", "linux", null, false, true, "1.21.40 Windows True 1.1.0")]
-  // A game version that the builds list does not name any more: the newest one.
-  [InlineData("1.20.0", "", "0.9.0", true, true, "1.21.50 Windows True 1.1.0")]
+  // A game version that has no Linux build: the build windows, which is not asked for, without
+  // a loader, as the workspace has none.
+  [InlineData("1.21.40", "linux", null, false, true, "1.21.40 Windows False ")]
+  // A game version that the builds list does not name any more: the newest one, without a
+  // loader, since the loader of the workspace does not fit it.
+  [InlineData("1.20.0", "", "0.9.0", true, true, "1.21.50 Windows False ")]
   public async Task ChangeVersions_OnLinux_StartsOnWhatTheWorkspaceHas(
       string game, string variant, string? loader, bool build, bool loaders, string request) {
     using TuiHarness tui = Start(
@@ -805,7 +805,7 @@ public sealed class ServerSetupTests {
     await tui.WaitFor($"[ {CommonText.Apply} ] [ {CommonText.Cancel} ]");
     tui.Snapshot("change-linux-plan");
     Assert.Contains($"─ {SetupText.SetUpBuildTitle("windows")} ─", tui.Screen);
-    Assert.Equal(["1.21.50 Windows True 1.1.0 dryRun=True acceptEula=False"], Calls(setup()));
+    Assert.Equal(["1.21.50 Windows False  dryRun=True acceptEula=False"], Calls(setup()));
   }
 
   [Fact]

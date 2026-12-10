@@ -95,6 +95,8 @@ public sealed class FlowTests {
     tui.Snapshot("flow-workspace-set-up");
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor($"─ {SetupText.Loader} ─");
+    // "No loader" is selected at first: LeviLamina 1.1.0, the newest, is two rows above.
+    tui.Press(ConsoleKey.UpArrow, 2);
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor($"[ {CommonText.Apply} ] [ {CommonText.Cancel} ]");
     tui.Press(ConsoleKey.Enter);

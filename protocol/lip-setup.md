@@ -7,12 +7,12 @@ lip-setup - choose the game and the loader of the workspace
 ## SYNOPSIS
 
 ```
-lip setup --game <VERSION> [--build <BUILD>] [--loader <LOADER> | --no-loader] [--accept-eula] [--accept-rosetta-license] [-n | --dry-run] [-h | --help]
+lip setup [--game <VERSION>] [--build <BUILD>] [--loader <LOADER> | --no-loader] [--accept-eula] [--accept-rosetta-license] [-n | --dry-run] [-h | --help]
 ```
 
 ## DESCRIPTION
 
-`lip setup` makes the server of the workspace the game `<VERSION>` of the build `<BUILD>`, with the loader `<LOADER>` or without a loader, and keeps the other packages of the workspace that work with them.
+`lip setup` makes the server of the workspace the game `<VERSION>`, or the one that "The game version" chooses, of the build `<BUILD>`, with the loader `<LOADER>` or without a loader, and keeps the other packages of the workspace that work with them.
 
 ### Terms
 
@@ -46,9 +46,19 @@ When the workspace already has the game and the loader of the setup, of the same
 
 ### The loader
 
-Without `--loader` and `--no-loader`, the loader is `levilamina` when the build is `windows`, and no loader when the build is `linux`.
+Without `--loader`, the setup has no loader, whatever the build: a workspace gets the loader only when the user asks for it, or when a package depends on it ([lip-install(1), "Setting up"](lip-install.md#setting-up)). `--no-loader` says so explicitly.
 
 `<LOADER>` is `levilamina` or `levilamina@<VERSION>`, compared ASCII case-insensitively before the `@`. `levilamina@V` gives the loader version V. `levilamina` gives the version of the first candidate of Resolve(`github.com/LiteLDev/LeviLamina`, any version, environment) that fits G. The candidates are tried from the first; the search may stop at a candidate whose dependency on the server source is satisfied by a version that the server source names lower than G and by none at least as high as G. When the search finds none, the command fails before anything changes.
+
+### The game version
+
+With `--game`, the game version G is its value. Without it:
+
+- without a loader, G is the version of the first candidate of Resolve(game request without its ref, any version, environment) ([lip-package(7), "Resolution"](lip-package.md#resolution)): the newest version of the game that is not a prerelease and has a build for B;
+- with the loader `levilamina@V`, G is the version of the first candidate of Resolve(game request without its ref, R, environment), R the range of the dependency on the server source of the first candidate of Resolve(`github.com/LiteLDev/LeviLamina@V`, any version, environment);
+- with the loader `levilamina`, G is likewise that of the first candidate of Resolve(`github.com/LiteLDev/LeviLamina`, any version, environment), whose version is then the loader version; so the setup is the newest game that the newest loader fits, as `lip install github.com/LiteLDev/LeviLamina` sets up ([lip-install(1), "Setting up"](lip-install.md#setting-up)).
+
+When that candidate of the loader source does not exist or has no dependency on the server source, or Resolve gives no candidate for G, the command fails before anything changes. When B is `linux` and the setup has a loader, the command fails before anything changes, before G is chosen.
 
 ### The license
 
@@ -64,10 +74,10 @@ When the build is `windows`, the setup prepares the system ([lip-workspace(7), "
 
 ## OPTIONS
 
-- `--game <VERSION>`: The game version G, a version ([lip-package(7), "Terms"](lip-package.md#terms)). Any other value is a usage error.
+- `--game <VERSION>`: The game version G, a version ([lip-package(7), "Terms"](lip-package.md#terms)). Any other value is a usage error. Without it, G is chosen as "The game version" defines.
 - `--build <BUILD>`: The build B, `windows` or `linux`; without it, `windows`. Any other value is a usage error.
-- `--loader <LOADER>`: The loader, as "The loader" defines. A value that is not `levilamina`, or `levilamina@` followed by a version, is a usage error.
-- `--no-loader`: The setup has no loader. Giving both `--loader` and `--no-loader` is a usage error.
+- `--loader <LOADER>`: The loader, as "The loader" defines; without it, the setup has no loader. A value that is not `levilamina`, or `levilamina@` followed by a version, is a usage error.
+- `--no-loader`: The setup has no loader, as it has without `--loader`. Giving both `--loader` and `--no-loader` is a usage error.
 - `--accept-eula`: The user accepts the license ("The license").
 - `--accept-rosetta-license`: The user accepts the license of Rosetta 2, so that preparing the system installs Rosetta 2 without asking ([lip-workspace(7), "System dependencies"](lip-workspace.md#system-dependencies)).
 - `-n`, `--dry-run`: A dry run ([lip(1), "Dry run"](lip.md#dry-run)). It asks no question. The messages name the packages that the operation would install, uninstall or mark explicitly installed, the left out packages, and whether `lip` would ask the user to accept the license.

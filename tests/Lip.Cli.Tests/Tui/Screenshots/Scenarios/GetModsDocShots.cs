@@ -377,11 +377,13 @@ public sealed class GetModsDocShots(ShotRun run) {
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor(GetModsText.Install);
     tui.Press(ConsoleKey.Enter);
-    await tui.WaitFor(GetModsText.NoServer);
+    // The mod depends on LeviLamina, so its install sets the workspace up with the game that
+    // LeviLamina needs (protocol/lip-install.md, "Setting up"): its versions are offered, and
+    // no server instead.
+    await tui.WaitFor(GetModsText.Custom);
     await shot.Capture(
         "get-mods-20-no-server",
         Note.Focus(At.Panel("LegacyScriptEngine")),
-        Note.Box(At.Button(CommonText.SetUpServer)),
         Note.Keys("Enter"));
   }
 

@@ -281,6 +281,74 @@ public class McmodServiceSetupTests {
   #region lip setup
 
   [Fact]
+  public async Task Setup_WithoutGameOrLoader_SetsUpTheNewestGameWithoutALoader() {
+    // Act: protocol/lip-setup.md, "The game version" and "The loader".
+    await _ws.Service.Setup(new SetupRequest(null, GameBuild.Windows, Loader: false), _accept);
+
+    // Assert
+    LockedPackage game = Assert.Single((await _ws.Lock()).Packages);
+    Assert.Equal($"{Bds}@1.21.0", game.Source);
+    Assert.False(_ws.Exists("bedrock_server_mod.exe"));
+  }
+
+  [Fact]
+  public async Task Setup_LinuxWithoutGame_SetsUpTheNewestLinuxGame() {
+    // Act
+    await _ws.Service.Setup(new SetupRequest(null, GameBuild.Linux, Loader: false), _accept);
+
+    // Assert
+    LockedPackage game = Assert.Single((await _ws.Lock()).Packages);
+    Assert.Equal($"{Bds}#linux@1.21.0", game.Source);
+  }
+
+  [Fact]
+  public async Task Setup_LoaderWithoutGame_SetsUpTheNewestGameTheNewestLoaderFits() {
+    // Act
+    await _ws.Service.Setup(new SetupRequest(null, GameBuild.Windows, Loader: true), _accept);
+
+    // Assert
+    Dictionary<string, LockedPackage> packages = await Packages();
+    Assert.Equal($"{Bds}@1.21.0", packages[Bds].Source);
+    Assert.Equal($"{LeviLamina}@2.0.0", packages[LeviLamina].Source);
+  }
+
+  [Fact]
+  public async Task Setup_LoaderVersionWithoutGame_SetsUpTheGameThatLoaderNeeds() {
+    // Act
+    await _ws.Service.Setup(
+        new SetupRequest(null, GameBuild.Windows, Loader: true, SemVersion.Parse("1.0.0")),
+        _accept);
+
+    // Assert
+    Dictionary<string, LockedPackage> packages = await Packages();
+    Assert.Equal("1.20.0", packages[Bds].Version);
+    Assert.Equal("1.0.0", packages[LeviLamina].Version);
+  }
+
+  [Fact]
+  public async Task Setup_LinuxWithLoaderWithoutGame_FailsWithoutChanges() {
+    // Act & Assert
+    InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(
+        () => _ws.Service.Setup(new SetupRequest(null, GameBuild.Linux, Loader: true), _accept));
+    Assert.Contains("Linux", ex.Message);
+    Assert.False(_ws.Fs.File.Exists(_ws.LockPath));
+  }
+
+  [Fact]
+  public async Task Setup_OtherGameWithoutLoader_UninstallsTheLoaderTheWorkspaceHad() {
+    // Arrange: a game with LeviLamina and no mod.
+    await _ws.Service.Setup(new SetupRequest(_new, GameBuild.Windows, Loader: true), _accept);
+
+    // Act: without a loader, as lip setup without --loader asks.
+    await _ws.Service.Setup(new SetupRequest(_old, GameBuild.Windows, Loader: false), _accept);
+
+    // Assert
+    Dictionary<string, LockedPackage> packages = await Packages();
+    Assert.Equal("1.20.0", Assert.Single(packages.Values).Version);
+    Assert.False(_ws.Exists("bedrock_server_mod.exe"));
+  }
+
+  [Fact]
   public async Task Setup_NewWorkspace_InstallsTheGameAndTheLoaderPinned() {
     // Act: the loader is the highest LeviLamina that fits the game.
     await _ws.Service.Setup(new SetupRequest(_new, GameBuild.Windows, Loader: true), _accept);

@@ -47,7 +47,10 @@ public sealed class NewServerShots(ShotRun run) {
 
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor($"─ {SetupText.Loader} ─");
-    await shot.Capture("new-server-05-loader", Note.Keys("Enter"));
+    // "No loader" is selected at first: Home goes to the newest LeviLamina.
+    tui.Press(ConsoleKey.Home);
+    await tui.WaitFor(SetupText.LoaderDetail);
+    await shot.Capture("new-server-05-loader", Note.Keys("Home", "Enter"));
 
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor($"[ {CommonText.Apply} ] [ {CommonText.Cancel} ]");
