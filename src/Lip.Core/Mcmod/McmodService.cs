@@ -113,8 +113,9 @@ public partial class McmodService(
     Workspace workspace = await OpenWorkspace(options);
     List<(string Argument, PackageRequest Request)> requests = ParseRequests(packages);
 
-    // Arguments that name the server, name the loader, or are packs (modpacks, which depend on
-    // the server source) make the install a setup (protocol/lip-install.md, "Setting up").
+    // Arguments that name the server, name the loader, or declare the game (packs, and, in a
+    // workspace without a game, packages that depend on the server source or the loader source)
+    // make the install a setup (protocol/lip-install.md, "Setting up").
     List<(string Argument, PackageRequest Request)> others = [
       .. requests.Where(r => !GameSetup.NamesServer(r.Request.Ref)
           && !GameSetup.NamesLoader(r.Request.Ref)),
@@ -127,23 +128,23 @@ public partial class McmodService(
       await SetupFromArguments(workspace, requests, []);
     }
 
-    List<(string Argument, Candidate Candidate, PackageDependency ServerDep,
-        PackageDependency? LoaderDep)> packs = [];
+    bool hasGame = GameSetup.Game(workspace.Lock) is not null;
+    List<GameDeclaration> declarations = [];
     foreach ((string argument, PackageRequest request) in others) {
       Candidate candidate = await FirstCandidate(workspace, argument, request);
-      if (GameSetup.PackDependency(candidate) is { } serverDep) {
-        packs.Add((argument, candidate, serverDep, GameSetup.LoaderDependency(candidate)));
+      if (GameSetup.Declaration(argument, candidate, hasGame) is { } declaration) {
+        declarations.Add(declaration);
       }
     }
 
-    if (directSetup || packs.Count > 0) {
-      SetupRequest setup = await SetupFromArguments(workspace, requests, packs);
+    if (directSetup || declarations.Count > 0) {
+      SetupRequest setup = await SetupFromArguments(workspace, requests, declarations);
       return await SetUp(workspace, setup, others, options);
     }
 
     (List<Candidate> candidates, Dictionary<string, Candidate> requested, List<string> unpinned) =
         await InstallRequests(workspace, requests);
-    if (GameSetup.Game(workspace.Lock) is null) {
+    if (!hasGame) {
       for (int i = 0; i < candidates.Count; i++) {
         RequireGame([requests[i].Argument], candidates[i]);
       }
@@ -357,13 +358,13 @@ public partial class McmodService(
 
     // A pack that needs another game or loader is updated by a setup (protocol/lip-update.md,
     // "Updating a pack").
-    List<(string Argument, Candidate Candidate, PackageDependency ServerDep,
-        PackageDependency? LoaderDep)> packs = [];
+    List<GameDeclaration> packs = [];
     for (int i = 0; i < candidates.Count; i++) {
       if (GameSetup.PackDependency(candidates[i]) is { } serverDep) {
         PackageDependency? loaderDep = GameSetup.LoaderDependency(candidates[i]);
         if (GameSetup.PackNeedsSetup(workspace.Lock, serverDep, loaderDep)) {
-          packs.Add((requests[i].Argument, candidates[i], serverDep, loaderDep));
+          packs.Add(new GameDeclaration(
+              requests[i].Argument, candidates[i], serverDep, loaderDep, Pack: true));
         }
       }
     }
@@ -379,7 +380,7 @@ public partial class McmodService(
     if (packs.Count == 1) {
       RunTrace.Write("workspace", $"{PackageDisplay.NameAndVersion(packs[0].Candidate)} needs"
           + " another game or loader: updating it by a setup");
-      SetupRequest setup = await SetupFromPack(workspace, packs[0], null);
+      SetupRequest setup = await SetupFromDeclarations(workspace, [packs[0]], null, null);
       // The workspace had the game, whose license the user accepted (protocol/lip-update.md,
       // "Updating a pack").
       return await SetUp(

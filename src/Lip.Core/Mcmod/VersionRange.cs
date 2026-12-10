@@ -56,3 +56,27 @@ public sealed record ExactVersionConstraint(SemVersion Version) : IVersionConstr
 
   public override string ToString() => $"={Version}";
 }
+
+/// Accepts the versions that every one of constraints accepts.
+public sealed class AllVersionConstraints : IVersionConstraint {
+  private readonly IReadOnlyList<IVersionConstraint> _constraints;
+
+  private AllVersionConstraints(IReadOnlyList<IVersionConstraint> constraints) =>
+      _constraints = constraints;
+
+  /// The constraint that accepts what all of constraints accept: null, which accepts every
+  /// version, for none, and the constraint itself for one.
+  public static IVersionConstraint? Of(IEnumerable<IVersionConstraint> constraints) {
+    List<IVersionConstraint> all = [.. constraints];
+    return all.Count switch {
+      0 => null,
+      1 => all[0],
+      _ => new AllVersionConstraints(all),
+    };
+  }
+
+  public bool IsSatisfiedBy(SemVersion version) =>
+      _constraints.All(c => c.IsSatisfiedBy(version));
+
+  public override string ToString() => string.Join(" and ", _constraints);
+}

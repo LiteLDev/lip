@@ -239,17 +239,17 @@ public sealed class LinkDialog : Dialog {
 
     AppContext context = Context;
     string package = _link.PackageArgument;
-    bool modpack = _mod?.Modpack == true;
+    bool setsUp = _mod?.DeclaresGame == true;
     Close();
     // A workspace without a game is offered a server instead, as Resources does, unless the
-    // catalogue lists the package as a modpack: lip install of a modpack sets the workspace up
-    // (protocol/lip-install.md, "Setting up").
+    // catalogue lists the package as a modpack or as depending on the server or the loader: lip
+    // install of it sets the workspace up (protocol/lip-install.md, "Setting up").
     LipClient client = context.Client;
     context.RunOperation(
         title,
         async _ => CatalogWorkspace.Of(await client.ListPackages()),
         workspace => {
-          if (workspace.Game is null && !modpack) {
+          if (workspace.Game is null && !setsUp) {
             context.Confirm(
                 title, GetModsText.NoServer, CommonText.SetUpServer,
                 () => context.Navigate(PageId.Server, PageRequest.SetUpServer));

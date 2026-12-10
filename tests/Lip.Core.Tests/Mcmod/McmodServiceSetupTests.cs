@@ -54,12 +54,16 @@ public class McmodServiceSetupTests {
     ["loader.exe"] = $"LeviLamina {version}",
   });
 
-  private void AddMod(string id, string name, string version, string loader) {
+  private void AddMod(string id, string name, string version, string loader) =>
+      AddModWithDeps(id, name, version, $$""" "{{LeviLamina}}": "{{loader}}" """);
+
+  /// A mod whose deps are the members given, as JSON.
+  private void AddModWithDeps(string id, string name, string version, string deps) {
     string url = $"https://example.com/{name}-{version}.mcmod";
     _ws.AddDownload(url, WorkspaceHarness.Mcmod(name));
     _ws.AddTag(id, version, new() {
       ["lip.toml"] = WorkspaceHarness.LipToml(id, version,
-          $$""" "deps": { "{{LeviLamina}}": "{{loader}}" }, """
+          $$""" "deps": { {{deps}} }, """
           + $$""" "assets": [ { "type": "mcmod", "urls": [ "{{url}}" ] } ]"""),
     });
   }
@@ -566,12 +570,157 @@ public class McmodServiceSetupTests {
   #region lip install and lip update
 
   [Fact]
-  public async Task Install_ModWithoutGame_FailsPointingToSetup() {
-    // Act & Assert: protocol/lip-install.md, "The game and the loader".
+  public async Task Install_ModThatNamesNoGameWithoutGame_FailsPointingToSetup() {
+    // Arrange: a mod that depends on neither the server nor the loader.
+    const string plain = "example.com/plain";
+    AddModWithDeps(plain, "Plain", "1.0.0", "");
+
+    // Act & Assert: protocol/lip-install.md, "The game and the loader". The message does not
+    // send the user to LeviLamina, which the mod does not need.
     InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(
-        () => _ws.Service.Install([Mod], _accept));
+        () => _ws.Service.Install([plain], _accept));
     Assert.Contains("lip setup", ex.Message);
+    Assert.DoesNotContain("lip install LeviLamina", ex.Message);
     Assert.False(_ws.Fs.File.Exists(_ws.LockPath));
+  }
+
+  [Fact]
+  public async Task Install_ModNeedingTheLoaderWithoutGame_SetsUpTheGameTheLoaderNeeds() {
+    // Act: Mod 1.0.0 needs LeviLamina 2.*, whose 2.0.0 needs the game 1.21.0
+    // (protocol/lip-install.md, "Setting up").
+    await _ws.Service.Install([Mod], _accept);
+
+    // Assert
+    Dictionary<string, LockedPackage> packages = await Packages();
+    Assert.Equal($"{Bds}@1.21.0", packages[Bds].Source);
+    Assert.True(packages[Bds].Explicit);
+    Assert.Equal($"{LeviLamina}@2.0.0", packages[LeviLamina].Source);
+    Assert.True(packages[LeviLamina].Explicit);
+    Assert.True(packages[Mod].Explicit);
+    Assert.Equal("1.0.0", packages[Mod].Version);
+    Assert.True(_ws.Exists("bedrock_server.exe"));
+  }
+
+  [Fact]
+  public async Task Install_OlderModNeedingAnOlderLoaderWithoutGame_SetsUpTheOlderGame() {
+    // Act: Mod 0.9.0 needs LeviLamina 1.*, whose 1.0.0 needs the game 1.20.0.
+    await _ws.Service.Install([$"{Mod}@0.9.0"], _accept);
+
+    // Assert
+    Dictionary<string, LockedPackage> packages = await Packages();
+    Assert.Equal("1.20.0", packages[Bds].Version);
+    Assert.Equal("1.0.0", packages[LeviLamina].Version);
+    Assert.Equal("0.9.0", packages[Mod].Version);
+  }
+
+  [Fact]
+  public async Task Install_PackageNeedingTheServerOnlyWithoutGame_SetsUpWithoutLoader() {
+    // Arrange: a mod for any game from 1.20.0 on, which does not need LeviLamina.
+    const string vanilla = "example.com/vanilla";
+    AddModWithDeps(vanilla, "Vanilla", "1.0.0", $$""" "{{Bds}}": ">=1.20.0" """);
+
+    // Act: the newest game that it allows, and no loader.
+    await _ws.Service.Install([vanilla], _accept);
+
+    // Assert
+    Dictionary<string, LockedPackage> packages = await Packages();
+    Assert.Equal($"{Bds}@1.21.0", packages[Bds].Source);
+    Assert.DoesNotContain(LeviLamina, packages.Keys);
+    Assert.True(packages[vanilla].Explicit);
+  }
+
+  [Fact]
+  public async Task Install_PackageNeedingTheServerAndTheLoaderWithoutGame_SearchesAPair() {
+    // Arrange: LeviLamina 2.0.0, the newest, does not fit the game 1.20.0; 1.0.0 does.
+    const string both = "example.com/both";
+    AddModWithDeps(
+        both, "Both", "1.0.0", $$""" "{{Bds}}": "1.20.0", "{{LeviLamina}}": "*" """);
+
+    // Act
+    await _ws.Service.Install([both], _accept);
+
+    // Assert
+    Dictionary<string, LockedPackage> packages = await Packages();
+    Assert.Equal("1.20.0", packages[Bds].Version);
+    Assert.Equal("1.0.0", packages[LeviLamina].Version);
+  }
+
+  [Fact]
+  public async Task Install_TwoPackagesNeedingTheServerWithoutGame_SetsUpAGameBothAllow() {
+    // Arrange
+    AddModWithDeps("example.com/a", "A", "1.0.0", $$""" "{{Bds}}": ">=1.19.0" """);
+    AddModWithDeps("example.com/b", "B", "1.0.0", $$""" "{{Bds}}": "<1.21.0" """);
+
+    // Act
+    await _ws.Service.Install(["example.com/a", "example.com/b"], _accept);
+
+    // Assert
+    Dictionary<string, LockedPackage> packages = await Packages();
+    Assert.Equal("1.20.0", packages[Bds].Version);
+    Assert.DoesNotContain(LeviLamina, packages.Keys);
+  }
+
+  [Fact]
+  public async Task Install_TwoPackagesNeedingDifferentGamesWithoutGame_FailsWithoutChanges() {
+    // Arrange
+    AddModWithDeps("example.com/a", "A", "1.0.0", $$""" "{{Bds}}": "1.21.0" """);
+    AddModWithDeps("example.com/b", "B", "1.0.0", $$""" "{{Bds}}": "1.20.0" """);
+
+    // Act & Assert
+    InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(
+        () => _ws.Service.Install(["example.com/a", "example.com/b"], _accept));
+    Assert.Contains("example.com/a", ex.Message);
+    Assert.Contains("example.com/b", ex.Message);
+    Assert.False(_ws.Fs.File.Exists(_ws.LockPath));
+    VerifyServerNotDownloaded();
+  }
+
+  [Fact]
+  public async Task Install_PackagesNeedingBothBuildsWithoutGame_FailsWithoutChanges() {
+    // Arrange
+    AddModWithDeps("example.com/a", "A", "1.0.0", $$""" "{{Bds}}#linux": "*" """);
+    AddModWithDeps("example.com/b", "B", "1.0.0", $$""" "{{Bds}}": "*" """);
+
+    // Act & Assert
+    InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(
+        () => _ws.Service.Install(["example.com/a", "example.com/b"], _accept));
+    Assert.Contains("linux", ex.Message);
+    Assert.Contains("windows", ex.Message);
+    Assert.False(_ws.Fs.File.Exists(_ws.LockPath));
+  }
+
+  [Fact]
+  public async Task Install_ServerAndModNeedingTheLoaderWithoutGame_SetsUpTheLoaderForTheGame() {
+    // Act: the game is named; the mod needs LeviLamina 1.*, which fits it.
+    await _ws.Service.Install([$"{Bds}@1.20.0", $"{Mod}@0.9.0"], _accept);
+
+    // Assert
+    Dictionary<string, LockedPackage> packages = await Packages();
+    Assert.Equal("1.20.0", packages[Bds].Version);
+    Assert.Equal("1.0.0", packages[LeviLamina].Version);
+  }
+
+  [Fact]
+  public async Task Install_LoaderAndModNeedingAnOlderLoaderWithoutGame_SetsUpTheLoaderItNeeds() {
+    // Act: LeviLamina without a version, and a mod for LeviLamina 1.*.
+    await _ws.Service.Install(["LeviLamina", $"{Mod}@0.9.0"], _accept);
+
+    // Assert
+    Dictionary<string, LockedPackage> packages = await Packages();
+    Assert.Equal("1.20.0", packages[Bds].Version);
+    Assert.Equal("1.0.0", packages[LeviLamina].Version);
+  }
+
+  [Fact]
+  public async Task Install_ModNeedingTheLoaderWithoutAcceptingTheLicense_FailsWithoutChanges() {
+    // Arrange
+    CannotAsk();
+
+    // Act & Assert
+    await Assert.ThrowsAsync<InvalidOperationException>(
+        () => _ws.Service.Install([Mod], new OperationOptions()));
+    Assert.False(_ws.Fs.File.Exists(_ws.LockPath));
+    VerifyServerNotDownloaded();
   }
 
   [Fact]
@@ -853,19 +1002,22 @@ public class McmodServiceSetupTests {
   }
 
   [Fact]
-  public async Task Install_PackageDependingOnBdsWithoutModpack_IsNoPack() {
+  public async Task Install_PackageDependingOnBdsWithoutModpack_SetsUpTheGameItNames() {
     // Arrange: depends on the server source, but has no "@modpack"
     const string mod = "example.com/server-mod";
     _ws.AddTag(mod, "1.0.0", new() {
       ["lip.toml"] = WorkspaceHarness.LipToml(
-          mod, "1.0.0", $$""" "deps": { "{{Bds}}": "1.21.0" }"""),
+          mod, "1.0.0", $$""" "deps": { "{{Bds}}": "1.20.0" }"""),
     });
 
-    // Act & Assert: no setup; without a game, lip asks for lip setup
-    InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(
-        () => _ws.Service.Install([mod], _accept));
-    Assert.Contains("lip setup", ex.Message);
-    Assert.False(_ws.Exists("bedrock_server.exe"));
+    // Act: without a game, it declares the game as a pack does, without a loader
+    await _ws.Service.Install([mod], _accept);
+
+    // Assert
+    Dictionary<string, LockedPackage> packages = await Packages();
+    Assert.Equal("1.20.0", packages[Bds].Version);
+    Assert.DoesNotContain(LeviLamina, packages.Keys);
+    Assert.True(_ws.Exists("bedrock_server.exe"));
   }
 
   [Fact]

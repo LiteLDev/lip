@@ -45,6 +45,11 @@ public sealed record CatalogMod(
   /// "modpack": true; false for a project of CurseForge.
   public bool Modpack { get; init; }
 
+  /// Whether lip install of the latest version of the mod sets up a workspace without a game
+  /// (protocol/lip-install.md, "Setting up"): it is a modpack, or depends on the server source
+  /// or the loader source, as index.json says.
+  public bool DeclaresGame => Modpack || Dependencies.Keys.Any(GameSetup.DeclaresGame);
+
   /// Whether the latest version of the mod has an entry for the side.
   public bool RunsOn(string side) => Sides.Contains(side, StringComparer.OrdinalIgnoreCase);
 }

@@ -10,7 +10,8 @@ namespace Lip.Cli.Tui.Pages.GetMods;
 /// chosen variant that fit the game and the LeviLamina of the workspace
 /// (CatalogCompatibility), newest first, and a last row that asks for what follows the @ of
 /// the package, such as a branch or a commit. In a workspace without a game, which is offered
-/// only a modpack, whose install sets the workspace up, every version of the variant is listed.
+/// only a mod whose install sets the workspace up, every version of the variant that does so is
+/// listed.
 /// The catalogue lists no version when the file of the mod could not be read.
 public sealed class VersionDialog : Dialog {
   /// A row of the list: a version, or the row that asks for one when Version is null.
@@ -64,7 +65,8 @@ public sealed class VersionDialog : Dialog {
   private bool Switchable => _variants.Count > 1;
 
   /// Whether the versions are not those that fit the game: in a workspace without a game, which
-  /// the install of the modpack sets up with the game that the version names.
+  /// the install of the mod sets up with the game that the version names, or that the loader it
+  /// names needs.
   private bool Unfiltered => _workspace.Game is null;
 
   /// The versions of a variant that fit the workspace; when Unfiltered, those that name a game
@@ -76,14 +78,13 @@ public sealed class VersionDialog : Dialog {
 
   /// Whether lip install of a variant of a version can set up a workspace without a game: the
   /// version has an entry of the variant for a server of the platform of lip that depends on
-  /// the server source, as the entry of a modpack does (protocol/lip-install.md, "Setting up").
-  /// A version whose variants the file does not list is offered.
+  /// the server source or the loader source (protocol/lip-install.md, "Setting up"). A version
+  /// whose variants the file does not list is offered.
   private static bool SetsUp(CatalogVersion version, string variant) =>
       version.Variants.Contains(variant)
       && (version.Builds.Count == 0 || version.ServerBuilds(variant).Any(
           build => (build.Platform is "" or CatalogCompatibility.Platform)
-              && build.Dependencies.Keys.Any(
-                  id => BedrockServer.IsRepository(id.Split('#')[0]))));
+              && build.Dependencies.Keys.Any(GameSetup.DeclaresGame)));
 
   /// The package argument of the mod in the chosen variant, at a version when given.
   private string Package(string? version) =>
