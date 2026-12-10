@@ -195,7 +195,8 @@ public partial class McmodService(
           throw new InvalidOperationException(
               $"Cannot install '{requests[i].Argument}': '{identity}' is already installed"
               + $" (version {installed.Version}) as the game or the loader of the server. To"
-              + " change it, run 'lip setup --game <version>' (see 'lip setup --help').");
+              + " change it, run 'lip setup --game <version>', with '--loader levilamina' for"
+              + " LeviLamina (see 'lip setup --help').");
         }
 
         throw new InvalidOperationException(
@@ -314,8 +315,8 @@ public partial class McmodService(
             || GameSetup.IsLoaderRepository(request.Ref.Target))) {
           throw new InvalidOperationException(
               $"lip update does not change the game or the loader of the server, and '{argument}'"
-              + " names one of them. To change them, run 'lip setup --game <version>' (see 'lip"
-              + " setup --help').");
+              + " names one of them. To change them, run 'lip setup --game <version>', with"
+              + " '--loader levilamina' for LeviLamina (see 'lip setup --help').");
         }
       }
     }
@@ -595,8 +596,8 @@ public partial class McmodService(
     if (GameSetup.Game(lockFile) is not { } game) {
       throw new InvalidOperationException(
           "There is no server to run: this workspace has no game. Set it up first, e.g. with"
-          + " 'lip setup --game <version>' (see 'lip setup --help'), or with 'lip install"
-          + " LeviLamina' for the newest game that LeviLamina supports.");
+          + " 'lip setup' for the newest game, or 'lip setup --loader levilamina' for the newest"
+          + " game with LeviLamina (see 'lip setup --help').");
     }
 
     GameBuild build = GameSetup.BuildOf(game);
@@ -618,9 +619,7 @@ public partial class McmodService(
       // it, so lip cannot bring the file back here: the message says what does.
       string setup = $"lip setup --game {game.Version}"
           + (build == GameBuild.Linux ? " --build linux" : "")
-          + (loaderPackage is null
-              ? " --no-loader"
-              : $" --loader levilamina@{loaderPackage.Version}");
+          + (loaderPackage is null ? "" : $" --loader levilamina@{loaderPackage.Version}");
       throw new FileNotFoundException(
           $"There is no server to run: '{server}' is not a file, though the workspace has the"
           + $" game {PackageDisplay.Name(game)} {game.Version}"

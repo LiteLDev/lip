@@ -14,9 +14,11 @@ public enum GameBuild {
 
 /// What lip setup sets up (protocol/lip-setup.md): the game version, the build, and the loader:
 /// none when Loader is false; otherwise LeviLamina of LoaderVersion, or, when that is null, of the
-/// highest version that fits the game.
+/// highest version that fits the game. Without a game version, the game is chosen as
+/// protocol/lip-setup.md, "The game version" defines: the newest game of the build without a
+/// loader, otherwise the newest game that the loader fits.
 public sealed record SetupRequest(
-    SemVersion Game, GameBuild Build, bool Loader, SemVersion? LoaderVersion = null);
+    SemVersion? Game, GameBuild Build, bool Loader, SemVersion? LoaderVersion = null);
 
 /// A version of the game that the builds list names, and whether it has a build for each build
 /// of the game (protocol/lip-tui.md, "Server setup").
@@ -193,8 +195,66 @@ public partial class McmodService {
   public async Task<OperationResult> Setup(SetupRequest request, OperationOptions options) {
     using WorkspaceMutex? mutex = await BeginOperation(options);
     Workspace workspace = await OpenWorkspace(options);
-    return await SetUp(workspace, request, [], options);
+    return await SetUp(workspace, await WithGame(workspace, request), [], options);
   }
+
+  /// The setup with its game version: that of the request, or else the one that
+  /// protocol/lip-setup.md, "The game version" chooses.
+  private async Task<SetupRequest> WithGame(Workspace workspace, SetupRequest request) {
+    if (request.Game is not null) {
+      return request;
+    }
+
+    if (request.Build == GameBuild.Linux && request.Loader) {
+      throw LinuxLoader();
+    }
+
+    if (!request.Loader) {
+      Ref gameSource = GameSource(request.Build, null);
+      Candidate game = await FirstCandidate(
+          workspace, PackageDisplay.Name(gameSource), new PackageRequest(gameSource, null));
+      return request with { Game = game.Package.Version };
+    }
+
+    Ref loaderSource = GameSetup.LoaderSource(request.LoaderVersion);
+    (SemVersion gameVersion, SemVersion loaderVersion) = await GameForLoader(
+        workspace, request.Build, PackageDisplay.Name(loaderSource), loaderSource,
+        "lip setup --game <version> --loader levilamina");
+    return request with { Game = gameVersion, LoaderVersion = loaderVersion };
+  }
+
+  /// The game for a loader without a game version: the newest game that the first candidate of
+  /// the loader source fits, with the version of that candidate (protocol/lip-setup.md, "The
+  /// game version", protocol/lip-install.md, "Setting up"). instead names what the user may run
+  /// instead when the loader names no game.
+  private async Task<(SemVersion Game, SemVersion Loader)> GameForLoader(
+      Workspace workspace, GameBuild build, string argument, Ref loaderSource, string instead) {
+    Candidate candidate = await FirstCandidate(
+        workspace, argument, new PackageRequest(loaderSource, null));
+    VersionRange range = GameSetup.GameRange(candidate)
+        ?? throw new InvalidOperationException(
+            $"{PackageDisplay.NameAndVersion(candidate)} does not name the game it needs (it has"
+            + $" no dependency on {BedrockServer.Repository}), so lip cannot tell which game to"
+            + $" set up for it. Name the game too, e.g. '{instead}'.");
+    Candidate? gameCandidate = await FirstOrDefault(workspace.Resolver.ResolveLazy(
+        GameSource(build, null), range, workspace.Environment));
+    if (gameCandidate is null) {
+      throw new InvalidOperationException(
+          $"{PackageDisplay.NameAndVersion(candidate)} needs the game {range}, which the"
+          + $" server {BedrockServer.Repository} does not have"
+          + (build == GameBuild.Linux ? " for Linux" : "") + " (yet). Name an older LeviLamina,"
+          + " e.g. 'lip setup --loader levilamina@<version>', or set up another game with 'lip"
+          + " setup --game <version> --loader levilamina'.");
+    }
+
+    return (gameCandidate.Package.Version, candidate.Package.Version);
+  }
+
+  /// LeviLamina has no Linux build (protocol/lip-setup.md, "Setting up").
+  private static InvalidOperationException LinuxLoader() => new(
+      "LeviLamina has no Linux build, so the Linux server cannot have it. Set up the Windows"
+      + " server (--build windows, which lip runs through Wine off Windows), or the Linux"
+      + " server without a loader (leave out --loader).");
 
   /// The versions of the game that the builds list names, as the interface offers them for a new
   /// server (protocol/lip-tui.md, "Server setup"): the versions that are not of one build only,
@@ -322,27 +382,10 @@ public partial class McmodService {
     }
 
     // The game is the highest version that the loader allows.
-    Candidate candidate = await FirstCandidate(
-        workspace, loaderArgument, new PackageRequest(loaderSource, null));
-    VersionRange range = GameSetup.GameRange(candidate)
-        ?? throw new InvalidOperationException(
-            $"{PackageDisplay.NameAndVersion(candidate)} does not name the game it needs (it has"
-            + $" no dependency on {BedrockServer.Repository}), so lip cannot tell which game to"
-            + $" set up for it. Name the game too, e.g. 'lip install {loaderArgument}"
-            + $" {BedrockServer.Repository}@<version>', or run 'lip setup --game <version>'.");
-    Candidate? gameCandidate = await FirstOrDefault(workspace.Resolver.ResolveLazy(
-        GameSource(build, null), range, workspace.Environment));
-    if (gameCandidate is null) {
-      throw new InvalidOperationException(
-          $"{PackageDisplay.NameAndVersion(candidate)} needs the game {range}, which the"
-          + $" server {BedrockServer.Repository} does not have"
-          + (build == GameBuild.Linux ? " for Linux" : "") + " (yet). Name an older LeviLamina,"
-          + $" e.g. 'lip install LeviLamina@<version>', or set up another game with 'lip setup"
-          + " --game <version>'.");
-    }
-
-    return new SetupRequest(
-        gameCandidate.Package.Version, build, Loader: true, candidate.Package.Version);
+    (SemVersion loaderGame, SemVersion loaderOf) = await GameForLoader(
+        workspace, build, loaderArgument, loaderSource,
+        $"lip install {loaderArgument} {BedrockServer.Repository}@<version>");
+    return new SetupRequest(loaderGame, build, Loader: true, loaderOf);
   }
 
   /// The setup derived from the arguments that declare the game, with the argument that names
@@ -419,10 +462,7 @@ public partial class McmodService {
     }
 
     if (build == GameBuild.Linux) {
-      throw new InvalidOperationException(
-          "LeviLamina has no Linux build, so the Linux server cannot have it. Set up the Windows"
-          + " server (--build windows, which lip runs through Wine off Windows), or the Linux"
-          + " server without a loader (--no-loader).");
+      throw LinuxLoader();
     }
 
     List<Candidate> matchingGames = [];
@@ -476,13 +516,13 @@ public partial class McmodService {
       OperationOptions options,
       List<string>? updated = null) {
     if (request.Build == GameBuild.Linux && request.Loader) {
-      throw new InvalidOperationException(
-          "LeviLamina has no Linux build, so the Linux server cannot have it. Set up the Windows"
-          + " server (--build windows, which lip runs through Wine off Windows), or the Linux"
-          + " server without a loader (--no-loader).");
+      throw LinuxLoader();
     }
 
-    Ref gameSource = GameSource(request.Build, request.Game);
+    Ref gameSource = GameSource(
+        request.Build,
+        request.Game
+            ?? throw new ArgumentException("The setup has no game version.", nameof(request)));
     Candidate game = await FirstCandidate(
         workspace, PackageDisplay.Name(gameSource), new PackageRequest(gameSource, null));
     Candidate? loader = request.Loader ? await FindLoader(workspace, request) : null;
@@ -590,7 +630,8 @@ public partial class McmodService {
   /// asked for, which must fit the game, or else the first one that does, searched from the
   /// highest version; the search stops at a LeviLamina for older games only.
   private async Task<Candidate> FindLoader(Workspace workspace, SetupRequest request) {
-    SemVersion game = request.Game;
+    SemVersion game = request.Game
+        ?? throw new ArgumentException("The setup has no game version.", nameof(request));
     if (request.LoaderVersion is { } version) {
       Ref source = GameSetup.LoaderSource(version);
       Candidate candidate = await FirstCandidate(
@@ -636,7 +677,7 @@ public partial class McmodService {
             : $" LeviLamina supports the games {string.Join(", ", games)}"
               + (tried.Count > 0 ? " among others" : "") + "; set up one of them, e.g. 'lip setup"
               + $" --game {games[0]}'.")
-        + " To run the game without a loader, use --no-loader.");
+        + " To run the game without a loader, leave out --loader.");
   }
 
   /// A setup without a loader holds no package of the loader source (protocol/lip-setup.md,
@@ -801,7 +842,8 @@ public partial class McmodService {
     LockedPackage? loader = GameSetup.Loader(workspace.Lock);
     string hint = $"The game of this workspace is {game.Version}"
         + (loader is null ? ", without a loader" : $", with LeviLamina {loader.Version}")
-        + $"; {command} does not change them. To change them, run 'lip setup --game <version>'.";
+        + $"; {command} does not change them. To change them, run 'lip setup --game <version>'"
+        + (loader is null ? "" : " --loader levilamina") + ".";
     return new DependencyResolutionException(
         ex.Message, ex.InnerException, ex.Reasons, [.. ex.Hints, hint]);
   }

@@ -18,7 +18,8 @@ public class SetupCommand(LipClient lipClient, IUserInteraction userInteraction)
 
   public class Settings : CommandSettings {
     [CommandOption("--game <VERSION>")]
-    [Description("The version of the game (Minecraft Bedrock Dedicated Server), e.g. 1.21.0")]
+    [Description("The version of the game (Minecraft Bedrock Dedicated Server), e.g. 1.21.0;"
+        + " without it, the newest game, or with --loader the newest game that the loader fits")]
     public string? Game { get; init; }
 
     [CommandOption("--build <BUILD>")]
@@ -27,11 +28,11 @@ public class SetupCommand(LipClient lipClient, IUserInteraction userInteraction)
 
     [CommandOption("--loader <LOADER>")]
     [Description("The loader: levilamina (the newest version for the game) or"
-        + " levilamina@<version>; the default for the build windows")]
+        + " levilamina@<version>; without it, the game is set up without a loader")]
     public string? Loader { get; init; }
 
     [CommandOption("--no-loader")]
-    [Description("Set up the game without a loader; the default for the build linux")]
+    [Description("Set up the game without a loader, as without --loader")]
     public bool NoLoader { get; init; }
 
     [CommandOption("--accept-eula")]
@@ -60,13 +61,9 @@ public class SetupCommand(LipClient lipClient, IUserInteraction userInteraction)
     /// The setup the options ask for (protocol/lip-setup.md, OPTIONS). Throws FormatException
     /// for a usage error.
     public SetupRequest Request() {
-      if (string.IsNullOrEmpty(Game)) {
-        throw new FormatException(
-            "--game <VERSION> is required: name the version of the game, e.g."
-            + " 'lip setup --game 1.21.0'.");
-      }
-
-      if (!SemVersion.TryParse(Game, SemVersionStyles.Strict, out SemVersion? game)) {
+      SemVersion? game = null;
+      if (Game is not null
+          && !SemVersion.TryParse(Game, SemVersionStyles.Strict, out game)) {
         throw new FormatException(
             $"--game '{Game}' is not a version: write it like 1.21.0, without a leading 'v'.");
       }
@@ -82,8 +79,9 @@ public class SetupCommand(LipClient lipClient, IUserInteraction userInteraction)
         throw new FormatException("--loader and --no-loader cannot be given together.");
       }
 
+      // Without --loader, no loader, whatever the build (protocol/lip-setup.md, "The loader").
       if (Loader is null) {
-        return new SetupRequest(game, build, Loader: !NoLoader && build == GameBuild.Windows);
+        return new SetupRequest(game, build, Loader: false);
       }
 
       string[] parts = Loader.Split('@', 2);

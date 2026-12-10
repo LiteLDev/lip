@@ -241,7 +241,7 @@ public sealed class WorkspacesDocShots(ShotRun run) {
     tui.Press(ConsoleKey.UpArrow, 3);
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor("LeviLamina 26.60.13");
-    tui.Press(ConsoleKey.DownArrow, 4);
+    // "No loader" is selected at first.
     await tui.WaitFor(SetupText.NoLoaderDetail);
     await shot.Capture(
         "new-server-14-no-loader",

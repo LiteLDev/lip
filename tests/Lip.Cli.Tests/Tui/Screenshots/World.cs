@@ -355,7 +355,7 @@ public sealed class SetupOfShots(TuiHarness harness, World world) : IServerSetup
 
     await ui.RunWithProgress(
         "Downloading https://www.minecraft.net/bedrockdedicatedserver/bin-win/"
-            + $"bedrock-server-{World.GameBuild(request.Game.ToString())}.zip",
+            + $"bedrock-server-{World.GameBuild(request.Game!.ToString())}.zip",
         progress => {
           progress.Report(100);
           return Task.CompletedTask;

@@ -337,19 +337,14 @@ internal sealed class ServerWizard(AppContext context, Func<bool> runsLinuxServe
         none ? SetupText.NoLoaderFits : null));
   }
 
-  /// The row of the loaders that the dialog starts on: the loader that the workspace has, or
-  /// "No loader" when it has a game of the build windows without one; otherwise the newest
-  /// loader, as for a game of the build linux, which could have none.
+  /// The row of the loaders that the dialog starts on: the loader that the workspace has, when
+  /// it is listed, and otherwise "No loader", as lip setup has none unless it is asked for one
+  /// (protocol/lip-tui.md, "Server setup").
   private static int LoaderOf(Target target, IReadOnlyList<SemVersion> loaders) {
-    if (target.Has is not { Build: GameBuild.Windows } has) {
-      return 0;
-    }
-
-    if (has.Loader is null) {
-      return loaders.Count;
-    }
-
-    return Math.Max(0, loaders.ToList().FindIndex(v => v.ToString() == has.Loader));
+    int has = target.Has?.Loader is { } loader
+        ? loaders.ToList().FindIndex(v => v.ToString() == loader)
+        : -1;
+    return has < 0 ? loaders.Count : has;
   }
 
   /// Sets the workspace up, in the session of the wizard, unless its server runs by now, which

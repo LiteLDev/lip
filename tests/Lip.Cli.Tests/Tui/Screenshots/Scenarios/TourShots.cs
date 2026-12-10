@@ -131,6 +131,7 @@ public sealed class TourShots(ShotRun run) {
     await tui.WaitFor("1.26.60");
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor($"─ {SetupText.Loader} ─");
+    tui.Press(ConsoleKey.Home);
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor($"[ {CommonText.Apply} ] [ {CommonText.Cancel} ]");
     tui.Press(ConsoleKey.Enter);
@@ -318,7 +319,7 @@ public sealed class TourShots(ShotRun run) {
 
       await harness.InteractionOf(client).RunWithProgress(
           "Downloading https://www.minecraft.net/bedrockdedicatedserver/bin-win/"
-              + $"bedrock-server-{World.GameBuild(request.Game.ToString())}.zip",
+              + $"bedrock-server-{World.GameBuild(request.Game!.ToString())}.zip",
           async progress => {
             progress.Report(37);
             await release;

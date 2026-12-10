@@ -105,8 +105,6 @@ public sealed class UsageErrorTests(LipProcess lip) : IDisposable, IClassFixture
 
   /// The values of the options of lip setup (protocol/lip-setup.md, OPTIONS).
   [Theory]
-  [InlineData("--game", "setup")]
-  [InlineData("--game", "setup", "-n")]
   [InlineData("not a version", "setup", "--game", "v1.21.0")]
   [InlineData("not a build", "setup", "--game", "1.21.0", "--build", "bsd")]
   [InlineData("not a loader", "setup", "--game", "1.21.0", "--loader", "fabric")]
