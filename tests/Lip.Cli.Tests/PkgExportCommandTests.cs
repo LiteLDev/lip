@@ -49,7 +49,7 @@ public sealed class PkgExportCommandTests(LipProcess lip) : IDisposable, IClassF
     Assert.Contains("mods/Hand/", stderr);
     using ZipArchive zip = ZipFile.OpenRead(Path.Join(_workspace, "out.zip"));
     Assert.Equal(
-        ["config/mods/Hand/config/config.json", "files/mods/Hand/Hand.dll", "lip.toml"],
+        ["config/mcmod/Hand/config/config.json", "files/mods/Hand/Hand.dll", "lip.toml"],
         zip.Entries.Select(e => e.FullName).Order(StringComparer.Ordinal));
     using StreamReader reader = new(zip.GetEntry("lip.toml")!.Open(), Encoding.UTF8);
     string toml = await reader.ReadToEndAsync(TestContext.Current.CancellationToken);

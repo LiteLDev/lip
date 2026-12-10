@@ -61,7 +61,7 @@ In this section, an installed package is a **remote package** when its source is
 | `content/mcaddon/<key>.mcaddon` | For each addon that has packs: a ZIP archive with, for each of its packs, every file below it, at `<pack id>/` followed by its path relative to it. |
 | `content/mcworld/<file name>.mcworld` | For each world: a ZIP archive with every file below it, at its path relative to it. |
 | `files/<path>` | Each bundled file `<path>`. |
-| `config/mods/<m>/<path>` | Each configuration file `mods/<m>/<path>`. |
+| `config/mcmod/<m>/<path>` | Each configuration file `mods/<m>/<path>`. |
 
 The package file, after its templates are rendered ([lip.toml(5), "Templates"](lip.toml.md#templates)), has exactly these members:
 
@@ -72,7 +72,7 @@ The package file, after its templates are rendered ([lip.toml(5), "Templates"](l
 - `variants`: `""` with one entry:
   - `side`: `"server"`; `platform`: the platform of the environment ([lip(1), "Environment"](lip.md#environment)).
   - `deps`: `"@modpack" = "*"`, and, for each pinned package, its identity ([lip-package(7), "Resolution"](lip-package.md#resolution)), with its full package id, with its version, without build metadata, as the range.
-  - `assets`, when it would not be empty: for each mod, in ordinal order of mod name, `{ type = "mcmod", src = "content/mcmod/<mod name>.mcmod" }`; for each pack, in ordinal order of pack id, `{ type = "mcpack", src = "content/mcpack/<pack id>.mcpack" }`; for each addon that has packs, in ordinal order of key, `{ type = "mcaddon", src = "content/mcaddon/<key>.mcaddon" }`; for each world, in ordinal order of file name, `{ type = "mcworld", src = "content/mcworld/<file name>.mcworld" }`; and, when there are bundled files or configuration files, `{ type = "self", place = [...] }`, whose `place` has `{ src = "files/", dest = "" }` when there are bundled files, and then `{ src = "config/mods/", dest = "mods/" }` when there are configuration files.
+  - `assets`, when it would not be empty: for each mod, in ordinal order of mod name, `{ type = "mcmod", src = "content/mcmod/<mod name>.mcmod" }`; for each pack, in ordinal order of pack id, `{ type = "mcpack", src = "content/mcpack/<pack id>.mcpack" }`; for each addon that has packs, in ordinal order of key, `{ type = "mcaddon", src = "content/mcaddon/<key>.mcaddon" }`; for each world, in ordinal order of file name, `{ type = "mcworld", src = "content/mcworld/<file name>.mcworld" }`; and, when there are bundled files or configuration files, `{ type = "self", place = [...] }`, whose `place` has `{ src = "files/", dest = "" }` when there are bundled files, and then `{ src = "config/mcmod/", dest = "mods/" }` when there are configuration files. LeviLauncher and LeviLauncher for Android write the same layout. Installing a modpack reads its files by the `place` of its package file only, so a modpack that lip before this version exported, with its configuration files below `config/mods/`, installs as before.
   - `preserve`, when there are configuration files: for each of them, in ordinal order, a glob that matches its path alone.
 
 Installing the modpack writes the configuration files of the mods it depends on over their files, as a package that depends on another overrides its files ([lip-workspace(7), "Installing and uninstalling"](lip-workspace.md#installing-and-uninstalling)), and keeps those that exist where it installs, by `preserve`.

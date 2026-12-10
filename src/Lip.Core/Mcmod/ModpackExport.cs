@@ -75,7 +75,9 @@ public static class ModpackExport {
   private const string _addonsDirectory = "content/mcaddon/";
   private const string _worldsDirectory = "content/mcworld/";
   private const string _filesDirectory = "files/";
-  private const string _configDirectory = "config/";
+  // The configuration files of the mods, at config/mcmod/<m>/<path> for mods/<m>/<path>, as
+  // LeviLauncher and LeviLauncher for Android export them (protocol/lip-pkg.md).
+  private const string _configDirectory = "config/mcmod/";
   private const string _levelDat = "level.dat";
 
   /// Plans the archive of the workspace root, whose state file is lockFile. Throws
@@ -192,7 +194,8 @@ public static class ModpackExport {
 
     files.Sort((a, b) => string.CompareOrdinal(a.Path, b.Path));
     List<ExportedFile> configFiles = [
-      .. configs.Select(f => new ExportedFile(f, _configDirectory + f)),
+      .. configs.Select(f => new ExportedFile(
+          f, _configDirectory + f[(WorkspaceLayout.ModsDirectory.Length + 1)..])),
     ];
     foreach (string path in files.Concat(configFiles).Select(f => f.Path)
         .Concat(taken.Concat(worlds).Concat(mods)
@@ -508,7 +511,7 @@ public static class ModpackExport {
 
     if (configs.Count > 0) {
       place.Add((JsonNode)new JsonObject {
-        ["src"] = _configDirectory + WorkspaceLayout.ModsDirectory + "/",
+        ["src"] = _configDirectory,
         ["dest"] = WorkspaceLayout.ModsDirectory + "/",
       });
     }
