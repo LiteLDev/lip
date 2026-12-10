@@ -139,6 +139,10 @@ public partial class McmodService(
       Candidate candidate = await FirstCandidate(workspace, argument, request);
       if (GameSetup.Declaration(argument, candidate, hasGame) is { } declaration) {
         declarations.Add(declaration);
+      } else if (!hasGame) {
+        // A package that reaches the game through its dependencies, such as a plugin of a
+        // script engine that depends on the loader, declares the game by them.
+        declarations.AddRange(await InheritedDeclarations(workspace, argument, candidate));
       }
     }
 
@@ -1102,6 +1106,63 @@ public partial class McmodService(
     }
 
     return candidates;
+  }
+
+  /// How deep InheritedDeclarations searches the dependencies.
+  private const int MaxDeclarationDepth = 8;
+
+  /// The declarations of the game that a package without a server dependency and a loader
+  /// dependency inherits from its dependencies (protocol/lip-install.md, "Setting up"): the
+  /// first candidate of each dependency on a remote repository other than the server source and
+  /// the loader source declares the game when it depends on one of them, and is searched further
+  /// otherwise. A dependency that cannot be resolved is not searched.
+  private async Task<List<GameDeclaration>> InheritedDeclarations(
+      Workspace workspace, string argument, Candidate candidate) {
+    List<GameDeclaration> found = [];
+    HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase) { candidate.Package.Identity };
+    List<Candidate> level = [candidate];
+    for (int depth = 0; depth < MaxDeclarationDepth && level.Count > 0; depth++) {
+      List<Candidate> next = [];
+      foreach (Candidate parent in level) {
+        foreach (PackageDependency dependency in parent.Package.Entry.Dependencies) {
+          if (dependency.Source.Kind != RefKind.Spec
+              || BedrockServer.IsRepository(dependency.Source.Target)
+              || GameSetup.IsLoaderRepository(dependency.Source.Target)) {
+            continue;
+          }
+
+          Candidate? child = null;
+          try {
+            await foreach (Candidate c in workspace.Resolver.ResolveLazy(
+                dependency.Source, dependency.Range, workspace.Environment)) {
+              child = c;
+              break;
+            }
+          }
+          catch (Exception ex) when (ex is not OperationCanceledException) {
+            RunTrace.Write("resolve", $"{dependency.Source} is not searched for the game: {ex}");
+          }
+
+          if (child is null || !seen.Add(child.Package.Identity)) {
+            continue;
+          }
+
+          PackageDependency? server = GameSetup.ServerDependency(child);
+          PackageDependency? loader = GameSetup.LoaderDependency(child);
+          if (server is not null || loader is not null) {
+            RunTrace.Write("workspace", $"'{argument}' declares the game by"
+                + $" {PackageDisplay.NameAndVersion(child)}");
+            found.Add(new GameDeclaration(argument, child, server, loader, Pack: false));
+          } else {
+            next.Add(child);
+          }
+        }
+      }
+
+      level = next;
+    }
+
+    return found;
   }
 
   private async Task<Candidate> FirstCandidate(

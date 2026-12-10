@@ -670,6 +670,27 @@ public class McmodServiceSetupTests {
   }
 
   [Fact]
+  public async Task Install_PluginOfAnEngineNeedingTheLoaderWithoutGame_SetsUpTheGameOfTheLoader() {
+    // Arrange: a plugin that depends on a script engine only, which depends on Mod, which
+    // depends on LeviLamina 2.* (protocol/lip-install.md, "Setting up", inherited declarations).
+    const string engine = "example.com/engine";
+    const string plugin = "example.com/plugin";
+    AddModWithDeps(engine, "Engine", "1.0.0", $$""" "{{Mod}}": "1.*" """);
+    AddModWithDeps(plugin, "Plugin", "1.0.0", $$""" "{{engine}}": "1.*" """);
+
+    // Act
+    await _ws.Service.Install([plugin], _accept);
+
+    // Assert: the game and the loader that Mod needs, with Mod and the engine as dependencies.
+    Dictionary<string, LockedPackage> packages = await Packages();
+    Assert.Equal("1.21.0", packages[Bds].Version);
+    Assert.Equal("2.0.0", packages[LeviLamina].Version);
+    Assert.True(packages[plugin].Explicit);
+    Assert.False(packages[engine].Explicit);
+    Assert.False(packages[Mod].Explicit);
+  }
+
+  [Fact]
   public async Task Install_OlderModNeedingAnOlderLoaderWithoutGame_SetsUpTheOlderGame() {
     // Act: Mod 0.9.0 needs LeviLamina 1.*, whose 1.0.0 needs the game 1.20.0.
     await _ws.Service.Install([$"{Mod}@0.9.0"], _accept);

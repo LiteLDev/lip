@@ -575,6 +575,56 @@ public class ModCatalogTests {
         CatalogCompatibility.IsCompatible(version, variant, new CatalogWorkspace(game, loader)));
   }
 
+  /// The games that the catalogue derived along every dependency rule on the game, a.b.c or
+  /// a.b.c-patch.d; the dependencies on LeviLamina still count (protocol/lip-tui.md,
+  /// "Catalogue").
+  [Theory]
+  [InlineData("1.26.60", "26.60.7", true)]
+  [InlineData("1.26.60-patch.5", "26.60.7", true)]
+  [InlineData("1.26.50", "26.60.7", false)]
+  [InlineData(null, "26.60.7", false)]
+  [InlineData("1.26.60", "26.50.2", false)]
+  public void IsCompatible_WithGames_ComparesThemWithTheGame(
+      string? game, string? loader, bool expected) {
+    // The version depends on a script engine only, and on LeviLamina, with no range of the
+    // game of its own; the catalogue says which games it reaches.
+    CatalogVersion version = Version(
+        "1.0.0", $"|server|github.com/acme/Engine 1.*,{Loader} 26.60.*") with {
+      ServerGames = ["1.26.60", "1.26.40"],
+    };
+
+    Assert.Equal(
+        expected,
+        CatalogCompatibility.IsCompatible(version, "", new CatalogWorkspace(game, loader)));
+  }
+
+  [Fact]
+  public void IsCompatible_WithGames_RulesOverTheOwnRangeOfTheGame() {
+    CatalogVersion version = Version("1.0.0", $"|server|{Game} 1.21.*") with {
+      ServerGames = ["1.26.60"],
+    };
+
+    Assert.True(CatalogCompatibility.IsCompatible(version, "", new("1.26.60", null)));
+    Assert.False(CatalogCompatibility.IsCompatible(version, "", new("1.21.0", null)));
+  }
+
+  [Fact]
+  public async Task GetDetail_ReadsTheGamesOfTheServerOfEachVersion() {
+    ModCatalogClient client = new((_, _) => Task.FromResult("""
+        {"id": "github.com/a/b", "versions": [
+          {"version": "1.1.0", "format": 4, "games": {"server": ["1.26.60"], "client": ["1.26.60"]},
+           "variants": {"": [{"side": "server", "platform": "win-x64"}]}},
+          {"version": "1.0.0", "format": 4, "games": {"client": ["1.26.50"]},
+           "variants": {"": [{"side": "server", "platform": "win-x64"}]}}]}
+        """));
+
+    CatalogDetail detail =
+        await client.GetDetail("github.com/a/b", TestContext.Current.CancellationToken);
+
+    Assert.Equal(["1.26.60"], detail.Versions[0].ServerGames);
+    Assert.Null(detail.Versions[1].ServerGames);
+  }
+
   [Fact]
   public void Versions_AreThoseOfTheVariantThatFit_InTheOrderOfTheFile() {
     CatalogDetail detail = new("github.com/acme/Alpha", null, null, "1.3.0", "", [

@@ -48,7 +48,12 @@ public sealed record CatalogMod(
   /// Whether lip install of the latest version of the mod sets up a workspace without a game
   /// (protocol/lip-install.md, "Setting up"): it is a modpack, or depends on the server source
   /// or the loader source, as index.json says.
-  public bool DeclaresGame => Modpack || Dependencies.Keys.Any(GameSetup.DeclaresGame);
+  public bool DeclaresGame =>
+      Modpack || Dependencies.Keys.Any(GameSetup.DeclaresGame) || ServerGames is { Count: > 0 };
+
+  /// The versions of the game, a.b.c, that the latest version of the mod runs on as a server,
+  /// as the catalogue derives them along its dependencies; null when index.json does not say.
+  public IReadOnlyList<string>? ServerGames { get; init; }
 
   /// Whether the latest version of the mod has an entry for the side.
   public bool RunsOn(string side) => Sides.Contains(side, StringComparer.OrdinalIgnoreCase);
@@ -75,6 +80,11 @@ public sealed record CatalogBuild(
 public sealed record CatalogVersion(
     string Version, bool Prerelease, DateTimeOffset? Released, IReadOnlyList<CatalogBuild> Builds,
     int? Format = null) {
+  /// The versions of the game, a.b.c, that the version runs on as a server, as the catalogue
+  /// derives them along its dependencies on the server source ("games": { "server": [...] });
+  /// null when the file does not say, and CatalogCompatibility then reads the dependencies.
+  public IReadOnlyList<string>? ServerGames { get; init; }
+
   /// The variants of the version that have an entry for a server, the default variant ("")
   /// first; the default variant alone when the file does not say.
   public IReadOnlyList<string> Variants => Builds.Count == 0
@@ -280,6 +290,17 @@ public sealed class ModCatalogClient(
     }
   }
 
+  /// The member server of the member games of a mod or a version, or null when it has none.
+  private static IReadOnlyList<string>? ServerGames(JsonElement element) =>
+      element.ValueKind == JsonValueKind.Object
+      && element.TryGetProperty("games", out JsonElement games)
+      && games.ValueKind == JsonValueKind.Object
+      && games.TryGetProperty("server", out JsonElement server)
+      && server.ValueKind == JsonValueKind.Array
+          ? [.. server.EnumerateArray().Where(v => v.ValueKind == JsonValueKind.String)
+              .Select(v => v.GetString()!)]
+          : null;
+
   private async Task<CatalogIndex> ReadIndex(CancellationToken cancellationToken) {
     using JsonDocument document = await Read(BaseUrl + "index.json", cancellationToken);
     List<CatalogMod> mods = [];
@@ -310,6 +331,7 @@ public sealed class ModCatalogClient(
             String(mod, "url") ?? "",
             String(mod, "license")) {
           Downloads = Count(mod, "downloads"),
+          ServerGames = ServerGames(mod),
           Modpack = (mod.TryGetProperty("modpack", out JsonElement modpack)
                   && modpack.ValueKind == JsonValueKind.True)
               || StringMap(mod, "deps").ContainsKey(VirtualDependency.Modpack),
@@ -365,7 +387,9 @@ public sealed class ModCatalogClient(
           List<CatalogBuild> builds = Builds(version);
           versions.Add(new CatalogVersion(
               name, CatalogVersion.IsPrerelease(name), Time(version, "released"),
-              format == 4 ? builds : FoldClientBuilds(builds), format));
+              format == 4 ? builds : FoldClientBuilds(builds), format) {
+            ServerGames = ServerGames(version),
+          });
         }
       }
     }
@@ -651,13 +675,22 @@ public static class CatalogCompatibility {
   /// Whether a variant of a version of a mod fits the game and the LeviLamina of a workspace.
   /// The version must have an entry of the variant for a server, and in one such entry, of
   /// the platform of lip, every range of a dependency on LeviLamina or on the game must
-  /// contain the installed version of it. So a variant that depends on neither fits any
+  /// contain the installed version of it. When the catalogue says which games the version runs
+  /// on as a server ("games"), derived along all of its dependencies, the game must be one of
+  /// them instead of being in the ranges of its own dependencies on the game. So a variant that depends on neither fits any
   /// workspace, and one that depends on LeviLamina fits no workspace without LeviLamina. A
   /// version whose variants the file does not list fits, and a range that lip cannot read
   /// rules nothing out.
   public static bool IsCompatible(
       CatalogVersion version, string variant, CatalogWorkspace workspace) {
     if (!version.Variants.Contains(variant)) {
+      return false;
+    }
+
+    // The versions of the game that the catalogue derived along every dependency, when it
+    // says them, rule on the game; the dependencies of the version itself on the server source
+    // only when it does not.
+    if (version.ServerGames is { } games && !RunsOn(games, workspace.Game)) {
       return false;
     }
 
@@ -669,8 +702,21 @@ public static class CatalogCompatibility {
         build => build.Dependencies.All(dependency => {
           string id = dependency.Key.Split('#')[0];
           return GameSetup.IsLoaderRepository(id) ? Contains(dependency.Value, workspace.Loader)
-              : !BedrockServer.IsRepository(id) || Contains(dependency.Value, workspace.Game);
+              : !BedrockServer.IsRepository(id) || version.ServerGames is not null
+                  || Contains(dependency.Value, workspace.Game);
         }));
+  }
+
+  /// Whether a game version, such as 1.21.50 or 1.21.50-patch.1, is one of games, a.b.c each;
+  /// false for no game.
+  private static bool RunsOn(IReadOnlyList<string> games, string? game) {
+    if (game is null
+        || !SemVersion.TryParse(game, SemVersionStyles.Any, out SemVersion? version)) {
+      return false;
+    }
+
+    string release = $"{version.Major}.{version.Minor}.{version.Patch}";
+    return games.Contains(release, StringComparer.Ordinal);
   }
 
   /// Whether an entry for a server of a variant of a version of the mod depends on
