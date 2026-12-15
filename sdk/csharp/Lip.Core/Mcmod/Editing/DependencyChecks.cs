@@ -5,7 +5,7 @@ using Semver;
 namespace Lip.Core.Mcmod.Editing;
 
 /// What the editor found out about a package on the network: its file of the catalogue
-/// (protocol/lip-tui.md, "Catalogue") when the catalogue lists it, otherwise the versions of
+/// (prot/lip-tui.1.scd, "Catalogue") when the catalogue lists it, otherwise the versions of
 /// its version tags, or of the server; or why it could not find out.
 public sealed record PackageLookup(
     CatalogDetail? Detail, IReadOnlyList<SemVersion> Versions, string? Error = null) {
@@ -171,7 +171,7 @@ public sealed record Prediction(
 /// its dependencies. Only the dependencies of the package are looked at, not theirs; lip install
 /// decides.
 public static class InstallPrediction {
-  /// The side and the platform that the interface installs for (protocol/lip.md,
+  /// The side and the platform that the interface installs for (prot/lip.1.scd,
   /// "Environment").
   public const string Side = "server";
 

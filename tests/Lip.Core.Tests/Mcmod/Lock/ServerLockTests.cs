@@ -3,7 +3,7 @@ using Lip.Core.Mcmod.Lock;
 
 namespace Lip.Core.Tests.Mcmod.Lock;
 
-/// The server lock (protocol/lip-workspace.md, "Server lock"), on the real file system, whose
+/// The server lock (prot/lip-workspace.7.scd, "Server lock"), on the real file system, whose
 /// sharing the lock is made of.
 public sealed class ServerLockTests : IDisposable {
   private readonly FileSystem _fs = new();

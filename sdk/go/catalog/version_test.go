@@ -48,7 +48,7 @@ func TestInRange(t *testing.T) {
 		version, expr string
 		want          bool
 	}{
-		// The range grammar of lip (protocol/lip-package.md, "Terms").
+		// The range grammar of lip (prot/lip-package.7.scd, "Terms").
 		{"1.4.2", ">=1.4.0 <1.5.0", true},
 		{"1.5.0", ">=1.4.0 <1.5.0", false},
 		{"1.5.0-rc.1", "<1.5.0", false}, // a pre-release only of a range that names one
@@ -81,7 +81,7 @@ func TestInRange(t *testing.T) {
 	}
 }
 
-// The loader list of LeviLamina's file (protocol/lip-catalog.md,
+// The loader list of LeviLamina's file (prot/lip-catalog.7.scd,
 // "Compatibility of the client"): builds in the file's order, each version
 // once, builds that are not games left out, each build as the file writes
 // it; a game has the versions of the builds equal to it.

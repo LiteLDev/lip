@@ -6,7 +6,7 @@ using Spectre.Console.Cli;
 
 namespace Lip.Cli.Commands;
 
-/// lip config get (protocol/lip-config.md): the value of a key, or with --json the value as a JSON
+/// lip config get (prot/lip-config.1.scd): the value of a key, or with --json the value as a JSON
 /// string, or null when the key has no value.
 public class ConfigGetCommand(LipClient lipClient, CommandOutput output)
     : AsyncCommand<ConfigGetCommand.Settings> {

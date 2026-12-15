@@ -7,9 +7,9 @@ using Lip.Core.Git;
 namespace Lip.Core.Infrastructure;
 
 /// Downloads the body of a successful response to an HTTPS GET of a URL, following redirects
-/// (protocol/lip-package.md, "URLs", protocol/lip-userspace.md, "Cache"). A request to GitHub is
+/// (prot/lip-package.7.scd, "URLs", prot/lip-userspace.7.scd, "Cache"). A request to GitHub is
 /// sent through github_proxy first when one is set, then directly when that fails
-/// (protocol/config.toml.md, "User configuration"), so that every download of lip honours it.
+/// (prot/config.toml.5.scd, "User configuration"), so that every download of lip honours it.
 ///
 /// validate, when given, checks what an address gave, named by the URL it was downloaded from,
 /// and throws when it is not what was asked for (e.g. a proxy's error page, or a file whose

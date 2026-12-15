@@ -17,10 +17,10 @@ import (
 )
 
 // This file ports LockStore: the
-// state file <root>/.lip/state.json (protocol/state.json.md,
+// state file <root>/.lip/state.json (prot/state.json.5.scd,
 // state.schema.json), a JSON file read and written through package doc.
 // A workspace without the state file has no installed packages, unless
-// it has a tooth_lock.json (protocol/lip-compatibility.md, "tooth_lock.json"),
+// it has a tooth_lock.json (prot/lip-compatibility.7.scd, "tooth_lock.json"),
 // which the first state file written replaces (CommitStaged).
 //
 // Writing goes through a staged file: StageWorkspace writes
@@ -486,7 +486,7 @@ func (s WorkspaceStore) StageWorkspace(root string, lf *pkgmodel.LockFile) error
 //
 // The first state file of a workspace whose state file was derived
 // from its tooth_lock.json replaces it: when no state file existed and
-// tooth_lock.json is one protocol/lip-compatibility.md, "tooth_lock.json"
+// tooth_lock.json is one prot/lip-compatibility.7.scd, "tooth_lock.json"
 // reads, tooth_lock.json is deleted (best effort) once the state file is in
 // place.
 func (s WorkspaceStore) CommitStaged(root string) error {

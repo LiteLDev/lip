@@ -13,7 +13,7 @@ namespace Lip.Core.Config;
 public sealed class ConfigSchemaException(string message, Exception? inner = null)
     : Exception(message, inner);
 
-/// The schema of a configuration file of a mod (protocol/lip-tui.md, "Schemas"): a JSON Schema
+/// The schema of a configuration file of a mod (prot/lip-tui.1.scd, "Schemas"): a JSON Schema
 /// that the value of the file is validated against, and that gives its values titles and
 /// descriptions.
 public sealed class ConfigSchema {
@@ -206,7 +206,7 @@ public sealed class ConfigSchema {
     }
 
     /// The body of an HTTPS GET of the URL, kept in the cache; the cached one when the request
-    /// fails (protocol/lip-userspace.md, "Cache").
+    /// fails (prot/lip-userspace.7.scd, "Cache").
     private byte[] Https(string url) {
       string key = CacheKeys.Http(url);
       try {

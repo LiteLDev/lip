@@ -2,7 +2,7 @@ using Spectre.Console.Cli;
 
 namespace Lip.Cli;
 
-/// An argument a command does not take is a usage error (protocol/lip.md, "Terms"): an unknown
+/// An argument a command does not take is a usage error (prot/lip.1.scd, "Terms"): an unknown
 /// option, or "--" and any argument after it, which lip does not define. Spectre.Console.Cli
 /// parses in relaxed mode and leaves unknown options in the remaining arguments; this rejects them
 /// before the command runs. "--" is rejected before parsing, by FindSeparator.
@@ -31,7 +31,7 @@ public sealed class UnexpectedArgumentsInterceptor : ICommandInterceptor {
   }
 
   /// Returns the usage error for an option of a command that takes a value and is given an empty
-  /// one as the next argument, such as 'lip setup --game ""', or null (protocol/lip.md,
+  /// one as the next argument, such as 'lip setup --game ""', or null (prot/lip.1.scd,
   /// "Arguments": a value must not be empty, and such an option has none). Spectre.Console.Cli
   /// binds the empty argument as the value, and writes the help without validating the settings
   /// when -h or --help is given too, which this usage error does not allow; so lip checks for it

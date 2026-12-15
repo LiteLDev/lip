@@ -5,7 +5,7 @@ using Moq;
 
 namespace Lip.Core.Tests.Mcmod;
 
-/// The hook commands of a package run only when the user lets them (protocol/lip-workspace.md,
+/// The hook commands of a package run only when the user lets them (prot/lip-workspace.7.scd,
 /// "Confirming hook commands").
 public class HookConfirmationTests {
   private readonly WorkspaceHarness _ws = new(withGame: true);

@@ -27,7 +27,7 @@ public sealed record FilterValue(FilterSection Section, string Key, string Label
 
 /// The filters of the Get mods page: what the mods of Resources can be filtered by, and
 /// what the user chose of it. The mods are filtered to those that have a build for a server,
-/// the only side lip manages (protocol/lip.md, "Environment").
+/// the only side lip manages (prot/lip.1.scd, "Environment").
 ///
 /// The source is one of LeviMC, the catalogue, and CurseForge, never both: the mods of each
 /// are listed apart. LeviMC is the default one. A project of CurseForge has no category and no

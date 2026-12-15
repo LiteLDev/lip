@@ -132,7 +132,7 @@ func TestValidateZip_InvalidEntry_IsRejected(t *testing.T) {
 }
 
 func TestValidateZip_OnlyProtocolForbiddenPaths_AreRejected(t *testing.T) {
-	// protocol/lip-package.md, "Terms" forbids only a leading '/', '..'
+	// prot/lip-package.7.scd, "Terms" forbids only a leading '/', '..'
 	// segments and '\'.
 	for _, name := range []string{"C:x", "./a", "a//b", ".", "a/./b", "...", "..a"} {
 		b := makeZip(t, file("lip.toml", "{}"), file(name, "x"))
@@ -324,7 +324,7 @@ func TestNewZipFileSource_DamagedCachedFile_AdvisesCacheClean(t *testing.T) {
 	}
 }
 
-// ArchiveProviderTests: local files (protocol/lip-package.md, "Local paths").
+// ArchiveProviderTests: local files (prot/lip-package.7.scd, "Local paths").
 
 func TestOpenLocalZip(t *testing.T) {
 	dir := t.TempDir()

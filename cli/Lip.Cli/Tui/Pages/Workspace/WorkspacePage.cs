@@ -13,12 +13,12 @@ using Lip.Core.Services;
 
 namespace Lip.Cli.Tui.Pages.Workspace;
 
-/// The Workspace page: the workspace list (protocol/lip-tui.md, "Workspaces"), from which the
+/// The Workspace page: the workspace list (prot/lip-tui.1.scd, "Workspaces"), from which the
 /// user selects, adds or removes a workspace, beside what is known of the workspace that has the
 /// focus: its game, loader, mods, server and the settings of its server. Where the page is
 /// narrow, only the pane that has the focus is shown. It also makes the reachability check of
 /// GitHub when the interface starts, and asks the user about it when it fails
-/// (protocol/lip-tui.md, "GitHub reachability").
+/// (prot/lip-tui.1.scd, "GitHub reachability").
 public sealed class WorkspacePage : Page {
   // The narrowest page that shows the list and the information side by side.
   private const int WideWidth = 72;
@@ -90,7 +90,7 @@ public sealed class WorkspacePage : Page {
             .. _list.PageHints,
           ];
 
-  /// Adds a workspace from a modpack that lip --open was given (protocol/lip-uri.md, "Opening a
+  /// Adds a workspace from a modpack that lip --open was given (prot/lip-uri.7.scd, "Opening a
   /// file"): the user chooses the folder only.
   public void OpenModpack(string modpack) => _list.OpenModpack(modpack);
 
@@ -366,7 +366,7 @@ public sealed class WorkspacePage : Page {
   #region GitHub reachability
 
   /// Starts the check, once, unless github_proxy is configured or lip uses the automatic proxy
-  /// (protocol/lip-tui.md, "GitHub reachability"); the interface goes on
+  /// (prot/lip-tui.1.scd, "GitHub reachability"); the interface goes on
   /// meanwhile. The check belongs to the start of the interface and not to a workspace, so
   /// another workspace being selected does not drop its result.
   private void CheckGithub() {

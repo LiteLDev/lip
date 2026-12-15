@@ -1,0 +1,300 @@
+lip-package(7)
+
+# NAME
+
+lip-package - archives, packages, sources and resolution
+
+# DESCRIPTION
+
+## Terms
+
+- *ASCII case-insensitive*: Two strings are equal ASCII case-insensitively when equal after *A*–*Z* is replaced by *a*–*z* in both.
+- *archive*: A tree of regular files and directories, each named by its path from the root; one of:
+	- *ZIP archive*: a file in the ZIP format (APPNOTE <https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT>), by content, whatever its name. Each entry must be a regular file or directory; entry paths are decoded as UTF-8, must be */*-separated, and must not be empty, start with */*, or contain a *..* segment or *\\*.
+	- *directory archive*: a directory, taken as the archive of its contents. The name of each file and directory below it must not contain *\\*.
+	- *git archive*: the tree of a git commit (Git objects <https://git-scm.com/book/en/v2/Git-Internals-Git-Objects>), with only its regular files (modes *100644* and *100755*) and trees. The name of each entry of each of its trees must not be empty, *.* or *..*, or contain */* or *\\*.
+- *package file*: The TOML file *lip.toml* at the root of an archive, read with its templates rendered (*lip.toml*(5)).
+- *package*: An archive whose package file is valid (*lip.toml*(5)), or one that *lip-compatibility*(7), "tooth.json" reads as such, or one that "The server" or "CurseForge" defines.
+- *package id*: The *id* of a package, a Go module path <https://pkg.go.dev/golang.org/x/mod/module#CheckPath>, compared ASCII case-insensitively.
+- *version*: A SemVer <https://semver.org/spec/v2.0.0.html> version, without a leading *v*.
+- *version of a package*: The *version* of its package file.
+- *range*: A string that *SemVersionRange.Parse* <https://github.com/WalkerCodeRanger/semver/tree/v3.0.0> of Semver for .NET 3.0.0 accepts with its default options, with the matching semantics of that range. A version satisfies a range that matches it.
+- *variant*: *""*, or a string matching *^[a-z0-9\_]+(/[a-z0-9\_]+)?$*.
+- *side*: *"server"* or *"client"*.
+- *platform*: A .NET runtime identifier (RID <https://learn.microsoft.com/dotnet/core/rid-catalog>).
+- *environment*: A pair (side, platform) for which packages are resolved.
+
+## Sources
+
+A *source* is a string naming packages, in one of four forms:
+
+[[ *Form*
+:[ *Syntax*
+:[ *Names*
+|  Remote repository
+:  *<repo>[#<variant>][@<ref>]*
+:  A git repository; a git archive per selected commit
+|  URL
+:  *<url>[#<variant>]*
+:  A ZIP archive downloaded over HTTPS
+|  Local file
+:  *<local-path>[#<variant>]*
+:  A ZIP archive, the archive of a package file, or the archive of a content package, on the local file system
+|  Local directory
+:  *<local-path>[#<variant>]*
+:  A directory archive, or the archive of a content package, on the local file system
+
+[[ *Placeholder*
+:[ *Value*
+|  *<repo>*
+:  A Go module path; see "Remote repositories".
+|  *<url>*
+:  *https://* followed by the rest of an absolute URI (RFC 3986 <https://www.rfc-editor.org/info/rfc3986>).
+|  *<local-path>*
+:  A path on the local file system; its syntax is not defined here.
+|  *<variant>*
+:  A variant other than *""*.
+|  *<ref>*
+:  *<version>*, *branch:<name>*, *tag:<name>* or *rev:<commit>*.
+|  *<version>*
+:  A version.
+|  *<name>*
+:  A git ref name; see "Remote repositories".
+|  *<commit>*
+:  40 hexadecimal digits.
+
+The *location* of a source is the part before its *#* (and before its *@*, for a remote repository). By the first match: a location starting with *https://* is a URL; one that is a local path is a local file or local directory, by what it names; any other is a remote repository.
+
+The *variant of the source* is the part after the *#*, or *""* without *#*; a *#* followed by nothing is invalid. A remote repository is split first at its first *@*, then the part before it at its first *#*. A URL is split at its first *#*; a local path at its last *#*.
+
+A source with any other URI scheme is invalid.
+
+## Remote repositories
+
+A *remote repository* names the git repository at *https://<repo>.git*. *<repo>* must be a valid Go module path <https://pkg.go.dev/golang.org/x/mod/module#CheckPath>, and is compared ASCII case-insensitively.
+
+A *version tag* is a tag named *v* followed by a version.
+
+The *ref* after *@* selects commits:
+
+[[ *Ref*
+:[ *Selects*
+|  none
+:  The commit of every version tag
+|  *<version>*
+:  The commit of the tag *v<version>*
+|  *branch:<name>*
+:  The commit *refs/heads/<name>* points to
+|  *tag:<name>*
+:  The commit *refs/tags/<name>* points to
+|  *rev:<commit>*
+:  The commit with that id, compared case-insensitively
+
+An annotated tag is peeled to its commit. *<name>* must be a valid ref name (git-check-ref-format <https://git-scm.com/docs/git-check-ref-format>). Any other ref is invalid.
+
+A commit selected through the tag *vV* (with no ref, the ref *V*, or the ref *tag:vV*) has the *tag version* V; any other selected commit has none.
+
+The git archive of each selected commit must be a package whose package id equals *<repo>*. When it has a tag version, the version of the package must equal it.
+
+## The server
+
+The source *github.com/LiteLDev/bds*, compared ASCII case-insensitively, names the Bedrock Dedicated Server of Minecraft. It names no git repository: *lip* defines its packages itself, from the builds list, and they are in no archive. It is a *virtual package*: *lip* and the launchers define its packages, and never read a git repository for it.
+
+The *builds list* is the response body of an HTTPS GET of *https://levimc.org/api/v5/mc/bds/versions/index.json*, following redirects: a JSON <https://www.rfc-editor.org/info/rfc8259> object. Its members *server/win-x64* and *server/linux-x64*, when they are arrays, hold the builds of those platforms. A *build* is a string that is four decimal numbers separated by *.*. A build a.b.c.d is a build of two versions, written here without the leading zeros of its numbers: a.b.c, and a.b.c-patch.d, which no other build of the platform is a build of. Anything else in the builds list is ignored. A builds list that cannot be obtained, or is not a JSON object, names no package.
+
+For each version V that a build is a build of, the source names one package, without a tag version and without a commit. Its package file has *format* 4, the *id* *github.com/LiteLDev/bds*, the *version* V, an *info* that is not defined here, and these variants, each only when its platform of builds has a build of V, B being the first such build in the array of that platform:
+
+[[ *Variant*
+:[ *Platform of builds*
+:[ *Server*
+|  *""*
+:  *win-x64*
+:  The Windows server.
+|  *"windows"*
+:  *win-x64*
+:  The Windows server.
+|  *"linux"*
+:  *linux-x64*
+:  The Linux server.
+
+Each of these variants has one entry:
+
+[[ *Key*
+:[ *Entry of the Windows server*
+:[ *Entry of the Linux server*
+|  *side*
+:  *"server"*
+:  *"server"*
+|  *platform*
+:  *"win-x64"*
+:  *"win-x64"*
+|  *assets*
+:  One asset, with *type* *"zip"*, *urls* *["https://www.minecraft.net/bedrockdedicatedserver/bin-win/bedrock-server-B.zip"]* and *place* *[{ src = "", dest = "" }]*.
+:  The same, with *bin-linux* for *bin-win*.
+|  *preserve*
+:  *["server.properties", "allowlist.json", "permissions.json"]*
+:  The same.
+|  *purge*
+:  *["bedrock\_server.exe.bak", "packet-statistics.txt", "valid\_known\_packs.json", "behavior\_packs/", "config/", "definitions/", "development\_behavior\_packs/", "development\_resource\_packs/", "development\_skin\_packs/", "resource\_packs/", "world\_templates/"]*
+:  The same, without *"bedrock\_server.exe.bak"*.
+|  *hooks*
+:  None.
+:  None.
+
+The entry of the Linux server has the platform *"win-x64"*, the platform of every environment (*lip*(1), "Environment"), although the server it places runs on Linux.
+
+When *lip* does not run on Windows, the file *bedrock\_server* at the workspace root that installing a package of the variant *"linux"* writes has the mode 0755 (*chmod*(2) <https://man7.org/linux/man-pages/man2/chmod.2.html>) once it is written. On Windows its mode is not defined here.
+
+A workspace holds at most one package of this source, whatever its variant (*lip-workspace*(7), "Valid states", rule 3).
+
+Without a ref, the source names these packages from the highest version to the lowest; with the ref *<version>*, the package of that version; with any other ref, none. Where a page names the archive of such a package, it is an archive without files. *conformance/server/packages.json* holds the versions that the builds list *conformance/server/bds-versions.json* names, from the highest to the lowest, with the build B of each of their variants.
+
+## The client game
+
+The source *github.com/LiteLDev/minecraft*, compared ASCII case-insensitively, names the client of Minecraft: the game that a launcher, such as LeviLauncher, sets up and runs in an instance. It names no git repository and no archive, and *lip* names no package of it: Resolve of it is empty. It is a virtual package, as "The server" is: no program reads a git repository for it. A launcher defines its packages: one for each version of the client of the platform of the instance, as levimc.org lists them (*lip-catalog*(7), "Versions of the client"), written as the versions of the server are, whose only entry has the *side* *"client"*; and it satisfies a dependency on this source with the game of the instance, whose version must satisfy the range of the dependency, instead of installing an archive.
+
+## CurseForge
+
+A source whose location is *curseforge.com/<project>*, compared ASCII case-insensitively, *<project>* a decimal number without leading zeros, names the files of the project *<project>* of CurseForge <https://www.curseforge.com/minecraft-bedrock>. It names no git repository: *lip* defines its packages itself, from the CurseForge API, and they are in no archive.
+
+*lip* reads the API with HTTPS GET requests that have the header *x-api-key*, whose value is not defined here, following redirects. The *project* is the member *data* of the JSON <https://www.rfc-editor.org/info/rfc8259> response to *https://api.curseforge.com/v1/mods/<project>*. Its *files* are the members of the arrays *data* of the responses to *https://api.curseforge.com/v1/mods/<project>/files?index=<index>&pageSize=50*, *<index>* being 0, 50, 100 and so on, until a response has fewer than 50 of them. When a response cannot be obtained or is not of this form, or the *gameId* of the project is not 78022 (Minecraft Bedrock), the source names no package.
+
+A file F is *installable* when its *isAvailable* is *true*, its *downloadUrl* is a string starting with *https://*, and its *fileName* ends with *.mcaddon*, *.mcpack* or *.mcworld*, compared ASCII case-insensitively. The source names one package for each installable file, without a tag version and without a commit. Its version is *<id>.0.0* when the *releaseType* of F is 1 (release), *<id>.0.0-beta* when it is 2 (beta), and *<id>.0.0-alpha* otherwise, *<id>* being the *id* of F. Its package file has *format* 4, the *id* *curseforge.com/<project>*, that version, an *info* that is not defined here, and one variant, *""*, with one entry:
+
+[[ *Key*
+:[ *Value*
+|  *side*
+:  *"server"*
+|  *platform*
+:  *"win-x64"*
+|  *deps*
+:  For each member of the *dependencies* of each file of the release of F whose *relationType* is 3 (a required dependency), the key *curseforge.com/<modId>*, *<modId>* the *modId* of that member, with the value *"\*"*; and, when F has a game line, the key *github.com/LiteLDev/bds* with the game range of F.
+|  *assets*
+:  For each file G of the release of F, ordered by *id*, one asset, whose *type* is the extension of the *fileName* of G without its *.* and in lowercase (*"mcaddon"*, *"mcpack"* or *"mcworld"*), and whose *urls* is *[<downloadUrl>]*, *<downloadUrl>* the *downloadUrl* of G.
+
+Many projects publish the behavior pack and the resource pack of one release as two files. Two installable files F and G are *released together* when all of these hold:
+
+- the *fileName* of each ends with *.mcpack*, compared ASCII case-insensitively;
+- they have the same *releaseType*, and their *gameVersions* have the same set of strings;
+- each has a *fileDate* that is an RFC 3339 <https://www.rfc-editor.org/info/rfc3339> date-time, and these are at most 30 minutes apart;
+- their *base names* are equal and not empty. The base name of a file is its *fileName* without *.mcpack*, in ASCII lowercase, split into words at every character that is not an ASCII letter or digit, without the words *b*, *r*, *bp*, *rp*, *beh*, *res*, *behavior*, *behaviour*, *behaviors*, *resource*, *resources* and *pack* and without the words that match *v?[0-9]+*, the remaining words joined with one space.
+
+The *release* of F is F and every installable file that is connected to F through a chain of files released together. For example, *Frontline\_BP\_v1.2.mcpack* and *Frontline\_RP\_v1.2.mcpack* uploaded together are one release, so installing either version installs both packs; *Furniture Lite.mcpack* and *Furniture Full.mcpack* are not.
+
+The *game lines* of F are read from the strings of its *gameVersions*. A string that is two or three decimal numbers separated by *.*, each read without its leading zeros, names a game version: *1.B.C* for *1.B* and *1.B.C*, and *1.A.B* for *A.B* and *A.B.C* when A is not 1 (CurseForge names the game *1.26.60* as *26.60*). Every other string is ignored. The game line of a game version *1.X.P* is *>=1.X.L <1.X.M*, L being P rounded down to a multiple of 10 and M being L + 10: the version and its hotfixes, such as *1.26.60* to *1.26.69* for *26.60* and *26.62*. The *game range* of F is its distinct game lines, from the highest to the lowest, joined with * || *; for example *>=1.26.60 <1.26.70 || >=1.21.130 <1.21.140*.
+
+Without a ref, the source names these packages from the highest version to the lowest; with the ref *<version>*, the package of that version; with any other ref, none. Where a page names the archive of such a package, it is an archive without files.
+
+## URLs
+
+A *URL* names the ZIP archive in the response body of an HTTPS GET of the location, following redirects; the location must be an absolute URI (RFC 3986 <https://www.rfc-editor.org/info/rfc3986>) with a non-empty host.
+
+## Internal packages
+
+The package ids whose first element is *levimc.internal*, compared ASCII case-insensitively, name *internal packages*: packages that *lip* and the launchers define themselves, and that come from no repository. A remote repository source whose location is such a package id names no git repository, and no program reads the network for it.
+
+Wherever a program shows a package id or an identity to the user, it leaves out a leading *levimc.internal/* (*lip*(1), "Output").
+
+*Content packages*
+
+A *content package* is an internal package whose id is *levimc.internal/<type>/<key>*, *<type>* one of the types of assets *mcmod*, *mcpack*, *mcaddon* and *mcworld*, that *lip* defines for *content* read from a local path ("Local paths"): an archive that is a mod, a pack, an addon or a world. The *name* of the content is the name of its file without its last extension, or the name of its directory.
+
+[[ *<type>*
+:[ *The content is*
+:[ *<key>*
+:[ *Version*
+|  *mcmod*
+:  a mod: an archive whose root has a *mod manifest*, a file *manifest.json* that is a JSON <https://www.rfc-editor.org/info/rfc8259> object whose *name* is a mod name ("Resolution")
+:  the mod name
+:  the version of the member *version* of the mod manifest
+|  *mcpack*
+:  a pack: an archive of which the *"mcpack"* asset type reads a pack (*lip-workspace*(7), "Bedrock content")
+:  its pack id
+:  the version of the member *header.version* of its *manifest.json*
+|  *mcaddon*
+:  an addon: an archive of which the *"mcaddon"* asset type reads packs
+:  the slug of the name of the content
+:  the highest version of its packs, by SemVer <https://semver.org/spec/v2.0.0.html> precedence, or *0.0.0* without one
+|  *mcworld*
+:  a world: an archive of which the *"mcworld"* asset type reads a world
+:  the slug of the first line of the *levelname.txt* of the world, without leading and trailing white space, or of the name of the content when that is empty or the file is missing
+:  *0.0.0*
+
+The *version* of a member is a.b.c when it is an array of three non-negative integers a, b and c; V when it is a string that is a version V; and *0.0.0* otherwise, or when it is missing.
+
+The *slug* of a string is the string with *A*–*Z* replaced by *a*–*z*, with each run of characters other than *a*–*z* and *0*–*9* replaced by *-* and without leading and trailing *-*; *content* when that is empty. It is followed by *-* when it matches *^v[0-9]+$* or is a name that Windows reserves (*con*, *prn*, *aux*, *nul*, *com1* to *com9*, *lpt1* to *lpt9*), so that it is an element of a valid package id.
+
+When *levimc.internal/<type>/<key>* is not a valid package id, such as for a mod named *con*, the archive is not content.
+
+The *archive of a content package* has two files: *lip.toml*, a package file that *lip* defines, and the *content file* *<n>.<type>*, *<n>* the name of the content with each *\\*, *\**, *?* and *[* replaced by *\_*, or *content* when that is empty. The content file is a ZIP archive with the files of the content: the bytes of a local file that is a ZIP archive, or a ZIP archive of the files of a local directory, each at its path relative to the directory. The package file has:
+
+[[ *Key*
+:[ *Value*
+|  *format*
+:  *4*
+|  *id*
+:  *levimc.internal/<type>/<key>*
+|  *version*
+:  The version of the table above.
+|  *variants*
+:  *""* with one entry: *side* *"server"*, *platform* *"win-x64"*, and *assets* with one asset, whose *type* is *<type>* and whose *src* is the content file. A launcher defines it with the side and the platform of its instance instead.
+
+Resolve of a remote repository source whose location is the id of a content package is empty, and reads nothing: a content package is taken only from what is installed in a workspace (*lip-workspace*(7), "Content packages").
+
+## Local paths
+
+A *local file* is a local path naming a file, and a *local directory* one naming a directory. A local path is read by the name of the file, compared ASCII case-insensitively:
+
+[[ *Name*
+:[ *The local path is*
+:[ *It names*
+|  ends with *.toml*
+:  a *local package file*
+:  The archive whose only file is *lip.toml*, holding the bytes of the file.
+|  ends with *.mcmodpack*
+:  a *modpack file*
+:  The ZIP archive that the file must be. It names only modpacks ("Resolution").
+|  ends with *.mcmod*
+:  a ZIP archive, which it must be
+:  The archive of the file when it has *lip.toml* or *tooth.json* at its root (a *LeviMC package*); otherwise the archive of the content package of the mod that it must be.
+|  ends with *.mcpack*, *.mcaddon* or *.mcworld*
+:  a ZIP archive, which it must be
+:  The archive of the content package of the pack, the addon or the world that it must be, by its extension.
+|  any other local file, or a local directory
+:  a ZIP archive, which a file must be, or a directory archive
+:  By the first of the rules below that applies.
+
+. It has *lip.toml* or *tooth.json* at its root: the archive itself, a LeviMC package.
+. It is a mod: the archive of the content package of the mod.
+. It has a file *level.dat*: the archive of the content package of the world.
+. The *manifest.json* at its root is that of a pack: the archive of the content package of the pack.
+. The *"mcaddon"* asset type reads two or more packs of it, or one that is a *.mcpack* file: the archive of the content package of the addon.
+. The *"mcpack"* asset type reads a pack of it: the archive of the content package of the pack.
+. The *"mcaddon"* asset type reads one pack of it: the archive of the content package of the addon.
+. Otherwise it names no package.
+
+## Resolution
+
+Resolve(source, range, environment) is the ordered sequence of *candidates* that *source* names for *environment*. A candidate is a package together with one of its entries, the *selected entry*. An omitted *range* matches every version.
+
+. Archives. The archives that *source* names, in this order:
+	- a remote repository without a ref: the commit of each version tag whose version satisfies *range*, from highest to lowest SemVer <https://semver.org/spec/v2.0.0.html> precedence, and at equal precedence the lexicographically greater tag name first;
+	- any other source: its single archive.
+
+	An archive that cannot be obtained, or is not a package, contributes no candidate.
+
+. Entries. A package is a candidate, with the entry of *variants[v]* (v the variant of the source) whose *side* and *platform* equal the corresponding components of *environment*, when such an entry exists and the version of the package satisfies *range*. Otherwise it contributes no candidate. Of a modpack file ("Local paths"), a package whose entry is not that of a modpack with a game dependency contributes no candidate either.
+
+The *identity* of a candidate is its package id, followed by *#* and the variant of the source when that is not *""*.
+
+A member (key k, range R) of the *deps* of the selected entry, k not a virtual dependency (*lip.toml*(5)), is a *dependency*; it names the candidates of Resolve(k, R, environment).
+
+A candidate is a *modpack* when the *deps* of its selected entry has the virtual dependency *@modpack*.
+
+The *game dependency* of a modpack is the dependency in the *deps* of its selected entry whose key has the location *github.com/LiteLDev/bds* ("The server") when the *side* of that entry is *"server"*, and *github.com/LiteLDev/minecraft*, without a variant ("The client game"), when it is *"client"*; locations are compared ASCII case-insensitively. A modpack is set up from its game dependency (*lip-install*(1), "Setting up"); a launcher sets up the game of a modpack whose entry has the side *"client"* as that section sets up the server of a pack, with the client game for the server and the versions of the game that the launcher can set up for the builds list.
+
+A candidate is a *mod* when its selected entry has an asset of type *"mcmod"*. The archive of each such asset must have at its root a *manifest.json* that is a JSON <https://www.rfc-editor.org/info/rfc8259> object whose *name* matches *^[A-Za-z0-9][A-Za-z0-9.\_-]\*$*: the *mod name* of the asset, compared ASCII case-insensitively. The *mod names* of a mod are those of its assets of type *"mcmod"*, which must differ from each other; the entry of a modpack may have any number of them (*lip.toml*(5)), any other entry at most one.
+
+# SEE ALSO
+
+*lip.toml*(5), *lip-workspace*(7), *lip-compatibility*(7)

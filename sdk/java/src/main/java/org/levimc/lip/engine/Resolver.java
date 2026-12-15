@@ -205,7 +205,7 @@ final class Resolver implements Closeable {
             }
             Archive z;
             try {
-                z = Archive.nested(own, a.src, "The file '" + a.src + "' of the archive of " + c.identity);
+                z = Archive.nested(own, a.src, "The file '" + a.src + "' of the archive of " + c.identity, http.cacheDir());
             } catch (PackageException e) {
                 throw new PackageException(e.kind, c.source.toString(), "Cannot install " + c.identity + ": " + e.getMessage()
                         + ". Report this to the author of the package.", e);

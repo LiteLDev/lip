@@ -6,7 +6,7 @@ using Lip.Core.Services;
 namespace Lip.Core.Tests.Catalog;
 
 /// The catalogue in the cache: fresh for ten minutes, then revalidated, and read however old
-/// when the network fails (protocol/lip-tui.md, "Catalogue").
+/// when the network fails (prot/lip-tui.1.scd, "Catalogue").
 public class ModCatalogCacheTests {
   private const string Index = """{"mods": [{"id": "github.com/a/b", "name": "B"}]}""";
   private static readonly string _url = ModCatalogClient.BaseUrl + "index.json";

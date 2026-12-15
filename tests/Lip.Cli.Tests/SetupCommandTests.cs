@@ -4,7 +4,7 @@ using Semver;
 
 namespace Lip.Cli.Tests;
 
-/// The setup that the options of lip setup ask for (protocol/lip-setup.md, OPTIONS).
+/// The setup that the options of lip setup ask for (prot/lip-setup.1.scd, OPTIONS).
 public sealed class SetupCommandTests {
   [Theory]
   // Without --loader, no loader, whatever the build; --no-loader says the same.

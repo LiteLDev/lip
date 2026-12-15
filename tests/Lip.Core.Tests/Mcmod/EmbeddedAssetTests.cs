@@ -7,8 +7,8 @@ using Lip.Core.Mcmod.Lock;
 namespace Lip.Core.Tests.Mcmod;
 
 /// Assets of the types "mcmod", "mcpack", "mcaddon" and "mcworld" whose ZIP archive is a file of
-/// the archive of the package, named by "src" (protocol/lip.toml.md, "Keys";
-/// protocol/lip-workspace.md, "Installing and uninstalling" step 2).
+/// the archive of the package, named by "src" (prot/lip.toml.5.scd, "Keys";
+/// prot/lip-workspace.7.scd, "Installing and uninstalling" step 2).
 public class EmbeddedAssetTests {
   private const string Pkg = "example.com/pkg";
   private const string Bp = "11111111-1111-1111-1111-111111111111";

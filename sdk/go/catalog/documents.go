@@ -12,7 +12,7 @@ import (
 // index and the files of its mods: LeviLamina's file of the catalogue (the
 // loader list) and the lists of versions of the client. Each is read with
 // the client's HTTP client, and a Source keeps each as it keeps the
-// catalogue (protocol/lip-catalog.md, "Files"): fresh for MaxAge, then asked
+// catalogue (prot/lip-catalog.7.scd, "Files"): fresh for MaxAge, then asked
 // for again with its validators, a 304 keeping it, and the cached copy used,
 // however old, when it cannot be read again.
 
@@ -35,7 +35,7 @@ func (c *Client) fetchDocument(ctx context.Context, url string, prev Validator) 
 	return nil, false, Validator{}, fmt.Errorf("%w: %v", ErrIndexUnavailable, err)
 }
 
-// FetchLoaderDB reads the loader list (protocol/lip-catalog.md,
+// FetchLoaderDB reads the loader list (prot/lip-catalog.7.scd,
 // "Compatibility of the client"): LeviLamina's file of the catalogue
 // (LeviLaminaID, which index.json does not list) through
 // LoaderDBFromDetail. It fails as FetchDetail does; a launcher reports that

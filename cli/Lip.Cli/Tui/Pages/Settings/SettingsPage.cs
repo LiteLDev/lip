@@ -40,7 +40,7 @@ public sealed class SettingsPage : Page {
   // The value of github_proxy: null when it has none, "" for a direct connection.
   private string? _proxy;
   // The automatic proxy, which lip uses when github_proxy has no value, or null when lip then
-  // reaches GitHub directly (protocol/config.toml.md, "Region").
+  // reaches GitHub directly (prot/config.toml.5.scd, "Region").
   private string? _automaticProxy;
   private bool _proxyLoaded;
   private string? _proxyError;
@@ -475,7 +475,7 @@ public sealed class SettingsPage : Page {
   #region The GitHub proxy
 
   /// Asks for a proxy, tests it, and saves it when it reaches GitHub, or when the user keeps it
-  /// although it does not (protocol/lip-tui.md, "GitHub reachability").
+  /// although it does not (prot/lip-tui.1.scd, "GitHub reachability").
   private void PromptProxy(string value) {
     Context.Show(new PromptDialog(
         SettingsText.GithubProxy,

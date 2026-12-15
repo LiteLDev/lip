@@ -13,7 +13,7 @@ import (
 var ErrInvalidGithubProxy = errors.New("ERR_PKG_INVALID_GITHUB_PROXY")
 
 // EffectiveGithubProxy is the proxy that the GitHub requests go through
-// (protocol/config.toml.md, "User configuration"): when github_proxy is
+// (prot/config.toml.5.scd, "User configuration"): when github_proxy is
 // configured, its value, where "" sends them directly; when it is not, the
 // automatic proxy when the user is in mainland China, and "" (directly)
 // otherwise. inMainlandChina is called only when github_proxy is not
@@ -43,7 +43,7 @@ func EffectiveGithubProxy(value string, configured bool, inMainlandChina func() 
 //
 // It is a launcher's input rule, stricter than github_proxy: it accepts no
 // empty value, which in config.toml sends the GitHub requests directly
-// (protocol/config.toml.md, "User configuration"). An application that
+// (prot/config.toml.5.scd, "User configuration"). An application that
 // writes config.toml validates with IsValidGithubProxy instead.
 func NormalizeGithubProxy(raw string) (string, error) {
 	trimmed := strings.TrimSpace(raw)

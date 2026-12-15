@@ -1,6 +1,6 @@
 // Package install is the package installer: planning and applying the files
 // of packages, file ownership, the view of the workspace, the workspace layout
-// and the hook command runner (protocol/lip-workspace.md, "Environment and
+// and the hook command runner (prot/lip-workspace.7.scd, "Environment and
 // layout", "Installing and uninstalling", "Atomicity" and "The .lip
 // directory").
 //

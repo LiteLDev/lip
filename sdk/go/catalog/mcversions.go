@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// The versions of the client (protocol/lip-catalog.md, "Versions of the
+// The versions of the client (prot/lip-catalog.7.scd, "Versions of the
 // client"): the versions of Minecraft a launcher can set up on a platform,
 // from levimc.org's lists of versions of the game for Windows (GDK) and for
 // Android. A launcher needs no other list of versions of the game.
@@ -117,7 +117,7 @@ func versionEntry(raw json.RawMessage) (members map[string]json.RawMessage, vers
 }
 
 // ParseGDKVersions reads the list of versions for Windows as
-// protocol/lip-catalog.md, "Versions of the client", reads it: "release" and
+// prot/lip-catalog.7.scd, "Versions of the client", reads it: "release" and
 // "preview" when they are arrays, of objects whose "version" is a string;
 // anything else is left out. A document that is not a JSON object has none.
 func ParseGDKVersions(doc []byte) *GDKVersions {
@@ -143,7 +143,7 @@ func ParseGDKVersions(doc []byte) *GDKVersions {
 }
 
 // ParseAndroidVersions reads the list of versions for Android as
-// protocol/lip-catalog.md, "Versions of the client", reads it: each member
+// prot/lip-catalog.7.scd, "Versions of the client", reads it: each member
 // that is an array, of objects whose "version" is a string; anything else is
 // left out. beta is true only when it is exactly true. A document that is not
 // a JSON object has none.
@@ -242,7 +242,7 @@ func ClientVersionsURL(platform string) string {
 }
 
 // SetupGames are the versions of the game a launcher can set up for an
-// instance (protocol/lip-catalog.md, "Setting up an instance"): the
+// instance (prot/lip-catalog.7.scd, "Setting up an instance"): the
 // versions of the client of its platform that are not previews, in their
 // order. They are the games of GameSetupTarget.
 func SetupGames(versions []ClientVersion) []string {

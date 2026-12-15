@@ -3,6 +3,7 @@
 package dirs
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -32,15 +33,18 @@ func SetCacheDirProvider(fn func() string) {
 
 // CacheDir is the package cache (downloaded archives and git objects), data
 // that can be deleted without losing anything. By default it is lip's cache
-// directory (protocol/lip-userspace.md, "Directories"), shared with lip:
+// directory (prot/lip-userspace.7.scd, "Directories"), shared with lip:
 //
 //   - on Windows, %LOCALAPPDATA%\lip\Cache;
 //   - on other systems, macOS included, $XDG_CACHE_HOME/lip, where an
 //     XDG_CACHE_HOME that is unset, empty or not an absolute path is
 //     $HOME/.cache.
 //
-// Only when neither the variable nor the home directory is known does it
-// fall back to <temporary directory>/lip, which the protocol does not define.
+// When it is not known (on Windows, LOCALAPPDATA is not set; elsewhere,
+// neither XDG_CACHE_HOME nor the home directory is known), CacheDir is "":
+// there is no cache, and a caller that needs one fails with ErrNoCacheDir.
+// The system temporary directory is never used instead
+// (prot/lip-userspace.7.scd).
 func CacheDir() string {
 	mu.RLock()
 	fn := cacheDirProvider
@@ -50,11 +54,13 @@ func CacheDir() string {
 			return d
 		}
 	}
-	if d := defaultCacheDir(runtime.GOOS, os.Getenv, os.UserHomeDir); d != "" {
-		return d
-	}
-	return filepath.Join(os.TempDir(), "lip")
+	return defaultCacheDir(runtime.GOOS, os.Getenv, os.UserHomeDir)
 }
+
+// ErrNoCacheDir is the failure of an operation that needs the cache
+// directory when CacheDir is "".
+var ErrNoCacheDir = errors.New("the cache directory is not known: on Windows, set LOCALAPPDATA;" +
+	" on other systems, set XDG_CACHE_HOME to an absolute path, or HOME")
 
 // defaultCacheDir is lip's cache directory on goos, or "" when it is not
 // known.

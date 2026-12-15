@@ -541,3 +541,23 @@ func TestTransferReporterThrottle(t *testing.T) {
 		t.Fatalf("%d updates: first %+v last %+v", len(got), got[0], got[len(got)-1])
 	}
 }
+
+func TestHTTPCacheWithoutRootFails(t *testing.T) {
+	// prot/lip-userspace.7.scd: never the system temporary directory.
+	c := NewHTTPCache("", nil)
+	if _, ok := c.TryGet("k"); ok {
+		t.Fatal("TryGet found an entry without a root")
+	}
+	if _, err := c.GetOrCreate("k", func(string) error { return nil }); !errors.Is(err, dirs.ErrNoCacheDir) {
+		t.Fatalf("GetOrCreate: %v", err)
+	}
+	if _, err := c.CreateTemp(); !errors.Is(err, dirs.ErrNoCacheDir) {
+		t.Fatalf("CreateTemp: %v", err)
+	}
+	if err := c.Clean(); !errors.Is(err, dirs.ErrNoCacheDir) {
+		t.Fatalf("Clean: %v", err)
+	}
+	if _, err := c.DownloadZipURL(context.Background(), "https://example.com/a.zip", "", nil, nil); !errors.Is(err, dirs.ErrNoCacheDir) {
+		t.Fatalf("DownloadZipURL: %v", err)
+	}
+}

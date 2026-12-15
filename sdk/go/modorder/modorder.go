@@ -1,6 +1,6 @@
 // Package modorder computes the order the native loader loads the Mods of an
 // instance in, and writes it to mods/.load_order.json before a launch
-// (protocol/lip-modorder.md).
+// (prot/lip-modorder.5.scd).
 //
 // A Mod comes after the Mods of the packages its package depends on, directly
 // or through other installed packages (the dependencies recorded in
@@ -78,7 +78,7 @@ func Compute(instanceDir string) ([]string, error) {
 }
 
 // ComputePreferred is the load order of the Mod folders under
-// <instanceDir>/mods (lip-modorder.md, "Writing"), with preferred the names
+// <instanceDir>/mods (prot/lip-modorder.5.scd, "Writing"), with preferred the names
 // in the order the launcher keeps for the instance ("Preferred order"), nil
 // for none. It is nil when the instance has no mods directory.
 func ComputePreferred(instanceDir string, preferred []string) ([]string, error) {
@@ -275,7 +275,7 @@ func WritePreferred(instanceDir string, preferred []string) error {
 
 // LoadOrder is the order in which a reader loads the mod directories
 // folders given the content of the order file, nil when there is none
-// (lip-modorder.md, "Reading"): first the folders the file's order names,
+// (prot/lip-modorder.5.scd, "Reading"): first the folders the file's order names,
 // in its order, each name compared ignoring case, each folder at most
 // once; then the others in ordinal order of their names. A file that is
 // not JSON, or not an object whose order is an array, gives the ordinal
@@ -332,7 +332,7 @@ func Load(instanceDir string) ([]string, error) {
 }
 
 // The files in which earlier versions of LeviLauncher for Android kept the
-// preferred order of an instance, in mods/ (lip-modorder.md, "Preferred
+// preferred order of an instance, in mods/ (prot/lip-modorder.5.scd, "Preferred
 // order").
 const (
 	LegacyOrderFileName          = "mods_load_order.json"
@@ -342,7 +342,7 @@ const (
 
 // LegacyPreferred reads the preferred order from the earlier files of
 // LeviLauncher for Android in modsDir, by the first of them that exists
-// (lip-modorder.md, "Preferred order"); nil when none gives one.
+// (prot/lip-modorder.5.scd, "Preferred order"); nil when none gives one.
 func LegacyPreferred(modsDir string) []string {
 	files := map[string][]byte{}
 	for _, name := range []string{LegacyOrderFileName, LegacyMigratedConfigFileName, LegacyConfigFileName} {

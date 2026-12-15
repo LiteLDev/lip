@@ -11,7 +11,7 @@ public static class InvocationSignals {
 
   extension(Invocation invocation) {
     /// Set when the command replaced the executable file of lip, or started an installer that
-    /// does (protocol/lip-self-update.md): the daemon then exits (protocol/lip-daemon.md,
+    /// does (prot/lip-self-update.1.scd): the daemon then exits (prot/lip-daemon.1.scd,
     /// "Exiting").
     public bool LipReplaced {
       get => _replaced.TryGetValue(invocation, out StrongBox<bool>? replaced) && replaced.Value;
@@ -20,7 +20,7 @@ public static class InvocationSignals {
 
     /// lip receives the signal: SIGINT, SIGQUIT, SIGTERM or SIGHUP, or a console control signal
     /// as .NET maps it to one of these. Returns true when lip goes on, false when the signal ends
-    /// lip at once (protocol/lip.md, "Workspace operations"; protocol/lip-run.md, "Stopping" and
+    /// lip at once (prot/lip.1.scd, "Workspace operations"; prot/lip-run.1.scd, "Stopping" and
     /// "Attaching").
     public bool Signal(PosixSignal signal) {
       if (signal is PosixSignal.SIGHUP or PosixSignal.SIGTERM

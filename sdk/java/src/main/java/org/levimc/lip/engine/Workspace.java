@@ -42,7 +42,7 @@ final class Workspace {
     static final String MODS = "mods";
     private static final int NONE = 0, FILE = 1, DIR = 2;
 
-    private final File root;
+    private final File root, cacheDir;
     /** Null while planning. */
     private final Journal journal;
     private final boolean runHooks;
@@ -71,12 +71,10 @@ final class Workspace {
     /** The world directories of the "mcworld" assets of the operation. */
     private final Set<String> assetWorlds = new LinkedHashSet<>();
 
-    Workspace(File root, List<StateFile.Pkg> installed, Journal journal, boolean runHooks, Cancel cancel, Listener listener) {
-        this(root, installed, journal, runHooks, cancel, listener, BedrockLayout.unavailable(PackageEngine.NO_LAYOUT));
-    }
-
+    /** {@code cacheDir} is the cache directory, which holds the temporary files of the operation (lip-userspace(7)). */
     Workspace(File root, List<StateFile.Pkg> installed, Journal journal, boolean runHooks, Cancel cancel, Listener listener,
-              BedrockLayout layout) {
+              BedrockLayout layout, File cacheDir) {
+        this.cacheDir = cacheDir;
         this.layout = layout;
         this.outside = Journal.outsideRoots(layout);
         this.root = root;
@@ -345,7 +343,7 @@ final class Workspace {
                 for (String name : nested) {
                     Archive n;
                     try {
-                        n = Archive.nested(archive, name, "The file '" + name + "' of asset " + i + " (" + a.describe() + ") of " + c.identity);
+                        n = Archive.nested(archive, name, "The file '" + name + "' of asset " + i + " (" + a.describe() + ") of " + c.identity, cacheDir);
                     } catch (PackageException e) {
                         throw new PackageException(e.kind, c.source.toString(), "Cannot install " + c.identity + ": " + e.getMessage()
                                 + ". Report this to the author of the package.", e);
@@ -767,8 +765,10 @@ final class Workspace {
     }
 
     /**
-     * Runs hook commands with {@code sh -c} in the workspace. Each runs in its own session so that cancelling
-     * kills its whole process group; standard output and error go to the log.
+     * Runs hook commands as programs (lip-workspace(7), "Running programs"): {@code sh}, found through {@code PATH}, with
+     * {@code -c} and the string, in the workspace, with the environment variables of this process and an empty standard
+     * input. Its standard output goes to the log as {@code INFO} lines and its standard error, read apart from it, as
+     * {@code WARN} lines. An exit code other than 0 is a failure; cancelling kills the process and its descendants.
      */
     private void hooks(List<String> commands, String pkg, String member) throws PackageException {
         if (!runHooks) return;
@@ -778,26 +778,22 @@ final class Workspace {
             listener.progress("script:" + pkg, Listener.Stage.SCRIPTS, pkg, 0, -1, false);
             Process p;
             try {
-                p = new ProcessBuilder("sh", "-c", "echo $$; command -v setsid >/dev/null 2>&1 && exec setsid sh -c \"$0\"; "
-                        + "exec sh -c \"$0\"", command).directory(root).redirectErrorStream(true).start();
+                p = new ProcessBuilder("sh", "-c", command).directory(root).start();
             } catch (IOException e) {
                 throw Journal.io("Cannot run a hook command of " + pkg, e);
             }
-            String[] pid = new String[1];
             int exit;
-            try (Cancel.Handle h = cancel.onCancel(() -> kill(p, pid[0]));
-                 BufferedReader out = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
+            try (Cancel.Handle h = cancel.onCancel(() -> Processes.kill(p))) {
                 p.getOutputStream().close();
-                pid[0] = out.readLine();
-                if (cancel.isCancelled()) kill(p, pid[0]);
-                for (String line; (line = out.readLine()) != null; ) listener.log(Listener.Level.INFO, line);
+                drain(p);
+                cancel.check();
                 exit = p.waitFor();
             } catch (IOException | InterruptedException e) {
-                kill(p, pid[0]);
+                Processes.kill(p);
+                if (e instanceof InterruptedException) Thread.currentThread().interrupt();
                 cancel.check();
                 throw new PackageException(PackageException.Kind.HOOK_FAILED, pkg, "A hook command of " + pkg + " failed: " + e, e);
             }
-            cancel.check();
             listener.progress("script:" + pkg, Listener.Stage.SCRIPTS, pkg, 1, 1, false);
             if (exit != 0) {
                 throw new PackageException(PackageException.Kind.HOOK_FAILED, pkg,
@@ -806,15 +802,44 @@ final class Workspace {
         }
     }
 
-    /** Kills the hook's process group (its pid is its group id under setsid), then the process. */
-    private static void kill(Process p, String pid) {
-        if (pid != null && pid.matches("[0-9]+")) {
-            try {
-                new ProcessBuilder("sh", "-c", "kill -9 -" + pid + " 2>/dev/null || kill -9 " + pid + " 2>/dev/null").start().waitFor();
-            } catch (IOException | InterruptedException ignored) {
-                // destroyed below
-            }
+    /** A line of a hook command's output, or the end of one of its streams ({@code line == null}). */
+    private static final class Line {
+        final Listener.Level level;
+        final String line;
+
+        Line(Listener.Level level, String line) {
+            this.level = level;
+            this.line = line;
         }
-        p.destroy();
+    }
+
+    /**
+     * Logs the standard output and the standard error of {@code p} on this thread, as two threads read them, until
+     * both end, or until the operation is cancelled (the process is killed then).
+     */
+    private void drain(Process p) throws InterruptedException {
+        java.util.concurrent.BlockingQueue<Line> lines = new java.util.concurrent.LinkedBlockingQueue<>();
+        pump(p.getInputStream(), Listener.Level.INFO, lines);
+        pump(p.getErrorStream(), Listener.Level.WARN, lines);
+        for (int open = 2; open > 0 && !cancel.isCancelled(); ) {
+            Line l = lines.poll(100, java.util.concurrent.TimeUnit.MILLISECONDS);
+            if (l == null) continue;
+            if (l.line == null) open--;
+            else listener.log(l.level, l.line);
+        }
+    }
+
+    private static void pump(java.io.InputStream stream, Listener.Level level, java.util.concurrent.BlockingQueue<Line> lines) {
+        Thread t = new Thread(() -> {
+            try (BufferedReader in = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+                for (String line; (line = in.readLine()) != null; ) lines.add(new Line(level, line));
+            } catch (IOException ignored) {
+                // the stream ends
+            } finally {
+                lines.add(new Line(level, null));
+            }
+        }, "lip-hook-" + level.name().toLowerCase(Locale.ROOT));
+        t.setDaemon(true);
+        t.start();
     }
 }

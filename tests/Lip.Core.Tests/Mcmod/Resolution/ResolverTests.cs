@@ -4,8 +4,8 @@ using Semver;
 
 namespace Lip.Core.Tests.Mcmod.Resolution;
 
-/// Resolve(source, range, environment) (protocol/lip-package.md, "Resolution"), with package files
-/// and with tooth.json files (protocol/lip-compatibility.md, "tooth.json"), over in-memory
+/// Resolve(source, range, environment) (prot/lip-package.7.scd, "Resolution"), with package files
+/// and with tooth.json files (prot/lip-compatibility.7.scd, "tooth.json"), over in-memory
 /// archives.
 public class ResolverTests {
   private const string Spec = "github.com/user/pkg";
@@ -71,7 +71,7 @@ public class ResolverTests {
   private static string MarkerOf(Candidate candidate) =>
       Assert.Single(candidate.Package.Entry.Dependencies).Source.Target["example.com/marker/".Length..];
 
-  // Entries (protocol/lip-package.md, "Resolution" step 2)
+  // Entries (prot/lip-package.7.scd, "Resolution" step 2)
 
   [Fact]
   public async Task Resolve_Url_SelectsEntryOfExactSideAndPlatform() {
@@ -191,7 +191,7 @@ public class ResolverTests {
     Assert.Equal("example.com/local", Assert.Single(file.Candidates).Package.Identity);
   }
 
-  // Modpack files and the client game (protocol/lip-package.md, "Local paths", "The client
+  // Modpack files and the client game (prot/lip-package.7.scd, "Local paths", "The client
   // game" and "Resolution")
 
   /// The file: source of a local file whose package file is lipToml.
@@ -351,7 +351,7 @@ public class ResolverTests {
     Assert.Single(second.Candidates);
   }
 
-  // Remote repositories (protocol/lip-package.md, "Remote repositories")
+  // Remote repositories (prot/lip-package.7.scd, "Remote repositories")
 
   [Fact]
   public async Task Resolve_RemoteRepository_TakesEveryVersionTagInPrecedenceOrder() {
@@ -473,7 +473,7 @@ public class ResolverTests {
     Assert.Empty(_warnings);
   }
 
-  // Ranges (protocol/lip-package.md, "Terms": SemVersionRange.Parse semantics)
+  // Ranges (prot/lip-package.7.scd, "Terms": SemVersionRange.Parse semantics)
 
   [Theory]
   [InlineData(">=1.0.0 <2.0.0", "1.5.0,1.0.0")]
@@ -708,7 +708,7 @@ public class ResolverTests {
     Assert.Equal(moved ? 1 : 0, _archives.Opened.Count - opened);
   }
 
-  // Refs (protocol/lip-package.md, "Remote repositories")
+  // Refs (prot/lip-package.7.scd, "Remote repositories")
 
   [Fact]
   public async Task Resolve_VersionRef_OpensCommitOfTagByIdentity() {
@@ -846,7 +846,7 @@ public class ResolverTests {
 
   [Fact]
   public async Task PinCommit_VersionRef_ResolvesToRecordedCommitAfterTagMoved() {
-    // Arrange (protocol/lip-workspace.md, "Operations": @<version> gives the same commit when
+    // Arrange (prot/lip-workspace.7.scd, "Operations": @<version> gives the same commit when
     // updating)
     string recorded = _archives.AddTag(Spec, "v1.0.0", Simple4(Spec, "1.0.0"));
     _archives.AddTag(Spec, "v1.0.0", Simple4(Spec, "1.0.0"));
@@ -866,7 +866,7 @@ public class ResolverTests {
   [InlineData("branch:main")]
   [InlineData("tag:v1.0.0")]
   public async Task PinCommit_BranchOrTagRef_IsIgnored(string gitRef) {
-    // Arrange (protocol/lip-workspace.md, "Operations": branch: and tag: give the commit they point
+    // Arrange (prot/lip-workspace.7.scd, "Operations": branch: and tag: give the commit they point
     // to now)
     string old = _archives.AddTag(Spec, "v1.0.0", Simple4(Spec, "1.0.0"));
     _archives.AddBranch(Spec, "main", Simple4(Spec, "1.0.0"));
@@ -882,7 +882,7 @@ public class ResolverTests {
     Assert.Equal(now, Assert.Single(result.Candidates).Archive.Commit);
   }
 
-  // tooth.json (protocol/lip-compatibility.md, "tooth.json")
+  // tooth.json (prot/lip-compatibility.7.scd, "tooth.json")
 
   [Fact]
   public async Task Resolve_Format3_DerivesEntryForEnvironment() {
@@ -1004,7 +1004,7 @@ public class ResolverTests {
   [InlineData("#linux", "bin-linux", "1.21.1.02")]
   public async Task Resolve_Server_DefinesThePackagesItself(
       string variant, string directory, string build) {
-    // Act: every variant has its entry for win-x64 (protocol/lip-package.md, "The server").
+    // Act: every variant has its entry for win-x64 (prot/lip-package.7.scd, "The server").
     ResolveResult result = await ServerResolver(Builds).Resolve(
         Source(Server + variant), VersionRange.Parse("<1.21.10"), s_server);
 

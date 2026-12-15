@@ -3,7 +3,7 @@ using Lip.Core.Sources;
 namespace Lip.Core.Mcmod.Install;
 
 /// What installing or uninstalling one package does to the workspace, planned and checked before
-/// anything changes (protocol/lip-workspace.md, "Installing and uninstalling"). Name: the package
+/// anything changes (prot/lip-workspace.7.scd, "Installing and uninstalling"). Name: the package
 /// name, for messages. Root: the absolute workspace root, where scripts run. OwnedFiles: for an
 /// install, the files the package owns afterwards (workspace-relative, '/'-separated) when the
 /// workspace is as planned; hook commands may change which files matching preserve are kept, and
@@ -16,18 +16,18 @@ public sealed record PackagePlan(
     IReadOnlyList<PlannedStep> Steps,
     WorkspacePaths Paths) {
   /// For an install, the packs its Bedrock content assets write; for an uninstall, the packs of
-  /// the package (protocol/lip-workspace.md, "Bedrock content").
+  /// the package (prot/lip-workspace.7.scd, "Bedrock content").
   public IReadOnlyList<BedrockPack> Packs { get; init; } = [];
 
   /// For an install, the world directories of its "mcworld" assets (workspace-relative).
   public IReadOnlyList<string> Worlds { get; init; } = [];
 
   /// Folded identities of installed packages whose files this package may override
-  /// (strict transitive dependencies, protocol/lip-workspace.md, "Installing and uninstalling").
+  /// (strict transitive dependencies, prot/lip-workspace.7.scd, "Installing and uninstalling").
   public IReadOnlySet<string> OverridableOwners { get; init; } = new HashSet<string>();
 
   /// The hooks of the entry of the package, whose hooks hash says whether the user confirmed
-  /// them (protocol/lip-workspace.md, "Confirming hook commands").
+  /// them (prot/lip-workspace.7.scd, "Confirming hook commands").
   public Hooks Hooks { get; init; } = new();
 
   /// The absolute paths the plan writes or restores.
@@ -38,10 +38,10 @@ public sealed record PackagePlan(
   /// Whether the plan runs a hook command.
   public bool RunsHooks => Steps.OfType<ScriptStep>().Any(s => s.Commands.Count > 0);
 
-  /// Whether the plan may change the workspace (protocol/lip-workspace.md, "Terms"): it writes a
+  /// Whether the plan may change the workspace (prot/lip-workspace.7.scd, "Terms"): it writes a
   /// file, restores an overridden file, deletes a file or a directory, or, when hook commands of
   /// the operation run (hooksRun), writes a file planned to be kept or deletes what they leave
-  /// matching when it runs (protocol/lip-workspace.md, "Atomicity" rule 4); without them the
+  /// matching when it runs (prot/lip-workspace.7.scd, "Atomicity" rule 4); without them the
   /// workspace stays as planned. Hook commands alone are no change.
   public bool MayChange(bool hooksRun) => Steps.Any(s => s switch {
     WriteStep w => hooksRun || !w.PlannedKeep,
@@ -61,7 +61,7 @@ public sealed record ApplyResult(
 public abstract record PlannedStep;
 
 /// Runs the hook commands of a member of hooks (e.g. "pre_install") in turn, for the platform of
-/// the environment (protocol/lip-workspace.md, "Terms").
+/// the environment (prot/lip-workspace.7.scd, "Terms").
 public sealed record ScriptStep(string Stage, IReadOnlyList<string> Commands, string Platform)
     : PlannedStep;
 
@@ -69,9 +69,9 @@ public sealed record ScriptStep(string Stage, IReadOnlyList<string> Commands, st
 /// Preserve: the globs of preserve of the package; a file there when the step runs that matches
 /// one is kept instead. PlannedKeep: whether the file is kept with the workspace as planned,
 /// i.e. unless hook commands change it. Executable: whether the file written gets the mode 0755
-/// when lip does not run on Windows (protocol/lip-package.md, "The server"). Owned: whether the
+/// when lip does not run on Windows (prot/lip-package.7.scd, "The server"). Owned: whether the
 /// package owns the file it writes; the files of a world are owned by no package
-/// (protocol/lip-workspace.md, "Bedrock content").
+/// (prot/lip-workspace.7.scd, "Bedrock content").
 public sealed record WriteStep(
     string Target,
     string FullPath,
@@ -98,7 +98,7 @@ public sealed record DeleteFileStep(string FullPath) : PlannedStep;
 public sealed record DeleteDirectoryStep(string FullPath) : PlannedStep;
 
 /// Deletes what uninstallation steps 2–4 match when it runs but the plan did not foresee, such as
-/// files that hook commands created (protocol/lip-workspace.md, "Atomicity" rule 4): the owned
+/// files that hook commands created (prot/lip-workspace.7.scd, "Atomicity" rule 4): the owned
 /// files not matching preserve, and the paths matching purge, except what another package owns
 /// then. Paths are relative.
 public sealed record DeleteMatchesStep(

@@ -61,7 +61,7 @@ func (t *Tooth) Derive(side, platform string, version *semver.Version) (*pkgmode
 			continue
 		}
 		seen[label] = true
-		// protocol/lip-compatibility.md, "tooth.json": for the server, a label
+		// prot/lip-compatibility.7.scd, "tooth.json": for the server, a label
 		// of a client build is not read; the server build is the label next
 		// to it.
 		if side == pkgmodel.SideServer && isClientBuildLabel(label) {

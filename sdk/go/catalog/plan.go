@@ -127,7 +127,7 @@ func filterGames(games, ranges []string) []string {
 
 // filterSetupGames keeps the games that satisfy every one of ranges of
 // dependencies on the client game, the games an instance is set up for
-// (protocol/lip-catalog.md, "Setting up an instance").
+// (prot/lip-catalog.7.scd, "Setting up an instance").
 func filterSetupGames(games, ranges []string) []string {
 	out := []string{}
 	for _, g := range games {
@@ -159,7 +159,7 @@ func UpdateTarget(pkg *Package, game string, db LoaderDB) string {
 }
 
 // SortedFiles returns a variant's files newest first by SemVer precedence
-// (protocol/lip-catalog.md, "Installing from the catalogue"), a version that
+// (prot/lip-catalog.7.scd, "Installing from the catalogue"), a version that
 // is not a SemVer version after every one that is (CompareSemverLike).
 func SortedFiles(v Variant) []File {
 	files := append([]File(nil), v.Files...)
@@ -301,7 +301,7 @@ func Decide(in PlanInput) Plan {
 // instance on which a package version with the LeviLamina ranges ranges and
 // the ranges gameRanges of dependencies on the client game (none: any game)
 // runs, as the package manager sets up the game and the loader of a pack
-// (lip-install(1), "Setting up"; protocol/lip-catalog.md, "Setting up an
+// (lip-install(1), "Setting up"; prot/lip-catalog.7.scd, "Setting up an
 // instance"): the first pair (loader, game) found by searching the
 // LeviLamina versions of db that satisfy ranges, stable ones first and then
 // newest first, and taking for each the newest game version db lists it for

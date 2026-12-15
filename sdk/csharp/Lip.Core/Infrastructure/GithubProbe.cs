@@ -4,7 +4,7 @@ using Lip.Core.Git;
 
 namespace Lip.Core.Infrastructure;
 
-/// The reachability check of GitHub (protocol/lip-tui.md, "GitHub reachability"): an HTTPS GET of
+/// The reachability check of GitHub (prot/lip-tui.1.scd, "GitHub reachability"): an HTTPS GET of
 /// the references of the repository of lip, directly or through a GitHub proxy, which succeeds
 /// when a response of status 2xx arrives in time.
 ///
@@ -18,14 +18,14 @@ public sealed class GithubProbe(
   public const string ProbeUrl =
       "https://github.com/LiteLDev/lip.git/info/refs?service=git-upload-pack";
 
-  /// How long the check waits for the response (protocol/lip-tui.md, "GitHub reachability").
+  /// How long the check waits for the response (prot/lip-tui.1.scd, "GitHub reachability").
   public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
 
   private readonly Func<Url, CancellationToken, Task<int>> _send = send ?? Send;
   private readonly TimeSpan _timeout = timeout ?? Timeout;
 
   /// Checks that GitHub is reached, directly when proxy is null or empty, otherwise through the
-  /// proxy, a URI prefix as github_proxy is (protocol/config.toml.md). Returns null when it is,
+  /// proxy, a URI prefix as github_proxy is (prot/config.toml.5.scd). Returns null when it is,
   /// otherwise why it is not. Throws OperationCanceledException when the token is cancelled.
   public async Task<string?> Check(string? proxy, CancellationToken cancellationToken = default) {
     Url url = ProbeUrl;

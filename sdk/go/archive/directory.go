@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-// DirectorySource is a directory archive (protocol/lip-package.md, "Terms"):
+// DirectorySource is a directory archive (prot/lip-package.7.scd, "Terms"):
 // the files below a directory of the local file system, keyed by their
 // '/'-separated path relative to it, in ordinal order. Links and other reparse
 // points are skipped, not followed; an inaccessible directory fails the listing
@@ -30,7 +30,7 @@ func NewDirectorySource(dir string) (*DirectorySource, error) {
 		return nil, &FileError{Message: listError(root), Err: err}
 	}
 	// Outside Windows '\' is not a separator, so a name may contain it; such
-	// a directory is not a valid archive (protocol/lip-package.md, "Terms").
+	// a directory is not a valid archive (prot/lip-package.7.scd, "Terms").
 	if filepath.Separator != '\\' {
 		for _, f := range files {
 			if i := strings.IndexByte(f.key, '\\'); i >= 0 {

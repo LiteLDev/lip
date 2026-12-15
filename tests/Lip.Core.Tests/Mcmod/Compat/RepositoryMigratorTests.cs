@@ -6,7 +6,7 @@ using Lip.Core.Mcmod.Compat;
 
 namespace Lip.Core.Tests.Mcmod.Compat;
 
-/// lip pkg migrate on a package repository (protocol/lip-compatibility.md, "lip pkg migrate").
+/// lip pkg migrate on a package repository (prot/lip-compatibility.7.scd, "lip pkg migrate").
 public class RepositoryMigratorTests {
   private const string _uuid3 = "289f771f-2c9a-4d73-9f3f-8492495a924d";
 
@@ -168,7 +168,7 @@ public class RepositoryMigratorTests {
 
   [Fact]
   public async Task Migrate_Placements_AreConvertedWhateverTheFilesOfTheRepository() {
-    // Arrange: as protocol/lip-compatibility.md, "tooth.json" converts them, whether they match
+    // Arrange: as prot/lip-compatibility.7.scd, "tooth.json" converts them, whether they match
     // files or not.
     AddFile("tooth.json", $$"""
         {
@@ -236,7 +236,7 @@ public class RepositoryMigratorTests {
 
   [Fact]
   public async Task Migrate_OtherFiles_AreNotTouched() {
-    // Arrange: only lip.toml is written and tooth.json deleted (protocol/lip-compatibility.md, "lip
+    // Arrange: only lip.toml is written and tooth.json deleted (prot/lip-compatibility.7.scd, "lip
     // migrate").
     AddFile("tooth.json", _packageTooth);
     AddFile(".tooth.json.tmp", "mine");

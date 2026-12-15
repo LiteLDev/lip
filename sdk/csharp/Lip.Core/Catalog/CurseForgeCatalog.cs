@@ -16,9 +16,9 @@ public sealed record CurseForgeListing(IReadOnlyList<CatalogMod> Mods, bool Exha
 }
 
 /// The projects of CurseForge that one search of Resources lists, in one order, read a
-/// page of the search API at a time (protocol/lip-tui.md, "CurseForge"). A project is listed
+/// page of the search API at a time (prot/lip-tui.1.scd, "CurseForge"). A project is listed
 /// when it is of a class whose content a server uses (CurseForgeCatalogClient.Classes) and
-/// one of its latest files is installable (protocol/lip-package.md, "CurseForge").
+/// one of its latest files is installable (prot/lip-package.7.scd, "CurseForge").
 public sealed class CurseForgeFeed {
   /// How many projects a page of the search API has at most.
   public const int PageSize = 50;
@@ -134,7 +134,7 @@ public sealed class CurseForgeFeed {
   }
 }
 
-/// Reads CurseForge for Resources (protocol/lip-tui.md, "CurseForge") with an API key, and
+/// Reads CurseForge for Resources (prot/lip-tui.1.scd, "CurseForge") with an API key, and
 /// keeps nothing on disk. A feed of a search in an order is kept for ten minutes
 /// (ModCatalogClient.StaleAfter), and so are the classes of Minecraft Bedrock and the files of
 /// the projects.
@@ -229,7 +229,7 @@ public sealed partial class CurseForgeCatalogClient(
 
   /// The file of a project as Resources shows it: its installable files as versions,
   /// each with one entry of the default variant for a server, as its package file has it
-  /// (protocol/lip-package.md, "CurseForge"); and its description as its README.
+  /// (prot/lip-package.7.scd, "CurseForge"); and its description as its README.
   public Task<CatalogDetail> GetDetail(string id, CancellationToken cancellationToken = default) {
     string key = id.Split('#')[0];
     Task<CatalogDetail> task;
@@ -373,7 +373,7 @@ public sealed partial class CurseForgeCatalogClient(
   }
 
   /// A game version of CurseForge as the catalogue names it: 1.B.C for 1.B.C, 1.B for 1.B.0,
-  /// and 1.A.B for A.B and A.B.C when A is not 1 (as protocol/lip-package.md, "CurseForge",
+  /// and 1.A.B for A.B and A.B.C when A is not 1 (as prot/lip-package.7.scd, "CurseForge",
   /// reads it); null for what is not one.
   internal static string? GameVersion(string? version) {
     if (version is null || GameVersionRegex().Match(version) is not { Success: true } match) {

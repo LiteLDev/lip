@@ -143,7 +143,7 @@ func TestNetRemoteLeviLamina(t *testing.T) {
 func TestNetRemotePeeledAndTagObjectIDsReturnSameEntries(t *testing.T) {
 	netE2E(t)
 	repo := "https://github.com/LiteLDev/LeviLamina.git"
-	c := &RemoteClient{}
+	c := &RemoteClient{TempDir: t.TempDir()}
 	ctx := context.Background()
 	refs, err := c.ListRefs(ctx, repo, []string{"refs/tags/v1.0.0"})
 	if err != nil {
@@ -173,7 +173,7 @@ func TestNetRemotePeeledAndTagObjectIDsReturnSameEntries(t *testing.T) {
 func TestNetRemoteFetchManyBlobsVerified(t *testing.T) {
 	netE2E(t)
 	repo := "https://github.com/LiteLDev/LegacyScriptEngine.git"
-	c := &RemoteClient{}
+	c := &RemoteClient{TempDir: t.TempDir()}
 	ctx := context.Background()
 	heads, err := c.ListRefs(ctx, repo, []string{"refs/heads/"})
 	if err != nil || len(heads) == 0 {
@@ -207,7 +207,7 @@ func TestNetRemoteBogusProxyFallsThrough(t *testing.T) {
 	repo := "https://github.com/LiteLDev/LeviLamina.git"
 	ctx := context.Background()
 	for _, proxy := range []string{"https://proxy.invalid", "not a url"} {
-		c := &RemoteClient{GithubProxy: proxy}
+		c := &RemoteClient{GithubProxy: proxy, TempDir: t.TempDir()}
 		tags, err := c.ListVersionTags(ctx, repo)
 		if err != nil || len(tags) == 0 {
 			t.Fatalf("%s: %d tags, %v", proxy, len(tags), err)

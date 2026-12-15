@@ -1,8 +1,8 @@
 # lip SDK for Java
 
 The Java SDK of lip: pure JVM code (Java 21 bytecode, Android API 28 compatible) that LeviLauncher for Android
-uses for its packages. Its behaviour follows `protocol/` and is checked against the shared fixtures of
-`conformance/`.
+uses for its packages. Its behaviour follows `prot/` and is checked against the shared fixtures of
+`conformance/`. Its API is declared in `prot/sdk/java/`; this file introduces it.
 
 ## Using it
 
@@ -53,7 +53,36 @@ API 28 (`net.sf.androidscents.signature:android-api-level-28`), and a check that
 or to JVM-only packages such as `java.net.http`. It needs no core library desugaring at minSdk 28. Its JAR carries
 consumer rules for R8 and ProGuard (`META-INF/proguard/lip-sdk.pro`) that keep the classes Gson maps JSON to.
 
-## Packages
+## API
+
+The API of the SDK is declared in [`prot/sdk/java/`](../../prot/sdk/java): what the clients of the SDKs of lip need, the
+launchers and `lip` itself (the C# and Go SDKs provide the same capabilities). A public class or member that it does
+not declare is not part of the API and may change in any release. By capability:
+
+| Capability | API |
+|---|---|
+| Install, update, uninstall, dry run | `PackageEngine` (constructors), `install`, `update`, `uninstall`; `PackageEngine.Plan` |
+| Installed packages, recovery | `PackageEngine.state`, `State.parse`, `Installed`, `recover`, `hasJournal` |
+| Package arguments and sources | `engine.Source`, `ClientGame` |
+| Hooks, messages, progress, cancellation | `engine.Listener` (`confirmHooks`), `Hooks.Request`, `engine.Cancel`, `PackageException` |
+| The catalogue: index, details, readmes, cache | `CatalogEnv`, `Catalog` (`load`, `cached`, `fetchDetail`, `findPackage`, `readmes`), `CatalogModels` |
+| Search, filters, popularity | `Catalog.Search`, `CatalogFacets` |
+| Variants, compatibility, install decisions | `InstallPlanner.decide`, `fitsLoader`, `LegacyVariants`, `CatalogModels.Versions` |
+| The loader list, the versions of the game, setting up an instance | `LoaderDbClient`, `LoaderDb`, `ClientVersions`, `GameRelease`, `GameReleases`, `InstallPlanner.setupTarget` |
+| CurseForge packages | `engine.CurseForge`, `PackageEngine.curseForge` |
+| `levimc://` links | `deeplink.DeepLink` |
+| Configuration files of mods | `ModConfigManager`, `ModConfigService`, `ConfigEditor`, `ConfigReport`, `JsonValues` |
+| The load order of mods | `modorder.ModOrder` |
+| Modpacks | `modpack.ModpackExport`; importing: `PackageEngine.readPackage`, `checkPackageFile` |
+| Local content | `content.LocalSources`, `ContentPackages`, `ContentAdoption`, `McmodCheck`, `PackageEngine.adopt`, `importLocalMod`, `releaseLocalMod` |
+| Configuration of lip, GitHub proxy, region | `config.ConfigStore`, `GithubProxy`, `Region`, `PackageEngine.githubProxied` |
+| Cache | `engine.Config` (`cacheClean`, `cacheSize`, `cacheDir`) |
+| The application | `host.Host.setAppName`, `CatalogEnv.Builder.userAgent` |
+
+The Java SDK has no API for running a server, for writing package files (`lip init`, `lip migrate`, `lip pkg`), for
+the configuration of a server, for browsing CurseForge, or for mapping the mods of an instance to the catalogue.
+
+### Packages
 
 | Package | What it holds |
 |---|---|

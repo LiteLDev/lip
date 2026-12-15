@@ -7,7 +7,7 @@ using Moq;
 
 namespace Lip.Core.Tests.Infrastructure;
 
-/// github_proxy for every download (protocol/config.toml.md, "User configuration"): a request to
+/// github_proxy for every download (prot/config.toml.5.scd, "User configuration"): a request to
 /// GitHub goes through the proxy first, then directly when that fails.
 public class FileDownloaderTests {
   private const string GithubUrl = "https://github.com/owner/repo/releases/download/v1/a.zip";

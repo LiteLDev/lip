@@ -6,7 +6,7 @@ using Spectre.Console.Cli;
 
 namespace Lip.Cli.Commands;
 
-/// lip pkg export (protocol/lip-pkg.md, "lip pkg export").
+/// lip pkg export (prot/lip-pkg.1.scd, "lip pkg export").
 public class PkgExportCommand(LipClient lipClient, IUserInteraction userInteraction)
     : AsyncCommand<PkgExportCommand.Settings> {
   private readonly LipClient _lipClient = lipClient;

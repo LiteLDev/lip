@@ -239,7 +239,7 @@ public sealed class ServerPageTests {
       tui.Snapshot("server-stopping");
 
       // Ctrl+C again, before the server had 10 seconds to exit, ends nothing: lip says that it
-      // waits (protocol/lip-run.md, "Stopping"). The output of the server is read rather than
+      // waits (prot/lip-run.1.scd, "Stopping"). The output of the server is read rather than
       // the screen: on a small terminal what cmd.exe prints next can push the line out of sight.
       Assert.Contains($"Ctrl+C {CommonText.HintStop.Text}", LastRow(tui));
       tui.Interrupt();
@@ -492,7 +492,7 @@ public sealed class ServerPageTests {
   }
 
   /// From Start until lip run has started the server, while it prepares the system
-  /// (protocol/lip-run.md, step 6), the server is starting, not running: the page, its mark in
+  /// (prot/lip-run.1.scd, step 6), the server is starting, not running: the page, its mark in
   /// the sidebar and the top bar say so.
   [Theory]
   [InlineData(Language.En)]

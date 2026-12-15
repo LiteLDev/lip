@@ -23,20 +23,35 @@ func CheckRedirect(req *http.Request, via []*http.Request) error {
 	return nil
 }
 
-// Default is used when a caller does not supply a client: Go's default
-// transport (proxy from HTTP(S)_PROXY) with CheckRedirect.
-var Default = &http.Client{CheckRedirect: CheckRedirect}
+// Transport is Go's default transport with Proxy as its proxy.
+var Transport http.RoundTripper = newTransport()
+
+func newTransport() *http.Transport {
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.Proxy = Proxy
+	return t
+}
+
+// Default is used when a caller does not supply a client: Transport (the
+// proxy of Proxy) with CheckRedirect.
+var Default = &http.Client{Transport: Transport, CheckRedirect: CheckRedirect}
 
 // WithRedirects returns c, or a copy of it using CheckRedirect when c has
-// no redirect policy of its own. A nil c yields Default.
+// no redirect policy of its own and Transport when it has no transport of
+// its own. A nil c yields Default.
 func WithRedirects(c *http.Client) *http.Client {
 	if c == nil {
 		return Default
 	}
-	if c.CheckRedirect != nil {
+	if c.CheckRedirect != nil && c.Transport != nil {
 		return c
 	}
 	cp := *c
-	cp.CheckRedirect = CheckRedirect
+	if cp.CheckRedirect == nil {
+		cp.CheckRedirect = CheckRedirect
+	}
+	if cp.Transport == nil {
+		cp.Transport = Transport
+	}
 	return &cp
 }

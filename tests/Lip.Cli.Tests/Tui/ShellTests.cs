@@ -903,7 +903,7 @@ public sealed class ShellTests {
   }
 
   /// A plan in which lip would only record another source for a package is a change of the
-  /// state file, and is offered as one (protocol/lip-tui.md, "Commands"): what it means for
+  /// state file, and is offered as one (prot/lip-tui.1.scd, "Commands"): what it means for
   /// the user is for the page that asked for the operation to say.
   [Fact]
   public async Task PlanAndRun_APlanThatOnlyRecordsAnotherSource_IsOfferedAsAChangeOfTheRecord() {

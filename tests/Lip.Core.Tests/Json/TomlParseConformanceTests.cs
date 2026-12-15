@@ -4,7 +4,7 @@ using Lip.Core.Json;
 
 namespace Lip.Core.Tests.Json;
 
-/// Reading TOML (protocol/README.md, "TOML files"), verified against
+/// Reading TOML (prot/lip-protocol.7.scd, "TOML files"), verified against
 /// conformance/parse/tomlparse.jsonl.gz: what each input reads as, or how reading it fails.
 ///
 /// A file that is not valid TOML is one that Tomlyn rejects, and the message that follows "The

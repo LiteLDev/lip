@@ -3,7 +3,7 @@ using Lip.Core.Catalog;
 
 namespace Lip.Core.Tests.Catalog;
 
-/// The catalogue (protocol/lip-catalog.md), verified against conformance/catalog/offered.json
+/// The catalogue (prot/lip-catalog.7.scd), verified against conformance/catalog/offered.json
 /// ("Offered variants", for lip), conformance/catalog/compat.json ("Compatibility of the
 /// server") and conformance/catalog/heat-edge.json ("Members" and "Popularity").
 public class CatalogConformanceTests {

@@ -14,6 +14,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/LiteLDev/lip/sdk/go/httpclient"
 )
 
 // Catalogue errors. Their text starts with a stable error code (ERR_*), which
@@ -28,13 +30,13 @@ var (
 )
 
 // DefaultBaseURL is the JSON of the catalogue of LeviLamina mods, version 5
-// of the API of levimc.org (protocol/lip-catalog.md, "Files"): index.json
+// of the API of levimc.org (prot/lip-catalog.7.scd, "Files"): index.json
 // and <id>/index.json below it. The SDK reads no other version.
 const DefaultBaseURL = "https://levimc.org/api/v5/mods/"
 
 // DefaultMCBaseURL is the directory of levimc.org's lists of versions of
 // Minecraft: <kind>/versions/index.json below it, for the kinds "bds", "gdk"
-// and "android" (protocol/lip-catalog.md, "Versions of the client").
+// and "android" (prot/lip-catalog.7.scd, "Versions of the client").
 const DefaultMCBaseURL = "https://levimc.org/api/v5/mc/"
 
 const (
@@ -97,11 +99,12 @@ func (c *Client) Build(details []*Detail) *Index {
 }
 
 // NewClient returns a client for the public catalogue with a stdlib HTTP
-// client (RequestTimeout) and DefaultUserAgent.
+// client (httpclient.Transport, whose proxy is httpclient.Proxy;
+// RequestTimeout) and DefaultUserAgent.
 func NewClient() *Client {
 	return &Client{
 		BaseURL:   DefaultBaseURL,
-		HTTP:      &http.Client{Timeout: RequestTimeout},
+		HTTP:      &http.Client{Transport: httpclient.Transport, Timeout: RequestTimeout},
 		UserAgent: DefaultUserAgent,
 		Workers:   defaultWorkers,
 		Timeout:   DefaultTimeout,
@@ -109,7 +112,7 @@ func NewClient() *Client {
 }
 
 // NewClientWithHTTP returns a client for the public catalogue backed by hc
-// (defaulting to a stdlib client with RequestTimeout when nil).
+// (defaulting to the client of NewClient when nil).
 func NewClientWithHTTP(hc *http.Client) *Client {
 	if hc == nil {
 		return NewClient()
@@ -181,7 +184,7 @@ func (c *Client) getJSONIfChanged(ctx context.Context, url string, prev Validato
 	}
 	hc := c.HTTP
 	if hc == nil {
-		hc = &http.Client{Timeout: RequestTimeout}
+		hc = &http.Client{Transport: httpclient.Transport, Timeout: RequestTimeout}
 	}
 	resp, err := hc.Do(req)
 	if err != nil {
@@ -210,7 +213,7 @@ type indexDoc struct {
 	Mods []indexMod `json:"mods"`
 }
 
-// UnmarshalJSON reads index.json as protocol/lip-catalog.md, "Members",
+// UnmarshalJSON reads index.json as prot/lip-catalog.7.scd, "Members",
 // reads it: a "mods" that is not an array is missing.
 func (doc *indexDoc) UnmarshalJSON(b []byte) error {
 	var members map[string]json.RawMessage
@@ -260,7 +263,7 @@ type indexMod struct {
 	Downloads   *float64 `json:"downloads"`
 }
 
-// UnmarshalJSON reads a mod as protocol/lip-catalog.md, "Members", reads
+// UnmarshalJSON reads a mod as prot/lip-catalog.7.scd, "Members", reads
 // it: a member that is missing or not of its type is read as missing (an
 // id as "", which leaves the mod out; stars as 0), and a mod that is not an
 // object has no members. Ids are kept as given, not trimmed. Stars and
@@ -286,7 +289,7 @@ func (m *indexMod) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// countMember reads a stars or downloads member (protocol/lip-catalog.md,
+// countMember reads a stars or downloads member (prot/lip-catalog.7.scd,
 // "Members"), and reports whether it is a count: a number whose value is a
 // non-negative integer. A member that is missing, null, negative, has a
 // fraction or is not a number is none.
@@ -316,7 +319,7 @@ func stringsMember(raw json.RawMessage) []string {
 
 // mods is the mods of the index that a client of the catalogue reads, in
 // their order: a mod whose id is empty, or equal, ASCII case-insensitively,
-// to the id of a mod before it, is left out (protocol/lip-catalog.md,
+// to the id of a mod before it, is left out (prot/lip-catalog.7.scd,
 // "Members").
 func (doc *indexDoc) mods() []indexMod {
 	out := make([]indexMod, 0, len(doc.Mods))
@@ -345,7 +348,7 @@ func asciiLower(s string) string {
 }
 
 // stats maps each id of the index to its IndexStats, ranked among every
-// mod of the index (Ranks, protocol/lip-catalog.md, "Popularity"). Stars
+// mod of the index (Ranks, prot/lip-catalog.7.scd, "Popularity"). Stars
 // and downloads that are not non-negative integers are missing
 // (UnmarshalJSON reads them so; stats checks again for mods made another
 // way): missing stars are 0, and a mod without a download count has 0.

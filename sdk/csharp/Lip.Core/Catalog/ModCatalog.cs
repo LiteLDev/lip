@@ -10,11 +10,11 @@ using Semver;
 
 namespace Lip.Core.Catalog;
 
-/// A mod of the catalogue (protocol/lip-tui.md, "Catalogue"), as index.json lists it. Id is a
+/// A mod of the catalogue (prot/lip-tui.1.scd, "Catalogue"), as index.json lists it. Id is a
 /// package argument that names the mod. GameVersions are the versions of the game that the mod
 /// is shown with and filtered by: the member server of its "games" for a mod of the catalogue,
 /// the versions of the game of its files for a project of CurseForge. Stars are a non-negative
-/// integer, 0 when index.json does not give one (protocol/lip-catalog.md, "Members").
+/// integer, 0 when index.json does not give one (prot/lip-catalog.7.scd, "Members").
 public sealed record CatalogMod(
     string Id,
     string Name,
@@ -32,7 +32,7 @@ public sealed record CatalogMod(
     string Url,
     string? License = null) {
   /// How many times the mod was downloaded, a non-negative integer; null when index.json does
-  /// not give one, which is not the same as never (protocol/lip-catalog.md, "Members").
+  /// not give one, which is not the same as never (prot/lip-catalog.7.scd, "Members").
   public long? Downloads { get; init; }
 
   /// Where the mod is listed.
@@ -47,7 +47,7 @@ public sealed record CatalogMod(
   public long Heat { get; init; }
 
   /// Whether the latest version of the mod is a modpack: whether its Kinds have "modpack"
-  /// (protocol/lip-catalog.md, "Members"); false for a project of CurseForge.
+  /// (prot/lip-catalog.7.scd, "Members"); false for a project of CurseForge.
   public bool Modpack => Kinds.Contains("modpack");
 
   /// What the latest version of the mod installs, as index.json says with "kinds": "modpack"
@@ -56,7 +56,7 @@ public sealed record CatalogMod(
   public IReadOnlyList<string> Kinds { get; init; } = [];
 
   /// Whether lip install of the latest version of the mod sets up a workspace without a game
-  /// (protocol/lip-install.md, "Setting up"): it is a modpack, or depends on the server source
+  /// (prot/lip-install.1.scd, "Setting up"): it is a modpack, or depends on the server source
   /// or the loader source, as index.json says.
   public bool DeclaresGame =>
       Modpack || Dependencies.Keys.Any(GameSetup.DeclaresGame) || ServerGames is { Count: > 0 };
@@ -71,10 +71,10 @@ public sealed record CatalogMod(
 
 /// Where the mods of Resources are listed.
 public enum CatalogSource {
-  /// The catalogue (protocol/lip-tui.md, "Catalogue").
+  /// The catalogue (prot/lip-tui.1.scd, "Catalogue").
   LeviMC,
 
-  /// CurseForge (protocol/lip-tui.md, "CurseForge").
+  /// CurseForge (prot/lip-tui.1.scd, "CurseForge").
   CurseForge,
 }
 
@@ -105,10 +105,10 @@ public sealed record CatalogVersion(
   /// null when the file does not say, and CatalogCompatibility then reads the dependencies.
   public IReadOnlyList<string>? ServerGames { get; init; }
 
-  /// The variants that the version offers to lip (protocol/lip-catalog.md, "Offered variants"):
+  /// The variants that the version offers to lip (prot/lip-catalog.7.scd, "Offered variants"):
   /// those that have an entry for a server, the default variant ("") first, but for a variant
   /// "client" or "client_" followed by y of a version read from a tooth.json, which is for the
-  /// client only (protocol/lip-compatibility.md, "tooth.json"); the default variant alone when
+  /// client only (prot/lip-compatibility.7.scd, "tooth.json"); the default variant alone when
   /// the version has no variants. A version whose variants have no entry for a server offers
   /// none.
   public IReadOnlyList<string> Variants => !ListsVariants
@@ -211,7 +211,7 @@ public class CatalogUnavailableException(string message, Exception? inner = null
 public sealed record CatalogResponse(
     int Status, string? Body = null, string? ETag = null, string? LastModified = null);
 
-/// Reads the catalogue (protocol/lip-tui.md, "Catalogue") with HTTPS GETs, whatever github_proxy
+/// Reads the catalogue (prot/lip-tui.1.scd, "Catalogue") with HTTPS GETs, whatever github_proxy
 /// is.
 ///
 /// With a cache, each file is kept on disk as the http-<H> entry of its URL, with an
@@ -352,7 +352,7 @@ public sealed class ModCatalogClient(
     using JsonDocument document = await Read(BaseUrl + "index.json", cancellationToken);
     List<CatalogMod> mods = [];
     // Ids are taken as given, white space included, and a mod whose id equals that of an
-    // earlier one, ASCII case-insensitively, is left out (protocol/lip-catalog.md, "Members").
+    // earlier one, ASCII case-insensitively, is left out (prot/lip-catalog.7.scd, "Members").
     HashSet<string> seen = new(StringComparer.Ordinal);
     if (document.RootElement.ValueKind == JsonValueKind.Object
         && document.RootElement.TryGetProperty("mods", out JsonElement list)
@@ -430,7 +430,7 @@ public sealed class ModCatalogClient(
     string? variant = latest.ValueKind == JsonValueKind.Object ? String(latest, "variant") : null;
 
     // The catalogue folds the legacy client variants of the versions read from a tooth.json
-    // itself: variants and latest are read as the file has them (protocol/lip-catalog.md,
+    // itself: variants and latest are read as the file has them (prot/lip-catalog.7.scd,
     // "Legacy client variants").
     List<CatalogVersion> versions = [];
     if (root.TryGetProperty("versions", out JsonElement list)
@@ -522,13 +522,13 @@ public sealed class ModCatalogClient(
     }
   }
 
-  /// What the meta entry of a file says (protocol/lip-userspace.md, "Cache").
+  /// What the meta entry of a file says (prot/lip-userspace.7.scd, "Cache").
   private sealed record Meta(
       DateTimeOffset Fetched, string Sha256, string? ETag, string? LastModified);
 
   /// The text of a file of the catalogue: from the cache while it is fresh, otherwise from the
   /// network, revalidating what the cache holds, and from the cache however old when the
-  /// network fails (protocol/lip-tui.md, "Catalogue").
+  /// network fails (prot/lip-tui.1.scd, "Catalogue").
   private async Task<string> ReadText(string url, CancellationToken cancellationToken) {
     if (_cache is null) {
       CatalogResponse plain = await _fetch(url, null, null, cancellationToken);
@@ -679,7 +679,7 @@ public sealed class ModCatalogClient(
 
   /// A count of a mod, such as its "stars" or its "downloads": a non-negative integer, or null
   /// when it is missing, or is negative, has a fraction or is not a number, which is read as if
-  /// it were missing (protocol/lip-catalog.md, "Members").
+  /// it were missing (prot/lip-catalog.7.scd, "Members").
   private static long? Count(JsonElement element, string name) =>
       element.TryGetProperty(name, out JsonElement value) ? CatalogCount.Of(value) : null;
 
@@ -693,7 +693,7 @@ public sealed class ModCatalogClient(
 
   /// The kinds of a mod of index.json: the known ones of "kinds", each once, in the order of
   /// CatalogQuery.Categories, a modpack only a modpack; without any, a mod
-  /// (protocol/lip-catalog.md, "Members").
+  /// (prot/lip-catalog.7.scd, "Members").
   private static List<string> KindsOf(List<string> kinds) {
     List<string> known = [.. CatalogQuery.Categories.Select(c => c.Id).Where(kinds.Contains)];
     if (known.Contains("modpack")) {
@@ -718,8 +718,8 @@ public sealed class ModCatalogClient(
   }
 
   /// The "deps" of a mod or an entry without its virtual dependencies, which name no package,
-  /// each key read as a key of a package file is (protocol/lip-catalog.md, "Members";
-  /// protocol/lip.toml.md, "Keys"): a bare "LeviLamina" or "LeviLamina#lua" is
+  /// each key read as a key of a package file is (prot/lip-catalog.7.scd, "Members";
+  /// prot/lip.toml.5.scd, "Keys"): a bare "LeviLamina" or "LeviLamina#lua" is
   /// "github.com/LiteLDev/LeviLamina" with that variant. Of keys that so name the same, the
   /// first in the file is kept.
   private static Dictionary<string, string> Dependencies(JsonElement element) {
@@ -777,7 +777,7 @@ public static class CatalogPopularity {
 
   /// The rank of each mod among mods, given by their stars and their downloads (null for not
   /// counted), in their order. Stars and downloads below 0 count as 0, as reading index.json
-  /// leaves them (protocol/lip-catalog.md, "Members").
+  /// leaves them (prot/lip-catalog.7.scd, "Members").
   public static IReadOnlyList<Rank> Ranks(IReadOnlyList<(long Stars, long? Downloads)> mods) {
     long[] own = [.. mods.Select(mod => Math.Max(mod.Stars, 0))];
     long[] counts = [.. mods.Select(mod => Math.Max(mod.Downloads ?? 0, 0))];
@@ -843,7 +843,7 @@ public sealed record CatalogWorkspace(string? Game, string? Loader) {
 /// Whether the versions of a mod of the catalogue fit a workspace. This is what the catalogue
 /// tells before anything is installed; lip install decides.
 public static class CatalogCompatibility {
-  /// The platform of every environment (protocol/lip.md, "Environment"): an entry for another
+  /// The platform of every environment (prot/lip.1.scd, "Environment"): an entry for another
   /// platform is never installed. An entry that names no platform is taken to be for it.
   public const string Platform = "win-x64";
 
@@ -924,7 +924,7 @@ public static class CatalogCompatibility {
 }
 
 /// Which versions of LeviLamina are for which versions of the game, as the file of LeviLamina in
-/// the catalogue tells (protocol/lip-catalog.md, "Compatibility of the server"): a version of
+/// the catalogue tells (prot/lip-catalog.7.scd, "Compatibility of the server"): a version of
 /// LeviLamina is for the versions of the game that the range of its dependency on the game
 /// contains, in an entry for a server of the platform of lip.
 public sealed class LoaderSupport {

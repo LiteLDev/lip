@@ -32,7 +32,7 @@ public sealed class AppContext {
   /// another workspace was selected.
   public LipClient Client => _app.ClientOfWorkspace;
 
-  /// The selected workspace, the canonical form of an absolute path (protocol/lip-tui.md,
+  /// The selected workspace, the canonical form of an absolute path (prot/lip-tui.1.scd,
   /// "Workspaces").
   public string Workspace => _app.SelectedWorkspace;
 
@@ -71,24 +71,24 @@ public sealed class AppContext {
   /// The version of lip.
   public string Version => _options.Version;
 
-  /// Reads the catalogue (protocol/lip-tui.md, "Catalogue").
+  /// Reads the catalogue (prot/lip-tui.1.scd, "Catalogue").
   public ModCatalogClient Catalog => _options.Catalog;
 
-  /// Reads CurseForge for Resources (protocol/lip-tui.md, "CurseForge").
+  /// Reads CurseForge for Resources (prot/lip-tui.1.scd, "CurseForge").
   public CurseForgeCatalogClient CurseForge => _options.CurseForge;
 
   /// The time now, as the dates of the interface count from it.
   public DateTimeOffset Now => _options.Now?.Invoke() ?? DateTimeOffset.UtcNow;
 
   /// Checks that GitHub is reached, or null when the interface does not check
-  /// (protocol/lip-tui.md, "GitHub reachability").
+  /// (prot/lip-tui.1.scd, "GitHub reachability").
   public GithubProbe? GithubProbe => _options.GithubProbe;
 
-  /// The versions of the game and of the loader, and lip setup (protocol/lip-tui.md, "New
+  /// The versions of the game and of the loader, and lip setup (prot/lip-tui.1.scd, "New
   /// server").
   public IServerSetup ServerSetup { get; }
 
-  /// lip self-update (protocol/lip-self-update.md) with a client: only checks for a newer
+  /// lip self-update (prot/lip-self-update.1.scd) with a client: only checks for a newer
   /// release when checkOnly is set. For any thread: take the client from Client on the thread
   /// of the interface, before the operation or the background work that calls this.
   public Task<SelfUpdateResult> SelfUpdate(LipClient client, bool checkOnly) =>
@@ -120,7 +120,7 @@ public sealed class AppContext {
 
   #region The server
 
-  /// The servers of the process, of every workspace (protocol/lip-tui.md, "Server").
+  /// The servers of the process, of every workspace (prot/lip-tui.1.scd, "Server").
   public ServerSessions Servers => _app.ServerSessions;
 
   /// The server of the selected workspace, or null when none ever ran in it.
@@ -128,10 +128,10 @@ public sealed class AppContext {
 
   /// Whether the server of the selected workspace runs: a server of this process (Server), or
   /// one that another lip runs, which holds the server lock of the workspace
-  /// (protocol/lip-workspace.md, "Server lock"). The interface asks about the lock about once
+  /// (prot/lip-workspace.7.scd, "Server lock"). The interface asks about the lock about once
   /// a second, in the background, so this is cheap, and at most that old. While it is true the
   /// interface carries out no workspace operation, and the files of the server are not to be
-  /// saved (protocol/lip-tui.md, "Commands", "Configuration").
+  /// saved (prot/lip-tui.1.scd, "Commands", "Configuration").
   public bool ServerRunning => IsServerRunning(Workspace);
 
   /// As ServerRunning, for any workspace of the workspace list.
@@ -159,7 +159,7 @@ public sealed class AppContext {
   /// when it quits.
   public bool ManagedServers => _app.Managed;
 
-  /// Starts the server of the selected workspace unless it runs, as protocol/lip-tui.md,
+  /// Starts the server of the selected workspace unless it runs, as prot/lip-tui.1.scd,
   /// "Server" defines. A failure before the server starts is shown in a dialog with the title.
   public void StartServer(string title) => _app.StartServer(title);
 
@@ -314,7 +314,7 @@ public sealed class AppContext {
 
   #region Language
 
-  /// The interface language (protocol/lip-tui.md, "Language").
+  /// The interface language (prot/lip-tui.1.scd, "Language").
   public Language Language => _app.Language;
 
   /// The value of the configuration key language, or null when it has none and the interface

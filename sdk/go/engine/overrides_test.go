@@ -10,7 +10,7 @@ import (
 )
 
 // The files a package that depends on another writes over it are overrides
-// (protocol/lip-workspace.md, "Installing and uninstalling").
+// (prot/lip-workspace.7.scd, "Installing and uninstalling").
 
 func (h *harness) overridesDir() string { return install.OverridesDirectory(h.root) }
 

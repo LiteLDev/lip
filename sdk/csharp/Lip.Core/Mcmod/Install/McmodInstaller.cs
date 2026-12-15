@@ -14,12 +14,12 @@ using Lip.Core.Sources;
 
 namespace Lip.Core.Mcmod.Install;
 
-/// Thrown when installing or uninstalling a package fails (protocol/lip-workspace.md, "Installing
+/// Thrown when installing or uninstalling a package fails (prot/lip-workspace.7.scd, "Installing
 /// and uninstalling"). Failures detected while planning leave the workspace untouched.
 public class McmodInstallException(string message, Exception? inner = null)
     : Exception(message, inner);
 
-/// Thrown when an asset of a package cannot be obtained (protocol/lip-workspace.md, "Installing
+/// Thrown when an asset of a package cannot be obtained (prot/lip-workspace.7.scd, "Installing
 /// and uninstalling" step 2). Name and Version: the package, as messages name it. IssuesUrl:
 /// where to report a problem of the package to its author, when known.
 public class AssetUnavailableException(string message, Exception inner, Candidate candidate)
@@ -32,7 +32,7 @@ public class AssetUnavailableException(string message, Exception inner, Candidat
 }
 
 /// Thrown when a path of the workspace names more than one existing file or directory, its paths
-/// being case-insensitive (protocol/lip-workspace.md, "Environment and layout"). Names: the names
+/// being case-insensitive (prot/lip-workspace.7.scd, "Environment and layout"). Names: the names
 /// of those files or directories, which equal each other ignoring case.
 public class AmbiguousPathException(string path, IReadOnlyList<string> names)
     : McmodInstallException(
@@ -40,7 +40,7 @@ public class AmbiguousPathException(string path, IReadOnlyList<string> names)
         + $" ({string.Join(", ", names.Select(n => $"'{n}'"))}) to the programs that Wine runs for"
         + " a Windows platform, as they ignore case. Rename or merge them, then try again.");
 
-/// Installs and uninstalls packages (protocol/lip-workspace.md, "Installing and uninstalling").
+/// Installs and uninstalls packages (prot/lip-workspace.7.scd, "Installing and uninstalling").
 ///
 /// Installing writes the files of the assets of the entry, in order (step 2): each asset is
 /// mounted at its index; "self" and "zip" assets carry out their placements, "mcmod" assets are
@@ -56,7 +56,7 @@ public class AmbiguousPathException(string path, IReadOnlyList<string> names)
 ///
 /// The write rules are checked twice: when planning, against the workspace as the earlier
 /// changes of the operation are planned to leave it, so that a failure changes nothing
-/// (protocol/lip-workspace.md, "Atomicity" rule 1); and at each write, against the workspace and
+/// (prot/lip-workspace.7.scd, "Atomicity" rule 1); and at each write, against the workspace and
 /// the owners as they are then (FileOwners), which decides.
 ///
 /// The mods directory is never deleted, and remove_files never matches it (so a directory
@@ -72,7 +72,7 @@ public class AmbiguousPathException(string path, IReadOnlyList<string> names)
 /// case of A-Z, and each name in it that exists is spelled as the existing entry whose name
 /// equals it so, wherever the file system tells case apart: a file is written in place of the
 /// existing file and below the existing directories its path names, and a path naming more than
-/// one of them is a failure (protocol/lip-workspace.md, "Environment and layout").
+/// one of them is a failure (prot/lip-workspace.7.scd, "Environment and layout").
 public partial class McmodInstaller(
     IFileSystem fileSystem,
     ICommandRunner commandRunner,
@@ -122,7 +122,7 @@ public partial class McmodInstaller(
     }
 
     // Whether a file matching preserve is kept is decided when it is written, after the hook
-    // commands before it (protocol/lip-workspace.md, "Installing and uninstalling"); the plan
+    // commands before it (prot/lip-workspace.7.scd, "Installing and uninstalling"); the plan
     // expects the workspace as it is.
     RunTrace.Write("install", $"{name}: {plan.Count(w => !w.Keep)} files to write,"
         + $" {plan.Count(w => w.Keep)} existing files matching preserve to keep");
@@ -156,7 +156,7 @@ public partial class McmodInstaller(
           "pre_install", entry.Hooks.PreInstall, context.Environment.Platform));
     }
 
-    // lip itself makes bedrock_server of the Linux server executable (protocol/lip-package.md,
+    // lip itself makes bedrock_server of the Linux server executable (prot/lip-package.7.scd,
     // "The server").
     bool linuxServer = BedrockServer.IsServer(candidate.Source)
         && package.Variant == BedrockServer.LinuxVariant;
@@ -317,7 +317,7 @@ public partial class McmodInstaller(
         + $" {steps.OfType<DeleteDirectoryStep>().Count()} directories to delete");
     return new PackagePlan(package.Identity, root, [], steps, paths) {
       Hooks = entry.Hooks,
-      // The packs to deactivate (protocol/lip-workspace.md, "Bedrock content").
+      // The packs to deactivate (prot/lip-workspace.7.scd, "Bedrock content").
       Packs = entry.Assets.Any(a => a.Type is AssetType.Mcpack or AssetType.Mcaddon)
           ? BedrockContent.OwnedPacks(package.Files.Select(NormalizeRelative), paths)
           : [],
@@ -327,7 +327,7 @@ public partial class McmodInstaller(
   /// Runs the steps of a plan, making every file change through the transaction, and returns the
   /// files the package owns afterwards and any files of other packages it overrode
   /// (workspace-relative, '/'-separated; none for an uninstall). Each write is checked against
-  /// the write rules as the workspace and owners are then (protocol/lip-workspace.md, "Installing
+  /// the write rules as the workspace and owners are then (prot/lip-workspace.7.scd, "Installing
   /// and uninstalling"), and adds the file it writes to owners; a file that another package owns
   /// then is not deleted. Throws McmodInstallException when a step fails; the caller rolls the
   /// transaction back.
@@ -346,7 +346,7 @@ public partial class McmodInstaller(
       switch (step) {
         case ScriptStep script:
           if (script.Commands.Count > 0) {
-            // A hook command runs only once the journal exists (protocol/lip-workspace.md,
+            // A hook command runs only once the journal exists (prot/lip-workspace.7.scd,
             // "Carrying out an operation").
             transaction.Begin();
           }
@@ -357,7 +357,7 @@ public partial class McmodInstaller(
         case WriteStep write: {
             // The write rules see the target by its long names as the workspace is now: a
             // directory that an earlier write or a hook command created can give a short name in
-            // it a meaning it did not have when the plan was made (protocol/lip-workspace.md,
+            // it a meaning it did not have when the plan was made (prot/lip-workspace.7.scd,
             // "Installing and uninstalling").
             string target = LongName(plan.Root, write.Target, paths)
                 ?? throw new McmodInstallException(
@@ -385,7 +385,7 @@ public partial class McmodInstaller(
             }
 
             // An existing file matching preserve is kept, unless this write overrides another
-            // package's file (protocol/lip-workspace.md, "Installing and uninstalling").
+            // package's file (prot/lip-workspace.7.scd, "Installing and uninstalling").
             if (overriddenOwner is null && MatchesAny(write.Preserve, target, paths)
                 && _fs.File.Exists(full)) {
               RunTrace.Write("install", $"{plan.Name}: keeping the existing {target} (preserve)");
@@ -548,7 +548,7 @@ public partial class McmodInstaller(
   }
 
   /// Deletes what uninstallation steps 2–4 match in the workspace as it is now
-  /// (protocol/lip-workspace.md, "Atomicity" rule 4), beyond what the plan already deleted. A file
+  /// (prot/lip-workspace.7.scd, "Atomicity" rule 4), beyond what the plan already deleted. A file
   /// that another package owns now is kept, and so is a matched directory holding it.
   private void DeleteMatches(
       PackagePlan plan,
@@ -628,7 +628,7 @@ public partial class McmodInstaller(
   }
 
   /// Whether a package other than the one of the plan owns the file now, so that uninstalling
-  /// the package keeps it (protocol/lip-workspace.md, "Installing and uninstalling").
+  /// the package keeps it (prot/lip-workspace.7.scd, "Installing and uninstalling").
   private bool OwnedByAnother(PackagePlan plan, FileOwners owners, string full) {
     string relative = _fs.Path.GetRelativePath(plan.Root, full)
         .Replace(_fs.Path.DirectorySeparatorChar, '/');
@@ -640,7 +640,7 @@ public partial class McmodInstaller(
     return true;
   }
 
-  /// The owners of the files of the installed packages (protocol/lip-workspace.md, "Installing and
+  /// The owners of the files of the installed packages (prot/lip-workspace.7.scd, "Installing and
   /// uninstalling"), by the long names of the files, compared as the paths of the workspace are
   /// for the environment; packages are recorded in installation order so that an overriding
   /// package becomes the active owner on top of the ownership stack.
@@ -658,7 +658,7 @@ public partial class McmodInstaller(
     return owners;
   }
 
-  /// The entry of an installed package (protocol/state.json.md): the entry of its variant in
+  /// The entry of an installed package (prot/state.json.5.scd): the entry of its variant in
   /// its recorded package file for the environment.
   public static PackageEntry LockedEntry(LockedPackage package, LipEnvironment environment) {
     PackageFile manifest;
@@ -705,7 +705,7 @@ public partial class McmodInstaller(
   /// Where asset i is mounted in the source of a package.
   private static string Mount(int i) => i.ToString(CultureInfo.InvariantCulture);
 
-  /// Plans the writes of step 2 of installing a package (protocol/lip-workspace.md, "Installing and
+  /// Plans the writes of step 2 of installing a package (prot/lip-workspace.7.scd, "Installing and
   /// uninstalling").
   private async Task<(List<PlannedWrite> Writes, List<BedrockPack> Packs, List<string> Worlds)>
       Plan(
@@ -718,7 +718,7 @@ public partial class McmodInstaller(
     Package package = candidate.Package;
     string label = Label(package);
     PackageEntry entry = package.Entry;
-    // The mod directory of each asset of type "mcmod" (protocol/lip-workspace.md, "Terms").
+    // The mod directory of each asset of type "mcmod" (prot/lip-workspace.7.scd, "Terms").
     Dictionary<int, string> modDirectories = [];
     foreach (ModManifest modManifest in await candidate.GetModManifests()) {
       modDirectories[modManifest.Asset] = $"{WorkspaceLayout.ModsDirectory}/{modManifest.Name}/";
@@ -783,7 +783,7 @@ public partial class McmodInstaller(
             .Select(k => (k[prefix.Length..], k)),
       ];
 
-      // The package file of the package is never written (protocol/lip-workspace.md, "Installing
+      // The package file of the package is never written (prot/lip-workspace.7.scd, "Installing
       // and uninstalling" step 2): its lip.toml, or, for an archive without one, the tooth.json it
       // is read from.
       if (asset.Type == AssetType.Self) {
@@ -801,7 +801,7 @@ public partial class McmodInstaller(
         continue;
       }
 
-      // Bedrock content (protocol/lip-workspace.md, "Bedrock content").
+      // Bedrock content (prot/lip-workspace.7.scd, "Bedrock content").
       if (asset.Type.IsBedrockContent()) {
         BedrockPlan bedrock = await BedrockContent.Plan(
             label, i, asset, new BedrockContent.AssetFiles(source, files), WorldExists);
@@ -880,7 +880,7 @@ public partial class McmodInstaller(
     return (plan, packs, worlds);
   }
 
-  /// Plans the writes of one placement of a "self" or "zip" asset (protocol/lip-workspace.md,
+  /// Plans the writes of one placement of a "self" or "zip" asset (prot/lip-workspace.7.scd,
   /// "Installing and uninstalling" step 2). files are the (path in the asset, key) pairs of the
   /// asset.
   private static void PlanPlacement(
@@ -1022,7 +1022,7 @@ public partial class McmodInstaller(
       if (paths.IgnoresCase) {
         // Entries whose names equal each other ignoring case have one path when the paths of the
         // workspace are case-insensitive, a path naming more than one existing file or
-        // directory (protocol/lip-workspace.md, "Environment and layout").
+        // directory (prot/lip-workspace.7.scd, "Environment and layout").
         foreach (IGrouping<string, string> group in infos
             .Select(e => _fs.Path.GetFileName(e.FullName))
             .GroupBy(n => n, paths.Comparer)) {
@@ -1049,7 +1049,7 @@ public partial class McmodInstaller(
             ? start + path[longStart.Length..]
             : path;
         string suffix = info.IsDirectory ? "/" : "";
-        // A path below mods does not match only because mods does (protocol/lip-workspace.md,
+        // A path below mods does not match only because mods does (prot/lip-workspace.7.scd,
         // "Installing and uninstalling").
         int slash = path.IndexOf('/', StringComparison.Ordinal);
         bool belowMods = slash >= 0 && paths.IsModsDirectory(path[..slash]);
@@ -1138,7 +1138,7 @@ public partial class McmodInstaller(
   /// A workspace-relative path with each name in it that exists spelled as the file system has
   /// it: "MODS/a.dll" is "mods/a.dll" when "mods" exists. When the paths of the workspace are
   /// case-insensitive, a name is the existing name equal to it ignoring the case of A-Z, and a
-  /// name equal to more than one so is a failure (protocol/lip-workspace.md, "Environment and
+  /// name equal to more than one so is a failure (prot/lip-workspace.7.scd, "Environment and
   /// layout"); on a file system that ignores case, it is also the name the file system finds for
   /// it. Null when a directory on the way cannot be listed: such a path cannot be checked.
   private string? Spelled(

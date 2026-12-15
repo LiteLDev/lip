@@ -9,9 +9,9 @@ using Moq;
 
 namespace Lip.Core.Tests.Mcmod;
 
-/// End-to-end tests of install, uninstall, update and list (protocol/lip-install.md,
-/// protocol/lip-uninstall.md, protocol/lip-update.md, protocol/lip-list.md,
-/// protocol/lip-workspace.md, protocol/state.json.md) through the whole pipeline of
+/// End-to-end tests of install, uninstall, update and list (prot/lip-install.1.scd,
+/// prot/lip-uninstall.1.scd, prot/lip-update.1.scd, prot/lip-list.1.scd,
+/// prot/lip-workspace.7.scd, prot/state.json.5.scd) through the whole pipeline of
 /// WorkspaceHarness.
 public class McmodServiceTests {
   private const string Lib = "example.com/lib";
@@ -52,7 +52,7 @@ public class McmodServiceTests {
   [Fact]
   public async Task Install_WithoutPlatform_UsesWinX64WhateverTheSystem() {
     // Arrange: without a state file, the platform is win-x64 on every system
-    // (protocol/lip.md, "Environment").
+    // (prot/lip.1.scd, "Environment").
     AddLib("1.0.0");
 
     // Act
@@ -261,7 +261,7 @@ public class McmodServiceTests {
     // Act
     await _ws.Service.Install([Lib], _options);
 
-    // Assert: it only becomes explicitly installed (protocol/lip-install.md).
+    // Assert: it only becomes explicitly installed (prot/lip-install.1.scd).
     LockedPackage lib = (await _ws.Lock()).Packages.Single(p => p.Id == Lib);
     Assert.Equal((true, "1.0.0", Lib), (lib.Explicit, lib.Version, lib.Source));
     Assert.Equal("lib 1.0.0", _ws.Fs.File.ReadAllText(_ws.Path("lib/lib.dll")));
@@ -282,7 +282,7 @@ public class McmodServiceTests {
     // Act
     await _ws.Service.Install(["example.com/b"], _options);
 
-    // Assert: only e changes version (protocol/lip-install.md).
+    // Assert: only e changes version (prot/lip-install.1.scd).
     Assert.Equal(
         [("example.com/d", "1.0.0"), ("example.com/e", "2.0.0")],
         (await _ws.Service.List()).Where(p => !p.Explicit).Select(p => (p.Identity, p.Version)));
@@ -322,7 +322,7 @@ public class McmodServiceTests {
     // Act
     OperationResult plan = await _ws.Service.Install([Lib], _options with { DryRun = true });
 
-    // Assert: protocol/lip-install.md, a dry run reports the packages it would mark as explicitly
+    // Assert: prot/lip-install.1.scd, a dry run reports the packages it would mark as explicitly
     // installed. That is more than another source to record.
     Assert.Contains($"Dry run: would mark {Lib} 1.1.0 as explicitly installed.", infos);
     Assert.Equal(new OperationResult(Changes: true, OnlyStateFile: true), plan);
@@ -341,7 +341,7 @@ public class McmodServiceTests {
     // Act
     await _ws.Service.Install([App, $"{Lib}@1.0.0"], _options with { DryRun = true });
 
-    // Assert: protocol/lip-install.md, the messages name the packages; the files they would
+    // Assert: prot/lip-install.1.scd, the messages name the packages; the files they would
     // write are left to the run trace.
     Assert.Contains(infos, m => m.StartsWith($"Dry run: would install {Lib} 1.0.0 ("));
     Assert.Contains(infos, m => m.StartsWith($"Dry run: would install {App} 1.0.0 ("));
@@ -368,7 +368,7 @@ public class McmodServiceTests {
         r => r.Run(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()), Times.Never);
   }
 
-  /// protocol/lip.md, "Dry run": no file is created, replaced or deleted, but the entries of the
+  /// prot/lip.1.scd, "Dry run": no file is created, replaced or deleted, but the entries of the
   /// cache.
   [Fact]
   public async Task Install_DryRunOfUrl_CachesTheDownloadOnly() {
@@ -390,7 +390,7 @@ public class McmodServiceTests {
     Assert.False(_ws.Fs.Directory.Exists(_ws.Path(".lip")));
   }
 
-  /// protocol/lip.md, "Dry run": the URL is downloaded again (protocol/lip-workspace.md,
+  /// prot/lip.1.scd, "Dry run": the URL is downloaded again (prot/lip-workspace.7.scd,
   /// "Operations"), into the cache, and nothing else changes.
   [Fact]
   public async Task Update_DryRunOfUrl_DownloadsItAgainIntoTheCacheOnly() {
@@ -530,7 +530,7 @@ public class McmodServiceTests {
 
   [Fact]
   public async Task Install_OtherPlatformRecorded_ThrowsWithoutChanges() {
-    // Arrange: protocol/lip.md, "Environment": the platform is win-x64; a state file of a
+    // Arrange: prot/lip.1.scd, "Environment": the platform is win-x64; a state file of a
     // platform other than win-x64 and linux-x64 fails the command.
     AddLibAndApp();
     _ws.AddFile(".lip/state.json", """
@@ -583,7 +583,7 @@ public class McmodServiceTests {
   [InlineData("github.com/litelDEV/BDS@1.21.0", "github.com/litelDEV/BDS#linux@1.21.0")]
   public async Task List_LinuxWorkspace_ReadsTheServerAsItsVariantLinux(
       string source, string read) {
-    // Arrange: protocol/lip-compatibility.md, "Workspaces of linux-x64".
+    // Arrange: prot/lip-compatibility.7.scd, "Workspaces of linux-x64".
     AddLinuxWorkspace(source);
 
     // Act
@@ -650,7 +650,7 @@ public class McmodServiceTests {
 
   [Fact]
   public async Task Update_WithoutChanges_RecordsWinX64() {
-    // Arrange: protocol/lip.md, "Environment": a workspace operation records its environment,
+    // Arrange: prot/lip.1.scd, "Environment": a workspace operation records its environment,
     // replacing the one recorded, even when it changes nothing.
     _ws.AddFile(".lip/state.json", """
         { "format": 4, "side": "server", "platform": "linux-x64", "packages": [] }
@@ -716,7 +716,7 @@ public class McmodServiceTests {
 
   [Fact]
   public async Task Uninstall_DependencyPackage_Throws() {
-    // Arrange: every named package must be explicitly installed (protocol/lip-uninstall.md).
+    // Arrange: every named package must be explicitly installed (prot/lip-uninstall.1.scd).
     AddLibAndApp();
     await _ws.Service.Install([App], _options);
     SortedDictionary<string, string> before = WorkspaceSnapshot();
@@ -752,7 +752,7 @@ public class McmodServiceTests {
 
   [Fact]
   public async Task Uninstall_SourceWithoutVariant_MatchesEveryVariant() {
-    // Arrange: the identities are lib#a and lib#b, so only rule 2 of protocol/lip-uninstall.md
+    // Arrange: the identities are lib#a and lib#b, so only rule 2 of prot/lip-uninstall.1.scd
     // matches.
     AddVariantsPackage();
     await _ws.Service.Install([$"{Lib}#a", $"{Lib}#b"], _options);
@@ -829,7 +829,7 @@ public class McmodServiceTests {
   [Fact]
   public async Task Uninstall_ByLocalPathInOtherCase_RemovesPackageInstalledFromIt() {
     // Elsewhere "./SRC" names no existing path, so it is an invalid package argument
-    // (protocol/lip.md, "Package arguments").
+    // (prot/lip.1.scd, "Package arguments").
     Assert.SkipUnless(OperatingSystem.IsWindows(), "Only Windows paths are case-insensitive.");
 
     // Arrange
@@ -847,7 +847,7 @@ public class McmodServiceTests {
   [Fact]
   public async Task Install_PreservedFileDeletedByPreInstall_RecordsItAsOwned() {
     // Arrange: the file matching preserve exists when the operation is planned, but pre_install
-    // deletes it, so it is written and owned (protocol/lip-workspace.md, "Installing and
+    // deletes it, so it is written and owned (prot/lip-workspace.7.scd, "Installing and
     // uninstalling").
     _ws.AddFile("cfg.ini", "user");
     _ws.AddTag(Lib, "1.0.0", new() {
@@ -885,7 +885,7 @@ public class McmodServiceTests {
 
   [Fact]
   public async Task Install_WithHooks_PreparesTheSystemBeforeTheJournal() {
-    // Arrange (protocol/lip-workspace.md, "Carrying out an operation" step 5).
+    // Arrange (prot/lip-workspace.7.scd, "Carrying out an operation" step 5).
     _ws.AddTag(Lib, "1.0.0", new() {
       ["lip.toml"] = WorkspaceHarness.LipToml(
           Lib, "1.0.0",
@@ -915,7 +915,7 @@ public class McmodServiceTests {
   [InlineData(false)]
   [InlineData(true)]
   public async Task Install_PreparesTheSystemWithAcceptRosettaLicense(bool accept) {
-    // Arrange (--accept-rosetta-license, protocol/lip-workspace.md, "System dependencies").
+    // Arrange (--accept-rosetta-license, prot/lip-workspace.7.scd, "System dependencies").
     _ws.AddTag(Lib, "1.0.0", new() {
       ["lip.toml"] = WorkspaceHarness.LipToml(
           Lib, "1.0.0",
@@ -961,7 +961,7 @@ public class McmodServiceTests {
 
   [Fact]
   public async Task Install_PreparingFails_IsAnEarlyFailure() {
-    // Arrange (protocol/lip-workspace.md, "Atomicity", rule 1).
+    // Arrange (prot/lip-workspace.7.scd, "Atomicity", rule 1).
     _ws.AddTag(Lib, "1.0.0", new() {
       ["lip.toml"] = WorkspaceHarness.LipToml(
           Lib, "1.0.0",
@@ -990,7 +990,7 @@ public class McmodServiceTests {
   [Fact]
   public async Task Install_PreInstallBeforeAnyChange_RunsWithTheJournal() {
     // Arrange: mods exists, so pre_install is the first thing the operation does; the journal
-    // exists before it runs (protocol/lip-workspace.md, "Carrying out an operation" steps 6 and 7).
+    // exists before it runs (prot/lip-workspace.7.scd, "Carrying out an operation" steps 6 and 7).
     _ws.Fs.Directory.CreateDirectory(_ws.Path("mods"));
     _ws.AddTag(Lib, "1.0.0", new() {
       ["lip.toml"] = WorkspaceHarness.LipToml(
@@ -1015,7 +1015,7 @@ public class McmodServiceTests {
   [Fact]
   public async Task Uninstall_OnlyHookCommands_RunsThemWithTheJournal() {
     // Arrange: lib owns no file, so uninstalling it changes nothing but runs pre_uninstall
-    // (protocol/lip-workspace.md, "Carrying out an operation" step 4 does not apply).
+    // (prot/lip-workspace.7.scd, "Carrying out an operation" step 4 does not apply).
     _ws.Fs.Directory.CreateDirectory(_ws.Path("mods"));
     _ws.AddTag(Lib, "1.0.0", new() {
       ["lip.toml"] = WorkspaceHarness.LipToml(
@@ -1040,7 +1040,7 @@ public class McmodServiceTests {
   public async Task Install_PreservedFileWrittenAfterHookThenWrittenByAnother_FailsAndUndoes() {
     // Arrange: unrelated packages: first keeps cfg.ini as planned, but its pre_install deletes it,
     // so first writes and owns it; second, installed after first, then writing it is a failure
-    // (protocol/lip-workspace.md, "Installing and uninstalling").
+    // (prot/lip-workspace.7.scd, "Installing and uninstalling").
     const string first = "example.com/aaa";
     const string second = "example.com/zzz";
     _ws.AddFile("cfg.ini", "user");
@@ -1074,7 +1074,7 @@ public class McmodServiceTests {
   public async Task Install_WriteOfFileWrittenByEarlierPackage_FailsAtTheWrite() {
     // Arrange: unrelated packages: first's pre_install deletes cfg.ini, which first was to keep,
     // so first writes and owns it; second writing it then is the failure itself
-    // (protocol/lip-workspace.md, "Installing and uninstalling"), so second's post_install never
+    // (prot/lip-workspace.7.scd, "Installing and uninstalling"), so second's post_install never
     // runs.
     const string first = "example.com/aaa";
     const string second = "example.com/zzz";
@@ -1112,7 +1112,7 @@ public class McmodServiceTests {
   [Fact]
   public async Task Uninstall_PurgeMatchesFileThatEarlierHookRestored_DeletesIt() {
     // Arrange: app's post_uninstall restores server.exe, as LeviLamina restores
-    // bedrock_server.exe, before lib, uninstalled after it, purges it (protocol/lip-workspace.md,
+    // bedrock_server.exe, before lib, uninstalled after it, purges it (prot/lip-workspace.7.scd,
     // "Atomicity" rule 4).
     _ws.AddTag(Lib, "1.0.0", new() {
       ["lip.toml"] = WorkspaceHarness.LipToml(
@@ -1179,8 +1179,8 @@ public class McmodServiceTests {
   [Fact]
   public async Task Uninstall_ByDeletedLocalPath_FailsWithoutChanges() {
     // Arrange: a local path that does not exist is an invalid package argument
-    // (protocol/lip.md, "Package arguments"), which names no installed package
-    // (protocol/lip-uninstall.md).
+    // (prot/lip.1.scd, "Package arguments"), which names no installed package
+    // (prot/lip-uninstall.1.scd).
     string path = _ws.AddZip("x.zip", new() {
       ["lip.toml"] = WorkspaceHarness.LipToml(
           "example.com/x", "1.0.0", WorkspaceHarness.SelfAsset("x.txt", "x.txt")),
@@ -1198,7 +1198,7 @@ public class McmodServiceTests {
 
   [Fact]
   public async Task Uninstall_FileUriArgument_FailsWithoutChanges() {
-    // Arrange: an argument starting with "file://" is invalid (protocol/lip.md, "Package arguments"
+    // Arrange: an argument starting with "file://" is invalid (prot/lip.1.scd, "Package arguments"
     // rule 1), even when it is the recorded source.
     AddLocalDirectory("src", "1.0.0", "x");
     await _ws.Service.Install(["./src"], _options);
@@ -1368,7 +1368,7 @@ public class McmodServiceTests {
     // Act
     await _ws.Service.Update([], _options);
 
-    // Assert: same identity, version and commit (protocol/lip-workspace.md, "Operations").
+    // Assert: same identity, version and commit (prot/lip-workspace.7.scd, "Operations").
     Assert.Equal("1", _ws.Fs.File.ReadAllText(_ws.Path("d.txt")));
   }
 
@@ -1434,7 +1434,7 @@ public class McmodServiceTests {
     // Act
     await _ws.Service.Update([], _options);
 
-    // Assert: it differs in identity (protocol/lip-workspace.md, "Operations" "Updating").
+    // Assert: it differs in identity (prot/lip-workspace.7.scd, "Operations" "Updating").
     Assert.Equal(
         [("example.com/y", "1.0.0", true)],
         (await _ws.Service.List()).Select(p => (p.Identity, p.Version, p.Explicit)));
@@ -1463,7 +1463,7 @@ public class McmodServiceTests {
     });
 
     // Act & Assert: both requests cannot be satisfied by one package of that identity
-    // (protocol/lip-workspace.md, "Valid states").
+    // (prot/lip-workspace.7.scd, "Valid states").
     await Assert.ThrowsAsync<DependencyResolutionException>(
         () => _ws.Service.Update([], _options));
     Assert.Equal(
@@ -1494,7 +1494,7 @@ public class McmodServiceTests {
     await _ws.Service.Update([], _options);
 
     // Assert: one package satisfies both requests; b is not replaced, so it keeps its source
-    // (protocol/lip-workspace.md, "Operations").
+    // (prot/lip-workspace.7.scd, "Operations").
     Assert.Equal(
         [("example.com/b", "1.0.0", true)],
         (await _ws.Service.List()).Select(p => (p.Identity, p.Version, p.Explicit)));
@@ -1523,8 +1523,8 @@ public class McmodServiceTests {
     });
     _ws.Fs.File.Delete(path);
 
-    // Act & Assert: b is kept as it is (protocol/lip-update.md), so a's request for b 2.0.0
-    // cannot be satisfied (protocol/lip-workspace.md, "Valid states").
+    // Act & Assert: b is kept as it is (prot/lip-update.1.scd), so a's request for b 2.0.0
+    // cannot be satisfied (prot/lip-workspace.7.scd, "Valid states").
     await Assert.ThrowsAsync<DependencyResolutionException>(
         () => _ws.Service.Update([], _options));
     Assert.Equal(
@@ -1582,7 +1582,7 @@ public class McmodServiceTests {
     await _ws.Service.Update(withArgument ? [App] : [], _options);
 
     // Assert: a remote repository without a ref gives its highest version tag, and the dependency
-    // package gives way (protocol/lip-workspace.md, "Operations", protocol/lip-update.md).
+    // package gives way (prot/lip-workspace.7.scd, "Operations", prot/lip-update.1.scd).
     Assert.Equal(
         [(Lib, "1.1.0", false), (App, "2.0.0", true)],
         (await _ws.Service.List()).Select(p => (p.Identity, p.Version, p.Explicit)));
@@ -1604,7 +1604,7 @@ public class McmodServiceTests {
     // Act
     await _ws.Service.Update(withArgument ? ["example.com/a"] : [], _options);
 
-    // Assert: d is updated only as far as Section 3 requires (protocol/lip-update.md).
+    // Assert: d is updated only as far as Section 3 requires (prot/lip-update.1.scd).
     Assert.Equal(
         [("example.com/d", "1.0.0", false), ("example.com/a", "1.1.0", true)],
         (await _ws.Service.List()).Select(p => (p.Identity, p.Version, p.Explicit)));
@@ -1629,7 +1629,7 @@ public class McmodServiceTests {
     await _ws.Service.Update(withArgument ? ["./src"] : [], _options);
 
     // Assert: the package is not replaced, so its recorded package file, which needs lib, stays
-    // (protocol/lip-workspace.md, "Valid states" rule 2 and "Operations").
+    // (prot/lip-workspace.7.scd, "Valid states" rule 2 and "Operations").
     LockFile after = await _ws.Lock();
     Assert.Equal(
         [(Lib, "1.0.0", false), ("example.com/local", "1.0.0", true)],
@@ -1645,7 +1645,7 @@ public class McmodServiceTests {
     AddLibAndApp();
     await _ws.Service.Install([Lib], _options);
 
-    // Act: lib 1.0.0 of lib@1.0.0 stands in for the request of lib (protocol/lip-workspace.md,
+    // Act: lib 1.0.0 of lib@1.0.0 stands in for the request of lib (prot/lip-workspace.7.scd,
     // "Valid states").
     await _ws.Service.Update([Lib, $"{Lib}@1.0.0"], _options);
 
@@ -1664,7 +1664,7 @@ public class McmodServiceTests {
     // Act
     await _ws.Service.Update([Lib, $"{Lib}@1.0.0"], _options);
 
-    // Assert: only its own candidates satisfy lib@1.0.0 (protocol/lip-workspace.md, "Valid
+    // Assert: only its own candidates satisfy lib@1.0.0 (prot/lip-workspace.7.scd, "Valid
     // states").
     LockedPackage lib = Assert.Single((await _ws.Lock()).Packages);
     Assert.Equal(("1.0.0", $"{Lib}@1.0.0"), (lib.Version, lib.Source));
@@ -1676,7 +1676,7 @@ public class McmodServiceTests {
     AddLibAndApp();
     await _ws.Service.Install([Lib], _options);
 
-    // Act & Assert: no one package satisfies both requests (protocol/lip-workspace.md, "Valid
+    // Act & Assert: no one package satisfies both requests (prot/lip-workspace.7.scd, "Valid
     // states").
     await Assert.ThrowsAsync<DependencyResolutionException>(
         () => _ws.Service.Update([$"{Lib}@1.0.0", $"{Lib}@1.1.0"], _options));
@@ -1744,7 +1744,7 @@ public class McmodServiceTests {
   [Fact]
   public async Task Install_InstalledPackageWithoutEntryForThePlatform_FailsWithoutChanges() {
     // Arrange: the package file the state file records for lib has an entry for linux-x64 only,
-    // so it is no candidate for win-x64 (protocol/lip-workspace.md, "Valid states").
+    // so it is no candidate for win-x64 (prot/lip-workspace.7.scd, "Valid states").
     AddLib("1.0.0");
     _ws.AddFile(".lip/state.json", $$"""
         {
@@ -1800,7 +1800,7 @@ public class McmodServiceTests {
 
   [Fact]
   public async Task Install_PackageWritingNothing_CreatesNoMods() {
-    // Arrange: an install that writes no file makes no change (protocol/lip-workspace.md, "Terms"
+    // Arrange: an install that writes no file makes no change (prot/lip-workspace.7.scd, "Terms"
     // and "Environment and layout").
     AddEmptyLib();
 
@@ -1816,7 +1816,7 @@ public class McmodServiceTests {
   [Fact]
   public async Task Install_OnlyKeptPreservedFileModsIsALink_Succeeds() {
     // Arrange: the only file the package places exists and matches preserve, and no hook command
-    // runs, so it is kept and the operation makes no change (protocol/lip-workspace.md,
+    // runs, so it is kept and the operation makes no change (prot/lip-workspace.7.scd,
     // "Environment and layout" and "Installing and uninstalling").
     _ws.AddFile("cfg.ini", "user");
     _ws.AddTag(Lib, "1.0.0", new() {
@@ -1839,7 +1839,7 @@ public class McmodServiceTests {
   [Fact]
   public async Task Install_OnlyHookCommands_RunsThemWithoutCreatingMods() {
     // Arrange: hook commands alone are no change, but they run with the journal
-    // (protocol/lip-workspace.md, "Carrying out an operation").
+    // (prot/lip-workspace.7.scd, "Carrying out an operation").
     AddEmptyLib(""" "hooks": { "pre_install": [ "check" ] }""");
     bool? journalExisted = null;
     _ws.CommandRunner.Setup(r => r.Run("check", _ws.Root, It.IsAny<string>()))
@@ -1939,7 +1939,7 @@ public class McmodServiceTests {
 
   [Fact]
   public async Task Uninstall_PackageWithPurgeAndHooksModsIsALink_ThrowsWithoutChanges() {
-    // Arrange: purge matches when it runs (protocol/lip-workspace.md, "Atomicity" rule 4), after
+    // Arrange: purge matches when it runs (prot/lip-workspace.7.scd, "Atomicity" rule 4), after
     // hook commands that may create what it matches, so it may change the workspace even when
     // nothing matches now.
     AddEmptyLib(""" "purge": [ "cache/" ], "hooks": { "pre_uninstall": [ "make-cache" ] }""");

@@ -26,7 +26,7 @@ func (e *TOMLError) Unwrap() error { return e.Err }
 const tomlMaxNesting = 1000
 
 // ParseTOML reads a TOML file as the JSON value it represents
-// (protocol/README.md "TOML file"): a TOML
+// (prot/lip-protocol.7.scd "TOML file"): a TOML
 // document read by Tomlyn 2 (TOML 1.1: \e and \xHH escapes, inline tables
 // over several lines with a trailing comma, times without seconds), where a
 // table is an object, an array an array, a string a string, an integer or a

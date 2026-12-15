@@ -74,7 +74,7 @@ func (s *levimcServer) count(path string) int {
 }
 
 // The loader list is LeviLamina's file of the catalogue, read with the
-// client's HTTP client (protocol/lip-catalog.md, "Compatibility of the
+// client's HTTP client (prot/lip-catalog.7.scd, "Compatibility of the
 // client").
 func TestFetchLoaderDB(t *testing.T) {
 	srv := newLevimcServer(t)

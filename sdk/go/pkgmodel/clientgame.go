@@ -20,7 +20,7 @@ func IsClientGame(key string) bool {
 // ClientGameVersions are the versions of the package of the client game that
 // a game version of an instance is, written as lip-package(7), "The server",
 // writes the versions of a build a.b.c.d: a.b.c (release) and
-// a.b.c-patch.d (patch), leading zeros dropped (protocol/lip-catalog.md,
+// a.b.c-patch.d (patch), leading zeros dropped (prot/lip-catalog.7.scd,
 // "Compatibility of the client"). The game version is three or four decimal
 // numbers separated by ".", optionally after "v" or "V", as given (white
 // space is not trimmed): "1.21.50.07", "v1.21.50.07" or "1.26.60". When the
@@ -67,7 +67,7 @@ func ClientGameVersions(game string) (release, patch string, ok bool) {
 // does, or, for a range that contains "-patch" (compared exactly), its
 // patch version does; the patch is compared with no other range. A string
 // that is not a game (ClientGameVersions) satisfies no range
-// (protocol/lip-catalog.md, "Compatibility of the client";
+// (prot/lip-catalog.7.scd, "Compatibility of the client";
 // conformance/catalog/clientgame.json).
 func ClientGameSatisfies(game, rng string, contains func(version, rng string) bool) bool {
 	release, patch, ok := ClientGameVersions(game)

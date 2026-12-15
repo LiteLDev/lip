@@ -6,7 +6,7 @@ using Semver;
 
 namespace Lip.Core.Tests.Mcmod.Compat;
 
-/// The package file derived from a tooth.json (protocol/lip-compatibility.md, "tooth.json"),
+/// The package file derived from a tooth.json (prot/lip-compatibility.7.scd, "tooth.json"),
 /// verified against conformance/migrate/derive.jsonl.gz: for each tooth.json and environment
 /// (with the tag version, when given, as the version of the package), the package file written
 /// as TOML, or the kind of failure: "format" for a package format error, "other" for any other.

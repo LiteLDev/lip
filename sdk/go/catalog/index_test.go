@@ -379,7 +379,7 @@ func TestClientTarget(t *testing.T) {
 
 // A server is never offered the variant "client" of a version read from a
 // tooth.json, which keeps the client build there, even with a server entry
-// (protocol/lip-catalog.md, "Offered variants"): FuckNetherHeight's
+// (prot/lip-catalog.7.scd, "Offered variants"): FuckNetherHeight's
 // versions; one of format 4 is (Lamium has none with a server entry).
 func TestServerVariantsLeaveLegacyClientOut(t *testing.T) {
 	d := conformanceDetail(t, "mods/github.com/GroupMountain/FuckNetherHeight/index.json")

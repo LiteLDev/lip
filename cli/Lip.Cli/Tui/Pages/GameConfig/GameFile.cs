@@ -4,7 +4,7 @@ using Lip.Core.Config;
 
 namespace Lip.Cli.Tui.Pages.GameConfig;
 
-/// A configuration file of the server as the page edits it (protocol/lip-tui.md,
+/// A configuration file of the server as the page edits it (prot/lip-tui.1.scd,
 /// "Configuration"): read once, changed in memory, and written only when the user saves.
 internal abstract class GameFile(string name, string? source) {
   /// The path of the file, relative to the workspace.

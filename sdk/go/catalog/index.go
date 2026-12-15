@@ -77,7 +77,7 @@ type Package struct {
 	Platform []string `json:"platform"`
 	// GameVersions are the game versions (a.b.c, newest first) the latest
 	// version runs on, on the side the package is for: the member of the
-	// catalogue's "games" of that side (protocol/lip-catalog.md, "Members").
+	// catalogue's "games" of that side (prot/lip-catalog.7.scd, "Members").
 	GameVersions []string `json:"gameVersions"`
 	// Deps is what the latest version depends on: bare id (as the
 	// catalogue names it) -> range (several ranges joined by " || "), the
@@ -96,7 +96,7 @@ type Package struct {
 	// order, "relevance" without a search).
 	Order int `json:"-"`
 	// Modpack is whether the latest version is a modpack: its Kinds are
-	// ["modpack"] (protocol/lip-catalog.md, "Members").
+	// ["modpack"] (prot/lip-catalog.7.scd, "Members").
 	Modpack bool `json:"modpack,omitempty"`
 	// Kinds are its categories (CategoriesOf): what the latest version
 	// installs, as the catalogue's "kinds" say.
@@ -467,7 +467,7 @@ func PreferredVariant(variants map[string][]Entry, side, platform string) (strin
 }
 
 // readsForClientOnly reports whether the variant name of version v is one
-// that a server is never offered (protocol/lip-catalog.md, "Offered
+// that a server is never offered (prot/lip-catalog.7.scd, "Offered
 // variants"): a legacy client variant ("client", "client_<y>") of a version
 // read from a tooth.json, which keeps the client build there even when it
 // has a server entry.
@@ -499,7 +499,7 @@ func variantOrder(v DetailVersion) []string {
 }
 
 // OfferedVariants are the offered variants of a version for side
-// (protocol/lip-catalog.md, "Offered variants"), with an entry for platform
+// (prot/lip-catalog.7.scd, "Offered variants"), with an entry for platform
 // too when it is not "":
 //
 //   - for SideServer, as lip offers them: the variants with a server entry,
@@ -581,7 +581,7 @@ func ChooseVariant(d *Detail, version, side, platform string) (string, bool) {
 }
 
 // latestOf is the index of the latest version of a detail
-// (protocol/lip-catalog.md, "Versions and variants"): the first that is not
+// (prot/lip-catalog.7.scd, "Versions and variants"): the first that is not
 // a prerelease (no "-"), else the first; versions without a version left
 // out; -1 when there is none.
 func latestOf(d *Detail) int {

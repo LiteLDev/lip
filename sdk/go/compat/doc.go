@@ -1,5 +1,5 @@
 // Package compat reads the files of format 3 and earlier as the package
-// manager does (protocol/lip-compatibility.md, "tooth.json" and
+// manager does (prot/lip-compatibility.7.scd, "tooth.json" and
 // "tooth_lock.json"):
 //
 //   - a tooth.json of format 1, 2 or 3 (formats 1 and 2 first read as format

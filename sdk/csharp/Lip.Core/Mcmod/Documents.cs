@@ -8,7 +8,7 @@ public interface IVersionConstraint {
   public bool IsSatisfiedBy(SemVersion version);
 }
 
-/// A package file (protocol/lip.toml.md), or the one protocol/lip-compatibility.md, "tooth.json"
+/// A package file (prot/lip.toml.5.scd), or the one prot/lip-compatibility.7.scd, "tooth.json"
 /// derives from a tooth.json for an environment. Json is the package file as read (for lip.toml) or
 /// the derived one.
 public record PackageFile {
@@ -23,7 +23,7 @@ public record PackageFile {
   public required JsonElement Json { get; init; }
 
   /// The entry of a variant whose side and platform are those of the environment
-  /// (protocol/lip-package.md, "Resolution" step 2), or null. No two entries of one variant have
+  /// (prot/lip-package.7.scd, "Resolution" step 2), or null. No two entries of one variant have
   /// the same side and platform, so there is at most one.
   public PackageEntry? SelectEntry(string variant, LipEnvironment environment) =>
       Variants.TryGetValue(variant, out IReadOnlyList<PackageEntry>? entries)
@@ -32,11 +32,11 @@ public record PackageFile {
 }
 
 /// An entry of a package file (lip.schema.toml, the items of "variants"). Json is the entry as
-/// written, which the state file records (protocol/state.json.md).
+/// written, which the state file records (prot/state.json.5.scd).
 ///
 /// Dependencies, PreserveFiles and RemoveFiles are its "deps", "preserve" and "purge".
 /// Dependencies holds no virtual dependency; Modpack is whether "deps" has "@modpack"
-/// (protocol/lip.toml.md).
+/// (prot/lip.toml.5.scd).
 public record PackageEntry {
   public required McmodSide Side { get; init; }
 
@@ -73,11 +73,11 @@ public record PackageEntry {
   }
 }
 
-/// A dependency (protocol/lip-package.md, "Resolution"): the source of the key, and the range of
+/// A dependency (prot/lip-package.7.scd, "Resolution"): the source of the key, and the range of
 /// the value.
 public record PackageDependency(Ref Source, VersionRange Range);
 
-/// The virtual dependencies of "deps" (protocol/lip.toml.md, "Keys").
+/// The virtual dependencies of "deps" (prot/lip.toml.5.scd, "Keys").
 public static class VirtualDependency {
   /// The key that marks the entry of a modpack.
   public const string Modpack = "@modpack";
@@ -107,7 +107,7 @@ public enum AssetType {
 }
 
 public static class AssetTypeExtensions {
-  /// Whether the asset is Bedrock content (protocol/lip-workspace.md, "Bedrock content").
+  /// Whether the asset is Bedrock content (prot/lip-workspace.7.scd, "Bedrock content").
   public static bool IsBedrockContent(this AssetType type) =>
       type is AssetType.Mcpack or AssetType.Mcaddon or AssetType.Mcworld;
 
@@ -123,7 +123,7 @@ public static class AssetTypeExtensions {
 }
 
 /// An asset of an entry (lip.schema.toml, the items of "assets"). Src is the path of the file of
-/// the archive of the package that an embedded asset is (protocol/lip.toml.md, "Keys"), or null;
+/// the archive of the package that an embedded asset is (prot/lip.toml.5.scd, "Keys"), or null;
 /// an embedded asset has no Urls.
 public record EntryAsset(
     AssetType Type,
@@ -131,7 +131,7 @@ public record EntryAsset(
     IReadOnlyList<EntryPlacement> Placements,
     string? Src = null) {
   /// The name of the file the asset is, for messages and for the world name of an "mcworld"
-  /// asset (protocol/lip-workspace.md, "Bedrock content"): the first URL, or the src.
+  /// asset (prot/lip-workspace.7.scd, "Bedrock content"): the first URL, or the src.
   public string Origin => Src ?? (Urls.Count > 0 ? Urls[0] : "");
 
   /// Where the asset comes from, for messages: its URLs, or its file in the archive of the

@@ -9,23 +9,23 @@ using Lip.Core.Mcmod;
 
 namespace Lip.Core.Services;
 
-/// Reads and writes the configuration of the two scopes (protocol/config.toml.md): the user
+/// Reads and writes the configuration of the two scopes (prot/config.toml.5.scd): the user
 /// configuration, &lt;Config&gt;/config.toml (config.schema.toml), whose keys are github_proxy
 /// and language, both without a default, and run_hooks, a boolean, default true; and the workspace configuration, .lip/config.toml in the workspace root
 /// (workspace-config.schema.toml), whose only key is restart, default "never". Each is a TOML file
-/// (protocol/README.md) with "format" 4 and a mapping of the keys of its scope to their values. A
+/// (prot/lip-protocol.7.scd) with "format" 4 and a mapping of the keys of its scope to their values. A
 /// missing, unreadable or invalid file means every key of its scope is absent: it takes its
 /// default, or has no value.
 ///
 /// lip v0.x kept the configuration in &lt;Config&gt;/liprc.json. When config.toml is missing and
 /// liprc.json is a JSON object whose format_version, when present, is 3 (lip before February 2026
 /// wrote none), its configuration is written atomically as config.toml before it is read, and
-/// liprc.json is deleted (protocol/lip-compatibility.md, "liprc.json"); a dry run reads it the same
+/// liprc.json is deleted (prot/lip-compatibility.7.scd, "liprc.json"); a dry run reads it the same
 /// way but writes no config.toml and keeps it. Any other liprc.json is kept, and every key has its
 /// default.
 ///
 /// When github_proxy is not configured, the proxy that lip uses is the automatic proxy when the
-/// user is in mainland China (protocol/config.toml.md, "Region"); inMainlandChina decides that,
+/// user is in mainland China (prot/config.toml.5.scd, "Region"); inMainlandChina decides that,
 /// for tests, and MainlandChina.OfThisInvocation without it.
 public class ConfigService(
     IFileSystem fileSystem, IUserInteraction userInteraction, Func<string>? workspaceRoot = null,
@@ -36,7 +36,7 @@ public class ConfigService(
 
   public const string RunHooksKey = "run_hooks";
 
-  /// The values of language (protocol/config.toml.md, "User configuration").
+  /// The values of language (prot/config.toml.5.scd, "User configuration").
   public static readonly IReadOnlyList<string> Languages = ["en", "zh-Hans", "zh-Hant"];
 
   public const string RestartKey = "restart";
@@ -107,7 +107,7 @@ public class ConfigService(
   }
 
   /// The value of github_proxy: a URI, "" (GitHub is reached directly), or null when it is not
-  /// configured. A dry run (protocol/lip.md, "Dry run") reads a liprc.json without migrating it.
+  /// configured. A dry run (prot/lip.1.scd, "Dry run") reads a liprc.json without migrating it.
   public async Task<string?> GetGithubProxy(bool dryRun = false) {
     return ValueOf(_githubProxy, await Load(workspace: false, dryRun));
   }
@@ -118,7 +118,7 @@ public class ConfigService(
   public async Task<string?> GetEffectiveGithubProxy(bool dryRun = false) =>
       await GetGithubProxy(dryRun) ?? AutomaticGithubProxy();
 
-  /// The automatic proxy when the user is in mainland China, or null (protocol/config.toml.md,
+  /// The automatic proxy when the user is in mainland China, or null (prot/config.toml.5.scd,
   /// "Region"). It applies only when github_proxy is not configured.
   public string? AutomaticGithubProxy() =>
       (_inMainlandChina ?? MainlandChina.OfThisInvocation)() ? MainlandChina.AutomaticProxy : null;
@@ -307,7 +307,7 @@ public class ConfigService(
     }
   }
 
-  /// Migrates liprc.json to config.toml (protocol/lip-compatibility.md, "liprc.json"). Returns the
+  /// Migrates liprc.json to config.toml (prot/lip-compatibility.7.scd, "liprc.json"). Returns the
   /// keys it gives a value; none when there is no liprc.json or it is not one that Section 4
   /// reads, which is kept. A dry run only reads it: it writes no config.toml and keeps liprc.json.
   private async Task<Dictionary<string, string>> MigrateLiprc(bool dryRun) {
@@ -364,10 +364,10 @@ public class ConfigService(
     return values;
   }
 
-  /// Writes the file of the scope atomically (protocol/config.toml.md, protocol/README.md): with
+  /// Writes the file of the scope atomically (prot/config.toml.5.scd, prot/lip-protocol.7.scd): with
   /// "format", without the keys at their default; the whole content goes to a uniquely named .tmp
   /// file in the same directory, which is then renamed over the file. Writing the workspace
-  /// configuration creates .lip, hidden on Windows (protocol/lip-workspace.md, "The .lip
+  /// configuration creates .lip, hidden on Windows (prot/lip-workspace.7.scd, "The .lip
   /// directory"), when it is missing.
   private async Task Save(bool workspace, Dictionary<string, string> values) {
     string path = PathOf(workspace);

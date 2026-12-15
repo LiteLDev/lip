@@ -63,7 +63,7 @@ func TestInstallDirectoryFormWritesFilesAtTheirPathRelativeToSrc(t *testing.T) {
 	eq(t, "copy a", h.read("copy/assets/a.txt"), "a")
 	eq(t, "copy nested", h.read("copy/assets/lip.toml"), "nested")
 	// The package file of the package is never written
-	// (protocol/lip-workspace.md, "Installing and uninstalling" step 2).
+	// (prot/lip-workspace.7.scd, "Installing and uninstalling" step 2).
 	eq(t, "copy/lip.toml exists", h.fileExists("copy/lip.toml"), false)
 	eq(t, "owned count", len(owned), 6)
 }
@@ -889,7 +889,7 @@ func TestUninstallPurgeRelativeToWorkspaceRoot(t *testing.T) {
 
 func TestUninstallPurgeNamingLayoutDirectoriesRemovesNothingThroughThem(t *testing.T) {
 	// A path below mods does not match only because mods does
-	// (protocol/lip-workspace.md, "Installing and uninstalling").
+	// (prot/lip-workspace.7.scd, "Installing and uninstalling").
 	for _, pattern := range []string{"mods/", "plugins/", "*/", "plugins", "MODS/", "**/mods/", "**/mods"} {
 		t.Run(pattern, func(t *testing.T) {
 			h := newHarness(t)
@@ -912,7 +912,7 @@ func TestUninstallPurgeNamingLayoutDirectoriesRemovesNothingThroughThem(t *testi
 
 func TestUninstallPurgeOfEveryDirectoryRemovesBelowModsOnlyWhatMatchesItself(t *testing.T) {
 	// "**/*/" matches mods/Other/ itself, but mods/readme.txt only through
-	// mods (protocol/lip-workspace.md, "Installing and uninstalling").
+	// mods (prot/lip-workspace.7.scd, "Installing and uninstalling").
 	h := newHarness(t)
 	p := h.pkg(pkgmodel.Entry{Purge: []string{"**/*/"}}, nil)
 	h.addFile("mods/Other/other.dll", "dll")

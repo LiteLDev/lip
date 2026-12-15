@@ -52,7 +52,7 @@ func asciiEqualFold(a, b string) bool {
 }
 
 // IsPackageFileName reports whether a local file of that name is a local
-// package file (protocol/lip-package.md, "Local paths"): the name ends with
+// package file (prot/lip-package.7.scd, "Local paths"): the name ends with
 // ".toml", compared ASCII case-insensitively, whatever comes before it. Such
 // a file is read as the lip.toml of a package.
 func IsPackageFileName(name string) bool {
@@ -66,7 +66,7 @@ func IsModpackFileName(name string) bool {
 }
 
 // ContentTypeOfFileName is the asset type of the content package that a
-// local file of that name names by its extension alone (protocol/lip-package.md,
+// local file of that name names by its extension alone (prot/lip-package.7.scd,
 // "Local paths"): "mcpack", "mcaddon" or "mcworld"; "" for any other name,
 // including ".mcmod", whose file may be a LeviMC package.
 func ContentTypeOfFileName(name string) pkgmodel.AssetType {
@@ -80,14 +80,14 @@ func ContentTypeOfFileName(name string) pkgmodel.AssetType {
 
 // isPackageRoot reports whether a path of an archive is a file that makes it
 // a LeviMC package at its root: lip.toml, or tooth.json of format 3 and
-// earlier (protocol/lip-package.md, "Local paths", rule 1).
+// earlier (prot/lip-package.7.scd, "Local paths", rule 1).
 func isPackageRoot(name string) bool {
 	return name == pkgmodel.PackageFileName || name == compat.ToothFileName
 }
 
 // ZipIsPackage reports whether the file at path is a ZIP archive that is a
 // LeviMC package: it has lip.toml or tooth.json at its root
-// (protocol/lip-package.md, "Local paths", rule 1). Entries are matched by
+// (prot/lip-package.7.scd, "Local paths", rule 1). Entries are matched by
 // their exact paths, as the engine reads the archive: "./lip.toml" or
 // "pkg/lip.toml" is not at the root. A file that is not a ZIP archive is no
 // package.
@@ -122,7 +122,7 @@ func DirIsPackage(dir string) bool {
 }
 
 // IsModpackFile reports whether the file at path is what a modpack file must
-// be (protocol/lip-package.md, "Local paths" and "Resolution"): a ZIP
+// be (prot/lip-package.7.scd, "Local paths" and "Resolution"): a ZIP
 // archive whose lip.toml at its root is a package file whose entry of the
 // variant "" for the environment (side, platform) is that of a modpack (it
 // has the virtual dependency "@modpack") with a game dependency. A launcher
@@ -157,7 +157,7 @@ func IsModpackFile(path, side, platform string) bool {
 }
 
 // LocalPackageArgument returns the package argument of a local path that is a
-// LeviMC package (protocol/lip-package.md, "Local paths"): its absolute path.
+// LeviMC package (prot/lip-package.7.scd, "Local paths"): its absolute path.
 // The path is a local package file (a name ending with ".toml"), a modpack
 // file that is a modpack for (side, platform) (IsModpackFile), a directory
 // that is a package (DirIsPackage), or another file that is a ZIP archive

@@ -731,7 +731,7 @@ public class GitRemoteClient(Url? githubProxy, GitObjectCache? objects = null) :
     return entries;
   }
 
-  /// Rejects names a git archive cannot hold (protocol/lip-package.md, "Terms").
+  /// Rejects names a git archive cannot hold (prot/lip-package.7.scd, "Terms").
   private static bool IsSafeEntryName(string name) {
     return name is not ("" or "." or "..") && !name.Contains('/') && !name.Contains('\\');
   }
@@ -792,7 +792,7 @@ public class GitRemoteClient(Url? githubProxy, GitObjectCache? objects = null) :
     throw exception;
   }
 
-  // A <N>.tmp file in the cache directory (protocol/lip-userspace.md, "Cache"), since lip keeps
+  // A <N>.tmp file in the cache directory (prot/lip-userspace.7.scd, "Cache"), since lip keeps
   // nothing in the system temp directory.
   private static FileStream CreateTempFile() {
     Directory.CreateDirectory(LipDirectories.Cache);

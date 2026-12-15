@@ -3,7 +3,7 @@ using Lip.Core.Mcmod;
 
 namespace Lip.Core.Tests.Mcmod;
 
-/// Links of the scheme levimc (protocol/lip-uri.md), read and written, verified against
+/// Links of the scheme levimc (prot/lip-uri.7.scd), read and written, verified against
 /// conformance/deeplink/cases.json.
 public class LipUriTests {
   private static JsonDocument LoadFixture() =>

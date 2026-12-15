@@ -22,7 +22,7 @@ import (
 	"github.com/LiteLDev/lip/sdk/go/txn"
 )
 
-// Installer installs and uninstalls packages (protocol/lip-workspace.md,
+// Installer installs and uninstalls packages (prot/lip-workspace.7.scd,
 // "Installing and uninstalling").
 //
 // Installing writes the files of the assets of the entry, in order (step 2):
@@ -37,7 +37,7 @@ import (
 //
 // The write rules are checked twice: when planning, against the workspace as
 // the earlier changes of the operation are planned to leave it, so that a
-// failure changes nothing (protocol/lip-workspace.md, "Atomicity" rule 1); and
+// failure changes nothing (prot/lip-workspace.7.scd, "Atomicity" rule 1); and
 // at each write, against the workspace and the owners as they are then
 // (FileOwners), which decides.
 //
@@ -90,7 +90,7 @@ type Options struct {
 	SkipHooks bool
 	// OverridableOwners are the folded identities (ref.Fold) of the
 	// installed packages whose files the package may override: its strict
-	// transitive dependencies (protocol/lip-workspace.md, "Installing and
+	// transitive dependencies (prot/lip-workspace.7.scd, "Installing and
 	// uninstalling").
 	OverridableOwners map[string]bool
 }
@@ -102,7 +102,7 @@ type Package struct {
 	ID      string
 	Variant string
 	Version string
-	// Entry is the selected entry (protocol/lip-package.md, "Resolution" step
+	// Entry is the selected entry (prot/lip-package.7.scd, "Resolution" step
 	// 2).
 	Entry *pkgmodel.Entry
 	// Archive is the archive of the package, the asset of type "self".
@@ -298,7 +298,7 @@ func (in *Installer) PlanInstall(ctx context.Context, view *View, opts Options, 
 		view.AddFile(w.fullPath)
 	}
 	// Whether a file matching preserve is kept is decided when it is
-	// written, after the hook commands before it (protocol/lip-workspace.md,
+	// written, after the hook commands before it (prot/lip-workspace.7.scd,
 	// "Installing and uninstalling"); the plan expects the workspace as it is.
 	preserve, err := compileAll(entry.Preserve)
 	if err != nil {
@@ -358,7 +358,7 @@ func (in *Installer) PlanInstall(ctx context.Context, view *View, opts Options, 
 }
 
 // plan is McmodInstaller.Plan: the writes of step 2 of installing a package
-// (protocol/lip-workspace.md, "Installing and uninstalling").
+// (prot/lip-workspace.7.scd, "Installing and uninstalling").
 func (in *Installer) plan(ctx context.Context, pkg *Package, m *mounted, root string,
 	opts Options, view *View) ([]plannedWrite, *bedrockPlan, error) {
 	entry := pkg.Entry
@@ -478,7 +478,7 @@ func (in *Installer) plan(ctx context.Context, pkg *Package, m *mounted, root st
 		}
 
 		// The package file of the package is never written
-		// (protocol/lip-workspace.md, "Installing and uninstalling" step 2):
+		// (prot/lip-workspace.7.scd, "Installing and uninstalling" step 2):
 		// its lip.toml, or, for an archive without one, the tooth.json it is
 		// read from.
 		if asset.Type == pkgmodel.AssetSelf {
@@ -626,7 +626,7 @@ func (in *Installer) plan(ctx context.Context, pkg *Package, m *mounted, root st
 type assetFile struct{ path string }
 
 // planPlacement is McmodInstaller.PlanPlacement: the writes of one placement
-// of a "self" or "zip" asset (protocol/lip-workspace.md, "Installing and
+// of a "self" or "zip" asset (prot/lip-workspace.7.scd, "Installing and
 // uninstalling" step 2).
 func planPlacement(lbl string, asset int, placement pkgmodel.Placement, files []assetFile,
 	add func(target, key string) error) error {
@@ -958,7 +958,7 @@ func (in *Installer) enumerateMatches(ctx context.Context, root string, glob *pa
 				suffix = "/"
 			}
 			// A path below mods does not match only because mods does
-			// (protocol/lip-workspace.md, "Installing and uninstalling").
+			// (prot/lip-workspace.7.scd, "Installing and uninstalling").
 			minSegments := 0
 			if slash := strings.IndexByte(path, '/'); slash >= 0 && IsModsDirectory(path[:slash]) {
 				minSegments = 2
@@ -999,7 +999,7 @@ func (in *Installer) enumerateMatches(ctx context.Context, root string, glob *pa
 // file change through the transaction, and returns the files the package
 // owns afterwards and the files of other packages it overrode
 // (workspace-relative, '/'-separated; none for an uninstall). Each write is checked against the write rules as the
-// workspace and owners are then (protocol/lip-workspace.md, "Installing and
+// workspace and owners are then (prot/lip-workspace.7.scd, "Installing and
 // uninstalling"), and adds the file it writes to owners; a file that another
 // package owns then is not deleted. It fails with *Error when a step fails, or
 // with the context's error when ctx is cancelled; the caller then rolls the
@@ -1046,7 +1046,7 @@ func (in *Installer) Apply(ctx context.Context, tx *txn.Transaction, plan *Plan,
 			closeBars()
 			if len(s.Commands) > 0 {
 				// A hook command runs only once the journal exists
-				// (protocol/lip-workspace.md, "Carrying out an operation").
+				// (prot/lip-workspace.7.scd, "Carrying out an operation").
 				if err := tx.Begin(); err != nil {
 					return nil, err
 				}
@@ -1062,7 +1062,7 @@ func (in *Installer) Apply(ctx context.Context, tx *txn.Transaction, plan *Plan,
 			// The write rules see the target by its long names as the
 			// workspace is now: a directory that an earlier write or a hook
 			// command created can give a short name in it a meaning it did not
-			// have when the plan was made (protocol/lip-workspace.md,
+			// have when the plan was made (prot/lip-workspace.7.scd,
 			// "Installing and uninstalling").
 			target, ok := in.longName(plan.Root, s.Target)
 			if !ok {
@@ -1197,7 +1197,7 @@ func (in *Installer) Apply(ctx context.Context, tx *txn.Transaction, plan *Plan,
 }
 
 // deleteMatches is McmodInstaller.DeleteMatches: deletes what uninstallation
-// steps 2-4 match in the workspace as it is now (protocol/lip-workspace.md,
+// steps 2-4 match in the workspace as it is now (prot/lip-workspace.7.scd,
 // "Atomicity" rule 4), beyond what the plan already deleted. A file that
 // another package owns now is kept, and so is a matched directory holding it.
 func (in *Installer) deleteMatches(ctx context.Context, plan *Plan, step *DeleteMatchesStep,
@@ -1283,7 +1283,7 @@ func (in *Installer) deleteMatches(ctx context.Context, plan *Plan, step *Delete
 
 // ownedByAnother is McmodInstaller.OwnedByAnother: whether a package other
 // than the one of the plan owns the file now, so that uninstalling the
-// package keeps it (protocol/lip-workspace.md, "Installing and uninstalling").
+// package keeps it (prot/lip-workspace.7.scd, "Installing and uninstalling").
 func (in *Installer) ownedByAnother(plan *Plan, owners *FileOwners, full string) bool {
 	owner, ok := owners.OwnerOf(relativePath(plan.Root, full))
 	return ok && !ref.NamesEqual(owner, plan.Name)

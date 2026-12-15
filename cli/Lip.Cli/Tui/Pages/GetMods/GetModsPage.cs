@@ -6,8 +6,8 @@ using Lip.Core.PublicApi;
 namespace Lip.Cli.Tui.Pages.GetMods;
 
 /// The Resources page: the mods of one source that have a build for a server, those of the
-/// catalogue (protocol/lip-tui.md, "Catalogue"), the default source, or the projects of
-/// CurseForge whose content a server uses (protocol/lip-tui.md, "CurseForge"); the filters
+/// catalogue (prot/lip-tui.1.scd, "Catalogue"), the default source, or the projects of
+/// CurseForge whose content a server uses (prot/lip-tui.1.scd, "CurseForge"); the filters
 /// choose the source, and the two are never listed together. From top to bottom: the search,
 /// the order, the filters; the mods; and the details of the selected mod, at the right of the
 /// mods where the page is wide enough. Enter on a mod offers to install it, which asks for the
@@ -718,7 +718,7 @@ public sealed class GetModsPage : Page {
   /// Asks for the variant and the version, among those that fit the game and the LeviLamina
   /// that the workspace has now. A workspace without a game is offered a server instead, unless
   /// the mod is a modpack or depends on the server or the loader: lip install of it sets the
-  /// workspace up (protocol/lip-install.md, "Setting up"), so every version of it that does so is
+  /// workspace up (prot/lip-install.1.scd, "Setting up"), so every version of it that does so is
   /// offered. Without the file of the mod there is no version to choose from, and the user can
   /// still write one.
   private void ChooseVersion(CatalogMod mod) {

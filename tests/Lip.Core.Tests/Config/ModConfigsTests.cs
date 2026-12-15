@@ -8,7 +8,7 @@ using Lip.Core.Mcmod;
 namespace Lip.Core.Tests.Config;
 
 /// The configuration files of mods, and the JSON files of the configuration
-/// (protocol/lip-tui.md, "Configuration").
+/// (prot/lip-tui.1.scd, "Configuration").
 public class ModConfigsTests {
   private static readonly string _root = OperatingSystem.IsWindows() ? @"C:\ws" : "/ws";
 

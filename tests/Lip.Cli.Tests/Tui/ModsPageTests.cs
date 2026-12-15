@@ -592,7 +592,7 @@ public sealed class ModsPageTests {
     await tui.WaitUntilGone($"[ {CommonText.Close} ]");
   }
 
-  /// protocol/lip-update.md: the request of a package is made again by its source. Its
+  /// prot/lip-update.1.scd: the request of a package is made again by its source. Its
   /// identity names the version tags of a repository, which a package of a URL or of a local
   /// path has none of, and which a package of a branch would be moved back to.
   [Theory]

@@ -10,7 +10,7 @@ import (
 )
 
 // InstallError reports that installing a package failed
-// (protocol/lip-workspace.md, "Installing and uninstalling"). Message is the
+// (prot/lip-workspace.7.scd, "Installing and uninstalling"). Message is the
 // user-facing message; Err is the inner error (nil when none).
 type InstallError struct {
 	Message string
@@ -20,7 +20,7 @@ type InstallError struct {
 func (e *InstallError) Error() string { return e.Message }
 func (e *InstallError) Unwrap() error { return e.Err }
 
-// ReadModName reads the mod name of a mod (protocol/lip-package.md,
+// ReadModName reads the mod name of a mod (prot/lip-package.7.scd,
 // "Resolution") from the bytes of the manifest.json at the root of the archive
 // of its asset of type "mcmod", as Candidate.LoadModManifest
 // does: strict JSON, an object whose "name" is a string that is a mod name

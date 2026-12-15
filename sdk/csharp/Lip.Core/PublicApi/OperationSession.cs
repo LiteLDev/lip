@@ -7,7 +7,7 @@ namespace Lip.Core.PublicApi;
 
 /// What the commands of one flow share of the network: a dry run and the command that carries
 /// out its plan, with what was read before them, such as the versions that the user chose
-/// from (protocol/lip-tui.md, "Commands"). The caller makes one, and gives it to each of them.
+/// from (prot/lip-tui.1.scd, "Commands"). The caller makes one, and gives it to each of them.
 ///
 /// A command with a session reads of the network only what no command of the session read
 /// before it: the version tags and the refs of the remote repositories, the files of their

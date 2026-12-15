@@ -151,7 +151,7 @@ public sealed partial class ManifestEditor {
 
   /// Finds out about a package: the server by the builds list, a package of the catalogue, or
   /// LeviLamina, which has a file there that index.json does not list, by its file there, any
-  /// other by the version tags of its repository (protocol/lip-tui.md, "Package file"). Never
+  /// other by the version tags of its repository (prot/lip-tui.1.scd, "Package file"). Never
   /// fails but by cancellation: what could not be found out is said in the result.
   private static async Task<PackageLookup> ReadLookup(
       string id, LipClient client, ModCatalogClient catalog, IServerSetup setup,
@@ -163,7 +163,7 @@ public sealed partial class ManifestEditor {
       }
 
       // Neither is read from the network: a content package from the state file, the client
-      // game not at all (protocol/lip-tui.md, "Package file").
+      // game not at all (prot/lip-tui.1.scd, "Package file").
       if (InternalPackages.IsContent(id) || PackageNames.AreEqual(id, GameDependency.ClientGame)) {
         return PackageLookup.Of(await client.PackageVersions(id).WaitAsync(token));
       }

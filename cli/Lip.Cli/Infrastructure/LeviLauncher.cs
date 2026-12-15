@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 namespace Lip.Cli.Infrastructure;
 
 /// LeviLauncher, the launcher of the client, to which lip hands the links of the client
-/// (protocol/lip-uri.md, "Opening a link of the client").
+/// (prot/lip-uri.7.scd, "Opening a link of the client").
 public static class LeviLauncher {
   /// Where the user gets LeviLauncher.
   public const string DownloadUrl = "https://levimc.org/LeviLauncher/";

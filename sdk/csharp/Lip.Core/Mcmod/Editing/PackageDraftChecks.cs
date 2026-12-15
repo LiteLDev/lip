@@ -5,7 +5,7 @@ using Semver;
 
 namespace Lip.Core.Mcmod.Editing;
 
-/// What is wrong with a value of a draft (protocol/lip.toml.md); the interface says it in its
+/// What is wrong with a value of a draft (prot/lip.toml.5.scd); the interface says it in its
 /// language.
 public enum DraftProblemKind {
   /// The value is required and empty.
@@ -95,7 +95,7 @@ public enum DraftProblemKind {
 /// library, in English, or the value it names.
 public sealed record DraftProblem(DraftProblemKind Kind, string? Detail = null);
 
-/// The checks of the values of a draft that need no network, each as protocol/lip.toml.md and
+/// The checks of the values of a draft that need no network, each as prot/lip.toml.5.scd and
 /// lip.schema.toml state it: null when the value is valid. A value that holds a template
 /// ({{ … }}) is checked once it is rendered, by Document.
 public static partial class PackageDraftChecks {
@@ -194,7 +194,7 @@ public static partial class PackageDraftChecks {
           : null;
     }
 
-    // A name without '/' stands for a repository of LiteLDev (protocol/lip.toml.md, "Keys").
+    // A name without '/' stands for a repository of LiteLDev (prot/lip.toml.5.scd, "Keys").
     string key = PackageArguments.ExpandShorthand(dependency.Package);
     if (!Ref.TryParse(key, out Ref? source, out string? error)
         || source.Kind != RefKind.Spec || source.GitRef is not null) {
@@ -240,7 +240,7 @@ public static partial class PackageDraftChecks {
           : new DraftProblem(DraftProblemKind.NotAssetType);
 
   /// The URLs of an asset as a whole: whether it has one when it needs one. An embedded asset,
-  /// one with a src (protocol/lip.toml.md, "Keys"), needs none.
+  /// one with a src (prot/lip.toml.5.scd, "Keys"), needs none.
   public static DraftProblem? Urls(AssetDraft asset) =>
       asset.Type != "self" && AssetDraft.Types.Contains(asset.Type)
           && !asset.Urls.Any(url => url.Length > 0)
@@ -254,7 +254,7 @@ public static partial class PackageDraftChecks {
           : new DraftProblem(DraftProblemKind.NotHttpsUrl);
 
   /// The type of an asset among the assets of its entry: at most one is "mcmod", unless the
-  /// entry is that of a modpack (protocol/lip.toml.md, "Keys").
+  /// entry is that of a modpack (prot/lip.toml.5.scd, "Keys").
   public static DraftProblem? Mcmod(
       AssetDraft asset, IEnumerable<AssetDraft> entry, bool modpack = false) =>
       !modpack && asset.Type == "mcmod"
@@ -268,7 +268,7 @@ public static partial class PackageDraftChecks {
           ? new DraftProblem(DraftProblemKind.PlaceNotAllowed)
           : null;
 
-  /// The src of a member of place (protocol/lip.toml.md, "Places").
+  /// The src of a member of place (prot/lip.toml.5.scd, "Places").
   public static DraftProblem? Src(PlaceDraft place) {
     if (IsTemplate(place.Src)) {
       return null;
@@ -308,7 +308,7 @@ public static partial class PackageDraftChecks {
         : null;
   }
 
-  /// A glob of preserve or purge (protocol/lip.toml.md, "Globs"). An empty one is left out.
+  /// A glob of preserve or purge (prot/lip.toml.5.scd, "Globs"). An empty one is left out.
   public static DraftProblem? Glob(string glob) {
     if (glob.Length == 0 || IsTemplate(glob)) {
       return null;

@@ -4,7 +4,7 @@ using Lip.Core.Infrastructure;
 
 namespace Lip.Core.Tests.Infrastructure;
 
-/// protocol/lip-run.md, "Standard streams", "Stopping" and EXIT STATUS, with a fake server.
+/// prot/lip-run.1.scd, "Standard streams", "Stopping" and EXIT STATUS, with a fake server.
 public class ServerSessionTests {
   private static readonly ProgramStartInfo _start = new(
       "server", [], VerbatimArguments: false, "/ws", new Dictionary<string, string>());
@@ -65,7 +65,7 @@ public class ServerSessionTests {
 
   [Fact]
   public async Task RunServer_Restarted_TheNextServerReadsWhatIsReadAfterTheFirstExited() {
-    // Arrange (protocol/lip-run.md, "Standard streams")
+    // Arrange (prot/lip-run.1.scd, "Standard streams")
     FakeServer next = new();
     Queue<FakeServer> servers = new([_server, next]);
     using ServerSession session = new(
@@ -129,7 +129,7 @@ public class ServerSessionTests {
 
   [Fact]
   public async Task Run_AskedAgainWithinForceDelay_EndsNothingAndSaysItWaits() {
-    // Arrange (protocol/lip-run.md, "Stopping")
+    // Arrange (prot/lip-run.1.scd, "Stopping")
     ManualClock clock = new();
     List<string> messages = [];
     Task<int> run = RunWith(clock, messages);
@@ -152,7 +152,7 @@ public class ServerSessionTests {
 
   [Fact]
   public async Task Run_AskedAgainAfterForceDelay_EndsTheServer() {
-    // Arrange (protocol/lip-run.md, "Stopping")
+    // Arrange (prot/lip-run.1.scd, "Stopping")
     ManualClock clock = new();
     List<string> messages = [];
     Task<int> run = RunWith(clock, messages);

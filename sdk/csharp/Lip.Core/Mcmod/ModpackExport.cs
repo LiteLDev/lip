@@ -10,7 +10,7 @@ using Semver;
 
 namespace Lip.Core.Mcmod;
 
-/// What lip pkg export asks for (protocol/lip-pkg.md, "lip pkg export"): the package id, the
+/// What lip pkg export asks for (prot/lip-pkg.1.scd, "lip pkg export"): the package id, the
 /// version and info.name of the modpack, null for their defaults, and whether to leave out the
 /// worlds.
 public sealed record ModpackOptions(
@@ -27,14 +27,14 @@ public sealed record ExportedDirectory(
 /// A file of the workspace, workspace-relative, and its path in the archive.
 public sealed record ExportedFile(string Path, string ArchivePath);
 
-/// An addon, an installed content package of the type mcaddon (protocol/lip-pkg.md, "What is
+/// An addon, an installed content package of the type mcaddon (prot/lip-pkg.1.scd, "What is
 /// shared"), written into the archive as a ZIP archive of its own: its package id, the path of
 /// that ZIP archive, and its packs, each with the directory it has in that ZIP archive as its
 /// ArchivePath.
 public sealed record ExportedAddon(
     string Id, string ArchivePath, IReadOnlyList<ExportedDirectory> Packs);
 
-/// The modpack archive of a workspace (protocol/lip-pkg.md, "lip pkg export"): what it shares,
+/// The modpack archive of a workspace (prot/lip-pkg.1.scd, "lip pkg export"): what it shares,
 /// and its package file.
 public sealed record ModpackPlan(
     string Id,
@@ -64,7 +64,7 @@ public sealed record ModpackPlan(
       ?? Files.Count(f => f.Path.StartsWith(directory + "/", StringComparison.Ordinal));
 }
 
-/// Exports a workspace as a modpack archive (protocol/lip-pkg.md, "lip pkg export").
+/// Exports a workspace as a modpack archive (prot/lip-pkg.1.scd, "lip pkg export").
 public static class ModpackExport {
   /// The prefix of the default package id.
   public const string DefaultIdPrefix = "modpack.local/";
@@ -76,7 +76,7 @@ public static class ModpackExport {
   private const string _worldsDirectory = "content/mcworld/";
   private const string _filesDirectory = "files/";
   // The configuration files of the mods, at config/mcmod/<m>/<path> for mods/<m>/<path>, as
-  // LeviLauncher and LeviLauncher for Android export them (protocol/lip-pkg.md).
+  // LeviLauncher and LeviLauncher for Android export them (prot/lip-pkg.1.scd).
   private const string _configDirectory = "config/mcmod/";
   private const string _levelDat = "level.dat";
 
@@ -176,7 +176,7 @@ public static class ModpackExport {
     mods.Sort((a, b) => string.CompareOrdinal(a.ArchivePath, b.ArchivePath));
 
     // The files of the bundled packages but the content packages, whose content is written as
-    // assets (protocol/lip-pkg.md, "What is shared").
+    // assets (prot/lip-pkg.1.scd, "What is shared").
     string[] exported = [
       .. taken.Concat(worlds).Concat(mods).Select(d => d.Path + "/"), ".lip/",
     ];
@@ -217,7 +217,7 @@ public static class ModpackExport {
     };
   }
 
-  /// The mod name of the mod manifest of a mod directory (protocol/lip-package.md, "Content
+  /// The mod name of the mod manifest of a mod directory (prot/lip-package.7.scd, "Content
   /// packages"), or null when it has none.
   private static string? ModName(IFileSystem fs, string root, string directory) {
     string manifest = Full(fs, root, $"{directory}/{PackageFormat.ModManifestFileName}");
@@ -236,7 +236,7 @@ public static class ModpackExport {
     }
   }
 
-  /// The addons (protocol/lip-pkg.md, "What is shared"): the installed content packages of the
+  /// The addons (prot/lip-pkg.1.scd, "What is shared"): the installed content packages of the
   /// type mcaddon that own a file below one of the pack directories taken, in ordinal order of
   /// their keys, each with those pack directories, in the order taken.
   private static List<ExportedAddon> Addons(
@@ -342,7 +342,7 @@ public static class ModpackExport {
     return glob.ToString();
   }
 
-  /// A template that renders as the text (protocol/lip.toml.md, "Templates"): text with "{{" or
+  /// A template that renders as the text (prot/lip.toml.5.scd, "Templates"): text with "{{" or
   /// "{%{" has each '{' written as code that renders it.
   public static string Template(string text) =>
       text.Contains("{{", StringComparison.Ordinal) || text.Contains("{%{", StringComparison.Ordinal)

@@ -100,7 +100,7 @@ func mustRead(t *testing.T) func(io.ReadCloser, error) string {
 func TestTreeSourceKeysModes100644And100755Only(t *testing.T) {
 	src := newTreeSource(&fakeTreeClient{}, context.Background(), tsRepoURL, tsCommit)
 	// The symlink (120000) and the group-writable file (100664) are not
-	// part of a git archive (protocol/lip-package.md, "Terms").
+	// part of a git archive (prot/lip-package.7.scd, "Terms").
 	if keys := src.Keys(); !reflect.DeepEqual(keys, []string{"lip.toml", "a.dll", "sub/b.txt", "sub/c.txt", "run.sh"}) {
 		t.Fatalf("keys %v", keys)
 	}

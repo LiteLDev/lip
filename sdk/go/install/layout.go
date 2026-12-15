@@ -29,7 +29,7 @@ type LayoutPlan struct {
 	LinkTarget string
 }
 
-// PlanLayout is WorkspaceLayout.Plan (protocol/lip-workspace.md, "Environment
+// PlanLayout is WorkspaceLayout.Plan (prot/lip-workspace.7.scd, "Environment
 // and layout"): reads what making the layout right takes, without changing
 // anything: mods is created when missing. Whether the layout is right is
 // checked (CheckLayout) only when the operation changes the workspace.

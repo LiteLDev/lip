@@ -37,7 +37,7 @@ public static class WorkspaceText {
 
   public static string Unreadable => L.T("Cannot be read", "无法读取", "無法讀取");
 
-  // GitHub reachability (protocol/lip-tui.md, "GitHub reachability").
+  // GitHub reachability (prot/lip-tui.1.scd, "GitHub reachability").
   public static string GithubTitle => L.T("GitHub unreachable", "无法连接 GitHub", "無法連線 GitHub");
   public static string GithubQuestion =>
       L.T("How should lip reach GitHub?", "lip 应如何连接 GitHub？", "lip 要如何連線 GitHub？");

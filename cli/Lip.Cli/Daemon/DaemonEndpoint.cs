@@ -16,7 +16,7 @@ public sealed class EndpointInUseException(string message, Exception? inner = nu
 public sealed class DaemonBusyException(TimeSpan waited) : IOException(
     $"the daemon of lip that runs took no connection within {waited.TotalSeconds:0.#} seconds");
 
-/// Where the daemon of the user is reached (protocol/lip-daemon.md, "Endpoint"): on Windows a
+/// Where the daemon of the user is reached (prot/lip-daemon.1.scd, "Endpoint"): on Windows a
 /// named pipe that only the user can open, elsewhere a Unix domain socket in the daemon
 /// directory. Name is the name of the pipe, or the path of the socket.
 public sealed class DaemonEndpoint(string name) {

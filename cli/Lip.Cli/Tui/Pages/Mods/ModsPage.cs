@@ -84,7 +84,7 @@ internal sealed class ServerMenu(Func<ServerMenu, bool, Menu> make) : Dialog {
 
 /// The Mods page: the installed mods of the selected workspace and what they need
 /// (InstalledPackage.Mods), with lip install, lip update and lip uninstall
-/// (protocol/lip-install.md, lip-update.md, lip-uninstall.md, lip-list.md). The game, the
+/// (prot/lip-install.1.scd, lip-update.md, lip-uninstall.md, lip-list.md). The game, the
 /// loader and what only they need are not listed: the Server page sets them up. The list is in
 /// the order of InstalledPackage.Listed, which no operation changes. Action rows stand above the list; Enter on a package opens its action menu,
 /// which acts on the checked packages when there are any. While the server of the workspace
@@ -522,7 +522,7 @@ public sealed class ModsPage : Page {
         Item(label, run, reason ?? (running ? CommonText.StopServerFirst : null));
 
     string identity = package.Identity;
-    // The identity as it is shown, without levimc.internal/ (protocol/lip-tui.md).
+    // The identity as it is shown, without levimc.internal/ (prot/lip-tui.1.scd).
     string displayName = package.DisplayName;
     string title;
     List<MenuItem> items;
@@ -549,7 +549,7 @@ public sealed class ModsPage : Page {
       // By the source that the state file records, not by the identity, which would name the
       // version tags of a repository: a package of a URL or of a local path has none, and a
       // package of a branch, a tag or a commit would be moved back to them
-      // (protocol/lip-update.md). A package of the version tags, or of one version, moves
+      // (prot/lip-update.1.scd). A package of the version tags, or of one version, moves
       // to the highest version that fits. Updating a dependency makes it explicitly
       // installed, which the plan says.
       items.Add(Change(
@@ -646,7 +646,7 @@ public sealed class ModsPage : Page {
           selected: selected));
 
   /// Asks for a local .zip, .mcmod, .mcmodpack, .mcpack, .mcaddon or .mcworld file, .toml package
-  /// file or folder (protocol/lip-package.md, "Local paths") with the file browser, from the
+  /// file or folder (prot/lip-package.7.scd, "Local paths") with the file browser, from the
   /// workspace, then installs it. The path is one package argument, whatever characters it has.
   /// Esc goes back to the choice.
   private void BrowseInstall() {
@@ -709,7 +709,7 @@ public sealed class ModsPage : Page {
   }
 
   /// What follows the @ of a package argument, as the user wrote it with or without the @: a
-  /// version, or branch:, tag: or rev: with a name (protocol/lip-package.md, "Sources"); null
+  /// version, or branch:, tag: or rev: with a name (prot/lip-package.7.scd, "Sources"); null
   /// when it is none of them.
   private static string? RefOf(string text) {
     string value = text.Trim();

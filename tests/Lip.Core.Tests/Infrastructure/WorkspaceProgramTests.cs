@@ -4,7 +4,7 @@ using Lip.Core.Mcmod;
 
 namespace Lip.Core.Tests.Infrastructure;
 
-/// protocol/lip-workspace.md, "Terms" (hook command) and "Running programs", for every
+/// prot/lip-workspace.7.scd, "Terms" (hook command) and "Running programs", for every
 /// combination of the system lip runs on and the platform of the environment.
 public class WorkspaceProgramTests {
   private const string Root = "/srv/ws";
@@ -290,7 +290,7 @@ public class WorkspaceProgramTests {
   [InlineData(false, GameBuild.Linux, "bedrock_server")]
   public void ServerFile_IsChosenByTheLoaderAndTheBuild(
       bool loader, GameBuild build, string expected) {
-    // protocol/lip-run.md, DESCRIPTION.
+    // prot/lip-run.1.scd, DESCRIPTION.
     Assert.Equal(expected, WorkspaceProgram.ServerFile(loader, build));
   }
 
@@ -298,7 +298,7 @@ public class WorkspaceProgramTests {
   [InlineData(true)]
   [InlineData(false)]
   public void LinuxServer_RunsItItselfWithLdLibraryPath(bool isWindows) {
-    // Act: whatever Wine the host has (protocol/lip-run.md).
+    // Act: whatever Wine the host has (prot/lip-run.1.scd).
     ProgramStartInfo start = WorkspaceProgram.LinuxServer(Host(isWindows, "win-x64"));
 
     // Assert
@@ -327,7 +327,7 @@ public class WorkspaceProgramTests {
   [InlineData(new[] { "/etc/ssl/cert.pem" }, "/etc/ssl/cert.pem")]
   public void LinuxServer_SetsSslCertFileToTheFirstCaFileThatExists(
       string[] existing, string expected) {
-    // Act: protocol/lip-run.md.
+    // Act: prot/lip-run.1.scd.
     ProgramStartInfo start = WorkspaceProgram.LinuxServer(
         Host(false, "win-x64") with { IsFile = existing.Contains });
 

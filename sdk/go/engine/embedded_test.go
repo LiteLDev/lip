@@ -7,7 +7,7 @@ import (
 
 // Assets of the types "mcmod", "mcpack", "mcaddon" and "mcworld" whose
 // content is a file of the archive of the package itself (lip.toml(5),
-// "Assets": src).
+// "Keys": src).
 
 func TestEmbeddedBedrockAssetsInstallFromTheArchive(t *testing.T) {
 	h := newHarness(t)

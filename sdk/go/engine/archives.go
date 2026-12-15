@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 
 	"github.com/LiteLDev/lip/sdk/go/archive"
+	"github.com/LiteLDev/lip/sdk/go/dirs"
 	"github.com/LiteLDev/lip/sdk/go/fetch"
 	"github.com/LiteLDev/lip/sdk/go/gitproto"
 	"github.com/LiteLDev/lip/sdk/go/ref"
@@ -26,7 +27,7 @@ const headsRefPrefix = "refs/heads/"
 // archiveHandle is an opened archive: a key naming it in messages and
 // caches, its file tree, and, for a git archive, the commit (lowercase hex)
 // it is the tree of. PackageFile names the local package file
-// (protocol/lip-package.md, "Local paths") the archive is made of, whose
+// (prot/lip-package.7.scd, "Local paths") the archive is made of, whose
 // package cannot have a "self" asset.
 type archiveHandle struct {
 	Key         string
@@ -37,7 +38,7 @@ type archiveHandle struct {
 
 // selfErr is why the archive cannot be the asset of type "self" of its
 // package, or nil: a package read from a local package file alone has no
-// files of its own (protocol/lip-workspace.md, "Installing and uninstalling").
+// files of its own (prot/lip-workspace.7.scd, "Installing and uninstalling").
 func (a *archiveHandle) selfErr() error {
 	if a.PackageFile == "" {
 		return nil
@@ -55,7 +56,7 @@ type specVersion struct {
 }
 
 // archiveProvider is IArchiveProvider: obtains archives of sources and
-// assets (protocol/lip-package.md, "Sources" and "Resolution" step 1). Failures
+// assets (prot/lip-package.7.scd, "Sources" and "Resolution" step 1). Failures
 // to obtain an archive are *archive.UnavailableError
 // (ArchiveUnavailableException); other errors (cancellation, failures of the
 // engine itself) are not.
@@ -297,7 +298,7 @@ func openDirectory(key, path string) (*archiveHandle, error) {
 
 // isPackageFile reports whether a local file is a local package file: its
 // name ends with ".toml", compared ASCII case-insensitively
-// (protocol/lip-package.md, "Local paths").
+// (prot/lip-package.7.scd, "Local paths").
 func isPackageFile(path string) bool {
 	return len(path) >= 5 && strings.EqualFold(path[len(path)-5:], ".toml")
 }
@@ -494,6 +495,10 @@ func (g *remoteGit) ListRefs(ctx context.Context, repoURL string, prefixes []str
 // pack of commits and trees is a bar "Listing files of <key>"; the packs of
 // the blobs read later are bars "Fetching files of <key>".
 func (g *remoteGit) OpenTree(ctx context.Context, repoURL, commit, key string) (archive.Source, error) {
+	if g.client.TempDir == "" {
+		// The packs are written to the cache directory, which is not known.
+		return nil, dirs.ErrNoCacheDir
+	}
 	t := &treeSource{key: key, git: g}
 	t.message.Store(ptr("Listing files of " + key))
 	// A read ahead (speculation.go) shows nothing.

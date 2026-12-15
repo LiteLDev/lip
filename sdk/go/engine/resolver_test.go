@@ -13,9 +13,9 @@ import (
 	"github.com/LiteLDev/lip/sdk/go/semver"
 )
 
-// Tests of Resolve(source, range, environment) (protocol/lip-package.md,
+// Tests of Resolve(source, range, environment) (prot/lip-package.7.scd,
 // "Resolution"), with package files and with tooth.json files
-// (protocol/lip-compatibility.md, "tooth.json"), over in-memory archives.
+// (prot/lip-compatibility.7.scd, "tooth.json"), over in-memory archives.
 
 const (
 	rSpec = "github.com/user/pkg"
@@ -549,7 +549,7 @@ func TestResolveClientVariantIsItsOwnVariant(t *testing.T) {
 		t.Fatalf("client: %+v", res)
 	}
 	// On the server, the label "client" of a tooth.json holds the client
-	// build, which is not read (protocol/lip-compatibility.md, "tooth.json").
+	// build, which is not read (prot/lip-compatibility.7.scd, "tooth.json").
 	res = resolveAll(t, f.resolver(serverEnv), "https://example.com/t.zip#client", nil)
 	if len(res.candidates) != 0 || len(res.diagnostics) == 0 {
 		t.Fatalf("server: %+v", res)

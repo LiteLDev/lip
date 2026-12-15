@@ -8,7 +8,7 @@ using Semver;
 namespace Lip.Cli.Tui.Pages.Server;
 
 /// The choices of a setup of the selected workspace, one dialog after the other
-/// (protocol/lip-tui.md, "Server setup"): the game version, the build and the loader; then lip
+/// (prot/lip-tui.1.scd, "Server setup"): the game version, the build and the loader; then lip
 /// sets the workspace up as lip setup does. Each step starts on what the workspace has. Esc in
 /// a step goes back to the step before it, and in the first step ends the wizard, which then
 /// changed nothing; what a step offers that cannot be read is said, and the wizard is back at
@@ -21,16 +21,16 @@ namespace Lip.Cli.Tui.Pages.Server;
 /// session, so that nothing is read twice.
 ///
 /// A workspace of the build linux on a system where lip does not run the Linux server: the
-/// build linux is not offered there (protocol/lip-tui.md, "Server setup", step 2), and a setup
+/// build linux is not offered there (prot/lip-tui.1.scd, "Server setup", step 2), and a setup
 /// of the build windows is what lip setup defines for any workspace
-/// (protocol/lip-setup.md, "Setting up": the game of the other build is uninstalled). So the
+/// (prot/lip-setup.1.scd, "Setting up": the game of the other build is uninstalled). So the
 /// wizard goes on with the build windows, and says so before the user chooses: in the game
 /// version step, and in the title of the plan, which names the build whenever the setup
 /// changes it.
 ///
 /// Whether a game version has a LeviLamina, for the list of the game versions, and which
 /// versions of LeviLamina fit it, for the loader step, are both read from the file of
-/// LeviLamina in the catalogue (protocol/lip-tui.md, "Server setup"); the list does not wait
+/// LeviLamina in the catalogue (prot/lip-tui.1.scd, "Server setup"); the list does not wait
 /// for it long, and goes without it when it is slow or cannot be read. The loader step is the
 /// one that counts: when no version fits, it says so, and offers to go on without a loader or
 /// to go back; when the file cannot be read, it says why, and is back at the game version.
@@ -286,7 +286,7 @@ internal sealed class ServerWizard(AppContext context, Func<bool> runsLinuxServe
   /// The game version and its build are chosen: the loader is next for the build windows.
   private void Chosen(Choices choices, SemVersion game, GameBuild build, Action back) {
     if (build == GameBuild.Linux) {
-      // LeviLamina has no Linux build (protocol/lip-setup.md, "Setting up").
+      // LeviLamina has no Linux build (prot/lip-setup.1.scd, "Setting up").
       Finish(choices.Target, new SetupRequest(game, GameBuild.Linux, Loader: false));
     } else {
       ReadLoaders(choices.Target, choices.Client, game, back);
@@ -341,7 +341,7 @@ internal sealed class ServerWizard(AppContext context, Func<bool> runsLinuxServe
 
   /// The row of the loaders that the dialog starts on: the loader that the workspace has, when
   /// it is listed, and otherwise "No loader", as lip setup has none unless it is asked for one
-  /// (protocol/lip-tui.md, "Server setup").
+  /// (prot/lip-tui.1.scd, "Server setup").
   private static int LoaderOf(Target target, IReadOnlyList<SemVersion> loaders) {
     int has = target.Has?.Loader is { } loader
         ? loaders.ToList().FindIndex(v => v.ToString() == loader)
@@ -379,7 +379,7 @@ internal sealed class ServerWizard(AppContext context, Func<bool> runsLinuxServe
   }
 
   /// The builds of a game version that can be chosen on this system: those that the builds
-  /// list has, linux only where lip runs the Linux server (protocol/lip-tui.md, "Server setup").
+  /// list has, linux only where lip runs the Linux server (prot/lip-tui.1.scd, "Server setup").
   private List<GameBuild> Builds(GameVersion version) => [
     .. ((GameBuild[])[GameBuild.Windows, GameBuild.Linux]).Where(
         build => version.Has(build) && (build != GameBuild.Linux || runsLinuxServer())),

@@ -52,7 +52,7 @@ public sealed record PropertyType(
   }
 }
 
-/// A property of server.properties (protocol/lip-tui.md, "Configuration"): a line that does not
+/// A property of server.properties (prot/lip-tui.1.scd, "Configuration"): a line that does not
 /// start with '#' and contains '='.
 public sealed class ServerProperty {
   internal ServerProperty(
@@ -85,7 +85,7 @@ public sealed class ServerProperty {
 }
 
 /// server.properties, the file of the server's properties, edited by replacing the values of the
-/// properties the user changed and nothing else (protocol/lip-tui.md, "Configuration").
+/// properties the user changed and nothing else (prot/lip-tui.1.scd, "Configuration").
 public sealed partial class ServerProperties {
   public const string FileName = "server.properties";
 

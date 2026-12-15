@@ -24,7 +24,7 @@ type Rank struct {
 // (a missing download count is 0) among all of them; the index must be
 // the whole one, before any side, platform or search filter. The result
 // is identical, to the integer, to that of the other clients
-// (protocol/lip-catalog.md; conformance/catalog/heat.json).
+// (prot/lip-catalog.7.scd; conformance/catalog/heat.json).
 func Ranks(stars, downloads []float64) []Rank {
 	n := len(stars)
 	out := make([]Rank, n)

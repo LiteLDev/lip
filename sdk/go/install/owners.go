@@ -6,7 +6,7 @@ import (
 )
 
 // FileOwners is which package owns each file of the workspace while an
-// operation is applied (protocol/lip-workspace.md, "Installing and
+// operation is applied (prot/lip-workspace.7.scd, "Installing and
 // uninstalling"): the files of the installed packages, less those of the
 // packages uninstalled so far, and the files written so far. Each path holds a
 // stack of owners in installation order, so that overriding a file pushes the
@@ -85,7 +85,7 @@ func without(stack []string, identity string) []string {
 }
 
 // Owners is the owners of the files of the installed packages
-// (protocol/lip-workspace.md, "Installing and uninstalling"), by the long names
+// (prot/lip-workspace.7.scd, "Installing and uninstalling"), by the long names
 // of the files. Packages are recorded in installation order, so that a package
 // that overrode a file of another is its active owner.
 func (in *Installer) Owners(root string, packages []pkgmodel.LockedPackage) *FileOwners {

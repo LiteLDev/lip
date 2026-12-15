@@ -21,7 +21,7 @@ import (
 
 // The packages of a source curseforge.com/<project>, which the engine
 // defines itself from the files of that project of CurseForge instead of
-// reading them from a repository (protocol/lip-package.md, "CurseForge"), for
+// reading them from a repository (prot/lip-package.7.scd, "CurseForge"), for
 // client workspaces:
 //
 //   - one package per installable file (an available .mcaddon, .mcpack or

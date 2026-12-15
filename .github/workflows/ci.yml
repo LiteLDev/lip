@@ -63,6 +63,32 @@ jobs:
       # Code style and the .NET analyzers at build time, with every warning failing the build.
       - run: dotnet build -warnaserror -p:EnforceCodeStyleInBuild=true
 
+  # prot/ passes the validators of its standards (prot-coding): every page builds with scdoc, and
+  # effects.yaml declares all six surfaces of the effect manifest.
+  prot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - run: sudo apt-get install -y scdoc
+
+      - run: for f in prot/*.scd; do scdoc < "$f" > /dev/null || { echo "::error file=$f::scdoc failed"; exit 1; }; done
+
+      - shell: python3 {0}
+        run: |
+          import glob, yaml
+          shape = {"filesystem": ["read", "write", "create", "delete", "tmpdir"], "network": ["outbound", "listen"],
+                   "env": ["read", "write"], "subprocess": ["exec", "ipc"], "system": ["clock", "random", "hardware"],
+                   "observability": ["stdout", "stderr", "endpoints"]}
+          paths = glob.glob("prot/*effects.yaml")
+          assert "prot/effects.yaml" in paths and "prot/install.sh.effects.yaml" in paths, paths
+          for path in paths:
+              e = yaml.safe_load(open(path))
+              assert e["version"] == 1 and e["unit"], f"{path}: version and unit"
+              for surface, keys in shape.items():
+                  for k in keys:
+                      assert k in e[surface], f"{path}: {surface}.{k} missing"
+
   test:
     runs-on: ${{ matrix.runs-on }}
     # The tests take minutes. A test that never ends must not hold a runner for hours.
@@ -175,7 +201,7 @@ jobs:
   # The single check that the ruleset of main requires, so that it need not name each job of each
   # matrix: it fails unless every job succeeded.
   ci-ok:
-    needs: [build, lint, test, pack, go, java]
+    needs: [build, lint, prot, test, pack, go, java]
     if: always()
     runs-on: ubuntu-latest
     steps:

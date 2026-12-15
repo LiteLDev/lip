@@ -6,7 +6,7 @@ using Lip.Core.PublicApi;
 namespace Lip.Cli.Tui.Pages.GameConfig;
 
 /// The game part of the Config page: server.properties, allowlist.json and permissions.json of
-/// the selected workspace (protocol/lip-tui.md, "Configuration"), as three sections that the
+/// the selected workspace (prot/lip-tui.1.scd, "Configuration"), as three sections that the
 /// list of the Config page picks from. The files are read when the page is shown, changed in
 /// memory, and written only when the user saves. While the server of the workspace runs the
 /// editor only shows them: nothing is changed, and nothing is saved.
@@ -104,7 +104,7 @@ public sealed partial class GameConfigEditor {
   }
 
   /// Whether the files are only shown: the server of the workspace runs, and its files are
-  /// not saved meanwhile (protocol/lip-tui.md, "Configuration").
+  /// not saved meanwhile (prot/lip-tui.1.scd, "Configuration").
   private bool ReadOnly => Context.ServerRunning;
 
   private GameFile? CurrentFile => _files?[Section];
@@ -358,7 +358,7 @@ public sealed partial class GameConfigEditor {
       return;
     }
 
-    // The files of the server are not saved while it runs (protocol/lip-tui.md,
+    // The files of the server are not saved while it runs (prot/lip-tui.1.scd,
     // "Configuration").
     if (Context.RefuseWhileServerRuns(GameConfigText.SaveTitle)) {
       return;

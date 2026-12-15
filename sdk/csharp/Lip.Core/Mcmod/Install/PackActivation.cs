@@ -7,7 +7,7 @@ using Lip.Core.Infrastructure;
 
 namespace Lip.Core.Mcmod.Install;
 
-/// Activating packs (protocol/lip-workspace.md, "Bedrock content"): once per operation, after
+/// Activating packs (prot/lip-workspace.7.scd, "Bedrock content"): once per operation, after
 /// every package of it was uninstalled and installed, the packs that it installs are added to the
 /// pack lists of the target worlds, and the packs of the packages it uninstalls for good are
 /// removed from them, through the transaction of the operation.

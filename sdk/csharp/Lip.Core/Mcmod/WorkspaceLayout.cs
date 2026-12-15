@@ -8,7 +8,7 @@ namespace Lip.Core.Mcmod;
 public class WorkspaceLayoutException(string message, Exception? inner = null)
     : InvalidOperationException(message, inner);
 
-/// The workspace layout (protocol/lip-workspace.md, "Environment and layout"): mods live in
+/// The workspace layout (prot/lip-workspace.7.scd, "Environment and layout"): mods live in
 /// &lt;root&gt;/mods, a directory.
 public class WorkspaceLayout(IFileSystem fileSystem, IUserInteraction userInteraction) {
   public const string ModsDirectory = "mods";

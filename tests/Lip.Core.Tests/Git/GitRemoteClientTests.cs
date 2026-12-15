@@ -157,7 +157,7 @@ public class GitRemoteClientTests {
     Assert.Equal("refs/tags/v1.0.0", Assert.Single(first).Name);
     Assert.Equal(first, second);
     // A request that fails through the proxy goes to GitHub directly; the next one tries the
-    // proxy again (protocol/config.toml.md). The first, sent to the proxy as to a git server,
+    // proxy again (prot/config.toml.5.scd). The first, sent to the proxy as to a git server,
     // reads what it offers (and fails again) before falling back.
     httpTest.ShouldHaveCalled("https://proxy.example.com/*/git-upload-pack").Times(1);
     httpTest.ShouldHaveCalled("https://proxy.example.com/*/info/refs*").Times(2);
@@ -328,7 +328,7 @@ public class GitRemoteClientTests {
   [InlineData(".git")]
   [InlineData("a b.")]
   public async Task ListTree_NameGitDoesNotCheckOut_IsListed(string name) {
-    // protocol/lip-package.md, "Terms" restricts the names in a git archive only by "", ".", "..",
+    // prot/lip-package.7.scd, "Terms" restricts the names in a git archive only by "", ".", "..",
     // '/' and '\'.
     string blobId = new('a', 40);
     byte[] tree = PackBuilder.Tree(("100644", name, blobId));

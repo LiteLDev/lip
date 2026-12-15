@@ -52,7 +52,7 @@ func AnyOpen() bool { return open.Load() > 0 }
 
 // Transaction is the changes of one operation to a
 // workspace, which are either all committed or all rolled back
-// (protocol/lip-workspace.md, "Atomicity" and "The .lip directory"). See the
+// (prot/lip-workspace.7.scd, "Atomicity" and "The .lip directory"). See the
 // package documentation.
 type Transaction struct {
 	fs          FS
@@ -203,7 +203,7 @@ func (t *Transaction) Reserve(rel string) {
 
 func (t *Transaction) backup(path string) error {
 	backup := t.backupPath(path)
-	// "hidden" is the Windows hidden attribute (protocol/journal.md);
+	// "hidden" is the Windows hidden attribute (prot/journal.5.scd);
 	// elsewhere .NET reports every name starting with '.' as hidden.
 	wasHidden := false
 	if runtime.GOOS == "windows" {
@@ -305,12 +305,12 @@ func (t *Transaction) Commit(writeStaged func() error) ([]error, error) {
 	return t.Complete(), nil
 }
 
-// Rollback undoes the operation (protocol/journal.md, "Recovery"): discardLock
+// Rollback undoes the operation (prot/journal.5.scd, "Recovery"): discardLock
 // throws its result away (nil: Options.DiscardStaged, else deleting
 // .lip/state.json.tmp, ignoring failures), then every change is undone
 // in reverse order. Best effort: it returns what could not be undone, which
 // the journal keeps for the next operation. A committed transaction loses
-// its "Commit" record first (protocol/lip-workspace.md, "Carrying out an
+// its "Commit" record first (prot/lip-workspace.7.scd, "Carrying out an
 // operation"); when it cannot, nothing is undone and the journal is left for
 // the next operation to complete. A discardLock
 // failure is returned without undoing anything, leaving the journal.
@@ -373,7 +373,7 @@ func (t *Transaction) record(e entry) error {
 
 // Begin is WorkspaceTransaction.Begin: creates the journal with its "Begin"
 // record unless it exists, before the first change or hook command of the
-// operation (protocol/lip-workspace.md, "Carrying out an operation" step 6).
+// operation (prot/lip-workspace.7.scd, "Carrying out an operation" step 6).
 func (t *Transaction) Begin() error {
 	if t.committed {
 		return bug("The package manager tried to change the workspace after committing the operation. This is a" +

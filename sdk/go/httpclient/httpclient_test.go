@@ -60,13 +60,17 @@ func TestWithRedirectsKeepsCallerPolicy(t *testing.T) {
 	if WithRedirects(nil) != Default {
 		t.Fatal("nil client should map to Default")
 	}
-	own := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return nil }}
+	own := &http.Client{Transport: &http.Transport{},
+		CheckRedirect: func(*http.Request, []*http.Request) error { return nil }}
 	if WithRedirects(own) != own {
-		t.Fatal("a client with its own policy should be returned unchanged")
+		t.Fatal("a client with its own policy and transport should be returned unchanged")
 	}
 	bare := &http.Client{}
 	got := WithRedirects(bare)
 	if got == bare || got.CheckRedirect == nil || bare.CheckRedirect != nil {
 		t.Fatal("a bare client should be copied with CheckRedirect set")
+	}
+	if got.Transport != Transport || bare.Transport != nil {
+		t.Fatal("a bare client should be copied with Transport set")
 	}
 }

@@ -319,7 +319,7 @@ func TestInstallNoDependenciesOtherVersionReplacesInstalledPackageOnly(t *testin
 	h.must(h.install(appID+"@1.0.0", libID+"@1.0.0"))
 	h.must(h.e.Install(context.Background(), []string{libID + "@1.1.0"}, false, false, true))
 	// lib still satisfies the dependency of app, so it comes first
-	// (protocol/lip-workspace.md, "Operations"; protocol/state.json.md).
+	// (prot/lip-workspace.7.scd, "Operations"; prot/state.json.5.scd).
 	equal(t, h.summary(), []string{libID + "@1.1.0 explicit", appID + "@1.0.0 explicit"})
 	if h.read("lib/lib.dll") != "lib 1.1.0" {
 		t.Fatal(h.read("lib/lib.dll"))
@@ -786,7 +786,7 @@ func TestUpdateTwoArgumentsOfOneIdentitySatisfiesBoth(t *testing.T) {
 	h.addLibAndApp(true, false)
 	h.must(h.install(libID))
 	// lib 1.0.0 of lib@1.0.0 stands in for the request of lib
-	// (protocol/lip-workspace.md, "Valid states").
+	// (prot/lip-workspace.7.scd, "Valid states").
 	h.must(h.update(libID, libID+"@1.0.0"))
 	p := single(t, h.lock())
 	if stringMember(p.Manifest, "version") != "1.0.0" || p.Ref != libID+"@1.0.0" {

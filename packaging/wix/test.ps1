@@ -89,7 +89,7 @@ function Get-PathEntryCount {
 
 function Assert-Installed([string] $Version, [string] $Kind) {
     Assert (Test-Path (Join-Path $installDir 'lip.exe')) 'lip.exe is installed'
-    # Read by lip self-update (protocol/lip-self-update.md).
+    # Read by lip self-update (prot/lip-self-update.1.scd).
     $installJson = Join-Path $installDir 'install.json'
     $actualKind = if (Test-Path $installJson) { (Get-Content $installJson -Raw | ConvertFrom-Json).kind }
     Assert ($actualKind -eq $Kind) "install.json says kind $Kind (got $actualKind)"

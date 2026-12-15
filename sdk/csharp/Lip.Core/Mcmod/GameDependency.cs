@@ -2,9 +2,9 @@ using Lip.Core.Sources;
 
 namespace Lip.Core.Mcmod;
 
-/// The client game and the game dependency of a modpack (protocol/lip-package.md, "The client
+/// The client game and the game dependency of a modpack (prot/lip-package.7.scd, "The client
 /// game" and "Resolution"), and the modpack files that name only modpacks with one
-/// (protocol/lip-package.md, "Local paths").
+/// (prot/lip-package.7.scd, "Local paths").
 public static class GameDependency {
   /// The source of the client of Minecraft, which a launcher sets up; lip names no package of
   /// it.

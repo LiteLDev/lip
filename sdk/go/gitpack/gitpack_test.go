@@ -106,7 +106,7 @@ func TestWalkNames(t *testing.T) {
 			t.Errorf("name %q: %q, want %q", name, err, want)
 		}
 	}
-	// protocol/lip-package.md, "Terms" puts no other restriction on names.
+	// prot/lip-package.7.scd, "Terms" puts no other restriction on names.
 	for _, name := range []string{".git", ".GIT"} {
 		s := NewStore()
 		blob := s.Put(ObjBlob, []byte("x"))

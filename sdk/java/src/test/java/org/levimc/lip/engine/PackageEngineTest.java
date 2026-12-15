@@ -348,12 +348,49 @@ public class PackageEngineTest {
     }
 
     @Test
-    public void cancellingKillsTheHookProcessGroupAndUndoes() throws Exception {
+    public void hookStandardErrorIsNotMergedIntoStandardOutput() throws Exception {
+        assumeTrue(!isWindows());
+        String p = local("e", "example.com/p/e", "1.0.0",
+                "hooks = { post_install = [\"echo to-out; echo to-err >&2; echo again-out\"] }\n" + self("e.txt", "e.txt"),
+                "e.txt", "e");
+        List<String> lines = Collections.synchronizedList(new ArrayList<>());
+        engine.install(Collections.singletonList(p), false, new Cancel(), new Listener() {
+            @Override
+            public void log(Level level, String message) {
+                lines.add(level + " " + message);
+            }
+
+            @Override
+            public void progress(String id, Stage stage, String pkg, long current, long total, boolean bytes) {
+            }
+        });
+        assertTrue(lines.toString(), lines.contains("INFO to-out"));
+        assertTrue(lines.toString(), lines.contains("INFO again-out"));
+        assertTrue(lines.toString(), lines.contains("WARN to-err"));
+        assertFalse(lines.toString(), lines.contains("INFO to-err"));
+        assertTrue(lines.indexOf("INFO to-out") < lines.indexOf("INFO again-out"));
+    }
+
+    @Test
+    public void hookCommandsRunWithShInTheWorkspace() throws Exception {
+        assumeTrue(!isWindows());
+        String p = local("w", "example.com/p/w", "1.0.0",
+                "hooks = { post_install = [\"pwd > where; echo \\\"$0\\\" > shell\"] }\n" + self("w.txt", "w.txt"),
+                "w.txt", "w");
+        install(p);
+        assertEquals(ws.getCanonicalPath(), new File(read("where").trim()).getCanonicalPath());
+        assertEquals("sh", read("shell").trim());
+    }
+
+    @Test
+    public void cancellingKillsTheHookAndItsDescendantsAndUndoes() throws Exception {
+        assumeTrue(!isWindows());
         String p = local("c", "example.com/p/c", "1.0.0",
-                "hooks = { post_install = [\"sleep 60 & echo $! > child.pid; sleep 61\"] }\n" + self("c.txt", "c.txt"), "c.txt", "c");
+                "hooks = { post_install = [\"sh -c 'sleep 60 & echo $! > grandchild.pid; sleep 62' & echo $! > child.pid; sleep 61\"] }\n"
+                        + self("c.txt", "c.txt"), "c.txt", "c");
         Cancel cancel = new Cancel();
         Thread t = new Thread(() -> {
-            for (int i = 0; i < 200 && !exists("child.pid"); i++) sleep(50);
+            for (int i = 0; i < 200 && !(exists("child.pid") && exists("grandchild.pid")); i++) sleep(50);
             sleep(200);
             cancel.cancel();
         });
@@ -368,26 +405,21 @@ public class PackageEngineTest {
         assertTrue(System.nanoTime() - start < 20_000_000_000L);
         assertFalse(exists("c.txt"));
         assertTrue(engine.state().packages.isEmpty());
-        File proc = new File("/proc/" + read("child.pid").trim() + "/stat");
-        String stat = procStat(proc);
-        for (int i = 0; i < 40 && stat != null && !stat.contains(") Z"); i++) {
-            sleep(50);
-            stat = procStat(proc);
+        for (String f : new String[] {"child.pid", "grandchild.pid"}) {
+            long pid = Long.parseLong(read(f).trim());
+            boolean alive = true;
+            for (int i = 0; i < 100 && alive; i++) {
+                alive = ProcessHandle.of(pid).map(ProcessHandle::isAlive).orElse(false);
+                if (alive) sleep(50);
+            }
+            assertFalse(f + " " + pid + " is still running", alive);
         }
-        assertTrue(stat == null || stat.contains(") Z"));
         failure(PackageException.Kind.TIMEOUT, () -> engine.install(Collections.singletonList(p), false,
                 new Cancel().withTimeout(500), listener));
     }
 
-    /** The process's /proc stat line, or null once it is gone (it can exit between any two checks). */
-    private static String procStat(File proc) {
-        try {
-            return new String(Files.readAllBytes(proc.toPath()));
-        } catch (java.nio.file.NoSuchFileException e) {
-            return null;
-        } catch (java.io.IOException e) {
-            throw new java.io.UncheckedIOException(e);
-        }
+    private static boolean isWindows() {
+        return System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).startsWith("windows");
     }
 
     private static void sleep(long ms) {

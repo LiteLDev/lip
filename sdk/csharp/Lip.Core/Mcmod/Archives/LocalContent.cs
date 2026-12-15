@@ -11,7 +11,7 @@ using Semver;
 
 namespace Lip.Core.Mcmod;
 
-/// The content package of content read from a local path (protocol/lip-package.md, "Content
+/// The content package of content read from a local path (prot/lip-package.7.scd, "Content
 /// packages"): its type, package id and version, and the name of its content file.
 public sealed record LocalContentPackage(
     AssetType Type, string Id, SemVersion Version, string ContentFile) {
@@ -37,10 +37,10 @@ public sealed record LocalContentPackage(
 }
 
 /// Reads content (a mod, a pack, an addon or a world) from a local path, and makes the archive of
-/// its content package (protocol/lip-package.md, "Content packages" and "Local paths").
+/// its content package (prot/lip-package.7.scd, "Content packages" and "Local paths").
 public static class LocalContent {
   /// A time for every entry of the archives lip makes, so that the same files make the same
-  /// bytes, and so the same file below .lip/local (protocol/lip-workspace.md, "Content packages").
+  /// bytes, and so the same file below .lip/local (prot/lip-workspace.7.scd, "Content packages").
   private static readonly DateTimeOffset _entryTime = new(1980, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
   /// The type of the content that a local file names by the extension of its name: .mcmod,
@@ -62,7 +62,7 @@ public static class LocalContent {
 
   /// The content package of the files of source, named name (the name of its file without its
   /// last extension, or of its directory): of the type given, or, without one, of the first type
-  /// that the rules of protocol/lip-package.md, "Local paths" read of it. Null when it is no
+  /// that the rules of prot/lip-package.7.scd, "Local paths" read of it. Null when it is no
   /// content, or not content of the type given.
   public static async Task<LocalContentPackage?> Read(
       ISource source, string name, AssetType? type = null) {
@@ -153,7 +153,7 @@ public static class LocalContent {
     }
   }
 
-  /// The version of a member (protocol/lip-package.md, "Content packages"): a.b.c of an array of
+  /// The version of a member (prot/lip-package.7.scd, "Content packages"): a.b.c of an array of
   /// three non-negative integers, a version of a string, otherwise 0.0.0.
   public static SemVersion VersionOf(JsonNode? value) {
     if (value is JsonArray { Count: 3 } array) {

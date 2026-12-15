@@ -8,7 +8,7 @@ using Moq;
 
 namespace Lip.Core.Tests.Config;
 
-/// The schemas of the configuration files of mods (protocol/lip-tui.md, "Schemas").
+/// The schemas of the configuration files of mods (prot/lip-tui.1.scd, "Schemas").
 public class ConfigSchemaTests {
   private static readonly string _root = OperatingSystem.IsWindows() ? @"C:\ws" : "/ws";
 

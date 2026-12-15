@@ -66,7 +66,7 @@ func TestParseAccepts(t *testing.T) {
 }
 
 func TestStringWritesVariantVersionSide(t *testing.T) {
-	// lip-uri.md, "Writing a link": variant, version and side, in this
+	// prot/lip-uri.7.scd, "Writing a link": variant, version and side, in this
 	// order, whatever order the link was read in.
 	for _, tc := range []struct {
 		r    Request

@@ -17,7 +17,7 @@ import (
 	"github.com/LiteLDev/lip/sdk/go/txn"
 )
 
-// The configuration keys (protocol/config.toml.md).
+// The configuration keys (prot/config.toml.5.scd).
 const (
 	// GithubProxyKey is the user key github_proxy: a URI, or "" to reach
 	// GitHub directly; without a default.
@@ -45,7 +45,7 @@ const Format = 4
 const formatKey = "format"
 
 // LiprcFileName is the configuration file of lip v0.x in the config
-// directory (protocol/lip-compatibility.md, "liprc.json").
+// directory (prot/lip-compatibility.7.scd, "liprc.json").
 const LiprcFileName = "liprc.json"
 
 // Languages are the values of language: English, Simplified Chinese and
@@ -103,7 +103,7 @@ func keysOf(scope Scope) []key {
 }
 
 // Keys returns the configuration keys of a scope, in the order of
-// protocol/config.toml.md.
+// prot/config.toml.5.scd.
 func Keys(scope Scope) []string {
 	var out []string
 	for _, k := range keysOf(scope) {
@@ -168,7 +168,7 @@ func (e *ValueError) Error() string {
 
 // FileError says why a configuration file is not read: it is unreadable or
 // invalid. Store reads such a file as if it gave no key a value
-// (protocol/config.toml.md) and reports it to Store.OnIgnored.
+// (prot/config.toml.5.scd) and reports it to Store.OnIgnored.
 type FileError struct {
 	Path string
 	Err  error
@@ -214,7 +214,7 @@ type Setting struct {
 	HasValue bool
 }
 
-// Store reads and writes the configuration files (protocol/config.toml.md).
+// Store reads and writes the configuration files (prot/config.toml.5.scd).
 // The zero value reads the config directory of Dir() and the workspace of
 // the current directory.
 //
@@ -222,7 +222,7 @@ type Setting struct {
 // that is unreadable or invalid, which is also reported to OnIgnored. When
 // config.toml is missing, the user configuration is read from a liprc.json
 // of lip v0.x, which is then converted to config.toml
-// (protocol/lip-compatibility.md, "liprc.json").
+// (prot/lip-compatibility.7.scd, "liprc.json").
 //
 // The changes (Set, Delete) of the files by this process are made one at a
 // time: each reads the file and writes it whole, atomically.
@@ -233,7 +233,7 @@ type Store struct {
 	// current directory.
 	WorkspaceRoot string
 	// DryRun reads a liprc.json without converting it: it writes no
-	// config.toml and keeps liprc.json (protocol/lip.md, "Dry run").
+	// config.toml and keeps liprc.json (prot/lip.1.scd, "Dry run").
 	DryRun bool
 	// InMainlandChina decides whether the user is in mainland China, for
 	// EffectiveGithubProxy; nil is InMainlandChina.
@@ -468,7 +468,7 @@ func parseFile(scope Scope, data []byte) (map[string]string, error) {
 }
 
 // migrateLiprc reads the user configuration from liprc.json when config.toml
-// (configPath) is missing (protocol/lip-compatibility.md, "liprc.json"): a
+// (configPath) is missing (prot/lip-compatibility.7.scd, "liprc.json"): a
 // JSON object whose format_version, when present, is 3, whose github_proxy,
 // when a string, is the value of github_proxy. Unless DryRun, it then writes
 // that configuration as config.toml and deletes liprc.json. Any other
@@ -525,7 +525,7 @@ func (s *Store) migrateLiprc(configPath string) (map[string]string, error) {
 
 // save writes the file of the scope atomically, with format, without the
 // keys at their default. Writing the workspace configuration creates .lip,
-// hidden on Windows, when it is missing (protocol/lip-workspace.md, "The
+// hidden on Windows, when it is missing (prot/lip-workspace.7.scd, "The
 // .lip directory").
 func (s *Store) save(scope Scope, path string, values map[string]string) error {
 	obj := doc.NewObject()

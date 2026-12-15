@@ -5,7 +5,7 @@ using Lip.Core.Mcmod.Editing;
 
 namespace Lip.Core.Config;
 
-/// A TOML configuration file of a mod (protocol/lip-tui.md, "Configuration"): read as a TOML
+/// A TOML configuration file of a mod (prot/lip-tui.1.scd, "Configuration"): read as a TOML
 /// file, and saved by changing its text only where its value changed (TomlPatcher), or written
 /// whole when that cannot be done.
 public sealed class TomlConfigFile {

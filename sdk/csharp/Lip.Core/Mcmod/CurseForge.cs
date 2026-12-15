@@ -12,7 +12,7 @@ namespace Lip.Core.Mcmod;
 
 /// The packages of a source curseforge.com/&lt;project&gt;, which lip defines itself from the
 /// files of that project of CurseForge instead of reading them from a repository
-/// (protocol/lip-package.md, "CurseForge").
+/// (prot/lip-package.7.scd, "CurseForge").
 public sealed partial class CurseForge {
   /// The host of the locations of the sources of CurseForge.
   public const string Host = "curseforge.com";
@@ -56,7 +56,7 @@ public sealed partial class CurseForge {
   public static ArchiveHandle Archive(string location, SemVersion version) =>
       new($"{Host}/{ProjectId(location)}@{version}", new NoFiles(location));
 
-  /// The API key that CurseForge is read with (protocol/lip-package.md, "CurseForge"), "" for
+  /// The API key that CurseForge is read with (prot/lip-package.7.scd, "CurseForge"), "" for
   /// none, with which nothing of CurseForge can be read. The SDK has no key of its own: the
   /// program that uses it sets one, before it reads CurseForge, as the lip CLI sets the key that
   /// its build was given.

@@ -50,7 +50,7 @@ internal sealed class WorkspaceHarness {
     }
   }
 
-  /// The builds list of the server (protocol/lip-package.md, "The server"); when null, it cannot
+  /// The builds list of the server (prot/lip-package.7.scd, "The server"); when null, it cannot
   /// be obtained.
   public string? ServerBuilds { get; set; }
 
@@ -64,7 +64,7 @@ internal sealed class WorkspaceHarness {
         : throw new ArchiveUnavailableException("The test has no builds list of the server.");
   }
 
-  /// The responses of the CurseForge API (protocol/lip-package.md, "CurseForge"), by URL; any
+  /// The responses of the CurseForge API (prot/lip-package.7.scd, "CurseForge"), by URL; any
   /// other URL cannot be obtained.
   public Dictionary<string, string> CurseForgeApi { get; } = [];
 
@@ -74,7 +74,7 @@ internal sealed class WorkspaceHarness {
           : throw new ArchiveUnavailableException($"The test has no response for {url}.");
 
   /// The versions of LeviLamina that the file of LeviLamina in the catalogue lists
-  /// (protocol/lip-catalog.md, "Files"), by version, each with the variants of the package file
+  /// (prot/lip-catalog.7.scd, "Files"), by version, each with the variants of the package file
   /// of its tag: those that AddTag added, as levimc.org derives them from the tags.
   private readonly Dictionary<string, JsonNode> _loaderVersions = [];
 
@@ -143,7 +143,7 @@ internal sealed class WorkspaceHarness {
         readLoaderSupport: ReadLoaderSupport);
   }
 
-  /// Prepares the system for programs (protocol/lip-workspace.md, "System dependencies"); does
+  /// Prepares the system for programs (prot/lip-workspace.7.scd, "System dependencies"); does
   /// nothing unless set up.
   public Mock<ISystemPreparer> SystemPreparer { get; } = new();
 
@@ -234,7 +234,7 @@ internal sealed class WorkspaceHarness {
   /// outside the workspace (lip's data directory) may be created.
   public SortedDictionary<string, string> Snapshot() {
     SortedDictionary<string, string> snapshot = new(StringComparer.Ordinal);
-    // Creating .lip and the workspace lock file in it is not a change (protocol/lip-workspace.md,
+    // Creating .lip and the workspace lock file in it is not a change (prot/lip-workspace.7.scd,
     // "The .lip directory").
     string lip = Fs.Path.Join(Root, LockStore.LipDirectory);
     foreach (string path in Fs.AllPaths.Where(
@@ -256,7 +256,7 @@ internal sealed class WorkspaceHarness {
   public const string GameVersion = "1.21.0";
 
   /// Records in the state file the game GameVersion of the build windows, installed with no
-  /// file, so that mods can be installed (protocol/lip-install.md, "The game and the loader").
+  /// file, so that mods can be installed (prot/lip-install.1.scd, "The game and the loader").
   /// Replaces the state file.
   public void AddGame() => AddFile(".lip/state.json", $$"""
       { "format": 4, "side": "server", "platform": "{{Platform}}", "packages": [ {

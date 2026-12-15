@@ -20,7 +20,7 @@ func gameRelease(game string) string {
 }
 
 // GamesInclude reports whether the catalogue's games (a.b.c) list game,
-// compared by its release (protocol/lip-catalog.md, "Compatibility of the
+// compared by its release (prot/lip-catalog.7.scd, "Compatibility of the
 // client"): a.b.c of a game a.b.c.d, or a.b.(c/100) when c is 1000 or more
 // (pkgmodel.ClientGameVersions), each number compared as a number. A game
 // that is not of these forms is compared by its first three numbers.

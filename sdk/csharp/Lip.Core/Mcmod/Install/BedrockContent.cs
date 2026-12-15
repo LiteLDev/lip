@@ -8,7 +8,7 @@ using Lip.Core.Sources;
 
 namespace Lip.Core.Mcmod.Install;
 
-/// A pack that a package installs or owns (protocol/lip-workspace.md, "Bedrock content"): its
+/// A pack that a package installs or owns (prot/lip-workspace.7.scd, "Bedrock content"): its
 /// pack id, the header.version of its manifest.json (null for a pack read from the files a package
 /// owns), and its kinds.
 public sealed record BedrockPack(string Id, JsonNode? Version, bool Behavior, bool Resource);
@@ -17,7 +17,7 @@ public sealed record BedrockPack(string Id, JsonNode? Version, bool Behavior, bo
 /// Owned is false for the files of a world, which no package owns.
 public sealed record BedrockWrite(string Target, ISource Source, string Key, bool Owned);
 
-/// What the Bedrock content assets of a package write (protocol/lip-workspace.md, "Bedrock
+/// What the Bedrock content assets of a package write (prot/lip-workspace.7.scd, "Bedrock
 /// content"): the files, the packs, and the world directories of its "mcworld" assets
 /// (workspace-relative, without a trailing '/').
 public sealed record BedrockPlan(
@@ -25,7 +25,7 @@ public sealed record BedrockPlan(
     IReadOnlyList<BedrockPack> Packs,
     IReadOnlyList<string> Worlds);
 
-/// Reads "mcpack", "mcaddon" and "mcworld" assets (protocol/lip-workspace.md, "Bedrock content").
+/// Reads "mcpack", "mcaddon" and "mcworld" assets (prot/lip-workspace.7.scd, "Bedrock content").
 public static partial class BedrockContent {
   public const string BehaviorPacksDirectory = "behavior_packs";
   public const string ResourcePacksDirectory = "resource_packs";
@@ -81,7 +81,7 @@ public static partial class BedrockContent {
     return new BedrockPlan(writes, packs, worlds);
   }
 
-  /// The packs of the files a package owns (protocol/lip-workspace.md, "Bedrock content", "The
+  /// The packs of the files a package owns (prot/lip-workspace.7.scd, "Bedrock content", "The
   /// packs of a package"): the x of each behavior_packs/x/manifest.json and
   /// resource_packs/x/manifest.json.
   public static IReadOnlyList<BedrockPack> OwnedPacks(
@@ -206,7 +206,7 @@ public static partial class BedrockContent {
     }
   }
 
-  /// The world name (protocol/lip-workspace.md, "Bedrock content"): of levelname.txt, or else of
+  /// The world name (prot/lip-workspace.7.scd, "Bedrock content"): of levelname.txt, or else of
   /// the URL, or of the src of an embedded asset when isUrl is false.
   public static string WorldName(string? levelName, string url, bool isUrl = true) {
     string name = Clean(levelName ?? "");

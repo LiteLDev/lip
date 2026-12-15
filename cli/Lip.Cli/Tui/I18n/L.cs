@@ -2,7 +2,7 @@ using System.Globalization;
 
 namespace Lip.Cli.Tui.I18n;
 
-/// The languages of the interface (protocol/lip-tui.md, "Language").
+/// The languages of the interface (prot/lip-tui.1.scd, "Language").
 public enum Language {
   En,
   ZhHans,
@@ -55,7 +55,7 @@ public static class L {
   }
 }
 
-/// The names of the languages, and the language that a locale names (protocol/lip-tui.md,
+/// The names of the languages, and the language that a locale names (prot/lip-tui.1.scd,
 /// "Language").
 public static class Languages {
   public static readonly IReadOnlyList<Language> All =

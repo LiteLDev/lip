@@ -2,7 +2,7 @@ using Lip.Core.Config;
 
 namespace Lip.Core.Tests.Config;
 
-/// server.properties (protocol/lip-tui.md, "Configuration"), with the file of BDS 1.26.63.1.
+/// server.properties (prot/lip-tui.1.scd, "Configuration"), with the file of BDS 1.26.63.1.
 public class ServerPropertiesTests {
   // Kept with LF line breaks in the repository; the server ships it with CRLF.
   private static readonly string _lf = File.ReadAllText(

@@ -3,7 +3,7 @@ package ref
 import "regexp"
 
 // Fold lowercases ASCII letters only: package ids, identities and mod names
-// are compared ASCII case-insensitively (protocol/lip-package.md, "Terms").
+// are compared ASCII case-insensitively (prot/lip-package.7.scd, "Terms").
 func Fold(name string) string {
 	b := []byte(name)
 	for i, c := range b {
@@ -20,7 +20,7 @@ func NamesEqual(a, b string) bool { return asciiEqualFold(a, b) }
 var validNameRegex = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 
 // IsValidName is PackageNames.IsValid: whether a name is a mod name
-// (protocol/lip-package.md, "Resolution").
+// (prot/lip-package.7.scd, "Resolution").
 func IsValidName(name string) bool { return validNameRegex.MatchString(name) }
 
 // Identity is Package.GetIdentity: the id, followed by "#" and the variant

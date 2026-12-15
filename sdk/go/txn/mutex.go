@@ -35,7 +35,7 @@ func (e *BusyError) Error() string {
 
 func (e *BusyError) Unwrap() error { return e.Err }
 
-// Mutex is the workspace lock (protocol/lip-workspace.md, "Workspace lock"):
+// Mutex is the workspace lock (prot/lip-workspace.7.scd, "Workspace lock"):
 // the file <root>/.lip/lock held open without sharing on Windows, and under an
 // exclusive flock elsewhere. The file is never deleted. A killed process
 // releases it with its handles.

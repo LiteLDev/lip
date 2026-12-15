@@ -10,7 +10,7 @@ import (
 // Tests of refs and package arguments given as file: URIs (RFC 8089).
 
 func TestFromFileSpecialCharactersPercentEncodesThemAndRoundTrips(t *testing.T) {
-	// A '%' in a path is no escape (protocol/state.json.md, RFC 8089).
+	// A '%' in a path is no escape (prot/state.json.5.scd, RFC 8089).
 	for _, c := range []struct{ name, encoded string }{
 		{"pkg%41dir", "pkg%2541dir"},
 		{"a%20b", "a%2520b"},

@@ -8,8 +8,8 @@ using Semver;
 
 namespace Lip.Core.Tests.Mcmod;
 
-/// lip setup (protocol/lip-setup.md), lip install carried out as it, and the game and the loader
-/// in lip install and lip update (protocol/lip-install.md, protocol/lip-update.md).
+/// lip setup (prot/lip-setup.1.scd), lip install carried out as it, and the game and the loader
+/// in lip install and lip update (prot/lip-install.1.scd, prot/lip-update.1.scd).
 public class McmodServiceSetupTests {
   private const string Bds = BedrockServer.Repository;
   private const string LeviLamina = GameSetup.LoaderRepository;
@@ -166,7 +166,7 @@ public class McmodServiceSetupTests {
     // Assert
     Assert.Equal(2, _ws.ServerBuildsDownloads);
     Assert.Equal(2 * refs, _ws.Git.ListedRefs.Count);
-    // The download is in the cache since the dry run (protocol/lip.md, "Dry run").
+    // The download is in the cache since the dry run (prot/lip.1.scd, "Dry run").
     Assert.Equal(1, ServerDownloads());
   }
 
@@ -249,7 +249,7 @@ public class McmodServiceSetupTests {
     // Act
     IReadOnlyList<GameVersion> versions = await _ws.Service.GameVersions();
 
-    // Assert: protocol/lip-tui.md, "Server setup".
+    // Assert: prot/lip-tui.1.scd, "Server setup".
     Assert.Equal(
         [
           "1.21.0 True True", "1.20.0 True False", "1.19.0 True False",
@@ -271,7 +271,7 @@ public class McmodServiceSetupTests {
     IReadOnlyList<SemVersion> loaders =
         await _ws.Service.LoaderVersions(_new, TestContext.Current.CancellationToken);
 
-    // Assert: protocol/lip-tui.md, "Server setup"; no tag is read.
+    // Assert: prot/lip-tui.1.scd, "Server setup"; no tag is read.
     Assert.Equal(["2.0.0", "1.5.0", "2.1.0-rc.1"], loaders.Select(v => v.ToString()));
     Assert.Empty(_ws.Git.ListedRefs);
   }
@@ -311,7 +311,7 @@ public class McmodServiceSetupTests {
 
   [Fact]
   public async Task Setup_WithoutGameOrLoader_SetsUpTheNewestGameWithoutALoader() {
-    // Act: protocol/lip-setup.md, "The game version" and "The loader".
+    // Act: prot/lip-setup.1.scd, "The game version" and "The loader".
     await _ws.Service.Setup(new SetupRequest(null, GameBuild.Windows, Loader: false), _accept);
 
     // Assert
@@ -392,7 +392,7 @@ public class McmodServiceSetupTests {
     Assert.Equal("server 1.21.0.03", _ws.Fs.File.ReadAllText(_ws.Path("bedrock_server.exe")));
     Assert.Equal(
         "LeviLamina 2.0.0", _ws.Fs.File.ReadAllText(_ws.Path("bedrock_server_mod.exe")));
-    // The system is prepared even though no hook command runs (protocol/lip-setup.md, "Order").
+    // The system is prepared even though no hook command runs (prot/lip-setup.1.scd, "Order").
     _ws.SystemPreparer.Verify(
         p => p.Prepare("win-x64", _ws.Root, It.IsAny<bool>(), It.IsAny<CancellationToken>()),
         Times.Once);
@@ -407,7 +407,7 @@ public class McmodServiceSetupTests {
     AddLoader("2.5.0", "1.21.0");
     _ws.UnlistLoader("2.5.0");
 
-    // Act: protocol/lip-setup.md, "The loader".
+    // Act: prot/lip-setup.1.scd, "The loader".
     await _ws.Service.Setup(new SetupRequest(_new, GameBuild.Windows, Loader: true), _accept);
 
     // Assert: the newest release for the game, from its tag.
@@ -423,7 +423,7 @@ public class McmodServiceSetupTests {
     AddLoader("2.1.0-rc.1", "1.21.0");
     _ws.UnlistLoader("2.0.0");
 
-    // Act: protocol/lip-setup.md, "The game version".
+    // Act: prot/lip-setup.1.scd, "The game version".
     await _ws.Service.Setup(new SetupRequest(null, GameBuild.Windows, Loader: true), _accept);
 
     // Assert: releases first, so 1.0.0 for its game before the prerelease.
@@ -455,7 +455,7 @@ public class McmodServiceSetupTests {
     AddLoader("2.1.0", "1.20.0");
     _ws.ListLoader("2.1.0", "1.21.0");
 
-    // Act & Assert: protocol/lip-setup.md, "Setting up".
+    // Act & Assert: prot/lip-setup.1.scd, "Setting up".
     InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(
         () => _ws.Service.Setup(new SetupRequest(_new, GameBuild.Windows, Loader: true), _accept));
     Assert.Contains("LeviLamina 2.1.0 does not support the game 1.21.0", ex.Message);
@@ -534,7 +534,7 @@ public class McmodServiceSetupTests {
 
   [Fact]
   public async Task Setup_CannotAskForTheLicense_FailsBeforeDownloadingTheServer() {
-    // Arrange: protocol/lip-setup.md, "The license".
+    // Arrange: prot/lip-setup.1.scd, "The license".
     CannotAsk();
     SortedDictionary<string, string> before = WorkspaceSnapshot();
 
@@ -713,7 +713,7 @@ public class McmodServiceSetupTests {
     await _ws.Service.Setup(new SetupRequest(_new, GameBuild.Windows, Loader: true), _accept);
     await _ws.Service.Install([Mod], new OperationOptions());
 
-    // Act: the user confirmed the plan in the interface (protocol/lip-tui.md).
+    // Act: the user confirmed the plan in the interface (prot/lip-tui.1.scd).
     await _ws.Service.Setup(
         new SetupRequest(_new, GameBuild.Windows, Loader: false),
         new OperationOptions(Confirmed: true));
@@ -735,7 +735,7 @@ public class McmodServiceSetupTests {
     const string plain = "example.com/plain";
     AddModWithDeps(plain, "Plain", "1.0.0", "");
 
-    // Act & Assert: protocol/lip-install.md, "The game and the loader". The message does not
+    // Act & Assert: prot/lip-install.1.scd, "The game and the loader". The message does not
     // send the user to LeviLamina, which the mod does not need.
     InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(
         () => _ws.Service.Install([plain], _accept));
@@ -747,7 +747,7 @@ public class McmodServiceSetupTests {
   [Fact]
   public async Task Install_ModNeedingTheLoaderWithoutGame_SetsUpTheGameTheLoaderNeeds() {
     // Act: Mod 1.0.0 needs LeviLamina 2.*, whose 2.0.0 needs the game 1.21.0
-    // (protocol/lip-install.md, "Setting up").
+    // (prot/lip-install.1.scd, "Setting up").
     await _ws.Service.Install([Mod], _accept);
 
     // Assert
@@ -764,7 +764,7 @@ public class McmodServiceSetupTests {
   [Fact]
   public async Task Install_PluginOfAnEngineNeedingTheLoaderWithoutGame_SetsUpTheGameOfTheLoader() {
     // Arrange: a plugin that depends on a script engine only, which depends on Mod, which
-    // depends on LeviLamina 2.* (protocol/lip-install.md, "Setting up", inherited declarations).
+    // depends on LeviLamina 2.* (prot/lip-install.1.scd, "Setting up", inherited declarations).
     const string engine = "example.com/engine";
     const string plugin = "example.com/plugin";
     AddModWithDeps(engine, "Engine", "1.0.0", $$""" "{{Mod}}": "1.*" """);
@@ -935,7 +935,7 @@ public class McmodServiceSetupTests {
     _ws.UnlistLoader("2.5.0");
     AddLoader("2.1.0-rc.1", "1.21.0");
 
-    // Act: protocol/lip-install.md, "Setting up".
+    // Act: prot/lip-install.1.scd, "Setting up".
     await _ws.Service.Install(["LeviLamina"], _accept);
 
     // Assert
@@ -990,7 +990,7 @@ public class McmodServiceSetupTests {
 
   [Fact]
   public async Task Install_ModNeedingTheLoaderWithoutLoader_FailsPointingToSetup() {
-    // Arrange: lip install adds no loader (protocol/lip-install.md, "The game and the loader").
+    // Arrange: lip install adds no loader (prot/lip-install.1.scd, "The game and the loader").
     await _ws.Service.Setup(new SetupRequest(_new, GameBuild.Windows, Loader: false), _accept);
     SortedDictionary<string, string> before = WorkspaceSnapshot();
 
@@ -1305,7 +1305,7 @@ public class McmodServiceSetupTests {
   public async Task Install_ExportedModpackWithContentPackages_EmbedsAndRestoresThem() {
     // Arrange: a server, two mods and an addon installed from local files and folders, which
     // become content packages, and a mod folder that a later operation adopts
-    // (protocol/lip-workspace.md, "Content packages" and "Adoption").
+    // (prot/lip-workspace.7.scd, "Content packages" and "Adoption").
     const string bp = "11111111-1111-1111-1111-111111111111";
     const string rp = "22222222-2222-2222-2222-222222222222";
     await _ws.Service.Install(["LeviLamina"], _accept);
@@ -1343,7 +1343,7 @@ public class McmodServiceSetupTests {
     _ws.Fs.AddDirectory(_ws.Root);
     await _ws.Service.Install([archive], _accept);
 
-    // Assert: the content is embedded, never a dependency (protocol/lip-pkg.md).
+    // Assert: the content is embedded, never a dependency (prot/lip-pkg.1.scd).
     PackageEntry entry = Assert.Single(PackageFileParser.Parse(
         System.Text.Encoding.UTF8.GetBytes(plan.PackageFile)).Variants[""]);
     Assert.DoesNotContain(entry.Dependencies, d => InternalPackages.IsContent(d.Source));
@@ -1365,7 +1365,7 @@ public class McmodServiceSetupTests {
 
   #endregion
 
-  #region Updating a pack (protocol/lip-update.md, "Updating a pack")
+  #region Updating a pack (prot/lip-update.1.scd, "Updating a pack")
 
   private const string Pack = "example.com/modpack";
 

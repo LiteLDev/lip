@@ -239,7 +239,7 @@ func catalogDeps(d *Detail, pairs []depPair) map[string]string {
 	return out
 }
 
-// latestKinds is the catalogue's kinds of a detail (protocol/lip-catalog.md,
+// latestKinds is the catalogue's kinds of a detail (prot/lip-catalog.7.scd,
 // "Members"): its "kinds", the known ones, each once, in Categories' order,
 // a modpack only a modpack; without any, a mod. A mod is a modpack only when
 // its kinds say so.

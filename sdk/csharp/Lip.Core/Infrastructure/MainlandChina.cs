@@ -2,7 +2,7 @@ using System.Globalization;
 
 namespace Lip.Core.Infrastructure;
 
-/// Whether the user is in mainland China (protocol/config.toml.md, "Region"), so that lip sends
+/// Whether the user is in mainland China (prot/config.toml.5.scd, "Region"), so that lip sends
 /// the GitHub requests through the automatic proxy when github_proxy is not configured.
 /// LeviLauncher and LeviLauncher for Android decide the same way.
 public static class MainlandChina {

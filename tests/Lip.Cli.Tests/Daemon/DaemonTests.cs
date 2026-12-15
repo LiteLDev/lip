@@ -20,7 +20,7 @@ using Lip.Core.PublicApi;
 namespace Lip.Cli.Tests.Daemon;
 
 /// The daemon and its clients over a real named pipe or Unix domain socket, in this process
-/// (protocol/lip-daemon.md, "Carrying out a command").
+/// (prot/lip-daemon.1.scd, "Carrying out a command").
 public sealed class DaemonTests : IAsyncDisposable {
   private const string Version = "1.0.0";
   private const string Executable = "/opt/lip/lip";
@@ -620,7 +620,7 @@ public sealed class DaemonTests : IAsyncDisposable {
   }
 
   /// The interface, which the daemon carries out on the terminal of each client that attaches,
-  /// with a workspace list that they share and that outlives them (protocol/lip-tui.md,
+  /// with a workspace list that they share and that outlives them (prot/lip-tui.1.scd,
   /// "Workspaces").
   [Fact]
   public async Task Interface_OfClientsAttachedAtOnceAndLater_SharesTheWorkspaceList() {
@@ -858,7 +858,7 @@ public sealed class DaemonTests : IAsyncDisposable {
   [Fact]
   public async Task ManagedRun_KeepsRunningWhenTheClientDetaches_AndIsAttachedToAgain() {
     Assert.SkipUnless(OperatingSystem.IsWindows(), "The server of the test is cmd.exe.");
-    // Arrange (protocol/lip-run.md, "Managed servers" and "Attaching")
+    // Arrange (prot/lip-run.1.scd, "Managed servers" and "Attaching")
     ServerSessions servers = new();
     string root = Path.Join(_directory, "ws");
     Directory.CreateDirectory(root);

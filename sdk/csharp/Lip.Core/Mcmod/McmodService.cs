@@ -11,14 +11,14 @@ namespace Lip.Core.Mcmod;
 
 /// Options shared by the workspace operations. Cancelling the token stops an operation; one that
 /// has started changing the workspace undoes its changes first. AcceptEula: the user accepts the
-/// license of the game (protocol/lip-setup.md, "The license"), so a setup does not ask for it.
+/// license of the game (prot/lip-setup.1.scd, "The license"), so a setup does not ask for it.
 /// Confirmed: the user confirmed the plan of the operation, as its dry run showed it (the
-/// interface, protocol/lip-tui.md), so a setup does not ask whether to uninstall the packages it
+/// interface, prot/lip-tui.1.scd), so a setup does not ask whether to uninstall the packages it
 /// leaves out. AcceptRosettaLicense: the user accepts the license of Rosetta 2, so that preparing
-/// the system installs it without asking (protocol/lip-workspace.md, "System dependencies").
+/// the system installs it without asking (prot/lip-workspace.7.scd, "System dependencies").
 /// NoHooks: the operation runs no hook command, by --no-hooks or run_hooks = false; AssumeYes:
 /// -y, so that lip runs the hook commands that need a confirmation without asking
-/// (protocol/lip-workspace.md, "Confirming hook commands").
+/// (prot/lip-workspace.7.scd, "Confirming hook commands").
 public record OperationOptions(
     bool DryRun = false,
     CancellationToken CancellationToken = default,
@@ -45,23 +45,23 @@ public sealed record OperationResult(
   public static OperationResult Changed { get; } = new(true);
 }
 
-/// The workspace operations: install, uninstall, update and list (protocol/lip-workspace.md,
-/// protocol/lip.md).
+/// The workspace operations: install, uninstall, update and list (prot/lip-workspace.7.scd,
+/// prot/lip.1.scd).
 ///
-/// Every operation loads the state file (or the one protocol/lip-compatibility.md,
+/// Every operation loads the state file (or the one prot/lip-compatibility.7.scd,
 /// "tooth_lock.json" derives from a tooth_lock.json), determines the environment, computes the new
 /// package set with the graph solver, then uninstalls what leaves the set (in reverse installation
 /// order) and installs what enters it (in installation order). Updating a package uninstalls the
 /// old package and installs the new one.
 ///
-/// Operations are all or nothing (protocol/lip-workspace.md, "Atomicity"). An operation first plans
+/// Operations are all or nothing (prot/lip-workspace.7.scd, "Atomicity"). An operation first plans
 /// every uninstall and install against a view of the workspace as the earlier steps leave it,
 /// checking everything and fetching every archive and asset; a failure then changes nothing. It
 /// then applies the plans through one WorkspaceTransaction, journaled next to the state file in
 /// .lip, and writes the state file last; a failure (or cancellation) undoes every change and leaves
 /// the state file as it was. An operation other than a dry run holds the workspace's WorkspaceMutex
 /// throughout, and first finishes or undoes what an interrupted operation left in the journal
-/// (protocol/lip-workspace.md, "Carrying out an operation").
+/// (prot/lip-workspace.7.scd, "Carrying out an operation").
 ///
 /// Installed packages are pinned: they enter the solver as they are, rebuilt from the workspace
 /// file (with the package file it records) without network access, and their archives (the commit
@@ -76,13 +76,13 @@ public sealed record OperationResult(
 ///
 /// Before an operation that runs hook commands starts to change the workspace, and before lip run
 /// starts the server, systemPreparer prepares the system for the platform
-/// (protocol/lip-workspace.md, "System dependencies"); without it, nothing is prepared.
-/// downloadServerBuilds downloads the builds list of the server (protocol/lip-package.md, "The
+/// (prot/lip-workspace.7.scd, "System dependencies"); without it, nothing is prepared.
+/// downloadServerBuilds downloads the builds list of the server (prot/lip-package.7.scd, "The
 /// server"); without it, from its URL. resolverCache is what the resolvers of the service share
 /// with those of the other services of its session (PublicApi.OperationSession); without it,
 /// every operation resolves anew. readCurseForge reads a URL of the CurseForge API
-/// (protocol/lip-package.md, "CurseForge"); without it, with CurseForge.ApiKey.
-/// readLoaderSupport reads the file of LeviLamina in the catalogue (protocol/lip-catalog.md,
+/// (prot/lip-package.7.scd, "CurseForge"); without it, with CurseForge.ApiKey.
+/// readLoaderSupport reads the file of LeviLamina in the catalogue (prot/lip-catalog.7.scd,
 /// "Compatibility of the server"), which tells the versions of LeviLamina for a game, and throws
 /// Catalog.CatalogUnavailableException when it cannot be read; without it, with a
 /// Catalog.ModCatalogClient that keeps nothing on disk.
@@ -127,7 +127,7 @@ public partial class McmodService(
 
     // Arguments that name the server, name the loader, or declare the game (packs, and, in a
     // workspace without a game, packages that depend on the server source or the loader source)
-    // make the install a setup (protocol/lip-install.md, "Setting up").
+    // make the install a setup (prot/lip-install.1.scd, "Setting up").
     List<(string Argument, PackageRequest Request)> others = [
       .. requests.Where(r => !GameSetup.NamesServer(r.Request.Ref)
           && !GameSetup.NamesLoader(r.Request.Ref)),
@@ -187,7 +187,7 @@ public partial class McmodService(
   /// The candidates of the package arguments of lip install, failing when one is already
   /// explicitly installed; by folded identity, the installed dependency package each one that
   /// satisfies its request is pinned as; and the identities of those that do not, which are
-  /// chosen again (protocol/lip-install.md).
+  /// chosen again (prot/lip-install.1.scd).
   private async Task<(List<Candidate>, Dictionary<string, Candidate>, List<string>)>
       InstallRequests(
           Workspace workspace, List<(string Argument, PackageRequest Request)> requests) {
@@ -198,7 +198,7 @@ public partial class McmodService(
       if (workspace.Lock.Packages.FirstOrDefault(
           p => p.Explicit && SameIdentity(p.Identity, identity)) is { } installed) {
         // A content package installed again is replaced by the one requested when that differs
-        // in version (protocol/lip-workspace.md, "Content packages").
+        // in version (prot/lip-workspace.7.scd, "Content packages").
         if (InternalPackages.IsContent(installed.Id)) {
           RunTrace.Write("workspace", $"'{requests[i].Argument}' is the installed content package"
               + $" {identity}, which it replaces when it differs in version");
@@ -223,7 +223,7 @@ public partial class McmodService(
     }
 
     // A requested dependency package keeps its version when it satisfies its request
-    // (protocol/lip-install.md), recording the source of the request when it is one of the
+    // (prot/lip-install.1.scd), recording the source of the request when it is one of the
     // request's candidates; otherwise it is chosen again.
     Dictionary<string, Candidate> requested = new(StringComparer.Ordinal);
     for (int i = 0; i < candidates.Count; i++) {
@@ -297,7 +297,7 @@ public partial class McmodService(
 
     List<(string Argument, PackageRequest Request)> requests;
     // Without arguments, the identities of the packages kept as they are, which stay pinned even
-    // when another request gives a package of their identity (protocol/lip-update.md).
+    // when another request gives a package of their identity (prot/lip-update.1.scd).
     List<string> keptAsIs = [];
     if (packages.Count == 0) {
       // Every explicitly installed package, requested again by its source: a remote repository
@@ -305,7 +305,7 @@ public partial class McmodService(
       // a URL downloaded again and a local path with its current content.
       requests = [];
       foreach (LockedPackage package in workspace.Lock.Packages.Where(p => p.Explicit)) {
-        // The game and the loader stay as they are (protocol/lip-update.md).
+        // The game and the loader stay as they are (prot/lip-update.1.scd).
         if (GameAndLoader(workspace).Any(i => SameIdentity(i, package.Identity))) {
           RunTrace.Write("workspace", $"Keeping {package.Identity}, the game or the loader");
           continue;
@@ -337,7 +337,7 @@ public partial class McmodService(
       }
     }
 
-    // A URL is downloaded again (protocol/lip-workspace.md, "Operations" "Updating").
+    // A URL is downloaded again (prot/lip-workspace.7.scd, "Operations" "Updating").
     foreach ((_, PackageRequest request) in requests) {
       if (request.Ref.Kind == RefKind.Url) {
         await _archiveProvider.Forget(request.Ref.Target);
@@ -349,7 +349,7 @@ public partial class McmodService(
     List<string> identities = [];
     List<PackageRequest> requested = [];
     // Without arguments, the identities of the packages whose source now gives a package of
-    // another identity, which replaces them (protocol/lip-workspace.md, "Operations" "Updating").
+    // another identity, which replaces them (prot/lip-workspace.7.scd, "Operations" "Updating").
     List<string> replaced = [];
     for (int i = 0; i < candidates.Count; i++) {
       string identity = candidates[i].Package.Identity;
@@ -364,7 +364,7 @@ public partial class McmodService(
       }
 
       // Every request goes to the solver, which fails when no one package satisfies all the
-      // requests giving an identity (protocol/lip-workspace.md, "Valid states").
+      // requests giving an identity (prot/lip-workspace.7.scd, "Valid states").
       if (!identities.Any(other => SameIdentity(other, identity))
           && !keptAsIs.Any(kept => SameIdentity(kept, identity))) {
         identities.Add(identity);
@@ -373,7 +373,7 @@ public partial class McmodService(
       requested.Add(requests[i].Request);
     }
 
-    // A pack that needs another game or loader is updated by a setup (protocol/lip-update.md,
+    // A pack that needs another game or loader is updated by a setup (prot/lip-update.1.scd,
     // "Updating a pack").
     List<GameDeclaration> packs = [];
     for (int i = 0; i < candidates.Count; i++) {
@@ -398,7 +398,7 @@ public partial class McmodService(
       RunTrace.Write("workspace", $"{PackageDisplay.NameAndVersion(packs[0].Candidate)} needs"
           + " another game or loader: updating it by a setup");
       SetupRequest setup = await SetupFromDeclarations(workspace, [packs[0]], null, null);
-      // The workspace had the game, whose license the user accepted (protocol/lip-update.md,
+      // The workspace had the game, whose license the user accepted (prot/lip-update.1.scd,
       // "Updating a pack").
       return await SetUp(
           workspace, setup, requests, options with { AcceptEula = true },
@@ -417,7 +417,7 @@ public partial class McmodService(
           ],
           // A requested package gets its earliest candidate that Section 3 allows, so the
           // installed dependency packages keep their versions only where they fit it
-          // (protocol/lip-workspace.md, "Operations" "Updating", protocol/lip-update.md).
+          // (prot/lip-workspace.7.scd, "Operations" "Updating", prot/lip-update.1.scd).
           preferDependencyPackages: true,
           keep: GameAndLoader(workspace));
     }
@@ -429,8 +429,8 @@ public partial class McmodService(
 
     // The source a requested package is recorded with: an installed package that its recorded
     // source gives again is not replaced, so it keeps that source even when another request
-    // gives the same package (protocol/lip-workspace.md, "Operations"); but a request with a ref
-    // that gives it wins, since only its own candidates satisfy it (protocol/lip-workspace.md,
+    // gives the same package (prot/lip-workspace.7.scd, "Operations"); but a request with a ref
+    // that gives it wins, since only its own candidates satisfy it (prot/lip-workspace.7.scd,
     // "Valid states").
     List<Candidate> members = [.. plan.Members];
     foreach (bool byRecordedSource in new[] { true, false }) {
@@ -459,7 +459,7 @@ public partial class McmodService(
   }
 
   /// Updates every mod that the user installed, as the interface means it: lip update
-  /// (protocol/lip-update.md) with the package argument of each explicitly installed package
+  /// (prot/lip-update.1.scd) with the package argument of each explicitly installed package
   /// but the game and the loader (InstalledPackage.UpdateArgument), so that a mod installed at
   /// one version moves to the highest version that fits, which lip update without operands
   /// would keep. As that form does, a package whose source is a local path that no longer
@@ -488,7 +488,7 @@ public partial class McmodService(
     return arguments.Count == 0 ? OperationResult.Unchanged : await Update(arguments, options);
   }
 
-  /// The packages of the state file (protocol/lip-list.md). The state file derived from a
+  /// The packages of the state file (prot/lip-list.1.scd). The state file derived from a
   /// tooth_lock.json is only read, for the environment a workspace operation would give it,
   /// without the commits it would record, which are not listed.
   public async Task<IReadOnlyList<InstalledPackage>> List() {
@@ -525,9 +525,9 @@ public partial class McmodService(
     }
   }
 
-  /// lip run (protocol/lip-run.md): takes the server lock and holds it until it returns; takes the
+  /// lip run (prot/lip-run.1.scd): takes the server lock and holds it until it returns; takes the
   /// workspace lock, recovers an interrupted operation, releases the lock, then runs the server
-  /// that the game and the loader choose, for the environment of protocol/lip.md, "Environment";
+  /// that the game and the loader choose, for the environment of prot/lip.1.scd, "Environment";
   /// restarts it as "Restarting" says, reading restart of the workspace configuration when it
   /// exits; and returns the exit code of the server that ran last. The server reads the bytes
   /// read from input, and the line "stop" when lip is first asked to stop (listen);
@@ -598,7 +598,7 @@ public partial class McmodService(
     }
   }
 
-  /// Steps 2 to 7 of lip run (protocol/lip-run.md): runs the server once in session.
+  /// Steps 2 to 7 of lip run (prot/lip-run.1.scd): runs the server once in session.
   private async Task<int> RunServer(
       string root, ServerSession session, ServerRunOptions options) {
     LockFile? lockFile;
@@ -608,7 +608,7 @@ public partial class McmodService(
     }
 
     LipEnvironment environment = DetermineEnvironment(lockFile);
-    // The server is chosen by the game and the loader (protocol/lip-run.md).
+    // The server is chosen by the game and the loader (prot/lip-run.1.scd).
     if (GameSetup.Game(lockFile) is not { } game) {
       throw new InvalidOperationException(
           "There is no server to run: this workspace has no game. Set it up first, e.g. with"
@@ -630,7 +630,7 @@ public partial class McmodService(
     }
 
     if (!_fs.File.Exists(server)) {
-      // A setup with the versions that the workspace has installs nothing (protocol/
+      // A setup with the versions that the workspace has installs nothing (prot/
       // lip-setup.md, "Setting up"), and uninstalling the game keeps it while the loader needs
       // it, so lip cannot bring the file back here: the message says what does.
       string setup = $"lip setup --game {game.Version}"
@@ -669,8 +669,8 @@ public partial class McmodService(
     }
   }
 
-  /// Prepares the system to run the programs of the workspace (protocol/lip-workspace.md, "System
-  /// dependencies"), for the platform of the environment of protocol/lip.md, "Environment",
+  /// Prepares the system to run the programs of the workspace (prot/lip-workspace.7.scd, "System
+  /// dependencies"), for the platform of the environment of prot/lip.1.scd, "Environment",
   /// ahead of the operation or lip run that would. Takes no workspace lock.
   public async Task PrepareSystem(
       bool acceptRosettaLicense, CancellationToken cancellationToken) {
@@ -684,7 +684,7 @@ public partial class McmodService(
         environment.Platform, root, acceptRosettaLicense, cancellationToken);
   }
 
-  /// The versions of a package id, as Resolve reads them (protocol/lip-package.md,
+  /// The versions of a package id, as Resolve reads them (prot/lip-package.7.scd,
   /// "Resolution"): those of the version tags of its repository; for the server, those that
   /// the builds list names; for CurseForge, those of the installable files of the project. Reads
   /// nothing else, and writes no file.
@@ -698,13 +698,13 @@ public partial class McmodService(
       return (await CreateResolver().CurseForgeProject(id)).Versions;
     }
 
-    // A launcher defines the versions of the client game; lip none (protocol/lip-package.md, "The
+    // A launcher defines the versions of the client game; lip none (prot/lip-package.7.scd, "The
     // client game").
     if (PackageNames.AreEqual(id, GameDependency.ClientGame)) {
       return [];
     }
 
-    // A content package is taken only from what is installed (protocol/lip-package.md, "Content
+    // A content package is taken only from what is installed (prot/lip-package.7.scd, "Content
     // packages").
     if (InternalPackages.IsContent(id)) {
       string root = _fs.Path.GetFullPath(_workspaceRoot());
@@ -741,7 +741,7 @@ public partial class McmodService(
       Packages = [],
     };
     // The content that no package owns is adopted at the start of every workspace operation, but
-    // not by a dry run (protocol/lip-workspace.md, "Adoption").
+    // not by a dry run (prot/lip-workspace.7.scd, "Adoption").
     if (!options.DryRun) {
       lockFile = await Adopt(root, lockFile);
     }
@@ -789,14 +789,14 @@ public partial class McmodService(
 
   /// The installed package with the identity, version and commit of a candidate, with the
   /// source of the candidate; otherwise the candidate. Such a package is not replaced
-  /// (protocol/lip-workspace.md, "Operations"), so it is planned with the package file the state
+  /// (prot/lip-workspace.7.scd, "Operations"), so it is planned with the package file the state
   /// file records, whatever the package file of the candidate says.
   private Candidate AsInstalled(Workspace workspace, Candidate candidate) =>
       workspace.Lock.Packages.FirstOrDefault(p => IsSamePackage(p, candidate)) is { } installed
           ? PinnedCandidate(workspace, installed) with { Source = candidate.Source }
           : candidate;
 
-  /// Adopts the content of the workspace that no package owns (protocol/lip-workspace.md,
+  /// Adopts the content of the workspace that no package owns (prot/lip-workspace.7.scd,
   /// "Adoption"): the state file read, with the packages adopted, whose archives are written
   /// below .lip/local.
   private async Task<LockFile> Adopt(string root, LockFile lockFile) {
@@ -820,7 +820,7 @@ public partial class McmodService(
     return adopted.Count == 0 ? lockFile : lockFile with { Packages = packages };
   }
 
-  /// The candidates of a source of a content package in an operation (protocol/lip-workspace.md,
+  /// The candidates of a source of a content package in an operation (prot/lip-workspace.7.scd,
   /// "Content packages"): the installed package of its identity, when its version satisfies the
   /// range; none otherwise. Null for any other source.
   private IEnumerable<Candidate>? InstalledContent(
@@ -914,7 +914,7 @@ public partial class McmodService(
     }
   }
 
-  /// The state file protocol/lip-compatibility.md, "tooth_lock.json" derives from the
+  /// The state file prot/lip-compatibility.7.scd, "tooth_lock.json" derives from the
   /// tooth_lock.json of a workspace without a state file, for its environment; null when it has
   /// none that Section 3 reads. With resolveCommits, the commit of each package is that of the tag
   /// "v&lt;version&gt;" of its remote repository, and it fails when that cannot be obtained.
@@ -953,7 +953,7 @@ public partial class McmodService(
   private async Task<WorkspaceMutex?> BeginOperation(OperationOptions options) {
     string root = _fs.Path.GetFullPath(_workspaceRoot());
     if (options.DryRun) {
-      // A dry run changes no file but the entries of the cache (protocol/lip.md, "Dry run").
+      // A dry run changes no file but the entries of the cache (prot/lip.1.scd, "Dry run").
       await RecoverInterrupted(root, options);
       return null;
     }
@@ -1034,11 +1034,11 @@ public partial class McmodService(
         + " before it.");
   }
 
-  /// The platform of every environment, whatever system lip runs on (protocol/lip.md,
+  /// The platform of every environment, whatever system lip runs on (prot/lip.1.scd,
   /// "Environment").
   public const string Platform = "win-x64";
 
-  /// The environment of the workspace (protocol/lip.md, "Environment"): the side server and the
+  /// The environment of the workspace (prot/lip.1.scd, "Environment"): the side server and the
   /// platform win-x64. Fails when the state file records another side or platform; a state file
   /// of linux-x64 is already read as one of win-x64 (LinuxWorkspace).
   private static LipEnvironment DetermineEnvironment(LockFile? lockFile) {
@@ -1069,7 +1069,7 @@ public partial class McmodService(
 
   /// The first candidate of every request: the package the request names. Fails when a request
   /// has no candidate, or, unless allowSameIdentity, when two requests name the same package
-  /// (protocol/lip-install.md).
+  /// (prot/lip-install.1.scd).
   private async Task<List<Candidate>> RequestedCandidates(
       Workspace workspace,
       List<(string Argument, PackageRequest Request)> requests,
@@ -1079,7 +1079,7 @@ public partial class McmodService(
       Candidate candidate = await FirstCandidate(workspace, argument, request);
       string identity = candidate.Package.Identity;
       // A workspace holds one package of the server, whatever its variant
-      // (protocol/lip-workspace.md, "Valid states", rule 3); said here, before the solver tries
+      // (prot/lip-workspace.7.scd, "Valid states", rule 3); said here, before the solver tries
       // every version of both.
       if (BedrockServer.IsServer(candidate.Source)) {
         int otherServer = candidates.FindIndex(c => BedrockServer.IsServer(c.Source)
@@ -1119,7 +1119,7 @@ public partial class McmodService(
   private const int MaxDeclarationDepth = 8;
 
   /// The declarations of the game that a package without a server dependency and a loader
-  /// dependency inherits from its dependencies (protocol/lip-install.md, "Setting up"): the
+  /// dependency inherits from its dependencies (prot/lip-install.1.scd, "Setting up"): the
   /// first candidate of each dependency on a remote repository other than the server source and
   /// the loader source declares the game when it depends on one of them, and is searched further
   /// otherwise. A dependency that cannot be resolved is not searched.
@@ -1295,7 +1295,7 @@ public partial class McmodService(
     }
 
     // Strict transitive dependencies for each member in needed: P may override files of O when
-    // P reaches O in the dependency graph and O does not reach P (protocol/lip-workspace.md).
+    // P reaches O in the dependency graph and O does not reach P (prot/lip-workspace.7.scd).
     Dictionary<int, HashSet<int>> reachable = [];
     foreach (int start in needed) {
       HashSet<int> visited = [];
@@ -1364,7 +1364,7 @@ public partial class McmodService(
     ];
 
     // When a replaced or uninstalled package O is overridden by a kept package P, reinstall P so
-    // it cleanly re-overrides O's new files (protocol/lip-workspace.md, "Installing and
+    // it cleanly re-overrides O's new files (prot/lip-workspace.7.scd, "Installing and
     // uninstalling").
     bool changed;
     do {
@@ -1417,7 +1417,7 @@ public partial class McmodService(
         LockedPackage entry = package with { Explicit = isExplicit };
         // A kept package requested by another source, e.g. "<repo>@<version>" for a package
         // installed from "<repo>", records the source it is requested by now; but a content
-        // package keeps the file below .lip/local that holds its archive (protocol/
+        // package keeps the file below .lip/local that holds its archive (prot/
         // lip-workspace.md, "Content packages").
         if (isExplicit && kept.Contains(key) && !InternalPackages.IsContent(package.Id)
             && members.TryGetValue(key, out Candidate? member)
@@ -1503,9 +1503,9 @@ public partial class McmodService(
   /// that every check and every fetch happens before anything changes; then applies the plans
   /// in one transaction and writes the state file last. A failure while applying (or
   /// cancellation) undoes every change and leaves the state file as it was
-  /// (protocol/lip-workspace.md, "Atomicity"). In a dry run, reports the plans instead.
+  /// (prot/lip-workspace.7.scd, "Atomicity"). In a dry run, reports the plans instead.
   /// With prepareSystem, the system is prepared even when no hook command runs
-  /// (protocol/lip-setup.md, "Order"). Returns what it changed, or, in a dry run, would change.
+  /// (prot/lip-setup.1.scd, "Order"). Returns what it changed, or, in a dry run, would change.
   private async Task<OperationResult> Execute(
       Workspace workspace,
       OperationOptions options,
@@ -1513,7 +1513,7 @@ public partial class McmodService(
       bool prepareSystem = false) {
     // The changes are planned against the layout an operation that changes the workspace makes
     // first; it is checked and made only when the operation may change the workspace
-    // (protocol/lip-workspace.md, "Environment and layout"). Paths are compared as the
+    // (prot/lip-workspace.7.scd, "Environment and layout"). Paths are compared as the
     // environment makes them.
     WorkspacePaths paths = WorkspacePaths.For(workspace.Environment);
     WorkspaceLayout.LayoutPlan layout = _layout.Plan(workspace.Root, paths);
@@ -1587,7 +1587,7 @@ public partial class McmodService(
       await prefetching.CancelAsync();
     }
 
-    // Which hook commands run (protocol/lip-workspace.md, "Confirming hook commands"): the plans
+    // Which hook commands run (prot/lip-workspace.7.scd, "Confirming hook commands"): the plans
     // of the packages whose hooks do not run lose their steps that run them.
     Dictionary<string, string> confirmedHooks =
         await ConfirmHooks(workspace, options, plans, installs);
@@ -1638,7 +1638,7 @@ public partial class McmodService(
     }
 
     // The archives of the content packages, which their sources name, are kept before anything
-    // changes (protocol/lip-workspace.md, "Content packages").
+    // changes (prot/lip-workspace.7.scd, "Content packages").
     foreach (byte[] archive in contentArchives) {
       try {
         _localContent.Store(workspace.Root, archive);
@@ -1650,7 +1650,7 @@ public partial class McmodService(
     }
 
     // The system is prepared before anything changes, so that a failure is an early one
-    // (protocol/lip-workspace.md, "Carrying out an operation", step 5).
+    // (prot/lip-workspace.7.scd, "Carrying out an operation", step 5).
     if ((hooksRun || prepareSystem) && _systemPreparer is not null) {
       await _systemPreparer.Prepare(
           workspace.Environment.Platform, workspace.Root, options.AcceptRosettaLicense,
@@ -1665,7 +1665,7 @@ public partial class McmodService(
       }
 
       // The files each package installed owns as its writes happened: hook commands may have
-      // changed which files matching preserve were kept (protocol/lip-workspace.md, "Installing and
+      // changed which files matching preserve were kept (prot/lip-workspace.7.scd, "Installing and
       // uninstalling"). Each write is checked against the owners as they are then.
       FileOwners owners = _installer.Owners(
           workspace.Root, workspace.Lock.Packages, workspace.Environment);
@@ -1681,7 +1681,7 @@ public partial class McmodService(
         }
       }
 
-      // Activating packs, after every package of the operation (protocol/lip-workspace.md,
+      // Activating packs, after every package of the operation (prot/lip-workspace.7.scd,
       // "Carrying out an operation" step 7).
       await new PackActivation(_fs).Apply(
           workspace.Root,
@@ -1750,7 +1750,7 @@ public partial class McmodService(
 
   private static string Files(int count) => count == 1 ? "1 file" : $"{count} files";
 
-  /// Decides which hook commands the operation runs (protocol/lip-workspace.md, "Confirming hook
+  /// Decides which hook commands the operation runs (prot/lip-workspace.7.scd, "Confirming hook
   /// commands"), asking the user about those of the packages that need a confirmation; the plans
   /// whose hook commands do not run are replaced, in plans and in installs, by plans without
   /// them. Returns, by folded identity, the hooks hash that the new state file records as
@@ -1847,7 +1847,7 @@ public partial class McmodService(
 
   /// A candidate to install, with the source the state file records for it: for a content
   /// package, the file below .lip/local that holds its archive, whose bytes are added to archives
-  /// to be written there (protocol/lip-workspace.md, "Content packages"), or, when the candidate
+  /// to be written there (prot/lip-workspace.7.scd, "Content packages"), or, when the candidate
   /// is the installed package resolved for a dependency, the source recorded for it.
   private Candidate ContentSource(Workspace workspace, Candidate candidate, List<byte[]> archives) {
     if (!InternalPackages.IsContent(candidate.Package.Id)
@@ -1905,11 +1905,11 @@ public partial class McmodService(
 
   #region Installed packages
 
-  /// Rebuilds an installed package from the state file (protocol/lip-workspace.md, "Operations",
+  /// Rebuilds an installed package from the state file (prot/lip-workspace.7.scd, "Operations",
   /// "Reinstalling"): with the package file the state file records, and the archive of the
   /// commit it records for a remote repository, otherwise the archive its source names now,
   /// opened when first needed. Fails when it is no candidate in the environment, e.g. when its
-  /// package file has no entry for it (protocol/lip-workspace.md, "Valid states").
+  /// package file has no entry for it (prot/lip-workspace.7.scd, "Valid states").
   private Candidate PinnedCandidate(Workspace workspace, LockedPackage package) {
     try {
       Package rebuilt = new(
@@ -1967,13 +1967,13 @@ public partial class McmodService(
     }
   }
 
-  /// Matches an uninstall argument (protocol/lip-uninstall.md): an identity (ignoring ASCII case),
+  /// Matches an uninstall argument (prot/lip-uninstall.1.scd): an identity (ignoring ASCII case),
   /// or else the source, with the locations compared ignoring ASCII case; an argument without a
   /// variant matches every variant, and one without a ref every ref.
   private List<LockedPackage> MatchInstalled(Workspace workspace, string argument) {
     LockFile lockFile = workspace.Lock;
     // An identity as it is shown, without levimc.internal/, names the package too
-    // (protocol/lip-uninstall.md).
+    // (prot/lip-uninstall.1.scd).
     List<LockedPackage> byIdentity = [
       .. lockFile.Packages.Where(p => SameIdentity(p.Identity, argument)
           || SameIdentity(InternalPackages.Display(p.Identity), argument)),
@@ -1999,7 +1999,7 @@ public partial class McmodService(
   private static List<string> ExplicitIdentities(LockFile lockFile) =>
       [.. lockFile.Packages.Where(p => p.Explicit).Select(p => p.Identity)];
 
-  /// Whether a candidate is the installed package (protocol/lip-workspace.md, "Operations"): same
+  /// Whether a candidate is the installed package (prot/lip-workspace.7.scd, "Operations"): same
   /// identity, version and commit.
   private static bool IsSamePackage(LockedPackage package, Candidate candidate) =>
       SameIdentity(package.Identity, candidate.Package.Identity)

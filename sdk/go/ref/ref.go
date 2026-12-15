@@ -1,5 +1,5 @@
-// Package ref holds package sources (protocol/lip-package.md, "Sources"): Ref
-// and GitRef, package arguments (protocol/lip.md, "Package arguments"), Go
+// Package ref holds package sources (prot/lip-package.7.scd, "Sources"): Ref
+// and GitRef, package arguments (prot/lip.1.scd, "Package arguments"), Go
 // module path checking and package name comparison.
 package ref
 

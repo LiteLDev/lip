@@ -10,7 +10,7 @@ using Semver;
 namespace Lip.Core.Mcmod;
 
 /// The packages of github.com/LiteLDev/bds, the server of Minecraft, which lip defines itself
-/// from the builds list instead of reading them from the repository (protocol/lip-package.md,
+/// from the builds list instead of reading them from the repository (prot/lip-package.7.scd,
 /// "The server").
 public sealed partial class BedrockServer {
   /// The source whose packages are those of the server.

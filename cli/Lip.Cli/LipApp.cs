@@ -15,12 +15,12 @@ using Spectre.Console.Cli;
 
 namespace Lip.Cli;
 
-/// Carries out a command (protocol/lip.md) for the current invocation (Invocation): in this
-/// process, or in the daemon for a client (protocol/lip-daemon.md). Results go to output, the
+/// Carries out a command (prot/lip.1.scd) for the current invocation (Invocation): in this
+/// process, or in the daemon for a client (prot/lip-daemon.1.scd). Results go to output, the
 /// console of standard output; messages to error, the console of standard error.
 public static class LipApp {
   /// The command groups and commands that only this process carries out
-  /// (protocol/lip-daemon.md, "Commands").
+  /// (prot/lip-daemon.1.scd, "Commands").
   public const string DaemonGroup = "daemon";
 
   /// Whether a client has the daemon carry out what the arguments ask for: a command, or what
@@ -38,7 +38,7 @@ public static class LipApp {
         args, ConsoleProfile.CreateStandardOutput(), ConsoleProfile.CreateStandardError());
   }
 
-  /// Runs the interface (protocol/lip-tui.md) on terminal for the current invocation, with the
+  /// Runs the interface (prot/lip-tui.1.scd) on terminal for the current invocation, with the
   /// workspace list of the state directory and the servers of this process, until the user quits
   /// it; returns the exit code of lip. clientLanguage is the client language, or null when there
   /// is none. farewell gets what is to reach the terminal once the interface has ended
@@ -58,7 +58,7 @@ public static class LipApp {
       CreateClient = (interaction, hookOutput, workspace) =>
           LipClient.Create(fileSystem, interaction, hookOutput, workspace),
       // The catalogue is kept in the cache, and revalidated after ten minutes
-      // (protocol/lip-tui.md, "Catalogue").
+      // (prot/lip-tui.1.scd, "Catalogue").
       Catalog = new ModCatalogClient(
           cache: new Lip.Core.Services.CacheService(fileSystem, new SilentUserInteraction())),
       Version = DaemonProcess.Version,
@@ -74,7 +74,7 @@ public static class LipApp {
     }).Run();
   }
 
-  /// What lip daemon status finds (protocol/lip-daemon.md, "Commands"): null when no daemon
+  /// What lip daemon status finds (prot/lip-daemon.1.scd, "Commands"): null when no daemon
   /// listens on the endpoint.
   private static async Task<DaemonState?> DaemonStatus(CancellationToken cancellationToken) {
     DaemonEndpoint endpoint = DaemonEndpoint.ForCurrentUser();
@@ -103,7 +103,7 @@ public static class LipApp {
       config.Settings.Registrar.RegisterInstance<IUserInteraction>(userInteraction);
       config.Settings.Registrar.RegisterInstance(new CommandOutput(invocation.Out, output));
 
-      // An unknown option is a usage error (protocol/lip.md, "Terms").
+      // An unknown option is a usage error (prot/lip.1.scd, "Terms").
       // Strict parsing is not used for this: when parsing fails, it retries with the placeholder
       // "__default_command" inserted between the arguments, which then fills a missing option
       // value.
@@ -142,7 +142,7 @@ public static class LipApp {
             .WithDescription("Resets a configuration value to its default");
       });
 
-      // The daemon that carries out the other commands (protocol/lip-daemon.md).
+      // The daemon that carries out the other commands (prot/lip-daemon.1.scd).
       config.AddBranch(DaemonGroup, daemon => {
         daemon.SetDefaultCommand<MissingSubcommandCommand>();
         daemon.AddCommand<DaemonStatusCommand>("status")
@@ -151,7 +151,7 @@ public static class LipApp {
             .WithDescription("Stops the daemon of lip");
       });
 
-      // The commands for developing packages (protocol/lip-pkg.md).
+      // The commands for developing packages (prot/lip-pkg.1.scd).
       config.AddBranch("pkg", pkg => {
         pkg.SetDefaultCommand<MissingSubcommandCommand>();
         pkg.AddCommand<PkgInitCommand>("init")

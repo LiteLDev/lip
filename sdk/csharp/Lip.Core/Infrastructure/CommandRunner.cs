@@ -8,7 +8,7 @@ public class CommandFailedException(string message, Exception? inner = null)
 
 public interface ICommandRunner {
   /// Runs the hook command in the workspace whose root is workingDirectory, for the platform of
-  /// its environment (protocol/lip-workspace.md, "Terms" and "Running programs").
+  /// its environment (prot/lip-workspace.7.scd, "Terms" and "Running programs").
   Task Run(string command, string workingDirectory, string platform);
 }
 

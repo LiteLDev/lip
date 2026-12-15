@@ -18,7 +18,7 @@ import (
 	"github.com/LiteLDev/lip/sdk/go/report"
 )
 
-// HTTPCache is the package download cache (protocol/lip-userspace.md, "Cache")
+// HTTPCache is the package download cache (prot/lip-userspace.7.scd, "Cache")
 // together with the download of ZIP archives into it.
 //
 // Entries live at <Root>/<EscapeKey(key)>. A missing entry is written
@@ -26,6 +26,8 @@ import (
 // an existing entry. Entries are never modified in place.
 type HTTPCache struct {
 	// Root is the cache directory (dirs.CacheDir() for the default cache).
+	// "" means no cache directory is known: nothing is cached, and every
+	// operation that writes to the cache fails with dirs.ErrNoCacheDir.
 	Root string
 	// Reporter receives the cache messages ("Cache hit for key '<key>'.",
 	// "Caching file for key '<key>'...") and download progress. nil
@@ -39,6 +41,7 @@ func NewHTTPCache(root string, r report.Reporter) *HTTPCache {
 }
 
 // DefaultHTTPCache returns the default cache, dirs.CacheDir(), reporting to r.
+// Its Root is "" when the cache directory is not known.
 func DefaultHTTPCache(r report.Reporter) *HTTPCache {
 	return NewHTTPCache(dirs.CacheDir(), r)
 }
@@ -52,14 +55,28 @@ func HTTPKey(rawURL string) string {
 
 func (c *HTTPCache) rep() report.Reporter { return report.OrNop(c.Reporter) }
 
+// checkRoot fails with dirs.ErrNoCacheDir when Root is "": the system
+// temporary directory, or the working directory, is never used instead
+// (prot/lip-userspace.7.scd).
+func (c *HTTPCache) checkRoot() error {
+	if c.Root == "" {
+		return dirs.ErrNoCacheDir
+	}
+	return nil
+}
+
 // Path returns the entry path for key, whether or not it exists.
 func (c *HTTPCache) Path(key string) string {
 	return filepath.Join(c.Root, EscapeKey(key))
 }
 
 // TryGet is CacheService.TryGetFile: the cached file for key, if it is
-// cached. It never creates anything and reports nothing.
+// cached. It never creates anything and reports nothing. Without a Root,
+// nothing is cached.
 func (c *HTTPCache) TryGet(key string) (string, bool) {
+	if c.Root == "" {
+		return "", false
+	}
 	p := c.Path(key)
 	if fileExists(p) {
 		return p, true
@@ -100,8 +117,12 @@ func newGUIDBytes() [16]byte {
 // fails and the existing entry is returned; so is it when factory fails
 // with an IOException-like error while the entry exists. The .tmp file is
 // always deleted afterwards. factory's errors are returned as they are;
-// failures of the cache itself are *FileError naming the path.
+// failures of the cache itself are *FileError naming the path. Without a
+// Root it fails with dirs.ErrNoCacheDir.
 func (c *HTTPCache) GetOrCreate(key string, factory func(tmpPath string) error) (string, error) {
+	if err := c.checkRoot(); err != nil {
+		return "", err
+	}
 	target := c.Path(key)
 	if fileExists(target) {
 		c.rep().Info(fmt.Sprintf("Cache hit for key '%s'.", key))
@@ -174,8 +195,12 @@ func (c *HTTPCache) Clean() error {
 // ctx is checked between entries; a canceled clean leaves the remaining
 // entries in place. If an entry cannot be deleted on its own (e.g. a file
 // appeared during the clean), the rest is deleted with os.RemoveAll. A
-// missing directory reports nothing.
+// missing directory reports nothing. Without a Root it fails with
+// dirs.ErrNoCacheDir.
 func (c *HTTPCache) CleanProgress(ctx context.Context, progress func(done, total int64)) error {
+	if err := c.checkRoot(); err != nil {
+		return err
+	}
 	err := cleanDir(ctx, c.Root, progress)
 	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return err
@@ -187,8 +212,12 @@ func (c *HTTPCache) CleanProgress(ctx context.Context, progress func(done, total
 
 // CreateTemp creates a new <Root>/<N>.tmp file, open for reading and
 // writing, that is deleted when it is closed (nothing is kept in
-// the system temp directory).
+// the system temp directory). Without a Root it fails with
+// dirs.ErrNoCacheDir.
 func (c *HTTPCache) CreateTemp() (*os.File, error) {
+	if err := c.checkRoot(); err != nil {
+		return nil, err
+	}
 	if err := os.MkdirAll(c.Root, 0o755); err != nil {
 		return nil, err
 	}
@@ -296,6 +325,9 @@ func (c *HTTPCache) DownloadZipURLNamed(ctx context.Context, rawURL, proxy strin
 
 // download is ArchiveProvider.Download.
 func (c *HTTPCache) download(ctx context.Context, rawURL, proxy string, client *http.Client, validate ValidateFunc) (string, error) {
+	if err := c.checkRoot(); err != nil {
+		return "", err
+	}
 	candidates := []string{rawURL}
 	if proxied, ok := RewriteGithub(proxy, rawURL); ok {
 		candidates = []string{proxied, rawURL}
