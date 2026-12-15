@@ -3,7 +3,7 @@ using System.IO.Compression;
 
 namespace Lip.Core.Mcmod;
 
-/// Checks that a file is a valid ZIP archive in the sense of protocol/lip-package.md, "Terms":
+/// Checks that a file is a valid ZIP archive in the sense of prot/lip-package.7.scd, "Terms":
 /// decided by content only, entry paths '/'-separated, not absolute, without '..' segments or '\',
 /// and only regular file and directory entries.
 public static class ZipValidator {

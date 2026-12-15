@@ -46,7 +46,7 @@ func conformanceDetail(t *testing.T, file string) *Detail {
 }
 
 // TestConformanceOffered checks the offered variants of
-// protocol/lip-catalog.md, "Offered variants", against
+// prot/lip-catalog.7.scd, "Offered variants", against
 // conformance/catalog/offered.json: those of a launcher (side "client", on
 // each platform of an instance), those of lip (side "server"), and the one
 // lip offers first.
@@ -106,7 +106,7 @@ func TestConformanceOffered(t *testing.T) {
 }
 
 // TestConformanceInstallVariant checks the variant a launcher asks for
-// (protocol/lip-catalog.md, "Legacy client variants") against
+// (prot/lip-catalog.7.scd, "Legacy client variants") against
 // conformance/catalog/installvariant.json.
 func TestConformanceInstallVariant(t *testing.T) {
 	var fixture struct {
@@ -138,7 +138,7 @@ func TestConformanceInstallVariant(t *testing.T) {
 	}
 }
 
-// TestConformanceLoaderList checks the loader list (protocol/lip-catalog.md,
+// TestConformanceLoaderList checks the loader list (prot/lip-catalog.7.scd,
 // "Compatibility of the client") of LeviLamina's real file against
 // conformance/catalog/loaderlist.json.
 func TestConformanceLoaderList(t *testing.T) {
@@ -175,7 +175,7 @@ func TestConformanceLoaderList(t *testing.T) {
 }
 
 // TestConformanceClientVersions checks the versions of the client
-// (protocol/lip-catalog.md, "Versions of the client") of the real lists of
+// (prot/lip-catalog.7.scd, "Versions of the client") of the real lists of
 // versions of levimc.org, and of the documents of its cases, against
 // conformance/mc/clientversions.json.
 func TestConformanceClientVersions(t *testing.T) {
@@ -219,7 +219,7 @@ func TestConformanceClientVersions(t *testing.T) {
 }
 
 // TestConformanceClientGame checks the game of an instance
-// (protocol/lip-catalog.md, "Compatibility of the client") against
+// (prot/lip-catalog.7.scd, "Compatibility of the client") against
 // conformance/catalog/clientgame.json, with ranges read as InRange reads
 // them.
 func TestConformanceClientGame(t *testing.T) {

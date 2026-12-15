@@ -271,7 +271,7 @@ public sealed class World {
               workspaceRoot: () => root));
 
   /// The source that the state file records for a package that was installed at its version
-  /// (protocol/state.json.md): its repository, with its variant, at the version.
+  /// (prot/state.json.5.scd): its repository, with its variant, at the version.
   public static string Source(Installed package) =>
       package.Id + (package.Variant.Length == 0 ? "" : $"#{package.Variant}")
           + $"@{package.Version}";

@@ -4,7 +4,7 @@ using Semver;
 
 namespace Lip.Core.Tests.Mcmod;
 
-/// The packages of the server that a builds list names (protocol/lip-package.md, "The server"),
+/// The packages of the server that a builds list names (prot/lip-package.7.scd, "The server"),
 /// verified against conformance/server/packages.json, which holds those of the real builds list
 /// conformance/server/bds-versions.json.
 public class BedrockServerConformanceTests {

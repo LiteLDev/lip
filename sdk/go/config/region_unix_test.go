@@ -10,11 +10,9 @@ import (
 func TestInMainlandChinaUnix(t *testing.T) {
 	prevTzFile := readUnixTimezoneFile
 	prevLocaltime := readUnixLocaltimeLink
-	prevAppleLocale := readDarwinAppleLocale
 	t.Cleanup(func() {
 		readUnixTimezoneFile = prevTzFile
 		readUnixLocaltimeLink = prevLocaltime
-		readDarwinAppleLocale = prevAppleLocale
 	})
 
 	clearEnv := func(t *testing.T) {
@@ -24,18 +22,14 @@ func TestInMainlandChinaUnix(t *testing.T) {
 		}
 	}
 
-	t.Run("AppleLocale CN without LANG (Finder launch)", func(t *testing.T) {
+	t.Run("no locale variables and a time zone elsewhere", func(t *testing.T) {
 		clearEnv(t)
 		readUnixTimezoneFile = func() (string, error) { return "", errors.New("missing") }
 		readUnixLocaltimeLink = func() (string, error) { return "/var/db/timezone/zoneinfo/America/Los_Angeles", nil }
-		readDarwinAppleLocale = func() string { return "zh_CN" }
-		// The protocol reads no AppleLocale ...
+		// prot/config.toml.5.scd, "Region": only LC_ALL, LC_MESSAGES and LANG
+		// are locales elsewhere than on Windows.
 		if InMainlandChina() {
-			t.Fatal("InMainlandChina() read the AppleLocale")
-		}
-		// ... an application may add it.
-		if !IsMainlandChina(SystemTimeZone(), append(SystemLocales(), AppleLocale())) {
-			t.Fatal("expected true with AppleLocale=zh_CN")
+			t.Fatal("expected InMainlandChina() == false")
 		}
 	})
 
@@ -44,7 +38,6 @@ func TestInMainlandChinaUnix(t *testing.T) {
 		t.Setenv("LANG", "en_US.UTF-8")
 		readUnixTimezoneFile = func() (string, error) { return "", errors.New("missing") }
 		readUnixLocaltimeLink = func() (string, error) { return "/var/db/timezone/zoneinfo/Asia/Shanghai", nil }
-		readDarwinAppleLocale = func() string { return "en_US" }
 		if !InMainlandChina() {
 			t.Fatal("expected InMainlandChina() == true for Asia/Shanghai")
 		}
@@ -68,8 +61,7 @@ func TestInMainlandChinaUnix(t *testing.T) {
 		t.Setenv("LANG", "zh_TW.UTF-8")
 		readUnixTimezoneFile = func() (string, error) { return "", errors.New("missing") }
 		readUnixLocaltimeLink = func() (string, error) { return "/var/db/timezone/zoneinfo/Asia/Taipei", nil }
-		readDarwinAppleLocale = func() string { return "zh_TW" }
-		if InMainlandChina() || IsMainlandChina(SystemTimeZone(), append(SystemLocales(), AppleLocale())) {
+		if InMainlandChina() {
 			t.Fatal("expected false for Taiwan")
 		}
 	})

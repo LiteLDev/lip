@@ -3,7 +3,7 @@ using Lip.Core.Git;
 
 namespace Lip.Core.Tests.Git;
 
-/// github_proxy (protocol/config.toml.md, "User configuration"): a GitHub request for the URL U
+/// github_proxy (prot/config.toml.5.scd, "User configuration"): a GitHub request for the URL U
 /// is sent to the URI, followed by "/" unless it ends with "/", followed by U.
 public class GithubProxyTests {
   [Theory]

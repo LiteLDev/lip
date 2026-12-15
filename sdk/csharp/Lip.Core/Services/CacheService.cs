@@ -16,7 +16,7 @@ public interface ICacheService {
   Task PutFile(string key, byte[] content);
 }
 
-/// The lip cache (protocol/lip-userspace.md, "Cache"). Failures of the file system are IOExceptions
+/// The lip cache (prot/lip-userspace.7.scd, "Cache"). Failures of the file system are IOExceptions
 /// or UnauthorizedAccessExceptions naming the cache path; failures of a factory are passed on as
 /// they are.
 public class CacheService(IFileSystem fileSystem, IUserInteraction userInteraction) : ICacheService {
@@ -64,7 +64,7 @@ public class CacheService(IFileSystem fileSystem, IUserInteraction userInteracti
     }
   }
 
-  /// Writes a missing entry atomically (protocol/lip-userspace.md, "Cache"): the factory writes a
+  /// Writes a missing entry atomically (prot/lip-userspace.7.scd, "Cache"): the factory writes a
   /// uniquely named &lt;N&gt;.tmp file in the cache directory, which is then renamed to the entry.
   public async Task<IFileInfo> GetOrCreateFile(string key, Func<IFileInfo, Task> factory) {
     IFileInfo cacheFile = GetCacheFile(key);
@@ -124,7 +124,7 @@ public class CacheService(IFileSystem fileSystem, IUserInteraction userInteracti
   }
 
   /// Writes the entry of a key atomically through a .tmp file, replacing the one there is with
-  /// a file of the same meaning (protocol/lip-userspace.md, "Cache").
+  /// a file of the same meaning (prot/lip-userspace.7.scd, "Cache").
   public async Task PutFile(string key, byte[] content) {
     IFileInfo cacheFile = GetCacheFile(key);
     cacheFile.Directory?.Create();

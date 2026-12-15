@@ -28,7 +28,7 @@ public static class McmodSideExtensions {
   }
 }
 
-/// The environment (side, platform) of a workspace (protocol/lip-package.md, "Terms"). Platform is
+/// The environment (side, platform) of a workspace (prot/lip-package.7.scd, "Terms"). Platform is
 /// a .NET RID.
 ///
 /// lip manages server workspaces only: its operations always use McmodSide.Server. Client

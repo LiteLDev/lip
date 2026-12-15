@@ -14,11 +14,11 @@ public sealed record ProgramStartInfo(
   public string JoinedArguments => string.Join(' ', Arguments);
 }
 
-/// Where a program runs (protocol/lip-workspace.md, "Running programs"): whether lip runs on
+/// Where a program runs (prot/lip-workspace.7.scd, "Running programs"): whether lip runs on
 /// Windows, the platform of the environment, the absolute workspace root, and the environment
 /// variables of lip. When Wine runs the program, WINEPREFIX defaults to .lip/wine below the
-/// workspace root (protocol/lip-workspace.md, "The .lip directory"). Wine is the wine program of
-/// the Wine of lip (protocol/lip-workspace.md, "System dependencies"), null when the system has
+/// workspace root (prot/lip-workspace.7.scd, "The .lip directory"). Wine is the wine program of
+/// the Wine of lip (prot/lip-workspace.7.scd, "System dependencies"), null when the system has
 /// none. IsExecutable tells whether a path is a file lip can run, and IsFile whether a file
 /// exists; SystemDirectory is the Windows system directory, which holds cmd.exe. UserVcRuntime
 /// returns, as a program starts, the runtime directory of the Visual C++ runtime when that is
@@ -71,43 +71,43 @@ public sealed record ProgramHost(
   }
 }
 
-/// Running programs in a workspace (protocol/lip-workspace.md, "Running programs"): hook commands
-/// and the server (protocol/lip-run.md).
+/// Running programs in a workspace (prot/lip-workspace.7.scd, "Running programs"): hook commands
+/// and the server (prot/lip-run.1.scd).
 public static class WorkspaceProgram {
-  /// The server of a workspace with a loader, at the workspace root (protocol/lip-run.md).
+  /// The server of a workspace with a loader, at the workspace root (prot/lip-run.1.scd).
   public const string ModServerFileName = "bedrock_server_mod.exe";
 
-  /// The Windows server of a workspace without a loader (protocol/lip-run.md).
+  /// The Windows server of a workspace without a loader (prot/lip-run.1.scd).
   public const string WindowsServerFileName = "bedrock_server.exe";
 
-  /// The Linux server (protocol/lip-run.md).
+  /// The Linux server (prot/lip-run.1.scd).
   public const string LinuxServerFileName = "bedrock_server";
 
-  /// The file of the server that the game and the loader choose (protocol/lip-run.md):
+  /// The file of the server that the game and the loader choose (prot/lip-run.1.scd):
   /// bedrock_server_mod.exe with a loader, otherwise that of the build.
   public static string ServerFile(bool loader, Mcmod.GameBuild build) =>
       loader ? ModServerFileName
       : build == Mcmod.GameBuild.Linux ? LinuxServerFileName
       : WindowsServerFileName;
 
-  /// Whether lip runs the Linux server here: on Linux on x64 only (protocol/lip-run.md).
+  /// Whether lip runs the Linux server here: on Linux on x64 only (prot/lip-run.1.scd).
   public static bool RunsLinuxServer =>
       OperatingSystem.IsLinux()
       && System.Runtime.InteropServices.RuntimeInformation.OSArchitecture
           == System.Runtime.InteropServices.Architecture.X64;
 
-  /// A platform that starts with "win" (protocol/lip-workspace.md, "Terms").
+  /// A platform that starts with "win" (prot/lip-workspace.7.scd, "Terms").
   public static bool IsWindowsPlatform(string platform) =>
       platform.StartsWith("win", StringComparison.Ordinal);
 
   /// Whether Wine runs the programs of the host: the platform is a Windows platform and lip does
-  /// not run on Windows (protocol/lip-workspace.md, "Running programs").
+  /// not run on Windows (prot/lip-workspace.7.scd, "Running programs").
   public static bool RunsThroughWine(ProgramHost host) =>
       IsWindowsPlatform(host.Platform) && !host.IsWindows;
 
   /// A hook command: cmd with the arguments /s, /c and the string in double quotes for a Windows
   /// platform (through Wine: wine with cmd, /s, /c and the string as one argument), sh with -c
-  /// and the string for any other (protocol/lip-workspace.md, "Terms" and "Running programs").
+  /// and the string for any other (prot/lip-workspace.7.scd, "Terms" and "Running programs").
   /// sh is found through PATH, and cmd.exe in the Windows system directory, not in the directory
   /// of lip or the workspace. Throws InvalidOperationException when sh is not found through PATH,
   /// or when Wine is needed and the system has no Wine of lip.
@@ -132,14 +132,14 @@ public static class WorkspaceProgram {
   }
 
   /// A Windows server, the file of the name at the workspace root, without arguments
-  /// (protocol/lip-run.md). Throws InvalidOperationException when Wine is needed and the system
+  /// (prot/lip-run.1.scd). Throws InvalidOperationException when Wine is needed and the system
   /// has no Wine of lip.
   public static ProgramStartInfo Server(ProgramHost host, string fileName) =>
       Start(host, Path.Join(host.WorkspaceRoot, fileName), []);
 
   /// The files that hold the certificates of the certificate authorities that the system trusts,
   /// as one PEM file, on the Linux distributions that have one, in the order lip looks for them
-  /// (protocol/lip-run.md).
+  /// (prot/lip-run.1.scd).
   public static readonly IReadOnlyList<string> CaCertificateFiles = [
     "/etc/ssl/certs/ca-certificates.crt", // Debian, Ubuntu, Arch, Gentoo
     "/etc/pki/tls/certs/ca-bundle.crt", // Fedora, RHEL and its rebuilds
@@ -150,7 +150,7 @@ public static class WorkspaceProgram {
 
   /// The Linux server, bedrock_server at the workspace root, run by lip itself without
   /// arguments, with LD_LIBRARY_PATH "." when it is unset or empty, and SSL_CERT_FILE the first
-  /// of CaCertificateFiles that exists when it is unset or empty (protocol/lip-run.md). The
+  /// of CaCertificateFiles that exists when it is unset or empty (prot/lip-run.1.scd). The
   /// server reads the certificate authorities only from /etc/ssl/cert.pem and /etc/ssl/certs/
   /// otherwise, which RHEL 8 and its rebuilds do not fill, so that it could not sign in to the
   /// services of Minecraft there.
@@ -173,7 +173,7 @@ public static class WorkspaceProgram {
   /// WINEDLLOVERRIDES unless lip has it: no Wine Mono and Wine Gecko, which Wine would offer to
   /// download in a window that waits for the user when it creates the prefix, and no graphics
   /// driver, which waits forever for a window server that a user not logged in to the desktop of
-  /// macOS cannot reach (protocol/lip-workspace.md, "Running programs").
+  /// macOS cannot reach (prot/lip-workspace.7.scd, "Running programs").
   public const string WineDllOverrides = "mscoree,mshtml=;winemac.drv,winex11.drv=d";
 
   /// The Windows program fileName with the arguments, run by Wine when the platform is a Windows
@@ -212,7 +212,7 @@ public static class WorkspaceProgram {
 
   /// The environment variables lip sets for a program of a Windows platform on Windows: PATH,
   /// with the runtime directory first, when the Visual C++ runtime is installed for the user and
-  /// not for the system (protocol/lip-workspace.md, "Running programs").
+  /// not for the system (prot/lip-workspace.7.scd, "Running programs").
   private static Dictionary<string, string> WindowsEnvironment(ProgramHost host) {
     Dictionary<string, string> environment = new(StringComparer.OrdinalIgnoreCase);
     if (host.UserVcRuntime() is string runtime) {

@@ -29,7 +29,7 @@ type ToothLockMember struct {
 	Files    []string
 }
 
-// ToothLock is a tooth_lock.json that protocol/lip-compatibility.md,
+// ToothLock is a tooth_lock.json that prot/lip-compatibility.7.scd,
 // "tooth_lock.json" reads.
 type ToothLock struct {
 	Members []ToothLockMember
@@ -112,7 +112,7 @@ func toothLockMembers(root any) (*ToothLock, bool) {
 type CommitOf func(repo, tag string) (string, error)
 
 // DeriveWorkspace is ToothLockMigration.Derive: the state file
-// protocol/lip-compatibility.md, "tooth_lock.json" derives from the members of
+// prot/lip-compatibility.7.scd, "tooth_lock.json" derives from the members of
 // a tooth_lock.json at the root of the workspace root for an environment: for
 // each member whose manifest "tooth.json" reads, for the environment, with a
 // variant "variant", in installation order, a package with that manifest, its
@@ -186,7 +186,7 @@ func DeriveWorkspace(tl *ToothLock, root, side, platform string, commitOf Commit
 		})
 	}
 
-	// Installation order (protocol/lip-workspace.md, "Operations"): a package
+	// Installation order (prot/lip-workspace.7.scd, "Operations"): a package
 	// after the packages that satisfy its dependencies.
 	sort.SliceStable(packages, func(i, j int) bool {
 		a, b := ref.Fold(packages[i].locked.Ref), ref.Fold(packages[j].locked.Ref)

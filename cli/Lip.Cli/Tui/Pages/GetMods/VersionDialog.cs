@@ -78,7 +78,7 @@ public sealed class VersionDialog : Dialog {
 
   /// Whether lip install of a variant of a version can set up a workspace without a game: the
   /// version has an entry of the variant for a server of the platform of lip that depends on
-  /// the server source or the loader source (protocol/lip-install.md, "Setting up"). A version
+  /// the server source or the loader source (prot/lip-install.1.scd, "Setting up"). A version
   /// whose variants the file does not list is offered.
   private static bool SetsUp(CatalogVersion version, string variant) =>
       version.Variants.Contains(variant)

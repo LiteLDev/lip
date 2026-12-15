@@ -4,7 +4,7 @@ using Lip.Cli.Tui.Widgets;
 namespace Lip.Cli.Tui.Pages.Workspaces;
 
 /// The workspace picker, which a page opens with AppContext.ChooseWorkspace: the workspace list
-/// of the Workspace page (protocol/lip-tui.md, "Workspaces") in a dialog, for a flow that needs
+/// of the Workspace page (prot/lip-tui.1.scd, "Workspaces") in a dialog, for a flow that needs
 /// another workspace selected before it goes on. Enter on the selected workspace closes the
 /// picker, and so does selecting or adding a workspace.
 public sealed class WorkspacePicker : Dialog {

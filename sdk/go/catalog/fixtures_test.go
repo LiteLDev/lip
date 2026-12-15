@@ -150,7 +150,7 @@ type catalogEntry struct {
 
 // sharedCatalog is every mod of the shared index as a Package with what
 // the filters, the search and the sorts read, in the index's order: its game
-// versions those of the client (a launcher's, protocol/lip-catalog.md,
+// versions those of the client (a launcher's, prot/lip-catalog.7.scd,
 // "Members"), without the launcher's side and platform otherwise.
 func sharedCatalog(t *testing.T) []*Package {
 	t.Helper()

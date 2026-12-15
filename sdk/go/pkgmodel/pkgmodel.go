@@ -1,6 +1,6 @@
 // Package pkgmodel holds plain types for the format-4 package file
-// (protocol/lip.schema.toml; Document and Entry) and the state file
-// (protocol/state.schema.json; LockFile and LockedPackage). It does no
+// (prot/lip.schema.toml; Document and Entry) and the state file
+// (prot/state.schema.json; LockFile and LockedPackage). It does no
 // parsing or validation.
 package pkgmodel
 
@@ -38,8 +38,8 @@ const (
 	SideClient = "client"
 )
 
-// Document is a package file (protocol/lip.toml.md), or the one
-// protocol/lip-compatibility.md, "tooth.json" derives from a tooth.json for an
+// Document is a package file (prot/lip.toml.5.scd), or the one
+// prot/lip-compatibility.7.scd, "tooth.json" derives from a tooth.json for an
 // environment.
 type Document struct {
 	Format int
@@ -76,7 +76,7 @@ func (d *Document) EntriesOf(variant string) ([]Entry, bool) {
 }
 
 // SelectEntry is PackageFile.SelectEntry: the entry of a variant whose
-// side and platform are those of the environment (protocol/lip-package.md,
+// side and platform are those of the environment (prot/lip-package.7.scd,
 // "Resolution" step 2), or nil.
 func (d *Document) SelectEntry(variant, side, platform string) *Entry {
 	entries, ok := d.EntriesOf(variant)
@@ -309,7 +309,7 @@ const (
 )
 
 // IsBedrockContent reports whether the asset is of the type "mcpack",
-// "mcaddon" or "mcworld" (protocol/lip-workspace.md, "Bedrock content").
+// "mcaddon" or "mcworld" (prot/lip-workspace.7.scd, "Bedrock content").
 func (t AssetType) IsBedrockContent() bool {
 	return t == AssetMcpack || t == AssetMcaddon || t == AssetMcworld
 }
@@ -321,7 +321,7 @@ type Asset struct {
 	URLs []string
 	// Src is, for an asset of type "mcmod", "mcpack", "mcaddon" or
 	// "mcworld" that has no URLs, the path of a file in the archive of the
-	// package itself whose content is the asset (lip.toml(5), "Assets").
+	// package itself whose content is the asset (lip.toml(5), "Keys").
 	Src   string
 	Place []Placement
 }
@@ -376,7 +376,7 @@ type Hooks struct {
 	PostUninstall []string
 }
 
-// LockFile is the state file (protocol/state.json.md).
+// LockFile is the state file (prot/state.json.5.scd).
 type LockFile struct {
 	Format int
 	// Side is "server" or "client".
@@ -389,7 +389,7 @@ type LockFile struct {
 
 // LockedPackage is an installed package in the state file.
 type LockedPackage struct {
-	// Manifest is its package file as protocol/lip-package.md, "Resolution"
+	// Manifest is its package file as prot/lip-package.7.scd, "Resolution"
 	// read it (for a package read from a tooth.json, the derived one); a
 	// *doc.Object when set. Its "id" is the package id and its "version" the
 	// version.

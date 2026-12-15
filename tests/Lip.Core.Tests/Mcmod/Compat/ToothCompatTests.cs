@@ -10,7 +10,7 @@ using Semver;
 
 namespace Lip.Core.Tests.Mcmod.Compat;
 
-/// Reading a tooth.json as a package file (protocol/lip-compatibility.md, "tooth.json").
+/// Reading a tooth.json as a package file (prot/lip-compatibility.7.scd, "tooth.json").
 public class ToothCompatTests {
   private const string _uuid3 = "289f771f-2c9a-4d73-9f3f-8492495a924d";
 
@@ -303,7 +303,7 @@ public class ToothCompatTests {
 
   [Fact]
   public void Info_EmptyMembers_AreKept() {
-    // Arrange: the info of T, as it is (protocol/lip-compatibility.md, "tooth.json").
+    // Arrange: the info of T, as it is (prot/lip-compatibility.7.scd, "tooth.json").
     PackageManifestInfo info = new() {
       Name = "",
       Description = "",

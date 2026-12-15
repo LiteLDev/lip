@@ -4,12 +4,10 @@ package config
 
 import (
 	"os"
-	"os/exec"
-	"runtime"
 	"strings"
 )
 
-// The sources of SystemTimeZone and AppleLocale; replaced in tests.
+// The sources of SystemTimeZone; replaced in tests.
 var (
 	readUnixTimezoneFile = func() (string, error) {
 		b, err := os.ReadFile("/etc/timezone")
@@ -17,16 +15,6 @@ var (
 	}
 	readUnixLocaltimeLink = func() (string, error) {
 		return os.Readlink("/etc/localtime")
-	}
-	readDarwinAppleLocale = func() string {
-		if runtime.GOOS != "darwin" {
-			return ""
-		}
-		out, err := exec.Command("/usr/bin/defaults", "read", "-g", "AppleLocale").Output()
-		if err != nil {
-			return ""
-		}
-		return strings.TrimSpace(string(out))
 	}
 )
 
@@ -45,16 +33,8 @@ func SystemTimeZone() string {
 	return ""
 }
 
-// SystemLocales are the locales of the user (protocol/config.toml.md,
+// SystemLocales are the locales of the user (prot/config.toml.5.scd,
 // "Region"): on systems other than Windows, LocalesFromEnv of this process.
 func SystemLocales() []string {
 	return LocalesFromEnv(os.Getenv)
-}
-
-// AppleLocale is the AppleLocale of the user on macOS (such as "zh_CN"), ""
-// elsewhere or when it cannot be read. protocol/config.toml.md, "Region"
-// does not read it; an application started from the Finder, which has no
-// LANG, may add it to SystemLocales, as LeviLauncher does.
-func AppleLocale() string {
-	return readDarwinAppleLocale()
 }

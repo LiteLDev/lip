@@ -145,7 +145,7 @@ public sealed partial class App {
 
   /// A workspace operation: first as a dry run, whose messages are the plan; then, when the
   /// user applies the plan, for real, after the license of the game when the dry run says that
-  /// a setup would ask for it (protocol/lip-tui.md, "Commands"). Cancelling the plan is the
+  /// a setup would ask for it (prot/lip-tui.1.scd, "Commands"). Cancelling the plan is the
   /// preview only, and a plan that would change nothing cannot be applied. Both are carried
   /// out in one session, a new one when none is given. Nothing is carried out while the
   /// server of the selected workspace runs. done is called once the operation succeeded and
@@ -362,7 +362,7 @@ public sealed partial class App {
   }
 
   /// The messages of lip run for a server that the interface starts, which go where server
-  /// sends them; its questions, such as whether to install Rosetta 2 (protocol/lip-tui.md,
+  /// sends them; its questions, such as whether to install Rosetta 2 (prot/lip-tui.1.scd,
   /// "Server"), are asked in the interface, after the message that came last before each, such
   /// as the license that the question is about, which the user may not be looking at.
   private sealed class ServerQuestions(App app, IUserInteraction server) : IUserInteraction {

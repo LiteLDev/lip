@@ -7,9 +7,9 @@ using Moq;
 
 namespace Lip.Core.Tests.Mcmod;
 
-/// Internal packages and content packages (protocol/lip-package.md, "Internal packages",
-/// "Content packages" and "Local paths"; protocol/lip-workspace.md, "Content packages" and
-/// "Adoption"), and the names without a path prefix in "deps" (protocol/lip.toml.md, "Keys").
+/// Internal packages and content packages (prot/lip-package.7.scd, "Internal packages",
+/// "Content packages" and "Local paths"; prot/lip-workspace.7.scd, "Content packages" and
+/// "Adoption"), and the names without a path prefix in "deps" (prot/lip.toml.5.scd, "Keys").
 public class ContentPackageTests {
   private const string Bp = "aaaaaaaa-1111-2222-3333-444444444444";
   private const string Rp = "bbbbbbbb-1111-2222-3333-444444444444";
@@ -89,7 +89,7 @@ public class ContentPackageTests {
       Files = [],
     };
 
-    // Act & Assert: protocol/lip.md, "Output".
+    // Act & Assert: prot/lip.1.scd, "Output".
     Assert.Equal("mcpack/x", PackageArguments.Abbreviate("levimc.internal/mcpack/x"));
     Assert.Equal("LeviLamina", PackageArguments.Abbreviate("github.com/LiteLDev/LeviLamina"));
     Assert.Equal("mcpack/x", PackageDisplay.Name(locked));

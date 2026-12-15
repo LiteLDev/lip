@@ -5,7 +5,7 @@ using Lip.Core.PublicApi;
 
 namespace Lip.Cli.Tui.Pages.GetMods;
 
-/// What lip --open opens for a file that is no modpack file (protocol/lip-uri.md, "Opening a
+/// What lip --open opens for a file that is no modpack file (prot/lip-uri.7.scd, "Opening a
 /// file"), such as a .mcmod file: the file, and the folder to install it into, which the user
 /// chooses here. [Install…] carries out lip install of the file as every workspace operation
 /// goes, with its plan to apply or cancel; nothing is installed before. Esc, and [Cancel],

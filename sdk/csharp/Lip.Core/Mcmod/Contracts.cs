@@ -6,7 +6,7 @@ using Lip.Core.Sources;
 
 namespace Lip.Core.Mcmod;
 
-/// An asset of a candidate (protocol/lip-workspace.md, "Installing and uninstalling" step 2),
+/// An asset of a candidate (prot/lip-workspace.7.scd, "Installing and uninstalling" step 2),
 /// opened on first use: the archive of the package for "self", otherwise downloaded.
 public sealed class AssetHandle {
   private readonly Lazy<Task<ISource>> _open;
@@ -24,7 +24,7 @@ public sealed class AssetHandle {
   public bool Downloaded { get; }
 
   /// The archive of the package itself. A package read from a local package file has none
-  /// (protocol/lip-workspace.md, "Installing and uninstalling" step 2).
+  /// (prot/lip-workspace.7.scd, "Installing and uninstalling" step 2).
   public static AssetHandle Self(ArchiveHandle archive) =>
       new(AssetType.Self, () => archive.PackageFile is string file
           ? Task.FromException<ISource>(new ArchiveUnavailableException(
@@ -33,8 +33,8 @@ public sealed class AssetHandle {
               + " holds its files and its lip.toml instead."))
           : Task.FromResult(archive.Source));
 
-  /// An embedded asset (protocol/lip.toml.md, "Keys"): the file src of the archive of the
-  /// package, read as a ZIP archive (protocol/lip-workspace.md, "Installing and uninstalling"
+  /// An embedded asset (prot/lip.toml.5.scd, "Keys"): the file src of the archive of the
+  /// package, read as a ZIP archive (prot/lip-workspace.7.scd, "Installing and uninstalling"
   /// step 2). A package read from a local package file has no archive to read it from.
   public static AssetHandle Embedded(ArchiveHandle archive, EntryAsset asset) =>
       new(asset.Type, () => OpenEmbedded(archive, asset));
@@ -83,7 +83,7 @@ public sealed class AssetHandle {
   public Task<ISource> Open() => _open.Value;
 }
 
-/// A candidate (protocol/lip-package.md, "Resolution"): a package with its selected entry, the
+/// A candidate (prot/lip-package.7.scd, "Resolution"): a package with its selected entry, the
 /// archive it is in, the source it was resolved for, and the assets of its entry, in order.
 public record Candidate(
     Package Package,
@@ -92,7 +92,7 @@ public record Candidate(
     IReadOnlyList<AssetHandle> Assets) {
   private Task<IReadOnlyList<ModManifest>>? _modManifests;
 
-  /// The mod manifest of a mod (protocol/lip-package.md, "Resolution"): the manifest.json at the
+  /// The mod manifest of a mod (prot/lip-package.7.scd, "Resolution"): the manifest.json at the
   /// root of the archive of its first asset of type "mcmod"; null for a package that is not a
   /// mod. Obtains that asset. Throws McmodInstallException when the asset cannot be obtained or the
   /// mod manifest is missing or invalid.
@@ -100,7 +100,7 @@ public record Candidate(
       (await GetModManifests()).FirstOrDefault();
 
   /// The mod manifests of the assets of type "mcmod" of a mod, in order (the entry of a modpack
-  /// may have several, protocol/lip.toml.md, "Keys"); none for a package that is not a mod. Obtains
+  /// may have several, prot/lip.toml.5.scd, "Keys"); none for a package that is not a mod. Obtains
   /// those assets. Throws McmodInstallException when one cannot be obtained, when a mod manifest is
   /// missing or invalid, or when two have the same mod name.
   public Task<IReadOnlyList<ModManifest>> GetModManifests() =>
@@ -198,7 +198,7 @@ public record Candidate(
           ]);
 }
 
-/// The manifest.json at the root of an mcmod asset of a mod (protocol/lip-package.md,
+/// The manifest.json at the root of an mcmod asset of a mod (prot/lip-package.7.scd,
 /// "Resolution"), of which lip reads only the mod name, its "name"; Asset is the index of that
 /// asset in its entry.
 public record ModManifest(string Name) {
@@ -233,7 +233,7 @@ public record ModManifest(string Name) {
   };
 }
 
-/// Resolve(source, range, environment) (protocol/lip-package.md, "Resolution").
+/// Resolve(source, range, environment) (prot/lip-package.7.scd, "Resolution").
 public interface IResolver {
   /// The candidate sequence, produced lazily: archives (e.g. older tags of a remote repository)
   /// are opened only when the caller asks for more candidates. Diagnostics, which explain every
@@ -245,10 +245,10 @@ public interface IResolver {
       Action<string>? onDiagnostic = null);
 }
 
-/// A request (protocol/lip-workspace.md, "Terms"): a source and a range.
+/// A request (prot/lip-workspace.7.scd, "Terms"): a source and a range.
 public record PackageRequest(Ref Ref, IVersionConstraint? Range);
 
-/// Thrown when no package set satisfies the requests (protocol/lip-workspace.md, "Valid states").
+/// Thrown when no package set satisfies the requests (prot/lip-workspace.7.scd, "Valid states").
 /// Reasons: why, one line each, organized by which package needs what. Hints: what the user can
 /// do about it, in plain sentences.
 public class DependencyResolutionException(
@@ -272,9 +272,9 @@ public record SolvedGraph(
     IReadOnlyList<string?>? Notes = null);
 
 /// How packages and sources are named in messages: as a package argument names them
-/// (protocol/lip.md, "Package arguments"), so a package of github.com/LiteLDev is named without
+/// (prot/lip.1.scd, "Package arguments"), so a package of github.com/LiteLDev is named without
 /// that prefix, and with the casing of the source it was resolved for; an internal package
-/// without levimc.internal/ (protocol/lip.md, "Output").
+/// without levimc.internal/ (prot/lip.1.scd, "Output").
 public static class PackageDisplay {
   /// The name of a candidate, without its version.
   public static string Name(Candidate candidate) =>
@@ -333,7 +333,7 @@ public record InstallContext(
     bool DryRun,
     IReadOnlySet<string>? OverridableOwners = null);
 
-/// The state file (protocol/state.json.md, state.schema.json).
+/// The state file (prot/state.json.5.scd, state.schema.json).
 public record LockFile {
   [JsonPropertyName(PackageFormat.FormatKey)]
   public int Format { get; init; } = PackageFormat.Format;
@@ -351,10 +351,10 @@ public record LockFile {
   public required List<LockedPackage> Packages { get; init; }
 }
 
-/// An installed package in the state file (protocol/state.json.md).
+/// An installed package in the state file (prot/state.json.5.scd).
 public record LockedPackage {
-  /// Its package file, as protocol/lip-package.md, "Resolution" read it (for a package read from a
-  /// tooth.json, the one protocol/lip-compatibility.md, "tooth.json" derives from it for the
+  /// Its package file, as prot/lip-package.7.scd, "Resolution" read it (for a package read from a
+  /// tooth.json, the one prot/lip-compatibility.7.scd, "tooth.json" derives from it for the
   /// environment of the workspace). Its "id" is the package id and its "version" the version of the
   /// package.
   [JsonPropertyName("manifest")]
@@ -383,14 +383,14 @@ public record LockedPackage {
   [JsonPropertyName("files")]
   public required List<string> Files { get; init; }
 
-  /// The hooks hash of the package whose hook commands the user let run (protocol/lip-workspace.md,
+  /// The hooks hash of the package whose hook commands the user let run (prot/lip-workspace.7.scd,
   /// "Confirming hook commands"), or null.
   [JsonPropertyName("hooks_confirmed")]
   [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
   public string? HooksConfirmed { get; init; }
 
   /// Files of other installed packages that this package overrode, backed up under .lip/overrides/
-  /// (protocol/state.json.md). Null or empty when the package overrode no files.
+  /// (prot/state.json.5.scd). Null or empty when the package overrode no files.
   [JsonPropertyName("overrides")]
   [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
   public List<FileOverride>? Overrides { get; init; }
@@ -403,7 +403,7 @@ public record LockedPackage {
   [JsonIgnore]
   public string Version => StringMember("version");
 
-  /// The identity (protocol/lip-package.md, "Resolution").
+  /// The identity (prot/lip-package.7.scd, "Resolution").
   [JsonIgnore]
   public string Identity => Package.GetIdentity(Id, Variant);
 
@@ -415,7 +415,7 @@ public record LockedPackage {
           : "";
 }
 
-/// One file of another installed package that a package overrode (protocol/state.json.md).
+/// One file of another installed package that a package overrode (prot/state.json.5.scd).
 public record FileOverride {
   /// Workspace-relative, '/'-separated path of the overridden file.
   [JsonPropertyName("path")]

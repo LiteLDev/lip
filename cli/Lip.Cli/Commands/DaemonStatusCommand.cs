@@ -5,7 +5,7 @@ using Spectre.Console.Cli;
 
 namespace Lip.Cli.Commands;
 
-/// lip daemon status (protocol/lip-daemon.md, "Commands"): whether a daemon listens on the
+/// lip daemon status (prot/lip-daemon.1.scd, "Commands"): whether a daemon listens on the
 /// endpoint, and its version and process ID. Carried out by this process.
 public class DaemonStatusCommand(CommandOutput output) : AsyncCommand<DaemonStatusCommand.Settings> {
   private readonly CommandOutput _output = output;

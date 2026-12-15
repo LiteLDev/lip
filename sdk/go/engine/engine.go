@@ -37,14 +37,14 @@ type Options struct {
 	// RunCommand adapts package hooks to the selected Windows runtime.
 	RunCommand install.CommandRunner
 
-	// GithubProxy is the github_proxy setting (protocol/config.toml.md);
+	// GithubProxy is the github_proxy setting (prot/config.toml.5.scd);
 	// "" means none. The caller resolves the configuration and any override.
 	GithubProxy string
 	// HTTPClient carries git requests and downloads; nil is the default
 	// client with httpclient.CheckRedirect.
 	HTTPClient *http.Client
 	// Side is the side of the workspace; "" is "client", the side of the
-	// launchers' instances (protocol/lip-workspace.md, "Workspaces of the
+	// launchers' instances (prot/lip-workspace.7.scd, "Workspaces of the
 	// client").
 	Side string
 	// Platform overrides the platform (a .NET runtime identifier) of the
@@ -52,7 +52,7 @@ type Options struct {
 	// records, else CurrentPlatform().
 	Platform string
 	// LegacyRoleVariants turns on the role variants of client workspaces
-	// for tooth.json dependencies on "X#client" (protocol/lip-workspace.md,
+	// for tooth.json dependencies on "X#client" (prot/lip-workspace.7.scd,
 	// "Role variants"; client workspaces only; see
 	// compat_legacy_variants.go). Off by default: every dependency is read as
 	// it is written.
@@ -74,7 +74,7 @@ type Options struct {
 	GameVersion string
 	// ConfirmHooks asks the user, once for all of them, whether to run the
 	// hook commands of the packages that need a confirmation (lip's
-	// protocol/lip-workspace.md, "Confirming hook commands"); false skips
+	// prot/lip-workspace.7.scd, "Confirming hook commands"); false skips
 	// their hook commands and the operation goes on. nil answers yes, as lip
 	// does without a terminal. It is never called in a dry run or when the
 	// operation runs no hooks (ignoreScripts).
@@ -123,8 +123,8 @@ type InstalledPackage struct {
 }
 
 // Engine is the package service for one workspace: install, update, uninstall
-// and list (protocol/lip-workspace.md, protocol/lip-install.md,
-// protocol/lip-update.md, protocol/lip-uninstall.md, protocol/lip-list.md).
+// and list (prot/lip-workspace.7.scd, prot/lip-install.1.scd,
+// prot/lip-update.1.scd, prot/lip-uninstall.1.scd, prot/lip-list.1.scd).
 type Engine struct {
 	// Dir is the absolute workspace root.
 	Dir string
@@ -154,18 +154,22 @@ func New(dir string, opts Options, r report.Reporter) *Engine {
 	if side == "" {
 		side = pkgmodel.SideClient
 	}
+	// The download cache and the directory of fetched git packs: "" when the
+	// cache directory is not known, so that what needs it fails
+	// (dirs.ErrNoCacheDir) instead of using the system temporary directory.
+	cacheDir := dirs.CacheDir()
 	e := &Engine{
 		Dir:    abs,
 		opts:   opts,
 		side:   side,
 		rep:    rep,
 		client: client,
-		cache:  fetch.DefaultHTTPCache(rep),
+		cache:  fetch.NewHTTPCache(cacheDir, rep),
 		inst:   &install.Installer{Reporter: rep, RunCommand: opts.RunCommand, Layout: opts.BedrockLayout},
 		newID:  newGUID,
 	}
 	e.git = &remoteGit{
-		client: &gitproto.RemoteClient{HTTP: client, GithubProxy: opts.GithubProxy, TempDir: dirs.CacheDir(),
+		client: &gitproto.RemoteClient{HTTP: client, GithubProxy: opts.GithubProxy, TempDir: cacheDir,
 			Objects: gitproto.SharedObjects},
 		rep: rep,
 		ids: func() string { return e.newID() },
@@ -291,7 +295,7 @@ func (e *Engine) newProvider() archiveProvider {
 	return p
 }
 
-// Install is McmodService.Install (protocol/lip-install.md).
+// Install is McmodService.Install (prot/lip-install.1.scd).
 func (e *Engine) Install(ctx context.Context, packages []string, dryRun, ignoreScripts, noDependencies bool) error {
 	op := operation{dryRun: dryRun, ignoreScripts: ignoreScripts, noDependencies: noDependencies}
 	release, err := e.beginOperation(op)
@@ -330,7 +334,7 @@ func (e *Engine) Install(ctx context.Context, packages []string, dryRun, ignoreS
 	}
 
 	// A requested dependency package keeps its version when it satisfies its
-	// request (protocol/lip-install.md), recording the source of the request
+	// request (prot/lip-install.1.scd), recording the source of the request
 	// when it is one of the request's candidates; otherwise it is chosen again.
 	requested := map[string]*candidate{}
 	var unpinned []string
@@ -373,7 +377,7 @@ func (e *Engine) Install(ctx context.Context, packages []string, dryRun, ignoreS
 	return e.execute(ctx, ws, op, e.changes(ws, op, p))
 }
 
-// Uninstall is McmodService.Uninstall (protocol/lip-uninstall.md).
+// Uninstall is McmodService.Uninstall (prot/lip-uninstall.1.scd).
 func (e *Engine) Uninstall(ctx context.Context, packages []string, dryRun, ignoreScripts, noDependencies bool) error {
 	op := operation{dryRun: dryRun, ignoreScripts: ignoreScripts, noDependencies: noDependencies}
 	release, err := e.beginOperation(op)
@@ -422,7 +426,7 @@ func (e *Engine) Uninstall(ctx context.Context, packages []string, dryRun, ignor
 			}
 		}
 		// Without a package of a cycle, the others may need another order
-		// (protocol/lip-workspace.md, "Operations"; protocol/state.json.md).
+		// (prot/lip-workspace.7.scd, "Operations"; prot/state.json.5.scd).
 		return e.execute(ctx, ws, op, changeSet{changes: changes,
 			finish: func(remaining []pkgmodel.LockedPackage) []pkgmodel.LockedPackage {
 				return ws.inInstallationOrder(remaining)
@@ -452,7 +456,7 @@ func (e *Engine) Uninstall(ctx context.Context, packages []string, dryRun, ignor
 	return e.execute(ctx, ws, op, e.changes(ws, op, p))
 }
 
-// Update is McmodService.Update (protocol/lip-update.md).
+// Update is McmodService.Update (prot/lip-update.1.scd).
 func (e *Engine) Update(ctx context.Context, packages []string, dryRun, ignoreScripts bool) error {
 	op := operation{dryRun: dryRun, ignoreScripts: ignoreScripts}
 	release, err := e.beginOperation(op)
@@ -468,7 +472,7 @@ func (e *Engine) Update(ctx context.Context, packages []string, dryRun, ignoreSc
 	var requests []request
 	// Without arguments, the identities of the packages kept as they are,
 	// which stay pinned even when another request gives a package of their
-	// identity (protocol/lip-update.md).
+	// identity (prot/lip-update.1.scd).
 	var keptAsIs []string
 	if len(packages) == 0 {
 		// Every explicitly installed package, requested again by its source: a
@@ -504,7 +508,7 @@ func (e *Engine) Update(ctx context.Context, packages []string, dryRun, ignoreSc
 		}
 	}
 
-	// A URL is downloaded again (protocol/lip-workspace.md, "Operations").
+	// A URL is downloaded again (prot/lip-workspace.7.scd, "Operations").
 	for _, r := range requests {
 		if r.source.Kind == ref.KindURL {
 			if err := ws.provider.Forget(r.source.Target); err != nil {
@@ -521,7 +525,7 @@ func (e *Engine) Update(ctx context.Context, packages []string, dryRun, ignoreSc
 	var requested []request
 	// Without arguments, the identities of the packages whose source now
 	// gives a package of another identity, which replaces them
-	// (protocol/lip-workspace.md, "Operations").
+	// (prot/lip-workspace.7.scd, "Operations").
 	var replaced []string
 	for i, c := range candidates {
 		identity := c.Identity()
@@ -536,7 +540,7 @@ func (e *Engine) Update(ctx context.Context, packages []string, dryRun, ignoreSc
 		}
 		// Every request goes to the solver, which fails when no one package
 		// satisfies all the requests giving an identity
-		// (protocol/lip-workspace.md, "Valid states").
+		// (prot/lip-workspace.7.scd, "Valid states").
 		if !containsIdentity(identities, identity) && !containsIdentity(keptAsIs, identity) {
 			identities = append(identities, identity)
 		}
@@ -554,8 +558,8 @@ func (e *Engine) Update(ctx context.Context, packages []string, dryRun, ignoreSc
 	}
 	// A requested package gets its earliest candidate that "Valid states" allows,
 	// so the installed dependency packages keep their versions only where
-	// they fit it (protocol/lip-workspace.md, "Operations",
-	// protocol/lip-update.md).
+	// they fit it (prot/lip-workspace.7.scd, "Operations",
+	// prot/lip-update.1.scd).
 	p, err := e.makePlan(ctx, ws, requested, append(identities, replaced...), explicit, nil, true)
 	if err != nil {
 		return err
@@ -564,9 +568,9 @@ func (e *Engine) Update(ctx context.Context, packages []string, dryRun, ignoreSc
 	// The source a requested package is recorded with: an installed package
 	// that its recorded source gives again is not replaced, so it keeps that
 	// source even when another request gives the same package
-	// (protocol/lip-workspace.md, "Operations"); but a request with a ref that
+	// (prot/lip-workspace.7.scd, "Operations"); but a request with a ref that
 	// gives it wins, since only its own candidates satisfy it
-	// (protocol/lip-workspace.md, "Valid states").
+	// (prot/lip-workspace.7.scd, "Valid states").
 	members := slices.Clone(p.members)
 	for _, byRecordedSource := range []bool{true, false} {
 		for _, c := range candidates {
@@ -597,7 +601,7 @@ func (e *Engine) Update(ctx context.Context, packages []string, dryRun, ignoreSc
 
 // List returns the packages of the state file as "<identity>@<version>",
 // in installation order, explicitly installed packages and dependency
-// packages apart (protocol/lip-list.md; ReferenceClient.List).
+// packages apart (prot/lip-list.1.scd; ReferenceClient.List).
 func (e *Engine) List(ctx context.Context) (explicit, implicit []string, err error) {
 	packages, err := e.Packages(ctx)
 	if err != nil {
@@ -657,7 +661,7 @@ func (e *Engine) Packages(ctx context.Context) ([]InstalledPackage, error) {
 	return out, nil
 }
 
-// CacheClean deletes the package cache (protocol/lip-cache.md), reporting one
+// CacheClean deletes the package cache (prot/lip-cache.1.scd), reporting one
 // cache_clean bar: entries deleted out of the entries counted by a walk
 // done before deleting, ended with Done whether the clean succeeded or not.
 func (e *Engine) CacheClean(ctx context.Context) error {
@@ -747,7 +751,7 @@ func (e *Engine) openWorkspace(ctx context.Context) (*workspace, error) {
 // asInstalled is AsInstalled: the installed package with the identity,
 // version and commit of a candidate, with the source of the candidate;
 // otherwise the candidate. Such a package is not replaced
-// (protocol/lip-workspace.md, "Operations"), so it is planned with the package
+// (prot/lip-workspace.7.scd, "Operations"), so it is planned with the package
 // file the state file records, whatever the package file of the candidate says.
 func (e *Engine) asInstalled(ctx context.Context, ws *workspace, c *candidate) (*candidate, error) {
 	for i := range ws.lock.Packages {
@@ -763,7 +767,7 @@ func (e *Engine) asInstalled(ctx context.Context, ws *workspace, c *candidate) (
 }
 
 // readToothLock is ReadToothLock: the state file
-// protocol/lip-compatibility.md, "tooth_lock.json" derives from the
+// prot/lip-compatibility.7.scd, "tooth_lock.json" derives from the
 // tooth_lock.json of a workspace without a state file, for its environment; nil
 // when it has none that section reads. With resolveCommits, the commit of
 // each package is that of the tag "v<version>" of its remote repository, and it
@@ -872,7 +876,7 @@ func (e *Engine) recoverInterrupted(root string, op operation) error {
 	return nil
 }
 
-// determineEnvironment is DetermineEnvironment (protocol/lip.md,
+// determineEnvironment is DetermineEnvironment (prot/lip.1.scd,
 // "Environment"): the side of the engine, which a state file must record when
 // it has one; the platform is the override, then the state file's, then the RID
 // the engine runs on.
@@ -917,7 +921,7 @@ func (e *Engine) parseRequests(packages []string) ([]request, error) {
 // requestedCandidates is RequestedCandidates: the first candidate of every
 // request. Fails when a request has no candidate, or, unless
 // allowSameIdentity, when two requests name the same package
-// (protocol/lip-install.md).
+// (prot/lip-install.1.scd).
 func (e *Engine) requestedCandidates(ctx context.Context, ws *workspace, requests []request,
 	allowSameIdentity bool) ([]*candidate, error) {
 	var bar *engineBar
@@ -1017,7 +1021,7 @@ type plan struct {
 	explicit map[string]bool
 	// overridable gives, by folded identity of a member, the folded
 	// identities of the members whose files it may override: its strict
-	// transitive dependencies (protocol/lip-workspace.md, "Installing and
+	// transitive dependencies (prot/lip-workspace.7.scd, "Installing and
 	// uninstalling").
 	overridable map[string]map[string]bool
 }
@@ -1241,7 +1245,7 @@ func (e *Engine) changes(ws *workspace, op operation, p *plan) changeSet {
 	// A kept package that overrides files of a package the operation
 	// replaces or uninstalls is uninstalled before it and installed again
 	// after it, so that it overrides the files of the new one
-	// (protocol/lip-workspace.md, "Installing and uninstalling").
+	// (prot/lip-workspace.7.scd, "Installing and uninstalling").
 	for changed := true; changed; {
 		changed = false
 		for i := range ws.lock.Packages {
@@ -1316,14 +1320,14 @@ func (e *Engine) changes(ws *workspace, op operation, p *plan) changeSet {
 }
 
 // installWithoutDependencies is InstallWithoutDependencies
-// (protocol/lip-install.md with --no-dependencies).
+// (prot/lip-install.1.scd with --no-dependencies).
 func (e *Engine) installWithoutDependencies(ctx context.Context, ws *workspace, requests []request, op operation) error {
 	e.warning("--no-dependencies is enabled. This operation may result in a broken workspace.")
 	requested, err := e.requestedCandidates(ctx, ws, requests, false)
 	if err != nil {
 		return err
 	}
-	// In installation order (protocol/lip-workspace.md, "Operations"), as the
+	// In installation order (prot/lip-workspace.7.scd, "Operations"), as the
 	// state file afterwards records it: the order of the requested packages
 	// among every package installed then, so that a cycle through an installed
 	// package counts too.
@@ -1378,8 +1382,8 @@ func (e *Engine) installWithoutDependencies(ctx context.Context, ws *workspace, 
 }
 
 // inInstallationOrder is InInstallationOrder: the installed packages in
-// installation order (protocol/lip-workspace.md, "Operations";
-// protocol/state.json.md): a package after the packages that satisfy its
+// installation order (prot/lip-workspace.7.scd, "Operations";
+// prot/state.json.5.scd): a package after the packages that satisfy its
 // dependencies, and a cycle in ascending order of identities with A-Z replaced
 // by a-z. A package without an entry for the environment has no dependencies
 // here.
@@ -1425,7 +1429,7 @@ func (ws *workspace) lockedOrderNode(p *pkgmodel.LockedPackage) orderNode {
 }
 
 // installationOrder is InstallationOrder: nodes in installation order
-// (protocol/lip-workspace.md, "Operations"): a package after the packages that
+// (prot/lip-workspace.7.scd, "Operations"): a package after the packages that
 // satisfy its dependencies, and a cycle in ascending order of identities with
 // A-Z replaced by a-z.
 func installationOrder(nodes []orderNode) []orderNode {
@@ -1482,12 +1486,12 @@ type plannedChange struct {
 // before anything changes; then applies the plans in one transaction and
 // writes the state file last. A failure while applying (or
 // cancellation) undoes every change and leaves the state file as it was
-// (protocol/lip-workspace.md, "Atomicity"). In a dry run, reports the plans
+// (prot/lip-workspace.7.scd, "Atomicity"). In a dry run, reports the plans
 // instead.
 func (e *Engine) execute(ctx context.Context, ws *workspace, op operation, cs changeSet) error {
 	// The changes are planned against the layout an operation that changes
 	// the workspace makes first; it is checked and made only when the
-	// operation may change the workspace (protocol/lip-workspace.md,
+	// operation may change the workspace (prot/lip-workspace.7.scd,
 	// "Environment and layout").
 	layout, err := install.PlanLayout(ws.root)
 	if err != nil {
@@ -1639,7 +1643,7 @@ func (e *Engine) execute(ctx context.Context, ws *workspace, op operation, cs ch
 		}
 		// The files each package installed owns as its writes happened: hook
 		// commands may have changed which files matching preserve were kept
-		// (protocol/lip-workspace.md, "Installing and uninstalling"). Each
+		// (prot/lip-workspace.7.scd, "Installing and uninstalling"). Each
 		// write is checked against the owners as they are then.
 		owners := e.inst.Owners(ws.root, ws.lock.Packages)
 		owned := map[string]*install.ApplyResult{}
@@ -1659,7 +1663,7 @@ func (e *Engine) execute(ctx context.Context, ws *workspace, op operation, cs ch
 			bar.update(applied, "")
 		}
 		// Activating packs, after every package of the operation
-		// (protocol/lip-workspace.md, "Bedrock content").
+		// (prot/lip-workspace.7.scd, "Bedrock content").
 		var installPlans, uninstallPlans []*install.Plan
 		for _, p := range plans {
 			if installs[p.plan] {
@@ -1767,7 +1771,7 @@ func lockWith(ws *workspace, packages []pkgmodel.LockedPackage) *pkgmodel.LockFi
 // #region Installed packages
 
 // pinnedCandidate is PinnedCandidate: rebuilds an installed package from the
-// state file (protocol/lip-workspace.md, "Operations"), with
+// state file (prot/lip-workspace.7.scd, "Operations"), with
 // the package file it records, and the archive of the commit it records for a
 // remote repository, otherwise the archive its source names now, opened when
 // first needed.
@@ -1893,7 +1897,7 @@ func parseRecordedSource(p *pkgmodel.LockedPackage) (ref.Ref, error) {
 	return source, nil
 }
 
-// matchInstalled is MatchInstalled (protocol/lip-uninstall.md): the indexes of
+// matchInstalled is MatchInstalled (prot/lip-uninstall.1.scd): the indexes of
 // the installed packages an uninstall argument names: by identity (ignoring
 // ASCII case), or else by source, with the locations compared ignoring ASCII
 // case; an argument without a variant matches every variant, and one without
@@ -1943,7 +1947,7 @@ func explicitIdentities(lf *pkgmodel.LockFile) []string {
 }
 
 // isSamePackage reports whether a candidate is the installed package
-// (protocol/lip-workspace.md, "Operations"): same identity, version and commit.
+// (prot/lip-workspace.7.scd, "Operations"): same identity, version and commit.
 func isSamePackage(p *pkgmodel.LockedPackage, c *candidate) bool {
 	return ref.NamesEqual(install.LockedIdentity(p), c.Identity()) &&
 		install.LockedVersion(p) == c.version.String() &&
@@ -2046,7 +2050,7 @@ type hookDecisions struct {
 }
 
 // confirmHooks decides which hook commands of the changes run (lip's
-// protocol/lip-workspace.md, "Confirming hook commands"): a package that is
+// prot/lip-workspace.7.scd, "Confirming hook commands"): a package that is
 // installed with hook commands, or uninstalled with uninstall hook commands,
 // needs a confirmation unless the state file records its hooks hash as
 // confirmed for the installed package of the same identity. Those are asked

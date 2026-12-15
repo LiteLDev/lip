@@ -6,7 +6,7 @@ using Semver;
 namespace Lip.Cli.Tui.Pages.Tools;
 
 /// Shows what exporting the workspace as a modpack shares (the dry run of lip pkg export,
-/// protocol/lip-pkg.md), and lets the user change its name and version and leave out the
+/// prot/lip-pkg.1.scd), and lets the user change its name and version and leave out the
 /// worlds. The form, the list of what is shared while it scrolls, and the buttons are the areas
 /// that ↑↓ and Tab go round; Save as… (or Enter in the form) hands the options and their plan
 /// on, Esc or Cancel closes.

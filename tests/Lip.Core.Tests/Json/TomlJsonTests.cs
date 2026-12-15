@@ -5,7 +5,7 @@ using Lip.Core.Json;
 
 namespace Lip.Core.Tests.Json;
 
-/// TOML files (protocol/README.md): a TOML document read as the JSON value it represents, and
+/// TOML files (prot/lip-protocol.7.scd): a TOML document read as the JSON value it represents, and
 /// JSON objects written so that they read back as the same value.
 public class TomlJsonTests {
   private static string Read(string toml) {

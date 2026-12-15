@@ -6,7 +6,7 @@ using Lip.Core.PublicApi;
 
 namespace Lip.Cli.Tui.Pages.GetMods;
 
-/// What a levimc: link (protocol/lip-uri.md) opens: the package that it names, what the catalogue
+/// What a levimc: link (prot/lip-uri.7.scd) opens: the package that it names, what the catalogue
 /// says about it, and the folder to install it into, which the user chooses here and the link
 /// never does. [Install…] carries out lip install of the package as every workspace operation
 /// goes, with its plan to apply or cancel; nothing is installed before. Esc, and [Cancel],
@@ -243,7 +243,7 @@ public sealed class LinkDialog : Dialog {
     Close();
     // A workspace without a game is offered a server instead, as Resources does, unless the
     // catalogue lists the package as a modpack or as depending on the server or the loader: lip
-    // install of it sets the workspace up (protocol/lip-install.md, "Setting up").
+    // install of it sets the workspace up (prot/lip-install.1.scd, "Setting up").
     LipClient client = context.Client;
     context.RunOperation(
         title,

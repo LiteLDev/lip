@@ -10,8 +10,8 @@ using Semver;
 
 namespace Lip.Core.Mcmod;
 
-/// Obtains archives of sources and assets (protocol/lip-package.md, "Sources" and "Resolution" step
-/// 1; protocol/lip-workspace.md, "Installing and uninstalling" step 2 and "Operations").
+/// Obtains archives of sources and assets (prot/lip-package.7.scd, "Sources" and "Resolution" step
+/// 1; prot/lip-workspace.7.scd, "Installing and uninstalling" step 2 and "Operations").
 ///
 /// Downloaded ZIP archives and assets are cached under the key of their URL (CacheKeys.Http), so a
 /// URL is downloaded once until Forget, and read into memory when opened. Local ZIP files are
@@ -162,7 +162,7 @@ public class ArchiveProvider(
         + $" ({string.Join(", ", urls)}).",
         new AggregateException("Every URL of the asset failed.", failures));
   }
-  /// The git repository URL of a remote repository (protocol/lip-package.md, "Remote
+  /// The git repository URL of a remote repository (prot/lip-package.7.scd, "Remote
   /// repositories"), without any GitHub proxy applied.
   public static string GetRepoUrl(string spec) => $"https://{spec}.git";
 
@@ -172,7 +172,7 @@ public class ArchiveProvider(
   }
 
   /// The ZIP archive of a URL, from its cached download keyed by the URL without its fragment
-  /// (protocol/lip-userspace.md, "Cache"). A cached copy that is not a ZIP archive (e.g.
+  /// (prot/lip-userspace.7.scd, "Cache"). A cached copy that is not a ZIP archive (e.g.
   /// truncated) is deleted and downloaded again, once ("Repairing"): a download that is not a ZIP
   /// archive either fails.
   ///
@@ -260,7 +260,7 @@ public class ArchiveProvider(
     return new ArchiveHandle(key, new DirectorySource(_fileSystem, full));
   }
 
-  /// Whether a local file is a local package file (protocol/lip-package.md, "Local paths").
+  /// Whether a local file is a local package file (prot/lip-package.7.scd, "Local paths").
   private static bool IsPackageFile(string path) =>
       path.EndsWith(".toml", StringComparison.OrdinalIgnoreCase);
 
@@ -272,7 +272,7 @@ public class ArchiveProvider(
         key, new SingleFileSource(PackageFormat.FileName, content), PackageFile: path);
   }
 
-  /// Opens a local path (protocol/lip-package.md, "Local paths"): a local package file, a
+  /// Opens a local path (prot/lip-package.7.scd, "Local paths"): a local package file, a
   /// modpack file, a LeviMC package (a ZIP file or a directory with lip.toml or tooth.json at its
   /// root), or else the archive of the content package of the mod, pack, addon or world it is.
   private async Task<ArchiveHandle> OpenLocal(string key, string path) {
@@ -308,7 +308,7 @@ public class ArchiveProvider(
   }
 
   /// Opens the archive of the content package of the files of source, named name, of the type
-  /// given or of the type they are (protocol/lip-package.md, "Content packages"). Throws
+  /// given or of the type they are (prot/lip-package.7.scd, "Content packages"). Throws
   /// ArchiveUnavailableException when they are not such content.
   private static async Task<ArchiveHandle> OpenContent(
       string key, ISource source, string name, AssetType? type, Func<Task<byte[]>> content,
@@ -428,7 +428,7 @@ public class ArchiveProvider(
         .ThenByDescending(v => v.Version.Tag, StringComparer.Ordinal)];
   }
 
-  /// Parses a tag ref name into a version if the tag is a version tag (protocol/lip-package.md,
+  /// Parses a tag ref name into a version if the tag is a version tag (prot/lip-package.7.scd,
   /// "Remote repositories").
   public static SemVersion? ParseVersionTag(string refName) {
     if (!refName.StartsWith(_versionTagRefPrefix, StringComparison.Ordinal)) {

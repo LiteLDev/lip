@@ -6,7 +6,7 @@ using Lip.Core.Mcmod.Lock;
 
 namespace Lip.Core.Tests.Mcmod;
 
-/// What lip pkg export shares, and its package file (protocol/lip-pkg.md, "lip pkg export").
+/// What lip pkg export shares, and its package file (prot/lip-pkg.1.scd, "lip pkg export").
 public class ModpackExportTests {
   private const string Bp = "11111111-1111-1111-1111-111111111111";
 
@@ -53,7 +53,7 @@ public class ModpackExportTests {
     ModpackPlan plan = new(
         "modpack.local/my-server", "1.2.0", [], [], [], [], [], [], "");
 
-    // Act & Assert: protocol/lip-pkg.md, "lip pkg export".
+    // Act & Assert: prot/lip-pkg.1.scd, "lip pkg export".
     Assert.Equal("my-server-1.2.0.mcmodpack", plan.DefaultFileName);
   }
 

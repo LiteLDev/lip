@@ -12,7 +12,7 @@ using Semver;
 
 namespace Lip.Cli.Infrastructure;
 
-/// How lip was installed (protocol/lip-self-update.md, "Terms"): from a portable archive or any
+/// How lip was installed (prot/lip-self-update.1.scd, "Terms"): from a portable archive or any
 /// other way; or by the Windows Installer package, for every user (installation scope "machine")
 /// or for the user that installed it ("user").
 public enum InstallationKind {
@@ -21,7 +21,7 @@ public enum InstallationKind {
   MsiForUser,
 }
 
-/// A release of lip: a version tag of its repository (protocol/lip-self-update.md, "Terms").
+/// A release of lip: a version tag of its repository (prot/lip-self-update.1.scd, "Terms").
 public sealed record LipRelease(SemVersion Version);
 
 /// Why lip self-update failed, other than the network or the file system.
@@ -82,7 +82,7 @@ public sealed class ShellInstallerStarter : IInstallerStarter {
 }
 
 /// Where and how lip runs, as lip self-update needs to know.
-/// InstallDirectory: the installation directory (protocol/lip-self-update.md, "Terms").
+/// InstallDirectory: the installation directory (prot/lip-self-update.1.scd, "Terms").
 /// Platform: the platform of lip, or null on a system that has none.
 /// LinuxArchives: whether the portable archives are .tar.xz rather than .zip.
 public sealed record SelfUpdateHost(
@@ -114,11 +114,11 @@ public sealed record SelfUpdateHost(
   }
 }
 
-/// lip self-update (protocol/lip-self-update.md): finds the latest release of lip on GitHub and
+/// lip self-update (prot/lip-self-update.1.scd): finds the latest release of lip on GitHub and
 /// installs it, by the installer that installed lip, or by replacing the files of a portable
 /// installation directory.
 public sealed class SelfUpdater {
-  /// The repository of lip, whose version tags are its releases (protocol/lip-self-update.md,
+  /// The repository of lip, whose version tags are its releases (prot/lip-self-update.1.scd,
   /// "Terms").
   public static readonly Url DefaultRepository = "https://github.com/LiteLDev/lip";
 
@@ -226,7 +226,7 @@ public sealed class SelfUpdater {
   public Url AssetUrl(SemVersion version, string name) =>
       Url.Parse($"{_repository.ToString().TrimEnd('/')}/releases/download/v{version}/{name}");
 
-  /// The latest release (protocol/lip-self-update.md, "Terms"): the release of the highest
+  /// The latest release (prot/lip-self-update.1.scd, "Terms"): the release of the highest
   /// precedence, skipping pre-release versions unless the running version is one.
   public static LipRelease? FindLatest(IEnumerable<LipRelease> releases, SemVersion running) {
     LipRelease? latest = null;
@@ -436,7 +436,7 @@ public sealed class SelfUpdater {
   }
 
   /// Deletes "&lt;executable&gt;.old", which a portable update on Windows could not delete while
-  /// it ran, ignoring a failure: it may still be in use by another lip (protocol/
+  /// it ran, ignoring a failure: it may still be in use by another lip (prot/
   /// lip-self-update.md, "Starting").
   public static void DeleteOldExecutable(IFileSystem fileSystem, string? executablePath) {
     if (string.IsNullOrEmpty(executablePath)) {

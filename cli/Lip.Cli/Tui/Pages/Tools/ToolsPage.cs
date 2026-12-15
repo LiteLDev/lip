@@ -9,7 +9,7 @@ using Lip.Core.PublicApi;
 
 namespace Lip.Cli.Tui.Pages.Tools;
 
-/// The Tools page: the commands for developing packages (protocol/lip-pkg.md), each a row that
+/// The Tools page: the commands for developing packages (prot/lip-pkg.1.scd), each a row that
 /// Enter carries out, with one sentence about the selected one, and whether the selected
 /// workspace has a lip.toml and a tooth.json. An action that those files make fail (lip pkg
 /// migrate when lip.toml exists or there is no tooth.json) is shown as disabled, with the
@@ -211,7 +211,7 @@ public sealed class ToolsPage : Page {
   }
 
   /// Why lip pkg migrate fails in the selected workspace, or null: it needs a tooth.json and
-  /// no lip.toml (protocol/lip-compatibility.md, "lip pkg migrate").
+  /// no lip.toml (prot/lip-compatibility.7.scd, "lip pkg migrate").
   private string? MigrateReason() =>
       _status switch {
         { LipToml: true } => ToolsText.Exists(PackageFormat.FileName),
@@ -220,7 +220,7 @@ public sealed class ToolsPage : Page {
       };
 
   /// Why lip pkg export fails in the selected workspace, or null: it needs a server that lip
-  /// set up (protocol/lip-pkg.md, "lip pkg export").
+  /// set up (prot/lip-pkg.1.scd, "lip pkg export").
   private string? ExportReason() => _status is { Server: false } ? ToolsText.NoServer : null;
 
   /// Whether the state file of the workspace records a server that lip set up; known is what

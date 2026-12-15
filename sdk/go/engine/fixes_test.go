@@ -103,7 +103,7 @@ func TestInstallDependencyPackageThatFitsTheRequestKeepsItsVersion(t *testing.T)
 
 	h.must(h.install(libID))
 
-	// It only becomes explicitly installed (protocol/lip-install.md).
+	// It only becomes explicitly installed (prot/lip-install.1.scd).
 	lib := findPackage(t, h.lock(), libID)
 	if !lib.Explicit || stringMember(lib.Manifest, "version") != "1.0.0" || lib.Ref != libID {
 		t.Fatalf("lib = %+v", lib)
@@ -127,7 +127,7 @@ func TestInstallDependencyPackagesChosenAgainKeepTheInstalledVersionsThatFit(t *
 
 	h.must(h.install("example.com/b"))
 
-	// Only e changes version (protocol/lip-install.md).
+	// Only e changes version (prot/lip-install.1.scd).
 	equal(t, h.dependencyPackages(), []string{"example.com/d@1.0.0", "example.com/e@2.0.0"})
 }
 
@@ -139,7 +139,7 @@ func TestInstallNoDependenciesOtherVersionKeepsInstallationOrder(t *testing.T) {
 	h.must(h.noDepsInstall(libID + "@1.1.0"))
 
 	// lib still satisfies the dependency of app, so it comes first
-	// (protocol/lip-workspace.md, "Operations"; protocol/state.json.md).
+	// (prot/lip-workspace.7.scd, "Operations"; prot/state.json.5.scd).
 	equal(t, h.installedOrder(), []string{libID, appID})
 }
 
@@ -171,8 +171,8 @@ func TestInstallNoDependenciesOfACycleThroughAnInstalledPackageInstallsInInstall
 	h.must(h.noDepsInstall(zeta, alpha))
 
 	// The three are a cycle, installed and recorded in ascending order of
-	// identities (protocol/lip-workspace.md, "Operations";
-	// protocol/state.json.md).
+	// identities (prot/lip-workspace.7.scd, "Operations";
+	// prot/state.json.5.scd).
 	installing := h.installing()
 	if len(installing) != 2 || !strings.Contains(installing[0], "'"+alpha+"'") ||
 		!strings.Contains(installing[1], "'"+zeta+"'") {
@@ -194,14 +194,14 @@ func TestUninstallNoDependenciesOfAMemberOfACycleRecordsTheRestInInstallationOrd
 	h.must(h.e.Uninstall(context.Background(), []string{b}, false, false, true))
 
 	// Without b, c satisfies the dependency of a and comes first
-	// (protocol/lip-workspace.md, "Operations"; protocol/state.json.md).
+	// (prot/lip-workspace.7.scd, "Operations"; prot/state.json.5.scd).
 	equal(t, h.installedOrder(), []string{c, a})
 }
 
 func TestInstallPreservedFileDeletedByPreInstallRecordsItAsOwned(t *testing.T) {
 	// The file matching preserve exists when the operation is planned, but
 	// pre_install deletes it, so it is written and owned
-	// (protocol/lip-workspace.md, "Installing and uninstalling").
+	// (prot/lip-workspace.7.scd, "Installing and uninstalling").
 	h := newHarness(t)
 	h.addFile("cfg.ini", "user")
 	h.addTag(libID, "1.0.0", "lip.toml", pkgJSON(libID, "1.0.0", selfAsset("cfg.ini", "cfg.ini")+
@@ -233,7 +233,7 @@ func TestInstallDependencyWithInvalidPackageFileKeepsTheCause(t *testing.T) {
 
 func TestInstallPreInstallBeforeAnyChangeRunsWithTheJournal(t *testing.T) {
 	// mods exists, so pre_install is the first thing the operation does; the
-	// journal exists before it runs (protocol/lip-workspace.md, "Carrying out
+	// journal exists before it runs (prot/lip-workspace.7.scd, "Carrying out
 	// an operation" steps 6 and 7).
 	h := newHarness(t)
 	os.MkdirAll(h.path("mods"), 0o755)
@@ -251,7 +251,7 @@ func TestInstallPreInstallBeforeAnyChangeRunsWithTheJournal(t *testing.T) {
 
 func TestUninstallOnlyHookCommandsRunsThemWithTheJournal(t *testing.T) {
 	// lib owns no file, so uninstalling it changes nothing but runs
-	// pre_uninstall (protocol/lip-workspace.md, "Carrying out an operation"
+	// pre_uninstall (prot/lip-workspace.7.scd, "Carrying out an operation"
 	// step 4 does not apply).
 	h := newHarness(t)
 	os.MkdirAll(h.path("mods"), 0o755)
@@ -290,7 +290,7 @@ func (h *harness) addCfgFirstAndSecond(secondHooks string) {
 func TestInstallPreservedFileWrittenAfterHookThenWrittenByAnotherFailsAndUndoes(t *testing.T) {
 	// first keeps cfg.ini as planned, but its pre_install deletes it, so
 	// first writes and owns it; second, installed after first and not
-	// depending on it, then writing it is a failure (protocol/lip-workspace.md,
+	// depending on it, then writing it is a failure (prot/lip-workspace.7.scd,
 	// "Installing and uninstalling").
 	h := newHarness(t)
 	h.addCfgFirstAndSecond("")
@@ -308,7 +308,7 @@ func TestInstallPreservedFileWrittenAfterHookThenWrittenByAnotherFailsAndUndoes(
 
 func TestInstallWriteOfFileWrittenByEarlierPackageFailsAtTheWrite(t *testing.T) {
 	// second writing cfg.ini, which first wrote after its pre_install
-	// deleted it, is the failure itself (protocol/lip-workspace.md, "Installing
+	// deleted it, is the failure itself (prot/lip-workspace.7.scd, "Installing
 	// and uninstalling"), so second's post_install never runs.
 	h := newHarness(t)
 	h.addCfgFirstAndSecond(`, "hooks": { "post_install": [ "second-post" ] }`)
@@ -336,7 +336,7 @@ func (h *harness) addServerLibAndApp(libHooks string) {
 
 func TestUninstallPurgeMatchesFileThatEarlierHookRestoredDeletesIt(t *testing.T) {
 	// app's post_uninstall restores server.exe before lib, uninstalled after
-	// it, purges it (protocol/lip-workspace.md, "Atomicity" rule 4).
+	// it, purges it (prot/lip-workspace.7.scd, "Atomicity" rule 4).
 	h := newHarness(t)
 	h.addServerLibAndApp("")
 	h.must(h.install(appID))
@@ -382,7 +382,7 @@ func TestUpdateNoArgumentsSourceGivesOtherIdentityReplacesThePackage(t *testing.
 
 	h.must(h.update())
 
-	// It differs in identity (protocol/lip-workspace.md, "Operations").
+	// It differs in identity (prot/lip-workspace.7.scd, "Operations").
 	equal(t, h.summary(), []string{"example.com/y@1.0.0 explicit"})
 	if h.exists("x.txt") || h.read("y.txt") != "y" {
 		t.Fatal("files")
@@ -398,7 +398,7 @@ func TestUpdateNoArgumentsTwoSourcesGiveSameIdentityFails(t *testing.T) {
 	h.addZip("a.zip", zipPackage("example.com/b", "2.0.0", "b.txt", "b2")...)
 
 	// Both requests cannot be satisfied by one package of that identity
-	// (protocol/lip-workspace.md, "Valid states").
+	// (prot/lip-workspace.7.scd, "Valid states").
 	var re *graph.ResolutionError
 	if err := h.update(); !errors.As(err, &re) {
 		t.Fatalf("err = %v", err)
@@ -422,7 +422,7 @@ func TestUpdateNoArgumentsTwoSourcesGiveSamePackageReplacesWithIt(t *testing.T) 
 	h.must(h.update())
 
 	// One package satisfies both requests; b is not replaced, so it keeps its
-	// source (protocol/lip-workspace.md, "Operations").
+	// source (prot/lip-workspace.7.scd, "Operations").
 	equal(t, h.summary(), []string{"example.com/b@1.0.0 explicit"})
 	if h.exists("a.txt") || single(t, h.lock()).Ref != source {
 		t.Fatalf("a.txt %v, ref %s", h.exists("a.txt"), single(t, h.lock()).Ref)
@@ -439,8 +439,8 @@ func TestUpdateNoArgumentsSourceGivesPackageKeptAsItIsFails(t *testing.T) {
 	h.addZip("a.zip", zipPackage("example.com/b", "2.0.0", "b.txt", "b2")...)
 	os.Remove(path)
 
-	// b is kept as it is (protocol/lip-update.md), so a's request for b 2.0.0
-	// cannot be satisfied (protocol/lip-workspace.md, "Valid states").
+	// b is kept as it is (prot/lip-update.1.scd), so a's request for b 2.0.0
+	// cannot be satisfied (prot/lip-workspace.7.scd, "Valid states").
 	var re *graph.ResolutionError
 	if err := h.update(); !errors.As(err, &re) {
 		t.Fatalf("err = %v", err)
@@ -471,8 +471,8 @@ func TestUpdateNewestVersionNeedsNewerDependencyPackageUpdatesBoth(t *testing.T)
 			}
 
 			// A remote repository without a ref gives its highest version tag,
-			// and the dependency package gives way (protocol/lip-workspace.md,
-			// "Operations", protocol/lip-update.md).
+			// and the dependency package gives way (prot/lip-workspace.7.scd,
+			// "Operations", prot/lip-update.1.scd).
 			equal(t, h.summary(), []string{libID + "@1.1.0 dep", appID + "@2.0.0 explicit"})
 			if h.read("lib/lib.dll") != "lib 1.1.0" {
 				t.Fatal(h.read("lib/lib.dll"))
@@ -500,8 +500,8 @@ func TestUpdateDependencyPackagesThatFitKeepTheirVersions(t *testing.T) {
 				h.must(h.update())
 			}
 
-			// d is updated only as far as protocol/lip-workspace.md, "Valid
-			// states" requires (protocol/lip-update.md).
+			// d is updated only as far as prot/lip-workspace.7.scd, "Valid
+			// states" requires (prot/lip-update.1.scd).
 			equal(t, h.summary(), []string{"example.com/d@1.0.0 dep", "example.com/a@1.1.0 explicit"})
 		})
 	}
@@ -528,7 +528,7 @@ func TestUpdateLocalPathOfSameVersionWithOtherDependenciesKeepsTheRecordedOnes(t
 			}
 
 			// The package is not replaced, so its recorded package file, which
-			// needs lib, stays (protocol/lip-workspace.md, "Valid states" rule
+			// needs lib, stays (prot/lip-workspace.7.scd, "Valid states" rule
 			// 2 and "Operations").
 			equal(t, h.summary(), []string{libID + "@1.0.0 dep", "example.com/local@1.0.0 explicit"})
 			if after := h.read(".lip/state.json"); after != before {
@@ -549,7 +549,7 @@ func TestUpdateTwoArgumentsOfOneIdentityGivingTheInstalledPackageRecordsTheRef(t
 
 	h.must(h.update(libID, libID+"@1.0.0"))
 
-	// Only its own candidates satisfy lib@1.0.0 (protocol/lip-workspace.md,
+	// Only its own candidates satisfy lib@1.0.0 (prot/lip-workspace.7.scd,
 	// "Valid states").
 	p := single(t, h.lock())
 	if stringMember(p.Manifest, "version") != "1.0.0" || p.Ref != libID+"@1.0.0" {
@@ -562,7 +562,7 @@ func TestUpdateTwoArgumentsOfOneIdentityNoPackageSatisfiesFails(t *testing.T) {
 	h.addLibAndApp(true, false)
 	h.must(h.install(libID))
 
-	// No one package satisfies both requests (protocol/lip-workspace.md, "Valid
+	// No one package satisfies both requests (prot/lip-workspace.7.scd, "Valid
 	// states").
 	var re *graph.ResolutionError
 	if err := h.update(libID+"@1.0.0", libID+"@1.1.0"); !errors.As(err, &re) {
@@ -575,7 +575,7 @@ func TestUpdateTwoArgumentsOfOneIdentityNoPackageSatisfiesFails(t *testing.T) {
 }
 
 // Layout: mods is created, and checked for a link, only when an operation
-// may change the workspace (protocol/lip-workspace.md, "Terms" and "Environment
+// may change the workspace (prot/lip-workspace.7.scd, "Terms" and "Environment
 // and layout").
 
 // addEmptyLib: version 1.0.0 of lib with no asset; entry holds extra
@@ -609,7 +609,7 @@ func TestInstallPackageWritingNothingCreatesNoMods(t *testing.T) {
 func TestInstallOnlyKeptPreservedFileModsIsALinkSucceeds(t *testing.T) {
 	// The only file the package places exists and matches preserve, and no
 	// hook command runs, so it is kept and the operation makes no change
-	// (protocol/lip-workspace.md, "Environment and layout" and "Installing and
+	// (prot/lip-workspace.7.scd, "Environment and layout" and "Installing and
 	// uninstalling").
 	h := newHarness(t)
 	h.addFile("cfg.ini", "user")
@@ -637,7 +637,7 @@ func TestInstallOnlyHookCommandsIgnoredCreatesNoMods(t *testing.T) {
 
 func TestInstallOnlyHookCommandsRunsThemWithoutCreatingMods(t *testing.T) {
 	// Hook commands alone are no change, but they run with the journal
-	// (protocol/lip-workspace.md, "Carrying out an operation").
+	// (prot/lip-workspace.7.scd, "Carrying out an operation").
 	h := newHarness(t)
 	h.addEmptyLib(`"hooks": { "pre_install": [ "check" ] }`)
 	journalExisted := false
@@ -724,7 +724,7 @@ func TestUninstallPackageOwningNothingModsIsALinkSucceeds(t *testing.T) {
 }
 
 func TestUninstallPackageWithPurgeAndHooksModsIsALinkThrowsWithoutChanges(t *testing.T) {
-	// purge matches when it runs (protocol/lip-workspace.md, "Atomicity" rule
+	// purge matches when it runs (prot/lip-workspace.7.scd, "Atomicity" rule
 	// 4), after hook commands that may create what it matches, so it may change
 	// the workspace even when nothing matches now.
 	h := newHarness(t)
@@ -789,7 +789,7 @@ func TestOpenCacheEntryDeletedAfterOpenStillServesTheOpenedArchive(t *testing.T)
 	}
 
 	// Another process may delete cache entries at any time
-	// (protocol/lip-userspace.md, "Cache").
+	// (prot/lip-userspace.7.scd, "Cache").
 	if err := os.Remove(h.e.cache.Path(fetch.HTTPKey(url))); err != nil {
 		t.Fatal(err)
 	}

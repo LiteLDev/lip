@@ -33,7 +33,7 @@ type RecoverOptions struct {
 }
 
 // Recover finishes or undoes the operation the journal of root left behind
-// (protocol/journal.md, "Recovery"), then deletes the journal; it returns nil
+// (prot/journal.5.scd, "Recovery"), then deletes the journal; it returns nil
 // when there is no journal. The caller must hold the workspace lock.
 func Recover(root string) (*RecoveryResult, error) {
 	return RecoverWith(root, RecoverOptions{})

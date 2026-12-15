@@ -7,7 +7,7 @@ using Semver;
 
 namespace Lip.Cli.Tui.Pages.Tools;
 
-/// Finds a mod of Resources (protocol/lip-tui.md, "Catalogue") to depend on: what is
+/// Finds a mod of Resources (prot/lip-tui.1.scd, "Catalogue") to depend on: what is
 /// typed searches the mods as the Resources page does, ↑ and ↓ move, Enter chooses.
 public sealed class ResourcesDialog : Dialog {
   private readonly ModCatalogClient _catalog;

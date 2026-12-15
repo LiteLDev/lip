@@ -7,7 +7,7 @@ namespace Lip.Core.Config;
 /// '/'-separated.
 public sealed record ModConfig(string ModName, string Identity, IReadOnlyList<string> Files);
 
-/// Finds the configuration files of the installed mods (protocol/lip-tui.md, "Configuration").
+/// Finds the configuration files of the installed mods (prot/lip-tui.1.scd, "Configuration").
 public static class ModConfigs {
   private static readonly string[] _extensions = [".json", ".toml"];
 
@@ -54,7 +54,7 @@ public static class ModConfigs {
       _extensions.Any(e => file.EndsWith(e, StringComparison.Ordinal));
 
   /// Whether the entry of the package for the side and the platform of the workspace has an
-  /// asset of type "mcmod" (protocol/lip-package.md, "Resolution").
+  /// asset of type "mcmod" (prot/lip-package.7.scd, "Resolution").
   private static bool IsMod(LockedPackage package, LockFile lockFile) {
     if (!McmodSideExtensions.TryParse(lockFile.Side, out McmodSide side)) {
       return false;

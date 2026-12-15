@@ -5,10 +5,10 @@ using Moq;
 
 namespace Lip.Core.Tests.Services;
 
-/// The configuration (protocol/config.toml.md, config.schema.toml) and the migration of
-/// liprc.json (protocol/lip-compatibility.md, "liprc.json").
+/// The configuration (prot/config.toml.5.scd, config.schema.toml) and the migration of
+/// liprc.json (prot/lip-compatibility.7.scd, "liprc.json").
 public class ConfigServiceTests {
-  // In the config directory (protocol/lip-userspace.md, "Directories"), which is not the
+  // In the config directory (prot/lip-userspace.7.scd, "Directories"), which is not the
   // application data folder of .NET on macOS.
   private static string GetConfigPath() =>
       Path.Combine(LipDirectories.Config, "config.toml");
@@ -62,7 +62,7 @@ public class ConfigServiceTests {
     Assert.Equal("https://proxy.com", result);
   }
 
-  /// protocol/config.toml.md: a config.toml that is not valid against config.schema.toml, which
+  /// prot/config.toml.5.scd: a config.toml that is not valid against config.schema.toml, which
   /// requires "format": 4, means every key has its default.
   [Theory]
   [InlineData("")]
@@ -175,7 +175,7 @@ public class ConfigServiceTests {
     Assert.Null(await service.Get("github_proxy"));
   }
 
-  /// protocol/config.toml.md: the file is written atomically, through a .tmp file in the config
+  /// prot/config.toml.5.scd: the file is written atomically, through a .tmp file in the config
   /// directory that is renamed over it.
   [Fact]
   public async Task Set_ExistingFile_ReplacesItLeavingNoOtherFile() {
@@ -223,7 +223,7 @@ public class ConfigServiceTests {
     ui.Verify(u => u.PrintError(It.IsAny<string>()), Times.Never);
   }
 
-  /// protocol/config.toml.md: keys that are not configuration keys are ignored, whatever their
+  /// prot/config.toml.5.scd: keys that are not configuration keys are ignored, whatever their
   /// value.
   [Theory]
   [InlineData("foo = { a = 1 }\n")]
@@ -252,7 +252,7 @@ public class ConfigServiceTests {
     Assert.Null(await service.GetGithubProxy());
   }
 
-  // language (protocol/config.toml.md, "User configuration").
+  // language (prot/config.toml.5.scd, "User configuration").
 
   [Theory]
   [InlineData("en")]
@@ -283,7 +283,7 @@ public class ConfigServiceTests {
     ui.Verify(u => u.PrintError(It.IsAny<string>()), Times.Never);
   }
 
-  /// run_hooks is a TOML boolean, true by default (protocol/config.toml.md).
+  /// run_hooks is a TOML boolean, true by default (prot/config.toml.5.scd).
   [Fact]
   public async Task RunHooks_IsABooleanDefaultTrue() {
     (MockFileSystem fs, Mock<IUserInteraction> ui, ConfigService service) = Create([]);
@@ -311,7 +311,7 @@ public class ConfigServiceTests {
   }
 
   /// Without github_proxy, the automatic proxy in mainland China, direct elsewhere; a configured
-  /// value, the empty one included, wins (protocol/config.toml.md, "Region").
+  /// value, the empty one included, wins (prot/config.toml.5.scd, "Region").
   [Theory]
   [InlineData(null, true, "https://gh-proxy.org/https://github.com")]
   [InlineData(null, false, null)]
@@ -385,7 +385,7 @@ public class ConfigServiceTests {
     Assert.False(fs.File.Exists(GetConfigPath()));
   }
 
-  // liprc.json (protocol/lip-compatibility.md, "liprc.json")
+  // liprc.json (prot/lip-compatibility.7.scd, "liprc.json")
 
   [Fact]
   public async Task List_LiprcJson_WritesConfigTomlAndDeletesIt() {
@@ -551,7 +551,7 @@ public class ConfigServiceTests {
     Assert.Equal("format = 4\ngithub_proxy = \"https://new.com\"\n", fs.File.ReadAllText(GetConfigPath()));
   }
 
-  // An empty github_proxy (protocol/config.toml.md, "User configuration").
+  // An empty github_proxy (prot/config.toml.5.scd, "User configuration").
 
   /// An empty github_proxy is configured: it is written, and read back as "", not as no value.
   [Fact]
@@ -602,7 +602,7 @@ public class ConfigServiceTests {
     Assert.Equal("format = 4\ngithub_proxy = \"\"\n", fs.File.ReadAllText(GetConfigPath()));
   }
 
-  // The workspace configuration, .lip/config.toml (protocol/config.toml.md, "Workspace
+  // The workspace configuration, .lip/config.toml (prot/config.toml.5.scd, "Workspace
   // configuration").
 
   private static readonly string _workspace = OperatingSystem.IsWindows() ? @"C:\ws" : "/ws";

@@ -6,7 +6,7 @@ using Lip.Core.Mcmod.Lock;
 namespace Lip.Core.Tests.Mcmod;
 
 /// End-to-end tests of the assets of the types "mcpack", "mcaddon" and "mcworld", and of
-/// activating packs (protocol/lip-workspace.md, "Bedrock content").
+/// activating packs (prot/lip-workspace.7.scd, "Bedrock content").
 public class BedrockContentServiceTests {
   private const string Pkg = "example.com/pkg";
   private const string Bp = "11111111-1111-1111-1111-111111111111";

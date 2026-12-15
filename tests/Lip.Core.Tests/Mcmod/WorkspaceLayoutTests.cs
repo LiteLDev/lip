@@ -2,7 +2,7 @@ using Lip.Core.Mcmod;
 
 namespace Lip.Core.Tests.Mcmod;
 
-/// The layout (protocol/lip-workspace.md, "Environment and layout"): mods in mods/, a directory.
+/// The layout (prot/lip-workspace.7.scd, "Environment and layout"): mods in mods/, a directory.
 /// plugins/ is an ordinary path.
 public class WorkspaceLayoutTests {
   private const string Lib = "example.com/lib";
@@ -117,7 +117,7 @@ public class WorkspaceLayoutTests {
   }
 
   // A workspace for a Windows platform where lip does not run on Windows: its paths are
-  // case-insensitive (protocol/lip-workspace.md, "Environment and layout"), though the mock file
+  // case-insensitive (prot/lip-workspace.7.scd, "Environment and layout"), though the mock file
   // system tells case apart there.
 
   [Fact]

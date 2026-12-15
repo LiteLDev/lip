@@ -10,14 +10,14 @@ namespace Lip.Cli.Daemon;
 public delegate Task<int> CarryOutCommand(
     string[] arguments, Start start, Invocation invocation, ClientTerminal terminal);
 
-/// The daemon (protocol/lip-daemon.md): listens on the endpoint, and carries out the command of
+/// The daemon (prot/lip-daemon.1.scd): listens on the endpoint, and carries out the command of
 /// each client that connects, side by side, until it has had no connection for idleTimeout, or is
 /// asked to exit while it carries out no command.
 ///
 /// Once it is closing, it listens no more and refuses to start commands, so that a client that
 /// comes later starts a new daemon; it exits when the commands it carries out have ended.
 ///
-/// While runsServers says that it runs a managed server (protocol/lip-run.md, "Managed servers"),
+/// While runsServers says that it runs a managed server (prot/lip-run.1.scd, "Managed servers"),
 /// it is not idle, it is not asked to exit, and it does not exit.
 public sealed class DaemonHost(
     DaemonEndpoint endpoint,
@@ -214,7 +214,7 @@ public sealed class DaemonHost(
     }
   }
 
-  /// Carries out the command of a client (protocol/lip-daemon.md, "Carrying out a command").
+  /// Carries out the command of a client (prot/lip-daemon.1.scd, "Carrying out a command").
   private async Task Carry(Stream connection, FrameWriter writer, Start start) {
     TaskCompletionSource done = new(TaskCreationOptions.RunContinuationsAsynchronously);
     lock (_gate) {
@@ -327,7 +327,7 @@ public sealed class DaemonHost(
           case { Type: FrameType.Signal } frame:
             PosixSignal signal = (PosixSignal)Messages.ReadInt32(frame.Payload);
             if (!invocation.Signal(signal)) {
-              // The signal ends lip at once (protocol/lip-daemon.md, "Carrying out a command").
+              // The signal ends lip at once (prot/lip-daemon.1.scd, "Carrying out a command").
               writer.Send(FrameType.Terminate, Messages.Int32((int)signal));
               writer.Close();
               input.End();

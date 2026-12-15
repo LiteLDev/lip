@@ -5,9 +5,10 @@ levimc.org, `levimc://` links, and the operations on a workspace of a Minecraft 
 with LeviLamina, as the `lip` command-line program carries them out. `lip` itself is built on
 this SDK.
 
-What the SDK does is what the lip protocol ([`protocol/`](https://github.com/LiteLDev/lip/tree/main/protocol))
+What the SDK does is what the lip protocol ([`prot/`](https://github.com/LiteLDev/lip/tree/main/prot))
 defines, and the fixtures of [`conformance/`](https://github.com/LiteLDev/lip/tree/main/conformance)
-check it. This file describes the API of the SDK, which the protocol does not.
+check it. The API of the SDK is declared in
+[`prot/sdk/csharp/`](https://github.com/LiteLDev/lip/tree/main/prot/sdk/csharp); this file introduces it.
 
 ```shell
 dotnet add package Lip.Sdk
@@ -18,12 +19,38 @@ The package is for .NET 10. Its assembly is `Lip.Core`, and its namespaces start
 
 ## API
 
+The API is what the clients of the SDKs of lip need: the commands of `lip` itself, and the
+capabilities that the launchers need of every SDK of lip (the Go and Java SDKs provide the same
+ones). By capability:
+
+| Capability | API |
+|---|---|
+| Install, update, uninstall, dry run | `LipClient.Install`, `Update`, `Uninstall`, `UpdateMods`; `OperationResult` |
+| Installed packages | `LipClient.List`, `ListPackages`; `InstalledPackage`, `LockedPackage`, `LockStore` |
+| Setting up a workspace | `LipClient.Setup` (`SetupRequest`, `GameBuild`), `GameVersions`, `LoaderVersions`, `PackageVersions` |
+| Running the server | `LipClient.Run` (`ServerRunOptions`, `IProgramStarter`) |
+| Package arguments and sources | `Ref`, `PackageArguments`, `PackageNames`, `GitRef`, `VersionRange` |
+| The user: messages, progress, questions, hooks | `IUserInteraction`, `SilentUserInteraction`; `noHooks`, `assumeYes`, `confirmed` |
+| The invocation | `Invocation` (below) |
+| The catalogue: index, detail, readmes | `ModCatalogClient`, `CatalogIndex`, `CatalogMod`, `CatalogDetail`, `CatalogVersion` |
+| Search, filters, popularity | `CatalogQuery`, `CatalogFilter`, `CatalogSort`, `FeaturedTag`, `CatalogPopularity` |
+| Compatibility with a workspace, the loader | `CatalogCompatibility`, `CatalogWorkspace`, `LoaderSupport` |
+| CurseForge | `CurseForgeCatalogClient` (browsing), `Mcmod.CurseForge` (packages) |
+| `levimc://` links | `LipUri` |
+| Configuration files of mods | `LipClient.ListModConfigs`, `ReadConfigFile`, `LoadConfigSchema`, `WriteConfigFile`; `ConfigSchema`, `SchemaReport`, `TomlJson` |
+| Server configuration | `ServerProperties`, `PlayerLists` |
+| Modpacks | `LipClient.PlanModpack`, `ExportModpack`; a modpack file is installed by `Install` |
+| Local content | `Install` with a path; `LocalContent.Read`, `IsPackage`, `ZipSource`, `DirectorySource` |
+| Package files | `LipClient.Init`, `Migrate`; `Mcmod.Editing` (the editor of `lip pkg`) |
+| Configuration of lip, GitHub proxy, region | `LipClient.ConfigGet`, `ConfigSet`, `ConfigList`, `ConfigDelete`, `GithubProxy`, `EffectiveGithubProxy`, `AutomaticGithubProxy`; `MainlandChina` |
+| Cache | `LipClient.CacheClean`, `CacheService`, `LipDirectories` |
+
+The C# SDK has no API for the load order of mods, for mapping the mods of an instance to the
+catalogue, for the size of the cache, or for the name of the application in its messages.
+
 ### Commands: `Lip.Core.PublicApi`
 
-`LipClient` carries out the commands of lip on a workspace: `Install`, `Update`, `Uninstall`,
-`Setup`, `List`, `ListPackages`, the `Config*` commands, `Init`, `Migrate`, `PlanModpack` and
-`ExportModpack`, `Run`, `CacheClean`, and what the interface of lip reads, such as
-`GameVersions`, `LoaderVersions` and `PackageVersions`.
+`LipClient` carries out the commands of lip on a workspace.
 
 ```csharp
 using Lip.Core.Infrastructure;
@@ -44,9 +71,9 @@ OperationResult result = await client.Install(["github.com/LiteLDev/LeviLamina"]
   anything. `OperationResult` says what the operation changed, or would change.
 - **Confirmation**: `confirmed`, `assumeYes`, `noHooks`, `acceptEula` and
   `acceptRosettaLicense` are the options of the commands of the same names
-  (`protocol/lip.md`).
+  (`prot/lip.1.scd`).
 - **Cancellation**: each operation takes a `CancellationToken`. A cancelled operation is
-  undone as one that fails is (`protocol/lip-workspace.md`, "Atomicity").
+  undone as one that fails is (`prot/lip-workspace.7.scd`, "Atomicity").
 - **Sessions**: an `OperationSession` lets operations that come one after another share what
   they read of the network.
 - **Hooks**: the output of hook commands goes to the stream that `hookOutput` opens for each,
@@ -67,7 +94,7 @@ process: which signals ask for which is for the host to decide.
 
 ### The catalogue: `Lip.Core.Catalog`
 
-- `ModCatalogClient` reads the catalogue of levimc.org (`protocol/lip-catalog.md`), with its
+- `ModCatalogClient` reads the catalogue of levimc.org (`prot/lip-catalog.7.scd`), with its
   cache.
 - `CatalogPopularity` ranks mods, `CatalogCompatibility` tells whether a version fits a
   workspace, `CatalogQuery` searches and filters.
@@ -75,16 +102,9 @@ process: which signals ask for which is for the host to decide.
 
 ### Links: `Lip.Core.Mcmod.LipUri`
 
-`LipUri.TryParse` and `LipUri.Parse` read a `levimc://` link (`protocol/lip-uri.md`, "Reading a
+`LipUri.TryParse` and `LipUri.Parse` read a `levimc://` link (`prot/lip-uri.7.scd`, "Reading a
 link"); `LipUri.Format`, and `ToString` of a link that was read, write its canonical form
 ("Writing a link").
-
-### Files
-
-- `TomlJson` (`Lip.Core.Json`) reads and writes TOML as JSON values.
-- `PackageTemplates` (`Lip.Core.Mcmod`) renders the templates of a `lip.toml`.
-- `ToothCompat` (`Lip.Core.Mcmod.Compat`) reads a `tooth.json` as the package file it is read
-  as (`protocol/lip-compatibility.md`).
 
 ### CurseForge
 
@@ -102,10 +122,10 @@ fails, and `CurseForgeCatalogClient.Available` is false.
 
 The SDK has the version of `lip` that it is released with: `Lip.Sdk` X.Y.Z is the SDK of `lip`
 X.Y.Z, released from the same tag `vX.Y.Z`, and the Go and Java SDKs of the same version are
-of the same release. The protocol of a version is the `protocol/` of its tag.
+of the same release. The protocol of a version is the `prot/` of its tag.
 
 Every type of the SDK is public, the commands of `LipClient` being the ones that `lip` itself
-uses. A release changes the behaviour of the SDK only as the protocol, and its own release
+uses; its API is the part of them that `prot/sdk/csharp/` declares. A release changes the behaviour of the SDK only as the protocol, and its own release
 notes, say.
 
 ## License

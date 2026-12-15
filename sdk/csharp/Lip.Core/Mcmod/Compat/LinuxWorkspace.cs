@@ -6,7 +6,7 @@ using Lip.Core.Mcmod.Lock;
 namespace Lip.Core.Mcmod.Compat;
 
 /// The state files of earlier versions of lip that record the platform linux-x64
-/// (protocol/lip-compatibility.md, "Workspaces of linux-x64"). lip installs packages for win-x64
+/// (prot/lip-compatibility.7.scd, "Workspaces of linux-x64"). lip installs packages for win-x64
 /// only, so such a state file is read as one of win-x64 in which the server
 /// (github.com/LiteLDev/bds) is its variant "linux". Any other package cannot be read so.
 public static class LinuxWorkspace {

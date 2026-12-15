@@ -81,7 +81,7 @@ public static class PackageFileStore {
     }
   }
 
-  /// Writes the text to the file atomically (protocol/README.md, "Files"): to a file next to it
+  /// Writes the text to the file atomically (prot/lip-protocol.7.scd, "Files"): to a file next to it
   /// that then replaces it. A byte order mark that the file had is kept.
   public static void Write(IFileSystem fs, PackageFileText file, string text) {
     string temporary = file.Path + ".tmp";

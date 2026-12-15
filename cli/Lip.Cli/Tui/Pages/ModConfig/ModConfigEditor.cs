@@ -9,7 +9,7 @@ using Lip.Core.PublicApi;
 namespace Lip.Cli.Tui.Pages.ModConfig;
 
 /// The mod part of the Config page: the configuration files of the installed mods
-/// (protocol/lip-tui.md, "Configuration"). The list of the Config page picks a file; the editor
+/// (prot/lip-tui.1.scd, "Configuration"). The list of the Config page picks a file; the editor
 /// shows it. A JSON file is edited as a tree, in memory, and written only when the user saves
 /// it; any other file, and a JSON file that cannot be read, is only shown. The files are edited
 /// and saved while the server runs too; the editor then says that a change may need a restart.

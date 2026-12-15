@@ -268,7 +268,7 @@ func TestStageCommitAndDiscard(t *testing.T) {
 
 func TestCommitStagedToothLock(t *testing.T) {
 	// The first state file beside a tooth_lock.json that
-	// protocol/lip-compatibility.md, "tooth_lock.json" reads replaces it.
+	// prot/lip-compatibility.7.scd, "tooth_lock.json" reads replaces it.
 	root := t.TempDir()
 	toothLock := filepath.Join(root, ToothLockFile)
 	writeFile(t, toothLock, toothLockJSON)

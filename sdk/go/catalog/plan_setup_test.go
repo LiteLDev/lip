@@ -22,7 +22,7 @@ func TestSetupTarget(t *testing.T) {
 			func(g string) bool { return g == "1.21.120.4" }, "1.21.120.4", "1.6.1", true},
 		{"only a pre-release", []string{">=26.60.2-rc.1"}, nil, nil, "1.26.60.2", "26.60.2-rc.1", true},
 		// A range contains a pre-release only when it names one of the same
-		// major.minor.patch (protocol/lip-package.md, "Terms").
+		// major.minor.patch (prot/lip-package.7.scd, "Terms").
 		{"a wildcard contains no pre-release", []string{"26.60.*"}, nil, nil, "", "", false},
 		{"none satisfies", []string{">=100.0.0"}, nil, nil, "", "", false},
 		{"no ranges", nil, nil, nil, "", "", false},
@@ -53,7 +53,7 @@ func TestGameSetupTarget(t *testing.T) {
 		{"newest game", []string{"*"}, "1.26.60.2", true},
 		{"newest game in the range", []string{">=1.21.120 <1.21.130"}, "1.21.124.2", true},
 		{"alternatives", []string{"1.21.120 || 1.21.130"}, "1.21.130.3", true},
-		// Setting up needs every range (protocol/lip-catalog.md, "Setting up an instance").
+		// Setting up needs every range (prot/lip-catalog.7.scd, "Setting up an instance").
 		{"every range", []string{">=1.21.120", "<1.21.130"}, "1.21.124.2", true},
 		{"not only one of the ranges", []string{"1.21.120", "1.21.124"}, "", false},
 		{"a patch", []string{"1.21.120-patch.4"}, "1.21.120.4", true},
@@ -149,7 +149,7 @@ func TestSetupTargetOfAGameDependency(t *testing.T) {
 	}
 }
 
-// Behaviour of protocol/lip-catalog.md, "Compatibility of the client" and
+// Behaviour of prot/lip-catalog.7.scd, "Compatibility of the client" and
 // "Installing from the catalogue".
 func TestClientCompatibilityRules(t *testing.T) {
 	db := loaderList("1.9.0-beta.1@1.21.132.01", "1.8.0@1.21.132.01")

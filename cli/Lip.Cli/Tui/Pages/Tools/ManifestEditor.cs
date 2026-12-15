@@ -7,7 +7,7 @@ using Semver;
 
 namespace Lip.Cli.Tui.Pages.Tools;
 
-/// The lip.toml editor of the Tools page: every key of protocol/lip.toml.md as a form, which
+/// The lip.toml editor of the Tools page: every key of prot/lip.toml.5.scd as a form, which
 /// creates the file when the workspace has none and edits it otherwise. Each value is checked
 /// as it is typed (PackageDraftChecks), and each dependency online too, in the background
 /// (ManifestEditor.Checks); the mark at the right of a row says how it stands, and the reason

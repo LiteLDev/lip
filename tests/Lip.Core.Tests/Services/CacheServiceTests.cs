@@ -33,7 +33,7 @@ public class CacheServiceTests {
     Assert.NotNull(result);
   }
 
-  /// protocol/lip-userspace.md, "Cache": an entry is written atomically, through a &lt;N&gt;.tmp
+  /// prot/lip-userspace.7.scd, "Cache": an entry is written atomically, through a &lt;N&gt;.tmp
   /// file in the cache directory.
   [Fact]
   public async Task GetOrCreateFile_NonExistent_FactoryWritesTmpFileInCache() {

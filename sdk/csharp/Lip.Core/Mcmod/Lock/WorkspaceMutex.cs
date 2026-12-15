@@ -7,7 +7,7 @@ namespace Lip.Core.Mcmod.Lock;
 public class WorkspaceBusyException(string message, Exception? inner = null)
     : InvalidOperationException(message, inner);
 
-/// The workspace lock (protocol/lip-workspace.md, "Workspace lock"), held while an install,
+/// The workspace lock (prot/lip-workspace.7.scd, "Workspace lock"), held while an install,
 /// uninstall or update changes a workspace, so that two processes never interleave their changes,
 /// their journals or their state files.
 ///

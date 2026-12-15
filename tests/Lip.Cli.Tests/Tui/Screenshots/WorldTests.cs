@@ -11,7 +11,7 @@ namespace Lip.Cli.Tests.Tui.Screenshots;
 /// would say, so that the pictures show the interface as it is.
 public sealed class WorldTests {
   /// The state file records the source of a package with its variant
-  /// (protocol/state.json.md), so lip update of a package of a variant asks for that variant.
+  /// (prot/state.json.5.scd), so lip update of a package of a variant asks for that variant.
   [Fact]
   public async Task Install_RecordsTheSourceWithTheVariant() {
     // Arrange

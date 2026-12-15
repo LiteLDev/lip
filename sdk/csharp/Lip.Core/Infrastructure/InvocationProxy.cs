@@ -7,7 +7,7 @@ namespace Lip.Core.Infrastructure;
 /// http_proxy, https_proxy, all_proxy and no_proxy (or their uppercase names) name, as .NET reads
 /// them for a process; without them, the proxy of the system. The daemon carries out the
 /// commands of clients with different environment variables in one process
-/// (protocol/lip-daemon.md, "Carrying out a command"), whose own proxy the first of them would
+/// (prot/lip-daemon.1.scd, "Carrying out a command"), whose own proxy the first of them would
 /// otherwise fix.
 public sealed class InvocationProxy : IWebProxy {
   public static readonly InvocationProxy Instance = new();

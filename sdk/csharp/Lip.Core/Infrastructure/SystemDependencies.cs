@@ -39,7 +39,7 @@ public sealed record SystemInfo(HostOs Os, Architecture Architecture) {
 }
 
 /// A file lip downloads to install a system dependency: its HTTPS URL, and the lowercase
-/// hexadecimal SHA-256 of its content (protocol/lip-workspace.md, "System dependencies").
+/// hexadecimal SHA-256 of its content (prot/lip-workspace.7.scd, "System dependencies").
 public sealed record PinnedFile(string Url, string Sha256);
 
 /// A build of Wine that lip installs: Name, the directory below wine/ in the data directory it is
@@ -53,7 +53,7 @@ public sealed record WineBuild(string Name, string Version, PinnedFile Archive, 
 /// files are the DLLs of the runtime.
 public sealed record VcRuntimeFiles(string Name, PinnedFile Archive);
 
-/// The files lip downloads to install the system dependencies (protocol/lip-workspace.md, "System
+/// The files lip downloads to install the system dependencies (prot/lip-workspace.7.scd, "System
 /// dependencies"): the Wine of lip for Linux on x64 and for macOS, and the files of the Visual C++
 /// runtime that lip extracts on Windows. Pinned holds those of this version of lip.
 public sealed record SystemDependencyFiles(
@@ -114,7 +114,7 @@ public static class PinnedSystemDependencies {
 
 /// Where the Visual C++ runtime that lip installs on Windows is in the data directory: the runtime
 /// directory vc-runtime/&lt;name&gt;/, which appears only once its files are extracted completely
-/// (protocol/lip-workspace.md, "System dependencies").
+/// (prot/lip-workspace.7.scd, "System dependencies").
 public static class ManagedVcRuntime {
   /// The runtime directory of the files.
   public static string Directory(string dataDirectory, VcRuntimeFiles files) =>
@@ -122,7 +122,7 @@ public static class ManagedVcRuntime {
 
   /// The runtime directory that the programs of lip get first in PATH: on Windows, when the
   /// runtime is installed for the user and not for the system; otherwise null
-  /// (protocol/lip-workspace.md, "Running programs").
+  /// (prot/lip-workspace.7.scd, "Running programs").
   public static string? ForPrograms(string dataDirectory, ISystemProbe probe) {
     if (!probe.System.IsWindows || probe.IsVcRuntimeInstalled()) {
       return null;
@@ -134,7 +134,7 @@ public static class ManagedVcRuntime {
 }
 
 /// Where the Wine of lip is in the data directory: wine/&lt;name&gt;/, which appears only once the
-/// build is extracted completely (protocol/lip-workspace.md, "System dependencies").
+/// build is extracted completely (prot/lip-workspace.7.scd, "System dependencies").
 public static class ManagedWine {
   /// The directory of the Wine builds in the data directory.
   public static string Directory(string dataDirectory) => Path.Join(dataDirectory, "wine");
@@ -185,7 +185,7 @@ public interface ISystemProbe {
   Task<ProgramResult> Run(ProgramStartInfo start, CancellationToken cancellationToken);
 }
 
-/// Prepares the system to run the programs of a workspace (protocol/lip-workspace.md, "System
+/// Prepares the system to run the programs of a workspace (prot/lip-workspace.7.scd, "System
 /// dependencies").
 public interface ISystemPreparer {
   /// Prepares the system for the workspace whose root is workspaceRoot and whose environment has
@@ -298,7 +298,7 @@ public sealed class SystemProbe : ISystemProbe {
 public class SystemDependencyException(string message, Exception? inner = null)
     : InvalidOperationException(message, inner);
 
-/// Installs the system dependencies (protocol/lip-workspace.md, "System dependencies"): off
+/// Installs the system dependencies (prot/lip-workspace.7.scd, "System dependencies"): off
 /// Windows, the Wine of lip, extracted below the data directory, which has a Visual C++ runtime of
 /// its own; on Windows, the Visual C++ runtime, for the user.
 ///
@@ -422,7 +422,7 @@ public sealed class SystemDependencies(
   private const string RosettaMissing = "lip runs the server with Wine, which runs on this Mac"
       + " only through Rosetta 2, and Rosetta 2 is not installed.";
 
-  /// Installs Rosetta 2 with softwareupdate when it is not installed (protocol/lip-workspace.md,
+  /// Installs Rosetta 2 with softwareupdate when it is not installed (prot/lip-workspace.7.scd,
   /// "System dependencies", "Installing Rosetta 2"), asking the user first unless
   /// acceptRosettaLicense. Throws SystemDependencyException, naming the command that installs it,
   /// when the user does not accept, cannot be asked, or softwareupdate does not install it.
@@ -529,7 +529,7 @@ public sealed class SystemDependencies(
       new("libfontconfig1", "fontconfig", "fontconfig", "fontconfig"));
 
   /// Checks that the system has the shared libraries the Wine of lip for Linux needs
-  /// (protocol/lip-workspace.md, "System dependencies"): GnuTLS, and Fontconfig when it has
+  /// (prot/lip-workspace.7.scd, "System dependencies"): GnuTLS, and Fontconfig when it has
   /// FreeType. Throws SystemDependencyException naming those it has not, and how to install them.
   private void CheckLinuxLibraries() {
     List<LinuxLibrary> missing = [];

@@ -7,7 +7,7 @@ using Lip.Core.Sources;
 
 namespace Lip.Core.Mcmod;
 
-/// Adopting content (protocol/lip-workspace.md, "Adoption"): the mod directories, the packs and
+/// Adopting content (prot/lip-workspace.7.scd, "Adoption"): the mod directories, the packs and
 /// the worlds of a workspace that no installed package owns become explicitly installed content
 /// packages, whose archives are kept below .lip/local. It changes no file of the workspace.
 public static class ContentAdoption {

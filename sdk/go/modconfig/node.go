@@ -1,5 +1,5 @@
 // Package modconfig reads, checks and writes the configuration files of an
-// installed mod, as the interface of lip does (protocol/lip-tui.md,
+// installed mod, as the interface of lip does (prot/lip-tui.1.scd,
 // "Configuration" and "Schemas"): the .json and .toml files below the mod's
 // config/ directory and its config.json and config.toml, with an optional
 // JSON Schema that describes and checks them. A JSON file may hold comments

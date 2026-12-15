@@ -10,12 +10,12 @@ using Tomlyn.Parsing;
 namespace Lip.Core.Json;
 
 /// Thrown when a TOML file is not a TOML document that represents a JSON value
-/// (protocol/README.md, "TOML file"). The message says what is wrong with the file, and where
+/// (prot/lip-protocol.7.scd, "TOML file"). The message says what is wrong with the file, and where
 /// when that is known; the caller names the file.
 public class TomlFormatException(string message, Exception? inner = null)
     : FormatException(message, inner);
 
-/// TOML files (protocol/README.md, "TOML file"): a TOML document in UTF-8, read as the JSON value
+/// TOML files (prot/lip-protocol.7.scd, "TOML file"): a TOML document in UTF-8, read as the JSON value
 /// it represents, so that the code reading lip.toml and config.toml works on JSON values.
 ///
 /// Reading: a table is an object, an array an array, a string a string, an integer or a float a

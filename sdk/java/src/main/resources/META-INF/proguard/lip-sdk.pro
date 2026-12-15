@@ -13,3 +13,8 @@
 # The file of a mod in the catalogue, with its nested types; the file of LeviLamina gives the loader list.
 -keep class org.levimc.lip.catalog.CatalogModels$Detail { <fields>; <init>(); }
 -keep class org.levimc.lip.catalog.CatalogModels$Detail$* { <fields>; <init>(); }
+
+# Hook commands are killed with their descendants through java.lang.ProcessHandle only where the runtime has it, as a
+# JVM does and Android does not; the annotation that marks that code for Animal Sniffer is not in the JAR.
+-dontwarn java.lang.ProcessHandle
+-dontwarn org.codehaus.mojo.animal_sniffer.IgnoreJRERequirement

@@ -1,5 +1,5 @@
 // Package pathglob implements the path patterns of package files
-// (lip.schema.toml "globs" and "place", protocol/lip-workspace.md, "Installing
+// (lip.schema.toml "globs" and "place", prot/lip-workspace.7.scd, "Installing
 // and uninstalling").
 //
 // A pattern is matched segment by segment with the POSIX pattern matching
@@ -183,7 +183,7 @@ func HasMeta(s string) bool { return strings.ContainsAny(s, "*?[") }
 
 // FixedPrefix returns the leading segments of a pattern that contain no
 // metacharacter, excluding the last segment, each followed by '/'
-// (protocol/lip-workspace.md, "Installing and uninstalling" step 2): "" when
+// (prot/lip-workspace.7.scd, "Installing and uninstalling" step 2): "" when
 // the first segment is a pattern.
 func FixedPrefix(pattern string) string {
 	segments := strings.Split(pattern, "/")

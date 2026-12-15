@@ -7,7 +7,7 @@ using Spectre.Console.Cli;
 
 namespace Lip.Cli.Commands;
 
-/// lip config list (protocol/lip-config.md): every key of the scope with its value, or with --json
+/// lip config list (prot/lip-config.1.scd): every key of the scope with its value, or with --json
 /// an object mapping each key to its value as a JSON string, or null when it has none.
 public class ConfigListCommand(LipClient lipClient, CommandOutput output)
     : AsyncCommand<ConfigListCommand.Settings> {

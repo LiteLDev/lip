@@ -5,7 +5,7 @@ using Lip.Core.Mcmod.Lock;
 
 namespace Lip.Core.Tests.Mcmod;
 
-/// End-to-end tests of the sources of CurseForge (protocol/lip-package.md, "CurseForge"), over a
+/// End-to-end tests of the sources of CurseForge (prot/lip-package.7.scd, "CurseForge"), over a
 /// fake CurseForge API.
 public class CurseForgeTests {
   private const string Bp = "11111111-1111-1111-1111-111111111111";

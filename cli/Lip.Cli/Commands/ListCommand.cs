@@ -33,7 +33,7 @@ public class ListCommand(LipClient lipClient, CommandOutput output)
           new Installed(packages.ExplicitInstalled, packages.ImplicitInstalled),
           CliJsonContext.TypeInfo<Installed>(CliJsonContext.Indented)));
     } else {
-      // An identity is shown without levimc.internal/ (protocol/lip-list.md).
+      // An identity is shown without levimc.internal/ (prot/lip-list.1.scd).
       Tree explicitTree = new("User-Requested");
       foreach (string package in packages.ExplicitInstalled) {
         explicitTree.AddNode(InternalPackages.Display(package));

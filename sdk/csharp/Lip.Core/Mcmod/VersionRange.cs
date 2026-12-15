@@ -2,7 +2,7 @@ using Semver;
 
 namespace Lip.Core.Mcmod;
 
-/// A range (protocol/lip-package.md, "Terms"): a string that SemVersionRange.Parse of Semver 3.0.0
+/// A range (prot/lip-package.7.scd, "Terms"): a string that SemVersionRange.Parse of Semver 3.0.0
 /// accepts with its default options, with the matching semantics of that range.
 public class VersionRange : IVersionConstraint {
   private VersionRange(string text, SemVersionRange range) {

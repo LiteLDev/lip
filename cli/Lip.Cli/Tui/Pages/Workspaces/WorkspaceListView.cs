@@ -10,7 +10,7 @@ namespace Lip.Cli.Tui.Pages.Workspaces;
 /// A workspace of the list, and whether its directory is missing.
 public sealed record WorkspaceEntry(string Path, bool Missing);
 
-/// The workspace list (protocol/lip-tui.md, "Workspaces") below the row that adds a folder,
+/// The workspace list (prot/lip-tui.1.scd, "Workspaces") below the row that adds a folder,
 /// which may be one that the folder browser creates, and, where modpacks are offered, the row
 /// that sets up a new workspace from a modpack: what the Workspace page and the workspace
 /// picker show. Enter on a workspace offers to select it and to remove it from the list. A
@@ -281,7 +281,7 @@ public sealed class WorkspaceListView {
           : IsRunning(entry) ? WorkspacesText.ServerRunning
           : "";
 
-  /// Whether the server of the workspace runs (protocol/lip-tui.md, "Server"): one of this
+  /// Whether the server of the workspace runs (prot/lip-tui.1.scd, "Server"): one of this
   /// process, or one that another lip runs.
   private bool IsRunning(WorkspaceEntry entry) => Context.IsServerRunning(entry.Path);
 
@@ -329,7 +329,7 @@ public sealed class WorkspaceListView {
 
   /// Asks for a modpack, a .mcmodpack or .zip file, then for an empty folder, which may be one that lip
   /// creates; adds the folder to the list, selects it, and installs the modpack in it as
-  /// lip install FILE does, which sets the workspace up (protocol/lip-tui.md, "Workspaces").
+  /// lip install FILE does, which sets the workspace up (prot/lip-tui.1.scd, "Workspaces").
   /// The file browser starts at a folder, the selected workspace when none is given.
   private void ImportModpack(string? start = null) {
     AppContext context = Context;
@@ -342,7 +342,7 @@ public sealed class WorkspaceListView {
             opened: false)));
   }
 
-  /// Adds a workspace from a modpack that lip --open was given (protocol/lip-uri.md, "Opening a
+  /// Adds a workspace from a modpack that lip --open was given (prot/lip-uri.7.scd, "Opening a
   /// file"): the modpack is chosen, and the user chooses the folder only; Esc adds nothing.
   public void OpenModpack(string modpack) {
     AppContext context = Context;

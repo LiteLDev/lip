@@ -4,7 +4,7 @@ namespace Lip.Core.RegressionTests.Infrastructure;
 
 public class CommandRunnerTests {
   // A platform whose hook commands run without Wine wherever the test runs
-  // (protocol/lip-workspace.md, "Running programs").
+  // (prot/lip-workspace.7.scd, "Running programs").
   private static readonly string _hostPlatform =
       OperatingSystem.IsWindows() ? "win-x64" : "linux-x64";
 

@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// The shared fixtures of protocol/lip-uri.md (conformance/deeplink/cases.json).
+// The shared fixtures of prot/lip-uri.7.scd (conformance/deeplink/cases.json).
 type conformanceCases struct {
 	MaxLength int `json:"maxLength"`
 	Valid     []struct {

@@ -6,10 +6,10 @@ using Lip.Core.Infrastructure;
 namespace Lip.Core.Mcmod.Compat;
 
 /// Puts the templates of a tooth.json back into the package file migrated from it (lip pkg migrate,
-/// protocol/lip-compatibility.md, "lip pkg migrate"). The migration converts the values of the
-/// tooth.json as rendered (protocol/lip-compatibility.md, "tooth.json"); this finds, in each string
+/// prot/lip-compatibility.7.scd, "lip pkg migrate"). The migration converts the values of the
+/// tooth.json as rendered (prot/lip-compatibility.7.scd, "tooth.json"); this finds, in each string
 /// of the result, the rendered values of the templates of the tooth.json, also after the
-/// conversions of paths, and writes the templates there instead (protocol/lip.toml.md), with the
+/// conversions of paths, and writes the templates there instead (prot/lip.toml.5.scd), with the
 /// variable of the package id (tooth, or path for formats 1 and 2) renamed to id.
 ///
 /// A string is written as a template only when it renders, with the top-level members of the
@@ -130,7 +130,7 @@ public static partial class ToothTemplates {
     return candidate == value ? null : candidate;
   }
 
-  /// The conversions protocol/lip-compatibility.md, "tooth.json" applies to paths and globs, and
+  /// The conversions prot/lip-compatibility.7.scd, "tooth.json" applies to paths and globs, and
   /// the trailing '*' of a directory placement that formats 1 and 2 drop.
   private static readonly Func<string, string>[] _conversions = [
     s => s,

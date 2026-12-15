@@ -8,7 +8,7 @@ using Spectre.Console.Cli;
 
 namespace Lip.Cli.Commands;
 
-/// lip run (protocol/lip-run.md): exits with the exit code of the server once it ran, without a
+/// lip run (prot/lip-run.1.scd): exits with the exit code of the server once it ran, without a
 /// message or a failure report, whatever the code. The server reads the standard input of the
 /// invocation (Invocation). With --managed, the server is the managed server of the workspace in
 /// the daemon (ServerSessions.Shared), which the client attaches to unless --detach is given.
@@ -50,7 +50,7 @@ public class RunCommand(LipClient lipClient) : AsyncCommand<RunCommand.Settings>
         input, invocation.InputIsConsole, settings.AcceptRosettaLicense);
   }
 
-  /// lip run --managed (protocol/lip-run.md, "Managed servers" and "Attaching") for the
+  /// lip run --managed (prot/lip-run.1.scd, "Managed servers" and "Attaching") for the
   /// invocation, with the servers of the daemon. createClient makes the client of a managed
   /// server, from its user interaction and its workspace: LipClient.Create when not given.
   /// acceptRosettaLicense: --accept-rosetta-license, for the managed server that it starts.

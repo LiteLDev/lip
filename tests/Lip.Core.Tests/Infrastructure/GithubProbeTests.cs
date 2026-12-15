@@ -2,7 +2,7 @@ using Lip.Core.Infrastructure;
 
 namespace Lip.Core.Tests.Infrastructure;
 
-/// The reachability check of GitHub (protocol/lip-tui.md, "GitHub reachability").
+/// The reachability check of GitHub (prot/lip-tui.1.scd, "GitHub reachability").
 public class GithubProbeTests {
   [Fact]
   public async Task Check_Status200_Succeeds() {

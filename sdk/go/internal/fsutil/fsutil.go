@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 )
 
-// WriteFileAtomic writes data to path atomically (protocol/README.md,
+// WriteFileAtomic writes data to path atomically (prot/lip-protocol.7.scd,
 // "Files"): the whole content goes to a uniquely named file ending in ".tmp"
 // in the same directory, which is then renamed to path. The directory is
 // created when it is missing. On failure the temporary file is removed and

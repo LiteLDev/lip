@@ -32,7 +32,7 @@ internal sealed record TreeRow(
       && value.GetValueKind() is JsonValueKind.True or JsonValueKind.False;
 }
 
-/// A JSON or TOML configuration file as it is edited (protocol/lip-tui.md, "Configuration"): a
+/// A JSON or TOML configuration file as it is edited (prot/lip-tui.1.scd, "Configuration"): a
 /// tree of objects and arrays, of which one level is shown at a time. A TOML file is edited as
 /// the JSON value it represents.
 internal sealed class JsonTree {

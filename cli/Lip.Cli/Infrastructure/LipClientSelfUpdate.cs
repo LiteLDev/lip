@@ -6,12 +6,12 @@ using Semver;
 
 namespace Lip.Cli.Infrastructure;
 
-/// lip self-update (protocol/lip-self-update.md) for a client of the SDK, which the lip CLI alone
+/// lip self-update (prot/lip-self-update.1.scd) for a client of the SDK, which the lip CLI alone
 /// has: it replaces the lip that runs.
 public static class LipClientSelfUpdate {
   extension(LipClient client) {
     /// Checks for, or installs, the latest release of lip newer than running
-    /// (protocol/lip-self-update.md). In a Debug build only, the releases are those of the
+    /// (prot/lip-self-update.1.scd). In a Debug build only, the releases are those of the
     /// repository at LIP_SELF_UPDATE_REPOSITORY when it is set, to test lip against a fake
     /// release; a Release build, which is what lip is released as, has no such hook.
     public async Task<SelfUpdateResult> SelfUpdate(SemVersion running, bool checkOnly) {

@@ -23,7 +23,7 @@ func SystemTimeZone() string {
 	return ""
 }
 
-// SystemLocales are the locales of the user (protocol/config.toml.md,
+// SystemLocales are the locales of the user (prot/config.toml.5.scd,
 // "Region"): on Windows, the name of the display language (the first
 // preferred UI language) and that of the format locale (Control
 // Panel\International LocaleName), each when it can be read.
@@ -42,6 +42,3 @@ func SystemLocales() []string {
 	}
 	return out
 }
-
-// AppleLocale is "" on Windows.
-func AppleLocale() string { return "" }

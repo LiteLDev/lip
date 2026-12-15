@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// AutomaticGithubProxy is the automatic proxy (protocol/config.toml.md,
+// AutomaticGithubProxy is the automatic proxy (prot/config.toml.5.scd,
 // "User configuration"): the proxy of the GitHub requests when github_proxy
 // is not configured and the user is in mainland China.
 const AutomaticGithubProxy = "https://gh-proxy.org/https://github.com"
@@ -15,14 +15,14 @@ const AutomaticGithubProxy = "https://gh-proxy.org/https://github.com"
 const DefaultGithubProxy = AutomaticGithubProxy
 
 // mainlandChinaTimeZones are the time zones of mainland China: the IANA ids
-// and the Windows id "China Standard Time" (protocol/config.toml.md,
+// and the Windows id "China Standard Time" (prot/config.toml.5.scd,
 // "Region").
 var mainlandChinaTimeZones = []string{
 	"Asia/Shanghai", "Asia/Chongqing", "Asia/Chungking", "Asia/Harbin", "Asia/Urumqi", "PRC",
 	"China Standard Time",
 }
 
-// IsMainlandChina is the rule of protocol/config.toml.md, "Region": the user
+// IsMainlandChina is the rule of prot/config.toml.5.scd, "Region": the user
 // is in mainland China when the time zone is one of mainland China
 // (IsMainlandChinaTimeZone), or when one of the locales says so
 // (LocaleSaysMainlandChina). Either is enough. lip, LeviLauncher and
@@ -57,7 +57,7 @@ func IsMainlandChinaTimeZone(timeZone string) bool {
 }
 
 // LocaleSaysMainlandChina reports whether a locale says that the user is in
-// mainland China (protocol/config.toml.md, "Region"): without what follows
+// mainland China (prot/config.toml.5.scd, "Region"): without what follows
 // its first '.' or '@', one of its subtags (its parts between '-' and '_')
 // after the first is CN, or it is the single subtag zh; compared ASCII
 // case-insensitively. So "zh_CN.UTF-8", "en_CN", "zh-Hans-CN" and "zh" say
@@ -124,7 +124,7 @@ func InMainlandChina() bool {
 	return IsMainlandChina(SystemTimeZone(), SystemLocales())
 }
 
-// LocalesFromEnv returns the locales of protocol/config.toml.md, "Region",
+// LocalesFromEnv returns the locales of prot/config.toml.5.scd, "Region",
 // for systems other than Windows: each value of LC_ALL, LC_MESSAGES and LANG
 // that is not empty, in that order, read with getenv (os.Getenv when nil).
 // A daemon passes the environment of its client.

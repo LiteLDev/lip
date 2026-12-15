@@ -1,6 +1,6 @@
 // Package pkgfile holds the package file parser, the mod manifest reader
-// and the state file store (protocol/lip.toml.md, protocol/lip-package.md, "Resolution",
-// protocol/state.json.md, protocol/lip-compatibility.md, "tooth_lock.json",
+// and the state file store (prot/lip.toml.5.scd, prot/lip-package.7.scd, "Resolution",
+// prot/state.json.5.scd, prot/lip-compatibility.7.scd, "tooth_lock.json",
 // lip.schema.toml, state.schema.json).
 //
 // Documents are the JSON values of package doc (*doc.Object and friends);
@@ -23,7 +23,7 @@ import (
 )
 
 // FormatError is PackageFormatException: a package file, or an entry of one,
-// is not valid (protocol/lip.toml.md). Message is the message for the user;
+// is not valid (prot/lip.toml.5.scd). Message is the message for the user;
 // Err is the inner exception (nil when none). Newer marks
 // NewerPackageFormatException: the package file is of a format newer than
 // this engine knows, and updating it helps.
@@ -96,7 +96,7 @@ func IntegerMember(root any, key string) (int64, bool) {
 }
 
 // ParseTOML is PackageFileParser.Parse(byte[]): reads lip.toml, a TOML file
-// (protocol/README.md), and parses it as a package file. A file that is not a
+// (prot/lip-protocol.7.scd), and parses it as a package file. A file that is not a
 // TOML file of the kind the engine reads is a *FormatError whose Err is the
 // *doc.TOMLError (whose Error() does not name the file).
 func ParseTOML(data []byte) (*pkgmodel.Document, error) {
@@ -108,7 +108,7 @@ func ParseTOML(data []byte) (*pkgmodel.Document, error) {
 		}
 	}
 	// Every string is a Scriban template, rendered before the file is
-	// validated (protocol/lip.toml.md): a template that cannot be rendered
+	// validated (prot/lip.toml.5.scd): a template that cannot be rendered
 	// makes the file not a package file.
 	root, err = migrate.RenderDocument(root)
 	if err != nil {
@@ -121,7 +121,7 @@ func ParseTOML(data []byte) (*pkgmodel.Document, error) {
 }
 
 // Parse is PackageFileParser.Parse(JsonElement): parses and validates a
-// package file (lip.schema.toml, protocol/lip.toml.md), checking in a
+// package file (lip.schema.toml, prot/lip.toml.5.scd), checking in a
 // fixed order and failing on the first problem. Keys the schema does not describe are
 // ignored. The errors are *FormatError.
 func Parse(root any) (*pkgmodel.Document, error) {
@@ -234,7 +234,7 @@ func parseEntryAt(element any, path string) (pkgmodel.Entry, error) {
 	}
 	e.Deps, e.Modpack, e.Game = deps.deps, deps.modpack, deps.game
 	// Only the entry of a modpack may have several mods
-	// (lip.toml(5), "Assets").
+	// (lip.toml(5), "Keys").
 	if mcmods > 1 && !e.Modpack {
 		return e, invalid(path+".assets", "has more than one asset of type \"mcmod\", which only the"+
 			" entry of a modpack (\""+pkgmodel.ModpackKey+"\") may have", nil)

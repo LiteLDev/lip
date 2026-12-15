@@ -9,14 +9,14 @@ using Lip.Core.Services;
 
 namespace Lip.Cli.Tui.Pages.Server;
 
-/// The Server page: the server of the selected workspace (protocol/lip-tui.md, "Server"). A
+/// The Server page: the server of the selected workspace (prot/lip-tui.1.scd, "Server"). A
 /// line says whether it runs; below it a button starts or stops it, a toggle sets whether it
 /// is restarted after a failure, and a button sets it up again with other versions, which is
 /// disabled while it runs; then what the server wrote, and a line that the server reads when
 /// the user enters it. A server that another lip runs is known to run and no more: the page
 /// says so, where it is stopped, and offers neither to start it nor its output.
 ///
-/// A workspace without a game shows a button that sets it up instead (protocol/lip-tui.md,
+/// A workspace without a game shows a button that sets it up instead (prot/lip-tui.1.scd,
 /// "Server setup"): the setup asks for the game version, the build and the loader, then
 /// carries out lip setup. runsLinuxServer tells whether lip runs the Linux server on this
 /// system, and so whether the build linux is offered: WorkspaceProgram.RunsLinuxServer when
@@ -164,7 +164,7 @@ public sealed class ServerPage(AppContext context, Func<bool>? runsLinuxServer =
   private bool Elsewhere => Context.ServerRunsElsewhere;
 
   /// Whether lip can be asked to stop for the server now: also while it was asked already, so
-  /// that asking again ends a server that does not exit (protocol/lip-tui.md, "Server").
+  /// that asking again ends a server that does not exit (prot/lip-tui.1.scd, "Server").
   private bool CanStop => Context.Server is { Running: true };
 
   public override void OnShown() {

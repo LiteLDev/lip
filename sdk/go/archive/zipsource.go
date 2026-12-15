@@ -73,7 +73,7 @@ func OpenZipBytes(b []byte) (*ZipSource, error) {
 
 // OpenEmbeddedZip validates and opens the file src of the archive of a
 // package, an asset whose content is that ZIP archive (lip.toml(5),
-// "Assets"). Every failure is an *UnavailableError.
+// "Keys"). Every failure is an *UnavailableError.
 func OpenEmbeddedZip(pkg Source, src string) (*ZipSource, error) {
 	rc, err := pkg.Open(src)
 	if err != nil {

@@ -79,7 +79,7 @@
   </ItemGroup>
 
   <!--
-    The CurseForge API key of this build (protocol/lip-package.md, "CurseForge"), from
+    The CurseForge API key of this build (prot/lip-package.7.scd, "CurseForge"), from
     -p:CurseForgeApiKey=...; empty without it. It is written to a generated source file in obj/,
     never to the repository, and Program gives it to the SDK (CurseForge.ApiKey), which has no
     key of its own: the package of the SDK never holds one.

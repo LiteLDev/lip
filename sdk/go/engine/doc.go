@@ -1,8 +1,8 @@
 // Package engine carries out the workspace operations of the LeviMC package
-// protocol (protocol/lip-workspace.md, protocol/lip-package.md, "Resolution",
-// protocol/lip.md, "Package arguments", protocol/lip-install.md,
-// protocol/lip-uninstall.md, protocol/lip-update.md, protocol/lip-list.md,
-// protocol/lip-compatibility.md) on top of the other packages of the SDK:
+// protocol (prot/lip-workspace.7.scd, prot/lip-package.7.scd, "Resolution",
+// prot/lip.1.scd, "Package arguments", prot/lip-install.1.scd,
+// prot/lip-uninstall.1.scd, prot/lip-update.1.scd, prot/lip-list.1.scd,
+// prot/lip-compatibility.7.scd) on top of the other packages of the SDK:
 //
 //	New(dir, Options{GithubProxy, HTTPClient, Side, Platform}, reporter)
 //	Install(packages, dryRun, ignoreScripts, noDependencies)
@@ -14,7 +14,7 @@
 //
 // An operation takes the workspace lock (.lip/lock) and first finishes or
 // undoes an interrupted operation (txn), reads the state file
-// (.lip/state.json, or the one protocol/lip-compatibility.md, "tooth_lock.json"
+// (.lip/state.json, or the one prot/lip-compatibility.7.scd, "tooth_lock.json"
 // derives from a tooth_lock.json), resolves the requests (the resolver of this
 // package), solves the package set (graph), plans every uninstall and install
 // against one view of the workspace (install), then applies the plans in one
@@ -23,10 +23,10 @@
 // The engine follows the protocol exactly, with one parameter: the side of
 // the workspaces it manages. lip manages server workspaces; the launchers'
 // instances are client workspaces (Options.Side defaults to "client";
-// protocol/lip-workspace.md, "Workspaces of the client"), with every other
+// prot/lip-workspace.7.scd, "Workspaces of the client"), with every other
 // protocol rule unchanged. The role variants of client workspaces are
 // opt-in: Options.LegacyRoleVariants, for tooth.json dependencies on
-// "X#client" (protocol/lip-workspace.md, "Role variants";
+// "X#client" (prot/lip-workspace.7.scd, "Role variants";
 // compat_legacy_variants.go).
 //
 // Archives: remote repositories are read through the git smart-HTTP protocol

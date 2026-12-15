@@ -17,7 +17,7 @@ using Spectre.Console.Cli;
 namespace Lip.Cli;
 
 /// Why a command failed: a summary, what the user can do about it, and the failure report
-/// (protocol/lip.md) or why it could not be written. Cancelled: the user cancelled the command,
+/// (prot/lip.1.scd) or why it could not be written. Cancelled: the user cancelled the command,
 /// and nothing else is known or written.
 public sealed record Failure(
     string Summary,
@@ -28,7 +28,7 @@ public sealed record Failure(
     bool Cancelled);
 
 /// Tells the user why a command failed, in plain words with what to do about it, and writes
-/// everything known about the failure to a failure report below .lip/logs (protocol/lip.md).
+/// everything known about the failure to a failure report below .lip/logs (prot/lip.1.scd).
 public static class ErrorReporter {
   private const string IssuesUrl = "https://github.com/LiteLDev/lip/issues";
   private const int KeptReports = 20;
@@ -81,7 +81,7 @@ public static class ErrorReporter {
   }
 
   /// Works out why a command failed, and writes the failure report, without telling the user:
-  /// for Report, and for the interface (protocol/lip-tui.md), which shows it itself.
+  /// for Report, and for the interface (prot/lip-tui.1.scd), which shows it itself.
   public static Failure Describe(Exception exception, string[] args, bool cancelled) =>
       Describe(exception, args, cancelled, Invocation.Current.WorkingDirectory);
 

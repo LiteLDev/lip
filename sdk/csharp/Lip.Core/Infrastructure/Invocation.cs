@@ -5,7 +5,7 @@ namespace Lip.Core.Infrastructure;
 /// The invocation of lip that a command is carried out for: its working directory, environment
 /// variables, standard streams and process ID, and what asks its operations to stop, to detach
 /// or to cancel. It is the process itself, unless the program carries the command out for
-/// another one, as the daemon of the lip CLI does for a client (protocol/lip-daemon.md, "Carrying
+/// another one, as the daemon of the lip CLI does for a client (prot/lip-daemon.1.scd, "Carrying
 /// out a command"), in which case everything here is the client's. Current flows with the
 /// asynchronous work of the command, so that the commands of several clients run side by side in
 /// one process. How the signals of a process map to stopping, detaching and cancelling is the
@@ -22,7 +22,7 @@ public sealed class Invocation {
   private int _openTransactions;
   private bool _abandoned;
 
-  /// A client's invocation (protocol/lip-daemon.md): workingDirectory is absolute, and environment
+  /// A client's invocation (prot/lip-daemon.1.scd): workingDirectory is absolute, and environment
   /// holds every environment variable of the client.
   public Invocation(string workingDirectory, IReadOnlyDictionary<string, string> environment) {
     _workingDirectory = workingDirectory;
@@ -51,7 +51,7 @@ public sealed class Invocation {
   /// Makes invocation the current one for the rest of the calling asynchronous flow.
   public static void Use(Invocation invocation) => s_current.Value = invocation;
 
-  /// The absolute working directory, the workspace of the command (protocol/lip.md, "Working
+  /// The absolute working directory, the workspace of the command (prot/lip.1.scd, "Working
   /// directory").
   public string WorkingDirectory => _workingDirectory ?? Environment.CurrentDirectory;
 
@@ -94,7 +94,7 @@ public sealed class Invocation {
   public TraceLog Trace { get; } = new();
 
   /// Cancelled when the user interrupts a workspace operation that changes the workspace, or when
-  /// the command is abandoned (protocol/lip-daemon.md).
+  /// the command is abandoned (prot/lip-daemon.1.scd).
   public CancellationToken Cancellation => _cancellation.Token;
 
   public bool IsCancellationRequested => _cancellation.IsCancellationRequested;
@@ -123,7 +123,7 @@ public sealed class Invocation {
   }
 
 
-  /// Gives a program the environment variables of this invocation (protocol/lip-workspace.md,
+  /// Gives a program the environment variables of this invocation (prot/lip-workspace.7.scd,
   /// "Running programs"); environment holds those of this process.
   public void ApplyEnvironment(IDictionary<string, string?> environment) {
     if (_environment is null) {
@@ -162,7 +162,7 @@ public sealed class Invocation {
     return changes;
   }
 
-  /// Listens for lip being asked to stop (protocol/lip-run.md, "Stopping"; RequestStop): calls
+  /// Listens for lip being asked to stop (prot/lip-run.1.scd, "Stopping"; RequestStop): calls
   /// stop each time, until the returned registration is disposed. A StopListener.
   /// When the command was abandoned before, stop is called at once, unless a detach listener is
   /// registered (ListenForDetach).
@@ -180,7 +180,7 @@ public sealed class Invocation {
     return new Registration(this, _stopListeners, stop);
   }
 
-  /// Listens for the client detaching from a managed server (protocol/lip-run.md, "Attaching"):
+  /// Listens for the client detaching from a managed server (prot/lip-run.1.scd, "Attaching"):
   /// until the returned registration is disposed, a request to detach (RequestDetach; for the
   /// lip CLI, SIGHUP and SIGTERM) and the command being abandoned call detach, and ask lip to
   /// stop no more. When the command was abandoned before, detach is called at once.
@@ -255,7 +255,7 @@ public sealed class Invocation {
     return true;
   }
 
-  /// The command is abandoned (protocol/lip-daemon.md, "Carrying out a command"): a client
+  /// The command is abandoned (prot/lip-daemon.1.scd, "Carrying out a command"): a client
   /// attached to a managed server detaches, the server of lip run is asked to stop, and anything
   /// else is cancelled.
   public void Abandon() {

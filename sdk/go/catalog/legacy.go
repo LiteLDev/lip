@@ -12,7 +12,7 @@ import (
 // (format 4) has no such role variants: both builds are entries of "" (or
 // "<y>"). The catalogue (levimc.org/api/v5/mods) folds them: a tooth.json
 // version's "client" with a client entry is part of "", its "client_<y>"
-// part of "<y>" (protocol/lip-catalog.md, "Legacy client variants"). The
+// part of "<y>" (prot/lip-catalog.7.scd, "Legacy client variants"). The
 // SDK reads the variants and "latest" as the catalogue gives them and folds
 // nothing itself, so the launcher never names a legacy client variant to the
 // user. Installing such a version asks for the legacy variant again
@@ -26,7 +26,7 @@ const legacyClientVariant = "client"
 
 // LegacyClientBase is the variant a legacy client variant stands for
 // ("client" -> "", "client_<y>" -> "<y>", <y> one or more characters,
-// protocol/lip-catalog.md, "Legacy client variants"); ok is false for any
+// prot/lip-catalog.7.scd, "Legacy client variants"); ok is false for any
 // other name.
 func LegacyClientBase(name string) (base string, ok bool) {
 	if name == legacyClientVariant {

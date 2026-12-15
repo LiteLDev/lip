@@ -7,28 +7,28 @@ using Semver;
 
 namespace Lip.Core.Mcmod;
 
-/// The build of a game (protocol/lip-setup.md, "Terms").
+/// The build of a game (prot/lip-setup.1.scd, "Terms").
 public enum GameBuild {
   Windows,
   Linux,
 }
 
-/// What lip setup sets up (protocol/lip-setup.md): the game version, the build, and the loader:
+/// What lip setup sets up (prot/lip-setup.1.scd): the game version, the build, and the loader:
 /// none when Loader is false; otherwise LeviLamina of LoaderVersion, or, when that is null, of the
 /// loader for the game that the file of LeviLamina in the catalogue tells. Without a game
-/// version, the game is chosen as protocol/lip-setup.md, "The game version" defines: the newest
+/// version, the game is chosen as prot/lip-setup.1.scd, "The game version" defines: the newest
 /// game of the build without a loader, otherwise the newest game that the loader is for.
 public sealed record SetupRequest(
     SemVersion? Game, GameBuild Build, bool Loader, SemVersion? LoaderVersion = null);
 
 /// A version of the game that the builds list names, and whether it has a build for each build
-/// of the game (protocol/lip-tui.md, "Server setup").
+/// of the game (prot/lip-tui.1.scd, "Server setup").
 public sealed record GameVersion(SemVersion Version, bool Windows, bool Linux) {
   /// Whether the version has a build of the game of the build.
   public bool Has(GameBuild build) => build == GameBuild.Linux ? Linux : Windows;
 }
 
-/// A package argument of lip install that declares the game (protocol/lip-install.md, "Setting
+/// A package argument of lip install that declares the game (prot/lip-install.1.scd, "Setting
 /// up"), with the first candidate of its request: a pack, or, in a workspace without a game, a
 /// package that depends on the server source or the loader source. ServerDep and LoaderDep are
 /// its server dependency and its loader dependency, null when it has none; a pack has a server
@@ -40,12 +40,12 @@ public sealed record GameDeclaration(
     PackageDependency? LoaderDep,
     bool Pack);
 
-/// The game and the loader of a workspace (protocol/lip-setup.md, "Terms").
+/// The game and the loader of a workspace (prot/lip-setup.1.scd, "Terms").
 public static class GameSetup {
   /// The loader source.
   public const string LoaderRepository = "github.com/LiteLDev/LeviLamina";
 
-  /// The license of the game (protocol/lip-setup.md, "The license").
+  /// The license of the game (prot/lip-setup.1.scd, "The license").
   public const string EulaUrl = "https://www.minecraft.net/eula";
 
   public const string PrivacyPolicyUrl = "https://go.microsoft.com/fwlink/?LinkId=521839";
@@ -71,7 +71,7 @@ public static class GameSetup {
   public static bool IsLoaderRepository(string repository) =>
       PackageNames.AreEqual(repository, LoaderRepository);
 
-  /// The source of the game request (protocol/lip-setup.md, "Setting up"); without a version,
+  /// The source of the game request (prot/lip-setup.1.scd, "Setting up"); without a version,
   /// the same source without its ref.
   public static Ref GameSource(GameBuild build, SemVersion? version) => Ref.Parse(
       BedrockServer.Repository
@@ -83,17 +83,17 @@ public static class GameSetup {
   public static Ref LoaderSource(SemVersion? version) =>
       Ref.Parse(LoaderRepository + (version is null ? "" : $"@{version}"), allowFile: false);
 
-  /// Whether a package argument names the server (protocol/lip-install.md, "Setting up").
+  /// Whether a package argument names the server (prot/lip-install.1.scd, "Setting up").
   public static bool NamesServer(Ref source) => BedrockServer.IsServer(source);
 
   /// Whether a package argument names the loader: the loader source without a variant, and
-  /// without a ref or with a version (protocol/lip-install.md, "Setting up").
+  /// without a ref or with a version (prot/lip-install.1.scd, "Setting up").
   public static bool NamesLoader(Ref source) =>
       source.Kind == RefKind.Spec && IsLoaderRepository(source.Target) && source.Variant == ""
       && source.GitRef is null or { Kind: GitRefKind.Version };
 
   /// The dependency on the server source of a modpack, which makes it a pack
-  /// (protocol/lip-install.md, "Setting up"); null for a package that is no modpack. A modpack
+  /// (prot/lip-install.1.scd, "Setting up"); null for a package that is no modpack. A modpack
   /// without one fails: it names no game.
   public static PackageDependency? PackDependency(Candidate candidate) {
     if (!candidate.Package.Entry.Modpack) {
@@ -107,14 +107,14 @@ public static class GameSetup {
   }
 
   /// The dependency of a package on the server source, or null when it has none
-  /// (protocol/lip-install.md, "Setting up").
+  /// (prot/lip-install.1.scd, "Setting up").
   public static PackageDependency? ServerDependency(Candidate candidate) =>
       candidate.Package.Entry.Dependencies
           .FirstOrDefault(d => d.Source.Kind == RefKind.Spec
               && BedrockServer.IsRepository(d.Source.Target));
 
   /// The dependency of a package on the loader source without a variant, or null when it has none
-  /// (protocol/lip-install.md, "Setting up").
+  /// (prot/lip-install.1.scd, "Setting up").
   public static PackageDependency? LoaderDependency(Candidate candidate) =>
       candidate.Package.Entry.Dependencies
           .FirstOrDefault(d => d.Source.Kind == RefKind.Spec
@@ -122,7 +122,7 @@ public static class GameSetup {
               && d.Source.Variant == "");
 
   /// Whether a dependency, by the key it has in deps, is one by which a package declares the
-  /// game in a workspace without one (protocol/lip-install.md, "Setting up"): on the server
+  /// game in a workspace without one (prot/lip-install.1.scd, "Setting up"): on the server
   /// source, whatever its variant, or on the loader source without a variant.
   public static bool DeclaresGame(string dependencyKey) {
     int hash = dependencyKey.IndexOf('#');
@@ -131,7 +131,7 @@ public static class GameSetup {
   }
 
   /// How a package argument other than one that names the server or the loader, whose request
-  /// has the candidate first, declares the game (protocol/lip-install.md, "Setting up"): as a
+  /// has the candidate first, declares the game (prot/lip-install.1.scd, "Setting up"): as a
   /// pack; or, when the workspace has no game, by its dependency on the server source, on the
   /// loader source, or both. Null when it does not.
   public static GameDeclaration? Declaration(
@@ -153,7 +153,7 @@ public static class GameSetup {
   }
 
   /// Whether a pack with these dependencies needs a setup to be updated: the workspace has a
-  /// game, and the game or the loader does not satisfy them (protocol/lip-update.md, "Updating a
+  /// game, and the game or the loader does not satisfy them (prot/lip-update.1.scd, "Updating a
   /// pack").
   public static bool PackNeedsSetup(
       LockFile lockFile, PackageDependency serverDep, PackageDependency? loaderDep) {
@@ -180,7 +180,7 @@ public static class GameSetup {
   public static VersionRange? GameRange(Candidate loader) =>
       ServerDependency(loader)?.Range;
 
-  /// Whether a package of the loader fits a game version (protocol/lip-setup.md, "Terms").
+  /// Whether a package of the loader fits a game version (prot/lip-setup.1.scd, "Terms").
   public static bool Fits(Candidate loader, SemVersion game) =>
       GameRange(loader)?.IsSatisfiedBy(game) ?? false;
 
@@ -189,10 +189,10 @@ public static class GameSetup {
       answer?.Trim().ToLowerInvariant() is "y" or "yes";
 }
 
-/// lip setup (protocol/lip-setup.md), and lip install carried out as it
-/// (protocol/lip-install.md, "Setting up").
+/// lip setup (prot/lip-setup.1.scd), and lip install carried out as it
+/// (prot/lip-install.1.scd, "Setting up").
 public partial class McmodService {
-  /// lip setup (protocol/lip-setup.md).
+  /// lip setup (prot/lip-setup.1.scd).
   public async Task<OperationResult> Setup(SetupRequest request, OperationOptions options) {
     using WorkspaceMutex? mutex = await BeginOperation(options);
     Workspace workspace = await OpenWorkspace(options);
@@ -200,7 +200,7 @@ public partial class McmodService {
   }
 
   /// The setup with its game version: that of the request, or else the one that
-  /// protocol/lip-setup.md, "The game version" chooses.
+  /// prot/lip-setup.1.scd, "The game version" chooses.
   private async Task<SetupRequest> WithGame(Workspace workspace, SetupRequest request) {
     if (request.Game is not null) {
       return request;
@@ -226,7 +226,7 @@ public partial class McmodService {
   }
 
   /// The versions of LeviLamina for the games, as the file of LeviLamina in the catalogue tells
-  /// (protocol/lip-catalog.md, "Compatibility of the server"). Fails when the file cannot be
+  /// (prot/lip-catalog.7.scd, "Compatibility of the server"). Fails when the file cannot be
   /// read: lip then cannot choose a version of LeviLamina, which the user may name instead.
   private async Task<LoaderSupport> ReadLoaderSupport() {
     try {
@@ -251,7 +251,7 @@ public partial class McmodService {
           .OfType<SemVersion>();
 
   /// The game and the loader of a setup with the loader levilamina and without a game version
-  /// (protocol/lip-setup.md, "The game version"): the first pair found by searching the versions
+  /// (prot/lip-setup.1.scd, "The game version"): the first pair found by searching the versions
   /// of LeviLamina of its file in the catalogue, those that are not prereleases first, each from
   /// the newest, and, for each, the games of the build, from the first candidate, that it is for.
   private async Task<(SemVersion Game, SemVersion Loader)> NewestLoaderAndGame(
@@ -279,8 +279,8 @@ public partial class McmodService {
   }
 
   /// The game for a loader without a game version: the newest game that the first candidate of
-  /// the loader source fits, with the version of that candidate (protocol/lip-setup.md, "The
-  /// game version", protocol/lip-install.md, "Setting up"). instead names what the user may run
+  /// the loader source fits, with the version of that candidate (prot/lip-setup.1.scd, "The
+  /// game version", prot/lip-install.1.scd, "Setting up"). instead names what the user may run
   /// instead when the loader names no game.
   private async Task<(SemVersion Game, SemVersion Loader)> GameForLoader(
       Workspace workspace, GameBuild build, string argument, Ref loaderSource, string instead) {
@@ -305,14 +305,14 @@ public partial class McmodService {
     return (gameCandidate.Package.Version, candidate.Package.Version);
   }
 
-  /// LeviLamina has no Linux build (protocol/lip-setup.md, "Setting up").
+  /// LeviLamina has no Linux build (prot/lip-setup.1.scd, "Setting up").
   private static InvalidOperationException LinuxLoader() => new(
       "LeviLamina has no Linux build, so the Linux server cannot have it. Set up the Windows"
       + " server (--build windows, which lip runs through Wine off Windows), or the Linux"
       + " server without a loader (leave out --loader).");
 
   /// The versions of the game that the builds list names, as the interface offers them for a new
-  /// server (protocol/lip-tui.md, "Server setup"): the versions that are not of one build only,
+  /// server (prot/lip-tui.1.scd, "Server setup"): the versions that are not of one build only,
   /// from highest to lowest, then the others, from highest to lowest. Throws
   /// ArchiveUnavailableException when the builds list cannot be obtained.
   public async Task<IReadOnlyList<GameVersion>> GameVersions() {
@@ -324,7 +324,7 @@ public partial class McmodService {
     ];
   }
 
-  /// The versions of LeviLamina that fit a game version (protocol/lip-tui.md, "Server setup"):
+  /// The versions of LeviLamina that fit a game version (prot/lip-tui.1.scd, "Server setup"):
   /// the versions of LeviLamina for it that the file of LeviLamina in the catalogue tells,
   /// those that are not prereleases first, each in the order of the file, the newest first.
   /// Throws CatalogUnavailableException when that file cannot be read.
@@ -335,7 +335,7 @@ public partial class McmodService {
   }
 
   /// The setup that lip install with arguments naming the server, naming the loader, or
-  /// declaring the game is carried out as (protocol/lip-install.md, "Setting up").
+  /// declaring the game is carried out as (prot/lip-install.1.scd, "Setting up").
   private async Task<SetupRequest> SetupFromArguments(
       Workspace workspace,
       List<(string Argument, PackageRequest Request)> requests,
@@ -429,7 +429,7 @@ public partial class McmodService {
 
   /// The setup derived from the arguments that declare the game, with the argument that names
   /// the server (its build, and its game version when it has one) and the one that names the
-  /// loader, if any (protocol/lip-install.md, "Setting up"): every server dependency and the
+  /// loader, if any (prot/lip-install.1.scd, "Setting up"): every server dependency and the
   /// argument that names the server select the build, which must be the same; without a loader
   /// dependency and an argument that names the loader, the newest game that satisfies them all
   /// and no loader; otherwise the first loader that satisfies them, searched from the first,
@@ -544,8 +544,8 @@ public partial class McmodService {
         + (needs.Count == 1 ? "it: " : "them all: ") + string.Join("; ", needs) + ".");
   }
 
-  /// Carries out a setup (protocol/lip-setup.md, "Setting up") with the requests of the other
-  /// package arguments of lip install, if any. For lip update (protocol/lip-update.md, "Updating
+  /// Carries out a setup (prot/lip-setup.1.scd, "Setting up") with the requests of the other
+  /// package arguments of lip install, if any. For lip update (prot/lip-update.1.scd, "Updating
   /// a pack"), updated holds the identities of the packages that others request again: they may
   /// be installed already, are chosen again, and are not kept packages.
   private async Task<OperationResult> SetUp(
@@ -665,7 +665,7 @@ public partial class McmodService {
         workspace, options, changes, prepareSystem: request.Build == GameBuild.Windows);
   }
 
-  /// The loader of a setup (protocol/lip-setup.md, "The loader"): LeviLamina of the version
+  /// The loader of a setup (prot/lip-setup.1.scd, "The loader"): LeviLamina of the version
   /// asked for, or else of the loader for the game that the file of LeviLamina in the catalogue
   /// tells; its package, from the loader source, must fit the game.
   private async Task<Candidate> FindLoader(Workspace workspace, SetupRequest request) {
@@ -708,7 +708,7 @@ public partial class McmodService {
     return candidate;
   }
 
-  /// A setup without a loader holds no package of the loader source (protocol/lip-setup.md,
+  /// A setup without a loader holds no package of the loader source (prot/lip-setup.1.scd,
   /// "Setting up").
   private static void RequireNoLoader(Plan plan, Candidate? loader) {
     if (loader is null && plan.Members.FirstOrDefault(
@@ -720,7 +720,7 @@ public partial class McmodService {
   }
 
   /// Names the left out packages, and asks the user whether to uninstall them, unless the user
-  /// confirmed the plan already (protocol/lip-setup.md, "Setting up").
+  /// confirmed the plan already (prot/lip-setup.1.scd, "Setting up").
   private async Task ConfirmLeftOut(
       List<LockedPackage> leftOut, Candidate game, Candidate? loader, OperationOptions options) {
     string setup = $"the game {game.Package.Version}"
@@ -758,7 +758,7 @@ public partial class McmodService {
   }
 
   /// Asks the user to accept the license of the game, unless they accepted it with --accept-eula
-  /// (protocol/lip-setup.md, "The license"). A dry run only says it would ask.
+  /// (prot/lip-setup.1.scd, "The license"). A dry run only says it would ask.
   private async Task AcceptLicense(OperationOptions options) {
     if (options.AcceptEula) {
       return;
@@ -801,8 +801,8 @@ public partial class McmodService {
 
   /// Fails when an install or update of the arguments other than a setup would install the
   /// loader in a workspace without one, or, in a workspace without a game, a mod or a package of
-  /// the server or the loader (protocol/lip-install.md, "The game and the loader",
-  /// protocol/lip-update.md).
+  /// the server or the loader (prot/lip-install.1.scd, "The game and the loader",
+  /// prot/lip-update.1.scd).
   private static void CheckGameAndLoader(
       Workspace workspace, IReadOnlyList<string> arguments, Plan plan) {
     List<Candidate> installed = [
@@ -831,7 +831,7 @@ public partial class McmodService {
 
   /// Fails when lip install of the arguments in a workspace without a game would get a mod or a
   /// package of the server or the loader, the candidate, other than by a setup
-  /// (protocol/lip-install.md, "The game and the loader"). The message does not name the loader:
+  /// (prot/lip-install.1.scd, "The game and the loader"). The message does not name the loader:
   /// lip sets up the game for a package that names what it needs, and the loader only when a
   /// package needs it.
   private static void RequireGame(IReadOnlyList<string> arguments, Candidate candidate) {
@@ -859,7 +859,7 @@ public partial class McmodService {
   }
 
   /// A failure to satisfy the requests with the game and the loader as they are, with what to do
-  /// about it (protocol/lip-install.md, "The game and the loader").
+  /// about it (prot/lip-install.1.scd, "The game and the loader").
   private static DependencyResolutionException WithGameHint(
       Workspace workspace, DependencyResolutionException ex, string command) {
     LockedPackage? game = GameSetup.Game(workspace.Lock);

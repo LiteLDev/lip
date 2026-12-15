@@ -13,7 +13,7 @@ import (
 )
 
 // ReadModName is Candidate.LoadModManifest:
-// the mod name of a mod (protocol/lip-package.md, "Resolution"), the "name" of
+// the mod name of a mod (prot/lip-package.7.scd, "Resolution"), the "name" of
 // the manifest.json at the root of the archive of its asset of type "mcmod".
 // label names the package in messages ("<identity> <version>"). It fails
 // with *Error when the manifest is missing or invalid, or cannot be read.

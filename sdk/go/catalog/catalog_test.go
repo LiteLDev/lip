@@ -245,7 +245,7 @@ func TestCategoryFilter(t *testing.T) {
 		return `{"version":"` + version + `","variants":{"":[{"side":"client","platform":"win-x64","deps":{` + deps + `}}]}}`
 	}
 	// The catalogue's kinds, those of the latest version, decide
-	// (protocol/lip-catalog.md, "Members"), not the virtual dependency
+	// (prot/lip-catalog.7.scd, "Members"), not the virtual dependency
 	// "@modpack" of an entry.
 	pack := detail("github.com/a/pack", `"kinds":["modpack"],`, entry("2.0.0", `"@modpack":"*"`)+","+entry("1.0.0", ""))
 	// A modpack before, a mod now.

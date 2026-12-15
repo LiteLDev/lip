@@ -3,7 +3,7 @@ package ref
 import "strings"
 
 // PackageSpec is a remote repository source split into its parts
-// (protocol/lip-package.md, "Sources"): "<id>[#<variant>][@<ref>]", or an
+// (prot/lip-package.7.scd, "Sources"): "<id>[#<variant>][@<ref>]", or an
 // entry of a package list ("<identity>@<version>").
 type PackageSpec struct {
 	ID      string
@@ -20,7 +20,7 @@ func (s PackageSpec) Identity() string {
 }
 
 // ParsePackageSpec parses a remote repository source
-// "<repo>[#<variant>][@<ref>]" as protocol/lip-package.md, "Sources" defines
+// "<repo>[#<variant>][@<ref>]" as prot/lip-package.7.scd, "Sources" defines
 // it: split at the first "@", then the part before it at its first "#". ok
 // is false for anything that is not a valid remote repository source: an
 // invalid module path, variant or ref, a URL or a local path, or white space
@@ -45,7 +45,7 @@ func ParsePackageSpec(raw string) (PackageSpec, bool) {
 // would not be accepted as a source (such as "a/b#C@v1") still yields its
 // parts. ok is false only when the id is empty.
 //
-// The lenient split does not follow protocol/lip-package.md, "Sources":
+// The lenient split does not follow prot/lip-package.7.scd, "Sources":
 // what it accepts beyond ParsePackageSpec is not a source, and must not be
 // passed to the engine as one. Use it only to read entries that a program
 // wrote, never to validate user input.
@@ -74,7 +74,7 @@ func ParsePackageSpecLenient(raw string) (PackageSpec, bool) {
 
 // PackageKey is the key of a package id in a map of packages: the id
 // without the white space around it, folded ASCII case-insensitively, as
-// package ids are compared (protocol/lip-package.md, "Terms").
+// package ids are compared (prot/lip-package.7.scd, "Terms").
 func PackageKey(id string) string {
 	return Fold(strings.TrimSpace(id))
 }

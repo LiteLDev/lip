@@ -9,7 +9,7 @@ using Moq;
 
 namespace Lip.Core.Tests.Infrastructure;
 
-/// protocol/lip-workspace.md, "System dependencies": preparing the system for a workspace, with
+/// prot/lip-workspace.7.scd, "System dependencies": preparing the system for a workspace, with
 /// the system, the downloads and the programs faked, and the data directory on the real file
 /// system.
 public class SystemDependenciesTests : IDisposable {
@@ -269,7 +269,7 @@ public class SystemDependenciesTests : IDisposable {
   }
 
   /// The downloader sends the download of Wine, a GitHub release asset, through github_proxy
-  /// (protocol/config.toml.md); what the proxy serves is checked, so that GitHub is tried when
+  /// (prot/config.toml.5.scd); what the proxy serves is checked, so that GitHub is tried when
   /// it is not the archive.
   [Fact]
   public async Task Prepare_ProxyServesAnotherWine_RejectsItAndInstallsWhatGithubServes() {
@@ -444,7 +444,7 @@ public class SystemDependenciesTests : IDisposable {
 
   [Fact]
   public async Task Prepare_ArmMacWithoutRosetta_AcceptingTheLicense_InstallsItWithoutAsking() {
-    // Act (protocol/lip-workspace.md, "Installing Rosetta 2").
+    // Act (prot/lip-workspace.7.scd, "Installing Rosetta 2").
     await Create(_armMac).Prepare("win-x64", Root, acceptRosettaLicense: true, Token);
 
     // Assert
@@ -585,7 +585,7 @@ public class SystemDependenciesTests : IDisposable {
       start.FileName == "/usr/sbin/softwareupdate";
 
   /// The message of a failure to install Rosetta 2 names the command that installs it, and that
-  /// it may need an administrator (protocol/lip-workspace.md, "Installing Rosetta 2").
+  /// it may need an administrator (prot/lip-workspace.7.scd, "Installing Rosetta 2").
   private static void AssertNamesTheManualInstall(SystemDependencyException ex) {
     Assert.Contains("'softwareupdate --install-rosetta --agree-to-license'", ex.Message);
     Assert.Contains("administrator", ex.Message);
@@ -600,7 +600,7 @@ public class SystemDependenciesTests : IDisposable {
   [InlineData(null, "package manager of the system")]
   public async Task Prepare_LinuxWithoutGnuTls_ThrowsBeforeDownloadingWine(
       string? osRelease, string advice) {
-    // Arrange: protocol/lip-workspace.md, "System dependencies".
+    // Arrange: prot/lip-workspace.7.scd, "System dependencies".
     _probe.Libraries.Clear();
     _probe.OsRelease = osRelease;
 

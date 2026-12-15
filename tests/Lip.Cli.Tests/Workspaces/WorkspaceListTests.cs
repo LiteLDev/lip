@@ -4,7 +4,7 @@ using Lip.Cli.Workspaces;
 
 namespace Lip.Cli.Tests.Workspaces;
 
-/// The workspace list (protocol/lip-tui.md, "Workspaces").
+/// The workspace list (prot/lip-tui.1.scd, "Workspaces").
 public sealed class WorkspaceListTests {
   private static readonly string _state = OperatingSystem.IsWindows() ? @"C:\state" : "/state";
   private static readonly string _a = OperatingSystem.IsWindows() ? @"C:\ws\a" : "/ws/a";

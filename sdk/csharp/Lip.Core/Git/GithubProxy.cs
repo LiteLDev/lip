@@ -2,7 +2,7 @@ using Flurl;
 
 namespace Lip.Core.Git;
 
-/// The `github_proxy` configuration key (protocol/config.toml.md, "User configuration"): a URI
+/// The `github_proxy` configuration key (prot/config.toml.5.scd, "User configuration"): a URI
 /// that a GitHub request is sent through, as the URI followed by the whole URL of the request; an
 /// empty or absent one is no proxy, passed here as null.
 public static class GithubProxy {

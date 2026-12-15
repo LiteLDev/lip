@@ -7,8 +7,8 @@ using Semver;
 
 namespace Lip.Core.Tests.Mcmod.Parsing;
 
-/// Validation of package files (lip.schema.toml and protocol/lip.toml.md), which are TOML files
-/// (protocol/README.md); the tests build them as JSON values, written as TOML. A value TOML cannot
+/// Validation of package files (lip.schema.toml and prot/lip.toml.5.scd), which are TOML files
+/// (prot/lip-protocol.7.scd); the tests build them as JSON values, written as TOML. A value TOML cannot
 /// hold (null, a root that is not a table) is validated as a JSON value.
 public class PackageFileParserTests {
   /// A minimal valid package file.

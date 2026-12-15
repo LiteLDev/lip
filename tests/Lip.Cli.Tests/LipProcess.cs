@@ -3,7 +3,7 @@ using System.Diagnostics;
 namespace Lip.Cli.Tests;
 
 /// Runs the lip that was built, as lip.dll, with an endpoint of its own for the daemon
-/// (protocol/lip-daemon.md), so that tests neither use nor leave the daemon of the user; the
+/// (prot/lip-daemon.1.scd), so that tests neither use nor leave the daemon of the user; the
 /// daemon that the tests start is stopped when the fixture is disposed.
 public sealed class LipProcess : IDisposable {
   private readonly string? _socketDirectory;

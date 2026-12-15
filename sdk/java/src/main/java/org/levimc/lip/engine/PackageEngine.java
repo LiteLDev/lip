@@ -200,7 +200,7 @@ public final class PackageEngine {
             if (next == null) return false;
             journal.begin();
             try {
-                new Workspace(root, next.packages, journal, false, cancel, listener, layout).importLocalMod(folder, archive, replace);
+                new Workspace(root, next.packages, journal, false, cancel, listener, layout, config.cacheDir()).importLocalMod(folder, archive, replace);
                 cancel.check();
                 journal.commit(next.toJson());
                 return true;
@@ -396,7 +396,7 @@ public final class PackageEngine {
                 for (StateFile.Pkg p : old.packages) if (!kept.contains(Resolver.key(p.identity()))) removed.add(0, p);
                 listener.log(Listener.Level.INFO, "Uninstalling " + removed.size() + ", installing " + added.size() + " packages");
                 Map<String, Set<String>> overridable = overridable(members);
-                Workspace planned = new Workspace(root, old.packages, null, false, cancel, listener, layout);
+                Workspace planned = new Workspace(root, old.packages, null, false, cancel, listener, layout, config.cacheDir());
                 planned.overridable(overridable);
                 Map<String, List<String>> files = steps(planned, r, removed, added, restoring);
                 cancel.check();
@@ -406,7 +406,7 @@ public final class PackageEngine {
                     journal.begin();
                     StateFile next;
                     try {
-                        Workspace w = new Workspace(root, old.packages, journal, !ignoreScripts, cancel, listener, layout);
+                        Workspace w = new Workspace(root, old.packages, journal, !ignoreScripts, cancel, listener, layout, config.cacheDir());
                         w.skipHooks(hooks.skipInstall, hooks.skipUninstall);
                         w.overridable(overridable);
                         files = steps(w, r, removed, added, restoring);

@@ -38,7 +38,7 @@ public sealed class Operation(string title, bool cancellable) {
   internal StyledLine? TransientLine { get; set; }
 }
 
-/// The daemon of lip, as lip daemon status finds it (protocol/lip-daemon.md, "Commands").
+/// The daemon of lip, as lip daemon status finds it (prot/lip-daemon.1.scd, "Commands").
 public sealed record DaemonState(string Version, int ProcessId, int Commands);
 
 /// What a message in the bottom bar is about.

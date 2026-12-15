@@ -29,7 +29,9 @@ import okhttp3.ResponseBody;
  *     <li>{@link Builder#http}: the HTTP client; give it an HTTP cache ({@link okhttp3.Cache}), as the catalogue
  *     revalidates its files with {@code Cache-Control: max-age=0}, and the file of LeviLamina and the versions of
  *     the client are read from the cache when levimc.org does not answer. The default has one in
- *     {@code <dataDir>/http-cache} when a data directory is given.</li>
+ *     {@code <dataDir>/http-cache} when a data directory is given, and sends its requests through the proxy that the
+ *     environment variables {@code http_proxy}, {@code https_proxy}, {@code all_proxy} and {@code no_proxy} (or
+ *     their uppercase names) name, or through that of the system without them.</li>
  *     <li>{@link Builder#executor}: runs the loads of the catalogue and its parallel fetches, which wait for each
  *     other, so it must run several tasks at once (not a single thread); the default is a cached pool of daemon
  *     threads.</li>
@@ -199,6 +201,10 @@ public final class CatalogEnv {
     private static OkHttpClient defaultHttp(File dataDir) {
         OkHttpClient.Builder b = new OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS);
         if (dataDir != null) b.cache(new Cache(new File(dataDir, "http-cache"), 10L * 1024 * 1024));
+        // The proxy of the environment variables http_proxy, https_proxy, all_proxy and no_proxy; without them, the
+        // proxy of the system (OkHttp's default).
+        EnvProxy proxy = EnvProxy.read(System.getenv());
+        if (proxy != null) b.proxySelector(proxy).proxyAuthenticator(proxy);
         return b.build();
     }
 

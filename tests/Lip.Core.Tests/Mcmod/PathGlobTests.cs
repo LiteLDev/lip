@@ -49,7 +49,7 @@ public class PathGlobTests {
     Assert.Equal(expected, new PathGlob(pattern).IsMatch(path));
   }
 
-  /// Ignoring case, A-Z equal a-z, and no other characters are folded (protocol/lip-workspace.md,
+  /// Ignoring case, A-Z equal a-z, and no other characters are folded (prot/lip-workspace.7.scd,
   /// "Environment and layout").
   [Theory]
   [InlineData("Config.json", "config.JSON", true)]

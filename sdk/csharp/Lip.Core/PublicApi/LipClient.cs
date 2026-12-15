@@ -17,7 +17,7 @@ using Lip.Core.Services;
 
 namespace Lip.Core.PublicApi;
 
-/// The commands of lip (protocol/lip.md) over the services that carry them out.
+/// The commands of lip (prot/lip.1.scd) over the services that carry them out.
 public sealed class LipClient {
   private readonly IFileSystem _fileSystem;
   private readonly IUserInteraction _userInteraction;
@@ -68,7 +68,7 @@ public sealed class LipClient {
       Create(new FileSystem(), userInteraction);
 
   /// A client whose commands read the configuration, migrating liprc.json
-  /// (protocol/lip-compatibility.md, "liprc.json"), only when they need it: commands that do not,
+  /// (prot/lip-compatibility.7.scd, "liprc.json"), only when they need it: commands that do not,
   /// such as lip pkg init, work whatever the configuration directory holds. A dry run reads
   /// liprc.json without migrating it.
   public static LipClient Create(IFileSystem fileSystem, IUserInteraction userInteraction) =>
@@ -83,7 +83,7 @@ public sealed class LipClient {
       Create(fileSystem, userInteraction, hookOutput, workspace: null);
 
   /// As above, with workspace, an absolute path, as the workspace root when it is given: the
-  /// workspace that the interface selected (protocol/lip-tui.md, "Workspaces").
+  /// workspace that the interface selected (prot/lip-tui.1.scd, "Workspaces").
   public static LipClient Create(
       IFileSystem fileSystem,
       IUserInteraction userInteraction,
@@ -97,7 +97,7 @@ public sealed class LipClient {
             : () => invocation.WorkingDirectory;
     ConfigService configService = new(fileSystem, userInteraction, workspaceRoot);
     CacheService cacheService = new(fileSystem, userInteraction);
-    // The file of LeviLamina in the catalogue is kept in the cache (protocol/lip-catalog.md,
+    // The file of LeviLamina in the catalogue is kept in the cache (prot/lip-catalog.7.scd,
     // "Files"), and in memory for every command of the client.
     ModCatalogClient catalog = new(cache: cacheService);
     return new(
@@ -126,8 +126,8 @@ public sealed class LipClient {
       OperationSession? session,
       ModCatalogClient catalog) {
     // An empty github_proxy, like an absent one, means GitHub is reached directly
-    // (protocol/config.toml.md, "User configuration").
-    // Not configured, it is the automatic proxy in mainland China (protocol/config.toml.md,
+    // (prot/config.toml.5.scd, "User configuration").
+    // Not configured, it is the automatic proxy in mainland China (prot/config.toml.5.scd,
     // "Region").
     string? githubProxyValue = await configService.GetEffectiveGithubProxy(dryRun);
     Url? githubProxy = string.IsNullOrEmpty(githubProxyValue) ? null : Url.Parse(githubProxyValue);
@@ -159,7 +159,7 @@ public sealed class LipClient {
         readLoaderSupport: catalog.GetLoaderSupport);
   }
 
-  /// The service of a command; a dry run (protocol/lip.md, "Dry run") reads the configuration
+  /// The service of a command; a dry run (prot/lip.1.scd, "Dry run") reads the configuration
   /// without writing it.
   private Task<McmodService> GetMcmodService(
       bool dryRun = false, OperationSession? session = null) =>
@@ -169,7 +169,7 @@ public sealed class LipClient {
     await _cacheService.Clean();
   }
 
-  /// lip config delete (protocol/lip-config.md); workspace is --workspace.
+  /// lip config delete (prot/lip-config.1.scd); workspace is --workspace.
   public async Task ConfigDelete(string key, bool workspace = false) {
     await _configService.Delete(key, workspace);
   }
@@ -189,7 +189,7 @@ public sealed class LipClient {
     await _configService.Set(key, value, workspace);
   }
 
-  /// Writes a lip.toml with one entry for the server on win-x64 (protocol/lip-pkg.md,
+  /// Writes a lip.toml with one entry for the server on win-x64 (prot/lip-pkg.1.scd,
   /// "lip pkg init"), asking
   /// the user for its package id. Fails when lip.toml exists, or when the user cannot be asked.
   public async Task Init() {
@@ -246,7 +246,7 @@ public sealed class LipClient {
     }
   }
 
-  /// lip install (protocol/lip-install.md). acceptEula: --accept-eula, for an install carried out
+  /// lip install (prot/lip-install.1.scd). acceptEula: --accept-eula, for an install carried out
   /// as a setup; confirmed: the user confirmed the plan that its dry run showed (the interface).
   /// session: the session of the command (OperationSession), if it has one.
   /// acceptRosettaLicense: --accept-rosetta-license. Returns what the install changed, or, as a
@@ -268,7 +268,7 @@ public sealed class LipClient {
             await NoHooks(noHooks), assumeYes));
   }
 
-  /// lip setup (protocol/lip-setup.md). acceptEula: --accept-eula; confirmed: the user confirmed
+  /// lip setup (prot/lip-setup.1.scd). acceptEula: --accept-eula; confirmed: the user confirmed
   /// the plan that its dry run showed (the interface). session: the session of the command, if
   /// it has one. acceptRosettaLicense: --accept-rosetta-license. Returns what the setup changed,
   /// or, as a dry run, would change.
@@ -289,12 +289,12 @@ public sealed class LipClient {
             await NoHooks(noHooks), assumeYes));
   }
 
-  /// The versions of the game that the interface offers for a server setup (protocol/lip-tui.md,
+  /// The versions of the game that the interface offers for a server setup (prot/lip-tui.1.scd,
   /// "Server setup"). With a session, the builds list is read once in it.
   public async Task<IReadOnlyList<GameVersion>> GameVersions(OperationSession? session = null) =>
       await (await GetMcmodService(dryRun: true, session)).GameVersions();
 
-  /// The versions of LeviLamina that fit a game version (protocol/lip-tui.md, "Server setup"):
+  /// The versions of LeviLamina that fit a game version (prot/lip-tui.1.scd, "Server setup"):
   /// the versions of LeviLamina for it that the file of LeviLamina in the catalogue tells,
   /// those that are not prereleases first, each from the newest. Throws
   /// Catalog.CatalogUnavailableException when that file cannot be read.
@@ -306,36 +306,36 @@ public sealed class LipClient {
           game, cancellationToken);
 
   /// The versions of a package id: of the version tags of its repository, or of the server
-  /// (protocol/lip-package.md, "Resolution"), read as a dry run reads them.
+  /// (prot/lip-package.7.scd, "Resolution"), read as a dry run reads them.
   public async Task<IReadOnlyList<Semver.SemVersion>> PackageVersions(string id) =>
       await (await GetMcmodService(dryRun: true)).PackageVersions(id);
 
   /// The value of github_proxy: a URI, "" (GitHub is reached directly), or null when it is not
-  /// configured (protocol/config.toml.md, "User configuration"), read without writing a file.
+  /// configured (prot/config.toml.5.scd, "User configuration"), read without writing a file.
   public async Task<string?> GithubProxy() => await _configService.GetGithubProxy(dryRun: true);
 
-  /// The GitHub proxy that the commands use (protocol/config.toml.md, "User configuration" and
+  /// The GitHub proxy that the commands use (prot/config.toml.5.scd, "User configuration" and
   /// "Region"): github_proxy, or the automatic proxy when it is not configured; null or "" when
   /// GitHub is reached directly. Reading it migrates liprc.json as a command that is not a dry
-  /// run does (protocol/lip-compatibility.md, "liprc.json").
+  /// run does (prot/lip-compatibility.7.scd, "liprc.json").
   public async Task<string?> EffectiveGithubProxy() =>
       await _configService.GetEffectiveGithubProxy();
 
   /// Whether an operation runs no hook command: with --no-hooks, or when run_hooks is false
-  /// (protocol/lip-workspace.md, "Confirming hook commands").
+  /// (prot/lip-workspace.7.scd, "Confirming hook commands").
   private async Task<bool> NoHooks(bool noHooks) =>
       noHooks || !await _configService.GetRunHooks(dryRun: true);
 
   /// The automatic proxy when the user is in mainland China, or null: the proxy that lip uses
-  /// when github_proxy is not configured (protocol/config.toml.md, "Region").
+  /// when github_proxy is not configured (prot/config.toml.5.scd, "Region").
   public string? AutomaticGithubProxy() => _configService.AutomaticGithubProxy();
 
   /// The value of language: en, zh-Hans or zh-Hant, or null when it has no value
-  /// (protocol/config.toml.md, "User configuration"), read without writing a file.
+  /// (prot/config.toml.5.scd, "User configuration"), read without writing a file.
   public async Task<string?> Language() => await _configService.GetLanguage(dryRun: true);
 
   /// Installed packages as "identity@version": explicitly installed ones and dependency packages,
-  /// in installation order (protocol/lip-list.md).
+  /// in installation order (prot/lip-list.1.scd).
   public async Task<(IEnumerable<string> ExplicitInstalled, IEnumerable<string> ImplicitInstalled)> List() {
     IReadOnlyList<InstalledPackage> packages = await (await GetMcmodService()).List();
 
@@ -344,11 +344,11 @@ public sealed class LipClient {
         packages.Where(p => !p.Explicit).Select(p => $"{p.Identity}@{p.Version}").Distinct());
   }
 
-  /// The installed packages, in installation order (protocol/lip-list.md).
+  /// The installed packages, in installation order (prot/lip-list.1.scd).
   public async Task<IReadOnlyList<InstalledPackage>> ListPackages() =>
       await (await GetMcmodService()).List();
 
-  /// The installed mods and their configuration files (protocol/lip-tui.md, "Configuration").
+  /// The installed mods and their configuration files (prot/lip-tui.1.scd, "Configuration").
   public async Task<IReadOnlyList<ModConfig>> ListModConfigs() {
     string root = _workspaceRoot();
     LockFile? lockFile = await new LockStore(_fileSystem).Load(root);
@@ -356,7 +356,7 @@ public sealed class LipClient {
   }
 
   /// The text of a configuration file of the workspace, at a '/'-separated path relative to it,
-  /// or null when it does not exist (protocol/lip-tui.md, "Configuration").
+  /// or null when it does not exist (prot/lip-tui.1.scd, "Configuration").
   public async Task<string?> ReadConfigFile(string path) {
     string full = ConfigFilePath(path);
     if (!_fileSystem.File.Exists(full)) {
@@ -375,7 +375,7 @@ public sealed class LipClient {
           url.WithTimeout(TimeSpan.FromSeconds(15)).GetBytesAsync(cancellationToken: cancellationToken);
 
   /// The schema of a configuration file of a mod, at a '/'-separated path relative to the
-  /// workspace, whose text and value are given; null when it has none (protocol/lip-tui.md,
+  /// workspace, whose text and value are given; null when it has none (prot/lip-tui.1.scd,
   /// "Schemas"). Throws ConfigSchemaException.
   public Task<ConfigSchema?> LoadConfigSchema(string path, string text, JsonNode value) {
     string[] segments = path.Split('/');
@@ -384,7 +384,7 @@ public sealed class LipClient {
         _fileSystem, ConfigFilePath(path), modDirectory, text, value, GetSchema, _cacheService);
   }
 
-  /// Writes a configuration file of the workspace atomically (protocol/README.md, "Files").
+  /// Writes a configuration file of the workspace atomically (prot/lip-protocol.7.scd, "Files").
   public async Task WriteConfigFile(string path, string text) {
     string full = ConfigFilePath(path);
     string temporary = full + ".tmp";
@@ -413,7 +413,7 @@ public sealed class LipClient {
     return _fileSystem.Path.Join(_workspaceRoot(), path);
   }
 
-  /// What lip pkg export would share of the workspace with the options (protocol/lip-pkg.md,
+  /// What lip pkg export would share of the workspace with the options (prot/lip-pkg.1.scd,
   /// "lip pkg export"), without writing anything or telling the user. Throws as ExportModpack
   /// does when the workspace cannot be exported or an option is not valid.
   public async Task<ModpackPlan> PlanModpack(ModpackOptions options) {
@@ -422,7 +422,7 @@ public sealed class LipClient {
     return ModpackExport.Plan(_fileSystem, root, lockFile, options);
   }
 
-  /// lip pkg export (protocol/lip-pkg.md, "lip pkg export"): writes messages naming what the
+  /// lip pkg export (prot/lip-pkg.1.scd, "lip pkg export"): writes messages naming what the
   /// modpack archive of the workspace shares, and, unless dryRun, writes the archive to file, a
   /// path relative to the workspace, or by default its default name there. Returns the absolute
   /// path of the archive.
@@ -464,7 +464,7 @@ public sealed class LipClient {
   }
 
   /// Migrates the tooth.json of format 1, 2 or 3 in the current directory to a lip.toml
-  /// (RepositoryMigrator, protocol/lip-compatibility.md, "lip pkg migrate"), asking the user for
+  /// (RepositoryMigrator, prot/lip-compatibility.7.scd, "lip pkg migrate"), asking the user for
   /// missing values. Everything dropped or converted with another meaning is reported as a warning.
   public async Task Migrate() {
     IReadOnlyList<string> notes = await RepositoryMigrator.Migrate(
@@ -475,7 +475,7 @@ public sealed class LipClient {
     }
   }
 
-  /// Runs the server of the workspace (protocol/lip-run.md) for the current invocation
+  /// Runs the server of the workspace (prot/lip-run.1.scd) for the current invocation
   /// (Invocation) and returns its exit code. The server reads what lip reads from input; it is
   /// asked to stop when the invocation receives SIGINT, SIGTERM or SIGHUP, or on Windows a console
   /// control signal, none of which then ends lip, or when it is abandoned. inputIsConsole: input is
@@ -492,7 +492,7 @@ public sealed class LipClient {
   }
 
   /// Runs the server as Run does, started by starter and asked to stop through listen: for the
-  /// interface (protocol/lip-tui.md, "Server"), which reads the output of the server itself.
+  /// interface (prot/lip-tui.1.scd, "Server"), which reads the output of the server itself.
   public async Task<int> Run(
       Stream input,
       StopListener listen,
@@ -504,7 +504,7 @@ public sealed class LipClient {
 
   /// Installs what the programs of the workspace in the current directory need of the system,
   /// when it is not installed: the Wine of lip off Windows, and the Visual C++ runtime
-  /// (protocol/lip-workspace.md, "System dependencies"). Operations and lip run do so by
+  /// (prot/lip-workspace.7.scd, "System dependencies"). Operations and lip run do so by
   /// themselves when they need it; this does it ahead of them, e.g. while setting up.
   /// acceptRosettaLicense: --accept-rosetta-license.
   public async Task PrepareSystem(
@@ -512,7 +512,7 @@ public sealed class LipClient {
     await (await GetMcmodService()).PrepareSystem(acceptRosettaLicense, cancellationToken);
   }
 
-  /// lip uninstall (protocol/lip-uninstall.md). session: the session of the command, if it
+  /// lip uninstall (prot/lip-uninstall.1.scd). session: the session of the command, if it
   /// has one. acceptRosettaLicense: --accept-rosetta-license. Returns what the uninstall
   /// changed, or, as a dry run, would change.
   public async Task<OperationResult> Uninstall(

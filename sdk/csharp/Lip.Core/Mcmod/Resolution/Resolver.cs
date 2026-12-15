@@ -34,8 +34,8 @@ public interface ISpeculativeResolver {
   public void Prefetch(Ref source, IVersionConstraint? range, LipEnvironment environment);
 }
 
-/// Resolve(source, range, environment) (protocol/lip-package.md, "Resolution"), reading an archive
-/// without a package file as protocol/lip-compatibility.md, "tooth.json" does.
+/// Resolve(source, range, environment) (prot/lip-package.7.scd, "Resolution"), reading an archive
+/// without a package file as prot/lip-compatibility.7.scd, "tooth.json" does.
 ///
 /// One instance caches archives, version lists and package files by archive key, so a source
 /// reached on several paths (or resolved again by the graph solver) is fetched and read once.
@@ -86,11 +86,11 @@ public class Resolver(
   /// this resolver opened: a local path may hold something else the next time.
   private readonly ResolverCache _local = new();
 
-  /// The builds list of the server (protocol/lip-package.md, "The server"), downloaded once.
+  /// The builds list of the server (prot/lip-package.7.scd, "The server"), downloaded once.
   private readonly Func<Task<string>> _downloadServerBuilds =
       downloadServerBuilds ?? BedrockServer.Download;
 
-  /// Reads a URL of the CurseForge API (protocol/lip-package.md, "CurseForge").
+  /// Reads a URL of the CurseForge API (prot/lip-package.7.scd, "CurseForge").
   private readonly Func<string, Task<string>> _readCurseForge = readCurseForge ?? CurseForge.Get;
 
   /// The commits that version refs are pinned to (PinCommit).
@@ -107,7 +107,7 @@ public class Resolver(
   private readonly SemaphoreSlim _prefetchSlots = new(MaxPrefetches);
 
   /// Makes a version ref resolve to the commit a workspace recorded for it, as updating it gives
-  /// the same commit even when its tag has moved since (protocol/lip-workspace.md, "Operations",
+  /// the same commit even when its tag has moved since (prot/lip-workspace.7.scd, "Operations",
   /// "Updating").
   public void PinCommit(Ref reference, string commit) {
     if (reference is { Kind: RefKind.Spec, GitRef: { Kind: GitRefKind.Version } gitRef }) {
@@ -284,14 +284,14 @@ public class Resolver(
       yield break;
     }
 
-    // protocol/lip-package.md, "The client game": a launcher defines its packages, lip none.
+    // prot/lip-package.7.scd, "The client game": a launcher defines its packages, lip none.
     if (GameDependency.IsClientGame(source)) {
       walk.Report(source.ToString(), "it is the client of Minecraft, which a launcher such as"
           + " LeviLauncher sets up; lip installs no package of it");
       yield break;
     }
 
-    // protocol/lip-package.md, "Content packages": taken only from what is installed, which an
+    // prot/lip-package.7.scd, "Content packages": taken only from what is installed, which an
     // operation answers (McmodService); never read from an archive or the network.
     if (InternalPackages.IsContent(source)) {
       walk.Report(source.ToString(), $"it is the content package {InternalPackages.Display(source.Target)},"
@@ -425,7 +425,7 @@ public class Resolver(
   public Task<BedrockServer> Server() => Cached(
       _remote.Server, "", async () => BedrockServer.Parse(await _downloadServerBuilds()));
 
-  /// The candidates of the server (protocol/lip-package.md, "The server"): the packages lip
+  /// The candidates of the server (prot/lip-package.7.scd, "The server"): the packages lip
   /// defines for the versions of the builds list, from highest to lowest.
   private async IAsyncEnumerable<Candidate> ResolveServer(Walk walk) {
     Ref source = walk.Source;
@@ -488,7 +488,7 @@ public class Resolver(
       _remote.CurseForgeProjects, CurseForge.ProjectId(location),
       () => CurseForge.Load(location, _readCurseForge));
 
-  /// The candidates of a source of CurseForge (protocol/lip-package.md, "CurseForge"): the
+  /// The candidates of a source of CurseForge (prot/lip-package.7.scd, "CurseForge"): the
   /// packages lip defines for the installable files of the project, from highest to lowest.
   private async IAsyncEnumerable<Candidate> ResolveCurseForge(Walk walk) {
     Ref source = walk.Source;
@@ -549,7 +549,7 @@ public class Resolver(
     }
   }
 
-  /// Step 1 for a remote repository with a ref (protocol/lip-package.md, "Remote repositories"):
+  /// Step 1 for a remote repository with a ref (prot/lip-package.7.scd, "Remote repositories"):
   /// the single archive of the commit the ref selects. Only a version tag gives it a tag version.
   private async Task<Candidate?> ResolvePinned(Walk walk, GitRef gitRef) {
     Ref source = walk.Source;
@@ -611,7 +611,7 @@ public class Resolver(
       return null;
     }
 
-    // protocol/lip-package.md, "Remote repositories": the git archive of a remote repository is a
+    // prot/lip-package.7.scd, "Remote repositories": the git archive of a remote repository is a
     // package of its own package id, whose version is the tag version, if any.
     string fileName = document.IsLegacy ? Compat.ToothCompat.ToothFileName : PackageFormat.FileName;
     if (source.Kind == RefKind.Spec && !PackageNames.AreEqual(document.Id, source.Target)) {
@@ -630,7 +630,7 @@ public class Resolver(
         return null;
       }
 
-      // protocol/lip-compatibility.md, "tooth.json": the version of a package read from a
+      // prot/lip-compatibility.7.scd, "tooth.json": the version of a package read from a
       // tooth.json is its tag version.
       if (!walk.Speculative
           && SemVersion.PrecedenceComparer.Compare(version, tagVersion) != 0
@@ -663,7 +663,7 @@ public class Resolver(
       return null;
     }
 
-    // protocol/lip-package.md, "Resolution": a modpack file names only modpacks with a game
+    // prot/lip-package.7.scd, "Resolution": a modpack file names only modpacks with a game
     // dependency.
     if (GameDependency.IsModpackFile(source) && !GameDependency.IsModpackWithGame(entry)) {
       walk.Report(archive.Key, entry.Modpack
@@ -691,7 +691,7 @@ public class Resolver(
     string variantName = variant == "" ? "the default variant" : $"the variant \"{variant}\"";
     string wanted = $"no entry of {variantName} for the side"
         + $" {environment.Side.ToSpecString()} and the platform {environment.Platform}";
-    // protocol/lip-compatibility.md, "tooth.json": a tooth.json's client build is not read for
+    // prot/lip-compatibility.7.scd, "tooth.json": a tooth.json's client build is not read for
     // the server.
     if (fileName == Compat.ToothCompat.ToothFileName && environment.Side == McmodSide.Server
         && Compat.ToothCompat.ClientBuildBase(variant) is string serverVariant) {
@@ -713,7 +713,7 @@ public class Resolver(
     string available = string.Join(", ", entries.Select(
         e => $"({e.Side.ToSpecString()}, {e.Platform})"));
     // An entry for another platform of the same side: the package does not support the
-    // platform lip installs for, the only one (protocol/lip.md, "Environment").
+    // platform lip installs for, the only one (prot/lip.1.scd, "Environment").
     string platformNote = entries.Any(e => e.Side == environment.Side)
         ? $"; it does not support the platform {environment.Platform}, the only platform lip"
           + " installs packages for"

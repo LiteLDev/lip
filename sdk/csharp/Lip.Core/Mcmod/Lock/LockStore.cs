@@ -11,8 +11,8 @@ namespace Lip.Core.Mcmod.Lock;
 public class LockFormatException(string message, Exception? inner = null)
     : FormatException(message, inner);
 
-/// Reads and writes the state file (protocol/state.json.md, state.schema.json), called the
-/// lock in the code. It is a JSON file (protocol/README.md), read and written through JsonFile.
+/// Reads and writes the state file (prot/state.json.5.scd, state.schema.json), called the
+/// lock in the code. It is a JSON file (prot/lip-protocol.7.scd), read and written through JsonFile.
 ///
 /// The state file lives inside the workspace, in &lt;root&gt;/.lip/state.json, so that it
 /// follows the workspace when the workspace is moved, renamed or copied. Next to it in .lip are
@@ -120,14 +120,14 @@ public partial class LockStore(IFileSystem fs) {
     LockFile lockFile = Parse(bytes, path);
     RunTrace.Write("workspace", $"Read the state file {path}: side {lockFile.Side},"
         + $" platform {lockFile.Platform}, {lockFile.Packages.Count} packages");
-    // protocol/lip-compatibility.md, "Workspaces of linux-x64".
+    // prot/lip-compatibility.7.scd, "Workspaces of linux-x64".
     return lockFile.Platform == LinuxWorkspace.Platform
         ? LinuxWorkspace.Read(lockFile, path)
         : lockFile;
   }
 
   /// Whether writing the lock would change the state file: whether there is none, or it holds
-  /// another value (protocol/state.json.md) than the lock, as it is in the file: that of
+  /// another value (prot/state.json.5.scd) than the lock, as it is in the file: that of
   /// linux-x64 is another than what Load reads of it.
   public async Task<bool> Differs(string workspaceRoot, LockFile lockFile) {
     string path = LipPath(NormalizeRoot(workspaceRoot), FileName);
@@ -200,7 +200,7 @@ public partial class LockStore(IFileSystem fs) {
   ///
   /// The first state file of a workspace whose state file was derived from its
   /// tooth_lock.json replaces it: tooth_lock.json is deleted once the state file is in place
-  /// (protocol/lip-compatibility.md, "tooth_lock.json").
+  /// (prot/lip-compatibility.7.scd, "tooth_lock.json").
   public void CommitStaged(string workspaceRoot) {
     string root = NormalizeRoot(workspaceRoot);
     string path = LipPath(root, FileName);

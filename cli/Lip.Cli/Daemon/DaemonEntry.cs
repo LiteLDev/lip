@@ -10,7 +10,7 @@ using Spectre.Console;
 
 namespace Lip.Cli.Daemon;
 
-/// The two ends of the daemon in this executable (protocol/lip-daemon.md): lip started with
+/// The two ends of the daemon in this executable (prot/lip-daemon.1.scd): lip started with
 /// --daemon, and lip started with a command that the daemon carries out.
 public static class DaemonEntry {
   /// How long the daemon waits for a connection before it exits.
@@ -44,7 +44,7 @@ public static class DaemonEntry {
   }
 
   /// Carries out the command of a client in the daemon, writing as its consoles would; without
-  /// arguments, on a terminal, the interface (protocol/lip-tui.md), on the terminal of the client.
+  /// arguments, on a terminal, the interface (prot/lip-tui.1.scd), on the terminal of the client.
   public static Task<int> CarryOut(
       string[] arguments, Start start, Invocation invocation, ClientTerminal terminal) =>
       RunsInterface(arguments, start.IsInputRedirected, start.IsOutputRedirected)
@@ -76,20 +76,20 @@ public static class DaemonEntry {
 
   /// Whether lip runs the interface: without an argument, with --uri and a link, or with --open
   /// and a file, when its standard input and its standard output are both terminals
-  /// (protocol/lip.md, OPTIONS).
+  /// (prot/lip.1.scd, OPTIONS).
   public static bool RunsInterface(
       string[] arguments, bool inputRedirected, bool outputRedirected) =>
       (arguments.Length == 0 || IsLink(arguments) || IsOpenFile(arguments))
       && !inputRedirected && !outputRedirected;
 
-  /// Whether the arguments are --uri and a link (protocol/lip-uri.md), with which the shell
+  /// Whether the arguments are --uri and a link (prot/lip-uri.7.scd), with which the shell
   /// starts lip when the user opens a levimc: link.
   public static bool IsLink(string[] arguments) => arguments is [LinkOption, _];
 
   /// The option that gives the link.
   public const string LinkOption = "--uri";
 
-  /// Whether the arguments are --open and a file (protocol/lip-uri.md, "Opening a file"), with
+  /// Whether the arguments are --open and a file (prot/lip-uri.7.scd, "Opening a file"), with
   /// which the shell starts lip when the user opens a .mcmod or .mcmodpack file.
   public static bool IsOpenFile(string[] arguments) => arguments is [OpenOption, _];
 
@@ -115,7 +115,7 @@ public static class DaemonEntry {
     if (!LipUri.TryParse(args[1], out LipUri? link, out string? error)) {
       failure = $"lip cannot open the link '{args[1]}': {error}.";
     } else if (link.IsForClient) {
-      // A link of the client is LeviLauncher's (protocol/lip-uri.md, "Opening a link of the
+      // A link of the client is LeviLauncher's (prot/lip-uri.7.scd, "Opening a link of the
       // client").
       if (LeviLauncher.Find() is string launcher && LeviLauncher.OpenLink(launcher, args[1])) {
         return 0;
@@ -138,7 +138,7 @@ public static class DaemonEntry {
   }
 
   /// lip --open with a file: runs the interface for it, as lip without arguments runs it, with
-  /// the absolute path of the file (protocol/lip-uri.md, "Opening a file"). A file that does
+  /// the absolute path of the file (prot/lip-uri.7.scd, "Opening a file"). A file that does
   /// not exist, or standard streams that are not terminals, are a failure, kept on the screen as
   /// for a link.
   public static async Task<int> RunOpenFile(string[] args) {
@@ -194,7 +194,7 @@ public static class DaemonEntry {
   private static extern uint GetConsoleProcessList(uint[] processList, uint processCount);
 
   /// Has the daemon carry out the interface on the console of this process, and returns the exit
-  /// code; when it cannot, runs the interface in this process (protocol/lip-daemon.md,
+  /// code; when it cannot, runs the interface in this process (prot/lip-daemon.1.scd,
   /// "Fallback").
   /// args are none, --uri and a valid link, or --open and the absolute path of a file.
   public static async Task<int> RunInterfaceClient(string[]? args = null) {
@@ -264,7 +264,7 @@ public static class DaemonEntry {
   }
 
   /// Has the daemon carry out the command of this process, and returns the exit code; when it
-  /// cannot, carries the command out in this process (protocol/lip-daemon.md, "Fallback").
+  /// cannot, carries the command out in this process (prot/lip-daemon.1.scd, "Fallback").
   public static async Task<int> RunClient(string[] args) {
     DaemonClient client = new(
         DaemonEndpoint.ForCurrentUser(), DaemonProcess.Version, DaemonProcess.Executable,
@@ -293,7 +293,7 @@ public static class DaemonEntry {
   }
 
   /// Whether the arguments are those of lip run --managed, which a daemon of another version
-  /// that runs a managed server carries out (protocol/lip-daemon.md, "Carrying out a command").
+  /// that runs a managed server carries out (prot/lip-daemon.1.scd, "Carrying out a command").
   public static bool IsManagedRun(string[] args) =>
       args.Length > 1 && args[0] == "run" && args.Contains("--managed");
 

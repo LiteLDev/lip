@@ -7,8 +7,8 @@ import "context"
 type ConfirmHooksFunc func(ctx context.Context, packages []HookConfirmation) (bool, error)
 
 // HookPolicy is how one package operation treats hook commands, as the
-// options --no-hooks and --yes of lip do (protocol/lip-install.md and
-// protocol/lip-workspace.md, "Confirming hook commands").
+// options --no-hooks and --yes of lip do (prot/lip-install.1.scd and
+// prot/lip-workspace.7.scd, "Confirming hook commands").
 type HookPolicy struct {
 	// NoHooks runs no hook command (--no-hooks), whatever run_hooks says.
 	NoHooks bool
@@ -38,7 +38,7 @@ func HookPolicyOf(ctx context.Context) HookPolicy {
 
 // SkipHooks reports whether an operation run with ctx runs no hook command
 // (the ignoreScripts argument of Install, Update and Uninstall): run_hooks
-// (protocol/config.toml.md) is false, or the policy of ctx says NoHooks.
+// (prot/config.toml.5.scd) is false, or the policy of ctx says NoHooks.
 // runHooks is the value of run_hooks, true by default.
 func SkipHooks(ctx context.Context, runHooks bool) bool {
 	return HookPolicyOf(ctx).NoHooks || !runHooks

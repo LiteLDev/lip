@@ -9,7 +9,7 @@ import (
 
 // RenderDocument renders every string of a package file document (the value
 // model of package doc) as a Scriban template, as the protocol requires
-// (protocol/lip.toml.md): object keys are not rendered, the variables are
+// (prot/lip.toml.5.scd): object keys are not rendered, the variables are
 // the top-level members as written, so a template in a member is never
 // rendered before another template reads it. The input is not modified.
 //

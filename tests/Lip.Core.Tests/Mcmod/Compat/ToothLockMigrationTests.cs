@@ -5,7 +5,7 @@ using Lip.Core.Mcmod.Compat;
 
 namespace Lip.Core.Tests.Mcmod.Compat;
 
-/// The tooth_lock.json of lip v0.x (protocol/lip-compatibility.md, "tooth_lock.json"), through the
+/// The tooth_lock.json of lip v0.x (prot/lip-compatibility.7.scd, "tooth_lock.json"), through the
 /// whole pipeline of WorkspaceHarness.
 public class ToothLockMigrationTests {
   private const string Lib = "example.com/lib";

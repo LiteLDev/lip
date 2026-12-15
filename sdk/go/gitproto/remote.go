@@ -63,12 +63,14 @@ const (
 type RemoteClient struct {
 	// HTTP is the client to use; nil means defaultHTTPClient.
 	HTTP *http.Client
-	// GithubProxy is the github_proxy setting (protocol/config.toml.md),
+	// GithubProxy is the github_proxy setting (prot/config.toml.5.scd),
 	// e.g. "https://gh-proxy.org/https://github.com"; "" means none.
 	GithubProxy string
 	// TempDir is where fetched packs are written while they are read, as
-	// <guid>.tmp files deleted on close (the package engine passes its cache directory); ""
-	// means os.TempDir().
+	// <guid>.tmp files deleted on close (the package engine passes its cache
+	// directory). It must be set: with "", fetching a pack fails with
+	// ErrNoTempDir (the system temporary directory is never used,
+	// prot/lip-userspace.7.scd).
 	TempDir string
 	// Objects keeps the immutable objects read; nil means a cache of the
 	// client's own.
@@ -1014,11 +1016,15 @@ var createPackTemp = func(dir string) (f *os.File, removeOnClose bool, err error
 	return f, false, err
 }
 
-func (c *RemoteClient) tempDir() string {
-	if c.TempDir != "" {
-		return c.TempDir
+// ErrNoTempDir is the failure of fetching a pack with a RemoteClient whose
+// TempDir is "".
+var ErrNoTempDir = errors.New("gitproto: RemoteClient.TempDir is not set: no directory for fetched packs")
+
+func (c *RemoteClient) tempDir() (string, error) {
+	if c.TempDir == "" {
+		return "", ErrNoTempDir
 	}
-	return os.TempDir()
+	return c.TempDir, nil
 }
 
 // fetchPack runs the fetch command (no-progress, ofs-delta, [deepen 1],
@@ -1043,7 +1049,11 @@ func (c *RemoteClient) fetchPack(ctx context.Context, url string, remote remoteI
 	}
 	w.WriteLine("done").WriteFlush()
 
-	f, remove, err := createPackTemp(c.tempDir())
+	dir, err := c.tempDir()
+	if err != nil {
+		return nil, err
+	}
+	f, remove, err := createPackTemp(dir)
 	if err != nil {
 		return nil, err
 	}

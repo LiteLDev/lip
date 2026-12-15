@@ -56,7 +56,7 @@ func TestInstallVariantWithoutTheVersion(t *testing.T) {
 }
 
 // "client_" followed by any text is a legacy client variant, "client_"
-// alone is not (protocol/lip-catalog.md, "Legacy client variants").
+// alone is not (prot/lip-catalog.7.scd, "Legacy client variants").
 func TestLegacyClientBase(t *testing.T) {
 	if base, ok := LegacyClientBase("client_Lua"); !ok || base != "Lua" {
 		t.Fatalf("LegacyClientBase(client_Lua) = %q, %v", base, ok)

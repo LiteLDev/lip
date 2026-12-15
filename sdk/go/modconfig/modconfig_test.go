@@ -174,7 +174,7 @@ func TestReadHTTPSSchemaUsesFetchAndCache(t *testing.T) {
 	if err != nil || res.SchemaError != "" || len(res.Report.Errors["/port"]) == 0 {
 		t.Fatalf("err %v, schema error %q, errors %v", err, res.SchemaError, res.Report)
 	}
-	// The body is the http-<H> entry of the cache (protocol/lip-userspace.md,
+	// The body is the http-<H> entry of the cache (prot/lip-userspace.7.scd,
 	// "Cache"): H is the full SHA-256 of the URL, and nothing else is left.
 	sum := sha256.Sum256([]byte("https://example.test/s.json"))
 	entries, _ := os.ReadDir(src.CacheDir)

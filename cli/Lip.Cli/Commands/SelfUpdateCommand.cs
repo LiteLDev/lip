@@ -8,7 +8,7 @@ using Spectre.Console.Cli;
 
 namespace Lip.Cli.Commands;
 
-/// lip self-update (protocol/lip-self-update.md).
+/// lip self-update (prot/lip-self-update.1.scd).
 public class SelfUpdateCommand(
     LipClient lipClient, IUserInteraction userInteraction, CommandOutput output)
     : AsyncCommand<SelfUpdateCommand.Settings> {
@@ -34,7 +34,7 @@ public class SelfUpdateCommand(
         await _userInteraction.PrintSuccess($"lip {running} is up to date.");
         break;
       case SelfUpdateOutcome.Available:
-        // The result of --check (protocol/lip-self-update.md, OPTIONS).
+        // The result of --check (prot/lip-self-update.1.scd, OPTIONS).
         _output.Out.WriteLine(result.Latest!.ToString());
         await _userInteraction.PrintInfo(
             $"lip {result.Latest} is available; run 'lip self-update' to install it.");

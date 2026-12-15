@@ -1,5 +1,5 @@
 // Package catalog is the client of the levimc.org mod catalogue
-// (protocol/lip-catalog.md) and the decisions a launcher makes with it:
+// (prot/lip-catalog.7.scd) and the decisions a launcher makes with it:
 // version and LeviLamina range matching, catalogue search, mapping installed
 // mods to catalogue packages and planning an install.
 package catalog
@@ -179,7 +179,7 @@ func CompareVersions(a, b string) int {
 
 // InRange reports whether version, a SemVer version (a leading "v" allowed),
 // satisfies the range expr, read as lip reads the range of a dependency
-// (protocol/lip-package.md, "Terms": SemVersionRange.Parse of Semver for
+// (prot/lip-package.7.scd, "Terms": SemVersionRange.Parse of Semver for
 // .NET with its default options). A version or a range that does not parse
 // satisfies nothing.
 func InRange(version, expr string) bool {
@@ -225,7 +225,7 @@ func GameCompatible(game string, ranges []string) bool {
 
 // GameSatisfiesAll reports whether the game version of an instance
 // satisfies every one of ranges (GameCompatible of each), as setting up an
-// instance requires (protocol/lip-catalog.md, "Setting up an instance").
+// instance requires (prot/lip-catalog.7.scd, "Setting up an instance").
 func GameSatisfiesAll(game string, ranges []string) bool {
 	if strings.TrimSpace(game) == "" {
 		return false
@@ -264,7 +264,7 @@ func SupportedGameVersions(ranges []string, db LoaderDB) []string {
 	return out
 }
 
-// LoaderDB is the loader list (protocol/lip-catalog.md, "Compatibility of
+// LoaderDB is the loader list (prot/lip-catalog.7.scd, "Compatibility of
 // the client"): it maps a game of an instance ("1.21.50.07") to the
 // LeviLamina versions for it. LoaderDBFromDetail reads it from LeviLamina's
 // file of the catalogue (Client.FetchLoaderDB, Source.LoaderDB).
@@ -297,7 +297,7 @@ func LoaderDBFromDetail(d *Detail) LoaderDB {
 	return out
 }
 
-// IsGame reports whether s is a game of an instance (protocol/lip-catalog.md,
+// IsGame reports whether s is a game of an instance (prot/lip-catalog.7.scd,
 // "Compatibility of the client"): three or four decimal numbers separated by
 // ".", optionally after "v" or "V", as given (white space is not trimmed).
 func IsGame(s string) bool {
@@ -306,7 +306,7 @@ func IsGame(s string) bool {
 }
 
 // GamesEqual reports whether two games of an instance are equal
-// (protocol/lip-catalog.md, "Compatibility of the client"): as many numbers,
+// (prot/lip-catalog.7.scd, "Compatibility of the client"): as many numbers,
 // each equal as a number, a leading "v" or "V" left out. "1.21.132.1" equals
 // "1.21.132.01" and not "1.21.132". A string that is not a game equals
 // nothing.
@@ -330,7 +330,7 @@ func GamesEqual(a, b string) bool {
 }
 
 // Versions returns the LeviLamina versions the loader list has for a game
-// of an instance (protocol/lip-catalog.md, "Compatibility of the client"):
+// of an instance (prot/lip-catalog.7.scd, "Compatibility of the client"):
 // those of the games equal to it (GamesEqual), each once, in the list's
 // order; nil when there are none or gameVersion is not a game (white space
 // included: " 1.21.50.07" is not a game).

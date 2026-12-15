@@ -13,13 +13,13 @@ public interface IStartedProgram : IDisposable {
   /// Completes with the exit code of the program when it exits.
   Task<int> WaitForExit();
 
-  /// Ends the program at once (protocol/lip-run.md, "Stopping"): on Windows with
+  /// Ends the program at once (prot/lip-run.1.scd, "Stopping"): on Windows with
   /// TerminateProcess, elsewhere with SIGKILL to the process that lip started. Does nothing when
   /// it has exited.
   void Kill();
 }
 
-/// Starts programs for lip run (protocol/lip-run.md).
+/// Starts programs for lip run (prot/lip-run.1.scd).
 public interface IProgramStarter {
   /// Starts the program, or throws when it cannot be started.
   IStartedProgram Start(ProgramStartInfo start);
@@ -82,8 +82,8 @@ public sealed class ProcessProgramStarter : IProgramStarter {
 
 /// Starts a process whose standard output and standard error lip reads: every chunk read from its
 /// standard output goes to output, and from its standard error to error, one at a time. For the
-/// interface (protocol/lip-tui.md, "Server"), both go to one output; for the daemon
-/// (protocol/lip-daemon.md, "Carrying out a command"), to those of the client. On Windows the
+/// interface (prot/lip-tui.1.scd, "Server"), both go to one output; for the daemon
+/// (prot/lip-daemon.1.scd, "Carrying out a command"), to those of the client. On Windows the
 /// process gets a console of its own, without a window, so that nothing it does to its console
 /// reaches the terminal of lip.
 public sealed class PipedProgramStarter(Action<byte[]> output, Action<byte[]> error)
@@ -185,11 +185,11 @@ public sealed class PipedProgramStarter(Action<byte[]> output, Action<byte[]> er
   }
 }
 
-/// Listens for lip being asked to stop (protocol/lip-run.md, "Stopping"): calls stop each time,
+/// Listens for lip being asked to stop (prot/lip-run.1.scd, "Stopping"): calls stop each time,
 /// until the returned registration is disposed.
 public delegate IDisposable StopListener(Action stop);
 
-/// Runs the servers of one lip run (protocol/lip-run.md, "Standard streams" and "Stopping"):
+/// Runs the servers of one lip run (prot/lip-run.1.scd, "Standard streams" and "Stopping"):
 /// one at a time, more than one when the server is restarted ("Restarting"). The bytes read from
 /// input are forwarded to the standard input of the server that runs, in order, and those read
 /// while none runs to the next one; input ending does not end the standard input of a server. The
@@ -199,7 +199,7 @@ public delegate IDisposable StopListener(Action stop);
 /// none ends lip meanwhile.
 public sealed class ServerSession : IDisposable {
   /// How long the server that read the line "stop" has to exit before lip, asked to stop again,
-  /// ends it (protocol/lip-run.md, "Stopping").
+  /// ends it (prot/lip-run.1.scd, "Stopping").
   public static readonly TimeSpan ForceDelay = TimeSpan.FromSeconds(10);
 
   /// The line the server reads when lip is first asked to stop.
@@ -347,7 +347,7 @@ public sealed class ServerSession : IDisposable {
   }
 
   /// Asked to stop once more: ends the server that runs when it read the line "stop" ForceDelay
-  /// ago or more, and otherwise says that it waits for it (protocol/lip-run.md, "Stopping").
+  /// ago or more, and otherwise says that it waits for it (prot/lip-run.1.scd, "Stopping").
   private void StopAgain() {
     IStartedProgram server;
     bool end;

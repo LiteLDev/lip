@@ -5,7 +5,7 @@ namespace Lip.Cli;
 
 /// What a standard stream of lip is, as Spectre.Console finds it: whether it is a terminal, what
 /// that terminal can show, and its size. The daemon writes for a client as its consoles would
-/// (protocol/lip-daemon.md, "Carrying out a command").
+/// (prot/lip-daemon.1.scd, "Carrying out a command").
 public sealed record ConsoleProfile(
     bool IsTerminal,
     bool Ansi,

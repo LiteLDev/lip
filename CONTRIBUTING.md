@@ -8,7 +8,7 @@ or an idea before a large change, so that we can agree on it first. `lip` follow
 
 | Directory | What it holds | License |
 |---|---|---|
-| `protocol/` | The lip protocol | LGPL-3.0-only |
+| `prot/` | The lip protocol | LGPL-3.0-only |
 | `conformance/` | Fixtures of the protocol, shared by every implementation | LGPL-3.0-only |
 | `sdk/csharp/` | The C# SDK, the NuGet package `Lip.Sdk` | LGPL-3.0-only |
 | `sdk/go/` | The Go SDK, the module `github.com/LiteLDev/lip/sdk/go` | LGPL-3.0-only |
@@ -20,14 +20,20 @@ See [License](README.md#license) in the README.
 
 ## The protocol
 
-`protocol/` describes what `lip` and the SDKs do as seen from outside: the commands of `lip`, its files, what it reads
-and writes on the disk and on the network. It is the single source of truth. A change of behavior changes `protocol/`
+`prot/` describes what `lip` and the SDKs do as seen from outside: the commands of `lip`, its files, what it reads
+and writes on the disk and on the network. It is the single source of truth. A change of behavior changes `prot/`
 first, and the code and the documentation follow it; where they disagree with it, they are wrong.
 
 `conformance/` holds cases of the protocol that the CLI and all three SDKs must pass
 ([conformance/README.md](conformance/README.md)). A change of the behavior of an SDK changes all three SDKs, and the
-fixtures it concerns, in the same pull request. How each SDK is called is not part of the protocol: its
-`sdk/*/README.md` defines it.
+fixtures it concerns, in the same pull request. How each SDK is called is part of the protocol: `prot/sdk/` declares
+the API of each SDK, and its `sdk/*/README.md` introduces it.
+
+The pages of `prot/` are manual pages in [scdoc(5)](https://git.sr.ht/~sircmpwn/scdoc) (`prot/<name>.<section>.scd`;
+`scdoc < prot/lip.1.scd > lip.1` builds one), and `prot/effects.yaml` lists every file, network endpoint,
+environment variable and program that `lip` and the SDKs may touch ([lip-protocol(7)](prot/lip-protocol.7.scd)).
+Work in this repository follows [Protocol Coding](https://github.com/futrime/prot-coding)
+(`.claude/skills/prot-coding/SKILL.md`).
 
 ## Building and testing
 
@@ -128,7 +134,7 @@ release of `lip`, not `main`: a change reaches it after a release has the change
 from that release. The pictures of the interface are still made here, by the tests, and committed there (`content/lip/public/screenshots/`): see
 [tests/Lip.Cli.Tests/Tui/Screenshots/README.md](tests/Lip.Cli.Tests/Tui/Screenshots/README.md).
 
-`install.sh`, the script that installs `lip` on Linux and macOS ([install.sh(1)](protocol/install.sh.md)), is
+`install.sh`, the script that installs `lip` on Linux and macOS ([install.sh(1)](prot/install.sh.1.scd)), is
 written here and served from the website as `https://levimc.org/lip/install.sh`. When you change it, copy it to
 `content/lip/public/install.sh` there too, so that the website serves the same script.
 

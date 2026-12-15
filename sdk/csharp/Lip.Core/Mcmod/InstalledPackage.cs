@@ -1,7 +1,7 @@
 namespace Lip.Core.Mcmod;
 
 /// One package of the state file, as listed to the user. Variant, Source and Commit are what
-/// the state file records of it (protocol/state.json.md): the variant of its source, its
+/// the state file records of it (prot/state.json.5.scd): the variant of its source, its
 /// source with a local path as a file: URI, and, for a remote repository, the commit its
 /// archive was at.
 public record InstalledPackage(string Identity, string Version, bool Explicit) {
@@ -19,26 +19,26 @@ public record InstalledPackage(string Identity, string Version, bool Explicit) {
 
   public string? Commit { get; init; }
 
-  /// The identity as it is shown (protocol/lip.md, "Output"): without levimc.internal/.
+  /// The identity as it is shown (prot/lip.1.scd, "Output"): without levimc.internal/.
   public string DisplayName => InternalPackages.Display(Identity);
 
   /// The sources of the dependencies of the entry of its package file for the environment of
-  /// the workspace (protocol/lip-package.md, "Resolution"); none when that cannot be read.
+  /// the workspace (prot/lip-package.7.scd, "Resolution"); none when that cannot be read.
   public IReadOnlyList<Ref> Needs { get; init; } = [];
 
   /// The recorded source, or null when what the state file records is no source.
   public Ref? Origin { get; private init; }
 
-  /// Whether the package is the game (protocol/lip-setup.md, "Terms").
+  /// Whether the package is the game (prot/lip-setup.1.scd, "Terms").
   public bool IsGame => BedrockServer.IsRepository(Location);
 
   /// Whether the package is the loader.
   public bool IsLoader => GameSetup.IsLoaderRepository(Location);
 
-  /// The package argument (protocol/lip.md, "Package arguments") with which lip update
+  /// The package argument (prot/lip.1.scd, "Package arguments") with which lip update
   /// updates the package as the interface means it. A remote repository without a ref or at
   /// a version is named without the ref, which moves the package to the highest version tag
-  /// that fits the workspace (protocol/lip-update.md). Any other source is named as it is
+  /// that fits the workspace (prot/lip-update.1.scd). Any other source is named as it is
   /// recorded: a package of a branch, a tag or a commit stays there, a URL is downloaded again
   /// and a local path is read again. The identity when the source cannot be read.
   public string UpdateArgument =>

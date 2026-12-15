@@ -1,9 +1,9 @@
 # lip Conformance Fixtures
 
-Language-agnostic golden fixtures for the lip protocol (`protocol/`). Every implementation of a
-behavior that `protocol/` describes must pass the fixtures of that behavior: the C# SDK and the
+Language-agnostic golden fixtures for the lip protocol (`prot/`). Every implementation of a
+behavior that `prot/` describes must pass the fixtures of that behavior: the C# SDK and the
 `lip` CLI (`sdk/csharp/`, `cli/`), the Go SDK (`sdk/go/`) and the Java SDK (`sdk/java/`). A fixture that
-disagrees with `protocol/` is wrong; fix the fixture, never the protocol to match it.
+disagrees with `prot/` is wrong; fix the fixture, never the protocol to match it.
 
 ## Layout
 
@@ -71,7 +71,7 @@ Every other fixture is written for the behavior it tests; its mods, ids and vers
 exist. The expected values of `catalog/offered.json`, `catalog/installvariant.json`,
 `catalog/loaderlist.json`, `server/packages.json` and `mc/clientversions.json`, and the cases of
 `catalog/compat.json` that read real versions, were computed from the real files by the rules of
-`protocol/`.
+`prot/`.
 
 ## Fixture Formats
 

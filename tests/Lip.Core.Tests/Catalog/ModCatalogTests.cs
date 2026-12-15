@@ -5,7 +5,7 @@ using Semver;
 
 namespace Lip.Core.Tests.Catalog;
 
-/// The catalogue (protocol/lip-tui.md, "Catalogue").
+/// The catalogue (prot/lip-tui.1.scd, "Catalogue").
 public class ModCatalogTests {
   private const string Index = """
       {
@@ -60,7 +60,7 @@ public class ModCatalogTests {
   [InlineData(true, "github.com/LiteLDev/bds")]
   [InlineData(true, "github.com/LiteLDev/bds#linux")]
   public void DeclaresGame_ByADependencyOnTheServerOrTheLoader(bool declares, string dependency) {
-    // protocol/lip-install.md, "Setting up": a package that depends on the server source, or on
+    // prot/lip-install.1.scd, "Setting up": a package that depends on the server source, or on
     // the loader source without a variant, sets up a workspace without a game.
     CatalogMod mod = new(
         "example.com/mod", "Mod", "", "", [], ["server"], ["win-x64"], [],
@@ -111,7 +111,7 @@ public class ModCatalogTests {
   }
 
   /// "kinds" alone tells a modpack, and "games" the versions of the game: "modpack",
-  /// "@modpack" in "deps" and "gameVersions" are not read (protocol/lip-catalog.md, "Members").
+  /// "@modpack" in "deps" and "gameVersions" are not read (prot/lip-catalog.7.scd, "Members").
   [Fact]
   public async Task GetIndex_ReadsNeitherModpackNorGameVersions() {
     ModCatalogClient client = new((_, _) => Task.FromResult("""
@@ -134,7 +134,7 @@ public class ModCatalogTests {
 
   /// The stars and the downloads are non-negative integers, whether or not written with a
   /// fraction or an exponent; a value that is negative, has a fraction or is not a number is
-  /// read as if it were missing (protocol/lip-catalog.md, "Members").
+  /// read as if it were missing (prot/lip-catalog.7.scd, "Members").
   [Theory]
   [InlineData("12", 12L)]
   [InlineData("0", 0L)]
@@ -229,7 +229,7 @@ public class ModCatalogTests {
   // The catalogue folds the legacy client variants itself: the variants are read as the file
   // has them. A variant "client" or "client_<y>" of a version read from a tooth.json is for the
   // client only, and is not offered to lip even with an entry for a server; one of a version
-  // of format 4 is a variant of its own (protocol/lip-catalog.md, "Offered variants").
+  // of format 4 is a variant of its own (prot/lip-catalog.7.scd, "Offered variants").
   [Theory]
   [InlineData(null, new[] { "", "lua" }, "")]
   [InlineData(4, new[] { "", "client", "lua", "client_lua" }, "client")]
@@ -275,7 +275,7 @@ public class ModCatalogTests {
   }
 
   // A version without variants offers "" alone; one whose variants have no entry, as an empty
-  // object or as empty lists of entries, offers none (protocol/lip-catalog.md, "Offered
+  // object or as empty lists of entries, offers none (prot/lip-catalog.7.scd, "Offered
   // variants"), as the Go SDK reads it.
   [Theory]
   [InlineData("", new[] { "" })]
@@ -673,7 +673,7 @@ public class ModCatalogTests {
   }
 
   /// The games that the catalogue derived along every dependency rule on the game, a.b.c or
-  /// a.b.c-patch.d; the dependencies on LeviLamina still count (protocol/lip-tui.md,
+  /// a.b.c-patch.d; the dependencies on LeviLamina still count (prot/lip-tui.1.scd,
   /// "Catalogue").
   [Theory]
   [InlineData("1.26.60", "26.60.7", true)]
@@ -828,7 +828,7 @@ public class ModCatalogTests {
 
   /// The versions of LeviLamina for a game, as the real file of LeviLamina tells them: those
   /// that are not prereleases first, each in the order of the file; the loader for the game is
-  /// the first of them (protocol/lip-catalog.md, "Compatibility of the server").
+  /// the first of them (prot/lip-catalog.7.scd, "Compatibility of the server").
   [Fact]
   public async Task LoaderSupport_OfTheRealFileOfLeviLamina_ListsTheVersionsForAGame() {
     LoaderSupport support = new(await CatalogConformanceTests.ReadFile(

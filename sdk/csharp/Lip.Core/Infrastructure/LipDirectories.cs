@@ -1,6 +1,6 @@
 namespace Lip.Core.Infrastructure;
 
-/// lip's per-user directories (protocol/lip-userspace.md, "Directories"), following the platform
+/// lip's per-user directories (prot/lip-userspace.7.scd, "Directories"), following the platform
 /// conventions: the known folders on Windows, the XDG Base Directory specification elsewhere, with
 /// the environment variables of the current invocation (Invocation).
 public static class LipDirectories {
@@ -18,20 +18,20 @@ public static class LipDirectories {
       ? Path.Join(GetFolder(Environment.SpecialFolder.LocalApplicationData), AppName, "Cache")
       : Path.Join(GetXdgHome("XDG_CACHE_HOME", ".cache"), AppName);
 
-  /// What lip installs to run programs, the Wine of lip among it (protocol/lip-userspace.md,
+  /// What lip installs to run programs, the Wine of lip among it (prot/lip-userspace.7.scd,
   /// "Data directory"): %LOCALAPPDATA%\lip\Data on Windows, $XDG_DATA_HOME/lip (default
   /// ~/.local/share/lip) elsewhere, macOS included.
   public static string Data => OperatingSystem.IsWindows()
       ? Path.Join(GetFolder(Environment.SpecialFolder.LocalApplicationData), AppName, "Data")
       : Path.Join(GetXdgHome("XDG_DATA_HOME", Path.Join(".local", "share")), AppName);
 
-  /// The files of the daemon (protocol/lip-userspace.md): %LOCALAPPDATA%\lip\State on Windows,
+  /// The files of the daemon (prot/lip-userspace.7.scd): %LOCALAPPDATA%\lip\State on Windows,
   /// $XDG_STATE_HOME/lip (default ~/.local/state/lip) elsewhere.
   public static string State => OperatingSystem.IsWindows()
       ? Path.Join(GetFolder(Environment.SpecialFolder.LocalApplicationData), AppName, "State")
       : Path.Join(GetXdgHome("XDG_STATE_HOME", Path.Join(".local", "state")), AppName);
 
-  /// The daemon directory, elsewhere than on Windows (protocol/lip-daemon.md, "Terms"):
+  /// The daemon directory, elsewhere than on Windows (prot/lip-daemon.1.scd, "Terms"):
   /// $XDG_RUNTIME_DIR/lip when XDG_RUNTIME_DIR is an absolute path, otherwise the state directory.
   public static string Daemon =>
       Invocation.Current.GetEnvironmentVariable("XDG_RUNTIME_DIR") is { Length: > 0 } runtime

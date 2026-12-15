@@ -5,10 +5,10 @@ using Lip.Core.Infrastructure;
 namespace Lip.Core.Mcmod.Compat;
 
 /// Migrates the tooth.json of a package repository, of format 1, 2 or 3, to a lip.toml (lip pkg
-/// migrate, protocol/lip-compatibility.md, "lip pkg migrate"), by ToothMigrator.
+/// migrate, prot/lip-compatibility.7.scd, "lip pkg migrate"), by ToothMigrator.
 ///
 /// - When lip.toml exists, or tooth.json is missing or is not one that
-///   protocol/lip-compatibility.md, "tooth.json" reads (PackageDocument.ParseToothJson), it is a
+///   prot/lip-compatibility.7.scd, "tooth.json" reads (PackageDocument.ParseToothJson), it is a
 ///   failure, and nothing is changed.
 /// - Questions are asked through IUserInteraction.Ask before anything is written, and a result
 ///   that is not a valid package file is a failure.
@@ -74,7 +74,7 @@ public static class RepositoryMigrator {
           ex);
     }
 
-    // Written atomically (protocol/README.md): a lip.toml created meanwhile is not replaced, and
+    // Written atomically (prot/lip-protocol.7.scd): a lip.toml created meanwhile is not replaced, and
     // tooth.json is deleted only once lip.toml is in place.
     string tempPath = packageFilePath + ".tmp";
     try {

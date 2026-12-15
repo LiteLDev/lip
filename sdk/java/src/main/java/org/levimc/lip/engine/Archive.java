@@ -144,13 +144,17 @@ abstract class Archive implements Closeable {
 
     /**
      * The ZIP archive that the file {@code path} of {@code outer} is (an embedded asset, or an .mcpack of an
-     * .mcaddon), copied to a temporary file that closing deletes. {@code what} names the file in the message
-     * when it is not a ZIP archive ({@code INVALID_PACKAGE}).
+     * .mcaddon), copied to a temporary file that closing deletes: a {@code <N>.tmp} file of the cache directory
+     * {@code cacheDir} under a name no other process uses (lip-userspace(7), "Cache"), never of the system temporary
+     * directory. {@code what} names the file in the message when it is not a ZIP archive ({@code INVALID_PACKAGE}).
      */
-    static Archive nested(Archive outer, String path, String what) throws PackageException {
+    static Archive nested(Archive outer, String path, String what, File cacheDir) throws PackageException {
         File tmp = null;
         try {
-            tmp = File.createTempFile("lip-asset", ".zip");
+            if (!cacheDir.isDirectory() && !cacheDir.mkdirs() && !cacheDir.isDirectory()) {
+                throw new IOException("cannot create " + cacheDir);
+            }
+            tmp = new File(cacheDir, java.util.UUID.randomUUID() + ".tmp");
             try (InputStream in = outer.open(path)) {
                 Files.copy(in, tmp.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
             }

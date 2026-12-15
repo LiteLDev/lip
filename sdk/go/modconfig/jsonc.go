@@ -2,7 +2,7 @@ package modconfig
 
 // stripJSONExtensions turns a JSON text that may contain comments ("//" to
 // the end of the line, and "/*" to "*/") and a comma after the last member
-// of an object or the last element of an array (protocol/lip-tui.md,
+// of an object or the last element of an array (prot/lip-tui.1.scd,
 // "Configuration") into strict JSON: each comment becomes a space, keeping
 // its line breaks, and each such comma is dropped. Strings are kept as they
 // are. An unterminated "/*" is kept, so that the text stays invalid.

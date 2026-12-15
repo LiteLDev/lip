@@ -11,7 +11,7 @@ import (
 	"github.com/LiteLDev/lip/sdk/go/pkgmodel"
 )
 
-// The shared fixtures of protocol/lip-modorder.md (conformance/modorder/cases.json).
+// The shared fixtures of prot/lip-modorder.5.scd (conformance/modorder/cases.json).
 type conformanceCases struct {
 	Cases []struct {
 		Description string          `json:"description"`

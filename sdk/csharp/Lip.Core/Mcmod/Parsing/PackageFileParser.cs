@@ -7,16 +7,16 @@ using Semver;
 
 namespace Lip.Core.Mcmod;
 
-/// Thrown when a package file, or an entry of one, is not valid (protocol/lip.toml.md), or when
-/// a tooth.json cannot be read (protocol/lip-compatibility.md, "tooth.json").
+/// Thrown when a package file, or an entry of one, is not valid (prot/lip.toml.5.scd), or when
+/// a tooth.json cannot be read (prot/lip-compatibility.7.scd, "tooth.json").
 public class PackageFormatException(string message, Exception? inner = null)
     : FormatException(message, inner);
 
 /// The package file is of a format newer than this lip knows; updating lip helps.
 public sealed class NewerPackageFormatException(string message) : PackageFormatException(message);
 
-/// Parses and validates package files (lip.schema.toml and protocol/lip.toml.md), and entries,
-/// also those derived from a tooth.json (protocol/lip-compatibility.md, "tooth.json") that the
+/// Parses and validates package files (lip.schema.toml and prot/lip.toml.5.scd), and entries,
+/// also those derived from a tooth.json (prot/lip-compatibility.7.scd, "tooth.json") that the
 /// state file records. Keys the schema does not describe are ignored.
 public static partial class PackageFileParser {
   private static readonly UTF8Encoding _strictUtf8 = new(
@@ -70,8 +70,8 @@ public static partial class PackageFileParser {
           ? (int)value
           : null;
 
-  /// Reads lip.toml, a TOML file (protocol/README.md), with its templates rendered
-  /// (protocol/lip.toml.md). The caller disposes the result. Throws PackageFormatException when
+  /// Reads lip.toml, a TOML file (prot/lip-protocol.7.scd), with its templates rendered
+  /// (prot/lip.toml.5.scd). The caller disposes the result. Throws PackageFormatException when
   /// it is not one, or a template cannot be rendered.
   public static JsonDocument ParseToml(byte[] toml) {
     JsonDocument written;
@@ -196,7 +196,7 @@ public static partial class PackageFileParser {
 
     List<EntryAsset> assets = ReadOptional(element, "assets", path, ArrayOf(ReadAsset)) ?? [];
     Deps? deps = ReadOptional(element, "deps", path, ReadDependencies);
-    // The entry of a modpack may have any number of mods (protocol/lip.toml.md, "Keys").
+    // The entry of a modpack may have any number of mods (prot/lip.toml.5.scd, "Keys").
     if (deps?.Modpack != true && assets.Count(a => a.Type == AssetType.Mcmod) > 1) {
       throw Invalid($"{path}.assets", "has more than one asset of type \"mcmod\", which only the"
           + $" entry of a modpack (with \"{VirtualDependency.Modpack}\" in \"deps\") may have");
@@ -258,7 +258,7 @@ public static partial class PackageFileParser {
         continue;
       }
 
-      // A name without '/' stands for a repository of LiteLDev (protocol/lip.toml.md, "Keys").
+      // A name without '/' stands for a repository of LiteLDev (prot/lip.toml.5.scd, "Keys").
       if (!Ref.TryParse(
           PackageArguments.ExpandShorthand(property.Name), out Ref? source, out string? error)
           || source.Kind != RefKind.Spec || source.GitRef is not null) {
@@ -379,7 +379,7 @@ public static partial class PackageFileParser {
     return reason is null ? value : throw Invalid(path, $"'{value}' {reason}");
   }
 
-  /// The src of an embedded asset (protocol/lip.toml.md, "Keys"): a path of the file form.
+  /// The src of an embedded asset (prot/lip.toml.5.scd, "Keys"): a path of the file form.
   private static string ReadFilePath(JsonElement element, string path) {
     string value = ReadPath(element, path);
     string? reason = value switch {

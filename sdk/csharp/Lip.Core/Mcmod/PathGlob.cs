@@ -14,7 +14,7 @@ namespace Lip.Core.Mcmod;
 ///
 /// Paths are '/'-separated and relative; a directory path is written with a trailing '/'.
 ///
-/// Matched ignoring case (protocol/lip-workspace.md, "Environment and layout"), the ASCII letters
+/// Matched ignoring case (prot/lip-workspace.7.scd, "Environment and layout"), the ASCII letters
 /// A-Z equal a-z: a character matches a character of the pattern equal to it so, and a bracket
 /// expression when a character equal to it so is in its set ('[!...]': when none is).
 public class PathGlob {
@@ -83,7 +83,7 @@ public class PathGlob {
   public static bool HasMetacharacters(string path) => path.AsSpan().IndexOfAny("*?[") >= 0;
 
   /// The leading segments of a pattern that contain no metacharacter, each followed by '/'
-  /// (protocol/lip-workspace.md, "Installing and uninstalling" step 2): "" when the first segment
+  /// (prot/lip-workspace.7.scd, "Installing and uninstalling" step 2): "" when the first segment
   /// is a pattern.
   public static string FixedPrefix(string pattern) {
     string[] segments = pattern.Split('/');

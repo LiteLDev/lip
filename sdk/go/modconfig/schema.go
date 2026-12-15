@@ -87,7 +87,7 @@ type SchemaSource struct {
 	// Fetch gets an https URL; nil forbids them.
 	Fetch Fetch
 	// CacheDir keeps what Fetch got (the http-<H> entries of
-	// protocol/lip-userspace.md, "Cache"), and is used when a request fails.
+	// prot/lip-userspace.7.scd, "Cache"), and is used when a request fails.
 	// Empty means no cache; an application passes dirs.CacheDir() or the
 	// cache directory of lip.
 	CacheDir string
@@ -227,7 +227,7 @@ func (l *schemaLoader) file(u *url.URL) ([]byte, error) {
 }
 
 // https gets a URL and keeps the body in the cache as the http-<H> entry of
-// the URL without its fragment (protocol/lip-userspace.md, "Cache"), written
+// the URL without its fragment (prot/lip-userspace.7.scd, "Cache"), written
 // atomically; when the request fails, it uses that entry if it exists.
 func (l *schemaLoader) https(loc string) ([]byte, error) {
 	cached := ""

@@ -11,8 +11,8 @@ using Semver;
 namespace Lip.Core.Mcmod.Compat;
 
 /// Converts a tooth.json of format 1–3 (already read as format 3) into a package file (lip pkg
-/// migrate, protocol/lip-compatibility.md, "lip pkg migrate"), agreeing with how
-/// protocol/lip-compatibility.md, "tooth.json" reads it for every environment it has an entry for.
+/// migrate, prot/lip-compatibility.7.scd, "lip pkg migrate"), agreeing with how
+/// prot/lip-compatibility.7.scd, "tooth.json" reads it for every environment it has an entry for.
 /// The notes list what is dropped or converted with another meaning, each naming the field of
 /// format 3 it comes from. Missing values, and dependency ranges that are not ranges of a package
 /// file, are asked for through IUserInteraction.Ask.
@@ -332,7 +332,7 @@ public static class ToothMigrator {
   }
 
   /// Whether two dependency keys name the same package and variant: package ids and variants are
-  /// compared ignoring ASCII case (protocol/lip-package.md, "Terms").
+  /// compared ignoring ASCII case (prot/lip-package.7.scd, "Terms").
   private static bool SameDependency(string a, string b) => PackageNames.AreEqual(a, b);
 
   /// The range of the versions of a range from the first one of LeviLamina with a package file
@@ -370,7 +370,7 @@ public static class ToothMigrator {
         : text;
   }
 
-  /// The variants of a label merged for a RID, as protocol/lip-compatibility.md, "tooth.json"
+  /// The variants of a label merged for a RID, as prot/lip-compatibility.7.scd, "tooth.json"
   /// merges them.
   private static PackageManifestVariant Merge(PackageManifest tooth, string label, string rid) {
     try {
@@ -387,7 +387,7 @@ public static class ToothMigrator {
     }
   }
 
-  /// The content of an entry for a merged variant, converted as protocol/lip-compatibility.md,
+  /// The content of an entry for a merged variant, converted as prot/lip-compatibility.7.scd,
   /// "tooth.json" converts it (ToothCompat.ConvertEntry), without side and platform, with each
   /// dependency range that is not a range of a package file asked for; null when the variant has no
   /// entry for the RID.

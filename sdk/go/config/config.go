@@ -1,9 +1,9 @@
 // Package config reads and writes the configuration of lip
-// (protocol/config.toml.md): the user configuration, config.toml in the
+// (prot/config.toml.5.scd): the user configuration, config.toml in the
 // config directory (github_proxy, language, run_hooks), and the workspace
 // configuration, .lip/config.toml in a workspace (restart). It also decides
 // the GitHub proxy that the requests use: the configured one, or the
-// automatic proxy when the user is in mainland China (protocol/config.toml.md,
+// automatic proxy when the user is in mainland China (prot/config.toml.5.scd,
 // "Region"), and holds the GitHub proxy input rule of the launchers.
 package config
 
@@ -16,7 +16,7 @@ import (
 // FileName is the name of the configuration file of each scope.
 const FileName = "config.toml"
 
-// Dir is the config directory (protocol/lip-userspace.md, "Directories"):
+// Dir is the config directory (prot/lip-userspace.7.scd, "Directories"):
 // %APPDATA%\lip on Windows, $XDG_CONFIG_HOME/lip elsewhere, where an
 // XDG_CONFIG_HOME that is unset, empty or not an absolute path is
 // $HOME/.config. It is "" when neither the variable nor the home directory

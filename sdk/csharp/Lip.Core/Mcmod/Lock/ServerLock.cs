@@ -7,7 +7,7 @@ namespace Lip.Core.Mcmod.Lock;
 public class ServerRunningException(string message, Exception? inner = null)
     : InvalidOperationException(message, inner);
 
-/// The server lock (protocol/lip-workspace.md, "Server lock"), held by the process that runs the
+/// The server lock (prot/lip-workspace.7.scd, "Server lock"), held by the process that runs the
 /// server of a workspace for as long as lip run runs it, so that at most one server of the
 /// workspace runs. It is the file &lt;root&gt;/.lip/server.lock, opened without sharing, as the
 /// workspace lock is (WorkspaceMutex).

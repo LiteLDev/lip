@@ -306,7 +306,7 @@ func TestRanksMatchTheSharedHeatFixture(t *testing.T) {
 
 func TestIndexStatsMatchTheSharedHeatEdgeFixture(t *testing.T) {
 	// conformance/catalog/heat-edge.json: each case is an index.json whose
-	// mods are read (protocol/lip-catalog.md, "Members") and ranked on their
+	// mods are read (prot/lip-catalog.7.scd, "Members") and ranked on their
 	// own ("Popularity"); ranks lists, in order, each mod reading leaves in.
 	var fixture struct {
 		Cases []struct {
@@ -387,7 +387,7 @@ func TestIndexStatsRankTheWholeIndex(t *testing.T) {
 		t.Fatalf("percentiles %+v", got)
 	}
 	// A mod whose id equals, ASCII case-insensitively, that of a mod before it
-	// is left out before ranking (lip-catalog.md, "Members"); ids are not
+	// is left out before ranking (prot/lip-catalog.7.scd, "Members"); ids are not
 	// trimmed, and a negative download count is none.
 	add("A", 1000, f(1000))
 	add(" a", 0, f(-5))
@@ -459,7 +459,7 @@ func TestDecideClientGame(t *testing.T) {
 }
 
 func TestStarsAndDownloadsAreNonNegativeIntegers(t *testing.T) {
-	// protocol/lip-catalog.md, "Members": a stars or downloads that is
+	// prot/lip-catalog.7.scd, "Members": a stars or downloads that is
 	// negative, has a fraction or is not a number is read as missing; whether
 	// a number is an integer depends on its value, not on how it is written.
 	for _, tc := range []struct {

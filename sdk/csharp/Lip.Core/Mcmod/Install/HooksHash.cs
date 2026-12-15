@@ -4,7 +4,7 @@ using System.Text;
 
 namespace Lip.Core.Mcmod.Install;
 
-/// The hooks hash of a package (protocol/lip-workspace.md, "Confirming hook commands"): the
+/// The hooks hash of a package (prot/lip-workspace.7.scd, "Confirming hook commands"): the
 /// SHA-256 of the RFC 8785 (JCS) text of its four members of hooks, each an array of strings.
 public static class HooksHash {
   /// The lowercase hexadecimal hooks hash of the hooks of an entry.

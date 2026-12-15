@@ -45,7 +45,7 @@ func (k GitRefKind) prefix() string {
 	}
 }
 
-// GitRef is the ref of a remote repository (protocol/lip-package.md, "Remote
+// GitRef is the ref of a remote repository (prot/lip-package.7.scd, "Remote
 // repositories"): a version, "branch:" name, "tag:" name or "rev:" commit id.
 type GitRef struct {
 	Kind GitRefKind

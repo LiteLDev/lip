@@ -1,16 +1,16 @@
 namespace Lip.Core.Infrastructure;
 
-/// How lip run restarts a server that failed (protocol/lip-run.md, "Restarting"): after Delay, at
+/// How lip run restarts a server that failed (prot/lip-run.1.scd, "Restarting"): after Delay, at
 /// most Limit times within Window, by the clock of Time.
 public sealed record RestartPolicy(int Limit, TimeSpan Window, TimeSpan Delay, TimeProvider Time) {
-  /// The policy of protocol/lip-run.md, "Restarting": 5 seconds, at most 5 times within 10
+  /// The policy of prot/lip-run.1.scd, "Restarting": 5 seconds, at most 5 times within 10
   /// minutes.
   public static RestartPolicy Default { get; } =
       new(5, TimeSpan.FromMinutes(10), TimeSpan.FromSeconds(5), TimeProvider.System);
 }
 
 /// What lip run tells about the servers it runs, besides its messages, for the interface and the
-/// managed servers (protocol/lip-run.md, "Managed servers").
+/// managed servers (prot/lip-run.1.scd, "Managed servers").
 public sealed record ServerRunOptions {
   /// How a server that failed is restarted.
   public RestartPolicy Restart { get; init; } = RestartPolicy.Default;
@@ -22,6 +22,6 @@ public sealed record ServerRunOptions {
   public Action<int>? Restarting { get; init; }
 
   /// The user accepts the license of Rosetta 2 (--accept-rosetta-license), so that preparing the
-  /// system installs it without asking (protocol/lip-workspace.md, "System dependencies").
+  /// system installs it without asking (prot/lip-workspace.7.scd, "System dependencies").
   public bool AcceptRosettaLicense { get; init; }
 }

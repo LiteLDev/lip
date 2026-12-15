@@ -26,7 +26,7 @@ func TestCacheDirOverride(t *testing.T) {
 }
 
 func TestCacheDirIsLipsCacheDirectory(t *testing.T) {
-	// protocol/lip-userspace.md, "Directories": %LOCALAPPDATA%\lip\Cache on
+	// prot/lip-userspace.7.scd, "Directories": %LOCALAPPDATA%\lip\Cache on
 	// Windows, $XDG_CACHE_HOME/lip elsewhere (macOS included), with the XDG
 	// default $HOME/.cache; no "Packages" level.
 	env := func(vars map[string]string) func(string) string {
@@ -80,3 +80,18 @@ var (
 	getenvOS = os.Getenv
 	homeOS   = os.UserHomeDir
 )
+
+func TestCacheDirUnknownIsEmpty(t *testing.T) {
+	// prot/lip-userspace.7.scd: never the system temporary directory.
+	t.Cleanup(func() { SetCacheDirProvider(nil) })
+	SetCacheDirProvider(nil)
+	if runtime.GOOS == "windows" {
+		t.Setenv("LOCALAPPDATA", "")
+	} else {
+		t.Setenv("XDG_CACHE_HOME", "")
+		t.Setenv("HOME", "")
+	}
+	if got := CacheDir(); got != "" {
+		t.Fatalf("CacheDir() = %q, want \"\"", got)
+	}
+}

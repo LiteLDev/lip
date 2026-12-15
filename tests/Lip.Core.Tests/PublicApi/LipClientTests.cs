@@ -33,7 +33,7 @@ public class LipClientTests {
 
   #region Init
 
-  /// protocol/lip-pkg.md, "lip pkg init": asks until the answer is a Go module path, then writes
+  /// prot/lip-pkg.1.scd, "lip pkg init": asks until the answer is a Go module path, then writes
   /// exactly the members of the document it gives.
   [Fact]
   public async Task Init_AsksPackageIdUntilValid_WritesPackageFile() {
@@ -77,7 +77,7 @@ public class LipClientTests {
 
   [Fact]
   public async Task Init_OnlyToothJsonExists_WritesPackageFile() {
-    // Arrange: only lip.toml makes lip pkg init fail (protocol/lip-pkg.md).
+    // Arrange: only lip.toml makes lip pkg init fail (prot/lip-pkg.1.scd).
     _ws.AddFile("tooth.json", "{}");
     _ws.Ui.Setup(u => u.Ask(It.IsAny<string>())).ReturnsAsync("github.com/owner/repo");
 
@@ -139,7 +139,7 @@ public class LipClientTests {
     // Act
     await _client.Migrate();
 
-    // Assert: protocol/lip-compatibility.md, "lip pkg migrate", a valid package file.
+    // Assert: prot/lip-compatibility.7.scd, "lip pkg migrate", a valid package file.
     byte[] bytes = _ws.Fs.File.ReadAllBytes(_ws.Path("lip.toml"));
     Assert.StartsWith("format = 4\n", System.Text.Encoding.UTF8.GetString(bytes));
     PackageFile packageFile = PackageFileParser.Parse(bytes);
@@ -265,7 +265,7 @@ public class LipClientTests {
 
   private static readonly string _liprcPath = Path.Join(LipDirectories.Config, "liprc.json");
 
-  /// The configuration is read, migrating liprc.json (protocol/lip-compatibility.md, "liprc.json"),
+  /// The configuration is read, migrating liprc.json (prot/lip-compatibility.7.scd, "liprc.json"),
   /// only by a command that needs it, not when the client is created.
   [Fact]
   public async Task Create_CommandWithoutConfiguration_KeepsLiprc() {
@@ -297,7 +297,7 @@ public class LipClientTests {
     Assert.Equal("https://proxy.com", await client.ConfigGet("github_proxy"));
   }
 
-  /// protocol/lip-compatibility.md, "liprc.json": a dry run reads the configuration from
+  /// prot/lip-compatibility.7.scd, "liprc.json": a dry run reads the configuration from
   /// liprc.json, but writes no config.toml and keeps liprc.json.
   [Theory]
   [InlineData("install")]
@@ -348,7 +348,7 @@ public class LipClientTests {
   }
 
   /// When config.toml cannot be written, the configuration cannot be read
-  /// (protocol/lip-compatibility.md, "liprc.json"): a command reading it fails, and the others
+  /// (prot/lip-compatibility.7.scd, "liprc.json"): a command reading it fails, and the others
   /// still work.
   [Fact]
   public async Task Create_MigrationWriteFails_FailsOnlyCommandsReadingConfiguration() {
@@ -421,7 +421,7 @@ public class LipClientTests {
 
   #region PlanModpack
 
-  /// protocol/lip-pkg.md, "lip pkg export": the plan is what the export would share, and asking
+  /// prot/lip-pkg.1.scd, "lip pkg export": the plan is what the export would share, and asking
   /// for it writes and says nothing.
   [Fact]
   public async Task PlanModpack_Workspace_ReturnsWhatExportShares_WithoutWritingOrSaying() {

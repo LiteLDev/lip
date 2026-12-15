@@ -6,8 +6,8 @@ using Semver;
 
 namespace Lip.Core.Tests.Mcmod;
 
-/// The package file at the root of an archive (protocol/lip-package.md, "Terms";
-/// protocol/lip.toml.md), or its tooth.json (protocol/lip-compatibility.md, "tooth.json").
+/// The package file at the root of an archive (prot/lip-package.7.scd, "Terms";
+/// prot/lip.toml.5.scd), or its tooth.json (prot/lip-compatibility.7.scd, "tooth.json").
 public class ArchiveReaderTests {
   private static readonly LipEnvironment _environment =
       new(McmodSide.Server, WorkspaceHarness.Platform);

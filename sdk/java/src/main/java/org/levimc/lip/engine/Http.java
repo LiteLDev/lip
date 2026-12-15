@@ -50,6 +50,11 @@ final class Http {
         this.listener = listener;
     }
 
+    /** The cache directory (lip-userspace(7), "Cache"). */
+    File cacheDir() {
+        return cacheDir;
+    }
+
     /** Endings of a {@code github_proxy} value that it is read without (lip's GithubProxy). */
     private static final String[] PROXY_ENDINGS = {"/https://github.com", "/github.com"};
 

@@ -3,9 +3,9 @@ using Lip.Core.Mcmod;
 namespace Lip.Core.Tests.Mcmod;
 
 /// What lip list tells of an installed package beyond its identity and version: the source
-/// that the state file records (protocol/state.json.md), and the package arguments made of it,
-/// with which lip update makes the request of the package again (protocol/lip-update.md,
-/// protocol/lip-workspace.md, "Operations").
+/// that the state file records (prot/state.json.5.scd), and the package arguments made of it,
+/// with which lip update makes the request of the package again (prot/lip-update.1.scd,
+/// prot/lip-workspace.7.scd, "Operations").
 public class InstalledPackageTests {
   private const string Lib = "example.com/lib";
   private const string Pkg = "example.com/pkg";
@@ -53,7 +53,7 @@ public class InstalledPackageTests {
         (listedRefs, listedTrees), (_ws.Git.ListedRefs.Count, _ws.Git.ListedTrees.Count));
   }
 
-  /// protocol/lip-update.md: giving the source without its ref would move the package back to
+  /// prot/lip-update.1.scd: giving the source without its ref would move the package back to
   /// the version tags, which the identity of the package does.
   [Fact]
   public async Task UpdateArgument_OfABranch_KeepsThePackageOnItsBranch() {

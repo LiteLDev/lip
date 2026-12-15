@@ -8,7 +8,7 @@ using Spectre.Console.Cli;
 
 namespace Lip.Cli.Commands;
 
-/// lip setup (protocol/lip-setup.md).
+/// lip setup (prot/lip-setup.1.scd).
 public class SetupCommand(LipClient lipClient, IUserInteraction userInteraction)
     : AsyncCommand<SetupCommand.Settings> {
   private const string LoaderName = "levilamina";
@@ -67,7 +67,7 @@ public class SetupCommand(LipClient lipClient, IUserInteraction userInteraction)
       }
     }
 
-    /// The setup the options ask for (protocol/lip-setup.md, OPTIONS). Throws FormatException
+    /// The setup the options ask for (prot/lip-setup.1.scd, OPTIONS). Throws FormatException
     /// for a usage error.
     public SetupRequest Request() {
       SemVersion? game = null;
@@ -88,7 +88,7 @@ public class SetupCommand(LipClient lipClient, IUserInteraction userInteraction)
         throw new FormatException("--loader and --no-loader cannot be given together.");
       }
 
-      // Without --loader, no loader, whatever the build (protocol/lip-setup.md, "The loader").
+      // Without --loader, no loader, whatever the build (prot/lip-setup.1.scd, "The loader").
       if (Loader is null) {
         return new SetupRequest(game, build, Loader: false);
       }
