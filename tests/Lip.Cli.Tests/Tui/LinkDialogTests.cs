@@ -193,7 +193,7 @@ public sealed class LinkDialogTests {
             "deps": {"github.com/acme/Lib": "1.*"}
           },
           {
-            "id": "github.com/acme/Beta", "name": "Beta", "owner": "acme", "modpack": true,
+            "id": "github.com/acme/Beta", "name": "Beta", "owner": "acme", "kinds": ["modpack"],
             "side": ["server"], "platform": ["win-x64"],
             "deps": {"@modpack": "*", "github.com/LiteLDev/bds": "1.26.60"}
           }

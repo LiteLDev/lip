@@ -1,0 +1,140 @@
+{
+  "cases": [
+    {
+      "description": "read from a tooth.json: the default variant asks for client",
+      "file": "mods/github.com/Unny984/Zoomidy/index.json",
+      "version": "0.5.0",
+      "variant": "",
+      "request": "client",
+      "fallback": true
+    },
+    {
+      "description": "read from a tooth.json: <y> asks for client_<y>",
+      "file": "mods/github.com/Unny984/Zoomidy/index.json",
+      "version": "0.5.0",
+      "variant": "26_10",
+      "request": "client_26_10",
+      "fallback": true
+    },
+    {
+      "description": "read from a tooth.json: <y> asks for client_<y>",
+      "file": "mods/github.com/Unny984/Zoomidy/index.json",
+      "version": "0.5.0",
+      "variant": "26_51",
+      "request": "client_26_51",
+      "fallback": true
+    },
+    {
+      "description": "a legacy client variant named as such is asked for as it is",
+      "file": "mods/github.com/Unny984/Zoomidy/index.json",
+      "version": "0.5.0",
+      "variant": "client_26_10",
+      "request": "client_26_10",
+      "fallback": false
+    },
+    {
+      "description": "read from a tooth.json with client entries only",
+      "file": "mods/github.com/CoralFans-Dev/CoralMap/index.json",
+      "version": "26.51.1",
+      "variant": "",
+      "request": "client",
+      "fallback": true
+    },
+    {
+      "description": "read from a tooth.json whose client folded into \"\"",
+      "file": "mods/github.com/LiteLDev/mimalloc/index.json",
+      "version": "3.5.4",
+      "variant": "",
+      "request": "client",
+      "fallback": true
+    },
+    {
+      "description": "a prerelease read from a tooth.json",
+      "file": "mods/github.com/LiteLDev/mimalloc/index.json",
+      "version": "3.5.4-patch.1",
+      "variant": "",
+      "request": "client",
+      "fallback": true
+    },
+    {
+      "description": "format 4: asked for as it is",
+      "file": "mods/github.com/amatouhake/Lamium/index.json",
+      "version": "0.11.0",
+      "variant": "",
+      "request": "",
+      "fallback": false
+    },
+    {
+      "description": "format 4: its variant client is its own",
+      "file": "mods/github.com/amatouhake/Lamium/index.json",
+      "version": "0.11.0",
+      "variant": "client",
+      "request": "client",
+      "fallback": false
+    },
+    {
+      "description": "read from a tooth.json: asks for client",
+      "file": "mods/github.com/amatouhake/Lamium/index.json",
+      "version": "0.10.0",
+      "variant": "",
+      "request": "client",
+      "fallback": true
+    },
+    {
+      "description": "read from a tooth.json that has a variant client of its own in variants: asked for as it is",
+      "file": "mods/github.com/GroupMountain/FuckNetherHeight/index.json",
+      "version": "0.20.0",
+      "variant": "",
+      "request": "",
+      "fallback": false
+    },
+    {
+      "description": "a variant client that the catalogue did not fold",
+      "file": "mods/github.com/GroupMountain/FuckNetherHeight/index.json",
+      "version": "0.20.0",
+      "variant": "client",
+      "request": "client",
+      "fallback": false
+    },
+    {
+      "description": "read from a tooth.json without a variant client in variants",
+      "file": "mods/github.com/GroupMountain/FuckNetherHeight/index.json",
+      "version": "0.17.0",
+      "variant": "",
+      "request": "client",
+      "fallback": true
+    },
+    {
+      "description": "LeviLamina of format 4",
+      "file": "mods/github.com/LiteLDev/LeviLamina/index.json",
+      "version": "26.60.14",
+      "variant": "",
+      "request": "",
+      "fallback": false
+    },
+    {
+      "description": "LeviLamina read from a tooth.json",
+      "file": "mods/github.com/LiteLDev/LeviLamina/index.json",
+      "version": "26.60.7",
+      "variant": "",
+      "request": "client",
+      "fallback": true
+    },
+    {
+      "description": "LeviLamina read from a tooth.json",
+      "file": "mods/github.com/LiteLDev/LeviLamina/index.json",
+      "version": "1.9.9",
+      "variant": "",
+      "request": "client",
+      "fallback": true
+    },
+    {
+      "description": "a version the file does not have: asked for as named",
+      "file": "mods/github.com/LiteLDev/LeviLamina/index.json",
+      "version": "99.0.0",
+      "variant": "",
+      "request": "",
+      "fallback": false
+    }
+  ]
+}

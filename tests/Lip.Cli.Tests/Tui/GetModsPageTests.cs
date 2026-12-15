@@ -26,7 +26,7 @@ public sealed class GetModsPageTests {
           {
             "id": "github.com/acme/Alpha", "name": "Alpha", "owner": "acme",
             "description": "An economy core", "tags": ["type:mod", "money"],
-            "side": ["server"], "platform": ["win-x64"], "gameVersions": ["1.26.60"],
+            "side": ["server"], "platform": ["win-x64"], "games": {"server": ["1.26.60"]},
             "deps": {"github.com/LiteLDev/LeviLamina": "26.60.*"}, "stars": 120, "license": "MIT",
             "downloads": 55912,
             "updated": "2026-11-01T00:00:00Z", "created": "2025-01-01T00:00:00Z",
@@ -34,7 +34,7 @@ public sealed class GetModsPageTests {
           },
           {
             "id": "github.com/acme/Beta", "name": "Beta", "owner": "acme",
-            "description": "领地系统", "tags": ["land"], "modpack": true,
+            "description": "领地系统", "tags": ["land"], "kinds": ["modpack"],
             "side": ["server", "client"], "platform": ["win-x64"], "stars": 40,
             "updated": "2026-10-01T00:00:00Z", "created": "2026-01-01T00:00:00Z"
           },
@@ -750,13 +750,15 @@ public sealed class GetModsPageTests {
 
   [Fact]
   public async Task Install_InAWorkspaceWithoutAGame_OffersANewServerInstead() {
-    // Alpha, as a mod that names neither the game nor the loader, whose install cannot set the
-    // workspace up (protocol/lip-install.md, "Setting up").
+    // Alpha, as a mod that names neither the game nor the loader, and so has no games, whose
+    // install cannot set the workspace up (protocol/lip-install.md, "Setting up").
     MockFileSystem fs = Workspace(game: null, loader: null);
     using TuiHarness tui = TuiHarness.Start(new TuiHarnessOptions {
       FileSystem = fs,
-      Catalog = url => Catalog(url).Replace(
-          """{"github.com/LiteLDev/LeviLamina": "26.60.*"}""", "{}", StringComparison.Ordinal),
+      Catalog = url => Catalog(url)
+          .Replace(
+              """{"github.com/LiteLDev/LeviLamina": "26.60.*"}""", "{}", StringComparison.Ordinal)
+          .Replace(""" "games": {"server": ["1.26.60"]},""", "", StringComparison.Ordinal),
       ServerSetup = harness => new FakeServerSetup(harness),
     });
     await tui.GoTo(PageId.GetMods);

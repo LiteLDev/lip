@@ -1,8 +1,10 @@
 <Solution>
-  <Folder Name="/src/">
-    <Project Path="src/Golang.Org.X.Mod/Golang.Org.X.Mod.csproj" />
-    <Project Path="src/Lip.Cli/Lip.Cli.csproj" />
-    <Project Path="src/Lip.Core/Lip.Core.csproj" />
+  <Folder Name="/sdk/csharp/">
+    <Project Path="sdk/csharp/Golang.Org.X.Mod/Golang.Org.X.Mod.csproj" />
+    <Project Path="sdk/csharp/Lip.Core/Lip.Core.csproj" />
+  </Folder>
+  <Folder Name="/cli/">
+    <Project Path="cli/Lip.Cli/Lip.Cli.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Golang.Org.X.Mod.Tests/Golang.Org.X.Mod.Tests.csproj" />

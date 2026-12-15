@@ -2,6 +2,8 @@
 
 The lip protocol is the manual below, with the schemas it names. It is normative.
 
+It governs `lip`, the command-line program of this repository, and the lip SDKs for C# (`sdk/csharp`), Go (`sdk/go`) and Java (`sdk/java`), on which LeviLauncher and LeviLauncher for Android are built: every behavior of them that it describes, they have, whichever of them carries it out. The fixtures of [`conformance/`](../conformance/README.md) hold cases of it that each of them must pass. How each SDK is called is not part of the protocol: its `README.md` defines it.
+
 ## Pages
 
 Commands (section 1):
@@ -31,6 +33,7 @@ File formats (section 5):
 | [config.toml(5)](config.toml.md) | The configuration files: of the user, and of a workspace. | [`config.schema.toml`](config.schema.toml), [`workspace-config.schema.toml`](workspace-config.schema.toml) |
 | [state.json(5)](state.json.md) | The state file of a workspace. | [`state.schema.json`](state.schema.json) |
 | [journal(5)](journal.md) | The journal of a workspace, and recovery from it. | |
+| [lip-modorder(5)](lip-modorder.md) | The load order of the mods of an instance of a launcher. | |
 
 Concepts (section 7):
 
@@ -39,7 +42,8 @@ Concepts (section 7):
 | [lip-package(7)](lip-package.md) | Archives, packages, sources and resolution. |
 | [lip-workspace(7)](lip-workspace.md) | Workspaces, operations on them, and the programs run in them. |
 | [lip-userspace(7)](lip-userspace.md) | The per-user directories, the cache, the data directory, and the state directory. |
-| [lip-uri(7)](lip-uri.md) | The links of the scheme `levimc`, and the files, which open the interface to install a package. |
+| [lip-uri(7)](lip-uri.md) | The links of the scheme `levimc`, how they are written, and the files, which open the interface to install a package. |
+| [lip-catalog(7)](lip-catalog.md) | The catalogue of mods of levimc.org: what its clients read, popularity, legacy client variants, compatibility, installing from it, and the versions of the client that levimc.org lists. |
 | [lip-compatibility(7)](lip-compatibility.md) | Reading and migrating the files of formats 1 to 3 and the workspaces of linux-x64, and the packages that `lip` must install. |
 
 ## Conventions

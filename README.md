@@ -58,6 +58,20 @@ lip run                     # the server
 
 [The documentation](https://levimc.org/lip/) has the rest, in English, [简体中文](https://levimc.org/zh-Hans/lip/) and [繁體中文](https://levimc.org/zh-Hant/lip/).
 
+## SDKs
+
+The packages, files and links that `lip` works with are defined by [the lip protocol](protocol/README.md). The lip
+SDKs implement it for programs other than `lip`, such as [LeviLauncher](https://github.com/LiteLDev/LeviLauncher) and
+[LeviLauncher for Android](https://github.com/LiteLDev/LeviLauncher-Android):
+
+| Language | Directory | Package |
+|---|---|---|
+| C# | [`sdk/csharp`](sdk/csharp) | NuGet [`Lip.Sdk`](https://www.nuget.org/packages/Lip.Sdk) |
+| Go | [`sdk/go`](sdk/go) | `go get github.com/LiteLDev/lip/sdk/go@vX.Y.Z` |
+| Java | [`sdk/java`](sdk/java) | `com.github.LiteLDev.lip:lip-sdk:vX.Y.Z` from [JitPack](https://jitpack.io/#LiteLDev/lip) |
+
+They are released with `lip`, with the same version.
+
 ## Contributing
 
 Feel free to dive in! [Open an issue](https://github.com/LiteLDev/lip/issues/new/choose) or submit PRs. [CONTRIBUTING.md](CONTRIBUTING.md) says how to build and test `lip`, and where its documentation is written.
@@ -72,4 +86,13 @@ This project exists thanks to all the people who contribute.
 
 ## License
 
-GPL-3.0-only © 2023-2026 LeviMC
+© 2023-2026 LeviMC
+
+- `lip` (`cli/`), and everything in this repository not named below: [GPL-3.0-only](COPYING).
+- The lip SDKs (`sdk/`), the protocol (`protocol/`) and its fixtures (`conformance/`):
+  [LGPL-3.0-only](COPYING.LESSER), the GNU Lesser General Public License version 3, which is a set of additional
+  permissions on top of the [GNU General Public License version 3](COPYING). A program under another license may use
+  the SDKs on the conditions of the LGPL.
+
+Parts of the Java SDK come from [LeviLauncher for Android](https://github.com/LiteLDev/LeviLauncher-Android), under
+the Apache License 2.0: see `sdk/java/NOTICE`.

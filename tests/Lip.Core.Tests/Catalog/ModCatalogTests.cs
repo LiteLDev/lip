@@ -17,7 +17,8 @@ public class ModCatalogTests {
             "description": "LLMoney, but adapted to LeviLamina",
             "tags": ["type:mod", "platform:levilamina", "library", "economy"],
             "side": ["server", "client"], "platform": ["win-x64"],
-            "gameVersions": ["1.26.60", "1.26.51"],
+            "games": {"server": ["1.26.60", "1.26.51"], "client": ["1.21.0"]},
+            "kinds": ["modpack"],
             "deps": {"@modpack": "*", "github.com/LiteLDev/LeviLamina": "26.60.*"},
             "stars": 12, "downloads": 55912,
             "updated": "2026-11-03T13:14:02Z", "created": "2023-12-29T13:10:56Z",
@@ -38,7 +39,7 @@ public class ModCatalogTests {
           {
             "id": "github.com/LiteLDev/Arke", "name": "Arke", "owner": "LiteLDev",
             "description": "Shader packs", "tags": ["shader"], "side": ["client"],
-            "platform": ["win-x64"], "stars": 63, "downloads": 0, "modpack": true,
+            "platform": ["win-x64"], "stars": 63, "downloads": 0, "kinds": ["modpack"],
             "updated": "2026-11-08T03:02:57Z", "created": "2026-11-07T05:55:46Z"
           },
           {"id": "github.com/LiteLDev/Arke", "name": "Duplicate"},
@@ -66,7 +67,7 @@ public class ModCatalogTests {
         new Dictionary<string, string> { [dependency] = "*" }, 0, null, null, 0, "");
 
     Assert.Equal(declares, mod.DeclaresGame);
-    Assert.True((mod with { Modpack = true }).DeclaresGame);
+    Assert.True((mod with { Kinds = ["modpack"] }).DeclaresGame);
   }
 
   [Fact]
@@ -87,12 +88,17 @@ public class ModCatalogTests {
     Assert.Equal("26.60.*", money.Dependencies["github.com/LiteLDev/LeviLamina"]);
     // A virtual dependency names no package.
     Assert.DoesNotContain("@modpack", money.Dependencies.Keys);
-    // A modpack, by "modpack": true or by "@modpack" in its "deps".
+    // A modpack by its "kinds".
     Assert.Equal([true, false, true], index.Mods.Select(mod => mod.Modpack));
-    // Its kinds: the known ones of "kinds" in the categories' order; without them, by Modpack.
+    // Its kinds: the known ones of "kinds" in the categories' order.
     Assert.Equal(
         [["modpack"], ["mod", "addon"], ["modpack"]],
         index.Mods.Select(mod => mod.Kinds.ToArray()));
+    // The games it is shown with and filtered by: those of the server.
+    Assert.Equal(["1.26.60", "1.26.51"], money.GameVersions);
+    Assert.Equal(["1.26.60", "1.26.51"], money.ServerGames);
+    Assert.Empty(index.Mods[1].GameVersions);
+    Assert.Null(index.Mods[1].ServerGames);
     Assert.Equal(12, money.Stars);
     // The downloads are a count, or unknown when the file leaves them out: not none.
     Assert.Equal(55912, money.Downloads);
@@ -102,6 +108,60 @@ public class ModCatalogTests {
     Assert.Equal(new DateTimeOffset(2026, 11, 3, 13, 14, 2, TimeSpan.Zero), money.Updated);
     Assert.True(money.RunsOn("server"));
     Assert.False(index.Mods[2].RunsOn("server"));
+  }
+
+  /// "kinds" alone tells a modpack, and "games" the versions of the game: "modpack",
+  /// "@modpack" in "deps" and "gameVersions" are not read (protocol/lip-catalog.md, "Members").
+  [Fact]
+  public async Task GetIndex_ReadsNeitherModpackNorGameVersions() {
+    ModCatalogClient client = new((_, _) => Task.FromResult("""
+        {"mods": [
+          {"id": "github.com/a/b", "modpack": true, "deps": {"@modpack": "*"},
+           "gameVersions": ["1.26.60"], "kinds": ["skin"]},
+          {"id": "github.com/a/c", "kinds": ["world", "modpack"]}
+        ]}
+        """));
+
+    CatalogIndex index = await client.GetIndex(TestContext.Current.CancellationToken);
+
+    Assert.Equal([false, true], index.Mods.Select(mod => mod.Modpack));
+    // Without a known kind, a mod; a modpack is a modpack only.
+    Assert.Equal([["mod"], ["modpack"]], index.Mods.Select(mod => mod.Kinds.ToArray()));
+    Assert.Empty(index.Mods[0].GameVersions);
+    Assert.Null(index.Mods[0].ServerGames);
+    Assert.False(index.Mods[0].DeclaresGame);
+  }
+
+  /// The stars and the downloads are non-negative integers, whether or not written with a
+  /// fraction or an exponent; a value that is negative, has a fraction or is not a number is
+  /// read as if it were missing (protocol/lip-catalog.md, "Members").
+  [Theory]
+  [InlineData("12", 12L)]
+  [InlineData("0", 0L)]
+  [InlineData("3.0", 3L)]
+  [InlineData("1e2", 100L)]
+  [InlineData("1.5E1", 15L)]
+  [InlineData("-0", 0L)]
+  [InlineData("9223372036854775807", long.MaxValue)]
+  [InlineData("1e30", long.MaxValue)]
+  [InlineData("2.5", null)]
+  [InlineData("-1", null)]
+  [InlineData("-3.0", null)]
+  [InlineData("\"12\"", null)]
+  [InlineData("null", null)]
+  [InlineData("true", null)]
+  public async Task GetIndex_StarsAndDownloads_AreNonNegativeIntegers(
+      string value, long? expected) {
+    string json = $$"""
+        {"mods": [{"id": "github.com/a/b", "stars": {{value}}, "downloads": {{value}}}]}
+        """;
+    ModCatalogClient client = new((_, _) => Task.FromResult(json));
+
+    CatalogMod mod = Assert.Single(
+        (await client.GetIndex(TestContext.Current.CancellationToken)).Mods);
+
+    Assert.Equal(expected ?? 0, mod.Stars);
+    Assert.Equal(expected, mod.Downloads);
   }
 
   [Fact]
@@ -166,40 +226,37 @@ public class ModCatalogTests {
     Assert.Empty(detail.Versions[1].Builds);
   }
 
-  // A version read from a tooth.json lists its client builds as version 5 of the catalogue does:
-  // "client" (or "client_<y>") with a client entry is part of "" (or <y>); version 4 of the
-  // catalogue and version 5 read the same.
+  // The catalogue folds the legacy client variants itself: the variants are read as the file
+  // has them. A variant "client" or "client_<y>" of a version read from a tooth.json is for the
+  // client only, and is not offered to lip even with an entry for a server; one of a version
+  // of format 4 is a variant of its own (protocol/lip-catalog.md, "Offered variants").
   [Theory]
-  [InlineData("""
-      {"": [{"side": "server", "platform": "win-x64"}, {"side": "client", "platform": "win-x64", "deps": {"x": "1"}}],
-       "client": [{"side": "server", "platform": "win-x64"}, {"side": "client", "platform": "win-x64", "deps": {"y": "1"}}],
-       "lua": [{"side": "server", "platform": "win-x64"}],
-       "client_lua": [{"side": "client", "platform": "win-x64"}],
-       "client_other": [{"side": "server", "platform": "win-x64"}]}
-      """)]
-  [InlineData("""
-      {"": [{"side": "server", "platform": "win-x64"}, {"side": "client", "platform": "win-x64", "deps": {"y": "1"}}],
-       "lua": [{"side": "server", "platform": "win-x64"}, {"side": "client", "platform": "win-x64"}],
-       "client_other": [{"side": "server", "platform": "win-x64"}]}
-      """)]
-  public async Task GetDetail_FoldsTheClientBuildsOfAToothJson(string variants) {
-    ModCatalogClient client = new((_, _) => Task.FromResult($$"""
+  [InlineData(null, new[] { "", "lua" }, "")]
+  [InlineData(4, new[] { "", "client", "lua", "client_lua" }, "client")]
+  public async Task GetDetail_ReadsTheVariantsAsTheFileHasThem(
+      int? format, string[] offered, string first) {
+    string formatMember = format is null ? "" : $"\"format\": {format},";
+    ModCatalogClient client = new((_, _) => Task.FromResult($$$"""
         {"id": "github.com/a/b", "latest": {"variant": "client", "version": "1.0.0"},
-         "versions": [{"version": "1.0.0", "variants": {{variants}}}]}
+         "versions": [{"version": "1.0.0", {{{formatMember}}}
+          "variants": {
+            "": [{"side": "server", "platform": "win-x64"}, {"side": "client", "platform": "win-x64", "deps": {"y": "1"}}],
+            "client": [{"side": "server", "platform": "win-x64"}],
+            "lua": [{"side": "server", "platform": "win-x64"}, {"side": "client", "platform": "win-x64"}],
+            "client_lua": [{"side": "server", "platform": "win-x64"}]}}]}
         """));
 
     CatalogDetail detail = await client.GetDetail("github.com/a/b", TestContext.Current.CancellationToken);
 
     CatalogVersion version = Assert.Single(detail.Versions);
+    Assert.Equal(format, version.Format);
     Assert.Equal(
-        ["", "client_other", "lua"],
-        version.Builds.Select(build => build.Variant).Distinct().Order(StringComparer.Ordinal));
-    Assert.Equal(
-        ["server", "client:y"],
-        version.Builds.Where(build => build.Variant == "")
-            .Select(build => build.Side == "client" ? $"client:{string.Join(",", build.Dependencies.Keys)}" : build.Side));
-    Assert.Equal(["", "client_other", "lua"], version.Variants.Order(StringComparer.Ordinal));
-    Assert.Equal("", detail.LatestVariant);
+        [":server", ":client", "client:server", "lua:server", "lua:client", "client_lua:server"],
+        version.Builds.Select(build => $"{build.Variant}:{build.Side}"));
+    // The bare key "y" of deps names github.com/LiteLDev/y, as in a package file.
+    Assert.Equal(["github.com/LiteLDev/y"], version.Builds[1].Dependencies.Keys);
+    Assert.Equal(offered, version.Variants);
+    Assert.Equal(first, detail.LatestVariant);
   }
 
   // A newest version with no entry for a server has no variant to offer (it used to fail).
@@ -215,6 +272,39 @@ public class ModCatalogTests {
 
     Assert.Null(detail.LatestVariant);
     Assert.Empty(Assert.Single(detail.Versions).Variants);
+  }
+
+  // A version without variants offers "" alone; one whose variants have no entry, as an empty
+  // object or as empty lists of entries, offers none (protocol/lip-catalog.md, "Offered
+  // variants"), as the Go SDK reads it.
+  [Theory]
+  [InlineData("", new[] { "" })]
+  [InlineData("""
+      , "variants": null
+      """, new[] { "" })]
+  [InlineData("""
+      , "variants": {}
+      """, new string[0])]
+  [InlineData("""
+      , "variants": {"": [], "lua": []}
+      """, new string[0])]
+  public async Task GetDetail_OffersTheDefaultVariantOnlyForAVersionWithoutVariants(
+      string variants, string[] offered) {
+    ModCatalogClient client = new((_, _) => Task.FromResult($$"""
+        {"id": "github.com/a/b", "latest": {"variant": "", "version": "1.0.0"},
+         "versions": [{"version": "1.0.0", "format": 4 {{variants}} }]}
+        """));
+
+    CatalogDetail detail = await client.GetDetail("github.com/a/b", TestContext.Current.CancellationToken);
+
+    CatalogVersion version = Assert.Single(detail.Versions);
+    Assert.Empty(version.Builds);
+    Assert.Equal(offered.Length == 1, !version.ListsVariants);
+    Assert.Equal(offered, version.Variants);
+    Assert.Equal(offered.Length == 1 ? "" : null, detail.LatestVariant);
+    Assert.Equal(
+        offered.Length == 1,
+        CatalogCompatibility.IsCompatible(version, "", new CatalogWorkspace("1.26.60", "26.60.7")));
   }
 
   [Theory]
@@ -406,13 +496,12 @@ public class ModCatalogTests {
         Downloads = downloads,
       };
 
-  /// The heat fixture that every client of the catalogue shares (levimc.org's
-  /// src/mods/lib/testdata/heat.json): mods by their stars and downloads, with the k, the
-  /// percentile and the heat each must have.
+  /// The heat fixture that every client of the catalogue shares (conformance/catalog/heat.json):
+  /// mods by their stars and downloads, with the k, the percentile and the heat each must have.
   [Fact]
   public void Ranks_AreThoseOfTheSharedFixture() {
     using JsonDocument fixture = JsonDocument.Parse(
-        File.ReadAllText(Path.Join(AppContext.BaseDirectory, "Catalog", "testdata", "heat.json")));
+        File.ReadAllText(Path.Join(AppContext.BaseDirectory, "conformance", "catalog", "heat.json")));
     JsonElement[] mods = [.. fixture.RootElement.GetProperty("mods").EnumerateArray()];
 
     IReadOnlyList<CatalogPopularity.Rank> ranks = CatalogPopularity.Ranks([
@@ -735,6 +824,37 @@ public class ModCatalogTests {
         ["https://levimc.org/api/v5/mods/github.com/LiteLDev/LeviLamina/index.json"], urls);
     Assert.True(support.Supports("1.26.60"));
     Assert.False(support.Supports("1.26.61"));
+  }
+
+  /// The versions of LeviLamina for a game, as the real file of LeviLamina tells them: those
+  /// that are not prereleases first, each in the order of the file; the loader for the game is
+  /// the first of them (protocol/lip-catalog.md, "Compatibility of the server").
+  [Fact]
+  public async Task LoaderSupport_OfTheRealFileOfLeviLamina_ListsTheVersionsForAGame() {
+    LoaderSupport support = new(await CatalogConformanceTests.ReadFile(
+        "mods/github.com/LiteLDev/LeviLamina/index.json"));
+
+    Assert.Equal(
+        ["26.60.14", "26.60.13", "26.60.12", "26.60.11", "26.60.10", "26.60.9", "26.60.8",
+          "26.60.7", "26.60.6", "26.60.5", "26.60.4", "26.60.3", "26.60.2", "26.60.1", "26.60.0"],
+        support.VersionsFor(SemVersion.Parse("1.26.60")));
+    Assert.Equal("26.60.14", support.VersionFor("1.26.60"));
+    // The releases before the prereleases that are newer than them.
+    Assert.Equal(
+        ["1.7.7", "1.7.6", "1.8.0-rc.2", "1.8.0-rc.1"],
+        support.VersionsFor(SemVersion.Parse("1.21.124")));
+    Assert.Equal(
+        ["1.2.1", "1.2.0", "1.2.0-rc.2", "1.2.0-rc.1"],
+        support.VersionsFor(SemVersion.Parse("1.21.70")));
+    // LeviLamina 26.20.0 is for 1.26.10, as the file says.
+    Assert.Equal("26.20.0", support.VersionsFor(SemVersion.Parse("1.26.10"))[0]);
+    Assert.True(support.IsFor("26.20.0", SemVersion.Parse("1.26.10")));
+    Assert.False(support.IsFor("26.20.0", SemVersion.Parse("1.26.20")));
+    // Versions that depend on another server are for no game.
+    Assert.Empty(support.VersionsFor(SemVersion.Parse("1.20.30")));
+    Assert.DoesNotContain("0.4.2", support.Versions);
+    Assert.Equal("26.60.14", support.Versions[0]);
+    Assert.Equal("1.8.0-rc.2", support.Versions.First(v => v.Contains('-')));
   }
 
   [Theory]

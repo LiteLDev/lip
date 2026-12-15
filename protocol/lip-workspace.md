@@ -35,6 +35,23 @@ When the platform of the environment is a Windows platform and `lip` does not ru
 - a file is written in place of the existing file, and below the existing directories, that its path names so, not beside them; and
 - when a path names more than one existing file or directory so, it is a failure.
 
+### Workspaces of the client
+
+`lip` manages only workspaces whose side is `"server"` ([lip(1), "Environment"](lip.md#environment)). LeviLauncher and LeviLauncher for Android, the **launchers**, manage workspaces whose side is `"client"`: their **instances**, each a directory in which a launcher sets up and runs the client of the game ([lip-package(7), "The client game"](lip-package.md#the-client-game)). This page applies to them, with the differences that this section names.
+
+The environment of an operation of a launcher has the side `"client"`, and the platform that the state file records, or, without a state file, the platform that the launcher gives the instance, which is not defined here. When the state file records another side, the operation fails before it changes anything. So, wherever a launcher reads a side that is not given, such as that of a link without `side` ([lip-uri(7), "Reading a link"](lip-uri.md#reading-a-link)), it is `"client"`, as it is `"server"` for `lip`. Where a launcher writes the files of the assets of the types `"mcpack"`, `"mcaddon"` and `"mcworld"`, and which worlds it activates packs in ("Bedrock content"), is not defined here.
+
+A launcher writes the load order of the mods of an instance as [lip-modorder(5)](lip-modorder.md) defines.
+
+#### Role variants
+
+A package read from a `tooth.json` keeps its build for the client in its variant `client`, or `client_<y>` beside `<y>`, a **role variant** ([lip-compatibility(7), "tooth.json"](lip-compatibility.md#toothjson)), and mods read from a `tooth.json` depend on `X#client`; a later release of the same package X read from a package file has its build for the client in an entry of `""`, or of `<y>`, instead. In an instance, LeviLauncher reads such dependencies so; any other program, and LeviLauncher in a workspace of the server, reads every dependency as it is written:
+
+1. A dependency on `X#client`, or `X#client_<y>`, of a package read from a `tooth.json`, installed or a candidate, names, among the releases of X read from a package file, the candidates of `X`, or `X#<y>`, for the same range; among the releases read from a `tooth.json`, the candidates of the role variant itself. A candidate so named has the identity, and the source, `X`, or `X#<y>`. A dependency written in a package file, and a request, are read as they are written.
+2. A package of a role variant of X read from a `tooth.json`, and a package of X, or `X#<y>`, read from a package file, are two builds of one package: an operation installs no state that has both, unless both were installed before it.
+3. When the candidate of a request is a package of X, or `X#<y>`, read from a package file, and the role variant of it is installed, read from a `tooth.json`, or when the candidate is a package of a role variant read from a `tooth.json`, and X, or `X#<y>`, is installed, read from a package file, the operation replaces the installed package: it is no longer explicitly installed, and it is uninstalled unless another package needs it. A role variant of X read from a package file is never replaced so.
+4. Which file an installed package was read from is told by the member `x-levilauncher-read-from` of its `manifest` ([state.json(5), "The origin of a package file"](state.json.md#the-origin-of-a-package-file)). Without it, a `manifest` that has another top-level key than `format`, `id`, `version`, `info` and `variants`, or a variant without exactly one entry, or an entry of another side or platform than those of the environment, or an asset of type `"mcmod"`, was read from a package file; otherwise LeviLauncher reads the archive of the package, at the commit that the state file records, or from its source, when one of rules 1 to 3 needs to know it. A package whose archive cannot be read is read as it is written: none of rules 1 to 3 applies to it.
+
 ### Running programs
 
 A **program** is a command line that `lip` runs in a workspace: a hook command, or the server ([lip-run(1)](lip-run.md)).
@@ -283,7 +300,7 @@ When step 10 fails to rename the file, the implementation replaces the journal b
 
 ## SEE ALSO
 
-[lip(1)](lip.md), [lip-install(1)](lip-install.md), [lip-uninstall(1)](lip-uninstall.md), [lip-update(1)](lip-update.md), [lip-run(1)](lip-run.md), [state.json(5)], [journal(5)], [lip-package(7)](lip-package.md), [lip-userspace(7)](lip-userspace.md)
+[lip(1)](lip.md), [lip-install(1)](lip-install.md), [lip-uninstall(1)](lip-uninstall.md), [lip-update(1)](lip-update.md), [lip-run(1)](lip-run.md), [state.json(5)], [journal(5)], [lip-modorder(5)](lip-modorder.md), [lip-package(7)](lip-package.md), [lip-userspace(7)](lip-userspace.md), [lip-catalog(7)](lip-catalog.md)
 
 [lip.toml(5)]: lip.toml.md
 [config.toml(5)]: config.toml.md

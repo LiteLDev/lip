@@ -41,7 +41,7 @@ jobs:
           dotnet-version: 10
 
       # Self-contained: lip needs no .NET runtime where it runs.
-      - run: dotnet publish src/Lip.Cli -o bin -r ${{ matrix.runtime }} --self-contained -p:DebugType=embedded
+      - run: dotnet publish cli/Lip.Cli -o bin -r ${{ matrix.runtime }} --self-contained -p:DebugType=embedded
 
       # The tests that run lip as a program, with the lip published above: trimmed, as released.
       - shell: bash

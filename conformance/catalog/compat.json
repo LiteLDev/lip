@@ -1,0 +1,745 @@
+{
+  "server": [
+    {
+      "description": "a version without variants fits every workspace in the default variant",
+      "version": {
+        "version": "1.0.0",
+        "format": 4
+      },
+      "variant": "",
+      "game": null,
+      "loader": null,
+      "fits": true
+    },
+    {
+      "description": "a version without variants offers no other variant",
+      "version": {
+        "version": "1.0.0",
+        "format": 4
+      },
+      "variant": "lua",
+      "game": "1.21.50",
+      "loader": "1.3.0",
+      "fits": false
+    },
+    {
+      "description": "no dependency on the game or the loader: fits a workspace without a game",
+      "version": {
+        "version": "1.0.0",
+        "format": 4,
+        "variants": {
+          "": [
+            {
+              "side": "server",
+              "platform": "win-x64",
+              "deps": {
+                "github.com/a/b": "*"
+              }
+            }
+          ]
+        }
+      },
+      "variant": "",
+      "game": null,
+      "loader": null,
+      "fits": true
+    },
+    {
+      "description": "a loader dependency: the installed loader in its range",
+      "version": {
+        "version": "1.0.0",
+        "format": 4,
+        "variants": {
+          "": [
+            {
+              "side": "server",
+              "platform": "win-x64",
+              "deps": {
+                "github.com/LiteLDev/LeviLamina": "^1.2.0"
+              }
+            }
+          ]
+        }
+      },
+      "variant": "",
+      "game": "1.21.50",
+      "loader": "1.3.0",
+      "fits": true
+    },
+    {
+      "description": "a loader dependency: the installed loader out of its range",
+      "version": {
+        "version": "1.0.0",
+        "format": 4,
+        "variants": {
+          "": [
+            {
+              "side": "server",
+              "platform": "win-x64",
+              "deps": {
+                "github.com/LiteLDev/LeviLamina": "^1.2.0"
+              }
+            }
+          ]
+        }
+      },
+      "variant": "",
+      "game": "1.21.50",
+      "loader": "2.0.0",
+      "fits": false
+    },
+    {
+      "description": "a loader dependency: no loader installed",
+      "version": {
+        "version": "1.0.0",
+        "format": 4,
+        "variants": {
+          "": [
+            {
+              "side": "server",
+              "platform": "win-x64",
+              "deps": {
+                "github.com/LiteLDev/LeviLamina": "^1.2.0"
+              }
+            }
+          ]
+        }
+      },
+      "variant": "",
+      "game": "1.21.50",
+      "loader": null,
+      "fits": false
+    },
+    {
+      "description": "a loader dependency with a variant counts as one",
+      "version": {
+        "version": "1.0.0",
+        "format": 4,
+        "variants": {
+          "": [
+            {
+              "side": "server",
+              "platform": "win-x64",
+              "deps": {
+                "github.com/LiteLDev/LeviLamina#lua": "^1.2.0"
+              }
+            }
+          ]
+        }
+      },
+      "variant": "",
+      "game": "1.21.50",
+      "loader": "2.0.0",
+      "fits": false
+    },
+    {
+      "description": "package ids compared ASCII case-insensitively",
+      "version": {
+        "version": "1.0.0",
+        "format": 4,
+        "variants": {
+          "": [
+            {
+              "side": "server",
+              "platform": "win-x64",
+              "deps": {
+                "github.com/liteldev/levilamina": "^1.2.0"
+              }
+            }
+          ]
+        }
+      },
+      "variant": "",
+      "game": "1.21.50",
+      "loader": "2.0.0",
+      "fits": false
+    },
+    {
+      "description": "a game dependency: the game in its range",
+      "version": {
+        "version": "1.0.0",
+        "format": 4,
+        "variants": {
+          "": [
+            {
+              "side": "server",
+              "platform": "win-x64",
+              "deps": {
+                "github.com/LiteLDev/bds": ">=1.21.50 <1.21.60"
+              }
+            }
+          ]
+        }
+      },
+      "variant": "",
+      "game": "1.21.50",
+      "loader": null,
+      "fits": true
+    },
+    {
+      "description": "a game dependency: the game out of its range",
+      "version": {
+        "version": "1.0.0",
+        "format": 4,
+        "variants": {
+          "": [
+            {
+              "side": "server",
+              "platform": "win-x64",
+              "deps": {
+                "github.com/LiteLDev/bds": ">=1.21.50 <1.21.60"
+              }
+            }
+          ]
+        }
+      },
+      "variant": "",
+      "game": "1.21.60",
+      "loader": null,
+      "fits": false
+    },
+    {
+      "description": "a game dependency: no game",
+      "version": {
+        "version": "1.0.0",
+        "format": 4,
+        "variants": {
+          "": [
+            {
+              "side": "server",
+              "platform": "win-x64",
+              "deps": {
+                "github.com/LiteLDev/bds": ">=1.21.50 <1.21.60"
+              }
+            }
+          ]
+        }
+      },
+      "variant": "",
+      "game": null,
+      "loader": null,
+      "fits": false
+    },
+    {
+      "description": "games rule on the game instead of the game dependency",
+      "version": {
+        "version": "1.0.0",
+        "format": 4,
+        "variants": {
+          "": [
+            {
+              "side": "server",
+              "platform": "win-x64",
+              "deps": {
+                "github.com/LiteLDev/bds": ">=1.21.60"
+              }
+            }
+          ]
+        },
+        "games": {
+          "server": [
+            "1.21.50"
+          ]
+        }
+      },
+      "variant": "",
+      "game": "1.21.50",
+      "loader": null,
+      "fits": true
+    },
+    {
+      "description": "games: a patch version of the game is one of them by its release",
+      "version": {
+        "version": "1.0.0",
+        "format": 4,
+        "variants": {
+          "": [
+            {
+              "side": "server",
+              "platform": "win-x64",
+              "deps": {
+                "github.com/LiteLDev/bds": ">=1.21.60"
+              }
+            }
+          ]
+        },
+        "games": {
+          "server": [
+            "1.21.50"
+          ]
+        }
+      },
+      "variant": "",
+      "game": "1.21.50-patch.2",
+      "loader": null,
+      "fits": true
+    },
+    {
+      "description": "games: a game not among them",
+      "version": {
+        "version": "1.0.0",
+        "format": 4,
+        "variants": {
+          "": [
+            {
+              "side": "server",
+              "platform": "win-x64",
+              "deps": {
+                "github.com/LiteLDev/bds": ">=1.21.60"
+              }
+            }
+          ]
+        },
+        "games": {
+          "server": [
+            "1.21.50"
+          ]
+        }
+      },
+      "variant": "",
+      "game": "1.21.60",
+      "loader": null,
+      "fits": false
+    },
+    {
+      "description": "games: an empty array names no game",
+      "version": {
+        "version": "1.0.0",
+        "format": 4,
+        "variants": {
+          "": [
+            {
+              "side": "server",
+              "platform": "win-x64"
+            }
+          ]
+        },
+        "games": {
+          "server": []
+        }
+      },
+      "variant": "",
+      "game": "1.21.50",
+      "loader": null,
+      "fits": false
+    },
+    {
+      "description": "games of the client only do not rule on the server",
+      "version": {
+        "version": "1.0.0",
+        "format": 4,
+        "variants": {
+          "": [
+            {
+              "side": "server",
+              "platform": "win-x64"
+            }
+          ]
+        },
+        "games": {
+          "client": []
+        }
+      },
+      "variant": "",
+      "game": "1.21.50",
+      "loader": null,
+      "fits": true
+    },
+    {
+      "description": "an entry of another platform is never installed",
+      "version": {
+        "version": "1.0.0",
+        "format": 4,
+        "variants": {
+          "": [
+            {
+              "side": "server",
+              "platform": "linux-x64",
+              "deps": {
+                "github.com/LiteLDev/LeviLamina": "^1.2.0"
+              }
+            }
+          ]
+        }
+      },
+      "variant": "",
+      "game": "1.21.50",
+      "loader": "1.3.0",
+      "fits": false
+    },
+    {
+      "description": "an entry without platform counts as one of win-x64",
+      "version": {
+        "version": "1.0.0",
+        "format": 4,
+        "variants": {
+          "": [
+            {
+              "side": "server",
+              "deps": {
+                "github.com/LiteLDev/LeviLamina": "^1.2.0"
+              }
+            }
+          ]
+        }
+      },
+      "variant": "",
+      "game": "1.21.50",
+      "loader": "1.3.0",
+      "fits": true
+    },
+    {
+      "description": "one fitting entry of the variant is enough",
+      "version": {
+        "version": "1.0.0",
+        "format": 4,
+        "variants": {
+          "": [
+            {
+              "side": "server",
+              "platform": "win-x64",
+              "deps": {
+                "github.com/LiteLDev/LeviLamina": "^1.2.0"
+              }
+            },
+            {
+              "side": "server"
+            }
+          ]
+        }
+      },
+      "variant": "",
+      "game": "1.21.50",
+      "loader": null,
+      "fits": true
+    },
+    {
+      "description": "a variant with client entries only is not offered for the server",
+      "version": {
+        "version": "1.0.0",
+        "format": 4,
+        "variants": {
+          "": [
+            {
+              "side": "server",
+              "platform": "win-x64"
+            }
+          ],
+          "client": [
+            {
+              "side": "client",
+              "platform": "win-x64"
+            }
+          ]
+        }
+      },
+      "variant": "client",
+      "game": "1.21.50",
+      "loader": null,
+      "fits": false
+    },
+    {
+      "description": "a range that is not a range rules nothing out",
+      "version": {
+        "version": "1.0.0",
+        "format": 4,
+        "variants": {
+          "": [
+            {
+              "side": "server",
+              "platform": "win-x64",
+              "deps": {
+                "github.com/LiteLDev/LeviLamina": "not a range"
+              }
+            }
+          ]
+        }
+      },
+      "variant": "",
+      "game": "1.21.50",
+      "loader": "9.9.9",
+      "fits": true
+    },
+    {
+      "description": "a range that is not a range still needs a loader",
+      "version": {
+        "version": "1.0.0",
+        "format": 4,
+        "variants": {
+          "": [
+            {
+              "side": "server",
+              "platform": "win-x64",
+              "deps": {
+                "github.com/LiteLDev/LeviLamina": "not a range"
+              }
+            }
+          ]
+        }
+      },
+      "variant": "",
+      "game": "1.21.50",
+      "loader": null,
+      "fits": false
+    },
+    {
+      "description": "a variant client read from a tooth.json that the catalogue folded into \"\" is not in the file (mimalloc 3.5.4)",
+      "version": {
+        "version": "3.5.4",
+        "prerelease": false,
+        "released": "2026-10-09T10:59:49Z",
+        "releaseUrl": "https://github.com/LiteLDev/mimalloc/releases/tag/v3.5.4",
+        "manifestUrl": "https://github.com/LiteLDev/mimalloc/blob/v3.5.4/tooth.json",
+        "info": {
+          "name": "mimalloc",
+          "description": "mimalloc is a compact general purpose allocator with excellent performance.",
+          "tags": []
+        },
+        "variants": {
+          "": [
+            {
+              "side": "server",
+              "platform": "win-x64",
+              "deps": {}
+            },
+            {
+              "side": "client",
+              "platform": "win-x64",
+              "deps": {}
+            }
+          ]
+        },
+        "games": {},
+        "deeplinks": {
+          "": {
+            "server": "levimc://install/github.com/LiteLDev/mimalloc?version=3.5.4&side=server",
+            "client": "levimc://install/github.com/LiteLDev/mimalloc?version=3.5.4&side=client"
+          }
+        }
+      },
+      "variant": "client",
+      "game": "1.21.50",
+      "loader": null,
+      "fits": false
+    },
+    {
+      "description": "read from a tooth.json: \"\" fits (FuckNetherHeight 0.20.0)",
+      "version": {
+        "version": "0.20.0",
+        "prerelease": false,
+        "released": "2026-07-03T09:24:55Z",
+        "releaseUrl": "https://github.com/GroupMountain/FuckNetherHeight/releases/tag/v0.20.0",
+        "manifestUrl": "https://github.com/GroupMountain/FuckNetherHeight/blob/v0.20.0/tooth.json",
+        "info": {
+          "name": "FuckNetherHeight",
+          "description": "Fuck Vanilla Bedrock Edition Nether Height Limit",
+          "tags": [
+            "platform:levilamina",
+            "type:mod",
+            "NetherHeight"
+          ]
+        },
+        "variants": {
+          "": [
+            {
+              "side": "server",
+              "platform": "win-x64",
+              "deps": {
+                "github.com/LiteLDev/LeviLamina": ">=26.10.0"
+              }
+            }
+          ],
+          "client": [
+            {
+              "side": "server",
+              "platform": "win-x64",
+              "deps": {
+                "github.com/LiteLDev/LeviLamina": ">=26.10.0"
+              }
+            }
+          ]
+        },
+        "games": {
+          "server": [
+            "1.26.60",
+            "1.26.51",
+            "1.26.40",
+            "1.26.32",
+            "1.26.20",
+            "1.26.10"
+          ]
+        },
+        "deeplinks": {
+          "": {
+            "server": "levimc://install/github.com/GroupMountain/FuckNetherHeight?version=0.20.0&side=server"
+          },
+          "client": {
+            "server": "levimc://install/github.com/GroupMountain/FuckNetherHeight?version=0.20.0&variant=client&side=server"
+          }
+        }
+      },
+      "variant": "",
+      "game": "1.26.60",
+      "loader": "26.60.14",
+      "fits": true
+    },
+    {
+      "description": "read from a tooth.json: a variant client that the catalogue did not fold is not offered to lip, although it has a server entry (FuckNetherHeight 0.20.0)",
+      "version": {
+        "version": "0.20.0",
+        "prerelease": false,
+        "released": "2026-07-03T09:24:55Z",
+        "releaseUrl": "https://github.com/GroupMountain/FuckNetherHeight/releases/tag/v0.20.0",
+        "manifestUrl": "https://github.com/GroupMountain/FuckNetherHeight/blob/v0.20.0/tooth.json",
+        "info": {
+          "name": "FuckNetherHeight",
+          "description": "Fuck Vanilla Bedrock Edition Nether Height Limit",
+          "tags": [
+            "platform:levilamina",
+            "type:mod",
+            "NetherHeight"
+          ]
+        },
+        "variants": {
+          "": [
+            {
+              "side": "server",
+              "platform": "win-x64",
+              "deps": {
+                "github.com/LiteLDev/LeviLamina": ">=26.10.0"
+              }
+            }
+          ],
+          "client": [
+            {
+              "side": "server",
+              "platform": "win-x64",
+              "deps": {
+                "github.com/LiteLDev/LeviLamina": ">=26.10.0"
+              }
+            }
+          ]
+        },
+        "games": {
+          "server": [
+            "1.26.60",
+            "1.26.51",
+            "1.26.40",
+            "1.26.32",
+            "1.26.20",
+            "1.26.10"
+          ]
+        },
+        "deeplinks": {
+          "": {
+            "server": "levimc://install/github.com/GroupMountain/FuckNetherHeight?version=0.20.0&side=server"
+          },
+          "client": {
+            "server": "levimc://install/github.com/GroupMountain/FuckNetherHeight?version=0.20.0&variant=client&side=server"
+          }
+        }
+      },
+      "variant": "client",
+      "game": "1.26.60",
+      "loader": "26.60.14",
+      "fits": false
+    },
+    {
+      "description": "a variant other than the default",
+      "version": {
+        "version": "1.0.0",
+        "format": 4,
+        "variants": {
+          "": [
+            {
+              "side": "server",
+              "platform": "win-x64",
+              "deps": {
+                "github.com/LiteLDev/LeviLamina": "^2.0.0"
+              }
+            }
+          ],
+          "lua": [
+            {
+              "side": "server",
+              "platform": "win-x64",
+              "deps": {
+                "github.com/LiteLDev/LeviLamina": "^1.2.0"
+              }
+            }
+          ]
+        }
+      },
+      "variant": "lua",
+      "game": "1.21.50",
+      "loader": "1.3.0",
+      "fits": true
+    },
+    {
+      "description": "a bare dependency key: LeviLamina is github.com/LiteLDev/LeviLamina, the loader in its range",
+      "version": {
+        "version": "1.0.0",
+        "format": 4,
+        "variants": {
+          "": [
+            {
+              "side": "server",
+              "platform": "win-x64",
+              "deps": {
+                "LeviLamina": "^1.2.0"
+              }
+            }
+          ]
+        }
+      },
+      "variant": "",
+      "game": "1.21.50",
+      "loader": "1.3.0",
+      "fits": true
+    },
+    {
+      "description": "a bare dependency key: LeviLamina is github.com/LiteLDev/LeviLamina, the loader out of its range",
+      "version": {
+        "version": "1.0.0",
+        "format": 4,
+        "variants": {
+          "": [
+            {
+              "side": "server",
+              "platform": "win-x64",
+              "deps": {
+                "LeviLamina": "^1.2.0"
+              }
+            }
+          ]
+        }
+      },
+      "variant": "",
+      "game": "1.21.50",
+      "loader": "2.0.0",
+      "fits": false
+    },
+    {
+      "description": "a bare dependency key: bds is github.com/LiteLDev/bds, the game out of its range",
+      "version": {
+        "version": "1.0.0",
+        "format": 4,
+        "variants": {
+          "": [
+            {
+              "side": "server",
+              "platform": "win-x64",
+              "deps": {
+                "bds": ">=1.21.50 <1.21.60"
+              }
+            }
+          ]
+        }
+      },
+      "variant": "",
+      "game": "1.21.60",
+      "loader": null,
+      "fits": false
+    }
+  ]
+}

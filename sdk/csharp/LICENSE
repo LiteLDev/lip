@@ -1,0 +1,14 @@
+Lip.Sdk, the C# SDK of lip (this directory, sdk/csharp/), is free software: you can
+redistribute it and/or modify it under the terms of the GNU Lesser General Public License,
+version 3 only, as published by the Free Software Foundation (SPDX: LGPL-3.0-only).
+
+The terms of that license are in ../../COPYING.LESSER, which supplements the GNU General Public
+License, version 3, in ../../COPYING.
+
+Golang.Org.X.Mod/, which Lip.Sdk includes, is not covered by this notice: it is a port
+of golang.org/x/mod, licensed under the BSD 3-Clause License (SPDX: BSD-3-Clause) of its
+authors, in Golang.Org.X.Mod/LICENSE. The package Lip.Sdk carries that license as
+THIRD-PARTY-NOTICES.txt, and its license expression is LGPL-3.0-only AND BSD-3-Clause.
+
+The lip command-line program (cli/) is not covered by this notice: it is licensed under the GNU
+General Public License, version 3 (../../COPYING).

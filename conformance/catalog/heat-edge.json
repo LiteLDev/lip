@@ -1,0 +1,284 @@
+{
+  "cases": [
+    {
+      "description": "stars with a fraction are read as missing (0): 2.5 and 2.4 tie with each other, below 1",
+      "mods": [
+        {
+          "id": "a",
+          "stars": 2.5,
+          "downloads": 40
+        },
+        {
+          "id": "b",
+          "stars": 2.4,
+          "downloads": 40
+        },
+        {
+          "id": "c",
+          "stars": 1,
+          "downloads": 40
+        }
+      ],
+      "ranks": [
+        {
+          "id": "a",
+          "k": 1,
+          "percentile": 0.3333333333333333,
+          "heat": 5
+        },
+        {
+          "id": "b",
+          "k": 1,
+          "percentile": 0.3333333333333333,
+          "heat": 5
+        },
+        {
+          "id": "c",
+          "k": 0,
+          "percentile": 0.0,
+          "heat": 8
+        }
+      ]
+    },
+    {
+      "description": "negative stars are read as missing (0): -1 ties with 0",
+      "mods": [
+        {
+          "id": "a",
+          "stars": -1,
+          "downloads": 5
+        },
+        {
+          "id": "b",
+          "stars": 0,
+          "downloads": 5
+        },
+        {
+          "id": "c",
+          "stars": 1,
+          "downloads": 5
+        }
+      ],
+      "ranks": [
+        {
+          "id": "a",
+          "k": 1,
+          "percentile": 0.3333333333333333,
+          "heat": 1
+        },
+        {
+          "id": "b",
+          "k": 1,
+          "percentile": 0.3333333333333333,
+          "heat": 1
+        },
+        {
+          "id": "c",
+          "k": 0,
+          "percentile": 0.0,
+          "heat": 2
+        }
+      ]
+    },
+    {
+      "description": "ids are compared as given, white space included: an id of white space is a mod, and \" a\" is not \"a\"",
+      "mods": [
+        {
+          "id": " ",
+          "stars": 5,
+          "downloads": 5
+        },
+        {
+          "id": "a",
+          "stars": 1,
+          "downloads": 1
+        },
+        {
+          "id": " a",
+          "stars": 3,
+          "downloads": 3
+        }
+      ],
+      "ranks": [
+        {
+          "id": " ",
+          "k": 0,
+          "percentile": 0.0,
+          "heat": 5
+        },
+        {
+          "id": "a",
+          "k": 2,
+          "percentile": 0.6666666666666666,
+          "heat": 1
+        },
+        {
+          "id": " a",
+          "k": 1,
+          "percentile": 0.3333333333333333,
+          "heat": 3
+        }
+      ]
+    },
+    {
+      "description": "a missing, empty or non-string id, and an id equal ASCII case-insensitively to an earlier one, leave the mod out",
+      "mods": [
+        {
+          "id": "github.com/a/b",
+          "stars": 10,
+          "downloads": 10
+        },
+        {
+          "id": "GitHub.com/A/B",
+          "stars": 1000,
+          "downloads": 1000
+        },
+        {
+          "id": "",
+          "stars": 1000,
+          "downloads": 1000
+        },
+        {
+          "stars": 500,
+          "downloads": 500
+        },
+        {
+          "id": 7,
+          "stars": 500,
+          "downloads": 500
+        },
+        {
+          "id": "github.com/c/d",
+          "stars": 1,
+          "downloads": 1
+        }
+      ],
+      "ranks": [
+        {
+          "id": "github.com/a/b",
+          "k": 0,
+          "percentile": 0.0,
+          "heat": 10
+        },
+        {
+          "id": "github.com/c/d",
+          "k": 1,
+          "percentile": 0.5,
+          "heat": 1
+        }
+      ]
+    },
+    {
+      "description": "missing downloads, and negative, fractional and non-number downloads, which are read as missing, are no download count (0); a non-number stars is read as missing (0)",
+      "mods": [
+        {
+          "id": "a",
+          "stars": 5
+        },
+        {
+          "id": "b",
+          "stars": 5,
+          "downloads": 3
+        },
+        {
+          "id": "c",
+          "stars": 5,
+          "downloads": -7
+        },
+        {
+          "id": "d",
+          "stars": "9",
+          "downloads": "100"
+        },
+        {
+          "id": "e",
+          "stars": 5,
+          "downloads": 2.5
+        },
+        {
+          "id": "f",
+          "stars": 5,
+          "downloads": 2
+        }
+      ],
+      "ranks": [
+        {
+          "id": "a",
+          "k": 2,
+          "percentile": 0.3333333333333333,
+          "heat": 1
+        },
+        {
+          "id": "b",
+          "k": 0,
+          "percentile": 0.0,
+          "heat": 4
+        },
+        {
+          "id": "c",
+          "k": 2,
+          "percentile": 0.3333333333333333,
+          "heat": 1
+        },
+        {
+          "id": "d",
+          "k": 5,
+          "percentile": 0.8333333333333334,
+          "heat": 0
+        },
+        {
+          "id": "e",
+          "k": 2,
+          "percentile": 0.3333333333333333,
+          "heat": 1
+        },
+        {
+          "id": "f",
+          "k": 1,
+          "percentile": 0.16666666666666666,
+          "heat": 3
+        }
+      ]
+    },
+    {
+      "description": "a number with a zero fraction or an exponent that has an integer value is that integer: stars 3.0 is 3, and downloads 1e2 is 100",
+      "mods": [
+        {
+          "id": "a",
+          "stars": 3.0,
+          "downloads": 1e2
+        },
+        {
+          "id": "b",
+          "stars": 3,
+          "downloads": 100
+        },
+        {
+          "id": "c",
+          "stars": 2,
+          "downloads": 50
+        }
+      ],
+      "ranks": [
+        {
+          "id": "a",
+          "k": 0,
+          "percentile": 0.0,
+          "heat": 19
+        },
+        {
+          "id": "b",
+          "k": 0,
+          "percentile": 0.0,
+          "heat": 19
+        },
+        {
+          "id": "c",
+          "k": 2,
+          "percentile": 0.6666666666666666,
+          "heat": 11
+        }
+      ]
+    }
+  ]
+}

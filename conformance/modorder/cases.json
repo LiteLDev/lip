@@ -1,0 +1,971 @@
+{
+  "cases": [
+    {
+      "description": "no state file: by name, ASCII letters folded, then ordinal",
+      "directories": [
+        "b",
+        "A",
+        "c",
+        "B"
+      ],
+      "state": null,
+      "order": [
+        "A",
+        "B",
+        "b",
+        "c"
+      ]
+    },
+    {
+      "description": "dependencies first; independent mod directories by name",
+      "directories": [
+        "Alpha",
+        "Core",
+        "Loose",
+        "Zeta",
+        "beta"
+      ],
+      "state": {
+        "format": 4,
+        "side": "client",
+        "platform": "win-x64",
+        "packages": [
+          {
+            "manifest": {
+              "format": 4,
+              "id": "github.com/a/Zeta",
+              "version": "1.0.0",
+              "variants": {
+                "": [
+                  {
+                    "side": "client",
+                    "platform": "win-x64",
+                    "deps": {
+                      "github.com/a/Core": "*"
+                    }
+                  }
+                ]
+              }
+            },
+            "variant": "",
+            "explicit": true,
+            "ref": "github.com/a/Zeta",
+            "files": [
+              "mods/Zeta/manifest.json"
+            ]
+          },
+          {
+            "manifest": {
+              "format": 4,
+              "id": "github.com/a/Core",
+              "version": "1.0.0",
+              "variants": {
+                "": [
+                  {
+                    "side": "client",
+                    "platform": "win-x64"
+                  }
+                ]
+              }
+            },
+            "variant": "",
+            "explicit": true,
+            "ref": "github.com/a/Core",
+            "files": [
+              "mods/Core/manifest.json"
+            ]
+          },
+          {
+            "manifest": {
+              "format": 4,
+              "id": "github.com/a/Alpha",
+              "version": "1.0.0",
+              "variants": {
+                "": [
+                  {
+                    "side": "client",
+                    "platform": "win-x64",
+                    "deps": {
+                      "github.com/a/Zeta": "^1.0.0"
+                    }
+                  }
+                ]
+              }
+            },
+            "variant": "",
+            "explicit": true,
+            "ref": "github.com/a/Alpha",
+            "files": [
+              "mods/Alpha/manifest.json"
+            ]
+          }
+        ]
+      },
+      "order": [
+        "beta",
+        "Core",
+        "Loose",
+        "Zeta",
+        "Alpha"
+      ]
+    },
+    {
+      "description": "a cycle of packages is one group, its mod directories by name",
+      "directories": [
+        "C",
+        "a",
+        "b",
+        "d"
+      ],
+      "state": {
+        "format": 4,
+        "side": "client",
+        "platform": "win-x64",
+        "packages": [
+          {
+            "manifest": {
+              "format": 4,
+              "id": "github.com/x/A",
+              "version": "1.0.0",
+              "variants": {
+                "": [
+                  {
+                    "side": "client",
+                    "platform": "win-x64",
+                    "deps": {
+                      "github.com/x/B": "*"
+                    }
+                  }
+                ]
+              }
+            },
+            "variant": "",
+            "explicit": true,
+            "ref": "github.com/x/A",
+            "files": [
+              "mods/a/manifest.json"
+            ]
+          },
+          {
+            "manifest": {
+              "format": 4,
+              "id": "github.com/x/B",
+              "version": "1.0.0",
+              "variants": {
+                "": [
+                  {
+                    "side": "client",
+                    "platform": "win-x64",
+                    "deps": {
+                      "github.com/x/A": "*"
+                    }
+                  }
+                ]
+              }
+            },
+            "variant": "",
+            "explicit": true,
+            "ref": "github.com/x/B",
+            "files": [
+              "mods/b/manifest.json"
+            ]
+          },
+          {
+            "manifest": {
+              "format": 4,
+              "id": "github.com/x/C",
+              "version": "1.0.0",
+              "variants": {
+                "": [
+                  {
+                    "side": "client",
+                    "platform": "win-x64",
+                    "deps": {
+                      "github.com/x/A": "*"
+                    }
+                  }
+                ]
+              }
+            },
+            "variant": "",
+            "explicit": true,
+            "ref": "github.com/x/C",
+            "files": [
+              "mods/C/manifest.json"
+            ]
+          }
+        ]
+      },
+      "order": [
+        "a",
+        "b",
+        "C",
+        "d"
+      ]
+    },
+    {
+      "description": "a dependency through a package without mod directories",
+      "directories": [
+        "aaa",
+        "zzz"
+      ],
+      "state": {
+        "format": 4,
+        "side": "client",
+        "platform": "win-x64",
+        "packages": [
+          {
+            "manifest": {
+              "format": 4,
+              "id": "github.com/x/M1",
+              "version": "1.0.0",
+              "variants": {
+                "": [
+                  {
+                    "side": "client",
+                    "platform": "win-x64",
+                    "deps": {
+                      "github.com/x/Lib": "*"
+                    }
+                  }
+                ]
+              }
+            },
+            "variant": "",
+            "explicit": true,
+            "ref": "github.com/x/M1",
+            "files": [
+              "mods/aaa/manifest.json"
+            ]
+          },
+          {
+            "manifest": {
+              "format": 4,
+              "id": "github.com/x/Lib",
+              "version": "1.0.0",
+              "variants": {
+                "": [
+                  {
+                    "side": "client",
+                    "platform": "win-x64",
+                    "deps": {
+                      "github.com/x/M2": "*"
+                    }
+                  }
+                ]
+              }
+            },
+            "variant": "",
+            "explicit": true,
+            "ref": "github.com/x/Lib",
+            "files": [
+              "plugins/lib.txt"
+            ]
+          },
+          {
+            "manifest": {
+              "format": 4,
+              "id": "github.com/x/M2",
+              "version": "1.0.0",
+              "variants": {
+                "": [
+                  {
+                    "side": "client",
+                    "platform": "win-x64"
+                  }
+                ]
+              }
+            },
+            "variant": "",
+            "explicit": true,
+            "ref": "github.com/x/M2",
+            "files": [
+              "mods/zzz/manifest.json"
+            ]
+          }
+        ]
+      },
+      "order": [
+        "zzz",
+        "aaa"
+      ]
+    },
+    {
+      "description": "a bare dependency key with a variant names the package id",
+      "directories": [
+        "aaa",
+        "LeviLamina"
+      ],
+      "state": {
+        "format": 4,
+        "side": "client",
+        "platform": "win-x64",
+        "packages": [
+          {
+            "manifest": {
+              "format": 4,
+              "id": "github.com/x/M1",
+              "version": "1.0.0",
+              "variants": {
+                "": [
+                  {
+                    "side": "client",
+                    "platform": "win-x64",
+                    "deps": {
+                      "LeviLamina#client": "*"
+                    }
+                  }
+                ]
+              }
+            },
+            "variant": "",
+            "explicit": true,
+            "ref": "github.com/x/M1",
+            "files": [
+              "mods/aaa/manifest.json"
+            ]
+          },
+          {
+            "manifest": {
+              "format": 4,
+              "id": "github.com/LiteLDev/LeviLamina",
+              "version": "1.0.0",
+              "variants": {
+                "client": [
+                  {
+                    "side": "client",
+                    "platform": "win-x64"
+                  }
+                ]
+              }
+            },
+            "variant": "client",
+            "explicit": true,
+            "ref": "github.com/LiteLDev/LeviLamina#client",
+            "files": [
+              "mods/LeviLamina/manifest.json"
+            ]
+          }
+        ]
+      },
+      "order": [
+        "LeviLamina",
+        "aaa"
+      ]
+    },
+    {
+      "description": "owner found ignoring ASCII case; two mod directories of one package",
+      "directories": [
+        "p1",
+        "p2",
+        "q",
+        "B",
+        "b"
+      ],
+      "state": {
+        "format": 4,
+        "side": "client",
+        "platform": "win-x64",
+        "packages": [
+          {
+            "manifest": {
+              "format": 4,
+              "id": "github.com/x/P",
+              "version": "1.0.0",
+              "variants": {
+                "": [
+                  {
+                    "side": "client",
+                    "platform": "win-x64",
+                    "deps": {
+                      "github.com/x/Q": "*"
+                    }
+                  }
+                ]
+              }
+            },
+            "variant": "",
+            "explicit": true,
+            "ref": "github.com/x/P",
+            "files": [
+              "mods/p1/m.json",
+              "mods/P2/m.json"
+            ]
+          },
+          {
+            "manifest": {
+              "format": 4,
+              "id": "github.com/x/Q",
+              "version": "1.0.0",
+              "variants": {
+                "": [
+                  {
+                    "side": "client",
+                    "platform": "win-x64"
+                  }
+                ]
+              }
+            },
+            "variant": "",
+            "explicit": true,
+            "ref": "github.com/x/Q",
+            "files": [
+              "mods/q/manifest.json"
+            ]
+          }
+        ]
+      },
+      "order": [
+        "B",
+        "b",
+        "q",
+        "p1",
+        "p2"
+      ]
+    },
+    {
+      "description": "package ids compared ASCII case-insensitively",
+      "directories": [
+        "a",
+        "b"
+      ],
+      "state": {
+        "format": 4,
+        "side": "client",
+        "platform": "win-x64",
+        "packages": [
+          {
+            "manifest": {
+              "format": 4,
+              "id": "github.com/x/a",
+              "version": "1.0.0",
+              "variants": {
+                "": [
+                  {
+                    "side": "client",
+                    "platform": "win-x64",
+                    "deps": {
+                      "github.com/X/B": "*"
+                    }
+                  }
+                ]
+              }
+            },
+            "variant": "",
+            "explicit": true,
+            "ref": "github.com/x/a",
+            "files": [
+              "mods/a/manifest.json"
+            ]
+          },
+          {
+            "manifest": {
+              "format": 4,
+              "id": "github.com/x/b",
+              "version": "1.0.0",
+              "variants": {
+                "": [
+                  {
+                    "side": "client",
+                    "platform": "win-x64"
+                  }
+                ]
+              }
+            },
+            "variant": "",
+            "explicit": true,
+            "ref": "github.com/x/b",
+            "files": [
+              "mods/b/manifest.json"
+            ]
+          }
+        ]
+      },
+      "order": [
+        "b",
+        "a"
+      ]
+    },
+    {
+      "description": "only the entry of the side and platform of the state file counts",
+      "directories": [
+        "a",
+        "b"
+      ],
+      "state": {
+        "format": 4,
+        "side": "client",
+        "platform": "win-x64",
+        "packages": [
+          {
+            "manifest": {
+              "format": 4,
+              "id": "github.com/x/a",
+              "version": "1.0.0",
+              "variants": {
+                "": [
+                  {
+                    "side": "server",
+                    "platform": "win-x64",
+                    "deps": {
+                      "github.com/x/b": "*"
+                    }
+                  }
+                ]
+              }
+            },
+            "variant": "",
+            "explicit": true,
+            "ref": "github.com/x/a",
+            "files": [
+              "mods/a/manifest.json"
+            ]
+          },
+          {
+            "manifest": {
+              "format": 4,
+              "id": "github.com/x/b",
+              "version": "1.0.0",
+              "variants": {
+                "": [
+                  {
+                    "side": "client",
+                    "platform": "win-x64"
+                  }
+                ]
+              }
+            },
+            "variant": "",
+            "explicit": true,
+            "ref": "github.com/x/b",
+            "files": [
+              "mods/b/manifest.json"
+            ]
+          }
+        ]
+      },
+      "order": [
+        "a",
+        "b"
+      ]
+    },
+    {
+      "description": "the first package that has files below a mod directory owns it",
+      "directories": [
+        "a",
+        "shared",
+        "z"
+      ],
+      "state": {
+        "format": 4,
+        "side": "client",
+        "platform": "win-x64",
+        "packages": [
+          {
+            "manifest": {
+              "format": 4,
+              "id": "github.com/x/Z",
+              "version": "1.0.0",
+              "variants": {
+                "": [
+                  {
+                    "side": "client",
+                    "platform": "win-x64"
+                  }
+                ]
+              }
+            },
+            "variant": "",
+            "explicit": true,
+            "ref": "github.com/x/Z",
+            "files": [
+              "mods/z/m.json",
+              "mods/shared/x.txt"
+            ]
+          },
+          {
+            "manifest": {
+              "format": 4,
+              "id": "github.com/x/S",
+              "version": "1.0.0",
+              "variants": {
+                "": [
+                  {
+                    "side": "client",
+                    "platform": "win-x64",
+                    "deps": {
+                      "github.com/x/A": "*"
+                    }
+                  }
+                ]
+              }
+            },
+            "variant": "",
+            "explicit": true,
+            "ref": "github.com/x/S",
+            "files": [
+              "mods/shared/manifest.json"
+            ]
+          },
+          {
+            "manifest": {
+              "format": 4,
+              "id": "github.com/x/A",
+              "version": "1.0.0",
+              "variants": {
+                "": [
+                  {
+                    "side": "client",
+                    "platform": "win-x64",
+                    "deps": {
+                      "github.com/x/Z": "*"
+                    }
+                  }
+                ]
+              }
+            },
+            "variant": "",
+            "explicit": true,
+            "ref": "github.com/x/A",
+            "files": [
+              "mods/a/manifest.json"
+            ]
+          }
+        ]
+      },
+      "order": [
+        "shared",
+        "z",
+        "a"
+      ]
+    },
+    {
+      "description": "mod directories that no package owns keep the preferred order",
+      "directories": [
+        "a",
+        "b",
+        "c",
+        "d"
+      ],
+      "state": null,
+      "preferred": [
+        "d",
+        "missing",
+        "b",
+        "d"
+      ],
+      "order": [
+        "d",
+        "b",
+        "a",
+        "c"
+      ]
+    },
+    {
+      "description": "the preferred order yields to dependencies",
+      "directories": [
+        "core",
+        "plugin",
+        "tool"
+      ],
+      "state": {
+        "format": 4,
+        "side": "client",
+        "platform": "win-x64",
+        "packages": [
+          {
+            "manifest": {
+              "format": 4,
+              "id": "github.com/x/Plugin",
+              "version": "1.0.0",
+              "variants": {
+                "": [
+                  {
+                    "side": "client",
+                    "platform": "win-x64",
+                    "deps": {
+                      "github.com/x/Core": "*"
+                    }
+                  }
+                ]
+              }
+            },
+            "variant": "",
+            "explicit": true,
+            "ref": "github.com/x/Plugin",
+            "files": [
+              "mods/plugin/manifest.json"
+            ]
+          },
+          {
+            "manifest": {
+              "format": 4,
+              "id": "github.com/x/Core",
+              "version": "1.0.0",
+              "variants": {
+                "": [
+                  {
+                    "side": "client",
+                    "platform": "win-x64"
+                  }
+                ]
+              }
+            },
+            "variant": "",
+            "explicit": true,
+            "ref": "github.com/x/Core",
+            "files": [
+              "mods/core/manifest.json"
+            ]
+          },
+          {
+            "manifest": {
+              "format": 4,
+              "id": "github.com/x/Tool",
+              "version": "1.0.0",
+              "variants": {
+                "": [
+                  {
+                    "side": "client",
+                    "platform": "win-x64"
+                  }
+                ]
+              }
+            },
+            "variant": "",
+            "explicit": true,
+            "ref": "github.com/x/Tool",
+            "files": [
+              "mods/tool/manifest.json"
+            ]
+          }
+        ]
+      },
+      "preferred": [
+        "plugin",
+        "tool",
+        "core"
+      ],
+      "order": [
+        "tool",
+        "core",
+        "plugin"
+      ]
+    },
+    {
+      "description": "a group is taken by its first mod directory in the preferred order",
+      "directories": [
+        "a",
+        "b",
+        "c"
+      ],
+      "state": {
+        "format": 4,
+        "side": "client",
+        "platform": "win-x64",
+        "packages": [
+          {
+            "manifest": {
+              "format": 4,
+              "id": "github.com/x/A",
+              "version": "1.0.0",
+              "variants": {
+                "": [
+                  {
+                    "side": "client",
+                    "platform": "win-x64",
+                    "deps": {
+                      "github.com/x/B": "*"
+                    }
+                  }
+                ]
+              }
+            },
+            "variant": "",
+            "explicit": true,
+            "ref": "github.com/x/A",
+            "files": [
+              "mods/a/manifest.json"
+            ]
+          },
+          {
+            "manifest": {
+              "format": 4,
+              "id": "github.com/x/B",
+              "version": "1.0.0",
+              "variants": {
+                "": [
+                  {
+                    "side": "client",
+                    "platform": "win-x64",
+                    "deps": {
+                      "github.com/x/A": "*"
+                    }
+                  }
+                ]
+              }
+            },
+            "variant": "",
+            "explicit": true,
+            "ref": "github.com/x/B",
+            "files": [
+              "mods/b/manifest.json"
+            ]
+          }
+        ]
+      },
+      "preferred": [
+        "c",
+        "b"
+      ],
+      "order": [
+        "c",
+        "b",
+        "a"
+      ]
+    }
+  ],
+  "reading": [
+    {
+      "description": "no file: ordinal order",
+      "directories": [
+        "b",
+        "A",
+        "a"
+      ],
+      "file": null,
+      "load": [
+        "A",
+        "a",
+        "b"
+      ]
+    },
+    {
+      "description": "listed first, in order, ignoring case; the others in ordinal order after",
+      "directories": [
+        "Core",
+        "Zeta",
+        "alpha",
+        "new"
+      ],
+      "file": "{\"format_version\": 1, \"order\": [\"zeta\", \"Core\", \"gone\", 3, \"zeta\"]}\n",
+      "load": [
+        "Zeta",
+        "Core",
+        "alpha",
+        "new"
+      ]
+    },
+    {
+      "description": "format_version is not read",
+      "directories": [
+        "a",
+        "b"
+      ],
+      "file": "{\"format_version\": 99, \"order\": [\"b\"]}",
+      "load": [
+        "b",
+        "a"
+      ]
+    },
+    {
+      "description": "not JSON: ordinal order",
+      "directories": [
+        "b",
+        "a"
+      ],
+      "file": "[b, a",
+      "load": [
+        "a",
+        "b"
+      ]
+    },
+    {
+      "description": "order not an array: ordinal order",
+      "directories": [
+        "b",
+        "a"
+      ],
+      "file": "{\"format_version\": 1, \"order\": \"b\"}",
+      "load": [
+        "a",
+        "b"
+      ]
+    },
+    {
+      "description": "not an object: ordinal order",
+      "directories": [
+        "b",
+        "a"
+      ],
+      "file": "[\"b\"]",
+      "load": [
+        "a",
+        "b"
+      ]
+    }
+  ],
+  "legacy": [
+    {
+      "description": "mods_load_order.json: its strings, in order",
+      "files": {
+        "mods_load_order.json": "[\"b\", 1, \"a\", null, \"c\"]"
+      },
+      "preferred": [
+        "b",
+        "a",
+        "c"
+      ]
+    },
+    {
+      "description": "mods_load_order.json takes precedence and, unreadable, gives nothing",
+      "files": {
+        "mods_load_order.json": "{",
+        "mods_config.json": "[{\"name\": \"a\", \"order\": 0}]"
+      },
+      "preferred": []
+    },
+    {
+      "description": "mods_config.json: by order, its integer part; equal orders in array order",
+      "files": {
+        "mods_config.json": "[{\"name\": \"c\", \"order\": 2, \"enabled\": true}, {\"name\": \"a\", \"order\": 1.7}, {\"name\": \"b\", \"order\": 1}, {\"name\": \"x\"}, {\"order\": 0}, \"d\"]"
+      },
+      "preferred": [
+        "a",
+        "b",
+        "c"
+      ]
+    },
+    {
+      "description": "mods_config.json: a repeated name takes the last order and keeps the place of its first element",
+      "files": {
+        "mods_config.json": "[{\"name\": \"c\", \"order\": 2}, {\"name\": \"a\", \"order\": 1}, {\"name\": \"b\", \"order\": 1}, {\"name\": \"c\", \"order\": 0}]"
+      },
+      "preferred": [
+        "c",
+        "a",
+        "b"
+      ]
+    },
+    {
+      "description": "mods_config.json.migrated before mods_config.json",
+      "files": {
+        "mods_config.json.migrated": "[{\"name\": \"m\", \"order\": 0}]",
+        "mods_config.json": "[{\"name\": \"n\", \"order\": 0}]"
+      },
+      "preferred": [
+        "m"
+      ]
+    },
+    {
+      "description": "mods_config.json when mods_config.json.migrated gives no name",
+      "files": {
+        "mods_config.json.migrated": "[]",
+        "mods_config.json": "[{\"name\": \"n\", \"order\": 0}]"
+      },
+      "preferred": [
+        "n"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,180 @@
+# lip SDK for Java
+
+The Java SDK of lip: pure JVM code (Java 21 bytecode, Android API 28 compatible) that LeviLauncher for Android
+uses for its packages. Its behaviour follows `protocol/` and is checked against the shared fixtures of
+`conformance/`.
+
+## Using it
+
+The SDK is published through [JitPack](https://jitpack.io) from the tags of this repository, with the version
+number that lip and the other SDKs share:
+
+```groovy
+// settings.gradle
+dependencyResolutionManagement {
+    repositories {
+        mavenCentral()
+        maven { url 'https://jitpack.io' }
+    }
+}
+
+// build.gradle
+dependencies {
+    implementation 'com.github.LiteLDev.lip:lip-sdk:vX.Y.Z'
+}
+```
+
+`jitpack.yml` at the root of the repository builds it: `./gradlew publishToMavenLocal
+-Pgroup=com.github.LiteLDev.lip -PlipVersion=<tag>` in this directory. Without these properties the coordinates
+are `org.levimc:lip-sdk:0.0.0-SNAPSHOT`. The SDK depends on Gson and OkHttp (`api` dependencies).
+
+### Developing against a local copy
+
+To build an app against a checkout of this repository instead, include this directory as a composite build and
+substitute it for the published module, for example behind a property:
+
+```groovy
+// settings.gradle of the app
+if (providers.gradleProperty('lip.local').getOrElse('false') == 'true') {
+    includeBuild('../lip/sdk/java') {
+        dependencySubstitution {
+            substitute module('com.github.LiteLDev.lip:lip-sdk') using project(':')
+        }
+    }
+}
+```
+
+and build with `-Plip.local=true`.
+
+### Android
+
+The SDK uses only what Android API level 28 has: `./gradlew check` runs Animal Sniffer against the signature of
+API 28 (`net.sf.androidscents.signature:android-api-level-28`), and a check that no class refers to `android.*`
+or to JVM-only packages such as `java.net.http`. It needs no core library desugaring at minSdk 28. Its JAR carries
+consumer rules for R8 and ProGuard (`META-INF/proguard/lip-sdk.pro`) that keep the classes Gson maps JSON to.
+
+## Packages
+
+| Package | What it holds |
+|---|---|
+| `org.levimc.lip.engine` | Workspaces of the client: resolving, installing and uninstalling packages, the state file, TOML, templates. |
+| `org.levimc.lip.deeplink` | `levimc://` links: reading them and writing their canonical form (lip-uri(7)). |
+| `org.levimc.lip.catalog` | The catalogue of levimc.org (lip-catalog(7)): loading it, search and filters, popularity, legacy client variants, compatibility of the client, the loader list, the versions of the client, installing from it and setting up an instance for a modpack. |
+| `org.levimc.lip.content` | Content packages (`levimc.internal/...`), adoption of content no package owns, the local store of picked files, and the check of a `.mcmod`. |
+| `org.levimc.lip.modpack` | Exporting an instance as a `.mcmodpack`. |
+| `org.levimc.lip.modorder` | The load order of the mods of an instance, `mods/.load_order.json` (lip-modorder(5)), and the preferred order of the earlier files of LeviLauncher for Android. |
+| `org.levimc.lip.modconfig` | The configuration files of a mod: finding them, reading and editing JSON and TOML while keeping their layout, and their JSON schemas. |
+| `org.levimc.lip.config` | `config.toml` and `.lip/config.toml` (config.toml(5)), whether the user is in mainland China, and the GitHub proxy. |
+| `org.levimc.lip.host` | What the application that embeds the SDK says about itself: its name in the messages. |
+
+## What a launcher supplies
+
+The SDK reads no global state of an app; a launcher passes what it needs:
+
+- **Directories.** `engine.Config` takes the config and cache directories, `PackageEngine` the workspace, `CatalogEnv`
+  the data directory of the catalogue, `config.ConfigStore` the config directory and the workspace,
+  `ModConfigManager.open` the directory of cached schemas.
+- **HTTP.** An `OkHttpClient` for `PackageEngine`, `CatalogEnv` and `ModConfigManager.open`; it carries the caches,
+  timeouts and interceptors of the app.
+- **Threads and logs.** `CatalogEnv` takes an `Executor` and a logger; `engine.Listener` receives the logs, progress
+  and hook confirmations of an operation; `engine.Cancel` cancels one.
+- **The game.** `catalog.GameRelease` is a build of the game that the launcher can set up an instance with;
+  `catalog.ClientVersions` reads the versions of the client of levimc.org as such builds, and
+  `ClientVersions.releases` gives those that are not previews. `engine.BedrockLayout` says where the content of an
+  instance goes.
+- **Files picked by the user.** `content.LocalSources.Node` and `Opener` copy a folder, file or document (such as
+  one of the Storage Access Framework) into the local store.
+- **Its name.** `host.Host.setAppName("LeviLauncher")`, once at start-up, names the application in the messages of the
+  SDK that a user reads ("This build of LeviLauncher has no CurseForge API key"); without it they say `lip`.
+- **Region and proxy.** `config.Region.inMainlandChina()` reads the time zone and locales of the JVM; a launcher with
+  its own setting (always or never use the mirror) passes its own decision to
+  `ConfigStore.inMainlandChina(...)` or `GithubProxy.effective(...)`, and gives the result to `PackageEngine` as its
+  default GitHub proxy.
+
+## The catalogue
+
+`Catalog` reads nothing from global state. A program builds a `CatalogEnv` once and builds the catalogue over it:
+
+```java
+CatalogEnv env = CatalogEnv.builder(platform)   // the platform of the instances, e.g. "android-arm64"
+        .dataDir(dataDir)                        // where catalog.v5.json is kept; null: memory only
+        .http(cachedHttp)                        // an OkHttpClient with an HTTP cache
+        .executor(executor)                      // runs several tasks at once
+        .logger((message, error) -> log.warn(message, error))
+        .userAgent("MyLauncher")
+        .build();
+Catalog catalog = Catalog.init(env);             // also the default one: Catalog.get()
+LoaderDbClient loaders = catalog.loaderDb();     // the loader list, from the file of LeviLamina
+ClientVersions clients = catalog.clientVersions(); // the versions of the client of the platform
+```
+
+LeviLauncher for Android supplies these from its `PackageService`: `EXECUTOR`, `dataDir()`, `cachedHttp()`,
+`rid()` and its `warn` log. `CatalogEnv.get` performs a GET with the same client and User-Agent, for other files the
+launcher reads alongside the catalogue (such as READMEs).
+
+Every file is read from version 5 of the API of levimc.org. The loader list (`LoaderDbClient`, `LoaderDb.fromDetail`)
+is read from the file of LeviLamina of the catalogue,
+`https://levimc.org/api/v5/mods/github.com/LiteLDev/LeviLamina/index.json`; the versions of the client
+(`ClientVersions`) from `https://levimc.org/api/v5/mc/gdk/versions/index.json` for `win-x64` and
+`https://levimc.org/api/v5/mc/android/versions/index.json` for Android. These files go through the HTTP cache of the
+client, and are read from it when levimc.org does not answer.
+
+Failures of the catalogue are `CatalogException`s whose `code` is one of `ERR_PKG_INDEX_UNAVAILABLE`,
+`ERR_PKG_INDEX_TIMEOUT`, `ERR_PACKAGE_NOT_FOUND`, `ERR_PKG_TASK_CANCELLED` and `ERR_FETCH_LL_DB` (the file of LeviLamina cannot be read).
+`InstallPlanner.Plan.blocker` holds the error codes of the launchers.
+
+## The load order of mods
+
+Before it starts the game of an instance, a launcher writes `mods/.load_order.json`:
+
+```java
+List<String> preferred = ...;                     // the order the user chose, or null
+ModOrder.write(instanceDir, preferred);           // a failure must not keep the game from starting
+```
+
+The mods of a package come after those of the packages it depends on, as the state file of the instance records
+them; mods that depend on none of each other keep the preferred order. An instance set up by an earlier version of
+LeviLauncher for Android kept its preferred order in `mods_load_order.json` or `mods_config.json`:
+`ModOrder.legacyPreferred(modsDir)` reads it, and the launcher then keeps it its own way.
+
+## Configuration and the GitHub proxy
+
+```java
+ConfigStore store = new ConfigStore(configDir, workspaceDir)
+        .inMainlandChina(() -> mirrorMode == ON || mirrorMode == AUTO && Region.inMainlandChina());
+String proxy = store.effectiveGithubProxy();      // "" for none: configured empty, or not configured outside China
+store.set(Scope.USER, ConfigStore.GITHUB_PROXY, GithubProxy.normalize(input));
+```
+
+`github_proxy` that is not configured (`githubProxy()` is null) differs from one configured empty (""), which sends
+the GitHub requests directly even in mainland China. `GithubProxy.normalize` is the input rule of the settings pages
+of the launchers; its failure has the code `ERR_PKG_INVALID_GITHUB_PROXY`. Reading `config.toml` converts a
+`liprc.json` of lip v0.x.
+
+## Tests
+
+```sh
+./gradlew check
+```
+
+`check` runs the tests, Animal Sniffer and the check of the packages that the classes refer to.
+
+### Conformance
+
+The tests read `../../conformance` through the system property `lip.conformance`, which `build.gradle` sets: the
+`levimc://` links, popularity (`heat.json`, `heat-edge.json`), the offered variants (`offered.json`), the variant a
+launcher asks for (`installvariant.json`), the loader list (`loaderlist.json`) and the real files of the catalogue
+(`catalog/mods/`), the game of an instance (`clientgame.json`), the versions of the client (`mc/`), the load order of
+mods, TOML (`parse/tomlparse.jsonl.gz`), templates (`parse/templates.jsonl`) and `tooth.json`
+(`migrate/derive.jsonl.gz`).
+
+The TOML reader and the template engine of `engine` implement subsets of what lip reads. The cases of TOML and
+templates that the SDK fails are listed, each with a reason, in `conformance-known-failures.txt`; the reading of a
+`tooth.json` passes every case of `migrate/derive.jsonl.gz`, so none of them is listed. The list may only shrink: a
+test fails when a case that is not listed fails, when a listed case passes (remove its line) and when a listed case
+does not exist.
+
+## License
+
+LGPL-3.0-only: see `LICENSE`, `../../COPYING.LESSER` and `../../COPYING`. Parts of the SDK originate from
+LeviLauncher for Android under the Apache License, version 2.0; `NOTICE` lists them.

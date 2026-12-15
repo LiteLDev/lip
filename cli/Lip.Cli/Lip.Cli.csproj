@@ -1,0 +1,99 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+
+    <AssemblyName>lip</AssemblyName>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <PublishSingleFile>true</PublishSingleFile>
+
+    <!--
+      lip is published with the .NET runtime, trimmed to what lip uses. Every trim warning fails
+      the publish: what the trimmer cannot see lip use, it removes.
+    -->
+    <PublishTrimmed>true</PublishTrimmed>
+    <TrimmerSingleWarn>false</TrimmerSingleWarn>
+    <ILLinkTreatWarningsAsErrors>true</ILLinkTreatWarningsAsErrors>
+    <!--
+      The trimmer does not fold the results of methods such as OperatingSystem.IsWindows into the
+      methods that call them: removing the branches that become dead, ILLink 10.0 dropped the
+      finally that exits a lock (DaemonHost.Carry), and the daemon hung. It costs some 5 KB.
+    -->
+    <_ExtraTrimmerArgs>$(_ExtraTrimmerArgs) --disable-opt ipconstprop</_ExtraTrimmerArgs>
+    <!--
+      Scriban (object.to_json) and the types of Lip.Core (ReflectionJson) use System.Text.Json by
+      reflection.
+    -->
+    <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
+    <!-- For RespectNullableAnnotations, which reading state.json uses. -->
+    <NullabilityInfoContextSupport>true</NullabilityInfoContextSupport>
+    <!-- Only for tools that trace or debug .NET programs, which lip does not use itself. -->
+    <EventSourceSupport>false</EventSourceSupport>
+    <HttpActivityPropagationSupport>false</HttpActivityPropagationSupport>
+    <!--
+      DebuggerSupport stays: without it the trimmer drops the names of parameters, by which
+      System.Text.Json matches constructors (ReflectionJson), and the symbols that give failure
+      reports their line numbers.
+    -->
+  </PropertyGroup>
+
+  <!--
+    Without ICU, which minimal Linux systems (Docker images, cloud VMs) do not have, .NET stops
+    before lip starts. lip on Linux needs no culture data: it reads the language of its interface
+    from LC_ALL, LC_MESSAGES and LANG, and compares names ordinally. On Windows and macOS, where
+    the system always has ICU or NLS, it keeps reading the display language of the user.
+  -->
+  <PropertyGroup Condition="$(RuntimeIdentifier.StartsWith('linux'))">
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <!-- Only a self-contained lip can be compressed: not the one built by PublishTrimmed=false. -->
+  <PropertyGroup Condition="'$(PublishTrimmed)' == 'true'">
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!--
+      Read by reflection: the commands by Spectre.Console.Cli, the types of Lip.Core by
+      ReflectionJson, and the builtin functions of Scriban (date.parse, for instance), any of which
+      a template of a package may call, by Scriban.
+    -->
+    <TrimmerRootAssembly Include="lip" />
+    <TrimmerRootAssembly Include="Lip.Core" />
+    <TrimmerRootAssembly Include="Spectre.Console.Cli" />
+    <TrimmerRootAssembly Include="Scriban" />
+    <TrimmerRootDescriptor Include="ILLink.Descriptors.xml" />
+    <_ILLinkSuppressions Include="ILLink.Suppressions.xml" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Spectre.Console" Version="0.57.2" />
+    <PackageReference Include="Spectre.Console.Cli" Version="0.57.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\sdk\csharp\Lip.Core\Lip.Core.csproj" />
+  </ItemGroup>
+
+  <!--
+    The CurseForge API key of this build (protocol/lip-package.md, "CurseForge"), from
+    -p:CurseForgeApiKey=...; empty without it. It is written to a generated source file in obj/,
+    never to the repository, and Program gives it to the SDK (CurseForge.ApiKey), which has no
+    key of its own: the package of the SDK never holds one.
+  -->
+  <Target Name="WriteCurseForgeApiKey" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <_CurseForgeApiKeyFile>$(IntermediateOutputPath)CurseForgeApiKey.g.cs</_CurseForgeApiKeyFile>
+      <_CurseForgeApiKeySource>namespace Lip.Cli%3B internal static class CurseForgeApiKey { public const string Value = "$(CurseForgeApiKey)"%3B }</_CurseForgeApiKeySource>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(_CurseForgeApiKeyFile)" Lines="$(_CurseForgeApiKeySource)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <Compile Include="$(_CurseForgeApiKeyFile)" />
+      <FileWrites Include="$(_CurseForgeApiKeyFile)" />
+    </ItemGroup>
+  </Target>
+
+</Project>

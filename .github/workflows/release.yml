@@ -1,5 +1,15 @@
 # Pushing a tag like v1.2.3 releases it once every asset is built: the newest stable version becomes Latest on
 # GitHub, and a prerelease like v1.2.3-beta.1 is marked as a prerelease on GitHub.
+#
+# The CLI and the three SDKs share that one version. Once the release of the CLI is out, the SDKs are released
+# with it:
+#
+# - C#: the NuGet package Lip.Sdk, version 1.2.3, on nuget.org (job nuget).
+# - Go: the module github.com/LiteLDev/lip/sdk/go, version v1.2.3, by the tag sdk/go/v1.2.3 that the job go
+#   pushes. The tag does not run this workflow again: v* does not match it, and a tag that GITHUB_TOKEN pushes
+#   starts no workflow.
+# - Java: com.github.LiteLDev.lip:lip-sdk:v1.2.3, which JitPack builds from the tag with jitpack.yml (job
+#   jitpack).
 on:
   push:
     tags:
@@ -39,12 +49,13 @@ jobs:
           echo "NAME=lip-${GITHUB_REF_NAME#v}-${{ matrix.runtime }}" >> "$GITHUB_ENV"
 
       # Self-contained: lip needs no .NET runtime where it runs. The CurseForge API key goes into
-      # the build only (src/Lip.Core/Lip.Core.csproj), never into the repository.
+      # the build of the CLI only (cli/Lip.Cli/Lip.Cli.csproj), never into the repository or the SDK
+      # package (job nuget).
       - shell: bash
         env:
           CURSEFORGE_API_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
         run: |
-          dotnet publish src/Lip.Cli \
+          dotnet publish cli/Lip.Cli \
             -o bin \
             -r ${{ matrix.runtime }} \
             --self-contained \
@@ -162,3 +173,99 @@ jobs:
             "${flags[@]}"
         env:
           GH_TOKEN: ${{ github.token }}
+
+  # The C# SDK: packs Lip.Sdk with the version of the tag and pushes it to nuget.org by trusted
+  # publishing: nuget.org trusts this workflow of LiteLDev/lip through a policy of the nuget.org account
+  # Futrime, and NuGet/login trades the OIDC token of the job for a short-lived API key. Never with
+  # -p:CurseForgeApiKey: the package is public, and the key belongs to the build of the CLI only.
+  nuget:
+    runs-on: ubuntu-latest
+    needs: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10
+
+      - run: dotnet pack sdk/csharp/Lip.Core -o nupkg -p:Version="${GITHUB_REF_NAME#v}"
+
+      # Fails if the CurseForge API key got into the package anyway, as ASCII or as UTF-16 (the
+      # string literals of .NET assemblies).
+      - env:
+          CURSEFORGE_API_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
+        run: |
+          python3 - nupkg/*.nupkg <<'EOF'
+          import os, sys, zipfile
+          key = os.environ.get('CURSEFORGE_API_KEY', '')
+          if key:
+              needles = (key.encode(), key.encode('utf-16-le'))
+              for name in sys.argv[1:]:
+                  with zipfile.ZipFile(name) as package:
+                      for entry in package.namelist():
+                          data = package.read(entry)
+                          if any(needle in data for needle in needles):
+                              sys.exit(f'::error::{name} has the CurseForge API key in {entry}.')
+          EOF
+
+      - uses: NuGet/login@v1
+        id: login
+        with:
+          user: Futrime
+
+      # --skip-duplicate: a rerun of the job does not fail on the version it pushed before.
+      - env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: |
+          dotnet nuget push 'nupkg/*.nupkg' \
+            --api-key "$NUGET_API_KEY" \
+            --source https://api.nuget.org/v3/index.json \
+            --skip-duplicate
+
+  # The Go SDK: a module in a subdirectory gets its versions from tags that start with that
+  # subdirectory, so v1.2.3 of github.com/LiteLDev/lip/sdk/go is the tag sdk/go/v1.2.3, on the commit
+  # of v1.2.3.
+  #
+  # From v2 on, Go requires the major version at the end of the module path: before the first v2.x.y
+  # release, the module line of sdk/go/go.mod must become github.com/LiteLDev/lip/sdk/go/v2 (and every
+  # import of the module within it with it), or Go ignores the tag sdk/go/v2.x.y. The step below
+  # refuses to push such a tag.
+  go:
+    runs-on: ubuntu-latest
+    needs: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - run: |
+          tag="sdk/go/$GITHUB_REF_NAME"
+          major=${GITHUB_REF_NAME#v}
+          major=${major%%.*}
+          module=$(sed -n 's/^module[[:space:]]*//p' sdk/go/go.mod)
+          if [ "$major" -ge 2 ] && [ "$module" != "github.com/LiteLDev/lip/sdk/go/v$major" ]; then
+            echo "::error::sdk/go/go.mod declares the module $module; $GITHUB_REF_NAME needs github.com/LiteLDev/lip/sdk/go/v$major."
+            exit 1
+          fi
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" > /dev/null; then
+            echo "::notice::The tag $tag exists already."
+            exit 0
+          fi
+          git tag "$tag" "$GITHUB_SHA"
+          git push origin "refs/tags/$tag"
+
+  # The Java SDK: JitPack builds com.github.LiteLDev.lip:lip-sdk from the tag, with jitpack.yml, when
+  # it is first asked for. Asking for it here has the build ready for the launchers. A failure does not
+  # fail the release: JitPack builds it on the first request of a user anyway.
+  jitpack:
+    runs-on: ubuntu-latest
+    needs: release
+    steps:
+      - run: |
+          url="https://jitpack.io/api/builds/com.github.LiteLDev/lip/$GITHUB_REF_NAME"
+          if ! curl -fsS --retry 3 --max-time 900 "$url"; then
+            echo "::warning::JitPack did not build $GITHUB_REF_NAME ($url)."
+          fi

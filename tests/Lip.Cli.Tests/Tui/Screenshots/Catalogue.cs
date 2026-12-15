@@ -117,7 +117,7 @@ public static class Catalogue {
         ["tags"] = new JsonArray([.. mod.Tags.Select(tag => JsonValue.Create(tag))]),
         ["side"] = new JsonArray("server"),
         ["platform"] = new JsonArray("win-x64"),
-        ["gameVersions"] = new JsonArray(World.GameVersion),
+        ["games"] = new JsonObject { ["server"] = new JsonArray(World.GameVersion) },
         ["deps"] = Deps(mod),
         ["stars"] = mod.Stars,
         ["license"] = mod.License,

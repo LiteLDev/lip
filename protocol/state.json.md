@@ -21,7 +21,7 @@ The top-level object:
 | Member | Presence | Value |
 |---|---|---|
 | `format` | required | `4`. |
-| `side` | required | The side of the environment. |
+| `side` | required | The side of the environment: `"server"` in a workspace of `lip` ([lip(1), "Environment"](lip.md#environment)), `"client"` in an instance of a launcher ([lip-workspace(7), "Workspaces of the client"](lip-workspace.md#workspaces-of-the-client)). |
 | `platform` | required | A non-empty string: the platform of the environment. |
 | `packages` | required | An array with one object for each installed package, in installation order. |
 
@@ -40,9 +40,15 @@ A member of `packages`:
 
 A state file whose top-level object has the key `runtime`, or whose `platform` is `"server"` or `"client"`, is invalid: these are the keys of lip before v0.40.
 
+A program that writes the state file keeps, for each package that it keeps installed, every member of its `manifest`, other than those that a page of this protocol changes, such as [lip-compatibility(7), "Workspaces of linux-x64"](lip-compatibility.md#workspaces-of-linux-x64), and every member of the package that this page describes, `overrides` and `hooks_confirmed` included, unless a workspace operation changes it.
+
+### The origin of a package file
+
+In an instance, LeviLauncher writes in the `manifest` of a package the member `x-levilauncher-read-from`, a string that names the file that the package file was read from: `"tooth.json"` for a package read from a `tooth.json` ([lip-compatibility(7), "tooth.json"](lip-compatibility.md#toothjson)), and `"lip.toml"` for one read from a package file. It writes it for each package that an operation installs, and for each installed package whose origin it had to read ([lip-workspace(7), "Role variants"](lip-workspace.md#role-variants)). [lip.toml(5)](lip.toml.md) does not describe this key, so the package file is read as without it, and the key is kept as the rest of `manifest` is. A `manifest` without it does not say which file the package file was read from.
+
 ## SEE ALSO
 
-[lip-list(1)](lip-list.md), [journal(5)](journal.md), [lip-workspace(7)]
+[lip-list(1)](lip-list.md), [journal(5)](journal.md), [lip-modorder(5)](lip-modorder.md), [lip-workspace(7)], [lip-compatibility(7)](lip-compatibility.md)
 
 [lip-workspace(7)]: lip-workspace.md
 [`file:` URI]: https://www.rfc-editor.org/info/rfc8089

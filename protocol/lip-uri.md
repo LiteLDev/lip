@@ -17,7 +17,7 @@ lip --open <file>
 A **link** is a URI ([RFC 3986]) of the scheme `levimc`, such as one of a web page, that asks `lip` to install a remote repository ([lip-package(7), "Sources"](lip-package.md#sources)) into a workspace that the user chooses. For example:
 
 ```
-levimc://install/github.com/IceBlcokMC/PLand?version=0.26.1&variant=headless&side=server
+levimc://install/github.com/IceBlcokMC/PLand?variant=headless&version=0.26.1&side=server
 ```
 
 A link only opens the interface ([lip-tui(1)]): it installs nothing until the user confirms the operation there ("Opening a link"). The program that opens the link, and the web page that holds it, choose neither the workspace nor anything else than the package.
@@ -28,7 +28,7 @@ LeviLauncher and LeviLauncher for Android read the links of the same scheme with
 
 A link is read as follows; a link that one of these rules rejects is **invalid**.
 
-1. It has at most 2048 characters, each of them one that RFC 3986 allows in a URI, every `%` starting a percent-encoded octet (`%` and two hexadecimal digits).
+1. It has at most 2048 characters, each of them one that RFC 3986 allows in a URI, every `%` starting a percent-encoded octet (`%` and two hexadecimal digits). The link is read as it is given: no character is removed from it first. So a link with white space, at its start or at its end too, such as a line break after it, is invalid.
 2. It starts with `levimc://`, compared ASCII case-insensitively. A link of the scheme `lip`, which lip before this version read, is invalid.
 3. The **fragment**, from the first `#` on, is not read. The **query** is what follows the first `?` before the fragment, and is empty when there is none.
 4. The **action** is the text after `levimc://` up to the first `/`, `?` or `#`, compared ASCII case-insensitively. It must be `install`.
@@ -42,15 +42,28 @@ A link is read as follows; a link that one of these rules rejects is **invalid**
 
 The **package argument of a link** is its module path, followed by `#` and its variant unless it names the default variant, followed by `@` and its version when it names one. It is a remote repository, never a URL or a local path, which only a command line installs.
 
+### Writing a link
+
+The **canonical form** of a link that names the module path M, optionally a variant R other than the default variant, a version V, and a side S, is `levimc://install/` followed by M, then, when it names any of R, V and S, by `?` and the parameters `variant=R`, `version=V` and `side=S` that it names, in this order, separated by `&`. Reading a link does not depend on the order of its parameters ("Reading a link"); only writing one does. For example:
+
+```
+levimc://install/github.com/IceBlcokMC/PLand?variant=headless&version=0.26.1&side=server
+levimc://install/github.com/a/b?variant=lua%2Fsub&version=1.0.0-rc.1%2Bbuild.5
+```
+
+M is written as it is: a valid module path has no character that needs to be percent-encoded. In R, V and S, each octet of the UTF-8 encoding of the value other than an ASCII letter, a digit, `-`, `.`, `_` and `~` is written percent-encoded, as `%` and two uppercase hexadecimal digits: so `+` is written `%2B`, and `/` is written `%2F`.
+
+A program that writes a link, such as levimc.org, LeviLauncher and LeviLauncher for Android, writes it in its canonical form. A link written so is valid, and "Reading a link" reads from it the module path, the version, the variant and the side that it names; the canonical form of a valid link is that of the module path, the version, the variant and the side that it names. A link that names no side asks the program that reads it to install for its own side ("Reading a link", rule 6).
+
 ### Opening a link
 
 `lip --uri <link>` opens the link `<link>`: it runs the interface as `lip` without arguments does ([lip(1), OPTIONS](lip.md#options)), with these differences:
 
 1. When `<link>` is invalid, or the standard input or the standard output of `lip` is not a terminal, `lip` writes a message to standard error and exits with a non-zero code, before it runs the interface. On Windows, when no other process shares its console, it then waits for the user to press a key before it exits, so that the message stays on the screen.
 2. `lip` does not add its working directory to the workspace list ([lip-tui(1), "Workspaces"](lip-tui.md#workspaces)), and does not select it: it selects the last workspace of the list. When the list is empty, no workspace of the list is selected.
-3. The interface asks the user, before anything else, whether to install the package argument of the link. It shows the package argument, and what the catalogue ([lip-tui(1), "Catalogue"](lip-tui.md#catalogue)) says of the mod whose `id` is the module path, compared as package names are: its name, its author, the latest version when the link names none, and the packages that the version and the variant need. It shows the selected workspace, which the user may change there as "Workspaces" allows, or that no workspace of the list is selected.
+3. The interface asks the user, before anything else, whether to install the package argument of the link. It shows the package argument, and what the catalogue ([lip-catalog(7)]) says of the mod whose `id` is the module path, compared as package names are: its name, its author, the latest version when the link names none, and the packages that the version and the variant need. It shows the selected workspace, which the user may change there as "Workspaces" allows, or that no workspace of the list is selected.
 4. When the catalogue lists no such mod, or cannot be read, the interface says so as a warning, and the choice that is selected at first is to install nothing. When the link names a version that the catalogue does not list for the mod, it says so too. `lip` still lets the user install the package: a link names a remote repository, which a user may install with `lip install` all the same.
-5. When the user confirms, while a workspace of the workspace list is selected, `lip` carries out `lip install` of the package argument of the link in the selected workspace, as [lip-tui(1), "Commands"](lip-tui.md#commands) defines; the user applies or cancels its plan as for every workspace operation of the interface. When the selected workspace has no game, the interface offers to set up its server instead, and installs nothing, unless the catalogue lists the mod as a modpack (one whose latest version is a modpack, [lip-package(7), "Resolution"](lip-package.md#resolution)), or lists a dependency of its latest version on `github.com/LiteLDev/bds`, or on `github.com/LiteLDev/LeviLamina` without a variant, compared ASCII case-insensitively, or lists in its `games` a version of the game that it runs on as a server ([lip-tui(1), "Catalogue"](lip-tui.md#catalogue)): then `lip` carries out `lip install` all the same, which sets up the workspace ([lip-install(1), "Setting up"](lip-install.md#setting-up)) and asks the user in the interface whether they accept the license of the game. When the user confirms while no workspace of the list is selected, `lip` installs nothing, and has the user choose one.
+5. When the user confirms, while a workspace of the workspace list is selected, `lip` carries out `lip install` of the package argument of the link in the selected workspace, as [lip-tui(1), "Commands"](lip-tui.md#commands) defines; the user applies or cancels its plan as for every workspace operation of the interface. When the selected workspace has no game, the interface offers to set up its server instead, and installs nothing, unless the catalogue lists the mod as a modpack (one whose latest version is a modpack, [lip-package(7), "Resolution"](lip-package.md#resolution)), or lists a dependency of its latest version on `github.com/LiteLDev/bds`, or on `github.com/LiteLDev/LeviLamina` without a variant, compared ASCII case-insensitively, or lists in its `games` a version of the game that it runs on as a server ([lip-catalog(7), "Games"](lip-catalog.md#games)): then `lip` carries out `lip install` all the same, which sets up the workspace ([lip-install(1), "Setting up"](lip-install.md#setting-up)) and asks the user in the interface whether they accept the license of the game. When the user confirms while no workspace of the list is selected, `lip` installs nothing, and has the user choose one.
 6. When the user declines, the interface goes on, and `lip` installs nothing.
 
 ### Opening a link of the client
@@ -103,7 +116,8 @@ It registers too, below `Software\Classes` of the same root key, `lip` as a prog
 
 ## SEE ALSO
 
-[lip(1)](lip.md), [lip-tui(1)], [lip-install(1)](lip-install.md), [lip-package(7)](lip-package.md)
+[lip(1)](lip.md), [lip-tui(1)], [lip-install(1)](lip-install.md), [lip-package(7)](lip-package.md), [lip-catalog(7)]
 
 [lip-tui(1)]: lip-tui.md
+[lip-catalog(7)]: lip-catalog.md
 [RFC 3986]: https://www.rfc-editor.org/info/rfc3986

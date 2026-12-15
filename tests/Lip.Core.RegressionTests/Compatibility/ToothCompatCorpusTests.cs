@@ -34,7 +34,7 @@ public class ToothCompatCorpusTests {
       _client, _cacheService, new FileSystem(), _fileDownloader);
 
   /// The newest version of every LiteLDev package/variant in the corpus, plus every tenth
-  /// other (lipr) package/variant. Entries with known upstream breakage are skipped.
+  /// other package/variant. Entries with known upstream breakage are skipped.
   public static IEnumerable<TheoryDataRow<string, string>> Entries {
     get {
       List<(string Package, string Version)> newest = [.. LoadNewestEntries()];
@@ -198,7 +198,7 @@ public class ToothCompatCorpusTests {
     using JsonDocument document = JsonDocument.Parse(File.ReadAllText(path));
 
     return document.RootElement.GetProperty("entries").EnumerateArray()
-        .Where(e => e.GetProperty("baseline_installable").GetBoolean()
+        .Where(e => CorpusTests.IsCandidate(e)
             && e.GetProperty("git_tag").GetBoolean()
             && !e.GetProperty("risk").GetBoolean())
         .Select(e => (

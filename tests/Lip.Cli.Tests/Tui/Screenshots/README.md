@@ -97,7 +97,7 @@ public sealed class UninstallShots(ShotRun run) {
 ```
 
 - `run.Start(world)` starts the interface; `shot.Tui` is the `TuiHarness` that the tests of
-  the interface use (`src/Lip.Cli/Tui/README.md`, "Tests"): `Press`, `Type`, `GoTo`,
+  the interface use (`cli/Lip.Cli/Tui/README.md`, "Tests"): `Press`, `Type`, `GoTo`,
   `WaitFor`, `WaitUntilGone`, `Settle`, `SetServerRunning`.
 - Wait for the text of what runs in the background before a capture. `Capture` itself only
   waits until the keys pressed so far are handled and drawn.
