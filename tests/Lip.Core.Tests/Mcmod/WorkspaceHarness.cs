@@ -3,8 +3,10 @@ using System.IO.Abstractions.TestingHelpers;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Flurl;
+using Lip.Core.Catalog;
 using Lip.Core.Git;
 using Lip.Core.Infrastructure;
 using Lip.Core.Json;
@@ -71,6 +73,53 @@ internal sealed class WorkspaceHarness {
           ? Task.FromResult(response)
           : throw new ArchiveUnavailableException($"The test has no response for {url}.");
 
+  /// The versions of LeviLamina that the file of LeviLamina in the catalogue lists
+  /// (protocol/lip-catalog.md, "Files"), by version, each with the variants of the package file
+  /// of its tag: those that AddTag added, as levimc.org derives them from the tags.
+  private readonly Dictionary<string, JsonNode> _loaderVersions = [];
+
+  /// Whether the file of LeviLamina in the catalogue cannot be read.
+  public bool LoaderCatalogueUnavailable { get; set; }
+
+  /// How many times the file of LeviLamina in the catalogue was read.
+  public int LoaderCatalogueReads { get; private set; }
+
+  /// The file of LeviLamina in the catalogue: the versions that AddTag added, the newest first.
+  public string LoaderCatalogue() => new JsonObject {
+    ["id"] = GameSetup.LoaderRepository,
+    ["versions"] = new JsonArray([
+      .. _loaderVersions
+          .OrderByDescending(
+              pair => Semver.SemVersion.Parse(pair.Key, Semver.SemVersionStyles.Strict),
+              Semver.SemVersion.PrecedenceComparer)
+          .Select(pair => (JsonNode)new JsonObject {
+            ["version"] = pair.Key,
+            ["format"] = 4,
+            ["variants"] = pair.Value.DeepClone(),
+          }),
+    ]),
+  }.ToJsonString();
+
+  /// Lists a version of LeviLamina in the file of LeviLamina in the catalogue as being for a
+  /// game, whatever its tag says, if it has one.
+  public void ListLoader(string version, string game) =>
+      _loaderVersions[version] = JsonNode.Parse($$"""
+          { "": [ { "side": "server", "platform": "{{Platform}}",
+                    "deps": { "{{BedrockServer.Repository}}": "{{game}}" } } ] }
+          """)!;
+
+  /// Leaves a version of LeviLamina out of the file of LeviLamina in the catalogue, whatever
+  /// its tag.
+  public void UnlistLoader(string version) => _loaderVersions.Remove(version);
+
+  private Task<LoaderSupport> ReadLoaderSupport(CancellationToken cancellationToken) {
+    LoaderCatalogueReads++;
+    return new ModCatalogClient((url, _) => LoaderCatalogueUnavailable
+            ? throw new HttpRequestException($"The test has no file at {url}.")
+            : Task.FromResult(LoaderCatalogue()))
+        .GetLoaderSupport(cancellationToken);
+  }
+
   /// Starts over with a new archive provider and service, as a new lip process does, so that
   /// tags added since are seen; or, with what a session shares (PublicApi.OperationSession), as
   /// the next command of the session does.
@@ -90,7 +139,8 @@ internal sealed class WorkspaceHarness {
         systemPreparer: SystemPreparer.Object,
         downloadServerBuilds: DownloadServerBuilds,
         resolverCache: resolverCache,
-        readCurseForge: ReadCurseForge);
+        readCurseForge: ReadCurseForge,
+        readLoaderSupport: ReadLoaderSupport);
   }
 
   /// Prepares the system for programs (protocol/lip-workspace.md, "System dependencies"); does
@@ -224,9 +274,16 @@ internal sealed class WorkspaceHarness {
   /// Where the lock of the workspace lives, in .lip inside the workspace.
   public string LockPath => Fs.Path.Join(Root, LockStore.LipDirectory, LockStore.FileName);
 
-  /// Adds a tag of a spec repository, whose tree holds the given files.
-  public void AddTag(string spec, string version, Dictionary<string, string> files) =>
-      Git.AddTag(spec, $"v{version}", files);
+  /// Adds a tag of a spec repository, whose tree holds the given files. A tag of LeviLamina
+  /// with a lip.toml is listed in the file of LeviLamina in the catalogue too (LoaderCatalogue).
+  public void AddTag(string spec, string version, Dictionary<string, string> files) {
+    Git.AddTag(spec, $"v{version}", files);
+    if (GameSetup.IsLoaderRepository(spec) && files.TryGetValue("lip.toml", out string? toml)) {
+      using JsonDocument file = TomlJson.Parse(toml);
+      _loaderVersions[version] =
+          JsonNode.Parse(file.RootElement.GetProperty("variants").GetRawText())!;
+    }
+  }
 
   /// A tooth.json (format 3) with one unlabeled variant placing the file "file.dll" at
   /// "&lt;dest&gt;" and the given dependencies.

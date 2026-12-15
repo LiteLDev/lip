@@ -1,0 +1,12 @@
+The Java SDK of lip (this directory, sdk/java/, published as lip-sdk) is free software: you can
+redistribute it and/or modify it under the terms of the GNU Lesser General Public License,
+version 3 only, as published by the Free Software Foundation (SPDX: LGPL-3.0-only).
+
+The terms of that license are in ../../COPYING.LESSER, which supplements the GNU General Public
+License, version 3, in ../../COPYING. The JARs of lip-sdk carry both in META-INF/.
+
+Parts of this SDK originate from LeviLauncher for Android, under the Apache License, version 2.0;
+NOTICE says which, and licenses/Apache-2.0.txt holds that license.
+
+The lip command-line program (cli/) is not covered by this notice: it is licensed under the GNU
+General Public License, version 3 (../../COPYING).

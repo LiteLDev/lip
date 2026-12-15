@@ -25,7 +25,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\Golang.Org.X.Mod\Golang.Org.X.Mod.csproj" />
+    <ProjectReference Include="..\..\sdk\csharp\Golang.Org.X.Mod\Golang.Org.X.Mod.csproj" />
   </ItemGroup>
 
 </Project>

@@ -4,27 +4,84 @@ Issues and pull requests are welcome. [Open an issue](https://github.com/LiteLDe
 or an idea before a large change, so that we can agree on it first. `lip` follows the
 [Contributor Covenant](https://www.contributor-covenant.org/version/2/1/code_of_conduct/) Code of Conduct.
 
+## The repository
+
+| Directory | What it holds | License |
+|---|---|---|
+| `protocol/` | The lip protocol | LGPL-3.0-only |
+| `conformance/` | Fixtures of the protocol, shared by every implementation | LGPL-3.0-only |
+| `sdk/csharp/` | The C# SDK, the NuGet package `Lip.Sdk` | LGPL-3.0-only |
+| `sdk/go/` | The Go SDK, the module `github.com/LiteLDev/lip/sdk/go` | LGPL-3.0-only |
+| `sdk/java/` | The Java SDK, `com.github.LiteLDev.lip:lip-sdk` on JitPack | LGPL-3.0-only |
+| `cli/` | `lip`, the command-line program, built on the C# SDK | GPL-3.0-only |
+| `tests/` | The tests of the C# SDK and of `lip` | GPL-3.0-only |
+
+See [License](README.md#license) in the README.
+
 ## The protocol
 
-`protocol/` describes what `lip` does as seen from outside: its commands, its files, what it reads and writes on the
-disk and on the network. It is the single source of truth. A change of behavior changes `protocol/` first, and the
-code and the documentation follow it; where they disagree with it, they are wrong.
+`protocol/` describes what `lip` and the SDKs do as seen from outside: the commands of `lip`, its files, what it reads
+and writes on the disk and on the network. It is the single source of truth. A change of behavior changes `protocol/`
+first, and the code and the documentation follow it; where they disagree with it, they are wrong.
+
+`conformance/` holds cases of the protocol that the CLI and all three SDKs must pass
+([conformance/README.md](conformance/README.md)). A change of the behavior of an SDK changes all three SDKs, and the
+fixtures it concerns, in the same pull request. How each SDK is called is not part of the protocol: its
+`sdk/*/README.md` defines it.
 
 ## Building and testing
 
-`lip` is a .NET 10 program (`src/`), with its tests in `tests/`. From the root of the repository:
+### `lip` and the C# SDK
+
+`lip` (`cli/`) and the C# SDK (`sdk/csharp/`) are .NET 10, with their tests in `tests/`. From the root of the
+repository:
 
 ```
 dotnet build                                    # build
 dotnet test                                     # every test
 dotnet format --verify-no-changes               # the code style, as CI checks it
 dotnet build -warnaserror -p:EnforceCodeStyleInBuild=true
-dotnet publish src/Lip.Cli -o bin -r win-x64 --self-contained -p:DebugType=embedded   # a release build
+dotnet pack sdk/csharp/Lip.Core -o nupkg        # the NuGet package Lip.Sdk
+dotnet publish cli/Lip.Cli -o bin -r win-x64 --self-contained -p:DebugType=embedded   # a release build of lip
 ```
 
-`.github/workflows/ci.yml` runs the same, on every system `lip` is released for, for every pull request, every
-merge group and every push to a `release/**` branch. Its job `ci-ok` succeeds only when the build, the lint and the
-tests all succeeded, and is the check that pull requests and the merge queue require.
+### The Go SDK
+
+The Go SDK (`sdk/go/`) needs the Go version that its `go.mod` names. Its tests read the fixtures in `conformance/`,
+so they run in a checkout of the whole repository:
+
+```
+cd sdk/go
+go vet ./...
+go test ./...
+```
+
+To try a change of it in LeviLauncher before a release, use a `go.work` there that is not committed
+(`go work init . ../lip/sdk/go`), not a `replace` in its `go.mod`.
+
+### The Java SDK
+
+The Java SDK (`sdk/java/`) needs JDK 21. Its tests read the fixtures in `conformance/` too:
+
+```
+cd sdk/java
+./gradlew check                                 # build, tests and checks
+./gradlew publishToMavenLocal -Pgroup=com.github.LiteLDev.lip -PlipVersion=0.0.0-SNAPSHOT   # as JitPack builds it
+```
+
+The second puts it in `~/.m2/repository/com/github/LiteLDev/lip/lip-sdk/`, where a Gradle build that has
+`mavenLocal()` finds it.
+
+### CI
+
+`.github/workflows/ci.yml` runs the same, for every pull request, every merge group and every push to a
+`release/**` branch: `lip` and the C# SDK on every system `lip` is released for, the Go SDK on Linux, macOS and
+Windows, and the Java SDK on Linux. Its job `ci-ok` succeeds only when every other job succeeded, and is the check that
+pull requests and the merge queue require.
+
+`sdk/java/conformance-known-failures.txt` may only shrink ([sdk/java/README.md](sdk/java/README.md)): on a pull
+request, the Java job fails when the file lists a case that the file on the base branch does not. Fix the case instead of
+listing it.
 
 `.github/workflows/e2e.yml` runs on every push to `main` or a `release/**` branch, and cancels the run of the same
 branch that has not finished. It tests the `lip` it built end to end: it installs it as a user does (with `install.sh`
@@ -38,6 +95,29 @@ the merge method. The title of a pull request follows [Conventional Commits](htt
 the release notes, in the [Keep a Changelog](https://keepachangelog.com/) format, list it under Added (`feat`),
 Fixed (`fix`), Changed (`perf`, `refactor`, `revert`, and a breaking change, `type!`) or Removed (a breaking change
 that removes something), and leave out `docs`, `ci`, `test`, `chore`, `style` and `build`.
+
+## Releasing
+
+`lip` and the three SDKs share one version, `X.Y.Z` (with a suffix such as `-beta.1` for a prerelease), and are
+released together by pushing the tag `vX.Y.Z` to the commit to release. `.github/workflows/release.yml` then:
+
+| What | Released as |
+|---|---|
+| `lip` | The archives and Windows Installer packages of the GitHub release `vX.Y.Z` |
+| The C# SDK | The NuGet package `Lip.Sdk`, version `X.Y.Z`, on nuget.org (by trusted publishing; no secret) |
+| The Go SDK | `github.com/LiteLDev/lip/sdk/go`, version `vX.Y.Z`, by the tag `sdk/go/vX.Y.Z` that it pushes |
+| The Java SDK | `com.github.LiteLDev.lip:lip-sdk:vX.Y.Z`, which JitPack builds from the tag with `jitpack.yml` |
+
+Only the build of `lip` gets the CurseForge API key (the secret `CURSEFORGE_API_KEY`, passed as
+`-p:CurseForgeApiKey`); the NuGet package is packed without it, and the workflow fails if it finds the key in it.
+
+Go requires the major version at the end of the path of a module from v2 on. Before the first `v2.0.0` (or a
+prerelease of it), change the module line of `sdk/go/go.mod` to `github.com/LiteLDev/lip/sdk/go/v2`, and every import
+of the module within it; `release.yml` refuses to tag `sdk/go/v2.x.y` until then. The launchers then import the `/v2`
+path.
+
+The launchers take a new release by raising the version of the SDK they depend on: LeviLauncher the Go module in its
+`go.mod`, and LeviLauncher for Android the JitPack dependency in its `app/build.gradle`.
 
 ## The documentation
 

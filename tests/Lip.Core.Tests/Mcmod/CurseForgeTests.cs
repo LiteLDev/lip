@@ -290,4 +290,13 @@ public class CurseForgeTests {
   [InlineData("www.curseforge.com/100", false)]
   public void IsRepository_MatchesProjectIdsOnly(string location, bool expected) =>
       Assert.Equal(expected, CurseForge.IsRepository(location));
+
+  // Without an API key, which the SDK has none of its own, nothing is read.
+  [Fact]
+  public async Task Get_WithoutAnApiKey_ThrowsArchiveUnavailableException() {
+    ArchiveUnavailableException ex = await Assert.ThrowsAsync<ArchiveUnavailableException>(
+        () => CurseForge.Get($"{CurseForge.ApiUrl}/mods/7", apiKey: ""));
+
+    Assert.Contains("no CurseForge API key", ex.Message);
+  }
 }

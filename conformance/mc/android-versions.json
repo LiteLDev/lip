@@ -1,0 +1,2069 @@
+{
+  "arm64-v8a": [
+    {
+      "code": 972700022,
+      "version": "1.27.0.22",
+      "beta": true
+    },
+    {
+      "code": 972700020,
+      "version": "1.27.0.20",
+      "beta": true
+    },
+    {
+      "code": 972607026,
+      "version": "1.26.70.26",
+      "beta": true
+    },
+    {
+      "code": 972607024,
+      "version": "1.26.70.24",
+      "beta": true
+    },
+    {
+      "code": 972607023,
+      "version": "1.26.70.23",
+      "beta": true
+    },
+    {
+      "code": 972607022,
+      "version": "1.26.70.22",
+      "beta": true
+    },
+    {
+      "code": 972607021,
+      "version": "1.26.70.21",
+      "beta": true
+    },
+    {
+      "code": 972607020,
+      "version": "1.26.70.20",
+      "beta": true
+    },
+    {
+      "code": 972607003,
+      "version": "1.26.70.3",
+      "beta": false
+    },
+    {
+      "code": 972606601,
+      "version": "1.26.66.1",
+      "beta": false
+    },
+    {
+      "code": 972606201,
+      "version": "1.26.62.1",
+      "beta": false
+    },
+    {
+      "code": 972606030,
+      "version": "1.26.60.30",
+      "beta": true
+    },
+    {
+      "code": 972606029,
+      "version": "1.26.60.29",
+      "beta": true
+    },
+    {
+      "code": 972606028,
+      "version": "1.26.60.28",
+      "beta": true
+    },
+    {
+      "code": 972606024,
+      "version": "1.26.60.24",
+      "beta": true
+    },
+    {
+      "code": 972606023,
+      "version": "1.26.60.23",
+      "beta": true
+    },
+    {
+      "code": 972606021,
+      "version": "1.26.60.21",
+      "beta": true
+    },
+    {
+      "code": 972606004,
+      "version": "1.26.60.4",
+      "beta": false
+    },
+    {
+      "code": 972605203,
+      "version": "1.26.52.3",
+      "beta": false
+    },
+    {
+      "code": 972605101,
+      "version": "1.26.51.1",
+      "beta": false
+    },
+    {
+      "code": 972605027,
+      "version": "1.26.50.27",
+      "beta": true
+    },
+    {
+      "code": 972605026,
+      "version": "1.26.50.26",
+      "beta": true
+    },
+    {
+      "code": 972605025,
+      "version": "1.26.50.25",
+      "beta": true
+    },
+    {
+      "code": 972605024,
+      "version": "1.26.50.24",
+      "beta": true
+    },
+    {
+      "code": 972605022,
+      "version": "1.26.50.22",
+      "beta": true
+    },
+    {
+      "code": 972605020,
+      "version": "1.26.50.20",
+      "beta": true
+    },
+    {
+      "code": 972605004,
+      "version": "1.26.50.4",
+      "beta": false
+    },
+    {
+      "code": 972604501,
+      "version": "1.26.45.1",
+      "beta": false
+    },
+    {
+      "code": 972604403,
+      "version": "1.26.44.3",
+      "beta": false
+    },
+    {
+      "code": 972604031,
+      "version": "1.26.40.31",
+      "beta": true
+    },
+    {
+      "code": 972604030,
+      "version": "1.26.40.30",
+      "beta": true
+    },
+    {
+      "code": 972604027,
+      "version": "1.26.40.27",
+      "beta": true
+    },
+    {
+      "code": 972604026,
+      "version": "1.26.40.26",
+      "beta": true
+    },
+    {
+      "code": 972604022,
+      "version": "1.26.40.22",
+      "beta": true
+    },
+    {
+      "code": 972604020,
+      "version": "1.26.40.20",
+      "beta": true
+    },
+    {
+      "code": 972604005,
+      "version": "1.26.40.5",
+      "beta": false
+    },
+    {
+      "code": 972603301,
+      "version": "1.26.33.1",
+      "beta": false
+    },
+    {
+      "code": 972603202,
+      "version": "1.26.32.2",
+      "beta": false
+    },
+    {
+      "code": 972603101,
+      "version": "1.26.31.1",
+      "beta": false
+    },
+    {
+      "code": 972603029,
+      "version": "1.26.30.29",
+      "beta": true
+    },
+    {
+      "code": 972603028,
+      "version": "1.26.30.28",
+      "beta": true
+    },
+    {
+      "code": 972603027,
+      "version": "1.26.30.27",
+      "beta": true
+    },
+    {
+      "code": 972603025,
+      "version": "1.26.30.25",
+      "beta": true
+    },
+    {
+      "code": 972603021,
+      "version": "1.26.30.21",
+      "beta": true
+    },
+    {
+      "code": 972603005,
+      "version": "1.26.30.5",
+      "beta": false
+    },
+    {
+      "code": 972602101,
+      "version": "1.26.21.1",
+      "beta": false
+    },
+    {
+      "code": 972602027,
+      "version": "1.26.20.27",
+      "beta": true
+    },
+    {
+      "code": 972602026,
+      "version": "1.26.20.26",
+      "beta": true
+    },
+    {
+      "code": 972602024,
+      "version": "1.26.20.24",
+      "beta": true
+    },
+    {
+      "code": 972602022,
+      "version": "1.26.20.22",
+      "beta": true
+    },
+    {
+      "code": 972602021,
+      "version": "1.26.20.21",
+      "beta": true
+    },
+    {
+      "code": 972602020,
+      "version": "1.26.20.20",
+      "beta": true
+    },
+    {
+      "code": 972602004,
+      "version": "1.26.20.4",
+      "beta": false
+    },
+    {
+      "code": 972601301,
+      "version": "1.26.13.1",
+      "beta": false
+    },
+    {
+      "code": 972601202,
+      "version": "1.26.12.2",
+      "beta": false
+    },
+    {
+      "code": 972601026,
+      "version": "1.26.10.26",
+      "beta": true
+    },
+    {
+      "code": 972601025,
+      "version": "1.26.10.25",
+      "beta": true
+    },
+    {
+      "code": 972601024,
+      "version": "1.26.10.24",
+      "beta": true
+    },
+    {
+      "code": 972601023,
+      "version": "1.26.10.23",
+      "beta": true
+    },
+    {
+      "code": 972601021,
+      "version": "1.26.10.21",
+      "beta": true
+    },
+    {
+      "code": 972601020,
+      "version": "1.26.10.20",
+      "beta": true
+    },
+    {
+      "code": 972601004,
+      "version": "1.26.10.4",
+      "beta": false
+    },
+    {
+      "code": 972600301,
+      "version": "1.26.3.1",
+      "beta": false
+    },
+    {
+      "code": 972600201,
+      "version": "1.26.2.1",
+      "beta": false
+    },
+    {
+      "code": 972600101,
+      "version": "1.26.1.1",
+      "beta": false
+    },
+    {
+      "code": 972600029,
+      "version": "1.26.0.29",
+      "beta": true
+    },
+    {
+      "code": 972600028,
+      "version": "1.26.0.28",
+      "beta": true
+    },
+    {
+      "code": 972600027,
+      "version": "1.26.0.27",
+      "beta": true
+    },
+    {
+      "code": 972600025,
+      "version": "1.26.0.25",
+      "beta": true
+    },
+    {
+      "code": 972600023,
+      "version": "1.26.0.23",
+      "beta": true
+    },
+    {
+      "code": 972600002,
+      "version": "1.26.0.2",
+      "beta": false
+    },
+    {
+      "code": 972113201,
+      "version": "1.21.132.1",
+      "beta": false
+    },
+    {
+      "code": 972113101,
+      "version": "1.21.131.1",
+      "beta": false
+    },
+    {
+      "code": 972113028,
+      "version": "1.21.130.28",
+      "beta": true
+    },
+    {
+      "code": 972113027,
+      "version": "1.21.130.27",
+      "beta": true
+    },
+    {
+      "code": 972113026,
+      "version": "1.21.130.26",
+      "beta": true
+    },
+    {
+      "code": 972113024,
+      "version": "1.21.130.24",
+      "beta": true
+    },
+    {
+      "code": 972113022,
+      "version": "1.21.130.22",
+      "beta": true
+    },
+    {
+      "code": 972113020,
+      "version": "1.21.130.20",
+      "beta": true
+    },
+    {
+      "code": 972113003,
+      "version": "1.21.130.3",
+      "beta": false
+    },
+    {
+      "code": 972112402,
+      "version": "1.21.124.2",
+      "beta": false
+    },
+    {
+      "code": 972112302,
+      "version": "1.21.123.2",
+      "beta": false
+    },
+    {
+      "code": 972112101,
+      "version": "1.21.121.1",
+      "beta": false
+    },
+    {
+      "code": 972112025,
+      "version": "1.21.120.25",
+      "beta": true
+    },
+    {
+      "code": 972112024,
+      "version": "1.21.120.24",
+      "beta": true
+    },
+    {
+      "code": 972112023,
+      "version": "1.21.120.23",
+      "beta": true
+    },
+    {
+      "code": 972112022,
+      "version": "1.21.120.22",
+      "beta": true
+    },
+    {
+      "code": 972112021,
+      "version": "1.21.120.21",
+      "beta": true
+    },
+    {
+      "code": 972112020,
+      "version": "1.21.120.20",
+      "beta": true
+    },
+    {
+      "code": 972112004,
+      "version": "1.21.120.4",
+      "beta": false
+    },
+    {
+      "code": 972111401,
+      "version": "1.21.114.1",
+      "beta": false
+    },
+    {
+      "code": 972111301,
+      "version": "1.21.113.1",
+      "beta": false
+    },
+    {
+      "code": 972111101,
+      "version": "1.21.111.1",
+      "beta": false
+    },
+    {
+      "code": 972111026,
+      "version": "1.21.110.26",
+      "beta": true
+    },
+    {
+      "code": 972111025,
+      "version": "1.21.110.25",
+      "beta": true
+    },
+    {
+      "code": 972111024,
+      "version": "1.21.110.24",
+      "beta": true
+    },
+    {
+      "code": 972111023,
+      "version": "1.21.110.23",
+      "beta": true
+    },
+    {
+      "code": 972111022,
+      "version": "1.21.110.22",
+      "beta": true
+    },
+    {
+      "code": 972111020,
+      "version": "1.21.110.20",
+      "beta": true
+    },
+    {
+      "code": 972110101,
+      "version": "1.21.101.1",
+      "beta": false
+    },
+    {
+      "code": 972110024,
+      "version": "1.21.100.24",
+      "beta": true
+    },
+    {
+      "code": 972110023,
+      "version": "1.21.100.23",
+      "beta": true
+    },
+    {
+      "code": 972110022,
+      "version": "1.21.100.22",
+      "beta": true
+    },
+    {
+      "code": 972110021,
+      "version": "1.21.100.21",
+      "beta": true
+    },
+    {
+      "code": 972110020,
+      "version": "1.21.100.20",
+      "beta": true
+    },
+    {
+      "code": 972110006,
+      "version": "1.21.100.6",
+      "beta": false
+    },
+    {
+      "code": 972109401,
+      "version": "1.21.94.1",
+      "beta": false
+    },
+    {
+      "code": 972109301,
+      "version": "1.21.93.1",
+      "beta": false
+    },
+    {
+      "code": 972109201,
+      "version": "1.21.92.1",
+      "beta": false
+    },
+    {
+      "code": 972109028,
+      "version": "1.21.90.28",
+      "beta": true
+    },
+    {
+      "code": 972109027,
+      "version": "1.21.90.27",
+      "beta": true
+    },
+    {
+      "code": 972109026,
+      "version": "1.21.90.26",
+      "beta": true
+    },
+    {
+      "code": 972109025,
+      "version": "1.21.90.25",
+      "beta": true
+    },
+    {
+      "code": 972109023,
+      "version": "1.21.90.23",
+      "beta": true
+    },
+    {
+      "code": 972109021,
+      "version": "1.21.90.21",
+      "beta": true
+    },
+    {
+      "code": 972109020,
+      "version": "1.21.90.20",
+      "beta": true
+    },
+    {
+      "code": 972109003,
+      "version": "1.21.90.3",
+      "beta": false
+    },
+    {
+      "code": 972108102,
+      "version": "1.21.81.2",
+      "beta": false
+    },
+    {
+      "code": 972108028,
+      "version": "1.21.80.28",
+      "beta": true
+    },
+    {
+      "code": 972108027,
+      "version": "1.21.80.27",
+      "beta": true
+    },
+    {
+      "code": 972108025,
+      "version": "1.21.80.25",
+      "beta": true
+    },
+    {
+      "code": 972108022,
+      "version": "1.21.80.22",
+      "beta": true
+    },
+    {
+      "code": 972108021,
+      "version": "1.21.80.21",
+      "beta": true
+    },
+    {
+      "code": 972108020,
+      "version": "1.21.80.20",
+      "beta": true
+    },
+    {
+      "code": 972108003,
+      "version": "1.21.80.3",
+      "beta": false
+    },
+    {
+      "code": 972107201,
+      "version": "1.21.72.01",
+      "beta": false
+    },
+    {
+      "code": 972107101,
+      "version": "1.21.71.01",
+      "beta": false
+    },
+    {
+      "code": 972107026,
+      "version": "1.21.70.26",
+      "beta": true
+    },
+    {
+      "code": 972107025,
+      "version": "1.21.70.25",
+      "beta": true
+    },
+    {
+      "code": 972107024,
+      "version": "1.21.70.24",
+      "beta": true
+    },
+    {
+      "code": 972107023,
+      "version": "1.21.70.23",
+      "beta": true
+    },
+    {
+      "code": 972107022,
+      "version": "1.21.70.22",
+      "beta": true
+    },
+    {
+      "code": 972107020,
+      "version": "1.21.70.20",
+      "beta": true
+    },
+    {
+      "code": 972107003,
+      "version": "1.21.70.03",
+      "beta": false
+    },
+    {
+      "code": 972106201,
+      "version": "1.21.62.01",
+      "beta": false
+    },
+    {
+      "code": 972106101,
+      "version": "1.21.61.01",
+      "beta": false
+    },
+    {
+      "code": 972106028,
+      "version": "1.21.60.28",
+      "beta": true
+    },
+    {
+      "code": 972106027,
+      "version": "1.21.60.27",
+      "beta": true
+    },
+    {
+      "code": 972106025,
+      "version": "1.21.60.25",
+      "beta": true
+    },
+    {
+      "code": 972106024,
+      "version": "1.21.60.24",
+      "beta": true
+    },
+    {
+      "code": 972106023,
+      "version": "1.21.60.23",
+      "beta": true
+    },
+    {
+      "code": 972106021,
+      "version": "1.21.60.21",
+      "beta": true
+    },
+    {
+      "code": 972106010,
+      "version": "1.21.60.10",
+      "beta": false
+    },
+    {
+      "code": 972105102,
+      "version": "1.21.51.02",
+      "beta": false
+    },
+    {
+      "code": 972105101,
+      "version": "1.21.51.01",
+      "beta": false
+    },
+    {
+      "code": 972105069,
+      "version": "1.21.50.29",
+      "beta": true
+    },
+    {
+      "code": 972105068,
+      "version": "1.21.50.28",
+      "beta": true
+    },
+    {
+      "code": 972105066,
+      "version": "1.21.50.26",
+      "beta": true
+    },
+    {
+      "code": 972105065,
+      "version": "1.21.50.25",
+      "beta": true
+    },
+    {
+      "code": 972105064,
+      "version": "1.21.50.24",
+      "beta": true
+    },
+    {
+      "code": 972105062,
+      "version": "1.21.50.22",
+      "beta": true
+    },
+    {
+      "code": 972105020,
+      "version": "1.21.50.20",
+      "beta": true
+    },
+    {
+      "code": 972105047,
+      "version": "1.21.50.07",
+      "beta": false
+    },
+    {
+      "code": 972105028,
+      "version": "1.21.44.01",
+      "beta": false
+    },
+    {
+      "code": 972105026,
+      "version": "1.21.43.01",
+      "beta": false
+    },
+    {
+      "code": 972105024,
+      "version": "1.21.41.01",
+      "beta": false
+    },
+    {
+      "code": 972104025,
+      "version": "1.21.40.25",
+      "beta": true
+    },
+    {
+      "code": 972104023,
+      "version": "1.21.40.23",
+      "beta": true
+    },
+    {
+      "code": 972104022,
+      "version": "1.21.40.22",
+      "beta": true
+    },
+    {
+      "code": 972104021,
+      "version": "1.21.40.21",
+      "beta": true
+    },
+    {
+      "code": 972104020,
+      "version": "1.21.40.20",
+      "beta": true
+    },
+    {
+      "code": 972105022,
+      "version": "1.21.40.04",
+      "beta": false
+    },
+    {
+      "code": 972103104,
+      "version": "1.21.31.04",
+      "beta": false
+    },
+    {
+      "code": 972103025,
+      "version": "1.21.30.25",
+      "beta": true
+    },
+    {
+      "code": 972103024,
+      "version": "1.21.30.24",
+      "beta": true
+    },
+    {
+      "code": 972103023,
+      "version": "1.21.30.23",
+      "beta": true
+    },
+    {
+      "code": 972103022,
+      "version": "1.21.30.22",
+      "beta": true
+    },
+    {
+      "code": 972103021,
+      "version": "1.21.30.21",
+      "beta": true
+    },
+    {
+      "code": 972103003,
+      "version": "1.21.30.03",
+      "beta": false
+    },
+    {
+      "code": 972102301,
+      "version": "1.21.23.01",
+      "beta": false
+    },
+    {
+      "code": 972102201,
+      "version": "1.21.22.01",
+      "beta": false
+    },
+    {
+      "code": 972102101,
+      "version": "1.21.21.01",
+      "beta": false
+    },
+    {
+      "code": 972102024,
+      "version": "1.21.20.24",
+      "beta": true
+    },
+    {
+      "code": 972102023,
+      "version": "1.21.20.23",
+      "beta": true
+    },
+    {
+      "code": 972102022,
+      "version": "1.21.20.22",
+      "beta": true
+    },
+    {
+      "code": 972102021,
+      "version": "1.21.20.21",
+      "beta": true
+    },
+    {
+      "code": 972102003,
+      "version": "1.21.20.03",
+      "beta": false
+    },
+    {
+      "code": 972101024,
+      "version": "1.21.10.24",
+      "beta": true
+    },
+    {
+      "code": 972101023,
+      "version": "1.21.10.23",
+      "beta": true
+    },
+    {
+      "code": 972101022,
+      "version": "1.21.10.22",
+      "beta": true
+    },
+    {
+      "code": 972101021,
+      "version": "1.21.10.21",
+      "beta": true
+    },
+    {
+      "code": 972101020,
+      "version": "1.21.10.20",
+      "beta": true
+    },
+    {
+      "code": 972100202,
+      "version": "1.21.2.02",
+      "beta": false
+    },
+    {
+      "code": 972100103,
+      "version": "1.21.1.03",
+      "beta": false
+    },
+    {
+      "code": 972100026,
+      "version": "1.21.0.26",
+      "beta": true
+    },
+    {
+      "code": 972100025,
+      "version": "1.21.0.25",
+      "beta": true
+    },
+    {
+      "code": 972100024,
+      "version": "1.21.0.24",
+      "beta": true
+    },
+    {
+      "code": 972100023,
+      "version": "1.21.0.23",
+      "beta": true
+    },
+    {
+      "code": 972100022,
+      "version": "1.21.0.22",
+      "beta": true
+    },
+    {
+      "code": 972100021,
+      "version": "1.21.0.21",
+      "beta": true
+    },
+    {
+      "code": 972100020,
+      "version": "1.21.0.20",
+      "beta": true
+    },
+    {
+      "code": 972100003,
+      "version": "1.21.0.03",
+      "beta": false
+    },
+    {
+      "code": 972008101,
+      "version": "1.20.81.01",
+      "beta": false
+    },
+    {
+      "code": 972008024,
+      "version": "1.20.80.24",
+      "beta": true
+    },
+    {
+      "code": 972008023,
+      "version": "1.20.80.23",
+      "beta": true
+    },
+    {
+      "code": 972008022,
+      "version": "1.20.80.22",
+      "beta": true
+    },
+    {
+      "code": 972008021,
+      "version": "1.20.80.21",
+      "beta": true
+    },
+    {
+      "code": 972008020,
+      "version": "1.20.80.20",
+      "beta": true
+    },
+    {
+      "code": 972008005,
+      "version": "1.20.80.05",
+      "beta": false
+    },
+    {
+      "code": 972007501,
+      "version": "1.20.73.01",
+      "beta": false
+    },
+    {
+      "code": 972007401,
+      "version": "1.20.72.01",
+      "beta": false
+    },
+    {
+      "code": 972007301,
+      "version": "1.20.71.01",
+      "beta": false
+    },
+    {
+      "code": 972007225,
+      "version": "1.20.70.25",
+      "beta": true
+    },
+    {
+      "code": 972007224,
+      "version": "1.20.70.24",
+      "beta": true
+    },
+    {
+      "code": 972007022,
+      "version": "1.20.70.22",
+      "beta": true
+    },
+    {
+      "code": 972007021,
+      "version": "1.20.70.21",
+      "beta": true
+    },
+    {
+      "code": 972007020,
+      "version": "1.20.70.20",
+      "beta": true
+    },
+    {
+      "code": 972007206,
+      "version": "1.20.70.06",
+      "beta": false
+    },
+    {
+      "code": 972007102,
+      "version": "1.20.62.02",
+      "beta": false
+    },
+    {
+      "code": 972006026,
+      "version": "1.20.60.26",
+      "beta": true
+    },
+    {
+      "code": 972006025,
+      "version": "1.20.60.25",
+      "beta": true
+    },
+    {
+      "code": 972006024,
+      "version": "1.20.60.24",
+      "beta": true
+    },
+    {
+      "code": 972006023,
+      "version": "1.20.60.23",
+      "beta": true
+    },
+    {
+      "code": 972006022,
+      "version": "1.20.60.22",
+      "beta": true
+    },
+    {
+      "code": 972006021,
+      "version": "1.20.60.21",
+      "beta": true
+    },
+    {
+      "code": 972006020,
+      "version": "1.20.60.20",
+      "beta": true
+    },
+    {
+      "code": 972006004,
+      "version": "1.20.60.04",
+      "beta": false
+    },
+    {
+      "code": 972005101,
+      "version": "1.20.51.01",
+      "beta": false
+    },
+    {
+      "code": 972005024,
+      "version": "1.20.50.24",
+      "beta": true
+    },
+    {
+      "code": 972005023,
+      "version": "1.20.50.23",
+      "beta": true
+    },
+    {
+      "code": 972005022,
+      "version": "1.20.50.22",
+      "beta": true
+    },
+    {
+      "code": 972005021,
+      "version": "1.20.50.21",
+      "beta": true
+    },
+    {
+      "code": 972005020,
+      "version": "1.20.50.20",
+      "beta": true
+    },
+    {
+      "code": 972005003,
+      "version": "1.20.50.03",
+      "beta": false
+    },
+    {
+      "code": 972004102,
+      "version": "1.20.41.02",
+      "beta": false
+    },
+    {
+      "code": 972004024,
+      "version": "1.20.40.24",
+      "beta": true
+    },
+    {
+      "code": 972004023,
+      "version": "1.20.40.23",
+      "beta": true
+    },
+    {
+      "code": 972004022,
+      "version": "1.20.40.22",
+      "beta": true
+    },
+    {
+      "code": 972004021,
+      "version": "1.20.40.21",
+      "beta": true
+    },
+    {
+      "code": 972004020,
+      "version": "1.20.40.20",
+      "beta": true
+    },
+    {
+      "code": 972004001,
+      "version": "1.20.40.01",
+      "beta": false
+    },
+    {
+      "code": 972003203,
+      "version": "1.20.32.03",
+      "beta": false
+    },
+    {
+      "code": 972003101,
+      "version": "1.20.31.01",
+      "beta": false
+    },
+    {
+      "code": 972003025,
+      "version": "1.20.30.25",
+      "beta": true
+    },
+    {
+      "code": 972003024,
+      "version": "1.20.30.24",
+      "beta": true
+    },
+    {
+      "code": 972003022,
+      "version": "1.20.30.22",
+      "beta": true
+    },
+    {
+      "code": 972003021,
+      "version": "1.20.30.21",
+      "beta": true
+    },
+    {
+      "code": 972003020,
+      "version": "1.20.30.20",
+      "beta": true
+    },
+    {
+      "code": 972003002,
+      "version": "1.20.30.02",
+      "beta": false
+    },
+    {
+      "code": 972002023,
+      "version": "1.20.20.23",
+      "beta": true
+    },
+    {
+      "code": 972002022,
+      "version": "1.20.20.22",
+      "beta": true
+    },
+    {
+      "code": 972002021,
+      "version": "1.20.20.21",
+      "beta": true
+    },
+    {
+      "code": 972002020,
+      "version": "1.20.20.20",
+      "beta": true
+    },
+    {
+      "code": 972001501,
+      "version": "1.20.15.01",
+      "beta": false
+    },
+    {
+      "code": 972001201,
+      "version": "1.20.12.01",
+      "beta": false
+    },
+    {
+      "code": 972001025,
+      "version": "1.20.10.25",
+      "beta": true
+    },
+    {
+      "code": 972001024,
+      "version": "1.20.10.24",
+      "beta": true
+    },
+    {
+      "code": 972001023,
+      "version": "1.20.10.23",
+      "beta": true
+    },
+    {
+      "code": 972001021,
+      "version": "1.20.10.21",
+      "beta": true
+    },
+    {
+      "code": 972001020,
+      "version": "1.20.10.20",
+      "beta": true
+    },
+    {
+      "code": 972001001,
+      "version": "1.20.10.01",
+      "beta": false
+    },
+    {
+      "code": 972000102,
+      "version": "1.20.1.02",
+      "beta": false
+    },
+    {
+      "code": 972000025,
+      "version": "1.20.0.25",
+      "beta": true
+    },
+    {
+      "code": 972000024,
+      "version": "1.20.0.24",
+      "beta": true
+    },
+    {
+      "code": 972000023,
+      "version": "1.20.0.23",
+      "beta": true
+    },
+    {
+      "code": 972000022,
+      "version": "1.20.0.22",
+      "beta": true
+    },
+    {
+      "code": 972000021,
+      "version": "1.20.0.21",
+      "beta": true
+    },
+    {
+      "code": 972000020,
+      "version": "1.20.0.20",
+      "beta": true
+    },
+    {
+      "code": 972000001,
+      "version": "1.20.0.01",
+      "beta": false
+    },
+    {
+      "code": 971908301,
+      "version": "1.19.83.01",
+      "beta": false
+    },
+    {
+      "code": 971908101,
+      "version": "1.19.81.01",
+      "beta": false
+    },
+    {
+      "code": 971908024,
+      "version": "1.19.80.24",
+      "beta": true
+    },
+    {
+      "code": 971908023,
+      "version": "1.19.80.23",
+      "beta": true
+    },
+    {
+      "code": 971908022,
+      "version": "1.19.80.22",
+      "beta": true
+    },
+    {
+      "code": 971908021,
+      "version": "1.19.80.21",
+      "beta": true
+    },
+    {
+      "code": 971908020,
+      "version": "1.19.80.20",
+      "beta": true
+    },
+    {
+      "code": 971908002,
+      "version": "1.19.80.02",
+      "beta": false
+    },
+    {
+      "code": 971907302,
+      "version": "1.19.73.02",
+      "beta": false
+    },
+    {
+      "code": 971907102,
+      "version": "1.19.71.02",
+      "beta": false
+    },
+    {
+      "code": 971907026,
+      "version": "1.19.70.26",
+      "beta": true
+    },
+    {
+      "code": 971907024,
+      "version": "1.19.70.24",
+      "beta": true
+    },
+    {
+      "code": 971907023,
+      "version": "1.19.70.23",
+      "beta": true
+    },
+    {
+      "code": 971907022,
+      "version": "1.19.70.22",
+      "beta": true
+    },
+    {
+      "code": 971907021,
+      "version": "1.19.70.21",
+      "beta": true
+    },
+    {
+      "code": 971907020,
+      "version": "1.19.70.20",
+      "beta": true
+    },
+    {
+      "code": 971907002,
+      "version": "1.19.70.02",
+      "beta": false
+    },
+    {
+      "code": 971906301,
+      "version": "1.19.63.01",
+      "beta": false
+    },
+    {
+      "code": 971906201,
+      "version": "1.19.62.01",
+      "beta": false
+    },
+    {
+      "code": 971906027,
+      "version": "1.19.60.27",
+      "beta": true
+    },
+    {
+      "code": 971906026,
+      "version": "1.19.60.26",
+      "beta": true
+    },
+    {
+      "code": 971906025,
+      "version": "1.19.60.25",
+      "beta": true
+    },
+    {
+      "code": 971906024,
+      "version": "1.19.60.24",
+      "beta": true
+    },
+    {
+      "code": 971906023,
+      "version": "1.19.60.23",
+      "beta": true
+    },
+    {
+      "code": 971906022,
+      "version": "1.19.60.22",
+      "beta": true
+    },
+    {
+      "code": 971906020,
+      "version": "1.19.60.20",
+      "beta": true
+    },
+    {
+      "code": 971906003,
+      "version": "1.19.60.03",
+      "beta": false
+    },
+    {
+      "code": 971905101,
+      "version": "1.19.51.01",
+      "beta": false
+    },
+    {
+      "code": 971905025,
+      "version": "1.19.50.25",
+      "beta": true
+    },
+    {
+      "code": 971905024,
+      "version": "1.19.50.24",
+      "beta": true
+    },
+    {
+      "code": 971905023,
+      "version": "1.19.50.23",
+      "beta": true
+    },
+    {
+      "code": 971905022,
+      "version": "1.19.50.22",
+      "beta": true
+    },
+    {
+      "code": 971905021,
+      "version": "1.19.50.21",
+      "beta": true
+    },
+    {
+      "code": 971905020,
+      "version": "1.19.50.20",
+      "beta": true
+    },
+    {
+      "code": 971905002,
+      "version": "1.19.50.02",
+      "beta": false
+    },
+    {
+      "code": 971904101,
+      "version": "1.19.41.01",
+      "beta": false
+    },
+    {
+      "code": 971904002,
+      "version": "1.19.40.02",
+      "beta": false
+    },
+    {
+      "code": 971903101,
+      "version": "1.19.31.01",
+      "beta": false
+    },
+    {
+      "code": 971903004,
+      "version": "1.19.30.04",
+      "beta": false
+    },
+    {
+      "code": 971902201,
+      "version": "1.19.22.01",
+      "beta": false
+    },
+    {
+      "code": 971902101,
+      "version": "1.19.21.01",
+      "beta": false
+    },
+    {
+      "code": 971902002,
+      "version": "1.19.20.02",
+      "beta": false
+    },
+    {
+      "code": 971901101,
+      "version": "1.19.11.01",
+      "beta": false
+    },
+    {
+      "code": 971901003,
+      "version": "1.19.10.03",
+      "beta": false
+    },
+    {
+      "code": 971900202,
+      "version": "1.19.2.02",
+      "beta": false
+    },
+    {
+      "code": 971900005,
+      "version": "1.19.0.05",
+      "beta": false
+    },
+    {
+      "code": 971803104,
+      "version": "1.18.31.04",
+      "beta": false
+    },
+    {
+      "code": 971803004,
+      "version": "1.18.30.04",
+      "beta": false
+    },
+    {
+      "code": 971801201,
+      "version": "1.18.12.01",
+      "beta": false
+    },
+    {
+      "code": 971801004,
+      "version": "1.18.10.04",
+      "beta": false
+    },
+    {
+      "code": 971800203,
+      "version": "1.18.2.03",
+      "beta": false
+    },
+    {
+      "code": 971800102,
+      "version": "1.18.1.02",
+      "beta": false
+    },
+    {
+      "code": 971800025,
+      "version": "1.18.0.25",
+      "beta": true
+    },
+    {
+      "code": 971800024,
+      "version": "1.18.0.24",
+      "beta": true
+    },
+    {
+      "code": 971800023,
+      "version": "1.18.0.23",
+      "beta": true
+    },
+    {
+      "code": 971800022,
+      "version": "1.18.0.22",
+      "beta": true
+    },
+    {
+      "code": 971800021,
+      "version": "1.18.0.21",
+      "beta": true
+    },
+    {
+      "code": 971800020,
+      "version": "1.18.0.20",
+      "beta": true
+    },
+    {
+      "code": 971800002,
+      "version": "1.18.0.02",
+      "beta": false
+    },
+    {
+      "code": 971704101,
+      "version": "1.17.41.01",
+      "beta": false
+    },
+    {
+      "code": 971704023,
+      "version": "1.17.40.23",
+      "beta": true
+    },
+    {
+      "code": 971704021,
+      "version": "1.17.40.21",
+      "beta": true
+    },
+    {
+      "code": 971704020,
+      "version": "1.17.40.20",
+      "beta": true
+    },
+    {
+      "code": 971704006,
+      "version": "1.17.40.06",
+      "beta": false
+    },
+    {
+      "code": 971703402,
+      "version": "1.17.34.02",
+      "beta": false
+    },
+    {
+      "code": 971703202,
+      "version": "1.17.32.02",
+      "beta": false
+    },
+    {
+      "code": 971703025,
+      "version": "1.17.30.25",
+      "beta": true
+    },
+    {
+      "code": 971703024,
+      "version": "1.17.30.24",
+      "beta": true
+    },
+    {
+      "code": 971703023,
+      "version": "1.17.30.23",
+      "beta": true
+    },
+    {
+      "code": 971703022,
+      "version": "1.17.30.22",
+      "beta": true
+    },
+    {
+      "code": 971703021,
+      "version": "1.17.30.21",
+      "beta": true
+    },
+    {
+      "code": 971703020,
+      "version": "1.17.30.20",
+      "beta": true
+    },
+    {
+      "code": 971703004,
+      "version": "1.17.30.04",
+      "beta": false
+    },
+    {
+      "code": 971702023,
+      "version": "1.17.20.23",
+      "beta": true
+    },
+    {
+      "code": 971702022,
+      "version": "1.17.20.22",
+      "beta": true
+    },
+    {
+      "code": 971702021,
+      "version": "1.17.20.21",
+      "beta": true
+    },
+    {
+      "code": 971702020,
+      "version": "1.17.20.20",
+      "beta": true
+    },
+    {
+      "code": 971701101,
+      "version": "1.17.11.01",
+      "beta": false
+    },
+    {
+      "code": 971701023,
+      "version": "1.17.10.23",
+      "beta": true
+    },
+    {
+      "code": 971701022,
+      "version": "1.17.10.22",
+      "beta": true
+    },
+    {
+      "code": 971701020,
+      "version": "1.17.10.20",
+      "beta": true
+    },
+    {
+      "code": 971701004,
+      "version": "1.17.10.04",
+      "beta": false
+    },
+    {
+      "code": 971700201,
+      "version": "1.17.2.01",
+      "beta": false
+    },
+    {
+      "code": 971700058,
+      "version": "1.17.0.58",
+      "beta": true
+    },
+    {
+      "code": 971700056,
+      "version": "1.17.0.56",
+      "beta": true
+    },
+    {
+      "code": 971700054,
+      "version": "1.17.0.54",
+      "beta": true
+    },
+    {
+      "code": 971700052,
+      "version": "1.17.0.52",
+      "beta": true
+    },
+    {
+      "code": 971700050,
+      "version": "1.17.0.50",
+      "beta": true
+    },
+    {
+      "code": 971700002,
+      "version": "1.17.0.02",
+      "beta": false
+    },
+    {
+      "code": 971623056,
+      "version": "1.16.230.56",
+      "beta": true
+    },
+    {
+      "code": 971623054,
+      "version": "1.16.230.54",
+      "beta": true
+    },
+    {
+      "code": 971623052,
+      "version": "1.16.230.52",
+      "beta": true
+    },
+    {
+      "code": 971623050,
+      "version": "1.16.230.50",
+      "beta": true
+    },
+    {
+      "code": 971622101,
+      "version": "1.16.221.01",
+      "beta": false
+    },
+    {
+      "code": 971622052,
+      "version": "1.16.220.52",
+      "beta": true
+    },
+    {
+      "code": 971622051,
+      "version": "1.16.220.51",
+      "beta": true
+    },
+    {
+      "code": 971622050,
+      "version": "1.16.220.50",
+      "beta": true
+    },
+    {
+      "code": 971622002,
+      "version": "1.16.220.02",
+      "beta": false
+    },
+    {
+      "code": 971621060,
+      "version": "1.16.210.60",
+      "beta": true
+    },
+    {
+      "code": 971621059,
+      "version": "1.16.210.59",
+      "beta": true
+    },
+    {
+      "code": 971621058,
+      "version": "1.16.210.58",
+      "beta": true
+    },
+    {
+      "code": 971621057,
+      "version": "1.16.210.57",
+      "beta": true
+    },
+    {
+      "code": 971621056,
+      "version": "1.16.210.56",
+      "beta": true
+    },
+    {
+      "code": 971621055,
+      "version": "1.16.210.55",
+      "beta": true
+    },
+    {
+      "code": 971621054,
+      "version": "1.16.210.54",
+      "beta": true
+    },
+    {
+      "code": 971621053,
+      "version": "1.16.210.53",
+      "beta": true
+    },
+    {
+      "code": 971621051,
+      "version": "1.16.210.51",
+      "beta": true
+    },
+    {
+      "code": 971621050,
+      "version": "1.16.210.50",
+      "beta": true
+    },
+    {
+      "code": 971621005,
+      "version": "1.16.210.05",
+      "beta": false
+    },
+    {
+      "code": 971620101,
+      "version": "1.16.201.01",
+      "beta": false
+    },
+    {
+      "code": 971620056,
+      "version": "1.16.200.56",
+      "beta": true
+    },
+    {
+      "code": 971620055,
+      "version": "1.16.200.55",
+      "beta": true
+    },
+    {
+      "code": 971620054,
+      "version": "1.16.200.54",
+      "beta": true
+    },
+    {
+      "code": 971620053,
+      "version": "1.16.200.53",
+      "beta": true
+    },
+    {
+      "code": 971620052,
+      "version": "1.16.200.52",
+      "beta": true
+    },
+    {
+      "code": 971620051,
+      "version": "1.16.200.51",
+      "beta": true
+    },
+    {
+      "code": 971620050,
+      "version": "1.16.200.50",
+      "beta": true
+    },
+    {
+      "code": 971620002,
+      "version": "1.16.200.02",
+      "beta": false
+    },
+    {
+      "code": 971610101,
+      "version": "1.16.101.01",
+      "beta": false
+    },
+    {
+      "code": 971610060,
+      "version": "1.16.100.60",
+      "beta": true
+    },
+    {
+      "code": 971610059,
+      "version": "1.16.100.59",
+      "beta": true
+    },
+    {
+      "code": 971610058,
+      "version": "1.16.100.58",
+      "beta": true
+    },
+    {
+      "code": 971610057,
+      "version": "1.16.100.57",
+      "beta": true
+    },
+    {
+      "code": 971610056,
+      "version": "1.16.100.56",
+      "beta": true
+    },
+    {
+      "code": 971610055,
+      "version": "1.16.100.55",
+      "beta": true
+    },
+    {
+      "code": 971610054,
+      "version": "1.16.100.54",
+      "beta": true
+    },
+    {
+      "code": 971610053,
+      "version": "1.16.100.53",
+      "beta": true
+    },
+    {
+      "code": 971610052,
+      "version": "1.16.100.52",
+      "beta": true
+    },
+    {
+      "code": 971610051,
+      "version": "1.16.100.51",
+      "beta": true
+    },
+    {
+      "code": 953610050,
+      "version": "1.16.100.50",
+      "beta": true
+    },
+    {
+      "code": 971610004,
+      "version": "1.16.100.04",
+      "beta": false
+    },
+    {
+      "code": 943164002,
+      "version": "1.16.40.02",
+      "beta": false
+    },
+    {
+      "code": 943162054,
+      "version": "1.16.20.54",
+      "beta": true
+    },
+    {
+      "code": 943162053,
+      "version": "1.16.20.53",
+      "beta": true
+    },
+    {
+      "code": 943162052,
+      "version": "1.16.20.52",
+      "beta": true
+    },
+    {
+      "code": 943162051,
+      "version": "1.16.20.51",
+      "beta": true
+    },
+    {
+      "code": 943162050,
+      "version": "1.16.20.50",
+      "beta": true
+    },
+    {
+      "code": 943162003,
+      "version": "1.16.20.03",
+      "beta": false
+    },
+    {
+      "code": 943161002,
+      "version": "1.16.10.02",
+      "beta": false
+    },
+    {
+      "code": 943160102,
+      "version": "1.16.1.02",
+      "beta": false
+    },
+    {
+      "code": 943160068,
+      "version": "1.16.0.68",
+      "beta": true
+    },
+    {
+      "code": 943160067,
+      "version": "1.16.0.67",
+      "beta": true
+    },
+    {
+      "code": 943160066,
+      "version": "1.16.0.66",
+      "beta": true
+    },
+    {
+      "code": 943160065,
+      "version": "1.16.0.65",
+      "beta": true
+    },
+    {
+      "code": 943160064,
+      "version": "1.16.0.64",
+      "beta": true
+    },
+    {
+      "code": 943160063,
+      "version": "1.16.0.63",
+      "beta": true
+    },
+    {
+      "code": 943160061,
+      "version": "1.16.0.61",
+      "beta": true
+    },
+    {
+      "code": 943160060,
+      "version": "1.16.0.60",
+      "beta": true
+    },
+    {
+      "code": 943160059,
+      "version": "1.16.0.59",
+      "beta": true
+    },
+    {
+      "code": 943160058,
+      "version": "1.16.0.58",
+      "beta": true
+    },
+    {
+      "code": 943160057,
+      "version": "1.16.0.57",
+      "beta": true
+    },
+    {
+      "code": 943160055,
+      "version": "1.16.0.55",
+      "beta": true
+    },
+    {
+      "code": 943160002,
+      "version": "1.16.0.2",
+      "beta": false
+    },
+    {
+      "code": 943146005,
+      "version": "1.14.60.5",
+      "beta": false
+    }
+  ]
+}

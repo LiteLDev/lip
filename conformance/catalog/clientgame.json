@@ -1,0 +1,118 @@
+{
+  "cases": [
+    {
+      "description": "a release: a.b.c of a.b.c.d, leading zeros dropped",
+      "game": "1.21.50.07",
+      "range": "1.21.50",
+      "satisfies": true
+    },
+    {
+      "description": "a release in a range",
+      "game": "1.21.50.07",
+      "range": ">=1.21.50 <1.21.60",
+      "satisfies": true
+    },
+    {
+      "description": "a release out of a range",
+      "game": "1.21.50.07",
+      "range": ">=1.21.60",
+      "satisfies": false
+    },
+    {
+      "description": "a leading v is dropped",
+      "game": "v1.21.50.07",
+      "range": "1.21.50",
+      "satisfies": true
+    },
+    {
+      "description": "a leading V is dropped",
+      "game": "V1.21.50.07",
+      "range": "1.21.50",
+      "satisfies": true
+    },
+    {
+      "description": "the patch a.b.c-patch.d, when the range contains -patch",
+      "game": "1.21.50.07",
+      "range": "1.21.50-patch.7",
+      "satisfies": true
+    },
+    {
+      "description": "another patch",
+      "game": "1.21.50.07",
+      "range": "1.21.50-patch.6",
+      "satisfies": false
+    },
+    {
+      "description": "the release is tried first",
+      "game": "1.21.50.07",
+      "range": ">=1.21.50-patch.8",
+      "satisfies": true
+    },
+    {
+      "description": "the patch is not compared when the range does not contain -patch",
+      "game": "1.21.50.7",
+      "range": ">=1.21.50-a <1.21.50-z",
+      "satisfies": false
+    },
+    {
+      "description": "a game of three numbers has no patch",
+      "game": "1.21.50",
+      "range": "1.21.50-patch.0",
+      "satisfies": false
+    },
+    {
+      "description": "c of 1000 or more: the release is a.b.(c/100)",
+      "game": "1.21.13001.0",
+      "range": "1.21.130",
+      "satisfies": true
+    },
+    {
+      "description": "c of 1000 or more: the patch is a.b.(c/100)-patch.(c%100)",
+      "game": "1.21.13001.0",
+      "range": "1.21.130-patch.1",
+      "satisfies": true
+    },
+    {
+      "description": "c of 1000 or more: the fourth number is not the patch",
+      "game": "1.21.13001.0",
+      "range": "1.21.130-patch.0",
+      "satisfies": false
+    },
+    {
+      "description": "c of 1000 or more: c itself is not the release",
+      "game": "1.21.13001.0",
+      "range": "1.21.13001",
+      "satisfies": false
+    },
+    {
+      "description": "c of 1000 or more: the rest may have two digits",
+      "game": "1.21.13010.0",
+      "range": "1.21.130-patch.10",
+      "satisfies": true
+    },
+    {
+      "description": "c of 1000 or more in a game of three numbers: it has a patch",
+      "game": "1.21.13001",
+      "range": "1.21.130-patch.1",
+      "satisfies": true
+    },
+    {
+      "description": "not a game: two numbers",
+      "game": "1.21",
+      "range": "*",
+      "satisfies": false
+    },
+    {
+      "description": "not a game: a number that is not decimal",
+      "game": "1.21.x.1",
+      "range": "*",
+      "satisfies": false
+    },
+    {
+      "description": "not a game: five numbers",
+      "game": "1.21.50.7.1",
+      "range": "*",
+      "satisfies": false
+    }
+  ]
+}

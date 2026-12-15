@@ -1,0 +1,202 @@
+import java.security.MessageDigest
+
+plugins {
+    id 'java-library'
+    id 'maven-publish'
+    id 'ru.vyarus.animalsniffer' version '2.0.1'
+}
+
+// The coordinates: <group>:lip-sdk:<version>. JitPack (jitpack.yml) publishes with -Pgroup=com.github.LiteLDev.lip
+// and -PlipVersion=<the tag>; CLI and SDKs share one version number.
+group = providers.gradleProperty('group').getOrElse('org.levimc')
+version = providers.gradleProperty('lipVersion').getOrElse('0.0.0-SNAPSHOT')
+
+repositories {
+    mavenCentral()
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_21
+    targetCompatibility = JavaVersion.VERSION_21
+    withSourcesJar()
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+dependencies {
+    api 'com.google.code.gson:gson:2.13.2'
+    api 'com.squareup.okhttp3:okhttp:5.3.2'
+    testImplementation 'junit:junit:4.13.2'
+    // The Java and Android APIs of Android API level 28 (Android 9), the minSdk of LeviLauncher for Android.
+    signature 'net.sf.androidscents.signature:android-api-level-28:9_r6@signature'
+}
+
+// Animal Sniffer checks that the main classes call only what Android API 28 has (the signature above), besides the
+// classes of the dependencies; `check` runs it. The bytecode is Java 21, which D8 desugars for Android.
+animalsniffer {
+    sourceSets = [sourceSets.main]
+}
+
+publishing {
+    publications {
+        maven(MavenPublication) {
+            from components.java
+            artifactId = 'lip-sdk'
+            pom {
+                name = 'lip SDK for Java'
+                description = 'The Java SDK of lip, the package installer of LeviMC: packages, workspaces, the catalogue,' +
+                        ' levimc:// links and the load order of mods, as protocol/ of the lip repository describes them.'
+                url = 'https://github.com/LiteLDev/lip'
+                licenses {
+                    license {
+                        name = 'LGPL-3.0-only'
+                        url = 'https://www.gnu.org/licenses/lgpl-3.0.txt'
+                        distribution = 'repo'
+                    }
+                }
+                scm {
+                    url = 'https://github.com/LiteLDev/lip'
+                    connection = 'scm:git:https://github.com/LiteLDev/lip.git'
+                    developerConnection = 'scm:git:git@github.com:LiteLDev/lip.git'
+                }
+            }
+        }
+    }
+}
+
+// The license and notices of the SDK go into its JARs, with the texts of the licenses they name.
+tasks.withType(Jar).configureEach {
+    from(layout.projectDirectory) {
+        include 'LICENSE', 'NOTICE', 'licenses/**'
+        into 'META-INF'
+    }
+    from(rootDir.toPath().resolve('../..').normalize().toFile()) {
+        include 'COPYING', 'COPYING.LESSER'
+        into 'META-INF'
+    }
+}
+
+def writeSha256 = tasks.register('writeSha256') {
+    description = 'Writes the SHA-256 checksum file for the built lip-sdk JAR.'
+    group = 'distribution'
+    dependsOn tasks.named('jar')
+    def jarTask = tasks.named('jar', Jar)
+    def jarFileProvider = jarTask.flatMap { it.archiveFile }
+    def shaFileProvider = jarFileProvider.map { regularFile ->
+        regularFile.asFile.parentFile.toPath().resolve(regularFile.asFile.name + '.sha256').toFile()
+    }
+    inputs.file(jarFileProvider)
+    outputs.file(shaFileProvider)
+    doLast {
+        File jarFile = jarFileProvider.get().asFile
+        File shaFile = shaFileProvider.get()
+        MessageDigest md = MessageDigest.getInstance('SHA-256')
+        jarFile.withInputStream { input ->
+            byte[] buf = new byte[8192]
+            int n
+            while ((n = input.read(buf)) > 0) {
+                md.update(buf, 0, n)
+            }
+        }
+        String hex = md.digest().collect { String.format('%02x', it) }.join('')
+        shaFile.setText("${hex}  ${jarFile.name}\n", 'UTF-8')
+    }
+}
+
+// Guardrail besides Animal Sniffer: lip-sdk must stay pure Java (the Android signature allows android.*, which a JVM
+// does not have) and use no JVM-only packages.
+def checkAndroidApi28Compat = tasks.register('checkAndroidApi28Compat') {
+    description = 'Verifies main sources and bytecode do not reference android.* or post-API-28/JVM-only packages.'
+    group = 'verification'
+    dependsOn tasks.named('compileJava')
+    def mainSources = sourceSets.main.allJava
+    def mainClassesDir = sourceSets.main.java.classesDirectory
+    inputs.files(mainSources)
+    inputs.dir(mainClassesDir)
+    doLast {
+        List<String> forbiddenSourcePrefixes = [
+                'android.',
+                'androidx.',
+                'java.net.http.',
+                'javax.swing.',
+                'java.awt.',
+                'javafx.',
+                'com.sun.net.httpserver.',
+                'java.lang.foreign.',
+        ]
+        List<String> forbiddenBytecodePrefixes = forbiddenSourcePrefixes.collect { it.replace('.', '/') }
+        List<String> violations = []
+
+        mainSources.files.each { File src ->
+            src.readLines('UTF-8').eachWithIndex { String line, int idx ->
+                String trimmed = line.trim()
+                if (trimmed.startsWith('import ')) {
+                    String imp = trimmed.replaceFirst('^import\\s+(?:static\\s+)?', '').replaceFirst(';.*$', '').trim()
+                    for (String prefix : forbiddenSourcePrefixes) {
+                        if (imp.startsWith(prefix)) {
+                            violations.add("${src.name}:${idx + 1}: forbidden import '${imp}'")
+                        }
+                    }
+                }
+            }
+        }
+
+        File classesRoot = mainClassesDir.get().asFile
+        if (classesRoot.isDirectory()) {
+            classesRoot.eachFileRecurse { File cls ->
+                if (!cls.name.endsWith('.class')) return
+                // The UTF-8 entries of the constant pool: class names use internal '/' names, and descriptors and
+                // signatures name classes as "L<name>;". A string constant (such as a URL with "/android/") is not a
+                // reference.
+                List<String> utf8 = []
+                new DataInputStream(new ByteArrayInputStream(cls.bytes)).withCloseable { DataInputStream in ->
+                    in.readInt()
+                    in.readUnsignedShort()
+                    in.readUnsignedShort()
+                    int count = in.readUnsignedShort()
+                    for (int i = 1; i < count; i++) {
+                        int tag = in.readUnsignedByte()
+                        switch (tag) {
+                            case 1: utf8.add(in.readUTF()); break
+                            case 7: case 8: case 16: case 19: case 20: in.skipBytes(2); break
+                            case 15: in.skipBytes(3); break
+                            case 3: case 4: case 9: case 10: case 11: case 12: case 17: case 18: in.skipBytes(4); break
+                            case 5: case 6: in.skipBytes(8); i++; break
+                            default: throw new GradleException("${cls.name}: unknown constant pool tag ${tag}")
+                        }
+                    }
+                }
+                for (String prefix : forbiddenBytecodePrefixes) {
+                    if (utf8.any { it.startsWith(prefix) || it.contains('L' + prefix) }) {
+                        violations.add("${cls.name}: forbidden bytecode reference matching '${prefix}'")
+                    }
+                }
+            }
+        }
+
+        if (!violations.isEmpty()) {
+            throw new GradleException(
+                    "Android API 28 compatibility check failed:\n - " + violations.join('\n - '))
+        }
+    }
+}
+
+tasks.named('check').configure {
+    dependsOn checkAndroidApi28Compat
+    dependsOn tasks.named('animalsnifferMain')
+}
+
+// The shared fixtures of the repository (conformance/README.md), which the tests read through this property, and the
+// cases of them that this SDK is known to fail (README.md, "Conformance").
+def conformanceDir = file('../../conformance')
+def knownFailures = file('conformance-known-failures.txt')
+tasks.named('test', Test).configure {
+    systemProperty 'lip.conformance', conformanceDir.absolutePath
+    systemProperty 'lip.knownFailures', knownFailures.absolutePath
+    if (conformanceDir.isDirectory()) {
+        inputs.dir(conformanceDir).withPropertyName('conformance').withPathSensitivity(PathSensitivity.RELATIVE)
+    }
+    inputs.file(knownFailures).withPropertyName('knownFailures').withPathSensitivity(PathSensitivity.NONE)
+}

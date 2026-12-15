@@ -1,0 +1,117 @@
+package org.levimc.lip.modorder;
+
+import static org.junit.Assert.assertArrayEquals;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+import org.levimc.lip.engine.PackageEngine;
+
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.Arrays;
+import java.util.Collections;
+
+public class ModOrderTest {
+    @Rule
+    public TemporaryFolder tmp = new TemporaryFolder();
+
+    private static String pkg(String id, String deps, String folder) {
+        String entry = "{\"side\":\"client\",\"platform\":\"win-x64\"" + (deps.isEmpty() ? "" : ",\"deps\":{" + deps + "}") + "}";
+        return "{\"manifest\":{\"format\":4,\"id\":\"" + id + "\",\"version\":\"1.0.0\",\"variants\":{\"\":[" + entry
+                + "]}},\"variant\":\"\",\"explicit\":true,\"ref\":\"" + id + "\",\"files\":[\"mods/" + folder
+                + "/manifest.json\",\"mods/" + folder + "/x.dll\"]}";
+    }
+
+    private static String state(String... packages) {
+        return "{\"format\":4,\"side\":\"client\",\"platform\":\"win-x64\",\"packages\":[" + String.join(",", packages) + "]}";
+    }
+
+    @Test
+    public void dependenciesFirstTiesByName() throws Exception {
+        PackageEngine.State s = PackageEngine.State.parse(state(
+                pkg("github.com/a/Zeta", "\"github.com/a/Core\":\"*\"", "Zeta"),
+                pkg("github.com/a/Core", "", "Core"),
+                pkg("github.com/a/Alpha", "\"github.com/a/Zeta\":\"^1.0.0\"", "Alpha")).getBytes(StandardCharsets.UTF_8));
+        assertEquals(Arrays.asList("beta", "Core", "Loose", "Zeta", "Alpha"),
+                ModOrder.order(Arrays.asList("Alpha", "Core", "Loose", "Zeta", "beta"), s, null));
+    }
+
+    @Test
+    public void withoutStateByName() {
+        assertEquals(Arrays.asList("A", "b", "c"), ModOrder.order(Arrays.asList("b", "A", "c"), null, null));
+    }
+
+    @Test
+    public void unreadableStateGivesNoDependencies() throws Exception {
+        File dir = tmp.newFolder();
+        new File(dir, "mods/b").mkdirs();
+        new File(dir, "mods/a").mkdirs();
+        new File(dir, ".lip").mkdirs();
+        Files.write(new File(dir, ".lip/state.json").toPath(), "{not json".getBytes(StandardCharsets.UTF_8));
+        assertEquals(Arrays.asList("a", "b"), ModOrder.compute(dir));
+    }
+
+    @Test
+    public void write() throws Exception {
+        File dir = tmp.newFolder();
+        for (String m : new String[] {"B", "A", ".hidden"}) assertTrue(new File(dir, "mods/" + m).mkdirs());
+        assertTrue(new File(dir, "mods/file.txt").createNewFile());
+        ModOrder.write(dir);
+        File file = new File(dir, "mods/" + ModOrder.FILE_NAME);
+        assertEquals("{\n  \"format_version\": 1,\n  \"order\": [\n    \"A\",\n    \"B\"\n  ]\n}\n",
+                new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8));
+        // An unchanged order leaves the file alone.
+        long modified = file.lastModified() - 10_000;
+        assertTrue(file.setLastModified(modified));
+        ModOrder.write(dir);
+        assertEquals(modified, file.lastModified());
+        // A preferred order is kept where no dependency rules it out, and a reader loads in the order written.
+        ModOrder.write(dir, Collections.singletonList("B"));
+        assertEquals(Arrays.asList("B", "A"), ModOrder.load(dir));
+        assertFalse(new File(dir, "mods/" + ModOrder.FILE_NAME + ".tmp").exists());
+
+        // No mods directory: nothing is written.
+        File empty = tmp.newFolder();
+        ModOrder.write(empty);
+        assertFalse(new File(empty, "mods").exists());
+        assertNull(ModOrder.load(empty));
+        assertNull(ModOrder.compute(empty));
+    }
+
+    @Test
+    public void loadOrderIgnoresCaseAndTakesEachDirectoryOnce() {
+        byte[] file = "{\"order\":[\"b\",\"B\",1,\"x\",\"a\"]}".getBytes(StandardCharsets.UTF_8);
+        assertEquals(Arrays.asList("B", "a", "c"), ModOrder.loadOrder(Arrays.asList("c", "a", "B"), file));
+        assertEquals(Arrays.asList("B", "a", "c"), ModOrder.loadOrder(Arrays.asList("c", "a", "B"), null));
+    }
+
+    @Test
+    public void legacyOrderFromAMigratedConfig() throws Exception {
+        File mods = tmp.newFolder();
+        Files.write(new File(mods, ModOrder.LEGACY_MIGRATED_CONFIG_FILE_NAME).toPath(), ("[{\"name\":\"BedrockTools\",\"enabled\":true,\"order\":2},"
+                + "{\"name\":\"Catalyst\",\"enabled\":false,\"order\":0},{\"name\":\"LeviRec\",\"order\":1},"
+                + "{\"name\":\"Ignore\",\"order\":\"invalid\"}]").getBytes(StandardCharsets.UTF_8));
+        assertEquals(Arrays.asList("Catalyst", "LeviRec", "BedrockTools"), ModOrder.legacyPreferred(mods));
+    }
+
+    @Test
+    public void legacyNegativeOrdersTruncateTowardZero() {
+        byte[] config = "[{\"name\":\"a\",\"order\":0.9},{\"name\":\"b\",\"order\":-0.5},{\"name\":\"c\",\"order\":-1.5}]"
+                .getBytes(StandardCharsets.UTF_8);
+        assertEquals(Arrays.asList("c", "a", "b"),
+                ModOrder.legacyPreferredFrom(Collections.singletonMap(ModOrder.LEGACY_CONFIG_FILE_NAME, config)));
+        assertTrue(ModOrder.legacyPreferred(tmp.getRoot()).isEmpty());
+    }
+
+    @Test
+    public void contentIsIndentedJson() {
+        assertArrayEquals("{\n  \"format_version\": 1,\n  \"order\": []\n}\n".getBytes(StandardCharsets.UTF_8),
+                ModOrder.content(Collections.<String>emptyList()));
+    }
+}

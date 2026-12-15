@@ -158,4 +158,18 @@ public class CurseForgeCatalogTests {
   [Fact]
   public void Available_WithAReader_IsTrue() =>
       Assert.True(new CurseForgeCatalogClient((_, _) => Task.FromResult("")).Available);
+
+  // The SDK has no API key of its own: the program gives it one.
+  [Fact]
+  public void Available_WithAnApiKey_IsTrue() =>
+      Assert.True(new CurseForgeCatalogClient(apiKey: "key").Available);
+
+  [Fact]
+  public async Task Feed_WithoutAnApiKey_IsUnavailable() {
+    CurseForgeCatalogClient client = new(apiKey: "");
+
+    Assert.False(client.Available);
+    await Assert.ThrowsAsync<CatalogUnavailableException>(
+        () => client.GetDetail("curseforge.com/7", TestContext.Current.CancellationToken));
+  }
 }

@@ -14,7 +14,7 @@ lip pkg export [<FILE>] [--id <ID>] [--version <VERSION>] [--name <NAME>] [--no-
 
 ## DESCRIPTION
 
-The commands of the command group `pkg` create, migrate and export packages ([lip-package(7)]). None of them is a workspace operation.
+The commands of the command group `pkg` create, migrate and export packages ([lip-package(7)]). None of them is a workspace operation. "Importing a modpack" defines how a launcher imports the modpacks that `lip pkg export` writes.
 
 ### `lip pkg init`
 
@@ -81,9 +81,21 @@ Installing the modpack writes the configuration files of the mods it depends on 
 
 The messages name each pinned package with its version, each pack, each addon, each world and each bundled mod directory, and each other bundled file and each configuration file. With `-n` or `--dry-run`, the command writes these messages and no file.
 
+### Importing a modpack
+
+`lip` installs a modpack archive into a workspace of the server with `lip install <FILE>` ([lip-install(1), "Setting up"](lip-install.md#setting-up)). A launcher **imports** a ZIP archive that is a package, such as a file whose name ends with `.mcmodpack` that the user opens, into its instances ([lip-workspace(7), "Workspaces of the client"](lip-workspace.md#workspaces-of-the-client)) as follows. Its **client entry** is the entry of the variant `""` of its package file whose side is `"client"` and whose platform is that of the instances of the launcher.
+
+1. The launcher reads the package file of the archive. When it cannot, or when the package has no client entry, it imports nothing, and says why.
+2. When the name of the file ends with `.mcmodpack`, compared ASCII case-insensitively, and the client entry is not that of a modpack with a game dependency ([lip-package(7), "Resolution"](lip-package.md#resolution)), it imports nothing: such a file names only modpacks ([lip-package(7), "Local paths"](lip-package.md#local-paths)).
+3. When the client entry is not that of a modpack, the launcher installs the archive into an instance that the user chooses, as the local path of the file ([lip-package(7), "Local paths"](lip-package.md#local-paths)), by a workspace operation of that instance, and does nothing else.
+4. Otherwise it sets up a new instance for the modpack, with the game, and the loader when there is one, that [lip-catalog(7), "Setting up an instance"](lip-catalog.md#setting-up-an-instance) finds for the ranges of the client entry: its loader ranges are those of its dependencies on `github.com/LiteLDev/LeviLamina`, with any variant, and its game ranges those of its dependencies on `github.com/LiteLDev/minecraft`, its game dependency included. When the client entry has neither, or when none is found, it imports nothing, and says why. It tells the user the package id, the version, the name and the description of the package, and the game and the loader that it sets up; the user may cancel, or, where the launcher offers it, install the archive into an instance as in step 3 instead.
+5. When the user goes on, the launcher creates the instance and sets up its game, downloading the game when it is not downloaded already; then it installs the loader, when there is one, as a package of `github.com/LiteLDev/LeviLamina` at that version; then it installs the archive, as the local path of the file, by a workspace operation of the new instance. That operation writes the content and the configuration files of the modpack as its package file says ("The archive"), and fails, installing nothing of it, when its game dependency is not satisfied by the game of the instance ([lip-package(7), "The client game"](lip-package.md#the-client-game)).
+
+The name and the directory of the new instance, how the launcher downloads and sets up the game, and what it shows, are not defined here.
+
 ## SEE ALSO
 
-[lip(1)](lip.md), [lip-install(1)](lip-install.md), [lip.toml(5)], [state.json(5)], [lip-package(7)], [lip-workspace(7)], [lip-compatibility(7)](lip-compatibility.md)
+[lip(1)](lip.md), [lip-install(1)](lip-install.md), [lip.toml(5)], [state.json(5)], [lip-catalog(7)](lip-catalog.md), [lip-package(7)], [lip-workspace(7)], [lip-compatibility(7)](lip-compatibility.md)
 
 [lip.toml(5)]: lip.toml.md
 [state.json(5)]: state.json.md

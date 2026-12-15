@@ -15,9 +15,10 @@ using Semver;
 
 namespace Lip.Core.RegressionTests.Compatibility;
 
-/// Checks that every corpus entry lip v3 could install (<c>baseline_installable && git_tag</c> in
-/// corpus.json) still resolves and solves, read through protocol/lip-compatibility.md,
-/// "tooth.json":
+/// Checks that every candidate entry of the corpus (<c>candidate && git_tag</c> in corpus.json;
+/// in the historical snapshot of the lipr/goproxy baseline, <c>baseline_installable && git_tag</c>:
+/// what lip v3 could install) still resolves and solves, read through
+/// protocol/lip-compatibility.md, "tooth.json":
 /// - Resolve(package, workspace, =version, (server, win-x64)) yields a candidate, unless the
 ///   tooth.json at the tag declares the variant only for other platforms (not installable on
 ///   win-x64, with or without lip v4);
@@ -45,8 +46,8 @@ public class CorpusTests {
 
   // Entries outside the README's RISK list that fail for reasons outside lip's control, keyed by
   // "package@version". Only the lipr-hosted (rewritten) manifest made them installable before.
-  // An entry whose repository or tag is gone upstream is not listed here: "survey.py --prune"
-  // removes it from corpus.json.
+  // An entry whose repository or tag is gone upstream is not listed here: survey.py removes it
+  // from corpus.json (a full survey, or "survey.py --prune" on a corpus that survey.py made).
   internal static readonly Dictionary<string, string> KnownUpstreamBreakage = new() {
     ["github.com/spygamingog/Animated-Mojang-Android#client@1.0.0"] =
         "tooth.json at the tag uses the unsupported asset type 'levipack'",
@@ -234,7 +235,7 @@ public class CorpusTests {
       provider, new ArchiveReader());
 
   private static IEnumerable<CorpusEntry> SelectEntries() {
-    List<CorpusEntry> entries = [.. LoadCorpus().Where(e => e.BaselineInstallable && e.GitTag)];
+    List<CorpusEntry> entries = [.. LoadCorpus().Where(e => e.Candidate && e.GitTag)];
 
     string selection = Environment.GetEnvironmentVariable("LIP_COMPAT_CORPUS") ?? "sample";
 
@@ -265,12 +266,20 @@ public class CorpusTests {
     return [.. document.RootElement.GetProperty("entries").EnumerateArray().Select(e => new CorpusEntry(
         e.GetProperty("package").GetString()!,
         e.GetProperty("version").GetString()!,
-        e.GetProperty("baseline_installable").GetBoolean(),
+        IsCandidate(e),
         e.GetProperty("git_tag").GetBoolean(),
         e.GetProperty("risk").GetBoolean()))];
   }
 
-  private record CorpusEntry(string Package, string Version, bool BaselineInstallable, bool GitTag, bool Risk);
+  /// Whether an entry of corpus.json is a candidate: "candidate" in a corpus that survey.py made
+  /// from the levimc.org catalogue, "baseline_installable" in the historical snapshot of the
+  /// lipr/goproxy baseline.
+  internal static bool IsCandidate(JsonElement entry) =>
+      entry.TryGetProperty("baseline_installable", out JsonElement baseline)
+          ? baseline.GetBoolean()
+          : entry.GetProperty("candidate").GetBoolean();
+
+  private record CorpusEntry(string Package, string Version, bool Candidate, bool GitTag, bool Risk);
 
   /// Shares tag lists between all entries; forwards everything else.
   private class ListRefsCache(IGitRemoteClient inner) : IGitRemoteClient {

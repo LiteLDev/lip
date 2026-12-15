@@ -34,7 +34,7 @@ public sealed class ModsPageTests {
           {
             "id": "github.com/Acme/alpha", "name": "Alpha", "owner": "acme",
             "description": "An economy core", "tags": ["type:mod", "economy"],
-            "side": ["server"], "platform": ["win-x64"], "gameVersions": ["1.26.60"],
+            "side": ["server"], "platform": ["win-x64"], "games": {"server": ["1.26.60"]},
             "deps": {"github.com/LiteLDev/LeviLamina": "26.60.*"}, "stars": 7, "license": "MIT",
             "downloads": 55912,
             "updated": "2026-11-01T00:00:00Z", "created": "2025-01-01T00:00:00Z",

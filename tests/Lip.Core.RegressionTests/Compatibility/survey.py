@@ -1,21 +1,29 @@
 #!/usr/bin/env python3
-"""Compatibility corpus survey for the git-only resolution cut-over.
+"""Compatibility corpus survey: tooth.json packages resolved through git.
 
-Enumerates every (package, variant, version) that lip can install today and
-checks whether it is also resolvable through pure git (tag ``v<semver>`` on
-``https://<path>.git`` + root ``tooth.json`` at that tag).
+Enumerates every (package, variant, version) that is published with a ``tooth.json`` and checks
+whether lip resolves it through git (tag ``v<semver>`` on ``https://<path>.git`` + root
+``tooth.json`` at that tag) together with its direct dependencies.
 
 Sources surveyed:
-  * the lipr index (https://lipr.levimc.org/index.json) - the levimc.org/mods list;
-  * LiteLDev org repositories (non-fork) with a root ``tooth.json`` on the
-    default branch, with all of their ``v<semver>`` tags.
+  * the levimc.org v5 catalogue: the mods of https://levimc.org/api/v5/mods/index.json and the
+    ``versions[]`` of each one's file ``https://levimc.org/api/v5/mods/<id>/index.json``;
+  * LiteLDev org repositories (non-fork) with a root ``tooth.json`` or ``lip.toml`` on the
+    default branch, with all of their ``v<semver>`` tags (and their catalogue file, when they
+    have one, as LeviLamina has without being listed).
+
+Versions that are published with a ``lip.toml`` (``format: 4`` in the catalogue, or a ``lip.toml``
+and no ``tooth.json`` at the tag) are counted, but are not entries of this corpus. Each entry is
+one variant that the ``tooth.json`` at the tag declares (the catalogue's variant names are folded
+for the client and are kept as ``detail.catalogue_variants``).
 
 Writes ``corpus.json`` and ``README.md`` next to this script.
 
 Requirements: Python 3.10+ (stdlib only), ``git`` and an authenticated ``gh``
 CLI on PATH. HTTP responses are cached under ``--cache`` (default: a
 ``lip-compat-survey`` directory in the system temp dir) so re-runs are cheap
-and deterministic; pass ``--refresh`` to ignore the cache.
+and deterministic; pass ``--refresh`` to ignore the cache. The catalogue files are always read
+anew.
 
 ``--prune`` surveys nothing new. It reads the ``corpus.json`` that is there, lists the tags of
 every repository in it again, removes the entries whose tag ``v<version>``, or whose root
@@ -24,7 +32,8 @@ by another one, or its tags were deleted, or made again without a ``tooth.json``
 ``corpus.json`` and ``README.md`` again. What the survey recorded about the entries that are left
 stays as it was. Use it when upstream deleted something and a full survey, which would also drop
 what the sources no longer list, is not wanted. It needs ``git`` only, and always asks upstream
-anew, whatever the cache holds.
+anew, whatever the cache holds. It refuses a ``corpus.json`` made by the earlier survey against the
+lipr/goproxy baseline (one whose entries have ``baseline_installable``), which it cannot recount.
 
 Usage:
   python survey.py [--cache DIR] [--refresh] [--jobs N] [--prune]
@@ -48,17 +57,15 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
-LIPR_INDEX = "https://lipr.levimc.org/index.json"
-LIPR_MANIFEST = "https://lipr.levimc.org/packages/{path}@{version}/tooth.json"
-GOPROXY = "https://proxy.golang.org"
+CATALOGUE_INDEX = "https://levimc.org/api/v5/mods/index.json"
+CATALOGUE_FILE = "https://levimc.org/api/v5/mods/{id}/index.json"
 RAW = "https://raw.githubusercontent.com"
 API = "https://api.github.com"
 ORG = "LiteLDev"
-USER_AGENT = "lip-compat-survey/1.0"
+USER_AGENT = "lip-compat-survey/2.0"
 
 SEMVER_RE = re.compile(
     r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)"
@@ -81,18 +88,6 @@ def semver_key(v: str):
         pre_key = tuple((0, int(p), "") if p.isdigit() else (1, 0, p) for p in pre.split("."))
     return (0, (int(major), int(minor), int(patch)), pre_key, v)
 
-
-def go_escape(s: str) -> str:
-    """golang.org/x/mod/module.EscapePath / EscapeVersion: upper-case -> '!' + lower."""
-    return "".join("!" + c.lower() if "A" <= c <= "Z" else c for c in s)
-
-
-def go_version(version: str) -> str:
-    """lip maps major >= 2 to +incompatible when talking to the Go module proxy."""
-    m = SEMVER_RE.match(version)
-    if m and int(m.group(1)) >= 2:
-        return f"v{version}+incompatible"
-    return f"v{version}"
 
 
 def pkg_key(path: str, variant: str) -> str:
@@ -190,30 +185,6 @@ class Http:
                 if not final:
                     time.sleep(2 ** attempt)
         return last
-
-    def download(self, url: str, dest: Path) -> int | None:
-        """Streams url to dest (cached by existence). Returns HTTP status or None."""
-        with self._guard:
-            lock = self._locks.setdefault(f"DOWNLOAD {url}", threading.Lock())
-        with lock:
-            return self._download(url, dest)
-
-    def _download(self, url: str, dest: Path) -> int | None:
-        if dest.exists() and (not self.refresh or f"DOWNLOADED {url}" in self._memo):
-            return 200
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-        try:
-            with urllib.request.urlopen(req, timeout=600) as r, open(dest.with_suffix(".part"), "wb") as f:
-                while chunk := r.read(1 << 20):
-                    f.write(chunk)
-            os.replace(dest.with_suffix(".part"), dest)
-            self._memo[f"DOWNLOADED {url}"] = Resp(200, None, url)
-            return 200
-        except urllib.error.HTTPError as e:
-            return e.code
-        except Exception:
-            return None
 
 
 # --------------------------------------------------------------------------- git
@@ -397,39 +368,6 @@ SEMVER3_RANGE_RE = re.compile(rf"^\s*{_CMP}(?:\s+{_CMP})*(?:\s*\|\|\s*{_CMP}(?:\
 LABEL_RE = re.compile(r"^([a-z0-9_]+(/[a-z0-9_]+)?)?$")
 
 TEMPLATE_RE = re.compile(r"\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}")
-UNUSED_SCRIPT_KEYS = {"pre_pack", "post_pack"}  # not consumed by `lip install`
-RANGE_WS_RE = re.compile(r"([<>=~^]+)\s+")
-
-
-def normalize_v3(manifest: dict) -> dict:
-    """Approximates what lip sees after ParseV3: `{{var}}` rendered from top-level scalars (Scriban model),
-    `info` dropped (cosmetic), empty values and pack-only scripts dropped (lipr re-serialises with defaults)."""
-    model = {k: v for k, v in manifest.items() if isinstance(v, (str, int, float))}
-
-    def render(s: str) -> str:
-        return TEMPLATE_RE.sub(lambda m: str(model.get(m.group(1), m.group(0))), s)
-
-    def walk(v):
-        if isinstance(v, str):
-            return render(v)
-        if isinstance(v, list):
-            return [walk(x) for x in v]
-        if isinstance(v, dict):
-            out = {}
-            for k, x in v.items():
-                if k in UNUSED_SCRIPT_KEYS:
-                    continue
-                x = walk(x)
-                if k == "dependencies" and isinstance(x, dict):
-                    # lipr re-serialises ranges (">= 1.0.0" -> ">=1.0.0"); Semver 3 parses both identically.
-                    x = {dk: RANGE_WS_RE.sub(r"\1", dv).strip() if isinstance(dv, str) else dv for dk, dv in x.items()}
-                if x in ([], {}, "", None):
-                    continue
-                out[k] = x
-            return out
-        return v
-
-    return {k: v for k, v in walk(manifest).items() if k not in ("info", "format_uuid", "$schema")}
 
 
 # --------------------------------------------------------------------------- survey
@@ -437,16 +375,19 @@ def normalize_v3(manifest: dict) -> dict:
 @dataclass
 class Package:
     path: str
-    origin: set[str] = field(default_factory=set)        # "lipr-index" / "liteldev-org"
-    index_variants: dict[str, list[str]] = field(default_factory=dict)
+    origin: set[str] = field(default_factory=set)        # "catalogue-index" / "liteldev-org"
+    catalogue_file: bool = False  # https://levimc.org/api/v5/mods/<id>/index.json exists
+    # Versions the catalogue file reads from a tooth.json -> the catalogue's variant names (folded).
+    catalogue_versions: dict[str, list[str]] = field(default_factory=dict)
+    # Versions published with a lip.toml: the catalogue's format 4, or a lip.toml (and no tooth.json)
+    # at a LiteLDev tag. Not entries of this corpus.
+    lip_toml_versions: list[str] = field(default_factory=list)
     repo_status: str = ""        # ok / renamed / case-mismatch / not-found / not-github
     canonical: str | None = None  # owner/repo as GitHub reports it
     archived: bool = False
     git_ok: bool = False
     git_error: str = ""
     tags: dict[str, Tag] = field(default_factory=dict)
-    goproxy_list_status: int | None = None
-    goproxy_versions: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
 
 
@@ -471,20 +412,11 @@ def main() -> int:
     def log(msg: str) -> None:
         print(msg, file=sys.stderr, flush=True)
 
-    # ---- 1. lipr index
-    r = http.request(LIPR_INDEX, allow_cache=False)
-    if r.status != 200 or r.body is None:
-        raise SystemExit(f"failed to fetch {LIPR_INDEX}: {r.status} {r.error}")
-    index = json.loads(r.body.decode("utf-8"))
-    packages: dict[str, Package] = {}
-    for path, p in index["packages"].items():
-        pkg = packages.setdefault(path, Package(path))
-        pkg.origin.add("lipr-index")
-        for label, v in p["variants"].items():
-            pkg.index_variants[label] = list(v["versions"])
-    log(f"lipr index: {len(packages)} packages")
+    # ---- 1. the catalogue's list of mods
+    packages = catalogue_packages(http)
+    log(f"catalogue: {len(packages)} mods")
 
-    # ---- 2. LiteLDev org repos with a root tooth.json
+    # ---- 2. LiteLDev org repos with a root tooth.json or lip.toml
     org_cache = args.cache / "liteldev-repos.json"
     if org_cache.exists() and not args.refresh:
         repos = json.loads(org_cache.read_text(encoding="utf-8"))
@@ -494,30 +426,35 @@ def main() -> int:
              "--jq", ".[] | {full_name, default_branch, fork, archived}"],
             capture_output=True, text=True, check=True).stdout
         repos = sorted((json.loads(l) for l in out.splitlines() if l.strip()), key=lambda x: x["full_name"].lower())
+        org_cache.parent.mkdir(parents=True, exist_ok=True)
         org_cache.write_text(json.dumps(repos), encoding="utf-8")
     non_fork = [x for x in repos if not x["fork"]]
 
-    def org_tooth(repo: dict) -> tuple[dict, ManifestInfo]:
-        url = f"{RAW}/{repo['full_name']}/refs/heads/{urllib.parse.quote(repo['default_branch'])}/tooth.json"
-        rr = http.request(url)
-        return repo, analyse_manifest(rr.status, rr.body)
+    def org_manifest(repo: dict) -> tuple[dict, bool, ManifestInfo]:
+        base = f"{RAW}/{repo['full_name']}/refs/heads/{urllib.parse.quote(repo['default_branch'])}"
+        rr = http.request(f"{base}/tooth.json")
+        mi = analyse_manifest(rr.status, rr.body)
+        if mi.present:
+            return repo, True, mi
+        return repo, http.request(f"{base}/lip.toml").status == 200, mi
 
-    org_with_tooth: list[tuple[str, ManifestInfo]] = []
+    org_with_manifest = 0
     index_lower = {k.lower(): k for k in packages}
-    for repo, mi in pool.map(org_tooth, non_fork):
-        if not mi.present:
+    for repo, has_manifest, mi in pool.map(org_manifest, non_fork):
+        if not has_manifest:
             continue
+        org_with_manifest += 1
         path = f"github.com/{repo['full_name']}"
-        org_with_tooth.append((path, mi))
         existing = index_lower.get(path.lower())
         pkg = packages.setdefault(existing or path, Package(existing or path))
         pkg.origin.add("liteldev-org")
         if mi.tooth and mi.tooth != path:
             pkg.notes.append(f"default-branch tooth.json declares tooth={mi.tooth!r}")
-    log(f"LiteLDev: {len(repos)} repos, {len(non_fork)} non-fork, {len(org_with_tooth)} with root tooth.json")
+    log(f"LiteLDev: {len(repos)} repos, {len(non_fork)} non-fork, {org_with_manifest} with root tooth.json or lip.toml")
 
-    # ---- 3. per-package: GitHub metadata, git tags, goproxy list
+    # ---- 3. per-package: catalogue file, GitHub metadata, git tags
     def survey_package(pkg: Package) -> Package:
+        read_catalogue_file(http, pkg)
         parts = pkg.path.split("/")
         if parts[0] != "github.com" or len(parts) != 3:
             pkg.repo_status = "not-github"
@@ -550,44 +487,32 @@ def main() -> int:
         if not pkg.git_ok:
             pkg.notes.append("git ls-remote failed: " + pkg.git_error.splitlines()[-1][:160] if pkg.git_error
                              else "git ls-remote failed")
-        gr = http.request(f"{GOPROXY}/{go_escape(pkg.path)}/@v/list")
-        pkg.goproxy_list_status = gr.status
-        if gr.status == 200 and gr.body is not None:
-            vs = []
-            for line in gr.body.decode("utf-8", "replace").split("\n"):
-                line = line.strip()
-                if line.startswith("v"):
-                    v = line[1:].removesuffix("+incompatible")
-                    if SEMVER_RE.match(v):
-                        vs.append(v)
-            pkg.goproxy_versions = sorted(set(vs), key=semver_key)
         return pkg
 
     list(pool.map(survey_package, sorted(packages.values(), key=lambda p: p.path)))
     log("package survey done")
 
-    # ---- 4. enumerate (package, variant, version) entries
+    # ---- 4. enumerate (package, version) entries; the variants are those declared at the tag
     @dataclass
     class Entry:
         pkg: Package
-        variant: str
         version: str
-        source: str
+        source: str                   # "catalogue" / "liteldev-org"
+        catalogue_variants: list[str] | None
 
     entries: list[Entry] = []
     for pkg in packages.values():
-        covered: set[str] = set()
-        for label, versions in pkg.index_variants.items():
-            for v in versions:
-                entries.append(Entry(pkg, label, v, "lipr-index"))
-                covered.add(v)
+        covered: set[str] = set(pkg.lip_toml_versions)
+        for v, variants in pkg.catalogue_versions.items():
+            entries.append(Entry(pkg, v, "catalogue", variants))
+            covered.add(v)
         if "liteldev-org" in pkg.origin:
             for tname in pkg.tags:
                 if tname.startswith("v") and SEMVER_RE.match(tname[1:]) and tname[1:] not in covered:
-                    entries.append(Entry(pkg, "\0", tname[1:], "liteldev-org"))  # variant resolved later
+                    entries.append(Entry(pkg, tname[1:], "liteldev-org", None))
 
     # ---- 5. per-version checks
-    zip_dir = args.cache / "zips"
+    lip_toml_lock = threading.Lock()
 
     def tag_alternatives(pkg: Package, version: str) -> list[str]:
         alts = []
@@ -611,86 +536,32 @@ def main() -> int:
         pkg, version = e.pkg, e.version
         repo = pkg.canonical or "/".join(pkg.path.split("/")[1:3])
         tag = pkg.tags.get(f"v{version}")
-        # (b) tooth.json at tag
         tooth = ManifestInfo()
         if tag is not None and pkg.path.split("/")[0] == "github.com":
-            rr = http.request(f"{RAW}/{repo}/refs/tags/{urllib.parse.quote('v' + version)}/tooth.json")
+            at_tag = f"{RAW}/{repo}/refs/tags/{urllib.parse.quote('v' + version)}"
+            rr = http.request(f"{at_tag}/tooth.json")
             tooth = analyse_manifest(rr.status, rr.body)
-        # (c)/(d) goproxy
-        esc = go_escape(pkg.path)
-        gv = go_escape(go_version(version))
-        zip_head = http.request(f"{GOPROXY}/{esc}/@v/{gv}.zip", method="HEAD") \
-            if pkg.goproxy_list_status == 200 or pkg.path.split("/")[0] == "github.com" else Resp(None, None, "")
-        info_hash = None
-        if zip_head.status == 200:
-            ir = http.request(f"{GOPROXY}/{esc}/@v/{gv}.info")
-            if ir.status == 200 and ir.body:
-                try:
-                    info_hash = (json.loads(ir.body).get("Origin") or {}).get("Hash")
-                except Exception:
-                    pass
-        # lipr-hosted manifest (first manifest source lip consults today)
-        lr = http.request(LIPR_MANIFEST.format(path=pkg.path, version=version))
-        lipr = analyse_manifest(lr.status, lr.body)
-        # tooth.json inside the goproxy zip: lip's second manifest source when lipr has none. When goproxy's
-        # cached commit is the current tag commit the zip content equals the tag's, so skip the download.
-        zip_tooth = ManifestInfo()
-        same_as_tag = tag is not None and info_hash is not None and info_hash == tag.commit and tooth.status == 200
-        if zip_head.status == 200 and not lipr.valid_json and same_as_tag:
-            zip_tooth = tooth
-        elif zip_head.status == 200 and not lipr.valid_json:
-            zp = zip_dir / hashlib.sha256(f"{esc}@{gv}".encode()).hexdigest()[:24] / "m.zip"
-            if http.download(f"{GOPROXY}/{esc}/@v/{gv}.zip", zp) == 200:
-                try:
-                    with zipfile.ZipFile(zp) as z:
-                        name = next((n for n in z.namelist() if re.fullmatch(r"[^@]+@v[^/]+/tooth\.json", n)), None)
-                        zip_tooth = analyse_manifest(200 if name else 404, z.read(name) if name else None)
-                except zipfile.BadZipFile:
-                    pass
+            if e.source == "liteldev-org" and rr.status == 404 and http.request(f"{at_tag}/lip.toml").status == 200:
+                with lip_toml_lock:  # a lip.toml version: not an entry of this corpus
+                    pkg.lip_toml_versions.append(version)
+                return []
 
-        variants = [e.variant]
-        if e.variant == "\0":  # LiteLDev tag not in index: use labels declared at the tag
-            src = tooth if tooth.valid_json else zip_tooth
-            variants = (src.labels or [""]) if src.format_version == 3 else [""]
+        if tooth.valid_json:
+            variants = (tooth.labels or [""]) if tooth.format_version == 3 else [""]
+        else:  # nothing at the tag says which variants: those of the catalogue, if it lists the version
+            variants = e.catalogue_variants or [""]
 
         out = []
         for variant in variants:
             notes: list[str] = []
-            # Today's behaviour (LipClient): versions from goproxy list (fallback lipr, then git);
-            # manifest from lipr, then goproxy zip, then git clone; files from goproxy zip, then git clone.
-            if pkg.goproxy_list_status == 200:
-                listed = version in pkg.goproxy_versions
-            elif variant in pkg.index_variants:
-                listed = version in pkg.index_variants[variant]
-            else:
-                listed = tag is not None
-            source_ok = zip_head.status == 200 or tag is not None
-            # lipr first; else the goproxy zip (SourceService tries goproxy before git); else the git clone.
-            manifest_today = lipr if lipr.valid_json else (zip_tooth if zip_head.status == 200 else tooth)
-            baseline = listed and source_ok and manifest_today.declares(variant)
-
             git_tag = tag is not None
             git_ok = git_tag and tooth.valid_json and tooth.declares(variant)
-            # notes
-            if not listed:
-                notes.append("version not in goproxy @v/list" if pkg.goproxy_list_status == 200
-                             else "version not listed by any registry")
-            if listed and source_ok and not manifest_today.declares(variant):
-                src_name = "lipr" if manifest_today is lipr else ("goproxy zip" if manifest_today is zip_tooth else "git tag")
-                why = "; ".join(manifest_today.errors[:2]) if manifest_today.errors else (
-                    "missing/invalid" if not manifest_today.valid_json else f"labels {manifest_today.labels}")
-                notes.append(f"today's manifest ({src_name}) unusable for variant {variant!r}: {why}")
-            if zip_head.status != 200:
-                notes.append(f"goproxy zip HTTP {zip_head.status}" if zip_head.status
-                             else "goproxy zip unavailable (" + (zip_head.error or "not a github.com path") + ")")
             if not git_tag:
                 alts = tag_alternatives(pkg, version)
                 notes.append(f"no tag v{version}" + (f" (similar tags: {', '.join(alts)})" if alts else ""))
             else:
                 if tag.annotated:
                     notes.append("annotated tag")
-                if info_hash and info_hash != tag.commit:
-                    notes.append(f"tag moved: goproxy cached {info_hash[:10]}, git tag -> {tag.commit[:10]}")
                 if not tooth.present:
                     notes.append(f"no root tooth.json at tag (HTTP {tooth.status})")
                 elif not tooth.valid_json:
@@ -713,38 +584,23 @@ def main() -> int:
                         notes.append(f"manifest version {tooth.version!r} != tag")
                     if tooth.self_glob_srcs:
                         notes.append("self placements with globs: " + ", ".join(tooth.self_glob_srcs[:3]))
-            # lipr re-hosts (and sometimes rewrites) manifests; `info` edits are cosmetic, anything else
-            # (variants, dependencies, assets, tooth, version) changes what gets installed.
-            lipr_differs = None
-            if lipr.valid_json and tooth.valid_json and lipr.format_version == 3 and tooth.format_version == 3:
-                ln, tn = normalize_v3(lipr.parsed), normalize_v3(tooth.parsed)
-                lipr_differs = ln != tn
-                if lipr_differs and git_ok and baseline:
-                    keys = sorted(k for k in set(ln) | set(tn) if ln.get(k) != tn.get(k))
-                    notes.append("lipr-hosted manifest differs from tag in: " + ", ".join(keys))
             out.append({
                 "package": pkg_key(pkg.path, variant),
                 "version": version,
-                "baseline_installable": baseline,
+                "candidate": e.source == "catalogue" or git_ok,
                 "git_tag": git_tag,
                 "tooth_json_at_tag": tooth.valid_json,
                 "git_resolvable": git_ok,
-                "risk": baseline and not git_ok,
                 "notes": "; ".join(notes),
                 "source": e.source,
                 "detail": {
-                    "goproxy_listed": pkg.goproxy_list_status == 200 and version in pkg.goproxy_versions,
-                    "goproxy_zip": zip_head.status == 200,
-                    "lipr_manifest": lipr.valid_json,
-                    "lipr_manifest_differs": lipr_differs,
+                    "catalogue_variants": e.catalogue_variants,
                     "annotated_tag": bool(tag and tag.annotated),
-                    "tag_moved": bool(tag and info_hash and info_hash != tag.commit),
                     "format_version": tooth.format_version if tooth.valid_json else None,
                     "variant_declared_at_tag": tooth.declares(variant),
                     "manifest_errors_at_tag": tooth.errors,
                     "tooth_path_at_tag": tooth.tooth,
                 },
-                "_deps_today": manifest_today.deps_for(variant) if baseline else set(),
                 "_deps_tag": tooth.deps_for(variant) if git_ok else set(),
             })
         return out
@@ -758,42 +614,24 @@ def main() -> int:
         if done % 200 == 0:
             log(f"  checked {done}/{len(entries)} versions")
 
-    # ---- 5b. direct dependencies: is every dependency *path* still resolvable? (versions not checked)
-    def dep_status(path: str) -> tuple[str, dict]:
+    # ---- 5b. direct dependencies: does every dependency *path* have a v<semver> tag? (versions not checked)
+    def dep_status(path: str) -> tuple[str, bool]:
         if path in packages:  # already ls-remoted in step 3
             ok, tags = packages[path].git_ok, packages[path].tags
         else:
             ok, _, tags = ls_remote_tags(args.cache, args.refresh, f"https://{path}.git")
-        git = ok and any(t.startswith("v") and SEMVER_RE.match(t[1:]) for t in tags)
-        gr = http.request(f"{GOPROXY}/{go_escape(path)}/@v/list")
-        if gr.status == 200:  # CompositePackageRegistry stops at the first registry that answers
-            listed = sorted({ln.strip()[1:].removesuffix("+incompatible")
-                             for ln in (gr.body or b"").decode("utf-8", "replace").split("\n")
-                             if ln.strip().startswith("v") and SEMVER_RE.match(ln.strip()[1:].removesuffix("+incompatible"))},
-                            key=semver_key, reverse=True)
-            # A listed version is only usable if its files can be fetched: goproxy zip, else git clone.
-            today = git or any(
-                http.request(f"{GOPROXY}/{go_escape(path)}/@v/{go_escape(go_version(v))}.zip",
-                             method="HEAD").status == 200 for v in listed)
-        else:
-            today = path in index["packages"] or git
-        return path, {"git": git, "today": today}
+        return path, ok and any(t.startswith("v") and SEMVER_RE.match(t[1:]) for t in tags)
 
-    dep_paths = sorted({d for r in results for d in r["_deps_today"] | r["_deps_tag"]})
-    dep_st = dict(pool.map(dep_status, dep_paths))
+    dep_paths = sorted({d for r in results for d in r["_deps_tag"]})
+    dep_git = dict(pool.map(dep_status, dep_paths))
     pool.shutdown()
     for r in results:
-        today_bad = sorted(d for d in r.pop("_deps_today") if not dep_st[d]["today"])
-        git_bad = sorted(d for d in r.pop("_deps_tag") if not dep_st[d]["git"])
-        notes = [r["notes"]] if r["notes"] else []
-        if today_bad:
-            r["baseline_installable"] = False
-            notes.append("dependency not resolvable today: " + ", ".join(today_bad))
+        git_bad = sorted(d for d in r.pop("_deps_tag") if not dep_git[d])
         if git_bad:
-            notes.append("dependency not resolvable via git: " + ", ".join(git_bad))
-        r["notes"] = "; ".join(notes)
+            notes = [r["notes"]] if r["notes"] else []
+            r["notes"] = "; ".join(notes + ["dependency not resolvable via git: " + ", ".join(git_bad)])
         r["git_deps_resolvable"] = r["git_resolvable"] and not git_bad
-        r["risk"] = r["baseline_installable"] and not r["git_deps_resolvable"]
+        r["risk"] = r["candidate"] and not r["git_deps_resolvable"]
         r["detail"]["unresolvable_deps_via_git"] = git_bad
     log(f"dependency survey done ({len(dep_paths)} paths)")
 
@@ -801,25 +639,26 @@ def main() -> int:
         path, _, variant = x["package"].partition("#")
         return (path.lower(), path, variant, semver_key(x["version"]))
     results.sort(key=entry_sort)
+    # The same keys, in the same order, in every entry.
+    keys = ["package", "version", "candidate", "git_tag", "tooth_json_at_tag", "git_resolvable",
+            "git_deps_resolvable", "risk", "notes", "source", "detail"]
+    results = [{k: r[k] for k in keys} for r in results]
 
-    # ---- 6. package-level reconciliation (c)
+    # ---- 6. package-level reconciliation
     pkg_out = {}
     for pkg in sorted(packages.values(), key=lambda p: p.path.lower()):
-        git_versions = sorted({t[1:] for t in pkg.tags if t.startswith("v") and SEMVER_RE.match(t[1:])},
-                              key=semver_key)
+        git_versions = {t[1:] for t in pkg.tags if t.startswith("v") and SEMVER_RE.match(t[1:])}
         non_semver = sorted(t for t in pkg.tags if not (t.startswith("v") and SEMVER_RE.match(t[1:])))
-        idx = sorted({v for vs in pkg.index_variants.values() for v in vs}, key=semver_key)
         pkg_out[pkg.path] = {
             "origin": sorted(pkg.origin),
+            "catalogue_file": pkg.catalogue_file,
             "repo_status": pkg.repo_status,
             "canonical": f"github.com/{pkg.canonical}" if pkg.canonical else None,
             "archived": pkg.archived,
             "git_ls_remote_ok": pkg.git_ok,
-            "goproxy_list_status": pkg.goproxy_list_status,
-            "goproxy_only_versions": [v for v in pkg.goproxy_versions if v not in git_versions],
-            "git_only_versions": [v for v in git_versions if v not in pkg.goproxy_versions]
-            if pkg.goproxy_list_status == 200 else [],
-            "index_versions_without_tag": [v for v in idx if v not in git_versions],
+            "catalogue_versions_without_tag": sorted(
+                (v for v in pkg.catalogue_versions if v not in git_versions), key=semver_key),
+            "lip_toml_versions": sorted(set(pkg.lip_toml_versions), key=semver_key),
             "non_semver_tags": non_semver[:20] + (["..."] if len(non_semver) > 20 else []),
             "notes": "; ".join(sorted(set(pkg.notes))),
         }
@@ -828,32 +667,19 @@ def main() -> int:
         "generated_at": dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat(),
         "generator": "tests/Lip.Core.RegressionTests/Compatibility/survey.py",
         "sources": {
-            "lipr_index": LIPR_INDEX,
-            "liteldev_org": f"{API}/orgs/{ORG}/repos (non-fork, root tooth.json on default branch)",
+            "catalogue_index": CATALOGUE_INDEX,
+            "catalogue_file": CATALOGUE_FILE.format(id="<id>") + " (versions[]; format 4 is a lip.toml)",
+            "liteldev_org": f"{API}/orgs/{ORG}/repos (non-fork, root tooth.json or lip.toml on default branch)",
             "git": "git ls-remote --tags https://<path>.git",
             "tooth_json": f"{RAW}/<owner>/<repo>/refs/tags/v<version>/tooth.json",
-            "goproxy": f"{GOPROXY}/<escaped path>/@v/list, @v/<version>.zip (HEAD), @v/<version>.info",
-            "lipr_manifest": LIPR_MANIFEST,
         },
-        "definitions": {
-            "baseline_installable": "lip today (goproxy/lipr/git composite) can resolve this version, fetch the "
-                                    "package files (goproxy zip or git clone) and read a manifest declaring the "
-                                    "variant (lipr-hosted, else tooth.json in the zip / at the tag), and every "
-                                    "direct dependency path of that manifest resolves to some version",
-            "git_tag": "refs/tags/v<version> exists on https://<path>.git",
-            "tooth_json_at_tag": "root tooth.json exists at the tag and is valid JSON",
-            "git_resolvable": "git_tag && tooth_json_at_tag && the manifest passes lip's parser/migration and "
-                              "declares the variant",
-            "git_deps_resolvable": "git_resolvable && every direct dependency path in the tag's manifest has at "
-                                   "least one v<semver> tag in git (dependency version ranges are not checked)",
-            "risk": "baseline_installable && !git_deps_resolvable (regression if goproxy/lipr are dropped)",
-        },
+        "definitions": DEFINITIONS,
         "counts": {},
-        "unresolvable_dependency_paths": {d: s for d, s in dep_st.items() if not (s["git"] and s["today"])},
+        "unresolvable_dependency_paths": sorted(d for d, ok in dep_git.items() if not ok),
         "packages": pkg_out,
         "entries": results,
     }
-    corpus["counts"] = counts(results, pkg_out, len(repos), len(non_fork), len(org_with_tooth))
+    corpus["counts"] = counts(results, pkg_out, len(repos), len(non_fork), org_with_manifest)
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / "corpus.json").write_text(dump_corpus(corpus), encoding="utf-8", newline="\n")
     (args.out / "README.md").write_text(render_readme(corpus), encoding="utf-8", newline="\n")
@@ -861,10 +687,60 @@ def main() -> int:
     return 0
 
 
+DEFINITIONS = {
+    "candidate": "the catalogue lists this version (from a tooth.json), or it is a LiteLDev tag whose tooth.json "
+                 "passes lip's parser/migration and declares the variant",
+    "git_tag": "refs/tags/v<version> exists on https://<path>.git",
+    "tooth_json_at_tag": "root tooth.json exists at the tag and is valid JSON",
+    "git_resolvable": "git_tag && tooth_json_at_tag && the manifest passes lip's parser/migration and "
+                      "declares the variant",
+    "git_deps_resolvable": "git_resolvable && every direct dependency path in the tag's manifest has at "
+                           "least one v<semver> tag in git (dependency version ranges are not checked)",
+    "risk": "candidate && !git_deps_resolvable (lip cannot install it from git: upstream breakage)",
+}
+
+
+def catalogue_packages(http: Http) -> dict[str, Package]:
+    """The mods that https://levimc.org/api/v5/mods/index.json lists, by id."""
+    r = http.request(CATALOGUE_INDEX, allow_cache=False)
+    if r.status != 200 or r.body is None:
+        raise SystemExit(f"failed to fetch {CATALOGUE_INDEX}: {r.status} {r.error}")
+    packages: dict[str, Package] = {}
+    for mod in json.loads(r.body.decode("utf-8"))["mods"]:
+        packages.setdefault(mod["id"], Package(mod["id"])).origin.add("catalogue-index")
+    return packages
+
+
+def read_catalogue_file(http: Http, pkg: Package) -> None:
+    """Reads the versions[] of the package's catalogue file, https://levimc.org/api/v5/mods/<id>/index.json.
+    A package without one (404) is not in the catalogue; that is a finding only for a listed mod."""
+    url = CATALOGUE_FILE.format(id=urllib.parse.quote(pkg.path, safe="/"))
+    r = http.request(url, allow_cache=False)
+    if r.status == 404 and "catalogue-index" not in pkg.origin:
+        return
+    if r.status != 200 or r.body is None:
+        pkg.notes.append(f"catalogue file HTTP {r.status} {r.error}".rstrip())
+        return
+    pkg.catalogue_file = True
+    for v in json.loads(r.body.decode("utf-8"))["versions"]:
+        if v.get("format") == 4:
+            pkg.lip_toml_versions.append(v["version"])
+        else:
+            pkg.catalogue_versions[v["version"]] = sorted(v.get("variants") or {})
+
+
+def is_baseline_corpus(corpus: dict) -> bool:
+    """A corpus.json made by the earlier survey against the lipr/goproxy baseline (kept as a historical snapshot)."""
+    return any("baseline_installable" in e for e in corpus.get("entries", [])[:1])
+
+
 def prune(args: argparse.Namespace) -> int:
     """Removes the entries of the existing corpus whose tag, or tooth.json at it, is gone upstream."""
     path = args.out / "corpus.json"
     corpus = json.loads(path.read_text(encoding="utf-8"))
+    if is_baseline_corpus(corpus):
+        raise SystemExit(f"{path} is the historical snapshot of the lipr/goproxy baseline, which --prune "
+                         "cannot recount; run a full survey (without --prune) to replace it")
     repos = sorted({e["package"].split("#")[0] for e in corpus["entries"]})
     with cf.ThreadPoolExecutor(max_workers=args.jobs) as pool:
         listed = dict(zip(repos, pool.map(
@@ -919,7 +795,7 @@ def prune(args: argparse.Namespace) -> int:
     pruned["packages"] = {k: v for k, v in corpus["packages"].items() if k not in emptied}
     pruned["counts"] = counts(
         kept, pruned["packages"], old["liteldev_repos_total"], old["liteldev_repos_non_fork"],
-        old["liteldev_repos_with_tooth_json"])
+        old["liteldev_repos_with_manifest"])
     path.write_text(dump_corpus(pruned), encoding="utf-8", newline="\n")
     (args.out / "README.md").write_text(render_readme(pruned), encoding="utf-8", newline="\n")
     print(f"removed {len(removed)} entries, kept {len(kept)}", file=sys.stderr)
@@ -947,28 +823,28 @@ def dump_corpus(corpus: dict) -> str:
     return "\n".join(out) + "\n"
 
 
-def counts(results: list[dict], pkgs: dict, n_repos: int, n_non_fork: int, n_org_tooth: int) -> dict:
+def counts(results: list[dict], pkgs: dict, n_repos: int, n_non_fork: int, n_org_manifest: int) -> dict:
     def c(pred):
         return sum(1 for r in results if pred(r))
     return {
         "packages": len(pkgs),
-        "packages_from_lipr_index": sum(1 for p in pkgs.values() if "lipr-index" in p["origin"]),
+        "packages_in_catalogue_index": sum(1 for p in pkgs.values() if "catalogue-index" in p["origin"]),
+        "packages_with_catalogue_file": sum(1 for p in pkgs.values() if p["catalogue_file"]),
         "packages_from_liteldev_org": sum(1 for p in pkgs.values() if "liteldev-org" in p["origin"]),
         "liteldev_repos_total": n_repos,
         "liteldev_repos_non_fork": n_non_fork,
-        "liteldev_repos_with_tooth_json": n_org_tooth,
+        "liteldev_repos_with_manifest": n_org_manifest,
+        "lip_toml_versions": sum(len(p["lip_toml_versions"]) for p in pkgs.values()),
         "entries": len(results),
-        "entries_from_lipr_index": c(lambda r: r["source"] == "lipr-index"),
-        "baseline_installable": c(lambda r: r["baseline_installable"]),
+        "entries_from_catalogue": c(lambda r: r["source"] == "catalogue"),
+        "candidates": c(lambda r: r["candidate"]),
         "git_tag": c(lambda r: r["git_tag"]),
         "tooth_json_at_tag": c(lambda r: r["tooth_json_at_tag"]),
         "git_resolvable": c(lambda r: r["git_resolvable"]),
         "git_deps_resolvable": c(lambda r: r["git_deps_resolvable"]),
-        "regression_candidates": c(lambda r: r["baseline_installable"] and r["git_tag"]),
-        "regression_candidates_expected_to_pass": c(lambda r: r["baseline_installable"] and r["git_deps_resolvable"]),
+        "regression_candidates": c(lambda r: r["candidate"] and r["git_tag"]),
+        "regression_candidates_expected_to_pass": c(lambda r: r["candidate"] and r["git_deps_resolvable"]),
         "risk": c(lambda r: r["risk"]),
-        "preexisting_broken": c(lambda r: not r["baseline_installable"]),
-        "git_only_gain": c(lambda r: r["git_deps_resolvable"] and not r["baseline_installable"]),
         "annotated_tags": c(lambda r: r["detail"]["annotated_tag"]),
         "non_v3_manifests_at_tag": c(lambda r: r["tooth_json_at_tag"] and r["detail"]["format_version"] != 3),
         "tooth_path_mismatch_at_tag": c(lambda r: r["tooth_json_at_tag"]
@@ -978,8 +854,6 @@ def counts(results: list[dict], pkgs: dict, n_repos: int, n_non_fork: int, n_org
         "self_placement_globs_at_tag": c(lambda r: "self placements with globs" in r["notes"]),
         "renamed_packages": sum(1 for p in pkgs.values() if p["repo_status"] == "renamed"),
         "case_mismatch_packages": sum(1 for p in pkgs.values() if p["repo_status"] == "case-mismatch"),
-        "tags_moved_since_goproxy_cached": c(lambda r: r["detail"]["tag_moved"]),
-        "lipr_manifest_semantically_differs": c(lambda r: bool(r["detail"]["lipr_manifest_differs"])),
     }
 
 
@@ -1009,7 +883,7 @@ def render_readme(corpus: dict) -> str:
     E = corpus["entries"]
     L: list[str] = []
     a = L.append
-    a("# Compatibility corpus: goproxy/lipr baseline vs. pure-git resolution")
+    a("# Compatibility corpus: tooth.json packages resolved through git")
     a("")
     a("Generated by `survey.py` (this directory). Do not edit `corpus.json` by hand; re-run")
     a("`python tests/Lip.Core.RegressionTests/Compatibility/survey.py` instead.")
@@ -1022,22 +896,23 @@ def render_readme(corpus: dict) -> str:
     a("")
     a("## What is checked")
     a("")
-    a("For every package/variant/version in the lipr index (the levimc.org/mods list) and every `v<semver>` tag of")
-    a("LiteLDev repos that carry a root `tooth.json`:")
+    a(f"For every version that the levimc.org v5 catalogue reads from a `tooth.json` (the mods of `{CATALOGUE_INDEX}`")
+    a(f"and the `versions[]` of each one's file `{CATALOGUE_FILE.format(id='<id>')}`), and every `v<semver>` tag")
+    a("of LiteLDev repos that carry a root `tooth.json` or `lip.toml`, one entry per variant that the `tooth.json` at")
+    a("the tag declares. Versions published with a `lip.toml` are counted (`lip_toml_versions`), but are not entries.")
+    a("An earlier corpus compared lip v3's lipr/goproxy baseline with git; lipr is gone, and nothing here reads it.")
     a("")
-    a("- **baseline_installable** - lip as shipped today can install it: the version is listed (goproxy `@v/list`,")
-    a("  falling back to lipr then git), package files are fetchable (goproxy `.zip` 200 or git tag), and a manifest")
-    a("  declaring the variant is obtainable (lipr-hosted `tooth.json`, else the one in the zip / at the tag), and")
-    a("  every direct dependency *path* of that manifest resolves to at least one version.")
+    a("- **candidate** - the catalogue lists the version, or it is a LiteLDev tag whose `tooth.json` passes lip's")
+    a("  parser and declares the variant.")
     a("- **git_tag** - `refs/tags/v<version>` exists (`git ls-remote --tags https://<path>.git`).")
     a("- **tooth_json_at_tag** - root `tooth.json` at that tag exists and is valid JSON.")
     a("- **git_resolvable** - `git_tag && tooth_json_at_tag`, the manifest passes lip's parser (v3: ranges, ids,")
     a("  labels; v1/v2 are migrated) and declares the variant.")
     a("- **git_deps_resolvable** - `git_resolvable` and every direct dependency path in the tag's manifest has a")
     a("  `v<semver>` tag in git (ranges are not solved; transitive deps are covered by their own entries).")
-    a("- **risk** - `baseline_installable && !git_deps_resolvable`: would regress when goproxy/lipr are dropped.")
+    a("- **risk** - `candidate && !git_deps_resolvable`: lip cannot install it from git (upstream breakage).")
     a("")
-    a("The cut-over regression test should run every entry with `baseline_installable && git_tag`.")
+    a("`CorpusTests` run every entry with `candidate && git_tag` and skip the `risk` entries.")
     a("")
     a("## Summary")
     a("")
@@ -1053,7 +928,7 @@ def render_readme(corpus: dict) -> str:
     if not risks:
         a("None.")
     else:
-        a("Baseline-installable today but NOT resolvable through pure git.")
+        a("Candidates that do NOT resolve through git with their direct dependencies.")
         a("")
         a("### Grouped by package and root cause")
         a("")
@@ -1069,142 +944,86 @@ def render_readme(corpus: dict) -> str:
         a("")
         a("### All RISK entries")
         a("")
-        a("| Package | Version | Root cause | Entry notes | Repo notes |")
-        a("|---|---|---|---|---|")
+        a("| Package | Version | Source | Root cause | Entry notes | Repo notes |")
+        a("|---|---|---|---|---|---|")
         for r in risks:
             p = pk[r["package"].split("#")[0]]
-            a(f"| `{r['package']}` | {r['version']} | {risk_cause(r, p)} | {md_escape(r['notes'])} | "
+            a(f"| `{r['package']}` | {r['version']} | {r['source']} | {risk_cause(r, p)} | {md_escape(r['notes'])} | "
               f"{md_escape(p['notes']) or '-'} |")
     a("")
 
-    def table(title: str, blurb: str, rows: list[dict]) -> None:
-        a(f"## {title} ({len(rows)})")
-        a("")
-        a(blurb)
-        a("")
-        if rows:
-            a("| Package | Version | Notes |")
-            a("|---|---|---|")
-            for r in rows:
-                a(f"| `{r['package']}` | {r['version']} | {md_escape(r['notes'])} |")
-        else:
-            a("None.")
-        a("")
-
-    ok = [r for r in E if r["baseline_installable"] and r["git_resolvable"]]
-    table("Resolvable, but tooth path != package path",
-          "Git-resolvable entries whose `tooth.json` at the tag declares a different `tooth` path (renamed or\n"
-          "transferred repos, copy-pasted manifests). A strict `manifest.tooth == requested path` check would\n"
-          "break these.",
-          [r for r in ok if r["detail"]["tooth_path_at_tag"] != r["package"].split("#")[0]])
-    table("Resolvable, but the tag was moved after goproxy cached it",
-          "`refs/tags/v<version>` now points to a different commit than the one goproxy serves (`Origin.Hash`\n"
-          "in `@v/<version>.info`). After the cut-over users get the *current* tag content, which may differ\n"
-          "from what goproxy served before.",
-          [r for r in ok if r["detail"]["tag_moved"]])
-    table("Resolvable, but the lipr-hosted manifest differs semantically",
-          "Today lip reads the manifest from lipr first. For these (format v3 on both sides) lipr's copy differs\n"
-          "from the tag's `tooth.json` outside `info`; after the cut-over the tag's version is used.",
-          [r for r in ok if r["detail"]["lipr_manifest_differs"]])
-
-    broken = [r for r in E if not r["baseline_installable"] and r["source"] == "lipr-index"]
-    a(f"## Pre-existing breakages in the lipr index ({len(broken)})")
+    mismatch = [r for r in E if r["candidate"] and r["git_resolvable"]
+                and r["detail"]["tooth_path_at_tag"] != r["package"].split("#")[0]]
+    a(f"## Resolvable, but tooth path != package path ({len(mismatch)})")
     a("")
-    a("Listed on levimc.org/mods but not installable with lip today (not regressions).")
+    a("Git-resolvable entries whose `tooth.json` at the tag declares a different `tooth` path (renamed or")
+    a("transferred repos, copy-pasted manifests). A strict `manifest.tooth == requested path` check would")
+    a("break these.")
     a("")
-    if broken:
-        a("| Package | Version | git_deps_resolvable | Notes |")
-        a("|---|---|---|---|")
-        for r in broken:
-            a(f"| `{r['package']}` | {r['version']} | {'yes' if r['git_deps_resolvable'] else 'no'} | {md_escape(r['notes'])} |")
+    if mismatch:
+        a("| Package | Version | Notes |")
+        a("|---|---|---|")
+        for r in mismatch:
+            a(f"| `{r['package']}` | {r['version']} | {md_escape(r['notes'])} |")
     else:
         a("None.")
     a("")
-    org_broken = [r for r in E if not r["baseline_installable"] and r["source"] == "liteldev-org"]
-    a(f"LiteLDev tags not in the index and not installable today: {len(org_broken)} "
+    org_other = [r for r in E if not r["candidate"]]
+    a(f"LiteLDev tags that are not candidates: {len(org_other)} "
       f"(mostly tags that predate the repo's `tooth.json`; see `corpus.json`).")
     a("")
 
     udp = corpus["unresolvable_dependency_paths"]
     a(f"## Dependency paths that do not resolve ({len(udp)})")
     a("")
-    a("Dependency package paths referenced by surveyed manifests that have no `v<semver>` tag reachable via")
-    a("git (`git`) and/or no versions via today's goproxy -> lipr -> git chain (`today`).")
+    a("Dependency package paths referenced by surveyed manifests that have no `v<semver>` tag reachable via git.")
     a("")
-    if udp:
-        a("| Dependency path | git | today |")
-        a("|---|---|---|")
-        for d, s in udp.items():
-            a(f"| `{d}` | {'yes' if s['git'] else 'no'} | {'yes' if s['today'] else 'no'} |")
-    else:
+    for d in udp:
+        a(f"- `{d}`")
+    if not udp:
         a("None.")
     a("")
 
     a("## Package-level anomalies")
     a("")
-    a("| Package | Repo status | goproxy-only versions | git-only versions | Index versions w/o tag | Notes |")
-    a("|---|---|---|---|---|---|")
+    a("| Package | Repo status | Catalogue file | Catalogue versions w/o tag | Notes |")
+    a("|---|---|---|---|---|")
     for path, p in pk.items():
-        interesting = (p["repo_status"] != "ok" or p["goproxy_only_versions"] or p["index_versions_without_tag"]
-                       or p["notes"] or not p["git_ls_remote_ok"])
+        listed = "catalogue-index" in p["origin"]
+        interesting = (p["repo_status"] != "ok" or p["catalogue_versions_without_tag"] or p["notes"]
+                       or not p["git_ls_remote_ok"] or (listed and not p["catalogue_file"]))
         if not interesting:
             continue
-        a(f"| `{path}` | {p['repo_status']} | {', '.join(p['goproxy_only_versions']) or '-'} | "
-          f"{', '.join(p['git_only_versions'][:8]) + (' ...' if len(p['git_only_versions']) > 8 else '') or '-'} | "
-          f"{', '.join(p['index_versions_without_tag']) or '-'} | {md_escape(p['notes']) or '-'} |")
+        a(f"| `{path}` | {p['repo_status']} | {'yes' if p['catalogue_file'] else 'no'} | "
+          f"{', '.join(p['catalogue_versions_without_tag']) or '-'} | {md_escape(p['notes']) or '-'} |")
     a("")
-    a(re.sub(r"<<(\w+)>>", lambda m: str(c[m.group(1)]), RECOMMENDATIONS))
+    a(re.sub(r"<<(\w+)>>", lambda m: str(c[m.group(1)]), NOTES))
     return "\n".join(L).rstrip() + "\n"
 
 
-RECOMMENDATIONS = """## Recommendations for the cut-over
+NOTES = """## Reading the results
 
-<!-- Hand-written; maintained in survey.py (RECOMMENDATIONS constant). Re-check after regenerating. -->
+<!-- Hand-written; maintained in survey.py (NOTES constant). Re-check after regenerating. -->
 
-1. **Dependency aliases are the biggest regression source.** Most RISK entries are not caused by the package
-   itself but by a *direct dependency* whose path no longer exists in git: self-hosted Gitea hosts that are gone
-   (`gitea.litebds.com/...`, `git.levimc.org/...`) and deleted/moved GitHub repos (`github.com/GroupMountain/GMLIB`,
-   `github.com/engsr6982/PLand` -> now `github.com/IceBlcokMC/PLand`, `github.com/Tooth-Hub/LiteLoaderBDS`).
-   Today these work only because (a) lipr serves *rewritten* manifests (e.g. `{git.levimc.org,gitea.litebds.com}/ShrBox/7-zip`
-   -> `github.com/LiteLDev/7-zip-tooth`, `gitea.litebds.com/LiteLDev/legacy-script-engine-{nodejs,quickjs}` ->
-   `github.com/LiteLDev/LegacyScriptEngine` (+variant), `github.com/Tooth-Hub/LiteLoaderBDS` dropped) or (b)
-   goproxy still caches the dead module (`GMLIB`, `PLand`). Ship a small, versioned **package alias table** in lip
-   (old path -> new path [+ variant], or "drop") and apply it to dependency keys after manifest parsing. Without it,
-   accept these as known regressions.
-2. **Do not require `manifest.tooth == requested path`.** <<tooth_path_mismatch_at_tag>> entries declare a different `tooth`
-   (renames/transfers: `HuHoBot/BDSAdapter`, `LiteLDev/iListenAttentively`, `LiteLDev/BarelyEnoughItems` -> `MiracleForest/BarelyEnoughItems`, ...).
-   Keep the *requested* path as the package identity; at most warn. Note that `{{tooth}}` in v3 asset URLs renders
-   from the manifest's own `tooth`, so such URLs rely on GitHub's rename redirects.
-3. **Follow GitHub redirects and be case-insensitive for `github.com`.** <<renamed_packages>> paths are renamed/transferred repos
-   (e.g. `carefly/RLXWarp` -> `carefly/RLXTeleport`, the `HosihikariFramework/*Provider` -> `*Loader` renames) or
-   <<case_mismatch_packages>> differ only in case from the canonical name (`dmblock/LeviBox`, `lgc-LLDev/NbsPlayer`). `git ls-remote`/smart-HTTP
-   follows these redirects today, so the managed git client must follow HTTP 301/302 on `info/refs` and
-   `git-upload-pack`. Key caches by the requested path (or lower-cased for github.com), never by the redirect
-   target, so `lip.lock`/workspace state stays stable.
-4. **Peel annotated tags.** <<annotated_tags>> entries use annotated tags; resolve `refs/tags/v<ver>^{}` to the commit before
-   reading the tree.
-5. **Tag syntax.** Match exactly `refs/tags/v<semver>` (SemVer 2.0, prerelease and build metadata allowed:
-   `v0.6.3-alpha.1+20260605` exists and is *only* installable via git today, as goproxy rejects build metadata).
-   Do not try to be clever with short tags (`v1.2`) - none of the surveyed index versions needed it. Uppercase `V`
-   tags exist (`kuangby/FuckPlayerActionsAuthority` has `V26.51.2`); ignoring them matches goproxy behaviour.
-6. **Moved tags change content.** <<tags_moved_since_goproxy_cached>> entries have a tag that now points to a different commit than the one goproxy
-   served (`Origin.Hash`). Pure git serves the current tag. For `wo55555/OptiPiston` 0.1.3/0.1.4 the re-tag also
-   renamed variants (`mc26_xx` -> `client_mc26_xx`) - the lipr index still advertises the old labels, so those
-   10 entries regress; the author's new labels work.
-7. **Deleted tags / restarted versioning (accept or ask authors).** `kuangby/FuckMovementAuthority` 26.40.0,
-   `LordBombardir/LLTranslatorApi` 1.2.5 (repo renamed to `LLPlaceholderApi`, history restarted) and
-   `MiracleForest/iListenAttentively` 0.1.0-0.2.1 (transferred to LiteLDev; early tags gone) only exist in the
-   goproxy cache. No git-only fix is possible; ask the authors to restore tags or drop the versions from the index.
-8. **Keep manifest migration + template rendering identical for the git source.** <<non_v3_manifests_at_tag>> tag manifests are format v1/v2
-   (migration incl. `$(var)`/`{{var}}` rendering and `src: "Dir/*"` -> directory placements, <<self_placement_globs_at_tag>> entries use
-   such self-placement globs/dirs), and v3 manifests use `{{tooth}}`/`{{version}}` that lip renders itself (lipr
-   pre-rendered them). The git tree source must enumerate keys under a directory prefix exactly like the
-   goproxy zip source did. Manifest `version` may disagree with the tag (<<manifest_version_mismatch_at_tag>> entries); use the tag's version.
-9. **Strict v3 parsing.** Semver 3 rejects `1.2.x`-style ranges; <<manifest_rejected_at_tag>> tag manifests (at the time of writing
-   `LiteLDev/LeviAntiCheat` 0.5.2/0.6.2/0.7.0) fail today and will keep failing - not a regression, but consider accepting `x` wildcards.
-10. **Regression test selection.** Run `baseline_installable && git_tag` from `corpus.json`; expect the `risk`
-    entries among them to fail unless (1) is implemented. `regression_candidates_expected_to_pass` in the summary
-    is the count that should pass without aliases.
+1. **Dependency paths that are gone.** Most RISK entries are not caused by the package itself but by a *direct
+   dependency* whose path has no tag in git any more: self-hosted hosts that are gone and deleted or moved GitHub
+   repos (see "Dependency paths that do not resolve").
+2. **`manifest.tooth` is not the package path.** <<tooth_path_mismatch_at_tag>> entries declare a different `tooth`
+   (renames, transfers, copied manifests). The requested path stays the package identity. `{{tooth}}` in v3 asset
+   URLs renders from the manifest's own `tooth`, so such URLs rely on GitHub's rename redirects.
+3. **Redirects and case.** <<renamed_packages>> paths are renamed/transferred repos and <<case_mismatch_packages>>
+   differ only in case from the canonical name. The git client follows HTTP redirects on `info/refs` and
+   `git-upload-pack`; caches are keyed by the requested path, never by the redirect target.
+4. **Annotated tags.** <<annotated_tags>> entries use annotated tags, peeled to the commit before the tree is read.
+5. **Tag syntax.** Only `refs/tags/v<semver>` (SemVer 2.0, prerelease and build metadata allowed) is a version;
+   short tags (`v1.2`) and upper-case `V` tags are not.
+6. **Migration and templates.** <<non_v3_manifests_at_tag>> tag manifests are format v1/v2 (migration incl.
+   `$(var)`/`{{var}}` rendering and `src: "Dir/*"` -> directory placements; <<self_placement_globs_at_tag>> entries use
+   such self-placement globs/dirs). Manifest `version` may disagree with the tag
+   (<<manifest_version_mismatch_at_tag>> entries); the tag's version is used.
+7. **Strict v3 parsing.** Semver 3 rejects `1.2.x`-style ranges; <<manifest_rejected_at_tag>> tag manifests fail.
+8. **Test selection.** `CorpusTests` run `candidate && git_tag` from `corpus.json` and skip the `risk` entries;
+   `regression_candidates_expected_to_pass` in the summary is the count that should pass.
 """
 
 

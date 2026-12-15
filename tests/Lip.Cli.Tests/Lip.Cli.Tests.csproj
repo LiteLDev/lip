@@ -32,7 +32,12 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\Lip.Cli\Lip.Cli.csproj" />
+    <!-- For Infrastructure/SelfUpdaterTests, which moved here with SelfUpdater. -->
+    <Compile Include="..\Lip.Core.Tests\Mcmod\FaultyFileSystem.cs" Link="Infrastructure\FaultyFileSystem.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\cli\Lip.Cli\Lip.Cli.csproj" />
   </ItemGroup>
 
   <!--

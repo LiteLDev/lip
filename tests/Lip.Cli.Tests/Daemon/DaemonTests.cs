@@ -7,6 +7,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using Lip.Cli.Commands;
 using Lip.Cli.Daemon;
+using Lip.Cli.Infrastructure;
 using Lip.Cli.Servers;
 using Lip.Cli.Tui;
 using Lip.Cli.Tui.I18n;

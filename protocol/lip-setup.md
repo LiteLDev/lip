@@ -48,7 +48,7 @@ When the workspace already has the game and the loader of the setup, of the same
 
 Without `--loader`, the setup has no loader, whatever the build: a workspace gets the loader only when the user asks for it, or when a package depends on it ([lip-install(1), "Setting up"](lip-install.md#setting-up)). `--no-loader` says so explicitly.
 
-`<LOADER>` is `levilamina` or `levilamina@<VERSION>`, compared ASCII case-insensitively before the `@`. `levilamina@V` gives the loader version V. `levilamina` gives the version of the first candidate of Resolve(`github.com/LiteLDev/LeviLamina`, any version, environment) that fits G. The candidates are tried from the first; the search may stop at a candidate whose dependency on the server source is satisfied by a version that the server source names lower than G and by none at least as high as G. When the search finds none, the command fails before anything changes.
+`<LOADER>` is `levilamina` or `levilamina@<VERSION>`, compared ASCII case-insensitively before the `@`. `levilamina@V` gives the loader version V. `levilamina` gives the version of the loader for G that the file of LeviLamina in the catalogue tells ([lip-catalog(7), "Compatibility of the server"](lip-catalog.md#compatibility-of-the-server)), read as [lip-catalog(7), "Files"](lip-catalog.md#files) defines: the newest version of LeviLamina that is not a prerelease and is for G, and otherwise the newest prerelease that is. When there is none, or the file cannot be read, the command fails before anything changes. The package of the loader version is then obtained from the loader source, as for `levilamina@V`.
 
 ### The game version
 
@@ -56,9 +56,9 @@ With `--game`, the game version G is its value. Without it:
 
 - without a loader, G is the version of the first candidate of Resolve(game request without its ref, any version, environment) ([lip-package(7), "Resolution"](lip-package.md#resolution)): the newest version of the game that is not a prerelease and has a build for B;
 - with the loader `levilamina@V`, G is the version of the first candidate of Resolve(game request without its ref, R, environment), R the range of the dependency on the server source of the first candidate of Resolve(`github.com/LiteLDev/LeviLamina@V`, any version, environment);
-- with the loader `levilamina`, G is likewise that of the first candidate of Resolve(`github.com/LiteLDev/LeviLamina`, any version, environment), whose version is then the loader version; so the setup is the newest game that the newest loader fits, as `lip install github.com/LiteLDev/LeviLamina` sets up ([lip-install(1), "Setting up"](lip-install.md#setting-up)).
+- with the loader `levilamina`, G and the loader version V are those of the first pair (V, G) found by searching the versions V of LeviLamina of its file in the catalogue ([lip-catalog(7), "Files"](lip-catalog.md#files)), those that are not prereleases first, each in the order of the file, and, for each V, the candidates G of Resolve(game request without its ref, any version, environment), in their order, that V is for ([lip-catalog(7), "Compatibility of the server"](lip-catalog.md#compatibility-of-the-server)); so the setup is the newest game that the newest loader is for, as `lip install github.com/LiteLDev/LeviLamina` sets up ([lip-install(1), "Setting up"](lip-install.md#setting-up)).
 
-When that candidate of the loader source does not exist or has no dependency on the server source, or Resolve gives no candidate for G, the command fails before anything changes. When B is `linux` and the setup has a loader, the command fails before anything changes, before G is chosen.
+When that candidate of the loader source does not exist or has no dependency on the server source, when Resolve gives no candidate for G, or, with the loader `levilamina`, when no pair is found or the file of LeviLamina cannot be read, the command fails before anything changes. When B is `linux` and the setup has a loader, the command fails before anything changes, before G is chosen.
 
 ### The license
 
@@ -86,7 +86,7 @@ When the build is `windows`, the setup prepares the system ([lip-workspace(7), "
 
 ## SEE ALSO
 
-[lip(1)](lip.md), [lip-install(1)], [lip-run(1)](lip-run.md), [lip-uninstall(1)](lip-uninstall.md), [lip-package(7)](lip-package.md), [lip-workspace(7)]
+[lip(1)](lip.md), [lip-install(1)], [lip-run(1)](lip-run.md), [lip-uninstall(1)](lip-uninstall.md), [lip-catalog(7)](lip-catalog.md), [lip-package(7)](lip-package.md), [lip-workspace(7)]
 
 [lip-install(1)]: lip-install.md
 [lip-workspace(7)]: lip-workspace.md

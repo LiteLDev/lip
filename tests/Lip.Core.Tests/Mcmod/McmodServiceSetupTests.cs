@@ -1,4 +1,5 @@
 using Flurl;
+using Lip.Core.Catalog;
 using Lip.Core.Infrastructure;
 using Lip.Core.Mcmod;
 using Lip.Core.Mcmod.Resolution;
@@ -248,13 +249,41 @@ public class McmodServiceSetupTests {
     // Act
     IReadOnlyList<GameVersion> versions = await _ws.Service.GameVersions();
 
-    // Assert: protocol/lip-tui.md, "New server".
+    // Assert: protocol/lip-tui.md, "Server setup".
     Assert.Equal(
         [
           "1.21.0 True True", "1.20.0 True False", "1.19.0 True False",
           "1.21.0-patch.3 True True", "1.20.0-patch.1 True False", "1.19.0-patch.5 True False",
         ],
         versions.Select(v => $"{v.Version} {v.Windows} {v.Linux}"));
+  }
+
+  [Fact]
+  public async Task LoaderVersions_AreThoseForTheGameThatTheCatalogueTells_ReleasesFirst() {
+    // Arrange: a prerelease newer than the releases, a version that the catalogue says is for
+    // the new game whatever its tag says, and a tag that the catalogue does not list.
+    AddLoader("2.1.0-rc.1", "1.21.0");
+    _ws.ListLoader("1.5.0", "1.21.0");
+    AddLoader("2.2.0", "1.21.0");
+    _ws.UnlistLoader("2.2.0");
+
+    // Act
+    IReadOnlyList<SemVersion> loaders =
+        await _ws.Service.LoaderVersions(_new, TestContext.Current.CancellationToken);
+
+    // Assert: protocol/lip-tui.md, "Server setup"; no tag is read.
+    Assert.Equal(["2.0.0", "1.5.0", "2.1.0-rc.1"], loaders.Select(v => v.ToString()));
+    Assert.Empty(_ws.Git.ListedRefs);
+  }
+
+  [Fact]
+  public async Task LoaderVersions_WhenTheCatalogueCannotBeRead_Fail() {
+    // Arrange
+    _ws.LoaderCatalogueUnavailable = true;
+
+    // Act & Assert
+    await Assert.ThrowsAsync<CatalogUnavailableException>(
+        () => _ws.Service.LoaderVersions(_new, TestContext.Current.CancellationToken));
   }
 
   [Fact]
@@ -368,6 +397,69 @@ public class McmodServiceSetupTests {
         p => p.Prepare("win-x64", _ws.Root, It.IsAny<bool>(), It.IsAny<CancellationToken>()),
         Times.Once);
     _ws.Ui.Verify(u => u.Ask(It.IsAny<string>()), Times.Never);
+  }
+
+  [Fact]
+  public async Task Setup_Loader_IsTheLoaderForTheGameThatTheCatalogueTells() {
+    // Arrange: a prerelease newer than the release for the game, and a newer tag for the game
+    // that the catalogue does not list.
+    AddLoader("2.1.0-rc.1", "1.21.0");
+    AddLoader("2.5.0", "1.21.0");
+    _ws.UnlistLoader("2.5.0");
+
+    // Act: protocol/lip-setup.md, "The loader".
+    await _ws.Service.Setup(new SetupRequest(_new, GameBuild.Windows, Loader: true), _accept);
+
+    // Assert: the newest release for the game, from its tag.
+    Assert.Equal($"{LeviLamina}@2.0.0", (await Packages())[LeviLamina].Source);
+    Assert.Equal(1, _ws.LoaderCatalogueReads);
+  }
+
+  [Fact]
+  public async Task Setup_LoaderWithoutGame_IsTheFirstPairOfTheCatalogue() {
+    // Arrange: the newest release is for a game that the server does not have; a prerelease
+    // is for the newest game.
+    AddLoader("3.0.0", "1.22.0");
+    AddLoader("2.1.0-rc.1", "1.21.0");
+    _ws.UnlistLoader("2.0.0");
+
+    // Act: protocol/lip-setup.md, "The game version".
+    await _ws.Service.Setup(new SetupRequest(null, GameBuild.Windows, Loader: true), _accept);
+
+    // Assert: releases first, so 1.0.0 for its game before the prerelease.
+    Dictionary<string, LockedPackage> packages = await Packages();
+    Assert.Equal("1.20.0", packages[Bds].Version);
+    Assert.Equal("1.0.0", packages[LeviLamina].Version);
+  }
+
+  [Theory]
+  [InlineData(true)]
+  [InlineData(false)]
+  public async Task Setup_LoaderWhenTheCatalogueCannotBeRead_FailsWithoutChanges(bool game) {
+    // Arrange
+    _ws.LoaderCatalogueUnavailable = true;
+
+    // Act & Assert
+    InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(
+        () => _ws.Service.Setup(
+            new SetupRequest(game ? _new : null, GameBuild.Windows, Loader: true), _accept));
+    Assert.Contains(ModCatalogClient.DetailUrl(LeviLamina), ex.Message);
+    Assert.Contains("levilamina@<version>", ex.Message);
+    Assert.False(_ws.Fs.File.Exists(_ws.LockPath));
+    VerifyServerNotDownloaded();
+  }
+
+  [Fact]
+  public async Task Setup_LoaderThatTheCatalogueTellsButItsPackageDoesNotFit_FailsWithoutChanges() {
+    // Arrange: the catalogue says that 2.1.0 is for the new game; its tag needs the old one.
+    AddLoader("2.1.0", "1.20.0");
+    _ws.ListLoader("2.1.0", "1.21.0");
+
+    // Act & Assert: protocol/lip-setup.md, "Setting up".
+    InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(
+        () => _ws.Service.Setup(new SetupRequest(_new, GameBuild.Windows, Loader: true), _accept));
+    Assert.Contains("LeviLamina 2.1.0 does not support the game 1.21.0", ex.Message);
+    Assert.False(_ws.Fs.File.Exists(_ws.LockPath));
   }
 
   [Fact]
@@ -833,6 +925,23 @@ public class McmodServiceSetupTests {
 
     // Assert
     Assert.Equal("1.20.0", (await Packages())[Bds].Version);
+  }
+
+  [Fact]
+  public async Task Install_LoaderAlone_SetsUpWhatLipSetupChoosesWithoutAGame() {
+    // Arrange: the newest tag is not in the catalogue; the newest version that it lists is a
+    // prerelease for the newest game.
+    AddLoader("2.5.0", "1.21.0");
+    _ws.UnlistLoader("2.5.0");
+    AddLoader("2.1.0-rc.1", "1.21.0");
+
+    // Act: protocol/lip-install.md, "Setting up".
+    await _ws.Service.Install(["LeviLamina"], _accept);
+
+    // Assert
+    Dictionary<string, LockedPackage> packages = await Packages();
+    Assert.Equal("1.21.0", packages[Bds].Version);
+    Assert.Equal($"{LeviLamina}@2.0.0", packages[LeviLamina].Source);
   }
 
   [Fact]

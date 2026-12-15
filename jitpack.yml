@@ -1,0 +1,6 @@
+# JitPack builds the Java SDK (sdk/java) from a tag of this repository and serves it as
+# com.github.LiteLDev.lip:lip-sdk:<tag> (sdk/java/README.md). $VERSION is the tag being built.
+jdk:
+  - openjdk21
+install:
+  - cd sdk/java && ./gradlew publishToMavenLocal -Pgroup=com.github.LiteLDev.lip -PlipVersion=$VERSION -x test

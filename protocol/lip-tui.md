@@ -52,7 +52,7 @@ The user may ask the interface to **set up** the server of the selected workspac
 2. a build B ([lip-setup(1), "Terms"](lip-setup.md#terms)): `windows` is offered when the builds list has a build of G for `win-x64`, and `linux` when it has one for `linux-x64` and `lip` runs on Linux on x64. When one build only is offered, it is B, and the user is not asked; and
 3. when B is `windows`, the loader: a version V of the loader source ([lip-setup(1), "Terms"](lip-setup.md#terms)) among the versions that fit G, or no loader. The choice selected at first is the version of the loader that the workspace has, when it is among them, and otherwise no loader. When B is `linux`, the setup has no loader, and the user is not asked.
 
-The **versions that fit** G are those of the candidates of Resolve(`github.com/LiteLDev/LeviLamina`, any version, environment) ([lip-package(7), "Resolution"](lip-package.md#resolution)) that fit G, from the first; the search may stop as [lip-setup(1), "The loader"](lip-setup.md#the-loader) defines, and at a candidate that does not fit G after one that does. `lip` reads the builds list and resolves these candidates as a setup does.
+The **versions that fit** G are the versions of LeviLamina for G, as the file of LeviLamina in the catalogue ("Catalogue") tells them ([lip-catalog(7), "Compatibility of the server"](lip-catalog.md#compatibility-of-the-server)): those that are not prereleases first, each in the order of the file. When that file cannot be read, there are none, and the interface says why. `lip` reads the builds list as a setup does; the setup that the user's choices carry out obtains the package of V from the loader source, and fails when it does not fit G ([lip-setup(1), "Setting up"](lip-setup.md#setting-up)).
 
 When the user has made these choices, `lip` carries out `lip setup --game G --build B` with `--loader levilamina@V` or `--no-loader` in the selected workspace, as "Commands" defines: it asks the user in the interface whether they accept the license ([lip-setup(1), "The license"](lip-setup.md#the-license)). When the user cancels before the last choice, nothing is carried out.
 
@@ -94,7 +94,7 @@ When the user cancels a workspace operation in the interface while it changes th
 
 The user may ask the interface to create the package file `lip.toml` ([lip.toml(5)]) of the selected workspace when it has none, and to edit it when it has one. `lip` reads a `lip.toml` that exists as a TOML file ([README, "Files"](README.md#files)), and the interface does not let the user edit one that is not a TOML file, or in which a key that [lip.toml(5), "Keys"](lip.toml.md#keys) describes holds a value of another type than the one it states.
 
-While the user edits it, `lip` may read, for each dependency: the catalogue ("Catalogue"); for `github.com/LiteLDev/bds`, the builds list ([lip-package(7), "The server"](lip-package.md#the-server)); for a package id of CurseForge, the API that [lip-package(7), "CurseForge"](lip-package.md#curseforge) reads, as "CurseForge" does; for the id of a content package ([lip-package(7), "Content packages"](lip-package.md#content-packages)), only the state file; for `github.com/LiteLDev/minecraft`, nothing; and, for any other package id that the catalogue does not list, the version tags of its repository ([lip-package(7), "Remote repositories"](lip-package.md#remote-repositories)). Before it writes `lip.toml`, it may read the versions of the game and of the loader as "New server" reads them. It reads them as a dry run does ([lip(1), "Dry run"](lip.md#dry-run)), and writes nothing that it reads from them to a file, other than the entries of the cache that "Catalogue" names.
+While the user edits it, `lip` may read, for each dependency: the catalogue ("Catalogue"); for `github.com/LiteLDev/bds`, the builds list ([lip-package(7), "The server"](lip-package.md#the-server)); for a package id of CurseForge, the API that [lip-package(7), "CurseForge"](lip-package.md#curseforge) reads, as "CurseForge" does; for the id of a content package ([lip-package(7), "Content packages"](lip-package.md#content-packages)), only the state file; for `github.com/LiteLDev/minecraft`, nothing; for a package id that has a file of the catalogue that `index.json` does not list, such as `github.com/LiteLDev/LeviLamina`, that file ([lip-catalog(7), "Files"](lip-catalog.md#files)); and, for any other package id that the catalogue does not list, the version tags of its repository ([lip-package(7), "Remote repositories"](lip-package.md#remote-repositories)). Before it writes `lip.toml`, it may read the versions of the game and of the loader as "Server setup" reads them. It reads them as a dry run does ([lip(1), "Dry run"](lip.md#dry-run)), and writes nothing that it reads from them to a file, other than the entries of the cache that "Catalogue" names.
 
 `lip` writes `lip.toml` only when the user saves it and then confirms, and writes it atomically ([README, "Files"](README.md#files)). What it writes is a TOML file whose value is that of the file it read, or an empty object when there was none, with `format` set to `4` and each key that lip.toml(5) describes set to the value the user gave it, or removed when the user removed it; every other key keeps its value. An optional string that the user leaves empty, and an empty string in `info.tags`, `urls`, `preserve`, `purge` or `hooks`, are not written. `lip` saves no `lip.toml` that is not a valid package file. When `lip.toml` changed after `lip` read it, `lip` writes it only when the user confirms once more. Which characters of the file read, such as its comments, the file written keeps is not defined here.
 
@@ -147,20 +147,9 @@ With a schema, the value of the file (for a `.toml` file, the JSON value it repr
 
 ### Catalogue
 
-The **catalogue** is the set of JSON files below `https://levimc.org/api/v5/mods/`:
+The **catalogue** is that of [lip-catalog(7)]. `lip` reads it, and keeps its files in the cache, as [lip-catalog(7), "Files"](lip-catalog.md#files) defines, and sends these requests only while the interface runs. It ranks the mods as [lip-catalog(7), "Popularity"](lip-catalog.md#popularity) defines.
 
-| File | Describes |
-|---|---|
-| `index.json` | Every mod of the catalogue. |
-| `<id>/index.json` | The mod whose member `id` in `index.json` is `<id>`. |
-
-`lip` reads a file of the catalogue with an HTTPS GET of its URL, following redirects, whatever `github_proxy` ([config.toml(5)]) is, and sends these requests only while the interface runs. It keeps each file that it reads in the cache, as the `http-<H>` entry of its URL with its `http-<H>.meta` entry ([lip-userspace(7), "Cache"](lip-userspace.md#cache)), and writes nothing else that it reads from them to a file:
-
-- When the `fetched` of the meta entry is less than 10 minutes ago, `lip` reads the file from the cache, and sends no request.
-- Otherwise it sends the GET, with the header `If-None-Match` with the `etag`, and `If-Modified-Since` with the `last_modified`, that the meta entry records, when the `http-<H>` entry exists. A response of status 304 says that the file is unchanged: `lip` reads the entry, and writes the meta entry again with the time now. A response of status 2xx is the file: `lip` writes the entry and its meta entry.
-- When the request fails, or its response has another status, `lip` reads the `http-<H>` entry when it exists, however old it is.
-
-Within one process, a file read less than 10 minutes ago may be used again without reading the cache. The content of the files is not defined here, except that the member `id` of a mod is a package argument ([lip(1), "Package arguments"](lip.md#package-arguments)) that names the mod, and that a mod in `index.json`, and a version of a mod, may have the member `games`, an object whose member `server`, when it is an array, holds the versions of the game, written `a.b.c`, that the mod or the version runs on as a server, as the catalogue derives them along all of its dependencies on `github.com/LiteLDev/bds`, directly or through other packages. A game version `a.b.c` or `a.b.c-patch.d` is one of them when `a.b.c` is. Where the interface tells which versions of a mod fit the game of a workspace, it tells it by `games` when the version has it, and otherwise by the ranges of the dependencies of the version itself on `github.com/LiteLDev/bds`. The interface does not offer to install a variant `client`, or `client_` followed by one or more characters, of a version that the catalogue reads from a `tooth.json`: "tooth.json" ([lip-compatibility(7)](lip-compatibility.md#toothjson)) reads no such variant for the server.
+Where the interface tells which versions of a mod fit the selected workspace, it tells it as [lip-catalog(7), "Compatibility of the server"](lip-catalog.md#compatibility-of-the-server) defines. It offers the variants of a mod as [lip-catalog(7), "Offered variants"](lip-catalog.md#offered-variants) defines for `lip`, so it does not offer a variant `client`, or `client_` followed by one or more characters, of a version that the catalogue reads from a `tooth.json`: "tooth.json" ([lip-compatibility(7)](lip-compatibility.md#toothjson)) reads no such variant for the server.
 
 A file of the catalogue that cannot be read is not a failure of a command.
 
@@ -187,7 +176,7 @@ A project that it lists is one of the classes whose `slug` in the first response
 
 ## SEE ALSO
 
-[lip(1)], [lip-config(1)](lip-config.md), [lip-daemon(1)], [lip-run(1)], [lip-setup(1)](lip-setup.md), [config.toml(5)], [lip.toml(5)], [lip-workspace(7)](lip-workspace.md), [lip-userspace(7)], [lip-uri(7)](lip-uri.md)
+[lip(1)], [lip-config(1)](lip-config.md), [lip-daemon(1)], [lip-run(1)], [lip-setup(1)](lip-setup.md), [config.toml(5)], [lip.toml(5)], [lip-catalog(7)], [lip-workspace(7)](lip-workspace.md), [lip-userspace(7)], [lip-uri(7)](lip-uri.md)
 
 [lip(1)]: lip.md
 [lip-daemon(1)]: lip-daemon.md
@@ -195,6 +184,7 @@ A project that it lists is one of the classes whose `slug` in the first response
 [lip-userspace(7)]: lip-userspace.md
 [lip.toml(5)]: lip.toml.md
 [config.toml(5)]: config.toml.md
+[lip-catalog(7)]: lip-catalog.md
 [JSON]: https://www.rfc-editor.org/info/rfc8259
 [JSON Schema]: https://json-schema.org/specification
 [Taplo]: https://taplo.tamasfe.dev/

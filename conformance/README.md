@@ -1,0 +1,192 @@
+# lip Conformance Fixtures
+
+Language-agnostic golden fixtures for the lip protocol (`protocol/`). Every implementation of a
+behavior that `protocol/` describes must pass the fixtures of that behavior: the C# SDK and the
+`lip` CLI (`sdk/csharp/`, `cli/`), the Go SDK (`sdk/go/`) and the Java SDK (`sdk/java/`). A fixture that
+disagrees with `protocol/` is wrong; fix the fixture, never the protocol to match it.
+
+## Layout
+
+```
+conformance/
+├── catalog/
+│   ├── heat.json                 # Popularity: k, percentile and heat (lip-catalog.md, "Popularity")
+│   ├── heat-edge.json            # Popularity: reading stars, downloads and ids (lip-catalog.md, "Members", "Popularity")
+│   ├── offered.json              # Offered variants, for lip and for a launcher (lip-catalog.md, "Offered variants")
+│   ├── installvariant.json       # The variant a launcher asks for (lip-catalog.md, "Legacy client variants")
+│   ├── loaderlist.json           # The loader list (lip-catalog.md, "Compatibility of the client")
+│   ├── compat.json               # Compatibility of the server (lip-catalog.md, "Compatibility of the server")
+│   ├── clientgame.json           # The game of an instance and the ranges it satisfies (lip-catalog.md, "Compatibility of the client")
+│   └── mods/<id>/index.json      # Real files of the catalogue, as https://levimc.org/api/v5/mods/<id>/index.json serves them
+├── server/
+│   ├── bds-versions.json         # The real builds list (lip-package.md, "The server")
+│   └── packages.json             # The packages of github.com/LiteLDev/bds that it names (lip-package.md, "The server")
+├── mc/
+│   ├── gdk-versions.json         # The real list of versions of the client for win-x64 (lip-catalog.md, "Versions of the client")
+│   ├── android-versions.json     # The real list of versions of the client for Android (lip-catalog.md, "Versions of the client")
+│   └── clientversions.json       # The versions of the client read from them (lip-catalog.md, "Versions of the client")
+├── deeplink/
+│   └── cases.json                # levimc:// links: reading and writing (lip-uri.md)
+├── modorder/
+│   └── cases.json                # mods/.load_order.json: writing, reading, legacy files (lip-modorder.md)
+├── migrate/
+│   └── derive.jsonl.gz           # tooth.json -> package file derivation (lip-compatibility.md, "tooth.json")
+└── parse/
+    ├── templates.jsonl           # Package template rendering golden cases
+    └── tomlparse.jsonl.gz        # TOML parsing golden cases
+```
+
+The files of `catalog/mods/` are, for `<id>`:
+
+- `github.com/LiteLDev/LeviLamina`: the file of LeviLamina, which `index.json` does not list; the
+  loader list, the versions of LeviLamina for a game, `builds`; versions of format 4 and versions
+  read from a `tooth.json`, 0.4.0 and 0.4.1 with client entries and no `builds`.
+- `github.com/amatouhake/Lamium`: versions of format 4 with a variant `"client"` of their own.
+- `github.com/CoralFans-Dev/CoralMap`: versions read from a `tooth.json` whose `"client"` the
+  catalogue folded into `""`; client entries only; `latest` names `""`.
+- `github.com/Unny984/Zoomidy`: `"client_26_10"` and `"client_26_51"` folded into `"26_10"` and
+  `"26_51"`.
+- `github.com/LiteLDev/mimalloc`: `"client"` folded into `""`, its server entry left out;
+  prereleases.
+- `github.com/GroupMountain/FuckNetherHeight`: a variant `"client"` read from a `tooth.json`
+  without client entries, which the catalogue keeps and `latest` names, and which lip does not
+  offer although it has a server entry.
+
+## Sources
+
+The files of `catalog/mods/`, `server/bds-versions.json` and `mc/*-versions.json` are real files
+of version 5 of the API of levimc.org, kept byte for byte as levimc.org served them on
+2026-12-15 at 04:08 UTC (`Last-Modified: Tue, 15 Dec 2026 02:49:23 GMT`; Lamium and `mc/android-versions.json` 02:49:24 GMT).
+Do not edit them; to update them, download them again and recompute every fixture that reads
+them.
+
+| Fixture | URL |
+|---|---|
+| `catalog/mods/<id>/index.json` | `https://levimc.org/api/v5/mods/<id>/index.json` |
+| `server/bds-versions.json` | `https://levimc.org/api/v5/mc/bds/versions/index.json` |
+| `mc/gdk-versions.json` | `https://levimc.org/api/v5/mc/gdk/versions/index.json` |
+| `mc/android-versions.json` | `https://levimc.org/api/v5/mc/android/versions/index.json` |
+
+Every other fixture is written for the behavior it tests; its mods, ids and versions need not
+exist. The expected values of `catalog/offered.json`, `catalog/installvariant.json`,
+`catalog/loaderlist.json`, `server/packages.json` and `mc/clientversions.json`, and the cases of
+`catalog/compat.json` that read real versions, were computed from the real files by the rules of
+`protocol/`.
+
+## Fixture Formats
+
+- **`catalog/heat.json`**: an object with `"mods"`, an array of `{id, stars, downloads?, k,
+  percentile, heat}` in the order of `index.json`. Ranking the mods by their `stars` and
+  `downloads` (a missing `downloads` is no download count) must give each its `k`, `percentile`
+  and `heat` as lip-catalog(7), "Popularity", defines them.
+- **`catalog/heat-edge.json`**: an object with `"cases"`, an array of `{description, mods,
+  ranks}`: `mods` is the `mods` of an `index.json`, its members as the file may have them
+  (fractional, negative, missing or non-number `stars` and `downloads`, which are read as
+  missing, and integers written with a zero fraction or an exponent, such as `3.0` and `1e2`,
+  which are not; missing, empty, non-string, white-space and repeated `id`s), and `ranks` an
+  array of `{id, k, percentile, heat}`, one for each mod that reading leaves in, in their
+  order. Each case is ranked on its own.
+- **`catalog/mods/<id>/index.json`**: a file of the catalogue (lip-catalog(7), "Files"), as
+  levimc.org serves it.
+- **`catalog/offered.json`**: an object with `"mods"`, an array of `{description, file,
+  latestVersion, lipFirst, versions}`: `file` is the path of a file of `catalog/mods/`, relative
+  to `catalog/`; `latestVersion` the `version` of its latest version; `lipFirst` the variant that
+  `lip` offers first (`null` for none); and `versions` an array of `{version, lip, launcher}`,
+  one for each version of the file, in its order: `lip` the variants that the version offers to
+  `lip`, in order, and `launcher` an object mapping the platforms `win-x64` and `android-arm64`
+  of an instance to the variants that the version offers to a launcher on that platform, in
+  order.
+- **`catalog/installvariant.json`**: an object with `"cases"`, an array of `{description, file,
+  version, variant, request, fallback}`: when a launcher installs `variant` of the version
+  `version` of the file `file` (relative to `catalog/`), it asks for the variant `request`;
+  `fallback` is `true` when it asks for `variant` instead if the release has no variant
+  `request`, and `false` when it asks for `request` alone.
+- **`catalog/loaderlist.json`**: an object with `file`, the path of the file of LeviLamina
+  relative to `catalog/`; `games`, an object mapping each game of the loader list, as the file
+  writes it, to its versions of LeviLamina in order; and `lookups`, an array of `{description,
+  game, versions}`: the versions of LeviLamina, in order, that the loader list has for the game
+  of an instance `game`.
+- **`catalog/compat.json`**: an object with `"server"`, an array of `{description, version,
+  variant, game, loader, fits}`: whether `variant` of `version` fits a workspace of the server
+  whose game and loader versions are `game` and `loader` (`null` for none). Some cases hold a
+  real version of a file of `catalog/mods/`.
+- **`catalog/clientgame.json`**: an object with `"cases"`, an array of `{description, game,
+  range, satisfies}`: whether the game of an instance `game` satisfies `range`, the range of a
+  dependency on `github.com/LiteLDev/minecraft`.
+- **`server/bds-versions.json`**: a builds list (lip-package(7), "The server"), as levimc.org
+  serves it.
+- **`server/packages.json`**: an object with `file`, `"server/bds-versions.json"`, and
+  `packages`, an array of `{version, variants}`, one for each package of
+  `github.com/LiteLDev/bds` that the builds list names, from the highest version to the
+  lowest: `variants` maps each of its variants (`""`, `"windows"`, `"linux"`) to the build B of
+  its entry.
+- **`mc/gdk-versions.json`**, **`mc/android-versions.json`**: files of the versions of the
+  client (lip-catalog(7), "Versions of the client"), as levimc.org serves them.
+- **`mc/clientversions.json`**: an object with
+  - `"files"`: `{platform, file, versions}`: the versions of the client of the platform
+    `platform` read from `file`, relative to `conformance/`;
+  - `"cases"`: `{description, platform, document, versions}`: the same for a file whose value
+    is `document`;
+
+  where `versions` is an array of `{version, preview}` in order: each version of the client as
+  the file writes it, and whether it is a preview.
+- **`deeplink/cases.json`**: an object with
+  - `"maxLength"`: `2048`;
+  - `"valid"`: links with what reading each gives: `action`, `modulePath`, `version` (`null`
+    for none), `variant` (`""` for the default), `side` (`null` for none) and
+    `packageArgument`;
+  - `"invalid"`: links that must be rejected, white space at either end included;
+  - `"format"`: `{modulePath, version, variant, side}` with the canonical form `uri` that
+    writing a link of them must give, its parameters in the order `variant`, `version`,
+    `side`, which reading `uri` must give back.
+- **`modorder/cases.json`**: an object with
+  - `"cases"`: `{directories, state, preferred?, order}`: the mod directories of an instance,
+    its state file (`null` for none) and its preferred order (absent for none), with the load
+    order that writing must give;
+  - `"reading"`: `{directories, file, load}`: the mod directories and the text of
+    `mods/.load_order.json` (`null` for none), with the order in which a reader loads them;
+  - `"legacy"`: `{files, preferred}`: the earlier files of LeviLauncher for Android in `mods/`,
+    by name, with the preferred order read from them.
+- **`parse/tomlparse.jsonl.gz`**: gzipped JSON Lines of `{in (base64 TOML), kind ("OK"|"ERR"),
+  out}`.
+- **`parse/templates.jsonl`**: JSON Lines of `{template, model (JSON string), want, err}`.
+- **`migrate/derive.jsonl.gz`**: gzipped JSON Lines of `{name, tooth, results}`: `tooth` is the
+  text of a `tooth.json`, and `results` an array of `{side, platform, tag?, toml?, err?}`: the
+  package file derived from it for the environment (`side`, `platform`), with the version of
+  `tag` when given, written as TOML in `toml`; or, in `err`, `"format"` for a package format
+  error and `"other"` for any other failure.
+
+## Consuming Fixtures
+
+The fixtures are read from this directory: implementations keep no copies of them, in their
+test resources or elsewhere. Each SDK reads every fixture of the behaviors it implements:
+
+| Fixture | C# (`lip`) | Go | Java |
+|---|---|---|---|
+| `catalog/heat.json`, `catalog/heat-edge.json` | yes | yes | yes |
+| `catalog/offered.json` (C#: `lip` and `lipFirst`; Go and Java: `launcher`, and `lip` and `lipFirst` when they offer variants to a server) | yes | yes | yes |
+| `catalog/installvariant.json` (the client: launchers only) | no | yes | yes |
+| `catalog/loaderlist.json` (the client: launchers only) | no | yes | yes |
+| `catalog/mods/**` (through the fixtures above that name them) | yes | yes | yes |
+| `catalog/compat.json` (the server: `lip` only) | yes | no | no |
+| `catalog/clientgame.json` (the client: launchers only) | no | yes | yes |
+| `server/bds-versions.json`, `server/packages.json` (the server: `lip` only) | yes | no | no |
+| `mc/gdk-versions.json`, `mc/android-versions.json`, `mc/clientversions.json` (the client: launchers only) | no | yes | yes |
+| `deeplink/cases.json` | yes | yes | yes |
+| `modorder/cases.json` (the client: launchers only) | no | yes | yes |
+| `migrate/derive.jsonl.gz` | yes | yes | yes |
+| `parse/templates.jsonl`, `parse/tomlparse.jsonl.gz` | yes | yes | yes |
+
+So C# reads every fixture except those of the client (`catalog/installvariant.json`,
+`catalog/loaderlist.json`, `catalog/clientgame.json`, `mc/`, `modorder/cases.json`), and Go and
+Java read every fixture except those of the server (`catalog/compat.json`, `server/`). A new
+fixture is added to this table.
+
+- **C# (`tests/Lip.Core.Tests/`)**: `Lip.Core.Tests.csproj` links each fixture from
+  `..\..\conformance\...` into the test output directory under `conformance/`, and the tests
+  read them from `AppContext.BaseDirectory`.
+- **Go (`sdk/go`)**: a test reads a fixture by its path relative to the directory of its
+  package, `../../../conformance/...` for a package directly in `sdk/go/`, such as
+  `sdk/go/deeplink`.
+- **Java (`sdk/java`)**: `build.gradle` sets the system property `lip.conformance` of the test
+  task to the absolute path of `../../conformance`, and the tests read the fixtures below it.

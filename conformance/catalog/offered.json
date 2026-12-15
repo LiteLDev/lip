@@ -1,0 +1,2305 @@
+{
+  "mods": [
+    {
+      "description": "LeviLamina: versions of format 4 and versions read from a tooth.json, each with server and client entries in \"\"",
+      "file": "mods/github.com/LiteLDev/LeviLamina/index.json",
+      "latestVersion": "26.60.14",
+      "lipFirst": "",
+      "versions": [
+        {
+          "version": "26.60.14",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "26.60.13",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "26.60.12",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "26.60.11",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "26.60.10",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "26.60.9",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "26.60.8",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "26.60.7",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "26.60.6",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "26.60.5",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "26.60.4",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "26.60.3",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "26.60.2",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "26.60.1",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "26.60.0",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "26.51.9",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "26.51.8",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "26.51.7",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "26.51.6",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "26.51.5",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "26.51.4",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "26.51.3",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "26.51.2",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "26.51.1",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "26.51.0",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "26.40.6",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "26.40.5",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "26.40.4",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "26.40.3",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "26.40.2",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "26.40.1",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "26.40.0",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "26.32.4",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "26.32.3",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "26.32.2",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "26.32.1",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "26.32.0",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "26.20.7",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "26.20.6",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "26.20.5",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "26.20.4",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "26.20.3",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "26.20.2",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "26.20.1",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "26.20.0",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "26.10.14",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "26.10.13",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "26.10.12",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "26.10.11",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "26.10.10",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "26.10.9",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "26.10.8",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "26.10.7",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "26.10.6",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "26.10.5",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "26.10.4",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "26.10.3",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "26.10.2",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "26.10.1",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "26.10.0",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "1.9.9",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "1.9.8",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "1.9.7",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "1.9.6",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "1.9.5",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "1.9.4",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "1.9.3",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "1.9.2",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "1.9.1",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "1.9.0",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "1.8.0-rc.2",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "1.8.0-rc.1",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "1.7.7",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "1.7.6",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "1.7.5",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "1.7.4",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "1.7.3",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "1.7.1",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "1.7.0",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "1.6.2",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "1.6.1",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "1.6.0",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "1.5.2",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "1.5.1",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "1.5.0",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "1.4.4",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "1.4.3",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "1.4.2",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "1.4.1",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "1.3.4",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "1.3.3",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "1.3.2",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "1.3.1",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "1.3.0",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "1.2.1",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "1.2.0",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "1.2.0-rc.2",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "1.2.0-rc.1",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "1.1.2",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "1.1.1",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "1.1.0",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "1.1.0-rc.1",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "1.0.1",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "1.0.0",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "1.0.0-rc.3",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "1.0.0-rc.2",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "1.0.0-rc.1",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.13.5",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.13.4",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.13.3",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.13.2",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.13.1",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.13.0",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.12.4",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.12.3",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.12.2",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.12.1",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.12.0",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.11.1",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.11.0",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.10.5",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.10.4",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.10.2",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.10.1",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.10.0",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.9.5",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.9.4",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.9.3",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.9.2",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.9.1",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.9.0",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.8.4",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.8.3",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.8.2",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.8.1",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.8.0",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.7.2",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.7.1",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.6.3",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.6.2",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.6.1",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.6.0",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.5.1",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.5.0",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.4.2",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.4.1",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.4.0",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        }
+      ]
+    },
+    {
+      "description": "format 4 versions keep a variant \"client\" of their own; versions read from a tooth.json have \"\" only",
+      "file": "mods/github.com/amatouhake/Lamium/index.json",
+      "latestVersion": "0.11.0",
+      "lipFirst": null,
+      "versions": [
+        {
+          "version": "0.11.0",
+          "lip": [],
+          "launcher": {
+            "win-x64": [
+              "client",
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.10.4",
+          "lip": [],
+          "launcher": {
+            "win-x64": [
+              "client",
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.10.3",
+          "lip": [],
+          "launcher": {
+            "win-x64": [
+              "client",
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.10.2",
+          "lip": [],
+          "launcher": {
+            "win-x64": [
+              "client",
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.10.1",
+          "lip": [],
+          "launcher": {
+            "win-x64": [
+              "client",
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.10.0",
+          "lip": [],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.9.0",
+          "lip": [],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.8.0",
+          "lip": [],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.7.0",
+          "lip": [],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.6.0",
+          "lip": [],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.5.1",
+          "lip": [],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.5.0",
+          "lip": [],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.4.0",
+          "lip": [],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.3.1",
+          "lip": [],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.3.0",
+          "lip": [],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.2.3",
+          "lip": [],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.2.2",
+          "lip": [],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.2.1",
+          "lip": [],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.2.0",
+          "lip": [],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.1.9",
+          "lip": [],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.1.8",
+          "lip": [],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.1.7",
+          "lip": [],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.1.6",
+          "lip": [],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.1.5",
+          "lip": [],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.1.4",
+          "lip": [],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.1.3",
+          "lip": [],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.1.2",
+          "lip": [],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.1.1",
+          "lip": [],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        }
+      ]
+    },
+    {
+      "description": "client entries only: lip offers nothing; latest names \"\" (the catalogue folded \"client\")",
+      "file": "mods/github.com/CoralFans-Dev/CoralMap/index.json",
+      "latestVersion": "26.51.1",
+      "lipFirst": null,
+      "versions": [
+        {
+          "version": "26.51.1",
+          "lip": [],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "26.51.0",
+          "lip": [],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        }
+      ]
+    },
+    {
+      "description": "client_26_10 and client_26_51 folded into 26_10 and 26_51: a launcher offers \"\" then the others in ordinal order",
+      "file": "mods/github.com/Unny984/Zoomidy/index.json",
+      "latestVersion": "0.5.0",
+      "lipFirst": null,
+      "versions": [
+        {
+          "version": "0.5.0",
+          "lip": [],
+          "launcher": {
+            "win-x64": [
+              "",
+              "26_10",
+              "26_51"
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.3.1",
+          "lip": [],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        }
+      ]
+    },
+    {
+      "description": "\"client\" folded into \"\": its server entry is gone; prereleases are not the latest version",
+      "file": "mods/github.com/LiteLDev/mimalloc/index.json",
+      "latestVersion": "3.6.1",
+      "lipFirst": "",
+      "versions": [
+        {
+          "version": "3.6.1",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "3.6.0",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "3.5.4",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "3.5.4-patch.2",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "3.5.4-patch.1",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        }
+      ]
+    },
+    {
+      "description": "a variant \"client\" read from a tooth.json without client entries stays, and lip does not offer it although it has a server entry; latest names it, so lip offers \"\" first",
+      "file": "mods/github.com/GroupMountain/FuckNetherHeight/index.json",
+      "latestVersion": "0.20.0",
+      "lipFirst": "",
+      "versions": [
+        {
+          "version": "0.20.0",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.19.0",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.18.4",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.18.3",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.18.2",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.18.1",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.18.0",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.17.1",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.17.0",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.13.5",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.13.4",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.13.3",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.13.2",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.13.1",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.13.0",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.12.0",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.11.0",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.9.1",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.9.0",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.8.0",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.6.0",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        },
+        {
+          "version": "0.5.0",
+          "lip": [
+            ""
+          ],
+          "launcher": {
+            "win-x64": [
+              ""
+            ],
+            "android-arm64": []
+          }
+        }
+      ]
+    }
+  ]
+}

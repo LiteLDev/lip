@@ -18,7 +18,7 @@ public class GithubProxyTests {
   }
 
   [Theory]
-  [InlineData("https://levimc.org/api/v4/mods/index.json")]
+  [InlineData("https://levimc.org/api/v5/mods/index.json")]
   [InlineData("https://notgithub.com/a")]
   [InlineData("https://github.com.example.com/a")]
   [InlineData("https://githubusercontent.com/a")]
@@ -66,6 +66,7 @@ public class GithubProxyTests {
   [Fact]
   public void Rewrite_OtherHost_IsNull() {
     Assert.Null(GithubProxy.Rewrite(
-        Url.Parse("https://proxy.example"), Url.Parse("https://levimc.org/api/v4/mc/versions/")));
+        Url.Parse("https://proxy.example"),
+        Url.Parse("https://levimc.org/api/v5/mc/bds/versions/index.json")));
   }
 }
