@@ -70,7 +70,9 @@ func (s *DirectorySource) Size(key string) (int64, bool) {
 }
 
 func (s *DirectorySource) Open(key string) (io.ReadCloser, error) {
-	if _, ok := s.sizes[key]; !ok {
+	// Every key is a listed file, so it is local; checking it again keeps a
+	// key from naming a path outside the root.
+	if _, ok := s.sizes[key]; !ok || !filepath.IsLocal(key) {
 		return nil, &noFileError{"The directory " + s.root + " has no file '" + key + "'."}
 	}
 	path := filepath.Join(s.root, filepath.FromSlash(key))

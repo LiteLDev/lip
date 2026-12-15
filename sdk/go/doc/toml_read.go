@@ -985,7 +985,7 @@ func parseTOMLInteger(tok string) (tomlInteger, bool, error) {
 		if err != nil {
 			return 0, true, fmt.Errorf("Unable to parse integer `%s`", tok)
 		}
-		return tomlInteger(int64(u)), true, nil
+		return tomlInteger(wrapInt64(u)), true, nil
 	}
 	body := tok
 	if body != "" && (body[0] == '+' || body[0] == '-') {
@@ -1180,4 +1180,13 @@ func tomlConvert(v any, key string) (any, error) {
 	default:
 		panic(fmt.Sprintf("doc: unexpected TOML value %T", v))
 	}
+}
+
+// wrapInt64 is u read as a two's complement signed integer, as C# casts a
+// ulong to a long: values above math.MaxInt64 wrap to negative ones.
+func wrapInt64(u uint64) int64 {
+	if u <= math.MaxInt64 {
+		return int64(u)
+	}
+	return int64(u&math.MaxInt64) + math.MinInt64
 }
