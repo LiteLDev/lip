@@ -31,10 +31,14 @@ public final class PackageFileParser {
 
     public static final int FORMAT = 4;
 
-    public static final String SIDE_SERVER = "server", SIDE_CLIENT = "client";
+    public static final String SIDE_SERVER = "server";
+
+    public static final String SIDE_CLIENT = "client";
 
     /** The virtual dependency that marks the entry of a modpack, and its only value (prot/lip.toml.5.scd, "Keys"). */
-    public static final String MODPACK_KEY = "@modpack", MODPACK_RANGE = "*";
+    public static final String MODPACK_KEY = "@modpack";
+
+    public static final String MODPACK_RANGE = "*";
 
     /** Why an entry, or the state file, is invalid when it uses the keys of lip before v0.40 (as lip words it). */
     public static final String OLD_KEYS_REASON = "uses the keys \"platform\" and \"runtime\" of lip before v0.40;"

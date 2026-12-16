@@ -18,12 +18,11 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * compatibility 2: reads a {@code tooth.json} of format 1, 2 or 3 (lip v0.x) as the package file it
- * stands for in an environment. Formats 1 and 2 are first upgraded to format 3 as lip v0.37.0 does;
- * a format 3 file has its templates rendered with its own top-level members. Values are written as
- * lip v0.37.0 writes them back: dependency ranges as Semver.NET writes them ("^0.22.3" is "~0.22.3"),
- * globs as DotNet.Glob writes them ("[" is "[[]"). Failures are {@link IllegalArgumentException}: the
- * archive is then not a package.
+ * Reads a {@code tooth.json} of format 1, 2 or 3 (lip v0.x) as the package file it stands for in an environment
+ * (prot/lip-compatibility.7.scd, "tooth.json"). Formats 1 and 2 are first upgraded to format 3 as lip v0.37.0 does; a
+ * format 3 file has its templates rendered with its own top-level members. Values are written as lip v0.37.0 writes
+ * them back: dependency ranges as Semver.NET writes them ("^0.22.3" is "~0.22.3"), globs as DotNet.Glob writes them
+ * ("[" is "[[]"). Failures are {@link IllegalArgumentException}: the archive is then not a package.
  */
 public final class ToothCompat {
     /** The name of the file. */
@@ -50,15 +49,7 @@ public final class ToothCompat {
         out.addProperty("id", Json.string(t, "tooth", true));
         out.addProperty("version", version);
         JsonObject info = obj(t, "info");
-        if (info != null) {
-            JsonObject i = new JsonObject();
-            copy(info, i, "name");
-            copy(info, i, "description");
-            if (info.has("tags") && !info.get("tags").isJsonNull()) i.add("tags", stringArray(list(info, "tags")));
-            String avatar = opt(info, "avatar_url");
-            if (avatar != null && avatar.startsWith("https://")) i.addProperty("logo", avatar);
-            out.add("info", i);
-        }
+        if (info != null) out.add("info", info(info));
         JsonObject variants = new JsonObject();
         List<JsonObject> all = objects(t, "variants");
         for (String label : labels(all)) {
@@ -69,7 +60,7 @@ public final class ToothCompat {
                 String p = str(v, "platform");
                 if (str(v, "label").equals(label) && (p.isEmpty() || platformMatches(p, platform))) selected.add(v);
             }
-            JsonObject entry = selected.isEmpty() ? null : entry(selected, side, platform);
+            JsonObject entry = selected.isEmpty() ? null : entry(selected, side, platform, null, "");
             if (entry != null) {
                 JsonArray entries = new JsonArray();
                 entries.add(entry);
@@ -78,6 +69,20 @@ public final class ToothCompat {
         }
         out.add("variants", variants);
         return out;
+    }
+
+    /**
+     * The info of a package file for the info of format 3: its members as they are, with "avatar_url" as "logo" when
+     * it starts with "https://" and dropped otherwise.
+     */
+    static JsonObject info(JsonObject info) {
+        JsonObject i = new JsonObject();
+        copy(info, i, "name");
+        copy(info, i, "description");
+        if (info.has("tags") && !info.get("tags").isJsonNull()) i.add("tags", stringArray(list(info, "tags")));
+        String avatar = opt(info, "avatar_url");
+        if (avatar != null && avatar.startsWith("https://")) i.addProperty("logo", avatar);
+        return i;
     }
 
     /** Whether a label of a tooth.json holds the build for the client: "client", or "client_" and more. */
@@ -91,8 +96,35 @@ public final class ToothCompat {
         return labels;
     }
 
-    /** Merges the selected format 3 variants of one label into one entry (null: no variant). */
-    private static JsonObject entry(List<JsonObject> selected, String side, String platform) {
+    /**
+     * Variants of a label that cannot be merged: two of them declare the same dependency, or ({@link #script}) set
+     * the same kind of script. lip v0.37.0 failed on them too.
+     */
+    static final class MergeConflict extends IllegalArgumentException {
+        private static final long serialVersionUID = 1L;
+
+        final boolean script;
+
+        MergeConflict(String message, boolean script) {
+            super(message);
+            this.script = script;
+        }
+
+        /** Why the variants could not be merged, in words for the user. */
+        String reason() {
+            return script ? "more than one of them sets the same kind of script"
+                    + " (pre_install, install, post_install, pre_uninstall, uninstall or post_uninstall)"
+                    : "more than one of them declares the same dependency";
+        }
+    }
+
+    /**
+     * Merges the selected format 3 variants of one label into one entry (null: no variant, as an asset has the type
+     * tar, tgz or uncompressed). Placements and globs that are not valid in a package file are left out; notes, when
+     * given, tell about them and about a dropped variant, each prefixed by field.
+     */
+    static JsonObject entry(List<JsonObject> selected, String side, String platform, List<String> notes,
+                            String field) {
         JsonObject e = new JsonObject();
         e.addProperty("side", side);
         e.addProperty("platform", platform);
@@ -103,12 +135,21 @@ public final class ToothCompat {
             noNull(v, "dependencies", "assets", "preserve_files", "remove_files", "scripts");
             JsonObject d = Json.object(v, "dependencies");
             for (String k : d == null ? new LinkedHashSet<String>() : d.keySet()) {
-                if (deps.has(k)) throw new IllegalArgumentException("variants labeled the same both depend on " + k);
+                if (deps.has(k)) throw new MergeConflict("variants labeled the same both depend on " + k, false);
                 deps.addProperty(k, SemVer.Range.parse(Json.string(d, k, true)).toString());
             }
-            for (JsonObject a : objects(v, "assets")) {
+            List<JsonObject> assetList = objects(v, "assets");
+            for (int i = 0; i < assetList.size(); i++) {
+                JsonObject a = assetList.get(i);
                 String type = Json.string(a, "type", true);
-                if (!type.equals("self") && !type.equals("zip")) return null; // tar, tgz, uncompressed
+                if (!type.equals("self") && !type.equals("zip")) { // tar, tgz, uncompressed
+                    if (notes != null) {
+                        notes.add(field + ".assets[" + i + "]: " + PackageFileParser.FILE_NAME + " has no asset type \""
+                                + type + "\", so the variant has no entry here. Publish its files as a ZIP archive and"
+                                + " use an asset of type \"zip\".");
+                    }
+                    return null;
+                }
                 noNull(a, type.equals("zip") ? "urls" : "type", "placements");
                 JsonObject asset = new JsonObject();
                 asset.addProperty("type", type);
@@ -116,7 +157,14 @@ public final class ToothCompat {
                 JsonArray place = new JsonArray();
                 for (JsonObject p : objects(a, "placements")) {
                     String[] sd = placement(Json.string(p, "type", true), str(p, "src"), str(p, "dest"));
-                    if (PackageFileParser.checkPlace(sd[0], sd[1]) != null) continue;
+                    if (PackageFileParser.checkPlace(sd[0], sd[1]) != null) {
+                        if (notes != null) {
+                            notes.add(field + ".assets[" + i + "]: the placement '" + str(p, "src") + "' -> '"
+                                    + str(p, "dest") + "' becomes '" + sd[0] + "' -> '" + sd[1] + "', which is not valid"
+                                    + " in " + PackageFileParser.FILE_NAME + "; it was left out.");
+                        }
+                        continue;
+                    }
                     JsonObject o = new JsonObject();
                     o.addProperty("src", sd[0]);
                     o.addProperty("dest", sd[1]);
@@ -127,19 +175,19 @@ public final class ToothCompat {
             }
             for (String p : globs(v, "preserve_files")) {
                 p = p.replace('\\', '/');
-                addGlob(preserve, p.contains("/") ? p : "**/" + p);
+                addGlob(preserve, p.contains("/") ? p : "**/" + p, notes, field + ".preserve_files");
             }
             for (String p : globs(v, "remove_files")) {
                 p = p.replace('\\', '/');
-                addGlob(purge, p);
-                if (!p.endsWith("/")) addGlob(purge, p + "/");
+                addGlob(purge, p, notes, field + ".remove_files");
+                if (!p.endsWith("/")) addGlob(purge, p + "/", notes, field + ".remove_files");
             }
             JsonObject s = Json.object(v, "scripts");
             if (s != null) noNull(s, SCRIPTS);
             for (String key : SCRIPTS) {
                 List<String> cmds = s == null ? new ArrayList<String>() : list(s, key);
                 if (cmds.isEmpty()) continue;
-                if (scripts.containsKey(key)) throw new IllegalArgumentException("variants labeled the same both have " + key + " scripts");
+                if (scripts.containsKey(key)) throw new MergeConflict("variants labeled the same both have " + key + " scripts", true);
                 scripts.put(key, cmds);
             }
         }
@@ -162,8 +210,13 @@ public final class ToothCompat {
         if (!all.isEmpty()) hooks.add(key, stringArray(all));
     }
 
-    private static void addGlob(JsonArray globs, String g) {
-        if (Glob.isValid(g)) globs.add(g);
+    private static void addGlob(JsonArray globs, String g, List<String> notes, String field) {
+        if (Glob.isValid(g)) {
+            globs.add(g);
+        } else if (notes != null) {
+            notes.add(field + ": the pattern '" + g + "' is not a valid glob of " + PackageFileParser.FILE_NAME
+                    + "; it was left out.");
+        }
     }
 
     /** compatibility 2: a placement as (src, dest) of a package file. */
@@ -180,7 +233,7 @@ public final class ToothCompat {
     }
 
     /** '\' to '/', empty and "." segments removed. */
-    private static String normalize(String path) {
+    static String normalize(String path) {
         StringBuilder b = new StringBuilder();
         for (String s : path.replace('\\', '/').split("/")) {
             if (s.isEmpty() || s.equals(".")) continue;
@@ -293,11 +346,16 @@ public final class ToothCompat {
         return out.toString();
     }
 
-    /** Reads a tooth.json object as a validated format 3 one (templates rendered). */
-    private static JsonObject format3(JsonObject t) {
-        JsonElement fv = t.get("format_version"); // written as 1, 2 or 3 exactly (lip v0.37.0 rejects 3.0)
-        int format = fv != null && fv.isJsonPrimitive() && fv.getAsJsonPrimitive().isNumber()
+    /** The format_version of a tooth.json object, written as 1, 2 or 3 exactly (lip v0.37.0 rejects 3.0); -1 otherwise. */
+    static int formatVersion(JsonObject t) {
+        JsonElement fv = t.get("format_version");
+        return fv != null && fv.isJsonPrimitive() && fv.getAsJsonPrimitive().isNumber()
                 && fv.getAsString().matches("[123]") ? fv.getAsInt() : -1;
+    }
+
+    /** Reads a tooth.json object as a validated format 3 one (templates rendered). */
+    static JsonObject format3(JsonObject t) {
+        int format = formatVersion(t);
         if (format == 1) t = v2ToV3(v1ToV2(t));
         else if (format == 2) t = v2ToV3(t);
         else if (format == 3) t = PackageTemplates.render(t, t).getAsJsonObject();
@@ -781,22 +839,22 @@ public final class ToothCompat {
     }
 
     /** An object member, null when absent or null. */
-    private static JsonObject obj(JsonObject o, String key) {
+    static JsonObject obj(JsonObject o, String key) {
         return o.has(key) && !o.get(key).isJsonNull() ? Json.object(o, key) : null;
     }
 
     /** A string member, null when absent or null. */
-    private static String opt(JsonObject o, String key) {
+    static String opt(JsonObject o, String key) {
         return o.has(key) && !o.get(key).isJsonNull() && o.get(key).isJsonPrimitive() ? Json.string(o, key, false) : null;
     }
 
     /** A string member, "" when absent or null. */
-    private static String str(JsonObject o, String key) {
+    static String str(JsonObject o, String key) {
         return o.has(key) && !o.get(key).isJsonNull() ? Json.string(o, key, true) : "";
     }
 
     /** An array of strings, empty when absent or null. */
-    private static List<String> list(JsonObject o, String key) {
+    static List<String> list(JsonObject o, String key) {
         List<String> l = new ArrayList<>();
         if (!o.has(key) || o.get(key).isJsonNull()) return l;
         for (JsonElement e : Json.array(o, key)) {
@@ -807,7 +865,7 @@ public final class ToothCompat {
     }
 
     /** An array of objects, empty when absent or null. */
-    private static List<JsonObject> objects(JsonObject o, String key) {
+    static List<JsonObject> objects(JsonObject o, String key) {
         List<JsonObject> out = new ArrayList<>();
         if (!o.has(key) || o.get(key).isJsonNull()) return out;
         for (JsonElement e : Json.array(o, key)) {
