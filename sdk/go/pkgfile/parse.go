@@ -232,7 +232,13 @@ func parseEntryAt(element any, path string) (pkgmodel.Entry, error) {
 	if err != nil {
 		return e, err
 	}
-	e.Deps, e.Modpack, e.Game = deps.deps, deps.modpack, deps.game
+	e.Deps, e.Modpack, e.Game, e.GameVariant = deps.deps, deps.modpack, deps.game, deps.gameVariant
+	// A build of the game is one for the server: the client takes only the
+	// game without a variant.
+	if e.Side == pkgmodel.SideClient && e.GameVariant != "" {
+		return e, invalid(path+".deps", fmt.Sprintf("the game dependency of a client entry has the"+
+			" variant '%s', which only a server entry may give", e.GameVariant), nil)
+	}
 	// Only the entry of a modpack may have several mods
 	// (lip.toml(5), "Keys").
 	if mcmods > 1 && !e.Modpack {
@@ -325,6 +331,10 @@ type dependencies struct {
 	deps    []pkgmodel.Dep
 	modpack bool
 	game    string
+	// gameVariant is the variant of the game dependency ("", "windows"
+	// or "linux"), and gameSeen whether there is one.
+	gameVariant string
+	gameSeen    bool
 }
 
 func readDependencies(element any, path string) (dependencies, error) {
@@ -344,7 +354,9 @@ func readDependencies(element any, path string) (dependencies, error) {
 			if problem := pkgmodel.VirtualDependencyProblem(name, text); problem != "" {
 				return dependencies{}, invalid(memberPath, problem, nil)
 			}
-			deps.modpack = true
+			if name == pkgmodel.ModpackKey {
+				deps.modpack = true
+			}
 			continue
 		}
 		// A name without a path prefix is github.com/LiteLDev/<name>.
@@ -365,12 +377,17 @@ func readDependencies(element any, path string) (dependencies, error) {
 		if _, err := semver.ParseVersionRange(text); err != nil {
 			return dependencies{}, invalid(memberPath, fmt.Sprintf("'%s' is not a version range", text), err)
 		}
-		if pkgmodel.IsGameDependency(name) {
-			if deps.game != "" {
+		if variant, game, valid := pkgmodel.GameDependency(name); game {
+			if !valid {
+				return dependencies{}, invalid(memberPath,
+					fmt.Sprintf("'%s' names the game with the variant '%s', which is not \"\","+
+						" \"windows\" or \"linux\"", name, variant), nil)
+			}
+			if deps.game != "" || deps.gameSeen {
 				return dependencies{}, invalid(memberPath,
 					fmt.Sprintf("'%s' is the game dependency, which appears more than once", name), nil)
 			}
-			deps.game = text
+			deps.game, deps.gameVariant, deps.gameSeen = text, variant, true
 			continue
 		}
 		for _, d := range deps.deps {

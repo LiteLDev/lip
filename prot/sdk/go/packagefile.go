@@ -18,8 +18,9 @@
 //
 // The documents it reads and writes as written are values of package doc
 // (*doc.Object and friends). Writers write the game dependency as
-// "github.com/LiteLDev/minecraft"; readers also accept the legacy
-// "github.com/LiteLDev/bds".
+// "github.com/LiteLDev/minecraft[#<build>]"; readers also accept the legacy
+// alias "github.com/LiteLDev/bds[#<build>]", a build being "", "windows" or
+// "linux".
 package packagefile // import "github.com/LiteLDev/lip/sdk/go/packagefile"
 
 import (
@@ -150,16 +151,22 @@ type Entry struct {
 	Side string
 	// Platform is a .NET runtime identifier.
 	Platform string
-	// Deps are the "deps", in document order, without the virtual
-	// dependencies and the game dependency.
+	// Deps are the "deps", in document order, without the fake
+	// dependencies (keys starting with "@") and the game dependency.
+	// "@library" = "*" is a marker only; a fake dependency other than
+	// "@modpack" and "@library" is ignored, whatever its value.
 	Deps []Dep
-	// Modpack is whether "deps" has the virtual dependency "@modpack".
+	// Modpack is whether "deps" has the fake dependency "@modpack".
 	Modpack bool
 	// Game is the version range of the game dependency of the entry (the key
-	// github.com/LiteLDev/minecraft, or the legacy github.com/LiteLDev/bds,
-	// in "deps"), or "" when it has none.
-	Game   string
-	Assets []Asset
+	// github.com/LiteLDev/minecraft[#<build>], or the legacy alias
+	// github.com/LiteLDev/bds[#<build>], in "deps"), or "" when it has none.
+	Game string
+	// GameVariant is the variant of the game dependency: the build of the
+	// game for the server, "", "windows" or "linux". Another variant, or a
+	// variant in a client entry, makes the package file invalid.
+	GameVariant string
+	Assets      []Asset
 	// Preserve and Purge are the "preserve" and "purge" globs.
 	Preserve []string
 	Purge    []string
@@ -307,8 +314,11 @@ func Migrate(directory string, ask Asker) ([]string, error) { panic("stub") }
 // MigrateTooth is the package file migrated from the text of a tooth.json of
 // format 1, 2 or 3 (prot/lip-compatibility.7.scd, "lip pkg migrate"),
 // written as TOML, with the notes on everything dropped or converted with
-// another meaning. Missing values are asked for through ask. The game
-// dependency is written as github.com/LiteLDev/minecraft.
+// another meaning. Missing values are asked for through ask. A game
+// dependency github.com/LiteLDev/bds[#<build>] is written as
+// github.com/LiteLDev/minecraft[#<build>] ("bds#linux" becomes
+// "minecraft#linux"; a client entry drops the build), unless the entry names
+// minecraft already.
 func MigrateTooth(tooth []byte, ask Asker) (text []byte, notes []string, err error) {
 	panic("stub")
 }
@@ -517,19 +527,16 @@ const (
 	// side and platform.
 	ProblemDuplicateEnvironment
 	// ProblemNotDependencyKey: the key of a dependency is not "<package id>"
-	// or "<package id>#<variant>", or names the game with a variant it cannot
-	// have (github.com/LiteLDev/minecraft with any variant;
-	// github.com/LiteLDev/bds with a variant other than "windows" and
-	// "linux"); Detail says why when it can.
+	// or "<package id>#<variant>", or names the game
+	// (github.com/LiteLDev/minecraft or github.com/LiteLDev/bds) with a
+	// variant other than "windows" and "linux"; Detail says why when it can.
 	ProblemNotDependencyKey
 	// ProblemDuplicateDependency: another dependency of the entry names the
 	// same package; github.com/LiteLDev/minecraft and github.com/LiteLDev/bds
 	// name the same game.
 	ProblemDuplicateDependency
-	// ProblemNotVirtualDependency: the key starts with "@" but is not
-	// "@modpack", the only virtual dependency.
-	ProblemNotVirtualDependency
-	// ProblemNotModpackRange: the value of "@modpack" is not "*".
+	// ProblemNotModpackRange: the value of a defined fake dependency,
+	// "@modpack" or "@library", is not "*".
 	ProblemNotModpackRange
 	// ProblemNotRange: the range is not a range; Detail is the reason.
 	ProblemNotRange
@@ -597,13 +604,15 @@ func CheckSide(side string) *DraftProblem { panic("stub") }
 func CheckPlatform(entry *EntryDraft, variant []*EntryDraft) *DraftProblem { panic("stub") }
 
 // CheckDependencyKey checks the key of a dependency, among the dependencies
-// of its entry.
+// of its entry. A fake dependency (a key starting with "@") other than
+// "@modpack" and "@library" is ignored, so has no problem but a duplicate.
 func CheckDependencyKey(dependency *DependencyDraft, entry []*DependencyDraft) *DraftProblem {
 	panic("stub")
 }
 
-// CheckDependencyRange checks the range of a dependency: "*" for the virtual
-// dependency "@modpack", otherwise a range.
+// CheckDependencyRange checks the range of a dependency: "*" for a defined
+// fake dependency ("@modpack" or "@library"), anything for another fake
+// dependency, which is ignored, otherwise a range.
 func CheckDependencyRange(dependency *DependencyDraft) *DraftProblem { panic("stub") }
 
 // CheckRange checks a version range.

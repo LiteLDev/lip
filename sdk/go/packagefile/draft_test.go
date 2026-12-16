@@ -380,19 +380,25 @@ func TestChecks(t *testing.T) {
 	check("@modpack", CheckDependencyKey(modpack, []*DependencyDraft{modpack}), "<nil>")
 	check("@modpack range", CheckDependencyRange(modpack), "<nil>")
 	check("@modpack ^1", CheckDependencyRange(&DependencyDraft{Package: "@modpack", Range: "^1"}), "NotModpackRange")
-	check("@foo", CheckDependencyKey(&DependencyDraft{Package: "@foo", Range: "*"}, nil), "NotVirtualDependency")
+	check("@foo", CheckDependencyKey(&DependencyDraft{Package: "@foo", Range: "*"}, nil), "<nil>")
+	check("@foo range", CheckDependencyRange(&DependencyDraft{Package: "@foo", Range: "anything"}), "<nil>")
+	library := &DependencyDraft{Package: "@library", Range: "*"}
+	check("@library", CheckDependencyKey(library, []*DependencyDraft{library}), "<nil>")
+	check("@library range", CheckDependencyRange(library), "<nil>")
+	check("@library 1", CheckDependencyRange(&DependencyDraft{Package: "@library", Range: "1"}), "NotModpackRange")
 	check("two @modpack", CheckDependencyKey(modpack, []*DependencyDraft{modpack, {Package: "@modpack"}}), "DuplicateDependency")
 }
 
 // prot/lip-package.7.scd, "Dependency kinds": the game is
-// github.com/LiteLDev/minecraft, without a variant, or the alias
-// github.com/LiteLDev/bds with a build hint "", "windows" or "linux".
+// github.com/LiteLDev/minecraft, or its legacy alias github.com/LiteLDev/bds,
+// with a build "", "windows" or "linux".
 func TestChecksGameDependencies(t *testing.T) {
 	for key, want := range map[string]string{
 		"minecraft":                            "<nil>",
 		"github.com/LiteLDev/minecraft":        "<nil>",
 		"github.com/LiteLDev/minecraft#client": "NotDependencyKey",
-		"minecraft#windows":                    "NotDependencyKey",
+		"minecraft#windows":                    "<nil>",
+		"github.com/LiteLDev/minecraft#linux":  "<nil>",
 		"bds":                                  "<nil>",
 		"bds#windows":                          "<nil>",
 		"github.com/LiteLDev/bds#linux":        "<nil>",

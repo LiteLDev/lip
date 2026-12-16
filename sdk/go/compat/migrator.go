@@ -569,8 +569,10 @@ func raiseToPackageFile(text string) (string, bool) {
 }
 
 // writeGameAsMinecraft writes each dependency on the game named
-// github.com/LiteLDev/bds, without a build hint, as one on
-// github.com/LiteLDev/minecraft, keeping its place among the dependencies.
+// github.com/LiteLDev/bds[#v], v a build of the game ("", "windows" or
+// "linux"), as one on github.com/LiteLDev/minecraft[#v], keeping its place
+// among the dependencies; a client entry drops v, as the client game has no
+// builds. An entry that already names minecraft is left as it is.
 func writeGameAsMinecraft(variants *doc.Object, notes []string) []string {
 	for _, label := range variants.Keys() {
 		for _, e := range objectEntries(variants, label) {
@@ -580,34 +582,42 @@ func writeGameAsMinecraft(variants *doc.Object, notes []string) []string {
 				continue
 			}
 			deps := dv.(*doc.Object)
-			var bds string
-			for _, k := range deps.Keys() {
-				if equalFoldASCII(pkgmodel.ExpandBare(k), pkgmodel.BDSID) {
-					bds = k
-				}
-			}
-			if bds == "" || slices.ContainsFunc(deps.Keys(), func(k string) bool {
-				return equalFoldASCII(pkgmodel.ExpandBare(k), pkgmodel.MinecraftID)
+			if slices.ContainsFunc(deps.Keys(), func(k string) bool {
+				path, _ := splitKey(pkgmodel.ExpandBare(k))
+				return equalFoldASCII(path, pkgmodel.MinecraftID)
 			}) {
 				continue
 			}
+			side, _ := stringMember(entry, "side")
 			renamed := doc.NewObject()
+			var from, to []string
 			for _, k := range deps.Keys() {
 				v, _ := deps.Get(k)
-				if k == bds {
+				path, variant := splitKey(pkgmodel.ExpandBare(k))
+				if equalFoldASCII(path, pkgmodel.BDSID) && pkgmodel.IsGameBuild(variant) {
+					from = append(from, k)
 					k = pkgmodel.MinecraftID
+					// A build is one of the server: the client game has none.
+					if variant != "" && side != pkgmodel.SideClient {
+						k += "#" + variant
+					}
+					to = append(to, k)
 				}
 				renamed.Set(k, v)
+			}
+			if len(from) == 0 {
+				continue
 			}
 			entry.Set("deps", renamed)
 			name := label
 			if name == "" {
 				name = `""`
 			}
-			side, _ := stringMember(entry, "side")
 			platform, _ := stringMember(entry, "platform")
-			notes = append(notes, fmt.Sprintf("variants.%s (%s, %s).deps[\"%s\"]: became \"%s\", the"+
-				" name of the game in lip.toml.", name, side, platform, bds, pkgmodel.MinecraftID))
+			for i := range from {
+				notes = append(notes, fmt.Sprintf("variants.%s (%s, %s).deps[\"%s\"]: became \"%s\", the"+
+					" name of the game in lip.toml.", name, side, platform, from[i], to[i]))
+			}
 		}
 	}
 	return notes

@@ -55,10 +55,8 @@ const (
 	// ProblemDuplicateDependency: another dependency of the entry names the
 	// same package.
 	ProblemDuplicateDependency
-	// ProblemNotVirtualDependency: the key starts with "@" but is not
-	// "@modpack", the only fake dependency.
-	ProblemNotVirtualDependency
-	// ProblemNotModpackRange: the value of "@modpack" is not "*".
+	// ProblemNotModpackRange: the value of a defined fake dependency,
+	// "@modpack" or "@library", is not "*".
 	ProblemNotModpackRange
 	// ProblemNotRange: the range is not a range; Detail is the reason.
 	ProblemNotRange
@@ -92,7 +90,7 @@ const (
 var problemNames = []string{
 	"Required", "NotModulePath", "NotVersion", "LeadingV", "NotHttps", "NotVariant",
 	"DuplicateVariant", "NotSide", "NotPlatform", "OldPlatform", "DuplicateEnvironment",
-	"NotDependencyKey", "DuplicateDependency", "NotVirtualDependency", "NotModpackRange",
+	"NotDependencyKey", "DuplicateDependency", "NotModpackRange",
 	"NotRange", "NotAssetType", "UrlsRequired", "NotHttpsUrl", "PlaceNotAllowed", "SecondMcmod",
 	"NotPath", "NotGlob", "DestMustBeDirectory", "DestMustBeFile", "NoEntries", "NoVariants",
 }
@@ -238,10 +236,6 @@ func gameKey(key string) string {
 	return strings.ToLower(full)
 }
 
-// buildHints are the variants that github.com/LiteLDev/bds may have
-// (prot/lip-package.7.scd, "Dependency kinds").
-var buildHints = []string{"", "windows", "linux"}
-
 // CheckDependencyKey checks the key of a dependency, among the
 // dependencies of its entry.
 func CheckDependencyKey(dependency *DependencyDraft, entry []*DependencyDraft) *DraftProblem {
@@ -249,9 +243,7 @@ func CheckDependencyKey(dependency *DependencyDraft, entry []*DependencyDraft) *
 		return problem(ProblemRequired, "")
 	}
 	if pkgmodel.IsVirtualDependency(dependency.Package) {
-		if dependency.Package != pkgmodel.ModpackKey {
-			return problem(ProblemNotVirtualDependency, "")
-		}
+		// A fake dependency other than "@modpack" and "@library" is ignored.
 		n := 0
 		for _, other := range entry {
 			if other.Package == dependency.Package {
@@ -270,14 +262,9 @@ func CheckDependencyKey(dependency *DependencyDraft, entry []*DependencyDraft) *
 	if !ok || r.Kind != ref.KindSpec || r.GitRef != nil {
 		return problem(ProblemNotDependencyKey, reason)
 	}
-	path, variant, hasVariant := strings.Cut(key, "#")
-	if equalFoldASCII(path, pkgmodel.MinecraftID) && hasVariant {
+	if variant, game, valid := pkgmodel.GameDependency(key); game && !valid {
 		return problem(ProblemNotDependencyKey,
-			fmt.Sprintf("the game %s has no variant", pkgmodel.MinecraftID))
-	}
-	if equalFoldASCII(path, pkgmodel.BDSID) && !slices.Contains(buildHints, variant) {
-		return problem(ProblemNotDependencyKey,
-			fmt.Sprintf("%s has no variant '%s': its build hint is \"windows\" or \"linux\"", pkgmodel.BDSID, variant))
+			fmt.Sprintf("the game has no variant '%s': its builds are \"windows\" and \"linux\"", variant))
 	}
 	n := 0
 	for _, other := range entry {
@@ -291,10 +278,15 @@ func CheckDependencyKey(dependency *DependencyDraft, entry []*DependencyDraft) *
 	return nil
 }
 
-// CheckDependencyRange checks the range of a dependency: "*" for the fake
-// dependency "@modpack", otherwise a range.
+// CheckDependencyRange checks the range of a dependency: "*" for a defined
+// fake dependency ("@modpack" or "@library"), anything for another fake
+// dependency, which is ignored, otherwise a range.
 func CheckDependencyRange(dependency *DependencyDraft) *DraftProblem {
-	if dependency.Package == pkgmodel.ModpackKey {
+	if pkgmodel.IsVirtualDependency(dependency.Package) &&
+		!pkgmodel.IsDefinedVirtualDependency(dependency.Package) {
+		return nil
+	}
+	if pkgmodel.IsDefinedVirtualDependency(dependency.Package) {
 		if dependency.Range == pkgmodel.ModpackRange {
 			return nil
 		}

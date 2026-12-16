@@ -555,3 +555,58 @@ func toAny(v any) any {
 	out, _ := doc.ParseJSON(b, "")
 	return out
 }
+
+// A build hint of bds is kept on minecraft: bds#linux becomes minecraft#linux.
+func TestMigrateWritesTheGameBuildOnMinecraft(t *testing.T) {
+	d, notes, _ := migrateText(t, `{"format_version": 3, "format_uuid": "`+uuid3+`",
+	  "tooth": "example.com/mod", "version": "1.0.0",
+	  "variants": [ { "platform": "linux-x64",
+	    "dependencies": { "github.com/LiteLDev/bds#linux": "1.21.130" } } ]}`)
+	raw := d.Raw.(*doc.Object)
+	v, _ := raw.Get("variants")
+	entries, _ := v.(*doc.Object).Get("")
+	deps, _ := entries.([]any)[0].(*doc.Object).Get("deps")
+	if got := strings.Join(deps.(*doc.Object).Keys(), ","); got != "github.com/LiteLDev/minecraft#linux" {
+		t.Errorf("deps %s", got)
+	}
+	if len(notes) == 0 || !strings.Contains(notes[0], `became "github.com/LiteLDev/minecraft#linux"`) {
+		t.Errorf("notes %q", notes)
+	}
+	e := d.SelectEntry("", SideServer, "linux-x64")
+	if e == nil || e.Game != "1.21.130" || e.GameVariant != "linux" || len(e.Deps) != 0 {
+		t.Errorf("entry %+v", e)
+	}
+	// The client game has no builds.
+	if e := d.SelectEntry("", SideClient, "linux-x64"); e == nil || e.Game != "1.21.130" || e.GameVariant != "" {
+		t.Errorf("client entry %+v", e)
+	}
+}
+
+// prot/lip.toml.5.scd, "Keys": "@library" = "*" is a marker, any other fake
+// dependency is ignored, and the game may have a build.
+func TestParseFakeDependenciesAndGameBuilds(t *testing.T) {
+	parse := func(deps string) (*Entry, error) {
+		d, err := Parse([]byte("format = 4\nid = \"example.com/a\"\nversion = \"1.0.0\"\n" +
+			"[[variants.\"\"]]\nside = \"server\"\nplatform = \"win-x64\"\n[variants.\"\".deps]\n" + deps))
+		if err != nil {
+			return nil, err
+		}
+		return d.SelectEntry("", SideServer, "win-x64"), nil
+	}
+	e, err := parse("\"@library\" = \"*\"\n\"@future\" = \"anything\"\n\"minecraft#windows\" = \"1.21.130\"\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e.Modpack || len(e.Deps) != 0 || e.Game != "1.21.130" || e.GameVariant != "windows" {
+		t.Errorf("entry %+v", e)
+	}
+	for _, bad := range []string{
+		"\"@library\" = \"1\"\n", "\"@modpack\" = \"^1\"\n",
+		"\"minecraft#client\" = \"*\"\n", "\"bds#x\" = \"*\"\n",
+		"minecraft = \"*\"\n\"bds#linux\" = \"*\"\n",
+	} {
+		if _, err := parse(bad); err == nil {
+			t.Errorf("%q is valid", bad)
+		}
+	}
+}
