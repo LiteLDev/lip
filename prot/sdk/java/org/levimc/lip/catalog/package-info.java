@@ -6,8 +6,9 @@
 // throw UnsupportedOperationException. A class has no constructors but those declared here (no implicit default one),
 // and a final field is declared without its initialisation unless its value is part of the API.
 /**
- * The catalogue of levimc.org ({@code prot/lip-catalog.7.scd}): loading it, search and filters, popularity, legacy
- * client variants, compatibility of the client, the loader list, the versions of the client, installing from it and
- * setting up an instance for a modpack.
+ * The catalogue of levimc.org ({@code prot/lip-catalog.7.scd}; prot/lip-sdk.3.scd, module "catalog"): loading it,
+ * READMEs by language, search and filters, popularity, offered and legacy client variants, compatibility of the client
+ * and of the server, the loader list, the game versions of the server and of the client, the version lists of
+ * packages (prot/lip-sdk.3.scd, "Version lists"), installing from it and setting up an instance for a modpack.
  */
 package org.levimc.lip.catalog;

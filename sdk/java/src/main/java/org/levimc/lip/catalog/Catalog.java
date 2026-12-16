@@ -7,6 +7,9 @@ import org.levimc.lip.engine.Cancel;
 import org.levimc.lip.engine.PackageEngine;
 import org.levimc.lip.engine.Source;
 import org.levimc.lip.engine.TextFormats;
+import org.levimc.lip.ids.PackageId;
+import org.levimc.lip.versions.GameVersion;
+import org.levimc.lip.versions.Versions;
 
 import java.io.File;
 import java.io.IOException;
@@ -397,18 +400,18 @@ public final class Catalog {
         return d;
     }
 
-    public CatalogModels.Pkg findPackage(Cancel ctx, String identifier) throws CatalogException {
+    public CatalogModels.Package findPackage(Cancel ctx, String identifier) throws CatalogException {
         Result r;
         CatalogException loadError = null;
         try {
             r = load(ctx, false);
         } catch (CatalogException e) {
-            if (e.code.equals(CatalogException.ERR_PKG_TASK_CANCELLED)) throw e;
+            if (e.code().equals(CatalogException.ERR_PKG_TASK_CANCELLED)) throw e;
             r = null;
             loadError = e;
         }
         if (r != null) {
-            CatalogModels.Pkg p = r.index.find(identifier);
+            CatalogModels.Package p = r.index.find(identifier);
             if (p != null) {
                 return p;
             }
@@ -417,12 +420,12 @@ public final class Catalog {
         try {
             d = fetchDetail(ctx, identifier, false);
         } catch (CatalogException e) {
-            if (loadError != null && !e.code.equals(CatalogException.ERR_PACKAGE_NOT_FOUND)) {
+            if (loadError != null && !e.code().equals(CatalogException.ERR_PKG_NOT_FOUND)) {
                 throw loadError;
             }
             throw e;
         }
-        CatalogModels.Pkg p = Catalog.Index.parsePackage(d, env.platform());
+        CatalogModels.Package p = Catalog.Index.parsePackage(d, env.platform());
         if (p == null) {
             throw notFound(CatalogStrings.trim(identifier) + " has no variant for client on " + env.platform());
         }
@@ -442,14 +445,138 @@ public final class Catalog {
         return out;
     }
 
+    /**
+     * The README of a package to show in an interface whose language is language ("en", "zh-Hans" or "zh-Hant"):
+     * {@link CatalogModels.ReadmeEntry#pick} of {@link #readmes}; null when it has none.
+     */
+    public CatalogModels.ReadmeEntry readme(Cancel ctx, String identifier, String language) throws CatalogException {
+        return CatalogModels.ReadmeEntry.pick(readmes(ctx, identifier), language);
+    }
+
+    /** The side of the server, and that of the client, of {@link #gameVersions}. */
+    public static final String SIDE_SERVER = "server", SIDE_CLIENT = "client";
+
+    /**
+     * The builds of the game of side for platform, each with its game versions ({@link Versions#parseGame}), in the
+     * order of its list (lip-sdk(3), "Game versions"):
+     * <ul>
+     * <li>{@link #SIDE_SERVER}: the strings of the array {@code server/<platform>} of the builds list,
+     * {@code https://levimc.org/api/v5/mc/bds/versions/index.json} ({@code win-x64}, {@code linux-x64}), with the build
+     * hint "windows" or "linux";</li>
+     * <li>{@link #SIDE_CLIENT}: the versions of the client of platform ({@link ClientVersions}), each game once, its
+     * previews named so.</li>
+     * </ul>
+     * What is not a build is left out. None, without a request, for another side or a platform without a list. The
+     * file is read through the HTTP cache as the files of the catalogue are.
+     *
+     * @throws CatalogException {@code ERR_PKG_INDEX_UNAVAILABLE} when neither the site nor the cache has the list;
+     *                          {@code ERR_PKG_TASK_CANCELLED} when cancel fires
+     */
+    public List<GameVersion> gameVersions(String side, String platform, Cancel cancel) throws CatalogException {
+        String url = gameVersionsUrl(clientVersions.baseUrl(), side, platform);
+        if (url == null) return Collections.emptyList();
+        return readGameVersions(side, platform, env.readFile(cancel, url, false, CatalogException.ERR_PKG_INDEX_UNAVAILABLE));
+    }
+
+    /** The URL of the list of builds of side for platform below baseUrl; null when there is none. */
+    static String gameVersionsUrl(String baseUrl, String side, String platform) {
+        String base = baseUrl == null || baseUrl.trim().isEmpty() ? ClientVersions.DEFAULT_BASE_URL : baseUrl.trim();
+        if (SIDE_SERVER.equals(side)) {
+            return serverMember(platform) == null ? null : base.replaceAll("/+$", "") + "/bds/versions/index.json";
+        }
+        return SIDE_CLIENT.equals(side) ? ClientVersions.url(base, platform) : null;
+    }
+
+    /** The member of the builds list that holds the builds of the server of platform; null when none does. */
+    private static String serverMember(String platform) {
+        if (platform != null && CatalogStrings.asciiEqualsIgnoreCase(platform, "win-x64")) return "server/win-x64";
+        if (platform != null && CatalogStrings.asciiEqualsIgnoreCase(platform, "linux-x64")) return "server/linux-x64";
+        return null;
+    }
+
+    /** {@link #gameVersions} of the list json; none when it is not a JSON object. */
+    static List<GameVersion> readGameVersions(String side, String platform, String json) {
+        List<GameVersion> out = new ArrayList<>();
+        JsonElement doc;
+        try {
+            doc = com.google.gson.JsonParser.parseString(json == null ? "" : json);
+        } catch (RuntimeException e) {
+            return out;
+        }
+        if (doc == null || !doc.isJsonObject()) return out;
+        if (SIDE_SERVER.equals(side)) {
+            String member = serverMember(platform);
+            JsonElement list = member == null ? null : doc.getAsJsonObject().get(member);
+            if (list == null || !list.isJsonArray()) return out;
+            String hint = member.endsWith("linux-x64") ? "linux" : "windows";
+            for (JsonElement e : list.getAsJsonArray()) {
+                if (e == null || !e.isJsonPrimitive() || !e.getAsJsonPrimitive().isString()) continue;
+                GameVersion g = Versions.parseGame(e.getAsString());
+                if (g != null) out.add(g.withBuildHint(hint));
+            }
+        } else if (SIDE_CLIENT.equals(side)) {
+            // The versions of the client, as ClientVersions reads them: each game once.
+            for (ClientVersions.Version v : ClientVersions.read(platform, doc)) {
+                GameVersion g = Versions.parseGame(v.version, v.preview);
+                if (g != null) out.add(g);
+            }
+        }
+        return out;
+    }
+
+    /** Where the version list of a package comes from (lip-sdk(3), "Version lists"; {@link #versionSource}). */
+    public enum VersionSource {
+        /** The file of the catalogue of the package: an id under github.com/LiteLDev/ other than the game. */
+        CATALOG,
+        /** The git version tags of its repository: an id of another owner. */
+        GIT,
+        /** The versions of the game ({@link #gameVersions}): github.com/LiteLDev/minecraft and github.com/LiteLDev/bds. */
+        GAME
+    }
+
+    /** Where the versions of the package id (without a variant) come from. */
+    public static VersionSource versionSource(String id) {
+        if (PackageId.isGame(id)) return VersionSource.GAME;
+        return PackageId.isLiteLDev(id) ? VersionSource.CATALOG : VersionSource.GIT;
+    }
+
+    /**
+     * The versions of a package whose versions the catalogue lists ({@link VersionSource#CATALOG}): the "version" of
+     * each member of "versions" of its file of the catalogue, {@code https://levimc.org/api/v5/mods/<id>/index.json},
+     * in its order, and nothing else; no repository is read.
+     *
+     * @throws CatalogException {@code ERR_PKG_VERSION_NOT_FOUND} when the catalogue has no file for it;
+     *                          {@code ERR_PKG_INDEX_UNAVAILABLE} when the file cannot be read;
+     *                          {@code ERR_PKG_TASK_CANCELLED} when ctx fires
+     * @throws IllegalArgumentException for an id whose versions come from elsewhere
+     */
+    public List<String> versionList(Cancel ctx, String id) throws CatalogException {
+        if (versionSource(id) != VersionSource.CATALOG) {
+            throw new IllegalArgumentException(id + ": its versions are not listed by the catalogue");
+        }
+        CatalogModels.Detail d;
+        try {
+            d = fetchDetail(ctx, id, false);
+        } catch (CatalogException e) {
+            if (!e.code().equals(CatalogException.ERR_PKG_NOT_FOUND)) throw e;
+            throw new CatalogException(CatalogException.ERR_PKG_VERSION_NOT_FOUND,
+                    id + " has no file in the catalogue", e);
+        }
+        List<String> out = new ArrayList<>();
+        for (CatalogModels.Detail.Version v : CatalogModels.Detail.list(d.versions)) {
+            if (v != null && v.version != null) out.add(v.version);
+        }
+        return out;
+    }
+
     public final static class Index {
-        private final List<CatalogModels.Pkg> packages = new ArrayList<>();
-        private final Map<String, CatalogModels.Pkg> byId = new HashMap<>();
+        private final List<CatalogModels.Package> packages = new ArrayList<>();
+        private final Map<String, CatalogModels.Package> byId = new HashMap<>();
 
         private Index() {
         }
 
-        public synchronized List<CatalogModels.Pkg> packages() {
+        public synchronized List<CatalogModels.Package> packages() {
             return Collections.unmodifiableList(new ArrayList<>(packages));
         }
 
@@ -633,7 +760,7 @@ public final class Catalog {
             for (CatalogModels.Detail.Entry e : entries) {
                 for (Map.Entry<String, String> x : new TreeMap<>(e.deps == null ? Collections.<String, String>emptyMap() : e.deps).entrySet()) {
                     String nk = CatalogStrings.trim(x.getKey()), rng = CatalogStrings.trim(x.getValue());
-                    // A virtual dependency stays, for PackageFile to see whether the version is a modpack.
+                    // A fake dependency stays, for PackageFile to see whether the version is a modpack.
                     if (!nk.isEmpty() && !rng.isEmpty()) out.putIfAbsent(nk, rng);
                 }
             }
@@ -699,10 +826,10 @@ public final class Catalog {
 
         private static boolean hasOtherClientDependencies(Map<String, String> deps, List<CatalogModels.Detail.Entry> entries) {
             Map<String, String> selected = new LinkedHashMap<>(deps);
-            selected.keySet().removeIf(CatalogModels::isVirtualDependency);
+            selected.keySet().removeIf(CatalogModels::isFakeDependency);
             for (CatalogModels.Detail.Entry entry : entries) {
                 Map<String, String> other = mergedDeps(Collections.singletonList(entry));
-                other.keySet().removeIf(CatalogModels::isVirtualDependency);
+                other.keySet().removeIf(CatalogModels::isFakeDependency);
                 if (!other.isEmpty() && !selected.equals(other)) return true;
             }
             return false;
@@ -748,7 +875,7 @@ public final class Catalog {
                         for (Map.Entry<String, String> x : e.deps.entrySet()) {
                             // A key "<id>" without '/' names github.com/LiteLDev/<id> (lip-catalog(7), "Members").
                             String bare = Source.expandBare(before(x.getKey(), '#').trim());
-                            if (bare.isEmpty() || CatalogModels.isVirtualDependency(bare)) continue;
+                            if (bare.isEmpty() || CatalogModels.isFakeDependency(bare)) continue;
                             String target = canonical.getOrDefault(CatalogStrings.key(bare), bare);
                             if (target.equalsIgnoreCase(CatalogStrings.trim(d.id))) continue;
                             List<String> list = ranges.computeIfAbsent(target, k -> new ArrayList<>());
@@ -763,7 +890,7 @@ public final class Catalog {
         }
 
         /** A detail as a package for side "client" on rid; null when no variant has a client entry for rid. */
-        public static CatalogModels.Pkg parsePackage(CatalogModels.Detail d, String rid) {
+        public static CatalogModels.Package parsePackage(CatalogModels.Detail d, String rid) {
             String id = d == null ? "" : CatalogStrings.trim(d.id);
             if (id.isEmpty()) {
                 return null;
@@ -777,7 +904,7 @@ public final class Catalog {
             // The index's (cut) description when the catalogue listed one: what the list shows and the search reads.
             String description = CatalogStrings.trim(d.catalogDescription != null ? d.catalogDescription : d.description);
             // Without a name, a mod is called by the last element of its id (lip-catalog(7), "Members").
-            return new CatalogModels.Pkg(d, id, name.isEmpty() ? id.substring(id.lastIndexOf('/') + 1) : name, description,
+            return new CatalogModels.Package(d, id, name.isEmpty() ? id.substring(id.lastIndexOf('/') + 1) : name, description,
                     owner.isEmpty() ? inferAuthor(id) : owner, CatalogFacets.licenseOf(id, d.license),
                     latestDeps(d), variants.get(0), variants);
         }
@@ -790,7 +917,7 @@ public final class Catalog {
             Index idx = new Index();
             Popularity.fillMissing(CatalogModels.Detail.list(details));
             for (CatalogModels.Detail d : CatalogModels.Detail.list(details)) {
-                CatalogModels.Pkg p = parsePackage(d, rid);
+                CatalogModels.Package p = parsePackage(d, rid);
                 if (p != null && !idx.byId.containsKey(p.identifier)) {
                     idx.byId.put(p.identifier, p);
                     idx.packages.add(p);
@@ -811,9 +938,9 @@ public final class Catalog {
          * one that declares ranges is not walked further.
          */
         private void inheritRanges() {
-            List<CatalogModels.Pkg> before = new ArrayList<>(packages);
+            List<CatalogModels.Package> before = new ArrayList<>(packages);
             for (int i = 0; i < before.size(); i++) {
-                CatalogModels.Pkg p = before.get(i);
+                CatalogModels.Package p = before.get(i);
                 boolean changed = false;
                 List<CatalogModels.Variant> variants = new ArrayList<>();
                 for (CatalogModels.Variant v : p.variants) {
@@ -834,7 +961,7 @@ public final class Catalog {
                     changed |= mine;
                 }
                 if (!changed) continue;
-                CatalogModels.Pkg q = p.withVariants(variants);
+                CatalogModels.Package q = p.withVariants(variants);
                 packages.set(i, q);
                 byId.put(q.identifier, q);
             }
@@ -863,7 +990,7 @@ public final class Catalog {
             push.accept(deps, 1);
             while (!queue.isEmpty()) {
                 Node n = queue.poll();
-                CatalogModels.Pkg dep = find(n.id);
+                CatalogModels.Package dep = find(n.id);
                 CatalogModels.Variant v = dep == null ? null : dep.defaultVariant();
                 if (v == null) continue;
                 CatalogModels.PackageFile file = null;
@@ -883,12 +1010,12 @@ public final class Catalog {
             }
         }
 
-        public synchronized CatalogModels.Pkg find(String identifier) {
+        public synchronized CatalogModels.Package find(String identifier) {
             String target = CatalogStrings.trim(identifier);
             if (target.isEmpty()) {
                 return null;
             }
-            CatalogModels.Pkg p = byId.get(target);
+            CatalogModels.Package p = byId.get(target);
             if (p != null) {
                 return p;
             }
@@ -897,7 +1024,7 @@ public final class Catalog {
             if (p != null) {
                 return p;
             }
-            for (CatalogModels.Pkg q : packages) {
+            for (CatalogModels.Package q : packages) {
                 if (q.identifier.equalsIgnoreCase(target) || q.identifier.equalsIgnoreCase(base)) {
                     return q;
                 }
@@ -906,7 +1033,7 @@ public final class Catalog {
             if (key.isEmpty()) {
                 return null;
             }
-            for (CatalogModels.Pkg q : packages) {
+            for (CatalogModels.Package q : packages) {
                 if (lookupKey(q.identifier).equals(key)) {
                     return q;
                 }
@@ -914,11 +1041,11 @@ public final class Catalog {
             return null;
         }
 
-        public synchronized void add(CatalogModels.Pkg p) {
+        public synchronized void add(CatalogModels.Package p) {
             if (p == null) {
                 return;
             }
-            CatalogModels.Pkg old = byId.put(p.identifier, p);
+            CatalogModels.Package old = byId.put(p.identifier, p);
             if (old != null) {
                 int i = packages.indexOf(old);
                 if (i >= 0) {
@@ -1143,7 +1270,7 @@ public final class Catalog {
         }
 
         private static CatalogException wrap(Cancel parent, Cancel ctx2, Throwable err) {
-            if (err instanceof CatalogException && ((CatalogException) err).code.equals(CatalogException.ERR_PACKAGE_NOT_FOUND)) {
+            if (err instanceof CatalogException && ((CatalogException) err).code().equals(CatalogException.ERR_PKG_NOT_FOUND)) {
                 return (CatalogException) err;
             }
             if (parent != null && parent.isCancelled()) {
@@ -1297,11 +1424,11 @@ public final class Catalog {
         }
 
         /** p's category: {@link #CATEGORY_MODPACK} for a modpack, else {@link #CATEGORY_MOD}. */
-        public static String category(CatalogModels.Pkg p) {
+        public static String category(CatalogModels.Package p) {
             return p.modpack ? CATEGORY_MODPACK : CATEGORY_MOD;
         }
 
-        public static boolean hidden(CatalogModels.Pkg p) {
+        public static boolean hidden(CatalogModels.Package p) {
             String name = CatalogStrings.key(p.name);
             String id = CatalogStrings.key(p.identifier);
             String last = id.substring(id.lastIndexOf('/') + 1);
@@ -1336,7 +1463,7 @@ public final class Catalog {
         }
 
         /** Name x3; repository path and owner x2; featured tag names in every language and visible tags x2; description x1. */
-        private static String[] fields(CatalogModels.Pkg p) {
+        private static String[] fields(CatalogModels.Package p) {
             Set<String> words = new LinkedHashSet<>();
             for (CatalogFacets.Featured f : CatalogFacets.featuredTagsOf(p.tags)) words.addAll(Arrays.asList(f.labels));
             words.addAll(CatalogFacets.visibleTags(p.tags));
@@ -1349,7 +1476,7 @@ public final class Catalog {
         private static final int[] WEIGHTS = {3, 2, 2, 1};
 
         /** The relevance of each package matching every word of text, by identifier; null without a search. */
-        static Map<String, Integer> scores(List<CatalogModels.Pkg> pkgs, String text) {
+        static Map<String, Integer> scores(List<CatalogModels.Package> pkgs, String text) {
             String q = CatalogStrings.key(text);
             if (q.isEmpty()) {
                 return null;
@@ -1357,7 +1484,7 @@ public final class Catalog {
             Set<String> tokens = new LinkedHashSet<>(Arrays.asList(q.split("[\\p{IsWhite_Space},，、]+")));
             tokens.remove("");
             Map<String, Integer> out = new HashMap<>();
-            for (CatalogModels.Pkg p : pkgs) {
+            for (CatalogModels.Package p : pkgs) {
                 String[] f = fields(p);
                 int total = 0;
                 boolean all = true;
@@ -1385,7 +1512,7 @@ public final class Catalog {
         }
 
         /** Whether p passes q's filters (the search apart). */
-        static boolean matchesFilters(CatalogModels.Pkg p, Query q) {
+        static boolean matchesFilters(CatalogModels.Package p, Query q) {
             if (!q.categories.isEmpty() && !q.categories.contains(category(p))) {
                 return false;
             }
@@ -1414,7 +1541,7 @@ public final class Catalog {
 
         /** What a query gives: the matches in order, what each filter offers, and how many results each option would give. */
         public static final class Result {
-            public final List<CatalogModels.Pkg> matched;
+            public final List<CatalogModels.Package> matched;
             public final Options options;
             /**
              * By option: an option of an OR group (category, game version, license, author) counted as the group's only
@@ -1424,25 +1551,25 @@ public final class Catalog {
             public final Map<String, Integer> categoryCounts = new HashMap<>(), gvCounts = new HashMap<>(), tagCounts = new HashMap<>(),
                     licenseCounts = new HashMap<>(), depCounts = new HashMap<>(), authorCounts = new HashMap<>();
 
-            Result(List<CatalogModels.Pkg> matched, Options options) {
+            Result(List<CatalogModels.Package> matched, Options options) {
                 this.matched = Collections.unmodifiableList(matched);
                 this.options = options;
             }
         }
 
         /** The visible packages matching q, sorted, with the filter options and counts. */
-        public static Result run(List<CatalogModels.Pkg> pkgs, Query q) {
-            List<CatalogModels.Pkg> listed = new ArrayList<>();
-            for (CatalogModels.Pkg p : pkgs == null ? Collections.<CatalogModels.Pkg>emptyList() : pkgs) {
+        public static Result run(List<CatalogModels.Package> pkgs, Query q) {
+            List<CatalogModels.Package> listed = new ArrayList<>();
+            for (CatalogModels.Package p : pkgs == null ? Collections.<CatalogModels.Package>emptyList() : pkgs) {
                 if (!hidden(p)) listed.add(p);
             }
             Map<String, Integer> scores = scores(listed, q.text);
-            List<CatalogModels.Pkg> base = new ArrayList<>();
-            for (CatalogModels.Pkg p : listed) {
+            List<CatalogModels.Package> base = new ArrayList<>();
+            for (CatalogModels.Package p : listed) {
                 if (scores == null || scores.containsKey(p.identifier)) base.add(p);
             }
-            List<CatalogModels.Pkg> out = new ArrayList<>();
-            for (CatalogModels.Pkg p : base) {
+            List<CatalogModels.Package> out = new ArrayList<>();
+            for (CatalogModels.Package p : base) {
                 if (matchesFilters(p, q)) out.add(p);
             }
             sortPackages(out, SORTS.contains(q.sort) ? q.sort : SORT_RELEVANCE, scores);
@@ -1494,9 +1621,9 @@ public final class Catalog {
             return out;
         }
 
-        private static int count(List<CatalogModels.Pkg> base, Query q) {
+        private static int count(List<CatalogModels.Package> base, Query q) {
             int n = 0;
-            for (CatalogModels.Pkg p : base) if (matchesFilters(p, q)) n++;
+            for (CatalogModels.Package p : base) if (matchesFilters(p, q)) n++;
             return n;
         }
 
@@ -1521,16 +1648,16 @@ public final class Catalog {
          * updated; updated and newest are the latest first, then the percentile. Relevance is the score (with a
          * search), else the catalogue's order.
          */
-        static void sortPackages(List<CatalogModels.Pkg> list, String key, Map<String, Integer> scores) {
-            Comparator<CatalogModels.Pkg> popular = Comparator.comparingDouble(p -> p.percentile);
-            Comparator<CatalogModels.Pkg> updated = (a, b) -> Long.compare(b.updatedMs, a.updatedMs);
-            Comparator<CatalogModels.Pkg> c;
+        static void sortPackages(List<CatalogModels.Package> list, String key, Map<String, Integer> scores) {
+            Comparator<CatalogModels.Package> popular = Comparator.comparingDouble(p -> p.percentile);
+            Comparator<CatalogModels.Package> updated = (a, b) -> Long.compare(b.updatedMs, a.updatedMs);
+            Comparator<CatalogModels.Package> c;
             if (SORT_POPULARITY.equals(key)) {
                 c = popular.thenComparing(updated);
             } else if (SORT_UPDATED.equals(key)) {
                 c = updated.thenComparing(popular);
             } else if (SORT_NEWEST.equals(key)) {
-                c = Comparator.<CatalogModels.Pkg>comparingLong(p -> -p.createdMs).thenComparing(popular);
+                c = Comparator.<CatalogModels.Package>comparingLong(p -> -p.createdMs).thenComparing(popular);
             } else {
                 // The sort is stable: without a search (or on a tie) the list keeps the catalogue's order.
                 list.sort(Comparator.comparingInt(p -> scores == null ? 0 : -scores.getOrDefault(p.identifier, 0)));
@@ -1585,10 +1712,10 @@ public final class Catalog {
             }
         }
 
-        public static Options options(List<CatalogModels.Pkg> pkgs) {
+        public static Options options(List<CatalogModels.Package> pkgs) {
             Set<String> gv = new LinkedHashSet<>();
             List<String> tags = new ArrayList<>(), licenses = new ArrayList<>(), deps = new ArrayList<>(), authors = new ArrayList<>();
-            for (CatalogModels.Pkg p : pkgs) {
+            for (CatalogModels.Package p : pkgs) {
                 if (hidden(p)) continue;
                 gv.addAll(p.gameVersions);
                 tags.addAll(CatalogFacets.tagKeys(p.tags));
@@ -1616,6 +1743,6 @@ public final class Catalog {
     }
 
     static CatalogException notFound(String detail) {
-        return new CatalogException(CatalogException.ERR_PACKAGE_NOT_FOUND, detail, null);
+        return new CatalogException(CatalogException.ERR_PKG_NOT_FOUND, detail, null);
     }
 }

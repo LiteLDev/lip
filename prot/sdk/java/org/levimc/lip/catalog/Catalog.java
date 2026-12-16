@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 
 import org.levimc.lip.engine.Cancel;
+import org.levimc.lip.versions.GameVersion;
 
 /**
  * The catalogue of levimc.org (prot/lip-catalog.7.scd) as a launcher reads it: its mods that have a client entry for the
@@ -48,7 +49,7 @@ public final class Catalog {
             public final String version;
         }
 
-        public List<CatalogModels.Pkg> packages() { throw new UnsupportedOperationException(); }
+        public List<CatalogModels.Package> packages() { throw new UnsupportedOperationException(); }
 
         public int size() { throw new UnsupportedOperationException(); }
 
@@ -63,7 +64,7 @@ public final class Catalog {
 
         public static String detailUrl(String base, String identifier) { throw new UnsupportedOperationException(); }
 
-        public CatalogModels.Pkg find(String identifier) { throw new UnsupportedOperationException(); }
+        public CatalogModels.Package find(String identifier) { throw new UnsupportedOperationException(); }
     }
 
     public static final class Search {
@@ -126,7 +127,7 @@ public final class Catalog {
         public static final class Result {
             private Result() { throw new UnsupportedOperationException(); }
 
-            public final List<CatalogModels.Pkg> matched;
+            public final List<CatalogModels.Package> matched;
 
             public final Search.Options options;
 
@@ -240,18 +241,18 @@ public final class Catalog {
         public static List<String> toggle(List<String> values, String value) { throw new UnsupportedOperationException(); }
 
         /** p's category: {@link #CATEGORY_MODPACK} for a modpack, else {@link #CATEGORY_MOD}. */
-        public static String category(CatalogModels.Pkg p) { throw new UnsupportedOperationException(); }
+        public static String category(CatalogModels.Package p) { throw new UnsupportedOperationException(); }
 
-        public static boolean hidden(CatalogModels.Pkg p) { throw new UnsupportedOperationException(); }
+        public static boolean hidden(CatalogModels.Package p) { throw new UnsupportedOperationException(); }
 
         public static String normalizeLoaderFilter(String v) { throw new UnsupportedOperationException(); }
 
         /** The visible packages matching q, sorted, with the filter options and counts. */
-        public static Search.Result run(List<CatalogModels.Pkg> pkgs, Search.Query q) { throw new UnsupportedOperationException(); }
+        public static Search.Result run(List<CatalogModels.Package> pkgs, Search.Query q) { throw new UnsupportedOperationException(); }
 
         public static long updatedTime(String s) { throw new UnsupportedOperationException(); }
 
-        public static Search.Options options(List<CatalogModels.Pkg> pkgs) { throw new UnsupportedOperationException(); }
+        public static Search.Options options(List<CatalogModels.Package> pkgs) { throw new UnsupportedOperationException(); }
     }
 
     /**
@@ -311,8 +312,59 @@ public final class Catalog {
 
     public CatalogModels.Detail fetchDetail(Cancel ctx, String identifier, boolean refresh) throws CatalogException { throw new UnsupportedOperationException(); }
 
-    public CatalogModels.Pkg findPackage(Cancel ctx, String identifier) throws CatalogException { throw new UnsupportedOperationException(); }
+    public CatalogModels.Package findPackage(Cancel ctx, String identifier) throws CatalogException { throw new UnsupportedOperationException(); }
 
     /** The READMEs of a package as its file of the catalogue has them (those without text left out). */
     public List<CatalogModels.ReadmeEntry> readmes(Cancel ctx, String identifier) throws CatalogException { throw new UnsupportedOperationException(); }
+
+    /**
+     * The README of a package to show in an interface whose language is language ("en", "zh-Hans" or "zh-Hant"):
+     * {@link CatalogModels.ReadmeEntry#pick} of {@link #readmes}; null when it has none.
+     */
+    public CatalogModels.ReadmeEntry readme(Cancel ctx, String identifier, String language) throws CatalogException { throw new UnsupportedOperationException(); }
+
+    /** The side of the server, and that of the client, of {@link #gameVersions}. */
+    public static final String SIDE_SERVER = "server";
+
+    /** The side of the server, and that of the client, of {@link #gameVersions}. */
+    public static final String SIDE_CLIENT = "client";
+
+    /**
+     * The builds of the game of side for platform, each with its game versions ({@code Versions#parseGame}), in the
+     * order of its list (prot/lip-sdk.3.scd, "Game versions"): for {@link #SIDE_SERVER}, the strings of the array
+     * {@code server/<platform>} of the builds list {@code https://levimc.org/api/v5/mc/bds/versions/index.json}
+     * ({@code win-x64}, {@code linux-x64}), with the build hint "windows" or "linux"; for {@link #SIDE_CLIENT}, the
+     * versions of the client of platform ({@link ClientVersions}), each game once, its previews named so. What is not a build is left out. None, without a request, for
+     * another side or a platform without a list. The file is read through the HTTP cache as the files of the
+     * catalogue are.
+     *
+     * @throws CatalogException {@code ERR_PKG_INDEX_UNAVAILABLE} when neither the site nor the cache has the list;
+     *                          {@code ERR_PKG_TASK_CANCELLED} when cancel fires
+     */
+    public List<GameVersion> gameVersions(String side, String platform, Cancel cancel) throws CatalogException { throw new UnsupportedOperationException(); }
+
+    /** Where the version list of a package comes from (prot/lip-sdk.3.scd, "Version lists"; {@link #versionSource}). */
+    public enum VersionSource {
+        /** The file of the catalogue of the package: an id under github.com/LiteLDev/ other than the game. */
+        CATALOG,
+        /** The git version tags of its repository: an id of another owner. */
+        GIT,
+        /** The versions of the game ({@link #gameVersions}): github.com/LiteLDev/minecraft and github.com/LiteLDev/bds. */
+        GAME
+    }
+
+    /** Where the versions of the package id (without a variant) come from. */
+    public static VersionSource versionSource(String id) { throw new UnsupportedOperationException(); }
+
+    /**
+     * The versions of a package whose versions the catalogue lists ({@link VersionSource#CATALOG}): the "version" of
+     * each member of "versions" of its file of the catalogue, {@code https://levimc.org/api/v5/mods/<id>/index.json},
+     * in its order, and nothing else; no repository is read.
+     *
+     * @throws CatalogException {@code ERR_PKG_VERSION_NOT_FOUND} when the catalogue has no file for it;
+     *                          {@code ERR_PKG_INDEX_UNAVAILABLE} when the file cannot be read;
+     *                          {@code ERR_PKG_TASK_CANCELLED} when ctx fires
+     * @throws IllegalArgumentException for an id whose versions come from elsewhere
+     */
+    public List<String> versionList(Cancel ctx, String id) throws CatalogException { throw new UnsupportedOperationException(); }
 }

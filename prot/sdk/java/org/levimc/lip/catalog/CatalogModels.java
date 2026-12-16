@@ -16,8 +16,8 @@ import java.util.Set;
 public final class CatalogModels {
     private CatalogModels() { throw new UnsupportedOperationException(); }
 
-    public static final class Pkg {
-        private Pkg() { throw new UnsupportedOperationException(); }
+    public static final class Package {
+        private Package() { throw new UnsupportedOperationException(); }
 
         public final String identifier;
 
@@ -29,8 +29,11 @@ public final class CatalogModels {
         /** The detail's whole description (the package page), else the listing's. */
         public final String fullDescription;
 
-        /** The GitHub owner. */
+        /** The GitHub owner, the same as {@link #owner}. */
         public final String author;
+
+        /** The owner of the repository: the author, at https://github.com/&lt;owner&gt;. */
+        public final String owner;
 
         public final List<String> tags;
 
@@ -62,8 +65,17 @@ public final class CatalogModels {
         /** {@link #updated} in epoch milliseconds; 0 when unknown. */
         public final long updatedMs;
 
-        /** When the repository was created, in epoch milliseconds; 0 when unknown. */
+        /** When the repository was created, as the catalogue writes it; "" when unknown. */
+        public final String created;
+
+        /** {@link #created} in epoch milliseconds; 0 when unknown. */
         public final long createdMs;
+
+        /** The sides that entries of the latest version run on, as the catalogue lists them ({@code side}). */
+        public final List<String> side;
+
+        /** The platforms that entries of the latest version run on, as the catalogue lists them ({@code platform}). */
+        public final List<String> platform;
 
         /** The catalogue's game versions of the client (e.g. "1.26.60"), newest first: {@code games.client}; none when unknown. */
         public final List<String> gameVersions;
@@ -87,6 +99,12 @@ public final class CatalogModels {
          * catalogue index lists it, else as its file of the catalogue does.
          */
         public final boolean modpack;
+
+        /**
+         * What the latest version installs, as the catalogue's {@code kinds} say: "modpack" alone, else any of "mod",
+         * "addon" and "world"; without them ["modpack"] for a modpack, else ["mod"].
+         */
+        public final List<String> kinds;
 
         public Variant defaultVariant() { throw new UnsupportedOperationException(); }
 
@@ -209,6 +227,12 @@ public final class CatalogModels {
 
         public List<String> tags;
 
+        /** The sides that entries of the latest version run on ("server", "client"). */
+        public List<String> side;
+
+        /** The platforms that entries of the latest version run on (RIDs). */
+        public List<String> platform;
+
         /** What the latest version installs: "modpack" alone, or any of "mod", "addon" and "world". */
         public List<String> kinds;
 
@@ -249,6 +273,13 @@ public final class CatalogModels {
         public final String lang;
 
         public final String text;
+
+        /**
+         * The README to show in an interface whose language is language ("en", "zh-Hans" or "zh-Hant"), as levimc.org
+         * picks it: the one in that language (ASCII case-insensitively); for Chinese, else the one in the other script,
+         * else any other Chinese one; else the first. Null when there is none.
+         */
+        public static ReadmeEntry pick(List<ReadmeEntry> readmes, String language) { throw new UnsupportedOperationException(); }
     }
 
     public static final class PackageFile {
@@ -261,7 +292,7 @@ public final class CatalogModels {
         public final List<String> llRanges;
 
         /**
-         * The ranges of its game dependency: the client game {@code github.com/LiteLDev/minecraft}, a virtual package
+         * The ranges of its game dependency: the client game {@code github.com/LiteLDev/minecraft}, a virtual dependency
          * the game of the instance satisfies (prot/lip-package.7.scd, "The client game"). Empty when it names none.
          */
         public final List<String> gameRanges;
@@ -277,7 +308,7 @@ public final class CatalogModels {
         /** Its dependencies on packages to install: neither LeviLamina nor the client game. */
         public final Map<String, String> otherDependencies;
 
-        /** Whether the version is a modpack: its deps have the virtual dependency "@modpack" (prot/lip.toml.5.scd, "Keys"). */
+        /** Whether the version is a modpack: its deps have the fake dependency "@modpack" (prot/lip-package.7.scd, "Dependency kinds"). */
         public final boolean modpack;
 
         /**
@@ -317,17 +348,12 @@ public final class CatalogModels {
         public List<PackageFile> sortedFiles() { throw new UnsupportedOperationException(); }
     }
 
-    /** Version helpers of the catalogue: game versions (dotted numbers) and the catalogue's loader ranges. */
+    /**
+     * Version helpers of the catalogue: the game condition of a file and the catalogue's loader ranges; the helpers of
+     * any version are {@code org.levimc.lip.versions.Versions}.
+     */
     public static final class Versions {
         private Versions() { throw new UnsupportedOperationException(); }
-
-        public static String normalizeSemverInput(String s) { throw new UnsupportedOperationException(); }
-
-        /** Versions by SemVer precedence (lenient), above any other text, which compares case-insensitively. */
-        public static int compare(String a, String b) { throw new UnsupportedOperationException(); }
-
-        /** Dotted versions segment by segment, numerically where both segments are numbers (game versions). */
-        public static int compareVersions(String a, String b) { throw new UnsupportedOperationException(); }
 
         /**
          * Whether the game version {@code game} ("1.21.132.1", or a game of the loader list "1.21.132.01") satisfies one of the
@@ -342,11 +368,6 @@ public final class CatalogModels {
 
         /** Whether target names another version than modVersion (an update is possible). */
         public static boolean canUpdate(String modVersion, String target) { throw new UnsupportedOperationException(); }
-
-        /** A pre-release is a version with a "-" (a SemVer pre-release), as every LeviMC client reads it. */
-        public static boolean isPrerelease(String v) { throw new UnsupportedOperationException(); }
-
-        public static boolean isStable(String v) { throw new UnsupportedOperationException(); }
     }
 
     public enum Availability {
@@ -381,10 +402,10 @@ public final class CatalogModels {
         public static InstallState failed(String code) { throw new UnsupportedOperationException(); }
     }
 
-    /** The virtual dependency that marks a modpack, and its only value (prot/lip.toml.5.scd, "Keys"). */
+    /** The fake dependency that marks a modpack, and its only value (prot/lip-package.7.scd, "Dependency kinds"). */
     public static final String MODPACK_KEY = "@modpack";
 
-    /** The virtual dependency that marks a modpack, and its only value (prot/lip.toml.5.scd, "Keys"). */
+    /** The fake dependency that marks a modpack, and its only value (prot/lip-package.7.scd, "Dependency kinds"). */
     public static final String MODPACK_RANGE = "*";
 
     /** The kind of a modpack in {@code kinds} (prot/lip-catalog.7.scd, "Members"). */
@@ -393,6 +414,6 @@ public final class CatalogModels {
     /** Whether {@code kinds} makes a mod a modpack: it has "modpack" (prot/lip-catalog.7.scd, "Members"). */
     public static boolean isModpack(Collection<String> kinds) { throw new UnsupportedOperationException(); }
 
-    /** Whether a key of "deps" is a virtual dependency: it starts with "@" and names no package. */
-    public static boolean isVirtualDependency(String key) { throw new UnsupportedOperationException(); }
+    /** Whether a key of "deps" is a fake dependency, which names no package: it starts with "@" ({@code @modpack}). */
+    public static boolean isFakeDependency(String key) { throw new UnsupportedOperationException(); }
 }

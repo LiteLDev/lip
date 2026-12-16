@@ -115,12 +115,17 @@ public final class ClientVersions {
         return url(baseUrl, platform);
     }
 
+    /** The directory of the files of the versions of the game that this reads. */
+    String baseUrl() {
+        return baseUrl;
+    }
+
     private static boolean isPlatform(String platform, String want) {
         return platform != null && CatalogStrings.asciiEqualsIgnoreCase(platform, want);
     }
 
     /** The member of the file for Android that holds the versions of platform; null when it is not of Android. */
-    private static String androidMember(String platform) {
+    static String androidMember(String platform) {
         if (isPlatform(platform, "android-arm64")) return "arm64-v8a";
         if (isPlatform(platform, "android-arm")) return "armeabi-v7a";
         if (isPlatform(platform, "android-x64")) return "x86_64";

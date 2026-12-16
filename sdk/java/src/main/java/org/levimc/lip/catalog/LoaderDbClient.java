@@ -103,7 +103,7 @@ public final class LoaderDbClient {
                 lastFailure = null;
                 return r;
             } catch (CatalogException e) {
-                if (e.code.equals(CatalogException.ERR_PKG_TASK_CANCELLED)) throw e;
+                if (e.code().equals(CatalogException.ERR_PKG_TASK_CANCELLED)) throw e;
                 lastFailure = e;
                 lastFailureAt = System.currentTimeMillis();
                 if (m == null) throw e;

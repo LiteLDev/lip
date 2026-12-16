@@ -5,7 +5,7 @@
 // A stub: interfaces and abstract declarations are as they are; the concrete methods and constructors of classes
 // throw UnsupportedOperationException. A class has no constructors but those declared here (no implicit default one),
 // and a final field is declared without its initialisation unless its value is part of the API.
-package org.levimc.lip.deeplink;
+package org.levimc.lip.ids;
 
 /**
  * A link that asks to install a package (prot/lip-uri.7.scd, "Reading a link"):
@@ -45,6 +45,13 @@ public final class DeepLink {
 
     /** Whether {@code uri} is of the scheme {@code levimc} (ASCII case-insensitively), valid or not. */
     public static boolean isLink(String uri) { throw new UnsupportedOperationException(); }
+
+    /**
+     * The link of a command line: the argument after {@code --uri}, the value of {@code --uri=<link>}, or else the
+     * first argument that is a link ({@link #isLink}), as Windows passes it ("%1"); null when there is none. The link
+     * is returned as it is given, so that {@link #parse} rejects one with white space around it.
+     */
+    public static String linkFromArgs(java.util.List<String> args) { throw new UnsupportedOperationException(); }
 
     /** Reads a link; an invalid one throws with the reason. */
     public static DeepLink parse(String link) throws InvalidException { throw new UnsupportedOperationException(); }

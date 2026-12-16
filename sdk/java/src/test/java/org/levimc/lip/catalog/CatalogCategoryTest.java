@@ -19,7 +19,7 @@ public class CatalogCategoryTest {
         return Catalog.GSON.fromJson(json, Catalog.Client.IndexDoc.class);
     }
 
-    private static CatalogModels.Pkg pkg(String json, Boolean listedModpack) {
+    private static CatalogModels.Package pkg(String json, Boolean listedModpack) {
         CatalogModels.Detail d = CatalogModels.Detail.parse(json);
         d.catalogModpack = listedModpack;
         return Catalog.Index.parsePackage(d, Fixtures.RID);
@@ -62,15 +62,15 @@ public class CatalogCategoryTest {
         assertTrue(pkg(detail("[\"mod\"]"), true).modpack);
         // The version itself is still that of a modpack, for setting up an instance.
         assertTrue(pkg(detail(null), null).defaultVariant().findFile("2.0.0").modpack);
-        // The latest dependencies leave the virtual dependency out.
+        // The latest dependencies leave the fake dependency out.
         assertFalse(Fixtures.pkg("modpack.json").deps.containsKey("@modpack"));
     }
 
     @Test
     public void testCategoryFilterAndCounts() {
-        CatalogModels.Pkg money = Fixtures.pkg(Fixtures.MONEY), holo = Fixtures.pkg(Fixtures.HOLO),
+        CatalogModels.Package money = Fixtures.pkg(Fixtures.MONEY), holo = Fixtures.pkg(Fixtures.HOLO),
                 pack = Fixtures.pkg("modpack.json");
-        List<CatalogModels.Pkg> all = Arrays.asList(money, holo, pack);
+        List<CatalogModels.Package> all = Arrays.asList(money, holo, pack);
         assertEquals(Catalog.Search.CATEGORY_MOD, Catalog.Search.category(money));
         assertEquals(Catalog.Search.CATEGORY_MODPACK, Catalog.Search.category(pack));
 

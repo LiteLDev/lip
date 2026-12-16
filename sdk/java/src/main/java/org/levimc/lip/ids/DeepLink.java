@@ -1,4 +1,4 @@
-package org.levimc.lip.deeplink;
+package org.levimc.lip.ids;
 
 import org.levimc.lip.engine.SemVer;
 import org.levimc.lip.engine.Source;
@@ -51,6 +51,28 @@ public final class DeepLink {
     /** Whether {@code uri} is of the scheme {@code levimc} (ASCII case-insensitively), valid or not. */
     public static boolean isLink(String uri) {
         return uri != null && uri.regionMatches(true, 0, PREFIX, 0, PREFIX.length());
+    }
+
+    /** Whether arg is the option {@code --uri} or {@code --uri=<link>}, its name compared ASCII case-insensitively. */
+    private static boolean isUriFlag(String arg) {
+        return arg != null && (arg.equalsIgnoreCase("--uri") || arg.regionMatches(true, 0, "--uri=", 0, 6));
+    }
+
+    /**
+     * The link of a command line: the argument after {@code --uri}, the value of {@code --uri=<link>}, or else the
+     * first argument that is a link ({@link #isLink}), as Windows passes it ("%1"); null when there is none. The link
+     * is returned as it is given, so that {@link #parse} rejects one with white space around it.
+     */
+    public static String linkFromArgs(java.util.List<String> args) {
+        if (args == null) return null;
+        for (int i = 0; i < args.size(); i++) {
+            String a = args.get(i);
+            if (a == null || !isUriFlag(a)) continue;
+            if (a.length() > 5) return a.substring(6);
+            return i + 1 < args.size() ? args.get(i + 1) : null;
+        }
+        for (String a : args) if (isLink(a)) return a;
+        return null;
     }
 
     /** Reads a link; an invalid one throws with the reason. */

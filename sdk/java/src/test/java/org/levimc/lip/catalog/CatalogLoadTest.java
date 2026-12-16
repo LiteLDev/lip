@@ -106,7 +106,7 @@ public class CatalogLoadTest {
         // A refresh that fails keeps the copy, stale, with the failure.
         Catalog.Result stale = again.load(new Cancel(), true);
         assertTrue(stale.stale);
-        assertEquals(CatalogException.ERR_PKG_INDEX_UNAVAILABLE, stale.error.code);
+        assertEquals(CatalogException.ERR_PKG_INDEX_UNAVAILABLE, stale.error.code());
     }
 
     @Test
@@ -118,7 +118,7 @@ public class CatalogLoadTest {
             c.fetchDetail(new Cancel(), "x/missing", false);
             fail("found");
         } catch (CatalogException e) {
-            assertEquals(CatalogException.ERR_PACKAGE_NOT_FOUND, e.code);
+            assertEquals(CatalogException.ERR_PKG_NOT_FOUND, e.code());
         }
     }
 
@@ -131,7 +131,7 @@ public class CatalogLoadTest {
             c.load(new Cancel(), false);
             fail("loaded");
         } catch (CatalogException e) {
-            assertEquals(CatalogException.ERR_PKG_INDEX_UNAVAILABLE, e.code);
+            assertEquals(CatalogException.ERR_PKG_INDEX_UNAVAILABLE, e.code());
         }
         assertNull(c.offlineIndex());
         Cancel cancelled = new Cancel();
@@ -140,7 +140,7 @@ public class CatalogLoadTest {
             c.load(cancelled, false);
             fail("loaded");
         } catch (CatalogException e) {
-            assertEquals(CatalogException.ERR_PKG_TASK_CANCELLED, e.code);
+            assertEquals(CatalogException.ERR_PKG_TASK_CANCELLED, e.code());
         }
     }
 
@@ -264,13 +264,13 @@ public class CatalogLoadTest {
             new ClientVersions(empty).load(new Cancel(), false);
             fail("loaded");
         } catch (CatalogException e) {
-            assertEquals(CatalogException.ERR_PKG_INDEX_UNAVAILABLE, e.code);
+            assertEquals(CatalogException.ERR_PKG_INDEX_UNAVAILABLE, e.code());
         }
         try {
             new LoaderDbClient(empty).load(new Cancel(), false);
             fail("loaded");
         } catch (CatalogException e) {
-            assertEquals(CatalogException.ERR_FETCH_LL_DB, e.code);
+            assertEquals(CatalogException.ERR_FETCH_LL_DB, e.code());
         }
     }
 

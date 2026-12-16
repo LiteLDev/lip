@@ -21,10 +21,10 @@ public final class InstallPlanner {
 
     public static final String BLOCK_LOADER_DB_UNAVAILABLE = "ERR_FETCH_LL_DB";
     public static final String BLOCK_GAME_UNSUPPORTED = "ERR_PKG_GAME_VERSION_UNSUPPORTED";
-    public static final String BLOCK_LOADER_CHECK_FAILED = "ERR_PACKAGE_QUERY_FAILED";
+    public static final String BLOCK_LOADER_CHECK_FAILED = "ERR_PKG_QUERY_FAILED";
     public static final String BLOCK_NO_COMPATIBLE_LOADER = "ERR_LL_NO_COMPATIBLE_VERSION";
     public static final String BLOCK_LOADER_VERSION_INVALID = "ERR_LL_VERSION_UNSUPPORTED";
-    public static final String BLOCK_VERSION_NOT_FOUND = "ERR_PACKAGE_VERSION_NOT_FOUND";
+    public static final String BLOCK_VERSION_NOT_FOUND = "ERR_PKG_VERSION_NOT_FOUND";
     /** The version has client entries, but none for the platform of the instance. */
     public static final String BLOCK_NO_ANDROID_BUILD = "ERR_PKG_NO_ANDROID_BUILD";
 

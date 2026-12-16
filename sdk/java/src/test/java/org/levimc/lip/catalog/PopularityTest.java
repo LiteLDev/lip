@@ -94,7 +94,7 @@ public class PopularityTest {
     /** A package's stars and downloads in its file are read as counts too: a fraction or a negative value is 0. */
     @Test
     public void testPackageCounts() {
-        CatalogModels.Pkg p = Catalog.Index.parsePackage(detail("x/a", 2.5, -3, "2026-01-01T00:00:00Z",
+        CatalogModels.Package p = Catalog.Index.parsePackage(detail("x/a", 2.5, -3, "2026-01-01T00:00:00Z",
                 "2025-01-01T00:00:00Z"), "android-arm64");
         assertEquals(0, p.stars, 0);
         assertEquals(0, p.downloads);
@@ -121,7 +121,7 @@ public class PopularityTest {
         Catalog.Search.Query q = new Catalog.Search.Query();
         q.sort = sort;
         List<String> out = new ArrayList<>();
-        for (CatalogModels.Pkg p : Catalog.Search.run(idx.packages(), q).matched) out.add(p.identifier);
+        for (CatalogModels.Package p : Catalog.Search.run(idx.packages(), q).matched) out.add(p.identifier);
         return out;
     }
 
@@ -143,11 +143,11 @@ public class PopularityTest {
     @Test
     public void testPackageFields() {
         CatalogModels.Detail d = detail("x/a", 3, 2500, "2026-01-01T00:00:00Z", "2025-01-01T00:00:00Z");
-        CatalogModels.Pkg alone = Catalog.Index.parsePackage(d, "android-arm64");
+        CatalogModels.Package alone = Catalog.Index.parsePackage(d, "android-arm64");
         assertEquals(2500, alone.downloads);
         assertEquals("fetched on its own: unknown", -1, alone.heat);
         assertEquals(1.0, alone.percentile, 0);
-        CatalogModels.Pkg listed = Catalog.Index.build(new ArrayList<>(Collections.singletonList(d)), "android-arm64").packages().get(0);
+        CatalogModels.Package listed = Catalog.Index.build(new ArrayList<>(Collections.singletonList(d)), "android-arm64").packages().get(0);
         assertEquals(0.0, listed.percentile, 0);
         assertEquals(Math.round(Math.sqrt(4.0 * 2501)) - 1, listed.heat);
     }

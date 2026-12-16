@@ -6,6 +6,8 @@
 // throw UnsupportedOperationException. A class has no constructors but those declared here (no implicit default one),
 // and a final field is declared without its initialisation unless its value is part of the API.
 /**
- * {@code levimc://} links ({@code prot/lip-uri.7.scd}).
+ * Ids (prot/lip-sdk.3.scd, module "ids"): package ids, package specs ({@code <id>[#<variant>][@<version>]}), the kinds
+ * of the keys of "deps" (prot/lip-package.7.scd, "Dependency kinds") and {@code levimc://} links
+ * (prot/lip-uri.7.scd).
  */
-package org.levimc.lip.deeplink;
+package org.levimc.lip.ids;
