@@ -7,6 +7,9 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 import org.junit.Rule;
+import org.levimc.lip.versions.GameVersion;
+import org.levimc.lip.versions.Versions;
+import org.levimc.lip.modpack.Modpack;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 import org.levimc.lip.catalog.CatalogModels;
@@ -15,7 +18,8 @@ import org.levimc.lip.catalog.LoaderLists;
 import org.levimc.lip.catalog.Release;
 import org.levimc.lip.content.ContentPackages;
 import org.levimc.lip.engine.BedrockLayout;
-import org.levimc.lip.engine.Cancel;
+import org.levimc.lip.Cancel;
+import org.levimc.lip.LipException;
 import org.levimc.lip.engine.ClientGame;
 import org.levimc.lip.engine.Config;
 import org.levimc.lip.engine.Listener;
@@ -53,6 +57,11 @@ public class ModpackExportTest {
     private static final String MC_VERSION = "1.26.60.05";
     @Rule
     public TemporaryFolder tmp = new TemporaryFolder();
+
+    /** The game of a client instance of the build {@code build}; null when it is no build. */
+    private static GameVersion game(String build) {
+        return Versions.parseGame(build);
+    }
 
     private static void write(File root, String path, String content) throws Exception {
         File f = new File(root, path);
@@ -96,8 +105,8 @@ public class ModpackExportTest {
         return ws;
     }
 
-    private static ModpackExport.Item item(ModpackExport.Plan plan, String id) {
-        for (ModpackExport.Item it : plan.items) if (it.id.equals(id)) return it;
+    private static ModpackItem item(ModpackPlan plan, String id) {
+        for (ModpackItem it : plan.items()) if (it.id().equals(id)) return it;
         return null;
     }
 
@@ -105,46 +114,54 @@ public class ModpackExportTest {
     public void plansWhatIsShared() throws Exception {
         List<ModpackExport.Pkg> pkgs = new ArrayList<>();
         File ws = instance(pkgs);
-        ModpackExport.Plan plan = ModpackExport.plan(ws, pkgs, "android-arm64", new File(ws, GAME), GAME_VERSION);
-        assertEquals("1.21.132", plan.game);
+        ModpackPlan plan = ModpackExport.plan(ws, pkgs, "android-arm64", new File(ws, GAME), game(GAME_VERSION));
+        assertEquals("1.21.132", plan.game().release());
         assertEquals("1.4.0", plan.leviLamina);
-        assertEquals("dependency:" + LL, plan.items.get(0).id);
-        assertTrue(plan.items.get(0).required);
-        assertEquals("1.4.0", plan.items.get(0).detail);
-        assertTrue(item(plan, "dependency:github.com/a/remote") != null);
-        assertTrue(item(plan, "dependency:github.com/a/implicit") != null); // a dependency of a bundled package
+        assertEquals("dependency:" + LL, plan.dependencies().get(0).id());
+        assertTrue(plan.dependencies().get(0).required());
+        assertEquals("1.4.0", plan.dependencies().get(0).range());
+        assertTrue(dependency(plan, "dependency:github.com/a/remote") != null);
+        assertTrue(dependency(plan, "dependency:github.com/a/implicit") != null); // a dependency of a bundled package
+        assertFalse(dependency(plan, "dependency:github.com/a/remote").required());
         assertNull(item(plan, "mod:Remote"));
         assertNull(item(plan, "mod:LeviLamina"));
 
-        ModpackExport.Item config = item(plan, "config:Remote");
+        ModpackItem config = item(plan, "config:Remote");
         assertEquals(Arrays.asList("mods/Remote/config/settings.json", "mods/Remote/config/sub/x.toml"), config.files);
-        assertEquals("dependency:github.com/a/remote", config.owner);
-        ModpackExport.Item hand = item(plan, "mod:Hand");
-        assertEquals("0.3.0", hand.detail);
+        assertEquals("dependency:github.com/a/remote", config.owner());
+        ModpackItem hand = item(plan, "mod:Hand");
+        assertEquals("0.3.0", hand.detail());
         assertEquals(Arrays.asList("mods/Hand/hand.so", "mods/Hand/manifest.json"), hand.files);
-        assertEquals("mod:Hand", item(plan, "config:Hand").owner);
+        assertEquals("mod:Hand", item(plan, "config:Hand").owner());
         assertEquals("content/mcmod/Hand.mcmod", hand.archivePath);
-        assertEquals(Collections.singletonList("local/readme.txt"), item(plan, "localPackage:example.com/local").files);
+        assertEquals(Collections.singletonList("local/readme.txt"), item(plan, "file:example.com/local").files);
 
-        ModpackExport.Item pack = item(plan, "pack:" + PACK_UUID);
-        assertEquals("My Pack", pack.name);
+        ModpackItem pack = item(plan, "behaviorPack:" + PACK_UUID);
+        assertEquals(Kind.BEHAVIOR_PACK, pack.kind());
+        assertEquals("My Pack", pack.name());
         assertEquals("content/mcpack/" + PACK_UUID + ".mcpack", pack.archivePath);
-        assertEquals(1, countKind(plan, ModpackExport.Kind.PACK)); // the remote one is not shared
-        ModpackExport.Item world = item(plan, "world:AbC=");
-        assertEquals("My World", world.name);
+        assertEquals(1, countKind(plan, Kind.BEHAVIOR_PACK)); // the remote one is not shared
+        ModpackItem world = item(plan, "world:AbC=");
+        assertEquals("My World", world.name());
         assertEquals("content/mcworld/AbC=.mcworld", world.archivePath);
-        assertEquals(1, countKind(plan, ModpackExport.Kind.WORLD));
+        assertEquals(1, countKind(plan, Kind.WORLD));
 
         // Leaving out a dependency leaves out its configuration; LeviLamina cannot be left out.
         Set<String> excluded = new HashSet<>(Arrays.asList("dependency:github.com/a/remote", "dependency:" + LL));
-        List<ModpackExport.Item> chosen = plan.chosen(excluded);
-        assertTrue(chosen.contains(plan.items.get(0)));
+        List<ModpackItem> chosen = plan.chosen(excluded);
+        assertTrue(plan.chosenDependencies(excluded).contains(plan.dependencies().get(0)));
+        assertFalse(plan.chosenDependencies(excluded).contains(dependency(plan, "dependency:github.com/a/remote")));
         assertFalse(chosen.contains(config));
     }
 
-    private static int countKind(ModpackExport.Plan plan, ModpackExport.Kind kind) {
+    private static ModpackDependency dependency(ModpackPlan plan, String id) {
+        for (ModpackDependency d : plan.dependencies()) if (d.id().equals(id)) return d;
+        return null;
+    }
+
+    private static int countKind(ModpackPlan plan, Kind kind) {
         int n = 0;
-        for (ModpackExport.Item it : plan.items) if (it.kind == kind) n++;
+        for (ModpackItem it : plan.items()) if (it.kind() == kind) n++;
         return n;
     }
 
@@ -152,9 +169,8 @@ public class ModpackExportTest {
     public void writesThePackageFile() throws Exception {
         List<ModpackExport.Pkg> pkgs = new ArrayList<>();
         File ws = instance(pkgs);
-        ModpackExport.Plan plan = ModpackExport.plan(ws, pkgs, "android-arm64", new File(ws, GAME), GAME_VERSION);
-        String toml = new String(ModpackExport.manifest(plan, Collections.emptySet(),
-                new ModpackExport.Meta("modpack.local/my-pack", "1.0.0", "My {{Pack}}")), StandardCharsets.UTF_8);
+        ModpackPlan plan = ModpackExport.plan(ws, pkgs, "android-arm64", new File(ws, GAME), game(GAME_VERSION));
+        String toml = new String(ModpackExport.manifest(plan, Collections.emptySet(), new ModpackMeta("modpack.local/my-pack", "1.0.0", "My {{Pack}}"), plan.platform), StandardCharsets.UTF_8);
         assertTrue(toml, toml.contains("side = \"client\"\nplatform = \"android-arm64\""));
         assertTrue(toml, toml.contains("\"@modpack\" = \"*\"\n\"" + MC + "\" = \"1.21.132\"\n\"" + LL + "\" = \"1.4.0\""));
         assertTrue(toml, toml.contains("\"github.com/a/remote\" = \"2.0.0\""));
@@ -165,22 +181,127 @@ public class ModpackExportTest {
         assertTrue(toml, toml.contains("\"mods/Hand/config.toml\","));
         assertTrue(toml, toml.contains("name = \"My {{\\\"{{\\\"}}Pack}}\""));
         assertEquals("[*]a[?][[]b]", ModpackExport.literalGlob("*a?[b]"));
-        assertEquals("my-pack-2", ModpackExport.slug(" My Pack 2! "));
-        assertEquals("modpack", ModpackExport.slug("我的"));
+        assertEquals("my-pack-2", Modpack.slug(" My Pack 2! "));
+        assertEquals("modpack", Modpack.slug("我的"));
 
         // Without LeviLamina it is a modpack still, of the game version only.
         List<ModpackExport.Pkg> none = new ArrayList<>();
-        ModpackExport.Plan content = ModpackExport.plan(ws, none, "android-arm64", new File(ws, GAME), GAME_VERSION);
+        ModpackPlan content = ModpackExport.plan(ws, none, "android-arm64", new File(ws, GAME), game(GAME_VERSION));
         assertNull(content.leviLamina);
-        String plain = new String(ModpackExport.manifest(content, Collections.emptySet(), ModpackExport.Meta.defaults("x")),
+        String plain = new String(ModpackExport.manifest(content, Collections.emptySet(), ModpackMeta.defaults("x"), content.platform),
                 StandardCharsets.UTF_8);
         assertTrue(plain, plain.contains("[variants.\"\".deps]\n\"@modpack\" = \"*\"\n\"" + MC + "\" = \"1.21.132\"\n"));
         assertFalse(plain, plain.contains("\"" + LL + "\""));
         try {
-            ModpackExport.manifest(content, Collections.emptySet(), new ModpackExport.Meta("not a module path", "1.0.0", "x"));
+            ModpackExport.manifest(content, Collections.emptySet(), new ModpackMeta("not a module path", "1.0.0", "x"), content.platform);
             fail("accepted a bad id");
         } catch (IllegalArgumentException expected) {
             // lip's words
+        }
+    }
+
+    @Test
+    public void exportsAServerWorkspaceWithTheBuildHintOfItsGame() throws Exception {
+        File ws = tmp.newFolder("server");
+        write(ws, "worlds/Bedrock level/level.dat", "level");
+        write(ws, "worlds/Bedrock level/levelname.txt", "Bedrock level\n");
+        write(ws, "minecraftWorlds/ignored/level.dat", "level");
+        List<ModpackExport.Pkg> none = Collections.emptyList();
+        for (String hint : new String[] {"windows", "linux"}) {
+            ModpackPlan plan = ModpackExport.plan(ws, none, "win-x64", ws, game("1.21.130.03").withBuildHint(hint));
+            assertEquals(hint, plan.game().buildHint());
+            assertEquals("1.21.130", plan.game().release());
+            List<String> worlds = new ArrayList<>();
+            for (ModpackItem it : plan.items()) if (it.kind() == Kind.WORLD) worlds.add(it.id());
+            assertEquals(Collections.singletonList("world:Bedrock level"), worlds);
+            String toml = new String(ModpackExport.manifest(plan, Collections.emptySet(), ModpackMeta.defaults("Server"), plan.platform), StandardCharsets.UTF_8);
+            assertTrue(toml, toml.contains("side = \"server\"\nplatform = \"win-x64\""));
+            assertTrue(toml, toml.contains("\"@modpack\" = \"*\"\n\"" + MC + "#" + hint + "\" = \"1.21.130\"\n"));
+            assertFalse(toml, toml.contains("bds") || toml.contains("side = \"client\""));
+        }
+        ModpackPlan client = ModpackExport.plan(ws, none, "win-x64", null, game("1.21.130.03").withBuildHint(""));
+        assertEquals("", client.game().buildHint());
+        String toml = new String(ModpackExport.manifest(client, Collections.emptySet(), ModpackMeta.defaults("C"), client.platform),
+                StandardCharsets.UTF_8);
+        assertTrue(toml, toml.contains("side = \"client\"") && toml.contains("\"" + MC + "\" = \"1.21.130\"\n"));
+        assertFalse(toml, toml.contains(MC + "#"));
+        for (String bad : new String[] {"Linux", "osx", "client"}) {
+            try {
+                ModpackExport.plan(ws, none, "win-x64", ws, game("1.21.130.03").withBuildHint(bad));
+                fail("planned the build hint " + bad);
+            } catch (IllegalArgumentException expected) {
+                // the build hint is checked when the plan is made
+            }
+        }
+    }
+
+    @Test
+    public void theModuleExportsAServerWorkspaceThroughItsPublicApi() throws Exception {
+        File ws = tmp.newFolder("public");
+        write(ws, "worlds/W/level.dat", "level");
+        write(ws, "worlds/W/levelname.txt", "W\n");
+        PackageEngine.State state = PackageEngine.State.parse(
+                "{\"format\":4,\"side\":\"server\",\"platform\":\"linux-x64\",\"packages\":[]}".getBytes(StandardCharsets.UTF_8));
+        ModpackPlan plan = Modpack.plan(ws, state, game("1.21.130.03").withBuildHint("linux"), null);
+        assertEquals("linux", plan.game().buildHint());
+        assertNull(plan.loader());
+        assertEquals(1, plan.items().size());
+        assertFalse(plan.items().get(0).required());
+        ModpackMeta meta = new ModpackMeta("modpack.local/s", "1.0.0", "S", "A server");
+        String toml = new String(plan.manifest(Collections.<String>emptyList(), meta, "linux-x64"), StandardCharsets.UTF_8);
+        assertTrue(toml, toml.contains("description = \"A server\""));
+        assertTrue(toml, toml.contains("\"" + MC + "#linux\" = \"1.21.130\""));
+        File out = new File(tmp.getRoot(), Modpack.fileName(meta));
+        plan.write(ws, Collections.<String>emptyList(), meta, out, null);
+        try (ZipFile z = new ZipFile(out)) {
+            assertTrue(z.getEntry("lip.toml") != null && z.getEntry("content/mcworld/W.mcworld") != null);
+        }
+        Cancel cancel = new Cancel();
+        cancel.cancel();
+        File cancelled = new File(tmp.getRoot(), "cancelled.mcmodpack");
+        try {
+            plan.write(ws, Collections.<String>emptyList(), meta, cancelled, cancel);
+            fail();
+        } catch (LipException e) {
+            assertEquals("ERR_PKG_TASK_CANCELLED", e.code());
+        }
+        assertFalse(cancelled.exists());
+        long before = out.length();
+        try {
+            plan.write(ws, null, meta, out, cancel);
+            fail();
+        } catch (LipException e) {
+            assertEquals("ERR_PKG_TASK_CANCELLED", e.code());
+        }
+        assertEquals("a failed export keeps the earlier one", before, out.length());
+        try {
+            plan.write(tmp.newFolder("other"), null, meta, cancelled, null);
+            fail();
+        } catch (LipException e) {
+            assertEquals("ERR_PKG_INVALID_ARGUMENT", e.code());
+        }
+        File[] left = tmp.getRoot().listFiles((d, n) -> n.endsWith(".tmp"));
+        assertEquals(0, left.length);
+        try {
+            plan.manifest(Collections.<String>emptyList(), new ModpackMeta("not a module path", "1.0.0", "x"), "linux-x64");
+            fail();
+        } catch (LipException e) {
+            assertEquals("ERR_PKG_INVALID_ARGUMENT", e.code());
+        }
+    }
+
+    @Test
+    public void aCancelledExportThrowsInterruptedIOException() throws Exception {
+        List<ModpackExport.Pkg> pkgs = new ArrayList<>();
+        File ws = instance(pkgs);
+        ModpackPlan plan = ModpackExport.plan(ws, pkgs, "android-arm64", new File(ws, GAME), game(GAME_VERSION));
+        Cancel cancel = new Cancel();
+        cancel.cancel();
+        try (OutputStream out = new FileOutputStream(new File(tmp.getRoot(), "cancelled.mcmodpack"))) {
+            ModpackExport.write(plan, plan.root, Collections.emptySet(), ModpackMeta.defaults("x"), out, tmp.getRoot(), null, cancel);
+            fail("wrote a cancelled export");
+        } catch (java.io.InterruptedIOException expected) {
+            // the export stops
         }
     }
 
@@ -189,23 +310,18 @@ public class ModpackExportTest {
         List<ModpackExport.Pkg> pkgs = new ArrayList<>();
         File ws = instance(pkgs);
         for (String unknown : new String[] {null, "", "1.21", "custom", "1.21.x.1"}) {
-            ModpackExport.Plan plan = ModpackExport.plan(ws, pkgs, "android-arm64", new File(ws, GAME), unknown);
-            assertNull(unknown, plan.game);
+            assertNull(unknown, game(unknown));
             try {
-                ModpackExport.manifest(plan, Collections.emptySet(), ModpackExport.Meta.defaults("x"));
-                fail("exported an instance of game version " + unknown);
-            } catch (IllegalStateException expected) {
+                Modpack.plan(ws, PackageEngine.State.parse("{\"format\":4,\"side\":\"client\",\"platform\":\"android-arm64\",\"packages\":[]}"
+                        .getBytes(StandardCharsets.UTF_8)), game(unknown), new File(ws, GAME), null);
+                fail("planned an instance of game version " + unknown);
+            } catch (LipException expected) {
                 // the dialog says pkg_modpack_export_no_game_version
-            }
-            try (OutputStream out = new FileOutputStream(new File(tmp.getRoot(), "refused.mcmodpack"))) {
-                ModpackExport.write(plan, Collections.emptySet(), ModpackExport.Meta.defaults("x"), out, tmp.getRoot(), null, null);
-                fail("wrote an instance of game version " + unknown);
-            } catch (IllegalStateException expected) {
-                // nothing is written
+                assertEquals("ERR_PKG_INVALID_ARGUMENT", expected.code());
             }
         }
-        assertEquals("1.21.132", ModpackExport.plan(ws, pkgs, "android-arm64", null, "v1.21.132").game);
-        assertEquals("1.26.0", ModpackExport.plan(ws, pkgs, "android-arm64", null, "1.26.00.5").game);
+        assertEquals("1.21.132", ModpackExport.plan(ws, pkgs, "android-arm64", null, game("v1.21.132")).game().release());
+        assertEquals("1.26.0", ModpackExport.plan(ws, pkgs, "android-arm64", null, game("1.26.00.5")).game().release());
     }
 
     /** An engine for the workspace target of an instance of gameVersion that fails any network request. */
@@ -234,15 +350,14 @@ public class ModpackExportTest {
         // A content-only export (no remote packages), so that it installs offline.
         List<ModpackExport.Pkg> local = new ArrayList<>();
         local.add(pkgs.get(3));
-        ModpackExport.Plan plan = ModpackExport.plan(ws, local, "android-arm64", new File(ws, GAME), GAME_VERSION);
-        ModpackExport.Meta meta = ModpackExport.Meta.defaults("My Pack");
-        File zip = new File(tmp.getRoot(), ModpackExport.fileName(meta));
+        ModpackPlan plan = ModpackExport.plan(ws, local, "android-arm64", new File(ws, GAME), game(GAME_VERSION));
+        ModpackMeta meta = ModpackMeta.defaults("My Pack");
+        File zip = new File(tmp.getRoot(), Modpack.fileName(meta));
         assertEquals("My Pack-1.0.0.mcmodpack", zip.getName());
         long[] last = {0};
         Set<String> excluded = new HashSet<>(Arrays.asList("mod:LeviLamina", "mod:Remote"));
         try (OutputStream out = new FileOutputStream(zip)) {
-            ModpackExport.write(plan, excluded, meta, out, tmp.getRoot(),
-                    (done, total) -> last[0] = done, () -> false);
+            ModpackExport.write(plan, plan.root, excluded, meta, out, tmp.getRoot(), (done, total) -> last[0] = done, new Cancel());
         }
         assertEquals(plan.size(excluded), last[0]);
         try (ZipFile z = new ZipFile(zip)) {
@@ -277,7 +392,7 @@ public class ModpackExportTest {
         // The game dependency is never fetched: an instance of another game version cannot install it ...
         File other = tmp.newFolder("other");
         try {
-            offlineEngine(other, "1.21.131.1").install(Collections.singletonList(zip.getPath()), false, new Cancel(), QUIET);
+            offlineEngine(other, "1.21.131.1").install(Collections.singletonList(zip.getPath()), false, new org.levimc.lip.engine.Cancel(), QUIET);
             fail("installed on another game version");
         } catch (PackageException e) {
             assertEquals(PackageException.Kind.UNSATISFIABLE, e.kind);
@@ -289,7 +404,7 @@ public class ModpackExportTest {
         // ... and an instance of its game version installs it offline (the game version as the launcher stores it).
         File target = tmp.newFolder("target");
         PackageEngine engine = offlineEngine(target, GAME_VERSION);
-        engine.install(Collections.singletonList(zip.getPath()), false, new Cancel(), QUIET);
+        engine.install(Collections.singletonList(zip.getPath()), false, new org.levimc.lip.engine.Cancel(), QUIET);
         assertEquals("h", read(target, "mods/Hand/hand.so"));
         assertEquals("y = 2", read(target, "mods/Hand/config.toml"));
         assertFalse(new File(target, "mods/Remote").exists());
@@ -307,11 +422,10 @@ public class ModpackExportTest {
     public void exportedModpackImportsOnItsGame() throws Exception {
         List<ModpackExport.Pkg> pkgs = new ArrayList<>();
         File ws = instance(pkgs);
-        ModpackExport.Plan plan = ModpackExport.plan(ws, pkgs, "android-arm64", new File(ws, GAME), MC_VERSION);
+        ModpackPlan plan = ModpackExport.plan(ws, pkgs, "android-arm64", new File(ws, GAME), game(MC_VERSION));
         File zip = new File(tmp.getRoot(), "modpack.zip");
         try (OutputStream out = new FileOutputStream(zip)) {
-            ModpackExport.write(plan, Collections.emptySet(), ModpackExport.Meta.defaults("My Pack"), out, tmp.getRoot(),
-                    (done, total) -> { }, () -> false);
+            ModpackExport.write(plan, plan.root, Collections.emptySet(), ModpackMeta.defaults("My Pack"), out, tmp.getRoot(), (done, total) -> { }, new Cancel());
         }
         PackageEngine.PackageInfo info = PackageEngine.readPackage(zip, "android-arm64");
         assertTrue(info.hasEntry);
@@ -344,13 +458,13 @@ public class ModpackExportTest {
 
     @Test
     public void namesTheFileAsAModpack() {
-        assertEquals("My Pack-1.2.0.mcmodpack", ModpackExport.fileName(new ModpackExport.Meta("modpack.local/my-pack", "1.2.0", " My Pack ")));
-        assertEquals("modpack-local-x-1.0.0.mcmodpack", ModpackExport.fileName(new ModpackExport.Meta("modpack.local/x", "1.0.0", "")));
-        assertEquals("a_b_c-1.0.0.mcmodpack", ModpackExport.fileName(new ModpackExport.Meta("x", "1.0.0", "a/b:c")));
-        assertTrue(ModpackExport.isModpackFile("pack.MCMODPACK"));
-        assertFalse(ModpackExport.isModpackFile("pack.mcmod"));
-        assertFalse(ModpackExport.isModpackFile("pack.mcmodpack.zip"));
-        assertFalse(ModpackExport.isModpackFile(null));
+        assertEquals("My Pack-1.2.0.mcmodpack", Modpack.fileName(new ModpackMeta("modpack.local/my-pack", "1.2.0", " My Pack ")));
+        assertEquals("modpack-local-x-1.0.0.mcmodpack", Modpack.fileName(new ModpackMeta("modpack.local/x", "1.0.0", "")));
+        assertEquals("a_b_c-1.0.0.mcmodpack", Modpack.fileName(new ModpackMeta("x", "1.0.0", "a/b:c")));
+        assertTrue(Modpack.isModpackFile("pack.MCMODPACK"));
+        assertFalse(Modpack.isModpackFile("pack.mcmod"));
+        assertFalse(Modpack.isModpackFile("pack.mcmodpack.zip"));
+        assertFalse(Modpack.isModpackFile(null));
     }
 
     @Test

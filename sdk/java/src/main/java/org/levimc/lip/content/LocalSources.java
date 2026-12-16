@@ -2,6 +2,7 @@ package org.levimc.lip.content;
 
 
 import org.levimc.lip.engine.Config;
+import org.levimc.lip.modpack.Modpack;
 import org.levimc.lip.modpack.ModpackExport;
 
 import java.io.File;
@@ -193,8 +194,8 @@ public final class LocalSources {
     public static String archiveName(String displayName) {
         String n = displayName == null ? "" : displayName.trim();
         String ext = ".zip";
-        if (ModpackExport.isModpackFile(n)) {
-            ext = ModpackExport.EXTENSION;
+        if (Modpack.isModpackFile(n)) {
+            ext = Modpack.EXTENSION;
         }
         if (n.toLowerCase(java.util.Locale.ROOT).endsWith(ext)) {
             n = n.substring(0, n.length() - ext.length());

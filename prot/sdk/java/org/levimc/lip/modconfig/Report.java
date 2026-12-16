@@ -14,27 +14,17 @@ import java.util.Map;
  * What the validation of a value against a schema gives at each location, a JSON Pointer ("" is the whole value):
  * the title and the description that the schema gives to the location, and the errors there.
  */
-public final class ConfigReport {
-    public ConfigReport() { throw new UnsupportedOperationException(); }
+public final class Report {
+    public Report() { throw new UnsupportedOperationException(); }
 
-    /** One error of the validation of a value. */
-    public static final class Issue {
-        private Issue() { throw new UnsupportedOperationException(); }
+    public Map<String, String> titles() { throw new UnsupportedOperationException(); }
 
-        /** The keyword and the place in the schema that gave the error. */
-        public final String key;
+    public Map<String, String> descriptions() { throw new UnsupportedOperationException(); }
 
-        public final String message;
-    }
-
-    public final Map<String, String> titles;
-
-    public final Map<String, String> descriptions;
-
-    public final Map<String, List<Issue>> errors;
+    public Map<String, List<Issue>> errors() { throw new UnsupportedOperationException(); }
 
     /** The report of a value that has no schema. */
-    public static ConfigReport empty() { throw new UnsupportedOperationException(); }
+    public static Report empty() { throw new UnsupportedOperationException(); }
 
     /** The errors at a location. */
     public List<Issue> at(String location) { throw new UnsupportedOperationException(); }
@@ -50,5 +40,5 @@ public final class ConfigReport {
      * change there is not taken. Errors are the same when they are at the same place and have the same key.
      * Null when there is none.
      */
-    public String newErrorBelow(ConfigReport before, String location) { throw new UnsupportedOperationException(); }
+    public String newErrorBelow(Report before, String location) { throw new UnsupportedOperationException(); }
 }

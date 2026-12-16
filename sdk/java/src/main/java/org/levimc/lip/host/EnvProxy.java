@@ -1,4 +1,4 @@
-package org.levimc.lip.catalog;
+package org.levimc.lip.host;
 
 import java.io.IOException;
 import java.net.IDN;
@@ -14,7 +14,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
+import java.util.function.Function;
 
 import okhttp3.Authenticator;
 import okhttp3.Credentials;
@@ -26,10 +26,13 @@ import okhttp3.Route;
  * The proxy that the environment variables {@code http_proxy}, {@code https_proxy}, {@code all_proxy} and
  * {@code no_proxy}, or their uppercase names, name, read as lip reads them: an https URL goes through
  * {@code https_proxy}, any other through {@code http_proxy}, each else through {@code all_proxy}, unless
- * {@code no_proxy} names its host. Without any of the three proxies, the program keeps the proxy of the system.
- * The user name and password of the URL of a proxy answer its {@code 407} ({@link #authenticate}).
+ * {@code no_proxy} names its host (lip(1), ENVIRONMENT). The user name and password of the URL of a proxy answer its
+ * {@code 407} ({@link #authenticate}).
+ * <p>
+ * The variables are read through a function that the host gives, such as {@link Environment#getEnv}; the SDK reads no
+ * proxy of the system: a host that has one gives an {@link Environment#http} client with it.
  */
-final class EnvProxy extends ProxySelector implements Authenticator {
+public final class EnvProxy extends ProxySelector implements Authenticator {
     private static final List<Proxy> DIRECT = Collections.singletonList(Proxy.NO_PROXY);
 
     final URI http, https, all;
@@ -42,11 +45,11 @@ final class EnvProxy extends ProxySelector implements Authenticator {
         this.bypass = bypass;
     }
 
-    /** The proxy that {@code env} names; null when it names no valid one, so the proxy of the system applies. */
-    static EnvProxy read(Map<String, String> env) {
+    /** The proxy that the variables of {@code env} name; null when they name no valid one (requests go directly). */
+    public static EnvProxy read(Function<String, String> env) {
         // HTTP_PROXY is ignored in a CGI program, whose request may set it (the header Proxy:).
-        String http = nonEmpty(env.get("http_proxy"));
-        if (http == null && env.get("GATEWAY_INTERFACE") == null) http = env.get("HTTP_PROXY");
+        String http = nonEmpty(env.apply("http_proxy"));
+        if (http == null && env.apply("GATEWAY_INTERFACE") == null) http = env.apply("HTTP_PROXY");
         URI httpProxy = parse(http), httpsProxy = parse(variable(env, "https_proxy")), allProxy = parse(variable(env, "all_proxy"));
         if (httpProxy == null && httpsProxy == null && allProxy == null) return null;
         List<String> bypass = new ArrayList<>();
@@ -61,9 +64,9 @@ final class EnvProxy extends ProxySelector implements Authenticator {
     }
 
     /** The lowercase variable when it is not empty, else the uppercase one when it is not empty; or null. */
-    private static String variable(Map<String, String> env, String name) {
-        String lower = nonEmpty(env.get(name));
-        return lower != null ? lower : nonEmpty(env.get(name.toUpperCase(Locale.ROOT)));
+    private static String variable(Function<String, String> env, String name) {
+        String lower = nonEmpty(env.apply(name));
+        return lower != null ? lower : nonEmpty(env.apply(name.toUpperCase(Locale.ROOT)));
     }
 
     private static String nonEmpty(String s) {
@@ -85,7 +88,7 @@ final class EnvProxy extends ProxySelector implements Authenticator {
     }
 
     /** The proxy URL for the destination {@code uri}, or null when it is sent directly. */
-    URI proxyFor(URI uri) {
+    public URI proxyFor(URI uri) {
         String host = uri.getHost();
         if (host == null || bypassed(host)) return null;
         boolean secure = "https".equalsIgnoreCase(uri.getScheme());

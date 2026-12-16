@@ -60,7 +60,7 @@ public class ConfigFilesTest {
                 ConfigFiles.resolve(f.mod, rel);
                 fail("resolved " + rel);
             } catch (ConfigException expected) {
-                assertEquals(ConfigException.PATH, expected.getCode());
+                assertEquals(ConfigException.PATH, expected.code());
             }
         }
     }
@@ -81,7 +81,7 @@ public class ConfigFilesTest {
                 ConfigFiles.resolve(f.mod, rel);
                 fail("resolved " + rel);
             } catch (ConfigException expected) {
-                assertEquals(ConfigException.PATH, expected.getCode());
+                assertEquals(ConfigException.PATH, expected.code());
             }
         }
     }

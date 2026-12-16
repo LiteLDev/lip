@@ -2,7 +2,6 @@ package org.levimc.lip.modconfig;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -16,12 +15,31 @@ import java.util.List;
 public final class ConfigEditor {
     /** What became of an edit. */
     public static final class Outcome {
-        public final boolean taken;
-        /** Why not, in English, from the schema; null when taken, or when {@link #problem} says why. */
-        public final String reason;
-        public final Problem problem;
+        private final boolean taken;
+
+        public boolean taken() {
+            return taken;
+        }
+
+        private final String reason;
+
+        /** Why not, in English, from the schema; null when taken, or when {@link #problem()} says why. */
+        public String reason() {
+            return reason;
+        }
+
+        private final Problem problem;
+
+        public Problem problem() {
+            return problem;
+        }
+
+        private final String name;
+
         /** The name of a member that exists, for {@link Problem#EXISTS}. */
-        public final String name;
+        public String name() {
+            return name;
+        }
 
         Outcome(boolean taken, String reason, Problem problem, String name) {
             this.taken = taken;
@@ -46,11 +64,11 @@ public final class ConfigEditor {
     private final String format;
     private final boolean schemaMember;
     private JsonElement root;
-    private ConfigReport report;
+    private Report report;
     private boolean dirty;
 
     /** For a file that was read and parsed. */
-    public ConfigEditor(ModConfigService service, String rel, ModConfigService.ReadResult read) {
+    public ConfigEditor(ModConfigService service, String rel, ReadResult read) {
         this.service = service;
         this.rel = rel;
         this.format = read.format;
@@ -59,11 +77,12 @@ public final class ConfigEditor {
         this.schemaMember = read.schemaMember;
     }
 
-    public JsonElement root() {
-        return root;
+    /** The value being edited. */
+    public Node root() {
+        return Node.of(root);
     }
 
-    public ConfigReport report() {
+    public Report report() {
         return report;
     }
 
@@ -83,10 +102,8 @@ public final class ConfigEditor {
     }
 
     /** The value at a place, or null. */
-    public JsonElement get(List<String> path) {
-        JsonElement cur = root;
-        for (String t : path) cur = child(cur, t);
-        return cur;
+    public Node get(List<String> path) {
+        return Node.of(at(root, path));
     }
 
     private static JsonElement child(JsonElement parent, String token) {
@@ -100,6 +117,7 @@ public final class ConfigEditor {
             } catch (NumberFormatException e) {
                 return null;
             }
+
         }
         return null;
     }
@@ -109,9 +127,11 @@ public final class ConfigEditor {
         return schemaMember && path.size() == 1 && "$schema".equals(path.get(0));
     }
 
-    /** Changes the value at a place; the root is the empty place. */
-    public Outcome set(List<String> path, JsonElement value) {
+    /** Changes the value at a place; the root is the empty place. A malformed node is {@link Problem#FAILED}. */
+    public Outcome set(List<String> path, Node node) {
         if (isReadOnly(path)) return Outcome.problem(Problem.READ_ONLY);
+        JsonElement value = json(node);
+        if (value == null) return Outcome.problem(Problem.FAILED);
         JsonElement after = root.deepCopy();
         if (path.isEmpty()) {
             after = value.deepCopy();
@@ -122,7 +142,9 @@ public final class ConfigEditor {
     }
 
     /** Adds a member to the object at a place. */
-    public Outcome addMember(List<String> objectPath, String name, JsonElement value) {
+    public Outcome addMember(List<String> objectPath, String name, Node node) {
+        JsonElement value = json(node);
+        if (value == null) return Outcome.problem(Problem.FAILED);
         JsonElement after = root.deepCopy();
         JsonElement target = at(after, objectPath);
         if (target == null || !target.isJsonObject()) return Outcome.problem(Problem.FAILED);
@@ -134,7 +156,9 @@ public final class ConfigEditor {
     }
 
     /** Adds an element at the end of the array at a place. */
-    public Outcome addElement(List<String> arrayPath, JsonElement value) {
+    public Outcome addElement(List<String> arrayPath, Node node) {
+        JsonElement value = json(node);
+        if (value == null) return Outcome.problem(Problem.FAILED);
         JsonElement after = root.deepCopy();
         JsonElement target = at(after, arrayPath);
         if (target == null || !target.isJsonArray()) return Outcome.problem(Problem.FAILED);
@@ -166,6 +190,14 @@ public final class ConfigEditor {
         return apply(after, pointer(parentPath));
     }
 
+    private static JsonElement json(Node node) {
+        try {
+            return Node.value(node);
+        } catch (ConfigException e) {
+            return null;
+        }
+    }
+
     private static List<String> append(List<String> path, String token) {
         List<String> p = new ArrayList<>(path);
         p.add(token);
@@ -187,6 +219,7 @@ public final class ConfigEditor {
             parent.getAsJsonObject().add(last, value);
             return true;
         }
+
         if (parent.isJsonArray()) {
             try {
                 int i = Integer.parseInt(last);
@@ -196,13 +229,14 @@ public final class ConfigEditor {
             } catch (NumberFormatException e) {
                 return false;
             }
+
         }
         return false;
     }
 
     private Outcome apply(JsonElement after, String location) {
         try {
-            ModConfigService.CheckResult check = service.check(rel, root, after, location);
+            CheckResult check = service.check(rel, root, after, location);
             if (check.nullRejected) return Outcome.problem(Problem.TOML_NULL);
             if (check.reason != null) return new Outcome(false, check.reason, Problem.SCHEMA, null);
             root = after;
@@ -221,23 +255,19 @@ public final class ConfigEditor {
     }
 
     /** A new value of the given kind, with a text for the scalars; null when the text is not a number. */
-    public static JsonElement newValue(String type, String text) {
+    public static Node newValue(String type, String text) {
         switch (type) {
-            case "object": return new JsonObject();
-            case "array": return new JsonArray();
-            case "boolean": return new com.google.gson.JsonPrimitive("true".equals(text));
-            case "number": return JsonValues.validNumber(text) ? JsonValues.number(text) : null;
-            case "null": return com.google.gson.JsonNull.INSTANCE;
-            default: return new com.google.gson.JsonPrimitive(text);
+            case Node.OBJECT: return new Node(Node.OBJECT, null, false, null, null);
+            case Node.ARRAY: return new Node(Node.ARRAY, null, false, null, null);
+            case Node.BOOLEAN: return new Node(Node.BOOLEAN, null, "true".equals(text), null, null);
+            case Node.NUMBER: return JsonValues.validNumber(text) ? new Node(Node.NUMBER, text, false, null, null) : null;
+            case Node.NULL: return new Node(Node.NULL, null, false, null, null);
+            default: return new Node(Node.STRING, text, false, null, null);
         }
     }
 
-    /** The kind of a value: object, array, string, number, boolean or null. */
-    public static String typeOf(JsonElement v) {
-        if (v == null || v.isJsonNull()) return "null";
-        if (v.isJsonObject()) return "object";
-        if (v.isJsonArray()) return "array";
-        com.google.gson.JsonPrimitive p = v.getAsJsonPrimitive();
-        return p.isBoolean() ? "boolean" : p.isNumber() ? "number" : "string";
+    /** The kind of a value: object, array, string, number, boolean or null (also for a null node). */
+    public static String typeOf(Node v) {
+        return v == null ? Node.NULL : v.type();
     }
 }
