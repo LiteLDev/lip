@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/LiteLDev/lip/sdk/go/host"
 	"github.com/LiteLDev/lip/sdk/go/pkgfile"
 	"github.com/LiteLDev/lip/sdk/go/pkgmodel"
 )
@@ -107,6 +108,23 @@ func TestGameWithoutProviderIsTheRecordedOne(t *testing.T) {
 	g, err := h.e.Game(context.Background())
 	if err != nil || g == nil || *g != (GameVersion{Build: "1.21.130.4", Release: "1.21.130",
 		Patch: "1.21.130-patch.4", BuildHint: "linux"}) {
+		t.Fatalf("Game = %+v, %v", g, err)
+	}
+}
+
+func TestOpenTakesTheEnvironmentAndTheHost(t *testing.T) {
+	if _, err := Open(t.TempDir(), EngineOptions{Side: "both"}, host.Host{}); err == nil {
+		t.Fatal("opened a workspace of the side \"both\"")
+	}
+	dir := t.TempDir()
+	game := &stubGame{build: "1.21.130.4"}
+	e, err := Open(dir, EngineOptions{Side: "server", Platform: "win-x64"}, host.Host{GameProvider: game,
+		Confirmer: host.Unattended})
+	if err != nil || e.Dir != dir || e.side != "server" || e.opts.Confirmer != host.Unattended {
+		t.Fatalf("Open = %+v, %v", e, err)
+	}
+	g, err := e.Game(context.Background())
+	if err != nil || g == nil || g.Build != "1.21.130.4" {
 		t.Fatalf("Game = %+v, %v", g, err)
 	}
 }

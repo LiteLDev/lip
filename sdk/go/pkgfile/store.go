@@ -355,12 +355,15 @@ func validateGame(side string, g *pkgmodel.LockedGame) error {
 // ParseWorkspace read every state file so; a state file derived from a
 // tooth_lock.json is read so by its reader.
 func ReadLegacyServer(lf *pkgmodel.LockFile) (*pkgmodel.LockFile, error) {
+	linux, err := readLinuxX64(lf)
+	if err != nil {
+		return nil, err
+	}
 	var server *pkgmodel.LockedPackage
 	kept := lf.Packages[:0:0]
 	for i := range lf.Packages {
 		p := &lf.Packages[i]
-		source, _, ok := ref.TryParse(p.Ref, false)
-		if !ok || source.Kind != ref.KindSpec || !strings.EqualFold(source.Target, pkgmodel.BDSID) {
+		if !isServerRecord(p) {
 			kept = append(kept, *p)
 			continue
 		}
@@ -378,18 +381,65 @@ func ReadLegacyServer(lf *pkgmodel.LockFile) (*pkgmodel.LockFile, error) {
 	if lf.Game == nil {
 		// A game the state file cannot record (a version that is no build)
 		// is left unrecorded.
-		if g := legacyServerGame(lf, server); validateGame(lf.Side, g) == nil {
+		entryVariant, entryPlatform := server.Variant, lf.Platform
+		if linux {
+			entryVariant, entryPlatform = "", linuxX64
+		}
+		if g := legacyServerGame(lf, server, entryVariant, entryPlatform); validateGame(lf.Side, g) == nil {
 			lf.Game = g
 		}
 	}
 	return lf, nil
 }
 
+// linuxX64 is the platform of the workspaces of the server that earlier
+// versions of lip installed for Linux.
+const linuxX64 = "linux-x64"
+
+// isServerRecord reports whether a recorded package is one of
+// github.com/LiteLDev/bds, a remote repository source compared ASCII
+// case-insensitively.
+func isServerRecord(p *pkgmodel.LockedPackage) bool {
+	source, _, ok := ref.TryParse(p.Ref, false)
+	return ok && source.Kind == ref.KindSpec && strings.EqualFold(source.Target, pkgmodel.BDSID)
+}
+
+// readLinuxX64 reads a state file of the server whose platform is
+// "linux-x64" (prot/lip-compatibility.7.scd, "Workspaces of linux-x64") as
+// the one with the platform "win-x64" in which the package of
+// github.com/LiteLDev/bds without a variant has the variant "linux"; true
+// when it did. Any other package, or such a package whose variants[""] has
+// no entry of the server for "linux-x64", fails: lip installs packages for
+// "win-x64" only.
+func readLinuxX64(lf *pkgmodel.LockFile) (bool, error) {
+	if lf.Platform != linuxX64 || lf.Side != pkgmodel.SideServer {
+		return false, nil
+	}
+	for i := range lf.Packages {
+		p := &lf.Packages[i]
+		ok := isServerRecord(p) && p.Variant == ""
+		if ok {
+			d, err := Parse(p.Manifest)
+			ok = err == nil && d.SelectEntry("", pkgmodel.SideServer, linuxX64) != nil
+		}
+		if !ok {
+			return false, lockErr(fmt.Sprintf("packages[%d], %s, was installed for the platform \"%s\", but"+
+				" the package manager installs packages for \"win-x64\" only. Uninstall it with the version of"+
+				" the package manager that installed it, or set up the workspace again.", i,
+				describePackage(p.Manifest, p.Variant), linuxX64), nil)
+		}
+		p.Variant = "linux"
+	}
+	lf.Platform = "win-x64"
+	return true, nil
+}
+
 // legacyServerGame is the game that a package of github.com/LiteLDev/bds
 // stands for: the build B of the first URL of the first asset of its entry
-// when that URL ends with "/bedrock-server-B.zip", else its version; the
-// build hint "linux" for its variant "linux", else "windows".
-func legacyServerGame(lf *pkgmodel.LockFile, p *pkgmodel.LockedPackage) *pkgmodel.LockedGame {
+// of entryVariant for entryPlatform when that URL ends with
+// "/bedrock-server-B.zip", else its version; the build hint "linux" for its
+// variant "linux", else "windows".
+func legacyServerGame(lf *pkgmodel.LockFile, p *pkgmodel.LockedPackage, entryVariant, entryPlatform string) *pkgmodel.LockedGame {
 	g := &pkgmodel.LockedGame{Build: stringMember(p.Manifest, "version"), BuildHint: "windows"}
 	switch {
 	case lf.Side == pkgmodel.SideClient:
@@ -398,7 +448,7 @@ func legacyServerGame(lf *pkgmodel.LockFile, p *pkgmodel.LockedPackage) *pkgmode
 		g.BuildHint = "linux"
 	}
 	if d, err := Parse(p.Manifest); err == nil {
-		if e := d.SelectEntry(p.Variant, lf.Side, lf.Platform); e != nil && len(e.Assets) > 0 &&
+		if e := d.SelectEntry(entryVariant, lf.Side, entryPlatform); e != nil && len(e.Assets) > 0 &&
 			len(e.Assets[0].URLs) > 0 {
 			u := e.Assets[0].URLs[0]
 			if i := strings.LastIndex(u, "/bedrock-server-"); i >= 0 && strings.HasSuffix(u, ".zip") {

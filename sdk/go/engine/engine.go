@@ -144,7 +144,9 @@ type Engine struct {
 	readCurseForge curseForgeReader
 }
 
-// New returns an engine for the workspace dir.
+// New returns an engine for the workspace dir with Options, which also take
+// an HTTP client and the CurseForge API key; Open is New with the options
+// of prot/lip-sdk.3.scd.
 func New(dir string, opts Options, r host.Reporter) *Engine {
 	abs, err := filepath.Abs(dir)
 	if err != nil {

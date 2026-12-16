@@ -133,3 +133,31 @@ func TestPackageOfTheServerIsReadAsTheGame(t *testing.T) {
 		t.Fatalf("two packages of the server: %v", err)
 	}
 }
+
+func TestWorkspaceOfLinuxX64(t *testing.T) {
+	const entries = `{"side":"server","platform":"win-x64","assets":[{"type":"zip","urls":` +
+		`["https://example.com/bedrock-server-1.21.130.4.zip"]}]},{"side":"server","platform":"linux-x64",` +
+		`"assets":[{"type":"zip","urls":["https://example.com/bin-linux/bedrock-server-1.21.130.2.zip"]}]}`
+	root := t.TempDir()
+	lf := &pkgmodel.LockFile{Format: 4, Side: "server", Platform: "linux-x64",
+		Packages: []pkgmodel.LockedPackage{bdsPackage(t, "", entries)}}
+	writeFile(t, pkgPath(root), string(MarshalWorkspace(lf)))
+	got := mustLoad(t, root)
+	if got.Platform != "win-x64" || len(got.Packages) != 0 || got.Game == nil ||
+		*got.Game != (pkgmodel.LockedGame{Build: "1.21.130.2", BuildHint: "linux"}) {
+		t.Fatalf("read %+v, game %+v", got, got.Game)
+	}
+
+	for name, p := range map[string]pkgmodel.LockedPackage{
+		"another package":            gitPackage(t, "github.com/a/b"),
+		"a server without linux-x64": bdsPackage(t, "", serverEntry),
+	} {
+		root := t.TempDir()
+		lf := &pkgmodel.LockFile{Format: 4, Side: "server", Platform: "linux-x64",
+			Packages: []pkgmodel.LockedPackage{p}}
+		writeFile(t, pkgPath(root), string(MarshalWorkspace(lf)))
+		if _, _, err := LoadWorkspace(root); err == nil || !strings.Contains(errorChain(err), `for "win-x64" only`) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}

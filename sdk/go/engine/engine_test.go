@@ -448,11 +448,11 @@ func TestInstallPlatformOptionRecordsPlatform(t *testing.T) {
 	h := newHarness(t)
 	h.addTag(libID, "1.0.0", "lip.toml", `{ "format": 4, "id": "`+libID+`", "version": "1.0.0", "variants": { "": [
 	  { "side": "server", "platform": "win-x64", "assets": [ { "type": "self", "place": [ { "src": "win.dll", "dest": "lib.dll" } ] } ] },
-	  { "side": "server", "platform": "linux-x64", "assets": [ { "type": "self", "place": [ { "src": "linux.so", "dest": "lib.so" } ] } ] } ] } }`,
+	  { "side": "server", "platform": "linux-arm64", "assets": [ { "type": "self", "place": [ { "src": "linux.so", "dest": "lib.so" } ] } ] } ] } }`,
 		"win.dll", "win", "linux.so", "linux")
-	h.withPlatform("linux-x64")
+	h.withPlatform("linux-arm64")
 	h.must(h.install(libID))
-	if h.read("lib.so") != "linux" || h.exists("lib.dll") || h.lock().Platform != "linux-x64" {
+	if h.read("lib.so") != "linux" || h.exists("lib.dll") || h.lock().Platform != "linux-arm64" {
 		t.Fatal("platform")
 	}
 }

@@ -42,7 +42,7 @@ capability:
 
 | Capability | API |
 |---|---|
-| Install, update, uninstall, plan, dry run | `engine.New`, `Engine.Install`, `Update`, `Uninstall` (`engine.OperationOptions`), `Plan` (`[]engine.PlannedPackage`, the game first), `Close` |
+| Install, update, uninstall, plan, dry run | `engine.Open` (`EngineOptions`, `host.Host`), `engine.New`, `Engine.Install`, `Update`, `Uninstall` (`engine.OperationOptions`), `Plan` (`[]engine.PlannedPackage`, the game first), `Close` |
 | Installed packages and the game | `Engine.List` (`InstalledList`), `Engine.Packages`, `Engine.Game`, `pkgfile.LoadWorkspace`, `install.LockedIdentity` |
 | Package arguments and sources | `ref.ParsePackageSpec`, `ParsePackageSpecLenient`, `PackageKey`, `Identity`, `IsValidVariant` |
 | Hooks | `engine.ConfirmHooksFor`, `SkipHooks`, `WithHookPolicy`, `HookPolicy` |

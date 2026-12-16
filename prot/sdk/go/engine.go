@@ -14,6 +14,7 @@
 // prot/lip-uninstall.1.scd, prot/lip-update.1.scd, prot/lip-list.1.scd,
 // prot/lip-compatibility.7.scd) on top of the other packages of the SDK:
 //
+//	Open(workspace, EngineOptions{Side, Platform, GithubProxy, LegacyRoleVariants, BedrockLayout}, host.Host)
 //	New(dir, Options{GithubProxy, HTTPClient, Side, Platform, Game, Runner, Confirmer}, reporter)
 //	Install(requests, OperationOptions{DryRun, IgnoreScripts, NoDependencies})
 //	Update(requests, OperationOptions), Uninstall(requests, OperationOptions)
@@ -414,7 +415,32 @@ func (e *Engine) ImportLocalMod(ctx context.Context, path string) (string, error
 // ImportLocalMod installed.
 func (e *Engine) ReleaseLocalMod(ctx context.Context, identity string) error { panic("stub") }
 
-// New returns an engine for the workspace dir.
+// EngineOptions are the environment of the operations of an engine
+// (prot/lip-sdk.3.scd, "engine"; prot/lip-workspace.7.scd, "Environment and
+// layout"): its side, "server" or "client" ("" is "client"); its platform, a
+// .NET runtime identifier ("" is the platform the state file records, else
+// host.Platform()); the GitHub proxy ("" for none); whether role variants
+// are read as an instance reads them (prot/lip-workspace.7.scd, "Role
+// variants"); and the directories of the Bedrock content of an instance
+// (nil is the layout of a server).
+type EngineOptions struct {
+	Side               string                 `json:"side"`
+	Platform           string                 `json:"platform"`
+	GithubProxy        string                 `json:"githubProxy,omitempty"`
+	LegacyRoleVariants bool                   `json:"legacyRoleVariants"`
+	BedrockLayout      *install.BedrockLayout `json:"bedrockLayout,omitempty"`
+}
+
+// Open returns the engine of the workspace at the path workspace for the
+// environment of options, which calls the interfaces of h
+// (prot/lip-sdk.3.scd, "engine.open"). h.Environment, when not nil, becomes
+// the Environment of the SDK (host.SetEnvironment), which is one for the
+// process. A side other than "server", "client" and "" fails.
+func Open(workspace string, options EngineOptions, h host.Host) (*Engine, error) { panic("stub") }
+
+// New returns an engine for the workspace dir with Options, which also take
+// an HTTP client and the CurseForge API key; Open is New with the options
+// of prot/lip-sdk.3.scd.
 func New(dir string, opts Options, r host.Reporter) *Engine { panic("stub") }
 
 // Close releases the engine. It must not be used afterwards.
