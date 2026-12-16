@@ -8,7 +8,7 @@
 package org.levimc.lip.curseforge;
 
 import org.levimc.lip.LipException;
-import org.levimc.lip.engine.Cancel;
+import org.levimc.lip.Cancel;
 
 /**
  * The projects of CurseForge that one search lists, in one order, read a page of the search API at a time

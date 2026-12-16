@@ -9,7 +9,7 @@ package org.levimc.lip.catalog;
 
 import java.util.List;
 
-import org.levimc.lip.engine.Cancel;
+import org.levimc.lip.Cancel;
 
 /**
  * Reads the loader list ({@link LoaderDb}) from the file of LeviLamina of the catalogue

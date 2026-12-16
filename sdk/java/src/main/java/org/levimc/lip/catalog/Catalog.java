@@ -3,7 +3,7 @@ package org.levimc.lip.catalog;
 import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 
-import org.levimc.lip.engine.Cancel;
+import org.levimc.lip.Cancel;
 import org.levimc.lip.engine.PackageEngine;
 import org.levimc.lip.engine.Source;
 import org.levimc.lip.engine.TextFormats;

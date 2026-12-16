@@ -8,7 +8,7 @@ import com.google.gson.JsonPrimitive;
 
 import org.levimc.lip.LipException;
 import org.levimc.lip.catalog.Catalog;
-import org.levimc.lip.engine.Cancel;
+import org.levimc.lip.Cancel;
 import org.levimc.lip.engine.CurseForge;
 import org.levimc.lip.engine.SemVer;
 import org.levimc.lip.versions.Versions;

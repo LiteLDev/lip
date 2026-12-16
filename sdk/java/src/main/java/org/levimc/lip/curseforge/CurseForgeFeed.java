@@ -6,7 +6,7 @@ import com.google.gson.JsonObject;
 
 import org.levimc.lip.LipException;
 import org.levimc.lip.catalog.Catalog;
-import org.levimc.lip.engine.Cancel;
+import org.levimc.lip.Cancel;
 
 import java.util.ArrayList;
 import java.util.Collections;

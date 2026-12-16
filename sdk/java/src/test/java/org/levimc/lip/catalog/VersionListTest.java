@@ -11,7 +11,7 @@ import com.google.gson.JsonObject;
 import org.junit.Test;
 import org.levimc.lip.Conformance;
 import org.levimc.lip.LipException;
-import org.levimc.lip.engine.Cancel;
+import org.levimc.lip.Cancel;
 
 import java.util.ArrayList;
 import java.util.List;

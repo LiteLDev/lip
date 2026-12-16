@@ -8,7 +8,7 @@ import com.google.gson.JsonObject;
 
 import org.junit.Test;
 import org.levimc.lip.Conformance;
-import org.levimc.lip.engine.Cancel;
+import org.levimc.lip.Cancel;
 import org.levimc.lip.versions.GameVersion;
 import org.levimc.lip.versions.Versions;
 

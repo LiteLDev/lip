@@ -10,7 +10,7 @@ package org.levimc.lip.catalog;
 import java.util.List;
 import java.util.Map;
 
-import org.levimc.lip.engine.Cancel;
+import org.levimc.lip.Cancel;
 import org.levimc.lip.versions.GameVersion;
 
 /**

@@ -10,7 +10,7 @@ import static org.junit.Assert.fail;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
-import org.levimc.lip.engine.Cancel;
+import org.levimc.lip.Cancel;
 
 import java.io.File;
 import java.io.IOException;

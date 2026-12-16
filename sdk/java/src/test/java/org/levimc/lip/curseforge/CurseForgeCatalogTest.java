@@ -10,7 +10,7 @@ import static org.junit.Assert.fail;
 import org.junit.Test;
 import org.levimc.lip.LipException;
 import org.levimc.lip.catalog.Catalog;
-import org.levimc.lip.engine.Cancel;
+import org.levimc.lip.Cancel;
 
 import java.io.IOException;
 import java.util.Arrays;

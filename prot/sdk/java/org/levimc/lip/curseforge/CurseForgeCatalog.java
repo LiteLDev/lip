@@ -12,7 +12,7 @@ import java.util.List;
 import okhttp3.OkHttpClient;
 
 import org.levimc.lip.LipException;
-import org.levimc.lip.engine.Cancel;
+import org.levimc.lip.Cancel;
 
 /**
  * Browses CurseForge (prot/lip-tui.1.scd, "CurseForge") with an API key that the host gives, and keeps nothing on
