@@ -179,9 +179,9 @@ public class GraphSolverTests {
             [Request($"{server}#windows")], [Package(server, "1.21.0")], s_environment));
 
     // Assert
-    Assert.Contains("You requested bds#windows, but bds#windows 1.21.0 and bds 1.21.0, which is"
+    Assert.Contains("You requested minecraft#windows, but minecraft#windows 1.21.0 and minecraft 1.21.0, which is"
         + " installed, are both the server", ex.Message);
-    Assert.Contains("A workspace holds one variant of the server only: install bds#windows or bds,"
+    Assert.Contains("A workspace holds one variant of the server only: install minecraft#windows or minecraft,"
         + " not both.", ex.Hints);
   }
 

@@ -174,7 +174,7 @@ public class CurseForgeTests {
     Assert.Equal("20.0.0", package.Version);
     Assert.Equal(">=1.21.0 <1.21.10 || >=1.20.80 <1.20.90",
         package.Manifest.GetProperty("variants").GetProperty("")[0].GetProperty("deps")
-            .GetProperty(BedrockServer.Repository).GetString());
+            .GetProperty(BedrockServer.GameRepository).GetString());
   }
 
   [Fact]

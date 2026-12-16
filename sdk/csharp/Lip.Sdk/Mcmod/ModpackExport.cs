@@ -484,7 +484,7 @@ public static class ModpackExport {
       IReadOnlyList<ExportedFile> configs) {
     JsonObject deps = new() { [VirtualDependency.Modpack] = VirtualDependency.ModpackRange };
     foreach (PinnedPackage package in pinned) {
-      deps[package.Identity] = Template(package.Version);
+      deps[BedrockServer.GameKey(package.Identity)] = Template(package.Version);
     }
 
     JsonArray assets = [];

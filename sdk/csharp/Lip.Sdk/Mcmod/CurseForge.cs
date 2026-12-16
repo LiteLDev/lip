@@ -320,7 +320,7 @@ public sealed partial class CurseForge {
     }
 
     if (GameRange(file.Json) is string gameRange) {
-      deps[BedrockServer.Repository] = gameRange;
+      deps[BedrockServer.GameRepository] = gameRange;
     }
 
     JsonObject entry = new() {

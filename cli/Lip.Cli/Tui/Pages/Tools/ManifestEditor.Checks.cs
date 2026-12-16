@@ -149,7 +149,8 @@ public sealed partial class ManifestEditor {
     }
   }
 
-  /// Finds out about a package: the server by the builds list, a package of the catalogue, or
+  /// Finds out about a package: the game (github.com/LiteLDev/minecraft, or its legacy alias
+  /// github.com/LiteLDev/bds) by the builds list, a package of the catalogue, or
   /// LeviLamina, which has a file there that index.json does not list, by its file there, any
   /// other by the version tags of its repository (prot/lip-tui.1.scd, "Package file"). Never
   /// fails but by cancellation: what could not be found out is said in the result.
@@ -162,9 +163,9 @@ public sealed partial class ManifestEditor {
             (await setup.GameVersions(client).WaitAsync(token)).Select(g => g.Version));
       }
 
-      // Neither is read from the network: a content package from the state file, the client
-      // game not at all (prot/lip-tui.1.scd, "Package file").
-      if (InternalPackages.IsContent(id) || PackageNames.AreEqual(id, GameDependency.ClientGame)) {
+      // A content package is read from the state file only (prot/lip-tui.1.scd, "Package
+      // file").
+      if (InternalPackages.IsContent(id)) {
         return PackageLookup.Of(await client.PackageVersions(id).WaitAsync(token));
       }
 

@@ -276,18 +276,20 @@ public class Resolver(
     walk.Trace($"Resolving {source} {range?.ToString() ?? "(any version)"}"
         + $" for ({environment.Side.ToSpecString()}, {environment.Platform})");
 
+    // prot/lip-package.7.scd, "The client game": a launcher defines its packages, lip none.
+    if (environment.Side == McmodSide.Client && GameDependency.IsClientGame(source)) {
+      walk.Report(source.ToString(), "it is the client of Minecraft, which a launcher such as"
+          + " LeviLauncher sets up; lip installs no package of it");
+      yield break;
+    }
+
+    // The game of a workspace of the server: github.com/LiteLDev/minecraft, or its legacy
+    // alias github.com/LiteLDev/bds (prot/lip-package.7.scd, "Dependency kinds").
     if (BedrockServer.IsServer(source)) {
       await foreach (Candidate candidate in ResolveServer(walk)) {
         yield return candidate;
       }
 
-      yield break;
-    }
-
-    // prot/lip-package.7.scd, "The client game": a launcher defines its packages, lip none.
-    if (GameDependency.IsClientGame(source)) {
-      walk.Report(source.ToString(), "it is the client of Minecraft, which a launcher such as"
-          + " LeviLauncher sets up; lip installs no package of it");
       yield break;
     }
 
@@ -431,10 +433,17 @@ public class Resolver(
     Ref source = walk.Source;
     if (source.GitRef is { Kind: not GitRefKind.Version }) {
       walk.Report(source.ToString(),
-          $"lip installs {BedrockServer.Repository} by version only (e.g."
-          + $" '{BedrockServer.Repository}@1.21.0'), not by branch, tag or commit");
+          $"lip installs {BedrockServer.GameRepository} by version only (e.g."
+          + $" '{BedrockServer.GameRepository}@1.21.0'), not by branch, tag or commit");
       yield break;
     }
+
+    // The state file records the game by the id of its packages, as earlier versions of lip
+    // did, whichever of its names was asked for.
+    Ref recorded = PackageNames.AreEqual(source.Target, BedrockServer.Repository)
+        ? source
+        : Ref.Parse(BedrockServer.Repository + source.ToString()[source.Target.Length..],
+            allowFile: false);
 
     BedrockServer server;
     try {
@@ -477,7 +486,7 @@ public class Resolver(
       yield return Candidate.Create(
           new Package(packageFile.Id, source.Variant, version, entry) { Manifest = json },
           archive,
-          source,
+          recorded,
           _archiveProvider);
     }
   }
@@ -668,7 +677,7 @@ public class Resolver(
     if (GameDependency.IsModpackFile(source) && !GameDependency.IsModpackWithGame(entry)) {
       walk.Report(archive.Key, entry.Modpack
           ? $"it is a {GameDependency.ModpackExtension} file, but its {fileName} does not depend"
-            + $" on the game ({(entry.Side == McmodSide.Server ? BedrockServer.Repository : GameDependency.ClientGame)})"
+            + $" on the game ({(entry.Side == McmodSide.Server ? BedrockServer.GameRepository : GameDependency.ClientGame)})"
           : $"it is a {GameDependency.ModpackExtension} file, but its {fileName} is not that of a"
             + $" modpack ('{VirtualDependency.Modpack}')");
       return null;

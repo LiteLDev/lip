@@ -273,7 +273,8 @@ public record SolvedGraph(
 
 /// How packages and sources are named in messages: as a package argument names them
 /// (prot/lip.1.scd, "Package arguments"), so a package of github.com/LiteLDev is named without
-/// that prefix, and with the casing of the source it was resolved for; an internal package
+/// that prefix, and with the casing of the source it was resolved for; the game as minecraft,
+/// also for its legacy alias bds; an internal package
 /// without levimc.internal/ (prot/lip.1.scd, "Output").
 public static class PackageDisplay {
   /// The name of a candidate, without its version.
@@ -287,7 +288,13 @@ public static class PackageDisplay {
 
   /// The name of a package of an id and variant resolved for a source: the location of the
   /// source when it is the remote repository of the package id, which keeps its casing.
+  /// The game is named minecraft, whether it was named by its legacy alias bds or not.
   private static string Name(string id, string variant, Ref? source) {
+    if (BedrockServer.IsRepository(id)) {
+      return PackageArguments.Abbreviate(BedrockServer.GameRepository)
+          + (variant.Length == 0 ? "" : $"#{variant}");
+    }
+
     if (source is not { Kind: RefKind.Spec } || !PackageNames.AreEqual(source.Target, id)) {
       return InternalPackages.Display(Package.GetIdentity(id, variant));
     }
@@ -306,7 +313,8 @@ public static class PackageDisplay {
       return source.ToString();
     }
 
-    return PackageArguments.Abbreviate(source.Target)
+    return PackageArguments.Abbreviate(
+            BedrockServer.IsServer(source) ? BedrockServer.GameRepository : source.Target)
         + (source.Variant.Length == 0 ? "" : $"#{source.Variant}")
         + (source.GitRef is null ? "" : $"@{source.GitRef}");
   }

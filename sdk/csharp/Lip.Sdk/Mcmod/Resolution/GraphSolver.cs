@@ -472,7 +472,7 @@ public class GraphSolver(IResolver resolver) {
         if (IsServer(candidate) && _members.Values.FirstOrDefault(m => IsServer(m.Candidate))
             is Member server) {
           throw Fail($"Installed packages {ShowSource(server.Candidate)} and"
-              + $" {ShowSource(candidate)} are both the server {BedrockServer.Repository}, which a"
+              + $" {ShowSource(candidate)} are both the server {BedrockServer.GameRepository}, which a"
               + " workspace holds once. Uninstall the explicitly installed packages that need one"
               + " of them.");
         }
@@ -760,7 +760,7 @@ public class GraphSolver(IResolver resolver) {
         return (server.Level, new Obstacle(
             $"{PackageDisplay.NameAndVersion(candidate)} and"
                 + $" {PackageDisplay.NameAndVersion(server.Candidate)}, which {why}, are both the"
-                + $" server {BedrockServer.Repository}, which a workspace holds once",
+                + $" server {BedrockServer.GameRepository}, which a workspace holds once",
             Primary: true,
             Clash: Clash.Server,
             Other: PackageDisplay.Name(server.Candidate)));
