@@ -1,4 +1,4 @@
-package org.levimc.lip.deeplink;
+package org.levimc.lip.ids;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;

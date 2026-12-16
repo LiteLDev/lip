@@ -39,8 +39,8 @@ final class DependencyChecks {
     }
 
     private static boolean anyHasVariant(CatalogModels.Detail detail, String variant) {
-        if (detail.versions == null) return false;
-        for (CatalogModels.Detail.Version v : detail.versions) {
+        if (detail.versions() == null) return false;
+        for (CatalogModels.Detail.Version v : detail.versions()) {
             if (PackageLookup.hasVariant(v, variant)) return true;
         }
         return false;

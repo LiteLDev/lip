@@ -58,7 +58,7 @@ final class Fixtures {
     /** The platform every mod of the shared fixture has. */
     static final String WIN = "win-x64";
 
-    static CatalogModels.Pkg pkg(String name) {
+    static CatalogModels.Package pkg(String name) {
         return Catalog.Index.parsePackage(detail(name), RID);
     }
 
@@ -118,11 +118,11 @@ final class Fixtures {
      * whose default variant has a client entry per platform, depending on the entry's deps; parsed for its first
      * platform.
      */
-    static List<CatalogModels.Pkg> siteCatalog() {
+    static List<CatalogModels.Package> siteCatalog() {
         // The popularity over the whole index, as the launcher's fetch attaches it.
         Map<String, Popularity.Stat> ranks = Catalog.Client.popularity(
                 Catalog.GSON.fromJson(siteText("index.json"), Catalog.Client.IndexDoc.class));
-        List<CatalogModels.Pkg> out = new ArrayList<>();
+        List<CatalogModels.Package> out = new ArrayList<>();
         for (JsonObject m : siteMods()) {
             boolean client = false;
             for (JsonElement side : m.getAsJsonArray("side")) client |= side.getAsString().equals("client");
@@ -153,7 +153,7 @@ final class Fixtures {
             detail.catalogPercentile = rank.percentile;
             detail.catalogHeat = rank.heat;
             String platform = m.getAsJsonArray("platform").get(0).getAsString();
-            CatalogModels.Pkg p = Catalog.Index.parsePackage(detail, platform);
+            CatalogModels.Package p = Catalog.Index.parsePackage(detail, platform);
             if (p == null) throw new IllegalStateException(m.get("id") + " has no " + platform + " entry");
             out.add(p);
         }

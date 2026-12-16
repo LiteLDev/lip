@@ -492,27 +492,32 @@ public class PackageDraftTest {
         }
     }
 
-    private static CatalogModels.Detail.Version version(String version, Integer format, String... builds) {
-        CatalogModels.Detail.Version v = new CatalogModels.Detail.Version();
-        v.version = version;
-        v.format = format;
-        v.variants = new java.util.LinkedHashMap<>();
+    // The catalogue's data types are read-only: these helpers write the JSON of a file of the catalogue and parse it.
+    private static com.google.gson.JsonObject version(String version, Integer format, String... builds) {
+        com.google.gson.JsonObject v = new com.google.gson.JsonObject();
+        v.addProperty("version", version);
+        v.addProperty("format", format);
+        com.google.gson.JsonObject variants = new com.google.gson.JsonObject();
         for (String build : builds) {
             String[] vs = build.split("/", -1);
-            CatalogModels.Detail.Entry e = new CatalogModels.Detail.Entry();
-            e.side = vs[1];
-            e.platform = "win-x64";
-            e.deps = new HashMap<>();
-            v.variants.computeIfAbsent(vs[0], k -> new ArrayList<>()).add(e);
+            com.google.gson.JsonObject e = new com.google.gson.JsonObject();
+            e.addProperty("side", vs[1]);
+            e.addProperty("platform", "win-x64");
+            e.add("deps", new com.google.gson.JsonObject());
+            if (!variants.has(vs[0])) variants.add(vs[0], new com.google.gson.JsonArray());
+            variants.getAsJsonArray(vs[0]).add(e);
         }
+        v.add("variants", variants);
         return v;
     }
 
-    private static CatalogModels.Detail detail(CatalogModels.Detail.Version... versions) {
-        CatalogModels.Detail d = new CatalogModels.Detail();
-        d.id = "github.com/acme/alpha";
-        d.versions = Arrays.asList(versions);
-        return d;
+    private static CatalogModels.Detail detail(com.google.gson.JsonObject... versions) {
+        com.google.gson.JsonObject d = new com.google.gson.JsonObject();
+        d.addProperty("id", "github.com/acme/alpha");
+        com.google.gson.JsonArray list = new com.google.gson.JsonArray();
+        for (com.google.gson.JsonObject v : versions) list.add(v);
+        d.add("versions", list);
+        return CatalogModels.Detail.parse(d.toString());
     }
 
     @Test

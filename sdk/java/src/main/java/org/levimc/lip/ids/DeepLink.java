@@ -1,4 +1,4 @@
-package org.levimc.lip.deeplink;
+package org.levimc.lip.ids;
 
 import org.levimc.lip.engine.SemVer;
 import org.levimc.lip.engine.Source;
@@ -22,16 +22,31 @@ public final class DeepLink {
     static final int MAX_LENGTH = 2048;
     private static final String PREFIX = SCHEME + "://";
 
+    final String modulePath;
     /** The module path, its case kept. */
-    public final String modulePath;
+    public String modulePath() {
+        return modulePath;
+    }
+    final String version;
     /** The version, or "" when the link names none. */
-    public final String version;
+    public String version() {
+        return version;
+    }
+    final String variant;
     /** The variant, or "" for the default variant. */
-    public final String variant;
+    public String variant() {
+        return variant;
+    }
+    final String side;
     /** {@link #SIDE_CLIENT} or {@link #SIDE_SERVER}. */
-    public final String side;
+    public String side() {
+        return side;
+    }
+    final boolean namesSide;
     /** Whether the link names its side; when it does not, {@link #side} is {@link #SIDE_CLIENT}. */
-    public final boolean namesSide;
+    public boolean namesSide() {
+        return namesSide;
+    }
 
     private DeepLink(String modulePath, String version, String variant, String side, boolean namesSide) {
         this.modulePath = modulePath;
@@ -51,6 +66,28 @@ public final class DeepLink {
     /** Whether {@code uri} is of the scheme {@code levimc} (ASCII case-insensitively), valid or not. */
     public static boolean isLink(String uri) {
         return uri != null && uri.regionMatches(true, 0, PREFIX, 0, PREFIX.length());
+    }
+
+    /** Whether arg is the option {@code --uri} or {@code --uri=<link>}, its name compared ASCII case-insensitively. */
+    private static boolean isUriFlag(String arg) {
+        return arg != null && (arg.equalsIgnoreCase("--uri") || arg.regionMatches(true, 0, "--uri=", 0, 6));
+    }
+
+    /**
+     * The link of a command line: the argument after {@code --uri}, the value of {@code --uri=<link>}, or else the
+     * first argument that is a link ({@link #isLink}), as Windows passes it ("%1"); null when there is none. The link
+     * is returned as it is given, so that {@link #parse} rejects one with white space around it.
+     */
+    public static String linkFromArgs(java.util.List<String> args) {
+        if (args == null) return null;
+        for (int i = 0; i < args.size(); i++) {
+            String a = args.get(i);
+            if (a == null || !isUriFlag(a)) continue;
+            if (a.length() > 5) return a.substring(6);
+            return i + 1 < args.size() ? args.get(i + 1) : null;
+        }
+        for (String a : args) if (isLink(a)) return a;
+        return null;
     }
 
     /** Reads a link; an invalid one throws with the reason. */
