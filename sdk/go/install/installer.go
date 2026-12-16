@@ -56,7 +56,7 @@ import (
 type Installer struct {
 	// Reporter receives the dry-run plan (Info), the output of hook commands
 	// (Info, line by line) and measured progress. nil discards them.
-	Reporter report.Reporter
+	Reporter host.Reporter
 	// Runner runs hook commands (the host's shell); with none, a hook command
 	// fails without running.
 	Runner host.CommandRunner
@@ -247,7 +247,7 @@ func matchesAny(globs []*pathglob.Glob, path string) bool {
 	return false
 }
 
-func (in *Installer) info(msg string) { report.OrNop(in.Reporter).Info(msg) }
+func (in *Installer) info(msg string) { orNop(in.Reporter).Info(msg) }
 
 // PlanInstall is McmodInstaller.PlanInstall: plans installing the package
 // into the workspace as the view shows it, and adds the planned writes to
@@ -1343,7 +1343,7 @@ func (in *Installer) openRemoveBar(pkg string, plan *Plan) *progressBar {
 // turn in the workspace root, reporting a StageScripts bar over the commands
 // finished and their output as Info lines.
 func (in *Installer) runScripts(ctx context.Context, pkg, name, stage string, commands []string, root string) error {
-	rep := report.OrNop(in.Reporter)
+	rep := orNop(in.Reporter)
 	bar := in.newBar(pkg, report.StageScripts, report.UnitCommands,
 		fmt.Sprintf("Running %s scripts", stage), int64(len(commands)))
 	finished := 0

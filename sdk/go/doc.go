@@ -10,7 +10,7 @@
 //
 // Sub-packages:
 //
-//	report       - progress/log reporting interface shared by all packages
+//	report       - the progress bars given to host.Reporter
 //	host         - the application name used in user-facing messages
 //	dirs         - the package cache directory
 //	config       - config.toml of both scopes, the region rule and the GitHub proxy choice

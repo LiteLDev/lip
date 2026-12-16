@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/LiteLDev/lip/sdk/go/host"
+	"github.com/LiteLDev/lip/sdk/go/pkgfile"
 	"github.com/LiteLDev/lip/sdk/go/pkgmodel"
 	"github.com/LiteLDev/lip/sdk/go/ref"
 	"github.com/LiteLDev/lip/sdk/go/report"
@@ -164,11 +165,16 @@ func (e *Engine) parseRequests(packages []string) ([]request, error) {
 }
 
 // installedGame asks the host for the game of the workspace, as a build
-// that pkgmodel.ClientGameVersions reads (gameString); "" when it has none or
-// no GameProvider is set.
-func (e *Engine) installedGame(ctx context.Context) (*host.GameVersion, string, error) {
+// that pkgmodel.ClientGameVersions reads (gameString); "" when it has none.
+// Without a GameProvider it is the game that the state file records, if any.
+func (e *Engine) installedGame(ctx context.Context, recorded *pkgmodel.LockFile) (*host.GameVersion, string, error) {
 	if e.opts.Game == nil {
-		return nil, "", nil
+		if recorded == nil || recorded.Game == nil {
+			return nil, "", nil
+		}
+		g := gameVersionOf(recorded.Game.Build)
+		g.BuildHint = recorded.Game.BuildHint
+		return &g, gameString(&g), nil
 	}
 	game, err := e.opts.Game.Installed(ctx, e.Dir)
 	if err != nil {
@@ -458,15 +464,18 @@ func (e *Engine) confirmGame(ctx context.Context, ws *workspace, g *GameChange) 
 	return nil
 }
 
-// applyGame installs the game of a change through the host.
+// applyGame installs the game of a change through the host, then writes the
+// state file with the new game and the packages as before
+// (prot/lip-workspace.7.scd, "The game").
 func (e *Engine) applyGame(ctx context.Context, ws *workspace, g *GameChange) error {
 	e.info("Installing " + g.describe())
-	progress := func(p report.Progress) { report.Report(e.rep, p) }
+	progress := func(p report.Progress) { e.rep.Progress(p) }
 	if err := e.opts.Game.Install(ctx, e.Dir, g.Version, g.BuildHint, progress); err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return ctxErr
 		}
 		return &Error{Msg: fmt.Sprintf("Could not install %s.", g.describe()), Err: err}
 	}
-	return nil
+	ws.lock.Game = &pkgmodel.LockedGame{Build: g.Version, BuildHint: g.BuildHint}
+	return pkgfile.SaveWorkspace(ws.root, lockWith(ws, ws.lock.Packages))
 }

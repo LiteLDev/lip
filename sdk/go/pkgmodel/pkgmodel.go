@@ -383,8 +383,22 @@ type LockFile struct {
 	Side string
 	// Platform is a .NET runtime identifier.
 	Platform string
+	// Game is the game of the workspace as the game provider of the host
+	// installed it last (prot/state.json.5.scd, game); nil when none is
+	// recorded.
+	Game *LockedGame
 	// Packages are in installation order.
 	Packages []LockedPackage
+}
+
+// LockedGame is the game of a workspace in the state file. It is not a
+// package.
+type LockedGame struct {
+	// Build is the build of the game, such as "1.21.130.3".
+	Build string
+	// BuildHint is "", "windows" or "linux": the build of the server ("" is
+	// "windows" in a workspace of the server); "" in an instance.
+	BuildHint string
 }
 
 // LockedPackage is an installed package in the state file.

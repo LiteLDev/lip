@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/LiteLDev/lip/sdk/go/host"
+	"github.com/LiteLDev/lip/sdk/go/pkgfile"
 	"github.com/LiteLDev/lip/sdk/go/pkgmodel"
 )
 
@@ -64,6 +65,18 @@ func (h *harness) assertNoGameRepository() {
 	}
 }
 
+// assertRecordedGame checks the game that the state file records.
+func (h *harness) assertRecordedGame(build, hint string) {
+	h.t.Helper()
+	lf, ok, err := pkgfile.LoadWorkspace(h.e.Dir)
+	if err != nil || !ok {
+		h.t.Fatalf("state file: %v, %v", ok, err)
+	}
+	if lf.Game == nil || lf.Game.Build != build || lf.Game.BuildHint != hint {
+		h.t.Fatalf("the state file records the game %+v, want %s", lf.Game, build)
+	}
+}
+
 // listedTags reports whether the version tags of a repository were listed.
 func (h *harness) listedTags(spec string) bool {
 	h.git.mu.Lock()
@@ -114,6 +127,7 @@ func TestDryRunAsksTheHostForTheGameAndResolvesLeviLaminaFromGitTags(t *testing.
 					t.Fatalf("recorded the game as a package: %v", h.summary())
 				}
 			}
+			h.assertRecordedGame("1.21.130.4", "")
 
 			// Uninstalling every package leaves the game.
 			h.must(h.uninstall("example.com/servermod"))
@@ -123,6 +137,7 @@ func TestDryRunAsksTheHostForTheGameAndResolvesLeviLaminaFromGitTags(t *testing.
 			if game.build != "1.21.130.4" || len(game.installed) != 1 {
 				t.Fatalf("the game is %q, installed %v", game.build, game.installed)
 			}
+			h.assertRecordedGame("1.21.130.4", "")
 			h.assertNoGameRepository()
 		})
 	}
@@ -139,6 +154,7 @@ func TestBuildHintOfBdsIsThatOfMinecraft(t *testing.T) {
 		if want := []string{"1.21.130.2 linux"}; !slices.Equal(game.installed, want) {
 			t.Fatalf("%s: installed %v, want %v", key, game.installed, want)
 		}
+		h.assertRecordedGame("1.21.130.2", "linux")
 		h.assertNoGameRepository()
 	}
 	if *plans[0].Game != *plans[1].Game || len(plans[0].Packages) != len(plans[1].Packages) {
@@ -214,5 +230,25 @@ func TestChangingTheGameChecksTheInstalledPackages(t *testing.T) {
 	h.must(h.update("minecraft@1.21.130-patch.3"))
 	if want := []string{"1.21.130.4 ", "1.21.130.3 "}; !slices.Equal(game.installed, want) {
 		t.Fatalf("installed %v, want %v", game.installed, want)
+	}
+}
+
+func TestGameStaysRecordedWhenThePackagesFail(t *testing.T) {
+	h, game, _ := gameWorkspace(t, "minecraft")
+	file := h.path("../failing/lip.toml")
+	h.writeOutside(file, tomlFixture("lip.toml", pkgJSON("example.com/failing", "1.0.0",
+		`"deps": { "minecraft": "1.21.130" }, "hooks": { "pre_install": [ "fail" ] }, `+
+			selfAsset("f.txt", "f.txt"))))
+	h.writeOutside(h.path("../failing/f.txt"), "f")
+	h.failing["fail"] = true
+	if err := h.install(filepath.Dir(file)); err == nil || h.ran("fail") != 1 {
+		t.Fatalf("the install did not fail in its hook: %v", err)
+	}
+	if want := []string{"1.21.130.4 "}; !slices.Equal(game.installed, want) {
+		t.Fatalf("installed %v, want %v", game.installed, want)
+	}
+	h.assertRecordedGame("1.21.130.4", "")
+	if len(h.packages()) != 0 || h.exists("f.txt") {
+		t.Fatalf("the failed install left %v", h.summary())
 	}
 }

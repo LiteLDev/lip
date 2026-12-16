@@ -17,6 +17,7 @@ import (
 	"github.com/LiteLDev/lip/sdk/go/dirs"
 	"github.com/LiteLDev/lip/sdk/go/fetch"
 	"github.com/LiteLDev/lip/sdk/go/gitproto"
+	"github.com/LiteLDev/lip/sdk/go/host"
 	"github.com/LiteLDev/lip/sdk/go/ref"
 	"github.com/LiteLDev/lip/sdk/go/report"
 	"github.com/LiteLDev/lip/sdk/go/semver"
@@ -483,7 +484,7 @@ func (c *memo[T]) do(key string, fn func() (T, error)) (T, error) {
 // packs it receives as git_fetch bars.
 type remoteGit struct {
 	client *gitproto.RemoteClient
-	rep    report.Reporter
+	rep    host.Reporter
 	ids    func() string
 }
 
@@ -542,7 +543,7 @@ func ptr[T any](v T) *T { return &v }
 // then counts the bytes received). gitproto ends every attempt with one Done
 // update.
 func (t *treeSource) progress(message *atomic.Pointer[string]) func(gitproto.PackProgress) {
-	rep := report.OrNop(t.git.rep)
+	rep := orNop(t.git.rep)
 	var mu sync.Mutex
 	attempt := 0
 	var id string
@@ -556,9 +557,9 @@ func (t *treeSource) progress(message *atomic.Pointer[string]) func(gitproto.Pac
 		if p.Total <= 0 && p.Bytes > 0 {
 			msg = fmt.Sprintf("%s (%d bytes received)", msg, p.Bytes)
 		}
-		reportBar(rep, report.Progress{
+		rep.Progress(report.Progress{
 			ID: id, Stage: report.StageGitFetch, Package: t.key, Message: msg,
 			Current: p.Objects, Total: p.Total, Unit: report.UnitObjects, Item: p.URL, Done: p.Done,
-		}, p.Err != nil, false)
+		})
 	}
 }

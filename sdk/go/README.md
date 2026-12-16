@@ -46,14 +46,14 @@ capability:
 | Installed packages | `Engine.List`, `Engine.Packages`, `pkgfile.LoadWorkspace`, `install.LockedIdentity` |
 | Package arguments and sources | `ref.ParsePackageSpec`, `ParsePackageSpecLenient`, `PackageKey`, `Identity`, `IsValidVariant` |
 | Hooks | `engine.ConfirmHooksFor`, `SkipHooks`, `WithHookPolicy`, `HookPolicy` |
-| Messages and progress | `report.Reporter`, `ProgressReporter`, `Progress` |
+| Messages and progress | `host.Reporter`, `report.Progress` |
 | Errors | `engine.Error`, `FormatError`, `engine.Err*`, `txn.BusyError`, the stable error codes (below) |
 | The catalogue: index, details, cache | `catalog.NewClient`, `NewClientWithHTTP`, `Client.FetchDetails`, `FetchDetail`, `Source.Load` |
 | Search, filters, popularity | `catalog.Search`, `Visible`, `Options`, `TagFacet`, `CategoryValues`, `LicenseValues`, `Sorts`, `Client.FetchIndexStats`, `Package.SetStats` |
 | Variants, compatibility, install decisions | `catalog.InstallVariant`, `ChooseVariant`, `Decide`, `UpdateTarget`, `PickTargetVersion`, `CompareVersions` and the other version helpers |
 | The loader list, the versions of the game, setting up an instance | `Client.FetchLoaderDB`, `Source.LoaderDB`, `LoaderDB`, `Client.Fetch*Versions`, `Source.ClientVersions`, `SetupGames`, `CanSetUp`, `SetupTarget`, `GameSetupTarget` |
 | The mods of an instance in the catalogue | `catalog.NewMapper`, `Mapper.Map`, `BuildListing`, `Candidates`, `LookupKey` |
-| CurseForge packages | `Options.ReadCurseForge`, `engine.CurseForgeFileGroups`, `CurseForgeFileVersion` |
+| CurseForge packages | `Options.CurseForgeAPIKey`, `engine.CurseForgeFileGroups`, `CurseForgeFileVersion` |
 | `levimc://` links | `deeplink.Parse`, `FromArgs`, `IsDeepLink`, `IsURIFlag`, `Request` |
 | Configuration files of mods | `modconfig.Files`, `Read`, `Check`, `Save`, `SchemaSource` |
 | The load order of mods | `modorder.Compute`, `ComputePreferred`, `Write`, `WritePreferred`, `Load`, `LegacyPreferred` |
@@ -74,7 +74,7 @@ The root package (`lip`) holds only documentation; the API is in its sub-package
 | Package | What it holds |
 |---|---|
 | `engine` | `Engine`: Install, Update, Uninstall, List, Packages, Plan and CacheClean on one workspace; the hook policy. |
-| `report` | `Reporter`: how the SDK reports messages and progress. |
+| `report` | `Progress`: the stages, units and updates of the progress bars given to `host.Reporter`. |
 | `config` | `config.toml` of both scopes, the region rule (`IsMainlandChina`) and the GitHub proxy choice. |
 | `githubproxy` | Requests to GitHub through the GitHub proxy. |
 | `catalog` | The catalogue of levimc.org: client, cache, search, popularity, compatibility, install plans. |
@@ -185,7 +185,9 @@ e := engine.New("/path/to/instance", engine.Options{
 	HTTPClient:    myHTTPClient,   // nil: the default client
 	Side:          "client",       // "" is "client"
 	BedrockLayout: &clientLayout,  // where packs and worlds go; nil: the server layout
-	ConfirmHooks:  engine.ConfirmHooksFor(ctx, askTheUser),
+	Confirmer:     myConfirmer,    // asks before hook commands and before installing the game
+	Game:          myGameProvider, // installs the game (minecraft, bds)
+	Runner:        myRunner,       // runs hook commands
 }, myReporter)
 defer e.Close()
 
@@ -204,16 +206,17 @@ err := e.Install(ctx, []string{"github.com/LiteLDev/LeviLamina"}, false /* dryRu
   `GATEWAY_INTERFACE` is set), else the proxy of the system. `httpclient.ProxyFunc(lookupEnv)`
   reads another environment, such as that of a daemon's client.
 - `Side`, `Platform`: the environment of the workspace. `Platform` `""` is the platform that
-  the state file records, else `engine.CurrentPlatform()`.
+  the state file records, else `host.Platform()`, the platform of the host's `Environment`.
 - `BedrockLayout`: where assets of the types `mcpack`, `mcaddon` and `mcworld` go.
-- `GameVersion`: the game version of a client instance, which satisfies the game dependency of
-  its entries.
-- `RunCommand`: how hook commands are run; `nil` runs them with the shell of the system.
-- `ReadCurseForge`: reads the CurseForge API with the application's API key; `nil` means
-  packages of `curseforge.com/<project>` cannot be read.
+- `Game`: the `host.GameProvider` that reports and installs the game of the workspace, which
+  satisfies the game dependencies (`minecraft`, `bds`). The SDK never removes the game; the
+  state file records the game it installed last.
+- `Runner`: the `host.CommandRunner` that runs hook commands; `nil` fails any hook command.
+- `CurseForgeAPIKey`: the application's API key of the CurseForge API; `""` means packages of
+  `curseforge.com/<project>` cannot be read.
 - `LegacyRoleVariants`: LeviLauncher's reading of `#client` dependencies of `tooth.json`
   packages (`prot/lip-workspace.7.scd`, "Role variants"). Off by default.
-- `ConfirmHooks`: see "Callbacks".
+- `Confirmer`: see "Callbacks".
 
 The `Engine` methods take a `context.Context`. Each operation is atomic
 (`prot/lip-workspace.7.scd`, "Atomicity"): when it fails or `ctx` is cancelled, the engine
@@ -226,15 +229,17 @@ per workspace.
 
 ### Callbacks
 
-- **Messages and progress**: the `report.Reporter` given to `engine.New` (and to the other
+- **Messages and progress**: the `host.Reporter` given to `engine.New` (and to the other
   packages that report) gets `Info`, `Success`, `Warning` and `Error` messages, and
-  `Progress(id, message, percentage)`. A reporter that also implements
-  `report.ProgressReporter` gets structured `report.Progress` updates instead: a stage
+  structured `report.Progress` updates: a stage
   (`resolve`, `git_fetch`, `download`, `extract`, `place`, `scripts`, `remove`, ...), the
   package, and `Current`/`Total` in a `Unit`, all from counted work. A Reporter must be safe
   for concurrent use. `nil` reports nothing.
 - **Cancellation**: cancel the `ctx` of the operation.
-- **Confirmation of hook commands**: `Options.ConfirmHooks` is called at most once per
+- **Confirmation of the game**: `Options.Confirmer.ConfirmGame` is asked before an install or
+  update installs or upgrades the game; `false` fails the operation with
+  `ERR_PKG_GAME_VERSION_UNSUPPORTED` and changes nothing.
+- **Confirmation of hook commands**: `Options.Confirmer.ConfirmHooks` is called at most once per
   operation, with every package whose hook commands need the user's confirmation
   (`prot/lip-workspace.7.scd`, "Confirming hook commands"). Answering `false` skips their hook
   commands and the operation goes on; an error ends the operation. `nil` answers yes, as lip
@@ -243,7 +248,7 @@ per workspace.
   options `--no-hooks` and `--yes` of one operation in its context.
   `engine.SkipHooks(ctx, runHooks)` merges `NoHooks` with `run_hooks` (no hook runs when
   either says so) into the `ignoreScripts` argument. `engine.ConfirmHooksFor(ctx, fallback)`
-  gives the `Options.ConfirmHooks` of the operation: the policy's `Confirm`, else `fallback`
+  gives the `Options.Confirmer` of the operation: the policy's `Confirm`, else `fallback`
   (such as a dialog of the application), else `nil`.
 
 ### Errors

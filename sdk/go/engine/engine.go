@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -46,7 +45,7 @@ type Options struct {
 	Side string
 	// Platform overrides the platform (a .NET runtime identifier) of the
 	// environment (the --platform option); "" is the platform the state file
-	// records, else CurrentPlatform().
+	// records, else host.Platform().
 	Platform string
 	// LegacyRoleVariants turns on the role variants of client workspaces
 	// for tooth.json dependencies on "X#client" (prot/lip-workspace.7.scd,
@@ -123,7 +122,7 @@ type Engine struct {
 
 	opts   Options
 	side   string
-	rep    report.Reporter
+	rep    host.Reporter
 	client *http.Client
 	cache  *fetch.HTTPCache
 	git    gitRemote
@@ -141,12 +140,12 @@ type Engine struct {
 }
 
 // New returns an engine for the workspace dir.
-func New(dir string, opts Options, r report.Reporter) *Engine {
+func New(dir string, opts Options, r host.Reporter) *Engine {
 	abs, err := filepath.Abs(dir)
 	if err != nil {
 		abs = dir
 	}
-	rep := report.OrNop(r)
+	rep := orNop(r)
 	client := httpclient.WithRedirects(opts.HTTPClient)
 	side := opts.Side
 	if side == "" {
@@ -189,26 +188,10 @@ func (e *Engine) Close() error { return nil }
 // is a Windows one, such as "win-x64".
 func isWindowsPlatform(platform string) bool { return strings.HasPrefix(platform, "win") }
 
-// CurrentPlatform returns the platform of this process, its .NET runtime
-// identifier (RuntimeInformation.RuntimeIdentifier), e.g. "win-x64",
-// "linux-arm64".
-func CurrentPlatform() string {
-	goos := runtime.GOOS
-	switch goos {
-	case "windows":
-		goos = "win"
-	case "darwin":
-		goos = "osx"
-	}
-	arch := runtime.GOARCH
-	switch arch {
-	case "amd64":
-		arch = "x64"
-	case "386":
-		arch = "x86"
-	}
-	return goos + "-" + arch
-}
+// CurrentPlatform is host.Platform(): the platform the host's Environment
+// names, a .NET runtime identifier such as "win-x64", else
+// host.DefaultPlatform.
+func CurrentPlatform() string { return host.Platform() }
 
 // newGUID returns a random version 4 GUID in .NET "D" format.
 func newGUID() string {
@@ -301,7 +284,7 @@ func (e *Engine) newProvider() archiveProvider {
 	p.readCurseForge = e.readCurseForge
 	p.platform = e.opts.Platform
 	if p.platform == "" {
-		p.platform = CurrentPlatform()
+		p.platform = host.Platform()
 	}
 	return p
 }
@@ -409,15 +392,9 @@ func (e *Engine) Uninstall(ctx context.Context, packages []string, dryRun, ignor
 	var gameArgs []request
 	var rest []string
 	for _, arg := range packages {
-		// A state file of an older lip may record bds as a package.
-		var recorded []int
+		// A state file of an older lip that records bds as a package is read
+		// with the game instead (pkgfile, readLegacyServer).
 		if isGameKey(arg) {
-			recorded, _ = e.matchInstalled(ws, pkgmodel.ExpandBare(arg))
-			if len(recorded) > 0 {
-				arg = pkgmodel.ExpandBare(arg)
-			}
-		}
-		if isGameKey(arg) && len(recorded) == 0 {
 			source, err := ref.Parse(pkgmodel.ExpandBare(arg), false)
 			if err != nil {
 				return err
@@ -543,12 +520,6 @@ func (e *Engine) Update(ctx context.Context, packages []string, dryRun, ignoreSc
 			source, err := parseRecordedSource(p)
 			if err != nil {
 				return err
-			}
-			// A state file of an older lip may record bds as a package,
-			// which is never resolved again.
-			if source.Kind == ref.KindSpec && isGameID(source.Target) {
-				keptAsIs = append(keptAsIs, install.LockedIdentity(p))
-				continue
 			}
 			if source.Kind == ref.KindFile {
 				path, err := source.LocalPath()
@@ -690,7 +661,7 @@ func (e *Engine) Packages(ctx context.Context) ([]InstalledPackage, error) {
 	}
 	if !exists {
 		// DetermineEnvironment(null, null): list takes no platform override.
-		env := environment{Side: e.side, Platform: CurrentPlatform()}
+		env := environment{Side: e.side, Platform: host.Platform()}
 		if lf, err = e.readToothLock(ctx, e.Dir, env, nil, false); err != nil {
 			return nil, err
 		}
@@ -730,11 +701,11 @@ func (e *Engine) CacheClean(ctx context.Context) error {
 				Message: "Cleaning the download cache", Unit: report.UnitFiles}
 		}
 		bar.Current, bar.Total = done, total
-		report.Report(e.rep, *bar)
+		e.rep.Progress(*bar)
 	})
 	if bar != nil {
 		bar.Done = true
-		report.Report(e.rep, *bar)
+		e.rep.Progress(*bar)
 	}
 	return err
 }
@@ -756,7 +727,7 @@ func (e *Engine) openWorkspace(ctx context.Context) (*workspace, error) {
 		return nil, err
 	}
 	e.inst.WindowsNames = isWindowsPlatform(env.Platform)
-	gameVersion, game, err := e.installedGame(ctx)
+	gameVersion, game, err := e.installedGame(ctx, recorded)
 	if err != nil {
 		return nil, err
 	}
@@ -848,7 +819,9 @@ func (e *Engine) readToothLock(ctx context.Context, root string, env environment
 		e.info("Migrating " + compat.ToothLockFileName + " (format 3) to the state file.")
 		commitOf = func(repo, tag string) (string, error) {
 			g, _, ok := ref.TryParseGitRef(strings.TrimPrefix(tag, "v"))
-			if !ok {
+			// The server is read as the game (pkgfile.ReadLegacyServer): its
+			// repository is never read.
+			if !ok || isGameID(repo) {
 				return "", nil
 			}
 			commit, err := p.ResolveGitRef(ctx, repo, g)
@@ -861,7 +834,11 @@ func (e *Engine) readToothLock(ctx context.Context, root string, env environment
 			return commit, nil
 		}
 	}
-	return compat.DeriveWorkspace(tl, root, env.Side, env.Platform, commitOf)
+	lf, err := compat.DeriveWorkspace(tl, root, env.Side, env.Platform, commitOf)
+	if err != nil || lf == nil {
+		return lf, err
+	}
+	return pkgfile.ReadLegacyServer(lf)
 }
 
 // beginOperation is BeginOperation: takes the workspace lock, then finishes
@@ -964,7 +941,7 @@ func (e *Engine) determineEnvironment(lf *pkgmodel.LockFile) (environment, error
 		platform = lf.Platform
 	}
 	if platform == "" {
-		platform = CurrentPlatform()
+		platform = host.Platform()
 	}
 	return environment{Side: e.side, Platform: platform}, nil
 }
@@ -1695,6 +1672,7 @@ func (e *Engine) execute(ctx context.Context, ws *workspace, op operation, cs ch
 		if err := e.applyGame(ctx, ws, cs.game); err != nil {
 			return err
 		}
+		final.Game = ws.lock.Game
 	}
 	if len(plans) == 0 {
 		return pkgfile.SaveWorkspace(ws.root, final)
@@ -1842,6 +1820,7 @@ func lockWith(ws *workspace, packages []pkgmodel.LockedPackage) *pkgmodel.LockFi
 		Format:   ws.lock.Format,
 		Side:     ws.env.Side,
 		Platform: ws.env.Platform,
+		Game:     ws.lock.Game,
 		Packages: packages,
 	}
 }

@@ -487,12 +487,11 @@ type recorder struct {
 	progress []report.Progress
 }
 
-func (r *recorder) Info(m string)                    { r.mu.Lock(); r.infos = append(r.infos, m); r.mu.Unlock() }
-func (r *recorder) Success(string)                   {}
-func (r *recorder) Warning(m string)                 { r.mu.Lock(); r.warnings = append(r.warnings, m); r.mu.Unlock() }
-func (r *recorder) Error(string)                     {}
-func (r *recorder) Progress(string, string, float64) {}
-func (r *recorder) ReportProgress(p report.Progress) {
+func (r *recorder) Info(m string)    { r.mu.Lock(); r.infos = append(r.infos, m); r.mu.Unlock() }
+func (r *recorder) Success(string)   {}
+func (r *recorder) Warning(m string) { r.mu.Lock(); r.warnings = append(r.warnings, m); r.mu.Unlock() }
+func (r *recorder) Error(string)     {}
+func (r *recorder) Progress(p report.Progress) {
 	r.mu.Lock()
 	r.progress = append(r.progress, p)
 	r.mu.Unlock()

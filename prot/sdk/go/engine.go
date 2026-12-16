@@ -135,9 +135,9 @@ func CurseForgeFileVersion(fileID, releaseType int64) string { panic("stub") }
 // no pair, as which files belong together is unclear.
 func CurseForgeFileGroups(files []CurseForgeFileInfo) map[int64][]int64 { panic("stub") }
 
-// CurrentPlatform returns the platform of this process, its .NET runtime
-// identifier (RuntimeInformation.RuntimeIdentifier), e.g. "win-x64",
-// "linux-arm64".
+// CurrentPlatform is host.Platform(): the platform the host's Environment
+// names, a .NET runtime identifier such as "win-x64", else
+// host.DefaultPlatform.
 func CurrentPlatform() string { panic("stub") }
 
 // FormatError tells why an operation failed in plain words: the message of each
@@ -229,7 +229,7 @@ type Options struct {
 	Side string
 	// Platform overrides the platform (a .NET runtime identifier) of the
 	// environment (the --platform option); "" is the platform the state file
-	// records, else CurrentPlatform().
+	// records, else host.Platform().
 	Platform string
 	// LegacyRoleVariants turns on the role variants of client workspaces
 	// for tooth.json dependencies on "X#client" (prot/lip-workspace.7.scd,
@@ -350,7 +350,7 @@ func (e *Engine) ImportLocalMod(ctx context.Context, folder, source string, repl
 func (e *Engine) ReleaseLocalMod(ctx context.Context, folder string) (bool, error) { panic("stub") }
 
 // New returns an engine for the workspace dir.
-func New(dir string, opts Options, r report.Reporter) *Engine { panic("stub") }
+func New(dir string, opts Options, r host.Reporter) *Engine { panic("stub") }
 
 // Close releases the engine. It must not be used afterwards.
 func (e *Engine) Close() error { panic("stub") }

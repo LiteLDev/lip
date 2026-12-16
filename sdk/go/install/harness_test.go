@@ -457,12 +457,11 @@ func (r *recReporter) add(s string) {
 	r.lines = append(r.lines, s)
 }
 
-func (r *recReporter) Info(m string)                    { r.add("info: " + m) }
-func (r *recReporter) Success(m string)                 { r.add("success: " + m) }
-func (r *recReporter) Warning(m string)                 { r.add("warning: " + m) }
-func (r *recReporter) Error(m string)                   { r.add("error: " + m) }
-func (r *recReporter) Progress(string, string, float64) {}
-func (r *recReporter) ReportProgress(p report.Progress) {
+func (r *recReporter) Info(m string)    { r.add("info: " + m) }
+func (r *recReporter) Success(m string) { r.add("success: " + m) }
+func (r *recReporter) Warning(m string) { r.add("warning: " + m) }
+func (r *recReporter) Error(m string)   { r.add("error: " + m) }
+func (r *recReporter) Progress(p report.Progress) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.progress = append(r.progress, p)

@@ -12,6 +12,7 @@ import (
 
 	"github.com/LiteLDev/lip/sdk/go/compat"
 	"github.com/LiteLDev/lip/sdk/go/dirs"
+	"github.com/LiteLDev/lip/sdk/go/host"
 	"github.com/LiteLDev/lip/sdk/go/install"
 	"github.com/LiteLDev/lip/sdk/go/pkgfile"
 	"github.com/LiteLDev/lip/sdk/go/pkgmodel"
@@ -193,7 +194,7 @@ func (e *Engine) ImportLocalMod(ctx context.Context, folder, source string, repl
 		}
 		platform := e.opts.Platform
 		if platform == "" {
-			platform = CurrentPlatform()
+			platform = host.Platform()
 		}
 		lf = &pkgmodel.LockFile{Format: pkgmodel.Format, Side: e.side, Platform: platform}
 	}

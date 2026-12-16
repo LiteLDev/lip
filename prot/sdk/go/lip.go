@@ -20,7 +20,7 @@
 //
 //	engine        install, update, uninstall, list, plan and the cache of one
 //	              workspace (Engine); the hook policy; CurseForge files
-//	report        Reporter: how the SDK reports messages and progress
+//	report        Progress: the progress bars the SDK gives host.Reporter
 //	config        config.toml of both scopes (Store), the region rule
 //	              (IsMainlandChina), the GitHub proxy choice and the
 //	              reachability check of GitHub (ProbeGithub)
