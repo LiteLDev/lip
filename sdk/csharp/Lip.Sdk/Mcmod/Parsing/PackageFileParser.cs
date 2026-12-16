@@ -201,11 +201,24 @@ public static partial class PackageFileParser {
     // The entry of a modpack may have any number of mods (prot/lip.toml.5.scd, "Keys").
     if (deps?.Modpack != true && assets.Count(a => a.Type == AssetType.Mcmod) > 1) {
       throw Invalid($"{path}.assets", "has more than one asset of type \"mcmod\", which only the"
-          + $" entry of a modpack (with \"{VirtualDependency.Modpack}\" in \"deps\") may have");
+          + $" entry of a modpack (with \"{DependencyKinds.Modpack}\" in \"deps\") may have");
+    }
+
+    McmodSide side = ReadRequired(element, "side", path, ReadSide);
+    // A game dependency of an entry of the side "client" takes no build hint
+    // (prot/lip-package.7.scd, "Dependency kinds").
+    if (side == McmodSide.Client && element.TryGetProperty("deps", out JsonElement keys)) {
+      foreach (JsonProperty key in keys.EnumerateObject()) {
+        if (!DependencyKinds.IsFake(key.Name)
+            && DependencyKinds.Classify(key.Name) is { IsGame: true, Variant.Length: > 0 }) {
+          throw Invalid($"{path}.deps[\"{key.Name}\"]",
+              "a game dependency of an entry of the side \"client\" takes no variant");
+        }
+      }
     }
 
     return new PackageEntry {
-      Side = ReadRequired(element, "side", path, ReadSide),
+      Side = side,
       Platform = ReadRequired(element, "platform", path, (e, p) => {
         string platform = ReadString(e, p);
         return IsPlatform(platform)
@@ -240,7 +253,7 @@ public static partial class PackageFileParser {
           ? side
           : throw Invalid(path, "must be \"server\" or \"client\"");
 
-  /// The dependencies of "deps", and whether it has the virtual dependency "@modpack".
+  /// The dependencies of "deps", and whether it has the fake dependency "@modpack".
   private sealed record Deps(List<PackageDependency> Dependencies, bool Modpack);
 
   private static Deps ReadDependencies(JsonElement element, string path) {
@@ -250,18 +263,19 @@ public static partial class PackageFileParser {
     bool modpack = false;
     foreach (JsonProperty property in element.EnumerateObject()) {
       string memberPath = $"{path}[\"{property.Name}\"]";
-      if (VirtualDependency.Is(property.Name)) {
-        // A fake dependency that prot/ does not define is ignored, whatever its value.
-        if (!VirtualDependency.IsDefined(property.Name)) {
-          continue;
-        }
+      // "@library" is a marker only, and any other fake key is ignored, whatever its value
+      // (prot/lip-package.7.scd, "Dependency kinds").
+      if (DependencyKinds.IsIgnored(property.Name)) {
+        continue;
+      }
 
+      if (DependencyKinds.IsFake(property.Name)) {
         string value = ReadString(property.Value, memberPath);
-        if (VirtualDependency.Problem(property.Name, value) is { } problem) {
+        if (DependencyKinds.FakeProblem(property.Name, value) is { } problem) {
           throw Invalid(memberPath, problem);
         }
 
-        modpack |= property.Name == VirtualDependency.Modpack;
+        modpack |= property.Name == DependencyKinds.Modpack;
         continue;
       }
 
@@ -271,6 +285,10 @@ public static partial class PackageFileParser {
           || source.Kind != RefKind.Spec || source.GitRef is not null) {
         throw Invalid(memberPath, $"'{property.Name}' is not <package id> or "
             + $"<package id>#<variant>{(error is null ? "" : $" ({error})")}");
+      }
+
+      if (DependencyKinds.VirtualProblem(property.Name) is { } virtualProblem) {
+        throw Invalid(memberPath, virtualProblem);
       }
 
       string text = ReadString(property.Value, memberPath);

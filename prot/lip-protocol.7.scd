@@ -10,6 +10,8 @@ The lip protocol is the content of the directory *prot/* of this repository: the
 
 It governs *lip*, the command-line program of this repository, and the lip SDKs for C# (*sdk/csharp*), Go (*sdk/go*) and Java (*sdk/java*), on which LeviLauncher and LeviLauncher for Android are built: every behavior of them that it describes, they have, whichever of them carries it out. The fixtures of *conformance/* hold cases of it that each of them must pass.
 
+The program that embeds an SDK is its *host*: *lip* for the SDK for C#, and the launchers for the SDKs for Go and Java (*lip-sdk*(3), "Terms"). The SDKs are the part of the protocol that is the same on every system; what depends on the system, such as installing and running the game, finding the directories of the user, reading the proxy, the time zone or the locales of the system, running programs and preparing Wine, is done by the host, through the interfaces that *lip-sdk*(3), "Host interfaces" defines. A page, or a part of one, that says it binds *lip* as a host binds *lip*, and not the SDKs.
+
 ## Interfaces
 
 The interfaces of the protocol are:
@@ -26,6 +28,9 @@ The interfaces of the protocol are:
 |  Concepts shared by the other pages
 :  Manual pages of section 7, in scdoc(5)
 :  *prot/<name>.7.scd*
+|  The API of the SDKs, in neutral terms
+:  A manual page of section 3, in scdoc(5)
+:  *prot/lip-sdk.3.scd*
 |  How each SDK is called
 :  Declarations in the language of the SDK, with its doc comments
 :  *prot/sdk/csharp/*, *prot/sdk/go/*, *prot/sdk/java/*
@@ -36,9 +41,9 @@ The interfaces of the protocol are:
 :  The effect manifest of Protocol Coding
 :  *prot/install.sh.effects.yaml*
 
-The declarations of *prot/sdk/* define the API of each SDK: its public types and members, their names and signatures; what calling them does is what the pages define. A public type or member of an SDK that *prot/sdk/* does not declare is not part of its API.
+*lip-sdk*(3) defines the one API of the three SDKs: its modules, operations, data types, errors, progress records and host interfaces. Every item of *lip-sdk*(3) is declared by all three SDKs, and an SDK declares no public item that *lip-sdk*(3) lacks, other than the forms that its language requires (*lip-sdk*(3), "Spelling"). The declarations of *prot/sdk/* define the API of each SDK in its language: its public types and members, their names and signatures, spelled from *lip-sdk*(3) as its "Spelling" defines; what calling them does is what the pages define. A public type or member of an SDK that *prot/sdk/* does not declare is not part of its API.
 
-*prot/effects.yaml* lists every file, network endpoint, environment variable, program, clock, randomness and output stream that *lip* and the SDKs may use; they use no other. What they do with each is what the pages define. *prot/install.sh.effects.yaml* does the same for *install.sh*.
+*prot/effects.yaml* lists every file, network endpoint, environment variable, program, clock, randomness and output stream that *lip* and the SDKs may use; they use no other. An entry marked *host (lip)* may be used by *lip* only, as a host; an SDK uses only the others, through its host (*lip-sdk*(3), "Effects"). What they do with each is what the pages define. *prot/install.sh.effects.yaml* does the same for *install.sh*.
 
 ## Pages
 
@@ -120,6 +125,13 @@ Commands (section 1):
 |  *install.sh*(1)
 :  The script that installs *lip* on Linux and macOS.
 
+Libraries (section 3):
+
+[[ *Page*
+:[ *Describes*
+|  *lip-sdk*(3)
+:  The API of the lip SDKs for C#, Go and Java: modules, operations, data types, errors, progress, and the interfaces of the host.
+
 File formats (section 5):
 
 [[ *Page*
@@ -148,7 +160,7 @@ Concepts (section 7):
 |  *lip-protocol*(7)
 :  This page: the parts of the protocol and its conventions.
 |  *lip-package*(7)
-:  Archives, packages, sources and resolution.
+:  Archives, packages, sources, dependency kinds, game versions, the game, and resolution.
 |  *lip-workspace*(7)
 :  Workspaces, operations on them, and the programs run in them.
 |  *lip-userspace*(7)

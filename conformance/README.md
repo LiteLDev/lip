@@ -242,14 +242,14 @@ test resources or elsewhere. Each SDK reads every fixture of the behaviors it im
 | Fixture | C# (`lip`) | Go | Java |
 |---|---|---|---|
 | `catalog/heat.json`, `catalog/heat-edge.json` | yes | yes | yes |
-| `catalog/offered.json` (C#: `lip` and `lipFirst`; Go and Java: `launcher`, and `lip` and `lipFirst` when they offer variants to a server) | yes | yes | yes |
-| `catalog/installvariant.json` (the client: launchers only) | no | yes | yes |
-| `catalog/loaderlist.json` (the client: launchers only) | no | yes | yes |
+| `catalog/offered.json` (C#: `lip`, `lipFirst` and `launcher`; Go and Java: `launcher`, and `lip` and `lipFirst` when they offer variants to a server) | yes | yes | yes |
+| `catalog/installvariant.json` (the client) | yes | yes | yes |
+| `catalog/loaderlist.json` (the client) | yes | yes | yes |
 | `catalog/mods/**` (through the fixtures above that name them) | yes | yes | yes |
 | `catalog/compat.json` (the server: `lip` only) | yes | no | no |
-| `catalog/clientgame.json` (the client: launchers only) | no | yes | yes |
+| `catalog/clientgame.json` (the client) | yes | yes | yes |
 | `server/bds-versions.json`, `server/packages.json` (the server: `lip` only) | yes | no | no |
-| `mc/gdk-versions.json`, `mc/android-versions.json`, `mc/clientversions.json` (the client: launchers only) | no | yes | yes |
+| `mc/gdk-versions.json`, `mc/android-versions.json`, `mc/clientversions.json` (the client) | yes | yes | yes |
 | `versions/game.json` (`parse`, and `files` of both sides) | yes | yes | yes |
 | `ids/depkinds.json`, `ids/library.json` | yes | yes | yes |
 | `catalog/versionlist.json` | yes | yes | yes |
@@ -260,8 +260,7 @@ test resources or elsewhere. Each SDK reads every fixture of the behaviors it im
 | `migrate/derive.jsonl.gz` | yes | yes | yes |
 | `parse/templates.jsonl`, `parse/tomlparse.jsonl.gz` | yes | yes | yes |
 
-So C# reads every fixture except those of the client (`catalog/installvariant.json`,
-`catalog/loaderlist.json`, `catalog/clientgame.json`, `mc/`, `modorder/cases.json`), and Go and
+So C# reads every fixture except `modorder/cases.json`, and Go and
 Java read every fixture except those of the server (`catalog/compat.json`, `server/`). A new
 fixture is added to this table.
 

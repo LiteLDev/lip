@@ -328,18 +328,22 @@ public class PackageDraftTests {
     Assert.Equal(
         DraftProblemKind.NotFakeDependencyRange,
         PackageDraftChecks.DependencyRange(new DependencyDraft { Package = "@modpack", Range = "^1" })?.Kind);
-    // @library = "*" is defined; any other "@" key is ignored, whatever its value.
     DependencyDraft library = new() { Package = "@library", Range = "*" };
-    Assert.Null(PackageDraftChecks.DependencyKey(library, [library]));
+    Assert.Null(PackageDraftChecks.DependencyKey(library, [modpack, library]));
     Assert.Null(PackageDraftChecks.DependencyRange(library));
     Assert.Equal(
         DraftProblemKind.NotFakeDependencyRange,
         PackageDraftChecks.DependencyRange(new DependencyDraft { Package = "@library", Range = "1" })?.Kind);
+    // Any other key that starts with '@' is ignored, whatever its value: a notice.
     DependencyDraft unknown = new() { Package = "@foo", Range = "x" };
     Assert.Equal(
         DraftProblemKind.IgnoredFakeDependency,
         PackageDraftChecks.DependencyKey(unknown, [unknown])?.Kind);
     Assert.Null(PackageDraftChecks.DependencyRange(unknown));
+    Assert.Equal(
+        DraftProblemKind.NotDependencyKey,
+        PackageDraftChecks.DependencyKey(new DependencyDraft { Package = "minecraft#arm", Range = "*" }, [])?.Kind);
+    Assert.Null(PackageDraftChecks.DependencyKey(new DependencyDraft { Package = "minecraft#linux", Range = "*" }, []));
     Assert.Equal(
         DraftProblemKind.DuplicateDependency,
         PackageDraftChecks.DependencyKey(modpack, [modpack, new DependencyDraft { Package = "@modpack" }])?.Kind);
