@@ -11,8 +11,7 @@ import (
 )
 
 // ErrVersionNotFound (ERR_PKG_VERSION_NOT_FOUND): a package has no such
-// version, or no versions; for PackageVersions, the catalogue has no file for
-// the package.
+// version, or no versions.
 var ErrVersionNotFound = errors.New(BlockVersionNotFound)
 
 // ParsePackageVersions is the version list of a file of the catalogue
@@ -31,15 +30,16 @@ func ParsePackageVersions(doc []byte) []string {
 	return out
 }
 
-// PackageVersions is the version list of a package of the catalogue
-// (ParsePackageVersions of https://levimc.org/api/v5/mods/<id>/index.json,
-// DetailURL): the only place the versions of a package of
-// github.com/LiteLDev (ids.VersionSourceOf, ids.SourceCatalog) are read from;
-// its repository is never read for them. A variant after "#" and a ref after
-// "@" are ignored, and a short id is expanded (ids.ExpandShort). An
-// id that the catalogue has no file for has no versions: the error is
-// ErrVersionNotFound. Any other failure is ErrIndexUnavailable, or the
-// context's error.
+// PackageVersions is the versions of a package as its file of the catalogue
+// lists them (ParsePackageVersions of
+// https://levimc.org/api/v5/mods/<id>/index.json), for an interface to show.
+// It is a read of the catalogue, never a rule of resolution: the versions
+// that the engine resolves come from the git version tags of the source
+// of the package, for the packages of github.com/LiteLDev too
+// (ids.VersionSourceOf). A variant after "#" and a ref after "@" are
+// ignored, and a short id is expanded (ids.ExpandShort). An id that the
+// catalogue has no file for is ErrPackageNotFound; any other failure is
+// ErrIndexUnavailable, or the context's error.
 func (c *Client) PackageVersions(ctx context.Context, id string) ([]string, error) {
 	id = strings.TrimSpace(id)
 	if i := strings.IndexAny(id, "#@"); i >= 0 {
@@ -48,13 +48,10 @@ func (c *Client) PackageVersions(ctx context.Context, id string) ([]string, erro
 	id = ids.ExpandShort(id)
 	u := DetailURL(c.base(), id)
 	if u == "" {
-		return nil, fmt.Errorf("%w: %q is no package id", ErrVersionNotFound, id)
+		return nil, fmt.Errorf("%w: %q is no package id", ErrPackageNotFound, id)
 	}
 	body, _, _, err := c.fetchDocument(ctx, u, Validator{})
 	if err != nil {
-		if errors.Is(err, ErrPackageNotFound) {
-			return nil, fmt.Errorf("%w: the catalogue has no file for %s", ErrVersionNotFound, id)
-		}
 		return nil, err
 	}
 	return ParsePackageVersions(body), nil

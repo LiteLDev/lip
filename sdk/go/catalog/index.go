@@ -100,7 +100,8 @@ type Package struct {
 	// ["modpack"] (prot/lip-catalog.7.scd, "Members").
 	Modpack bool `json:"modpack,omitempty"`
 	// Kinds are its categories (CategoriesOf): what the latest version
-	// installs, as the catalogue's "kinds" say.
+	// installs, as the catalogue's "kinds" say, and "library" when an entry
+	// of the latest version has the fake dependency "@library".
 	Kinds []string `json:"kinds"`
 }
 
@@ -223,7 +224,8 @@ type Detail struct {
 	Tags        []string        `json:"tags,omitempty"`
 	Versions    []DetailVersion `json:"versions"`
 	// Kinds are what the latest version installs (the catalogue's
-	// "kinds"): ["modpack"] alone, else any of mod, addon and world. A
+	// "kinds"): ["modpack"] alone, else any of mod, addon, world and
+	// library. A
 	// document without them has none (Package.Kinds is then ["mod"]).
 	Kinds []string `json:"kinds,omitempty"`
 	// Latest names the version the catalogue offers (its deps describe it).
@@ -333,6 +335,9 @@ type Entry struct {
 	Deps map[string]string `json:"deps"`
 	// Modpack is whether "deps" has the fake dependency "@modpack".
 	Modpack bool `json:"modpack,omitempty"`
+	// Library is whether "deps" has the fake dependency "@library", which
+	// marks a prerequisite library (ids.LibraryKey).
+	Library bool `json:"library,omitempty"`
 	// Game is the range of the virtual dependency on the game
 	// (ids.MinecraftID, or its legacy alias ids.BDSID), which
 	// is not in Deps: it names the game of the instance, no package.
@@ -341,7 +346,8 @@ type Entry struct {
 
 // UnmarshalJSON decodes an entry, taking the fake and the virtual
 // dependencies out of Deps (ids.ClassifyDependency): the fake dependency
-// "@modpack" sets Modpack, and the game (ids.MinecraftID, or its legacy
+// "@modpack" sets Modpack, "@library" sets Library, any other fake key is
+// ignored, and the game (ids.MinecraftID, or its legacy
 // alias ids.BDSID, with any build hint) sets Game: the range of a key
 // without a build hint when there is one. A short key is written in full
 // (ids.ExpandShort).
@@ -363,8 +369,12 @@ func (e *Entry) UnmarshalJSON(b []byte) error {
 		d := ids.ClassifyDependency(k)
 		switch d.Kind {
 		case ids.KindFake:
-			if k == ids.ModpackKey {
+			// "@modpack" and "@library" are markers; any other is ignored.
+			switch k {
+			case ids.ModpackKey:
 				e.Modpack = true
+			case ids.LibraryKey:
+				e.Library = true
 			}
 			delete(e.Deps, k)
 		case ids.KindVirtual:

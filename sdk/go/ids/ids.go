@@ -2,9 +2,9 @@
 // (which package ref checks): the kinds of the keys of "deps"
 // (prot/lip-package.7.scd, "Dependency kinds"), the short keys of
 // github.com/LiteLDev packages, the virtual dependency on the game and its
-// legacy alias, the fake dependency @modpack, and where the versions of a
-// package are listed (lip-sdk(3): the catalogue of levimc.org for the
-// packages of github.com/LiteLDev).
+// legacy alias, the fake dependencies (the markers @modpack and @library),
+// and where the versions of a package are listed: the versions of the game
+// for the game, the git version tags of its source for any other package.
 //
 // Package specs ("<id>[#<variant>][@<ref>]") are package ref
 // (ref.ParsePackageSpec), and levimc:// links package deeplink; together
@@ -13,30 +13,42 @@ package ids
 
 import "strings"
 
-// ModpackKey is the fake dependency, which marks the entry of a modpack and
-// is never resolved, and ModpackRange its only value (lip.toml(5), "Keys").
+// ModpackKey is the fake dependency that marks the entry of a modpack, and
+// ModpackRange its only value (lip.toml(5), "Keys"). A fake dependency is
+// never resolved.
 const (
 	ModpackKey   = "@modpack"
 	ModpackRange = "*"
 )
 
+// LibraryKey is the fake dependency that marks a prerequisite library, and
+// LibraryRange its only value. It is a marker only: it has no effect on
+// resolution; the catalogue and the launchers may class the package as a
+// library.
+const (
+	LibraryKey   = "@library"
+	LibraryRange = "*"
+)
+
 // MinecraftID is the virtual dependency on the game of the workspace's side:
-// the canonical name of the game, compared ASCII case-insensitively. It
-// names no repository and no archive: the game that the host reports for
-// the workspace (host GameProvider) satisfies it.
+// the canonical name of the game, compared ASCII case-insensitively, with
+// the variant "" or a build of the server game (BuildHintWindows,
+// BuildHintLinux; the client takes only ""). It names no repository and no
+// archive: the game that the host reports for the workspace (host
+// GameProvider) satisfies it.
 const MinecraftID = "github.com/LiteLDev/minecraft"
 
-// BDSID is the legacy alias of MinecraftID: a dependency on it, compared
-// ASCII case-insensitively, is read as one on MinecraftID whose build hint is
-// its variant ("windows", "linux" or ""). Writers write MinecraftID.
+// BDSID is the legacy alias of MinecraftID: a dependency on BDSID#<v>,
+// compared ASCII case-insensitively, is read as one on MinecraftID#<v>, with
+// the same variants. Writers write MinecraftID (Dependency.Canonical).
 const BDSID = "github.com/LiteLDev/bds"
 
 // ShortPrefix is what a short key stands for: a key without "/" ("bds",
 // "LeviLamina#client") is ShortPrefix followed by the key.
 const ShortPrefix = "github.com/LiteLDev/"
 
-// Build hints of the legacy alias BDSID: the variant of a key BDSID#<hint>,
-// the server build that the host installs.
+// Build hints: the variants of a virtual key (MinecraftID#<hint>, or
+// BDSID#<hint>), the build of the server game that the host installs.
 const (
 	BuildHintWindows = "windows"
 	BuildHintLinux   = "linux"
@@ -46,9 +58,11 @@ const (
 type DependencyKind int
 
 const (
-	// KindNormal is a package, resolved from its source.
+	// KindNormal is a package, resolved from the git version tags of its
+	// source (or, for a project of CurseForge, its files).
 	KindNormal DependencyKind = iota
-	// KindFake is the fake dependency ModpackKey: never resolved.
+	// KindFake is a key that starts with "@": a marker (ModpackKey,
+	// LibraryKey) or, for any other, ignored. Never resolved.
 	KindFake
 	// KindVirtual is the game (MinecraftID, or its alias BDSID): never
 	// resolved from a repository; the host's game satisfies it.
@@ -83,20 +97,28 @@ type Dependency struct {
 	// virtual key, whether it is written as minecraft or as bds; the id of
 	// Expanded, without its variant, for a normal key; "" for a fake key.
 	ID string
+	// Canonical is the key as writers write it: for a virtual key
+	// MinecraftID, then "#" and the build hint when there is one (bds#linux
+	// is github.com/LiteLDev/minecraft#linux); Expanded otherwise.
+	Canonical string
 	// Variant is the variant of a normal key ("" for the default); "" for
 	// the other kinds.
 	Variant string
 	// Alias is whether a virtual key is written as the legacy alias BDSID.
 	Alias bool
-	// BuildHint is the build hint of a virtual key: the variant of a BDSID
-	// key (BuildHintWindows, BuildHintLinux), "" without one or for
-	// MinecraftID; "" for the other kinds.
+	// BuildHint is the build hint of a virtual key: its variant
+	// (BuildHintWindows, BuildHintLinux), "" without one; "" for the other
+	// kinds.
 	BuildHint string
+	// Ignored is whether a fake key is one that the protocol does not
+	// define (neither ModpackKey nor LibraryKey): it is ignored, whatever
+	// its value.
+	Ignored bool
 }
 
 // IsFake reports whether a key of "deps" is fake: it starts with "@" and
-// names no package. The only valid one is ModpackKey
-// (FakeDependencyProblem).
+// names no package. ModpackKey and LibraryKey are markers; any other is
+// ignored (FakeDependencyProblem).
 func IsFake(key string) bool { return strings.HasPrefix(key, "@") }
 
 // IsShort reports whether a key of "deps" (or a package argument) is a short
@@ -129,11 +151,12 @@ func ExpandShort(key string) string {
 // id, without its variant, is MinecraftID or BDSID, compared ASCII
 // case-insensitively; and a normal key, any other. A virtual key is never
 // resolved from a repository, whatever its variant; one whose variant is
-// not valid is rejected (VirtualDependencyProblem).
+// not valid is rejected (DependencyProblem).
 func ClassifyDependency(key string) Dependency {
-	d := Dependency{Key: key, Expanded: key}
+	d := Dependency{Key: key, Expanded: key, Canonical: key}
 	if IsFake(key) {
 		d.Kind = KindFake
+		d.Ignored = key != ModpackKey && key != LibraryKey
 		return d
 	}
 	if IsShort(key) {
@@ -142,12 +165,14 @@ func ClassifyDependency(key string) Dependency {
 	}
 	id, variant, _ := strings.Cut(d.Expanded, "#")
 	switch {
-	case equalFold(id, MinecraftID):
-		d.Kind, d.ID = KindVirtual, MinecraftID
-	case equalFold(id, BDSID):
-		d.Kind, d.ID, d.Alias, d.BuildHint = KindVirtual, MinecraftID, true, variant
+	case equalFold(id, MinecraftID), equalFold(id, BDSID):
+		d.Kind, d.ID, d.Alias, d.BuildHint = KindVirtual, MinecraftID, equalFold(id, BDSID), variant
+		d.Canonical = MinecraftID
+		if variant != "" {
+			d.Canonical += "#" + variant
+		}
 	default:
-		d.Kind, d.ID, d.Variant = KindNormal, id, variant
+		d.Kind, d.ID, d.Variant, d.Canonical = KindNormal, id, variant, d.Expanded
 	}
 	return d
 }
@@ -163,38 +188,51 @@ func IsGame(key string) bool {
 }
 
 // FakeDependencyProblem is why a member of "deps" with a fake key is not
-// valid, or "" when it is valid: the key must be ModpackKey and its value
-// ModpackRange.
+// valid, or "" when it is valid: the value of ModpackKey must be
+// ModpackRange, and that of LibraryKey LibraryRange; any other fake key is
+// ignored, whatever its value.
 func FakeDependencyProblem(key, value string) string {
-	if key != ModpackKey {
-		return "'" + key + "' is not a fake dependency: the only one is '" + ModpackKey + "'"
+	want := ""
+	switch key {
+	case ModpackKey:
+		want = ModpackRange
+	case LibraryKey:
+		want = LibraryRange
+	default:
+		return ""
 	}
-	if value != ModpackRange {
-		return "the value of '" + ModpackKey + "' must be \"" + ModpackRange + "\", not '" + value + "'"
+	if value != want {
+		return "the value of '" + key + "' must be \"" + want + "\", not '" + value + "'"
 	}
 	return ""
 }
 
 // VirtualDependencyProblem is why a virtual key (ClassifyDependency) is not
-// valid, or "" when it is valid: MinecraftID takes no variant, and the build
-// hint of its alias BDSID is BuildHintWindows, BuildHintLinux or none.
+// valid, or "" when it is valid: its variant, the build hint, is "",
+// BuildHintWindows or BuildHintLinux, for MinecraftID and its alias BDSID
+// alike. Whether the side of the workspace takes the build hint (the client
+// takes only "") is not checked here.
 func VirtualDependencyProblem(key string) string {
 	d := ClassifyDependency(key)
 	if d.Kind != KindVirtual {
-		return ""
-	}
-	if !d.Alias {
-		if _, variant, ok := strings.Cut(d.Expanded, "#"); ok {
-			return "'" + key + "' names the variant '" + variant + "' of the game, which has none"
-		}
 		return ""
 	}
 	switch d.BuildHint {
 	case "", BuildHintWindows, BuildHintLinux:
 		return ""
 	}
-	return "'" + key + "' names the build '" + d.BuildHint + "' of the server: the builds are '" +
+	return "'" + key + "' names the build '" + d.BuildHint + "' of the game: the builds are '" +
 		BuildHintWindows + "' and '" + BuildHintLinux + "'"
+}
+
+// DependencyProblem is why a member of "deps" is not valid as its kind
+// (FakeDependencyProblem, VirtualDependencyProblem), or "". A normal key is
+// checked by package ref, not here.
+func DependencyProblem(key, value string) string {
+	if IsFake(key) {
+		return FakeDependencyProblem(key, value)
+	}
+	return VirtualDependencyProblem(key)
 }
 
 // VersionSource is where the versions of a package id are listed.
@@ -202,45 +240,35 @@ type VersionSource int
 
 const (
 	// SourceGit: the version tags of its repository (prot/lip-package.7.scd,
-	// "Remote repositories").
+	// "Remote repositories"), or for a project of CurseForge its files; for
+	// every package but the game, github.com/LiteLDev included.
 	SourceGit VersionSource = iota
-	// SourceCatalog: the versions of its file of the catalogue of
-	// levimc.org, and only those (catalog.Client.PackageVersions); its
-	// repository is never read to learn them.
-	SourceCatalog
 	// SourceGame: the versions of the game (catalog.Client.GameVersions);
 	// neither the catalogue nor a repository is read.
 	SourceGame
 )
 
-// String is "git", "catalog" or "game".
+// String is "git" or "game".
 func (s VersionSource) String() string {
-	switch s {
-	case SourceCatalog:
-		return "catalog"
-	case SourceGame:
+	if s == SourceGame {
 		return "game"
 	}
 	return "git"
 }
 
-// VersionSourceOf is where the versions of a package id are listed: the game
-// for MinecraftID and BDSID; the catalogue for any other id below
-// ShortPrefix (an id of github.com/LiteLDev, compared ASCII
-// case-insensitively); the git version tags of its repository for any other
-// id. A short id is expanded first.
+// VersionSourceOf is where the versions of a package id are listed: the
+// game for MinecraftID and BDSID (compared ASCII case-insensitively, a
+// short id expanded first); the git version tags of its source for any
+// other id. The catalogue may list the versions of a package
+// (catalog.Client.PackageVersions) for an interface, never for resolution.
 func VersionSourceOf(id string) VersionSource {
 	id = strings.TrimSpace(id)
 	if i := strings.IndexAny(id, "#@"); i >= 0 {
 		id = id[:i]
 	}
 	id = ExpandShort(id)
-	switch {
-	case equalFold(id, MinecraftID), equalFold(id, BDSID):
+	if equalFold(id, MinecraftID) || equalFold(id, BDSID) {
 		return SourceGame
-	case len(id) > len(ShortPrefix) && equalFold(id[:len(ShortPrefix)], ShortPrefix) &&
-		!strings.Contains(id[len(ShortPrefix):], "/"):
-		return SourceCatalog
 	}
 	return SourceGit
 }

@@ -276,9 +276,16 @@ func IsVirtualDependency(key string) bool { return ids.IsFake(key) }
 
 // VirtualDependencyProblem is why a member of "deps" with a virtual key is not
 // valid, or "" when it is valid.
+// It accepts only "@modpack", as format 4 did before the fake dependency
+// "@library" and the ignored fake keys of ids.FakeDependencyProblem.
 //
 // Deprecated: use ids.FakeDependencyProblem.
-func VirtualDependencyProblem(key, value string) string { return ids.FakeDependencyProblem(key, value) }
+func VirtualDependencyProblem(key, value string) string {
+	if key != ModpackKey {
+		return "'" + key + "' is not a virtual dependency: the only one is '" + ModpackKey + "'"
+	}
+	return ids.FakeDependencyProblem(key, value)
+}
 
 // AssetType is the "type" of an asset.
 type AssetType string

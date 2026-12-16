@@ -61,6 +61,8 @@ func checkOnlyLevimc(t *testing.T, r *recorder, want ...string) {
 	}
 }
 
+// TestPackageVersionsReadOnlyFromLevimc: the catalogue listing of
+// LeviLamina's versions reads its file of levimc.org and nothing else.
 func TestPackageVersionsReadOnlyFromLevimc(t *testing.T) {
 	const u = "https://levimc.org/api/v5/mods/github.com/LiteLDev/LeviLamina/index.json"
 	c, r := recordingClient(map[string]string{u: "catalog/mods/github.com/LiteLDev/LeviLamina/index.json"})
@@ -94,8 +96,8 @@ func TestPackageVersionsReadOnlyFromLevimc(t *testing.T) {
 func TestPackageVersionsNotInCatalogue(t *testing.T) {
 	c, r := recordingClient(nil)
 	_, err := c.PackageVersions(context.Background(), "github.com/LiteLDev/NoSuchMod")
-	if !errors.Is(err, ErrVersionNotFound) || !strings.HasPrefix(err.Error(), "ERR_PKG_VERSION_NOT_FOUND") {
-		t.Fatalf("err = %v, want ERR_PKG_VERSION_NOT_FOUND", err)
+	if !errors.Is(err, ErrPackageNotFound) || !strings.HasPrefix(err.Error(), "ERR_PKG_NOT_FOUND") {
+		t.Fatalf("err = %v, want ERR_PKG_NOT_FOUND", err)
 	}
 	checkOnlyLevimc(t, r, "https://levimc.org/api/v5/mods/github.com/LiteLDev/NoSuchMod/index.json")
 }
@@ -247,8 +249,9 @@ func TestConformanceGameVersions(t *testing.T) {
 }
 
 // TestConformanceVersionList reads conformance/catalog/versionlist.json, when
-// the checkout has it: where the versions of each id are listed, and for the
-// catalogue, the versions read and the only URL asked for.
+// the checkout has it: the versions that the catalogue lists for an id (a
+// case with "url"), read from that URL alone, and, for a case with
+// "source" "git" or "game", where its versions are listed for resolution.
 func TestConformanceVersionList(t *testing.T) {
 	b, err := os.ReadFile(filepath.Join("..", "..", "..", "conformance", "catalog", "versionlist.json"))
 	if errors.Is(err, os.ErrNotExist) {
@@ -272,11 +275,12 @@ func TestConformanceVersionList(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, c := range f.Cases {
-		if got := ids.VersionSourceOf(c.ID).String(); got != c.Source {
-			t.Errorf("%s: VersionSourceOf(%q) = %s, want %s", c.Description, c.ID, got, c.Source)
-			continue
+		if c.Source == "git" || c.Source == "game" {
+			if got := ids.VersionSourceOf(c.ID).String(); got != c.Source {
+				t.Errorf("%s: VersionSourceOf(%q) = %s, want %s", c.Description, c.ID, got, c.Source)
+			}
 		}
-		if c.Source != "catalog" || c.URL == nil {
+		if c.URL == nil {
 			continue
 		}
 		files := map[string]string{}
@@ -320,6 +324,39 @@ func TestEntryGameOfHintedKeys(t *testing.T) {
 		}
 		if err := json.Unmarshal([]byte(`{"deps":{"bds#windows":"1","minecraft":"2"}}`), &e); err != nil || e.Game != "2" {
 			t.Fatalf("entry = %+v", e)
+		}
+	}
+}
+
+func TestLibraryKind(t *testing.T) {
+	doc := func(kinds, deps string) *Detail {
+		var d Detail
+		if err := json.Unmarshal([]byte(`{"id":"github.com/a/lib","kinds":`+kinds+`,"versions":[{"version":"1.0.0",`+
+			`"variants":{"":[{"side":"server","platform":"win-x64","deps":`+deps+`}]}}]}`), &d); err != nil {
+			t.Fatal(err)
+		}
+		return &d
+	}
+	for _, c := range []struct {
+		kinds, deps string
+		want        []string
+	}{
+		{`["library"]`, `{}`, []string{"mod", "library"}},
+		{`["addon","library"]`, `{}`, []string{"addon", "library"}},
+		{`["mod","library"]`, `{}`, []string{"mod", "library"}},
+		{`["mod"]`, `{"@library":"*","@other":"1"}`, []string{"mod", "library"}},
+		{`[]`, `{"@library":"*"}`, []string{"mod", "library"}},
+		{`["modpack"]`, `{"@library":"*"}`, []string{"modpack"}},
+		{`["mod"]`, `{"@other":"*"}`, []string{"mod"}},
+	} {
+		d := doc(c.kinds, c.deps)
+		if got := latestKinds(d); !slices.Equal(got, c.want) {
+			t.Errorf("kinds %s, deps %s: %v, want %v", c.kinds, c.deps, got, c.want)
+		}
+		for _, e := range d.Versions[0].Variants[""] {
+			if len(e.Deps) != 0 {
+				t.Errorf("fake keys left in deps: %v", e.Deps)
+			}
 		}
 	}
 }

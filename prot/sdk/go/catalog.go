@@ -96,8 +96,7 @@ var (
 	ErrPackageNotFound = errors.New("ERR_PKG_NOT_FOUND")
 
 	// ErrVersionNotFound (BlockVersionNotFound): a package has no such
-	// version, or no versions; for PackageVersions, the catalogue has no
-	// file for the package.
+	// version, or no versions.
 	ErrVersionNotFound = errors.New("ERR_PKG_VERSION_NOT_FOUND")
 )
 
@@ -476,15 +475,16 @@ func (c *Client) GameVersions(ctx context.Context, side, platform string) ([]Gam
 	panic("stub")
 }
 
-// PackageVersions is the version list of a package of the catalogue
-// (ParsePackageVersions of https://levimc.org/api/v5/mods/<id>/index.json):
-// the only place the versions of a package of github.com/LiteLDev
-// (ids.VersionSourceOf is ids.SourceCatalog) are read from; its repository
-// is never read for them. A variant after "#" and a ref after "@" are
+// PackageVersions is the versions of a package as its file of the catalogue
+// lists them (ParsePackageVersions of
+// https://levimc.org/api/v5/mods/<id>/index.json), for an interface to show.
+// It is a read of the catalogue, never a rule of resolution: the versions
+// that the engine resolves come from the git version tags of the source
+// of the package, for the packages of github.com/LiteLDev too
+// (ids.VersionSourceOf). A variant after "#" and a ref after "@" are
 // ignored, and a short id is expanded (ids.ExpandShort). An id that the
-// catalogue has no file for has no versions: the error is
-// ErrVersionNotFound. Any other failure is ErrIndexUnavailable, or the
-// context's error.
+// catalogue has no file for is ErrPackageNotFound; any other failure is
+// ErrIndexUnavailable, or the context's error.
 func (c *Client) PackageVersions(ctx context.Context, id string) ([]string, error) { panic("stub") }
 
 // ParsePackageVersions is the version list of a file of the catalogue
@@ -694,7 +694,8 @@ type Package struct {
 	// ["modpack"] (prot/lip-catalog.7.scd, "Members").
 	Modpack bool `json:"modpack,omitempty"`
 	// Kinds are its categories (CategoriesOf): what the latest version
-	// installs, as the catalogue's "kinds" say.
+	// installs, as the catalogue's "kinds" say, and "library" when an entry
+	// of the latest version has the fake dependency "@library".
 	Kinds []string `json:"kinds"`
 }
 
@@ -794,7 +795,8 @@ type Detail struct {
 	Tags        []string        `json:"tags,omitempty"`
 	Versions    []DetailVersion `json:"versions"`
 	// Kinds are what the latest version installs (the catalogue's
-	// "kinds"): ["modpack"] alone, else any of mod, addon and world. A
+	// "kinds"): ["modpack"] alone, else any of mod, addon, world and
+	// library. A
 	// document without them has none (Package.Kinds is then ["mod"]).
 	Kinds []string `json:"kinds,omitempty"`
 	// Latest names the version the catalogue offers (its deps describe it).
@@ -864,6 +866,10 @@ type Entry struct {
 	Deps map[string]string `json:"deps"`
 	// Modpack is whether "deps" has the fake dependency "@modpack".
 	Modpack bool `json:"modpack,omitempty"`
+	// Library is whether "deps" has the fake dependency "@library", which
+	// marks a prerequisite library (ids.LibraryKey). Any other fake key is
+	// ignored.
+	Library bool `json:"library,omitempty"`
 	// Game is the range of the virtual dependency on the game
 	// (ids.MinecraftID, or its legacy alias ids.BDSID with any build hint),
 	// which is not in Deps: it names the game of the workspace, no package.

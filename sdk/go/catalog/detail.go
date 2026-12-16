@@ -253,10 +253,34 @@ func latestKinds(d *Detail) []string {
 	if contains(kinds, CategoryModpack) {
 		return []string{CategoryModpack}
 	}
+	if !contains(kinds, CategoryLibrary) && latestIsLibrary(d) {
+		kinds = append(kinds, CategoryLibrary)
+	}
+	// A library installs something: a mod unless the kinds say otherwise.
+	if len(kinds) == 1 && kinds[0] == CategoryLibrary {
+		kinds = []string{CategoryMod, CategoryLibrary}
+	}
 	if len(kinds) > 0 {
 		return kinds
 	}
 	return []string{CategoryMod}
+}
+
+// latestIsLibrary reports whether an entry of the latest version has the
+// fake dependency "@library" (Entry.Library).
+func latestIsLibrary(d *Detail) bool {
+	i := latestVersionIndex(d)
+	if i < 0 {
+		return false
+	}
+	for _, entries := range d.Versions[i].Variants {
+		for _, e := range entries {
+			if e.Library {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // latestDeps is the catalogue index's deps of a detail (mods[].deps): what
