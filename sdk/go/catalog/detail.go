@@ -8,7 +8,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/LiteLDev/lip/sdk/go/pkgmodel"
+	"github.com/LiteLDev/lip/sdk/go/ids"
 )
 
 // DependencyRef is a value of a detail's "dependencies" (keyed by the
@@ -36,6 +36,24 @@ type DetailLatest struct {
 // "catalogDeps" (the Cache) keeps them. Stars are read as index.json
 // reads them (countMember): one that is not a non-negative integer is 0.
 func (d *Detail) UnmarshalJSON(b []byte) error {
+	if err := d.unmarshal(b); err != nil {
+		return err
+	}
+	// The package of an implicit library is read as if each of its entries
+	// declared "@library" (ids.ImplicitLibraries).
+	if ids.HasImplicitLibrary(d.ID) {
+		for _, v := range d.Versions {
+			for _, entries := range v.Variants {
+				for i := range entries {
+					entries[i].Library = true
+				}
+			}
+		}
+	}
+	return nil
+}
+
+func (d *Detail) unmarshal(b []byte) error {
 	type plain Detail
 	var p struct {
 		plain
@@ -133,7 +151,7 @@ func orderedDeps(variants json.RawMessage) ([]depPair, error) {
 				return nil, err
 			}
 			for j, k := range keys {
-				if pkgmodel.IsVirtualDependency(k) {
+				if ids.IsFake(k) {
 					continue
 				}
 				var r string
@@ -253,10 +271,34 @@ func latestKinds(d *Detail) []string {
 	if contains(kinds, CategoryModpack) {
 		return []string{CategoryModpack}
 	}
+	if !contains(kinds, CategoryLibrary) && latestIsLibrary(d) {
+		kinds = append(kinds, CategoryLibrary)
+	}
+	// A library installs something: a mod unless the kinds say otherwise.
+	if len(kinds) == 1 && kinds[0] == CategoryLibrary {
+		kinds = []string{CategoryMod, CategoryLibrary}
+	}
 	if len(kinds) > 0 {
 		return kinds
 	}
 	return []string{CategoryMod}
+}
+
+// latestIsLibrary reports whether an entry of the latest version has the
+// fake dependency "@library" (Entry.Library).
+func latestIsLibrary(d *Detail) bool {
+	i := latestVersionIndex(d)
+	if i < 0 {
+		return false
+	}
+	for _, entries := range d.Versions[i].Variants {
+		for _, e := range entries {
+			if e.Library {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // latestDeps is the catalogue index's deps of a detail (mods[].deps): what

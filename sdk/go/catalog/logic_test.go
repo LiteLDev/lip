@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-func ids(pkgs []*Package) []string {
+func idsOf(pkgs []*Package) []string {
 	out := []string{}
 	for _, p := range pkgs {
 		out = append(out, p.Name)
@@ -20,24 +20,24 @@ func TestSearch(t *testing.T) {
 	idx := fixtureIndex(t)
 	db := fixtureDB()
 	// CrashLogger is hidden; relevance without a search is the index order.
-	got := ids(Search(idx.Packages, Query{}))
+	got := idsOf(Search(idx.Packages, Query{}))
 	if !reflect.DeepEqual(got, []string{"LegacyMoney", "LHolo", "LegacyScriptEngine"}) {
 		t.Fatalf("all = %v", got)
 	}
 	for _, p := range idx.Packages {
 		p.Percentile = map[string]float64{"LegacyScriptEngine": 0, "LegacyMoney": 0.25, "LHolo": 0.5}[p.Name]
 	}
-	got = ids(Search(idx.Packages, Query{Sort: SortPopularity}))
+	got = idsOf(Search(idx.Packages, Query{Sort: SortPopularity}))
 	if !reflect.DeepEqual(got, []string{"LegacyScriptEngine", "LegacyMoney", "LHolo"}) {
 		t.Fatalf("popularity = %v", got)
 	}
 	// Game version: the catalogue's game versions, any of them.
-	got = ids(Search(idx.Packages, Query{GameVersions: []string{"1.26.51"}}))
+	got = idsOf(Search(idx.Packages, Query{GameVersions: []string{"1.26.51"}}))
 	if !reflect.DeepEqual(got, []string{"LegacyMoney", "LHolo"}) {
 		t.Fatalf("game 1.26.51 = %v", got)
 	}
 	// LeviLamina: the preferred variant must accept it.
-	got = ids(Search(idx.Packages, Query{LoaderVersion: "v26.60.4", DB: db}))
+	got = idsOf(Search(idx.Packages, Query{LoaderVersion: "v26.60.4", DB: db}))
 	if !reflect.DeepEqual(got, []string{"LegacyMoney", "LHolo"}) {
 		t.Fatalf("loader 26.60.4 = %v", got)
 	}
@@ -45,23 +45,23 @@ func TestSearch(t *testing.T) {
 	if n := len(Search(idx.Packages, Query{LoaderVersion: "26.60.4"})); n != 3 {
 		t.Fatalf("no db: %d results", n)
 	}
-	got = ids(Search(idx.Packages, Query{Text: "ECONOMY"}))
+	got = idsOf(Search(idx.Packages, Query{Text: "ECONOMY"}))
 	if !reflect.DeepEqual(got, []string{"LegacyMoney"}) {
 		t.Fatalf("keyword = %v", got)
 	}
-	got = ids(Search(idx.Packages, Query{Sort: SortUpdated}))
+	got = idsOf(Search(idx.Packages, Query{Sort: SortUpdated}))
 	if got[0] != "LHolo" {
 		t.Fatalf("updated = %v", got)
 	}
-	got = ids(Search(idx.Packages, Query{Tags: TagFacet([]string{"money"})}))
+	got = idsOf(Search(idx.Packages, Query{Tags: TagFacet([]string{"money"})}))
 	if !reflect.DeepEqual(got, []string{"LegacyMoney"}) {
 		t.Fatalf("tag money (economy) = %v", got)
 	}
-	got = ids(Search(idx.Packages, Query{Authors: []string{"liteldev"}}))
+	got = idsOf(Search(idx.Packages, Query{Authors: []string{"liteldev"}}))
 	if !reflect.DeepEqual(got, []string{"LegacyMoney", "LegacyScriptEngine"}) {
 		t.Fatalf("author = %v", got)
 	}
-	got = ids(Search(idx.Packages, Query{License: []string{LicenseCopyleft}}))
+	got = idsOf(Search(idx.Packages, Query{License: []string{LicenseCopyleft}}))
 	if !reflect.DeepEqual(got, []string{"LHolo"}) {
 		t.Fatalf("license = %v", got)
 	}

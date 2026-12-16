@@ -56,7 +56,11 @@ const DefaultMaxAge = 10 * time.Minute
 // LeviLaminaID is the catalogue identifier of LeviLamina.
 const LeviLaminaID = "github.com/LiteLDev/LeviLamina"
 
-const SideClient = "client"
+// SideServer and SideClient are the sides of a workspace.
+const (
+	SideServer = "server"
+	SideClient = "client"
+)
 
 // DefaultSide is the side a Client installs for when its Side is "": the
 // client.
@@ -90,6 +94,10 @@ var (
 
 	// ErrPackageNotFound: the catalogue has no such package.
 	ErrPackageNotFound = errors.New("ERR_PKG_NOT_FOUND")
+
+	// ErrVersionNotFound (BlockVersionNotFound): a package has no such
+	// version, or no versions.
+	ErrVersionNotFound = errors.New("ERR_PKG_VERSION_NOT_FOUND")
 )
 
 // CategoriesOf are a package's categories (Package.Kinds, the catalogue's
@@ -455,6 +463,67 @@ func (c *Client) FetchClientVersions(ctx context.Context, platform string) ([]Cl
 	panic("stub")
 }
 
+// GameVersions fetches the versions of the game of side and platform
+// (ParseGameVersions): for the server, the builds list
+// (DefaultMCBaseURL + "bds/versions/index.json", prot/lip-package.7.scd,
+// "The server"); for the client, the list of versions of the client of the
+// platform (FetchClientVersions). They are the versions of the virtual
+// dependency on the game (ids.MinecraftID); no repository is read. A side
+// or platform without them has none, and nothing is fetched. A failure is
+// ErrIndexUnavailable, or the context's error.
+func (c *Client) GameVersions(ctx context.Context, side, platform string) ([]GameBuild, error) {
+	panic("stub")
+}
+
+// PackageVersions is the versions of a package as its file of the catalogue
+// lists them (ParsePackageVersions of
+// https://levimc.org/api/v5/mods/<id>/index.json), for an interface to show.
+// It is a read of the catalogue, never a rule of resolution: the versions
+// that the engine resolves come from the git version tags of the source
+// of the package, for the packages of github.com/LiteLDev too
+// (ids.VersionSourceOf). A variant after "#" and a ref after "@" are
+// ignored, and a short id is expanded (ids.ExpandShort). An id that the
+// catalogue has no file for is ErrPackageNotFound; any other failure is
+// ErrIndexUnavailable, or the context's error.
+func (c *Client) PackageVersions(ctx context.Context, id string) ([]string, error) { panic("stub") }
+
+// ParsePackageVersions is the version list of a file of the catalogue
+// (mods/<id>/index.json): the member "version" of each object of its array
+// "versions" that is a non-empty string, in the order of the file,
+// prereleases and versions read from a tooth.json included. A document that
+// is not a JSON object has none.
+func ParsePackageVersions(doc []byte) []string { panic("stub") }
+
+// GameBuild is a version of the package of the game and the build it is of.
+type GameBuild struct {
+	// Version is the version: a release a.b.c or a patch a.b.c-patch.d
+	// (versions.ParseGame).
+	Version string `json:"version"`
+	// Build is the build of it that the list names first (for the client
+	// of Windows, "release" is read before "preview").
+	Build string `json:"build"`
+	// Preview is whether every build of it is a preview (a build of the
+	// client in "preview", or for Android a "beta"); always false for the
+	// server.
+	Preview bool `json:"preview,omitempty"`
+}
+
+// ParseGameVersions is the versions of the game of side and platform read
+// from doc, the file that GameVersionsURL names: each build of the list
+// that is a build (versions.ParseGame) is a build of its release and of its
+// patch; anything else is left out. Each version is listed once, with the
+// first build of it, from the highest version to the lowest (SemVer
+// precedence). The server of "win-x64" and "linux-x64" reads the members
+// "server/win-x64" and "server/linux-x64" of the builds list; the client
+// reads the versions of the client of its platform (ParseClientVersions),
+// previews included. Sides and platforms are compared ASCII
+// case-insensitively; any other side or platform has none.
+func ParseGameVersions(side, platform string, doc []byte) []GameBuild { panic("stub") }
+
+// GameVersionsURL is the URL of the file the versions of the game of side
+// and platform are read from (DefaultMCBaseURL), "" when there is none.
+func GameVersionsURL(side, platform string) string { panic("stub") }
+
 // IndexStats is what the catalogue index says of a mod's popularity: its
 // download count (0 when the index gives none) and its Rank among all the
 // mods of the index.
@@ -518,6 +587,13 @@ func (s *Source) AndroidVersions(ctx context.Context, refresh bool) (versions An
 	panic("stub")
 }
 
+// GameVersions is Client.GameVersions read as Load reads the catalogue:
+// from the cache while fresh, else asked for again; with stale set (and the
+// error) when only the cached copy could be read.
+func (s *Source) GameVersions(ctx context.Context, side, platform string, refresh bool) (builds []GameBuild, stale bool, err error) {
+	panic("stub")
+}
+
 // DependencyRef is a value of a detail's "dependencies" (keyed by the
 // lower-case bare id): a dependency as the catalogue names it. URL is set
 // when it has a page; ID is then the id of that page (the current name of a
@@ -543,7 +619,7 @@ type FeaturedTag struct {
 	ID string
 	// Aliases are other (normalised) tags that count as this one.
 	Aliases []string
-	// Labels are its names in the site's languages (en, zh-CN, zh-Hant);
+	// Labels are its names in the site's languages (en, zh-Hans, zh-Hant);
 	// the search finds the tag by any of them.
 	Labels [3]string
 }
@@ -618,7 +694,10 @@ type Package struct {
 	// ["modpack"] (prot/lip-catalog.7.scd, "Members").
 	Modpack bool `json:"modpack,omitempty"`
 	// Kinds are its categories (CategoriesOf): what the latest version
-	// installs, as the catalogue's "kinds" say.
+	// installs, as the catalogue's "kinds" say, and "library" when an entry
+	// of the latest version has the fake dependency "@library", as written
+	// or as ids.ImplicitLibraries reads it; "mod" too when "library" is the
+	// only one.
 	Kinds []string `json:"kinds"`
 }
 
@@ -672,7 +751,7 @@ type File struct {
 	LLRanges          []string          `json:"llRanges"`
 	OtherDependencies map[string]string `json:"otherDependencies"`
 	// GameRanges are the ranges of its dependencies on the client game
-	// (pkgmodel.MinecraftID), a virtual package the game of the instance
+	// (ids.MinecraftID), a virtual package the game of the instance
 	// satisfies (lip-package(7), "The client game"). They are neither in
 	// LLRanges nor in OtherDependencies.
 	GameRanges []string `json:"gameRanges"`
@@ -718,7 +797,8 @@ type Detail struct {
 	Tags        []string        `json:"tags,omitempty"`
 	Versions    []DetailVersion `json:"versions"`
 	// Kinds are what the latest version installs (the catalogue's
-	// "kinds"): ["modpack"] alone, else any of mod, addon and world. A
+	// "kinds"): ["modpack"] alone, else any of mod, addon, world and
+	// library. A
 	// document without them has none (Package.Kinds is then ["mod"]).
 	Kinds []string `json:"kinds,omitempty"`
 	// Latest names the version the catalogue offers (its deps describe it).
@@ -782,14 +862,19 @@ type SideGames struct {
 type Entry struct {
 	Side     string `json:"side"`
 	Platform string `json:"platform"`
-	// Deps maps a dependency key ("<id>[#<variant>]") to a version range,
-	// without the virtual dependencies, which name no package.
+	// Deps maps a dependency key ("<id>[#<variant>]", a short key written
+	// in full, ids.ExpandShort) to a version range, without the fake and the
+	// virtual dependencies, which name no package (ids.ClassifyDependency).
 	Deps map[string]string `json:"deps"`
-	// Modpack is whether "deps" has the virtual dependency "@modpack".
+	// Modpack is whether "deps" has the fake dependency "@modpack".
 	Modpack bool `json:"modpack,omitempty"`
-	// Game is the range of the game dependency (pkgmodel.MinecraftID, or
-	// pkgmodel.BDSID of a server entry), which
-	// is not in Deps: it names the game of the instance, no package.
+	// Library is whether "deps" has the fake dependency "@library", which
+	// marks a prerequisite library (ids.LibraryKey); for a package of
+	// ids.ImplicitLibraries, always. Any other fake key is ignored.
+	Library bool `json:"library,omitempty"`
+	// Game is the range of the virtual dependency on the game
+	// (ids.MinecraftID, or its legacy alias ids.BDSID with any build hint),
+	// which is not in Deps: it names the game of the workspace, no package.
 	Game string `json:"game,omitempty"`
 }
 
@@ -799,6 +884,14 @@ type Readme struct {
 	Lang string `json:"lang"`
 	Text string `json:"text"`
 }
+
+// Readme is the README of the mod to show in an interface whose language is
+// language ("en", "zh-Hans" or "zh-Hant"), as levimc.org picks it: the one
+// in that language (tags compared ASCII case-insensitively); for Chinese,
+// else the one in the other script, else any other Chinese one ("zh",
+// "zh-*", "zh_*"); else the first. Readmes without text are left out. ""
+// when there is none.
+func (d *Detail) Readme(language string) string { panic("stub") }
 
 // Index is the parsed catalogue.
 type Index struct {
@@ -1061,7 +1154,7 @@ type LoaderDB map[string][]string
 // LoaderDBFromDetail is the loader list of LeviLamina's file of the
 // catalogue (LeviLaminaID): for each version V, in the file's order, each
 // client build of V (DetailVersion.Builds) that is a game of an instance
-// (pkgmodel.ClientGameVersions) is a key, as the file writes it, that has
+// (versions.ParseGame) is a key, as the file writes it, that has
 // the version of V, each version once. Builds that are not games are left
 // out. Two spellings of one game ("1.21.132.1" and "1.21.132.01") are two
 // keys; Versions joins them. A nil detail, or one without client builds,
