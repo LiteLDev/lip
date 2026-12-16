@@ -438,6 +438,28 @@ final class Workspace {
     }
 
     /**
+     * The level name of a server workspace: the value of the property {@code level-name} of {@code server.properties}
+     * at the workspace root, trimmed; {@code Bedrock level} when the file, the property or its value is missing or empty.
+     */
+    String levelName() throws PackageException {
+        File f = new File(root, "server.properties");
+        if (f.isFile()) {
+            try {
+                for (String line : new String(java.nio.file.Files.readAllBytes(f.toPath()), java.nio.charset.StandardCharsets.UTF_8).split("\r?\n")) {
+                    if (line.startsWith("#")) continue;
+                    int eq = line.indexOf('=');
+                    if (eq < 0 || !line.substring(0, eq).trim().equals("level-name")) continue;
+                    String v = line.substring(eq + 1).trim();
+                    return v.isEmpty() ? "Bedrock level" : v;
+                }
+            } catch (IOException e) {
+                throw Journal.io("Cannot read server.properties", e);
+            }
+        }
+        return "Bedrock level";
+    }
+
+    /**
      * Activating packs (lip-workspace(7), "Bedrock content"), once per operation after its uninstalls and installs:
      * the pack lists of every world of the layout and of each world of an "mcworld" asset drop the packs of
      * packages uninstalled and not installed again, and list the packs of the packages installed.
@@ -445,7 +467,11 @@ final class Workspace {
     void activatePacks() throws PackageException {
         if (layout.unavailable != null || installedPacks.isEmpty() && removedPacks.isEmpty()) return;
         Set<String> targets = new LinkedHashSet<>();
-        if (kind(layout.worlds) == DIR) for (String name : list(layout.worlds)) if (kind(layout.worlds + "/" + name) == DIR) targets.add(layout.worlds + "/" + name);
+        if (layout.server) {
+            targets.add(layout.worlds + "/" + levelName());
+        } else if (kind(layout.worlds) == DIR) {
+            for (String name : list(layout.worlds)) if (kind(layout.worlds + "/" + name) == DIR) targets.add(layout.worlds + "/" + name);
+        }
         targets.addAll(assetWorlds);
         Set<String> gone = new HashSet<>();
         for (Map.Entry<String, List<String[]>> p : removedPacks.entrySet()) {

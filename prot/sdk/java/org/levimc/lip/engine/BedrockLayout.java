@@ -28,10 +28,24 @@ public final class BedrockLayout {
     public final String unavailable;
 
     /**
+     * Whether it is the layout of a server: the worlds whose pack lists activating packs changes are the active world
+     * alone, {@code worlds/<level-name>} with the level name of {@code server.properties} (prot/lip-workspace.7.scd,
+     * "Bedrock content"), not every world of {@link #worlds}.
+     */
+    public final boolean server;
+
+    /**
      * The layout of a game data directory ({@code games/com.mojang}) at {@code gameData}, relative to the
      * workspace: its {@code behavior_packs}, {@code resource_packs}, {@code skin_packs} and {@code minecraftWorlds}.
      */
     public static BedrockLayout gameData(String gameData) { throw new UnsupportedOperationException(); }
+
+    /**
+     * The layout of a server workspace (prot/lip-workspace.7.scd, "Bedrock content"): {@code behavior_packs},
+     * {@code resource_packs} and {@code worlds} at the workspace root, no skin packs (a skin pack is written
+     * nowhere); the active world is the one server.properties names.
+     */
+    public static BedrockLayout server() { throw new UnsupportedOperationException(); }
 
     /** A layout of a workspace that holds no Bedrock content; {@code reason} completes "... is Bedrock content, which ". */
     public static BedrockLayout unavailable(String reason) { throw new UnsupportedOperationException(); }

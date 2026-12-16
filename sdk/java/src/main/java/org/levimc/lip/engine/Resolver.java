@@ -51,6 +51,12 @@ final class Resolver implements Closeable {
     /** The packages of each CurseForge project read in this operation, or the failure to read it. */
     private final Map<String, Object> curseForgeProjects = new HashMap<>();
 
+    /**
+     * The build hint of the game of the workspace as the state file records it ("windows" or "linux" on a server);
+     * "" when not known. A request of the game with another variant is not satisfied by it.
+     */
+    String gameHint = "";
+
     Resolver(String side, String platform, Http http) {
         this(side, platform, http, null);
     }
@@ -632,6 +638,9 @@ final class Resolver implements Closeable {
                 http.listener.warning("The game version of the workspace is not known; taking it to satisfy "
                         + r.source + (r.range == null ? "" : " " + r.range));
                 return null;
+            }
+            if (!r.source.variant.isEmpty() && !gameHint.isEmpty() && !gameHint.equals(r.source.variant)) {
+                return "the game of the workspace is the build " + gameHint + " of the server, not " + r.source.variant;
             }
             if (r.range != null && !Virtual.satisfies(game, r.range)) {
                 return "the game of the workspace is Minecraft " + game + ", which " + r.range + " does not match";

@@ -144,6 +144,23 @@ public class BedrockContentTest {
     }
 
     @Test
+    public void aServerActivatesPacksInTheWorldOfServerProperties() throws Exception {
+        engine = new PackageEngine(ws, new Config(new File(tmp.getRoot(), "config"), new File(tmp.getRoot(), "cache")),
+                new OkHttpClient(), "linux-x64", null).side("server");
+        write("server.properties", "# comment\nlevel-name= Survival \n");
+        write("worlds/other/level.dat", "o");
+        byte[] pack = zip("manifest.json", manifest(BP_UUID, "data"), "x.txt", "x");
+        File f = new File(tmp.getRoot(), "srv.zip");
+        Files.write(f.toPath(), zip("lip.toml", "format = 4\nid = \"modpack.local/srv\"\nversion = \"1.0.0\"\n[[variants.\"\"]]\n"
+                + "side = \"server\"\nplatform = \"linux-x64\"\nassets = [{ type = \"mcpack\", src = \"p.mcpack\" }]\n", "p.mcpack", pack));
+        install(f.getPath());
+        assertEquals("x", read("behavior_packs/" + BP_UUID + "/x.txt"));
+        JsonArray list = Bedrock.lenientArray(Files.readAllBytes(new File(ws, "worlds/Survival/world_behavior_packs.json").toPath()));
+        assertEquals(BP_UUID, list.get(0).getAsJsonObject().get("pack_id").getAsString());
+        assertFalse(new File(ws, "worlds/other/world_behavior_packs.json").exists()); // only the active world
+    }
+
+    @Test
     public void namesWorldsByLevelNameAndKeepsExistingOnes() throws Exception {
         write(GAME + "/minecraftWorlds/Taken/level.dat", "mine");
         byte[] taken = zip("w/level.dat", "theirs", "w/levelname.txt", "﻿Taken\nsecond line");

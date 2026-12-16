@@ -32,10 +32,12 @@ import okhttp3.OkHttpClient;
 /**
  * A package manager for one workspace (a game instance directory) that follows the lip protocol: install,
  * update and uninstall (cli 5.1-5.3) as atomic operations (workspace 7.4), recovery of interrupted ones,
- * and the state of the workspace. Side {@code client}; platform (RID) as the state file records it, else the
+ * and the state of the workspace, of either side ({@link #side(String)}: an instance of a launcher is a client
+ * workspace, the default; a workspace of lip is a server one); platform (RID) as the state file records it, else the
  * device's. All calls block; call them off the main thread.
  */
 public final class PackageEngine {
+    /** The default side of a workspace: an instance of a launcher. */
     public static final String SIDE = Manifest.SIDE_CLIENT;
     static final String TOOTH_LOCK = "tooth_lock.json";
 
@@ -91,7 +93,11 @@ public final class PackageEngine {
     private final Config config;
     private final OkHttpClient client;
     private final String devicePlatform, defaultGithubProxy;
-    private final BedrockLayout layout;
+    private BedrockLayout layout;
+    /** The side of the workspace ({@link #side(String)}). */
+    private String side = SIDE;
+    /** Whether the layout was given by the host (else it follows the side). */
+    private final boolean layoutGiven;
     /** Reads the CurseForge API for packages curseforge.com/<project> ({@link CurseForge}); null without an API key. */
     private CurseForge.Reader curseForge;
     /** The game of the workspace, which satisfies its virtual dependencies; null when the host reports none. */
@@ -111,11 +117,32 @@ public final class PackageEngine {
     public PackageEngine(File workspace, Config config, OkHttpClient client, String devicePlatform, String defaultGithubProxy,
                          BedrockLayout layout) {
         this.layout = layout != null ? layout : BedrockLayout.unavailable(NO_LAYOUT);
+        this.layoutGiven = layout != null;
         this.root = workspace;
         this.config = config;
         this.client = client;
         this.devicePlatform = devicePlatform;
         this.defaultGithubProxy = defaultGithubProxy;
+    }
+
+    /**
+     * Sets the side of the workspace (lip-workspace(7), "Environment and layout"): {@code "client"} (the default) or
+     * {@code "server"}; returns this. A server workspace without a layout given has the layout of a server: packs in
+     * {@code behavior_packs} and {@code resource_packs}, worlds in {@code worlds}, the active world named by
+     * {@code server.properties} ({@link BedrockLayout#server()}).
+     */
+    public PackageEngine side(String side) {
+        if (!Manifest.SIDE_CLIENT.equals(side) && !Manifest.SIDE_SERVER.equals(side)) {
+            throw new IllegalArgumentException("the side is \"server\" or \"client\", not \"" + side + "\"");
+        }
+        this.side = side;
+        if (!layoutGiven) layout = Manifest.SIDE_SERVER.equals(side) ? BedrockLayout.server() : BedrockLayout.unavailable(NO_LAYOUT);
+        return this;
+    }
+
+    /** The side of the workspace. */
+    public String side() {
+        return side;
     }
 
     /** Sets how the engine reads the CurseForge API (null: packages of CurseForge cannot be resolved); returns this. */
@@ -245,8 +272,8 @@ public final class PackageEngine {
             File stateFile = new File(root, StateFile.PATH);
             if (!stateFile.exists() && new File(root, TOOTH_LOCK).exists()) return adopted;
             StateFile old = load(null);
-            if (old == null) old = new StateFile(SIDE, devicePlatform, Collections.<StateFile.Pkg>emptyList());
-            if (!old.side.equals(SIDE)) return adopted;
+            if (old == null) old = new StateFile(side, devicePlatform, Collections.<StateFile.Pkg>emptyList());
+            if (!old.side.equals(side)) return adopted;
             Set<String> owned = new HashSet<>(), identities = new HashSet<>();
             for (StateFile.Pkg p : old.packages) {
                 identities.add(Resolver.key(p.identity()));
@@ -261,13 +288,13 @@ public final class PackageEngine {
                     s = Source.parse(a.source);
                     if (s.kind != Source.Kind.LOCAL || !s.variant.isEmpty()) continue;
                     try (Archive archive = Archive.local(new File(s.location))) {
-                        m = Manifest.read(archive.read(Manifest.FILE), null, SIDE, old.platform, null);
+                        m = Manifest.read(archive.read(Manifest.FILE), null, side, old.platform, null);
                     }
                 } catch (PackageException | IOException e) {
                     listener.warning("Not adopting " + a.source + ": " + e.getMessage());
                     continue;
                 }
-                boolean free = m.entry("", SIDE, old.platform) != null && !identities.contains(Resolver.key(m.id));
+                boolean free = m.entry("", side, old.platform) != null && !identities.contains(Resolver.key(m.id));
                 for (String f : a.files) free &= journal.safe(f) && !owned.contains(Resolver.key(f));
                 if (!free) continue;
                 pkgs.add(new StateFile.Pkg(m, "", true, s.toString(), null, a.files));
@@ -294,7 +321,7 @@ public final class PackageEngine {
              Archive archive = Archive.directory(source)) {
             if (Journal.exists(root)) journal.recover(listener);
             StateFile old = load(null);
-            if (old == null) old = new StateFile(SIDE, devicePlatform, Collections.emptyList());
+            if (old == null) old = new StateFile(side, devicePlatform, Collections.emptyList());
             StateFile next = withoutLocalModOwner(old, folder);
             if (next == null) return false;
             journal.begin();
@@ -344,7 +371,7 @@ public final class PackageEngine {
     }
 
     private StateFile withoutLocalModOwner(StateFile old, String folder) throws PackageException {
-        if (!SIDE.equals(old.side) || !devicePlatform.equals(old.platform)) return null;
+        if (!side.equals(old.side) || !devicePlatform.equals(old.platform)) return null;
         String prefix = Resolver.key("mods/" + folder + "/");
         StateFile.Pkg owner = null;
         for (StateFile.Pkg pkg : old.packages) {
@@ -385,10 +412,21 @@ public final class PackageEngine {
         return true;
     }
 
+    /**
+     * The game of the workspace (lip-workspace(7), "The game"): the version that the host's game provider reports, else
+     * the one of the build that the state file records; null when there is none.
+     */
+    public String game() throws PackageException {
+        String g = installedGame();
+        if (g != null) return g;
+        StateFile s = load(null);
+        return s == null || s.game == null ? null : Virtual.version(s.game.build);
+    }
+
     /** The state file, read without the lock (workspace 7.2); a tooth_lock.json is read without commits. */
     public State state() throws PackageException {
         StateFile s = load(null);
-        return new State(s == null ? new StateFile(SIDE, devicePlatform, Collections.<StateFile.Pkg>emptyList()) : s);
+        return new State(s == null ? new StateFile(side, devicePlatform, Collections.<StateFile.Pkg>emptyList()) : s);
     }
 
     /** Null when {@code data} is a valid {@code lip.toml}, else why not (as lip words it). */
@@ -404,7 +442,7 @@ public final class PackageEngine {
     /** What a package archive says about itself, read without installing it. */
     public static final class PackageInfo {
         public final String id, version, name, description;
-        /** Whether the archive has an entry of the default variant for (client, platform). */
+        /** Whether the archive has an entry of the default variant for (side, platform). */
         public final boolean hasEntry;
         /** Whether that entry has the fake dependency "@modpack". */
         public final boolean modpack;
@@ -428,14 +466,19 @@ public final class PackageEngine {
      * the default variant for (client, {@code platform}); an archive that is not a package is {@code INVALID_PACKAGE}.
      */
     public static PackageInfo readPackage(File archive, String platform) throws PackageException {
+        return readPackage(archive, SIDE, platform);
+    }
+
+    /** {@link #readPackage(File, String)} for a workspace of {@code side}. */
+    public static PackageInfo readPackage(File archive, String side, String platform) throws PackageException {
         try (Archive a = Archive.local(archive)) {
             Manifest m;
             try {
-                m = Manifest.read(a.read(Manifest.FILE), a.read(ToothCompat.FILE), SIDE, platform, null);
+                m = Manifest.read(a.read(Manifest.FILE), a.read(ToothCompat.FILE), side, platform, null);
             } catch (IOException e) {
                 throw new PackageException(PackageException.Kind.INVALID_PACKAGE, null, "Cannot read " + archive + ": " + e.getMessage(), e);
             }
-            return new PackageInfo(m, m.entry("", SIDE, platform));
+            return new PackageInfo(m, m.entry("", side, platform));
         }
     }
 
@@ -476,17 +519,18 @@ public final class PackageEngine {
             }
             StateFile old = load(new Git(http));
             boolean migrated = old != null && !new File(root, StateFile.PATH).exists();
-            if (old == null) old = new StateFile(SIDE, devicePlatform, Collections.<StateFile.Pkg>emptyList());
-            if (!old.side.equals(SIDE)) {
+            if (old == null) old = new StateFile(side, devicePlatform, Collections.<StateFile.Pkg>emptyList());
+            if (!old.side.equals(side)) {
                 throw new PackageException(PackageException.Kind.ENV_MISMATCH, null, "The state file " + StateFile.PATH
-                        + " records the side \"" + old.side + "\" in its \"side\" field, but " + Host.appName() + " manages "
-                        + SIDE + " workspaces only (\"" + SIDE + "\"). Server workspaces are managed by the package manager.");
+                        + " records the side \"" + old.side + "\" in its \"side\" field, but this is a " + side
+                        + " workspace (\"" + side + "\").");
             }
             if (!dryRun) old = migrateLocalSources(old, listener);
             String game = installedGame();
-            try (Resolver r = new Resolver(SIDE, old.platform, http, game)) {
+            try (Resolver r = new Resolver(side, old.platform, http, game)) {
                 r.curseForge = curseForge;
                 r.gameInstallable = gameProvider != null;
+                if (old.game != null) r.gameHint = old.game.buildHint;
                 r.noDependencies = options.noDependencies;
                 {
                     Set<String> localUpdates = new HashSet<>();
@@ -540,7 +584,7 @@ public final class PackageEngine {
                         // Before the transaction (lip-workspace(7), "The game"): the new game stays if it fails.
                         installGame(plan, cancel, listener);
                         if (plan.gameBuild != null) {
-                            old = old.with(new StateFile.Game(plan.gameBuild, plan.gameBuildHint));
+                            old = old.with(new StateFile.Game(plan.gameBuild, recordedHint(old.side, old.platform, plan.gameBuildHint)));
                             try {
                                 TextFormats.writeAtomically(new File(root, StateFile.PATH), old.toJson());
                             } catch (IOException e) {
@@ -753,6 +797,16 @@ public final class PackageEngine {
             out.add(v.version);
         }
         return out;
+    }
+
+    /**
+     * The build hint that the state file records for a game installed with {@code hint}: "" on the client; on the
+     * server, {@code hint}, or the build of the platform when it is "" ("windows" for win-x64, else "linux").
+     */
+    static String recordedHint(String side, String platform, String hint) {
+        if (!Manifest.SIDE_SERVER.equals(side)) return "";
+        if (!hint.isEmpty()) return hint;
+        return "win-x64".equalsIgnoreCase(platform) ? "windows" : "linux";
     }
 
     /** The builds of the server on levimc.org (lip-sdk(3), "Game versions"). */
@@ -1090,11 +1144,11 @@ public final class PackageEngine {
             Manifest manifest;
             String variant = m.get("variant").getAsString();
             try {
-                manifest = Manifest.read(null, m.get("manifest").toString().getBytes(StandardCharsets.UTF_8), SIDE, devicePlatform, null);
+                manifest = Manifest.read(null, m.get("manifest").toString().getBytes(StandardCharsets.UTF_8), side, devicePlatform, null);
             } catch (PackageException e) {
                 continue;
             }
-            Manifest.Entry entry = manifest.entry(variant, SIDE, devicePlatform);
+            Manifest.Entry entry = manifest.entry(variant, side, devicePlatform);
             if (entry == null) continue;
             String ref = variant.isEmpty() ? manifest.id : manifest.id + "#" + variant, commit = null;
             if (git != null) {
@@ -1123,7 +1177,7 @@ public final class PackageEngine {
         }
         List<StateFile.Pkg> ordered = new ArrayList<>();
         for (String id : Resolver.order(new ArrayList<>(pkgs.keySet()), edges)) ordered.add(pkgs.get(id));
-        return new StateFile(SIDE, devicePlatform, ordered);
+        return new StateFile(side, devicePlatform, ordered);
     }
 
     /** The state of a workspace (workspace 7.1). */

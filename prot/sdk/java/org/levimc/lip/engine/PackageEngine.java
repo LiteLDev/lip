@@ -23,7 +23,8 @@ import org.levimc.lip.host.Reporter;
 /**
  * A package manager for one workspace (a game instance directory) that follows the lip protocol: install,
  * update and uninstall (cli 5.1-5.3) as atomic operations (workspace 7.4), recovery of interrupted ones,
- * and the state of the workspace. Side {@code client}; platform (RID) as the state file records it, else the
+ * and the state of the workspace, of either side ({@link #side(String)}: an instance of a launcher is a client
+ * workspace, the default; a workspace of lip is a server one); platform (RID) as the state file records it, else the
  * device's. All calls block; call them off the main thread.
  */
 public final class PackageEngine {
@@ -181,6 +182,7 @@ public final class PackageEngine {
         public String modName() { throw new UnsupportedOperationException(); }
     }
 
+    /** The default side of a workspace: an instance of a launcher. */
     public static final String SIDE = "client";
 
     /** {@code defaultGithubProxy} (or null) applies when config.toml sets no {@code github_proxy}. */
@@ -191,6 +193,18 @@ public final class PackageEngine {
 
     /** Sets how the engine reads the CurseForge API (null: packages of CurseForge cannot be resolved); returns this. */
     public PackageEngine curseForge(CurseForge.Reader reader) { throw new UnsupportedOperationException(); }
+
+    /**
+     * Sets the side of the workspace (prot/lip-workspace.7.scd, "Environment and layout"): {@code "client"} (the
+     * default) or {@code "server"}; returns this. A server workspace without a layout given has the layout of a server
+     * ({@link BedrockLayout#server()}). The game of a server comes from the builds of the server that levimc.org lists
+     * ({@code mc/bds/versions/index.json}), its build hint being the variant of {@code minecraft[#windows|#linux]} or
+     * the build of the platform.
+     */
+    public PackageEngine side(String side) { throw new UnsupportedOperationException(); }
+
+    /** The side of the workspace. */
+    public String side() { throw new UnsupportedOperationException(); }
 
     /**
      * Sets the host's game of the workspace (prot/lip-package.7.scd, "Dependency kinds"): what satisfies the virtual
@@ -256,6 +270,12 @@ public final class PackageEngine {
     /** Releases the content-package record before a confirmed deletion of the entire mod folder. */
     public boolean releaseLocalMod(String folder, Cancel cancel, Reporter reporter) throws PackageException { throw new UnsupportedOperationException(); }
 
+    /**
+     * The game of the workspace (prot/lip-workspace.7.scd, "The game"): the version that the host's game provider
+     * reports, else the one of the build that the state file records; null when there is none.
+     */
+    public String game() throws PackageException { throw new UnsupportedOperationException(); }
+
     /** The state file, read without the lock (workspace 7.2); a tooth_lock.json is read without commits. */
     public State state() throws PackageException { throw new UnsupportedOperationException(); }
 
@@ -267,4 +287,7 @@ public final class PackageEngine {
      * the default variant for (client, {@code platform}); an archive that is not a package is {@code INVALID_PACKAGE}.
      */
     public static PackageInfo readPackage(File archive, String platform) throws PackageException { throw new UnsupportedOperationException(); }
+
+    /** {@link #readPackage(File, String)} for a workspace of {@code side}. */
+    public static PackageInfo readPackage(File archive, String side, String platform) throws PackageException { throw new UnsupportedOperationException(); }
 }
