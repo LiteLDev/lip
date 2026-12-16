@@ -148,7 +148,10 @@ public final class PackageEngine {
         /** The package is uninstalled. */
         public static final String UNINSTALL = "uninstall";
 
-        /** The installed package is installed again: another version, commit or source of the same identity. */
+        /**
+         * The installed package is installed again: another version, commit or source of the same identity, or its
+         * content restored from its local source.
+         */
         public static final String REPLACE = "replace";
 
         /** Only whether the package is explicitly installed changes. */
@@ -247,7 +250,8 @@ public final class PackageEngine {
 
         /**
          * Whether its package file was read from a tooth.json, as the state file records it
-         * ({@code x-levilauncher-read-from}, prot/state.json.5.scd), else as its package file was read.
+         * ({@code x-levilauncher-read-from}, prot/state.json.5.scd, written with {@link PackageEngine#legacyRoleVariants});
+         * false when it records nothing.
          */
         public final boolean fromToothJson;
 

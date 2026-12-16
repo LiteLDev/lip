@@ -206,7 +206,8 @@ final class Resolver implements Closeable {
                 boolean tooth = marker.isJsonPrimitive() && ToothCompat.FILE.equals(marker.getAsString());
                 return origin = tooth ? Origin.TOOTH_JSON : Origin.PACKAGE_FILE;
             }
-            if (!shapedDerived(manifest)) return origin = Origin.PACKAGE_FILE;
+            // CurseForge has no tooth.json: its package files are made from its files.
+            if (!shapedDerived(manifest) || isCurseForge(source)) return origin = Origin.PACKAGE_FILE;
             origin = Origin.UNREADABLE;
             try {
                 if (source.kind != Source.Kind.REPO || commit != null) {

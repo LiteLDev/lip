@@ -450,7 +450,12 @@ final class Workspace {
                     int eq = line.indexOf('=');
                     if (eq < 0 || !line.substring(0, eq).trim().equals("level-name")) continue;
                     String v = line.substring(eq + 1).trim();
-                    return v.isEmpty() ? "Bedrock level" : v;
+                    if (v.isEmpty()) return "Bedrock level";
+                    if (v.equals(".") || v.equals("..") || v.contains("/") || v.contains("\\")) {
+                        throw new PackageException(PackageException.Kind.INVALID_WORKSPACE, null, "The level-name " + v
+                                + " of server.properties is not the name of a directory of " + layout.worlds);
+                    }
+                    return v;
                 }
             } catch (IOException e) {
                 throw Journal.io("Cannot read server.properties", e);
