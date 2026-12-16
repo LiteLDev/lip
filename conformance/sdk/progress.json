@@ -23,7 +23,40 @@
     "packages",
     "objects",
     "blobs",
-    "bytes"
+    "bytes",
+    "files",
+    "commands"
   ],
+  "stageUnits": {
+    "task": [
+      "packages"
+    ],
+    "resolve": [
+      "packages"
+    ],
+    "git_fetch": [
+      "objects",
+      "blobs"
+    ],
+    "download": [
+      "bytes"
+    ],
+    "extract": [
+      "bytes"
+    ],
+    "place": [
+      "bytes",
+      "files"
+    ],
+    "scripts": [
+      "commands"
+    ],
+    "remove": [
+      "files"
+    ],
+    "cache_clean": [
+      "files"
+    ]
+  },
   "unknownTotal": 0
 }

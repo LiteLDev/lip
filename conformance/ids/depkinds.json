@@ -253,6 +253,41 @@
       "description": "@modpack with an empty value",
       "key": "@modpack",
       "value": ""
+    },
+    {
+      "description": "minecraft takes no variant",
+      "key": "github.com/LiteLDev/minecraft#windows",
+      "value": "1.21.130"
+    },
+    {
+      "description": "minecraft takes no variant, whatever it is",
+      "key": "github.com/LiteLDev/minecraft#client",
+      "value": "1.21.130"
+    },
+    {
+      "description": "minecraft takes no variant, compared case-insensitively",
+      "key": "github.com/LiteLDev/Minecraft#linux",
+      "value": "1.21.130"
+    },
+    {
+      "description": "the short key minecraft takes no variant either",
+      "key": "minecraft#linux",
+      "value": "1.21.130"
+    },
+    {
+      "description": "bds with a variant other than \"\", \"windows\" or \"linux\"",
+      "key": "github.com/LiteLDev/bds#client",
+      "value": "1.21.130"
+    },
+    {
+      "description": "bds with another variant",
+      "key": "github.com/LiteLDev/bds#server",
+      "value": "1.21.130"
+    },
+    {
+      "description": "the short key bds with another variant",
+      "key": "bds#android",
+      "value": "1.21.130"
     }
   ]
 }

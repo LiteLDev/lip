@@ -27,7 +27,7 @@ conformance/
 │   ├── android-versions.json     # The real list of versions of the client for Android (lip-catalog.md, "Versions of the client")
 │   └── clientversions.json       # The versions of the client read from them (lip-catalog.md, "Versions of the client")
 ├── versions/
-│   └── game.json                 # Game versions of the builds of the server and of the client (lip-sdk.md, "Game versions")
+│   └── game.json                 # Game versions of the builds of the server and of the client (lip-package.md, lip-sdk.md, "Game versions")
 ├── ids/
 │   └── depkinds.json             # Dependency kinds of the keys of "deps" (lip-package.md, "Dependency kinds")
 ├── sdk/
@@ -170,7 +170,9 @@ exist. The expected values of `catalog/offered.json`, `catalog/installvariant.js
     (`""` for the default), `null` otherwise; `buildHint` the build hint of a virtual key: the
     variant of a `bds` key (`"windows"`, `"linux"`), `""` without one or for `minecraft`, and
     `null` for the other kinds;
-  - `"invalid"`: `{description, key, value}`: entries of `deps` that must be rejected.
+  - `"invalid"`: `{description, key, value}`: entries of `deps` that must be rejected: the fake
+    dependency with a value other than `"*"`, `minecraft` with any variant, and `bds` with a
+    variant other than `""`, `"windows"` and `"linux"`, short keys included.
 - **`catalog/versionlist.json`**: an object with `"cases"`, an array of `{description, id,
   source, url, file, versions, error}`: where the versions of the package `id` come from.
   `source` is `"catalog"` for an id under `github.com/LiteLDev/` other than the game: its
@@ -187,7 +189,8 @@ exist. The expected values of `catalog/offered.json`, `catalog/installvariant.js
   spellings that no SDK may report to the code that replaces each.
 - **`sdk/progress.json`**: an object with `"fields"`, the members of the progress record in
   its JSON form; `"stages"` and `"units"`, the values of its `stage` and `unit`, each SDK having
-  exactly these; and `"unknownTotal"`, the `total` that means an unknown total.
+  exactly these; `"stageUnits"`, an object mapping each stage to the units that its records
+  count in; and `"unknownTotal"`, the `total` that means an unknown total.
 - **`package-id/cases.json`**: an object with `"valid"`, strings that are package ids, and
   `"invalid"`, strings that are not (lip-package(7), "Package ids"). Each SDK must accept exactly
   the strings of `"valid"` as a package id.
