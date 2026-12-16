@@ -65,12 +65,16 @@ not declare is not part of the API and may change in any release. By capability:
 | Installed packages, recovery | `PackageEngine.state`, `State.parse`, `Installed`, `recover`, `hasJournal` |
 | Package arguments and sources | `engine.Source`, `ClientGame` |
 | Hooks, messages, progress, cancellation | `engine.Listener` (`confirmHooks`), `Hooks.Request`, `engine.Cancel`, `PackageException` |
-| The catalogue: index, details, readmes, cache | `CatalogEnv`, `Catalog` (`load`, `cached`, `fetchDetail`, `findPackage`, `readmes`), `CatalogModels` |
-| Search, filters, popularity | `Catalog.Search`, `CatalogFacets` |
-| Variants, compatibility, install decisions | `InstallPlanner.decide`, `fitsLoader`, `LegacyVariants`, `CatalogModels.Versions` |
+| The catalogue: index, details, readmes, cache | `CatalogEnv`, `Catalog` (`load`, `cached`, `fetchDetail`, `findPackage`, `readmes`, `readme`), `CatalogModels` |
+| Version lists, game versions | `Catalog.versionList`, `versionSource`, `gameVersions`; `versions.Versions`, `GameVersion` |
+| Ids, dependency kinds | `ids.PackageId`, `PackageSpec`, `Dependency`, `DependencyKind` |
+| Search, filters, popularity | `Catalog.Search`, `CatalogFacets`, `Popularity` |
+| Variants, compatibility, install decisions | `InstallPlanner.decide`, `fitsLoader`, `LegacyVariants`, `CatalogModels.Versions`, `ServerCompatibility` |
 | The loader list, the versions of the game, setting up an instance | `LoaderDbClient`, `LoaderDb`, `ClientVersions`, `GameRelease`, `GameReleases`, `InstallPlanner.setupTarget` |
 | CurseForge packages | `engine.CurseForge`, `PackageEngine.curseForge` |
-| `levimc://` links | `deeplink.DeepLink` |
+| Browsing CurseForge | `curseforge.CurseForgeCatalog`, `CurseForgeFeed` |
+| `levimc://` links | `ids.DeepLink` |
+| Cancellation and errors | `org.levimc.lip.Cancel`, `LipException` (`code()`) |
 | Configuration files of mods | `modconfig.ModConfig` (`files`, `read`, `check`, `save`), `SchemaSource`, `Node`; `ModConfigManager`, `ModConfigService`, `ConfigEditor`, `Report` |
 | The load order of mods | `modorder.ModOrder` (`compute`, `write`, `load`) |
 | Modpacks | `modpack.Modpack` (`plan`), `ModpackPlan` (`manifest`, `write`); importing: `PackageEngine.readPackage`, `checkPackageFile` |
@@ -80,17 +84,18 @@ not declare is not part of the API and may change in any release. By capability:
 | Archives and Git remotes | `sources.Sources` (`directory`, `zip`), `ArchiveSource`, `GitRemote` |
 | Cache | `engine.Config` (`cacheClean`, `cacheSize`, `cacheDir`) |
 | The application | `host.Host`, `Environment`, `GameProvider`, `CommandRunner`, `Confirmer`; `Host.setAppName`, `CatalogEnv.Builder.userAgent` |
-| Cancellation and failures | `org.levimc.lip.Cancel`, `LipException` |
 
 The Java SDK has no API for running a server, for writing package files (`lip init`, `lip migrate`, `lip pkg`), for
-the configuration of a server, for browsing CurseForge, or for mapping the mods of an instance to the catalogue.
+the configuration of a server, or for mapping the mods of an instance to the catalogue.
 
 ### Packages
 
 | Package | What it holds |
 |---|---|
 | `org.levimc.lip.engine` | Workspaces of the client: resolving, installing and uninstalling packages, the state file, TOML, templates. |
-| `org.levimc.lip.deeplink` | `levimc://` links: reading them and writing their canonical form (lip-uri(7)). |
+| `org.levimc.lip.ids` | Package ids and specs, the kinds of the keys of "deps", and `levimc://` links (lip-uri(7)). |
+| `org.levimc.lip.versions` | SemVer versions and ranges, and game versions of the server and of the client. |
+| `org.levimc.lip.curseforge` | Browsing CurseForge with an API key that the application gives. |
 | `org.levimc.lip.catalog` | The catalogue of levimc.org (lip-catalog(7)): loading it, search and filters, popularity, legacy client variants, compatibility of the client, the loader list, the versions of the client, installing from it and setting up an instance for a modpack. |
 | `org.levimc.lip.content` | Content packages (`levimc.internal/...`), adoption of content no package owns, the local store of picked files, and the check of a `.mcmod`. |
 | `org.levimc.lip.modpack` | Exporting a client instance or a server workspace as a `.mcmodpack`. |
@@ -157,8 +162,10 @@ is read from the file of LeviLamina of the catalogue,
 `https://levimc.org/api/v5/mc/android/versions/index.json` for Android. These files go through the HTTP cache of the
 client, and are read from it when levimc.org does not answer.
 
-Failures of the catalogue are `CatalogException`s whose `code` is one of `ERR_PKG_INDEX_UNAVAILABLE`,
-`ERR_PKG_INDEX_TIMEOUT`, `ERR_PACKAGE_NOT_FOUND`, `ERR_PKG_TASK_CANCELLED` and `ERR_FETCH_LL_DB` (the file of LeviLamina cannot be read).
+Failures of the catalogue are `CatalogException`s, `LipException`s whose `code()` is one of `ERR_PKG_INDEX_UNAVAILABLE`,
+`ERR_PKG_INDEX_TIMEOUT`, `ERR_PKG_NOT_FOUND`, `ERR_PKG_VERSION_NOT_FOUND`, `ERR_PKG_TASK_CANCELLED` and `ERR_FETCH_LL_DB` (the file of LeviLamina cannot be read).
+`Catalog.versionList` gives the versions that the file of a package in the catalogue lists, for interfaces; a
+package is still resolved from its source (`Catalog.versionSource`: git tags, the game aside).
 `InstallPlanner.Plan.blocker` holds the error codes of the launchers.
 
 ## The load order of mods
@@ -202,8 +209,8 @@ of the launchers; its failure has the code `ERR_PKG_INVALID_GITHUB_PROXY`. Readi
 The tests read `../../conformance` through the system property `lip.conformance`, which `build.gradle` sets: the
 `levimc://` links, popularity (`heat.json`, `heat-edge.json`), the offered variants (`offered.json`), the variant a
 launcher asks for (`installvariant.json`), the loader list (`loaderlist.json`) and the real files of the catalogue
-(`catalog/mods/`), the game of an instance (`clientgame.json`), the versions of the client (`mc/`), the load order of
-mods, TOML (`parse/tomlparse.jsonl.gz`), templates (`parse/templates.jsonl`) and `tooth.json`
+(`catalog/mods/`), the game of an instance (`clientgame.json`), the versions of the client (`mc/`), the compatibility
+of the server (`compat.json`) and its builds list (`server/`), the load order of mods, TOML (`parse/tomlparse.jsonl.gz`), templates (`parse/templates.jsonl`) and `tooth.json`
 (`migrate/derive.jsonl.gz`).
 
 The TOML reader and the template engine of `engine` implement subsets of what lip reads. The cases of TOML and

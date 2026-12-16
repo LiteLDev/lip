@@ -1,6 +1,6 @@
 package org.levimc.lip.catalog;
 
-import org.levimc.lip.engine.Cancel;
+import org.levimc.lip.Cancel;
 import org.levimc.lip.host.EnvProxy;
 
 import java.io.File;
@@ -153,7 +153,7 @@ public final class CatalogEnv {
      * GETs {@code url} with {@link #http()} ({@code cacheControl}: the request's Cache-Control, or null), failing
      * after {@code timeoutMs} (0: never) or once {@code cancel} (or null: never) fires.
      */
-    public <T> T get(Cancel cancel, String url, String cacheControl, long timeoutMs, BodyReader<T> reader) throws Exception {
+    public <T> T get(String url, String cacheControl, long timeoutMs, BodyReader<T> reader, Cancel cancel) throws Exception {
         Request.Builder rb = new Request.Builder().url(url).header("User-Agent", userAgent);
         if (cacheControl != null) rb.header("Cache-Control", cacheControl);
         Call call = http.newCall(rb.build());
@@ -182,7 +182,7 @@ public final class CatalogEnv {
         for (String cacheControl : new String[]{refresh ? "no-cache" : null, "only-if-cached, max-stale=2147483647"}) {
             CatalogStrings.check(cancel);
             try {
-                String body = get(cancel, url, cacheControl, FILE_TIMEOUT_MS, CatalogEnv::text);
+                String body = get(url, cacheControl, FILE_TIMEOUT_MS, CatalogEnv::text, cancel);
                 if (body != null) return body;
             } catch (Exception e) {
                 last = e;

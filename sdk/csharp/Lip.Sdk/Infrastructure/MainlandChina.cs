@@ -1,5 +1,3 @@
-using System.Globalization;
-
 namespace Lip.Sdk.Infrastructure;
 
 /// Whether the user is in mainland China (prot/config.toml.5.scd, "Region"), so that lip sends
@@ -35,33 +33,21 @@ public static class MainlandChina {
   public static bool Detect(string? timeZoneId, IEnumerable<string?> locales) =>
       IsTimeZone(timeZoneId) || locales.Any(IsLocale);
 
-  /// Whether the user of the current invocation is in mainland China: by the time zone of the
-  /// system, and, on Windows, the display language and the format locale of the user, elsewhere
-  /// LC_ALL, LC_MESSAGES and LANG of the client.
-  public static bool OfThisInvocation() {
+  /// Whether the user of an environment is in mainland China: by its time zone and its locales
+  /// (Host.IEnvironment), which the host reads of the system.
+  public static bool Of(Host.IEnvironment environment) {
 #if DEBUG
     // Tests decide it, so that they behave the same wherever they run. A Release build, which is
     // what lip is released as, has no such hook.
-    switch (Invocation.Current.GetEnvironmentVariable("LIP_TEST_MAINLAND_CHINA")) {
+    switch (environment.GetEnvironmentVariable("LIP_TEST_MAINLAND_CHINA")) {
       case "1":
         return true;
       case "0":
         return false;
     }
 #endif
-    string? timeZone;
-    try {
-      timeZone = TimeZoneInfo.Local.Id;
-    }
-    catch (Exception ex) when (ex is InvalidTimeZoneException or TimeZoneNotFoundException) {
-      timeZone = null;
-    }
-
-    IEnumerable<string?> locales = OperatingSystem.IsWindows()
-        ? [CultureInfo.CurrentUICulture.Name, CultureInfo.CurrentCulture.Name]
-        : ((string[])["LC_ALL", "LC_MESSAGES", "LANG"])
-            .Select(Invocation.Current.GetEnvironmentVariable);
-    bool result = Detect(timeZone, locales);
+    string? timeZone = environment.TimeZone;
+    bool result = Detect(timeZone, environment.Locales);
     RunTrace.Write("config", $"time zone {timeZone ?? "(unknown)"}; in mainland China: {result}");
     return result;
   }

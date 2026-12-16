@@ -6,6 +6,8 @@ lip-userspace - the per-user directories, the cache, the data directory, and the
 
 # DESCRIPTION
 
+This page binds *lip*, the host of its workspaces. An SDK computes no directory of the system: it uses the directories that its host gives it (*lip-sdk*(3), "Host interfaces", *Environment*), which for *lip* are those below; a launcher gives directories of its own, which are not defined here. An SDK follows "Cache" in the cache directory that its host gives.
+
 ## Directories
 
 [[ *Directory*
@@ -69,4 +71,4 @@ Deleting the state directory while no *lip* process runs loses nothing but the w
 
 # SEE ALSO
 
-*lip-cache*(1), *lip-daemon*(1), *lip-self-update*(1), *lip-tui*(1), *config.toml*(5), *lip-workspace*(7)
+*lip-cache*(1), *lip-daemon*(1), *lip-self-update*(1), *lip-tui*(1), *lip-sdk*(3), *config.toml*(5), *lip-workspace*(7)

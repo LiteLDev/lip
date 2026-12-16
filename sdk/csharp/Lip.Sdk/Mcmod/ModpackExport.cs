@@ -482,7 +482,7 @@ public static class ModpackExport {
       IReadOnlyList<ExportedDirectory> worlds,
       IReadOnlyList<ExportedFile> files,
       IReadOnlyList<ExportedFile> configs) {
-    JsonObject deps = new() { [VirtualDependency.Modpack] = VirtualDependency.ModpackRange };
+    JsonObject deps = new() { [DependencyKinds.Modpack] = DependencyKinds.ModpackRange };
     foreach (PinnedPackage package in pinned) {
       deps[package.Identity] = Template(package.Version);
     }

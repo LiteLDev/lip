@@ -1,4 +1,5 @@
 using System.IO.Abstractions.TestingHelpers;
+using Lip.Cli.Host;
 using Lip.Cli.Servers;
 using Lip.Cli.Tui;
 using Lip.Cli.Tui.I18n;
@@ -313,7 +314,7 @@ public sealed class GetModsPageTests {
     await tui.WaitFor("1.3.0");
 
     // The dialog of the details of a mod, which other pages show, reads the same file.
-    CatalogIndex index = await tui.Context.Catalog.GetIndex(
+    CatalogIndex index = await tui.Context.Catalog.GetIndexAsync(
         TestContext.Current.CancellationToken);
     await tui.Invoke(() => tui.Context.Show(new ModDetailsDialog(index.Mods[0])));
     await tui.WaitFor($"[ {ModDetailsText.Readme} ]");
@@ -360,7 +361,7 @@ public sealed class GetModsPageTests {
     });
     if (dialog) {
       // The dialog of the details of a mod: Esc closes it.
-      CatalogIndex index = await tui.Context.Catalog.GetIndex(
+      CatalogIndex index = await tui.Context.Catalog.GetIndexAsync(
           TestContext.Current.CancellationToken);
       await tui.Invoke(() => tui.Context.Show(new ModDetailsDialog(index.Mods[0])));
       await tui.WaitFor($"[ {ModDetailsText.Readme} ]");
@@ -1186,7 +1187,7 @@ public sealed class GetModsPageTests {
       Language language, int width, int height) {
     using TuiHarness tui = Start(language, width, height);
     CatalogIndex index = await new ModCatalogClient((url, _) => Task.FromResult(Catalog(url)))
-        .GetIndex(TestContext.Current.CancellationToken);
+        .GetIndexAsync(TestContext.Current.CancellationToken);
     await tui.Settle();
 
     // Act: what a page does to show the details of a mod of the catalogue.
@@ -1237,7 +1238,7 @@ public sealed class GetModsPageTests {
             ? throw new IOException("offline")
             : Catalog(url));
     CatalogIndex index = await new ModCatalogClient((url, _) => Task.FromResult(Catalog(url)))
-        .GetIndex(TestContext.Current.CancellationToken);
+        .GetIndexAsync(TestContext.Current.CancellationToken);
     await tui.Settle();
 
     await tui.Invoke(() => tui.Context.Show(new ModDetailsDialog(index.Mods[0])));

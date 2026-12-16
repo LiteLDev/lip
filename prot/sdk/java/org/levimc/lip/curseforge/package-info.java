@@ -1,0 +1,13 @@
+// The normative public API of the lip SDK for Java (sdk/java): the public types and members that carry out what the
+// clients of the SDKs of lip need, with every public type that their signatures reach; a public type or member of
+// the SDK that prot/sdk/java/ does not declare is not part of its API (prot/lip-protocol.7.scd). Its behaviour is
+// defined by the other pages of prot/.
+// A stub: interfaces and abstract declarations are as they are; the concrete methods and constructors of classes
+// throw UnsupportedOperationException. A class has no constructors but those declared here (no implicit default one),
+// and a final field is declared without its initialisation unless its value is part of the API.
+/**
+ * CurseForge (prot/lip-sdk.3.scd, module "curseforge"): browsing the projects of Minecraft Bedrock with an API key that
+ * the host gives (prot/lip-tui.1.scd, "CurseForge"), and the versions of the packages of a project
+ * (prot/lip-package.7.scd, "CurseForge").
+ */
+package org.levimc.lip.curseforge;

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.IO.Abstractions;
+using Lip.Sdk.Host;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod.Compat;
 using Lip.Sdk.Mcmod.Install;
@@ -14,9 +15,7 @@ namespace Lip.Sdk.Mcmod;
 /// license of the game (prot/lip-setup.1.scd, "The license"), so a setup does not ask for it.
 /// Confirmed: the user confirmed the plan of the operation, as its dry run showed it (the
 /// interface, prot/lip-tui.1.scd), so a setup does not ask whether to uninstall the packages it
-/// leaves out. AcceptRosettaLicense: the user accepts the license of Rosetta 2, so that preparing
-/// the system installs it without asking (prot/lip-workspace.7.scd, "System dependencies").
-/// NoHooks: the operation runs no hook command, by --no-hooks or run_hooks = false; AssumeYes:
+/// leaves out. NoHooks: the operation runs no hook command, by --no-hooks or run_hooks = false; AssumeYes:
 /// -y, so that lip runs the hook commands that need a confirmation without asking
 /// (prot/lip-workspace.7.scd, "Confirming hook commands").
 public record OperationOptions(
@@ -24,7 +23,6 @@ public record OperationOptions(
     CancellationToken CancellationToken = default,
     bool AcceptEula = false,
     bool Confirmed = false,
-    bool AcceptRosettaLicense = false,
     bool NoHooks = false,
     bool AssumeYes = false);
 
@@ -44,6 +42,10 @@ public sealed record OperationResult(
   /// Packages changed, or would.
   public static OperationResult Changed { get; } = new(true);
 }
+
+/// A workspace as lip run reads it (McmodService.ReadForRun): its absolute root, its state file,
+/// null when it has none, and its environment.
+public sealed record RunWorkspace(string Root, LockFile? Lock, LipEnvironment Environment);
 
 /// The workspace operations: install, uninstall, update and list (prot/lip-workspace.7.scd,
 /// prot/lip.1.scd).
@@ -74,8 +76,8 @@ public sealed record OperationResult(
 /// so from the start, so that the dependency packages give way to the newest versions of the
 /// requested packages. Packages that no explicitly installed package needs any more are removed.
 ///
-/// Before an operation that runs hook commands starts to change the workspace, and before lip run
-/// starts the server, systemPreparer prepares the system for the platform
+/// Before an operation that runs hook commands starts to change the workspace, systemPreparer
+/// prepares the system for the platform
 /// (prot/lip-workspace.7.scd, "System dependencies"); without it, nothing is prepared.
 /// downloadServerBuilds downloads the builds list of the server (prot/lip-package.7.scd, "The
 /// server"); without it, from its URL. resolverCache is what the resolvers of the service share
@@ -94,11 +96,11 @@ public partial class McmodService(
     IArchiveReader archiveReader,
     McmodInstaller installer,
     Func<string>? workspaceRoot = null,
-    ISystemPreparer? systemPreparer = null,
     Func<Task<string>>? downloadServerBuilds = null,
     ResolverCache? resolverCache = null,
     Func<string, Task<string>>? readCurseForge = null,
-    Func<CancellationToken, Task<Catalog.LoaderSupport>>? readLoaderSupport = null) {
+    Func<CancellationToken, Task<Catalog.LoaderSupport>>? readLoaderSupport = null,
+    IConfirmer? confirmer = null) {
   /// The state file as the user sees it from the workspace root.
   private const string WorkspaceFile = LockStore.LipDirectory + "/" + LockStore.FileName;
 
@@ -112,12 +114,12 @@ public partial class McmodService(
       workspaceRoot ?? fileSystem.Directory.GetCurrentDirectory;
   private readonly WorkspaceLayout _layout = new(fileSystem, userInteraction);
   private readonly LocalContentStore _localContent = new(fileSystem);
-  private readonly ISystemPreparer? _systemPreparer = systemPreparer;
   private readonly Func<Task<string>>? _downloadServerBuilds = downloadServerBuilds;
   private readonly ResolverCache? _resolverCache = resolverCache;
   private readonly Func<string, Task<string>>? _readCurseForge = readCurseForge;
   private readonly Func<CancellationToken, Task<Catalog.LoaderSupport>> _readLoaderSupport =
-      readLoaderSupport ?? new Catalog.ModCatalogClient().GetLoaderSupport;
+      readLoaderSupport ?? new Catalog.ModCatalogClient().GetLoaderSupportAsync;
+  private readonly IConfirmer? _confirmer = confirmer;
 
   public async Task<OperationResult> Install(
       IReadOnlyList<string> packages, OperationOptions options) {
@@ -525,163 +527,19 @@ public partial class McmodService(
     }
   }
 
-  /// lip run (prot/lip-run.1.scd): takes the server lock and holds it until it returns; takes the
-  /// workspace lock, recovers an interrupted operation, releases the lock, then runs the server
-  /// that the game and the loader choose, for the environment of prot/lip.1.scd, "Environment";
-  /// restarts it as "Restarting" says, reading restart of the workspace configuration when it
-  /// exits; and returns the exit code of the server that ran last. The server reads the bytes
-  /// read from input, and the line "stop" when lip is first asked to stop (listen);
-  /// inputIsConsole when input is an interactive Windows console. Throws when a step before a
-  /// server starts fails.
-  public async Task<int> Run(
-      Stream input,
-      bool inputIsConsole,
-      StopListener listen,
-      IProgramStarter starter,
-      ServerRunOptions? options = null) {
-    options ??= new ServerRunOptions();
+  /// Steps 2 and 3 of lip run (prot/lip-run.1.scd): takes the workspace lock, recovers an
+  /// interrupted operation, releases the lock, and returns the workspace root, its state file as
+  /// the recovered operation leaves it, and its environment (prot/lip.1.scd, "Environment"). lip
+  /// runs the server itself, a program of the host.
+  public async Task<RunWorkspace> ReadForRun() {
     string root = _fs.Path.GetFullPath(_workspaceRoot());
-    _lockStore.CreateLipDirectory(root);
-    using ServerLock serverLock =
-        ServerLock.Acquire(_fs, _lockStore.GetServerLockPath(root), root);
-    RestartPolicy policy = options.Restart;
-    using ServerSession session = new(
-        starter, input, inputIsConsole, listen, _ui.PrintWarning, policy.Time);
-    // When the server was restarted within the window.
-    List<DateTimeOffset> restarts = [];
-    while (true) {
-      int exitCode = await RunServer(root, session, options);
-      if (exitCode == 0 || session.StopRequested) {
-        return exitCode;
-      }
-
-      string restart;
-      try {
-        restart = await new Services.ConfigService(_fs, _ui, () => root).GetRestart();
-      }
-      catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
-        // lip run exits with the exit code of the server all the same.
-        RunTrace.Write("run", $"Cannot read the workspace configuration: {ex.Message}");
-        restart = Services.ConfigService.RestartNever;
-      }
-
-      RunTrace.Write("run", $"restart is {restart}");
-      if (restart != Services.ConfigService.RestartOnFailure) {
-        return exitCode;
-      }
-
-      DateTimeOffset now = policy.Time.GetUtcNow();
-      restarts.RemoveAll(at => now - at >= policy.Window);
-      string code = exitCode.ToString(CultureInfo.InvariantCulture);
-      string limit = policy.Limit.ToString(CultureInfo.InvariantCulture) + " times within "
-          + policy.Window.TotalMinutes.ToString("0.##", CultureInfo.InvariantCulture)
-          + " minutes";
-      if (restarts.Count >= policy.Limit) {
-        await _ui.PrintWarning(
-            $"The server exited with code {code}. lip restarted it {limit}, so it does not"
-            + " restart it again. Look at what the server wrote above for why it fails.");
-        return exitCode;
-      }
-
-      restarts.Add(now);
-      await _ui.PrintWarning(
-          $"The server exited with code {code}, and restart is on-failure: lip restarts it in"
-          + $" {policy.Delay.TotalSeconds.ToString("0.##", CultureInfo.InvariantCulture)}"
-          + $" seconds (restart {restarts.Count.ToString(CultureInfo.InvariantCulture)}, at most"
-          + $" {limit}).");
-      options.Restarting?.Invoke(exitCode);
-      await Task.WhenAny(Task.Delay(policy.Delay, policy.Time), session.Stopped);
-      if (session.StopRequested) {
-        RunTrace.Write("run", "Asked to stop while waiting to restart the server");
-        return exitCode;
-      }
-    }
-  }
-
-  /// Steps 2 to 7 of lip run (prot/lip-run.1.scd): runs the server once in session.
-  private async Task<int> RunServer(
-      string root, ServerSession session, ServerRunOptions options) {
     LockFile? lockFile;
     using (await BeginOperation(new OperationOptions())) {
       // Read once a recovered operation is complete, as that operation leaves it.
       lockFile = await _lockStore.Load(root);
     }
 
-    LipEnvironment environment = DetermineEnvironment(lockFile);
-    // The server is chosen by the game and the loader (prot/lip-run.1.scd).
-    if (GameSetup.Game(lockFile) is not { } game) {
-      throw new InvalidOperationException(
-          "There is no server to run: this workspace has no game. Set it up first, e.g. with"
-          + " 'lip setup' for the newest game, or 'lip setup --loader levilamina' for the newest"
-          + " game with LeviLamina (see 'lip setup --help').");
-    }
-
-    GameBuild build = GameSetup.BuildOf(game);
-    LockedPackage? loaderPackage = GameSetup.Loader(lockFile);
-    bool loader = loaderPackage is not null;
-    string fileName = WorkspaceProgram.ServerFile(loader, build);
-    string server = _fs.Path.Join(root, fileName);
-    bool linuxServer = fileName == WorkspaceProgram.LinuxServerFileName;
-    if (linuxServer && !WorkspaceProgram.RunsLinuxServer) {
-      throw new InvalidOperationException(
-          $"The game of this workspace is the Linux server {PackageDisplay.Name(game)}"
-          + $" {game.Version}, which lip runs only on Linux on x64. Run it there, or set up the"
-          + " Windows server with 'lip setup --game <version> --build windows'.");
-    }
-
-    if (!_fs.File.Exists(server)) {
-      // A setup with the versions that the workspace has installs nothing (prot/
-      // lip-setup.md, "Setting up"), and uninstalling the game keeps it while the loader needs
-      // it, so lip cannot bring the file back here: the message says what does.
-      string setup = $"lip setup --game {game.Version}"
-          + (build == GameBuild.Linux ? " --build linux" : "")
-          + (loaderPackage is null ? "" : $" --loader levilamina@{loaderPackage.Version}");
-      throw new FileNotFoundException(
-          $"There is no server to run: '{server}' is not a file, though the workspace has the"
-          + $" game {PackageDisplay.Name(game)} {game.Version}"
-          + (loader ? " with a loader" : "") + ". It may have been deleted or moved by hand."
-          + " lip does not install a package again that is installed in the same version, so"
-          + " setting up the same versions here does not bring the file back. Restore it from"
-          + $" a backup, or run '{setup}' in an empty folder and copy the file from there.",
-          server);
-    }
-
-    if (!linuxServer && _systemPreparer is not null) {
-      await _systemPreparer.Prepare(
-          environment.Platform, root, options.AcceptRosettaLicense, CancellationToken.None);
-    }
-
-    ProgramHost host = ProgramHost.Current(environment.Platform, root);
-    bool throughWine = !linuxServer && WorkspaceProgram.RunsThroughWine(host);
-    string program = throughWine ? host.Wine ?? "Wine" : server;
-    try {
-      ProgramStartInfo start = linuxServer
-          ? WorkspaceProgram.LinuxServer(host)
-          : WorkspaceProgram.Server(host, fileName);
-      return await session.RunServer(start, options.Started);
-    }
-    catch (Exception ex) when (ex is System.ComponentModel.Win32Exception
-        or InvalidOperationException) {
-      throw new InvalidOperationException(
-          $"Could not start the server: lip could not run {program} in '{root}' for the"
-          + $" platform {environment.Platform}: {ex.Message}",
-          ex);
-    }
-  }
-
-  /// Prepares the system to run the programs of the workspace (prot/lip-workspace.7.scd, "System
-  /// dependencies"), for the platform of the environment of prot/lip.1.scd, "Environment",
-  /// ahead of the operation or lip run that would. Takes no workspace lock.
-  public async Task PrepareSystem(
-      bool acceptRosettaLicense, CancellationToken cancellationToken) {
-    if (_systemPreparer is null) {
-      return;
-    }
-
-    string root = _fs.Path.GetFullPath(_workspaceRoot());
-    LipEnvironment environment = DetermineEnvironment(await _lockStore.Load(root));
-    await _systemPreparer.Prepare(
-        environment.Platform, root, acceptRosettaLicense, cancellationToken);
+    return new RunWorkspace(root, lockFile, DetermineEnvironment(lockFile));
   }
 
   /// The versions of a package id, as Resolve reads them (prot/lip-package.7.scd,
@@ -1503,14 +1361,10 @@ public partial class McmodService(
   /// that every check and every fetch happens before anything changes; then applies the plans
   /// in one transaction and writes the state file last. A failure while applying (or
   /// cancellation) undoes every change and leaves the state file as it was
-  /// (prot/lip-workspace.7.scd, "Atomicity"). In a dry run, reports the plans instead.
-  /// With prepareSystem, the system is prepared even when no hook command runs
-  /// (prot/lip-setup.1.scd, "Order"). Returns what it changed, or, in a dry run, would change.
+  /// (prot/lip-workspace.7.scd, "Atomicity"). In a dry run, reports the plans instead. Returns
+  /// what it changed, or, in a dry run, would change.
   private async Task<OperationResult> Execute(
-      Workspace workspace,
-      OperationOptions options,
-      ChangeSet changeSet,
-      bool prepareSystem = false) {
+      Workspace workspace, OperationOptions options, ChangeSet changeSet) {
     // The changes are planned against the layout an operation that changes the workspace makes
     // first; it is checked and made only when the operation may change the workspace
     // (prot/lip-workspace.7.scd, "Environment and layout"). Paths are compared as the
@@ -1540,7 +1394,8 @@ public partial class McmodService(
           case UninstallChange(LockedPackage package): {
               string what = $" {PackageDisplay.Name(package)} {package.Version}";
               PackagePlan plan = await _installer.PlanUninstall(
-                  package, Context(workspace, options, remaining), view);
+                  package, Context(workspace, options, remaining), view)
+                  with { Version = package.Version };
               if (options.DryRun) {
                 await _ui.PrintInfo($"Dry run: would uninstall {PackageDisplay.Name(package)}"
                     + $" {package.Version} ({Files(package.Files.Count)})");
@@ -1559,7 +1414,8 @@ public partial class McmodService(
                   : $" from {candidate.Archive.Key}";
               string what = $" {PackageDisplay.NameAndVersion(candidate)}{from}";
               PackagePlan plan = await _installer.PlanInstall(
-                  candidate, Context(workspace, options, remaining, overridable), view);
+                  candidate, Context(workspace, options, remaining, overridable), view)
+                  with { Version = candidate.Package.Version.ToString() };
               if (options.DryRun) {
                 // The files are listed in the run trace only (McmodInstaller.PlanInstall).
                 await _ui.PrintInfo(
@@ -1647,14 +1503,6 @@ public partial class McmodService(
         throw WorkspaceErrors.Wrap(ex, "Cannot keep the archive of a content package in"
             + $" '{_localContent.Directory(workspace.Root)}'.");
       }
-    }
-
-    // The system is prepared before anything changes, so that a failure is an early one
-    // (prot/lip-workspace.7.scd, "Carrying out an operation", step 5).
-    if ((hooksRun || prepareSystem) && _systemPreparer is not null) {
-      await _systemPreparer.Prepare(
-          workspace.Environment.Platform, workspace.Root, options.AcceptRosettaLicense,
-          options.CancellationToken);
     }
 
     using WorkspaceTransaction transaction = new(
@@ -1782,31 +1630,44 @@ public partial class McmodService(
       }
 
       skipped.UnionWith(Enumerable.Range(0, plans.Count));
-    } else if (needing.Count > 0) {
+    } else if (needing.Count > 0 && options.DryRun) {
       string list = string.Join("\n", needing.Select(i => DescribeHooks(plans[i].Plan)));
-      if (options.DryRun) {
-        await _ui.PrintInfo(
-            "Dry run: would ask whether to run the hook commands of these packages, unless you"
-            + $" give --yes or --no-hooks:\n{list}");
-      } else {
+      await _ui.PrintInfo(
+          "Dry run: would ask whether to run the hook commands of these packages, unless you"
+          + $" give --yes or --no-hooks:\n{list}");
+    } else if (!options.DryRun
+        && (needing.Count > 0 || (_confirmer is not null && plans.Any(p => p.Plan.RunsHooks)))) {
+      if (needing.Count > 0) {
+        string list = string.Join("\n", needing.Select(i => DescribeHooks(plans[i].Plan)));
         await _ui.PrintInfo($"These packages have hook commands that you have not let run:\n{list}");
-        bool yes = true;
-        if (!options.AssumeYes && !options.Confirmed) {
-          try {
-            // A user interaction that returns no answer cannot ask.
-            string? answer = await _ui.Ask("yes to run these hook commands");
-            yes = answer is null || GameSetup.IsYes(answer);
-          }
-          catch (CannotAskException) {
-            // Without a terminal, lip follows run_hooks, which is true here.
-            RunTrace.Write("workspace", "cannot ask about the hook commands; running them");
-          }
-        }
+      }
 
-        if (!yes) {
-          await _ui.PrintWarning("lip does not run the hook commands of these packages.");
-          skipped.UnionWith(needing);
+      bool yes = true;
+      if (_confirmer is not null) {
+        // The confirmer of the host is asked whenever the operation runs hook commands, also with
+        // -y, which it answers itself, and when no package needs a confirmation
+        // (prot/lip-sdk.3.scd, "Host interfaces"). The plan that the user confirmed
+        // (OperationOptions.Confirmed) leaves nothing to ask.
+        List<HookConfirmation> asked = options.Confirmed
+            ? []
+            : [.. needing.Select(i => Confirmation(plans[i].Plan, installs))];
+        bool answer = await _confirmer.ConfirmHooksAsync(asked, options.CancellationToken);
+        yes = answer || options.AssumeYes || options.Confirmed;
+      } else if (!options.AssumeYes && !options.Confirmed) {
+        try {
+          // A user interaction that returns no answer cannot ask.
+          string? answer = await _ui.Ask("yes to run these hook commands");
+          yes = answer is null || GameSetup.IsYes(answer);
         }
+        catch (CannotAskException) {
+          // Without a terminal, lip follows run_hooks, which is true here.
+          RunTrace.Write("workspace", "cannot ask about the hook commands; running them");
+        }
+      }
+
+      if (!yes && needing.Count > 0) {
+        await _ui.PrintWarning("lip does not run the hook commands of these packages.");
+        skipped.UnionWith(needing);
       }
     }
 
@@ -1830,6 +1691,23 @@ public partial class McmodService(
     }
 
     return confirmed;
+  }
+
+  /// A package that needs a confirmation, as the confirmer of the host is asked about it: for an
+  /// install, every hook command of the package; for an uninstall, those it runs.
+  private static HookConfirmation Confirmation(PackagePlan plan, HashSet<PackagePlan> installs) {
+    bool uninstall = !installs.Contains(plan);
+    List<string> commands = [];
+    foreach ((string stage, IReadOnlyList<string> stageCommands) in new[] {
+      ("pre_install", plan.Hooks.PreInstall), ("post_install", plan.Hooks.PostInstall),
+      ("pre_uninstall", plan.Hooks.PreUninstall), ("post_uninstall", plan.Hooks.PostUninstall),
+    }) {
+      if (!uninstall || stage.EndsWith("uninstall", StringComparison.Ordinal)) {
+        commands.AddRange(stageCommands.Select(c => $"{stage}: {c}"));
+      }
+    }
+
+    return new HookConfirmation(plan.Name, plan.Version, uninstall, commands);
   }
 
   /// A package and its hook commands, for the question whether to run them.

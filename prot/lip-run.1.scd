@@ -12,7 +12,9 @@ lip run [--managed [--detach]] [--accept-rosetta-license] [-h | --help]
 
 # DESCRIPTION
 
-The *server* is a file at the workspace root, chosen by the game and the loader of the workspace (*lip-setup*(1), "Terms") as the state file records them, and run without arguments:
+Running the server, keeping a session of it and restarting it are functions of *lip* as the host of its workspaces: this page binds *lip*, and the SDKs run no server and start no process (*lip-sdk*(3)).
+
+The *server* is a file at the workspace root, chosen by the game and the loader of the workspace (*lip-setup*(1), "Terms") as the state file records them (*state.json*(5)), and run without arguments:
 
 [[ *The workspace has*
 :[ *Server*
@@ -107,4 +109,4 @@ With *--managed*, *lip run* exits with 0 when it ends with *--detach* or because
 
 # SEE ALSO
 
-*lip*(1), *lip-daemon*(1), *lip-install*(1), *lip-setup*(1), *lip-tui*(1), *config.toml*(5), *journal*(5), *lip-workspace*(7)
+*lip*(1), *lip-daemon*(1), *lip-install*(1), *lip-setup*(1), *lip-tui*(1), *lip-sdk*(3), *config.toml*(5), *journal*(5), *lip-workspace*(7)

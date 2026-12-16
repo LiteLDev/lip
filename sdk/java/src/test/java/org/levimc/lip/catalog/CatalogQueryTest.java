@@ -27,7 +27,7 @@ import java.util.List;
 import java.util.Map;
 
 public class CatalogQueryTest {
-    private static List<CatalogModels.Pkg> catalog;
+    private static List<CatalogModels.Package> catalog;
 
     @BeforeClass
     public static void load() {
@@ -41,23 +41,23 @@ public class CatalogQueryTest {
     /** The first n results of a search as "owner/repo=score", by score then the catalogue's order. */
     private static List<String> search(String q, int n) {
         Map<String, Integer> scores = Catalog.Search.scores(catalog, q);
-        List<CatalogModels.Pkg> hits = new ArrayList<>();
-        for (CatalogModels.Pkg p : catalog) {
+        List<CatalogModels.Package> hits = new ArrayList<>();
+        for (CatalogModels.Package p : catalog) {
             if (scores.containsKey(p.identifier)) {
                 hits.add(p);
             }
         }
         hits.sort((a, b) -> Integer.compare(scores.get(b.identifier), scores.get(a.identifier)));
         List<String> out = new ArrayList<>();
-        for (CatalogModels.Pkg p : hits.subList(0, Math.min(n, hits.size()))) {
+        for (CatalogModels.Package p : hits.subList(0, Math.min(n, hits.size()))) {
             out.add(shortId(p.identifier) + "=" + scores.get(p.identifier));
         }
         return out;
     }
 
-    private static List<String> ids(List<CatalogModels.Pkg> pkgs, int n) {
+    private static List<String> ids(List<CatalogModels.Package> pkgs, int n) {
         List<String> out = new ArrayList<>();
-        for (CatalogModels.Pkg p : pkgs.subList(0, Math.min(n, pkgs.size()))) {
+        for (CatalogModels.Package p : pkgs.subList(0, Math.min(n, pkgs.size()))) {
             out.add(shortId(p.identifier));
         }
         return out;
@@ -67,7 +67,7 @@ public class CatalogQueryTest {
         return new Catalog.Search.Query();
     }
 
-    private static CatalogModels.Pkg pkg(String id, String games) {
+    private static CatalogModels.Package pkg(String id, String games) {
         return Catalog.Index.parsePackage(CatalogModels.Detail.parse("{\"id\":\"" + id + "\"" + games
                 + ",\"versions\":[{\"version\":\"1.0.0\",\"format\":4,\"variants\":{\"\":[{\"side\":\"client\","
                 + "\"platform\":\"" + Fixtures.RID + "\"}]}}]}"), Fixtures.RID);

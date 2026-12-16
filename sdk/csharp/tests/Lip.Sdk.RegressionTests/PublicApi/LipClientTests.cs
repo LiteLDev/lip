@@ -1,3 +1,4 @@
+using Lip.Sdk.Host;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.PublicApi;
 using Moq;
@@ -51,7 +52,9 @@ public class LipClientTests {
 
     using TempWorkdir _ = new();
 
-    LipClient lipClient = LipClient.Create(userInteraction);
+    LipClient lipClient = LipClient.Create(
+        new System.IO.Abstractions.FileSystem(), userInteraction,
+        new HostServices(new Lip.Sdk.Tests.ShellCommandRunner()));
 
     // Packages with LeviLamina set up the game, whose license the test accepts.
     await lipClient.Install(packages, dryRun: false, acceptEula: true);
@@ -105,7 +108,9 @@ public class LipClientTests {
 
     using TempWorkdir _ = new();
 
-    LipClient lipClient = LipClient.Create(userInteraction);
+    LipClient lipClient = LipClient.Create(
+        new System.IO.Abstractions.FileSystem(), userInteraction,
+        new HostServices(new Lip.Sdk.Tests.ShellCommandRunner()));
 
     foreach (var step in testCase.Steps) {
       switch (step) {

@@ -1,0 +1,14 @@
+package org.levimc.lip.packagefile;
+
+/** A package file that is not valid (prot/lip.toml.5.scd); the message says why, as lip words it. */
+class PackageFormatException extends IllegalArgumentException {
+    private static final long serialVersionUID = 1L;
+
+    public PackageFormatException(String message) {
+        super(message);
+    }
+
+    public PackageFormatException(String message, Throwable cause) {
+        super(message, cause);
+    }
+}

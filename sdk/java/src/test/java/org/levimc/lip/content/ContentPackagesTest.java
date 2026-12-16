@@ -219,10 +219,10 @@ public class ContentPackagesTest {
         deps.put("bds", "1.21.130");
         deps.put("github.com/a/b", "1.0.0");
         CatalogModels.PackageFile f = CatalogModels.PackageFile.of("1.0.0", deps);
-        assertTrue(f.modpack);
-        assertEquals(Collections.singletonList("1.4.0"), f.llRanges);
-        assertEquals(Collections.singletonList("1.21.132"), f.gameRanges);
-        assertEquals(Collections.singletonMap("github.com/a/b", "1.0.0"), f.otherDependencies);
+        assertTrue(f.modpack());
+        assertEquals(Collections.singletonList("1.4.0"), f.llRanges());
+        assertEquals(Collections.singletonList("1.21.132"), f.gameRanges());
+        assertEquals(Collections.singletonMap("github.com/a/b", "1.0.0"), f.otherDependencies());
     }
 
     @Test

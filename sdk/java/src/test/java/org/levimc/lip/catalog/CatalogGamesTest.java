@@ -51,7 +51,7 @@ public class CatalogGamesTest {
                 + "{\"version\":\"1.0.0\",\"games\":{\"client\":[\"1.26.60\"]},\"variants\":{\"\":[" + entry + "]}},"
                 + "{\"version\":\"0.9.0\",\"games\":{\"server\":[\"1.26.51\"]},\"variants\":{\"\":[" + entry + "]}},"
                 + "{\"version\":\"0.8.0\",\"games\":{\"client\":[]},\"variants\":{\"\":[" + entry + "]}}]}");
-        CatalogModels.Pkg p = Catalog.Index.parsePackage(d, RID);
+        CatalogModels.Package p = Catalog.Index.parsePackage(d, RID);
         assertEquals(Arrays.asList("1.26.61", "1.26.60"), p.gameVersions);
         List<CatalogModels.PackageFile> files = p.defaultVariant().files;
         assertEquals("1.0.0", files.get(0).version);
@@ -75,7 +75,7 @@ public class CatalogGamesTest {
                   ]}}
                 ]}
                 """);
-        CatalogModels.Pkg android = Catalog.Index.parsePackage(d, RID);
+        CatalogModels.Package android = Catalog.Index.parsePackage(d, RID);
         CatalogModels.PackageFile arke = android.defaultVariant().findFile("0.2.0");
         assertTrue(arke.lipManifest);
         assertNull(arke.catalogGames);

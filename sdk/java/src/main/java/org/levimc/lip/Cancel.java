@@ -16,15 +16,24 @@ public final class Cancel {
     private final List<Runnable> actions = new ArrayList<>();
     private volatile PackageException.Kind reason;
 
+    /**
+     * Fires the token with {@code CANCELLED}: runs every registered action, each even when another throws, then
+     * throws the first {@link RuntimeException} of them (the others suppressed in it).
+     */
     public void cancel() {
-        fire(PackageException.Kind.CANCELLED);
+        RuntimeException e = fire(PackageException.Kind.CANCELLED);
+        if (e != null) throw e;
     }
 
-    /** Cancels this token with {@code TIMEOUT} after {@code millis}; returns this token. */
+    /**
+     * Fires the token with {@code TIMEOUT} after {@code millis}, on a timer thread shared by every token; returns this
+     * token. Every registered action runs even when another throws, and what they throw is dropped there.
+     */
     public Cancel withTimeout(long millis) {
         TIMER.schedule(new TimerTask() {
             @Override
             public void run() {
+                // A throw here would end the shared timer thread, and so every later timeout of the process.
                 fire(PackageException.Kind.TIMEOUT);
             }
         }, millis);
@@ -69,14 +78,24 @@ public final class Cancel {
         };
     }
 
-    private void fire(PackageException.Kind kind) {
+    /** Fires the token, runs each action and returns the first RuntimeException of them (null when none threw). */
+    private RuntimeException fire(PackageException.Kind kind) {
         List<Runnable> run;
         synchronized (this) {
-            if (reason != null) return;
+            if (reason != null) return null;
             reason = kind;
             run = new ArrayList<>(actions);
             actions.clear();
         }
-        for (Runnable r : run) r.run();
+        RuntimeException first = null;
+        for (Runnable r : run) {
+            try {
+                r.run();
+            } catch (RuntimeException e) {
+                if (first == null) first = e;
+                else first.addSuppressed(e);
+            }
+        }
+        return first;
     }
 }
