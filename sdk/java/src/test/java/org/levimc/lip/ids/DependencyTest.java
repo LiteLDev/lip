@@ -19,7 +19,8 @@ public class DependencyTest {
     private static void classifies(String key, String kind, boolean isShort, String expanded, String id, String variant,
                                    String buildHint) {
         Dependency d = Dependency.classify(key, key.startsWith("@") ? "*" : "1.0.0");
-        assertEquals(key, kind, d.kind.name().toLowerCase(java.util.Locale.ROOT));
+        String k = d.ignored() ? "ignored" : d.kind.name().toLowerCase(java.util.Locale.ROOT);
+        assertEquals(key, kind, k);
         assertEquals(key, isShort, d.isShort);
         assertEquals(key, expanded, d.expanded);
         assertEquals(key, id, d.id);
@@ -73,7 +74,10 @@ public class DependencyTest {
             JsonObject c = e.getAsJsonObject();
             classifies(c.get("key").getAsString(), c.get("kind").getAsString(), c.get("short").getAsBoolean(),
                     c.get("expanded").getAsString(), str(c.get("id")), str(c.get("variant")), str(c.get("buildHint")));
-            assertNull(c.get("description").getAsString(), Dependency.check(c.get("key").getAsString(), c.get("value").getAsString()));
+            String what = c.get("description").getAsString();
+            assertNull(what, Dependency.check(c.get("key").getAsString(), c.get("value").getAsString()));
+            Dependency d = Dependency.classify(c.get("key").getAsString(), c.get("value").getAsString());
+            if (c.has("canonical")) assertEquals(what, str(c.get("canonical")), d.canonical());
             n++;
         }
         for (JsonElement e : f.getAsJsonArray("invalid")) {
@@ -144,5 +148,27 @@ public class DependencyTest {
         assertFalse(Dependency.declaresLibrary("github.com/LiteLDev/mimalloc", null));
         assertFalse(Dependency.declaresLibrary("github.com/LiteLDev/LeviLamina/v2", null));
         assertFalse(Dependency.declaresLibrary(null, null));
+    }
+
+    /** conformance/ids/library.json: @library, declared or implicit. */
+    @Test
+    public void libraryConformance() {
+        if (!Conformance.file("ids/library.json").isFile()) return;
+        JsonObject f = Conformance.json("ids/library.json").getAsJsonObject();
+        java.util.List<String> implicit = new java.util.ArrayList<>();
+        for (JsonElement e : f.getAsJsonArray("implicitLibrary")) implicit.add(e.getAsString());
+        assertEquals(implicit, Dependency.IMPLICIT_LIBRARY);
+        int n = 0;
+        for (JsonElement e : f.getAsJsonArray("cases")) {
+            JsonObject c = e.getAsJsonObject();
+            java.util.Map<String, String> deps = new java.util.LinkedHashMap<>();
+            for (java.util.Map.Entry<String, JsonElement> d : c.getAsJsonObject("deps").entrySet()) {
+                deps.put(d.getKey(), d.getValue().getAsString());
+            }
+            assertEquals(c.get("description").getAsString(), c.get("library").getAsBoolean(),
+                    Dependency.declaresLibrary(c.get("id").getAsString(), deps));
+            n++;
+        }
+        assertTrue(n > 0);
     }
 }

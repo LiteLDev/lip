@@ -83,4 +83,17 @@ public final class Dependency {
 
     /** Null when the entry key = value of "deps" may be written, else an English reason: {@code @modpack} must be "*". */
     public static String check(String key, String value) { throw new UnsupportedOperationException(); }
+
+    /**
+     * Whether the key is a fake one that marks nothing and is ignored: one that starts with '@' other than
+     * {@link #MODPACK_KEY} and {@link #LIBRARY_KEY}, compared case-sensitively.
+     */
+    public boolean ignored() { throw new UnsupportedOperationException(); }
+
+    /**
+     * The key that a writer writes for a virtual key, {@code github.com/LiteLDev/minecraft} or
+     * {@code github.com/LiteLDev/minecraft#<build hint>} (so {@code bds#linux} is {@code minecraft#linux}); null for
+     * the other kinds.
+     */
+    public String canonical() { throw new UnsupportedOperationException(); }
 }

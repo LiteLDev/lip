@@ -143,6 +143,24 @@ public final class Dependency {
         }
     }
 
+    /**
+     * Whether the key is a fake one that marks nothing and is ignored: one that starts with '@' other than
+     * {@link #MODPACK_KEY} and {@link #LIBRARY_KEY}, compared case-sensitively.
+     */
+    public boolean ignored() {
+        return kind == DependencyKind.FAKE && !MODPACK_KEY.equals(key) && !LIBRARY_KEY.equals(key);
+    }
+
+    /**
+     * The key that a writer writes for a virtual key, {@code github.com/LiteLDev/minecraft} or
+     * {@code github.com/LiteLDev/minecraft#<build hint>} (so {@code bds#linux} is {@code minecraft#linux}); null for
+     * the other kinds.
+     */
+    public String canonical() {
+        if (kind != DependencyKind.VIRTUAL) return null;
+        return buildHint.isEmpty() ? PackageId.MINECRAFT : PackageId.MINECRAFT + "#" + buildHint;
+    }
+
     @Override
     public String toString() {
         return kind + " " + key;

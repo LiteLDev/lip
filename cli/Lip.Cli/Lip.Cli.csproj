@@ -101,4 +101,12 @@
     </ItemGroup>
   </Target>
 
+  <ItemGroup>
+    <!-- The modules ids, versions and curseforge of lip-sdk(3), which moved out of Lip.Sdk.Mcmod
+         and Lip.Sdk.Catalog. -->
+    <Using Include="Lip.Sdk.Ids" />
+    <Using Include="Lip.Sdk.Versions" />
+    <Using Include="Lip.Sdk.CurseForge" />
+  </ItemGroup>
+
 </Project>

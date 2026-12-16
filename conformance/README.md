@@ -17,6 +17,7 @@ conformance/
 │   ├── loaderlist.json           # The loader list (lip-catalog.md, "Compatibility of the client")
 │   ├── compat.json               # Compatibility of the server (lip-catalog.md, "Compatibility of the server")
 │   ├── clientgame.json           # The game of an instance and the ranges it satisfies (lip-catalog.md, "Compatibility of the client")
+│   ├── versionlist.json          # The versions that the catalogue lists for a package (lip-sdk.md, "Version lists")
 │   └── mods/<id>/index.json      # Real files of the catalogue, as https://levimc.org/api/v5/mods/<id>/index.json serves them
 ├── server/
 │   ├── bds-versions.json         # The real builds list (lip-package.md, "The server")
@@ -25,6 +26,14 @@ conformance/
 │   ├── gdk-versions.json         # The real list of versions of the client for win-x64 (lip-catalog.md, "Versions of the client")
 │   ├── android-versions.json     # The real list of versions of the client for Android (lip-catalog.md, "Versions of the client")
 │   └── clientversions.json       # The versions of the client read from them (lip-catalog.md, "Versions of the client")
+├── versions/
+│   └── game.json                 # Game versions of the builds of the server and of the client (lip-package.md, lip-sdk.md, "Game versions")
+├── ids/
+│   ├── depkinds.json             # Dependency kinds of the keys of "deps" (lip-package.md, "Dependency kinds")
+│   └── library.json              # Libraries: @library, declared or implicit (lip-package.md, "Dependency kinds")
+├── sdk/
+│   ├── errors.json               # The error codes of the SDKs (lip-sdk.md, "Errors")
+│   └── progress.json             # The progress record, its stages and units (lip-sdk.md, "Progress")
 ├── deeplink/
 │   └── cases.json                # levimc:// links: reading and writing (lip-uri.md)
 ├── package-id/
@@ -72,7 +81,8 @@ them.
 Every other fixture is written for the behavior it tests; its mods, ids and versions need not
 exist. The expected values of `catalog/offered.json`, `catalog/installvariant.json`,
 `catalog/loaderlist.json`, `server/packages.json` and `mc/clientversions.json`, and the cases of
-`catalog/compat.json` that read real versions, were computed from the real files by the rules of
+`catalog/compat.json` that read real versions, and the `files` of `versions/game.json` and the
+`versions` of `catalog/versionlist.json`, were computed from the real files by the rules of
 `prot/`.
 
 ## Fixture Formats
@@ -132,6 +142,69 @@ exist. The expected values of `catalog/offered.json`, `catalog/installvariant.js
 
   where `versions` is an array of `{version, preview}` in order: each version of the client as
   the file writes it, and whether it is a preview.
+- **`versions/game.json`**: an object with
+  - `"parse"`: `{description, build, release, patch}`: the game versions of the build `build`, one
+    rule for the server and the client: a build of three or four decimal numbers, optionally
+    after `v` or `V`, has the release `a.b.c` and, when it has a fourth number d, the patch
+    `a.b.c-patch.d`, the numbers written without leading zeros; when c is 1000 or more, c' = c / 100
+    (rounded down) and d' = c % 100 stand for c and d, so that the build has a patch even of three
+    numbers. `release` and `patch` are `null` for none; a string that is not a build has neither;
+  - `"files"`: `{side, platform, file, members, builds, versions}`, one for each list of builds
+    of the real files: the builds of `side` (`"server"` or `"client"`) for `platform`, read from
+    the arrays `members` of `file` (relative to `conformance/`) in this order: `builds` is an
+    array of `{build, preview, release, patch}`, one for each build as the file writes it, in
+    order (`preview` is `true` for a build of `"preview"` of `mc/gdk-versions.json` and for one
+    whose `beta` is `true` in `mc/android-versions.json`); `versions` is an array of `{version,
+    build}`, one for each release and patch of these builds, from the highest version to the
+    lowest by SemVer precedence, `build` being the first build of `builds` that has it.
+
+  The versions of the server agree with `server/packages.json`: those of `server/win-x64` with
+  its variants `""` and `"windows"`, those of `server/linux-x64` with its variant `"linux"`.
+- **`ids/depkinds.json`**: an object with
+  - `"cases"`: `{description, key, value, kind, short, expanded, id, variant, buildHint,
+    canonical}`: the kind of the key `key` of `deps` whose value is `value`. `kind` is
+    - `"fake"`: `@modpack` (a modpack) or `@library` (a prerequisite library), each with the
+      value `"*"`; a marker that is never resolved;
+    - `"ignored"`: any other key that starts with `@`, whatever its value;
+    - `"virtual"`: the game, `github.com/LiteLDev/minecraft[#v]`, or its legacy alias
+      `github.com/LiteLDev/bds[#v]`, compared ASCII case-insensitively, v being `""`,
+      `"windows"` or `"linux"`;
+    - `"normal"`: any other key.
+
+    `short` is `true` for a short key, one without `/` that does not start with `@`, which is
+    first `expanded` to `github.com/LiteLDev/<key>` (its `#variant` kept) and then classified;
+    `expanded` is `key` itself otherwise. `id` is the package id that the key depends on,
+    `github.com/LiteLDev/minecraft` for every virtual key, `null` for a fake or ignored one;
+    `variant` the variant of a normal key (`""` for the default), `null` otherwise; `buildHint`
+    the variant v of a virtual key (`""` without one), `null` otherwise; `canonical` the key that
+    a writer writes for a virtual key, `github.com/LiteLDev/minecraft` or
+    `github.com/LiteLDev/minecraft#<v>` (so `bds#linux` is `minecraft#linux`), `null` otherwise;
+  - `"invalid"`: `{description, key, value}`: entries of `deps` that must be rejected: `@modpack`
+    or `@library` with a value other than `"*"`, `minecraft` or `bds` with a variant other than
+    `""`, `"windows"` and `"linux"`, and any key with an empty variant after `#`, short keys
+    included.
+
+  Keys that start with `@` are compared case-sensitively: `@Modpack` and `@LIBRARY` are ignored.
+- **`ids/library.json`**: an object with `"implicitLibrary"`, the GitHub addresses whose package
+  files are read as if they declared `"@library" = "*"` (an implicit `@library`; transitional,
+  until those packages declare it), and `"cases"`, an array of `{description, id, deps,
+  library}`: whether the package `id`, whose entry has the `deps` `deps`, is a library: it
+  declares `"@library" = "*"`, or `id` equals an address of `implicitLibrary`, compared ASCII
+  case-insensitively as package ids are.
+- **`catalog/versionlist.json`**: an object with `"cases"`, an array of `{description, id, url,
+  file, versions}`: the versions that the catalogue lists for the package `id`, the `version` of
+  each member of `versions` of the file of the catalogue at `url` (`file`, relative to
+  `catalog/`), in its order. This is a read for user interfaces; it says nothing about where an
+  engine takes the versions of a package from when it resolves one.
+- **`sdk/errors.json`**: an object with `"codes"`, an array of `{code, meaning}`, every error
+  code that an SDK reports, each SDK reporting exactly these, with its meaning as lip-sdk(3),
+  "Errors", writes it; `"fallback"`, the code of a failure that no other code names (a failure
+  of the host's own interfaces keeps the host's code); and `"retired"`, an object mapping
+  spellings that no SDK may report to the code that replaces each.
+- **`sdk/progress.json`**: an object with `"fields"`, the members of the progress record in
+  its JSON form; `"stages"` and `"units"`, the values of its `stage` and `unit`, each SDK having
+  exactly these; `"stageUnits"`, an object mapping each stage to the units that its records
+  count in; and `"unknownTotal"`, the `total` that means an unknown total.
 - **`package-id/cases.json`**: an object with `"valid"`, strings that are package ids, and
   `"invalid"`, strings that are not (lip-package(7), "Package ids"). Each SDK must accept exactly
   the strings of `"valid"` as a package id.
@@ -169,24 +242,26 @@ test resources or elsewhere. Each SDK reads every fixture of the behaviors it im
 | Fixture | C# (`lip`) | Go | Java |
 |---|---|---|---|
 | `catalog/heat.json`, `catalog/heat-edge.json` | yes | yes | yes |
-| `catalog/offered.json` (C#: `lip` and `lipFirst`; Go and Java: `launcher`, and `lip` and `lipFirst` when they offer variants to a server) | yes | yes | yes |
-| `catalog/installvariant.json` (the client: launchers only) | no | yes | yes |
-| `catalog/loaderlist.json` (the client: launchers only) | no | yes | yes |
+| `catalog/offered.json` (C#: `lip`, `lipFirst` and `launcher`; Go and Java: `launcher`, and `lip` and `lipFirst` when they offer variants to a server) | yes | yes | yes |
+| `catalog/installvariant.json` (the client) | yes | yes | yes |
+| `catalog/loaderlist.json` (the client) | yes | yes | yes |
 | `catalog/mods/**` (through the fixtures above that name them) | yes | yes | yes |
 | `catalog/compat.json` (the server: `lip` and the Java SDK) | yes | no | yes |
-| `catalog/clientgame.json` (the client: launchers only) | no | yes | yes |
+| `catalog/clientgame.json` (the client) | yes | yes | yes |
 | `server/bds-versions.json`, `server/packages.json` (the server: `lip` and the Java SDK) | yes | no | yes |
-| `mc/gdk-versions.json`, `mc/android-versions.json`, `mc/clientversions.json` (the client: launchers only) | no | yes | yes |
+| `mc/gdk-versions.json`, `mc/android-versions.json`, `mc/clientversions.json` (the client) | yes | yes | yes |
+| `versions/game.json` (`parse`, and `files` of both sides) | yes | yes | yes |
+| `ids/depkinds.json`, `ids/library.json` | yes | yes | yes |
+| `catalog/versionlist.json` | yes | yes | yes |
+| `sdk/errors.json`, `sdk/progress.json` | yes | yes | yes |
 | `deeplink/cases.json` | yes | yes | yes |
 | `package-id/cases.json` | yes | yes | yes |
 | `modorder/cases.json` (the client: launchers only) | no | yes | yes |
 | `migrate/derive.jsonl.gz` | yes | yes | yes |
 | `parse/templates.jsonl`, `parse/tomlparse.jsonl.gz` | yes | yes | yes |
 
-So C# reads every fixture except those of the client (`catalog/installvariant.json`,
-`catalog/loaderlist.json`, `catalog/clientgame.json`, `mc/`, `modorder/cases.json`), Go reads every fixture
-except those of the server (`catalog/compat.json`, `server/`), and Java reads every fixture. A new fixture is added
-to this table.
+So C# reads every fixture except `modorder/cases.json`, Go reads every fixture except those of the server
+(`catalog/compat.json`, `server/`), and Java reads every fixture. A new fixture is added to this table.
 
 - **C# (`sdk/csharp/tests/Lip.Sdk.Tests/`)**: `Lip.Sdk.Tests.csproj` links each fixture from
   `..\..\..\..\conformance\...` into the test output directory under `conformance/`, and the tests
