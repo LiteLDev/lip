@@ -7,7 +7,7 @@ import java.util.Collections;
 import java.util.List;
 
 /** The ranges of {@link RangePreset}s. */
-public final class RangePresets {
+final class RangePresets {
     private RangePresets() {
     }
 

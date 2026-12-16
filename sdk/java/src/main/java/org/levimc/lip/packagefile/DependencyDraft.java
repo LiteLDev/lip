@@ -3,7 +3,7 @@ package org.levimc.lip.packagefile;
 import org.levimc.lip.engine.Source;
 
 /** A dependency of an {@link EntryDraft}: the key, {@code <package id>} or {@code <package id>#<variant>}, and the range. */
-public final class DependencyDraft {
+final class DependencyDraft {
     public String key = "";
 
     public String range = "";

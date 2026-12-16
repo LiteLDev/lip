@@ -19,7 +19,7 @@ import java.util.regex.Pattern;
  * (prot/lip-compatibility.7.scd, "tooth.json"), validated. A file that is not valid is a
  * {@link PackageFormatException}.
  */
-public final class PackageFileParser {
+final class PackageFileParser {
     private PackageFileParser() {
     }
 

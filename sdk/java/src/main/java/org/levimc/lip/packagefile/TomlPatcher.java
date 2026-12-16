@@ -47,17 +47,17 @@ final class TomlPatcher {
             return new Step(null, index);
         }
 
-        @Override
+        @java.lang.Override
         public boolean equals(Object o) {
             return o instanceof Step && Objects.equals(name, ((Step) o).name) && index == ((Step) o).index;
         }
 
-        @Override
+        @java.lang.Override
         public int hashCode() {
             return Objects.hash(name, index);
         }
 
-        @Override
+        @java.lang.Override
         public String toString() {
             return name == null ? "[" + index + "]" : "." + name;
         }

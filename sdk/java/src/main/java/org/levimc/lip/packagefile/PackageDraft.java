@@ -17,7 +17,7 @@ import java.util.Map;
  * <p>A draft read from a {@code lip.toml} ({@link #read}) keeps the value it was read from, so that {@link #toJson}
  * changes only what the draft changed: keys that the draft has no field for keep their values.
  */
-public final class PackageDraft {
+final class PackageDraft {
     public String id = "";
 
     public String version = "";

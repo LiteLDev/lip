@@ -9,7 +9,7 @@ import java.util.List;
  * The checks of a dependency that read the network: whether its package exists, has its variant, and has a version
  * in its range.
  */
-public final class DependencyChecks {
+final class DependencyChecks {
     private DependencyChecks() {
     }
 

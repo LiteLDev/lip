@@ -17,25 +17,25 @@ import java.util.ArrayList;
 import java.util.List;
 
 /** Creates the package file of a package repository: lip pkg init and lip pkg migrate (prot/lip-pkg.1.scd). */
-public final class PackageFiles {
+final class PackageFiles {
     private PackageFiles() {
     }
 
     /** The version that {@link #init} writes. */
-    public static final String INITIAL_VERSION = "0.1.0";
+    static final String INITIAL_VERSION = "0.1.0";
 
     /** The side of the entry that {@link #init} writes. */
-    public static final String INITIAL_SIDE = "server";
+    static final String INITIAL_SIDE = "server";
 
     /** The platform of the entry that {@link #init} writes. */
-    public static final String INITIAL_PLATFORM = "win-x64";
+    static final String INITIAL_PLATFORM = "win-x64";
 
     /**
      * The package file that lip pkg init writes for a package id: exactly the members of
      * {@code { "format": 4, "id": "<id>", "version": "0.1.0", "variants": { "": [ { "side": "server",
      * "platform": "win-x64" } ] } }}.
      */
-    public static JsonObject initial(String id) {
+    static JsonObject initial(String id) {
         JsonObject entry = new JsonObject();
         entry.addProperty("side", INITIAL_SIDE);
         entry.addProperty("platform", INITIAL_PLATFORM);
@@ -52,7 +52,7 @@ public final class PackageFiles {
     }
 
     /** Why a string is not a package id (prot/lip-package.7.scd, "Package ids"); null when it is one. */
-    public static String checkId(String id) {
+    static String checkId(String id) {
         return Source.checkModulePath(id);
     }
 
@@ -62,7 +62,7 @@ public final class PackageFiles {
      * {@link PackageFileException} when the id is not a package id or when {@code lip.toml} exists, which it does not
      * replace, and {@link IOException} when it cannot be written.
      */
-    public static void init(File directory, String id) throws PackageFileException, IOException {
+    static void init(File directory, String id) throws PackageFileException, IOException {
         String reason = checkId(id);
         if (reason != null) throw new PackageFileException("'" + id + "' is not a package id: " + reason);
         File path = new File(directory, PackageFileParser.FILE_NAME);
@@ -87,8 +87,12 @@ public final class PackageFiles {
                     + " program meanwhile, and lip pkg init does not replace it. Delete " + PackageFileParser.FILE_NAME
                     + " and run 'lip pkg init' again to start over.", e);
         }
+        // The file was created here: one that cannot be written whole is not left behind.
         try (OutputStream o = out) {
             o.write(bytes);
+        } catch (IOException e) {
+            Files.deleteIfExists(path.toPath());
+            throw e;
         }
     }
 
@@ -103,7 +107,8 @@ public final class PackageFiles {
      * result would not be a valid package file; and {@link IOException} when a file cannot be read, written or
      * deleted.
      */
-    public static List<String> migrate(File directory, Asker asker) throws PackageFileException, IOException {
+    static List<String> migrate(File directory, Asker asker, org.levimc.lip.Cancel cancel)
+            throws PackageFileException, IOException, org.levimc.lip.LipException {
         File packageFile = new File(directory, PackageFileParser.FILE_NAME);
         File toothFile = new File(directory, ToothCompat.FILE_NAME);
         if (packageFile.exists()) {
@@ -127,7 +132,7 @@ public final class PackageFiles {
         } catch (IllegalArgumentException e) {
             throw new PackageFileException("Cannot read " + ToothCompat.FILE_NAME + " in " + directory + ", so it cannot"
                     + " be migrated; nothing was changed. Fix the problem below, then run 'lip pkg migrate' again: "
-                    + e.getMessage(), e);
+                    + e.getMessage(), e, true);
         }
         List<String> notes = new ArrayList<>(result.notes);
         notes.addAll(ToothMigrator.droppedFields(root, tooth));
@@ -142,8 +147,9 @@ public final class PackageFiles {
                     + " changed. The value named below is a path in the converted " + PackageFileParser.FILE_NAME
                     + ", not in your " + ToothCompat.FILE_NAME + ": find the value it was converted from among the"
                     + " variants and placements of your file, fix it, and run 'lip pkg migrate' again. "
-                    + e.getMessage(), e);
+                    + e.getMessage(), e, true);
         }
+        PackageFile.check(cancel);
 
         // Written atomically (prot/lip-protocol.7.scd): a lip.toml created meanwhile is not replaced, and tooth.json is
         // deleted only once lip.toml is in place.

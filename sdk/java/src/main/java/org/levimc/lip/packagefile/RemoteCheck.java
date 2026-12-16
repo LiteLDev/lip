@@ -1,7 +1,7 @@
 package org.levimc.lip.packagefile;
 
 /** What a check that reads the network found ({@link DependencyChecks}). */
-public final class RemoteCheck {
+final class RemoteCheck {
     public final RemoteStatus status;
 
     public final RemoteReason reason;
@@ -15,19 +15,19 @@ public final class RemoteCheck {
         this.detail = detail;
     }
 
-    @Override
+    @java.lang.Override
     public boolean equals(Object o) {
         if (!(o instanceof RemoteCheck)) return false;
         RemoteCheck c = (RemoteCheck) o;
         return status == c.status && reason == c.reason && java.util.Objects.equals(detail, c.detail);
     }
 
-    @Override
+    @java.lang.Override
     public int hashCode() {
         return java.util.Objects.hash(status, reason, detail);
     }
 
-    @Override
+    @java.lang.Override
     public String toString() {
         return "RemoteCheck(" + status + ", " + reason + ", " + detail + ")";
     }

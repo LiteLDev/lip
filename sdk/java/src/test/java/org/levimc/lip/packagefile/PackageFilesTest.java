@@ -35,12 +35,13 @@ public class PackageFilesTest {
         final Deque<String> answers;
         final List<String> questions = new ArrayList<>();
         final List<String> warnings = new ArrayList<>();
+        final List<String> notes = new ArrayList<>();
 
         FakeAsker(String... answers) {
             this.answers = new ArrayDeque<>(Arrays.asList(answers));
         }
 
-        @Override
+        @java.lang.Override
         public String askValid(String question, Function<String, String> validate) {
             while (true) {
                 questions.add(question);
@@ -51,6 +52,11 @@ public class PackageFilesTest {
                 if (error == null) return answer;
                 warnings.add(error);
             }
+        }
+
+        @java.lang.Override
+        public void note(String note) {
+            notes.add(note);
         }
     }
 
@@ -123,7 +129,7 @@ public class PackageFilesTest {
                 """));
         FakeAsker asker = new FakeAsker();
 
-        List<String> notes = PackageFiles.migrate(directory(), asker);
+        List<String> notes = PackageFiles.migrate(directory(), asker, null);
 
         assertTrue(asker.questions.isEmpty());
         assertTrue(notes.toString(), notes.isEmpty());
@@ -164,7 +170,7 @@ public class PackageFilesTest {
                 """);
         tooth(json);
 
-        PackageFiles.migrate(directory(), new FakeAsker("win-x64, win-arm64", "win-x64, linux-x64"));
+        PackageFiles.migrate(directory(), new FakeAsker("win-x64, win-arm64", "win-x64, linux-x64"), null);
 
         PackageDocument document = migrated();
         for (String variant : document.variants.keySet()) {
@@ -204,7 +210,7 @@ public class PackageFilesTest {
                 """));
         FakeAsker asker = new FakeAsker("linux-x64", "win-x64,win-arm64");
 
-        PackageFiles.migrate(directory(), asker);
+        PackageFiles.migrate(directory(), asker, null);
 
         assertEquals(2, asker.questions.size());
         for (String q : asker.questions) assertTrue(q, q.contains("'win-*'"));
@@ -229,7 +235,7 @@ public class PackageFilesTest {
                 """));
         FakeAsker asker = new FakeAsker("windows/amd64", "win-x64,win-arm64");
 
-        PackageFiles.migrate(directory(), asker);
+        PackageFiles.migrate(directory(), asker, null);
 
         assertEquals(2, asker.questions.size());
         assertTrue(asker.questions.get(0).contains("'windows/amd64'"));
@@ -244,7 +250,7 @@ public class PackageFilesTest {
         String json = format3("\"tooth\": \"example.com/engine\", \"version\": \"1.0.0\", \"variants\": [{\"label\": \"lua\"}]");
         tooth(json);
         try {
-            PackageFiles.migrate(directory(), new FakeAsker());
+            PackageFiles.migrate(directory(), new FakeAsker(), null);
             fail("migrated without answers");
         } catch (PackageFileException expected) {
             assertTrue(expected.getMessage(), expected.getMessage().contains("without a platform"));
@@ -257,7 +263,7 @@ public class PackageFilesTest {
     @Test
     public void migrateWithoutToothJsonOrWithLipTomlThrowsAndChangesNothing() throws Exception {
         try {
-            PackageFiles.migrate(directory(), new FakeAsker());
+            PackageFiles.migrate(directory(), new FakeAsker(), null);
             fail("migrated nothing");
         } catch (PackageFileException expected) {
             assertFalse(new File(directory(), "lip.toml").exists());
@@ -265,7 +271,7 @@ public class PackageFilesTest {
         tooth(format3("\"tooth\": \"example.com/a\", \"version\": \"1.0.0\", \"variants\": []"));
         Files.write(new File(directory(), "lip.toml").toPath(), "x = 1\n".getBytes(StandardCharsets.UTF_8));
         try {
-            PackageFiles.migrate(directory(), new FakeAsker());
+            PackageFiles.migrate(directory(), new FakeAsker(), null);
             fail("migrated over lip.toml");
         } catch (PackageFileException expected) {
             assertEquals("x = 1\n", text());
@@ -278,7 +284,7 @@ public class PackageFilesTest {
         for (String json : Arrays.asList("{\"format_version\": 4}", "{\"format_version\": 3}", "[]", "{,}")) {
             tooth(json);
             try {
-                PackageFiles.migrate(directory(), new FakeAsker());
+                PackageFiles.migrate(directory(), new FakeAsker(), null);
                 fail("migrated " + json);
             } catch (PackageFileException expected) {
                 assertFalse(new File(directory(), "lip.toml").exists());
@@ -302,7 +308,7 @@ public class PackageFilesTest {
                 ]
                 """));
 
-        List<String> notes = PackageFiles.migrate(directory(), new FakeAsker());
+        List<String> notes = PackageFiles.migrate(directory(), new FakeAsker(), null);
 
         PackageDocument document = migrated();
         assertEquals(Arrays.asList(""), new ArrayList<>(document.variants.keySet()));
@@ -334,7 +340,7 @@ public class PackageFilesTest {
                 ]
                 """));
 
-        List<String> notes = PackageFiles.migrate(directory(), new FakeAsker());
+        List<String> notes = PackageFiles.migrate(directory(), new FakeAsker(), null);
 
         String text = text();
         assertFalse(text, text.toLowerCase(java.util.Locale.ROOT).contains("bds"));
@@ -375,7 +381,7 @@ public class PackageFilesTest {
                 ]
                 """));
 
-        List<String> notes = PackageFiles.migrate(directory(), new FakeAsker());
+        List<String> notes = PackageFiles.migrate(directory(), new FakeAsker(), null);
 
         PackageDocument document = migrated();
         assertEquals(Arrays.asList("", "client"), new ArrayList<>(document.variants.keySet()));
@@ -395,7 +401,7 @@ public class PackageFilesTest {
                 ]
                 """));
         try {
-            PackageFiles.migrate(directory(), new FakeAsker("win-x64"));
+            PackageFiles.migrate(directory(), new FakeAsker("win-x64"), null);
             fail("merged");
         } catch (PackageFileException expected) {
             assertTrue(expected.getMessage(), expected.getMessage().contains("declares the same dependency"));
@@ -412,7 +418,7 @@ public class PackageFilesTest {
                 ]
                 """));
 
-        List<String> notes = PackageFiles.migrate(directory(), new FakeAsker());
+        List<String> notes = PackageFiles.migrate(directory(), new FakeAsker(), null);
 
         assertEquals(Arrays.asList("server linux-x64", "client linux-x64"), sidesAndPlatforms(migrated(), ""));
         assertEquals(1, notes.size());
@@ -434,7 +440,7 @@ public class PackageFilesTest {
                                             "echo {{ '{{' }}x}}" ] } } ]
                 """));
 
-        List<String> notes = PackageFiles.migrate(directory(), new FakeAsker());
+        List<String> notes = PackageFiles.migrate(directory(), new FakeAsker(), null);
 
         String text = text();
         assertTrue(text, text.contains("\"https://example.com/v{{version}}/tool-{{ version }}.zip\""));
@@ -469,7 +475,7 @@ public class PackageFilesTest {
                 }
                 """);
 
-        PackageFiles.migrate(directory(), new FakeAsker());
+        PackageFiles.migrate(directory(), new FakeAsker(), null);
 
         String text = text();
         assertTrue(text, text.contains("\"https://example.com/v{{version}}/tool.zip\""));
@@ -513,7 +519,7 @@ public class PackageFilesTest {
         tooth(format3("\"tooth\": \"example.com/a\", \"version\": null, \"variants\": [{\"platform\": \"win-x64\"}]"));
         FakeAsker asker = new FakeAsker("v1", "1.2.0");
 
-        PackageFiles.migrate(directory(), asker);
+        PackageFiles.migrate(directory(), asker, null);
 
         assertEquals("1.2.0", migrated().version);
         assertEquals(1, asker.warnings.size());

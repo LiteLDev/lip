@@ -11,7 +11,7 @@ import java.util.List;
 import java.util.Map;
 
 /** An entry of a variant of a {@link PackageDraft} (prot/lip.toml.5.scd, "Keys"). */
-public final class EntryDraft {
+final class EntryDraft {
     /** The names of the hooks, in the order of prot/lip.toml.5.scd. */
     public static final List<String> HOOK_NAMES = Collections.unmodifiableList(
             Arrays.asList("pre_install", "post_install", "pre_uninstall", "post_uninstall"));

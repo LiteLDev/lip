@@ -1,7 +1,7 @@
 package org.levimc.lip.packagefile;
 
 /** How a check that reads the network came out. */
-public enum RemoteStatus {
+enum RemoteStatus {
     VALID,
     INVALID,
 

@@ -11,7 +11,7 @@ import java.util.Map;
  * {@code lip.toml} or derived from a {@code tooth.json} ({@link PackageFileParser}). Members that the protocol does not
  * describe are kept in {@link #json} and otherwise ignored. Immutable.
  */
-public final class PackageDocument {
+final class PackageDocument {
     /** The package file as a JSON value: what the state file records as the manifest of a package. */
     public final JsonObject json;
 

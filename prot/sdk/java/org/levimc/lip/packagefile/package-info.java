@@ -6,9 +6,9 @@
 // throw UnsupportedOperationException. A class has no constructors but those declared here (no implicit default one),
 // and a final field is declared without its initialisation unless its value is part of the API.
 /**
- * Package files ({@code prot/lip.toml.5.scd}): TOML and templates as lip reads them, reading and validating a
- * {@code lip.toml} or a {@code tooth.json} ({@code prot/lip-compatibility.7.scd}), the state file
- * ({@code prot/state.json.5.scd}), lip pkg init and lip pkg migrate ({@code prot/lip-pkg.1.scd}), and the package file
- * editor: drafts, their checks, and writing them back with the text that was not changed.
+ * The module packagefile ({@code prot/lip-sdk.3.scd}, "Modules"): reading a {@code lip.toml}
+ * ({@code prot/lip.toml.5.scd}), the state file of a workspace ({@code prot/state.json.5.scd}), lip pkg init and lip pkg
+ * migrate ({@code prot/lip-pkg.1.scd}, {@code prot/lip-compatibility.7.scd}), and the package file editor
+ * ({@code prot/lip-tui.1.scd}, "Package file").
  */
 package org.levimc.lip.packagefile;

@@ -1,7 +1,7 @@
 package org.levimc.lip.packagefile;
 
 /** What is wrong with a value of a {@link PackageDraft} (prot/lip.toml.5.scd); the interface says it in its language. */
-public enum DraftProblemKind {
+enum DraftProblemKind {
     /** The value is required and empty. */
     REQUIRED,
     /** The package id is not a Go module path; the detail says why. */

@@ -4,7 +4,7 @@ package org.levimc.lip.packagefile;
  * The ranges that the editor offers for a dependency on a version that the user chose, each a range
  * (prot/lip-package.7.scd, "Terms").
  */
-public enum RangePreset {
+enum RangePreset {
     /**
      * Every version from the one chosen up to the next minor version: its patch versions that are not lower than it,
      * as ~ means: ~1.4.2. What the editor recommends.

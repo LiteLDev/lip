@@ -14,7 +14,7 @@ import java.util.List;
  * prot/lip.schema.toml state it: null when the value is valid. A value that holds a template ({@code {{ … }}}) is
  * checked once it is rendered, by {@link #document}.
  */
-public final class PackageDraftChecks {
+final class PackageDraftChecks {
     private PackageDraftChecks() {
     }
 

@@ -13,7 +13,7 @@ import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 
 /** Reads and writes the {@code lip.toml} of a directory for the editor. */
-public final class PackageFileStore {
+final class PackageFileStore {
     private PackageFileStore() {
     }
 

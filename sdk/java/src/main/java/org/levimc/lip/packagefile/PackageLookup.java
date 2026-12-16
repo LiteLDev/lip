@@ -12,7 +12,7 @@ import java.util.List;
  * "Catalogue") when the catalogue lists it, otherwise the versions of its version tags, or of the server; or why it
  * could not find out.
  */
-public final class PackageLookup {
+final class PackageLookup {
     /** The file of the catalogue; null when the catalogue does not list the package. */
     public final CatalogModels.Detail detail;
 

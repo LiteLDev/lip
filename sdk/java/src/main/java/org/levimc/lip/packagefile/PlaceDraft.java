@@ -3,7 +3,7 @@ package org.levimc.lip.packagefile;
 import com.google.gson.JsonObject;
 
 /** A member of {@code place} of an {@link AssetDraft}: src and dest. */
-public final class PlaceDraft {
+final class PlaceDraft {
     public String src = "";
 
     public String dest = "";

@@ -8,7 +8,7 @@ import java.io.File;
  * A {@code lip.toml} as the editor read it ({@link PackageFileStore#read}): its path, and, when it exists, its text and
  * its value as written ({@link TomlJson}), templates not rendered, and whether it starts with a byte order mark.
  */
-public final class PackageFileText {
+final class PackageFileText {
     public final File path;
 
     /** The text, without a byte order mark; null when the file does not exist. */

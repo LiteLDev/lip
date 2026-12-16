@@ -5,7 +5,7 @@ package org.levimc.lip.packagefile;
  * or holding a value that JSON cannot represent. The message says what is wrong, and where when that is known; it
  * does not name the file.
  */
-public class TomlFormatException extends IllegalArgumentException {
+class TomlFormatException extends IllegalArgumentException {
     private static final long serialVersionUID = 1L;
 
     public TomlFormatException(String message) {

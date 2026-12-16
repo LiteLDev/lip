@@ -185,7 +185,7 @@ final class ToothMigrator {
                     + " merged for " + rid + ", because " + e.reason() + "; lip v0.37.0 could not install them for "
                     + rid + " either. Fix these variants in tooth.json so that each dependency is declared, and each"
                     + " kind of script is set, in only one of the variants that apply to " + rid + ", then run 'lip"
-                    + " pkg migrate' again.", e);
+                    + " pkg migrate' again.", e, true);
         }
         if (content == null) return null;
         content.remove("side");

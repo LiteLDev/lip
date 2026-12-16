@@ -10,7 +10,7 @@ import java.util.Collections;
 import java.util.List;
 
 /** An asset of an {@link EntryDraft}. */
-public final class AssetDraft {
+final class AssetDraft {
     /** The types of assets, in the order of prot/lip.toml.5.scd. */
     public static final List<String> TYPES = Collections.unmodifiableList(
             Arrays.asList("self", "zip", "mcmod", "mcpack", "mcaddon", "mcworld"));

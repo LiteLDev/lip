@@ -1,7 +1,7 @@
 package org.levimc.lip.packagefile;
 
 /** What a check of a dependency found. */
-public enum RemoteReason {
+enum RemoteReason {
     /** The highest version in the range is the detail. */
     NEWEST_IN_RANGE,
 
