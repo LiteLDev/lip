@@ -19,7 +19,7 @@
 using Json.Pointer;
 using Json.Schema;
 using Lip.Sdk.Json;
-using Lip.Sdk.Mcmod.Editing;
+using Lip.Sdk.PackageFile;
 using Lip.Sdk.Mcmod;
 using Lip.Sdk.Services;
 using System.Globalization;

@@ -24,7 +24,7 @@ public record SpecVersion(SemVersion Version, string Tag);
 /// "Sources"). For resolution this means "no candidate" on that path, not a failure of the whole
 /// operation.
 public class ArchiveUnavailableException(string message, Exception? inner = null)
-    : Exception(message, inner);
+    : LipException(ErrorCodes.PkgNoPackageFound, message, inner);
 
 /// Obtains archives of sources and assets (prot/lip-package.7.scd, "Sources" and "Resolution" step
 /// 1).

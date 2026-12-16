@@ -24,7 +24,7 @@ using Lip.Sdk.Git;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Json;
 using Lip.Sdk.Mcmod.Install;
-using Lip.Sdk.Mcmod.Lock;
+using Lip.Sdk.PackageFile;
 using Lip.Sdk.Services;
 using Lip.Sdk.Sources;
 using Semver;
@@ -203,7 +203,7 @@ public sealed partial class CurseForge {
 /// Reasons: why, one line each, organized by which package needs what. Hints: what the user can
 /// do about it, in plain sentences.
 /// </summary>
-public class DependencyResolutionException : Exception {
+public class DependencyResolutionException : LipException {
   // No public constructor.
   internal DependencyResolutionException() => throw null!;
 
@@ -236,31 +236,6 @@ public sealed record ExportedDirectory(
 /// A file of the workspace, workspace-relative, and its path in the archive.
 /// </summary>
 public sealed record ExportedFile(string Path, string ArchivePath);
-
-/// <summary>
-/// One file of another installed package that a package overrode (prot/state.json.5.scd).
-/// </summary>
-public record FileOverride {
-  /// <summary>
-  /// Workspace-relative, '/'-separated path of the overridden file.
-  /// </summary>
-  public required string Path { get; init; }
-
-  /// <summary>
-  /// Identity of the package that owned the file before the override.
-  /// </summary>
-  public required string Owner { get; init; }
-
-  /// <summary>
-  /// 64 lowercase hexadecimal digits: SHA-256 of the saved copy in .lip/overrides/&lt;backup&gt;.
-  /// </summary>
-  public required string Backup { get; init; }
-
-  /// <summary>
-  /// Whether the saved copy had mode 0755 off Windows.
-  /// </summary>
-  public bool Executable { get; init; }
-}
 
 /// <summary>
 /// The build of a game (prot/lip-setup.1.scd, "Terms").
@@ -684,95 +659,6 @@ public sealed record LocalContentPackage(
   /// The package file that lip defines for it.
   /// </summary>
   public string PackageFile { get => throw null!; }
-}
-
-/// <summary>
-/// The state file (prot/state.json.5.scd, state.schema.json).
-/// </summary>
-public record LockFile {
-  public int Format { get; init; }
-
-  /// <summary>
-  /// "server" or "client". lip writes "server".
-  /// </summary>
-  public required string Side { get; init; }
-
-  /// <summary>
-  /// A .NET runtime identifier (RID).
-  /// </summary>
-  public required string Platform { get; init; }
-
-  /// <summary>
-  /// In installation order.
-  /// </summary>
-  public required List<LockedPackage> Packages { get; init; }
-}
-
-/// <summary>
-/// An installed package in the state file (prot/state.json.5.scd).
-/// </summary>
-public record LockedPackage {
-  /// <summary>
-  /// Its package file, as prot/lip-package.7.scd, "Resolution" read it (for a package read from a
-  /// tooth.json, the one prot/lip-compatibility.7.scd, "tooth.json" derives from it for the
-  /// environment of the workspace). Its "id" is the package id and its "version" the version of the
-  /// package.
-  /// </summary>
-  public required JsonElement Manifest { get; init; }
-
-  /// <summary>
-  /// The variant of its source.
-  /// </summary>
-  public required string Variant { get; init; }
-
-  /// <summary>
-  /// Whether a request named it (as opposed to a dependency package).
-  /// </summary>
-  public required bool Explicit { get; init; }
-
-  /// <summary>
-  /// The source of the request or the key of the dependency it was resolved for; a local path
-  /// as the file: URI of its absolute path.
-  /// </summary>
-  public required string Source { get; init; }
-
-  /// <summary>
-  /// For a package from a remote repository, the commit its archive was at (lowercase hex);
-  /// otherwise null, and omitted.
-  /// </summary>
-  public string? Commit { get; init; }
-
-  /// <summary>
-  /// Owned files, workspace-relative, '/'-separated and in the mods/ form.
-  /// </summary>
-  public required List<string> Files { get; init; }
-
-  /// <summary>
-  /// The hooks hash of the package whose hook commands the user let run (prot/lip-workspace.7.scd,
-  /// "Confirming hook commands"), or null.
-  /// </summary>
-  public string? HooksConfirmed { get; init; }
-
-  /// <summary>
-  /// Files of other installed packages that this package overrode, backed up under .lip/overrides/
-  /// (prot/state.json.5.scd). Null or empty when the package overrode no files.
-  /// </summary>
-  public List<FileOverride>? Overrides { get; init; }
-
-  /// <summary>
-  /// The package id, the "id" of the manifest.
-  /// </summary>
-  public string Id => throw null!;
-
-  /// <summary>
-  /// The version, the "version" of the manifest.
-  /// </summary>
-  public string Version => throw null!;
-
-  /// <summary>
-  /// The identity (prot/lip-package.7.scd, "Resolution").
-  /// </summary>
-  public string Identity => throw null!;
 }
 
 /// <summary>

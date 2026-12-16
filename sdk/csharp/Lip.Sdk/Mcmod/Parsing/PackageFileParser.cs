@@ -9,11 +9,13 @@ namespace Lip.Sdk.Mcmod;
 
 /// Thrown when a package file, or an entry of one, is not valid (prot/lip.toml.5.scd), or when
 /// a tooth.json cannot be read (prot/lip-compatibility.7.scd, "tooth.json").
-public class PackageFormatException(string message, Exception? inner = null)
-    : FormatException(message, inner);
+public class PackageFormatException(
+    string message, Exception? inner = null, string code = ErrorCodes.PkgInvalidPackage)
+    : LipException(code, message, inner);
 
 /// The package file is of a format newer than this lip knows; updating lip helps.
-public sealed class NewerPackageFormatException(string message) : PackageFormatException(message);
+public sealed class NewerPackageFormatException(string message)
+    : PackageFormatException(message, code: ErrorCodes.PkgNewerFormat);
 
 /// Parses and validates package files (lip.schema.toml and prot/lip.toml.5.scd), and entries,
 /// also those derived from a tooth.json (prot/lip-compatibility.7.scd, "tooth.json") that the

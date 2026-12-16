@@ -1,10 +1,12 @@
 using System.Text.Json.Nodes;
+using Lip.Sdk.Mcmod;
 
-namespace Lip.Sdk.Mcmod.Editing;
+namespace Lip.Sdk.PackageFile;
 
 /// Thrown when a lip.toml cannot be edited as a PackageDraft: a key of prot/lip.toml.5.scd
 /// holds a value of another type than the one it must have, which the editor has no field for.
-public sealed class PackageDraftException(string message) : FormatException(message);
+public sealed class PackageDraftException(string message)
+    : LipException(ErrorCodes.PkgInvalidPackage, message);
 
 /// What the user edits of a package file (prot/lip.toml.5.scd, "Keys"), as written: each
 /// string is the template as written, not its rendering. Every text is what the user typed;

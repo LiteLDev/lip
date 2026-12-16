@@ -2,7 +2,7 @@ using System.IO.Abstractions;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod;
 using Lip.Sdk.Mcmod.Install;
-using Lip.Sdk.Mcmod.Lock;
+using Lip.Sdk.PackageFile;
 using Lip.Sdk.Tests.Infrastructure;
 using Moq;
 
@@ -112,7 +112,7 @@ public class McmodServiceRunTests : IDisposable {
         """).RootElement.Clone(),
     Variant = variant,
     Explicit = true,
-    Source = id + (variant == "" ? "" : $"#{variant}"),
+    Ref = id + (variant == "" ? "" : $"#{variant}"),
     Files = [],
   };
 

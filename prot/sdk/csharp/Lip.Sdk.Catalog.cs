@@ -396,7 +396,7 @@ public enum CatalogSource {
 /// <summary>
 /// Thrown when a file of the catalogue cannot be read.
 /// </summary>
-public class CatalogUnavailableException : Exception {
+public class CatalogUnavailableException : LipException {
   // No public constructor.
   internal CatalogUnavailableException() => throw null!;
 }

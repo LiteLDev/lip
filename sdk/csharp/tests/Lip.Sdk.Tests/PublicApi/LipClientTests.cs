@@ -142,7 +142,7 @@ public class LipClientTests {
     // Assert: prot/lip-compatibility.7.scd, "lip pkg migrate", a valid package file.
     byte[] bytes = _ws.Fs.File.ReadAllBytes(_ws.Path("lip.toml"));
     Assert.StartsWith("format = 4\n", System.Text.Encoding.UTF8.GetString(bytes));
-    PackageFile packageFile = PackageFileParser.Parse(bytes);
+    Lip.Sdk.Mcmod.PackageFile packageFile = PackageFileParser.Parse(bytes);
     Assert.Equal(
         ("github.com/test/repo", "1.2.3"), (packageFile.Id, packageFile.Version.ToString()));
     JsonNode document = Toml(bytes)!;

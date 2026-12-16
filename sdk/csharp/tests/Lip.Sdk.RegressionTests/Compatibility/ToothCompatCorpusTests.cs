@@ -8,7 +8,7 @@ using Lip.Sdk.Json;
 using Lip.Sdk.Mcmod;
 using Lip.Sdk.Mcmod.Compat;
 using Lip.Sdk.Mcmod.Install;
-using Lip.Sdk.Mcmod.Lock;
+using Lip.Sdk.PackageFile;
 using Lip.Sdk.Services;
 using Moq;
 using Semver;

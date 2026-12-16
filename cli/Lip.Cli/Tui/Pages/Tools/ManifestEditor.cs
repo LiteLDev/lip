@@ -2,7 +2,7 @@ using System.IO.Abstractions;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Widgets;
 using Lip.Sdk.Mcmod;
-using Lip.Sdk.Mcmod.Editing;
+using Lip.Sdk.PackageFile;
 using Semver;
 
 namespace Lip.Cli.Tui.Pages.Tools;

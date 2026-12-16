@@ -1,9 +1,10 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using Lip.Sdk.Mcmod;
 using Semver;
 
-namespace Lip.Sdk.Mcmod.Editing;
+namespace Lip.Sdk.PackageFile;
 
 /// What is wrong with a value of a draft (prot/lip.toml.5.scd); the interface says it in its
 /// language.

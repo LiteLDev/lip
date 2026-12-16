@@ -155,7 +155,7 @@ public class RepositoryMigratorTests {
     Assert.EndsWith("\n", text);
     Assert.DoesNotContain("\r", text);
     Assert.DoesNotContain("\t", text);
-    PackageFile packageFile = ReadPackageFile();
+    Lip.Sdk.Mcmod.PackageFile packageFile = ReadPackageFile();
     Assert.Equal("github.com/test/tool", packageFile.Id);
     Assert.Equal(
         [(McmodSide.Server, "win-x64"), (McmodSide.Client, "win-x64")],
@@ -366,7 +366,7 @@ public class RepositoryMigratorTests {
         ReadPackageFile().Variants[""][0].Assets[0].Placements);
   }
 
-  private PackageFile ReadPackageFile() =>
+  private Lip.Sdk.Mcmod.PackageFile ReadPackageFile() =>
       PackageFileParser.Parse(_fs.File.ReadAllBytes(Path("lip.toml")));
 
   private string Path(string name) => _fs.Path.Join(_root, name);

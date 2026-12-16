@@ -34,7 +34,7 @@ public class DeriveConformanceTests {
           string got;
           try {
             Assert.True(McmodSideExtensions.TryParse(side, out McmodSide parsed), where);
-            PackageFile file = PackageDocument.ParseToothJson(tooth).ReadFor(
+            Lip.Sdk.Mcmod.PackageFile file = PackageDocument.ParseToothJson(tooth).ReadFor(
                 new LipEnvironment(parsed, platform),
                 tag is null ? null : SemVersion.Parse(tag, SemVersionStyles.Strict));
             got = TomlJson.Serialize(file.Json);

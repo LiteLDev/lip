@@ -4,10 +4,10 @@ using System.Text.Json.Nodes;
 using Lip.Sdk.Catalog;
 using Lip.Sdk.Json;
 using Lip.Sdk.Mcmod;
-using Lip.Sdk.Mcmod.Editing;
+using Lip.Sdk.PackageFile;
 using Semver;
 
-namespace Lip.Sdk.Tests.Mcmod.Editing;
+namespace Lip.Sdk.Tests.PackageFile;
 
 /// The package file editor: drafts, the text it writes, the ranges it offers, and what it
 /// checks and predicts.

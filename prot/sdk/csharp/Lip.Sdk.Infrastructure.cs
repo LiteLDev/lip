@@ -32,7 +32,7 @@ namespace Lip.Sdk.Infrastructure;
 /// <summary>
 /// Thrown when lip needs an answer from the user but cannot ask for it.
 /// </summary>
-public class CannotAskException(string message) : InvalidOperationException(message) {
+public class CannotAskException(string message) : LipException(ErrorCodes.CannotAsk, message) {
 }
 
 /// <summary>
@@ -195,6 +195,13 @@ public interface IUserInteraction {
   Task PrintError(string message);
 
   Task RunWithProgress(string message, Func<IProgress<double>, Task> action);
+
+  /// <summary>
+  /// Reports one progress update (lip-sdk(3), "Progress"); the SDK reports its progress so. The
+  /// task completes once the update is shown; for the update that is Done, once its bar is gone.
+  /// By default, each bar is shown through RunWithProgress, as Message, with its Percentage.
+  /// </summary>
+  Task ReportProgress(Progress progress) => throw null!;
 
   /// <summary>
   /// Asks the user for a value and returns the answer. Throws CannotAskException when the user
@@ -522,6 +529,8 @@ public sealed class SilentUserInteraction : IUserInteraction {
   public Task PrintError(string message) => throw null!;
 
   public Task RunWithProgress(string message, Func<IProgress<double>, Task> action) => throw null!;
+
+  public Task ReportProgress(Progress progress) => throw null!;
 
   public Task<string> Ask(string question) => throw null!;
 }

@@ -2,9 +2,9 @@ using System.IO.Abstractions.TestingHelpers;
 using System.Text.Json;
 using Lip.Sdk.Json;
 using Lip.Sdk.Mcmod;
-using Lip.Sdk.Mcmod.Lock;
+using Lip.Sdk.PackageFile;
 
-namespace Lip.Sdk.Tests.Mcmod.Lock;
+namespace Lip.Sdk.Tests.PackageFile;
 
 /// The state file (prot/state.json.5.scd, state.schema.json).
 public class LockStoreTests {
@@ -49,7 +49,7 @@ public class LockStoreTests {
         Manifest = Manifest(id, variant: variant, entry: entry),
         Variant = variant,
         Explicit = true,
-        Source = source,
+        Ref = source,
         Commit = commit,
         Files = ["mods/" + id.Split('/')[^1] + "/a.dll"],
       };
@@ -126,7 +126,7 @@ public class LockStoreTests {
       Assert.Equal(expected.Version, actual.Version);
       Assert.Equal(expected.Variant, actual.Variant);
       Assert.Equal(expected.Explicit, actual.Explicit);
-      Assert.Equal(expected.Source, actual.Source);
+      Assert.Equal(expected.Ref, actual.Ref);
       Assert.Equal(expected.Commit, actual.Commit);
       Assert.Equal(expected.Files, actual.Files);
     }
@@ -318,7 +318,7 @@ public class LockStoreTests {
     LockedPackage package = Assert.Single(lockFile.Packages);
     Assert.Equal("github.com/a/b", package.Identity);
     Assert.Equal("1.2.3", package.Version);
-    Assert.Equal("github.com/a/b@branch:main", package.Source);
+    Assert.Equal("github.com/a/b@branch:main", package.Ref);
     Assert.Equal(_commit, package.Commit);
     Assert.False(package.Explicit);
   }
@@ -567,7 +567,7 @@ public class LockStoreTests {
           Manifest = JsonDocument.Parse(ManifestJson("github.com/a/b")).RootElement.Clone(),
           Variant = "",
           Explicit = true,
-          Source = "github.com/a/b",
+          Ref = "github.com/a/b",
           Commit = _commit,
           Files = ["server.properties"],
           Overrides = [

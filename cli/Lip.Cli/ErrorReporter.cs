@@ -10,7 +10,7 @@ using Flurl.Http;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod;
 using Lip.Sdk.Mcmod.Install;
-using Lip.Sdk.Mcmod.Lock;
+using Lip.Sdk.PackageFile;
 using Spectre.Console;
 using Spectre.Console.Cli;
 

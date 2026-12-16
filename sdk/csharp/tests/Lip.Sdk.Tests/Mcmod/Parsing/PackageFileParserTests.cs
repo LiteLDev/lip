@@ -34,7 +34,7 @@ public class PackageFileParserTests {
   private static JsonObject WithMembers(string members) =>
       WithEntry($$"""{ "side": "server", "platform": "win-x64", {{members}} }""");
 
-  private static PackageFile Parse(JsonNode? document) {
+  private static Lip.Sdk.Mcmod.PackageFile Parse(JsonNode? document) {
     if (document is JsonObject && !HasNull(document)) {
       return PackageFileParser.Parse(TomlJson.SerializeToUtf8Bytes(Element(document)));
     }
@@ -75,7 +75,7 @@ public class PackageFileParserTests {
     JsonObject document = Valid();
 
     // Act
-    PackageFile file = Parse(document);
+    Lip.Sdk.Mcmod.PackageFile file = Parse(document);
 
     // Assert
     Assert.Equal("example.com/owner/tool", file.Id);
@@ -121,7 +121,7 @@ public class PackageFileParserTests {
         """);
 
     // Act
-    PackageFile file = PackageFileParser.Parse(toml);
+    Lip.Sdk.Mcmod.PackageFile file = PackageFileParser.Parse(toml);
 
     // Assert
     Assert.Equal(SemVersion.Parse("1.0.0"), file.Version);
@@ -278,7 +278,7 @@ public class PackageFileParserTests {
     document["id"] = id;
 
     // Act
-    PackageFile file = Parse(document);
+    Lip.Sdk.Mcmod.PackageFile file = Parse(document);
 
     // Assert
     Assert.Equal(id, file.Id);
@@ -322,7 +322,7 @@ public class PackageFileParserTests {
     document["version"] = version;
 
     // Act
-    PackageFile file = Parse(document);
+    Lip.Sdk.Mcmod.PackageFile file = Parse(document);
 
     // Assert
     Assert.Equal(SemVersion.Parse(version), file.Version);
@@ -356,7 +356,7 @@ public class PackageFileParserTests {
         """[ { "side": "client", "platform": "win-x64" } ]""");
 
     // Act
-    PackageFile file = Parse(document);
+    Lip.Sdk.Mcmod.PackageFile file = Parse(document);
 
     // Assert
     Assert.Equal(["", variant], file.Variants.Keys.Order(StringComparer.Ordinal));
@@ -388,7 +388,7 @@ public class PackageFileParserTests {
     document["variants"] = new JsonObject();
 
     // Act
-    PackageFile file = Parse(document);
+    Lip.Sdk.Mcmod.PackageFile file = Parse(document);
 
     // Assert
     Assert.Empty(file.Variants);
@@ -557,7 +557,7 @@ public class PackageFileParserTests {
         """);
 
     // Act
-    PackageFile file = Parse(document);
+    Lip.Sdk.Mcmod.PackageFile file = Parse(document);
 
     // Assert
     Assert.Equal(
@@ -918,7 +918,7 @@ public class PackageFileParserTests {
         """);
 
     // Act
-    PackageFile file = Parse(document);
+    Lip.Sdk.Mcmod.PackageFile file = Parse(document);
 
     // Assert
     Assert.All(file.Variants[""], e => Assert.Equal(0, e.McmodAsset));
@@ -1077,7 +1077,7 @@ public class PackageFileParserTests {
     document["info"] = new JsonObject { ["logo"] = logo };
 
     // Act
-    PackageFile file = Parse(document);
+    Lip.Sdk.Mcmod.PackageFile file = Parse(document);
 
     // Assert
     Assert.Equal(logo, file.Json.GetProperty("info").GetProperty("logo").GetString());
@@ -1106,7 +1106,7 @@ public class PackageFileParserTests {
     document["info"] = JsonNode.Parse("""{ "avatar_url": "logo.png" }""");
 
     // Act
-    PackageFile file = Parse(document);
+    Lip.Sdk.Mcmod.PackageFile file = Parse(document);
 
     // Assert
     Assert.Equal("example.com/owner/tool", file.Id);
@@ -1158,7 +1158,7 @@ public class PackageFileParserTests {
     string toml = "# comment\n" + TomlJson.Serialize(Valid());
 
     // Act
-    PackageFile file = PackageFileParser.Parse(Encoding.UTF8.GetBytes(toml));
+    Lip.Sdk.Mcmod.PackageFile file = PackageFileParser.Parse(Encoding.UTF8.GetBytes(toml));
 
     // Assert
     Assert.Equal("example.com/owner/tool", file.Id);
@@ -1224,7 +1224,7 @@ public class PackageFileParserTests {
     byte[] bytes = [.. Encoding.UTF8.Preamble, .. TomlJson.SerializeToUtf8Bytes(Element(Valid()))];
 
     // Act
-    PackageFile file = PackageFileParser.Parse(bytes);
+    Lip.Sdk.Mcmod.PackageFile file = PackageFileParser.Parse(bytes);
 
     // Assert
     Assert.Equal("example.com/owner/tool", file.Id);

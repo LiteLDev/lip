@@ -9,21 +9,22 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod.Compat;
-using Lip.Sdk.Mcmod.Lock;
+using Lip.Sdk.PackageFile;
 using Lip.Sdk.Sources;
 
 namespace Lip.Sdk.Mcmod.Install;
 
 /// Thrown when installing or uninstalling a package fails (prot/lip-workspace.7.scd, "Installing
 /// and uninstalling"). Failures detected while planning leave the workspace untouched.
-public class McmodInstallException(string message, Exception? inner = null)
-    : Exception(message, inner);
+public class McmodInstallException(
+    string message, Exception? inner = null, string code = ErrorCodes.PkgInstallFailed)
+    : LipException(code, message, inner);
 
 /// Thrown when an asset of a package cannot be obtained (prot/lip-workspace.7.scd, "Installing
 /// and uninstalling" step 2). Name and Version: the package, as messages name it. IssuesUrl:
 /// where to report a problem of the package to its author, when known.
 public class AssetUnavailableException(string message, Exception inner, Candidate candidate)
-    : McmodInstallException(message, inner) {
+    : McmodInstallException(message, inner, ErrorCodes.PkgNetwork) {
   public string Name { get; } = PackageDisplay.Name(candidate);
 
   public string Version { get; } = candidate.Package.Version.ToString();
@@ -38,7 +39,8 @@ public class AmbiguousPathException(string path, IReadOnlyList<string> names)
     : McmodInstallException(
         $"'{path}' names more than one file or directory of the workspace"
         + $" ({string.Join(", ", names.Select(n => $"'{n}'"))}) to the programs that Wine runs for"
-        + " a Windows platform, as they ignore case. Rename or merge them, then try again.");
+        + " a Windows platform, as they ignore case. Rename or merge them, then try again.",
+        code: ErrorCodes.PkgConflict);
 
 /// Installs and uninstalls packages (prot/lip-workspace.7.scd, "Installing and uninstalling").
 ///
@@ -378,7 +380,8 @@ public partial class McmodInstaller(
                 throw new McmodInstallException(
                     $"Cannot install {plan.Name}: it writes '{target}', which belongs to {owner}."
                     + " Uninstall one of the packages first, or ask the authors of the packages to"
-                    + " resolve the conflict.");
+                    + " resolve the conflict.",
+                    code: ErrorCodes.PkgConflict);
               }
 
               overriddenOwner = owner;
@@ -408,7 +411,8 @@ public partial class McmodInstaller(
             }
             catch (Exception ex) when (ex is not OperationCanceledException) {
               throw new McmodInstallException(
-                  $"Cannot install {plan.Name}: lip cannot write '{target}'.", ex);
+                  $"Cannot install {plan.Name}: lip cannot write '{target}'.", ex,
+                  ErrorCodes.PkgIo);
             }
 
             // The files of a world are owned by no package.
@@ -448,7 +452,8 @@ public partial class McmodInstaller(
             }
             catch (Exception ex) when (ex is not OperationCanceledException) {
               throw new McmodInstallException(
-                  $"Cannot uninstall {plan.Name}: lip cannot restore '{restore.Target}'.", ex);
+                  $"Cannot uninstall {plan.Name}: lip cannot restore '{restore.Target}'.", ex,
+                  ErrorCodes.PkgIo);
             }
 
             owners.Release(restore.Target, plan.Name);
@@ -471,7 +476,8 @@ public partial class McmodInstaller(
             throw new McmodInstallException(
                 $"Cannot uninstall {plan.Name}: lip cannot delete"
                 + $" '{WorkspaceErrors.Show(_fs, plan.Root, delete.FullPath)}'.",
-                ex);
+                ex,
+                ErrorCodes.PkgIo);
           }
 
           break;
@@ -483,7 +489,8 @@ public partial class McmodInstaller(
             throw new McmodInstallException(
                 $"Cannot uninstall {plan.Name}: lip cannot record that it deletes the directory"
                 + $" '{WorkspaceErrors.Show(_fs, plan.Root, directory.FullPath)}'.",
-                ex);
+                ex,
+                ErrorCodes.PkgIo);
           }
 
           break;
@@ -543,7 +550,7 @@ public partial class McmodInstaller(
     }
     catch (Exception ex) when (ex is not OperationCanceledException) {
       throw new McmodInstallException(
-          $"Cannot save backup of overridden file '{target}'.", ex);
+          $"Cannot save backup of overridden file '{target}'.", ex, ErrorCodes.PkgIo);
     }
   }
 
@@ -665,7 +672,7 @@ public partial class McmodInstaller(
     try {
       manifest = PackageFileParser.Parse(package.Manifest);
     }
-    catch (FormatException ex) {
+    catch (PackageFormatException ex) {
       throw new McmodInstallException(
           $"The package file that the state file ({LockStore.LipDirectory}/"
           + $"{LockStore.FileName}) records for {package.Identity} {package.Version} is invalid."
@@ -842,7 +849,8 @@ public partial class McmodInstaller(
       throw new McmodInstallException(
           $"Cannot install {label}: it would overwrite files that belong to other installed"
           + $" packages: {string.Join(", ", conflicts)}. Uninstall those packages first, or ask"
-          + " the authors of the packages to resolve the conflict.");
+          + " the authors of the packages to resolve the conflict.",
+          code: ErrorCodes.PkgConflict);
     }
 
     List<PlannedWrite> plan = [];

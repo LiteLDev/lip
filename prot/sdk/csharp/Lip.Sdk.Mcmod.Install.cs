@@ -17,7 +17,7 @@
 // default one.
 
 using Lip.Sdk.Infrastructure;
-using Lip.Sdk.Mcmod.Lock;
+using Lip.Sdk.PackageFile;
 using Lip.Sdk.Sources;
 using System.Collections.Concurrent;
 using System.Globalization;
@@ -51,7 +51,7 @@ public class AssetUnavailableException : McmodInstallException {
 /// Thrown when installing or uninstalling a package fails (prot/lip-workspace.7.scd, "Installing
 /// and uninstalling"). Failures detected while planning leave the workspace untouched.
 /// </summary>
-public class McmodInstallException : Exception {
+public class McmodInstallException : LipException {
   // No public constructor.
   internal McmodInstallException() => throw null!;
 }

@@ -2,10 +2,11 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Lip.Sdk.Json;
+using Lip.Sdk.Mcmod;
 using Tomlyn.Parsing;
 using Tomlyn.Syntax;
 
-namespace Lip.Sdk.Mcmod.Editing;
+namespace Lip.Sdk.PackageFile;
 
 /// Changes the text of a TOML file so that it represents another JSON value, keeping what it
 /// can of the text as it is: the comments, the order of the keys and the layout of what did not

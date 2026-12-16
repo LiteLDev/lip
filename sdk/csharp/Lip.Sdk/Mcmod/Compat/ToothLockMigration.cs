@@ -2,6 +2,7 @@ using System.IO.Abstractions;
 using System.Text.Json;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod.Resolution;
+using Lip.Sdk.PackageFile;
 using Semver;
 
 namespace Lip.Sdk.Mcmod.Compat;
@@ -129,7 +130,7 @@ public static class ToothLockMigration {
             Manifest = packageFile.Json,
             Variant = member.Variant,
             Explicit = member.Locked,
-            Source = Package.GetIdentity(packageFile.Id, member.Variant),
+            Ref = Package.GetIdentity(packageFile.Id, member.Variant),
             Commit = commit,
             Files = [.. member.Files.Select(f => RelativePath(fs, root, f)).OfType<string>()],
           },

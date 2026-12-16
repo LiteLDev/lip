@@ -170,6 +170,7 @@ public static class ToothMigrator {
     }
 
     MoveToLeviLaminaPackageFile(variants, context.Notes);
+    WriteGameAsMinecraft(variants, context.Notes);
     return variants;
 
     static JsonObject Entry(McmodSide side, string rid, JsonObject content) {
@@ -183,6 +184,47 @@ public static class ToothMigrator {
 
       return entry;
     }
+  }
+
+  /// Writes each dependency on the server as one on the game (prot/lip-package.7.scd,
+  /// "Dependency kinds"): github.com/LiteLDev/bds, read as github.com/LiteLDev/minecraft, becomes
+  /// github.com/LiteLDev/minecraft, without a variant or with the variant of the build of the
+  /// platform of its entry, which is the game of the workspace. A dependency on a build of another
+  /// platform is kept, and so is one of an entry that already depends on the game.
+  private static void WriteGameAsMinecraft(JsonObject variants, List<string> notes) {
+    foreach ((string label, JsonNode? node) in variants) {
+      foreach (JsonObject entry in node!.AsArray().Cast<JsonObject>()) {
+        if (entry["deps"] is not JsonObject deps) {
+          continue;
+        }
+
+        string platform = entry["platform"]!.GetValue<string>();
+        foreach ((string key, JsonNode? value) in deps.ToList()) {
+          int hash = key.IndexOf('#');
+          string path = hash < 0 ? key : key[..hash];
+          string variant = hash < 0 ? "" : key[(hash + 1)..];
+          if (!BedrockServer.IsRepository(path)
+              || !IsServerBuildOf(variant, platform)
+              || deps.Any(d => PackageNames.AreEqual(d.Key, GameDependency.ClientGame))) {
+            continue;
+          }
+
+          RunTrace.Write(
+              "migrate", $"{key} ({platform}) is written as {GameDependency.ClientGame}");
+          _ = deps.Remove(key);
+          deps[GameDependency.ClientGame] = value?.DeepClone();
+          notes.Add($"variants.{(label == "" ? "\"\"" : label)} ({entry["side"]}, {platform})"
+              + $".deps[\"{key}\"]: became \"{GameDependency.ClientGame}\", the name of the game"
+              + $" that {BedrockServer.Repository} is a legacy name of.");
+        }
+      }
+    }
+
+    // Whether a variant of the server installs the build of a platform.
+    static bool IsServerBuildOf(string variant, string platform) =>
+        variant == ""
+        || (variant == "windows" && platform == "win-x64")
+        || (variant == BedrockServer.LinuxVariant && platform == "linux-x64");
   }
 
   /// The sides of the entries for merged variants: the client when they depend on a client
