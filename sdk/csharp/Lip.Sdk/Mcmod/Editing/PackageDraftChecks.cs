@@ -185,10 +185,8 @@ public static partial class PackageDraftChecks {
     }
 
     if (DependencyKinds.IsFake(dependency.Package)) {
-      if (dependency.Package != DependencyKinds.Modpack) {
-        return new DraftProblem(DraftProblemKind.NotVirtualDependency);
-      }
-
+      // Any fake key other than "@modpack" and "@library" is ignored
+      // (prot/lip-package.7.scd, "Dependency kinds").
       return entry.Count(other => other.Package == dependency.Package) > 1
           ? new DraftProblem(DraftProblemKind.DuplicateDependency)
           : null;
@@ -201,6 +199,10 @@ public static partial class PackageDraftChecks {
       return new DraftProblem(DraftProblemKind.NotDependencyKey, error);
     }
 
+    if (DependencyKinds.VirtualProblem(dependency.Package) is { } problem) {
+      return new DraftProblem(DraftProblemKind.NotDependencyKey, problem);
+    }
+
     // Keys are compared as package ids are: ignoring ASCII case, each as it stands for.
     return entry.Count(other => !DependencyKinds.IsFake(other.Package)
         && PackageNames.AreEqual(PackageArguments.ExpandShorthand(other.Package), key)) > 1
@@ -208,10 +210,12 @@ public static partial class PackageDraftChecks {
         : null;
   }
 
-  /// The range of a dependency: "*" for the virtual dependency "@modpack", otherwise a range.
+  /// The range of a dependency: "*" for the fake dependencies "@modpack" and "@library",
+  /// anything for any other fake dependency, which is ignored, otherwise a range.
   public static DraftProblem? DependencyRange(DependencyDraft dependency) =>
-      dependency.Package == DependencyKinds.Modpack
-          ? dependency.Range == DependencyKinds.ModpackRange
+      DependencyKinds.IsIgnored(dependency.Package) ? null
+      : DependencyKinds.IsDefinedFake(dependency.Package)
+          ? dependency.Range == DependencyKinds.FakeRange
               ? null
               : new DraftProblem(DraftProblemKind.NotModpackRange)
           : Range(dependency.Range);

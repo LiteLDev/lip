@@ -7,6 +7,7 @@ namespace Lip.Sdk.Tests.Ids;
 public class DependencyKindsTests {
   [Theory]
   [InlineData("@modpack", DependencyKind.Fake, "@modpack", "", "")]
+  [InlineData("@library", DependencyKind.Fake, "@library", "", "")]
   [InlineData("@other", DependencyKind.Fake, "@other", "", "")]
   [InlineData("LeviLamina", DependencyKind.Short, "github.com/LiteLDev/LeviLamina", "", "")]
   [InlineData("LeviLamina#lua", DependencyKind.Short, "github.com/LiteLDev/LeviLamina", "lua", "")]
@@ -15,10 +16,14 @@ public class DependencyKindsTests {
       "github.com/LiteLDev/minecraft", "", "")]
   [InlineData("github.com/liteldev/MINECRAFT", DependencyKind.Virtual,
       "github.com/LiteLDev/minecraft", "", "")]
+  [InlineData("minecraft#linux", DependencyKind.Virtual, "github.com/LiteLDev/minecraft", "linux",
+      "linux")]
+  [InlineData("github.com/LiteLDev/minecraft#windows", DependencyKind.Virtual,
+      "github.com/LiteLDev/minecraft", "windows", "windows")]
   [InlineData("bds", DependencyKind.Virtual, "github.com/LiteLDev/minecraft", "", "")]
   [InlineData("github.com/LiteLDev/bds#linux", DependencyKind.Virtual,
-      "github.com/LiteLDev/minecraft", "", "linux")]
-  [InlineData("bds#windows", DependencyKind.Virtual, "github.com/LiteLDev/minecraft", "",
+      "github.com/LiteLDev/minecraft", "linux", "linux")]
+  [InlineData("bds#windows", DependencyKind.Virtual, "github.com/LiteLDev/minecraft", "windows",
       "windows")]
   [InlineData("github.com/a/b#c", DependencyKind.Normal, "github.com/a/b", "c", "")]
   [InlineData("github.com/LiteLDev/LeviLamina", DependencyKind.Normal,
@@ -43,9 +48,60 @@ public class DependencyKindsTests {
   [Theory]
   [InlineData("@modpack", "*", null)]
   [InlineData("@modpack", "1.0.0", "the value of '@modpack' must be \"*\", not '1.0.0'")]
-  [InlineData("@x", "*", "'@x' is not a fake dependency: the only one is '@modpack'")]
+  [InlineData("@library", "*", null)]
+  [InlineData("@library", "1", "the value of '@library' must be \"*\", not '1'")]
+  [InlineData("@x", "1.0.0", null)]
+  [InlineData("@Modpack", "^1", null)]
   public void FakeProblem_Member_SaysWhy(string key, string range, string? problem) {
     Assert.Equal(problem, DependencyKinds.FakeProblem(key, range));
+  }
+
+  [Theory]
+  [InlineData("@modpack", false)]
+  [InlineData("@library", false)]
+  [InlineData("@x", true)]
+  [InlineData("@", true)]
+  [InlineData("minecraft", false)]
+  public void IsIgnored_Key_IsTrueForUndefinedFakeKeys(string key, bool ignored) {
+    Assert.Equal(ignored, DependencyKinds.IsIgnored(key));
+    Assert.Equal(ignored, DependencyKinds.Classify(key).IsIgnored);
+  }
+
+  [Theory]
+  [InlineData("minecraft", true)]
+  [InlineData("minecraft#windows", true)]
+  [InlineData("minecraft#linux", true)]
+  [InlineData("bds#linux", true)]
+  [InlineData("minecraft#client", false)]
+  [InlineData("github.com/LiteLDev/bds#arm64", false)]
+  [InlineData("LeviLamina#anything", true)]
+  [InlineData("@x", true)]
+  public void VirtualProblem_Key_AcceptsOnlyTheBuildsOfTheGame(string key, bool valid) {
+    Assert.Equal(valid, DependencyKinds.VirtualProblem(key) is null);
+  }
+
+  [Theory]
+  [InlineData("github.com/LiteLDev/LeviLamina", new string[0], true)]
+  [InlineData("github.com/liteldev/crashlogger", new string[0], true)]
+  [InlineData("github.com/LiteLDev/bedrock-runtime-data", new string[0], true)]
+  [InlineData("github.com/LiteLDev/PeEditor", new[] { "minecraft" }, true)]
+  [InlineData("github.com/LiteLDev/PreLoader", new string[0], true)]
+  [InlineData("github.com/LiteLDev/LegacyScriptEngine", new string[0], false)]
+  [InlineData("github.com/a/b", new[] { "@library" }, true)]
+  [InlineData("github.com/a/b", new[] { "@Library", "@modpack" }, false)]
+  public void HasLibrary_Entry_IsWrittenOrTransitional(string id, string[] keys, bool library) {
+    Assert.Equal(library, DependencyKinds.HasLibrary(id, keys));
+  }
+
+  [Fact]
+  public void Classify_BdsWithABuild_IsMinecraftWithIt() {
+    DependencyKey bds = DependencyKinds.Classify("bds#linux");
+    DependencyKey minecraft = DependencyKinds.Classify("minecraft#linux");
+
+    Assert.Equal((minecraft.Id, minecraft.Variant, minecraft.BuildHint),
+        (bds.Id, bds.Variant, bds.BuildHint));
+    Assert.Equal("minecraft#linux", DependencyKinds.GameKey(bds.Variant));
+    Assert.Equal("minecraft", DependencyKinds.GameKey(""));
   }
 
   [Fact]

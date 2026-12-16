@@ -24,6 +24,7 @@ public static class ModDetailsText {
 
   /// The category of a modpack (CatalogMod.Modpack), as the details of a mod say it.
   public static string Modpack => L.T("Modpack", "整合包", "整合包");
+  public static string Library => L.T("Library", "前置库", "前置庫");
   public static string Addon => L.T("Add-on", "附加包", "附加包");
   public static string World => L.T("World", "世界", "世界");
   public static string Tags => L.T("Tags", "标签", "標籤");

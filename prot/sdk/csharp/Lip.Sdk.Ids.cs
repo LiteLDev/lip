@@ -35,22 +35,24 @@ public enum DependencyKind {
   /// </summary>
   Short,
   /// <summary>
-  /// The game of the workspace's side: github.com/LiteLDev/minecraft, or its legacy alias
-  /// github.com/LiteLDev/bds. Never resolved from a repository; the host satisfies it.
+  /// The game: github.com/LiteLDev/minecraft[#&lt;build&gt;], or its legacy alias
+  /// github.com/LiteLDev/bds[#&lt;build&gt;]. Never resolved from a repository; the host satisfies
+  /// it.
   /// </summary>
   Virtual,
   /// <summary>
-  /// "@modpack": it marks the package as a modpack and is never resolved.
+  /// A key that starts with '@': "@modpack" and "@library" are markers, any other is ignored.
+  /// Never resolved.
   /// </summary>
   Fake
 }
 
 /// <summary>
-/// A key of "deps" as DependencyKinds.Classify reads it. Id is the package id it names after a
-/// short key is expanded (github.com/LiteLDev/minecraft for both virtual keys; the key itself
-/// for a fake one), and Variant the variant after '#' ("" for none; always "" for
-/// github.com/LiteLDev/bds, whose '#' names the build). BuildHint is the build that a legacy
-/// github.com/LiteLDev/bds#&lt;v&gt; asks for ("windows", "linux" or ""), "" for any other key.
+/// A key of "deps" as DependencyKinds.Classify reads it. Id is the package id it names after
+/// a short key is expanded (github.com/LiteLDev/minecraft for both virtual keys; the key
+/// itself for a fake one), and Variant the variant after '#' ("" for none). For a virtual key
+/// the variant is the build of the game, the same for github.com/LiteLDev/bds#&lt;v&gt; as for
+/// github.com/LiteLDev/minecraft#&lt;v&gt;, and BuildHint is that build; "" for any other key.
 /// </summary>
 public sealed record DependencyKey(
     string Key,
@@ -67,13 +69,20 @@ public sealed record DependencyKey(
   /// Whether the key is github.com/LiteLDev/bds, the legacy alias of the game.
   /// </summary>
   public bool IsLegacyAlias { get; init; }
+
+  /// <summary>
+  /// Whether the key is a fake dependency that is ignored: one that starts with '@' and is
+  /// neither "@modpack" nor "@library".
+  /// </summary>
+  public bool IsIgnored => throw null!;
 }
 
 /// <summary>
 /// The four kinds of dependencies (prot/lip-package.7.scd, "Dependency kinds"). A key of "deps"
-/// is classified in this order: fake ("@modpack"), short (no '/'; expanded and classified
-/// again), virtual (github.com/LiteLDev/minecraft, or github.com/LiteLDev/bds read as it),
-/// normal. The repositories LiteLDev/minecraft and LiteLDev/bds are never read.
+/// is classified in this order: fake (any key that starts with '@'), short (no '/'; expanded
+/// and classified again), virtual (github.com/LiteLDev/minecraft[#&lt;build&gt;], or
+/// github.com/LiteLDev/bds[#&lt;build&gt;] read as it), normal. The repositories LiteLDev/minecraft
+/// and LiteLDev/bds are never read.
 /// </summary>
 public static class DependencyKinds {
   /// <summary>
@@ -87,7 +96,7 @@ public static class DependencyKinds {
   public const string Minecraft = "github.com/LiteLDev/minecraft";
 
   /// <summary>
-  /// The legacy alias of Minecraft, read as it with the build hint of its variant.
+  /// The legacy alias of Minecraft, read as it with the same variants.
   /// </summary>
   public const string Bds = "github.com/LiteLDev/bds";
 
@@ -97,14 +106,51 @@ public static class DependencyKinds {
   public const string Modpack = "@modpack";
 
   /// <summary>
-  /// The only value of Modpack.
+  /// The fake dependency that marks a prerequisite library. A marker only: resolution does not
+  /// read it.
+  /// </summary>
+  public const string Library = "@library";
+
+  /// <summary>
+  /// The only value of a defined fake dependency ("@modpack", "@library").
+  /// </summary>
+  public const string FakeRange = "*";
+
+  /// <summary>
+  /// The only value of Modpack (FakeRange).
   /// </summary>
   public const string ModpackRange = "*";
+
+  /// <summary>
+  /// The variants of a virtual key, each a build of the game: "" (the build of the workspace's
+  /// platform), "windows" and "linux". The client takes only "".
+  /// </summary>
+  public static IReadOnlyList<string> GameBuilds { get; }
+
+  /// <summary>
+  /// The packages whose every entry is read as if its "deps" had "@library" = "*", whether
+  /// their package files have it or not (prot/lip-package.7.scd, "Dependency kinds"). Transitional:
+  /// the rule goes once their package files have "@library".
+  /// </summary>
+  public static IReadOnlyList<string> ImplicitLibraries { get; }
+
+  /// <summary>
+  /// Whether an entry of the package id, whose "deps" has the keys, has the fake dependency
+  /// "@library": as written, or by the transitional rule of ImplicitLibraries, the id compared
+  /// as package ids are. A mark only: nothing is resolved, installed or ordered by it.
+  /// </summary>
+  public static bool HasLibrary(string id, IEnumerable<string> keys) => throw null!;
 
   /// <summary>
   /// The kind of a key of "deps" and what it names.
   /// </summary>
   public static DependencyKey Classify(string key) => throw null!;
+
+  /// <summary>
+  /// The key writers write for the game with a build ("", "windows" or "linux"): "minecraft",
+  /// or "minecraft#&lt;build&gt;".
+  /// </summary>
+  public static string GameKey(string build) => throw null!;
 
   /// <summary>
   /// A key without '/' before its '#' and '@' is github.com/LiteLDev/ followed by it; any other
@@ -123,14 +169,32 @@ public static class DependencyKinds {
   public static bool IsFake(string key) => throw null!;
 
   /// <summary>
+  /// Whether a key of "deps" is a defined fake dependency: "@modpack" or "@library".
+  /// </summary>
+  public static bool IsDefinedFake(string key) => throw null!;
+
+  /// <summary>
+  /// Whether a key of "deps" is a fake dependency that is ignored, whatever its value: one that
+  /// starts with '@' and is neither "@modpack" nor "@library".
+  /// </summary>
+  public static bool IsIgnored(string key) => throw null!;
+
+  /// <summary>
   /// Whether a key of "deps" (or a package id, or an identity) names the game, by either name.
   /// </summary>
   public static bool IsVirtual(string key) => throw null!;
 
   /// <summary>
-  /// Why a member of "deps" with a fake key is not valid, or null when it is valid.
+  /// Why a member of "deps" with a fake key is not valid, or null when it is valid: a defined
+  /// fake dependency takes only "*"; any other fake key is ignored, so valid whatever its value.
   /// </summary>
   public static string? FakeProblem(string key, string range) => throw null!;
+
+  /// <summary>
+  /// Why a virtual key is not valid, or null when it is valid or not virtual: its variant must
+  /// be one of GameBuilds.
+  /// </summary>
+  public static string? VirtualProblem(string key) => throw null!;
 }
 
 /// <summary>

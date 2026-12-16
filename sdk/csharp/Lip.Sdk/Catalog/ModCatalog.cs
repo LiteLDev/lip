@@ -49,9 +49,11 @@ public sealed record CatalogMod(
   /// (prot/lip-catalog.7.scd, "Members"); false for a project of CurseForge.
   public bool Modpack => Kinds.Contains("modpack");
 
-  /// What the latest version of the mod installs, as index.json says with "kinds": "modpack"
-  /// alone, else any of "mod", "addon" (behavior or resource packs) and "world", in the order
-  /// of CatalogQuery.Categories; without them, "mod". Empty for a project of CurseForge.
+  /// What the latest version of the mod is, as index.json says with "kinds": "modpack" alone,
+  /// else any of "mod", "addon" (behavior or resource packs) and "world", in the order of
+  /// CatalogQuery.Categories, and "library" besides them when the latest version has
+  /// "@library", as written or by the transitional rule (DependencyKinds.HasLibrary); without
+  /// any but "library", "mod" too. Empty for a project of CurseForge.
   public IReadOnlyList<string> Kinds { get; init; } = [];
 
   /// Whether lip install of the latest version of the mod sets up a workspace without a game
@@ -85,6 +87,10 @@ public sealed record CatalogBuild(
   /// Whether "deps" of the entry has the fake dependency "@modpack" (prot/lip-package.7.scd,
   /// "Dependency kinds").
   public bool Modpack { get; init; }
+
+  /// Whether the entry has the fake dependency "@library", as written or by the transitional
+  /// rule (DependencyKinds.HasLibrary). A mark only.
+  public bool Library { get; init; }
 }
 
 /// One version of a mod, as its file of the catalogue lists it, with the entries of all of its
@@ -256,13 +262,10 @@ public class CatalogUnavailableException(string message, Exception? inner = null
     : Exception(message, inner);
 
 /// Thrown when the catalogue has no file of a mod (a status 404). Code is the error code
-/// (prot/lip-sdk.3.scd): ERR_PKG_NOT_FOUND for the file of a mod, ERR_PKG_VERSION_NOT_FOUND for
-/// the version list of a package (ModCatalogClient.GetVersionsAsync).
+/// (prot/lip-sdk.3.scd): ERR_PKG_NOT_FOUND.
 public sealed class CatalogNotFoundException(string message, string code, Exception? inner = null)
     : CatalogUnavailableException(message, inner) {
   public const string PackageNotFound = "ERR_PKG_NOT_FOUND";
-
-  public const string VersionNotFound = "ERR_PKG_VERSION_NOT_FOUND";
 
   public string Code { get; } = code;
 }
@@ -443,7 +446,7 @@ public sealed class ModCatalogClient(
             String(mod, "license")) {
           Downloads = Count(mod, "downloads"),
           ServerGames = games,
-          Kinds = KindsOf(Strings(mod, "kinds")),
+          Kinds = KindsOf(id, Strings(mod, "kinds")),
         });
       }
     }
@@ -462,33 +465,17 @@ public sealed class ModCatalogClient(
   public async Task<LoaderDb> GetLoaderDbAsync(CancellationToken cancellationToken = default) =>
       LoaderDb.Of(await GetDetailAsync(CatalogVariants.LeviLamina, cancellationToken));
 
-  /// Whether the versions of a package are listed by the catalogue alone (prot/lip-package.7.scd,
-  /// "Versions"): its id is below github.com/LiteLDev/, ASCII case ignored, and is not virtual.
-  /// The repository of such a package is never asked for its versions.
-  public static bool ListsVersions(string id) {
-    string location = id.Split('#', '@')[0];
-    return location.StartsWith(DependencyKinds.ShortPrefix, StringComparison.OrdinalIgnoreCase)
-        && location.Length > DependencyKinds.ShortPrefix.Length
-        && !location.AsSpan(DependencyKinds.ShortPrefix.Length).Contains('/')
-        && !DependencyKinds.IsVirtual(location);
-  }
-
-  /// The version list of a package (prot/lip-package.7.scd, "Versions"): the "version" of each
-  /// of "versions" of its file of the catalogue, https://levimc.org/api/v5/mods/&lt;id&gt;/index.json,
-  /// in the order of the file. Throws CatalogNotFoundException (ERR_PKG_VERSION_NOT_FOUND) when
-  /// the catalogue has no file of it, and CatalogUnavailableException when it cannot be read.
+  /// The versions the catalogue lists for a package (prot/lip-catalog.7.scd): the "version" of
+  /// each of "versions" of its file, https://levimc.org/api/v5/mods/&lt;id&gt;/index.json, in the
+  /// order of the file, through the cache as GetDetailAsync reads it. A read for user
+  /// interfaces: what a package resolves to comes from its source, not from this list. Throws
+  /// CatalogNotFoundException (ERR_PKG_NOT_FOUND) when the catalogue has no file of it, and
+  /// CatalogUnavailableException when it cannot be read.
   public async Task<IReadOnlyList<string>> GetVersionsAsync(
       string id, CancellationToken cancellationToken = default) {
-    string location = id.Split('#', '@')[0];
-    try {
-      CatalogDetail detail = await GetDetailAsync(location, cancellationToken);
-      return [.. detail.Versions.Select(version => version.Version)];
-    }
-    catch (CatalogNotFoundException ex) {
-      throw new CatalogNotFoundException(
-          $"The mod catalogue lists no versions of {location}.",
-          CatalogNotFoundException.VersionNotFound, ex);
-    }
+    ArgumentNullException.ThrowIfNull(id);
+    CatalogDetail detail = await GetDetailAsync(id.Split('#', '@')[0], cancellationToken);
+    return [.. detail.Versions.Select(version => version.Version)];
   }
 
   /// The versions of the game of a side ("server" or "client") and a platform
@@ -560,7 +547,7 @@ public sealed class ModCatalogClient(
               && f.ValueKind == JsonValueKind.Number && f.TryGetInt32(out int n) ? n : null;
           versions.Add(new CatalogVersion(
               name, CatalogVersion.IsPrerelease(name), Time(version, "released"),
-              Builds(version), format) {
+              Builds(id, version), format) {
             ListsVariants = version.TryGetProperty("variants", out JsonElement v)
                 && v.ValueKind == JsonValueKind.Object,
             ServerGames = ServerGames(version),
@@ -609,7 +596,7 @@ public sealed class ModCatalogClient(
           : [];
 
   /// The entries of the variants of a version, in the order of the file.
-  private static List<CatalogBuild> Builds(JsonElement version) {
+  private static List<CatalogBuild> Builds(string id, JsonElement version) {
     List<CatalogBuild> builds = [];
     if (!version.TryGetProperty("variants", out JsonElement variants)
         || variants.ValueKind != JsonValueKind.Object) {
@@ -627,6 +614,7 @@ public sealed class ModCatalogClient(
               variant.Name, String(entry, "side") ?? "", String(entry, "platform") ?? "",
               Dependencies(entry)) {
             Modpack = StringMap(entry, "deps").ContainsKey(DependencyKinds.Modpack),
+            Library = DependencyKinds.HasLibrary(id, StringMap(entry, "deps").Keys),
           });
         }
       }
@@ -844,15 +832,20 @@ public sealed class ModCatalogClient(
           : null;
 
   /// The kinds of a mod of index.json: the known ones of "kinds", each once, in the order of
-  /// CatalogQuery.Categories, a modpack only a modpack; without any, a mod
-  /// (prot/lip-catalog.7.scd, "Members").
-  private static List<string> KindsOf(List<string> kinds) {
-    List<string> known = [.. CatalogQuery.Categories.Select(c => c.Id).Where(kinds.Contains)];
+  /// CatalogQuery.Categories, a modpack only a modpack; "library" as well for a package of the
+  /// transitional rule of "@library" (DependencyKinds.HasLibrary); without any but "library", a
+  /// mod too (prot/lip-catalog.7.scd, "Members").
+  private static List<string> KindsOf(string id, List<string> kinds) {
+    bool library = kinds.Contains("library") || DependencyKinds.HasLibrary(id, []);
+    List<string> known = [
+      .. CatalogQuery.Categories.Select(c => c.Id)
+          .Where(kind => kind == "library" ? library : kinds.Contains(kind)),
+    ];
     if (known.Contains("modpack")) {
       return ["modpack"];
     }
 
-    return known.Count > 0 ? known : ["mod"];
+    return known.Any(kind => kind != "library") ? known : ["mod", .. known];
   }
 
   private static List<string> Strings(JsonElement element, string name) {
@@ -1275,12 +1268,14 @@ public static class CatalogQuery {
       _featured.TryGetValue(tag, out FeaturedTag? group) ? group.Label : tag;
 
   /// The categories of levimc.org/mods, in its order, with their labels: mod, modpack, addon
-  /// (behavior or resource packs) and world (CatalogMod.Kinds).
+  /// (behavior or resource packs), world and library (a prerequisite library)
+  /// (CatalogMod.Kinds).
   public static IReadOnlyList<(string Id, string Label)> Categories { get; } = [
     ("mod", "Mods"),
     ("modpack", "Modpacks"),
     ("addon", "Add-ons"),
     ("world", "Worlds"),
+    ("library", "Libraries"),
   ];
 
   /// The ids of the categories of a mod (Categories): its kinds, else a mod.

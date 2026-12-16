@@ -47,6 +47,12 @@ public sealed record CatalogBuild(
   /// "Dependency kinds").
   /// </summary>
   public bool Modpack { get; init; }
+
+  /// <summary>
+  /// Whether the entry has the fake dependency "@library", as written or by the transitional
+  /// rule (DependencyKinds.HasLibrary). A mark only.
+  /// </summary>
+  public bool Library { get; init; }
 }
 
 /// <summary>
@@ -241,9 +247,11 @@ public sealed record CatalogMod(
   public bool Modpack => throw null!;
 
   /// <summary>
-  /// What the latest version of the mod installs, as index.json says with "kinds": "modpack"
-  /// alone, else any of "mod", "addon" (behavior or resource packs) and "world", in the order
-  /// of CatalogQuery.Categories; without them, "mod". Empty for a project of CurseForge.
+  /// What the latest version of the mod is, as index.json says with "kinds": "modpack" alone,
+  /// else any of "mod", "addon" (behavior or resource packs) and "world", in the order of
+  /// CatalogQuery.Categories, and "library" besides them when the latest version has
+  /// "@library", as written or by the transitional rule (DependencyKinds.HasLibrary); without
+  /// any but "library", "mod" too. Empty for a project of CurseForge.
   /// </summary>
   public IReadOnlyList<string> Kinds { get; init; }
 
@@ -268,16 +276,13 @@ public sealed record CatalogMod(
 
 /// <summary>
 /// Thrown when the catalogue has no file of a mod (a status 404). Code is the error code
-/// (prot/lip-sdk.3.scd): ERR_PKG_NOT_FOUND for the file of a mod, ERR_PKG_VERSION_NOT_FOUND for
-/// the version list of a package (ModCatalogClient.GetVersionsAsync).
+/// (prot/lip-sdk.3.scd): ERR_PKG_NOT_FOUND.
 /// </summary>
 public sealed class CatalogNotFoundException : CatalogUnavailableException {
   // No public constructor.
   internal CatalogNotFoundException() => throw null!;
 
   public const string PackageNotFound = "ERR_PKG_NOT_FOUND";
-
-  public const string VersionNotFound = "ERR_PKG_VERSION_NOT_FOUND";
 
   public string Code { get; }
 }
@@ -326,7 +331,8 @@ public static class CatalogQuery {
 
   /// <summary>
   /// The categories of levimc.org/mods, in its order, with their labels: mod, modpack, addon
-  /// (behavior or resource packs) and world (CatalogMod.Kinds).
+  /// (behavior or resource packs), world and library (a prerequisite library)
+  /// (CatalogMod.Kinds).
   /// </summary>
   public static IReadOnlyList<(string Id, string Label)> Categories { get; }
 
@@ -1013,17 +1019,12 @@ public sealed class ModCatalogClient(
   public Task<LoaderDb> GetLoaderDbAsync(CancellationToken cancellationToken = default) => throw null!;
 
   /// <summary>
-  /// Whether the versions of a package are listed by the catalogue alone (prot/lip-package.7.scd,
-  /// "Versions"): its id is below github.com/LiteLDev/, ASCII case ignored, and is not virtual.
-  /// The repository of such a package is never asked for its versions.
-  /// </summary>
-  public static bool ListsVersions(string id) => throw null!;
-
-  /// <summary>
-  /// The version list of a package (prot/lip-package.7.scd, "Versions"): the "version" of each
-  /// of "versions" of its file of the catalogue, https://levimc.org/api/v5/mods/&lt;id&gt;/index.json,
-  /// in the order of the file. Throws CatalogNotFoundException (ERR_PKG_VERSION_NOT_FOUND) when
-  /// the catalogue has no file of it, and CatalogUnavailableException when it cannot be read.
+  /// The versions the catalogue lists for a package (prot/lip-catalog.7.scd): the "version" of
+  /// each of "versions" of its file, https://levimc.org/api/v5/mods/&lt;id&gt;/index.json, in the
+  /// order of the file, through the cache as GetDetailAsync reads it. A read for user
+  /// interfaces: what a package resolves to comes from its source, not from this list. Throws
+  /// CatalogNotFoundException (ERR_PKG_NOT_FOUND) when the catalogue has no file of it, and
+  /// CatalogUnavailableException when it cannot be read.
   /// </summary>
   public Task<IReadOnlyList<string>> GetVersionsAsync(
       string id,

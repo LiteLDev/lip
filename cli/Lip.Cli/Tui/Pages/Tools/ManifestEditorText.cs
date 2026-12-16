@@ -337,9 +337,9 @@ public static class ManifestEditorText {
           "以 @ 开头的键只能是 @modpack。",
           "以 @ 開頭的鍵只能是 @modpack。"),
       DraftProblemKind.NotModpackRange => L.T(
-          "The value of @modpack must be *.",
-          "@modpack 的值必须是 *。",
-          "@modpack 的值必須是 *。"),
+          "The value of @modpack and of @library must be *.",
+          "@modpack 和 @library 的值必须是 *。",
+          "@modpack 和 @library 的值必須是 *。"),
       DraftProblemKind.DuplicateDependency => L.T(
           "This package is a dependency already.", "已依赖这个包。", "已相依這個套件。"),
       DraftProblemKind.NotRange => L.T(

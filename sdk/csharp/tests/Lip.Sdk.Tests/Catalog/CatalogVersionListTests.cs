@@ -3,9 +3,9 @@ using Lip.Sdk.Catalog;
 
 namespace Lip.Sdk.Tests.Catalog;
 
-/// The version list of a package of LiteLDev comes from levimc.org alone
-/// (prot/lip-package.7.scd, "Versions"), and the versions of the game from its lists on
-/// levimc.org (prot/lip-package.7.scd, "Game versions").
+/// The versions the catalogue lists for a package, read from its file of the catalogue alone
+/// (prot/lip-catalog.7.scd), and the versions of the game from its lists on levimc.org
+/// (prot/lip-package.7.scd, "Game versions").
 public class CatalogVersionListTests {
   /// A fetch that answers from the files of conformance/ and records every URL asked for.
   private sealed class RecordingFetch {
@@ -29,12 +29,12 @@ public class CatalogVersionListTests {
   }
 
   [Fact]
-  public async Task GetVersionsAsync_LeviLamina_ReadsOnlyLeviMC() {
+  public async Task GetVersionsAsync_Package_ReadsOnlyItsFileOfTheCatalogue() {
     RecordingFetch recording = new();
     ModCatalogClient client = new(fetch: recording.Fetch);
 
     IReadOnlyList<string> versions = await client.GetVersionsAsync(
-        "github.com/LiteLDev/LeviLamina", TestContext.Current.CancellationToken);
+        "github.com/LiteLDev/LeviLamina#lua", TestContext.Current.CancellationToken);
 
     Assert.Equal("26.60.14", versions[0]);
     Assert.Contains("1.9.9", versions);
@@ -46,7 +46,7 @@ public class CatalogVersionListTests {
   }
 
   [Fact]
-  public async Task GetVersionsAsync_NoFile_IsVersionNotFound() {
+  public async Task GetVersionsAsync_NoFile_IsPackageNotFound() {
     RecordingFetch recording = new();
     ModCatalogClient client = new(fetch: recording.Fetch);
 
@@ -54,8 +54,24 @@ public class CatalogVersionListTests {
         () => client.GetVersionsAsync(
             "github.com/LiteLDev/NoSuchMod", TestContext.Current.CancellationToken));
 
-    Assert.Equal(CatalogNotFoundException.VersionNotFound, ex.Code);
+    Assert.Equal(CatalogNotFoundException.PackageNotFound, ex.Code);
     Assert.All(recording.Urls, url => Assert.StartsWith("https://levimc.org/api/v5/", url));
+  }
+
+  /// Every entry of LeviLamina has "@library" by the transitional rule, whatever its file says;
+  /// an entry of another package only as written (prot/lip-package.7.scd, "Dependency kinds").
+  [Fact]
+  public async Task GetDetailAsync_Entries_HaveLibraryWrittenOrTransitional() {
+    ModCatalogClient client = new(fetch: new RecordingFetch().Fetch);
+
+    CatalogDetail leviLamina = await client.GetDetailAsync(
+        "github.com/LiteLDev/LeviLamina", TestContext.Current.CancellationToken);
+    CatalogDetail mimalloc = await client.GetDetailAsync(
+        "github.com/LiteLDev/mimalloc", TestContext.Current.CancellationToken);
+
+    Assert.NotEmpty(leviLamina.Versions.SelectMany(v => v.Builds));
+    Assert.All(leviLamina.Versions.SelectMany(v => v.Builds), build => Assert.True(build.Library));
+    Assert.All(mimalloc.Versions.SelectMany(v => v.Builds), build => Assert.False(build.Library));
   }
 
   [Fact]
@@ -66,17 +82,6 @@ public class CatalogVersionListTests {
         () => client.GetIndexAsync(TestContext.Current.CancellationToken));
 
     Assert.IsNotType<CatalogNotFoundException>(ex);
-  }
-
-  [Theory]
-  [InlineData("github.com/LiteLDev/LeviLamina", true)]
-  [InlineData("github.com/liteldev/LeviLamina#lua@1.0.0", true)]
-  [InlineData("github.com/LiteLDev/minecraft", false)]
-  [InlineData("github.com/LiteLDev/bds", false)]
-  [InlineData("github.com/LiteLDev/a/b", false)]
-  [InlineData("github.com/other/LeviLamina", false)]
-  public void ListsVersions_Id_IsTrueForLiteLDevPackages(string id, bool lists) {
-    Assert.Equal(lists, ModCatalogClient.ListsVersions(id));
   }
 
   [Theory]

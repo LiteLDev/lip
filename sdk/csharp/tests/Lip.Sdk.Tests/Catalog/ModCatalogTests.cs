@@ -118,15 +118,22 @@ public class ModCatalogTests {
         {"mods": [
           {"id": "github.com/a/b", "modpack": true, "deps": {"@modpack": "*"},
            "gameVersions": ["1.26.60"], "kinds": ["skin"]},
-          {"id": "github.com/a/c", "kinds": ["world", "modpack"]}
+          {"id": "github.com/a/c", "kinds": ["world", "modpack"]},
+          {"id": "github.com/a/d", "kinds": ["library", "mod"]},
+          {"id": "github.com/a/e", "kinds": ["library"]},
+          {"id": "github.com/liteldev/LEVILAMINA", "kinds": ["mod"]}
         ]}
         """));
 
     CatalogIndex index = await client.GetIndexAsync(TestContext.Current.CancellationToken);
 
-    Assert.Equal([false, true], index.Mods.Select(mod => mod.Modpack));
-    // Without a known kind, a mod; a modpack is a modpack only.
-    Assert.Equal([["mod"], ["modpack"]], index.Mods.Select(mod => mod.Kinds.ToArray()));
+    Assert.Equal([false, true, false, false, false], index.Mods.Select(mod => mod.Modpack));
+    // Without a known kind, a mod; a modpack is a modpack only; a library in the order of the
+    // categories, a mod too without another kind; LeviLamina a library by the transitional
+    // rule of "@library", its id compared as package ids are.
+    Assert.Equal(
+        [["mod"], ["modpack"], ["mod", "library"], ["mod", "library"], ["mod", "library"]],
+        index.Mods.Select(mod => mod.Kinds.ToArray()));
     Assert.Empty(index.Mods[0].GameVersions);
     Assert.Null(index.Mods[0].ServerGames);
     Assert.False(index.Mods[0].DeclaresGame);
@@ -430,7 +437,8 @@ public class ModCatalogTests {
 
     Assert.Equal(expected, string.Join(',', mods.Select(mod => mod.Name)));
     Assert.Equal(
-        ["mod", "modpack", "addon", "world"], CatalogQuery.Categories.Select(category => category.Id));
+        ["mod", "modpack", "addon", "world", "library"],
+        CatalogQuery.Categories.Select(category => category.Id));
   }
 
   [Theory]

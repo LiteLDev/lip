@@ -134,6 +134,7 @@ public sealed class ModDetails {
   public static string Categories(CatalogMod mod) => mod.Source == CatalogSource.CurseForge ? ""
       : string.Join(", ", CatalogQuery.CategoriesOf(mod).Select(category => category switch {
         "modpack" => ModDetailsText.Modpack,
+        "library" => ModDetailsText.Library,
         "addon" => ModDetailsText.Addon,
         "world" => ModDetailsText.World,
         _ => "",
