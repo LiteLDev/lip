@@ -326,7 +326,10 @@ public static class ModpackExport {
       IFileInfo info = fs.FileInfo.New(Full(fs, root, path));
       return info.Exists ? info.Length : 0;
     }
-    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+    catch (Exception ex)
+        when (ex is IOException or UnauthorizedAccessException or ArgumentException) {
+      // A path that the file system cannot name (characters that Windows does not allow) has no
+      // size to tell.
       return 0;
     }
   }

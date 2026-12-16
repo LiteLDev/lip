@@ -1,5 +1,7 @@
 using System.IO.Abstractions.TestingHelpers;
 using System.Text.Json;
+using Lip.Sdk.Mcmod;
+using Lip.Sdk.Mcmod.Lock;
 using Lip.Sdk.ModOrder;
 
 namespace Lip.Sdk.Tests.ModOrder;
@@ -24,6 +26,12 @@ public class ModLoadOrderTests {
     return fs;
   }
 
+  /// Whether directories cannot all exist in the mock file system, whose names are compared
+  /// ignoring case on Windows: the instance is then read through the pure functions.
+  private static bool CollideHere(IReadOnlyList<string> directories) =>
+      OperatingSystem.IsWindows()
+      && directories.Distinct(StringComparer.OrdinalIgnoreCase).Count() != directories.Count;
+
   private static List<string> Strings(JsonElement array) =>
       [.. array.EnumerateArray().Select(e => e.GetString()!)];
 
@@ -35,12 +43,19 @@ public class ModLoadOrderTests {
     foreach (JsonElement c in fixture.RootElement.GetProperty("cases").EnumerateArray()) {
       count++;
       JsonElement state = c.GetProperty("state");
-      MockFileSystem fs = Instance(
-          Strings(c.GetProperty("directories")),
-          state.ValueKind == JsonValueKind.Null ? null : state.GetRawText());
+      List<string> directories = Strings(c.GetProperty("directories"));
+      string? stateText = state.ValueKind == JsonValueKind.Null ? null : state.GetRawText();
       List<string>? preferred = c.TryGetProperty("preferred", out JsonElement p) ? Strings(p) : null;
-      IReadOnlyList<string>? order = await ModLoadOrder.ComputeAsync(
-          fs, _root, preferred, TestContext.Current.CancellationToken);
+      IReadOnlyList<string>? order;
+      if (CollideHere(directories)) {
+        MockFileSystem stateOnly = Instance([], stateText);
+        LockFile? lockFile = stateText is null ? null : await new LockStore(stateOnly).Load(_root);
+        order = ModLoadOrder.Order(directories, lockFile, preferred);
+      } else {
+        order = await ModLoadOrder.ComputeAsync(
+            Instance(directories, stateText), _root, preferred,
+            TestContext.Current.CancellationToken);
+      }
       List<string> expected = Strings(c.GetProperty("order"));
       if (order is null || !order.SequenceEqual(expected)) {
         failures.Add($"{c.GetProperty("description").GetString()}: got "
@@ -62,6 +77,15 @@ public class ModLoadOrderTests {
       string? file = Conformance.StringOrNull(c, "file");
       List<string> expected = Strings(c.GetProperty("load"));
       IReadOnlyList<string> pure = ModLoadOrder.LoadOrder(directories, file);
+      if (CollideHere(directories)) {
+        if (!pure.SequenceEqual(expected)) {
+          failures.Add($"{c.GetProperty("description").GetString()}: got "
+              + $"[{string.Join(", ", pure)}], want [{string.Join(", ", expected)}]");
+        }
+
+        continue;
+      }
+
       MockFileSystem fs = Instance(directories, null);
       if (file is not null) {
         fs.AddFile(fs.Path.Join(_root, "mods", ModLoadOrder.FileName), new MockFileData(file));
