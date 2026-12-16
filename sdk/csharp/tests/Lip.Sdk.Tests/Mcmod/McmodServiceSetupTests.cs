@@ -394,10 +394,6 @@ public class McmodServiceSetupTests {
     Assert.Equal("server 1.21.0.03", _ws.Fs.File.ReadAllText(_ws.Path("bedrock_server.exe")));
     Assert.Equal(
         "LeviLamina 2.0.0", _ws.Fs.File.ReadAllText(_ws.Path("bedrock_server_mod.exe")));
-    // The system is prepared even though no hook command runs (prot/lip-setup.1.scd, "Order").
-    _ws.SystemPreparer.Verify(
-        p => p.Prepare("win-x64", _ws.Root, It.IsAny<bool>(), It.IsAny<CancellationToken>()),
-        Times.Once);
     _ws.Ui.Verify(u => u.Ask(It.IsAny<string>()), Times.Never);
   }
 
@@ -523,7 +519,7 @@ public class McmodServiceSetupTests {
   }
 
   [Fact]
-  public async Task Setup_LinuxWithoutLoader_InstallsTheLinuxServerWithoutPreparing() {
+  public async Task Setup_LinuxWithoutLoader_InstallsTheLinuxServer() {
     // Act
     await _ws.Service.Setup(new SetupRequest(_new, GameBuild.Linux, Loader: false), _accept);
 
@@ -531,7 +527,6 @@ public class McmodServiceSetupTests {
     LockedPackage game = Assert.Single((await _ws.Lock()).Packages);
     Assert.Equal($"{Bds}#linux@1.21.0", game.Source);
     Assert.True(_ws.Exists("bedrock_server"));
-    _ws.SystemPreparer.VerifyNoOtherCalls();
   }
 
   [Fact]

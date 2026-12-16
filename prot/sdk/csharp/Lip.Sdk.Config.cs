@@ -53,8 +53,10 @@ public sealed record Setting(string Key, string? Value);
 /// "liprc.json").
 ///
 /// workspaceRoot gives the workspace root of Scope.Workspace, the current directory without it;
-/// configDirectory is the config directory, that of the invocation without it; inMainlandChina
-/// decides whether the user is in mainland China (Region), for EffectiveGithubProxyAsync.
+/// configDirectory is the config directory, that of the host environment
+/// (Host.HostEnvironment.Current) without it; inMainlandChina decides whether the user is in
+/// mainland China (Region), MainlandChina.Of(Host.HostEnvironment.Current) without it, for
+/// EffectiveGithubProxyAsync.
 ///
 /// The changes (SetAsync, DeleteAsync) of the files by this process are made one at a time: each
 /// reads the file and writes it whole, atomically.

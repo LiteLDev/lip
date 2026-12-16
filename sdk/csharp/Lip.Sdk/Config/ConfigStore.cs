@@ -25,7 +25,7 @@ namespace Lip.Sdk.Config;
 ///
 /// When github_proxy is not configured, the proxy that lip uses is the automatic proxy when the
 /// user is in mainland China (prot/config.toml.5.scd, "Region"); inMainlandChina decides that,
-/// for tests, and MainlandChina.OfThisInvocation without it.
+/// for tests, and MainlandChina.Of(Host.HostEnvironment.Current) without it.
 ///
 /// The changes (SetAsync, DeleteAsync) of the files by this process are made one at a time: each
 /// reads the file and writes it whole, atomically.
@@ -56,13 +56,13 @@ public class ConfigStore(
 
   private const string _liprcFormatVersionKey = "format_version";
 
-  // The config directory of the invocation that the service is created for, unless one is given:
+  // The config directory of the environment that the service is created for, unless one is given:
   // a test on the real file system gives its own, so that it does not read that of the user.
   private readonly string _configPath =
-      Path.Join(configDirectory ?? LipDirectories.Config, FileName);
+      Path.Join(configDirectory ?? Host.HostEnvironment.Current.ConfigDirectory, FileName);
 
   private readonly string _liprcPath =
-      Path.Join(configDirectory ?? LipDirectories.Config, LiprcFileName);
+      Path.Join(configDirectory ?? Host.HostEnvironment.Current.ConfigDirectory, LiprcFileName);
 
   private static readonly Key _githubProxy = new(
       GithubProxyKey, null, GithubProxy.IsValid,
@@ -158,7 +158,7 @@ public class ConfigStore(
   /// "Region"). It applies only when github_proxy is not configured.
   internal string? AutomaticGithubProxy() => InMainlandChina() ? GithubProxy.Automatic : null;
 
-  internal bool InMainlandChina() => (_inMainlandChina ?? MainlandChina.OfThisInvocation)();
+  internal bool InMainlandChina() => _inMainlandChina?.Invoke() ?? MainlandChina.Of(Host.HostEnvironment.Current);
 
   /// The value of run_hooks, true by default.
   public async Task<bool> RunHooksAsync(CancellationToken cancellationToken = default) {

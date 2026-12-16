@@ -613,6 +613,28 @@ public sealed record OperationResult(
 }
 
 /// <summary>
+/// The side of a workspace (prot/lip-package.7.scd, "Terms").
+/// </summary>
+public enum McmodSide {
+  Server,
+  Client,
+}
+
+/// <summary>
+/// The environment (side, platform) of a workspace (prot/lip-package.7.scd, "Terms"). Platform is
+/// a .NET RID.
+/// </summary>
+public record LipEnvironment(McmodSide Side, string Platform) {
+}
+
+/// <summary>
+/// A workspace as lip run reads it (PublicApi.WorkspaceForRun.Read): its absolute root, its state file,
+/// null when it has none, and its environment.
+/// </summary>
+public sealed record RunWorkspace(string Root, LockFile? Lock, LipEnvironment Environment) {
+}
+
+/// <summary>
 /// A source (prot/lip-package.7.scd, "Sources"): target [ "#" variant ], where a remote repository
 /// may be followed by [ "@" ref ] after the variant.
 /// </summary>

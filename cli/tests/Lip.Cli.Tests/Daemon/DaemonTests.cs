@@ -7,6 +7,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using Lip.Cli.Commands;
 using Lip.Cli.Daemon;
+using Lip.Cli.Host;
 using Lip.Cli.Infrastructure;
 using Lip.Cli.Servers;
 using Lip.Cli.Tui;
@@ -783,7 +784,7 @@ public sealed class DaemonTests : IAsyncDisposable {
         App app = new(new AppOptions {
           Terminal = terminal,
           CreateClient = (interaction, hookOutput, workspace) =>
-              LipClient.Create(fs, interaction, hookOutput, workspace),
+              LipClients.Create(fs, interaction, hookOutput, workspace),
           Catalog = new ModCatalogClient((_, _) => Task.FromResult("{}")),
           Version = "1.2.3",
           WorkingDirectory = invocation.WorkingDirectory,

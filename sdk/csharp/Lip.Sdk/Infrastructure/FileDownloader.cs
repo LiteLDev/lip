@@ -212,7 +212,7 @@ public class FileDownloader(
       IFlurlRequest request = url.AllowAnyHttpStatus();
       if (range is not null) {
         // Over HTTP/1.1, so that each range has a connection of its own: the ranges of one
-        // HTTP/2 connection share what the server sends that connection (RunTrace.TraceHttp).
+        // HTTP/2 connection share what the server sends that connection (Host.HostEnvironment.ConfigureHttp).
         request = request.WithHeader("Range", range)
             .WithSettings(settings => settings.HttpVersion = "1.1");
       }
