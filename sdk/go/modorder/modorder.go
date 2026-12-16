@@ -71,28 +71,33 @@ func Folders(modsDir string) ([]string, error) {
 	return folders, nil
 }
 
-// Compute is the load order of the Mod folders under <instanceDir>/mods,
-// without a preferred order (ComputePreferred).
-func Compute(instanceDir string) ([]string, error) {
-	return ComputePreferred(instanceDir, nil)
-}
-
-// ComputePreferred is the load order of the Mod folders under
-// <instanceDir>/mods (prot/lip-modorder.5.scd, "Writing"), with preferred the names
-// in the order the launcher keeps for the instance ("Preferred order"), nil
-// for none. It is nil when the instance has no mods directory.
-func ComputePreferred(instanceDir string, preferred []string) ([]string, error) {
+// Compute is the load order of the Mod folders under <instanceDir>/mods
+// (prot/lip-modorder.5.scd, "Writing"), with preferred the names in the order
+// the launcher keeps for the instance ("Preferred order"), nil for none. It
+// is nil when the instance has no mods directory.
+func Compute(instanceDir string, preferred []string) ([]string, error) {
 	folders, err := Folders(filepath.Join(instanceDir, "mods"))
 	if err != nil || folders == nil {
 		return nil, err
 	}
+	lf, ok, err := pkgfile.LoadWorkspace(instanceDir)
+	if err != nil || !ok {
+		lf = nil
+	}
+	return Order(folders, lf, preferred), nil
+}
+
+// Order is the load order of the mod directories folders given the state
+// file lock of the instance (nil for none) and its preferred order preferred
+// (nil for none), as prot/lip-modorder.5.scd, "Writing", computes it.
+func Order(folders []string, lock *pkgmodel.LockFile, preferred []string) []string {
 	var packages []pkgmodel.LockedPackage
 	side, platform := "", ""
-	if lf, ok, err := pkgfile.LoadWorkspace(instanceDir); err == nil && ok && lf != nil {
-		packages = lf.Packages
-		side, platform = lf.Side, lf.Platform
+	if lock != nil {
+		packages = lock.Packages
+		side, platform = lock.Side, lock.Platform
 	}
-	return order(folders, packages, side, platform, preferred), nil
+	return order(folders, packages, side, platform, preferred)
 }
 
 // preferredOrder sorts nodes in the preferred order: each at the place of
@@ -228,6 +233,9 @@ func dependencyIDs(p *pkgmodel.LockedPackage, side, platform string) []string {
 	}
 	var out []string
 	for _, d := range entry.Deps {
+		if strings.HasPrefix(d.Key, "@") {
+			continue // a fake dependency ("@modpack", "@library", ...) names no package
+		}
 		key := pkgmodel.ExpandBare(d.Key)
 		source, err := ref.Parse(key, true)
 		if err != nil {
@@ -238,27 +246,31 @@ func dependencyIDs(p *pkgmodel.LockedPackage, side, platform string) []string {
 	return out
 }
 
-// Write computes the order and writes <instanceDir>/mods/.load_order.json,
-// without a preferred order (WritePreferred).
-func Write(instanceDir string) error {
-	return WritePreferred(instanceDir, nil)
+// Content is the content of a load order file that holds order:
+// format_version 1, indented by two spaces, with a final line break.
+func Content(order []string) []byte {
+	if order == nil {
+		order = []string{}
+	}
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", "  ")
+	_ = enc.Encode(File{FormatVersion: FormatVersion, Order: order}) // cannot fail
+	return buf.Bytes()
 }
 
-// WritePreferred computes the order with the preferred order preferred
-// (ComputePreferred) and writes <instanceDir>/mods/.load_order.json
-// atomically, leaving the file untouched when its content would not change.
-// It writes nothing when the instance has no mods directory.
-func WritePreferred(instanceDir string, preferred []string) error {
-	folders, err := ComputePreferred(instanceDir, preferred)
+// Write computes the order with the preferred order preferred (Compute)
+// and writes <instanceDir>/mods/.load_order.json atomically, leaving the
+// file untouched when its content would not change. It writes nothing when
+// the instance has no mods directory.
+func Write(instanceDir string, preferred []string) error {
+	folders, err := Compute(instanceDir, preferred)
 	if err != nil || folders == nil {
 		return err
 	}
 	path := filepath.Join(instanceDir, "mods", FileName)
-	data, err := json.MarshalIndent(File{FormatVersion: FormatVersion, Order: folders}, "", "  ")
-	if err != nil {
-		return err
-	}
-	data = append(data, '\n')
+	data := Content(folders)
 	if old, err := os.ReadFile(path); err == nil && bytes.Equal(old, data) {
 		return nil
 	}

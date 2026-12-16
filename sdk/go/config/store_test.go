@@ -5,9 +5,10 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/LiteLDev/lip/sdk/go/internal/hosttest"
 )
 
 func newStore(t *testing.T) (*Store, *[]error) {
@@ -290,23 +291,16 @@ func TestOtherLiprcIsKept(t *testing.T) {
 }
 
 func TestDir(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Setenv("APPDATA", `C:\Users\u\AppData\Roaming`)
-		if got := Dir(); got != `C:\Users\u\AppData\Roaming\lip` {
-			t.Fatalf("Dir() = %q", got)
-		}
-		return
+	if got := Dir(); got != "" {
+		t.Fatalf("Dir() without a host = %q", got)
 	}
-	t.Setenv("XDG_CONFIG_HOME", "/xdg")
-	if got := Dir(); got != "/xdg/lip" {
-		t.Fatalf("Dir() = %q", got)
+	if _, err := (&Store{}).Path(ScopeUser); err == nil {
+		t.Fatal("Path(ScopeUser) without a config directory")
 	}
-	t.Setenv("HOME", "/home/u")
-	for _, xdg := range []string{"", "relative"} {
-		t.Setenv("XDG_CONFIG_HOME", xdg)
-		if got := Dir(); got != "/home/u/.config/lip" {
-			t.Fatalf("XDG_CONFIG_HOME=%q: Dir() = %q", xdg, got)
-		}
+	dir := filepath.Join(t.TempDir(), "lip")
+	hosttest.Set(t, &hosttest.Env{Config: dir})
+	if got := Dir(); got != dir {
+		t.Fatalf("Dir() = %q, want %q", got, dir)
 	}
 }
 
