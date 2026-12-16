@@ -15,6 +15,7 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Locale;
@@ -54,9 +55,6 @@ public final class SchemaSource {
     /** Bounds the body of a schema got from a URL. */
     public static final int MAX_SCHEMA_SIZE = 8 << 20;
 
-    /** The directory of the cache of the host where the schemas that are https URLs are kept. */
-    public static final String CACHE_DIR_NAME = "schemas";
-
     private final File modDir;
     private final Fetch fetch;
     private final File cacheDir;
@@ -65,7 +63,7 @@ public final class SchemaSource {
     /**
      * @param modDir   the mod directory; the schemas that are files are inside it
      * @param fetch    gets an https URL; null forbids them
-     * @param cacheDir keeps what {@code fetch} got (the {@code http-<hash>} entries), and serves when a request
+     * @param cacheDir keeps what {@code fetch} got (the {@code http-<H>} entries of lip-userspace(7), "Cache"), and serves when a request
      *                 fails; null means no cache
      */
     public SchemaSource(File modDir, Fetch fetch, File cacheDir) {
@@ -78,14 +76,13 @@ public final class SchemaSource {
     /**
      * The schemas of the mod directory {@code modDirectory} (lip-sdk(3), "modconfig": {@code SchemaSource
      * { modDirectory, host }}): those that are https URLs are fetched with the transport of {@code host} and kept in
-     * {@link #CACHE_DIR_NAME} of its cache directory.
+     * its cache directory as {@code http-<H>} entries (lip-userspace(7), "Cache").
      */
     public SchemaSource(File modDirectory, Host host) {
         this.modDir = modDirectory;
         this.host = host;
         this.fetch = SchemaFetch.https(host.environment().transport());
-        File cache = host.environment().cacheDir();
-        this.cacheDir = cache == null ? null : new File(cache, CACHE_DIR_NAME);
+        this.cacheDir = host.environment().cacheDir();
     }
 
     /** The mod directory. */
@@ -239,15 +236,37 @@ public final class SchemaSource {
         }
     }
 
-    /** The cache entry of a URL: {@code http-} and the first 8 bytes of the SHA-256 of the URL, in hex. */
+    /**
+     * The cache entry of a URL (lip-userspace(7), "Cache"): {@code http-} and the lowercase hexadecimal SHA-256 of
+     * the URL without its fragment, in UTF-8.
+     */
     static String cacheEntryName(String url) {
         try {
-            byte[] sum = MessageDigest.getInstance("SHA-256").digest(url.getBytes(StandardCharsets.UTF_8));
+            int hash = url.indexOf('#');
+            String key = hash < 0 ? url : url.substring(0, hash);
+            byte[] sum = MessageDigest.getInstance("SHA-256").digest(key.getBytes(StandardCharsets.UTF_8));
             StringBuilder b = new StringBuilder("http-");
-            for (int i = 0; i < 8; i++) b.append(String.format("%02x", sum[i] & 0xff));
+            for (int i = 0; i < sum.length; i++) b.append(String.format("%02x", sum[i] & 0xff));
             return b.toString();
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
+        }
+    }
+
+    /**
+     * Writes a cache entry through a {@code .tmp} file of a name no other process uses, then renames it
+     * (lip-userspace(7), "Cache").
+     */
+    private static void keep(File entry, byte[] body) throws IOException {
+        File dir = entry.getAbsoluteFile().getParentFile();
+        if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("cannot create " + dir);
+        File tmp = File.createTempFile(entry.getName() + "-", ".tmp", dir);
+        try {
+            Files.write(tmp.toPath(), body);
+            Files.move(tmp.toPath(), entry.toPath(), StandardCopyOption.REPLACE_EXISTING,
+                    StandardCopyOption.ATOMIC_MOVE);
+        } finally {
+            Files.deleteIfExists(tmp.toPath());
         }
     }
 
@@ -262,7 +281,7 @@ public final class SchemaSource {
                 byte[] body = fetch.get(loc);
                 if (cached != null) {
                     try {
-                        TextFormats.writeAtomically(cached, body);
+                        keep(cached, body);
                     } catch (IOException ignored) {
                         // The cache is only a convenience.
                     }

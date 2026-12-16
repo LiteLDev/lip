@@ -74,8 +74,8 @@ not declare is not part of the API and may change in any release. By capability:
 | CurseForge packages | `engine.CurseForge`, `Engine.curseForge` |
 | Browsing CurseForge | `curseforge.CurseForgeCatalog`, `CurseForgeFeed` |
 | `levimc://` links | `ids.DeepLink` |
-| Errors | `LipException` (`code()`) |
-| Configuration files of mods | `modconfig.ModConfig` (`files`, `read`, `check`, `save`), `SchemaSource`; `ModConfigManager`, `ModConfigService`, `ConfigEditor`, `ConfigReport`, `JsonValues` |
+| Cancellation and errors | `org.levimc.lip.Cancel`, `LipException` (`code()`) |
+| Configuration files of mods | `modconfig.ModConfig` (`files`, `read`, `check`, `save`), `SchemaSource`, `Node`; `ModConfigManager`, `ModConfigService`, `ConfigEditor`, `Report` |
 | The load order of mods | `modorder.ModOrder` (`compute`, `write`, `load`) |
 | Modpacks | `modpack.Modpack` (`plan`), `ModpackPlan` (`manifest`, `write`); importing: `Engine.readPackage`, `checkPackageFile` |
 | Local content | `content.LocalSources`, `ContentPackages`, `ContentAdoption`, `McmodCheck`, `EngineFactory.readLocal` (`LocalPackage`), `Engine.store`, `adopt`, `importLocalMod`, `releaseLocalMod`, `importModFolder`, `releaseModFolder` |
@@ -84,7 +84,6 @@ not declare is not part of the API and may change in any release. By capability:
 | Archives and Git remotes | `sources.Sources` (`directory`, `zip`), `ArchiveSource`, `GitRemote` |
 | Cache | `engine.Config` (`cacheClean`, `cacheSize`, `cacheDir`) |
 | The application | `host.Host`, `Environment`, `GameProvider`, `CommandRunner`, `Confirmer`; `Host.setAppName`, `CatalogEnv.Builder.userAgent` |
-| Cancellation and failures | `org.levimc.lip.Cancel`, `LipException` |
 
 The Java SDK has no API for running a server, for writing package files (`lip init`, `lip migrate`, `lip pkg`), for
 the configuration of a server, or for mapping the mods of an instance to the catalogue.

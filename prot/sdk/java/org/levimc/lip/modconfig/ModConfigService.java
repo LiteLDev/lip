@@ -7,8 +7,6 @@
 // and a final field is declared without its initialisation unless its value is part of the API.
 package org.levimc.lip.modconfig;
 
-import com.google.gson.JsonElement;
-
 /**
  * Reads, checks and writes the configuration files of one installed mod, as lip does (prot/lip-tui.1.scd,
  * "Configuration"), with an optional JSON Schema that describes and checks them.
@@ -30,14 +28,14 @@ public final class ModConfigService {
      * Checks a change of the value of a file, from {@code before} to {@code after}, whose location is the JSON
      * Pointer of the value that changed (of the array or the object, for a value added to it or removed from it).
      * The change is not taken when, with it, the validation gives an error at the location or below it that it
-     * does not give without it.
+     * does not give without it. A malformed node fails with {@link ConfigException#VALUE}.
      */
-    public CheckResult check(String rel, JsonElement before, JsonElement after, String location) throws ConfigException { throw new UnsupportedOperationException(); }
+    public CheckResult check(String rel, Node before, Node after, String location) throws ConfigException { throw new UnsupportedOperationException(); }
 
     /**
      * Writes the value of a configuration file, atomically, after keeping the file as {@code <name>.backup}. A JSON
      * file is written as a JSON file, which holds no comments. A TOML file keeps its comments, and changes only
-     * where the value differs ({@code TomlEditor}).
+     * where the value differs ({@code TomlEditor}). A malformed node fails with {@link ConfigException#VALUE}.
      */
-    public void save(String rel, JsonElement value) throws ConfigException { throw new UnsupportedOperationException(); }
+    public void save(String rel, Node value) throws ConfigException { throw new UnsupportedOperationException(); }
 }

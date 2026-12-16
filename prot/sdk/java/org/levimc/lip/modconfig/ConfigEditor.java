@@ -9,8 +9,6 @@ package org.levimc.lip.modconfig;
 
 import java.util.List;
 
-import com.google.gson.JsonElement;
-
 /**
  * The state of one configuration file being edited as a tree: the value, the report of its validation, and the
  * edits (change a value, add or remove a member or an element). An edit is taken only when it adds no validation
@@ -45,7 +43,8 @@ public final class ConfigEditor {
     /** For a file that was read and parsed. */
     public ConfigEditor(ModConfigService service, String rel, ReadResult read) { throw new UnsupportedOperationException(); }
 
-    public JsonElement root() { throw new UnsupportedOperationException(); }
+    /** The value being edited. */
+    public Node root() { throw new UnsupportedOperationException(); }
 
     public Report report() { throw new UnsupportedOperationException(); }
 
@@ -57,19 +56,19 @@ public final class ConfigEditor {
     public static String pointer(List<String> path) { throw new UnsupportedOperationException(); }
 
     /** The value at a place, or null. */
-    public JsonElement get(List<String> path) { throw new UnsupportedOperationException(); }
+    public Node get(List<String> path) { throw new UnsupportedOperationException(); }
 
     /** Whether the value at a place is not to be edited: the member {@code $schema} of the file, which says where its schema is. */
     public boolean isReadOnly(List<String> path) { throw new UnsupportedOperationException(); }
 
-    /** Changes the value at a place; the root is the empty place. */
-    public Outcome set(List<String> path, JsonElement value) { throw new UnsupportedOperationException(); }
+    /** Changes the value at a place; the root is the empty place. A malformed node is {@link Problem#FAILED}. */
+    public Outcome set(List<String> path, Node node) { throw new UnsupportedOperationException(); }
 
     /** Adds a member to the object at a place. */
-    public Outcome addMember(List<String> objectPath, String name, JsonElement value) { throw new UnsupportedOperationException(); }
+    public Outcome addMember(List<String> objectPath, String name, Node node) { throw new UnsupportedOperationException(); }
 
     /** Adds an element at the end of the array at a place. */
-    public Outcome addElement(List<String> arrayPath, JsonElement value) { throw new UnsupportedOperationException(); }
+    public Outcome addElement(List<String> arrayPath, Node node) { throw new UnsupportedOperationException(); }
 
     /** Removes the member or the element at a place. */
     public Outcome remove(List<String> path) { throw new UnsupportedOperationException(); }
@@ -78,8 +77,8 @@ public final class ConfigEditor {
     public void save() throws ConfigException { throw new UnsupportedOperationException(); }
 
     /** A new value of the given kind, with a text for the scalars; null when the text is not a number. */
-    public static JsonElement newValue(String type, String text) { throw new UnsupportedOperationException(); }
+    public static Node newValue(String type, String text) { throw new UnsupportedOperationException(); }
 
-    /** The kind of a value: object, array, string, number, boolean or null. */
-    public static String typeOf(JsonElement v) { throw new UnsupportedOperationException(); }
+    /** The kind of a value: object, array, string, number, boolean or null (also for a null node). */
+    public static String typeOf(Node v) { throw new UnsupportedOperationException(); }
 }

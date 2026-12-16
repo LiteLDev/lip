@@ -7,9 +7,11 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 import java.io.File;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.List;
 
-import com.google.gson.JsonParser;
 
 import org.junit.Rule;
 import org.junit.Test;
@@ -41,12 +43,25 @@ public class ModConfigTest {
         assertEquals("json", r.format());
         assertNull(r.schemaError());
         assertEquals("demo.schema.json", r.schemaRef());
-        com.google.gson.JsonObject after = r.value().deepCopy().getAsJsonObject();
-        after.add("port", JsonValues.number("70000"));
-        CheckResult bad = ModConfig.check(source, "config/demo.json", r.value(), after, "/port", null);
+        Node before = r.value();
+        assertEquals(Node.OBJECT, before.type());
+        assertEquals(Arrays.asList("port", "name"), before.keys());
+        assertEquals(new Node(Node.NUMBER, "80", false, null, null), before.children().get(0));
+        List<Node> members = new ArrayList<>(before.children());
+        members.set(0, new Node(Node.NUMBER, "70000", false, null, null));
+        Node after = new Node(Node.OBJECT, null, false, before.keys(), members);
+        CheckResult bad = ModConfig.check(source, "config/demo.json", before, after, "/port", null);
         assertNotNull(bad.reason());
-        ModConfig.save(source, "config/demo.json", JsonParser.parseString("{\"port\": 81, \"name\": \"ab\"}"), null);
+        members.set(0, new Node(Node.NUMBER, "81", false, null, null));
+        ModConfig.save(source, "config/demo.json", new Node(Node.OBJECT, null, false, before.keys(), members), null);
         assertTrue(f.read("config/demo.json").contains("81"));
+        try {
+            ModConfig.save(source, "config/demo.json",
+                    new Node(Node.OBJECT, null, false, Arrays.asList("a", "a"), members), null);
+            fail();
+        } catch (LipException e) {
+            assertEquals("ERR_MODCFG_VALUE", e.code());
+        }
 
         Cancel cancel = new Cancel();
         cancel.cancel();
