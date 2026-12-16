@@ -1,178 +1,143 @@
 {
   "codes": [
     {
-      "code": "ERR_FETCH_LL_DB",
-      "meaning": "The loader list (the file of LeviLamina) cannot be read"
-    },
-    {
-      "code": "ERR_LL_NO_COMPATIBLE_VERSION",
-      "meaning": "No loader choice exists"
-    },
-    {
-      "code": "ERR_LL_VERSION_UNSUPPORTED",
-      "meaning": "The loader that was asked for is not a loader choice"
-    },
-    {
-      "code": "ERR_MODCFG_PARSE",
-      "meaning": "A configuration file of a mod cannot be parsed"
-    },
-    {
-      "code": "ERR_MODCFG_PATH",
-      "meaning": "The path of a configuration file is not one of the mod"
-    },
-    {
-      "code": "ERR_MODCFG_READ",
-      "meaning": "A configuration file of a mod cannot be read"
-    },
-    {
-      "code": "ERR_MODCFG_VALUE",
-      "meaning": "A value set in a configuration file of a mod is not valid"
-    },
-    {
-      "code": "ERR_MODCFG_WRITE",
-      "meaning": "A configuration file of a mod cannot be written"
-    },
-    {
-      "code": "ERR_NOT_A_MODPACK",
-      "meaning": "A modpack file is not that of a modpack with a game dependency"
-    },
-    {
-      "code": "ERR_PKG_GAME_VERSION_UNSUPPORTED",
-      "meaning": "The version does not run on the game of the workspace, or the host declined to install or upgrade the game that it needs"
+      "code": "ERR_PKG_TASK_CANCELLED",
+      "meaning": "it was cancelled (\"Cancellation\")."
     },
     {
       "code": "ERR_PKG_INDEX_TIMEOUT",
-      "meaning": "index.json of the catalogue was not received in time"
+      "meaning": "index.json of the catalogue was not received in time (lip-catalog(7), \"Files\")."
     },
     {
       "code": "ERR_PKG_INDEX_UNAVAILABLE",
-      "meaning": "index.json of the catalogue cannot be read, and the cache has none"
-    },
-    {
-      "code": "ERR_PKG_INVALID_GITHUB_PROXY",
-      "meaning": "A value of github_proxy is not valid"
-    },
-    {
-      "code": "ERR_PKG_LOCAL_NOT_A_PACKAGE",
-      "meaning": "A local path names no package"
-    },
-    {
-      "code": "ERR_PKG_LOCAL_NOT_FOUND",
-      "meaning": "A local path names nothing"
+      "meaning": "index.json of the catalogue cannot be read, and the cache has none."
     },
     {
       "code": "ERR_PKG_NOT_FOUND",
-      "meaning": "The catalogue has no mod of that id"
-    },
-    {
-      "code": "ERR_PKG_NO_ANDROID_BUILD",
-      "meaning": "The version has no client entry for the platform of the instance, an Android platform"
-    },
-    {
-      "code": "ERR_PKG_QUERY_FAILED",
-      "meaning": "Whether the loader is installed cannot be told"
-    },
-    {
-      "code": "ERR_PKG_TASK_CANCELLED",
-      "meaning": "The operation was cancelled"
+      "meaning": "the catalogue has no file for that id (lip-catalog(7), \"Files\"), or no mod of it."
     },
     {
       "code": "ERR_PKG_VERSION_NOT_FOUND",
-      "meaning": "The version asked for is not a version of the package"
+      "meaning": "the version asked for is not a version of the package."
     },
     {
-      "code": "ERR_CONFIG_INVALID",
-      "meaning": "A configuration file of lip, or the schema of a configuration file of a mod, cannot be used"
+      "code": "ERR_PKG_QUERY_FAILED",
+      "meaning": "whether the loader is installed cannot be told (lip-catalog(7), \"Installing from the catalogue\")."
     },
     {
-      "code": "ERR_TOML_PARSE",
-      "meaning": "A TOML file is not a TOML document that represents a JSON value"
+      "code": "ERR_FETCH_LL_DB",
+      "meaning": "the loader list cannot be read (lip-catalog(7), \"Compatibility of the client\")."
     },
     {
-      "code": "ERR_PKG_INVALID_PACKAGE",
-      "meaning": "A package file, an entry of one, or a tooth.json is not valid"
+      "code": "ERR_PKG_GAME_VERSION_UNSUPPORTED",
+      "meaning": "the version does not run on the game of the workspace; or an operation needs a game that the workspace does not have, and no build of the game satisfies it or the host does not agree to install it (lip-workspace(7), \"The game\")."
     },
     {
-      "code": "ERR_PKG_NEWER_FORMAT",
-      "meaning": "A package file is of a format newer than the SDK knows"
+      "code": "ERR_LL_NO_COMPATIBLE_VERSION",
+      "meaning": "no loader choice exists."
     },
     {
-      "code": "ERR_PKG_INVALID_WORKSPACE",
-      "meaning": "The state file, or the layout of the workspace, is not valid"
+      "code": "ERR_LL_VERSION_UNSUPPORTED",
+      "meaning": "the loader that was asked for is not a loader choice."
     },
     {
-      "code": "ERR_PKG_NO_PACKAGE_FOUND",
-      "meaning": "No archive of a source is a package, or none can be obtained"
+      "code": "ERR_PKG_NO_ANDROID_BUILD",
+      "meaning": "the version has no client entry for the platform of the instance, an Android platform."
     },
     {
-      "code": "ERR_PKG_NO_ENTRY_FOR_ENVIRONMENT",
-      "meaning": "A source names packages, but none has an entry for the environment"
+      "code": "ERR_PKG_LOCAL_NOT_FOUND",
+      "meaning": "a local path names nothing."
     },
     {
-      "code": "ERR_PKG_INSTALL_FAILED",
-      "meaning": "Installing or uninstalling a package failed for a reason that no other code names"
+      "code": "ERR_PKG_LOCAL_NOT_A_PACKAGE",
+      "meaning": "a local path names no package (lip-package(7), \"Local paths\")."
     },
     {
-      "code": "ERR_PKG_ALREADY_EXPLICITLY_INSTALLED",
-      "meaning": "An install requests a package that is already explicitly installed"
+      "code": "ERR_NOT_A_MODPACK",
+      "meaning": "a modpack file is not that of a modpack with a game dependency."
     },
     {
-      "code": "ERR_PKG_NOT_INSTALLED",
-      "meaning": "A package is not installed"
-    },
-    {
-      "code": "ERR_PKG_NOT_EXPLICIT",
-      "meaning": "A package is installed, but not explicitly"
-    },
-    {
-      "code": "ERR_PKG_UNSATISFIABLE",
-      "meaning": "No valid set of packages satisfies the requests"
-    },
-    {
-      "code": "ERR_PKG_CONFLICT",
-      "meaning": "A file owned by another package, a duplicate identity or a duplicate name"
-    },
-    {
-      "code": "ERR_PKG_INVALID_ARGUMENT",
-      "meaning": "An argument of an operation is not valid"
-    },
-    {
-      "code": "ERR_PKG_ENV_MISMATCH",
-      "meaning": "The state file records another environment"
+      "code": "ERR_PKG_INVALID_GITHUB_PROXY",
+      "meaning": "a value of github_proxy is not valid (config.toml(5))."
     },
     {
       "code": "ERR_PKG_WORKSPACE_LOCKED",
-      "meaning": "Another process is changing the workspace"
+      "meaning": "another process holds the workspace lock (lip-workspace(7), \"Workspace lock\")."
     },
     {
-      "code": "ERR_PKG_SERVER_RUNNING",
-      "meaning": "Another process runs the server of the workspace"
+      "code": "ERR_PKG_INTERRUPTED",
+      "meaning": "recovering an interrupted operation fails, and .lip/journal is kept (journal(5), \"Recovery\"). A dry run that finds .lip/journal does not fail: it reports it and plans with the workspace as it is (lip(1), \"Dry run\")."
     },
     {
-      "code": "ERR_PKG_NETWORK",
-      "meaning": "A network request failed, or a server sent what cannot be used"
+      "code": "ERR_PKG_INVALID_ARGUMENT",
+      "meaning": "a package argument or a request is not valid (lip(1), \"Package arguments\"; lip-package(7), \"Sources\")."
+    },
+    {
+      "code": "ERR_PKG_INVALID_PACKAGE",
+      "meaning": "an archive is not a package, or its package file is not valid (lip.toml(5); lip-package(7), \"Terms\"), or a key of its deps is not valid (lip-package(7), \"Dependency kinds\")."
+    },
+    {
+      "code": "ERR_PKG_INVALID_STATE",
+      "meaning": "the state file, or the journal, cannot be read (state.json(5), journal(5))."
+    },
+    {
+      "code": "ERR_TOML_PARSE",
+      "meaning": "a TOML file cannot be parsed (lip-protocol(7), \"Files\")."
+    },
+    {
+      "code": "ERR_JSON_PARSE",
+      "meaning": "a JSON file cannot be parsed (lip-protocol(7), \"Files\")."
+    },
+    {
+      "code": "ERR_PKG_ALREADY_INSTALLED",
+      "meaning": "a requested package is already explicitly installed, or two requests name the same identity (lip-install(1))."
+    },
+    {
+      "code": "ERR_PKG_NOT_INSTALLED",
+      "meaning": "a request of an update or an uninstallation names no installed package (lip-update(1), lip-uninstall(1))."
+    },
+    {
+      "code": "ERR_PKG_UNRESOLVED",
+      "meaning": "a request or a dependency has no candidate, or no set of packages is a valid state (lip-workspace(7), \"Valid states\")."
+    },
+    {
+      "code": "ERR_PKG_DOWNLOAD_FAILED",
+      "meaning": "an archive, an asset or a repository cannot be obtained (lip-workspace(7), \"Installing and uninstalling\")."
+    },
+    {
+      "code": "ERR_PKG_FILE_CONFLICT",
+      "meaning": "a file to write is owned by another package that it may not override, is below .lip, or has a path that the platform forbids (lip-workspace(7), \"Installing and uninstalling\")."
     },
     {
       "code": "ERR_PKG_HOOK_FAILED",
-      "meaning": "A hook command failed"
+      "meaning": "a hook command exits with a code other than 0, or cannot be started (lip-workspace(7), \"Running programs\")."
     },
     {
-      "code": "ERR_PKG_IO",
-      "meaning": "Reading or writing a file failed"
+      "code": "ERR_PKG_OPERATION_FAILED",
+      "meaning": "any other failure, such as a file of a workspace that cannot be written, a workspace operation that fails being undone (lip-workspace(7), \"Atomicity\")."
     },
     {
-      "code": "ERR_PKG_RECOVERY_FAILED",
-      "meaning": "An interrupted operation cannot be recovered"
+      "code": "ERR_MODCFG_PATH",
+      "meaning": "a configuration file of a mod: its path is not one of the mod (lip-tui(1), \"Configuration\")."
     },
     {
-      "code": "ERR_PKG_TIMEOUT",
-      "meaning": "The operation did not finish in time"
+      "code": "ERR_MODCFG_READ",
+      "meaning": "a configuration file of a mod: it cannot be read (lip-tui(1), \"Configuration\")."
     },
     {
-      "code": "ERR_CANNOT_ASK",
-      "meaning": "The SDK needs an answer from the user, but the host cannot ask for one"
+      "code": "ERR_MODCFG_PARSE",
+      "meaning": "a configuration file of a mod: it cannot be parsed (lip-tui(1), \"Configuration\")."
+    },
+    {
+      "code": "ERR_MODCFG_VALUE",
+      "meaning": "a configuration file of a mod: a value is not valid (lip-tui(1), \"Configuration\")."
+    },
+    {
+      "code": "ERR_MODCFG_WRITE",
+      "meaning": "a configuration file of a mod: it cannot be written (lip-tui(1), \"Configuration\")."
     }
   ],
+  "fallback": "ERR_PKG_OPERATION_FAILED",
   "retired": {
     "ERR_PACKAGE_NOT_FOUND": "ERR_PKG_NOT_FOUND",
     "ERR_PACKAGE_QUERY_FAILED": "ERR_PKG_QUERY_FAILED",

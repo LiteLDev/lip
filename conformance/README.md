@@ -197,7 +197,9 @@ exist. The expected values of `catalog/offered.json`, `catalog/installvariant.js
   `catalog/`), in its order. This is a read for user interfaces; it says nothing about where an
   engine takes the versions of a package from when it resolves one.
 - **`sdk/errors.json`**: an object with `"codes"`, an array of `{code, meaning}`, every error
-  code that an SDK reports, each SDK reporting exactly these; and `"retired"`, an object mapping
+  code that an SDK reports, each SDK reporting exactly these, with its meaning as lip-sdk(3),
+  "Errors", writes it; `"fallback"`, the code of a failure that no other code names (a failure
+  of the host's own interfaces keeps the host's code); and `"retired"`, an object mapping
   spellings that no SDK may report to the code that replaces each.
 - **`sdk/progress.json`**: an object with `"fields"`, the members of the progress record in
   its JSON form; `"stages"` and `"units"`, the values of its `stage` and `unit`, each SDK having
