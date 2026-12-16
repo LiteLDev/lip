@@ -18,7 +18,7 @@ public class ConfigSchemaTest {
     @Rule
     public TemporaryFolder tmp = new TemporaryFolder();
 
-    private ConfigReport evaluate(String schema, String value) throws Exception {
+    private Report evaluate(String schema, String value) throws Exception {
         ModDirFixture f = new ModDirFixture(tmp.newFolder());
         File file = f.write("config/demo.json", value);
         f.write("config/demo.schema.json", schema);
@@ -28,17 +28,17 @@ public class ConfigSchemaTest {
     }
 
     private void ok(String schema, String value) throws Exception {
-        ConfigReport r = evaluate(schema, value);
+        Report r = evaluate(schema, value);
         assertTrue(schema + " <- " + value + ": " + describe(r), r.errors.isEmpty());
     }
 
     private void bad(String schema, String value, String... at) throws Exception {
-        ConfigReport r = evaluate(schema, value);
+        Report r = evaluate(schema, value);
         assertFalse(schema + " <- " + value + " is valid", r.errors.isEmpty());
         for (String a : at) assertFalse(a + " has no error: " + describe(r), r.at(a).isEmpty());
     }
 
-    private static String describe(ConfigReport r) {
+    private static String describe(Report r) {
         StringBuilder b = new StringBuilder();
         r.errors.forEach((k, v) -> v.forEach(i -> b.append(k).append(' ').append(i.key).append(": ").append(i.message).append("; ")));
         return b.toString();
@@ -185,7 +185,7 @@ public class ConfigSchemaTest {
 
     @Test
     public void titlesAndDescriptionsFollowTheValue() throws Exception {
-        ConfigReport r = evaluate(ModDirFixture.SAMPLE_SCHEMA, "{\"port\":80,\"name\":\"ab\",\"tags\":[\"a\",\"b\"]}");
+        Report r = evaluate(ModDirFixture.SAMPLE_SCHEMA, "{\"port\":80,\"name\":\"ab\",\"tags\":[\"a\",\"b\"]}");
         assertEquals("Demo", r.titles.get(""));
         assertEquals("Port", r.titles.get("/port"));
         assertEquals("The port.", r.descriptions.get("/port"));
@@ -207,7 +207,7 @@ public class ConfigSchemaTest {
 
     @Test
     public void errorKeysNameTheSchemaPlaceAndTheKeyword() throws Exception {
-        ConfigReport r = evaluate(ModDirFixture.SAMPLE_SCHEMA, "{\"port\":70000,\"name\":\"x\"}");
+        Report r = evaluate(ModDirFixture.SAMPLE_SCHEMA, "{\"port\":70000,\"name\":\"x\"}");
         assertEquals(1, r.at("/port").size());
         assertTrue(r.at("/port").get(0).key, r.at("/port").get(0).key.endsWith("#/properties/port/maximum"));
         assertTrue(r.at("/name").get(0).key, r.at("/name").get(0).key.endsWith("#/$defs/name/minLength"));

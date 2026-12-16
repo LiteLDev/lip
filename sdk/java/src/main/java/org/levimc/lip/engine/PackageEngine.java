@@ -98,7 +98,7 @@ public final class PackageEngine {
     private GameProvider gameProvider;
     /** Runs the hook commands; null when the host runs none (a hook command then fails). */
     private CommandRunner commandRunner;
-    private Confirmer confirmer = Confirmer.YES;
+    private Confirmer confirmer = Confirmer.UNATTENDED;
     /** Why a workspace without a layout holds no Bedrock content. */
     static final String NO_LAYOUT = "this instance cannot hold, as where its game keeps its data is not known";
 
@@ -139,9 +139,9 @@ public final class PackageEngine {
         return this;
     }
 
-    /** Sets who confirms hook commands (null: yes to all, as lip without a terminal); returns this. */
+    /** Sets who confirms hook commands and a new game (null: {@link Confirmer#UNATTENDED}: hooks run, no game is installed); returns this. */
     public PackageEngine confirmer(Confirmer confirmer) {
-        this.confirmer = confirmer == null ? Confirmer.YES : confirmer;
+        this.confirmer = confirmer == null ? Confirmer.UNATTENDED : confirmer;
         return this;
     }
 

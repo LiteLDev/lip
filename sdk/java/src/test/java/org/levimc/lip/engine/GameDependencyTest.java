@@ -106,8 +106,8 @@ public class GameDependencyTest {
             fail("installed on 1.21.131");
         } catch (PackageException e) {
             // The host is asked for the game 1.21.132 before anything changes, and cannot install it.
-            assertEquals(PackageException.Kind.IO, e.kind);
-            assertTrue(e.getMessage(), e.getMessage().contains("Cannot install the game 1.21.132"));
+            assertEquals(PackageException.Kind.GAME_VERSION_UNSUPPORTED, e.kind); // unattended: no game is installed
+            assertTrue(e.getMessage(), e.getMessage().contains("The game 1.21.132"));
         }
         assertFalse(new File(ws, "example.com_pack.txt").exists());
         assertEquals(0, requests.get());

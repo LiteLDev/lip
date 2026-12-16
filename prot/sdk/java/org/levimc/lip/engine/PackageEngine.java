@@ -203,7 +203,7 @@ public final class PackageEngine {
     /** Sets what runs hook commands (null: none runs, and an operation that would run one fails); returns this. */
     public PackageEngine commandRunner(CommandRunner runner) { throw new UnsupportedOperationException(); }
 
-    /** Sets who confirms hook commands and a new game (null: yes to all, as lip without a terminal); returns this. */
+    /** Sets who confirms hook commands and a new game (null: {@link Confirmer#UNATTENDED}: hooks run, no game is installed); returns this. */
     public PackageEngine confirmer(Confirmer confirmer) { throw new UnsupportedOperationException(); }
 
     /** {@code url} through the GitHub proxy {@code proxy} when it is a GitHub request; else null. */

@@ -110,11 +110,12 @@ public class ModpackExportTest {
         ModpackExport.Plan plan = ModpackExport.plan(ws, pkgs, "android-arm64", new File(ws, GAME), GAME_VERSION);
         assertEquals("1.21.132", plan.game);
         assertEquals("1.4.0", plan.leviLamina);
-        assertEquals("dependency:" + LL, plan.items.get(0).id);
-        assertTrue(plan.items.get(0).required);
-        assertEquals("1.4.0", plan.items.get(0).detail);
-        assertTrue(item(plan, "dependency:github.com/a/remote") != null);
-        assertTrue(item(plan, "dependency:github.com/a/implicit") != null); // a dependency of a bundled package
+        assertEquals("dependency:" + LL, plan.dependencies.get(0).id);
+        assertTrue(plan.dependencies.get(0).required);
+        assertEquals("1.4.0", plan.dependencies.get(0).range);
+        assertTrue(dependency(plan, "dependency:github.com/a/remote") != null);
+        assertTrue(dependency(plan, "dependency:github.com/a/implicit") != null); // a dependency of a bundled package
+        assertFalse(dependency(plan, "dependency:github.com/a/remote").required);
         assertNull(item(plan, "mod:Remote"));
         assertNull(item(plan, "mod:LeviLamina"));
 
@@ -126,12 +127,13 @@ public class ModpackExportTest {
         assertEquals(Arrays.asList("mods/Hand/hand.so", "mods/Hand/manifest.json"), hand.files);
         assertEquals("mod:Hand", item(plan, "config:Hand").owner);
         assertEquals("content/mcmod/Hand.mcmod", hand.archivePath);
-        assertEquals(Collections.singletonList("local/readme.txt"), item(plan, "localPackage:example.com/local").files);
+        assertEquals(Collections.singletonList("local/readme.txt"), item(plan, "file:example.com/local").files);
 
-        ModpackExport.Item pack = item(plan, "pack:" + PACK_UUID);
+        ModpackExport.Item pack = item(plan, "behaviorPack:" + PACK_UUID);
+        assertEquals(ModpackExport.Kind.BEHAVIOR_PACK, pack.kind);
         assertEquals("My Pack", pack.name);
         assertEquals("content/mcpack/" + PACK_UUID + ".mcpack", pack.archivePath);
-        assertEquals(1, countKind(plan, ModpackExport.Kind.PACK)); // the remote one is not shared
+        assertEquals(1, countKind(plan, ModpackExport.Kind.BEHAVIOR_PACK)); // the remote one is not shared
         ModpackExport.Item world = item(plan, "world:AbC=");
         assertEquals("My World", world.name);
         assertEquals("content/mcworld/AbC=.mcworld", world.archivePath);
@@ -140,8 +142,14 @@ public class ModpackExportTest {
         // Leaving out a dependency leaves out its configuration; LeviLamina cannot be left out.
         Set<String> excluded = new HashSet<>(Arrays.asList("dependency:github.com/a/remote", "dependency:" + LL));
         List<ModpackExport.Item> chosen = plan.chosen(excluded);
-        assertTrue(chosen.contains(plan.items.get(0)));
+        assertTrue(plan.chosenDependencies(excluded).contains(plan.dependencies.get(0)));
+        assertFalse(plan.chosenDependencies(excluded).contains(dependency(plan, "dependency:github.com/a/remote")));
         assertFalse(chosen.contains(config));
+    }
+
+    private static ModpackExport.Dependency dependency(ModpackExport.Plan plan, String id) {
+        for (ModpackExport.Dependency d : plan.dependencies) if (d.id.equals(id)) return d;
+        return null;
     }
 
     private static int countKind(ModpackExport.Plan plan, ModpackExport.Kind kind) {
@@ -274,8 +282,8 @@ public class ModpackExportTest {
             offlineEngine(other, "1.21.131.1").install(Collections.singletonList(zip.getPath()), new PackageEngine.Options(), new Cancel(), QUIET);
             fail("installed on another game version");
         } catch (PackageException e) {
-            assertEquals(PackageException.Kind.IO, e.kind);
-            assertTrue(e.getMessage(), e.getMessage().contains("Cannot install the game 1.21.132"));
+            assertEquals(PackageException.Kind.GAME_VERSION_UNSUPPORTED, e.kind); // unattended: no game is installed
+            assertTrue(e.getMessage(), e.getMessage().contains("The game 1.21.132"));
         }
         assertFalse(new File(other, "mods/Hand").exists());
         // (an instance whose game version is not known takes it to satisfy the client game, with a warning: ClientGame)

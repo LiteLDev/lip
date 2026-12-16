@@ -23,4 +23,14 @@ public class HostTest {
         Host.setAppName(null);
         assertEquals("lip", Host.appName());
     }
+
+    @Test
+    public void theConfirmerWithoutAUserRunsHooksButInstallsNoGame() {
+        assertEquals(true, Confirmer.UNATTENDED.confirmHooks(java.util.Collections.<HookConfirmation>emptyList()));
+        assertEquals(false, Confirmer.UNATTENDED.confirmGame(null, "1.21.130"));
+        StringBuilder units = new StringBuilder();
+        for (Progress.Unit u : Progress.Unit.values()) units.append(u.value()).append(' ');
+        assertEquals("packages objects blobs bytes files commands ", units.toString());
+        assertEquals("git_fetch", Progress.Stage.GIT_FETCH.value());
+    }
 }

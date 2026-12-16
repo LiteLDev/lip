@@ -11,15 +11,15 @@ package org.levimc.lip.modconfig;
 public final class ConfigException extends Exception {
     private ConfigException() { throw new UnsupportedOperationException(); }
 
-    public static final String PATH = "path";
+    public static final String PATH = "ERR_MODCFG_PATH";
 
-    public static final String READ = "read";
+    public static final String READ = "ERR_MODCFG_READ";
 
-    public static final String PARSE = "parse";
+    public static final String PARSE = "ERR_MODCFG_PARSE";
 
-    public static final String VALUE = "value";
+    public static final String VALUE = "ERR_MODCFG_VALUE";
 
-    public static final String WRITE = "write";
+    public static final String WRITE = "ERR_MODCFG_WRITE";
 
-    public String getCode() { throw new UnsupportedOperationException(); }
+    public String code() { throw new UnsupportedOperationException(); }
 }

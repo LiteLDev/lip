@@ -43,18 +43,19 @@ public final class GithubProxy {
     /**
      * The proxy that the GitHub requests go through: when {@code github_proxy} is configured, its value, where ""
      * sends them directly; when it is not, {@link #AUTOMATIC} when the user is in mainland China and "" otherwise.
-     * {@code inMainlandChina} is asked only when it is not configured; null is {@link Region#inMainlandChina()}.
+     * {@code inMainlandChina} is asked only when it is not configured, such as {@code () -> Region.isMainlandChina(env)};
+     * null is a host that does not tell, whose user is taken as not in mainland China.
      */
     public static String effective(String value, boolean configured, BooleanSupplier inMainlandChina) {
         if (configured) return value == null ? "" : value;
-        boolean china = inMainlandChina == null ? Region.inMainlandChina() : inMainlandChina.getAsBoolean();
-        return china ? AUTOMATIC : "";
+        return inMainlandChina != null && inMainlandChina.getAsBoolean() ? AUTOMATIC : "";
     }
 
     /**
      * Validates and normalises a GitHub proxy that a user typed into a settings page, as the launchers do: white space
      * around it is trimmed; an empty value selects {@link #DEFAULT}; any other must be an absolute http or https URL
-     * with a host, and its path loses its trailing {@code /}s.
+     * with a host, and its path loses its trailing {@code /}s; its scheme is written in lowercase (as the Go SDK
+     * writes it).
      * <p>
      * It is a launcher's input rule, stricter than {@code github_proxy}: it accepts no empty value, which in
      * config.toml sends the requests directly. A program that writes config.toml validates with {@link #isValid}.
@@ -68,9 +69,9 @@ public final class GithubProxy {
         } catch (URISyntaxException e) {
             throw new InvalidException();
         }
-        String scheme = u.getScheme();
-        if (!u.isAbsolute() || u.getRawAuthority() == null || u.getRawAuthority().isEmpty()
-                || !("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))) {
+        String scheme = u.getScheme() == null ? "" : u.getScheme().toLowerCase(Locale.ROOT);
+        if (!u.isAbsolute() || u.getRawAuthority() == null || hostOfAuthority(u.getRawAuthority()).isEmpty()
+                || !(scheme.equals("http") || scheme.equals("https"))) {
             throw new InvalidException();
         }
         String path = u.getRawPath() == null ? "" : u.getRawPath();
@@ -80,6 +81,20 @@ public final class GithubProxy {
         if (u.getRawQuery() != null) b.append('?').append(u.getRawQuery());
         if (u.getRawFragment() != null) b.append('#').append(u.getRawFragment());
         return b.toString();
+    }
+
+    /** The host of an authority: without its user info and its port; "" for none or a port that is not a number. */
+    private static String hostOfAuthority(String authority) {
+        String host = authority.substring(authority.lastIndexOf('@') + 1);
+        boolean ipv6 = host.startsWith("[");
+        int end = ipv6 ? host.indexOf(']') : -1;
+        if (ipv6 && end < 2) return "";
+        int colon = ipv6 ? (host.length() > end + 1 ? end + 1 : -1) : host.lastIndexOf(':');
+        if (colon < 0) return host;
+        if (host.charAt(colon) != ':') return "";
+        String port = host.substring(colon + 1);
+        for (int i = 0; i < port.length(); i++) if (port.charAt(i) < '0' || port.charAt(i) > '9') return "";
+        return host.substring(0, colon);
     }
 
     /** Whether a string is a valid value of {@code github_proxy} (config.schema.toml): empty, or a URI. */

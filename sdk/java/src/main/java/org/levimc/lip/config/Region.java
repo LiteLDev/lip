@@ -3,9 +3,9 @@ package org.levimc.lip.config;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Locale;
-import java.util.TimeZone;
 import java.util.function.Function;
+
+import org.levimc.lip.host.Environment;
 
 /**
  * Whether the user is in mainland China (config.toml(5), "Region"), which decides the automatic GitHub proxy
@@ -92,38 +92,24 @@ public final class Region {
 
     /**
      * The locales of the user on systems other than Windows: each value of {@code LC_ALL}, {@code LC_MESSAGES} and
-     * {@code LANG} that is not empty, in that order, read with {@code getenv} ({@link System#getenv(String)} when
-     * null).
+     * {@code LANG} that is not empty, in that order, read with {@code getenv} (such as {@link Environment#getenv});
+     * empty when {@code getenv} is null. A host that computes {@link Environment#locales} may use it.
      */
     public static List<String> localesFromEnv(Function<String, String> getenv) {
         List<String> out = new ArrayList<>();
+        if (getenv == null) return out;
         for (String key : LOCALE_VARIABLES) {
-            String v = getenv == null ? System.getenv(key) : getenv.apply(key);
+            String v = getenv.apply(key);
             if (v != null && !v.isEmpty()) out.add(v);
         }
         return out;
     }
 
-    /** The id of the default time zone of this JVM, such as {@code Asia/Shanghai}. */
-    public static String systemTimeZone() {
-        return TimeZone.getDefault().getID();
-    }
-
     /**
-     * The locales of the user as this JVM knows them: the BCP 47 tags of its default display and format locales
-     * (which an Android app follows; on Windows, the display language and the format locale), then
-     * {@link #localesFromEnv} of this process (which have no effect on Android, where they are unset).
+     * Whether the user of the host is in mainland China: {@link #isMainlandChina(String, List)} of the time zone and
+     * the locales that {@code env} gives. The SDK reads neither from the system.
      */
-    public static List<String> systemLocales() {
-        List<String> out = new ArrayList<>();
-        out.add(Locale.getDefault(Locale.Category.DISPLAY).toLanguageTag());
-        out.add(Locale.getDefault(Locale.Category.FORMAT).toLanguageTag());
-        out.addAll(localesFromEnv(null));
-        return out;
-    }
-
-    /** Whether the user of this process is in mainland China: {@link #isMainlandChina} of the system's. */
-    public static boolean inMainlandChina() {
-        return isMainlandChina(systemTimeZone(), systemLocales());
+    public static boolean isMainlandChina(Environment env) {
+        return env != null && isMainlandChina(env.timeZone(), env.locales());
     }
 }

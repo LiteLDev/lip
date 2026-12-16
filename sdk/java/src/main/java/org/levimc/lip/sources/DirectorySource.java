@@ -1,0 +1,71 @@
+package org.levimc.lip.sources;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * A directory archive (lip-package(7), "Terms"): the regular files below a directory of the local file system, keyed
+ * by their '/'-separated path relative to it, in ordinal order. Links are not followed and special files are left
+ * out; a directory that cannot be read fails the listing rather than being left out. Files are read where they are,
+ * when opened.
+ */
+public final class DirectorySource implements Source {
+    private final File root;
+    private final List<String> keys;
+    private final Map<String, Long> sizes = new HashMap<>();
+
+    /** Lists the files below {@code root}. */
+    public DirectorySource(File root) throws IOException {
+        this.root = root;
+        List<String> out = new ArrayList<>();
+        walk(root, "", out);
+        Collections.sort(out);
+        this.keys = Collections.unmodifiableList(out);
+    }
+
+    private void walk(File dir, String prefix, List<String> out) throws IOException {
+        String[] names = dir.list();
+        if (names == null) throw new IOException("Cannot read the directory " + dir);
+        for (String name : names) {
+            File f = new File(dir, name);
+            BasicFileAttributes a = Files.readAttributes(f.toPath(), BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            if (a.isSymbolicLink() || a.isOther()) continue;
+            if (name.indexOf('\\') >= 0) throw new IOException("'" + prefix + name + "' in " + root + " contains '\\'");
+            if (a.isDirectory()) {
+                walk(f, prefix + name + "/", out);
+            } else if (a.isRegularFile()) {
+                out.add(prefix + name);
+                sizes.put(prefix + name, a.size());
+            }
+        }
+    }
+
+    @Override
+    public List<String> keys() {
+        return keys;
+    }
+
+    @Override
+    public InputStream open(String key) throws IOException {
+        if (!sizes.containsKey(key)) throw new IOException(key + " is not a file of " + root);
+        Path p = new File(root, key).toPath();
+        return new FileInputStream(p.toFile());
+    }
+
+    @Override
+    public long size(String key) {
+        Long n = sizes.get(key);
+        return n == null ? -1 : n;
+    }
+}

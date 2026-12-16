@@ -35,7 +35,7 @@ public final class ModConfigService {
         public boolean schemaMember;
         /** Why the schema is not used. */
         public String schemaError;
-        public ConfigReport report = ConfigReport.empty();
+        public Report report = Report.empty();
     }
 
     /** The result of a change. */
@@ -44,7 +44,7 @@ public final class ModConfigService {
         public String reason;
         /** Whether it is not taken because TOML holds no null. */
         public boolean nullRejected;
-        public ConfigReport report = ConfigReport.empty();
+        public Report report = Report.empty();
     }
 
     private final SchemaSource source;
