@@ -50,8 +50,7 @@ public class ServerRunTests : IDisposable {
     _lockStore = new LockStore(_fs);
     _ui.Setup(u => u.PrintInfo(It.IsAny<string>())).Returns(Task.CompletedTask);
     _ui.Setup(u => u.PrintWarning(It.IsAny<string>())).Returns(Task.CompletedTask);
-    // lip prepares the system with the preparer of its command runner (LipClients).
-    CommandRunner runner = new(systemPreparer: _preparer.Object);
+    CommandRunner runner = new();
     McmodService service = new(
         _fs,
         _ui.Object,
@@ -63,7 +62,10 @@ public class ServerRunTests : IDisposable {
     _client = new LipClient(
         _fs, _ui.Object, new CacheService(_fs, _ui.Object),
         new ConfigService(_fs, _ui.Object, () => _root), service, _root,
-        new HostServices(runner));
+        // lip prepares the system with the preparer of its host (LipClients).
+        new HostServices(runner) {
+          Confirmer = new UserInteractionConfirmer(_ui.Object, _preparer.Object, () => _root),
+        });
   }
 
   public void Dispose() {

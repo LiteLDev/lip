@@ -1,3 +1,4 @@
+using Lip.Sdk.Host;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod;
 using Lip.Sdk.Mcmod.Install;
@@ -138,5 +139,116 @@ public class HookConfirmationTests {
     _ws.Ui.Verify(u => u.Ask(It.IsAny<string>()), Times.Never);
     VerifyRan("a-pre", Times.Never());
     Assert.Contains(_ws.Infos, i => i.Contains("a-pre", StringComparison.Ordinal));
+  }
+
+  // With the confirmer of a host (prot/lip-sdk.3.scd, "Host interfaces"): it is asked whenever the
+  // operation runs hook commands, before the journal (prot/lip-workspace.7.scd, "Carrying out an
+  // operation", steps 3 and 4).
+  private Mock<IConfirmer> UseConfirmer(bool answer, List<string>? events = null) {
+    Mock<IConfirmer> confirmer = new();
+    confirmer
+        .Setup(c => c.ConfirmHooksAsync(
+            It.IsAny<IReadOnlyList<HookConfirmation>>(), It.IsAny<CancellationToken>()))
+        .Callback(() => events?.Add(
+            "confirm" + (_ws.Fs.File.Exists(_ws.JournalPath) ? " with journal" : "")))
+        .ReturnsAsync(answer);
+    _ws.Confirmer = confirmer.Object;
+    _ws.Restart();
+    return confirmer;
+  }
+
+  [Fact]
+  public async Task Confirmer_FirstInstall_IsAskedAboutThePackageBeforeTheJournal() {
+    AddA();
+    List<string> events = [];
+    Mock<IConfirmer> confirmer = UseConfirmer(true, events);
+    _ws.CommandRunner.Setup(r => r.Run("a-pre", It.IsAny<string>()))
+        .Callback(() => events.Add("a-pre"))
+        .Returns(Task.CompletedTask);
+
+    await _ws.Service.Install(["a.zip"], new OperationOptions());
+
+    confirmer.Verify(c => c.ConfirmHooksAsync(
+        It.Is<IReadOnlyList<HookConfirmation>>(l => l.Count == 1
+            && l[0].Identity == "example.com/a" && l[0].Version == "1.0.0" && !l[0].Uninstall
+            && l[0].Commands.SequenceEqual(new[] { "pre_install: a-pre", "pre_uninstall: a-un" })),
+        It.IsAny<CancellationToken>()), Times.Once);
+    _ws.Ui.Verify(u => u.Ask(It.IsAny<string>()), Times.Never);
+    Assert.Equal(["confirm", "a-pre"], events);
+    Assert.NotNull(await Recorded());
+  }
+
+  [Fact]
+  public async Task Confirmer_ConfirmedHooks_IsAskedWithNoPackage() {
+    AddA();
+    Mock<IConfirmer> confirmer = UseConfirmer(true);
+    await _ws.Service.Install(["a.zip"], new OperationOptions());
+
+    await _ws.Service.Uninstall(["example.com/a"], new OperationOptions());
+
+    confirmer.Verify(c => c.ConfirmHooksAsync(
+        It.Is<IReadOnlyList<HookConfirmation>>(l => l.Count == 0), It.IsAny<CancellationToken>()),
+        Times.Once);
+    VerifyRan("a-un", Times.Once());
+  }
+
+  [Fact]
+  public async Task Confirmer_Yes_IsStillAsked_AndTheHooksRun() {
+    AddA();
+    Mock<IConfirmer> confirmer = UseConfirmer(false);
+
+    await _ws.Service.Install(["a.zip"], new OperationOptions(AssumeYes: true));
+
+    confirmer.Verify(c => c.ConfirmHooksAsync(
+        It.Is<IReadOnlyList<HookConfirmation>>(l => l.Count == 1), It.IsAny<CancellationToken>()),
+        Times.Once);
+    VerifyRan("a-pre", Times.Once());
+  }
+
+  [Fact]
+  public async Task Confirmer_Declined_RunsNoHook() {
+    AddA();
+    UseConfirmer(false);
+
+    await _ws.Service.Install(["a.zip"], new OperationOptions());
+
+    VerifyRan("a-pre", Times.Never());
+    Assert.True(_ws.Exists("a.txt"));
+    Assert.Null(await Recorded());
+  }
+
+  [Fact]
+  public async Task Confirmer_NoHooksOrDryRun_IsNotAsked() {
+    AddA();
+    Mock<IConfirmer> confirmer = UseConfirmer(true);
+
+    await _ws.Service.Install(["a.zip"], new OperationOptions(DryRun: true));
+    await _ws.Service.Install(["a.zip"], new OperationOptions(NoHooks: true));
+
+    confirmer.VerifyNoOtherCalls();
+  }
+
+  [Fact]
+  public async Task Confirmer_Fails_IsAnEarlyFailure() {
+    // A failure of the host, such as preparing the system, is thrown as it is, and changes
+    // nothing (prot/lip-workspace.7.scd, "Atomicity", rule 1).
+    AddA();
+    InvalidOperationException failure = new("no Wine");
+    Mock<IConfirmer> confirmer = new();
+    confirmer
+        .Setup(c => c.ConfirmHooksAsync(
+            It.IsAny<IReadOnlyList<HookConfirmation>>(), It.IsAny<CancellationToken>()))
+        .ThrowsAsync(failure);
+    _ws.Confirmer = confirmer.Object;
+    _ws.Restart();
+    string state = _ws.Fs.File.ReadAllText(_ws.Path(".lip/state.json"));
+
+    Assert.Same(failure, await Assert.ThrowsAsync<InvalidOperationException>(
+        () => _ws.Service.Install(["a.zip"], new OperationOptions())));
+
+    Assert.False(_ws.Exists("a.txt"));
+    Assert.False(_ws.Fs.File.Exists(_ws.JournalPath));
+    Assert.Equal(state, _ws.Fs.File.ReadAllText(_ws.Path(".lip/state.json")));
+    VerifyRan("a-pre", Times.Never());
   }
 }

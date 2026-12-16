@@ -39,13 +39,27 @@ public enum GameConsent {
 }
 
 /// Asks the user through the user interaction of lip (IConfirmer). Whether to run the hook
-/// commands of packages (prot/lip-workspace.7.scd, "Confirming hook commands"): the SDK asks only
-/// when the operation runs hook commands, that is when run_hooks is true and --no-hooks is not
-/// given; with AssumeYes (-y, --yes), or when lip cannot ask, the answer is yes. Whether the
-/// operation may change the game: as Game says; for a setup, the question of the license of the
-/// game, which AcceptEula (--accept-eula) answers, and which is no when lip cannot ask
-/// (prot/lip-sdk.3.scd, "Unattended hosts").
-public sealed class UserInteractionConfirmer(IUserInteraction userInteraction) : IConfirmer {
+/// commands of packages (prot/lip-workspace.7.scd, "Confirming hook commands"): the SDK asks
+/// whenever the operation runs hook commands, with the packages that need a confirmation, whose
+/// list it has written; with AssumeYes (-y, --yes), when none needs one, or when lip cannot ask,
+/// the answer is yes. When it is yes, lip prepares the system right there, before the operation
+/// changes the workspace (prot/lip-workspace.7.scd, "Carrying out an operation", step 4), with
+/// systemPreparer for the workspace whose root workspaceRoot gives, whose platform is that of
+/// every workspace of lip, a Windows platform; a failure there fails the operation early, with
+/// SystemDependencyException. Whether the operation may change the game: as Game says; for a
+/// setup, the question of the license of the game, which AcceptEula (--accept-eula) answers, and
+/// which is no when lip cannot ask (prot/lip-sdk.3.scd, "Unattended hosts").
+public sealed class UserInteractionConfirmer(
+    IUserInteraction userInteraction,
+    ISystemPreparer? systemPreparer = null,
+    Func<string>? workspaceRoot = null) : IConfirmer {
+  /// What prepares the system for the hook commands, and for lip run (ServerRun), or null when
+  /// nothing does.
+  public ISystemPreparer? SystemPreparer { get; } = systemPreparer;
+
+  /// --accept-rosetta-license: the user accepts the license of Rosetta 2, for preparing the system.
+  public bool AcceptRosettaLicense { get; set; }
+
   /// -y, --yes: lip runs the hook commands without asking. It answers no other question.
   public bool AssumeYes { get; set; }
 
@@ -57,23 +71,25 @@ public sealed class UserInteractionConfirmer(IUserInteraction userInteraction) :
 
   public async Task<bool> ConfirmHooksAsync(
       IReadOnlyList<HookConfirmation> packages, CancellationToken cancellationToken) {
-    if (AssumeYes) {
-      return true;
+    bool yes = true;
+    if (packages.Count > 0 && !AssumeYes) {
+      try {
+        // A user interaction that returns no answer cannot ask.
+        string? answer = await userInteraction.Ask("yes to run these hook commands");
+        yes = answer is null || GameSetup.IsYes(answer);
+      }
+      catch (CannotAskException) {
+        // Without a terminal, lip follows run_hooks, which is true here.
+        RunTrace.Write("workspace", "cannot ask about the hook commands; running them");
+      }
     }
 
-    string list = string.Join("\n", packages.Select(p =>
-        string.Join("\n", [$"  {p.Identity}:", .. p.Commands.Select(c => $"    {c}")])));
-    await userInteraction.PrintInfo(
-        $"These packages have hook commands that you have not let run:\n{list}");
-    try {
-      // A user interaction that returns no answer cannot ask.
-      string? answer = await userInteraction.Ask("yes to run these hook commands");
-      return answer is null || GameSetup.IsYes(answer);
+    if (yes && SystemPreparer is not null && workspaceRoot is not null) {
+      await SystemPreparer.Prepare(
+          McmodService.Platform, workspaceRoot(), AcceptRosettaLicense, cancellationToken);
     }
-    catch (CannotAskException) {
-      RunTrace.Write("workspace", "cannot ask about the hook commands; running them");
-      return true;
-    }
+
+    return yes;
   }
 
   public async Task<bool> ConfirmGameAsync(

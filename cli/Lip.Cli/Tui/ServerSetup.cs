@@ -44,16 +44,12 @@ public sealed class ClientServerSetup : IServerSetup {
       client.LoaderVersions(game, cancellationToken, session);
 
   /// As lip setup does (SetupCommand): lip agrees to change the game when the user accepts its
-  /// license, and a setup of the Windows server prepares the system first.
+  /// license.
   public async Task<OperationResult> Setup(
       LipClient client, SetupRequest request, OperationRun run) {
     LipClients.UseOptions(
         client, acceptRosettaLicense: false, assumeYes: false, GameConsent.License,
         run.AcceptEula);
-    if (!run.DryRun && request.Build == GameBuild.Windows) {
-      await LipClients.PrepareSystem(client, run.Token);
-    }
-
     try {
       return await client.Setup(
           request, run.DryRun, run.Token, run.AcceptEula, confirmed: true, run.Session);

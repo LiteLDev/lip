@@ -250,7 +250,12 @@ public sealed record HookConfirmation(
 /// </summary>
 public interface IConfirmer {
   /// <summary>
-  /// Whether the user lets the hook commands of the packages run.
+  /// Whether the user lets the hook commands of the packages, those that need a confirmation,
+  /// run (prot/lip-workspace.7.scd, "Confirming hook commands"). The SDK asks it whenever the
+  /// operation runs hook commands, before it starts to change the workspace: also when no
+  /// package needs a confirmation (packages is then empty), and also when the user gave -y, or
+  /// confirmed the plan, so that the answer is yes whatever the host answers. What it throws, the
+  /// operation throws as it is, having changed nothing.
   /// </summary>
   Task<bool> ConfirmHooksAsync(
       IReadOnlyList<HookConfirmation> packages,

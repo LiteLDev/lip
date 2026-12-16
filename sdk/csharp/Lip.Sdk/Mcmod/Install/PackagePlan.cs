@@ -30,6 +30,9 @@ public sealed record PackagePlan(
   /// them (prot/lip-workspace.7.scd, "Confirming hook commands").
   public Hooks Hooks { get; init; } = new();
 
+  /// The version of the package, for asking about its hook commands (Host.HookConfirmation).
+  public string Version { get; init; } = "";
+
   /// The absolute paths the plan writes or restores.
   public IEnumerable<string> WrittenPaths =>
       Steps.OfType<WriteStep>().Select(s => s.FullPath)

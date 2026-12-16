@@ -158,9 +158,9 @@ public static class ServerRun {
           server);
     }
 
-    // lip prepares the system with the system preparer of its command runner (LipClients).
+    // lip prepares the system with the system preparer of its host (LipClients).
     if (!linuxServer
-        && client.Host?.CommandRunner is CommandRunner { SystemPreparer: { } preparer }) {
+        && client.Host?.Confirmer is UserInteractionConfirmer { SystemPreparer: { } preparer }) {
       await preparer.Prepare(
           environment.Platform, root, options.AcceptRosettaLicense, CancellationToken.None);
     }

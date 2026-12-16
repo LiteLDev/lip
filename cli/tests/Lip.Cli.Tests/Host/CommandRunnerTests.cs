@@ -1,6 +1,5 @@
 using Lip.Cli.Host;
 using Lip.Sdk.Infrastructure;
-using Moq;
 
 namespace Lip.Cli.Tests.Host;
 
@@ -90,69 +89,6 @@ public class CommandRunnerTests {
       await Run(runner, $"\"{program}\" \"a b.txt\"> \"c d.txt\"", directory);
 
       Assert.Equal("content", (await File.ReadAllTextAsync(Path.Join(directory, "c d.txt"), TestContext.Current.CancellationToken)).Trim());
-    }
-    finally {
-      Directory.Delete(directory, recursive: true);
-    }
-  }
-
-  [Fact]
-  public async Task Run_WithSystemPreparer_PreparesOnceBeforeTheFirstCommand() {
-    // Arrange (prot/lip-workspace.7.scd, "Carrying out an operation", step 5).
-    string directory = Directory.CreateTempSubdirectory().FullName;
-    List<string> events = [];
-    Mock<ISystemPreparer> preparer = new();
-    preparer
-        .Setup(p => p.Prepare(
-            _hostPlatform, directory, true, It.IsAny<CancellationToken>()))
-        .Callback(() => events.Add(
-            "prepare" + (File.Exists(Path.Join(directory, "marker")) ? " after" : "")))
-        .Returns(Task.CompletedTask);
-    CommandRunner runner = new(systemPreparer: preparer.Object, platform: _hostPlatform) {
-      AcceptRosettaLicense = true,
-    };
-
-    try {
-      // Act
-      await Run(runner, OperatingSystem.IsWindows() ? "echo x> marker" : "echo x > marker", directory);
-      await Run(runner, "echo again", directory);
-
-      // Assert
-      Assert.Equal(["prepare"], events);
-      preparer.Verify(
-          p => p.Prepare(_hostPlatform, directory, true, It.IsAny<CancellationToken>()),
-          Times.Once);
-    }
-    finally {
-      Directory.Delete(directory, recursive: true);
-    }
-  }
-
-  [Fact]
-  public async Task Run_PreparingFails_RunsNoCommandAndTriesAgainNextTime() {
-    // Arrange
-    string directory = Directory.CreateTempSubdirectory().FullName;
-    Mock<ISystemPreparer> preparer = new();
-    preparer
-        .SetupSequence(p => p.Prepare(
-            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<bool>(),
-            It.IsAny<CancellationToken>()))
-        .ThrowsAsync(new InvalidOperationException("no Wine"))
-        .Returns(Task.CompletedTask);
-    CommandRunner runner = new(systemPreparer: preparer.Object, platform: _hostPlatform);
-    string command = OperatingSystem.IsWindows() ? "echo x> marker" : "echo x > marker";
-
-    try {
-      // Act
-      InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(
-          () => Run(runner, command, directory));
-      bool ranFirst = File.Exists(Path.Join(directory, "marker"));
-      await Run(runner, command, directory);
-
-      // Assert
-      Assert.Equal("no Wine", error.Message);
-      Assert.False(ranFirst);
-      Assert.True(File.Exists(Path.Join(directory, "marker")));
     }
     finally {
       Directory.Delete(directory, recursive: true);

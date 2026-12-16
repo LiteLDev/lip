@@ -7,33 +7,20 @@ namespace Lip.Cli.Host;
 
 /// Runs hook commands for the SDK (prot/lip-workspace.7.scd, "Terms" and "Running programs"), for
 /// platform: that of the workspaces of lip (prot/lip.1.scd, "Environment") unless a test gives
-/// another. sh -c for a
-/// platform that is not a Windows platform, cmd /s /c for a Windows platform, through the Wine of
-/// lip off Windows. Before the first command, the runner prepares the system with systemPreparer,
-/// when it is given (prot/lip-workspace.7.scd, "System dependencies"; PrepareSystem); a failure
-/// there runs no command and is thrown as it is. Their standard output and standard error go to the stream that the SDK
-/// gives, otherwise to the one that openOutput opens for each command: the standard error of lip
-/// when it is not given. They run with the environment variables of the invocation the runner is
-/// created for (Invocation).
-public class CommandRunner(
-    Func<Stream>? openOutput = null,
-    ISystemPreparer? systemPreparer = null,
-    string platform = McmodService.Platform) : ICommandRunner {
+/// another. sh -c for a platform that is not a Windows platform, cmd /s /c for a Windows platform,
+/// through the Wine of lip off Windows; the system is prepared for them before the operation
+/// changes the workspace (UserInteractionConfirmer). Their standard output and standard error go
+/// to the stream that the SDK gives, otherwise to the one that openOutput opens for each command:
+/// the standard error of lip when it is not given. They run with the environment variables of the
+/// invocation the runner is created for (Invocation).
+public class CommandRunner(Func<Stream>? openOutput = null, string platform = McmodService.Platform)
+    : ICommandRunner {
   /// The platform of the workspaces that the runner runs hook commands in.
   public string Platform { get; } = platform;
 
   private readonly Invocation _invocation = Invocation.Current;
   private readonly Func<Stream> _openOutput =
       openOutput ?? Invocation.Current.OpenStandardError;
-  private readonly SemaphoreSlim _preparing = new(1, 1);
-  private bool _prepared;
-
-  /// What prepares the system before the first command, or null when nothing does.
-  public ISystemPreparer? SystemPreparer { get; } = systemPreparer;
-
-  /// The user accepts the license of Rosetta 2 (--accept-rosetta-license), for preparing the
-  /// system.
-  public bool AcceptRosettaLicense { get; set; }
 
   public async Task<int> RunAsync(
       string directory,
@@ -42,7 +29,6 @@ public class CommandRunner(
       Stream? output,
       CancellationToken cancellationToken) {
     string workingDirectory = directory;
-    await PrepareSystem(directory, cancellationToken);
     using Stream? opened = output is null ? _openOutput() : null;
     Stream stdErrStream = output ?? opened!;
     PipeTarget target = PipeTarget.Merge(
@@ -116,32 +102,6 @@ public class CommandRunner(
     RunTrace.Write("hook", $"'{command}' exited with code {result.ExitCode}"
         + $" after {result.RunTime.TotalMilliseconds:0} ms");
     return result.ExitCode;
-  }
-
-  /// Prepares the system for the commands of the runner in the workspace whose root is
-  /// directory, with SystemPreparer and AcceptRosettaLicense, unless the runner has done so; after
-  /// a failure, the next call tries again. Cancelling cancellationToken, or the invocation of the
-  /// runner (Invocation.Cancellation), cancels it. Throws what SystemPreparer throws.
-  public async Task PrepareSystem(string directory, CancellationToken cancellationToken) {
-    if (SystemPreparer is null) {
-      return;
-    }
-
-    // The SDK runs a hook command without a token, as nothing stops one; preparing stops with
-    // the command of lip.
-    using CancellationTokenSource cancellation = CancellationTokenSource.CreateLinkedTokenSource(
-        cancellationToken, _invocation.Cancellation);
-    await _preparing.WaitAsync(cancellation.Token);
-    try {
-      if (!_prepared) {
-        await SystemPreparer.Prepare(
-            Platform, directory, AcceptRosettaLicense, cancellation.Token);
-        _prepared = true;
-      }
-    }
-    finally {
-      _preparing.Release();
-    }
   }
 
   // The details, for the full report.

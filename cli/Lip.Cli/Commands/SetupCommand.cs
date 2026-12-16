@@ -114,12 +114,6 @@ public class SetupCommand(LipClient lipClient, IUserInteraction userInteraction)
     LipClients.UseOptions(
         _lipClient, settings.AcceptRosettaLicense, settings.Yes, GameConsent.License,
         settings.AcceptEula);
-    // A setup of the Windows server prepares the system even when it runs no hook command
-    // (prot/lip-setup.1.scd); lip does so before the SDK sets up the workspace.
-    if (!settings.DryRun && request.Build == GameBuild.Windows) {
-      await LipClients.PrepareSystem(_lipClient, cancellationToken);
-    }
-
     await _lipClient.Setup(
         request, settings.DryRun, cancellationToken, settings.AcceptEula,
         noHooks: settings.NoHooks,

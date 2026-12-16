@@ -2,6 +2,7 @@ using System.IO.Abstractions.TestingHelpers;
 using System.IO.Compression;
 using Flurl;
 using Lip.Cli.Host;
+using Lip.Sdk.Host;
 using Lip.Sdk.Infrastructure;
 using Moq;
 using Semver;
@@ -76,6 +77,67 @@ public class HostServicesTests {
     // Act & Assert
     Assert.False(await confirmer.ConfirmGameAsync(
         null, _game, TestContext.Current.CancellationToken));
+  }
+
+  [Theory]
+  [InlineData(true, null)]
+  [InlineData(false, "yes")]
+  [InlineData(false, null)]
+  public async Task ConfirmHooks_Yes_PreparesTheSystemThere(bool assumeYes, string? answer) {
+    // Arrange (prot/lip-workspace.7.scd, "Carrying out an operation", step 4): with -y, with
+    // the answer yes, and when no package needs a confirmation.
+    _ui.Setup(u => u.Ask(It.IsAny<string>())).ReturnsAsync(answer!);
+    Mock<ISystemPreparer> preparer = new();
+    UserInteractionConfirmer confirmer = new(_ui.Object, preparer.Object, () => "/ws") {
+      AssumeYes = assumeYes,
+      AcceptRosettaLicense = true,
+    };
+    IReadOnlyList<HookConfirmation> packages = answer is null && !assumeYes
+        ? []
+        : [new("example.com/a", "1.0.0", false, ["post_install: x"])];
+
+    // Act
+    bool yes = await confirmer.ConfirmHooksAsync(packages, TestContext.Current.CancellationToken);
+
+    // Assert
+    Assert.True(yes);
+    preparer.Verify(
+        p => p.Prepare("win-x64", "/ws", true, It.IsAny<CancellationToken>()), Times.Once);
+    _ui.Verify(
+        u => u.Ask(It.IsAny<string>()), packages.Count > 0 && !assumeYes ? Times.Once() : Times.Never());
+  }
+
+  [Fact]
+  public async Task ConfirmHooks_No_DoesNotPrepare() {
+    // Arrange
+    _ui.Setup(u => u.Ask(It.IsAny<string>())).ReturnsAsync("no");
+    Mock<ISystemPreparer> preparer = new();
+    UserInteractionConfirmer confirmer = new(_ui.Object, preparer.Object, () => "/ws");
+
+    // Act
+    bool yes = await confirmer.ConfirmHooksAsync(
+        [new("example.com/a", "1.0.0", false, ["post_install: x"])],
+        TestContext.Current.CancellationToken);
+
+    // Assert
+    Assert.False(yes);
+    preparer.VerifyNoOtherCalls();
+  }
+
+  [Fact]
+  public async Task ConfirmHooks_PreparingFails_ThrowsTheFailureOfLip() {
+    // Arrange: an early failure, with the code of lip.
+    Mock<ISystemPreparer> preparer = new();
+    preparer
+        .Setup(p => p.Prepare(
+            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+        .ThrowsAsync(new SystemDependencyException("no Wine"));
+    UserInteractionConfirmer confirmer = new(_ui.Object, preparer.Object, () => "/ws");
+
+    // Act & Assert
+    await Assert.ThrowsAsync<SystemDependencyException>(
+        () => confirmer.ConfirmHooksAsync([], TestContext.Current.CancellationToken));
+    Assert.Equal("ERR_SYSTEM_DEPENDENCY", SystemDependencyException.ErrorCode);
   }
 
   [Fact]

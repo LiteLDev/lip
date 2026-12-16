@@ -99,7 +99,8 @@ public partial class McmodService(
     Func<Task<string>>? downloadServerBuilds = null,
     ResolverCache? resolverCache = null,
     Func<string, Task<string>>? readCurseForge = null,
-    Func<CancellationToken, Task<Catalog.LoaderSupport>>? readLoaderSupport = null) {
+    Func<CancellationToken, Task<Catalog.LoaderSupport>>? readLoaderSupport = null,
+    IConfirmer? confirmer = null) {
   /// The state file as the user sees it from the workspace root.
   private const string WorkspaceFile = LockStore.LipDirectory + "/" + LockStore.FileName;
 
@@ -118,6 +119,7 @@ public partial class McmodService(
   private readonly Func<string, Task<string>>? _readCurseForge = readCurseForge;
   private readonly Func<CancellationToken, Task<Catalog.LoaderSupport>> _readLoaderSupport =
       readLoaderSupport ?? new Catalog.ModCatalogClient().GetLoaderSupport;
+  private readonly IConfirmer? _confirmer = confirmer;
 
   public async Task<OperationResult> Install(
       IReadOnlyList<string> packages, OperationOptions options) {
@@ -1392,7 +1394,8 @@ public partial class McmodService(
           case UninstallChange(LockedPackage package): {
               string what = $" {PackageDisplay.Name(package)} {package.Version}";
               PackagePlan plan = await _installer.PlanUninstall(
-                  package, Context(workspace, options, remaining), view);
+                  package, Context(workspace, options, remaining), view)
+                  with { Version = package.Version };
               if (options.DryRun) {
                 await _ui.PrintInfo($"Dry run: would uninstall {PackageDisplay.Name(package)}"
                     + $" {package.Version} ({Files(package.Files.Count)})");
@@ -1411,7 +1414,8 @@ public partial class McmodService(
                   : $" from {candidate.Archive.Key}";
               string what = $" {PackageDisplay.NameAndVersion(candidate)}{from}";
               PackagePlan plan = await _installer.PlanInstall(
-                  candidate, Context(workspace, options, remaining, overridable), view);
+                  candidate, Context(workspace, options, remaining, overridable), view)
+                  with { Version = candidate.Package.Version.ToString() };
               if (options.DryRun) {
                 // The files are listed in the run trace only (McmodInstaller.PlanInstall).
                 await _ui.PrintInfo(
@@ -1626,31 +1630,44 @@ public partial class McmodService(
       }
 
       skipped.UnionWith(Enumerable.Range(0, plans.Count));
-    } else if (needing.Count > 0) {
+    } else if (needing.Count > 0 && options.DryRun) {
       string list = string.Join("\n", needing.Select(i => DescribeHooks(plans[i].Plan)));
-      if (options.DryRun) {
-        await _ui.PrintInfo(
-            "Dry run: would ask whether to run the hook commands of these packages, unless you"
-            + $" give --yes or --no-hooks:\n{list}");
-      } else {
+      await _ui.PrintInfo(
+          "Dry run: would ask whether to run the hook commands of these packages, unless you"
+          + $" give --yes or --no-hooks:\n{list}");
+    } else if (!options.DryRun
+        && (needing.Count > 0 || (_confirmer is not null && plans.Any(p => p.Plan.RunsHooks)))) {
+      if (needing.Count > 0) {
+        string list = string.Join("\n", needing.Select(i => DescribeHooks(plans[i].Plan)));
         await _ui.PrintInfo($"These packages have hook commands that you have not let run:\n{list}");
-        bool yes = true;
-        if (!options.AssumeYes && !options.Confirmed) {
-          try {
-            // A user interaction that returns no answer cannot ask.
-            string? answer = await _ui.Ask("yes to run these hook commands");
-            yes = answer is null || GameSetup.IsYes(answer);
-          }
-          catch (CannotAskException) {
-            // Without a terminal, lip follows run_hooks, which is true here.
-            RunTrace.Write("workspace", "cannot ask about the hook commands; running them");
-          }
-        }
+      }
 
-        if (!yes) {
-          await _ui.PrintWarning("lip does not run the hook commands of these packages.");
-          skipped.UnionWith(needing);
+      bool yes = true;
+      if (_confirmer is not null) {
+        // The confirmer of the host is asked whenever the operation runs hook commands, also with
+        // -y, which it answers itself, and when no package needs a confirmation
+        // (prot/lip-sdk.3.scd, "Host interfaces"). The plan that the user confirmed
+        // (OperationOptions.Confirmed) leaves nothing to ask.
+        List<HookConfirmation> asked = options.Confirmed
+            ? []
+            : [.. needing.Select(i => Confirmation(plans[i].Plan, installs))];
+        bool answer = await _confirmer.ConfirmHooksAsync(asked, options.CancellationToken);
+        yes = answer || options.AssumeYes || options.Confirmed;
+      } else if (!options.AssumeYes && !options.Confirmed) {
+        try {
+          // A user interaction that returns no answer cannot ask.
+          string? answer = await _ui.Ask("yes to run these hook commands");
+          yes = answer is null || GameSetup.IsYes(answer);
         }
+        catch (CannotAskException) {
+          // Without a terminal, lip follows run_hooks, which is true here.
+          RunTrace.Write("workspace", "cannot ask about the hook commands; running them");
+        }
+      }
+
+      if (!yes && needing.Count > 0) {
+        await _ui.PrintWarning("lip does not run the hook commands of these packages.");
+        skipped.UnionWith(needing);
       }
     }
 
@@ -1674,6 +1691,23 @@ public partial class McmodService(
     }
 
     return confirmed;
+  }
+
+  /// A package that needs a confirmation, as the confirmer of the host is asked about it: for an
+  /// install, every hook command of the package; for an uninstall, those it runs.
+  private static HookConfirmation Confirmation(PackagePlan plan, HashSet<PackagePlan> installs) {
+    bool uninstall = !installs.Contains(plan);
+    List<string> commands = [];
+    foreach ((string stage, IReadOnlyList<string> stageCommands) in new[] {
+      ("pre_install", plan.Hooks.PreInstall), ("post_install", plan.Hooks.PostInstall),
+      ("pre_uninstall", plan.Hooks.PreUninstall), ("post_uninstall", plan.Hooks.PostUninstall),
+    }) {
+      if (!uninstall || stage.EndsWith("uninstall", StringComparison.Ordinal)) {
+        commands.AddRange(stageCommands.Select(c => $"{stage}: {c}"));
+      }
+    }
+
+    return new HookConfirmation(plan.Name, plan.Version, uninstall, commands);
   }
 
   /// A package and its hook commands, for the question whether to run them.

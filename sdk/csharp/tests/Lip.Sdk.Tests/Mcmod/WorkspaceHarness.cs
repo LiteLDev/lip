@@ -140,8 +140,13 @@ internal sealed class WorkspaceHarness {
         downloadServerBuilds: DownloadServerBuilds,
         resolverCache: resolverCache,
         readCurseForge: ReadCurseForge,
-        readLoaderSupport: ReadLoaderSupport);
+        readLoaderSupport: ReadLoaderSupport,
+        confirmer: Confirmer);
   }
+
+  /// The confirmer of the host that the service is created with (Host.IConfirmer); none unless a
+  /// test sets it and restarts.
+  public Host.IConfirmer? Confirmer { get; set; }
 
   /// Downloads: every URL added by AddDownload serves its bytes; any other fails.
   public Mock<IFileDownloader> Downloader { get; } = CreateDownloader();

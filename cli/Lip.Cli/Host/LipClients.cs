@@ -7,9 +7,9 @@ using Lip.Sdk.Services;
 namespace Lip.Cli.Host;
 
 /// The clients of the SDK that lip carries out its commands with, with what lip does for them as
-/// the host (HostServices): running hook commands with sh, cmd or Wine (CommandRunner),
-/// preparing the system for them (WorkspaceSystemPreparer), and installing the server
-/// (BdsGameProvider).
+/// the host (HostServices): running hook commands with sh, cmd or Wine (CommandRunner), asking
+/// the user and preparing the system for them (UserInteractionConfirmer,
+/// WorkspaceSystemPreparer), and installing the server (BdsGameProvider).
 public static class LipClients {
   /// A client for the current invocation (Invocation), with the file system of this process.
   public static LipClient Create(IUserInteraction userInteraction) =>
@@ -28,19 +28,27 @@ public static class LipClients {
     Invocation invocation = Invocation.Current;
     workspace ??= invocation == Invocation.Process ? null : invocation.WorkingDirectory;
     return LipClient.Create(
-        fileSystem, userInteraction, Services(fileSystem, userInteraction, hookOutput), workspace);
+        fileSystem, userInteraction, Services(fileSystem, userInteraction, hookOutput, workspace),
+        workspace);
   }
 
-  /// What lip does for a client of the SDK as its host. The command runner and the game provider
-  /// prepare the system (WorkspaceSystemPreparer).
+  /// What lip does for a client of the SDK as its host, in the workspace whose root is workspace,
+  /// or the current directory of the file system when it is not given. The confirmer prepares the
+  /// system for hook commands, and the game provider for the Windows server
+  /// (WorkspaceSystemPreparer).
   public static HostServices Services(
-      IFileSystem fileSystem, IUserInteraction userInteraction, Func<Stream>? hookOutput = null) {
+      IFileSystem fileSystem,
+      IUserInteraction userInteraction,
+      Func<Stream>? hookOutput = null,
+      string? workspace = null) {
     WorkspaceSystemPreparer systemPreparer = new(fileSystem, userInteraction);
-    return new(new CommandRunner(hookOutput, systemPreparer)) {
+    return new(new CommandRunner(hookOutput)) {
       GameProvider = new BdsGameProvider(
           fileSystem, userInteraction, new FileDownloader(userInteraction), systemPreparer),
       Reporter = new UserInteractionReporter(userInteraction),
-      Confirmer = new UserInteractionConfirmer(userInteraction),
+      Confirmer = new UserInteractionConfirmer(
+          userInteraction, systemPreparer,
+          () => workspace ?? fileSystem.Directory.GetCurrentDirectory()),
     };
   }
 
@@ -54,27 +62,15 @@ public static class LipClients {
       bool assumeYes,
       GameConsent game = GameConsent.Never,
       bool acceptEula = false) {
-    if (client.Host?.CommandRunner is CommandRunner runner) {
-      runner.AcceptRosettaLicense = acceptRosettaLicense;
-    }
-
     if (client.Host?.GameProvider is BdsGameProvider provider) {
       provider.AcceptRosettaLicense = acceptRosettaLicense;
     }
 
     if (client.Host?.Confirmer is UserInteractionConfirmer confirmer) {
+      confirmer.AcceptRosettaLicense = acceptRosettaLicense;
       confirmer.AssumeYes = assumeYes;
       confirmer.Game = game;
       confirmer.AcceptEula = acceptEula;
-    }
-  }
-
-  /// Prepares the system for the workspace of client through its command runner
-  /// (CommandRunner.PrepareSystem; prot/lip-workspace.7.scd, "System dependencies"), with the
-  /// options that UseOptions gave; nothing for a client whose host is not lip.
-  public static async Task PrepareSystem(LipClient client, CancellationToken cancellationToken) {
-    if (client.Host?.CommandRunner is CommandRunner runner) {
-      await runner.PrepareSystem(client.WorkspaceRoot, cancellationToken);
     }
   }
 

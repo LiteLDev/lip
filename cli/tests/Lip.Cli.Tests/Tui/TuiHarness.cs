@@ -621,7 +621,7 @@ public static class TestClients {
   public static LipClient CmdClient(
       FileSystem fs, IUserInteraction interaction, Func<Stream> hookOutput, string root,
       ISystemPreparer? systemPreparer = null) {
-    CommandRunner runner = new(hookOutput, systemPreparer);
+    CommandRunner runner = new(hookOutput);
     return new(
         fs, interaction, new CacheService(fs, interaction),
         new ConfigService(
@@ -631,7 +631,9 @@ public static class TestClients {
             new ArchiveReader(), new McmodInstaller(fs, runner, interaction),
             workspaceRoot: () => root),
         root,
-        new HostServices(runner));
+        new HostServices(runner) {
+          Confirmer = new UserInteractionConfirmer(interaction, systemPreparer, () => root),
+        });
   }
 }
 
