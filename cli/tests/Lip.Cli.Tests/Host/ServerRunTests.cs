@@ -1,5 +1,6 @@
 using System.IO.Abstractions;
 using Lip.Cli.Host;
+using Lip.Sdk.Config;
 using Lip.Sdk.Host;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod;
@@ -61,7 +62,7 @@ public class ServerRunTests : IDisposable {
         workspaceRoot: () => _root);
     _client = new LipClient(
         _fs, _ui.Object, new CacheService(_fs, _ui.Object),
-        new ConfigService(_fs, _ui.Object, () => _root), service, _root,
+        new ConfigStore(_fs, _ui.Object, () => _root), service, _root,
         // lip prepares the system with the preparer of its host (LipClients).
         new HostServices(runner) {
           Confirmer = new UserInteractionConfirmer(_ui.Object, _preparer.Object, () => _root),

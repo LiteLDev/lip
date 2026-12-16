@@ -1,12 +1,12 @@
-using Lip.Sdk.Config;
+using Lip.Sdk.ServerFiles;
 
-namespace Lip.Sdk.Tests.Config;
+namespace Lip.Sdk.Tests.ServerFiles;
 
 /// server.properties (prot/lip-tui.1.scd, "Configuration"), with the file of BDS 1.26.63.1.
 public class ServerPropertiesTests {
   // Kept with LF line breaks in the repository; the server ships it with CRLF.
   private static readonly string _lf = File.ReadAllText(
-      Path.Join(AppContext.BaseDirectory, "Config", "server.properties")).Replace("\r\n", "\n");
+      Path.Join(AppContext.BaseDirectory, "ServerFiles", "server.properties")).Replace("\r\n", "\n");
 
   private static readonly string _crlf = _lf.Replace("\n", "\r\n");
 

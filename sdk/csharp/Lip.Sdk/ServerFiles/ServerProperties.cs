@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace Lip.Sdk.Config;
+namespace Lip.Sdk.ServerFiles;
 
 /// What a value of server.properties may be, as the comment of its property says.
 public enum PropertyKind {

@@ -14,7 +14,7 @@ type FeaturedTag struct {
 	ID string
 	// Aliases are other (normalised) tags that count as this one.
 	Aliases []string
-	// Labels are its names in the site's languages (en, zh-CN, zh-Hant);
+	// Labels are its names in the site's languages (en, zh-Hans, zh-Hant);
 	// the search finds the tag by any of them.
 	Labels [3]string
 }

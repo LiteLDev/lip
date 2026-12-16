@@ -9,6 +9,8 @@ public enum DependencyKind {
      * satisfied by the game the host reports, never resolved from a repository.
      */
     VIRTUAL,
-    /** {@code @modpack}: marks the package as a modpack, and is never resolved. */
-    FAKE
+    /** {@code @modpack} or {@code @library}, compared case-sensitively: a marker, never resolved. */
+    FAKE,
+    /** Any other key that starts with '@', whatever its value: never resolved, and ignored. */
+    IGNORED
 }

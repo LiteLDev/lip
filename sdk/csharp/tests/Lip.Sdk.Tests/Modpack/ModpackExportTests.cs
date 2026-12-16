@@ -2,9 +2,11 @@ using System.Text;
 using System.Text.Json;
 using Lip.Sdk.Json;
 using Lip.Sdk.Mcmod;
+using Lip.Sdk.Modpack;
 using Lip.Sdk.PackageFile;
+using Lip.Sdk.Tests.Mcmod;
 
-namespace Lip.Sdk.Tests.Mcmod;
+namespace Lip.Sdk.Tests.Modpack;
 
 /// What lip pkg export shares, and its package file (prot/lip-pkg.1.scd, "lip pkg export").
 public class ModpackExportTests {
@@ -86,7 +88,7 @@ public class ModpackExportTests {
 
     // Assert
     Assert.Equal(
-        [new PinnedPackage("github.com/LiteLDev/bds#linux", "1.21.0"),
+        [new PinnedPackage("github.com/LiteLDev/minecraft#linux", "1.21.0"),
             new PinnedPackage("example.com/dep", "2.0.0")],
         plan.Pinned);
     Assert.Equal([("behavior_packs/mine", $"content/mcpack/{Bp}.mcpack")],
@@ -108,7 +110,7 @@ public class ModpackExportTests {
     Assert.True(entry.Modpack);
     Assert.Equal("1.0.0", file.Version.ToString());
     Assert.Equal(
-        ["github.com/LiteLDev/bds#linux", "example.com/dep"],
+        ["github.com/LiteLDev/minecraft#linux", "example.com/dep"],
         entry.Dependencies.Select(d => d.Source.ToString()));
     Assert.Equal(
         [(AssetType.Mcpack, $"content/mcpack/{Bp}.mcpack"),
@@ -204,7 +206,165 @@ public class ModpackExportTests {
     _ws.AddFile("out.zip", "mine");
 
     await Assert.ThrowsAsync<InvalidOperationException>(
-        () => ModpackExport.Write(_ws.Fs, _ws.Root, Plan(), _ws.Path("out.zip")));
+        () => ModpackExport.WriteAsync(
+            _ws.Fs, _ws.Root, Plan(), _ws.Path("out.zip"), TestContext.Current.CancellationToken));
     Assert.Equal("mine", _ws.Fs.File.ReadAllText(_ws.Path("out.zip")));
+  }
+
+  /// A workspace with a mod and its configuration, a pack, a world and a file of a local
+  /// package, all of which an export can leave out.
+  private ModpackPlan PlanWithItems() {
+    AddState();
+    _ws.AddFile("mods/Own/manifest.json", """{ "name": "Own" }""");
+    _ws.AddFile("mods/Own/Own.dll", "own");
+    _ws.AddFile("mods/Own/config/o.json", "{}");
+    _ws.AddFile("behavior_packs/mine/manifest.json",
+        $$"""{ "header": { "uuid": "{{Bp}}", "version": [1, 0, 0] } }""");
+    _ws.AddFile("worlds/W/level.dat", "level");
+    _ws.AddFile("plugins/a.txt", "a");
+    return Plan();
+  }
+
+  [Fact]
+  public void Plan_Items_NameWhatCanBeLeftOut() {
+    ModpackPlan plan = PlanWithItems();
+
+    Assert.Equal("1.21.0", plan.Game);
+    Assert.Equal(
+        [
+          ("mod:mods/Own", ModpackItemKind.Mod, "Own", (string?)null),
+          ("behaviorPack:behavior_packs/mine", ModpackItemKind.BehaviorPack, "mine", null),
+          ("world:worlds/W", ModpackItemKind.World, "W", null),
+          ("config:mods/Own/config/o.json", ModpackItemKind.Config, "mods/Own/config/o.json",
+            "mod:mods/Own"),
+          ("file:plugins/a.txt", ModpackItemKind.File, "plugins/a.txt", null),
+        ],
+        plan.Items.Select(i => (i.Id, i.Kind, i.Name, i.Owner)));
+    Assert.Equal(5, plan.Items.Single(i => i.Kind == ModpackItemKind.World).Size);
+  }
+
+  [Fact]
+  public void Manifest_Excluded_LeavesOutTheItemsAndWhatTheyOwn() {
+    ModpackPlan plan = PlanWithItems();
+
+    string manifest = ModpackExport.Manifest(
+        plan, new HashSet<string> { "mod:mods/Own", "world:worlds/W" },
+        new ModpackOptions(Id: "example.com/chosen", Version: "3.0.0", Name: "Chosen"));
+
+    PackageFileDocument file = PackageFileParser.Parse(Encoding.UTF8.GetBytes(manifest));
+    Assert.Equal("example.com/chosen", file.Id);
+    Assert.Equal("3.0.0", file.Version.ToString());
+    PackageEntry entry = Assert.Single(file.Variants[""]);
+    Assert.Equal(
+        ["github.com/LiteLDev/minecraft#linux", "example.com/dep"],
+        entry.Dependencies.Select(d => d.Source.ToString()));
+    Assert.Equal(
+        [(AssetType.Mcpack, $"content/mcpack/{Bp}.mcpack")],
+        entry.Assets.Where(a => a.Type != AssetType.Self).Select(a => (a.Type, a.Src)));
+    Assert.DoesNotContain("o.json", manifest, StringComparison.Ordinal);
+    Assert.Throws<FormatException>(() => ModpackExport.Manifest(
+        plan, new HashSet<string>(), new ModpackOptions(Version: "one")));
+  }
+
+  [Fact]
+  public async Task WriteAsync_ToAStream_WritesTheChosenItems() {
+    ModpackPlan plan = PlanWithItems();
+    using MemoryStream output = new();
+
+    await ModpackExport.WriteAsync(
+        _ws.Fs, _ws.Root, plan, new HashSet<string> { "file:plugins/a.txt" },
+        new ModpackOptions(), output, TestContext.Current.CancellationToken);
+
+    output.Position = 0;
+    using System.IO.Compression.ZipArchive zip = new(output);
+    List<string> entries = [.. zip.Entries.Select(e => e.FullName).Order(StringComparer.Ordinal)];
+    Assert.Contains("lip.toml", entries);
+    Assert.Contains("content/mcmod/Own.mcmod", entries);
+    Assert.Contains("content/mcworld/W.mcworld", entries);
+    Assert.Contains("config/mcmod/Own/config/o.json", entries);
+    Assert.DoesNotContain("files/plugins/a.txt", entries);
+  }
+
+  [Fact]
+  public async Task Plan_ClientInstance_ExportsAClientEntryWithTheWorldsOfTheGameData() {
+    // Arrange: a client instance, its packages read for the client, and worlds both in the
+    // instance and in the game data.
+    _ws.AddFile(".lip/state.json", """
+        { "format": 4, "side": "client", "platform": "win-x64", "packages": [
+          { "manifest": { "format": 4, "id": "example.com/dep", "version": "2.0.0",
+              "variants": { "": [ { "side": "client", "platform": "win-x64" } ] } },
+            "variant": "", "explicit": true, "ref": "example.com/dep", "files": [] } ] }
+        """);
+    _ws.AddFile("worlds/Here/level.dat", "here");
+    string gameData = _ws.Fs.Path.Join(_ws.Fs.Path.GetTempPath(), "game-data", "worlds");
+    _ws.Fs.AddFile(_ws.Fs.Path.Join(gameData, "Played", "level.dat"), new("played"));
+    _ws.Fs.AddFile(_ws.Fs.Path.Join(gameData, "Played", "db", "x"), new("x"));
+
+    // Act
+    ModpackPlan plan = Plan(new ModpackOptions(
+        GameBuildHint: "", Game: "1.21.130", WorldsDirectory: gameData));
+
+    // Assert
+    Assert.Equal("client", plan.Side);
+    Assert.Equal(
+        [new PinnedPackage("github.com/LiteLDev/minecraft", "1.21.130"),
+            new PinnedPackage("example.com/dep", "2.0.0")],
+        plan.Pinned);
+    JsonElement entry = Entry(plan);
+    Assert.Equal("client", entry.GetProperty("side").GetString());
+    Assert.Equal(
+        "1.21.130", entry.GetProperty("deps").GetProperty("github.com/LiteLDev/minecraft").GetString());
+    ExportedDirectory world = Assert.Single(plan.Worlds);
+    Assert.Equal("worlds/Played", world.Path);
+    Assert.Equal(["db/x", "level.dat"], world.Files);
+    Assert.Equal(7, plan.Items.Single(i => i.Kind == ModpackItemKind.World).Size);
+
+    using MemoryStream output = new();
+    await ModpackExport.WriteAsync(
+        _ws.Fs, _ws.Root, plan, new HashSet<string>(), new ModpackOptions(), output,
+        TestContext.Current.CancellationToken);
+    output.Position = 0;
+    using System.IO.Compression.ZipArchive zip = new(output);
+    Assert.Contains("content/mcworld/Played.mcworld", zip.Entries.Select(e => e.FullName));
+  }
+
+  [Fact]
+  public void Plan_ServerHint_DependsOnTheBuildOfTheGame() {
+    AddState();
+
+    ModpackPlan plan = Plan(new ModpackOptions(GameBuildHint: "windows"));
+
+    Assert.Equal("server", plan.Side);
+    Assert.Equal("github.com/LiteLDev/minecraft", plan.Pinned[0].Identity);
+    Assert.Equal("server", Entry(plan).GetProperty("side").GetString());
+  }
+
+  [Theory]
+  [InlineData("android")]
+  [InlineData("Linux")]
+  public void Plan_InvalidHint_Throws(string hint) {
+    AddState();
+
+    Assert.Throws<FormatException>(() => Plan(new ModpackOptions(GameBuildHint: hint)));
+  }
+
+  [Fact]
+  public void Plan_NoGame_Throws() {
+    _ws.AddFile(".lip/state.json", """
+        { "format": 4, "side": "client", "platform": "win-x64", "packages": [] }
+        """);
+
+    Assert.Throws<InvalidOperationException>(() => Plan(new ModpackOptions(GameBuildHint: "")));
+  }
+
+  [Fact]
+  public void Plan_NoHint_ClientWorkspace_Throws() {
+    // lip pkg export exports only a server workspace (prot/lip-pkg.1.scd).
+    _ws.AddFile(".lip/state.json", """
+        { "format": 4, "side": "client", "platform": "win-x64", "packages": [] }
+        """);
+
+    Assert.Throws<InvalidOperationException>(
+        () => Plan(new ModpackOptions(Game: "1.21.130")));
   }
 }

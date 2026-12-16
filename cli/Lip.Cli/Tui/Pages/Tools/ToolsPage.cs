@@ -3,6 +3,7 @@ using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Widgets;
 using Lip.Sdk.Mcmod;
 using Lip.Sdk.Mcmod.Compat;
+using Lip.Sdk.Modpack;
 using Lip.Sdk.PackageFile;
 using Lip.Sdk.PublicApi;
 

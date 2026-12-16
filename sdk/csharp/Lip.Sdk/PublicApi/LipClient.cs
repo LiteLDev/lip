@@ -13,6 +13,8 @@ using Lip.Sdk.Json;
 using Lip.Sdk.Mcmod;
 using Lip.Sdk.Mcmod.Compat;
 using Lip.Sdk.Mcmod.Install;
+using Lip.Sdk.ModConfig;
+using Lip.Sdk.Modpack;
 using Lip.Sdk.PackageFile;
 using Lip.Sdk.Services;
 
@@ -23,7 +25,7 @@ public sealed class LipClient {
   private readonly IFileSystem _fileSystem;
   private readonly IUserInteraction _userInteraction;
   private readonly ICacheService _cacheService;
-  private readonly ConfigService _configService;
+  private readonly ConfigStore _configService;
   // The service of a command, given whether it is a dry run, and its session, if any.
   private readonly Func<bool, OperationSession?, Task<McmodService>> _createMcmodService;
   // The absolute path of the workspace root.
@@ -37,7 +39,7 @@ public sealed class LipClient {
       IFileSystem fileSystem,
       IUserInteraction userInteraction,
       ICacheService cacheService,
-      ConfigService configService,
+      ConfigStore configService,
       McmodService mcmodService,
       string? workspace = null,
       HostServices? host = null)
@@ -55,7 +57,7 @@ public sealed class LipClient {
       IFileSystem fileSystem,
       IUserInteraction userInteraction,
       ICacheService cacheService,
-      ConfigService configService,
+      ConfigStore configService,
       Func<bool, OperationSession?, Task<McmodService>> createMcmodService,
       Func<string> workspaceRoot) {
     _fileSystem = fileSystem;
@@ -88,7 +90,7 @@ public sealed class LipClient {
     Func<string> workspaceRoot = workspace is not null
         ? () => workspace
         : fileSystem.Directory.GetCurrentDirectory;
-    ConfigService configService = new(fileSystem, userInteraction, workspaceRoot);
+    ConfigStore configService = new(fileSystem, userInteraction, workspaceRoot);
     CacheService cacheService = new(fileSystem, userInteraction);
     // The file of LeviLamina in the catalogue is kept in the cache (prot/lip-catalog.7.scd,
     // "Files"), and in memory for every command of the client.
@@ -117,7 +119,7 @@ public sealed class LipClient {
       IFileSystem fileSystem,
       IUserInteraction userInteraction,
       CacheService cacheService,
-      ConfigService configService,
+      ConfigStore configService,
       bool dryRun,
       HostServices host,
       Func<string> workspaceRoot,
@@ -127,9 +129,12 @@ public sealed class LipClient {
     // (prot/config.toml.5.scd, "User configuration").
     // Not configured, it is the automatic proxy in mainland China (prot/config.toml.5.scd,
     // "Region").
-    string? githubProxyValue = await configService.GetEffectiveGithubProxy(dryRun);
+    Config.ConfigStore store = dryRun ? configService.AsDryRun() : configService;
+    string? configured = await store.GithubProxyAsync();
+    string githubProxyValue = Config.GithubProxy.Effective(configured, store.InMainlandChina);
     Url? githubProxy = string.IsNullOrEmpty(githubProxyValue) ? null : Url.Parse(githubProxyValue);
-    string described = ConfigService.DescribeProxy(githubProxyValue);
+    string described = Config.GithubProxy.Describe(
+        configured is null && githubProxyValue.Length == 0 ? null : githubProxyValue);
     RunTrace.Write("config", githubProxy is null
         ? $"github_proxy {described}: GitHub is reached directly"
         : $"GitHub is reached through github_proxy {described}");
@@ -168,23 +173,26 @@ public sealed class LipClient {
 
   /// lip config delete (prot/lip-config.1.scd); workspace is --workspace.
   public async Task ConfigDelete(string key, bool workspace = false) {
-    await _configService.Delete(key, workspace);
+    await _configService.DeleteAsync(ScopeOf(workspace), key);
   }
 
   /// lip config get: the value of the key, or null when it has none.
   public async Task<string?> ConfigGet(string key, bool workspace = false) {
-    return await _configService.Get(key, workspace);
+    return await _configService.GetAsync(ScopeOf(workspace), key);
   }
 
   /// lip config list: every key of the scope with its value, null when it has none.
   public async Task<IDictionary<string, string?>> ConfigList(bool workspace = false) {
-    return await _configService.List(workspace);
+    return (await _configService.ListAsync(ScopeOf(workspace)))
+        .ToDictionary(setting => setting.Key, setting => setting.Value);
   }
 
   /// lip config set; the value may be empty.
   public async Task ConfigSet(string key, string value, bool workspace = false) {
-    await _configService.Set(key, value, workspace);
+    await _configService.SetAsync(ScopeOf(workspace), key, value);
   }
+
+  private static Scope ScopeOf(bool workspace) => workspace ? Scope.Workspace : Scope.User;
 
   /// Writes a lip.toml with one entry for the server on win-x64 (prot/lip-pkg.1.scd,
   /// "lip pkg init"), asking
@@ -264,19 +272,20 @@ public sealed class LipClient {
 
   /// The value of github_proxy: a URI, "" (GitHub is reached directly), or null when it is not
   /// configured (prot/config.toml.5.scd, "User configuration"), read without writing a file.
-  public async Task<string?> GithubProxy() => await _configService.GetGithubProxy(dryRun: true);
+  public async Task<string?> GithubProxy() =>
+      await _configService.AsDryRun().GithubProxyAsync();
 
   /// The GitHub proxy that the commands use (prot/config.toml.5.scd, "User configuration" and
   /// "Region"): github_proxy, or the automatic proxy when it is not configured; null or "" when
   /// GitHub is reached directly. Reading it migrates liprc.json as a command that is not a dry
   /// run does (prot/lip-compatibility.7.scd, "liprc.json").
   public async Task<string?> EffectiveGithubProxy() =>
-      await _configService.GetEffectiveGithubProxy();
+      await _configService.EffectiveGithubProxyAsync();
 
   /// Whether an operation runs no hook command: with --no-hooks, or when run_hooks is false
   /// (prot/lip-workspace.7.scd, "Confirming hook commands").
   private async Task<bool> NoHooks(bool noHooks) =>
-      noHooks || !await _configService.GetRunHooks(dryRun: true);
+      noHooks || !await _configService.AsDryRun().RunHooksAsync();
 
   /// The automatic proxy when the user is in mainland China, or null: the proxy that lip uses
   /// when github_proxy is not configured (prot/config.toml.5.scd, "Region").
@@ -284,7 +293,8 @@ public sealed class LipClient {
 
   /// The value of language: en, zh-Hans or zh-Hant, or null when it has no value
   /// (prot/config.toml.5.scd, "User configuration"), read without writing a file.
-  public async Task<string?> Language() => await _configService.GetLanguage(dryRun: true);
+  public async Task<string?> Language() =>
+      await _configService.AsDryRun().GetAsync(Scope.User, ConfigStore.LanguageKey);
 
   /// Installed packages as "identity@version": explicitly installed ones and dependency packages,
   /// in installation order (prot/lip-list.1.scd).
@@ -301,7 +311,7 @@ public sealed class LipClient {
       await (await GetMcmodService()).List();
 
   /// The installed mods and their configuration files (prot/lip-tui.1.scd, "Configuration").
-  public async Task<IReadOnlyList<ModConfig>> ListModConfigs() {
+  public async Task<IReadOnlyList<ModConfigFiles>> ListModConfigs() {
     string root = _workspaceRoot();
     LockFile? lockFile = await new LockStore(_fileSystem).Load(root);
     return ModConfigs.Find(_fileSystem, root, lockFile);
@@ -409,7 +419,7 @@ public sealed class LipClient {
     await _userInteraction.PrintInfo(message.ToString().TrimEnd());
 
     if (!dryRun) {
-      await ModpackExport.Write(_fileSystem, root, plan, path);
+      await ModpackExport.WriteAsync(_fileSystem, root, plan, path);
     }
 
     return path;

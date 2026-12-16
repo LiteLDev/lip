@@ -6,7 +6,7 @@ using Json.Pointer;
 using Json.Schema;
 using Lip.Sdk.Services;
 
-namespace Lip.Sdk.Config;
+namespace Lip.Sdk.ModConfig;
 
 /// Thrown when the schema of a configuration file cannot be used: it cannot be got or read, or
 /// a reference of it cannot be. The message says why.
@@ -121,10 +121,10 @@ public sealed class ConfigSchema {
   }
 
   /// Validates a value: the titles, the descriptions and the errors at each location.
-  public SchemaReport Evaluate(JsonNode value) {
+  public ConfigReport Evaluate(JsonNode value) {
     using JsonDocument document = JsonDocument.Parse(value.ToJsonString());
     EvaluationResults results = _schema.Evaluate(document.RootElement, _evaluation);
-    return new SchemaReport(results);
+    return new ConfigReport(results);
   }
 
   private static Uri FileUri(IFileSystem fs, string path) {
@@ -237,14 +237,39 @@ public sealed class ConfigSchema {
   }
 }
 
-/// What the validation of a value against a schema gives at each location, a JSON Pointer.
-public sealed class SchemaReport {
+/// One error of the validation of a value: Key is the keyword and the place in the schema that
+/// gave it.
+public sealed record ConfigIssue(string Key, string Message);
+
+/// What the validation of a value against a schema gives at each location, a JSON Pointer (""
+/// is the whole value).
+public sealed class ConfigReport {
   private readonly Dictionary<string, string> _titles = [];
   private readonly Dictionary<string, string> _descriptions = [];
   // The errors at each location, each with the keyword and the place in the schema that gave it.
   private readonly Dictionary<string, List<(string Key, string Message)>> _errors = [];
 
-  internal SchemaReport(EvaluationResults results) {
+  private ConfigReport() {
+  }
+
+  /// The report of a value that has no schema: no titles, descriptions or errors.
+  public static ConfigReport Empty { get; } = new();
+
+  /// The title that the schema gives to the value at each location.
+  public IReadOnlyDictionary<string, string> Titles => _titles;
+
+  /// The description that the schema gives to the value at each location.
+  public IReadOnlyDictionary<string, string> Descriptions => _descriptions;
+
+  /// The errors at each location.
+  public IReadOnlyDictionary<string, IReadOnlyList<ConfigIssue>> Errors =>
+      _errors.ToDictionary(
+          entry => entry.Key,
+          entry => (IReadOnlyList<ConfigIssue>)[
+            .. entry.Value.Select(e => new ConfigIssue(e.Key, e.Message)),
+          ]);
+
+  internal ConfigReport(EvaluationResults results) {
     foreach (EvaluationResults node in Flatten(results)) {
       string location = node.InstanceLocation.ToString();
       if (node.Annotations is { } annotations) {
@@ -295,7 +320,7 @@ public sealed class SchemaReport {
 
   /// An error that this report gives at a location or below it, and before did not: why a
   /// change there is not taken. Null when there is none.
-  public string? NewErrorAtOrBelow(SchemaReport before, string location) {
+  public string? NewErrorAtOrBelow(ConfigReport before, string location) {
     foreach ((string at, List<(string Key, string Message)> errors) in Below(location)) {
       List<(string Key, string Message)> old = before._errors.GetValueOrDefault(at) ?? [];
       foreach ((string key, string message) in errors) {

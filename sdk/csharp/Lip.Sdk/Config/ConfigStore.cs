@@ -1,13 +1,12 @@
 using System.IO.Abstractions;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using System.Text.RegularExpressions;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Json;
 using Lip.Sdk.Mcmod;
 
 
-namespace Lip.Sdk.Services;
+namespace Lip.Sdk.Config;
 
 /// Reads and writes the configuration of the two scopes (prot/config.toml.5.scd): the user
 /// configuration, &lt;Config&gt;/config.toml (config.schema.toml), whose keys are github_proxy
@@ -27,9 +26,15 @@ namespace Lip.Sdk.Services;
 /// When github_proxy is not configured, the proxy that lip uses is the automatic proxy when the
 /// user is in mainland China (prot/config.toml.5.scd, "Region"); inMainlandChina decides that,
 /// for tests, and MainlandChina.Of(Host.HostEnvironment.Current) without it.
-public class ConfigService(
+///
+/// The changes (SetAsync, DeleteAsync) of the files by this process are made one at a time: each
+/// reads the file and writes it whole, atomically.
+public class ConfigStore(
     IFileSystem fileSystem, IUserInteraction userInteraction, Func<string>? workspaceRoot = null,
     string? configDirectory = null, Func<bool>? inMainlandChina = null) {
+  /// The name of the configuration file of each scope.
+  public const string FileName = "config.toml";
+
   public const string GithubProxyKey = "github_proxy";
 
   public const string LanguageKey = "language";
@@ -45,20 +50,22 @@ public class ConfigService(
 
   public const string RestartOnFailure = "on-failure";
 
-  private const string _liprcFileName = "liprc.json";
+  /// The configuration file of lip v0.x in the config directory (prot/lip-compatibility.7.scd,
+  /// "liprc.json").
+  public const string LiprcFileName = "liprc.json";
 
   private const string _liprcFormatVersionKey = "format_version";
 
   // The config directory of the environment that the service is created for, unless one is given:
   // a test on the real file system gives its own, so that it does not read that of the user.
   private readonly string _configPath =
-      Path.Join(configDirectory ?? Host.HostEnvironment.Current.ConfigDirectory, "config.toml");
+      Path.Join(configDirectory ?? Host.HostEnvironment.Current.ConfigDirectory, FileName);
 
   private readonly string _liprcPath =
-      Path.Join(configDirectory ?? Host.HostEnvironment.Current.ConfigDirectory, _liprcFileName);
+      Path.Join(configDirectory ?? Host.HostEnvironment.Current.ConfigDirectory, LiprcFileName);
 
   private static readonly Key _githubProxy = new(
-      GithubProxyKey, null, value => value.Length == 0 || IsUri(value),
+      GithubProxyKey, null, GithubProxy.IsValid,
       "a URL prefix like https://example.com/, or empty to reach GitHub directly",
       "\"https://example.com/\"");
 
@@ -79,19 +86,43 @@ public class ConfigService(
   // and writes it whole, and the daemon carries out the commands of several clients at once.
   private static readonly SemaphoreSlim s_changes = new(1, 1);
 
+  private readonly string? _configDirectory = configDirectory;
+  private readonly Func<string>? _workspaceRootArgument = workspaceRoot;
   private readonly Func<bool>? _inMainlandChina = inMainlandChina;
   private readonly IFileSystem _fileSystem = fileSystem;
   private readonly IUserInteraction _userInteraction = userInteraction;
   private readonly Func<string> _workspaceRoot =
       workspaceRoot ?? fileSystem.Directory.GetCurrentDirectory;
 
-  /// Removes the key from the file of its scope, so that it takes its default or has no value.
-  public async Task Delete(string key, bool workspace = false) {
-    Key configKey = CheckKey(key, workspace);
-    await s_changes.WaitAsync();
+  /// Whether the store reads a liprc.json without converting it: it writes no config.toml and
+  /// keeps liprc.json (prot/lip.1.scd, "Dry run"). SetAsync and DeleteAsync of such a store
+  /// throw InvalidOperationException.
+  public bool DryRun { get; init; }
+
+  private void ThrowIfDryRun() {
+    if (DryRun) {
+      throw new InvalidOperationException("A dry run changes no configuration file.");
+    }
+  }
+
+  /// The same store as a dry run (DryRun).
+  internal ConfigStore AsDryRun() =>
+      new(_fileSystem, _userInteraction, _workspaceRootArgument, _configDirectory, _inMainlandChina) {
+        DryRun = true,
+      };
+
+  /// Removes a key from the file of the scope, so that it takes its default or has no value,
+  /// rewriting the file atomically. A name that is not a key of the scope throws
+  /// ArgumentException.
+  public async Task DeleteAsync(
+      Scope scope, string name, CancellationToken cancellationToken = default) {
+    ThrowIfDryRun();
+    bool workspace = scope == Scope.Workspace;
+    Key configKey = CheckKey(name, workspace);
+    await s_changes.WaitAsync(cancellationToken);
     try {
       Dictionary<string, string> values = await Load(workspace);
-      RunTrace.Write("config", $"deleting {key}");
+      RunTrace.Write("config", $"deleting {name}");
       values.Remove(configKey.Name);
       await Save(workspace, values);
     }
@@ -100,82 +131,75 @@ public class ConfigService(
     }
   }
 
-  /// The value of the key, or null when it has no value.
-  public async Task<string?> Get(string key, bool workspace = false) {
-    Key configKey = CheckKey(key, workspace);
-    return ValueOf(configKey, await Load(workspace));
+  /// The value of a key of the scope: what the file gives it, else its default; null when it has
+  /// no value. A name that is not a key of the scope throws ArgumentException.
+  public async Task<string?> GetAsync(
+      Scope scope, string name, CancellationToken cancellationToken = default) {
+    bool workspace = scope == Scope.Workspace;
+    Key configKey = CheckKey(name, workspace);
+    cancellationToken.ThrowIfCancellationRequested();
+    return ValueOf(configKey, await Load(workspace, DryRun));
   }
 
   /// The value of github_proxy: a URI, "" (GitHub is reached directly), or null when it is not
-  /// configured. A dry run (prot/lip.1.scd, "Dry run") reads a liprc.json without migrating it.
-  public async Task<string?> GetGithubProxy(bool dryRun = false) {
-    return ValueOf(_githubProxy, await Load(workspace: false, dryRun));
+  /// configured.
+  public async Task<string?> GithubProxyAsync(CancellationToken cancellationToken = default) {
+    cancellationToken.ThrowIfCancellationRequested();
+    return ValueOf(_githubProxy, await Load(workspace: false, DryRun));
   }
 
-  /// The proxy that lip sends the GitHub requests through: the value of github_proxy when it is
-  /// configured, "" for none; otherwise the automatic proxy when the user is in mainland China,
-  /// and null, directly, when not.
-  public async Task<string?> GetEffectiveGithubProxy(bool dryRun = false) =>
-      await GetGithubProxy(dryRun) ?? AutomaticGithubProxy();
+  /// The proxy that the GitHub requests go through (GithubProxy.Effective of github_proxy): ""
+  /// for none.
+  public async Task<string> EffectiveGithubProxyAsync(
+      CancellationToken cancellationToken = default) =>
+      GithubProxy.Effective(await GithubProxyAsync(cancellationToken), InMainlandChina);
 
   /// The automatic proxy when the user is in mainland China, or null (prot/config.toml.5.scd,
   /// "Region"). It applies only when github_proxy is not configured.
-  public string? AutomaticGithubProxy() =>
-      _inMainlandChina?.Invoke() ?? MainlandChina.Of(Host.HostEnvironment.Current)
-          ? MainlandChina.AutomaticProxy
-          : null;
+  internal string? AutomaticGithubProxy() => InMainlandChina() ? GithubProxy.Automatic : null;
 
-  /// The value of language: one of Languages, or null when it has no value. A dry run reads a
-  /// liprc.json without migrating it.
-  public async Task<string?> GetLanguage(bool dryRun = false) {
-    return ValueOf(_language, await Load(workspace: false, dryRun));
+  internal bool InMainlandChina() => _inMainlandChina?.Invoke() ?? MainlandChina.Of(Host.HostEnvironment.Current);
+
+  /// The value of run_hooks, true by default.
+  public async Task<bool> RunHooksAsync(CancellationToken cancellationToken = default) {
+    cancellationToken.ThrowIfCancellationRequested();
+    return ValueOf(_runHooks, await Load(workspace: false, DryRun)) != "false";
   }
 
-  /// The value of run_hooks, true by default. A dry run reads a liprc.json without migrating it.
-  public async Task<bool> GetRunHooks(bool dryRun = false) {
-    return ValueOf(_runHooks, await Load(workspace: false, dryRun)) != "false";
+  /// A github_proxy value for the run trace (GithubProxy.Describe).
+  internal static string DescribeProxy(string? githubProxy) => GithubProxy.Describe(githubProxy);
+
+  /// Every key of the scope with its value, in the order of its keys.
+  public async Task<IReadOnlyList<Setting>> ListAsync(
+      Scope scope, CancellationToken cancellationToken = default) {
+    bool workspace = scope == Scope.Workspace;
+    cancellationToken.ThrowIfCancellationRequested();
+    Dictionary<string, string> values = await Load(workspace, DryRun);
+    return [.. KeysOf(workspace).Select(key => new Setting(key.Name, ValueOf(key, values)))];
   }
 
-  /// The value of restart in the workspace configuration of the current directory.
-  public async Task<string> GetRestart() {
-    return ValueOf(_restart, await Load(workspace: true))!;
-  }
-
-  /// A github_proxy value for the run trace: only its scheme and host, since its user info, path
-  /// or query may carry a token.
-  public static string DescribeProxy(string? githubProxy) =>
-      githubProxy switch {
-        null => "(not configured)",
-        "" => "(empty: GitHub is reached directly)",
-        _ when Uri.TryCreate(githubProxy, UriKind.Absolute, out Uri? uri) && uri.Host != "" =>
-            $"{uri.Scheme}://{uri.Host}/...",
-        _ => "(a value that is not an absolute URL)",
-      };
-
-  /// Every key of the scope with its value, null when it has none.
-  public async Task<IDictionary<string, string?>> List(bool workspace = false) {
-    Dictionary<string, string> values = await Load(workspace);
-    return KeysOf(workspace).ToDictionary(key => key.Name, key => ValueOf(key, values));
-  }
-
-  /// Fails, changing nothing, when the value is not valid for the key: a file with it would be
-  /// invalid against the schema of the scope.
-  public async Task Set(string key, string value, bool workspace = false) {
-    Key configKey = CheckKey(key, workspace);
+  /// Sets a key of the scope, which may be "", rewriting its file atomically, with format and
+  /// without the keys at their default. An invalid key or value throws ArgumentException and
+  /// changes nothing: a file with it would be invalid against the schema of the scope.
+  public async Task SetAsync(
+      Scope scope, string name, string value, CancellationToken cancellationToken = default) {
+    ThrowIfDryRun();
+    bool workspace = scope == Scope.Workspace;
+    Key configKey = CheckKey(name, workspace);
     if (!configKey.IsValid(value)) {
       throw new ArgumentException(
-          $"'{value}' is not a valid value of {key}: set {configKey.Expected}"
+          $"'{value}' is not a valid value of {name}: set {configKey.Expected}"
           + (configKey.Default is null
-              ? $", or run 'lip config delete {key}{Flag(workspace)}' to remove it."
-              : $", or run 'lip config delete {key}{Flag(workspace)}' to reset it to"
+              ? $", or run 'lip config delete {name}{Flag(workspace)}' to remove it."
+              : $", or run 'lip config delete {name}{Flag(workspace)}' to reset it to"
                   + $" {configKey.Default}."));
     }
 
-    await s_changes.WaitAsync();
+    await s_changes.WaitAsync(cancellationToken);
     try {
       Dictionary<string, string> values = await Load(workspace);
       // The value is not traced: a proxy URL may carry a token.
-      RunTrace.Write("config", $"setting {key}");
+      RunTrace.Write("config", $"setting {name}");
       values[configKey.Name] = value;
       await Save(workspace, values);
     }
@@ -202,13 +226,6 @@ public class ConfigService(
 
   private static string? ValueOf(Key key, Dictionary<string, string> values) =>
       values.TryGetValue(key.Name, out string? value) ? value : key.Default;
-
-  /// Whether a string is a URI (RFC 3986), as the format "uri" of config.schema.toml requires: a
-  /// scheme, then ":" and the rest, of the characters a URI may hold. A Windows or Unix path is
-  /// not one.
-  private static bool IsUri(string value) =>
-      Regex.IsMatch(value, @"^[A-Za-z][A-Za-z0-9+.-]*:[A-Za-z0-9\-._~:/?#\[\]@!$&'()*+,;=%]*$")
-      && Uri.TryCreate(value, UriKind.Absolute, out _);
 
   // An unknown key is a mistake of the user, not of lip: ArgumentException, not
   // KeyNotFoundException, which the CLI reports as a bug.
@@ -413,3 +430,16 @@ public class ConfigService(
     }
   }
 }
+
+/// The scope of a configuration key (prot/config.toml.5.scd).
+public enum Scope {
+  /// The user configuration: config.toml in the config directory.
+  User,
+
+  /// The workspace configuration: .lip/config.toml in a workspace.
+  Workspace,
+}
+
+/// A configuration key with its value: what the file gives it, else its default; null for a key
+/// without a default that the file gives no value.
+public sealed record Setting(string Key, string? Value);

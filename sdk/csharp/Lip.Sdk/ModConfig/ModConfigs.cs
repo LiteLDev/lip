@@ -2,11 +2,11 @@ using System.IO.Abstractions;
 using Lip.Sdk.Mcmod;
 using Lip.Sdk.PackageFile;
 
-namespace Lip.Sdk.Config;
+namespace Lip.Sdk.ModConfig;
 
 /// An installed mod and its configuration files, paths relative to the workspace and
 /// '/'-separated.
-public sealed record ModConfig(string ModName, string Identity, IReadOnlyList<string> Files);
+public sealed record ModConfigFiles(string ModName, string Identity, IReadOnlyList<string> Files);
 
 /// Finds the configuration files of the installed mods (prot/lip-tui.1.scd, "Configuration").
 public static class ModConfigs {
@@ -14,14 +14,14 @@ public static class ModConfigs {
 
   /// The installed mods of the state file, in its order, with the configuration files in their
   /// mod directories.
-  public static IReadOnlyList<ModConfig> Find(IFileSystem fs, string root, LockFile? lockFile) {
-    List<ModConfig> mods = [];
+  public static IReadOnlyList<ModConfigFiles> Find(IFileSystem fs, string root, LockFile? lockFile) {
+    List<ModConfigFiles> mods = [];
     foreach (LockedPackage package in lockFile?.Packages ?? []) {
       if (!IsMod(package, lockFile!) || ModName(package) is not { } name) {
         continue;
       }
 
-      mods.Add(new ModConfig(name, package.Identity, Files(fs, root, name)));
+      mods.Add(new ModConfigFiles(name, package.Identity, Files(fs, root, name)));
     }
 
     return mods;
@@ -32,17 +32,23 @@ public static class ModConfigs {
   public static IReadOnlyList<string> Files(IFileSystem fs, string root, string name) {
     string directory = fs.Path.Join(root, WorkspaceLayout.ModsDirectory, name);
     string prefix = $"{WorkspaceLayout.ModsDirectory}/{name}/";
+    return [.. Files(fs, directory).Select(file => prefix + file)];
+  }
+
+  /// The configuration files of a mod directory, '/'-separated relative to it, in ordinal order:
+  /// the .json and .toml files below config/ at any depth, and config.json and config.toml.
+  internal static List<string> Files(IFileSystem fs, string directory) {
     string config = fs.Path.Join(directory, "config");
     List<string> files = [];
     if (fs.Directory.Exists(config)) {
       files.AddRange(fs.Directory.EnumerateFiles(config, "*", SearchOption.AllDirectories)
           .Where(IsConfigName)
-          .Select(file => prefix + fs.Path.GetRelativePath(directory, file).Replace('\\', '/')));
+          .Select(file => fs.Path.GetRelativePath(directory, file).Replace('\\', '/')));
     }
 
     foreach (string file in (string[])["config.json", "config.toml"]) {
       if (fs.File.Exists(fs.Path.Join(directory, file))) {
-        files.Add(prefix + file);
+        files.Add(file);
       }
     }
 

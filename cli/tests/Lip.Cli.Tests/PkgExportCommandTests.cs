@@ -56,7 +56,7 @@ public sealed class PkgExportCommandTests(LipProcess lip) : IDisposable, IClassF
     Assert.Contains("id = \"example.com/pack\"", toml);
     Assert.Contains("version = \"2.0.0\"", toml);
     Assert.Contains("name = \"My pack\"", toml);
-    Assert.Contains("\"github.com/LiteLDev/bds\" = \"1.21.0\"", toml);
+    Assert.Contains("\"github.com/LiteLDev/minecraft\" = \"1.21.0\"", toml);
   }
 
   [Fact]

@@ -27,6 +27,8 @@ using Lip.Sdk.Json;
 using Lip.Sdk.Mcmod.Install;
 using Lip.Sdk.PackageFile;
 using Lip.Sdk.Mcmod;
+using Lip.Sdk.ModConfig;
+using Lip.Sdk.Modpack;
 using Lip.Sdk.Services;
 using System.IO.Abstractions;
 using System.Text.Json.Nodes;
@@ -202,7 +204,7 @@ public sealed class LipClient {
   /// <summary>
   /// The installed mods and their configuration files (prot/lip-tui.1.scd, "Configuration").
   /// </summary>
-  public Task<IReadOnlyList<ModConfig>> ListModConfigs() => throw null!;
+  public Task<IReadOnlyList<ModConfigFiles>> ListModConfigs() => throw null!;
 
   /// <summary>
   /// The text of a configuration file of the workspace, at a '/'-separated path relative to it,

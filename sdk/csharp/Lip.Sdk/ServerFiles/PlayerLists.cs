@@ -1,7 +1,8 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Lip.Sdk.ModConfig;
 
-namespace Lip.Sdk.Config;
+namespace Lip.Sdk.ServerFiles;
 
 /// allowlist.json and permissions.json of the server (prot/lip-tui.1.scd, "Configuration"):
 /// arrays of objects, read as [] when the file does not exist.

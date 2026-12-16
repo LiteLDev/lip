@@ -68,7 +68,7 @@ An entry:
 :  A string: a platform.
 |  *deps*
 :  optional
-:  A table of strings: each key a dependency of one of the kinds of *lip-package*(7), "Dependency kinds", fake, short, virtual or normal, with its value. A normal key is *<id>* or *<id>#<variant>*, *<id>* a package id and the variant other than *""*, and its value is a range. A short key is a name without */*, which stands for *github.com/LiteLDev/* followed by it, as in a package argument (*lip*(1), "Package arguments"): *minecraft*, *bds* and *LeviLamina* are *github.com/LiteLDev/minecraft*, *github.com/LiteLDev/bds* and *github.com/LiteLDev/LeviLamina*.
+:  A table of strings: each key a dependency of one of the kinds of *lip-package*(7), "Dependency kinds", fake, ignored, short, virtual or normal, with its value. A normal key is *<id>* or *<id>#<variant>*, *<id>* a package id and the variant other than *""*, and its value is a range. A short key is a name without */*, which stands for *github.com/LiteLDev/* followed by it, as in a package argument (*lip*(1), "Package arguments"): *minecraft*, *bds* and *LeviLamina* are *github.com/LiteLDev/minecraft*, *github.com/LiteLDev/bds* and *github.com/LiteLDev/LeviLamina*.
 |  *assets*
 :  optional
 :  An array of assets. At most one has the *type* *"mcmod"*, unless the entry is that of a modpack, which may have any number of them; any number have the *type* *"mcpack"*, *"mcaddon"* or *"mcworld"*.
@@ -82,7 +82,7 @@ An entry:
 :  optional
 :  A table with the optional keys *pre\_install*, *post\_install*, *pre\_uninstall* and *post\_uninstall*, each an array of strings.
 
-A key of *deps* that starts with *@* is a *fake dependency*, which names no package. *@modpack*, whose value is *"\*"*, makes the entry that of a modpack (*lip-package*(7), "Resolution"); *@library*, whose value is *"\*"*, marks the package as a library, and changes nothing else. *@modpack* or *@library* with any other value is not valid; any other key that starts with *@* is ignored, whatever its value. These keys are case-sensitive: *@Modpack* is such another key. A key that does not start with *@* and ends in its first *#*, an empty variant, is not valid.
+A key of *deps* that starts with *@* names no package: *@modpack* and *@library* are *fake dependencies*, and every other one an *ignored key*. *@modpack*, whose value is *"\*"*, makes the entry that of a modpack (*lip-package*(7), "Resolution"); *@library*, whose value is *"\*"*, marks the package as a library, and changes nothing else. *@modpack* or *@library* with any other value is not valid; any other key that starts with *@* is ignored, whatever its value. These keys are case-sensitive: *@Modpack* is an ignored key. A key that does not start with *@* and ends in its first *#*, an empty variant, is not valid.
 
 A key whose location is *github.com/LiteLDev/minecraft* or *github.com/LiteLDev/bds* is a *virtual dependency*, on the game of the workspace, not on a package (*lip-package*(7), "The game"). *github.com/LiteLDev/minecraft* is the canonical name, and *github.com/LiteLDev/bds* a legacy alias read as it with the same variant. Either takes the variants *windows* and *linux*, the build of the server that it needs, and no other; in an entry of the side *client* it takes none. A program that writes a package file writes the game dependency as *github.com/LiteLDev/minecraft*, with *#windows* or *#linux* when it names a build.
 

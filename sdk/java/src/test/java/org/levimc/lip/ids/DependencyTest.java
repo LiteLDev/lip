@@ -19,7 +19,7 @@ public class DependencyTest {
     private static void classifies(String key, String kind, boolean isShort, String expanded, String id, String variant,
                                    String buildHint) {
         Dependency d = Dependency.classify(key, key.startsWith("@") ? "*" : "1.0.0");
-        String k = d.ignored() ? "ignored" : d.kind.name().toLowerCase(java.util.Locale.ROOT);
+        String k = d.kind.name().toLowerCase(java.util.Locale.ROOT);
         assertEquals(key, kind, k);
         assertEquals(key, isShort, d.isShort);
         assertEquals(key, expanded, d.expanded);
@@ -53,12 +53,12 @@ public class DependencyTest {
                 "github.com/LiteLDev/bds#android", "LeviLamina#", "minecraft#", "a//b", "")) {
             assertNotNull(bad, Dependency.check(bad, "1.0.0"));
         }
-        // D3': @library marks a library; another @ key is fake and ignored, whatever its value.
+        // D3': @library marks a library; another @ key is ignored, whatever its value.
         classifies("@library", "fake", false, "@library", null, null, null);
         assertNull(Dependency.check("@library", "*"));
         assertNotNull(Dependency.check("@library", "1"));
         assertNull(Dependency.check("@other", "1.0.0"));
-        assertEquals(DependencyKind.FAKE, Dependency.classify("@future", "").kind);
+        assertEquals(DependencyKind.IGNORED, Dependency.classify("@future", "").kind);
         // minecraft takes the build hints; bds#v is minecraft#v.
         classifies("minecraft#linux", "virtual", true, "github.com/LiteLDev/minecraft#linux", PackageId.MINECRAFT, null, "linux");
         classifies("github.com/LiteLDev/Minecraft#windows", "virtual", false, "github.com/LiteLDev/Minecraft#windows", PackageId.MINECRAFT, null, "windows");

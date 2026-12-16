@@ -104,7 +104,7 @@ public sealed partial class ManifestEditor {
       return Local(range);
     }
 
-    // A virtual dependency names no package to check online.
+    // A fake dependency names no package to check online.
     if (DependencyKinds.IsFake(dependency.Package)) {
       return Status.Valid;
     }

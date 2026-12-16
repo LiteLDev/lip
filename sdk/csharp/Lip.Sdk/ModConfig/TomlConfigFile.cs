@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 using Lip.Sdk.Json;
 using Lip.Sdk.PackageFile;
 
-namespace Lip.Sdk.Config;
+namespace Lip.Sdk.ModConfig;
 
 /// A TOML configuration file of a mod (prot/lip-tui.1.scd, "Configuration"): read as a TOML
 /// file, and saved by changing its text only where its value changed (TomlPatcher), or written
