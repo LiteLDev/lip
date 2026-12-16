@@ -1,4 +1,4 @@
-package org.levimc.lip.engine;
+package org.levimc.lip.packagefile;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -64,9 +64,10 @@ public class ToothCompatTest {
                   "assets":[{"type":"zip","urls":["https://github.com/LiteLDev/LeviLamina/v26.60.5/client.zip"],
                     "place":[{"src":"LeviLamina/","dest":"mods/LeviLamina/"}]}]}]
                 """), derive(LEVILAMINA, "client", "win-x64", null).getAsJsonObject("variants").get("client"));
-        Manifest m = Manifest.read(null, LEVILAMINA.getBytes(StandardCharsets.UTF_8), "client", "win-x64", "26.60.6");
+        PackageDocument m = PackageFileParser.parseToothJson(LEVILAMINA.getBytes(StandardCharsets.UTF_8), "client",
+                "win-x64", "26.60.6");
         assertEquals("26.60.6", m.version);
-        assertEquals(ToothCompat.FILE, m.packageFile);
+        assertEquals(ToothCompat.FILE_NAME, m.packageFile);
         assertEquals("client", m.entry("client", "client", "win-x64").side);
         assertEquals(json("{}"), derive(LEVILAMINA, "client", "android-arm64", null).getAsJsonObject("variants"));
     }

@@ -1,8 +1,9 @@
 package org.levimc.lip;
 
 /**
- * A failure of the SDK with a machine-readable error code ({@link #code()}), one of the {@code ERR_*} constants of this
- * class, the table that every SDK of lip shares (lip-sdk(3), "Errors"); its message is "code: detail".
+ * The checked failure of the SDK (prot/lip-sdk.3.scd, "Errors"): {@link #code()} is one of the {@code ERR_*} codes of
+ * the code table, the same in every SDK, each an {@code ERR_*} constant of this class, and the message an English detail
+ * for the log.
  */
 public class LipException extends Exception {
     /** The loader list (the file of LeviLamina) cannot be read. */
@@ -48,13 +49,16 @@ public class LipException extends Exception {
 
     private final String code;
 
-    /** A failure with code (an {@code ERR_*} constant) and an English detail (null or "": none). */
-    public LipException(String code, String detail, Throwable cause) {
-        super(detail == null || detail.isEmpty() ? code : code + ": " + detail, cause);
+    public LipException(String code, String message) {
+        this(code, message, null);
+    }
+
+    public LipException(String code, String message, Throwable cause) {
+        super(message, cause);
         this.code = code;
     }
 
-    /** The error code: one of the {@code ERR_*} constants. */
+    /** The {@code ERR_*} code of the failure. */
     public final String code() {
         return code;
     }

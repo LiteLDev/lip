@@ -1,4 +1,4 @@
-package org.levimc.lip.engine;
+package org.levimc.lip.packagefile;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;

@@ -1,4 +1,4 @@
-package org.levimc.lip.engine;
+package org.levimc.lip.packagefile;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -42,13 +42,13 @@ public class DeriveConformanceTest {
                 JsonObject got = null;
                 String failure = null;
                 try {
-                    got = Manifest.read(null, tooth, side, platform, tag).json;
-                } catch (PackageException | RuntimeException e) {
+                    got = PackageFileParser.parseToothJson(tooth, side, platform, tag).json;
+                } catch (RuntimeException e) {
                     failure = e.getClass().getSimpleName() + ": " + e.getMessage();
                 }
                 if (toml != null && got == null) {
                     failures.put(id, "fails (" + failure + "), but reads as\n" + toml);
-                } else if (toml != null && !JsonSame.same(got, TextFormats.parseToml(toml.getBytes(StandardCharsets.UTF_8)))) {
+                } else if (toml != null && !JsonSame.same(got, TomlJson.parse(toml.getBytes(StandardCharsets.UTF_8)))) {
                     failures.put(id, "reads as " + got + ", not as\n" + toml);
                 } else if (toml == null && got != null) {
                     failures.put(id, "reads as " + got + ", but fails (" + err + ")");
