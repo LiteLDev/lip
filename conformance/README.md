@@ -29,7 +29,8 @@ conformance/
 ├── versions/
 │   └── game.json                 # Game versions of the builds of the server and of the client (lip-package.md, lip-sdk.md, "Game versions")
 ├── ids/
-│   └── depkinds.json             # Dependency kinds of the keys of "deps" (lip-package.md, "Dependency kinds")
+│   ├── depkinds.json             # Dependency kinds of the keys of "deps" (lip-package.md, "Dependency kinds")
+│   └── library.json              # Libraries: @library, declared or implicit (lip-package.md, "Dependency kinds")
 ├── sdk/
 │   ├── errors.json               # The error codes of the SDKs (lip-sdk.md, "Errors")
 │   └── progress.json             # The progress record, its stages and units (lip-sdk.md, "Progress")
@@ -179,8 +180,17 @@ exist. The expected values of `catalog/offered.json`, `catalog/installvariant.js
     a writer writes for a virtual key, `github.com/LiteLDev/minecraft` or
     `github.com/LiteLDev/minecraft#<v>` (so `bds#linux` is `minecraft#linux`), `null` otherwise;
   - `"invalid"`: `{description, key, value}`: entries of `deps` that must be rejected: `@modpack`
-    or `@library` with a value other than `"*"`, and `minecraft` or `bds` with a variant other
-    than `""`, `"windows"` and `"linux"`, short keys included.
+    or `@library` with a value other than `"*"`, `minecraft` or `bds` with a variant other than
+    `""`, `"windows"` and `"linux"`, and any key with an empty variant after `#`, short keys
+    included.
+
+  Keys that start with `@` are compared case-sensitively: `@Modpack` and `@LIBRARY` are ignored.
+- **`ids/library.json`**: an object with `"implicitLibrary"`, the GitHub addresses whose package
+  files are read as if they declared `"@library" = "*"` (an implicit `@library`; transitional,
+  until those packages declare it), and `"cases"`, an array of `{description, id, deps,
+  library}`: whether the package `id`, whose entry has the `deps` `deps`, is a library: it
+  declares `"@library" = "*"`, or `id` equals an address of `implicitLibrary` exactly, case
+  included.
 - **`catalog/versionlist.json`**: an object with `"cases"`, an array of `{description, id, url,
   file, versions}`: the versions that the catalogue lists for the package `id`, the `version` of
   each member of `versions` of the file of the catalogue at `url` (`file`, relative to
@@ -239,7 +249,7 @@ test resources or elsewhere. Each SDK reads every fixture of the behaviors it im
 | `server/bds-versions.json`, `server/packages.json` (the server: `lip` only) | yes | no | no |
 | `mc/gdk-versions.json`, `mc/android-versions.json`, `mc/clientversions.json` (the client: launchers only) | no | yes | yes |
 | `versions/game.json` (`parse`, and `files` of both sides) | yes | yes | yes |
-| `ids/depkinds.json` | yes | yes | yes |
+| `ids/depkinds.json`, `ids/library.json` | yes | yes | yes |
 | `catalog/versionlist.json` | yes | yes | yes |
 | `sdk/errors.json`, `sdk/progress.json` | yes | yes | yes |
 | `deeplink/cases.json` | yes | yes | yes |
