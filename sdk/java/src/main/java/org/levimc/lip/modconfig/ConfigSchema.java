@@ -55,7 +55,7 @@ public final class ConfigSchema {
     }
 
     /** Validates a value: the titles, the descriptions and the errors at each location. */
-    public ConfigReport evaluate(JsonElement value) {
+    public Report evaluate(JsonElement value) {
         return evaluator.evaluate(root, value);
     }
 }

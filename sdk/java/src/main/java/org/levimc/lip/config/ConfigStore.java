@@ -122,7 +122,10 @@ public final class ConfigStore {
         return this;
     }
 
-    /** Decides whether the user is in mainland China, for {@link #effectiveGithubProxy}; null is {@link Region#inMainlandChina()}. */
+    /**
+     * Decides whether the user is in mainland China, for {@link #effectiveGithubProxy}, such as
+     * {@code () -> Region.isMainlandChina(env)}; null (the default) takes the user as not in mainland China.
+     */
     public ConfigStore inMainlandChina(BooleanSupplier inMainlandChina) {
         this.inMainlandChina = inMainlandChina;
         return this;

@@ -1,4 +1,4 @@
-package org.levimc.lip.catalog;
+package org.levimc.lip.host;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -13,13 +13,14 @@ import java.net.URI;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
 /** The proxy of the environment variables, as lip (sdk/csharp InvocationProxy) reads them. */
 public class EnvProxyTest {
-    private static Map<String, String> env(String... kv) {
+    private static Function<String, String> env(String... kv) {
         Map<String, String> m = new HashMap<>();
         for (int i = 0; i < kv.length; i += 2) m.put(kv[i], kv[i + 1]);
-        return m;
+        return m::get;
     }
 
     private static String proxyFor(EnvProxy p, String url) {
@@ -28,7 +29,7 @@ public class EnvProxyTest {
     }
 
     @Test
-    public void withoutAProxyTheSystemProxyApplies() {
+    public void withoutAProxyRequestsGoDirectly() {
         assertNull(EnvProxy.read(env()));
         assertNull(EnvProxy.read(env("no_proxy", "*")));
         assertNull(EnvProxy.read(env("http_proxy", "", "HTTPS_PROXY", "")));

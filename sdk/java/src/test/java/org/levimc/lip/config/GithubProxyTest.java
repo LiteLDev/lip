@@ -30,6 +30,8 @@ public class GithubProxyTest {
             }));
             assertEquals((String) c[0], c[5], asked[0]);
         }
+        // A host that does not tell the region: GitHub directly.
+        assertEquals("", GithubProxy.effective(null, false, null));
     }
 
     @Test
@@ -43,8 +45,14 @@ public class GithubProxyTest {
         ok.put("https://v4.gh-proxy.org/", "https://v4.gh-proxy.org");
         ok.put("https://hk.gh-proxy.org/https://github.com/", "https://hk.gh-proxy.org/https://github.com");
         ok.put(" https://p.example/x/ ", "https://p.example/x");
+        // As the Go SDK: the scheme in lowercase, the user info and port kept.
+        ok.put("HTTPS://P.example/x/", "https://P.example/x");
+        ok.put("http://user:pw@p.example:8080/", "http://user:pw@p.example:8080");
+        ok.put("http://[::1]:8080/p/", "http://[::1]:8080/p");
         for (Map.Entry<String, String> c : ok.entrySet()) assertEquals(c.getKey(), c.getValue(), GithubProxy.normalize(c.getKey()));
-        for (String bad : new String[] {"github.bibk.top", "ftp://example.com", "https://", "https://a b/"}) {
+        for (String bad : new String[] {"github.bibk.top", "ftp://example.com", "https://", "https://a b/",
+                "https://user@", "https://:8080/x", "mailto:a@b",
+                "https://p.example:abc/"}) {
             try {
                 GithubProxy.normalize(bad);
                 fail(bad);

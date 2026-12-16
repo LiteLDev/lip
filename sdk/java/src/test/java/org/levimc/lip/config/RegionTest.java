@@ -82,4 +82,17 @@ public class RegionTest {
         env.put("LANGUAGE", "zh");
         assertEquals(Arrays.asList("zh_CN.UTF-8", "en_US.UTF-8"), Region.localesFromEnv(env::get));
     }
+
+    @Test
+    public void localesFromEnvWithoutAFunctionIsEmpty() {
+        assertEquals(Collections.<String>emptyList(), Region.localesFromEnv(null));
+    }
+
+    @Test
+    public void isMainlandChinaOfTheEnvironmentOfTheHost() {
+        assertEquals(true, Region.isMainlandChina(new TestEnvironment("Asia/Shanghai", Collections.<String>emptyList())));
+        assertEquals(true, Region.isMainlandChina(new TestEnvironment("", Arrays.asList("en-US", "zh-Hans-CN"))));
+        assertEquals(false, Region.isMainlandChina(new TestEnvironment("Europe/Berlin", Arrays.asList("de-DE"))));
+        assertEquals(false, Region.isMainlandChina((org.levimc.lip.host.Environment) null));
+    }
 }

@@ -8,6 +8,9 @@
 package org.levimc.lip.config;
 
 import java.util.List;
+import java.util.function.Function;
+
+import org.levimc.lip.host.Environment;
 
 /**
  * Whether the user is in mainland China (prot/config.toml.5.scd, "Region"), which decides the automatic GitHub proxy
@@ -23,16 +26,16 @@ public final class Region {
      */
     public static boolean isMainlandChina(String timeZone, List<String> locales) { throw new UnsupportedOperationException(); }
 
-    /** The id of the default time zone of this JVM, such as {@code Asia/Shanghai}. */
-    public static String systemTimeZone() { throw new UnsupportedOperationException(); }
+    /**
+     * The locales of the user on systems other than Windows: each value of {@code LC_ALL}, {@code LC_MESSAGES} and
+     * {@code LANG} that is not empty, in that order, read with {@code getenv} (such as {@link Environment#getenv});
+     * empty when {@code getenv} is null. A host that computes {@link Environment#locales} may use it.
+     */
+    public static List<String> localesFromEnv(Function<String, String> getenv) { throw new UnsupportedOperationException(); }
 
     /**
-     * The locales of the user as this JVM knows them: the BCP 47 tags of its default display and format locales
-     * (which an Android app follows; on Windows, the display language and the format locale), then
-     * {@code localesFromEnv} of this process (which have no effect on Android, where they are unset).
+     * Whether the user of the host is in mainland China: {@link #isMainlandChina(String, List)} of the time zone and
+     * the locales that {@code env} gives. The SDK reads neither from the system.
      */
-    public static List<String> systemLocales() { throw new UnsupportedOperationException(); }
-
-    /** Whether the user of this process is in mainland China: {@link #isMainlandChina} of the system's. */
-    public static boolean inMainlandChina() { throw new UnsupportedOperationException(); }
+    public static boolean isMainlandChina(Environment env) { throw new UnsupportedOperationException(); }
 }

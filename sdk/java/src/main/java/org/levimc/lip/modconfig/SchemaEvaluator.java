@@ -52,11 +52,11 @@ final class SchemaEvaluator {
     }
 
     /** Validates a value; the report holds the errors and what the schema says about each location. */
-    ConfigReport evaluate(Target root, JsonElement value) {
-        ConfigReport r = ConfigReport.empty();
+    Report evaluate(Target root, JsonElement value) {
+        Report r = Report.empty();
         List<Err> errs = new ArrayList<>();
         check(root.loc, root.schema, value, "", errs, 0);
-        for (Err e : errs) r.add(e.at, new ConfigReport.Issue(e.key, e.message));
+        for (Err e : errs) r.add(e.at, new Report.Issue(e.key, e.message));
         annotate(root.loc, root.schema, value, "", r, 0, new HashSet<>());
         return r;
     }
@@ -436,7 +436,7 @@ final class SchemaEvaluator {
     // ---------------------------------------------------------------- annotation
 
     /** Walks the schema along the value and records the title and the description that it gives to each location. */
-    private void annotate(Loc loc, JsonElement schema, JsonElement inst, String at, ConfigReport r, int depth, Set<String> seen) {
+    private void annotate(Loc loc, JsonElement schema, JsonElement inst, String at, Report r, int depth, Set<String> seen) {
         if (schema == null || !schema.isJsonObject() || depth > MAX_ANNOTATE_DEPTH || !seen.add(loc.key() + "@" + at)) return;
         JsonObject s = schema.getAsJsonObject();
         String title = string(s, "title");

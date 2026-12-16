@@ -40,7 +40,7 @@ public final class ModConfigService {
         /** Why the schema is not used. */
         public String schemaError;
 
-        public ConfigReport report;
+        public Report report;
     }
 
     /** The result of a change. */
@@ -53,7 +53,7 @@ public final class ModConfigService {
         /** Whether it is not taken because TOML holds no null. */
         public boolean nullRejected;
 
-        public ConfigReport report;
+        public Report report;
     }
 
     /** Bounds the files that are read. */

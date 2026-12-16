@@ -77,7 +77,10 @@ public final class ConfigStore {
      */
     public ConfigStore(File configDir, File workspaceRoot) { throw new UnsupportedOperationException(); }
 
-    /** Decides whether the user is in mainland China, for {@link #effectiveGithubProxy}; null is {@link Region#inMainlandChina()}. */
+    /**
+     * Decides whether the user is in mainland China, for {@link #effectiveGithubProxy}, such as
+     * {@code () -> Region.isMainlandChina(env)}; null (the default) takes the user as not in mainland China.
+     */
     public ConfigStore inMainlandChina(BooleanSupplier inMainlandChina) { throw new UnsupportedOperationException(); }
 
     /** The value of a key of the scope: what the file gives it, else its default; null when it has no value. */

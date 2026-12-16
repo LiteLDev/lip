@@ -58,7 +58,7 @@ public class ModConfigServiceTest {
             service.save("config/bad.json", new JsonObject());
             fail();
         } catch (ConfigException e) {
-            assertEquals(ConfigException.PARSE, e.getCode());
+            assertEquals(ConfigException.PARSE, e.code());
         }
         assertEquals("{\"a\": ", f.read("config/bad.json"));
     }
@@ -71,13 +71,13 @@ public class ModConfigServiceTest {
             f.service().read("manifest.json");
             fail();
         } catch (ConfigException e) {
-            assertEquals(ConfigException.PATH, e.getCode());
+            assertEquals(ConfigException.PATH, e.code());
         }
         try {
             f.service().save("../x.json", new JsonObject());
             fail();
         } catch (ConfigException e) {
-            assertEquals(ConfigException.PATH, e.getCode());
+            assertEquals(ConfigException.PATH, e.code());
         }
     }
 
@@ -186,7 +186,7 @@ public class ModConfigServiceTest {
             service.save("config/demo.toml", v);
             fail();
         } catch (ConfigException e) {
-            assertEquals(ConfigException.VALUE, e.getCode());
+            assertEquals(ConfigException.VALUE, e.code());
         }
         assertEquals("a = 1\n", f.read("config/demo.toml"));
     }

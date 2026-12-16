@@ -1,6 +1,7 @@
 package org.levimc.lip.catalog;
 
 import org.levimc.lip.engine.Cancel;
+import org.levimc.lip.host.EnvProxy;
 
 import java.io.File;
 import java.util.concurrent.Executor;
@@ -201,10 +202,11 @@ public final class CatalogEnv {
     private static OkHttpClient defaultHttp(File dataDir) {
         OkHttpClient.Builder b = new OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS);
         if (dataDir != null) b.cache(new Cache(new File(dataDir, "http-cache"), 10L * 1024 * 1024));
-        // The proxy of the environment variables http_proxy, https_proxy, all_proxy and no_proxy; without them, the
-        // proxy of the system (OkHttp's default).
-        EnvProxy proxy = EnvProxy.read(System.getenv());
+        // The proxy of the environment variables http_proxy, https_proxy, all_proxy and no_proxy; without them, requests
+        // go directly. The SDK reads no proxy of the system: a host with one gives its own client (host.Environment).
+        EnvProxy proxy = EnvProxy.read(System::getenv);
         if (proxy != null) b.proxySelector(proxy).proxyAuthenticator(proxy);
+        else b.proxy(java.net.Proxy.NO_PROXY);
         return b.build();
     }
 

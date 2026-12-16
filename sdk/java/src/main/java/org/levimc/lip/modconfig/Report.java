@@ -10,7 +10,7 @@ import java.util.Map;
  * What the validation of a value against a schema gives at each location, a JSON Pointer ("" is the whole value):
  * the title and the description that the schema gives to the location, and the errors there.
  */
-public final class ConfigReport {
+public final class Report {
     /** One error of the validation of a value. */
     public static final class Issue {
         /** The keyword and the place in the schema that gave the error. */
@@ -28,8 +28,8 @@ public final class ConfigReport {
     public final Map<String, List<Issue>> errors = new LinkedHashMap<>();
 
     /** The report of a value that has no schema. */
-    public static ConfigReport empty() {
-        return new ConfigReport();
+    public static Report empty() {
+        return new Report();
     }
 
     void add(String at, Issue issue) {
@@ -68,7 +68,7 @@ public final class ConfigReport {
      * change there is not taken. Errors are the same when they are at the same place and have the same key.
      * Null when there is none.
      */
-    public String newErrorBelow(ConfigReport before, String location) {
+    public String newErrorBelow(Report before, String location) {
         for (Map.Entry<String, List<Issue>> e : errors.entrySet()) {
             if (!within(e.getKey(), location)) continue;
             for (Issue issue : e.getValue()) {

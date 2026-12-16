@@ -11,26 +11,13 @@ import java.io.File;
 
 /**
  * Userspace (userspace 1-3): the config directory with {@code config.toml} (read and written through
- * {@code ConfigStore}; this engine uses its key {@code github_proxy}) and the cache directory.
+ * {@code ConfigStore} only; this engine reads its key {@code github_proxy}) and the cache directory.
  * On Android both are directories of the app given by it.
  */
 public final class Config {
     public Config(File configDir, File cacheDir) { throw new UnsupportedOperationException(); }
 
     public File cacheDir() { throw new UnsupportedOperationException(); }
-
-    /**
-     * The value of {@code github_proxy} (prot/config.toml.5.scd): a URI, or "" when it is configured to send GitHub requests
-     * directly; null when it is not configured (also when the file is missing, unreadable or invalid). A
-     * {@code liprc.json} is converted first (prot/lip-compatibility.7.scd, "liprc.json").
-     */
-    public String githubProxy() { throw new UnsupportedOperationException(); }
-
-    /** Sets {@code github_proxy}, keeping the other keys of the file; it must be an absolute https URI. */
-    public void setGithubProxy(String uri) throws PackageException { throw new UnsupportedOperationException(); }
-
-    /** Resets {@code github_proxy} to its default (not configured), keeping the other keys of the file. */
-    public void deleteGithubProxy() throws PackageException { throw new UnsupportedOperationException(); }
 
     /** Deletes the whole cache directory (cli 5.9). */
     public void cacheClean() throws PackageException { throw new UnsupportedOperationException(); }

@@ -46,7 +46,7 @@ public final class ConfigEditor {
     private final String format;
     private final boolean schemaMember;
     private JsonElement root;
-    private ConfigReport report;
+    private Report report;
     private boolean dirty;
 
     /** For a file that was read and parsed. */
@@ -63,7 +63,7 @@ public final class ConfigEditor {
         return root;
     }
 
-    public ConfigReport report() {
+    public Report report() {
         return report;
     }
 

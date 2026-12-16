@@ -47,7 +47,7 @@ public final class ConfigEditor {
 
     public JsonElement root() { throw new UnsupportedOperationException(); }
 
-    public ConfigReport report() { throw new UnsupportedOperationException(); }
+    public Report report() { throw new UnsupportedOperationException(); }
 
     public boolean isDirty() { throw new UnsupportedOperationException(); }
 

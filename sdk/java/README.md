@@ -71,7 +71,7 @@ not declare is not part of the API and may change in any release. By capability:
 | The loader list, the versions of the game, setting up an instance | `LoaderDbClient`, `LoaderDb`, `ClientVersions`, `GameRelease`, `GameReleases`, `InstallPlanner.setupTarget` |
 | CurseForge packages | `engine.CurseForge`, `PackageEngine.curseForge` |
 | `levimc://` links | `deeplink.DeepLink` |
-| Configuration files of mods | `ModConfigManager`, `ModConfigService`, `ConfigEditor`, `ConfigReport`, `JsonValues` |
+| Configuration files of mods | `ModConfigManager`, `ModConfigService`, `ConfigEditor`, `Report`, `JsonValues` |
 | The load order of mods | `modorder.ModOrder` |
 | Modpacks | `modpack.ModpackExport`; importing: `PackageEngine.readPackage`, `checkPackageFile` |
 | Local content | `content.LocalSources`, `ContentPackages`, `ContentAdoption`, `McmodCheck`, `PackageEngine.adopt`, `importLocalMod`, `releaseLocalMod` |
@@ -115,7 +115,8 @@ The SDK reads no global state of an app; a launcher passes what it needs:
   one of the Storage Access Framework) into the local store.
 - **Its name.** `host.Host.setAppName("LeviLauncher")`, once at start-up, names the application in the messages of the
   SDK that a user reads ("This build of LeviLauncher has no CurseForge API key"); without it they say `lip`.
-- **Region and proxy.** `config.Region.inMainlandChina()` reads the time zone and locales of the JVM; a launcher with
+- **Region and proxy.** The SDK reads no time zone, locale or system proxy: the launcher gives them as a
+  `host.Environment`, and `config.Region.isMainlandChina(env)` decides from them; a launcher with
   its own setting (always or never use the mirror) passes its own decision to
   `ConfigStore.inMainlandChina(...)` or `GithubProxy.effective(...)`, and gives the result to `PackageEngine` as its
   default GitHub proxy.
@@ -170,7 +171,7 @@ LeviLauncher for Android kept its preferred order in `mods_load_order.json` or `
 
 ```java
 ConfigStore store = new ConfigStore(configDir, workspaceDir)
-        .inMainlandChina(() -> mirrorMode == ON || mirrorMode == AUTO && Region.inMainlandChina());
+        .inMainlandChina(() -> mirrorMode == ON || mirrorMode == AUTO && Region.isMainlandChina(env));
 String proxy = store.effectiveGithubProxy();      // "" for none: configured empty, or not configured outside China
 store.set(Scope.USER, ConfigStore.GITHUB_PROXY, GithubProxy.normalize(input));
 ```

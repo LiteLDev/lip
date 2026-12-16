@@ -187,7 +187,7 @@ public class TomlEditorTest {
             TomlEditor.render("a = 1\n", old, next);
             fail("null was written");
         } catch (ConfigException e) {
-            assertEquals(ConfigException.VALUE, e.getCode());
+            assertEquals(ConfigException.VALUE, e.code());
         }
     }
 
