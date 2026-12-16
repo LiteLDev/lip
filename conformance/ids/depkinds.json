@@ -73,6 +73,42 @@
       "canonical": null
     },
     {
+      "description": "@ keys are compared case-sensitively: @Modpack is ignored",
+      "key": "@Modpack",
+      "value": "*",
+      "kind": "ignored",
+      "short": false,
+      "expanded": "@Modpack",
+      "id": null,
+      "variant": null,
+      "buildHint": null,
+      "canonical": null
+    },
+    {
+      "description": "@Modpack is ignored whatever its value",
+      "key": "@Modpack",
+      "value": "1.0.0",
+      "kind": "ignored",
+      "short": false,
+      "expanded": "@Modpack",
+      "id": null,
+      "variant": null,
+      "buildHint": null,
+      "canonical": null
+    },
+    {
+      "description": "@LIBRARY is ignored",
+      "key": "@LIBRARY",
+      "value": "1",
+      "kind": "ignored",
+      "short": false,
+      "expanded": "@LIBRARY",
+      "id": null,
+      "variant": null,
+      "buildHint": null,
+      "canonical": null
+    },
+    {
       "description": "minecraft, the canonical virtual dependency",
       "key": "github.com/LiteLDev/minecraft",
       "value": "1.21.130",
@@ -410,6 +446,31 @@
     {
       "description": "the short key bds with another variant",
       "key": "bds#android",
+      "value": "1.21.130"
+    },
+    {
+      "description": "an empty variant after #",
+      "key": "github.com/LiteLDev/LeviLamina#",
+      "value": "1.0.0"
+    },
+    {
+      "description": "an empty variant after # of a short key",
+      "key": "LeviLamina#",
+      "value": "1.0.0"
+    },
+    {
+      "description": "an empty variant after # of a package of another owner",
+      "key": "github.com/GroupMountain/FuckNetherHeight#",
+      "value": "1.0.0"
+    },
+    {
+      "description": "an empty variant after # of minecraft",
+      "key": "github.com/LiteLDev/minecraft#",
+      "value": "1.21.130"
+    },
+    {
+      "description": "an empty variant after # of bds",
+      "key": "github.com/LiteLDev/bds#",
       "value": "1.21.130"
     }
   ]
