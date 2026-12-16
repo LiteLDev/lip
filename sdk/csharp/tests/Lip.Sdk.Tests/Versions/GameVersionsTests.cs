@@ -80,4 +80,67 @@ public class GameVersionsTests {
   public void InRange_VersionAndRange_IsWhatLipReads(string version, string range, bool inRange) {
     Assert.Equal(inRange, VersionOrder.InRange(version, range));
   }
+
+  /// conformance/versions/game.json: "parse", the release and the patch of each string; and
+  /// "files", the builds of each list of levimc.org with their game versions.
+  [Fact]
+  public void GameFixture_ParseAndFiles_Agree() {
+    using JsonDocument fixture = Conformance.Json("versions", "game.json");
+    List<string> failures = [];
+    int count = 0;
+    foreach (JsonElement c in fixture.RootElement.GetProperty("parse").EnumerateArray()) {
+      count++;
+      string build = c.GetProperty("build").GetString()!;
+      GameVersionNames? names = GameVersions.ParseGame(build);
+      string? release = Conformance.StringOrNull(c, "release");
+      string? patch = Conformance.StringOrNull(c, "patch");
+      if (names?.Release != release || names?.Patch != patch) {
+        failures.Add($"'{build}': {names?.Release}/{names?.Patch}, not {release}/{patch}");
+      }
+    }
+
+    foreach (JsonElement f in fixture.RootElement.GetProperty("files").EnumerateArray()) {
+      count++;
+      string side = f.GetProperty("side").GetString()!;
+      string platform = f.GetProperty("platform").GetString()!;
+      string file = f.GetProperty("file").GetString()!;
+      IReadOnlyList<GameVersionEntry> read = GameVersionLists.Parse(
+          side, platform, File.ReadAllText(Conformance.PathOf(file.Split('/'))));
+      string[] want = [
+        .. f.GetProperty("builds").EnumerateArray().Select(b =>
+            $"{b.GetProperty("build").GetString()}{(b.GetProperty("preview").GetBoolean() ? "*" : "")}"
+            + $" {Conformance.StringOrNull(b, "release")} {Conformance.StringOrNull(b, "patch")}"),
+      ];
+      string[] got = [
+        .. read.Select(b => $"{b.Version}{(b.Preview ? "*" : "")}"
+            + $" {GameVersions.ParseGame(b.Version)?.Release} {GameVersions.ParseGame(b.Version)?.Patch}"),
+      ];
+      if (!want.SequenceEqual(got)) {
+        failures.Add($"{side} {platform} builds: {Difference(want, got)}");
+      }
+
+      string[] wantVersions = [
+        .. f.GetProperty("versions").EnumerateArray().Select(v =>
+            $"{v.GetProperty("version").GetString()} {v.GetProperty("build").GetString()}"),
+      ];
+      string[] gotVersions = [
+        .. GameVersionLists.GameVersionsOf(read).Select(v => $"{v.Version} {v.Build}"),
+      ];
+      if (!wantVersions.SequenceEqual(gotVersions)) {
+        failures.Add($"{side} {platform} versions: {Difference(wantVersions, gotVersions)}");
+      }
+    }
+
+    Conformance.AssertNone(failures, count, 29);
+  }
+
+  private static string Difference(string[] want, string[] got) {
+    int at = 0;
+    while (at < want.Length && at < got.Length && want[at] == got[at]) {
+      at++;
+    }
+
+    return $"{want.Length} wanted, {got.Length} read; first difference at {at}:"
+        + $" '{(at < want.Length ? want[at] : "")}' / '{(at < got.Length ? got[at] : "")}'";
+  }
 }

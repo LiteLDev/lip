@@ -75,6 +75,23 @@ public sealed record DependencyKey(
   /// neither "@modpack" nor "@library".
   /// </summary>
   public bool IsIgnored => throw null!;
+
+  /// <summary>
+  /// Whether the key is short: it does not start with '@' and has no '/' before its '#'.
+  /// </summary>
+  public bool IsShortKey { get; init; }
+
+  /// <summary>
+  /// The key after a short key is expanded (github.com/LiteLDev/ followed by it, its variant
+  /// kept); the key itself otherwise.
+  /// </summary>
+  public string Expanded { get; init; }
+
+  /// <summary>
+  /// The key that a writer writes for a virtual key: github.com/LiteLDev/minecraft, with
+  /// #&lt;build&gt; when it names a build (DependencyKinds.GameKey); null for any other key.
+  /// </summary>
+  public string? Canonical => throw null!;
 }
 
 /// <summary>
@@ -147,8 +164,8 @@ public static class DependencyKinds {
   public static DependencyKey Classify(string key) => throw null!;
 
   /// <summary>
-  /// The key writers write for the game with a build ("", "windows" or "linux"): "minecraft",
-  /// or "minecraft#&lt;build&gt;".
+  /// The key writers write for the game with a build ("", "windows" or "linux"):
+  /// github.com/LiteLDev/minecraft, or github.com/LiteLDev/minecraft#&lt;build&gt;.
   /// </summary>
   public static string GameKey(string build) => throw null!;
 
@@ -189,6 +206,15 @@ public static class DependencyKinds {
   /// fake dependency takes only "*"; any other fake key is ignored, so valid whatever its value.
   /// </summary>
   public static string? FakeProblem(string key, string range) => throw null!;
+
+  /// <summary>
+  /// Why a member of "deps" is not valid by its kind, or null when its kind accepts it: a
+  /// defined fake dependency with a value other than "*" (FakeProblem), a key that does not
+  /// start with '@' and has a '#' with nothing after it, and a virtual key with a variant other
+  /// than a build (VirtualProblem). Any other fake key is ignored. Whether a normal key is a
+  /// package id, and its value a range, is not checked here.
+  /// </summary>
+  public static string? Problem(string key, string value) => throw null!;
 
   /// <summary>
   /// Why a virtual key is not valid, or null when it is valid or not virtual: its variant must

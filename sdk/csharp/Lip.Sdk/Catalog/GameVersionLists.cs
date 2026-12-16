@@ -6,6 +6,9 @@ namespace Lip.Sdk.Catalog;
 /// it, and whether it is a preview.
 public sealed record GameVersionEntry(string Version, bool Preview);
 
+/// A game version (a release or a patch) with the build that has it.
+public sealed record GameVersionBuild(string Version, string Build);
+
 /// The lists of versions of the game on levimc.org (prot/lip-package.7.scd, "Game versions";
 /// prot/lip-catalog.7.scd, "Versions of the client"): the builds of the server from mc/bds, and
 /// the versions of the client from mc/gdk (win-x64) and mc/android (android-arm64,
@@ -101,6 +104,29 @@ public static class GameVersionLists {
   public static Func<string, bool> CanSetUp(IEnumerable<GameVersionEntry> versions) {
     IReadOnlyList<string> games = SetupGames(versions);
     return game => games.Any(g => Versions.GameVersions.GamesEqual(g, game.Trim()));
+  }
+
+  /// The game versions of builds (prot/lip-package.7.scd, "Game versions"): the release and
+  /// the patch of each, each once, from the highest SemVer precedence to the lowest, each with
+  /// the first of the builds that has it.
+  public static IReadOnlyList<GameVersionBuild> GameVersionsOf(IEnumerable<GameVersionEntry> builds) {
+    ArgumentNullException.ThrowIfNull(builds);
+    Dictionary<string, string> first = new(StringComparer.Ordinal);
+    foreach (GameVersionEntry entry in builds) {
+      if (Versions.GameVersions.ParseGame(entry.Version) is not { } names) {
+        continue;
+      }
+
+      first.TryAdd(names.Release, entry.Version);
+      if (names.Patch is { } patch) {
+        first.TryAdd(patch, entry.Version);
+      }
+    }
+
+    return [
+      .. first.Select(pair => new GameVersionBuild(pair.Key, pair.Value))
+          .OrderByDescending(v => Semver.SemVersion.Parse(v.Version), Semver.SemVersion.PrecedenceComparer),
+    ];
   }
 
   private static bool IsServerBuild(string build) {

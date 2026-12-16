@@ -39,6 +39,17 @@ public sealed record DependencyKey(
   /// Whether the key is a fake dependency that is ignored: one that starts with '@' and is
   /// neither "@modpack" nor "@library".
   public bool IsIgnored => Kind == DependencyKind.Fake && !DependencyKinds.IsDefinedFake(Key);
+
+  /// Whether the key is short: it does not start with '@' and has no '/' before its '#'.
+  public bool IsShortKey { get; init; }
+
+  /// The key after a short key is expanded (github.com/LiteLDev/ followed by it, its variant
+  /// kept); the key itself otherwise.
+  public string Expanded { get; init; } = Key;
+
+  /// The key that a writer writes for a virtual key: github.com/LiteLDev/minecraft, with
+  /// #&lt;build&gt; when it names a build (DependencyKinds.GameKey); null for any other key.
+  public string? Canonical => IsGame ? DependencyKinds.GameKey(BuildHint) : null;
 }
 
 /// The four kinds of dependencies (prot/lip-package.7.scd, "Dependency kinds"). A key of "deps"
@@ -107,24 +118,32 @@ public static class DependencyKinds {
     string id = hash < 0 ? expanded : expanded[..hash];
     string variant = hash < 0 ? "" : expanded[(hash + 1)..];
     if (PackageNames.AreEqual(id, Minecraft)) {
-      return new DependencyKey(key, DependencyKind.Virtual, Minecraft, variant, variant);
+      return new DependencyKey(key, DependencyKind.Virtual, Minecraft, variant, variant) {
+        IsShortKey = isShort,
+        Expanded = expanded,
+      };
     }
 
     if (PackageNames.AreEqual(id, Bds)) {
       return new DependencyKey(key, DependencyKind.Virtual, Minecraft, variant, variant) {
         IsLegacyAlias = true,
+        IsShortKey = isShort,
+        Expanded = expanded,
       };
     }
 
     return new DependencyKey(
-        key, isShort ? DependencyKind.Short : DependencyKind.Normal, id, variant);
+        key, isShort ? DependencyKind.Short : DependencyKind.Normal, id, variant) {
+      IsShortKey = isShort,
+      Expanded = expanded,
+    };
   }
 
-  /// The key writers write for the game with a build ("", "windows" or "linux"): "minecraft",
-  /// or "minecraft#&lt;build&gt;".
+  /// The key writers write for the game with a build ("", "windows" or "linux"):
+  /// github.com/LiteLDev/minecraft, or github.com/LiteLDev/minecraft#&lt;build&gt;.
   public static string GameKey(string build) {
     ArgumentNullException.ThrowIfNull(build);
-    return build.Length == 0 ? "minecraft" : $"minecraft#{build}";
+    return build.Length == 0 ? Minecraft : $"{Minecraft}#{build}";
   }
 
   /// A key without '/' before its '#' and '@' is github.com/LiteLDev/ followed by it; any other
@@ -160,6 +179,23 @@ public static class DependencyKinds {
       IsDefinedFake(key) && range != FakeRange
           ? $"the value of '{key}' must be \"{FakeRange}\", not '{range}'"
           : null;
+
+  /// Why a member of "deps" is not valid by its kind, or null when its kind accepts it: a
+  /// defined fake dependency with a value other than "*" (FakeProblem), a key that does not
+  /// start with '@' and has a '#' with nothing after it, and a virtual key with a variant other
+  /// than a build (VirtualProblem). Any other fake key is ignored. Whether a normal key is a
+  /// package id, and its value a range, is not checked here.
+  public static string? Problem(string key, string value) {
+    ArgumentNullException.ThrowIfNull(key);
+    ArgumentNullException.ThrowIfNull(value);
+    if (IsFake(key)) {
+      return FakeProblem(key, value);
+    }
+
+    return key.EndsWith('#')
+        ? $"'{key}' has a '#' with no variant after it: the default variant is written without '#'"
+        : VirtualProblem(key);
+  }
 
   /// Why a virtual key is not valid, or null when it is valid or not virtual: its variant must
   /// be one of GameBuilds.

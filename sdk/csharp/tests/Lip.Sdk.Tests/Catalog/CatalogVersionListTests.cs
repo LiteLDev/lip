@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Text.Json;
 using Lip.Sdk.Catalog;
 
 namespace Lip.Sdk.Tests.Catalog;
@@ -111,5 +112,32 @@ public class CatalogVersionListTests {
 
     Assert.Empty(versions);
     Assert.Empty(recording.Urls);
+  }
+
+  /// conformance/catalog/versionlist.json: the versions that the catalogue lists for each
+  /// package, read from its file alone.
+  [Fact]
+  public async Task VersionListFixture_Packages_ListTheirVersions() {
+    using JsonDocument fixture = Conformance.Json("catalog", "versionlist.json");
+    List<string> failures = [];
+    int count = 0;
+    foreach (JsonElement c in fixture.RootElement.GetProperty("cases").EnumerateArray()) {
+      count++;
+      string id = c.GetProperty("id").GetString()!;
+      RecordingFetch recording = new();
+      ModCatalogClient client = new(fetch: recording.Fetch);
+      IReadOnlyList<string> versions = await client.GetVersionsAsync(
+          id, TestContext.Current.CancellationToken);
+      string[] want = [.. c.GetProperty("versions").EnumerateArray().Select(v => v.GetString()!)];
+      if (!want.SequenceEqual(versions)) {
+        failures.Add($"{id}: {string.Join(", ", versions)}");
+      }
+
+      if (!recording.Urls.SequenceEqual([c.GetProperty("url").GetString()!])) {
+        failures.Add($"{id} read {string.Join(", ", recording.Urls)}");
+      }
+    }
+
+    Conformance.AssertNone(failures, count, 6);
   }
 }

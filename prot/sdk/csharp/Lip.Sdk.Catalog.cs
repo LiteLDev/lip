@@ -690,7 +690,20 @@ public static class GameVersionLists {
   /// preview (SetupGames). It is the available of InstallPlanner.SetupTargetOf.
   /// </summary>
   public static Func<string, bool> CanSetUp(IEnumerable<GameVersionEntry> versions) => throw null!;
+
+  /// <summary>
+  /// The game versions of builds (prot/lip-package.7.scd, "Game versions"): the release and
+  /// the patch of each, each once, from the highest SemVer precedence to the lowest, each with
+  /// the first of the builds that has it.
+  /// </summary>
+  public static IReadOnlyList<GameVersionBuild> GameVersionsOf(
+      IEnumerable<GameVersionEntry> builds) => throw null!;
 }
+
+/// <summary>
+/// A game version (a release or a patch) with the build that has it.
+/// </summary>
+public sealed record GameVersionBuild(string Version, string Build);
 
 /// <summary>
 /// The decision for one install (InstallPlanner.Decide). Blocker is the code of what keeps the

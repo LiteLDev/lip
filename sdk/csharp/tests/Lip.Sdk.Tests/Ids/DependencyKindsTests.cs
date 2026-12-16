@@ -100,8 +100,9 @@ public class DependencyKindsTests {
 
     Assert.Equal((minecraft.Id, minecraft.Variant, minecraft.BuildHint),
         (bds.Id, bds.Variant, bds.BuildHint));
-    Assert.Equal("minecraft#linux", DependencyKinds.GameKey(bds.Variant));
-    Assert.Equal("minecraft", DependencyKinds.GameKey(""));
+    Assert.Equal("github.com/LiteLDev/minecraft#linux", DependencyKinds.GameKey(bds.Variant));
+    Assert.Equal("github.com/LiteLDev/minecraft", DependencyKinds.GameKey(""));
+    Assert.Equal("github.com/LiteLDev/minecraft#linux", bds.Canonical);
   }
 
   [Fact]
@@ -133,5 +134,69 @@ public class DependencyKindsTests {
   [InlineData(new[] { " levimc://install/x.y/z" }, null)]
   public void FromArgs_CommandLine_GivesItsLink(string[] args, string? link) {
     Assert.Equal(link, LipUri.FromArgs(args));
+  }
+
+  /// conformance/ids/depkinds.json: the kind of each key, and the members that are not valid.
+  [Fact]
+  public void DepkindsFixture_Keys_HaveTheirKinds() {
+    using JsonDocument fixture = Conformance.Json("ids", "depkinds.json");
+    List<string> failures = [];
+    int count = 0;
+    foreach (JsonElement c in fixture.RootElement.GetProperty("cases").EnumerateArray()) {
+      count++;
+      string key = c.GetProperty("key").GetString()!;
+      string value = c.GetProperty("value").GetString()!;
+      DependencyKey k = DependencyKinds.Classify(key);
+      string kind = k.IsIgnored ? "ignored" : k.Kind switch {
+        DependencyKind.Fake => "fake",
+        DependencyKind.Virtual => "virtual",
+        _ => "normal",
+      };
+      bool fake = k.Kind == DependencyKind.Fake;
+      string got = string.Join(" | ", kind, k.IsShortKey, k.Expanded, fake ? null : k.Id,
+          k.Kind is DependencyKind.Normal or DependencyKind.Short ? k.Variant : null,
+          k.IsGame ? k.BuildHint : null, k.Canonical, DependencyKinds.Problem(key, value) is null);
+      string want = string.Join(" | ", c.GetProperty("kind").GetString(),
+          c.GetProperty("short").GetBoolean(), c.GetProperty("expanded").GetString(),
+          Conformance.StringOrNull(c, "id"), Conformance.StringOrNull(c, "variant"),
+          Conformance.StringOrNull(c, "buildHint"), Conformance.StringOrNull(c, "canonical"), true);
+      if (got != want) {
+        failures.Add($"'{key}' = '{value}': {got}, not {want}");
+      }
+    }
+
+    foreach (JsonElement c in fixture.RootElement.GetProperty("invalid").EnumerateArray()) {
+      count++;
+      string key = c.GetProperty("key").GetString()!;
+      string value = c.GetProperty("value").GetString()!;
+      if (DependencyKinds.Problem(key, value) is null) {
+        failures.Add($"'{key}' = '{value}' is accepted");
+      }
+    }
+
+    Conformance.AssertNone(failures, count, 48);
+  }
+
+  /// conformance/ids/library.json: the transitional list, and whether each package is a
+  /// library.
+  [Fact]
+  public void LibraryFixture_Packages_AreLibrariesWrittenOrTransitional() {
+    using JsonDocument fixture = Conformance.Json("ids", "library.json");
+    Assert.Equal(
+        fixture.RootElement.GetProperty("implicitLibrary").EnumerateArray().Select(e => e.GetString()!),
+        DependencyKinds.ImplicitLibraries);
+    List<string> failures = [];
+    int count = 0;
+    foreach (JsonElement c in fixture.RootElement.GetProperty("cases").EnumerateArray()) {
+      count++;
+      string id = c.GetProperty("id").GetString()!;
+      string[] keys = [.. c.GetProperty("deps").EnumerateObject().Select(p => p.Name)];
+      bool want = c.GetProperty("library").GetBoolean();
+      if (DependencyKinds.HasLibrary(id, keys) != want) {
+        failures.Add($"{id} with {string.Join(", ", keys)}: not {want}");
+      }
+    }
+
+    Conformance.AssertNone(failures, count, 18);
   }
 }
