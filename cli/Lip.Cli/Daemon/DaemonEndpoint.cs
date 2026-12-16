@@ -4,6 +4,7 @@ using System.IO.Pipes;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
+using Lip.Cli.Host;
 using Lip.Sdk.Infrastructure;
 
 namespace Lip.Cli.Daemon;

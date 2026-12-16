@@ -1,8 +1,9 @@
 using System.Runtime.InteropServices;
+using Lip.Cli.Host;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod;
 
-namespace Lip.Sdk.Tests.Infrastructure;
+namespace Lip.Cli.Tests.Host;
 
 /// prot/lip-workspace.7.scd, "Terms" (hook command) and "Running programs", for every
 /// combination of the system lip runs on and the platform of the environment.

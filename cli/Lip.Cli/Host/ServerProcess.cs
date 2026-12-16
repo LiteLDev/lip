@@ -1,8 +1,9 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
+using Lip.Sdk.Infrastructure;
 
-namespace Lip.Sdk.Infrastructure;
+namespace Lip.Cli.Host;
 
 /// A program that lip started and whose standard input it writes; its standard output and
 /// standard error are those of lip.

@@ -686,6 +686,28 @@ public sealed record OperationResult(
 }
 
 /// <summary>
+/// The side of a workspace (prot/lip-package.7.scd, "Terms").
+/// </summary>
+public enum McmodSide {
+  Server,
+  Client,
+}
+
+/// <summary>
+/// The environment (side, platform) of a workspace (prot/lip-package.7.scd, "Terms"). Platform is
+/// a .NET RID.
+/// </summary>
+public record LipEnvironment(McmodSide Side, string Platform) {
+}
+
+/// <summary>
+/// A workspace as lip run reads it (PublicApi.WorkspaceForRun.Read): its absolute root, its state file,
+/// null when it has none, and its environment.
+/// </summary>
+public sealed record RunWorkspace(string Root, LockFile? Lock, LipEnvironment Environment) {
+}
+
+/// <summary>
 /// A pinned package: its identity and the version that the modpack depends on.
 /// </summary>
 public sealed record PinnedPackage(string Identity, string Version);

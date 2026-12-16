@@ -1,8 +1,9 @@
 using System.Text;
 using System.Threading.Channels;
+using Lip.Cli.Host;
 using Lip.Sdk.Infrastructure;
 
-namespace Lip.Sdk.Tests.Infrastructure;
+namespace Lip.Cli.Tests.Host;
 
 /// prot/lip-run.1.scd, "Standard streams", "Stopping" and EXIT STATUS, with a fake server.
 public class ServerSessionTests {

@@ -1,8 +1,9 @@
 using System.Text;
 using System.Threading.Channels;
+using Lip.Cli.Host;
 using Lip.Sdk.Infrastructure;
 
-namespace Lip.Sdk.Tests.Infrastructure;
+namespace Lip.Cli.Tests.Host;
 
 /// lip run with a real process as the server (prot/lip-run.1.scd, "Standard streams",
 /// "Stopping" and EXIT STATUS): a script that appends each line it reads to a file, and exits
@@ -123,6 +124,7 @@ public class ProcessProgramStarterTests : IDisposable {
     EndingInput input = new("list\n");
     Action? stop = null;
     List<string> messages = [];
+    TaskCompletionSource ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     // Act
     Task<int> run = ServerSession.Run(
@@ -136,6 +138,10 @@ public class ProcessProgramStarterTests : IDisposable {
             messages.Add(message);
           }
 
+          if (message.Contains("ended the server", StringComparison.Ordinal)) {
+            ended.TrySetResult();
+          }
+
           return Task.CompletedTask;
         },
         new SteppingClock(ServerSession.ForceDelay));
@@ -145,6 +151,8 @@ public class ProcessProgramStarterTests : IDisposable {
     await Task.Delay(200, TestContext.Current.CancellationToken);
     stop();
     int code = await run.WaitAsync(TimeSpan.FromMinutes(1), TestContext.Current.CancellationToken);
+    // lip writes its messages without waiting for them, so the message may follow the exit.
+    await ended.Task.WaitAsync(TimeSpan.FromMinutes(1), TestContext.Current.CancellationToken);
 
     // Assert
     Assert.NotEqual(0, code);

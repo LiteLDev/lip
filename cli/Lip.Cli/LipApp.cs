@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using Lip.Cli.Commands;
 using Lip.Cli.Daemon;
+using Lip.Cli.Host;
 using Lip.Cli.Infrastructure;
 using Lip.Cli.Servers;
 using Lip.Cli.Tui;
@@ -56,7 +57,7 @@ public static class LipApp {
     return new App(new AppOptions {
       Terminal = terminal,
       CreateClient = (interaction, hookOutput, workspace) =>
-          LipClient.Create(fileSystem, interaction, hookOutput, workspace),
+          LipClients.Create(fileSystem, interaction, hookOutput, workspace),
       // The catalogue is kept in the cache, and revalidated after ten minutes
       // (prot/lip-tui.1.scd, "Catalogue").
       Catalog = new ModCatalogClient(
@@ -94,7 +95,7 @@ public static class LipApp {
 
     // The configuration is read when a command first needs it, not before the arguments are
     // parsed.
-    LipClient lipClient = LipClient.Create(userInteraction);
+    LipClient lipClient = LipClients.Create(userInteraction);
 
     CommandApp app = new();
     app.Configure(config => {

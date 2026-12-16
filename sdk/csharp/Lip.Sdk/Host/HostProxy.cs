@@ -1,27 +1,47 @@
+using System.Collections.Concurrent;
 using System.Net;
-using System.Net.Http;
 
-namespace Lip.Sdk.Infrastructure;
+namespace Lip.Sdk.Host;
 
-/// The proxy of the current invocation (Invocation): the one that its environment variables
-/// http_proxy, https_proxy, all_proxy and no_proxy (or their uppercase names) name, as .NET reads
-/// them for a process; without them, the proxy of the system. The daemon carries out the
-/// commands of clients with different environment variables in one process
-/// (prot/lip-daemon.1.scd, "Carrying out a command"), whose own proxy the first of them would
-/// otherwise fix.
-public sealed class InvocationProxy : IWebProxy {
-  public static readonly InvocationProxy Instance = new();
+/// The proxy of the HTTP requests of the SDK, for the current environment (HostEnvironment): the
+/// one that its environment variables http_proxy, https_proxy, all_proxy and no_proxy (or their
+/// uppercase names) name, as .NET reads them for a process; without them, the proxy of the system
+/// that the environment tells (IEnvironment.ProxyFor). The environment variables are read
+/// through IEnvironment.GetEnvironmentVariable, so that a host that carries out the commands of
+/// clients with different environment variables in one process, as the daemon of lip does
+/// (prot/lip-daemon.1.scd, "Carrying out a command"), sends each through its own proxy.
+public sealed class HostProxy : IWebProxy {
+  public static readonly HostProxy Instance = new();
 
-  private InvocationProxy() {
+  // The user information of the proxies of the system, by host and port (ProxyCredentials).
+  private static readonly ConcurrentDictionary<(string Host, int Port), string> s_systemUserInfo =
+      new();
+
+  private HostProxy() {
     Credentials = new ProxyCredentials();
   }
 
   public ICredentials? Credentials { get; set; }
 
-  public Uri? GetProxy(Uri destination) {
-    Settings settings = Read(Invocation.Current);
+  public Uri? GetProxy(Uri destination) => For(HostEnvironment.Current, destination);
+
+  public bool IsBypassed(Uri host) => GetProxy(host) is null;
+
+  /// The proxy for a URL in an environment, or null when it is reached directly.
+  public static Uri? For(IEnvironment environment, Uri destination) {
+    Settings settings = Read(environment);
     if (!settings.FromEnvironment) {
-      return HttpClient.DefaultProxy.GetProxy(destination);
+      Uri? proxy = environment.ProxyFor(destination);
+      if (proxy is not null) {
+        (string, int) key = (proxy.Host.ToUpperInvariant(), proxy.Port);
+        if (proxy.UserInfo.Length > 0) {
+          s_systemUserInfo[key] = proxy.UserInfo;
+        } else {
+          s_systemUserInfo.TryRemove(key, out _);
+        }
+      }
+
+      return proxy;
     }
 
     if (settings.IsBypassed(destination)) {
@@ -33,26 +53,19 @@ public sealed class InvocationProxy : IWebProxy {
         : settings.Http ?? settings.All;
   }
 
-  public bool IsBypassed(Uri host) {
-    Settings settings = Read(Invocation.Current);
-    return settings.FromEnvironment
-        ? GetProxy(host) is null
-        : HttpClient.DefaultProxy.IsBypassed(host);
-  }
-
-  private static Settings Read(Invocation invocation) {
+  private static Settings Read(IEnvironment environment) {
     string? Variable(string name) =>
-        invocation.GetEnvironmentVariable(name) is { Length: > 0 } lower
+        environment.GetEnvironmentVariable(name) is { Length: > 0 } lower
             ? lower
-            : invocation.GetEnvironmentVariable(name.ToUpperInvariant()) is { Length: > 0 } upper
+            : environment.GetEnvironmentVariable(name.ToUpperInvariant()) is { Length: > 0 } upper
                 ? upper
                 : null;
 
     // As .NET does, HTTP_PROXY is ignored in a CGI program, whose request may set it.
-    string? http = invocation.GetEnvironmentVariable("http_proxy") is { Length: > 0 } value
+    string? http = environment.GetEnvironmentVariable("http_proxy") is { Length: > 0 } value
         ? value
-        : invocation.GetEnvironmentVariable("GATEWAY_INTERFACE") is null
-            ? invocation.GetEnvironmentVariable("HTTP_PROXY")
+        : environment.GetEnvironmentVariable("GATEWAY_INTERFACE") is null
+            ? environment.GetEnvironmentVariable("HTTP_PROXY")
             : null;
     Uri? httpProxy = Parse(http);
     Uri? httpsProxy = Parse(Variable("https_proxy"));
@@ -104,23 +117,30 @@ public sealed class InvocationProxy : IWebProxy {
   /// The user name and password in the URL of the proxy, as .NET takes them from it.
   private sealed class ProxyCredentials : ICredentials {
     public NetworkCredential? GetCredential(Uri uri, string authType) {
-      Settings settings = Read(Invocation.Current);
+      Settings settings = Read(HostEnvironment.Current);
       if (!settings.FromEnvironment) {
-        return HttpClient.DefaultProxy.Credentials?.GetCredential(uri, authType);
+        // A proxy of the system carries its credentials in its URL (IEnvironment.ProxyFor).
+        return s_systemUserInfo.TryGetValue((uri.Host.ToUpperInvariant(), uri.Port), out string? info)
+            ? Credential(info)
+            : null;
       }
 
       foreach (Uri? candidate in (Uri?[])[settings.Http, settings.Https, settings.All]) {
         if (candidate is { UserInfo.Length: > 0 }
             && string.Equals(candidate.Host, uri.Host, StringComparison.OrdinalIgnoreCase)
             && candidate.Port == uri.Port) {
-          string[] parts = candidate.UserInfo.Split(':', 2);
-          return new NetworkCredential(
-              Uri.UnescapeDataString(parts[0]),
-              parts.Length > 1 ? Uri.UnescapeDataString(parts[1]) : "");
+          return Credential(candidate.UserInfo);
         }
       }
 
       return null;
+    }
+
+    private static NetworkCredential Credential(string userInfo) {
+      string[] parts = userInfo.Split(':', 2);
+      return new NetworkCredential(
+          Uri.UnescapeDataString(parts[0]),
+          parts.Length > 1 ? Uri.UnescapeDataString(parts[1]) : "");
     }
   }
 }
