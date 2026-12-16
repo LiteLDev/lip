@@ -1,9 +1,9 @@
 using Lip.Cli.Infrastructure;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Widgets;
+using Lip.Sdk.Config;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.PublicApi;
-using Lip.Sdk.Services;
 using Semver;
 
 namespace Lip.Cli.Tui.Pages.Settings;
@@ -372,7 +372,7 @@ public sealed class SettingsPage : Page {
     LipClient client = Context.Client;
     int read = ++_reads;
     Context.Background(
-        async () => (await client.ConfigGet(ConfigService.GithubProxyKey),
+        async () => (await client.ConfigGet(ConfigStore.GithubProxyKey),
             client.AutomaticGithubProxy()),
         value => {
           if (read == _reads) {
@@ -386,10 +386,10 @@ public sealed class SettingsPage : Page {
           }
         });
     Context.Background(
-        () => client.ConfigGet(ConfigService.RestartKey, workspace: true),
+        () => client.ConfigGet(ConfigStore.RestartKey, workspace: true),
         value => {
           if (read == _reads) {
-            _restart = value == ConfigService.RestartOnFailure;
+            _restart = value == ConfigStore.RestartOnFailure;
             (_restartLoaded, _restartError) = (true, null);
           }
         },
@@ -465,8 +465,8 @@ public sealed class SettingsPage : Page {
     bool on = !(_restartLoaded && _restart);
     (_restart, _restartLoaded, _restartError) = (on, true, null);
     Change(CommonText.AutoRestart, client => client.ConfigSet(
-        ConfigService.RestartKey,
-        on ? ConfigService.RestartOnFailure : ConfigService.RestartNever,
+        ConfigStore.RestartKey,
+        on ? ConfigStore.RestartOnFailure : ConfigStore.RestartNever,
         workspace: true));
   }
 
@@ -545,8 +545,8 @@ public sealed class SettingsPage : Page {
     Change(
         SettingsText.GithubProxy,
         client => value is null
-            ? client.ConfigDelete(ConfigService.GithubProxyKey)
-            : client.ConfigSet(ConfigService.GithubProxyKey, value),
+            ? client.ConfigDelete(ConfigStore.GithubProxyKey)
+            : client.ConfigSet(ConfigStore.GithubProxyKey, value),
         () => Context.Toast(CommonText.Saved, ToastKind.Good));
   }
 

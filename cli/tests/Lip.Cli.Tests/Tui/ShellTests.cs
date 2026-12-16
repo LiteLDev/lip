@@ -2,6 +2,7 @@ using Lip.Cli.Servers;
 using Lip.Cli.Tui;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Widgets;
+using Lip.Sdk.Config;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod;
 using Lip.Sdk.PublicApi;
@@ -1249,8 +1250,8 @@ public sealed class ShellTests {
     System.IO.Abstractions.TestingHelpers.MockFileSystem fs = new(
         new Dictionary<string, System.IO.Abstractions.TestingHelpers.MockFileData>(),
         TuiHarness.DefaultRoot);
-    await new ConfigService(fs, Moq.Mock.Of<IUserInteraction>())
-        .Set(ConfigService.LanguageKey, "zh-Hant");
+    await new ConfigStore(fs, Moq.Mock.Of<IUserInteraction>())
+        .SetAsync(Scope.User, ConfigStore.LanguageKey, "zh-Hant", TestContext.Current.CancellationToken);
 
     // Act
     using TuiHarness configured = Start(
@@ -1277,11 +1278,11 @@ public sealed class ShellTests {
     // Traditional Chinese, which is written to the configuration.
     await tui.Invoke(() => tui.Context.SetLanguage(Language.ZhHant));
     await tui.WaitFor("↑↓ 移動  Enter 開啟  Esc 結束");
-    for (int i = 0; i < 200 && await tui.Config.Get(ConfigService.LanguageKey) != "zh-Hant"; i++) {
+    for (int i = 0; i < 200 && await tui.Config.GetAsync(Scope.User, ConfigStore.LanguageKey, TestContext.Current.CancellationToken) != "zh-Hant"; i++) {
       await Task.Delay(25, TestContext.Current.CancellationToken);
     }
 
-    Assert.Equal("zh-Hant", await tui.Config.Get(ConfigService.LanguageKey));
+    Assert.Equal("zh-Hant", await tui.Config.GetAsync(Scope.User, ConfigStore.LanguageKey, TestContext.Current.CancellationToken));
 
     // English.
     await tui.Invoke(() => tui.Context.SetLanguage(Language.En));
@@ -1290,11 +1291,11 @@ public sealed class ShellTests {
     // Following the client again removes the key.
     await tui.Invoke(() => tui.Context.SetLanguage(null));
     await tui.WaitFor("↑↓ 移动  Enter 打开  Esc 退出");
-    for (int i = 0; i < 200 && await tui.Config.Get(ConfigService.LanguageKey) is not null; i++) {
+    for (int i = 0; i < 200 && await tui.Config.GetAsync(Scope.User, ConfigStore.LanguageKey, TestContext.Current.CancellationToken) is not null; i++) {
       await Task.Delay(25, TestContext.Current.CancellationToken);
     }
 
-    Assert.Null(await tui.Config.Get(ConfigService.LanguageKey));
+    Assert.Null(await tui.Config.GetAsync(Scope.User, ConfigStore.LanguageKey, TestContext.Current.CancellationToken));
     Assert.Null(tui.Context.LanguageSetting);
   }
 

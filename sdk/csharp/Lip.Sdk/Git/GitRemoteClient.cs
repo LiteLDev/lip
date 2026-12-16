@@ -442,7 +442,7 @@ public class GitRemoteClient(Url? githubProxy, GitObjectCache? objects = null) :
 
   /// The URLs to try for a repository: the GitHub proxy (if applicable), then the original URL.
   private IEnumerable<Url> GetCandidateUrls(Url repoUrl) {
-    Url? proxied = GithubProxy.Rewrite(_githubProxy, repoUrl);
+    Url? proxied = Config.GithubProxy.Rewrite(_githubProxy, repoUrl);
     if (proxied is not null) {
       yield return proxied;
     }

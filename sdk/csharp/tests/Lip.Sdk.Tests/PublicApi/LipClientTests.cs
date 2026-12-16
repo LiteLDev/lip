@@ -1,8 +1,10 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Lip.Sdk.Config;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Json;
 using Lip.Sdk.Mcmod;
+using Lip.Sdk.Modpack;
 using Lip.Sdk.PublicApi;
 using Lip.Sdk.Services;
 using Lip.Sdk.Tests.Mcmod;
@@ -21,7 +23,7 @@ public class LipClientTests {
         _ws.Fs,
         _ws.Ui.Object,
         _cacheService.Object,
-        new ConfigService(_ws.Fs, _ws.Ui.Object),
+        new ConfigStore(_ws.Fs, _ws.Ui.Object),
         _ws.Service);
   }
 

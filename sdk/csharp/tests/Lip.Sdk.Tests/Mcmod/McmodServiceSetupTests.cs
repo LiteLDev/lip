@@ -3,6 +3,8 @@ using Lip.Sdk.Catalog;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod;
 using Lip.Sdk.Mcmod.Resolution;
+using Lip.Sdk.Modpack;
+using Lip.Sdk.ServerFiles;
 using Moq;
 using Semver;
 
@@ -1275,7 +1277,7 @@ public class McmodServiceSetupTests {
     ModpackPlan plan = ModpackExport.Plan(
         _ws.Fs, _ws.Root, await _ws.Lock(), new ModpackOptions(Id: "example.com/exported"));
     string archive = _ws.Fs.Path.Combine(outside, "pack.zip");
-    await ModpackExport.Write(_ws.Fs, _ws.Root, plan, archive);
+    await ModpackExport.WriteAsync(_ws.Fs, _ws.Root, plan, archive, TestContext.Current.CancellationToken);
 
     // Act: in an empty workspace.
     _ws.Fs.Directory.Delete(_ws.Root, recursive: true);
@@ -1336,7 +1338,7 @@ public class McmodServiceSetupTests {
     ModpackPlan plan = ModpackExport.Plan(
         _ws.Fs, _ws.Root, await _ws.Lock(), new ModpackOptions(Id: "example.com/exported"));
     string archive = _ws.Fs.Path.Combine(outside, "pack.mcmodpack");
-    await ModpackExport.Write(_ws.Fs, _ws.Root, plan, archive);
+    await ModpackExport.WriteAsync(_ws.Fs, _ws.Root, plan, archive, TestContext.Current.CancellationToken);
 
     // Act: in an empty workspace.
     _ws.Fs.Directory.Delete(_ws.Root, recursive: true);

@@ -8,6 +8,7 @@ using Lip.Cli.Tui;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Workspaces;
 using Lip.Sdk.Catalog;
+using Lip.Sdk.Config;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod;
 using Lip.Sdk.Mcmod.Install;
@@ -264,7 +265,7 @@ public sealed class World {
   public LipClient Client(IUserInteraction interaction, Func<Stream> hookOutput, string root) =>
       new(
           Fs, interaction, new CacheService(Fs, interaction),
-          new ConfigService(Fs, interaction, () => root, ConfigDirectory),
+          new ConfigStore(Fs, interaction, () => root, ConfigDirectory),
           new McmodService(
               Fs, interaction, new LockStore(Fs), Archives.Object, new ArchiveReader(),
               new McmodInstaller(Fs, new CommandRunner(hookOutput), interaction),

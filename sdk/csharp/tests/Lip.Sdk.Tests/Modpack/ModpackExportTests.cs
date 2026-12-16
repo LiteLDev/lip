@@ -3,8 +3,10 @@ using System.Text.Json;
 using Lip.Sdk.Json;
 using Lip.Sdk.Mcmod;
 using Lip.Sdk.Mcmod.Lock;
+using Lip.Sdk.Modpack;
+using Lip.Sdk.Tests.Mcmod;
 
-namespace Lip.Sdk.Tests.Mcmod;
+namespace Lip.Sdk.Tests.Modpack;
 
 /// What lip pkg export shares, and its package file (prot/lip-pkg.1.scd, "lip pkg export").
 public class ModpackExportTests {
@@ -204,7 +206,82 @@ public class ModpackExportTests {
     _ws.AddFile("out.zip", "mine");
 
     await Assert.ThrowsAsync<InvalidOperationException>(
-        () => ModpackExport.Write(_ws.Fs, _ws.Root, Plan(), _ws.Path("out.zip")));
+        () => ModpackExport.WriteAsync(
+            _ws.Fs, _ws.Root, Plan(), _ws.Path("out.zip"), TestContext.Current.CancellationToken));
     Assert.Equal("mine", _ws.Fs.File.ReadAllText(_ws.Path("out.zip")));
+  }
+
+  /// A workspace with a mod and its configuration, a pack, a world and a file of a local
+  /// package, all of which an export can leave out.
+  private ModpackPlan PlanWithItems() {
+    AddState();
+    _ws.AddFile("mods/Own/manifest.json", """{ "name": "Own" }""");
+    _ws.AddFile("mods/Own/Own.dll", "own");
+    _ws.AddFile("mods/Own/config/o.json", "{}");
+    _ws.AddFile("behavior_packs/mine/manifest.json",
+        $$"""{ "header": { "uuid": "{{Bp}}", "version": [1, 0, 0] } }""");
+    _ws.AddFile("worlds/W/level.dat", "level");
+    _ws.AddFile("plugins/a.txt", "a");
+    return Plan();
+  }
+
+  [Fact]
+  public void Plan_Items_NameWhatCanBeLeftOut() {
+    ModpackPlan plan = PlanWithItems();
+
+    Assert.Equal("1.21.0", plan.Game);
+    Assert.Equal(
+        [
+          ("mod:mods/Own", ModpackItemKind.Mod, "Own", (string?)null),
+          ("behaviorPack:behavior_packs/mine", ModpackItemKind.BehaviorPack, "mine", null),
+          ("world:worlds/W", ModpackItemKind.World, "W", null),
+          ("config:mods/Own/config/o.json", ModpackItemKind.Config, "mods/Own/config/o.json",
+            "mod:mods/Own"),
+          ("file:plugins/a.txt", ModpackItemKind.File, "plugins/a.txt", null),
+        ],
+        plan.Items.Select(i => (i.Id, i.Kind, i.Name, i.Owner)));
+    Assert.Equal(5, plan.Items.Single(i => i.Kind == ModpackItemKind.World).Size);
+  }
+
+  [Fact]
+  public void Manifest_Excluded_LeavesOutTheItemsAndWhatTheyOwn() {
+    ModpackPlan plan = PlanWithItems();
+
+    string manifest = ModpackExport.Manifest(
+        plan, new HashSet<string> { "mod:mods/Own", "world:worlds/W" },
+        new ModpackOptions(Id: "example.com/chosen", Version: "3.0.0", Name: "Chosen"));
+
+    PackageFile file = PackageFileParser.Parse(Encoding.UTF8.GetBytes(manifest));
+    Assert.Equal("example.com/chosen", file.Id);
+    Assert.Equal("3.0.0", file.Version.ToString());
+    PackageEntry entry = Assert.Single(file.Variants[""]);
+    Assert.Equal(
+        ["github.com/LiteLDev/bds#linux", "example.com/dep"],
+        entry.Dependencies.Select(d => d.Source.ToString()));
+    Assert.Equal(
+        [(AssetType.Mcpack, $"content/mcpack/{Bp}.mcpack")],
+        entry.Assets.Where(a => a.Type != AssetType.Self).Select(a => (a.Type, a.Src)));
+    Assert.DoesNotContain("o.json", manifest, StringComparison.Ordinal);
+    Assert.Throws<FormatException>(() => ModpackExport.Manifest(
+        plan, new HashSet<string>(), new ModpackOptions(Version: "one")));
+  }
+
+  [Fact]
+  public async Task WriteAsync_ToAStream_WritesTheChosenItems() {
+    ModpackPlan plan = PlanWithItems();
+    using MemoryStream output = new();
+
+    await ModpackExport.WriteAsync(
+        _ws.Fs, _ws.Root, plan, new HashSet<string> { "file:plugins/a.txt" },
+        new ModpackOptions(), output, TestContext.Current.CancellationToken);
+
+    output.Position = 0;
+    using System.IO.Compression.ZipArchive zip = new(output);
+    List<string> entries = [.. zip.Entries.Select(e => e.FullName).Order(StringComparer.Ordinal)];
+    Assert.Contains("lip.toml", entries);
+    Assert.Contains("content/mcmod/Own.mcmod", entries);
+    Assert.Contains("content/mcworld/W.mcworld", entries);
+    Assert.Contains("config/mcmod/Own/config/o.json", entries);
+    Assert.DoesNotContain("files/plugins/a.txt", entries);
   }
 }

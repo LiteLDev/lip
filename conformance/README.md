@@ -179,12 +179,12 @@ test resources or elsewhere. Each SDK reads every fixture of the behaviors it im
 | `mc/gdk-versions.json`, `mc/android-versions.json`, `mc/clientversions.json` (the client: launchers only) | no | yes | yes |
 | `deeplink/cases.json` | yes | yes | yes |
 | `package-id/cases.json` | yes | yes | yes |
-| `modorder/cases.json` (the client: launchers only) | no | yes | yes |
+| `modorder/cases.json` | yes | yes | yes |
 | `migrate/derive.jsonl.gz` | yes | yes | yes |
 | `parse/templates.jsonl`, `parse/tomlparse.jsonl.gz` | yes | yes | yes |
 
 So C# reads every fixture except those of the client (`catalog/installvariant.json`,
-`catalog/loaderlist.json`, `catalog/clientgame.json`, `mc/`, `modorder/cases.json`), and Go and
+`catalog/loaderlist.json`, `catalog/clientgame.json`, `mc/`), and Go and
 Java read every fixture except those of the server (`catalog/compat.json`, `server/`). A new
 fixture is added to this table.
 

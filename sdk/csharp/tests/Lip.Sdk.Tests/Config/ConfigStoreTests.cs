@@ -1,13 +1,13 @@
 using System.IO.Abstractions.TestingHelpers;
+using Lip.Sdk.Config;
 using Lip.Sdk.Infrastructure;
-using Lip.Sdk.Services;
 using Moq;
 
-namespace Lip.Sdk.Tests.Services;
+namespace Lip.Sdk.Tests.Config;
 
 /// The configuration (prot/config.toml.5.scd, config.schema.toml) and the migration of
 /// liprc.json (prot/lip-compatibility.7.scd, "liprc.json").
-public class ConfigServiceTests {
+public class ConfigStoreTests {
   // In the config directory (prot/lip-userspace.7.scd, "Directories"), which is not the
   // application data folder of .NET on macOS.
   private static string GetConfigPath() =>
@@ -25,23 +25,26 @@ public class ConfigServiceTests {
       }
       """;
 
-  private static (MockFileSystem Fs, Mock<IUserInteraction> Ui, ConfigService Service) Create(
+  private static async Task<IDictionary<string, string?>> Listed(ConfigStore store, Scope scope) =>
+      (await store.ListAsync(scope)).ToDictionary(setting => setting.Key, setting => setting.Value);
+
+  private static (MockFileSystem Fs, Mock<IUserInteraction> Ui, ConfigStore Service) Create(
       Dictionary<string, MockFileData> files) {
     MockFileSystem fs = new(files);
     Mock<IUserInteraction> ui = new();
-    return (fs, ui, new ConfigService(fs, ui.Object));
+    return (fs, ui, new ConfigStore(fs, ui.Object));
   }
 
   [Fact]
   public async Task List_FileNotExists_ReturnsDefaultWithoutSaving() {
     // Arrange
     string configPath = GetConfigPath();
-    (MockFileSystem fs, _, ConfigService service) = Create(new() {
+    (MockFileSystem fs, _, ConfigStore service) = Create(new() {
       [Path.Combine(Path.GetDirectoryName(configPath)!, "placeholder.txt")] = new(""),
     });
 
     // Act
-    var result = await service.List();
+    var result = await Listed(service, Scope.User);
 
     // Assert
     Assert.Null(result["github_proxy"]);
@@ -51,12 +54,12 @@ public class ConfigServiceTests {
   [Fact]
   public async Task Get_ValidFile_ReturnsConfig() {
     // Arrange
-    (_, _, ConfigService service) = Create(new() {
+    (_, _, ConfigStore service) = Create(new() {
       [GetConfigPath()] = new("format = 4\ngithub_proxy = \"https://proxy.com\"\n"),
     });
 
     // Act
-    string? result = await service.Get("github_proxy");
+    string? result = await service.GetAsync(Scope.User, "github_proxy", TestContext.Current.CancellationToken);
 
     // Assert
     Assert.Equal("https://proxy.com", result);
@@ -78,12 +81,12 @@ public class ConfigServiceTests {
   [InlineData("format = 4\ngithub_proxy = \"https://example.com/a b\"\n")]
   public async Task Get_InvalidFile_PrintsErrorAndReturnsDefault(string toml) {
     // Arrange
-    (_, Mock<IUserInteraction> ui, ConfigService service) = Create(new() {
+    (_, Mock<IUserInteraction> ui, ConfigStore service) = Create(new() {
       [GetConfigPath()] = new(toml),
     });
 
     // Act
-    string? result = await service.Get("github_proxy");
+    string? result = await service.GetAsync(Scope.User, "github_proxy", TestContext.Current.CancellationToken);
 
     // Assert
     Assert.Null(result);
@@ -93,12 +96,12 @@ public class ConfigServiceTests {
   [Fact]
   public async Task Get_FormatWithoutKeys_ReturnsDefault() {
     // Arrange
-    (_, Mock<IUserInteraction> ui, ConfigService service) = Create(new() {
+    (_, Mock<IUserInteraction> ui, ConfigStore service) = Create(new() {
       [GetConfigPath()] = new("format = 4\n"),
     });
 
     // Act
-    string? result = await service.Get("github_proxy");
+    string? result = await service.GetAsync(Scope.User, "github_proxy", TestContext.Current.CancellationToken);
 
     // Assert
     Assert.Null(result);
@@ -109,16 +112,16 @@ public class ConfigServiceTests {
   public async Task Set_CreatesTomlFileWithFormatAndConfig() {
     // Arrange
     string configPath = GetConfigPath();
-    (MockFileSystem fs, _, ConfigService service) = Create(new() {
+    (MockFileSystem fs, _, ConfigStore service) = Create(new() {
       [Path.Combine(Path.GetDirectoryName(configPath)!, "placeholder.txt")] = new(""),
     });
 
     // Act
-    await service.Set("github_proxy", "https://new.com");
+    await service.SetAsync(Scope.User, "github_proxy", "https://new.com", TestContext.Current.CancellationToken);
 
     // Assert
     Assert.Equal("format = 4\ngithub_proxy = \"https://new.com\"\n", fs.File.ReadAllText(configPath));
-    Assert.Equal("https://new.com", await service.Get("github_proxy"));
+    Assert.Equal("https://new.com", await service.GetAsync(Scope.User, "github_proxy", TestContext.Current.CancellationToken));
   }
 
   /// config.schema.toml: github_proxy has the format "uri", so a value that is not a URI would
@@ -135,12 +138,12 @@ public class ConfigServiceTests {
     // Arrange
     string configPath = GetConfigPath();
     const string original = "format = 4\ngithub_proxy = \"https://proxy.com\"\n";
-    (MockFileSystem fs, _, ConfigService service) = Create(new() {
+    (MockFileSystem fs, _, ConfigStore service) = Create(new() {
       [configPath] = new(original),
     });
 
     // Act & Assert
-    await Assert.ThrowsAsync<ArgumentException>(() => service.Set("github_proxy", value));
+    await Assert.ThrowsAsync<ArgumentException>(() => service.SetAsync(Scope.User, "github_proxy", value, TestContext.Current.CancellationToken));
     Assert.Equal(original, fs.File.ReadAllText(configPath));
   }
 
@@ -150,29 +153,29 @@ public class ConfigServiceTests {
   [InlineData("https://user:t0k%20en@example.com/a?b=c#d")]
   public async Task Set_Uri_ReadsBackAsTheString(string value) {
     // Arrange
-    (_, _, ConfigService service) = Create([]);
+    (_, _, ConfigStore service) = Create([]);
 
     // Act
-    await service.Set("github_proxy", value);
+    await service.SetAsync(Scope.User, "github_proxy", value, TestContext.Current.CancellationToken);
 
     // Assert
-    Assert.Equal(value, await service.GetGithubProxy());
+    Assert.Equal(value, await service.GithubProxyAsync(TestContext.Current.CancellationToken));
   }
 
   [Fact]
   public async Task Delete_SetKey_RemovesItFromFileAndKeepsFormat() {
     // Arrange
     string configPath = GetConfigPath();
-    (MockFileSystem fs, _, ConfigService service) = Create(new() {
+    (MockFileSystem fs, _, ConfigStore service) = Create(new() {
       [configPath] = new("format = 4\ngithub_proxy = \"https://proxy.com\"\n"),
     });
 
     // Act
-    await service.Delete("github_proxy");
+    await service.DeleteAsync(Scope.User, "github_proxy", TestContext.Current.CancellationToken);
 
     // Assert
     Assert.Equal("format = 4\n", fs.File.ReadAllText(configPath));
-    Assert.Null(await service.Get("github_proxy"));
+    Assert.Null(await service.GetAsync(Scope.User, "github_proxy", TestContext.Current.CancellationToken));
   }
 
   /// prot/config.toml.5.scd: the file is written atomically, through a .tmp file in the config
@@ -181,12 +184,12 @@ public class ConfigServiceTests {
   public async Task Set_ExistingFile_ReplacesItLeavingNoOtherFile() {
     // Arrange
     string configPath = GetConfigPath();
-    (MockFileSystem fs, _, ConfigService service) = Create(new() {
+    (MockFileSystem fs, _, ConfigStore service) = Create(new() {
       [configPath] = new("format = 4\ngithub_proxy = \"https://old.com\"\n"),
     });
 
     // Act
-    await service.Set("github_proxy", "https://new.com");
+    await service.SetAsync(Scope.User, "github_proxy", "https://new.com", TestContext.Current.CancellationToken);
 
     // Assert
     Assert.Equal("format = 4\ngithub_proxy = \"https://new.com\"\n", fs.File.ReadAllText(configPath));
@@ -196,13 +199,13 @@ public class ConfigServiceTests {
   [Fact]
   public async Task Get_GoModuleProxyKey_ThrowsNamingTheValidKey() {
     // Arrange
-    (_, _, ConfigService service) = Create(new() {
+    (_, _, ConfigStore service) = Create(new() {
       [GetConfigPath()] = new("format = 4\ngo_module_proxy = \"https://goproxy.cn\"\n"),
     });
 
     // Act & Assert
     ArgumentException ex =
-        await Assert.ThrowsAsync<ArgumentException>(() => service.Get("go_module_proxy"));
+        await Assert.ThrowsAsync<ArgumentException>(() => service.GetAsync(Scope.User, "go_module_proxy", TestContext.Current.CancellationToken));
     Assert.Contains("'go_module_proxy' is not a key of the user configuration", ex.Message);
     Assert.Contains("github_proxy", ex.Message);
   }
@@ -210,13 +213,13 @@ public class ConfigServiceTests {
   [Fact]
   public async Task Get_UnknownTomlKey_IsIgnored() {
     // Arrange
-    (_, Mock<IUserInteraction> ui, ConfigService service) = Create(new() {
+    (_, Mock<IUserInteraction> ui, ConfigStore service) = Create(new() {
       [GetConfigPath()] = new(
           "format = 4\ngo_module_proxy = \"https://goproxy.cn\"\ngithub_proxy = \"https://proxy.com\"\n"),
     });
 
     // Act
-    string? result = await service.Get("github_proxy");
+    string? result = await service.GetAsync(Scope.User, "github_proxy", TestContext.Current.CancellationToken);
 
     // Assert
     Assert.Equal("https://proxy.com", result);
@@ -230,26 +233,26 @@ public class ConfigServiceTests {
   [InlineData("foo = [1, 2]\n")]
   public async Task Get_UnknownTomlKeyWithNonScalarValue_IsIgnored(string unknown) {
     // Arrange
-    (_, Mock<IUserInteraction> ui, ConfigService service) = Create(new() {
+    (_, Mock<IUserInteraction> ui, ConfigStore service) = Create(new() {
       [GetConfigPath()] = new("format = 4\n" + unknown + "github_proxy = \"https://proxy.com\"\n"),
     });
 
     // Act
-    string? result = await service.Get("github_proxy");
+    string? result = await service.GetAsync(Scope.User, "github_proxy", TestContext.Current.CancellationToken);
 
     // Assert
     Assert.Equal("https://proxy.com", result);
-    Assert.Equal("https://proxy.com", await service.GetGithubProxy());
+    Assert.Equal("https://proxy.com", await service.GithubProxyAsync(TestContext.Current.CancellationToken));
     ui.Verify(u => u.PrintError(It.IsAny<string>()), Times.Never);
   }
 
   [Fact]
   public async Task GetGithubProxy_FileNotExists_ReturnsNull() {
     // Arrange
-    (_, _, ConfigService service) = Create([]);
+    (_, _, ConfigStore service) = Create([]);
 
     // Act & Assert
-    Assert.Null(await service.GetGithubProxy());
+    Assert.Null(await service.GithubProxyAsync(TestContext.Current.CancellationToken));
   }
 
   // language (prot/config.toml.5.scd, "User configuration").
@@ -260,53 +263,53 @@ public class ConfigServiceTests {
   [InlineData("zh-Hant")]
   public async Task Language_Set_IsWrittenBesideGithubProxyAndReadBack(string language) {
     // Arrange
-    (MockFileSystem fs, Mock<IUserInteraction> ui, ConfigService service) = Create(new() {
+    (MockFileSystem fs, Mock<IUserInteraction> ui, ConfigStore service) = Create(new() {
       [GetConfigPath()] = new("format = 4\ngithub_proxy = \"https://proxy.com\"\n"),
     });
 
     // Act
-    await service.Set("language", language);
+    await service.SetAsync(Scope.User, "language", language, TestContext.Current.CancellationToken);
 
     // Assert
     Assert.Equal(
         $"format = 4\ngithub_proxy = \"https://proxy.com\"\nlanguage = \"{language}\"\n",
         fs.File.ReadAllText(GetConfigPath()));
-    Assert.Equal(language, await service.Get("language"));
-    Assert.Equal(language, await service.GetLanguage());
+    Assert.Equal(language, await service.GetAsync(Scope.User, "language", TestContext.Current.CancellationToken));
+    Assert.Equal(language, await service.GetAsync(Scope.User, "language", TestContext.Current.CancellationToken));
     Assert.Equal(
         new Dictionary<string, string?> {
           ["github_proxy"] = "https://proxy.com",
           ["language"] = language,
           ["run_hooks"] = "true",
         },
-        await service.List());
+        await Listed(service, Scope.User));
     ui.Verify(u => u.PrintError(It.IsAny<string>()), Times.Never);
   }
 
   /// run_hooks is a TOML boolean, true by default (prot/config.toml.5.scd).
   [Fact]
   public async Task RunHooks_IsABooleanDefaultTrue() {
-    (MockFileSystem fs, Mock<IUserInteraction> ui, ConfigService service) = Create([]);
-    Assert.True(await service.GetRunHooks());
+    (MockFileSystem fs, Mock<IUserInteraction> ui, ConfigStore service) = Create([]);
+    Assert.True(await service.RunHooksAsync(TestContext.Current.CancellationToken));
 
-    await service.Set("run_hooks", "false");
+    await service.SetAsync(Scope.User, "run_hooks", "false", TestContext.Current.CancellationToken);
     Assert.Equal("format = 4\nrun_hooks = false\n", fs.File.ReadAllText(GetConfigPath()));
-    Assert.False(await service.GetRunHooks());
-    Assert.Equal("false", await service.Get("run_hooks"));
+    Assert.False(await service.RunHooksAsync(TestContext.Current.CancellationToken));
+    Assert.Equal("false", await service.GetAsync(Scope.User, "run_hooks", TestContext.Current.CancellationToken));
 
-    await service.Set("run_hooks", "true");
+    await service.SetAsync(Scope.User, "run_hooks", "true", TestContext.Current.CancellationToken);
     Assert.Equal("format = 4\n", fs.File.ReadAllText(GetConfigPath()));
-    await Assert.ThrowsAsync<ArgumentException>(() => service.Set("run_hooks", "no"));
+    await Assert.ThrowsAsync<ArgumentException>(() => service.SetAsync(Scope.User, "run_hooks", "no", TestContext.Current.CancellationToken));
     ui.Verify(u => u.PrintError(It.IsAny<string>()), Times.Never);
   }
 
   [Fact]
   public async Task RunHooks_AsAString_MakesTheFileInvalid() {
-    (_, Mock<IUserInteraction> ui, ConfigService service) = Create(new() {
+    (_, Mock<IUserInteraction> ui, ConfigStore service) = Create(new() {
       [GetConfigPath()] = new("format = 4\nrun_hooks = \"false\"\n"),
     });
 
-    Assert.True(await service.GetRunHooks());
+    Assert.True(await service.RunHooksAsync(TestContext.Current.CancellationToken));
     ui.Verify(u => u.PrintError(It.IsAny<string>()), Times.Once);
   }
 
@@ -314,7 +317,7 @@ public class ConfigServiceTests {
   /// value, the empty one included, wins (prot/config.toml.5.scd, "Region").
   [Theory]
   [InlineData(null, true, "https://gh-proxy.org/https://github.com")]
-  [InlineData(null, false, null)]
+  [InlineData(null, false, "")]
   [InlineData("", true, "")]
   [InlineData("https://p.example/", true, "https://p.example/")]
   public async Task EffectiveGithubProxy_FollowsTheRegion(
@@ -322,24 +325,24 @@ public class ConfigServiceTests {
     MockFileSystem fs = new(configured is null
         ? new Dictionary<string, MockFileData>()
         : new() { [GetConfigPath()] = new($"format = 4\ngithub_proxy = \"{configured}\"\n") });
-    ConfigService service = new(
+    ConfigStore service = new(
         fs, Mock.Of<IUserInteraction>(), configDirectory: Path.GetDirectoryName(GetConfigPath()),
         inMainlandChina: () => inChina);
 
-    Assert.Equal(expected, await service.GetEffectiveGithubProxy());
+    Assert.Equal(expected, await service.EffectiveGithubProxyAsync(TestContext.Current.CancellationToken));
   }
 
   [Fact]
   public async Task Language_NotSetOrDeleted_HasNoValue() {
     // Arrange
-    (MockFileSystem fs, _, ConfigService service) = Create([]);
+    (MockFileSystem fs, _, ConfigStore service) = Create([]);
 
     // Act & Assert
-    Assert.Null(await service.GetLanguage());
-    Assert.Null((await service.List())["language"]);
-    await service.Set("language", "zh-Hans");
-    await service.Delete("language");
-    Assert.Null(await service.Get("language"));
+    Assert.Null(await service.GetAsync(Scope.User, "language", TestContext.Current.CancellationToken));
+    Assert.Null((await Listed(service, Scope.User))["language"]);
+    await service.SetAsync(Scope.User, "language", "zh-Hans", TestContext.Current.CancellationToken);
+    await service.DeleteAsync(Scope.User, "language", TestContext.Current.CancellationToken);
+    Assert.Null(await service.GetAsync(Scope.User, "language", TestContext.Current.CancellationToken));
     Assert.Equal("format = 4\n", fs.File.ReadAllText(GetConfigPath()));
   }
 
@@ -350,11 +353,11 @@ public class ConfigServiceTests {
   [InlineData("")]
   public async Task Language_SetToWhatIsNotALanguage_FailsAndChangesNothing(string value) {
     // Arrange
-    (MockFileSystem fs, _, ConfigService service) = Create([]);
+    (MockFileSystem fs, _, ConfigStore service) = Create([]);
 
     // Act & Assert
     ArgumentException ex =
-        await Assert.ThrowsAsync<ArgumentException>(() => service.Set("language", value));
+        await Assert.ThrowsAsync<ArgumentException>(() => service.SetAsync(Scope.User, "language", value, TestContext.Current.CancellationToken));
     Assert.Contains("en, zh-Hans or zh-Hant", ex.Message);
     Assert.Contains("lip config delete language", ex.Message);
     Assert.False(fs.File.Exists(GetConfigPath()));
@@ -364,24 +367,24 @@ public class ConfigServiceTests {
   [Fact]
   public async Task Language_InvalidInTheFile_MakesTheFileInvalid() {
     // Arrange
-    (_, Mock<IUserInteraction> ui, ConfigService service) = Create(new() {
+    (_, Mock<IUserInteraction> ui, ConfigStore service) = Create(new() {
       [GetConfigPath()] = new(
           "format = 4\ngithub_proxy = \"https://proxy.com\"\nlanguage = \"fr\"\n"),
     });
 
     // Act & Assert
-    Assert.Null(await service.GetLanguage());
-    Assert.Null(await service.GetGithubProxy());
+    Assert.Null(await service.GetAsync(Scope.User, "language", TestContext.Current.CancellationToken));
+    Assert.Null(await service.GithubProxyAsync(TestContext.Current.CancellationToken));
     ui.Verify(u => u.PrintError(It.Is<string>(m => m.Contains("language"))), Times.AtLeastOnce);
   }
 
   [Fact]
   public async Task Set_UnknownKey_ThrowsAndWritesNothing() {
     // Arrange
-    (MockFileSystem fs, _, ConfigService service) = Create([]);
+    (MockFileSystem fs, _, ConfigStore service) = Create([]);
 
     // Act & Assert
-    await Assert.ThrowsAsync<ArgumentException>(() => service.Set("go_module_proxy", "x"));
+    await Assert.ThrowsAsync<ArgumentException>(() => service.SetAsync(Scope.User, "go_module_proxy", "x", TestContext.Current.CancellationToken));
     Assert.False(fs.File.Exists(GetConfigPath()));
   }
 
@@ -390,12 +393,12 @@ public class ConfigServiceTests {
   [Fact]
   public async Task List_LiprcJson_WritesConfigTomlAndDeletesIt() {
     // Arrange
-    (MockFileSystem fs, Mock<IUserInteraction> ui, ConfigService service) = Create(new() {
+    (MockFileSystem fs, Mock<IUserInteraction> ui, ConfigStore service) = Create(new() {
       [GetLiprcPath()] = new(_liprcJson),
     });
 
     // Act
-    IDictionary<string, string?> result = await service.List();
+    IDictionary<string, string?> result = await Listed(service, Scope.User);
 
     // Assert
     Assert.Equal("https://proxy.com", result["github_proxy"]);
@@ -410,7 +413,7 @@ public class ConfigServiceTests {
   [Fact]
   public async Task List_LiprcJsonWithoutFormatVersion_WritesConfigTomlAndDeletesIt() {
     // Arrange: lip before February 2026 wrote liprc.json without format_version and format_uuid.
-    (MockFileSystem fs, Mock<IUserInteraction> ui, ConfigService service) = Create(new() {
+    (MockFileSystem fs, Mock<IUserInteraction> ui, ConfigStore service) = Create(new() {
       [GetLiprcPath()] = new("""
           {
             "cache": "C:/lip-cache",
@@ -421,7 +424,7 @@ public class ConfigServiceTests {
     });
 
     // Act
-    IDictionary<string, string?> result = await service.List();
+    IDictionary<string, string?> result = await Listed(service, Scope.User);
 
     // Assert
     Assert.Equal("https://proxy.com", result["github_proxy"]);
@@ -439,12 +442,12 @@ public class ConfigServiceTests {
   [InlineData("""{ "cache": "C:/cache", "go_module_proxy": "https://goproxy.io" }""")]
   public async Task List_LiprcJsonWithoutStringGithubProxy_WritesFormatOnly(string json) {
     // Arrange
-    (MockFileSystem fs, _, ConfigService service) = Create(new() {
+    (MockFileSystem fs, _, ConfigStore service) = Create(new() {
       [GetLiprcPath()] = new(json),
     });
 
     // Act
-    IDictionary<string, string?> result = await service.List();
+    IDictionary<string, string?> result = await Listed(service, Scope.User);
 
     // Assert
     Assert.Null(result["github_proxy"]);
@@ -460,12 +463,12 @@ public class ConfigServiceTests {
   [InlineData("""{ "format_version": null, "github_proxy": "https://proxy.com" }""")]
   public async Task List_LiprcJsonNotOfFormat3_KeepsItAndReturnsDefault(string json) {
     // Arrange
-    (MockFileSystem fs, _, ConfigService service) = Create(new() {
+    (MockFileSystem fs, _, ConfigStore service) = Create(new() {
       [GetLiprcPath()] = new(json),
     });
 
     // Act
-    IDictionary<string, string?> result = await service.List();
+    IDictionary<string, string?> result = await Listed(service, Scope.User);
 
     // Assert
     Assert.Null(result["github_proxy"]);
@@ -479,13 +482,13 @@ public class ConfigServiceTests {
   public async Task List_ConfigTomlAndLiprcJson_ReadsConfigTomlAndKeepsLiprc(
       string toml, string? expected) {
     // Arrange: liprc.json is read only when there is no config.toml, even an invalid one.
-    (MockFileSystem fs, _, ConfigService service) = Create(new() {
+    (MockFileSystem fs, _, ConfigStore service) = Create(new() {
       [GetConfigPath()] = new(toml),
       [GetLiprcPath()] = new(_liprcJson),
     });
 
     // Act
-    IDictionary<string, string?> result = await service.List();
+    IDictionary<string, string?> result = await Listed(service, Scope.User);
 
     // Assert
     Assert.Equal(expected, result["github_proxy"]);
@@ -502,12 +505,12 @@ public class ConfigServiceTests {
   public async Task GetGithubProxy_DryRunWithLiprcJson_ReadsItAndChangesNothing(
       string json, string? expected) {
     // Arrange
-    (MockFileSystem fs, _, ConfigService service) = Create(new() {
+    (MockFileSystem fs, _, ConfigStore service) = Create(new() {
       [GetLiprcPath()] = new(json),
     });
 
     // Act
-    string? result = await service.GetGithubProxy(dryRun: true);
+    string? result = await service.AsDryRun().GithubProxyAsync(TestContext.Current.CancellationToken);
 
     // Assert
     Assert.Equal(expected, result);
@@ -518,14 +521,14 @@ public class ConfigServiceTests {
   [Fact]
   public async Task GetGithubProxy_DryRunThenNot_MigratesOnlyTheSecondTime() {
     // Arrange
-    (MockFileSystem fs, _, ConfigService service) = Create(new() {
+    (MockFileSystem fs, _, ConfigStore service) = Create(new() {
       [GetLiprcPath()] = new(_liprcJson),
     });
 
     // Act
-    string? dryRun = await service.GetGithubProxy(dryRun: true);
+    string? dryRun = await service.AsDryRun().GithubProxyAsync(TestContext.Current.CancellationToken);
     bool keptByDryRun = fs.File.Exists(GetLiprcPath());
-    string? result = await service.GetGithubProxy();
+    string? result = await service.GithubProxyAsync(TestContext.Current.CancellationToken);
 
     // Assert
     Assert.Equal("https://proxy.com", dryRun);
@@ -539,12 +542,12 @@ public class ConfigServiceTests {
   [Fact]
   public async Task Set_LiprcJson_MigratesItThenSets() {
     // Arrange
-    (MockFileSystem fs, _, ConfigService service) = Create(new() {
+    (MockFileSystem fs, _, ConfigStore service) = Create(new() {
       [GetLiprcPath()] = new(_liprcJson),
     });
 
     // Act
-    await service.Set("github_proxy", "https://new.com");
+    await service.SetAsync(Scope.User, "github_proxy", "https://new.com", TestContext.Current.CancellationToken);
 
     // Assert
     Assert.False(fs.File.Exists(GetLiprcPath()));
@@ -557,45 +560,45 @@ public class ConfigServiceTests {
   [Fact]
   public async Task Set_EmptyGithubProxy_WritesItAndReadsItBackAsEmpty() {
     // Arrange
-    (MockFileSystem fs, Mock<IUserInteraction> ui, ConfigService service) = Create(new() {
+    (MockFileSystem fs, Mock<IUserInteraction> ui, ConfigStore service) = Create(new() {
       [GetConfigPath()] = new("format = 4\ngithub_proxy = \"https://proxy.com\"\n"),
     });
 
     // Act
-    await service.Set("github_proxy", "");
+    await service.SetAsync(Scope.User, "github_proxy", "", TestContext.Current.CancellationToken);
 
     // Assert
     Assert.Equal("format = 4\ngithub_proxy = \"\"\n", fs.File.ReadAllText(GetConfigPath()));
-    Assert.Equal("", await service.Get("github_proxy"));
-    Assert.Equal("", await service.GetGithubProxy());
-    Assert.Equal("", (await service.List())["github_proxy"]);
+    Assert.Equal("", await service.GetAsync(Scope.User, "github_proxy", TestContext.Current.CancellationToken));
+    Assert.Equal("", await service.GithubProxyAsync(TestContext.Current.CancellationToken));
+    Assert.Equal("", (await Listed(service, Scope.User))["github_proxy"]);
     ui.Verify(u => u.PrintError(It.IsAny<string>()), Times.Never);
   }
 
   [Fact]
   public async Task Delete_EmptyGithubProxy_RemovesItSoThatItHasNoValue() {
     // Arrange
-    (MockFileSystem fs, _, ConfigService service) = Create(new() {
+    (MockFileSystem fs, _, ConfigStore service) = Create(new() {
       [GetConfigPath()] = new("format = 4\ngithub_proxy = \"\"\n"),
     });
 
     // Act
-    await service.Delete("github_proxy");
+    await service.DeleteAsync(Scope.User, "github_proxy", TestContext.Current.CancellationToken);
 
     // Assert
     Assert.Equal("format = 4\n", fs.File.ReadAllText(GetConfigPath()));
-    Assert.Null(await service.GetGithubProxy());
+    Assert.Null(await service.GithubProxyAsync(TestContext.Current.CancellationToken));
   }
 
   [Fact]
   public async Task List_LiprcJsonWithEmptyGithubProxy_MigratesItAsEmpty() {
     // Arrange
-    (MockFileSystem fs, _, ConfigService service) = Create(new() {
+    (MockFileSystem fs, _, ConfigStore service) = Create(new() {
       [GetLiprcPath()] = new("""{ "format_version": 3, "github_proxy": "" }"""),
     });
 
     // Act
-    IDictionary<string, string?> result = await service.List();
+    IDictionary<string, string?> result = await Listed(service, Scope.User);
 
     // Assert
     Assert.Equal("", result["github_proxy"]);
@@ -610,41 +613,41 @@ public class ConfigServiceTests {
   private static readonly string _workspaceConfigPath =
       Path.Join(_workspace, ".lip", "config.toml");
 
-  private static (MockFileSystem Fs, Mock<IUserInteraction> Ui, ConfigService Service)
+  private static (MockFileSystem Fs, Mock<IUserInteraction> Ui, ConfigStore Service)
       CreateInWorkspace(Dictionary<string, MockFileData> files) {
     MockFileSystem fs = new(files, _workspace);
     Mock<IUserInteraction> ui = new();
-    return (fs, ui, new ConfigService(fs, ui.Object));
+    return (fs, ui, new ConfigStore(fs, ui.Object));
   }
 
   [Fact]
   public async Task Workspace_NoFile_RestartIsNeverAndNothingIsWritten() {
     // Arrange
-    (MockFileSystem fs, _, ConfigService service) = CreateInWorkspace([]);
+    (MockFileSystem fs, _, ConfigStore service) = CreateInWorkspace([]);
 
     // Act
-    IDictionary<string, string?> result = await service.List(workspace: true);
+    IDictionary<string, string?> result = await Listed(service, Scope.Workspace);
 
     // Assert
     Assert.Equal(new Dictionary<string, string?> { ["restart"] = "never" }, result);
-    Assert.Equal("never", await service.GetRestart());
+    Assert.Equal("never", await service.GetAsync(Scope.Workspace, "restart", TestContext.Current.CancellationToken));
     Assert.False(fs.Directory.Exists(Path.Join(_workspace, ".lip")));
   }
 
   [Fact]
   public async Task Workspace_Set_WritesLipConfigTomlAtomically() {
     // Arrange
-    (MockFileSystem fs, _, ConfigService service) = CreateInWorkspace([]);
+    (MockFileSystem fs, _, ConfigStore service) = CreateInWorkspace([]);
 
     // Act
-    await service.Set("restart", "on-failure", workspace: true);
+    await service.SetAsync(Scope.Workspace, "restart", "on-failure", TestContext.Current.CancellationToken);
 
     // Assert
     Assert.Equal(
         "format = 4\nrestart = \"on-failure\"\n", fs.File.ReadAllText(_workspaceConfigPath));
     Assert.Equal([_workspaceConfigPath], fs.Directory.GetFiles(Path.Join(_workspace, ".lip")));
-    Assert.Equal("on-failure", await service.Get("restart", workspace: true));
-    Assert.Equal("on-failure", await service.GetRestart());
+    Assert.Equal("on-failure", await service.GetAsync(Scope.Workspace, "restart", TestContext.Current.CancellationToken));
+    Assert.Equal("on-failure", await service.GetAsync(Scope.Workspace, "restart", TestContext.Current.CancellationToken));
     Assert.False(fs.File.Exists(GetConfigPath()));
   }
 
@@ -652,20 +655,20 @@ public class ConfigServiceTests {
   [Fact]
   public async Task Workspace_SetDefaultOrDelete_LeavesOnlyFormat() {
     // Arrange
-    (MockFileSystem fs, _, ConfigService service) = CreateInWorkspace(new() {
+    (MockFileSystem fs, _, ConfigStore service) = CreateInWorkspace(new() {
       [_workspaceConfigPath] = new("format = 4\nrestart = \"on-failure\"\n"),
     });
 
     // Act
-    await service.Set("restart", "never", workspace: true);
+    await service.SetAsync(Scope.Workspace, "restart", "never", TestContext.Current.CancellationToken);
     string afterSet = fs.File.ReadAllText(_workspaceConfigPath);
-    await service.Set("restart", "on-failure", workspace: true);
-    await service.Delete("restart", workspace: true);
+    await service.SetAsync(Scope.Workspace, "restart", "on-failure", TestContext.Current.CancellationToken);
+    await service.DeleteAsync(Scope.Workspace, "restart", TestContext.Current.CancellationToken);
 
     // Assert
     Assert.Equal("format = 4\n", afterSet);
     Assert.Equal("format = 4\n", fs.File.ReadAllText(_workspaceConfigPath));
-    Assert.Equal("never", await service.Get("restart", workspace: true));
+    Assert.Equal("never", await service.GetAsync(Scope.Workspace, "restart", TestContext.Current.CancellationToken));
   }
 
   [Theory]
@@ -674,11 +677,11 @@ public class ConfigServiceTests {
   [InlineData("Never")]
   public async Task Workspace_SetInvalidRestart_FailsAndChangesNothing(string value) {
     // Arrange
-    (MockFileSystem fs, _, ConfigService service) = CreateInWorkspace([]);
+    (MockFileSystem fs, _, ConfigStore service) = CreateInWorkspace([]);
 
     // Act & Assert
     ArgumentException ex = await Assert.ThrowsAsync<ArgumentException>(
-        () => service.Set("restart", value, workspace: true));
+        () => service.SetAsync(Scope.Workspace, "restart", value, TestContext.Current.CancellationToken));
     Assert.Contains("on-failure", ex.Message);
     Assert.False(fs.Directory.Exists(Path.Join(_workspace, ".lip")));
   }
@@ -687,13 +690,13 @@ public class ConfigServiceTests {
   [Fact]
   public async Task KeyOfTheOtherScope_FailsNamingTheScope() {
     // Arrange
-    (MockFileSystem fs, _, ConfigService service) = CreateInWorkspace([]);
+    (MockFileSystem fs, _, ConfigStore service) = CreateInWorkspace([]);
 
     // Act & Assert
     ArgumentException toWorkspace = await Assert.ThrowsAsync<ArgumentException>(
-        () => service.Set("github_proxy", "https://proxy.com", workspace: true));
+        () => service.SetAsync(Scope.Workspace, "github_proxy", "https://proxy.com", TestContext.Current.CancellationToken));
     ArgumentException toUser =
-        await Assert.ThrowsAsync<ArgumentException>(() => service.Get("restart"));
+        await Assert.ThrowsAsync<ArgumentException>(() => service.GetAsync(Scope.User, "restart", TestContext.Current.CancellationToken));
     Assert.Contains("without --workspace", toWorkspace.Message);
     Assert.Contains("add --workspace", toUser.Message);
     Assert.False(fs.Directory.Exists(Path.Join(_workspace, ".lip")));
@@ -706,12 +709,13 @@ public class ConfigServiceTests {
   [InlineData("format = 4\nrestart = 1\n")]
   public async Task Workspace_InvalidFile_PrintsErrorAndRestartIsNever(string toml) {
     // Arrange
-    (_, Mock<IUserInteraction> ui, ConfigService service) = CreateInWorkspace(new() {
+    (_, Mock<IUserInteraction> ui, ConfigStore service) = CreateInWorkspace(new() {
       [_workspaceConfigPath] = new(toml),
     });
 
     // Act
-    string result = await service.GetRestart();
+    string? result = await service.GetAsync(
+        Scope.Workspace, "restart", TestContext.Current.CancellationToken);
 
     // Assert
     Assert.Equal("never", result);
@@ -721,12 +725,12 @@ public class ConfigServiceTests {
   [Fact]
   public async Task Workspace_UnknownKey_IsIgnored() {
     // Arrange
-    (_, Mock<IUserInteraction> ui, ConfigService service) = CreateInWorkspace(new() {
+    (_, Mock<IUserInteraction> ui, ConfigStore service) = CreateInWorkspace(new() {
       [_workspaceConfigPath] = new("format = 4\nfoo = [1]\nrestart = \"on-failure\"\n"),
     });
 
     // Act & Assert
-    Assert.Equal("on-failure", await service.GetRestart());
+    Assert.Equal("on-failure", await service.GetAsync(Scope.Workspace, "restart", TestContext.Current.CancellationToken));
     ui.Verify(u => u.PrintError(It.IsAny<string>()), Times.Never);
   }
 }

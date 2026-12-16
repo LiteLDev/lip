@@ -16,323 +16,252 @@
 // none of whose constructors is part of the API lists an internal one, so that it gets no
 // default one.
 
-using Json.Pointer;
-using Json.Schema;
-using Lip.Sdk.Json;
-using Lip.Sdk.Mcmod.Editing;
-using Lip.Sdk.Mcmod;
-using Lip.Sdk.Services;
-using System.Globalization;
+using Lip.Sdk.Infrastructure;
 using System.IO.Abstractions;
-using System.Text.Encodings.Web;
-using System.Text.Json.Nodes;
-using System.Text.Json;
-using System.Text.RegularExpressions;
-using System.Text;
 
 namespace Lip.Sdk.Config;
 
 /// <summary>
-/// The schema of a configuration file of a mod (prot/lip-tui.1.scd, "Schemas"): a JSON Schema
-/// that the value of the file is validated against, and that gives its values titles and
-/// descriptions.
+/// The scope of a configuration key (prot/config.toml.5.scd).
 /// </summary>
-public sealed class ConfigSchema {
+public enum Scope {
+  /// <summary>
+  /// The user configuration: config.toml in the config directory.
+  /// </summary>
+  User,
+  /// <summary>
+  /// The workspace configuration: .lip/config.toml in a workspace.
+  /// </summary>
+  Workspace
+}
+
+/// <summary>
+/// A configuration key with its value: what the file gives it, else its default; null for a key
+/// without a default that the file gives no value.
+/// </summary>
+public sealed record Setting(string Key, string? Value);
+
+/// <summary>
+/// Reads and writes the configuration of the two scopes (prot/config.toml.5.scd): the user
+/// configuration, &lt;Config&gt;/config.toml (config.schema.toml), whose keys are github_proxy and
+/// language, both without a default, and run_hooks, a boolean, default true; and the workspace
+/// configuration, .lip/config.toml in the workspace root (workspace-config.schema.toml), whose
+/// only key is restart, default "never". A missing, unreadable or invalid file means every key of
+/// its scope is absent: it takes its default, or has no value; one that is unreadable or invalid
+/// is reported to the user. When config.toml is missing, the user configuration is read from a
+/// liprc.json of lip v0.x, which is then converted to config.toml (prot/lip-compatibility.7.scd,
+/// "liprc.json").
+///
+/// workspaceRoot gives the workspace root of Scope.Workspace, the current directory without it;
+/// configDirectory is the config directory, that of the invocation without it; inMainlandChina
+/// decides whether the user is in mainland China (Region), for EffectiveGithubProxyAsync.
+///
+/// The changes (SetAsync, DeleteAsync) of the files by this process are made one at a time: each
+/// reads the file and writes it whole, atomically.
+/// </summary>
+public class ConfigStore(
+    IFileSystem fileSystem,
+    IUserInteraction userInteraction,
+    Func<string>? workspaceRoot = null,
+    string? configDirectory = null,
+    Func<bool>? inMainlandChina = null) {
+  /// <summary>
+  /// The name of the configuration file of each scope.
+  /// </summary>
+  public const string FileName = "config.toml";
+
+  /// <summary>
+  /// The configuration file of lip v0.x in the config directory (prot/lip-compatibility.7.scd,
+  /// "liprc.json").
+  /// </summary>
+  public const string LiprcFileName = "liprc.json";
+
+  public const string GithubProxyKey = "github_proxy";
+
+  public const string LanguageKey = "language";
+
+  public const string RunHooksKey = "run_hooks";
+
+  /// <summary>
+  /// The values of language (prot/config.toml.5.scd, "User configuration").
+  /// </summary>
+  public static readonly IReadOnlyList<string> Languages;
+
+  public const string RestartKey = "restart";
+
+  public const string RestartNever = "never";
+
+  public const string RestartOnFailure = "on-failure";
+
+  /// <summary>
+  /// Whether the store reads a liprc.json without converting it: it writes no config.toml and
+  /// keeps liprc.json (prot/lip.1.scd, "Dry run"). SetAsync and DeleteAsync of such a store
+  /// throw InvalidOperationException.
+  /// </summary>
+  public bool DryRun { get; init; }
+
+  /// <summary>
+  /// The value of a key of the scope: what the file gives it, else its default; null when it has
+  /// no value. A name that is not a key of the scope throws ArgumentException.
+  /// </summary>
+  public Task<string?> GetAsync(
+      Scope scope,
+      string name,
+      CancellationToken cancellationToken = default) => throw null!;
+
+  /// <summary>
+  /// Every key of the scope with its value, in the order of its keys.
+  /// </summary>
+  public Task<IReadOnlyList<Setting>> ListAsync(
+      Scope scope,
+      CancellationToken cancellationToken = default) => throw null!;
+
+  /// <summary>
+  /// Sets a key of the scope, which may be "", rewriting its file atomically, with format and
+  /// without the keys at their default. An invalid key or value throws ArgumentException and
+  /// changes nothing: a file with it would be invalid against the schema of the scope.
+  /// </summary>
+  public Task SetAsync(
+      Scope scope,
+      string name,
+      string value,
+      CancellationToken cancellationToken = default) => throw null!;
+
+  /// <summary>
+  /// Removes a key from the file of the scope, so that it takes its default or has no value,
+  /// rewriting the file atomically. A name that is not a key of the scope throws
+  /// ArgumentException.
+  /// </summary>
+  public Task DeleteAsync(
+      Scope scope,
+      string name,
+      CancellationToken cancellationToken = default) => throw null!;
+
+  /// <summary>
+  /// The value of github_proxy: a URI, "" (GitHub is reached directly), or null when it is not
+  /// configured.
+  /// </summary>
+  public Task<string?> GithubProxyAsync(CancellationToken cancellationToken = default) => throw null!;
+
+  /// <summary>
+  /// The proxy that the GitHub requests go through (GithubProxy.Effective of github_proxy): ""
+  /// for none.
+  /// </summary>
+  public Task<string> EffectiveGithubProxyAsync(
+      CancellationToken cancellationToken = default) => throw null!;
+
+  /// <summary>
+  /// The value of run_hooks, true by default.
+  /// </summary>
+  public Task<bool> RunHooksAsync(CancellationToken cancellationToken = default) => throw null!;
+}
+
+/// <summary>
+/// Thrown by GithubProxy.Normalize for a value that is not an http or https URL with a host.
+/// Its message is the stable error code ERR_PKG_INVALID_GITHUB_PROXY (GithubProxy.ErrInvalid).
+/// </summary>
+public sealed class InvalidGithubProxyException : FormatException {
   // No public constructor.
-  internal ConfigSchema() => throw null!;
+  internal InvalidGithubProxyException() => throw null!;
 
   /// <summary>
-  /// The schema reference, as the file writes it or as it is found next to it.
+  /// The stable error code, GithubProxy.ErrInvalid.
   /// </summary>
-  public string Reference { get; }
+  public string Code => throw null!;
 
   /// <summary>
-  /// The schema reference that the file writes: for a JSON file, the string member $schema of
-  /// its object; for a TOML file, the first "#:schema" line of the comments that start it, or
-  /// else the string key $schema. Null when it writes none. FromMember says whether it is the
-  /// member or key $schema.
+  /// The value that was not accepted.
   /// </summary>
-  public static string? WrittenReference(
-      string fileName,
-      string text,
-      JsonNode value,
-      out bool fromMember) => throw null!;
-
-  /// <summary>
-  /// Validates a value: the titles, the descriptions and the errors at each location.
-  /// </summary>
-  public SchemaReport Evaluate(JsonNode value) => throw null!;
+  public string Value { get; }
 }
 
 /// <summary>
-/// A JSON configuration file (prot/lip-tui.1.scd, "Configuration"): read with comments and
-/// trailing commas, written as a JSON file whose objects keep the order of their members.
+/// The github_proxy configuration key (prot/config.toml.5.scd, "User configuration"): a URI that
+/// a GitHub request is sent through, as the URI followed by the whole URL of the request; an
+/// empty or absent one is no proxy.
 /// </summary>
-public static class JsonConfigFile {
+public static partial class GithubProxy {
   /// <summary>
-  /// Reads the text of a JSON configuration file. Throws JsonException.
+  /// The automatic proxy: the proxy of the GitHub requests when github_proxy is not configured
+  /// and the user is in mainland China (Region).
   /// </summary>
-  public static JsonNode Parse(string text) => throw null!;
+  public const string Automatic = "https://gh-proxy.org/https://github.com";
 
   /// <summary>
-  /// A value that the user writes as JSON: null, a scalar, an object or an array; text that is
-  /// not JSON is a string.
+  /// Automatic, under the name the launchers give it: the proxy their settings show and restore
+  /// when none was saved.
   /// </summary>
-  public static JsonNode? ParseValue(string text) => throw null!;
+  public const string Default = Automatic;
 
   /// <summary>
-  /// The text of the file that holds the value, indented by 4 spaces, ending with a line break.
+  /// The error code of Normalize for a value that is not an http or https URL with a host.
   /// </summary>
-  public static string Serialize(JsonNode node) => throw null!;
+  public const string ErrInvalid = "ERR_PKG_INVALID_GITHUB_PROXY";
 
   /// <summary>
-  /// Whether the member of an object is the top-level integer "version" that a mod keeps to
-  /// itself, which the user does not edit.
+  /// The proxy that the GitHub requests go through (prot/config.toml.5.scd, "User
+  /// configuration"): when github_proxy is configured (value is not null), its value, where ""
+  /// sends them directly; when it is not, Automatic when the user is in mainland China, and ""
+  /// (directly) otherwise. inMainlandChina is called only when github_proxy is not configured.
   /// </summary>
-  public static bool IsReadOnly(JsonNode? container, string? member) => throw null!;
+  public static string Effective(string? value, Func<bool> inMainlandChina) => throw null!;
 
   /// <summary>
-  /// The text in which the user edits a scalar: a string as it is, anything else as JSON.
+  /// Validates and normalises a GitHub proxy that a user typed into a settings page, as the
+  /// launchers do: white space around it is trimmed; an empty value selects Default; otherwise it
+  /// must be an absolute http or https URL with a host, written with "://" and valid as
+  /// github_proxy (IsValid), and its path loses its trailing '/'s. Anything else throws
+  /// InvalidGithubProxyException. It is a launcher's input rule, stricter than github_proxy: a
+  /// program that writes config.toml validates with IsValid instead.
   /// </summary>
-  public static string EditText(JsonNode? value) => throw null!;
+  public static string Normalize(string raw) => throw null!;
 
   /// <summary>
-  /// The value that text gives to a scalar that was current: a boolean, a number or null stays
-  /// one and must be written as JSON; a string takes the text as it is. Null when the text is not
-  /// such a value, with why in error.
+  /// Whether a string is a valid value of github_proxy (config.schema.toml): empty, or a URI. A
+  /// Windows or Unix path is not one.
   /// </summary>
-  public static bool TryEdit(
-      JsonNode? current,
-      string text,
-      out JsonNode? value,
-      out string? error) => throw null!;
+  public static bool IsValid(string value) => throw null!;
+
+  /// <summary>
+  /// A github_proxy value for a log: only its scheme and host, since its user info, path or
+  /// query may carry a token. Null is a github_proxy that is not configured.
+  /// </summary>
+  public static string Describe(string? value) => throw null!;
+
+  /// <summary>
+  /// The URL of a GitHub request to url sent through proxy; null when no proxy applies: the
+  /// proxy is null or empty, the request is not a GitHub request (an HTTPS request whose host is
+  /// github.com, or ends with .github.com or .githubusercontent.com), or the result is the
+  /// request's own URL.
+  /// </summary>
+  public static string? Rewrite(string? proxy, string url) => throw null!;
 }
 
 /// <summary>
-/// An installed mod and its configuration files, paths relative to the workspace and
-/// '/'-separated.
+/// The region rule of prot/config.toml.5.scd, "Region": whether the user is in mainland China,
+/// so that the GitHub requests go through the automatic proxy when github_proxy is not
+/// configured (GithubProxy.Effective). It reads nothing of the system: the host passes the time
+/// zone and the locales.
 /// </summary>
-public sealed record ModConfig(string ModName, string Identity, IReadOnlyList<string> Files);
-
-/// <summary>
-/// allowlist.json and permissions.json of the server (prot/lip-tui.1.scd, "Configuration"):
-/// arrays of objects, read as [] when the file does not exist.
-/// </summary>
-public static class PlayerLists {
-  public const string AllowlistFileName = "allowlist.json";
-
-  public const string PermissionsFileName = "permissions.json";
+public static class Region {
+  /// <summary>
+  /// Whether the user is in mainland China: the time zone is one of mainland China
+  /// (IsMainlandChinaTimeZone), or one of the locales says so (LocaleSaysMainlandChina). Either
+  /// is enough. The arguments are compared as they are.
+  /// </summary>
+  public static bool IsMainlandChina(string? timeZone, IEnumerable<string?> locales) => throw null!;
 
   /// <summary>
-  /// The permissions a player of permissions.json may have.
+  /// Whether a time zone, by its IANA or Windows id, is one of mainland China: Asia/Shanghai,
+  /// Asia/Chongqing, Asia/Chungking, Asia/Harbin, Asia/Urumqi, PRC or China Standard Time,
+  /// compared ASCII case-insensitively.
   /// </summary>
-  public static readonly IReadOnlyList<string> Permissions;
+  public static bool IsMainlandChinaTimeZone(string? timeZone) => throw null!;
 
   /// <summary>
-  /// Reads one of the lists; null text is a file that does not exist. Throws JsonException when
-  /// it is not an array.
+  /// Whether a locale says that the user is in mainland China: without what follows its first
+  /// '.' or '@', one of its subtags (its parts between '-' and '_') after the first is CN, or it
+  /// is the single subtag zh; compared ASCII case-insensitively.
   /// </summary>
-  public static JsonArray Parse(string? text) => throw null!;
-
-  /// <summary>
-  /// Adds a player to the allowlist, as the server writes one.
-  /// </summary>
-  public static void Allow(JsonArray allowlist, string name, string xuid) => throw null!;
-
-  /// <summary>
-  /// Gives a player a permission: changes the entry with the xuid, or adds one.
-  /// </summary>
-  public static void SetPermission(
-      JsonArray permissions,
-      string xuid,
-      string permission) => throw null!;
-
-  /// <summary>
-  /// The string member of an entry, "" when it has none.
-  /// </summary>
-  public static string Text(JsonNode? entry, string member) => throw null!;
-}
-
-/// <summary>
-/// What a value of server.properties may be, as the comment of its property says.
-/// </summary>
-public enum PropertyKind {
-  /// <summary>
-  /// "true" or "false".
-  /// </summary>
-  Boolean,
-  /// <summary>
-  /// One of the choices.
-  /// </summary>
-  Choice,
-  /// <summary>
-  /// An integer, between Min and Max when they are given.
-  /// </summary>
-  Integer,
-  /// <summary>
-  /// Any text.
-  /// </summary>
-  Text
-}
-
-/// <summary>
-/// The type of a property: its kind, its choices and its bounds.
-/// </summary>
-public sealed record PropertyType(
-    PropertyKind Kind,
-    IReadOnlyList<string> Choices,
-    long? Min = null,
-    long? Max = null) {
-  public static readonly PropertyType Text;
-
-  /// <summary>
-  /// Why value is not a value of this type, or null when it is one.
-  /// </summary>
-  public string? Check(string value) => throw null!;
-}
-
-/// <summary>
-/// What the validation of a value against a schema gives at each location, a JSON Pointer.
-/// </summary>
-public sealed class SchemaReport {
-  // No public constructor.
-  internal SchemaReport() => throw null!;
-
-  /// <summary>
-  /// The title that the schema gives to the value at a location, or null.
-  /// </summary>
-  public string? Title(string location) => throw null!;
-
-  /// <summary>
-  /// The description that the schema gives to the value at a location, or null.
-  /// </summary>
-  public string? Description(string location) => throw null!;
-
-  /// <summary>
-  /// The errors at a location, and below it.
-  /// </summary>
-  public IEnumerable<string> ErrorsAtOrBelow(string location) => throw null!;
-
-  /// <summary>
-  /// Whether the validation gives an error at a location or below it.
-  /// </summary>
-  public bool HasErrorAtOrBelow(string location) => throw null!;
-
-  /// <summary>
-  /// An error that this report gives at a location or below it, and before did not: why a
-  /// change there is not taken. Null when there is none.
-  /// </summary>
-  public string? NewErrorAtOrBelow(SchemaReport before, string location) => throw null!;
-
-  /// <summary>
-  /// The JSON Pointer of a member of the value at a location, or of an element.
-  /// </summary>
-  public static string Child(string location, string member) => throw null!;
-
-  public static string Child(string location, int index) => throw null!;
-}
-
-/// <summary>
-/// server.properties, the file of the server's properties, edited by replacing the values of the
-/// properties the user changed and nothing else (prot/lip-tui.1.scd, "Configuration").
-/// </summary>
-public sealed partial class ServerProperties {
-  // No public constructor.
-  internal ServerProperties() => throw null!;
-
-  public const string FileName = "server.properties";
-
-  public IReadOnlyList<ServerProperty> Properties => throw null!;
-
-  public bool Changed => throw null!;
-
-  public static ServerProperties Parse(string text) => throw null!;
-
-  public ServerProperty? Find(string key) => throw null!;
-
-  /// <summary>
-  /// Sets the value of a property of this file; throws ArgumentException when it is not of its
-  /// type.
-  /// </summary>
-  public void Set(ServerProperty property, string value) => throw null!;
-
-  /// <summary>
-  /// Gives a property back the value read, whatever its type.
-  /// </summary>
-  public static void Reset(ServerProperty property) => throw null!;
-
-  /// <summary>
-  /// The file with the values of the changed properties replaced, every other character kept.
-  /// </summary>
-  public string Serialize() => throw null!;
-}
-
-/// <summary>
-/// A property of server.properties (prot/lip-tui.1.scd, "Configuration"): a line that does not
-/// start with '#' and contains '='.
-/// </summary>
-public sealed class ServerProperty {
-  // No public constructor.
-  internal ServerProperty() => throw null!;
-
-  public string Key { get; }
-
-  /// <summary>
-  /// The value, as the user changed it.
-  /// </summary>
-  public string Value { get => throw null!; }
-
-  /// <summary>
-  /// The value read.
-  /// </summary>
-  public string Original { get; }
-
-  /// <summary>
-  /// The lines of the comment that follows the property in the file, without their '#'.
-  /// </summary>
-  public IReadOnlyList<string> Comment { get; }
-
-  /// <summary>
-  /// The type that the "Allowed values:" line of the comment gives, Text without one.
-  /// </summary>
-  public PropertyType Type { get; }
-
-  public bool Changed => throw null!;
-}
-
-/// <summary>
-/// A TOML configuration file of a mod (prot/lip-tui.1.scd, "Configuration"): read as a TOML
-/// file, and saved by changing its text only where its value changed (TomlPatcher), or written
-/// whole when that cannot be done.
-/// </summary>
-public sealed class TomlConfigFile {
-  // No public constructor.
-  internal TomlConfigFile() => throw null!;
-
-  /// <summary>
-  /// The value that the file holds, which the user changes.
-  /// </summary>
-  public JsonObject Value { get; }
-
-  /// <summary>
-  /// Reads the text of a TOML configuration file. Throws TomlFormatException.
-  /// </summary>
-  public static TomlConfigFile Parse(string text) => throw null!;
-
-  /// <summary>
-  /// The text of the file holding the changed value: the text read with only what changed
-  /// changed, or, when that cannot be done, the value written whole. Throws ArgumentException
-  /// when the value holds null, which TOML cannot hold.
-  /// </summary>
-  public string Serialize() => throw null!;
-
-  /// <summary>
-  /// The file now holds text, written by Serialize: what is saved next changes it.
-  /// </summary>
-  public void MarkSaved(string text) => throw null!;
-
-  /// <summary>
-  /// Whether a value can be held by a TOML file: it holds no null.
-  /// </summary>
-  public static bool CanHold(JsonNode? value) => throw null!;
+  public static bool LocaleSaysMainlandChina(string? locale) => throw null!;
 }

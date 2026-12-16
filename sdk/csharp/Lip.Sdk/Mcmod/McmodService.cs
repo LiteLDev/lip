@@ -557,16 +557,18 @@ public partial class McmodService(
 
       string restart;
       try {
-        restart = await new Services.ConfigService(_fs, _ui, () => root).GetRestart();
+        restart = await new Config.ConfigStore(_fs, _ui, () => root)
+            .GetAsync(Config.Scope.Workspace, Config.ConfigStore.RestartKey)
+            ?? Config.ConfigStore.RestartNever;
       }
       catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
         // lip run exits with the exit code of the server all the same.
         RunTrace.Write("run", $"Cannot read the workspace configuration: {ex.Message}");
-        restart = Services.ConfigService.RestartNever;
+        restart = Config.ConfigStore.RestartNever;
       }
 
       RunTrace.Write("run", $"restart is {restart}");
-      if (restart != Services.ConfigService.RestartOnFailure) {
+      if (restart != Config.ConfigStore.RestartOnFailure) {
         return exitCode;
       }
 
