@@ -2,6 +2,7 @@ using System.Collections;
 using System.Globalization;
 using System.Text;
 using System.Threading.Channels;
+using Lip.Cli.Host;
 using Lip.Cli.Tui;
 using Lip.Cli.Workspaces;
 using Lip.Sdk.Infrastructure;
@@ -205,7 +206,7 @@ public sealed class WorkspaceServer {
       Exception? failure = null;
       try {
         LipClient client = createClient(new ServerInteraction(this));
-        exitCode = await client.Run(input, listen, programs, options);
+        exitCode = await ServerRun.Run(client, input, listen, programs, options);
       }
       catch (Exception ex) {
         failure = ex;

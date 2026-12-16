@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using Lip.Sdk.Host;
 
 namespace Lip.Sdk.Infrastructure;
 
@@ -17,8 +18,10 @@ public interface IUserInteraction {
 
   /// Reports one progress update (lip-sdk(3), "Progress"); the SDK reports its progress so. The
   /// task completes once the update is shown; for the update that is Done, once its bar is gone.
-  /// By default, each bar is shown through RunWithProgress, as Message, with its Percentage.
-  Task ReportProgress(Progress progress) => ProgressBars.Report(this, progress);
+  /// message describes the bar in English, e.g. "Downloading &lt;url&gt;", for a host that shows
+  /// it. By default, each bar is shown through RunWithProgress, as message, with its percentage.
+  Task ReportProgress(Progress progress, string message) =>
+      ProgressBars.Report(this, progress, message);
 
   /// Asks the user for a value and returns the answer. Throws CannotAskException when the user
   /// cannot be asked (e.g. standard input is not a terminal).
@@ -58,7 +61,7 @@ public sealed class SilentUserInteraction : IUserInteraction {
   public Task RunWithProgress(string message, Func<IProgress<double>, Task> action) =>
       action(new Progress<double>());
 
-  public Task ReportProgress(Progress progress) => Task.CompletedTask;
+  public Task ReportProgress(Progress progress, string message) => Task.CompletedTask;
 
   public Task<string> Ask(string question) =>
       throw new CannotAskException($"lip needs {question}, but cannot ask for it here.");
@@ -81,7 +84,7 @@ internal static class ProgressBars {
   private static readonly ConditionalWeakTable<IUserInteraction, Dictionary<string, Bar>> s_bars =
       [];
 
-  public static async Task Report(IUserInteraction ui, Progress progress) {
+  public static async Task Report(IUserInteraction ui, Progress progress, string message) {
     Dictionary<string, Bar> bars = s_bars.GetOrCreateValue(ui);
     Bar? bar;
     bool started = false;
@@ -102,7 +105,7 @@ internal static class ProgressBars {
 
     if (started) {
       Bar shown = bar;
-      shown.Running = ui.RunWithProgress(progress.Message, async sink => {
+      shown.Running = ui.RunWithProgress(message, async sink => {
         lock (shown) {
           shown.Sink = sink;
           sink.Report(shown.Last);
@@ -126,7 +129,7 @@ internal static class ProgressBars {
       }
       catch (Exception ex) when (ex is not OperationCanceledException) {
         // A failure of showing the bar is not one of the work it measures.
-        RunTrace.Write("progress", $"cannot show '{progress.Message}': {ex.Message}");
+        RunTrace.Write("progress", $"cannot show '{message}': {ex.Message}");
       }
     }
   }

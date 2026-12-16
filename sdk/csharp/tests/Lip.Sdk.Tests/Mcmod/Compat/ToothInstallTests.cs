@@ -19,7 +19,7 @@ public class ToothInstallTests {
 
   private static readonly LipEnvironment _serverWin = new(McmodSide.Server, "win-x64");
 
-  private readonly Mock<ICommandRunner> _commandRunner = new();
+  private readonly Mock<IHookRunner> _commandRunner = new();
   private readonly MockFileSystem _fileSystem = new();
   private readonly Mock<IArchiveProvider> _archiveProvider = new();
   private readonly Mock<IUserInteraction> _userInteraction = new();
@@ -29,7 +29,7 @@ public class ToothInstallTests {
   public ToothInstallTests() {
     _userInteraction.Setup(u => u.PrintInfo(It.IsAny<string>())).Returns(Task.CompletedTask);
     _userInteraction.Setup(u => u.PrintWarning(It.IsAny<string>())).Returns(Task.CompletedTask);
-    _installer = new SoloInstaller(_fileSystem, new McmodInstaller(_fileSystem, _commandRunner.Object, _userInteraction.Object));
+    _installer = new SoloInstaller(_fileSystem, new McmodInstaller(_fileSystem, new HookRunner(_commandRunner.Object), _userInteraction.Object));
     _root = _fileSystem.Path.GetFullPath("ws");
     _fileSystem.Directory.CreateDirectory(_root);
     _archiveProvider.Setup(p => p.OpenAsset(
@@ -268,8 +268,8 @@ public class ToothInstallTests {
     // Arrange
     Candidate candidate = CreateCandidate();
     List<string> calls = [];
-    _commandRunner.Setup(c => c.Run(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()))
-        .Callback((string command, string workingDirectory, string _) => {
+    _commandRunner.Setup(c => c.Run(It.IsAny<string>(), It.IsAny<string>()))
+        .Callback((string command, string workingDirectory) => {
           Assert.Equal(_root, workingDirectory);
           // Pre-install runs before files are placed, the others after.
           calls.Add($"{command}:{_fileSystem.File.Exists(Workspace("plugins/repo/a.dll"))}");
@@ -320,8 +320,8 @@ public class ToothInstallTests {
     _fileSystem.AddFile(Workspace("plugins/repo/logs/today.log"), new MockFileData("log"));
     _fileSystem.AddFile(Workspace("unrelated.txt"), new MockFileData("keep"));
     List<string> calls = [];
-    _commandRunner.Setup(c => c.Run(It.IsAny<string>(), _root, It.IsAny<string>()))
-        .Callback((string command, string _, string _) => calls.Add(command))
+    _commandRunner.Setup(c => c.Run(It.IsAny<string>(), _root))
+        .Callback((string command, string _) => calls.Add(command))
         .Returns(Task.CompletedTask);
 
     // Act
@@ -420,9 +420,9 @@ public class ToothInstallTests {
     await _installer.Uninstall(Lock(candidate, []), CreateContext(environment: client));
 
     // Assert
-    _commandRunner.Verify(c => c.Run("echo preun", _root, It.IsAny<string>()), Times.Once);
-    _commandRunner.Verify(c => c.Run("echo un", _root, It.IsAny<string>()), Times.Once);
-    _commandRunner.Verify(c => c.Run("echo postun", _root, It.IsAny<string>()), Times.Once);
+    _commandRunner.Verify(c => c.Run("echo preun", _root), Times.Once);
+    _commandRunner.Verify(c => c.Run("echo un", _root), Times.Once);
+    _commandRunner.Verify(c => c.Run("echo postun", _root), Times.Once);
     _commandRunner.VerifyNoOtherCalls();
   }
 

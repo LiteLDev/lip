@@ -3,6 +3,7 @@ using System.Net;
 using Flurl;
 using Flurl.Http;
 using Lip.Sdk.Git;
+using Lip.Sdk.Host;
 
 namespace Lip.Sdk.Infrastructure;
 
@@ -212,7 +213,7 @@ public class FileDownloader(
     string message = $"Downloading {url}";
     long received = 0;
     await Report(
-        new Progress(id, ProgressStage.Download, "", ProgressUnit.Bytes, 0, length, false, message));
+        new Progress(id, ProgressStage.Download, null, ProgressUnit.Bytes, 0, length, false), message);
     try {
       await action(current => {
         // Ranges downloaded at once report out of order: the bar shows the most received.
@@ -227,24 +228,27 @@ public class FileDownloader(
         }
 
         long shown = Math.Max(current, seen);
-        return Report(new Progress(
-            id, ProgressStage.Download, "", ProgressUnit.Bytes, shown, length, false, message));
+        return Report(
+            new Progress(id, ProgressStage.Download, null, ProgressUnit.Bytes, shown, length, false),
+            message);
       });
     }
     finally {
-      await Report(new Progress(
-          id, ProgressStage.Download, "", ProgressUnit.Bytes, Interlocked.Read(ref received), length,
-          true, message));
+      await Report(
+          new Progress(
+              id, ProgressStage.Download, null, ProgressUnit.Bytes, Interlocked.Read(ref received),
+              length, true),
+          message);
     }
   }
 
   /// Reports progress; a failure of the host to show it is not one of the download.
-  private async Task Report(Progress progress) {
+  private async Task Report(Progress progress, string message) {
     try {
-      await _userInteraction.ReportProgress(progress);
+      await _userInteraction.ReportProgress(progress, message);
     }
     catch (Exception ex) {
-      RunTrace.Write("progress", $"cannot report '{progress.Message}': {ex.Message}");
+      RunTrace.Write("progress", $"cannot report '{message}': {ex.Message}");
     }
   }
 
@@ -257,7 +261,7 @@ public class FileDownloader(
       IFlurlRequest request = url.AllowAnyHttpStatus();
       if (range is not null) {
         // Over HTTP/1.1, so that each range has a connection of its own: the ranges of one
-        // HTTP/2 connection share what the server sends that connection (RunTrace.TraceHttp).
+        // HTTP/2 connection share what the server sends that connection (Host.HostEnvironment.ConfigureHttp).
         request = request.WithHeader("Range", range)
             .WithSettings(settings => settings.HttpVersion = "1.1");
       }

@@ -1,5 +1,6 @@
 using Lip.Cli;
 using Lip.Cli.Daemon;
+using Lip.Cli.Host;
 using Lip.Cli.Infrastructure;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod;
@@ -11,7 +12,7 @@ CurseForge.ApiKey = CurseForgeApiKey.Value;
 // lip-self-update.md, "Starting").
 SelfUpdater.DeleteOldExecutable(new System.IO.Abstractions.FileSystem(), Environment.ProcessPath);
 
-RunTrace.TraceHttp();
+LipClients.Initialize();
 
 // The daemon, which carries out the commands of the other lip processes of the user
 // (prot/lip-daemon.1.scd).

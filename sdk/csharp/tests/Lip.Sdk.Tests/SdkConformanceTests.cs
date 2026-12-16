@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Lip.Sdk.Catalog;
 using Lip.Sdk.Git;
+using Lip.Sdk.Host;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Json;
 using Lip.Sdk.Mcmod;
@@ -78,7 +79,7 @@ public class SdkConformanceTests {
   public void Progress_Json_HasExactlyTheFieldsOfTheFixture() {
     using JsonDocument fixture = Conformance.Json("sdk", "progress.json");
     Progress progress = new(
-        "a", ProgressStage.Download, "p", ProgressUnit.Bytes, 1, 2, false, "Downloading");
+        "a", ProgressStage.Download, "p", ProgressUnit.Bytes, 1, 2, false);
 
     using JsonDocument json = JsonDocument.Parse(JsonSerializer.Serialize(progress));
 
@@ -135,7 +136,7 @@ public class SdkConformanceTests {
     using JsonDocument fixture = Conformance.Json("sdk", "progress.json");
     long unknown = fixture.RootElement.GetProperty("unknownTotal").GetInt64();
     Progress progress = new(
-        "a", ProgressStage.Task, "", ProgressUnit.Packages, current, unknown, done);
+        "a", ProgressStage.Task, null, ProgressUnit.Packages, current, unknown, done);
 
     Assert.Equal(percentage, progress.Percentage);
   }

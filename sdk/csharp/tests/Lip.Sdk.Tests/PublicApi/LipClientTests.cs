@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Lip.Sdk.Host;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Json;
 using Lip.Sdk.Mcmod;
@@ -274,7 +275,7 @@ public class LipClientTests {
     _ws.Ui.Setup(u => u.Ask(It.IsAny<string>())).ReturnsAsync("github.com/owner/repo");
 
     // Act
-    LipClient client = LipClient.Create(_ws.Fs, _ws.Ui.Object);
+    LipClient client = LipClient.Create(_ws.Fs, _ws.Ui.Object, new HostServices(Mock.Of<ICommandRunner>()));
     await client.Init();
 
     // Assert
@@ -289,7 +290,7 @@ public class LipClientTests {
     _ws.Fs.AddFile(_liprcPath, new("""{ "github_proxy": "https://proxy.com" }"""));
 
     // Act
-    LipClient client = LipClient.Create(_ws.Fs, _ws.Ui.Object);
+    LipClient client = LipClient.Create(_ws.Fs, _ws.Ui.Object, new HostServices(Mock.Of<ICommandRunner>()));
     await client.List();
 
     // Assert
@@ -313,7 +314,7 @@ public class LipClientTests {
     }
 
     _ws.Fs.AddFile(_liprcPath, new(liprc));
-    LipClient client = LipClient.Create(_ws.Fs, _ws.Ui.Object);
+    LipClient client = LipClient.Create(_ws.Fs, _ws.Ui.Object, new HostServices(Mock.Of<ICommandRunner>()));
     CancellationToken ct = TestContext.Current.CancellationToken;
 
     // Act
@@ -335,7 +336,7 @@ public class LipClientTests {
     // Arrange
     _ws.AddFile("pkg/lip.toml", WorkspaceHarness.LipToml("example.com/lib", "1.0.0"));
     _ws.Fs.AddFile(_liprcPath, new("""{ "github_proxy": "https://proxy.com" }"""));
-    LipClient client = LipClient.Create(_ws.Fs, _ws.Ui.Object);
+    LipClient client = LipClient.Create(_ws.Fs, _ws.Ui.Object, new HostServices(Mock.Of<ICommandRunner>()));
 
     // Act
     await client.Install(
@@ -361,7 +362,7 @@ public class LipClientTests {
     };
 
     // Act
-    LipClient client = LipClient.Create(fs, _ws.Ui.Object);
+    LipClient client = LipClient.Create(fs, _ws.Ui.Object, new HostServices(Mock.Of<ICommandRunner>()));
     await client.Init();
     IOException ex = await Assert.ThrowsAsync<IOException>(client.List);
 

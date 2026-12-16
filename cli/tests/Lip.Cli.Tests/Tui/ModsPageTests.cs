@@ -1,4 +1,5 @@
 using System.IO.Abstractions.TestingHelpers;
+using Lip.Cli.Host;
 using Lip.Cli.Tui;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Pages.Mods;

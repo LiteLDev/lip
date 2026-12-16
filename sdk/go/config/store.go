@@ -279,7 +279,7 @@ func (s *Store) Path(scope Scope) (string, error) {
 	}
 	dir := s.dir()
 	if dir == "" {
-		return "", errors.New("the config directory is unknown: neither APPDATA, XDG_CONFIG_HOME nor the home directory is set")
+		return "", errors.New("the config directory is not known: the host gives none")
 	}
 	return filepath.Join(dir, FileName), nil
 }

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO.Abstractions.TestingHelpers;
 using System.Reflection;
 using System.Text.Json;
+using Lip.Cli.Host;
 using Lip.Cli.Infrastructure;
 using Lip.Cli.Servers;
 using Lip.Cli.Tui;
