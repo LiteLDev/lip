@@ -62,7 +62,7 @@ public final class ContentAdoption {
             if (name == null || !name.isJsonPrimitive() || !folder.equals(name.getAsString())) continue; // no identity
             if (identities.contains(key(ContentPackages.INTERNAL + "mcmod/" + folder))) continue;
             try {
-                out.add(new PackageEngine.Adoption(ContentPackages.landMod(workspace, dir, folder, platform).source, files));
+                out.add(new PackageEngine.Adoption(ContentPackages.landMod(workspace, dir, folder, state.side, platform).source, files));
             } catch (IOException | RuntimeException e) {
                 log.warning("Not adopting the mod " + folder + ": " + e.getMessage());
             }
@@ -94,7 +94,7 @@ public final class ContentAdoption {
                 File dir = p.getValue().get(0);
                 File copy = zipped(workspace, dir, dir.getName() + ".mcpack");
                 try {
-                    out.add(new PackageEngine.Adoption(ContentPackages.land(workspace, copy, copy.getName(), platform).source,
+                    out.add(new PackageEngine.Adoption(ContentPackages.land(workspace, copy, copy.getName(), state.side, platform).source,
                             packFiles.get(p.getKey())));
                 } finally {
                     discard(copy);
@@ -117,7 +117,7 @@ public final class ContentAdoption {
                 File copy = zipped(workspace, dir, (levelName.isEmpty() ? folder : levelName) + ".mcworld");
                 try {
                     // A world is never owned (lip-workspace(7)): the package records no files.
-                    out.add(new PackageEngine.Adoption(ContentPackages.land(workspace, copy, copy.getName(), platform).source,
+                    out.add(new PackageEngine.Adoption(ContentPackages.land(workspace, copy, copy.getName(), state.side, platform).source,
                             Collections.<String>emptyList()));
                 } finally {
                     discard(copy);

@@ -130,6 +130,19 @@ public class EngineLocalContentTest {
     }
 
     @Test
+    public void adoptionOnAServerRecordsTheEntryOfTheServer() throws Exception {
+        File ws = tmp.newFolder("srv");
+        File lib = new File(ws, "mods/Hand/lib.so");
+        lib.getParentFile().mkdirs();
+        Files.write(lib.toPath(), "hand".getBytes(StandardCharsets.UTF_8));
+        Files.write(new File(ws, "mods/Hand/manifest.json").toPath(),
+                "{\"name\": \"Hand\", \"type\": \"preload-native\", \"entry\": \"lib.so\"}".getBytes(StandardCharsets.UTF_8));
+        PackageEngine e = engine(ws, null).side("server");
+        assertEquals(Collections.singletonList("levimc.internal/mcmod/Hand"), e.adopt(new Cancel(), quiet));
+        assertEquals("server", e.state().side);
+    }
+
+    @Test
     public void theGameIsAGameVersion() throws Exception {
         File ws = tmp.newFolder("ws");
         assertNull(engine(ws, null).game());

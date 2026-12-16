@@ -510,7 +510,8 @@ public final class PackageEngine {
     /**
      * Reads the local path {@code path} (lip-package(7), "Local paths", "Content packages"; lip-sdk(3),
      * {@code engine.readLocal}): a LeviMC package, or content as its content package with an entry for (side,
-     * platform). {@code LOCAL_NOT_FOUND} when it names nothing, {@code LOCAL_NOT_A_PACKAGE} when it names no package.
+     * platform). {@code LOCAL_NOT_FOUND} when it names nothing, {@code LOCAL_NOT_A_PACKAGE} when it names no package,
+     * {@code INVALID_PACKAGE} when its package file is not valid.
      */
     public static LocalPackage readLocal(File path, String side, String platform) throws PackageException {
         checkSide(side);
@@ -649,13 +650,15 @@ public final class PackageEngine {
         String g = installedGame();
         StateFile s = load(null);
         StateFile.Game recorded = s == null ? null : s.game;
+        String build = g == null ? null : Virtual.build(g.trim());
+        if (build == null && g != null) build = g.trim();
         // The build that the state file records, when it is the game that the provider reports.
-        if (recorded != null && (g == null || recorded.build.equals(g.trim()) || Virtual.versionsOf(recorded.build).contains(g.trim()))) {
+        if (recorded != null && (g == null || Versions.gamesEqual(recorded.build, build)
+                || Virtual.versionsOf(recorded.build).contains(g.trim()))) {
             return gameVersion(recorded.build, recorded.buildHint);
         }
         if (g == null) return null;
-        String build = Virtual.build(g);
-        return gameVersion(build != null ? build : g, recordedHint(side, devicePlatform, ""));
+        return gameVersion(build, recordedHint(side, devicePlatform, ""));
     }
 
     /** The {@link GameVersion} of a build with a build hint; null when {@code build} is not a build. */
@@ -782,7 +785,7 @@ public final class PackageEngine {
         public final String action;
         /** Whether its package file is read from a tooth.json (lip-compatibility(7)). */
         public final boolean fromToothJson;
-        /** For the game, the game installed or upgraded; null for a package. */
+        /** For the game, the game installed or upgraded (null when its version is that of no build); null for a package. */
         public final GameVersion game;
 
         PlannedPackage(String identity, String version, String action, boolean fromToothJson, GameVersion game) {
@@ -1452,6 +1455,7 @@ public final class PackageEngine {
                 // A content package installed again replaces the installed one when it differs in version, as
                 // updating does; else the installed one stays (lip-workspace(7), "Content packages").
                 if (c.version().equals(p.manifest.version)) {
+                    if (replaces != null) replaced.remove(Resolver.key(replaces));
                     if (!targets.add(Resolver.key(identity))) {
                         throw new PackageException(PackageException.Kind.INVALID_ARGUMENT, a, "Two package arguments request " + identity);
                     }

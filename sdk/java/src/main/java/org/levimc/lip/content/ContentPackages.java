@@ -348,6 +348,12 @@ public final class ContentPackages {
      * root), named {@code modName} (its manifest's "name" becomes that when it differs); landed as {@link #land}.
      */
     public static Landed landMod(File workspace, File modDir, String modName, String platform) throws IOException {
+        return landMod(workspace, modDir, modName, "client", platform);
+    }
+
+    /** {@link #landMod(File, File, String, String)} with the entry for {@code side} and {@code platform}. */
+    public static Landed landMod(File workspace, File modDir, String modName, String side, String platform)
+            throws IOException {
         String name = modName(modName);
         File manifest = new File(modDir, Bedrock.MANIFEST);
         JsonObject m = manifest.isFile() ? Bedrock.lenientObject(Files.readAllBytes(manifest.toPath())) : null;
@@ -356,7 +362,7 @@ public final class ContentPackages {
         byte[] rewritten = new com.google.gson.GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create().toJson(m)
                 .getBytes(StandardCharsets.UTF_8);
         Content c = new Content(Type.MOD, name, version(m.get("version")), name);
-        return new Landed(land(workspace, c, "client", platform, out -> zipFolder(modDir, out, rewritten)), c);
+        return new Landed(land(workspace, c, side, platform, out -> zipFolder(modDir, out, rewritten)), c);
     }
 
     /** A valid mod name for {@code name}: characters a mod name cannot have become '_' ("mod" when none is left). */

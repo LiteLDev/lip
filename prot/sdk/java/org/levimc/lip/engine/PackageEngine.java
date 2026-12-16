@@ -170,7 +170,7 @@ public final class PackageEngine {
         /** Whether its package file is read from a tooth.json (prot/lip-compatibility.7.scd). */
         public final boolean fromToothJson;
 
-        /** For the game, the game installed or upgraded; null for a package. */
+        /** For the game, the game installed or upgraded (null when its version is that of no build); null for a package. */
         public final GameVersion game;
     }
 
@@ -379,7 +379,8 @@ public final class PackageEngine {
     /**
      * Reads the local path {@code path} (prot/lip-package.7.scd, "Local paths", "Content packages"; prot/lip-sdk.3.scd,
      * {@code engine.readLocal}): a LeviMC package, or content as its content package with an entry for (side,
-     * platform). {@code LOCAL_NOT_FOUND} when it names nothing, {@code LOCAL_NOT_A_PACKAGE} when it names no package.
+     * platform). {@code LOCAL_NOT_FOUND} when it names nothing, {@code LOCAL_NOT_A_PACKAGE} when it names no package,
+     * {@code INVALID_PACKAGE} when its package file is not valid.
      */
     public static LocalPackage readLocal(File path, String side, String platform) throws PackageException { throw new UnsupportedOperationException(); }
 

@@ -600,6 +600,7 @@ final class Resolver implements Closeable {
                 if (entrylessTooth && !entrylessFile) {
                     return e.withRoleFailure(PackageException.RoleFailure.CLIENT_VARIANT_NOT_IN_TOOTH_JSON);
                 }
+                return e;
             }
             if (failure != null && failure.kind == PackageException.Kind.NETWORK) return failure.withArgument(source.toString());
             return new PackageException(PackageException.Kind.NO_PACKAGE_FOUND, source.toString(), "No package found for "
