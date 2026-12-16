@@ -23,10 +23,22 @@ public final class LoaderDbClient {
     public static final long RETRY_AFTER_MS = TimeUnit.MINUTES.toMillis(2);
 
     public static final class Result {
-        public final LoaderDb db;
-        public final long fetchedAtMs;
-        public final boolean stale;
-        public final CatalogException error;
+        final LoaderDb db;
+        public LoaderDb db() {
+            return db;
+        }
+        final long fetchedAtMs;
+        public long fetchedAtMs() {
+            return fetchedAtMs;
+        }
+        final boolean stale;
+        public boolean stale() {
+            return stale;
+        }
+        final CatalogException error;
+        public CatalogException error() {
+            return error;
+        }
 
         Result(LoaderDb db, long fetchedAtMs, boolean stale, CatalogException error) {
             this.db = db;
@@ -71,7 +83,7 @@ public final class LoaderDbClient {
     }
 
     /** The file of LeviLamina; refresh revalidates a copy that the HTTP cache holds as fresh. */
-    CatalogModels.Detail fetchDetail(Cancel c, boolean refresh) throws CatalogException {
+    CatalogModels.Detail fetchDetail(boolean refresh, Cancel c) throws CatalogException {
         String body = env.readFile(c, url, refresh, CatalogException.ERR_FETCH_LL_DB);
         try {
             JsonElement doc = JsonParser.parseString(body);
@@ -82,7 +94,7 @@ public final class LoaderDbClient {
         }
     }
 
-    public Result load(Cancel c, boolean refresh) throws CatalogException {
+    public Result load(boolean refresh, Cancel c) throws CatalogException {
         Result m = memory;
         if (!refresh && fresh(m)) {
             return m;
@@ -98,7 +110,7 @@ public final class LoaderDbClient {
                 throw lastFailure;
             }
             try {
-                Result r = new Result(LoaderDb.fromDetail(fetchDetail(c, refresh)), System.currentTimeMillis(), false, null);
+                Result r = new Result(LoaderDb.fromDetail(fetchDetail(refresh, c)), System.currentTimeMillis(), false, null);
                 memory = r;
                 lastFailure = null;
                 return r;
@@ -120,8 +132,8 @@ public final class LoaderDbClient {
     }
 
     /** The versions of LeviLamina the loader list has for the game of an instance {@code mcVersion}, in the order of the file. */
-    public List<String> supportedVersions(Cancel c, String mcVersion) throws CatalogException {
-        return load(c, false).db.versions(mcVersion);
+    public List<String> supportedVersions(String mcVersion, Cancel c) throws CatalogException {
+        return load(false, c).db.versions(mcVersion);
     }
 
     private void acquire(Cancel c) throws CatalogException {

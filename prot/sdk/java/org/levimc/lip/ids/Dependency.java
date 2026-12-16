@@ -52,26 +52,26 @@ public final class Dependency {
     public static final String BUILD_LINUX = "linux";
 
     /** The key as written. */
-    public final String key;
+    public String key() { throw new UnsupportedOperationException(); }
 
-    public final DependencyKind kind;
+    public DependencyKind kind() { throw new UnsupportedOperationException(); }
 
     /** Whether the key is short, without '/', which {@link #expanded} expands. */
-    public final boolean isShort;
+    public boolean isShort() { throw new UnsupportedOperationException(); }
 
     /** The key with a short name expanded ({@link PackageId#expandShort}). */
-    public final String expanded;
+    public String expanded() { throw new UnsupportedOperationException(); }
 
     /** The package id it depends on: {@link PackageId#MINECRAFT} for a virtual key; null for the fake one. */
-    public final String id;
+    public String id() { throw new UnsupportedOperationException(); }
 
     /** The variant of a normal key ("" for the default); null for the other kinds. */
-    public final String variant;
+    public String variant() { throw new UnsupportedOperationException(); }
 
     /**
      * The build hint of a virtual key: its variant ("windows", "linux"), "" without one; null for the other kinds.
      */
-    public final String buildHint;
+    public String buildHint() { throw new UnsupportedOperationException(); }
 
     /**
      * Classifies a key of "deps" with its value. IllegalArgumentException, with the reason, for a key that is not

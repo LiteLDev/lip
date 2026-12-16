@@ -50,21 +50,42 @@ public final class Dependency {
     /** The build hints of a virtual key other than "". */
     public static final String BUILD_WINDOWS = "windows", BUILD_LINUX = "linux";
 
+    final String key;
     /** The key as written. */
-    public final String key;
-    public final DependencyKind kind;
+    public String key() {
+        return key;
+    }
+    final DependencyKind kind;
+    public DependencyKind kind() {
+        return kind;
+    }
+    final boolean isShort;
     /** Whether the key is short, without '/', which {@link #expanded} expands. */
-    public final boolean isShort;
+    public boolean isShort() {
+        return isShort;
+    }
+    final String expanded;
     /** The key with a short name expanded ({@link PackageId#expandShort}). */
-    public final String expanded;
+    public String expanded() {
+        return expanded;
+    }
+    final String id;
     /** The package id it depends on: {@link PackageId#MINECRAFT} for a virtual key; null for the fake one. */
-    public final String id;
+    public String id() {
+        return id;
+    }
+    final String variant;
     /** The variant of a normal key ("" for the default); null for the other kinds. */
-    public final String variant;
+    public String variant() {
+        return variant;
+    }
+    final String buildHint;
     /**
      * The build hint of a virtual key: its variant ("windows", "linux"), "" without one; null for the other kinds.
      */
-    public final String buildHint;
+    public String buildHint() {
+        return buildHint;
+    }
 
     private Dependency(String key, DependencyKind kind, boolean isShort, String expanded, String id, String variant,
                        String buildHint) {

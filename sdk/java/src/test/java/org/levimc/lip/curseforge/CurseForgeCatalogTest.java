@@ -142,16 +142,16 @@ public class CurseForgeCatalogTest {
                 "{\"data\": [{\"id\": 5, \"isAvailable\": true, \"downloadUrl\": \"http://x\", \"fileName\": \"f.mcpack\", \"releaseType\": 1}]}");
         api.bodies.put(API + "/mods/7/description", "{\"data\": \"<p>Hello &amp; welcome</p><br><p></p><p></p><div>Two</div>\"}");
         CurseForgeCatalog cf = client(api, "k");
-        CurseForgeDetail d = cf.detail(new Cancel(), "curseforge.com/7#x");
+        CurseForgeDetail d = cf.detail("curseforge.com/7#x", new Cancel());
         assertEquals("curseforge.com/7", d.id);
         assertEquals(49, d.versions.size());
         assertEquals("1049.0.0-beta", d.versions.get(0));
         assertEquals("1048.0.0", d.latest);
         assertEquals("1000.0.0", d.versions.get(48));
         assertEquals("Hello & welcome\n\nTwo", d.readme);
-        assertSame(d, cf.detail(new Cancel(), "curseforge.com/7"));
+        assertSame(d, cf.detail("curseforge.com/7", new Cancel()));
         try {
-            cf.detail(new Cancel(), "github.com/a/b");
+            cf.detail("github.com/a/b", new Cancel());
             fail();
         } catch (LipException e) {
             assertEquals(LipException.ERR_PKG_NOT_FOUND, e.code());

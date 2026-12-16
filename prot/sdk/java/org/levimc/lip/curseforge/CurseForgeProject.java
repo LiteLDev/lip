@@ -17,31 +17,31 @@ public final class CurseForgeProject {
     private CurseForgeProject() { throw new UnsupportedOperationException(); }
 
     /** The package id, {@code curseforge.com/<project>}. */
-    public final String id;
+    public String id() { throw new UnsupportedOperationException(); }
 
-    public final String name;
+    public String name() { throw new UnsupportedOperationException(); }
 
     /** Its summary; "" when none. */
-    public final String summary;
+    public String summary() { throw new UnsupportedOperationException(); }
 
     /** The name of its first author; "" when none. */
-    public final String owner;
+    public String owner() { throw new UnsupportedOperationException(); }
 
     /** The slugs of its categories, each once. */
-    public final List<String> tags;
+    public List<String> tags() { throw new UnsupportedOperationException(); }
 
     /** The versions of the game, a.b.c, of its latest installable files ({@link CurseForgeCatalog#gameVersion}), the highest first. */
-    public final List<String> gameVersions;
+    public List<String> gameVersions() { throw new UnsupportedOperationException(); }
 
     /** How many times it was downloaded; null when CurseForge does not say. */
-    public final Long downloads;
+    public Long downloads() { throw new UnsupportedOperationException(); }
 
     /** When it was last modified, as CurseForge writes it; "" when unknown. */
-    public final String updated;
+    public String updated() { throw new UnsupportedOperationException(); }
 
     /** When it was created, as CurseForge writes it; "" when unknown. */
-    public final String created;
+    public String created() { throw new UnsupportedOperationException(); }
 
     /** Its page, an https:// URL; "" when none. */
-    public final String url;
+    public String url() { throw new UnsupportedOperationException(); }
 }

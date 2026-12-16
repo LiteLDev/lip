@@ -84,7 +84,7 @@ public class CatalogLoadTest {
         Site site = new Site();
         List<String> warnings = new ArrayList<>();
         Catalog c = new Catalog(env(data, site, warnings));
-        Catalog.Result r = c.load(new Cancel(), false);
+        Catalog.Result r = c.load(false, new Cancel());
         assertFalse(r.stale);
         assertNull(r.error);
         // Arke and LegacyScriptEngine have a client entry for win-x64 and a file in the fixture.
@@ -98,13 +98,13 @@ public class CatalogLoadTest {
         site.offline.set(true);
         Catalog again = new Catalog(env(data, site, warnings));
         int before = site.requests.size();
-        Catalog.Result cached = again.load(new Cancel(), false);
+        Catalog.Result cached = again.load(false, new Cancel());
         assertEquals(before, site.requests.size());
         assertEquals(r.index.size(), cached.index.size());
         assertEquals(r.index.size(), again.offlineIndex().size());
 
         // A refresh that fails keeps the copy, stale, with the failure.
-        Catalog.Result stale = again.load(new Cancel(), true);
+        Catalog.Result stale = again.load(true, new Cancel());
         assertTrue(stale.stale);
         assertEquals(CatalogException.ERR_PKG_INDEX_UNAVAILABLE, stale.error.code());
     }
@@ -112,10 +112,10 @@ public class CatalogLoadTest {
     @Test
     public void aFileWithoutAnIdIsThatOfItsUrl() throws Exception {
         Catalog c = new Catalog(env(null, new Site(), new ArrayList<>()));
-        assertEquals("github.com/x/noid", c.fetchDetail(new Cancel(), "x/noid", false).id);
-        assertEquals("NoId", c.findPackage(new Cancel(), "github.com/x/noid").name);
+        assertEquals("github.com/x/noid", c.fetchDetail("x/noid", false, new Cancel()).id);
+        assertEquals("NoId", c.findPackage("github.com/x/noid", new Cancel()).name);
         try {
-            c.fetchDetail(new Cancel(), "x/missing", false);
+            c.fetchDetail("x/missing", false, new Cancel());
             fail("found");
         } catch (CatalogException e) {
             assertEquals(CatalogException.ERR_PKG_NOT_FOUND, e.code());
@@ -128,7 +128,7 @@ public class CatalogLoadTest {
         site.offline.set(true);
         Catalog c = new Catalog(env(null, site, new ArrayList<>()));
         try {
-            c.load(new Cancel(), false);
+            c.load(false, new Cancel());
             fail("loaded");
         } catch (CatalogException e) {
             assertEquals(CatalogException.ERR_PKG_INDEX_UNAVAILABLE, e.code());
@@ -137,7 +137,7 @@ public class CatalogLoadTest {
         Cancel cancelled = new Cancel();
         cancelled.cancel();
         try {
-            c.load(cancelled, false);
+            c.load(false, cancelled);
             fail("loaded");
         } catch (CatalogException e) {
             assertEquals(CatalogException.ERR_PKG_TASK_CANCELLED, e.code());
@@ -148,12 +148,12 @@ public class CatalogLoadTest {
     public void readsTheLoaderList() throws Exception {
         Site site = new Site();
         Catalog c = new Catalog(env(tmp.newFolder("data"), site, new ArrayList<>()));
-        LoaderDbClient.Result r = c.loaderDb().load(new Cancel(), false);
+        LoaderDbClient.Result r = c.loaderDb().load(false, new Cancel());
         // The file of LeviLamina of conformance/catalog/mods/ (its loader list is conformance/catalog/loaderlist.json).
         List<String> v60 = java.util.Arrays.asList("26.60.14", "26.60.13", "26.60.12", "26.60.11", "26.60.10", "26.60.9",
                 "26.60.8", "26.60.7", "26.60.6", "26.60.5", "26.60.4", "26.60.3", "26.60.2", "26.60.1", "26.60.0");
         assertEquals(v60, r.db.versions("1.26.60.05"));
-        assertEquals(v60, c.loaderDb().supportedVersions(new Cancel(), "1.26.60.5"));
+        assertEquals(v60, c.loaderDb().supportedVersions("1.26.60.5", new Cancel()));
         assertEquals(1, site.requests.size());
         assertEquals(BASE + "github.com/LiteLDev/LeviLamina/index.json lip-sdk-test", site.requests.get(0));
     }
@@ -219,7 +219,7 @@ public class CatalogLoadTest {
             Catalog c = new Catalog(env, origin + "/api/v5/mods/", origin + "/api/v5/mc");
             assertEquals(origin + "/api/v5/mc/android/versions/index.json", c.clientVersions().urlOf("android-arm64"));
             assertEquals(ClientVersions.read("android-arm64", org.levimc.lip.Conformance.text("mc/android-versions.json")),
-                    c.clientVersions().load(new Cancel(), false));
+                    c.clientVersions().load(false, new Cancel()));
             assertEquals(java.util.Collections.singletonList("/api/v5/mc/android/versions/index.json"), site.requests);
             assertEquals("the two-argument catalogue reads levimc.org's", ClientVersions.GDK_URL,
                     new Catalog(env, origin + "/api/v5/mods/").clientVersions().urlOf("win-x64"));
@@ -234,26 +234,26 @@ public class CatalogLoadTest {
         CatalogEnv offline;
         try (LocalSite site = new LocalSite()) {
             CatalogEnv env = site.env(cache);
-            android = new ClientVersions(env).load(new Cancel(), false);
+            android = new ClientVersions(env).load(false, new Cancel());
             assertFalse(android.isEmpty());
             assertEquals(ClientVersions.read("android-arm64", org.levimc.lip.Conformance.text("mc/android-versions.json")), android);
             assertEquals(java.util.Collections.singletonList("/api/v5/mc/android/versions/index.json"), site.requests);
-            List<ClientVersions.Version> windows = new ClientVersions(env).load(new Cancel(), "WIN-x64", false);
+            List<ClientVersions.Version> windows = new ClientVersions(env).load("WIN-x64", false, new Cancel());
             assertEquals(ClientVersions.read("win-x64", org.levimc.lip.Conformance.text("mc/gdk-versions.json")), windows);
             List<ClientVersions.Version> releases = ClientVersions.releases(windows);
             assertTrue(releases.size() < windows.size());
             for (ClientVersions.Version v : releases) assertFalse(v.toString(), v.isBeta());
-            assertTrue("no file for linux", new ClientVersions(env).load(new Cancel(), "linux-x64", false).isEmpty());
+            assertTrue("no file for linux", new ClientVersions(env).load("linux-x64", false, new Cancel()).isEmpty());
             assertEquals("no request for linux", 2, site.requests.size());
-            ll = new LoaderDbClient(env).load(new Cancel(), false);
+            ll = new LoaderDbClient(env).load(false, new Cancel());
             assertFalse(ll.db.isEmpty());
             assertEquals("/api/v5/mods/github.com/LiteLDev/LeviLamina/index.json", site.requests.get(2));
             offline = site.env(cache);
         }
 
         // Offline, the copies of the cache, however old.
-        assertEquals(android, new ClientVersions(offline).load(new Cancel(), true));
-        assertEquals(ll.db, new LoaderDbClient(offline).load(new Cancel(), true).db);
+        assertEquals(android, new ClientVersions(offline).load(true, new Cancel()));
+        assertEquals(ll.db, new LoaderDbClient(offline).load(true, new Cancel()).db);
 
         // Without a copy, the failure.
         CatalogEnv empty;
@@ -261,13 +261,13 @@ public class CatalogLoadTest {
             empty = gone.env(tmp.newFolder("empty-cache"));
         }
         try {
-            new ClientVersions(empty).load(new Cancel(), false);
+            new ClientVersions(empty).load(false, new Cancel());
             fail("loaded");
         } catch (CatalogException e) {
             assertEquals(CatalogException.ERR_PKG_INDEX_UNAVAILABLE, e.code());
         }
         try {
-            new LoaderDbClient(empty).load(new Cancel(), false);
+            new LoaderDbClient(empty).load(false, new Cancel());
             fail("loaded");
         } catch (CatalogException e) {
             assertEquals(CatalogException.ERR_FETCH_LL_DB, e.code());

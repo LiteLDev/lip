@@ -21,11 +21,11 @@ public final class Popularity {
 
     /** One entry of the index: its id as given, its stars and its downloads, each read as {@link #count}. */
     public static final class Entry {
-        public final String id;
+        public String id() { throw new UnsupportedOperationException(); }
 
-        public final double stars;
+        public double stars() { throw new UnsupportedOperationException(); }
 
-        public final double downloads;
+        public double downloads() { throw new UnsupportedOperationException(); }
 
         public Entry(String id, double stars, double downloads) { throw new UnsupportedOperationException(); }
     }
@@ -34,11 +34,11 @@ public final class Popularity {
     public static final class Stat {
         private Stat() { throw new UnsupportedOperationException(); }
 
-        public final int k;
+        public int k() { throw new UnsupportedOperationException(); }
 
-        public final double percentile;
+        public double percentile() { throw new UnsupportedOperationException(); }
 
-        public final long heat;
+        public long heat() { throw new UnsupportedOperationException(); }
     }
 
     /**

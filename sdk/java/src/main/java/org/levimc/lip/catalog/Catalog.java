@@ -66,10 +66,22 @@ public final class Catalog {
     static final Comparator<String> TEXT_ORDER = String.CASE_INSENSITIVE_ORDER.thenComparing(Comparator.reverseOrder());
 
     public static final class Result {
-        public final Catalog.Index index;
-        public final long fetchedAtMs;
-        public final boolean stale;
-        public final CatalogException error;
+        final Catalog.Index index;
+        public Catalog.Index index() {
+            return index;
+        }
+        final long fetchedAtMs;
+        public long fetchedAtMs() {
+            return fetchedAtMs;
+        }
+        final boolean stale;
+        public boolean stale() {
+            return stale;
+        }
+        final CatalogException error;
+        public CatalogException error() {
+            return error;
+        }
 
         Result(Catalog.Index index, long fetchedAtMs, boolean stale, CatalogException error) {
             this.index = index;
@@ -82,8 +94,14 @@ public final class Catalog {
     /** The catalogue copy on disk ({@link #CACHE_FILE}): the details without their READMEs, and when they were fetched. */
     public static final class Cache {
         public static final class Doc {
-            public String fetchedAt;
-            public List<CatalogModels.Detail> details;
+            String fetchedAt;
+            public String fetchedAt() {
+                return fetchedAt;
+            }
+            List<CatalogModels.Detail> details;
+            public List<CatalogModels.Detail> details() {
+                return details;
+            }
 
             long fetchedAtMs() throws IOException {
                 try {
@@ -256,7 +274,7 @@ public final class Catalog {
         return now - atMs < MAX_AGE_MS && atMs < now + FUTURE_SKEW_MS;
     }
 
-    public Result load(Cancel c, boolean refresh) throws CatalogException {
+    public Result load(boolean refresh, Cancel c) throws CatalogException {
         CatalogStrings.check(c);
         CompletableFuture<Result> f;
         boolean start = false;
@@ -362,7 +380,7 @@ public final class Catalog {
         }
         List<CatalogModels.Detail> details;
         try {
-            details = client.fetchDetails(null, prev);
+            details = client.fetchDetails(prev, null);
         } catch (CatalogException e) {
             if (!cachedDetails.isEmpty()) {
                 return new Result(Catalog.Index.build(cachedDetails, env.platform()), fetchedAt, true, e);
@@ -381,7 +399,7 @@ public final class Catalog {
         return new Result(Catalog.Index.build(details, env.platform()), at, false, null);
     }
 
-    public CatalogModels.Detail fetchDetail(Cancel ctx, String identifier, boolean refresh) throws CatalogException {
+    public CatalogModels.Detail fetchDetail(String identifier, boolean refresh, Cancel ctx) throws CatalogException {
         String key = Catalog.Index.lookupKey(identifier);
         if (!refresh) {
             synchronized (lock) {
@@ -393,18 +411,18 @@ public final class Catalog {
         }
         // "owner/repo" (as typed or linked) names "github.com/owner/repo".
         Catalog.Index.Reference ref = Catalog.Index.parseReference(identifier);
-        CatalogModels.Detail d = client.fetchDetail(ctx, ref != null ? ref.id : identifier);
+        CatalogModels.Detail d = client.fetchDetail(ref != null ? ref.id : identifier, ctx);
         synchronized (lock) {
             direct.put(key, d);
         }
         return d;
     }
 
-    public CatalogModels.Package findPackage(Cancel ctx, String identifier) throws CatalogException {
+    public CatalogModels.Package findPackage(String identifier, Cancel ctx) throws CatalogException {
         Result r;
         CatalogException loadError = null;
         try {
-            r = load(ctx, false);
+            r = load(false, ctx);
         } catch (CatalogException e) {
             if (e.code().equals(CatalogException.ERR_PKG_TASK_CANCELLED)) throw e;
             r = null;
@@ -418,7 +436,7 @@ public final class Catalog {
         }
         CatalogModels.Detail d;
         try {
-            d = fetchDetail(ctx, identifier, false);
+            d = fetchDetail(identifier, false, ctx);
         } catch (CatalogException e) {
             if (loadError != null && !e.code().equals(CatalogException.ERR_PKG_NOT_FOUND)) {
                 throw loadError;
@@ -436,8 +454,8 @@ public final class Catalog {
     }
 
     /** The READMEs of a package as its file of the catalogue has them (those without text left out). */
-    public List<CatalogModels.ReadmeEntry> readmes(Cancel ctx, String identifier) throws CatalogException {
-        CatalogModels.Detail d = fetchDetail(ctx, identifier, false);
+    public List<CatalogModels.ReadmeEntry> readmes(String identifier, Cancel ctx) throws CatalogException {
+        CatalogModels.Detail d = fetchDetail(identifier, false, ctx);
         List<CatalogModels.ReadmeEntry> out = new ArrayList<>();
         for (CatalogModels.Detail.Readme r : CatalogModels.Detail.list(d.readmes)) {
             if (r != null && !CatalogStrings.trim(r.text).isEmpty()) out.add(new CatalogModels.ReadmeEntry(r.file, r.lang, r.text));
@@ -449,8 +467,8 @@ public final class Catalog {
      * The README of a package to show in an interface whose language is language ("en", "zh-Hans" or "zh-Hant"):
      * {@link CatalogModels.ReadmeEntry#pick} of {@link #readmes}; null when it has none.
      */
-    public CatalogModels.ReadmeEntry readme(Cancel ctx, String identifier, String language) throws CatalogException {
-        return CatalogModels.ReadmeEntry.pick(readmes(ctx, identifier), language);
+    public CatalogModels.ReadmeEntry readme(String identifier, String language, Cancel ctx) throws CatalogException {
+        return CatalogModels.ReadmeEntry.pick(readmes(identifier, ctx), language);
     }
 
     /** The side of the server, and that of the client, of {@link #gameVersions}. */
@@ -546,8 +564,8 @@ public final class Catalog {
      *                          {@code ERR_PKG_INDEX_UNAVAILABLE} when the file cannot be read;
      *                          {@code ERR_PKG_TASK_CANCELLED} when ctx fires
      */
-    public List<String> versionList(Cancel ctx, String id) throws CatalogException {
-        CatalogModels.Detail d = fetchDetail(ctx, id, false);
+    public List<String> versionList(String id, Cancel ctx) throws CatalogException {
+        CatalogModels.Detail d = fetchDetail(id, false, ctx);
         List<String> out = new ArrayList<>();
         for (CatalogModels.Detail.Version v : CatalogModels.Detail.list(d.versions)) {
             if (v != null && v.version != null) out.add(v.version);
@@ -603,9 +621,18 @@ public final class Catalog {
         }
 
         public static final class Reference {
-            public final String id;
-            public final String variant;
-            public final String version;
+            final String id;
+            public String id() {
+                return id;
+            }
+            final String variant;
+            public String variant() {
+                return variant;
+            }
+            final String version;
+            public String version() {
+                return version;
+            }
 
             Reference(String id, String variant, String version) {
                 this.id = id;
@@ -1086,7 +1113,7 @@ public final class Catalog {
 
         private <T> T getJson(Cancel ctx, String url, Class<T> type) throws Exception {
             // max-age=0 revalidates a cached copy: an unchanged document is a 304.
-            return env.get(ctx, url, "max-age=0", REQUEST_TIMEOUT_MS, resp -> {
+            return env.get(url, "max-age=0", REQUEST_TIMEOUT_MS, resp -> {
                 if (resp.code() == 404) {
                     throw notFound(url);
                 }
@@ -1099,7 +1126,7 @@ public final class Catalog {
                 } catch (RuntimeException e) {
                     throw new IOException("decode " + url + ": " + e.getMessage(), e);
                 }
-            });
+            }, ctx);
         }
 
         /** The catalogue index (levimc.org/api/v5/mods/index.json): the listed mods, in relevance order. */
@@ -1199,7 +1226,7 @@ public final class Catalog {
             return out;
         }
 
-        public List<CatalogModels.Detail> fetchDetails(Cancel parent, Map<String, CatalogModels.Detail> previous) throws CatalogException {
+        public List<CatalogModels.Detail> fetchDetails(Map<String, CatalogModels.Detail> previous, Cancel parent) throws CatalogException {
             Cancel ctx2 = CatalogStrings.child(parent, TIMEOUT_MS);
             Map<String, String> descriptions;
             Map<String, Popularity.Stat> ranks;
@@ -1301,7 +1328,7 @@ public final class Catalog {
             return d;
         }
 
-        public CatalogModels.Detail fetchDetail(Cancel parent, String identifier) throws CatalogException {
+        public CatalogModels.Detail fetchDetail(String identifier, Cancel parent) throws CatalogException {
             Cancel ctx2 = CatalogStrings.child(parent, REQUEST_TIMEOUT_MS);
             try {
                 return fetchDetailRaw(ctx2, identifier);
@@ -1340,8 +1367,14 @@ public final class Catalog {
         public static final class Facet {
             public static final Facet EMPTY = new Facet(null, null);
 
-            public final List<String> inc;
-            public final List<String> exc;
+            final List<String> inc;
+            public List<String> inc() {
+                return inc;
+            }
+            final List<String> exc;
+            public List<String> exc() {
+                return exc;
+            }
 
             public Facet(List<String> inc, List<String> exc) {
                 this.inc = Collections.unmodifiableList(new ArrayList<>(inc == null ? Collections.emptyList() : inc));
@@ -1351,23 +1384,103 @@ public final class Catalog {
 
         /** The search, the filters (the site's catalog-query.ts, plus the LeviLamina version) and the sort. */
         public static final class Query {
-            public String text = "";
+            String text = "";
+            public String text() {
+                return text;
+            }
+            /** Sets {@link #text()}; this query. */
+            public Query text(String text) {
+                this.text = text;
+                return this;
+            }
+            List<String> categories = new ArrayList<>();
             /** Categories ({@link #CATEGORIES}), any of them; none is all. */
-            public List<String> categories = new ArrayList<>();
+            public List<String> categories() {
+                return categories;
+            }
+            /** Sets {@link #categories()}; this query. */
+            public Query categories(List<String> categories) {
+                this.categories = categories;
+                return this;
+            }
+            List<String> gv = new ArrayList<>();
             /** Catalogue game versions, any of them. */
-            public List<String> gv = new ArrayList<>();
+            public List<String> gv() {
+                return gv;
+            }
+            /** Sets {@link #gv()}; this query. */
+            public Query gv(List<String> gv) {
+                this.gv = gv;
+                return this;
+            }
+            Facet tags = Facet.EMPTY;
             /** Tag keys ({@link CatalogFacets#tagKey}): every included one, none of the excluded. */
-            public Facet tags = Facet.EMPTY;
+            public Facet tags() {
+                return tags;
+            }
+            /** Sets {@link #tags()}; this query. */
+            public Query tags(Facet tags) {
+                this.tags = tags;
+                return this;
+            }
+            List<String> licenses = new ArrayList<>();
             /** License families or SPDX ids, any of them. */
-            public List<String> licenses = new ArrayList<>();
+            public List<String> licenses() {
+                return licenses;
+            }
+            /** Sets {@link #licenses()}; this query. */
+            public Query licenses(List<String> licenses) {
+                this.licenses = licenses;
+                return this;
+            }
+            List<String> deps = new ArrayList<>();
             /** Bare ids every result depends on (any case). */
-            public List<String> deps = new ArrayList<>();
+            public List<String> deps() {
+                return deps;
+            }
+            /** Sets {@link #deps()}; this query. */
+            public Query deps(List<String> deps) {
+                this.deps = deps;
+                return this;
+            }
+            List<String> authors = new ArrayList<>();
             /** Owners, any of them (any case). */
-            public List<String> authors = new ArrayList<>();
-            public String sort = SORT_RELEVANCE;
+            public List<String> authors() {
+                return authors;
+            }
+            /** Sets {@link #authors()}; this query. */
+            public Query authors(List<String> authors) {
+                this.authors = authors;
+                return this;
+            }
+            String sort = SORT_RELEVANCE;
+            public String sort() {
+                return sort;
+            }
+            /** Sets {@link #sort()}; this query. */
+            public Query sort(String sort) {
+                this.sort = sort;
+                return this;
+            }
+            String loaderVersion = "";
             /** A LeviLamina version results support ("" = any); off without {@link #db}. */
-            public String loaderVersion = "";
-            public LoaderDb db;
+            public String loaderVersion() {
+                return loaderVersion;
+            }
+            /** Sets {@link #loaderVersion()}; this query. */
+            public Query loaderVersion(String loaderVersion) {
+                this.loaderVersion = loaderVersion;
+                return this;
+            }
+            LoaderDb db;
+            public LoaderDb db() {
+                return db;
+            }
+            /** Sets {@link #db()}; this query. */
+            public Query db(LoaderDb db) {
+                this.db = db;
+                return this;
+            }
 
             public Query copy() {
                 Query q = new Query();
@@ -1543,15 +1656,43 @@ public final class Catalog {
 
         /** What a query gives: the matches in order, what each filter offers, and how many results each option would give. */
         public static final class Result {
-            public final List<CatalogModels.Package> matched;
-            public final Options options;
+            final List<CatalogModels.Package> matched;
+            public List<CatalogModels.Package> matched() {
+                return matched;
+            }
+            final Options options;
+            public Options options() {
+                return options;
+            }
+            final Map<String, Integer> categoryCounts = new HashMap<>();
             /**
              * By option: an option of an OR group (category, game version, license, author) counted as the group's only
              * value, one of an AND group (tags, dependencies) as added to it (an excluded tag as included instead);
              * the other groups as they are. The options and the query's own values are counted.
              */
-            public final Map<String, Integer> categoryCounts = new HashMap<>(), gvCounts = new HashMap<>(), tagCounts = new HashMap<>(),
-                    licenseCounts = new HashMap<>(), depCounts = new HashMap<>(), authorCounts = new HashMap<>();
+            public Map<String, Integer> categoryCounts() {
+                return categoryCounts;
+            }
+            final Map<String, Integer> gvCounts = new HashMap<>();
+            public Map<String, Integer> gvCounts() {
+                return gvCounts;
+            }
+            final Map<String, Integer> tagCounts = new HashMap<>();
+            public Map<String, Integer> tagCounts() {
+                return tagCounts;
+            }
+            final Map<String, Integer> licenseCounts = new HashMap<>();
+            public Map<String, Integer> licenseCounts() {
+                return licenseCounts;
+            }
+            final Map<String, Integer> depCounts = new HashMap<>();
+            public Map<String, Integer> depCounts() {
+                return depCounts;
+            }
+            final Map<String, Integer> authorCounts = new HashMap<>();
+            public Map<String, Integer> authorCounts() {
+                return authorCounts;
+            }
 
             Result(List<CatalogModels.Package> matched, Options options) {
                 this.matched = Collections.unmodifiableList(matched);
@@ -1670,8 +1811,14 @@ public final class Catalog {
 
         /** A license family and its SPDX ids (by frequency; none for "none"). */
         public static final class LicenseOption {
-            public final String family;
-            public final List<String> ids;
+            final String family;
+            public String family() {
+                return family;
+            }
+            final List<String> ids;
+            public List<String> ids() {
+                return ids;
+            }
 
             LicenseOption(String family, List<String> ids) {
                 this.family = family;
@@ -1681,18 +1828,36 @@ public final class Catalog {
 
         /** What each filter offers for pkgs. */
         public static final class Options {
+            final List<String> categories = CATEGORIES;
             /** The categories, always all of them ({@link #CATEGORIES}). */
-            public final List<String> categories = CATEGORIES;
+            public List<String> categories() {
+                return categories;
+            }
+            final List<String> gv;
             /** The catalogue's game versions, newest first. */
-            public final List<String> gv;
+            public List<String> gv() {
+                return gv;
+            }
+            final List<String> tags = new ArrayList<>();
             /** Featured tags some package has (in their order), then the other tag keys by frequency. */
-            public final List<String> tags = new ArrayList<>();
+            public List<String> tags() {
+                return tags;
+            }
+            final List<LicenseOption> licenses = new ArrayList<>();
             /** The families some package is under, in their order. */
-            public final List<LicenseOption> licenses = new ArrayList<>();
+            public List<LicenseOption> licenses() {
+                return licenses;
+            }
+            final List<String> deps;
             /** Bare dependency ids by frequency. */
-            public final List<String> deps;
+            public List<String> deps() {
+                return deps;
+            }
+            final List<String> authors;
             /** Owners by frequency. */
-            public final List<String> authors;
+            public List<String> authors() {
+                return authors;
+            }
 
             Options(List<String> gv, List<String> tags, List<String> licenses, List<String> deps, List<String> authors) {
                 this.gv = gv;

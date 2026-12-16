@@ -62,7 +62,7 @@ public final class CurseForgeCatalog {
      *                      {@code ERR_PKG_INDEX_UNAVAILABLE} when CurseForge cannot be read;
      *                      {@code ERR_PKG_TASK_CANCELLED} when cancel fires
      */
-    public CurseForgeDetail detail(Cancel cancel, String id) throws LipException { throw new UnsupportedOperationException(); }
+    public CurseForgeDetail detail(String id, Cancel cancel) throws LipException { throw new UnsupportedOperationException(); }
 
     /**
      * A game version of CurseForge as the catalogue names it: 1.B.C for 1.B.C, 1.B.0 for 1.B, and 1.A.B for A.B and

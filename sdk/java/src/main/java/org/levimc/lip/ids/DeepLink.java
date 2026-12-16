@@ -22,16 +22,31 @@ public final class DeepLink {
     static final int MAX_LENGTH = 2048;
     private static final String PREFIX = SCHEME + "://";
 
+    final String modulePath;
     /** The module path, its case kept. */
-    public final String modulePath;
+    public String modulePath() {
+        return modulePath;
+    }
+    final String version;
     /** The version, or "" when the link names none. */
-    public final String version;
+    public String version() {
+        return version;
+    }
+    final String variant;
     /** The variant, or "" for the default variant. */
-    public final String variant;
+    public String variant() {
+        return variant;
+    }
+    final String side;
     /** {@link #SIDE_CLIENT} or {@link #SIDE_SERVER}. */
-    public final String side;
+    public String side() {
+        return side;
+    }
+    final boolean namesSide;
     /** Whether the link names its side; when it does not, {@link #side} is {@link #SIDE_CLIENT}. */
-    public final boolean namesSide;
+    public boolean namesSide() {
+        return namesSide;
+    }
 
     private DeepLink(String modulePath, String version, String variant, String side, boolean namesSide) {
         this.modulePath = modulePath;

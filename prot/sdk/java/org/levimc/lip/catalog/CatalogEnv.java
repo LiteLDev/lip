@@ -87,5 +87,5 @@ public final class CatalogEnv {
      * GETs {@code url} with {@link #http()} ({@code cacheControl}: the request's Cache-Control, or null), failing
      * after {@code timeoutMs} (0: never) or once {@code cancel} (or null: never) fires.
      */
-    public <T> T get(Cancel cancel, String url, String cacheControl, long timeoutMs, BodyReader<T> reader) throws Exception { throw new UnsupportedOperationException(); }
+    public <T> T get(String url, String cacheControl, long timeoutMs, BodyReader<T> reader, Cancel cancel) throws Exception { throw new UnsupportedOperationException(); }
 }

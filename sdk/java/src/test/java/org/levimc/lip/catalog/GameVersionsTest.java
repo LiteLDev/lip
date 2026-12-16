@@ -58,8 +58,8 @@ public class GameVersionsTest {
         got.sort((a, b) -> -org.levimc.lip.engine.SemVer.compare(a, b));
         assertEquals(want, got);
         Map<String, String> gotWindows = new LinkedHashMap<>(), gotLinux = new LinkedHashMap<>();
-        for (Map.Entry<String, GameVersion> e : win.entrySet()) gotWindows.put(e.getKey(), e.getValue().build);
-        for (Map.Entry<String, GameVersion> e : linux.entrySet()) gotLinux.put(e.getKey(), e.getValue().build);
+        for (Map.Entry<String, GameVersion> e : win.entrySet()) gotWindows.put(e.getKey(), e.getValue().build());
+        for (Map.Entry<String, GameVersion> e : linux.entrySet()) gotLinux.put(e.getKey(), e.getValue().build());
         assertEquals(windowsBuilds, gotWindows);
         assertEquals(linuxBuilds, gotLinux);
     }
@@ -79,13 +79,13 @@ public class GameVersionsTest {
                 want.add(o.get("build").getAsString() + " " + o.get("preview").getAsBoolean() + " " + o.get("release").getAsString()
                         + " " + (o.get("patch").isJsonNull() ? null : o.get("patch").getAsString()));
             }
-            for (GameVersion g : got) have.add(g.build + " " + g.preview + " " + g.release + " " + g.patch);
+            for (GameVersion g : got) have.add(g.build() + " " + g.preview() + " " + g.release() + " " + g.patch());
             assertEquals(side + " " + platform, want, have);
             List<String> wantVersions = new ArrayList<>(), haveVersions = new ArrayList<>();
             for (JsonElement v : f.getAsJsonArray("versions")) {
                 wantVersions.add(v.getAsJsonObject().get("version").getAsString() + " " + v.getAsJsonObject().get("build").getAsString());
             }
-            for (Map.Entry<String, GameVersion> v : Versions.byVersion(got).entrySet()) haveVersions.add(v.getKey() + " " + v.getValue().build);
+            for (Map.Entry<String, GameVersion> v : Versions.byVersion(got).entrySet()) haveVersions.add(v.getKey() + " " + v.getValue().build());
             assertEquals(side + " " + platform + ": versions", wantVersions, haveVersions);
             n++;
         }
@@ -125,10 +125,10 @@ public class GameVersionsTest {
         Site site = new Site();
         Catalog c = catalog(site);
         List<GameVersion> server = c.gameVersions(Catalog.SIDE_SERVER, "win-x64", new Cancel());
-        assertEquals("1.26.70.3", server.get(0).build);
-        assertEquals("1.26.70-patch.3", server.get(0).patch);
+        assertEquals("1.26.70.3", server.get(0).build());
+        assertEquals("1.26.70-patch.3", server.get(0).patch());
         List<GameVersion> gdk = c.gameVersions(Catalog.SIDE_CLIENT, "win-x64", new Cancel());
-        assertTrue(gdk.get(gdk.size() - 1).preview);
+        assertTrue(gdk.get(gdk.size() - 1).preview());
         List<GameVersion> android = c.gameVersions(Catalog.SIDE_CLIENT, "android-arm64", new Cancel());
         assertTrue(android.size() > 100);
         assertEquals(java.util.Arrays.asList("https://levimc.org/api/v5/mc/bds/versions/index.json", ClientVersions.GDK_URL,

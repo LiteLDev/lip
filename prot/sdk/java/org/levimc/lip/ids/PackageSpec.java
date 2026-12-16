@@ -10,13 +10,13 @@ package org.levimc.lip.ids;
 /** A package spec, {@code <id>[#<variant>][@<version>]}: what a user names a package by. Immutable. */
 public final class PackageSpec {
     /** The package id. */
-    public final String id;
+    public String id() { throw new UnsupportedOperationException(); }
 
     /** The variant; "" for the default variant. */
-    public final String variant;
+    public String variant() { throw new UnsupportedOperationException(); }
 
     /** The version (or ref) after '@'; null for none. */
-    public final String version;
+    public String version() { throw new UnsupportedOperationException(); }
 
     /** IllegalArgumentException when id is not a package id. */
     public PackageSpec(String id, String variant, String version) { throw new UnsupportedOperationException(); }

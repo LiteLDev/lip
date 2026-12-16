@@ -29,12 +29,12 @@ public class VersionListTest {
     public void listsTheVersionsOfTheCatalogueFile() throws Exception {
         GameVersionsTest.Site site = new GameVersionsTest.Site();
         Catalog c = GameVersionsTest.catalog(site);
-        List<String> got = c.versionList(new Cancel(), "github.com/LiteLDev/LeviLamina");
+        List<String> got = c.versionList("github.com/LiteLDev/LeviLamina", new Cancel());
         assertEquals(fileVersions("github.com/LiteLDev/LeviLamina"), got);
         assertTrue(got.contains("1.8.0-rc.1"));
-        assertEquals(fileVersions("github.com/LiteLDev/mimalloc"), c.versionList(new Cancel(), "github.com/LiteLDev/mimalloc"));
+        assertEquals(fileVersions("github.com/LiteLDev/mimalloc"), c.versionList("github.com/LiteLDev/mimalloc", new Cancel()));
         try {
-            c.versionList(new Cancel(), "github.com/LiteLDev/NoSuchMod");
+            c.versionList("github.com/LiteLDev/NoSuchMod", new Cancel());
             fail("NoSuchMod has versions");
         } catch (LipException e) {
             assertEquals(LipException.ERR_PKG_NOT_FOUND, e.code());
@@ -74,7 +74,7 @@ public class VersionListTest {
             for (JsonElement v : versions.getAsJsonArray()) want.add(v.getAsString());
             JsonElement error = k.get("error");
             try {
-                assertEquals(what, want, c.versionList(new Cancel(), id));
+                assertEquals(what, want, c.versionList(id, new Cancel()));
                 assertTrue(what, error == null || error.isJsonNull());
             } catch (LipException x) {
                 assertTrue(what + ": " + x, error != null && !error.isJsonNull());

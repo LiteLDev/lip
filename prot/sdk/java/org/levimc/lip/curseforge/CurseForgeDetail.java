@@ -17,14 +17,14 @@ public final class CurseForgeDetail {
     private CurseForgeDetail() { throw new UnsupportedOperationException(); }
 
     /** The package id, {@code curseforge.com/<project>}. */
-    public final String id;
+    public String id() { throw new UnsupportedOperationException(); }
 
     /** The versions of its packages, one for each installable file, from the highest to the lowest. */
-    public final List<String> versions;
+    public List<String> versions() { throw new UnsupportedOperationException(); }
 
     /** The newest version that is not a prerelease, else the newest; null when it has none. */
-    public final String latest;
+    public String latest() { throw new UnsupportedOperationException(); }
 
     /** Its description as plain text; null when it has none that can be read. */
-    public final String readme;
+    public String readme() { throw new UnsupportedOperationException(); }
 }

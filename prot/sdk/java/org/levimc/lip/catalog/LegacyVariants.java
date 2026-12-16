@@ -23,10 +23,10 @@ public final class LegacyVariants {
         private Request() { throw new UnsupportedOperationException(); }
 
         /** The variant to ask the package engine for. */
-        public final String variant;
+        public String variant() { throw new UnsupportedOperationException(); }
 
         /** Whether to ask for the variant installed instead when the release has no variant {@link #variant}. */
-        public final boolean fallback;
+        public boolean fallback() { throw new UnsupportedOperationException(); }
     }
 
     /** The domain prefix of launcher-defined internal content packages, never shown in UI text. */

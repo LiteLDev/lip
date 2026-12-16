@@ -11,8 +11,14 @@ public final class CurseForgeListing {
     /** Nothing read yet. */
     public static final CurseForgeListing EMPTY = new CurseForgeListing(Collections.<CurseForgeProject>emptyList(), false);
 
-    public final List<CurseForgeProject> projects;
-    public final boolean exhausted;
+    final List<CurseForgeProject> projects;
+    public List<CurseForgeProject> projects() {
+        return projects;
+    }
+    final boolean exhausted;
+    public boolean exhausted() {
+        return exhausted;
+    }
 
     CurseForgeListing(List<CurseForgeProject> projects, boolean exhausted) {
         this.projects = projects;

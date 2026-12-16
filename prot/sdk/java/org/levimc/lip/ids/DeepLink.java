@@ -29,19 +29,19 @@ public final class DeepLink {
     public static final String SIDE_SERVER = "server";
 
     /** The module path, its case kept. */
-    public final String modulePath;
+    public String modulePath() { throw new UnsupportedOperationException(); }
 
     /** The version, or "" when the link names none. */
-    public final String version;
+    public String version() { throw new UnsupportedOperationException(); }
 
     /** The variant, or "" for the default variant. */
-    public final String variant;
+    public String variant() { throw new UnsupportedOperationException(); }
 
     /** {@link #SIDE_CLIENT} or {@link #SIDE_SERVER}. */
-    public final String side;
+    public String side() { throw new UnsupportedOperationException(); }
 
     /** Whether the link names its side; when it does not, {@link #side} is {@link #SIDE_CLIENT}. */
-    public final boolean namesSide;
+    public boolean namesSide() { throw new UnsupportedOperationException(); }
 
     /** Whether {@code uri} is of the scheme {@code levimc} (ASCII case-insensitively), valid or not. */
     public static boolean isLink(String uri) { throw new UnsupportedOperationException(); }

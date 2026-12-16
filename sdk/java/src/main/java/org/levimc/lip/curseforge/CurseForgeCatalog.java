@@ -132,7 +132,7 @@ public final class CurseForgeCatalog {
      *                      {@code ERR_PKG_INDEX_UNAVAILABLE} when CurseForge cannot be read;
      *                      {@code ERR_PKG_TASK_CANCELLED} when cancel fires
      */
-    public CurseForgeDetail detail(Cancel cancel, String id) throws LipException {
+    public CurseForgeDetail detail(String id, Cancel cancel) throws LipException {
         if (!isProject(id)) throw new LipException(LipException.ERR_PKG_NOT_FOUND, id + " is not a project of CurseForge", null);
         int hash = id.indexOf('#');
         String project = (hash < 0 ? id : id.substring(0, hash)).substring("curseforge.com/".length());

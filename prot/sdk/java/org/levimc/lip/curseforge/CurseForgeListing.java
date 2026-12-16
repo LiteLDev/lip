@@ -23,7 +23,7 @@ public final class CurseForgeListing {
     /** Nothing read yet. */
     public static final CurseForgeListing EMPTY;
 
-    public final List<CurseForgeProject> projects;
+    public List<CurseForgeProject> projects() { throw new UnsupportedOperationException(); }
 
-    public final boolean exhausted;
+    public boolean exhausted() { throw new UnsupportedOperationException(); }
 }

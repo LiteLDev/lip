@@ -91,9 +91,9 @@ public final class ServerCompatibility {
                     } catch (IllegalArgumentException invalid) {
                         continue; // a key that is not valid names nothing to check
                     }
-                    if (k.kind == DependencyKind.NORMAL && CatalogStrings.asciiEqualsIgnoreCase(k.id, PackageId.LEVILAMINA)) {
+                    if (k.kind() == DependencyKind.NORMAL && CatalogStrings.asciiEqualsIgnoreCase(k.id(), PackageId.LEVILAMINA)) {
                         fits = contains(dep.getValue(), loader);
-                    } else if (k.kind == DependencyKind.VIRTUAL && games == null) {
+                    } else if (k.kind() == DependencyKind.VIRTUAL && games == null) {
                         fits = contains(dep.getValue(), game);
                     }
                     if (!fits) break;
