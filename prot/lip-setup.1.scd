@@ -49,7 +49,7 @@ When the workspace already has the loader of the setup, of the same identity and
 
 ## The loader
 
-Without *--loader*, the setup has no loader, whatever the build: a workspace gets the loader only when the user asks for it, or when a package depends on it (*lip-install*(1), "Setting up"). *--no-loader* says so explicitly.
+Without *--loader*, the setup has no loader, whatever the build: a workspace gets the loader only when the user asks for it, or when the pack that *lip install* sets up depends on it (*lip-install*(1), "Setting up"). *--no-loader* says so explicitly.
 
 *<LOADER>* is *levilamina* or *levilamina@<VERSION>*, compared ASCII case-insensitively before the *@*. *levilamina@V* gives the loader version V. *levilamina* gives the version of the loader for G that the file of LeviLamina in the catalogue tells (*lip-catalog*(7), "Compatibility of the server"), read as *lip-catalog*(7), "Files" defines: the newest version of LeviLamina that is not a prerelease and is for G, and otherwise the newest prerelease that is. When there is none, or the file cannot be read, the command fails before anything changes. The package of the loader version is then obtained from the loader source, as for *levilamina@V*.
 
@@ -59,7 +59,7 @@ With *--game*, the game version G is its value. Without it:
 
 - without a loader, G is the first of the game versions of B that is not a prerelease: the newest version of the game that has a build for B;
 - with the loader *levilamina@V*, G is the first of the game versions of B that satisfies R, R the range of the game dependency of the first candidate of Resolve(*github.com/LiteLDev/LeviLamina@V*, any version, environment);
-- with the loader *levilamina*, G and the loader version V are those of the first pair (V, G) found by searching the versions V of LeviLamina of its file in the catalogue (*lip-catalog*(7), "Files") that are versions of the package, its version tags (*lip-package*(7), "Remote repositories"), those that are not prereleases first, each in the order of the file, and, for each V, the game versions G of B, in their order, that V is for (*lip-catalog*(7), "Compatibility of the server"); so the setup is the newest game that the newest loader is for, as *lip install github.com/LiteLDev/LeviLamina* sets up (*lip-install*(1), "Setting up").
+- with the loader *levilamina*, G and the loader version V are those of the first pair (V, G) found by searching the versions V of LeviLamina of its file in the catalogue (*lip-catalog*(7), "Files") that are versions of the package, its version tags (*lip-package*(7), "Remote repositories"), those that are not prereleases first, each in the order of the file, and, for each V, the game versions G of B, in their order, that V is for (*lip-catalog*(7), "Compatibility of the server"); so the setup is the newest game that the newest loader is for.
 
 When that candidate of the loader source does not exist or has no game dependency, when no game version of B is found, or, with the loader *levilamina*, when no pair is found or the file of LeviLamina or its version tags cannot be read, the command fails before anything changes. When B is *linux* and the setup has a loader, the command fails before anything changes, before G is chosen.
 
