@@ -18,7 +18,7 @@ public class ToothInstallTests {
 
   private static readonly LipEnvironment _serverWin = new(McmodSide.Server, "win-x64");
 
-  private readonly Mock<ICommandRunner> _commandRunner = new();
+  private readonly Mock<IHookRunner> _commandRunner = new();
   private readonly MockFileSystem _fileSystem = new();
   private readonly Mock<IArchiveProvider> _archiveProvider = new();
   private readonly Mock<IUserInteraction> _userInteraction = new();
@@ -28,7 +28,7 @@ public class ToothInstallTests {
   public ToothInstallTests() {
     _userInteraction.Setup(u => u.PrintInfo(It.IsAny<string>())).Returns(Task.CompletedTask);
     _userInteraction.Setup(u => u.PrintWarning(It.IsAny<string>())).Returns(Task.CompletedTask);
-    _installer = new SoloInstaller(_fileSystem, new McmodInstaller(_fileSystem, _commandRunner.Object, _userInteraction.Object));
+    _installer = new SoloInstaller(_fileSystem, new McmodInstaller(_fileSystem, new HookRunner(_commandRunner.Object), _userInteraction.Object));
     _root = _fileSystem.Path.GetFullPath("ws");
     _fileSystem.Directory.CreateDirectory(_root);
     _archiveProvider.Setup(p => p.OpenAsset(

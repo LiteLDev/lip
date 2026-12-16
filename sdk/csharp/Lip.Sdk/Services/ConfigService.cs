@@ -26,7 +26,7 @@ namespace Lip.Sdk.Services;
 ///
 /// When github_proxy is not configured, the proxy that lip uses is the automatic proxy when the
 /// user is in mainland China (prot/config.toml.5.scd, "Region"); inMainlandChina decides that,
-/// for tests, and MainlandChina.OfThisInvocation without it.
+/// for tests, and MainlandChina.Of(Host.HostEnvironment.Current) without it.
 public class ConfigService(
     IFileSystem fileSystem, IUserInteraction userInteraction, Func<string>? workspaceRoot = null,
     string? configDirectory = null, Func<bool>? inMainlandChina = null) {
@@ -49,13 +49,13 @@ public class ConfigService(
 
   private const string _liprcFormatVersionKey = "format_version";
 
-  // The config directory of the invocation that the service is created for, unless one is given:
+  // The config directory of the environment that the service is created for, unless one is given:
   // a test on the real file system gives its own, so that it does not read that of the user.
   private readonly string _configPath =
-      Path.Join(configDirectory ?? LipDirectories.Config, "config.toml");
+      Path.Join(configDirectory ?? Host.HostEnvironment.Current.ConfigDirectory, "config.toml");
 
   private readonly string _liprcPath =
-      Path.Join(configDirectory ?? LipDirectories.Config, _liprcFileName);
+      Path.Join(configDirectory ?? Host.HostEnvironment.Current.ConfigDirectory, _liprcFileName);
 
   private static readonly Key _githubProxy = new(
       GithubProxyKey, null, value => value.Length == 0 || IsUri(value),
@@ -121,7 +121,9 @@ public class ConfigService(
   /// The automatic proxy when the user is in mainland China, or null (prot/config.toml.5.scd,
   /// "Region"). It applies only when github_proxy is not configured.
   public string? AutomaticGithubProxy() =>
-      (_inMainlandChina ?? MainlandChina.OfThisInvocation)() ? MainlandChina.AutomaticProxy : null;
+      _inMainlandChina?.Invoke() ?? MainlandChina.Of(Host.HostEnvironment.Current)
+          ? MainlandChina.AutomaticProxy
+          : null;
 
   /// The value of language: one of Languages, or null when it has no value. A dry run reads a
   /// liprc.json without migrating it.

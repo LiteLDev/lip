@@ -21,6 +21,7 @@ using Flurl;
 using Lip.Sdk.Catalog;
 using Lip.Sdk.Config;
 using Lip.Sdk.Git;
+using Lip.Sdk.Host;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Json;
 using Lip.Sdk.Mcmod.Install;
@@ -51,17 +52,31 @@ public sealed class LipClient {
   /// </summary>
   public IUserInteraction UserInteraction => throw null!;
 
-  public static LipClient Create(IUserInteraction userInteraction) => throw null!;
+  /// <summary>
+  /// What the host does for the commands, when the client was created with it.
+  /// </summary>
+  public HostServices? Host { get; }
 
   /// <summary>
-  /// As above, with workspace, an absolute path, as the workspace root when it is given: the
-  /// workspace that the interface selected (prot/lip-tui.1.scd, "Workspaces").
+  /// The absolute path of the workspace root.
+  /// </summary>
+  public string WorkspaceRoot => throw null!;
+
+  /// <summary>
+  /// A client whose commands read the configuration, migrating liprc.json
+  /// (prot/lip-compatibility.7.scd, "liprc.json"), only when they need it: commands that do not,
+  /// such as lip pkg init, work whatever the configuration directory holds. A dry run reads
+  /// liprc.json without migrating it. host gives what the host does for the commands
+  /// (Host.HostServices): running hook commands, preparing the system, installing the game. The
+  /// workspace root is workspace, an absolute path, when it is given (the working directory of
+  /// the command, or the workspace that the interface selected, prot/lip-tui.1.scd,
+  /// "Workspaces"), otherwise the current directory of the file system.
   /// </summary>
   public static LipClient Create(
       IFileSystem fileSystem,
       IUserInteraction userInteraction,
-      Func<Stream>? hookOutput,
-      string? workspace) => throw null!;
+      HostServices host,
+      string? workspace = null) => throw null!;
 
   public Task CacheClean() => throw null!;
 
@@ -245,26 +260,10 @@ public sealed class LipClient {
   public Task Migrate() => throw null!;
 
   /// <summary>
-  /// Runs the server of the workspace (prot/lip-run.1.scd) for the current invocation
-  /// (Invocation) and returns its exit code. The server reads what lip reads from input; it is
-  /// asked to stop when the invocation receives SIGINT, SIGTERM or SIGHUP, or on Windows a console
-  /// control signal, none of which then ends lip, or when it is abandoned. inputIsConsole: input is
-  /// an interactive Windows console. acceptRosettaLicense: --accept-rosetta-license.
+  /// What lip run reads of the workspace and asks of the system through the SDK
+  /// (WorkspaceForRun), for every server that one lip run starts.
   /// </summary>
-  public Task<int> Run(
-      Stream input,
-      bool inputIsConsole,
-      bool acceptRosettaLicense = false) => throw null!;
-
-  /// <summary>
-  /// Runs the server as Run does, started by starter and asked to stop through listen: for the
-  /// interface (prot/lip-tui.1.scd, "Server"), which reads the output of the server itself.
-  /// </summary>
-  public Task<int> Run(
-      Stream input,
-      StopListener listen,
-      IProgramStarter starter,
-      ServerRunOptions? options = null) => throw null!;
+  public Task<WorkspaceForRun> OpenForRun() => throw null!;
 
   /// <summary>
   /// lip uninstall (prot/lip-uninstall.1.scd). session: the session of the command, if it
@@ -324,4 +323,29 @@ public sealed class LipClient {
 /// A session is for commands that come one after another: let go of the session with the flow.
 /// </summary>
 public sealed class OperationSession {
+}
+
+/// <summary>
+/// What lip run (prot/lip-run.1.scd) reads of the workspace and asks of the system through the
+/// SDK, with the services of one command: lip runs the server itself.
+/// </summary>
+public sealed class WorkspaceForRun {
+  // No public constructor.
+  internal WorkspaceForRun() => throw null!;
+
+  /// <summary>
+  /// Steps 2 and 3 of lip run: takes the workspace lock, recovers an interrupted operation,
+  /// releases the lock, and returns the workspace as the server is run for.
+  /// </summary>
+  public Task<RunWorkspace> Read() => throw null!;
+
+  /// <summary>
+  /// Prepares the system to run the programs of the workspace as Read returned it
+  /// (prot/lip-workspace.7.scd, "System dependencies"), through the system preparer of the host;
+  /// nothing without one. acceptRosettaLicense: --accept-rosetta-license.
+  /// </summary>
+  public Task PrepareSystem(
+      RunWorkspace workspace,
+      bool acceptRosettaLicense,
+      CancellationToken cancellationToken) => throw null!;
 }

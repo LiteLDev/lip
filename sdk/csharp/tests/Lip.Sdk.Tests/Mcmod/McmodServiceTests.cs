@@ -973,10 +973,10 @@ public class McmodServiceTests {
         .Setup(p => p.Prepare(
             It.IsAny<string>(), It.IsAny<string>(), It.IsAny<bool>(),
             It.IsAny<CancellationToken>()))
-        .ThrowsAsync(new SystemDependencyException("no Wine"));
+        .ThrowsAsync(new InvalidOperationException("no Wine"));
 
     // Act
-    await Assert.ThrowsAsync<SystemDependencyException>(
+    await Assert.ThrowsAsync<InvalidOperationException>(
         () => _ws.Service.Install([Lib], _options));
 
     // Assert

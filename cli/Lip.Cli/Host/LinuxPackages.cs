@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
+using Lip.Sdk.Infrastructure;
 
-namespace Lip.Sdk.Infrastructure;
+namespace Lip.Cli.Host;
 
 /// A package of Linux distributions, by the name it has with each package manager.
 public sealed record LinuxPackage(string Apt, string Dnf, string Zypper, string Pacman);

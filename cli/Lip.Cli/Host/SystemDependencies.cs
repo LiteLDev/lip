@@ -5,10 +5,12 @@ using System.IO.Abstractions;
 using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using Lip.Sdk.Host;
+using Lip.Sdk.Infrastructure;
 using Microsoft.Win32;
 using SharpCompress.Compressors.Xz;
 
-namespace Lip.Sdk.Infrastructure;
+namespace Lip.Cli.Host;
 
 /// The operating system lip runs on.
 public enum HostOs {
@@ -183,20 +185,6 @@ public interface ISystemProbe {
   /// output; its standard error goes to the trace, and its last lines to Error. Throws when it
   /// cannot be started.
   Task<ProgramResult> Run(ProgramStartInfo start, CancellationToken cancellationToken);
-}
-
-/// Prepares the system to run the programs of a workspace (prot/lip-workspace.7.scd, "System
-/// dependencies").
-public interface ISystemPreparer {
-  /// Prepares the system for the workspace whose root is workspaceRoot and whose environment has
-  /// the platform; does nothing for a platform that is not a Windows platform.
-  /// acceptRosettaLicense: the user accepts the license of Rosetta 2 (--accept-rosetta-license),
-  /// so that it is installed without asking. Throws when a system dependency cannot be installed.
-  Task Prepare(
-      string platform,
-      string workspaceRoot,
-      bool acceptRosettaLicense,
-      CancellationToken cancellationToken);
 }
 
 /// The system lip runs on.

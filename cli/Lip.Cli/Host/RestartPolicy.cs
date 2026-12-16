@@ -1,4 +1,4 @@
-namespace Lip.Sdk.Infrastructure;
+namespace Lip.Cli.Host;
 
 /// How lip run restarts a server that failed (prot/lip-run.1.scd, "Restarting"): after Delay, at
 /// most Limit times within Window, by the clock of Time.

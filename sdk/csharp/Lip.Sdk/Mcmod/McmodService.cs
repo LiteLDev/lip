@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.IO.Abstractions;
+using Lip.Sdk.Host;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod.Compat;
 using Lip.Sdk.Mcmod.Install;
@@ -45,6 +46,10 @@ public sealed record OperationResult(
   public static OperationResult Changed { get; } = new(true);
 }
 
+/// A workspace as lip run reads it (McmodService.ReadForRun): its absolute root, its state file,
+/// null when it has none, and its environment.
+public sealed record RunWorkspace(string Root, LockFile? Lock, LipEnvironment Environment);
+
 /// The workspace operations: install, uninstall, update and list (prot/lip-workspace.7.scd,
 /// prot/lip.1.scd).
 ///
@@ -74,8 +79,8 @@ public sealed record OperationResult(
 /// so from the start, so that the dependency packages give way to the newest versions of the
 /// requested packages. Packages that no explicitly installed package needs any more are removed.
 ///
-/// Before an operation that runs hook commands starts to change the workspace, and before lip run
-/// starts the server, systemPreparer prepares the system for the platform
+/// Before an operation that runs hook commands starts to change the workspace, systemPreparer
+/// prepares the system for the platform
 /// (prot/lip-workspace.7.scd, "System dependencies"); without it, nothing is prepared.
 /// downloadServerBuilds downloads the builds list of the server (prot/lip-package.7.scd, "The
 /// server"); without it, from its URL. resolverCache is what the resolvers of the service share
@@ -525,148 +530,19 @@ public partial class McmodService(
     }
   }
 
-  /// lip run (prot/lip-run.1.scd): takes the server lock and holds it until it returns; takes the
-  /// workspace lock, recovers an interrupted operation, releases the lock, then runs the server
-  /// that the game and the loader choose, for the environment of prot/lip.1.scd, "Environment";
-  /// restarts it as "Restarting" says, reading restart of the workspace configuration when it
-  /// exits; and returns the exit code of the server that ran last. The server reads the bytes
-  /// read from input, and the line "stop" when lip is first asked to stop (listen);
-  /// inputIsConsole when input is an interactive Windows console. Throws when a step before a
-  /// server starts fails.
-  public async Task<int> Run(
-      Stream input,
-      bool inputIsConsole,
-      StopListener listen,
-      IProgramStarter starter,
-      ServerRunOptions? options = null) {
-    options ??= new ServerRunOptions();
+  /// Steps 2 and 3 of lip run (prot/lip-run.1.scd): takes the workspace lock, recovers an
+  /// interrupted operation, releases the lock, and returns the workspace root, its state file as
+  /// the recovered operation leaves it, and its environment (prot/lip.1.scd, "Environment"). lip
+  /// runs the server itself, a program of the host.
+  public async Task<RunWorkspace> ReadForRun() {
     string root = _fs.Path.GetFullPath(_workspaceRoot());
-    _lockStore.CreateLipDirectory(root);
-    using ServerLock serverLock =
-        ServerLock.Acquire(_fs, _lockStore.GetServerLockPath(root), root);
-    RestartPolicy policy = options.Restart;
-    using ServerSession session = new(
-        starter, input, inputIsConsole, listen, _ui.PrintWarning, policy.Time);
-    // When the server was restarted within the window.
-    List<DateTimeOffset> restarts = [];
-    while (true) {
-      int exitCode = await RunServer(root, session, options);
-      if (exitCode == 0 || session.StopRequested) {
-        return exitCode;
-      }
-
-      string restart;
-      try {
-        restart = await new Services.ConfigService(_fs, _ui, () => root).GetRestart();
-      }
-      catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
-        // lip run exits with the exit code of the server all the same.
-        RunTrace.Write("run", $"Cannot read the workspace configuration: {ex.Message}");
-        restart = Services.ConfigService.RestartNever;
-      }
-
-      RunTrace.Write("run", $"restart is {restart}");
-      if (restart != Services.ConfigService.RestartOnFailure) {
-        return exitCode;
-      }
-
-      DateTimeOffset now = policy.Time.GetUtcNow();
-      restarts.RemoveAll(at => now - at >= policy.Window);
-      string code = exitCode.ToString(CultureInfo.InvariantCulture);
-      string limit = policy.Limit.ToString(CultureInfo.InvariantCulture) + " times within "
-          + policy.Window.TotalMinutes.ToString("0.##", CultureInfo.InvariantCulture)
-          + " minutes";
-      if (restarts.Count >= policy.Limit) {
-        await _ui.PrintWarning(
-            $"The server exited with code {code}. lip restarted it {limit}, so it does not"
-            + " restart it again. Look at what the server wrote above for why it fails.");
-        return exitCode;
-      }
-
-      restarts.Add(now);
-      await _ui.PrintWarning(
-          $"The server exited with code {code}, and restart is on-failure: lip restarts it in"
-          + $" {policy.Delay.TotalSeconds.ToString("0.##", CultureInfo.InvariantCulture)}"
-          + $" seconds (restart {restarts.Count.ToString(CultureInfo.InvariantCulture)}, at most"
-          + $" {limit}).");
-      options.Restarting?.Invoke(exitCode);
-      await Task.WhenAny(Task.Delay(policy.Delay, policy.Time), session.Stopped);
-      if (session.StopRequested) {
-        RunTrace.Write("run", "Asked to stop while waiting to restart the server");
-        return exitCode;
-      }
-    }
-  }
-
-  /// Steps 2 to 7 of lip run (prot/lip-run.1.scd): runs the server once in session.
-  private async Task<int> RunServer(
-      string root, ServerSession session, ServerRunOptions options) {
     LockFile? lockFile;
     using (await BeginOperation(new OperationOptions())) {
       // Read once a recovered operation is complete, as that operation leaves it.
       lockFile = await _lockStore.Load(root);
     }
 
-    LipEnvironment environment = DetermineEnvironment(lockFile);
-    // The server is chosen by the game and the loader (prot/lip-run.1.scd).
-    if (GameSetup.Game(lockFile) is not { } game) {
-      throw new InvalidOperationException(
-          "There is no server to run: this workspace has no game. Set it up first, e.g. with"
-          + " 'lip setup' for the newest game, or 'lip setup --loader levilamina' for the newest"
-          + " game with LeviLamina (see 'lip setup --help').");
-    }
-
-    GameBuild build = GameSetup.BuildOf(game);
-    LockedPackage? loaderPackage = GameSetup.Loader(lockFile);
-    bool loader = loaderPackage is not null;
-    string fileName = WorkspaceProgram.ServerFile(loader, build);
-    string server = _fs.Path.Join(root, fileName);
-    bool linuxServer = fileName == WorkspaceProgram.LinuxServerFileName;
-    if (linuxServer && !WorkspaceProgram.RunsLinuxServer) {
-      throw new InvalidOperationException(
-          $"The game of this workspace is the Linux server {PackageDisplay.Name(game)}"
-          + $" {game.Version}, which lip runs only on Linux on x64. Run it there, or set up the"
-          + " Windows server with 'lip setup --game <version> --build windows'.");
-    }
-
-    if (!_fs.File.Exists(server)) {
-      // A setup with the versions that the workspace has installs nothing (prot/
-      // lip-setup.md, "Setting up"), and uninstalling the game keeps it while the loader needs
-      // it, so lip cannot bring the file back here: the message says what does.
-      string setup = $"lip setup --game {game.Version}"
-          + (build == GameBuild.Linux ? " --build linux" : "")
-          + (loaderPackage is null ? "" : $" --loader levilamina@{loaderPackage.Version}");
-      throw new FileNotFoundException(
-          $"There is no server to run: '{server}' is not a file, though the workspace has the"
-          + $" game {PackageDisplay.Name(game)} {game.Version}"
-          + (loader ? " with a loader" : "") + ". It may have been deleted or moved by hand."
-          + " lip does not install a package again that is installed in the same version, so"
-          + " setting up the same versions here does not bring the file back. Restore it from"
-          + $" a backup, or run '{setup}' in an empty folder and copy the file from there.",
-          server);
-    }
-
-    if (!linuxServer && _systemPreparer is not null) {
-      await _systemPreparer.Prepare(
-          environment.Platform, root, options.AcceptRosettaLicense, CancellationToken.None);
-    }
-
-    ProgramHost host = ProgramHost.Current(environment.Platform, root);
-    bool throughWine = !linuxServer && WorkspaceProgram.RunsThroughWine(host);
-    string program = throughWine ? host.Wine ?? "Wine" : server;
-    try {
-      ProgramStartInfo start = linuxServer
-          ? WorkspaceProgram.LinuxServer(host)
-          : WorkspaceProgram.Server(host, fileName);
-      return await session.RunServer(start, options.Started);
-    }
-    catch (Exception ex) when (ex is System.ComponentModel.Win32Exception
-        or InvalidOperationException) {
-      throw new InvalidOperationException(
-          $"Could not start the server: lip could not run {program} in '{root}' for the"
-          + $" platform {environment.Platform}: {ex.Message}",
-          ex);
-    }
+    return new RunWorkspace(root, lockFile, DetermineEnvironment(lockFile));
   }
 
   /// Prepares the system to run the programs of the workspace (prot/lip-workspace.7.scd, "System
@@ -682,6 +558,17 @@ public partial class McmodService(
     LipEnvironment environment = DetermineEnvironment(await _lockStore.Load(root));
     await _systemPreparer.Prepare(
         environment.Platform, root, acceptRosettaLicense, cancellationToken);
+  }
+
+  /// Prepares the system to run the programs of a workspace as ReadForRun read it, for the
+  /// platform of its environment (prot/lip-run.1.scd), without reading its state file again.
+  public async Task PrepareSystem(
+      RunWorkspace workspace, bool acceptRosettaLicense, CancellationToken cancellationToken) {
+    if (_systemPreparer is not null) {
+      await _systemPreparer.Prepare(
+          workspace.Environment.Platform, workspace.Root, acceptRosettaLicense,
+          cancellationToken);
+    }
   }
 
   /// The versions of a package id, as Resolve reads them (prot/lip-package.7.scd,

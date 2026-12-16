@@ -23,7 +23,7 @@ public class McmodInstallerTests {
   private static readonly LipEnvironment _client = new(McmodSide.Client, "win-x64");
 
   private readonly MockFileSystem _fs = new();
-  private readonly Mock<ICommandRunner> _commandRunner = new();
+  private readonly Mock<IHookRunner> _commandRunner = new();
   private readonly Mock<IUserInteraction> _ui = new();
   private readonly Mock<IArchiveProvider> _provider = new();
 
@@ -43,7 +43,7 @@ public class McmodInstallerTests {
                 : Task.FromException<ISource>(
                     new ArchiveUnavailableException($"none of {string.Join(", ", urls)}")));
     _installer = new SoloInstaller(
-        _fs, new McmodInstaller(_fs, _commandRunner.Object, _ui.Object));
+        _fs, new McmodInstaller(_fs, new HookRunner(_commandRunner.Object), _ui.Object));
   }
 
   private static readonly Dictionary<string, string> _legacyMoneyFiles = new() {
@@ -1223,7 +1223,7 @@ public class McmodInstallerTests {
         .Returns(Task.CompletedTask);
     Candidate b = Candidate($$""" "purge": [ "{{pattern}}" ] """, id: "example.com/b");
     LockFile lockFile = Lock(Locked(b, []));
-    McmodInstaller installer = new(_fs, _commandRunner.Object, _ui.Object);
+    McmodInstaller installer = new(_fs, new HookRunner(_commandRunner.Object), _ui.Object);
     WorkspaceView view = new(_fs);
     PackagePlan install = await installer.PlanInstall(a, Context(lockFile: lockFile), view);
     PackagePlan uninstall =

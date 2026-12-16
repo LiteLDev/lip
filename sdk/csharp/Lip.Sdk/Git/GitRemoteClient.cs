@@ -795,9 +795,9 @@ public class GitRemoteClient(Url? githubProxy, GitObjectCache? objects = null) :
   // A <N>.tmp file in the cache directory (prot/lip-userspace.7.scd, "Cache"), since lip keeps
   // nothing in the system temp directory.
   private static FileStream CreateTempFile() {
-    Directory.CreateDirectory(LipDirectories.Cache);
+    Directory.CreateDirectory(Host.HostEnvironment.Current.CacheDirectory);
     return new FileStream(
-        Path.Join(LipDirectories.Cache, $"{Guid.NewGuid():N}.tmp"),
+        Path.Join(Host.HostEnvironment.Current.CacheDirectory, $"{Guid.NewGuid():N}.tmp"),
         FileMode.CreateNew,
         FileAccess.ReadWrite,
         FileShare.None,

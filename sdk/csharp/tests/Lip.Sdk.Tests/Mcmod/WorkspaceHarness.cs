@@ -8,6 +8,7 @@ using System.Text.Json.Nodes;
 using Flurl;
 using Lip.Sdk.Catalog;
 using Lip.Sdk.Git;
+using Lip.Sdk.Host;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Json;
 using Lip.Sdk.Mcmod;
@@ -32,7 +33,7 @@ internal sealed class WorkspaceHarness {
     // the lock store use Fs directly.
     Faults = new FaultyFileSystem(Fs);
     Git = new FakeGitRemote();
-    CommandRunner = new Mock<ICommandRunner>();
+    CommandRunner = new Mock<IHookRunner>();
     Ui = new Mock<IUserInteraction>();
     Ui.Setup(u => u.PrintInfo(It.IsAny<string>()))
         .Callback((string message) => Infos.Add(message))
@@ -134,7 +135,7 @@ internal sealed class WorkspaceHarness {
         LockStore,
         ArchiveProvider,
         new ArchiveReader(),
-        new McmodInstaller(Faults, CommandRunner.Object, Ui.Object),
+        new McmodInstaller(Faults, new HookRunner(CommandRunner.Object), Ui.Object),
         workspaceRoot: () => Root,
         systemPreparer: SystemPreparer.Object,
         downloadServerBuilds: DownloadServerBuilds,
@@ -197,7 +198,7 @@ internal sealed class WorkspaceHarness {
 
   public FakeGitRemote Git { get; }
 
-  public Mock<ICommandRunner> CommandRunner { get; }
+  public Mock<IHookRunner> CommandRunner { get; }
 
   public Mock<IUserInteraction> Ui { get; }
 

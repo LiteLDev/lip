@@ -1,11 +1,13 @@
 using System.IO.Abstractions;
 using System.IO.Abstractions.TestingHelpers;
+using Lip.Cli.Host;
 using Lip.Cli.Infrastructure;
 using Lip.Cli.Servers;
 using Lip.Cli.Tui;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Workspaces;
 using Lip.Sdk.Catalog;
+using Lip.Sdk.Host;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod;
 using Lip.Sdk.Mcmod.Install;
@@ -130,7 +132,7 @@ public sealed class TuiHarness : IDisposable {
     Workspaces = new WorkspaceList(Fs, WorkspaceListPath);
     Func<IUserInteraction, Func<Stream>, string, LipClient> create = options.CreateClient
         ?? ((interaction, hookOutput, workspace) =>
-            LipClient.Create(Fs, interaction, hookOutput, workspace));
+            LipClients.Create(Fs, interaction, hookOutput, workspace));
     App = new App(new AppOptions {
       Terminal = Terminal,
       CreateClient = (interaction, hookOutput, workspace) => {

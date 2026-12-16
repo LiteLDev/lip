@@ -1,6 +1,7 @@
+using Lip.Cli.Host;
 using Lip.Sdk.Infrastructure;
 
-namespace Lip.Sdk.Tests.Infrastructure;
+namespace Lip.Cli.Tests.Host;
 
 public class LipDirectoriesTests {
   /// prot/lip-userspace.7.scd, "Directories": %APPDATA%\lip on Windows, $XDG_CONFIG_HOME/lip

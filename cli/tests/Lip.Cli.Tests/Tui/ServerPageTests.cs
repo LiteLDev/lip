@@ -1,9 +1,11 @@
 using System.IO.Abstractions.TestingHelpers;
 using System.Text.RegularExpressions;
+using Lip.Cli.Host;
 using Lip.Cli.Servers;
 using Lip.Cli.Tui;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Pages.Server;
+using Lip.Sdk.Host;
 
 namespace Lip.Cli.Tests.Tui;
 
@@ -474,7 +476,7 @@ public sealed class ServerPageTests {
   }
 
   /// A system preparer that waits until it is released, or fails.
-  private sealed class HeldPreparer : Lip.Sdk.Infrastructure.ISystemPreparer {
+  private sealed class HeldPreparer : Lip.Sdk.Host.ISystemPreparer {
     public TaskCompletionSource Release { get; } =
         new(TaskCreationOptions.RunContinuationsAsynchronously);
 

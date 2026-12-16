@@ -1,6 +1,9 @@
 using System.Collections;
+using Lip.Sdk.Host;
+using Lip.Sdk.Infrastructure;
+using Lip.Sdk.Mcmod.Install;
 
-namespace Lip.Sdk.Infrastructure;
+namespace Lip.Cli.Host;
 
 /// The invocation of lip that a command is carried out for: its working directory, environment
 /// variables, standard streams and process ID, and what asks its operations to stop, to detach
@@ -19,7 +22,6 @@ public sealed class Invocation {
   private readonly CancellationTokenSource _cancellation = new();
   private readonly string? _workingDirectory;
   private readonly IReadOnlyDictionary<string, string>? _environment;
-  private int _openTransactions;
   private bool _abandoned;
 
   /// A client's invocation (prot/lip-daemon.1.scd): workingDirectory is absolute, and environment
@@ -27,14 +29,16 @@ public sealed class Invocation {
   public Invocation(string workingDirectory, IReadOnlyDictionary<string, string> environment) {
     _workingDirectory = workingDirectory;
     _environment = environment;
+    Environment = new LipEnvironment(this);
   }
 
   private Invocation() {
+    Environment = new LipEnvironment(this);
   }
 
   /// The invocation of this process.
   public static Invocation Process { get; } = new() {
-    ProcessId = Environment.ProcessId,
+    ProcessId = System.Environment.ProcessId,
     IsInputRedirected = Console.IsInputRedirected,
     IsOutputRedirected = Console.IsOutputRedirected,
     IsErrorRedirected = Console.IsErrorRedirected,
@@ -43,17 +47,26 @@ public sealed class Invocation {
     OpenStandardOutput = Console.OpenStandardOutput,
     OpenStandardError = Console.OpenStandardError,
     InheritsStandardStreams = true,
+    Trace = RunTrace.Process,
   };
 
   /// The invocation that the running command is carried out for.
   public static Invocation Current => s_current.Value ?? Process;
 
-  /// Makes invocation the current one for the rest of the calling asynchronous flow.
-  public static void Use(Invocation invocation) => s_current.Value = invocation;
+  /// Makes invocation the current one for the rest of the calling asynchronous flow, with its
+  /// environment and its trace those that the SDK reads (HostEnvironment, RunTrace).
+  public static void Use(Invocation invocation) {
+    s_current.Value = invocation;
+    HostEnvironment.Use(invocation.Environment);
+    RunTrace.Use(invocation.Trace);
+  }
+
+  /// What the SDK reads of the system for this invocation.
+  public LipEnvironment Environment { get; }
 
   /// The absolute working directory, the workspace of the command (prot/lip.1.scd, "Working
   /// directory").
-  public string WorkingDirectory => _workingDirectory ?? Environment.CurrentDirectory;
+  public string WorkingDirectory => _workingDirectory ?? System.Environment.CurrentDirectory;
 
   /// The environment variables, or null when they are those of this process.
   public IReadOnlyDictionary<string, string>? EnvironmentVariables => _environment;
@@ -91,7 +104,7 @@ public sealed class Invocation {
   public TextWriter? ErrorWriter { private get; init; }
 
   /// What lip did for this invocation (RunTrace).
-  public TraceLog Trace { get; } = new();
+  public TraceLog Trace { get; private init; } = new();
 
   /// Cancelled when the user interrupts a workspace operation that changes the workspace, or when
   /// the command is abandoned (prot/lip-daemon.1.scd).
@@ -100,15 +113,11 @@ public sealed class Invocation {
   public bool IsCancellationRequested => _cancellation.IsCancellationRequested;
 
   /// Whether an operation of this invocation changes a workspace (WorkspaceTransaction).
-  public bool AnyTransactionOpen => Volatile.Read(ref _openTransactions) > 0;
-
-  internal void TransactionOpened() => Interlocked.Increment(ref _openTransactions);
-
-  internal void TransactionClosed() => Interlocked.Decrement(ref _openTransactions);
+  public bool AnyTransactionOpen => WorkspaceTransaction.AnyOpenFor(Environment);
 
   public string? GetEnvironmentVariable(string name) {
     if (_environment is null) {
-      return Environment.GetEnvironmentVariable(name);
+      return System.Environment.GetEnvironmentVariable(name);
     }
 
     if (_environment.TryGetValue(name, out string? value)) {
@@ -144,7 +153,7 @@ public sealed class Invocation {
       return changes;
     }
 
-    foreach (DictionaryEntry entry in Environment.GetEnvironmentVariables()) {
+    foreach (DictionaryEntry entry in System.Environment.GetEnvironmentVariables()) {
       changes[(string)entry.Key] = null;
     }
 

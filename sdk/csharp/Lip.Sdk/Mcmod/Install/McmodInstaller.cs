@@ -7,6 +7,7 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Lip.Sdk.Host;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod.Compat;
 using Lip.Sdk.Mcmod.Lock;
@@ -938,6 +939,10 @@ public partial class McmodInstaller(
   private static List<string> OwnedFiles(List<PlannedWrite> plan) =>
       [.. plan.Where(w => !w.Keep && w.Owned).Select(w => w.Target)];
 
+  // Hook commands get the environment variables of the host, and none of lip's own.
+  private static readonly IReadOnlyDictionary<string, string> _noEnvironment =
+      new Dictionary<string, string>();
+
   private async Task RunScripts(
       string name,
       string stage,
@@ -947,7 +952,17 @@ public partial class McmodInstaller(
     foreach (string command in commands) {
       RunTrace.Write("install", $"{name}: running the {stage} command '{command}'");
       try {
-        await _commandRunner.Run(command, root, platform);
+        int exitCode = await _commandRunner.RunAsync(
+            root, command, platform, _noEnvironment, output: null, CancellationToken.None);
+        if (exitCode != 0) {
+          CommandFailedException failed = new(
+              $"The command exited with code {exitCode}. Its output is shown above and in the"
+              + " trace of the full report.");
+          failed.Data["Command"] = command;
+          failed.Data["Working directory"] = root;
+          failed.Data["Exit code"] = exitCode;
+          throw failed;
+        }
       }
       catch (Exception ex) {
         throw new McmodInstallException(
