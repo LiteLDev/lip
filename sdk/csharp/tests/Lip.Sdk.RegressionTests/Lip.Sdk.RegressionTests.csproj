@@ -5,6 +5,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The host of the SDK in the tests (TestEnvironment, ShellCommandRunner). -->
+    <Compile Include="..\Lip.Sdk.Tests\TestHost.cs" Link="TestHost.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\..\Lip.Sdk\Lip.Sdk.csproj" />
   </ItemGroup>
 

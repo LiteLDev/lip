@@ -21,6 +21,7 @@ import (
 	"testing"
 
 	"github.com/LiteLDev/lip/sdk/go/dirs"
+	"github.com/LiteLDev/lip/sdk/go/internal/hosttest"
 	"github.com/LiteLDev/lip/sdk/go/report"
 )
 
@@ -200,15 +201,12 @@ func TestHTTPCacheCleanDeletesCacheDirectoryOnly(t *testing.T) {
 }
 
 func TestDefaultHTTPCacheRoot(t *testing.T) {
-	// The default cache is the package cache, dirs.CacheDir().
-	if c := DefaultHTTPCache(nil); c.Root != dirs.CacheDir() || c.Root == "" {
-		t.Errorf("DefaultHTTPCache root = %q, want %q", c.Root, dirs.CacheDir())
-	}
+	// The default cache is the package cache, dirs.CacheDir(): the cache
+	// directory of the host.
 	custom := t.TempDir()
-	dirs.SetCacheDirProvider(func() string { return custom })
-	t.Cleanup(func() { dirs.SetCacheDirProvider(nil) })
+	hosttest.Set(t, &hosttest.Env{Cache: custom})
 	if c := DefaultHTTPCache(nil); c.Root != custom {
-		t.Errorf("DefaultHTTPCache root with a provider = %q, want %q", c.Root, custom)
+		t.Errorf("DefaultHTTPCache root = %q, want %q", c.Root, custom)
 	}
 }
 

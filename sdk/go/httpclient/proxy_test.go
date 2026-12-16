@@ -4,6 +4,9 @@ import (
 	"net/http"
 	"net/url"
 	"testing"
+
+	"github.com/LiteLDev/lip/sdk/go/host"
+	"github.com/LiteLDev/lip/sdk/go/internal/hosttest"
 )
 
 func envOf(vars map[string]string) func(string) (string, bool) {
@@ -13,7 +16,7 @@ func envOf(vars map[string]string) func(string) (string, bool) {
 	}
 }
 
-func TestProxyFunc(t *testing.T) {
+func TestEnvProxy(t *testing.T) {
 	const system = "http://system.example:1"
 	cases := []struct {
 		name string
@@ -70,7 +73,7 @@ func TestProxyFunc(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			got, err := proxyFor(dest, envOf(c.env), sys)
+			got, err := EnvProxy(envOf(c.env), sys)(dest)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -85,99 +88,67 @@ func TestProxyFunc(t *testing.T) {
 	}
 }
 
-func TestProxyFuncInjectedEnv(t *testing.T) {
-	f := ProxyFunc(envOf(map[string]string{"https_proxy": "http://s:1"}))
-	req, _ := http.NewRequest(http.MethodGet, "https://a.example/", nil)
-	got, err := f(req)
+func TestEnvProxyWithoutFallbackIsDirect(t *testing.T) {
+	dest, _ := url.Parse("https://a.example/")
+	got, err := EnvProxy(envOf(nil), nil)(dest)
+	if err != nil || got != nil {
+		t.Fatalf("EnvProxy = %v, %v; want direct", got, err)
+	}
+}
+
+func TestEnvProxyReadsHostEnvironment(t *testing.T) {
+	hosttest.Set(t, &hosttest.Env{Vars: map[string]string{"https_proxy": "http://s:1"}})
+	dest, _ := url.Parse("https://a.example/")
+	got, err := EnvProxy(nil, nil)(dest)
 	if err != nil || got == nil || got.String() != "http://s:1" {
-		t.Fatalf("ProxyFunc = %v, %v", got, err)
+		t.Fatalf("EnvProxy = %v, %v", got, err)
 	}
 }
 
-func TestTransportUsesProxy(t *testing.T) {
-	if tr, ok := Transport.(*http.Transport); !ok || tr.Proxy == nil {
-		t.Fatal("Transport has no proxy function")
+func TestProxyIsTheEnvironments(t *testing.T) {
+	for _, v := range []string{"http_proxy", "HTTP_PROXY", "https_proxy", "HTTPS_PROXY", "all_proxy", "ALL_PROXY"} {
+		t.Setenv(v, "")
 	}
-	if Default.Transport != Transport {
-		t.Fatal("Default does not use Transport")
+	req, _ := http.NewRequest(http.MethodGet, "https://a.example/", nil)
+	if got, err := Proxy(req); err != nil || got != nil {
+		t.Fatalf("Proxy without an Environment nor variables = %v, %v; want direct", got, err)
 	}
-}
-
-func TestParseWinINet(t *testing.T) {
-	https, _ := url.Parse("https://a.example/")
-	http_, _ := url.Parse("http://a.example/")
-	local, _ := url.Parse("http://intranet/")
-	corp, _ := url.Parse("https://x.corp.example/")
-	cases := []struct {
-		name             string
-		enable           uint32
-		server, override string
-		dest             *url.URL
-		want             string
-	}{
-		{"disabled", 0, "p:8080", "", https, ""},
-		{"one for all", 1, "p:8080", "", https, "http://p:8080"},
-		{"one for all, http", 1, "p:8080", "", http_, "http://p:8080"},
-		{"per protocol https", 1, "http=h:1;https=s:2", "", https, "http://s:2"},
-		{"per protocol http", 1, "http=h:1;https=s:2", "", http_, "http://h:1"},
-		{"socks ignored", 1, "socks=k:1080", "", https, ""},
-		{"<local>", 1, "p:8080", "<local>", local, ""},
-		{"override pattern", 1, "p:8080", "*.corp.example;<local>", corp, ""},
-		{"override other host", 1, "p:8080", "*.corp.example", https, "http://p:8080"},
+	// The default Environment follows the variables of the process.
+	t.Setenv("HTTPS_PROXY", "http://env:1")
+	if got, err := Proxy(req); err != nil || got == nil || got.String() != "http://env:1" {
+		t.Fatalf("Proxy with HTTPS_PROXY = %v, %v", got, err)
 	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			got := parseWinINet(c.enable, c.server, c.override).proxy(c.dest)
-			gotS := ""
-			if got != nil {
-				gotS = got.String()
-			}
-			if gotS != c.want {
-				t.Fatalf("got %q, want %q", gotS, c.want)
-			}
-		})
+	hosttest.Set(t, &hosttest.Env{Proxy: func(*url.URL) (*url.URL, error) { return url.Parse("http://p:1") }})
+	if got, err := Proxy(req); err != nil || got == nil || got.String() != "http://p:1" {
+		t.Fatalf("Proxy = %v, %v", got, err)
 	}
 }
 
-func TestParseScutil(t *testing.T) {
-	const out = `<dictionary> {
-  ExceptionsList : <array> {
-    0 : *.local
-    1 : 169.254/16
-  }
-  ExcludeSimpleHostnames : 1
-  FTPPassive : 1
-  HTTPEnable : 1
-  HTTPPort : 8080
-  HTTPProxy : 127.0.0.1
-  HTTPSEnable : 0
-  HTTPSPort : 8443
-  HTTPSProxy : 127.0.0.2
-  SOCKSEnable : 1
-  SOCKSPort : 1080
-  SOCKSProxy : 127.0.0.3
+type recordingTransport struct{ ua string }
+
+func (r *recordingTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	r.ua = req.Header.Get("User-Agent")
+	return &http.Response{StatusCode: 204, Body: http.NoBody, Request: req}, nil
 }
-`
-	s := parseScutil(out)
-	cases := []struct{ dest, want string }{
-		{"http://a.example/", "http://127.0.0.1:8080"},
-		{"https://a.example/", "socks5://127.0.0.3:1080"},
-		{"https://printer.local/", ""},
-		{"http://169.254.1.2/", ""},
-		{"http://intranet/", ""},
+
+func TestTransportIsTheEnvironments(t *testing.T) {
+	rt := &recordingTransport{}
+	hosttest.Set(t, &hosttest.Env{RoundTripper: rt, Agent: "LeviLauncher/1"})
+	req, _ := http.NewRequest(http.MethodGet, "https://a.example/", nil)
+	resp, err := Default.Do(req)
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, c := range cases {
-		dest, _ := url.Parse(c.dest)
-		got := s.proxy(dest)
-		gotS := ""
-		if got != nil {
-			gotS = got.String()
-		}
-		if gotS != c.want {
-			t.Errorf("proxy of %s = %q, want %q", c.dest, gotS, c.want)
-		}
+	resp.Body.Close()
+	if resp.StatusCode != 204 || rt.ua != "LeviLauncher/1" {
+		t.Fatalf("status %d, User-Agent %q", resp.StatusCode, rt.ua)
 	}
-	if parseScutil("<dictionary> {\n  HTTPEnable : 0\n}\n") != nil {
-		t.Error("no enabled proxy should be no settings")
+	hosttest.Set(t, &hosttest.Env{RoundTripper: rt})
+	if resp, err = Default.Do(req); err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if rt.ua != host.DefaultUserAgent {
+		t.Fatalf("User-Agent without one of the Environment %q", rt.ua)
 	}
 }

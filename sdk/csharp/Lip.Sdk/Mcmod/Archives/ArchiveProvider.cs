@@ -456,7 +456,7 @@ public class ArchiveProvider(
     }
     catch (Exception ex) when (IsUnavailable(ex)) {
       throw new ArchiveUnavailableException(
-          $"Could not store the download of {url} in the lip cache ({LipDirectories.Cache}).", ex);
+          $"Could not store the download of {url} in the lip cache ({Host.HostEnvironment.Current.CacheDirectory}).", ex);
     }
   }
 

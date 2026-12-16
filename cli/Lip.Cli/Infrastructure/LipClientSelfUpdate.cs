@@ -1,4 +1,5 @@
 using Flurl;
+using Lip.Cli.Host;
 using Lip.Sdk.Git;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.PublicApi;

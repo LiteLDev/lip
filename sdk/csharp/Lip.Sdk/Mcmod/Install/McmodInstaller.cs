@@ -7,6 +7,7 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Lip.Sdk.Host;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod.Compat;
 using Lip.Sdk.Mcmod.Lock;
@@ -152,8 +153,7 @@ public partial class McmodInstaller(
     // pre_install, the writes, post_install.
     List<PlannedStep> steps = [];
     if (entry.Hooks.PreInstall.Count > 0) {
-      steps.Add(new ScriptStep(
-          "pre_install", entry.Hooks.PreInstall, context.Environment.Platform));
+      steps.Add(new ScriptStep("pre_install", entry.Hooks.PreInstall));
     }
 
     // lip itself makes bedrock_server of the Linux server executable (prot/lip-package.7.scd,
@@ -164,8 +164,7 @@ public partial class McmodInstaller(
         w.Target, w.FullPath, w.Source, w.SourceKey, entry.PreserveFiles, w.Keep,
         linuxServer && paths.AreEqual(w.Target, BedrockServer.LinuxExecutable), w.Owned)));
     if (entry.Hooks.PostInstall.Count > 0) {
-      steps.Add(new ScriptStep(
-          "post_install", entry.Hooks.PostInstall, context.Environment.Platform));
+      steps.Add(new ScriptStep("post_install", entry.Hooks.PostInstall));
     }
 
     return new PackagePlan(name, root, OwnedFiles(plan), steps, paths) {
@@ -264,8 +263,7 @@ public partial class McmodInstaller(
 
     List<PlannedStep> steps = [];
     if (entry.Hooks.PreUninstall.Count > 0) {
-      steps.Add(new ScriptStep(
-          "pre_uninstall", entry.Hooks.PreUninstall, context.Environment.Platform));
+      steps.Add(new ScriptStep("pre_uninstall", entry.Hooks.PreUninstall));
     }
 
     foreach ((string file, FileOverride overrode) in restores) {
@@ -309,8 +307,7 @@ public partial class McmodInstaller(
     steps.Add(new DeleteMatchesStep(ownedToDelete, entry.RemoveFiles));
 
     if (entry.Hooks.PostUninstall.Count > 0) {
-      steps.Add(new ScriptStep(
-          "post_uninstall", entry.Hooks.PostUninstall, context.Environment.Platform));
+      steps.Add(new ScriptStep("post_uninstall", entry.Hooks.PostUninstall));
     }
 
     RunTrace.Write("install", $"{package.Identity}: {files.Count} files and"
@@ -351,8 +348,7 @@ public partial class McmodInstaller(
             transaction.Begin();
           }
 
-          await RunScripts(
-              plan.Name, script.Stage, script.Commands, plan.Root, script.Platform);
+          await RunScripts(plan.Name, script.Stage, script.Commands, plan.Root);
           break;
         case WriteStep write: {
             // The write rules see the target by its long names as the workspace is now: a
@@ -938,18 +934,33 @@ public partial class McmodInstaller(
   private static List<string> OwnedFiles(List<PlannedWrite> plan) =>
       [.. plan.Where(w => !w.Keep && w.Owned).Select(w => w.Target)];
 
+  // Hook commands get the environment variables of the host, and none of lip's own.
+  private static readonly IReadOnlyDictionary<string, string> _noEnvironment =
+      new Dictionary<string, string>();
+
   private async Task RunScripts(
       string name,
       string stage,
       IReadOnlyList<string> commands,
-      string root,
-      string platform) {
+      string root) {
     foreach (string command in commands) {
       RunTrace.Write("install", $"{name}: running the {stage} command '{command}'");
       try {
-        await _commandRunner.Run(command, root, platform);
+        int exitCode = await _commandRunner.RunAsync(
+            root, command, _noEnvironment, output: null, CancellationToken.None);
+        if (exitCode != 0) {
+          CommandFailedException failed = new(
+              $"The command exited with code {exitCode}. Its output is shown above and in the"
+              + " trace of the full report.");
+          failed.Data["Command"] = command;
+          failed.Data["Working directory"] = root;
+          failed.Data["Exit code"] = exitCode;
+          throw failed;
+        }
       }
-      catch (Exception ex) {
+      catch (CommandFailedException ex) {
+        // What else the command runner throws is the host's failure, not the command's, and is
+        // thrown as it is (Host.ICommandRunner).
         throw new McmodInstallException(
             $"In the {stage} hook of {name}, the command '{command}' failed. lip undoes the file"
             + " changes of this operation, but not what hook commands changed.",
