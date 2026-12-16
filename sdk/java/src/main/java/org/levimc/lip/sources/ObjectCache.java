@@ -54,7 +54,7 @@ public final class ObjectCache {
 
     synchronized void putTree(String repo, String commitish, List<GitRemoteClient.TreeEntry> tree) {
         long size = 64;
-        for (GitRemoteClient.TreeEntry e : tree) size += 2L * e.path.length() + 96;
+        for (GitRemoteClient.TreeEntry e : tree) size += 2L * e.path().length() + 96;
         put(key(repo, "tree", commitish), Collections.unmodifiableList(tree), size);
     }
 
@@ -83,7 +83,7 @@ public final class ObjectCache {
     private static long sizeOf(Object value) {
         if (value instanceof byte[]) return ((byte[]) value).length + 64L;
         long size = 64;
-        for (Object o : (List<?>) value) size += 2L * ((GitRemoteClient.TreeEntry) o).path.length() + 96;
+        for (Object o : (List<?>) value) size += 2L * ((GitRemoteClient.TreeEntry) o).path().length() + 96;
         return size;
     }
 }

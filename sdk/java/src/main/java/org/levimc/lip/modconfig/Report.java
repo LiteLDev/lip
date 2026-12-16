@@ -13,9 +13,18 @@ import java.util.Map;
 public final class Report {
     /** One error of the validation of a value. */
     public static final class Issue {
+        private final String key;
+
         /** The keyword and the place in the schema that gave the error. */
-        public final String key;
-        public final String message;
+        public String key() {
+            return key;
+        }
+
+        private final String message;
+
+        public String message() {
+            return message;
+        }
 
         public Issue(String key, String message) {
             this.key = key;
@@ -23,9 +32,23 @@ public final class Report {
         }
     }
 
-    public final Map<String, String> titles = new HashMap<>();
-    public final Map<String, String> descriptions = new HashMap<>();
-    public final Map<String, List<Issue>> errors = new LinkedHashMap<>();
+    private final Map<String, String> titles = new HashMap<>();
+
+    public Map<String, String> titles() {
+        return titles;
+    }
+
+    private final Map<String, String> descriptions = new HashMap<>();
+
+    public Map<String, String> descriptions() {
+        return descriptions;
+    }
+
+    private final Map<String, List<Issue>> errors = new LinkedHashMap<>();
+
+    public Map<String, List<Issue>> errors() {
+        return errors;
+    }
 
     /** The report of a value that has no schema. */
     public static Report empty() {
@@ -84,4 +107,5 @@ public final class Report {
         }
         return null;
     }
+
 }

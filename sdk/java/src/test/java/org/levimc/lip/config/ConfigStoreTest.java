@@ -43,9 +43,9 @@ public class ConfigStoreTest {
         ConfigStore s = store(dir);
         List<ConfigStore.Setting> list = s.list(Scope.USER);
         assertEquals(Arrays.asList("github_proxy", "language", "run_hooks"), ConfigStore.keys(Scope.USER));
-        assertFalse(list.get(0).hasValue);
-        assertFalse(list.get(1).hasValue);
-        assertEquals("true", list.get(2).value);
+        assertFalse(list.get(0).hasValue());
+        assertFalse(list.get(1).hasValue());
+        assertEquals("true", list.get(2).value());
         assertEquals(ConfigStore.RESTART_NEVER, s.restart());
         assertTrue(s.runHooks());
         assertNull(s.githubProxy());
@@ -91,14 +91,14 @@ public class ConfigStoreTest {
             s.set(Scope.USER, ConfigStore.RESTART, ConfigStore.RESTART_ON_FAILURE);
             fail();
         } catch (ConfigException e) {
-            assertEquals(ConfigException.Kind.KEY, e.kind);
+            assertEquals(ConfigException.Kind.KEY, e.kind());
             assertTrue(e.getMessage(), e.getMessage().contains("restart is a key of the workspace configuration"));
         }
         try {
             s.delete(Scope.WORKSPACE, "nope");
             fail();
         } catch (ConfigException e) {
-            assertEquals(ConfigException.Kind.KEY, e.kind);
+            assertEquals(ConfigException.Kind.KEY, e.kind());
             assertTrue(e.getMessage(), e.getMessage().contains("whose only key is restart"));
         }
         String[][] bad = {{ConfigStore.GITHUB_PROXY, "example.com"}, {ConfigStore.LANGUAGE, "fr"}, {ConfigStore.RUN_HOOKS, "yes"}};
@@ -107,15 +107,15 @@ public class ConfigStoreTest {
                 s.set(Scope.USER, b[0], b[1]);
                 fail(b[0]);
             } catch (ConfigException e) {
-                assertEquals(ConfigException.Kind.VALUE, e.kind);
-                assertEquals(b[0], e.key);
+                assertEquals(ConfigException.Kind.VALUE, e.kind());
+                assertEquals(b[0], e.key());
             }
         }
         try {
             s.get(Scope.USER, "format");
             fail();
         } catch (ConfigException e) {
-            assertEquals(ConfigException.Kind.KEY, e.kind);
+            assertEquals(ConfigException.Kind.KEY, e.kind());
         }
         assertFalse("an invalid change wrote a file", dir.exists());
     }
@@ -131,11 +131,11 @@ public class ConfigStoreTest {
             File path = new File(dir, ConfigStore.FILE_NAME);
             write(path, text);
             List<ConfigStore.Setting> list = s.list(Scope.USER);
-            assertFalse(text, list.get(0).hasValue || list.get(1).hasValue);
-            assertEquals(text, "true", list.get(2).value);
+            assertFalse(text, list.get(0).hasValue() || list.get(1).hasValue());
+            assertEquals(text, "true", list.get(2).value());
             assertEquals(text, 1, ignored.size());
-            assertEquals(ConfigException.Kind.FILE, ignored.get(0).kind);
-            assertEquals(path.getPath(), ignored.get(0).path);
+            assertEquals(ConfigException.Kind.FILE, ignored.get(0).kind());
+            assertEquals(path.getPath(), ignored.get(0).path());
             s.set(Scope.USER, ConfigStore.LANGUAGE, "en");
             assertEquals(text, "format = 4\nlanguage = \"en\"\n", read(path));
         }
@@ -166,7 +166,7 @@ public class ConfigStoreTest {
             new ConfigStore(dir, null).restart();
             fail();
         } catch (ConfigException e) {
-            assertEquals(ConfigException.Kind.IO, e.kind);
+            assertEquals(ConfigException.Kind.IO, e.kind());
         }
     }
 

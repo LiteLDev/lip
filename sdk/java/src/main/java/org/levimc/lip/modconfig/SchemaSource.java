@@ -31,9 +31,18 @@ public final class SchemaSource {
 
     /** The reference a file writes: its schema member or key, or a Taplo-style directive of a TOML file. */
     public static final class Reference {
-        public final String value;
+        private final String value;
+
+        public String value() {
+            return value;
+        }
+
+        private final boolean member;
+
         /** Whether it is the member or the key {@code $schema}, as opposed to a directive. */
-        public final boolean member;
+        public boolean member() {
+            return member;
+        }
 
         Reference(String value, boolean member) {
             this.value = value;

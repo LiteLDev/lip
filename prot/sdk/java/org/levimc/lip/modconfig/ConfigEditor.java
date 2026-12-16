@@ -22,15 +22,15 @@ public final class ConfigEditor {
     public static final class Outcome {
         private Outcome() { throw new UnsupportedOperationException(); }
 
-        public final boolean taken;
+        public boolean taken() { throw new UnsupportedOperationException(); }
 
-        /** Why not, in English, from the schema; null when taken, or when {@link #problem} says why. */
-        public final String reason;
+        /** Why not, in English, from the schema; null when taken, or when {@link #problem()} says why. */
+        public String reason() { throw new UnsupportedOperationException(); }
 
-        public final Problem problem;
+        public Problem problem() { throw new UnsupportedOperationException(); }
 
         /** The name of a member that exists, for {@link Problem#EXISTS}. */
-        public final String name;
+        public String name() { throw new UnsupportedOperationException(); }
     }
 
     public enum Problem {

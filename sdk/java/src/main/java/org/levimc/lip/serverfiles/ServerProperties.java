@@ -87,7 +87,7 @@ public final class ServerProperties {
 
     /** The first property of {@code key}; null when there is none. */
     public ServerProperty find(String key) {
-        for (ServerProperty p : properties) if (p.key.equals(key)) return p;
+        for (ServerProperty p : properties) if (p.key().equals(key)) return p;
         return null;
     }
 
@@ -103,14 +103,14 @@ public final class ServerProperties {
 
     /** Sets the value of a property of this file; throws IllegalArgumentException when it is not of its type. */
     public void set(ServerProperty property, String value) {
-        String error = property.type.check(value);
+        String error = property.type().check(value);
         if (error != null) throw new IllegalArgumentException(error);
         property.value = value;
     }
 
     /** Gives a property back the value read, whatever its type. */
     public static void reset(ServerProperty property) {
-        property.value = property.original;
+        property.value = property.original();
     }
 
     /** The file with the values of the changed properties replaced, every other character kept. */

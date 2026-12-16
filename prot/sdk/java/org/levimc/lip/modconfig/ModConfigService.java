@@ -20,27 +20,27 @@ public final class ModConfigService {
     public static final class ReadResult {
         public ReadResult() { throw new UnsupportedOperationException(); }
 
-        public String format;
+        public String format() { throw new UnsupportedOperationException(); }
 
-        /** The value; null when the file cannot be parsed, which is then only shown (see {@link #text}). */
-        public JsonElement value;
+        /** The value; null when the file cannot be parsed, which is then only shown (see {@link #text()}). */
+        public JsonElement value() { throw new UnsupportedOperationException(); }
 
         /** Why the file cannot be parsed. */
-        public String parseError;
+        public String parseError() { throw new UnsupportedOperationException(); }
 
         /** The text of a file that cannot be parsed. */
-        public String text;
+        public String text() { throw new UnsupportedOperationException(); }
 
         /** The schema reference of the file, null without a schema. */
-        public String schemaRef;
+        public String schemaRef() { throw new UnsupportedOperationException(); }
 
-        /** Whether {@link #schemaRef} is the member or the key {@code $schema}, which is not to be edited. */
-        public boolean schemaMember;
+        /** Whether {@link #schemaRef()} is the member or the key {@code $schema}, which is not to be edited. */
+        public boolean schemaMember() { throw new UnsupportedOperationException(); }
 
         /** Why the schema is not used. */
-        public String schemaError;
+        public String schemaError() { throw new UnsupportedOperationException(); }
 
-        public Report report;
+        public Report report() { throw new UnsupportedOperationException(); }
     }
 
     /** The result of a change. */
@@ -48,12 +48,12 @@ public final class ModConfigService {
         public CheckResult() { throw new UnsupportedOperationException(); }
 
         /** Why the change is not taken, in English; null when it is. */
-        public String reason;
+        public String reason() { throw new UnsupportedOperationException(); }
 
         /** Whether it is not taken because TOML holds no null. */
-        public boolean nullRejected;
+        public boolean nullRejected() { throw new UnsupportedOperationException(); }
 
-        public Report report;
+        public Report report() { throw new UnsupportedOperationException(); }
     }
 
     /** Bounds the files that are read. */

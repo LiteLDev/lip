@@ -1,6 +1,7 @@
 package org.levimc.lip.modpack;
 
 import org.levimc.lip.engine.Bedrock;
+import org.levimc.lip.engine.Cancel;
 import org.levimc.lip.engine.ClientGame;
 import org.levimc.lip.engine.PackageEngine;
 import org.levimc.lip.catalog.CatalogModels;
@@ -30,7 +31,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.BooleanSupplier;
 import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -91,6 +91,7 @@ public final class ModpackExport {
         public String value() {
             return value;
         }
+
     }
 
     /**
@@ -98,14 +99,33 @@ public final class ModpackExport {
      * embedding it.
      */
     public static final class Dependency {
+        private final String id;
+
         /** Identifies it in a selection: "dependency:" and its identity. */
-        public final String id;
+        public String id() {
+            return id;
+        }
+
+        private final String identity;
+
         /** The package identity (id, then '#' and the variant when not ""). */
-        public final String identity;
+        public String identity() {
+            return identity;
+        }
+
+        private final String range;
+
         /** The exact range of its version. */
-        public final String range;
+        public String range() {
+            return range;
+        }
+
+        private final boolean required;
+
         /** Cannot be left out: LeviLamina. */
-        public final boolean required;
+        public boolean required() {
+            return required;
+        }
 
         Dependency(String identity, String range, boolean required) {
             this.id = "dependency:" + identity;
@@ -168,21 +188,52 @@ public final class ModpackExport {
             }
             return out;
         }
+
     }
 
     /** One thing an export can share. */
     public static final class Item {
+        private final String id;
+
         /** Identifies it in a selection, e.g. "world:abc=". */
-        public final String id;
-        public final Kind kind;
+        public String id() {
+            return id;
+        }
+
+        private final Kind kind;
+
+        public Kind kind() {
+            return kind;
+        }
+
+        private final String name;
+
         /** What to show: the package identity, the world or pack name, the mod folder. */
-        public final String name;
+        public String name() {
+            return name;
+        }
+
+        private final String detail;
+
         /** The version of a pack, mod or package of files; the folder of a world. */
-        public final String detail;
+        public String detail() {
+            return detail;
+        }
+
+        long size;
+
         /** The bytes it puts into the archive. */
-        public long size;
+        public long size() {
+            return size;
+        }
+
+        private final String owner;
+
         /** For configuration, the item or {@link Dependency} whose leaving out leaves it out too; else null. */
-        public final String owner;
+        public String owner() {
+            return owner;
+        }
+
         /** Workspace-relative files it puts under files/ or config/mcmod/. */
         final List<String> files = new ArrayList<>();
         /** The folder of a world, pack or mod. */
@@ -207,22 +258,47 @@ public final class ModpackExport {
 
     /** What exporting an instance shares. */
     public static final class Plan {
+        private final List<Dependency> dependencies = new ArrayList<>();
+
         /** The dependencies, LeviLamina first. */
-        public final List<Dependency> dependencies = new ArrayList<>();
+        public List<Dependency> dependencies() {
+            return dependencies;
+        }
+
+        private final List<Item> items = new ArrayList<>();
+
         /** What it can embed. */
-        public final List<Item> items = new ArrayList<>();
+        public List<Item> items() {
+            return items;
+        }
+
+        private final String game;
+
         /**
          * The game version of the instance as a.b.c, the exact range of the game dependency; null when it is unknown
          * or no version a.b.c, and the instance cannot be exported ({@link #manifest} refuses it).
          */
-        public final String game;
+        public String game() {
+            return game;
+        }
+
+        private final String gameBuildHint;
+
         /**
          * The build hint of the game of the instance (lip-package(7), "The game"): "" for a client instance, "windows"
          * or "linux" for a server workspace; the variant of the game dependency and, when not "", the side "server".
          */
-        public final String gameBuildHint;
+        public String gameBuildHint() {
+            return gameBuildHint;
+        }
+
+        String leviLamina;
+
         /** The exact range of LeviLamina when the instance has it, else null (a modpack without a loader). */
-        public String leviLamina;
+        public String leviLamina() {
+            return leviLamina;
+        }
+
         final File root;
         final String platform;
 
@@ -260,11 +336,31 @@ public final class ModpackExport {
             for (Item it : chosen(excluded)) n += it.size;
             return n;
         }
+
     }
 
     /** What the package file says about the pack. */
     public static final class Meta {
-        public final String id, version, name;
+        private final String id;
+
+        /** The package id of the modpack. */
+        public String id() {
+            return id;
+        }
+
+        private final String version;
+
+        /** Its version. */
+        public String version() {
+            return version;
+        }
+
+        private final String name;
+
+        /** Its name, "" for none. */
+        public String name() {
+            return name;
+        }
 
         public Meta(String id, String version, String name) {
             this.id = id == null ? "" : id.trim();
@@ -298,7 +394,7 @@ public final class ModpackExport {
     /**
      * Reads what exporting the instance at {@code root} shares: its packages (in installation order), the platform of
      * the exported entry, {@code gameData} (its {@code games/com.mojang}, or null when its game data is not its
-     * own: no worlds and packs are then shared), and its game version (null when unknown; see {@link Plan#game}).
+     * own: no worlds and packs are then shared), and its game version (null when unknown; see {@link Plan#game()}).
      * The export is that of a client instance: {@code plan(root, packages, platform, gameData, gameVersion, "")}.
      */
     public static Plan plan(File root, List<Pkg> packages, String platform, File gameData, String gameVersion) {
@@ -307,9 +403,9 @@ public final class ModpackExport {
 
     /**
      * Reads what exporting the instance at {@code root} shares, as {@link #plan(File, List, String, File, String)},
-     * for a game of the build hint {@code gameBuildHint} ({@link Plan#gameBuildHint}): "" for a client instance, whose
-     * {@code gameData} is its {@code games/com.mojang} (worlds in {@code minecraftWorlds/}); "windows" or "linux" for a
-     * server workspace, whose {@code gameData} is the workspace itself (worlds in {@code worlds/}). Throws
+     * for a game of the build hint {@code gameBuildHint} ({@link Plan#gameBuildHint()}): "" for a client instance,
+     * whose {@code gameData} is its {@code games/com.mojang} (worlds in {@code minecraftWorlds/}); "windows" or "linux"
+     * for a server workspace, whose {@code gameData} is the workspace itself (worlds in {@code worlds/}). Throws
      * IllegalArgumentException for any other build hint, null included.
      */
     public static Plan plan(File root, List<Pkg> packages, String platform, File gameData, String gameVersion,
@@ -553,9 +649,9 @@ public final class ModpackExport {
 
     /**
      * The {@code lip.toml} of the export: format 4, the meta, and one entry of the default variant for (client, the
-     * plan's platform), or (server, the plan's platform) when {@link Plan#gameBuildHint} is not "". Throws
+     * plan's platform), or (server, the plan's platform) when {@link Plan#gameBuildHint()} is not "". Throws
      * IllegalArgumentException with lip's words when the meta makes no valid package file, and IllegalStateException
-     * when the plan has no game version ({@link Plan#game}).
+     * when the plan has no game version ({@link Plan#game()}).
      */
     public static byte[] manifest(Plan plan, Set<String> excluded, Meta meta) {
         if (plan.game == null) throw new IllegalStateException("the game version of the instance is unknown or no version a.b.c");
@@ -631,10 +727,10 @@ public final class ModpackExport {
 
     /**
      * Writes the export as a ZIP archive to {@code out}. {@code tmpDir} holds the packs and worlds while they are
-     * compressed; {@code cancel} is polled and makes it throw InterruptedIOException.
+     * compressed; {@code cancel} (null for none) is polled and makes it throw InterruptedIOException.
      */
     public static void write(Plan plan, Set<String> excluded, Meta meta, OutputStream out, File tmpDir, Progress progress,
-                             BooleanSupplier cancel) throws IOException {
+                             Cancel cancel) throws IOException {
         List<Item> chosen = plan.chosen(excluded);
         byte[] manifest = manifest(plan, excluded, meta);
         long[] done = {0};
@@ -670,9 +766,9 @@ public final class ModpackExport {
         final long[] done;
         final long total;
         final Progress progress;
-        final BooleanSupplier cancel;
+        final Cancel cancel;
 
-        Counter(long[] done, long total, Progress progress, BooleanSupplier cancel) {
+        Counter(long[] done, long total, Progress progress, Cancel cancel) {
             this.done = done;
             this.total = total;
             this.progress = progress;
@@ -682,7 +778,7 @@ public final class ModpackExport {
         void copy(InputStream in, OutputStream out) throws IOException {
             byte[] buf = new byte[64 * 1024];
             for (int n; (n = in.read(buf)) > 0; ) {
-                if (cancel != null && cancel.getAsBoolean()) throw new InterruptedIOException("cancelled");
+                if (cancel != null && cancel.isCancelled()) throw new InterruptedIOException("cancelled");
                 out.write(buf, 0, n);
                 done[0] += n;
                 if (progress != null) progress.onProgress(done[0], total);
@@ -834,6 +930,7 @@ public final class ModpackExport {
         } catch (IllegalArgumentException e) {
             return null;
         }
+
     }
 
     static String relative(File root, File f) {
@@ -887,6 +984,7 @@ public final class ModpackExport {
         } catch (IOException e) {
             return null;
         }
+
     }
 
     private static String modVersion(File dir) {

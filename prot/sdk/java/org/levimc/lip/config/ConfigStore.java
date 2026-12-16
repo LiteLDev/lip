@@ -33,13 +33,13 @@ public final class ConfigStore {
     public static final class Setting {
         private Setting() { throw new UnsupportedOperationException(); }
 
-        public final String key;
+        public String key() { throw new UnsupportedOperationException(); }
 
-        /** What the file gives it, else its default; null when {@link #hasValue} is false. */
-        public final String value;
+        /** What the file gives it, else its default; null when {@link #hasValue()} is false. */
+        public String value() { throw new UnsupportedOperationException(); }
 
         /** False for a key without a default that the file gives no value. */
-        public final boolean hasValue;
+        public boolean hasValue() { throw new UnsupportedOperationException(); }
     }
 
     /** The name of the configuration file of each scope. */

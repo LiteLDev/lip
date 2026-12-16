@@ -11,8 +11,13 @@ import java.nio.file.LinkOption;
 
 /** A schema of a configuration file, loaded with the schemas it refers to. */
 public final class ConfigSchema {
+    private final String reference;
+
     /** The schema reference, as the file writes it or as it is found next to it. */
-    public final String reference;
+    public String reference() {
+        return reference;
+    }
+
     private final SchemaEvaluator evaluator;
     private final Target root;
 
@@ -31,7 +36,7 @@ public final class ConfigSchema {
         SchemaSource.Reference written = SchemaSource.writtenReference(format, text, value);
         String ref;
         if (written != null) {
-            ref = written.value;
+            ref = written.value();
         } else {
             String name = SchemaSource.defaultReference(file.getName());
             File next = new File(file.getParentFile(), name);

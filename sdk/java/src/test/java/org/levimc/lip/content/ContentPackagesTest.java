@@ -375,17 +375,17 @@ public class ContentPackagesTest {
 
         ModpackExport.Plan plan = ModpackExport.plan(ws, pkgs, PLATFORM, new File(ws, GAME), "1.21.132.01");
         List<String> ids = new ArrayList<>();
-        for (ModpackExport.Item it : plan.items) ids.add(it.id);
-        for (ModpackExport.Dependency d : plan.dependencies) ids.add(d.id);
+        for (ModpackExport.Item it : plan.items()) ids.add(it.id());
+        for (ModpackExport.Dependency d : plan.dependencies()) ids.add(d.id());
         assertTrue(ids.toString(), ids.containsAll(Arrays.asList("mod:CoolMod", "mod:Hand", "config:Hand", "world:W")));
         assertFalse(ids.toString(), ids.contains("world:Remote"));
         assertFalse(ids.toString(), ids.contains("dependency:github.com/a/remote")); // not explicit, needed by nothing
         int addons = 0, packs = 0, worlds = 0;
-        for (ModpackExport.Item it : plan.items) {
-            if (it.id.startsWith("behaviorPack:levimc.internal/") || it.id.startsWith("resourcePack:levimc.internal/")) addons++;
-            else if (it.kind == ModpackExport.Kind.BEHAVIOR_PACK || it.kind == ModpackExport.Kind.RESOURCE_PACK) packs++;
-            if (it.kind == ModpackExport.Kind.WORLD) worlds++;
-            assertFalse(it.name, it.name.contains("levimc.internal"));
+        for (ModpackExport.Item it : plan.items()) {
+            if (it.id().startsWith("behaviorPack:levimc.internal/") || it.id().startsWith("resourcePack:levimc.internal/")) addons++;
+            else if (it.kind() == ModpackExport.Kind.BEHAVIOR_PACK || it.kind() == ModpackExport.Kind.RESOURCE_PACK) packs++;
+            if (it.kind() == ModpackExport.Kind.WORLD) worlds++;
+            assertFalse(it.name(), it.name().contains("levimc.internal"));
         }
         assertEquals(1, addons);
         assertEquals(0, packs); // the addon's packs go in the addon

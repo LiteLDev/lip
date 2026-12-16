@@ -58,7 +58,7 @@ public class GithubProxyTest {
                 fail(bad);
             } catch (GithubProxy.InvalidException e) {
                 assertEquals("ERR_PKG_INVALID_GITHUB_PROXY", e.getMessage());
-                assertEquals(GithubProxy.ERR_INVALID, e.code);
+                assertEquals(GithubProxy.ERR_INVALID, e.code());
             }
         }
     }

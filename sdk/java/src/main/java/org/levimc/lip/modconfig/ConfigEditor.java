@@ -16,12 +16,31 @@ import java.util.List;
 public final class ConfigEditor {
     /** What became of an edit. */
     public static final class Outcome {
-        public final boolean taken;
-        /** Why not, in English, from the schema; null when taken, or when {@link #problem} says why. */
-        public final String reason;
-        public final Problem problem;
+        private final boolean taken;
+
+        public boolean taken() {
+            return taken;
+        }
+
+        private final String reason;
+
+        /** Why not, in English, from the schema; null when taken, or when {@link #problem()} says why. */
+        public String reason() {
+            return reason;
+        }
+
+        private final Problem problem;
+
+        public Problem problem() {
+            return problem;
+        }
+
+        private final String name;
+
         /** The name of a member that exists, for {@link Problem#EXISTS}. */
-        public final String name;
+        public String name() {
+            return name;
+        }
 
         Outcome(boolean taken, String reason, Problem problem, String name) {
             this.taken = taken;
@@ -100,6 +119,7 @@ public final class ConfigEditor {
             } catch (NumberFormatException e) {
                 return null;
             }
+
         }
         return null;
     }
@@ -187,6 +207,7 @@ public final class ConfigEditor {
             parent.getAsJsonObject().add(last, value);
             return true;
         }
+
         if (parent.isJsonArray()) {
             try {
                 int i = Integer.parseInt(last);
@@ -196,6 +217,7 @@ public final class ConfigEditor {
             } catch (NumberFormatException e) {
                 return false;
             }
+
         }
         return false;
     }

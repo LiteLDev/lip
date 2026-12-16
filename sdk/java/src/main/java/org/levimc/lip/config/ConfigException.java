@@ -1,6 +1,6 @@
 package org.levimc.lip.config;
 
-/** A failure of {@link ConfigStore}; {@link #kind} says which. */
+/** A failure of {@link ConfigStore}; {@link #kind()} says which. */
 public final class ConfigException extends Exception {
     public enum Kind {
         /** A name that is not a configuration key of the scope. */
@@ -13,11 +13,25 @@ public final class ConfigException extends Exception {
         IO
     }
 
-    public final Kind kind;
+    private final Kind kind;
+
+    public Kind kind() {
+        return kind;
+    }
+
+    private final String key;
+
     /** The key of a {@code KEY} or {@code VALUE} failure; null otherwise. */
-    public final String key;
+    public String key() {
+        return key;
+    }
+
+    private final String path;
+
     /** The path of a {@code FILE} or {@code IO} failure; null when none. */
-    public final String path;
+    public String path() {
+        return path;
+    }
 
     ConfigException(Kind kind, String key, String path, String message, Throwable cause) {
         super(message, cause);

@@ -72,14 +72,14 @@ public class GitRemoteClientTest {
 
         List<String> refs = new ArrayList<>();
         for (GitRemoteClient.Ref r : c.listRefs(URL, Collections.singletonList("refs/tags/"), null)) {
-            refs.add(r.name + " " + (r.peeledObjectId != null ? "peeled " + r.peeledObjectId : r.objectId));
+            refs.add(r.name() + " " + (r.peeledObjectId() != null ? "peeled " + r.peeledObjectId() : r.objectId()));
         }
         refs.sort(null);
         assertEquals(Arrays.asList("refs/tags/v1.0.0 peeled " + c1, "refs/tags/v1.1.0 " + c2), refs);
 
         List<GitRemoteClient.TreeEntry> tree = c.listTree(URL, c2, null);
         List<String> paths = new ArrayList<>();
-        for (GitRemoteClient.TreeEntry e : tree) paths.add(e.path + " " + e.mode + " " + e.isRegularFile());
+        for (GitRemoteClient.TreeEntry e : tree) paths.add(e.path() + " " + e.mode() + " " + e.isRegularFile());
         assertEquals(Arrays.asList("link 120000 false", "lip.toml 100644 true", "src/a.txt 100644 true",
                 "src/b.txt 100644 true"), paths);
         long before = posts();
@@ -87,10 +87,10 @@ public class GitRemoteClientTest {
         assertEquals("the file list is kept", before, posts());
 
         // A tag object names its commit.
-        String tag = c.listRefs(URL, Collections.singletonList("refs/tags/v1.0.0"), null).get(0).objectId;
+        String tag = c.listRefs(URL, Collections.singletonList("refs/tags/v1.0.0"), null).get(0).objectId();
         assertEquals(2, c.listTree(URL, tag, null).size());
 
-        List<String> ids = Arrays.asList(tree.get(2).objectId, tree.get(3).objectId);
+        List<String> ids = Arrays.asList(tree.get(2).objectId(), tree.get(3).objectId());
         before = posts();
         Map<String, String> got = blobs(c, ids);
         assertEquals(Arrays.asList("A", "B"), new ArrayList<>(got.values()));
@@ -117,8 +117,8 @@ public class GitRemoteClientTest {
         String c = server.commit("github.com/o/r", "v1.0.0", "f", "1");
         GitRemoteClient.Ref r = client("https://proxy.test/gh").listRefs("https://github.com/o/r.git",
                 Collections.singletonList("refs/tags/"), null).get(0);
-        assertEquals(c, r.objectId);
-        assertNull(r.peeledObjectId);
+        assertEquals(c, r.objectId());
+        assertNull(r.peeledObjectId());
         assertTrue(server.requests.toString(), server.requests.get(0).startsWith("GET proxy.test/gh/https://github.com/o/r.git/info/refs"));
         assertTrue(server.requests.get(1).startsWith("GET github.com/o/r.git/info/refs"));
     }

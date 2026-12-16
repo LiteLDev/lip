@@ -21,7 +21,7 @@ public final class PropertyType {
         BOOLEAN,
         /** One of the choices. */
         CHOICE,
-        /** An integer, between {@link #min} and {@link #max} when they are given. */
+        /** An integer, between {@link #min()} and {@link #max()} when they are given. */
         INTEGER,
         /** Any text of one line. */
         TEXT;
@@ -30,16 +30,16 @@ public final class PropertyType {
     /** Any text. */
     public static final PropertyType TEXT;
 
-    public final Kind kind;
+    public Kind kind() { throw new UnsupportedOperationException(); }
 
     /** The values of a {@link Kind#CHOICE}, and "true" and "false" for a {@link Kind#BOOLEAN}; else empty. */
-    public final List<String> choices;
+    public List<String> choices() { throw new UnsupportedOperationException(); }
 
     /** The least value of an {@link Kind#INTEGER}; null for none. */
-    public final Long min;
+    public Long min() { throw new UnsupportedOperationException(); }
 
     /** The greatest value of an {@link Kind#INTEGER}; null for none. */
-    public final Long max;
+    public Long max() { throw new UnsupportedOperationException(); }
 
     public PropertyType(Kind kind, List<String> choices, Long min, Long max) { throw new UnsupportedOperationException(); }
 

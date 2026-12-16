@@ -35,11 +35,11 @@ public class ModConfigServiceTest {
         ModConfigService.ReadResult res = f.service().read("config/demo.json");
         assertEquals("demo.schema.json", res.schemaRef);
         assertNull(res.schemaError);
-        assertEquals("Port", res.report.titles.get("/port"));
-        assertEquals("The port.", res.report.descriptions.get("/port"));
-        assertEquals("Name", res.report.titles.get("/name"));
-        assertEquals("Tag", res.report.titles.get("/tags/0"));
-        assertEquals("Demo", res.report.titles.get(""));
+        assertEquals("Port", res.report.titles().get("/port"));
+        assertEquals("The port.", res.report.descriptions().get("/port"));
+        assertEquals("Name", res.report.titles().get("/name"));
+        assertEquals("Tag", res.report.titles().get("/tags/0"));
+        assertEquals("Demo", res.report.titles().get(""));
         assertFalse(res.report.at("/port").isEmpty());
         assertFalse(res.report.at("/name").isEmpty());
         assertTrue(res.report.at("/tags/0").isEmpty());

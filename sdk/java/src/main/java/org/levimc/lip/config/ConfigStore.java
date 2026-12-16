@@ -87,11 +87,25 @@ public final class ConfigStore {
 
     /** A configuration key with its value. */
     public static final class Setting {
-        public final String key;
-        /** What the file gives it, else its default; null when {@link #hasValue} is false. */
-        public final String value;
+        private final String key;
+
+        public String key() {
+            return key;
+        }
+
+        private final String value;
+
+        /** What the file gives it, else its default; null when {@link #hasValue()} is false. */
+        public String value() {
+            return value;
+        }
+
+        private final boolean hasValue;
+
         /** False for a key without a default that the file gives no value. */
-        public final boolean hasValue;
+        public boolean hasValue() {
+            return hasValue;
+        }
 
         Setting(String key, String value) {
             this.key = key;
@@ -342,6 +356,7 @@ public final class ConfigStore {
             ignored(liprc, String.valueOf(e.getMessage()), e);
             return values;
         }
+
         try {
             JsonElement root = TextFormats.parseJson(data);
             JsonElement version = root.isJsonObject() ? root.getAsJsonObject().get("format_version") : null;

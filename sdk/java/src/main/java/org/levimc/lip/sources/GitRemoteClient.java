@@ -61,12 +61,26 @@ public final class GitRemoteClient {
 
     /** A reference of a repository. */
     public static final class Ref {
+        private final String name;
+
         /** Its full name, such as {@code refs/tags/v1.0.0}. */
-        public final String name;
+        public String name() {
+            return name;
+        }
+
+        private final String objectId;
+
         /** The object it points to. */
-        public final String objectId;
+        public String objectId() {
+            return objectId;
+        }
+
+        private final String peeledObjectId;
+
         /** For an annotated tag, the object that the tag points to; else null. */
-        public final String peeledObjectId;
+        public String peeledObjectId() {
+            return peeledObjectId;
+        }
 
         public Ref(String name, String objectId, String peeledObjectId) {
             this.name = name;
@@ -77,12 +91,26 @@ public final class GitRemoteClient {
 
     /** A file of the tree of a commit. */
     public static final class TreeEntry {
+        private final String path;
+
         /** Its '/'-separated path relative to the root tree. */
-        public final String path;
+        public String path() {
+            return path;
+        }
+
+        private final int mode;
+
         /** The octal mode digits read as a decimal number, as git prints them: 100644, 100755 or 120000 (a link). */
-        public final int mode;
+        public int mode() {
+            return mode;
+        }
+
+        private final String objectId;
+
         /** The object id of its blob. */
-        public final String objectId;
+        public String objectId() {
+            return objectId;
+        }
 
         public TreeEntry(String path, int mode, String objectId) {
             this.path = path;
@@ -159,7 +187,7 @@ public final class GitRemoteClient {
     /**
      * The references of the repository at {@code repoUrl} (an https URL, such as
      * {@code https://github.com/LiteLDev/LeviLamina.git}) whose names start with one of {@code refPrefixes}; an
-     * annotated tag has its {@link Ref#peeledObjectId}.
+     * annotated tag has its {@link Ref#peeledObjectId()}.
      */
     public List<Ref> listRefs(String repoUrl, List<String> refPrefixes, Cancel cancel) throws IOException {
         String repo = base(repoUrl);
@@ -466,6 +494,7 @@ public final class GitRemoteClient {
             p += n;
             return n;
         }
+
     }
 
     /** Reads a pack (version 2 or 3) with its SHA-1 trailer checked; returns its objects by id. */

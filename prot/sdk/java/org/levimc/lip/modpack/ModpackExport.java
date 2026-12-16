@@ -12,8 +12,8 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.util.List;
 import java.util.Set;
-import java.util.function.BooleanSupplier;
 
+import org.levimc.lip.engine.Cancel;
 import org.levimc.lip.engine.PackageEngine;
 
 /**
@@ -63,16 +63,16 @@ public final class ModpackExport {
         private Dependency() { throw new UnsupportedOperationException(); }
 
         /** Identifies it in a selection: "dependency:" and its identity. */
-        public final String id;
+        public String id() { throw new UnsupportedOperationException(); }
 
         /** The package identity (id, then '#' and the variant when not ""). */
-        public final String identity;
+        public String identity() { throw new UnsupportedOperationException(); }
 
         /** The exact range of its version. */
-        public final String range;
+        public String range() { throw new UnsupportedOperationException(); }
 
         /** Cannot be left out: LeviLamina. */
-        public final boolean required;
+        public boolean required() { throw new UnsupportedOperationException(); }
     }
 
     /** An installed package as an export sees it. */
@@ -87,21 +87,21 @@ public final class ModpackExport {
         private Item() { throw new UnsupportedOperationException(); }
 
         /** Identifies it in a selection, e.g. "world:abc=". */
-        public final String id;
+        public String id() { throw new UnsupportedOperationException(); }
 
-        public final Kind kind;
+        public Kind kind() { throw new UnsupportedOperationException(); }
 
         /** What to show: the package identity, the world or pack name, the mod folder. */
-        public final String name;
+        public String name() { throw new UnsupportedOperationException(); }
 
         /** The version of a pack, mod or package of files; the folder of a world. */
-        public final String detail;
+        public String detail() { throw new UnsupportedOperationException(); }
 
         /** The bytes it puts into the archive. */
-        public long size;
+        public long size() { throw new UnsupportedOperationException(); }
 
         /** For configuration, the item or {@link Dependency} whose leaving out leaves it out too; else null. */
-        public final String owner;
+        public String owner() { throw new UnsupportedOperationException(); }
     }
 
     /** What exporting an instance shares. */
@@ -109,24 +109,24 @@ public final class ModpackExport {
         private Plan() { throw new UnsupportedOperationException(); }
 
         /** The dependencies, LeviLamina first. */
-        public final List<Dependency> dependencies;
+        public List<Dependency> dependencies() { throw new UnsupportedOperationException(); }
 
         /** What it can embed. */
-        public final List<Item> items;
+        public List<Item> items() { throw new UnsupportedOperationException(); }
 
         /**
          * The game version of the instance as a.b.c, the exact range of the game dependency; null when it is unknown
          * or no version a.b.c, and the instance cannot be exported ({@link #manifest} refuses it).
          */
-        public final String game;
+        public String game() { throw new UnsupportedOperationException(); }
         /**
          * The build hint of the game of the instance (lip-package(7), "The game"): "" for a client instance, "windows"
          * or "linux" for a server workspace; the variant of the game dependency and, when not "", the side "server".
          */
-        public final String gameBuildHint;
+        public String gameBuildHint() { throw new UnsupportedOperationException(); }
 
         /** The exact range of LeviLamina when the instance has it, else null (a modpack without a loader). */
-        public String leviLamina;
+        public String leviLamina() { throw new UnsupportedOperationException(); }
 
         /** The items an export with the ids {@code excluded} left out writes: configuration goes with its owner. */
         public List<Item> chosen(Set<String> excluded) { throw new UnsupportedOperationException(); }
@@ -140,11 +140,11 @@ public final class ModpackExport {
 
     /** What the package file says about the pack. */
     public static final class Meta {
-        public final String id;
+        public String id() { throw new UnsupportedOperationException(); }
 
-        public final String version;
+        public String version() { throw new UnsupportedOperationException(); }
 
-        public final String name;
+        public String name() { throw new UnsupportedOperationException(); }
 
         public Meta(String id, String version, String name) { throw new UnsupportedOperationException(); }
 
@@ -171,16 +171,16 @@ public final class ModpackExport {
     /**
      * Reads what exporting the instance at {@code root} shares: its packages (in installation order), the platform of
      * the exported entry, {@code gameData} (its {@code games/com.mojang}, or null when its game data is not its
-     * own: no worlds and packs are then shared), and its game version (null when unknown; see {@link Plan#game}).
+     * own: no worlds and packs are then shared), and its game version (null when unknown; see {@link Plan#game()}).
      * The export is that of a client instance: {@code plan(root, packages, platform, gameData, gameVersion, "")}.
      */
     public static Plan plan(File root, List<Pkg> packages, String platform, File gameData, String gameVersion) { throw new UnsupportedOperationException(); }
 
     /**
      * Reads what exporting the instance at {@code root} shares, as {@link #plan(File, List, String, File, String)},
-     * for a game of the build hint {@code gameBuildHint} ({@link Plan#gameBuildHint}): "" for a client instance, whose
-     * {@code gameData} is its {@code games/com.mojang} (worlds in {@code minecraftWorlds/}); "windows" or "linux" for a
-     * server workspace, whose {@code gameData} is the workspace itself (worlds in {@code worlds/}). Throws
+     * for a game of the build hint {@code gameBuildHint} ({@link Plan#gameBuildHint()}): "" for a client instance,
+     * whose {@code gameData} is its {@code games/com.mojang} (worlds in {@code minecraftWorlds/}); "windows" or "linux"
+     * for a server workspace, whose {@code gameData} is the workspace itself (worlds in {@code worlds/}). Throws
      * IllegalArgumentException for any other build hint, null included.
      */
     public static Plan plan(File root, List<Pkg> packages, String platform, File gameData, String gameVersion,
@@ -188,15 +188,15 @@ public final class ModpackExport {
 
     /**
      * The {@code lip.toml} of the export: format 4, the meta, and one entry of the default variant for (client, the
-     * plan's platform), or (server, the plan's platform) when {@link Plan#gameBuildHint} is not "". Throws
+     * plan's platform), or (server, the plan's platform) when {@link Plan#gameBuildHint()} is not "". Throws
      * IllegalArgumentException with lip's words when the meta makes no valid package file, and IllegalStateException
-     * when the plan has no game version ({@link Plan#game}).
+     * when the plan has no game version ({@link Plan#game()}).
      */
     public static byte[] manifest(Plan plan, Set<String> excluded, Meta meta) { throw new UnsupportedOperationException(); }
 
     /**
      * Writes the export as a ZIP archive to {@code out}. {@code tmpDir} holds the packs and worlds while they are
-     * compressed; {@code cancel} is polled and makes it throw InterruptedIOException.
+     * compressed; {@code cancel} (null for none) is polled and makes it throw InterruptedIOException.
      */
-    public static void write(Plan plan, Set<String> excluded, Meta meta, OutputStream out, File tmpDir, Progress progress, BooleanSupplier cancel) throws IOException { throw new UnsupportedOperationException(); }
+    public static void write(Plan plan, Set<String> excluded, Meta meta, OutputStream out, File tmpDir, Progress progress, Cancel cancel) throws IOException { throw new UnsupportedOperationException(); }
 }

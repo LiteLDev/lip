@@ -7,7 +7,7 @@
 // and a final field is declared without its initialisation unless its value is part of the API.
 package org.levimc.lip.config;
 
-/** A failure of {@link ConfigStore}; {@link #kind} says which. */
+/** A failure of {@link ConfigStore}; {@link #kind()} says which. */
 public final class ConfigException extends Exception {
     private ConfigException() { throw new UnsupportedOperationException(); }
 
@@ -22,11 +22,11 @@ public final class ConfigException extends Exception {
         IO;
     }
 
-    public final Kind kind;
+    public Kind kind() { throw new UnsupportedOperationException(); }
 
     /** The key of a {@code KEY} or {@code VALUE} failure; null otherwise. */
-    public final String key;
+    public String key() { throw new UnsupportedOperationException(); }
 
     /** The path of a {@code FILE} or {@code IO} failure; null when none. */
-    public final String path;
+    public String path() { throw new UnsupportedOperationException(); }
 }

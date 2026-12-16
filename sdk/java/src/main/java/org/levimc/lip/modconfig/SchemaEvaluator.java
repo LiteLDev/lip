@@ -440,9 +440,9 @@ final class SchemaEvaluator {
         if (schema == null || !schema.isJsonObject() || depth > MAX_ANNOTATE_DEPTH || !seen.add(loc.key() + "@" + at)) return;
         JsonObject s = schema.getAsJsonObject();
         String title = string(s, "title");
-        if (title != null && !title.isEmpty()) r.titles.putIfAbsent(at, title);
+        if (title != null && !title.isEmpty()) r.titles().putIfAbsent(at, title);
         String description = string(s, "description");
-        if (description != null && !description.isEmpty()) r.descriptions.putIfAbsent(at, description);
+        if (description != null && !description.isEmpty()) r.descriptions().putIfAbsent(at, description);
 
         for (String k : new String[]{"$ref", "$dynamicRef", "$recursiveRef"}) {
             String ref = string(s, k);

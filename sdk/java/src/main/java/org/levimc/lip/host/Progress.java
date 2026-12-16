@@ -27,17 +27,51 @@ public final class Progress {
         }
     }
 
+    private final String id;
+
     /** The bar: the same id for every report of one piece of work. */
-    public final String id;
-    public final Stage stage;
+    public String id() {
+        return id;
+    }
+
+    private final Stage stage;
+
+    public Stage stage() {
+        return stage;
+    }
+
+    private final String pkg;
+
     /** The package or source the bar is about; "" for none. */
-    public final String pkg;
-    public final Unit unit;
-    public final long current;
+    public String pkg() {
+        return pkg;
+    }
+
+    private final Unit unit;
+
+    public Unit unit() {
+        return unit;
+    }
+
+    private final long current;
+
+    public long current() {
+        return current;
+    }
+
+    private final long total;
+
     /** 0 when unknown. */
-    public final long total;
+    public long total() {
+        return total;
+    }
+
+    private final boolean done;
+
     /** Whether the bar is finished. */
-    public final boolean done;
+    public boolean done() {
+        return done;
+    }
 
     public Progress(String id, Stage stage, String pkg, Unit unit, long current, long total, boolean done) {
         this.id = id == null ? "" : id;

@@ -22,29 +22,84 @@ public final class ModConfigService {
 
     /** A configuration file as the editor shows it. */
     public static final class ReadResult {
-        public String format;
-        /** The value; null when the file cannot be parsed, which is then only shown (see {@link #text}). */
-        public JsonElement value;
+        String format;
+
+        public String format() {
+            return format;
+        }
+
+        JsonElement value;
+
+        /** The value; null when the file cannot be parsed, which is then only shown (see {@link #text()}). */
+        public JsonElement value() {
+            return value;
+        }
+
+        String parseError;
+
         /** Why the file cannot be parsed. */
-        public String parseError;
+        public String parseError() {
+            return parseError;
+        }
+
+        String text;
+
         /** The text of a file that cannot be parsed. */
-        public String text;
+        public String text() {
+            return text;
+        }
+
+        String schemaRef;
+
         /** The schema reference of the file, null without a schema. */
-        public String schemaRef;
-        /** Whether {@link #schemaRef} is the member or the key {@code $schema}, which is not to be edited. */
-        public boolean schemaMember;
+        public String schemaRef() {
+            return schemaRef;
+        }
+
+        boolean schemaMember;
+
+        /** Whether {@link #schemaRef()} is the member or the key {@code $schema}, which is not to be edited. */
+        public boolean schemaMember() {
+            return schemaMember;
+        }
+
+        String schemaError;
+
         /** Why the schema is not used. */
-        public String schemaError;
-        public Report report = Report.empty();
+        public String schemaError() {
+            return schemaError;
+        }
+
+        Report report = Report.empty();
+
+        public Report report() {
+            return report;
+        }
+
     }
 
     /** The result of a change. */
     public static final class CheckResult {
+        String reason;
+
         /** Why the change is not taken, in English; null when it is. */
-        public String reason;
+        public String reason() {
+            return reason;
+        }
+
+        boolean nullRejected;
+
         /** Whether it is not taken because TOML holds no null. */
-        public boolean nullRejected;
-        public Report report = Report.empty();
+        public boolean nullRejected() {
+            return nullRejected;
+        }
+
+        Report report = Report.empty();
+
+        public Report report() {
+            return report;
+        }
+
     }
 
     private final SchemaSource source;
@@ -86,16 +141,17 @@ public final class ModConfigService {
             res.text = text;
             return res;
         }
+
         SchemaSource.Reference written = SchemaSource.writtenReference(res.format, text, res.value);
         if (written != null) {
-            res.schemaRef = written.value;
-            res.schemaMember = written.member;
+            res.schemaRef = written.value();
+            res.schemaMember = written.member();
         }
         try {
             ConfigSchema schema = ConfigSchema.load(source, file, res.format, text, res.value);
             if (schema != null) {
                 loaded.put(rel, schema);
-                res.schemaRef = schema.reference;
+                res.schemaRef = schema.reference();
                 res.report = schema.evaluate(res.value);
             }
         } catch (SchemaException e) {
@@ -118,6 +174,7 @@ public final class ModConfigService {
             res.reason = "TOML holds no null.";
             return res;
         }
+
         ConfigSchema schema = loaded.get(rel);
         if (schema == null) return res;
         res.report = schema.evaluate(after);

@@ -33,7 +33,11 @@ public final class GithubProxy {
 
     /** A value that {@link #normalize} does not accept; its message is {@link #ERR_INVALID}. */
     public static final class InvalidException extends Exception {
-        public final String code = ERR_INVALID;
+        private final String code = ERR_INVALID;
+
+        public String code() {
+            return code;
+        }
 
         InvalidException() {
             super(ERR_INVALID);
@@ -110,6 +114,7 @@ public final class GithubProxy {
         } catch (URISyntaxException e) {
             return false;
         }
+
     }
 
     /**
@@ -143,6 +148,7 @@ public final class GithubProxy {
         } catch (URISyntaxException e) {
             return false;
         }
+
     }
 
     /** What the URL of a request is appended to: {@code proxy} without a trailing "/" and an ending, followed by "/". */

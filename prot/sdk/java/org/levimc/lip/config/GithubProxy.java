@@ -20,7 +20,7 @@ public final class GithubProxy {
     public static final class InvalidException extends Exception {
         private InvalidException() { throw new UnsupportedOperationException(); }
 
-        public final String code = "ERR_PKG_INVALID_GITHUB_PROXY";
+        public String code() { throw new UnsupportedOperationException(); }
     }
 
     /**

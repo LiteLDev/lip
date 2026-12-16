@@ -25,6 +25,17 @@ public class HostTest {
     }
 
     @Test
+    public void aHostHoldsItsImplementationsAndDefaultsTheReporterAndTheConfirmer() {
+        CommandRunner runner = (dir, command, env, output, cancel) -> 0;
+        Host host = new Host(null, runner, null, null, null);
+        assertEquals(null, host.gameProvider());
+        assertEquals(runner, host.commandRunner());
+        assertEquals(Reporter.NONE, host.reporter());
+        assertEquals(Confirmer.UNATTENDED, host.confirmer());
+        assertEquals(null, host.environment());
+    }
+
+    @Test
     public void theConfirmerWithoutAUserRunsHooksButInstallsNoGame() {
         assertEquals(true, Confirmer.UNATTENDED.confirmHooks(java.util.Collections.<HookConfirmation>emptyList()));
         assertEquals(false, Confirmer.UNATTENDED.confirmGame(null, "1.21.130"));
