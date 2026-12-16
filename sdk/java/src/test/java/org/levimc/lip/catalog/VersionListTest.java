@@ -16,7 +16,7 @@ import org.levimc.lip.engine.Cancel;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Version lists from levimc.org only (lip-sdk(3), "Version lists"). */
+/** The versions that the catalogue lists (lip-sdk(3), "Version lists"): a read of the catalogue, for interfaces. */
 public class VersionListTest {
     private static List<String> fileVersions(String id) {
         List<String> out = new ArrayList<>();
@@ -26,7 +26,7 @@ public class VersionListTest {
     }
 
     @Test
-    public void leviLaminaVersionsComeOnlyFromLevimcOrg() throws Exception {
+    public void listsTheVersionsOfTheCatalogueFile() throws Exception {
         GameVersionsTest.Site site = new GameVersionsTest.Site();
         Catalog c = GameVersionsTest.catalog(site);
         List<String> got = c.versionList(new Cancel(), "github.com/LiteLDev/LeviLamina");
@@ -37,34 +37,28 @@ public class VersionListTest {
             c.versionList(new Cancel(), "github.com/LiteLDev/NoSuchMod");
             fail("NoSuchMod has versions");
         } catch (LipException e) {
-            assertEquals(LipException.ERR_PKG_VERSION_NOT_FOUND, e.code());
+            assertEquals(LipException.ERR_PKG_NOT_FOUND, e.code());
         }
+        // Only the files of the catalogue are read: never a repository.
         assertEquals(3, site.requests.size());
         for (String url : site.requests) {
             assertTrue(url, url.startsWith("https://levimc.org/api/v5/mods/github.com/LiteLDev/") && url.endsWith("/index.json"));
-            assertFalse(url, url.contains("github.com/LiteLDev/LeviLamina.git") || url.contains("info/refs"));
+            assertFalse(url, url.contains(".git") || url.contains("info/refs"));
         }
     }
 
     @Test
     public void versionSources() {
-        assertEquals(Catalog.VersionSource.CATALOG, Catalog.versionSource("github.com/LiteLDev/LeviLamina"));
-        assertEquals(Catalog.VersionSource.CATALOG, Catalog.versionSource("github.com/liteldev/mimalloc"));
+        // Every package but the game is resolved from its source, LiteLDev's included.
+        assertEquals(Catalog.VersionSource.GIT, Catalog.versionSource("github.com/LiteLDev/LeviLamina"));
+        assertEquals(Catalog.VersionSource.GIT, Catalog.versionSource("github.com/liteldev/mimalloc"));
         assertEquals(Catalog.VersionSource.GAME, Catalog.versionSource("github.com/LiteLDev/minecraft"));
         assertEquals(Catalog.VersionSource.GAME, Catalog.versionSource("github.com/LiteLDev/bds"));
         assertEquals(Catalog.VersionSource.GIT, Catalog.versionSource("github.com/GroupMountain/FuckNetherHeight"));
         assertEquals(Catalog.VersionSource.GIT, Catalog.versionSource("github.com/amatouhake/Lamium"));
-        try {
-            GameVersionsTest.catalog(new GameVersionsTest.Site()).versionList(new Cancel(), "github.com/amatouhake/Lamium");
-            fail("Lamium is listed by the catalogue");
-        } catch (IllegalArgumentException expected) {
-            // its versions are its git tags
-        } catch (LipException e) {
-            fail(e.toString());
-        }
     }
 
-    /** conformance/catalog/versionlist.json, once the fixture is in the tree. */
+    /** conformance/catalog/versionlist.json, once the fixture is in the tree: ids with the versions the catalogue lists. */
     @Test
     public void conformance() throws Exception {
         if (!Conformance.file("catalog/versionlist.json").isFile()) return;
@@ -74,17 +68,22 @@ public class VersionListTest {
         for (JsonElement e : Conformance.json("catalog/versionlist.json").getAsJsonObject().getAsJsonArray("cases")) {
             JsonObject k = e.getAsJsonObject();
             String what = k.get("description").getAsString(), id = k.get("id").getAsString();
-            assertEquals(what, k.get("source").getAsString().toUpperCase(java.util.Locale.ROOT), Catalog.versionSource(id).name());
-            if (Catalog.versionSource(id) != Catalog.VersionSource.CATALOG) continue;
+            JsonElement versions = k.get("versions");
+            if (versions == null || !versions.isJsonArray()) continue;
             List<String> want = new ArrayList<>();
-            for (JsonElement v : k.getAsJsonArray("versions")) want.add(v.getAsString());
+            for (JsonElement v : versions.getAsJsonArray()) want.add(v.getAsString());
+            JsonElement error = k.get("error");
             try {
                 assertEquals(what, want, c.versionList(new Cancel(), id));
-                assertTrue(what, k.get("error").isJsonNull());
+                assertTrue(what, error == null || error.isJsonNull());
             } catch (LipException x) {
-                assertEquals(what, k.get("error").getAsString(), x.code());
+                assertTrue(what + ": " + x, error != null && !error.isJsonNull());
+                if (error.isJsonPrimitive()) assertEquals(what, error.getAsString(), x.code());
             }
-            assertEquals(what, k.get("url").getAsString(), site.requests.get(site.requests.size() - 1));
+            JsonElement url = k.get("url");
+            if (url != null && url.isJsonPrimitive()) {
+                assertEquals(what, url.getAsString(), site.requests.get(site.requests.size() - 1));
+            }
             n++;
         }
         assertTrue(n > 0);

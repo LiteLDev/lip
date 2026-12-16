@@ -156,8 +156,8 @@ client, and are read from it when levimc.org does not answer.
 
 Failures of the catalogue are `CatalogException`s, `LipException`s whose `code()` is one of `ERR_PKG_INDEX_UNAVAILABLE`,
 `ERR_PKG_INDEX_TIMEOUT`, `ERR_PKG_NOT_FOUND`, `ERR_PKG_VERSION_NOT_FOUND`, `ERR_PKG_TASK_CANCELLED` and `ERR_FETCH_LL_DB` (the file of LeviLamina cannot be read).
-The versions of a package under `github.com/LiteLDev/` come only from its file of the catalogue
-(`Catalog.versionList`); no repository of LiteLDev is read for them.
+`Catalog.versionList` gives the versions that the file of a package in the catalogue lists, for interfaces; a
+package is still resolved from its source (`Catalog.versionSource`: git tags, the game aside).
 `InstallPlanner.Plan.blocker` holds the error codes of the launchers.
 
 ## The load order of mods

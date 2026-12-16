@@ -8,7 +8,7 @@
 /**
  * The catalogue of levimc.org ({@code prot/lip-catalog.7.scd}; prot/lip-sdk.3.scd, module "catalog"): loading it,
  * READMEs by language, search and filters, popularity, offered and legacy client variants, compatibility of the client
- * and of the server, the loader list, the game versions of the server and of the client, the version lists of
- * packages (prot/lip-sdk.3.scd, "Version lists"), installing from it and setting up an instance for a modpack.
+ * and of the server, the loader list, the game versions of the server and of the client, the versions that the catalogue lists
+ * for a package (prot/lip-sdk.3.scd, "Version lists"), installing from it and setting up an instance for a modpack.
  */
 package org.levimc.lip.catalog;

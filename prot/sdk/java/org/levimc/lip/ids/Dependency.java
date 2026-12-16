@@ -8,11 +8,13 @@
 package org.levimc.lip.ids;
 
 /**
- * A key of "deps" classified (prot/lip-package.7.scd, "Dependency kinds"), in this order: fake ({@code @modpack}, whose
- * value must be {@code "*"}); short (a key without '/' is expanded to {@code github.com/LiteLDev/<key>}, its '#'
- * variant kept, and classified again); virtual ({@code github.com/LiteLDev/minecraft}, and its legacy alias
- * {@code github.com/LiteLDev/bds[#v]}, read as minecraft with the build hint v, compared ASCII case-insensitively);
- * normal (any other key). Immutable.
+ * A key of "deps" classified (prot/lip-package.7.scd, "Dependency kinds"), in this order: fake (any key that starts
+ * with '@': {@code @modpack} marks a modpack and {@code @library} a prerequisite library, each with the value
+ * {@code "*"} only; any other is ignored, whatever its value); short (a key without '/' is expanded to
+ * {@code github.com/LiteLDev/<key>}, its '#' variant kept, and classified again); virtual
+ * ({@code github.com/LiteLDev/minecraft[#v]}, the canonical name, and its legacy alias
+ * {@code github.com/LiteLDev/bds[#v]}, read as {@code minecraft[#v]}, v being "", "windows" or "linux", the build
+ * hint; compared ASCII case-insensitively); normal (any other key, resolved from its source). Immutable.
  */
 public final class Dependency {
     private Dependency() { throw new UnsupportedOperationException(); }
@@ -23,10 +25,13 @@ public final class Dependency {
     /** The fake dependency that marks a modpack, and its only value. */
     public static final String MODPACK_VALUE = "*";
 
-    /** The build hints of a bds key. */
+    /** The fake dependency that marks a prerequisite library (its value is {@link #MODPACK_VALUE}, "*"). */
+    public static final String LIBRARY_KEY = "@library";
+
+    /** The build hints of a virtual key other than "". */
     public static final String BUILD_WINDOWS = "windows";
 
-    /** The build hints of a bds key. */
+    /** The build hints of a virtual key other than "". */
     public static final String BUILD_LINUX = "linux";
 
     /** The key as written. */
@@ -47,16 +52,15 @@ public final class Dependency {
     public final String variant;
 
     /**
-     * The build hint of a virtual key: the variant of a bds key ("windows", "linux"), "" without one and for minecraft;
-     * null for the other kinds.
+     * The build hint of a virtual key: its variant ("windows", "linux"), "" without one; null for the other kinds.
      */
     public final String buildHint;
 
     /**
      * Classifies a key of "deps" with its value. IllegalArgumentException, with the reason, for a key that is not
-     * valid: {@code @modpack} with a value other than "*", another key that starts with '@', minecraft with a variant,
-     * bds with a variant other than "", "windows" and "linux", and a normal key whose id is not a package id or whose
-     * variant is "" after a '#'.
+     * valid: {@code @modpack} or {@code @library} with a value other than "*", minecraft or bds with a variant other
+     * than "", "windows" and "linux", and a normal key whose id is not a package id or whose variant is "" after a
+     * '#'. Another key that starts with '@' is fake and marks nothing: it is ignored.
      */
     public static Dependency classify(String key, String value) { throw new UnsupportedOperationException(); }
 

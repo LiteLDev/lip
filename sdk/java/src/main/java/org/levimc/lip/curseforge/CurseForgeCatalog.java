@@ -172,9 +172,8 @@ public final class CurseForgeCatalog {
                 SemVer v = SemVer.parse(CurseForge.fileVersion(fileId, integer(o.get("releaseType"))));
                 if (v != null && !versions.contains(v)) versions.add(v);
             }
-            // A short page is the last one; CurseForge reads no page past its first LIMIT results.
-            if (files.getAsJsonArray().size() < CurseForgeFeed.PAGE_SIZE
-                    || index + 2 * CurseForgeFeed.PAGE_SIZE > CurseForgeFeed.LIMIT) break;
+            // A short page is the last one, as the engine reads the files of a project.
+            if (files.getAsJsonArray().size() < CurseForgeFeed.PAGE_SIZE) break;
         }
         versions.sort(Collections.reverseOrder());
         List<String> names = new ArrayList<>();

@@ -524,44 +524,30 @@ public final class Catalog {
         return out;
     }
 
-    /** Where the version list of a package comes from (lip-sdk(3), "Version lists"; {@link #versionSource}). */
+    /** Where the versions of a package come from when it is resolved ({@link #versionSource}). */
     public enum VersionSource {
-        /** The file of the catalogue of the package: an id under github.com/LiteLDev/ other than the game. */
-        CATALOG,
-        /** The git version tags of its repository: an id of another owner. */
+        /** The git version tags of its repository: every package other than the game, LiteLDev's included. */
         GIT,
         /** The versions of the game ({@link #gameVersions}): github.com/LiteLDev/minecraft and github.com/LiteLDev/bds. */
         GAME
     }
 
-    /** Where the versions of the package id (without a variant) come from. */
+    /** Where the versions of the package id (without a variant) come from when it is resolved. */
     public static VersionSource versionSource(String id) {
-        if (PackageId.isGame(id)) return VersionSource.GAME;
-        return PackageId.isLiteLDev(id) ? VersionSource.CATALOG : VersionSource.GIT;
+        return PackageId.isGame(id) ? VersionSource.GAME : VersionSource.GIT;
     }
 
     /**
-     * The versions of a package whose versions the catalogue lists ({@link VersionSource#CATALOG}): the "version" of
-     * each member of "versions" of its file of the catalogue, {@code https://levimc.org/api/v5/mods/<id>/index.json},
-     * in its order, and nothing else; no repository is read.
+     * The versions that the catalogue lists for a package: the "version" of each member of "versions" of its file of
+     * the catalogue, {@code https://levimc.org/api/v5/mods/<id>/index.json}, in its order. A read for user interfaces
+     * only: what an engine resolves a package to comes from its source ({@link #versionSource}), never from this list.
      *
-     * @throws CatalogException {@code ERR_PKG_VERSION_NOT_FOUND} when the catalogue has no file for it;
+     * @throws CatalogException {@code ERR_PKG_NOT_FOUND} when the catalogue has no file for it;
      *                          {@code ERR_PKG_INDEX_UNAVAILABLE} when the file cannot be read;
      *                          {@code ERR_PKG_TASK_CANCELLED} when ctx fires
-     * @throws IllegalArgumentException for an id whose versions come from elsewhere
      */
     public List<String> versionList(Cancel ctx, String id) throws CatalogException {
-        if (versionSource(id) != VersionSource.CATALOG) {
-            throw new IllegalArgumentException(id + ": its versions are not listed by the catalogue");
-        }
-        CatalogModels.Detail d;
-        try {
-            d = fetchDetail(ctx, id, false);
-        } catch (CatalogException e) {
-            if (!e.code().equals(CatalogException.ERR_PKG_NOT_FOUND)) throw e;
-            throw new CatalogException(CatalogException.ERR_PKG_VERSION_NOT_FOUND,
-                    id + " has no file in the catalogue", e);
-        }
+        CatalogModels.Detail d = fetchDetail(ctx, id, false);
         List<String> out = new ArrayList<>();
         for (CatalogModels.Detail.Version v : CatalogModels.Detail.list(d.versions)) {
             if (v != null && v.version != null) out.add(v.version);
@@ -1110,7 +1096,7 @@ public final class Catalog {
                 JsonElement platform;
                 JsonElement stars;
                 JsonElement downloads;
-                /** What the latest version installs: "modpack" alone, or any of "mod", "addon" and "world". */
+                /** What the latest version installs: "modpack" alone, or any of "mod", "addon", "world" and "library". */
                 JsonElement kinds;
             }
 

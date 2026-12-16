@@ -11,7 +11,7 @@ package org.levimc.lip.ids;
 public final class PackageId {
     private PackageId() { throw new UnsupportedOperationException(); }
 
-    /** The owner of the short keys and of the packages whose versions the catalogue lists (prot/lip-sdk.3.scd, "Version lists"). */
+    /** The owner of the short keys (prot/lip-package.7.scd, "Dependency kinds"). */
     public static final String LITELDEV_PREFIX = "github.com/LiteLDev/";
 
     /** The game, the canonical virtual dependency. */

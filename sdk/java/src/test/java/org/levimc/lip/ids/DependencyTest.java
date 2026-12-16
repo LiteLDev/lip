@@ -18,7 +18,7 @@ import java.util.Arrays;
 public class DependencyTest {
     private static void classifies(String key, String kind, boolean isShort, String expanded, String id, String variant,
                                    String buildHint) {
-        Dependency d = Dependency.classify(key, Dependency.MODPACK_KEY.equals(key) ? "*" : "1.0.0");
+        Dependency d = Dependency.classify(key, key.startsWith("@") ? "*" : "1.0.0");
         assertEquals(key, kind, d.kind.name().toLowerCase(java.util.Locale.ROOT));
         assertEquals(key, isShort, d.isShort);
         assertEquals(key, expanded, d.expanded);
@@ -48,10 +48,19 @@ public class DependencyTest {
         assertNotNull(Dependency.check("@modpack", "1.0.0"));
         assertNotNull(Dependency.check("@modpack", ""));
         assertNull(Dependency.check("minecraft", "1.21.130"));
-        for (String bad : Arrays.asList("@other", "minecraft#linux", "github.com/LiteLDev/Minecraft#windows",
-                "bds#client", "github.com/LiteLDev/bds#server", "LeviLamina#", "a//b", "")) {
+        for (String bad : Arrays.asList("minecraft#client", "github.com/LiteLDev/Minecraft#server", "bds#client",
+                "github.com/LiteLDev/bds#android", "LeviLamina#", "a//b", "")) {
             assertNotNull(bad, Dependency.check(bad, "1.0.0"));
         }
+        // D3': @library marks a library; another @ key is fake and ignored, whatever its value.
+        classifies("@library", "fake", false, "@library", null, null, null);
+        assertNull(Dependency.check("@library", "*"));
+        assertNotNull(Dependency.check("@library", "1"));
+        assertNull(Dependency.check("@other", "1.0.0"));
+        assertEquals(DependencyKind.FAKE, Dependency.classify("@future", "").kind);
+        // minecraft takes the build hints; bds#v is minecraft#v.
+        classifies("minecraft#linux", "virtual", true, "github.com/LiteLDev/minecraft#linux", PackageId.MINECRAFT, null, "linux");
+        classifies("github.com/LiteLDev/Minecraft#windows", "virtual", false, "github.com/LiteLDev/Minecraft#windows", PackageId.MINECRAFT, null, "windows");
     }
 
     /** conformance/ids/depkinds.json, once the fixture is in the tree. */

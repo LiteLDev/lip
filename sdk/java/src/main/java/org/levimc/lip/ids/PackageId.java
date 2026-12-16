@@ -4,7 +4,7 @@ import org.levimc.lip.engine.Source;
 
 /** Package ids (lip-package(7), "Package ids") and the ids that the SDK knows by name. */
 public final class PackageId {
-    /** The owner of the short keys and of the packages whose versions the catalogue lists (lip-sdk(3), "Version lists"). */
+    /** The owner of the short keys (lip-package(7), "Dependency kinds"). */
     public static final String LITELDEV_PREFIX = "github.com/LiteLDev/";
     /** The game, the canonical virtual dependency. */
     public static final String MINECRAFT = "github.com/LiteLDev/minecraft";

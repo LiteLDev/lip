@@ -102,7 +102,7 @@ public final class CatalogModels {
 
         /**
          * What the latest version installs, as the catalogue's {@code kinds} say: "modpack" alone, else any of "mod",
-         * "addon" and "world"; without them ["modpack"] for a modpack, else ["mod"].
+         * "addon", "world" and "library"; without them ["modpack"] for a modpack, else ["mod"].
          */
         public final List<String> kinds;
 
@@ -233,7 +233,7 @@ public final class CatalogModels {
         /** The platforms that entries of the latest version run on (RIDs). */
         public List<String> platform;
 
-        /** What the latest version installs: "modpack" alone, or any of "mod", "addon" and "world". */
+        /** What the latest version installs: "modpack" alone, or any of "mod", "addon", "world" and "library". */
         public List<String> kinds;
 
         /** The catalogue's games of the mod (over its versions); null when the catalogue gives none. */
@@ -410,6 +410,9 @@ public final class CatalogModels {
 
     /** The kind of a modpack in {@code kinds} (prot/lip-catalog.7.scd, "Members"). */
     public static final String KIND_MODPACK = "modpack";
+
+    /** The kind of a prerequisite library in {@code kinds}, which a package marks with {@code @library}. */
+    public static final String KIND_LIBRARY = "library";
 
     /** Whether {@code kinds} makes a mod a modpack: it has "modpack" (prot/lip-catalog.7.scd, "Members"). */
     public static boolean isModpack(Collection<String> kinds) { throw new UnsupportedOperationException(); }
