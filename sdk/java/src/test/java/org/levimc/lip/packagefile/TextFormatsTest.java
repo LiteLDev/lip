@@ -1,4 +1,4 @@
-package org.levimc.lip.engine;
+package org.levimc.lip.packagefile;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -16,13 +16,13 @@ import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 
-/** TOML and JSON files (README conventions) and the template subset (package 3). */
+/** TOML and JSON files (prot/lip-protocol.7.scd, "Files") and templates (prot/lip.toml.5.scd, "Templates"). */
 public class TextFormatsTest {
     @Rule
     public TemporaryFolder tmp = new TemporaryFolder();
 
     private static JsonObject toml(String s) {
-        return TextFormats.parseToml(s.getBytes(StandardCharsets.UTF_8));
+        return TomlJson.parse(s.getBytes(StandardCharsets.UTF_8));
     }
 
     private static void assertToml(String toml, String json) {
@@ -47,6 +47,9 @@ public class TextFormatsTest {
                 {"[[v]]\nx = 1\n[[v]]\nx = 2\n[v.s]\ny = 3", "{v:[{x:1},{x:2,s:{y:3}}]}"},
                 {"[f]\napple.color = 'red'\n[f.apple.texture]\nsmooth = true", "{f:{apple:{color:'red',texture:{smooth:true}}}}"},
                 {"\uFEFFa = 1\r\nb = 2\r\n", "{a:1,b:2}"},
+                // TOML 1.1, as lip reads it.
+                {"a = \"\\e\\x41\"\nb = { c = 1, }\nd = {\ne = 2\n}", "{a:'\\u001bA',b:{c:1},d:{e:2}}"},
+                {"[a.b.c]\n[a]\nb.d = 1", "{a:{b:{c:{},d:1}}}"},
         };
         for (String[] c : cases) assertToml(c[0], c[1]);
     }
@@ -55,8 +58,8 @@ public class TextFormatsTest {
     public void rejectsInvalidToml() {
         String[] bad = {"a = 1979-05-27", "a = 07:32:00", "a = 1979-05-27T07:32:00Z", "a = inf", "a = -nan", "a = 1e400",
                 "a = 1\na = 2", "[a]\n[a]", "a.b = 1\n[a]", "a = {b = 1}\na.c = 2", "a = {b = 1}\n[a.c]", "a = [1]\n[[a]]",
-                "[a.b.c]\n[a]\nb.d = 1", "[f]\napple.color = 1\n[f.apple]", "a = 1 b = 2", "a = \"\\e\"", "a = \"x\ny\"",
-                "a = 01", "a = 0x", "a = 1__0", "a = 9223372036854775808", "a = { b = 1, }", "a = {\nb = 1}", "= 1",
+                "[f]\napple.color = 1\n[f.apple]", "a = 1 b = 2", "a = \"x\ny\"",
+                "a = 01", "a = 0x", "a = 1__0", "a = 9223372036854775808", "= 1",
                 "a = \"unterminated", "a = 1\rb = 2", "a = \"\u0001\"", "\"\"\"k\"\"\" = 1", "a = ", "[a]x",
                 "a" + ".a".repeat(5000) + " = 1", "[a" + ".a".repeat(5000) + "]", "[a" + ".a".repeat(60) + "]\nb" + ".b".repeat(30) + " = [[[[[[[[[[1]]]]]]]]]]"};
         for (String s : bad) {
@@ -68,7 +71,7 @@ public class TextFormatsTest {
             }
         }
         try {
-            TextFormats.parseToml(new byte[] {'a', '=', '"', (byte) 0xff, '"'});
+            TomlJson.parse(new byte[] {'a', '=', '"', (byte) 0xff, '"'});
             fail("accepted invalid UTF-8");
         } catch (IllegalArgumentException expected) {
             // expected
@@ -94,8 +97,8 @@ public class TextFormatsTest {
         o.addProperty("format", 4);
         o.addProperty("github_proxy", "https://p.example/\"q\"\\");
         o.addProperty("a key", true);
-        byte[] text = TextFormats.writeToml(o);
-        assertEquals(o, TextFormats.parseToml(text));
+        byte[] text = TomlJson.serializeToUtf8Bytes(o);
+        assertEquals(o, TomlJson.parse(text));
         File f = new File(tmp.getRoot(), "config.toml");
         TextFormats.writeAtomically(f, text);
         TextFormats.writeAtomically(f, "format = 4\n".getBytes(StandardCharsets.UTF_8));
@@ -117,12 +120,14 @@ public class TextFormatsTest {
                 // As in Scriban: a code block that is not closed runs to the end; "size" of a string is its length,
                 // any other member of a value that is not an object is null.
                 {"a{{ version", "a1.2.3"}, {"{{ version}}{{", "1.2.3"}, {"[{{ version.size }}|{{ version.x }}|{{ f.x }}]", "[5||]"},
+                {"{{ info }}|{{ a; b }}|{%{ {{raw}} }%}|{{ $x }}|{{ info[\"name\"] }}", "{name: \"N\", n: 5}|| {{raw}} ||N"},
         };
-        for (String[] c : cases) assertEquals(c[0], c[1], Template.render(c[0], vars));
-        for (String bad : new String[] {"{{ version }", "{{ missing.x }}", "{{ z.x }}", "{{ info }}", "{{ tags[0] }}",
-                "{{ a; b }}", "{{ end }}", "{%{ raw }%}", "{{ $x }}", "{{ version.size.x.y }}", "{{{version}}}"}) {
+        for (String[] c : cases) assertEquals(c[0], c[1], PackageTemplates.render(c[0], vars));
+        for (String bad : new String[] {"{{ version }", "{{ missing.x }}", "{{ z.x }}", "{{ tags[0] }}",
+                "{{ end }}", "{{ version.size.x.y }}", "{{{version}}}", "{{ string.upcase version }}",
+                "{{ version | x }}", "{{ 1 + 2 }}"}) {
             try {
-                Template.render(bad, vars);
+                PackageTemplates.render(bad, vars);
                 fail("rendered: " + bad);
             } catch (IllegalArgumentException expected) {
                 assertTrue(expected.getMessage() != null);

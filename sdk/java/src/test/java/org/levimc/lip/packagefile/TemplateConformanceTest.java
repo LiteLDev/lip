@@ -1,4 +1,4 @@
-package org.levimc.lip.engine;
+package org.levimc.lip.packagefile;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -33,7 +33,7 @@ public class TemplateConformanceTest {
 
             String got = null, failure = null;
             try {
-                got = Template.render(template, JsonParser.parseString(model).getAsJsonObject());
+                got = PackageTemplates.render(template, JsonParser.parseString(model).getAsJsonObject());
             } catch (RuntimeException e) {
                 failure = e.getClass().getSimpleName() + ": " + e.getMessage();
             }

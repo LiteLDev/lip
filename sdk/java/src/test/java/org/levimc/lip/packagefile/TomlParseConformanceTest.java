@@ -1,4 +1,4 @@
-package org.levimc.lip.engine;
+package org.levimc.lip.packagefile;
 
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
@@ -39,7 +39,7 @@ public class TomlParseConformanceTest {
             JsonObject got = null;
             String error = null;
             try {
-                got = TextFormats.parseToml(input);
+                got = TomlJson.parse(input);
             } catch (RuntimeException e) {
                 error = e.getClass().getSimpleName() + ": " + e.getMessage();
             }
