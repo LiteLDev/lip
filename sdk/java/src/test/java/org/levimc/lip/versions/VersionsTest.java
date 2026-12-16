@@ -99,4 +99,22 @@ public class VersionsTest {
         assertTrue(Versions.isPrerelease("1.0.0-rc.1"));
         assertTrue(Versions.isStable("1.0.0"));
     }
+
+    /** A build whose release or patch is longer than SemVer reads is not a build, and byVersion leaves it out. */
+    @Test
+    public void overlongBuild() {
+        StringBuilder digits = new StringBuilder();
+        for (int i = 0; i < 1100; i++) digits.append('1');
+        String patch = "1.21.50." + digits, release = "1.21." + digits;
+        org.junit.Assert.assertNull(Versions.parseGame(patch));
+        org.junit.Assert.assertNull(Versions.parseGame(release));
+        org.junit.Assert.assertNull(Versions.parseGame("v" + release + ".1"));
+        java.util.List<GameVersion> builds = new java.util.ArrayList<>();
+        builds.add(Versions.parseGame(patch));
+        builds.add(Versions.parseGame("1.21.50.07"));
+        java.util.Map<String, GameVersion> by = Versions.byVersion(builds);
+        org.junit.Assert.assertEquals(java.util.Arrays.asList("1.21.50", "1.21.50-patch.7"), new java.util.ArrayList<>(by.keySet()));
+        org.junit.Assert.assertFalse(Versions.gameSatisfies(patch, "*"));
+        org.junit.Assert.assertFalse(Versions.gamesEqual(patch, patch));
+    }
 }

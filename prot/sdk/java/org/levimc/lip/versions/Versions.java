@@ -24,7 +24,8 @@ public final class Versions {
      * The game versions of a build: three or four decimal numbers separated by ".", optionally after one "v" or "V",
      * nothing else. Its release is a.b.c and, with a fourth number d, its patch a.b.c-patch.d, the numbers without
      * leading zeros; when c is 1000 or more, c / 100 (rounded down) and c % 100 stand for c and d, whatever d is, so
-     * that such a build has a patch even of three numbers. Null when build is not a build.
+     * that such a build has a patch even of three numbers. Null when build is not a build, or its release or patch is
+     * not a SemVer version, such as one longer than 1024 characters.
      */
     public static GameVersion parseGame(String build, boolean preview) { throw new UnsupportedOperationException(); }
 
