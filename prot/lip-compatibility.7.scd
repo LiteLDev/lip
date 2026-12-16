@@ -104,8 +104,7 @@ The mapping is not defined here; it should agree with "tooth.json" for every env
 
 - A dependency on *github.com/LiteLDev/LeviLamina#client*, or *#client\_<y>*, the package id compared ASCII case-insensitively, whose range admits a version of at least 26.60.8 becomes one on *github.com/LiteLDev/LeviLamina*, or *#<y>*, whose range admits exactly the versions of at least 26.60.8 that the original admits, unless the entry also depends on that. A dependency whose range admits no such version is kept.
 - Then an entry for the client side of the variant *client*, or *client\_<y>*, with a dependency that became one on *github.com/LiteLDev/LeviLamina*, or *#<y>* with the same *<y>*, belongs to the variant *""*, or *<y>*, instead, unless that variant already has an entry for the client side and the same platform.
-
-- A dependency on *github.com/LiteLDev/bds* without a variant, or with the variant *windows*, written in any form that "Dependency kinds" (*lip-package*(7)) reads as such, becomes one on *github.com/LiteLDev/minecraft* with the same range; one on *github.com/LiteLDev/bds#linux* is written so. So the game dependencies of the result are written as *lip.toml*(5) says.
+- A dependency on *github.com/LiteLDev/bds*, with or without a variant, written in any form that *lip-package*(7), "Dependency kinds" reads as such, becomes one on *github.com/LiteLDev/minecraft* with the same variant and the same range. So the game dependencies of the result are written as *lip.toml*(5) says.
 
 *lip* tells the user about each such change.
 

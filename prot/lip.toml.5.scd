@@ -82,9 +82,9 @@ An entry:
 :  optional
 :  A table with the optional keys *pre\_install*, *post\_install*, *pre\_uninstall* and *post\_uninstall*, each an array of strings.
 
-A key of *deps* that starts with *@* is a *fake dependency*. The only fake dependency is *@modpack*, whose value is *"\*"*: the entry is that of a modpack (*lip-package*(7), "Resolution"). Any other key that starts with *@*, and *@modpack* with any other value, is not valid.
+A key of *deps* that starts with *@* is a *fake dependency*, which names no package. *@modpack*, whose value is *"\*"*, makes the entry that of a modpack (*lip-package*(7), "Resolution"); *@library*, whose value is *"\*"*, marks the package as a library, and changes nothing else. *@modpack* or *@library* with any other value is not valid; any other key that starts with *@* is ignored, whatever its value. These keys are case-sensitive: *@Modpack* is such another key. A key that does not start with *@* and ends in its first *#*, an empty variant, is not valid.
 
-A key whose location is *github.com/LiteLDev/minecraft* or *github.com/LiteLDev/bds* is a *virtual dependency*, on the game of the workspace, not on a package (*lip-package*(7), "The game"). *github.com/LiteLDev/minecraft*, the canonical name, takes no variant; *github.com/LiteLDev/bds*, a legacy alias read as it, takes only the variants *windows* and *linux*, its build hint. A program that writes a package file writes the game dependency as *github.com/LiteLDev/minecraft*, or as *github.com/LiteLDev/bds#linux* for the Linux server.
+A key whose location is *github.com/LiteLDev/minecraft* or *github.com/LiteLDev/bds* is a *virtual dependency*, on the game of the workspace, not on a package (*lip-package*(7), "The game"). *github.com/LiteLDev/minecraft* is the canonical name, and *github.com/LiteLDev/bds* a legacy alias read as it with the same variant. Either takes the variants *windows* and *linux*, the build of the server that it needs, and no other; in an entry of the side *client* it takes none. A program that writes a package file writes the game dependency as *github.com/LiteLDev/minecraft*, with *#windows* or *#linux* when it names a build.
 
 No two entries of the same variant have the same *side* and the same *platform*.
 

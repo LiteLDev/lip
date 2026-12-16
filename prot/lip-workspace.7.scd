@@ -112,17 +112,18 @@ An operation that cannot end in such an S is a failure. When several such S exis
 
 The game of a workspace is that of *lip-package*(7), "The game": the host provides it, and it is not a package. A request whose source is a remote repository whose location is *github.com/LiteLDev/minecraft* or *github.com/LiteLDev/bds* (*lip-package*(7), "Dependency kinds") is a *game request*: it requests the game, not a package. Its build hint is the variant of the source; a game request whose variant a game dependency may not have (*lip-package*(7), "Dependency kinds") fails the operation before anything changes. Its range is the version of its ref (*@<version>*), a range that the game versions of that version alone satisfy, or the range of the request without a ref.
 
-An operation *keeps the game* when the game of the workspace satisfies every game dependency of the packages it would install or keep, and every game request; it then leaves the game alone. Otherwise, when the operation may change the game, it changes it to the *new game*. The *candidate builds* are the builds of the side of the environment (*lip-sdk*(3), "Game versions") and, for the side *"server"*, of the build hint *"windows"* or *"linux"* that these dependencies and requests select (*lip-package*(7), "The game"), which must all select the same one. Their game versions are taken from the highest SemVer <https://semver.org/spec/v2.0.0.html> precedence to the lowest, each with the first of the candidate builds whose release or patch it is, those of builds that are not previews first: the new game is the build of the first of them whose build satisfies them all. No build of the server is a preview. *lip-setup*(1), "The game version" chooses so too. An operation of *lip* may change the game only as a setup (*lip-setup*(1), "Setting up"); which operations of a launcher may is not defined here. When the operation may not change the game, or no build satisfies them all, it fails before anything changes.
+An operation *keeps the game* when the game of the workspace satisfies every game dependency of the packages it would install or keep, and every game request; it then leaves the game alone. Otherwise it needs the *new game*. The *candidate builds* are the builds of the side of the environment (*lip-sdk*(3), "Game versions") and, for the side *"server"*, of the build hint *"windows"* or *"linux"* that these dependencies and requests select (*lip-package*(7), "The game"), which must all select the same one. Their game versions are taken from the highest SemVer <https://semver.org/spec/v2.0.0.html> precedence to the lowest, each with the first of the candidate builds whose release or patch it is, those of builds that are not previews first: the new game is the build of the first of them whose build satisfies them all. No build of the server is a preview. *lip-setup*(1), "The game version" chooses so too.
 
-An operation *uninstalls the game* when a request of it to uninstall names the game (*lip-uninstall*(1)); it fails before anything changes when a package that stays installed has a game dependency.
+Only an operation that installs or updates packages changes the game, by installing the new game or upgrading the game to it, and only when the host agrees: the operation asks the confirmer of its host (*lip-sdk*(3), "Host interfaces", *Confirmer.confirmGame*) with the game of the workspace, or none, and the new game. When no build satisfies them all, or the host does not agree, the operation fails with *ERR\_PKG\_GAME\_VERSION\_UNSUPPORTED* (*lip-sdk*(3), "Errors") before anything changes. *lip* agrees only in a setup (*lip-setup*(1), "Setting up"): there its answer is the question of the license of the game (*lip-setup*(1), "The license"), and it agrees when the user accepts the license, or, in the setup that *lip update* carries out (*lip-update*(1), "Updating a pack"), without asking. When a launcher agrees is not defined here.
+
+No operation uninstalls the game. Uninstalling packages, all of them included, leaves the game, its files and its record in the state file in place.
 
 The game is not part of the transaction of the operation ("Atomicity"):
 
 - The operation installs the new game, with the game provider of the host, after it decides what it does and before it starts to change the workspace ("Carrying out an operation", step 5), and then writes the state file with the new game and its packages as before. When that fails, the operation fails, and no package changes.
-- It uninstalls the game, with the game provider, after the operation completes ("Carrying out an operation", step 12), and then writes the state file without the game.
 - When the operation fails after the new game was installed, the new game stays, and the state file records it, with the packages as before the operation. An operation that the packages then need, such as the same setup again, keeps that game and changes only the packages.
 
-A dry run installs and uninstalls no game: it names the game that it would install or uninstall.
+A dry run installs no game, and asks the host nothing about it: it names the game that it would install.
 
 ## Installing and uninstalling
 
@@ -324,7 +325,7 @@ An operation does, in order:
 
 . Take the workspace lock. When another process holds it, it is a failure.
 . When *.lip/journal* exists, recover (*journal*(5), "Recovery").
-. Read the state file, adopt content ("Adoption"), and decide what the operation does ("Valid states", "The game", "Installing and uninstalling", "Operations"), and which hook commands it runs ("Confirming hook commands"). A failure here is an early failure ("Atomicity", rule 1).
+. Read the state file, adopt content ("Adoption"), and decide what the operation does ("Valid states", "The game", "Installing and uninstalling", "Operations"), which hook commands it runs ("Confirming hook commands"), and, when it changes the game, whether the host agrees ("The game"). A failure here is an early failure ("Atomicity", rule 1).
 . When the operation runs a hook command and the host is *lip* and the platform of its environment is a Windows platform, prepare the system ("System dependencies"). A failure here is an early failure ("Atomicity", rule 1).
 . When the operation changes the game, install the new game with the game provider of the host, and write the state file with it, through *.lip/state.json.tmp* ("The game"). A failure here fails the operation, and no package changes.
 . When the operation makes no change and runs no hook command, write the new state file to *.lip/state.json.tmp*, rename it to *.lip/state.json*, and go to step 12.
@@ -333,7 +334,6 @@ An operation does, in order:
 . Write the new state file to *.lip/state.json.tmp*.
 . Append a *"Commit"* record to the journal, and flush it to the operating system.
 . Rename *.lip/state.json.tmp* to *.lip/state.json*, then complete the operation (*journal*(5), "Recovery").
-. When the operation uninstalls the game, uninstall it with the game provider of the host, and write the state file without it ("The game").
 . Release the workspace lock.
 
 When step 11 fails to rename the file, the implementation replaces the journal by one without the *"Commit"* record before it undoes the operation.

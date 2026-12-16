@@ -32,7 +32,7 @@ The top-level object:
 :  A non-empty string: the platform of the environment.
 |  *game*
 :  optional
-:  The game of the workspace (*lip-package*(7), "The game"), as the game provider of the host installed it last: an object with the required member *build*, a string, its build (*lip-package*(7), "Game versions"), and the member *build\_hint*: in a workspace of the server, required, *"windows"* or *"linux"*; in an instance, optional, *""*, its default. Without it, the workspace has no game that an operation installed (*lip-workspace*(7), "The game").
+:  The game of the workspace (*lip-package*(7), "The game"), as the game provider of the host installed it last: an object with the required member *build*, a string, its build (*lip-package*(7), "Game versions"), and the optional member *build\_hint*, *""* (its default), *"windows"* or *"linux"*: the build of the server, *""* being read as *"windows"* in a workspace of the server; *""* in an instance. The game is not a package, and has no member *explicit*. Uninstalling packages keeps it (*lip-workspace*(7), "The game"). Without it, the workspace has no game that an operation installed (*lip-workspace*(7), "The game").
 |  *packages*
 :  required
 :  An array with one object for each installed package, in installation order. The game is not a package, and no member of *packages* is a package of *github.com/LiteLDev/minecraft* or *github.com/LiteLDev/bds*.

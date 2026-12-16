@@ -116,16 +116,13 @@ filesystem:
 network:
   outbound:
     # levimc.org
-    - "https://levimc.org:443/api/v5/mods/*"                      # lip-catalog(7), "Files" (index.json, <id>/index.json)
-    - "https://levimc.org:443/api/v5/mods/github.com/LiteLDev/*/index.json"  # lip-package(7), "Remote repositories" (version lists of
-                                                                   #   github.com/LiteLDev/* ids, the only source of their versions); lip-sdk(3), "Version lists"
+    - "https://levimc.org:443/api/v5/mods/*"                      # lip-catalog(7), "Files" (index.json, <id>/index.json; lip-sdk(3), "Version lists")
     - "https://levimc.org:443/api/v5/mc/bds/versions/index.json"  # lip-package(7), "The server" (builds list); lip-sdk(3), "Game versions"
-    - "https://levimc.org:443/api/v5/mc/gdk/versions/index.json"  # lip-catalog(7), "Versions of the client" (launchers)
-    - "https://levimc.org:443/api/v5/mc/android/versions/index.json"  # lip-catalog(7), "Versions of the client" (launchers)
-    # git repositories: any host that a module path names. For an id below github.com/LiteLDev/, only to
-    # obtain the archive of a version, asking for its one tag (ls-refs, ref-prefix refs/tags/vV), never to
-    # list its versions (lip-package(7), "Remote repositories"). github.com/LiteLDev/minecraft and
-    # github.com/LiteLDev/bds are never contacted: they name the game (lip-package(7), "The game").
+    - "https://levimc.org:443/api/v5/mc/gdk/versions/index.json"  # lip-catalog(7), "Versions of the client" (launchers); lip-sdk(3), "Game versions"
+    - "https://levimc.org:443/api/v5/mc/android/versions/index.json"  # lip-catalog(7), "Versions of the client" (launchers); lip-sdk(3), "Game versions"
+    # git repositories: any host that a module path names, LiteLDev ones included (their versions are their
+    # version tags). github.com/LiteLDev/minecraft and github.com/LiteLDev/bds are never contacted: they name
+    # the game, whose versions come only from the mc/ lists above (lip-package(7), "The game").
     - "https://<repo>.git/info/refs?service=git-upload-pack"      # lip-package(7), "Remote repositories" (any host)
     - "https://<repo>.git/git-upload-pack"                         # lip-package(7), "Remote repositories" (any host)
     # GitHub

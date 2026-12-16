@@ -89,20 +89,20 @@
     }
   },
   "required": ["format", "side", "platform", "packages"],
-  "if": { "properties": { "side": { "const": "server" } } },
-  "then": {
-    "properties": {
-      "game": {
-        "properties": { "build_hint": { "enum": ["windows", "linux"] } },
-        "required": ["build_hint"]
-      }
-    }
-  },
-  "else": {
-    "properties": { "game": { "properties": { "build_hint": { "const": "" } } } }
-  },
   "not": {
     "description": "The keys of lip before v0.40.",
     "required": ["runtime"]
+  },
+  "if": {
+    "properties": { "side": { "const": "client" } },
+    "required": ["side"]
+  },
+  "then": {
+    "description": "The game of an instance has the build hint \"\" (state.json(5), game).",
+    "properties": {
+      "game": {
+        "properties": { "build_hint": { "const": "" } }
+      }
+    }
   }
 }

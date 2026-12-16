@@ -19,7 +19,7 @@ The catalogue only tells what a mod is and where it fits: what a program install
 |  *https://levimc.org/api/v5/mods/<id>/index.json*
 :  The *file of the mod* whose member *id* in *index.json* is *<id>*, written as it is, */* included.
 
-An id that *index.json* does not list may have a file of its own: *github.com/LiteLDev/LeviLamina*, which no mod of *index.json* is, has the file *https://levimc.org/api/v5/mods/github.com/LiteLDev/LeviLamina/index.json*, the *file of LeviLamina*, which "Compatibility of the server" and "Compatibility of the client" read. The file of every package id below *github.com/LiteLDev/* gives its versions: every program, *lip* and the SDKs, learns the versions of such an id only from its file, its *version list* (*lip-package*(7), "Remote repositories"), and never from its repository; the ids *github.com/LiteLDev/minecraft* and *github.com/LiteLDev/bds*, which name the game, have no file: their versions are the game versions of the builds of the game (*lip-sdk*(3), "Game versions").
+An id that *index.json* does not list may have a file of its own: *github.com/LiteLDev/LeviLamina*, which no mod of *index.json* is, has the file *https://levimc.org/api/v5/mods/github.com/LiteLDev/LeviLamina/index.json*, the *file of LeviLamina*, which "Compatibility of the server" and "Compatibility of the client" read. The *versions* that the file of a mod lists may be shown, as the SDKs give them (*lip-sdk*(3), "Version lists"); they decide nothing: the versions of a package are those of its source (*lip-package*(7), "Resolution"), those of a remote repository its version tags, for the packages of LiteLDev as for any other. The game, *github.com/LiteLDev/minecraft* and *github.com/LiteLDev/bds*, has no file: its versions are those of its builds (*lip-sdk*(3), "Game versions").
 
 A client of the catalogue reads a file of it with an HTTPS GET of its URL, following redirects, whatever *github\_proxy* (*config.toml*(5)) is. A file of the catalogue that cannot be read, or that is not a JSON object, is not a failure of a command: what it would tell is not known.
 
@@ -64,7 +64,7 @@ A client of the catalogue reads the members below, and no other. A member that i
 |  *requiredBy*
 :  A number; 0 when missing. Shown.
 |  *kinds*
-:  An array of strings: what the latest version of the mod installs, *"modpack"* alone, or any of *"mod"*, *"addon"* and *"world"*. Other strings are left out; without any, *["mod"]*. A mod is a *modpack*, its latest version a modpack (*lip-package*(7), "Resolution"), when its *kinds* has *"modpack"*.
+:  An array of strings: what the latest version of the mod installs, *"modpack"* alone, or any of *"mod"*, *"addon"* and *"world"*; and *"library"* besides them when an entry of the latest version has the fake dependency *@library* (*lip-package*(7), "Dependency kinds"). Other strings are left out; without any but *"library"*, *"mod"* is read too. A mod is a *modpack*, its latest version a modpack (*lip-package*(7), "Resolution"), when its *kinds* has *"modpack"*, and a *library* when it has *"library"*; a client of the catalogue may show libraries apart, and installs them as any other mod.
 |  *games*
 :  The *games* of the latest version of the mod ("Games"). Shown, and used to filter, by *lip* with its member *server* and by a launcher with its member *client*; how is not defined here.
 

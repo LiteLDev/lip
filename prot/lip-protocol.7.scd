@@ -168,6 +168,6 @@ Concepts (section 7):
 |  *lip-uri*(7)
 :  The links of the scheme *levimc*, how they are written, and the files, which open the interface to install a package.
 |  *lip-catalog*(7)
-:  The catalogue of mods of levimc.org: what its clients read, popularity, legacy client variants, compatibility, installing from it, the version lists of the packages of LiteLDev, and the versions of the client that levimc.org lists.
+:  The catalogue of mods of levimc.org: what its clients read, popularity, legacy client variants, compatibility, installing from it, and the versions of the client that levimc.org lists.
 |  *lip-compatibility*(7)
 :  Reading and migrating the files of formats 1 to 3 and the workspaces of linux-x64, and the packages that *lip* must install.

@@ -43,13 +43,13 @@ Each SDK spells each item idiomatically, and keeps its words: the words of a nam
 :[ *C#*
 :[ *Java*
 |  module *m*
-:  the package *m*, *github.com/LiteLDev/lip/sdk/go/m*
-:  the namespace *Lip.Sdk.M*
-:  the package *org.levimc.lip.m*
+:  the package *m*, *github.com/LiteLDev/lip/sdk/go/m* ("Module names")
+:  the namespace *Lip.Sdk.M* ("Module names")
+:  the package *org.levimc.lip.m* ("Module names")
 |  operation *m.f* of a module
 :  the function *f* of package *m*, in PascalCase
-:  the static method *F* of the static class *M* of its namespace
-:  the static method *f* of the final class *M* of its package
+:  the static method *F* of the static class *M* of its namespace ("Module names")
+:  the static method *f* of the final class *M* of its package ("Module names")
 |  method *T.f*
 :  the method *F* of *T*
 :  the method *F* of *T*
@@ -89,6 +89,73 @@ Each SDK spells each item idiomatically, and keeps its words: the words of a nam
 
 An operation that a pure operation of this page never fails is declared without the failure. Options of an operation, written *options: XOptions*, are a data type of their own in every SDK.
 
+*Module names*
+
+Each module has these names; a data type of a module is in the package, or the namespace, of its module. The root package, or namespace, holds what belongs to no module: the failure and, in Java, *Cancel*.
+
+[[ *Module*
+:[ *Go package*
+:[ *C# namespace and static class*
+:[ *Java package and final class*
+|  (root)
+:  *lip*, *github.com/LiteLDev/lip/sdk/go*
+:  *Lip.Sdk*
+:  *org.levimc.lip*
+|  *ids*
+:  *ids*
+:  *Lip.Sdk.Ids*, *Ids*
+:  *org.levimc.lip.ids*, *Ids*
+|  *versions*
+:  *versions*
+:  *Lip.Sdk.Versions*, *Versions*
+:  *org.levimc.lip.versions*, *Versions*
+|  *catalog*
+:  *catalog*
+:  *Lip.Sdk.Catalog*, *Catalog*
+:  *org.levimc.lip.catalog*, *Catalog*
+|  *curseforge*
+:  *curseforge*
+:  *Lip.Sdk.CurseForge*, *CurseForge*
+:  *org.levimc.lip.curseforge*, *CurseForge*
+|  *packagefile*
+:  *packagefile*
+:  *Lip.Sdk.PackageFile*, *PackageFile*
+:  *org.levimc.lip.packagefile*, *PackageFile*
+|  *engine*
+:  *engine*
+:  *Lip.Sdk.Engine*, *EngineFactory*
+:  *org.levimc.lip.engine*, *EngineFactory*
+|  *config*
+:  *config*
+:  *Lip.Sdk.Config*, *Config*
+:  *org.levimc.lip.config*, *Config*
+|  *modconfig*
+:  *modconfig*
+:  *Lip.Sdk.ModConfig*, *ModConfig*
+:  *org.levimc.lip.modconfig*, *ModConfig*
+|  *serverfiles*
+:  *serverfiles*
+:  *Lip.Sdk.ServerFiles*, *ServerFiles*
+:  *org.levimc.lip.serverfiles*, *ServerFiles*
+|  *modpack*
+:  *modpack*
+:  *Lip.Sdk.Modpack*, *Modpack*
+:  *org.levimc.lip.modpack*, *Modpack*
+|  *modorder*
+:  *modorder*
+:  *Lip.Sdk.ModOrder*, *ModOrder*
+:  *org.levimc.lip.modorder*, *ModOrder*
+|  *sources*
+:  *sources*
+:  *Lip.Sdk.Sources*, *Sources*
+:  *org.levimc.lip.sources*, *Sources*
+|  *host*
+:  *host*
+:  *Lip.Sdk.Host*, no static class: the module has no operation
+:  *org.levimc.lip.host*, no class: the module has no operation
+
+Two names would collide with the class of their module, and so differ. The data type *PackageFile*, the package file as a document and its editor, is *packagefile.Document* in Go and *PackageFileDocument* in C# and Java, so that the class *PackageFile* holds the operations of the module. The class of the module *engine* is *EngineFactory* in C# and Java, so that the data type *Engine* keeps its name; in Go it is *engine.Engine*, and the operations are functions of the package. Every other item is spelled as "Spelling" says.
+
 ## Errors
 
 A failure of an operation has a *code*, one of the codes below, and a message for people, which is not defined here. The codes are stable: they keep their meaning in every release of a major version, and a host maps them to its own texts. *conformance/sdk/errors.json* holds failures with their codes.
@@ -102,15 +169,15 @@ A failure of an operation has a *code*, one of the codes below, and a message fo
 |  *ERR\_PKG\_INDEX\_UNAVAILABLE*
 :  *index.json* of the catalogue cannot be read, and the cache has none.
 |  *ERR\_PKG\_NOT\_FOUND*
-:  the catalogue has no mod of that id.
+:  the catalogue has no file for that id (*lip-catalog*(7), "Files"), or no mod of it.
 |  *ERR\_PKG\_VERSION\_NOT\_FOUND*
-:  the version asked for is not a version of the package; or a package id below *github.com/LiteLDev/* has no file of the catalogue, and so no versions (*lip-package*(7), "Remote repositories").
+:  the version asked for is not a version of the package.
 |  *ERR\_PKG\_QUERY\_FAILED*
 :  whether the loader is installed cannot be told (*lip-catalog*(7), "Installing from the catalogue").
 |  *ERR\_FETCH\_LL\_DB*
 :  the loader list cannot be read (*lip-catalog*(7), "Compatibility of the client").
 |  *ERR\_PKG\_GAME\_VERSION\_UNSUPPORTED*
-:  the version does not run on the game of the workspace.
+:  the version does not run on the game of the workspace; or an operation needs a game that the workspace does not have, and no build of the game satisfies it or the host does not agree to install it (*lip-workspace*(7), "The game").
 |  *ERR\_LL\_NO\_COMPATIBLE\_VERSION*
 :  no loader choice exists.
 |  *ERR\_LL\_VERSION\_UNSUPPORTED*
@@ -125,10 +192,38 @@ A failure of an operation has a *code*, one of the codes below, and a message fo
 :  a modpack file is not that of a modpack with a game dependency.
 |  *ERR\_PKG\_INVALID\_GITHUB\_PROXY*
 :  a value of *github\_proxy* is not valid (*config.toml*(5)).
+|  *ERR\_PKG\_WORKSPACE\_LOCKED*
+:  another process holds the workspace lock (*lip-workspace*(7), "Workspace lock").
+|  *ERR\_PKG\_INTERRUPTED*
+:  recovering an interrupted operation fails, and *.lip/journal* is kept (*journal*(5), "Recovery"). A dry run that finds *.lip/journal* does not fail: it reports it and plans with the workspace as it is (*lip*(1), "Dry run").
+|  *ERR\_PKG\_INVALID\_ARGUMENT*
+:  a package argument or a request is not valid (*lip*(1), "Package arguments"; *lip-package*(7), "Sources").
+|  *ERR\_PKG\_INVALID\_PACKAGE*
+:  an archive is not a package, or its package file is not valid (*lip.toml*(5); *lip-package*(7), "Terms"), or a key of its *deps* is not valid (*lip-package*(7), "Dependency kinds").
+|  *ERR\_PKG\_INVALID\_STATE*
+:  the state file, or the journal, cannot be read (*state.json*(5), *journal*(5)).
+|  *ERR\_TOML\_PARSE*
+:  a TOML file cannot be parsed (*lip-protocol*(7), "Files").
+|  *ERR\_JSON\_PARSE*
+:  a JSON file cannot be parsed (*lip-protocol*(7), "Files").
+|  *ERR\_PKG\_ALREADY\_INSTALLED*
+:  a requested package is already explicitly installed, or two requests name the same identity (*lip-install*(1)).
+|  *ERR\_PKG\_NOT\_INSTALLED*
+:  a request of an update or an uninstallation names no installed package (*lip-update*(1), *lip-uninstall*(1)).
+|  *ERR\_PKG\_UNRESOLVED*
+:  a request or a dependency has no candidate, or no set of packages is a valid state (*lip-workspace*(7), "Valid states").
+|  *ERR\_PKG\_DOWNLOAD\_FAILED*
+:  an archive, an asset or a repository cannot be obtained (*lip-workspace*(7), "Installing and uninstalling").
+|  *ERR\_PKG\_FILE\_CONFLICT*
+:  a file to write is owned by another package that it may not override, is below *.lip*, or has a path that the platform forbids (*lip-workspace*(7), "Installing and uninstalling").
+|  *ERR\_PKG\_HOOK\_FAILED*
+:  a hook command exits with a code other than 0, or cannot be started (*lip-workspace*(7), "Running programs").
+|  *ERR\_PKG\_OPERATION\_FAILED*
+:  any other failure, such as a file of a workspace that cannot be written, a workspace operation that fails being undone (*lip-workspace*(7), "Atomicity").
 |  *ERR\_MODCFG\_PATH*, *ERR\_MODCFG\_READ*, *ERR\_MODCFG\_PARSE*, *ERR\_MODCFG\_VALUE*, *ERR\_MODCFG\_WRITE*
 :  a configuration file of a mod: its path is not one of the mod, it cannot be read, it cannot be parsed, a value is not valid, it cannot be written (*lip-tui*(1), "Configuration").
 
-A failure that none of these names, such as a failure of a workspace operation (*lip-workspace*(7), "Atomicity"), has no code; a host must not match the text of its message. The spellings *ERR\_PACKAGE\_NOT\_FOUND*, *ERR\_PACKAGE\_QUERY\_FAILED* and *ERR\_PACKAGE\_VERSION\_NOT\_FOUND* are retired: no SDK reports them.
+Every failure of an operation of this page has one of these codes, *ERR\_PKG\_OPERATION\_FAILED* when no other names it, except a failure of the host's own interfaces, which keeps the code or the error that the host gave; a host must not match the text of a message. The spellings *ERR\_PACKAGE\_NOT\_FOUND*, *ERR\_PACKAGE\_QUERY\_FAILED* and *ERR\_PACKAGE\_VERSION\_NOT\_FOUND* are retired: no SDK reports them.
 
 ## Progress
 
@@ -194,7 +289,7 @@ An SDK keeps the archive of a content package at *<workspace>/.lip/local/<sha256
 
 ## Dependency kinds
 
-*ids.classifyDependency* classifies a key of *deps* with its value as *lip-package*(7), "Dependency kinds" defines, into a *DependencyKey*: *key* as written; *kind* its kind after a short key is expanded; *short* whether it was a short key; *expanded* the key after that expansion, *key* itself when it was not short; *id* the package id it depends on, *github.com/LiteLDev/minecraft* for every virtual key, absent for the fake one; *variant* the variant of a normal key, *""* for the default one, absent otherwise; *buildHint* the build hint of a virtual key, absent otherwise. An engine resolves only normal dependencies, asks the game provider of its host for the virtual ones ("The game and the transaction"), and reads the fake one as the mark of a modpack. *conformance/ids/depkinds.json* holds keys with their kinds, and keys that are not valid.
+*ids.classifyDependency* classifies a key of *deps* with its value as *lip-package*(7), "Dependency kinds" defines, into a *DependencyKey*: *key* as written; *kind* its kind after a short key is expanded; *short* whether it was a short key; *expanded* the key after that expansion, *key* itself when it was not short; *id* the package id it depends on, *github.com/LiteLDev/minecraft* for every virtual key, *bds* included, absent for a fake one; *variant* the variant of a normal key, *""* for the default one, absent otherwise; *buildHint* the build hint of a virtual key, its variant, *""* without one, absent otherwise. Every key that starts with *@* is of the kind *"fake"*: *@modpack* and *@library* with the value *"\*"*, and every other one whatever its value, which is ignored. An engine resolves only normal dependencies, asks the game provider of its host for the virtual ones ("The game and the transaction"), reads *@modpack* as the mark of a modpack and *@library* as that of a library, and ignores the other fake ones. *conformance/ids/depkinds.json* holds keys with their kinds, and keys that are not valid.
 
 ## Game versions
 
@@ -202,7 +297,9 @@ An SDK keeps the archive of a content package at *<workspace>/.lip/local/<sha256
 
 ## Version lists
 
-*CatalogClient.versionList(id)*, and every operation that needs the versions of a package id below *github.com/LiteLDev/* (*lip-package*(7), "Remote repositories"), takes them from the file of the catalogue *https://levimc.org/api/v5/mods/<id>/index.json*: the *version* of each member of its *versions*, in its order, and nothing else. An id that the catalogue has no file for has no versions, and asking for a version of it fails with *ERR\_PKG\_VERSION\_NOT\_FOUND*. The SDK never lists the refs or the tags of a repository below *github.com/LiteLDev/* to learn its versions; it still obtains the archive of a version from the repository. The versions of an id of another owner are its version tags, even when the catalogue has a file for it. *github.com/LiteLDev/minecraft* and *github.com/LiteLDev/bds* have the versions of the game ("Game versions"). *conformance/catalog/versionlist.json* holds ids with where their versions come from.
+The versions of a package are those of its source (*lip-package*(7), "Resolution"): of a remote repository, its version tags; of a project of CurseForge, its files (*lip-package*(7), "CurseForge"). So it is for the packages of *github.com/LiteLDev/* too, LeviLamina included: no package id has a rule of its own. Only the game, *github.com/LiteLDev/minecraft* and *github.com/LiteLDev/bds*, has its versions from levimc.org, those of its builds ("Game versions"), and no program reads a repository of it.
+
+*CatalogClient.versionList(id)* is a read of the catalogue for a user interface: the *version* of each member of the *versions* of the file of the mod *id* (*lip-catalog*(7), "Files", "Members"), in its order; *ERR\_PKG\_NOT\_FOUND* when the catalogue has no file for it, and any other failure as *CatalogClient.detail* has. No operation resolves packages by it. *conformance/catalog/versionlist.json* holds files of the catalogue with the versions that they list.
 
 ## Modules
 
@@ -271,7 +368,7 @@ An SDK keeps the archive of a content package at *<workspace>/.lip/local/<sha256
 |  *async CatalogClient.stats() → {string: Stats}*, *Stats { stars: int, downloads: int?, percentile: number, heat: int }*
 :  *lip-catalog*(7), "Popularity". *conformance/catalog/heat.json*, *heat-edge.json*.
 |  *async CatalogClient.versionList(id: string) → [string]*
-:  "Version lists".
+:  "Version lists": the versions that the catalogue lists, for a user interface.
 |  *async CatalogClient.gameVersions(side: string, platform: string) → [GameVersion]*
 :  "Game versions". *conformance/mc/clientversions.json*.
 |  *async CatalogClient.loaderList() → LoaderList*, *LoaderList { versions(game: string) → [string], games() → [string] }*
@@ -285,7 +382,7 @@ An SDK keeps the archive of a content package at *<workspace>/.lip/local/<sha256
 |  *catalog.sorts*: *"relevance"*, *"popularity"*, *"updated"*, *"newest"*
 :  The orders of a search: that of *index.json*, "Popularity", *updated* and *created*, each the newest first.
 |  *catalog.facets(packages: [Package]) → Facets*, *catalog.featuredTags*, *FeaturedTag { id, aliases: [string], labels: {"en" \| "zh-Hans" \| "zh-Hant": string} }*, *catalog.categories(package: Package) → [string]*, *catalog.licenseFamily(license: string) → string*
-:  The values that a search can filter by: tags, featured tags with their labels, categories (*mod*, *modpack*, *addon*, *world*, from *kinds*) and licence families; not defined here.
+:  The values that a search can filter by: tags, featured tags with their labels, categories (*mod*, *modpack*, *addon*, *world* and *library*, from *kinds*, *lip-catalog*(7), "Members") and licence families; not defined here.
 |  *catalog.offeredVariants(version: DetailVersion, side: string, platform: string) → [string]*
 :  *lip-catalog*(7), "Offered variants". *conformance/catalog/offered.json*.
 |  *catalog.installVariant(detail: Detail, version: string, variant: string) → string*, *catalog.legacyClientBase(variant: string) → string?*
@@ -322,7 +419,7 @@ An SDK keeps the archive of a content package at *<workspace>/.lip/local/<sha256
 :  *lip.toml*(5), "Keys".
 |  *PackageFile.selectEntry(variant: string, side: string, platform: string) → Entry?*
 :  *lip-package*(7), "Resolution", step 2.
-|  *packagefile.readState(workspace: path) → StateFile?*, *StateFile { format, side, platform, game: StateGame?, packages: [StatePackage] }*, *StateGame { build: string, buildHint: string }*, *StatePackage { manifest, variant, explicit, ref, commit: string?, files: [string], hooksConfirmed: string?, overrides: [Override] }*, *Override { path, owner, backup, executable: bool }*
+|  *packagefile.readState(workspace: path) → StateFile?*, *StateFile { format, side, platform, game: StateGame?, packages: [StatePackage] }*, *StateGame { build: string, buildHint: "" | "windows" | "linux" }*, *StatePackage { manifest, variant, explicit, ref, commit: string?, files: [string], hooksConfirmed: string?, overrides: [Override] }*, *Override { path, owner, backup, executable: bool }*
 :  *state.json*(5); the JSON form of the state file has the member names of *state.json*(5) (*build\_hint*, *hooks\_confirmed*), not those of these fields.
 |  *packagefile.stateFileName*, *packagefile.journalFileName*, *packagefile.lockFileName*
 :  *.lip/state.json*, *.lip/journal*, *.lip/lock* (*lip-workspace*(7), "The .lip directory").
@@ -339,8 +436,8 @@ An SDK keeps the archive of a content package at *<workspace>/.lip/local/<sha256
 :[ *Defined by*
 |  *engine.open(workspace: path, options: EngineOptions, host: Host) → Engine*, *EngineOptions { side: "server" | "client", platform: string, githubProxy: string?, legacyRoleVariants: bool, bedrockLayout: BedrockLayout? }*
 :  The environment of the operations (*lip-workspace*(7), "Environment and layout"); *legacyRoleVariants* reads role variants as an instance does (*lip-workspace*(7), "Role variants"); *bedrockLayout* the directories of Bedrock content of an instance.
-|  *OperationOptions { dryRun: bool, ignoreScripts: bool, noDependencies: bool, mayChangeGame: bool }*
-:  A dry run (*lip*(1), "Dry run"); running no hook command (*lip-workspace*(7), "Confirming hook commands"); installing or uninstalling the requested packages without their dependencies; and whether the operation may change the game (*lip-workspace*(7), "The game").
+|  *OperationOptions { dryRun: bool, ignoreScripts: bool, noDependencies: bool }*
+:  A dry run (*lip*(1), "Dry run"); running no hook command (*lip-workspace*(7), "Confirming hook commands"); installing or uninstalling the requested packages without their dependencies. Whether an installation or an update may install or upgrade the game is the host's answer to *Confirmer.confirmGame* (*lip-workspace*(7), "The game").
 |  *async Engine.plan(requests: [string], update: bool) → [PlannedPackage]*, *PlannedPackage { identity, version, action: "install" \| "uninstall" \| "replace" \| "mark", fromToothJson: bool, game: GameVersion? }*
 :  What an operation would do: step 3 of *lip-workspace*(7), "Carrying out an operation".
 |  *async Engine.install(requests: [string], options: OperationOptions)*, *async Engine.update(requests: [string], options: OperationOptions)*, *async Engine.uninstall(requests: [string], options: OperationOptions)*
@@ -446,8 +543,8 @@ A host implements these interfaces, and gives them to the SDK; an SDK has no imp
 :[ *Members*
 :[ *Is*
 |  *GameProvider*
-:  *async installed(workspace: path) → GameVersion?*; *async install(workspace: path, version: GameVersion, buildHint: string, progress: Reporter, cancel)*; *async uninstall(workspace: path, progress: Reporter, cancel)*
-:  The game of a workspace (*lip-package*(7), "The game"): which one it has, installing a game, and uninstalling it. *lip* provides the server; a launcher, the client.
+:  *async installed(workspace: path) → GameVersion?*; *async install(workspace: path, version: GameVersion, build: string, progress: Reporter, cancel)*
+:  The game of a workspace (*lip-package*(7), "The game"): which one it has, and installing a game, or upgrading the one it has to another, *build* being the build hint (*""*, *"windows"* or *"linux"*). There is no member to uninstall the game: an SDK never removes it. *lip* provides the server; a launcher, the client.
 |  *CommandRunner*
 :  *async run(directory: path, command: string, env: {string: string}, output: Reporter, cancel) → int*
 :  Running a hook command in a workspace and returning its exit code (*lip-workspace*(7), "Running programs"); *lip* runs it with *sh*, *cmd* or Wine.
@@ -455,21 +552,25 @@ A host implements these interfaces, and gives them to the SDK; an SDK has no imp
 :  *info(message: string)*, *success(message: string)*, *warning(message: string)*, *error(message: string)*, *progress(record: Progress)*
 :  Messages for people, and "Progress". It must be safe to call from several threads.
 |  *Confirmer*
-:  *async confirmHooks(packages: [HookConfirmation]) → bool*
-:  Whether the user lets the hook commands of these packages run (*lip-workspace*(7), "Confirming hook commands").
+:  *async confirmHooks(packages: [HookConfirmation]) → bool*; *async confirmGame(current: GameVersion?, wanted: GameVersion) → bool*
+:  Whether the user lets the hook commands of these packages run (*lip-workspace*(7), "Confirming hook commands"); and whether the game *current* of the workspace, or none, may be replaced by the game *wanted*, installed or upgraded (*lip-workspace*(7), "The game").
 |  *Environment*
 :  *appName: string*, *userAgent: string*, *platform: string*, *configDir: path*, *cacheDir: path*, *dataDir: path*, *stateDir: path*, *timeZone: string*, *locales: [string]*, *proxyFor(url: url) → url?*, *getEnv(name: string) → string?*, *transport*
 :  What the SDK knows of the system through its host: the name of the host in messages, the User-Agent of its HTTP requests, the platform of the system, the directories of *lip-userspace*(7) or those of the host, the time zone and the locales of the user, the proxy of the system, the environment variables, and the HTTP transport (Go *http.RoundTripper*, C# *HttpMessageHandler*, Java *java.net.http.HttpClient*) that sends every HTTP request of the SDK.
+
+*Unattended hosts*
+
+When the host can ask nobody, its *Confirmer.confirmGame* answers *false*, unless the user accepted the license of the game beforehand, as *--accept-eula* does for *lip* (*lip-setup*(1), "The license"): the license is never accepted on nobody's behalf, and so such an operation fails with *ERR\_PKG\_GAME\_VERSION\_UNSUPPORTED* before anything changes, as that page requires of *lip*. Its *Confirmer.confirmHooks* answers as the host's setting to assume yes says: *lip* assumes yes when the command was given *-y* or standard input or standard error is not a terminal, and whether hook commands then run follows *run\_hooks* (*lip-workspace*(7), "Confirming hook commands"). An SDK that provides a ready-made confirmer for such a host names it *Unattended* in Go and C# and *UNATTENDED* in Java: its *confirmGame* answers *false*, and its *confirmHooks* answers *true*, as a host that assumes yes does; a host that does not assume yes answers *confirmHooks* with *false* itself.
 
 An SDK computes no directory of the system, reads no environment variable, setting, registry or file of the system, runs no program and starts no process: it asks its host. It sends every HTTP request through *Environment.transport*, through the proxy that the variables of *lip*(1), ENVIRONMENT, as *Environment.getEnv* gives them, name, and otherwise through the one that *Environment.proxyFor* gives.
 
 *The game and the transaction*
 
-The SDK calls *GameProvider.install* when an operation installs the game or changes its version, before the operation starts to change the workspace, and *GameProvider.uninstall* when it uninstalls the game, after the operation completes (*lip-workspace*(7), "The game"). Neither is part of the atomicity of the operation: when the operation fails after *install* succeeded, the new game stays, and the state file records it.
+When an installation or an update needs a game that the workspace does not have, the SDK asks *Confirmer.confirmGame* with the game it has, or none, and the game it needs; when the host agrees, it calls *GameProvider.install* before the operation starts to change the workspace, and otherwise fails with *ERR\_PKG\_GAME\_VERSION\_UNSUPPORTED*, changing nothing (*lip-workspace*(7), "The game"). Installing the game is not part of the atomicity of the operation: when the operation fails after *install* succeeded, the new game stays, and the state file records it. No operation removes the game: uninstalling packages, every one of them included, leaves the game, its files and its record.
 
 ## Effects
 
-*prot/effects.yaml* marks with *host (lip)* the entries that only *lip*, as a host, may use. An SDK uses only the other entries, and those only through its host as "Host interfaces" defines. It never reads a git repository of *github.com/LiteLDev/minecraft* or *github.com/LiteLDev/bds* (*lip-package*(7), "The game"), and learns the versions of a package id below *github.com/LiteLDev/* only from levimc.org (*lip-package*(7), "Remote repositories").
+*prot/effects.yaml* marks with *host (lip)* the entries that only *lip*, as a host, may use. An SDK uses only the other entries, and those only through its host as "Host interfaces" defines. It never reads a git repository of *github.com/LiteLDev/minecraft* or *github.com/LiteLDev/bds* (*lip-package*(7), "The game"); it learns the versions of the game only from levimc.org ("Game versions"), and those of every package from its source ("Version lists").
 
 # SEE ALSO
 
