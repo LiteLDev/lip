@@ -487,6 +487,51 @@ public class EngineTests {
   }
 
   [Fact]
+  public async Task ReleaseModFolder_OfAnImportedLocalMod_DropsItsRecordAndArchive() {
+    // Arrange (prot/lip-sdk.3.scd, "Mod folders")
+    WorkspaceHarness ws = new(withGame: true, hostGame: false);
+    string source = ws.Fs.Path.Join(ws.Root, "..", "incoming");
+    ws.Fs.AddFile(ws.Fs.Path.Join(source, "manifest.json"),
+        new("""{ "name": "Mine", "version": "1.0.0" }"""));
+    ws.Fs.AddFile(ws.Fs.Path.Join(source, "Mine.dll"), new("dll"));
+    string identity = await ws.Service.ImportLocalMod(source, _accept);
+
+    // Act
+    bool released = await ws.Service.ReleaseModFolder(
+        "Mine", TestContext.Current.CancellationToken);
+
+    // Assert: the files stay, owned by no package; the archive is no longer recorded.
+    Assert.True(released);
+    Assert.DoesNotContain(await ws.List(), p => p.Identity == identity);
+    Assert.Equal("dll", ws.Fs.File.ReadAllText(ws.Path("mods/Mine/Mine.dll")));
+    Assert.False(ws.Fs.Directory.Exists(ws.Path(".lip/local")));
+  }
+
+  [Theory]
+  [InlineData("client", WorkspaceHarness.Platform)]
+  [InlineData("server", "linux-arm64")]
+  public async Task ModFolder_StateFileOfAnotherSideOrPlatform_IsFalseAndChangesNothing(
+      string side, string platform) {
+    // Arrange (prot/lip-sdk.3.scd, "Mod folders")
+    WorkspaceHarness ws = new(hostGame: false);
+    ws.AddFile(".lip/state.json",
+        $$"""{ "format": 4, "side": "{{side}}", "platform": "{{platform}}", "packages": [] }""");
+    string source = ws.Fs.Path.Join(ws.Root, "..", "incoming");
+    ws.Fs.AddFile(ws.Fs.Path.Join(source, "Mine.dll"), new("dll"));
+
+    // Act
+    bool imported = await ws.Service.ImportModFolder(
+        "Mine", source, _ => true, TestContext.Current.CancellationToken);
+    bool released = await ws.Service.ReleaseModFolder(
+        "Mine", TestContext.Current.CancellationToken);
+
+    // Assert
+    Assert.False(imported);
+    Assert.False(released);
+    Assert.False(ws.Exists("mods/Mine/Mine.dll"));
+  }
+
+  [Fact]
   public async Task ImportLocalModThenRelease_InstallsAndUninstallsItsContentPackage() {
     // Arrange (prot/lip-workspace.7.scd, "Content packages")
     WorkspaceHarness ws = new(withGame: true, hostGame: false);

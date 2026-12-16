@@ -27,8 +27,10 @@ public sealed class LipClient {
   private readonly IUserInteraction _userInteraction;
   private readonly ICacheService _cacheService;
   private readonly ConfigService _configService;
-  // The service of a command, given whether it is a dry run, and its session, if any.
-  private readonly Func<bool, OperationSession?, Task<McmodService>> _createMcmodService;
+  // The service of a command, given whether it is a dry run, its session, if any, and what it
+  // tells the user.
+  private readonly Func<bool, OperationSession?, IUserInteraction, Task<McmodService>>
+      _createMcmodService;
   // The absolute path of the workspace root.
   private readonly Func<string> _workspaceRoot;
 
@@ -49,7 +51,7 @@ public sealed class LipClient {
           userInteraction,
           cacheService,
           configService,
-          (_, _) => Task.FromResult(mcmodService),
+          (_, _, _) => Task.FromResult(mcmodService),
           workspace is null ? fileSystem.Directory.GetCurrentDirectory : () => workspace) {
     Host = host;
   }
@@ -59,7 +61,7 @@ public sealed class LipClient {
       IUserInteraction userInteraction,
       ICacheService cacheService,
       ConfigService configService,
-      Func<bool, OperationSession?, Task<McmodService>> createMcmodService,
+      Func<bool, OperationSession?, IUserInteraction, Task<McmodService>> createMcmodService,
       Func<string> workspaceRoot) {
     _fileSystem = fileSystem;
     _userInteraction = userInteraction;
@@ -105,8 +107,8 @@ public sealed class LipClient {
         userInteraction,
         cacheService,
         configService,
-        (dryRun, session) => CreateMcmodService(
-            fileSystem, userInteraction, cacheService, configService, dryRun, host,
+        (dryRun, session, ui) => CreateMcmodService(
+            fileSystem, ui, cacheService, configService, dryRun, host,
             workspaceRoot, session, catalog, engine),
         workspaceRoot) {
       Host = host,
@@ -188,7 +190,16 @@ public sealed class LipClient {
   /// without writing it.
   private Task<McmodService> GetMcmodService(
       bool dryRun = false, OperationSession? session = null) =>
-      _createMcmodService(dryRun, session);
+      _createMcmodService(dryRun, session, _userInteraction);
+
+  /// The same client, whose workspace operations tell the user through userInteraction instead:
+  /// with a SilentUserInteraction, a host carries out a dry run to show its plan itself
+  /// (OperationResult.LeftOut). A client created with a service keeps the service.
+  public LipClient WithUserInteraction(IUserInteraction userInteraction) =>
+      new(_fileSystem, userInteraction, _cacheService, _configService, _createMcmodService,
+          _workspaceRoot) {
+        Host = Host,
+      };
 
   public async Task CacheClean() {
     await _cacheService.Clean();

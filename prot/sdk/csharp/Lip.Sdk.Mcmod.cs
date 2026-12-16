@@ -885,7 +885,22 @@ public sealed record OperationResult(
   /// Packages changed, or would.
   /// </summary>
   public static OperationResult Changed { get; }
+
+  /// <summary>
+  /// The packages that a setup leaves out and so uninstalls, or would (prot/lip-setup.1.scd,
+  /// "Setting up"); null when it leaves out none, or the operation is no setup. The SDK asks
+  /// nothing about them (prot/lip-sdk.3.scd, "Packages that an operation uninstalls").
+  /// </summary>
+  public LeftOutPackages? LeftOut { get; init; }
 }
+
+/// <summary>
+/// The left out packages of a setup (prot/lip-setup.1.scd, "Setting up"): the setup, as "the game
+/// V with LeviLamina W" or "the game V without a loader"; each package as "name version"; and
+/// the name of each, as lip uninstall takes it.
+/// </summary>
+public sealed record LeftOutPackages(
+    string Setup, IReadOnlyList<string> Packages, IReadOnlyList<string> Names);
 
 /// <summary>
 /// The side of a workspace (prot/lip-package.7.scd, "Terms").

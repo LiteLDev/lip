@@ -63,6 +63,13 @@ public sealed class LipClient {
   public string WorkspaceRoot => throw null!;
 
   /// <summary>
+  /// The same client, whose workspace operations tell the user through userInteraction instead:
+  /// with a SilentUserInteraction, a host carries out a dry run to show its plan itself
+  /// (OperationResult.LeftOut). A client created with a service keeps the service.
+  /// </summary>
+  public LipClient WithUserInteraction(IUserInteraction userInteraction) => throw null!;
+
+  /// <summary>
   /// A client whose commands read the configuration, migrating liprc.json
   /// (prot/lip-compatibility.7.scd, "liprc.json"), only when they need it: commands that do not,
   /// such as lip pkg init, work whatever the configuration directory holds. A dry run reads
@@ -127,8 +134,9 @@ public sealed class LipClient {
   /// Copies directory into mods/&lt;folder&gt; as a mod that the user put there, in one
   /// transaction, after dropping the record of the content package that owned the folder, if
   /// any; a file that exists is replaced only when replace says so for its path relative to
-  /// directory. Returns false, changing nothing, when folder is not the name of a folder or is
-  /// owned by another package, or by more than one.
+  /// directory (prot/lip-sdk.3.scd, "Mod folders"). Returns false, changing nothing, when folder
+  /// is not the name of a folder, the state file is that of another side or platform, or the
+  /// folder is owned by another package, or by more than one.
   /// </summary>
   public Task<bool> ImportModFolder(
       string folder,
@@ -138,8 +146,9 @@ public sealed class LipClient {
 
   /// <summary>
   /// Drops the record of the content package that owns mods/&lt;folder&gt;, if any, keeping its
-  /// files. Returns false, changing nothing, when folder is not the name of a folder or is owned
-  /// by another package, or by more than one.
+  /// files (prot/lip-sdk.3.scd, "Mod folders"). Returns false, changing nothing, when folder is
+  /// not the name of a folder, the state file is that of another side or platform, or the folder
+  /// is owned by another package, or by more than one.
   /// </summary>
   public Task<bool> ReleaseModFolder(string folder, CancellationToken cancellationToken = default) =>
       throw null!;

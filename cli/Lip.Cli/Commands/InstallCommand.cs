@@ -45,11 +45,19 @@ public class InstallCommand(LipClient lipClient, IUserInteraction userInteractio
     LipClients.UseOptions(
         _lipClient, settings.AcceptRosettaLicense, settings.Yes, GameConsent.License,
         settings.AcceptEula);
+    OperationSession session = new();
+    if (!settings.DryRun) {
+      await LipClients.ConfirmLeftOut(_lipClient, client => client.Install(
+          settings.Packages, dryRun: true, cancellationToken, settings.AcceptEula,
+          session: session, noHooks: settings.NoHooks));
+    }
+
     await _lipClient.Install(
         settings.Packages,
         settings.DryRun,
         cancellationToken,
         settings.AcceptEula,
+        session: session,
         noHooks: settings.NoHooks,
         assumeYes: settings.Yes);
     if (settings.DryRun) {

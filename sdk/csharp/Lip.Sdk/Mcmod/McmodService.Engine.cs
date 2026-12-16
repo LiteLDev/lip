@@ -137,6 +137,10 @@ public partial class McmodService {
 
     cancellationToken.ThrowIfCancellationRequested();
     await _lockStore.Save(root, adopted);
+    foreach (Exception error in _localContent.Prune(root, adopted)) {
+      await _ui.PrintWarning(error.Message);
+    }
+
     return [.. adopted.Packages.Skip(lockFile.Packages.Count).Select(p => p.Identity)];
   }
 
@@ -146,8 +150,8 @@ public partial class McmodService {
   /// afterwards (and the next operation adopts them). A file that exists is replaced only when
   /// replace says so for its path relative to the directory; a manifest.json disabled as
   /// manifest.json.close stays disabled. Returns false, changing nothing, when folder is not the
-  /// name of a folder, or the folder is owned by another package than such a content package, or
-  /// by more than one.
+  /// name of a folder, the state file is that of another side or platform, or the folder is
+  /// owned by another package than such a content package, or by more than one.
   public async Task<bool> ImportModFolder(
       string folder, string directory, Func<string, bool> replace,
       CancellationToken cancellationToken = default) {
@@ -159,6 +163,10 @@ public partial class McmodService {
         await BeginOperation(new OperationOptions(CancellationToken: cancellationToken));
     string root = _fs.Path.GetFullPath(_workspaceRoot());
     LockFile? recorded = await _lockStore.Load(root);
+    if (!OfThisEngine(recorded)) {
+      return false;
+    }
+
     LipEnvironment environment = DetermineEnvironment(recorded);
     LockFile lockFile = recorded ?? new LockFile {
       Side = environment.Side.ToSpecString(),
@@ -208,7 +216,8 @@ public partial class McmodService {
       throw;
     }
 
-    foreach (Exception error in transaction.Complete()) {
+    foreach (Exception error in transaction.Complete()
+        .Concat(_localContent.Prune(root, next))) {
       await _ui.PrintWarning(error.Message);
     }
 
@@ -217,8 +226,8 @@ public partial class McmodService {
 
   /// Drops the record of the content package of the mod that owns the folder mods/&lt;folder&gt;,
   /// before the user deletes the whole folder, so that the state file does not record files that
-  /// are gone. Returns false, changing nothing, when folder is not the name of a folder, or the
-  /// folder is owned by another package than such a content package, or by more than one; true
+  /// are gone. Returns false, changing nothing, when folder is not the name of a folder, the
+  /// state file is that of another side or platform, or the folder is owned by another package than such a content package, or by more than one; true
   /// otherwise, also when no package owns it.
   public async Task<bool> ReleaseModFolder(
       string folder, CancellationToken cancellationToken = default) {
@@ -233,6 +242,10 @@ public partial class McmodService {
       return true;
     }
 
+    if (!OfThisEngine(lockFile)) {
+      return false;
+    }
+
     if (WithoutLocalModOwner(lockFile, folder, DetermineEnvironment(lockFile)) is not { } next) {
       return false;
     }
@@ -240,10 +253,20 @@ public partial class McmodService {
     if (!ReferenceEquals(next, lockFile)) {
       cancellationToken.ThrowIfCancellationRequested();
       await _lockStore.Save(root, next);
+      // The archive of the dropped package is no longer recorded (prot/lip-workspace.7.scd,
+      // "Content packages").
+      foreach (Exception error in _localContent.Prune(root, next)) {
+        await _ui.PrintWarning(error.Message);
+      }
     }
 
     return true;
   }
+
+  /// Whether a state file, if any, is that of the side and platform of the engine.
+  private bool OfThisEngine(LockFile? lockFile) =>
+      lockFile is null
+      || (lockFile.Side == _side.ToSpecString() && lockFile.Platform == _engine.Platform);
 
   private static bool IsFolderName(string folder) =>
       folder is { Length: > 0 } and not ("." or "..")
@@ -251,7 +274,7 @@ public partial class McmodService {
 
   /// The lock without the content package of the mod that owns the files below mods/folder/:
   /// the lock itself when no package owns any; null when they are owned by more than one, or by
-  /// a package that is not the explicitly installed content package of that mod, from a local
+  /// a package that is not the explicitly installed content package of a local mod, from a local
   /// path, with one asset of type mcmod, no dependencies, hooks, preserve or purge, and no file
   /// elsewhere, that no other package depends on.
   private static LockFile? WithoutLocalModOwner(
@@ -273,7 +296,8 @@ public partial class McmodService {
     }
 
     if (!owner.Explicit || owner.Variant != ""
-        || !PackageNames.AreEqual(owner.Id, $"{InternalPackages.Domain}/mcmod/{folder}")
+        || !owner.Id.StartsWith(
+            $"{InternalPackages.Domain}/mcmod/", StringComparison.OrdinalIgnoreCase)
         || !Ref.TryParse(owner.Ref, allowFile: true, out Ref? source, out _)
         || source.Kind != RefKind.File
         || !owner.Files.All(f => f.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))) {

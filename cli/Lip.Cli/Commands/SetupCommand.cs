@@ -114,8 +114,15 @@ public class SetupCommand(LipClient lipClient, IUserInteraction userInteraction)
     LipClients.UseOptions(
         _lipClient, settings.AcceptRosettaLicense, settings.Yes, GameConsent.License,
         settings.AcceptEula);
+    OperationSession session = new();
+    if (!settings.DryRun) {
+      await LipClients.ConfirmLeftOut(_lipClient, client => client.Setup(
+          request, dryRun: true, cancellationToken, settings.AcceptEula, session: session,
+          noHooks: settings.NoHooks));
+    }
+
     await _lipClient.Setup(
-        request, settings.DryRun, cancellationToken, settings.AcceptEula,
+        request, settings.DryRun, cancellationToken, settings.AcceptEula, session: session,
         noHooks: settings.NoHooks,
         assumeYes: settings.Yes);
     if (settings.DryRun) {

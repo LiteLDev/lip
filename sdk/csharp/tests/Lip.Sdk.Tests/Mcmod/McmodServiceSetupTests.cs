@@ -635,38 +635,39 @@ public class McmodServiceSetupTests {
   }
 
   [Fact]
-  public async Task Setup_ModWithoutVersionForTheGame_AsksAndUninstallsIt() {
+  public async Task Setup_ModWithoutVersionForTheGame_UninstallsItAndNamesIt() {
     // Arrange
     await _ws.Service.Setup(new SetupRequest(_new, GameBuild.Windows, Loader: true), _accept);
     await _ws.Service.Install([Mod, NewOnly], new OperationOptions());
-    Answer("yes");
 
     // Act
-    await _ws.Service.Setup(new SetupRequest(_old, GameBuild.Windows, Loader: true), _accept);
+    OperationResult result = await _ws.Service.Setup(
+        new SetupRequest(_old, GameBuild.Windows, Loader: true), _accept);
 
     // Assert
     Dictionary<string, LockedPackage> packages = await Packages();
     Assert.DoesNotContain(NewOnly, packages.Keys);
     Assert.Equal("0.9.0", packages[Mod].Version);
     Assert.False(_ws.Fs.Directory.Exists(_ws.Path("mods/NewOnly")));
-    Assert.Contains(_ws.Warnings, w => w.Contains("example.com/newonly 1.0.0"));
+    Assert.Equal(["example.com/newonly 1.0.0"], result.LeftOut!.Packages);
+    Assert.Equal(["example.com/newonly"], result.LeftOut.Names);
   }
 
   [Fact]
-  public async Task Setup_ModWithoutVersionForTheGame_CannotAsk_FailsNamingIt() {
-    // Arrange
+  public async Task Setup_ModWithoutVersionForTheGame_AsksTheHostNothing() {
+    // Arrange (prot/lip-sdk.3.scd, "Packages that an operation uninstalls")
     await _ws.Service.Setup(new SetupRequest(_new, GameBuild.Windows, Loader: true), _accept);
     await _ws.Service.Install([Mod, NewOnly], new OperationOptions());
     CannotAsk();
-    SortedDictionary<string, string> before = WorkspaceSnapshot();
 
-    // Act & Assert
-    LipException ex = await Assert.ThrowsAsync<LipException>(
-        () => _ws.Service.Setup(
-            new SetupRequest(_old, GameBuild.Windows, Loader: true), _accept));
-    Assert.Contains("lip uninstall example.com/newonly", ex.Message);
-    Assert.Equal(before, WorkspaceSnapshot());
-    VerifyServerNotDownloaded("1.20.0.01");
+    // Act
+    OperationResult result = await _ws.Service.Setup(
+        new SetupRequest(_old, GameBuild.Windows, Loader: true), _accept);
+
+    // Assert
+    Assert.Equal("the game 1.20.0 with LeviLamina 1.0.0", result.LeftOut!.Setup);
+    Assert.DoesNotContain(NewOnly, (await Packages()).Keys);
+    _ws.Ui.Verify(u => u.Ask(It.IsAny<string>()), Times.Never);
   }
 
   [Fact]
@@ -1285,20 +1286,19 @@ public class McmodServiceSetupTests {
   }
 
   [Fact]
-  public async Task Update_PackSetupLeavingOutAModWithoutATerminal_FailsBeforeAnythingChanges() {
+  public async Task Update_PackSetupLeavingOutAMod_AsksNothingAndNamesIt() {
     // Arrange: a mod pinned to a version for the old loader only.
     await InstallPackForTheOldGame();
     await _ws.Service.Install([$"{Mod}@0.9.0"], _accept);
     _ws.Restart();
     CannotAsk();
-    SortedDictionary<string, string> before = WorkspaceSnapshot();
 
-    // Act & Assert
-    LipException ex = await Assert.ThrowsAsync<LipException>(
-        () => _ws.Service.Update([Pack], new OperationOptions()));
-    Assert.Contains("would uninstall", ex.Message);
-    Assert.Contains($"{Mod} 0.9.0", ex.Message);
-    Assert.Equal(before, WorkspaceSnapshot());
+    // Act
+    OperationResult result = await _ws.Service.Update([Pack], new OperationOptions());
+
+    // Assert
+    Assert.Contains($"{Mod} 0.9.0", result.LeftOut!.Packages);
+    _ws.Ui.Verify(u => u.Ask(It.IsAny<string>()), Times.Never);
   }
 
   [Fact]

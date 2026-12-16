@@ -39,10 +39,18 @@ public class UpdateCommand(LipClient lipClient, IUserInteraction userInteraction
     // (prot/lip-update.1.scd, "Updating a pack").
     LipClients.UseOptions(
         _lipClient, settings.AcceptRosettaLicense, settings.Yes, GameConsent.Always);
+    OperationSession session = new();
+    if (!settings.DryRun) {
+      await LipClients.ConfirmLeftOut(_lipClient, client => client.Update(
+          settings.Packages, dryRun: true, cancellationToken, session,
+          noHooks: settings.NoHooks));
+    }
+
     await _lipClient.Update(
         settings.Packages,
         settings.DryRun,
         cancellationToken,
+        session,
         noHooks: settings.NoHooks,
         assumeYes: settings.Yes);
     if (settings.DryRun) {

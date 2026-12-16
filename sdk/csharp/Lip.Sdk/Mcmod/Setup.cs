@@ -476,16 +476,17 @@ public partial class McmodService {
     }
 
     ChangeSet changes = await Changes(workspace, options, plan);
-    if (leftOut.Count > 0) {
-      await ConfirmLeftOut(leftOut, game, loader, options);
-    }
+    LeftOutPackages? leftOutPackages = leftOut.Count > 0
+        ? await NameLeftOut(leftOut, game, loader, options)
+        : null;
 
     if (changes.Changes.OfType<InstallChange>().Any(
         c => VirtualGame.Is(c.Candidate.Source))) {
       await AcceptLicense(options);
     }
 
-    return await Execute(workspace, options, changes);
+    OperationResult result = await Execute(workspace, options, changes);
+    return leftOutPackages is null ? result : result with { LeftOut = leftOutPackages };
   }
 
   /// The loader of a setup (prot/lip-setup.1.scd, "The loader"): LeviLamina of the version
@@ -544,44 +545,24 @@ public partial class McmodService {
     }
   }
 
-  /// Names the left out packages, and asks the user whether to uninstall them, unless the user
-  /// confirmed the plan already (prot/lip-setup.1.scd, "Setting up").
-  private async Task ConfirmLeftOut(
+  /// The left out packages of a setup (prot/lip-setup.1.scd, "Setting up"), which a dry run
+  /// names. The SDK asks nothing about them (prot/lip-sdk.3.scd, "Packages that an operation
+  /// uninstalls"): lip names them and asks the user before it carries out the setup, from its
+  /// dry run (OperationResult.LeftOut).
+  private async Task<LeftOutPackages> NameLeftOut(
       List<LockedPackage> leftOut, Candidate game, Candidate? loader, OperationOptions options) {
-    string setup = $"the game {game.Package.Version}"
-        + (loader is null ? " without a loader" : $" with LeviLamina {loader.Package.Version}");
-    string names = string.Join(", ", leftOut.Select(p => $"{PackageDisplay.Name(p)} {p.Version}"));
+    LeftOutPackages packages = new(
+        $"the game {game.Package.Version}"
+            + (loader is null ? " without a loader" : $" with LeviLamina {loader.Package.Version}"),
+        [.. leftOut.Select(p => $"{PackageDisplay.Name(p)} {p.Version}")],
+        [.. leftOut.Select(PackageDisplay.Name)]);
     if (options.DryRun) {
       await _ui.PrintWarning(
-          $"Dry run: these packages have no version for {setup}, so the setup would uninstall"
-          + $" them, after asking you to confirm it: {names}");
-      return;
+          $"Dry run: these packages have no version for {packages.Setup}, so the setup would"
+          + $" uninstall them: {string.Join(", ", packages.Packages)}");
     }
 
-    await _ui.PrintWarning(
-        $"These packages have no version for {setup}, so the setup uninstalls them: {names}");
-    if (options.Confirmed) {
-      return;
-    }
-
-    string answer;
-    try {
-      answer = await _ui.Ask("yes to uninstall them, or anything else to stop");
-    }
-    catch (CannotAskException ex) {
-      throw new LipException(
-          ErrorCodes.PkgOperationFailed,
-          $"lip setup would uninstall {names}, which have no version for {setup}, but cannot ask"
-          + " you to confirm it here. Uninstall them first with 'lip uninstall "
-          + string.Join(' ', leftOut.Select(PackageDisplay.Name)) + "', then set up again.",
-          ex);
-    }
-
-    if (!GameSetup.IsYes(answer)) {
-      throw new LipException(
-          ErrorCodes.PkgOperationFailed,
-          "You did not confirm uninstalling the packages, so lip did not change the workspace.");
-    }
+    return packages;
   }
 
   /// The license of the game (prot/lip-setup.1.scd, "The license"): the host asks for it when

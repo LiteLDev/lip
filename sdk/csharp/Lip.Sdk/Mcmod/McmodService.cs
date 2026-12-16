@@ -17,8 +17,7 @@ namespace Lip.Sdk.Mcmod;
 /// has started changing the workspace undoes its changes first. AcceptEula: the user accepts the
 /// license of the game (prot/lip-setup.1.scd, "The license"), so a setup does not ask for it.
 /// Confirmed: the user confirmed the plan of the operation, as its dry run showed it (the
-/// interface, prot/lip-tui.1.scd), so a setup does not ask whether to uninstall the packages it
-/// leaves out. IgnoreScripts: the operation runs no hook command, by --no-hooks or run_hooks = false; AssumeYes:
+/// interface, prot/lip-tui.1.scd), so no hook command needs a confirmation. IgnoreScripts: the operation runs no hook command, by --no-hooks or run_hooks = false; AssumeYes:
 /// -y, so that lip runs the hook commands that need a confirmation without asking
 /// (prot/lip-workspace.7.scd, "Confirming hook commands"). NoDependencies: install only the
 /// packages requested, and uninstall only the packages named, without solving their
@@ -42,12 +41,22 @@ public record OperationOptions(
 /// by another source that gives the same package.
 public sealed record OperationResult(
     bool Changes, bool OnlyStateFile = false, bool OnlySources = false) {
+  /// The packages that a setup leaves out and so uninstalls, or would (prot/lip-setup.1.scd,
+  /// "Setting up"); null when it leaves out none, or the operation is no setup.
+  public LeftOutPackages? LeftOut { get; init; }
+
   /// Nothing changed, or would.
   public static OperationResult Unchanged { get; } = new(false);
 
   /// Packages changed, or would.
   public static OperationResult Changed { get; } = new(true);
 }
+
+/// The left out packages of a setup (prot/lip-setup.1.scd, "Setting up"): the setup, as "the game
+/// V with LeviLamina W" or "the game V without a loader"; each package as "name version"; and
+/// the name of each, as lip uninstall takes it.
+public sealed record LeftOutPackages(
+    string Setup, IReadOnlyList<string> Packages, IReadOnlyList<string> Names);
 
 /// A workspace as lip run reads it (McmodService.ReadForRun): its absolute root, its state file,
 /// null when it has none, and its environment.
