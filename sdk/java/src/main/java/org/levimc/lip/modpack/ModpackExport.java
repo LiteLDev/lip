@@ -37,9 +37,10 @@ import java.util.zip.ZipOutputStream;
 
 /**
  * Exports an instance as a modpack (LiteLDev/LeviLauncher#311, LiteLDev/lip#513): a ZIP archive with {@code lip.toml}
- * at its root, shared as a {@code .mcmodpack} file. Every export is a modpack: its client entry depends on "@modpack",
- * on the game version of the instance (the game dependency, written as {@code github.com/LiteLDev/minecraft}, never
- * as the legacy {@code bds}, as a.b.c) and on LeviLamina when the instance has it. Every package installed from a
+ * at its root, shared as a {@code .mcmodpack} file. Every export is a modpack: its entry depends on "@modpack",
+ * on the game version of the instance (the game dependency, as a.b.c: {@code github.com/LiteLDev/minecraft} for a
+ * client instance, whose entry has the side "client", and {@code github.com/LiteLDev/minecraft#<build hint>} for a
+ * server workspace, whose entry has the side "server"; never the legacy {@code bds}) and on LeviLamina when the instance has it. Every package installed from a
  * remote repository (a GitHub id, curseforge.com/*, LeviLamina) is not bundled but becomes an exact-version dependency
  * ({@code Dependency}); only local content is embedded. Content packages ({@code levimc.internal/...}) and content no
  * package installed become embedded assets, never dependencies or files: mod folders as {@code mcmod}, packs as
@@ -215,15 +216,21 @@ public final class ModpackExport {
          * or no version a.b.c, and the instance cannot be exported ({@link #manifest} refuses it).
          */
         public final String game;
+        /**
+         * The build hint of the game of the instance (lip-package(7), "The game"): "" for a client instance, "windows"
+         * or "linux" for a server workspace; the variant of the game dependency and, when not "", the side "server".
+         */
+        public final String gameBuildHint;
         /** The exact range of LeviLamina when the instance has it, else null (a modpack without a loader). */
         public String leviLamina;
         final File root;
         final String platform;
 
-        Plan(File root, String platform, String game) {
+        Plan(File root, String platform, String game, String gameBuildHint) {
             this.root = root;
             this.platform = platform;
             this.game = game;
+            this.gameBuildHint = gameBuildHint;
         }
 
         /** The items an export with the ids {@code excluded} left out writes: configuration goes with its owner. */
@@ -292,10 +299,26 @@ public final class ModpackExport {
      * Reads what exporting the instance at {@code root} shares: its packages (in installation order), the platform of
      * the exported entry, {@code gameData} (its {@code games/com.mojang}, or null when its game data is not its
      * own: no worlds and packs are then shared), and its game version (null when unknown; see {@link Plan#game}).
+     * The export is that of a client instance: {@code plan(root, packages, platform, gameData, gameVersion, "")}.
      */
     public static Plan plan(File root, List<Pkg> packages, String platform, File gameData, String gameVersion) {
+        return plan(root, packages, platform, gameData, gameVersion, "");
+    }
+
+    /**
+     * Reads what exporting the instance at {@code root} shares, as {@link #plan(File, List, String, File, String)},
+     * for a game of the build hint {@code gameBuildHint} ({@link Plan#gameBuildHint}): "" for a client instance, whose
+     * {@code gameData} is its {@code games/com.mojang} (worlds in {@code minecraftWorlds/}); "windows" or "linux" for a
+     * server workspace, whose {@code gameData} is the workspace itself (worlds in {@code worlds/}). Throws
+     * IllegalArgumentException for any other build hint, null included.
+     */
+    public static Plan plan(File root, List<Pkg> packages, String platform, File gameData, String gameVersion,
+            String gameBuildHint) {
+        if (gameBuildHint == null || !(gameBuildHint.isEmpty() || gameBuildHint.equals("windows") || gameBuildHint.equals("linux"))) {
+            throw new IllegalArgumentException("the build of the game '" + gameBuildHint + "' is not \"\", \"windows\" or \"linux\"");
+        }
         List<String> game = ClientGame.versions(gameVersion);
-        Plan plan = new Plan(root, platform, game.isEmpty() ? null : game.get(0));
+        Plan plan = new Plan(root, platform, game.isEmpty() ? null : game.get(0), gameBuildHint);
         Set<String> remoteDirs = new HashSet<>(), localFiles = new HashSet<>();
         Map<String, Pkg> remotes = new LinkedHashMap<>();
         Map<String, String> dirOwner = new HashMap<>(); // folded top-two-segment directory -> remote identity
@@ -437,7 +460,7 @@ public final class ModpackExport {
                 }
             }
             plan.items.addAll(addons);
-            File worlds = new File(gameData, "minecraftWorlds");
+            File worlds = new File(gameData, plan.gameBuildHint.isEmpty() ? "minecraftWorlds" : "worlds");
             Set<String> used = new HashSet<>();
             for (String folder : subdirs(worlds)) {
                 File dir = new File(worlds, folder);
@@ -530,8 +553,9 @@ public final class ModpackExport {
 
     /**
      * The {@code lip.toml} of the export: format 4, the meta, and one entry of the default variant for (client, the
-     * plan's platform). Throws IllegalArgumentException with lip's words when the meta makes no valid package file,
-     * and IllegalStateException when the plan has no game version ({@link Plan#game}).
+     * plan's platform), or (server, the plan's platform) when {@link Plan#gameBuildHint} is not "". Throws
+     * IllegalArgumentException with lip's words when the meta makes no valid package file, and IllegalStateException
+     * when the plan has no game version ({@link Plan#game}).
      */
     public static byte[] manifest(Plan plan, Set<String> excluded, Meta meta) {
         if (plan.game == null) throw new IllegalStateException("the game version of the instance is unknown or no version a.b.c");
@@ -541,7 +565,8 @@ public final class ModpackExport {
         b.append("id = ").append(str(meta.id)).append('\n');
         b.append("version = ").append(str(meta.version)).append('\n');
         if (!meta.name.isEmpty()) b.append("\n[info]\nname = ").append(str(meta.name)).append('\n');
-        b.append("\n[[variants.\"\"]]\nside = \"client\"\nplatform = ").append(str(plan.platform)).append('\n');
+        b.append("\n[[variants.\"\"]]\nside = ").append(plan.gameBuildHint.isEmpty() ? "\"client\"" : "\"server\"")
+                .append("\nplatform = ").append(str(plan.platform)).append('\n');
         List<String> configs = new ArrayList<>();
         boolean files = false;
         for (Item it : chosen) {
@@ -556,7 +581,8 @@ public final class ModpackExport {
         }
         b.append("\n[variants.\"\".deps]\n");
         b.append(str(CatalogModels.MODPACK_KEY)).append(" = ").append(str(CatalogModels.MODPACK_RANGE)).append('\n');
-        b.append(str(ClientGame.ID)).append(" = ").append(str(plan.game)).append('\n');
+        String gameKey = plan.gameBuildHint.isEmpty() ? ClientGame.ID : ClientGame.ID + "#" + plan.gameBuildHint;
+        b.append(str(gameKey)).append(" = ").append(str(plan.game)).append('\n');
         for (Dependency d : plan.chosenDependencies(excluded)) b.append(str(d.identity)).append(" = ").append(str(d.range)).append('\n');
         for (String type : new String[] {"mcmod", "mcpack", "mcaddon", "mcworld"}) {
             for (Item it : chosen) {

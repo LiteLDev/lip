@@ -193,6 +193,42 @@ public class ModpackExportTest {
     }
 
     @Test
+    public void exportsAServerWorkspaceWithTheBuildHintOfItsGame() throws Exception {
+        File ws = tmp.newFolder("server");
+        write(ws, "worlds/Bedrock level/level.dat", "level");
+        write(ws, "worlds/Bedrock level/levelname.txt", "Bedrock level\n");
+        write(ws, "minecraftWorlds/ignored/level.dat", "level");
+        List<ModpackExport.Pkg> none = Collections.emptyList();
+        for (String hint : new String[] {"windows", "linux"}) {
+            ModpackExport.Plan plan = ModpackExport.plan(ws, none, "win-x64", ws, "1.21.130.03", hint);
+            assertEquals(hint, plan.gameBuildHint);
+            assertEquals("1.21.130", plan.game);
+            List<String> worlds = new ArrayList<>();
+            for (ModpackExport.Item it : plan.items) if (it.kind == ModpackExport.Kind.WORLD) worlds.add(it.id);
+            assertEquals(Collections.singletonList("world:Bedrock level"), worlds);
+            String toml = new String(ModpackExport.manifest(plan, Collections.emptySet(),
+                    ModpackExport.Meta.defaults("Server")), StandardCharsets.UTF_8);
+            assertTrue(toml, toml.contains("side = \"server\"\nplatform = \"win-x64\""));
+            assertTrue(toml, toml.contains("\"@modpack\" = \"*\"\n\"" + MC + "#" + hint + "\" = \"1.21.130\"\n"));
+            assertFalse(toml, toml.contains("bds") || toml.contains("side = \"client\""));
+        }
+        ModpackExport.Plan client = ModpackExport.plan(ws, none, "win-x64", null, "1.21.130.03", "");
+        assertEquals("", client.gameBuildHint);
+        String toml = new String(ModpackExport.manifest(client, Collections.emptySet(), ModpackExport.Meta.defaults("C")),
+                StandardCharsets.UTF_8);
+        assertTrue(toml, toml.contains("side = \"client\"") && toml.contains("\"" + MC + "\" = \"1.21.130\"\n"));
+        assertFalse(toml, toml.contains(MC + "#"));
+        for (String bad : new String[] {null, "Linux", "osx", "client"}) {
+            try {
+                ModpackExport.plan(ws, none, "win-x64", ws, "1.21.130.03", bad);
+                fail("planned the build hint " + bad);
+            } catch (IllegalArgumentException expected) {
+                // the build hint is checked when the plan is made
+            }
+        }
+    }
+
+    @Test
     public void refusesAnInstanceWithoutAGameVersion() throws Exception {
         List<ModpackExport.Pkg> pkgs = new ArrayList<>();
         File ws = instance(pkgs);

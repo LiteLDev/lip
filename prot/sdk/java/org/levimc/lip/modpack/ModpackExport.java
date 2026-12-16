@@ -18,9 +18,10 @@ import org.levimc.lip.engine.PackageEngine;
 
 /**
  * Exports an instance as a modpack (LiteLDev/LeviLauncher#311, LiteLDev/lip#513): a ZIP archive with {@code lip.toml}
- * at its root, shared as a {@code .mcmodpack} file. Every export is a modpack: its client entry depends on "@modpack",
- * on the game version of the instance (the game dependency, written as {@code github.com/LiteLDev/minecraft}, never
- * as the legacy {@code bds}, as a.b.c) and on LeviLamina when the instance has it. Every package installed from a
+ * at its root, shared as a {@code .mcmodpack} file. Every export is a modpack: its entry depends on "@modpack",
+ * on the game version of the instance (the game dependency, as a.b.c: {@code github.com/LiteLDev/minecraft} for a
+ * client instance, whose entry has the side "client", and {@code github.com/LiteLDev/minecraft#<build hint>} for a
+ * server workspace, whose entry has the side "server"; never the legacy {@code bds}) and on LeviLamina when the instance has it. Every package installed from a
  * remote repository (a GitHub id, curseforge.com/*, LeviLamina) is not bundled but becomes an exact-version dependency
  * ({@code Dependency}); only local content is embedded. Content packages ({@code levimc.internal/...}) and content no
  * package installed become embedded assets, never dependencies or files: mod folders as {@code mcmod}, packs as
@@ -118,6 +119,11 @@ public final class ModpackExport {
          * or no version a.b.c, and the instance cannot be exported ({@link #manifest} refuses it).
          */
         public final String game;
+        /**
+         * The build hint of the game of the instance (lip-package(7), "The game"): "" for a client instance, "windows"
+         * or "linux" for a server workspace; the variant of the game dependency and, when not "", the side "server".
+         */
+        public final String gameBuildHint;
 
         /** The exact range of LeviLamina when the instance has it, else null (a modpack without a loader). */
         public String leviLamina;
@@ -166,13 +172,25 @@ public final class ModpackExport {
      * Reads what exporting the instance at {@code root} shares: its packages (in installation order), the platform of
      * the exported entry, {@code gameData} (its {@code games/com.mojang}, or null when its game data is not its
      * own: no worlds and packs are then shared), and its game version (null when unknown; see {@link Plan#game}).
+     * The export is that of a client instance: {@code plan(root, packages, platform, gameData, gameVersion, "")}.
      */
     public static Plan plan(File root, List<Pkg> packages, String platform, File gameData, String gameVersion) { throw new UnsupportedOperationException(); }
 
     /**
+     * Reads what exporting the instance at {@code root} shares, as {@link #plan(File, List, String, File, String)},
+     * for a game of the build hint {@code gameBuildHint} ({@link Plan#gameBuildHint}): "" for a client instance, whose
+     * {@code gameData} is its {@code games/com.mojang} (worlds in {@code minecraftWorlds/}); "windows" or "linux" for a
+     * server workspace, whose {@code gameData} is the workspace itself (worlds in {@code worlds/}). Throws
+     * IllegalArgumentException for any other build hint, null included.
+     */
+    public static Plan plan(File root, List<Pkg> packages, String platform, File gameData, String gameVersion,
+            String gameBuildHint) { throw new UnsupportedOperationException(); }
+
+    /**
      * The {@code lip.toml} of the export: format 4, the meta, and one entry of the default variant for (client, the
-     * plan's platform). Throws IllegalArgumentException with lip's words when the meta makes no valid package file,
-     * and IllegalStateException when the plan has no game version ({@link Plan#game}).
+     * plan's platform), or (server, the plan's platform) when {@link Plan#gameBuildHint} is not "". Throws
+     * IllegalArgumentException with lip's words when the meta makes no valid package file, and IllegalStateException
+     * when the plan has no game version ({@link Plan#game}).
      */
     public static byte[] manifest(Plan plan, Set<String> excluded, Meta meta) { throw new UnsupportedOperationException(); }
 
