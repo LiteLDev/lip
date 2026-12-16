@@ -42,8 +42,8 @@ public enum GameConsent {
 /// commands of packages (prot/lip-workspace.7.scd, "Confirming hook commands"): the SDK asks
 /// whenever the operation runs hook commands, with the packages that need a confirmation, whose
 /// list it has written; with AssumeYes (-y, --yes), when none needs one, or when lip cannot ask,
-/// the answer is yes. When it is yes, lip prepares the system right there, before the operation
-/// changes the workspace (prot/lip-workspace.7.scd, "Carrying out an operation", step 4), with
+/// the answer is yes. Whatever the answer, lip then prepares the system right there, before the
+/// operation changes the workspace (prot/lip-workspace.7.scd, "Carrying out an operation", step 4), with
 /// systemPreparer for the workspace whose root workspaceRoot gives, whose platform is that of
 /// every workspace of lip, a Windows platform; a failure there fails the operation early, with
 /// SystemDependencyException. Whether the operation may change the game: as Game says; for a
@@ -84,7 +84,9 @@ public sealed class UserInteractionConfirmer(
       }
     }
 
-    if (yes && SystemPreparer is not null && workspaceRoot is not null) {
+    // The SDK asks only when the operation may run hook commands; whatever the answer, other
+    // packages' may still run, and preparing is no change of the workspace.
+    if (SystemPreparer is not null && workspaceRoot is not null) {
       await SystemPreparer.Prepare(
           McmodService.Platform, workspaceRoot(), AcceptRosettaLicense, cancellationToken);
     }

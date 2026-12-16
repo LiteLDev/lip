@@ -218,6 +218,39 @@ public class HookConfirmationTests {
   }
 
   [Fact]
+  public async Task Confirmer_DeclinedForChangedHooks_ConfirmedOnesStillRun() {
+    // The host is asked once, about b, whose hook commands changed; declining it leaves the hooks
+    // of a, confirmed before, to run (so lip prepares the system whatever the answer).
+    void AddB(string version, string preInstall) =>
+        _ws.AddZip("b.zip", new() {
+          ["lip.toml"] = WorkspaceHarness.LipToml("example.com/b", version,
+              $$""" "hooks": { "pre_install": ["{{preInstall}}"] }, """
+              + WorkspaceHarness.SelfAsset("b.txt", "b.txt")),
+          ["b.txt"] = version,
+        });
+    AddA();
+    AddB("1.0.0", "b-pre");
+    Mock<IConfirmer> confirmer = UseConfirmer(true);
+    await _ws.Service.Install(["a.zip", "b.zip"], new OperationOptions());
+    AddA("1.1.0");
+    AddB("1.1.0", "b-pre-2");
+    confirmer.Reset();
+    confirmer
+        .Setup(c => c.ConfirmHooksAsync(
+            It.IsAny<IReadOnlyList<HookConfirmation>>(), It.IsAny<CancellationToken>()))
+        .ReturnsAsync(false);
+
+    await _ws.Service.Update(["a.zip", "b.zip"], new OperationOptions());
+
+    confirmer.Verify(c => c.ConfirmHooksAsync(
+        It.Is<IReadOnlyList<HookConfirmation>>(
+            l => l.Count == 1 && l[0].Identity == "example.com/b"),
+        It.IsAny<CancellationToken>()), Times.Once);
+    VerifyRan("a-pre", Times.Exactly(2));
+    VerifyRan("b-pre-2", Times.Never());
+  }
+
+  [Fact]
   public async Task Confirmer_NoHooksOrDryRun_IsNotAsked() {
     AddA();
     Mock<IConfirmer> confirmer = UseConfirmer(true);

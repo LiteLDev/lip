@@ -108,8 +108,8 @@ public class HostServicesTests {
   }
 
   [Fact]
-  public async Task ConfirmHooks_No_DoesNotPrepare() {
-    // Arrange
+  public async Task ConfirmHooks_No_StillPreparesTheSystem() {
+    // Arrange: the hook commands of packages already confirmed may still run.
     _ui.Setup(u => u.Ask(It.IsAny<string>())).ReturnsAsync("no");
     Mock<ISystemPreparer> preparer = new();
     UserInteractionConfirmer confirmer = new(_ui.Object, preparer.Object, () => "/ws");
@@ -121,7 +121,8 @@ public class HostServicesTests {
 
     // Assert
     Assert.False(yes);
-    preparer.VerifyNoOtherCalls();
+    preparer.Verify(
+        p => p.Prepare("win-x64", "/ws", false, It.IsAny<CancellationToken>()), Times.Once);
   }
 
   [Fact]
