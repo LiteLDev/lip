@@ -373,16 +373,21 @@ func TestServerWorkspaceExportsAServerEntry(t *testing.T) {
 	if parsed.SelectEntry("", pkgmodel.SideServer, "win-x64") == nil {
 		t.Errorf("no server entry:\n%s", data)
 	}
+	// A Windows server depends on plain minecraft (prot/lip-pkg.1.scd); its
+	// range is the patch of the game when it has one.
 	src.GameBuildHint = "windows"
+	src.Game = "1.21.130-patch.3"
 	if plan, err = BuildPlan(src); err != nil {
 		t.Fatal(err)
 	}
 	if data, err = plan.Manifest(nil, Meta{ID: "modpack.local/x", Version: "1.0.0"}, "win-x64"); err != nil ||
-		!strings.Contains(string(data), `"github.com/LiteLDev/minecraft#windows"`) {
+		!strings.Contains(string(data), `"github.com/LiteLDev/minecraft" = "1.21.130-patch.3"`) ||
+		strings.Contains(string(data), "minecraft#") || !strings.Contains(string(data), `side = "server"`) {
 		t.Errorf("windows: %v\n%s", err, data)
 	}
 	// A client instance keeps plain minecraft and the side "client".
 	src.GameBuildHint = ""
+	src.Game = "1.21.130"
 	if plan, err = BuildPlan(src); err != nil {
 		t.Fatal(err)
 	}

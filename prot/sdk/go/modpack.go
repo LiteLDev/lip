@@ -118,17 +118,19 @@ type Source struct {
 	Lock *pkgmodel.LockFile
 	// Platform is the platform of the exported entry, e.g. "win-x64".
 	Platform string
-	// Game is the game version of the instance as a SemVer version a.b.c
-	// (pkgmodel.ClientGameVersions), the version of the game dependency of the
-	// export; an export without one fails with ErrNoGameVersion.
+	// Game is the range of the game dependency of the export: the patch of
+	// the game of the instance, or its release when it has no patch
+	// (prot/lip-package.7.scd, "Game versions"); an export without one fails
+	// with ErrNoGameVersion.
 	Game string
 	// GameBuildHint is the build of the game of the instance: "" for a client
 	// instance, "windows" or "linux" for a server workspace; any other value
 	// fails the export with ErrInvalidMeta. A client instance exports an entry
 	// of the side "client" that depends on github.com/LiteLDev/minecraft; a
-	// server workspace one of the side "server" that depends on
-	// github.com/LiteLDev/minecraft#<GameBuildHint>, with the worlds of its
-	// worlds/ (WorldsDir is then not read).
+	// server workspace one of the side "server", with the worlds of its
+	// worlds/ (WorldsDir is then not read), that depends on
+	// github.com/LiteLDev/minecraft, or github.com/LiteLDev/minecraft#linux
+	// when GameBuildHint is "linux" (prot/lip-pkg.1.scd, "lip pkg export").
 	GameBuildHint string
 	// BehaviorPacks, ResourcePacks and SkinPacks are the shared pack
 	// folders; WorldsDir is the worlds folder of the exported player. A
