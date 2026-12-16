@@ -25,17 +25,19 @@
 //	ImportLocalMod(folder, source, replace), ReleaseLocalMod(folder)
 //	CacheClean(), CacheSize()
 //
-// Dependency kinds (prot/lip-package.7.scd, "Dependency kinds"): "@modpack"
-// is never resolved; a key without '/' is github.com/LiteLDev/<key>; the
-// game, github.com/LiteLDev/minecraft or its legacy alias
-// github.com/LiteLDev/bds[#<build hint>], is never resolved from a
-// repository: the game that Options.Game reports satisfies it, and
-// installing or changing the game is a call to Options.Game made outside the
-// transaction (before it on install, after it on uninstall). The versions of
-// the packages github.com/LiteLDev/<name> come only from
-// https://levimc.org/api/v5/mods/<id>/index.json, never from the tags of
-// their repositories; their archives are still read from them, at the
-// commit of the one tag of the version chosen.
+// Dependency kinds (prot/lip-package.7.scd, "Dependency kinds"): keys
+// starting with '@' are never resolved; a key without '/' is
+// github.com/LiteLDev/<key>; the game, github.com/LiteLDev/minecraft[#<build>]
+// or its legacy alias github.com/LiteLDev/bds[#<build>] (build "windows" or
+// "linux", servers only), is never read from a repository: the game that
+// Options.Game reports satisfies it. When an install or update needs a game
+// the workspace does not have (the newest build of levimc.org's lists that
+// satisfies every dependency on it, or the one requested), Options.Confirmer
+// is asked (ConfirmGame) and Options.Game installs it before the
+// transaction; declined, the operation fails with
+// CodeGameVersionUnsupported and changes nothing. The SDK never removes the
+// game. Every other package, those of LiteLDev included, takes its versions
+// from its git version tags.
 //
 // An operation takes the workspace lock (.lip/lock) and first finishes or
 // undoes an interrupted operation (txn), reads the state file
@@ -155,9 +157,10 @@ func WithHookPolicy(ctx context.Context, p HookPolicy) context.Context { panic("
 func SkipHooks(ctx context.Context, runHooks bool) bool { panic("stub") }
 
 // ConfirmHooksFor returns the Options.Confirmer of an operation run with
-// ctx: the Confirm of its policy, else fallback (such as the application's
-// window asking its user). With neither it returns nil, which answers yes, as
-// lip does without a terminal.
+// ctx: fallback (such as the application's window asking its user), whose
+// hook confirmation the Confirm of the policy of ctx replaces (its game
+// confirmation stays fallback's, yes without one). With neither it returns
+// nil, which answers yes, as lip does without a terminal.
 func ConfirmHooksFor(ctx context.Context, fallback host.Confirmer) host.Confirmer { panic("stub") }
 
 // CodeOf is the stable error code of an error of the engine (Code*), "" for
@@ -167,10 +170,11 @@ func CodeOf(err error) string { panic("stub") }
 // The stable error codes of the engine: they keep their meaning in every
 // release of this major version (CodeOf).
 const (
-	// CodeVersionNotFound: no version of the package, or no build of the
-	// game, satisfies what is asked; a package of LiteLDev that the
-	// catalogue of levimc.org has no file for has no versions.
+	// CodeVersionNotFound: no build of the game satisfies what is asked.
 	CodeVersionNotFound = "ERR_PKG_VERSION_NOT_FOUND"
+	// CodeGameVersionUnsupported: the operation needs a game that the
+	// workspace does not have, and installing it was declined.
+	CodeGameVersionUnsupported = "ERR_PKG_GAME_VERSION_UNSUPPORTED"
 )
 
 // OperationPlan is what an operation would do (Plan): the packages of the
@@ -181,18 +185,16 @@ type OperationPlan struct {
 	Game     *GameChange
 }
 
-// GameChange is what an operation does to the game of the workspace through
-// the host's GameProvider.
+// GameChange is the game that an operation installs through the host's
+// GameProvider (passing Version, the build, as its version).
 type GameChange struct {
-	// Uninstall is true when the game is uninstalled; otherwise Version is
-	// installed.
-	Uninstall bool
 	// Version is the build of the game installed (e.g. "1.21.130.3").
 	Version string
-	// BuildHint is the variant of the dependency on github.com/LiteLDev/bds
-	// that asked for the build ("windows", "linux"), "" for none.
+	// BuildHint is the variant of the dependency on the game that asked for
+	// the build ("windows", "linux"), "" for none.
 	BuildHint string
-	// Installed is the build installed before ("" for none).
+	// Installed is the game installed before (its build, else its version;
+	// "" for none).
 	Installed string
 }
 
@@ -248,17 +250,18 @@ type Options struct {
 	// dependencies on github.com/LiteLDev/minecraft and on its legacy alias
 	// github.com/LiteLDev/bds, and selects the files of CurseForge made for
 	// it. nil: the game of the workspace is unknown, so it satisfies every
-	// such dependency, and the game cannot be installed or uninstalled.
+	// such dependency, and the game cannot be installed.
 	Game host.GameProvider
 	// Runner runs the hook commands of packages with the host's shell; nil
 	// fails every hook command that would run.
 	Runner host.CommandRunner
 	// Confirmer asks the user, once for all of them, whether to run the
 	// hook commands of the packages that need a confirmation (lip's
-	// prot/lip-workspace.7.scd, "Confirming hook commands"); false skips
-	// their hook commands and the operation goes on. nil answers yes, as lip
-	// does without a terminal. It is never called in a dry run or when the
-	// operation runs no hooks (ignoreScripts).
+	// prot/lip-workspace.7.scd, "Confirming hook commands"; false skips
+	// them and the operation goes on), and whether to install or upgrade the
+	// game (false fails the operation). nil answers yes, as lip does without
+	// a terminal. It is never called in a dry run, nor about hooks when the
+	// operation runs none (ignoreScripts).
 	Confirmer host.Confirmer
 }
 
@@ -403,13 +406,8 @@ func (e *Error) Unwrap() error { panic("stub") }
 func (e *Error) Is(target error) bool { panic("stub") }
 
 // ConfirmHooksFunc asks the user, once for all the packages, whether to run
-// their hook commands: a host.Confirmer of a function.
+// their hook commands (host.Confirmer.ConfirmHooks).
 type ConfirmHooksFunc func(ctx context.Context, packages []HookConfirmation) (bool, error)
-
-// ConfirmHooks calls f; a nil f answers yes.
-func (f ConfirmHooksFunc) ConfirmHooks(ctx context.Context, packages []HookConfirmation) (bool, error) {
-	panic("stub")
-}
 
 // HookPolicy is how one package operation treats hook commands, as the
 // options --no-hooks and --yes of lip do (prot/lip-install.1.scd and
@@ -420,5 +418,5 @@ type HookPolicy struct {
 	// Confirm asks about the hook commands that need a confirmation; nil
 	// leaves it to the application's default (ConfirmHooksFor). A command
 	// given --yes passes one that answers yes.
-	Confirm host.Confirmer
+	Confirm ConfirmHooksFunc
 }

@@ -6,33 +6,21 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"slices"
 	"strings"
 
 	"github.com/LiteLDev/lip/sdk/go/pkgmodel"
-	"github.com/LiteLDev/lip/sdk/go/semver"
 )
 
-// The lists that the engine reads from levimc.org: the versions of the
-// packages of LiteLDev (the files of the catalogue, prot/lip-catalog.7.scd,
-// "Files"), which are never learned from the tags of their repositories,
-// and the builds of the game (game.go).
+// The lists of the builds of the game that the engine reads from levimc.org
+// (game.go). Every package, those of LiteLDev included, takes its versions
+// from its source.
 
 // levimcAPI is the base of the API of levimc.org.
 const levimcAPI = "https://levimc.org/api/v5/"
 
-// isLiteLDev reports whether a package id is one of LiteLDev
-// (github.com/LiteLDev/<name>), compared ASCII case-insensitively: its
-// versions come from the catalogue of levimc.org only.
-func isLiteLDev(spec string) bool {
-	return len(spec) > len(pkgmodel.BarePrefix) && strings.EqualFold(spec[:len(pkgmodel.BarePrefix)], pkgmodel.BarePrefix) &&
-		!strings.Contains(spec[len(pkgmodel.BarePrefix):], "/")
-}
-
 // levimcClient reads the API of levimc.org with the engine's HTTP client.
 type levimcClient struct {
 	client *http.Client
-	lists  memo[[]specVersion]
 }
 
 // errNotListed is a document that levimc.org does not have (404).
@@ -69,83 +57,6 @@ func (c *levimcClient) get(ctx context.Context, path string) ([]byte, error) {
 		return nil, unavailablef(err, "Could not read %s.", url)
 	}
 	return body, nil
-}
-
-// versions are the versions of a package of LiteLDev: the strings
-// versions[].version of https://levimc.org/api/v5/mods/<id>/index.json that
-// are versions, highest precedence first, each with its tag "v" + version.
-// A package that the catalogue has no file for has no versions.
-func (c *levimcClient) versions(ctx context.Context, spec string) ([]specVersion, error) {
-	return c.lists.do(strings.ToLower(spec), func() ([]specVersion, error) {
-		body, err := c.get(ctx, "mods/"+spec+"/index.json")
-		if _, ok := err.(*errNotListed); ok {
-			// The file is named by the id as the catalogue writes it:
-			// look up its spelling in index.json.
-			listed, lerr := c.listedID(ctx, spec)
-			if lerr != nil || listed == "" || listed == spec {
-				return []specVersion{}, lerr
-			}
-			body, err = c.get(ctx, "mods/"+listed+"/index.json")
-			if _, ok := err.(*errNotListed); ok {
-				return []specVersion{}, nil
-			}
-		}
-		if err != nil {
-			return nil, err
-		}
-		var file struct {
-			Versions []json.RawMessage `json:"versions"`
-		}
-		if json.Unmarshal(body, &file) != nil {
-			return nil, unavailablef(nil, "The catalogue file of %s (%smods/%s/index.json) is not a JSON object"+
-				" with \"versions\".", spec, levimcAPI, spec)
-		}
-		var out []specVersion
-		seen := map[string]bool{}
-		for _, raw := range file.Versions {
-			var entry struct {
-				Version *string `json:"version"`
-			}
-			if json.Unmarshal(raw, &entry) != nil || entry.Version == nil {
-				continue
-			}
-			v, err := semver.ParseStrict(*entry.Version)
-			if err != nil || seen[*entry.Version] {
-				continue
-			}
-			seen[*entry.Version] = true
-			out = append(out, specVersion{Version: v, Tag: "v" + *entry.Version})
-		}
-		slices.SortStableFunc(out, func(a, b specVersion) int {
-			return semver.CompareTagVersions(semver.TagVersion{Version: a.Version, Tag: a.Tag},
-				semver.TagVersion{Version: b.Version, Tag: b.Tag})
-		})
-		return out, nil
-	})
-}
-
-// listedID is the id of index.json of the catalogue that is spec, compared
-// ASCII case-insensitively; "" when it lists none.
-func (c *levimcClient) listedID(ctx context.Context, spec string) (string, error) {
-	body, err := c.get(ctx, "mods/index.json")
-	if _, ok := err.(*errNotListed); ok {
-		return "", nil
-	}
-	if err != nil {
-		return "", err
-	}
-	var index struct {
-		Mods []struct {
-			ID *string `json:"id"`
-		} `json:"mods"`
-	}
-	_ = json.Unmarshal(body, &index)
-	for _, m := range index.Mods {
-		if m.ID != nil && strings.EqualFold(*m.ID, spec) {
-			return *m.ID, nil
-		}
-	}
-	return "", nil
 }
 
 // gameBuilds are the builds of the game that can be installed in a
@@ -222,9 +133,3 @@ func (c *levimcClient) gameBuilds(ctx context.Context, side, platform, buildHint
 	}
 	return builds, nil
 }
-
-// noCatalogueVersions is why a package of LiteLDev has no candidate when
-// the catalogue lists no version of it.
-const noCatalogueVersions = "the catalogue of levimc.org lists no version of it (" + levimcAPI +
-	"mods/<id>/index.json), and the versions of the packages of LiteLDev come only from there; a branch, tag" +
-	" or commit can be named with '@branch:<name>', '@tag:<name>' or '@rev:<commit>'"

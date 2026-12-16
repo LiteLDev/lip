@@ -7,22 +7,8 @@ import (
 )
 
 // ConfirmHooksFunc asks the user, once for all the packages, whether to run
-// their hook commands: a host.Confirmer of a function.
+// their hook commands (host.Confirmer.ConfirmHooks).
 type ConfirmHooksFunc func(ctx context.Context, packages []HookConfirmation) (bool, error)
-
-// ConfirmHooks calls f; a nil f answers yes.
-func (f ConfirmHooksFunc) ConfirmHooks(ctx context.Context, packages []HookConfirmation) (bool, error) {
-	if f == nil {
-		return true, nil
-	}
-	return f(ctx, packages)
-}
-
-// isNilConfirmer reports whether c is nil or holds a nil ConfirmHooksFunc.
-func isNilConfirmer(c host.Confirmer) bool {
-	f, ok := c.(ConfirmHooksFunc)
-	return c == nil || ok && f == nil
-}
 
 // HookPolicy is how one package operation treats hook commands, as the
 // options --no-hooks and --yes of lip do (prot/lip-install.1.scd and
@@ -33,7 +19,7 @@ type HookPolicy struct {
 	// Confirm asks about the hook commands that need a confirmation; nil
 	// leaves it to the application's default (ConfirmHooksFor). A command
 	// given --yes passes one that answers yes.
-	Confirm host.Confirmer
+	Confirm ConfirmHooksFunc
 }
 
 type hookPolicyKey struct{}
@@ -63,16 +49,32 @@ func SkipHooks(ctx context.Context, runHooks bool) bool {
 }
 
 // ConfirmHooksFor returns the Options.Confirmer of an operation run with
-// ctx: the Confirm of its policy, else fallback (such as the application's
-// window asking its user). With neither it returns nil, which answers yes, as
-// lip does without a terminal.
+// ctx: fallback (such as the application's window asking its user), whose
+// hook confirmation the Confirm of the policy of ctx replaces. With neither
+// it returns nil, which answers yes, as lip does without a terminal.
 func ConfirmHooksFor(ctx context.Context, fallback host.Confirmer) host.Confirmer {
 	confirm := HookPolicyOf(ctx).Confirm
-	if isNilConfirmer(confirm) {
-		confirm = fallback
+	if confirm == nil {
+		return fallback
 	}
-	if isNilConfirmer(confirm) {
-		return nil
+	return &policyConfirmer{hooks: confirm, base: fallback}
+}
+
+// policyConfirmer confirms hook commands with the policy's function and the
+// game with base (nil answers yes).
+type policyConfirmer struct {
+	hooks ConfirmHooksFunc
+	base  host.Confirmer
+}
+
+func (c *policyConfirmer) ConfirmHooks(ctx context.Context, packages []HookConfirmation) (bool, error) {
+	return c.hooks(ctx, packages)
+}
+
+func (c *policyConfirmer) ConfirmGame(ctx context.Context, current *host.GameVersion, wanted host.GameVersion) (
+	bool, error) {
+	if c.base == nil {
+		return true, nil
 	}
-	return confirm
+	return c.base.ConfirmGame(ctx, current, wanted)
 }

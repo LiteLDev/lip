@@ -20,11 +20,11 @@ func TestHookPolicyAndRunHooks(t *testing.T) {
 		t.Fatal("run_hooks off is not overridden by a policy without --no-hooks")
 	}
 	asked := 0
-	window := ConfirmHooksFunc(func(context.Context, []HookConfirmation) (bool, error) { asked++; return false, nil })
+	window := testConfirmer{hooks: func(context.Context, []HookConfirmation) (bool, error) { asked++; return false, nil }}
 	if yes, _ := ConfirmHooksFor(ctx, window).ConfirmHooks(ctx, nil); yes || asked != 1 {
 		t.Fatal("fallback confirmation not used")
 	}
-	cli := WithHookPolicy(ctx, HookPolicy{Confirm: ConfirmHooksFunc(func(context.Context, []HookConfirmation) (bool, error) { return true, nil })})
+	cli := WithHookPolicy(ctx, HookPolicy{Confirm: func(context.Context, []HookConfirmation) (bool, error) { return true, nil }})
 	if yes, _ := ConfirmHooksFor(cli, window).ConfirmHooks(cli, nil); !yes || asked != 1 {
 		t.Fatal("the caller's confirmation wins")
 	}

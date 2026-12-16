@@ -20,6 +20,7 @@ import (
 	"github.com/LiteLDev/lip/sdk/go/pkgfile"
 	"github.com/LiteLDev/lip/sdk/go/pkgmodel"
 	"github.com/LiteLDev/lip/sdk/go/ref"
+	"github.com/LiteLDev/lip/sdk/go/report"
 )
 
 const packUUID = "0D6F8C2A-91B4-4C5E-A1F0-3B2C9D8E7F61"
@@ -416,12 +417,10 @@ func TestSharedLayoutOutsideTheWorkspace(t *testing.T) {
 // game, which it never changes.
 type fixedGame string
 
-func (g fixedGame) Installed(context.Context, string) (string, error) { return string(g), nil }
-
-func (fixedGame) Install(context.Context, string, string, string, host.Reporter) error {
-	return errors.New("no game is installed in tests")
+func (g fixedGame) Installed(context.Context, string) (*host.GameVersion, error) {
+	return &host.GameVersion{Build: string(g)}, nil
 }
 
-func (fixedGame) Uninstall(context.Context, string, host.Reporter) error {
-	return errors.New("no game is uninstalled in tests")
+func (fixedGame) Install(context.Context, string, string, string, func(report.Progress)) error {
+	return errors.New("no game is installed in tests")
 }

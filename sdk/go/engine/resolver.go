@@ -514,8 +514,6 @@ func (s *sequence) nextCandidate(ctx context.Context) (*candidate, error) {
 				}
 				w.report(source.String(), fmt.Sprintf("the project has no version %s; it has the versions %s;"+
 					" the version of the file 1234567 is 1234567.0.0", what, listVersions(versions)), nil)
-			case len(versions) == 0 && isLiteLDev(source.Target):
-				w.report(source.String(), noCatalogueVersions, nil)
 			case len(versions) == 0:
 				w.report(source.String(), "the repository has no version tags (tags named like 'v1.2.3'),"+
 					" so it has no version to install; a branch, tag or commit can be named with"+
@@ -718,7 +716,7 @@ func (r *resolver) gameProblem(entry *pkgmodel.Entry) string {
 			continue
 		}
 		if source, err := ref.Parse(pkgmodel.ExpandBare(d.Key), false); err == nil {
-			if problem := gameKeyProblem(source); problem != "" {
+			if problem := gameKeyProblem(source, r.env.Side); problem != "" {
 				return "its dependency '" + d.Key + "' is invalid: " + problem
 			}
 		}

@@ -32,10 +32,11 @@ var ErrNoPackageFound = errors.New("engine: no package found for a package argum
 // The stable error codes of the engine: they keep their meaning in every
 // release of this major version (CodeOf).
 const (
-	// CodeVersionNotFound: no version of the package, or no build of the
-	// game, satisfies what is asked; a package of LiteLDev that the
-	// catalogue of levimc.org has no file for has no versions.
+	// CodeVersionNotFound: no build of the game satisfies what is asked.
 	CodeVersionNotFound = "ERR_PKG_VERSION_NOT_FOUND"
+	// CodeGameVersionUnsupported: the operation needs a game that the
+	// workspace does not have, and installing it was declined.
+	CodeGameVersionUnsupported = "ERR_PKG_GAME_VERSION_UNSUPPORTED"
 )
 
 // CodeOf is the stable error code of an error of the engine (Code*), "" for

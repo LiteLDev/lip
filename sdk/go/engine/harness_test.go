@@ -13,7 +13,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -45,9 +44,6 @@ type harness struct {
 	downloads map[string][]byte
 	// requested are the URLs of the HTTP requests, in order.
 	requested []string
-	// notListed are the files of the catalogue that levimc.org does not
-	// have, whatever the fake repositories hold.
-	notListed []string
 	rec       *recorder
 	e         *Engine
 	// commands are the hook commands run; failing makes these fail.
@@ -140,9 +136,6 @@ func (h *harness) serve(r *http.Request) (*http.Response, error) {
 	h.requested = append(h.requested, r.URL.String())
 	content, ok := h.downloads[r.URL.String()]
 	h.mu.Unlock()
-	if !ok && !slices.Contains(h.notListed, r.URL.String()) {
-		content, ok = h.git.catalogueFile(r.URL.String())
-	}
 	if !ok {
 		return &http.Response{StatusCode: 404, Status: "404 Not Found", Body: io.NopCloser(strings.NewReader("")),
 			Request: r, Header: http.Header{}}, nil
@@ -416,32 +409,6 @@ func (g *fakeGit) setRef(spec, refName string, files []string) string {
 	return commit
 }
 
-// catalogueFile is the file of the catalogue of levimc.org of a package of
-// LiteLDev (https://levimc.org/api/v5/mods/<id>/index.json) that lists the
-// versions of the version tags of its fake repository, as levimc.org lists
-// those of the real ones.
-func (g *fakeGit) catalogueFile(url string) ([]byte, bool) {
-	const prefix, suffix = levimcAPI + "mods/", "/index.json"
-	if !strings.HasPrefix(url, prefix) || !strings.HasSuffix(url, suffix) {
-		return nil, false
-	}
-	id := strings.TrimSuffix(strings.TrimPrefix(url, prefix), suffix)
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	refs, ok := g.refs[repoURL(id)]
-	if !ok {
-		return nil, false
-	}
-	var versions []string
-	for name := range refs {
-		if v, ok := strings.CutPrefix(name, "refs/tags/v"); ok {
-			versions = append(versions, fmt.Sprintf(`{ "version": %q }`, v))
-		}
-	}
-	sort.Strings(versions)
-	return []byte(fmt.Sprintf(`{ "id": %q, "versions": [ %s ] }`, id, strings.Join(versions, ", "))), true
-}
-
 func (g *fakeGit) addBranch(spec, branch string, files ...string) string {
 	return g.setRef(spec, "refs/heads/"+branch, files)
 }
@@ -599,17 +566,19 @@ type stubGame struct {
 	build     string
 	asked     int
 	installed []string
-	removed   int
 }
 
-func (g *stubGame) Installed(context.Context, string) (string, error) {
+func (g *stubGame) Installed(context.Context, string) (*host.GameVersion, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.asked++
-	return g.build, nil
+	if g.build == "" {
+		return nil, nil
+	}
+	return &host.GameVersion{Build: g.build}, nil
 }
 
-func (g *stubGame) Install(_ context.Context, _, version, hint string, _ host.Reporter) error {
+func (g *stubGame) Install(_ context.Context, _, version, hint string, _ func(report.Progress)) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.installed = append(g.installed, version+" "+hint)
@@ -617,12 +586,24 @@ func (g *stubGame) Install(_ context.Context, _, version, hint string, _ host.Re
 	return nil
 }
 
-func (g *stubGame) Uninstall(context.Context, string, host.Reporter) error {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	g.removed++
-	g.build = ""
-	return nil
+// testConfirmer is a host.Confirmer of functions; a nil one answers yes.
+type testConfirmer struct {
+	hooks ConfirmHooksFunc
+	game  func(current *host.GameVersion, wanted host.GameVersion) bool
+}
+
+func (c testConfirmer) ConfirmHooks(ctx context.Context, p []HookConfirmation) (bool, error) {
+	if c.hooks == nil {
+		return true, nil
+	}
+	return c.hooks(ctx, p)
+}
+
+func (c testConfirmer) ConfirmGame(_ context.Context, current *host.GameVersion, wanted host.GameVersion) (bool, error) {
+	if c.game == nil {
+		return true, nil
+	}
+	return c.game(current, wanted), nil
 }
 
 // setGame makes the game of the workspace the build game; "" leaves it

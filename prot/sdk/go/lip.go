@@ -105,7 +105,8 @@
 //	ERR_PKG_LOCAL_NOT_A_PACKAGE       localcontent.ErrNotAPackage
 //	ERR_NOT_A_MODPACK                 localcontent.ErrNotAModpack
 //	ERR_PKG_INVALID_GITHUB_PROXY      config.ErrInvalidGithubProxy
-//	ERR_PKG_VERSION_NOT_FOUND         also engine.CodeVersionNotFound, the
+//	ERR_PKG_VERSION_NOT_FOUND,        also engine.CodeVersionNotFound and
+//	ERR_PKG_GAME_VERSION_UNSUPPORTED  engine.CodeGameVersionUnsupported, the
 //	                                  engine.CodeOf of an engine error
 //	ERR_MODCFG_PATH, ERR_MODCFG_READ, ERR_MODCFG_PARSE, ERR_MODCFG_VALUE,
 //	ERR_MODCFG_WRITE                  modconfig.Code*, the Code of a

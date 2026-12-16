@@ -10,17 +10,18 @@ import (
 	"github.com/LiteLDev/lip/sdk/go/host"
 	"github.com/LiteLDev/lip/sdk/go/pkgmodel"
 	"github.com/LiteLDev/lip/sdk/go/ref"
+	"github.com/LiteLDev/lip/sdk/go/report"
 	"github.com/LiteLDev/lip/sdk/go/semver"
 )
 
 // The game of a workspace (prot/lip-package.7.scd, "Dependency kinds"): the
-// virtual dependencies github.com/LiteLDev/minecraft, the canonical name,
-// and github.com/LiteLDev/bds[#<build hint>], its legacy alias, are never
-// resolved from a repository and have no archives. The game that the host
-// reports (Options.Game, host.GameProvider) satisfies them; installing the
-// game, or changing its version, is a call to the host made outside the
-// transaction of the operation: before it when installing, after it when
-// uninstalling.
+// virtual dependencies github.com/LiteLDev/minecraft[#<build>], the
+// canonical name, and github.com/LiteLDev/bds[#<build>], its legacy alias,
+// are never resolved from a repository and have no archives. The game that
+// the host reports (Options.Game, host.GameProvider) satisfies them. When an
+// install or update needs a game the workspace does not have, the host is
+// asked (host.Confirmer.ConfirmGame) and then installs it, before the
+// transaction of the operation. The SDK never removes the game.
 
 // gameName is the name of the game in messages.
 const gameName = "Minecraft"
@@ -43,33 +44,31 @@ func isGameKey(key string) bool {
 	return isGameID(location)
 }
 
-// gameKeyProblem is why the variant of a source of the game is invalid:
-// minecraft has none, and the variant of bds is a build hint, "windows" or
-// "linux"; "" when it is valid.
-func gameKeyProblem(source ref.Ref) string {
-	if strings.EqualFold(source.Target, pkgmodel.MinecraftID) {
-		if source.Variant != "" {
-			return fmt.Sprintf("%s, the game, has no variants (\"%s\")", pkgmodel.MinecraftID, source.Variant)
-		}
+// gameKeyProblem is why the variant of a source of the game is invalid in a
+// workspace of side, "" when it is valid: the variant of minecraft (and of
+// bds, read as minecraft) is the build of the game for the server,
+// "windows" or "linux"; the client takes only "".
+func gameKeyProblem(source ref.Ref, side string) string {
+	switch {
+	case source.Variant == "":
+		return ""
+	case side == pkgmodel.SideClient:
+		return fmt.Sprintf("the game of the client has no build \"%s\"", source.Variant)
+	case source.Variant == "windows" || source.Variant == "linux":
 		return ""
 	}
-	switch source.Variant {
-	case "", "windows", "linux":
-		return ""
-	}
-	return fmt.Sprintf("the variant of %s is a build hint, \"windows\" or \"linux\", not \"%s\"", pkgmodel.BDSID,
-		source.Variant)
+	return fmt.Sprintf("the variant of the game is its build, \"windows\" or \"linux\", not \"%s\"", source.Variant)
 }
 
 // gameDep is a dependency of an entry on the game: its range and the build
-// hint (the variant of a dependency on the alias bds).
+// hint (its variant).
 type gameDep struct {
 	rng, hint string
 }
 
 // gameDeps are the dependencies of an entry on the game: the one the
 // package file reads as its game dependency (pkgmodel.Entry.Game) and those
-// on a variant of bds, which it keeps among its dependencies.
+// on a variant of the game, which it keeps among its dependencies.
 func gameDeps(entry *pkgmodel.Entry) []gameDep {
 	if entry == nil {
 		return nil
@@ -83,7 +82,7 @@ func gameDeps(entry *pkgmodel.Entry) []gameDep {
 			continue
 		}
 		source, err := ref.Parse(pkgmodel.ExpandBare(d.Key), false)
-		if err != nil || !strings.EqualFold(source.Target, pkgmodel.BDSID) || source.Variant == "" {
+		if err != nil || source.Variant == "" {
 			continue
 		}
 		out = append(out, gameDep{rng: d.Range, hint: source.Variant})
@@ -91,18 +90,16 @@ func gameDeps(entry *pkgmodel.Entry) []gameDep {
 	return out
 }
 
-// GameChange is what an operation does to the game of the workspace through
-// the host's GameProvider.
+// GameChange is the game that an operation installs through the host's
+// GameProvider.
 type GameChange struct {
-	// Uninstall is true when the game is uninstalled; otherwise Version is
-	// installed.
-	Uninstall bool
 	// Version is the build of the game installed (e.g. "1.21.130.3").
 	Version string
-	// BuildHint is the variant of the dependency on github.com/LiteLDev/bds
-	// that asked for the build ("windows", "linux"), "" for none.
+	// BuildHint is the variant of the dependency on the game that asked for
+	// the build ("windows", "linux"), "" for none.
 	BuildHint string
-	// Installed is the build installed before ("" for none).
+	// Installed is the game installed before (its build, else its version;
+	// "" for none).
 	Installed string
 }
 
@@ -116,7 +113,7 @@ type gameRequest struct {
 
 // splitGameRequests takes the package arguments that name the game out of
 // requests. At most one may name it, by version only.
-func splitGameRequests(requests []request) ([]request, *gameRequest, error) {
+func splitGameRequests(requests []request, side string) ([]request, *gameRequest, error) {
 	var out []request
 	var game *gameRequest
 	for _, r := range requests {
@@ -129,7 +126,7 @@ func splitGameRequests(requests []request) ([]request, *gameRequest, error) {
 				" once.", game.arg, r.arg)}
 		}
 		g := &gameRequest{arg: r.arg, hint: r.source.Variant}
-		if problem := gameKeyProblem(r.source); problem != "" {
+		if problem := gameKeyProblem(r.source, side); problem != "" {
 			return nil, nil, &Error{Msg: fmt.Sprintf("Cannot request '%s': %s.", r.arg, problem)}
 		}
 		if r.source.GitRef != nil {
@@ -166,18 +163,44 @@ func (e *Engine) parseRequests(packages []string) ([]request, error) {
 	return out, nil
 }
 
-// installedGame asks the host for the game of the workspace; "" when it has
-// none or no GameProvider is set.
-func (e *Engine) installedGame(ctx context.Context) (string, error) {
+// installedGame asks the host for the game of the workspace, as a build
+// that pkgmodel.ClientGameVersions reads (gameString); "" when it has none or
+// no GameProvider is set.
+func (e *Engine) installedGame(ctx context.Context) (*host.GameVersion, string, error) {
 	if e.opts.Game == nil {
-		return "", nil
+		return nil, "", nil
 	}
 	game, err := e.opts.Game.Installed(ctx, e.Dir)
 	if err != nil {
-		return "", &Error{Msg: fmt.Sprintf("%s could not tell which %s is installed in the workspace.",
+		return nil, "", &Error{Msg: fmt.Sprintf("%s could not tell which %s is installed in the workspace.",
 			host.AppName(), gameName), Err: err}
 	}
-	return strings.TrimSpace(game), nil
+	return game, gameString(game), nil
+}
+
+// gameString is a game as a build: its build when known, else its version
+// a.b.c or a.b.c-patch.d written a.b.c or a.b.c.d; "" for none.
+func gameString(g *host.GameVersion) string {
+	if g == nil {
+		return ""
+	}
+	if b := strings.TrimSpace(g.Build); b != "" {
+		return b
+	}
+	v := strings.TrimSpace(g.Version)
+	if release, patch, ok := strings.Cut(v, "-patch."); ok {
+		return release + "." + patch
+	}
+	return v
+}
+
+// gameVersionOf is the GameVersion of a build.
+func gameVersionOf(build string) host.GameVersion {
+	release, patch, _ := pkgmodel.ClientGameVersions(build)
+	if patch != "" {
+		release = patch
+	}
+	return host.GameVersion{Version: release, Build: build}
 }
 
 // gameBuild is a build of the game with its versions.
@@ -291,10 +314,7 @@ func (ws *workspace) setGame(build string) {
 // the packages planned; nil when the game stays as it is.
 func (e *Engine) planGame(ctx context.Context, ws *workspace, op operation, entries []*pkgmodel.Entry) (
 	*GameChange, error) {
-	if ws.game != nil && op.uninstall {
-		return e.gameUninstall(ws, ws.game)
-	}
-	if e.opts.Game == nil {
+	if e.opts.Game == nil || op.uninstall {
 		return nil, nil
 	}
 	hint := ""
@@ -324,23 +344,64 @@ func (e *Engine) planGame(ctx context.Context, ws *workspace, op operation, entr
 					" Update or uninstall it first.", gameName, ws.gameTarget, gameName, rng), Code: CodeVersionNotFound}
 			}
 		}
-		if ws.gameTarget == ws.installedGame && ws.game.hint == "" {
+		if gameIs(ws.installedGameVersion, ws.gameTarget) {
 			e.info(fmt.Sprintf("%s %s is already installed in this workspace.", gameName, ws.gameTarget))
 			return nil, nil
 		}
 		return &GameChange{Version: ws.gameTarget, BuildHint: hint, Installed: ws.installedGame}, nil
 	}
-	if ws.installedGame != "" || op.uninstall {
-		return nil, nil
-	}
 	if len(ranges) == 0 {
 		return nil, nil
+	}
+	if ws.installedGame != "" {
+		satisfied := true
+		for _, rng := range ranges {
+			satisfied = satisfied && pkgmodel.ClientGameSatisfies(ws.installedGame, rng, semverContains)
+		}
+		if satisfied {
+			return nil, nil
+		}
 	}
 	build, err := e.newestBuild(ctx, ws, ranges, hint)
 	if err != nil {
 		return nil, err
 	}
-	return &GameChange{Version: build, BuildHint: hint}, nil
+	return &GameChange{Version: build, BuildHint: hint, Installed: ws.installedGame}, nil
+}
+
+// gameIs reports whether the installed game is the build target: by build,
+// or by version when the host knows no build.
+func gameIs(installed *host.GameVersion, target string) bool {
+	if installed == nil {
+		return false
+	}
+	if b := strings.TrimSpace(installed.Build); b != "" {
+		return b == target
+	}
+	return strings.TrimSpace(installed.Version) == gameVersionOf(target).Version
+}
+
+// plannedEntries are the entries of the packages that an operation leaves
+// installed: those it installs and those it keeps.
+func (e *Engine) plannedEntries(ws *workspace, cs changeSet) []*pkgmodel.Entry {
+	var entries []*pkgmodel.Entry
+	removed := map[int]bool{}
+	for _, c := range cs.changes {
+		switch {
+		case c.kind == installChange && c.candidate.entry != nil:
+			entries = append(entries, c.candidate.entry)
+		case c.kind == uninstallChange:
+			removed[c.origin] = true
+		}
+	}
+	for i := range ws.lock.Packages {
+		if !removed[i] {
+			if entry, err := lockedEntry(&ws.lock.Packages[i], ws.env); err == nil {
+				entries = append(entries, entry)
+			}
+		}
+	}
+	return entries
 }
 
 // requestGame takes the request of the game out of the requests of an
@@ -348,13 +409,14 @@ func (e *Engine) planGame(ctx context.Context, ws *workspace, op operation, entr
 // build it installs then satisfies the dependencies on the game while
 // solving.
 func (e *Engine) requestGame(ctx context.Context, ws *workspace, op operation, requests []request) ([]request, error) {
-	requests, game, err := splitGameRequests(requests)
+	requests, game, err := splitGameRequests(requests, ws.env.Side)
 	if err != nil || game == nil {
 		return requests, err
 	}
 	ws.game = game
 	if op.uninstall {
-		return requests, nil
+		return nil, &Error{Msg: fmt.Sprintf("Cannot uninstall '%s': %s never removes the game of a workspace;"+
+			" uninstalling packages leaves it as it is.", game.arg, host.AppName())}
 	}
 	if ws.gameTarget, err = e.targetGame(ctx, ws, game); err != nil {
 		return nil, err
@@ -363,23 +425,8 @@ func (e *Engine) requestGame(ctx context.Context, ws *workspace, op operation, r
 	return requests, nil
 }
 
-// gameUninstall is the uninstall of the game that an uninstall requests.
-func (e *Engine) gameUninstall(ws *workspace, g *gameRequest) (*GameChange, error) {
-	if e.opts.Game == nil {
-		return nil, &Error{Msg: fmt.Sprintf("Cannot uninstall '%s': %s sets up no game.", g.arg, host.AppName())}
-	}
-	if ws.installedGame == "" {
-		return nil, &Error{Msg: fmt.Sprintf("Cannot uninstall '%s': no %s is installed in this workspace.", g.arg,
-			gameName)}
-	}
-	return &GameChange{Uninstall: true, Installed: ws.installedGame}, nil
-}
-
 // describe is how messages name a change of the game.
 func (g *GameChange) describe() string {
-	if g.Uninstall {
-		return fmt.Sprintf("%s %s", gameName, g.Installed)
-	}
 	s := gameName + " " + g.Version
 	if g.BuildHint != "" {
 		s += " (" + strconv.Quote(g.BuildHint) + " build)"
@@ -390,17 +437,32 @@ func (g *GameChange) describe() string {
 	return s
 }
 
-// applyGame carries out a change of the game through the host.
-func (e *Engine) applyGame(ctx context.Context, g *GameChange) error {
-	if g.Uninstall {
-		e.info("Uninstalling " + g.describe())
-		if err := e.opts.Game.Uninstall(ctx, e.Dir, e.rep); err != nil {
-			return &Error{Msg: fmt.Sprintf("Could not uninstall %s.", g.describe()), Err: err}
-		}
+// confirmGame asks the host whether to install the game of a change
+// (Options.Confirmer; nil answers yes). Declined, the operation fails with
+// CodeGameVersionUnsupported before it changes anything.
+func (e *Engine) confirmGame(ctx context.Context, ws *workspace, g *GameChange) error {
+	if e.opts.Confirmer == nil {
 		return nil
 	}
+	yes, err := e.opts.Confirmer.ConfirmGame(ctx, ws.installedGameVersion, gameVersionOf(g.Version))
+	if err != nil {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return ctxErr
+		}
+		return &Error{Msg: fmt.Sprintf("Could not ask whether to install %s.", g.describe()), Err: err}
+	}
+	if !yes {
+		return &Error{Msg: fmt.Sprintf("The operation needs %s, which was not installed: it was declined.",
+			g.describe()), Code: CodeGameVersionUnsupported}
+	}
+	return nil
+}
+
+// applyGame installs the game of a change through the host.
+func (e *Engine) applyGame(ctx context.Context, ws *workspace, g *GameChange) error {
 	e.info("Installing " + g.describe())
-	if err := e.opts.Game.Install(ctx, e.Dir, g.Version, g.BuildHint, e.rep); err != nil {
+	progress := func(p report.Progress) { report.Report(e.rep, p) }
+	if err := e.opts.Game.Install(ctx, e.Dir, g.Version, g.BuildHint, progress); err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return ctxErr
 		}

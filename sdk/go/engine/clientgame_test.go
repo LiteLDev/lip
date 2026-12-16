@@ -117,8 +117,10 @@ func TestClientGameRequestIsInstalledByTheHost(t *testing.T) {
 		t.Fatal("the client game was read from a repository")
 	}
 
-	h.must(h.uninstall("minecraft"))
-	if game.removed != 1 {
-		t.Fatalf("uninstalled the game %d times", game.removed)
+	if err := h.uninstall("minecraft"); err == nil || !strings.Contains(err.Error(), "never removes the game") {
+		t.Fatalf("err = %v", err)
+	}
+	if game.build != "1.21.60.10" {
+		t.Fatalf("the game is %q", game.build)
 	}
 }
