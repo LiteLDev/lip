@@ -268,7 +268,9 @@ public final class GitRemoteClient {
             } catch (IOException e) {
                 check(cancel);
                 String server = b.equals(repo) ? repo : "the GitHub proxy " + GithubProxy.describe(githubProxy, true);
-                failure = new IOException("Cannot " + what + " of " + repo + " from " + server + ": " + e.getMessage(), e);
+                IOException f = new IOException("Cannot " + what + " of " + repo + " from " + server + ": " + e.getMessage(), e);
+                if (failure != null) f.addSuppressed(failure); // the failure through the proxy
+                failure = f;
             }
         }
         throw failure;

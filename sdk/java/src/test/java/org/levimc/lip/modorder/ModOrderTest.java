@@ -42,6 +42,15 @@ public class ModOrderTest {
                 ModOrder.order(Arrays.asList("Alpha", "Core", "Loose", "Zeta", "beta"), s, null));
     }
 
+    /** A fake dependency (an @ key) names no package; a short key is a LiteLDev id. */
+    @Test
+    public void fakeDependenciesAreIgnoredAndShortKeysExpanded() throws Exception {
+        PackageEngine.State s = PackageEngine.State.parse(state(
+                pkg("github.com/a/Alpha", "\"@modpack\":\"*\",\"Core\":\"*\"", "Alpha"),
+                pkg("github.com/LiteLDev/Core", "", "Core")).getBytes(StandardCharsets.UTF_8));
+        assertEquals(Arrays.asList("Core", "Alpha"), ModOrder.order(Arrays.asList("Alpha", "Core"), s, null));
+    }
+
     @Test
     public void withoutStateByName() {
         assertEquals(Arrays.asList("A", "b", "c"), ModOrder.order(Arrays.asList("b", "A", "c"), null, null));

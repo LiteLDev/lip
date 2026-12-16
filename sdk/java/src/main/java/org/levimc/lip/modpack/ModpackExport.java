@@ -57,6 +57,8 @@ public final class ModpackExport {
     static final String PACKS = "content/mcpack/", WORLDS = "content/mcworld/", FILES = "files/", CONFIG = "config/mcmod/";
     static final String MOD_ASSETS = "content/mcmod/", ADDONS = "content/mcaddon/";
     private static final String MODS = "mods", META_DIR = ".lip";
+    /** What a short dependency key stands after (lip-package(7), "Dependency kinds"). */
+    private static final String SHORT_PREFIX = "github.com/LiteLDev/";
 
     private ModpackExport() {
     }
@@ -324,8 +326,11 @@ public final class ModpackExport {
         for (Pkg p : packages) if (p.explicit && p.remote && !ContentPackages.isContent(p.id)) pin(plan, deps, pinned, p);
         for (Pkg p : locals) {
             for (String d : p.deps) {
+                if (d.startsWith("@")) continue; // a fake dependency (@modpack, @library, ...) names no package
                 int hash = d.indexOf('#');
-                Pkg r = remotes.get(fold(hash < 0 ? d : d.substring(0, hash)));
+                String location = hash < 0 ? d : d.substring(0, hash);
+                if (location.indexOf('/') < 0) location = SHORT_PREFIX + location; // a short key
+                Pkg r = remotes.get(fold(location));
                 if (r != null) pin(plan, deps, pinned, r);
             }
         }

@@ -22,7 +22,7 @@ public final class Progress {
 
     /** What {@code current} and {@code total} count. */
     public enum Unit {
-        PACKAGES, OBJECTS, BLOBS, BYTES;
+        PACKAGES, OBJECTS, BLOBS, BYTES, FILES, COMMANDS;
 
         /** Its name in lip-sdk(3), such as {@code bytes}. */
         public String value() { throw new UnsupportedOperationException(); }

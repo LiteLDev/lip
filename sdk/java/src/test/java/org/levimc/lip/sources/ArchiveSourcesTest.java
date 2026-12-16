@@ -76,6 +76,13 @@ public class ArchiveSourcesTest {
             assertEquals(Arrays.asList("z.txt", "dir/a.txt", "b"), s.keys());
             assertEquals("dir/a.txt", read(s, "dir/a.txt"));
             assertEquals(9, s.size("dir/a.txt"));
+            assertEquals(-1, s.size("dir"));
+            try {
+                s.open("dir");
+                fail();
+            } catch (IOException expected) {
+                // a directory is no file of the source
+            }
         }
     }
 

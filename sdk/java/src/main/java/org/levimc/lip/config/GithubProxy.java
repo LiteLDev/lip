@@ -86,12 +86,15 @@ public final class GithubProxy {
     /** The host of an authority: without its user info and its port; "" for none or a port that is not a number. */
     private static String hostOfAuthority(String authority) {
         String host = authority.substring(authority.lastIndexOf('@') + 1);
-        if (host.startsWith("[")) return host.indexOf(']') > 1 ? host : "";
-        int colon = host.lastIndexOf(host.startsWith("[") ? "]:" : ":");
+        boolean ipv6 = host.startsWith("[");
+        int end = ipv6 ? host.indexOf(']') : -1;
+        if (ipv6 && end < 2) return "";
+        int colon = ipv6 ? (host.length() > end + 1 ? end + 1 : -1) : host.lastIndexOf(':');
         if (colon < 0) return host;
-        String port = host.substring(colon + (host.startsWith("[") ? 2 : 1));
+        if (host.charAt(colon) != ':') return "";
+        String port = host.substring(colon + 1);
         for (int i = 0; i < port.length(); i++) if (port.charAt(i) < '0' || port.charAt(i) > '9') return "";
-        return host.substring(0, host.startsWith("[") ? colon + 1 : colon);
+        return host.substring(0, colon);
     }
 
     /** Whether a string is a valid value of {@code github_proxy} (config.schema.toml): empty, or a URI. */

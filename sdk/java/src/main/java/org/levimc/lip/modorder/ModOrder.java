@@ -131,6 +131,7 @@ public final class ModOrder {
         for (PackageEngine.Installed p : packages) {
             List<Integer> deps = new ArrayList<>();
             for (String key : p.deps().keySet()) {
+                if (key.startsWith("@")) continue; // a fake dependency (@modpack, @library, ...) names no package
                 List<Integer> to = byId.get(dependencyId(key));
                 if (to != null) deps.addAll(to);
             }

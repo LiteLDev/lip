@@ -11,6 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -27,11 +28,13 @@ public final class ZipSource implements Source {
     private final File file;
     private final ZipFile zip;
     private final List<String> keys;
+    private final Set<String> keySet;
 
     private ZipSource(File file, ZipFile zip, List<String> keys) {
         this.file = file;
         this.zip = zip;
         this.keys = keys;
+        this.keySet = new HashSet<>(keys);
     }
 
     /** Validates the ZIP archive {@code file} and opens it; IOException when it is not a valid one. */
@@ -54,14 +57,14 @@ public final class ZipSource implements Source {
 
     @Override
     public InputStream open(String key) throws IOException {
-        ZipEntry e = zip.getEntry(key);
-        if (e == null || key.endsWith("/")) throw new IOException(key + " is not a file of " + file);
+        ZipEntry e = keySet.contains(key) ? zip.getEntry(key) : null;
+        if (e == null) throw new IOException(key + " is not a file of " + file);
         return zip.getInputStream(e);
     }
 
     @Override
     public long size(String key) {
-        ZipEntry e = zip.getEntry(key);
+        ZipEntry e = keySet.contains(key) ? zip.getEntry(key) : null;
         return e == null ? -1 : e.getSize();
     }
 

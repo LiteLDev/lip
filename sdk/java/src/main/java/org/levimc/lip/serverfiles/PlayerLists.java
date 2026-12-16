@@ -62,9 +62,10 @@ public final class PlayerLists {
 
     /**
      * Gives a player a permission: changes the entry with the xuid, or adds one. Throws IllegalArgumentException when
-     * {@code permission} is not one of {@link #PERMISSIONS}.
+     * {@code permission} is not one of {@link #PERMISSIONS}, or {@code xuid} is null or empty.
      */
     public static void setPermission(JsonArray permissions, String xuid, String permission) {
+        if (xuid == null || xuid.isEmpty()) throw new IllegalArgumentException("A player of permissions.json has an xuid.");
         if (!PERMISSIONS.contains(permission)) throw new IllegalArgumentException("There is no permission " + permission + ".");
         for (JsonElement entry : permissions) {
             if (entry.isJsonObject() && text(entry, "xuid").equals(xuid)) {

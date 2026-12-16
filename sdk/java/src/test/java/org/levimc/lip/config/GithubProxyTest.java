@@ -52,7 +52,7 @@ public class GithubProxyTest {
         for (Map.Entry<String, String> c : ok.entrySet()) assertEquals(c.getKey(), c.getValue(), GithubProxy.normalize(c.getKey()));
         for (String bad : new String[] {"github.bibk.top", "ftp://example.com", "https://", "https://a b/",
                 "https://user@", "https://:8080/x", "mailto:a@b",
-                "https://p.example:abc/"}) {
+                "https://p.example:abc/", "https://[::1]:abc/", "https://[::1]x/"}) {
             try {
                 GithubProxy.normalize(bad);
                 fail(bad);
