@@ -21,6 +21,7 @@ import (
 	"errors"
 	"io"
 
+	"github.com/LiteLDev/lip/sdk/go/packagefile"
 	"github.com/LiteLDev/lip/sdk/go/pkgmodel"
 )
 
@@ -121,7 +122,7 @@ type Source struct {
 	// InstanceDir is the instance folder, the package workspace.
 	InstanceDir string
 	// Lock is the package state of the instance; nil when it has none.
-	Lock *pkgmodel.LockFile
+	Lock *packagefile.LockFile
 	// Platform is the platform of the exported entry, e.g. "win-x64".
 	Platform string
 	// Game is the game version of the instance as a SemVer version a.b.c

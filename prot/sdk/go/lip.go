@@ -35,8 +35,9 @@
 //	modconfig     reading, checking and writing the configuration files of mods
 //	deeplink      levimc:// links
 //	ref           package sources: ParsePackageSpec, PackageKey, Identity
-//	pkgmodel, pkgfile
-//	              the package file and the state file
+//	packagefile   the package file and the state file, lip pkg init and
+//	              lip pkg migrate, and the editor of a package file
+//	pkgmodel      asset types and helpers of package ids
 //	dirs, host, httpclient, gitproto
 //	              the settings of the application (below)
 //	archive, install, txn
