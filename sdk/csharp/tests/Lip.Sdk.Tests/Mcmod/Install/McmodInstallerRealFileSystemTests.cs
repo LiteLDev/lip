@@ -27,9 +27,17 @@ public class McmodInstallerRealFileSystemTests : IDisposable {
   }
 
   public void Dispose() {
-    if (Directory.Exists(_root)) {
-      Directory.Delete(_root, recursive: true);
+    // The runner waits for each hook command to exit, but on Windows the directory of a process
+    // that has just exited (cmd.exe) can stay in use for a moment: delete it again until it goes.
+    for (int attempt = 1; Directory.Exists(_root); attempt++) {
+      try {
+        Directory.Delete(_root, recursive: true);
+      }
+      catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && attempt < 20) {
+        Thread.Sleep(100);
+      }
     }
+
     GC.SuppressFinalize(this);
   }
 
