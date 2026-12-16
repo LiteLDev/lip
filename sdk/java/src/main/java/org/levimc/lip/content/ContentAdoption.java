@@ -95,8 +95,9 @@ public final class ContentAdoption {
                 File dir = p.getValue().get(0);
                 File copy = zipped(workspace, dir, dir.getName() + ".mcpack");
                 try {
-                    out.add(new Engine.Adoption(ContentPackages.land(workspace, copy, copy.getName(), state.side, platform).source,
-                            packFiles.get(p.getKey())));
+                    // The content is the directory: its name names the content file (lip-package(7), "Content packages").
+                    out.add(new Engine.Adoption(ContentPackages.land(workspace, copy, dir.getName() + ".mcpack", state.side,
+                            platform).source, packFiles.get(p.getKey())));
                 } finally {
                     discard(copy);
                 }
@@ -118,8 +119,8 @@ public final class ContentAdoption {
                 File copy = zipped(workspace, dir, (levelName.isEmpty() ? folder : levelName) + ".mcworld");
                 try {
                     // A world is never owned (lip-workspace(7)): the package records no files.
-                    out.add(new Engine.Adoption(ContentPackages.land(workspace, copy, copy.getName(), state.side, platform).source,
-                            Collections.<String>emptyList()));
+                    out.add(new Engine.Adoption(ContentPackages.land(workspace, copy, folder + ".mcworld", state.side,
+                            platform).source, Collections.<String>emptyList()));
                 } finally {
                     discard(copy);
                 }

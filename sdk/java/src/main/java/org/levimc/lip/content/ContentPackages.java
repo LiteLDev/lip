@@ -40,7 +40,7 @@ import java.util.zip.ZipOutputStream;
 public final class ContentPackages {
     /** The domain of the packages the launcher defines itself; it is never shown ({@link org.levimc.lip.catalog.LegacyVariants#displayIdentity}). */
     public static final String INTERNAL = "levimc.internal/";
-    /** The file of a content package that is its asset. */
+    /** The name of the content file of a content package whose content has no name ({@code content.<type>}). */
     public static final String ASSET = "content";
     private static final Pattern MOD_NAME = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]*");
     private static final String LIP_TOML = "lip.toml", TOOTH_JSON = "tooth.json";
@@ -125,7 +125,7 @@ public final class ContentPackages {
      */
     public static Content classify(Listing listing, String fileName) throws IOException {
         Content c = classifyListing(listing, fileName);
-        return c == null ? null : c.named(stem(fileName));
+        return c == null ? null : c.named(contentName(fileName, false));
     }
 
     private static Content classifyListing(Listing listing, String fileName) throws IOException {
@@ -312,8 +312,7 @@ public final class ContentPackages {
     public static Content classify(File archiveOrFolder, String fileName) throws IOException {
         if (archiveOrFolder.isDirectory()) {
             Content c = classify(folder(archiveOrFolder), fileName);
-            String n = fileName == null ? "" : fileName.trim();
-            return c == null ? null : c.named(n.substring(Math.max(n.lastIndexOf('/'), n.lastIndexOf('\\')) + 1));
+            return c == null ? null : c.named(contentName(fileName, true));
         }
         try (ZipFile zip = new ZipFile(archiveOrFolder)) {
             return classify(zip(zip), fileName);
@@ -380,7 +379,7 @@ public final class ContentPackages {
         m.addProperty("name", name);
         byte[] rewritten = new com.google.gson.GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create().toJson(m)
                 .getBytes(StandardCharsets.UTF_8);
-        Content c = new Content(Type.MOD, name, version(m.get("version")), name).named(modDir.getName());
+        Content c = new Content(Type.MOD, name, version(m.get("version")), name).named(modName);
         return new Landed(land(workspace, c, side, platform, out -> zipFolder(modDir, out, rewritten)), c);
     }
 
@@ -411,9 +410,16 @@ public final class ContentPackages {
         }
     }
 
-    /** The file of the content package that holds its asset: "content.mcpack" and so on. */
-    public static String assetFile(Type type) {
-        return ASSET + "." + type.asset;
+    /**
+     * The name of content read from {@code fileName} (lip-package(7), "Content packages"): the name of its file without
+     * its last extension, or the name of its directory, as it is.
+     */
+    static String contentName(String fileName, boolean directory) {
+        String n = fileName == null ? "" : fileName;
+        n = n.substring(Math.max(n.lastIndexOf('/'), n.lastIndexOf('\\')) + 1);
+        if (directory) return n;
+        int dot = n.lastIndexOf('.');
+        return dot >= 0 ? n.substring(0, dot) : n;
     }
 
     /**

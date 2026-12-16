@@ -299,8 +299,7 @@ public final class Engine {
      * that exists is replaced only when {@code replace} says so for its path relative to {@code source}; a
      * manifest.json disabled as manifest.json.close stays disabled. False, changing nothing, when {@code folder} is not
      * the name of a folder, or the folder is owned by another package than such a content package, or by more than
-     * one. (The C# engine names it {@code ImportLocalMod}; lip-sdk(3) gives that name to {@link #importLocalMod(File,
-     * Cancel, Reporter)}.)
+     * one, or the state file is of another side or platform (prot/lip-sdk.3.scd, "Mod folders").
      */
     public boolean importModFolder(String folder, File source, java.util.function.Predicate<String> replace,
                                    Cancel cancel, Reporter listener) throws PackageException {
@@ -334,8 +333,7 @@ public final class Engine {
     /**
      * Drops the record of the content package of the mod that owns the folder {@code mods/<folder>}, before the user
      * deletes the whole folder, so that the state file records no file that is gone. False, changing nothing, as
-     * {@link #importModFolder} says; true otherwise, also when no package owns it. (The C# engine names it
-     * {@code ReleaseLocalMod}; lip-sdk(3) gives that name to {@link #releaseLocalMod(String, Cancel, Reporter)}.)
+     * {@link #importModFolder} says; true otherwise, also when no package owns it (prot/lip-sdk.3.scd, "Mod folders").
      */
     public boolean releaseModFolder(String folder, Cancel cancel, Reporter listener) throws PackageException {
         cancel.check();
@@ -376,16 +374,17 @@ public final class Engine {
             }
         }
         if (owner == null) return old;
-        if (!replaceableLocalMod(old, owner, folder, prefix)) return null;
+        if (!replaceableLocalMod(old, owner, prefix)) return null;
         List<StateFile.Pkg> kept = new ArrayList<>(old.packages);
         kept.remove(owner);
         return old.with(kept);
     }
 
-    private static boolean replaceableLocalMod(StateFile state, StateFile.Pkg owner, String folder, String prefix)
+    private static boolean replaceableLocalMod(StateFile state, StateFile.Pkg owner, String prefix)
             throws PackageException {
+        // An explicitly installed content package of a local mod (lip-sdk(3), "Mod folders"), whatever its mod name.
         if (!owner.explicit || !owner.variant.isEmpty()
-                || !owner.manifest.id.equalsIgnoreCase("levimc.internal/mcmod/" + folder)) {
+                || !Resolver.key(owner.manifest.id).startsWith(Resolver.INTERNAL + "mcmod/")) {
             return false;
         }
         if (Source.parse(owner.ref).kind != Source.Kind.LOCAL) return false;
@@ -861,6 +860,10 @@ public final class Engine {
                     return plan;
                 }
             }
+        } catch (PackageException | RuntimeException e) {
+            // The archive of a local mod that the failed operation stored is recorded by nothing.
+            if (mod != null && journal != null) pruneLocalStore(listener);
+            throw e;
         } finally {
             if (journal != null) journal.close();
         }
@@ -1297,7 +1300,7 @@ public final class Engine {
             throws PackageException {
         List<Resolver.Request> requests = new ArrayList<>();
         Set<String> targets = new HashSet<>();
-        // InstalledPackage packages that a requested package replaces in place (rule 3 of "Role variants").
+        // Installed packages that a requested package replaces in place (rule 3 of "Role variants").
         Set<String> replaced = new HashSet<>();
         for (String a : args) {
             Source game = virtualArgument(a);

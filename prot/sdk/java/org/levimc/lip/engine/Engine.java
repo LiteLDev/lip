@@ -263,14 +263,15 @@ public final class Engine {
      * if any, is dropped first, so that the files belong to no package afterwards. A file that exists is replaced only
      * when {@code replace} says so for its path relative to {@code source}; a manifest.json disabled as
      * manifest.json.close stays disabled. False, changing nothing, when {@code folder} is not the name of a folder, or
-     * the folder is owned by another package than such a content package, or by more than one.
+     * the folder is owned by another package than such a content package, or by more than one, or the state file is of
+     * another side or platform (prot/lip-sdk.3.scd, "Mod folders").
      */
     public boolean importModFolder(String folder, File source, Predicate<String> replace, Cancel cancel, Reporter reporter) throws PackageException { throw new UnsupportedOperationException(); }
 
     /**
      * Drops the record of the content package of the mod that owns the folder {@code mods/<folder>}, before the user
      * deletes the whole folder. False, changing nothing, as {@link #importModFolder} says; true otherwise, also when no
-     * package owns it.
+     * package owns it (prot/lip-sdk.3.scd, "Mod folders").
      */
     public boolean releaseModFolder(String folder, Cancel cancel, Reporter reporter) throws PackageException { throw new UnsupportedOperationException(); }
 
