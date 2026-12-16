@@ -22,6 +22,14 @@ namespace Lip.Sdk.Mcmod;
 /// (branch, tag) is resolved with ls-refs; a rev must be a full commit id, since an abbreviated
 /// one cannot be resolved without fetching the history.
 ///
+/// The versions of a remote repository of LiteLDev (github.com/LiteLDev/<name>) are those of its
+/// file in the catalogue of levimc.org (prot/lip-package.7.scd, "Remote repositories";
+/// prot/lip-catalog.7.scd), never its tags: a repository of LiteLDev is never listed. Its
+/// archive of a version is still that of the commit of the tag "v" + version, which only that
+/// tag is looked up for. readCatalogVersions reads the versions of the file of an id, in its
+/// order, or null when the catalogue has no file for it; without it, with a
+/// Catalog.ModCatalogClient over the cache.
+///
 /// The providers of one session (PublicApi.OperationSession) are given the same ArchiveMemory:
 /// the version tags that one listed and the URLs that one forgot are those of the others.
 public class ArchiveProvider(
@@ -29,7 +37,9 @@ public class ArchiveProvider(
     ICacheService cacheService,
     IFileSystem fileSystem,
     IFileDownloader fileDownloader,
-    ArchiveMemory? memory = null) : IArchiveProvider {
+    ArchiveMemory? memory = null,
+    Func<string, Task<IReadOnlyList<string>?>>? readCatalogVersions = null) : IArchiveProvider {
+  private const string _liteLDevPrefix = "github.com/LiteLDev/";
   private const string _headsRefPrefix = "refs/heads/";
   private const string _tagsRefPrefix = "refs/tags/";
   private const string _versionTagRefPrefix = $"{_tagsRefPrefix}v";
@@ -40,6 +50,38 @@ public class ArchiveProvider(
   private readonly IFileDownloader _fileDownloader = fileDownloader;
 
   private readonly ArchiveMemory _memory = memory ?? new ArchiveMemory();
+
+  private readonly Func<string, Task<IReadOnlyList<string>?>> _readCatalogVersions =
+      readCatalogVersions ?? CatalogVersionReader(cacheService);
+
+  /// Whether a remote repository is one of LiteLDev, whose versions the catalogue lists:
+  /// github.com/LiteLDev/<name>, compared ASCII case-insensitively.
+  public static bool IsLiteLDev(string spec) =>
+      spec.Length > _liteLDevPrefix.Length
+      && spec.StartsWith(_liteLDevPrefix, StringComparison.OrdinalIgnoreCase)
+      && !spec.AsSpan(_liteLDevPrefix.Length).Contains('/');
+
+  /// Reads the versions of the file of an id in the catalogue over the cache: null when the
+  /// catalogue answers that it has no file for it (404).
+  public static Func<string, Task<IReadOnlyList<string>?>> CatalogVersionReader(
+      ICacheService? cache) => CatalogVersionReader(new Catalog.ModCatalogClient(cache: cache));
+
+  /// Reads the versions of the file of an id in the catalogue with a ModCatalogClient: null
+  /// when the catalogue answers that it has no file for it (404).
+  public static Func<string, Task<IReadOnlyList<string>?>> CatalogVersionReader(
+      Catalog.ModCatalogClient client) {
+    return async id => {
+      try {
+        Catalog.CatalogDetail detail = await client.GetDetail(id);
+        return [.. detail.Versions.Select(v => v.Version)];
+      }
+      catch (Catalog.CatalogUnavailableException ex) when (ex.InnerException
+          is Flurl.Http.FlurlHttpException { StatusCode: 404 }
+          or HttpRequestException { StatusCode: System.Net.HttpStatusCode.NotFound }) {
+        return null;
+      }
+    };
+  }
 
   public async Task<ArchiveHandle> Open(Ref target) {
     return target.Kind switch {
@@ -94,14 +136,28 @@ public class ArchiveProvider(
   }
 
   public async Task<IReadOnlyList<SpecVersion>> ListVersions(string spec) {
+    if (IsLiteLDev(spec)) {
+      return await GetCatalogVersions(spec);
+    }
+
     return [.. (await GetTaggedVersions(spec)).Select(v => v.Version)];
   }
 
-  public async Task<string?> VersionCommit(string spec, SpecVersion version) =>
-      (await GetTaggedVersions(spec)).FirstOrDefault(v => v.Version.Tag == version.Tag)?.Commit
-          .ToLowerInvariant();
+  public async Task<string?> VersionCommit(string spec, SpecVersion version) {
+    if (IsLiteLDev(spec)) {
+      return await GetVersionCommit(spec, version);
+    }
+
+    return (await GetTaggedVersions(spec)).FirstOrDefault(v => v.Version.Tag == version.Tag)
+        ?.Commit.ToLowerInvariant();
+  }
 
   public async Task<ArchiveHandle> OpenVersion(string spec, SpecVersion version) {
+    if (IsLiteLDev(spec)) {
+      return await OpenGit(
+          $"{spec}@{version.Version}", spec, await GetVersionCommit(spec, version));
+    }
+
     TaggedVersion tagged = (await GetTaggedVersions(spec))
         .FirstOrDefault(v => v.Version.Tag == version.Tag)
         ?? throw new ArchiveUnavailableException(
@@ -401,6 +457,61 @@ public class ArchiveProvider(
     }
   }
 
+  /// The versions of a repository of LiteLDev, as its file in the catalogue lists them, in its
+  /// order; none when the catalogue has no file for it. Each has the tag "v" + version.
+  private async Task<IReadOnlyList<SpecVersion>> GetCatalogVersions(string spec) {
+    Lazy<Task<IReadOnlyList<SpecVersion>>> lazy = _memory.CatalogVersions.GetOrAdd(
+        PackageNames.Fold(spec), _ => new(() => ReadCatalogVersions(spec)));
+    try {
+      return await lazy.Value;
+    }
+    catch {
+      _memory.CatalogVersions.TryRemove(new(PackageNames.Fold(spec), lazy));
+      throw;
+    }
+  }
+
+  private async Task<IReadOnlyList<SpecVersion>> ReadCatalogVersions(string spec) {
+    IReadOnlyList<string>? names;
+    try {
+      names = await _readCatalogVersions(spec);
+    }
+    catch (Exception ex) when (IsUnavailable(ex)) {
+      throw new ArchiveUnavailableException(
+          $"Could not read the versions of {spec} from the catalogue of levimc.org"
+          + $" ({Catalog.ModCatalogClient.DetailUrl(spec)}).", ex);
+    }
+
+    List<SpecVersion> versions = [];
+    foreach (string name in names ?? []) {
+      if (SemVersion.TryParse(name, SemVersionStyles.Strict, out SemVersion? version)
+          && !versions.Any(v => v.Version.Equals(version))) {
+        versions.Add(new SpecVersion(version, $"v{version}"));
+      }
+    }
+
+    RunTrace.Write("catalog", names is null
+        ? $"{spec}: the catalogue has no file, so it has no versions"
+        : $"{spec}: {versions.Count} versions in the catalogue");
+    return versions;
+  }
+
+  /// The commit of the tag of one version of a repository of LiteLDev, looking up that tag
+  /// alone, once.
+  private async Task<string> GetVersionCommit(string spec, SpecVersion version) {
+    string key = $"{PackageNames.Fold(spec)}@{version.Tag}";
+    Lazy<Task<string>> lazy = _memory.TagCommits.GetOrAdd(key, _ => new(async () =>
+        (await ResolveGitRef(spec, GitRef.Parse(version.Version.ToString())))
+            .ToLowerInvariant()));
+    try {
+      return await lazy.Value;
+    }
+    catch {
+      _memory.TagCommits.TryRemove(new(key, lazy));
+      throw;
+    }
+  }
+
   private async Task<IReadOnlyList<TaggedVersion>> ListTaggedVersions(string spec) {
     string repoUrl = GetRepoUrl(spec);
 
@@ -491,6 +602,12 @@ internal sealed record TaggedVersion(SpecVersion Version, string Commit);
 public sealed class ArchiveMemory {
   internal ConcurrentDictionary<string, Lazy<Task<IReadOnlyList<TaggedVersion>>>> Tags { get; } =
       new();
+
+  /// The versions of the repositories of LiteLDev that the catalogue lists, by folded spec.
+  internal ConcurrentDictionary<string, Lazy<Task<IReadOnlyList<SpecVersion>>>> CatalogVersions { get; } = new();
+
+  /// The commits of the version tags of repositories of LiteLDev looked up one by one.
+  internal ConcurrentDictionary<string, Lazy<Task<string>>> TagCommits { get; } = new();
 
   /// The URLs whose cached download was forgotten (deleted) in the session.
   internal ConcurrentDictionary<string, bool> Forgotten { get; } = new();

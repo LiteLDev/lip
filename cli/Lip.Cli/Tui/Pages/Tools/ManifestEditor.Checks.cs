@@ -157,7 +157,7 @@ public sealed partial class ManifestEditor {
       string id, LipClient client, ModCatalogClient catalog, IServerSetup setup,
       CancellationToken token) {
     try {
-      if (BedrockServer.IsRepository(id)) {
+      if (VirtualGame.Is(id)) {
         return PackageLookup.Of(
             (await setup.GameVersions(client).WaitAsync(token)).Select(g => g.Version));
       }

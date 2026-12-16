@@ -152,11 +152,11 @@ internal sealed class ServerWizard(AppContext context, Func<bool> runsLinuxServe
     try {
       IReadOnlyList<InstalledPackage> packages = await client.ListPackages();
       InstalledPackage? game = packages.FirstOrDefault(
-          p => BedrockServer.IsRepository(p.Identity.Split('#')[0]));
+          p => VirtualGame.Is(p.Identity.Split('#')[0]));
       InstalledPackage? loader = packages.FirstOrDefault(
           p => GameSetup.IsLoaderRepository(p.Identity.Split('#')[0]));
       GameBuild? build = game is null ? null
-          : game.Identity.EndsWith('#' + BedrockServer.LinuxVariant, StringComparison.Ordinal)
+          : game.BuildHint == VirtualGame.LinuxBuild
               ? GameBuild.Linux
               : GameBuild.Windows;
       return new Installed(game?.Version, build, loader?.Version);

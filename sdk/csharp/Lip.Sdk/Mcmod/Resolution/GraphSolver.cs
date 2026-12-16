@@ -472,7 +472,7 @@ public class GraphSolver(IResolver resolver) {
         if (IsServer(candidate) && _members.Values.FirstOrDefault(m => IsServer(m.Candidate))
             is Member server) {
           throw Fail($"Installed packages {ShowSource(server.Candidate)} and"
-              + $" {ShowSource(candidate)} are both the server {BedrockServer.Repository}, which a"
+              + $" {ShowSource(candidate)} are both the server {VirtualGame.LegacyId}, which a"
               + " workspace holds once. Uninstall the explicitly installed packages that need one"
               + " of them.");
         }
@@ -760,7 +760,7 @@ public class GraphSolver(IResolver resolver) {
         return (server.Level, new Obstacle(
             $"{PackageDisplay.NameAndVersion(candidate)} and"
                 + $" {PackageDisplay.NameAndVersion(server.Candidate)}, which {why}, are both the"
-                + $" server {BedrockServer.Repository}, which a workspace holds once",
+                + $" server {VirtualGame.LegacyId}, which a workspace holds once",
             Primary: true,
             Clash: Clash.Server,
             Other: PackageDisplay.Name(server.Candidate)));
@@ -922,7 +922,7 @@ public class GraphSolver(IResolver resolver) {
     /// the server, the loaded candidates tell.
     private static async Task<HashSet<string>?> CandidateIdentities(
         Requirement requirement, Choices choices) {
-      if (requirement.Ref.Kind == RefKind.Spec && !BedrockServer.IsServer(requirement.Ref)) {
+      if (requirement.Ref.Kind == RefKind.Spec && !VirtualGame.Is(requirement.Ref)) {
         return [Identity(requirement.Ref)];
       }
 
@@ -946,7 +946,7 @@ public class GraphSolver(IResolver resolver) {
     }
 
     /// Whether a candidate is a package of the server (prot/lip-package.7.scd, "The server").
-    private static bool IsServer(Candidate candidate) => BedrockServer.IsServer(candidate.Source);
+    private static bool IsServer(Candidate candidate) => VirtualGame.Is(candidate.Source);
 
     /// The mod names of a candidate: none for a file package and for a mod whose mod manifests
     /// cannot be read (which installing it reports).
@@ -1050,7 +1050,7 @@ public class GraphSolver(IResolver resolver) {
           // A member that may satisfy it is looked up by its version (SatisfyingMember), not by
           // the newest candidate.
           if (requirement.Ref is { Kind: RefKind.Spec, GitRef: null }
-              && !BedrockServer.IsServer(requirement.Ref)
+              && !VirtualGame.Is(requirement.Ref)
               && _members.TryGetValue(Identity(requirement.Ref), out Member? member)
               && (range?.IsSatisfiedBy(member.Key.Version) ?? true)) {
             range = new ExactVersionConstraint(member.Key.Version);

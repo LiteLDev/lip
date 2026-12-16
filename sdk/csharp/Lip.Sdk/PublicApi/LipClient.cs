@@ -88,7 +88,17 @@ public sealed class LipClient {
       IFileSystem fileSystem,
       IUserInteraction userInteraction,
       Func<Stream>? hookOutput,
-      string? workspace) {
+      string? workspace) =>
+      Create(fileSystem, userInteraction, hookOutput, workspace, gameProvider: null);
+
+  /// As above, with the host that installs the game (Host.IGameProvider; prot/lip-package.7.scd,
+  /// "Dependency kinds"); without it, an operation that would change the game fails.
+  public static LipClient Create(
+      IFileSystem fileSystem,
+      IUserInteraction userInteraction,
+      Func<Stream>? hookOutput,
+      string? workspace,
+      Host.IGameProvider? gameProvider) {
     Invocation invocation = Invocation.Current;
     Func<string> workspaceRoot = workspace is not null
         ? () => workspace
@@ -107,7 +117,7 @@ public sealed class LipClient {
         configService,
         (dryRun, session) => CreateMcmodService(
             fileSystem, userInteraction, cacheService, configService, dryRun, hookOutput,
-            workspaceRoot, session, catalog),
+            workspaceRoot, session, catalog, gameProvider),
         workspaceRoot);
   }
 
@@ -124,7 +134,8 @@ public sealed class LipClient {
       Func<Stream>? hookOutput,
       Func<string> workspaceRoot,
       OperationSession? session,
-      ModCatalogClient catalog) {
+      ModCatalogClient catalog,
+      Host.IGameProvider? gameProvider) {
     // An empty github_proxy, like an absent one, means GitHub is reached directly
     // (prot/config.toml.5.scd, "User configuration").
     // Not configured, it is the automatic proxy in mainland China (prot/config.toml.5.scd,
@@ -143,8 +154,11 @@ public sealed class LipClient {
 
     CommandRunner commandRunner = new(hookOutput);
     // One provider per command, sharing what the session shares (OperationSession).
+    // The versions of the repositories of LiteLDev are read from the catalogue
+    // (prot/lip-package.7.scd, "Remote repositories"), as kept for every command of the client.
     ArchiveProvider archiveProvider = new(
-        network.Git, cacheService, fileSystem, fileDownloader, network.Archives);
+        network.Git, cacheService, fileSystem, fileDownloader, network.Archives,
+        ArchiveProvider.CatalogVersionReader(catalog));
 
     return new(
         fileSystem,
@@ -156,7 +170,8 @@ public sealed class LipClient {
         workspaceRoot,
         systemPreparer: SystemDependencies.Create(fileSystem, fileDownloader, userInteraction),
         resolverCache: network.Resolver,
-        readLoaderSupport: catalog.GetLoaderSupport);
+        readLoaderSupport: catalog.GetLoaderSupport,
+        gameProvider: gameProvider);
   }
 
   /// The service of a command; a dry run (prot/lip.1.scd, "Dry run") reads the configuration
@@ -168,6 +183,55 @@ public sealed class LipClient {
   public async Task CacheClean() {
     await _cacheService.Clean();
   }
+
+  /// How many bytes the regular files of the cache directory (prot/lip-userspace.7.scd,
+  /// "Cache") hold; 0 when it does not exist.
+  public long CacheSize() {
+    IDirectoryInfo cache = _fileSystem.DirectoryInfo.New(LipDirectories.Cache);
+    return cache.Exists
+        ? cache.EnumerateFiles("*", SearchOption.AllDirectories).Sum(f => f.Length)
+        : 0;
+  }
+
+  /// The packages of the state file that lip install (or, with update, lip update) of packages
+  /// would write, the game among them, in installation order (McmodService.Plan), as their dry
+  /// run computes it.
+  public async Task<IReadOnlyList<InstalledPackage>> Plan(
+      bool update,
+      IEnumerable<string> packages,
+      CancellationToken cancellationToken = default,
+      OperationSession? session = null) =>
+      await (await GetMcmodService(dryRun: true, session)).Plan(
+          update, [.. packages], new OperationOptions(true, cancellationToken));
+
+  /// Whether an interrupted operation left its journal in the workspace (McmodService.HasJournal).
+  public async Task<bool> HasJournal() => (await GetMcmodService(dryRun: true)).HasJournal();
+
+  /// Finishes or undoes an interrupted operation of the workspace (McmodService.Recover);
+  /// returns whether there was one.
+  public async Task<bool> Recover(CancellationToken cancellationToken = default) =>
+      await (await GetMcmodService()).Recover(cancellationToken);
+
+  /// Adopts the content of the workspace that no package owns (McmodService.Adopt); returns the
+  /// identities of the packages adopted.
+  public async Task<IReadOnlyList<string>> Adopt(CancellationToken cancellationToken = default) =>
+      await (await GetMcmodService()).Adopt(cancellationToken);
+
+  /// Copies a directory into mods/&lt;folder&gt; as a mod that the user put there
+  /// (McmodService.ImportLocalMod).
+  public async Task<bool> ImportLocalMod(
+      string folder,
+      string directory,
+      Func<string, bool> replace,
+      CancellationToken cancellationToken = default) =>
+      await (await GetMcmodService()).ImportLocalMod(
+          folder, directory, replace, cancellationToken);
+
+  /// Drops the record of the content package that owns mods/&lt;folder&gt;
+  /// (McmodService.ReleaseLocalMod).
+  public async Task<bool> ReleaseLocalMod(
+      string folder, CancellationToken cancellationToken = default) =>
+      await (await GetMcmodService()).ReleaseLocalMod(folder, cancellationToken);
 
   /// lip config delete (prot/lip-config.1.scd); workspace is --workspace.
   public async Task ConfigDelete(string key, bool workspace = false) {
@@ -260,12 +324,13 @@ public sealed class LipClient {
       OperationSession? session = null,
       bool acceptRosettaLicense = false,
       bool noHooks = false,
-      bool assumeYes = false) {
+      bool assumeYes = false,
+      bool noDependencies = false) {
     return await (await GetMcmodService(dryRun, session)).Install(
         [.. packages],
         new OperationOptions(
             dryRun, cancellationToken, acceptEula, confirmed, acceptRosettaLicense,
-            await NoHooks(noHooks), assumeYes));
+            await NoHooks(noHooks), assumeYes, noDependencies));
   }
 
   /// lip setup (prot/lip-setup.1.scd). acceptEula: --accept-eula; confirmed: the user confirmed
@@ -523,13 +588,14 @@ public sealed class LipClient {
       bool acceptRosettaLicense = false,
       bool noHooks = false,
       bool assumeYes = false,
-      bool confirmed = false) {
+      bool confirmed = false,
+      bool noDependencies = false) {
     return await (await GetMcmodService(dryRun, session)).Uninstall(
         [.. packages],
         new OperationOptions(
             dryRun, cancellationToken, Confirmed: confirmed,
             AcceptRosettaLicense: acceptRosettaLicense, NoHooks: await NoHooks(noHooks),
-            AssumeYes: assumeYes));
+            AssumeYes: assumeYes, NoDependencies: noDependencies));
   }
 
   /// Updates the given packages to the requested (or newest) version; without packages, every

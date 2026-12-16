@@ -579,10 +579,9 @@ public class McmodServiceTests {
   private const string Server = "github.com/LiteLDev/bds";
 
   [Theory]
-  [InlineData(Server, Server + "#linux")]
-  [InlineData("github.com/litelDEV/BDS@1.21.0", "github.com/litelDEV/BDS#linux@1.21.0")]
-  public async Task List_LinuxWorkspace_ReadsTheServerAsItsVariantLinux(
-      string source, string read) {
+  [InlineData(Server)]
+  [InlineData("github.com/litelDEV/BDS@1.21.0")]
+  public async Task List_LinuxWorkspace_ReadsTheServerAsTheGameOfTheBuildLinux(string source) {
     // Arrange: prot/lip-compatibility.7.scd, "Workspaces of linux-x64".
     AddLinuxWorkspace(source);
 
@@ -590,18 +589,13 @@ public class McmodServiceTests {
     IReadOnlyList<InstalledPackage> packages = await _ws.Service.List();
     LockFile lockFile = (await _ws.LockStore.Load(_ws.Root))!;
 
-    // Assert
-    Assert.Equal($"{Server}#linux", Assert.Single(packages).Identity);
+    // Assert: the server is the game, of the build linux, which the host installed.
+    Assert.Equal(VirtualGame.Id, Assert.Single(packages).Identity);
     Assert.Equal("win-x64", lockFile.Platform);
     LockedPackage package = Assert.Single(lockFile.Packages);
-    Assert.Equal(read, package.Source);
-    Assert.Equal("linux", package.Variant);
-    JsonElement entry = Assert.Single(
-        package.Manifest.GetProperty("variants").EnumerateObject()).Value[0];
-    Assert.Equal("linux", package.Manifest.GetProperty("variants").EnumerateObject().Single().Name);
-    Assert.Equal("win-x64", entry.GetProperty("platform").GetString());
-    Assert.False(entry.TryGetProperty("hooks", out _));
-    Assert.Equal("server.properties", entry.GetProperty("preserve")[0].GetString());
+    Assert.Equal(($"{Server}#linux", "1.21.0"), (package.Source, package.Version));
+    Assert.Equal(VirtualGame.LinuxBuild, VirtualGame.BuildHint(Ref.Parse(package.Source, false)));
+    Assert.Empty(package.Files);
   }
 
   [Fact]
@@ -612,9 +606,8 @@ public class McmodServiceTests {
     // Act
     await _ws.Service.Uninstall([$"{Server}#linux"], _options);
 
-    // Assert: server.properties matches preserve; no hook command runs.
-    Assert.False(_ws.Exists("bedrock_server"));
-    Assert.True(_ws.Exists("server.properties"));
+    // Assert: the host uninstalls the game; no hook command runs.
+    Assert.Equal(["uninstall"], _ws.Games.Calls);
     LockFile lockFile = await _ws.Lock();
     Assert.Equal("win-x64", lockFile.Platform);
     Assert.Empty(lockFile.Packages);
@@ -1310,7 +1303,8 @@ public class McmodServiceTests {
     LockFile lockFile = await _ws.Lock();
     Assert.Equal(
         ["https://example.com/A.mcmod"],
-        lockFile.Packages[0].Manifest.GetProperty("variants").GetProperty("")[0]
+        lockFile.Packages.Single(p => p.Id == "example.com/a").Manifest
+            .GetProperty("variants").GetProperty("")[0]
             .GetProperty("assets")[0].GetProperty("urls").EnumerateArray()
             .Select(u => u.GetString()));
   }

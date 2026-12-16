@@ -239,7 +239,7 @@ public sealed class ToolsPage : Page {
     try {
       LockFile? lockFile = written is null ? null : await new LockStore(fs).Load(workspace);
       server = lockFile is { Side: "server" }
-          && lockFile.Packages.Any(p => BedrockServer.IsRepository(p.Id));
+          && lockFile.Packages.Any(p => VirtualGame.Is(p.Id));
     }
     catch (Exception ex) when (ex is not OperationCanceledException) {
       server = true;

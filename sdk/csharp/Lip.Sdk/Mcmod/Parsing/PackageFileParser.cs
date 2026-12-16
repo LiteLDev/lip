@@ -258,7 +258,20 @@ public static partial class PackageFileParser {
         continue;
       }
 
-      // A name without '/' stands for a repository of LiteLDev (prot/lip.toml.5.scd, "Keys").
+      // A name without '/' stands for a repository of LiteLDev (prot/lip.toml.5.scd, "Keys");
+      // the game takes no variant but the build hints of its legacy alias
+      // (prot/lip-package.7.scd, "Dependency kinds").
+      string expanded = PackageArguments.ExpandShorthand(property.Name);
+      int hash = expanded.IndexOf('#');
+      if (hash >= 0 && VirtualGame.Is(expanded[..hash])) {
+        try {
+          _ = VirtualGame.CheckedBuildHint(expanded[..hash], expanded[(hash + 1)..], property.Name);
+        }
+        catch (FormatException ex) {
+          throw Invalid(memberPath, ex.Message, ex);
+        }
+      }
+
       if (!Ref.TryParse(
           PackageArguments.ExpandShorthand(property.Name), out Ref? source, out string? error)
           || source.Kind != RefKind.Spec || source.GitRef is not null) {

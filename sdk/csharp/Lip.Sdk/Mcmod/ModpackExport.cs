@@ -107,7 +107,7 @@ public static class ModpackExport {
     }
 
     if (lockFile is null || lockFile.Side != "server"
-        || !lockFile.Packages.Any(p => BedrockServer.IsRepository(p.Id))) {
+        || !lockFile.Packages.Any(p => VirtualGame.Is(p.Id))) {
       throw new InvalidOperationException(
           "This workspace has no game installed by lip, so a modpack of it could not name the"
           + " game to set up. Run 'lip setup' first, then export again.");
@@ -373,7 +373,7 @@ public static class ModpackExport {
 
     return [
       .. remote
-          .Where(p => p.Explicit || BedrockServer.IsRepository(p.Id)
+          .Where(p => p.Explicit || VirtualGame.Is(p.Id)
               || GameSetup.IsLoaderRepository(p.Id) || needed.Contains(p.Identity))
           .Select(p => new PinnedPackage(
               p.Identity,

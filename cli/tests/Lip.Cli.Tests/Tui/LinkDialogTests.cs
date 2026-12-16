@@ -1,4 +1,5 @@
 using System.IO.Abstractions.TestingHelpers;
+using Lip.Cli.Tests.Infrastructure;
 using Lip.Cli.Tui;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Pages.GetMods;
@@ -87,7 +88,8 @@ public sealed class LinkDialogTests {
             new McmodService(
                 fs, interaction, new LockStore(fs), archives.Object, new ArchiveReader(),
                 new McmodInstaller(fs, new CommandRunner(hookOutput), interaction),
-                workspaceRoot: () => root)),
+                workspaceRoot: () => root,
+                gameProvider: new FakeGameProvider(fs))),
       });
 
   [Fact]

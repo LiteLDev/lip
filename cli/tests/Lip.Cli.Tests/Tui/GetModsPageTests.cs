@@ -1,5 +1,6 @@
 using System.IO.Abstractions.TestingHelpers;
 using Lip.Cli.Servers;
+using Lip.Cli.Tests.Infrastructure;
 using Lip.Cli.Tui;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Pages.GetMods;
@@ -175,7 +176,8 @@ public sealed class GetModsPageTests {
           new McmodService(
               fs, interaction, new LockStore(fs), archives.Object, new ArchiveReader(),
               new McmodInstaller(fs, new CommandRunner(hookOutput), interaction),
-              workspaceRoot: () => root)),
+              workspaceRoot: () => root,
+              gameProvider: new FakeGameProvider(fs))),
     });
   }
 
@@ -1629,7 +1631,7 @@ public sealed class GetModsPageTests {
     await tui.WaitFor("✓ Done.");
     Assert.True(fs.File.Exists(Path.Join(TuiHarness.DefaultRoot, "bedrock_server.exe")));
     string state = fs.File.ReadAllText(Path.Join(TuiHarness.DefaultRoot, ".lip", "state.json"));
-    Assert.Contains("github.com/LiteLDev/bds", state);
+    Assert.Contains("\"game\"", state);
     Assert.Contains(ModpackWorld.Id, state);
   }
 
@@ -1732,7 +1734,8 @@ public static class ModpackWorld {
               fs, interaction, new LockStore(fs), archives.Object, new ArchiveReader(),
               new McmodInstaller(fs, new CommandRunner(hookOutput), interaction),
               workspaceRoot: () => root,
-              downloadServerBuilds: () => Task.FromResult(ServerBuilds)));
+              downloadServerBuilds: () => Task.FromResult(ServerBuilds),
+              gameProvider: new FakeGameProvider(fs)));
 
   private static byte[] Zip(Dictionary<string, string> files) {
     using MemoryStream memory = new();

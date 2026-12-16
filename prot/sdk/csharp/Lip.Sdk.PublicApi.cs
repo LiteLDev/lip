@@ -63,7 +63,76 @@ public sealed class LipClient {
       Func<Stream>? hookOutput,
       string? workspace) => throw null!;
 
+  /// <summary>
+  /// As above, with the host that installs the game (Host.IGameProvider; prot/lip-package.7.scd,
+  /// "Dependency kinds"); without it, an operation that would change the game fails.
+  /// </summary>
+  public static LipClient Create(
+      IFileSystem fileSystem,
+      IUserInteraction userInteraction,
+      Func<Stream>? hookOutput,
+      string? workspace,
+      Host.IGameProvider? gameProvider) => throw null!;
+
   public Task CacheClean() => throw null!;
+
+  /// <summary>
+  /// How many bytes the regular files of the cache directory (prot/lip-userspace.7.scd,
+  /// "Cache") hold; 0 when it does not exist.
+  /// </summary>
+  public long CacheSize() => throw null!;
+
+  /// <summary>
+  /// The packages of the state file that lip install (or, with update, lip update) of packages
+  /// would write, the game among them, in installation order, as their dry run computes it
+  /// (prot/lip-sdk.3.scd, "engine", plan). Fails as the dry run would.
+  /// </summary>
+  public Task<IReadOnlyList<InstalledPackage>> Plan(
+      bool update,
+      IEnumerable<string> packages,
+      CancellationToken cancellationToken = default,
+      OperationSession? session = null) => throw null!;
+
+  /// <summary>
+  /// Whether an interrupted operation left its journal in the workspace
+  /// (prot/lip-workspace.7.scd, "Carrying out an operation").
+  /// </summary>
+  public Task<bool> HasJournal() => throw null!;
+
+  /// <summary>
+  /// Takes the workspace lock and finishes or undoes what an interrupted operation left in the
+  /// journal, as every operation does first; returns whether there was such an operation.
+  /// </summary>
+  public Task<bool> Recover(CancellationToken cancellationToken = default) => throw null!;
+
+  /// <summary>
+  /// Adopts the content of the workspace that no package owns (prot/lip-workspace.7.scd,
+  /// "Adoption"), writing the state file when it adopts something; returns the identities of
+  /// the packages adopted.
+  /// </summary>
+  public Task<IReadOnlyList<string>> Adopt(CancellationToken cancellationToken = default) =>
+      throw null!;
+
+  /// <summary>
+  /// Copies directory into mods/&lt;folder&gt; as a mod that the user put there, in one
+  /// transaction, after dropping the record of the content package that owned the folder, if
+  /// any; a file that exists is replaced only when replace says so for its path relative to
+  /// directory. Returns false, changing nothing, when folder is not the name of a folder or is
+  /// owned by another package, or by more than one.
+  /// </summary>
+  public Task<bool> ImportLocalMod(
+      string folder,
+      string directory,
+      Func<string, bool> replace,
+      CancellationToken cancellationToken = default) => throw null!;
+
+  /// <summary>
+  /// Drops the record of the content package that owns mods/&lt;folder&gt;, if any, keeping its
+  /// files. Returns false, changing nothing, when folder is not the name of a folder or is owned
+  /// by another package, or by more than one.
+  /// </summary>
+  public Task<bool> ReleaseLocalMod(string folder, CancellationToken cancellationToken = default) =>
+      throw null!;
 
   /// <summary>
   /// lip config delete (prot/lip-config.1.scd); workspace is --workspace.
@@ -96,8 +165,9 @@ public sealed class LipClient {
   /// lip install (prot/lip-install.1.scd). acceptEula: --accept-eula, for an install carried out
   /// as a setup; confirmed: the user confirmed the plan that its dry run showed (the interface).
   /// session: the session of the command (OperationSession), if it has one.
-  /// acceptRosettaLicense: --accept-rosetta-license. Returns what the install changed, or, as a
-  /// dry run, would change.
+  /// acceptRosettaLicense: --accept-rosetta-license. noDependencies: install the packages alone,
+  /// without their dependencies. Returns what the install changed, or, as a dry run, would
+  /// change.
   /// </summary>
   public Task<OperationResult> Install(
       IEnumerable<string> packages,
@@ -108,7 +178,8 @@ public sealed class LipClient {
       OperationSession? session = null,
       bool acceptRosettaLicense = false,
       bool noHooks = false,
-      bool assumeYes = false) => throw null!;
+      bool assumeYes = false,
+      bool noDependencies = false) => throw null!;
 
   /// <summary>
   /// lip setup (prot/lip-setup.1.scd). acceptEula: --accept-eula; confirmed: the user confirmed
@@ -279,7 +350,8 @@ public sealed class LipClient {
       bool acceptRosettaLicense = false,
       bool noHooks = false,
       bool assumeYes = false,
-      bool confirmed = false) => throw null!;
+      bool confirmed = false,
+      bool noDependencies = false) => throw null!;
 
   /// <summary>
   /// Updates the given packages to the requested (or newest) version; without packages, every

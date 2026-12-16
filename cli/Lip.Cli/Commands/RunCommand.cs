@@ -83,7 +83,9 @@ public class RunCommand(LipClient lipClient) : AsyncCommand<RunCommand.Settings>
     Task? starting = server.Start(
         interaction => createClient is not null
             ? createClient(interaction, workspace)
-            : LipClient.Create(fileSystem, interaction, null, workspace),
+            : LipClient.Create(
+                fileSystem, interaction, null, workspace,
+                new Infrastructure.BdsGameProvider(fileSystem, interaction)),
         invocation,
         attachment,
         acceptRosettaLicense: acceptRosettaLicense);

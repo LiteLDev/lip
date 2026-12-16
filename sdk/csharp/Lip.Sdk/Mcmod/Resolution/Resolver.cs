@@ -124,7 +124,7 @@ public class Resolver(
   public void KnowInstalled(Candidate installed) {
     if (installed.Source is { Kind: RefKind.Spec, GitRef: null or { Kind: GitRefKind.Version } }
         && installed.Archive.Commit is string commit
-        && !BedrockServer.IsServer(installed.Source)) {
+        && !VirtualGame.Is(installed.Source)) {
       _installed.TryAdd(
           InstalledKey(installed.Source.Target, installed.Package.Variant,
               installed.Package.Version, commit),
@@ -276,18 +276,12 @@ public class Resolver(
     walk.Trace($"Resolving {source} {range?.ToString() ?? "(any version)"}"
         + $" for ({environment.Side.ToSpecString()}, {environment.Platform})");
 
-    if (BedrockServer.IsServer(source)) {
-      await foreach (Candidate candidate in ResolveServer(walk)) {
+    // prot/lip-package.7.scd, "Dependency kinds": the game is never read from a repository.
+    if (VirtualGame.Is(source)) {
+      await foreach (Candidate candidate in ResolveGame(walk)) {
         yield return candidate;
       }
 
-      yield break;
-    }
-
-    // prot/lip-package.7.scd, "The client game": a launcher defines its packages, lip none.
-    if (GameDependency.IsClientGame(source)) {
-      walk.Report(source.ToString(), "it is the client of Minecraft, which a launcher such as"
-          + " LeviLauncher sets up; lip installs no package of it");
       yield break;
     }
 
@@ -347,9 +341,17 @@ public class Resolver(
 
     walk.Trace($"{source.Target} has {versions.Count} version tags"
         + (versions.Count == 0 ? "" : $": {string.Join(", ", versions.Select(v => v.Tag))}"));
-    List<SpecVersion> matching = [.. versions.Where(v => range?.IsSatisfiedBy(v.Version) ?? true)];
+    // Newest first, whatever order the list has: the catalogue of levimc.org lists the versions
+    // of a repository of LiteLDev in its own order.
+    List<SpecVersion> matching = [
+      .. versions.Where(v => range?.IsSatisfiedBy(v.Version) ?? true)
+          .OrderByDescending(v => v.Version, SemVersion.PrecedenceComparer),
+    ];
     if (matching.Count == 0) {
-      walk.Report(source.ToString(), versions.Count == 0
+      walk.Report(source.ToString(), versions.Count == 0 && ArchiveProvider.IsLiteLDev(source.Target)
+          ? $"the catalogue of levimc.org lists no version of {source.Target}"
+              + $" ({Catalog.ModCatalogClient.DetailUrl(source.Target)})"
+          : versions.Count == 0
           ? "the repository has no version tags (tags named like 'v1.2.3'), so it has no version"
               + " to install; a branch, tag or commit can be named with '@branch:<name>',"
               + " '@tag:<name>' or '@rev:<commit>'"
@@ -425,14 +427,33 @@ public class Resolver(
   public Task<BedrockServer> Server() => Cached(
       _remote.Server, "", async () => BedrockServer.Parse(await _downloadServerBuilds()));
 
-  /// The candidates of the server (prot/lip-package.7.scd, "The server"): the packages lip
-  /// defines for the versions of the builds list, from highest to lowest.
-  private async IAsyncEnumerable<Candidate> ResolveServer(Walk walk) {
+  /// The candidates of the game (prot/lip-package.7.scd, "Dependency kinds"), a virtual
+  /// dependency, which is never read from a repository and has no archive: on the side server,
+  /// one package without files for each version of the builds list that has a build for the
+  /// build hint (linux-x64 for "linux", win-x64 otherwise), from highest to lowest; on the side
+  /// client, none, as the game of an instance is only the one that the host reports, which the
+  /// workspace operation gives itself.
+  private async IAsyncEnumerable<Candidate> ResolveGame(Walk walk) {
     Ref source = walk.Source;
+    string hint;
+    try {
+      hint = VirtualGame.CheckedBuildHint(source.Target, source.Variant, source.ToString());
+    }
+    catch (FormatException ex) {
+      walk.Report(source.ToString(), ex.Message, ex);
+      yield break;
+    }
+
     if (source.GitRef is { Kind: not GitRefKind.Version }) {
       walk.Report(source.ToString(),
-          $"lip installs {BedrockServer.Repository} by version only (e.g."
-          + $" '{BedrockServer.Repository}@1.21.0'), not by branch, tag or commit");
+          $"the game {VirtualGame.Id} is named by version only (e.g."
+          + $" '{VirtualGame.Id}@1.21.0'), not by branch, tag or commit");
+      yield break;
+    }
+
+    if (walk.Environment.Side != McmodSide.Server) {
+      walk.Report(source.ToString(), "it is the game of the instance, which only the launcher"
+          + " that holds it installs; it reports no game that fits");
       yield break;
     }
 
@@ -445,16 +466,17 @@ public class Resolver(
       yield break;
     }
 
+    GameBuild build = hint == VirtualGame.LinuxBuild ? GameBuild.Linux : GameBuild.Windows;
     SemVersion? only = source.GitRef is GitRef gitRef
         ? SemVersion.Parse(gitRef.Name, SemVersionStyles.Strict)
         : null;
     List<SemVersion> matching = [
       .. server.Versions.Where(v => (only is null || v.Equals(only))
-          && (walk.Range?.IsSatisfiedBy(v) ?? true)),
+          && (walk.Range?.IsSatisfiedBy(v) ?? true) && server.HasBuild(build, v)),
     ];
     if (matching.Count == 0) {
       walk.Report(source.ToString(),
-          $"the server has no version {(only is null ? $"that satisfies {walk.Range}" : only)};"
+          $"the game has no version {(only is null ? $"that satisfies {walk.Range}" : only)};"
           + " it has the versions " + string.Join(", ", server.ReleaseVersions.Take(10))
           + (server.ReleaseVersions.Count() > 10
               ? $" and {server.ReleaseVersions.Count() - 10} older ones"
@@ -464,22 +486,22 @@ public class Resolver(
     }
 
     foreach (SemVersion version in matching) {
-      JsonElement json = server.PackageFile(version);
-      PackageFile packageFile = PackageFileParser.Parse(json);
-      ArchiveHandle archive = BedrockServer.Archive(version);
-      PackageEntry? entry = packageFile.SelectEntry(source.Variant, walk.Environment);
-      if (entry is null) {
-        ReportNoEntry(walk, archive, packageFile, "package file", source.Variant);
-        continue;
-      }
-
-      walk.Trace($"Candidate {packageFile.Id}@{version}, defined by lip");
-      yield return Candidate.Create(
-          new Package(packageFile.Id, source.Variant, version, entry) { Manifest = json },
-          archive,
-          source,
-          _archiveProvider);
+      walk.Trace($"Candidate {VirtualGame.Id}@{version}, the game, which the host installs");
+      yield return GameCandidate(version, source, walk.Environment);
     }
+  }
+
+  /// The candidate of a version of the game for a source of it: a package without files.
+  public static Candidate GameCandidate(SemVersion version, Ref source, LipEnvironment environment) {
+    JsonElement json = VirtualGame.PackageFile(version, environment);
+    PackageEntry entry = PackageFileParser.Parse(json).SelectEntry("", environment)
+        ?? throw new InvalidOperationException(
+            "Internal error: the package file of the game has no entry. This is a bug in lip.");
+    return new Candidate(
+        new Package(VirtualGame.Id, "", version, entry) { Manifest = json },
+        VirtualGame.Archive(version),
+        source,
+        []);
   }
 
   /// The files of a project of CurseForge, read once. Throws ArchiveUnavailableException when
@@ -668,7 +690,7 @@ public class Resolver(
     if (GameDependency.IsModpackFile(source) && !GameDependency.IsModpackWithGame(entry)) {
       walk.Report(archive.Key, entry.Modpack
           ? $"it is a {GameDependency.ModpackExtension} file, but its {fileName} does not depend"
-            + $" on the game ({(entry.Side == McmodSide.Server ? BedrockServer.Repository : GameDependency.ClientGame)})"
+            + $" on the game ({(entry.Side == McmodSide.Server ? VirtualGame.LegacyId : GameDependency.ClientGame)})"
           : $"it is a {GameDependency.ModpackExtension} file, but its {fileName} is not that of a"
             + $" modpack ('{VirtualDependency.Modpack}')");
       return null;

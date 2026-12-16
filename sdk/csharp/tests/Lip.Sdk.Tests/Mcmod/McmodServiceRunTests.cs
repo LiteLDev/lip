@@ -94,7 +94,7 @@ public class McmodServiceRunTests : IDisposable {
     bool linuxGame = linux ?? _linux;
     List<LockedPackage> packages = [];
     if (game) {
-      packages.Add(Package(BedrockServer.Repository, linuxGame ? "linux" : ""));
+      packages.Add(Package(VirtualGame.LegacyId, linuxGame ? "linux" : ""));
     }
 
     if (loader ?? !linuxGame) {

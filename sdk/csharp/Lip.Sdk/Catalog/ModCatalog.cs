@@ -534,7 +534,9 @@ public sealed class ModCatalogClient(
       CatalogResponse plain = await _fetch(url, null, null, cancellationToken);
       return plain.Status is >= 200 and < 300 && plain.Body is not null
           ? plain.Body
-          : throw new HttpRequestException($"The server answered with the status {plain.Status}.");
+          : throw new HttpRequestException(
+              $"The server answered with the status {plain.Status}.", null,
+              (System.Net.HttpStatusCode)plain.Status);
     }
 
     (string? cached, Meta? meta) = await Cached(url);
@@ -575,7 +577,9 @@ public sealed class ModCatalogClient(
       return cached;
     }
 
-    throw new HttpRequestException($"The server answered with the status {response.Status}.");
+    throw new HttpRequestException(
+        $"The server answered with the status {response.Status}.", null,
+        (System.Net.HttpStatusCode)response.Status);
   }
 
   /// The entry of a URL in the cache and its meta entry, each null when it is missing or cannot
@@ -829,7 +833,7 @@ public sealed record CatalogWorkspace(string? Game, string? Loader) {
     string? loader = null;
     foreach (InstalledPackage package in packages) {
       string id = package.Identity.Split('#')[0];
-      if (BedrockServer.IsRepository(id)) {
+      if (VirtualGame.Is(id)) {
         game ??= package.Version;
       } else if (GameSetup.IsLoaderRepository(id)) {
         loader ??= package.Version;
@@ -881,7 +885,7 @@ public static class CatalogCompatibility {
         build => build.Dependencies.All(dependency => {
           string id = dependency.Key.Split('#')[0];
           return GameSetup.IsLoaderRepository(id) ? Contains(dependency.Value, workspace.Loader)
-              : !BedrockServer.IsRepository(id) || version.ServerGames is not null
+              : !VirtualGame.Is(id) || version.ServerGames is not null
                   || Contains(dependency.Value, workspace.Game);
         }));
   }
@@ -940,7 +944,7 @@ public sealed class LoaderSupport {
       List<VersionRange> games = [];
       foreach (CatalogBuild build in version.Builds.Where(CatalogCompatibility.IsForServer)) {
         foreach (KeyValuePair<string, string> dependency in build.Dependencies) {
-          if (BedrockServer.IsRepository(dependency.Key.Split('#')[0])
+          if (VirtualGame.Is(dependency.Key.Split('#')[0])
               && VersionRange.TryParse(dependency.Value, out VersionRange? range)) {
             games.Add(range!);
           }

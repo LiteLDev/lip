@@ -1,4 +1,5 @@
 using System.IO.Abstractions.TestingHelpers;
+using Lip.Cli.Tests.Infrastructure;
 using Lip.Cli.Tui;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Pages.Mods;
@@ -148,7 +149,8 @@ public sealed class ModsPageTests {
           new McmodService(
               fs, interaction, new LockStore(fs), _archives.Object, new ArchiveReader(),
               new McmodInstaller(fs, new CommandRunner(hookOutput), interaction),
-              workspaceRoot: () => workspace)),
+              workspaceRoot: () => workspace,
+              gameProvider: new FakeGameProvider(fs))),
     });
   }
 
@@ -506,7 +508,7 @@ public sealed class ModsPageTests {
     string state = Installed(tui);
     Assert.DoesNotContain(Alpha, state);
     Assert.DoesNotContain(Beta, state);
-    Assert.Contains(Game, state);
+    Assert.Contains("\"game\"", state);
   }
 
   [Fact]

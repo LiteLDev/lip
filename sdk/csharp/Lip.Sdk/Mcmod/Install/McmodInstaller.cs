@@ -156,13 +156,9 @@ public partial class McmodInstaller(
           "pre_install", entry.Hooks.PreInstall, context.Environment.Platform));
     }
 
-    // lip itself makes bedrock_server of the Linux server executable (prot/lip-package.7.scd,
-    // "The server").
-    bool linuxServer = BedrockServer.IsServer(candidate.Source)
-        && package.Variant == BedrockServer.LinuxVariant;
     steps.AddRange(plan.Select(w => new WriteStep(
-        w.Target, w.FullPath, w.Source, w.SourceKey, entry.PreserveFiles, w.Keep,
-        linuxServer && paths.AreEqual(w.Target, BedrockServer.LinuxExecutable), w.Owned)));
+        w.Target, w.FullPath, w.Source, w.SourceKey, entry.PreserveFiles, w.Keep, false,
+        w.Owned)));
     if (entry.Hooks.PostInstall.Count > 0) {
       steps.Add(new ScriptStep(
           "post_install", entry.Hooks.PostInstall, context.Environment.Platform));

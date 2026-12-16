@@ -2,6 +2,7 @@ using System.IO.Abstractions;
 using System.IO.Abstractions.TestingHelpers;
 using Lip.Cli.Infrastructure;
 using Lip.Cli.Servers;
+using Lip.Cli.Tests.Infrastructure;
 using Lip.Cli.Tui;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Workspaces;
@@ -627,7 +628,8 @@ public static class TestClients {
               fs, interaction, new LockStore(fs), Mock.Of<IArchiveProvider>(),
               new ArchiveReader(),
               new McmodInstaller(fs, new CommandRunner(hookOutput), interaction),
-              workspaceRoot: () => root, systemPreparer: systemPreparer));
+              workspaceRoot: () => root, systemPreparer: systemPreparer,
+              gameProvider: new FakeGameProvider(fs)));
 }
 
 /// The server setup of the tests: two games, the newest of them for Linux too, and two

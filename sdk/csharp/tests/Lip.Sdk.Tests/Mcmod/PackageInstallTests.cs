@@ -78,7 +78,7 @@ public class PackageInstallTests {
 
     LockFile lockFile = await h.Lock();
     Assert.Equal(
-        ["example.com/base", "example.com/top", BedrockServer.Repository],
+        [VirtualGame.Id, "example.com/base", "example.com/top"],
         lockFile.Packages.Select(p => p.Id));
   }
 

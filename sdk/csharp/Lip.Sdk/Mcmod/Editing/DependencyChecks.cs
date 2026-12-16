@@ -201,7 +201,7 @@ public static class InstallPrediction {
       return new Prediction(name, PredictionOutcome.Fails, PredictionReason.NoVersionInRange);
     }
 
-    if (BedrockServer.IsRepository(dependency.Id)) {
+    if (VirtualGame.Is(dependency.Id)) {
       return range!.IsSatisfiedBy(game)
           ? new Prediction(name, PredictionOutcome.Installs, PredictionReason.GameInRange, range.Text)
           : new Prediction(

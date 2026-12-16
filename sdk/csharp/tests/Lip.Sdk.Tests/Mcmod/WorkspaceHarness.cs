@@ -40,6 +40,8 @@ internal sealed class WorkspaceHarness {
     Ui.Setup(u => u.PrintWarning(It.IsAny<string>()))
         .Callback((string message) => Warnings.Add(message))
         .Returns(Task.CompletedTask);
+    Ui.Setup(u => u.RunWithProgress(It.IsAny<string>(), It.IsAny<Func<IProgress<double>, Task>>()))
+        .Returns((string _, Func<IProgress<double>, Task> action) => action(new Progress<double>()));
 
     Cache = new CacheService(Fs, Ui.Object);
     LockStore = new LockStore(Fs);
@@ -105,7 +107,7 @@ internal sealed class WorkspaceHarness {
   public void ListLoader(string version, string game) =>
       _loaderVersions[version] = JsonNode.Parse($$"""
           { "": [ { "side": "server", "platform": "{{Platform}}",
-                    "deps": { "{{BedrockServer.Repository}}": "{{game}}" } } ] }
+                    "deps": { "{{VirtualGame.LegacyId}}": "{{game}}" } } ] }
           """)!;
 
   /// Leaves a version of LeviLamina out of the file of LeviLamina in the catalogue, whatever
@@ -127,7 +129,10 @@ internal sealed class WorkspaceHarness {
   public void Restart(
       ArchiveMemory? memory = null,
       Lip.Sdk.Mcmod.Resolution.ResolverCache? resolverCache = null) {
-    ArchiveProvider = new ArchiveProvider(Git, Cache, Fs, Downloader.Object, memory: memory);
+    // The catalogue lists the versions of the repositories of LiteLDev as their tags are.
+    ArchiveProvider = new ArchiveProvider(
+        Git, Cache, Fs, Downloader.Object, memory: memory,
+        readCatalogVersions: spec => Task.FromResult(Git.VersionTags(spec)));
     Service = new McmodService(
         Faults,
         Ui.Object,
@@ -140,8 +145,66 @@ internal sealed class WorkspaceHarness {
         downloadServerBuilds: DownloadServerBuilds,
         resolverCache: resolverCache,
         readCurseForge: ReadCurseForge,
-        readLoaderSupport: ReadLoaderSupport);
+        readLoaderSupport: ReadLoaderSupport,
+        gameProvider: Games);
   }
+
+  /// The host that installs the game (Lip.Sdk.Host.IGameProvider).
+  public StubGameProvider Games => _games ??= new StubGameProvider {
+    OnInstall = InstallServer,
+    OnUninstall = UninstallServer,
+  }.On(Fs);
+
+  /// The files that InstallServer wrote, by workspace.
+  private readonly Dictionary<string, List<string>> _serverFiles = [];
+
+  /// Installs the server as a host does: extracts the archive of the build of the version that
+  /// the builds list names (served by AddDownload) into the workspace, keeping the
+  /// configuration files that exist. Does nothing when there is no builds list.
+  private async Task InstallServer(string workspace, Semver.SemVersion version, string hint) {
+    if (ServerBuilds is not { } builds) {
+      return;
+    }
+
+    bool linux = hint == VirtualGame.LinuxBuild;
+    string build = BedrockServer.Parse(builds).Build(linux ? "linux-x64" : "win-x64", version)
+        ?? throw new InvalidOperationException($"No build of the server {version}.");
+    string url = $"https://www.minecraft.net/bedrockdedicatedserver/bin-{(linux ? "linux" : "win")}"
+        + $"/bedrock-server-{build}.zip";
+    byte[] archive = await Downloader.Object.Download(url);
+    await UninstallServer(workspace);
+    List<string> written = [];
+    using ZipArchive zip = new(new MemoryStream(archive), ZipArchiveMode.Read);
+    foreach (ZipArchiveEntry entry in zip.Entries.Where(e => !e.FullName.EndsWith('/'))) {
+      string path = Fs.Path.Join(workspace, entry.FullName);
+      if (entry.FullName is "server.properties" or "allowlist.json" or "permissions.json"
+          && Fs.File.Exists(path)) {
+        continue;
+      }
+
+      using StreamReader reader = new(entry.Open());
+      Fs.Directory.CreateDirectory(Fs.Path.GetDirectoryName(path)!);
+      Fs.File.WriteAllText(path, await reader.ReadToEndAsync());
+      written.Add(path);
+    }
+
+    _serverFiles[workspace] = written;
+  }
+
+  /// Removes the files that InstallServer wrote in the workspace, but the configuration files.
+  private Task UninstallServer(string workspace) {
+    foreach (string path in _serverFiles.GetValueOrDefault(workspace) ?? []) {
+      if (Fs.Path.GetFileName(path) is not ("server.properties" or "allowlist.json"
+          or "permissions.json")) {
+        Fs.File.Delete(path);
+      }
+    }
+
+    _serverFiles.Remove(workspace);
+    return Task.CompletedTask;
+  }
+
+  private StubGameProvider? _games;
 
   /// Prepares the system for programs (prot/lip-workspace.7.scd, "System dependencies"); does
   /// nothing unless set up.
@@ -261,9 +324,9 @@ internal sealed class WorkspaceHarness {
   public void AddGame() => AddFile(".lip/state.json", $$"""
       { "format": 4, "side": "server", "platform": "{{Platform}}", "packages": [ {
         "manifest": {
-          "format": 4, "id": "{{BedrockServer.Repository}}", "version": "{{GameVersion}}",
+          "format": 4, "id": "{{VirtualGame.LegacyId}}", "version": "{{GameVersion}}",
           "variants": { "": [ { "side": "server", "platform": "{{Platform}}" } ] } },
-        "variant": "", "explicit": true, "ref": "{{BedrockServer.Repository}}@{{GameVersion}}",
+        "variant": "", "explicit": true, "ref": "{{VirtualGame.LegacyId}}@{{GameVersion}}",
         "files": [] } ] }
       """);
 
@@ -383,6 +446,19 @@ internal sealed class WorkspaceHarness {
     public string AddBranch(string spec, string branch, Dictionary<string, string> files) =>
         SetRef(spec, $"refs/heads/{branch}", files);
 
+    /// The versions of the version tags of a repository, highest first, without a ListRefs
+    /// call: what the catalogue of levimc.org lists for a repository of LiteLDev; null when it
+    /// has none.
+    public IReadOnlyList<string>? VersionTags(string spec) {
+      List<Semver.SemVersion> versions = [
+        .. _refs.GetValueOrDefault(ArchiveProvider.GetRepoUrl(spec), [])
+            .Select(r => ArchiveProvider.ParseVersionTag(r.Key))
+            .OfType<Semver.SemVersion>()
+            .OrderByDescending(v => v, Semver.SemVersion.PrecedenceComparer),
+      ];
+      return versions.Count == 0 ? null : [.. versions.Select(v => v.ToString())];
+    }
+
     public Task<IReadOnlyList<GitRemoteRef>> ListRefs(Url repoUrl, IEnumerable<string> refPrefixes) {
       List<string> prefixes = [.. refPrefixes];
       string repo = repoUrl.ToString();
@@ -483,5 +559,68 @@ internal sealed class SoloInstaller(
         fs.Directory.Delete(lip);
       }
     }
+  }
+}
+
+/// A host that installs the game by recording it (Lip.Sdk.Host.IGameProvider): until it installs
+/// or uninstalls one, the game installed in a workspace is the one its state file records.
+internal sealed class StubGameProvider : Lip.Sdk.Host.IGameProvider {
+  private readonly Dictionary<string, Semver.SemVersion?> _installed = [];
+
+  /// What the provider was asked: "install <version> <hint>" and "uninstall".
+  public List<string> Calls { get; } = [];
+
+  /// When set, InstallAsync throws it.
+  public Exception? InstallFailure { get; set; }
+
+  /// What installing a version with a build hint in a workspace does besides recording it.
+  public Func<string, Semver.SemVersion, string, Task>? OnInstall { get; init; }
+
+  /// What uninstalling the game of a workspace does besides recording it.
+  public Func<string, Task>? OnUninstall { get; init; }
+
+  public Semver.SemVersion? Installed(string workspace) {
+    if (_installed.TryGetValue(workspace, out Semver.SemVersion? version)) {
+      return version;
+    }
+
+    System.IO.Abstractions.IFileSystem fs = _fileSystem ?? new System.IO.Abstractions.FileSystem();
+    LockFile? lockFile = new LockStore(fs).LoadSynchronously(workspace);
+    return lockFile?.Packages.FirstOrDefault(p => VirtualGame.Is(p.Id)) is { } game
+        ? Semver.SemVersion.Parse(game.Version, Semver.SemVersionStyles.Strict)
+        : null;
+  }
+
+  private System.IO.Abstractions.IFileSystem? _fileSystem;
+
+  /// The file system whose state files tell the game before the provider changes it.
+  public StubGameProvider On(System.IO.Abstractions.IFileSystem fileSystem) {
+    _fileSystem = fileSystem;
+    return this;
+  }
+
+  public async Task InstallAsync(
+      string workspace, Semver.SemVersion version, string buildHint, IProgress<Lip.Sdk.Host.Progress>? progress,
+      CancellationToken cancellationToken) {
+    Calls.Add($"install {version} {buildHint}".TrimEnd());
+    if (InstallFailure is { } failure) {
+      throw failure;
+    }
+
+    if (OnInstall is { } install) {
+      await install(workspace, version, buildHint);
+    }
+
+    _installed[workspace] = version;
+  }
+
+  public async Task UninstallAsync(
+      string workspace, IProgress<Lip.Sdk.Host.Progress>? progress, CancellationToken cancellationToken) {
+    Calls.Add("uninstall");
+    if (OnUninstall is { } uninstall) {
+      await uninstall(workspace);
+    }
+
+    _installed[workspace] = null;
   }
 }

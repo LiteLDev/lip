@@ -115,33 +115,18 @@ public enum AssetType {
 }
 
 /// <summary>
-/// The packages of github.com/LiteLDev/bds, the server of Minecraft, which lip defines itself
-/// from the builds list instead of reading them from the repository (prot/lip-package.7.scd,
-/// "The server").
+/// The builds list of the server of Minecraft (prot/lip-catalog.7.scd, "Versions of the game"),
+/// which names the versions of the game on the side server. The SDK never installs the server:
+/// the host does (Host.IGameProvider).
 /// </summary>
 public sealed partial class BedrockServer {
   // No public constructor.
   internal BedrockServer() => throw null!;
 
   /// <summary>
-  /// The source whose packages are those of the server.
-  /// </summary>
-  public const string Repository = "github.com/LiteLDev/bds";
-
-  /// <summary>
   /// Where the builds list is.
   /// </summary>
   public const string BuildsUrl = "https://levimc.org/api/v5/mc/bds/versions/index.json";
-
-  /// <summary>
-  /// The variant of the Linux server.
-  /// </summary>
-  public const string LinuxVariant = "linux";
-
-  /// <summary>
-  /// The file of the Linux server that lip makes executable when it writes it.
-  /// </summary>
-  public const string LinuxExecutable = "bedrock_server";
 
   /// <summary>
   /// The versions of the server, from highest to lowest: major.minor.patch of every build, and
@@ -155,9 +140,56 @@ public sealed partial class BedrockServer {
   public IEnumerable<SemVersion> ReleaseVersions => throw null!;
 
   /// <summary>
-  /// Whether a remote repository is the source of the server.
+  /// The build of a platform ("win-x64" or "linux-x64") that a version names: the first one in
+  /// the builds list, or the one a version major.minor.patch-patch.N names; null when there is
+  /// none.
   /// </summary>
-  public static bool IsRepository(string repository) => throw null!;
+  public string? Build(string platform, SemVersion version) => throw null!;
+}
+
+/// <summary>
+/// The game of a workspace as the engine sees it: the virtual dependencies
+/// github.com/LiteLDev/minecraft and github.com/LiteLDev/bds (prot/lip-package.7.scd,
+/// "Dependency kinds"), which are never resolved from a repository. The engine plans the game as
+/// a package without files whose id is Id; the state file records it as its "game"
+/// (prot/state.json.5.scd), and the host installs it (Host.IGameProvider).
+/// </summary>
+public static class VirtualGame {
+  /// <summary>
+  /// The canonical package id of the game.
+  /// </summary>
+  public const string Id = "github.com/LiteLDev/minecraft";
+
+  /// <summary>
+  /// The legacy alias of Id, whose variant is a build hint.
+  /// </summary>
+  public const string LegacyId = "github.com/LiteLDev/bds";
+
+  /// <summary>
+  /// The build hint of the Linux server.
+  /// </summary>
+  public const string LinuxBuild = "linux";
+
+  /// <summary>
+  /// The build hint of the Windows server.
+  /// </summary>
+  public const string WindowsBuild = "windows";
+
+  /// <summary>
+  /// Whether a package id or location is the game: Id or LegacyId, compared ASCII
+  /// case-insensitively.
+  /// </summary>
+  public static bool Is(string id) => throw null!;
+
+  /// <summary>
+  /// Whether a source names the game: a remote repository source of Id or LegacyId.
+  /// </summary>
+  public static bool Is(Ref source) => throw null!;
+
+  /// <summary>
+  /// The build hint of a source of the game: the variant of LegacyId; "" for Id.
+  /// </summary>
+  public static string BuildHint(Ref source) => throw null!;
 }
 
 /// <summary>
@@ -468,6 +500,11 @@ public record InstalledPackage(string Identity, string Version, bool Explicit) {
   public bool IsGame => throw null!;
 
   /// <summary>
+  /// The build hint of the game ("", "windows" or "linux"); "" for any other package.
+  /// </summary>
+  public string BuildHint => throw null!;
+
+  /// <summary>
   /// Whether the package is the loader.
   /// </summary>
   public bool IsLoader => throw null!;
@@ -703,9 +740,28 @@ public record LockFile {
   public required string Platform { get; init; }
 
   /// <summary>
-  /// In installation order.
+  /// In installation order. In memory, the game ("game") is the first package: one of the id
+  /// VirtualGame.Id without files.
   /// </summary>
   public required List<LockedPackage> Packages { get; init; }
+
+  /// <summary>
+  /// The game of the workspace, as the state file records it; null in memory, where it is a
+  /// package.
+  /// </summary>
+  public LockedGame? Game { get; init; }
+}
+
+/// <summary>
+/// The game that a state file records (prot/state.json.5.scd, "game"): its version, its build
+/// hint ("", "windows" or "linux") and whether it was installed explicitly.
+/// </summary>
+public record LockedGame {
+  public required string Version { get; init; }
+
+  public string Build { get; init; }
+
+  public required bool Explicit { get; init; }
 }
 
 /// <summary>

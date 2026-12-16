@@ -27,7 +27,5 @@ public static class GameDependency {
   /// for an entry of the side server, and on the client game without a variant for one of the
   /// side client.
   public static bool IsModpackWithGame(PackageEntry entry) =>
-      entry.Modpack && entry.Dependencies.Any(d => entry.Side == McmodSide.Server
-          ? BedrockServer.IsServer(d.Source)
-          : IsClientGame(d.Source) && d.Source.Variant == "");
+      entry.Modpack && entry.Dependencies.Any(d => VirtualGame.Is(d.Source));
 }

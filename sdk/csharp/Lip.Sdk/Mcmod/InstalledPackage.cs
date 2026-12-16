@@ -30,7 +30,11 @@ public record InstalledPackage(string Identity, string Version, bool Explicit) {
   public Ref? Origin { get; private init; }
 
   /// Whether the package is the game (prot/lip-setup.1.scd, "Terms").
-  public bool IsGame => BedrockServer.IsRepository(Location);
+  public bool IsGame => VirtualGame.Is(Location);
+
+  /// The build hint that the game was installed with ("", "windows" or "linux"); "" for
+  /// any other package (prot/lip-package.7.scd, "Dependency kinds").
+  public string BuildHint => IsGame && Origin is { } source ? VirtualGame.BuildHint(source) : "";
 
   /// Whether the package is the loader.
   public bool IsLoader => GameSetup.IsLoaderRepository(Location);

@@ -380,7 +380,7 @@ public class McmodServiceAtomicityTests {
     // Assert
     Assert.Equal(before, _ws.Snapshot());
     Assert.Equal(
-        [Id("Base"), BedrockServer.Repository],
+        [Id("Base"), VirtualGame.Id],
         (await _ws.Lock()).Packages.Select(p => p.Identity).Order(StringComparer.Ordinal));
     _ws.Ui.Verify(u => u.PrintWarning(It.Is<string>(
         s => s.Contains("was interrupted") && s.Contains("undid its 7 changes"))));

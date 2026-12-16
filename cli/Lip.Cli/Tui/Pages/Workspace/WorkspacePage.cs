@@ -344,7 +344,7 @@ public sealed class WorkspacePage : Page {
 
   /// The build of the game: Linux for the variant "linux", Windows otherwise.
   private static string Build(InstalledPackage game) =>
-      game.Variant == BedrockServer.LinuxVariant ? "Linux" : "Windows";
+      game.BuildHint == VirtualGame.LinuxBuild ? "Linux" : "Windows";
 
   /// The name of the loader: the last part of its repository.
   private static string LoaderName(InstalledPackage loader) =>

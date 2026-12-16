@@ -174,7 +174,7 @@ public class CurseForgeTests {
     Assert.Equal("20.0.0", package.Version);
     Assert.Equal(">=1.21.0 <1.21.10 || >=1.20.80 <1.20.90",
         package.Manifest.GetProperty("variants").GetProperty("")[0].GetProperty("deps")
-            .GetProperty(BedrockServer.Repository).GetString());
+            .GetProperty(VirtualGame.LegacyId).GetString());
   }
 
   [Fact]
@@ -192,7 +192,7 @@ public class CurseForgeTests {
     LockFile lockFile = await ws.Lock();
     Assert.DoesNotContain(lockFile.Packages, p => p.Id == "curseforge.com/100");
     Assert.Equal(WorkspaceHarness.GameVersion,
-        Assert.Single(lockFile.Packages, p => p.Id == BedrockServer.Repository).Version);
+        Assert.Single(lockFile.Packages, p => VirtualGame.Is(p.Id)).Version);
   }
 
   [Fact]
