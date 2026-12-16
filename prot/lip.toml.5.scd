@@ -68,7 +68,7 @@ An entry:
 :  A string: a platform.
 |  *deps*
 :  optional
-:  A table of strings. Each key is *<id>* or *<id>#<variant>*, the variant other than *""*, and each value is a range; or the key is a virtual dependency. *<id>* is a package id, or a name without */*, which stands for *github.com/LiteLDev/* followed by it, as in a package argument (*lip*(1), "Package arguments"): *bds*, *minecraft* and *LeviLamina* are *github.com/LiteLDev/bds*, *github.com/LiteLDev/minecraft* and *github.com/LiteLDev/LeviLamina*.
+:  A table of strings: each key a dependency of one of the kinds of *lip-package*(7), "Dependency kinds", fake, short, virtual or normal, with its value. A normal key is *<id>* or *<id>#<variant>*, *<id>* a package id and the variant other than *""*, and its value is a range. A short key is a name without */*, which stands for *github.com/LiteLDev/* followed by it, as in a package argument (*lip*(1), "Package arguments"): *minecraft*, *bds* and *LeviLamina* are *github.com/LiteLDev/minecraft*, *github.com/LiteLDev/bds* and *github.com/LiteLDev/LeviLamina*.
 |  *assets*
 :  optional
 :  An array of assets. At most one has the *type* *"mcmod"*, unless the entry is that of a modpack, which may have any number of them; any number have the *type* *"mcpack"*, *"mcaddon"* or *"mcworld"*.
@@ -82,7 +82,9 @@ An entry:
 :  optional
 :  A table with the optional keys *pre\_install*, *post\_install*, *pre\_uninstall* and *post\_uninstall*, each an array of strings.
 
-A key of *deps* that starts with *@* is a *virtual dependency*. The only virtual dependency is *@modpack*, whose value is *"\*"*: the entry is that of a modpack (*lip-package*(7), "Resolution"). Any other key that starts with *@*, and *@modpack* with any other value, is not valid.
+A key of *deps* that starts with *@* is a *fake dependency*. The only fake dependency is *@modpack*, whose value is *"\*"*: the entry is that of a modpack (*lip-package*(7), "Resolution"). Any other key that starts with *@*, and *@modpack* with any other value, is not valid.
+
+A key whose location is *github.com/LiteLDev/minecraft* or *github.com/LiteLDev/bds* is a *virtual dependency*, on the game of the workspace, not on a package (*lip-package*(7), "The game"). *github.com/LiteLDev/minecraft*, the canonical name, takes no variant; *github.com/LiteLDev/bds*, a legacy alias read as it, takes only the variants *windows* and *linux*, its build hint. A program that writes a package file writes the game dependency as *github.com/LiteLDev/minecraft*, or as *github.com/LiteLDev/bds#linux* for the Linux server.
 
 No two entries of the same variant have the same *side* and the same *platform*.
 

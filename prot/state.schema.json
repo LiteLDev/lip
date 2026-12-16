@@ -15,6 +15,20 @@
       "minLength": 1,
       "not": { "enum": ["server", "client"] }
     },
+    "game": {
+      "description": "The game of the workspace (lip-package(7), \"The game\").",
+      "type": "object",
+      "properties": {
+        "build": {
+          "type": "string",
+          "pattern": "^[vV]?[0-9]+\\.[0-9]+\\.[0-9]+(\\.[0-9]+)?$"
+        },
+        "build_hint": {
+          "enum": ["", "windows", "linux"]
+        }
+      },
+      "required": ["build"]
+    },
     "packages": {
       "type": "array",
       "items": {
@@ -75,6 +89,18 @@
     }
   },
   "required": ["format", "side", "platform", "packages"],
+  "if": { "properties": { "side": { "const": "server" } } },
+  "then": {
+    "properties": {
+      "game": {
+        "properties": { "build_hint": { "enum": ["windows", "linux"] } },
+        "required": ["build_hint"]
+      }
+    }
+  },
+  "else": {
+    "properties": { "game": { "properties": { "build_hint": { "const": "" } } } }
+  },
   "not": {
     "description": "The keys of lip before v0.40.",
     "required": ["runtime"]

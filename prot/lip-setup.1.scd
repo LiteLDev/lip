@@ -12,37 +12,40 @@ lip setup [--game <VERSION>] [--build <BUILD>] [--loader <LOADER> | --no-loader]
 
 # DESCRIPTION
 
-*lip setup* makes the server of the workspace the game *<VERSION>*, or the one that "The game version" chooses, of the build *<BUILD>*, with the loader *<LOADER>* or without a loader, and keeps the other packages of the workspace that work with them.
+*lip setup* makes the server of the workspace, its game, the game *<VERSION>*, or the one that "The game version" chooses, of the build *<BUILD>*, with the loader *<LOADER>* or without a loader, and keeps the other packages of the workspace that work with them.
 
 ## Terms
 
-- *server source*: *github.com/LiteLDev/bds*, the source of the packages of the server (*lip-package*(7), "The server").
+- *game sources*: *github.com/LiteLDev/minecraft* and its legacy alias *github.com/LiteLDev/bds*, which name the game of the workspace and no package (*lip-package*(7), "Dependency kinds", "The game").
 - *loader source*: *github.com/LiteLDev/LeviLamina*.
-- *game*: The installed package (*lip-workspace*(7)) of the server source, whatever its variant, explicitly installed or not. A workspace has at most one (*lip-workspace*(7), "Valid states", rule 3); a workspace without one *has no game*. The *game version* is its version.
-- *build*: Of the game, *linux* when its variant is *"linux"*, and *windows* otherwise. Of a setup, the build it is given.
+- *game*: The game of the workspace (*lip-package*(7), "The game"): the server that *lip*, its game provider, installed (*lip-package*(7), "The server"). A workspace without one *has no game*. The *game version* is the release of its build; a game *is of* the version G when its release or its patch is G (*lip-package*(7), "Game versions").
+- *build*: Of the game, its build hint, *windows* or *linux*. Of a setup, the build it is given.
 - *loader*: The installed package whose package id is the loader source, explicitly installed or not; a workspace without one *has no loader*.
-- *fits*: A package of the loader source fits a game version G when its selected entry (*lip-package*(7), "Resolution") has a dependency whose key is the server source, compared ASCII case-insensitively, and whose range G satisfies.
+- *fits*: A package of the loader source fits a game version G when its selected entry (*lip-package*(7), "Resolution") has a game dependency whose range G satisfies.
+- *game versions of B*: The game versions of the build hint B of the builds list, from the highest to the lowest (*lip-package*(7), "The server").
 
 ## Setting up
 
 A *setup* is a workspace operation (*lip*(1), "Workspace operations") for a game version G, a build B, and a loader, which is either no loader or a version V of the loader source. Its requests are:
 
-- the *game request*: the source *github.com/LiteLDev/bds@G* when B is *windows*, and *github.com/LiteLDev/bds#linux@G* when B is *linux*, with a range that matches every version;
+- the *game request*: the source *github.com/LiteLDev/minecraft@G* when B is *windows*, and *github.com/LiteLDev/bds#linux@G* when B is *linux*, with a range that matches every version (*lip-workspace*(7), "The game");
 - the *loader request*, when the setup has a loader: the source *github.com/LiteLDev/LeviLamina@V*, with a range that matches every version;
-- the request that made each *kept package*: each explicitly installed package other than the game and the loader, by the source it records;
+- the request that made each *kept package*: each explicitly installed package other than the loader, by the source it records;
 - the requests of the package arguments of *lip install* (*lip-install*(1)), when it carries out the setup.
 
-The setup fails before anything changes when B is *linux* and the setup has a loader, when Resolve(game request) has no candidate, and when the setup has a loader and the first candidate of Resolve(loader request) does not exist or does not fit G.
+A setup may change the game (*lip-workspace*(7), "The game"). When the workspace has a game of G and of the build B, the setup keeps it. Otherwise its new game is the build of G of B (*lip-package*(7), "The server"), which *lip* installs, replacing the game that the workspace has, before the setup changes anything else.
 
-The setup installs a set of packages that satisfies *lip-workspace*(7), "Valid states" for its requests, holds no package of the loader source when the setup has no loader, and in which the packages that satisfy the game request, the loader request and the requests of the package arguments are explicitly installed:
+The setup fails before anything changes when B is *linux* and the setup has a loader, when G is not a game version of B, and when the setup has a loader and the first candidate of Resolve(loader request) does not exist or does not fit G.
+
+The setup installs a set of packages that satisfies *lip-workspace*(7), "Valid states" for its requests, holds no package of the loader source when the setup has no loader, and in which the packages that satisfy the loader request and the requests of the package arguments are explicitly installed:
 
 - An installed package keeps its version when that satisfies these; otherwise it may change version.
-- The game and the loader that the workspace had are not explicitly installed any more, unless they satisfy the game request or the loader request. Each package that no explicitly installed package needs is uninstalled.
-- The package that satisfies the game request and the one that satisfies the loader request record the source of that request (*state.json*(5)).
+- The loader that the workspace had is not explicitly installed any more, unless it satisfies the loader request. Each package that no explicitly installed package needs is uninstalled.
+- The package that satisfies the loader request records the source of that request (*state.json*(5)).
 
 A kept package P is *left out* when no set satisfies these for the game request, the loader request and the request of P alone: P is then not requested, and stops being explicitly installed. When a set satisfies the requests without the left out packages, lip names the left out packages, and asks the user on the terminal whether to uninstall them; when the user does not answer yes, the command fails before anything changes. When standard input or standard error is not a terminal, the command fails instead, naming them. When no set satisfies the requests, the command fails.
 
-When the workspace already has the game and the loader of the setup, of the same identities and versions, the setup installs and uninstalls no package for them.
+When the workspace already has the loader of the setup, of the same identity and version, the setup installs and uninstalls no package for it.
 
 ## The loader
 
@@ -54,23 +57,23 @@ Without *--loader*, the setup has no loader, whatever the build: a workspace get
 
 With *--game*, the game version G is its value. Without it:
 
-- without a loader, G is the version of the first candidate of Resolve(game request without its ref, any version, environment) (*lip-package*(7), "Resolution"): the newest version of the game that is not a prerelease and has a build for B;
-- with the loader *levilamina@V*, G is the version of the first candidate of Resolve(game request without its ref, R, environment), R the range of the dependency on the server source of the first candidate of Resolve(*github.com/LiteLDev/LeviLamina@V*, any version, environment);
-- with the loader *levilamina*, G and the loader version V are those of the first pair (V, G) found by searching the versions V of LeviLamina of its file in the catalogue (*lip-catalog*(7), "Files"), those that are not prereleases first, each in the order of the file, and, for each V, the candidates G of Resolve(game request without its ref, any version, environment), in their order, that V is for (*lip-catalog*(7), "Compatibility of the server"); so the setup is the newest game that the newest loader is for, as *lip install github.com/LiteLDev/LeviLamina* sets up (*lip-install*(1), "Setting up").
+- without a loader, G is the first of the game versions of B that is not a prerelease: the newest version of the game that has a build for B;
+- with the loader *levilamina@V*, G is the first of the game versions of B that satisfies R, R the range of the game dependency of the first candidate of Resolve(*github.com/LiteLDev/LeviLamina@V*, any version, environment);
+- with the loader *levilamina*, G and the loader version V are those of the first pair (V, G) found by searching the versions V of LeviLamina of its file in the catalogue (*lip-catalog*(7), "Files"), those that are not prereleases first, each in the order of the file, and, for each V, the game versions G of B, in their order, that V is for (*lip-catalog*(7), "Compatibility of the server"); so the setup is the newest game that the newest loader is for, as *lip install github.com/LiteLDev/LeviLamina* sets up (*lip-install*(1), "Setting up").
 
-When that candidate of the loader source does not exist or has no dependency on the server source, when Resolve gives no candidate for G, or, with the loader *levilamina*, when no pair is found or the file of LeviLamina cannot be read, the command fails before anything changes. When B is *linux* and the setup has a loader, the command fails before anything changes, before G is chosen.
+When that candidate of the loader source does not exist or has no game dependency, when no game version of B is found, or, with the loader *levilamina*, when no pair is found or the file of LeviLamina cannot be read, the command fails before anything changes. When B is *linux* and the setup has a loader, the command fails before anything changes, before G is chosen.
 
 ## The license
 
 The *license* of the game is the Minecraft End User License Agreement, *https://www.minecraft.net/eula*, and the Microsoft Privacy Policy, *https://go.microsoft.com/fwlink/?LinkId=521839*.
 
-When the setup installs a package of the server source, *lip* writes these two URLs in a message, and asks the user on the terminal whether they accept the license; when the user does not answer yes, the command fails before anything changes. With *--accept-eula*, *lip* does not ask. Without it, when standard input or standard error is not a terminal, the command fails before anything changes. The answer is not recorded; every setup that installs a package of the server source asks again, except a setup that *lip update* carries out (*lip-update*(1), "Updating a pack").
+When the setup installs a game, *lip* writes these two URLs in a message, and asks the user on the terminal whether they accept the license; when the user does not answer yes, the command fails before anything changes. With *--accept-eula*, *lip* does not ask. Without it, when standard input or standard error is not a terminal, the command fails before anything changes. The answer is not recorded; every setup that installs a game asks again, except a setup that *lip update* carries out (*lip-update*(1), "Updating a pack").
 
 ## Order
 
-*lip* asks the questions of "Setting up" and "The license", in this order, after it decides what the setup does (*lip-workspace*(7), "Carrying out an operation", step 3), and before it obtains the asset of the package of the server source that the setup installs.
+*lip* asks the questions of "Setting up" and "The license", in this order, after it decides what the setup does (*lip-workspace*(7), "Carrying out an operation", step 3), and before it installs the game (step 5), whose archive it obtains only then.
 
-When the build is *windows*, the setup prepares the system (*lip-workspace*(7), "System dependencies") at step 5 of lip-workspace(7), "Carrying out an operation", even when it runs no hook command.
+When the build is *windows*, the setup prepares the system (*lip-workspace*(7), "System dependencies") at step 4 of lip-workspace(7), "Carrying out an operation", even when it runs no hook command.
 
 # OPTIONS
 
@@ -86,4 +89,4 @@ When the build is *windows*, the setup prepares the system (*lip-workspace*(7), 
 
 # SEE ALSO
 
-*lip*(1), *lip-install*(1), *lip-run*(1), *lip-uninstall*(1), *lip-catalog*(7), *lip-package*(7), *lip-workspace*(7)
+*lip*(1), *lip-install*(1), *lip-run*(1), *lip-uninstall*(1), *lip-sdk*(3), *lip-catalog*(7), *lip-package*(7), *lip-workspace*(7)

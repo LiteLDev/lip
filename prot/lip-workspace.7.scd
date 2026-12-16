@@ -19,6 +19,7 @@ lip-workspace - workspaces and operations on them
 - *failure*: A condition that aborts the operation in progress.
 - *change*: Creating, replacing or deleting a file or a directory in the workspace, other than below *.lip*.
 - *Windows platform*: A platform that starts with *win*.
+- *host*: The program that carries out the operation, with an SDK (*lip-package*(7), "Terms"): *lip*, or a launcher.
 - *hook command*: A string of *hooks*, run as a program ("Running programs") by the shell of the platform of the environment: for a Windows platform, *cmd* with the arguments */s* and */c* followed by the string, which on Windows is written on the command line in double quotes, so that *cmd* runs it as it is, and under Wine is passed as "Running programs" defines; for any other platform, *sh* with the arguments *-c* and the string. A non-zero exit code is a failure. Running a member of *hooks* runs its hook commands in order.
 
 ## Environment and layout
@@ -37,7 +38,7 @@ When the platform of the environment is a Windows platform and *lip* does not ru
 
 ## Workspaces of the client
 
-*lip* manages only workspaces whose side is *"server"* (*lip*(1), "Environment"). LeviLauncher and LeviLauncher for Android, the *launchers*, manage workspaces whose side is *"client"*: their *instances*, each a directory in which a launcher sets up and runs the client of the game (*lip-package*(7), "The client game"). This page applies to them, with the differences that this section names.
+*lip* manages only workspaces whose side is *"server"* (*lip*(1), "Environment"). LeviLauncher and LeviLauncher for Android, the *launchers*, manage workspaces whose side is *"client"*: their *instances*, each a directory in which a launcher sets up and runs the client of the game, as the game provider of the instance (*lip-package*(7), "The client game"). This page applies to them, with the differences that this section names.
 
 The environment of an operation of a launcher has the side *"client"*, and the platform that the state file records, or, without a state file, the platform that the launcher gives the instance, which is not defined here. When the state file records another side, the operation fails before it changes anything. So, wherever a launcher reads a side that is not given, such as that of a link without *side* (*lip-uri*(7), "Reading a link"), it is *"client"*, as it is *"server"* for *lip*. Where a launcher writes the files of the assets of the types *"mcpack"*, *"mcaddon"* and *"mcworld"*, and which worlds it activates packs in ("Bedrock content"), is not defined here.
 
@@ -54,7 +55,7 @@ A package read from a *tooth.json* keeps its build for the client in its variant
 
 ## Running programs
 
-A *program* is a command line that *lip* runs in a workspace: a hook command, or the server (*lip-run*(1)).
+A *program* is a command line that the host runs in a workspace: a hook command, or the server (*lip-run*(1)). An SDK runs no program itself: it has the command runner of its host run each hook command (*lip-sdk*(3), "Host interfaces"). The rest of this section, and "System dependencies", bind *lip* as a host; how a launcher runs a hook command is not defined here.
 
 A program runs with the workspace as working directory and with the environment variables of *lip*. A program that cannot be started is a failure.
 
@@ -75,7 +76,7 @@ In every other case *lip* runs the program itself, finding *sh* through *PATH*. 
 
 ## System dependencies
 
-The *system dependencies* are what the programs of a Windows platform need of the system that runs them, besides the workspace. The version of *lip* names, for each of them, the files it downloads to install it: for each file, an HTTPS URL and the SHA-256 of its content. Which files these are is not defined here.
+The *system dependencies* are what the programs of a Windows platform need of the system that runs them, besides the workspace. They are requirements of *lip*, which prepares them as the host of its workspaces, its command runner and its game provider (*lip-package*(7), "The server"); the SDKs have none of them. The version of *lip* names, for each of them, the files it downloads to install it: for each file, an HTTPS URL and the SHA-256 of its content. Which files these are is not defined here.
 
 - *Wine of lip*: When *lip* does not run on Windows, a build of Wine <https://www.winehq.org/> for the system *lip* runs on, installed in the data directory (*lip-userspace*(7), "Data directory") and shared by every workspace. It is installed when that build has been extracted there completely; a build that is partly extracted is never run. Linux on x64 and macOS have one; macOS on arm64 runs it through Rosetta 2 <https://support.apple.com/102527>, which is installed when the file */Library/Apple/usr/libexec/oah/libRosettaRuntime* exists. Any other system has none.
 - *Visual C++ runtime*: When *lip* runs on Windows, the Microsoft Visual C++ 2015–2022 Redistributable for x64. It is *installed for the system* when the value *Installed* of the registry key *HKEY\_LOCAL\_MACHINE\\SOFTWARE\\Microsoft\\VisualStudio\\14.0\\VC\\Runtimes\\x64* of the registry of Windows, in its 64-bit or its 32-bit view (Registry views <https://learn.microsoft.com/windows/win32/winprog64/registry-redirector>), is the *REG\_DWORD* 1. It is *installed for the user* when its files, the DLLs of the runtime for x64 that Microsoft lets an application carry with it, have been extracted completely into the *runtime directory*, a directory of the data directory; files that are partly extracted are never used. It is installed when it is installed for the system or for the user. When *lip* does not run on Windows, the Wine of *lip* has a Visual C++ runtime of its own, and *lip* installs none.
@@ -102,9 +103,26 @@ The set S of packages installed in a workspace, given the requests that made its
 
 . For every request (s, range), S contains a candidate of Resolve(s, range, environment), or a package that stands in for one.
 . For every dependency (k, R) of every package in S, S contains a candidate of Resolve(k, R, environment), or a package that stands in for one.
-. No two packages in S have the same identity, no two mods in S have a mod name in common, compared ASCII case-insensitively, and no two packages in S are packages of *lip-package*(7), "The server".
+. No two packages in S have the same identity, and no two mods in S have a mod name in common, compared ASCII case-insensitively.
+. The game of the workspace, once the operation is carried out, satisfies every game dependency of every package in S and every game request ("The game").
 
 An operation that cannot end in such an S is a failure. When several such S exist, packages earlier in the sequences of candidates should be preferred.
+
+## The game
+
+The game of a workspace is that of *lip-package*(7), "The game": the host provides it, and it is not a package. A request whose source is a remote repository whose location is *github.com/LiteLDev/minecraft* or *github.com/LiteLDev/bds* (*lip-package*(7), "Dependency kinds") is a *game request*: it requests the game, not a package. Its build hint is the variant of the source; a game request whose variant a game dependency may not have (*lip-package*(7), "Dependency kinds") fails the operation before anything changes. Its range is the version of its ref (*@<version>*), a range that the game versions of that version alone satisfy, or the range of the request without a ref.
+
+An operation *keeps the game* when the game of the workspace satisfies every game dependency of the packages it would install or keep, and every game request; it then leaves the game alone. Otherwise, when the operation may change the game, it changes it to the *new game*. The *candidate builds* are the builds of the side of the environment (*lip-sdk*(3), "Game versions") and, for the side *"server"*, of the build hint *"windows"* or *"linux"* that these dependencies and requests select (*lip-package*(7), "The game"), which must all select the same one. Their game versions are taken from the highest SemVer <https://semver.org/spec/v2.0.0.html> precedence to the lowest, each with the first of the candidate builds whose release or patch it is, those of builds that are not previews first: the new game is the build of the first of them whose build satisfies them all. No build of the server is a preview. *lip-setup*(1), "The game version" chooses so too. An operation of *lip* may change the game only as a setup (*lip-setup*(1), "Setting up"); which operations of a launcher may is not defined here. When the operation may not change the game, or no build satisfies them all, it fails before anything changes.
+
+An operation *uninstalls the game* when a request of it to uninstall names the game (*lip-uninstall*(1)); it fails before anything changes when a package that stays installed has a game dependency.
+
+The game is not part of the transaction of the operation ("Atomicity"):
+
+- The operation installs the new game, with the game provider of the host, after it decides what it does and before it starts to change the workspace ("Carrying out an operation", step 5), and then writes the state file with the new game and its packages as before. When that fails, the operation fails, and no package changes.
+- It uninstalls the game, with the game provider, after the operation completes ("Carrying out an operation", step 12), and then writes the state file without the game.
+- When the operation fails after the new game was installed, the new game stays, and the state file records it, with the packages as before the operation. An operation that the packages then need, such as the same setup again, keeps that game and changes only the packages.
+
+A dry run installs and uninstalls no game: it names the game that it would install or uninstall.
 
 ## Installing and uninstalling
 
@@ -128,6 +146,7 @@ A package *owns* every file it writes to the workspace by the steps below. The k
 When a file is written to the workspace:
 
 - When it is *.lip* or below it, it is a failure.
+- When it is a file of the server (*lip-package*(7), "The server"), it is no longer one, and is written as a file that no package owns.
 - When it is owned by another installed package O:
 	- When P depends on O (directly or through other installed packages) and O does not depend on P, P *overrides* that file of O: before writing P's file, *lip* saves a copy of the existing file (and its executable bit off Windows) under *.lip/overrides/*, records the override in the state file (*state.json*(5)), writes P's file even if the path matches a glob of *preserve* of P, and P becomes the active owner of the file.
 	- Otherwise it is a failure.
@@ -233,7 +252,7 @@ Within an operation, the candidates of Resolve(s, R, environment), s being a rem
 . Each directory *behavior\_packs/<d>/* and *resource\_packs/<d>/* that has a *manifest.json* that is a pack ("Bedrock content"), and below which no installed package owns a file: the content package of the pack read from that directory, which owns every file below it and below each other such directory of the same pack id, those of *behavior\_packs* first.
 . Each directory *worlds/<d>/* that has a file *level.dat*: the content package of the world read from that directory, which owns no file.
 
-Content of which no content package can be read, and content whose content package has the identity of an installed package or of a package adopted before it, is left alone: it is not adopted. Each package adopted is recorded in the state file as explicitly installed, with the package file of its archive and with the source of *.lip/local/<h>* ("Content packages"), to which its archive is written.
+A directory that holds a file of the server (*lip-package*(7), "The server"), such as a pack that the server ships, is not adopted either. Content of which no content package can be read, and content whose content package has the identity of an installed package or of a package adopted before it, is left alone: it is not adopted. Each package adopted is recorded in the state file as explicitly installed, with the package file of its archive and with the source of *.lip/local/<h>* ("Content packages"), to which its archive is written.
 
 Adopting changes no file of the workspace, and writes nothing but *.lip/local* and the state file. Content adopted is owned by a package, or, for a world, has the identity of an installed package, so adopting again adopts nothing more. A dry run adopts nothing.
 
@@ -246,6 +265,7 @@ An operation succeeds or fails as a whole.
 . *Hook commands are not undone.* Hook commands that already ran are neither run again nor reversed. They should be safe to run again, and should not assume that the files of the operation stay in place.
 . The paths that uninstallation steps 2 and 3 delete are those that match when the step is carried out, including paths that hook commands of the operation created.
 . *Interruption.* When an operation is interrupted while changing the workspace, the next operation on the workspace first recovers it (*journal*(5), "Recovery").
+. *The game is not undone.* A game that the operation installed stays when it fails ("The game").
 
 ## The .lip directory
 
@@ -304,18 +324,20 @@ An operation does, in order:
 
 . Take the workspace lock. When another process holds it, it is a failure.
 . When *.lip/journal* exists, recover (*journal*(5), "Recovery").
-. Read the state file, adopt content ("Adoption"), and decide what the operation does ("Valid states", "Installing and uninstalling", "Operations"), and which hook commands it runs ("Confirming hook commands"). A failure here is an early failure ("Atomicity", rule 1).
-. When the operation makes no change and runs no hook command, write the new state file to *.lip/state.json.tmp*, rename it to *.lip/state.json*, and go to step 11.
-. When the operation runs a hook command and the platform of its environment is a Windows platform, prepare the system ("System dependencies"). A failure here is an early failure ("Atomicity", rule 1).
+. Read the state file, adopt content ("Adoption"), and decide what the operation does ("Valid states", "The game", "Installing and uninstalling", "Operations"), and which hook commands it runs ("Confirming hook commands"). A failure here is an early failure ("Atomicity", rule 1).
+. When the operation runs a hook command and the host is *lip* and the platform of its environment is a Windows platform, prepare the system ("System dependencies"). A failure here is an early failure ("Atomicity", rule 1).
+. When the operation changes the game, install the new game with the game provider of the host, and write the state file with it, through *.lip/state.json.tmp* ("The game"). A failure here fails the operation, and no package changes.
+. When the operation makes no change and runs no hook command, write the new state file to *.lip/state.json.tmp*, rename it to *.lip/state.json*, and go to step 12.
 . Create *.lip/journal* with a *"Begin"* record. A journal that already exists is never overwritten.
 . Make the changes and run the hook commands ("Environment and layout", "Installing and uninstalling"), then activate packs ("Bedrock content"), each change after its record. When a step fails or the operation is cancelled, undo the operation (*journal*(5), "Recovery") and fail.
 . Write the new state file to *.lip/state.json.tmp*.
 . Append a *"Commit"* record to the journal, and flush it to the operating system.
 . Rename *.lip/state.json.tmp* to *.lip/state.json*, then complete the operation (*journal*(5), "Recovery").
+. When the operation uninstalls the game, uninstall it with the game provider of the host, and write the state file without it ("The game").
 . Release the workspace lock.
 
-When step 10 fails to rename the file, the implementation replaces the journal by one without the *"Commit"* record before it undoes the operation.
+When step 11 fails to rename the file, the implementation replaces the journal by one without the *"Commit"* record before it undoes the operation.
 
 # SEE ALSO
 
-*lip*(1), *lip-install*(1), *lip-uninstall*(1), *lip-update*(1), *lip-run*(1), *state.json*(5), *journal*(5), *lip-modorder*(5), *lip-package*(7), *lip-userspace*(7), *lip-catalog*(7)
+*lip*(1), *lip-setup*(1), *lip-install*(1), *lip-uninstall*(1), *lip-update*(1), *lip-run*(1), *lip-sdk*(3), *state.json*(5), *journal*(5), *lip-modorder*(5), *lip-package*(7), *lip-userspace*(7), *lip-catalog*(7)
