@@ -476,7 +476,7 @@ public sealed class ServerPageTests {
   }
 
   /// A system preparer that waits until it is released, or fails.
-  private sealed class HeldPreparer : Lip.Sdk.Host.ISystemPreparer {
+  private sealed class HeldPreparer : Lip.Cli.Host.ISystemPreparer {
     public TaskCompletionSource Release { get; } =
         new(TaskCreationOptions.RunContinuationsAsynchronously);
 

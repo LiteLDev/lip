@@ -15,9 +15,7 @@ namespace Lip.Sdk.Mcmod;
 /// license of the game (prot/lip-setup.1.scd, "The license"), so a setup does not ask for it.
 /// Confirmed: the user confirmed the plan of the operation, as its dry run showed it (the
 /// interface, prot/lip-tui.1.scd), so a setup does not ask whether to uninstall the packages it
-/// leaves out. AcceptRosettaLicense: the user accepts the license of Rosetta 2, so that preparing
-/// the system installs it without asking (prot/lip-workspace.7.scd, "System dependencies").
-/// NoHooks: the operation runs no hook command, by --no-hooks or run_hooks = false; AssumeYes:
+/// leaves out. NoHooks: the operation runs no hook command, by --no-hooks or run_hooks = false; AssumeYes:
 /// -y, so that lip runs the hook commands that need a confirmation without asking
 /// (prot/lip-workspace.7.scd, "Confirming hook commands").
 public record OperationOptions(
@@ -25,7 +23,6 @@ public record OperationOptions(
     CancellationToken CancellationToken = default,
     bool AcceptEula = false,
     bool Confirmed = false,
-    bool AcceptRosettaLicense = false,
     bool NoHooks = false,
     bool AssumeYes = false);
 
@@ -99,7 +96,6 @@ public partial class McmodService(
     IArchiveReader archiveReader,
     McmodInstaller installer,
     Func<string>? workspaceRoot = null,
-    ISystemPreparer? systemPreparer = null,
     Func<Task<string>>? downloadServerBuilds = null,
     ResolverCache? resolverCache = null,
     Func<string, Task<string>>? readCurseForge = null,
@@ -117,7 +113,6 @@ public partial class McmodService(
       workspaceRoot ?? fileSystem.Directory.GetCurrentDirectory;
   private readonly WorkspaceLayout _layout = new(fileSystem, userInteraction);
   private readonly LocalContentStore _localContent = new(fileSystem);
-  private readonly ISystemPreparer? _systemPreparer = systemPreparer;
   private readonly Func<Task<string>>? _downloadServerBuilds = downloadServerBuilds;
   private readonly ResolverCache? _resolverCache = resolverCache;
   private readonly Func<string, Task<string>>? _readCurseForge = readCurseForge;
@@ -543,32 +538,6 @@ public partial class McmodService(
     }
 
     return new RunWorkspace(root, lockFile, DetermineEnvironment(lockFile));
-  }
-
-  /// Prepares the system to run the programs of the workspace (prot/lip-workspace.7.scd, "System
-  /// dependencies"), for the platform of the environment of prot/lip.1.scd, "Environment",
-  /// ahead of the operation or lip run that would. Takes no workspace lock.
-  public async Task PrepareSystem(
-      bool acceptRosettaLicense, CancellationToken cancellationToken) {
-    if (_systemPreparer is null) {
-      return;
-    }
-
-    string root = _fs.Path.GetFullPath(_workspaceRoot());
-    LipEnvironment environment = DetermineEnvironment(await _lockStore.Load(root));
-    await _systemPreparer.Prepare(
-        environment.Platform, root, acceptRosettaLicense, cancellationToken);
-  }
-
-  /// Prepares the system to run the programs of a workspace as ReadForRun read it, for the
-  /// platform of its environment (prot/lip-run.1.scd), without reading its state file again.
-  public async Task PrepareSystem(
-      RunWorkspace workspace, bool acceptRosettaLicense, CancellationToken cancellationToken) {
-    if (_systemPreparer is not null) {
-      await _systemPreparer.Prepare(
-          workspace.Environment.Platform, workspace.Root, acceptRosettaLicense,
-          cancellationToken);
-    }
   }
 
   /// The versions of a package id, as Resolve reads them (prot/lip-package.7.scd,
@@ -1390,14 +1359,10 @@ public partial class McmodService(
   /// that every check and every fetch happens before anything changes; then applies the plans
   /// in one transaction and writes the state file last. A failure while applying (or
   /// cancellation) undoes every change and leaves the state file as it was
-  /// (prot/lip-workspace.7.scd, "Atomicity"). In a dry run, reports the plans instead.
-  /// With prepareSystem, the system is prepared even when no hook command runs
-  /// (prot/lip-setup.1.scd, "Order"). Returns what it changed, or, in a dry run, would change.
+  /// (prot/lip-workspace.7.scd, "Atomicity"). In a dry run, reports the plans instead. Returns
+  /// what it changed, or, in a dry run, would change.
   private async Task<OperationResult> Execute(
-      Workspace workspace,
-      OperationOptions options,
-      ChangeSet changeSet,
-      bool prepareSystem = false) {
+      Workspace workspace, OperationOptions options, ChangeSet changeSet) {
     // The changes are planned against the layout an operation that changes the workspace makes
     // first; it is checked and made only when the operation may change the workspace
     // (prot/lip-workspace.7.scd, "Environment and layout"). Paths are compared as the
@@ -1534,14 +1499,6 @@ public partial class McmodService(
         throw WorkspaceErrors.Wrap(ex, "Cannot keep the archive of a content package in"
             + $" '{_localContent.Directory(workspace.Root)}'.");
       }
-    }
-
-    // The system is prepared before anything changes, so that a failure is an early one
-    // (prot/lip-workspace.7.scd, "Carrying out an operation", step 5).
-    if ((hooksRun || prepareSystem) && _systemPreparer is not null) {
-      await _systemPreparer.Prepare(
-          workspace.Environment.Platform, workspace.Root, options.AcceptRosettaLicense,
-          options.CancellationToken);
     }
 
     using WorkspaceTransaction transaction = new(

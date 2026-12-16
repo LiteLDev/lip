@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using Lip.Cli.Host;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod;
 using Lip.Sdk.PublicApi;
@@ -109,9 +110,18 @@ public class SetupCommand(LipClient lipClient, IUserInteraction userInteraction)
 
   public override async Task<int> ExecuteAsync(
       CommandContext context, Settings settings, CancellationToken cancellationToken) {
+    SetupRequest request = settings.Request();
+    LipClients.UseOptions(
+        _lipClient, settings.AcceptRosettaLicense, settings.Yes, GameConsent.License,
+        settings.AcceptEula);
+    // A setup of the Windows server prepares the system even when it runs no hook command
+    // (prot/lip-setup.1.scd); lip does so before the SDK sets up the workspace.
+    if (!settings.DryRun && request.Build == GameBuild.Windows) {
+      await LipClients.PrepareSystem(_lipClient, cancellationToken);
+    }
+
     await _lipClient.Setup(
-        settings.Request(), settings.DryRun, cancellationToken, settings.AcceptEula,
-        acceptRosettaLicense: settings.AcceptRosettaLicense,
+        request, settings.DryRun, cancellationToken, settings.AcceptEula,
         noHooks: settings.NoHooks,
         assumeYes: settings.Yes);
     if (settings.DryRun) {

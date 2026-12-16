@@ -365,7 +365,7 @@ public class McmodServiceTests {
     Assert.Equal(before, WorkspaceSnapshot());
     Assert.False(_ws.Fs.Directory.Exists(_ws.Path(".lip")));
     _ws.CommandRunner.Verify(
-        r => r.Run(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()), Times.Never);
+        r => r.Run(It.IsAny<string>(), It.IsAny<string>()), Times.Never);
   }
 
   /// prot/lip.1.scd, "Dry run": no file is created, replaced or deleted, but the entries of the
@@ -857,7 +857,7 @@ public class McmodServiceTests {
               + """, "preserve": [ "cfg.ini" ], "hooks": { "pre_install": [ "reset" ] }"""),
       ["cfg.ini"] = "default",
     });
-    _ws.CommandRunner.Setup(r => r.Run("reset", _ws.Root, It.IsAny<string>()))
+    _ws.CommandRunner.Setup(r => r.Run("reset", _ws.Root))
         .Callback(() => _ws.Fs.File.Delete(_ws.Path("cfg.ini")))
         .Returns(Task.CompletedTask);
 
@@ -884,110 +884,6 @@ public class McmodServiceTests {
   }
 
   [Fact]
-  public async Task Install_WithHooks_PreparesTheSystemBeforeTheJournal() {
-    // Arrange (prot/lip-workspace.7.scd, "Carrying out an operation" step 5).
-    _ws.AddTag(Lib, "1.0.0", new() {
-      ["lip.toml"] = WorkspaceHarness.LipToml(
-          Lib, "1.0.0",
-          WorkspaceHarness.SelfAsset("a.txt", "a.txt")
-              + """, "hooks": { "pre_install": [ "check" ] }"""),
-      ["a.txt"] = "a",
-    });
-    List<string> events = [];
-    _ws.SystemPreparer
-        .Setup(p => p.Prepare(
-            WorkspaceHarness.Platform, _ws.Root, It.IsAny<bool>(), It.IsAny<CancellationToken>()))
-        .Callback(() => events.Add(
-            "prepare" + (_ws.Fs.File.Exists(_ws.JournalPath) ? " with journal" : "")))
-        .Returns(Task.CompletedTask);
-    _ws.CommandRunner.Setup(r => r.Run("check", _ws.Root, It.IsAny<string>()))
-        .Callback(() => events.Add("check"))
-        .Returns(Task.CompletedTask);
-
-    // Act
-    await _ws.Service.Install([Lib], _options);
-
-    // Assert
-    Assert.Equal(["prepare", "check"], events);
-  }
-
-  [Theory]
-  [InlineData(false)]
-  [InlineData(true)]
-  public async Task Install_PreparesTheSystemWithAcceptRosettaLicense(bool accept) {
-    // Arrange (--accept-rosetta-license, prot/lip-workspace.7.scd, "System dependencies").
-    _ws.AddTag(Lib, "1.0.0", new() {
-      ["lip.toml"] = WorkspaceHarness.LipToml(
-          Lib, "1.0.0",
-          WorkspaceHarness.SelfAsset("a.txt", "a.txt")
-              + """, "hooks": { "pre_install": [ "check" ] }"""),
-      ["a.txt"] = "a",
-    });
-    _ws.SystemPreparer
-        .Setup(p => p.Prepare(
-            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<bool>(),
-            It.IsAny<CancellationToken>()))
-        .Returns(Task.CompletedTask);
-
-    // Act
-    await _ws.Service.Install([Lib], _options with { AcceptRosettaLicense = accept });
-
-    // Assert
-    _ws.SystemPreparer.Verify(
-        p => p.Prepare(
-            WorkspaceHarness.Platform, _ws.Root, accept, It.IsAny<CancellationToken>()),
-        Times.Once);
-  }
-
-  [Fact]
-  public async Task Install_WithoutHooks_DoesNotPrepareTheSystem() {
-    // Arrange
-    _ws.AddTag(Lib, "1.0.0", new() {
-      ["lip.toml"] = WorkspaceHarness.LipToml(
-          Lib, "1.0.0", WorkspaceHarness.SelfAsset("a.txt", "a.txt")),
-      ["a.txt"] = "a",
-    });
-
-    // Act
-    await _ws.Service.Install([Lib], _options);
-
-    // Assert
-    _ws.SystemPreparer.Verify(
-        p => p.Prepare(
-            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<bool>(),
-            It.IsAny<CancellationToken>()),
-        Times.Never);
-  }
-
-  [Fact]
-  public async Task Install_PreparingFails_IsAnEarlyFailure() {
-    // Arrange (prot/lip-workspace.7.scd, "Atomicity", rule 1).
-    _ws.AddTag(Lib, "1.0.0", new() {
-      ["lip.toml"] = WorkspaceHarness.LipToml(
-          Lib, "1.0.0",
-          WorkspaceHarness.SelfAsset("a.txt", "a.txt")
-              + """, "hooks": { "post_install": [ "check" ] }"""),
-      ["a.txt"] = "a",
-    });
-    _ws.SystemPreparer
-        .Setup(p => p.Prepare(
-            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<bool>(),
-            It.IsAny<CancellationToken>()))
-        .ThrowsAsync(new InvalidOperationException("no Wine"));
-
-    // Act
-    await Assert.ThrowsAsync<InvalidOperationException>(
-        () => _ws.Service.Install([Lib], _options));
-
-    // Assert
-    Assert.False(_ws.Fs.File.Exists(_ws.Path("a.txt")));
-    Assert.False(_ws.Fs.File.Exists(_ws.JournalPath));
-    Assert.False(_ws.Fs.File.Exists(_ws.Path(".lip/state.json")));
-    _ws.CommandRunner.Verify(
-        r => r.Run(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()), Times.Never);
-  }
-
-  [Fact]
   public async Task Install_PreInstallBeforeAnyChange_RunsWithTheJournal() {
     // Arrange: mods exists, so pre_install is the first thing the operation does; the journal
     // exists before it runs (prot/lip-workspace.7.scd, "Carrying out an operation" steps 6 and 7).
@@ -1000,7 +896,7 @@ public class McmodServiceTests {
       ["a.txt"] = "a",
     });
     bool? journalExisted = null;
-    _ws.CommandRunner.Setup(r => r.Run("check", _ws.Root, It.IsAny<string>()))
+    _ws.CommandRunner.Setup(r => r.Run("check", _ws.Root))
         .Callback(() => journalExisted = _ws.Fs.File.Exists(_ws.JournalPath))
         .Returns(Task.CompletedTask);
 
@@ -1023,7 +919,7 @@ public class McmodServiceTests {
     });
     await _ws.Service.Install([Lib], _options);
     bool? journalExisted = null;
-    _ws.CommandRunner.Setup(r => r.Run("check", _ws.Root, It.IsAny<string>()))
+    _ws.CommandRunner.Setup(r => r.Run("check", _ws.Root))
         .Callback(() => journalExisted = _ws.Fs.File.Exists(_ws.JournalPath))
         .Returns(Task.CompletedTask);
 
@@ -1057,7 +953,7 @@ public class McmodServiceTests {
           WorkspaceHarness.SelfAsset("cfg.ini", "cfg.ini")),
       ["cfg.ini"] = "second",
     });
-    _ws.CommandRunner.Setup(r => r.Run("reset", _ws.Root, It.IsAny<string>()))
+    _ws.CommandRunner.Setup(r => r.Run("reset", _ws.Root))
         .Callback(() => _ws.Fs.File.Delete(_ws.Path("cfg.ini")))
         .Returns(Task.CompletedTask);
 
@@ -1093,7 +989,7 @@ public class McmodServiceTests {
               + """, "hooks": { "post_install": [ "second-post" ] }"""),
       ["cfg.ini"] = "second",
     });
-    _ws.CommandRunner.Setup(r => r.Run("reset", _ws.Root, It.IsAny<string>()))
+    _ws.CommandRunner.Setup(r => r.Run("reset", _ws.Root))
         .Callback(() => _ws.Fs.File.Delete(_ws.Path("cfg.ini")))
         .Returns(Task.CompletedTask);
 
@@ -1104,7 +1000,7 @@ public class McmodServiceTests {
     // Assert
     Assert.Contains($"'cfg.ini', which belongs to {first}", ex.Message);
     _ws.CommandRunner.Verify(
-        r => r.Run("second-post", It.IsAny<string>(), It.IsAny<string>()), Times.Never);
+        r => r.Run("second-post", It.IsAny<string>()), Times.Never);
     Assert.False(_ws.Fs.File.Exists(_ws.LockPath));
     Assert.False(_ws.Exists("cfg.ini"));
   }
@@ -1129,7 +1025,7 @@ public class McmodServiceTests {
       ["app.dll"] = "app",
     });
     await _ws.Service.Install([App], _options);
-    _ws.CommandRunner.Setup(r => r.Run("restore", _ws.Root, It.IsAny<string>()))
+    _ws.CommandRunner.Setup(r => r.Run("restore", _ws.Root))
         .Callback(() => _ws.AddFile("server.exe", "server"))
         .Returns(Task.CompletedTask);
 
@@ -1137,7 +1033,7 @@ public class McmodServiceTests {
     await _ws.Service.Uninstall([App], _options);
 
     // Assert
-    _ws.CommandRunner.Verify(r => r.Run("restore", _ws.Root, It.IsAny<string>()), Times.Once);
+    _ws.CommandRunner.Verify(r => r.Run("restore", _ws.Root), Times.Once);
     Assert.Empty((await _ws.Lock()).Packages);
     Assert.False(_ws.Exists("server.exe"));
     Assert.False(_ws.Fs.Directory.Exists(_ws.Path("lib")));
@@ -1163,10 +1059,10 @@ public class McmodServiceTests {
       ["app.dll"] = "app",
     });
     await _ws.Service.Install([App], _options);
-    _ws.CommandRunner.Setup(r => r.Run("restore", _ws.Root, It.IsAny<string>()))
+    _ws.CommandRunner.Setup(r => r.Run("restore", _ws.Root))
         .Callback(() => _ws.AddFile("server.exe", "server"))
         .Returns(Task.CompletedTask);
-    _ws.CommandRunner.Setup(r => r.Run("fail", _ws.Root, It.IsAny<string>()))
+    _ws.CommandRunner.Setup(r => r.Run("fail", _ws.Root))
         .ThrowsAsync(new InvalidOperationException("hook failed"));
 
     // Act & Assert
@@ -1245,7 +1141,7 @@ public class McmodServiceTests {
     await _ws.Service.Update([Lib], _options);
 
     // Assert: the post_install hook ran only for the install.
-    _ws.CommandRunner.Verify(r => r.Run("lib-installed", _ws.Root, It.IsAny<string>()), Times.Once);
+    _ws.CommandRunner.Verify(r => r.Run("lib-installed", _ws.Root), Times.Once);
     Assert.Equal("1.1.0", Assert.Single((await _ws.Lock()).Packages).Version);
   }
 
@@ -1282,7 +1178,7 @@ public class McmodServiceTests {
     await _ws.Service.Update([], _options);
 
     // Assert
-    _ws.CommandRunner.Verify(r => r.Run("lib-installed", _ws.Root, It.IsAny<string>()), Times.Once);
+    _ws.CommandRunner.Verify(r => r.Run("lib-installed", _ws.Root), Times.Once);
     Assert.Equal(commit, Assert.Single((await _ws.Lock()).Packages).Commit);
   }
 
@@ -1842,7 +1738,7 @@ public class McmodServiceTests {
     // (prot/lip-workspace.7.scd, "Carrying out an operation").
     AddEmptyLib(""" "hooks": { "pre_install": [ "check" ] }""");
     bool? journalExisted = null;
-    _ws.CommandRunner.Setup(r => r.Run("check", _ws.Root, It.IsAny<string>()))
+    _ws.CommandRunner.Setup(r => r.Run("check", _ws.Root))
         .Callback(() => journalExisted = _ws.Fs.File.Exists(_ws.JournalPath))
         .Returns(Task.CompletedTask);
 
@@ -2277,7 +2173,7 @@ public class McmodServiceTests {
               + """, "hooks": { "post_install": [ "boom" ] }"""),
       ["cfg.ini"] = "app-override",
     });
-    _ws.CommandRunner.Setup(r => r.Run("boom", _ws.Root, It.IsAny<string>()))
+    _ws.CommandRunner.Setup(r => r.Run("boom", _ws.Root))
         .ThrowsAsync(new InvalidOperationException("hook failed"));
 
     await _ws.Service.Install([Lib], _options);

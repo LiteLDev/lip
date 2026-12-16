@@ -67,7 +67,7 @@ public sealed class LipClient {
   /// (prot/lip-compatibility.7.scd, "liprc.json"), only when they need it: commands that do not,
   /// such as lip pkg init, work whatever the configuration directory holds. A dry run reads
   /// liprc.json without migrating it. host gives what the host does for the commands
-  /// (Host.HostServices): running hook commands, preparing the system, installing the game. The
+  /// (Host.HostServices): running hook commands, installing the game, asking the user. The
   /// workspace root is workspace, an absolute path, when it is given (the working directory of
   /// the command, or the workspace that the interface selected, prot/lip-tui.1.scd,
   /// "Workspaces"), otherwise the current directory of the file system.
@@ -110,9 +110,8 @@ public sealed class LipClient {
   /// <summary>
   /// lip install (prot/lip-install.1.scd). acceptEula: --accept-eula, for an install carried out
   /// as a setup; confirmed: the user confirmed the plan that its dry run showed (the interface).
-  /// session: the session of the command (OperationSession), if it has one.
-  /// acceptRosettaLicense: --accept-rosetta-license. Returns what the install changed, or, as a
-  /// dry run, would change.
+  /// session: the session of the command (OperationSession), if it has one. Returns what the
+  /// install changed, or, as a dry run, would change.
   /// </summary>
   public Task<OperationResult> Install(
       IEnumerable<string> packages,
@@ -121,15 +120,13 @@ public sealed class LipClient {
       bool acceptEula = false,
       bool confirmed = false,
       OperationSession? session = null,
-      bool acceptRosettaLicense = false,
       bool noHooks = false,
       bool assumeYes = false) => throw null!;
 
   /// <summary>
   /// lip setup (prot/lip-setup.1.scd). acceptEula: --accept-eula; confirmed: the user confirmed
   /// the plan that its dry run showed (the interface). session: the session of the command, if
-  /// it has one. acceptRosettaLicense: --accept-rosetta-license. Returns what the setup changed,
-  /// or, as a dry run, would change.
+  /// it has one. Returns what the setup changed, or, as a dry run, would change.
   /// </summary>
   public Task<OperationResult> Setup(
       SetupRequest request,
@@ -138,7 +135,6 @@ public sealed class LipClient {
       bool acceptEula = false,
       bool confirmed = false,
       OperationSession? session = null,
-      bool acceptRosettaLicense = false,
       bool noHooks = false,
       bool assumeYes = false) => throw null!;
 
@@ -260,38 +256,34 @@ public sealed class LipClient {
   public Task Migrate() => throw null!;
 
   /// <summary>
-  /// What lip run reads of the workspace and asks of the system through the SDK
-  /// (WorkspaceForRun), for every server that one lip run starts.
+  /// What lip run reads of the workspace through the SDK (WorkspaceForRun), for every server that
+  /// one lip run starts.
   /// </summary>
   public Task<WorkspaceForRun> OpenForRun() => throw null!;
 
   /// <summary>
   /// lip uninstall (prot/lip-uninstall.1.scd). session: the session of the command, if it
-  /// has one. acceptRosettaLicense: --accept-rosetta-license. Returns what the uninstall
-  /// changed, or, as a dry run, would change.
+  /// has one. Returns what the uninstall changed, or, as a dry run, would change.
   /// </summary>
   public Task<OperationResult> Uninstall(
       IEnumerable<string> packages,
       bool dryRun,
       CancellationToken cancellationToken = default,
       OperationSession? session = null,
-      bool acceptRosettaLicense = false,
       bool noHooks = false,
       bool assumeYes = false,
       bool confirmed = false) => throw null!;
 
   /// <summary>
   /// Updates the given packages to the requested (or newest) version; without packages, every
-  /// explicitly installed package. session: the session of the command, if it has one.
-  /// acceptRosettaLicense: --accept-rosetta-license. Returns what the update changed, or, as a
-  /// dry run, would change.
+  /// explicitly installed package. session: the session of the command, if it has one. Returns
+  /// what the update changed, or, as a dry run, would change.
   /// </summary>
   public Task<OperationResult> Update(
       IEnumerable<string> packages,
       bool dryRun,
       CancellationToken cancellationToken = default,
       OperationSession? session = null,
-      bool acceptRosettaLicense = false,
       bool noHooks = false,
       bool assumeYes = false,
       bool confirmed = false) => throw null!;
@@ -326,8 +318,8 @@ public sealed class OperationSession {
 }
 
 /// <summary>
-/// What lip run (prot/lip-run.1.scd) reads of the workspace and asks of the system through the
-/// SDK, with the services of one command: lip runs the server itself.
+/// What lip run (prot/lip-run.1.scd) reads of the workspace through the SDK, with the services
+/// of one command: lip prepares the system and runs the server itself.
 /// </summary>
 public sealed class WorkspaceForRun {
   // No public constructor.
@@ -338,14 +330,4 @@ public sealed class WorkspaceForRun {
   /// releases the lock, and returns the workspace as the server is run for.
   /// </summary>
   public Task<RunWorkspace> Read() => throw null!;
-
-  /// <summary>
-  /// Prepares the system to run the programs of the workspace as Read returned it
-  /// (prot/lip-workspace.7.scd, "System dependencies"), through the system preparer of the host;
-  /// nothing without one. acceptRosettaLicense: --accept-rosetta-license.
-  /// </summary>
-  public Task PrepareSystem(
-      RunWorkspace workspace,
-      bool acceptRosettaLicense,
-      CancellationToken cancellationToken) => throw null!;
 }

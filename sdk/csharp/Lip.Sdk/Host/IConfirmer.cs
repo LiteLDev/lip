@@ -1,3 +1,5 @@
+using Semver;
+
 namespace Lip.Sdk.Host;
 
 /// The hook commands of a package that the user has not let run (prot/lip-workspace.7.scd,
@@ -15,4 +17,10 @@ public interface IConfirmer {
   /// Whether the user lets the hook commands of the packages run.
   Task<bool> ConfirmHooksAsync(
       IReadOnlyList<HookConfirmation> packages, CancellationToken cancellationToken);
+
+  /// Whether the user lets the operation install the game of version wanted in the workspace
+  /// (IGameProvider.InstallAsync): current is the version installed, which it replaces, or null
+  /// when none is. When the user declines, the operation fails and changes nothing.
+  Task<bool> ConfirmGameAsync(
+      SemVersion? current, SemVersion wanted, CancellationToken cancellationToken);
 }

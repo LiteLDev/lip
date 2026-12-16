@@ -158,8 +158,11 @@ public static class ServerRun {
           server);
     }
 
-    if (!linuxServer) {
-      await run.PrepareSystem(workspace, options.AcceptRosettaLicense, CancellationToken.None);
+    // lip prepares the system with the system preparer of its command runner (LipClients).
+    if (!linuxServer
+        && client.Host?.CommandRunner is CommandRunner { SystemPreparer: { } preparer }) {
+      await preparer.Prepare(
+          environment.Platform, root, options.AcceptRosettaLicense, CancellationToken.None);
     }
 
     ProgramHost host = ProgramHost.Current(environment.Platform, root);

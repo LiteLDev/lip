@@ -25,7 +25,7 @@ public class HookConfirmationTests {
 
   private void VerifyRan(string command, Times times) =>
       _ws.CommandRunner.Verify(
-          r => r.Run(command, It.IsAny<string>(), It.IsAny<string>()), times);
+          r => r.Run(command, It.IsAny<string>()), times);
 
   private async Task<string?> Recorded() =>
       (await _ws.Lock()).Packages.Single(p => p.Id == "example.com/a").HooksConfirmed;

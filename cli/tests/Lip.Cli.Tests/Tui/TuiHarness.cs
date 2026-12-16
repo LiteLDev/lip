@@ -620,16 +620,19 @@ public static class TestClients {
   /// the tests.
   public static LipClient CmdClient(
       FileSystem fs, IUserInteraction interaction, Func<Stream> hookOutput, string root,
-      ISystemPreparer? systemPreparer = null) =>
-      new(
-          fs, interaction, new CacheService(fs, interaction),
-          new ConfigService(
-              fs, interaction, () => root, Path.Join(root, ".lip", "test-user-config")),
-          new McmodService(
-              fs, interaction, new LockStore(fs), Mock.Of<IArchiveProvider>(),
-              new ArchiveReader(),
-              new McmodInstaller(fs, new CommandRunner(hookOutput), interaction),
-              workspaceRoot: () => root, systemPreparer: systemPreparer));
+      ISystemPreparer? systemPreparer = null) {
+    CommandRunner runner = new(hookOutput, systemPreparer);
+    return new(
+        fs, interaction, new CacheService(fs, interaction),
+        new ConfigService(
+            fs, interaction, () => root, Path.Join(root, ".lip", "test-user-config")),
+        new McmodService(
+            fs, interaction, new LockStore(fs), Mock.Of<IArchiveProvider>(),
+            new ArchiveReader(), new McmodInstaller(fs, runner, interaction),
+            workspaceRoot: () => root),
+        root,
+        new HostServices(runner));
+  }
 }
 
 /// The server setup of the tests: two games, the newest of them for Linux too, and two

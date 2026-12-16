@@ -267,8 +267,8 @@ public class ToothInstallTests {
     // Arrange
     Candidate candidate = CreateCandidate();
     List<string> calls = [];
-    _commandRunner.Setup(c => c.Run(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()))
-        .Callback((string command, string workingDirectory, string _) => {
+    _commandRunner.Setup(c => c.Run(It.IsAny<string>(), It.IsAny<string>()))
+        .Callback((string command, string workingDirectory) => {
           Assert.Equal(_root, workingDirectory);
           // Pre-install runs before files are placed, the others after.
           calls.Add($"{command}:{_fileSystem.File.Exists(Workspace("plugins/repo/a.dll"))}");
@@ -319,8 +319,8 @@ public class ToothInstallTests {
     _fileSystem.AddFile(Workspace("plugins/repo/logs/today.log"), new MockFileData("log"));
     _fileSystem.AddFile(Workspace("unrelated.txt"), new MockFileData("keep"));
     List<string> calls = [];
-    _commandRunner.Setup(c => c.Run(It.IsAny<string>(), _root, It.IsAny<string>()))
-        .Callback((string command, string _, string _) => calls.Add(command))
+    _commandRunner.Setup(c => c.Run(It.IsAny<string>(), _root))
+        .Callback((string command, string _) => calls.Add(command))
         .Returns(Task.CompletedTask);
 
     // Act
@@ -419,9 +419,9 @@ public class ToothInstallTests {
     await _installer.Uninstall(Lock(candidate, []), CreateContext(environment: client));
 
     // Assert
-    _commandRunner.Verify(c => c.Run("echo preun", _root, It.IsAny<string>()), Times.Once);
-    _commandRunner.Verify(c => c.Run("echo un", _root, It.IsAny<string>()), Times.Once);
-    _commandRunner.Verify(c => c.Run("echo postun", _root, It.IsAny<string>()), Times.Once);
+    _commandRunner.Verify(c => c.Run("echo preun", _root), Times.Once);
+    _commandRunner.Verify(c => c.Run("echo un", _root), Times.Once);
+    _commandRunner.Verify(c => c.Run("echo postun", _root), Times.Once);
     _commandRunner.VerifyNoOtherCalls();
   }
 

@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using CliWrap;
 using Lip.Sdk.Host;
+using Lip.Sdk.Infrastructure;
 
 namespace Lip.Sdk.Tests;
 
@@ -65,23 +66,29 @@ internal static class LipDirectories {
   public static string Data => HostEnvironment.Current.DataDirectory;
 }
 
-/// What a test sees of the hook commands that the SDK runs: each command, the workspace root it
-/// runs in and the platform it runs for. A mock of it stands in for the host (HookRunner).
+/// What a test sees of the hook commands that the SDK runs: each command and the workspace root
+/// it runs in. A mock of it stands in for the host (HookRunner).
 public interface IHookRunner {
-  Task Run(string command, string workingDirectory, string platform);
+  Task Run(string command, string workingDirectory);
 }
 
 /// The command runner of the host for a test (ICommandRunner): every command exits with code 0
-/// unless the IHookRunner throws.
+/// unless the IHookRunner throws, which is a command that fails
+/// (Infrastructure.CommandFailedException).
 internal sealed class HookRunner(IHookRunner hooks) : ICommandRunner {
   public async Task<int> RunAsync(
       string directory,
       string command,
-      string platform,
       IReadOnlyDictionary<string, string> environment,
       Stream? output,
       CancellationToken cancellationToken) {
-    await hooks.Run(command, directory, platform);
+    try {
+      await hooks.Run(command, directory);
+    }
+    catch (Exception ex) when (ex is not (OperationCanceledException or CommandFailedException)) {
+      throw new CommandFailedException(ex.Message, ex);
+    }
+
     return 0;
   }
 }
@@ -92,7 +99,6 @@ internal sealed class ShellCommandRunner : ICommandRunner {
   public async Task<int> RunAsync(
       string directory,
       string command,
-      string platform,
       IReadOnlyDictionary<string, string> environment,
       Stream? output,
       CancellationToken cancellationToken) {

@@ -21,7 +21,6 @@
 // none of whose constructors is part of the API lists an internal one, so that it gets no
 // default one.
 
-using Lip.Sdk.Infrastructure;
 using Semver;
 using System.Net;
 
@@ -155,22 +154,23 @@ public sealed class HostProxy : IWebProxy {
 
 /// <summary>
 /// Runs the hook commands of a workspace for the SDK (CommandRunner; prot/lip-workspace.7.scd,
-/// "Running programs"). The host chooses the program that runs a command: lip runs it with sh,
-/// with cmd, or with cmd through Wine.
+/// "Running programs"). The host knows the platform of the workspace and chooses the program
+/// that runs a command: lip runs it with sh, with cmd, or with cmd through Wine, and prepares the
+/// system for it ("System dependencies").
 /// </summary>
 public interface ICommandRunner {
   /// <summary>
-  /// Runs command with the workspace root directory as its working directory, for the platform
-  /// of the environment of the workspace, with the environment variables of the host and those
-  /// of environment on top of them, and returns its exit code. output receives what it writes to
-  /// its standard output and standard error; when null, the host decides where that goes. Throws
+  /// Runs command with the workspace root directory as its working directory, with the
+  /// environment variables of the host and those of environment on top of them, and returns its
+  /// exit code. output receives what it writes to its standard output and standard error; when
+  /// null, the host decides where that goes. Throws
   /// Infrastructure.CommandFailedException when the command cannot be started, and
-  /// OperationCanceledException when cancellationToken is cancelled.
+  /// OperationCanceledException when cancellationToken is cancelled; anything else that it throws,
+  /// such as a failure to prepare the system, the operation throws as it is.
   /// </summary>
   Task<int> RunAsync(
       string directory,
       string command,
-      string platform,
       IReadOnlyDictionary<string, string> environment,
       Stream? output,
       CancellationToken cancellationToken);
@@ -255,12 +255,23 @@ public interface IConfirmer {
   Task<bool> ConfirmHooksAsync(
       IReadOnlyList<HookConfirmation> packages,
       CancellationToken cancellationToken);
+
+  /// <summary>
+  /// Whether the user lets the operation install the game of version wanted in the workspace
+  /// (IGameProvider.InstallAsync): current is the version installed, which it replaces, or null
+  /// when none is. When the user declines, the operation fails and changes nothing.
+  /// </summary>
+  Task<bool> ConfirmGameAsync(
+      SemVersion? current,
+      SemVersion wanted,
+      CancellationToken cancellationToken);
 }
 
 /// <summary>
 /// Installs the game of a workspace for the SDK (GameProvider; prot/lip-package.7.scd,
 /// "Dependency kinds"): what satisfies the virtual dependency github.com/LiteLDev/minecraft, and
 /// its legacy alias github.com/LiteLDev/bds. lip installs the server; a launcher, the client.
+/// The SDK never uninstalls the game.
 /// </summary>
 public interface IGameProvider {
   /// <summary>
@@ -271,8 +282,9 @@ public interface IGameProvider {
 
   /// <summary>
   /// Installs the game of a version (prot/lip-package.7.scd, "Game versions") in the workspace,
-  /// replacing the one installed. buildHint names the build: windows, linux or "" for that of the
-  /// host. progress, when given, receives the progress.
+  /// replacing the one installed. buildHint names the build as the variant of the dependency
+  /// does (minecraft#v, bds#v): windows, linux, or "" for the one the host chooses. progress,
+  /// when given, receives the progress.
   /// </summary>
   Task InstallAsync(
       string workspace,
@@ -280,46 +292,14 @@ public interface IGameProvider {
       string buildHint,
       IProgress<Progress>? progress,
       CancellationToken cancellationToken);
-
-  /// <summary>
-  /// Uninstalls the game installed in the workspace; does nothing when none is.
-  /// </summary>
-  Task UninstallAsync(
-      string workspace,
-      IProgress<Progress>? progress,
-      CancellationToken cancellationToken);
-}
-
-/// <summary>
-/// Prepares the system to run the programs of a workspace (prot/lip-workspace.7.scd, "System
-/// dependencies"): the SDK calls it before an operation that runs hook commands starts to change
-/// the workspace, so that a failure is an early one (prot/lip-workspace.7.scd, "Carrying out an
-/// operation"). lip installs its Wine, the Visual C++ runtime and Rosetta 2.
-/// </summary>
-public interface ISystemPreparer {
-  /// <summary>
-  /// Prepares the system for the workspace whose root is workspaceRoot and whose environment has
-  /// the platform; does nothing for a platform that is not a Windows platform.
-  /// acceptRosettaLicense: the user accepts the license of Rosetta 2 (--accept-rosetta-license),
-  /// so that it is installed without asking. Throws when a system dependency cannot be installed.
-  /// </summary>
-  Task Prepare(
-      string platform,
-      string workspaceRoot,
-      bool acceptRosettaLicense,
-      CancellationToken cancellationToken);
 }
 
 /// <summary>
 /// The host interfaces that a client of the SDK (PublicApi.LipClient) is created with; the
-/// environment is HostEnvironment.Current. CommandRunner runs the hook commands. SystemPreparer,
-/// given the downloader of a command (which honours github_proxy), prepares the system before
-/// hook commands run; without it, nothing is prepared. GameProvider installs the game; Reporter
-/// and Confirmer tell and ask the user.
+/// environment is HostEnvironment.Current. CommandRunner runs the hook commands; GameProvider
+/// installs the game; Reporter and Confirmer tell and ask the user.
 /// </summary>
 public sealed record HostServices(ICommandRunner CommandRunner) {
-  public Func<IFileDownloader, ISystemPreparer>? SystemPreparer { get; init; }
-
   public IGameProvider? GameProvider { get; init; }
 
   public IReporter? Reporter { get; init; }

@@ -14,10 +14,11 @@ namespace Lip.Cli.Host;
 
 /// The game of lip, the server of Minecraft (IGameProvider; prot/lip-package.7.scd, "The server"):
 /// its builds come from the builds list, https://levimc.org/api/v5/mc/bds/versions/index.json,
-/// and each build from its zip on www.minecraft.net. Installing it asks the user to accept the
-/// license of the game unless AcceptEula (prot/lip-setup.1.scd, "The license"), and prepares the
-/// system for the Windows server (prot/lip-workspace.7.scd, "System dependencies"). It never reads
-/// the repositories github.com/LiteLDev/minecraft or github.com/LiteLDev/bds.
+/// and each build from its zip on www.minecraft.net. The SDK installs it once the host agreed
+/// (UserInteractionConfirmer.ConfirmGameAsync, which asks for the license of the game). Installing
+/// it prepares the system for the Windows server (prot/lip-workspace.7.scd, "System
+/// dependencies"). It never reads the repositories github.com/LiteLDev/minecraft or
+/// github.com/LiteLDev/bds, and never uninstalls the game.
 public sealed partial class BdsGameProvider(
     IFileSystem fileSystem,
     IUserInteraction userInteraction,
@@ -52,11 +53,8 @@ public sealed partial class BdsGameProvider(
   private readonly ISystemPreparer? _systemPreparer = systemPreparer;
   private readonly Func<CancellationToken, Task<string>> _readBuilds = readBuilds ?? ReadBuilds;
 
-  /// The user accepts the license of the game (--accept-eula).
-  public bool AcceptEula { get; init; }
-
   /// The user accepts the license of Rosetta 2 (--accept-rosetta-license).
-  public bool AcceptRosettaLicense { get; init; }
+  public bool AcceptRosettaLicense { get; set; }
 
   public SemVersion? Installed(string workspace) =>
       Game(workspace) is { } game
@@ -75,9 +73,9 @@ public sealed partial class BdsGameProvider(
         ?? throw new InvalidOperationException(
             $"The builds list ({BuildsUrl}) has no {GameSetup.Name(build)} build of the game"
             + $" {version}.");
-    await AcceptLicense();
     if (build == GameBuild.Windows && _systemPreparer is not null) {
-      await _systemPreparer.Prepare("win-x64", workspace, AcceptRosettaLicense, cancellationToken);
+      await _systemPreparer.Prepare(
+          McmodService.Platform, workspace, AcceptRosettaLicense, cancellationToken);
     }
 
     Report(progress, ProgressStage.Download, done: false);
@@ -125,48 +123,6 @@ public sealed partial class BdsGameProvider(
     Report(progress, ProgressStage.Extract, done: true);
   }
 
-  public async Task UninstallAsync(
-      string workspace, IProgress<Progress>? progress, CancellationToken cancellationToken) {
-    if (Game(workspace) is not { } game
-        || !SemVersion.TryParse(game.Version, SemVersionStyles.Strict, out SemVersion? version)) {
-      return;
-    }
-
-    GameBuild build = GameSetup.BuildOf(game);
-    string archive = await ArchiveUrl(build, version, cancellationToken)
-        ?? throw new InvalidOperationException(
-            $"The builds list ({BuildsUrl}) has no {GameSetup.Name(build)} build of the game"
-            + $" {version}, so lip cannot tell which files are those of the game.");
-    Report(progress, ProgressStage.Download, done: false);
-    byte[] zip = await _downloader.Download(archive);
-    cancellationToken.ThrowIfCancellationRequested();
-    Report(progress, ProgressStage.Remove, done: false);
-    using ZipArchive entries = new(new MemoryStream(zip), ZipArchiveMode.Read);
-    List<string> directories = [];
-    foreach (ZipArchiveEntry entry in entries.Entries) {
-      if (Target(workspace, entry) is not string target
-          || _preserve.Contains(entry.FullName, StringComparer.Ordinal)) {
-        continue;
-      }
-
-      if (entry.FullName.EndsWith('/')) {
-        directories.Add(target);
-      } else if (_fs.File.Exists(target)) {
-        _fs.File.Delete(target);
-      }
-    }
-
-    // The deepest first, so that a directory is empty when its children are deleted.
-    foreach (string directory in directories.OrderByDescending(d => d.Length)) {
-      if (_fs.Directory.Exists(directory) && !_fs.Directory.EnumerateFileSystemEntries(directory).Any()) {
-        _fs.Directory.Delete(directory);
-      }
-    }
-
-    RunTrace.Write("game", $"Uninstalled the server {version} from {workspace}");
-    Report(progress, ProgressStage.Remove, done: true);
-  }
-
   /// The versions of a build in the builds list (prot/lip-package.7.scd, "Game versions"): the
   /// release a.b.c of a build of 3 or 4 numbers, optionally after v or V, and the patch
   /// a.b.c-patch.d of one with a d; a c of 1000 or more is split into c/100 and the d c%100.
@@ -194,8 +150,10 @@ public sealed partial class BdsGameProvider(
     }
   }
 
-  /// The build hint of the game (prot/lip-package.7.scd, "Dependency kinds"): linux for the
-  /// Linux server, windows or "" for the Windows server.
+  /// The build of the server that a build hint names, the variant of the dependency on the game
+  /// (prot/lip-package.7.scd, "Dependency kinds"): linux, of minecraft#linux or bds#linux, for the
+  /// Linux server; windows or "", of minecraft#windows, minecraft and their bds aliases, for the
+  /// Windows server.
   private static GameBuild BuildOf(string buildHint) => buildHint switch {
     "linux" => GameBuild.Linux,
     "" or "windows" => GameBuild.Windows,
@@ -242,35 +200,6 @@ public sealed partial class BdsGameProvider(
     catch (FlurlHttpException ex) {
       throw new InvalidOperationException(
           $"Could not download the list of the builds of the server from {BuildsUrl}.", ex);
-    }
-  }
-
-  /// Asks the user to accept the license of the game, unless AcceptEula (prot/lip-setup.1.scd,
-  /// "The license").
-  private async Task AcceptLicense() {
-    if (AcceptEula) {
-      return;
-    }
-
-    await _ui.PrintInfo(
-        "The Minecraft server is available under the Minecraft End User License Agreement"
-        + $" ({GameSetup.EulaUrl}) and the Microsoft Privacy Policy"
-        + $" ({GameSetup.PrivacyPolicyUrl}). Read them before you go on.");
-    string answer;
-    try {
-      answer = await _ui.Ask("yes to accept the Minecraft EULA and the Privacy Policy");
-    }
-    catch (CannotAskException ex) {
-      throw new InvalidOperationException(
-          "Installing the Minecraft server needs you to accept the Minecraft EULA and the"
-          + " Privacy Policy named above, but lip cannot ask you here. If you accept them, run"
-          + " the command again with --accept-eula.",
-          ex);
-    }
-
-    if (!GameSetup.IsYes(answer)) {
-      throw new InvalidOperationException(
-          "You did not accept the Minecraft EULA, so lip did not change the workspace.");
     }
   }
 

@@ -661,8 +661,7 @@ public partial class McmodService {
       await AcceptLicense(options);
     }
 
-    return await Execute(
-        workspace, options, changes, prepareSystem: request.Build == GameBuild.Windows);
+    return await Execute(workspace, options, changes);
   }
 
   /// The loader of a setup (prot/lip-setup.1.scd, "The loader"): LeviLamina of the version

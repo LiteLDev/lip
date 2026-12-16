@@ -60,10 +60,9 @@ public sealed record ApplyResult(
 /// One step of a package plan. Paths are absolute.
 public abstract record PlannedStep;
 
-/// Runs the hook commands of a member of hooks (e.g. "pre_install") in turn, for the platform of
-/// the environment (prot/lip-workspace.7.scd, "Terms").
-public sealed record ScriptStep(string Stage, IReadOnlyList<string> Commands, string Platform)
-    : PlannedStep;
+/// Runs the hook commands of a member of hooks (e.g. "pre_install") in turn, with the command
+/// runner of the host (prot/lip-workspace.7.scd, "Terms").
+public sealed record ScriptStep(string Stage, IReadOnlyList<string> Commands) : PlannedStep;
 
 /// Writes the file of an archive, replacing what is there. Target is workspace-relative.
 /// Preserve: the globs of preserve of the package; a file there when the step runs that matches
