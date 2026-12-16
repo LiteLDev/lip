@@ -21,9 +21,16 @@ public final class Cancel {
 
     public Cancel() { throw new UnsupportedOperationException(); }
 
+    /**
+     * Fires the token with {@code CANCELLED}: runs every registered action, each even when another throws, then
+     * throws the first {@link RuntimeException} of them (the others suppressed in it).
+     */
     public void cancel() { throw new UnsupportedOperationException(); }
 
-    /** Cancels this token with {@code TIMEOUT} after {@code millis}; returns this token. */
+    /**
+     * Fires the token with {@code TIMEOUT} after {@code millis}, on a timer thread shared by every token; returns this
+     * token. Every registered action runs even when another throws, and what they throw is dropped there.
+     */
     public Cancel withTimeout(long millis) { throw new UnsupportedOperationException(); }
 
     public boolean isCancelled() { throw new UnsupportedOperationException(); }
