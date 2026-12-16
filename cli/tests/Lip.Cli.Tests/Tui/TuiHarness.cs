@@ -1,11 +1,14 @@
 using System.IO.Abstractions;
 using System.IO.Abstractions.TestingHelpers;
+using Lip.Cli.Host;
 using Lip.Cli.Infrastructure;
 using Lip.Cli.Servers;
 using Lip.Cli.Tui;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Workspaces;
 using Lip.Sdk.Catalog;
+using Lip.Sdk.Config;
+using Lip.Sdk.Host;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod;
 using Lip.Sdk.Mcmod.Install;
@@ -130,7 +133,7 @@ public sealed class TuiHarness : IDisposable {
     Workspaces = new WorkspaceList(Fs, WorkspaceListPath);
     Func<IUserInteraction, Func<Stream>, string, LipClient> create = options.CreateClient
         ?? ((interaction, hookOutput, workspace) =>
-            LipClient.Create(Fs, interaction, hookOutput, workspace));
+            LipClients.Create(Fs, interaction, hookOutput, workspace));
     App = new App(new AppOptions {
       Terminal = Terminal,
       CreateClient = (interaction, hookOutput, workspace) => {
@@ -273,7 +276,7 @@ public sealed class TuiHarness : IDisposable {
   }
 
   /// The user configuration of the file system, as lip config reads it.
-  public ConfigService Config => new(Fs, Mock.Of<IUserInteraction>());
+  public ConfigStore Config => new(Fs, Mock.Of<IUserInteraction>());
 
   /// What get returns in the language of the interface: Text(() => ModsText.Title).
   public string Text(Func<string> get) => L.In(Context.Language, get);
@@ -618,16 +621,21 @@ public static class TestClients {
   /// the tests.
   public static LipClient CmdClient(
       FileSystem fs, IUserInteraction interaction, Func<Stream> hookOutput, string root,
-      ISystemPreparer? systemPreparer = null) =>
-      new(
-          fs, interaction, new CacheService(fs, interaction),
-          new ConfigService(
-              fs, interaction, () => root, Path.Join(root, ".lip", "test-user-config")),
-          new McmodService(
-              fs, interaction, new LockStore(fs), Mock.Of<IArchiveProvider>(),
-              new ArchiveReader(),
-              new McmodInstaller(fs, new CommandRunner(hookOutput), interaction),
-              workspaceRoot: () => root, systemPreparer: systemPreparer));
+      ISystemPreparer? systemPreparer = null) {
+    CommandRunner runner = new(hookOutput);
+    return new(
+        fs, interaction, new CacheService(fs, interaction),
+        new ConfigStore(
+            fs, interaction, () => root, Path.Join(root, ".lip", "test-user-config")),
+        new McmodService(
+            fs, interaction, new LockStore(fs), Mock.Of<IArchiveProvider>(),
+            new ArchiveReader(), new McmodInstaller(fs, runner, interaction),
+            workspaceRoot: () => root),
+        root,
+        new HostServices(runner) {
+          Confirmer = new UserInteractionConfirmer(interaction, systemPreparer, () => root),
+        });
+  }
 }
 
 /// The server setup of the tests: two games, the newest of them for Linux too, and two

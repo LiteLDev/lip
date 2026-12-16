@@ -39,7 +39,7 @@ public class InheritanceTest {
                 + "{\"version\": \"1.5.0\", \"variants\": {\"\": [{\"side\": \"client\", \"platform\": \"win-x64\", "
                 + "\"deps\": {\"github.com/LiteLDev/LeviLamina#client\": \"26.60.*\", \"github.com/LiteLDev/minecraft\": \"1.26.60\"}}]}}]}");
         Catalog.Index idx = Catalog.Index.build(Arrays.asList(addon, lib, core), WIN);
-        CatalogModels.Pkg p = idx.find("github.com/a/addon");
+        CatalogModels.Package p = idx.find("github.com/a/addon");
         CatalogModels.Variant v = p.defaultVariant();
         CatalogModels.PackageFile f = v.files.get(0);
         assertTrue(f.inherited);

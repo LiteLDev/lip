@@ -115,7 +115,7 @@ type provider struct {
 
 	// readCurseForge, platform and gameVersion define the packages of
 	// CurseForge (curseforge.go); curseForge holds them by project id.
-	readCurseForge curseForgeReader
+	readCurseForge CurseForgeReader
 	platform       string
 	gameVersion    string
 	curseForge     memo[*curseForgeProject]

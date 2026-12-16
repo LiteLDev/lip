@@ -215,7 +215,9 @@ func TestInstalledGameSatisfiesOrRejects(t *testing.T) {
 func TestInvalidVariantsOfTheGame(t *testing.T) {
 	for _, key := range []string{"minecraft#client", "bds#client"} {
 		h, game, file := gameWorkspace(t, key)
-		if err := h.install(file); err == nil || !strings.Contains(FormatError(err), "is invalid") {
+		// The package file names the game with a variant that is not a
+		// build, so it is not valid.
+		if err := h.install(file); err == nil || !strings.Contains(FormatError(err), "is not valid") {
 			t.Fatalf("%s: err = %v", key, err)
 		}
 		if err := h.install(key + "@1.21.130"); err == nil {

@@ -7,7 +7,7 @@
 // and a final field is declared without its initialisation unless its value is part of the API.
 package org.levimc.lip.catalog;
 
-import org.levimc.lip.engine.Cancel;
+import org.levimc.lip.Cancel;
 
 /** Pure-Java string, identifier, cancellation, and error-formatting helpers for the catalogue SDK. */
 public final class CatalogStrings {

@@ -152,9 +152,11 @@ func (p *Plan) Manifest(excluded []string, meta Meta, platform string) ([]byte, 
 	return manifest(p.chosen(excluded), p.ChosenDependencies(excluded), meta, platform, p.Game, p.GameBuildHint)
 }
 
-// manifest is the lip.toml of a modpack: one client entry that depends on
-// "@modpack", on github.com/LiteLDev/minecraft[#buildHint] at the game
-// version game (the game dependency) and on the chosen dependencies.
+// manifest is the lip.toml of a modpack: one entry, of the side "server"
+// when buildHint is not "" and "client" otherwise, that depends on
+// "@modpack", on github.com/LiteLDev/minecraft (#linux for the build hint
+// "linux") at the game version game (the game dependency) and on the chosen
+// dependencies.
 func manifest(chosen []entry, dependencies []Dependency, meta Meta, platform, game, buildHint string) ([]byte, error) {
 	if strings.TrimSpace(game) == "" {
 		return nil, ErrNoGameVersion
@@ -162,9 +164,11 @@ func manifest(chosen []entry, dependencies []Dependency, meta Meta, platform, ga
 	if err := checkBuildHint(buildHint); err != nil {
 		return nil, err
 	}
+	// prot/lip-pkg.1.scd, "lip pkg export": the variant #linux only for the
+	// build hint "linux"; a Windows server depends on plain minecraft.
 	gameKey := pkgmodel.MinecraftID
-	if buildHint != "" {
-		gameKey += "#" + buildHint
+	if buildHint == "linux" {
+		gameKey += "#linux"
 	}
 	deps := doc.NewObject()
 	deps.Set(pkgmodel.ModpackKey, pkgmodel.ModpackRange)
@@ -211,7 +215,11 @@ func manifest(chosen []entry, dependencies []Dependency, meta Meta, platform, ga
 	}
 
 	e := doc.NewObject()
-	e.Set("side", pkgmodel.SideClient)
+	side := pkgmodel.SideClient
+	if buildHint != "" {
+		side = pkgmodel.SideServer
+	}
+	e.Set("side", side)
 	e.Set("platform", platform)
 	e.Set("deps", deps)
 	if len(assets) > 0 {

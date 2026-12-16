@@ -1,6 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Lip.Sdk.Config;
+using Lip.Sdk.ModConfig;
 
 namespace Lip.Cli.Tui.Pages.ModConfig;
 
@@ -69,10 +69,10 @@ internal sealed class JsonTree {
   /// change.
   public bool SchemaMember { get; set; }
 
-  private SchemaReport? _report;
+  private ConfigReport? _report;
 
   /// What the schema says of the value as it is now; null without a schema.
-  public SchemaReport? Report => Schema is null ? null : _report ??= Schema.Evaluate(_root);
+  public ConfigReport? Report => Schema is null ? null : _report ??= Schema.Evaluate(_root);
 
   /// The JSON Pointer of the level shown.
   public string Pointer => _path.Count == 0 ? "" : _path[^1].Pointer;
@@ -80,8 +80,8 @@ internal sealed class JsonTree {
   /// The JSON Pointer of the value of a row of the level shown; for the row that adds a value,
   /// of the array.
   public string PointerOf(TreeRow row) => row.Kind switch {
-    TreeRowKind.Member => SchemaReport.Child(Pointer, row.Name),
-    TreeRowKind.Element => SchemaReport.Child(Pointer, row.Index),
+    TreeRowKind.Member => ConfigReport.Child(Pointer, row.Name),
+    TreeRowKind.Element => ConfigReport.Child(Pointer, row.Index),
     _ => Pointer,
   };
 

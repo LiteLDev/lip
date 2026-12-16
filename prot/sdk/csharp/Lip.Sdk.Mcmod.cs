@@ -213,31 +213,6 @@ public class DependencyResolutionException : Exception {
 }
 
 /// <summary>
-/// An addon, an installed content package of the type mcaddon (prot/lip-pkg.1.scd, "What is
-/// shared"), written into the archive as a ZIP archive of its own: its package id, the path of
-/// that ZIP archive, and its packs, each with the directory it has in that ZIP archive as its
-/// ArchivePath.
-/// </summary>
-public sealed record ExportedAddon(
-    string Id,
-    string ArchivePath,
-    IReadOnlyList<ExportedDirectory> Packs);
-
-/// <summary>
-/// A directory of the workspace written into the archive as a ZIP archive of its own: a pack or
-/// a world. Path is workspace-relative without a trailing '/'; Files are relative to it.
-/// </summary>
-public sealed record ExportedDirectory(
-    string Path,
-    string ArchivePath,
-    IReadOnlyList<string> Files);
-
-/// <summary>
-/// A file of the workspace, workspace-relative, and its path in the archive.
-/// </summary>
-public sealed record ExportedFile(string Path, string ArchivePath);
-
-/// <summary>
 /// One file of another installed package that a package overrode (prot/state.json.5.scd).
 /// </summary>
 public record FileOverride {
@@ -268,29 +243,6 @@ public record FileOverride {
 public enum GameBuild {
   Windows,
   Linux
-}
-
-/// <summary>
-/// The client game and the game dependency of a modpack (prot/lip-package.7.scd, "The client
-/// game" and "Resolution"), and the modpack files that name only modpacks with one
-/// (prot/lip-package.7.scd, "Local paths").
-/// </summary>
-public static class GameDependency {
-  /// <summary>
-  /// The source of the client of Minecraft, which a launcher sets up; lip names no package of
-  /// it.
-  /// </summary>
-  public const string ClientGame = "github.com/LiteLDev/minecraft";
-
-  /// <summary>
-  /// The extension of the name of a modpack file.
-  /// </summary>
-  public const string ModpackExtension = ".mcmodpack";
-
-  /// <summary>
-  /// Whether a source is a modpack file: a local path whose name ends with .mcmodpack.
-  /// </summary>
-  public static bool IsModpackFile(Ref source) => throw null!;
 }
 
 /// <summary>
@@ -427,13 +379,6 @@ public interface IArchiveProvider {
 }
 
 /// <summary>
-/// A version constraint used during resolution. Null wherever one is accepted means "any".
-/// </summary>
-public interface IVersionConstraint {
-  public bool IsSatisfiedBy(SemVersion version);
-}
-
-/// <summary>
 /// One package of the state file, as listed to the user. Variant, Source and Commit are what
 /// the state file records of it (prot/state.json.5.scd): the variant of its source, its
 /// source with a local path as a file: URI, and, for a remote repository, the commit its
@@ -514,139 +459,6 @@ public record InstalledPackage(string Identity, string Version, bool Explicit) {
   /// </summary>
   public static IReadOnlyList<InstalledPackage> Mods(
       IReadOnlyList<InstalledPackage> packages) => throw null!;
-}
-
-/// <summary>
-/// The internal packages (prot/lip-package.7.scd, "Internal packages"): the package ids below
-/// levimc.internal, which lip and the launchers define themselves and which come from no
-/// repository; among them the content packages, levimc.internal/&lt;type&gt;/&lt;key&gt;.
-/// </summary>
-public static class InternalPackages {
-  /// <summary>
-  /// The first element of the id of every internal package.
-  /// </summary>
-  public const string Domain = "levimc.internal";
-
-  /// <summary>
-  /// What the ids of internal packages start with, and what is left out where one is shown.
-  /// </summary>
-  public const string Prefix = Domain + "/";
-
-  /// <summary>
-  /// Whether a package id (or an identity, or a location) is that of a content package.
-  /// </summary>
-  public static bool IsContent(string id) => throw null!;
-
-  /// <summary>
-  /// A package id, an identity, or text that starts with one (such as "&lt;identity&gt;@&lt;
-  /// version&gt;"), as it is shown: without a leading levimc.internal/ (prot/lip.1.scd,
-  /// "Output").
-  /// </summary>
-  public static string Display(string text) => throw null!;
-}
-
-/// <summary>
-/// A levimc: link (prot/lip-uri.7.scd): a link, such as one of a web page, that asks the
-/// interface to install a remote repository. Parsing one installs nothing: it only says which
-/// package the link names, which the user is then asked to confirm.
-/// </summary>
-public sealed partial record LipUri {
-  // No public constructor.
-  internal LipUri() => throw null!;
-
-  /// <summary>
-  /// The scheme of the links, without the ':'.
-  /// </summary>
-  public const string Scheme = "levimc";
-
-  /// <summary>
-  /// The only action: install a package.
-  /// </summary>
-  public const string InstallAction = "install";
-
-  /// <summary>
-  /// The longest link that is read; a longer one is invalid.
-  /// </summary>
-  public const int MaxLength = 2048;
-
-  /// <summary>
-  /// The side of a link of the server, which lip installs itself.
-  /// </summary>
-  public const string ServerSide = "server";
-
-  /// <summary>
-  /// The side of a link of the client, which lip hands to LeviLauncher.
-  /// </summary>
-  public const string ClientSide = "client";
-
-  /// <summary>
-  /// The action, in lowercase: "install".
-  /// </summary>
-  public string Action { get; }
-
-  /// <summary>
-  /// The module path of the remote repository, decoded, its case as the link writes it.
-  /// </summary>
-  public string ModulePath { get; }
-
-  /// <summary>
-  /// The SemVer version to install, or null for the latest one.
-  /// </summary>
-  public string? Version { get; }
-
-  /// <summary>
-  /// The variant, or "" for the default variant.
-  /// </summary>
-  public string Variant { get; }
-
-  /// <summary>
-  /// The side that the link names, "server" or "client", or null when it names none, which is
-  /// the side of the program that reads it: for lip, the server.
-  /// </summary>
-  public string? Side { get; }
-
-  /// <summary>
-  /// Whether the link is for the client, which lip does not install (prot/lip-uri.7.scd,
-  /// "Opening a link of the client").
-  /// </summary>
-  public bool IsForClient => throw null!;
-
-  /// <summary>
-  /// The package argument that lip install is given for the link (prot/lip.1.scd, "Package
-  /// arguments"): the module path, "#" and the variant unless it is the default, and "@" and
-  /// the version when the link names one.
-  /// </summary>
-  public string PackageArgument => throw null!;
-
-  /// <summary>
-  /// The canonical form of the link (prot/lip-uri.7.scd, "Writing a link"), which reads back as
-  /// this link.
-  /// </summary>
-  public override string ToString() => throw null!;
-
-  /// <summary>
-  /// The canonical form of the link that names a module path, a version (null for none), a
-  /// variant ("" for the default variant) and a side (null for none) (prot/lip-uri.7.scd,
-  /// "Writing a link"): "levimc://install/", the module path as it is, then the parameters
-  /// variant, version and side that it names, in this order, their values percent-encoded.
-  /// Reading a link does not depend on the order of its parameters.
-  /// Throws ArgumentException when the result is not a valid link that reads back as them.
-  /// </summary>
-  public static string Format(
-      string modulePath,
-      string? version = null,
-      string variant = "",
-      string? side = null) => throw null!;
-
-  public static LipUri Parse(string s) => throw null!;
-
-  /// <summary>
-  /// Parses a link; false with why, in English, when it is not a valid levimc: link.
-  /// </summary>
-  public static bool TryParse(
-      string s,
-      [NotNullWhen(true)] out LipUri? result,
-      [NotNullWhen(false)] out string? error) => throw null!;
 }
 
 /// <summary>
@@ -776,54 +588,6 @@ public record LockedPackage {
 }
 
 /// <summary>
-/// What lip pkg export asks for (prot/lip-pkg.1.scd, "lip pkg export"): the package id, the
-/// version and info.name of the modpack, null for their defaults, and whether to leave out the
-/// worlds.
-/// </summary>
-public sealed record ModpackOptions(
-    string? Id = null,
-    string? Version = null,
-    string? Name = null,
-    bool NoWorlds = false);
-
-/// <summary>
-/// The modpack archive of a workspace (prot/lip-pkg.1.scd, "lip pkg export"): what it shares,
-/// and its package file.
-/// </summary>
-public sealed record ModpackPlan(
-    string Id,
-    string Version,
-    IReadOnlyList<PinnedPackage> Pinned,
-    IReadOnlyList<ExportedDirectory> Packs,
-    IReadOnlyList<ExportedDirectory> Worlds,
-    IReadOnlyList<string> BundledModDirectories,
-    IReadOnlyList<ExportedFile> Files,
-    IReadOnlyList<ExportedFile> Configs,
-    string PackageFile) {
-  /// <summary>
-  /// The mods, each a bundled mod directory written as an "mcmod" asset; their configuration
-  /// files are among Configs.
-  /// </summary>
-  public IReadOnlyList<ExportedDirectory> Mods { get; init; }
-
-  /// <summary>
-  /// The addons that have packs.
-  /// </summary>
-  public IReadOnlyList<ExportedAddon> Addons { get; init; }
-
-  /// <summary>
-  /// The default name of the archive: the last segment of the package id and the version.
-  /// </summary>
-  public string DefaultFileName => throw null!;
-
-  /// <summary>
-  /// How many files of a bundled mod directory the archive holds, its configuration files left
-  /// out.
-  /// </summary>
-  public int FilesIn(string directory) => throw null!;
-}
-
-/// <summary>
 /// What a workspace operation changed, or, as a dry run, would change. Changes: whether it is
 /// anything at all: a package installed or uninstalled, with the directories and the files
 /// that takes, or the state file alone. OnlyStateFile: whether it is the state file alone, such
@@ -849,48 +613,26 @@ public sealed record OperationResult(
 }
 
 /// <summary>
-/// Turns package arguments into requests (prot/lip.1.scd, "Package arguments"): a source with a
-/// range matching every version.
-///
-/// Accepted forms:
-/// - "https://..." [ "#" variant ]: a URL.
-/// - a local path [ "#" variant ]: a path, absolute or relative to the current directory (the
-/// workspace root), recognized when it starts with "./", "../", ".\", "..\", is "." or "..",
-/// is rooted, or has no '@' and ends with ".zip" or names an existing file or directory. It
-/// becomes the file: URI of its absolute path, naming a local file or a local directory.
-/// - "repo" [ "#" variant ] [ "@" ref ]: a remote repository, with a ref (a version without a
-/// leading "v", "branch:" name, "tag:" name or "rev:" full commit id) or without. A repo
-/// without '/' (e.g. "LeviLamina") stands for "github.com/LiteLDev/" followed by it.
+/// The side of a workspace (prot/lip-package.7.scd, "Terms").
 /// </summary>
-public static partial class PackageArguments {
-  /// <summary>
-  /// The accepted forms, for messages.
-  /// </summary>
-  public const string AcceptedForms = "A package is written as a remote repository such as" + " github.com/owner/repo (optionally followed by #<variant>, then by @<version>," + " @branch:<name>, @tag:<name> or @rev:<full commit id>; a bare name such as LeviLamina" + " stands for github.com/LiteLDev/LeviLamina), an https:// URL of a ZIP" + " archive, or the path of a local ZIP file or directory (e.g. ./my-package.zip).";
-
-  /// <summary>
-  /// The reverse of the shorthand: the location of a remote repository of LiteLDev without
-  /// "github.com/LiteLDev/" (ignoring ASCII case), as a package argument may name it; that of an
-  /// internal package without "levimc.internal/", which is never shown (prot/lip.1.scd,
-  /// "Output"); any other location as it is.
-  /// </summary>
-  public static string Abbreviate(string location) => throw null!;
-}
-
-public static partial class PackageNames {
-  public static bool AreEqual(string a, string b) => throw null!;
-
-  /// <summary>
-  /// Lowercases ASCII letters only: package ids, identities and mod names are compared ASCII
-  /// case-insensitively (prot/lip-package.7.scd, "Terms").
-  /// </summary>
-  public static string Fold(string name) => throw null!;
+public enum McmodSide {
+  Server,
+  Client,
 }
 
 /// <summary>
-/// A pinned package: its identity and the version that the modpack depends on.
+/// The environment (side, platform) of a workspace (prot/lip-package.7.scd, "Terms"). Platform is
+/// a .NET RID.
 /// </summary>
-public sealed record PinnedPackage(string Identity, string Version);
+public record LipEnvironment(McmodSide Side, string Platform) {
+}
+
+/// <summary>
+/// A workspace as lip run reads it (PublicApi.WorkspaceForRun.Read): its absolute root, its state file,
+/// null when it has none, and its environment.
+/// </summary>
+public sealed record RunWorkspace(string Root, LockFile? Lock, LipEnvironment Environment) {
+}
 
 /// <summary>
 /// A source (prot/lip-package.7.scd, "Sources"): target [ "#" variant ], where a remote repository
@@ -971,51 +713,6 @@ public sealed record SetupRequest(
 /// A version of a remote repository: a version tag "v" + version.
 /// </summary>
 public record SpecVersion(SemVersion Version, string Tag);
-
-/// <summary>
-/// A range (prot/lip-package.7.scd, "Terms"): a string that SemVersionRange.Parse of Semver 3.0.0
-/// accepts with its default options, with the matching semantics of that range.
-/// </summary>
-public class VersionRange : IVersionConstraint {
-  // No public constructor.
-  internal VersionRange() => throw null!;
-
-  /// <summary>
-  /// The range exactly as written.
-  /// </summary>
-  public string Text { get; }
-
-  public SemVersionRange Range { get; }
-
-  /// <summary>
-  /// How a range is written, for messages.
-  /// </summary>
-  public const string Syntax = "A version range is written like 1.2.3, ~1.2.0," + " ^1.2.0, >=1.2.0 <2.0.0, 1.* or *, with SemVer versions without a leading 'v', and" + " alternatives separated by ||.";
-
-  public static bool TryParse(string s, out VersionRange? range) => throw null!;
-
-  public bool IsSatisfiedBy(SemVersion version) => throw null!;
-}
-
-/// <summary>
-/// The virtual dependencies of "deps" (prot/lip.toml.5.scd, "Keys").
-/// </summary>
-public static class VirtualDependency {
-  /// <summary>
-  /// The key that marks the entry of a modpack.
-  /// </summary>
-  public const string Modpack = "@modpack";
-
-  /// <summary>
-  /// The only value of Modpack.
-  /// </summary>
-  public const string ModpackRange = "*";
-
-  /// <summary>
-  /// Whether a key of "deps" is a virtual dependency: it starts with "@".
-  /// </summary>
-  public static bool Is(string key) => throw null!;
-}
 
 /// <summary>
 /// The files of a ZIP file held in memory. Unlike ArchiveSource, which detects the archive format,

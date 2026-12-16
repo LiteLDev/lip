@@ -74,6 +74,7 @@ public static class GetModsText {
   /// when lip knows no such category.
   public static string Category(string id, string other) => id switch {
     "mod" => L.T("Mods", "模组", "模組"),
+    "library" => L.T("Libraries", "前置库", "前置庫"),
     "modpack" => L.T("Modpacks", "整合包", "整合包"),
     _ => other,
   };
@@ -93,9 +94,9 @@ public static class GetModsText {
   public static string Install => L.T("Install…", "安装…", "安裝…");
 
   public static string NoServer => L.T(
-      "This folder has no server yet. Set one up first.",
-      "此文件夹还没有服务器，请先安装。",
-      "此資料夾還沒有伺服器，請先安裝。");
+      "This folder has no server yet. Set one up, or install a modpack.",
+      "此文件夹还没有服务器。请先安装，或安装整合包。",
+      "此資料夾還沒有伺服器。請先安裝，或安裝整合包。");
 
   public static string InstallTitle(string package) =>
       L.T($"Install {package}", $"安装 {package}", $"安裝 {package}");

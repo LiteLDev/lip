@@ -68,15 +68,16 @@ type gameDep struct {
 }
 
 // gameDeps are the dependencies of an entry on the game: the one the
-// package file reads as its game dependency (pkgmodel.Entry.Game) and those
-// on a variant of the game, which it keeps among its dependencies.
+// package file reads as its game dependency (pkgmodel.Entry.Game, its build
+// hint Entry.GameVariant) and any on the game that it keeps among its
+// dependencies.
 func gameDeps(entry *pkgmodel.Entry) []gameDep {
 	if entry == nil {
 		return nil
 	}
 	var out []gameDep
 	if entry.Game != "" {
-		out = append(out, gameDep{rng: entry.Game})
+		out = append(out, gameDep{rng: entry.Game, hint: entry.GameVariant})
 	}
 	for _, d := range entry.Deps {
 		if !isGameKey(d.Key) {

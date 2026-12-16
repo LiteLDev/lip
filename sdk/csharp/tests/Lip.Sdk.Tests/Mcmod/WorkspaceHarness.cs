@@ -8,6 +8,7 @@ using System.Text.Json.Nodes;
 using Flurl;
 using Lip.Sdk.Catalog;
 using Lip.Sdk.Git;
+using Lip.Sdk.Host;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Json;
 using Lip.Sdk.Mcmod;
@@ -32,7 +33,7 @@ internal sealed class WorkspaceHarness {
     // the lock store use Fs directly.
     Faults = new FaultyFileSystem(Fs);
     Git = new FakeGitRemote();
-    CommandRunner = new Mock<ICommandRunner>();
+    CommandRunner = new Mock<IHookRunner>();
     Ui = new Mock<IUserInteraction>();
     Ui.Setup(u => u.PrintInfo(It.IsAny<string>()))
         .Callback((string message) => Infos.Add(message))
@@ -117,7 +118,7 @@ internal sealed class WorkspaceHarness {
     return new ModCatalogClient((url, _) => LoaderCatalogueUnavailable
             ? throw new HttpRequestException($"The test has no file at {url}.")
             : Task.FromResult(LoaderCatalogue()))
-        .GetLoaderSupport(cancellationToken);
+        .GetLoaderSupportAsync(cancellationToken);
   }
 
   /// Starts over with a new archive provider and service, as a new lip process does, so that
@@ -134,18 +135,18 @@ internal sealed class WorkspaceHarness {
         LockStore,
         ArchiveProvider,
         new ArchiveReader(),
-        new McmodInstaller(Faults, CommandRunner.Object, Ui.Object),
+        new McmodInstaller(Faults, new HookRunner(CommandRunner.Object), Ui.Object),
         workspaceRoot: () => Root,
-        systemPreparer: SystemPreparer.Object,
         downloadServerBuilds: DownloadServerBuilds,
         resolverCache: resolverCache,
         readCurseForge: ReadCurseForge,
-        readLoaderSupport: ReadLoaderSupport);
+        readLoaderSupport: ReadLoaderSupport,
+        confirmer: Confirmer);
   }
 
-  /// Prepares the system for programs (prot/lip-workspace.7.scd, "System dependencies"); does
-  /// nothing unless set up.
-  public Mock<ISystemPreparer> SystemPreparer { get; } = new();
+  /// The confirmer of the host that the service is created with (Host.IConfirmer); none unless a
+  /// test sets it and restarts.
+  public Host.IConfirmer? Confirmer { get; set; }
 
   /// Downloads: every URL added by AddDownload serves its bytes; any other fails.
   public Mock<IFileDownloader> Downloader { get; } = CreateDownloader();
@@ -197,7 +198,7 @@ internal sealed class WorkspaceHarness {
 
   public FakeGitRemote Git { get; }
 
-  public Mock<ICommandRunner> CommandRunner { get; }
+  public Mock<IHookRunner> CommandRunner { get; }
 
   public Mock<IUserInteraction> Ui { get; }
 

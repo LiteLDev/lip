@@ -11,6 +11,9 @@ import java.io.File;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 
+import org.levimc.lip.Cancel;
+import org.levimc.lip.LipException;
+
 /**
  * Reads and writes the configuration files (prot/config.toml.5.scd): the user configuration, {@code config.toml} in the config
  * directory ({@code github_proxy}, {@code language}, {@code run_hooks}), and the workspace configuration,
@@ -29,18 +32,6 @@ public final class ConfigStore {
         if (true) throw new UnsupportedOperationException();
     }
 
-    /** A configuration key with its value. */
-    public static final class Setting {
-        private Setting() { throw new UnsupportedOperationException(); }
-
-        public final String key;
-
-        /** What the file gives it, else its default; null when {@link #hasValue} is false. */
-        public final String value;
-
-        /** False for a key without a default that the file gives no value. */
-        public final boolean hasValue;
-    }
 
     /** The name of the configuration file of each scope. */
     public static final String FILE_NAME = "config.toml";
@@ -77,7 +68,10 @@ public final class ConfigStore {
      */
     public ConfigStore(File configDir, File workspaceRoot) { throw new UnsupportedOperationException(); }
 
-    /** Decides whether the user is in mainland China, for {@link #effectiveGithubProxy}; null is {@link Region#inMainlandChina()}. */
+    /**
+     * Decides whether the user is in mainland China, for {@link #effectiveGithubProxy}, such as
+     * {@code () -> Region.isMainlandChina(env)}; null (the default) takes the user as not in mainland China.
+     */
     public ConfigStore inMainlandChina(BooleanSupplier inMainlandChina) { throw new UnsupportedOperationException(); }
 
     /** The value of a key of the scope: what the file gives it, else its default; null when it has no value. */
@@ -91,6 +85,19 @@ public final class ConfigStore {
 
     /** Removes a key from the file of the scope, so that it takes its default or has no value. */
     public void delete(Scope scope, String name) throws ConfigException { throw new UnsupportedOperationException(); }
+
+
+    /** {@link #get(Scope, String)}, which fails with {@code ERR_PKG_TASK_CANCELLED} when {@code cancel} fired. */
+    public String get(Scope scope, String name, Cancel cancel) throws LipException { throw new UnsupportedOperationException(); }
+
+    /** {@link #list(Scope)}, which fails with {@code ERR_PKG_TASK_CANCELLED} when {@code cancel} fired. */
+    public List<Setting> list(Scope scope, Cancel cancel) throws LipException { throw new UnsupportedOperationException(); }
+
+    /** {@link #set(Scope, String, String)}, which fails with {@code ERR_PKG_TASK_CANCELLED} when {@code cancel} fired. */
+    public void set(Scope scope, String name, String value, Cancel cancel) throws LipException { throw new UnsupportedOperationException(); }
+
+    /** {@link #delete(Scope, String)}, which fails with {@code ERR_PKG_TASK_CANCELLED} when {@code cancel} fired. */
+    public void delete(Scope scope, String name, Cancel cancel) throws LipException { throw new UnsupportedOperationException(); }
 
     /** The value of {@code github_proxy}: a URI, or "" to reach GitHub directly; null when it is not configured. */
     public String githubProxy() throws ConfigException { throw new UnsupportedOperationException(); }

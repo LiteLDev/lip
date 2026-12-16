@@ -1,8 +1,11 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Lip.Sdk.Config;
+using Lip.Sdk.Host;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Json;
 using Lip.Sdk.Mcmod;
+using Lip.Sdk.Modpack;
 using Lip.Sdk.PublicApi;
 using Lip.Sdk.Services;
 using Lip.Sdk.Tests.Mcmod;
@@ -21,7 +24,7 @@ public class LipClientTests {
         _ws.Fs,
         _ws.Ui.Object,
         _cacheService.Object,
-        new ConfigService(_ws.Fs, _ws.Ui.Object),
+        new ConfigStore(_ws.Fs, _ws.Ui.Object),
         _ws.Service);
   }
 
@@ -274,7 +277,7 @@ public class LipClientTests {
     _ws.Ui.Setup(u => u.Ask(It.IsAny<string>())).ReturnsAsync("github.com/owner/repo");
 
     // Act
-    LipClient client = LipClient.Create(_ws.Fs, _ws.Ui.Object);
+    LipClient client = LipClient.Create(_ws.Fs, _ws.Ui.Object, new HostServices(Mock.Of<ICommandRunner>()));
     await client.Init();
 
     // Assert
@@ -289,7 +292,7 @@ public class LipClientTests {
     _ws.Fs.AddFile(_liprcPath, new("""{ "github_proxy": "https://proxy.com" }"""));
 
     // Act
-    LipClient client = LipClient.Create(_ws.Fs, _ws.Ui.Object);
+    LipClient client = LipClient.Create(_ws.Fs, _ws.Ui.Object, new HostServices(Mock.Of<ICommandRunner>()));
     await client.List();
 
     // Assert
@@ -313,7 +316,7 @@ public class LipClientTests {
     }
 
     _ws.Fs.AddFile(_liprcPath, new(liprc));
-    LipClient client = LipClient.Create(_ws.Fs, _ws.Ui.Object);
+    LipClient client = LipClient.Create(_ws.Fs, _ws.Ui.Object, new HostServices(Mock.Of<ICommandRunner>()));
     CancellationToken ct = TestContext.Current.CancellationToken;
 
     // Act
@@ -335,7 +338,7 @@ public class LipClientTests {
     // Arrange
     _ws.AddFile("pkg/lip.toml", WorkspaceHarness.LipToml("example.com/lib", "1.0.0"));
     _ws.Fs.AddFile(_liprcPath, new("""{ "github_proxy": "https://proxy.com" }"""));
-    LipClient client = LipClient.Create(_ws.Fs, _ws.Ui.Object);
+    LipClient client = LipClient.Create(_ws.Fs, _ws.Ui.Object, new HostServices(Mock.Of<ICommandRunner>()));
 
     // Act
     await client.Install(
@@ -361,7 +364,7 @@ public class LipClientTests {
     };
 
     // Act
-    LipClient client = LipClient.Create(fs, _ws.Ui.Object);
+    LipClient client = LipClient.Create(fs, _ws.Ui.Object, new HostServices(Mock.Of<ICommandRunner>()));
     await client.Init();
     IOException ex = await Assert.ThrowsAsync<IOException>(client.List);
 
@@ -437,7 +440,7 @@ public class LipClientTests {
     // Assert
     Assert.Equal("2.0.0", plan.Version);
     Assert.Equal(
-        [new PinnedPackage(BedrockServer.Repository, WorkspaceHarness.GameVersion)], plan.Pinned);
+        [new PinnedPackage(GameDependency.ClientGame, WorkspaceHarness.GameVersion)], plan.Pinned);
     Assert.Equal(["worlds/One"], plan.Worlds.Select(w => w.Path));
     Assert.Empty(noWorlds.Worlds);
     Assert.Empty(_ws.Fs.Directory.GetFiles(_ws.Root, "*.mcmodpack"));

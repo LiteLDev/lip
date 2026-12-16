@@ -7,6 +7,8 @@ package pkgmodel
 import (
 	"fmt"
 	"strings"
+
+	"github.com/LiteLDev/lip/sdk/go/ids"
 )
 
 const (
@@ -116,8 +118,11 @@ type Entry struct {
 	// key MinecraftID (or BDSID) in "deps" (not part of Deps), or "" when it
 	// has none. It is never downloaded: the game version of the workspace
 	// satisfies it.
-	Game   string
-	Assets []Asset
+	Game string
+	// GameVariant is the variant of the game dependency: the build of the
+	// game for the server ("", "windows" or "linux").
+	GameVariant string
+	Assets      []Asset
 	// Preserve and Purge are the "preserve" and "purge" globs.
 	Preserve []string
 	Purge    []string
@@ -158,9 +163,11 @@ type Dep struct {
 
 // ModpackKey is the virtual dependency that marks the entry of a modpack, and
 // ModpackRange its only value (lip.toml(5), "Keys").
+//
+// Deprecated: use ids.ModpackKey and ids.ModpackRange.
 const (
-	ModpackKey   = "@modpack"
-	ModpackRange = "*"
+	ModpackKey   = ids.ModpackKey
+	ModpackRange = ids.ModpackRange
 )
 
 // MinecraftID is the source that names the Minecraft client: the game
@@ -168,33 +175,29 @@ const (
 // virtual: there is no repository and nothing to download; a launcher
 // satisfies it with the game version of the instance, which must satisfy
 // its range. Compared ASCII case-insensitively.
-const MinecraftID = "github.com/LiteLDev/minecraft"
+//
+// Deprecated: use ids.MinecraftID.
+const MinecraftID = ids.MinecraftID
 
 // BDSID is the source that names Bedrock Dedicated Server, the game
 // dependency of a server entry. Like MinecraftID it is virtual: it is never
 // fetched from a repository.
-const BDSID = "github.com/LiteLDev/bds"
+//
+// Deprecated: use ids.BDSID, the legacy alias of ids.MinecraftID.
+const BDSID = ids.BDSID
 
 // BarePrefix is what a name without a path prefix stands for: "bds" is
 // "github.com/LiteLDev/bds", "LeviLamina" is "github.com/LiteLDev/LeviLamina".
-const BarePrefix = "github.com/LiteLDev/"
+//
+// Deprecated: use ids.ShortPrefix.
+const BarePrefix = ids.ShortPrefix
 
 // ExpandBare is a key of "deps" (or a package argument) with a bare package
 // id, one without a '/' ("bds", "minecraft", "LeviLamina#client"), written
 // in full: BarePrefix and the name. Any other key is returned as it is.
-func ExpandBare(key string) string {
-	if key == "" || IsVirtualDependency(key) {
-		return key
-	}
-	id := key
-	if k := strings.IndexAny(id, "#@"); k >= 0 {
-		id = id[:k]
-	}
-	if id == "" || strings.Contains(id, "/") || strings.Contains(id, ":") {
-		return key
-	}
-	return BarePrefix + key
-}
+//
+// Deprecated: use ids.ExpandShort.
+func ExpandBare(key string) string { return ids.ExpandShort(key) }
 
 // InternalDomain is the domain of the packages lip and the launchers define
 // themselves, which come from no repository: the content packages
@@ -271,18 +274,45 @@ func equalFoldASCII(a, b string) bool {
 
 // IsVirtualDependency reports whether a key of "deps" is a virtual
 // dependency: it starts with "@" and names no package.
-func IsVirtualDependency(key string) bool { return strings.HasPrefix(key, "@") }
+//
+// Deprecated: the "@" keys are the fake dependency; use ids.IsFake.
+func IsVirtualDependency(key string) bool { return ids.IsFake(key) }
+
+// LibraryKey is the virtual dependency that marks a prerequisite library. It
+// is a marker only: it has no effect on resolution.
+const LibraryKey = "@library"
+
+// IsDefinedVirtualDependency reports whether a virtual key is one that
+// lip.toml(5) defines ("@modpack" or "@library"); any other is ignored.
+func IsDefinedVirtualDependency(key string) bool { return key == ModpackKey || key == LibraryKey }
 
 // VirtualDependencyProblem is why a member of "deps" with a virtual key is not
-// valid, or "" when it is valid.
+// valid, or "" when it is valid: a defined one must have the value "*"; any
+// other is ignored, whatever its value.
 func VirtualDependencyProblem(key, value string) string {
-	if key != ModpackKey {
-		return fmt.Sprintf("'%s' is not a virtual dependency: the only one is '%s'", key, ModpackKey)
-	}
-	if value != ModpackRange {
-		return fmt.Sprintf("the value of '%s' must be \"%s\", not '%s'", ModpackKey, ModpackRange, value)
+	if IsDefinedVirtualDependency(key) && value != ModpackRange {
+		return fmt.Sprintf("the value of '%s' must be \"%s\", not '%s'", key, ModpackRange, value)
 	}
 	return ""
+}
+
+// IsGameBuild reports whether a variant is one the game dependency may have:
+// a build of the game for the server ("", "windows" or "linux").
+func IsGameBuild(variant string) bool {
+	return variant == "" || variant == "windows" || variant == "linux"
+}
+
+// GameDependency reports whether a key of "deps" (expanded, without "@<ref>")
+// names the game, github.com/LiteLDev/minecraft or its legacy alias
+// github.com/LiteLDev/bds, ignoring ASCII case, and with which variant. ok is
+// true for any variant; valid is false for a variant that IsGameBuild
+// rejects.
+func GameDependency(key string) (variant string, ok, valid bool) {
+	path, variant, _ := strings.Cut(key, "#")
+	if !equalFoldASCII(path, MinecraftID) && !equalFoldASCII(path, BDSID) {
+		return "", false, false
+	}
+	return variant, true, IsGameBuild(variant)
 }
 
 // AssetType is the "type" of an asset.

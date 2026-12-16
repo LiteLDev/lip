@@ -5,7 +5,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 
-import org.levimc.lip.engine.Cancel;
+import org.levimc.lip.Cancel;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -33,10 +33,19 @@ public final class ClientVersions {
 
     /** A version of the client: as the file writes it, and whether it is a preview. */
     public static final class Version implements GameRelease {
-        public final String version;
-        public final boolean preview;
+        final String version;
+        public String version() {
+            return version;
+        }
+        final boolean preview;
+        public boolean preview() {
+            return preview;
+        }
+        final long code;
         /** The member {@code code} of the file for Android, when it is an integer; 0 otherwise. */
-        public final long code;
+        public long code() {
+            return code;
+        }
 
         public Version(String version, boolean preview, long code) {
             this.version = version;
@@ -115,12 +124,17 @@ public final class ClientVersions {
         return url(baseUrl, platform);
     }
 
+    /** The directory of the files of the versions of the game that this reads. */
+    String baseUrl() {
+        return baseUrl;
+    }
+
     private static boolean isPlatform(String platform, String want) {
         return platform != null && CatalogStrings.asciiEqualsIgnoreCase(platform, want);
     }
 
     /** The member of the file for Android that holds the versions of platform; null when it is not of Android. */
-    private static String androidMember(String platform) {
+    static String androidMember(String platform) {
         if (isPlatform(platform, "android-arm64")) return "arm64-v8a";
         if (isPlatform(platform, "android-arm")) return "armeabi-v7a";
         if (isPlatform(platform, "android-x64")) return "x86_64";
@@ -192,8 +206,8 @@ public final class ClientVersions {
     }
 
     /** The versions of the client of the platform of the instances ({@link CatalogEnv#platform()}). */
-    public List<Version> load(Cancel c, boolean refresh) throws CatalogException {
-        return load(c, env.platform(), refresh);
+    public List<Version> load(boolean refresh, Cancel c) throws CatalogException {
+        return load(env.platform(), refresh, c);
     }
 
     /**
@@ -203,7 +217,7 @@ public final class ClientVersions {
      * @throws CatalogException {@code ERR_PKG_INDEX_UNAVAILABLE} when neither the site nor the cache has the file,
      *                          which then has no versions; {@code ERR_PKG_TASK_CANCELLED} when c fires
      */
-    public List<Version> load(Cancel c, String platform, boolean refresh) throws CatalogException {
+    public List<Version> load(String platform, boolean refresh, Cancel c) throws CatalogException {
         String url = urlOf(platform);
         if (url == null) return Collections.emptyList();
         return read(platform, env.readFile(c, url, refresh, CatalogException.ERR_PKG_INDEX_UNAVAILABLE));

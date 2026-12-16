@@ -297,6 +297,18 @@ func (t *Tooth) getVariant(label, rid string) (*mergedVariant, error) {
 // makes the variant absent. Placements and globs that are not valid in a
 // package file are left out.
 func convertEntry(m *mergedVariant, side, platform string) (*doc.Object, error) {
+	return convertEntryNoted(m, side, platform, nil, "")
+}
+
+// convertEntryNoted is convertEntry with notes: when notes is not nil, it
+// tells about the variant made absent and about the placements and globs
+// left out, each prefixed by field.
+func convertEntryNoted(m *mergedVariant, side, platform string, notes *[]string, field string) (*doc.Object, error) {
+	note := func(format string, args ...any) {
+		if notes != nil {
+			*notes = append(*notes, field+fmt.Sprintf(format, args...))
+		}
+	}
 	entry := doc.NewObject()
 	entry.Set("side", side)
 	entry.Set("platform", platform)
@@ -312,6 +324,9 @@ func convertEntry(m *mergedVariant, side, platform string) (*doc.Object, error) 
 	var assets []any
 	for i, a := range m.assets {
 		if a.Type != manifest.AssetSelf && a.Type != manifest.AssetZip {
+			note(".assets[%d]: %s has no asset type \"%s\", so the variant has no entry here."+
+				" Publish its files as a ZIP archive and use an asset of type \"zip\".",
+				i, pkgmodel.PackageFileName, a.Type)
 			return nil, nil
 		}
 		raw := m.rawAssets[i]
@@ -347,6 +362,9 @@ func convertEntry(m *mergedVariant, side, platform string) (*doc.Object, error) 
 				o.Set("src", src)
 				o.Set("dest", dest)
 				place = append(place, o)
+			} else {
+				note(".assets[%d]: the placement '%s' -> '%s' becomes '%s' -> '%s', which is not"+
+					" valid in %s; it was left out.", i, p.Src, p.Dest, src, dest, pkgmodel.PackageFileName)
 			}
 		}
 		if len(place) > 0 {
@@ -358,8 +376,14 @@ func convertEntry(m *mergedVariant, side, platform string) (*doc.Object, error) 
 		entry.Set("assets", assets)
 	}
 
-	addGlobs(entry, "preserve", PreserveFiles(m.preserve))
-	addGlobs(entry, "purge", RemoveFiles(m.remove))
+	addGlobs(entry, "preserve", PreserveFiles(m.preserve), func(g string) {
+		note(".preserve_files: the pattern '%s' is not a valid glob of %s; it was left out.",
+			g, pkgmodel.PackageFileName)
+	})
+	addGlobs(entry, "purge", RemoveFiles(m.remove), func(g string) {
+		note(".remove_files: the pattern '%s' is not a valid glob of %s; it was left out.",
+			g, pkgmodel.PackageFileName)
+	})
 
 	h := ConvertScripts(m.scripts)
 	hooks := doc.NewObject()
@@ -373,10 +397,11 @@ func convertEntry(m *mergedVariant, side, platform string) (*doc.Object, error) 
 	return entry, nil
 }
 
-func addGlobs(entry *doc.Object, key string, globs []string) {
+func addGlobs(entry *doc.Object, key string, globs []string, leftOut func(string)) {
 	var list []any
 	for _, g := range globs {
 		if TryParseGlob(g) == nil {
+			leftOut(g)
 			continue
 		}
 		list = append(list, g)

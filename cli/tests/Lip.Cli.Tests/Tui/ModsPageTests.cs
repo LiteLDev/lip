@@ -1,9 +1,11 @@
 using System.IO.Abstractions.TestingHelpers;
+using Lip.Cli.Host;
 using Lip.Cli.Tui;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Pages.Mods;
 using Lip.Cli.Tui.Widgets;
 using Lip.Sdk.Catalog;
+using Lip.Sdk.Config;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod;
 using Lip.Sdk.Mcmod.Install;
@@ -144,7 +146,7 @@ public sealed class ModsPageTests {
       Catalog = url => _catalogue(url),
       CatalogRequest = _catalogueRequest,
       CreateClient = (interaction, hookOutput, workspace) => new LipClient(
-          fs, interaction, new CacheService(fs, interaction), new ConfigService(fs, interaction),
+          fs, interaction, new CacheService(fs, interaction), new ConfigStore(fs, interaction),
           new McmodService(
               fs, interaction, new LockStore(fs), _archives.Object, new ArchiveReader(),
               new McmodInstaller(fs, new CommandRunner(hookOutput), interaction),
@@ -1354,8 +1356,8 @@ public sealed class ModsPageTests {
       await tui.WaitFor("An economy core");
       Assert.Equal(2, Volatile.Read(ref reads));
       Assert.Same(
-          await tui.Context.Catalog.GetIndex(TestContext.Current.CancellationToken),
-          await tui.Context.Catalog.GetIndex(TestContext.Current.CancellationToken));
+          await tui.Context.Catalog.GetIndexAsync(TestContext.Current.CancellationToken),
+          await tui.Context.Catalog.GetIndexAsync(TestContext.Current.CancellationToken));
       Assert.Equal(2, Volatile.Read(ref reads));
     }
     finally {

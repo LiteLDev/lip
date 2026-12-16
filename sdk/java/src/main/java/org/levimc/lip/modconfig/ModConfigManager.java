@@ -13,12 +13,12 @@ public final class ModConfigManager {
     }
 
     /** The configuration files of a mod directory, as relative paths. */
-    public static List<String> listFiles(File modRoot) {
+    public static List<String> files(File modRoot) {
         return ConfigFiles.list(modRoot);
     }
 
     public static boolean hasEditableConfig(File modRoot) {
-        return !listFiles(modRoot).isEmpty();
+        return !files(modRoot).isEmpty();
     }
 
     /**

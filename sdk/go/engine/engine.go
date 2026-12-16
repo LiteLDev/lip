@@ -141,7 +141,7 @@ type Engine struct {
 	// levimc reads levimc.org (levimc.go); readCurseForge reads the
 	// CurseForge API with the application's key, nil without one.
 	levimc         *levimcClient
-	readCurseForge curseForgeReader
+	readCurseForge CurseForgeReader
 }
 
 // New returns an engine for the workspace dir with Options, which also take

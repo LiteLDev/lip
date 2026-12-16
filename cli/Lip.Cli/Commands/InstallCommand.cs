@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using Lip.Cli.Host;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.PublicApi;
 using Spectre.Console.Cli;
@@ -39,12 +40,12 @@ public class InstallCommand(LipClient lipClient, IUserInteraction userInteractio
   }
 
   public override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken) {
+    LipClients.UseOptions(_lipClient, settings.AcceptRosettaLicense, settings.Yes);
     await _lipClient.Install(
         settings.Packages,
         settings.DryRun,
         cancellationToken,
         settings.AcceptEula,
-        acceptRosettaLicense: settings.AcceptRosettaLicense,
         noHooks: settings.NoHooks,
         assumeYes: settings.Yes);
     if (settings.DryRun) {

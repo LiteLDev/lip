@@ -259,6 +259,9 @@ func ReadLocal(ctx context.Context, path, side, platform string) (*LocalPackage,
 	panic("stub")
 }
 
+// CurseForgeReader reads a URL of the CurseForge API (with its API key).
+type CurseForgeReader func(ctx context.Context, url string) ([]byte, error)
+
 // CurseForgeFileInfo is what CurseForgeFileGroups reads of a file of a
 // CurseForge project.
 type CurseForgeFileInfo struct {
@@ -415,32 +418,6 @@ func (e *Engine) ImportLocalMod(ctx context.Context, path string) (string, error
 // ReleaseLocalMod uninstalls the content package identity that
 // ImportLocalMod installed.
 func (e *Engine) ReleaseLocalMod(ctx context.Context, identity string) error { panic("stub") }
-
-// ImportModFolder and ReleaseModFolder: .lip/state.json, else the one that
-// prot/lip-compatibility.7.scd, "tooth_lock.json" derives from a
-// tooth_lock.json (with the commits of its packages when resolveCommits,
-// as it is written then), else nil. other reports a state file of another
-// side or platform than the engine's.
-func (e *Engine) loadForModFolder(ctx context.Context, resolveCommits bool) (lf *pkgmodel.LockFile,
-	other bool, err error) {
-	lf, exists, err := pkgfile.LoadWorkspace(e.Dir)
-	if err != nil {
-		return nil, false, err
-	}
-	if exists {
-		return lf, lf.Side != e.side || (e.opts.Platform != "" && lf.Platform != e.opts.Platform), nil
-	}
-	env, err := e.determineEnvironment(nil)
-	if err != nil {
-		return nil, false, err
-	}
-	var p archiveProvider
-	if resolveCommits {
-		p = e.newProvider()
-	}
-	lf, err = e.readToothLock(ctx, e.Dir, env, p, resolveCommits)
-	return lf, false, err
-}
 
 // ImportModFolder copies every file below the directory source to
 // mods/<folder>/<relative path> (prot/lip-sdk.3.scd, "Mod folders"). A file

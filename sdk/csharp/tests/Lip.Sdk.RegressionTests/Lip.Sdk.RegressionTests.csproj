@@ -5,7 +5,19 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The host of the SDK in the tests (TestEnvironment, ShellCommandRunner). -->
+    <Compile Include="..\Lip.Sdk.Tests\TestHost.cs" Link="TestHost.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\..\Lip.Sdk\Lip.Sdk.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The modules ids, versions and curseforge of lip-sdk(3), which moved out of Lip.Sdk.Mcmod
+         and Lip.Sdk.Catalog. -->
+    <Using Include="Lip.Sdk.Ids" />
+    <Using Include="Lip.Sdk.Versions" />
+    <Using Include="Lip.Sdk.CurseForge" />
   </ItemGroup>
 
 </Project>

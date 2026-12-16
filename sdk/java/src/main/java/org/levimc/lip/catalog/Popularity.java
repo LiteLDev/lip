@@ -34,9 +34,18 @@ public final class Popularity {
      * count, a count with a fraction and NaN are 0 (lip-catalog(7), "Members").
      */
     public static final class Entry {
-        public final String id;
-        public final double stars;
-        public final double downloads;
+        final String id;
+        public String id() {
+            return id;
+        }
+        final double stars;
+        public double stars() {
+            return stars;
+        }
+        final double downloads;
+        public double downloads() {
+            return downloads;
+        }
 
         public Entry(String id, double stars, double downloads) {
             this.id = id;
@@ -47,9 +56,18 @@ public final class Popularity {
 
     /** A package's rank. */
     public static final class Stat {
-        public final int k;
-        public final double percentile;
-        public final long heat;
+        final int k;
+        public int k() {
+            return k;
+        }
+        final double percentile;
+        public double percentile() {
+            return percentile;
+        }
+        final long heat;
+        public long heat() {
+            return heat;
+        }
 
         Stat(int k, double percentile, long heat) {
             this.k = k;

@@ -118,21 +118,40 @@ type Source struct {
 	Lock *pkgmodel.LockFile
 	// Platform is the platform of the exported entry, e.g. "win-x64".
 	Platform string
-	// Game is the game version of the instance as a SemVer version a.b.c
-	// (pkgmodel.ClientGameVersions), the version of the game dependency of the
-	// export; an export without one fails with ErrNoGameVersion.
+	// Game is the range of the game dependency of the export: the patch of
+	// the game of the instance, or its release when it has no patch
+	// (prot/lip-package.7.scd, "Game versions"); an export without one fails
+	// with ErrNoGameVersion.
 	Game string
-	// GameBuildHint is the build of the game of the instance: "" (none),
-	// "windows" or "linux"; a launcher of the client passes "", since the
-	// client game takes only the default variant. The game dependency of the export is
-	// github.com/LiteLDev/minecraft#<GameBuildHint> when it is not "" (the
-	// variant of a virtual dependency, prot/lip-package.7.scd, "Dependency
-	// kinds"); any other value fails the export with ErrInvalidMeta.
+	// GameBuildHint is the build of the game of the instance: "" for a client
+	// instance, "windows" or "linux" for a server workspace; any other value
+	// fails the export with ErrInvalidMeta. A client instance exports an entry
+	// of the side "client" that depends on github.com/LiteLDev/minecraft; a
+	// server workspace one of the side "server", with the worlds of its
+	// worlds/ (WorldsDir is then not read), that depends on
+	// github.com/LiteLDev/minecraft, or github.com/LiteLDev/minecraft#linux
+	// when GameBuildHint is "linux" (prot/lip-pkg.1.scd, "lip pkg export").
 	GameBuildHint string
 	// BehaviorPacks, ResourcePacks and SkinPacks are the shared pack
 	// folders; WorldsDir is the worlds folder of the exported player. A
 	// folder that is "" is not exported.
 	BehaviorPacks, ResourcePacks, SkinPacks, WorldsDir string
+}
+
+// side is the side of the exported entry.
+func (s Source) side() string {
+	if s.GameBuildHint != "" {
+		return pkgmodel.SideServer
+	}
+	return pkgmodel.SideClient
+}
+
+// worldsDir is the folder of the exported worlds.
+func (s Source) worldsDir() string {
+	if s.GameBuildHint != "" {
+		return filepath.Join(s.InstanceDir, "worlds")
+	}
+	return s.WorldsDir
 }
 
 // BuildPlan reads what exporting the instance shares. Mods, packs, add-ons
@@ -203,7 +222,7 @@ func BuildPlan(src Source) (*Plan, error) {
 		}
 	}
 	for _, p := range locals {
-		for _, d := range localDeps(p, src.Platform) {
+		for _, d := range localDeps(p, src.side(), src.Platform) {
 			id := d
 			if k := strings.IndexByte(id, '#'); k >= 0 {
 				id = id[:k]
@@ -331,9 +350,9 @@ func BuildPlan(src Source) (*Plan, error) {
 			})
 		}
 	}
-	if src.WorldsDir != "" {
-		for _, folder := range subdirs(src.WorldsDir) {
-			dir := filepath.Join(src.WorldsDir, folder)
+	if worldsDir := src.worldsDir(); worldsDir != "" {
+		for _, folder := range subdirs(worldsDir) {
+			dir := filepath.Join(worldsDir, folder)
 			if ownedWorlds[fold(key(dir))] || !isFile(filepath.Join(dir, "level.dat")) {
 				continue
 			}
@@ -370,7 +389,7 @@ func contentItem(p *pkgmodel.LockedPackage, src Source, key func(string) string)
 			item.archive = local
 		}
 	}
-	if entry := parsed.SelectEntry(p.Variant, pkgmodel.SideClient, src.Platform); entry != nil {
+	if entry := parsed.SelectEntry(p.Variant, src.side(), src.Platform); entry != nil {
 		for _, a := range entry.Assets {
 			if a.Type == typ && a.Embedded() {
 				item.src = a.Src
@@ -479,12 +498,12 @@ func lockedID(p *pkgmodel.LockedPackage) string {
 }
 
 // localDeps are the dependency keys of the client entry of a local package.
-func localDeps(p *pkgmodel.LockedPackage, platform string) []string {
+func localDeps(p *pkgmodel.LockedPackage, side, platform string) []string {
 	parsed, err := pkgfile.Parse(p.Manifest)
 	if err != nil {
 		return nil
 	}
-	entry := parsed.SelectEntry(p.Variant, pkgmodel.SideClient, platform)
+	entry := parsed.SelectEntry(p.Variant, side, platform)
 	if entry == nil {
 		return nil
 	}

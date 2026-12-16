@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.RegularExpressions;
+using Lip.Cli.Host;
 using Lip.Cli.Tests.Tui.Screenshots;
 using Lip.Cli.Tui.I18n;
 using Lip.Sdk.Infrastructure;

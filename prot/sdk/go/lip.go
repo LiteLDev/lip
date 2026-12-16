@@ -37,9 +37,15 @@
 //	              configuration files of mods
 //	serverfiles   server.properties and the player lists of the server
 //	deeplink      levimc:// links
+//	ids           dependency kinds (fake, short, virtual, normal), the game
+//	              (MinecraftID and its alias BDSID), where versions are listed
+//	versions      versions of the game (ParseGame), comparing versions
+//	curseforge    CurseForge with the host's API key: the browsing feed,
+//	              projects, file versions and groups
 //	ref           package sources: ParsePackageSpec, PackageKey, Identity
-//	pkgmodel, pkgfile
-//	              the package file and the state file
+//	packagefile   the package file and the state file, lip pkg init and
+//	              lip pkg migrate, and the editor of a package file
+//	pkgmodel      asset types and helpers of package ids
 //	host          the host interfaces: Environment, Reporter, Confirmer,
 //	              CommandRunner, GameProvider (below)
 //	dirs, httpclient, gitproto
@@ -100,7 +106,8 @@
 //	ERR_PKG_QUERY_FAILED              catalog.BlockLoaderCheckFailed
 //	ERR_LL_NO_COMPATIBLE_VERSION      catalog.BlockNoCompatibleLoader
 //	ERR_LL_VERSION_UNSUPPORTED        catalog.BlockLoaderVersionInvalid
-//	ERR_PKG_VERSION_NOT_FOUND         catalog.BlockVersionNotFound
+//	ERR_PKG_VERSION_NOT_FOUND         catalog.BlockVersionNotFound,
+//	                                  catalog.ErrVersionNotFound
 //	ERR_PKG_LOCAL_NOT_FOUND           localcontent.ErrLocalNotFound
 //	ERR_PKG_LOCAL_NOT_A_PACKAGE       localcontent.ErrNotAPackage
 //	ERR_NOT_A_MODPACK                 localcontent.ErrNotAModpack

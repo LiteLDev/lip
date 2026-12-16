@@ -1,4 +1,5 @@
 using System.IO.Abstractions.TestingHelpers;
+using Lip.Cli.Host;
 using Lip.Cli.Servers;
 using Lip.Cli.Tui;
 using Lip.Cli.Tui.I18n;
@@ -6,6 +7,7 @@ using Lip.Cli.Tui.Pages.GetMods;
 using Lip.Cli.Tui.Pages.Server;
 using Lip.Cli.Tui.Widgets;
 using Lip.Sdk.Catalog;
+using Lip.Sdk.Config;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod;
 using Lip.Sdk.Mcmod.Install;
@@ -171,7 +173,7 @@ public sealed class GetModsPageTests {
       CurseForge = curseForge,
       // A client whose archives are those of the test: nothing is read from the network.
       CreateClient = archives is null ? null : (interaction, hookOutput, root) => new LipClient(
-          fs, interaction, new CacheService(fs, interaction), new ConfigService(fs, interaction),
+          fs, interaction, new CacheService(fs, interaction), new ConfigStore(fs, interaction),
           new McmodService(
               fs, interaction, new LockStore(fs), archives.Object, new ArchiveReader(),
               new McmodInstaller(fs, new CommandRunner(hookOutput), interaction),
@@ -313,7 +315,7 @@ public sealed class GetModsPageTests {
     await tui.WaitFor("1.3.0");
 
     // The dialog of the details of a mod, which other pages show, reads the same file.
-    CatalogIndex index = await tui.Context.Catalog.GetIndex(
+    CatalogIndex index = await tui.Context.Catalog.GetIndexAsync(
         TestContext.Current.CancellationToken);
     await tui.Invoke(() => tui.Context.Show(new ModDetailsDialog(index.Mods[0])));
     await tui.WaitFor($"[ {ModDetailsText.Readme} ]");
@@ -360,7 +362,7 @@ public sealed class GetModsPageTests {
     });
     if (dialog) {
       // The dialog of the details of a mod: Esc closes it.
-      CatalogIndex index = await tui.Context.Catalog.GetIndex(
+      CatalogIndex index = await tui.Context.Catalog.GetIndexAsync(
           TestContext.Current.CancellationToken);
       await tui.Invoke(() => tui.Context.Show(new ModDetailsDialog(index.Mods[0])));
       await tui.WaitFor($"[ {ModDetailsText.Readme} ]");
@@ -750,8 +752,8 @@ public sealed class GetModsPageTests {
 
   [Fact]
   public async Task Install_InAWorkspaceWithoutAGame_OffersANewServerInstead() {
-    // Alpha, as a mod that names neither the game nor the loader, and so has no games, whose
-    // install cannot set the workspace up (prot/lip-install.1.scd, "Setting up").
+    // Alpha, as a mod that is no modpack, whose install cannot set the workspace up
+    // (prot/lip-install.1.scd, "The game and the loader").
     MockFileSystem fs = Workspace(game: null, loader: null);
     using TuiHarness tui = TuiHarness.Start(new TuiHarnessOptions {
       FileSystem = fs,
@@ -768,14 +770,14 @@ public sealed class GetModsPageTests {
     tui.Press(ConsoleKey.Enter);
 
     // No version is asked for: a short message, and a button that leads to a server.
-    await tui.WaitFor("This folder has no server yet. Set one up first.");
+    await tui.WaitFor(GetModsText.NoServer);
     Assert.Contains("[ Set up server… ]", tui.Screen);
     Assert.DoesNotContain("Custom…", tui.Screen);
     tui.Snapshot("getmods-no-server");
 
     // Esc changes nothing.
     tui.Press(ConsoleKey.Escape);
-    await tui.WaitUntilGone("Set one up first.");
+    await tui.WaitUntilGone(GetModsText.NoServer);
     Assert.Equal(PageId.GetMods, await tui.Invoke(() => tui.Context.CurrentPage));
 
     // Enter on the button starts the setup on the Server page.
@@ -789,11 +791,10 @@ public sealed class GetModsPageTests {
   }
 
   [Fact]
-  public async Task Install_OfAModThatNeedsTheLoader_InAWorkspaceWithoutAGame_OffersItsVersions() {
-    // Alpha depends on LeviLamina, so lip install of it sets the workspace up with the game that
-    // LeviLamina needs (prot/lip-install.1.scd, "Setting up"): no server is offered instead, and
-    // every version that names the loader is, though none fits a game that the workspace does
-    // not have.
+  public async Task Install_OfAModThatNeedsTheLoader_InAWorkspaceWithoutAGame_OffersANewServer() {
+    // Alpha depends on LeviLamina and names its games, but is no modpack: lip install installs
+    // only a modpack in a workspace without a game (prot/lip-install.1.scd, "The game and the
+    // loader"), so a server is offered instead of its versions.
     MockFileSystem fs = Workspace(game: null, loader: null);
     using TuiHarness tui = TuiHarness.Start(new TuiHarnessOptions {
       FileSystem = fs,
@@ -806,10 +807,9 @@ public sealed class GetModsPageTests {
     await tui.WaitFor("Install…");
     tui.Press(ConsoleKey.Enter);
 
-    await tui.WaitFor("github.com/acme/Alpha@1.3.0");
-    Assert.Contains("1.0.0", tui.Screen);
-    Assert.DoesNotContain("This folder has no server yet.", tui.Screen);
-    Assert.DoesNotContain("[ Set up server… ]", tui.Screen);
+    await tui.WaitFor(GetModsText.NoServer);
+    Assert.Contains($"[ {CommonText.SetUpServer} ]", tui.Screen);
+    Assert.DoesNotContain("github.com/acme/Alpha@1.3.0", tui.Screen);
   }
 
   [Fact]
@@ -1186,7 +1186,7 @@ public sealed class GetModsPageTests {
       Language language, int width, int height) {
     using TuiHarness tui = Start(language, width, height);
     CatalogIndex index = await new ModCatalogClient((url, _) => Task.FromResult(Catalog(url)))
-        .GetIndex(TestContext.Current.CancellationToken);
+        .GetIndexAsync(TestContext.Current.CancellationToken);
     await tui.Settle();
 
     // Act: what a page does to show the details of a mod of the catalogue.
@@ -1237,7 +1237,7 @@ public sealed class GetModsPageTests {
             ? throw new IOException("offline")
             : Catalog(url));
     CatalogIndex index = await new ModCatalogClient((url, _) => Task.FromResult(Catalog(url)))
-        .GetIndex(TestContext.Current.CancellationToken);
+        .GetIndexAsync(TestContext.Current.CancellationToken);
     await tui.Settle();
 
     await tui.Invoke(() => tui.Context.Show(new ModDetailsDialog(index.Mods[0])));
@@ -1727,7 +1727,7 @@ public static class ModpackWorld {
       MockFileSystem fs, Mock<IArchiveProvider> archives, IUserInteraction interaction,
       Func<Stream> hookOutput, string root) =>
       new(
-          fs, interaction, new CacheService(fs, interaction), new ConfigService(fs, interaction),
+          fs, interaction, new CacheService(fs, interaction), new ConfigStore(fs, interaction),
           new McmodService(
               fs, interaction, new LockStore(fs), archives.Object, new ArchiveReader(),
               new McmodInstaller(fs, new CommandRunner(hookOutput), interaction),
