@@ -233,6 +233,9 @@ func dependencyIDs(p *pkgmodel.LockedPackage, side, platform string) []string {
 	}
 	var out []string
 	for _, d := range entry.Deps {
+		if strings.HasPrefix(d.Key, "@") {
+			continue // a fake dependency ("@modpack", "@library", ...) names no package
+		}
 		key := pkgmodel.ExpandBare(d.Key)
 		source, err := ref.Parse(key, true)
 		if err != nil {

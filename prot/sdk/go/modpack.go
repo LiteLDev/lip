@@ -103,6 +103,8 @@ type Plan struct {
 	// Game is the version of the game dependency, the game version of the
 	// instance as a SemVer version (Source.Game).
 	Game string `json:"game"`
+	// GameBuildHint is the variant of the game dependency (Source.GameBuildHint).
+	GameBuildHint string `json:"gameBuildHint,omitempty"`
 	// LeviLamina is the version of LeviLamina the pack depends on, "" when
 	// the instance has none.
 	LeviLamina string `json:"leviLamina,omitempty"`
@@ -120,6 +122,13 @@ type Source struct {
 	// (pkgmodel.ClientGameVersions), the version of the game dependency of the
 	// export; an export without one fails with ErrNoGameVersion.
 	Game string
+	// GameBuildHint is the build of the game of the instance: "" (none),
+	// "windows" or "linux"; a launcher of the client passes "", since the
+	// client game takes only the default variant. The game dependency of the export is
+	// github.com/LiteLDev/minecraft#<GameBuildHint> when it is not "" (the
+	// variant of a virtual dependency, prot/lip-package.7.scd, "Dependency
+	// kinds"); any other value fails the export with ErrInvalidMeta.
+	GameBuildHint string
 	// BehaviorPacks, ResourcePacks and SkinPacks are the shared pack
 	// folders; WorldsDir is the worlds folder of the exported player. A
 	// folder that is "" is not exported.
@@ -130,7 +139,8 @@ type Source struct {
 // and worlds, whether no package installed them or they are content
 // packages of levimc.internal (imported by hand), are embedded as assets of
 // their type ("mcmod", "mcpack", "mcaddon", "mcworld"): never dependencies,
-// never files under files/.
+// never files under files/. A GameBuildHint other than "", "windows" or
+// "linux" fails it with ErrInvalidMeta.
 func BuildPlan(src Source) (*Plan, error) { panic("stub") }
 
 // Meta is what the exported package file says about the pack.

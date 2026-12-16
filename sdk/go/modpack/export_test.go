@@ -338,3 +338,29 @@ func TestChosenLeavesOutTheExcludedIds(t *testing.T) {
 		}
 	}
 }
+
+func TestGameBuildHintIsTheVariantOfTheGameDependency(t *testing.T) {
+	src := fixture(t)
+	src.Lock = nil
+	src.GameBuildHint = "linux"
+	plan, err := BuildPlan(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := plan.Manifest(nil, Meta{ID: "modpack.local/x", Version: "1.0.0"}, "win-x64")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), `"github.com/LiteLDev/minecraft#linux" = "1.21.130"`) ||
+		strings.Contains(string(data), "bds") {
+		t.Errorf("game dependency:\n%s", data)
+	}
+	src.GameBuildHint = "Linux"
+	if _, err := BuildPlan(src); !errors.Is(err, ErrInvalidMeta) {
+		t.Errorf("BuildPlan with build hint Linux: %v", err)
+	}
+	plan.GameBuildHint = "osx"
+	if _, err := plan.Manifest(nil, Meta{ID: "modpack.local/x", Version: "1.0.0"}, "win-x64"); !errors.Is(err, ErrInvalidMeta) {
+		t.Errorf("build hint osx: %v", err)
+	}
+}
