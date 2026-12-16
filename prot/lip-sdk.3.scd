@@ -543,7 +543,7 @@ In both, the archive of the dropped content package in *.lip/local* ("Local cont
 |  *GitRemote { url: url, host: Host, githubProxy: string? }*: *async listRefs(prefixes: [string]) → {string: string}*, *async listTree(commit: string) → [string]*, *async fetchBlobs(commit: string, paths: [string]) → {string: bytes}*
 :  A git repository over HTTPS, Git protocol version 2, with the User-Agent *git/2.0 (<appName>)*, *<appName>* that of the *Environment* of the host. *listRefs* asks only for the refs that start with one of *prefixes* (*ls-refs*).
 |  *ObjectCache*
-:  The git objects kept in the cache of the host (*lip-userspace*(7), "Cache").
+:  The git objects that a *GitRemote* has fetched, kept in memory for the lifetime of the *ObjectCache*; it writes no file.
 
 *host*: the interfaces of the host, below, and *Host { gameProvider: GameProvider, commandRunner: CommandRunner, reporter: Reporter, confirmer: Confirmer, environment: Environment }*.
 
