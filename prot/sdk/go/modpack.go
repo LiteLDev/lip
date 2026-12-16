@@ -93,7 +93,7 @@ type Dependency struct {
 	Required bool `json:"required"`
 }
 
-// Plan is what exporting an instance shares. Every export is a modpack
+// Plan is what exporting an instance or a server workspace shares. Every export is a modpack
 // (the fake dependency "@modpack") whose game dependency is
 // github.com/LiteLDev/minecraft (pkgmodel.MinecraftID) at the game version
 // of the instance, with LeviLamina when the instance has it.
@@ -122,12 +122,13 @@ type Source struct {
 	// (pkgmodel.ClientGameVersions), the version of the game dependency of the
 	// export; an export without one fails with ErrNoGameVersion.
 	Game string
-	// GameBuildHint is the build of the game of the instance: "" (none),
-	// "windows" or "linux"; a launcher of the client passes "", since the
-	// client game takes only the default variant. The game dependency of the export is
-	// github.com/LiteLDev/minecraft#<GameBuildHint> when it is not "" (the
-	// variant of a virtual dependency, prot/lip-package.7.scd, "Dependency
-	// kinds"); any other value fails the export with ErrInvalidMeta.
+	// GameBuildHint is the build of the game of the instance: "" for a client
+	// instance, "windows" or "linux" for a server workspace; any other value
+	// fails the export with ErrInvalidMeta. A client instance exports an entry
+	// of the side "client" that depends on github.com/LiteLDev/minecraft; a
+	// server workspace one of the side "server" that depends on
+	// github.com/LiteLDev/minecraft#<GameBuildHint>, with the worlds of its
+	// worlds/ (WorldsDir is then not read).
 	GameBuildHint string
 	// BehaviorPacks, ResourcePacks and SkinPacks are the shared pack
 	// folders; WorldsDir is the worlds folder of the exported player. A

@@ -339,21 +339,65 @@ func TestChosenLeavesOutTheExcludedIds(t *testing.T) {
 	}
 }
 
-func TestGameBuildHintIsTheVariantOfTheGameDependency(t *testing.T) {
+func TestServerWorkspaceExportsAServerEntry(t *testing.T) {
 	src := fixture(t)
 	src.Lock = nil
 	src.GameBuildHint = "linux"
+	write(t, src.InstanceDir, "worlds/Bedrock level/level.dat", "lvl")
 	plan, err := BuildPlan(src)
 	if err != nil {
 		t.Fatal(err)
+	}
+	var worlds []string
+	for _, it := range plan.Items {
+		if it.Kind == KindWorld {
+			worlds = append(worlds, it.ID)
+		}
+	}
+	// The worlds of the workspace's worlds/, not those of WorldsDir.
+	if !slices.Equal(worlds, []string{"world:Bedrock level"}) {
+		t.Fatalf("worlds %v", worlds)
 	}
 	data, err := plan.Manifest(nil, Meta{ID: "modpack.local/x", Version: "1.0.0"}, "win-x64")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(string(data), `"github.com/LiteLDev/minecraft#linux" = "1.21.130"`) ||
-		strings.Contains(string(data), "bds") {
-		t.Errorf("game dependency:\n%s", data)
+		!strings.Contains(string(data), `side = "server"`) || strings.Contains(string(data), "bds") {
+		t.Errorf("a server workspace:\n%s", data)
+	}
+	parsed, err := pkgfile.ParseTOML(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if parsed.SelectEntry("", pkgmodel.SideServer, "win-x64") == nil {
+		t.Errorf("no server entry:\n%s", data)
+	}
+	src.GameBuildHint = "windows"
+	if plan, err = BuildPlan(src); err != nil {
+		t.Fatal(err)
+	}
+	if data, err = plan.Manifest(nil, Meta{ID: "modpack.local/x", Version: "1.0.0"}, "win-x64"); err != nil ||
+		!strings.Contains(string(data), `"github.com/LiteLDev/minecraft#windows"`) {
+		t.Errorf("windows: %v\n%s", err, data)
+	}
+	// A client instance keeps plain minecraft and the side "client".
+	src.GameBuildHint = ""
+	if plan, err = BuildPlan(src); err != nil {
+		t.Fatal(err)
+	}
+	if data, err = plan.Manifest(nil, Meta{ID: "modpack.local/x", Version: "1.0.0"}, "win-x64"); err != nil ||
+		!strings.Contains(string(data), `side = "client"`) || strings.Contains(string(data), "minecraft#") {
+		t.Errorf("client: %v\n%s", err, data)
+	}
+}
+
+func TestInvalidGameBuildHint(t *testing.T) {
+	src := fixture(t)
+	src.Lock = nil
+	plan, err := BuildPlan(src)
+	if err != nil {
+		t.Fatal(err)
 	}
 	src.GameBuildHint = "Linux"
 	if _, err := BuildPlan(src); !errors.Is(err, ErrInvalidMeta) {

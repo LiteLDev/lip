@@ -152,7 +152,8 @@ func (p *Plan) Manifest(excluded []string, meta Meta, platform string) ([]byte, 
 	return manifest(p.chosen(excluded), p.ChosenDependencies(excluded), meta, platform, p.Game, p.GameBuildHint)
 }
 
-// manifest is the lip.toml of a modpack: one client entry that depends on
+// manifest is the lip.toml of a modpack: one entry, of the side "server"
+// when buildHint is not "" and "client" otherwise, that depends on
 // "@modpack", on github.com/LiteLDev/minecraft[#buildHint] at the game
 // version game (the game dependency) and on the chosen dependencies.
 func manifest(chosen []entry, dependencies []Dependency, meta Meta, platform, game, buildHint string) ([]byte, error) {
@@ -211,7 +212,11 @@ func manifest(chosen []entry, dependencies []Dependency, meta Meta, platform, ga
 	}
 
 	e := doc.NewObject()
-	e.Set("side", pkgmodel.SideClient)
+	side := pkgmodel.SideClient
+	if buildHint != "" {
+		side = pkgmodel.SideServer
+	}
+	e.Set("side", side)
 	e.Set("platform", platform)
 	e.Set("deps", deps)
 	if len(assets) > 0 {
