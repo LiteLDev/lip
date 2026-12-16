@@ -12,6 +12,8 @@ import org.levimc.lip.host.GameProvider;
 import org.levimc.lip.host.HookConfirmation;
 import org.levimc.lip.host.Host;
 import org.levimc.lip.host.Progress;
+import org.levimc.lip.versions.GameVersion;
+import org.levimc.lip.versions.Versions;
 
 import java.io.File;
 import java.io.IOException;
@@ -194,14 +196,29 @@ public final class PackageEngine {
         return Http.proxied(proxy, url);
     }
 
+    /** Whether an interrupted operation left its journal in {@code workspace} (journal(5), "Recovery"). */
     public static boolean hasJournal(File workspace) {
         return Journal.exists(workspace);
+    }
+
+    /** Whether an interrupted operation left its journal in this workspace (lip-sdk(3), {@code Engine.hasJournal}). */
+    public boolean hasJournal() {
+        return Journal.exists(root);
     }
 
     /** What {@code action} would do, as a dry run of it ({@link Options#dryRun}) returns it; changes nothing. */
     public Plan plan(Action action, List<String> args, Options options, Cancel cancel, Reporter reporter) throws PackageException {
         Options o = new Options().dryRun(true).ignoreScripts(options.ignoreScripts).noDependencies(options.noDependencies);
         return run(action, args, o, cancel, reporter);
+    }
+
+    /**
+     * What installing {@code requests} (or, with {@code update}, updating them) would do (lip-sdk(3), {@code
+     * Engine.plan}): {@link Plan#packages} of a dry run, which fails as the operation would.
+     */
+    public List<PlannedPackage> plan(List<String> requests, boolean update, Cancel cancel, Reporter reporter)
+            throws PackageException {
+        return plan(update ? Action.UPDATE : Action.INSTALL, requests, new Options(), cancel, reporter).packages;
     }
 
     /** Installs packages; each becomes explicitly installed (cli 5.1). */
@@ -330,8 +347,18 @@ public final class PackageEngine {
         }
     }
 
-    public boolean importLocalMod(String folder, File source, java.util.function.Predicate<String> replace,
-                                  Cancel cancel, Reporter listener) throws PackageException {
+    /**
+     * Copies the files of the directory {@code source} into the folder {@code mods/<folder>} of the workspace, as a mod
+     * that the user put there, in one transaction: the record of the content package of the mod that owns the folder,
+     * if any, is dropped first, so that the files belong to no package afterwards (and adoption takes them). A file
+     * that exists is replaced only when {@code replace} says so for its path relative to {@code source}; a
+     * manifest.json disabled as manifest.json.close stays disabled. False, changing nothing, when {@code folder} is not
+     * the name of a folder, or the folder is owned by another package than such a content package, or by more than
+     * one. (The C# engine names it {@code ImportLocalMod}; lip-sdk(3) gives that name to {@link #importLocalMod(File,
+     * Cancel, Reporter)}.)
+     */
+    public boolean importModFolder(String folder, File source, java.util.function.Predicate<String> replace,
+                                   Cancel cancel, Reporter listener) throws PackageException {
         cancel.check();
         if (!validModFolder(folder)) return false;
         try (Journal journal = Journal.lock(root, Journal.outsideRoots(layout));
@@ -359,8 +386,13 @@ public final class PackageEngine {
         }
     }
 
-    /** Releases the content-package record before a confirmed deletion of the entire mod folder. */
-    public boolean releaseLocalMod(String folder, Cancel cancel, Reporter listener) throws PackageException {
+    /**
+     * Drops the record of the content package of the mod that owns the folder {@code mods/<folder>}, before the user
+     * deletes the whole folder, so that the state file records no file that is gone. False, changing nothing, as
+     * {@link #importModFolder} says; true otherwise, also when no package owns it. (The C# engine names it
+     * {@code ReleaseLocalMod}; lip-sdk(3) gives that name to {@link #releaseLocalMod(String, Cancel, Reporter)}.)
+     */
+    public boolean releaseModFolder(String folder, Cancel cancel, Reporter listener) throws PackageException {
         cancel.check();
         if (!validModFolder(folder)) return false;
         try (Journal journal = Journal.lock(root, Journal.outsideRoots(layout))) {
@@ -430,14 +462,206 @@ public final class PackageEngine {
     }
 
     /**
+     * Adoption (lip-workspace(7), "Adoption"; lip-sdk(3), {@code Engine.adopt}): records the mods, packs and worlds of
+     * the workspace that no installed package owns as explicitly installed content packages, their archives kept in
+     * {@code .lip/local}, changing no other file. Returns the identities adopted.
+     */
+    public List<String> adopt(Cancel cancel, Reporter listener) throws PackageException {
+        cancel.check();
+        if (Journal.exists(root)) recover(cancel, listener);
+        State state = state();
+        if (!state.side.equals(side)) return Collections.emptyList();
+        return adopt(org.levimc.lip.content.ContentAdoption.scan(root, layout, state, state.platform, listener), cancel, listener);
+    }
+
+    /** A package read from a local path (lip-sdk(3), {@code LocalPackage}), which {@link #store} keeps. */
+    public static final class LocalPackage {
+        /** The package is a LeviMC package (lip.toml or tooth.json, or a local package file), not content. */
+        public static final String PACKAGE = "package";
+
+        public final String id, version;
+        /** Its {@code info.name}: the mod name, the pack name, the level or file name; or null. */
+        public final String name;
+        /** {@code "mcmod"}, {@code "mcpack"}, {@code "mcaddon"}, {@code "mcworld"}, or {@link #PACKAGE}. */
+        public final String type;
+        /** Its package file: the lip.toml of a content package; of a LeviMC package, its lip.toml, else its tooth.json. */
+        private final byte[] manifest;
+        final File path;
+        final String side, platform;
+
+        LocalPackage(String id, String version, String name, String type, byte[] manifest, File path, String side,
+                     String platform) {
+            this.id = id;
+            this.version = version;
+            this.name = name;
+            this.type = type;
+            this.manifest = manifest;
+            this.path = path;
+            this.side = side;
+            this.platform = platform;
+        }
+
+        /** A copy of the bytes of its package file. */
+        public byte[] manifest() {
+            return manifest.clone();
+        }
+    }
+
+    /**
+     * Reads the local path {@code path} (lip-package(7), "Local paths", "Content packages"; lip-sdk(3),
+     * {@code engine.readLocal}): a LeviMC package, or content as its content package with an entry for (side,
+     * platform). {@code LOCAL_NOT_FOUND} when it names nothing, {@code LOCAL_NOT_A_PACKAGE} when it names no package.
+     */
+    public static LocalPackage readLocal(File path, String side, String platform) throws PackageException {
+        checkSide(side);
+        if (!path.exists()) {
+            throw new PackageException(PackageException.Kind.LOCAL_NOT_FOUND, path.getPath(), path + " does not exist");
+        }
+        File abs = path.getAbsoluteFile();
+        try {
+            if (abs.isFile() && abs.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".toml")) {
+                byte[] toml = Files.readAllBytes(abs.toPath());
+                Manifest m = Manifest.parseToml(toml);
+                return new LocalPackage(m.id, m.version, infoName(m), LocalPackage.PACKAGE, toml, abs, side, platform);
+            }
+            org.levimc.lip.content.ContentPackages.Content c = org.levimc.lip.content.ContentPackages.classify(abs, abs.getName());
+            if (c == null) {
+                throw new PackageException(PackageException.Kind.LOCAL_NOT_A_PACKAGE, path.getPath(), path
+                        + " is not a package, mod, world, addon or pack");
+            }
+            if (c.type == org.levimc.lip.content.ContentPackages.Type.PACKAGE) {
+                try (Archive a = Archive.local(abs)) {
+                    byte[] toml = a.read(Manifest.FILE), tooth = toml == null ? a.read(ToothCompat.FILE) : null;
+                    Manifest m = Manifest.read(toml, tooth, side, platform, null);
+                    return new LocalPackage(m.id, m.version, infoName(m), LocalPackage.PACKAGE, toml != null ? toml : tooth,
+                            abs, side, platform);
+                }
+            }
+            return new LocalPackage(c.id, c.version, c.name, c.type.asset,
+                    org.levimc.lip.content.ContentPackages.manifest(c, side, platform), abs, side, platform);
+        } catch (IOException | IllegalArgumentException e) {
+            throw new PackageException(PackageException.Kind.LOCAL_NOT_A_PACKAGE, path.getPath(), "Cannot read " + path
+                    + ": " + e.getMessage(), e);
+        }
+    }
+
+    private static String infoName(Manifest m) {
+        JsonElement info = m.json.get("info");
+        JsonElement name = info != null && info.isJsonObject() ? info.getAsJsonObject().get("name") : null;
+        return name != null && name.isJsonPrimitive() ? name.getAsString() : null;
+    }
+
+    /**
+     * Keeps the archive of {@code p} in this workspace, at {@code .lip/local/<sha256>} (lip-sdk(3), "Local content",
+     * {@code Engine.store}); returns that file, the package argument that installs it. The same content gives the same
+     * file, written once.
+     */
+    public File store(LocalPackage p) throws PackageException {
+        try {
+            if (!p.type.equals(LocalPackage.PACKAGE)) {
+                return new File(org.levimc.lip.content.ContentPackages.land(root, p.path, p.path.getName(), p.side,
+                        p.platform).source);
+            }
+            if (p.path.isDirectory()) return LocalSources.importDirectory(root, LocalSources.fileNode(p.path));
+            if (!p.path.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".toml")) {
+                return LocalSources.importArchive(root, p.path.getName(), () -> new java.io.FileInputStream(p.path));
+            }
+            // A local package file: the archive whose only file is lip.toml.
+            LocalSources.Node toml = LocalSources.fileNode(p.path);
+            return LocalSources.importDirectory(root, new LocalSources.Node() {
+                @Override
+                public String name() {
+                    return p.path.getName();
+                }
+
+                @Override
+                public boolean isDirectory() {
+                    return true;
+                }
+
+                @Override
+                public List<LocalSources.Node> children() {
+                    return Collections.<LocalSources.Node>singletonList(new LocalSources.Node() {
+                        @Override
+                        public String name() {
+                            return Manifest.FILE;
+                        }
+
+                        @Override
+                        public boolean isDirectory() {
+                            return false;
+                        }
+
+                        @Override
+                        public List<LocalSources.Node> children() {
+                            return Collections.emptyList();
+                        }
+
+                        @Override
+                        public java.io.InputStream open() throws IOException {
+                            return toml.open();
+                        }
+                    });
+                }
+
+                @Override
+                public java.io.InputStream open() throws IOException {
+                    throw new IOException(p.path + " is a file");
+                }
+            });
+        } catch (IOException e) {
+            throw Journal.io("Cannot keep " + p.path + " in " + LocalSources.DIR_NAME, e);
+        }
+    }
+
+    /**
+     * Installs the content package of the local mod at {@code path} (a mod archive or folder), by the package argument
+     * of its archive in {@code .lip/local} (lip-workspace(7), "Content packages"; lip-sdk(3), {@code
+     * Engine.importLocalMod}); returns its identity. A path that is no mod is {@code LOCAL_NOT_A_PACKAGE}.
+     */
+    public String importLocalMod(File path, Cancel cancel, Reporter reporter) throws PackageException {
+        LocalPackage p = readLocal(path, side, load(null) == null ? devicePlatform : state().platform);
+        if (!org.levimc.lip.content.ContentPackages.Type.MOD.asset.equals(p.type)) {
+            throw new PackageException(PackageException.Kind.LOCAL_NOT_A_PACKAGE, path.getPath(), path + " is not a mod");
+        }
+        File stored = store(p);
+        install(Collections.singletonList(stored.getPath()), new Options(), cancel, reporter);
+        return p.id;
+    }
+
+    /**
+     * Uninstalls the content package of a local mod, {@code identity} (lip-sdk(3), {@code Engine.releaseLocalMod}),
+     * with the dependencies nothing else needs; its archive leaves {@code .lip/local} when nothing records it.
+     */
+    public void releaseLocalMod(String identity, Cancel cancel, Reporter reporter) throws PackageException {
+        if (!Resolver.key(identity).startsWith(Resolver.INTERNAL + "mcmod/")) {
+            throw new PackageException(PackageException.Kind.INVALID_ARGUMENT, identity, identity
+                    + " is not the content package of a mod (levimc.internal/mcmod/<name>)");
+        }
+        uninstall(Collections.singletonList(identity), new Options(), cancel, reporter);
+    }
+
+    /**
      * The game of the workspace (lip-workspace(7), "The game"): the version that the host's game provider reports, else
      * the one of the build that the state file records; null when there is none.
      */
-    public String game() throws PackageException {
+    public GameVersion game() throws PackageException {
         String g = installedGame();
-        if (g != null) return g;
         StateFile s = load(null);
-        return s == null || s.game == null ? null : Virtual.version(s.game.build);
+        StateFile.Game recorded = s == null ? null : s.game;
+        // The build that the state file records, when it is the game that the provider reports.
+        if (recorded != null && (g == null || recorded.build.equals(g.trim()) || Virtual.versionsOf(recorded.build).contains(g.trim()))) {
+            return gameVersion(recorded.build, recorded.buildHint);
+        }
+        if (g == null) return null;
+        String build = Virtual.build(g);
+        return gameVersion(build != null ? build : g, recordedHint(side, devicePlatform, ""));
+    }
+
+    /** The {@link GameVersion} of a build with a build hint; null when {@code build} is not a build. */
+    static GameVersion gameVersion(String build, String hint) {
+        GameVersion v = Versions.parseGame(build);
+        return v == null ? null : v.withBuildHint(hint);
     }
 
     /**
@@ -559,9 +783,9 @@ public final class PackageEngine {
         /** Whether its package file is read from a tooth.json (lip-compatibility(7)). */
         public final boolean fromToothJson;
         /** For the game, the game installed or upgraded; null for a package. */
-        public final PlannedGame game;
+        public final GameVersion game;
 
-        PlannedPackage(String identity, String version, String action, boolean fromToothJson, PlannedGame game) {
+        PlannedPackage(String identity, String version, String action, boolean fromToothJson, GameVersion game) {
             this.identity = identity;
             this.version = version;
             this.action = action;
@@ -575,35 +799,11 @@ public final class PackageEngine {
         }
     }
 
-    /**
-     * A game that an operation installs (lip-sdk(3), {@code GameVersion}). Switch to
-     * {@code org.levimc.lip.versions.GameVersion} once that class is on this branch.
-     */
-    public static final class PlannedGame {
-        /** The build as listed ("1.21.132.1"), the release ("1.21.132"), and the patch ("1.21.132-patch.1") or null. */
-        public final String build, release, patch;
-        /** The build hint: "windows", "linux" or "". */
-        public final String buildHint;
-        /** Whether its list names it a preview; the lists that an operation reads offer releases only. */
-        public final boolean preview;
-
-        PlannedGame(String build, String release, String patch, String buildHint, boolean preview) {
-            this.build = build;
-            this.release = release;
-            this.patch = patch;
-            this.buildHint = buildHint;
-            this.preview = preview;
-        }
-    }
-
     /** {@link Plan#packages} of a plan whose other members are filled. */
     private static void plannedPackages(Plan plan, StateFile old, List<Resolver.Member> added, String current, Resolver r) {
         if (plan.game != null) {
-            String build = plan.gameBuild != null ? plan.gameBuild : Virtual.build(plan.game);
-            List<String> v = Virtual.versionsOf(build != null ? build : plan.game);
-            String release = v.isEmpty() ? plan.game : v.get(0);
-            PlannedGame g = new PlannedGame(build != null ? build : plan.game, release, v.size() > 1 ? v.get(1) : null,
-                    recordedHint(old.side, old.platform, plan.gameBuildHint), false);
+            GameVersion g = gameVersion(plan.gameBuild != null ? plan.gameBuild : Virtual.build(plan.game),
+                    recordedHint(old.side, old.platform, plan.gameBuildHint));
             plan.packages.add(new PlannedPackage(ClientGame.ID, plan.game, current == null ? PlannedPackage.INSTALL
                     : PlannedPackage.REPLACE, false, g));
         }
@@ -1245,7 +1445,19 @@ public final class PackageEngine {
                 throw new PackageException(PackageException.Kind.NOT_EXPLICIT, a, a + " is not explicitly installed");
             }
             if (op == Action.INSTALL && p != null && p.explicit) {
-                throw new PackageException(PackageException.Kind.ALREADY_EXPLICITLY_INSTALLED, a, p.identity() + " is already explicitly installed");
+                Resolver.Candidate c = s.kind == Source.Kind.REPO ? null : r.resolve(s, null, false).get(0);
+                if (c == null || !Resolver.key(c.manifest.id).startsWith(Resolver.INTERNAL)) {
+                    throw new PackageException(PackageException.Kind.ALREADY_EXPLICITLY_INSTALLED, a, p.identity() + " is already explicitly installed");
+                }
+                // A content package installed again replaces the installed one when it differs in version, as
+                // updating does; else the installed one stays (lip-workspace(7), "Content packages").
+                if (c.version().equals(p.manifest.version)) {
+                    if (!targets.add(Resolver.key(identity))) {
+                        throw new PackageException(PackageException.Kind.INVALID_ARGUMENT, a, "Two package arguments request " + identity);
+                    }
+                    requests.add(new Resolver.Request(Source.parse(p.ref), null, true, false, true, null));
+                    continue;
+                }
             }
             String key = Resolver.key(identity);
             if (!targets.add(key) && s != null) {
@@ -1291,7 +1503,8 @@ public final class PackageEngine {
                 String want = c.source.withVariant(client).identity(c.manifest.id);
                 throw new PackageException(PackageException.Kind.INVALID_ARGUMENT, a, "Cannot use " + a + ": " + c.identity
                         + " " + c.version() + " is read from a tooth.json, which keeps its client build in " + want
-                        + ", while the installed " + same.identity() + " is read from a lip.toml. Request " + want + " instead.");
+                        + ", while the installed " + same.identity() + " is read from a lip.toml. Request " + want + " instead.",
+                        null, PackageException.RoleFailure.CLIENT_BUILD_IN_ROLE_VARIANT);
             }
             return null;
         }
@@ -1431,6 +1644,8 @@ public final class PackageEngine {
     /** One installed package. */
     public static final class Installed {
         public final String identity, id, variant, version, source, commit;
+        /** The {@code ref} of lip-sdk(3): {@link #source}. */
+        public final String ref;
         public final boolean explicit;
         /** Whether its source is a remote repository (a GitHub id, curseforge.com/*, LeviLamina), not a file or URL. */
         public final boolean remote;
@@ -1453,6 +1668,7 @@ public final class PackageEngine {
             variant = p.variant;
             version = p.manifest.version;
             source = p.ref;
+            ref = p.ref;
             commit = p.commit;
             explicit = p.explicit;
             boolean repo;

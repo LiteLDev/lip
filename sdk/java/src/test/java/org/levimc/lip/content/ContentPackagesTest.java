@@ -106,11 +106,13 @@ public class ContentPackagesTest {
 
     /** Installs a source, or updates it when it is explicitly installed (as PackageService does). */
     private void installOrUpdate(File ws, String source) throws Exception {
+        // Installing an installed content package of the same version again changes nothing (lip-workspace(7),
+        // "Content packages"); updating it restores its content.
         try {
-            engine(ws).install(Collections.singletonList(source), new PackageEngine.Options(), new Cancel(), QUIET);
-        } catch (PackageException e) {
-            if (e.kind != PackageException.Kind.ALREADY_EXPLICITLY_INSTALLED) throw e;
             engine(ws).update(Collections.singletonList(source), new PackageEngine.Options(), new Cancel(), QUIET);
+        } catch (PackageException e) {
+            if (e.kind != PackageException.Kind.NOT_INSTALLED) throw e;
+            engine(ws).install(Collections.singletonList(source), new PackageEngine.Options(), new Cancel(), QUIET);
         }
     }
 

@@ -19,6 +19,7 @@ import org.levimc.lip.host.CommandRunner;
 import org.levimc.lip.host.Confirmer;
 import org.levimc.lip.host.GameProvider;
 import org.levimc.lip.host.Reporter;
+import org.levimc.lip.versions.GameVersion;
 
 /**
  * A package manager for one workspace (a game instance directory) that follows the lip protocol: install,
@@ -170,27 +171,7 @@ public final class PackageEngine {
         public final boolean fromToothJson;
 
         /** For the game, the game installed or upgraded; null for a package. */
-        public final PlannedGame game;
-    }
-
-    /** A game that an operation installs (prot/lip-sdk.3.scd, {@code GameVersion}). */
-    public static final class PlannedGame {
-        private PlannedGame() { throw new UnsupportedOperationException(); }
-
-        /** The build as listed ("1.21.132.1"). */
-        public final String build;
-
-        /** The release ("1.21.132"). */
-        public final String release;
-
-        /** The patch ("1.21.132-patch.1"), or null. */
-        public final String patch;
-
-        /** The build hint: "windows", "linux" or "". */
-        public final String buildHint;
-
-        /** Whether its list names it a preview; the lists that an operation reads offer releases only. */
-        public final boolean preview;
+        public final GameVersion game;
     }
 
     /** The state of a workspace (workspace 7.1). */
@@ -224,6 +205,9 @@ public final class PackageEngine {
         public final String version;
 
         public final String source;
+
+        /** The {@code ref} of prot/lip-sdk.3.scd: {@link #source}. */
+        public final String ref;
 
         public final String commit;
 
@@ -312,7 +296,17 @@ public final class PackageEngine {
     /** {@code url} through the GitHub proxy {@code proxy} when it is a GitHub request; else null. */
     public static String githubProxied(String proxy, String url) { throw new UnsupportedOperationException(); }
 
+    /** Whether an interrupted operation left its journal in {@code workspace} (prot/journal.5.scd, "Recovery"). */
     public static boolean hasJournal(File workspace) { throw new UnsupportedOperationException(); }
+
+    /** Whether an interrupted operation left its journal in this workspace (prot/lip-sdk.3.scd, {@code Engine.hasJournal}). */
+    public boolean hasJournal() { throw new UnsupportedOperationException(); }
+
+    /**
+     * What installing {@code requests} (or, with {@code update}, updating them) would do (prot/lip-sdk.3.scd,
+     * {@code Engine.plan}): {@link Plan#packages} of a dry run, which fails as the operation would.
+     */
+    public List<PlannedPackage> plan(List<String> requests, boolean update, Cancel cancel, Reporter reporter) throws PackageException { throw new UnsupportedOperationException(); }
 
     /** What {@code action} would do, as a dry run of it ({@link Options#dryRun}) returns it; changes nothing. */
     public Plan plan(Action action, List<String> args, Options options, Cancel cancel, Reporter reporter) throws PackageException { throw new UnsupportedOperationException(); }
@@ -354,16 +348,86 @@ public final class PackageEngine {
      */
     public List<String> adopt(List<Adoption> adoptions, Cancel cancel, Reporter reporter) throws PackageException { throw new UnsupportedOperationException(); }
 
-    public boolean importLocalMod(String folder, File source, Predicate<String> replace, Cancel cancel, Reporter reporter) throws PackageException { throw new UnsupportedOperationException(); }
+    /**
+     * Adoption (prot/lip-workspace.7.scd, "Adoption"; prot/lip-sdk.3.scd, {@code Engine.adopt}): records the mods, packs
+     * and worlds of the workspace that no installed package owns as explicitly installed content packages, their
+     * archives kept in {@code .lip/local}, changing no other file. Returns the identities adopted.
+     */
+    public List<String> adopt(Cancel cancel, Reporter reporter) throws PackageException { throw new UnsupportedOperationException(); }
 
-    /** Releases the content-package record before a confirmed deletion of the entire mod folder. */
-    public boolean releaseLocalMod(String folder, Cancel cancel, Reporter reporter) throws PackageException { throw new UnsupportedOperationException(); }
+    /** A package read from a local path (prot/lip-sdk.3.scd, {@code LocalPackage}), which {@link #store} keeps. */
+    public static final class LocalPackage {
+        private LocalPackage() { throw new UnsupportedOperationException(); }
+
+        /** The package is a LeviMC package (lip.toml or tooth.json, or a local package file), not content. */
+        public static final String PACKAGE = "package";
+
+        public final String id;
+
+        public final String version;
+
+        /** Its {@code info.name}: the mod name, the pack name, the level or file name; or null. */
+        public final String name;
+
+        /** {@code "mcmod"}, {@code "mcpack"}, {@code "mcaddon"}, {@code "mcworld"}, or {@link #PACKAGE}. */
+        public final String type;
+
+        /** A copy of the bytes of its package file: the lip.toml of a content package; of a LeviMC package, its lip.toml, else its tooth.json. */
+        public byte[] manifest() { throw new UnsupportedOperationException(); }
+    }
 
     /**
-     * The game of the workspace (prot/lip-workspace.7.scd, "The game"): the version that the host's game provider
-     * reports, else the one of the build that the state file records; null when there is none.
+     * Reads the local path {@code path} (prot/lip-package.7.scd, "Local paths", "Content packages"; prot/lip-sdk.3.scd,
+     * {@code engine.readLocal}): a LeviMC package, or content as its content package with an entry for (side,
+     * platform). {@code LOCAL_NOT_FOUND} when it names nothing, {@code LOCAL_NOT_A_PACKAGE} when it names no package.
      */
-    public String game() throws PackageException { throw new UnsupportedOperationException(); }
+    public static LocalPackage readLocal(File path, String side, String platform) throws PackageException { throw new UnsupportedOperationException(); }
+
+    /**
+     * Keeps the archive of {@code p} in this workspace, at {@code .lip/local/<sha256>} (prot/lip-sdk.3.scd, "Local
+     * content", {@code Engine.store}); returns that file, the package argument that installs it. The same content gives
+     * the same file, written once.
+     */
+    public File store(LocalPackage p) throws PackageException { throw new UnsupportedOperationException(); }
+
+    /**
+     * Installs the content package of the local mod at {@code path} (a mod archive or folder), by the package argument
+     * of its archive in {@code .lip/local} (prot/lip-workspace.7.scd, "Content packages"; prot/lip-sdk.3.scd,
+     * {@code Engine.importLocalMod}); returns its identity. A path that is no mod is {@code LOCAL_NOT_A_PACKAGE}. Already
+     * installed, it is replaced when the version differs, and stays otherwise.
+     */
+    public String importLocalMod(File path, Cancel cancel, Reporter reporter) throws PackageException { throw new UnsupportedOperationException(); }
+
+    /**
+     * Uninstalls the content package of a local mod, {@code identity} (prot/lip-sdk.3.scd, {@code Engine.releaseLocalMod}),
+     * with the dependencies nothing else needs; its archive leaves {@code .lip/local} when nothing records it. An
+     * identity that is not {@code levimc.internal/mcmod/<name>} is {@code INVALID_ARGUMENT}.
+     */
+    public void releaseLocalMod(String identity, Cancel cancel, Reporter reporter) throws PackageException { throw new UnsupportedOperationException(); }
+
+    /**
+     * Copies the files of the directory {@code source} into the folder {@code mods/<folder>} of the workspace, as a mod
+     * that the user put there, in one transaction: the record of the content package of the mod that owns the folder,
+     * if any, is dropped first, so that the files belong to no package afterwards. A file that exists is replaced only
+     * when {@code replace} says so for its path relative to {@code source}; a manifest.json disabled as
+     * manifest.json.close stays disabled. False, changing nothing, when {@code folder} is not the name of a folder, or
+     * the folder is owned by another package than such a content package, or by more than one.
+     */
+    public boolean importModFolder(String folder, File source, Predicate<String> replace, Cancel cancel, Reporter reporter) throws PackageException { throw new UnsupportedOperationException(); }
+
+    /**
+     * Drops the record of the content package of the mod that owns the folder {@code mods/<folder>}, before the user
+     * deletes the whole folder. False, changing nothing, as {@link #importModFolder} says; true otherwise, also when no
+     * package owns it.
+     */
+    public boolean releaseModFolder(String folder, Cancel cancel, Reporter reporter) throws PackageException { throw new UnsupportedOperationException(); }
+
+    /**
+     * The game of the workspace (prot/lip-workspace.7.scd, "The game"; prot/lip-sdk.3.scd, {@code Engine.game}): the
+     * build that the state file records when it is the game that the host's game provider reports, or there is no
+     * provider; else the build of the version that the provider reports; null when there is none.
+     */
+    public GameVersion game() throws PackageException { throw new UnsupportedOperationException(); }
 
     /**
      * The installed packages, from the state file, in installation order (prot/lip-sdk.3.scd, {@code Engine.packages});

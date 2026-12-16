@@ -498,6 +498,8 @@ final class Resolver implements Closeable {
         private final List<Candidate> loaded = new ArrayList<>();
         private int next;
         private boolean entryless;
+        /** Whether an entryless release was read from a package file, and whether one from a tooth.json. */
+        private boolean entrylessFile, entrylessTooth;
         private PackageException failure;
         /** Rule 1 of "Role variants" applies ({@link Resolver#resolve(Source, String, boolean, boolean)}). */
         boolean toothDependent;
@@ -566,7 +568,11 @@ final class Resolver implements Closeable {
                         ? source.withVariant(roleCanonical(source.variant)) : source;
                 Manifest.Entry e = r.manifest == null ? null : r.manifest.entry(as.variant, side, platform);
                 if (r.manifest == null) failure = r.failure;
-                else if (e == null) entryless = true;
+                else if (e == null) {
+                    entryless = true;
+                    if (r.manifest.packageFile.equals(ToothCompat.FILE)) entrylessTooth = true;
+                    else entrylessFile = true;
+                }
                 else if (range == null || range.matches(r.manifest.version)) {
                     loaded.add(new Candidate(as, r.manifest, e, a[0], r.archive));
                     continue;
@@ -581,8 +587,19 @@ final class Resolver implements Closeable {
         PackageException none() {
             String what = source + (rangeText == null ? "" : " " + rangeText);
             if (entryless) {
-                return new PackageException(PackageException.Kind.NO_ENTRY_FOR_ENVIRONMENT, source.toString(),
+                PackageException e = new PackageException(PackageException.Kind.NO_ENTRY_FOR_ENVIRONMENT, source.toString(),
                         "No package of " + what + " has an entry for the side " + side + " and the platform " + platform);
+                // A role variant that its releases do not have (lip-workspace(7), "Role variants").
+                if (!roleVariants || !isRoleVariant(source.variant) || toothDependent || failure != null) return e;
+                if (entrylessFile && !entrylessTooth) {
+                    String want = source.withVariant(roleCanonical(source.variant)).identity(source.location);
+                    return new PackageException(e.kind, e.argument, e.getMessage() + ": its releases read from a lip.toml"
+                            + " keep the build of the client in " + want + "; request " + want + " instead", null,
+                            PackageException.RoleFailure.CLIENT_VARIANT_NOT_IN_PACKAGE_FILE);
+                }
+                if (entrylessTooth && !entrylessFile) {
+                    return e.withRoleFailure(PackageException.RoleFailure.CLIENT_VARIANT_NOT_IN_TOOTH_JSON);
+                }
             }
             if (failure != null && failure.kind == PackageException.Kind.NETWORK) return failure.withArgument(source.toString());
             return new PackageException(PackageException.Kind.NO_PACKAGE_FOUND, source.toString(), "No package found for "
@@ -824,8 +841,11 @@ final class Resolver implements Closeable {
                 if (!key(m.candidate.manifest.id).equals(key(c.manifest.id)) || c.record && m.candidate.record) continue;
                 String a = clashKey(c), b = a == null ? null : clashKey(m.candidate);
                 if (a != null && a.equals(b)) {
-                    return fail(r, null, c.identity + " " + c.version() + " and " + m.candidate.identity + " "
+                    boolean first = failure == null;
+                    fail(r, null, c.identity + " " + c.version() + " and " + m.candidate.identity + " "
                             + m.candidate.version() + " are two builds of one package (one read from a tooth.json)");
+                    if (first) failure = failure.withRoleFailure(PackageException.RoleFailure.ROLE_BUILD_CLASH);
+                    return false;
                 }
             }
             members.put(id, new Member(c, r.explicit));

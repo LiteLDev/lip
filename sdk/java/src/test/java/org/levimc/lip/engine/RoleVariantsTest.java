@@ -92,6 +92,7 @@ public class RoleVariantsTest {
                 new PackageEngine.Options(), new Cancel(), reporter);
         assertEquals(Arrays.asList("install " + LIB + " 1.0.0", "install " + MOD + " 1.0.0 tooth"), changes(dry));
         assertFalse(new File(ws, "mod.txt").exists());
+        assertEquals(dry.packages.toString(), engine.plan(Collections.singletonList(MOD), false, new Cancel(), reporter).toString());
         PackageEngine.Plan plan = install(MOD);
         assertEquals(changes(dry), changes(plan));
         assertTrue(new File(ws, "lib.txt").exists());
@@ -109,6 +110,7 @@ public class RoleVariantsTest {
         assertEquals("https://example.com/a.png", mod.logo);
         assertEquals(Collections.emptyList(), mod.tags);
         assertEquals(LIB, lib.source);
+        assertEquals(LIB, lib.ref);
         // Only the explicit installation changes: a mark.
         assertEquals(Collections.singletonList("mark " + LIB + " 1.0.0"), changes(install(LIB)));
         assertTrue(installed(LIB).explicit);
@@ -146,6 +148,7 @@ public class RoleVariantsTest {
             fail();
         } catch (PackageException e) {
             assertEquals(PackageException.Kind.INVALID_ARGUMENT, e.kind);
+            assertEquals(PackageException.RoleFailure.CLIENT_BUILD_IN_ROLE_VARIANT, e.roleFailure);
             assertTrue(e.getMessage(), e.getMessage().contains("Request " + OLD + "#client"));
         }
         // The request of the client build replaces the package file in place.
@@ -162,8 +165,34 @@ public class RoleVariantsTest {
             fail();
         } catch (PackageException e) {
             assertTrue(e.getMessage(), e.getMessage().contains("two builds of one package"));
+            assertEquals(PackageException.RoleFailure.ROLE_BUILD_CLASH, e.roleFailure);
+            assertEquals("ERR_PKG_UNRESOLVED", e.code());
         }
         assertFalse(new File(ws, ".lip/state.json").exists());
+    }
+
+    @Test
+    public void aRequestOfAClientVariantThatTheReleasesDoNotHave() throws Exception {
+        try {
+            install(LIB + "#client");
+            fail();
+        } catch (PackageException e) {
+            assertEquals(PackageException.RoleFailure.CLIENT_VARIANT_NOT_IN_PACKAGE_FILE, e.roleFailure);
+            assertTrue(e.getMessage(), e.getMessage().contains("request " + LIB + " instead"));
+        }
+        try {
+            install(MOD + "#client");
+            fail();
+        } catch (PackageException e) {
+            assertEquals(PackageException.RoleFailure.CLIENT_VARIANT_NOT_IN_TOOTH_JSON, e.roleFailure);
+        }
+        engine.legacyRoleVariants(false);
+        try {
+            install(LIB + "#client");
+            fail();
+        } catch (PackageException e) {
+            assertNull(e.roleFailure);
+        }
     }
 
     @Test

@@ -44,17 +44,59 @@ public final class PackageException extends LipException {
         IO,
         RECOVERY_FAILED,
         CANCELLED,
-        TIMEOUT;
+        TIMEOUT,
+        /** A local path names nothing (ERR_PKG_LOCAL_NOT_FOUND). */
+        LOCAL_NOT_FOUND,
+        /** A local path names no package (ERR_PKG_LOCAL_NOT_A_PACKAGE). */
+        LOCAL_NOT_A_PACKAGE;
+    }
+
+    /**
+     * A failure of the role variants ({@link PackageEngine#legacyRoleVariants}; prot/lip-workspace.7.scd, "Role
+     * variants") that an application can act on, as the Go and C# engines tell them.
+     */
+    public enum RoleFailure {
+        /**
+         * A request of a role variant ("X#client", "X#client_<y>") whose every release looked at is read from a
+         * package file without that variant: request "X" ("X#<y>") instead. Kind {@code NO_ENTRY_FOR_ENVIRONMENT}.
+         */
+        CLIENT_VARIANT_NOT_IN_PACKAGE_FILE,
+        /**
+         * A request of a role variant whose every release looked at is read from a tooth.json without that label.
+         * Kind {@code NO_ENTRY_FOR_ENVIRONMENT}.
+         */
+        CLIENT_VARIANT_NOT_IN_TOOTH_JSON,
+        /**
+         * A request "X" ("X#<y>") over an installed "X" read from a package file, whose candidate is read from a
+         * tooth.json that keeps its client build in "X#client" ("X#client_<y>"), which is to be requested instead.
+         * Kind {@code INVALID_ARGUMENT}.
+         */
+        CLIENT_BUILD_IN_ROLE_VARIANT,
+        /**
+         * No set of packages was found because a tooth.json "X#client" and a package file's "X", two builds of one
+         * package, cannot both be installed (rule 2). Kind {@code UNSATISFIABLE}.
+         */
+        ROLE_BUILD_CLASH;
     }
 
     public final Kind kind;
 
     public final String argument;
 
+    /** The failure of the role variants that this is, or null. */
+    public final RoleFailure roleFailure;
+
     /**
-     * The {@code ERR_*} code of a kind: NO_PACKAGE_FOUND {@code ERR_PKG_NOT_FOUND}, VERSION_NOT_FOUND
-     * {@code ERR_PKG_VERSION_NOT_FOUND}, GAME_VERSION_UNSUPPORTED {@code ERR_PKG_GAME_VERSION_UNSUPPORTED}, CANCELLED and
-     * TIMEOUT {@code ERR_PKG_TASK_CANCELLED}; any other {@code ERR_PKG_} followed by the name of the kind.
+     * The {@code ERR_*} code of a kind (prot/lip-sdk.3.scd, "Errors"): NO_PACKAGE_FOUND, NO_ENTRY_FOR_ENVIRONMENT and
+     * UNSATISFIABLE {@code ERR_PKG_UNRESOLVED}; VERSION_NOT_FOUND {@code ERR_PKG_VERSION_NOT_FOUND};
+     * GAME_VERSION_UNSUPPORTED {@code ERR_PKG_GAME_VERSION_UNSUPPORTED}; ALREADY_EXPLICITLY_INSTALLED
+     * {@code ERR_PKG_ALREADY_INSTALLED}; NOT_INSTALLED and NOT_EXPLICIT {@code ERR_PKG_NOT_INSTALLED}; CONFLICT
+     * {@code ERR_PKG_FILE_CONFLICT}; INVALID_ARGUMENT {@code ERR_PKG_INVALID_ARGUMENT}; INVALID_PACKAGE
+     * {@code ERR_PKG_INVALID_PACKAGE}; INVALID_WORKSPACE and ENV_MISMATCH {@code ERR_PKG_INVALID_STATE};
+     * WORKSPACE_LOCKED {@code ERR_PKG_WORKSPACE_LOCKED}; NETWORK {@code ERR_PKG_DOWNLOAD_FAILED}; HOOK_FAILED
+     * {@code ERR_PKG_HOOK_FAILED}; RECOVERY_FAILED {@code ERR_PKG_INTERRUPTED}; CANCELLED and TIMEOUT
+     * {@code ERR_PKG_TASK_CANCELLED}; LOCAL_NOT_FOUND {@code ERR_PKG_LOCAL_NOT_FOUND}; LOCAL_NOT_A_PACKAGE
+     * {@code ERR_PKG_LOCAL_NOT_A_PACKAGE}; IO {@code ERR_PKG_OPERATION_FAILED}.
      */
     public static String code(Kind kind) { throw new UnsupportedOperationException(); }
 }

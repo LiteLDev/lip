@@ -326,10 +326,16 @@ public final class ContentPackages {
      * entry of {@code platform}. IOException when it is none of them.
      */
     public static Landed land(File workspace, File archiveOrFolder, String fileName, String platform) throws IOException {
+        return land(workspace, archiveOrFolder, fileName, "client", platform);
+    }
+
+    /** {@link #land(File, File, String, String)} with the entry for {@code side} and {@code platform}. */
+    public static Landed land(File workspace, File archiveOrFolder, String fileName, String side, String platform)
+            throws IOException {
         Content c = classify(archiveOrFolder, fileName);
         if (c == null) throw new IOException(stem(fileName) + " is not a package, mod, world, addon or pack");
         if (c.type == Type.PACKAGE) return new Landed(archiveOrFolder.getAbsolutePath(), c);
-        return new Landed(land(workspace, c, platform, out -> {
+        return new Landed(land(workspace, c, side, platform, out -> {
             if (archiveOrFolder.isDirectory()) zipFolder(archiveOrFolder, out, null);
             else try (InputStream in = new FileInputStream(archiveOrFolder)) {
                 copy(in, out);
@@ -350,7 +356,7 @@ public final class ContentPackages {
         byte[] rewritten = new com.google.gson.GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create().toJson(m)
                 .getBytes(StandardCharsets.UTF_8);
         Content c = new Content(Type.MOD, name, version(m.get("version")), name);
-        return new Landed(land(workspace, c, platform, out -> zipFolder(modDir, out, rewritten)), c);
+        return new Landed(land(workspace, c, "client", platform, out -> zipFolder(modDir, out, rewritten)), c);
     }
 
     /** A valid mod name for {@code name}: characters a mod name cannot have become '_' ("mod" when none is left). */
@@ -364,7 +370,7 @@ public final class ContentPackages {
     }
 
     /** Writes the content package of {@code c} into the local store; returns the path of its file there. */
-    private static String land(File workspace, Content c, String platform, Writer asset) throws IOException {
+    private static String land(File workspace, Content c, String side, String platform, Writer asset) throws IOException {
         File base = LocalSources.localDir(workspace);
         File tmp = new File(base, ".tmp-" + UUID.randomUUID());
         File pkg = new File(tmp, LocalSources.folderName(c.type.asset + "-" + c.id.substring(c.id.lastIndexOf('/') + 1)));
@@ -373,7 +379,7 @@ public final class ContentPackages {
             try (OutputStream out = new FileOutputStream(new File(pkg, assetFile(c.type)))) {
                 asset.write(out);
             }
-            Files.write(new File(pkg, LIP_TOML).toPath(), manifest(c, platform));
+            Files.write(new File(pkg, LIP_TOML).toPath(), manifest(c, side, platform));
             return LocalSources.importDirectory(workspace, LocalSources.fileNode(pkg)).getAbsolutePath();
         } finally {
             org.levimc.lip.engine.Config.delete(tmp);
@@ -387,12 +393,17 @@ public final class ContentPackages {
 
     /** The lip.toml of a content package: its id and version, its name, and one entry with the embedded asset. */
     public static byte[] manifest(Content c, String platform) {
+        return manifest(c, "client", platform);
+    }
+
+    /** {@link #manifest(Content, String)} with its entry for {@code side} and {@code platform}. */
+    public static byte[] manifest(Content c, String side, String platform) {
         StringBuilder b = new StringBuilder();
         b.append("format = 4\n");
         b.append("id = ").append(ModpackExport.str(c.id)).append('\n');
         b.append("version = ").append(ModpackExport.str(c.version)).append('\n');
         if (c.name != null && !c.name.trim().isEmpty()) b.append("\n[info]\nname = ").append(ModpackExport.str(c.name.trim())).append('\n');
-        b.append("\n[[variants.\"\"]]\nside = \"client\"\nplatform = ").append(ModpackExport.str(platform)).append('\n');
+        b.append("\n[[variants.\"\"]]\nside = ").append(ModpackExport.str(side)).append("\nplatform = ").append(ModpackExport.str(platform)).append('\n');
         b.append("assets = [{ type = ").append(ModpackExport.str(c.type.asset)).append(", src = ")
                 .append(ModpackExport.str(assetFile(c.type))).append(" }]\n");
         byte[] data = b.toString().getBytes(StandardCharsets.UTF_8);

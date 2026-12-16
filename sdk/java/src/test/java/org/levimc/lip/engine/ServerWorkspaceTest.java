@@ -139,7 +139,12 @@ public class ServerWorkspaceTest {
         assertTrue(state(), state().contains("\"build\": \"1.21.132.3\""));
         assertTrue(state(), state().contains("\"build_hint\": \"linux\""));
         assertTrue(new File(ws, "ll.txt").isFile());
-        assertEquals("1.21.132-patch.3", engine.game());
+        org.levimc.lip.versions.GameVersion g = engine.game();
+        assertEquals("1.21.132.3", g.build);
+        assertEquals("1.21.132", g.release);
+        assertEquals("1.21.132-patch.3", g.patch);
+        assertEquals("linux", g.buildHint);
+        assertFalse(g.preview);
 
         engine.uninstall(Collections.singletonList("example.com/p/mod"), new PackageEngine.Options(), new Cancel(), reporter);
         assertTrue(engine.state().packages.isEmpty());

@@ -256,7 +256,7 @@ public class InternalPackagesTest {
         Files.write(new File(update, "z").toPath(), "conflict".getBytes(StandardCharsets.UTF_8));
         Files.createDirectory(new File(ws, "mods/Hand/z").toPath());
         try {
-            engine.importLocalMod("Hand", update, path -> true, new Cancel(), quiet);
+            engine.importModFolder("Hand", update, path -> true, new Cancel(), quiet);
             fail("import should fail on the directory");
         } catch (PackageException e) {
             assertEquals(PackageException.Kind.CONFLICT, e.kind);
@@ -354,7 +354,7 @@ public class InternalPackagesTest {
         Files.write(new File(update, "lib.so").toPath(), "updated".getBytes(StandardCharsets.UTF_8));
         Files.write(new File(update, "manifest.json").toPath(), "{}".getBytes(StandardCharsets.UTF_8));
         Files.write(new File(update, "settings.json").toPath(), "default".getBytes(StandardCharsets.UTF_8));
-        assertTrue(e.importLocalMod("Hand", update, path -> !path.equals("settings.json"), new Cancel(), quiet));
+        assertTrue(e.importModFolder("Hand", update, path -> !path.equals("settings.json"), new Cancel(), quiet));
         assertTrue(e.state().packages.isEmpty());
         assertTrue(disabled.isFile());
         assertFalse(manifest.exists());
@@ -365,7 +365,7 @@ public class InternalPackagesTest {
             File library = new File(ws, "mods/" + name + "/lib.so");
             Files.createDirectories(library.getParentFile().toPath());
             Files.write(library.toPath(), "old".getBytes(StandardCharsets.UTF_8));
-            assertTrue(e.importLocalMod(name, update, path -> true, new Cancel(), quiet));
+            assertTrue(e.importModFolder(name, update, path -> true, new Cancel(), quiet));
             assertEquals("updated", new String(Files.readAllBytes(library.toPath()), StandardCharsets.UTF_8));
         }
     }
@@ -378,11 +378,11 @@ public class InternalPackagesTest {
         install(e, pkg("real", "example.com/real", "1.0.0", entry, "content.mcmod", mod("Real", "real")));
         File update = tmp.newFolder("direct-import");
         Files.write(new File(update, "lib.so").toPath(), "updated".getBytes(StandardCharsets.UTF_8));
-        assertFalse(e.importLocalMod("Real", update, path -> true, new Cancel(), quiet));
+        assertFalse(e.importModFolder("Real", update, path -> true, new Cancel(), quiet));
         String internal = "levimc.internal/mcmod/Hand";
         install(e, pkg("content", internal, "1.0.0", entry, "content.mcmod", mod("Hand", "hand")));
         install(e, pkg("dependent", "example.com/dependent", "1.0.0", "deps = { \"" + internal + "\" = \"1.0.0\" }"));
-        assertFalse(e.importLocalMod("Hand", update, path -> true, new Cancel(), quiet));
+        assertFalse(e.importModFolder("Hand", update, path -> true, new Cancel(), quiet));
         assertEquals(3, e.state().packages.size());
         assertTrue(new File(ws, "mods/Real/lib.so").isFile());
         assertTrue(new File(ws, "mods/Hand/lib.so").isFile());
