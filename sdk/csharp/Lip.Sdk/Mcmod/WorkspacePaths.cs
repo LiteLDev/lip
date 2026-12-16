@@ -31,7 +31,7 @@ public sealed class WorkspacePaths {
 
   /// The rules of a workspace for the environment of an operation on it.
   public static WorkspacePaths For(LipEnvironment environment) =>
-      new(OperatingSystem.IsWindows(), WorkspaceProgram.IsWindowsPlatform(environment.Platform));
+      new(OperatingSystem.IsWindows(), environment.Platform.StartsWith("win", StringComparison.Ordinal));
 
   /// Whether lip runs on Windows.
   public bool OnWindows { get; }

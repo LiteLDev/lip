@@ -1,4 +1,5 @@
 using System.Text;
+using Lip.Cli.Host;
 using Lip.Sdk.Infrastructure;
 using Spectre.Console;
 

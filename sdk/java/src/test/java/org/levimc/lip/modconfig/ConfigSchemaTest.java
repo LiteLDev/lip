@@ -18,7 +18,7 @@ public class ConfigSchemaTest {
     @Rule
     public TemporaryFolder tmp = new TemporaryFolder();
 
-    private ConfigReport evaluate(String schema, String value) throws Exception {
+    private Report evaluate(String schema, String value) throws Exception {
         ModDirFixture f = new ModDirFixture(tmp.newFolder());
         File file = f.write("config/demo.json", value);
         f.write("config/demo.schema.json", schema);
@@ -28,19 +28,19 @@ public class ConfigSchemaTest {
     }
 
     private void ok(String schema, String value) throws Exception {
-        ConfigReport r = evaluate(schema, value);
-        assertTrue(schema + " <- " + value + ": " + describe(r), r.errors.isEmpty());
+        Report r = evaluate(schema, value);
+        assertTrue(schema + " <- " + value + ": " + describe(r), r.errors().isEmpty());
     }
 
     private void bad(String schema, String value, String... at) throws Exception {
-        ConfigReport r = evaluate(schema, value);
-        assertFalse(schema + " <- " + value + " is valid", r.errors.isEmpty());
+        Report r = evaluate(schema, value);
+        assertFalse(schema + " <- " + value + " is valid", r.errors().isEmpty());
         for (String a : at) assertFalse(a + " has no error: " + describe(r), r.at(a).isEmpty());
     }
 
-    private static String describe(ConfigReport r) {
+    private static String describe(Report r) {
         StringBuilder b = new StringBuilder();
-        r.errors.forEach((k, v) -> v.forEach(i -> b.append(k).append(' ').append(i.key).append(": ").append(i.message).append("; ")));
+        r.errors().forEach((k, v) -> v.forEach(i -> b.append(k).append(' ').append(i.key()).append(": ").append(i.message()).append("; ")));
         return b.toString();
     }
 
@@ -185,33 +185,33 @@ public class ConfigSchemaTest {
 
     @Test
     public void titlesAndDescriptionsFollowTheValue() throws Exception {
-        ConfigReport r = evaluate(ModDirFixture.SAMPLE_SCHEMA, "{\"port\":80,\"name\":\"ab\",\"tags\":[\"a\",\"b\"]}");
-        assertEquals("Demo", r.titles.get(""));
-        assertEquals("Port", r.titles.get("/port"));
-        assertEquals("The port.", r.descriptions.get("/port"));
-        assertEquals("Name", r.titles.get("/name"));
-        assertEquals("Tag", r.titles.get("/tags/0"));
-        assertEquals("Tag", r.titles.get("/tags/1"));
-        assertTrue(r.errors.isEmpty());
+        Report r = evaluate(ModDirFixture.SAMPLE_SCHEMA, "{\"port\":80,\"name\":\"ab\",\"tags\":[\"a\",\"b\"]}");
+        assertEquals("Demo", r.titles().get(""));
+        assertEquals("Port", r.titles().get("/port"));
+        assertEquals("The port.", r.descriptions().get("/port"));
+        assertEquals("Name", r.titles().get("/name"));
+        assertEquals("Tag", r.titles().get("/tags/0"));
+        assertEquals("Tag", r.titles().get("/tags/1"));
+        assertTrue(r.errors().isEmpty());
     }
 
     @Test
     public void annotationsFollowTheMatchingBranches() throws Exception {
         String s = "{\"oneOf\":[{\"title\":\"As text\",\"type\":\"string\"},{\"title\":\"As number\",\"type\":\"number\"}],"
                 + "\"if\":{\"type\":\"number\"},\"then\":{\"description\":\"numeric\"},\"else\":{\"description\":\"other\"}}";
-        assertEquals("As number", evaluate(s, "1").titles.get(""));
-        assertEquals("numeric", evaluate(s, "1").descriptions.get(""));
-        assertEquals("As text", evaluate(s, "\"x\"").titles.get(""));
-        assertEquals("other", evaluate(s, "\"x\"").descriptions.get(""));
+        assertEquals("As number", evaluate(s, "1").titles().get(""));
+        assertEquals("numeric", evaluate(s, "1").descriptions().get(""));
+        assertEquals("As text", evaluate(s, "\"x\"").titles().get(""));
+        assertEquals("other", evaluate(s, "\"x\"").descriptions().get(""));
     }
 
     @Test
     public void errorKeysNameTheSchemaPlaceAndTheKeyword() throws Exception {
-        ConfigReport r = evaluate(ModDirFixture.SAMPLE_SCHEMA, "{\"port\":70000,\"name\":\"x\"}");
+        Report r = evaluate(ModDirFixture.SAMPLE_SCHEMA, "{\"port\":70000,\"name\":\"x\"}");
         assertEquals(1, r.at("/port").size());
-        assertTrue(r.at("/port").get(0).key, r.at("/port").get(0).key.endsWith("#/properties/port/maximum"));
-        assertTrue(r.at("/name").get(0).key, r.at("/name").get(0).key.endsWith("#/$defs/name/minLength"));
-        assertTrue(r.at("/port").get(0).message, r.at("/port").get(0).message.contains("70000"));
+        assertTrue(r.at("/port").get(0).key(), r.at("/port").get(0).key().endsWith("#/properties/port/maximum"));
+        assertTrue(r.at("/name").get(0).key(), r.at("/name").get(0).key().endsWith("#/$defs/name/minLength"));
+        assertTrue(r.at("/port").get(0).message(), r.at("/port").get(0).message().contains("70000"));
     }
 
     @Test

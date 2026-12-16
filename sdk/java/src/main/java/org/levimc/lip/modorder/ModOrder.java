@@ -6,6 +6,8 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 
+import org.levimc.lip.Cancel;
+import org.levimc.lip.LipException;
 import org.levimc.lip.engine.PackageEngine;
 import org.levimc.lip.engine.PackageException;
 import org.levimc.lip.engine.TextFormats;
@@ -69,20 +71,31 @@ public final class ModOrder {
         return out;
     }
 
-    /** The load order of the mod directories of {@code instanceDir}, without a preferred order. */
-    public static List<String> compute(File instanceDir) throws IOException {
-        return compute(instanceDir, null);
-    }
-
     /**
      * The load order of the mod directories of {@code instanceDir} (lip-modorder(5), "Writing"), computed from them
      * and its state file; {@code preferred} is the preferred order of names that the launcher keeps for the instance,
-     * null for none. Null when the instance has no directory {@code mods}.
+     * null for none. Null when the instance has no directory {@code mods}. Fails with {@code ERR_PKG_TASK_CANCELLED}
+     * when {@code cancel} fired, and with {@code ERR_PKG_OPERATION_FAILED} when the directory cannot be read.
      */
-    public static List<String> compute(File instanceDir, List<String> preferred) throws IOException {
+    public static List<String> compute(File instanceDir, List<String> preferred, Cancel cancel) throws LipException {
+        checkCancel(cancel);
+        try {
+            return compute(instanceDir, preferred);
+        } catch (IOException e) {
+            throw new LipException("ERR_PKG_OPERATION_FAILED", e.getMessage(), e);
+        }
+    }
+
+    private static List<String> compute(File instanceDir, List<String> preferred) throws IOException {
         List<String> folders = folders(new File(instanceDir, "mods"));
         if (folders == null) return null;
         return order(folders, readState(instanceDir), preferred);
+    }
+
+    private static void checkCancel(Cancel cancel) throws LipException {
+        if (cancel != null && cancel.isCancelled()) {
+            throw new LipException("ERR_PKG_TASK_CANCELLED", "the operation was cancelled");
+        }
     }
 
     /** The state file of the instance; null when it does not exist or cannot be read. */
@@ -131,6 +144,7 @@ public final class ModOrder {
         for (PackageEngine.Installed p : packages) {
             List<Integer> deps = new ArrayList<>();
             for (String key : p.deps().keySet()) {
+                if (key.startsWith("@")) continue; // a fake dependency (@modpack, @library, ...) names no package
                 List<Integer> to = byId.get(dependencyId(key));
                 if (to != null) deps.addAll(to);
             }
@@ -279,19 +293,14 @@ public final class ModOrder {
         return text.getBytes(StandardCharsets.UTF_8);
     }
 
-    /** Writes the load order file of {@code instanceDir} without a preferred order. */
-    public static void write(File instanceDir) throws IOException {
-        write(instanceDir, null);
-    }
-
     /**
      * Computes the load order with the preferred order {@code preferred} (null for none) and writes it atomically to
      * {@code mods/.load_order.json} of {@code instanceDir}, leaving the file alone when its content would not change.
      * Writes nothing when the instance has no directory {@code mods}. A launcher writes it before it starts the game,
-     * and a failure to write it does not keep the game from starting.
+     * and a failure to write it does not keep the game from starting. Fails as {@link #compute} does.
      */
-    public static void write(File instanceDir, List<String> preferred) throws IOException {
-        List<String> order = compute(instanceDir, preferred);
+    public static void write(File instanceDir, List<String> preferred, Cancel cancel) throws LipException {
+        List<String> order = compute(instanceDir, preferred, cancel);
         if (order == null) return;
         File file = new File(new File(instanceDir, "mods"), FILE_NAME);
         byte[] data = content(order);
@@ -302,7 +311,11 @@ public final class ModOrder {
         } catch (IOException e) {
             // rewritten below
         }
-        TextFormats.writeAtomically(file, data);
+        try {
+            TextFormats.writeAtomically(file, data);
+        } catch (IOException e) {
+            throw new LipException("ERR_PKG_OPERATION_FAILED", e.getMessage(), e);
+        }
     }
 
     /**
@@ -343,10 +356,19 @@ public final class ModOrder {
         return out;
     }
 
-    /** The order in which a reader loads the mod directories of {@code instanceDir}; null when it has no {@code mods}. */
-    public static List<String> load(File instanceDir) throws IOException {
+    /**
+     * The order in which a reader loads the mod directories of {@code instanceDir}; null when it has no {@code mods}.
+     * Fails as {@link #compute} does.
+     */
+    public static List<String> load(File instanceDir, Cancel cancel) throws LipException {
+        checkCancel(cancel);
         File modsDir = new File(instanceDir, "mods");
-        List<String> folders = folders(modsDir);
+        List<String> folders;
+        try {
+            folders = folders(modsDir);
+        } catch (IOException e) {
+            throw new LipException("ERR_PKG_OPERATION_FAILED", e.getMessage(), e);
+        }
         if (folders == null) return null;
         byte[] data;
         try {

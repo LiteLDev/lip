@@ -9,6 +9,8 @@ package org.levimc.lip.config;
 
 import java.util.function.BooleanSupplier;
 
+import org.levimc.lip.LipException;
+
 /**
  * The GitHub proxy (prot/config.toml.5.scd, {@code github_proxy}): a URI that GitHub requests are sent through, as the URI
  * followed by the whole URL of the request, such as {@code https://gh-proxy.org/https://github.com/owner/repo.git}.
@@ -17,10 +19,8 @@ public final class GithubProxy {
     private GithubProxy() { throw new UnsupportedOperationException(); }
 
     /** A value that {@link #normalize} does not accept; its message is {@link #ERR_INVALID}. */
-    public static final class InvalidException extends Exception {
-        private InvalidException() { throw new UnsupportedOperationException(); }
-
-        public final String code = "ERR_PKG_INVALID_GITHUB_PROXY";
+    public static final class InvalidException extends LipException {
+        private InvalidException() { super(null, null); throw new UnsupportedOperationException(); }
     }
 
     /**
@@ -38,14 +38,16 @@ public final class GithubProxy {
     /**
      * The proxy that the GitHub requests go through: when {@code github_proxy} is configured, its value, where ""
      * sends them directly; when it is not, {@link #AUTOMATIC} when the user is in mainland China and "" otherwise.
-     * {@code inMainlandChina} is asked only when it is not configured; null is {@link Region#inMainlandChina()}.
+     * {@code inMainlandChina} is asked only when it is not configured, such as {@code () -> Region.isMainlandChina(env)};
+     * null is a host that does not tell, whose user is taken as not in mainland China.
      */
     public static String effective(String value, boolean configured, BooleanSupplier inMainlandChina) { throw new UnsupportedOperationException(); }
 
     /**
      * Validates and normalises a GitHub proxy that a user typed into a settings page, as the launchers do: white space
      * around it is trimmed; an empty value selects {@link #DEFAULT}; any other must be an absolute http or https URL
-     * with a host, and its path loses its trailing {@code /}s.
+     * with a host, and its path loses its trailing {@code /}s; its scheme is written in lowercase (as the Go SDK
+     * writes it).
      * <p>
      * It is a launcher's input rule, stricter than {@code github_proxy}: it accepts no empty value, which in
      * config.toml sends the requests directly. A program that writes config.toml validates with {@link #isValid}.

@@ -7,6 +7,6 @@
 // and a final field is declared without its initialisation unless its value is part of the API.
 /**
  * {@code config.toml} and {@code .lip/config.toml} ({@code prot/config.toml.5.scd}), whether the user is in mainland
- * China, and the GitHub proxy.
+ * China, the GitHub proxy and the reachability check of GitHub.
  */
 package org.levimc.lip.config;

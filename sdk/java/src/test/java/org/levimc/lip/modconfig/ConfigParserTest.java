@@ -42,7 +42,7 @@ public class ConfigParserTest {
                 ConfigParser.parse("json", text);
                 fail(text);
             } catch (ConfigException e) {
-                assertEquals(ConfigException.PARSE, e.getCode());
+                assertEquals(ConfigException.PARSE, e.code());
             }
         }
     }
@@ -56,7 +56,7 @@ public class ConfigParserTest {
             ConfigParser.parse("toml", "a = null\n");
             fail();
         } catch (ConfigException e) {
-            assertEquals(ConfigException.PARSE, e.getCode());
+            assertEquals(ConfigException.PARSE, e.code());
         }
     }
 
@@ -84,13 +84,13 @@ public class ConfigParserTest {
             ConfigParser.marshal("toml", JsonParser.parseString("{\"a\":null}"));
             fail();
         } catch (ConfigException e) {
-            assertEquals(ConfigException.VALUE, e.getCode());
+            assertEquals(ConfigException.VALUE, e.code());
         }
         try {
             ConfigParser.marshal("toml", JsonParser.parseString("[1]"));
             fail();
         } catch (ConfigException e) {
-            assertEquals(ConfigException.VALUE, e.getCode());
+            assertEquals(ConfigException.VALUE, e.code());
         }
     }
 

@@ -35,6 +35,7 @@ import (
 
 	"github.com/LiteLDev/lip/sdk/go/archive"
 	"github.com/LiteLDev/lip/sdk/go/install"
+	"github.com/LiteLDev/lip/sdk/go/packagefile"
 	"github.com/LiteLDev/lip/sdk/go/pkgmodel"
 )
 
@@ -113,7 +114,7 @@ type Package struct {
 	Type pkgmodel.AssetType
 	// Manifest is the lip.toml of the package; Document is it parsed.
 	Manifest []byte
-	Document *pkgmodel.Document
+	Document *packagefile.Document
 	// contains filtered or unexported fields
 }
 

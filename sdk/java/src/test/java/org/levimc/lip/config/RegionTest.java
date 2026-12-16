@@ -2,13 +2,14 @@ package org.levimc.lip.config;
 
 import static org.junit.Assert.assertEquals;
 
-import org.junit.Test;
-
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+
+import org.junit.Test;
+import org.levimc.lip.host.TestEnvironment;
 
 /** config.toml(5), "Region", with the cases of sdk/go/config and of LeviLauncher for Android. */
 public class RegionTest {
@@ -81,5 +82,18 @@ public class RegionTest {
         env.put("LANG", "en_US.UTF-8");
         env.put("LANGUAGE", "zh");
         assertEquals(Arrays.asList("zh_CN.UTF-8", "en_US.UTF-8"), Region.localesFromEnv(env::get));
+    }
+
+    @Test
+    public void localesFromEnvWithoutAFunctionIsEmpty() {
+        assertEquals(Collections.<String>emptyList(), Region.localesFromEnv(null));
+    }
+
+    @Test
+    public void isMainlandChinaOfTheEnvironmentOfTheHost() {
+        assertEquals(true, Region.isMainlandChina(new TestEnvironment("Asia/Shanghai", Collections.<String>emptyList())));
+        assertEquals(true, Region.isMainlandChina(new TestEnvironment("", Arrays.asList("en-US", "zh-Hans-CN"))));
+        assertEquals(false, Region.isMainlandChina(new TestEnvironment("Europe/Berlin", Arrays.asList("de-DE"))));
+        assertEquals(false, Region.isMainlandChina((org.levimc.lip.host.Environment) null));
     }
 }

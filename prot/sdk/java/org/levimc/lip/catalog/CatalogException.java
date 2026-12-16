@@ -7,22 +7,21 @@
 // and a final field is declared without its initialisation unless its value is part of the API.
 package org.levimc.lip.catalog;
 
-/** A catalogue operation failure with a machine-readable error code; the message is "code: detail". */
-public final class CatalogException extends Exception {
-    private CatalogException() { throw new UnsupportedOperationException(); }
+import org.levimc.lip.LipException;
 
-    public static final String ERR_PKG_INDEX_UNAVAILABLE = "ERR_PKG_INDEX_UNAVAILABLE";
+/**
+ * A failure of the catalogue: its {@link #code()} is {@code ERR_PKG_INDEX_UNAVAILABLE}, {@code ERR_PKG_INDEX_TIMEOUT},
+ * {@code ERR_PKG_NOT_FOUND}, {@code ERR_PKG_VERSION_NOT_FOUND}, {@code ERR_PKG_TASK_CANCELLED} or
+ * {@code ERR_FETCH_LL_DB} ({@link LipException}); the message is "code: detail".
+ */
+public final class CatalogException extends LipException {
+    public CatalogException(String code, String detail, Throwable cause) { super(code, detail, cause); throw new UnsupportedOperationException(); }
 
-    public static final String ERR_PKG_INDEX_TIMEOUT = "ERR_PKG_INDEX_TIMEOUT";
+    public static CatalogException unavailable(String detail, Throwable cause) { throw new UnsupportedOperationException(); }
 
-    public static final String ERR_PACKAGE_NOT_FOUND = "ERR_PACKAGE_NOT_FOUND";
+    public static CatalogException timeout(String detail, Throwable cause) { throw new UnsupportedOperationException(); }
 
-    public static final String ERR_PKG_TASK_CANCELLED = "ERR_PKG_TASK_CANCELLED";
-
-    /** The loader list ({@link LoaderDb}) could not be read: the file of LeviLamina of the catalogue could not. */
-    public static final String ERR_FETCH_LL_DB = "ERR_FETCH_LL_DB";
-
-    public final String code;
+    public static CatalogException notFound(String detail) { throw new UnsupportedOperationException(); }
 
     public static CatalogException cancelled() { throw new UnsupportedOperationException(); }
 }

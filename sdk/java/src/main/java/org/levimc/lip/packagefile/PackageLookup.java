@@ -45,10 +45,10 @@ final class PackageLookup {
         List<SemVer> out = new ArrayList<>();
         if (detail == null) {
             out.addAll(versions);
-        } else if (detail.versions != null) {
-            for (CatalogModels.Detail.Version v : detail.versions) {
+        } else if (detail.versions() != null) {
+            for (CatalogModels.Detail.Version v : detail.versions()) {
                 if (!hasVariant(v, variant)) continue;
-                SemVer parsed = SemVer.parse(v.version);
+                SemVer parsed = SemVer.parse(v.version());
                 if (parsed != null) out.add(parsed);
             }
         }
@@ -63,15 +63,15 @@ final class PackageLookup {
      * label, which a launcher installs on a client).
      */
     static boolean hasVariant(CatalogModels.Detail.Version version, String variant) {
-        if (version.variants == null) return variant.isEmpty();
-        if (version.variants.containsKey(variant)) return true;
-        Integer format = version.format;
+        if (version.variants() == null) return variant.isEmpty();
+        if (version.variants().containsKey(variant)) return true;
+        Integer format = version.format();
         if (format != null && format == 4 || !ToothCompat.isClientBuildLabel(variant)) return false;
         String server = variant.equals("client") ? "" : variant.substring("client_".length());
-        List<CatalogModels.Detail.Entry> entries = version.variants.get(server);
+        List<CatalogModels.Detail.Entry> entries = version.variants().get(server);
         if (entries == null) return false;
         for (CatalogModels.Detail.Entry e : entries) {
-            if ("client".equals(e.side)) return true;
+            if ("client".equals(e.side())) return true;
         }
         return false;
     }

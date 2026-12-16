@@ -5,6 +5,7 @@
 package pkgmodel
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/LiteLDev/lip/sdk/go/ids"
@@ -117,8 +118,11 @@ type Entry struct {
 	// key MinecraftID (or BDSID) in "deps" (not part of Deps), or "" when it
 	// has none. It is never downloaded: the game version of the workspace
 	// satisfies it.
-	Game   string
-	Assets []Asset
+	Game string
+	// GameVariant is the variant of the game dependency: the build of the
+	// game for the server ("", "windows" or "linux").
+	GameVariant string
+	Assets      []Asset
 	// Preserve and Purge are the "preserve" and "purge" globs.
 	Preserve []string
 	Purge    []string
@@ -274,17 +278,41 @@ func equalFoldASCII(a, b string) bool {
 // Deprecated: the "@" keys are the fake dependency; use ids.IsFake.
 func IsVirtualDependency(key string) bool { return ids.IsFake(key) }
 
+// LibraryKey is the virtual dependency that marks a prerequisite library. It
+// is a marker only: it has no effect on resolution.
+const LibraryKey = "@library"
+
+// IsDefinedVirtualDependency reports whether a virtual key is one that
+// lip.toml(5) defines ("@modpack" or "@library"); any other is ignored.
+func IsDefinedVirtualDependency(key string) bool { return key == ModpackKey || key == LibraryKey }
+
 // VirtualDependencyProblem is why a member of "deps" with a virtual key is not
-// valid, or "" when it is valid.
-// It accepts only "@modpack", as format 4 did before the fake dependency
-// "@library" and the ignored fake keys of ids.FakeDependencyProblem.
-//
-// Deprecated: use ids.FakeDependencyProblem.
+// valid, or "" when it is valid: a defined one must have the value "*"; any
+// other is ignored, whatever its value.
 func VirtualDependencyProblem(key, value string) string {
-	if key != ModpackKey {
-		return "'" + key + "' is not a virtual dependency: the only one is '" + ModpackKey + "'"
+	if IsDefinedVirtualDependency(key) && value != ModpackRange {
+		return fmt.Sprintf("the value of '%s' must be \"%s\", not '%s'", key, ModpackRange, value)
 	}
-	return ids.FakeDependencyProblem(key, value)
+	return ""
+}
+
+// IsGameBuild reports whether a variant is one the game dependency may have:
+// a build of the game for the server ("", "windows" or "linux").
+func IsGameBuild(variant string) bool {
+	return variant == "" || variant == "windows" || variant == "linux"
+}
+
+// GameDependency reports whether a key of "deps" (expanded, without "@<ref>")
+// names the game, github.com/LiteLDev/minecraft or its legacy alias
+// github.com/LiteLDev/bds, ignoring ASCII case, and with which variant. ok is
+// true for any variant; valid is false for a variant that IsGameBuild
+// rejects.
+func GameDependency(key string) (variant string, ok, valid bool) {
+	path, variant, _ := strings.Cut(key, "#")
+	if !equalFoldASCII(path, MinecraftID) && !equalFoldASCII(path, BDSID) {
+		return "", false, false
+	}
+	return variant, true, IsGameBuild(variant)
 }
 
 // AssetType is the "type" of an asset.
