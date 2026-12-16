@@ -29,17 +29,17 @@ public final class PlannedPackage {
     public static final String MARK = "mark";
 
     /** The identity: of the package, or of the game ({@code github.com/LiteLDev/minecraft}). */
-    public final String identity;
+    public String identity() { throw new UnsupportedOperationException(); }
 
     /** The version it is installed at, or that is uninstalled. */
-    public final String version;
+    public String version() { throw new UnsupportedOperationException(); }
 
     /** One of {@link #INSTALL}, {@link #UNINSTALL}, {@link #REPLACE} and {@link #MARK}. */
-    public final String action;
+    public String action() { throw new UnsupportedOperationException(); }
 
     /** Whether its package file is read from a tooth.json (prot/lip-compatibility.7.scd). */
-    public final boolean fromToothJson;
+    public boolean fromToothJson() { throw new UnsupportedOperationException(); }
 
     /** For the game, the game installed or upgraded (null when its version is that of no build); null for a package. */
-    public final GameVersion game;
+    public GameVersion game() { throw new UnsupportedOperationException(); }
 }

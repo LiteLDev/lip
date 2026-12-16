@@ -101,13 +101,13 @@ public final class ModOrder {
      */
     public static List<String> order(List<String> folders, Engine.State state, List<String> preferred) {
         List<InstalledPackage> packages = state == null
-                ? Collections.<InstalledPackage>emptyList() : state.packages;
+                ? Collections.<InstalledPackage>emptyList() : state.packages();
 
         // The owner of a mod directory: the first package with a file mods/<g> or below it, <g> equal to its name
         // ASCII case-insensitively.
         Map<String, Integer> owner = new HashMap<>();
         for (int i = 0; i < packages.size(); i++) {
-            for (String f : packages.get(i).files) {
+            for (String f : packages.get(i).files()) {
                 if (!f.startsWith(MODS_PREFIX)) continue;
                 String rest = f.substring(MODS_PREFIX.length());
                 int slash = rest.indexOf('/');
@@ -125,7 +125,7 @@ public final class ModOrder {
         // The packages each package depends on, directly or through other packages of the state file.
         Map<String, List<Integer>> byId = new HashMap<>();
         for (int i = 0; i < packages.size(); i++) {
-            byId.computeIfAbsent(fold(packages.get(i).id), k -> new ArrayList<>()).add(i);
+            byId.computeIfAbsent(fold(packages.get(i).id()), k -> new ArrayList<>()).add(i);
         }
         int n = packages.size();
         List<List<Integer>> direct = new ArrayList<>();

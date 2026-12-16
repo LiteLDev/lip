@@ -45,10 +45,10 @@ public final class ContentAdoption {
     public static List<Engine.Adoption> scan(File workspace, BedrockLayout layout, Engine.State state,
                                                     String platform, Reporter log) {
         Set<String> owned = new HashSet<>(), identities = new HashSet<>();
-        List<ModpackExport.Pkg> pkgs = ModpackExport.Pkg.of(state.packages);
-        for (InstalledPackage p : state.packages) {
-            identities.add(key(p.id));
-            for (String f : p.files) owned.add(key(f));
+        List<ModpackExport.Pkg> pkgs = ModpackExport.Pkg.of(state.packages());
+        for (InstalledPackage p : state.packages()) {
+            identities.add(key(p.id()));
+            for (String f : p.files()) owned.add(key(f));
         }
         List<Engine.Adoption> out = new ArrayList<>();
 
@@ -63,16 +63,16 @@ public final class ContentAdoption {
             if (name == null || !name.isJsonPrimitive() || !folder.equals(name.getAsString())) continue; // no identity
             if (identities.contains(key(ContentPackages.INTERNAL + "mcmod/" + folder))) continue;
             try {
-                out.add(new Engine.Adoption(ContentPackages.landMod(workspace, dir, folder, state.side, platform).source, files));
+                out.add(new Engine.Adoption(ContentPackages.landMod(workspace, dir, folder, state.side(), platform).source, files));
             } catch (IOException | RuntimeException e) {
                 log.warning("Not adopting the mod " + folder + ": " + e.getMessage());
             }
         }
 
-        if (layout == null || layout.unavailable != null) return out;
+        if (layout == null || layout.unavailable() != null) return out;
         Map<String, List<File>> packs = new LinkedHashMap<>();
         Map<String, List<String>> packFiles = new LinkedHashMap<>();
-        for (String kind : new String[] {layout.behaviorPacks, layout.resourcePacks, layout.skinPacks}) {
+        for (String kind : new String[] {layout.behaviorPacks(), layout.resourcePacks(), layout.skinPacks()}) {
             if (kind == null) continue;
             for (String folder : subdirs(new File(workspace, kind))) {
                 File dir = new File(new File(workspace, kind), folder);
@@ -96,7 +96,7 @@ public final class ContentAdoption {
                 File copy = zipped(workspace, dir, dir.getName() + ".mcpack");
                 try {
                     // The content is the directory: its name names the content file (lip-package(7), "Content packages").
-                    out.add(new Engine.Adoption(ContentPackages.land(workspace, copy, dir.getName() + ".mcpack", state.side,
+                    out.add(new Engine.Adoption(ContentPackages.land(workspace, copy, dir.getName() + ".mcpack", state.side(),
                             platform).source, packFiles.get(p.getKey())));
                 } finally {
                     discard(copy);
@@ -107,7 +107,7 @@ public final class ContentAdoption {
         }
 
         Set<String> slugs = new HashSet<>();
-        File worlds = new File(workspace, layout.worlds);
+        File worlds = new File(workspace, layout.worlds());
         for (String folder : subdirs(worlds)) {
             File dir = new File(worlds, folder);
             if (!new File(dir, Bedrock.LEVEL_DAT).isFile()) continue;
@@ -119,7 +119,7 @@ public final class ContentAdoption {
                 File copy = zipped(workspace, dir, (levelName.isEmpty() ? folder : levelName) + ".mcworld");
                 try {
                     // A world is never owned (lip-workspace(7)): the package records no files.
-                    out.add(new Engine.Adoption(ContentPackages.land(workspace, copy, folder + ".mcworld", state.side,
+                    out.add(new Engine.Adoption(ContentPackages.land(workspace, copy, folder + ".mcworld", state.side(),
                             platform).source, Collections.<String>emptyList()));
                 } finally {
                     discard(copy);

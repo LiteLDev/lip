@@ -1,7 +1,6 @@
 package org.levimc.lip.engine;
 
 import org.levimc.lip.Cancel;
-
 import org.levimc.lip.host.Reporter;
 
 import static org.junit.Assert.assertEquals;
@@ -87,14 +86,14 @@ public class GameDependencyTest {
     public void satisfiedByTheGameVersionWithoutFetching() throws Exception {
         String pack = pkg("pack", modpack("example.com/pack", "\"github.com/LiteLDev/minecraft\" = \">=1.21.130\"\n"));
         File ws = tmp.newFolder("ws");
-        engine(ws, "1.21.132.01").install(Collections.singletonList(pack), new OperationOptions(), new Cancel(), quiet);
+        engine(ws, "1.21.132.01").reporter(quiet).install(Collections.singletonList(pack), new OperationOptions(), new Cancel());
         assertTrue(new File(ws, "example.com_pack.txt").isFile());
-        List<InstalledPackage> installed = engine(ws, "1.21.132.01").state().packages;
+        List<InstalledPackage> installed = engine(ws, "1.21.132.01").state().packages();
         assertEquals(1, installed.size()); // the game dependency is no package of the state
         assertEquals(0, requests.get());
 
         // Uninstalling re-solves the workspace with the game dependency again, offline.
-        engine(ws, "1.21.132.01").uninstall(Collections.singletonList("example.com/pack"), new OperationOptions(), new Cancel(), quiet);
+        engine(ws, "1.21.132.01").reporter(quiet).uninstall(Collections.singletonList("example.com/pack"), new OperationOptions(), new Cancel());
         assertFalse(new File(ws, "example.com_pack.txt").exists());
         assertEquals(0, requests.get());
     }
@@ -104,7 +103,7 @@ public class GameDependencyTest {
         String pack = pkg("pack", modpack("example.com/pack", "\"github.com/LiteLDev/minecraft\" = \"1.21.132\"\n"));
         File ws = tmp.newFolder("ws");
         try {
-            engine(ws, "1.21.131.1").install(Collections.singletonList(pack), new OperationOptions(), new Cancel(), quiet);
+            engine(ws, "1.21.131.1").reporter(quiet).install(Collections.singletonList(pack), new OperationOptions(), new Cancel());
             fail("installed on 1.21.131");
         } catch (PackageException e) {
             // The host is asked for the game 1.21.132 before anything changes, and cannot install it.
@@ -119,17 +118,17 @@ public class GameDependencyTest {
     public void isNoPackageToInstall() throws Exception {
         File ws = tmp.newFolder("ws");
         try {
-            engine(ws, null).install(Collections.singletonList("github.com/LiteLDev/minecraft"), new OperationOptions(), new Cancel(), quiet);
+            engine(ws, null).reporter(quiet).install(Collections.singletonList("github.com/LiteLDev/minecraft"), new OperationOptions(), new Cancel());
             fail("installed the game without a host game");
         } catch (PackageException e) {
             assertEquals(PackageException.Kind.NO_PACKAGE_FOUND, e.kind);
         }
         // With a host game, the game is a request that the game of the workspace satisfies: nothing to do.
-        assertTrue(engine(ws, "1.21.132.1").install(Collections.singletonList("github.com/LiteLDev/minecraft"),
-                new OperationOptions(), new Cancel(), quiet).isEmpty());
+        assertTrue(engine(ws, "1.21.132.1").reporter(quiet).install(Collections.singletonList("github.com/LiteLDev/minecraft"),
+                new OperationOptions(), new Cancel()).isEmpty());
         String variant = pkg("variant", modpack("example.com/variant", "\"github.com/LiteLDev/minecraft#x\" = \"*\"\n"));
         try {
-            engine(ws, "1.21.132.1").install(Collections.singletonList(variant), new OperationOptions(), new Cancel(), quiet);
+            engine(ws, "1.21.132.1").reporter(quiet).install(Collections.singletonList(variant), new OperationOptions(), new Cancel());
             fail("installed a variant of the game");
         } catch (PackageException e) {
             assertEquals(PackageException.Kind.NO_PACKAGE_FOUND, e.kind); // minecraft#<anything> is no valid key
@@ -151,14 +150,14 @@ public class GameDependencyTest {
                 + "\n[variants.\"\".deps]\n\"@modpack\" = \"*\"\n\"github.com/LiteLDev/minecraft\" = \"1.21.132\"\n";
         String dual = pkg("dual", toml);
         Engine.PackageInfo info = Engine.readPackage(new File(dual), PLATFORM);
-        assertTrue(info.hasEntry);
-        assertTrue(info.modpack);
+        assertTrue(info.hasEntry());
+        assertTrue(info.modpack());
         Map<String, String> expected = new LinkedHashMap<>();
         expected.put("github.com/LiteLDev/minecraft", "1.21.132");
-        assertEquals(expected, info.deps);
+        assertEquals(expected, info.deps());
 
         File ws = tmp.newFolder("ws");
-        engine(ws, "1.21.132.1").install(Collections.singletonList(dual), new OperationOptions(), new Cancel(), quiet);
+        engine(ws, "1.21.132.1").reporter(quiet).install(Collections.singletonList(dual), new OperationOptions(), new Cancel());
         assertTrue(new File(ws, "client.txt").isFile());
         assertFalse(new File(ws, "server.txt").exists());
         assertEquals(0, requests.get()); // neither bds nor LeviLamina of the server entry

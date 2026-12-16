@@ -14,8 +14,8 @@ public final class InstalledList {
     private InstalledList() { throw new UnsupportedOperationException(); }
 
     /** Those explicitly installed. */
-    public final List<String> explicit;
+    public List<String> explicit() { throw new UnsupportedOperationException(); }
 
     /** Those installed as dependencies only. */
-    public final List<String> implicit;
+    public List<String> implicit() { throw new UnsupportedOperationException(); }
 }

@@ -14,15 +14,17 @@ public final class LocalPackage {
     /** The package is a LeviMC package (lip.toml or tooth.json, or a local package file), not content. */
     public static final String PACKAGE = "package";
 
-    public final String id;
+    /** The id of the package. */
+    public String id() { throw new UnsupportedOperationException(); }
 
-    public final String version;
+    /** The version of the package. */
+    public String version() { throw new UnsupportedOperationException(); }
 
     /** Its {@code info.name}: the mod name, the pack name, the level or file name; or null. */
-    public final String name;
+    public String name() { throw new UnsupportedOperationException(); }
 
     /** {@code "mcmod"}, {@code "mcpack"}, {@code "mcaddon"}, {@code "mcworld"}, or {@link #PACKAGE}. */
-    public final String type;
+    public String type() { throw new UnsupportedOperationException(); }
 
     /** A copy of the bytes of its package file: the lip.toml of a content package; of a LeviMC package, its lip.toml, else its tooth.json. */
     public byte[] manifest() { throw new UnsupportedOperationException(); }

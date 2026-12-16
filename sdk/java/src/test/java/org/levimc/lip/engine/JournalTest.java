@@ -1,7 +1,6 @@
 package org.levimc.lip.engine;
 
 import org.levimc.lip.Cancel;
-
 import org.levimc.lip.host.Reporter;
 
 import static org.junit.Assert.assertArrayEquals;
@@ -76,7 +75,7 @@ public class JournalTest {
         crash(false);
         assertEquals("new", read("keep.txt"));
         assertTrue(Engine.hasJournal(ws));
-        assertTrue(engine.recover(new Cancel(), Reporter.NONE));
+        assertTrue(engine.recover(new Cancel()));
         assertEquals("old", read("keep.txt"));
         assertEquals("g", read("gone.txt"));
         assertEquals("x", read("dir/x.txt"));
@@ -84,13 +83,13 @@ public class JournalTest {
         assertFalse(Engine.hasJournal(ws));
         assertArrayEquals(new String[] {".lip", "dir", "gone.txt", "keep.txt"}, sorted(ws.list()));
         assertArrayEquals(new String[] {"x.txt"}, new File(ws, "dir").list());
-        assertFalse(engine.recover(new Cancel(), Reporter.NONE));
+        assertFalse(engine.recover(new Cancel()));
     }
 
     @Test
     public void recoveryCompletesACommittedOperation() throws Exception {
         crash(true);
-        assertTrue(engine.recover(new Cancel(), Reporter.NONE));
+        assertTrue(engine.recover(new Cancel()));
         assertEquals("new", read("keep.txt"));
         assertEquals("a", read("new/a.txt"));
         assertFalse(new File(ws, "gone.txt").exists() || new File(ws, "dir").exists());
@@ -111,7 +110,7 @@ public class JournalTest {
         }
         new File(ws, "ro/sub").setWritable(false);
         try {
-            engine.recover(new Cancel(), Reporter.NONE);
+            engine.recover(new Cancel());
             fail();
         } catch (PackageException e) {
             assertEquals(PackageException.Kind.RECOVERY_FAILED, e.kind);
@@ -123,7 +122,7 @@ public class JournalTest {
         assertEquals(4, lines.length);
         assertTrue(lines[0].contains("\"Begin\"") && lines[1].contains("\"ro\"") && lines[2].contains("\"ro/sub\"")
                 && lines[3].contains("ro/sub/f.txt"));
-        assertTrue(engine.recover(new Cancel(), Reporter.NONE)); // writable again: the rest is undone
+        assertTrue(engine.recover(new Cancel())); // writable again: the rest is undone
         assertFalse(new File(ws, "ro").exists() || Engine.hasJournal(ws));
     }
 

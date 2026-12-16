@@ -179,8 +179,8 @@ final class Journal implements Closeable {
      */
     static List<String> outsideRoots(BedrockLayout layout) {
         List<String> out = new ArrayList<>();
-        if (layout == null || layout.unavailable != null) return out;
-        for (String d : new String[] {layout.behaviorPacks, layout.resourcePacks, layout.skinPacks, layout.worlds}) {
+        if (layout == null || layout.unavailable() != null) return out;
+        for (String d : new String[] {layout.behaviorPacks(), layout.resourcePacks(), layout.skinPacks(), layout.worlds()}) {
             if (d == null || !d.startsWith("../")) continue;
             String rest = d;
             while (rest.startsWith("../")) rest = rest.substring(3);

@@ -268,11 +268,11 @@ public class ModpackExportTest {
             }
         }
         Engine.PackageInfo info = Engine.readPackage(zip, "android-arm64");
-        assertEquals("modpack.local/my-pack", info.id);
-        assertEquals("My Pack", info.name);
-        assertTrue(info.modpack);
-        assertEquals(Collections.singletonMap(MC, "1.21.132"), info.deps);
-        CatalogModels.PackageFile deps = CatalogModels.PackageFile.of(info.version, info.deps);
+        assertEquals("modpack.local/my-pack", info.id());
+        assertEquals("My Pack", info.name());
+        assertTrue(info.modpack());
+        assertEquals(Collections.singletonMap(MC, "1.21.132"), info.deps());
+        CatalogModels.PackageFile deps = CatalogModels.PackageFile.of(info.version(), info.deps());
         assertEquals(Collections.singletonList("1.21.132"), deps.gameRanges);
         assertTrue(deps.llRanges.isEmpty());
         assertTrue(deps.otherDependencies.isEmpty());
@@ -280,7 +280,7 @@ public class ModpackExportTest {
         // The game dependency is never fetched: an instance of another game version cannot install it ...
         File other = tmp.newFolder("other");
         try {
-            offlineEngine(other, "1.21.131.1").install(Collections.singletonList(zip.getPath()), new OperationOptions(), new Cancel(), QUIET);
+            offlineEngine(other, "1.21.131.1").reporter(QUIET).install(Collections.singletonList(zip.getPath()), new OperationOptions(), new Cancel());
             fail("installed on another game version");
         } catch (PackageException e) {
             assertEquals(PackageException.Kind.GAME_VERSION_UNSUPPORTED, e.kind); // unattended: no game is installed
@@ -292,7 +292,7 @@ public class ModpackExportTest {
         // ... and an instance of its game version installs it offline (the game version as the launcher stores it).
         File target = tmp.newFolder("target");
         Engine engine = offlineEngine(target, GAME_VERSION);
-        engine.install(Collections.singletonList(zip.getPath()), new OperationOptions(), new Cancel(), QUIET);
+        engine.reporter(QUIET).install(Collections.singletonList(zip.getPath()), new OperationOptions(), new Cancel());
         assertEquals("h", read(target, "mods/Hand/hand.so"));
         assertEquals("y = 2", read(target, "mods/Hand/config.toml"));
         assertFalse(new File(target, "mods/Remote").exists());
@@ -317,10 +317,10 @@ public class ModpackExportTest {
                     (done, total) -> { }, () -> false);
         }
         Engine.PackageInfo info = Engine.readPackage(zip, "android-arm64");
-        assertTrue(info.hasEntry);
-        assertTrue(info.modpack);
+        assertTrue(info.hasEntry());
+        assertTrue(info.modpack());
         List<String> llRanges = new ArrayList<>(), gameRanges = new ArrayList<>();
-        for (Map.Entry<String, String> d : info.deps.entrySet()) {
+        for (Map.Entry<String, String> d : info.deps().entrySet()) {
             String id = d.getKey();
             if (ClientGame.isGameDependency(id)) gameRanges.add(d.getValue());
             int hash = id.indexOf('#');

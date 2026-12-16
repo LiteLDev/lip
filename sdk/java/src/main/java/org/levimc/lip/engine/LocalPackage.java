@@ -7,11 +7,32 @@ public final class LocalPackage {
     /** The package is a LeviMC package (lip.toml or tooth.json, or a local package file), not content. */
     public static final String PACKAGE = "package";
 
-    public final String id, version;
+    private final String id, version;
+
+    /** The id of the package. */
+    public String id() {
+        return id;
+    }
+
+    /** The version of the package. */
+    public String version() {
+        return version;
+    }
+
+    private final String name;
+
     /** Its {@code info.name}: the mod name, the pack name, the level or file name; or null. */
-    public final String name;
+    public String name() {
+        return name;
+    }
+
+    private final String type;
+
     /** {@code "mcmod"}, {@code "mcpack"}, {@code "mcaddon"}, {@code "mcworld"}, or {@link #PACKAGE}. */
-    public final String type;
+    public String type() {
+        return type;
+    }
+
     /** Its package file: the lip.toml of a content package; of a LeviMC package, its lip.toml, else its tooth.json. */
     private final byte[] manifest;
     final File path;

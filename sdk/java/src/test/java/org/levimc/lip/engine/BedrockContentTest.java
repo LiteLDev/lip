@@ -1,7 +1,6 @@
 package org.levimc.lip.engine;
 
 import org.levimc.lip.Cancel;
-
 import org.levimc.lip.host.Reporter;
 
 import static org.junit.Assert.assertEquals;
@@ -93,7 +92,7 @@ public class BedrockContentTest {
     }
 
     private Engine.Plan install(String s) throws PackageException {
-        return engine.install(Collections.singletonList(s), new OperationOptions(), new Cancel(), listener);
+        return engine.reporter(listener).install(Collections.singletonList(s), new OperationOptions(), new Cancel());
     }
 
     private static PackageException failure(PackageException.Kind kind, EngineCall call) throws Exception {
@@ -127,8 +126,8 @@ public class BedrockContentTest {
         assertEquals("x", read(rp + "texts/en_US.lang"));
         assertEquals("new", read(GAME + "/minecraftWorlds/My World/level.dat"));
         // World files are not owned; pack files are.
-        assertTrue(plan.install.get(0).files.contains(bp + "manifest.json"));
-        for (String f : plan.install.get(0).files) assertFalse(f, f.contains("minecraftWorlds"));
+        assertTrue(plan.install().get(0).files().contains(bp + "manifest.json"));
+        for (String f : plan.install().get(0).files()) assertFalse(f, f.contains("minecraftWorlds"));
         assertFalse(new File(ws, "content").exists());
 
         JsonArray old = packList("old", "world_behavior_packs.json");
@@ -138,7 +137,7 @@ public class BedrockContentTest {
         assertEquals("[1,2,3]", old.get(1).getAsJsonObject().get("version").toString());
         assertEquals(1, packList("My World", "world_resource_packs.json").size());
 
-        engine.uninstall(Collections.singletonList("modpack.local/mp"), new OperationOptions(), new Cancel(), listener);
+        engine.reporter(listener).uninstall(Collections.singletonList("modpack.local/mp"), new OperationOptions(), new Cancel());
         assertFalse(new File(ws, bp).exists());
         assertTrue(new File(ws, GAME + "/minecraftWorlds/My World/level.dat").exists());
         assertEquals(1, packList("old", "world_behavior_packs.json").size());

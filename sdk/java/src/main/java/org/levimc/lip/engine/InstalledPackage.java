@@ -10,23 +10,107 @@ import java.util.Map;
 
 /** One installed package. */
 public final class InstalledPackage {
-    public final String identity, id, variant, version, source, commit;
-    /** The {@code ref} of lip-sdk(3): {@link #source}. */
-    public final String ref;
-    public final boolean explicit;
+    private final String identity, id, variant, version, source, commit;
+
+    /** The identity: the id, with {@code #variant} when the variant is not "". */
+    public String identity() {
+        return identity;
+    }
+
+    /** The id of the package. */
+    public String id() {
+        return id;
+    }
+
+    /** The variant of the package; "" for the default one. */
+    public String variant() {
+        return variant;
+    }
+
+    /** The installed version. */
+    public String version() {
+        return version;
+    }
+
+    /** Where it was installed from, as the state file records it ({@code ref}). */
+    public String source() {
+        return source;
+    }
+
+    /** The git commit it was installed from; null when it was not installed from a repository. */
+    public String commit() {
+        return commit;
+    }
+
+    private final String ref;
+
+    /** The {@code ref} of lip-sdk(3): {@link #source()}. */
+    public String ref() {
+        return ref;
+    }
+
+    private final boolean explicit;
+
+    /** Whether it is explicitly installed. */
+    public boolean explicit() {
+        return explicit;
+    }
+
+    private final boolean remote;
+
     /** Whether its source is a remote repository (a GitHub id, curseforge.com/*, LeviLamina), not a file or URL. */
-    public final boolean remote;
-    public final List<String> files;
-    public final JsonObject manifest;
+    public boolean remote() {
+        return remote;
+    }
+
+    private final List<String> files;
+
+    /** The files of the workspace that it owns, relative to the workspace. */
+    public List<String> files() {
+        return files;
+    }
+
+    private final JsonObject manifest;
+
+    /** Its package file, as the state file records it. */
+    public JsonObject manifest() {
+        return manifest;
+    }
+
+    private final String name, description, logo;
+
     /** The {@code info} of its package file: name, description and logo (an https URL), each null when absent. */
-    public final String name, description, logo;
+    public String name() {
+        return name;
+    }
+
+    /** The {@code info} of its package file: name, description and logo (an https URL), each null when absent. */
+    public String description() {
+        return description;
+    }
+
+    /** The {@code info} of its package file: name, description and logo (an https URL), each null when absent. */
+    public String logo() {
+        return logo;
+    }
+
+    private final List<String> tags;
+
     /** The {@code info.tags} of its package file, empty when absent. */
-    public final List<String> tags;
+    public List<String> tags() {
+        return tags;
+    }
+
+    private final boolean fromToothJson;
+
     /**
      * Whether its package file was read from a tooth.json, as the state file records it (state.json(5),
      * {@code x-levilauncher-read-from}, written with {@link Engine#legacyRoleVariants}); false when it records nothing.
      */
-    public final boolean fromToothJson;
+    public boolean fromToothJson() {
+        return fromToothJson;
+    }
+
     private final Map<String, String> deps;
 
     InstalledPackage(StateFile.Pkg p, String side, String platform) {

@@ -1,7 +1,5 @@
 package org.levimc.lip.engine;
 
-import org.levimc.lip.Cancel;
-
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
@@ -11,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.function.Consumer;
 
+import org.levimc.lip.Cancel;
 import org.levimc.lip.host.CommandRunner;
 
 /** A CommandRunner of tests, as lip runs hook commands on Linux and macOS: {@code sh -c <command>}, both streams to the output. */

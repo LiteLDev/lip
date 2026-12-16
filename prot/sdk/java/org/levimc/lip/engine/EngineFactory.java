@@ -9,19 +9,24 @@ package org.levimc.lip.engine;
 
 import java.io.File;
 
-import okhttp3.OkHttpClient;
+import org.levimc.lip.Cancel;
+import org.levimc.lip.host.Host;
 
 /**
  * The operations of the module engine (prot/lip-sdk.3.scd, "engine"; "Module names"): opening an {@link Engine} on a
- * workspace, and reading a local path. The {@code Host} of prot/lip-sdk.3.scd is given to the engine by its setters
- * ({@link Engine#gameProvider}, {@link Engine#commandRunner}, {@link Engine#confirmer}) and by the {@code Reporter} of
- * each operation; the configuration and cache directories ({@link Config}) and the HTTP client are given here.
+ * workspace, and reading a local path.
  */
 public final class EngineFactory {
     private EngineFactory() { throw new UnsupportedOperationException(); }
 
-    /** An engine for the workspace {@code workspace} in the environment of {@code options}; its platform must be set. */
-    public static Engine open(File workspace, EngineOptions options, Config config, OkHttpClient client) { throw new UnsupportedOperationException(); }
+    /**
+     * An engine for the workspace {@code workspace} in the environment of {@code options}, with the interfaces of
+     * {@code host} (prot/lip-sdk.3.scd, {@code engine.open}). Its configuration and cache directories are those of
+     * {@code Environment.configDir()} and {@code Environment.cacheDir()} of {@code host}, and it sends every HTTP
+     * request through {@code Environment.http()}. {@link IllegalArgumentException} when {@code options} sets no
+     * platform or an unknown side.
+     */
+    public static Engine open(File workspace, EngineOptions options, Host host) { throw new UnsupportedOperationException(); }
 
     /**
      * Reads the local path {@code path} (prot/lip-package.7.scd, "Local paths", "Content packages";
@@ -29,5 +34,5 @@ public final class EngineFactory {
      * for (side, platform). {@code LOCAL_NOT_FOUND} when it names nothing, {@code LOCAL_NOT_A_PACKAGE} when it names no
      * package, {@code INVALID_PACKAGE} when its package file is not valid.
      */
-    public static LocalPackage readLocal(File path, String side, String platform) throws PackageException { throw new UnsupportedOperationException(); }
+    public static LocalPackage readLocal(File path, String side, String platform, Cancel cancel) throws PackageException { throw new UnsupportedOperationException(); }
 }

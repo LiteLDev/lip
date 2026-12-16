@@ -61,7 +61,7 @@ not declare is not part of the API and may change in any release. By capability:
 
 | Capability | API |
 |---|---|
-| Install, update, uninstall, dry run | `EngineFactory.open` (`EngineOptions`), `Engine.install`, `update`, `uninstall` (`OperationOptions`), `plan` (`PlannedPackage`); `Engine.Plan` |
+| Install, update, uninstall, dry run | `EngineFactory.open` (`EngineOptions`, `host.Host`), `Engine.install`, `update`, `uninstall` (`OperationOptions`), `plan` (`PlannedPackage`); `Engine.Plan` |
 | Installed packages, the game, recovery | `Engine.packages` (`InstalledPackage`), `list` (`InstalledList`), `state`, `State.parse`, `game` (`versions.GameVersion`), `recover`, `hasJournal` |
 | Package arguments and sources | `engine.Source`, `ClientGame` |
 | Hooks, messages, progress, cancellation | `engine.Listener` (`confirmHooks`), `Hooks.Request`, `lip.Cancel`, `PackageException` |
@@ -94,16 +94,18 @@ the configuration of a server, for browsing CurseForge, or for mapping the mods 
 | `org.levimc.lip.modorder` | The load order of the mods of an instance, `mods/.load_order.json` (lip-modorder(5)), and the preferred order of the earlier files of LeviLauncher for Android. |
 | `org.levimc.lip.modconfig` | The configuration files of a mod: finding them, reading and editing JSON and TOML while keeping their layout, and their JSON schemas. |
 | `org.levimc.lip.config` | `config.toml` and `.lip/config.toml` (config.toml(5)), whether the user is in mainland China, and the GitHub proxy. |
-| `org.levimc.lip.host` | What the application that embeds the SDK says about itself: its name in the messages. |
+| `org.levimc.lip.host` | The interfaces of the host (`Host`: the game, hook commands, messages and progress, confirmations, the environment of the system) and what the application that embeds the SDK says about itself: its name in the messages. |
 
 ## What a launcher supplies
 
 The SDK reads no global state of an app; a launcher passes what it needs:
 
-- **Directories.** `engine.Config` takes the config and cache directories, `EngineFactory.open` the workspace, `CatalogEnv`
+- **The host.** `EngineFactory.open` takes the workspace and a `host.Host`: its `GameProvider`, `CommandRunner`,
+  `Reporter` and `Confirmer`, and the `Environment` whose config and cache directories and HTTP client the engine uses.
+- **Directories.** `engine.Config` takes the config and cache directories, `CatalogEnv`
   the data directory of the catalogue, `config.ConfigStore` the config directory and the workspace,
   `ModConfigManager.open` the directory of cached schemas.
-- **HTTP.** An `OkHttpClient` for `EngineFactory.open`, `CatalogEnv` and `ModConfigManager.open`; it carries the caches,
+- **HTTP.** An `OkHttpClient` for `Environment.http`, `CatalogEnv` and `ModConfigManager.open`; it carries the caches,
   timeouts and interceptors of the app.
 - **Threads and logs.** `CatalogEnv` takes an `Executor` and a logger; `engine.Listener` receives the logs, progress
   and hook confirmations of an operation; `org.levimc.lip.Cancel` cancels one.

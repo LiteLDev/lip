@@ -16,16 +16,40 @@ public final class PlannedPackage {
     /** Only whether the package is explicitly installed changes. */
     public static final String MARK = "mark";
 
+    private final String identity;
+
     /** The identity: of the package, or of the game ({@code github.com/LiteLDev/minecraft}). */
-    public final String identity;
+    public String identity() {
+        return identity;
+    }
+
+    private final String version;
+
     /** The version it is installed at, or that is uninstalled. */
-    public final String version;
+    public String version() {
+        return version;
+    }
+
+    private final String action;
+
     /** One of {@link #INSTALL}, {@link #UNINSTALL}, {@link #REPLACE} and {@link #MARK}. */
-    public final String action;
+    public String action() {
+        return action;
+    }
+
+    private final boolean fromToothJson;
+
     /** Whether its package file is read from a tooth.json (lip-compatibility(7)). */
-    public final boolean fromToothJson;
+    public boolean fromToothJson() {
+        return fromToothJson;
+    }
+
+    private final GameVersion game;
+
     /** For the game, the game installed or upgraded (null when its version is that of no build); null for a package. */
-    public final GameVersion game;
+    public GameVersion game() {
+        return game;
+    }
 
     PlannedPackage(String identity, String version, String action, boolean fromToothJson, GameVersion game) {
         this.identity = identity;

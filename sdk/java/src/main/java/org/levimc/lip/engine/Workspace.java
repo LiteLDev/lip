@@ -133,14 +133,14 @@ final class Workspace {
     /** Uninstalls an installed package (workspace 4). */
     void uninstall(StateFile.Pkg p, Manifest.Entry e) throws PackageException {
         String me = Resolver.key(p.identity());
-        if (e.hasPacks() && layout.unavailable == null) {
+        if (e.hasPacks() && layout.unavailable() == null) {
             List<String[]> packs = new ArrayList<>();
             for (String f : p.files) {
                 String[] parts = f.split("/");
                 if (parts.length < 2 || !parts[parts.length - 1].equalsIgnoreCase(Bedrock.MANIFEST)) continue;
                 String dir = Bedrock.parent(f), parent = Bedrock.parent(dir), id = dir.substring(dir.lastIndexOf('/') + 1);
-                if (parent.equalsIgnoreCase(layout.behaviorPacks)) packs.add(new String[] {id, "b"});
-                if (parent.equalsIgnoreCase(layout.resourcePacks)) packs.add(new String[] {id, "r"});
+                if (parent.equalsIgnoreCase(layout.behaviorPacks())) packs.add(new String[] {id, "b"});
+                if (parent.equalsIgnoreCase(layout.resourcePacks())) packs.add(new String[] {id, "r"});
             }
             removedPacks.put(me, packs);
         }
@@ -253,9 +253,9 @@ final class Workspace {
         List<Bedrock.Pack> packs = new ArrayList<>();
         for (int ai = 0; ai < e.assets.size(); ai++) {
             Manifest.Asset a = e.assets.get(ai);
-            if (a.bedrock() && layout.unavailable != null) {
+            if (a.bedrock() && layout.unavailable() != null) {
                 throw new PackageException(PackageException.Kind.INVALID_WORKSPACE, c.source.toString(), "Cannot install "
-                        + c.identity + ": its asset " + ai + " (" + a.describe() + ") is Bedrock content, which " + layout.unavailable + ".");
+                        + c.identity + ": its asset " + ai + " (" + a.describe() + ") is Bedrock content, which " + layout.unavailable() + ".");
             }
             Archive archive = r.asset(c, a);
             if (a.bedrock()) {
@@ -398,7 +398,7 @@ final class Workspace {
                         throw Journal.io("Cannot read " + prefix + Bedrock.LEVEL_NAME + " of an archive", e);
                     }
                 }
-                String directory = layout.worlds + "/" + Bedrock.worldName(levelName, a.embedded() ? a.src : a.urls.get(0));
+                String directory = layout.worlds() + "/" + Bedrock.worldName(levelName, a.embedded() ? a.src : a.urls.get(0));
                 assetWorlds.add(directory);
                 if (kind(directory) != NONE) return;
                 for (String f : files) {
@@ -421,9 +421,9 @@ final class Workspace {
     private void addPack(Archive archive, Bedrock.Pack pack, Map<String, Object[]> writes, List<Bedrock.Pack> packs) {
         String prefix = pack.dir.isEmpty() ? "" : pack.dir + "/";
         List<String> targets = new ArrayList<>();
-        if (pack.behavior) targets.add(layout.behaviorPacks + "/" + pack.id + "/");
-        if (pack.resource) targets.add(layout.resourcePacks + "/" + pack.id + "/");
-        if (pack.skin && layout.skinPacks != null) targets.add(layout.skinPacks + "/" + pack.id + "/");
+        if (pack.behavior) targets.add(layout.behaviorPacks() + "/" + pack.id + "/");
+        if (pack.resource) targets.add(layout.resourcePacks() + "/" + pack.id + "/");
+        if (pack.skin && layout.skinPacks() != null) targets.add(layout.skinPacks() + "/" + pack.id + "/");
         for (String t : targets) {
             for (String f : archive.files()) if (f.startsWith(prefix)) put(writes, t + f.substring(prefix.length()), archive, f);
         }
@@ -455,7 +455,7 @@ final class Workspace {
                     if (v.isEmpty()) return "Bedrock level";
                     if (v.equals(".") || v.equals("..") || v.contains("/") || v.contains("\\")) {
                         throw new PackageException(PackageException.Kind.INVALID_WORKSPACE, null, "The level-name " + v
-                                + " of server.properties is not the name of a directory of " + layout.worlds);
+                                + " of server.properties is not the name of a directory of " + layout.worlds());
                     }
                     return v;
                 }
@@ -472,12 +472,12 @@ final class Workspace {
      * packages uninstalled and not installed again, and list the packs of the packages installed.
      */
     void activatePacks() throws PackageException {
-        if (layout.unavailable != null || installedPacks.isEmpty() && removedPacks.isEmpty()) return;
+        if (layout.unavailable() != null || installedPacks.isEmpty() && removedPacks.isEmpty()) return;
         Set<String> targets = new LinkedHashSet<>();
-        if (layout.server) {
-            targets.add(layout.worlds + "/" + levelName());
-        } else if (kind(layout.worlds) == DIR) {
-            for (String name : list(layout.worlds)) if (kind(layout.worlds + "/" + name) == DIR) targets.add(layout.worlds + "/" + name);
+        if (layout.isServer()) {
+            targets.add(layout.worlds() + "/" + levelName());
+        } else if (kind(layout.worlds()) == DIR) {
+            for (String name : list(layout.worlds())) if (kind(layout.worlds() + "/" + name) == DIR) targets.add(layout.worlds() + "/" + name);
         }
         targets.addAll(assetWorlds);
         Set<String> gone = new HashSet<>();

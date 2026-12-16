@@ -1,26 +1,36 @@
 package org.levimc.lip.engine;
 
-import okhttp3.OkHttpClient;
+import org.levimc.lip.Cancel;
+import org.levimc.lip.host.Environment;
+import org.levimc.lip.host.Host;
 
 import java.io.File;
 
 /**
  * The operations of the module engine (lip-sdk(3), "engine"): opening an {@link Engine} on a workspace, and reading a
- * local path. The {@code Host} of lip-sdk(3) is given to the engine by its setters ({@link Engine#gameProvider},
- * {@link Engine#commandRunner}, {@link Engine#confirmer}) and by the {@code Reporter} of each operation; the
- * configuration and cache directories ({@link Config}) and the HTTP client are given here.
+ * local path.
  */
 public final class EngineFactory {
     private EngineFactory() {
     }
 
-    /** An engine for the workspace {@code workspace} in the environment of {@code options}. */
-    public static Engine open(File workspace, EngineOptions options, Config config, OkHttpClient client) {
+    /**
+     * An engine for the workspace {@code workspace} in the environment of {@code options}, with the interfaces of
+     * {@code host} (lip-sdk(3), {@code engine.open}). Its configuration and cache directories are those of
+     * {@link Environment#configDir()} and {@link Environment#cacheDir()}, and it sends every HTTP request through
+     * {@link Environment#http()}. {@link IllegalArgumentException} when {@code options} sets no platform or an
+     * unknown side.
+     */
+    public static Engine open(File workspace, EngineOptions options, Host host) {
         if (options.platform() == null || options.platform().isEmpty()) {
             throw new IllegalArgumentException("EngineOptions.platform is not set");
         }
-        return new Engine(workspace, config, client, options.platform(), options.githubProxy(), options.bedrockLayout())
-                .side(options.side()).legacyRoleVariants(options.legacyRoleVariants());
+        Environment env = host.environment();
+        return new Engine(workspace, new Config(env.configDir(), env.cacheDir()), env.http(), options.platform(),
+                options.githubProxy(), options.bedrockLayout())
+                .side(options.side()).legacyRoleVariants(options.legacyRoleVariants())
+                .gameProvider(host.gameProvider()).commandRunner(host.commandRunner())
+                .confirmer(host.confirmer()).reporter(host.reporter());
     }
 
     /**
@@ -29,7 +39,9 @@ public final class EngineFactory {
      * platform). {@code LOCAL_NOT_FOUND} when it names nothing, {@code LOCAL_NOT_A_PACKAGE} when it names no package,
      * {@code INVALID_PACKAGE} when its package file is not valid.
      */
-    public static LocalPackage readLocal(File path, String side, String platform) throws PackageException {
+    public static LocalPackage readLocal(File path, String side, String platform, Cancel cancel)
+            throws PackageException {
+        cancel.check();
         return Engine.readLocal(path, side, platform);
     }
 }

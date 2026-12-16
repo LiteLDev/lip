@@ -144,7 +144,7 @@ public final class ModpackExport {
         public static List<Pkg> of(List<InstalledPackage> installed) {
             List<Pkg> out = new ArrayList<>();
             for (InstalledPackage p : installed) {
-                out.add(new Pkg(p.identity, p.version, p.explicit, p.remote, p.files, p.deps().keySet(), worldSources(p.manifest, p.variant)));
+                out.add(new Pkg(p.identity(), p.version(), p.explicit(), p.remote(), p.files(), p.deps().keySet(), worldSources(p.manifest(), p.variant())));
             }
             return out;
         }

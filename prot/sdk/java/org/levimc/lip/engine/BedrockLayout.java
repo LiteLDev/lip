@@ -16,23 +16,27 @@ package org.levimc.lip.engine;
 public final class BedrockLayout {
     private BedrockLayout() { throw new UnsupportedOperationException(); }
 
-    public final String behaviorPacks;
+    /** The directory of behaviour packs, relative to the workspace; null when the layout holds none. */
+    public String behaviorPacks() { throw new UnsupportedOperationException(); }
 
-    public final String resourcePacks;
+    /** The directory of resource packs, relative to the workspace; null when the layout holds none. */
+    public String resourcePacks() { throw new UnsupportedOperationException(); }
 
-    public final String skinPacks;
+    /** The directory of skin packs, relative to the workspace; null when the layout holds none. */
+    public String skinPacks() { throw new UnsupportedOperationException(); }
 
-    public final String worlds;
+    /** The directory of worlds, relative to the workspace; null when the layout holds none. */
+    public String worlds() { throw new UnsupportedOperationException(); }
 
     /** When not null, every Bedrock content asset fails with this reason (what the workspace "cannot hold, as" ...). */
-    public final String unavailable;
+    public String unavailable() { throw new UnsupportedOperationException(); }
 
     /**
      * Whether it is the layout of a server: the worlds whose pack lists activating packs changes are the active world
      * alone, {@code worlds/<level-name>} with the level name of {@code server.properties} (prot/lip-workspace.7.scd,
      * "Bedrock content"), not every world of {@link #worlds}.
      */
-    public final boolean server;
+    public boolean isServer() { throw new UnsupportedOperationException(); }
 
     /**
      * The layout of a game data directory ({@code games/com.mojang}) at {@code gameData}, relative to the

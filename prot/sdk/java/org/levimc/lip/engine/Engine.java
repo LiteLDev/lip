@@ -38,13 +38,13 @@ public final class Engine {
         UNINSTALL;
     }
 
-
-
     /** Content to adopt: the local source of its content package and the files of the workspace it already has. */
     public static final class Adoption {
-        public final String source;
+        /** The local source of its content package. */
+        public String source() { throw new UnsupportedOperationException(); }
 
-        public final List<String> files;
+        /** The files of the workspace that the content already has, relative to the workspace. */
+        public List<String> files() { throw new UnsupportedOperationException(); }
 
         public Adoption(String source, List<String> files) { throw new UnsupportedOperationException(); }
     }
@@ -53,35 +53,43 @@ public final class Engine {
     public static final class PackageInfo {
         private PackageInfo() { throw new UnsupportedOperationException(); }
 
-        public final String id;
+        /** The id of the package. */
+        public String id() { throw new UnsupportedOperationException(); }
 
-        public final String version;
+        /** The version of the package. */
+        public String version() { throw new UnsupportedOperationException(); }
 
-        public final String name;
+        /** The name of the package; "" when it has none. */
+        public String name() { throw new UnsupportedOperationException(); }
 
-        public final String description;
+        /** The description of the package; "" when it has none. */
+        public String description() { throw new UnsupportedOperationException(); }
 
         /** Whether the archive has an entry of the default variant for (client, platform). */
-        public final boolean hasEntry;
+        public boolean hasEntry() { throw new UnsupportedOperationException(); }
 
         /** Whether that entry has the fake dependency "@modpack". */
-        public final boolean modpack;
+        public boolean modpack() { throw new UnsupportedOperationException(); }
 
         /** The dependencies of that entry ("id" or "id#variant" to range), without the fake one. */
-        public final Map<String, String> deps;
+        public Map<String, String> deps() { throw new UnsupportedOperationException(); }
     }
 
     /** What an operation did, or what a dry run would do (its packages to install have no files). */
     public static final class Plan {
         public Plan() { throw new UnsupportedOperationException(); }
 
-        public final List<InstalledPackage> install;
+        /** The packages that the operation installs or replaces. */
+        public List<InstalledPackage> install() { throw new UnsupportedOperationException(); }
 
-        public final List<InstalledPackage> uninstall;
+        /** The packages that the operation uninstalls. */
+        public List<InstalledPackage> uninstall() { throw new UnsupportedOperationException(); }
 
-        public final List<String> markExplicit;
+        /** The identities that become explicitly installed. */
+        public List<String> markExplicit() { throw new UnsupportedOperationException(); }
 
-        public final List<String> unmarkExplicit;
+        /** The identities that are no longer explicitly installed. */
+        public List<String> unmarkExplicit() { throw new UnsupportedOperationException(); }
 
         /**
          * The version of the game that the host is asked to install before the transaction, once the user agreed
@@ -91,31 +99,32 @@ public final class Engine {
          * "The game"); null when none. A failed transaction after it leaves the new game in place, and the state file
          * records it ({@code game}).
          */
-        public String game;
+        public String game() { throw new UnsupportedOperationException(); }
 
         /** The build hint of that game (the variant of a {@code minecraft#<hint>} dependency), or "". */
-        public String gameBuildHint;
+        public String gameBuildHint() { throw new UnsupportedOperationException(); }
 
         /**
          * Each change of the operation (prot/lip-sdk.3.scd, {@code Engine.plan}): the game it installs, the packages
          * it uninstalls, then those it installs or replaces, then those whose explicit installation alone changes.
          */
-        public final List<PlannedPackage> packages;
+        public List<PlannedPackage> packages() { throw new UnsupportedOperationException(); }
 
         public boolean isEmpty() { throw new UnsupportedOperationException(); }
     }
-
 
     /** The state of a workspace (workspace 7.1). */
     public static final class State {
         private State() { throw new UnsupportedOperationException(); }
 
-        public final String side;
+        /** The side of the workspace: "client" or "server". */
+        public String side() { throw new UnsupportedOperationException(); }
 
-        public final String platform;
+        /** The platform of the workspace, such as {@code android-arm64}. */
+        public String platform() { throw new UnsupportedOperationException(); }
 
         /** In installation order. */
-        public final List<InstalledPackage> packages;
+        public List<InstalledPackage> packages() { throw new UnsupportedOperationException(); }
 
         /**
          * Reads the content of a state file ({@code .lip/state.json}, prot/state.json.5.scd) without a workspace; an invalid
@@ -123,7 +132,6 @@ public final class Engine {
          */
         public static State parse(byte[] stateJson) throws PackageException { throw new UnsupportedOperationException(); }
     }
-
 
     /** The default side of a workspace: an instance of a launcher. */
     public static final String SIDE = "client";
@@ -172,6 +180,9 @@ public final class Engine {
     /** Sets who confirms hook commands and a new game (null: {@link Confirmer#UNATTENDED}: hooks run, no game is installed); returns this. */
     public Engine confirmer(Confirmer confirmer) { throw new UnsupportedOperationException(); }
 
+    /** Sets where the messages and the progress of the operations go (null: {@link Reporter#NONE}); returns this. */
+    public Engine reporter(Reporter reporter) { throw new UnsupportedOperationException(); }
+
     /** {@code url} through the GitHub proxy {@code proxy} when it is a GitHub request; else null. */
     public static String githubProxied(String proxy, String url) { throw new UnsupportedOperationException(); }
 
@@ -179,44 +190,44 @@ public final class Engine {
     public static boolean hasJournal(File workspace) { throw new UnsupportedOperationException(); }
 
     /** Whether an interrupted operation left its journal in this workspace (prot/lip-sdk.3.scd, {@code Engine.hasJournal}). */
-    public boolean hasJournal() { throw new UnsupportedOperationException(); }
+    public boolean hasJournal(Cancel cancel) throws PackageException { throw new UnsupportedOperationException(); }
 
     /**
      * What installing {@code requests} (or, with {@code update}, updating them) would do (prot/lip-sdk.3.scd,
-     * {@code Engine.plan}): {@link Plan#packages} of a dry run, which fails as the operation would.
+     * {@code Engine.plan}): {@link Plan#packages()} of a dry run, which fails as the operation would.
      */
-    public List<PlannedPackage> plan(List<String> requests, boolean update, Cancel cancel, Reporter reporter) throws PackageException { throw new UnsupportedOperationException(); }
+    public List<PlannedPackage> plan(List<String> requests, boolean update, Cancel cancel) throws PackageException { throw new UnsupportedOperationException(); }
 
     /** What {@code action} would do, as a dry run of it ({@link OperationOptions#dryRun}) returns it; changes nothing. */
-    public Plan plan(Action action, List<String> args, OperationOptions options, Cancel cancel, Reporter reporter) throws PackageException { throw new UnsupportedOperationException(); }
+    public Plan plan(Action action, List<String> args, OperationOptions options, Cancel cancel) throws PackageException { throw new UnsupportedOperationException(); }
 
     /**
      * Installs packages; each becomes explicitly installed (cli 5.1). Every package, LiteLDev ones included, takes its
      * versions from the git version tags of its repository. An argument that names the game asks the host for it.
      */
-    public Plan install(List<String> sources, OperationOptions options, Cancel cancel, Reporter reporter) throws PackageException { throw new UnsupportedOperationException(); }
+    public Plan install(List<String> sources, OperationOptions options, Cancel cancel) throws PackageException { throw new UnsupportedOperationException(); }
 
     /** Updates the installed packages the sources name, or every explicitly installed one without any (cli 5.3). */
-    public Plan update(List<String> sources, OperationOptions options, Cancel cancel, Reporter reporter) throws PackageException { throw new UnsupportedOperationException(); }
+    public Plan update(List<String> sources, OperationOptions options, Cancel cancel) throws PackageException { throw new UnsupportedOperationException(); }
 
     /**
      * Uninstalls explicitly installed packages by identity, with the dependencies nothing else needs (cli 5.2). The
      * game is never removed: an argument that names it is {@code INVALID_ARGUMENT}, and the game, its files and its
      * record in the state file stay.
      */
-    public Plan uninstall(List<String> identities, OperationOptions options, Cancel cancel, Reporter reporter) throws PackageException { throw new UnsupportedOperationException(); }
+    public Plan uninstall(List<String> identities, OperationOptions options, Cancel cancel) throws PackageException { throw new UnsupportedOperationException(); }
 
     /** The explicitly and the implicitly installed packages, read as {@link #state()} reads them. */
-    public InstalledList list() throws PackageException { throw new UnsupportedOperationException(); }
+    public InstalledList list(Cancel cancel) throws PackageException { throw new UnsupportedOperationException(); }
 
     /** Deletes the cache directory (cli 5.9), reporting the stage {@code CACHE_CLEAN}. */
-    public void cacheClean(Cancel cancel, Reporter reporter) throws PackageException { throw new UnsupportedOperationException(); }
+    public void cacheClean(Cancel cancel) throws PackageException { throw new UnsupportedOperationException(); }
 
     /** Bytes of the regular files in the cache directory. */
-    public long cacheSize() { throw new UnsupportedOperationException(); }
+    public long cacheSize(Cancel cancel) throws PackageException { throw new UnsupportedOperationException(); }
 
     /** Recovers an interrupted operation under the workspace lock; false when there was none. */
-    public boolean recover(Cancel cancel, Reporter reporter) throws PackageException { throw new UnsupportedOperationException(); }
+    public boolean recover(Cancel cancel) throws PackageException { throw new UnsupportedOperationException(); }
 
     /**
      * Adoption (prot/lip-workspace.7.scd, "Adoption"): records content placed by hand as the explicitly installed content
@@ -225,23 +236,21 @@ public final class Engine {
      * one of whose files a package owns is left alone, so adopting again changes nothing. Returns the identities
      * adopted. A workspace with a tooth_lock.json and no state file is left to its first operation.
      */
-    public List<String> adopt(List<Adoption> adoptions, Cancel cancel, Reporter reporter) throws PackageException { throw new UnsupportedOperationException(); }
+    public List<String> adopt(List<Adoption> adoptions, Cancel cancel) throws PackageException { throw new UnsupportedOperationException(); }
 
     /**
      * Adoption (prot/lip-workspace.7.scd, "Adoption"; prot/lip-sdk.3.scd, {@code Engine.adopt}): records the mods, packs
      * and worlds of the workspace that no installed package owns as explicitly installed content packages, their
      * archives kept in {@code .lip/local}, changing no other file. Returns the identities adopted.
      */
-    public List<String> adopt(Cancel cancel, Reporter reporter) throws PackageException { throw new UnsupportedOperationException(); }
-
-
+    public List<String> adopt(Cancel cancel) throws PackageException { throw new UnsupportedOperationException(); }
 
     /**
      * Keeps the archive of {@code p} in this workspace, at {@code .lip/local/<sha256>} (prot/lip-sdk.3.scd, "Local
      * content", {@code Engine.store}); returns that file, the package argument that installs it. The same content gives
      * the same file, written once.
      */
-    public File store(LocalPackage p) throws PackageException { throw new UnsupportedOperationException(); }
+    public File store(LocalPackage p, Cancel cancel) throws PackageException { throw new UnsupportedOperationException(); }
 
     /**
      * Installs the content package of the local mod at {@code path} (a mod archive or folder), by the package argument
@@ -249,13 +258,13 @@ public final class Engine {
      * {@code Engine.importLocalMod}); returns its identity. When that package is explicitly installed already, it is
      * updated to the package read instead. A path that is no mod is {@code LOCAL_NOT_A_PACKAGE}.
      */
-    public String importLocalMod(File path, Cancel cancel, Reporter reporter) throws PackageException { throw new UnsupportedOperationException(); }
+    public String importLocalMod(File path, Cancel cancel) throws PackageException { throw new UnsupportedOperationException(); }
 
     /**
      * Uninstalls the content package of a local mod, {@code identity} (prot/lip-sdk.3.scd, {@code Engine.releaseLocalMod}),
      * as {@link #uninstall} does; its archive leaves {@code .lip/local} when nothing records it.
      */
-    public void releaseLocalMod(String identity, Cancel cancel, Reporter reporter) throws PackageException { throw new UnsupportedOperationException(); }
+    public void releaseLocalMod(String identity, Cancel cancel) throws PackageException { throw new UnsupportedOperationException(); }
 
     /**
      * Copies the files of the directory {@code source} into the folder {@code mods/<folder>} of the workspace, as a mod
@@ -266,27 +275,27 @@ public final class Engine {
      * the folder is owned by another package than such a content package, or by more than one, or the state file is of
      * another side or platform (prot/lip-sdk.3.scd, "Mod folders").
      */
-    public boolean importModFolder(String folder, File source, Predicate<String> replace, Cancel cancel, Reporter reporter) throws PackageException { throw new UnsupportedOperationException(); }
+    public boolean importModFolder(String folder, File source, Predicate<String> replace, Cancel cancel) throws PackageException { throw new UnsupportedOperationException(); }
 
     /**
      * Drops the record of the content package of the mod that owns the folder {@code mods/<folder>}, before the user
      * deletes the whole folder. False, changing nothing, as {@link #importModFolder} says; true otherwise, also when no
      * package owns it (prot/lip-sdk.3.scd, "Mod folders").
      */
-    public boolean releaseModFolder(String folder, Cancel cancel, Reporter reporter) throws PackageException { throw new UnsupportedOperationException(); }
+    public boolean releaseModFolder(String folder, Cancel cancel) throws PackageException { throw new UnsupportedOperationException(); }
 
     /**
      * The game of the workspace (prot/lip-workspace.7.scd, "The game"; prot/lip-sdk.3.scd, {@code Engine.game}): the
      * build that the state file records when it is the game that the host's game provider reports, or there is no
      * provider; else the build of the version that the provider reports; null when there is none.
      */
-    public GameVersion game() throws PackageException { throw new UnsupportedOperationException(); }
+    public GameVersion game(Cancel cancel) throws PackageException { throw new UnsupportedOperationException(); }
 
     /**
      * The installed packages, from the state file, in installation order (prot/lip-sdk.3.scd, {@code Engine.packages});
-     * the {@code ref} of lip-sdk(3) is {@link InstalledPackage#source}.
+     * the {@code ref} of lip-sdk(3) is {@link InstalledPackage#source()}.
      */
-    public List<InstalledPackage> packages() throws PackageException { throw new UnsupportedOperationException(); }
+    public List<InstalledPackage> packages(Cancel cancel) throws PackageException { throw new UnsupportedOperationException(); }
 
     /** The state file, read without the lock (workspace 7.2); a tooth_lock.json is read without commits. */
     public State state() throws PackageException { throw new UnsupportedOperationException(); }
