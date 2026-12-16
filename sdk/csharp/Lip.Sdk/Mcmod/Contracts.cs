@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod.Install;
+using Lip.Sdk.PackageFile;
 using Lip.Sdk.Sources;
 
 namespace Lip.Sdk.Mcmod;
@@ -172,8 +173,8 @@ public record Candidate(
       RunTrace.Write("install", $"The mod name of {name} is '{modName}'.");
       return new ModManifest(modName) { Asset = index };
     }
-    catch (Exception ex) when (ex is ArchiveUnavailableException or FormatException
-        or IOException or InvalidDataException) {
+    catch (Exception ex) when (ex is ArchiveUnavailableException or PackageFormatException
+        or FormatException or IOException or InvalidDataException) {
       // The asset was obtained, but its files cannot be read.
       // The resolver keeps this exception, so the reason reaches the user as its cause.
       throw new McmodInstallException(
@@ -255,7 +256,8 @@ public class DependencyResolutionException(
     string message,
     Exception? innerException = null,
     IReadOnlyList<string>? reasons = null,
-    IReadOnlyList<string>? hints = null) : Exception(message, innerException) {
+    IReadOnlyList<string>? hints = null)
+    : LipException(ErrorCodes.PkgUnresolved, message, innerException) {
   public IReadOnlyList<string> Reasons { get; } = reasons ?? [];
 
   public IReadOnlyList<string> Hints { get; } = hints ?? [];
@@ -283,7 +285,7 @@ public static class PackageDisplay {
   /// The name of an installed package, without its version.
   public static string Name(LockedPackage package) =>
       Name(package.Id, package.Variant,
-          Ref.TryParse(package.Source, out Ref? source, out _) ? source : null);
+          Ref.TryParse(package.Ref, out Ref? source, out _) ? source : null);
 
   /// The name of a package of an id and variant resolved for a source: the location of the
   /// source when it is the remote repository of the package id, which keeps its casing.
@@ -332,125 +334,3 @@ public record InstallContext(
     LockFile Lock,
     bool DryRun,
     IReadOnlySet<string>? OverridableOwners = null);
-
-/// The state file (prot/state.json.5.scd, state.schema.json).
-public record LockFile {
-  [JsonPropertyName(PackageFormat.FormatKey)]
-  public int Format { get; init; } = PackageFormat.Format;
-
-  /// "server" or "client". lip writes "server".
-  [JsonPropertyName("side")]
-  public required string Side { get; init; }
-
-  /// A .NET runtime identifier (RID).
-  [JsonPropertyName("platform")]
-  public required string Platform { get; init; }
-
-  /// In installation order. In memory, the game, when the workspace has one, is among them as
-  /// well, as a package without files whose id is VirtualGame.Id (LockStore.FromFile); the file
-  /// holds it in Game only (LockStore.ToFile).
-  [JsonPropertyName("packages")]
-  public required List<LockedPackage> Packages { get; init; }
-
-  /// The game of the workspace (prot/lip-package.7.scd, "The game"), as the file holds it; null
-  /// when it has none. In memory, the game the package of the game among Packages was read
-  /// from, kept as it is while that package names one of its game versions.
-  [JsonPropertyName("game")]
-  [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-  public LockedGame? Game { get; init; }
-}
-
-/// The game that the state file records (prot/state.json.5.scd, game): its build
-/// (prot/lip-package.7.scd, "Game versions") and its build hint: "windows" or "linux" in a
-/// workspace of the server, "" in an instance.
-public record LockedGame {
-  [JsonPropertyName("build")]
-  public required string Build { get; init; }
-
-  [JsonPropertyName("build_hint")]
-  public string BuildHint { get; init; } = "";
-}
-
-/// An installed package in the state file (prot/state.json.5.scd).
-public record LockedPackage {
-  /// Its package file, as prot/lip-package.7.scd, "Resolution" read it (for a package read from a
-  /// tooth.json, the one prot/lip-compatibility.7.scd, "tooth.json" derives from it for the
-  /// environment of the workspace). Its "id" is the package id and its "version" the version of the
-  /// package.
-  [JsonPropertyName("manifest")]
-  public required JsonElement Manifest { get; init; }
-
-  /// The variant of its source.
-  [JsonPropertyName("variant")]
-  public required string Variant { get; init; }
-
-  /// Whether a request named it (as opposed to a dependency package).
-  [JsonPropertyName("explicit")]
-  public required bool Explicit { get; init; }
-
-  /// The source of the request or the key of the dependency it was resolved for; a local path
-  /// as the file: URI of its absolute path.
-  [JsonPropertyName("ref")]
-  public required string Source { get; init; }
-
-  /// For a package from a remote repository, the commit its archive was at (lowercase hex);
-  /// otherwise null, and omitted.
-  [JsonPropertyName("commit")]
-  [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-  public string? Commit { get; init; }
-
-  /// Owned files, workspace-relative, '/'-separated and in the mods/ form.
-  [JsonPropertyName("files")]
-  public required List<string> Files { get; init; }
-
-  /// The hooks hash of the package whose hook commands the user let run (prot/lip-workspace.7.scd,
-  /// "Confirming hook commands"), or null.
-  [JsonPropertyName("hooks_confirmed")]
-  [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-  public string? HooksConfirmed { get; init; }
-
-  /// Files of other installed packages that this package overrode, backed up under .lip/overrides/
-  /// (prot/state.json.5.scd). Null or empty when the package overrode no files.
-  [JsonPropertyName("overrides")]
-  [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-  public List<FileOverride>? Overrides { get; init; }
-
-  /// The package id, the "id" of the manifest.
-  [JsonIgnore]
-  public string Id => StringMember("id");
-
-  /// The version, the "version" of the manifest.
-  [JsonIgnore]
-  public string Version => StringMember("version");
-
-  /// The identity (prot/lip-package.7.scd, "Resolution").
-  [JsonIgnore]
-  public string Identity => Package.GetIdentity(Id, Variant);
-
-  private string StringMember(string name) =>
-      Manifest.ValueKind == JsonValueKind.Object
-      && Manifest.TryGetProperty(name, out JsonElement value)
-      && value.ValueKind == JsonValueKind.String
-          ? value.GetString()!
-          : "";
-}
-
-/// One file of another installed package that a package overrode (prot/state.json.5.scd).
-public record FileOverride {
-  /// Workspace-relative, '/'-separated path of the overridden file.
-  [JsonPropertyName("path")]
-  public required string Path { get; init; }
-
-  /// Identity of the package that owned the file before the override.
-  [JsonPropertyName("owner")]
-  public required string Owner { get; init; }
-
-  /// 64 lowercase hexadecimal digits: SHA-256 of the saved copy in .lip/overrides/&lt;backup&gt;.
-  [JsonPropertyName("backup")]
-  public required string Backup { get; init; }
-
-  /// Whether the saved copy had mode 0755 off Windows.
-  [JsonPropertyName("executable")]
-  [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-  public bool Executable { get; init; }
-}

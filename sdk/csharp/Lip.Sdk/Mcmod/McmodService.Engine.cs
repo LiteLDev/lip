@@ -1,6 +1,6 @@
 using System.Runtime.CompilerServices;
 using Lip.Sdk.Mcmod.Install;
-using Lip.Sdk.Mcmod.Lock;
+using Lip.Sdk.PackageFile;
 
 namespace Lip.Sdk.Mcmod;
 
@@ -205,7 +205,7 @@ public partial class McmodService {
 
     if (!owner.Explicit || owner.Variant != ""
         || !PackageNames.AreEqual(owner.Id, $"{InternalPackages.Domain}/mcmod/{folder}")
-        || !Ref.TryParse(owner.Source, allowFile: true, out Ref? source, out _)
+        || !Ref.TryParse(owner.Ref, allowFile: true, out Ref? source, out _)
         || source.Kind != RefKind.File
         || !owner.Files.All(f => f.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))) {
       return null;

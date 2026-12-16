@@ -3,14 +3,15 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Json;
+using Lip.Sdk.Mcmod;
 using Lip.Sdk.Mcmod.Compat;
 using Semver;
 
-namespace Lip.Sdk.Mcmod.Lock;
+namespace Lip.Sdk.PackageFile;
 
 /// Thrown when a state file exists but cannot be read.
 public class LockFormatException(string message, Exception? inner = null)
-    : FormatException(message, inner);
+    : LipException(ErrorCodes.PkgInvalidState, message, inner);
 
 /// Reads and writes the state file (prot/state.json.5.scd, state.schema.json), called the
 /// lock in the code. It is a JSON file (prot/lip-protocol.7.scd), read and written through JsonFile.
@@ -381,7 +382,7 @@ public partial class LockStore(IFileSystem fs) {
           ? VirtualGame.BuildOf(old)
           : legacy.Version,
       BuildHint = VirtualGame.GameBuildHint(
-          Ref.TryParse(legacy.Source, out Ref? source, out _) ? source.Variant : legacy.Variant,
+          Ref.TryParse(legacy.Ref, out Ref? source, out _) ? source.Variant : legacy.Variant,
           side),
     });
     if (game is null) {
@@ -419,7 +420,7 @@ public partial class LockStore(IFileSystem fs) {
 
     McmodSideExtensions.TryParse(lockFile.Side, out McmodSide side);
     string hint = VirtualGame.GameBuildHint(
-        Ref.TryParse(game.Source, out Ref? source, out _) ? source.Variant : "", side);
+        Ref.TryParse(game.Ref, out Ref? source, out _) ? source.Variant : "", side);
     SemVersion version = SemVersion.Parse(game.Version, SemVersionStyles.Strict);
     return lockFile with {
       Packages = [.. lockFile.Packages.Where(p => !VirtualGame.Is(p.Id))],

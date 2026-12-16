@@ -1,3 +1,4 @@
+using Lip.Sdk.PackageFile;
 using Semver;
 
 namespace Lip.Sdk.Mcmod.Compat;

@@ -546,7 +546,7 @@ public class Resolver(
 
     foreach (SemVersion version in matching) {
       JsonElement json = project.PackageFile(version)!.Value;
-      PackageFile packageFile = PackageFileParser.Parse(json);
+      PackageFileDocument packageFile = PackageFileParser.Parse(json);
       ArchiveHandle archive = CurseForge.Archive(source.Target, version);
       PackageEntry? entry = packageFile.SelectEntry(source.Variant, walk.Environment);
       if (entry is null) {
@@ -656,7 +656,7 @@ public class Resolver(
       version = tagVersion;
     }
 
-    PackageFile packageFile;
+    PackageFileDocument packageFile;
     try {
       packageFile = document.ReadFor(walk.Environment, version);
     }
@@ -700,7 +700,7 @@ public class Resolver(
   /// Reports that a package file (named fileName) has no entry of a variant for the environment,
   /// with the entries it has instead.
   private static void ReportNoEntry(
-      Walk walk, ArchiveHandle archive, PackageFile packageFile, string fileName, string variant) {
+      Walk walk, ArchiveHandle archive, PackageFileDocument packageFile, string fileName, string variant) {
     LipEnvironment environment = walk.Environment;
     string variantName = variant == "" ? "the default variant" : $"the variant \"{variant}\"";
     string wanted = $"no entry of {variantName} for the side"

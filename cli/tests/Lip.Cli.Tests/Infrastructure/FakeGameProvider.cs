@@ -1,7 +1,7 @@
 using System.IO.Abstractions;
 using Lip.Sdk.Host;
 using Lip.Sdk.Mcmod;
-using Lip.Sdk.Mcmod.Lock;
+using Lip.Sdk.PackageFile;
 using Semver;
 
 namespace Lip.Cli.Tests.Infrastructure;

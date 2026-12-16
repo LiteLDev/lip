@@ -4,7 +4,7 @@ using System.Text.Json;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod;
 using Lip.Sdk.Mcmod.Install;
-using Lip.Sdk.Mcmod.Lock;
+using Lip.Sdk.PackageFile;
 using Moq;
 using Semver;
 
@@ -99,7 +99,7 @@ public class McmodInstallerRealFileSystemTests : IDisposable {
       Manifest = package.Manifest,
       Variant = package.Variant,
       Explicit = true,
-      Source = package.Id,
+      Ref = package.Id,
       Commit = archive.Commit,
       Files = [.. owned],
     }, context);
@@ -685,7 +685,7 @@ public class McmodInstallerRealFileSystemTests : IDisposable {
     Manifest = candidate.Package.Manifest,
     Variant = candidate.Package.Variant,
     Explicit = true,
-    Source = candidate.Source.ToString(),
+    Ref = candidate.Source.ToString(),
     Commit = candidate.Archive.Commit,
     Files = [.. files],
   };

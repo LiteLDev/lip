@@ -4,6 +4,7 @@ using System.Text.Json;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod;
 using Lip.Sdk.Mcmod.Install;
+using Lip.Sdk.PackageFile;
 using Lip.Sdk.Sources;
 using Moq;
 
@@ -94,7 +95,7 @@ public class ToothInstallTests {
     LipEnvironment env = environment ?? _serverWin;
     PackageDocument document = PackageDocument.ParseToothJson(Encoding.UTF8.GetBytes(json));
     Assert.True(document.IsLegacy);
-    PackageFile packageFile = document.ReadFor(env);
+    PackageFileDocument packageFile = document.ReadFor(env);
     PackageEntry entry = packageFile.SelectEntry(variant, env)!;
     ArchiveHandle self = new(
         $"{packageFile.Id}@{packageFile.Version}",
@@ -140,7 +141,7 @@ public class ToothInstallTests {
     Manifest = candidate.Package.Manifest,
     Variant = candidate.Package.Variant,
     Explicit = true,
-    Source = candidate.Source.ToString(),
+    Ref = candidate.Source.ToString(),
     Commit = candidate.Archive.Commit,
     Files = [.. files],
   };

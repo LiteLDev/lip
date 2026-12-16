@@ -30,7 +30,8 @@ ones). By capability:
 | Setting up a workspace | `LipClient.Setup` (`SetupRequest`, `GameBuild`), `GameVersions`, `LoaderVersions`, `PackageVersions` |
 | Running the server | `LipClient.Run` (`ServerRunOptions`, `IProgramStarter`) |
 | Package arguments and sources | `Ref`, `PackageArguments`, `PackageNames`, `GitRef`, `VersionRange` |
-| The user: messages, progress, questions, hooks | `IUserInteraction`, `SilentUserInteraction`; `noHooks`, `assumeYes`, `confirmed` |
+| The user: messages, progress, questions, hooks | `IUserInteraction` (`ReportProgress`: `Progress`, `ProgressStage`, `ProgressUnit`), `SilentUserInteraction`; `noHooks`, `assumeYes`, `confirmed` |
+| Errors | `LipException` (`Code`), `ErrorCodes` |
 | The invocation | `Invocation` (below) |
 | The catalogue: index, detail, readmes | `ModCatalogClient`, `CatalogIndex`, `CatalogMod`, `CatalogDetail`, `CatalogVersion` |
 | Search, filters, popularity | `CatalogQuery`, `CatalogFilter`, `CatalogSort`, `FeaturedTag`, `CatalogPopularity` |
@@ -41,7 +42,7 @@ ones). By capability:
 | Server configuration | `ServerProperties`, `PlayerLists` |
 | Modpacks | `LipClient.PlanModpack`, `ExportModpack`; a modpack file is installed by `Install` |
 | Local content | `Install` with a path; `LocalContent.Read`, `IsPackage`, `ZipSource`, `DirectorySource` |
-| Package files | `LipClient.Init`, `Migrate`; `Mcmod.Editing` (the editor of `lip pkg`) |
+| Package files | `LipClient.Init`, `Migrate`; `PackageFile.PackageFiles`; the editor of `lip pkg` (`PackageFile`) |
 | Configuration of lip, GitHub proxy, region | `LipClient.ConfigGet`, `ConfigSet`, `ConfigList`, `ConfigDelete`, `GithubProxy`, `EffectiveGithubProxy`, `AutomaticGithubProxy`; `MainlandChina` |
 | Cache | `LipClient.CacheClean`, `CacheService`, `LipDirectories` |
 

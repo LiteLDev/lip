@@ -1,7 +1,7 @@
 using System.Text.Json.Nodes;
 using Lip.Sdk.Mcmod;
 using Lip.Sdk.Mcmod.Install;
-using Lip.Sdk.Mcmod.Lock;
+using Lip.Sdk.PackageFile;
 
 namespace Lip.Sdk.Tests.Mcmod;
 

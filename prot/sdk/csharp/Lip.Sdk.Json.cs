@@ -32,7 +32,7 @@ namespace Lip.Sdk.Json;
 /// (prot/lip-protocol.7.scd, "TOML file"). The message says what is wrong with the file, and where
 /// when that is known; the caller names the file.
 /// </summary>
-public class TomlFormatException : FormatException {
+public class TomlFormatException : LipException {
   // No public constructor.
   internal TomlFormatException() => throw null!;
 }

@@ -3,6 +3,7 @@ using System.Text;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod.Install;
 using Lip.Sdk.Mcmod.Lock;
+using Lip.Sdk.PackageFile;
 using Lip.Sdk.Sources;
 
 namespace Lip.Sdk.Mcmod;
@@ -44,7 +45,7 @@ public static class ContentAdoption {
           Manifest = document.Json,
           Variant = "",
           Explicit = true,
-          Source = Ref.FromFile(store.PathOf(root, archive)).ToString(),
+          Ref = Ref.FromFile(store.PathOf(root, archive)).ToString(),
           Files = files,
         }, archive));
         RunTrace.Write("workspace", $"Adopting {directory}/ as {package.Id} {package.Version}");

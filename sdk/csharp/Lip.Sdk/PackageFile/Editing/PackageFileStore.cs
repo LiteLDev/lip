@@ -3,8 +3,9 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Lip.Sdk.Json;
+using Lip.Sdk.Mcmod;
 
-namespace Lip.Sdk.Mcmod.Editing;
+namespace Lip.Sdk.PackageFile;
 
 /// A lip.toml as the editor read it: its path, and, when it exists, its text and its value as
 /// written (TomlJson), templates not rendered.

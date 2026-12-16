@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Lip.Sdk.Json;
+using Lip.Sdk.PackageFile;
 using Lip.Sdk.Sources;
 using Semver;
 
@@ -159,7 +160,7 @@ public static partial class VirtualGame {
             IsPatch(version) ? version.WithoutPrereleaseOrMetadata() : version, environment),
         Variant = "",
         Explicit = true,
-        Source = SourceOf(
+        Ref = SourceOf(
             GameBuildHint(buildHint, environment.Side) == LinuxBuild ? LinuxBuild : "").ToString(),
         Files = [],
       };

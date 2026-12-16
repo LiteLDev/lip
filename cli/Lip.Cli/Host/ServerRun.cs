@@ -2,7 +2,7 @@ using System.Globalization;
 using System.IO.Abstractions;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod;
-using Lip.Sdk.Mcmod.Lock;
+using Lip.Sdk.PackageFile;
 using Lip.Sdk.PublicApi;
 using Lip.Sdk.Services;
 

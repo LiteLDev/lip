@@ -1,7 +1,7 @@
 using System.IO.Abstractions;
-using Lip.Sdk.Mcmod.Lock;
+using Lip.Sdk.PackageFile;
 
-namespace Lip.Sdk.Tests.Mcmod.Lock;
+namespace Lip.Sdk.Tests.PackageFile;
 
 /// On the real file system, where the lock is enforced between handles as between processes.
 public class WorkspaceMutexTests : IDisposable {

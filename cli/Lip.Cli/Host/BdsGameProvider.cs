@@ -8,6 +8,7 @@ using Lip.Sdk.Host;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod;
 using Lip.Sdk.Mcmod.Lock;
+using Lip.Sdk.PackageFile;
 using Semver;
 
 namespace Lip.Cli.Host;

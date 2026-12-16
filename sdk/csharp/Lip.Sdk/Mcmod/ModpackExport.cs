@@ -5,7 +5,7 @@ using System.Text.Json.Nodes;
 using Lip.Sdk.Config;
 using Lip.Sdk.Json;
 using Lip.Sdk.Mcmod.Install;
-using Lip.Sdk.Mcmod.Lock;
+using Lip.Sdk.PackageFile;
 using Semver;
 
 namespace Lip.Sdk.Mcmod;
@@ -350,7 +350,7 @@ public static class ModpackExport {
           : text;
 
   private static bool IsRemote(LockedPackage package) =>
-      Ref.TryParse(package.Source, out Ref? source, out _) && source.Kind == RefKind.Spec;
+      Ref.TryParse(package.Ref, out Ref? source, out _) && source.Kind == RefKind.Spec;
 
   private static List<PinnedPackage> Pinned(
       List<LockedPackage> remote, List<LockedPackage> bundled, LipEnvironment environment) {

@@ -1,7 +1,12 @@
+using System.Runtime.CompilerServices;
+
 namespace Lip.Sdk.Infrastructure;
 
-/// Thrown when lip needs an answer from the user but cannot ask for it.
-public class CannotAskException(string message) : InvalidOperationException(message);
+/// Thrown when lip needs an answer from the user but cannot ask for it. A host that throws it
+/// from its IUserInteraction gives its own code (lip-sdk(3), "Errors": a failure of the host's
+/// own interfaces keeps the host's code); the SDK's own throws have ERR_PKG_OPERATION_FAILED.
+public class CannotAskException(string message, string code = ErrorCodes.PkgOperationFailed)
+    : LipException(code, message);
 
 public interface IUserInteraction {
   Task PrintInfo(string message);
@@ -9,6 +14,11 @@ public interface IUserInteraction {
   Task PrintWarning(string message);
   Task PrintError(string message);
   Task RunWithProgress(string message, Func<IProgress<double>, Task> action);
+
+  /// Reports one progress update (lip-sdk(3), "Progress"); the SDK reports its progress so. The
+  /// task completes once the update is shown; for the update that is Done, once its bar is gone.
+  /// By default, each bar is shown through RunWithProgress, as Message, with its Percentage.
+  Task ReportProgress(Progress progress) => ProgressBars.Report(this, progress);
 
   /// Asks the user for a value and returns the answer. Throws CannotAskException when the user
   /// cannot be asked (e.g. standard input is not a terminal).
@@ -48,6 +58,76 @@ public sealed class SilentUserInteraction : IUserInteraction {
   public Task RunWithProgress(string message, Func<IProgress<double>, Task> action) =>
       action(new Progress<double>());
 
+  public Task ReportProgress(Progress progress) => Task.CompletedTask;
+
   public Task<string> Ask(string question) =>
       throw new CannotAskException($"lip needs {question}, but cannot ask for it here.");
+}
+
+/// Shows the progress updates of a user interaction through its RunWithProgress: a bar from the
+/// first update of an Id to the update of it that is Done.
+internal static class ProgressBars {
+  private sealed class Bar {
+    public readonly TaskCompletionSource Finished =
+        new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public IProgress<double>? Sink;
+
+    public double Last;
+
+    public Task Running = Task.CompletedTask;
+  }
+
+  private static readonly ConditionalWeakTable<IUserInteraction, Dictionary<string, Bar>> s_bars =
+      [];
+
+  public static async Task Report(IUserInteraction ui, Progress progress) {
+    Dictionary<string, Bar> bars = s_bars.GetOrCreateValue(ui);
+    Bar? bar;
+    bool started = false;
+    lock (bars) {
+      if (!bars.TryGetValue(progress.Id, out bar)) {
+        if (progress.Done) {
+          // A bar that ends with its first update is not shown.
+          return;
+        }
+
+        bar = new Bar { Last = progress.Percentage };
+        bars[progress.Id] = bar;
+        started = true;
+      } else if (progress.Done) {
+        _ = bars.Remove(progress.Id);
+      }
+    }
+
+    if (started) {
+      Bar shown = bar;
+      shown.Running = ui.RunWithProgress(progress.Message, async sink => {
+        lock (shown) {
+          shown.Sink = sink;
+          sink.Report(shown.Last);
+        }
+
+        await shown.Finished.Task;
+      });
+      return;
+    }
+
+    lock (bar) {
+      // Updates of one bar may arrive out of order: it never goes back, except when done.
+      bar.Last = progress.Done ? progress.Percentage : Math.Max(bar.Last, progress.Percentage);
+      bar.Sink?.Report(bar.Last);
+    }
+
+    if (progress.Done) {
+      bar.Finished.TrySetResult();
+      try {
+        await bar.Running;
+      }
+      catch (Exception ex) when (ex is not OperationCanceledException) {
+        // A failure of showing the bar is not one of the work it measures.
+        RunTrace.Write("progress", $"cannot show '{progress.Message}': {ex.Message}");
+      }
+    }
+  }
 }

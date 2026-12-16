@@ -44,6 +44,9 @@ public class FileDownloader(
   private readonly Url? _githubProxy = githubProxy;
   private readonly long _segmentedFrom = segmentedFrom;
 
+  // The number of downloads started in the process, which names the bar of each.
+  private static long s_downloads;
+
   public async Task DownloadFile(Url url, IFileInfo destination, Action<Url>? validate = null) {
     await FromFirstAddress(url, direct: false, async address => {
       RunTrace.Write("download", $"Downloading {address} to {destination.FullName}");
@@ -154,7 +157,7 @@ public class FileDownloader(
       }
 
       long total = 0;
-      await _userInteraction.RunWithProgress($"Downloading {url}", async progress => {
+      await WithProgress(url, length ?? 0, async progress => {
         await using Stream body = await response.GetStreamAsync();
         Stream file = open();
         try {
@@ -184,9 +187,7 @@ public class FileDownloader(
             }
 
             total += read;
-            if (length > 0) {
-              progress.Report(100.0 * total / length.Value);
-            }
+            await progress(total);
           }
         }
         finally {
@@ -200,6 +201,50 @@ public class FileDownloader(
     }
     finally {
       response.Dispose();
+    }
+  }
+
+  /// Runs a download of url, of length bytes (0: unknown), reporting its progress (lip-sdk(3),
+  /// "Progress") as one bar of the stage download: action reports the bytes received so far, and
+  /// the bar is done when action ends, whether it completed or failed.
+  private async Task WithProgress(Url url, long length, Func<Func<long, Task>, Task> action) {
+    string id = $"download-{Interlocked.Increment(ref s_downloads)}";
+    string message = $"Downloading {url}";
+    long received = 0;
+    await Report(
+        new Progress(id, ProgressStage.Download, "", ProgressUnit.Bytes, 0, length, false, message));
+    try {
+      await action(current => {
+        // Ranges downloaded at once report out of order: the bar shows the most received.
+        long seen = Interlocked.Read(ref received);
+        while (current > seen) {
+          long before = Interlocked.CompareExchange(ref received, current, seen);
+          if (before == seen) {
+            break;
+          }
+
+          seen = before;
+        }
+
+        long shown = Math.Max(current, seen);
+        return Report(new Progress(
+            id, ProgressStage.Download, "", ProgressUnit.Bytes, shown, length, false, message));
+      });
+    }
+    finally {
+      await Report(new Progress(
+          id, ProgressStage.Download, "", ProgressUnit.Bytes, Interlocked.Read(ref received), length,
+          true, message));
+    }
+  }
+
+  /// Reports progress; a failure of the host to show it is not one of the download.
+  private async Task Report(Progress progress) {
+    try {
+      await _userInteraction.ReportProgress(progress);
+    }
+    catch (Exception ex) {
+      RunTrace.Write("progress", $"cannot report '{progress.Message}': {ex.Message}");
     }
   }
 
@@ -247,7 +292,7 @@ public class FileDownloader(
     long size = (length + Segments - 1) / Segments;
     long total = 0;
     bool whole = false;
-    await _userInteraction.RunWithProgress($"Downloading {url}", async progress => {
+    await WithProgress(url, length, async progress => {
       using CancellationTokenSource failed = new();
       async Task<bool> Range(int i) {
         long from = i * size;
@@ -274,7 +319,7 @@ public class FileDownloader(
             }
 
             at += read;
-            progress.Report(100.0 * Interlocked.Add(ref total, read) / length);
+            await progress(Interlocked.Add(ref total, read));
           }
 
           return true;

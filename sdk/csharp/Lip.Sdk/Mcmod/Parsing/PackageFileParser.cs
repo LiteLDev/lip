@@ -9,11 +9,13 @@ namespace Lip.Sdk.Mcmod;
 
 /// Thrown when a package file, or an entry of one, is not valid (prot/lip.toml.5.scd), or when
 /// a tooth.json cannot be read (prot/lip-compatibility.7.scd, "tooth.json").
-public class PackageFormatException(string message, Exception? inner = null)
-    : FormatException(message, inner);
+public class PackageFormatException(
+    string message, Exception? inner = null)
+    : LipException(ErrorCodes.PkgInvalidPackage, message, inner);
 
 /// The package file is of a format newer than this lip knows; updating lip helps.
-public sealed class NewerPackageFormatException(string message) : PackageFormatException(message);
+public sealed class NewerPackageFormatException(string message)
+    : PackageFormatException(message);
 
 /// Parses and validates package files (lip.schema.toml and prot/lip.toml.5.scd), and entries,
 /// also those derived from a tooth.json (prot/lip-compatibility.7.scd, "tooth.json") that the
@@ -90,13 +92,13 @@ public static partial class PackageFileParser {
 
   /// Parses a package file, the bytes of lip.toml. Throws PackageFormatException when it is not
   /// valid.
-  public static PackageFile Parse(byte[] toml) {
+  public static PackageFileDocument Parse(byte[] toml) {
     using JsonDocument json = ParseToml(toml);
     return Parse(json.RootElement);
   }
 
   /// Parses a package file. Throws PackageFormatException when it is not valid.
-  public static PackageFile Parse(JsonElement root) {
+  public static PackageFileDocument Parse(JsonElement root) {
     RequireObject(root, "$");
     int? format = Format(root);
     if (format > PackageFormat.Format) {
@@ -146,7 +148,7 @@ public static partial class PackageFileParser {
       entries[variant.Name] = list;
     }
 
-    return new PackageFile {
+    return new PackageFileDocument {
       Id = id,
       Version = version,
       Variants = entries,
@@ -251,6 +253,7 @@ public static partial class PackageFileParser {
       // A fake dependency (prot/lip-package.7.scd, "Dependency kinds"): "@modpack" and
       // "@library" take "*" alone; any other one is ignored, whatever its value.
       if (VirtualDependency.Is(property.Name)) {
+        // A fake dependency that prot/ does not define is ignored, whatever its value.
         if (!VirtualDependency.IsDefined(property.Name)) {
           continue;
         }

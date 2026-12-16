@@ -204,7 +204,7 @@ public sealed record CatalogIndex(IReadOnlyList<CatalogMod> Mods) {
 
 /// Thrown when a file of the catalogue cannot be read.
 public class CatalogUnavailableException(string message, Exception? inner = null)
-    : Exception(message, inner);
+    : LipException(ErrorCodes.PkgIndexUnavailable, message, inner);
 
 /// The response to a GET of a file of the catalogue: its status, its body for a 2xx status, and
 /// its headers ETag and Last-Modified when it has them.

@@ -1,6 +1,7 @@
+using Lip.Sdk.Mcmod;
 using Semver;
 
-namespace Lip.Sdk.Mcmod.Editing;
+namespace Lip.Sdk.PackageFile;
 
 /// The ranges that the editor offers for a dependency on a version that the user chose, each a
 /// range (prot/lip-package.7.scd, "Terms").

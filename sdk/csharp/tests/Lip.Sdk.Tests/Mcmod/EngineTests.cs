@@ -1,6 +1,6 @@
 using System.Text.Json;
 using Lip.Sdk.Mcmod;
-using Lip.Sdk.Mcmod.Lock;
+using Lip.Sdk.PackageFile;
 
 namespace Lip.Sdk.Tests.Mcmod;
 
@@ -345,8 +345,8 @@ public class EngineTests {
         new LockedGame { Build = WorkspaceHarness.GameVersion, BuildHint = VirtualGame.WindowsBuild },
         written.Game);
     Assert.Equal(
-        read.Packages.Select(p => (p.Id, p.Version, p.Source, p.Explicit)),
-        LockStore.FromFile(written).Packages.Select(p => (p.Id, p.Version, p.Source, p.Explicit)));
+        read.Packages.Select(p => (p.Id, p.Version, p.Ref, p.Explicit)),
+        LockStore.FromFile(written).Packages.Select(p => (p.Id, p.Version, p.Ref, p.Explicit)));
   }
 
   [Fact]
@@ -363,7 +363,7 @@ public class EngineTests {
 
     // Assert
     LockedPackage game = Assert.Single(read.Packages);
-    Assert.Equal(("1.21.132", $"{VirtualGame.Id}#linux"), (game.Version, game.Source));
+    Assert.Equal(("1.21.132", $"{VirtualGame.Id}#linux"), (game.Version, game.Ref));
     Assert.Equal(new LockedGame { Build = "v1.21.13203", BuildHint = "linux" },
         LockStore.ToFile(read).Game);
   }

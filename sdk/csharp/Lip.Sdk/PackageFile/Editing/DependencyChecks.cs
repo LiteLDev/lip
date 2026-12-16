@@ -1,8 +1,9 @@
 using Lip.Sdk.Catalog;
+using Lip.Sdk.Mcmod;
 using Lip.Sdk.Mcmod.Compat;
 using Semver;
 
-namespace Lip.Sdk.Mcmod.Editing;
+namespace Lip.Sdk.PackageFile;
 
 /// What the editor found out about a package on the network: its file of the catalogue
 /// (prot/lip-tui.1.scd, "Catalogue") when the catalogue lists it, otherwise the versions of

@@ -1,8 +1,8 @@
 using Lip.Sdk.Catalog;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod.Install;
-using Lip.Sdk.Mcmod.Lock;
 using Lip.Sdk.Mcmod.Resolution;
+using Lip.Sdk.PackageFile;
 using Semver;
 
 namespace Lip.Sdk.Mcmod;
@@ -63,7 +63,7 @@ public static class GameSetup {
 
   /// The build of a game: linux for the variant "linux", windows otherwise.
   public static GameBuild BuildOf(LockedPackage game) =>
-      Ref.TryParse(game.Source, out Ref? source, out _)
+      Ref.TryParse(game.Ref, out Ref? source, out _)
           && VirtualGame.BuildHint(source) == VirtualGame.LinuxBuild
           ? GameBuild.Linux
           : GameBuild.Windows;

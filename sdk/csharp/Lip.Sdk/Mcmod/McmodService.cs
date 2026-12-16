@@ -6,6 +6,7 @@ using Lip.Sdk.Mcmod.Compat;
 using Lip.Sdk.Mcmod.Install;
 using Lip.Sdk.Mcmod.Lock;
 using Lip.Sdk.Mcmod.Resolution;
+using Lip.Sdk.PackageFile;
 using Semver;
 
 namespace Lip.Sdk.Mcmod;
@@ -490,7 +491,7 @@ public partial class McmodService(
         LockedPackage? installed = workspace.Lock.Packages.FirstOrDefault(
             p => SameIdentity(p.Identity, candidate.Package.Identity));
         if (byRecordedSource
-            ? installed is not null && installed.Source == candidate.Source.ToString()
+            ? installed is not null && installed.Ref == candidate.Source.ToString()
                 && IsSamePackage(workspace.Lock, installed, candidate)
             : candidate.Source is { Kind: RefKind.Spec, GitRef: not null }) {
           // The planned package keeps its package file, which may be the installed one's.
@@ -551,7 +552,7 @@ public partial class McmodService(
     .. lockFile.Packages
         .Select(p => new InstalledPackage(p.Identity, p.Version, p.Explicit) {
           Variant = p.Variant,
-          Source = p.Source,
+          Source = p.Ref,
           Commit = p.Commit,
           Needs = Needs(p, lockFile),
         }),
@@ -651,7 +652,7 @@ public partial class McmodService(
     Resolver resolver = CreateResolver();
     foreach (LockedPackage package in lockFile.Packages) {
       if (package.Commit is string commit
-          && Ref.TryParse(package.Source, out Ref? source, out _)) {
+          && Ref.TryParse(package.Ref, out Ref? source, out _)) {
         resolver.PinCommit(source, commit);
       }
     }
@@ -703,7 +704,7 @@ public partial class McmodService(
     }
 
     RunTrace.Write("workspace", $"The host reports the game {installed}");
-    string hint = recorded is not null && Ref.TryParse(recorded.Source, out Ref? source, out _)
+    string hint = recorded is not null && Ref.TryParse(recorded.Ref, out Ref? source, out _)
         ? VirtualGame.BuildHint(source)
         : "";
     List<LockedPackage> packages = [.. lockFile.Packages];
@@ -731,7 +732,7 @@ public partial class McmodService(
     if (workspace.Lock.Packages.FirstOrDefault(p => VirtualGame.Is(p.Id)) is not { } game
         || !SemVersion.TryParse(game.Version, SemVersionStyles.Strict, out _)
         || PlannedGameVersion(workspace.Lock, game) is not { } version
-        || !Ref.TryParse(game.Source, out Ref? recorded, out _)
+        || !Ref.TryParse(game.Ref, out Ref? recorded, out _)
         || VirtualGame.GameBuildHint(VirtualGame.BuildHint(source), workspace.Environment.Side)
             != VirtualGame.GameBuildHint(VirtualGame.BuildHint(recorded), workspace.Environment.Side)) {
       return [];
@@ -1083,7 +1084,7 @@ public partial class McmodService(
         }
 
         if (workspace.Lock.Packages.FirstOrDefault(p => !SameIdentity(p.Identity, identity)
-                && Ref.TryParse(p.Source, out Ref? installed, out _)
+                && Ref.TryParse(p.Ref, out Ref? installed, out _)
                 && VirtualGame.Is(installed))
             is LockedPackage server) {
           throw new LipException(
@@ -1417,8 +1418,8 @@ public partial class McmodService(
         // lip-workspace.md, "Content packages").
         if (isExplicit && kept.Contains(key) && !InternalPackages.IsContent(package.Id)
             && members.TryGetValue(key, out Candidate? member)
-            && member.Source.ToString() != package.Source) {
-          entry = entry with { Source = member.Source.ToString() };
+            && member.Source.ToString() != package.Ref) {
+          entry = entry with { Ref = member.Source.ToString() };
         }
 
         final.Add(entry);
@@ -1478,7 +1479,7 @@ public partial class McmodService(
       Packages = [
         .. lockFile.Packages.OrderBy(Place).Select(
             p => recorded.Packages.FirstOrDefault(r => SameIdentity(r.Identity, p.Identity))
-                is { } before ? p with { Source = before.Source } : p),
+                is { } before ? p with { Ref = before.Ref } : p),
       ],
     };
   }
@@ -2060,7 +2061,7 @@ public partial class McmodService(
         Manifest = candidate.Package.Manifest,
         Variant = candidate.Package.Variant,
         Explicit = isExplicit,
-        Source = candidate.Source.ToString(),
+        Ref = candidate.Source.ToString(),
         Commit = CommitOf(candidate),
         Files = [.. files],
       };
@@ -2124,7 +2125,7 @@ public partial class McmodService(
             + $" from a remote repository ({source}) must have.");
       }
 
-      string key = $"{package.Source} (installed)";
+      string key = $"{package.Ref} (installed)";
       ArchiveHandle archive = new(
           key,
           server ? VirtualGame.Archive(rebuilt.Version).Source
@@ -2135,8 +2136,9 @@ public partial class McmodService(
           source.Kind == RefKind.Spec && !server && !curseForge ? package.Commit : null);
       return Candidate.Create(rebuilt, archive, source, _archiveProvider);
     }
-    catch (Exception ex) when (ex is McmodInstallException or FormatException
-        or ArgumentException or InvalidOperationException) {
+    catch (Exception ex) when (ex is McmodInstallException or PackageFormatException
+        or LockFormatException or FormatException or ArgumentException
+        or InvalidOperationException) {
       throw new LipException(
           ErrorCodes.PkgInvalidState,
           $"Cannot use the installed package '{InternalPackages.Display(package.Identity)}' as"
@@ -2152,11 +2154,11 @@ public partial class McmodService(
   /// The source an entry of the state file records.
   private static Ref ParseRecordedSource(LockedPackage package) {
     try {
-      return Ref.Parse(package.Source, allowFile: true);
+      return Ref.Parse(package.Ref, allowFile: true);
     }
     catch (FormatException ex) {
       throw new LockFormatException(
-          $"The state file {WorkspaceFile} records \"{package.Source}\" in the \"ref\" field"
+          $"The state file {WorkspaceFile} records \"{package.Ref}\" in the \"ref\" field"
           + $" of package '{package.Identity}', which is not a valid package source. If the file"
           + " was edited by hand, undo the edit.",
           ex);
@@ -2182,7 +2184,7 @@ public partial class McmodService(
     bool hasVariant = wanted.Variant != "";
     return [
       .. lockFile.Packages.Where(p =>
-          Ref.TryParse(p.Source, allowFile: true, out Ref? source, out _)
+          Ref.TryParse(p.Ref, allowFile: true, out Ref? source, out _)
           && source.Kind == wanted.Kind
           && PackageNames.AreEqual(source.Target, wanted.Target)
           && (!hasVariant || source.Variant == wanted.Variant)
@@ -2202,7 +2204,7 @@ public partial class McmodService(
       SameIdentity(package.Identity, candidate.Package.Identity)
       && (VirtualGame.Is(package.Id)
           ? IsGameVersionOf(lockFile, package, candidate.Package.Version)
-            && Ref.TryParse(package.Source, out Ref? recorded, out _)
+            && Ref.TryParse(package.Ref, out Ref? recorded, out _)
             && BuildOfGame(recorded) == BuildOfGame(candidate.Source)
           : package.Version == candidate.Package.Version.ToString()
             && string.Equals(package.Commit, CommitOf(candidate), StringComparison.OrdinalIgnoreCase));
