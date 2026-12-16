@@ -1,6 +1,11 @@
 using Semver;
 
-namespace Lip.Sdk.Mcmod;
+namespace Lip.Sdk.Versions;
+
+/// A version constraint used during resolution. Null wherever one is accepted means "any".
+public interface IVersionConstraint {
+  public bool IsSatisfiedBy(SemVersion version);
+}
 
 /// A range (prot/lip-package.7.scd, "Terms"): a string that SemVersionRange.Parse of Semver 3.0.0
 /// accepts with its default options, with the matching semantics of that range.
