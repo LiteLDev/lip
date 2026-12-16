@@ -118,7 +118,7 @@ public partial class McmodService(
   private readonly ResolverCache? _resolverCache = resolverCache;
   private readonly Func<string, Task<string>>? _readCurseForge = readCurseForge;
   private readonly Func<CancellationToken, Task<Catalog.LoaderSupport>> _readLoaderSupport =
-      readLoaderSupport ?? new Catalog.ModCatalogClient().GetLoaderSupport;
+      readLoaderSupport ?? new Catalog.ModCatalogClient().GetLoaderSupportAsync;
   private readonly IConfirmer? _confirmer = confirmer;
 
   public async Task<OperationResult> Install(

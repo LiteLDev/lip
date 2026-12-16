@@ -118,7 +118,7 @@ internal sealed class WorkspaceHarness {
     return new ModCatalogClient((url, _) => LoaderCatalogueUnavailable
             ? throw new HttpRequestException($"The test has no file at {url}.")
             : Task.FromResult(LoaderCatalogue()))
-        .GetLoaderSupport(cancellationToken);
+        .GetLoaderSupportAsync(cancellationToken);
   }
 
   /// Starts over with a new archive provider and service, as a new lip process does, so that

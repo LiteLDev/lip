@@ -152,7 +152,7 @@ public sealed class LipClient {
         new McmodInstaller(fileSystem, host.CommandRunner, userInteraction),
         workspaceRoot,
         resolverCache: network.Resolver,
-        readLoaderSupport: catalog.GetLoaderSupport,
+        readLoaderSupport: catalog.GetLoaderSupportAsync,
         confirmer: host.Confirmer);
   }
 
