@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.IO.Abstractions;
+using System.Text.Json;
 using Lip.Sdk.Host;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod.Compat;
@@ -21,6 +22,17 @@ namespace Lip.Sdk.Mcmod;
 /// (prot/lip-workspace.7.scd, "Confirming hook commands"). NoDependencies: install only the
 /// packages requested, and uninstall only the packages named, without solving their
 /// dependencies, which may leave a workspace whose packages miss dependencies.
+/// The environment of the operations of an engine (prot/lip-sdk.3.scd, "engine",
+/// EngineOptions; prot/lip-workspace.7.scd, "Environment and layout"): its side and platform,
+/// and whether the role variants of the workspaces of the client apply
+/// (prot/lip-workspace.7.scd, "Role variants"), which they never do on the side server. lip
+/// manages workspaces of the server for win-x64 (Server).
+public sealed record EngineOptions(
+    McmodSide Side, string Platform, bool LegacyRoleVariants = false) {
+  /// The environment of lip (prot/lip.1.scd, "Environment").
+  public static EngineOptions Server { get; } = new(McmodSide.Server, McmodService.Platform);
+}
+
 public record OperationOptions(
     bool DryRun = false,
     CancellationToken CancellationToken = default,
@@ -113,7 +125,8 @@ public partial class McmodService(
     Func<string, Task<string>>? readCurseForge = null,
     Func<CancellationToken, Task<Catalog.LoaderSupport>>? readLoaderSupport = null,
     Host.IGameProvider? gameProvider = null,
-    IConfirmer? confirmer = null) {
+    IConfirmer? confirmer = null,
+    EngineOptions? engineOptions = null) {
   /// The state file as the user sees it from the workspace root.
   private const string WorkspaceFile = LockStore.LipDirectory + "/" + LockStore.FileName;
 
@@ -134,6 +147,7 @@ public partial class McmodService(
       readLoaderSupport ?? new Catalog.ModCatalogClient().GetLoaderSupport;
   private readonly Host.IGameProvider? _gameProvider = gameProvider;
   private readonly IConfirmer? _confirmer = confirmer;
+  private readonly EngineOptions _engine = engineOptions ?? EngineOptions.Server;
 
   public async Task<OperationResult> Install(
       IReadOnlyList<string> packages, OperationOptions options) {
@@ -157,8 +171,31 @@ public partial class McmodService(
         throw NoGame(requests);
       }
 
+      List<Candidate> requestedAlone = await RequestedCandidates(workspace, requests);
+      List<string> replacedRolesAlone = await RoleRecordsReplacedBy(workspace, requestedAlone);
+      // The installed packages that the requested ones replace in place are no longer explicitly
+      // installed, and uninstalled unless another installed package needs them
+      // (prot/lip-workspace.7.scd, "Role variants", rule 3).
+      List<LockedPackage> replacedAlone = [
+        .. workspace.Lock.Packages.Where(p => replacedRolesAlone.Any(r => SameIdentity(r, p.Identity))),
+      ];
+      // A package read from a tooth.json that needs a role variant has its dependency satisfied
+      // by the package that replaces it (rule 1).
+      List<LockedPackage> stillNeeded = [];
+      foreach (LockedPackage replaced in replacedAlone) {
+        foreach (LockedPackage dependent in workspace.Lock.Packages.Except(replacedAlone)) {
+          Ref? need = Needs(dependent, workspace.Lock).FirstOrDefault(n => SameIdentity(
+              Package.GetIdentity(n.Target, n.Variant), replaced.Identity));
+          if (need is not null && !(RoleVariants.IsRole(need.Variant)
+              && await OriginOf(workspace, dependent) == PackageOrigin.ToothJson)) {
+            stillNeeded.Add(replaced);
+            break;
+          }
+        }
+      }
       ChangeSet alone = await WithoutDependencies(
-          workspace, await RequestedCandidates(workspace, requests), []);
+          workspace, requestedAlone, [.. replacedAlone.Except(stillNeeded)],
+          unmarked: [.. stillNeeded.Select(p => p.Identity)]);
       return await Execute(workspace, options, alone);
     }
 
@@ -192,14 +229,20 @@ public partial class McmodService(
 
     (List<Candidate> candidates, Dictionary<string, Candidate> requested, List<string> unpinned) =
         await InstallRequests(workspace, requests);
+    // The installed packages that the requested ones replace in place are no longer explicitly
+    // installed, and chosen again (prot/lip-workspace.7.scd, "Role variants", rule 3).
+    List<string> replacedRoles = await RoleRecordsReplacedBy(workspace, candidates);
 
     SetPlan plan;
     try {
       plan = await MakePlan(
           workspace,
-          [.. requests.Select(r => r.Request)],
-          unpinned: unpinned,
-          explicitIdentities: ExplicitIdentities(workspace.Lock),
+          await PinnedToReplacing(workspace, [.. requests.Select(r => r.Request)], candidates),
+          unpinned: [.. unpinned, .. replacedRoles],
+          explicitIdentities: [
+            .. ExplicitIdentities(workspace.Lock)
+                .Where(e => !replacedRoles.Any(r => SameIdentity(r, e))),
+          ],
           pinnedAs: requested,
           keep: GameAndLoader(workspace));
     }
@@ -413,7 +456,8 @@ public partial class McmodService(
         if (!SameIdentity(requests[i].Argument, identity)) {
           replaced.Add(requests[i].Argument);
         }
-      } else if (!workspace.Lock.Packages.Any(p => SameIdentity(p.Identity, identity))) {
+      } else if (!workspace.Lock.Packages.Any(p => SameIdentity(p.Identity, identity))
+          && (await RoleRecordsReplacedBy(workspace, [candidates[i]])).Count == 0) {
         throw new LipException(
             ErrorCodes.PkgNotInstalled,
             $"Cannot update '{requests[i].Argument}': package '{identity}' is not installed in"
@@ -463,11 +507,15 @@ public partial class McmodService(
           updated: [.. identities, .. replaced]);
     }
 
+    // The installed packages that the requested ones replace in place (prot/lip-workspace.7.scd,
+    // "Role variants", rule 3).
+    replaced.AddRange(await RoleRecordsReplacedBy(workspace, candidates));
+
     SetPlan plan;
     try {
       plan = await MakePlan(
           workspace,
-          requested,
+          await PinnedToReplacing(workspace, requested, candidates),
           unpinned: [.. identities, .. replaced],
           explicitIdentities: [
             .. ExplicitIdentities(workspace.Lock)
@@ -567,8 +615,38 @@ public partial class McmodService(
           Source = p.Ref,
           Commit = p.Commit,
           Needs = Needs(p, lockFile),
+          Id = p.Id,
+          Name = InfoString(p.Manifest, "name"),
+          Description = InfoString(p.Manifest, "description"),
+          Logo = InfoString(p.Manifest, "logo"),
+          Tags = InfoTags(p.Manifest),
+          FromToothJson = RoleVariants.RecordsToothJson(p.Manifest),
+          Files = [.. p.Files],
         }),
   ];
+
+  /// A string member of the "info" of a package file (prot/lip.toml.5.scd), or null.
+  private static string? InfoString(JsonElement manifest, string member) =>
+      manifest.ValueKind == JsonValueKind.Object
+      && manifest.TryGetProperty("info", out JsonElement info)
+      && info.ValueKind == JsonValueKind.Object
+      && info.TryGetProperty(member, out JsonElement value)
+      && value.ValueKind == JsonValueKind.String
+          ? value.GetString()
+          : null;
+
+  /// The strings of "info.tags" of a package file, none when absent.
+  private static IReadOnlyList<string> InfoTags(JsonElement manifest) =>
+      manifest.ValueKind == JsonValueKind.Object
+      && manifest.TryGetProperty("info", out JsonElement info)
+      && info.ValueKind == JsonValueKind.Object
+      && info.TryGetProperty("tags", out JsonElement tags)
+      && tags.ValueKind == JsonValueKind.Array
+          ? [
+            .. tags.EnumerateArray().Where(t => t.ValueKind == JsonValueKind.String)
+                .Select(t => t.GetString()!),
+          ]
+          : [];
 
   /// The sources of the dependencies of the entry of the installed package for the environment
   /// of the state file; none when the side, the package file or the entry cannot be read.
@@ -669,11 +747,17 @@ public partial class McmodService(
       }
     }
 
+    bool roleVariants = RoleVariantsOn(environment);
     Workspace? workspace = null;
     workspace = new Workspace(root, lockFile, environment, resolver, new GraphSolver(
         new InstalledPackageResolver(
             resolver, c => AsInstalled(workspace!, c),
-            (source, range) => InstalledContent(workspace!, source, range))));
+            (source, range) => InstalledContent(workspace!, source, range))) {
+      LegacyRoleVariants = roleVariants,
+    }) {
+      RoleVariants = roleVariants,
+      Origins = roleVariants ? await ReadOrigins(lockFile, environment) : null,
+    };
     // The installed packages are the candidates of the tags that still point to their commits,
     // which the resolver then need not read again (an uninstall, above all, reads only tags).
     if (recorded is not null
@@ -845,7 +929,30 @@ public partial class McmodService(
       IResolver resolver,
       Func<Candidate, Candidate> map,
       Func<Ref, IVersionConstraint?, IEnumerable<Candidate>?> installed)
-      : ICausalResolver, ISpeculativeResolver {
+      : ICausalResolver, ISpeculativeResolver, IRoleVariantResolver {
+    // A dependency on a role variant of a package read from a tooth.json is the wrapped
+    // resolver's, when it reads role variants (RoleVariants); no content package and no game is
+    // one.
+    public async IAsyncEnumerable<Candidate> ResolveToothJsonDependency(
+        Ref source,
+        IVersionConstraint? range,
+        LipEnvironment environment,
+        Action<ResolveDiagnostic> onDiagnostic) {
+      if (resolver is IRoleVariantResolver roles && installed(source, range) is null) {
+        await foreach (Candidate candidate in roles.ResolveToothJsonDependency(
+            source, range, environment, onDiagnostic)) {
+          yield return map(candidate);
+        }
+
+        yield break;
+      }
+
+      await foreach (Candidate candidate in ResolveLazyWithCauses(
+          source, range, environment, onDiagnostic)) {
+        yield return candidate;
+      }
+    }
+
     // Reading ahead is the wrapped resolver's, when it reads ahead.
     public IDisposable BeginSpeculation() =>
         resolver is ISpeculativeResolver speculative ? speculative.BeginSpeculation() : NoScope.Instance;
@@ -1039,29 +1146,45 @@ public partial class McmodService(
   /// "Environment").
   public const string Platform = "win-x64";
 
-  /// The environment of the workspace (prot/lip.1.scd, "Environment"): the side server and the
-  /// platform win-x64. Fails when the state file records another side or platform; a state file
-  /// of linux-x64 is already read as one of win-x64 (LinuxWorkspace).
-  private static LipEnvironment DetermineEnvironment(LockFile? lockFile) {
-    string server = McmodSide.Server.ToSpecString();
-    if (lockFile?.Side is { } side && side != server) {
+  /// The environment of the workspace (prot/lip.1.scd, "Environment"): that of the engine
+  /// (EngineOptions), for lip the side server and the platform win-x64. Fails when the state file
+  /// records another side, or, on the side server, another platform; a state file of linux-x64
+  /// is already read as one of win-x64 (LinuxWorkspace). On the side client, the platform is the
+  /// one that the state file records, or without one that of the engine
+  /// (prot/lip-workspace.7.scd, "Workspaces of the client").
+  private LipEnvironment DetermineEnvironment(LockFile? lockFile) {
+    string wanted = _engine.Side.ToSpecString();
+    if (lockFile?.Side is { } side && side != wanted) {
       throw new LipException(
           ErrorCodes.PkgInvalidState,
           $"The state file {WorkspaceFile} records the side \"{side}\" in its"
-          + $" \"side\" field, but lip manages server workspaces only (\"{server}\")."
-          + " Client workspaces are managed by launchers such as LeviLauncher.");
+          + (_engine.Side == McmodSide.Server
+              ? $" \"side\" field, but lip manages server workspaces only (\"{wanted}\")."
+                + " Client workspaces are managed by launchers such as LeviLauncher."
+              : $" \"side\" field, but this workspace is managed as one of the side"
+                + $" \"{wanted}\"."));
     }
 
-    if (lockFile?.Platform is { } platform && platform != Platform) {
+    if (_engine.Side == McmodSide.Client) {
+      return new LipEnvironment(McmodSide.Client, lockFile?.Platform ?? _engine.Platform);
+    }
+
+    if (lockFile?.Platform is { } platform && platform != _engine.Platform) {
       throw new LipException(
           ErrorCodes.PkgInvalidState,
           $"The state file {WorkspaceFile} records the platform \"{platform}\", but lip installs"
-          + $" packages for the platform \"{Platform}\" only, on every system. Install the"
-          + " packages again in a new workspace.");
+          + $" packages for the platform \"{_engine.Platform}\" only"
+          + (_engine.Platform == Platform ? ", on every system" : "")
+          + ". Install the packages again in a new workspace.");
     }
 
-    return new LipEnvironment(McmodSide.Server, Platform);
+    return new LipEnvironment(_engine.Side, _engine.Platform);
   }
+
+  /// Whether the role variants of the workspaces of the client apply (prot/lip-workspace.7.scd,
+  /// "Role variants"): with EngineOptions.LegacyRoleVariants, in a workspace of the client.
+  private bool RoleVariantsOn(LipEnvironment environment) =>
+      _engine.LegacyRoleVariants && environment.Side == McmodSide.Client;
 
   /// Parses package arguments; local paths are relative to the workspace root, which is the
   /// current directory of lip.
@@ -1080,6 +1203,7 @@ public partial class McmodService(
     List<Candidate> candidates = [];
     foreach ((string argument, PackageRequest request) in requests) {
       Candidate candidate = await FirstCandidate(workspace, argument, request);
+      await CheckClientBuild(workspace, argument, candidate);
       string identity = candidate.Package.Identity;
       // A workspace holds one package of the server, whatever its variant
       // (prot/lip-workspace.7.scd, "Valid states", rule 3); said here, before the solver tries
@@ -1137,10 +1261,16 @@ public partial class McmodService(
     const int Shown = 10;
     string summary = $"No package found for '{argument}' that can be installed in this workspace"
         + $" ({workspace.Environment.Side.ToSpecString()}, {workspace.Environment.Platform}).";
+    (RoleVariantFailure? missingRole, string roleNote) =
+        await MissingRole(workspace, request, diagnostics);
     string message = summary
         + (diagnostics.Count == 0 ? "" : " Every place lip looked failed:" + string.Concat(
             diagnostics.Take(Shown).Select(d => $"\n  - {d.Message}")))
-        + (diagnostics.Count > Shown ? $"\n  ... and {diagnostics.Count - Shown} more" : "");
+        + (diagnostics.Count > Shown ? $"\n  ... and {diagnostics.Count - Shown} more" : "")
+        + roleNote;
+    if (missingRole is RoleVariantFailure failure) {
+      throw new RoleVariantException(ErrorCodes.PkgUnresolved, failure, message);
+    }
     // The exceptions behind the diagnostics are kept as causes, so that the failure report
     // shows them and their hints (e.g. for network failures) apply. The summary as their
     // message is part of the message above, so it is not shown twice.
@@ -1391,7 +1521,10 @@ public partial class McmodService(
   /// packages, each replacing the installed package of its identity unless it is that package,
   /// all of them explicitly installed. No dependency is solved.
   private async Task<ChangeSet> WithoutDependencies(
-      Workspace workspace, List<Candidate> requested, List<LockedPackage> targets) {
+      Workspace workspace,
+      List<Candidate> requested,
+      List<LockedPackage> targets,
+      IReadOnlyCollection<string>? unmarked = null) {
     await _ui.PrintWarning(
         "Without dependencies, the packages that the workspace keeps may miss some of theirs.");
     List<Change> changes = [];
@@ -1416,8 +1549,11 @@ public partial class McmodService(
     }
 
     HashSet<string> explicitNow = [.. requested.Select(c => Fold(c.Package.Identity))];
+    HashSet<string> explicitNoMore = [.. (unmarked ?? []).Select(Fold)];
     return new ChangeSet(changes, remaining => Task.FromResult<List<LockedPackage>>([
-      .. remaining.Select(p => explicitNow.Contains(Fold(p.Identity)) ? p with { Explicit = true } : p),
+      .. remaining.Select(p => explicitNow.Contains(Fold(p.Identity)) ? p with { Explicit = true }
+          : explicitNoMore.Contains(Fold(p.Identity)) ? p with { Explicit = false }
+          : p),
     ]));
   }
 
@@ -1545,6 +1681,12 @@ public partial class McmodService(
               break;
             }
           case InstallChange(Candidate installed, bool isExplicit, _, var overridable) install: {
+              // The state file records the origin of each package installed (prot/state.json.5.scd,
+              // "The origin of a package file").
+              if (workspace.RoleVariants && installed.Origin is LazyOrigin origin) {
+                await origin.Get();
+              }
+
               Candidate candidate = ContentSource(workspace, installed, contentArchives);
               // A package is named as the plan of a dry run names it; where it comes from is
               // said only when the name does not say it: for a URL and a local path.
@@ -1568,7 +1710,7 @@ public partial class McmodService(
 
               plans.Add(("Installing" + what, plan));
               installs.Add(plan);
-              remaining.Add(Locked(candidate, isExplicit, plan.OwnedFiles));
+              remaining.Add(Locked(workspace, candidate, isExplicit, plan.OwnedFiles));
               break;
             }
           default:
@@ -1630,7 +1772,7 @@ public partial class McmodService(
       Packages = [
         .. final.Packages.Select(p => confirmedHooks.TryGetValue(Fold(p.Identity), out string? hash)
             ? p with { HooksConfirmed = hash }
-            : p),
+            : p).Select(p => WithReadOrigin(workspace, p)),
       ],
     };
     // Without a change to a package, the state file is all that the operation writes.
@@ -1649,7 +1791,8 @@ public partial class McmodService(
             : result.OnlyStateFile ? "; the state file changes" : ""));
     if (options.DryRun) {
       if (_planned.Value is { } planned) {
-        planned.Value = final;
+        planned.Value = await Planned(
+            workspace, changeSet.Changes, final, gameInstall, gameReplaced, gameRecord);
       }
 
       return result;
@@ -2011,9 +2154,14 @@ public partial class McmodService(
         : candidate;
   }
 
+  /// The entry of the state file of a candidate installed; with role variants, its manifest
+  /// names the file its package file was read from (prot/state.json.5.scd, "The origin of a
+  /// package file").
   private static LockedPackage Locked(
-      Candidate candidate, bool isExplicit, IReadOnlyList<string> files) => new() {
-        Manifest = candidate.Package.Manifest,
+      Workspace workspace, Candidate candidate, bool isExplicit, IReadOnlyList<string> files) => new() {
+        Manifest = workspace.RoleVariants && ReadFrom(candidate) is bool fromToothJson
+            ? RoleVariants.Marked(candidate.Package.Manifest, fromToothJson)
+            : candidate.Package.Manifest,
         Variant = candidate.Package.Variant,
         Explicit = isExplicit,
         Ref = candidate.Source.ToString(),
@@ -2089,7 +2237,14 @@ public partial class McmodService(
               ? await _archiveProvider.OpenCommit(source.Target, package.Commit!)
               : await _archiveProvider.Open(source.WithVariant(""))).Source),
           source.Kind == RefKind.Spec && !server && !curseForge ? package.Commit : null);
-      return Candidate.Create(rebuilt, archive, source, _archiveProvider);
+      LazyOrigin? origin = workspace.Origins?.GetValueOrDefault(Fold(package.Identity));
+      return Candidate.Create(rebuilt, archive, source, _archiveProvider) with {
+        Installed = true,
+        // Read now when it decides how its dependencies are read (ReadOrigins).
+        FromToothJson = origin?.Known == PackageOrigin.ToothJson
+            || (origin is null && RoleVariants.RecordsToothJson(package.Manifest)),
+        Origin = origin,
+      };
     }
     catch (Exception ex) when (ex is McmodInstallException or PackageFormatException
         or LockFormatException or FormatException or ArgumentException
@@ -2211,7 +2366,13 @@ public partial class McmodService(
       LockFile Lock,
       LipEnvironment Environment,
       Resolver Resolver,
-      GraphSolver Solver);
+      GraphSolver Solver) {
+    /// Whether the role variants of the workspaces of the client apply (RoleVariantsOn).
+    public bool RoleVariants { get; init; }
+
+    /// With role variants, the origin of each installed package, by folded identity.
+    public IReadOnlyDictionary<string, LazyOrigin>? Origins { get; init; }
+  }
 
   /// The new package set in installation order, the folded identities of its explicitly
   /// installed members, why a member is not the newest version its requirement accepts, and

@@ -1,22 +1,58 @@
 using System.Runtime.CompilerServices;
 using Lip.Sdk.Mcmod.Install;
 using Lip.Sdk.PackageFile;
+using Semver;
 
 namespace Lip.Sdk.Mcmod;
+
+/// What an operation does to one package (prot/lip-sdk.3.scd, "engine", PlannedPackage).
+public enum PlannedAction {
+  /// The package is installed; it was not before.
+  Install,
+
+  /// The package is uninstalled.
+  Uninstall,
+
+  /// The installed package is installed again: another version, commit or source of the same
+  /// identity, or its content restored.
+  Replace,
+
+  /// Only whether the package is explicitly installed changes.
+  Mark,
+}
+
+/// A game that an operation installs (prot/lip-sdk.3.scd, "Versions", GameVersion): the build as
+/// listed ("1.21.132.1"), its release ("1.21.132") and patch ("1.21.132-patch.1", or null), the
+/// build hint ("windows", "linux" or ""), and whether its list names it a preview; the lists
+/// that an operation reads offer releases only.
+public sealed record PlannedGame(
+    string Build, string Release, string? Patch, string BuildHint, bool Preview = false);
+
+/// One change of an operation (prot/lip-sdk.3.scd, "engine", PlannedPackage): the identity of
+/// the package, or of the game (github.com/LiteLDev/minecraft); the version it is installed at,
+/// or that is uninstalled; what is done to it; whether its package file is read from a
+/// tooth.json (prot/lip-compatibility.7.scd, "tooth.json"); and for the game, the game installed.
+public sealed record PlannedPackage(
+    string Identity,
+    string Version,
+    PlannedAction Action,
+    bool FromToothJson,
+    PlannedGame? Game = null);
 
 /// The operations of the engine beside install, uninstall, update and list (prot/lip-sdk.3.scd,
 /// "engine"): plan, recover, hasJournal, adopt, and the local mods of the folders of mods/.
 public partial class McmodService {
-  /// The state file that the dry run of Plan would write, in the flow of Plan only.
-  private readonly AsyncLocal<StrongBox<LockFile?>?> _planned = new();
+  /// The changes that the dry run of Plan would make, in the flow of Plan only.
+  private readonly AsyncLocal<StrongBox<IReadOnlyList<PlannedPackage>?>?> _planned = new();
 
-  /// Runs Install (or, with update, Update) of packages as a dry run, and returns the packages
-  /// of the state file that it would write, the game among them, in installation order, so that
-  /// an application can check what the operation would do before it runs it. Fails as the
-  /// operation would.
-  public async Task<IReadOnlyList<InstalledPackage>> Plan(
+  /// Runs Install (or, with update, Update) of packages as a dry run, and returns what it would
+  /// do (step 3 of prot/lip-workspace.7.scd, "Carrying out an operation"), so that an application
+  /// can check it before it runs it: the game it installs, first, then the packages it
+  /// uninstalls, those it installs or replaces in installation order, and those of which only
+  /// whether they are explicitly installed changes. Fails as the operation would.
+  public async Task<IReadOnlyList<PlannedPackage>> Plan(
       bool update, IReadOnlyList<string> packages, OperationOptions options) {
-    StrongBox<LockFile?> planned = new();
+    StrongBox<IReadOnlyList<PlannedPackage>?> planned = new();
     _planned.Value = planned;
     try {
       OperationOptions dryRun = options with { DryRun = true };
@@ -26,8 +62,76 @@ public partial class McmodService {
       _planned.Value = null;
     }
 
-    return planned.Value is { } lockFile ? Listed(lockFile) : await List();
+    return planned.Value ?? [];
   }
+
+  /// The changes of an operation (Plan): the game it installs, the packages it uninstalls, then
+  /// those it installs or replaces, then those whose explicit installation alone changes.
+  private static async Task<List<PlannedPackage>> Planned(
+      Workspace workspace,
+      IReadOnlyList<Change> changes,
+      LockFile final,
+      Candidate? gameInstall,
+      LockedPackage? gameReplaced,
+      LockedGame? gameRecord) {
+    List<PlannedPackage> planned = [];
+    if (gameInstall is not null) {
+      string build = gameRecord?.Build ?? VirtualGame.BuildOf(gameInstall.Package.Version);
+      (SemVersion release, SemVersion? patch) = VirtualGame.GameVersions(build)
+          ?? (gameInstall.Package.Version, null);
+      planned.Add(new PlannedPackage(
+          VirtualGame.Id,
+          gameInstall.Package.Version.ToString(),
+          gameReplaced is null ? PlannedAction.Install : PlannedAction.Replace,
+          false,
+          new PlannedGame(build, release.ToString(), patch?.ToString(),
+              gameRecord?.BuildHint ?? "")));
+    }
+
+    List<Candidate> installed = [
+      .. changes.OfType<InstallChange>().Select(c => c.Candidate)
+          .Where(c => !VirtualGame.Is(c.Package.Id)),
+    ];
+    bool Reinstalled(string identity) =>
+        installed.Any(c => SameIdentity(c.Package.Identity, identity));
+    foreach (UninstallChange change in changes.OfType<UninstallChange>()) {
+      if (!VirtualGame.Is(change.Package.Id) && !Reinstalled(change.Package.Identity)) {
+        planned.Add(new PlannedPackage(change.Package.Identity, change.Package.Version,
+            PlannedAction.Uninstall, await RecordedFromToothJson(workspace, change.Package)));
+      }
+    }
+
+    foreach (Candidate candidate in installed) {
+      planned.Add(new PlannedPackage(
+          candidate.Package.Identity,
+          candidate.Package.Version.ToString(),
+          workspace.Lock.Packages.Any(p => SameIdentity(p.Identity, candidate.Package.Identity))
+              ? PlannedAction.Replace
+              : PlannedAction.Install,
+          ReadFrom(candidate) ?? false));
+    }
+
+    // A package installed again already shows its new explicit installation.
+    foreach (LockedPackage package in final.Packages) {
+      if (!VirtualGame.Is(package.Id) && !Reinstalled(package.Identity)
+          && workspace.Lock.Packages.FirstOrDefault(
+              p => SameIdentity(p.Identity, package.Identity)) is { } before
+          && before.Explicit != package.Explicit) {
+        planned.Add(new PlannedPackage(package.Identity, package.Version, PlannedAction.Mark,
+            await RecordedFromToothJson(workspace, before)));
+      }
+    }
+
+    return planned;
+  }
+
+  /// Whether an installed package was read from a tooth.json: as its manifest records it, or,
+  /// with role variants, as its shape or its archive tells (prot/lip-workspace.7.scd, "Role
+  /// variants", rule 4); false when nothing tells.
+  private static async Task<bool> RecordedFromToothJson(Workspace workspace, LockedPackage package) =>
+      RoleVariants.Recorded(package.Manifest) is var recorded and not PackageOrigin.Unknown
+          ? recorded == PackageOrigin.ToothJson
+          : await OriginOf(workspace, package) == PackageOrigin.ToothJson;
 
   /// Whether an interrupted operation left its journal in the workspace, which the next
   /// operation finishes or undoes first (prot/lip-workspace.7.scd, "Carrying out an

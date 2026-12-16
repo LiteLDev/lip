@@ -264,6 +264,111 @@ public class DependencyResolutionException : LipException {
   public IReadOnlyList<string> Reasons { get; }
 
   public IReadOnlyList<string> Hints { get; }
+
+  /// <summary>
+  /// Whether no package set was found only because a tooth.json "X#client" and a lip.toml "X",
+  /// two builds of one package, were not both chosen (prot/lip-workspace.7.scd, "Role variants",
+  /// rule 2): dropping the build that blocked the other lets it be chosen.
+  /// </summary>
+  public bool RoleBuildClash { get; init; }
+}
+
+/// <summary>
+/// The environment of the operations of an engine (prot/lip-sdk.3.scd, "engine",
+/// EngineOptions; prot/lip-workspace.7.scd, "Environment and layout"): its side and platform,
+/// and whether the role variants of the workspaces of the client apply
+/// (prot/lip-workspace.7.scd, "Role variants"), which they never do on the side server. lip
+/// manages workspaces of the server for win-x64 (Server).
+/// </summary>
+public sealed record EngineOptions(
+    McmodSide Side, string Platform, bool LegacyRoleVariants = false) {
+  /// <summary>
+  /// The environment of lip (prot/lip.1.scd, "Environment").
+  /// </summary>
+  public static EngineOptions Server { get; }
+}
+
+/// <summary>
+/// What an operation does to one package (prot/lip-sdk.3.scd, "engine", PlannedPackage).
+/// </summary>
+public enum PlannedAction {
+  /// <summary>The package is installed; it was not before.</summary>
+  Install,
+
+  /// <summary>The package is uninstalled.</summary>
+  Uninstall,
+
+  /// <summary>
+  /// The installed package is installed again: another version, commit or source of the same
+  /// identity, or its content restored.
+  /// </summary>
+  Replace,
+
+  /// <summary>Only whether the package is explicitly installed changes.</summary>
+  Mark,
+}
+
+/// <summary>
+/// A game that an operation installs (prot/lip-sdk.3.scd, "Versions", GameVersion): the build as
+/// listed ("1.21.132.1"), its release ("1.21.132") and patch ("1.21.132-patch.1", or null), the
+/// build hint ("windows", "linux" or ""), and whether its list names it a preview; the lists
+/// that an operation reads offer releases only.
+/// </summary>
+public sealed record PlannedGame(
+    string Build, string Release, string? Patch, string BuildHint, bool Preview = false);
+
+/// <summary>
+/// One change of an operation (prot/lip-sdk.3.scd, "engine", PlannedPackage): the identity of
+/// the package, or of the game (github.com/LiteLDev/minecraft); the version it is installed at,
+/// or that is uninstalled; what is done to it; whether its package file is read from a
+/// tooth.json (prot/lip-compatibility.7.scd, "tooth.json"); and for the game, the game installed.
+/// </summary>
+public sealed record PlannedPackage(
+    string Identity,
+    string Version,
+    PlannedAction Action,
+    bool FromToothJson,
+    PlannedGame? Game = null);
+
+/// <summary>
+/// What an operation with role variants failed of (prot/lip-workspace.7.scd, "Role variants"),
+/// so that an application can choose the identity to request.
+/// </summary>
+public enum RoleVariantFailure {
+  /// <summary>
+  /// A request for a role variant ("X#client", "X#client_&lt;y&gt;") whose every release looked
+  /// at is read from a lip.toml without that variant: the release keeps the client build in "X"
+  /// ("X#&lt;y&gt;"), which an application requests instead. Not when that role variant is
+  /// installed and not read from a tooth.json, which a request of "X" does not replace: that
+  /// failure is a LipException whose message says to uninstall it and install "X".
+  /// </summary>
+  ClientVariantNotInPackageFile,
+
+  /// <summary>
+  /// A request for a role variant whose every release looked at is read from a tooth.json
+  /// without that label.
+  /// </summary>
+  ClientVariantNotInToothJson,
+
+  /// <summary>
+  /// A request "X" ("X#&lt;y&gt;") over an installed "X" read from a lip.toml, whose candidate
+  /// is read from a tooth.json that keeps its client build in "X#client" ("X#client_&lt;y&gt;"),
+  /// which an application requests instead.
+  /// </summary>
+  ClientBuildInRoleVariant,
+}
+
+/// <summary>
+/// A failure of an operation with role variants (EngineOptions.LegacyRoleVariants) that an
+/// application can act on: ERR_PKG_UNRESOLVED for the first two of RoleVariantFailure,
+/// ERR_PKG_INVALID_ARGUMENT for ClientBuildInRoleVariant. Two builds of one package that block
+/// each other are told by DependencyResolutionException.RoleBuildClash instead.
+/// </summary>
+public class RoleVariantException : LipException {
+  // No public constructor.
+  internal RoleVariantException() => throw null!;
+
+  public RoleVariantFailure Failure { get; }
 }
 
 /// <summary>
@@ -467,6 +572,34 @@ public record InstalledPackage(string Identity, string Version, bool Explicit) {
   public string Source { get => throw null!; init => throw null!; }
 
   public string? Commit { get; init; }
+
+  /// <summary>
+  /// The package id (prot/lip-sdk.3.scd, "engine", InstalledPackage).
+  /// </summary>
+  public string Id { get; init; }
+
+  /// <summary>
+  /// The "info" of its package file (prot/lip.toml.5.scd): name, description and logo, each
+  /// null when absent, and tags, empty when absent.
+  /// </summary>
+  public string? Name { get; init; }
+
+  public string? Description { get; init; }
+
+  public string? Logo { get; init; }
+
+  public IReadOnlyList<string> Tags { get; init; }
+
+  /// <summary>
+  /// Whether its package file was read from a tooth.json, as the state file records it
+  /// (prot/state.json.5.scd, "The origin of a package file"); false when it records nothing.
+  /// </summary>
+  public bool FromToothJson { get; init; }
+
+  /// <summary>
+  /// The files it owns, as the state file records them.
+  /// </summary>
+  public IReadOnlyList<string> Files { get; init; }
 
   /// <summary>
   /// The identity as it is shown (prot/lip.1.scd, "Output"): without levimc.internal/.

@@ -19,6 +19,26 @@ public record InstalledPackage(string Identity, string Version, bool Explicit) {
 
   public string? Commit { get; init; }
 
+  /// The package id (prot/lip-sdk.3.scd, "engine", InstalledPackage).
+  public string Id { get; init; } = "";
+
+  /// The "info" of its package file (prot/lip.toml.5.scd): name, description and logo, each
+  /// null when absent, and tags, empty when absent.
+  public string? Name { get; init; }
+
+  public string? Description { get; init; }
+
+  public string? Logo { get; init; }
+
+  public IReadOnlyList<string> Tags { get; init; } = [];
+
+  /// Whether its package file was read from a tooth.json, as the state file records it
+  /// (prot/state.json.5.scd, "The origin of a package file"); false when it records nothing.
+  public bool FromToothJson { get; init; }
+
+  /// The files it owns, as the state file records them.
+  public IReadOnlyList<string> Files { get; init; } = [];
+
   /// The identity as it is shown (prot/lip.1.scd, "Output"): without levimc.internal/.
   public string DisplayName => InternalPackages.Display(Identity);
 

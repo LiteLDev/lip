@@ -33,6 +33,11 @@ namespace Lip.Sdk.Mcmod.Resolution;
 /// failed so, the requirement is deferred to the end of the agenda, where that package may
 /// satisfy it.
 public class GraphSolver(IResolver resolver) {
+  /// Whether the role variants of a workspace of the client apply (RoleVariants): a dependency of
+  /// a package read from a tooth.json on a role variant is resolved by IRoleVariantResolver, and
+  /// two builds of one package are not both chosen unless both are installed.
+  public bool LegacyRoleVariants { get; init; }
+
   /// Pinned candidates (installed packages to keep) are members of S as they are; their
   /// dependencies must be satisfied too. Each preferred candidate (an installed package that may
   /// change version) is tried first for a requirement it satisfies, before the requirement's own
@@ -43,7 +48,7 @@ public class GraphSolver(IResolver resolver) {
       IReadOnlyList<Candidate> pinned,
       LipEnvironment environment,
       IReadOnlyList<Candidate>? preferred = null) {
-    Search search = new(resolver, environment, preferred ?? []);
+    Search search = new(resolver, environment, preferred ?? [], LegacyRoleVariants);
     return await search.Run(requests, pinned);
   }
 
@@ -52,7 +57,7 @@ public class GraphSolver(IResolver resolver) {
   /// when it stands in for a candidate; null when it does neither.
   public async Task<Candidate?> RequestCandidate(
       PackageRequest request, Candidate package, LipEnvironment environment) {
-    Search search = new(resolver, environment, []);
+    Search search = new(resolver, environment, [], LegacyRoleVariants);
     return await search.RequestCandidate(request, package);
   }
 
@@ -230,8 +235,8 @@ public class GraphSolver(IResolver resolver) {
 
   /// Identifies a candidate sequence by what determines it: the source and the range.
   private readonly record struct ResolveKey(string Ref, object Range) {
-    public static ResolveKey Of(Ref source, IVersionConstraint? range) {
-      return new(source.ToString(), RangeKey(range));
+    public static ResolveKey Of(Ref source, IVersionConstraint? range, bool toothDependent = false) {
+      return new((toothDependent ? "tooth.json " : "") + source.ToString(), RangeKey(range));
     }
 
     /// Ranges are keyed by text for the known range types and by value equality for others.
@@ -256,7 +261,8 @@ public class GraphSolver(IResolver resolver) {
       Ref Ref,
       IVersionConstraint? Range,
       bool Deferred = false,
-      bool OwnerInstalled = false);
+      bool OwnerInstalled = false,
+      bool ToothDependent = false);
 
   /// How a candidate clashes with a member, for the hints of a failure.
   private enum Clash {
@@ -276,6 +282,9 @@ public class GraphSolver(IResolver resolver) {
 
     /// With another variant of the server.
     Server,
+
+    /// With the other build of one package (RoleVariants.BuildKey).
+    RoleBuild,
   }
 
   /// Why candidates of a requirement cannot be chosen. Text: a clause that follows "but", or a
@@ -401,7 +410,10 @@ public class GraphSolver(IResolver resolver) {
       string? Note = null);
 
   private sealed class Search(
-      IResolver resolver, LipEnvironment environment, IReadOnlyList<Candidate> preferred) {
+      IResolver resolver,
+      LipEnvironment environment,
+      IReadOnlyList<Candidate> preferred,
+      bool roleVariants) {
     private const int MaxRecordedFailures = 100;
 
     // The search can take very many steps; tracing them all would push the lines that explain
@@ -766,6 +778,10 @@ public class GraphSolver(IResolver resolver) {
             Other: PackageDisplay.Name(server.Candidate)));
       }
 
+      if (await RoleBuildBlocker(candidate) is { } roleBuild) {
+        return roleBuild;
+      }
+
       IReadOnlyList<ModManifest> manifests;
       try {
         manifests = await candidate.GetModManifests();
@@ -801,6 +817,68 @@ public class GraphSolver(IResolver resolver) {
 
       return best;
     }
+
+    /// Rule 2 of prot/lip-workspace.7.scd, "Role variants": a tooth.json "X#client" and a
+    /// lip.toml "X" are two builds of one package, which are not both chosen unless both are
+    /// installed. The member that is the other build of the candidate, or null.
+    private async Task<(int Level, Obstacle Obstacle)?> RoleBuildBlocker(Candidate candidate) {
+      if (!roleVariants || await BuildKey(candidate) is not string key) {
+        return null;
+      }
+
+      foreach (Member member in _members.Values) {
+        if (!PackageNames.AreEqual(member.Candidate.Package.Id, candidate.Package.Id)
+            || PackageNames.AreEqual(member.Candidate.Package.Identity, candidate.Package.Identity)
+            || (candidate.Installed && member.Candidate.Installed)
+            || await BuildKey(member.Candidate) != key) {
+          continue;
+        }
+
+        string why = Why(member).Text;
+        return (member.Level, new Obstacle(
+            $"{PackageDisplay.NameAndVersion(candidate)} and"
+                + $" {PackageDisplay.NameAndVersion(member.Candidate)}, which {why}, are two"
+                + " builds of one package, one read from a tooth.json and one from a lip.toml,"
+                + " which a workspace holds once",
+            Primary: true,
+            Clash: Clash.RoleBuild,
+            Other: PackageDisplay.Name(member.Candidate)));
+      }
+
+      return null;
+    }
+
+    /// RoleVariants.BuildKey of a candidate, with the origin of an installed package read when
+    /// needed; null for the game and for an installed package whose archive cannot be read.
+    private static async Task<string?> BuildKey(Candidate candidate) {
+      if (VirtualGame.Is(candidate.Source)) {
+        return null;
+      }
+
+      bool fromToothJson = candidate.FromToothJson;
+      if (candidate.Origin is LazyOrigin origin) {
+        switch (await origin.Get()) {
+          case PackageOrigin.ToothJson:
+            fromToothJson = true;
+            break;
+          case PackageOrigin.PackageFile:
+            fromToothJson = false;
+            break;
+          default:
+            return null;
+        }
+      }
+
+      return RoleVariants.BuildKey(
+          candidate.Package.Id, candidate.Package.Variant, fromToothJson);
+    }
+
+    /// Whether a candidate was read from a lip.toml, reading the origin of an installed package
+    /// when needed; false for one whose archive cannot be read.
+    private static async Task<bool> IsPackageFile(Candidate candidate) =>
+        candidate.Origin is LazyOrigin origin
+            ? await origin.Get() == PackageOrigin.PackageFile
+            : !candidate.FromToothJson;
 
     /// Why a member is a member, as a clause ("was requested", "is installed" or "is needed by"
     /// a package), with the kind of clash it makes for another package of its identity and the
@@ -923,7 +1001,12 @@ public class GraphSolver(IResolver resolver) {
     private static async Task<HashSet<string>?> CandidateIdentities(
         Requirement requirement, Choices choices) {
       if (requirement.Ref.Kind == RefKind.Spec && !VirtualGame.Is(requirement.Ref)) {
-        return [Identity(requirement.Ref)];
+        return requirement.ToothDependent
+            ? [
+              Identity(requirement.Ref),
+              Identity(requirement.Ref.WithVariant(RoleVariants.Canonical(requirement.Ref.Variant))),
+            ]
+            : [Identity(requirement.Ref)];
       }
 
       return await choices.Has(0) ? [.. choices.CandidateKeys.Select(k => k.Identity)] : null;
@@ -982,8 +1065,17 @@ public class GraphSolver(IResolver resolver) {
         return false;
       }
 
-      if (!PackageNames.AreEqual(wanted.Target, pinned.Target)
-          || wanted.Variant != candidate.Package.Variant) {
+      if (!PackageNames.AreEqual(wanted.Target, pinned.Target)) {
+        return false;
+      }
+
+      // A dependency on a role variant of a package read from a tooth.json is the variant without
+      // the role among the releases read from a lip.toml (RoleVariants).
+      // An installed package whose archive cannot be read is taken as it is written.
+      string variant = requirement.ToothDependent && await IsPackageFile(candidate)
+          ? RoleVariants.Canonical(wanted.Variant)
+          : wanted.Variant;
+      if (variant != candidate.Package.Variant) {
         return false;
       }
 
@@ -992,7 +1084,10 @@ public class GraphSolver(IResolver resolver) {
       // gives it without reading the archive again; the newest candidate, otherwise loaded
       // first, would be read for nothing.
       if (choices.Candidates.Count == 0
-          && await Resolve(requirement.Ref, new ExactVersionConstraint(candidate.Package.Version))
+          && await Resolve(
+                  requirement.Ref,
+                  new ExactVersionConstraint(candidate.Package.Version),
+                  requirement.ToothDependent)
               .Has(0)) {
         return true;
       }
@@ -1019,7 +1114,8 @@ public class GraphSolver(IResolver resolver) {
           requirement.Ref,
           requirement.Ref.Kind == RefKind.Spec
               ? new ExactVersionConstraint(version)
-              : requirement.Range);
+              : requirement.Range,
+          requirement.ToothDependent);
       for (int i = 0; await sequence.Has(i); i++) {
         if (key == PackageKey.Of(sequence.Items[i])) {
           return sequence.Items[i];
@@ -1031,15 +1127,20 @@ public class GraphSolver(IResolver resolver) {
 
     private void AddEdges(Candidate owner, int level, bool installed) {
       foreach (PackageDependency dependency in owner.Package.Entry.Dependencies) {
+        // Rule 1 of prot/lip-workspace.7.scd, "Role variants". An installed owner is read from a
+        // tooth.json as far as McmodService knows it for its dependencies on a role variant.
+        bool toothDependent = roleVariants && owner.FromToothJson
+            && RoleVariants.IsRole(dependency.Source.Variant);
         _agenda.Add(new Requirement(
-            ResolveKey.Of(dependency.Source, dependency.Range),
+            ResolveKey.Of(dependency.Source, dependency.Range, toothDependent),
             owner,
             $"{Show(owner)}{(installed ? " (installed)" : "")} requires"
                 + $" {ShowRequirement(dependency.Source, dependency.Range)}",
             level,
             dependency.Source,
             dependency.Range,
-            OwnerInstalled: installed));
+            OwnerInstalled: installed,
+            ToothDependent: toothDependent));
       }
     }
 
@@ -1066,18 +1167,22 @@ public class GraphSolver(IResolver resolver) {
 
     private Task<Choices> GetChoices(Requirement requirement) {
       if (!_choices.TryGetValue(requirement.Key, out Choices? choices)) {
-        choices = new Choices(Resolve(requirement.Ref, requirement.Range));
+        choices = new Choices(
+            Resolve(requirement.Ref, requirement.Range, requirement.ToothDependent));
         _choices[requirement.Key] = choices;
       }
 
       return Task.FromResult(choices);
     }
 
-    private LazySequence Resolve(Ref reference, IVersionConstraint? range) {
-      ResolveKey key = ResolveKey.Of(reference, range);
+    private LazySequence Resolve(
+        Ref reference, IVersionConstraint? range, bool toothDependent = false) {
+      ResolveKey key = ResolveKey.Of(reference, range, toothDependent);
       if (!_resolved.TryGetValue(key, out LazySequence? sequence)) {
         // The resolver of lip also hands over the exceptions behind its diagnostics.
-        sequence = new LazySequence(s => resolver is ICausalResolver withCauses
+        sequence = new LazySequence(s => toothDependent && resolver is IRoleVariantResolver roles
+            ? roles.ResolveToothJsonDependency(reference, range, environment, s.AddDiagnostic)
+            : resolver is ICausalResolver withCauses
             ? withCauses.ResolveLazyWithCauses(
                 reference, range, environment, s.AddDiagnostic)
             : resolver.ResolveLazy(reference, range, environment, s.AddDiagnostic));
@@ -1244,6 +1349,10 @@ public class GraphSolver(IResolver resolver) {
       RunTrace.Write("resolve", $"No package set found; {reasons.Count} reasons recorded");
       // The exceptions behind the reasons (e.g. network failures) are kept as inner exceptions,
       // so the failure report and the hints see them.
+      // Whether the failure is only that two builds of one package were not both chosen.
+      bool roleBuildClash = conflicts.Count > 0 && conflicts.All(
+          c => !c.Unavailable && c.Obstacles.Where(o => o.Primary).DefaultIfEmpty()
+              .All(o => o?.Clash == Clash.RoleBuild));
       return new DependencyResolutionException(
           "Cannot find versions of the packages that work together:"
               + string.Concat(reasons.Take(MaxReportedFailures).Select(r => $"\n  - {r}"))
@@ -1256,7 +1365,7 @@ public class GraphSolver(IResolver resolver) {
             _ => new AggregateException("The failures behind the reasons above.", _causes),
           },
           reasons,
-          hints);
+          hints) { RoleBuildClash = roleBuildClash };
     }
 
     /// A conflict as one reason, such as "X 1.0.0 and 1.1.0 need Y 2.0.0, but Y 3.0.0 was
@@ -1345,6 +1454,10 @@ public class GraphSolver(IResolver resolver) {
           case Clash.ModName:
             yield return $"{target} and {obstacle.Other} are mods of the same mod name, so only"
                 + " one of them can be installed.";
+            break;
+          case Clash.RoleBuild:
+            yield return $"{target} and {obstacle.Other} are two builds of one package: install"
+                + " packages that need the same one, or uninstall the one installed first.";
             break;
         }
       }

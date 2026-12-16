@@ -145,6 +145,7 @@ public partial class LockStore(IFileSystem fs) {
         + $" platform {lockFile.Platform}, {lockFile.Packages.Count} packages");
     // prot/lip-compatibility.7.scd, "Workspaces of linux-x64".
     return lockFile.Platform == LinuxWorkspace.Platform
+        && lockFile.Side == McmodSide.Server.ToSpecString()
         ? LinuxWorkspace.Read(lockFile, path)
         : lockFile;
   }

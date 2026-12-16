@@ -79,12 +79,15 @@ public sealed class LipClient {
   /// (Host.HostServices): running hook commands, installing the game, asking the user. The
   /// workspace root is workspace, an absolute path, when it is given (the working directory of
   /// the command, or the workspace that the interface selected, prot/lip-tui.1.scd,
-  /// "Workspaces"), otherwise the current directory of the file system.
+  /// "Workspaces"), otherwise the current directory of the file system. engine is the
+  /// environment of the workspace operations (Mcmod.EngineOptions), that of lip without it: the
+  /// side server and the platform win-x64.
   public static LipClient Create(
       IFileSystem fileSystem,
       IUserInteraction userInteraction,
       HostServices host,
-      string? workspace = null) {
+      string? workspace = null,
+      EngineOptions? engine = null) {
     Func<string> workspaceRoot = workspace is not null
         ? () => workspace
         : fileSystem.Directory.GetCurrentDirectory;
@@ -100,7 +103,7 @@ public sealed class LipClient {
         configService,
         (dryRun, session) => CreateMcmodService(
             fileSystem, userInteraction, cacheService, configService, dryRun, host,
-            workspaceRoot, session, catalog),
+            workspaceRoot, session, catalog, engine),
         workspaceRoot) {
       Host = host,
     };
@@ -122,7 +125,8 @@ public sealed class LipClient {
       HostServices host,
       Func<string> workspaceRoot,
       OperationSession? session,
-      ModCatalogClient catalog) {
+      ModCatalogClient catalog,
+      EngineOptions? engine) {
     // An empty github_proxy, like an absent one, means GitHub is reached directly
     // (prot/config.toml.5.scd, "User configuration").
     // Not configured, it is the automatic proxy in mainland China (prot/config.toml.5.scd,
@@ -154,7 +158,8 @@ public sealed class LipClient {
         resolverCache: network.Resolver,
         readLoaderSupport: catalog.GetLoaderSupport,
         gameProvider: host.GameProvider,
-        confirmer: host.Confirmer);
+        confirmer: host.Confirmer,
+        engineOptions: engine);
   }
 
   /// The service of a command; a dry run (prot/lip.1.scd, "Dry run") reads the configuration
@@ -176,10 +181,10 @@ public sealed class LipClient {
         : 0;
   }
 
-  /// The packages of the state file that lip install (or, with update, lip update) of packages
-  /// would write, the game among them, in installation order (McmodService.Plan), as their dry
-  /// run computes it.
-  public async Task<IReadOnlyList<InstalledPackage>> Plan(
+  /// What lip install (or, with update, lip update) of packages would do (McmodService.Plan),
+  /// as their dry run computes it: the game it installs, first, then the packages it uninstalls,
+  /// installs or replaces, or marks.
+  public async Task<IReadOnlyList<PlannedPackage>> Plan(
       bool update,
       IEnumerable<string> packages,
       CancellationToken cancellationToken = default,

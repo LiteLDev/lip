@@ -7,7 +7,23 @@ namespace Lip.Sdk.Mcmod.Resolution;
 
 /// Why one path of a Resolve call produced no candidate: the text of the diagnostic, and the
 /// exception behind it, if any (e.g. the network failure of a download).
-public record ResolveDiagnostic(string Message, Exception? Cause);
+public record ResolveDiagnostic(string Message, Exception? Cause) {
+  /// For a release without the role variant asked for (RoleVariants.IsRole), when it has no
+  /// variant of that name at all, the file its package file was read from; Unknown otherwise.
+  internal PackageOrigin MissingRole { get; init; }
+}
+
+/// A resolver that reads a dependency on a role variant of a package read from a tooth.json as
+/// rule 1 of prot/lip-workspace.7.scd, "Role variants" says (RoleVariants): among the releases
+/// read from a lip.toml, the candidates of the variant without the role, which have it as
+/// variant and source; among the releases read from a tooth.json, the role variant itself.
+internal interface IRoleVariantResolver {
+  public IAsyncEnumerable<Candidate> ResolveToothJsonDependency(
+      Ref source,
+      IVersionConstraint? range,
+      LipEnvironment environment,
+      Action<ResolveDiagnostic> onDiagnostic);
+}
 
 /// A resolver that also hands over the exception behind each diagnostic, so that a failure can
 /// keep it as its cause.
@@ -59,7 +75,8 @@ public class Resolver(
     Action<string>? onWarning = null,
     Func<Task<string>>? downloadServerBuilds = null,
     ResolverCache? cache = null,
-    Func<string, Task<string>>? readCurseForge = null) : ICausalResolver, ISpeculativeResolver {
+    Func<string, Task<string>>? readCurseForge = null)
+    : ICausalResolver, ISpeculativeResolver, IRoleVariantResolver {
   /// How many archives that follow the one a candidate sequence is at are read ahead at most,
   /// once the sequence has moved past its first archive; the window doubles with each archive
   /// passed, up to this.
@@ -152,6 +169,26 @@ public class Resolver(
       LipEnvironment environment,
       Action<ResolveDiagnostic> onDiagnostic) {
     await foreach (Candidate candidate in Resolve(new Walk(source, range, environment, onDiagnostic))) {
+      yield return candidate;
+    }
+  }
+
+  async IAsyncEnumerable<Candidate> IRoleVariantResolver.ResolveToothJsonDependency(
+      Ref source,
+      IVersionConstraint? range,
+      LipEnvironment environment,
+      Action<ResolveDiagnostic> onDiagnostic) {
+    if (!RoleVariants.IsRole(source.Variant)) {
+      await foreach (Candidate candidate in ResolveLazyWithCauses(
+          source, range, environment, onDiagnostic)) {
+        yield return candidate;
+      }
+
+      yield break;
+    }
+
+    await foreach (Candidate candidate in Resolve(
+        new Walk(source, range, environment, onDiagnostic, ToothDependent: true))) {
       yield return candidate;
     }
   }
@@ -368,7 +405,7 @@ public class Resolver(
         }
       }
 
-      if (_installed.IsEmpty is false
+      if (_installed.IsEmpty is false && !walk.ToothDependent
           && await InstalledAt(source, version) is Candidate installed) {
         walk.Trace($"Candidate {installed.Package.Identity}@{version.Version} from"
             + $" {source.Target}@{version.Tag}, the installed package at the same commit");
@@ -576,7 +613,7 @@ public class Resolver(
           : await Cached(
               _remote.Commits, key, () => _archiveProvider.ResolveGitRef(source.Target, gitRef));
       walk.Trace($"{source.Target}@{gitRef} is the commit {commit}");
-      if (gitRef.Kind == GitRefKind.Version
+      if (gitRef.Kind == GitRefKind.Version && !walk.ToothDependent
           && _installed.TryGetValue(
               InstalledKey(source.Target, source.Variant,
                   SemVersion.Parse(gitRef.Name, SemVersionStyles.Strict), commit),
@@ -665,10 +702,21 @@ public class Resolver(
       return null;
     }
 
+    // prot/lip-workspace.7.scd, "Role variants", rule 1: a release read from a lip.toml gives the
+    // dependency of a package read from a tooth.json on "X#client" its "X".
     string variant = source.Variant;
+    Ref candidateSource = source;
+    if (walk.ToothDependent && !document.IsLegacy && RoleVariants.IsRole(variant)) {
+      variant = RoleVariants.Canonical(variant);
+      candidateSource = source.WithVariant(variant);
+    }
+
     PackageEntry? entry = packageFile.SelectEntry(variant, walk.Environment);
     if (entry is null) {
-      ReportNoEntry(walk, archive, packageFile, fileName, variant);
+      ReportNoEntry(walk, archive, packageFile, fileName, variant,
+          RoleVariants.IsRole(variant) && !packageFile.Variants.ContainsKey(variant)
+              ? document.IsLegacy ? PackageOrigin.ToothJson : PackageOrigin.PackageFile
+              : PackageOrigin.Unknown);
       return null;
     }
 
@@ -693,14 +741,19 @@ public class Resolver(
     return Candidate.Create(
         new Package(packageFile.Id, variant, version, entry) { Manifest = packageFile.Json },
         archive,
-        source,
-        _archiveProvider);
+        candidateSource,
+        _archiveProvider) with { FromToothJson = document.IsLegacy };
   }
 
   /// Reports that a package file (named fileName) has no entry of a variant for the environment,
   /// with the entries it has instead.
   private static void ReportNoEntry(
-      Walk walk, ArchiveHandle archive, PackageFileDocument packageFile, string fileName, string variant) {
+      Walk walk,
+      ArchiveHandle archive,
+      PackageFileDocument packageFile,
+      string fileName,
+      string variant,
+      PackageOrigin missingRole = PackageOrigin.Unknown) {
     LipEnvironment environment = walk.Environment;
     string variantName = variant == "" ? "the default variant" : $"the variant \"{variant}\"";
     string wanted = $"no entry of {variantName} for the side"
@@ -716,7 +769,7 @@ public class Resolver(
     }
     if (!packageFile.Variants.TryGetValue(variant, out IReadOnlyList<PackageEntry>? entries)
         || entries.Count == 0) {
-      walk.Report(archive.Key, packageFile.Variants.Count == 0
+      walk.Report(archive.Key, missingRole, packageFile.Variants.Count == 0
           ? $"its {fileName} has {wanted}; it has no entries at all"
           : $"its {fileName} has {wanted}; its variants are "
               + string.Join(", ", packageFile.Variants.Keys.Select(
@@ -769,16 +822,21 @@ public class Resolver(
       LipEnvironment Environment,
       Action<ResolveDiagnostic> Sink,
       bool Speculative = false,
-      CancellationToken Stop = default) {
+      CancellationToken Stop = default,
+      bool ToothDependent = false) {
     public void Trace(string message) {
       if (!Speculative) {
         RunTrace.Write("resolve", message);
       }
     }
 
-    public void Report(string archive, string reason, Exception? cause = null) {
+    public void Report(string archive, string reason, Exception? cause = null) =>
+        Report(archive, PackageOrigin.Unknown, reason, cause);
+
+    public void Report(
+        string archive, PackageOrigin missingRole, string reason, Exception? cause = null) {
       Trace($"Rejected {archive} for {Source}: {reason}");
-      Sink(new ResolveDiagnostic($"{archive}: {reason}", cause));
+      Sink(new ResolveDiagnostic($"{archive}: {reason}", cause) { MissingRole = missingRole });
     }
   }
 }

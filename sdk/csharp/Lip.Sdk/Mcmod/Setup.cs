@@ -471,7 +471,7 @@ public partial class McmodService {
               .. ex.Hints,
               "The packages you installed do not work together with this game and loader. Choose"
                   + " another game or loader, or uninstall some of the packages first.",
-            ]);
+            ]) { RoleBuildClash = ex.RoleBuildClash };
       }
     }
 
@@ -666,8 +666,9 @@ public partial class McmodService {
   /// about it (prot/lip-install.1.scd, "The game and the loader").
   private static DependencyResolutionException WithGameHint(
       Workspace workspace, DependencyResolutionException ex, string command) {
+    // The game of an instance is the launcher's, which lip setup does not set up.
     LockedPackage? game = GameSetup.Game(workspace.Lock);
-    if (game is null) {
+    if (game is null || workspace.Environment.Side != McmodSide.Server) {
       return ex;
     }
 
@@ -677,7 +678,9 @@ public partial class McmodService {
         + $"; {command} does not change them. To change them, run 'lip setup --game <version>'"
         + (loader is null ? "" : " --loader levilamina") + ".";
     return new DependencyResolutionException(
-        ex.Message, ex.InnerException, ex.Reasons, [.. ex.Hints, hint]);
+        ex.Message, ex.InnerException, ex.Reasons, [.. ex.Hints, hint]) {
+      RoleBuildClash = ex.RoleBuildClash,
+    };
   }
 
   private static Ref GameSource(GameBuild build, SemVersion? version) =>

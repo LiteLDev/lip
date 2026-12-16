@@ -141,13 +141,13 @@ public class EngineTests {
     WorkspaceHarness canonical = GameWorkspace("minecraft#linux", withLoader: false);
 
     // Act
-    IReadOnlyList<InstalledPackage> legacyPlan = await legacy.Service.Plan(false, [Pack], _accept);
-    IReadOnlyList<InstalledPackage> canonicalPlan =
+    IReadOnlyList<PlannedPackage> legacyPlan = await legacy.Service.Plan(false, [Pack], _accept);
+    IReadOnlyList<PlannedPackage> canonicalPlan =
         await canonical.Service.Plan(false, [Pack], _accept);
 
     // Assert
-    static IEnumerable<(string, string, string)> Of(IReadOnlyList<InstalledPackage> plan) =>
-        plan.Select(p => (p.Identity, p.Version, p.BuildHint)).OrderBy(p => p.Identity, StringComparer.Ordinal);
+    static IEnumerable<(string, string, string)> Of(IReadOnlyList<PlannedPackage> plan) =>
+        plan.Select(p => (p.Identity, p.Version, p.Game?.BuildHint ?? "")).OrderBy(p => p.Identity, StringComparer.Ordinal);
     Assert.Equal(Of(canonicalPlan), Of(legacyPlan));
     Assert.Contains((VirtualGame.Id, "1.21.130", VirtualGame.LinuxBuild), Of(legacyPlan));
   }
@@ -413,17 +413,22 @@ public class EngineTests {
   #region Operations
 
   [Fact]
-  public async Task Plan_Install_IsTheStateFileTheInstallWouldWrite_WithoutChanges() {
+  public async Task Plan_Install_IsWhatTheInstallWouldDo_GameFirst_WithoutChanges() {
     // Arrange
     WorkspaceHarness ws = GameWorkspace("minecraft");
 
     // Act
-    IReadOnlyList<InstalledPackage> plan = await ws.Service.Plan(false, [Pack], _accept);
+    IReadOnlyList<PlannedPackage> plan = await ws.Service.Plan(false, [Pack], _accept);
 
     // Assert
+    Assert.Equal(VirtualGame.Id, plan[0].Identity);
+    Assert.Equal(PlannedAction.Install, plan[0].Action);
+    Assert.Equal(new PlannedGame("1.21.130.4", "1.21.130", "1.21.130-patch.4", "windows"), plan[0].Game);
     Assert.Equal(
-        [(Pack, "1.0.0"), (LeviLamina, "2.0.0"), (VirtualGame.Id, "1.21.130")],
-        plan.Select(p => (p.Identity, p.Version)).OrderBy(p => p.Identity, StringComparer.Ordinal));
+        [(Pack, "1.0.0", PlannedAction.Install), (LeviLamina, "2.0.0", PlannedAction.Install),
+          (VirtualGame.Id, "1.21.130", PlannedAction.Install)],
+        plan.Select(p => (p.Identity, p.Version, p.Action)).OrderBy(p => p.Identity, StringComparer.Ordinal));
+    Assert.All(plan.Skip(1), p => Assert.Null(p.Game));
     Assert.Empty(ws.Games.Calls);
     Assert.False(ws.Fs.File.Exists(ws.LockPath));
   }

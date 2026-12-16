@@ -70,13 +70,16 @@ public sealed class LipClient {
   /// (Host.HostServices): running hook commands, installing the game, asking the user. The
   /// workspace root is workspace, an absolute path, when it is given (the working directory of
   /// the command, or the workspace that the interface selected, prot/lip-tui.1.scd,
-  /// "Workspaces"), otherwise the current directory of the file system.
+  /// "Workspaces"), otherwise the current directory of the file system. engine is the
+  /// environment of the workspace operations (Mcmod.EngineOptions; prot/lip-sdk.3.scd, "engine",
+  /// EngineOptions), that of lip without it: the side server and the platform win-x64.
   /// </summary>
   public static LipClient Create(
       IFileSystem fileSystem,
       IUserInteraction userInteraction,
       HostServices host,
-      string? workspace = null) => throw null!;
+      string? workspace = null,
+      EngineOptions? engine = null) => throw null!;
 
   public Task CacheClean() => throw null!;
 
@@ -87,11 +90,13 @@ public sealed class LipClient {
   public long CacheSize() => throw null!;
 
   /// <summary>
-  /// The packages of the state file that lip install (or, with update, lip update) of packages
-  /// would write, the game among them, in installation order, as their dry run computes it
-  /// (prot/lip-sdk.3.scd, "engine", plan). Fails as the dry run would.
+  /// What lip install (or, with update, lip update) of packages would do, as their dry run
+  /// computes it (prot/lip-sdk.3.scd, "engine", plan; step 3 of prot/lip-workspace.7.scd,
+  /// "Carrying out an operation"): the game it installs, first, then the packages it uninstalls,
+  /// those it installs or replaces in installation order, and those of which only whether they
+  /// are explicitly installed changes. Fails as the dry run would.
   /// </summary>
-  public Task<IReadOnlyList<InstalledPackage>> Plan(
+  public Task<IReadOnlyList<PlannedPackage>> Plan(
       bool update,
       IEnumerable<string> packages,
       CancellationToken cancellationToken = default,

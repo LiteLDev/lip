@@ -149,8 +149,13 @@ internal sealed class WorkspaceHarness {
         readCurseForge: ReadCurseForge,
         readLoaderSupport: ReadLoaderSupport,
         gameProvider: Games,
-        confirmer: Confirmer);
+        confirmer: Confirmer,
+        engineOptions: Engine);
   }
+
+  /// The environment of the engine (EngineOptions) that Restart creates the service with; that
+  /// of lip when null.
+  public EngineOptions? Engine { get; set; }
 
   /// The confirmer of the host that the service is created with (Host.IConfirmer): it answers
   /// yes when an operation would install or change the game, unless set otherwise, and asks Ui
