@@ -2,9 +2,10 @@ using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using Lip.Sdk.Mcmod;
 using Semver;
 
-namespace Lip.Sdk.Mcmod;
+namespace Lip.Sdk.Ids;
 
 /// A levimc: link (prot/lip-uri.7.scd): a link, such as one of a web page, that asks the
 /// interface to install a remote repository. Parsing one installs nothing: it only says which
@@ -100,6 +101,41 @@ public sealed partial record LipUri {
     }
 
     return link;
+  }
+
+  /// The option that names a link on the command line: --uri &lt;link&gt;.
+  public const string UriFlag = "--uri";
+
+  /// Whether an argument is meant as a levimc: link, valid or not: it starts with the scheme
+  /// and ':', ASCII case ignored, as it is given.
+  public static bool IsDeepLink(string argument) =>
+      argument.Length > Scheme.Length
+      && argument.StartsWith(Scheme + ":", StringComparison.OrdinalIgnoreCase);
+
+  /// Whether an argument is --uri or --uri=&lt;link&gt;, the option name compared ASCII
+  /// case-insensitively.
+  public static bool IsUriFlag(string argument) =>
+      argument.Equals(UriFlag, StringComparison.OrdinalIgnoreCase)
+      || (argument.Length > UriFlag.Length
+          && argument.StartsWith(UriFlag + "=", StringComparison.OrdinalIgnoreCase));
+
+  /// The link of a command line, or null when it has none: the argument after --uri ("" when
+  /// none follows), the value of --uri=&lt;link&gt;, or else the first argument that is a
+  /// levimc: link. The link is returned as it is given, so that Parse rejects one with white
+  /// space around it (prot/lip-uri.7.scd, "Reading a link").
+  public static string? FromArgs(IReadOnlyList<string> args) {
+    ArgumentNullException.ThrowIfNull(args);
+    for (int i = 0; i < args.Count; i++) {
+      if (args[i].Equals(UriFlag, StringComparison.OrdinalIgnoreCase)) {
+        return i + 1 < args.Count ? args[i + 1] : "";
+      }
+
+      if (IsUriFlag(args[i])) {
+        return args[i][(UriFlag.Length + 1)..];
+      }
+    }
+
+    return args.FirstOrDefault(IsDeepLink);
   }
 
   public static LipUri Parse(string s) =>

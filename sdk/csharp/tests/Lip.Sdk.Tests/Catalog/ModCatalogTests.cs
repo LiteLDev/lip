@@ -49,7 +49,7 @@ public class ModCatalogTests {
       """;
 
   private static async Task<CatalogIndex> ReadIndex() =>
-      await new ModCatalogClient((_, _) => Task.FromResult(Index)).GetIndex(
+      await new ModCatalogClient((_, _) => Task.FromResult(Index)).GetIndexAsync(
           TestContext.Current.CancellationToken);
 
   [Theory]
@@ -78,7 +78,7 @@ public class ModCatalogTests {
       return Task.FromResult(Index);
     });
 
-    CatalogIndex index = await client.GetIndex(TestContext.Current.CancellationToken);
+    CatalogIndex index = await client.GetIndexAsync(TestContext.Current.CancellationToken);
 
     Assert.Equal(["https://levimc.org/api/v5/mods/index.json"], urls);
     Assert.Equal(["LegacyMoney", "PLand", "Arke"], index.Mods.Select(mod => mod.Name));
@@ -122,7 +122,7 @@ public class ModCatalogTests {
         ]}
         """));
 
-    CatalogIndex index = await client.GetIndex(TestContext.Current.CancellationToken);
+    CatalogIndex index = await client.GetIndexAsync(TestContext.Current.CancellationToken);
 
     Assert.Equal([false, true], index.Mods.Select(mod => mod.Modpack));
     // Without a known kind, a mod; a modpack is a modpack only.
@@ -158,7 +158,7 @@ public class ModCatalogTests {
     ModCatalogClient client = new((_, _) => Task.FromResult(json));
 
     CatalogMod mod = Assert.Single(
-        (await client.GetIndex(TestContext.Current.CancellationToken)).Mods);
+        (await client.GetIndexAsync(TestContext.Current.CancellationToken)).Mods);
 
     Assert.Equal(expected ?? 0, mod.Stars);
     Assert.Equal(expected, mod.Downloads);
@@ -197,7 +197,7 @@ public class ModCatalogTests {
           """);
     });
 
-    CatalogDetail detail = await client.GetDetail(
+    CatalogDetail detail = await client.GetDetailAsync(
         "github.com/LiteLDev/LegacyMoney", TestContext.Current.CancellationToken);
 
     Assert.Equal(
@@ -246,7 +246,7 @@ public class ModCatalogTests {
             "client_lua": [{"side": "server", "platform": "win-x64"}]}}]}
         """));
 
-    CatalogDetail detail = await client.GetDetail("github.com/a/b", TestContext.Current.CancellationToken);
+    CatalogDetail detail = await client.GetDetailAsync("github.com/a/b", TestContext.Current.CancellationToken);
 
     CatalogVersion version = Assert.Single(detail.Versions);
     Assert.Equal(format, version.Format);
@@ -268,7 +268,7 @@ public class ModCatalogTests {
                        "variants": {"": [{"side": "client", "platform": "win-x64"}]}}]}
         """));
 
-    CatalogDetail detail = await client.GetDetail("github.com/a/b", TestContext.Current.CancellationToken);
+    CatalogDetail detail = await client.GetDetailAsync("github.com/a/b", TestContext.Current.CancellationToken);
 
     Assert.Null(detail.LatestVariant);
     Assert.Empty(Assert.Single(detail.Versions).Variants);
@@ -295,7 +295,7 @@ public class ModCatalogTests {
          "versions": [{"version": "1.0.0", "format": 4 {{variants}} }]}
         """));
 
-    CatalogDetail detail = await client.GetDetail("github.com/a/b", TestContext.Current.CancellationToken);
+    CatalogDetail detail = await client.GetDetailAsync("github.com/a/b", TestContext.Current.CancellationToken);
 
     CatalogVersion version = Assert.Single(detail.Versions);
     Assert.Empty(version.Builds);
@@ -317,7 +317,7 @@ public class ModCatalogTests {
     ModCatalogClient client = new((_, _) => Task.FromResult(
         $$"""{"id": "github.com/a/b", "latest": {"version": "9.9.9"}, "versions": {{versions}}}"""));
 
-    CatalogDetail detail = await client.GetDetail(
+    CatalogDetail detail = await client.GetDetailAsync(
         "github.com/a/b", TestContext.Current.CancellationToken);
 
     Assert.True(detail.Versions[0].Prerelease);
@@ -332,7 +332,7 @@ public class ModCatalogTests {
     ModCatalogClient client = new((_, _) => Task.FromResult(content));
 
     await Assert.ThrowsAsync<CatalogUnavailableException>(() =>
-        client.GetDetail("github.com/a/b", TestContext.Current.CancellationToken));
+        client.GetDetailAsync("github.com/a/b", TestContext.Current.CancellationToken));
   }
 
   [Fact]
@@ -341,7 +341,7 @@ public class ModCatalogTests {
 
     CatalogUnavailableException exception =
         await Assert.ThrowsAsync<CatalogUnavailableException>(() =>
-            client.GetIndex(TestContext.Current.CancellationToken));
+            client.GetIndexAsync(TestContext.Current.CancellationToken));
 
     Assert.Contains("no network", exception.Message);
   }
@@ -716,7 +716,7 @@ public class ModCatalogTests {
         """));
 
     CatalogDetail detail =
-        await client.GetDetail("github.com/a/b", TestContext.Current.CancellationToken);
+        await client.GetDetailAsync("github.com/a/b", TestContext.Current.CancellationToken);
 
     Assert.Equal(["1.26.60"], detail.Versions[0].ServerGames);
     Assert.Null(detail.Versions[1].ServerGames);
@@ -818,7 +818,7 @@ public class ModCatalogTests {
           """);
     });
 
-    LoaderSupport support = await client.GetLoaderSupport(TestContext.Current.CancellationToken);
+    LoaderSupport support = await client.GetLoaderSupportAsync(TestContext.Current.CancellationToken);
 
     Assert.Equal(
         ["https://levimc.org/api/v5/mods/github.com/LiteLDev/LeviLamina/index.json"], urls);

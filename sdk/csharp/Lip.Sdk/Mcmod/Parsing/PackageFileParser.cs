@@ -199,7 +199,7 @@ public static partial class PackageFileParser {
     // The entry of a modpack may have any number of mods (prot/lip.toml.5.scd, "Keys").
     if (deps?.Modpack != true && assets.Count(a => a.Type == AssetType.Mcmod) > 1) {
       throw Invalid($"{path}.assets", "has more than one asset of type \"mcmod\", which only the"
-          + $" entry of a modpack (with \"{VirtualDependency.Modpack}\" in \"deps\") may have");
+          + $" entry of a modpack (with \"{DependencyKinds.Modpack}\" in \"deps\") may have");
     }
 
     return new PackageEntry {
@@ -248,9 +248,9 @@ public static partial class PackageFileParser {
     bool modpack = false;
     foreach (JsonProperty property in element.EnumerateObject()) {
       string memberPath = $"{path}[\"{property.Name}\"]";
-      if (VirtualDependency.Is(property.Name)) {
+      if (DependencyKinds.IsFake(property.Name)) {
         string value = ReadString(property.Value, memberPath);
-        if (VirtualDependency.Problem(property.Name, value) is { } problem) {
+        if (DependencyKinds.FakeProblem(property.Name, value) is { } problem) {
           throw Invalid(memberPath, problem);
         }
 

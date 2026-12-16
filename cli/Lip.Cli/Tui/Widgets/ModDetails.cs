@@ -283,7 +283,7 @@ public sealed class ModDetailsDialog : Dialog {
     string id = _mod.Id;
     CancellationToken closed = _closed.Token;
     Context.Background(
-        () => catalog.GetDetail(id, closed), detail => _detail = detail, _ => _failed = true,
+        () => catalog.GetDetailAsync(id, closed), detail => _detail = detail, _ => _failed = true,
         anyWorkspace: true);
   }
 

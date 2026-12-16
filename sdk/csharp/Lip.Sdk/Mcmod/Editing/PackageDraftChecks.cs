@@ -184,8 +184,8 @@ public static partial class PackageDraftChecks {
       return new DraftProblem(DraftProblemKind.Required);
     }
 
-    if (VirtualDependency.Is(dependency.Package)) {
-      if (dependency.Package != VirtualDependency.Modpack) {
+    if (DependencyKinds.IsFake(dependency.Package)) {
+      if (dependency.Package != DependencyKinds.Modpack) {
         return new DraftProblem(DraftProblemKind.NotVirtualDependency);
       }
 
@@ -202,7 +202,7 @@ public static partial class PackageDraftChecks {
     }
 
     // Keys are compared as package ids are: ignoring ASCII case, each as it stands for.
-    return entry.Count(other => !VirtualDependency.Is(other.Package)
+    return entry.Count(other => !DependencyKinds.IsFake(other.Package)
         && PackageNames.AreEqual(PackageArguments.ExpandShorthand(other.Package), key)) > 1
         ? new DraftProblem(DraftProblemKind.DuplicateDependency)
         : null;
@@ -210,8 +210,8 @@ public static partial class PackageDraftChecks {
 
   /// The range of a dependency: "*" for the virtual dependency "@modpack", otherwise a range.
   public static DraftProblem? DependencyRange(DependencyDraft dependency) =>
-      dependency.Package == VirtualDependency.Modpack
-          ? dependency.Range == VirtualDependency.ModpackRange
+      dependency.Package == DependencyKinds.Modpack
+          ? dependency.Range == DependencyKinds.ModpackRange
               ? null
               : new DraftProblem(DraftProblemKind.NotModpackRange)
           : Range(dependency.Range);

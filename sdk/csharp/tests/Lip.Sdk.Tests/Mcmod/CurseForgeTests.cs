@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Lip.Sdk.Mcmod;
 using Lip.Sdk.Mcmod.Lock;
+using CurseForgeApi = Lip.Sdk.Mcmod.CurseForge;
 
 namespace Lip.Sdk.Tests.Mcmod;
 
@@ -260,7 +261,7 @@ public class CurseForgeTests {
     ]);
 
     // Act
-    CurseForge project = await CurseForge.Load(
+    CurseForgeApi project = await CurseForgeApi.Load(
         "curseforge.com/100", url => Task.FromResult(ws.CurseForgeApi[url]));
 
     // Assert
@@ -278,7 +279,7 @@ public class CurseForgeTests {
   [InlineData(new[] { "1.6", "Java 1.20", "26", "1.2.3.4" }, ">=1.6.0 <1.6.10")]
   [InlineData(new string[0], null)]
   public void GameRange_GameLinesFromHighestToLowest(string[] games, string? expected) =>
-      Assert.Equal(expected, CurseForge.GameRange(
+      Assert.Equal(expected, CurseForgeApi.GameRange(
           System.Text.Json.JsonSerializer.SerializeToElement(new { gameVersions = games })));
 
   [Theory]
@@ -289,13 +290,13 @@ public class CurseForgeTests {
   [InlineData("curseforge.com/minecraft-bedrock/addons/x", false)]
   [InlineData("www.curseforge.com/100", false)]
   public void IsRepository_MatchesProjectIdsOnly(string location, bool expected) =>
-      Assert.Equal(expected, CurseForge.IsRepository(location));
+      Assert.Equal(expected, CurseForgeApi.IsRepository(location));
 
   // Without an API key, which the SDK has none of its own, nothing is read.
   [Fact]
   public async Task Get_WithoutAnApiKey_ThrowsArchiveUnavailableException() {
     ArchiveUnavailableException ex = await Assert.ThrowsAsync<ArchiveUnavailableException>(
-        () => CurseForge.Get($"{CurseForge.ApiUrl}/mods/7", apiKey: ""));
+        () => CurseForgeApi.Get($"{CurseForgeApi.ApiUrl}/mods/7", apiKey: ""));
 
     Assert.Contains("no CurseForge API key", ex.Message);
   }

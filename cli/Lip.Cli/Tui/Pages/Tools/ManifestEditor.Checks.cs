@@ -63,7 +63,7 @@ public sealed partial class ManifestEditor {
       if (_checks.TryGetValue(dependency, out DependencyCheck? check) && check.Result is null
           && !check.Running && check.Due <= now
           && PackageDraftChecks.DependencyKey(dependency, []) is null
-          && !VirtualDependency.Is(dependency.Package)) {
+          && !DependencyKinds.IsFake(dependency.Package)) {
         Start(dependency, check);
       }
     }
@@ -102,7 +102,7 @@ public sealed partial class ManifestEditor {
     }
 
     // A virtual dependency names no package to check online.
-    if (VirtualDependency.Is(dependency.Package)) {
+    if (DependencyKinds.IsFake(dependency.Package)) {
       return Status.Valid;
     }
 
@@ -171,7 +171,7 @@ public sealed partial class ManifestEditor {
       // LeviLamina has a file of the catalogue that index.json does not list.
       if (GameSetup.IsLoaderRepository(id)) {
         try {
-          return PackageLookup.Of(await catalog.GetDetail(GameSetup.LoaderRepository, token));
+          return PackageLookup.Of(await catalog.GetDetailAsync(GameSetup.LoaderRepository, token));
         }
         catch (CatalogUnavailableException ex) {
           return PackageLookup.Failed(ex.Message);
@@ -180,7 +180,7 @@ public sealed partial class ManifestEditor {
 
       CatalogIndex? index = null;
       try {
-        index = await catalog.GetIndex(token);
+        index = await catalog.GetIndexAsync(token);
       }
       catch (CatalogUnavailableException) {
         // The repository tells what the catalogue cannot.
@@ -188,7 +188,7 @@ public sealed partial class ManifestEditor {
 
       if (index?.Find(id) is { } mod) {
         try {
-          return PackageLookup.Of(await catalog.GetDetail(mod.Id, token));
+          return PackageLookup.Of(await catalog.GetDetailAsync(mod.Id, token));
         }
         catch (CatalogUnavailableException ex) {
           return PackageLookup.Failed(ex.Message);

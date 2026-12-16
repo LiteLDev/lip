@@ -71,12 +71,12 @@ public sealed class LinkDialog : Dialog {
     string path = _link.ModulePath;
     Context.Background(
         async () => {
-          CatalogIndex index = await catalog.GetIndex();
+          CatalogIndex index = await catalog.GetIndexAsync();
           CatalogMod? mod = index.Find(path);
           CatalogDetail? detail = null;
           if (mod is not null) {
             try {
-              detail = await catalog.GetDetail(mod.Id);
+              detail = await catalog.GetDetailAsync(mod.Id);
             }
             catch (CatalogUnavailableException) {
               // The entry of index.json says enough to go on.
