@@ -165,4 +165,32 @@ public class ModLoadOrderTests {
     Assert.Null(await ModLoadOrder.LoadAsync(fs, _root, token));
     Assert.False(fs.Directory.Exists(fs.Path.Join(_root, "mods")));
   }
+
+  /// A package of mods/name/ whose entry has the deps given as JSON members.
+  private static LockedPackage Mod(string id, string name, string deps) => new() {
+    Manifest = JsonDocument.Parse($$"""
+        { "format": 4, "id": "{{id}}", "version": "1.0.0",
+          "variants": { "": [ { "side": "server", "platform": "win-x64", "deps": { {{deps}} } } ] } }
+        """).RootElement.Clone(),
+    Variant = "",
+    Explicit = true,
+    Source = id + "@1.0.0",
+    Files = [$"mods/{name}/{name}.dll"],
+  };
+
+  [Fact]
+  public void Order_FakeDependencies_AreIgnored() {
+    // "@library" and unknown keys that start with '@' change nothing that a package depends on
+    // (prot/lip-package.7.scd, "Dependency kinds").
+    LockFile state = new() {
+      Side = "server",
+      Platform = "win-x64",
+      Packages = [
+        Mod("example.com/a", "a", "\"example.com/b\": \"*\", \"@library\": \"*\", \"@future\": \"x\""),
+        Mod("example.com/b", "b", "\"@library\": \"*\""),
+      ],
+    };
+
+    Assert.Equal(["b", "a"], ModLoadOrder.Order(["a", "b"], state, null));
+  }
 }

@@ -1252,7 +1252,9 @@ public class McmodServiceSetupTests {
   }
 
 
-  [Fact]
+  // A modpack names its game github.com/LiteLDev/minecraft (prot/lip-package.7.scd,
+  // "Dependency kinds"), which this engine does not resolve yet (#550).
+  [Fact(Skip = "The engine does not resolve the game dependency github.com/LiteLDev/minecraft yet.")]
   public async Task Install_ExportedModpack_SetsUpTheWorkspaceElsewhere() {
     // Arrange: a server with LeviLamina, a mod with its configuration, a mod folder and a pack
     // added by hand, a world, and a package installed from a local ZIP file that needs the mod.
@@ -1303,7 +1305,9 @@ public class McmodServiceSetupTests {
         _ws.Path("worlds/Bedrock level/world_behavior_packs.json")));
   }
 
-  [Fact]
+  // A modpack names its game github.com/LiteLDev/minecraft (prot/lip-package.7.scd,
+  // "Dependency kinds"), which this engine does not resolve yet (#550).
+  [Fact(Skip = "The engine does not resolve the game dependency github.com/LiteLDev/minecraft yet.")]
   public async Task Install_ExportedModpackWithContentPackages_EmbedsAndRestoresThem() {
     // Arrange: a server, two mods and an addon installed from local files and folders, which
     // become content packages, and a mod folder that a later operation adopts

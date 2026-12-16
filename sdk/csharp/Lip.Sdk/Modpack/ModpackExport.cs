@@ -61,8 +61,8 @@ public sealed record ModpackPlan(
   public string Platform { get; init; } = "";
 
   /// The version of the game dependency (prot/lip-package.7.scd, "Resolution"), the game
-  /// version of the workspace: that of the pinned package of github.com/LiteLDev/bds; null when
-  /// it is unknown.
+  /// version of the workspace, written as the dependency github.com/LiteLDev/minecraft (with the
+  /// variant of the build of the server); null when it is unknown.
   public string? Game { get; init; }
 
   /// What the export can share, each with the id that a selection names it by: the mods, packs,
@@ -255,7 +255,7 @@ public static class ModpackExport {
       Addons = addons,
       Name = name,
       Platform = environment.Platform,
-      Game = pinned.FirstOrDefault(p => BedrockServer.IsRepository(p.Identity.Split('#')[0]))?.Version,
+      Game = pinned.FirstOrDefault(p => IsGame(p.Identity.Split('#')[0]))?.Version,
     };
     plan = plan with { Items = Items(fs, root, plan) };
     return plan with { PackageFile = Render(plan) };
@@ -570,13 +570,18 @@ public static class ModpackExport {
   private static bool IsRemote(LockedPackage package) =>
       Ref.TryParse(package.Source, out Ref? source, out _) && source.Kind == RefKind.Spec;
 
+  /// Whether a package id names the game: github.com/LiteLDev/minecraft, or its legacy alias
+  /// github.com/LiteLDev/bds; compared ASCII case-insensitively.
+  private static bool IsGame(string id) =>
+      BedrockServer.IsRepository(id) || PackageNames.AreEqual(id, GameDependency.ClientGame);
+
   private static List<PinnedPackage> Pinned(
       List<LockedPackage> remote, List<LockedPackage> bundled, LipEnvironment environment) {
     HashSet<string> needed = new(StringComparer.OrdinalIgnoreCase);
     foreach (LockedPackage package in bundled) {
       PackageEntry? entry;
       try {
-        entry = PackageFileParser.Parse(package.Manifest).SelectEntry(package.Variant, environment);
+        entry = FakeDependencies.Parse(package.Manifest).SelectEntry(package.Variant, environment);
       }
       catch (PackageFormatException) {
         continue;
@@ -589,15 +594,22 @@ public static class ModpackExport {
       }
     }
 
+    // The game is pinned as github.com/LiteLDev/minecraft, with the variant of the build of the
+    // server, whatever the package that installed it (prot/lip-package.7.scd, "Dependency
+    // kinds"): github.com/LiteLDev/bds is only read.
     return [
       .. remote
-          .Where(p => p.Explicit || BedrockServer.IsRepository(p.Id)
+          .Where(p => p.Explicit || IsGame(p.Id)
               || GameSetup.IsLoaderRepository(p.Id) || needed.Contains(p.Identity))
           .Select(p => new PinnedPackage(
-              p.Identity,
+              IsGame(p.Id) ? Package.GetIdentity(GameDependency.ClientGame, p.Variant) : p.Identity,
               SemVersion.TryParse(p.Version, SemVersionStyles.Strict, out SemVersion? version)
                   ? version.WithoutMetadata().ToString()
                   : p.Version))
+          // One game dependency, and each other package once.
+          .DistinctBy(
+              p => IsGame(p.Identity.Split('#')[0]) ? "" : p.Identity,
+              StringComparer.OrdinalIgnoreCase),
     ];
   }
 

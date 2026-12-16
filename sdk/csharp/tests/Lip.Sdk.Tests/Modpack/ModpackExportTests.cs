@@ -88,7 +88,7 @@ public class ModpackExportTests {
 
     // Assert
     Assert.Equal(
-        [new PinnedPackage("github.com/LiteLDev/bds#linux", "1.21.0"),
+        [new PinnedPackage("github.com/LiteLDev/minecraft#linux", "1.21.0"),
             new PinnedPackage("example.com/dep", "2.0.0")],
         plan.Pinned);
     Assert.Equal([("behavior_packs/mine", $"content/mcpack/{Bp}.mcpack")],
@@ -110,7 +110,7 @@ public class ModpackExportTests {
     Assert.True(entry.Modpack);
     Assert.Equal("1.0.0", file.Version.ToString());
     Assert.Equal(
-        ["github.com/LiteLDev/bds#linux", "example.com/dep"],
+        ["github.com/LiteLDev/minecraft#linux", "example.com/dep"],
         entry.Dependencies.Select(d => d.Source.ToString()));
     Assert.Equal(
         [(AssetType.Mcpack, $"content/mcpack/{Bp}.mcpack"),
@@ -256,7 +256,7 @@ public class ModpackExportTests {
     Assert.Equal("3.0.0", file.Version.ToString());
     PackageEntry entry = Assert.Single(file.Variants[""]);
     Assert.Equal(
-        ["github.com/LiteLDev/bds#linux", "example.com/dep"],
+        ["github.com/LiteLDev/minecraft#linux", "example.com/dep"],
         entry.Dependencies.Select(d => d.Source.ToString()));
     Assert.Equal(
         [(AssetType.Mcpack, $"content/mcpack/{Bp}.mcpack")],

@@ -35,7 +35,8 @@ public sealed record ModpackOptions(
 
 /// <summary>
 /// A pinned package: its identity and the version that the modpack depends on
-/// (prot/lip-pkg.1.scd, "lip pkg export").
+/// (prot/lip-pkg.1.scd, "lip pkg export"). The game is pinned as
+/// github.com/LiteLDev/minecraft[#v] (prot/lip-package.7.scd, "Dependency kinds").
 /// </summary>
 public sealed record PinnedPackage(string Identity, string Version);
 
@@ -151,8 +152,8 @@ public sealed record ModpackPlan(
 
   /// <summary>
   /// The version of the game dependency (prot/lip-package.7.scd, "Resolution"), the game
-  /// version of the workspace: that of the pinned package of github.com/LiteLDev/bds; null when
-  /// it is unknown.
+  /// version of the workspace, written as the dependency github.com/LiteLDev/minecraft (with the
+  /// variant of the build of the server); null when it is unknown.
   /// </summary>
   public string? Game { get; init; }
 
@@ -177,9 +178,8 @@ public sealed record ModpackPlan(
 
 /// <summary>
 /// Exports a workspace as a modpack archive (prot/lip-pkg.1.scd, "lip pkg export"). Every export
-/// is a modpack ("@modpack") of the side "server" whose game dependency is
-/// github.com/LiteLDev/bds at the game version of the workspace (prot/lip-package.7.scd,
-/// "Resolution").
+/// is a modpack ("@modpack") whose game dependency is github.com/LiteLDev/minecraft[#v] at the
+/// game version of the workspace (prot/lip-package.7.scd, "Dependency kinds").
 /// </summary>
 public static class ModpackExport {
   /// <summary>
