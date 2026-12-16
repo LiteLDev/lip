@@ -229,7 +229,9 @@ final class ToothMigrator {
         for (Map.Entry<String, JsonElement> d : deps.entrySet()) {
             String key = d.getKey();
             String canonical = PackageFileParser.canonicalGameDependency(key);
-            if (canonical.equals(key) || deps.has(canonical)) {
+            boolean taken = false;
+            for (String other : deps.keySet()) taken |= !other.equals(key) && asciiEqualsIgnoreCase(other, canonical);
+            if (canonical.equals(key) || taken) {
                 out.add(key, d.getValue());
                 continue;
             }
