@@ -24,7 +24,8 @@ public static class ModDetailsText {
 
   /// The category of a modpack (CatalogMod.Modpack), as the details of a mod say it.
   public static string Modpack => L.T("Modpack", "整合包", "整合包");
-  public static string Library => L.T("Library", "前置库", "前置庫");
+  /// The category "library" of a mod (CatalogMod.Kinds), unlike its tag "library" (Tag).
+  public static string Library => L.T("Prerequisite library", "前置库", "前置庫");
   public static string Addon => L.T("Add-on", "附加包", "附加包");
   public static string World => L.T("World", "世界", "世界");
   public static string Tags => L.T("Tags", "标签", "標籤");
@@ -42,7 +43,8 @@ public static class ModDetailsText {
     "equipment" => L.T(other, "装备", "裝備"),
     "food" => L.T(other, "食物", "食物"),
     "game-mechanics" => L.T(other, "游戏机制", "遊戲機制"),
-    "library" => L.T(other, "前置库", "前置庫"),
+    // The tag "library", not the category "library" (Library), which is a prerequisite library.
+    "library" => L.T(other, "库", "庫"),
     "magic" => L.T(other, "魔法", "魔法"),
     "management" => L.T(other, "管理", "管理"),
     "minigame" => L.T(other, "小游戏", "小遊戲"),

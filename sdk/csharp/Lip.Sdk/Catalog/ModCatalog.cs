@@ -1212,7 +1212,7 @@ public static class CatalogQuery {
     new("equipment", "Equipment", "装备", "裝備", []),
     new("food", "Food", "食物", "食物", []),
     new("game-mechanics", "Game mechanics", "游戏机制", "遊戲機制", ["gameplay", "vanilla-plus", "achievement"]),
-    new("library", "Library", "前置库", "前置庫",
+    new("library", "Library", "库", "庫",
         ["api", "modapi", "nativeapi", "event", "export", "form", "pland:library"]),
     new("magic", "Magic", "魔法", "魔法", []),
     new("management", "Management", "管理", "管理",
