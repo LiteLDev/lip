@@ -123,7 +123,8 @@ type Source struct {
 	// export; an export without one fails with ErrNoGameVersion.
 	Game string
 	// GameBuildHint is the build of the game of the instance: "" (none),
-	// "windows" or "linux". The game dependency of the export is
+	// "windows" or "linux"; a launcher of the client passes "", since the
+	// client game takes only the default variant. The game dependency of the export is
 	// github.com/LiteLDev/minecraft#<GameBuildHint> when it is not "" (the
 	// variant of a virtual dependency, prot/lip-package.7.scd, "Dependency
 	// kinds"); any other value fails the export with ErrInvalidMeta.
@@ -140,6 +141,9 @@ type Source struct {
 // their type ("mcmod", "mcpack", "mcaddon", "mcworld"): never dependencies,
 // never files under files/.
 func BuildPlan(src Source) (*Plan, error) {
+	if err := checkBuildHint(src.GameBuildHint); err != nil {
+		return nil, err
+	}
 	plan := &Plan{Game: src.Game, GameBuildHint: src.GameBuildHint}
 	remoteFiles := map[string]bool{} // folded files of remote packages
 	ownedWorlds := map[string]bool{} // folded world folders of packages

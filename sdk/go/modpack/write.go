@@ -159,13 +159,12 @@ func manifest(chosen []entry, dependencies []Dependency, meta Meta, platform, ga
 	if strings.TrimSpace(game) == "" {
 		return nil, ErrNoGameVersion
 	}
+	if err := checkBuildHint(buildHint); err != nil {
+		return nil, err
+	}
 	gameKey := pkgmodel.MinecraftID
-	switch buildHint {
-	case "":
-	case "windows", "linux":
+	if buildHint != "" {
 		gameKey += "#" + buildHint
-	default:
-		return nil, fmt.Errorf("%w: the build of the game '%s' is not \"\", \"windows\" or \"linux\"", ErrInvalidMeta, buildHint)
 	}
 	deps := doc.NewObject()
 	deps.Set(pkgmodel.ModpackKey, pkgmodel.ModpackRange)
@@ -249,6 +248,16 @@ func manifest(chosen []entry, dependencies []Dependency, meta Meta, platform, ga
 		return nil, fmt.Errorf("%w: %v", ErrInvalidMeta, err)
 	}
 	return data, nil
+}
+
+// checkBuildHint fails with ErrInvalidMeta for a build of the game that is
+// not "", "windows" or "linux" (prot/lip-package.7.scd, "Dependency kinds").
+func checkBuildHint(hint string) error {
+	switch hint {
+	case "", "windows", "linux":
+		return nil
+	}
+	return fmt.Errorf("%w: the build of the game '%s' is not \"\", \"windows\" or \"linux\"", ErrInvalidMeta, hint)
 }
 
 func typedAsset(typ, src string) *doc.Object {
