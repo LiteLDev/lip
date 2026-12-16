@@ -37,7 +37,8 @@ public final class Versions {
      * nothing else (no white space, no sign). Its release is a.b.c and, with a fourth number d, its patch a.b.c-patch.d,
      * the numbers without leading zeros; when c is 1000 or more, c / 100 (rounded down) and c % 100 stand for c and d,
      * whatever d is, so that such a build has a patch even of three numbers ("1.21.13001": 1.21.130 and
-     * 1.21.130-patch.1). Null when build is not a build.
+     * 1.21.130-patch.1). Null when build is not a build, or its release or patch is not a SemVer version (lip-package(7),
+     * "Terms"), such as one longer than 1024 characters.
      */
     public static GameVersion parseGame(String build, boolean preview) {
         if (build == null) return null;
@@ -58,7 +59,11 @@ public final class Versions {
             d = qr[1];
         }
         String release = n[0] + "." + n[1] + "." + c;
-        return new GameVersion(build, release, d == null ? null : release + "-patch." + d, "", preview);
+        String patch = d == null ? null : release + "-patch." + d;
+        // A release or patch that is not a SemVer version, such as one over the 1024 characters of SemVer.parse, is
+        // malformed like any other: its build is not a build.
+        if (SemVer.parse(release) == null || (patch != null && SemVer.parse(patch) == null)) return null;
+        return new GameVersion(build, release, patch, "", preview);
     }
 
     /**
