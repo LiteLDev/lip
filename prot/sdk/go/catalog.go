@@ -695,7 +695,9 @@ type Package struct {
 	Modpack bool `json:"modpack,omitempty"`
 	// Kinds are its categories (CategoriesOf): what the latest version
 	// installs, as the catalogue's "kinds" say, and "library" when an entry
-	// of the latest version has the fake dependency "@library".
+	// of the latest version has the fake dependency "@library", as written
+	// or as ids.ImplicitLibraries reads it; "mod" too when "library" is the
+	// only one.
 	Kinds []string `json:"kinds"`
 }
 
@@ -867,8 +869,8 @@ type Entry struct {
 	// Modpack is whether "deps" has the fake dependency "@modpack".
 	Modpack bool `json:"modpack,omitempty"`
 	// Library is whether "deps" has the fake dependency "@library", which
-	// marks a prerequisite library (ids.LibraryKey). Any other fake key is
-	// ignored.
+	// marks a prerequisite library (ids.LibraryKey); for a package of
+	// ids.ImplicitLibraries, always. Any other fake key is ignored.
 	Library bool `json:"library,omitempty"`
 	// Game is the range of the virtual dependency on the game
 	// (ids.MinecraftID, or its legacy alias ids.BDSID with any build hint),

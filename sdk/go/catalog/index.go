@@ -336,7 +336,8 @@ type Entry struct {
 	// Modpack is whether "deps" has the fake dependency "@modpack".
 	Modpack bool `json:"modpack,omitempty"`
 	// Library is whether "deps" has the fake dependency "@library", which
-	// marks a prerequisite library (ids.LibraryKey).
+	// marks a prerequisite library (ids.LibraryKey); for a package of
+	// ids.ImplicitLibraries, always (Detail.UnmarshalJSON).
 	Library bool `json:"library,omitempty"`
 	// Game is the range of the virtual dependency on the game
 	// (ids.MinecraftID, or its legacy alias ids.BDSID), which

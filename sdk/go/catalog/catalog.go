@@ -66,8 +66,9 @@ func IsSort(key string) bool {
 // Categories of a package: a modpack when its latest version is one, and
 // then nothing else; else any of a mod, an add-on (behavior or resource
 // packs), a world and a library (a prerequisite of other mods: the
-// catalogue's kind "library", or an entry of the latest version with the
-// fake dependency "@library", ids.LibraryKey).
+// catalogue's kind "library", an entry of the latest version with the
+// fake dependency "@library", ids.LibraryKey, which the packages of
+// ids.ImplicitLibraries are read as declaring).
 const (
 	CategoryMod     = "mod"
 	CategoryModpack = "modpack"

@@ -167,3 +167,27 @@ func TestVirtualDependencyProblem(t *testing.T) {
 		}
 	}
 }
+
+func TestHasImplicitLibrary(t *testing.T) {
+	for id, want := range map[string]bool{
+		"github.com/LiteLDev/LeviLamina":           true,
+		"github.com/liteldev/leviLAMINA#client":    true,
+		" github.com/LiteLDev/PreLoader ":          true,
+		"LeviLamina":                               false,
+		"github.com/LiteLDev/CrashLogger":          true,
+		"github.com/LiteLDev/bedrock-runtime-data": true,
+		"github.com/LiteLDev/PeEditor#client":      true,
+		"github.com/LiteLDev/PreLoader":            true,
+		"github.com/LiteLDev/mimalloc":             false,
+		"github.com/other/LeviLamina":              false,
+		"github.com/LiteLDev/minecraft":            false,
+	} {
+		if got := HasImplicitLibrary(id); got != want {
+			t.Errorf("HasImplicitLibrary(%q) = %v, want %v", id, got, want)
+		}
+	}
+	// A marker only: the kind of the key is unchanged.
+	if d := ClassifyDependency("LeviLamina"); d.Kind != KindNormal || VersionSourceOf("LeviLamina") != SourceGit {
+		t.Errorf("LeviLamina = %+v", d)
+	}
+}

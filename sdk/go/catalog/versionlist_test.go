@@ -328,14 +328,36 @@ func TestEntryGameOfHintedKeys(t *testing.T) {
 	}
 }
 
+func libraryDetail(t *testing.T, id, kinds, deps string) *Detail {
+	t.Helper()
+	var d Detail
+	if err := json.Unmarshal([]byte(`{"id":"`+id+`","kinds":`+kinds+`,"versions":[{"version":"1.0.0",`+
+		`"variants":{"":[{"side":"server","platform":"win-x64","deps":`+deps+`}]}}]}`), &d); err != nil {
+		t.Fatal(err)
+	}
+	return &d
+}
+
+// TestLibraryKind: the kind "library" comes from the catalogue's kinds, from
+// "@library", or from the implicit "@library" of ids.ImplicitLibraries,
+// which marks every entry as if declared.
 func TestLibraryKind(t *testing.T) {
-	doc := func(kinds, deps string) *Detail {
-		var d Detail
-		if err := json.Unmarshal([]byte(`{"id":"github.com/a/lib","kinds":`+kinds+`,"versions":[{"version":"1.0.0",`+
-			`"variants":{"":[{"side":"server","platform":"win-x64","deps":`+deps+`}]}}]}`), &d); err != nil {
-			t.Fatal(err)
+	for _, c := range []struct {
+		id, kinds string
+		want      []string
+	}{
+		{"github.com/LiteLDev/LeviLamina", `["mod"]`, []string{"mod", "library"}},
+		{"github.com/liteldev/preloader", `[]`, []string{"mod", "library"}},
+		{"github.com/LiteLDev/CrashLogger", `["mod","library"]`, []string{"mod", "library"}},
+		{"github.com/LiteLDev/mimalloc", `["mod"]`, []string{"mod"}},
+	} {
+		d := libraryDetail(t, c.id, c.kinds, `{}`)
+		if got := latestKinds(d); !slices.Equal(got, c.want) {
+			t.Errorf("%s kinds %s: %v, want %v", c.id, c.kinds, got, c.want)
 		}
-		return &d
+		if lib := d.Versions[0].Variants[""][0].Library; lib != ids.HasImplicitLibrary(c.id) {
+			t.Errorf("%s: Entry.Library = %v", c.id, lib)
+		}
 	}
 	for _, c := range []struct {
 		kinds, deps string
@@ -349,7 +371,7 @@ func TestLibraryKind(t *testing.T) {
 		{`["modpack"]`, `{"@library":"*"}`, []string{"modpack"}},
 		{`["mod"]`, `{"@other":"*"}`, []string{"mod"}},
 	} {
-		d := doc(c.kinds, c.deps)
+		d := libraryDetail(t, "github.com/a/lib", c.kinds, c.deps)
 		if got := latestKinds(d); !slices.Equal(got, c.want) {
 			t.Errorf("kinds %s, deps %s: %v, want %v", c.kinds, c.deps, got, c.want)
 		}

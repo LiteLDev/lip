@@ -36,6 +36,24 @@ type DetailLatest struct {
 // "catalogDeps" (the Cache) keeps them. Stars are read as index.json
 // reads them (countMember): one that is not a non-negative integer is 0.
 func (d *Detail) UnmarshalJSON(b []byte) error {
+	if err := d.unmarshal(b); err != nil {
+		return err
+	}
+	// The package of an implicit library is read as if each of its entries
+	// declared "@library" (ids.ImplicitLibraries).
+	if ids.HasImplicitLibrary(d.ID) {
+		for _, v := range d.Versions {
+			for _, entries := range v.Variants {
+				for i := range entries {
+					entries[i].Library = true
+				}
+			}
+		}
+	}
+	return nil
+}
+
+func (d *Detail) unmarshal(b []byte) error {
 	type plain Detail
 	var p struct {
 		plain

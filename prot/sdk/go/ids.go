@@ -32,11 +32,32 @@ const (
 // LibraryKey is the fake dependency that marks a prerequisite library, and
 // LibraryRange its only value. It is a marker only: it has no effect on
 // resolution; the catalogue and the launchers may class the package as a
-// library.
+// library. The packages of ImplicitLibraries are read as if they declared
+// it.
 const (
 	LibraryKey   = "@library"
 	LibraryRange = "*"
 )
+
+// ImplicitLibraries are the ids of packages whose package files are read as
+// if their entries declared LibraryKey = LibraryRange: an implicit
+// "@library" dependency. The list is transitional, until these packages
+// declare "@library" themselves. Like "@library" itself, it is a marker
+// only, with no effect on resolution.
+var ImplicitLibraries = []string{
+	"github.com/LiteLDev/LeviLamina",
+	"github.com/LiteLDev/CrashLogger",
+	"github.com/LiteLDev/bedrock-runtime-data",
+	"github.com/LiteLDev/PeEditor",
+	"github.com/LiteLDev/PreLoader",
+}
+
+// HasImplicitLibrary reports whether the entries of the package of an id
+// (or identity, with "#<variant>") are read as if they declared
+// LibraryKey (prot/lip-package.7.scd, "Dependency kinds", the transitional
+// rule): the id is one of ImplicitLibraries, compared as package ids are
+// (without the white space around it, ASCII case-insensitively).
+func HasImplicitLibrary(id string) bool { panic("stub") }
 
 // MinecraftID is the virtual dependency on the game of the workspace's side:
 // the canonical name of the game, compared ASCII case-insensitively, with
