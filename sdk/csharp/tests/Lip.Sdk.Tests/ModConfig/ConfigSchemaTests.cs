@@ -1,12 +1,12 @@
 using System.IO.Abstractions.TestingHelpers;
 using System.Text;
 using System.Text.Json.Nodes;
-using Lip.Sdk.Config;
 using Lip.Sdk.Infrastructure;
+using Lip.Sdk.ModConfig;
 using Lip.Sdk.Services;
 using Moq;
 
-namespace Lip.Sdk.Tests.Config;
+namespace Lip.Sdk.Tests.ModConfig;
 
 /// The schemas of the configuration files of mods (prot/lip-tui.1.scd, "Schemas").
 public class ConfigSchemaTests {
@@ -74,7 +74,7 @@ public class ConfigSchemaTests {
         fs, P("mods", "M", "config", "config.toml"), "max = 3\nname = \"\"\n"))!;
     Assert.Equal("config.schema.json", schema.Reference);
 
-    SchemaReport report = schema.Evaluate(JsonNode.Parse("""{ "max": 30, "name": "" }""")!);
+    ConfigReport report = schema.Evaluate(JsonNode.Parse("""{ "max": 30, "name": "" }""")!);
     Assert.Equal("Maximum", report.Title("/max"));
     Assert.Equal("How many.", report.Description("/max"));
     Assert.Equal("A name.", report.Description("/name"));
@@ -95,7 +95,7 @@ public class ConfigSchemaTests {
     ConfigSchema schema = (await Load(
         fs, P("mods", "M", "config.json"), """{ "$schema": "s.json", "max": 30 }"""))!;
 
-    SchemaReport before = schema.Evaluate(JsonNode.Parse("""{ "max": 30, "tags": [1] }""")!);
+    ConfigReport before = schema.Evaluate(JsonNode.Parse("""{ "max": 30, "tags": [1] }""")!);
     // max was already too large: changing it to another value too large is not a new error.
     Assert.Null(schema.Evaluate(JsonNode.Parse("""{ "max": 40, "tags": [1] }""")!)
         .NewErrorAtOrBelow(before, "/max"));

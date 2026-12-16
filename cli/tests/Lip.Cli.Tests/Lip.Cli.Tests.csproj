@@ -5,7 +5,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Include="..\..\..\sdk\csharp\tests\Lip.Sdk.Tests\Config\server.properties" Link="Tui\server.properties"
+    <None Include="..\..\..\sdk\csharp\tests\Lip.Sdk.Tests\ServerFiles\server.properties" Link="Tui\server.properties"
         CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

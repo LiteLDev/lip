@@ -256,12 +256,12 @@ test resources or elsewhere. Each SDK reads every fixture of the behaviors it im
 | `sdk/errors.json`, `sdk/progress.json` | yes | yes | yes |
 | `deeplink/cases.json` | yes | yes | yes |
 | `package-id/cases.json` | yes | yes | yes |
-| `modorder/cases.json` (the client: launchers only) | no | yes | yes |
+| `modorder/cases.json` | yes | yes | yes |
 | `migrate/derive.jsonl.gz` | yes | yes | yes |
 | `parse/templates.jsonl`, `parse/tomlparse.jsonl.gz` | yes | yes | yes |
 
-So C# reads every fixture except `modorder/cases.json`, Go reads every fixture except those of the server
-(`catalog/compat.json`, `server/`), and Java reads every fixture. A new fixture is added to this table.
+So C# and Java read every fixture, and Go reads every fixture except those of the server
+(`catalog/compat.json`, `server/`). A new fixture is added to this table.
 
 - **C# (`sdk/csharp/tests/Lip.Sdk.Tests/`)**: `Lip.Sdk.Tests.csproj` links each fixture from
   `..\..\..\..\conformance\...` into the test output directory under `conformance/`, and the tests

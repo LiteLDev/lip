@@ -1,7 +1,7 @@
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Widgets;
-using Lip.Sdk.Config;
 using Lip.Sdk.PublicApi;
+using Lip.Sdk.ServerFiles;
 
 namespace Lip.Cli.Tui.Pages.GameConfig;
 

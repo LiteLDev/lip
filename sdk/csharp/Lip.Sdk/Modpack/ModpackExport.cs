@@ -2,19 +2,38 @@ using System.IO.Abstractions;
 using System.IO.Compression;
 using System.Text;
 using System.Text.Json.Nodes;
-using Lip.Sdk.Config;
+using Lip.Sdk.Ids;
 using Lip.Sdk.Json;
+using Lip.Sdk.Mcmod;
 using Lip.Sdk.Mcmod.Install;
 using Lip.Sdk.Mcmod.Lock;
+using Lip.Sdk.ModConfig;
+using Lip.Sdk.Versions;
 using Semver;
 
-namespace Lip.Sdk.Mcmod;
+namespace Lip.Sdk.Modpack;
 
 /// What lip pkg export asks for (prot/lip-pkg.1.scd, "lip pkg export"): the package id, the
 /// version and info.name of the modpack, null for their defaults, and whether to leave out the
 /// worlds.
+///
+/// GameBuildHint is the build of the game: "windows" or "linux" exports a server workspace, as
+/// an entry of the side "server" that depends on github.com/LiteLDev/minecraft (#linux for linux),
+/// with the worlds of its worlds/; "" exports a client instance, as an entry of the side
+/// "client" that depends on github.com/LiteLDev/minecraft, with the worlds of WorldsDirectory
+/// (the worlds directory of the game data of the instance; none when it is null). Null takes it
+/// from the state file, which must then be that of a server with its game installed: "linux"
+/// when the game is the Linux build and "windows" otherwise. Any other value is not valid. Game
+/// is the version of the game, null for that of the game package of the state file. The
+/// installed packages are read for the side of the export.
 public sealed record ModpackOptions(
-    string? Id = null, string? Version = null, string? Name = null, bool NoWorlds = false);
+    string? Id = null,
+    string? Version = null,
+    string? Name = null,
+    bool NoWorlds = false,
+    string? GameBuildHint = null,
+    string? Game = null,
+    string? WorldsDirectory = null);
 
 /// A pinned package: its identity and the version that the modpack depends on.
 public sealed record PinnedPackage(string Identity, string Version);
@@ -53,6 +72,34 @@ public sealed record ModpackPlan(
   /// The addons that have packs.
   public IReadOnlyList<ExportedAddon> Addons { get; init; } = [];
 
+  /// The info.name of the modpack.
+  public string Name { get; init; } = "";
+
+  /// The platform of the exported entry, that of the workspace.
+  public string Platform { get; init; } = "";
+
+  /// The side of the exported entry: "server" for a server workspace, "client" for a client
+  /// instance (ModpackOptions.GameBuildHint).
+  public string Side { get; init; } = "server";
+
+  /// The build of the game (ModpackOptions.GameBuildHint): "windows", "linux" or "".
+  public string GameBuildHint { get; init; } = "windows";
+
+  /// The directory whose worlds the export shares when it is not the workspace's worlds/ (a
+  /// client instance); each world keeps the path worlds/&lt;name&gt;.
+  public string? WorldsDirectory { get; init; }
+
+  /// The version of the game dependency (prot/lip-package.7.scd, "Resolution"), the game
+  /// version of the workspace as the range of the dependency github.com/LiteLDev/minecraft (#linux
+  /// for the Linux server): its patch, or its release (prot/lip-pkg.1.scd, "lip pkg export");
+  /// null when it is unknown.
+  public string? Game { get; init; }
+
+  /// What the export can share, each with the id that a selection names it by: the mods, packs,
+  /// worlds, configuration files and other files, in this order. The pinned packages are no
+  /// items: they are always dependencies of the modpack.
+  public IReadOnlyList<ModpackItem> Items { get; init; } = [];
+
   /// The default name of the archive: the last segment of the package id and the version.
   public string DefaultFileName =>
       $"{Id[(Id.LastIndexOf('/') + 1)..]}-{Version}{GameDependency.ModpackExtension}";
@@ -63,6 +110,39 @@ public sealed record ModpackPlan(
       Mods.FirstOrDefault(m => m.Path == directory)?.Files.Count
       ?? Files.Count(f => f.Path.StartsWith(directory + "/", StringComparison.Ordinal));
 }
+
+/// What an item of a modpack plan is (prot/lip-sdk.3.scd, "modpack").
+public enum ModpackItemKind {
+  /// A mod folder that no remote package installed, written as an "mcmod" asset.
+  Mod,
+
+  /// A behavior pack that no remote package installed.
+  BehaviorPack,
+
+  /// A resource pack that no remote package installed.
+  ResourcePack,
+
+  /// A skin pack that no remote package installed.
+  SkinPack,
+
+  /// A world.
+  World,
+
+  /// A configuration file of a mod.
+  Config,
+
+  /// Another file, of a package installed from a local file or of a mod folder that holds no
+  /// mod manifest.
+  File,
+}
+
+/// One thing an export can share. Id identifies it in a selection, "&lt;kind&gt;:&lt;path&gt;"
+/// (e.g. "world:worlds/Bedrock level"); Name is what to show (the mod name, the pack or world
+/// folder, the file); Path is its workspace-relative path; Size the bytes of its files; Owner,
+/// for the configuration of a mod that is an item, the id of that item: leaving it out leaves
+/// the configuration out.
+public sealed record ModpackItem(
+    string Id, ModpackItemKind Kind, string Name, string Path, long Size, string? Owner = null);
 
 /// Exports a workspace as a modpack archive (prot/lip-pkg.1.scd, "lip pkg export").
 public static class ModpackExport {
@@ -87,16 +167,8 @@ public static class ModpackExport {
       IFileSystem fs, string root, LockFile? lockFile, ModpackOptions options) {
     string directoryName = fs.Path.GetFileName(
         fs.Path.TrimEndingDirectorySeparator(fs.Path.GetFullPath(root)));
-    string id = options.Id ?? DefaultId(directoryName);
-    if (Golang.Module.CheckPath(id) is Exception idError) {
-      throw new FormatException($"'{id}' is not a valid package id: {idError.Message}");
-    }
-
-    string version = options.Version ?? DefaultVersion;
-    if (!SemVersion.TryParse(version, SemVersionStyles.Strict, out _)) {
-      throw new FormatException(
-          $"'{version}' is not a version: write a SemVer version such as 1.0.0.");
-    }
+    string id = CheckId(options.Id ?? DefaultId(directoryName));
+    string version = CheckVersion(options.Version ?? DefaultVersion);
 
     string name = options.Name ?? directoryName;
     if (fs.File.Exists(new LockStore(fs).GetJournalPath(root))) {
@@ -106,14 +178,31 @@ public static class ModpackExport {
           + " export again.");
     }
 
-    if (lockFile is null || lockFile.Side != "server"
-        || !lockFile.Packages.Any(p => BedrockServer.IsRepository(p.Id))) {
+    LockedPackage? gamePackage = lockFile?.Packages.FirstOrDefault(p => IsGame(p.Id));
+    // Without a hint, as lip pkg export does, the workspace is that of a server
+    // (prot/lip-pkg.1.scd, "lip pkg export").
+    if (options.GameBuildHint is null && lockFile?.Side != McmodSide.Server.ToSpecString()) {
+      gamePackage = null;
+    }
+
+    string hint = options.GameBuildHint ?? (gamePackage?.Variant == "linux" ? "linux" : "windows");
+    if (hint is not ("" or "windows" or "linux")) {
+      throw new FormatException(
+          $"'{hint}' is not a build of the game: write \"windows\" or \"linux\" for a server,"
+          + " or \"\" for a client.");
+    }
+
+    string? game = options.GameBuildHint is null && gamePackage is null
+        ? null
+        : options.Game ?? gamePackage?.Version;
+    if (lockFile is null || game is null) {
       throw new InvalidOperationException(
           "This workspace has no game installed by lip, so a modpack of it could not name the"
           + " game to set up. Run 'lip setup' first, then export again.");
     }
 
-    LipEnvironment environment = new(McmodSide.Server, lockFile.Platform);
+    McmodSide side = hint == "" ? McmodSide.Client : McmodSide.Server;
+    LipEnvironment environment = new(side, lockFile.Platform);
     List<LockedPackage> remote = [];
     List<LockedPackage> bundled = [];
     foreach (LockedPackage package in lockFile.Packages) {
@@ -129,13 +218,21 @@ public static class ModpackExport {
       }
     }
 
-    List<PinnedPackage> pinned = Pinned(remote, bundled, environment);
+    List<PinnedPackage> pinned = [
+      // The game dependency: github.com/LiteLDev/minecraft, #linux for the Linux build, with the
+      // patch of the game as the range, or its release (prot/lip-pkg.1.scd, "lip pkg export").
+      new(DependencyKinds.GameKey(hint == "linux" ? "linux" : ""), GameRange(game)),
+      .. Pinned(remote, bundled, environment),
+    ];
     List<ExportedDirectory> taken = Packs(fs, root, remoteDirectories);
     List<ExportedAddon> addons = Addons(bundled, taken);
     List<ExportedDirectory> packs = [
       .. taken.Where(p => !addons.Any(a => a.Packs.Any(q => q.Path == p.Path))),
     ];
-    List<ExportedDirectory> worlds = options.NoWorlds ? [] : Worlds(fs, root);
+    string? worldsDirectory = hint == "" ? options.WorldsDirectory : null;
+    List<ExportedDirectory> worlds = options.NoWorlds || (hint == "" && worldsDirectory is null)
+        ? []
+        : Worlds(fs, worldsDirectory ?? Full(fs, root, BedrockContent.WorldsDirectory));
 
     // The mod directories and their configuration files: a mod is written as an "mcmod" asset,
     // any other bundled mod directory as bundled files.
@@ -178,7 +275,9 @@ public static class ModpackExport {
     // The files of the bundled packages but the content packages, whose content is written as
     // assets (prot/lip-pkg.1.scd, "What is shared").
     string[] exported = [
-      .. taken.Concat(worlds).Concat(mods).Select(d => d.Path + "/"), ".lip/",
+      .. taken.Concat(worldsDirectory is null ? worlds : []).Concat(mods)
+          .Select(d => d.Path + "/"),
+      ".lip/",
     ];
     HashSet<string> seen = new(files.Select(f => f.Path), StringComparer.Ordinal);
     foreach (string file in bundled.Where(p => !InternalPackages.IsContent(p.Id))
@@ -207,15 +306,176 @@ public static class ModpackExport {
       }
     }
 
-    string packageFile = PackageFile(
-        id, version, name, environment.Platform, pinned, mods, packs, addons, worlds, files,
-        configFiles);
-    return new ModpackPlan(
-        id, version, pinned, packs, worlds, bundledMods, files, configFiles, packageFile) {
+    ModpackPlan plan = new(
+        id, version, pinned, packs, worlds, bundledMods, files, configFiles, "") {
       Mods = mods,
       Addons = addons,
+      Name = name,
+      Platform = environment.Platform,
+      Side = side.ToSpecString(),
+      GameBuildHint = hint,
+      WorldsDirectory = worldsDirectory,
+      Game = GameRange(game),
     };
+    plan = plan with { Items = Items(fs, root, plan) };
+    return plan with { PackageFile = Render(plan) };
   }
+
+  /// The items of a plan (ModpackPlan.Items).
+  private static List<ModpackItem> Items(IFileSystem fs, string root, ModpackPlan plan) {
+    long Size(string directory, IEnumerable<string> files) =>
+        files.Sum(f => SizeOf(fs, root, $"{directory}/{f}"));
+    List<ModpackItem> items = [];
+    foreach (ExportedDirectory mod in plan.Mods) {
+      string name = mod.ArchivePath[_modsDirectory.Length..^".mcmod".Length];
+      items.Add(new ModpackItem(
+          ItemId(ModpackItemKind.Mod, mod.Path), ModpackItemKind.Mod, name, mod.Path,
+          Size(mod.Path, mod.Files)));
+    }
+
+    foreach (ExportedDirectory pack in plan.Packs.Concat(plan.Addons.SelectMany(a => a.Packs))
+        .OrderBy(p => p.Path, StringComparer.Ordinal)) {
+      ModpackItemKind kind = PackKind(pack.Path);
+      items.Add(new ModpackItem(
+          ItemId(kind, pack.Path), kind, pack.Path[(pack.Path.IndexOf('/') + 1)..], pack.Path,
+          Size(pack.Path, pack.Files)));
+    }
+
+    foreach (ExportedDirectory world in plan.Worlds) {
+      items.Add(new ModpackItem(
+          ItemId(ModpackItemKind.World, world.Path), ModpackItemKind.World,
+          world.Path[(world.Path.IndexOf('/') + 1)..], world.Path,
+          world.Files.Sum(f => SizeOfFile(fs, FileOf(fs, root, plan, world, f)))));
+    }
+
+    foreach (ExportedFile config in plan.Configs) {
+      string[] segments = config.Path.Split('/');
+      string modItem = ItemId(ModpackItemKind.Mod, $"{segments[0]}/{segments[1]}");
+      items.Add(new ModpackItem(
+          ItemId(ModpackItemKind.Config, config.Path), ModpackItemKind.Config, config.Path,
+          config.Path, SizeOf(fs, root, config.Path),
+          items.Any(i => i.Id == modItem) ? modItem : null));
+    }
+
+    foreach (ExportedFile file in plan.Files) {
+      items.Add(new ModpackItem(
+          ItemId(ModpackItemKind.File, file.Path), ModpackItemKind.File, file.Path, file.Path,
+          SizeOf(fs, root, file.Path)));
+    }
+
+    return items;
+  }
+
+  /// The id of an item: "&lt;kind&gt;:&lt;path&gt;", the kind in camel case.
+  private static string ItemId(ModpackItemKind kind, string path) => kind switch {
+    ModpackItemKind.Mod => "mod",
+    ModpackItemKind.BehaviorPack => "behaviorPack",
+    ModpackItemKind.ResourcePack => "resourcePack",
+    ModpackItemKind.SkinPack => "skinPack",
+    ModpackItemKind.World => "world",
+    ModpackItemKind.Config => "config",
+    _ => "file",
+  } + ":" + path;
+
+  private static ModpackItemKind PackKind(string path) =>
+      path.StartsWith(BedrockContent.ResourcePacksDirectory + "/", StringComparison.Ordinal)
+          ? ModpackItemKind.ResourcePack
+          : ModpackItemKind.BehaviorPack;
+
+  private static long SizeOf(IFileSystem fs, string root, string path) =>
+      SizeOfFile(fs, Full(fs, root, path));
+
+  /// The size of a file by its full path; 0 when it has none to tell.
+  private static long SizeOfFile(IFileSystem fs, string full) {
+    try {
+      IFileInfo info = fs.FileInfo.New(full);
+      return info.Exists ? info.Length : 0;
+    }
+    catch (Exception ex)
+        when (ex is IOException or UnauthorizedAccessException or ArgumentException) {
+      // A path that the file system cannot name (characters that Windows does not allow) has no
+      // size to tell.
+      return 0;
+    }
+  }
+
+  /// The plan with only the items whose ids are not excluded: the configuration of a mod left
+  /// out is left out too, and an addon none of whose packs is left is left out. The pinned
+  /// packages and the game dependency always stay. Its package file is that of what is left.
+  public static ModpackPlan Select(ModpackPlan plan, IReadOnlySet<string> excluded) {
+    if (excluded.Count == 0) {
+      return plan;
+    }
+
+    HashSet<string> left = new(
+        plan.Items
+            .Where(i => !excluded.Contains(i.Id)
+                && (i.Owner is null || !excluded.Contains(i.Owner)))
+            .Select(i => i.Path),
+        StringComparer.Ordinal);
+    bool Kept(string path) => left.Contains(path);
+    List<ExportedDirectory> mods = [.. plan.Mods.Where(m => Kept(m.Path))];
+    List<ExportedFile> files = [.. plan.Files.Where(f => Kept(f.Path))];
+    ModpackPlan selected = plan with {
+      Packs = [.. plan.Packs.Where(p => Kept(p.Path))],
+      Worlds = [.. plan.Worlds.Where(w => Kept(w.Path))],
+      Files = files,
+      Configs = [.. plan.Configs.Where(c => Kept(c.Path))],
+      Mods = mods,
+      BundledModDirectories = [
+        .. plan.BundledModDirectories.Where(d => mods.Any(m => m.Path == d)
+            || files.Any(f => f.Path.StartsWith(d + "/", StringComparison.Ordinal))),
+      ],
+      Addons = [
+        .. plan.Addons
+            .Select(a => a with { Packs = [.. a.Packs.Where(p => Kept(p.Path))] })
+            .Where(a => a.Packs.Count > 0),
+      ],
+      Items = [.. plan.Items.Where(i => Kept(i.Path))],
+    };
+    return selected with { PackageFile = Render(selected) };
+  }
+
+  /// The lip.toml of the export of the plan with the items whose ids are excluded left out
+  /// (Select), with the package id, the version and info.name of meta, those that are null
+  /// those of the plan. Throws FormatException when meta is not valid, and
+  /// InvalidOperationException when the plan has no game version (ModpackPlan.Game).
+  public static string Manifest(
+      ModpackPlan plan, IReadOnlySet<string> excluded, ModpackOptions meta) =>
+      Render(WithMeta(Select(plan, excluded), meta));
+
+  /// The plan with the package id, the version and info.name of meta, those that are null those
+  /// of the plan. Throws as Manifest.
+  private static ModpackPlan WithMeta(ModpackPlan plan, ModpackOptions meta) {
+    if (plan.Game is null) {
+      throw new InvalidOperationException(
+          "The game version of this workspace is unknown, so a modpack of it could not name the"
+          + " game to set up. Run 'lip setup' first, then export again.");
+    }
+
+    ModpackPlan named = plan with {
+      Id = meta.Id is null ? plan.Id : CheckId(meta.Id),
+      Version = meta.Version is null ? plan.Version : CheckVersion(meta.Version),
+      Name = meta.Name ?? plan.Name,
+    };
+    return named with { PackageFile = Render(named) };
+  }
+
+  private static string CheckId(string id) =>
+      Golang.Module.CheckPath(id) is Exception idError
+          ? throw new FormatException($"'{id}' is not a valid package id: {idError.Message}")
+          : id;
+
+  private static string CheckVersion(string version) =>
+      SemVersion.TryParse(version, SemVersionStyles.Strict, out _)
+          ? version
+          : throw new FormatException(
+              $"'{version}' is not a version: write a SemVer version such as 1.0.0.");
+
+  private static string Render(ModpackPlan plan) =>
+      PackageFile(
+          plan.Id, plan.Version, plan.Name, plan.Side, plan.Platform, plan.Pinned, plan.Mods,
+          plan.Packs, plan.Addons, plan.Worlds, plan.Files, plan.Configs);
 
   /// The mod name of the mod manifest of a mod directory (prot/lip-package.7.scd, "Content
   /// packages"), or null when it has none.
@@ -263,8 +523,11 @@ public static class ModpackExport {
     return addons;
   }
 
-  /// Writes the archive of a plan to file, which must not exist.
-  public static async Task Write(IFileSystem fs, string root, ModpackPlan plan, string file) {
+  /// Writes the archive of a plan to file, which must not exist, through a file named file
+  /// followed by ".tmp", which is then renamed to it.
+  public static async Task WriteAsync(
+      IFileSystem fs, string root, ModpackPlan plan, string file,
+      CancellationToken cancellationToken = default) {
     if (fs.File.Exists(file) || fs.Directory.Exists(file)) {
       throw new InvalidOperationException(
           $"{file} exists. Choose another file to write the modpack to, or move it away.");
@@ -273,33 +536,7 @@ public static class ModpackExport {
     string temporary = file + ".tmp";
     try {
       await using (Stream stream = fs.File.Create(temporary)) {
-        using ZipArchive zip = new(stream, ZipArchiveMode.Create, leaveOpen: true);
-        await WriteEntry(zip, PackageFormat.FileName, Encoding.UTF8.GetBytes(plan.PackageFile));
-        foreach (ExportedDirectory directory in plan.Mods.Concat(plan.Packs).Concat(plan.Worlds)) {
-          ZipArchiveEntry entry = CreateEntry(zip, directory.ArchivePath, CompressionLevel.NoCompression);
-          await using Stream entryStream = entry.Open();
-          using ZipArchive inner = new(entryStream, ZipArchiveMode.Create, leaveOpen: true);
-          foreach (string path in directory.Files) {
-            await WriteEntry(inner, path, fs, Full(fs, root, $"{directory.Path}/{path}"));
-          }
-        }
-
-        // An addon holds each of its packs in a directory of its own.
-        foreach (ExportedAddon addon in plan.Addons) {
-          ZipArchiveEntry entry = CreateEntry(zip, addon.ArchivePath, CompressionLevel.NoCompression);
-          await using Stream entryStream = entry.Open();
-          using ZipArchive inner = new(entryStream, ZipArchiveMode.Create, leaveOpen: true);
-          foreach (ExportedDirectory pack in addon.Packs) {
-            foreach (string path in pack.Files) {
-              await WriteEntry(
-                  inner, pack.ArchivePath + path, fs, Full(fs, root, $"{pack.Path}/{path}"));
-            }
-          }
-        }
-
-        foreach (ExportedFile exportedFile in plan.Files.Concat(plan.Configs)) {
-          await WriteEntry(zip, exportedFile.ArchivePath, fs, Full(fs, root, exportedFile.Path));
-        }
+        await WriteArchive(fs, root, plan, stream, cancellationToken);
       }
 
       fs.File.Move(temporary, file);
@@ -313,6 +550,52 @@ public static class ModpackExport {
       }
 
       throw;
+    }
+  }
+
+  /// Writes the export of the plan as a ZIP archive to output: the items whose ids are excluded
+  /// left out (Select), with the package id, the version and info.name of meta, those that are
+  /// null those of the plan (Manifest). Throws as Manifest.
+  public static Task WriteAsync(
+      IFileSystem fs, string root, ModpackPlan plan, IReadOnlySet<string> excluded,
+      ModpackOptions meta, Stream output, CancellationToken cancellationToken = default) =>
+      WriteArchive(fs, root, WithMeta(Select(plan, excluded), meta), output, cancellationToken);
+
+  private static async Task WriteArchive(
+      IFileSystem fs, string root, ModpackPlan plan, Stream output,
+      CancellationToken cancellationToken) {
+    using ZipArchive zip = new(output, ZipArchiveMode.Create, leaveOpen: true);
+    await WriteEntry(zip, PackageFormat.FileName, Encoding.UTF8.GetBytes(plan.PackageFile));
+    foreach (ExportedDirectory directory in plan.Mods.Concat(plan.Packs).Concat(plan.Worlds)) {
+      ZipArchiveEntry entry = CreateEntry(zip, directory.ArchivePath, CompressionLevel.NoCompression);
+      await using Stream entryStream = entry.Open();
+      using ZipArchive inner = new(entryStream, ZipArchiveMode.Create, leaveOpen: true);
+      foreach (string path in directory.Files) {
+        cancellationToken.ThrowIfCancellationRequested();
+        await WriteEntry(
+            inner, path, fs, FileOf(fs, root, plan, directory, path), cancellationToken);
+      }
+    }
+
+    // An addon holds each of its packs in a directory of its own.
+    foreach (ExportedAddon addon in plan.Addons) {
+      ZipArchiveEntry entry = CreateEntry(zip, addon.ArchivePath, CompressionLevel.NoCompression);
+      await using Stream entryStream = entry.Open();
+      using ZipArchive inner = new(entryStream, ZipArchiveMode.Create, leaveOpen: true);
+      foreach (ExportedDirectory pack in addon.Packs) {
+        foreach (string path in pack.Files) {
+          cancellationToken.ThrowIfCancellationRequested();
+          await WriteEntry(
+              inner, pack.ArchivePath + path, fs, Full(fs, root, $"{pack.Path}/{path}"),
+              cancellationToken);
+        }
+      }
+    }
+
+    foreach (ExportedFile exportedFile in plan.Files.Concat(plan.Configs)) {
+      cancellationToken.ThrowIfCancellationRequested();
+      await WriteEntry(
+          zip, exportedFile.ArchivePath, fs, Full(fs, root, exportedFile.Path), cancellationToken);
     }
   }
 
@@ -333,7 +616,7 @@ public static class ModpackExport {
   }
 
   /// A glob that matches the path alone: each '*', '?' and '[' as a bracket expression.
-  public static string Literal(string path) {
+  internal static string Literal(string path) {
     StringBuilder glob = new();
     foreach (char c in path) {
       glob.Append(c is '*' or '?' or '[' ? $"[{c}]" : c.ToString());
@@ -344,13 +627,18 @@ public static class ModpackExport {
 
   /// A template that renders as the text (prot/lip.toml.5.scd, "Templates"): text with "{{" or
   /// "{%{" has each '{' written as code that renders it.
-  public static string Template(string text) =>
+  internal static string Template(string text) =>
       text.Contains("{{", StringComparison.Ordinal) || text.Contains("{%{", StringComparison.Ordinal)
           ? text.Replace("{", "{{\"{\"}}", StringComparison.Ordinal)
           : text;
 
   private static bool IsRemote(LockedPackage package) =>
       Ref.TryParse(package.Source, out Ref? source, out _) && source.Kind == RefKind.Spec;
+
+  /// Whether a package id names the game: github.com/LiteLDev/minecraft, or its legacy alias
+  /// github.com/LiteLDev/bds; compared ASCII case-insensitively.
+  private static bool IsGame(string id) =>
+      BedrockServer.IsRepository(id) || PackageNames.AreEqual(id, GameDependency.ClientGame);
 
   private static List<PinnedPackage> Pinned(
       List<LockedPackage> remote, List<LockedPackage> bundled, LipEnvironment environment) {
@@ -371,15 +659,14 @@ public static class ModpackExport {
       }
     }
 
+    // The game is pinned by Plan as github.com/LiteLDev/minecraft[#linux], whatever the
+    // package that installed it (prot/lip-package.7.scd, "Dependency kinds"):
+    // github.com/LiteLDev/bds is only read.
     return [
       .. remote
-          .Where(p => p.Explicit || BedrockServer.IsRepository(p.Id)
-              || GameSetup.IsLoaderRepository(p.Id) || needed.Contains(p.Identity))
-          .Select(p => new PinnedPackage(
-              p.Identity,
-              SemVersion.TryParse(p.Version, SemVersionStyles.Strict, out SemVersion? version)
-                  ? version.WithoutMetadata().ToString()
-                  : p.Version)),
+          .Where(p => !IsGame(p.Id) && (p.Explicit
+              || GameSetup.IsLoaderRepository(p.Id) || needed.Contains(p.Identity)))
+          .Select(p => new PinnedPackage(p.Identity, WithoutMetadata(p.Version))),
     ];
   }
 
@@ -415,12 +702,17 @@ public static class ModpackExport {
     return packs;
   }
 
-  private static List<ExportedDirectory> Worlds(IFileSystem fs, string root) {
+  /// The worlds of the worlds directory directory (a full path), each as worlds/&lt;name&gt;.
+  private static List<ExportedDirectory> Worlds(IFileSystem fs, string directory) {
     List<ExportedDirectory> worlds = [];
     HashSet<string> names = new(StringComparer.Ordinal);
-    foreach (string name in Subdirectories(fs, root, BedrockContent.WorldsDirectory)) {
-      string directory = $"{BedrockContent.WorldsDirectory}/{name}";
-      if (!fs.File.Exists(Full(fs, root, $"{directory}/{_levelDat}"))) {
+    List<string> folders = fs.Directory.Exists(directory)
+        ? [.. fs.Directory.EnumerateDirectories(directory).Select(fs.Path.GetFileName)
+            .OfType<string>().Order(StringComparer.Ordinal)]
+        : [];
+    foreach (string name in folders) {
+      string full = fs.Path.Join(directory, name);
+      if (!fs.File.Exists(fs.Path.Join(full, _levelDat))) {
         continue;
       }
 
@@ -432,7 +724,8 @@ public static class ModpackExport {
       }
 
       worlds.Add(new ExportedDirectory(
-          directory, $"{_worldsDirectory}{fileName}.mcworld", FilesBelow(fs, root, directory)));
+          $"{BedrockContent.WorldsDirectory}/{name}", $"{_worldsDirectory}{fileName}.mcworld",
+          FilesBelowFull(fs, full)));
     }
 
     worlds.Sort((a, b) => string.CompareOrdinal(a.ArchivePath, b.ArchivePath));
@@ -453,8 +746,12 @@ public static class ModpackExport {
   }
 
   /// The files below the workspace directory, '/'-separated relative to it, in ordinal order.
-  private static List<string> FilesBelow(IFileSystem fs, string root, string directory) {
-    string full = Full(fs, root, directory);
+  private static List<string> FilesBelow(IFileSystem fs, string root, string directory) =>
+      FilesBelowFull(fs, Full(fs, root, directory));
+
+  /// The files below a directory by its full path, '/'-separated relative to it, in ordinal
+  /// order.
+  private static List<string> FilesBelowFull(IFileSystem fs, string full) {
     if (!fs.Directory.Exists(full)) {
       return [];
     }
@@ -470,10 +767,33 @@ public static class ModpackExport {
   private static string Full(IFileSystem fs, string root, string relative) =>
       fs.Path.Combine([root, .. relative.Split('/')]);
 
+  /// The full path of the file path ('/'-separated) of a directory of the plan: below the
+  /// workspace, or, for a world of a client instance, below ModpackPlan.WorldsDirectory.
+  private static string FileOf(
+      IFileSystem fs, string root, ModpackPlan plan, ExportedDirectory directory, string path) =>
+      plan.WorldsDirectory is string worlds && plan.Worlds.Contains(directory)
+          ? fs.Path.Combine([
+            worlds, directory.Path[(directory.Path.IndexOf('/') + 1)..], .. path.Split('/'),
+          ])
+          : Full(fs, root, $"{directory.Path}/{path}");
+
+  /// The range of the game dependency of a build: its patch, or its release when it has none
+  /// (prot/lip-package.7.scd, "Game versions"); a version that is not a build without its build
+  /// metadata.
+  private static string GameRange(string build) =>
+      GameVersions.ParseGame(build) is { } names ? names.Patch ?? names.Release : WithoutMetadata(build);
+
+  /// A version without its build metadata, when it is a SemVer version.
+  private static string WithoutMetadata(string version) =>
+      SemVersion.TryParse(version, SemVersionStyles.Strict, out SemVersion? semVersion)
+          ? semVersion.WithoutMetadata().ToString()
+          : version;
+
   private static string PackageFile(
       string id,
       string version,
       string name,
+      string side,
       string platform,
       IReadOnlyList<PinnedPackage> pinned,
       IReadOnlyList<ExportedDirectory> mods,
@@ -521,7 +841,7 @@ public static class ModpackExport {
     }
 
     JsonObject entry = new() {
-      ["side"] = "server",
+      ["side"] = side,
       ["platform"] = Template(platform),
       ["deps"] = deps,
     };
@@ -556,9 +876,11 @@ public static class ModpackExport {
     await stream.WriteAsync(content);
   }
 
-  private static async Task WriteEntry(ZipArchive zip, string path, IFileSystem fs, string file) {
+  private static async Task WriteEntry(
+      ZipArchive zip, string path, IFileSystem fs, string file,
+      CancellationToken cancellationToken) {
     await using Stream source = fs.File.OpenRead(file);
     await using Stream stream = CreateEntry(zip, path, CompressionLevel.Optimal).Open();
-    await source.CopyToAsync(stream);
+    await source.CopyToAsync(stream, cancellationToken);
   }
 }

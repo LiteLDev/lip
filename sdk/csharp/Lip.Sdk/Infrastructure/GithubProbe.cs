@@ -1,6 +1,6 @@
 using Flurl;
 using Flurl.Http;
-using Lip.Sdk.Git;
+using Lip.Sdk.Config;
 
 namespace Lip.Sdk.Infrastructure;
 
@@ -44,7 +44,7 @@ public sealed class GithubProbe(
     long started = Environment.TickCount64;
     string through = string.IsNullOrEmpty(proxy)
         ? ""
-        : " through " + Services.ConfigService.DescribeProxy(proxy);
+        : " through " + Config.GithubProxy.Describe(proxy);
     try {
       int status = await _send(url, timeout.Token);
       RunTrace.Write("github", $"GitHub check{through}: status {status} after"

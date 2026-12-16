@@ -82,7 +82,7 @@ public class FileDownloader(
   /// The result of attempt for the first address of url for which it succeeds: through the
   /// GitHub proxy, when it applies and direct is false, then url itself.
   private async Task<T> FromFirstAddress<T>(Url url, bool direct, Func<Url, Task<T>> attempt) {
-    Url? proxied = direct ? null : GithubProxy.Rewrite(_githubProxy, url);
+    Url? proxied = direct ? null : Config.GithubProxy.Rewrite(_githubProxy, url);
     if (proxied is null) {
       return await attempt(url);
     }
@@ -352,6 +352,6 @@ public class FileDownloader(
   }
 
   private static bool IsGitHub(Url url) =>
-      GithubProxy.IsGithub(url)
+      Config.GithubProxy.IsGithub(url)
       || url.Path.Contains("github.com/", StringComparison.OrdinalIgnoreCase);
 }

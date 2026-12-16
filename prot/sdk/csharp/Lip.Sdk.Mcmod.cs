@@ -213,31 +213,6 @@ public class DependencyResolutionException : Exception {
 }
 
 /// <summary>
-/// An addon, an installed content package of the type mcaddon (prot/lip-pkg.1.scd, "What is
-/// shared"), written into the archive as a ZIP archive of its own: its package id, the path of
-/// that ZIP archive, and its packs, each with the directory it has in that ZIP archive as its
-/// ArchivePath.
-/// </summary>
-public sealed record ExportedAddon(
-    string Id,
-    string ArchivePath,
-    IReadOnlyList<ExportedDirectory> Packs);
-
-/// <summary>
-/// A directory of the workspace written into the archive as a ZIP archive of its own: a pack or
-/// a world. Path is workspace-relative without a trailing '/'; Files are relative to it.
-/// </summary>
-public sealed record ExportedDirectory(
-    string Path,
-    string ArchivePath,
-    IReadOnlyList<string> Files);
-
-/// <summary>
-/// A file of the workspace, workspace-relative, and its path in the archive.
-/// </summary>
-public sealed record ExportedFile(string Path, string ArchivePath);
-
-/// <summary>
 /// One file of another installed package that a package overrode (prot/state.json.5.scd).
 /// </summary>
 public record FileOverride {
@@ -613,54 +588,6 @@ public record LockedPackage {
 }
 
 /// <summary>
-/// What lip pkg export asks for (prot/lip-pkg.1.scd, "lip pkg export"): the package id, the
-/// version and info.name of the modpack, null for their defaults, and whether to leave out the
-/// worlds.
-/// </summary>
-public sealed record ModpackOptions(
-    string? Id = null,
-    string? Version = null,
-    string? Name = null,
-    bool NoWorlds = false);
-
-/// <summary>
-/// The modpack archive of a workspace (prot/lip-pkg.1.scd, "lip pkg export"): what it shares,
-/// and its package file.
-/// </summary>
-public sealed record ModpackPlan(
-    string Id,
-    string Version,
-    IReadOnlyList<PinnedPackage> Pinned,
-    IReadOnlyList<ExportedDirectory> Packs,
-    IReadOnlyList<ExportedDirectory> Worlds,
-    IReadOnlyList<string> BundledModDirectories,
-    IReadOnlyList<ExportedFile> Files,
-    IReadOnlyList<ExportedFile> Configs,
-    string PackageFile) {
-  /// <summary>
-  /// The mods, each a bundled mod directory written as an "mcmod" asset; their configuration
-  /// files are among Configs.
-  /// </summary>
-  public IReadOnlyList<ExportedDirectory> Mods { get; init; }
-
-  /// <summary>
-  /// The addons that have packs.
-  /// </summary>
-  public IReadOnlyList<ExportedAddon> Addons { get; init; }
-
-  /// <summary>
-  /// The default name of the archive: the last segment of the package id and the version.
-  /// </summary>
-  public string DefaultFileName => throw null!;
-
-  /// <summary>
-  /// How many files of a bundled mod directory the archive holds, its configuration files left
-  /// out.
-  /// </summary>
-  public int FilesIn(string directory) => throw null!;
-}
-
-/// <summary>
 /// What a workspace operation changed, or, as a dry run, would change. Changes: whether it is
 /// anything at all: a package installed or uninstalled, with the directories and the files
 /// that takes, or the state file alone. OnlyStateFile: whether it is the state file alone, such
@@ -706,11 +633,6 @@ public record LipEnvironment(McmodSide Side, string Platform) {
 /// </summary>
 public sealed record RunWorkspace(string Root, LockFile? Lock, LipEnvironment Environment) {
 }
-
-/// <summary>
-/// A pinned package: its identity and the version that the modpack depends on.
-/// </summary>
-public sealed record PinnedPackage(string Identity, string Version);
 
 /// <summary>
 /// A source (prot/lip-package.7.scd, "Sources"): target [ "#" variant ], where a remote repository

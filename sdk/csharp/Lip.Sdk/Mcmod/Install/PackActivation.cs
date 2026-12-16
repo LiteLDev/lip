@@ -2,8 +2,9 @@ using System.IO.Abstractions;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Lip.Sdk.Config;
 using Lip.Sdk.Infrastructure;
+using Lip.Sdk.ModConfig;
+using Lip.Sdk.ServerFiles;
 
 namespace Lip.Sdk.Mcmod.Install;
 

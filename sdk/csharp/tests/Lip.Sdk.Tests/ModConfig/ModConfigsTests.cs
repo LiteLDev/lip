@@ -1,11 +1,12 @@
 using System.IO.Abstractions.TestingHelpers;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Lip.Sdk.Config;
 using Lip.Sdk.Json;
 using Lip.Sdk.Mcmod;
+using Lip.Sdk.ModConfig;
+using Lip.Sdk.ServerFiles;
 
-namespace Lip.Sdk.Tests.Config;
+namespace Lip.Sdk.Tests.ModConfig;
 
 /// The configuration files of mods, and the JSON files of the configuration
 /// (prot/lip-tui.1.scd, "Configuration").
@@ -68,7 +69,7 @@ public class ModConfigsTests {
       ],
     };
 
-    IReadOnlyList<ModConfig> mods = ModConfigs.Find(fs, _root, lockFile);
+    IReadOnlyList<ModConfigFiles> mods = ModConfigs.Find(fs, _root, lockFile);
 
     Assert.Equal(["Alpha", "Money", "Fresh"], mods.Select(m => m.ModName));
     Assert.Equal(

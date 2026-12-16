@@ -4,6 +4,7 @@ using Lip.Cli.Infrastructure;
 using Lip.Cli.Tui;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Pages.Settings;
+using Lip.Sdk.Config;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.PublicApi;
 using Lip.Sdk.Services;
@@ -91,7 +92,7 @@ public sealed class SettingsPageTests {
 
     await tui.WaitFor("─ 设置 ─");
     await tui.WaitFor(screen => screen.Contains("语言") && screen.Contains("简体中文"));
-    await Configured(tui, ConfigService.LanguageKey, "zh-Hans");
+    await Configured(tui, ConfigStore.LanguageKey, "zh-Hans");
 
     // The dialog opens on the language in use; the first option follows the system again.
     tui.Press(ConsoleKey.Enter);
@@ -99,7 +100,7 @@ public sealed class SettingsPageTests {
     tui.Press(ConsoleKey.DownArrow);
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor("─ 設定 ─");
-    await Configured(tui, ConfigService.LanguageKey, "zh-Hant");
+    await Configured(tui, ConfigStore.LanguageKey, "zh-Hant");
 
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor("跟隨系統");
@@ -107,7 +108,7 @@ public sealed class SettingsPageTests {
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor("─ Settings ─");
     await tui.WaitFor("Follow system");
-    await Configured(tui, ConfigService.LanguageKey, null);
+    await Configured(tui, ConfigStore.LanguageKey, null);
   }
 
   [Fact]
@@ -122,7 +123,7 @@ public sealed class SettingsPageTests {
     await tui.WaitUntilGone("繁體中文");
 
     Assert.Contains("─ Settings ─", tui.Screen);
-    Assert.Null(await tui.Config.Get(ConfigService.LanguageKey));
+    Assert.Null(await tui.Config.GetAsync(Scope.User, ConfigStore.LanguageKey, TestContext.Current.CancellationToken));
   }
 
   [Fact]
@@ -147,7 +148,7 @@ public sealed class SettingsPageTests {
     tui.Type(Proxy);
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor(CommonText.Saved);
-    await Configured(tui, ConfigService.GithubProxyKey, Proxy);
+    await Configured(tui, ConfigStore.GithubProxyKey, Proxy);
     Assert.Matches($@"{SettingsText.GithubProxy}\s+{Proxy}", tui.Screen);
     Assert.True(await tui.Invoke(() => tui.Context.Idle));
   }
@@ -182,7 +183,7 @@ public sealed class SettingsPageTests {
     tui.Press(ConsoleKey.Escape);
     await tui.WaitUntilGone(SettingsText.ProxyFailed);
     await tui.Settle();
-    Assert.Null(await tui.Config.Get(ConfigService.GithubProxyKey));
+    Assert.Null(await tui.Config.GetAsync(Scope.User, ConfigStore.GithubProxyKey, TestContext.Current.CancellationToken));
     Assert.Contains(SettingsText.Automatic, tui.Screen);
 
     // Save anyway.
@@ -196,7 +197,7 @@ public sealed class SettingsPageTests {
     tui.Press(ConsoleKey.RightArrow);
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor(CommonText.Saved);
-    await Configured(tui, ConfigService.GithubProxyKey, "https://bad.test/");
+    await Configured(tui, ConfigStore.GithubProxyKey, "https://bad.test/");
   }
 
   [Fact]
@@ -211,7 +212,7 @@ public sealed class SettingsPageTests {
     tui.Press(ConsoleKey.DownArrow);
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor(CommonText.Saved);
-    await Configured(tui, ConfigService.GithubProxyKey, "");
+    await Configured(tui, ConfigStore.GithubProxyKey, "");
     await tui.WaitFor(screen => !screen.Contains(SettingsText.Automatic));
     Assert.Matches($@"{SettingsText.GithubProxy}\s+{SettingsText.Direct}", tui.Screen);
 
@@ -221,7 +222,7 @@ public sealed class SettingsPageTests {
     tui.Press(ConsoleKey.DownArrow);
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor(SettingsText.Automatic);
-    await Configured(tui, ConfigService.GithubProxyKey, null);
+    await Configured(tui, ConfigStore.GithubProxyKey, null);
   }
 
   [Fact]
@@ -238,7 +239,7 @@ public sealed class SettingsPageTests {
     tui.Type(Proxy);
     tui.Press(ConsoleKey.Enter);
 
-    await Configured(tui, ConfigService.GithubProxyKey, Proxy);
+    await Configured(tui, ConfigStore.GithubProxyKey, Proxy);
   }
 
   [Fact]
@@ -259,7 +260,7 @@ public sealed class SettingsPageTests {
     Assert.Contains(SettingsText.ProxyUrl, tui.Screen);
     tui.Press(ConsoleKey.Escape);
     await tui.WaitUntilGone(SettingsText.ProxyUrl);
-    Assert.Null(await tui.Config.Get(ConfigService.GithubProxyKey));
+    Assert.Null(await tui.Config.GetAsync(Scope.User, ConfigStore.GithubProxyKey, TestContext.Current.CancellationToken));
     Assert.Contains(SettingsText.Automatic, tui.Screen);
   }
 
@@ -284,7 +285,7 @@ public sealed class SettingsPageTests {
 
     await tui.WaitFor(SettingsText.ProxyUrl);
     Assert.Contains(Proxy, tui.Screen);
-    Assert.Null(await tui.Config.Get(ConfigService.GithubProxyKey));
+    Assert.Null(await tui.Config.GetAsync(Scope.User, ConfigStore.GithubProxyKey, TestContext.Current.CancellationToken));
   }
 
   [Fact]
@@ -302,7 +303,7 @@ public sealed class SettingsPageTests {
     tui.Press(ConsoleKey.Enter);
 
     await tui.WaitFor("已儲存。");
-    await Configured(tui, ConfigService.GithubProxyKey, Proxy);
+    await Configured(tui, ConfigStore.GithubProxyKey, Proxy);
     Assert.Equal(PageId.Settings, await tui.Invoke(() => tui.Context.CurrentPage));
     Assert.Matches($@"GitHub 代理伺服器\s+{Proxy}", tui.Screen);
     // The row of the proxy is the selected one.
@@ -318,16 +319,16 @@ public sealed class SettingsPageTests {
 
     tui.Press(ConsoleKey.Spacebar);
     await tui.WaitFor($"[x] {SettingsText.On}");
-    await Configured(tui, ConfigService.RestartKey, ConfigService.RestartOnFailure, true);
+    await Configured(tui, ConfigStore.RestartKey, ConfigStore.RestartOnFailure, true);
 
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor($"[ ] {SettingsText.Off}");
-    await Configured(tui, ConfigService.RestartKey, ConfigService.RestartNever, true);
+    await Configured(tui, ConfigStore.RestartKey, ConfigStore.RestartNever, true);
 
     // Switched faster than it is written, the last state is the one configured.
     tui.Press(ConsoleKey.Spacebar, 5);
     await tui.WaitFor($"[x] {SettingsText.On}");
-    await Configured(tui, ConfigService.RestartKey, ConfigService.RestartOnFailure, true);
+    await Configured(tui, ConfigStore.RestartKey, ConfigStore.RestartOnFailure, true);
     await tui.Settle();
     Assert.Contains($"[x] {SettingsText.On}", tui.Screen);
   }
@@ -646,8 +647,7 @@ public sealed class SettingsPageTests {
     using TuiHarness tui = TuiHarness.Start();
     string other = Path.Join(tui.Root, "other");
     tui.Fs.AddDirectory(other);
-    await new ConfigService(tui.Fs, Mock.Of<IUserInteraction>(), () => other).Set(
-        ConfigService.RestartKey, ConfigService.RestartOnFailure, workspace: true);
+    await new ConfigStore(tui.Fs, Mock.Of<IUserInteraction>(), () => other).SetAsync(Scope.Workspace, ConfigStore.RestartKey, ConfigStore.RestartOnFailure, TestContext.Current.CancellationToken);
     await tui.GoTo(PageId.Settings);
     await tui.WaitFor($"[ ] {SettingsText.Off}");
 
@@ -671,7 +671,7 @@ public sealed class SettingsPageTests {
     tui.Press(ConsoleKey.Spacebar);
 
     await tui.WaitFor($"[x] {SettingsText.On}");
-    await Configured(tui, ConfigService.RestartKey, ConfigService.RestartOnFailure, true);
+    await Configured(tui, ConfigStore.RestartKey, ConfigStore.RestartOnFailure, true);
     Assert.True(await tui.Invoke(() => tui.Context.Idle));
   }
 
@@ -783,10 +783,10 @@ public sealed class SettingsPageTests {
   /// Waits until the configuration key has the value, null for none.
   private static async Task Configured(
       TuiHarness tui, string key, string? value, bool workspace = false) {
-    for (int i = 0; i < 400 && await tui.Config.Get(key, workspace) != value; i++) {
+    for (int i = 0; i < 400 && await tui.Config.GetAsync(workspace ? Scope.Workspace : Scope.User, key) != value; i++) {
       await Task.Delay(25, TestContext.Current.CancellationToken);
     }
 
-    Assert.Equal(value, await tui.Config.Get(key, workspace));
+    Assert.Equal(value, await tui.Config.GetAsync(workspace ? Scope.Workspace : Scope.User, key));
   }
 }

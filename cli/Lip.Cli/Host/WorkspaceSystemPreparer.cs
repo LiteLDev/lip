@@ -1,4 +1,5 @@
 using System.IO.Abstractions;
+using Lip.Sdk.Config;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Services;
 
@@ -14,8 +15,9 @@ public sealed class WorkspaceSystemPreparer(
       string workspaceRoot,
       bool acceptRosettaLicense,
       CancellationToken cancellationToken) {
-    string? proxy = await new ConfigService(fileSystem, userInteraction, () => workspaceRoot)
-        .GetEffectiveGithubProxy(dryRun: true);
+    string proxy = await new ConfigStore(fileSystem, userInteraction, () => workspaceRoot) {
+      DryRun = true,
+    }.EffectiveGithubProxyAsync(cancellationToken);
     FileDownloader downloader = new(
         userInteraction, string.IsNullOrEmpty(proxy) ? null : Flurl.Url.Parse(proxy));
     await SystemDependencies.Create(fileSystem, downloader, userInteraction)
