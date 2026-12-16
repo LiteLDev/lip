@@ -14,9 +14,11 @@ public enum DependencyKind {
   /// it.
   Virtual,
 
-  /// A key that starts with '@': "@modpack" and "@library" are markers, any other is ignored.
-  /// Never resolved.
+  /// "@modpack" or "@library", compared case-sensitively: a marker, never resolved.
   Fake,
+
+  /// Any other key that starts with '@', whatever its value: never resolved, and ignored.
+  Ignored,
 }
 
 /// A key of "deps" as DependencyKinds.Classify reads it. Id is the package id it names after
@@ -36,9 +38,9 @@ public sealed record DependencyKey(
   /// Whether the key is github.com/LiteLDev/bds, the legacy alias of the game.
   public bool IsLegacyAlias { get; init; }
 
-  /// Whether the key is a fake dependency that is ignored: one that starts with '@' and is
-  /// neither "@modpack" nor "@library".
-  public bool IsIgnored => Kind == DependencyKind.Fake && !DependencyKinds.IsDefinedFake(Key);
+  /// Whether the key is ignored: one that starts with '@' and is neither "@modpack" nor
+  /// "@library".
+  public bool IsIgnored => Kind == DependencyKind.Ignored;
 
   /// Whether the key is short: it does not start with '@' and has no '/' before its '#'.
   public bool IsShortKey { get; init; }
@@ -52,11 +54,11 @@ public sealed record DependencyKey(
   public string? Canonical => IsGame ? DependencyKinds.GameKey(BuildHint) : null;
 }
 
-/// The four kinds of dependencies (prot/lip-package.7.scd, "Dependency kinds"). A key of "deps"
-/// is classified in this order: fake (any key that starts with '@'), short (no '/'; expanded
-/// and classified again), virtual (github.com/LiteLDev/minecraft[#&lt;build&gt;], or
-/// github.com/LiteLDev/bds[#&lt;build&gt;] read as it), normal. The repositories LiteLDev/minecraft
-/// and LiteLDev/bds are never read.
+/// The kinds of dependencies (prot/lip-package.7.scd, "Dependency kinds"). A key of "deps" is
+/// classified in this order: fake ("@modpack", "@library") or ignored (any other key that
+/// starts with '@'), short (no '/'; expanded and classified again), virtual
+/// (github.com/LiteLDev/minecraft[#&lt;build&gt;], or github.com/LiteLDev/bds[#&lt;build&gt;] read
+/// as it), normal. The repositories LiteLDev/minecraft and LiteLDev/bds are never read.
 public static class DependencyKinds {
   /// What a short key is expanded with.
   public const string ShortPrefix = "github.com/LiteLDev/";
@@ -109,7 +111,8 @@ public static class DependencyKinds {
   public static DependencyKey Classify(string key) {
     ArgumentNullException.ThrowIfNull(key);
     if (IsFake(key)) {
-      return new DependencyKey(key, DependencyKind.Fake, key, "");
+      return new DependencyKey(
+          key, IsDefinedFake(key) ? DependencyKind.Fake : DependencyKind.Ignored, key, "");
     }
 
     bool isShort = IsShort(key);

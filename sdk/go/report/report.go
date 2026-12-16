@@ -1,25 +1,6 @@
-// Package report defines how the SDK reports log messages and progress,
-// with one callback per kind (info, success, warning, error, progress).
+// Package report defines the progress the SDK reports to host.Reporter: the
+// stages, the units and the measured updates of its progress bars.
 package report
-
-// Reporter receives user-facing messages and progress from the SDK.
-// Implementations must be safe for concurrent use.
-type Reporter interface {
-	Info(message string)
-	Success(message string)
-	Warning(message string)
-	Error(message string)
-	// Progress reports progress of one operation. id identifies the operation
-	// (e.g. a GUID per download), message describes it (e.g.
-	// "Downloading <url>") and percentage is in [0, 100].
-	Progress(id string, message string, percentage float64)
-}
-
-// ProgressReporter is implemented by reporters that accept structured
-// progress. Report falls back to Reporter.Progress for those that don't.
-type ProgressReporter interface {
-	ReportProgress(p Progress)
-}
 
 // Stage names the phase of an operation a progress bar measures.
 type Stage string
@@ -112,33 +93,11 @@ func (p Progress) Percentage() float64 {
 	return float64(cur) * 100 / float64(p.Total)
 }
 
-// Report sends p to r. A reporter without ReportProgress gets
-// Progress(p.ID, p.Message, p.Percentage()) for bars with a known total and
-// for Done bars; updates of indeterminate bars are dropped for it.
-func Report(r Reporter, p Progress) {
-	r = OrNop(r)
-	if pr, ok := r.(ProgressReporter); ok {
-		pr.ReportProgress(p)
-		return
-	}
-	if p.Total > 0 || p.Done {
-		r.Progress(p.ID, p.Message, p.Percentage())
-	}
-}
-
-// Nop is a Reporter that discards everything.
+// Nop is a host.Reporter that discards everything.
 type Nop struct{}
 
-func (Nop) Info(string)                      {}
-func (Nop) Success(string)                   {}
-func (Nop) Warning(string)                   {}
-func (Nop) Error(string)                     {}
-func (Nop) Progress(string, string, float64) {}
-
-// OrNop returns r, or Nop if r is nil.
-func OrNop(r Reporter) Reporter {
-	if r == nil {
-		return Nop{}
-	}
-	return r
-}
+func (Nop) Info(string)       {}
+func (Nop) Success(string)    {}
+func (Nop) Warning(string)    {}
+func (Nop) Error(string)      {}
+func (Nop) Progress(Progress) {}

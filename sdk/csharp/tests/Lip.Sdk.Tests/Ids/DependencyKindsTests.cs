@@ -8,7 +8,7 @@ public class DependencyKindsTests {
   [Theory]
   [InlineData("@modpack", DependencyKind.Fake, "@modpack", "", "")]
   [InlineData("@library", DependencyKind.Fake, "@library", "", "")]
-  [InlineData("@other", DependencyKind.Fake, "@other", "", "")]
+  [InlineData("@other", DependencyKind.Ignored, "@other", "", "")]
   [InlineData("LeviLamina", DependencyKind.Short, "github.com/LiteLDev/LeviLamina", "", "")]
   [InlineData("LeviLamina#lua", DependencyKind.Short, "github.com/LiteLDev/LeviLamina", "lua", "")]
   [InlineData("minecraft", DependencyKind.Virtual, "github.com/LiteLDev/minecraft", "", "")]
@@ -147,12 +147,13 @@ public class DependencyKindsTests {
       string key = c.GetProperty("key").GetString()!;
       string value = c.GetProperty("value").GetString()!;
       DependencyKey k = DependencyKinds.Classify(key);
-      string kind = k.IsIgnored ? "ignored" : k.Kind switch {
+      string kind = k.Kind switch {
         DependencyKind.Fake => "fake",
+        DependencyKind.Ignored => "ignored",
         DependencyKind.Virtual => "virtual",
         _ => "normal",
       };
-      bool fake = k.Kind == DependencyKind.Fake;
+      bool fake = k.Kind is DependencyKind.Fake or DependencyKind.Ignored;
       string got = string.Join(" | ", kind, k.IsShortKey, k.Expanded, fake ? null : k.Id,
           k.Kind is DependencyKind.Normal or DependencyKind.Short ? k.Variant : null,
           k.IsGame ? k.BuildHint : null, k.Canonical, DependencyKinds.Problem(key, value) is null);

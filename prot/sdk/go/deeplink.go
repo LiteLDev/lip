@@ -57,6 +57,11 @@ type Request struct {
 // IsServer reports whether the link is for the server, which lip installs.
 func (r Request) IsServer() bool { panic("stub") }
 
+// PackageArgument is the package argument of the link (prot/lip-uri.7.scd,
+// "Reading a link"): the module path, then "#" and the variant unless it is
+// the default variant, then "@" and the version when the link names one.
+func (r Request) PackageArgument() string { panic("stub") }
+
 // String is the canonical form of the link (prot/lip-uri.7.scd, "Writing a link"),
 // which Parse reads back as r: levimc://install/<module path>, then the
 // parameters variant, version and side that it names, in this order, their

@@ -228,7 +228,7 @@ func TestSaveExistingLockReplacesItAsAWhole(t *testing.T) {
 func TestStageCommitAndDiscard(t *testing.T) {
 	root := t.TempDir()
 	other := lockOf()
-	other.Platform = "linux-x64"
+	other.Platform = "linux-arm64"
 	if err := SaveWorkspace(root, other); err != nil {
 		t.Fatal(err)
 	}
@@ -236,7 +236,7 @@ func TestStageCommitAndDiscard(t *testing.T) {
 	if err := StageWorkspace(root, lockOf()); err != nil {
 		t.Fatal(err)
 	}
-	if !exists(staged) || mustLoad(t, root).Platform != "linux-x64" {
+	if !exists(staged) || mustLoad(t, root).Platform != "linux-arm64" {
 		t.Fatal("staging changed the state file")
 	}
 	if err := CommitStaged(root); err != nil {
@@ -258,7 +258,7 @@ func TestStageCommitAndDiscard(t *testing.T) {
 	if err := CommitStaged(root); err != nil {
 		t.Fatal(err)
 	}
-	if exists(staged) || mustLoad(t, root).Platform != "linux-x64" {
+	if exists(staged) || mustLoad(t, root).Platform != "linux-arm64" {
 		t.Fatal("DiscardStaged did not discard")
 	}
 	if err := DiscardStaged(root); err != nil {

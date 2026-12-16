@@ -1,6 +1,9 @@
 package engine
 
-import "github.com/LiteLDev/lip/sdk/go/report"
+import (
+	"github.com/LiteLDev/lip/sdk/go/host"
+	"github.com/LiteLDev/lip/sdk/go/report"
+)
 
 // Measured progress of the engine. Every value comes from counted work
 // (packages, package files, objects); the installer reports its own place,
@@ -10,7 +13,7 @@ import "github.com/LiteLDev/lip/sdk/go/report"
 // Methods are no-ops on a nil bar and after done, so a deferred done backs up
 // an explicit one.
 type engineBar struct {
-	rep    report.Reporter
+	rep    host.Reporter
 	p      report.Progress
 	closed bool
 }
@@ -22,7 +25,7 @@ func (e *Engine) newBar(stage report.Stage, unit report.Unit, message string, to
 		rep: e.rep,
 		p:   report.Progress{ID: e.newID(), Stage: stage, Message: message, Total: total, Unit: unit},
 	}
-	report.Report(b.rep, b.p)
+	b.rep.Progress(b.p)
 	return b
 }
 
@@ -35,7 +38,7 @@ func (b *engineBar) update(cur int64, item string) {
 	if item != "" {
 		b.p.Item = item
 	}
-	report.Report(b.rep, b.p)
+	b.rep.Progress(b.p)
 }
 
 // step reports cur package steps done, now working on pkg.
@@ -55,7 +58,7 @@ func (b *engineBar) done() {
 	}
 	b.closed = true
 	b.p.Done = true
-	report.Report(b.rep, b.p)
+	b.rep.Progress(b.p)
 }
 
 // doneAt is done with cur as the amount done when it is more than the amount
@@ -70,23 +73,10 @@ func (b *engineBar) doneAt(cur int64) {
 	b.done()
 }
 
-// reportBar sends p with report.Report, keeping the established percentages
-// for a legacy reporter (one without ReportProgress) where the fallback would
-// differ: the fallback turns the Done update of an indeterminate bar into
-// 100, so the Done update of a failed or abandoned bar is not sent to it,
-// and it drops indeterminate updates, so with legacyOpen the bar's first
-// update (Current 0) is sent as 0.
-func reportBar(r report.Reporter, p report.Progress, failed, legacyOpen bool) {
-	if _, ok := r.(report.ProgressReporter); !ok {
-		if p.Done && failed {
-			return
-		}
-		if p.Total <= 0 && !p.Done {
-			if legacyOpen && p.Current == 0 {
-				r.Progress(p.ID, p.Message, 0)
-			}
-			return
-		}
+// orNop is r, or report.Nop when r is nil.
+func orNop(r host.Reporter) host.Reporter {
+	if r == nil {
+		return report.Nop{}
 	}
-	report.Report(r, p)
+	return r
 }

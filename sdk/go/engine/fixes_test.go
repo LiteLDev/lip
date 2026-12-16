@@ -38,7 +38,7 @@ func (h *harness) addPackage(id, version string, deps ...string) {
 }
 
 func (h *harness) noDepsInstall(args ...string) error {
-	return h.e.Install(context.Background(), args, false, false, true)
+	return h.e.Install(context.Background(), args, OperationOptions{NoDependencies: true})
 }
 
 func (h *harness) journalExists() bool { return h.exists(".lip/journal") }
@@ -191,7 +191,7 @@ func TestUninstallNoDependenciesOfAMemberOfACycleRecordsTheRestInInstallationOrd
 	h.must(h.install(a))
 	equal(t, h.installedOrder(), []string{a, b, c})
 
-	h.must(h.e.Uninstall(context.Background(), []string{b}, false, false, true))
+	h.must(h.e.Uninstall(context.Background(), []string{b}, OperationOptions{NoDependencies: true}))
 
 	// Without b, c satisfies the dependency of a and comes first
 	// (prot/lip-workspace.7.scd, "Operations"; prot/state.json.5.scd).
@@ -628,7 +628,7 @@ func TestInstallOnlyHookCommandsIgnoredCreatesNoMods(t *testing.T) {
 	h := newHarness(t)
 	h.addEmptyLib(`"hooks": { "pre_install": [ "check" ] }`)
 
-	h.must(h.e.Install(context.Background(), []string{libID}, false, true, false))
+	h.must(h.e.Install(context.Background(), []string{libID}, OperationOptions{IgnoreScripts: true}))
 
 	if h.dirExists("mods") || h.ran("check") != 0 || len(h.lock().Packages) != 1 {
 		t.Fatal("mods created or hook ran")
@@ -666,7 +666,7 @@ func TestInstallPackageWritingNothingDryRunReportsNoMods(t *testing.T) {
 	h := newHarness(t)
 	h.addEmptyLib("")
 
-	h.must(h.e.Install(context.Background(), []string{libID}, true, false, false))
+	h.must(h.e.Install(context.Background(), []string{libID}, OperationOptions{DryRun: true}))
 
 	if h.rec.hasInfo("Dry run: would create the directory mods/") || h.dirExists("mods") {
 		t.Fatal("reported mods")

@@ -8,9 +8,9 @@
 package org.levimc.lip.ids;
 
 /**
- * A key of "deps" classified (prot/lip-package.7.scd, "Dependency kinds"), in this order: fake (any key that starts
- * with '@': {@code @modpack} marks a modpack and {@code @library} a prerequisite library, each with the value
- * {@code "*"} only; any other is ignored, whatever its value); short (a key without '/' is expanded to
+ * A key of "deps" classified (prot/lip-package.7.scd, "Dependency kinds"), in this order: fake ({@code @modpack} marks a
+ * modpack and {@code @library} a prerequisite library, compared case-sensitively, each with the value {@code "*"}
+ * only); ignored (any other key that starts with '@', whatever its value); short (a key without '/' is expanded to
  * {@code github.com/LiteLDev/<key>}, its '#' variant kept, and classified again); virtual
  * ({@code github.com/LiteLDev/minecraft[#v]}, the canonical name, and its legacy alias
  * {@code github.com/LiteLDev/bds[#v]}, read as {@code minecraft[#v]}, v being "", "windows" or "linux", the build
@@ -62,7 +62,7 @@ public final class Dependency {
     /** The key with a short name expanded ({@link PackageId#expandShort}). */
     public String expanded() { throw new UnsupportedOperationException(); }
 
-    /** The package id it depends on: {@link PackageId#MINECRAFT} for a virtual key; null for the fake one. */
+    /** The package id it depends on: {@link PackageId#MINECRAFT} for a virtual key; null for a fake or an ignored one. */
     public String id() { throw new UnsupportedOperationException(); }
 
     /** The variant of a normal key ("" for the default); null for the other kinds. */
@@ -77,7 +77,7 @@ public final class Dependency {
      * Classifies a key of "deps" with its value. IllegalArgumentException, with the reason, for a key that is not
      * valid: {@code @modpack} or {@code @library} with a value other than "*", minecraft or bds with a variant other
      * than "", "windows" and "linux", a key with a '#' and nothing after it, and a normal key whose id is not a
-     * package id. Another key that starts with '@' is fake and marks nothing: it is ignored.
+     * package id. Another key that starts with '@' is of the kind IGNORED, whatever its value.
      */
     public static Dependency classify(String key, String value) { throw new UnsupportedOperationException(); }
 
@@ -85,7 +85,7 @@ public final class Dependency {
     public static String check(String key, String value) { throw new UnsupportedOperationException(); }
 
     /**
-     * Whether the key is a fake one that marks nothing and is ignored: one that starts with '@' other than
+     * Whether the key is of the kind {@link DependencyKind#IGNORED}: one that starts with '@' other than
      * {@link #MODPACK_KEY} and {@link #LIBRARY_KEY}, compared case-sensitively.
      */
     public boolean ignored() { throw new UnsupportedOperationException(); }

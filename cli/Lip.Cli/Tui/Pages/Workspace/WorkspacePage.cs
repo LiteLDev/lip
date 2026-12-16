@@ -10,7 +10,7 @@ using Lip.Sdk.Config;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod;
 using Lip.Sdk.PublicApi;
-using Lip.Sdk.Services;
+using Lip.Sdk.ServerFiles;
 
 namespace Lip.Cli.Tui.Pages.Workspace;
 
@@ -242,8 +242,8 @@ public sealed class WorkspacePage : Page {
     IReadOnlyList<InstalledPackage> packages = await client.ListPackages();
     bool? restart = null;
     try {
-      restart = await client.ConfigGet(ConfigService.RestartKey, workspace: true)
-          == ConfigService.RestartOnFailure;
+      restart = await client.ConfigGet(ConfigStore.RestartKey, workspace: true)
+          == ConfigStore.RestartOnFailure;
     }
     catch (Exception) {
       // The setting is said to be unknown.
@@ -429,7 +429,7 @@ public sealed class WorkspacePage : Page {
         LipClient client = Context.Client;
         bool started = Context.RunOperation(
             CommonText.ConnectDirectly,
-            _ => client.ConfigSet(ConfigService.GithubProxyKey, ""),
+            _ => client.ConfigSet(ConfigStore.GithubProxyKey, ""),
             _ => Context.Toast(WorkspaceText.GithubDirectSaved, ToastKind.Good));
         if (!started) {
           // Another operation runs: the answer was not carried out, so ask again after it.

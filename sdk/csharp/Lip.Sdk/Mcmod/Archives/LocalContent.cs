@@ -6,6 +6,7 @@ using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Json;
 using Lip.Sdk.Mcmod.Compat;
 using Lip.Sdk.Mcmod.Install;
+using Lip.Sdk.Modpack;
 using Lip.Sdk.Sources;
 using Semver;
 

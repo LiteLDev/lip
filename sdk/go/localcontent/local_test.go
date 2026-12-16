@@ -169,3 +169,46 @@ func TestLocalFileNames(t *testing.T) {
 		}
 	}
 }
+
+func TestReadPathByNameAndByContent(t *testing.T) {
+	dir := t.TempDir()
+	manifest := func(uuid, module string) string {
+		return `{"format_version":2,"header":{"name":"P","uuid":"` + uuid + `","version":[1,0,0]},` +
+			`"modules":[{"type":"` + module + `","uuid":"11111111-2222-3333-4444-555555555555","version":[1,0,0]}]}`
+	}
+	writeFile := func(rel, content string) {
+		p := filepath.Join(dir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeFile("addon/BP/manifest.json", manifest("aaaaaaaa-0000-0000-0000-000000000001", "data"))
+	writeFile("addon/RP/manifest.json", manifest("aaaaaaaa-0000-0000-0000-000000000002", "resources"))
+	writeFile("pack/manifest.json", manifest("aaaaaaaa-0000-0000-0000-000000000003", "resources"))
+	writeFile("mod/manifest.json", `{"name":"M","entry":"a.dll","version":"1.0.0","type":"native"}`)
+	writeFile("world/level.dat", "l")
+	writeFile("pkg/lip.toml", "format = 4\n")
+	for name, want := range map[string]pkgmodel.AssetType{"addon": pkgmodel.AssetMcaddon,
+		"pack": pkgmodel.AssetMcpack, "mod": pkgmodel.AssetMcmod, "world": pkgmodel.AssetMcworld} {
+		p, err := ReadPath(filepath.Join(dir, name), pkgmodel.SideServer, "win-x64")
+		if err != nil || p.Type != want {
+			t.Errorf("%s: %+v, %v; want %s", name, p, err, want)
+		}
+	}
+	if _, err := ReadPath(filepath.Join(dir, "pkg"), pkgmodel.SideServer, "win-x64"); !errors.Is(err, ErrNotAPackage) {
+		t.Errorf("a package: %v", err)
+	}
+	// A .mcpack is a pack by its name, also with a tooth.json at its root.
+	mcpack := filepath.Join(dir, "x.mcpack")
+	writeZipFile(t, mcpack, map[string]string{"tooth.json": "{}",
+		"manifest.json": manifest("aaaaaaaa-0000-0000-0000-000000000004", "resources")})
+	if p, err := ReadPath(mcpack, pkgmodel.SideServer, "win-x64"); err != nil || p.Type != pkgmodel.AssetMcpack {
+		t.Errorf("x.mcpack: %+v, %v", p, err)
+	}
+	if _, err := ReadPath(filepath.Join(dir, "missing"), pkgmodel.SideServer, "win-x64"); !errors.Is(err, ErrLocalNotFound) {
+		t.Errorf("missing: %v", err)
+	}
+}

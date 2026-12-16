@@ -1,9 +1,11 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Lip.Sdk.Config;
 using Lip.Sdk.Host;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Json;
 using Lip.Sdk.Mcmod;
+using Lip.Sdk.Modpack;
 using Lip.Sdk.PublicApi;
 using Lip.Sdk.Services;
 using Lip.Sdk.Tests.Mcmod;
@@ -22,7 +24,7 @@ public class LipClientTests {
         _ws.Fs,
         _ws.Ui.Object,
         _cacheService.Object,
-        new ConfigService(_ws.Fs, _ws.Ui.Object),
+        new ConfigStore(_ws.Fs, _ws.Ui.Object),
         _ws.Service);
   }
 
@@ -438,7 +440,7 @@ public class LipClientTests {
     // Assert
     Assert.Equal("2.0.0", plan.Version);
     Assert.Equal(
-        [new PinnedPackage(BedrockServer.Repository, WorkspaceHarness.GameVersion)], plan.Pinned);
+        [new PinnedPackage(GameDependency.ClientGame, WorkspaceHarness.GameVersion)], plan.Pinned);
     Assert.Equal(["worlds/One"], plan.Worlds.Select(w => w.Path));
     Assert.Empty(noWorlds.Worlds);
     Assert.Empty(_ws.Fs.Directory.GetFiles(_ws.Root, "*.mcmodpack"));

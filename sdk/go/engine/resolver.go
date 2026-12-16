@@ -19,9 +19,8 @@ import (
 )
 
 // environment is PackageEnvironment: the (side, platform) of a workspace,
-// and, for a client workspace, the game version of the instance, which
-// satisfies the game dependency of an entry (pkgmodel.MinecraftID); "" when
-// unknown.
+// and the build of its game, which satisfies the dependencies on the game
+// (game.go); "" when unknown or not installed.
 type environment struct {
 	Side        string
 	Platform    string
@@ -190,9 +189,10 @@ func (r *resolver) newCandidate(id, variant string, version semver.Version, entr
 		c.assets = append(c.assets, h)
 	}
 	for _, d := range entry.Deps {
-		// The client game is a virtual package (gameProblem): the game
-		// of the instance satisfies it, and the solver never resolves it.
-		if pkgmodel.IsClientGame(d.Key) {
+		// The game is a virtual dependency (game.go, gameProblem): the
+		// game of the workspace satisfies it, and the solver never
+		// resolves it.
+		if isGameKey(d.Key) {
 			continue
 		}
 		dep, err := ref.Parse(d.Key, false)
@@ -433,12 +433,12 @@ func (s *sequence) nextCandidate(ctx context.Context) (*candidate, error) {
 	source := w.source
 	if !s.started {
 		s.started = true
-		// The client game names no git repository and no archive: the
-		// launcher sets it up, and no package of it is installed.
-		if source.Kind == ref.KindSpec && pkgmodel.IsClientGame(source.Target) {
+		// The game names no git repository and no archive: the host sets
+		// it up, and no package of it is installed (game.go).
+		if source.Kind == ref.KindSpec && isGameID(source.Target) {
 			s.done = true
-			w.report(source.String(), "it is the client game, a virtual package: "+host.AppName()+" sets up the game of"+
-				" an instance, which satisfies the dependencies on it, and it is never installed as a package", nil)
+			w.report(source.String(), "it is the game, a virtual dependency: "+host.AppName()+" sets up the game of"+
+				" the workspace, which satisfies the dependencies on it, and it is never installed as a package", nil)
 			return nil, nil
 		}
 		// Step 1: the archives the source names.
@@ -703,38 +703,36 @@ func (r *resolver) resolveArchive(w *walk, a *archiveHandle, tagVersion *semver.
 	return r.newCandidate(pf.ID, variant, version, entry, r.recordedManifest(d, pf), a, source, d.isLegacy()), nil
 }
 
-// gameProblem is why the game of the instance does not satisfy the game
-// dependency of a client entry (pkgmodel.MinecraftID, lip-package(7), "The
-// client game"), or "" when it does or the entry has none. The launcher
-// defines the packages of the client game, of the default variant only, and
-// satisfies a dependency on it with the game of the instance instead of
-// installing an archive; an instance whose game version is unknown
-// satisfies every one.
+// gameProblem is why the game of the workspace does not satisfy the
+// dependencies on the game of an entry (game.go), or "" when it does or the
+// entry has none. A workspace whose game is unknown or not installed yet
+// satisfies every one: the operation installs a build that satisfies them
+// (planGame).
 func (r *resolver) gameProblem(entry *pkgmodel.Entry) string {
-	// A dependency on a variant of the client game is no game dependency
-	// (it stays in Deps), and there is no such variant.
+	// minecraft has only the default variant; a variant of bds is a build
+	// hint.
 	for _, d := range entry.Deps {
-		if !pkgmodel.IsClientGame(d.Key) {
+		if !isGameKey(d.Key) {
 			continue
 		}
-		if source, err := ref.Parse(d.Key, false); err == nil && source.Variant != "" {
-			return fmt.Sprintf("it depends on the variant \"%s\" of %s, the client game, which has only the default"+
-				" variant", source.Variant, pkgmodel.MinecraftID)
+		if source, err := ref.Parse(pkgmodel.ExpandBare(d.Key), false); err == nil {
+			if problem := gameKeyProblem(source, r.env.Side); problem != "" {
+				return "its dependency '" + d.Key + "' is invalid: " + problem
+			}
 		}
-	}
-	if entry.Game == "" || r.env.Side != pkgmodel.SideClient {
-		return ""
 	}
 	game := strings.TrimSpace(r.env.GameVersion)
 	if game == "" {
 		return ""
 	}
-	if !pkgmodel.ClientGameSatisfies(game, entry.Game, semverContains) {
-		release, _, _ := pkgmodel.ClientGameVersions(game)
-		if release == "" {
-			release = game
+	for _, d := range gameDeps(entry) {
+		if !pkgmodel.ClientGameSatisfies(game, d.rng, semverContains) {
+			release, _, _ := pkgmodel.ClientGameVersions(game)
+			if release == "" {
+				release = game
+			}
+			return fmt.Sprintf("it needs %s %s, and the workspace has %s %s", gameName, d.rng, gameName, release)
 		}
-		return fmt.Sprintf("it needs Minecraft %s, and the instance has Minecraft %s", entry.Game, release)
 	}
 	return ""
 }

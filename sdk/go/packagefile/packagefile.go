@@ -73,6 +73,8 @@ type (
 	Hooks = pkgmodel.Hooks
 	// LockFile is the state file.
 	LockFile = pkgmodel.LockFile
+	// LockedGame is the game of a workspace in the state file.
+	LockedGame = pkgmodel.LockedGame
 	// LockedPackage is an installed package of the state file.
 	LockedPackage = pkgmodel.LockedPackage
 	// FileOverride is a file of another package that a package overrode.

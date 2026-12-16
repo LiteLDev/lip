@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.IO.Abstractions;
+using Lip.Sdk.Config;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod;
 using Lip.Sdk.Mcmod.Lock;
@@ -72,16 +73,17 @@ public static class ServerRun {
 
       string restart;
       try {
-        restart = await new ConfigService(fs, ui, () => root).GetRestart();
+        restart = await new ConfigStore(fs, ui, () => root)
+            .GetAsync(Scope.Workspace, ConfigStore.RestartKey) ?? ConfigStore.RestartNever;
       }
       catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
         // lip run exits with the exit code of the server all the same.
         RunTrace.Write("run", $"Cannot read the workspace configuration: {ex.Message}");
-        restart = ConfigService.RestartNever;
+        restart = ConfigStore.RestartNever;
       }
 
       RunTrace.Write("run", $"restart is {restart}");
-      if (restart != ConfigService.RestartOnFailure) {
+      if (restart != ConfigStore.RestartOnFailure) {
         return exitCode;
       }
 

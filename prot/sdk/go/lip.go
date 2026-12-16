@@ -20,7 +20,7 @@
 //
 //	engine        install, update, uninstall, list, plan and the cache of one
 //	              workspace (Engine); the hook policy; CurseForge files
-//	report        Reporter: how the SDK reports messages and progress
+//	report        Progress: the progress bars the SDK gives host.Reporter
 //	config        config.toml of both scopes (Store), the region rule
 //	              (IsMainlandChina), the GitHub proxy choice and the
 //	              reachability check of GitHub (ProbeGithub)
@@ -37,6 +37,11 @@
 //	              configuration files of mods
 //	serverfiles   server.properties and the player lists of the server
 //	deeplink      levimc:// links
+//	ids           dependency kinds (fake, short, virtual, normal), the game
+//	              (MinecraftID and its alias BDSID), where versions are listed
+//	versions      versions of the game (ParseGame), comparing versions
+//	curseforge    CurseForge with the host's API key: the browsing feed,
+//	              projects, file versions and groups
 //	ref           package sources: ParsePackageSpec, PackageKey, Identity
 //	packagefile   the package file and the state file, lip pkg init and
 //	              lip pkg migrate, and the editor of a package file
@@ -101,11 +106,15 @@
 //	ERR_PKG_QUERY_FAILED              catalog.BlockLoaderCheckFailed
 //	ERR_LL_NO_COMPATIBLE_VERSION      catalog.BlockNoCompatibleLoader
 //	ERR_LL_VERSION_UNSUPPORTED        catalog.BlockLoaderVersionInvalid
-//	ERR_PKG_VERSION_NOT_FOUND         catalog.BlockVersionNotFound
+//	ERR_PKG_VERSION_NOT_FOUND         catalog.BlockVersionNotFound,
+//	                                  catalog.ErrVersionNotFound
 //	ERR_PKG_LOCAL_NOT_FOUND           localcontent.ErrLocalNotFound
 //	ERR_PKG_LOCAL_NOT_A_PACKAGE       localcontent.ErrNotAPackage
 //	ERR_NOT_A_MODPACK                 localcontent.ErrNotAModpack
 //	ERR_PKG_INVALID_GITHUB_PROXY      config.ErrInvalidGithubProxy
+//	ERR_PKG_VERSION_NOT_FOUND,        also engine.CodeVersionNotFound and
+//	ERR_PKG_GAME_VERSION_UNSUPPORTED  engine.CodeGameVersionUnsupported, the
+//	                                  engine.CodeOf of an engine error
 //	ERR_MODCFG_PATH, ERR_MODCFG_READ, ERR_MODCFG_PARSE, ERR_MODCFG_VALUE,
 //	ERR_MODCFG_WRITE                  modconfig.Code*, the Code of a
 //	                                  *modconfig.Error

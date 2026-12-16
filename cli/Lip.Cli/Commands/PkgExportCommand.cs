@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod;
+using Lip.Sdk.Modpack;
 using Lip.Sdk.PublicApi;
 using Spectre.Console.Cli;
 

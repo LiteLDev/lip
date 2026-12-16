@@ -116,6 +116,24 @@ type Confirmer interface {
 	ConfirmGame(ctx context.Context, current *GameVersion, wanted GameVersion) (bool, error)
 }
 
+// Host is what a host gives the SDK (prot/lip-sdk.3.scd, "host"): its game
+// provider, command runner, reporter, confirmer and environment. A nil
+// member is the default of what takes it.
+type Host struct {
+	GameProvider  GameProvider
+	CommandRunner CommandRunner
+	Reporter      Reporter
+	Confirmer     Confirmer
+	Environment   Environment
+}
+
+// Unattended is the ready-made Confirmer of a host that can ask nobody
+// (prot/lip-sdk.3.scd, "Unattended hosts"): ConfirmGame answers false, as
+// the license of the game is never accepted on nobody's behalf, and
+// ConfirmHooks answers true, as a host that assumes yes does; a host that
+// does not assume yes answers ConfirmHooks with false itself.
+var Unattended Confirmer
+
 // CommandRunner runs a hook command (prot/lip-workspace.7.scd, "Running
 // programs"): through sh, Wine or cmd, as the host decides.
 type CommandRunner interface {
