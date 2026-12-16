@@ -471,7 +471,7 @@ The versions of a package are those of its source (*lip-package*(7), "Resolution
 
 *releaseModFolder* is called before the user deletes the whole folder. It writes the state file without the record of the owner, so that the state file records no file that is gone, and changes no file below *mods/*. It returns *true*: also when no package owns the folder, or the workspace has no state file; then it writes nothing.
 
-In both, the archive of the dropped content package in *.lip/local* ("Local content") is no longer recorded, and may be deleted.
+In both, the archive of the dropped content package in *.lip/local* ("Local content") is no longer recorded as a source. Like every file of *.lip/local* that the state file does not record, it is deleted when an operation on the workspace completes, this one included (*lip-workspace*(7), "Content packages").
 
 *config*: the configuration (*config.toml*(5)).
 
