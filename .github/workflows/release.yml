@@ -74,7 +74,7 @@ jobs:
       - if: runner.os == 'Windows'
         run: |
           Compress-Archive bin/* "dist/$env:NAME.zip"
-          ./packaging/wix/build.ps1 `
+          ./cli/packaging/wix/build.ps1 `
             -Version $env:VERSION `
             -Arch ('${{ matrix.runtime }}' -replace '^win-') `
             -BinDir bin `
@@ -191,7 +191,7 @@ jobs:
         with:
           dotnet-version: 10
 
-      - run: dotnet pack sdk/csharp/Lip.Core -o nupkg -p:Version="${GITHUB_REF_NAME#v}"
+      - run: dotnet pack sdk/csharp/Lip.Sdk -o nupkg -p:Version="${GITHUB_REF_NAME#v}"
 
       # Fails if the CurseForge API key got into the package anyway, as ASCII or as UTF-16 (the
       # string literals of .NET assemblies).

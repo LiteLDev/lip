@@ -1,8 +1,8 @@
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Widgets;
-using Lip.Core.Catalog;
-using Lip.Core.Mcmod;
-using Lip.Core.Mcmod.Editing;
+using Lip.Sdk.Catalog;
+using Lip.Sdk.Mcmod;
+using Lip.Sdk.Mcmod.Editing;
 using Semver;
 
 namespace Lip.Cli.Tui.Pages.Tools;

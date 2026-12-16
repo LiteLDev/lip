@@ -1,11 +1,11 @@
 using System.IO.Abstractions;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Widgets;
-using Lip.Core.Mcmod;
-using Lip.Core.Mcmod.Compat;
-using Lip.Core.Mcmod.Editing;
-using Lip.Core.Mcmod.Lock;
-using Lip.Core.PublicApi;
+using Lip.Sdk.Mcmod;
+using Lip.Sdk.Mcmod.Compat;
+using Lip.Sdk.Mcmod.Editing;
+using Lip.Sdk.Mcmod.Lock;
+using Lip.Sdk.PublicApi;
 
 namespace Lip.Cli.Tui.Pages.Tools;
 

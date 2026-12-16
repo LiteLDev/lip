@@ -1,8 +1,8 @@
 using System.ComponentModel;
 using System.Reflection;
 using Lip.Cli.Infrastructure;
-using Lip.Core.Infrastructure;
-using Lip.Core.PublicApi;
+using Lip.Sdk.Infrastructure;
+using Lip.Sdk.PublicApi;
 using Semver;
 using Spectre.Console.Cli;
 

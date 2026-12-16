@@ -1,6 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Lip.Core.Config;
+using Lip.Sdk.Config;
 
 namespace Lip.Cli.Tui.Pages.GameConfig;
 

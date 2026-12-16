@@ -6,10 +6,10 @@ using Lip.Cli.Servers;
 using Lip.Cli.Tui;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Workspaces;
-using Lip.Core.Catalog;
-using Lip.Core.Infrastructure;
-using Lip.Core.Mcmod;
-using Lip.Core.PublicApi;
+using Lip.Sdk.Catalog;
+using Lip.Sdk.Infrastructure;
+using Lip.Sdk.Mcmod;
+using Lip.Sdk.PublicApi;
 using Spectre.Console;
 using Spectre.Console.Cli;
 
@@ -60,7 +60,7 @@ public static class LipApp {
       // The catalogue is kept in the cache, and revalidated after ten minutes
       // (prot/lip-tui.1.scd, "Catalogue").
       Catalog = new ModCatalogClient(
-          cache: new Lip.Core.Services.CacheService(fileSystem, new SilentUserInteraction())),
+          cache: new Lip.Sdk.Services.CacheService(fileSystem, new SilentUserInteraction())),
       Version = DaemonProcess.Version,
       WorkingDirectory = workingDirectory,
       Link = link,

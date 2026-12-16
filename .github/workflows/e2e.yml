@@ -48,7 +48,7 @@ jobs:
         run: |
           dir=$(cd bin && { pwd -W 2>/dev/null || pwd; })
           LIP_TEST_EXECUTABLE="$dir/$(ls bin | grep -E '^lip(\.exe)?$')" \
-            dotnet test tests/Lip.Cli.Tests --filter FullyQualifiedName~UsageErrorTests
+            dotnet test cli/tests/Lip.Cli.Tests --filter FullyQualifiedName~UsageErrorTests
 
       - uses: actions/upload-artifact@v7
         with:
@@ -339,7 +339,7 @@ jobs:
               useradd -m -s /bin/bash player
               su - player -c "
                 set -eu
-                LIP_VERSION=$LIP_VERSION LIP_GITHUB_PROXY=$LIP_GITHUB_PROXY sh < /repo/install.sh
+                LIP_VERSION=$LIP_VERSION LIP_GITHUB_PROXY=$LIP_GITHUB_PROXY sh < /repo/cli/install.sh
                 bash /e2e/e2e-server.sh \$HOME/.local/bin/lip
               "
             '
@@ -351,7 +351,7 @@ jobs:
           sudo createhomedir -c -u player > /dev/null
           # The checkout is in the home of the runner's user, which player cannot read.
           repo=$(mktemp -d /tmp/repo.XXXXXX)
-          cp install.sh "$RUNNER_TEMP/e2e/e2e-server.sh" "$repo"
+          cp cli/install.sh "$RUNNER_TEMP/e2e/e2e-server.sh" "$repo"
           chmod -R a+rX "$repo"
           sudo -u player -H env LIP_VERSION="$LIP_VERSION" LIP_GITHUB_PROXY="$LIP_GITHUB_PROXY" \
             bash -c 'cd && sh < "$1/install.sh" && bash "$1/e2e-server.sh" "$HOME/.local/bin/lip"' \
@@ -368,7 +368,7 @@ jobs:
         shell: pwsh
         run: |
           $arch = '${{ matrix.runtime }}' -replace '^win-'
-          ./packaging/wix/build.ps1 -Version $env:LIP_VERSION -Arch $arch -BinDir bin -OutDir dist
+          ./cli/packaging/wix/build.ps1 -Version $env:LIP_VERSION -Arch $arch -BinDir bin -OutDir dist
 
           $dir = 'C:\e2e'
           New-Item -ItemType Directory $dir | Out-Null
@@ -411,5 +411,5 @@ jobs:
 
       - run: |
           dir=$(mktemp -d)
-          LIP_INSTALL_DIR="$dir" LIP_NO_MODIFY_PATH=1 sh install.sh < /dev/null
+          LIP_INSTALL_DIR="$dir" LIP_NO_MODIFY_PATH=1 sh cli/install.sh < /dev/null
           "$dir/lip" -v

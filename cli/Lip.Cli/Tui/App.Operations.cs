@@ -1,8 +1,8 @@
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Widgets;
-using Lip.Core.Infrastructure;
-using Lip.Core.Mcmod;
-using Lip.Core.PublicApi;
+using Lip.Sdk.Infrastructure;
+using Lip.Sdk.Mcmod;
+using Lip.Sdk.PublicApi;
 
 namespace Lip.Cli.Tui;
 

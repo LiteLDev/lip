@@ -17,8 +17,6 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"golang.org/x/mod/module"
-
 	"github.com/LiteLDev/lip/sdk/go/ref"
 	"github.com/LiteLDev/lip/sdk/go/semver"
 )
@@ -217,7 +215,7 @@ func Parse(raw string) (Request, error) {
 	if !ok {
 		return Request{}, errors.New("link path is not percent-encoded UTF-8")
 	}
-	if err := module.CheckPath(modulePath); err != nil {
+	if err := ref.CheckModulePath(modulePath); err != nil {
 		return Request{}, fmt.Errorf("invalid mod id: %w", err)
 	}
 	// Rule 6: the parameters.

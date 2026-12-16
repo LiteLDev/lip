@@ -1,4 +1,4 @@
-using Lip.Core.PublicApi;
+using Lip.Sdk.PublicApi;
 
 namespace Lip.Cli.Tui;
 

@@ -1,0 +1,29 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <PackageReference Include="DotNet.Glob" />
+    <PackageReference Include="Flurl" />
+    <PackageReference Include="TestableIO.System.IO.Abstractions.TestingHelpers" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="Config\server.properties" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\..\conformance\catalog\heat.json" Link="conformance\catalog\heat.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\..\conformance\catalog\heat-edge.json" Link="conformance\catalog\heat-edge.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\..\conformance\catalog\mods\**\*.json" Link="conformance\catalog\mods\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\..\conformance\catalog\offered.json" Link="conformance\catalog\offered.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\..\conformance\catalog\compat.json" Link="conformance\catalog\compat.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\..\conformance\server\bds-versions.json" Link="conformance\server\bds-versions.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\..\conformance\server\packages.json" Link="conformance\server\packages.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\..\conformance\deeplink\cases.json" Link="conformance\deeplink\cases.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\..\conformance\package-id\cases.json" Link="conformance\package-id\cases.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\..\conformance\parse\tomlparse.jsonl.gz" Link="conformance\parse\tomlparse.jsonl.gz" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\..\conformance\parse\templates.jsonl" Link="conformance\parse\templates.jsonl" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\..\conformance\migrate\derive.jsonl.gz" Link="conformance\migrate\derive.jsonl.gz" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Lip.Sdk\Lip.Sdk.csproj" />
+  </ItemGroup>
+
+</Project>

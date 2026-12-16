@@ -27,6 +27,8 @@ conformance/
 │   └── clientversions.json       # The versions of the client read from them (lip-catalog.md, "Versions of the client")
 ├── deeplink/
 │   └── cases.json                # levimc:// links: reading and writing (lip-uri.md)
+├── package-id/
+│   └── cases.json                # Package ids: which strings are valid (lip-package.md, "Package ids")
 ├── modorder/
 │   └── cases.json                # mods/.load_order.json: writing, reading, legacy files (lip-modorder.md)
 ├── migrate/
@@ -130,6 +132,9 @@ exist. The expected values of `catalog/offered.json`, `catalog/installvariant.js
 
   where `versions` is an array of `{version, preview}` in order: each version of the client as
   the file writes it, and whether it is a preview.
+- **`package-id/cases.json`**: an object with `"valid"`, strings that are package ids, and
+  `"invalid"`, strings that are not (lip-package(7), "Package ids"). Each SDK must accept exactly
+  the strings of `"valid"` as a package id.
 - **`deeplink/cases.json`**: an object with
   - `"maxLength"`: `2048`;
   - `"valid"`: links with what reading each gives: `action`, `modulePath`, `version` (`null`
@@ -173,6 +178,7 @@ test resources or elsewhere. Each SDK reads every fixture of the behaviors it im
 | `server/bds-versions.json`, `server/packages.json` (the server: `lip` only) | yes | no | no |
 | `mc/gdk-versions.json`, `mc/android-versions.json`, `mc/clientversions.json` (the client: launchers only) | no | yes | yes |
 | `deeplink/cases.json` | yes | yes | yes |
+| `package-id/cases.json` | yes | yes | yes |
 | `modorder/cases.json` (the client: launchers only) | no | yes | yes |
 | `migrate/derive.jsonl.gz` | yes | yes | yes |
 | `parse/templates.jsonl`, `parse/tomlparse.jsonl.gz` | yes | yes | yes |
@@ -182,8 +188,8 @@ So C# reads every fixture except those of the client (`catalog/installvariant.js
 Java read every fixture except those of the server (`catalog/compat.json`, `server/`). A new
 fixture is added to this table.
 
-- **C# (`tests/Lip.Core.Tests/`)**: `Lip.Core.Tests.csproj` links each fixture from
-  `..\..\conformance\...` into the test output directory under `conformance/`, and the tests
+- **C# (`sdk/csharp/tests/Lip.Sdk.Tests/`)**: `Lip.Sdk.Tests.csproj` links each fixture from
+  `..\..\..\..\conformance\...` into the test output directory under `conformance/`, and the tests
   read them from `AppContext.BaseDirectory`.
 - **Go (`sdk/go`)**: a test reads a fixture by its path relative to the directory of its
   package, `../../../conformance/...` for a package directly in `sdk/go/`, such as

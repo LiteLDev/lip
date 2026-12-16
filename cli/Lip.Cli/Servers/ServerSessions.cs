@@ -4,8 +4,8 @@ using System.Text;
 using System.Threading.Channels;
 using Lip.Cli.Tui;
 using Lip.Cli.Workspaces;
-using Lip.Core.Infrastructure;
-using Lip.Core.PublicApi;
+using Lip.Sdk.Infrastructure;
+using Lip.Sdk.PublicApi;
 
 namespace Lip.Cli.Servers;
 

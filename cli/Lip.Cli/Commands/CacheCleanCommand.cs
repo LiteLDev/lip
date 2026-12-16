@@ -1,5 +1,5 @@
-using Lip.Core.Infrastructure;
-using Lip.Core.PublicApi;
+using Lip.Sdk.Infrastructure;
+using Lip.Sdk.PublicApi;
 using Spectre.Console.Cli;
 
 namespace Lip.Cli.Commands;

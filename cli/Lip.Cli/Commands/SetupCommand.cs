@@ -1,7 +1,7 @@
 using System.ComponentModel;
-using Lip.Core.Infrastructure;
-using Lip.Core.Mcmod;
-using Lip.Core.PublicApi;
+using Lip.Sdk.Infrastructure;
+using Lip.Sdk.Mcmod;
+using Lip.Sdk.PublicApi;
 using Semver;
 using Spectre.Console;
 using Spectre.Console.Cli;

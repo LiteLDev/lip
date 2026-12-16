@@ -2,10 +2,10 @@ using System.Globalization;
 using Lip.Cli.Servers;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Widgets;
-using Lip.Core.Infrastructure;
-using Lip.Core.Mcmod;
-using Lip.Core.PublicApi;
-using Lip.Core.Services;
+using Lip.Sdk.Infrastructure;
+using Lip.Sdk.Mcmod;
+using Lip.Sdk.PublicApi;
+using Lip.Sdk.Services;
 
 namespace Lip.Cli.Tui.Pages.Server;
 

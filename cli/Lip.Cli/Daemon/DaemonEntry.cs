@@ -4,8 +4,8 @@ using Lip.Cli.Infrastructure;
 using Lip.Cli.Servers;
 using Lip.Cli.Tui;
 using Lip.Cli.Tui.I18n;
-using Lip.Core.Infrastructure;
-using Lip.Core.Mcmod;
+using Lip.Sdk.Infrastructure;
+using Lip.Sdk.Mcmod;
 using Spectre.Console;
 
 namespace Lip.Cli.Daemon;

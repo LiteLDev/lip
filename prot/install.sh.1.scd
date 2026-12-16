@@ -13,7 +13,7 @@ sh install.sh
 
 # DESCRIPTION
 
-*install.sh* is a script for the POSIX shell, at the root of the repository *github.com/LiteLDev/lip*. The same file is served at *https://levimc.org/lip/install.sh*. It installs *lip* for the user who runs it, without administrator rights, and never runs *sudo*. It reads no arguments, and its standard input may be the script itself.
+*install.sh* is a script for the POSIX shell, at *cli/install.sh* in the repository *github.com/LiteLDev/lip*. The same file is served at *https://levimc.org/lip/install.sh*. It installs *lip* for the user who runs it, without administrator rights, and never runs *sudo*. It reads no arguments, and its standard input may be the script itself.
 
 It writes its messages to the standard output, and the message of a failure to the standard error. It exits with code 0 when it installed *lip*, and with code 1 when it failed. It does nothing before it has been read to its end.
 

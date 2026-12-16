@@ -1,9 +1,9 @@
 using Lip.Cli.Infrastructure;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Widgets;
-using Lip.Core.Infrastructure;
-using Lip.Core.PublicApi;
-using Lip.Core.Services;
+using Lip.Sdk.Infrastructure;
+using Lip.Sdk.PublicApi;
+using Lip.Sdk.Services;
 using Semver;
 
 namespace Lip.Cli.Tui.Pages.Settings;

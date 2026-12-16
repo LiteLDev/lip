@@ -13,8 +13,8 @@ or an idea before a large change, so that we can agree on it first. `lip` follow
 | `sdk/csharp/` | The C# SDK, the NuGet package `Lip.Sdk` | LGPL-3.0-only |
 | `sdk/go/` | The Go SDK, the module `github.com/LiteLDev/lip/sdk/go` | LGPL-3.0-only |
 | `sdk/java/` | The Java SDK, `com.github.LiteLDev.lip:lip-sdk` on JitPack | LGPL-3.0-only |
-| `cli/` | `lip`, the command-line program, built on the C# SDK | GPL-3.0-only |
-| `tests/` | The tests of the C# SDK and of `lip` | GPL-3.0-only |
+| `sdk/csharp/tests/` | The tests of the C# SDK | GPL-3.0-only |
+| `cli/` | `lip`, the command-line program, built on the C# SDK, with its tests, its installer and `install.sh` | GPL-3.0-only |
 
 See [License](README.md#license) in the README.
 
@@ -39,15 +39,16 @@ Work in this repository follows [Protocol Coding](https://github.com/futrime/pro
 
 ### `lip` and the C# SDK
 
-`lip` (`cli/`) and the C# SDK (`sdk/csharp/`) are .NET 10, with their tests in `tests/`. From the root of the
-repository:
+`lip` (`cli/`) and the C# SDK (`sdk/csharp/`) are .NET 10, with their tests in `cli/tests/` and
+`sdk/csharp/tests/`. `Directory.Build.props` holds the settings that every project shares, and
+`Directory.Packages.props` the version of each package they use. From the root of the repository:
 
 ```
 dotnet build                                    # build
 dotnet test                                     # every test
 dotnet format --verify-no-changes               # the code style, as CI checks it
 dotnet build -warnaserror -p:EnforceCodeStyleInBuild=true
-dotnet pack sdk/csharp/Lip.Core -o nupkg        # the NuGet package Lip.Sdk
+dotnet pack sdk/csharp/Lip.Sdk -o nupkg        # the NuGet package Lip.Sdk
 dotnet publish cli/Lip.Cli -o bin -r win-x64 --self-contained -p:DebugType=embedded   # a release build of lip
 ```
 
@@ -82,8 +83,11 @@ The second puts it in `~/.m2/repository/com/github/LiteLDev/lip/lip-sdk/`, where
 
 `.github/workflows/ci.yml` runs the same, for every pull request, every merge group and every push to a
 `release/**` branch: `lip` and the C# SDK on every system `lip` is released for, the Go SDK on Linux, macOS and
-Windows, and the Java SDK on Linux. Its job `ci-ok` succeeds only when every other job succeeded, and is the check that
-pull requests and the merge queue require.
+Windows, and the Java SDK on Linux. On a pull request or a merge group, its job `changes` runs only the jobs that
+what changed concerns: those of `lip` and the C# SDK for `cli/` and `sdk/csharp/`, that of the Go SDK for `sdk/go/`, and
+that of the Java SDK for `sdk/java/`; a change to `prot/`, `conformance/`, `.github/` or the build files of the root
+runs them all. Its job `ci-ok` succeeds only when every other job succeeded or was skipped this way, and is the check
+that pull requests and the merge queue require.
 
 `sdk/java/conformance-known-failures.txt` may only shrink ([sdk/java/README.md](sdk/java/README.md)): on a pull
 request, the Java job fails when the file lists a case that the file on the base branch does not. Fix the case instead of
@@ -132,10 +136,10 @@ The documentation at [levimc.org/lip](https://levimc.org/lip/) is written in
 of the other LeviMC projects; that repository says how to build it and how to write a page. It describes the newest
 release of `lip`, not `main`: a change reaches it after a release has the change, together with the pictures made
 from that release. The pictures of the interface are still made here, by the tests, and committed there (`content/lip/public/screenshots/`): see
-[tests/Lip.Cli.Tests/Tui/Screenshots/README.md](tests/Lip.Cli.Tests/Tui/Screenshots/README.md).
+[cli/tests/Lip.Cli.Tests/Tui/Screenshots/README.md](cli/tests/Lip.Cli.Tests/Tui/Screenshots/README.md).
 
 `install.sh`, the script that installs `lip` on Linux and macOS ([install.sh(1)](prot/install.sh.1.scd)), is
-written here and served from the website as `https://levimc.org/lip/install.sh`. When you change it, copy it to
+written here, in `cli/install.sh`, and served from the website as `https://levimc.org/lip/install.sh`. When you change it, copy it to
 `content/lip/public/install.sh` there too, so that the website serves the same script.
 
 The tutorials that use `lip` (your first server, a server from the command line, publishing a package) are at

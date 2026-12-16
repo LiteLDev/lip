@@ -5,9 +5,9 @@ using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Flurl;
-using Lip.Core.Git;
-using Lip.Core.Infrastructure;
-using Lip.Core.Mcmod;
+using Lip.Sdk.Git;
+using Lip.Sdk.Infrastructure;
+using Lip.Sdk.Mcmod;
 using Semver;
 
 namespace Lip.Cli.Infrastructure;

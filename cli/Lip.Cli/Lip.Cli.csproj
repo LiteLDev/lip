@@ -2,10 +2,6 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net10.0</TargetFramework>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>enable</Nullable>
-
     <AssemblyName>lip</AssemblyName>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <PublishSingleFile>true</PublishSingleFile>
@@ -24,7 +20,7 @@
     -->
     <_ExtraTrimmerArgs>$(_ExtraTrimmerArgs) --disable-opt ipconstprop</_ExtraTrimmerArgs>
     <!--
-      Scriban (object.to_json) and the types of Lip.Core (ReflectionJson) use System.Text.Json by
+      Scriban (object.to_json) and the types of Lip.Sdk (ReflectionJson) use System.Text.Json by
       reflection.
     -->
     <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
@@ -57,12 +53,12 @@
 
   <ItemGroup>
     <!--
-      Read by reflection: the commands by Spectre.Console.Cli, the types of Lip.Core by
+      Read by reflection: the commands by Spectre.Console.Cli, the types of Lip.Sdk by
       ReflectionJson, and the builtin functions of Scriban (date.parse, for instance), any of which
       a template of a package may call, by Scriban.
     -->
     <TrimmerRootAssembly Include="lip" />
-    <TrimmerRootAssembly Include="Lip.Core" />
+    <TrimmerRootAssembly Include="Lip.Sdk" />
     <TrimmerRootAssembly Include="Spectre.Console.Cli" />
     <TrimmerRootAssembly Include="Scriban" />
     <TrimmerRootDescriptor Include="ILLink.Descriptors.xml" />
@@ -70,12 +66,21 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Spectre.Console" Version="0.57.2" />
-    <PackageReference Include="Spectre.Console.Cli" Version="0.57.2" />
+    <PackageReference Include="Spectre.Console" />
+    <PackageReference Include="Spectre.Console.Cli" />
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\sdk\csharp\Lip.Core\Lip.Core.csproj" />
+    <ProjectReference Include="..\..\sdk\csharp\Lip.Sdk\Lip.Sdk.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!--
+      lip includes the port of golang.org/x/mod of the SDK (BSD-3-Clause), whose license goes
+      next to lip in every release.
+    -->
+    <None Include="..\..\sdk\csharp\THIRD-PARTY-NOTICES.txt" Link="THIRD-PARTY-NOTICES.txt"
+        CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
   </ItemGroup>
 
   <!--

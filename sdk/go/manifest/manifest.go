@@ -13,9 +13,9 @@ import (
 	"strings"
 
 	"github.com/LiteLDev/lip/sdk/go/glob"
+	"github.com/LiteLDev/lip/sdk/go/ref"
 	"github.com/LiteLDev/lip/sdk/go/semver"
 	"github.com/LiteLDev/lip/sdk/go/stjson"
-	"golang.org/x/mod/module"
 )
 
 // Hooks into sibling packages; tests may replace them to stay independent
@@ -509,6 +509,5 @@ func ParsePackageSpec(s string) (PackageSpec, error) {
 
 func (s PackageSpec) String() string { return s.ID.String() + "@" + s.Version }
 
-// checkPath validates a package path with Go module path rules
-// (golang.org/x/mod/module.CheckPath).
-func checkPath(path string) error { return module.CheckPath(path) }
+// checkPath validates a package path: a package id (lip-package(7), "Package ids").
+func checkPath(path string) error { return ref.CheckModulePath(path) }

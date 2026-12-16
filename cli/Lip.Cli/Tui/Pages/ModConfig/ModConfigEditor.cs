@@ -2,9 +2,9 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Widgets;
-using Lip.Core.Config;
-using Lip.Core.Json;
-using Lip.Core.PublicApi;
+using Lip.Sdk.Config;
+using Lip.Sdk.Json;
+using Lip.Sdk.PublicApi;
 
 namespace Lip.Cli.Tui.Pages.ModConfig;
 
@@ -239,7 +239,7 @@ public sealed class ModConfigEditor {
   }
 
   /// The rows of a mod: one for each of its files, or one for the mod when it has none.
-  private static IEnumerable<FileItem> Items(Lip.Core.Config.ModConfig mod) {
+  private static IEnumerable<FileItem> Items(Lip.Sdk.Config.ModConfig mod) {
     if (mod.Files.Count == 0) {
       return [new FileItem(mod.ModName, null, "")];
     }
