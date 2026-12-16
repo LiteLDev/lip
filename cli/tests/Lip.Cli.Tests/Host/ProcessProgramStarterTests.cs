@@ -124,6 +124,7 @@ public class ProcessProgramStarterTests : IDisposable {
     EndingInput input = new("list\n");
     Action? stop = null;
     List<string> messages = [];
+    TaskCompletionSource ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     // Act
     Task<int> run = ServerSession.Run(
@@ -137,6 +138,10 @@ public class ProcessProgramStarterTests : IDisposable {
             messages.Add(message);
           }
 
+          if (message.Contains("ended the server", StringComparison.Ordinal)) {
+            ended.TrySetResult();
+          }
+
           return Task.CompletedTask;
         },
         new SteppingClock(ServerSession.ForceDelay));
@@ -146,6 +151,8 @@ public class ProcessProgramStarterTests : IDisposable {
     await Task.Delay(200, TestContext.Current.CancellationToken);
     stop();
     int code = await run.WaitAsync(TimeSpan.FromMinutes(1), TestContext.Current.CancellationToken);
+    // lip writes its messages without waiting for them, so the message may follow the exit.
+    await ended.Task.WaitAsync(TimeSpan.FromMinutes(1), TestContext.Current.CancellationToken);
 
     // Assert
     Assert.NotEqual(0, code);
