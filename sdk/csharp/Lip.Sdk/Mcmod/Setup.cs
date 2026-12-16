@@ -101,7 +101,7 @@ public static class GameSetup {
     }
 
     return ServerDependency(candidate) ?? throw new InvalidOperationException(
-        $"{PackageDisplay.NameAndVersion(candidate)} is a modpack ('{VirtualDependency.Modpack}')"
+        $"{PackageDisplay.NameAndVersion(candidate)} is a modpack ('{DependencyKinds.Modpack}')"
         + $" but does not depend on {BedrockServer.Repository}: a modpack names the game it is"
         + " for.");
   }

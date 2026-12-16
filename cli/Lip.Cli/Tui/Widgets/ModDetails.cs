@@ -134,6 +134,7 @@ public sealed class ModDetails {
   public static string Categories(CatalogMod mod) => mod.Source == CatalogSource.CurseForge ? ""
       : string.Join(", ", CatalogQuery.CategoriesOf(mod).Select(category => category switch {
         "modpack" => ModDetailsText.Modpack,
+        "library" => ModDetailsText.Library,
         "addon" => ModDetailsText.Addon,
         "world" => ModDetailsText.World,
         _ => "",
@@ -283,7 +284,7 @@ public sealed class ModDetailsDialog : Dialog {
     string id = _mod.Id;
     CancellationToken closed = _closed.Token;
     Context.Background(
-        () => catalog.GetDetail(id, closed), detail => _detail = detail, _ => _failed = true,
+        () => catalog.GetDetailAsync(id, closed), detail => _detail = detail, _ => _failed = true,
         anyWorkspace: true);
   }
 

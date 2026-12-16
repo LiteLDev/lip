@@ -139,7 +139,7 @@ internal sealed class ServerWizard(AppContext context, Func<bool> runsLinuxServe
   /// the catalogue cannot be read, which is not a failure of the wizard.
   private static async Task<LoaderSupport?> ReadSupport(ModCatalogClient catalog) {
     try {
-      return await Task.Run(() => catalog.GetLoaderSupport());
+      return await Task.Run(() => catalog.GetLoaderSupportAsync());
     }
     catch (Exception) {
       return null;

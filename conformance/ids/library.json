@@ -1,0 +1,135 @@
+{
+  "implicitLibrary": [
+    "github.com/LiteLDev/LeviLamina",
+    "github.com/LiteLDev/CrashLogger",
+    "github.com/LiteLDev/bedrock-runtime-data",
+    "github.com/LiteLDev/PeEditor",
+    "github.com/LiteLDev/PreLoader"
+  ],
+  "cases": [
+    {
+      "description": "LeviLamina: its package file is read as if it declared \"@library\" = \"*\"",
+      "id": "github.com/LiteLDev/LeviLamina",
+      "deps": {},
+      "library": true
+    },
+    {
+      "description": "CrashLogger: its package file is read as if it declared \"@library\" = \"*\"",
+      "id": "github.com/LiteLDev/CrashLogger",
+      "deps": {},
+      "library": true
+    },
+    {
+      "description": "bedrock-runtime-data: its package file is read as if it declared \"@library\" = \"*\"",
+      "id": "github.com/LiteLDev/bedrock-runtime-data",
+      "deps": {},
+      "library": true
+    },
+    {
+      "description": "PeEditor: its package file is read as if it declared \"@library\" = \"*\"",
+      "id": "github.com/LiteLDev/PeEditor",
+      "deps": {},
+      "library": true
+    },
+    {
+      "description": "PreLoader: its package file is read as if it declared \"@library\" = \"*\"",
+      "id": "github.com/LiteLDev/PreLoader",
+      "deps": {},
+      "library": true
+    },
+    {
+      "description": "the implicit @library holds alongside other dependencies",
+      "id": "github.com/LiteLDev/LeviLamina",
+      "deps": {
+        "github.com/LiteLDev/minecraft": "1.21.130",
+        "github.com/LiteLDev/bedrock-runtime-data": "1.21.130"
+      },
+      "library": true
+    },
+    {
+      "description": "an implicit @library and a declared one are one @library",
+      "id": "github.com/LiteLDev/PreLoader",
+      "deps": {
+        "@library": "*"
+      },
+      "library": true
+    },
+    {
+      "description": "a package of another owner that declares @library",
+      "id": "github.com/example/library",
+      "deps": {
+        "@library": "*"
+      },
+      "library": true
+    },
+    {
+      "description": "a LiteLDev package that declares @library",
+      "id": "github.com/LiteLDev/mimalloc",
+      "deps": {
+        "@library": "*",
+        "github.com/LiteLDev/minecraft": "*"
+      },
+      "library": true
+    },
+    {
+      "description": "a package of another owner without @library",
+      "id": "github.com/GroupMountain/FuckNetherHeight",
+      "deps": {
+        "github.com/LiteLDev/LeviLamina": "*"
+      },
+      "library": false
+    },
+    {
+      "description": "a LiteLDev package not in the list has no implicit @library",
+      "id": "github.com/LiteLDev/mimalloc",
+      "deps": {},
+      "library": false
+    },
+    {
+      "description": "addresses are compared ASCII case-insensitively, as package ids are",
+      "id": "github.com/liteldev/LeviLamina",
+      "deps": {},
+      "library": true
+    },
+    {
+      "description": "a name in another case is in the list",
+      "id": "GitHub.com/LITELDEV/levilamina",
+      "deps": {},
+      "library": true
+    },
+    {
+      "description": "an address with a suffix is not in the list",
+      "id": "github.com/LiteLDev/LeviLamina-extra",
+      "deps": {},
+      "library": false
+    },
+    {
+      "description": "a path below an address of the list is not in the list",
+      "id": "github.com/LiteLDev/LeviLamina/v2",
+      "deps": {},
+      "library": false
+    },
+    {
+      "description": "the same name of another owner is not in the list",
+      "id": "github.com/example/LeviLamina",
+      "deps": {},
+      "library": false
+    },
+    {
+      "description": "an ignored @ key does not make a library",
+      "id": "github.com/example/library",
+      "deps": {
+        "@Library": "*"
+      },
+      "library": false
+    },
+    {
+      "description": "the modpack marker does not make a library",
+      "id": "github.com/example/pack",
+      "deps": {
+        "@modpack": "*"
+      },
+      "library": false
+    }
+  ]
+}
