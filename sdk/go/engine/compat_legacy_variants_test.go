@@ -931,7 +931,7 @@ func launcherPinnedInstall(t *testing.T, h *harness, target, pinIdentity, pinVer
 	if perr != nil {
 		return err
 	}
-	for _, p := range planned {
+	for _, p := range planned.Packages {
 		if !strings.EqualFold(p.ID, llID) {
 			continue
 		}
@@ -1016,7 +1016,7 @@ func TestPlanIsDryRun(t *testing.T) {
 	h.must(err)
 	equalMaps(t, h.snapshot(), before)
 	var got []string
-	for _, p := range planned {
+	for _, p := range planned.Packages {
 		got = append(got, fmt.Sprint(p.Identity, "@", p.Version, " ", p.FromToothJSON))
 	}
 	equal(t, got, []string{llID + "@2.0.0 false", modID + "@1.0.0 true"})
@@ -1058,7 +1058,7 @@ func TestPinRetryRequestsPlannedLeviLamina(t *testing.T) {
 	planned, err := h.e.Plan(context.Background(), false, []string{newID + "@1.0.0"})
 	h.must(err)
 	var ll string
-	for _, p := range planned {
+	for _, p := range planned.Packages {
 		if strings.EqualFold(p.ID, llID) {
 			ll = p.Identity + "@" + p.Version
 		}

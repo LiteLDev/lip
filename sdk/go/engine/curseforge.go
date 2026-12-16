@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"math/big"
+	"net/http"
 	"path"
 	"regexp"
 	"slices"
@@ -69,8 +71,8 @@ const (
 	curseForgePageSize = 50
 )
 
-// CurseForgeReader reads a URL of the CurseForge API (with its API key).
-type CurseForgeReader func(ctx context.Context, url string) ([]byte, error)
+// curseForgeReader reads a URL of the CurseForge API (with its API key).
+type curseForgeReader func(ctx context.Context, url string) ([]byte, error)
 
 var (
 	curseForgeLocation = regexp.MustCompile(`(?i)^curseforge\.com/([1-9][0-9]*)$`)
@@ -134,7 +136,7 @@ type cfFile struct {
 }
 
 // loadCurseForge reads the project of a location and its files.
-func loadCurseForge(ctx context.Context, spec string, read CurseForgeReader, platform, gameVersion string) (
+func loadCurseForge(ctx context.Context, spec string, read curseForgeReader, platform, gameVersion string) (
 	*curseForgeProject, error) {
 	project := curseForgeProjectID(spec)
 	id := curseForgeHost + "/" + project
@@ -536,4 +538,26 @@ func (p *provider) openCurseForge(ctx context.Context, spec string, v semver.Ver
 	}
 	return &archiveHandle{Key: spec + "@" + v.String(),
 		Source: archive.NewSingleFileSource(archive.PackageFileName, file)}, nil
+}
+
+// curseForgeKeyReader reads URLs of the CurseForge API with an API key, sent
+// as the header x-api-key.
+func curseForgeKeyReader(client *http.Client, apiKey string) curseForgeReader {
+	return func(ctx context.Context, url string) ([]byte, error) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("x-api-key", apiKey)
+		req.Header.Set("Accept", "application/json")
+		resp, err := client.Do(req)
+		if err != nil {
+			return nil, err
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			return nil, fmt.Errorf("CurseForge answered %s", resp.Status)
+		}
+		return io.ReadAll(resp.Body)
+	}
 }

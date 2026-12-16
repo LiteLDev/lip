@@ -11,10 +11,10 @@ import (
 // the questions and recording the packages asked about.
 func (h *harness) confirmWith(yes bool) (asked *[][]HookConfirmation) {
 	asked = &[][]HookConfirmation{}
-	h.e.opts.ConfirmHooks = func(_ context.Context, p []HookConfirmation) (bool, error) {
+	h.e.opts.Confirmer = ConfirmHooksFunc(func(_ context.Context, p []HookConfirmation) (bool, error) {
 		*asked = append(*asked, p)
 		return yes, nil
-	}
+	})
 	return asked
 }
 

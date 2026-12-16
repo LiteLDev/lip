@@ -111,10 +111,15 @@ type provider struct {
 	client *http.Client
 
 	tags memo[[]taggedVersion]
+	// catalogue lists the versions of the packages of LiteLDev from
+	// levimc.org (levimc.go); tagCommits holds the commits of their tags,
+	// looked up one tag at a time.
+	catalogue  *levimcClient
+	tagCommits memo[string]
 
 	// readCurseForge, platform and gameVersion define the packages of
 	// CurseForge (curseforge.go); curseForge holds them by project id.
-	readCurseForge CurseForgeReader
+	readCurseForge curseForgeReader
 	platform       string
 	gameVersion    string
 	curseForge     memo[*curseForgeProject]
@@ -203,6 +208,9 @@ func (p *provider) ListVersions(ctx context.Context, spec string) ([]specVersion
 		}
 		return project.versions(), nil
 	}
+	if isLiteLDev(spec) {
+		return p.catalogue.versions(ctx, spec)
+	}
 	tagged, err := p.taggedVersions(ctx, spec)
 	if err != nil {
 		return nil, err
@@ -217,6 +225,13 @@ func (p *provider) ListVersions(ctx context.Context, spec string) ([]specVersion
 func (p *provider) OpenVersion(ctx context.Context, spec string, version specVersion) (*archiveHandle, error) {
 	if isCurseForge(spec) {
 		return p.openCurseForge(ctx, spec, version.Version)
+	}
+	if isLiteLDev(spec) {
+		commit, err := p.tagCommit(ctx, spec, version)
+		if err != nil {
+			return nil, err
+		}
+		return p.openGit(ctx, spec+"@"+version.Version.String(), spec, commit)
 	}
 	tagged, err := p.taggedVersions(ctx, spec)
 	if err != nil {
@@ -338,6 +353,9 @@ func (p *provider) VersionCommit(ctx context.Context, spec string, version specV
 	if isCurseForge(spec) {
 		return "", nil // the packages of CurseForge have no commit
 	}
+	if isLiteLDev(spec) {
+		return p.tagCommit(ctx, spec, version)
+	}
 	tags, err := p.taggedVersions(ctx, spec)
 	if err != nil {
 		return "", err
@@ -348,6 +366,18 @@ func (p *provider) VersionCommit(ctx context.Context, spec string, version specV
 		}
 	}
 	return "", nil
+}
+
+// tagCommit is the commit of the tag of one version of a package of
+// LiteLDev, whose versions the catalogue lists (levimc.go): the archive is
+// still read from the repository, at the commit of that one tag, looked up
+// once (failures are not kept).
+func (p *provider) tagCommit(ctx context.Context, spec string, version specVersion) (string, error) {
+	return p.tagCommits.do(ref.Fold(spec)+"@"+version.Tag, func() (string, error) {
+		commit, err := p.ResolveGitRef(ctx, spec, ref.GitRef{Kind: ref.GitRefVersion,
+			Name: strings.TrimPrefix(version.Tag, "v")})
+		return strings.ToLower(commit), err
+	})
 }
 
 // taggedVersions is GetTaggedVersions: the version tags of a repository,

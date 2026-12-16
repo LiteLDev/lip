@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -19,7 +20,7 @@ func newClientGameHarness(t *testing.T, game string) *harness {
 	h := newHarness(t)
 	h.side = pkgmodel.SideClient
 	h.restart()
-	h.e.opts.GameVersion = game
+	h.setGame(game)
 	return h
 }
 
@@ -100,16 +101,24 @@ func TestClientGameUnknownGameSatisfiesEveryRange(t *testing.T) {
 	}
 }
 
-func TestClientGameIsNotInstalledAsAPackage(t *testing.T) {
+func TestClientGameRequestIsInstalledByTheHost(t *testing.T) {
 	h := newClientGameHarness(t, "1.21.50.07")
-	err := h.install("github.com/liteldev/MINECRAFT")
-	if err == nil {
-		t.Fatal("installed the client game")
+	h.addDownload(levimcAPI+"mc/gdk/versions/index.json", []byte(`{ "release": [ { "version": "1.21.60.10" },`+
+		` { "version": "1.21.60.03" }, { "version": "1.21.50.07" } ], "preview": [ { "version": "1.21.70.20" } ] }`))
+	h.must(h.install("github.com/liteldev/MINECRAFT@1.21.60"))
+	game := h.e.opts.Game.(*stubGame)
+	if want := []string{"1.21.60.10 "}; !slices.Equal(game.installed, want) {
+		t.Fatalf("installed %v, want %v", game.installed, want)
 	}
-	if text := FormatError(err); !strings.Contains(text, "virtual package") {
-		t.Fatalf("error %q does not say the client game is virtual", text)
+	if h.hasLock() && len(h.packages()) > 0 {
+		t.Fatalf("recorded the game as a package: %v", h.summary())
 	}
 	if h.readClientGame() {
 		t.Fatal("the client game was read from a repository")
+	}
+
+	h.must(h.uninstall("minecraft"))
+	if game.removed != 1 {
+		t.Fatalf("uninstalled the game %d times", game.removed)
 	}
 }

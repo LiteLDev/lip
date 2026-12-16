@@ -103,12 +103,12 @@ func TestInstallCancelledWhileApplyingUndoesChanges(t *testing.T) {
 	h.addModZip("B", "")
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	h.e.inst.RunCommand = func(_ context.Context, _, command string, _ io.Writer) error {
+	h.e.inst.Runner = runFunc(func(_ context.Context, _, command string, _ io.Writer) error {
 		if command == "a-post" {
 			cancel()
 		}
 		return nil
-	}
+	})
 	before := h.snapshot()
 	err := h.e.Install(ctx, []string{"a.zip", "b.zip"}, false, false, false)
 	if !errors.Is(err, context.Canceled) {

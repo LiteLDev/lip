@@ -1,10 +1,28 @@
 package engine
 
-import "context"
+import (
+	"context"
+
+	"github.com/LiteLDev/lip/sdk/go/host"
+)
 
 // ConfirmHooksFunc asks the user, once for all the packages, whether to run
-// their hook commands (Options.ConfirmHooks).
+// their hook commands: a host.Confirmer of a function.
 type ConfirmHooksFunc func(ctx context.Context, packages []HookConfirmation) (bool, error)
+
+// ConfirmHooks calls f; a nil f answers yes.
+func (f ConfirmHooksFunc) ConfirmHooks(ctx context.Context, packages []HookConfirmation) (bool, error) {
+	if f == nil {
+		return true, nil
+	}
+	return f(ctx, packages)
+}
+
+// isNilConfirmer reports whether c is nil or holds a nil ConfirmHooksFunc.
+func isNilConfirmer(c host.Confirmer) bool {
+	f, ok := c.(ConfirmHooksFunc)
+	return c == nil || ok && f == nil
+}
 
 // HookPolicy is how one package operation treats hook commands, as the
 // options --no-hooks and --yes of lip do (prot/lip-install.1.scd and
@@ -15,7 +33,7 @@ type HookPolicy struct {
 	// Confirm asks about the hook commands that need a confirmation; nil
 	// leaves it to the application's default (ConfirmHooksFor). A command
 	// given --yes passes one that answers yes.
-	Confirm ConfirmHooksFunc
+	Confirm host.Confirmer
 }
 
 type hookPolicyKey struct{}
@@ -44,16 +62,16 @@ func SkipHooks(ctx context.Context, runHooks bool) bool {
 	return HookPolicyOf(ctx).NoHooks || !runHooks
 }
 
-// ConfirmHooksFor returns the Options.ConfirmHooks of an operation run with
+// ConfirmHooksFor returns the Options.Confirmer of an operation run with
 // ctx: the Confirm of its policy, else fallback (such as the application's
 // window asking its user). With neither it returns nil, which answers yes, as
 // lip does without a terminal.
-func ConfirmHooksFor(ctx context.Context, fallback ConfirmHooksFunc) func(context.Context, []HookConfirmation) (bool, error) {
+func ConfirmHooksFor(ctx context.Context, fallback host.Confirmer) host.Confirmer {
 	confirm := HookPolicyOf(ctx).Confirm
-	if confirm == nil {
+	if isNilConfirmer(confirm) {
 		confirm = fallback
 	}
-	if confirm == nil {
+	if isNilConfirmer(confirm) {
 		return nil
 	}
 	return confirm

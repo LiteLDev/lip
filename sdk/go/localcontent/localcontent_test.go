@@ -15,6 +15,7 @@ import (
 
 	"github.com/LiteLDev/lip/sdk/go/archive"
 	"github.com/LiteLDev/lip/sdk/go/engine"
+	"github.com/LiteLDev/lip/sdk/go/host"
 	"github.com/LiteLDev/lip/sdk/go/install"
 	"github.com/LiteLDev/lip/sdk/go/pkgfile"
 	"github.com/LiteLDev/lip/sdk/go/pkgmodel"
@@ -180,7 +181,7 @@ func (n noNetwork) RoundTrip(r *http.Request) (*http.Response, error) {
 }
 
 func newEngine(t *testing.T, root string, layout *install.BedrockLayout) *engine.Engine {
-	return engine.New(root, engine.Options{Platform: "win-x64", BedrockLayout: layout, GameVersion: "1.21.130.3",
+	return engine.New(root, engine.Options{Platform: "win-x64", BedrockLayout: layout, Game: fixedGame("1.21.130.3"),
 		HTTPClient: &http.Client{Transport: noNetwork{t}}}, nil)
 }
 
@@ -409,4 +410,18 @@ func TestSharedLayoutOutsideTheWorkspace(t *testing.T) {
 	if err := e.Update(ctx, []string{world}, false, false); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// fixedGame is a host.GameProvider whose workspace has a fixed build of the
+// game, which it never changes.
+type fixedGame string
+
+func (g fixedGame) Installed(context.Context, string) (string, error) { return string(g), nil }
+
+func (fixedGame) Install(context.Context, string, string, string, host.Reporter) error {
+	return errors.New("no game is installed in tests")
+}
+
+func (fixedGame) Uninstall(context.Context, string, host.Reporter) error {
+	return errors.New("no game is uninstalled in tests")
 }

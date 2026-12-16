@@ -14,13 +14,28 @@
 // prot/lip-uninstall.1.scd, prot/lip-update.1.scd, prot/lip-list.1.scd,
 // prot/lip-compatibility.7.scd) on top of the other packages of the SDK:
 //
-//	New(dir, Options{GithubProxy, HTTPClient, Side, Platform}, reporter)
+//	New(dir, Options{GithubProxy, HTTPClient, Side, Platform, Game, Runner, Confirmer}, reporter)
 //	Install(packages, dryRun, ignoreScripts, noDependencies)
 //	Update(packages, dryRun, ignoreScripts)
 //	Uninstall(packages, dryRun, ignoreScripts, noDependencies)
+//	Plan(update, packages) -> OperationPlan (a dry run's packages and game)
 //	List() -> explicit, implicit "<identity>@<version>"
 //	Packages() -> []InstalledPackage
-//	CacheClean()
+//	HasJournal(), Recover()
+//	ImportLocalMod(folder, source, replace), ReleaseLocalMod(folder)
+//	CacheClean(), CacheSize()
+//
+// Dependency kinds (prot/lip-package.7.scd, "Dependency kinds"): "@modpack"
+// is never resolved; a key without '/' is github.com/LiteLDev/<key>; the
+// game, github.com/LiteLDev/minecraft or its legacy alias
+// github.com/LiteLDev/bds[#<build hint>], is never resolved from a
+// repository: the game that Options.Game reports satisfies it, and
+// installing or changing the game is a call to Options.Game made outside the
+// transaction (before it on install, after it on uninstall). The versions of
+// the packages github.com/LiteLDev/<name> come only from
+// https://levimc.org/api/v5/mods/<id>/index.json, never from the tags of
+// their repositories; their archives are still read from them, at the
+// commit of the one tag of the version chosen.
 //
 // An operation takes the workspace lock (.lip/lock) and first finishes or
 // undoes an interrupted operation (txn), reads the state file
@@ -62,6 +77,7 @@ import (
 	"time"
 
 	"github.com/LiteLDev/lip/sdk/go/graph"
+	"github.com/LiteLDev/lip/sdk/go/host"
 	"github.com/LiteLDev/lip/sdk/go/install"
 	"github.com/LiteLDev/lip/sdk/go/report"
 )
@@ -138,12 +154,46 @@ func WithHookPolicy(ctx context.Context, p HookPolicy) context.Context { panic("
 // runHooks is the value of run_hooks, true by default.
 func SkipHooks(ctx context.Context, runHooks bool) bool { panic("stub") }
 
-// ConfirmHooksFor returns the Options.ConfirmHooks of an operation run with
+// ConfirmHooksFor returns the Options.Confirmer of an operation run with
 // ctx: the Confirm of its policy, else fallback (such as the application's
 // window asking its user). With neither it returns nil, which answers yes, as
 // lip does without a terminal.
-func ConfirmHooksFor(ctx context.Context, fallback ConfirmHooksFunc) func(context.Context, []HookConfirmation) (bool, error) {
-	panic("stub")
+func ConfirmHooksFor(ctx context.Context, fallback host.Confirmer) host.Confirmer { panic("stub") }
+
+// CodeOf is the stable error code of an error of the engine (Code*), "" for
+// an error without one.
+func CodeOf(err error) string { panic("stub") }
+
+// The stable error codes of the engine: they keep their meaning in every
+// release of this major version (CodeOf).
+const (
+	// CodeVersionNotFound: no version of the package, or no build of the
+	// game, satisfies what is asked; a package of LiteLDev that the
+	// catalogue of levimc.org has no file for has no versions.
+	CodeVersionNotFound = "ERR_PKG_VERSION_NOT_FOUND"
+)
+
+// OperationPlan is what an operation would do (Plan): the packages of the
+// state file it would write, and the change of the game it would make
+// through the host (nil for none).
+type OperationPlan struct {
+	Packages []PlannedPackage
+	Game     *GameChange
+}
+
+// GameChange is what an operation does to the game of the workspace through
+// the host's GameProvider.
+type GameChange struct {
+	// Uninstall is true when the game is uninstalled; otherwise Version is
+	// installed.
+	Uninstall bool
+	// Version is the build of the game installed (e.g. "1.21.130.3").
+	Version string
+	// BuildHint is the variant of the dependency on github.com/LiteLDev/bds
+	// that asked for the build ("windows", "linux"), "" for none.
+	BuildHint string
+	// Installed is the build installed before ("" for none).
+	Installed string
 }
 
 // PlannedPackage is a package of the state file an operation would write
@@ -152,9 +202,6 @@ type PlannedPackage struct {
 	InstalledPackage
 	FromToothJSON bool
 }
-
-// CurseForgeReader reads a URL of the CurseForge API (with its API key).
-type CurseForgeReader func(ctx context.Context, url string) ([]byte, error)
 
 // CurseForgeFileInfo is what CurseForgeFileGroups reads of a file of a
 // CurseForge project.
@@ -168,8 +215,6 @@ type CurseForgeFileInfo struct {
 
 // Options configure an Engine.
 type Options struct {
-	// RunCommand adapts package hooks to the selected Windows runtime.
-	RunCommand install.CommandRunner
 	// GithubProxy is the github_proxy setting (prot/config.toml.5.scd);
 	// "" means none. The caller resolves the configuration and any override.
 	GithubProxy string
@@ -195,37 +240,31 @@ type Options struct {
 	// server layout (install.ServerLayout). An application that manages
 	// client workspaces sets its client layout.
 	BedrockLayout *install.BedrockLayout
-	// ReadCurseForge reads a URL of the CurseForge API with the application's
-	// API key, for the packages of curseforge.com/<project> (curseforge.go);
-	// nil means they cannot be read.
-	ReadCurseForge CurseForgeReader
-	// GameVersion is the game version of the instance (e.g. "1.21.130.3"),
-	// which selects the files of CurseForge made for it and satisfies or
-	// rejects the game dependency (pkgmodel.MinecraftID, the client game,
-	// never read from a repository) of a client entry; "" selects all files
-	// and satisfies every such dependency.
-	GameVersion string
-	// ConfirmHooks asks the user, once for all of them, whether to run the
+	// CurseForgeAPIKey is the application's key of the CurseForge API, sent
+	// as the header x-api-key, for the packages of curseforge.com/<project>;
+	// "" means they cannot be read.
+	CurseForgeAPIKey string
+	// Game sets up the game of the workspace, which satisfies the virtual
+	// dependencies on github.com/LiteLDev/minecraft and on its legacy alias
+	// github.com/LiteLDev/bds, and selects the files of CurseForge made for
+	// it. nil: the game of the workspace is unknown, so it satisfies every
+	// such dependency, and the game cannot be installed or uninstalled.
+	Game host.GameProvider
+	// Runner runs the hook commands of packages with the host's shell; nil
+	// fails every hook command that would run.
+	Runner host.CommandRunner
+	// Confirmer asks the user, once for all of them, whether to run the
 	// hook commands of the packages that need a confirmation (lip's
 	// prot/lip-workspace.7.scd, "Confirming hook commands"); false skips
 	// their hook commands and the operation goes on. nil answers yes, as lip
 	// does without a terminal. It is never called in a dry run or when the
 	// operation runs no hooks (ignoreScripts).
-	ConfirmHooks func(ctx context.Context, packages []HookConfirmation) (bool, error)
+	Confirmer host.Confirmer
 }
 
-// HookConfirmation is a package whose hook commands need a confirmation:
-// installed with hook commands not confirmed before, or uninstalled with
-// uninstall hook commands not confirmed before.
-type HookConfirmation struct {
-	// Identity is the package id, then '#' and the variant when not "".
-	Identity string `json:"identity"`
-	Version  string `json:"version"`
-	// Uninstall is true for a package that the operation uninstalls.
-	Uninstall bool `json:"uninstall"`
-	// Commands are the hook commands that would run, as "<stage>: <command>".
-	Commands []string `json:"commands"`
-}
+// HookConfirmation is a package whose hook commands need a confirmation
+// (host.HookConfirmation).
+type HookConfirmation = host.HookConfirmation
 
 // InstalledPackage is a package of the state file.
 type InstalledPackage struct {
@@ -265,12 +304,47 @@ type Engine struct {
 }
 
 // Plan runs Install (or, with update, Update) of packages as a dry run and
-// returns the packages of the state file it would write, so that an
-// application can check what a retry would do before it runs it. It fails as
-// the operation would.
-func (e *Engine) Plan(ctx context.Context, update bool, packages []string) ([]PlannedPackage, error) {
+// returns what it would do, so that an application can check what a retry
+// would do before it runs it. It fails as the operation would.
+func (e *Engine) Plan(ctx context.Context, update bool, packages []string) (*OperationPlan, error) {
 	panic("stub")
 }
+
+// HasJournal reports whether an interrupted operation left its journal in
+// the workspace, which the next operation (or Recover) finishes or undoes.
+func (e *Engine) HasJournal() bool { panic("stub") }
+
+// Recover takes the workspace lock and finishes or undoes what an
+// interrupted operation left in the journal (prot/journal.5.scd,
+// "Recovery"); false when there was none.
+func (e *Engine) Recover(ctx context.Context) (bool, error) { panic("stub") }
+
+// CacheSize is the number of bytes of the regular files in the package cache
+// (prot/lip-cache.1.scd); 0 when the cache does not exist.
+func (e *Engine) CacheSize(ctx context.Context) (int64, error) { panic("stub") }
+
+// ImportLocalMod copies the directory source, a mod that is no package, into
+// mods/<folder>/ in one transaction, releasing the content package of
+// levimc.internal that owns that folder, if any: an explicitly installed mod
+// levimc.internal/mcmod/<folder> from a local archive, with one "mcmod"
+// asset, no dependencies, hooks, preserve or purge, all of whose files are
+// below mods/<folder>/, and on which no package depends. The mod is then
+// nobody's. A file that exists already is replaced only when replace(path)
+// says so, path being '/'-separated and relative to source; a folder whose
+// manifest.json is disabled (manifest.json.close) stays disabled: the
+// manifest.json of source replaces manifest.json.close. False when folder is
+// not one directory name, its files belong to a package that cannot be
+// released, or the workspace has a tooth_lock.json and no state file yet.
+func (e *Engine) ImportLocalMod(ctx context.Context, folder, source string, replace func(path string) bool) (bool, error) {
+	panic("stub")
+}
+
+// ReleaseLocalMod drops the record of the content package that owns
+// mods/<folder>/ (as ImportLocalMod releases it) from the state file, before
+// the application deletes the whole folder; its files are left as they
+// are. False when folder is not one directory name or its files belong to a
+// package that cannot be released.
+func (e *Engine) ReleaseLocalMod(ctx context.Context, folder string) (bool, error) { panic("stub") }
 
 // New returns an engine for the workspace dir.
 func New(dir string, opts Options, r report.Reporter) *Engine { panic("stub") }
@@ -315,6 +389,9 @@ func (e *Engine) CacheClean(ctx context.Context) error { panic("stub") }
 type Error struct {
 	Msg string
 	Err error
+	// Code is the stable error code of the failure (Code*), "" when it has
+	// none.
+	Code string
 	// contains filtered or unexported fields
 }
 
@@ -326,8 +403,13 @@ func (e *Error) Unwrap() error { panic("stub") }
 func (e *Error) Is(target error) bool { panic("stub") }
 
 // ConfirmHooksFunc asks the user, once for all the packages, whether to run
-// their hook commands (Options.ConfirmHooks).
+// their hook commands: a host.Confirmer of a function.
 type ConfirmHooksFunc func(ctx context.Context, packages []HookConfirmation) (bool, error)
+
+// ConfirmHooks calls f; a nil f answers yes.
+func (f ConfirmHooksFunc) ConfirmHooks(ctx context.Context, packages []HookConfirmation) (bool, error) {
+	panic("stub")
+}
 
 // HookPolicy is how one package operation treats hook commands, as the
 // options --no-hooks and --yes of lip do (prot/lip-install.1.scd and
@@ -338,5 +420,5 @@ type HookPolicy struct {
 	// Confirm asks about the hook commands that need a confirmation; nil
 	// leaves it to the application's default (ConfirmHooksFor). A command
 	// given --yes passes one that answers yes.
-	Confirm ConfirmHooksFunc
+	Confirm host.Confirmer
 }

@@ -21,17 +21,17 @@ func TestHookPolicyAndRunHooks(t *testing.T) {
 	}
 	asked := 0
 	window := ConfirmHooksFunc(func(context.Context, []HookConfirmation) (bool, error) { asked++; return false, nil })
-	if yes, _ := ConfirmHooksFor(ctx, window)(ctx, nil); yes || asked != 1 {
+	if yes, _ := ConfirmHooksFor(ctx, window).ConfirmHooks(ctx, nil); yes || asked != 1 {
 		t.Fatal("fallback confirmation not used")
 	}
-	cli := WithHookPolicy(ctx, HookPolicy{Confirm: func(context.Context, []HookConfirmation) (bool, error) { return true, nil }})
-	if yes, _ := ConfirmHooksFor(cli, window)(cli, nil); !yes || asked != 1 {
+	cli := WithHookPolicy(ctx, HookPolicy{Confirm: ConfirmHooksFunc(func(context.Context, []HookConfirmation) (bool, error) { return true, nil })})
+	if yes, _ := ConfirmHooksFor(cli, window).ConfirmHooks(cli, nil); !yes || asked != 1 {
 		t.Fatal("the caller's confirmation wins")
 	}
 	var none context.Context
 	if HookPolicyOf(none).NoHooks {
 		t.Fatal("nil context")
 	}
-	// The result fits Options.ConfirmHooks.
-	_ = Options{ConfirmHooks: ConfirmHooksFor(cli, nil)}
+	// The result fits Options.Confirmer.
+	_ = Options{Confirmer: ConfirmHooksFor(cli, nil)}
 }

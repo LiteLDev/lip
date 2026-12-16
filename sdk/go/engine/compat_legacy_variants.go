@@ -325,12 +325,19 @@ type PlannedPackage struct {
 	FromToothJSON bool
 }
 
+// OperationPlan is what an operation would do (Plan): the packages of the
+// state file it would write, and the change of the game it would make
+// through the host (nil for none).
+type OperationPlan struct {
+	Packages []PlannedPackage
+	Game     *GameChange
+}
+
 // Plan runs Install (or, with update, Update) of packages as a dry run and
-// returns the packages of the state file it would write, so that an
-// application can check what a retry would do before it runs it. It fails as
-// the operation would.
-func (e *Engine) Plan(ctx context.Context, update bool, packages []string) ([]PlannedPackage, error) {
-	var out []PlannedPackage
+// returns what it would do, so that an application can check what a retry
+// would do before it runs it. It fails as the operation would.
+func (e *Engine) Plan(ctx context.Context, update bool, packages []string) (*OperationPlan, error) {
+	out := &OperationPlan{Packages: []PlannedPackage{}}
 	planned := false
 	e.onPlan = func(lf *pkgmodel.LockFile) {
 		planned = true
@@ -342,12 +349,13 @@ func (e *Engine) Plan(ctx context.Context, update bool, packages []string) ([]Pl
 					fromTooth = v == compat.ToothFileName
 				}
 			}
-			out = append(out, PlannedPackage{InstalledPackage: InstalledPackage{Identity: install.LockedIdentity(p),
-				ID: stringMember(p.Manifest, "id"), Variant: p.Variant, Version: install.LockedVersion(p),
-				Explicit: p.Explicit, Ref: p.Ref}, FromToothJSON: fromTooth})
+			out.Packages = append(out.Packages, PlannedPackage{InstalledPackage: InstalledPackage{
+				Identity: install.LockedIdentity(p), ID: stringMember(p.Manifest, "id"), Variant: p.Variant,
+				Version: install.LockedVersion(p), Explicit: p.Explicit, Ref: p.Ref}, FromToothJSON: fromTooth})
 		}
 	}
-	defer func() { e.onPlan = nil }()
+	e.onGame = func(g *GameChange) { out.Game = g }
+	defer func() { e.onPlan, e.onGame = nil, nil }()
 	var err error
 	if update {
 		err = e.Update(ctx, packages, true, false)
@@ -357,7 +365,10 @@ func (e *Engine) Plan(ctx context.Context, update bool, packages []string) ([]Pl
 	if err == nil && !planned {
 		err = &Error{Msg: "internal error: the dry run planned nothing"}
 	}
-	return out, err
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // #endregion

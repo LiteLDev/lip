@@ -14,6 +14,7 @@ import (
 
 	"github.com/LiteLDev/lip/sdk/go/archive"
 	"github.com/LiteLDev/lip/sdk/go/engine"
+	"github.com/LiteLDev/lip/sdk/go/host"
 	"github.com/LiteLDev/lip/sdk/go/install"
 	"github.com/LiteLDev/lip/sdk/go/localcontent"
 	"github.com/LiteLDev/lip/sdk/go/pkgfile"
@@ -51,7 +52,7 @@ func TestExportContentPackagesAndModsInstallsBack(t *testing.T) {
 	ctx := context.Background()
 	root := t.TempDir()
 	newEngine := func(dir string) *engine.Engine {
-		return engine.New(dir, engine.Options{Platform: "win-x64", GameVersion: "1.21.130.3",
+		return engine.New(dir, engine.Options{Platform: "win-x64", Game: fixedGame("1.21.130.3"),
 			HTTPClient: &http.Client{Transport: noNetwork{t}}}, nil)
 	}
 	// Imported: a mod, a pack, an add-on and a world.
@@ -177,4 +178,18 @@ func TestDisplayIdentityHidesLevimcInternal(t *testing.T) {
 			t.Errorf("displayIdentity(%q) = %q, want %q", in, got, want)
 		}
 	}
+}
+
+// fixedGame is a host.GameProvider whose workspace has a fixed build of the
+// game, which it never changes.
+type fixedGame string
+
+func (g fixedGame) Installed(context.Context, string) (string, error) { return string(g), nil }
+
+func (fixedGame) Install(context.Context, string, string, string, host.Reporter) error {
+	return errors.New("no game is installed in tests")
+}
+
+func (fixedGame) Uninstall(context.Context, string, host.Reporter) error {
+	return errors.New("no game is uninstalled in tests")
 }
