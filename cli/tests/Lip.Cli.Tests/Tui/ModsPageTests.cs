@@ -1354,8 +1354,8 @@ public sealed class ModsPageTests {
       await tui.WaitFor("An economy core");
       Assert.Equal(2, Volatile.Read(ref reads));
       Assert.Same(
-          await tui.Context.Catalog.GetIndex(TestContext.Current.CancellationToken),
-          await tui.Context.Catalog.GetIndex(TestContext.Current.CancellationToken));
+          await tui.Context.Catalog.GetIndexAsync(TestContext.Current.CancellationToken),
+          await tui.Context.Catalog.GetIndexAsync(TestContext.Current.CancellationToken));
       Assert.Equal(2, Volatile.Read(ref reads));
     }
     finally {
