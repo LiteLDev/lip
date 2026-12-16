@@ -332,11 +332,11 @@ public static class ManifestEditorText {
           "Not a package id, or a package id with #variant.",
           "不是包 ID，也不是带 #变体 的包 ID。",
           "不是套件 ID，也不是帶 #變體 的套件 ID。"),
-      DraftProblemKind.NotVirtualDependency => L.T(
+      DraftProblemKind.IgnoredFakeDependency => L.T(
           "A key starting with @ other than @modpack and @library is ignored.",
           "除 @modpack 和 @library 外，以 @ 开头的键会被忽略。",
           "除 @modpack 和 @library 外，以 @ 開頭的鍵會被忽略。"),
-      DraftProblemKind.NotModpackRange => L.T(
+      DraftProblemKind.NotFakeDependencyRange => L.T(
           "The value of @modpack and of @library must be *.",
           "@modpack 和 @library 的值必须是 *。",
           "@modpack 和 @library 的值必須是 *。"),

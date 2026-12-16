@@ -380,14 +380,15 @@ public enum DraftProblemKind {
   /// </summary>
   DuplicateDependency,
   /// <summary>
-  /// No longer reported: a key that starts with "@" and is not a defined fake dependency is
-  /// ignored (prot/lip-package.7.scd, "Dependency kinds").
+  /// The key starts with "@" but is not a defined fake dependency ("@modpack" or "@library"):
+  /// lip ignores it (prot/lip-package.7.scd, "Dependency kinds"). A notice, not a problem:
+  /// HasProblems does not count it.
   /// </summary>
-  NotVirtualDependency,
+  IgnoredFakeDependency,
   /// <summary>
   /// The value of a defined fake dependency, "@modpack" or "@library", is not "*".
   /// </summary>
-  NotModpackRange,
+  NotFakeDependencyRange,
   /// <summary>
   /// The range is not a range; Detail is Semver's reason.
   /// </summary>

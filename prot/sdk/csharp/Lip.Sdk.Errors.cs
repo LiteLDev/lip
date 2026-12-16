@@ -32,63 +32,67 @@ public class LipException(string code, string message, Exception? inner = null)
 }
 
 /// <summary>
-/// The stable error codes of the SDK (lip-sdk(3), "Errors"): the same strings in the SDKs of every
-/// language. They keep their meaning in every release of a major version. The codes of the table
-/// of conformance/sdk/errors.json come first; the codes after "The package engine" are those of
-/// the exceptions of the SDK that the table has no code for.
+/// The stable error codes of the SDK, the table of lip-sdk(3), "Errors" and of
+/// conformance/sdk/errors.json, in its order: the same strings in the SDKs of every language. They
+/// keep their meaning in every release of a major version. A failure that no other code names has
+/// PkgOperationFailed; a failure of the host's own interfaces keeps the host's code.
 /// </summary>
 public static class ErrorCodes {
-  // The table of conformance/sdk/errors.json.
+  /// <summary>
+  /// The operation was cancelled.
+  /// </summary>
+  public const string PkgTaskCancelled = "ERR_PKG_TASK_CANCELLED";
 
   /// <summary>
-  /// The catalogue did not respond in time.
+  /// index.json of the catalogue was not received in time.
   /// </summary>
   public const string PkgIndexTimeout = "ERR_PKG_INDEX_TIMEOUT";
 
   /// <summary>
-  /// The catalogue cannot be read.
+  /// index.json of the catalogue cannot be read, and the cache has none.
   /// </summary>
   public const string PkgIndexUnavailable = "ERR_PKG_INDEX_UNAVAILABLE";
 
   /// <summary>
-  /// A package is not in the catalogue.
+  /// The catalogue has no file for that id, or no mod of it.
   /// </summary>
   public const string PkgNotFound = "ERR_PKG_NOT_FOUND";
 
   /// <summary>
-  /// A package has no such version, or no versions.
+  /// The version asked for is not a version of the package.
   /// </summary>
   public const string PkgVersionNotFound = "ERR_PKG_VERSION_NOT_FOUND";
 
   /// <summary>
-  /// The installed state of a package in the workspace cannot be read.
+  /// Whether the loader is installed cannot be told.
   /// </summary>
   public const string PkgQueryFailed = "ERR_PKG_QUERY_FAILED";
 
   /// <summary>
-  /// The game of the workspace is not one that the package runs on.
-  /// </summary>
-  public const string PkgGameVersionUnsupported = "ERR_PKG_GAME_VERSION_UNSUPPORTED";
-
-  /// <summary>
-  /// A version has client entries, but none for the platform of the instance.
-  /// </summary>
-  public const string PkgNoAndroidBuild = "ERR_PKG_NO_ANDROID_BUILD";
-
-  /// <summary>
-  /// The loader list (the file of LeviLamina) cannot be read.
+  /// The loader list cannot be read.
   /// </summary>
   public const string FetchLoaderDb = "ERR_FETCH_LL_DB";
 
   /// <summary>
-  /// No version of LeviLamina fits the game and the loader ranges.
+  /// The version does not run on the game of the workspace, or a game that an operation needs
+  /// cannot be had.
+  /// </summary>
+  public const string PkgGameVersionUnsupported = "ERR_PKG_GAME_VERSION_UNSUPPORTED";
+
+  /// <summary>
+  /// No loader choice exists.
   /// </summary>
   public const string LoaderNoCompatibleVersion = "ERR_LL_NO_COMPATIBLE_VERSION";
 
   /// <summary>
-  /// The version needs the loader, and no version of LeviLamina is chosen.
+  /// The loader that was asked for is not a loader choice.
   /// </summary>
   public const string LoaderVersionUnsupported = "ERR_LL_VERSION_UNSUPPORTED";
+
+  /// <summary>
+  /// The version has no client entry for the platform of the instance, an Android platform.
+  /// </summary>
+  public const string PkgNoAndroidBuild = "ERR_PKG_NO_ANDROID_BUILD";
 
   /// <summary>
   /// A local path names nothing.
@@ -96,164 +100,114 @@ public static class ErrorCodes {
   public const string PkgLocalNotFound = "ERR_PKG_LOCAL_NOT_FOUND";
 
   /// <summary>
-  /// A local file or directory is not a package.
+  /// A local path names no package.
   /// </summary>
   public const string PkgLocalNotAPackage = "ERR_PKG_LOCAL_NOT_A_PACKAGE";
 
   /// <summary>
-  /// A modpack file (.mcmodpack) is not a modpack.
+  /// A modpack file is not that of a modpack with a game dependency.
   /// </summary>
   public const string NotAModpack = "ERR_NOT_A_MODPACK";
 
   /// <summary>
-  /// A GitHub proxy is not valid.
+  /// A value of github_proxy is not valid.
   /// </summary>
   public const string PkgInvalidGithubProxy = "ERR_PKG_INVALID_GITHUB_PROXY";
 
   /// <summary>
-  /// A path does not name a configuration file inside the directory of the mod.
-  /// </summary>
-  public const string ModConfigPath = "ERR_MODCFG_PATH";
-
-  /// <summary>
-  /// A configuration file of a mod cannot be read.
-  /// </summary>
-  public const string ModConfigRead = "ERR_MODCFG_READ";
-
-  /// <summary>
-  /// A configuration file of a mod is not valid JSON or TOML.
-  /// </summary>
-  public const string ModConfigParse = "ERR_MODCFG_PARSE";
-
-  /// <summary>
-  /// A value set in a configuration file of a mod is not valid.
-  /// </summary>
-  public const string ModConfigValue = "ERR_MODCFG_VALUE";
-
-  /// <summary>
-  /// A configuration file of a mod cannot be written.
-  /// </summary>
-  public const string ModConfigWrite = "ERR_MODCFG_WRITE";
-
-  /// <summary>
-  /// The operation was cancelled.
-  /// </summary>
-  public const string PkgTaskCancelled = "ERR_PKG_TASK_CANCELLED";
-
-  // The package engine.
-
-  /// <summary>
-  /// A configuration file of lip, or the schema of a configuration file of a mod, cannot be used.
-  /// </summary>
-  public const string ConfigInvalid = "ERR_CONFIG_INVALID";
-
-  /// <summary>
-  /// A TOML file is not a TOML document that represents a JSON value.
-  /// </summary>
-  public const string TomlParse = "ERR_TOML_PARSE";
-
-  /// <summary>
-  /// A package file, an entry of one, or a tooth.json is not valid.
-  /// </summary>
-  public const string PkgInvalidPackage = "ERR_PKG_INVALID_PACKAGE";
-
-  /// <summary>
-  /// A package file is of a format newer than the SDK knows.
-  /// </summary>
-  public const string PkgNewerFormat = "ERR_PKG_NEWER_FORMAT";
-
-  /// <summary>
-  /// The state file, or the layout of the workspace, is not valid.
-  /// </summary>
-  public const string PkgInvalidWorkspace = "ERR_PKG_INVALID_WORKSPACE";
-
-  /// <summary>
-  /// No archive of a source is a package, or none can be obtained.
-  /// </summary>
-  public const string PkgNoPackageFound = "ERR_PKG_NO_PACKAGE_FOUND";
-
-  /// <summary>
-  /// A source names packages, but none has an entry for the environment.
-  /// </summary>
-  public const string PkgNoEntryForEnvironment = "ERR_PKG_NO_ENTRY_FOR_ENVIRONMENT";
-
-  /// <summary>
-  /// Installing or uninstalling a package failed for another reason that this table names.
-  /// </summary>
-  public const string PkgInstallFailed = "ERR_PKG_INSTALL_FAILED";
-
-  /// <summary>
-  /// An install requests a package that is already explicitly installed.
-  /// </summary>
-  public const string PkgAlreadyExplicitlyInstalled = "ERR_PKG_ALREADY_EXPLICITLY_INSTALLED";
-
-  /// <summary>
-  /// A package is not installed.
-  /// </summary>
-  public const string PkgNotInstalled = "ERR_PKG_NOT_INSTALLED";
-
-  /// <summary>
-  /// A package is installed, but not explicitly.
-  /// </summary>
-  public const string PkgNotExplicit = "ERR_PKG_NOT_EXPLICIT";
-
-  /// <summary>
-  /// No valid set of packages satisfies the requests.
-  /// </summary>
-  public const string PkgUnsatisfiable = "ERR_PKG_UNSATISFIABLE";
-
-  /// <summary>
-  /// A file owned by another package, a duplicate identity or a duplicate name.
-  /// </summary>
-  public const string PkgConflict = "ERR_PKG_CONFLICT";
-
-  /// <summary>
-  /// An argument of an operation is not valid.
-  /// </summary>
-  public const string PkgInvalidArgument = "ERR_PKG_INVALID_ARGUMENT";
-
-  /// <summary>
-  /// The state file records another environment.
-  /// </summary>
-  public const string PkgEnvMismatch = "ERR_PKG_ENV_MISMATCH";
-
-  /// <summary>
-  /// Another process is changing the workspace.
+  /// Another process holds the workspace lock.
   /// </summary>
   public const string PkgWorkspaceLocked = "ERR_PKG_WORKSPACE_LOCKED";
 
   /// <summary>
-  /// Another process runs the server of the workspace.
+  /// Recovering an interrupted operation fails, and .lip/journal is kept.
   /// </summary>
-  public const string PkgServerRunning = "ERR_PKG_SERVER_RUNNING";
+  public const string PkgInterrupted = "ERR_PKG_INTERRUPTED";
 
   /// <summary>
-  /// A network request failed, or a server sent what cannot be used.
+  /// A package argument or a request is not valid.
   /// </summary>
-  public const string PkgNetwork = "ERR_PKG_NETWORK";
+  public const string PkgInvalidArgument = "ERR_PKG_INVALID_ARGUMENT";
 
   /// <summary>
-  /// A hook command failed.
+  /// An archive is not a package, or its package file, or a key of its deps, is not valid.
+  /// </summary>
+  public const string PkgInvalidPackage = "ERR_PKG_INVALID_PACKAGE";
+
+  /// <summary>
+  /// The state file, or the journal, cannot be read.
+  /// </summary>
+  public const string PkgInvalidState = "ERR_PKG_INVALID_STATE";
+
+  /// <summary>
+  /// A TOML file cannot be parsed.
+  /// </summary>
+  public const string TomlParse = "ERR_TOML_PARSE";
+
+  /// <summary>
+  /// A JSON file cannot be parsed.
+  /// </summary>
+  public const string JsonParse = "ERR_JSON_PARSE";
+
+  /// <summary>
+  /// A requested package is already explicitly installed, or two requests name the same
+  /// identity.
+  /// </summary>
+  public const string PkgAlreadyInstalled = "ERR_PKG_ALREADY_INSTALLED";
+
+  /// <summary>
+  /// A request of an update or an uninstallation names no installed package.
+  /// </summary>
+  public const string PkgNotInstalled = "ERR_PKG_NOT_INSTALLED";
+
+  /// <summary>
+  /// A request or a dependency has no candidate, or no set of packages is a valid state.
+  /// </summary>
+  public const string PkgUnresolved = "ERR_PKG_UNRESOLVED";
+
+  /// <summary>
+  /// An archive, an asset or a repository cannot be obtained.
+  /// </summary>
+  public const string PkgDownloadFailed = "ERR_PKG_DOWNLOAD_FAILED";
+
+  /// <summary>
+  /// A file to write is owned by another package that it may not override, is below .lip, or
+  /// has a path that the platform forbids.
+  /// </summary>
+  public const string PkgFileConflict = "ERR_PKG_FILE_CONFLICT";
+
+  /// <summary>
+  /// A hook command exits with a code other than 0, or cannot be started.
   /// </summary>
   public const string PkgHookFailed = "ERR_PKG_HOOK_FAILED";
 
   /// <summary>
-  /// Reading or writing a file failed.
+  /// Any other failure; the code of a failure that no other code names.
   /// </summary>
-  public const string PkgIo = "ERR_PKG_IO";
+  public const string PkgOperationFailed = "ERR_PKG_OPERATION_FAILED";
 
   /// <summary>
-  /// An interrupted operation cannot be recovered.
+  /// A configuration file of a mod: its path is not one of the mod.
   /// </summary>
-  public const string PkgRecoveryFailed = "ERR_PKG_RECOVERY_FAILED";
+  public const string ModConfigPath = "ERR_MODCFG_PATH";
 
   /// <summary>
-  /// The operation did not finish in time.
+  /// A configuration file of a mod: it cannot be read.
   /// </summary>
-  public const string PkgTimeout = "ERR_PKG_TIMEOUT";
+  public const string ModConfigRead = "ERR_MODCFG_READ";
 
   /// <summary>
-  /// The SDK needs an answer from the user, but the host cannot ask for one.
+  /// A configuration file of a mod: it cannot be parsed.
   /// </summary>
-  public const string CannotAsk = "ERR_CANNOT_ASK";
+  public const string ModConfigParse = "ERR_MODCFG_PARSE";
+
+  /// <summary>
+  /// A configuration file of a mod: a value is not valid.
+  /// </summary>
+  public const string ModConfigValue = "ERR_MODCFG_VALUE";
+
+  /// <summary>
+  /// A configuration file of a mod: it cannot be written.
+  /// </summary>
+  public const string ModConfigWrite = "ERR_MODCFG_WRITE";
 }

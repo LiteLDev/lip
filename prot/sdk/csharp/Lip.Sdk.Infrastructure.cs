@@ -32,7 +32,8 @@ namespace Lip.Sdk.Infrastructure;
 /// <summary>
 /// Thrown when lip needs an answer from the user but cannot ask for it.
 /// </summary>
-public class CannotAskException(string message) : LipException(ErrorCodes.CannotAsk, message) {
+public class CannotAskException(string message, string code = ErrorCodes.PkgOperationFailed)
+    : LipException(code, message) {
 }
 
 /// <summary>

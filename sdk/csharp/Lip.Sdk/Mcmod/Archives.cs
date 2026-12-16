@@ -24,13 +24,13 @@ public record SpecVersion(SemVersion Version, string Tag);
 /// "Sources"). For resolution this means "no candidate" on that path, not a failure of the whole
 /// operation.
 ///
-/// Its code is that of a package file of a newer format (ERR_PKG_NEWER_FORMAT) when that is why,
-/// otherwise ERR_PKG_NO_PACKAGE_FOUND.
+/// Its code is ERR_PKG_INVALID_PACKAGE when the archive is not a package, as its cause says,
+/// otherwise ERR_PKG_DOWNLOAD_FAILED.
 public class ArchiveUnavailableException(string message, Exception? inner = null)
     : LipException(
-        inner is LipException { Code: ErrorCodes.PkgNewerFormat }
-            ? ErrorCodes.PkgNewerFormat
-            : ErrorCodes.PkgNoPackageFound,
+        inner is LipException { Code: ErrorCodes.PkgInvalidPackage }
+            ? ErrorCodes.PkgInvalidPackage
+            : ErrorCodes.PkgDownloadFailed,
         message,
         inner);
 

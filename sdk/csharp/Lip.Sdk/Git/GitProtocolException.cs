@@ -2,7 +2,7 @@ namespace Lip.Sdk.Git;
 
 /// Thrown when a git remote misbehaves, reports an error, or sends malformed data.
 public class GitProtocolException(string message, Exception? innerException = null)
-    : LipException(ErrorCodes.PkgNetwork, message, innerException);
+    : LipException(ErrorCodes.PkgDownloadFailed, message, innerException);
 
 /// Thrown when the content of a repository is something lip cannot handle (a file name that is
 /// not valid, an object that is too large, an object of the wrong type). Unlike other protocol

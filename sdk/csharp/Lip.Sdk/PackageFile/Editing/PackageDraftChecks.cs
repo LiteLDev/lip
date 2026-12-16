@@ -49,12 +49,13 @@ public enum DraftProblemKind {
   /// Another dependency of the entry names the same package.
   DuplicateDependency,
 
-  /// No longer reported: a key that starts with "@" and is not a defined fake dependency is
-  /// ignored (prot/lip-package.7.scd, "Dependency kinds").
-  NotVirtualDependency,
+  /// The key starts with "@" but is not a defined fake dependency ("@modpack" or "@library"):
+  /// lip ignores it (prot/lip-package.7.scd, "Dependency kinds"). A notice, not a problem:
+  /// HasProblems does not count it.
+  IgnoredFakeDependency,
 
   /// The value of a defined fake dependency, "@modpack" or "@library", is not "*".
-  NotModpackRange,
+  NotFakeDependencyRange,
 
   /// The range is not a range; Detail is Semver's reason.
   NotRange,
@@ -187,6 +188,10 @@ public static partial class PackageDraftChecks {
     }
 
     if (VirtualDependency.Is(dependency.Package)) {
+      if (!VirtualDependency.IsDefined(dependency.Package)) {
+        return new DraftProblem(DraftProblemKind.IgnoredFakeDependency);
+      }
+
       return entry.Count(other => other.Package == dependency.Package) > 1
           ? new DraftProblem(DraftProblemKind.DuplicateDependency)
           : null;
@@ -212,7 +217,7 @@ public static partial class PackageDraftChecks {
       VirtualDependency.IsDefined(dependency.Package)
           ? dependency.Range == VirtualDependency.ModpackRange
               ? null
-              : new DraftProblem(DraftProblemKind.NotModpackRange)
+              : new DraftProblem(DraftProblemKind.NotFakeDependencyRange)
           : VirtualDependency.Is(dependency.Package) ? null
           : Range(dependency.Range);
 
@@ -353,7 +358,9 @@ public static partial class PackageDraftChecks {
       foreach (EntryDraft entry in variant.Entries) {
         if (Side(entry.Side) is not null || Platform(entry, variant.Entries) is not null
             || entry.Dependencies.Any(d =>
-                DependencyKey(d, entry.Dependencies) is not null || DependencyRange(d) is not null)
+                DependencyKey(d, entry.Dependencies)
+                    is { Kind: not DraftProblemKind.IgnoredFakeDependency }
+                || DependencyRange(d) is not null)
             || entry.Preserve.Concat(entry.Purge).Any(g => Glob(g) is not null)) {
           return true;
         }

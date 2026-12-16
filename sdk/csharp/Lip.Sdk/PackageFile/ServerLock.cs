@@ -6,7 +6,7 @@ namespace Lip.Sdk.PackageFile;
 
 /// Thrown when another process runs the server of the workspace.
 public class ServerRunningException(string message, Exception? inner = null)
-    : LipException(ErrorCodes.PkgServerRunning, message, inner);
+    : LipException(ErrorCodes.PkgOperationFailed, message, inner);
 
 /// The server lock (prot/lip-workspace.7.scd, "Server lock"), held by the process that runs the
 /// server of a workspace for as long as lip run runs it, so that at most one server of the

@@ -10,7 +10,7 @@ namespace Lip.Sdk.PackageFile;
 
 /// Thrown when a state file exists but cannot be read.
 public class LockFormatException(string message, Exception? inner = null)
-    : LipException(ErrorCodes.PkgInvalidWorkspace, message, inner);
+    : LipException(ErrorCodes.PkgInvalidState, message, inner);
 
 /// Reads and writes the state file (prot/state.json.5.scd, state.schema.json), called the
 /// lock in the code. It is a JSON file (prot/lip-protocol.7.scd), read and written through JsonFile.

@@ -2,8 +2,11 @@ using System.Runtime.CompilerServices;
 
 namespace Lip.Sdk.Infrastructure;
 
-/// Thrown when lip needs an answer from the user but cannot ask for it.
-public class CannotAskException(string message) : LipException(ErrorCodes.CannotAsk, message);
+/// Thrown when lip needs an answer from the user but cannot ask for it. A host that throws it
+/// from its IUserInteraction gives its own code (lip-sdk(3), "Errors": a failure of the host's
+/// own interfaces keeps the host's code); the SDK's own throws have ERR_PKG_OPERATION_FAILED.
+public class CannotAskException(string message, string code = ErrorCodes.PkgOperationFailed)
+    : LipException(code, message);
 
 public interface IUserInteraction {
   Task PrintInfo(string message);

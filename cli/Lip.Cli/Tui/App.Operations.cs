@@ -320,7 +320,8 @@ public sealed partial class App {
     lock (_openQuestions) {
       if (_questionsEnded) {
         throw new CannotAskException(
-            $"lip needs {question}, but cannot ask for it: the interface was quit.");
+            $"lip needs {question}, but cannot ask for it: the interface was quit.",
+            HostErrorCodes.CannotAsk);
       }
 
       _openQuestions.Add(answer);
@@ -357,7 +358,8 @@ public sealed partial class App {
 
     foreach (TaskCompletionSource<string> answer in open) {
       answer.TrySetException(new CannotAskException(
-          "lip cannot get the answer to its question: the interface was quit."));
+          "lip cannot get the answer to its question: the interface was quit.",
+          HostErrorCodes.CannotAsk));
     }
   }
 

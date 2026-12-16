@@ -39,7 +39,7 @@ public class ProgressTests {
   }
 
   [Fact]
-  public void ErrorCodes_HoldTheTableOfTheConformanceFixture() {
+  public void ErrorCodes_AreTheTableOfTheConformanceFixture() {
     string? path = Conformance("sdk/errors.json");
     if (path is null) {
       return;
@@ -49,9 +49,12 @@ public class ProgressTests {
       .. typeof(ErrorCodes).GetFields().Select(f => (string)f.GetRawConstantValue()!),
     ];
     using JsonDocument table = JsonDocument.Parse(File.ReadAllText(path));
-    foreach (JsonElement code in table.RootElement.GetProperty("codes").EnumerateArray()) {
-      Assert.Contains(code.GetProperty("code").GetString()!, declared);
-    }
+    HashSet<string> codes = [
+      .. table.RootElement.GetProperty("codes").EnumerateArray()
+          .Select(c => c.GetProperty("code").GetString()!),
+    ];
+    Assert.Equal(codes.Order(), declared.Order());
+    Assert.Contains(table.RootElement.GetProperty("fallback").GetString()!, declared);
   }
 
   // The path of a file of conformance/, or null when this checkout has none.
@@ -105,22 +108,40 @@ public class ProgressTests {
   }
 
   [Fact]
+  public void ErrorCodes_AreThe34CodesOfTheTable() {
+    // lip-sdk(3), "Errors": 34 codes, ERR_PKG_OPERATION_FAILED when no other names a failure.
+    string[] declared = [
+      .. typeof(ErrorCodes).GetFields().Select(f => (string)f.GetRawConstantValue()!),
+    ];
+    Assert.Equal(34, declared.Distinct().Count());
+    Assert.Contains("ERR_PKG_OPERATION_FAILED", declared);
+    Assert.DoesNotContain("ERR_CANNOT_ASK", declared);
+    Assert.DoesNotContain("ERR_PKG_SERVER_RUNNING", declared);
+  }
+
+  [Fact]
   public void Exceptions_CarryTheirCodes() {
     Assert.Equal("ERR_PKG_WORKSPACE_LOCKED", new WorkspaceBusyException("m").Code);
-    Assert.Equal("ERR_PKG_SERVER_RUNNING", new ServerRunningException("m").Code);
-    Assert.Equal("ERR_PKG_INVALID_WORKSPACE", new LockFormatException("m").Code);
+    Assert.Equal("ERR_PKG_OPERATION_FAILED", new ServerRunningException("m").Code);
+    Assert.Equal("ERR_PKG_INVALID_STATE", new LockFormatException("m").Code);
     Assert.Equal("ERR_PKG_INVALID_PACKAGE", new PackageFormatException("m").Code);
-    Assert.Equal("ERR_PKG_NEWER_FORMAT", new NewerPackageFormatException("m").Code);
+    Assert.Equal("ERR_PKG_INVALID_PACKAGE", new NewerPackageFormatException("m").Code);
     Assert.Equal("ERR_PKG_INVALID_PACKAGE", new PackageDraftException("m").Code);
     Assert.Equal("ERR_TOML_PARSE", new TomlFormatException("m").Code);
-    Assert.Equal("ERR_PKG_UNSATISFIABLE", new DependencyResolutionException("m").Code);
-    Assert.Equal("ERR_PKG_INSTALL_FAILED", new Lip.Sdk.Mcmod.Install.McmodInstallException("m").Code);
-    Assert.Equal("ERR_PKG_NETWORK", new GitProtocolException("m").Code);
-    Assert.Equal("ERR_PKG_NO_PACKAGE_FOUND", new ArchiveUnavailableException("m").Code);
-    Assert.Equal("ERR_PKG_INDEX_UNAVAILABLE", new Lip.Sdk.Catalog.CatalogUnavailableException("m").Code);
-    Assert.Equal("ERR_CANNOT_ASK", new CannotAskException("m").Code);
+    Assert.Equal("ERR_PKG_UNRESOLVED", new DependencyResolutionException("m").Code);
+    Assert.Equal(
+        "ERR_PKG_OPERATION_FAILED", new Lip.Sdk.Mcmod.Install.McmodInstallException("m").Code);
+    Assert.Equal("ERR_PKG_DOWNLOAD_FAILED", new GitProtocolException("m").Code);
+    Assert.Equal("ERR_PKG_DOWNLOAD_FAILED", new ArchiveUnavailableException("m").Code);
+    Assert.Equal(
+        "ERR_PKG_INVALID_PACKAGE",
+        new ArchiveUnavailableException("m", new PackageFormatException("n")).Code);
+    Assert.Equal(
+        "ERR_PKG_INDEX_UNAVAILABLE", new Lip.Sdk.Catalog.CatalogUnavailableException("m").Code);
+    Assert.Equal("ERR_PKG_OPERATION_FAILED", new CannotAskException("m").Code);
+    Assert.Equal("ERR_X", new CannotAskException("m", "ERR_X").Code);
     Assert.Equal("ERR_PKG_HOOK_FAILED", new CommandFailedException("m").Code);
-    Assert.IsAssignableFrom<LipException>(new WorkspaceLayoutException("m"));
+    Assert.Equal("ERR_PKG_OPERATION_FAILED", new WorkspaceLayoutException("m").Code);
   }
 
   private static Progress Bar(long current, bool done) =>

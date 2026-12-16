@@ -6,7 +6,7 @@ namespace Lip.Sdk.Mcmod;
 
 /// Thrown when the workspace layout cannot be made right; the workspace is left unchanged.
 public class WorkspaceLayoutException(string message, Exception? inner = null)
-    : LipException(ErrorCodes.PkgInvalidWorkspace, message, inner);
+    : LipException(ErrorCodes.PkgOperationFailed, message, inner);
 
 /// The workspace layout (prot/lip-workspace.7.scd, "Environment and layout"): mods live in
 /// &lt;root&gt;/mods, a directory.

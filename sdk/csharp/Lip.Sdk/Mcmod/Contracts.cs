@@ -257,7 +257,7 @@ public class DependencyResolutionException(
     Exception? innerException = null,
     IReadOnlyList<string>? reasons = null,
     IReadOnlyList<string>? hints = null)
-    : LipException(ErrorCodes.PkgUnsatisfiable, message, innerException) {
+    : LipException(ErrorCodes.PkgUnresolved, message, innerException) {
   public IReadOnlyList<string> Reasons { get; } = reasons ?? [];
 
   public IReadOnlyList<string> Hints { get; } = hints ?? [];

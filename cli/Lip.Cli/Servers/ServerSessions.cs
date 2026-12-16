@@ -413,7 +413,8 @@ public sealed class WorkspaceServer {
 
     public Task<string> Ask(string question) =>
         throw new CannotAskException(
-            $"lip needs {question}, but cannot ask for it while it runs the server.");
+            $"lip needs {question}, but cannot ask for it while it runs the server.",
+            HostErrorCodes.CannotAsk);
 
     private Task Print(string message, Style style) {
       RunTrace.Write("run", message);

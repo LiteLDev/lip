@@ -94,7 +94,10 @@ public sealed partial class ManifestEditor {
   /// check online found, or that it is being checked.
   private Status DependencyStatus(DependencyDraft dependency, EntryDraft entry) {
     if (PackageDraftChecks.DependencyKey(dependency, entry.Dependencies) is { } key) {
-      return Local(key);
+      // An ignored fake dependency is a notice: it keeps nothing from being saved.
+      return key.Kind == DraftProblemKind.IgnoredFakeDependency
+          ? new Status(Mark.Unknown, ManifestEditorText.Problem(key), Remote: true)
+          : Local(key);
     }
 
     if (PackageDraftChecks.DependencyRange(dependency) is { } range) {
