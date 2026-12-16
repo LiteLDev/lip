@@ -58,11 +58,27 @@ type = "string"
 not = { enum = ["server", "client"] }
 
 [properties.variants.additionalProperties.items.properties.deps]
-description = 'Maps "<id>" or "<id>#<variant>" to a version range; an <id> without "/" stands for "github.com/LiteLDev/<id>". The virtual dependency "@modpack", whose value is "*", marks a modpack; no other key starts with "@".'
+description = 'Maps "<id>" or "<id>#<variant>" to a version range; an <id> without "/" stands for "github.com/LiteLDev/<id>" (lip-package(7), "Dependency kinds"). A key that starts with "@" is a fake dependency: "@modpack" marks a modpack and "@library" a library, each with the value "*"; any other is ignored. The virtual dependency "github.com/LiteLDev/minecraft", and its legacy alias "github.com/LiteLDev/bds", take only the variants "windows" and "linux", and none in an entry of the side "client". A key that ends in "#" is not valid. Keys that start with "@" are case-sensitive: "@Modpack" is ignored.'
 type = "object"
-propertyNames = { anyOf = [{ not = { pattern = "^@" } }, { const = "@modpack" }] }
+propertyNames = { allOf = [
+  { not = { pattern = "^[^@#][^#]*#$" }, description = "A variant, when \"#\" is written, is not empty." },
+  { anyOf = [
+    { not = { pattern = "^(?:[Gg][Ii][Tt][Hh][Uu][Bb]\\.[Cc][Oo][Mm]/[Ll][Ii][Tt][Ee][Ll][Dd][Ee][Vv]/)?(?:[Mm][Ii][Nn][Ee][Cc][Rr][Aa][Ff][Tt]|[Bb][Dd][Ss])#" } },
+    { pattern = "^(?:[Gg][Ii][Tt][Hh][Uu][Bb]\\.[Cc][Oo][Mm]/[Ll][Ii][Tt][Ee][Ll][Dd][Ee][Vv]/)?(?:[Mm][Ii][Nn][Ee][Cc][Rr][Aa][Ff][Tt]|[Bb][Dd][Ss])#(?:windows|linux)$" },
+  ] },
+] }
+properties."@library" = { const = "*" }
 properties."@modpack" = { const = "*" }
+patternProperties = { "^@" = {} }
 additionalProperties = { type = "string" }
+
+[properties.variants.additionalProperties.items.if]
+required = ["side"]
+properties.side = { const = "client" }
+
+[properties.variants.additionalProperties.items.then.properties.deps]
+description = "An entry of the client takes no variant of the game dependency."
+propertyNames = { not = { pattern = "^(?:[Gg][Ii][Tt][Hh][Uu][Bb]\\.[Cc][Oo][Mm]/[Ll][Ii][Tt][Ee][Ll][Dd][Ee][Vv]/)?(?:[Mm][Ii][Nn][Ee][Cc][Rr][Aa][Ff][Tt]|[Bb][Dd][Ss])#" } }
 
 [properties.variants.additionalProperties.items.properties.assets]
 description = 'At most one asset has the type "mcmod", unless "deps" has "@modpack".'

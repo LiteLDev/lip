@@ -156,7 +156,7 @@ public sealed class LipClient {
         workspaceRoot,
         systemPreparer: SystemDependencies.Create(fileSystem, fileDownloader, userInteraction),
         resolverCache: network.Resolver,
-        readLoaderSupport: catalog.GetLoaderSupport);
+        readLoaderSupport: catalog.GetLoaderSupportAsync);
   }
 
   /// The service of a command; a dry run (prot/lip.1.scd, "Dry run") reads the configuration
