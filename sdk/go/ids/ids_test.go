@@ -19,6 +19,7 @@ type kindCase struct {
 	ID          *string `json:"id"`
 	Variant     *string `json:"variant"`
 	BuildHint   *string `json:"buildHint"`
+	Canonical   *string `json:"canonical"`
 }
 
 func p(s string) *string { return &s }
@@ -26,26 +27,27 @@ func p(s string) *string { return &s }
 // sampleKinds are dependency keys of every kind (prot/lip-package.7.scd,
 // "Dependency kinds").
 var sampleKinds = []kindCase{
-	{"fake", "@modpack", "*", "fake", false, "@modpack", nil, nil, nil},
-	{"minecraft", "github.com/LiteLDev/minecraft", "1.21.130", "virtual", false, "github.com/LiteLDev/minecraft", p(MinecraftID), nil, p("")},
-	{"minecraft, case", "github.com/liteldev/MINECRAFT", "*", "virtual", false, "github.com/liteldev/MINECRAFT", p(MinecraftID), nil, p("")},
-	{"bds", "github.com/LiteLDev/bds", "*", "virtual", false, "github.com/LiteLDev/bds", p(MinecraftID), nil, p("")},
-	{"bds#windows", "github.com/LiteLDev/bds#windows", "*", "virtual", false, "github.com/LiteLDev/bds#windows", p(MinecraftID), nil, p("windows")},
-	{"bds, case", "GitHub.com/LiteLDev/BDS", "*", "virtual", false, "GitHub.com/LiteLDev/BDS", p(MinecraftID), nil, p("")},
-	{"short minecraft", "minecraft", "*", "virtual", true, "github.com/LiteLDev/minecraft", p(MinecraftID), nil, p("")},
-	{"short bds#linux", "bds#linux", "*", "virtual", true, "github.com/LiteLDev/bds#linux", p(MinecraftID), nil, p("linux")},
-	{"short BDS", "BDS", "*", "virtual", true, "github.com/LiteLDev/BDS", p(MinecraftID), nil, p("")},
-	{"short normal", "LeviLamina", "*", "normal", true, "github.com/LiteLDev/LeviLamina", p("github.com/LiteLDev/LeviLamina"), p(""), nil},
-	{"short normal variant", "LeviLamina#client", "*", "normal", true, "github.com/LiteLDev/LeviLamina#client", p("github.com/LiteLDev/LeviLamina"), p("client"), nil},
-	{"normal", "github.com/GroupMountain/FuckNetherHeight", "*", "normal", false, "github.com/GroupMountain/FuckNetherHeight", p("github.com/GroupMountain/FuckNetherHeight"), p(""), nil},
-	{"other owner bds", "github.com/example/bds", "*", "normal", false, "github.com/example/bds", p("github.com/example/bds"), p(""), nil},
-	{"bds-plus", "github.com/LiteLDev/bds-plus", "*", "normal", false, "github.com/LiteLDev/bds-plus", p("github.com/LiteLDev/bds-plus"), p(""), nil},
-	{"below minecraft", "github.com/LiteLDev/minecraft/v2", "*", "normal", false, "github.com/LiteLDev/minecraft/v2", p("github.com/LiteLDev/minecraft/v2"), p(""), nil},
-	{"library", "@library", "*", "fake", false, "@library", nil, nil, nil},
-	{"unknown fake", "@whatever", "1.0.0", "fake", false, "@whatever", nil, nil, nil},
-	{"minecraft#linux", "github.com/LiteLDev/minecraft#linux", "*", "virtual", false, "github.com/LiteLDev/minecraft#linux", p(MinecraftID), nil, p("linux")},
-	{"short minecraft#windows", "minecraft#windows", "*", "virtual", true, "github.com/LiteLDev/minecraft#windows", p(MinecraftID), nil, p("windows")},
-	{"curseforge", "curseforge.com/123456", "*", "normal", false, "curseforge.com/123456", p("curseforge.com/123456"), p(""), nil},
+	{"fake", "@modpack", "*", "fake", false, "@modpack", nil, nil, nil, nil},
+	{"minecraft", "github.com/LiteLDev/minecraft", "1.21.130", "virtual", false, "github.com/LiteLDev/minecraft", p(MinecraftID), nil, p(""), p(MinecraftID)},
+	{"minecraft, case", "github.com/liteldev/MINECRAFT", "*", "virtual", false, "github.com/liteldev/MINECRAFT", p(MinecraftID), nil, p(""), p(MinecraftID)},
+	{"bds", "github.com/LiteLDev/bds", "*", "virtual", false, "github.com/LiteLDev/bds", p(MinecraftID), nil, p(""), p(MinecraftID)},
+	{"bds#windows", "github.com/LiteLDev/bds#windows", "*", "virtual", false, "github.com/LiteLDev/bds#windows", p(MinecraftID), nil, p("windows"), p(MinecraftID + "#windows")},
+	{"bds, case", "GitHub.com/LiteLDev/BDS", "*", "virtual", false, "GitHub.com/LiteLDev/BDS", p(MinecraftID), nil, p(""), p(MinecraftID)},
+	{"short minecraft", "minecraft", "*", "virtual", true, "github.com/LiteLDev/minecraft", p(MinecraftID), nil, p(""), p(MinecraftID)},
+	{"short bds#linux", "bds#linux", "*", "virtual", true, "github.com/LiteLDev/bds#linux", p(MinecraftID), nil, p("linux"), p(MinecraftID + "#linux")},
+	{"short BDS", "BDS", "*", "virtual", true, "github.com/LiteLDev/BDS", p(MinecraftID), nil, p(""), p(MinecraftID)},
+	{"short normal", "LeviLamina", "*", "normal", true, "github.com/LiteLDev/LeviLamina", p("github.com/LiteLDev/LeviLamina"), p(""), nil, nil},
+	{"short normal variant", "LeviLamina#client", "*", "normal", true, "github.com/LiteLDev/LeviLamina#client", p("github.com/LiteLDev/LeviLamina"), p("client"), nil, nil},
+	{"normal", "github.com/GroupMountain/FuckNetherHeight", "*", "normal", false, "github.com/GroupMountain/FuckNetherHeight", p("github.com/GroupMountain/FuckNetherHeight"), p(""), nil, nil},
+	{"other owner bds", "github.com/example/bds", "*", "normal", false, "github.com/example/bds", p("github.com/example/bds"), p(""), nil, nil},
+	{"bds-plus", "github.com/LiteLDev/bds-plus", "*", "normal", false, "github.com/LiteLDev/bds-plus", p("github.com/LiteLDev/bds-plus"), p(""), nil, nil},
+	{"below minecraft", "github.com/LiteLDev/minecraft/v2", "*", "normal", false, "github.com/LiteLDev/minecraft/v2", p("github.com/LiteLDev/minecraft/v2"), p(""), nil, nil},
+	{"library", "@library", "*", "fake", false, "@library", nil, nil, nil, nil},
+	{"unknown @ key", "@whatever", "1.0.0", "ignored", false, "@whatever", nil, nil, nil, nil},
+	{"@Modpack, case", "@Modpack", "1", "ignored", false, "@Modpack", nil, nil, nil, nil},
+	{"minecraft#linux", "github.com/LiteLDev/minecraft#linux", "*", "virtual", false, "github.com/LiteLDev/minecraft#linux", p(MinecraftID), nil, p("linux"), p(MinecraftID + "#linux")},
+	{"short minecraft#windows", "minecraft#windows", "*", "virtual", true, "github.com/LiteLDev/minecraft#windows", p(MinecraftID), nil, p("windows"), p(MinecraftID + "#windows")},
+	{"curseforge", "curseforge.com/123456", "*", "normal", false, "curseforge.com/123456", p("curseforge.com/123456"), p(""), nil, nil},
 }
 
 func checkKind(t *testing.T, c kindCase) {
@@ -61,9 +63,11 @@ func checkKind(t *testing.T, c kindCase) {
 		}
 		return *s
 	}
-	if d.ID != str(c.ID) || d.Variant != str(c.Variant) || d.BuildHint != str(c.BuildHint) {
-		t.Errorf("%s: ClassifyDependency(%q) = id %q variant %q hint %q, want %q %q %q", c.Description,
-			c.Key, d.ID, d.Variant, d.BuildHint, str(c.ID), str(c.Variant), str(c.BuildHint))
+	if d.ID != str(c.ID) || d.Variant != str(c.Variant) || d.BuildHint != str(c.BuildHint) ||
+		d.Canonical != str(c.Canonical) {
+		t.Errorf("%s: ClassifyDependency(%q) = id %q variant %q hint %q canonical %q, want %q %q %q %q",
+			c.Description, c.Key, d.ID, d.Variant, d.BuildHint, d.Canonical,
+			str(c.ID), str(c.Variant), str(c.BuildHint), str(c.Canonical))
 	}
 	if problem := DependencyProblem(c.Key, c.Value); problem != "" {
 		t.Errorf("%s: DependencyProblem(%q, %q) = %q", c.Description, c.Key, c.Value, problem)
@@ -82,21 +86,23 @@ func TestClassifyDependency(t *testing.T) {
 		bad        bool
 	}{
 		{"@modpack", "*", false}, {"@library", "*", false}, {"@modpack", "1.0.0", true}, {"@library", "1", true},
-		{"@other", "anything", false},
+		{"@other", "anything", false}, {"@Library", "1", false},
 	} {
 		if got := FakeDependencyProblem(c.key, c.value) != ""; got != c.bad {
 			t.Errorf("FakeDependencyProblem(%q, %q) = %q", c.key, c.value, FakeDependencyProblem(c.key, c.value))
 		}
 	}
-	if d := ClassifyDependency("@other"); d.Kind != KindFake || !d.Ignored {
-		t.Errorf("@other = %+v", d)
-	}
-	if d := ClassifyDependency("@library"); d.Kind != KindFake || d.Ignored {
-		t.Errorf("@library = %+v", d)
+	for key, bad := range map[string]bool{
+		"LeviLamina#": true, "github.com/LiteLDev/minecraft#": true, "bds#": true,
+		"LeviLamina": false, "LeviLamina#client": false, "@foo#": false,
+	} {
+		if got := DependencyProblem(key, "*") != ""; got != bad {
+			t.Errorf("DependencyProblem(%q) = %q", key, DependencyProblem(key, "*"))
+		}
 	}
 	for key, canonical := range map[string]string{
 		"bds#linux": "github.com/LiteLDev/minecraft#linux", "GitHub.com/LiteLDev/BDS": MinecraftID,
-		"minecraft#windows": "github.com/LiteLDev/minecraft#windows", "LeviLamina#client": "github.com/LiteLDev/LeviLamina#client",
+		"minecraft#windows": "github.com/LiteLDev/minecraft#windows", "LeviLamina#client": "", "@modpack": "",
 	} {
 		if got := ClassifyDependency(key).Canonical; got != canonical {
 			t.Errorf("Canonical of %q = %q, want %q", key, got, canonical)
@@ -189,5 +195,49 @@ func TestHasImplicitLibrary(t *testing.T) {
 	// A marker only: the kind of the key is unchanged.
 	if d := ClassifyDependency("LeviLamina"); d.Kind != KindNormal || VersionSourceOf("LeviLamina") != SourceGit {
 		t.Errorf("LeviLamina = %+v", d)
+	}
+}
+
+// TestConformanceLibrary reads conformance/ids/library.json, when the
+// checkout has it: a package is a library when its entry declares
+// LibraryKey, or its id is one of ImplicitLibraries.
+func TestConformanceLibrary(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "..", "conformance", "ids", "library.json"))
+	if errors.Is(err, fs.ErrNotExist) {
+		t.Skip("conformance/ids/library.json is not in this checkout")
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	var f struct {
+		ImplicitLibrary []string `json:"implicitLibrary"`
+		Cases           []struct {
+			Description string            `json:"description"`
+			ID          string            `json:"id"`
+			Deps        map[string]string `json:"deps"`
+			Library     bool              `json:"library"`
+		} `json:"cases"`
+	}
+	if err := json.Unmarshal(data, &f); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.ImplicitLibrary) != len(ImplicitLibraries) {
+		t.Errorf("ImplicitLibraries = %q, want %q", ImplicitLibraries, f.ImplicitLibrary)
+	}
+	for i, id := range f.ImplicitLibrary {
+		if i < len(ImplicitLibraries) && ImplicitLibraries[i] != id {
+			t.Errorf("ImplicitLibraries[%d] = %q, want %q", i, ImplicitLibraries[i], id)
+		}
+	}
+	for _, c := range f.Cases {
+		library := HasImplicitLibrary(c.ID)
+		for k := range c.Deps {
+			if ClassifyDependency(k).Kind == KindFake && k == LibraryKey {
+				library = true
+			}
+		}
+		if library != c.Library {
+			t.Errorf("%s: %q with deps %v is a library: %v, want %v", c.Description, c.ID, c.Deps, library, c.Library)
+		}
 	}
 }

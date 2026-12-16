@@ -370,13 +370,15 @@ func (e *Entry) UnmarshalJSON(b []byte) error {
 		d := ids.ClassifyDependency(k)
 		switch d.Kind {
 		case ids.KindFake:
-			// "@modpack" and "@library" are markers; any other is ignored.
+			// "@modpack" and "@library" are markers.
 			switch k {
 			case ids.ModpackKey:
 				e.Modpack = true
 			case ids.LibraryKey:
 				e.Library = true
 			}
+			delete(e.Deps, k)
+		case ids.KindIgnored:
 			delete(e.Deps, k)
 		case ids.KindVirtual:
 			// A key without a build hint wins over one with a hint; among

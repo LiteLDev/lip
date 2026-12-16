@@ -93,22 +93,27 @@ const (
 	// KindNormal is a package, resolved from the git version tags of its
 	// source (or, for a project of CurseForge, its files).
 	KindNormal DependencyKind = iota
-	// KindFake is a key that starts with "@": a marker (ModpackKey,
-	// LibraryKey) or, for any other, ignored. Never resolved.
+	// KindFake is a marker: exactly ModpackKey or LibraryKey,
+	// compared case-sensitively. Never resolved.
 	KindFake
 	// KindVirtual is the game (MinecraftID, or its alias BDSID): never
 	// resolved from a repository; the host's game satisfies it.
 	KindVirtual
+	// KindIgnored is any other key that starts with "@" ("@foo",
+	// "@Modpack"): ignored, whatever its value.
+	KindIgnored
 )
 
 // String is the name of the kind as the protocol writes it: "normal",
-// "fake" or "virtual".
+// "fake", "virtual" or "ignored".
 func (k DependencyKind) String() string {
 	switch k {
 	case KindFake:
 		return "fake"
 	case KindVirtual:
 		return "virtual"
+	case KindIgnored:
+		return "ignored"
 	}
 	return "normal"
 }
@@ -127,11 +132,12 @@ type Dependency struct {
 	Expanded string
 	// ID is the package id that the key depends on: MinecraftID for a
 	// virtual key, whether it is written as minecraft or as bds; the id of
-	// Expanded, without its variant, for a normal key; "" for a fake key.
+	// Expanded, without its variant, for a normal key; "" for a fake or an
+	// ignored key.
 	ID string
-	// Canonical is the key as writers write it: for a virtual key
-	// MinecraftID, then "#" and the build hint when there is one (bds#linux
-	// is github.com/LiteLDev/minecraft#linux); Expanded otherwise.
+	// Canonical is a virtual key as writers write it: MinecraftID, then
+	// "#" and the build hint when there is one (bds#linux is
+	// github.com/LiteLDev/minecraft#linux); "" for the other kinds.
 	Canonical string
 	// Variant is the variant of a normal key ("" for the default); "" for
 	// the other kinds.
@@ -142,15 +148,11 @@ type Dependency struct {
 	// (BuildHintWindows, BuildHintLinux), "" without one; "" for the other
 	// kinds.
 	BuildHint string
-	// Ignored is whether a fake key is one that the protocol does not
-	// define (neither ModpackKey nor LibraryKey): it is ignored, whatever
-	// its value.
-	Ignored bool
 }
 
-// IsFake reports whether a key of "deps" is fake: it starts with "@" and
-// names no package. ModpackKey and LibraryKey are markers; any other is
-// ignored (FakeDependencyProblem).
+// IsFake reports whether a key of "deps" starts with "@" and so names no
+// package: a marker (KindFake: ModpackKey, LibraryKey) or, for any other,
+// ignored (KindIgnored).
 func IsFake(key string) bool { return strings.HasPrefix(key, "@") }
 
 // IsShort reports whether a key of "deps" (or a package argument) is a short
@@ -178,17 +180,21 @@ func ExpandShort(key string) string {
 }
 
 // ClassifyDependency classifies a key of "deps" (prot/lip-package.7.scd,
-// "Dependency kinds"), in this order: a fake key (IsFake); a short key,
+// "Dependency kinds"), in this order: a key that starts with "@" (IsFake),
+// KindFake when it is exactly ModpackKey or LibraryKey and KindIgnored
+// otherwise; a short key,
 // expanded (ExpandShort) and then classified again; a virtual key, whose
 // id, without its variant, is MinecraftID or BDSID, compared ASCII
 // case-insensitively; and a normal key, any other. A virtual key is never
 // resolved from a repository, whatever its variant; one whose variant is
 // not valid is rejected (DependencyProblem).
 func ClassifyDependency(key string) Dependency {
-	d := Dependency{Key: key, Expanded: key, Canonical: key}
+	d := Dependency{Key: key, Expanded: key}
 	if IsFake(key) {
-		d.Kind = KindFake
-		d.Ignored = key != ModpackKey && key != LibraryKey
+		d.Kind = KindIgnored
+		if key == ModpackKey || key == LibraryKey {
+			d.Kind = KindFake
+		}
 		return d
 	}
 	if IsShort(key) {
@@ -204,7 +210,7 @@ func ClassifyDependency(key string) Dependency {
 			d.Canonical += "#" + variant
 		}
 	default:
-		d.Kind, d.ID, d.Variant, d.Canonical = KindNormal, id, variant, d.Expanded
+		d.Kind, d.ID, d.Variant = KindNormal, id, variant
 	}
 	return d
 }
@@ -258,11 +264,17 @@ func VirtualDependencyProblem(key string) string {
 }
 
 // DependencyProblem is why a member of "deps" is not valid as its kind
-// (FakeDependencyProblem, VirtualDependencyProblem), or "". A normal key is
-// checked by package ref, not here.
+// (FakeDependencyProblem, VirtualDependencyProblem), or "": besides, a key
+// that does not start with "@" must not have a "#" with nothing after
+// it ("LeviLamina#"); the default variant is written without the
+// "#". The syntax of the id of a normal key is checked by package ref, not
+// here.
 func DependencyProblem(key, value string) string {
 	if IsFake(key) {
 		return FakeDependencyProblem(key, value)
+	}
+	if _, variant, found := strings.Cut(key, "#"); found && variant == "" {
+		return "'" + key + "' has a '#' with no variant after it: the default variant is written without the '#'"
 	}
 	return VirtualDependencyProblem(key)
 }
