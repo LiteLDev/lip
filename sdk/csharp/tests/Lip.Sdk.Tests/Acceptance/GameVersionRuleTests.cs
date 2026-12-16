@@ -13,8 +13,8 @@ namespace Lip.Sdk.Tests.Acceptance;
 /// or more, c is split into c / 100 and the rest, which is the d of the patch.
 public sealed partial class GameVersionRuleTests : IDisposable {
   private const string PendingU3 =
-      "pending U3: the D4 parser reads builds of 3 numbers, with a leading v and with c >= 1000"
-      + " as the client does; on main a build of the server has exactly 4 numbers";
+      "pending #543 and #550: the D4 parser reads builds of 3 numbers, with a leading v and with"
+      + " c >= 1000 as the client does; on main a build of the server has exactly 4 numbers";
 
   private readonly RecordingNetwork _net = new();
   private readonly AcceptanceWorkspace _ws = new();

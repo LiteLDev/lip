@@ -1,4 +1,6 @@
 using System.IO.Abstractions.TestingHelpers;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.PublicApi;
 using Lip.Sdk.Tests.Mcmod;
@@ -53,16 +55,48 @@ internal sealed class AcceptanceWorkspace {
 
   private const string Platform = WorkspaceHarness.Platform;
 
-  /// Records the game of the version in the state file, installed with no file, as a workspace
-  /// that lip set up has it (prot/state.json.5.scd).
-  public void AddGame(string version) => AddFile(".lip/state.json", $$"""
-      { "format": 4, "side": "server", "platform": "{{Platform}}", "packages": [ {
-        "manifest": {
-          "format": 4, "id": "github.com/LiteLDev/bds", "version": "{{version}}",
-          "variants": { "": [ { "side": "server", "platform": "{{Platform}}" } ] } },
-        "variant": "", "explicit": true, "ref": "github.com/LiteLDev/bds@{{version}}",
-        "files": [] } ] }
-      """);
+  /// Records in the state file the game of the version, of the build that the hint names
+  /// ("" or "windows" for Windows, "linux"), owning the given files, and the packages given as
+  /// JSON objects of the state file, as a workspace that a released lip set up has them: the game
+  /// as a package of github.com/LiteLDev/bds, which the state file of the alignment reads as the
+  /// game (prot/state.json.5.scd).
+  public void AddGame(string version, string buildHint = "", string[]? files = null,
+      params string[] packages) {
+    string variant = buildHint == "linux" ? "linux" : "";
+    string game = $$"""
+        { "manifest": {
+            "format": 4, "id": "github.com/LiteLDev/bds", "version": "{{version}}",
+            "variants": { "{{variant}}": [ { "side": "server", "platform": "{{Platform}}" } ] } },
+          "variant": "{{variant}}", "explicit": true,
+          "ref": "github.com/LiteLDev/bds{{(variant == "" ? "" : "#" + variant)}}@{{version}}",
+          "files": {{JsonSerializer.Serialize(files ?? [])}} }
+        """;
+    AddFile(".lip/state.json", $$"""
+        { "format": 4, "side": "server", "platform": "{{Platform}}",
+          "packages": [ {{string.Join(", ", [game, .. packages])}} ] }
+        """);
+  }
+
+  /// The version or build of the game that the state file records, as the record of the game
+  /// (game.build) or as a released lip records it (a package of github.com/LiteLDev/bds); null
+  /// when it records none.
+  public string? RecordedGame() {
+    if (!Fs.File.Exists(Path(".lip/state.json"))) {
+      return null;
+    }
+
+    JsonNode state = JsonNode.Parse(Fs.File.ReadAllText(Path(".lip/state.json")))!;
+    if (state["game"]?["build"] is JsonNode build) {
+      return (string?)build;
+    }
+
+    return state["packages"]?.AsArray()
+        .Where(p => string.Equals(
+            (string?)p?["manifest"]?["id"], "github.com/LiteLDev/bds",
+            StringComparison.OrdinalIgnoreCase))
+        .Select(p => (string?)p!["manifest"]!["version"])
+        .FirstOrDefault();
+  }
 
   /// A package in a directory of the workspace whose entry for the server has the given deps,
   /// a JSON object; returns the package argument that names it.

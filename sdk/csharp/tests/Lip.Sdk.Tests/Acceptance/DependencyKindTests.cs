@@ -3,11 +3,16 @@ using Lip.Sdk.Mcmod;
 
 namespace Lip.Sdk.Tests.Acceptance;
 
-/// How a key of deps is classified (D3 of the SDK alignment; prot/lip-package.7.scd,
-/// "Dependency kinds"; prot/lip.toml.5.scd, "Keys"): fake (@modpack), short (no '/', for
-/// github.com/LiteLDev/&lt;key&gt;), virtual (minecraft, bds; VirtualDependencyTests) and normal.
+/// How a key of deps is classified (D3′ of the SDK alignment; prot/lip-package.7.scd,
+/// "Dependency kinds"; prot/lip.toml.5.scd, "Keys"): fake (any key starting with '@'), short
+/// (no '/', for github.com/LiteLDev/&lt;key&gt;), virtual (minecraft, bds;
+/// VirtualDependencyTests) and normal.
 /// Observed through the requests that a dry run of lip install makes.
 public sealed class DependencyKindTests : IDisposable {
+  private const string PendingFake =
+      "pending #550: @library is accepted and unknown @ keys are ignored (D3′); on main every"
+      + " @ key but @modpack is invalid";
+
   private readonly RecordingNetwork _net = new();
   private readonly AcceptanceWorkspace _ws = new();
 
@@ -40,8 +45,8 @@ public sealed class DependencyKindTests : IDisposable {
   }
 
   /// Writers write the game of a modpack as minecraft (D3), which readers accept.
-  [Theory(Skip = "pending U4: a modpack names its game as github.com/LiteLDev/minecraft (D3);"
-      + " on main it must name github.com/LiteLDev/bds")]
+  [Theory(Skip = "pending #550: a modpack names its game as github.com/LiteLDev/minecraft"
+      + " (D3′); on main it must name github.com/LiteLDev/bds")]
   [InlineData("minecraft")]
   [InlineData("github.com/LiteLDev/minecraft")]
   public async Task Fake_ModpackForMinecraft_IsNeverResolved(string game) {
@@ -64,13 +69,37 @@ public sealed class DependencyKindTests : IDisposable {
     }
   }
 
-  /// @modpack has the value "*" only; any other key starting with '@' is not valid.
+  /// A defined fake dependency, @modpack or @library, has the value "*" only.
   [Theory]
   [InlineData("@modpack", "1.0.0")]
-  [InlineData("@other", "*")]
-  public async Task Fake_OtherValueOrKey_IsNotValid(string key, string range) {
+  [InlineData("@library", "1")]
+  public async Task Fake_DefinedWithAnotherValue_IsNotValid(string key, string range) {
     // Act & Assert
     await Assert.ThrowsAnyAsync<Exception>(() => PlanPackageNeeding(new() { [key] = range }));
+    AssertNoRequestFor(key);
+  }
+
+  /// @library marks a prerequisite library; it does not change resolution.
+  [Fact(Skip = PendingFake)]
+  public async Task Fake_Library_IsAMarkerOnly() {
+    // Act
+    OperationResult result = await PlanPackageNeeding(new() { ["@library"] = "*" });
+
+    // Assert
+    Assert.True(result.Changes);
+    AssertNoRequestFor("@library");
+  }
+
+  /// Any other key that starts with '@' is ignored, whatever its value.
+  [Theory(Skip = PendingFake)]
+  [InlineData("@other", "*")]
+  [InlineData("@future", "1.0.0")]
+  public async Task Fake_UnknownKey_IsIgnored(string key, string range) {
+    // Act
+    OperationResult result = await PlanPackageNeeding(new() { [key] = range });
+
+    // Assert
+    Assert.True(result.Changes);
     AssertNoRequestFor(key);
   }
 
@@ -88,8 +117,8 @@ public sealed class DependencyKindTests : IDisposable {
     Assert.All(_net.Urls, url => Assert.Contains(id, url, StringComparison.OrdinalIgnoreCase));
   }
 
-  /// Any other key is normal: an id outside github.com/LiteLDev/ is resolved from the version
-  /// tags of its repository, not from the catalogue.
+  /// Any other key is normal: it is resolved from the version tags of its repository, not from
+  /// the catalogue.
   [Fact]
   public async Task Normal_Key_IsResolvedFromItsRepository() {
     // Act

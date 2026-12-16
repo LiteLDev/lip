@@ -3,18 +3,19 @@ using Lip.Sdk.Mcmod;
 
 namespace Lip.Sdk.Tests.Acceptance;
 
-/// The virtual dependencies (D3 of the SDK alignment; prot/lip-package.7.scd, "Dependency
-/// kinds"): github.com/LiteLDev/minecraft, the game of the workspace, and its legacy alias
-/// github.com/LiteLDev/bds[#build hint]. Both are satisfied by the game that the workspace has,
-/// and neither repository is ever read (D5): no request names it, directly or through a proxy.
+/// The virtual dependencies (D3′ of the SDK alignment; prot/lip-package.7.scd, "Dependency
+/// kinds"): github.com/LiteLDev/minecraft[#v], the game of the workspace, v being its build
+/// ("", windows or linux), and its legacy alias github.com/LiteLDev/bds[#v], read as
+/// minecraft[#v]. Both are satisfied by the game that the workspace has, and neither repository
+/// is ever read (D5′): no request names it, directly or through a proxy.
 public sealed class VirtualDependencyTests : IDisposable {
   private const string PendingU4 =
-      "pending U4: the engine reads github.com/LiteLDev/minecraft as the game of the workspace"
-      + " (D3); on main the resolver rejects it as the client game";
+      "pending #550: the engine reads github.com/LiteLDev/minecraft as the game of the workspace"
+      + " (D3′); on main the resolver rejects it as the client game";
 
   private const string PendingU4Hint =
-      "pending U4: bds#<build hint> is read as minecraft with that build hint (D3); on main"
-      + " bds#windows is a package variant of the server";
+      "pending #550: bds#<build> is read as minecraft#<build> (D3′); on main bds#windows is a"
+      + " package variant of the server";
 
   private const string Game = "1.21.0";
 
@@ -105,6 +106,63 @@ public sealed class VirtualDependencyTests : IDisposable {
 
     // Assert
     Assert.Equal(canonical, legacy);
+    AssertNoGameRepositoryContacted();
+  }
+
+  /// minecraft#linux is the Linux build of the game, and bds#linux its legacy name.
+  [Theory]
+  [InlineData("bds#linux")]
+  [InlineData("github.com/LiteLDev/bds#linux")]
+  public async Task Install_DryRun_DependencyOnBdsLinux_IsSatisfiedByTheLinuxGame(string key) {
+    // Arrange
+    _ws.AddGame(Game, buildHint: "linux");
+
+    // Act
+    await PlanPackageNeeding(key, "1.21.*");
+
+    // Assert
+    AssertNoGameRepositoryContacted();
+  }
+
+  [Theory(Skip = PendingU4)]
+  [InlineData("minecraft#linux")]
+  [InlineData("github.com/LiteLDev/minecraft#linux")]
+  [InlineData("minecraft#windows")]
+  public async Task Install_DryRun_DependencyOnMinecraftOfABuild_IsSatisfiedByTheGameOfIt(
+      string key) {
+    // Arrange
+    _ws.AddGame(Game, buildHint: key.EndsWith("#linux", StringComparison.Ordinal) ? "linux" : "");
+
+    // Act
+    await PlanPackageNeeding(key, "1.21.*");
+
+    // Assert
+    AssertNoGameRepositoryContacted();
+  }
+
+  /// bds#linux gives the plan that minecraft#linux gives.
+  [Fact(Skip = PendingU4)]
+  public async Task Install_DryRun_BdsLinuxAndMinecraftLinux_NeedTheSameGame() {
+    // Arrange
+    _ws.AddGame(Game, buildHint: "linux");
+
+    // Act
+    IReadOnlyList<string> canonical =
+        await PlanPackageNeeding("minecraft#linux", "1.21.*", "pkg-canonical");
+    IReadOnlyList<string> legacy = await PlanPackageNeeding("bds#linux", "1.21.*", "pkg-legacy");
+
+    // Assert
+    Assert.Equal(canonical, legacy);
+    AssertNoGameRepositoryContacted();
+  }
+
+  /// The game has no variant but its builds: "", windows and linux.
+  [Theory]
+  [InlineData("minecraft#client")]
+  [InlineData("bds#other")]
+  public async Task Install_DryRun_GameOfAnotherVariant_IsNotValid(string key) {
+    // Act & Assert
+    await Assert.ThrowsAnyAsync<Exception>(() => PlanPackageNeeding(key, "1.21.*"));
     AssertNoGameRepositoryContacted();
   }
 
