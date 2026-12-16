@@ -175,7 +175,7 @@ A command that fails other than on a usage error may write a *failure report*: a
 
 # ENVIRONMENT
 
-*Proxies*: *lip* and the SDKs send every HTTP and HTTPS request of this protocol through the proxy that these environment variables of the client (*lip-daemon*(1)) name:
+*Proxies*: *lip* sends every HTTP and HTTPS request of this protocol through the proxy that these environment variables of the client (*lip-daemon*(1)) name, and an SDK through the proxy that they name as the *Environment* of its host gives them (*lip-sdk*(3), "Host interfaces"):
 
 [[ *Variable*
 :[ *Meaning*
@@ -192,7 +192,7 @@ Of two names of a variable, the lowercase one is read when it is not empty, othe
 
 *no\_proxy* is a list of entries separated by *,*, each without the spaces around it. A request is sent directly when an entry is *\**, or when its host, in ASCII (IDNA), matches an entry without its leading *\**: an entry starting with *.* matches a host that ends with it or that equals it without its *.*; any other entry matches a host that equals it or that ends with *.* followed by it; compared ASCII case-insensitively.
 
-When the variables are not used, a request should be sent through the proxy of the system, if it has one: on Windows, the proxy of the settings of the user; on macOS, that of the network settings; on Android, that of the device.
+When the variables are not used, a request should be sent through the proxy of the system, if it has one: on Windows, the proxy of the settings of the user; on macOS, that of the network settings; on Android, that of the device. The host reads the proxy of the system, never an SDK, which asks its host for it (*Environment.proxyFor*).
 
 # FILES
 
@@ -202,4 +202,4 @@ When the variables are not used, a request should be sent through the proxy of t
 
 # SEE ALSO
 
-*lip-tui*(1), *lip-daemon*(1), *lip-package*(7), *lip-workspace*(7), *lip-userspace*(7), *lip-compatibility*(7), *lip-uri*(7)
+*lip-tui*(1), *lip-daemon*(1), *lip-sdk*(3), *lip-package*(7), *lip-workspace*(7), *lip-userspace*(7), *lip-compatibility*(7), *lip-uri*(7)
