@@ -54,7 +54,7 @@ func TestWrite(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := Write(dir); err != nil {
+	if err := Write(dir, nil); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(filepath.Join(dir, "mods", FileName))
@@ -70,7 +70,7 @@ func TestWrite(t *testing.T) {
 	}
 	// A preferred order is kept where no dependency rules it out, and a
 	// reader loads in the order written.
-	if err := WritePreferred(dir, []string{"B"}); err != nil {
+	if err := Write(dir, []string{"B"}); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := Load(dir); err != nil || !reflect.DeepEqual(got, []string{"B", "A"}) {
@@ -78,10 +78,23 @@ func TestWrite(t *testing.T) {
 	}
 	// No mods directory: nothing written.
 	empty := t.TempDir()
-	if err := Write(empty); err != nil {
+	if err := Write(empty, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(empty, "mods")); !os.IsNotExist(err) {
 		t.Fatalf("mods dir created: %v", err)
+	}
+}
+
+func TestContent(t *testing.T) {
+	want := "{\n  \"format_version\": 1,\n  \"order\": [\n    \"A&B\",\n    \"<c>\"\n  ]\n}\n"
+	if got := string(Content([]string{"A&B", "<c>"})); got != want {
+		t.Fatalf("Content = %q, want %q", got, want)
+	}
+	if got := string(Content(nil)); got != "{\n  \"format_version\": 1,\n  \"order\": []\n}\n" {
+		t.Fatalf("Content(nil) = %q", got)
+	}
+	if got := Order([]string{"b", "A"}, nil, []string{"b"}); !reflect.DeepEqual(got, []string{"b", "A"}) {
+		t.Fatalf("Order = %v", got)
 	}
 }
