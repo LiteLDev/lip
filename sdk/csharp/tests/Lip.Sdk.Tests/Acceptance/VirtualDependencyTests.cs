@@ -1,0 +1,147 @@
+using System.Text.Json;
+using Lip.Sdk.Mcmod;
+
+namespace Lip.Sdk.Tests.Acceptance;
+
+/// The virtual dependencies (D3 of the SDK alignment; prot/lip-package.7.scd, "Dependency
+/// kinds"): github.com/LiteLDev/minecraft, the game of the workspace, and its legacy alias
+/// github.com/LiteLDev/bds[#build hint]. Both are satisfied by the game that the workspace has,
+/// and neither repository is ever read (D5): no request names it, directly or through a proxy.
+public sealed class VirtualDependencyTests : IDisposable {
+  private const string PendingU4 =
+      "pending U4: the engine reads github.com/LiteLDev/minecraft as the game of the workspace"
+      + " (D3); on main the resolver rejects it as the client game";
+
+  private const string PendingU4Hint =
+      "pending U4: bds#<build hint> is read as minecraft with that build hint (D3); on main"
+      + " bds#windows is a package variant of the server";
+
+  private const string Game = "1.21.0";
+
+  private readonly RecordingNetwork _net = new();
+  private readonly AcceptanceWorkspace _ws = new();
+
+  public VirtualDependencyTests() {
+    _net.ServeServerBuilds(File.ReadAllText(Conformance.PathOf("server", "bds-versions.json")));
+    _ws.AddGame(Game);
+  }
+
+  public void Dispose() => _net.Dispose();
+
+  private void AssertNoGameRepositoryContacted() {
+    foreach (string repository in RecordingNetwork.GameRepositories) {
+      Assert.False(
+          _net.Contacted(repository),
+          $"{repository} was contacted:\n{string.Join("\n", _net.Requests)}");
+    }
+  }
+
+  /// Installs, as a dry run, a package that depends on the key with the range; returns what the
+  /// SDK told the user, with the package directory (a name that no message has otherwise) named
+  /// "pkg" whatever it was.
+  private async Task<IReadOnlyList<string>> PlanPackageNeeding(
+      string key, string range, string directory = "pkg") {
+    string package = _ws.AddPackage(
+        directory,
+        "example.com/needs-game",
+        JsonSerializer.Serialize(new Dictionary<string, string> { [key] = range }));
+    int from = _ws.Messages.Count;
+    OperationResult result = await _ws.Client.Install(
+        [package], dryRun: true, cancellationToken: TestContext.Current.CancellationToken);
+    Assert.True(result.Changes);
+    return [
+      .. _ws.Messages.Skip(from)
+          .Select(m => m.Replace(directory, "pkg", StringComparison.Ordinal)),
+    ];
+  }
+
+  [Theory]
+  [InlineData("github.com/LiteLDev/bds")]
+  [InlineData("bds")]
+  public async Task Install_DryRun_DependencyOnBds_IsSatisfiedByTheGameWithoutReadingIt(
+      string key) {
+    // Act
+    await PlanPackageNeeding(key, "1.21.*");
+
+    // Assert
+    AssertNoGameRepositoryContacted();
+  }
+
+  [Theory(Skip = PendingU4)]
+  [InlineData("github.com/LiteLDev/minecraft")]
+  [InlineData("minecraft")]
+  public async Task Install_DryRun_DependencyOnMinecraft_IsSatisfiedByTheGameWithoutReadingIt(
+      string key) {
+    // Act
+    await PlanPackageNeeding(key, "1.21.*");
+
+    // Assert
+    AssertNoGameRepositoryContacted();
+  }
+
+  [Theory(Skip = PendingU4Hint)]
+  [InlineData("github.com/LiteLDev/bds#windows")]
+  [InlineData("bds#windows")]
+  public async Task Install_DryRun_DependencyOnBdsWithABuildHint_IsSatisfiedByTheGame(string key) {
+    // Act
+    await PlanPackageNeeding(key, "1.21.*");
+
+    // Assert
+    AssertNoGameRepositoryContacted();
+  }
+
+  /// minecraft is canonical and bds a legacy alias of it: a package that depends on either, with
+  /// or without the build hint of the workspace's game, needs the same game, so the plans are
+  /// the same.
+  [Theory(Skip = PendingU4)]
+  [InlineData("bds", "1.21.*")]
+  [InlineData("github.com/LiteLDev/bds", "1.21.*")]
+  [InlineData("bds#windows", "1.21.*")]
+  [InlineData("github.com/LiteLDev/bds", ">=1.21.0-patch.3")]
+  public async Task Install_DryRun_BdsAndMinecraft_NeedTheSameGame(string alias, string range) {
+    // Act
+    IReadOnlyList<string> canonical = await PlanPackageNeeding("minecraft", range, "pkg-canonical");
+    IReadOnlyList<string> legacy = await PlanPackageNeeding(alias, range, "pkg-legacy");
+
+    // Assert
+    Assert.Equal(canonical, legacy);
+    AssertNoGameRepositoryContacted();
+  }
+
+  /// The versions of the game come from the builds list (D4), whichever name asks for them, and
+  /// never from a repository.
+  [Fact]
+  public async Task PackageVersions_Bds_AreTheVersionsOfTheBuildsList() {
+    // Arrange
+    using JsonDocument fixture = Conformance.Json("server", "packages.json");
+    string[] expected = [
+      .. fixture.RootElement.GetProperty("packages").EnumerateArray()
+          .Select(p => p.GetProperty("version").GetString()!),
+    ];
+
+    // Act
+    IReadOnlyList<Semver.SemVersion> versions =
+        await _ws.Client.PackageVersions("github.com/LiteLDev/bds");
+
+    // Assert
+    Assert.Equal(
+        expected.Order(StringComparer.Ordinal),
+        versions.Select(v => v.ToString()).Order(StringComparer.Ordinal));
+    Assert.True(_net.Asked(RecordingNetwork.ServerBuilds));
+    AssertNoGameRepositoryContacted();
+  }
+
+  [Fact(Skip = PendingU4)]
+  public async Task PackageVersions_Minecraft_AreThoseOfBds() {
+    // Act
+    IReadOnlyList<Semver.SemVersion> canonical =
+        await _ws.Client.PackageVersions("github.com/LiteLDev/minecraft");
+    IReadOnlyList<Semver.SemVersion> legacy =
+        await _ws.Client.PackageVersions("github.com/LiteLDev/bds");
+
+    // Assert
+    Assert.NotEmpty(canonical);
+    Assert.Equal(legacy, canonical);
+    AssertNoGameRepositoryContacted();
+  }
+}

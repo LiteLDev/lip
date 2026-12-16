@@ -15,6 +15,7 @@
     <None Include="..\..\..\..\conformance\catalog\compat.json" Link="conformance\catalog\compat.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\..\conformance\server\bds-versions.json" Link="conformance\server\bds-versions.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\..\conformance\server\packages.json" Link="conformance\server\packages.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\..\conformance\mc\*.json" Link="conformance\mc\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\..\conformance\deeplink\cases.json" Link="conformance\deeplink\cases.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\..\conformance\package-id\cases.json" Link="conformance\package-id\cases.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\..\conformance\parse\tomlparse.jsonl.gz" Link="conformance\parse\tomlparse.jsonl.gz" CopyToOutputDirectory="PreserveNewest" />
