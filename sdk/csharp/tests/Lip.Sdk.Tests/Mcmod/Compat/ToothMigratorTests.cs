@@ -107,6 +107,35 @@ public class ToothMigratorTests {
   }
 
   [Fact]
+  public async Task Migrate_ServerDependencyOfClientEntry_IsWrittenAsMinecraftWithoutVariant() {
+    // Arrange: without LeviLamina the variant has server and client entries; a client entry
+    // takes no game variant (prot/lip.toml.5.scd).
+    PackageManifest tooth = Parse($$"""
+        {
+          "format_version": 3, "format_uuid": "{{_uuid3}}",
+          "tooth": "github.com/o/mod", "version": "1.0.0",
+          "variants": [
+            { "platform": "win-x64",
+              "dependencies": { "github.com/LiteLDev/bds#linux": "1.21.130" } }
+          ]
+        }
+        """);
+
+    // Act
+    ToothMigrator.Result result = await ToothMigrator.Migrate(tooth, new FakeUi());
+
+    // Assert
+    Dictionary<string, string> depsBySide = result.Document["variants"]![""]!.AsArray()
+        .Select(e => e!.AsObject())
+        .ToDictionary(
+            e => e["side"]!.GetValue<string>(),
+            e => string.Join(", ", e["deps"]!.AsObject().Select(d => d.Key)));
+    Assert.Equal("github.com/LiteLDev/minecraft#linux", depsBySide["server"]);
+    Assert.Equal("github.com/LiteLDev/minecraft", depsBySide["client"]);
+    _ = Reparse(result);
+  }
+
+  [Fact]
   public async Task Migrate_EverySelectedEntry_AgreesWithDerive() {
     // Arrange: for every environment the migrated file has an entry for, it holds what
     // prot/lip-compatibility.7.scd, "tooth.json" derives.

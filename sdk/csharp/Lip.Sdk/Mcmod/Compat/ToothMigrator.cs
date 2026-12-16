@@ -189,9 +189,10 @@ public static class ToothMigrator {
   /// Writes each dependency on the server as one on the game (prot/lip-package.7.scd,
   /// "Dependency kinds"): github.com/LiteLDev/bds[#v], a legacy name of
   /// github.com/LiteLDev/minecraft[#v], becomes github.com/LiteLDev/minecraft[#v] for v "",
-  /// "windows" or "linux", the builds of the game. A dependency on another variant of the server,
-  /// which is not valid, is kept, and so is one of an entry that already depends on the game of
-  /// that variant.
+  /// "windows" or "linux", the builds of the game; in a client entry, which takes no game
+  /// variant (prot/lip.toml.5.scd), it becomes github.com/LiteLDev/minecraft. A dependency on
+  /// another variant of the server, which is not valid, is kept, and so is one of an entry that
+  /// already depends on that game.
   private static void WriteGameAsMinecraft(JsonObject variants, List<string> notes) {
     foreach ((string label, JsonNode? node) in variants) {
       foreach (JsonObject entry in node!.AsArray().Cast<JsonObject>()) {
@@ -199,11 +200,12 @@ public static class ToothMigrator {
           continue;
         }
 
+        bool client = entry["side"]?.GetValue<string>() == McmodSide.Client.ToSpecString();
         foreach ((string key, JsonNode? value) in deps.ToList()) {
           int hash = key.IndexOf('#');
           string path = hash < 0 ? key : key[..hash];
           string variant = hash < 0 ? "" : key[(hash + 1)..];
-          string game = variant == "" ? GameDependency.ClientGame
+          string game = variant == "" || client ? GameDependency.ClientGame
               : $"{GameDependency.ClientGame}#{variant}";
           if (!BedrockServer.IsRepository(path)
               || variant is not ("" or "windows" or BedrockServer.LinuxVariant)
