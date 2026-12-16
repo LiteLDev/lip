@@ -1,43 +1,10 @@
 using System.Runtime.CompilerServices;
+using Lip.Sdk.Engine;
 using Lip.Sdk.Mcmod.Install;
 using Lip.Sdk.PackageFile;
 using Semver;
 
 namespace Lip.Sdk.Mcmod;
-
-/// What an operation does to one package (prot/lip-sdk.3.scd, "engine", PlannedPackage).
-public enum PlannedAction {
-  /// The package is installed; it was not before.
-  Install,
-
-  /// The package is uninstalled.
-  Uninstall,
-
-  /// The installed package is installed again: another version, commit or source of the same
-  /// identity, or its content restored.
-  Replace,
-
-  /// Only whether the package is explicitly installed changes.
-  Mark,
-}
-
-/// A game that an operation installs (prot/lip-sdk.3.scd, "Versions", GameVersion): the build as
-/// listed ("1.21.132.1"), its release ("1.21.132") and patch ("1.21.132-patch.1", or null), the
-/// build hint ("windows", "linux" or ""), and whether its list names it a preview; the lists
-/// that an operation reads offer releases only.
-public sealed record PlannedGame(
-    string Build, string Release, string? Patch, string BuildHint, bool Preview = false);
-
-/// One change of an operation (prot/lip-sdk.3.scd, "engine", PlannedPackage): the identity of
-/// the package, or of the game (github.com/LiteLDev/minecraft); the version it is installed at,
-/// or that is uninstalled; what is done to it; whether its package file is read from a
-/// tooth.json (prot/lip-compatibility.7.scd, "tooth.json"); and for the game, the game installed.
-public sealed record PlannedPackage(
-    string Identity,
-    string Version,
-    PlannedAction Action,
-    bool FromToothJson,
-    PlannedGame? Game = null);
 
 /// The operations of the engine beside install, uninstall, update and list (prot/lip-sdk.3.scd,
 /// "engine"): plan, recover, hasJournal, adopt, and the local mods of the folders of mods/.
@@ -76,16 +43,14 @@ public partial class McmodService {
       LockedGame? gameRecord) {
     List<PlannedPackage> planned = [];
     if (gameInstall is not null) {
-      string build = gameRecord?.Build ?? VirtualGame.BuildOf(gameInstall.Package.Version);
-      (SemVersion release, SemVersion? patch) = VirtualGame.GameVersions(build)
-          ?? (gameInstall.Package.Version, null);
       planned.Add(new PlannedPackage(
           VirtualGame.Id,
           gameInstall.Package.Version.ToString(),
           gameReplaced is null ? PlannedAction.Install : PlannedAction.Replace,
           false,
-          new PlannedGame(build, release.ToString(), patch?.ToString(),
-              gameRecord?.BuildHint ?? "")));
+          WantedGame(gameInstall.Package.Version, gameRecord ?? new LockedGame {
+            Build = VirtualGame.BuildOf(gameInstall.Package.Version),
+          })));
     }
 
     List<Candidate> installed = [
@@ -165,7 +130,7 @@ public partial class McmodService {
       Platform = environment.Platform,
       Packages = [],
     };
-    LockFile adopted = await Adopt(root, lockFile);
+    LockFile adopted = await Adopt(root, lockFile, environment);
     if (ReferenceEquals(adopted, lockFile)) {
       return [];
     }
@@ -183,7 +148,7 @@ public partial class McmodService {
   /// manifest.json.close stays disabled. Returns false, changing nothing, when folder is not the
   /// name of a folder, or the folder is owned by another package than such a content package, or
   /// by more than one.
-  public async Task<bool> ImportLocalMod(
+  public async Task<bool> ImportModFolder(
       string folder, string directory, Func<string, bool> replace,
       CancellationToken cancellationToken = default) {
     if (!IsFolderName(folder)) {
@@ -255,7 +220,7 @@ public partial class McmodService {
   /// are gone. Returns false, changing nothing, when folder is not the name of a folder, or the
   /// folder is owned by another package than such a content package, or by more than one; true
   /// otherwise, also when no package owns it.
-  public async Task<bool> ReleaseLocalMod(
+  public async Task<bool> ReleaseModFolder(
       string folder, CancellationToken cancellationToken = default) {
     if (!IsFolderName(folder)) {
       return false;
@@ -347,5 +312,55 @@ public partial class McmodService {
     }
 
     return lockFile with { Packages = [.. lockFile.Packages.Where(p => p != owner)] };
+  }
+
+  /// Installs the content package of a local mod, a directory or a ZIP file whose root has a
+  /// mod manifest (prot/lip-package.7.scd, "Content packages"), by the package argument of its
+  /// archive in .lip/local (prot/lip-workspace.7.scd, "Content packages"): its package file has
+  /// its entry for the environment of the workspace, and an installed content package of the
+  /// same mod is replaced when it differs in version. Returns the identity of the package.
+  /// A relative path is relative to the workspace root. Throws ArchiveUnavailableException,
+  /// changing nothing, when path is no local mod (a LeviMC package is installed by its path),
+  /// and fails as the installation fails.
+  public async Task<string> ImportLocalMod(
+      string path, OperationOptions options) {
+    string root = _fs.Path.GetFullPath(_workspaceRoot());
+    LipEnvironment environment = DetermineEnvironment(await _lockStore.Load(root));
+    (LocalContentPackage package, _, byte[] archive) = await LocalContent.ReadPath(
+        _fs, _fs.Path.GetFullPath(path, root), environment, AssetType.Mcmod);
+    options.CancellationToken.ThrowIfCancellationRequested();
+    // Kept before the operation, which changes the workspace (prot/lip-workspace.7.scd, "Content
+    // packages"); an archive that no installed package has as its source is deleted by the next
+    // operation.
+    string stored = StoreLocal(root, archive);
+    await Install([stored], options);
+    return package.Id;
+  }
+
+  /// Uninstalls the content package of a local mod (ImportLocalMod) by its identity. Throws
+  /// LipException (ERR_PKG_INVALID_ARGUMENT), changing nothing, when identity is not that of
+  /// the content package of a mod (levimc.internal/mcmod/&lt;mod name&gt;), and fails as the
+  /// uninstallation fails, such as when it is not installed.
+  public async Task ReleaseLocalMod(string identity, OperationOptions options) {
+    if (InternalPackages.ContentType(identity) != AssetType.Mcmod) {
+      throw new LipException(ErrorCodes.PkgInvalidArgument,
+          $"'{identity}' is not the identity of the content package of a mod"
+          + $" ({InternalPackages.Prefix}mcmod/<mod name>).");
+    }
+
+    await Uninstall([identity], options);
+  }
+
+  /// Keeps the archive of a content package in .lip/local of the workspace at root
+  /// (prot/lip-sdk.3.scd, "Local content"), unless it is there, and returns its absolute path.
+  /// Throws LipException when it cannot be written.
+  internal string StoreLocal(string root, byte[] archive) {
+    try {
+      return _localContent.Store(root, archive).LocalPath;
+    }
+    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+      throw WorkspaceErrors.Wrap(ex,
+          $"Cannot keep the archive of a content package in '{_localContent.Directory(root)}'.");
+    }
   }
 }

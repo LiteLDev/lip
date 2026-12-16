@@ -1,7 +1,8 @@
 using Lip.Sdk.Host;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod;
-using Semver;
+
+using GameVersion = Lip.Sdk.Versions.GameVersion;
 
 namespace Lip.Cli.Host;
 
@@ -95,9 +96,9 @@ public sealed class UserInteractionConfirmer(
   }
 
   public async Task<bool> ConfirmGameAsync(
-      SemVersion? current, SemVersion wanted, CancellationToken cancellationToken) {
-    RunTrace.Write("workspace", $"the operation changes the game from {current?.ToString() ?? "none"}"
-        + $" to {wanted}; lip agrees {Game}");
+      GameVersion? current, GameVersion wanted, CancellationToken cancellationToken) {
+    RunTrace.Write("workspace", $"the operation changes the game from {current?.Build ?? "none"}"
+        + $" to {wanted.Build}; lip agrees {Game}");
     switch (Game) {
       case GameConsent.Always:
         return true;

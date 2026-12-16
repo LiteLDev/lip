@@ -2,6 +2,10 @@ using System.Text.Json;
 using Lip.Sdk.Mcmod;
 using Lip.Sdk.PackageFile;
 
+using EngineOptions = Lip.Sdk.Engine.EngineOptions;
+using PlannedAction = Lip.Sdk.Engine.PlannedAction;
+using PlannedPackage = Lip.Sdk.Engine.PlannedPackage;
+
 namespace Lip.Sdk.Tests.Mcmod;
 
 /// The role variants of the workspaces of the client (prot/lip-workspace.7.scd, "Role variants";
@@ -20,7 +24,7 @@ public class RoleVariantsTests {
   private static readonly OperationOptions _options = new();
 
   private readonly WorkspaceHarness _ws = new() {
-    Engine = new EngineOptions(McmodSide.Client, WorkspaceHarness.Platform, LegacyRoleVariants: true),
+    Engine = new EngineOptions("client", WorkspaceHarness.Platform) { LegacyRoleVariants = true },
   };
 
   public RoleVariantsTests() {
@@ -80,7 +84,7 @@ public class RoleVariantsTests {
   [Fact]
   public async Task Install_WithoutTheOption_ReadsTheDependencyAsWritten() {
     // Arrange
-    _ws.Engine = new EngineOptions(McmodSide.Client, WorkspaceHarness.Platform);
+    _ws.Engine = new EngineOptions("client", WorkspaceHarness.Platform);
     _ws.Restart();
     AddMod(">=1.0.0");
 
@@ -97,7 +101,7 @@ public class RoleVariantsTests {
   [Fact]
   public async Task Install_OnTheServer_TheOptionDoesNotApply() {
     // Arrange: the side server reads no client label of a tooth.json, and no role variant.
-    _ws.Engine = new EngineOptions(McmodSide.Server, WorkspaceHarness.Platform, LegacyRoleVariants: true);
+    _ws.Engine = new EngineOptions("server", WorkspaceHarness.Platform) { LegacyRoleVariants = true };
     _ws.Restart();
     _ws.AddTag("example.com/lib", "1.0.0", new() {
       ["lip.toml"] = WorkspaceHarness.LipToml("example.com/lib", "1.0.0"),

@@ -1,4 +1,4 @@
-using Semver;
+using Lip.Sdk.Versions;
 
 namespace Lip.Sdk.Host;
 
@@ -7,18 +7,17 @@ namespace Lip.Sdk.Host;
 /// dependency github.com/LiteLDev/minecraft, and its legacy alias github.com/LiteLDev/bds. lip
 /// installs the server; a launcher, the client. The SDK never uninstalls the game.
 public interface IGameProvider {
-  /// The version of the game installed in the workspace whose root is workspace, or null when
-  /// none is.
-  SemVersion? Installed(string workspace);
+  /// The game installed in the workspace whose root is workspace, or null when none is.
+  Task<GameVersion?> InstalledAsync(string workspace, CancellationToken cancellationToken);
 
-  /// Installs the game of a version (prot/lip-package.7.scd, "Game versions") in the workspace,
-  /// replacing the one installed. buildHint names the build as the variant of the dependency
-  /// does (minecraft#v, bds#v): windows, linux, or "" for the one the host chooses. progress,
-  /// when given, receives the progress.
+  /// Installs the game version (prot/lip-package.7.scd, "Game versions") in the workspace,
+  /// replacing the one installed. build is the build hint, as the variant of the dependency
+  /// names it (minecraft#v, bds#v): windows, linux, or "" for the one the host chooses.
+  /// progress, when given, receives the progress.
   Task InstallAsync(
       string workspace,
-      SemVersion version,
-      string buildHint,
+      GameVersion version,
+      string build,
       IProgress<Progress>? progress,
       CancellationToken cancellationToken);
 }

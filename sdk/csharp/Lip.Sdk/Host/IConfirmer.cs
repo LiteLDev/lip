@@ -1,4 +1,4 @@
-using Semver;
+using Lip.Sdk.Versions;
 
 namespace Lip.Sdk.Host;
 
@@ -23,9 +23,25 @@ public interface IConfirmer {
   Task<bool> ConfirmHooksAsync(
       IReadOnlyList<HookConfirmation> packages, CancellationToken cancellationToken);
 
-  /// Whether the user lets the operation install the game of version wanted in the workspace
-  /// (IGameProvider.InstallAsync): current is the version installed, which it replaces, or null
+  /// Whether the user lets the operation install the game wanted in the workspace
+  /// (IGameProvider.InstallAsync): current is the game installed, which it replaces, or null
   /// when none is. When the user declines, the operation fails and changes nothing.
   Task<bool> ConfirmGameAsync(
-      SemVersion? current, SemVersion wanted, CancellationToken cancellationToken);
+      GameVersion? current, GameVersion wanted, CancellationToken cancellationToken);
+}
+
+/// The ready-made confirmer of a host that can ask nobody and assumes yes (prot/lip-sdk.3.scd,
+/// "Unattended hosts"): it lets the hook commands run, and never lets an operation install or
+/// change the game, whose license is never accepted on nobody's behalf. A host that does not
+/// assume yes answers ConfirmHooksAsync with false itself.
+public sealed class Unattended : IConfirmer {
+  /// True.
+  public Task<bool> ConfirmHooksAsync(
+      IReadOnlyList<HookConfirmation> packages, CancellationToken cancellationToken) =>
+      Task.FromResult(true);
+
+  /// False.
+  public Task<bool> ConfirmGameAsync(
+      GameVersion? current, GameVersion wanted, CancellationToken cancellationToken) =>
+      Task.FromResult(false);
 }

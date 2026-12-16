@@ -18,6 +18,8 @@ using Lip.Sdk.PackageFile;
 using Lip.Sdk.Services;
 using Moq;
 
+using EngineOptions = Lip.Sdk.Engine.EngineOptions;
+
 namespace Lip.Sdk.Tests.Mcmod;
 
 /// A workspace on a MockFileSystem, with the whole format 4 pipeline (real archive provider,
@@ -583,9 +585,9 @@ internal sealed class SoloInstaller(
 /// A host that installs the game by recording it (Lip.Sdk.Host.IGameProvider): until it installs
 /// one, the game installed in a workspace is the one its state file records.
 internal sealed class StubGameProvider : Lip.Sdk.Host.IGameProvider {
-  private readonly Dictionary<string, Semver.SemVersion?> _installed = [];
+  private readonly Dictionary<string, Lip.Sdk.Versions.GameVersion?> _installed = [];
 
-  /// What the provider was asked to do: "install <version> <hint>".
+  /// What the provider was asked to do: "install <build> <hint>".
   public List<string> Calls { get; } = [];
 
   /// How many times the provider was asked which game a workspace has.
@@ -597,17 +599,25 @@ internal sealed class StubGameProvider : Lip.Sdk.Host.IGameProvider {
   /// What installing a version with a build hint in a workspace does besides recording it.
   public Func<string, Semver.SemVersion, string, Task>? OnInstall { get; init; }
 
-  public Semver.SemVersion? Installed(string workspace) {
+  public Task<Lip.Sdk.Versions.GameVersion?> InstalledAsync(
+      string workspace, CancellationToken cancellationToken) {
     Queries++;
-    if (_installed.TryGetValue(workspace, out Semver.SemVersion? version)) {
-      return version;
+    if (_installed.TryGetValue(workspace, out Lip.Sdk.Versions.GameVersion? version)) {
+      return Task.FromResult(version);
     }
 
     System.IO.Abstractions.IFileSystem fs = _fileSystem ?? new System.IO.Abstractions.FileSystem();
     LockFile? lockFile = new LockStore(fs).LoadSynchronously(workspace);
-    return lockFile?.Packages.FirstOrDefault(p => VirtualGame.Is(p.Id)) is { } game
-        ? Semver.SemVersion.Parse(game.Version, Semver.SemVersionStyles.Strict)
-        : DefaultGame;
+    return Task.FromResult(
+        lockFile?.Packages.FirstOrDefault(p => VirtualGame.Is(p.Id)) is { } game
+            ? lockFile.Game is { } record && VirtualGame.Describe(record.Build, record.BuildHint)
+                is { } recorded
+                ? recorded
+                : VirtualGame.Describe(VirtualGame.BuildOf(
+                    Semver.SemVersion.Parse(game.Version, Semver.SemVersionStyles.Strict)), "")
+            : DefaultGame is { } fallback
+                ? VirtualGame.Describe(VirtualGame.BuildOf(fallback), "")
+                : null);
   }
 
   /// The game that the host reports for a workspace whose state file records none and in which
@@ -623,9 +633,10 @@ internal sealed class StubGameProvider : Lip.Sdk.Host.IGameProvider {
   }
 
   public async Task InstallAsync(
-      string workspace, Semver.SemVersion version, string buildHint, IProgress<Lip.Sdk.Host.Progress>? progress,
-      CancellationToken cancellationToken) {
-    Calls.Add($"install {version} {buildHint}".TrimEnd());
+      string workspace, Lip.Sdk.Versions.GameVersion game, string buildHint,
+      IProgress<Lip.Sdk.Host.Progress>? progress, CancellationToken cancellationToken) {
+    Semver.SemVersion version = VirtualGame.VersionOf(game)!;
+    Calls.Add($"install {game.Build} {buildHint}".TrimEnd());
     if (InstallFailure is { } failure) {
       throw failure;
     }
@@ -634,13 +645,13 @@ internal sealed class StubGameProvider : Lip.Sdk.Host.IGameProvider {
       await install(workspace, version, buildHint);
     }
 
-    _installed[workspace] = version;
+    _installed[workspace] = game;
   }
 }
 
 /// A host that answers whether an operation installs or changes the game
 /// (Lip.Sdk.Host.IConfirmer.ConfirmGameAsync) with Answer, recording each question as
-/// "<current or none> -> <wanted>". It is never asked about hook commands.
+/// "<build of current, or none> -> <build of wanted>". It is never asked about hook commands.
 internal sealed class StubConfirmer(IUserInteraction ui) : Lip.Sdk.Host.IConfirmer {
   public bool Answer { get; set; } = true;
 
@@ -672,8 +683,9 @@ internal sealed class StubConfirmer(IUserInteraction ui) : Lip.Sdk.Host.IConfirm
   }
 
   public Task<bool> ConfirmGameAsync(
-      Semver.SemVersion? current, Semver.SemVersion wanted, CancellationToken cancellationToken) {
-    Asked.Add($"{current?.ToString() ?? "none"} -> {wanted}");
+      Lip.Sdk.Versions.GameVersion? current, Lip.Sdk.Versions.GameVersion wanted,
+      CancellationToken cancellationToken) {
+    Asked.Add($"{current?.Build ?? "none"} -> {wanted.Build}");
     return Task.FromResult(Answer);
   }
 }

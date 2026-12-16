@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO.Abstractions;
 using System.Text.Json;
+using Lip.Sdk.Engine;
 using Lip.Sdk.Host;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod.Compat;
@@ -17,28 +18,17 @@ namespace Lip.Sdk.Mcmod;
 /// license of the game (prot/lip-setup.1.scd, "The license"), so a setup does not ask for it.
 /// Confirmed: the user confirmed the plan of the operation, as its dry run showed it (the
 /// interface, prot/lip-tui.1.scd), so a setup does not ask whether to uninstall the packages it
-/// leaves out. NoHooks: the operation runs no hook command, by --no-hooks or run_hooks = false; AssumeYes:
+/// leaves out. IgnoreScripts: the operation runs no hook command, by --no-hooks or run_hooks = false; AssumeYes:
 /// -y, so that lip runs the hook commands that need a confirmation without asking
 /// (prot/lip-workspace.7.scd, "Confirming hook commands"). NoDependencies: install only the
 /// packages requested, and uninstall only the packages named, without solving their
 /// dependencies, which may leave a workspace whose packages miss dependencies.
-/// The environment of the operations of an engine (prot/lip-sdk.3.scd, "engine",
-/// EngineOptions; prot/lip-workspace.7.scd, "Environment and layout"): its side and platform,
-/// and whether the role variants of the workspaces of the client apply
-/// (prot/lip-workspace.7.scd, "Role variants"), which they never do on the side server. lip
-/// manages workspaces of the server for win-x64 (Server).
-public sealed record EngineOptions(
-    McmodSide Side, string Platform, bool LegacyRoleVariants = false) {
-  /// The environment of lip (prot/lip.1.scd, "Environment").
-  public static EngineOptions Server { get; } = new(McmodSide.Server, McmodService.Platform);
-}
-
 public record OperationOptions(
     bool DryRun = false,
     CancellationToken CancellationToken = default,
     bool AcceptEula = false,
     bool Confirmed = false,
-    bool NoHooks = false,
+    bool IgnoreScripts = false,
     bool AssumeYes = false,
     bool NoDependencies = false);
 
@@ -148,6 +138,18 @@ public partial class McmodService(
   private readonly Host.IGameProvider? _gameProvider = gameProvider;
   private readonly IConfirmer? _confirmer = confirmer;
   private readonly EngineOptions _engine = engineOptions ?? EngineOptions.Server;
+  private readonly McmodSide _side = SideOf(engineOptions ?? EngineOptions.Server);
+
+  /// The directories of Bedrock content of the workspace (EngineOptions.BedrockLayout).
+  internal BedrockLayout Bedrock => _engine.BedrockLayout ?? BedrockLayout.Server;
+
+  /// The side of an engine. Throws LipException (ERR_PKG_INVALID_ARGUMENT) when it is neither
+  /// "server" nor "client".
+  internal static McmodSide SideOf(EngineOptions options) =>
+      McmodSideExtensions.TryParse(options.Side, out McmodSide side)
+          ? side
+          : throw new LipException(ErrorCodes.PkgInvalidArgument,
+              $"The side of an engine is \"server\" or \"client\", not \"{options.Side}\".");
 
   public async Task<OperationResult> Install(
       IReadOnlyList<string> packages, OperationOptions options) {
@@ -604,7 +606,21 @@ public partial class McmodService(
     // The game is the one the host reports (prot/lip-package.7.scd, "Dependency kinds").
     return lockFile is null
         ? []
-        : Listed(WithInstalledGame(root, lockFile, DetermineEnvironment(lockFile)));
+        : Listed(await WithInstalledGame(root, lockFile, DetermineEnvironment(lockFile)));
+  }
+
+  /// The game of the workspace (prot/lip-workspace.7.scd, "The game"): the one that the game
+  /// provider of the host reports, as it reports it, also without a state file; without a game
+  /// provider, the one that the state file records; null when it has none.
+  public async Task<Versions.GameVersion?> Game(CancellationToken cancellationToken = default) {
+    string root = _fs.Path.GetFullPath(_workspaceRoot());
+    if (_gameProvider is not null) {
+      return await _gameProvider.InstalledAsync(root, cancellationToken);
+    }
+
+    LockFile? lockFile = await _lockStore.Load(root)
+        ?? await ReadToothLock(root, DetermineEnvironment(null), resolveCommits: false);
+    return lockFile is null ? null : GameOf(lockFile);
   }
 
   /// The packages of a state file, as List lists them.
@@ -732,11 +748,17 @@ public partial class McmodService(
       Platform = environment.Platform,
       Packages = [],
     };
-    lockFile = WithInstalledGame(root, lockFile, environment);
+    lockFile = await WithInstalledGame(root, lockFile, environment, options.CancellationToken);
+    // The content packages of local paths have their entry for the environment
+    // (prot/lip-package.7.scd, "Content packages").
+    if (_archiveProvider is ArchiveProvider provider) {
+      provider.ContentEnvironment = environment;
+    }
+
     // The content that no package owns is adopted at the start of every workspace operation, but
     // not by a dry run (prot/lip-workspace.7.scd, "Adoption").
     if (!options.DryRun) {
-      lockFile = await Adopt(root, lockFile);
+      lockFile = await Adopt(root, lockFile, environment);
     }
 
     Resolver resolver = CreateResolver();
@@ -757,6 +779,7 @@ public partial class McmodService(
     }) {
       RoleVariants = roleVariants,
       Origins = roleVariants ? await ReadOrigins(lockFile, environment) : null,
+      Bedrock = Bedrock,
     };
     // The installed packages are the candidates of the tags that still point to their commits,
     // which the resolver then need not read again (an uninstall, above all, reads only tags).
@@ -777,13 +800,21 @@ public partial class McmodService(
   }
 
   /// The lock with the game that the host reports (gameProvider): the game of the state file
-  /// when the host reports one of its game versions, otherwise the version that it reports,
-  /// added when the state file has no game; or none when the host reports none. Without a game
+  /// when the host reports one of its game versions, otherwise the game that it reports, added
+  /// when the state file has no game; or none when the host reports none. Without a game
   /// provider, the lock as it is.
-  private LockFile WithInstalledGame(string root, LockFile lockFile, LipEnvironment environment) {
+  private async Task<LockFile> WithInstalledGame(
+      string root, LockFile lockFile, LipEnvironment environment,
+      CancellationToken cancellationToken = default) {
+    if (_gameProvider is null) {
+      return lockFile;
+    }
+
     int index = lockFile.Packages.FindIndex(p => VirtualGame.Is(p.Id));
-    if (_gameProvider?.Installed(root) is not { } installed) {
-      if (_gameProvider is null || index < 0) {
+    Versions.GameVersion? reportedGame =
+        await _gameProvider.InstalledAsync(root, cancellationToken);
+    if (reportedGame is null) {
+      if (index < 0) {
         return lockFile;
       }
 
@@ -794,15 +825,21 @@ public partial class McmodService(
       };
     }
 
+    if (VirtualGame.VersionOf(reportedGame) is not { } installed) {
+      RunTrace.Write("workspace", $"The host reports the game {reportedGame.Build}, which is no"
+          + " build; the state file says which game is installed");
+      return lockFile;
+    }
+
     LockedPackage? recorded = index >= 0 ? lockFile.Packages[index] : null;
     if (recorded is not null && IsGameVersionOf(lockFile, recorded, installed)) {
       return lockFile;
     }
 
-    RunTrace.Write("workspace", $"The host reports the game {installed}");
+    RunTrace.Write("workspace", $"The host reports the game {reportedGame.Build}");
     string hint = recorded is not null && Ref.TryParse(recorded.Ref, out Ref? source, out _)
         ? VirtualGame.BuildHint(source)
-        : "";
+        : reportedGame.BuildHint;
     List<LockedPackage> packages = [.. lockFile.Packages];
     LockedPackage reported = VirtualGame.Locked(installed, hint, environment);
     if (index >= 0) {
@@ -814,10 +851,34 @@ public partial class McmodService(
     return lockFile with {
       Packages = packages,
       Game = new LockedGame {
-        Build = VirtualGame.BuildOf(installed),
+        Build = VirtualGame.IsBuild(reportedGame.Build)
+            ? reportedGame.Build
+            : VirtualGame.BuildOf(installed),
         BuildHint = VirtualGame.GameBuildHint(hint, environment.Side),
       },
     };
+  }
+
+  /// The game of a state file (Engine.Engine.GameAsync): the build that it records with its
+  /// build hint, or, without a build, that of the version of its package of the game; null
+  /// when it has no game.
+  internal static Versions.GameVersion? GameOf(LockFile lockFile) {
+    if (lockFile.Packages.FirstOrDefault(p => VirtualGame.Is(p.Id)) is not { } game) {
+      return null;
+    }
+
+    if (lockFile.Game is { } record && VirtualGame.Describe(record.Build, record.BuildHint)
+        is { } described) {
+      return described;
+    }
+
+    string hint = Ref.TryParse(game.Ref, out Ref? source, out _)
+        ? VirtualGame.GameBuildHint(VirtualGame.BuildHint(source),
+            McmodSideExtensions.TryParse(lockFile.Side, out McmodSide side) ? side : McmodSide.Server)
+        : "";
+    return SemVersion.TryParse(game.Version, SemVersionStyles.Strict, out SemVersion? version)
+        ? VirtualGame.Describe(VirtualGame.BuildOf(version), hint)
+        : null;
   }
 
   /// The game of a workspace as the candidate of a source of it when it fits the source and the
@@ -870,9 +931,9 @@ public partial class McmodService(
   /// Adopts the content of the workspace that no package owns (prot/lip-workspace.7.scd,
   /// "Adoption"): the state file read, with the packages adopted, whose archives are written
   /// below .lip/local.
-  private async Task<LockFile> Adopt(string root, LockFile lockFile) {
+  private async Task<LockFile> Adopt(string root, LockFile lockFile, LipEnvironment environment) {
     IReadOnlyList<(LockedPackage Package, byte[] Archive)> adopted =
-        await ContentAdoption.Find(_fs, root, lockFile, _localContent);
+        await ContentAdoption.Find(_fs, root, lockFile, _localContent, environment, Bedrock);
     List<LockedPackage> packages = [.. lockFile.Packages];
     foreach ((LockedPackage package, byte[] archive) in adopted) {
       try {
@@ -1153,19 +1214,19 @@ public partial class McmodService(
   /// one that the state file records, or without one that of the engine
   /// (prot/lip-workspace.7.scd, "Workspaces of the client").
   private LipEnvironment DetermineEnvironment(LockFile? lockFile) {
-    string wanted = _engine.Side.ToSpecString();
+    string wanted = _side.ToSpecString();
     if (lockFile?.Side is { } side && side != wanted) {
       throw new LipException(
           ErrorCodes.PkgInvalidState,
           $"The state file {WorkspaceFile} records the side \"{side}\" in its"
-          + (_engine.Side == McmodSide.Server
+          + (_side == McmodSide.Server
               ? $" \"side\" field, but lip manages server workspaces only (\"{wanted}\")."
                 + " Client workspaces are managed by launchers such as LeviLauncher."
               : $" \"side\" field, but this workspace is managed as one of the side"
                 + $" \"{wanted}\"."));
     }
 
-    if (_engine.Side == McmodSide.Client) {
+    if (_side == McmodSide.Client) {
       return new LipEnvironment(McmodSide.Client, lockFile?.Platform ?? _engine.Platform);
     }
 
@@ -1178,7 +1239,7 @@ public partial class McmodService(
           + ". Install the packages again in a new workspace.");
     }
 
-    return new LipEnvironment(_engine.Side, _engine.Platform);
+    return new LipEnvironment(_side, _engine.Platform);
   }
 
   /// Whether the role variants of the workspaces of the client apply (prot/lip-workspace.7.scd,
@@ -1750,7 +1811,9 @@ public partial class McmodService(
     }
 
     if (gameInstall is not null && !options.DryRun) {
-      await ConfirmGame(gameInstall.Package.Version, gameReplaced, options.CancellationToken);
+      await ConfirmGame(
+          workspace, gameInstall.Package.Version, gameRecord!, gameReplaced,
+          options.CancellationToken);
     }
 
     // Which hook commands run (prot/lip-workspace.7.scd, "Confirming hook commands"): the plans
@@ -1803,7 +1866,7 @@ public partial class McmodService(
     // the state file then records it, with the packages as before, which stays so when the
     // operation fails (prot/lip-workspace.7.scd, "The game").
     if (gameInstall is not null) {
-      await InstallGame(workspace, gameInstall, options.CancellationToken);
+      await InstallGame(workspace, gameInstall, gameRecord!, options.CancellationToken);
       LockedPackage game = remaining.First(p => VirtualGame.Is(p.Id));
       await _lockStore.Save(workspace.Root, workspace.Lock with {
         Packages = [game, .. workspace.Lock.Packages.Where(p => !VirtualGame.Is(p.Id))],
@@ -1862,6 +1925,7 @@ public partial class McmodService(
       // "Carrying out an operation" step 7).
       await new PackActivation(_fs).Apply(
           workspace.Root,
+          workspace.Bedrock,
           paths,
           [.. plans.Select(p => p.Plan).Where(installs.Contains)],
           [.. plans.Select(p => p.Plan).Where(p => !installs.Contains(p))],
@@ -1929,11 +1993,12 @@ public partial class McmodService(
   private static string Files(int count) => count == 1 ? "1 file" : $"{count} files";
 
   /// Asks the user, through the host, whether the operation installs the game of a version,
-  /// replacing the game installed, if any (prot/lip-workspace.7.scd, "The game"). Throws
-  /// GameVersionUnsupportedException, before anything changes, when the host has no game
-  /// provider or no confirmer, or the user declines.
+  /// built as gameRecord says, replacing the game installed, if any (prot/lip-workspace.7.scd,
+  /// "The game"). Throws GameVersionUnsupportedException, before anything changes, when the host
+  /// has no game provider or no confirmer, or the user declines.
   private async Task ConfirmGame(
-      SemVersion wanted, LockedPackage? replaced, CancellationToken cancellationToken) {
+      Workspace workspace, SemVersion wanted, LockedGame gameRecord, LockedPackage? replaced,
+      CancellationToken cancellationToken) {
     SemVersion? current = replaced is not null
         && SemVersion.TryParse(replaced.Version, SemVersionStyles.Strict, out SemVersion? v)
         ? v
@@ -1948,7 +2013,10 @@ public partial class McmodService(
     }
 
     RunTrace.Write("workspace", $"Asking whether to {change}");
-    if (!await _confirmer.ConfirmGameAsync(current, wanted, cancellationToken)) {
+    if (!await _confirmer.ConfirmGameAsync(
+        replaced is null ? null : GameOf(workspace.Lock),
+        WantedGame(wanted, gameRecord),
+        cancellationToken)) {
       throw new GameVersionUnsupportedException(
           $"The packages need the game {VirtualGame.Id} {wanted}"
           + (current is null ? ", which the workspace does not have" : $", not {current}")
@@ -1956,6 +2024,11 @@ public partial class McmodService(
           + (current is null ? "installed" : "changed") + "; nothing changed.");
     }
   }
+
+  /// The game that an operation installs: the build that it records, with its build hint.
+  private static Versions.GameVersion WantedGame(SemVersion version, LockedGame gameRecord) =>
+      VirtualGame.Describe(gameRecord.Build, gameRecord.BuildHint)
+      ?? VirtualGame.Describe(VirtualGame.BuildOf(version), gameRecord.BuildHint)!;
 
   /// The build that a version of the game is installed as (prot/lip-package.7.scd, "Game
   /// versions"): on the side server, the build of the builds list for the build hint; otherwise,
@@ -1978,19 +2051,21 @@ public partial class McmodService(
     return VirtualGame.BuildOf(version);
   }
 
-  /// Asks the host to install a version of the game (prot/lip-package.7.scd, "The game"), with
-  /// the build hint that its source asks for on the side of the workspace.
+  /// Asks the host to install a version of the game (prot/lip-package.7.scd, "The game"), built
+  /// as gameRecord says, with the build hint that its source asks for on the side of the
+  /// workspace.
   private async Task InstallGame(
-      Workspace workspace, Candidate game, CancellationToken cancellationToken) {
+      Workspace workspace, Candidate game, LockedGame gameRecord,
+      CancellationToken cancellationToken) {
     string hint = VirtualGame.GameBuildHint(
         VirtualGame.BuildHint(game.Source), workspace.Environment.Side);
     RunTrace.Write("workspace", $"Asking the host to install the game {game.Package.Version}"
-        + (hint == "" ? "" : $" (build {hint})"));
+        + $" (build {gameRecord.Build}" + (hint == "" ? ")" : $", {hint})"));
     await _ui.RunWithProgress(
         $"Installing the game {VirtualGame.Id} {game.Package.Version}",
         progress => _gameProvider!.InstallAsync(
-            workspace.Root, game.Package.Version, hint, new GameProgress(progress),
-            cancellationToken));
+            workspace.Root, WantedGame(game.Package.Version, gameRecord), hint,
+            new GameProgress(progress), cancellationToken));
   }
 
   /// The progress that the host reports for the game, as the fraction done that the user
@@ -2030,7 +2105,7 @@ public partial class McmodService(
       return runs && !Recorded(plan);
     })];
     HashSet<int> skipped = [];
-    if (options.NoHooks) {
+    if (options.IgnoreScripts) {
       if (plans.Any(p => p.Plan.RunsHooks)) {
         await _ui.PrintInfo((options.DryRun ? "Dry run: would run" : "Running")
             + " no hook command (--no-hooks, or run_hooks is false).");
@@ -2179,7 +2254,9 @@ public partial class McmodService(
         workspace.Environment,
         LockWith(workspace, remaining),
         options.DryRun,
-        overridableOwners);
+        overridableOwners) {
+      Bedrock = workspace.Bedrock,
+    };
   }
 
   /// The state file with the given packages and the environment, once known.
@@ -2372,6 +2449,9 @@ public partial class McmodService(
 
     /// With role variants, the origin of each installed package, by folded identity.
     public IReadOnlyDictionary<string, LazyOrigin>? Origins { get; init; }
+
+    /// The directories of Bedrock content (EngineOptions.BedrockLayout).
+    public BedrockLayout Bedrock { get; init; } = BedrockLayout.Server;
   }
 
   /// The new package set in installation order, the folded identities of its explicitly

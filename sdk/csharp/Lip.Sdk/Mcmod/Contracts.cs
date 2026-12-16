@@ -350,4 +350,7 @@ public record InstallContext(
     LipEnvironment Environment,
     LockFile Lock,
     bool DryRun,
-    IReadOnlySet<string>? OverridableOwners = null);
+    IReadOnlySet<string>? OverridableOwners = null) {
+  /// The directories of Bedrock content of the workspace (Engine.EngineOptions.BedrockLayout).
+  public Engine.BedrockLayout Bedrock { get; init; } = Engine.BedrockLayout.Server;
+}

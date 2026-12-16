@@ -314,7 +314,8 @@ public partial class McmodInstaller(
       Hooks = entry.Hooks,
       // The packs to deactivate (prot/lip-workspace.7.scd, "Bedrock content").
       Packs = entry.Assets.Any(a => a.Type is AssetType.Mcpack or AssetType.Mcaddon)
-          ? BedrockContent.OwnedPacks(package.Files.Select(NormalizeRelative), paths)
+          ? BedrockContent.OwnedPacks(
+              package.Files.Select(NormalizeRelative), paths, context.Bedrock)
           : [],
     };
   }
@@ -803,7 +804,8 @@ public partial class McmodInstaller(
       // Bedrock content (prot/lip-workspace.7.scd, "Bedrock content").
       if (asset.Type.IsBedrockContent()) {
         BedrockPlan bedrock = await BedrockContent.Plan(
-            label, i, asset, new BedrockContent.AssetFiles(source, files), WorldExists);
+            label, i, asset, new BedrockContent.AssetFiles(source, files), WorldExists,
+            context.Bedrock);
         foreach (BedrockWrite write in bedrock.Writes) {
           Add(write.Target, write.Source, write.Key, write.Owned);
         }

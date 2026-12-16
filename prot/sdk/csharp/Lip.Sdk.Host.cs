@@ -21,7 +21,7 @@
 // none of whose constructors is part of the API lists an internal one, so that it gets no
 // default one.
 
-using Semver;
+using Lip.Sdk.Versions;
 using System.Net;
 
 namespace Lip.Sdk.Host;
@@ -262,14 +262,34 @@ public interface IConfirmer {
       CancellationToken cancellationToken);
 
   /// <summary>
-  /// Whether the user lets the operation install the game of version wanted in the workspace
-  /// (IGameProvider.InstallAsync): current is the version installed, which it replaces, or null
+  /// Whether the user lets the operation install the game wanted in the workspace
+  /// (IGameProvider.InstallAsync): current is the game installed, which it replaces, or null
   /// when none is. When the user declines, the operation fails and changes nothing.
   /// </summary>
   Task<bool> ConfirmGameAsync(
-      SemVersion? current,
-      SemVersion wanted,
+      GameVersion? current,
+      GameVersion wanted,
       CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// The ready-made confirmer of a host that can ask nobody and assumes yes (prot/lip-sdk.3.scd,
+/// "Unattended hosts"): it lets the hook commands run, and never lets an operation install or
+/// change the game, whose license is never accepted on nobody's behalf. A host that does not
+/// assume yes answers ConfirmHooksAsync with false itself. An engine whose host has no
+/// confirmer (Engine.EngineFactory.Open) is given one.
+/// </summary>
+public sealed class Unattended : IConfirmer {
+  /// <summary>True.</summary>
+  public Task<bool> ConfirmHooksAsync(
+      IReadOnlyList<HookConfirmation> packages,
+      CancellationToken cancellationToken) => throw null!;
+
+  /// <summary>False.</summary>
+  public Task<bool> ConfirmGameAsync(
+      GameVersion? current,
+      GameVersion wanted,
+      CancellationToken cancellationToken) => throw null!;
 }
 
 /// <summary>
@@ -280,29 +300,31 @@ public interface IConfirmer {
 /// </summary>
 public interface IGameProvider {
   /// <summary>
-  /// The version of the game installed in the workspace whose root is workspace, or null when
-  /// none is.
+  /// The game installed in the workspace whose root is workspace, or null when none is.
   /// </summary>
-  SemVersion? Installed(string workspace);
+  Task<GameVersion?> InstalledAsync(string workspace, CancellationToken cancellationToken);
 
   /// <summary>
-  /// Installs the game of a version (prot/lip-package.7.scd, "Game versions") in the workspace,
-  /// replacing the one installed. buildHint names the build as the variant of the dependency
-  /// does (minecraft#v, bds#v): windows, linux, or "" for the one the host chooses. progress,
-  /// when given, receives the progress.
+  /// Installs the game version (prot/lip-package.7.scd, "Game versions") in the workspace,
+  /// replacing the one installed. build is the build hint, as the variant of the dependency
+  /// names it (minecraft#v, bds#v): windows, linux, or "" for the one the host chooses.
+  /// progress, when given, receives the progress.
   /// </summary>
   Task InstallAsync(
       string workspace,
-      SemVersion version,
-      string buildHint,
+      GameVersion version,
+      string build,
       IProgress<Progress>? progress,
       CancellationToken cancellationToken);
 }
 
 /// <summary>
-/// The host interfaces that a client of the SDK (PublicApi.LipClient) is created with; the
-/// environment is HostEnvironment.Current. CommandRunner runs the hook commands; GameProvider
-/// installs the game; Reporter and Confirmer tell and ask the user.
+/// The host interfaces that a client of the SDK (PublicApi.LipClient) or an engine
+/// (Engine.EngineFactory.Open) is created with (prot/lip-sdk.3.scd, "host", Host; "Host
+/// interfaces"). CommandRunner runs the hook commands; GameProvider installs the game; Reporter
+/// and Confirmer tell and ask the user. Environment is the environment of the operations of an
+/// engine; without it, and for a client, HostEnvironment.Current. The record is not named Host,
+/// which is the name of its namespace.
 /// </summary>
 public sealed record HostServices(ICommandRunner CommandRunner) {
   public IGameProvider? GameProvider { get; init; }
@@ -310,4 +332,6 @@ public sealed record HostServices(ICommandRunner CommandRunner) {
   public IReporter? Reporter { get; init; }
 
   public IConfirmer? Confirmer { get; init; }
+
+  public IEnvironment? Environment { get; init; }
 }

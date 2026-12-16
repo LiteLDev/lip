@@ -112,8 +112,8 @@ public class HookConfirmationTests {
   public async Task NoHooks_RunsNoHookCommand_NotEvenOnUninstall() {
     AddA();
 
-    await _ws.Service.Install(["a.zip"], new OperationOptions(NoHooks: true));
-    await _ws.Service.Uninstall(["example.com/a"], new OperationOptions(NoHooks: true));
+    await _ws.Service.Install(["a.zip"], new OperationOptions(IgnoreScripts: true));
+    await _ws.Service.Uninstall(["example.com/a"], new OperationOptions(IgnoreScripts: true));
 
     _ws.Ui.Verify(u => u.Ask(It.IsAny<string>()), Times.Never);
     VerifyRan("a-pre", Times.Never());
@@ -258,7 +258,7 @@ public class HookConfirmationTests {
     Mock<IConfirmer> confirmer = UseConfirmer(true);
 
     await _ws.Service.Install(["a.zip"], new OperationOptions(DryRun: true));
-    await _ws.Service.Install(["a.zip"], new OperationOptions(NoHooks: true));
+    await _ws.Service.Install(["a.zip"], new OperationOptions(IgnoreScripts: true));
 
     confirmer.VerifyNoOtherCalls();
   }

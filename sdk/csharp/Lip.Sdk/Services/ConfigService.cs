@@ -206,7 +206,7 @@ public class ConfigService(
   /// Whether a string is a URI (RFC 3986), as the format "uri" of config.schema.toml requires: a
   /// scheme, then ":" and the rest, of the characters a URI may hold. A Windows or Unix path is
   /// not one.
-  private static bool IsUri(string value) =>
+  internal static bool IsUri(string value) =>
       Regex.IsMatch(value, @"^[A-Za-z][A-Za-z0-9+.-]*:[A-Za-z0-9\-._~:/?#\[\]@!$&'()*+,;=%]*$")
       && Uri.TryCreate(value, UriKind.Absolute, out _);
 

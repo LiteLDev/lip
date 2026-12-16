@@ -4,6 +4,8 @@ using Lip.Sdk.Mcmod;
 using Lip.Sdk.PackageFile;
 using Semver;
 
+using GameVersion = Lip.Sdk.Versions.GameVersion;
+
 namespace Lip.Cli.Tests.Infrastructure;
 
 /// A host that installs the game of the tests (Lip.Sdk.Host.IGameProvider) without the network:
@@ -11,31 +13,37 @@ namespace Lip.Cli.Tests.Infrastructure;
 /// and server.properties into the workspace; until it installs one, the game installed in a
 /// workspace is the one its state file records.
 public sealed class FakeGameProvider(IFileSystem fileSystem) : IGameProvider {
-  private readonly Dictionary<string, SemVersion?> _installed = [];
+  private readonly Dictionary<string, GameVersion?> _installed = [];
 
-  /// What the provider was asked: "install <version> <hint>".
+  /// What the provider was asked: "install <version> <hint>", the version being the patch of the
+  /// build asked for, or its release.
   public List<string> Calls { get; } = [];
 
   /// When set, InstallAsync throws it, installing nothing.
   public Exception? InstallFailure { get; init; }
 
-  public SemVersion? Installed(string workspace) {
+  public Task<GameVersion?> InstalledAsync(string workspace, CancellationToken cancellationToken) {
     lock (_installed) {
-      if (_installed.TryGetValue(workspace, out SemVersion? version)) {
-        return version;
+      if (_installed.TryGetValue(workspace, out GameVersion? version)) {
+        return Task.FromResult(version);
       }
     }
 
     LockFile? lockFile = new LockStore(fileSystem).LoadSynchronously(workspace);
-    return lockFile?.Packages.FirstOrDefault(p => VirtualGame.Is(p.Id)) is { } game
-        && SemVersion.TryParse(game.Version, SemVersionStyles.Strict, out SemVersion? recorded)
+    return Task.FromResult(lockFile?.Packages.FirstOrDefault(p => VirtualGame.Is(p.Id)) is { } game
+        ? lockFile.Game is { } record && VirtualGame.Describe(record.Build, record.BuildHint)
+            is { } recorded
             ? recorded
-            : null;
+            : SemVersion.TryParse(game.Version, SemVersionStyles.Strict, out SemVersion? release)
+                ? VirtualGame.Describe(VirtualGame.BuildOf(release), "")
+                : null
+        : null);
   }
 
   public Task InstallAsync(
-      string workspace, SemVersion version, string buildHint, IProgress<Lip.Sdk.Host.Progress>? progress,
+      string workspace, GameVersion game, string buildHint, IProgress<Lip.Sdk.Host.Progress>? progress,
       CancellationToken cancellationToken) {
+    SemVersion version = VirtualGame.VersionOf(game)!;
     if (InstallFailure is { } failure) {
       throw failure;
     }
@@ -50,7 +58,7 @@ public sealed class FakeGameProvider(IFileSystem fileSystem) : IGameProvider {
 
     lock (_installed) {
       Calls.Add($"install {version} {buildHint}".TrimEnd());
-      _installed[workspace] = version;
+      _installed[workspace] = game;
     }
 
     progress?.Report(new Lip.Sdk.Host.Progress(

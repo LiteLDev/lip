@@ -147,7 +147,7 @@ public class McmodServiceSetupTests {
     Assert.Equal(refs, _ws.Git.ListedRefs.Count);
     Assert.Equal(trees, _ws.Git.ListedTrees.Count);
     Assert.Equal(0, ServerDownloads());
-    Assert.Equal(["install 1.21.0 windows"], _ws.Games.Calls);
+    Assert.Equal(["install 1.21.0.03 windows"], _ws.Games.Calls);
     Assert.True(_ws.Exists("bedrock_server.exe"));
     Assert.True(_ws.Exists("bedrock_server_mod.exe"));
   }
@@ -551,7 +551,7 @@ public class McmodServiceSetupTests {
       VerifyServerNotDownloaded();
     }
 
-    Assert.Equal([$"none -> {_new}"], _ws.Confirmer.Asked);
+    Assert.Equal(["none -> 1.21.0.03"], _ws.Confirmer.Asked);
     _ws.Ui.Verify(u => u.Ask(It.IsAny<string>()), Times.Never);
   }
 

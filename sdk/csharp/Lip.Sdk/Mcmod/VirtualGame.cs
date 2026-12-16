@@ -125,6 +125,22 @@ public static partial class VirtualGame {
           ? $".{d.Value}"
           : "");
 
+  /// A build with its build hint as the host and the engine tell it (Versions.GameVersion): its
+  /// release and patch as GameVersions reads them; null when the string is not a build.
+  public static Versions.GameVersion? Describe(string build, string buildHint) =>
+      GameVersions(build) is var (release, patch)
+          ? new Versions.GameVersion(build, release.ToString(), patch?.ToString(), buildHint)
+          : null;
+
+  /// The version that the engine plans a build that the host tells as: its patch, or its
+  /// release when it has none, read from its build, or, when that is no build, from its patch
+  /// or release; null when none is a version.
+  public static SemVersion? VersionOf(Versions.GameVersion game) =>
+      VersionOf(game.Build)
+      ?? (SemVersion.TryParse(game.Patch ?? game.Release, SemVersionStyles.Strict, out SemVersion? v)
+          ? v
+          : null);
+
   [GeneratedRegex(@"^[vV]?([0-9]+)\.([0-9]+)\.([0-9]+)(?:\.([0-9]+))?\z")]
   private static partial Regex BuildRegex();
 

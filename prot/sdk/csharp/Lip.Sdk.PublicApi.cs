@@ -71,15 +71,16 @@ public sealed class LipClient {
   /// workspace root is workspace, an absolute path, when it is given (the working directory of
   /// the command, or the workspace that the interface selected, prot/lip-tui.1.scd,
   /// "Workspaces"), otherwise the current directory of the file system. engine is the
-  /// environment of the workspace operations (Mcmod.EngineOptions; prot/lip-sdk.3.scd, "engine",
-  /// EngineOptions), that of lip without it: the side server and the platform win-x64.
+  /// environment of the workspace operations (Engine.EngineOptions), that of lip without it: the
+  /// side server and the platform win-x64; its GitHub proxy is not used, the commands follow
+  /// github_proxy (prot/config.toml.5.scd).
   /// </summary>
   public static LipClient Create(
       IFileSystem fileSystem,
       IUserInteraction userInteraction,
       HostServices host,
       string? workspace = null,
-      EngineOptions? engine = null) => throw null!;
+      Engine.EngineOptions? engine = null) => throw null!;
 
   public Task CacheClean() => throw null!;
 
@@ -96,7 +97,7 @@ public sealed class LipClient {
   /// those it installs or replaces in installation order, and those of which only whether they
   /// are explicitly installed changes. Fails as the dry run would.
   /// </summary>
-  public Task<IReadOnlyList<PlannedPackage>> Plan(
+  public Task<IReadOnlyList<Engine.PlannedPackage>> Plan(
       bool update,
       IEnumerable<string> packages,
       CancellationToken cancellationToken = default,
@@ -129,7 +130,7 @@ public sealed class LipClient {
   /// directory. Returns false, changing nothing, when folder is not the name of a folder or is
   /// owned by another package, or by more than one.
   /// </summary>
-  public Task<bool> ImportLocalMod(
+  public Task<bool> ImportModFolder(
       string folder,
       string directory,
       Func<string, bool> replace,
@@ -140,7 +141,26 @@ public sealed class LipClient {
   /// files. Returns false, changing nothing, when folder is not the name of a folder or is owned
   /// by another package, or by more than one.
   /// </summary>
-  public Task<bool> ReleaseLocalMod(string folder, CancellationToken cancellationToken = default) =>
+  public Task<bool> ReleaseModFolder(string folder, CancellationToken cancellationToken = default) =>
+      throw null!;
+
+  /// <summary>
+  /// Installs the content package of a local mod, a directory or a ZIP file whose root has a
+  /// mod manifest (prot/lip-package.7.scd, "Content packages"), by the package argument of its
+  /// archive in .lip/local (prot/lip-workspace.7.scd, "Content packages"), and returns its
+  /// identity; an installed content package of the same mod is replaced when it differs in
+  /// version. Throws Mcmod.ArchiveUnavailableException, changing nothing, when path is no local
+  /// mod, and fails as lip install fails.
+  /// </summary>
+  public Task<string> ImportLocalMod(
+      string path, CancellationToken cancellationToken = default) => throw null!;
+
+  /// <summary>
+  /// Uninstalls the content package of a local mod by its identity, as lip uninstall does.
+  /// Throws LipException (ERR_PKG_INVALID_ARGUMENT), changing nothing, when identity is not that
+  /// of the content package of a mod (levimc.internal/mcmod/&lt;mod name&gt;).
+  /// </summary>
+  public Task ReleaseLocalMod(string identity, CancellationToken cancellationToken = default) =>
       throw null!;
 
   /// <summary>

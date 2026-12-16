@@ -16,6 +16,9 @@ using Lip.Sdk.Mcmod.Install;
 using Lip.Sdk.PackageFile;
 using Lip.Sdk.Services;
 
+using EngineOptions = Lip.Sdk.Engine.EngineOptions;
+using PlannedPackage = Lip.Sdk.Engine.PlannedPackage;
+
 namespace Lip.Sdk.PublicApi;
 
 /// The commands of lip (prot/lip.1.scd) over the services that carry them out.
@@ -80,8 +83,9 @@ public sealed class LipClient {
   /// workspace root is workspace, an absolute path, when it is given (the working directory of
   /// the command, or the workspace that the interface selected, prot/lip-tui.1.scd,
   /// "Workspaces"), otherwise the current directory of the file system. engine is the
-  /// environment of the workspace operations (Mcmod.EngineOptions), that of lip without it: the
-  /// side server and the platform win-x64.
+  /// environment of the workspace operations (Engine.EngineOptions), that of lip without it: the
+  /// side server and the platform win-x64; its GitHub proxy is not used, the commands follow
+  /// github_proxy.
   public static LipClient Create(
       IFileSystem fileSystem,
       IUserInteraction userInteraction,
@@ -139,6 +143,24 @@ public sealed class LipClient {
         : $"GitHub is reached through github_proxy {described}");
     OperationSession.Network network = session?.NetworkFor(githubProxyValue, githubProxy)
         ?? new OperationSession.Network(githubProxyValue, githubProxy);
+    return NewMcmodService(
+        fileSystem, userInteraction, cacheService, host, workspaceRoot, network, catalog, engine);
+  }
+
+  /// The service of the workspace operations of a command, or of an engine
+  /// (Engine.EngineFactory.Open), that reaches GitHub through the GitHub proxy of network.
+  internal static McmodService NewMcmodService(
+      IFileSystem fileSystem,
+      IUserInteraction userInteraction,
+      CacheService cacheService,
+      HostServices host,
+      Func<string> workspaceRoot,
+      OperationSession.Network network,
+      ModCatalogClient catalog,
+      EngineOptions? engine) {
+    Url? githubProxy = string.IsNullOrEmpty(network.GithubProxyValue)
+        ? null
+        : Url.Parse(network.GithubProxyValue);
     // Every download of the command goes through
     // github_proxy as config.toml.md defines.
     FileDownloader fileDownloader = new(userInteraction, githubProxy);
@@ -206,20 +228,36 @@ public sealed class LipClient {
       await (await GetMcmodService()).Adopt(cancellationToken);
 
   /// Copies a directory into mods/&lt;folder&gt; as a mod that the user put there
-  /// (McmodService.ImportLocalMod).
-  public async Task<bool> ImportLocalMod(
+  /// (McmodService.ImportModFolder).
+  public async Task<bool> ImportModFolder(
       string folder,
       string directory,
       Func<string, bool> replace,
       CancellationToken cancellationToken = default) =>
-      await (await GetMcmodService()).ImportLocalMod(
+      await (await GetMcmodService()).ImportModFolder(
           folder, directory, replace, cancellationToken);
 
   /// Drops the record of the content package that owns mods/&lt;folder&gt;
-  /// (McmodService.ReleaseLocalMod).
-  public async Task<bool> ReleaseLocalMod(
+  /// (McmodService.ReleaseModFolder).
+  public async Task<bool> ReleaseModFolder(
       string folder, CancellationToken cancellationToken = default) =>
-      await (await GetMcmodService()).ReleaseLocalMod(folder, cancellationToken);
+      await (await GetMcmodService()).ReleaseModFolder(folder, cancellationToken);
+
+  /// Installs the content package of a local mod by the package argument of its archive in
+  /// .lip/local, and returns its identity (McmodService.ImportLocalMod).
+  public async Task<string> ImportLocalMod(
+      string path, CancellationToken cancellationToken = default) =>
+      await (await GetMcmodService()).ImportLocalMod(
+          path, new OperationOptions(CancellationToken: cancellationToken,
+              IgnoreScripts: await NoHooks(false)));
+
+  /// Uninstalls the content package of a local mod by its identity
+  /// (McmodService.ReleaseLocalMod).
+  public async Task ReleaseLocalMod(
+      string identity, CancellationToken cancellationToken = default) =>
+      await (await GetMcmodService()).ReleaseLocalMod(
+          identity, new OperationOptions(CancellationToken: cancellationToken,
+              IgnoreScripts: await NoHooks(false)));
 
   /// lip config delete (prot/lip-config.1.scd); workspace is --workspace.
   public async Task ConfigDelete(string key, bool workspace = false) {
@@ -505,7 +543,7 @@ public sealed class LipClient {
         [.. packages],
         new OperationOptions(
             dryRun, cancellationToken, Confirmed: confirmed,
-            NoHooks: await NoHooks(noHooks),
+            IgnoreScripts: await NoHooks(noHooks),
             AssumeYes: assumeYes, NoDependencies: noDependencies));
   }
 
@@ -524,7 +562,7 @@ public sealed class LipClient {
         [.. packages],
         new OperationOptions(
             dryRun, cancellationToken, Confirmed: confirmed,
-            NoHooks: await NoHooks(noHooks),
+            IgnoreScripts: await NoHooks(noHooks),
             AssumeYes: assumeYes));
   }
 
@@ -538,7 +576,7 @@ public sealed class LipClient {
       bool confirmed = false) {
     return await (await GetMcmodService(dryRun, session)).UpdateMods(
         new OperationOptions(
-            dryRun, cancellationToken, Confirmed: confirmed, NoHooks: await NoHooks(false)));
+            dryRun, cancellationToken, Confirmed: confirmed, IgnoreScripts: await NoHooks(false)));
   }
 }
 

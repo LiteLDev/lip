@@ -1,7 +1,12 @@
 using System.Text.Json;
 using Lip.Sdk.Mcmod;
 using Lip.Sdk.PackageFile;
+using Lip.Sdk.Sources;
 using Semver;
+
+using GameVersion = Lip.Sdk.Versions.GameVersion;
+using PlannedAction = Lip.Sdk.Engine.PlannedAction;
+using PlannedPackage = Lip.Sdk.Engine.PlannedPackage;
 
 namespace Lip.Sdk.Tests.Mcmod;
 
@@ -171,8 +176,8 @@ public class EngineTests {
 
     // Assert: the host was asked once, with the build hint, after the user let it; the state
     // file records the build of the builds list as its "game", not as a package.
-    Assert.Equal(["none -> 1.21.130"], ws.Confirmer.Asked);
-    Assert.Equal([$"install 1.21.130 {hint}"], ws.Games.Calls);
+    Assert.Equal(["none -> 1.21.130.4"], ws.Confirmer.Asked);
+    Assert.Equal([$"install 1.21.130.4 {hint}"], ws.Games.Calls);
     using JsonDocument state = JsonDocument.Parse(ws.Fs.File.ReadAllText(ws.LockPath));
     JsonElement game = state.RootElement.GetProperty("game");
     Assert.Equal("1.21.130.4", game.GetProperty("build").GetString());
@@ -195,7 +200,7 @@ public class EngineTests {
 
     // Assert
     Assert.Equal("ERR_PKG_GAME_VERSION_UNSUPPORTED", ex.Code);
-    Assert.Equal(["none -> 1.21.130"], ws.Confirmer.Asked);
+    Assert.Equal(["none -> 1.21.130.4"], ws.Confirmer.Asked);
     Assert.Empty(ws.Games.Calls);
     Assert.False(ws.Exists("pack.txt"));
     Assert.False(ws.Fs.File.Exists(ws.LockPath));
@@ -233,8 +238,8 @@ public class EngineTests {
     // Assert: the Linux server satisfies the package; the Windows server of the same version
     // then replaces it.
     Assert.True(ws.Exists("needs.txt"));
-    Assert.Equal(["install 1.21.0 linux", "install 1.21.0 windows"], ws.Games.Calls);
-    Assert.Equal(["none -> 1.21.0", "1.21.0 -> 1.21.0"], ws.Confirmer.Asked);
+    Assert.Equal(["install 1.21.0.1 linux", "install 1.21.0.1 windows"], ws.Games.Calls);
+    Assert.Equal(["none -> 1.21.0.1", "1.21.0.1 -> 1.21.0.1"], ws.Confirmer.Asked);
     Assert.Equal(new LockedGame { Build = "1.21.0.1", BuildHint = VirtualGame.WindowsBuild },
         (await ws.Lock()).Game);
   }
@@ -259,7 +264,7 @@ public class EngineTests {
         _accept);
 
     // Assert
-    Assert.Equal(["install 1.21.0-patch.5 windows"], ws.Games.Calls);
+    Assert.Equal(["install 1.21.0.5 windows"], ws.Games.Calls);
     Assert.Equal(new LockedGame { Build = "1.21.0.5", BuildHint = VirtualGame.WindowsBuild },
         (await ws.Lock()).Game);
   }
@@ -321,7 +326,7 @@ public class EngineTests {
   public async Task List_GameTheHostReports_IsTheGameOfTheWorkspace() {
     // Arrange: the state file records 1.21.0, the host has 1.21.130.
     WorkspaceHarness ws = new(withGame: true, hostGame: false);
-    await ws.Games.InstallAsync(ws.Root, Semver.SemVersion.Parse("1.21.130"), "", null, TestContext.Current.CancellationToken);
+    await ws.Games.InstallAsync(ws.Root, VirtualGame.Describe("1.21.130", "")!, "", null, TestContext.Current.CancellationToken);
 
     // Act
     IReadOnlyList<InstalledPackage> packages = await ws.List();
@@ -423,7 +428,7 @@ public class EngineTests {
     // Assert
     Assert.Equal(VirtualGame.Id, plan[0].Identity);
     Assert.Equal(PlannedAction.Install, plan[0].Action);
-    Assert.Equal(new PlannedGame("1.21.130.4", "1.21.130", "1.21.130-patch.4", "windows"), plan[0].Game);
+    Assert.Equal(new GameVersion("1.21.130.4", "1.21.130", "1.21.130-patch.4", "windows"), plan[0].Game);
     Assert.Equal(
         [(Pack, "1.0.0", PlannedAction.Install), (LeviLamina, "2.0.0", PlannedAction.Install),
           (VirtualGame.Id, "1.21.130", PlannedAction.Install)],
@@ -437,7 +442,7 @@ public class EngineTests {
   public async Task Install_NoDependencies_InstallsThePackageAlone() {
     // Arrange: the workspace has the game, but not LeviLamina.
     WorkspaceHarness ws = GameWorkspace("minecraft");
-    await ws.Games.InstallAsync(ws.Root, Semver.SemVersion.Parse("1.21.130"), "windows", null, TestContext.Current.CancellationToken);
+    await ws.Games.InstallAsync(ws.Root, VirtualGame.Describe("1.21.130", "windows")!, "windows", null, TestContext.Current.CancellationToken);
 
     // Act
     await ws.Service.Install([Pack], _accept with { NoDependencies = true });
@@ -460,7 +465,7 @@ public class EngineTests {
   }
 
   [Fact]
-  public async Task ImportLocalModThenRelease_CopiesTheFolderAndOwnsNothing() {
+  public async Task ImportModFolderThenRelease_CopiesTheFolderAndOwnsNothing() {
     // Arrange
     WorkspaceHarness ws = new(withGame: true, hostGame: false);
     string source = ws.Fs.Path.Join(ws.Root, "..", "incoming");
@@ -468,17 +473,69 @@ public class EngineTests {
     ws.Fs.AddFile(ws.Fs.Path.Join(source, "Mine.dll"), new("dll"));
 
     // Act
-    bool imported = await ws.Service.ImportLocalMod(
+    bool imported = await ws.Service.ImportModFolder(
         "Mine", source, _ => true, TestContext.Current.CancellationToken);
-    bool released = await ws.Service.ReleaseLocalMod(
+    bool released = await ws.Service.ReleaseModFolder(
         "Mine", TestContext.Current.CancellationToken);
 
     // Assert
     Assert.True(imported);
     Assert.True(released);
     Assert.Equal("dll", ws.Fs.File.ReadAllText(ws.Path("mods/Mine/Mine.dll")));
-    Assert.False(await ws.Service.ImportLocalMod(
+    Assert.False(await ws.Service.ImportModFolder(
         "../x", source, _ => true, TestContext.Current.CancellationToken));
+  }
+
+  [Fact]
+  public async Task ImportLocalModThenRelease_InstallsAndUninstallsItsContentPackage() {
+    // Arrange (prot/lip-workspace.7.scd, "Content packages")
+    WorkspaceHarness ws = new(withGame: true, hostGame: false);
+    string source = ws.Fs.Path.Join(ws.Root, "..", "incoming");
+    ws.Fs.AddFile(ws.Fs.Path.Join(source, "manifest.json"),
+        new("""{ "name": "Mine", "version": "1.0.0" }"""));
+    ws.Fs.AddFile(ws.Fs.Path.Join(source, "Mine.dll"), new("dll"));
+
+    // Act
+    string identity = await ws.Service.ImportLocalMod(source, _accept);
+
+    // Assert: installed explicitly from its archive in .lip/local.
+    Assert.Equal("levimc.internal/mcmod/Mine", identity);
+    Assert.Equal("dll", ws.Fs.File.ReadAllText(ws.Path("mods/Mine/Mine.dll")));
+    InstalledPackage installed = Assert.Single(await ws.List(), p => p.Identity == identity);
+    Assert.True(installed.Explicit);
+    Assert.Equal("1.0.0", installed.Version);
+    Assert.StartsWith(ws.Fs.Path.Join(ws.Root, ".lip", "local"), Ref.Parse(installed.Source!, allowFile: true).LocalPath);
+
+    // Act: another version of the mod replaces it.
+    ws.Fs.AddFile(ws.Fs.Path.Join(source, "manifest.json"),
+        new("""{ "name": "Mine", "version": "1.1.0" }"""));
+    await ws.Service.ImportLocalMod(source, _accept);
+
+    // Assert
+    Assert.Equal("1.1.0", Assert.Single(await ws.List(), p => p.Identity == identity).Version);
+
+    // Act
+    await ws.Service.ReleaseLocalMod(identity, _accept);
+
+    // Assert
+    Assert.DoesNotContain(await ws.List(), p => p.Identity == identity);
+    Assert.False(ws.Exists("mods/Mine/Mine.dll"));
+  }
+
+  [Fact]
+  public async Task ImportLocalMod_NotAMod_FailsAndChangesNothing() {
+    // Arrange
+    WorkspaceHarness ws = new(withGame: true, hostGame: false);
+    string source = ws.Fs.Path.Join(ws.Root, "..", "incoming");
+    ws.Fs.AddFile(ws.Fs.Path.Join(source, "readme.txt"), new("text"));
+    string before = ws.Fs.File.ReadAllText(ws.LockPath);
+
+    // Act & Assert
+    await Assert.ThrowsAsync<ArchiveUnavailableException>(
+        () => ws.Service.ImportLocalMod(source, _accept));
+    await Assert.ThrowsAsync<LipException>(
+        () => ws.Service.ReleaseLocalMod("example.com/pack", _accept));
+    Assert.Equal(before, ws.Fs.File.ReadAllText(ws.LockPath));
   }
 
   #endregion

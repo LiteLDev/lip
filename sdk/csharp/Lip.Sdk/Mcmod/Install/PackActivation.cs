@@ -23,10 +23,13 @@ public sealed class PackActivation(IFileSystem fileSystem) {
   public static bool Concerns(IEnumerable<PackagePlan> plans) => plans.Any(p => p.Packs.Count > 0);
 
   /// Activates the packs of the plans of an operation: installs are the plans of the packages it
-  /// installs, in installation order, and uninstalls those of the packages it uninstalls. Throws
-  /// McmodInstallException when a pack list is not a JSON array.
+  /// installs, in installation order, and uninstalls those of the packages it uninstalls. The
+  /// worlds are those that the operation installs, after the level of server.properties in the
+  /// worlds of layout when it activates packs there (Engine.BedrockLayout.ActivatesLevel).
+  /// Throws McmodInstallException when a pack list is not a JSON array.
   public async Task Apply(
       string root,
+      Engine.BedrockLayout layout,
       WorkspacePaths paths,
       IReadOnlyList<PackagePlan> installs,
       IReadOnlyList<PackagePlan> uninstalls,
@@ -36,7 +39,7 @@ public sealed class PackActivation(IFileSystem fileSystem) {
       return;
     }
 
-    List<string> worlds = [$"{BedrockContent.WorldsDirectory}/{LevelName(root)}"];
+    List<string> worlds = layout.ActivatesLevel ? [$"{layout.Worlds}/{LevelName(root)}"] : [];
     foreach (string world in installs.SelectMany(p => p.Worlds)) {
       if (!worlds.Contains(world, paths.Comparer)) {
         worlds.Add(world);

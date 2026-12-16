@@ -202,6 +202,25 @@ public static class VirtualGame {
   /// (prot/lip-package.7.scd, "Game versions"); null when the string is not a build.
   /// </summary>
   public static (SemVersion Release, SemVersion? Patch)? GameVersions(string build) => throw null!;
+
+  /// <summary>
+  /// A build of a version when no builds list names one: a.b.c for the release a.b.c, a.b.c.d
+  /// for the patch a.b.c-patch.d.
+  /// </summary>
+  public static string BuildOf(SemVersion version) => throw null!;
+
+  /// <summary>
+  /// A build with its build hint as the host and the engine tell it (Versions.GameVersion): its
+  /// release and patch as GameVersions reads them; null when the string is not a build.
+  /// </summary>
+  public static Versions.GameVersion? Describe(string build, string buildHint) => throw null!;
+
+  /// <summary>
+  /// The version that the engine plans a build that the host tells as: its patch, or its
+  /// release when it has none, read from its build, or, when that is no build, from its patch
+  /// or release; null when none is a version.
+  /// </summary>
+  public static SemVersion? VersionOf(Versions.GameVersion game) => throw null!;
 }
 
 /// <summary>
@@ -274,63 +293,6 @@ public class DependencyResolutionException : LipException {
 }
 
 /// <summary>
-/// The environment of the operations of an engine (prot/lip-sdk.3.scd, "engine",
-/// EngineOptions; prot/lip-workspace.7.scd, "Environment and layout"): its side and platform,
-/// and whether the role variants of the workspaces of the client apply
-/// (prot/lip-workspace.7.scd, "Role variants"), which they never do on the side server. lip
-/// manages workspaces of the server for win-x64 (Server).
-/// </summary>
-public sealed record EngineOptions(
-    McmodSide Side, string Platform, bool LegacyRoleVariants = false) {
-  /// <summary>
-  /// The environment of lip (prot/lip.1.scd, "Environment").
-  /// </summary>
-  public static EngineOptions Server { get; }
-}
-
-/// <summary>
-/// What an operation does to one package (prot/lip-sdk.3.scd, "engine", PlannedPackage).
-/// </summary>
-public enum PlannedAction {
-  /// <summary>The package is installed; it was not before.</summary>
-  Install,
-
-  /// <summary>The package is uninstalled.</summary>
-  Uninstall,
-
-  /// <summary>
-  /// The installed package is installed again: another version, commit or source of the same
-  /// identity, or its content restored.
-  /// </summary>
-  Replace,
-
-  /// <summary>Only whether the package is explicitly installed changes.</summary>
-  Mark,
-}
-
-/// <summary>
-/// A game that an operation installs (prot/lip-sdk.3.scd, "Versions", GameVersion): the build as
-/// listed ("1.21.132.1"), its release ("1.21.132") and patch ("1.21.132-patch.1", or null), the
-/// build hint ("windows", "linux" or ""), and whether its list names it a preview; the lists
-/// that an operation reads offer releases only.
-/// </summary>
-public sealed record PlannedGame(
-    string Build, string Release, string? Patch, string BuildHint, bool Preview = false);
-
-/// <summary>
-/// One change of an operation (prot/lip-sdk.3.scd, "engine", PlannedPackage): the identity of
-/// the package, or of the game (github.com/LiteLDev/minecraft); the version it is installed at,
-/// or that is uninstalled; what is done to it; whether its package file is read from a
-/// tooth.json (prot/lip-compatibility.7.scd, "tooth.json"); and for the game, the game installed.
-/// </summary>
-public sealed record PlannedPackage(
-    string Identity,
-    string Version,
-    PlannedAction Action,
-    bool FromToothJson,
-    PlannedGame? Game = null);
-
-/// <summary>
 /// What an operation with role variants failed of (prot/lip-workspace.7.scd, "Role variants"),
 /// so that an application can choose the identity to request.
 /// </summary>
@@ -359,7 +321,7 @@ public enum RoleVariantFailure {
 }
 
 /// <summary>
-/// A failure of an operation with role variants (EngineOptions.LegacyRoleVariants) that an
+/// A failure of an operation with role variants (Engine.EngineOptions.LegacyRoleVariants) that an
 /// application can act on: ERR_PKG_UNRESOLVED for the first two of RoleVariantFailure,
 /// ERR_PKG_INVALID_ARGUMENT for ClientBuildInRoleVariant. Two builds of one package that block
 /// each other are told by DependencyResolutionException.RoleBuildClash instead.
@@ -841,7 +803,13 @@ public sealed record LocalContentPackage(
     SemVersion Version,
     string ContentFile) {
   /// <summary>
-  /// The package file that lip defines for it.
+  /// The side and the platform of the entry of its package file: those of lip, the side server
+  /// and the platform win-x64, unless a launcher defines it with those of its instance.
+  /// </summary>
+  public LipEnvironment Environment { get; init; }
+
+  /// <summary>
+  /// The package file that lip defines for it, with one entry for Environment.
   /// </summary>
   public string PackageFile { get => throw null!; }
 }
