@@ -1,0 +1,89 @@
+{
+  "codes": [
+    {
+      "code": "ERR_FETCH_LL_DB",
+      "meaning": "The loader list (the file of LeviLamina) cannot be read"
+    },
+    {
+      "code": "ERR_LL_NO_COMPATIBLE_VERSION",
+      "meaning": "No version of LeviLamina fits the game and the loader ranges"
+    },
+    {
+      "code": "ERR_LL_VERSION_UNSUPPORTED",
+      "meaning": "The version needs the loader, and no version of LeviLamina is chosen"
+    },
+    {
+      "code": "ERR_MODCFG_PARSE",
+      "meaning": "A configuration file of a mod is not valid JSON or TOML"
+    },
+    {
+      "code": "ERR_MODCFG_PATH",
+      "meaning": "A path does not name a configuration file inside the directory of the mod"
+    },
+    {
+      "code": "ERR_MODCFG_READ",
+      "meaning": "A configuration file of a mod cannot be read"
+    },
+    {
+      "code": "ERR_MODCFG_VALUE",
+      "meaning": "A value set in a configuration file of a mod is not valid"
+    },
+    {
+      "code": "ERR_MODCFG_WRITE",
+      "meaning": "A configuration file of a mod cannot be written"
+    },
+    {
+      "code": "ERR_NOT_A_MODPACK",
+      "meaning": "A modpack file (.mcmodpack) is not a modpack"
+    },
+    {
+      "code": "ERR_PKG_GAME_VERSION_UNSUPPORTED",
+      "meaning": "The game of the workspace is not one that the package runs on"
+    },
+    {
+      "code": "ERR_PKG_INDEX_TIMEOUT",
+      "meaning": "The catalogue did not respond in time"
+    },
+    {
+      "code": "ERR_PKG_INDEX_UNAVAILABLE",
+      "meaning": "The catalogue cannot be read"
+    },
+    {
+      "code": "ERR_PKG_INVALID_GITHUB_PROXY",
+      "meaning": "A GitHub proxy is not valid"
+    },
+    {
+      "code": "ERR_PKG_LOCAL_NOT_A_PACKAGE",
+      "meaning": "A local file or directory is not a package"
+    },
+    {
+      "code": "ERR_PKG_LOCAL_NOT_FOUND",
+      "meaning": "A local path names nothing"
+    },
+    {
+      "code": "ERR_PKG_NOT_FOUND",
+      "meaning": "A package is not in the catalogue"
+    },
+    {
+      "code": "ERR_PKG_NO_ANDROID_BUILD",
+      "meaning": "A version has client entries, but none for the platform of the instance"
+    },
+    {
+      "code": "ERR_PKG_QUERY_FAILED",
+      "meaning": "The installed state of a package in the workspace cannot be read"
+    },
+    {
+      "code": "ERR_PKG_TASK_CANCELLED",
+      "meaning": "The operation was cancelled"
+    },
+    {
+      "code": "ERR_PKG_VERSION_NOT_FOUND",
+      "meaning": "A package has no such version, or no versions"
+    }
+  ],
+  "retired": {
+    "ERR_PACKAGE_NOT_FOUND": "ERR_PKG_NOT_FOUND",
+    "ERR_PACKAGE_QUERY_FAILED": "ERR_PKG_QUERY_FAILED",
+    "ERR_PACKAGE_VERSION_NOT_FOUND": "ERR_PKG_VERSION_NOT_FOUND"
+  }
+}

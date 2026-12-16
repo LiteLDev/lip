@@ -1,0 +1,29 @@
+{
+  "fields": [
+    "id",
+    "stage",
+    "package",
+    "unit",
+    "current",
+    "total",
+    "done"
+  ],
+  "stages": [
+    "task",
+    "resolve",
+    "git_fetch",
+    "download",
+    "extract",
+    "place",
+    "scripts",
+    "remove",
+    "cache_clean"
+  ],
+  "units": [
+    "packages",
+    "objects",
+    "blobs",
+    "bytes"
+  ],
+  "unknownTotal": 0
+}

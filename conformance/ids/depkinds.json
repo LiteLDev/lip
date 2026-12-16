@@ -1,0 +1,258 @@
+{
+  "cases": [
+    {
+      "description": "the fake dependency @modpack",
+      "key": "@modpack",
+      "value": "*",
+      "kind": "fake",
+      "short": false,
+      "expanded": "@modpack",
+      "id": null,
+      "variant": null,
+      "buildHint": null
+    },
+    {
+      "description": "minecraft, the canonical virtual dependency",
+      "key": "github.com/LiteLDev/minecraft",
+      "value": "1.21.130",
+      "kind": "virtual",
+      "short": false,
+      "expanded": "github.com/LiteLDev/minecraft",
+      "id": "github.com/LiteLDev/minecraft",
+      "variant": null,
+      "buildHint": ""
+    },
+    {
+      "description": "minecraft is compared ASCII case-insensitively",
+      "key": "github.com/liteldev/MINECRAFT",
+      "value": "1.21.130",
+      "kind": "virtual",
+      "short": false,
+      "expanded": "github.com/liteldev/MINECRAFT",
+      "id": "github.com/LiteLDev/minecraft",
+      "variant": null,
+      "buildHint": ""
+    },
+    {
+      "description": "bds, a legacy alias read as minecraft",
+      "key": "github.com/LiteLDev/bds",
+      "value": "1.21.130",
+      "kind": "virtual",
+      "short": false,
+      "expanded": "github.com/LiteLDev/bds",
+      "id": "github.com/LiteLDev/minecraft",
+      "variant": null,
+      "buildHint": ""
+    },
+    {
+      "description": "bds#windows: minecraft with the build hint windows",
+      "key": "github.com/LiteLDev/bds#windows",
+      "value": ">=1.21.130 <1.21.140",
+      "kind": "virtual",
+      "short": false,
+      "expanded": "github.com/LiteLDev/bds#windows",
+      "id": "github.com/LiteLDev/minecraft",
+      "variant": null,
+      "buildHint": "windows"
+    },
+    {
+      "description": "bds#linux: minecraft with the build hint linux",
+      "key": "github.com/LiteLDev/bds#linux",
+      "value": "1.21.130-patch.4",
+      "kind": "virtual",
+      "short": false,
+      "expanded": "github.com/LiteLDev/bds#linux",
+      "id": "github.com/LiteLDev/minecraft",
+      "variant": null,
+      "buildHint": "linux"
+    },
+    {
+      "description": "bds is compared ASCII case-insensitively",
+      "key": "GitHub.com/LiteLDev/BDS",
+      "value": "*",
+      "kind": "virtual",
+      "short": false,
+      "expanded": "GitHub.com/LiteLDev/BDS",
+      "id": "github.com/LiteLDev/minecraft",
+      "variant": null,
+      "buildHint": ""
+    },
+    {
+      "description": "the short key minecraft",
+      "key": "minecraft",
+      "value": "1.21.130",
+      "kind": "virtual",
+      "short": true,
+      "expanded": "github.com/LiteLDev/minecraft",
+      "id": "github.com/LiteLDev/minecraft",
+      "variant": null,
+      "buildHint": ""
+    },
+    {
+      "description": "the short key bds",
+      "key": "bds",
+      "value": "1.21.130",
+      "kind": "virtual",
+      "short": true,
+      "expanded": "github.com/LiteLDev/bds",
+      "id": "github.com/LiteLDev/minecraft",
+      "variant": null,
+      "buildHint": ""
+    },
+    {
+      "description": "the short key bds#linux keeps its variant as the build hint",
+      "key": "bds#linux",
+      "value": "1.21.130",
+      "kind": "virtual",
+      "short": true,
+      "expanded": "github.com/LiteLDev/bds#linux",
+      "id": "github.com/LiteLDev/minecraft",
+      "variant": null,
+      "buildHint": "linux"
+    },
+    {
+      "description": "a short key is expanded as written, then compared case-insensitively",
+      "key": "BDS",
+      "value": "1.21.130",
+      "kind": "virtual",
+      "short": true,
+      "expanded": "github.com/LiteLDev/BDS",
+      "id": "github.com/LiteLDev/minecraft",
+      "variant": null,
+      "buildHint": ""
+    },
+    {
+      "description": "a short key",
+      "key": "LeviLamina",
+      "value": "1.0.0",
+      "kind": "normal",
+      "short": true,
+      "expanded": "github.com/LiteLDev/LeviLamina",
+      "id": "github.com/LiteLDev/LeviLamina",
+      "variant": "",
+      "buildHint": null
+    },
+    {
+      "description": "a short key keeps its variant",
+      "key": "LeviLamina#client",
+      "value": ">=1.0.0",
+      "kind": "normal",
+      "short": true,
+      "expanded": "github.com/LiteLDev/LeviLamina#client",
+      "id": "github.com/LiteLDev/LeviLamina",
+      "variant": "client",
+      "buildHint": null
+    },
+    {
+      "description": "a short key of another LiteLDev package",
+      "key": "mimalloc",
+      "value": "3.6.1",
+      "kind": "normal",
+      "short": true,
+      "expanded": "github.com/LiteLDev/mimalloc",
+      "id": "github.com/LiteLDev/mimalloc",
+      "variant": "",
+      "buildHint": null
+    },
+    {
+      "description": "a LiteLDev package written in full",
+      "key": "github.com/LiteLDev/LeviLamina",
+      "value": "1.0.0",
+      "kind": "normal",
+      "short": false,
+      "expanded": "github.com/LiteLDev/LeviLamina",
+      "id": "github.com/LiteLDev/LeviLamina",
+      "variant": "",
+      "buildHint": null
+    },
+    {
+      "description": "a variant of a package written in full",
+      "key": "github.com/LiteLDev/LeviLamina#client",
+      "value": "1.0.0",
+      "kind": "normal",
+      "short": false,
+      "expanded": "github.com/LiteLDev/LeviLamina#client",
+      "id": "github.com/LiteLDev/LeviLamina",
+      "variant": "client",
+      "buildHint": null
+    },
+    {
+      "description": "a package of another owner",
+      "key": "github.com/GroupMountain/FuckNetherHeight",
+      "value": "0.20.0",
+      "kind": "normal",
+      "short": false,
+      "expanded": "github.com/GroupMountain/FuckNetherHeight",
+      "id": "github.com/GroupMountain/FuckNetherHeight",
+      "variant": "",
+      "buildHint": null
+    },
+    {
+      "description": "a package whose last element is bds, of another owner",
+      "key": "github.com/example/bds",
+      "value": "1.0.0",
+      "kind": "normal",
+      "short": false,
+      "expanded": "github.com/example/bds",
+      "id": "github.com/example/bds",
+      "variant": "",
+      "buildHint": null
+    },
+    {
+      "description": "a package whose last element is minecraft, of another host",
+      "key": "example.com/LiteLDev/minecraft",
+      "value": "1.0.0",
+      "kind": "normal",
+      "short": false,
+      "expanded": "example.com/LiteLDev/minecraft",
+      "id": "example.com/LiteLDev/minecraft",
+      "variant": "",
+      "buildHint": null
+    },
+    {
+      "description": "a LiteLDev package whose name starts with bds",
+      "key": "github.com/LiteLDev/bds-plus",
+      "value": "1.0.0",
+      "kind": "normal",
+      "short": false,
+      "expanded": "github.com/LiteLDev/bds-plus",
+      "id": "github.com/LiteLDev/bds-plus",
+      "variant": "",
+      "buildHint": null
+    },
+    {
+      "description": "a path below minecraft",
+      "key": "github.com/LiteLDev/minecraft/v2",
+      "value": "1.0.0",
+      "kind": "normal",
+      "short": false,
+      "expanded": "github.com/LiteLDev/minecraft/v2",
+      "id": "github.com/LiteLDev/minecraft/v2",
+      "variant": "",
+      "buildHint": null
+    },
+    {
+      "description": "a CurseForge project",
+      "key": "curseforge.com/123456",
+      "value": "*",
+      "kind": "normal",
+      "short": false,
+      "expanded": "curseforge.com/123456",
+      "id": "curseforge.com/123456",
+      "variant": "",
+      "buildHint": null
+    }
+  ],
+  "invalid": [
+    {
+      "description": "@modpack with a value that is not \"*\"",
+      "key": "@modpack",
+      "value": "1.0.0"
+    },
+    {
+      "description": "@modpack with an empty value",
+      "key": "@modpack",
+      "value": ""
+    }
+  ]
+}
