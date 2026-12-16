@@ -28,6 +28,11 @@ public sealed partial class GameDependencyCommandTests(LipProcess lip)
       "pending #545: lip pkg migrate writes the game as minecraft[#build] (D3′); on main it"
       + " writes bds";
 
+  private const string PendingInstallRule =
+      "pending #550 and #538: lip install never installs the game, and without a game installs"
+      + " only a modpack, failing otherwise with a message naming lip setup (lip-install(1));"
+      + " on main it sets the game up or installs without one";
+
   private const string PendingUninstall =
       "pending #550 and #538: lip uninstall never removes the game (D6′); on main the game is"
       + " a package of github.com/LiteLDev/bds that it removes";
@@ -206,23 +211,68 @@ public sealed partial class GameDependencyCommandTests(LipProcess lip)
     Assert.Equal((canonicalExit, canonicalOut, canonical), (legacyExit, legacyOut, legacy));
   }
 
-  /// lip install of the game by either name, at the version that the workspace has, changes
-  /// nothing and reads no network.
-  [Theory(Skip = PendingU16)]
-  [InlineData("minecraft@1.21.0")]
-  [InlineData("github.com/LiteLDev/minecraft@1.21.0")]
-  public async Task Install_DryRun_MinecraftAtTheVersionOfTheWorkspace_ChangesNothing(
-      string argument) {
+  /// A package argument naming the game, by either name, always fails before anything changes,
+  /// naming lip setup (prot/lip-install.1.scd, "The game and the loader").
+  [Theory(Skip = PendingInstallRule)]
+  [InlineData("minecraft@1.21.0", true)]
+  [InlineData("github.com/LiteLDev/minecraft", true)]
+  [InlineData("bds@1.21.0", true)]
+  [InlineData("minecraft@1.21.0", false)]
+  [InlineData("bds#linux@1.21.0", false)]
+  public async Task Install_TheGame_FailsNamingLipSetup(string argument, bool withGame) {
     // Arrange
-    AddGame();
+    if (withGame) {
+      AddGame();
+    }
+
+    string[] before = Files();
 
     // Act
-    (int exitCode, _, string stderr) = await Run("install", argument, "--dry-run");
+    (int exitCode, string stdout, string stderr) = await Run("install", argument, "--dry-run");
 
     // Assert
-    Assert.True(exitCode == 0, stderr);
-    Assert.DoesNotContain("client of Minecraft", stderr);
+    Assert.NotEqual(0, exitCode);
+    Assert.Equal("", stdout);
+    Assert.Contains("lip setup", stderr);
+    Assert.Equal(before, Files());
   }
+
+  /// In a workspace without a game, lip install installs only a modpack: a mod fails before
+  /// anything changes, naming lip setup and installing a modpack.
+  [Theory(Skip = PendingInstallRule)]
+  [InlineData("{}")]
+  [InlineData("""{ "bds" = "1.21.0" }""")]
+  [InlineData("""{ "minecraft" = "1.21.0" }""")]
+  public async Task Install_Mod_WithoutAGame_FailsNamingLipSetup(string deps) {
+    // Arrange
+    AddFile("pkg/lip.toml", $$"""
+        format = 4
+        id = "example.com/mod"
+        version = "1.0.0"
+
+        [[variants.""]]
+        side = "server"
+        platform = "win-x64"
+        deps = {{deps}}
+        """);
+    string[] before = Files();
+
+    // Act
+    (int exitCode, _, string stderr) = await Run("install", "./pkg");
+
+    // Assert
+    Assert.NotEqual(0, exitCode);
+    Assert.Contains("lip setup", stderr);
+    Assert.Equal(before, Files());
+  }
+
+  /// The files of the workspace, but its failure reports and its lock.
+  private string[] Files() => [
+    .. Directory.EnumerateFiles(_workspace, "*", SearchOption.AllDirectories)
+        .Select(f => Path.GetRelativePath(_workspace, f).Replace('\\', '/'))
+        .Where(f => !f.StartsWith(".lip/logs/", StringComparison.Ordinal) && f != ".lip/lock")
+        .Order(StringComparer.Ordinal),
+  ];
 
   /// minecraft#linux is the Linux build of the game; bds#linux, its legacy name, plans the same.
   [Fact(Skip = PendingU16)]

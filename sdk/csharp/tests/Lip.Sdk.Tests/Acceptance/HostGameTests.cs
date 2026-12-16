@@ -8,9 +8,9 @@ namespace Lip.Sdk.Tests.Acceptance;
 /// interfaces"; prot/lip-workspace.7.scd, "The game"):
 /// - The SDK never downloads a build of the game: the builds of the server, from
 ///   www.minecraft.net, are an effect of the host lip (prot/effects.yaml).
-/// - When install or update needs a game that the workspace does not have, the SDK asks the host
-///   (Confirmer.confirmGame) and, if it agrees, has GameProvider.install install it before its
-///   transaction; if it declines, the operation fails and changes nothing.
+/// - The game is installed or changed only by a setup (lip setup, or lip install of a modpack),
+///   through GameProvider.install before the transaction; plain lip install never changes it
+///   (InstallWithoutGameTests).
 /// - The SDK never removes the game: uninstalling leaves its files and its record.
 /// - The state file records the game as game {build, build_hint}, not as a package.
 public sealed class HostGameTests : IDisposable {
@@ -85,52 +85,13 @@ public sealed class HostGameTests : IDisposable {
     AssertTheSdkDownloadedNoGame();
   }
 
-  /// lip install of a package that depends on the game, in a workspace without one, by the
-  /// legacy name that main already reads as the game of the server.
-  [Fact(Skip = PendingHost)]
-  public async Task Install_NeedingTheGame_InAWorkspaceWithoutOne_DownloadsNoBuildOfTheGame() {
-    // Arrange
-    string package =
-        _ws.AddPackage("pkg", "example.com/needs-game", """{ "bds": "1.21.0" }""");
-
-    // Act
-    await Record.ExceptionAsync(() => _ws.Client.Install(
-        [package],
-        dryRun: false,
-        cancellationToken: TestContext.Current.CancellationToken,
-        acceptEula: true,
-        confirmed: true,
-        assumeYes: true));
-
-    // Assert
-    AssertTheSdkDownloadedNoGame();
-  }
-
-  /// When the host does not agree to install the game (here: the user cannot be asked and
-  /// nothing was confirmed), the operation fails and changes nothing.
+  /// lip install never changes the game: a package that needs another version of the game
+  /// than the workspace has cannot be installed, and nothing changes (prot/lip-install.1.scd,
+  /// "The game and the loader"). Changing the game is lip setup.
   [Theory]
   [InlineData("bds")]
   [InlineData("minecraft")]
-  public async Task Install_GameNotConfirmed_InAWorkspaceWithoutOne_FailsAndChangesNothing(
-      string key) {
-    // Arrange
-    string package =
-        _ws.AddPackage("pkg", "example.com/needs-game", $$"""{ "{{key}}": "1.21.0" }""");
-    SortedDictionary<string, string> before = Snapshot();
-
-    // Act & Assert
-    await Assert.ThrowsAnyAsync<Exception>(() => _ws.Client.Install(
-        [package], dryRun: false, cancellationToken: TestContext.Current.CancellationToken));
-    Assert.Equal(before, Snapshot());
-    AssertTheSdkDownloadedNoGame();
-  }
-
-  /// The same for a package that needs another version of the game than the workspace has: the
-  /// game is not upgraded unless the host agrees.
-  [Theory]
-  [InlineData("bds")]
-  [InlineData("minecraft")]
-  public async Task Install_GameUpgradeNotConfirmed_FailsAndKeepsTheGame(string key) {
+  public async Task Install_PackageNeedingAnotherGame_FailsAndKeepsTheGame(string key) {
     // Arrange
     AddGameAndMod();
     string package =
