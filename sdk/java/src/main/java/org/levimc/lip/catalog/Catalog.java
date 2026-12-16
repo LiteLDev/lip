@@ -840,6 +840,22 @@ public final class Catalog {
             return latest;
         }
 
+        /**
+         * Whether the package declares {@code @library = "*"}: an entry of its latest version has it, or the id has it
+         * implicitly ({@link org.levimc.lip.ids.Dependency#declaresLibrary}).
+         */
+        static boolean declaresLibrary(CatalogModels.Detail d, String id) {
+            CatalogModels.Detail.Version latest = latestVersion(d);
+            if (latest != null && latest.variants != null) {
+                for (List<CatalogModels.Detail.Entry> entries : latest.variants.values()) {
+                    for (CatalogModels.Detail.Entry e : CatalogModels.Detail.list(entries)) {
+                        if (e != null && org.levimc.lip.ids.Dependency.declaresLibrary(null, e.deps)) return true;
+                    }
+                }
+            }
+            return org.levimc.lip.ids.Dependency.declaresLibrary(id, null);
+        }
+
         /** The site's depsOf for the latest version: bare ids as the catalogue names them, the package left out. */
         static Map<String, String> latestDeps(CatalogModels.Detail d) {
             CatalogModels.Detail.Version latest = latestVersion(d);

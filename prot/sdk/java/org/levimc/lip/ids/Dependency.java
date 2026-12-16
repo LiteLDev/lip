@@ -28,6 +28,23 @@ public final class Dependency {
     /** The fake dependency that marks a prerequisite library (its value is {@link #MODPACK_VALUE}, "*"). */
     public static final String LIBRARY_KEY = "@library";
 
+    /**
+     * Transitional: the GitHub addresses whose package files are read as if they declared {@code @library = "*"}, an
+     * implicit {@link #LIBRARY_KEY}, until their released package files declare it: github.com/LiteLDev/LeviLamina,
+     * CrashLogger, bedrock-runtime-data, PeEditor and PreLoader. An address leaves the list once its released package
+     * file declares it, and the list goes once all do.
+     */
+    public static final java.util.List<String> IMPLICIT_LIBRARY;
+    static { if (true) throw new UnsupportedOperationException(); }
+
+    /**
+     * Whether the package id (a variant after '#' ignored) with these deps declares {@code @library = "*"}: in deps,
+     * or implicitly when id is one of {@link #IMPLICIT_LIBRARY}, compared as package ids are (ASCII
+     * case-insensitively; prot/lip-package.7.scd, "Dependency kinds"). A marker only: it
+     * changes nothing in resolution. deps may be null.
+     */
+    public static boolean declaresLibrary(String id, java.util.Map<String, String> deps) { throw new UnsupportedOperationException(); }
+
     /** The build hints of a virtual key other than "". */
     public static final String BUILD_WINDOWS = "windows";
 
@@ -59,8 +76,8 @@ public final class Dependency {
     /**
      * Classifies a key of "deps" with its value. IllegalArgumentException, with the reason, for a key that is not
      * valid: {@code @modpack} or {@code @library} with a value other than "*", minecraft or bds with a variant other
-     * than "", "windows" and "linux", and a normal key whose id is not a package id or whose variant is "" after a
-     * '#'. Another key that starts with '@' is fake and marks nothing: it is ignored.
+     * than "", "windows" and "linux", a key with a '#' and nothing after it, and a normal key whose id is not a
+     * package id. Another key that starts with '@' is fake and marks nothing: it is ignored.
      */
     public static Dependency classify(String key, String value) { throw new UnsupportedOperationException(); }
 

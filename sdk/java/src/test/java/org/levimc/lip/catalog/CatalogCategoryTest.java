@@ -103,4 +103,18 @@ public class CatalogCategoryTest {
         assertTrue(cleared.categories.isEmpty());
         assertEquals(Collections.singletonList("mod"), q.copy().categories);
     }
+
+    /** "library" in kinds: from the catalogue, from @library = "*" in the latest version, or implicit for an id. */
+    @Test
+    public void testLibraryKind() {
+        assertEquals(Arrays.asList("mod"), pkg(detail("[\"mod\"]"), false).kinds);
+        assertEquals(Arrays.asList("library"), pkg(detail("[\"library\"]"), false).kinds);
+        String declared = "{\"id\":\"github.com/a/rt\",\"versions\":[{\"version\":\"1.0.0\",\"variants\":{\"\":[{\"side\":\"client\","
+                + "\"platform\":\"android-arm64\",\"deps\":{\"@library\":\"*\"}}]}}]}";
+        assertEquals(Arrays.asList("mod", "library"), pkg(declared, false).kinds);
+        String implicit = detail("[\"mod\"]").replace("github.com/a/p", "github.com/LiteLDev/LeviLamina");
+        assertEquals(Arrays.asList("mod", "library"), pkg(implicit, false).kinds);
+        // A modpack is a modpack alone.
+        assertEquals(Arrays.asList("modpack"), pkg(implicit.replace("[\"mod\"]", "[\"modpack\"]"), null).kinds);
+    }
 }

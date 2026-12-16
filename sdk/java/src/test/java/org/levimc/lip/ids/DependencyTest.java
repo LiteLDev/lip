@@ -49,7 +49,7 @@ public class DependencyTest {
         assertNotNull(Dependency.check("@modpack", ""));
         assertNull(Dependency.check("minecraft", "1.21.130"));
         for (String bad : Arrays.asList("minecraft#client", "github.com/LiteLDev/Minecraft#server", "bds#client",
-                "github.com/LiteLDev/bds#android", "LeviLamina#", "a//b", "")) {
+                "github.com/LiteLDev/bds#android", "LeviLamina#", "minecraft#", "a//b", "")) {
             assertNotNull(bad, Dependency.check(bad, "1.0.0"));
         }
         // D3': @library marks a library; another @ key is fake and ignored, whatever its value.
@@ -126,5 +126,23 @@ public class DependencyTest {
         assertEquals("levimc://install/c", DeepLink.linkFromArgs(Arrays.asList("run", "levimc://install/c")));
         assertNull(DeepLink.linkFromArgs(Arrays.asList("run", "x")));
         assertEquals("levimc://install/d", DeepLink.linkFromArgs(Arrays.asList("--Uri", "levimc://install/d")));
+    }
+
+    /** @library, explicit or implicit (the transitional list of lip-package(7), "Dependency kinds"). */
+    @Test
+    public void libraries() {
+        java.util.Map<String, String> lib = java.util.Collections.singletonMap("@library", "*");
+        assertTrue(Dependency.declaresLibrary("github.com/someone/runtime", lib));
+        assertFalse(Dependency.declaresLibrary("github.com/someone/runtime", java.util.Collections.singletonMap("@library", "1")));
+        assertFalse(Dependency.declaresLibrary("github.com/someone/runtime", null));
+        assertFalse(Dependency.declaresLibrary("github.com/someone/runtime", java.util.Collections.singletonMap("@Library", "*")));
+        assertEquals(5, Dependency.IMPLICIT_LIBRARY.size());
+        for (String id : Dependency.IMPLICIT_LIBRARY) assertTrue(id, Dependency.declaresLibrary(id, null));
+        assertTrue(Dependency.declaresLibrary("github.com/liteldev/leviLamina", null));
+        assertTrue(Dependency.declaresLibrary("github.com/LiteLDev/LeviLamina#client", null));
+        assertTrue(Dependency.declaresLibrary("GitHub.com/LiteLDev/PRELOADER", java.util.Collections.<String, String>emptyMap()));
+        assertFalse(Dependency.declaresLibrary("github.com/LiteLDev/mimalloc", null));
+        assertFalse(Dependency.declaresLibrary("github.com/LiteLDev/LeviLamina/v2", null));
+        assertFalse(Dependency.declaresLibrary(null, null));
     }
 }

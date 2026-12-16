@@ -102,7 +102,9 @@ public final class CatalogModels {
 
         /**
          * What the latest version installs, as the catalogue's {@code kinds} say: "modpack" alone, else any of "mod",
-         * "addon", "world" and "library"; without them ["modpack"] for a modpack, else ["mod"].
+         * "addon", "world" and "library"; without them ["modpack"] for a modpack, else ["mod"]. "library" is added
+         * when the package declares {@code @library = "*"}, explicitly or implicitly
+         * ({@link org.levimc.lip.ids.Dependency#declaresLibrary}).
          */
         public final List<String> kinds;
 

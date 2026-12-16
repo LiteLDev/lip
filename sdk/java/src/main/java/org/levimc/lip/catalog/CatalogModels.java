@@ -78,7 +78,9 @@ public final class CatalogModels {
         public final boolean modpack;
         /**
          * What the latest version installs, as the catalogue's {@code kinds} say: "modpack" alone, else any of "mod",
-         * "addon", "world" and "library"; without them ["modpack"] for a modpack, else ["mod"].
+         * "addon", "world" and "library"; without them ["modpack"] for a modpack, else ["mod"]. "library" is added
+         * when the package declares {@code @library = "*"}, explicitly or implicitly
+         * ({@link org.levimc.lip.ids.Dependency#declaresLibrary}).
          */
         public final List<String> kinds;
 
@@ -122,6 +124,9 @@ public final class CatalogModels {
             } else {
                 for (String k : strings(d.kinds)) if ("mod".equals(k) || "addon".equals(k) || "world".equals(k) || KIND_LIBRARY.equals(k)) kinds.add(k);
                 if (kinds.isEmpty()) kinds.add("mod");
+                if (!kinds.contains(KIND_LIBRARY) && Catalog.Index.declaresLibrary(d, identifier)) {
+                    kinds.add(KIND_LIBRARY);
+                }
             }
             this.kinds = Collections.unmodifiableList(kinds);
         }
