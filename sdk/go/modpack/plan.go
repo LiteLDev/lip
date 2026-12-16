@@ -20,32 +20,30 @@ import (
 // exported modpack.
 const LeviLaminaID = "github.com/LiteLDev/LeviLamina"
 
-// Kind is what an item of a plan is.
+// Kind is what an item of a plan is: the kinds of lip-sdk(3), "modpack".
 type Kind string
 
 const (
-	// KindDependency is a package installed from outside the instance,
-	// exported as an exact-version dependency.
-	KindDependency Kind = "dependency"
-	// KindConfig is the configuration files of a mod of a package.
-	KindConfig Kind = "config"
-	// KindWorld is a world that no package installed.
-	KindWorld Kind = "world"
+	// KindMod is a mod folder that no package installed, or a mod imported
+	// as its content package.
+	KindMod Kind = "mod"
 	// KindBehaviorPack, KindResourcePack and KindSkinPack are packs that no
-	// package installed.
+	// package installed, or that were imported as their content package (an
+	// add-on is the kind of its first pack: a behavior pack, else a resource
+	// pack).
 	KindBehaviorPack Kind = "behaviorPack"
 	KindResourcePack Kind = "resourcePack"
 	KindSkinPack     Kind = "skinPack"
-	// KindMod is a mod folder that no package installed, or a mod
-	// imported as its content package.
-	KindMod Kind = "mod"
-	// KindAddon is an add-on imported as its content package.
-	KindAddon Kind = "addon"
-	// KindLocalPackage is the files of a package installed from a local file.
-	KindLocalPackage Kind = "localPackage"
+	// KindWorld is a world that no package installed, or that was imported
+	// as its content package.
+	KindWorld Kind = "world"
+	// KindConfig is the configuration files of a mod of a package.
+	KindConfig Kind = "config"
+	// KindFile is the files of a package installed from a local file.
+	KindFile Kind = "file"
 )
 
-// Item is one thing an export can share.
+// Item is one thing an export can put into the archive.
 type Item struct {
 	// ID identifies the item in a selection, e.g. "world:My World".
 	ID   string `json:"id"`
@@ -53,24 +51,24 @@ type Item struct {
 	// Name is the name to show: the package id, world or pack name, or mod
 	// folder.
 	Name string `json:"name"`
-	// Detail is the version of a dependency or pack, or the folder of a
+	// Detail is the version of a pack, mod or package, or the folder of a
 	// world.
 	Detail string `json:"detail,omitempty"`
-	// Size is the size in bytes of the files put into the archive; 0 for a
-	// dependency.
+	// Size is the size in bytes of the files put into the archive.
 	Size int64 `json:"size"`
 	// Files are the workspace-relative files put into the archive, for
-	// configuration and local packages.
+	// KindConfig and KindFile.
 	Files []string `json:"files,omitempty"`
-	// Required is true for an item that cannot be left out: a dependency.
+	// Required is true for an item that cannot be left out; no item is
+	// (only a Dependency may be).
 	Required bool `json:"required"`
 
-	// Owner is, for configuration, the dependency item of the package whose
-	// mod it configures; leaving that dependency out leaves it out.
+	// Owner is, for configuration, the ID of the Dependency of the package
+	// whose mod it configures; leaving that dependency out leaves it out.
 	Owner string `json:"owner,omitempty"`
 
-	dir string       // the source folder of a world, pack or mod
-	dep pkgmodel.Dep // the dependency of a KindDependency item
+	dir   string             // the source folder of a world, pack or mod
+	asset pkgmodel.AssetType // the asset type it is exported as; "" for KindConfig and KindFile
 	// archive and src are, for a content package of levimc.internal, its
 	// archive in the instance (.lip/local/<sha256>) and the path in it of
 	// its embedded asset, which the export embeds as it is (unless dir is
@@ -78,14 +76,35 @@ type Item struct {
 	archive, src string
 }
 
+// Dependency is a package installed from outside the instance, which the
+// export depends on at its installed version instead of putting it into the
+// archive.
+type Dependency struct {
+	// ID identifies the dependency in a selection: "dependency:<Identity>".
+	ID string `json:"id"`
+	// Identity is the dependency key: the package id, then '#' and the
+	// variant when not "".
+	Identity string `json:"identity"`
+	// Name is the name to show.
+	Name string `json:"name"`
+	// Version is the installed version, the exact version depended on.
+	Version string `json:"version"`
+	// Required is true for a dependency that cannot be left out: LeviLamina.
+	Required bool `json:"required"`
+}
+
 // Plan is what exporting an instance shares. Every export is a modpack
-// ("@modpack") whose game dependency (pkgmodel.MinecraftID) is the game
-// version of the instance, with LeviLamina when the instance has it.
+// (the fake dependency "@modpack") whose game dependency is
+// github.com/LiteLDev/minecraft (pkgmodel.MinecraftID) at the game version
+// of the instance, with LeviLamina when the instance has it.
 type Plan struct {
-	Items []Item `json:"items"`
+	Dependencies []Dependency `json:"dependencies"`
+	Items        []Item       `json:"items"`
 	// Game is the version of the game dependency, the game version of the
 	// instance as a SemVer version (Source.Game).
 	Game string `json:"game"`
+	// GameBuildHint is the variant of the game dependency (Source.GameBuildHint).
+	GameBuildHint string `json:"gameBuildHint,omitempty"`
 	// LeviLamina is the version of LeviLamina the pack depends on, "" when
 	// the instance has none.
 	LeviLamina string `json:"leviLamina,omitempty"`
@@ -99,14 +118,40 @@ type Source struct {
 	Lock *pkgmodel.LockFile
 	// Platform is the platform of the exported entry, e.g. "win-x64".
 	Platform string
-	// Game is the game version of the instance as a SemVer version a.b.c
-	// (pkgmodel.ClientGameVersions), the version of the game dependency of the
-	// export; an export without one fails with ErrNoGameVersion.
+	// Game is the range of the game dependency of the export: the patch of
+	// the game of the instance, or its release when it has no patch
+	// (prot/lip-package.7.scd, "Game versions"); an export without one fails
+	// with ErrNoGameVersion.
 	Game string
+	// GameBuildHint is the build of the game of the instance: "" for a client
+	// instance, "windows" or "linux" for a server workspace; any other value
+	// fails the export with ErrInvalidMeta. A client instance exports an entry
+	// of the side "client" that depends on github.com/LiteLDev/minecraft; a
+	// server workspace one of the side "server", with the worlds of its
+	// worlds/ (WorldsDir is then not read), that depends on
+	// github.com/LiteLDev/minecraft, or github.com/LiteLDev/minecraft#linux
+	// when GameBuildHint is "linux" (prot/lip-pkg.1.scd, "lip pkg export").
+	GameBuildHint string
 	// BehaviorPacks, ResourcePacks and SkinPacks are the shared pack
 	// folders; WorldsDir is the worlds folder of the exported player. A
 	// folder that is "" is not exported.
 	BehaviorPacks, ResourcePacks, SkinPacks, WorldsDir string
+}
+
+// side is the side of the exported entry.
+func (s Source) side() string {
+	if s.GameBuildHint != "" {
+		return pkgmodel.SideServer
+	}
+	return pkgmodel.SideClient
+}
+
+// worldsDir is the folder of the exported worlds.
+func (s Source) worldsDir() string {
+	if s.GameBuildHint != "" {
+		return filepath.Join(s.InstanceDir, "worlds")
+	}
+	return s.WorldsDir
 }
 
 // BuildPlan reads what exporting the instance shares. Mods, packs, add-ons
@@ -115,7 +160,10 @@ type Source struct {
 // their type ("mcmod", "mcpack", "mcaddon", "mcworld"): never dependencies,
 // never files under files/.
 func BuildPlan(src Source) (*Plan, error) {
-	plan := &Plan{Game: src.Game}
+	if err := checkBuildHint(src.GameBuildHint); err != nil {
+		return nil, err
+	}
+	plan := &Plan{Game: src.Game, GameBuildHint: src.GameBuildHint}
 	remoteFiles := map[string]bool{} // folded files of remote packages
 	ownedWorlds := map[string]bool{} // folded world folders of packages
 	localFiles := map[string]bool{}  // folded files of local packages
@@ -160,9 +208,9 @@ func BuildPlan(src Source) (*Plan, error) {
 		pinned[fold(identity)] = true
 		version := install.LockedVersion(p)
 		loader := strings.EqualFold(lockedID(p), LeviLaminaID)
-		plan.Items = append(plan.Items, Item{
-			ID: "dependency:" + identity, Kind: KindDependency, Name: displayIdentity(identity), Detail: version,
-			Required: loader, dep: pkgmodel.Dep{Key: identity, Range: version},
+		plan.Dependencies = append(plan.Dependencies, Dependency{
+			ID: "dependency:" + identity, Identity: identity, Name: displayIdentity(identity), Version: version,
+			Required: loader,
 		})
 		if loader {
 			plan.LeviLamina = version
@@ -174,7 +222,7 @@ func BuildPlan(src Source) (*Plan, error) {
 		}
 	}
 	for _, p := range locals {
-		for _, d := range localDeps(p, src.Platform) {
+		for _, d := range localDeps(p, src.side(), src.Platform) {
 			id := d
 			if k := strings.IndexByte(id, '#'); k >= 0 {
 				id = id[:k]
@@ -188,8 +236,8 @@ func BuildPlan(src Source) (*Plan, error) {
 	if r, ok := remotes[fold(LeviLaminaID)]; ok {
 		pin(r)
 	}
-	sort.SliceStable(plan.Items, func(i, j int) bool {
-		return depOrder(plan.Items[i].Name) < depOrder(plan.Items[j].Name)
+	sort.SliceStable(plan.Dependencies, func(i, j int) bool {
+		return depOrder(plan.Dependencies[i].Identity) < depOrder(plan.Dependencies[j].Identity)
 	})
 
 	// key is a folder as the state file records the files below it:
@@ -246,7 +294,7 @@ func BuildPlan(src Source) (*Plan, error) {
 		}
 		plan.Items = append(plan.Items, Item{
 			ID: "mod:" + folder, Kind: KindMod, Name: folder, Detail: modVersion(dir),
-			Size: dirSize(dir), dir: dir,
+			Size: dirSize(dir), dir: dir, asset: pkgmodel.AssetMcmod,
 		})
 	}
 
@@ -260,7 +308,7 @@ func BuildPlan(src Source) (*Plan, error) {
 	// Local packages: their files, but not configuration (above).
 	for _, p := range locals {
 		identity := install.LockedIdentity(p)
-		item := Item{ID: "localPackage:" + identity, Kind: KindLocalPackage, Name: displayIdentity(identity),
+		item := Item{ID: "file:" + identity, Kind: KindFile, Name: displayIdentity(identity),
 			Detail: install.LockedVersion(p)}
 		for _, f := range p.Files {
 			if IsConfigPath(f) || strings.HasPrefix(f, pkgmodel.MetaDir+"/") || filepath.IsAbs(filepath.FromSlash(f)) {
@@ -298,13 +346,13 @@ func BuildPlan(src Source) (*Plan, error) {
 			}
 			plan.Items = append(plan.Items, Item{
 				ID: string(packs.kind) + ":" + folder, Kind: packs.kind, Name: name, Detail: version,
-				Size: dirSize(dir), dir: dir,
+				Size: dirSize(dir), dir: dir, asset: pkgmodel.AssetMcpack,
 			})
 		}
 	}
-	if src.WorldsDir != "" {
-		for _, folder := range subdirs(src.WorldsDir) {
-			dir := filepath.Join(src.WorldsDir, folder)
+	if worldsDir := src.worldsDir(); worldsDir != "" {
+		for _, folder := range subdirs(worldsDir) {
+			dir := filepath.Join(worldsDir, folder)
 			if ownedWorlds[fold(key(dir))] || !isFile(filepath.Join(dir, "level.dat")) {
 				continue
 			}
@@ -314,7 +362,7 @@ func BuildPlan(src Source) (*Plan, error) {
 			}
 			plan.Items = append(plan.Items, Item{
 				ID: "world:" + folder, Kind: KindWorld, Name: name, Detail: folder,
-				Size: dirSize(dir), dir: dir,
+				Size: dirSize(dir), dir: dir, asset: pkgmodel.AssetMcworld,
 			})
 		}
 	}
@@ -331,7 +379,8 @@ func contentItem(p *pkgmodel.LockedPackage, src Source, key func(string) string)
 	if err != nil {
 		return Item{}, false
 	}
-	item := Item{ID: "package:" + identity, Name: pkgmodel.DisplayID(identity), Detail: install.LockedVersion(p)}
+	item := Item{ID: "package:" + identity, Name: pkgmodel.DisplayID(identity), Detail: install.LockedVersion(p),
+		asset: typ}
 	if parsed.Info != nil && strings.TrimSpace(parsed.Info.Name) != "" {
 		item.Name = strings.TrimSpace(parsed.Info.Name)
 	}
@@ -340,7 +389,7 @@ func contentItem(p *pkgmodel.LockedPackage, src Source, key func(string) string)
 			item.archive = local
 		}
 	}
-	if entry := parsed.SelectEntry(p.Variant, pkgmodel.SideClient, src.Platform); entry != nil {
+	if entry := parsed.SelectEntry(p.Variant, src.side(), src.Platform); entry != nil {
 		for _, a := range entry.Assets {
 			if a.Type == typ && a.Embedded() {
 				item.src = a.Src
@@ -352,7 +401,7 @@ func contentItem(p *pkgmodel.LockedPackage, src Source, key func(string) string)
 	case pkgmodel.AssetMcmod:
 		item.Kind = KindMod
 	case pkgmodel.AssetMcaddon:
-		item.Kind = KindAddon
+		item.Kind = addonKindOf(p.Files, src, key)
 	case pkgmodel.AssetMcworld:
 		item.Kind = KindWorld
 		for _, w := range p.Worlds {
@@ -397,6 +446,20 @@ func packKindOf(files []string, src Source, key func(string) string) Kind {
 	return KindResourcePack
 }
 
+// addonKindOf is the kind of an add-on by the folders its files are in: a
+// behavior pack when it placed one, else a resource pack.
+func addonKindOf(files []string, src Source, key func(string) string) Kind {
+	if src.BehaviorPacks != "" {
+		prefix := fold(key(src.BehaviorPacks)) + "/"
+		for _, f := range files {
+			if strings.HasPrefix(fold(f), prefix) {
+				return KindBehaviorPack
+			}
+		}
+	}
+	return KindResourcePack
+}
+
 // embeddedSize is the size of the file src of the archive at path.
 func embeddedSize(path, src string) int64 {
 	zr, err := zip.OpenReader(path)
@@ -435,18 +498,20 @@ func lockedID(p *pkgmodel.LockedPackage) string {
 }
 
 // localDeps are the dependency keys of the client entry of a local package.
-func localDeps(p *pkgmodel.LockedPackage, platform string) []string {
+func localDeps(p *pkgmodel.LockedPackage, side, platform string) []string {
 	parsed, err := pkgfile.Parse(p.Manifest)
 	if err != nil {
 		return nil
 	}
-	entry := parsed.SelectEntry(p.Variant, pkgmodel.SideClient, platform)
+	entry := parsed.SelectEntry(p.Variant, side, platform)
 	if entry == nil {
 		return nil
 	}
 	keys := make([]string, 0, len(entry.Deps))
 	for _, d := range entry.Deps {
-		if !pkgmodel.IsInternalID(d.Key) {
+		// A fake dependency ("@modpack", "@library", any other "@" key) names
+		// no package.
+		if !pkgmodel.IsInternalID(d.Key) && !strings.HasPrefix(d.Key, "@") {
 			keys = append(keys, d.Key)
 		}
 	}

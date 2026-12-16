@@ -10,7 +10,8 @@ package org.levimc.lip.catalog;
 import java.util.List;
 import java.util.Map;
 
-import org.levimc.lip.engine.Cancel;
+import org.levimc.lip.Cancel;
+import org.levimc.lip.versions.GameVersion;
 
 /**
  * The catalogue of levimc.org (prot/lip-catalog.7.scd) as a launcher reads it: its mods that have a client entry for the
@@ -26,13 +27,13 @@ public final class Catalog {
     public static final class Result {
         private Result() { throw new UnsupportedOperationException(); }
 
-        public final Index index;
+        public Index index() { throw new UnsupportedOperationException(); }
 
-        public final long fetchedAtMs;
+        public long fetchedAtMs() { throw new UnsupportedOperationException(); }
 
-        public final boolean stale;
+        public boolean stale() { throw new UnsupportedOperationException(); }
 
-        public final CatalogException error;
+        public CatalogException error() { throw new UnsupportedOperationException(); }
     }
 
     public static final class Index {
@@ -41,14 +42,14 @@ public final class Catalog {
         public static final class Reference {
             private Reference() { throw new UnsupportedOperationException(); }
 
-            public final String id;
+            public String id() { throw new UnsupportedOperationException(); }
 
-            public final String variant;
+            public String variant() { throw new UnsupportedOperationException(); }
 
-            public final String version;
+            public String version() { throw new UnsupportedOperationException(); }
         }
 
-        public List<CatalogModels.Pkg> packages() { throw new UnsupportedOperationException(); }
+        public List<CatalogModels.Package> packages() { throw new UnsupportedOperationException(); }
 
         public int size() { throw new UnsupportedOperationException(); }
 
@@ -63,7 +64,7 @@ public final class Catalog {
 
         public static String detailUrl(String base, String identifier) { throw new UnsupportedOperationException(); }
 
-        public CatalogModels.Pkg find(String identifier) { throw new UnsupportedOperationException(); }
+        public CatalogModels.Package find(String identifier) { throw new UnsupportedOperationException(); }
     }
 
     public static final class Search {
@@ -81,9 +82,9 @@ public final class Catalog {
 
             public static final Search.Facet EMPTY;
 
-            public final List<String> inc;
+            public List<String> inc() { throw new UnsupportedOperationException(); }
 
-            public final List<String> exc;
+            public List<String> exc() { throw new UnsupportedOperationException(); }
 
             public Facet(List<String> inc, List<String> exc) { throw new UnsupportedOperationException(); }
         }
@@ -92,32 +93,52 @@ public final class Catalog {
         public static final class Query {
             public Query() { throw new UnsupportedOperationException(); }
 
-            public String text;
+            public String text() { throw new UnsupportedOperationException(); }
+            /** Sets {@link #text()}; this query. */
+            public Query text(String text) { throw new UnsupportedOperationException(); }
 
             /** Categories ({@link #CATEGORIES}), any of them; none is all. */
-            public List<String> categories;
+            public List<String> categories() { throw new UnsupportedOperationException(); }
+            /** Sets {@link #categories()}; this query. */
+            public Query categories(List<String> categories) { throw new UnsupportedOperationException(); }
 
             /** Catalogue game versions, any of them. */
-            public List<String> gv;
+            public List<String> gv() { throw new UnsupportedOperationException(); }
+            /** Sets {@link #gv()}; this query. */
+            public Query gv(List<String> gv) { throw new UnsupportedOperationException(); }
 
             /** Tag keys ({@link CatalogFacets#tagKey}): every included one, none of the excluded. */
-            public Search.Facet tags;
+            public Search.Facet tags() { throw new UnsupportedOperationException(); }
+            /** Sets {@link #tags()}; this query. */
+            public Query tags(Search.Facet tags) { throw new UnsupportedOperationException(); }
 
             /** License families or SPDX ids, any of them. */
-            public List<String> licenses;
+            public List<String> licenses() { throw new UnsupportedOperationException(); }
+            /** Sets {@link #licenses()}; this query. */
+            public Query licenses(List<String> licenses) { throw new UnsupportedOperationException(); }
 
             /** Bare ids every result depends on (any case). */
-            public List<String> deps;
+            public List<String> deps() { throw new UnsupportedOperationException(); }
+            /** Sets {@link #deps()}; this query. */
+            public Query deps(List<String> deps) { throw new UnsupportedOperationException(); }
 
             /** Owners, any of them (any case). */
-            public List<String> authors;
+            public List<String> authors() { throw new UnsupportedOperationException(); }
+            /** Sets {@link #authors()}; this query. */
+            public Query authors(List<String> authors) { throw new UnsupportedOperationException(); }
 
-            public String sort;
+            public String sort() { throw new UnsupportedOperationException(); }
+            /** Sets {@link #sort()}; this query. */
+            public Query sort(String sort) { throw new UnsupportedOperationException(); }
 
             /** A LeviLamina version results support ("" = any); off without {@link #db}. */
-            public String loaderVersion;
+            public String loaderVersion() { throw new UnsupportedOperationException(); }
+            /** Sets {@link #loaderVersion()}; this query. */
+            public Query loaderVersion(String loaderVersion) { throw new UnsupportedOperationException(); }
 
-            public LoaderDb db;
+            public LoaderDb db() { throw new UnsupportedOperationException(); }
+            /** Sets {@link #db()}; this query. */
+            public Query db(LoaderDb db) { throw new UnsupportedOperationException(); }
 
             public Search.Query copy() { throw new UnsupportedOperationException(); }
         }
@@ -126,60 +147,60 @@ public final class Catalog {
         public static final class Result {
             private Result() { throw new UnsupportedOperationException(); }
 
-            public final List<CatalogModels.Pkg> matched;
+            public List<CatalogModels.Package> matched() { throw new UnsupportedOperationException(); }
 
-            public final Search.Options options;
-
-            /**
-             * By option: an option of an OR group (category, game version, license, author) counted as the group's only
-             * value, one of an AND group (tags, dependencies) as added to it (an excluded tag as included instead);
-             * the other groups as they are. The options and the query's own values are counted.
-             */
-            public final Map<String, Integer> categoryCounts;
+            public Search.Options options() { throw new UnsupportedOperationException(); }
 
             /**
              * By option: an option of an OR group (category, game version, license, author) counted as the group's only
              * value, one of an AND group (tags, dependencies) as added to it (an excluded tag as included instead);
              * the other groups as they are. The options and the query's own values are counted.
              */
-            public final Map<String, Integer> gvCounts;
+            public Map<String, Integer> categoryCounts() { throw new UnsupportedOperationException(); }
 
             /**
              * By option: an option of an OR group (category, game version, license, author) counted as the group's only
              * value, one of an AND group (tags, dependencies) as added to it (an excluded tag as included instead);
              * the other groups as they are. The options and the query's own values are counted.
              */
-            public final Map<String, Integer> tagCounts;
+            public Map<String, Integer> gvCounts() { throw new UnsupportedOperationException(); }
 
             /**
              * By option: an option of an OR group (category, game version, license, author) counted as the group's only
              * value, one of an AND group (tags, dependencies) as added to it (an excluded tag as included instead);
              * the other groups as they are. The options and the query's own values are counted.
              */
-            public final Map<String, Integer> licenseCounts;
+            public Map<String, Integer> tagCounts() { throw new UnsupportedOperationException(); }
 
             /**
              * By option: an option of an OR group (category, game version, license, author) counted as the group's only
              * value, one of an AND group (tags, dependencies) as added to it (an excluded tag as included instead);
              * the other groups as they are. The options and the query's own values are counted.
              */
-            public final Map<String, Integer> depCounts;
+            public Map<String, Integer> licenseCounts() { throw new UnsupportedOperationException(); }
 
             /**
              * By option: an option of an OR group (category, game version, license, author) counted as the group's only
              * value, one of an AND group (tags, dependencies) as added to it (an excluded tag as included instead);
              * the other groups as they are. The options and the query's own values are counted.
              */
-            public final Map<String, Integer> authorCounts;
+            public Map<String, Integer> depCounts() { throw new UnsupportedOperationException(); }
+
+            /**
+             * By option: an option of an OR group (category, game version, license, author) counted as the group's only
+             * value, one of an AND group (tags, dependencies) as added to it (an excluded tag as included instead);
+             * the other groups as they are. The options and the query's own values are counted.
+             */
+            public Map<String, Integer> authorCounts() { throw new UnsupportedOperationException(); }
         }
 
         /** A license family and its SPDX ids (by frequency; none for "none"). */
         public static final class LicenseOption {
             private LicenseOption() { throw new UnsupportedOperationException(); }
 
-            public final String family;
+            public String family() { throw new UnsupportedOperationException(); }
 
-            public final List<String> ids;
+            public List<String> ids() { throw new UnsupportedOperationException(); }
         }
 
         /** What each filter offers for pkgs. */
@@ -187,22 +208,22 @@ public final class Catalog {
             private Options() { throw new UnsupportedOperationException(); }
 
             /** The categories, always all of them ({@link #CATEGORIES}). */
-            public final List<String> categories;
+            public List<String> categories() { throw new UnsupportedOperationException(); }
 
             /** The catalogue's game versions, newest first. */
-            public final List<String> gv;
+            public List<String> gv() { throw new UnsupportedOperationException(); }
 
             /** Featured tags some package has (in their order), then the other tag keys by frequency. */
-            public final List<String> tags;
+            public List<String> tags() { throw new UnsupportedOperationException(); }
 
             /** The families some package is under, in their order. */
-            public final List<Search.LicenseOption> licenses;
+            public List<Search.LicenseOption> licenses() { throw new UnsupportedOperationException(); }
 
             /** Bare dependency ids by frequency. */
-            public final List<String> deps;
+            public List<String> deps() { throw new UnsupportedOperationException(); }
 
             /** Owners by frequency. */
-            public final List<String> authors;
+            public List<String> authors() { throw new UnsupportedOperationException(); }
         }
 
         /** The search score with a search, else the index's order. */
@@ -240,18 +261,18 @@ public final class Catalog {
         public static List<String> toggle(List<String> values, String value) { throw new UnsupportedOperationException(); }
 
         /** p's category: {@link #CATEGORY_MODPACK} for a modpack, else {@link #CATEGORY_MOD}. */
-        public static String category(CatalogModels.Pkg p) { throw new UnsupportedOperationException(); }
+        public static String category(CatalogModels.Package p) { throw new UnsupportedOperationException(); }
 
-        public static boolean hidden(CatalogModels.Pkg p) { throw new UnsupportedOperationException(); }
+        public static boolean hidden(CatalogModels.Package p) { throw new UnsupportedOperationException(); }
 
         public static String normalizeLoaderFilter(String v) { throw new UnsupportedOperationException(); }
 
         /** The visible packages matching q, sorted, with the filter options and counts. */
-        public static Search.Result run(List<CatalogModels.Pkg> pkgs, Search.Query q) { throw new UnsupportedOperationException(); }
+        public static Search.Result run(List<CatalogModels.Package> pkgs, Search.Query q) { throw new UnsupportedOperationException(); }
 
         public static long updatedTime(String s) { throw new UnsupportedOperationException(); }
 
-        public static Search.Options options(List<CatalogModels.Pkg> pkgs) { throw new UnsupportedOperationException(); }
+        public static Search.Options options(List<CatalogModels.Package> pkgs) { throw new UnsupportedOperationException(); }
     }
 
     /**
@@ -307,12 +328,60 @@ public final class Catalog {
     /** The catalogue without the network: the one in memory, else the disk copy whatever its age; null when none. */
     public Index offlineIndex() { throw new UnsupportedOperationException(); }
 
-    public Result load(Cancel c, boolean refresh) throws CatalogException { throw new UnsupportedOperationException(); }
+    public Result load(boolean refresh, Cancel c) throws CatalogException { throw new UnsupportedOperationException(); }
 
-    public CatalogModels.Detail fetchDetail(Cancel ctx, String identifier, boolean refresh) throws CatalogException { throw new UnsupportedOperationException(); }
+    public CatalogModels.Detail fetchDetail(String identifier, boolean refresh, Cancel ctx) throws CatalogException { throw new UnsupportedOperationException(); }
 
-    public CatalogModels.Pkg findPackage(Cancel ctx, String identifier) throws CatalogException { throw new UnsupportedOperationException(); }
+    public CatalogModels.Package findPackage(String identifier, Cancel ctx) throws CatalogException { throw new UnsupportedOperationException(); }
 
     /** The READMEs of a package as its file of the catalogue has them (those without text left out). */
-    public List<CatalogModels.ReadmeEntry> readmes(Cancel ctx, String identifier) throws CatalogException { throw new UnsupportedOperationException(); }
+    public List<CatalogModels.ReadmeEntry> readmes(String identifier, Cancel ctx) throws CatalogException { throw new UnsupportedOperationException(); }
+
+    /**
+     * The README of a package to show in an interface whose language is language ("en", "zh-Hans" or "zh-Hant"):
+     * {@link CatalogModels.ReadmeEntry#pick} of {@link #readmes}; null when it has none.
+     */
+    public CatalogModels.ReadmeEntry readme(String identifier, String language, Cancel ctx) throws CatalogException { throw new UnsupportedOperationException(); }
+
+    /** The side of the server, and that of the client, of {@link #gameVersions}. */
+    public static final String SIDE_SERVER = "server";
+
+    /** The side of the server, and that of the client, of {@link #gameVersions}. */
+    public static final String SIDE_CLIENT = "client";
+
+    /**
+     * The builds of the game of side for platform, each with its game versions ({@code Versions#parseGame}), in the
+     * order of its list (prot/lip-sdk.3.scd, "Game versions"): for {@link #SIDE_SERVER}, the strings of the array
+     * {@code server/<platform>} of the builds list {@code https://levimc.org/api/v5/mc/bds/versions/index.json}
+     * ({@code win-x64}, {@code linux-x64}), with the build hint "windows" or "linux"; for {@link #SIDE_CLIENT}, the
+     * versions of the client of platform ({@link ClientVersions}), each game once, its previews named so. What is not a build is left out. None, without a request, for
+     * another side or a platform without a list. The file is read through the HTTP cache as the files of the
+     * catalogue are.
+     *
+     * @throws CatalogException {@code ERR_PKG_INDEX_UNAVAILABLE} when neither the site nor the cache has the list;
+     *                          {@code ERR_PKG_TASK_CANCELLED} when cancel fires
+     */
+    public List<GameVersion> gameVersions(String side, String platform, Cancel cancel) throws CatalogException { throw new UnsupportedOperationException(); }
+
+    /** Where the versions of a package come from when it is resolved ({@link #versionSource}). */
+    public enum VersionSource {
+        /** The git version tags of its repository: every package other than the game, LiteLDev's included. */
+        GIT,
+        /** The versions of the game ({@link #gameVersions}): github.com/LiteLDev/minecraft and github.com/LiteLDev/bds. */
+        GAME
+    }
+
+    /** Where the versions of the package id (without a variant) come from when it is resolved. */
+    public static VersionSource versionSource(String id) { throw new UnsupportedOperationException(); }
+
+    /**
+     * The versions that the catalogue lists for a package: the "version" of each member of "versions" of its file of
+     * the catalogue, {@code https://levimc.org/api/v5/mods/<id>/index.json}, in its order. A read for user interfaces
+     * only: what an engine resolves a package to comes from its source ({@link #versionSource}), never from this list.
+     *
+     * @throws CatalogException {@code ERR_PKG_NOT_FOUND} when the catalogue has no file for it;
+     *                          {@code ERR_PKG_INDEX_UNAVAILABLE} when the file cannot be read;
+     *                          {@code ERR_PKG_TASK_CANCELLED} when ctx fires
+     */
+    public List<String> versionList(String id, Cancel ctx) throws CatalogException { throw new UnsupportedOperationException(); }
 }

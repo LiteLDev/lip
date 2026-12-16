@@ -1,8 +1,9 @@
 package config
 
 import (
-	"os"
 	"strings"
+
+	"github.com/LiteLDev/lip/sdk/go/host"
 )
 
 // AutomaticGithubProxy is the automatic proxy (prot/config.toml.5.scd,
@@ -28,9 +29,8 @@ var mainlandChinaTimeZones = []string{
 // (LocaleSaysMainlandChina). Either is enough. lip, LeviLauncher and
 // LeviLauncher for Android decide the same way.
 //
-// The arguments are compared as they are: a caller that reads them from a
-// file or the registry trims them first (SystemTimeZone and SystemLocales
-// do).
+// The arguments are compared as they are: a host that reads them from a
+// file or from the settings of the system trims them first.
 func IsMainlandChina(timeZone string, locales []string) bool {
 	if IsMainlandChinaTimeZone(timeZone) {
 		return true
@@ -119,18 +119,24 @@ func lowerASCII(c byte) byte {
 }
 
 // InMainlandChina reports whether the user of this process is in mainland
-// China: IsMainlandChina of SystemTimeZone and SystemLocales.
+// China: IsMainlandChina of the time zone and the locales of the Environment
+// of the host (host.Env()).
 func InMainlandChina() bool {
-	return IsMainlandChina(SystemTimeZone(), SystemLocales())
+	e := host.Env()
+	return IsMainlandChina(e.TimeZone(), e.Locales())
 }
 
 // LocalesFromEnv returns the locales of prot/config.toml.5.scd, "Region",
 // for systems other than Windows: each value of LC_ALL, LC_MESSAGES and LANG
-// that is not empty, in that order, read with getenv (os.Getenv when nil).
-// A daemon passes the environment of its client.
+// that is not empty, in that order, read with getenv (the Getenv of
+// host.Env() when nil). A host uses it in its Environment.Locales; a daemon
+// passes the environment of its client.
 func LocalesFromEnv(getenv func(string) string) []string {
 	if getenv == nil {
-		getenv = os.Getenv
+		getenv = func(name string) string {
+			v, _ := host.Env().Getenv(name)
+			return v
+		}
 	}
 	var out []string
 	for _, key := range []string{"LC_ALL", "LC_MESSAGES", "LANG"} {
@@ -139,14 +145,4 @@ func LocalesFromEnv(getenv func(string) string) []string {
 		}
 	}
 	return out
-}
-
-// zoneFromPath returns the IANA id of a zoneinfo path such as
-// /var/db/timezone/zoneinfo/Asia/Shanghai, or the text itself.
-func zoneFromPath(p string) string {
-	p = strings.TrimSpace(p)
-	if _, after, ok := strings.Cut(p, "zoneinfo/"); ok {
-		return after
-	}
-	return p
 }

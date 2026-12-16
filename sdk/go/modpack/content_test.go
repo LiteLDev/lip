@@ -99,14 +99,19 @@ func TestExportContentPackagesAndModsInstallsBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	var kinds []string
+	for _, d := range plan.Dependencies {
+		if strings.Contains(d.Identity, "levimc.internal") {
+			t.Fatalf("dependency %+v", d)
+		}
+	}
 	for _, it := range plan.Items {
-		if it.Kind == KindDependency || strings.Contains(it.Name, "levimc.internal") {
+		if strings.Contains(it.Name, "levimc.internal") {
 			t.Fatalf("item %+v", it)
 		}
 		kinds = append(kinds, string(it.Kind)+":"+it.Name)
 	}
 	slices.Sort(kinds)
-	want := []string{"addon:Addon", "mod:Chat", "mod:Other", "mod:Raw", "resourcePack:RP", "world:Sky"}
+	want := []string{"behaviorPack:Addon", "mod:Chat", "mod:Other", "mod:Raw", "resourcePack:RP", "world:Sky"}
 	if !slices.Equal(kinds, want) {
 		t.Fatalf("items %v, want %v", kinds, want)
 	}

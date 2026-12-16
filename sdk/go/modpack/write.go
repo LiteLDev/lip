@@ -57,25 +57,67 @@ var ErrInvalidMeta = errors.New("invalid modpack metadata")
 // game dependency (Source.Game).
 var ErrNoGameVersion = errors.New("the game version of the instance is unknown")
 
-// Selection says which items of a plan to export; required items always are.
-type Selection func(id string) bool
+// entry is an item chosen for export with the archive path it writes.
+type entry struct {
+	item    Item
+	archive string // the .mcworld, .mcpack, .mcaddon or .mcmod, for an item with an asset
+}
 
-// Exclude is the selection of every item except the given ids.
-func Exclude(ids []string) Selection {
+// assetPrefixes are the directories of the archive of the asset types.
+var assetPrefixes = map[pkgmodel.AssetType]string{
+	pkgmodel.AssetMcworld: worldsPrefix, pkgmodel.AssetMcpack: packsPrefix,
+	pkgmodel.AssetMcaddon: addonsPrefix, pkgmodel.AssetMcmod: modsPrefix,
+}
+
+// Chosen are the items that an export that leaves out the ids excluded (of
+// items and dependencies) puts into the archive: those not excluded, and
+// configuration only with its owner. A required item always is.
+func (p *Plan) Chosen(excluded []string) []Item {
+	out := []Item{}
+	for _, e := range p.chosen(excluded) {
+		out = append(out, e.item)
+	}
+	return out
+}
+
+// ChosenDependencies are the dependencies that an export that leaves out
+// the ids excluded depends on: those not excluded, and the required ones.
+func (p *Plan) ChosenDependencies(excluded []string) []Dependency {
+	ex := set(excluded)
+	out := []Dependency{}
+	for _, d := range p.Dependencies {
+		if d.Required || !ex[d.ID] {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
+// Size is the size in bytes of the files that an export that leaves out the
+// ids excluded puts into the archive (Chosen), lip.toml left out.
+func (p *Plan) Size(excluded []string) int64 {
+	var n int64
+	for _, it := range p.Chosen(excluded) {
+		n += it.Size
+	}
+	return n
+}
+
+func set(ids []string) map[string]bool {
 	out := map[string]bool{}
 	for _, id := range ids {
 		out[id] = true
 	}
-	return func(id string) bool { return !out[id] }
+	return out
 }
 
-// entry is an item chosen for export with the archive paths it writes.
-type entry struct {
-	item    Item
-	archive string // the .mcworld or .mcpack, for worlds and packs
-}
-
-func (p *Plan) chosen(sel Selection) []entry {
+func (p *Plan) chosen(excluded []string) []entry {
+	ex := set(excluded)
+	for _, d := range p.Dependencies {
+		if d.Required {
+			delete(ex, d.ID) // a required dependency is never left out, nor its configuration
+		}
+	}
 	var out []entry
 	used := map[string]bool{}
 	unique := func(prefix, base, ext string) string {
@@ -87,25 +129,17 @@ func (p *Plan) chosen(sel Selection) []entry {
 		used[strings.ToLower(candidate)] = true
 		return candidate
 	}
-	keep := func(it Item) bool { return it.Required || sel == nil || sel(it.ID) }
 	for _, it := range p.Items {
-		if !keep(it) || it.Owner != "" && sel != nil && !sel(it.Owner) {
+		if !it.Required && (ex[it.ID] || it.Owner != "" && ex[it.Owner]) {
 			continue
 		}
 		e := entry{item: it}
-		base := filepath.Base(it.dir)
-		if it.dir == "" {
-			base = it.Name
-		}
-		switch it.Kind {
-		case KindWorld:
-			e.archive = unique(worldsPrefix, it.Name, ".mcworld")
-		case KindBehaviorPack, KindResourcePack, KindSkinPack:
-			e.archive = unique(packsPrefix, base, ".mcpack")
-		case KindAddon:
-			e.archive = unique(addonsPrefix, base, ".mcaddon")
-		case KindMod:
-			e.archive = unique(modsPrefix, base, ".mcmod")
+		if prefix, ok := assetPrefixes[it.asset]; ok {
+			base := filepath.Base(it.dir)
+			if it.dir == "" || it.asset == pkgmodel.AssetMcworld {
+				base = it.Name
+			}
+			e.archive = unique(prefix, base, "."+string(it.asset))
 		}
 		out = append(out, e)
 	}
@@ -113,41 +147,50 @@ func (p *Plan) chosen(sel Selection) []entry {
 }
 
 // Manifest is the lip.toml of the export of the plan.
-func (p *Plan) Manifest(sel Selection, meta Meta, platform string) ([]byte, error) {
-	return manifest(p.chosen(sel), meta, platform, p.Game)
+// excluded are the ids of the items and dependencies to leave out.
+func (p *Plan) Manifest(excluded []string, meta Meta, platform string) ([]byte, error) {
+	return manifest(p.chosen(excluded), p.ChosenDependencies(excluded), meta, platform, p.Game, p.GameBuildHint)
 }
 
-// manifest is the lip.toml of a modpack: one client entry that depends on
-// "@modpack", on the game version game (the game dependency) and on the
-// chosen dependencies.
-func manifest(chosen []entry, meta Meta, platform, game string) ([]byte, error) {
+// manifest is the lip.toml of a modpack: one entry, of the side "server"
+// when buildHint is not "" and "client" otherwise, that depends on
+// "@modpack", on github.com/LiteLDev/minecraft (#linux for the build hint
+// "linux") at the game version game (the game dependency) and on the chosen
+// dependencies.
+func manifest(chosen []entry, dependencies []Dependency, meta Meta, platform, game, buildHint string) ([]byte, error) {
 	if strings.TrimSpace(game) == "" {
 		return nil, ErrNoGameVersion
 	}
+	if err := checkBuildHint(buildHint); err != nil {
+		return nil, err
+	}
+	// prot/lip-pkg.1.scd, "lip pkg export": the variant #linux only for the
+	// build hint "linux"; a Windows server depends on plain minecraft.
+	gameKey := pkgmodel.MinecraftID
+	if buildHint == "linux" {
+		gameKey += "#linux"
+	}
 	deps := doc.NewObject()
 	deps.Set(pkgmodel.ModpackKey, pkgmodel.ModpackRange)
-	deps.Set(pkgmodel.MinecraftID, strings.TrimSpace(game))
+	deps.Set(gameKey, strings.TrimSpace(game))
 	var assets []any
 	var preserve []any
+	for _, d := range dependencies {
+		deps.Set(d.Identity, d.Version)
+	}
 	hasConfigs, hasFiles := false, false
 	for _, e := range chosen {
+		if e.archive != "" {
+			assets = append(assets, typedAsset(string(e.item.asset), e.archive))
+			continue
+		}
 		switch e.item.Kind {
-		case KindDependency:
-			deps.Set(e.item.dep.Key, e.item.dep.Range)
-		case KindWorld:
-			assets = append(assets, typedAsset("mcworld", e.archive))
-		case KindBehaviorPack, KindResourcePack, KindSkinPack:
-			assets = append(assets, typedAsset("mcpack", e.archive))
-		case KindAddon:
-			assets = append(assets, typedAsset("mcaddon", e.archive))
-		case KindMod:
-			assets = append(assets, typedAsset("mcmod", e.archive))
 		case KindConfig:
 			hasConfigs = true
 			for _, f := range e.item.Files {
 				preserve = append(preserve, escapeGlob(f))
 			}
-		case KindLocalPackage:
+		case KindFile:
 			hasFiles = true
 		}
 	}
@@ -172,7 +215,11 @@ func manifest(chosen []entry, meta Meta, platform, game string) ([]byte, error) 
 	}
 
 	e := doc.NewObject()
-	e.Set("side", pkgmodel.SideClient)
+	side := pkgmodel.SideClient
+	if buildHint != "" {
+		side = pkgmodel.SideServer
+	}
+	e.Set("side", side)
 	e.Set("platform", platform)
 	e.Set("deps", deps)
 	if len(assets) > 0 {
@@ -209,6 +256,16 @@ func manifest(chosen []entry, meta Meta, platform, game string) ([]byte, error) 
 		return nil, fmt.Errorf("%w: %v", ErrInvalidMeta, err)
 	}
 	return data, nil
+}
+
+// checkBuildHint fails with ErrInvalidMeta for a build of the game that is
+// not "", "windows" or "linux" (prot/lip-package.7.scd, "Dependency kinds").
+func checkBuildHint(hint string) error {
+	switch hint {
+	case "", "windows", "linux":
+		return nil
+	}
+	return fmt.Errorf("%w: the build of the game '%s' is not \"\", \"windows\" or \"linux\"", ErrInvalidMeta, hint)
 }
 
 func typedAsset(typ, src string) *doc.Object {
@@ -263,9 +320,10 @@ func safeName(name string) string {
 type Progress func(done, total int64)
 
 // Write writes the export of the plan as a ZIP archive to out.
-func (p *Plan) Write(ctx context.Context, src Source, sel Selection, meta Meta, out io.Writer, progress Progress) error {
-	chosen := p.chosen(sel)
-	data, err := manifest(chosen, meta, src.Platform, p.Game)
+// excluded are the ids of the items and dependencies to leave out.
+func (p *Plan) Write(ctx context.Context, src Source, excluded []string, meta Meta, out io.Writer, progress Progress) error {
+	chosen := p.chosen(excluded)
+	data, err := manifest(chosen, p.ChosenDependencies(excluded), meta, src.Platform, p.Game, p.GameBuildHint)
 	if err != nil {
 		return err
 	}
@@ -285,8 +343,8 @@ func (p *Plan) Write(ctx context.Context, src Source, sel Selection, meta Meta, 
 	}
 	written := map[string]bool{}
 	for _, e := range chosen {
-		switch e.item.Kind {
-		case KindWorld, KindBehaviorPack, KindResourcePack, KindSkinPack, KindAddon, KindMod:
+		switch {
+		case e.archive != "":
 			// The inner archive is compressed; store it as it is.
 			inner, err := zw.CreateHeader(&zip.FileHeader{Name: e.archive, Method: zip.Store})
 			if err != nil {
@@ -301,7 +359,7 @@ func (p *Plan) Write(ctx context.Context, src Source, sel Selection, meta Meta, 
 			if err != nil {
 				return err
 			}
-		case KindConfig, KindLocalPackage:
+		default:
 			for _, rel := range e.item.Files {
 				abs := filepath.Join(src.InstanceDir, filepath.FromSlash(rel))
 				name := filesPrefix + rel
