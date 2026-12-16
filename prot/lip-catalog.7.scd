@@ -64,7 +64,7 @@ A client of the catalogue reads the members below, and no other. A member that i
 |  *requiredBy*
 :  A number; 0 when missing. Shown.
 |  *kinds*
-:  An array of strings: what the latest version of the mod installs, *"modpack"* alone, or any of *"mod"*, *"addon"* and *"world"*; and *"library"* besides them when an entry of the latest version has the fake dependency *@library* (*lip-package*(7), "Dependency kinds"). Other strings are left out; without any but *"library"*, *"mod"* is read too. A mod is a *modpack*, its latest version a modpack (*lip-package*(7), "Resolution"), when its *kinds* has *"modpack"*, and a *library* when it has *"library"*; a client of the catalogue may show libraries apart, and installs them as any other mod.
+:  An array of strings: what the latest version of the mod installs, *"modpack"* alone, or any of *"mod"*, *"addon"* and *"world"*; and *"library"* besides them when an entry of the latest version has the fake dependency *@library*, as written or as the transitional rule of *lip-package*(7), "Dependency kinds" reads it. Other strings are left out; without any but *"library"*, *"mod"* is read too. A mod is a *modpack*, its latest version a modpack (*lip-package*(7), "Resolution"), when its *kinds* has *"modpack"*, and a *library* when it has *"library"*; a client of the catalogue may show libraries apart, and installs them as any other mod.
 |  *games*
 :  The *games* of the latest version of the mod ("Games"). Shown, and used to filter, by *lip* with its member *server* and by a launcher with its member *client*; how is not defined here.
 
