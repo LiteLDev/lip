@@ -227,8 +227,10 @@ public final class PackageDraftChecks {
                 }
                 for (String g : entry.preserve) if (glob(g) != null) return true;
                 for (String g : entry.purge) if (glob(g) != null) return true;
+                boolean modpack = false;
+                for (DependencyDraft d : entry.dependencies) modpack |= d.key.equals(PackageFileParser.MODPACK_KEY);
                 for (AssetDraft asset : entry.assets) {
-                    if (assetType(asset.type) != null || urls(asset) != null || mcmod(asset, entry.assets, false) != null
+                    if (assetType(asset.type) != null || urls(asset) != null || mcmod(asset, entry.assets, modpack) != null
                             || placeAllowed(asset) != null) {
                         return true;
                     }

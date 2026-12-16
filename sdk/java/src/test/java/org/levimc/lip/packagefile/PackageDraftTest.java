@@ -359,6 +359,41 @@ public class PackageDraftTest {
     }
 
     @Test
+    public void checksModpackEntryMayHaveManyMcmodAssets() {
+        JsonObject written = written("""
+                format = 4
+                id = "example.com/pack"
+                version = "1.0.0"
+
+                [[variants.""]]
+                side = "server"
+                platform = "win-x64"
+                deps = { "@modpack" = "*" }
+                assets = [{ type = "mcmod", urls = ["https://example.com/a.zip"] },
+                          { type = "mcmod", urls = ["https://example.com/b.zip"] }]
+                """);
+        assertNull(PackageDraftChecks.document(written));
+        assertFalse(PackageDraftChecks.hasProblems(PackageDraft.read(written)));
+        PackageDraft notModpack = PackageDraft.read(written);
+        notModpack.variants.get(0).entries.get(0).dependencies.clear();
+        assertTrue(PackageDraftChecks.hasProblems(notModpack));
+    }
+
+    @Test
+    public void missingRequiredKeysAreNotWritten() {
+        JsonObject written = written("""
+                format = 4
+                id = "a.b/c"
+                version = "1.0.0"
+
+                [[variants.""]]
+                platform = "win-x64"
+                """);
+
+        assertEquals(written, PackageDraft.read(written).toJson(written));
+    }
+
+    @Test
     public void checksBedrockContentAssetNeedsUrlsAndHasNoPlace() {
         for (String type : Arrays.asList("mcpack", "mcaddon", "mcworld")) {
             assertNull(PackageDraftChecks.assetType(type));

@@ -15,7 +15,7 @@ import com.google.gson.JsonObject;
  * use, rendered as lip renders it.
  *
  * <ul>
- * <li>Text outside code blocks is copied as it is; {@code {%{ … }%}} is a raw block whose content is copied.</li>
+ * <li>Text outside code blocks is copied as it is; {@code {%{ … }%}} is a raw block whose content is copied (with more {@code %}, as {@code {%%{ … }%%}}, it may hold {@code }%}}).</li>
  * <li>A code block {@code {{ … }}} (one that is not closed runs to the end of the template) has statements separated
  * by line breaks or {@code ;}, and {@code #} comments; whitespace control {@code {{-}}/{@code -}}} (all white space)
  * and {@code {{~}}/{@code ~}}} (spaces and tabs, and one line break after) works as in Scriban.</li>

@@ -141,6 +141,11 @@ public final class PackageDraft {
     }
 
     /** Sets a string key, or removes it when the text is empty. */
+    /** Sets a required key; one that is missing stays missing while the text is empty. */
+    static void setRequired(JsonObject obj, String key, String text) {
+        if (!text.isEmpty() || obj.has(key)) obj.addProperty(key, text);
+    }
+
     static void setText(JsonObject obj, String key, String text) {
         JsonElement current = obj.get(key);
         if (text.isEmpty()) {

@@ -64,7 +64,7 @@ public final class AssetDraft {
 
     JsonObject toJson(JsonObject source) {
         JsonObject result = source == null ? new JsonObject() : source.deepCopy();
-        result.addProperty("type", type);
+        PackageDraft.setRequired(result, "type", type);
         // urls is ignored for "self", but kept when it is there.
         if (!type.equals("self") || result.has("urls")) PackageDraft.setList(result, "urls", urls);
         if (src != null && !src.isEmpty()) result.addProperty("src", src);

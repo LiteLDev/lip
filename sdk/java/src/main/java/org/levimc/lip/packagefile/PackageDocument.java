@@ -32,7 +32,7 @@ public final class PackageDocument {
 
     PackageDocument(JsonObject json, String packageFile, String id, String version, String name, String description,
             String logo, List<String> tags, Map<String, List<Entry>> variants) {
-        this.json = json;
+        this.json = json.deepCopy();
         this.packageFile = packageFile;
         this.id = id;
         this.version = version;

@@ -66,7 +66,11 @@ final class ToothMigrator {
         JsonObject document = new JsonObject();
         document.addProperty(PackageFileParser.FORMAT_KEY, PackageFileParser.FORMAT);
         document.addProperty("id", Json.string(tooth, "tooth", true));
-        document.addProperty("version", ToothCompat.looseVersion(Json.string(tooth, "version", true)));
+        JsonElement version = tooth.get("version");
+        document.addProperty("version", version == null || version.isJsonNull()
+                ? ask(asker, "the version of the package (a SemVer version, e.g. 1.0.0), which tooth.json does not"
+                        + " give", a -> SemVer.parse(a) != null ? null : "'" + a + "' is not a SemVer version.")
+                : ToothCompat.looseVersion(Json.string(tooth, "version", true)));
         JsonObject info = ToothCompat.obj(tooth, "info");
         if (info != null) {
             document.add("info", ToothCompat.info(info));

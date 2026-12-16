@@ -19,7 +19,7 @@ import java.util.Set;
  * use, rendered as lip renders it.
  *
  * <ul>
- * <li>Text outside code blocks is copied as it is; {@code {%{ … }%}} is a raw block whose content is copied.</li>
+ * <li>Text outside code blocks is copied as it is; {@code {%{ … }%}} is a raw block whose content is copied (with more {@code %}, as {@code {%%{ … }%%}}, it may hold {@code }%}}).</li>
  * <li>A code block {@code {{ … }}} (one that is not closed runs to the end of the template) has statements separated
  * by line breaks or {@code ;}, and {@code #} comments; whitespace control {@code {{-}}/{@code -}}} (all white space)
  * and {@code {{~}}/{@code ~}}} (spaces and tabs, and one line break after) works as in Scriban.</li>
@@ -56,11 +56,17 @@ public final class PackageTemplates {
             out.append(text);
             if (next < 0) return out.toString();
             if (raw) {
-                int start = next + 3;
-                int k = template.indexOf("}%}", start);
+                // An escape block: "{" and n '%' and "{", up to "}" and n '%' and "}", as Scriban reads it.
+                int n = 1;
+                while (template.charAt(next + 1 + n) == '%') n++;
+                int start = next + 2 + n;
+                StringBuilder close = new StringBuilder("}");
+                for (int c = 0; c < n; c++) close.append('%');
+                close.append('}');
+                int k = template.indexOf(close.toString(), start);
                 if (k < 0) return out.append(template, start, template.length()).toString();
                 out.append(template, start, k);
-                i = k + 3;
+                i = k + close.length();
                 continue;
             }
             int start = next + 2;
@@ -112,12 +118,14 @@ public final class PackageTemplates {
         return render(written, written).getAsJsonObject();
     }
 
-    /** The index of the next "{{" or "{%{" at or after {@code i}, or -1. */
+    /** The index of the next "{{", or "{" followed by one or more "%" and "{", at or after {@code i}; or -1. */
     private static int findTag(String s, int i) {
         for (int j = i; j + 1 < s.length(); j++) {
             if (s.charAt(j) != '{') continue;
             if (s.charAt(j + 1) == '{') return j;
-            if (s.charAt(j + 1) == '%' && j + 2 < s.length() && s.charAt(j + 2) == '{') return j;
+            int k = j + 1;
+            while (k < s.length() && s.charAt(k) == '%') k++;
+            if (k > j + 1 && k < s.length() && s.charAt(k) == '{') return j;
         }
         return -1;
     }

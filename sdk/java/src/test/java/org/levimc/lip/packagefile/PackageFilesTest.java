@@ -480,8 +480,19 @@ public class PackageFilesTest {
     }
 
     @Test
+    public void migrateAsksForAMissingVersion() throws Exception {
+        tooth(format3("\"tooth\": \"example.com/a\", \"version\": null, \"variants\": [{\"platform\": \"win-x64\"}]"));
+        FakeAsker asker = new FakeAsker("v1", "1.2.0");
+
+        PackageFiles.migrate(directory(), asker);
+
+        assertEquals("1.2.0", migrated().version);
+        assertEquals(1, asker.warnings.size());
+    }
+
+    @Test
     public void escapedTextRendersToItself() {
-        for (String s : Arrays.asList("plain", "a {{ b }}", "{% x %}", "x }%} y", "ends }%")) {
+        for (String s : Arrays.asList("plain", "a {{ b }}", "{% x %}", "x }%} y", "ends }%", "{{x}%}", "a }%%} {{b}}")) {
             assertEquals(s, PackageTemplates.render(ToothTemplates.text(s), new JsonObject()));
         }
     }

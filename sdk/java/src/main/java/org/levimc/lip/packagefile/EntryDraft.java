@@ -85,8 +85,8 @@ public final class EntryDraft {
     /** The entry as written: {@code source} with the keys of the entry set, or a new table. */
     JsonObject toJson(JsonObject source) {
         JsonObject result = source == null ? new JsonObject() : source.deepCopy();
-        result.addProperty("side", side);
-        result.addProperty("platform", platform);
+        PackageDraft.setRequired(result, "side", side);
+        PackageDraft.setRequired(result, "platform", platform);
 
         JsonObject deps = new JsonObject();
         for (DependencyDraft d : dependencies) if (!d.key.isEmpty()) deps.addProperty(d.key, d.range);
