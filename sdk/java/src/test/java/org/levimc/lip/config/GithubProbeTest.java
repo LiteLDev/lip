@@ -5,9 +5,6 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
-import org.junit.Test;
-import org.levimc.lip.engine.Cancel;
-
 import java.io.IOException;
 import java.io.InterruptedIOException;
 import java.util.ArrayList;
@@ -19,6 +16,8 @@ import okhttp3.OkHttpClient;
 import okhttp3.Protocol;
 import okhttp3.Response;
 import okhttp3.ResponseBody;
+import org.junit.Test;
+import org.levimc.lip.Cancel;
 
 /** The reachability check of GitHub (lip-tui(1), "GitHub reachability"); the cases of the C# SDK. */
 public class GithubProbeTest {

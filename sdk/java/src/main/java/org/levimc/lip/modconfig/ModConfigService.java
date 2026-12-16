@@ -20,88 +20,6 @@ public final class ModConfigService {
     /** Bounds the files that are read. */
     public static final int MAX_FILE_SIZE = 8 << 20;
 
-    /** A configuration file as the editor shows it. */
-    public static final class ReadResult {
-        String format;
-
-        public String format() {
-            return format;
-        }
-
-        JsonElement value;
-
-        /** The value; null when the file cannot be parsed, which is then only shown (see {@link #text()}). */
-        public JsonElement value() {
-            return value;
-        }
-
-        String parseError;
-
-        /** Why the file cannot be parsed. */
-        public String parseError() {
-            return parseError;
-        }
-
-        String text;
-
-        /** The text of a file that cannot be parsed. */
-        public String text() {
-            return text;
-        }
-
-        String schemaRef;
-
-        /** The schema reference of the file, null without a schema. */
-        public String schemaRef() {
-            return schemaRef;
-        }
-
-        boolean schemaMember;
-
-        /** Whether {@link #schemaRef()} is the member or the key {@code $schema}, which is not to be edited. */
-        public boolean schemaMember() {
-            return schemaMember;
-        }
-
-        String schemaError;
-
-        /** Why the schema is not used. */
-        public String schemaError() {
-            return schemaError;
-        }
-
-        Report report = Report.empty();
-
-        public Report report() {
-            return report;
-        }
-
-    }
-
-    /** The result of a change. */
-    public static final class CheckResult {
-        String reason;
-
-        /** Why the change is not taken, in English; null when it is. */
-        public String reason() {
-            return reason;
-        }
-
-        boolean nullRejected;
-
-        /** Whether it is not taken because TOML holds no null. */
-        public boolean nullRejected() {
-            return nullRejected;
-        }
-
-        Report report = Report.empty();
-
-        public Report report() {
-            return report;
-        }
-
-    }
-
     private final SchemaSource source;
     private final Map<String, ConfigSchema> loaded = new HashMap<>();
 
@@ -129,7 +47,7 @@ public final class ModConfigService {
      * the file is edited as without one, and {@code schemaError} says why.
      */
     public synchronized ReadResult read(String rel) throws ConfigException {
-        File file = ConfigFiles.resolve(source.modDir(), rel);
+        File file = ConfigFiles.resolve(source.modDirectory(), rel);
         String text = readText(file);
         ReadResult res = new ReadResult();
         res.format = ConfigFiles.formatOf(rel);
@@ -167,7 +85,7 @@ public final class ModConfigService {
      * does not give without it.
      */
     public synchronized CheckResult check(String rel, JsonElement before, JsonElement after, String location) throws ConfigException {
-        ConfigFiles.resolve(source.modDir(), rel);
+        ConfigFiles.resolve(source.modDirectory(), rel);
         CheckResult res = new CheckResult();
         if (ConfigFiles.FORMAT_TOML.equals(ConfigFiles.formatOf(rel)) && JsonValues.hasNull(after)) {
             res.nullRejected = true;
@@ -188,7 +106,7 @@ public final class ModConfigService {
      * where the value differs ({@link TomlEditor}).
      */
     public synchronized void save(String rel, JsonElement value) throws ConfigException {
-        File file = ConfigFiles.resolve(source.modDir(), rel);
+        File file = ConfigFiles.resolve(source.modDirectory(), rel);
         String text = readText(file);
         String format = ConfigFiles.formatOf(rel);
         JsonElement old = ConfigParser.parse(format, text);

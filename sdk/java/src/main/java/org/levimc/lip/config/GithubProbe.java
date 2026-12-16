@@ -7,7 +7,7 @@ import java.net.URISyntaxException;
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 
-import org.levimc.lip.engine.Cancel;
+import org.levimc.lip.Cancel;
 import org.levimc.lip.host.Environment;
 
 import okhttp3.Call;
@@ -32,7 +32,7 @@ public final class GithubProbe {
 
     /** A check with the HTTP client and the User-Agent of the host, waiting {@link #TIMEOUT_MILLIS}. */
     public GithubProbe(Environment env) {
-        this(env.http(), env.userAgent(), TIMEOUT_MILLIS);
+        this(env.transport(), env.userAgent(), TIMEOUT_MILLIS);
     }
 
     /** A check that sends its request with {@code http} and {@code userAgent}, waiting {@code timeoutMillis}. */

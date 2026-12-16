@@ -10,23 +10,24 @@ package org.levimc.lip.sources;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.Files;
 import java.util.List;
 
 /**
- * A directory archive (prot/lip-package.7.scd, "Terms"): the regular files below a directory of the local file system,
- * keyed by their '/'-separated path relative to it, in ordinal order. Links are not followed and special files are
- * left out; a directory that cannot be read fails the listing rather than being left out. Files are read where they
- * are, when opened.
+ * A directory archive (prot/lip-package.7.scd, "Terms"): the regular files below a directory of the local file system, keyed
+ * by their '/'-separated path relative to it, in ordinal order. Links are not followed and special files are left
+ * out; a directory that cannot be read fails the listing rather than being left out. Files are read where they are,
+ * when opened.
  */
-public final class DirectorySource implements Source {
+public final class DirectorySource implements ArchiveSource {
     /** Lists the files below {@code root}. */
     public DirectorySource(File root) throws IOException { throw new UnsupportedOperationException(); }
 
     @Override
-    public List<String> keys() { throw new UnsupportedOperationException(); }
+    public List<String> files() { throw new UnsupportedOperationException(); }
 
     @Override
-    public InputStream open(String key) throws IOException { throw new UnsupportedOperationException(); }
+    public InputStream stream(String key) throws IOException { throw new UnsupportedOperationException(); }
 
     @Override
     public long size(String key) { throw new UnsupportedOperationException(); }

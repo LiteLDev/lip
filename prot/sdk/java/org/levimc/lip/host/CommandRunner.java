@@ -8,22 +8,22 @@
 package org.levimc.lip.host;
 
 import java.io.File;
-import java.io.IOException;
 import java.util.Map;
-import java.util.function.Consumer;
 
-import org.levimc.lip.engine.Cancel;
+import org.levimc.lip.Cancel;
+import org.levimc.lip.LipException;
 
 /**
- * Runs the commands of packages, such as hook commands (lip-sdk(3), "Host interfaces"). The host decides how: with
- * {@code sh}, Wine or {@code cmd}; the SDK starts no process by itself.
+ * Runs the commands of packages, such as hook commands (prot/lip-sdk.3.scd, "Host interfaces"; prot/lip-workspace.7.scd, "Running
+ * programs"). The host decides how: with {@code sh}, Wine or {@code cmd}; the SDK starts no process by itself.
  */
 public interface CommandRunner {
     /**
-     * Runs {@code command} in the directory {@code dir}, with the environment of the host and the variables of
-     * {@code env} added, and returns its exit code. Each line that it writes to its standard output or standard error
-     * is passed to {@code output} (which may be null) without its line break. When {@code cancel} fires, the command
-     * is stopped, with its descendants, and InterruptedIOException is thrown. IOException: it could not be started.
+     * Runs {@code command} in {@code directory}, with the environment of the host and the variables of {@code env}
+     * added, and returns its exit code. What it writes goes to {@code output} ({@link Reporter#info}, one line per
+     * call). When {@code cancel} fires, the command is stopped, with its descendants, and it fails with
+     * {@code ERR_PKG_TASK_CANCELLED}; a command that cannot be started fails as well.
      */
-    int run(File dir, String command, Map<String, String> env, Consumer<String> output, Cancel cancel) throws IOException;
+    int run(File directory, String command, Map<String, String> env, Reporter output, Cancel cancel)
+            throws LipException;
 }

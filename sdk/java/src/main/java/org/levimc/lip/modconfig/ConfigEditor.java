@@ -69,7 +69,7 @@ public final class ConfigEditor {
     private boolean dirty;
 
     /** For a file that was read and parsed. */
-    public ConfigEditor(ModConfigService service, String rel, ModConfigService.ReadResult read) {
+    public ConfigEditor(ModConfigService service, String rel, ReadResult read) {
         this.service = service;
         this.rel = rel;
         this.format = read.format;
@@ -224,7 +224,7 @@ public final class ConfigEditor {
 
     private Outcome apply(JsonElement after, String location) {
         try {
-            ModConfigService.CheckResult check = service.check(rel, root, after, location);
+            CheckResult check = service.check(rel, root, after, location);
             if (check.nullRejected) return Outcome.problem(Problem.TOML_NULL);
             if (check.reason != null) return new Outcome(false, check.reason, Problem.SCHEMA, null);
             root = after;

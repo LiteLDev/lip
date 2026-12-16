@@ -11,27 +11,6 @@ import java.util.Map;
  * the title and the description that the schema gives to the location, and the errors there.
  */
 public final class Report {
-    /** One error of the validation of a value. */
-    public static final class Issue {
-        private final String key;
-
-        /** The keyword and the place in the schema that gave the error. */
-        public String key() {
-            return key;
-        }
-
-        private final String message;
-
-        public String message() {
-            return message;
-        }
-
-        public Issue(String key, String message) {
-            this.key = key;
-            this.message = message;
-        }
-    }
-
     private final Map<String, String> titles = new HashMap<>();
 
     public Map<String, String> titles() {
@@ -97,15 +76,14 @@ public final class Report {
             for (Issue issue : e.getValue()) {
                 boolean found = false;
                 for (Issue old : before.at(e.getKey())) {
-                    if (old.key.equals(issue.key)) {
+                    if (old.key().equals(issue.key())) {
                         found = true;
                         break;
                     }
                 }
-                if (!found) return issue.message;
+                if (!found) return issue.message();
             }
         }
         return null;
     }
-
 }

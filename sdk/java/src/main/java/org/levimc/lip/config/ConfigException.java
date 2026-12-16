@@ -1,7 +1,13 @@
 package org.levimc.lip.config;
 
-/** A failure of {@link ConfigStore}; {@link #kind()} says which. */
-public final class ConfigException extends Exception {
+import org.levimc.lip.LipException;
+
+/**
+ * A failure of {@link ConfigStore}; {@link #kind()} says which. Its code: {@code ERR_PKG_INVALID_ARGUMENT} for
+ * {@code KEY} and {@code VALUE}, {@code ERR_TOML_PARSE} for {@code FILE}, {@code ERR_PKG_OPERATION_FAILED} for
+ * {@code IO}.
+ */
+public final class ConfigException extends LipException {
     public enum Kind {
         /** A name that is not a configuration key of the scope. */
         KEY,
@@ -34,9 +40,21 @@ public final class ConfigException extends Exception {
     }
 
     ConfigException(Kind kind, String key, String path, String message, Throwable cause) {
-        super(message, cause);
+        super(code(kind), message, cause);
         this.kind = kind;
         this.key = key;
         this.path = path;
+    }
+
+    private static String code(Kind kind) {
+        switch (kind) {
+            case KEY:
+            case VALUE:
+                return "ERR_PKG_INVALID_ARGUMENT";
+            case FILE:
+                return "ERR_TOML_PARSE";
+            default:
+                return "ERR_PKG_OPERATION_FAILED";
+        }
     }
 }

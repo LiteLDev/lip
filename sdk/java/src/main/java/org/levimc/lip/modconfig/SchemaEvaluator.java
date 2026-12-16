@@ -56,7 +56,7 @@ final class SchemaEvaluator {
         Report r = Report.empty();
         List<Err> errs = new ArrayList<>();
         check(root.loc, root.schema, value, "", errs, 0);
-        for (Err e : errs) r.add(e.at, new Report.Issue(e.key, e.message));
+        for (Err e : errs) r.add(e.at, new Issue(e.key, e.message));
         annotate(root.loc, root.schema, value, "", r, 0, new HashSet<>());
         return r;
     }

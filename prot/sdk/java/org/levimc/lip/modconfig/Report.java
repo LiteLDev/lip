@@ -17,16 +17,6 @@ import java.util.Map;
 public final class Report {
     public Report() { throw new UnsupportedOperationException(); }
 
-    /** One error of the validation of a value. */
-    public static final class Issue {
-        private Issue() { throw new UnsupportedOperationException(); }
-
-        /** The keyword and the place in the schema that gave the error. */
-        public String key() { throw new UnsupportedOperationException(); }
-
-        public String message() { throw new UnsupportedOperationException(); }
-    }
-
     public Map<String, String> titles() { throw new UnsupportedOperationException(); }
 
     public Map<String, String> descriptions() { throw new UnsupportedOperationException(); }

@@ -43,7 +43,7 @@ public final class ConfigEditor {
     }
 
     /** For a file that was read and parsed. */
-    public ConfigEditor(ModConfigService service, String rel, ModConfigService.ReadResult read) { throw new UnsupportedOperationException(); }
+    public ConfigEditor(ModConfigService service, String rel, ReadResult read) { throw new UnsupportedOperationException(); }
 
     public JsonElement root() { throw new UnsupportedOperationException(); }
 

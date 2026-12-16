@@ -21,6 +21,32 @@ public final class PropertyType {
     /** Any text. */
     public static final PropertyType TEXT = new PropertyType(Kind.TEXT, Collections.<String>emptyList(), null, null);
 
+    private final String key;
+
+    /** The key of the property that has this type ({@link ServerFiles#PROPERTIES}); "" for a type of no key. */
+    public String key() {
+        return key;
+    }
+
+    /** The type as lip-sdk(3) names it: "bool", "enum", "int" or "string". */
+    public String type() {
+        switch (kind) {
+            case BOOLEAN:
+                return "bool";
+            case CHOICE:
+                return "enum";
+            case INTEGER:
+                return "int";
+            default:
+                return "string";
+        }
+    }
+
+    /** The values of an "enum" and of a "bool" ({@link #choices()}). */
+    public List<String> values() {
+        return choices;
+    }
+
     private final Kind kind;
 
     public Kind kind() {
@@ -49,6 +75,12 @@ public final class PropertyType {
     }
 
     public PropertyType(Kind kind, List<String> choices, Long min, Long max) {
+        this("", kind, choices, min, max);
+    }
+
+    /** The type of the property {@code key}. */
+    public PropertyType(String key, Kind kind, List<String> choices, Long min, Long max) {
+        this.key = key;
         this.kind = kind;
         this.choices = Collections.unmodifiableList(new ArrayList<>(choices));
         this.min = min;

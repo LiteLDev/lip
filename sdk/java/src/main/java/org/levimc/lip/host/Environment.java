@@ -52,8 +52,8 @@ public interface Environment {
     String getEnv(String name);
 
     /**
-     * The HTTP client of the requests of the SDK: its transport, with the proxy of {@link #proxyFor} and the
+     * The HTTP transport of the SDK, which sends every one of its requests, with the proxy of {@link #proxyFor} and the
      * timeouts of the host.
      */
-    OkHttpClient http();
+    OkHttpClient transport();
 }

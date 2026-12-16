@@ -16,46 +16,6 @@ import com.google.gson.JsonElement;
 public final class ModConfigService {
     private ModConfigService() { throw new UnsupportedOperationException(); }
 
-    /** A configuration file as the editor shows it. */
-    public static final class ReadResult {
-        public ReadResult() { throw new UnsupportedOperationException(); }
-
-        public String format() { throw new UnsupportedOperationException(); }
-
-        /** The value; null when the file cannot be parsed, which is then only shown (see {@link #text()}). */
-        public JsonElement value() { throw new UnsupportedOperationException(); }
-
-        /** Why the file cannot be parsed. */
-        public String parseError() { throw new UnsupportedOperationException(); }
-
-        /** The text of a file that cannot be parsed. */
-        public String text() { throw new UnsupportedOperationException(); }
-
-        /** The schema reference of the file, null without a schema. */
-        public String schemaRef() { throw new UnsupportedOperationException(); }
-
-        /** Whether {@link #schemaRef()} is the member or the key {@code $schema}, which is not to be edited. */
-        public boolean schemaMember() { throw new UnsupportedOperationException(); }
-
-        /** Why the schema is not used. */
-        public String schemaError() { throw new UnsupportedOperationException(); }
-
-        public Report report() { throw new UnsupportedOperationException(); }
-    }
-
-    /** The result of a change. */
-    public static final class CheckResult {
-        public CheckResult() { throw new UnsupportedOperationException(); }
-
-        /** Why the change is not taken, in English; null when it is. */
-        public String reason() { throw new UnsupportedOperationException(); }
-
-        /** Whether it is not taken because TOML holds no null. */
-        public boolean nullRejected() { throw new UnsupportedOperationException(); }
-
-        public Report report() { throw new UnsupportedOperationException(); }
-    }
-
     /** Bounds the files that are read. */
     public static final int MAX_FILE_SIZE = 8388608;
 

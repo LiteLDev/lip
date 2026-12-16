@@ -63,7 +63,7 @@ public class ModOrderTest {
         new File(dir, "mods/a").mkdirs();
         new File(dir, ".lip").mkdirs();
         Files.write(new File(dir, ".lip/state.json").toPath(), "{not json".getBytes(StandardCharsets.UTF_8));
-        assertEquals(Arrays.asList("a", "b"), ModOrder.compute(dir));
+        assertEquals(Arrays.asList("a", "b"), ModOrder.compute(dir, null, null));
     }
 
     @Test
@@ -71,26 +71,26 @@ public class ModOrderTest {
         File dir = tmp.newFolder();
         for (String m : new String[] {"B", "A", ".hidden"}) assertTrue(new File(dir, "mods/" + m).mkdirs());
         assertTrue(new File(dir, "mods/file.txt").createNewFile());
-        ModOrder.write(dir);
+        ModOrder.write(dir, null, null);
         File file = new File(dir, "mods/" + ModOrder.FILE_NAME);
         assertEquals("{\n  \"format_version\": 1,\n  \"order\": [\n    \"A\",\n    \"B\"\n  ]\n}\n",
                 new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8));
         // An unchanged order leaves the file alone.
         long modified = file.lastModified() - 10_000;
         assertTrue(file.setLastModified(modified));
-        ModOrder.write(dir);
+        ModOrder.write(dir, null, null);
         assertEquals(modified, file.lastModified());
         // A preferred order is kept where no dependency rules it out, and a reader loads in the order written.
-        ModOrder.write(dir, Collections.singletonList("B"));
-        assertEquals(Arrays.asList("B", "A"), ModOrder.load(dir));
+        ModOrder.write(dir, Collections.singletonList("B"), null);
+        assertEquals(Arrays.asList("B", "A"), ModOrder.load(dir, null));
         assertFalse(new File(dir, "mods/" + ModOrder.FILE_NAME + ".tmp").exists());
 
         // No mods directory: nothing is written.
         File empty = tmp.newFolder();
-        ModOrder.write(empty);
+        ModOrder.write(empty, null, null);
         assertFalse(new File(empty, "mods").exists());
-        assertNull(ModOrder.load(empty));
-        assertNull(ModOrder.compute(empty));
+        assertNull(ModOrder.load(empty, null));
+        assertNull(ModOrder.compute(empty, null, null));
     }
 
     @Test
@@ -122,5 +122,20 @@ public class ModOrderTest {
     public void contentIsIndentedJson() {
         assertArrayEquals("{\n  \"format_version\": 1,\n  \"order\": []\n}\n".getBytes(StandardCharsets.UTF_8),
                 ModOrder.content(Collections.<String>emptyList()));
+    }
+
+    @Test
+    public void aCancelledOperationFails() throws Exception {
+        File dir = tmp.newFolder("cancelled");
+        new File(dir, "mods/a").mkdirs();
+        org.levimc.lip.Cancel cancel = new org.levimc.lip.Cancel();
+        cancel.cancel();
+        try {
+            ModOrder.write(dir, null, cancel);
+            org.junit.Assert.fail();
+        } catch (org.levimc.lip.LipException e) {
+            assertEquals("ERR_PKG_TASK_CANCELLED", e.code());
+        }
+        assertFalse(new File(dir, "mods/" + ModOrder.FILE_NAME).exists());
     }
 }

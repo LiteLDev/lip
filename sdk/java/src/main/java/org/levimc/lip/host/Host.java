@@ -1,14 +1,11 @@
 package org.levimc.lip.host;
 
 /**
- * The host of the SDK (lip-sdk(3), "host"): the implementations of the host interfaces that an operation uses, given
- * to the SDK as one value, such as when an engine is opened. Each member may be null when the operations it is given
- * to need none of it; {@link #confirmer} is then {@link Confirmer#UNATTENDED} and {@link #reporter}
- * {@link Reporter#NONE}.
- *
- * <p>Its static members say what the application that embeds the SDK calls itself: the name appears in the messages
- * of the other packages that a user reads ("This build of lip has no CurseForge API key", "lip manages client
- * workspaces only").
+ * The interfaces of the host (lip-sdk(3), "host": {@code Host { gameProvider, commandRunner, reporter, confirmer,
+ * environment }}), given to the SDK when it opens a module, such as {@code engine.EngineFactory.open}. Its static
+ * members say what the application that embeds the SDK says about itself: its name appears in the messages of the
+ * other packages that a user reads ("This build of lip has no CurseForge API key", "lip manages client workspaces
+ * only").
  */
 public final class Host {
     /** The application name of the messages when {@link #setAppName} was not called. */
@@ -23,11 +20,13 @@ public final class Host {
     private final Environment environment;
 
     /**
-     * A host of these implementations; a null reporter or confirmer is {@link Reporter#NONE} or
-     * {@link Confirmer#UNATTENDED}.
+     * The interfaces of a host. {@code gameProvider} and {@code commandRunner} may be null: the host then provides no
+     * game and runs no hook command; a null {@code reporter} is {@link Reporter#NONE} and a null {@code confirmer}
+     * {@link Confirmer#UNATTENDED}. {@code environment} is required.
      */
     public Host(GameProvider gameProvider, CommandRunner commandRunner, Reporter reporter, Confirmer confirmer,
-            Environment environment) {
+                Environment environment) {
+        if (environment == null) throw new NullPointerException("environment");
         this.gameProvider = gameProvider;
         this.commandRunner = commandRunner;
         this.reporter = reporter == null ? Reporter.NONE : reporter;
@@ -35,27 +34,27 @@ public final class Host {
         this.environment = environment;
     }
 
-    /** The game of the workspaces; null when the operations install no game. */
+    /** The game of a workspace; null when the host provides none. */
     public GameProvider gameProvider() {
         return gameProvider;
     }
 
-    /** Runs the hook commands; null when the operations run none. */
+    /** What runs hook commands; null when the host runs none. */
     public CommandRunner commandRunner() {
         return commandRunner;
     }
 
-    /** Messages for people, and progress. */
+    /** Where messages and progress go. */
     public Reporter reporter() {
         return reporter;
     }
 
-    /** What the user lets the operations do. */
+    /** Who confirms hook commands and a new game. */
     public Confirmer confirmer() {
         return confirmer;
     }
 
-    /** What the SDK knows of the system. */
+    /** What the host tells the SDK about the system. */
     public Environment environment() {
         return environment;
     }

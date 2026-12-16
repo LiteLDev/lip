@@ -85,6 +85,12 @@ public final class ServerProperties {
         return new ServerProperties(lines, properties);
     }
 
+    /** The value of the first property of {@code key}; null when there is none. */
+    public String get(String key) {
+        ServerProperty p = find(key);
+        return p == null ? null : p.value();
+    }
+
     /** The first property of {@code key}; null when there is none. */
     public ServerProperty find(String key) {
         for (ServerProperty p : properties) if (p.key().equals(key)) return p;

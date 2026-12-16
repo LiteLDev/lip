@@ -24,7 +24,7 @@ import java.util.zip.ZipFile;
  * '..' segment, no '\'). Its keys are the entries that do not end with '/', in entry order, each once. Close it when
  * done.
  */
-public final class ZipSource implements Source {
+public final class ZipSource implements ArchiveSource {
     private final File file;
     private final ZipFile zip;
     private final List<String> keys;
@@ -51,12 +51,12 @@ public final class ZipSource implements Source {
     }
 
     @Override
-    public List<String> keys() {
+    public List<String> files() {
         return keys;
     }
 
     @Override
-    public InputStream open(String key) throws IOException {
+    public InputStream stream(String key) throws IOException {
         ZipEntry e = keySet.contains(key) ? zip.getEntry(key) : null;
         if (e == null) throw new IOException(key + " is not a file of " + file);
         return zip.getInputStream(e);

@@ -13,22 +13,22 @@ import java.io.InputStream;
 import java.util.List;
 
 /**
- * The files of a ZIP archive (prot/lip-package.7.scd, "Terms"), recognised by content. Its central directory is
- * checked first: every entry a regular file or a directory, with a valid UTF-8 '/'-separated path (not empty, no
- * leading '/', no '..' segment, no '\'). Its keys are the entries that do not end with '/', in entry order, each once.
- * Close it when done.
+ * The files of a ZIP archive (prot/lip-package.7.scd, "Terms"), recognised by content. Its central directory is checked first:
+ * every entry a regular file or a directory, with a valid UTF-8 '/'-separated path (not empty, no leading '/', no
+ * '..' segment, no '\'). Its keys are the entries that do not end with '/', in entry order, each once. Close it when
+ * done.
  */
-public final class ZipSource implements Source {
+public final class ZipSource implements ArchiveSource {
     private ZipSource() { throw new UnsupportedOperationException(); }
 
     /** Validates the ZIP archive {@code file} and opens it; IOException when it is not a valid one. */
     public static ZipSource open(File file) throws IOException { throw new UnsupportedOperationException(); }
 
     @Override
-    public List<String> keys() { throw new UnsupportedOperationException(); }
+    public List<String> files() { throw new UnsupportedOperationException(); }
 
     @Override
-    public InputStream open(String key) throws IOException { throw new UnsupportedOperationException(); }
+    public InputStream stream(String key) throws IOException { throw new UnsupportedOperationException(); }
 
     @Override
     public long size(String key) { throw new UnsupportedOperationException(); }

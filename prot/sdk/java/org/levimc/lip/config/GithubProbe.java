@@ -9,7 +9,7 @@ package org.levimc.lip.config;
 
 import java.io.InterruptedIOException;
 
-import org.levimc.lip.engine.Cancel;
+import org.levimc.lip.Cancel;
 import org.levimc.lip.host.Environment;
 
 import okhttp3.OkHttpClient;

@@ -7,9 +7,11 @@
 // and a final field is declared without its initialisation unless its value is part of the API.
 package org.levimc.lip.modconfig;
 
+import org.levimc.lip.LipException;
+
 /** A failure of reading, checking or writing a configuration file, with a code the screen maps to a text. */
-public final class ConfigException extends Exception {
-    private ConfigException() { throw new UnsupportedOperationException(); }
+public final class ConfigException extends LipException {
+    private ConfigException() { super(null, null); throw new UnsupportedOperationException(); }
 
     public static final String PATH = "ERR_MODCFG_PATH";
 
@@ -20,6 +22,4 @@ public final class ConfigException extends Exception {
     public static final String VALUE = "ERR_MODCFG_VALUE";
 
     public static final String WRITE = "ERR_MODCFG_WRITE";
-
-    public String code() { throw new UnsupportedOperationException(); }
 }

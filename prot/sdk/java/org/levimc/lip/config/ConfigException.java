@@ -7,9 +7,15 @@
 // and a final field is declared without its initialisation unless its value is part of the API.
 package org.levimc.lip.config;
 
-/** A failure of {@link ConfigStore}; {@link #kind()} says which. */
-public final class ConfigException extends Exception {
-    private ConfigException() { throw new UnsupportedOperationException(); }
+import org.levimc.lip.LipException;
+
+/**
+ * A failure of {@link ConfigStore}; {@link #kind()} says which. Its code: {@code ERR_PKG_INVALID_ARGUMENT} for
+ * {@code KEY} and {@code VALUE}, {@code ERR_TOML_PARSE} for {@code FILE}, {@code ERR_PKG_OPERATION_FAILED} for
+ * {@code IO}.
+ */
+public final class ConfigException extends LipException {
+    private ConfigException() { super(null, null); throw new UnsupportedOperationException(); }
 
     public enum Kind {
         /** A name that is not a configuration key of the scope. */

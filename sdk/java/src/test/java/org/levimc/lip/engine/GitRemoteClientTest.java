@@ -11,6 +11,10 @@ import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
+import org.levimc.lip.LipException;
+import org.levimc.lip.host.Host;
+import org.levimc.lip.host.TestEnvironment;
+import org.levimc.lip.sources.GitRemote;
 import org.levimc.lip.sources.GitRemoteClient;
 import org.levimc.lip.sources.ObjectCache;
 
@@ -133,5 +137,35 @@ public class GitRemoteClientTest {
             // not https
         }
         assertTrue(server.requests.isEmpty());
+    }
+
+    @Test
+    public void aGitRemoteGivesRefsPathsAndContents() throws Exception {
+        String c1 = server.commit(REPO, "+v1.0.0", "lip.toml", "x", "src/a.txt", "A");
+        TestHttps.git(new File(server.gitRoot, REPO + ".git"), "config", "uploadpack.allowFilter", "true");
+        Host host = new Host(null, null, null, null,
+                new TestEnvironment("UTC", Collections.<String>emptyList()).transport(server.client));
+        GitRemote remote = new GitRemote(URL, host, null);
+        assertEquals(URL, remote.url());
+        assertEquals(Collections.singletonMap("refs/tags/v1.0.0", c1),
+                remote.listRefs(Collections.singletonList("refs/tags/"), null));
+        assertEquals(Arrays.asList("lip.toml", "src/a.txt"), remote.listTree(c1, null));
+        Map<String, byte[]> blobs = remote.fetchBlobs(c1, Arrays.asList("src/a.txt", "lip.toml"), null);
+        assertEquals(Arrays.asList("src/a.txt", "lip.toml"), new ArrayList<>(blobs.keySet()));
+        assertEquals("A", new String(blobs.get("src/a.txt"), StandardCharsets.UTF_8));
+        try {
+            remote.fetchBlobs(c1, Collections.singletonList("none"), null);
+            fail();
+        } catch (LipException e) {
+            assertEquals("ERR_PKG_INVALID_ARGUMENT", e.code());
+        }
+        org.levimc.lip.Cancel cancel = new org.levimc.lip.Cancel();
+        cancel.cancel();
+        try {
+            remote.listTree(c1, cancel);
+            fail();
+        } catch (LipException e) {
+            assertEquals("ERR_PKG_TASK_CANCELLED", e.code());
+        }
     }
 }
