@@ -568,7 +568,7 @@ A host implements these interfaces, and gives them to the SDK; an SDK has no imp
 :  Whether the user lets the hook commands of these packages run (*lip-workspace*(7), "Confirming hook commands"); and whether the game *current* of the workspace, or none, may be replaced by the game *wanted*, installed or upgraded (*lip-workspace*(7), "The game").
 |  *Environment*
 :  *appName: string*, *userAgent: string*, *platform: string*, *configDir: path*, *cacheDir: path*, *dataDir: path*, *stateDir: path*, *timeZone: string*, *locales: [string]*, *proxyFor(url: url) → url?*, *getEnv(name: string) → string?*, *transport*
-:  What the SDK knows of the system through its host: the name of the host in messages, the User-Agent of its HTTP requests, the platform of the system, the directories of *lip-userspace*(7) or those of the host, the time zone and the locales of the user, the proxy of the system, the environment variables, and the HTTP transport (Go *http.RoundTripper*, C# *HttpMessageHandler*, Java *java.net.http.HttpClient*) that sends every HTTP request of the SDK.
+:  What the SDK knows of the system through its host: the name of the host in messages, the User-Agent of its HTTP requests, the platform of the system, the directories of *lip-userspace*(7) or those of the host, the time zone and the locales of the user, the proxy of the system, the environment variables, and the HTTP transport (Go *http.RoundTripper*, C# *HttpMessageHandler*, Java *okhttp3.OkHttpClient*, since Android API 28, the lowest that the Java SDK supports, has no *java.net.http*) that sends every HTTP request of the SDK.
 
 *Unattended hosts*
 
