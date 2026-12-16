@@ -71,7 +71,7 @@ not declare is not part of the API and may change in any release. By capability:
 | The loader list, the versions of the game, setting up an instance | `LoaderDbClient`, `LoaderDb`, `ClientVersions`, `GameRelease`, `GameReleases`, `InstallPlanner.setupTarget` |
 | CurseForge packages | `engine.CurseForge`, `PackageEngine.curseForge` |
 | `levimc://` links | `deeplink.DeepLink` |
-| Configuration files of mods | `modconfig.ModConfig` (`files`, `read`, `check`, `save`), `SchemaSource`; `ModConfigManager`, `ModConfigService`, `ConfigEditor`, `Report`, `JsonValues` |
+| Configuration files of mods | `modconfig.ModConfig` (`files`, `read`, `check`, `save`), `SchemaSource`, `Node`; `ModConfigManager`, `ModConfigService`, `ConfigEditor`, `Report` |
 | The load order of mods | `modorder.ModOrder` (`compute`, `write`, `load`) |
 | Modpacks | `modpack.Modpack` (`plan`), `ModpackPlan` (`manifest`, `write`); importing: `PackageEngine.readPackage`, `checkPackageFile` |
 | Local content | `content.LocalSources`, `ContentPackages`, `ContentAdoption`, `McmodCheck`, `PackageEngine.adopt`, `importLocalMod`, `releaseLocalMod` |

@@ -29,6 +29,10 @@ public class ConfigEditorTest {
         return new ConfigEditor(service, rel, service.read(rel));
     }
 
+    private static com.google.gson.JsonElement json(Node n) throws ConfigException {
+        return n.toJson();
+    }
+
     private static List<String> path(String... tokens) {
         return Arrays.asList(tokens);
     }
@@ -37,20 +41,20 @@ public class ConfigEditorTest {
     public void aValidEditIsTakenAndMakesTheFileDirty() throws Exception {
         ConfigEditor e = open("config/demo.json", "{\"port\": 80, \"name\": \"ab\"}", ModDirFixture.SAMPLE_SCHEMA);
         assertFalse(e.isDirty());
-        ConfigEditor.Outcome o = e.set(path("port"), JsonValues.number("8080"));
+        ConfigEditor.Outcome o = e.set(path("port"), Node.of(JsonValues.number("8080")));
         assertTrue(o.taken());
         assertTrue(e.isDirty());
-        assertEquals(8080, e.get(path("port")).getAsInt());
+        assertEquals(8080, json(e.get(path("port"))).getAsInt());
     }
 
     @Test
     public void anEditThatAddsAnErrorIsRefusedWithItsReason() throws Exception {
         ConfigEditor e = open("config/demo.json", "{\"port\": 80, \"name\": \"ab\"}", ModDirFixture.SAMPLE_SCHEMA);
-        ConfigEditor.Outcome o = e.set(path("port"), JsonValues.number("70000"));
+        ConfigEditor.Outcome o = e.set(path("port"), Node.of(JsonValues.number("70000")));
         assertFalse(o.taken());
         assertEquals(ConfigEditor.Problem.SCHEMA, o.problem());
         assertTrue(o.reason(), o.reason().contains("70000"));
-        assertEquals(80, e.get(path("port")).getAsInt());
+        assertEquals(80, json(e.get(path("port"))).getAsInt());
         assertFalse(e.isDirty());
     }
 
@@ -58,55 +62,55 @@ public class ConfigEditorTest {
     public void existingErrorsDoNotStopEdits() throws Exception {
         ConfigEditor e = open("config/demo.json", "{\"port\": 0, \"name\": \"a\"}", ModDirFixture.SAMPLE_SCHEMA);
         assertFalse(e.report().at("/port").isEmpty());
-        assertTrue(e.set(path("port"), JsonValues.number("-5")).taken());
-        assertTrue(e.set(path("name"), new JsonPrimitive("b")).taken());
+        assertTrue(e.set(path("port"), Node.of(JsonValues.number("-5"))).taken());
+        assertTrue(e.set(path("name"), Node.of(new JsonPrimitive("b"))).taken());
         // Fixing it clears the error.
-        assertTrue(e.set(path("port"), JsonValues.number("80")).taken());
+        assertTrue(e.set(path("port"), Node.of(JsonValues.number("80"))).taken());
         assertTrue(e.report().at("/port").isEmpty());
     }
 
     @Test
     public void addingAndRemovingMembersAndElements() throws Exception {
         ConfigEditor e = open("config/demo.json", "{\"port\": 80, \"tags\": [\"a\"]}", ModDirFixture.SAMPLE_SCHEMA);
-        assertTrue(e.addElement(path("tags"), new JsonPrimitive("b")).taken());
-        assertEquals(2, e.get(path("tags")).getAsJsonArray().size());
+        assertTrue(e.addElement(path("tags"), Node.of(new JsonPrimitive("b"))).taken());
+        assertEquals(2, json(e.get(path("tags"))).getAsJsonArray().size());
         // A number is not a tag: a new error at the array, which is where the change is judged.
-        ConfigEditor.Outcome o = e.addElement(path("tags"), JsonValues.number("1"));
+        ConfigEditor.Outcome o = e.addElement(path("tags"), Node.of(JsonValues.number("1")));
         assertFalse(o.taken());
         assertTrue(e.remove(path("tags", "0")).taken());
-        assertEquals("b", e.get(path("tags", "0")).getAsString());
+        assertEquals("b", json(e.get(path("tags", "0"))).getAsString());
         // "port" is required.
         o = e.remove(path("port"));
         assertFalse(o.taken());
         assertEquals(ConfigEditor.Problem.SCHEMA, o.problem());
-        assertTrue(e.addMember(path(), "extra", new JsonPrimitive(true)).taken());
-        assertEquals(ConfigEditor.Problem.EXISTS, e.addMember(path(), "extra", new JsonPrimitive(false)).problem());
-        assertEquals(ConfigEditor.Problem.EMPTY_NAME, e.addMember(path(), "", new JsonPrimitive(false)).problem());
+        assertTrue(e.addMember(path(), "extra", Node.of(new JsonPrimitive(true))).taken());
+        assertEquals(ConfigEditor.Problem.EXISTS, e.addMember(path(), "extra", Node.of(new JsonPrimitive(false))).problem());
+        assertEquals(ConfigEditor.Problem.EMPTY_NAME, e.addMember(path(), "", Node.of(new JsonPrimitive(false))).problem());
         assertTrue(e.remove(path("extra")).taken());
     }
 
     @Test
     public void tomlTakesNoNull() throws Exception {
         ConfigEditor e = open("config/demo.toml", "a = 1\n", null);
-        ConfigEditor.Outcome o = e.set(path("a"), JsonNull.INSTANCE);
+        ConfigEditor.Outcome o = e.set(path("a"), Node.of(JsonNull.INSTANCE));
         assertFalse(o.taken());
         assertEquals(ConfigEditor.Problem.TOML_NULL, o.problem());
         assertTrue(e.isToml());
-        assertTrue(e.addMember(path(), "b", new JsonPrimitive("x")).taken());
-        assertFalse(e.addMember(path(), "c", JsonNull.INSTANCE).taken());
+        assertTrue(e.addMember(path(), "b", Node.of(new JsonPrimitive("x"))).taken());
+        assertFalse(e.addMember(path(), "c", Node.of(JsonNull.INSTANCE)).taken());
     }
 
     @Test
     public void jsonTakesNull() throws Exception {
         ConfigEditor e = open("config/demo.json", "{\"a\": 1}", null);
-        assertTrue(e.set(path("a"), JsonNull.INSTANCE).taken());
+        assertTrue(e.set(path("a"), Node.of(JsonNull.INSTANCE)).taken());
     }
 
     @Test
     public void theSchemaMemberIsReadOnly() throws Exception {
         ConfigEditor e = open("config/demo.json", "{\"$schema\": \"demo.schema.json\", \"port\": 80}", ModDirFixture.SAMPLE_SCHEMA);
         assertTrue(e.isReadOnly(path("$schema")));
-        assertEquals(ConfigEditor.Problem.READ_ONLY, e.set(path("$schema"), new JsonPrimitive("x")).problem());
+        assertEquals(ConfigEditor.Problem.READ_ONLY, e.set(path("$schema"), Node.of(new JsonPrimitive("x"))).problem());
         assertEquals(ConfigEditor.Problem.READ_ONLY, e.remove(path("$schema")).problem());
         assertFalse(e.isReadOnly(path("port")));
         // A file whose schema is only next to it has no such member.
@@ -128,8 +132,8 @@ public class ConfigEditorTest {
         f.write("config/demo.toml", "# c\na = 1 # one\n[t]\nb = [1]\n");
         ModConfigService service = f.service();
         ConfigEditor e = new ConfigEditor(service, "config/demo.toml", service.read("config/demo.toml"));
-        assertTrue(e.set(path("a"), JsonValues.number("2")).taken());
-        assertTrue(e.addElement(path("t", "b"), JsonValues.number("2")).taken());
+        assertTrue(e.set(path("a"), Node.of(JsonValues.number("2"))).taken());
+        assertTrue(e.addElement(path("t", "b"), Node.of(JsonValues.number("2"))).taken());
         e.save();
         assertFalse(e.isDirty());
         assertEquals("# c\na = 2 # one\n[t]\nb = [1, 2]\n", f.read("config/demo.toml"));
@@ -138,24 +142,34 @@ public class ConfigEditorTest {
     @Test
     public void theRootCanBeReplacedAndScalarsEdited() throws Exception {
         ConfigEditor e = open("config/demo.json", "5", null);
-        assertTrue(e.set(Collections.emptyList(), new JsonPrimitive("s")).taken());
-        assertEquals("s", e.root().getAsString());
+        assertTrue(e.set(Collections.emptyList(), Node.of(new JsonPrimitive("s"))).taken());
+        assertEquals("s", json(e.root()).getAsString());
         e = open("config/demo.json", "[1, [2]]", null);
-        assertTrue(e.set(path("1", "0"), JsonValues.number("9")).taken());
-        assertEquals(9, e.get(path("1", "0")).getAsInt());
+        assertTrue(e.set(path("1", "0"), Node.of(JsonValues.number("9"))).taken());
+        assertEquals(9, json(e.get(path("1", "0"))).getAsInt());
         assertNotNull(ConfigEditor.pointer(path("a/b", "c~d")));
         assertEquals("/a~1b/c~0d", ConfigEditor.pointer(path("a/b", "c~d")));
     }
 
     @Test
     public void newValuesByType() {
-        assertTrue(ConfigEditor.newValue("object", "").isJsonObject());
-        assertTrue(ConfigEditor.newValue("array", "").isJsonArray());
-        assertTrue(ConfigEditor.newValue("boolean", "true").getAsBoolean());
-        assertEquals(1.5, ConfigEditor.newValue("number", "1.5").getAsDouble(), 0);
+        assertEquals(Node.OBJECT, ConfigEditor.newValue("object", "").type());
+        assertEquals(Node.ARRAY, ConfigEditor.newValue("array", "").type());
+        assertTrue(ConfigEditor.newValue("boolean", "true").bool());
+        assertEquals("1.50", ConfigEditor.newValue("number", "1.50").text());
         assertEquals(null, ConfigEditor.newValue("number", "abc"));
-        assertTrue(ConfigEditor.newValue("null", "").isJsonNull());
-        assertEquals("x", ConfigEditor.newValue("string", "x").getAsString());
-        assertEquals("object", ConfigEditor.typeOf(new JsonObject()));
+        assertEquals(Node.NULL, ConfigEditor.newValue("null", "").type());
+        assertEquals("x", ConfigEditor.newValue("string", "x").text());
+        assertEquals("object", ConfigEditor.typeOf(Node.of(new JsonObject())));
+        assertEquals("null", ConfigEditor.typeOf(null));
+    }
+
+    @Test
+    public void aMalformedNodeIsNotTaken() throws Exception {
+        ConfigEditor e = open("config/demo.json", "{\"a\": 1}", null);
+        assertEquals(ConfigEditor.Problem.FAILED, e.set(path("a"), new Node(Node.NUMBER, "1x", false, null, null)).problem());
+        assertEquals(ConfigEditor.Problem.FAILED, e.set(path("a"), new Node("date", null, false, null, null)).problem());
+        assertEquals(ConfigEditor.Problem.FAILED, e.set(path("a"), null).problem());
+        assertFalse(e.isDirty());
     }
 }

@@ -7,18 +7,14 @@
 // and a final field is declared without its initialisation unless its value is part of the API.
 package org.levimc.lip.modconfig;
 
-import com.google.gson.JsonElement;
-
 /** A configuration file as the editor shows it. */
 public final class ReadResult {
     String format;
 
     public String format() { throw new UnsupportedOperationException(); }
 
-    JsonElement value;
-
     /** The value; null when the file cannot be parsed, which is then only shown (see {@link #text()}). */
-    public JsonElement value() { throw new UnsupportedOperationException(); }
+    public Node value() { throw new UnsupportedOperationException(); }
 
     String parseError;
 

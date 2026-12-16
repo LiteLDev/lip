@@ -7,8 +7,6 @@
 // and a final field is declared without its initialisation unless its value is part of the API.
 package org.levimc.lip.modconfig;
 
-import com.google.gson.JsonElement;
-
 import org.levimc.lip.host.Host;
 
 import java.io.File;
@@ -25,26 +23,13 @@ public final class SchemaSource {
         byte[] get(String url) throws IOException;
     }
 
-    /** The reference a file writes: its schema member or key, or a Taplo-style directive of a TOML file. */
-    public static final class Reference {
-        private Reference() { throw new UnsupportedOperationException(); }
-
-        public String value() { throw new UnsupportedOperationException(); }
-
-        /** Whether it is the member or the key {@code $schema}, as opposed to a directive. */
-        public boolean member() { throw new UnsupportedOperationException(); }
-    }
-
     /** Bounds the body of a schema got from a URL. */
     public static final int MAX_SCHEMA_SIZE = 8 << 20;
-
-    /** The directory of the cache of the host where the schemas that are https URLs are kept. */
-    public static final String CACHE_DIR_NAME = "schemas";
 
     /**
      * @param modDir   the mod directory; the schemas that are files are inside it
      * @param fetch    gets an https URL; null forbids them
-     * @param cacheDir keeps what {@code fetch} got (the {@code http-<hash>} entries), and serves when a request
+     * @param cacheDir keeps what {@code fetch} got (the {@code http-<H>} entries of prot/lip-userspace.7.scd, "Cache"), and serves when a request
      *                 fails; null means no cache
      */
     public SchemaSource(File modDir, Fetch fetch, File cacheDir) { throw new UnsupportedOperationException(); }
@@ -52,7 +37,7 @@ public final class SchemaSource {
     /**
      * The schemas of the mod directory {@code modDirectory} (prot/lip-sdk.3.scd, "modconfig": {@code SchemaSource
      * { modDirectory, host }}): those that are https URLs are fetched with the transport of {@code host} and kept in
-     * {@link #CACHE_DIR_NAME} of its cache directory.
+     * its cache directory as {@code http-<H>} entries (prot/lip-userspace.7.scd, "Cache").
      */
     public SchemaSource(File modDirectory, Host host) { throw new UnsupportedOperationException(); }
 
@@ -61,13 +46,6 @@ public final class SchemaSource {
 
     /** The host whose transport and cache serve the https schemas; null for a source made of a {@link Fetch}. */
     public Host host() { throw new UnsupportedOperationException(); }
-
-    /**
-     * The schema reference that a file writes: for a JSON file, the string member {@code $schema} of its object;
-     * for a TOML file, the first {@code #:schema} line of the comments that start it (as Taplo reads it), or else
-     * the string key {@code $schema}. Null when the file writes none.
-     */
-    public static Reference writtenReference(String format, String text, JsonElement value) { throw new UnsupportedOperationException(); }
 
     /** The name of the schema found next to a file that writes no reference: {@code <stem>.schema.json}. */
     public static String defaultReference(String fileName) { throw new UnsupportedOperationException(); }

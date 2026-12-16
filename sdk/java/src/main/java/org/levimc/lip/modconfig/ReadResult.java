@@ -11,10 +11,12 @@ public final class ReadResult {
     }
 
     JsonElement value;
+    private Node node;
 
     /** The value; null when the file cannot be parsed, which is then only shown (see {@link #text()}). */
-    public JsonElement value() {
-        return value;
+    public synchronized Node value() {
+        if (node == null && value != null) node = Node.of(value);
+        return node;
     }
 
     String parseError;

@@ -185,7 +185,14 @@ public class SchemaSourceTest {
         assertEquals("https://example.test/s.json", calls.get(0));
         File entry = new File(cache, SchemaSource.cacheEntryName("https://example.test/s.json"));
         assertTrue(entry.isFile());
-        assertTrue(entry.getName().matches("http-[0-9a-f]{16}"));
+        // The http-<H> entry of lip-userspace(7), "Cache": the full SHA-256 of the URL without its fragment.
+        byte[] sum = java.security.MessageDigest.getInstance("SHA-256")
+                .digest("https://example.test/s.json".getBytes(StandardCharsets.UTF_8));
+        StringBuilder hex = new StringBuilder("http-");
+        for (byte b : sum) hex.append(String.format("%02x", b & 0xff));
+        assertEquals(hex.toString(), entry.getName());
+        assertEquals(entry.getName(), SchemaSource.cacheEntryName("https://example.test/s.json#/defs"));
+        assertEquals("only the entry is left", 1, cache.list().length);
 
         SchemaSource offline = new SchemaSource(f.mod, url -> {
             throw new IOException("offline");

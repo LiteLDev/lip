@@ -10,8 +10,6 @@ package org.levimc.lip.modconfig;
 import java.io.File;
 import java.util.List;
 
-import com.google.gson.JsonElement;
-
 import org.levimc.lip.Cancel;
 import org.levimc.lip.LipException;
 
@@ -34,9 +32,9 @@ public final class ModConfig {
      * {@code after} against the schema that the file names now: the change is not taken when it gives an error at the
      * location or below it that {@code before} does not give.
      */
-    public static CheckResult check(SchemaSource source, String file, JsonElement before, JsonElement after,
+    public static CheckResult check(SchemaSource source, String file, Node before, Node after,
             String location, Cancel cancel) throws LipException { throw new UnsupportedOperationException(); }
 
     /** Writes {@code value} to {@code file}, keeping its format and, for TOML, its comments. */
-    public static void save(SchemaSource source, String file, JsonElement value, Cancel cancel) throws LipException { throw new UnsupportedOperationException(); }
+    public static void save(SchemaSource source, String file, Node value, Cancel cancel) throws LipException { throw new UnsupportedOperationException(); }
 }

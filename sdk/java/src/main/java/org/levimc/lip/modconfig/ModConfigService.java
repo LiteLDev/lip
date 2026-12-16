@@ -82,9 +82,13 @@ public final class ModConfigService {
      * Checks a change of the value of a file, from {@code before} to {@code after}, whose location is the JSON
      * Pointer of the value that changed (of the array or the object, for a value added to it or removed from it).
      * The change is not taken when, with it, the validation gives an error at the location or below it that it
-     * does not give without it.
+     * does not give without it. A malformed node fails with {@link ConfigException#VALUE}.
      */
-    public synchronized CheckResult check(String rel, JsonElement before, JsonElement after, String location) throws ConfigException {
+    public CheckResult check(String rel, Node before, Node after, String location) throws ConfigException {
+        return check(rel, Node.value(before), Node.value(after), location);
+    }
+
+    synchronized CheckResult check(String rel, JsonElement before, JsonElement after, String location) throws ConfigException {
         ConfigFiles.resolve(source.modDirectory(), rel);
         CheckResult res = new CheckResult();
         if (ConfigFiles.FORMAT_TOML.equals(ConfigFiles.formatOf(rel)) && JsonValues.hasNull(after)) {
@@ -103,9 +107,13 @@ public final class ModConfigService {
     /**
      * Writes the value of a configuration file, atomically, after keeping the file as {@code <name>.backup}. A JSON
      * file is written as a JSON file, which holds no comments. A TOML file keeps its comments, and changes only
-     * where the value differs ({@link TomlEditor}).
+     * where the value differs ({@link TomlEditor}). A malformed node fails with {@link ConfigException#VALUE}.
      */
-    public synchronized void save(String rel, JsonElement value) throws ConfigException {
+    public void save(String rel, Node value) throws ConfigException {
+        save(rel, Node.value(value));
+    }
+
+    synchronized void save(String rel, JsonElement value) throws ConfigException {
         File file = ConfigFiles.resolve(source.modDirectory(), rel);
         String text = readText(file);
         String format = ConfigFiles.formatOf(rel);
