@@ -67,7 +67,7 @@ import (
 	"io"
 
 	"github.com/LiteLDev/lip/sdk/go/archive"
-	"github.com/LiteLDev/lip/sdk/go/pkgmodel"
+	"github.com/LiteLDev/lip/sdk/go/packagefile"
 )
 
 // WorldName is the world name: the first line of levelname.txt cleaned, or
@@ -83,7 +83,7 @@ func FindWorld(src archive.Source) (dir, levelName string, ok bool, err error) {
 
 // LockedIdentity is LockedPackage.Identity: the "id" of the recorded
 // package file, then '#' and the variant when that is not "".
-func LockedIdentity(p *pkgmodel.LockedPackage) string { panic("stub") }
+func LockedIdentity(p *packagefile.LockedPackage) string { panic("stub") }
 
 // BedrockLayout is where Bedrock content goes in a workspace: directories
 // relative to the workspace root, '/'-separated, without a trailing '/'. A

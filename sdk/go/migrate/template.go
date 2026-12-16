@@ -37,7 +37,8 @@ type templateScope func(name string) (v *jvalue, ok bool)
 //     string, as in Scriban) with whitespace control "{{-"/"-}}" (all
 //     whitespace incl. newlines) and "{{~"/"~}}" (spaces/tabs; "~}}" also
 //     eats one newline);
-//   - "{%{ ... }%}" raw blocks;
+//   - "{%{ ... }%}" raw blocks, and "{%%{ ... }%%}" with as many '%' as
+//     it takes for the block not to end inside it;
 //   - statements separated by newlines or ";", "#" comments;
 //   - expressions: a variable ("name", "$local" which is always null),
 //     "true"/"false"/"null", string literals ("..", '..', `..`), integer
@@ -58,7 +59,8 @@ func renderTemplate(src string, scope templateScope) (string, error) {
 	i := 0
 	rightTrim := byte(0) // whitespace control of the previous tag: 0, '-', '~'
 	for {
-		next, raw := findTag(src, i)
+		next, percents := findTag(src, i)
+		raw := percents > 0
 		end := next
 		if next < 0 {
 			end = len(src)
@@ -74,14 +76,15 @@ func renderTemplate(src string, scope templateScope) (string, error) {
 			return out.String(), nil
 		}
 		if raw {
-			start := next + 3
-			k := strings.Index(src[start:], "}%}")
+			start := next + 2 + percents
+			closing := "}" + strings.Repeat("%", percents) + "}"
+			k := strings.Index(src[start:], closing)
 			if k < 0 {
 				out.WriteString(src[start:])
 				return out.String(), nil
 			}
 			out.WriteString(src[start : start+k])
-			i = start + k + 3
+			i = start + k + len(closing)
 			continue
 		}
 		start := next + 2
@@ -110,20 +113,25 @@ func renderTemplate(src string, scope templateScope) (string, error) {
 	}
 }
 
-// findTag returns the index of the next "{{" or "{%{" at or after i.
-func findTag(s string, i int) (int, bool) {
+// findTag returns the index of the next "{{", or "{" followed by one or
+// more '%' and "{", at or after i, with the number of '%' (0 for "{{").
+func findTag(s string, i int) (int, int) {
 	for j := i; j+1 < len(s); j++ {
 		if s[j] != '{' {
 			continue
 		}
 		if s[j+1] == '{' {
-			return j, false
+			return j, 0
 		}
-		if s[j+1] == '%' && j+2 < len(s) && s[j+2] == '{' {
-			return j, true
+		k := j + 1
+		for k < len(s) && s[k] == '%' {
+			k++
+		}
+		if k > j+1 && k < len(s) && s[k] == '{' {
+			return j, k - j - 1
 		}
 	}
-	return -1, false
+	return -1, 0
 }
 
 // findCodeEnd returns the index of the "}}" closing the code block starting
