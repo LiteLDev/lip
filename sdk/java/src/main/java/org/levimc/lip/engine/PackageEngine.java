@@ -51,8 +51,7 @@ public final class PackageEngine {
 
         /**
          * A dry run (lip(1), "Dry run"): resolves and returns the plan, takes no lock, changes no file and asks the
-         * host to install no game. It reads no archive that resolution does not need: a LiteLDev package is planned
-         * from the catalogue.
+         * host to install no game; it asks the confirmer nothing.
          */
         public Options dryRun(boolean on) {
             dryRun = on;
@@ -449,17 +448,17 @@ public final class PackageEngine {
          * does not satisfy a virtual dependency of the solution); null when none.
          */
         public String game;
-        /** The build hint of that game ({@code bds#<hint>}), or "". */
+        /** The build hint of that game ({@code minecraft#<hint>}), or "". */
         public String gameBuildHint = "";
-        /** Whether the host is asked to uninstall the game after the transaction. */
-        public boolean gameUninstall;
+        /** The build of that game that the state file records ({@link StateFile.Game}); null when none. */
+        String gameBuild;
 
         public Plan() {
         }
 
         public boolean isEmpty() {
             return install.isEmpty() && uninstall.isEmpty() && markExplicit.isEmpty() && unmarkExplicit.isEmpty()
-                    && game == null && !gameUninstall;
+                    && game == null;
         }
     }
 
@@ -489,11 +488,10 @@ public final class PackageEngine {
                 r.curseForge = curseForge;
                 r.gameInstallable = gameProvider != null;
                 r.noDependencies = options.noDependencies;
-                for (;;) {
+                {
                     Set<String> localUpdates = new HashSet<>();
-                    boolean[] gameUninstall = new boolean[1];
                     List<Resolver.Member> members = solve(op, args, old, r, localUpdates, options.noDependencies,
-                            gameProvider != null, gameUninstall);
+                            gameProvider != null);
                     Map<String, StateFile.Pkg> byKey = new HashMap<>();
                     for (StateFile.Pkg p : old.packages) byKey.put(Resolver.key(p.identity()), p);
                     Set<String> kept = new HashSet<>();
@@ -506,15 +504,7 @@ public final class PackageEngine {
                     Set<String> restoring = new HashSet<>();
                     List<Resolver.Member> added = new ArrayList<>();
                     Plan plan = new Plan();
-                    gameChange(r.gameNeeds, plan, http, old.platform);
-                    if (gameUninstall[0]) {
-                        if (!r.gameNeeds.isEmpty()) {
-                            Resolver.Request need = r.gameNeeds.get(0).request;
-                            throw new PackageException(PackageException.Kind.UNSATISFIABLE, need.source.toString(), "Cannot uninstall"
-                                    + " the game: " + (need.neededBy == null ? "it is requested" : need.neededBy + " needs it"));
-                        }
-                        plan.gameUninstall = true;
-                    }
+                    gameChange(r.gameNeeds, plan, http, old.side, old.platform, game);
                     for (Resolver.Member m : members) {
                         String key = Resolver.key(m.candidate.identity);
                         StateFile.Pkg o = byKey.get(key);
@@ -532,13 +522,10 @@ public final class PackageEngine {
                     List<StateFile.Pkg> removed = new ArrayList<>();
                     for (StateFile.Pkg p : old.packages) if (!kept.contains(Resolver.key(p.identity()))) removed.add(0, p);
                     if (dryRun) return dryRunPlan(old, members, added, removed, plan, listener);
-                    // The packages of the catalogue are read now from the commits of their version tags; one whose
-                    // package file says more than the catalogue is resolved again from its archives.
-                    try {
-                        for (Resolver.Member m : added) m.candidate = r.materialize(m.candidate);
-                    } catch (Resolver.Distrusted d) {
-                        r.distrust(d.location);
-                        continue;
+                    if (plan.game != null && !confirmer.confirmGame(game, plan.game)) {
+                        throw new PackageException(PackageException.Kind.GAME_VERSION_UNSUPPORTED, null, "The game "
+                                + plan.game + " that the packages need was not installed: the user declined"
+                                + (game == null ? "" : " to replace the game " + game));
                     }
                     listener.info("Uninstalling " + removed.size() + ", installing " + added.size() + " packages");
                     Map<String, Set<String>> overridable = overridable(members);
@@ -546,9 +533,21 @@ public final class PackageEngine {
                     planned.overridable(overridable);
                     Map<String, List<String>> files = steps(planned, r, removed, added, restoring);
                     cancel.check();
-                    HookAnswer hooks = confirmHooks(options.ignoreScripts, r, removed, added, byKey, confirmer, listener);
+                    HookAnswer hooks = confirmHooks(options.ignoreScripts, r, removed, added, byKey, confirmer,
+                            commandRunner != null, listener);
                     cancel.check();
-                    if (plan.game != null) installGame(plan, cancel, listener); // before the transaction (lip-package(7))
+                    if (plan.game != null) {
+                        // Before the transaction (lip-workspace(7), "The game"): the new game stays if it fails.
+                        installGame(plan, cancel, listener);
+                        if (plan.gameBuild != null) {
+                            old = old.with(new StateFile.Game(plan.gameBuild, plan.gameBuildHint));
+                            try {
+                                TextFormats.writeAtomically(new File(root, StateFile.PATH), old.toJson());
+                            } catch (IOException e) {
+                                throw Journal.io("Cannot write the state file", e);
+                            }
+                        }
+                    }
                     if (!removed.isEmpty() || !added.isEmpty()) {
                         journal.begin();
                         StateFile next;
@@ -581,7 +580,6 @@ public final class PackageEngine {
                     for (StateFile.Pkg p : removed) plan.uninstall.add(new Installed(p, old.side, old.platform));
                     if (migrated) new File(root, TOOTH_LOCK).delete();
                     pruneLocalStore(listener);
-                    if (plan.gameUninstall) uninstallGame(cancel, listener); // after the transaction
                     return plan;
                 }
             }
@@ -604,7 +602,7 @@ public final class PackageEngine {
             if (state != null) {
                 for (StateFile.Pkg p : state.packages) {
                     Source s = Source.parse(p.ref);
-                    if (s.kind == Source.Kind.LOCAL) recorded.add(new File(s.location).getAbsolutePath());
+                    if (s.kind == Source.Kind.LOCAL) recorded.add(canonical(new File(s.location)));
                 }
             }
         } catch (PackageException e) {
@@ -612,10 +610,21 @@ public final class PackageEngine {
         }
         for (String n : names) {
             File f = new File(dir, n);
-            if (!recorded.contains(f.getAbsolutePath()) && !Config.delete(f)) listener.warning("Cannot delete " + f);
+            // A file being written (".tmp-...") is not an entry of the store yet.
+            if (n.startsWith(".") || recorded.contains(canonical(f))) continue;
+            if (!Config.delete(f)) listener.warning("Cannot delete " + f);
         }
         String[] left = dir.list();
         if (left != null && left.length == 0 && !dir.delete()) listener.warning("Cannot delete " + dir);
+    }
+
+    /** The canonical path of {@code f}, else its absolute path. */
+    private static String canonical(File f) {
+        try {
+            return f.getCanonicalPath();
+        } catch (IOException e) {
+            return f.getAbsolutePath();
+        }
     }
 
     /** The game that the host reports for the workspace, or null (none, or no host game). */
@@ -639,17 +648,10 @@ public final class PackageEngine {
         cancel.check();
     }
 
-    /**
-     * Asks the host to uninstall the game, after the transaction; a failure is reported as an error, as the packages
-     * have changed already and the plan says how.
-     */
-    private void uninstallGame(Cancel cancel, Reporter listener) {
-        listener.info("Uninstalling the game");
-        try {
-            gameProvider.uninstall(root, listener, cancel);
-        } catch (IOException e) {
-            listener.error("Cannot uninstall the game: " + e.getMessage());
-        }
+    /** The failure of an operation that would run hook commands of {@code identity} without a command runner. */
+    private static PackageException noRunner(String identity) {
+        return new PackageException(PackageException.Kind.HOOK_FAILED, identity, identity + " has hook commands, and "
+                + Host.appName() + " runs no commands (no command runner); skip them with the option ignoreScripts");
     }
 
     /** A failure of the host: cancelled ({@code InterruptedIOException}) as the token says, else IO. */
@@ -659,12 +661,14 @@ public final class PackageEngine {
     }
 
     /**
-     * Sets the game of {@code plan} from the requests of the game of the solution: when the game of the workspace does
-     * not satisfy one of them, the host installs a game that satisfies all of them: the version they name exactly, else
-     * the newest release of the versions of the client of the platform that levimc.org lists (lip-catalog(7),
-     * "Versions of the client").
+     * Sets the game of {@code plan} from the requests of the game of the solution (lip-workspace(7), "The game"): when
+     * the game of the workspace does not satisfy one of them, the host installs a game that satisfies all of them. The
+     * candidate builds are those of the side that levimc.org lists ({@link #gameBuilds}); their versions are taken from
+     * the highest to the lowest, each with its first build, and the first whose build satisfies every request is the
+     * new game. A request of one exact version offers that version alone when the list has none of it.
      */
-    private static void gameChange(List<Resolver.GameNeed> needs, Plan plan, Http http, String platform) throws PackageException {
+    private static void gameChange(List<Resolver.GameNeed> needs, Plan plan, Http http, String side, String platform,
+                                   String current) throws PackageException {
         boolean change = false;
         for (Resolver.GameNeed n : needs) change |= !n.satisfied;
         if (!change) return;
@@ -682,33 +686,77 @@ public final class PackageEngine {
             }
             if (!h.isEmpty()) hint = h;
         }
-        List<String> offered = new ArrayList<>();
-        if (exact != null) {
-            offered.add(exact);
-        } else {
-            String url = org.levimc.lip.catalog.ClientVersions.url(platform);
-            byte[] list = url == null ? null : http.getOrNull(url);
-            if (list != null) {
-                for (org.levimc.lip.catalog.ClientVersions.Version v : org.levimc.lip.catalog.ClientVersions.releases(
-                        org.levimc.lip.catalog.ClientVersions.read(platform, new String(list, StandardCharsets.UTF_8)))) {
-                    String version = Virtual.version(v.version);
-                    if (version != null && !offered.contains(version)) offered.add(version);
-                }
-            }
+        // Version to its first build, from the highest version to the lowest.
+        Map<String, String> offered = new java.util.TreeMap<>((a, b) -> SemVer.parse(b).compareTo(SemVer.parse(a)));
+        List<String> builds;
+        try {
+            builds = gameBuilds(http, side, platform, hint);
+        } catch (PackageException e) {
+            // Without the list, a request of one exact version still names its game.
+            if (exact == null || e.kind != PackageException.Kind.NETWORK) throw e;
+            builds = Collections.emptyList();
         }
-        String best = null;
-        for (String v : offered) {
+        for (String build : builds) {
+            for (String v : Virtual.versionsOf(build)) if (!offered.containsKey(v)) offered.put(v, build);
+        }
+        if (exact != null && !offered.containsKey(exact)) offered.put(exact, Virtual.build(exact));
+        for (Map.Entry<String, String> o : offered.entrySet()) {
             boolean all = true;
-            for (String r : ranges) all &= Virtual.satisfies(v, r);
-            if (all && (best == null || SemVer.parse(v).compareTo(SemVer.parse(best)) > 0)) best = v;
+            for (String r : ranges) all &= Virtual.satisfies(o.getKey(), r);
+            if (!all) continue;
+            // The host is named the most precise version of the build: its patch, else its release.
+            String precise = o.getValue() == null ? null : Virtual.version(o.getValue());
+            String chosen = precise != null ? precise : o.getKey();
+            if (current != null && chosen.equals(Virtual.version(current))) return; // the newest is the one it has
+            plan.game = chosen;
+            plan.gameBuild = o.getValue();
+            plan.gameBuildHint = hint;
+            return;
         }
-        if (best == null) {
-            throw new PackageException(PackageException.Kind.GAME_VERSION_UNSUPPORTED, null, "No version of the game"
-                    + (exact == null ? " that levimc.org lists for " + platform : "") + " satisfies " + String.join(", ", ranges));
-        }
-        plan.game = best;
-        plan.gameBuildHint = hint;
+        throw new PackageException(PackageException.Kind.GAME_VERSION_UNSUPPORTED, null, "No version of the game that"
+                + " levimc.org lists for the " + side + " of " + platform + (hint.isEmpty() ? "" : " (" + hint + ")")
+                + " satisfies " + String.join(", ", ranges));
     }
+
+    /**
+     * The builds of the game that levimc.org lists for {@code side} (lip-sdk(3), "Game versions"), releases only: for
+     * the server, {@code mc/bds/versions/index.json}, the member {@code server/win-x64} (build hint "windows") or
+     * {@code server/linux-x64} ("linux"; with no hint, that of {@code platform}); for the client, the versions of the
+     * client of {@code platform}. None when there is no list.
+     */
+    static List<String> gameBuilds(Http http, String side, String platform, String hint) throws PackageException {
+        List<String> out = new ArrayList<>();
+        if (Manifest.SIDE_SERVER.equals(side)) {
+            String member = hint.equals("windows") ? "server/win-x64" : hint.equals("linux") ? "server/linux-x64"
+                    : "win-x64".equalsIgnoreCase(platform) ? "server/win-x64"
+                    : "linux-x64".equalsIgnoreCase(platform) ? "server/linux-x64" : null;
+            byte[] list = member == null ? null : http.getOrNull(SERVER_BUILDS);
+            if (list == null) return out;
+            try {
+                JsonElement builds = TextFormats.parseJson(list).getAsJsonObject().get(member);
+                if (builds != null && builds.isJsonArray()) {
+                    for (JsonElement b : builds.getAsJsonArray()) {
+                        if (b.isJsonPrimitive() && b.getAsJsonPrimitive().isString()) out.add(b.getAsString());
+                    }
+                }
+            } catch (IllegalArgumentException | IllegalStateException e) {
+                throw new PackageException(PackageException.Kind.NETWORK, null, SERVER_BUILDS + " is not a list of builds: "
+                        + e.getMessage(), e);
+            }
+            return out;
+        }
+        String url = org.levimc.lip.catalog.ClientVersions.url(platform);
+        byte[] list = url == null ? null : http.getOrNull(url);
+        if (list == null) return out;
+        for (org.levimc.lip.catalog.ClientVersions.Version v : org.levimc.lip.catalog.ClientVersions.releases(
+                org.levimc.lip.catalog.ClientVersions.read(platform, new String(list, StandardCharsets.UTF_8)))) {
+            out.add(v.version);
+        }
+        return out;
+    }
+
+    /** The builds of the server on levimc.org (lip-sdk(3), "Game versions"). */
+    static final String SERVER_BUILDS = "https://levimc.org/api/v5/mc/bds/versions/index.json";
 
     /** The plan of a dry run: the packages it would install (without files) and uninstall, and the messages naming them. */
     private static Plan dryRunPlan(StateFile old, List<Resolver.Member> members, List<Resolver.Member> added,
@@ -728,7 +776,6 @@ public final class PackageEngine {
         }
         for (String i : plan.markExplicit) listener.info("Would mark " + i + " explicitly installed");
         for (String i : plan.unmarkExplicit) listener.info("Would mark " + i + " installed as a dependency");
-        if (plan.gameUninstall) listener.info("Would uninstall the game");
         return plan;
     }
 
@@ -854,9 +901,16 @@ public final class PackageEngine {
      */
     private static HookAnswer confirmHooks(boolean ignoreScripts, Resolver r, List<StateFile.Pkg> removed,
                                            List<Resolver.Member> added, Map<String, StateFile.Pkg> byKey,
-                                           Confirmer confirmer, Reporter listener) throws PackageException {
+                                           Confirmer confirmer, boolean hasRunner, Reporter listener)
+            throws PackageException {
         HookAnswer a = new HookAnswer(!ignoreScripts);
         if (ignoreScripts) return a;
+        if (!hasRunner) {
+            for (StateFile.Pkg p : removed) {
+                if (Hooks.hasUninstallCommands(r.installed(p).entry)) throw noRunner(p.identity());
+            }
+            for (Resolver.Member m : added) if (Hooks.hasCommands(m.candidate.entry)) throw noRunner(m.candidate.identity);
+        }
         List<HookConfirmation> asks = new ArrayList<>();
         Set<String> install = new HashSet<>(), uninstall = new HashSet<>();
         for (StateFile.Pkg p : removed) {
@@ -919,25 +973,31 @@ public final class PackageEngine {
     /**
      * The packages that satisfy the requests of the operation (cli 5.1-5.3), in installation order. An argument
      * names the installed package of its identity (for a URL or local path: of its first candidate). An argument that
-     * names the game (minecraft, or its alias bds) is a request of the game, which the host installs or uninstalls
-     * ({@code gameUninstall}); without a host game it is no package.
+     * names the game (minecraft, or its alias bds) of install or update is a request of the game, which the host
+     * installs; without a host game it is no package. The game is never uninstalled.
      */
     private static List<Resolver.Member> solve(Action op, List<String> args, StateFile old, Resolver r,
-                                               Set<String> localUpdates, boolean noDependencies, boolean hostGame,
-                                               boolean[] gameUninstall) throws PackageException {
+                                               Set<String> localUpdates, boolean noDependencies, boolean hostGame)
+            throws PackageException {
         List<Resolver.Request> requests = new ArrayList<>();
         Set<String> targets = new HashSet<>();
         for (String a : args) {
             Source game = virtualArgument(a);
             if (game != null) {
+                if (op == Action.UNINSTALL) {
+                    throw new PackageException(PackageException.Kind.INVALID_ARGUMENT, a, a + " is the game, which is no"
+                            + " package: uninstalling leaves the game of the workspace as it is");
+                }
                 if (!hostGame) {
                     throw new PackageException(PackageException.Kind.NO_PACKAGE_FOUND, a, a + " is the game, which the"
                             + " host sets up for the workspace; it is no package");
                 }
                 String why = Virtual.checkVariant(game.location, game.variant);
                 if (why != null) throw new PackageException(PackageException.Kind.INVALID_ARGUMENT, a, why);
-                if (op == Action.UNINSTALL) gameUninstall[0] = true;
-                else requests.add(new Resolver.Request(game, null, true, false, true, null));
+                if (!targets.add(Resolver.key(Virtual.canonical(game.location)))) {
+                    throw new PackageException(PackageException.Kind.INVALID_ARGUMENT, a, "Two arguments request the game");
+                }
+                requests.add(new Resolver.Request(game, null, true, op == Action.UPDATE, true, null));
                 continue;
             }
             Source s = op == Action.UNINSTALL ? null : Source.parse(a);

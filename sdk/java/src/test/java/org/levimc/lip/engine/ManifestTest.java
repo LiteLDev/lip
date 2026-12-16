@@ -125,7 +125,13 @@ public class ManifestTest {
         assertTrue(e.modpack);
         assertEquals(java.util.Collections.singletonMap("github.com/x/y", "^1.0.0"), e.deps);
         assertFalse(parse(head + "deps = { \"github.com/x/y\" = \"*\" }").entry("", "client", "android-arm64").modpack);
-        for (String bad : new String[] {"\"@modpack\" = \"^1.0.0\"", "\"@Modpack\" = \"*\"", "\"@foo\" = \"*\""}) {
+        // @library is a marker; any other fake key is ignored, whatever its value (lip-package(7), "Dependency kinds").
+        Manifest.Entry lib = parse(head + "deps = { \"@library\" = \"*\", \"@Modpack\" = \"*\", \"@foo\" = \"1\" }")
+                .entry("", "client", "android-arm64");
+        assertTrue(lib.library);
+        assertFalse(lib.modpack);
+        assertTrue(lib.deps.isEmpty());
+        for (String bad : new String[] {"\"@modpack\" = \"^1.0.0\"", "\"@library\" = \"1\""}) {
             try {
                 parse(head + "deps = { " + bad + " }");
                 fail("accepted " + bad);

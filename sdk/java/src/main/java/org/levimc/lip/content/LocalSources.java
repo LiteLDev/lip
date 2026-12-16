@@ -164,8 +164,13 @@ public final class LocalSources {
         return dest;
     }
 
-    /** The time of every entry of a ZIP archive the store writes, so that the same files give the same archive. */
-    private static final long ENTRY_TIME = 315532800000L; // 1980-01-01T00:00:00Z
+    /**
+     * The time of every entry of a ZIP archive the store writes, so that the same files give the same archive:
+     * 1980-01-01 00:00 local time, which ZipEntry writes as that DOS time whatever the time zone.
+     */
+    static long entryTime() {
+        return new java.util.GregorianCalendar(1980, java.util.Calendar.JANUARY, 1).getTimeInMillis();
+    }
 
     private static void zipTree(Node node, ZipOutputStream zip, String rel, int depth) throws IOException {
         if (depth > MAX_DEPTH) {
@@ -184,7 +189,7 @@ public final class LocalSources {
                 continue;
             }
             ZipEntry e = new ZipEntry(childRel);
-            e.setTime(ENTRY_TIME);
+            e.setTime(entryTime());
             zip.putNextEntry(e);
             try (InputStream in = child.open()) {
                 if (in == null) {

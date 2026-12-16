@@ -9,8 +9,8 @@ import org.levimc.lip.engine.Cancel;
  * The game of a workspace (lip-sdk(3), "Host interfaces"; lip-package(7), "Dependency kinds"): what satisfies the
  * virtual dependency {@code github.com/LiteLDev/minecraft} (and its legacy alias {@code github.com/LiteLDev/bds}).
  * Installing the game depends on the platform, so the host does it: lip installs the server (BDS), a launcher the
- * client. The SDK calls it outside its transaction: before the transaction when it installs, after it when it
- * uninstalls.
+ * client. The SDK calls it outside its transaction, before it, once the user agreed
+ * ({@link Confirmer#confirmGame}). The SDK never removes the game: uninstalling packages leaves it as it is.
  */
 public interface GameProvider {
     /**
@@ -26,7 +26,4 @@ public interface GameProvider {
      * InterruptedIOException.
      */
     void install(File workspace, String version, String buildHint, Reporter progress, Cancel cancel) throws IOException;
-
-    /** Removes the game from {@code workspace}; nothing when it has none. */
-    void uninstall(File workspace, Reporter progress, Cancel cancel) throws IOException;
 }

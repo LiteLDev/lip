@@ -40,8 +40,7 @@ public final class PackageEngine {
 
         /**
          * A dry run (prot/lip.1.scd, "Dry run"): resolves and returns the plan, takes no lock, changes no file and asks
-         * the host to install no game. It reads no archive that resolution does not need: a LiteLDev package is planned
-         * from the catalogue.
+         * the host to install no game; it asks the confirmer nothing.
          */
         public Options dryRun(boolean on) { throw new UnsupportedOperationException(); }
 
@@ -117,18 +116,17 @@ public final class PackageEngine {
         public final List<String> unmarkExplicit;
 
         /**
-         * The version of the game that the host is asked to install before the transaction (the game of the workspace
-         * does not satisfy a virtual dependency of the solution, or an argument names the game): the newest release of
-         * the platform's list of client versions on levimc.org that satisfies every range, or the one version an exact
-         * range names; null when none. A failed transaction after it leaves the new game in place.
+         * The version of the game that the host is asked to install before the transaction, once the user agreed
+         * ({@link Confirmer#confirmGame}): the game of the workspace does not satisfy a virtual dependency of the
+         * solution, or an argument of install or update names the game. It is the most precise version (patch, else
+         * release) of the build chosen from the builds of the side that levimc.org lists (prot/lip-workspace.7.scd,
+         * "The game"); null when none. A failed transaction after it leaves the new game in place, and the state file
+         * records it ({@code game}).
          */
         public String game;
 
-        /** The build hint of that game (the variant of a {@code bds#<hint>} dependency), or "". */
+        /** The build hint of that game (the variant of a {@code minecraft#<hint>} dependency), or "". */
         public String gameBuildHint;
-
-        /** Whether the host is asked to uninstall the game after the transaction (an argument of uninstall names it). */
-        public boolean gameUninstall;
 
         public boolean isEmpty() { throw new UnsupportedOperationException(); }
     }
@@ -205,7 +203,7 @@ public final class PackageEngine {
     /** Sets what runs hook commands (null: none runs, and an operation that would run one fails); returns this. */
     public PackageEngine commandRunner(CommandRunner runner) { throw new UnsupportedOperationException(); }
 
-    /** Sets who confirms hook commands (null: yes to all, as lip without a terminal); returns this. */
+    /** Sets who confirms hook commands and a new game (null: yes to all, as lip without a terminal); returns this. */
     public PackageEngine confirmer(Confirmer confirmer) { throw new UnsupportedOperationException(); }
 
     /** {@code url} through the GitHub proxy {@code proxy} when it is a GitHub request; else null. */
@@ -217,9 +215,8 @@ public final class PackageEngine {
     public Plan plan(Action action, List<String> args, Options options, Cancel cancel, Reporter reporter) throws PackageException { throw new UnsupportedOperationException(); }
 
     /**
-     * Installs packages; each becomes explicitly installed (cli 5.1). The versions of an id below
-     * {@code github.com/LiteLDev/} come from {@code https://levimc.org/api/v5/mods/<id>/index.json} only; its archive is
-     * read from the commit of its version tag. An argument that names the game asks the host for it.
+     * Installs packages; each becomes explicitly installed (cli 5.1). Every package, LiteLDev ones included, takes its
+     * versions from the git version tags of its repository. An argument that names the game asks the host for it.
      */
     public Plan install(List<String> sources, Options options, Cancel cancel, Reporter reporter) throws PackageException { throw new UnsupportedOperationException(); }
 
@@ -227,8 +224,9 @@ public final class PackageEngine {
     public Plan update(List<String> sources, Options options, Cancel cancel, Reporter reporter) throws PackageException { throw new UnsupportedOperationException(); }
 
     /**
-     * Uninstalls explicitly installed packages by identity, with the dependencies nothing else needs (cli 5.2); an
-     * argument that names the game asks the host to uninstall it after the transaction.
+     * Uninstalls explicitly installed packages by identity, with the dependencies nothing else needs (cli 5.2). The
+     * game is never removed: an argument that names it is {@code INVALID_ARGUMENT}, and the game, its files and its
+     * record in the state file stay.
      */
     public Plan uninstall(List<String> identities, Options options, Cancel cancel, Reporter reporter) throws PackageException { throw new UnsupportedOperationException(); }
 

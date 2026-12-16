@@ -15,7 +15,7 @@ public final class TestGame implements GameProvider {
     public final boolean fixed;
     /** The build that {@link #install} installs (null: the version asked for). */
     public volatile String installs;
-    /** "installed", "install <version> <hint>" and "uninstall", in order. */
+    /** "installed" and "install <version> <hint>", in order. */
     public final List<String> calls = new CopyOnWriteArrayList<>();
 
     private TestGame(String game, boolean fixed) {
@@ -49,11 +49,5 @@ public final class TestGame implements GameProvider {
         calls.add("install " + version + " " + buildHint);
         if (fixed) throw new IOException("this test cannot install the game " + version);
         game = installs != null ? installs : version;
-    }
-
-    @Override
-    public void uninstall(File workspace, Reporter progress, Cancel cancel) {
-        calls.add("uninstall");
-        game = null;
     }
 }

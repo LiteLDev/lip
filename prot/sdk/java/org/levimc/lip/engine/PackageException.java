@@ -20,7 +20,7 @@ public final class PackageException extends LipException {
     public enum Kind {
         /** No archive of a source is a package (or none can be obtained). */
         NO_PACKAGE_FOUND,
-        /** A package has no such version, or no versions (a LiteLDev package that the catalogue has no file for). */
+        /** A package has no such version (ERR_PKG_VERSION_NOT_FOUND). */
         VERSION_NOT_FOUND,
         /** A source names packages, but none has an entry for the environment. */
         NO_ENTRY_FOR_ENVIRONMENT,

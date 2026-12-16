@@ -428,7 +428,7 @@ public final class ContentPackages {
     /** An entry of a ZIP archive written the same way for the same files (a fixed time). */
     private static ZipEntry entry(String name) {
         ZipEntry e = new ZipEntry(name);
-        e.setTime(315532800000L); // 1980-01-01T00:00:00Z
+        e.setTime(LocalSources.entryTime()); // the same in every time zone
         return e;
     }
 

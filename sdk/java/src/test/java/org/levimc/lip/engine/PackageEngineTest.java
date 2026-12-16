@@ -1,5 +1,6 @@
 package org.levimc.lip.engine;
 
+import org.levimc.lip.host.Confirmer;
 import org.levimc.lip.host.HookConfirmation;
 import org.levimc.lip.host.Reporter;
 
@@ -285,9 +286,17 @@ public class PackageEngineTest {
         List<List<HookConfirmation>> asked = new ArrayList<>();
         boolean[] answer = {true};
         Reporter asking = Reporter.NONE;
-        engine.confirmer(packages -> {
-            asked.add(packages);
-            return answer[0];
+        engine.confirmer(new Confirmer() {
+            @Override
+            public boolean confirmHooks(List<HookConfirmation> packages) {
+                asked.add(packages);
+                return answer[0];
+            }
+
+            @Override
+            public boolean confirmGame(String current, String wanted) {
+                return true;
+            }
         });
         String hooks = "hooks = { post_install = [\"echo i >> ran\"], pre_uninstall = [\"echo u >> ran\"] }\n";
         String p = local("k", "example.com/p/k", "1.0.0", hooks + self("k.txt", "k.txt"), "k.txt", "v1");

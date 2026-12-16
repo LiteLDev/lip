@@ -42,7 +42,8 @@ public class GameDependencyTest {
     /** An engine of an instance of gameVersion whose every network request fails (and is counted). */
     private PackageEngine engine(File ws, String gameVersion) throws IOException {
         OkHttpClient offline = new OkHttpClient.Builder().addInterceptor(chain -> {
-            requests.incrementAndGet();
+            // The lists of game builds (levimc.org/api/v5/mc/) may be read; nothing else may.
+            if (!chain.request().url().toString().contains("/api/v5/mc/")) requests.incrementAndGet();
             throw new IOException("no network in this test: " + chain.request().url());
         }).build();
         return TestGame.on(new PackageEngine(ws, new Config(tmp.newFolder(), new File(tmp.getRoot(), "cache")), offline, PLATFORM, null,
@@ -75,7 +76,8 @@ public class GameDependencyTest {
         assertFalse(ClientGame.satisfies("1.21.132.1", "not a range"));
         assertTrue(ClientGame.isDependency("GitHub.com/liteldev/MINECRAFT"));
         assertTrue(ClientGame.isDependency("github.com/LiteLDev/minecraft#x"));
-        assertFalse(ClientGame.isDependency("github.com/LiteLDev/bds"));
+        assertTrue(ClientGame.isDependency("github.com/LiteLDev/bds")); // its legacy alias
+        assertEquals("github.com/LiteLDev/minecraft#linux", ClientGame.canonicalDependency("github.com/LiteLDev/BDS#linux"));
         assertFalse(ClientGame.isDependency("github.com/LiteLDev/minecraft-x"));
     }
 
@@ -129,7 +131,7 @@ public class GameDependencyTest {
             fail("installed a variant of the game");
         } catch (PackageException e) {
             assertEquals(PackageException.Kind.NO_PACKAGE_FOUND, e.kind); // minecraft#<anything> is no valid key
-            assertTrue(e.getMessage(), e.getMessage().contains("has no variant"));
+            assertTrue(e.getMessage(), e.getMessage().contains("has the variants \"windows\" and \"linux\" only"));
         }
         assertEquals(0, requests.get());
     }

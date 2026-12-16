@@ -145,7 +145,7 @@ final class Http {
     }
 
     /**
-     * The body of {@code url} (a file of the catalogue, read whole); null when the server answers 404 (no such file).
+     * The body of {@code url} (a list of game builds, read whole); null when the server answers 404 (no such file).
      * Any other failure is {@code NETWORK}.
      */
     byte[] getOrNull(String url) throws PackageException {

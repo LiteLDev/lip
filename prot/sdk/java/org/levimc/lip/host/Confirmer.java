@@ -19,4 +19,12 @@ public interface Confirmer {
      * "Confirming hook commands"); called before the operation changes anything. True lets them run.
      */
     boolean confirmHooks(List<HookConfirmation> hooks);
+
+    /**
+     * Asks the user whether to install the game {@code wanted} (a version, as {@link GameProvider#install} takes it)
+     * in the workspace, which has the game {@code current} (null: none), so that the packages of the operation can be
+     * installed; called before the operation changes anything. False fails the operation with
+     * {@code ERR_PKG_GAME_VERSION_UNSUPPORTED}, and nothing changes.
+     */
+    boolean confirmGame(String current, String wanted);
 }

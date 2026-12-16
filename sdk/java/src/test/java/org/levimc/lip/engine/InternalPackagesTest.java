@@ -39,7 +39,8 @@ public class InternalPackagesTest {
     /** An engine of an instance whose every network request fails (and is counted). */
     private PackageEngine engine(File ws, BedrockLayout layout) throws IOException {
         OkHttpClient offline = new OkHttpClient.Builder().addInterceptor(chain -> {
-            requests.incrementAndGet();
+            // The lists of game builds (levimc.org/api/v5/mc/) may be read; nothing else may.
+            if (!chain.request().url().toString().contains("/api/v5/mc/")) requests.incrementAndGet();
             throw new IOException("no network in this test: " + chain.request().url());
         }).build();
         return TestGame.on(new PackageEngine(ws, new Config(tmp.newFolder(), new File(tmp.getRoot(), "cache")), offline, PLATFORM, null,
@@ -98,7 +99,7 @@ public class InternalPackagesTest {
         File ws = tmp.newFolder("ws");
         // bds is read as minecraft: the game of the workspace (1.21.132.01) satisfies 1.21.132, not 1.21.0.
         install(engine(ws, null), pkg("ok", "example.com/ok", "1.0.0", "deps = { bds = \"1.21.132\" }"));
-        String p = pkg("p", "example.com/p", "1.0.0", "deps = { \"bds#linux\" = \"1.21.0\" }");
+        String p = pkg("p", "example.com/p", "1.0.0", "deps = { \"bds\" = \"1.21.0\" }");
         try {
             install(engine(ws, null), p);
             fail("installed a package that needs another game");

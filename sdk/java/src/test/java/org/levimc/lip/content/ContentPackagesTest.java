@@ -204,7 +204,7 @@ public class ContentPackagesTest {
         CatalogModels.PackageFile f = CatalogModels.PackageFile.of("1.0.0", deps);
         assertTrue(f.modpack);
         assertEquals(Collections.singletonList("1.4.0"), f.llRanges);
-        assertEquals(Collections.singletonList("1.21.132"), f.gameRanges);
+        assertEquals(Arrays.asList("1.21.132", "1.21.130"), f.gameRanges); // bds is read as minecraft
         assertEquals(Collections.singletonMap("github.com/a/b", "1.0.0"), f.otherDependencies);
     }
 
