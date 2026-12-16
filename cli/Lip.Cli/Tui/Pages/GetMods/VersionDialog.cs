@@ -64,9 +64,8 @@ public sealed class VersionDialog : Dialog {
   /// Whether there is another variant to choose: the tabs take the focus only then.
   private bool Switchable => _variants.Count > 1;
 
-  /// Whether the versions are not those that fit the game: in a workspace without a game, which
-  /// the install of the mod sets up with the game that the version names, or that the loader it
-  /// names needs.
+  /// Whether the versions are not those that fit the game: in a workspace without a game, where
+  /// only a modpack is installed, which sets the workspace up with the game it names.
   private bool Unfiltered => _workspace.Game is null;
 
   /// The versions of a variant that fit the workspace; when Unfiltered, those that name a game
@@ -76,15 +75,25 @@ public sealed class VersionDialog : Dialog {
           : Unfiltered ? [.. _detail.Versions.Where(v => SetsUp(v, _variants[variant]))]
           : CatalogCompatibility.Versions(_detail, _variants[variant], _workspace);
 
-  /// Whether lip install of a variant of a version can set up a workspace without a game: the
-  /// version has an entry of the variant for a server of the platform of lip that depends on
-  /// the server source or the loader source (prot/lip-install.1.scd, "Setting up"). A version
-  /// whose variants the file does not list is offered.
+  /// Whether lip install of a variant of a version of a modpack can set up a workspace without a
+  /// game: the version has an entry of the variant for a server of the platform of lip with a
+  /// game dependency (prot/lip-install.1.scd, "Setting up"). A version whose variants the file
+  /// does not list is offered.
   private static bool SetsUp(CatalogVersion version, string variant) =>
       version.Variants.Contains(variant)
       && (!version.ListsVariants || version.ServerBuilds(variant).Any(
           build => (build.Platform is "" or CatalogCompatibility.Platform)
-              && build.Dependencies.Keys.Any(GameSetup.DeclaresGame)));
+              && build.Dependencies.Keys.Any(IsGameKey)));
+
+  /// Whether a key of "deps" is a game dependency: its location is github.com/LiteLDev/minecraft
+  /// or its legacy alias github.com/LiteLDev/bds, whatever its build hint
+  /// (prot/lip-package.7.scd, "Dependency kinds").
+  internal static bool IsGameKey(string key) {
+    int hash = key.IndexOf('#');
+    string location = hash < 0 ? key : key[..hash];
+    return PackageNames.AreEqual(location, "github.com/LiteLDev/minecraft")
+        || PackageNames.AreEqual(location, "github.com/LiteLDev/bds");
+  }
 
   /// The package argument of the mod in the chosen variant, at a version when given.
   private string Package(string? version) =>
