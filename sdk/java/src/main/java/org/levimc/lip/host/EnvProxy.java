@@ -29,7 +29,7 @@ import okhttp3.Route;
  * {@code no_proxy} names its host (lip(1), ENVIRONMENT). The user name and password of the URL of a proxy answer its
  * {@code 407} ({@link #authenticate}).
  * <p>
- * The variables are read through a function that the host gives, such as {@link Environment#getenv}; the SDK reads no
+ * The variables are read through a function that the host gives, such as {@link Environment#getEnv}; the SDK reads no
  * proxy of the system: a host that has one gives an {@link Environment#http} client with it.
  */
 public final class EnvProxy extends ProxySelector implements Authenticator {

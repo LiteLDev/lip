@@ -28,10 +28,10 @@ public final class Region {
 
     /**
      * The locales of the user on systems other than Windows: each value of {@code LC_ALL}, {@code LC_MESSAGES} and
-     * {@code LANG} that is not empty, in that order, read with {@code getenv} (such as {@link Environment#getenv});
-     * empty when {@code getenv} is null. A host that computes {@link Environment#locales} may use it.
+     * {@code LANG} that is not empty, in that order, read with {@code getEnv} (such as {@link Environment#getEnv});
+     * empty when {@code getEnv} is null. A host that computes {@link Environment#locales} may use it.
      */
-    public static List<String> localesFromEnv(Function<String, String> getenv) { throw new UnsupportedOperationException(); }
+    public static List<String> localesFromEnv(Function<String, String> getEnv) { throw new UnsupportedOperationException(); }
 
     /**
      * Whether the user of the host is in mainland China: {@link #isMainlandChina(String, List)} of the time zone and

@@ -92,14 +92,14 @@ public final class Region {
 
     /**
      * The locales of the user on systems other than Windows: each value of {@code LC_ALL}, {@code LC_MESSAGES} and
-     * {@code LANG} that is not empty, in that order, read with {@code getenv} (such as {@link Environment#getenv});
-     * empty when {@code getenv} is null. A host that computes {@link Environment#locales} may use it.
+     * {@code LANG} that is not empty, in that order, read with {@code getEnv} (such as {@link Environment#getEnv});
+     * empty when {@code getEnv} is null. A host that computes {@link Environment#locales} may use it.
      */
-    public static List<String> localesFromEnv(Function<String, String> getenv) {
+    public static List<String> localesFromEnv(Function<String, String> getEnv) {
         List<String> out = new ArrayList<>();
-        if (getenv == null) return out;
+        if (getEnv == null) return out;
         for (String key : LOCALE_VARIABLES) {
-            String v = getenv.apply(key);
+            String v = getEnv.apply(key);
             if (v != null && !v.isEmpty()) out.add(v);
         }
         return out;

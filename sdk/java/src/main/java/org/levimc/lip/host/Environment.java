@@ -44,12 +44,12 @@ public interface Environment {
 
     /**
      * The proxy that a request to {@code url} goes through, such as {@code http://127.0.0.1:7890}; null when it is
-     * sent directly. A host without a proxy of its own may answer with {@link EnvProxy} of {@link #getenv}.
+     * sent directly. A host without a proxy of its own may answer with {@link EnvProxy} of {@link #getEnv}.
      */
     URI proxyFor(URI url);
 
     /** The value of the environment variable {@code name} as the host lets the SDK see it; null when it is unset. */
-    String getenv(String name);
+    String getEnv(String name);
 
     /**
      * The HTTP client of the requests of the SDK: its transport, with the proxy of {@link #proxyFor} and the

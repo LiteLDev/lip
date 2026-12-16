@@ -69,7 +69,7 @@ final class TestEnvironment implements Environment {
     }
 
     @Override
-    public String getenv(String name) {
+    public String getEnv(String name) {
         return null;
     }
 
