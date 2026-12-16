@@ -16,16 +16,16 @@ import java.util.List;
 public final class ServerProperty {
     private ServerProperty() { throw new UnsupportedOperationException(); }
 
-    public final String key;
+    public String key() { throw new UnsupportedOperationException(); }
 
     /** The value read. */
-    public final String original;
+    public String original() { throw new UnsupportedOperationException(); }
 
     /** The lines of the comment that follows the property in the file, without their '#'. */
-    public final List<String> comment;
+    public List<String> comment() { throw new UnsupportedOperationException(); }
 
     /** The type that the "Allowed values:" line of the comment gives; {@link PropertyType#TEXT} without one. */
-    public final PropertyType type;
+    public PropertyType type() { throw new UnsupportedOperationException(); }
 
     /** The value, as the user changed it. */
     public String value() { throw new UnsupportedOperationException(); }

@@ -6,19 +6,34 @@ package org.levimc.lip.versions;
  * {@code a.b.c-patch.d}. Immutable.
  */
 public final class GameVersion {
+    final String build;
     /** The build as its list writes it, such as "1.21.50.07". */
-    public final String build;
+    public String build() {
+        return build;
+    }
+    final String release;
     /** The release a.b.c, the numbers without leading zeros. */
-    public final String release;
+    public String release() {
+        return release;
+    }
+    final String patch;
     /** The patch a.b.c-patch.d; null when the build has none. */
-    public final String patch;
+    public String patch() {
+        return patch;
+    }
+    final String buildHint;
     /**
      * Its build hint (lip-package(7), "The game"): "windows" or "linux" for a build of the server, "" for the client
      * and from {@link Versions#parseGame}.
      */
-    public final String buildHint;
+    public String buildHint() {
+        return buildHint;
+    }
+    final boolean preview;
     /** Whether its list names it a preview (a beta). */
-    public final boolean preview;
+    public boolean preview() {
+        return preview;
+    }
 
     GameVersion(String build, String release, String patch, String buildHint, boolean preview) {
         this.build = build;

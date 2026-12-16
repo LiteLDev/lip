@@ -29,22 +29,22 @@ public final class Progress {
     }
 
     /** The bar: the same id for every report of one piece of work. */
-    public final String id;
+    public String id() { throw new UnsupportedOperationException(); }
 
-    public final Stage stage;
+    public Stage stage() { throw new UnsupportedOperationException(); }
 
     /** The package or source the bar is about; "" for none. */
-    public final String pkg;
+    public String pkg() { throw new UnsupportedOperationException(); }
 
-    public final Unit unit;
+    public Unit unit() { throw new UnsupportedOperationException(); }
 
-    public final long current;
+    public long current() { throw new UnsupportedOperationException(); }
 
     /** 0 when unknown. */
-    public final long total;
+    public long total() { throw new UnsupportedOperationException(); }
 
     /** Whether the bar is finished. */
-    public final boolean done;
+    public boolean done() { throw new UnsupportedOperationException(); }
 
     public Progress(String id, Stage stage, String pkg, Unit unit, long current, long total, boolean done) { throw new UnsupportedOperationException(); }
 }

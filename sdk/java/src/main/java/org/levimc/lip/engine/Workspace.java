@@ -829,8 +829,8 @@ final class Workspace {
             }
             int exit;
             try {
-                exit = runner.run(root, command, Collections.<String, String>emptyMap(), listener::info, cancel);
-            } catch (IOException e) {
+                exit = runner.run(root, command, Collections.<String, String>emptyMap(), listener, cancel);
+            } catch (org.levimc.lip.LipException e) {
                 cancel.check();
                 throw new PackageException(PackageException.Kind.HOOK_FAILED, pkg, "A hook command of " + pkg + " failed: "
                         + e.getMessage(), e);

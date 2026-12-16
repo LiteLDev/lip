@@ -2,13 +2,14 @@ package org.levimc.lip.config;
 
 import static org.junit.Assert.assertEquals;
 
-import org.junit.Test;
-
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+
+import org.junit.Test;
+import org.levimc.lip.host.TestEnvironment;
 
 /** config.toml(5), "Region", with the cases of sdk/go/config and of LeviLauncher for Android. */
 public class RegionTest {

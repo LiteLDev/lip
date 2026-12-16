@@ -14,6 +14,7 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 import org.levimc.lip.Cancel;
 import org.levimc.lip.host.Confirmer;
+import org.levimc.lip.versions.GameVersion;
 import org.levimc.lip.host.HookConfirmation;
 import org.levimc.lip.host.Reporter;
 
@@ -57,12 +58,13 @@ public class GameAndDependencyKindsTest {
         engine = new Engine(ws, new Config(tmp.newFolder("config"), new File(tmp.getRoot(), "cache")), server.client,
                 "android-arm64", null).gameProvider(game).confirmer(new Confirmer() {
                     @Override
-                    public boolean confirmHooks(List<HookConfirmation> hooks) {
+                    public boolean confirmHooks(List<HookConfirmation> hooks, Cancel cancel) {
                         return true;
                     }
 
                     @Override
-                    public boolean confirmGame(String current, String wanted) {
+                    public boolean confirmGame(GameVersion currentGame, GameVersion wantedGame, Cancel cancel) {
+                        String current = Engine.gameVersionString(currentGame), wanted = Engine.gameVersionString(wantedGame);
                         asked.add(current + " -> " + wanted);
                         return agree;
                     }
@@ -120,10 +122,10 @@ public class GameAndDependencyKindsTest {
         assertEquals(Arrays.asList(LL + " 1.2.0", "example.com/p/mod 1.0.0"), installs);
         PlannedPackage g = plan.packages().get(0);
         assertEquals("install github.com/LiteLDev/minecraft 1.21.132-patch.1", g.toString());
-        assertEquals("1.21.132.1", g.game().build);
-        assertEquals("1.21.132", g.game().release);
-        assertEquals("1.21.132-patch.1", g.game().patch);
-        assertEquals("", g.game().buildHint);
+        assertEquals("1.21.132.1", g.game().build());
+        assertEquals("1.21.132", g.game().release());
+        assertEquals("1.21.132-patch.1", g.game().patch());
+        assertEquals("", g.game().buildHint());
         assertEquals("install " + LL + " 1.2.0", plan.packages().get(1).toString());
         assertNull(plan.packages().get(1).game());
         assertEquals(3, plan.packages().size());
@@ -222,7 +224,7 @@ public class GameAndDependencyKindsTest {
         Engine.Plan plan = engine.reporter(reporter).update(Collections.singletonList("minecraft"), new OperationOptions(),
                 new Cancel());
         assertEquals("1.21.132-patch.1", plan.game());
-        assertEquals(Collections.singletonList("1.21.120.4 -> 1.21.132-patch.1"), asked);
+        assertEquals(Collections.singletonList("1.21.120-patch.4 -> 1.21.132-patch.1"), asked);
         assertEquals("1.21.132-patch.1", game.game);
         // The newest already: nothing to do.
         assertTrue(engine.reporter(reporter).update(Collections.singletonList("minecraft"), new OperationOptions(), new Cancel()).isEmpty());

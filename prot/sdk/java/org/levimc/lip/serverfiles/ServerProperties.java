@@ -11,13 +11,21 @@ import java.util.List;
 
 /**
  * server.properties, the file of the properties of the server, edited by replacing the values of the properties that
- * the user changed and nothing else (prot/lip-tui.1.scd, "Configuration"). Pure text: reading and writing the file is
- * the caller's.
+ * the user changed and nothing else (prot/lip-tui.1.scd, "Configuration"). Pure text: reading and writing the file is the
+ * caller's.
  */
 public final class ServerProperties {
     private ServerProperties() { throw new UnsupportedOperationException(); }
 
     public static final String FILE_NAME = "server.properties";
+
+    // What is left of a list of quoted choices: "a", "b", or "c".
+    // "Integers in the range [1, 65535]", "0-65535".
+    // "Any positive integer", "Any non-negative integer.", "Positive integer equal to 5 or greater."; not "A positive
+    // integer ..., or "unlimited"", which has a quoted choice.
+    // "..., or 0 to disable limits", "If set to 0 or removed then ...".
+    // "at least 5", "equal to 5 or greater".
+    // "no greater than 2147483647", "at most 8".
 
     /** The properties, in the order of the file. */
     public List<ServerProperty> properties() { throw new UnsupportedOperationException(); }
@@ -27,6 +35,9 @@ public final class ServerProperties {
 
     /** Reads the text of server.properties. */
     public static ServerProperties parse(String text) { throw new UnsupportedOperationException(); }
+
+    /** The value of the first property of {@code key}; null when there is none. */
+    public String get(String key) { throw new UnsupportedOperationException(); }
 
     /** The first property of {@code key}; null when there is none. */
     public ServerProperty find(String key) { throw new UnsupportedOperationException(); }

@@ -2,6 +2,7 @@ package org.levimc.lip.engine;
 
 import org.levimc.lip.Cancel;
 import org.levimc.lip.host.Confirmer;
+import org.levimc.lip.versions.GameVersion;
 import org.levimc.lip.host.HookConfirmation;
 import org.levimc.lip.host.Reporter;
 
@@ -289,13 +290,14 @@ public class EngineTest {
         Reporter asking = Reporter.NONE;
         engine.confirmer(new Confirmer() {
             @Override
-            public boolean confirmHooks(List<HookConfirmation> packages) {
+            public boolean confirmHooks(List<HookConfirmation> packages, Cancel cancel) {
                 asked.add(packages);
                 return answer[0];
             }
 
             @Override
-            public boolean confirmGame(String current, String wanted) {
+            public boolean confirmGame(GameVersion currentGame, GameVersion wantedGame, Cancel cancel) {
+                String current = Engine.gameVersionString(currentGame), wanted = Engine.gameVersionString(wantedGame);
                 return true;
             }
         });
@@ -303,8 +305,8 @@ public class EngineTest {
         String p = local("k", "example.com/p/k", "1.0.0", hooks + self("k.txt", "k.txt"), "k.txt", "v1");
         engine.reporter(asking).install(Collections.singletonList(p), new OperationOptions(), new Cancel());
         assertEquals(1, asked.size());
-        assertEquals("example.com/p/k", asked.get(0).get(0).identity);
-        assertEquals(Collections.singletonList("post_install: echo i >> ran"), asked.get(0).get(0).commands);
+        assertEquals("example.com/p/k", asked.get(0).get(0).identity());
+        assertEquals(Collections.singletonList("post_install: echo i >> ran"), asked.get(0).get(0).commands());
         assertEquals("i\n", read("ran"));
         String hash = Hooks.hash(Collections.<String>emptyList(), Collections.singletonList("echo i >> ran"),
                 Collections.singletonList("echo u >> ran"), Collections.<String>emptyList());
@@ -323,7 +325,7 @@ public class EngineTest {
         engine.reporter(asking).update(Collections.<String>emptyList(), new OperationOptions(), new Cancel());
         assertEquals(2, asked.size());
         assertEquals(1, asked.get(1).size());
-        assertFalse(asked.get(1).get(0).uninstall);
+        assertFalse(asked.get(1).get(0).uninstall());
         assertEquals("v3", read("k.txt"));
         assertEquals("i\nu\ni\nu\n", read("ran")); // the old version's confirmed uninstall hook ran
         assertTrue(read(StateFile.PATH).contains("\"hooks_confirmed\": \"" + hash + "\""));
@@ -331,8 +333,8 @@ public class EngineTest {
         // Uninstalling it would run a command of an unconfirmed hash: asked; declined, nothing runs.
         engine.reporter(asking).uninstall(Collections.singletonList("example.com/p/k"), new OperationOptions(), new Cancel());
         assertEquals(3, asked.size());
-        assertTrue(asked.get(2).get(0).uninstall);
-        assertEquals(Collections.singletonList("pre_uninstall: echo u >> ran"), asked.get(2).get(0).commands);
+        assertTrue(asked.get(2).get(0).uninstall());
+        assertEquals(Collections.singletonList("pre_uninstall: echo u >> ran"), asked.get(2).get(0).commands());
         assertEquals("i\nu\ni\nu\n", read("ran"));
         assertFalse(exists("k.txt"));
 

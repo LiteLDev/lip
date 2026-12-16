@@ -1,6 +1,7 @@
 package org.levimc.lip.engine;
 
 import org.levimc.lip.Cancel;
+import org.levimc.lip.LipException;
 
 import org.levimc.lip.host.Reporter;
 
@@ -588,18 +589,32 @@ public final class Engine {
      */
     public GameVersion game(Cancel cancel) throws PackageException {
         cancel.check();
-        String g = installedGame();
+        GameVersion v = installedGameVersion(cancel);
+        String g = gameVersionString(v);
         StateFile s = load(null);
         StateFile.Game recorded = s == null ? null : s.game;
-        String build = g == null ? null : Virtual.build(g.trim());
-        if (build == null && g != null) build = g.trim();
         // The build that the state file records, when it is the game that the provider reports.
-        if (recorded != null && (g == null || Versions.gamesEqual(recorded.build, build)
-                || Virtual.versionsOf(recorded.build).contains(g.trim()))) {
+        if (recorded != null && (v == null || Versions.gamesEqual(recorded.build, v.build())
+                || Virtual.versionsOf(recorded.build).contains(g))) {
             return gameVersion(recorded.build, recorded.buildHint);
         }
-        if (g == null) return null;
-        return gameVersion(build, recordedHint(side, devicePlatform, ""));
+        if (v == null) return null;
+        return v.buildHint().isEmpty() ? v.withBuildHint(recordedHint(side, devicePlatform, "")) : v;
+    }
+
+    /** The most precise version of {@code v} (its patch, else its release); null for null. */
+    static String gameVersionString(GameVersion v) {
+        return v == null ? null : v.patch() != null ? v.patch() : v.release();
+    }
+
+    /**
+     * The {@link GameVersion} of a game version ({@code a.b.c} or {@code a.b.c-patch.d}, lip-sdk(3), "Game versions"),
+     * as the build {@code a.b.c} or {@code a.b.c.d}; null when it is neither.
+     */
+    static GameVersion gameOfVersion(String version) {
+        if (version == null) return null;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("([0-9]+\\.[0-9]+\\.[0-9]+)-patch\\.([0-9]+)").matcher(version);
+        return Versions.parseGame(m.matches() ? m.group(1) + "." + m.group(2) : version);
     }
 
     /** The {@link GameVersion} of a build with a build hint; null when {@code build} is not a build. */
@@ -858,7 +873,8 @@ public final class Engine {
                 StateFile.Pkg p = find(old, mod.id());
                 op = p != null && p.explicit ? Action.UPDATE : Action.INSTALL;
             }
-            String game = installedGame();
+            GameVersion current = installedGameVersion(cancel);
+            String game = gameVersionString(current);
             try (Resolver r = new Resolver(side, old.platform, http, game)) {
                 r.curseForge = curseForge;
                 r.gameInstallable = gameProvider != null;
@@ -903,7 +919,7 @@ public final class Engine {
                         plannedPackages(plan, old, added, game, r);
                         return plan;
                     }
-                    if (plan.game != null && !confirmer.confirmGame(game, plan.game)) {
+                    if (plan.game != null && !confirmer.confirmGame(current, wantedGame(plan), cancel)) {
                         throw new PackageException(PackageException.Kind.GAME_VERSION_UNSUPPORTED, null, "The game "
                                 + plan.game + " that the packages need was not installed: the user declined"
                                 + (game == null ? "" : " to replace the game " + game));
@@ -915,7 +931,7 @@ public final class Engine {
                     Map<String, List<String>> files = steps(planned, r, removed, added, restoring);
                     cancel.check();
                     HookAnswer hooks = confirmHooks(options.ignoreScripts(), r, removed, added, byKey, confirmer,
-                            commandRunner != null, listener);
+                            commandRunner != null, listener, cancel);
                     cancel.check();
                     if (plan.game != null) {
                         // Before the transaction (lip-workspace(7), "The game"): the new game stays if it fails.
@@ -1015,20 +1031,28 @@ public final class Engine {
     }
 
     /** The game that the host reports for the workspace, or null (none, or no host game). */
-    private String installedGame() throws PackageException {
+    private GameVersion installedGameVersion(Cancel cancel) throws PackageException {
         if (gameProvider == null) return null;
         try {
-            return gameProvider.installed(root);
-        } catch (IOException e) {
+            return gameProvider.installed(root, cancel);
+        } catch (LipException e) {
+            cancel.check();
             throw hostFailure("Cannot read the game of the workspace", e);
         }
+    }
+
+    /** The game that {@code plan} installs: its build from the list, else its version, with its build hint. */
+    private static GameVersion wantedGame(Plan plan) {
+        GameVersion v = plan.gameBuild != null ? Versions.parseGame(plan.gameBuild) : null;
+        if (v == null) v = gameOfVersion(plan.game);
+        return v == null ? null : v.withBuildHint(plan.gameBuildHint);
     }
 
     private void installGame(Plan plan, Cancel cancel, Reporter listener) throws PackageException {
         listener.info("Installing the game " + plan.game + (plan.gameBuildHint.isEmpty() ? "" : " (" + plan.gameBuildHint + ")"));
         try {
-            gameProvider.install(root, plan.game, plan.gameBuildHint, listener, cancel);
-        } catch (IOException e) {
+            gameProvider.install(root, wantedGame(plan), plan.gameBuildHint, listener, cancel);
+        } catch (LipException e) {
             cancel.check();
             throw hostFailure("Cannot install the game " + plan.game, e);
         }
@@ -1041,8 +1065,9 @@ public final class Engine {
                 + Host.appName() + " runs no commands (no command runner); skip them with the option ignoreScripts");
     }
 
-    /** A failure of the host: cancelled ({@code InterruptedIOException}) as the token says, else IO. */
-    private static PackageException hostFailure(String what, IOException e) {
+    /** A failure of the host: a {@link PackageException} as it is, else IO. */
+    private static PackageException hostFailure(String what, LipException e) {
+        if (e instanceof PackageException) return (PackageException) e;
         if (e.getCause() instanceof PackageException) return (PackageException) e.getCause();
         return new PackageException(PackageException.Kind.IO, null, what + ": " + e.getMessage(), e);
     }
@@ -1300,7 +1325,7 @@ public final class Engine {
      */
     private static HookAnswer confirmHooks(boolean ignoreScripts, Resolver r, List<StateFile.Pkg> removed,
                                            List<Resolver.Member> added, Map<String, StateFile.Pkg> byKey,
-                                           Confirmer confirmer, boolean hasRunner, Reporter listener)
+                                           Confirmer confirmer, boolean hasRunner, Reporter listener, Cancel cancel)
             throws PackageException {
         HookAnswer a = new HookAnswer(!ignoreScripts);
         if (ignoreScripts) return a;
@@ -1331,11 +1356,11 @@ public final class Engine {
         if (asks.isEmpty()) return a;
         StringBuilder text = new StringBuilder("These packages have hook commands that need your confirmation:");
         for (HookConfirmation q : asks) {
-            text.append("\n  ").append(q.identity).append(q.uninstall ? " (uninstalling)" : "");
-            for (String c : q.commands) text.append("\n    ").append(c);
+            text.append("\n  ").append(q.identity()).append(q.uninstall() ? " (uninstalling)" : "");
+            for (String c : q.commands()) text.append("\n    ").append(c);
         }
         listener.info(text.toString());
-        if (confirmer.confirmHooks(Collections.unmodifiableList(asks))) {
+        if (confirmer.confirmHooks(Collections.unmodifiableList(asks), cancel)) {
             listener.info("Running the hook commands");
         } else {
             listener.warning("Skipping the hook commands that were not confirmed");

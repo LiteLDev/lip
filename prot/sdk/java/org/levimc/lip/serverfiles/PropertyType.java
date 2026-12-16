@@ -7,41 +7,50 @@
 // and a final field is declared without its initialisation unless its value is part of the API.
 package org.levimc.lip.serverfiles;
 
+import java.util.Collections;
 import java.util.List;
 
 /** The type of a property of server.properties: its kind, its choices and its bounds, as its comment says. */
 public final class PropertyType {
-    static {
-        if (true) throw new UnsupportedOperationException();
-    }
-
     /** What a value may be. */
     public enum Kind {
         /** "true" or "false". */
         BOOLEAN,
         /** One of the choices. */
         CHOICE,
-        /** An integer, between {@link #min} and {@link #max} when they are given. */
+        /** An integer, between {@link #min()} and {@link #max()} when they are given. */
         INTEGER,
         /** Any text of one line. */
-        TEXT;
+        TEXT,
     }
 
     /** Any text. */
-    public static final PropertyType TEXT;
+    public static final PropertyType TEXT = new PropertyType(Kind.TEXT, Collections.<String>emptyList(), null, null);
 
-    public final Kind kind;
+    /** The key of the property that has this type ({@link ServerFiles#PROPERTIES}); "" for a type of no key. */
+    public String key() { throw new UnsupportedOperationException(); }
+
+    /** The type as prot/lip-sdk.3.scd names it: "bool", "enum", "int" or "string". */
+    public String type() { throw new UnsupportedOperationException(); }
+
+    /** The values of an "enum" and of a "bool" ({@link #choices()}). */
+    public List<String> values() { throw new UnsupportedOperationException(); }
+
+    public Kind kind() { throw new UnsupportedOperationException(); }
 
     /** The values of a {@link Kind#CHOICE}, and "true" and "false" for a {@link Kind#BOOLEAN}; else empty. */
-    public final List<String> choices;
+    public List<String> choices() { throw new UnsupportedOperationException(); }
 
     /** The least value of an {@link Kind#INTEGER}; null for none. */
-    public final Long min;
+    public Long min() { throw new UnsupportedOperationException(); }
 
     /** The greatest value of an {@link Kind#INTEGER}; null for none. */
-    public final Long max;
+    public Long max() { throw new UnsupportedOperationException(); }
 
     public PropertyType(Kind kind, List<String> choices, Long min, Long max) { throw new UnsupportedOperationException(); }
+
+    /** The type of the property {@code key}. */
+    public PropertyType(String key, Kind kind, List<String> choices, Long min, Long max) { throw new UnsupportedOperationException(); }
 
     /** Why {@code value} is not a value of this type, in English; null when it is one. */
     public String check(String value) { throw new UnsupportedOperationException(); }

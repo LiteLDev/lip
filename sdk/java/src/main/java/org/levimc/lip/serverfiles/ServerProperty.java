@@ -7,13 +7,33 @@ import java.util.List;
  */
 public final class ServerProperty {
     final int line;
-    public final String key;
+    private final String key;
+
+    public String key() {
+        return key;
+    }
+
+    private final String original;
+
     /** The value read. */
-    public final String original;
+    public String original() {
+        return original;
+    }
+
+    private final List<String> comment;
+
     /** The lines of the comment that follows the property in the file, without their '#'. */
-    public final List<String> comment;
+    public List<String> comment() {
+        return comment;
+    }
+
+    private final PropertyType type;
+
     /** The type that the "Allowed values:" line of the comment gives; {@link PropertyType#TEXT} without one. */
-    public final PropertyType type;
+    public PropertyType type() {
+        return type;
+    }
+
     String value;
 
     ServerProperty(int line, String key, String value, List<String> comment, PropertyType type) {

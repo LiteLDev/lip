@@ -10,7 +10,9 @@ import java.util.Map;
 import java.util.function.Consumer;
 
 import org.levimc.lip.Cancel;
+import org.levimc.lip.LipException;
 import org.levimc.lip.host.CommandRunner;
+import org.levimc.lip.host.Reporter;
 
 /** A CommandRunner of tests, as lip runs hook commands on Linux and macOS: {@code sh -c <command>}, both streams to the output. */
 public final class TestCommands implements CommandRunner {
@@ -20,7 +22,16 @@ public final class TestCommands implements CommandRunner {
     }
 
     @Override
-    public int run(File dir, String command, Map<String, String> env, Consumer<String> output, Cancel cancel) throws IOException {
+    public int run(File dir, String command, Map<String, String> env, Reporter output, Cancel cancel) throws LipException {
+        try {
+            return runSh(dir, command, env, output == null ? l -> { } : output::info, cancel);
+        } catch (IOException e) {
+            throw new LipException("ERR_IO", e.getMessage(), e);
+        }
+    }
+
+    private static int runSh(File dir, String command, Map<String, String> env, Consumer<String> output, Cancel cancel)
+            throws IOException {
         ProcessBuilder b = new ProcessBuilder("sh", "-c", command).directory(dir);
         b.environment().putAll(env);
         Process p;

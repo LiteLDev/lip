@@ -11,21 +11,23 @@ import java.util.Map;
  * the title and the description that the schema gives to the location, and the errors there.
  */
 public final class Report {
-    /** One error of the validation of a value. */
-    public static final class Issue {
-        /** The keyword and the place in the schema that gave the error. */
-        public final String key;
-        public final String message;
+    private final Map<String, String> titles = new HashMap<>();
 
-        public Issue(String key, String message) {
-            this.key = key;
-            this.message = message;
-        }
+    public Map<String, String> titles() {
+        return titles;
     }
 
-    public final Map<String, String> titles = new HashMap<>();
-    public final Map<String, String> descriptions = new HashMap<>();
-    public final Map<String, List<Issue>> errors = new LinkedHashMap<>();
+    private final Map<String, String> descriptions = new HashMap<>();
+
+    public Map<String, String> descriptions() {
+        return descriptions;
+    }
+
+    private final Map<String, List<Issue>> errors = new LinkedHashMap<>();
+
+    public Map<String, List<Issue>> errors() {
+        return errors;
+    }
 
     /** The report of a value that has no schema. */
     public static Report empty() {
@@ -74,12 +76,12 @@ public final class Report {
             for (Issue issue : e.getValue()) {
                 boolean found = false;
                 for (Issue old : before.at(e.getKey())) {
-                    if (old.key.equals(issue.key)) {
+                    if (old.key().equals(issue.key())) {
                         found = true;
                         break;
                     }
                 }
-                if (!found) return issue.message;
+                if (!found) return issue.message();
             }
         }
         return null;

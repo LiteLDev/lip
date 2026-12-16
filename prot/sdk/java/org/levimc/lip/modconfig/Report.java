@@ -17,21 +17,11 @@ import java.util.Map;
 public final class Report {
     public Report() { throw new UnsupportedOperationException(); }
 
-    /** One error of the validation of a value. */
-    public static final class Issue {
-        private Issue() { throw new UnsupportedOperationException(); }
+    public Map<String, String> titles() { throw new UnsupportedOperationException(); }
 
-        /** The keyword and the place in the schema that gave the error. */
-        public final String key;
+    public Map<String, String> descriptions() { throw new UnsupportedOperationException(); }
 
-        public final String message;
-    }
-
-    public final Map<String, String> titles;
-
-    public final Map<String, String> descriptions;
-
-    public final Map<String, List<Issue>> errors;
+    public Map<String, List<Issue>> errors() { throw new UnsupportedOperationException(); }
 
     /** The report of a value that has no schema. */
     public static Report empty() { throw new UnsupportedOperationException(); }

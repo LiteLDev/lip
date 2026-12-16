@@ -16,22 +16,22 @@ public final class GameVersion {
     private GameVersion() { throw new UnsupportedOperationException(); }
 
     /** The build as its list writes it, such as "1.21.50.07". */
-    public final String build;
+    public String build() { throw new UnsupportedOperationException(); }
 
     /** The release a.b.c, the numbers without leading zeros. */
-    public final String release;
+    public String release() { throw new UnsupportedOperationException(); }
 
     /** The patch a.b.c-patch.d; null when the build has none. */
-    public final String patch;
+    public String patch() { throw new UnsupportedOperationException(); }
 
     /**
      * Its build hint (prot/lip-package.7.scd, "The game"): "windows" or "linux" for a build of the server, "" for the
      * client and from {@link Versions#parseGame}.
      */
-    public final String buildHint;
+    public String buildHint() { throw new UnsupportedOperationException(); }
 
     /** Whether its list names it a preview (a beta). */
-    public final boolean preview;
+    public boolean preview() { throw new UnsupportedOperationException(); }
 
     /** This build, named a preview or not. */
     public GameVersion withPreview(boolean preview) { throw new UnsupportedOperationException(); }

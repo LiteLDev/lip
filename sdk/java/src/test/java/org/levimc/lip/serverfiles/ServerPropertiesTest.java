@@ -43,9 +43,9 @@ public class ServerPropertiesTest {
         // Commented out, so not a property.
         assertNull(properties.find("server-ip"));
         assertNull(properties.find("# server-ip"));
-        for (ServerProperty p : properties.properties()) assertFalse(p.key, p.key.contains("#"));
+        for (ServerProperty p : properties.properties()) assertFalse(p.key(), p.key().contains("#"));
         assertEquals(Arrays.asList("Sets the game mode for new players.",
-                "Allowed values: \"survival\", \"creative\", or \"adventure\""), properties.find("gamemode").comment);
+                "Allowed values: \"survival\", \"creative\", or \"adventure\""), properties.find("gamemode").comment());
     }
 
     @Test
@@ -65,21 +65,21 @@ public class ServerPropertiesTest {
             {"server-build-radius-ratio", PropertyType.Kind.TEXT},
             {"player-movement-action-direction-threshold", PropertyType.Kind.TEXT},
         };
-        for (Object[] c : cases) assertEquals((String) c[0], c[1], properties.find((String) c[0]).type.kind);
+        for (Object[] c : cases) assertEquals((String) c[0], c[1], properties.find((String) c[0]).type().kind());
     }
 
     @Test
     public void typeOfAChoiceAndARangeHoldsThem() {
         ServerProperties properties = ServerProperties.parse(LF);
-        assertEquals(Arrays.asList("survival", "creative", "adventure"), properties.find("gamemode").type.choices);
-        PropertyType port = properties.find("server-port").type;
-        assertEquals(Long.valueOf(1), port.min);
-        assertEquals(Long.valueOf(65535), port.max);
+        assertEquals(Arrays.asList("survival", "creative", "adventure"), properties.find("gamemode").type().choices());
+        PropertyType port = properties.find("server-port").type();
+        assertEquals(Long.valueOf(1), port.min());
+        assertEquals(Long.valueOf(65535), port.max());
         assertNotNull(port.check("0"));
         assertNotNull(port.check("x"));
         assertNull(port.check("19132"));
-        assertNotNull(properties.find("gamemode").type.check("hardcore"));
-        assertEquals(Long.valueOf(0), properties.find("player-idle-timeout").type.min);
+        assertNotNull(properties.find("gamemode").type().check("hardcore"));
+        assertEquals(Long.valueOf(0), properties.find("player-idle-timeout").type().min());
     }
 
     /**
@@ -105,8 +105,8 @@ public class ServerPropertiesTest {
             String key = (String) c[0], value = (String) c[1], name = key + "=" + value;
             boolean allowed = (Boolean) c[2];
             ServerProperties properties = ServerProperties.parse(LF);
-            PropertyType type = properties.find(key).type;
-            assertEquals(name, PropertyType.Kind.INTEGER, type.kind);
+            PropertyType type = properties.find(key).type();
+            assertEquals(name, PropertyType.Kind.INTEGER, type.kind());
             assertEquals(name, allowed, type.check(value) == null);
             if (allowed) {
                 properties.set(key, value);
@@ -139,10 +139,10 @@ public class ServerPropertiesTest {
             {"0-65535", 0L, 65535L},
         };
         for (Object[] c : cases) {
-            PropertyType type = ServerProperties.parse("x=1\n# Allowed values: " + c[0] + "\n").find("x").type;
-            assertEquals((String) c[0], PropertyType.Kind.INTEGER, type.kind);
-            assertEquals((String) c[0], c[1], type.min);
-            assertEquals((String) c[0], c[2], type.max);
+            PropertyType type = ServerProperties.parse("x=1\n# Allowed values: " + c[0] + "\n").find("x").type();
+            assertEquals((String) c[0], PropertyType.Kind.INTEGER, type.kind());
+            assertEquals((String) c[0], c[1], type.min());
+            assertEquals((String) c[0], c[2], type.max());
         }
     }
 
@@ -153,8 +153,8 @@ public class ServerPropertiesTest {
                 "threads=8\n# If set to 0 or removed then it will use as many as possible.\n"
                         + "# Allowed values: Any positive integer.\n"
                         + "players=10\n# The maximum number of players.\n# Allowed values: Any positive integer\n");
-        assertEquals(Long.valueOf(0), properties.find("threads").type.min);
-        assertEquals(Long.valueOf(1), properties.find("players").type.min);
+        assertEquals(Long.valueOf(0), properties.find("threads").type().min());
+        assertEquals(Long.valueOf(1), properties.find("players").type().min());
     }
 
     @Test
@@ -182,11 +182,11 @@ public class ServerPropertiesTest {
         ServerProperties properties = ServerProperties.parse(text);
         assertEquals(text, properties.serialize());
         assertEquals("x=y", properties.find("b").value());
-        assertEquals("a", properties.find("a").key);
+        assertEquals("a", properties.find("a").key());
 
         properties.set("a", "2");
         properties.set("b", "z");
-        assertNotEquals(properties.find("b").value(), properties.find("b").original);
+        assertNotEquals(properties.find("b").value(), properties.find("b").original());
         assertTrue(properties.changed());
         assertEquals("﻿a =2\r\n# about a\n\nb=z", properties.serialize());
         ServerProperties.reset(properties.find("b"));

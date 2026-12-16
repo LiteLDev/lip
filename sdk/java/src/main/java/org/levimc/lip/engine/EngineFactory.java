@@ -21,9 +21,10 @@ public final class EngineFactory {
      * An engine for the workspace {@code workspace} in the environment of {@code options}, with the interfaces of
      * {@code host} (lip-sdk(3), {@code engine.open}). Its configuration and cache directories are those of
      * {@code Environment.configDir()} and {@code Environment.cacheDir()} of {@code host}. It sends every HTTP request
-     * through {@code Environment.http()}, with the User-Agent {@code Environment.userAgent()}, or
+     * through {@code Environment.transport()}, with the User-Agent {@code Environment.userAgent()}, or
      * {@code git/2.0 (<appName>)} for git (lip-sdk(3), "Host interfaces"). A non-empty
-     * {@code Environment.appName()} becomes the name of the messages ({@code Host.setAppName}).
+     * {@code Environment.appName()} sets the app name of the whole process ({@code Host.setAppName}): the messages of
+     * every engine and module of the SDK use it from then on, not only those of this engine.
      * {@link IllegalArgumentException} when {@code options} sets no platform or an unknown side.
      */
     public static Engine open(File workspace, EngineOptions options, Host host) {
@@ -34,7 +35,7 @@ public final class EngineFactory {
         String appName = env.appName();
         if (appName != null && !appName.trim().isEmpty()) Host.setAppName(appName);
         String userAgent = env.userAgent();
-        OkHttpClient http = env.http().newBuilder().addInterceptor(chain -> {
+        OkHttpClient http = env.transport().newBuilder().addInterceptor(chain -> {
             Request r = chain.request();
             if (r.header("User-Agent") != null) return chain.proceed(r);
             // The git requests of the engine carry Git-Protocol (engine.Git).

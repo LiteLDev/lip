@@ -71,12 +71,12 @@ final class TestHostEnvironment implements Environment {
     }
 
     @Override
-    public String getenv(String name) {
+    public String getEnv(String name) {
         return null;
     }
 
     @Override
-    public OkHttpClient http() {
+    public OkHttpClient transport() {
         return http;
     }
 }

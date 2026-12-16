@@ -15,16 +15,16 @@ import java.util.List;
  */
 public final class HookConfirmation {
     /** The package identity: its id, then '#' and the variant when that is not "". */
-    public final String identity;
+    public String identity() { throw new UnsupportedOperationException(); }
 
     /** The version that the operation installs or uninstalls. */
-    public final String version;
+    public String version() { throw new UnsupportedOperationException(); }
 
     /** Whether the operation uninstalls the package (only its uninstall hooks run), else installs it. */
-    public final boolean uninstall;
+    public boolean uninstall() { throw new UnsupportedOperationException(); }
 
     /** The commands that would run, each prefixed with its hook name, such as {@code pre_install: ./setup.sh}. */
-    public final List<String> commands;
+    public List<String> commands() { throw new UnsupportedOperationException(); }
 
     public HookConfirmation(String identity, String version, boolean uninstall, List<String> commands) { throw new UnsupportedOperationException(); }
 }

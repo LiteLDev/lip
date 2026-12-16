@@ -4,6 +4,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 import org.levimc.lip.engine.TextFormats;
+import org.levimc.lip.host.Host;
 
 import java.io.File;
 import java.io.IOException;
@@ -31,9 +32,18 @@ public final class SchemaSource {
 
     /** The reference a file writes: its schema member or key, or a Taplo-style directive of a TOML file. */
     public static final class Reference {
-        public final String value;
+        private final String value;
+
+        public String value() {
+            return value;
+        }
+
+        private final boolean member;
+
         /** Whether it is the member or the key {@code $schema}, as opposed to a directive. */
-        public final boolean member;
+        public boolean member() {
+            return member;
+        }
 
         Reference(String value, boolean member) {
             this.value = value;
@@ -44,9 +54,13 @@ public final class SchemaSource {
     /** Bounds the body of a schema got from a URL. */
     public static final int MAX_SCHEMA_SIZE = 8 << 20;
 
+    /** The directory of the cache of the host where the schemas that are https URLs are kept. */
+    public static final String CACHE_DIR_NAME = "schemas";
+
     private final File modDir;
     private final Fetch fetch;
     private final File cacheDir;
+    private final Host host;
 
     /**
      * @param modDir   the mod directory; the schemas that are files are inside it
@@ -58,10 +72,30 @@ public final class SchemaSource {
         this.modDir = modDir;
         this.fetch = fetch;
         this.cacheDir = cacheDir;
+        this.host = null;
     }
 
-    public File modDir() {
+    /**
+     * The schemas of the mod directory {@code modDirectory} (lip-sdk(3), "modconfig": {@code SchemaSource
+     * { modDirectory, host }}): those that are https URLs are fetched with the transport of {@code host} and kept in
+     * {@link #CACHE_DIR_NAME} of its cache directory.
+     */
+    public SchemaSource(File modDirectory, Host host) {
+        this.modDir = modDirectory;
+        this.host = host;
+        this.fetch = SchemaFetch.https(host.environment().transport());
+        File cache = host.environment().cacheDir();
+        this.cacheDir = cache == null ? null : new File(cache, CACHE_DIR_NAME);
+    }
+
+    /** The mod directory. */
+    public File modDirectory() {
         return modDir;
+    }
+
+    /** The host whose transport and cache serve the https schemas; null for a source made of a {@link Fetch}. */
+    public Host host() {
+        return host;
     }
 
     /**

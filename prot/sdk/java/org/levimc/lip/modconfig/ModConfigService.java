@@ -16,46 +16,6 @@ import com.google.gson.JsonElement;
 public final class ModConfigService {
     private ModConfigService() { throw new UnsupportedOperationException(); }
 
-    /** A configuration file as the editor shows it. */
-    public static final class ReadResult {
-        public ReadResult() { throw new UnsupportedOperationException(); }
-
-        public String format;
-
-        /** The value; null when the file cannot be parsed, which is then only shown (see {@link #text}). */
-        public JsonElement value;
-
-        /** Why the file cannot be parsed. */
-        public String parseError;
-
-        /** The text of a file that cannot be parsed. */
-        public String text;
-
-        /** The schema reference of the file, null without a schema. */
-        public String schemaRef;
-
-        /** Whether {@link #schemaRef} is the member or the key {@code $schema}, which is not to be edited. */
-        public boolean schemaMember;
-
-        /** Why the schema is not used. */
-        public String schemaError;
-
-        public Report report;
-    }
-
-    /** The result of a change. */
-    public static final class CheckResult {
-        public CheckResult() { throw new UnsupportedOperationException(); }
-
-        /** Why the change is not taken, in English; null when it is. */
-        public String reason;
-
-        /** Whether it is not taken because TOML holds no null. */
-        public boolean nullRejected;
-
-        public Report report;
-    }
-
     /** Bounds the files that are read. */
     public static final int MAX_FILE_SIZE = 8388608;
 

@@ -71,13 +71,16 @@ not declare is not part of the API and may change in any release. By capability:
 | The loader list, the versions of the game, setting up an instance | `LoaderDbClient`, `LoaderDb`, `ClientVersions`, `GameRelease`, `GameReleases`, `InstallPlanner.setupTarget` |
 | CurseForge packages | `engine.CurseForge`, `Engine.curseForge` |
 | `levimc://` links | `deeplink.DeepLink` |
-| Configuration files of mods | `ModConfigManager`, `ModConfigService`, `ConfigEditor`, `Report`, `JsonValues` |
-| The load order of mods | `modorder.ModOrder` |
-| Modpacks | `modpack.ModpackExport`; importing: `Engine.readPackage`, `checkPackageFile` |
+| Configuration files of mods | `modconfig.ModConfig` (`files`, `read`, `check`, `save`), `SchemaSource`; `ModConfigManager`, `ModConfigService`, `ConfigEditor`, `Report`, `JsonValues` |
+| The load order of mods | `modorder.ModOrder` (`compute`, `write`, `load`) |
+| Modpacks | `modpack.Modpack` (`plan`), `ModpackPlan` (`manifest`, `write`); importing: `Engine.readPackage`, `checkPackageFile` |
 | Local content | `content.LocalSources`, `ContentPackages`, `ContentAdoption`, `McmodCheck`, `EngineFactory.readLocal` (`LocalPackage`), `Engine.store`, `adopt`, `importLocalMod`, `releaseLocalMod`, `importModFolder`, `releaseModFolder` |
-| Configuration of lip, GitHub proxy, region | `config.ConfigStore`, `GithubProxy`, `Region`, `Engine.githubProxied` |
+| Configuration of lip, GitHub proxy, region | `config.Config` (`open`, `probe`, the GitHub proxy), `ConfigStore`, `Region`, `Engine.githubProxied` |
+| The files of a server | `serverfiles.ServerFiles` (`PROPERTIES`, `parseProperties`, `addPlayer`, `removePlayer`) |
+| Archives and Git remotes | `sources.Sources` (`directory`, `zip`), `ArchiveSource`, `GitRemote` |
 | Cache | `engine.Config` (`cacheClean`, `cacheSize`, `cacheDir`) |
-| The application | `host.Host.setAppName`, `CatalogEnv.Builder.userAgent` |
+| The application | `host.Host`, `Environment`, `GameProvider`, `CommandRunner`, `Confirmer`; `Host.setAppName`, `CatalogEnv.Builder.userAgent` |
+| Cancellation and failures | `org.levimc.lip.Cancel`, `LipException` |
 
 The Java SDK has no API for running a server, for writing package files (`lip init`, `lip migrate`, `lip pkg`), for
 the configuration of a server, for browsing CurseForge, or for mapping the mods of an instance to the catalogue.
@@ -90,26 +93,31 @@ the configuration of a server, for browsing CurseForge, or for mapping the mods 
 | `org.levimc.lip.deeplink` | `levimc://` links: reading them and writing their canonical form (lip-uri(7)). |
 | `org.levimc.lip.catalog` | The catalogue of levimc.org (lip-catalog(7)): loading it, search and filters, popularity, legacy client variants, compatibility of the client, the loader list, the versions of the client, installing from it and setting up an instance for a modpack. |
 | `org.levimc.lip.content` | Content packages (`levimc.internal/...`), adoption of content no package owns, the local store of picked files, and the check of a `.mcmod`. |
-| `org.levimc.lip.modpack` | Exporting an instance as a `.mcmodpack`. |
+| `org.levimc.lip.modpack` | Exporting a client instance or a server workspace as a `.mcmodpack`. |
 | `org.levimc.lip.modorder` | The load order of the mods of an instance, `mods/.load_order.json` (lip-modorder(5)), and the preferred order of the earlier files of LeviLauncher for Android. |
 | `org.levimc.lip.modconfig` | The configuration files of a mod: finding them, reading and editing JSON and TOML while keeping their layout, and their JSON schemas. |
 | `org.levimc.lip.config` | `config.toml` and `.lip/config.toml` (config.toml(5)), whether the user is in mainland China, and the GitHub proxy. |
-| `org.levimc.lip.host` | The interfaces of the host (`Host`: the game, hook commands, messages and progress, confirmations, the environment of the system) and what the application that embeds the SDK says about itself: its name in the messages. |
+| `org.levimc.lip.serverfiles` | `server.properties`, `allowlist.json` and `permissions.json` of a server. |
+| `org.levimc.lip.sources` | Reading the files of a folder or a zip, and the refs, trees and files of a Git remote. |
+| `org.levimc.lip.host` | What the application that embeds the SDK supplies (`Host`): its environment, its name, the game, commands, progress and confirmations. |
 
 ## What a launcher supplies
 
 The SDK reads no global state of an app; a launcher passes what it needs:
 
 - **The host.** `EngineFactory.open` takes the workspace and a `host.Host`: its `GameProvider`, `CommandRunner`,
-  `Reporter` and `Confirmer`, and the `Environment` whose config and cache directories and HTTP client the engine uses.
+  `Reporter` and `Confirmer`, and the `Environment` whose config and cache directories and HTTP client
+  (`transport()`) the engine uses.
 - **Directories.** `engine.Config` takes the config and cache directories, `CatalogEnv`
-  the data directory of the catalogue, `config.ConfigStore` the config directory and the workspace,
-  `ModConfigManager.open` the directory of cached schemas.
-- **HTTP.** An `OkHttpClient` for `Environment.http`, `CatalogEnv` and `ModConfigManager.open`; it carries the caches,
-  timeouts and interceptors of the app.
+  the data directory of the catalogue, `config.Config.open` the workspace (the config directory comes from the
+  `host.Environment`), `ModConfigManager.open` the directory of cached schemas (`modconfig.SchemaSource` uses the
+  cache directory of the `host.Environment`).
+- **HTTP.** An `OkHttpClient` for `CatalogEnv` and `ModConfigManager.open`, and as `host.Environment.transport()` for
+  the engine, `config`, `modconfig` and `sources`; it carries the caches, timeouts and interceptors of the app.
 - **Threads and logs.** `CatalogEnv` takes an `Executor` and a logger; the `Reporter` and `Confirmer` of the
-  `host.Host` that opens an engine receive the logs, progress and hook confirmations of its operations;
-  `org.levimc.lip.Cancel`, the last parameter of each, cancels one.
+  `host.Host` that opens an engine receive the logs, progress and hook confirmations of its operations. The
+  operations of `engine`, `config`, `modconfig`, `modorder`, `modpack` and `sources` take an `org.levimc.lip.Cancel`
+  last and fail with a `LipException`.
 - **The game.** `catalog.GameRelease` is a build of the game that the launcher can set up an instance with;
   `catalog.ClientVersions` reads the versions of the client of levimc.org as such builds, and
   `ClientVersions.releases` gives those that are not previews. `engine.BedrockLayout` says where the content of an
@@ -121,7 +129,7 @@ The SDK reads no global state of an app; a launcher passes what it needs:
 - **Region and proxy.** The SDK reads no time zone, locale or system proxy: the launcher gives them as a
   `host.Environment`, and `config.Region.isMainlandChina(env)` decides from them; a launcher with
   its own setting (always or never use the mirror) passes its own decision to
-  `ConfigStore.inMainlandChina(...)` or `GithubProxy.effective(...)`, and gives the result to `EngineOptions.githubProxy` as its
+  `ConfigStore.inMainlandChina(...)` or `Config.effectiveGithubProxy(...)`, and gives the result to `EngineOptions.githubProxy` as its
   default GitHub proxy.
 
 ## The catalogue
@@ -162,7 +170,7 @@ Before it starts the game of an instance, a launcher writes `mods/.load_order.js
 
 ```java
 List<String> preferred = ...;                     // the order the user chose, or null
-ModOrder.write(instanceDir, preferred);           // a failure must not keep the game from starting
+ModOrder.write(instanceDir, preferred, new Cancel()); // a failure must not keep the game from starting
 ```
 
 The mods of a package come after those of the packages it depends on, as the state file of the instance records
@@ -173,14 +181,14 @@ LeviLauncher for Android kept its preferred order in `mods_load_order.json` or `
 ## Configuration and the GitHub proxy
 
 ```java
-ConfigStore store = new ConfigStore(configDir, workspaceDir)
-        .inMainlandChina(() -> mirrorMode == ON || mirrorMode == AUTO && Region.isMainlandChina(env));
+ConfigStore store = Config.open(host, workspaceDir)   // the region of the host; a launcher with its own setting:
+        .inMainlandChina(() -> mirrorMode == ON || mirrorMode == AUTO && Region.isMainlandChina(host.environment()));
 String proxy = store.effectiveGithubProxy();      // "" for none: configured empty, or not configured outside China
-store.set(Scope.USER, ConfigStore.GITHUB_PROXY, GithubProxy.normalize(input));
+store.set(Scope.USER, Config.GITHUB_PROXY, Config.normalizeGithubProxy(input), new Cancel());
 ```
 
 `github_proxy` that is not configured (`githubProxy()` is null) differs from one configured empty (""), which sends
-the GitHub requests directly even in mainland China. `GithubProxy.normalize` is the input rule of the settings pages
+the GitHub requests directly even in mainland China. `Config.normalizeGithubProxy` is the input rule of the settings pages
 of the launchers; its failure has the code `ERR_PKG_INVALID_GITHUB_PROXY`. Reading `config.toml` converts a
 `liprc.json` of lip v0.x.
 

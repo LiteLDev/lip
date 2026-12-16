@@ -12,6 +12,7 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 import org.levimc.lip.Cancel;
 import org.levimc.lip.host.Confirmer;
+import org.levimc.lip.versions.GameVersion;
 import org.levimc.lip.host.HookConfirmation;
 import org.levimc.lip.host.Reporter;
 
@@ -56,12 +57,13 @@ public class ServerWorkspaceTest {
         engine = new Engine(ws, new Config(tmp.newFolder("config"), new File(tmp.getRoot(), "cache")), server.client,
                 "linux-x64", null).side("server").gameProvider(game).confirmer(new Confirmer() {
                     @Override
-                    public boolean confirmHooks(List<HookConfirmation> hooks) {
+                    public boolean confirmHooks(List<HookConfirmation> hooks, Cancel cancel) {
                         return true;
                     }
 
                     @Override
-                    public boolean confirmGame(String current, String wanted) {
+                    public boolean confirmGame(GameVersion currentGame, GameVersion wantedGame, Cancel cancel) {
+                        String current = Engine.gameVersionString(currentGame), wanted = Engine.gameVersionString(wantedGame);
                         asked.add(current + " -> " + wanted);
                         return true;
                     }
@@ -141,11 +143,11 @@ public class ServerWorkspaceTest {
         assertTrue(state(), state().contains("\"build_hint\": \"linux\""));
         assertTrue(new File(ws, "ll.txt").isFile());
         org.levimc.lip.versions.GameVersion g = engine.game(new Cancel());
-        assertEquals("1.21.132.3", g.build);
-        assertEquals("1.21.132", g.release);
-        assertEquals("1.21.132-patch.3", g.patch);
-        assertEquals("linux", g.buildHint);
-        assertFalse(g.preview);
+        assertEquals("1.21.132.3", g.build());
+        assertEquals("1.21.132", g.release());
+        assertEquals("1.21.132-patch.3", g.patch());
+        assertEquals("linux", g.buildHint());
+        assertFalse(g.preview());
 
         engine.reporter(reporter).uninstall(Collections.singletonList("example.com/p/mod"), new OperationOptions(), new Cancel());
         assertTrue(engine.state().packages().isEmpty());

@@ -159,6 +159,7 @@ public class CurseForgeTest {
         assertEquals("[21, 130]", Arrays.toString(lines.get(1)));
         assertEquals("[20, 0]", Arrays.toString(lines.get(2)));
         assertEquals("[21, 130]", Arrays.toString(CurseForge.parseClientGame("1.21.13001.0")));
+        assertEquals("[21, 132]", Arrays.toString(CurseForge.parseClientGame("1.21.132-patch.1")));
         assertNull(CurseForge.parseClientGame("2.0"));
         assertEquals("7.0.0", CurseForge.fileVersion(7, 1));
         assertEquals("7.0.0-beta", CurseForge.fileVersion(7, 2));

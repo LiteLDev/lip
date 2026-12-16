@@ -6,6 +6,8 @@ import java.util.Locale;
 import java.util.function.BooleanSupplier;
 import java.util.regex.Pattern;
 
+import org.levimc.lip.LipException;
+
 /**
  * The GitHub proxy (config.toml(5), {@code github_proxy}): a URI that GitHub requests are sent through, as the URI
  * followed by the whole URL of the request, such as {@code https://gh-proxy.org/https://github.com/owner/repo.git}.
@@ -32,11 +34,9 @@ public final class GithubProxy {
     }
 
     /** A value that {@link #normalize} does not accept; its message is {@link #ERR_INVALID}. */
-    public static final class InvalidException extends Exception {
-        public final String code = ERR_INVALID;
-
+    public static final class InvalidException extends LipException {
         InvalidException() {
-            super(ERR_INVALID);
+            super(ERR_INVALID, ERR_INVALID);
         }
     }
 
@@ -110,6 +110,7 @@ public final class GithubProxy {
         } catch (URISyntaxException e) {
             return false;
         }
+
     }
 
     /**
@@ -143,6 +144,7 @@ public final class GithubProxy {
         } catch (URISyntaxException e) {
             return false;
         }
+
     }
 
     /** What the URL of a request is appended to: {@code proxy} without a trailing "/" and an ending, followed by "/". */

@@ -20,7 +20,7 @@ import java.util.Map;
  * out; a directory that cannot be read fails the listing rather than being left out. Files are read where they are,
  * when opened.
  */
-public final class DirectorySource implements Source {
+public final class DirectorySource implements ArchiveSource {
     private final File root;
     private final List<String> keys;
     private final Map<String, Long> sizes = new HashMap<>();
@@ -52,12 +52,12 @@ public final class DirectorySource implements Source {
     }
 
     @Override
-    public List<String> keys() {
+    public List<String> files() {
         return keys;
     }
 
     @Override
-    public InputStream open(String key) throws IOException {
+    public InputStream stream(String key) throws IOException {
         if (!sizes.containsKey(key)) throw new IOException(key + " is not a file of " + root);
         Path p = new File(root, key).toPath();
         return new FileInputStream(p.toFile());

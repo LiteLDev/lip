@@ -30,8 +30,8 @@ public class SchemaSourceTest {
     public void jsonWritesTheReferenceInItsSchemaMember() throws Exception {
         String text = "{\"$schema\": \"s.json\", \"a\": 1}";
         SchemaSource.Reference ref = SchemaSource.writtenReference("json", text, parse("json", text));
-        assertEquals("s.json", ref.value);
-        assertTrue(ref.member);
+        assertEquals("s.json", ref.value());
+        assertTrue(ref.member());
         text = "{\"$schema\": 5}";
         assertNull(SchemaSource.writtenReference("json", text, parse("json", text)));
         text = "[1]";
@@ -42,29 +42,29 @@ public class SchemaSourceTest {
     public void tomlReadsTheFirstDirectiveOfTheStartingCommentsThenTheKey() throws Exception {
         String text = "\n# hello\n#:schema  https://x/y.json \nkey = 1\n";
         SchemaSource.Reference ref = SchemaSource.writtenReference("toml", text, parse("toml", text));
-        assertEquals("https://x/y.json", ref.value);
-        assertFalse(ref.member);
+        assertEquals("https://x/y.json", ref.value());
+        assertFalse(ref.member());
 
         text = "key = 1\n#:schema late.json\n";
         assertNull("a directive after a key was read", SchemaSource.writtenReference("toml", text, parse("toml", text)));
 
         text = "# a\n#:schema first.json\n#:schema second.json\n";
-        assertEquals("first.json", SchemaSource.writtenReference("toml", text, parse("toml", text)).value);
+        assertEquals("first.json", SchemaSource.writtenReference("toml", text, parse("toml", text)).value());
 
         text = "#:schemas nope.json\nk = 1\n";
         assertNull(SchemaSource.writtenReference("toml", text, parse("toml", text)));
 
         text = "\"$schema\" = \"k.json\"\n";
         ref = SchemaSource.writtenReference("toml", text, parse("toml", text));
-        assertEquals("k.json", ref.value);
-        assertTrue(ref.member);
+        assertEquals("k.json", ref.value());
+        assertTrue(ref.member());
 
         // The directive wins over the key.
         text = "#:schema d.json\n\"$schema\" = \"k.json\"\n";
-        assertEquals("d.json", SchemaSource.writtenReference("toml", text, parse("toml", text)).value);
+        assertEquals("d.json", SchemaSource.writtenReference("toml", text, parse("toml", text)).value());
 
         text = "\uFEFF#:schema bom.json\nk = 1\n";
-        assertEquals("bom.json", SchemaSource.writtenReference("toml", text, parse("toml", text.substring(1))).value);
+        assertEquals("bom.json", SchemaSource.writtenReference("toml", text, parse("toml", text.substring(1))).value());
 
         text = "#:schema\r\nk = 1\r\n";
         assertNull(SchemaSource.writtenReference("toml", text, parse("toml", text)));
@@ -82,7 +82,7 @@ public class SchemaSourceTest {
         f.write("config/demo.json", "{\"$schema\": \"other.schema.json\", \"port\": \"x\"}");
         f.write("config/demo.schema.json", "{\"type\":\"object\",\"properties\":{\"port\":{\"type\":\"string\"}}}");
         f.write("config/other.schema.json", "{\"type\":\"object\",\"properties\":{\"port\":{\"type\":\"integer\"}}}");
-        ModConfigService.ReadResult res = f.service().read("config/demo.json");
+        ReadResult res = f.service().read("config/demo.json");
         assertEquals("other.schema.json", res.schemaRef);
         assertTrue(res.schemaMember);
         assertFalse(res.report.at("/port").isEmpty());
@@ -95,7 +95,7 @@ public class SchemaSourceTest {
         f.write("config/dir.schema.json", "{\"properties\":{\"port\":{\"type\":\"integer\"}}}");
         f.write("config/key.schema.json", "{\"properties\":{\"port\":{\"type\":\"string\"}}}");
         f.write("config/demo.schema.json", "{\"properties\":{\"port\":{\"type\":\"string\"}}}");
-        ModConfigService.ReadResult res = f.service().read("config/demo.toml");
+        ReadResult res = f.service().read("config/demo.toml");
         assertEquals("dir.schema.json", res.schemaRef);
         assertFalse(res.schemaMember);
         assertFalse(res.report.at("/port").isEmpty());
@@ -106,7 +106,7 @@ public class SchemaSourceTest {
         ModDirFixture f = new ModDirFixture(tmp.getRoot());
         f.write("config/demo.toml", "port = 1\n");
         f.write("config/demo.schema.json", "{\"properties\":{\"port\":{\"type\":\"string\"}}}");
-        ModConfigService.ReadResult res = f.service().read("config/demo.toml");
+        ReadResult res = f.service().read("config/demo.toml");
         assertEquals("demo.schema.json", res.schemaRef);
         assertFalse(res.report.at("/port").isEmpty());
         f.write("config/other.toml", "port = 1\n");
@@ -120,9 +120,9 @@ public class SchemaSourceTest {
         ModDirFixture f = new ModDirFixture(tmp.getRoot());
         ModDirFixture.write(tmp.getRoot(), "outside.schema.json", "{\"type\":\"string\"}");
         f.write("config/demo.json", "{\"$schema\": \"../../outside.schema.json\", \"port\": 1}");
-        ModConfigService.ReadResult res = f.service().read("config/demo.json");
+        ReadResult res = f.service().read("config/demo.json");
         assertNotNull(res.schemaError);
-        assertTrue(res.report.errors.isEmpty());
+        assertTrue(res.report.errors().isEmpty());
         for (String ref : new String[]{"/etc/x.json", "file:///etc/x.json", "http://x/y.json", "C:\\\\x.json", "\\\\\\\\host\\\\x.json"}) {
             f.write("config/demo.json", "{\"$schema\": \"" + ref + "\"}");
             res = f.service().read("config/demo.json");
@@ -143,7 +143,7 @@ public class SchemaSourceTest {
     public void aMissingOrBrokenSchemaIsReportedAndTheFileIsStillEdited() throws Exception {
         ModDirFixture f = new ModDirFixture(tmp.getRoot());
         f.write("config/demo.json", "{\"$schema\": \"missing.json\", \"port\": 1}");
-        ModConfigService.ReadResult res = f.service().read("config/demo.json");
+        ReadResult res = f.service().read("config/demo.json");
         assertNotNull(res.schemaError);
         assertNotNull(res.value);
         f.write("config/demo.json", "{\"$schema\": \"broken.json\", \"port\": 1}");
@@ -162,9 +162,9 @@ public class SchemaSourceTest {
         f.write("config/demo.json", "{\"$schema\": \"s.json\", \"a\": 1}");
         f.write("config/s.json", "{\"properties\":{\"a\":{\"$ref\":\"defs/a.json\"}}}");
         f.write("config/defs/a.json", "{\"type\":\"integer\",\"title\":\"A\"}");
-        ModConfigService.ReadResult res = f.service().read("config/demo.json");
+        ReadResult res = f.service().read("config/demo.json");
         assertNull(res.schemaError);
-        assertEquals("A", res.report.titles.get("/a"));
+        assertEquals("A", res.report.titles().get("/a"));
     }
 
     @Test
@@ -177,7 +177,7 @@ public class SchemaSourceTest {
             calls.add(url);
             return "{\"type\":\"object\",\"properties\":{\"port\":{\"type\":\"integer\"}}}".getBytes(StandardCharsets.UTF_8);
         }, cache);
-        ModConfigService.ReadResult res = new ModConfigService(online).read("config/demo.json");
+        ReadResult res = new ModConfigService(online).read("config/demo.json");
         assertNull(res.schemaError);
         assertFalse(res.report.at("/port").isEmpty());
         new ModConfigService(online).read("config/demo.json");
@@ -199,7 +199,7 @@ public class SchemaSourceTest {
         }, null);
         res = new ModConfigService(noCache).read("config/demo.json");
         assertNotNull(res.schemaError);
-        assertTrue(res.report.errors.isEmpty());
+        assertTrue(res.report.errors().isEmpty());
         assertNotNull(res.value);
 
         res = new ModConfigService(new SchemaSource(f.mod, null, null)).read("config/demo.json");
@@ -216,7 +216,7 @@ public class SchemaSourceTest {
             calls.add(url);
             return "{\"$defs\":{\"p\":{\"type\":\"integer\"}}}".getBytes(StandardCharsets.UTF_8);
         }, null);
-        ModConfigService.ReadResult res = new ModConfigService(src).read("config/demo.json");
+        ReadResult res = new ModConfigService(src).read("config/demo.json");
         assertNull(res.schemaError);
         assertEquals(1, calls.size());
         assertEquals("https://example.test/port.json", calls.get(0));

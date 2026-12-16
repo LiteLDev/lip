@@ -3,6 +3,8 @@ package org.levimc.lip.sources;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.fail;
 
+import org.levimc.lip.Cancel;
+import org.levimc.lip.LipException;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -23,8 +25,8 @@ public class ArchiveSourcesTest {
     @Rule
     public TemporaryFolder tmp = new TemporaryFolder();
 
-    private static String read(Source s, String key) throws IOException {
-        try (InputStream in = s.open(key)) {
+    private static String read(ArchiveSource s, String key) throws IOException {
+        try (InputStream in = s.stream(key)) {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             byte[] buf = new byte[256];
             for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
@@ -44,13 +46,13 @@ public class ArchiveSourcesTest {
         write(new File(root, "a.txt"), "22");
         write(new File(root, "B"), "");
         Files.createSymbolicLink(new File(root, "link").toPath(), new File(root, "a.txt").toPath());
-        try (Source s = new DirectorySource(root)) {
-            assertEquals(Arrays.asList("B", "a.txt", "a/x"), s.keys());
+        try (ArchiveSource s = new DirectorySource(root)) {
+            assertEquals(Arrays.asList("B", "a.txt", "a/x"), s.files());
             assertEquals("22", read(s, "a.txt"));
             assertEquals(2, s.size("a.txt"));
             assertEquals(-1, s.size("link"));
             try {
-                s.open("link");
+                s.stream("link");
                 fail();
             } catch (IOException expected) {
                 // not a file of the source
@@ -73,12 +75,12 @@ public class ArchiveSourcesTest {
     @Test
     public void aZipArchiveIsItsFilesInEntryOrder() throws Exception {
         try (ZipSource s = ZipSource.open(zip("z.txt", "dir/", "dir/a.txt", "b"))) {
-            assertEquals(Arrays.asList("z.txt", "dir/a.txt", "b"), s.keys());
+            assertEquals(Arrays.asList("z.txt", "dir/a.txt", "b"), s.files());
             assertEquals("dir/a.txt", read(s, "dir/a.txt"));
             assertEquals(9, s.size("dir/a.txt"));
             assertEquals(-1, s.size("dir"));
             try {
-                s.open("dir");
+                s.stream("dir");
                 fail();
             } catch (IOException expected) {
                 // a directory is no file of the source
@@ -97,6 +99,41 @@ public class ArchiveSourcesTest {
             } catch (IOException expected) {
                 // refused
             }
+        }
+    }
+
+    @Test
+    public void theModuleOpensArchivesAndReadsTheirFiles() throws Exception {
+        File root = tmp.newFolder("module");
+        write(new File(root, "a/b.txt"), "B");
+        try (ArchiveSource s = Sources.directory(root)) {
+            assertEquals(Arrays.asList("a/b.txt"), s.files());
+            assertEquals("B", new String(s.open("a/b.txt", null), StandardCharsets.UTF_8));
+            Cancel cancel = new Cancel();
+            cancel.cancel();
+            try {
+                s.open("a/b.txt", cancel);
+                fail();
+            } catch (LipException e) {
+                assertEquals("ERR_PKG_TASK_CANCELLED", e.code());
+            }
+            try {
+                s.open("none", null);
+                fail();
+            } catch (LipException e) {
+                assertEquals("ERR_PKG_OPERATION_FAILED", e.code());
+            }
+        }
+        try (ArchiveSource z = Sources.zip(zip("z.txt", "dir/a.txt"))) {
+            assertEquals(Arrays.asList("z.txt", "dir/a.txt"), z.files());
+        }
+        File notZip = new File(root, "x.zip");
+        write(notZip, "x");
+        try {
+            Sources.zip(notZip);
+            fail();
+        } catch (LipException e) {
+            assertEquals("ERR_PKG_OPERATION_FAILED", e.code());
         }
     }
 }

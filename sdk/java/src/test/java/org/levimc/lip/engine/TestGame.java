@@ -4,7 +4,8 @@ import java.io.File;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
-import java.io.IOException;
+import org.levimc.lip.LipException;
+import org.levimc.lip.versions.GameVersion;
 import org.levimc.lip.Cancel;
 import org.levimc.lip.host.GameProvider;
 import org.levimc.lip.host.Reporter;
@@ -40,15 +41,17 @@ public final class TestGame implements GameProvider {
     }
 
     @Override
-    public String installed(File workspace) {
+    public GameVersion installed(File workspace, Cancel cancel) {
         calls.add("installed");
-        return game;
+        return Engine.gameOfVersion(game);
     }
 
     @Override
-    public void install(File workspace, String version, String buildHint, Reporter progress, Cancel cancel) throws IOException {
+    public void install(File workspace, GameVersion wanted, String buildHint, Reporter progress, Cancel cancel)
+            throws LipException {
+        String version = Engine.gameVersionString(wanted);
         calls.add("install " + version + " " + buildHint);
-        if (fixed) throw new IOException("this test cannot install the game " + version);
+        if (fixed) throw new LipException("ERR_IO", "this test cannot install the game " + version);
         game = installs != null ? installs : version;
     }
 }

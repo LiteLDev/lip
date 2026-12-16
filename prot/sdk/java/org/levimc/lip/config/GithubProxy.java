@@ -9,6 +9,8 @@ package org.levimc.lip.config;
 
 import java.util.function.BooleanSupplier;
 
+import org.levimc.lip.LipException;
+
 /**
  * The GitHub proxy (prot/config.toml.5.scd, {@code github_proxy}): a URI that GitHub requests are sent through, as the URI
  * followed by the whole URL of the request, such as {@code https://gh-proxy.org/https://github.com/owner/repo.git}.
@@ -17,10 +19,8 @@ public final class GithubProxy {
     private GithubProxy() { throw new UnsupportedOperationException(); }
 
     /** A value that {@link #normalize} does not accept; its message is {@link #ERR_INVALID}. */
-    public static final class InvalidException extends Exception {
-        private InvalidException() { throw new UnsupportedOperationException(); }
-
-        public final String code = "ERR_PKG_INVALID_GITHUB_PROXY";
+    public static final class InvalidException extends LipException {
+        private InvalidException() { super(null, null); throw new UnsupportedOperationException(); }
     }
 
     /**

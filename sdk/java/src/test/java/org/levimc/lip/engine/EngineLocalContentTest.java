@@ -71,7 +71,7 @@ public class EngineLocalContentTest {
         assertEquals(7, e.cacheSize(new Cancel()));
         e.cacheClean(new Cancel());
         assertFalse(progress.isEmpty());
-        assertTrue(progress.get(progress.size() - 1).done);
+        assertTrue(progress.get(progress.size() - 1).done());
         assertEquals(0, e.cacheSize(new Cancel()));
         try {
             EngineFactory.open(tmp.newFolder("ws2"), new EngineOptions(), host);
@@ -182,10 +182,10 @@ public class EngineLocalContentTest {
         File ws = tmp.newFolder("ws");
         assertNull(engine(ws, null).game(new Cancel()));
         GameVersion g = engine(ws, "1.21.132-patch.1").game(new Cancel());
-        assertEquals("1.21.132.1", g.build);
-        assertEquals("1.21.132", g.release);
-        assertEquals("1.21.132-patch.1", g.patch);
-        assertEquals("", g.buildHint);
+        assertEquals("1.21.132.1", g.build());
+        assertEquals("1.21.132", g.release());
+        assertEquals("1.21.132-patch.1", g.patch());
+        assertEquals("", g.buildHint());
         assertFalse(engine(ws, null).hasJournal(new Cancel()));
     }
 }

@@ -41,13 +41,13 @@ public final class GitRemoteClient {
     /** A reference of a repository. */
     public static final class Ref {
         /** Its full name, such as {@code refs/tags/v1.0.0}. */
-        public final String name;
+        public String name() { throw new UnsupportedOperationException(); }
 
         /** The object it points to. */
-        public final String objectId;
+        public String objectId() { throw new UnsupportedOperationException(); }
 
         /** For an annotated tag, the object that the tag points to; else null. */
-        public final String peeledObjectId;
+        public String peeledObjectId() { throw new UnsupportedOperationException(); }
 
         public Ref(String name, String objectId, String peeledObjectId) { throw new UnsupportedOperationException(); }
     }
@@ -55,13 +55,13 @@ public final class GitRemoteClient {
     /** A file of the tree of a commit. */
     public static final class TreeEntry {
         /** Its '/'-separated path relative to the root tree. */
-        public final String path;
+        public String path() { throw new UnsupportedOperationException(); }
 
         /** The octal mode digits read as a decimal number, as git prints them: 100644, 100755 or 120000 (a link). */
-        public final int mode;
+        public int mode() { throw new UnsupportedOperationException(); }
 
         /** The object id of its blob. */
-        public final String objectId;
+        public String objectId() { throw new UnsupportedOperationException(); }
 
         public TreeEntry(String path, int mode, String objectId) { throw new UnsupportedOperationException(); }
 
@@ -89,7 +89,7 @@ public final class GitRemoteClient {
     /**
      * The references of the repository at {@code repoUrl} (an https URL, such as
      * {@code https://github.com/LiteLDev/LeviLamina.git}) whose names start with one of {@code refPrefixes}; an
-     * annotated tag has its {@link Ref#peeledObjectId}.
+     * annotated tag has its {@link Ref#peeledObjectId()}.
      */
     public List<Ref> listRefs(String repoUrl, List<String> refPrefixes, Cancel cancel) throws IOException { throw new UnsupportedOperationException(); }
 

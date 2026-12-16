@@ -15,7 +15,7 @@ import okhttp3.OkHttpClient;
 
 /**
  * What the application that embeds the SDK (the host: lip, LeviLauncher, LeviLauncher for Android) tells it about the
- * system (lip-sdk(3), "Host interfaces"). The SDK reads nothing of the system by itself: no time zone, locale, system
+ * system (prot/lip-sdk.3.scd, "Host interfaces"). The SDK reads nothing of the system by itself: no time zone, locale, system
  * proxy or directory of the operating system; it asks the host through this interface.
  */
 public interface Environment {
@@ -51,16 +51,16 @@ public interface Environment {
 
     /**
      * The proxy that a request to {@code url} goes through, such as {@code http://127.0.0.1:7890}; null when it is
-     * sent directly. A host without a proxy of its own may answer with {@link EnvProxy} of {@link #getenv}.
+     * sent directly. A host without a proxy of its own may answer with {@link EnvProxy} of {@link #getEnv}.
      */
     URI proxyFor(URI url);
 
     /** The value of the environment variable {@code name} as the host lets the SDK see it; null when it is unset. */
-    String getenv(String name);
+    String getEnv(String name);
 
     /**
-     * The HTTP client of the requests of the SDK: its transport, with the proxy of {@link #proxyFor} and the
+     * The HTTP transport of the SDK, which sends every one of its requests, with the proxy of {@link #proxyFor} and the
      * timeouts of the host.
      */
-    OkHttpClient http();
+    OkHttpClient transport();
 }

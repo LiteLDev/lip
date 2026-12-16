@@ -27,6 +27,15 @@ import org.levimc.lip.engine.OperationOptions;
 import org.levimc.lip.engine.InstalledPackage;
 import org.levimc.lip.engine.PackageException;
 import org.levimc.lip.modpack.ModpackExport;
+import org.levimc.lip.modpack.Kind;
+import org.levimc.lip.modpack.Modpack;
+import org.levimc.lip.modpack.ModpackDependency;
+import org.levimc.lip.modpack.ModpackItem;
+import org.levimc.lip.modpack.ModpackMeta;
+import org.levimc.lip.modpack.ModpackPlan;
+import org.levimc.lip.versions.GameVersion;
+import org.levimc.lip.versions.Versions;
+import okhttp3.OkHttpClient;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -47,8 +56,6 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 
-import okhttp3.OkHttpClient;
-
 /** Content packages (levimc.internal/...): the classifier, landing, imports, adoption, export and display. */
 public class ContentPackagesTest {
     private static final String PLATFORM = "android-arm64";
@@ -58,6 +65,11 @@ public class ContentPackagesTest {
     public TemporaryFolder tmp = new TemporaryFolder();
 
     private static final Reporter QUIET = Reporter.NONE;
+
+    /** The game of a client instance of the build {@code build}; null when it is no build. */
+    private static GameVersion game(String build) {
+        return Versions.parseGame(build);
+    }
 
     /** A ZIP of (name, content) pairs. */
     private static byte[] zip(String... nameContent) throws IOException {
@@ -373,29 +385,29 @@ public class ContentPackagesTest {
         pkgs.add(new ModpackExport.Pkg("github.com/a/remote", "1.0.0", false, true, Collections.<String>emptyList(),
                 Collections.<String>emptyList(), Collections.singletonList("https://example.com/Remote.mcworld")));
 
-        ModpackExport.Plan plan = ModpackExport.plan(ws, pkgs, PLATFORM, new File(ws, GAME), "1.21.132.01");
+        ModpackPlan plan = ModpackExport.plan(ws, pkgs, PLATFORM, new File(ws, GAME), game("1.21.132.01"));
         List<String> ids = new ArrayList<>();
-        for (ModpackExport.Item it : plan.items) ids.add(it.id);
-        for (ModpackExport.Dependency d : plan.dependencies) ids.add(d.id);
+        for (ModpackItem it : plan.items()) ids.add(it.id());
+        for (ModpackDependency d : plan.dependencies()) ids.add(d.id());
         assertTrue(ids.toString(), ids.containsAll(Arrays.asList("mod:CoolMod", "mod:Hand", "config:Hand", "world:W")));
         assertFalse(ids.toString(), ids.contains("world:Remote"));
         assertFalse(ids.toString(), ids.contains("dependency:github.com/a/remote")); // not explicit, needed by nothing
         int addons = 0, packs = 0, worlds = 0;
-        for (ModpackExport.Item it : plan.items) {
-            if (it.id.startsWith("behaviorPack:levimc.internal/") || it.id.startsWith("resourcePack:levimc.internal/")) addons++;
-            else if (it.kind == ModpackExport.Kind.BEHAVIOR_PACK || it.kind == ModpackExport.Kind.RESOURCE_PACK) packs++;
-            if (it.kind == ModpackExport.Kind.WORLD) worlds++;
-            assertFalse(it.name, it.name.contains("levimc.internal"));
+        for (ModpackItem it : plan.items()) {
+            if (it.id().startsWith("behaviorPack:levimc.internal/") || it.id().startsWith("resourcePack:levimc.internal/")) addons++;
+            else if (it.kind() == Kind.BEHAVIOR_PACK || it.kind() == Kind.RESOURCE_PACK) packs++;
+            if (it.kind() == Kind.WORLD) worlds++;
+            assertFalse(it.name(), it.name().contains("levimc.internal"));
         }
         assertEquals(1, addons);
         assertEquals(0, packs); // the addon's packs go in the addon
         assertEquals(1, worlds);
 
-        ModpackExport.Meta meta = ModpackExport.Meta.defaults("Content");
-        File out = new File(tmp.getRoot(), ModpackExport.fileName(meta));
+        ModpackMeta meta = ModpackMeta.defaults("Content");
+        File out = new File(tmp.getRoot(), Modpack.fileName(meta));
         assertEquals("Content-1.0.0.mcmodpack", out.getName());
         try (OutputStream o = new FileOutputStream(out)) {
-            ModpackExport.write(plan, Collections.<String>emptySet(), meta, o, tmp.getRoot(), null, null);
+            ModpackExport.write(plan, ws, Collections.<String>emptySet(), meta, o, tmp.getRoot(), null, null);
         }
         try (ZipFile z = new ZipFile(out)) {
             String toml = new String(readAll(z, "lip.toml"), StandardCharsets.UTF_8);

@@ -4,10 +4,10 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.fail;
 
-import org.junit.Test;
-
 import java.util.LinkedHashMap;
 import java.util.Map;
+
+import org.junit.Test;
 
 /** config.toml(5), {@code github_proxy}, with the cases of sdk/go/config and sdk/go/githubproxy. */
 public class GithubProxyTest {
@@ -57,8 +57,9 @@ public class GithubProxyTest {
                 GithubProxy.normalize(bad);
                 fail(bad);
             } catch (GithubProxy.InvalidException e) {
-                assertEquals("ERR_PKG_INVALID_GITHUB_PROXY", e.getMessage());
-                assertEquals(GithubProxy.ERR_INVALID, e.code);
+                assertEquals("ERR_PKG_INVALID_GITHUB_PROXY", e.code());
+                assertEquals(GithubProxy.ERR_INVALID, e.code());
+                assertEquals(GithubProxy.ERR_INVALID, e.getMessage());
             }
         }
     }
