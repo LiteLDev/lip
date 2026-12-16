@@ -149,19 +149,27 @@ func (p *Plan) chosen(excluded []string) []entry {
 // Manifest is the lip.toml of the export of the plan.
 // excluded are the ids of the items and dependencies to leave out.
 func (p *Plan) Manifest(excluded []string, meta Meta, platform string) ([]byte, error) {
-	return manifest(p.chosen(excluded), p.ChosenDependencies(excluded), meta, platform, p.Game)
+	return manifest(p.chosen(excluded), p.ChosenDependencies(excluded), meta, platform, p.Game, p.GameBuildHint)
 }
 
 // manifest is the lip.toml of a modpack: one client entry that depends on
-// "@modpack", on github.com/LiteLDev/minecraft at the game version game (the
-// game dependency) and on the chosen dependencies.
-func manifest(chosen []entry, dependencies []Dependency, meta Meta, platform, game string) ([]byte, error) {
+// "@modpack", on github.com/LiteLDev/minecraft[#buildHint] at the game
+// version game (the game dependency) and on the chosen dependencies.
+func manifest(chosen []entry, dependencies []Dependency, meta Meta, platform, game, buildHint string) ([]byte, error) {
 	if strings.TrimSpace(game) == "" {
 		return nil, ErrNoGameVersion
 	}
+	gameKey := pkgmodel.MinecraftID
+	switch buildHint {
+	case "":
+	case "windows", "linux":
+		gameKey += "#" + buildHint
+	default:
+		return nil, fmt.Errorf("%w: the build of the game '%s' is not \"\", \"windows\" or \"linux\"", ErrInvalidMeta, buildHint)
+	}
 	deps := doc.NewObject()
 	deps.Set(pkgmodel.ModpackKey, pkgmodel.ModpackRange)
-	deps.Set(pkgmodel.MinecraftID, strings.TrimSpace(game))
+	deps.Set(gameKey, strings.TrimSpace(game))
 	var assets []any
 	var preserve []any
 	for _, d := range dependencies {
@@ -298,7 +306,7 @@ type Progress func(done, total int64)
 // excluded are the ids of the items and dependencies to leave out.
 func (p *Plan) Write(ctx context.Context, src Source, excluded []string, meta Meta, out io.Writer, progress Progress) error {
 	chosen := p.chosen(excluded)
-	data, err := manifest(chosen, p.ChosenDependencies(excluded), meta, src.Platform, p.Game)
+	data, err := manifest(chosen, p.ChosenDependencies(excluded), meta, src.Platform, p.Game, p.GameBuildHint)
 	if err != nil {
 		return err
 	}

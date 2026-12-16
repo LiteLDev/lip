@@ -103,6 +103,8 @@ type Plan struct {
 	// Game is the version of the game dependency, the game version of the
 	// instance as a SemVer version (Source.Game).
 	Game string `json:"game"`
+	// GameBuildHint is the variant of the game dependency (Source.GameBuildHint).
+	GameBuildHint string `json:"gameBuildHint,omitempty"`
 	// LeviLamina is the version of LeviLamina the pack depends on, "" when
 	// the instance has none.
 	LeviLamina string `json:"leviLamina,omitempty"`
@@ -120,6 +122,12 @@ type Source struct {
 	// (pkgmodel.ClientGameVersions), the version of the game dependency of the
 	// export; an export without one fails with ErrNoGameVersion.
 	Game string
+	// GameBuildHint is the build of the game of the instance: "" (none),
+	// "windows" or "linux". The game dependency of the export is
+	// github.com/LiteLDev/minecraft#<GameBuildHint> when it is not "" (the
+	// variant of a virtual dependency, prot/lip-package.7.scd, "Dependency
+	// kinds"); any other value fails the export with ErrInvalidMeta.
+	GameBuildHint string
 	// BehaviorPacks, ResourcePacks and SkinPacks are the shared pack
 	// folders; WorldsDir is the worlds folder of the exported player. A
 	// folder that is "" is not exported.

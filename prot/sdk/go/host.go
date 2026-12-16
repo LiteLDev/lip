@@ -103,11 +103,17 @@ type HookConfirmation struct {
 	Commands []string `json:"commands"`
 }
 
-// Confirmer asks the user whether to run hook commands.
+// Confirmer asks the user before the SDK runs hook commands or installs the
+// game.
 type Confirmer interface {
 	// ConfirmHooks asks once for all the packages; false skips their hook
 	// commands and the operation goes on.
 	ConfirmHooks(ctx context.Context, packages []HookConfirmation) (bool, error)
+	// ConfirmGame asks whether to install the game wanted, or to upgrade the
+	// game current (nil when the workspace has none) to it, before an
+	// install or update that needs it. false fails the operation with
+	// ERR_PKG_GAME_VERSION_UNSUPPORTED, changing nothing.
+	ConfirmGame(ctx context.Context, current *GameVersion, wanted GameVersion) (bool, error)
 }
 
 // CommandRunner runs a hook command (prot/lip-workspace.7.scd, "Running
@@ -119,8 +125,9 @@ type CommandRunner interface {
 	Run(ctx context.Context, dir, command string, env []string, output io.Writer) (exitCode int, err error)
 }
 
-// GameVersion is the version of the game of a workspace, the server or the
-// client (prot/lip-package.7.scd, "Dependency kinds").
+// GameVersion is the game of a workspace, the server or the client
+// (prot/lip-package.7.scd, "Dependency kinds"), as the state file records it
+// (prot/state.json.5.scd, game).
 type GameVersion struct {
 	// Version is the version the game satisfies dependencies with, such as
 	// "1.21.130" or "1.21.130-patch.3".
@@ -128,20 +135,22 @@ type GameVersion struct {
 	// Build is the build of the game, such as "1.21.130.3"; "" when not
 	// known.
 	Build string `json:"build"`
+	// BuildHint is the variant of the game dependency: "" (the host's
+	// choice), "windows" or "linux" (the build of the server).
+	BuildHint string `json:"build_hint"`
 }
 
-// GameProvider installs the game of a workspace: the host's own work, never
-// inside the transaction of the SDK (prot/lip-package.7.scd, "Dependency
-// kinds").
+// GameProvider installs the game of a workspace: the host's own work, done
+// before the transaction of the SDK, after the user agreed
+// (Confirmer.ConfirmGame). The SDK never removes the game: uninstalling
+// packages leaves it as it is.
 type GameProvider interface {
 	// Installed is the game installed in the workspace; nil when none is.
 	Installed(ctx context.Context, workspace string) (*GameVersion, error)
 	// Install installs version of the game in the workspace, replacing the
-	// game there. buildHint is the platform of the build to install
-	// ("windows", "linux") or "" for the host's choice.
-	Install(ctx context.Context, workspace, version, buildHint string, progress func(report.Progress)) error
-	// Uninstall removes the game from the workspace.
-	Uninstall(ctx context.Context, workspace string, progress func(report.Progress)) error
+	// game there. build is the variant of the game dependency, the build to
+	// install ("windows", "linux"), or "" for the host's choice.
+	Install(ctx context.Context, workspace, version, build string, progress func(report.Progress)) error
 }
 
 // SetAppName sets the application name the messages of the SDK use, e.g.
