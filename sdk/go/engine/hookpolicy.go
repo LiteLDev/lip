@@ -51,7 +51,7 @@ func SkipHooks(ctx context.Context, runHooks bool) bool {
 // ConfirmHooksFor returns the Options.Confirmer of an operation run with
 // ctx: fallback (such as the application's window asking its user), whose
 // hook confirmation the Confirm of the policy of ctx replaces. With neither
-// it returns nil, which answers yes, as lip does without a terminal.
+// it returns nil, which is host.Unattended.
 func ConfirmHooksFor(ctx context.Context, fallback host.Confirmer) host.Confirmer {
 	confirm := HookPolicyOf(ctx).Confirm
 	if confirm == nil {
@@ -61,7 +61,7 @@ func ConfirmHooksFor(ctx context.Context, fallback host.Confirmer) host.Confirme
 }
 
 // policyConfirmer confirms hook commands with the policy's function and the
-// game with base (nil answers yes).
+// game with base (nil is host.Unattended, which declines).
 type policyConfirmer struct {
 	hooks ConfirmHooksFunc
 	base  host.Confirmer
@@ -74,7 +74,7 @@ func (c *policyConfirmer) ConfirmHooks(ctx context.Context, packages []HookConfi
 func (c *policyConfirmer) ConfirmGame(ctx context.Context, current *host.GameVersion, wanted host.GameVersion) (
 	bool, error) {
 	if c.base == nil {
-		return true, nil
+		return host.Unattended.ConfirmGame(ctx, current, wanted)
 	}
 	return c.base.ConfirmGame(ctx, current, wanted)
 }

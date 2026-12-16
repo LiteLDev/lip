@@ -91,9 +91,9 @@ func gameDeps(entry *pkgmodel.Entry) []gameDep {
 	return out
 }
 
-// GameChange is the game that an operation installs through the host's
-// GameProvider.
-type GameChange struct {
+// gameChange is the game that an operation installs through the host's
+// GameProvider (Plan reports it as its first PlannedPackage).
+type gameChange struct {
 	// Version is the build of the game installed (e.g. "1.21.130.3").
 	Version string
 	// BuildHint is the variant of the dependency on the game that asked for
@@ -319,7 +319,7 @@ func (ws *workspace) setGame(build string) {
 // the newest build that satisfies every dependency on it of the entries of
 // the packages planned; nil when the game stays as it is.
 func (e *Engine) planGame(ctx context.Context, ws *workspace, op operation, entries []*pkgmodel.Entry) (
-	*GameChange, error) {
+	*gameChange, error) {
 	if e.opts.Game == nil || op.uninstall {
 		return nil, nil
 	}
@@ -354,7 +354,7 @@ func (e *Engine) planGame(ctx context.Context, ws *workspace, op operation, entr
 			e.info(fmt.Sprintf("%s %s is already installed in this workspace.", gameName, ws.gameTarget))
 			return nil, nil
 		}
-		return &GameChange{Version: ws.gameTarget, BuildHint: hint, Installed: ws.installedGame}, nil
+		return &gameChange{Version: ws.gameTarget, BuildHint: hint, Installed: ws.installedGame}, nil
 	}
 	if len(ranges) == 0 {
 		return nil, nil
@@ -372,7 +372,7 @@ func (e *Engine) planGame(ctx context.Context, ws *workspace, op operation, entr
 	if err != nil {
 		return nil, err
 	}
-	return &GameChange{Version: build, BuildHint: hint, Installed: ws.installedGame}, nil
+	return &gameChange{Version: build, BuildHint: hint, Installed: ws.installedGame}, nil
 }
 
 // gameIs reports whether the installed game is the build target: by build,
@@ -432,7 +432,7 @@ func (e *Engine) requestGame(ctx context.Context, ws *workspace, op operation, r
 }
 
 // describe is how messages name a change of the game.
-func (g *GameChange) describe() string {
+func (g *gameChange) describe() string {
 	s := gameName + " " + g.Version
 	if g.BuildHint != "" {
 		s += " (" + strconv.Quote(g.BuildHint) + " build)"
@@ -444,13 +444,14 @@ func (g *GameChange) describe() string {
 }
 
 // confirmGame asks the host whether to install the game of a change
-// (Options.Confirmer; nil answers yes). Declined, the operation fails with
+// (Options.Confirmer; nil is host.Unattended, which declines). Declined, the operation fails with
 // CodeGameVersionUnsupported before it changes anything.
-func (e *Engine) confirmGame(ctx context.Context, ws *workspace, g *GameChange) error {
-	if e.opts.Confirmer == nil {
-		return nil
+func (e *Engine) confirmGame(ctx context.Context, ws *workspace, g *gameChange) error {
+	confirmer := e.opts.Confirmer
+	if confirmer == nil {
+		confirmer = host.Unattended
 	}
-	yes, err := e.opts.Confirmer.ConfirmGame(ctx, ws.installedGameVersion, gameVersionOf(g.Version))
+	yes, err := confirmer.ConfirmGame(ctx, ws.installedGameVersion, gameVersionOf(g.Version))
 	if err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return ctxErr
@@ -467,7 +468,7 @@ func (e *Engine) confirmGame(ctx context.Context, ws *workspace, g *GameChange) 
 // applyGame installs the game of a change through the host, then writes the
 // state file with the new game and the packages as before
 // (prot/lip-workspace.7.scd, "The game").
-func (e *Engine) applyGame(ctx context.Context, ws *workspace, g *GameChange) error {
+func (e *Engine) applyGame(ctx context.Context, ws *workspace, g *gameChange) error {
 	e.info("Installing " + g.describe())
 	progress := func(p report.Progress) { e.rep.Progress(p) }
 	if err := e.opts.Game.Install(ctx, e.Dir, g.Version, g.BuildHint, progress); err != nil {

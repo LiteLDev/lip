@@ -75,9 +75,9 @@ type Options struct {
 	// hook commands of the packages that need a confirmation (lip's
 	// prot/lip-workspace.7.scd, "Confirming hook commands"; false skips
 	// them and the operation goes on), and whether to install or upgrade the
-	// game (false fails the operation). nil answers yes, as lip does without
-	// a terminal. It is never called in a dry run, nor about hooks when the
-	// operation runs none (ignoreScripts).
+	// game (false fails the operation). nil is host.Unattended: hook
+	// commands run, and no game is installed. It is never called in a dry
+	// run, nor about hooks when the operation runs none (ignoreScripts).
 	Confirmer host.Confirmer
 }
 
@@ -85,32 +85,41 @@ type Options struct {
 // (host.HookConfirmation).
 type HookConfirmation = host.HookConfirmation
 
-// InstalledPackage is a package of the state file.
+// InstalledPackage is a package of the state file (prot/lip-sdk.3.scd,
+// "engine", Engine.packages).
 type InstalledPackage struct {
 	// Identity is the package id, then '#' and the variant when not "".
-	Identity string
-	ID       string
-	Variant  string
-	Version  string
+	Identity string `json:"identity"`
+	ID       string `json:"id"`
+	Variant  string `json:"variant"`
+	Version  string `json:"version"`
 	// Name is the name its package file gives it (info.name); "" for none.
-	Name string
-	// Logo, Description and Tags are the info.logo (an https URL),
-	// info.description and info.tags of its package file; empty for none.
-	Logo        string
-	Description string
-	Tags        []string
+	Name string `json:"name"`
+	// Description, Logo and Tags are the info.description, info.logo (an
+	// https URL) and info.tags of its package file; empty for none.
+	Description string   `json:"description"`
+	Logo        string   `json:"logo"`
+	Tags        []string `json:"tags"`
 	// Explicit is whether a request named it (as opposed to a dependency).
-	Explicit bool
+	Explicit bool `json:"explicit"`
 	// Ref is the source it was installed from: the source of the request or
 	// the key of the dependency it was resolved for.
-	Ref string
+	Ref string `json:"ref"`
 	// Files are the workspace-relative paths the state file records as the
 	// package's, e.g. "mods/foo/foo.dll". Empty when it records none (a
 	// workspace derived from tooth_lock.json without files).
-	Files []string
-	// Worlds are the world directories its "mcworld" assets went to
-	// (workspace-relative); the package does not own them.
-	Worlds []string
+	Files []string `json:"files"`
+	// FromToothJSON is whether its package file was read from a tooth.json,
+	// as the state file records it (prot/state.json.5.scd, "The origin of a
+	// package file"); false when it records nothing.
+	FromToothJSON bool `json:"fromToothJson"`
+}
+
+// InstalledList is what List gives (prot/lip-list.1.scd): the explicitly
+// and the implicitly installed packages, as "<identity>@<version>".
+type InstalledList struct {
+	Explicit []string `json:"explicit"`
+	Implicit []string `json:"implicit"`
 }
 
 // Engine is the package service for one workspace: install, update, uninstall
@@ -129,10 +138,6 @@ type Engine struct {
 	inst   *install.Installer
 	// newID returns the id of a new progress bar.
 	newID func() string
-	// onPlan: compat_legacy_variants.go (Plan); onGame receives the change
-	// of the game a dry run plans.
-	onPlan func(*pkgmodel.LockFile)
-	onGame func(*GameChange)
 	// levimc reads levimc.org (levimc.go); readCurseForge reads the
 	// CurseForge API with the application's key, nil without one.
 	levimc         *levimcClient
@@ -209,6 +214,8 @@ func (e *Engine) warning(msg string) { e.rep.Warning(msg) }
 // operation is OperationOptions.
 type operation struct {
 	dryRun, ignoreScripts, noDependencies bool
+	// onPlan receives what a dry run would do (OperationOptions.onPlan).
+	onPlan func(ws *workspace, cs changeSet, final *pkgmodel.LockFile)
 	// uninstall: the operation is an uninstall.
 	uninstall bool
 }
@@ -289,9 +296,26 @@ func (e *Engine) newProvider() archiveProvider {
 	return p
 }
 
+// OperationOptions are the options of an operation (prot/lip-sdk.3.scd,
+// "engine"): a dry run (prot/lip.1.scd, "Dry run"); running no hook command
+// (prot/lip-workspace.7.scd, "Confirming hook commands"); installing or
+// uninstalling the requested packages without their dependencies (Update
+// ignores it). Whether an install or an update may install or upgrade the
+// game is the answer of Options.Confirmer (host.Confirmer.ConfirmGame).
+type OperationOptions struct {
+	DryRun         bool `json:"dryRun"`
+	IgnoreScripts  bool `json:"ignoreScripts"`
+	NoDependencies bool `json:"noDependencies"`
+
+	// onPlan receives what a dry run would do (plan.go, Plan).
+	onPlan func(ws *workspace, cs changeSet, final *pkgmodel.LockFile)
+}
+
 // Install is McmodService.Install (prot/lip-install.1.scd).
-func (e *Engine) Install(ctx context.Context, packages []string, dryRun, ignoreScripts, noDependencies bool) error {
-	op := operation{dryRun: dryRun, ignoreScripts: ignoreScripts, noDependencies: noDependencies}
+func (e *Engine) Install(ctx context.Context, packages []string, options OperationOptions) error {
+	noDependencies := options.NoDependencies
+	op := operation{dryRun: options.DryRun, ignoreScripts: options.IgnoreScripts, noDependencies: noDependencies,
+		onPlan: options.onPlan}
 	release, err := e.beginOperation(op)
 	if err != nil {
 		return err
@@ -378,8 +402,9 @@ func (e *Engine) Install(ctx context.Context, packages []string, dryRun, ignoreS
 }
 
 // Uninstall is McmodService.Uninstall (prot/lip-uninstall.1.scd).
-func (e *Engine) Uninstall(ctx context.Context, packages []string, dryRun, ignoreScripts, noDependencies bool) error {
-	op := operation{dryRun: dryRun, ignoreScripts: ignoreScripts, noDependencies: noDependencies, uninstall: true}
+func (e *Engine) Uninstall(ctx context.Context, packages []string, options OperationOptions) error {
+	op := operation{dryRun: options.DryRun, ignoreScripts: options.IgnoreScripts,
+		noDependencies: options.NoDependencies, uninstall: true}
 	release, err := e.beginOperation(op)
 	if err != nil {
 		return err
@@ -422,7 +447,7 @@ func (e *Engine) Uninstall(ctx context.Context, packages []string, dryRun, ignor
 			return &Error{Msg: fmt.Sprintf("Package '%s' is not installed in this workspace, so it cannot be"+
 				" uninstalled. List the installed packages to see their identities.", arg)}
 		}
-		if !noDependencies {
+		if !op.noDependencies {
 			for _, i := range matched {
 				if p := &ws.lock.Packages[i]; !p.Explicit {
 					return &Error{Msg: fmt.Sprintf("Package '%s' was installed as a dependency of other"+
@@ -439,7 +464,7 @@ func (e *Engine) Uninstall(ctx context.Context, packages []string, dryRun, ignor
 		}
 	}
 
-	if noDependencies {
+	if op.noDependencies {
 		e.warning("--no-dependencies is enabled. This operation may result in a broken workspace.")
 		var changes []change
 		for i := len(ws.lock.Packages) - 1; i >= 0; i-- {
@@ -479,8 +504,8 @@ func (e *Engine) Uninstall(ctx context.Context, packages []string, dryRun, ignor
 }
 
 // Update is McmodService.Update (prot/lip-update.1.scd).
-func (e *Engine) Update(ctx context.Context, packages []string, dryRun, ignoreScripts bool) error {
-	op := operation{dryRun: dryRun, ignoreScripts: ignoreScripts}
+func (e *Engine) Update(ctx context.Context, packages []string, options OperationOptions) error {
+	op := operation{dryRun: options.DryRun, ignoreScripts: options.IgnoreScripts, onPlan: options.onPlan}
 	release, err := e.beginOperation(op)
 	if err != nil {
 		return err
@@ -631,12 +656,12 @@ func (e *Engine) Update(ctx context.Context, packages []string, dryRun, ignoreSc
 // List returns the packages of the state file as "<identity>@<version>",
 // in installation order, explicitly installed packages and dependency
 // packages apart (prot/lip-list.1.scd; ReferenceClient.List).
-func (e *Engine) List(ctx context.Context) (explicit, implicit []string, err error) {
+func (e *Engine) List(ctx context.Context) (*InstalledList, error) {
 	packages, err := e.Packages(ctx)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	explicit, implicit = []string{}, []string{}
+	explicit, implicit := []string{}, []string{}
 	for _, p := range packages {
 		s := p.Identity + "@" + p.Version
 		if p.Explicit {
@@ -647,7 +672,7 @@ func (e *Engine) List(ctx context.Context) (explicit, implicit []string, err err
 			implicit = append(implicit, s)
 		}
 	}
-	return explicit, implicit, nil
+	return &InstalledList{Explicit: explicit, Implicit: implicit}, nil
 }
 
 // Packages is McmodService.List: the packages of the state file. The
@@ -673,18 +698,18 @@ func (e *Engine) Packages(ctx context.Context) ([]InstalledPackage, error) {
 	for i := range lf.Packages {
 		p := &lf.Packages[i]
 		out = append(out, InstalledPackage{
-			Identity:    install.LockedIdentity(p),
-			ID:          stringMember(p.Manifest, "id"),
-			Variant:     p.Variant,
-			Version:     install.LockedVersion(p),
-			Name:        stringMember(objectMember(p.Manifest, "info"), "name"),
-			Logo:        stringMember(objectMember(p.Manifest, "info"), "logo"),
-			Description: stringMember(objectMember(p.Manifest, "info"), "description"),
-			Tags:        stringsMember(objectMember(p.Manifest, "info"), "tags"),
-			Explicit:    p.Explicit,
-			Ref:         p.Ref,
-			Files:       slices.Clone(p.Files),
-			Worlds:      slices.Clone(p.Worlds),
+			Identity:      install.LockedIdentity(p),
+			ID:            stringMember(p.Manifest, "id"),
+			Variant:       p.Variant,
+			Version:       install.LockedVersion(p),
+			Name:          stringMember(objectMember(p.Manifest, "info"), "name"),
+			Logo:          stringMember(objectMember(p.Manifest, "info"), "logo"),
+			Description:   stringMember(objectMember(p.Manifest, "info"), "description"),
+			Tags:          stringsMember(objectMember(p.Manifest, "info"), "tags"),
+			Explicit:      p.Explicit,
+			Ref:           p.Ref,
+			Files:         slices.Clone(p.Files),
+			FromToothJSON: recordedFromTooth(p),
 		})
 	}
 	return out, nil
@@ -1252,7 +1277,7 @@ type changeSet struct {
 	finish  func(remaining []pkgmodel.LockedPackage) []pkgmodel.LockedPackage
 	// game is the game installed through the host before the transaction
 	// (game.go); nil for none.
-	game *GameChange
+	game *gameChange
 }
 
 // changes is Changes: from the installed packages to the planned package
@@ -1654,11 +1679,8 @@ func (e *Engine) execute(ctx context.Context, ws *workspace, op operation, cs ch
 		e.info("Dry run: would install " + cs.game.describe())
 	}
 	if op.dryRun {
-		if e.onPlan != nil { // compat_legacy_variants.go
-			e.onPlan(final)
-		}
-		if e.onGame != nil {
-			e.onGame(cs.game)
+		if op.onPlan != nil { // plan.go
+			op.onPlan(ws, cs, final)
 		}
 		return nil
 	}

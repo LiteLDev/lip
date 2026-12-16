@@ -110,7 +110,7 @@ func TestInstallCancelledWhileApplyingUndoesChanges(t *testing.T) {
 		return nil
 	})
 	before := h.snapshot()
-	err := h.e.Install(ctx, []string{"a.zip", "b.zip"}, false, false, false)
+	err := h.e.Install(ctx, []string{"a.zip", "b.zip"}, OperationOptions{})
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("err = %v", err)
 	}
@@ -199,7 +199,7 @@ func TestDryRunAfterInterruptedOperationWarnsAndLeavesIt(t *testing.T) {
 	h.must(killed.DeleteFile("mods/Base/Base.dll"))
 	killed.Close()
 	before := h.snapshot()
-	h.must(h.e.Uninstall(context.Background(), []string{"example.com/base"}, true, false, false))
+	h.must(h.e.Uninstall(context.Background(), []string{"example.com/base"}, OperationOptions{DryRun: true}))
 	equalMaps(t, h.snapshot(), before)
 	if !h.rec.hasWarning("interrupted") {
 		t.Fatal(h.rec.warnings)
@@ -209,7 +209,7 @@ func TestDryRunAfterInterruptedOperationWarnsAndLeavesIt(t *testing.T) {
 func TestDryRunNewWorkspaceCreatesNoMetaDirectory(t *testing.T) {
 	h := newHarness(t)
 	h.addModZip("Base", "")
-	h.must(h.e.Install(context.Background(), []string{"base.zip"}, true, false, false))
+	h.must(h.e.Install(context.Background(), []string{"base.zip"}, OperationOptions{DryRun: true}))
 	for _, d := range []string{".lip", "mods"} {
 		if _, err := os.Stat(h.path(d)); err == nil {
 			t.Fatalf("%s created", d)

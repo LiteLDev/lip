@@ -42,8 +42,8 @@ capability:
 
 | Capability | API |
 |---|---|
-| Install, update, uninstall, plan, dry run | `engine.New`, `Engine.Install`, `Update`, `Uninstall`, `Plan`, `Close` |
-| Installed packages | `Engine.List`, `Engine.Packages`, `pkgfile.LoadWorkspace`, `install.LockedIdentity` |
+| Install, update, uninstall, plan, dry run | `engine.New`, `Engine.Install`, `Update`, `Uninstall` (`engine.OperationOptions`), `Plan` (`[]engine.PlannedPackage`, the game first), `Close` |
+| Installed packages and the game | `Engine.List` (`InstalledList`), `Engine.Packages`, `Engine.Game`, `pkgfile.LoadWorkspace`, `install.LockedIdentity` |
 | Package arguments and sources | `ref.ParsePackageSpec`, `ParsePackageSpecLenient`, `PackageKey`, `Identity`, `IsValidVariant` |
 | Hooks | `engine.ConfirmHooksFor`, `SkipHooks`, `WithHookPolicy`, `HookPolicy` |
 | Messages and progress | `host.Reporter`, `report.Progress` |
@@ -58,7 +58,7 @@ capability:
 | Configuration files of mods | `modconfig.Files`, `Read`, `Check`, `Save`, `SchemaSource` |
 | The load order of mods | `modorder.Compute`, `ComputePreferred`, `Write`, `WritePreferred`, `Load`, `LegacyPreferred` |
 | Modpacks | `modpack.BuildPlan`, `Exclude`, `Plan.Manifest`, `Plan.Write`; importing: `localcontent.LocalPackageArgument` |
-| Local content | `localcontent.Read`, `Adopt`, `ZipIsPackage`, `archive.NewDirectorySource`, `OpenZipFile`, `install.FindWorld`, `WorldName` |
+| Local content | `engine.ReadLocal`, `Engine.Store`, `Engine.ImportLocalMod`, `ReleaseLocalMod`, `Engine.Adopt`, `localcontent.Read`, `ZipIsPackage`, `archive.NewDirectorySource`, `OpenZipFile`, `install.FindWorld`, `WorldName` |
 | Configuration of lip | `config.Store` (`Get`, `Set`, `Delete`, `List`, `RunHooks`) |
 | GitHub proxy, region | `config.EffectiveGithubProxy`, `NormalizeGithubProxy`, `IsValidGithubProxy`, `DescribeGithubProxy`, `IsMainlandChina`, `InMainlandChina`, `githubproxy.Rewrite` |
 | Network proxy | `httpclient.Transport`, `Proxy`, `ProxyFunc` |
@@ -191,8 +191,8 @@ e := engine.New("/path/to/instance", engine.Options{
 }, myReporter)
 defer e.Close()
 
-err := e.Install(ctx, []string{"github.com/LiteLDev/LeviLamina"}, false /* dryRun */,
-	engine.SkipHooks(ctx, runHooks) /* ignoreScripts */, false /* noDependencies */)
+err := e.Install(ctx, []string{"github.com/LiteLDev/LeviLamina"},
+	engine.OperationOptions{IgnoreScripts: engine.SkipHooks(ctx, runHooks)})
 ```
 
 `engine.Options`:
@@ -216,7 +216,8 @@ err := e.Install(ctx, []string{"github.com/LiteLDev/LeviLamina"}, false /* dryRu
   `curseforge.com/<project>` cannot be read.
 - `LegacyRoleVariants`: LeviLauncher's reading of `#client` dependencies of `tooth.json`
   packages (`prot/lip-workspace.7.scd`, "Role variants"). Off by default.
-- `Confirmer`: see "Callbacks".
+- `Confirmer`: see "Callbacks". `nil` is `host.Unattended`, the ready-made confirmer of a host
+  that can ask nobody: hook commands run, and no game is installed.
 
 The `Engine` methods take a `context.Context`. Each operation is atomic
 (`prot/lip-workspace.7.scd`, "Atomicity"): when it fails or `ctx` is cancelled, the engine
@@ -320,7 +321,7 @@ err = s.Set(config.ScopeUser, config.GithubProxyKey, "https://proxy.example/")
 - `localcontent.LocalPackageArgument(path, side, platform)` tells whether a local path is a
   LeviMC package (`prot/lip-package.7.scd`, "Local paths"). On success it returns the package
   argument; otherwise one of the stable errors above. With `ErrNotAPackage`, the caller may
-  install the path as content (`localcontent.Read`).
+  install the path as content (`engine.ReadLocal`, `Engine.Store`, or `Engine.ImportLocalMod`).
 - `modconfig.Read`, `Check` and `Save` edit the configuration files of a mod
   (`prot/lip-tui.1.scd`, "Configuration"). `modconfig.SchemaSource.Fetch` gets schema URLs,
   and `CacheDir` keeps their `http-<H>` cache entries.

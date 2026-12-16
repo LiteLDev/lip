@@ -285,15 +285,15 @@ func (h *harness) summary() []string {
 }
 
 func (h *harness) install(args ...string) error {
-	return h.e.Install(context.Background(), args, false, false, false)
+	return h.e.Install(context.Background(), args, OperationOptions{})
 }
 
 func (h *harness) uninstall(args ...string) error {
-	return h.e.Uninstall(context.Background(), args, false, false, false)
+	return h.e.Uninstall(context.Background(), args, OperationOptions{})
 }
 
 func (h *harness) update(args ...string) error {
-	return h.e.Update(context.Background(), args, false, false)
+	return h.e.Update(context.Background(), args, OperationOptions{})
 }
 
 func (h *harness) must(err error) {

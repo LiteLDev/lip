@@ -86,6 +86,12 @@ type Package struct {
 // Read reads the identity of content and makes its content package, with an
 // entry for the client side and the platform.
 func Read(c Content, platform string) (*Package, error) {
+	return ReadFor(c, pkgmodel.SideClient, platform)
+}
+
+// ReadFor is Read with an entry for side and platform
+// (prot/lip-package.7.scd, "Content packages").
+func ReadFor(c Content, side, platform string) (*Package, error) {
 	c.Dir = strings.Trim(c.Dir, "/")
 	src := c.Src
 	if c.Dir != "" {
@@ -167,18 +173,18 @@ func Read(c Content, platform string) (*Package, error) {
 	}
 	p.src = "content/" + safeFileName(stem) + "." + string(c.Type)
 	p.content.Src = src
-	if err := p.makeManifest(platform); err != nil {
+	if err := p.makeManifest(side, platform); err != nil {
 		return nil, err
 	}
 	return p, nil
 }
 
-func (p *Package) makeManifest(platform string) error {
+func (p *Package) makeManifest(side, platform string) error {
 	asset := doc.NewObject()
 	asset.Set("type", string(p.Type))
 	asset.Set("src", p.src)
 	entry := doc.NewObject()
-	entry.Set("side", pkgmodel.SideClient)
+	entry.Set("side", side)
 	entry.Set("platform", platform)
 	entry.Set("assets", []any{asset})
 	variants := doc.NewObject()

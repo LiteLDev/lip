@@ -103,6 +103,7 @@ func TestClientGameUnknownGameSatisfiesEveryRange(t *testing.T) {
 
 func TestClientGameRequestIsInstalledByTheHost(t *testing.T) {
 	h := newClientGameHarness(t, "1.21.50.07")
+	h.e.opts.Confirmer = testConfirmer{}
 	h.addDownload(levimcAPI+"mc/gdk/versions/index.json", []byte(`{ "release": [ { "version": "1.21.60.10" },`+
 		` { "version": "1.21.60.03" }, { "version": "1.21.50.07" } ], "preview": [ { "version": "1.21.70.20" } ] }`))
 	h.must(h.install("github.com/liteldev/MINECRAFT@1.21.60"))

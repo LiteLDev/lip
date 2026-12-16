@@ -78,7 +78,7 @@ func TestExportContentPackagesAndModsInstallsBack(t *testing.T) {
 		}
 		imported = append(imported, path)
 	}
-	if err := newEngine(root).Install(ctx, imported, false, false, false); err != nil {
+	if err := newEngine(root).Install(ctx, imported, engine.OperationOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	// Played since: the world changed.
@@ -143,7 +143,7 @@ func TestExportContentPackagesAndModsInstallsBack(t *testing.T) {
 
 	// It installs back.
 	target := t.TempDir()
-	if err := newEngine(target).Install(ctx, []string{out}, false, false, false); err != nil {
+	if err := newEngine(target).Install(ctx, []string{out}, engine.OperationOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	for _, p := range []string{"mods/Chat/chat.dll", "mods/Raw/raw.dll", "mods/Other/o.dll",

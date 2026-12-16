@@ -28,6 +28,7 @@ func gameWorkspace(t *testing.T, gameKey string) (*harness, *stubGame, string) {
 	h := newHarness(t)
 	game := &stubGame{}
 	h.e.opts.Game = game
+	h.e.opts.Confirmer = testConfirmer{} // agrees to every game
 	h.addDownload(levimcAPI+"mc/bds/versions/index.json", []byte(`{ "server/win-x64": [ "1.21.120.4",`+
 		` "1.21.130.3", "1.21.130.4", "1.21.131.1" ], "server/linux-x64": [ "1.21.130.2" ] }`))
 	for _, v := range []string{"1.0.0", "1.1.0"} {
@@ -77,6 +78,15 @@ func (h *harness) assertRecordedGame(build, hint string) {
 	}
 }
 
+// plannedStrings are the entries of a plan as "<identity>@<version> <action>".
+func plannedStrings(plan []PlannedPackage) []string {
+	var out []string
+	for _, p := range plan {
+		out = append(out, p.Identity+"@"+p.Version+" "+string(p.Action))
+	}
+	return out
+}
+
 // listedTags reports whether the version tags of a repository were listed.
 func (h *harness) listedTags(spec string) bool {
 	h.git.mu.Lock()
@@ -88,7 +98,7 @@ func TestDryRunAsksTheHostForTheGameAndResolvesLeviLaminaFromGitTags(t *testing.
 	for _, key := range []string{"minecraft", "bds", pkgmodel.MinecraftID, pkgmodel.BDSID} {
 		t.Run(key, func(t *testing.T) {
 			h, game, file := gameWorkspace(t, key)
-			plan, err := h.e.Plan(context.Background(), false, []string{file})
+			plan, err := h.e.Plan(context.Background(), []string{file}, false)
 			h.must(err)
 			if game.asked == 0 {
 				t.Fatal("the host was not asked for the game")
@@ -96,15 +106,14 @@ func TestDryRunAsksTheHostForTheGameAndResolvesLeviLaminaFromGitTags(t *testing.
 			if len(game.installed) != 0 {
 				t.Fatalf("a dry run installed the game: %v", game.installed)
 			}
-			if plan.Game == nil || plan.Game.Version != "1.21.130.4" {
-				t.Fatalf("game %+v, want 1.21.130.4", plan.Game)
-			}
-			var got []string
-			for _, p := range plan.Packages {
-				got = append(got, p.Identity+"@"+p.Version)
-			}
-			if want := []string{leviLaminaID + "@1.1.0", "example.com/servermod@1.0.0"}; !slices.Equal(got, want) {
+			want := []string{pkgmodel.MinecraftID + "@1.21.130-patch.4 install",
+				leviLaminaID + "@1.1.0 install", "example.com/servermod@1.0.0 install"}
+			if got := plannedStrings(plan); !slices.Equal(got, want) {
 				t.Fatalf("planned %v, want %v", got, want)
+			}
+			if g := plan[0].Game; g == nil || *g != (GameVersion{Build: "1.21.130.4", Release: "1.21.130",
+				Patch: "1.21.130-patch.4"}) {
+				t.Fatalf("game %+v", g)
 			}
 			if !h.listedTags(leviLaminaID) {
 				t.Fatal("the versions of LeviLamina did not come from its git tags")
@@ -144,10 +153,10 @@ func TestDryRunAsksTheHostForTheGameAndResolvesLeviLaminaFromGitTags(t *testing.
 }
 
 func TestBuildHintOfBdsIsThatOfMinecraft(t *testing.T) {
-	var plans []*OperationPlan
+	var plans [][]PlannedPackage
 	for _, key := range []string{"bds#linux", "minecraft#linux"} {
 		h, game, file := gameWorkspace(t, key)
-		plan, err := h.e.Plan(context.Background(), false, []string{file})
+		plan, err := h.e.Plan(context.Background(), []string{file}, false)
 		h.must(err)
 		plans = append(plans, plan)
 		h.must(h.install(file))
@@ -157,7 +166,8 @@ func TestBuildHintOfBdsIsThatOfMinecraft(t *testing.T) {
 		h.assertRecordedGame("1.21.130.2", "linux")
 		h.assertNoGameRepository()
 	}
-	if *plans[0].Game != *plans[1].Game || len(plans[0].Packages) != len(plans[1].Packages) {
+	if !slices.Equal(plannedStrings(plans[0]), plannedStrings(plans[1])) || *plans[0][0].Game != *plans[1][0].Game ||
+		plans[0][0].Game.BuildHint != "linux" {
 		t.Fatalf("bds#linux planned %+v, minecraft#linux %+v", plans[0], plans[1])
 	}
 }
@@ -250,5 +260,42 @@ func TestGameStaysRecordedWhenThePackagesFail(t *testing.T) {
 	h.assertRecordedGame("1.21.130.4", "")
 	if len(h.packages()) != 0 || h.exists("f.txt") {
 		t.Fatalf("the failed install left %v", h.summary())
+	}
+}
+
+func TestWithoutConfirmerNoGameIsInstalled(t *testing.T) {
+	h, game, file := gameWorkspace(t, "minecraft")
+	h.e.opts.Confirmer = nil // host.Unattended
+	err := h.install(file)
+	if CodeOf(err) != CodeGameVersionUnsupported || len(game.installed) != 0 || h.hasLock() {
+		t.Fatalf("install = %v, installed %v", err, game.installed)
+	}
+	if yes, _ := host.Unattended.ConfirmHooks(context.Background(), nil); !yes {
+		t.Fatal("Unattended declined hook commands")
+	}
+}
+
+func TestPlanEntriesReplaceMarkAndUninstall(t *testing.T) {
+	h := newHarness(t)
+	const lib, app = "example.com/lib", "example.com/app"
+	h.addTag(lib, "1.0.0", "lip.toml", pkgJSON(lib, "1.0.0", selfAsset("l.txt", "l.txt")), "l.txt", "l")
+	h.addTag(app, "1.0.0", "lip.toml", pkgJSON(app, "1.0.0", `"deps": { "`+lib+`": "*" }, `+
+		selfAsset("a.txt", "a.txt")), "a.txt", "a1")
+	h.must(h.install(app))
+
+	plan, err := h.e.Plan(context.Background(), []string{lib}, false)
+	h.must(err)
+	if got, want := plannedStrings(plan), []string{lib + "@1.0.0 mark"}; !slices.Equal(got, want) {
+		t.Fatalf("planned %v, want %v", got, want)
+	}
+
+	h.addTag(app, "2.0.0", "lip.toml", pkgJSON(app, "2.0.0", selfAsset("a.txt", "a.txt")), "a.txt", "a2")
+	plan, err = h.e.Plan(context.Background(), []string{app}, true)
+	h.must(err)
+	if got, want := plannedStrings(plan), []string{lib + "@1.0.0 uninstall", app + "@2.0.0 replace"}; !slices.Equal(got, want) {
+		t.Fatalf("planned %v, want %v", got, want)
+	}
+	if h.read("a.txt") != "a1" {
+		t.Fatal("Plan changed the workspace")
 	}
 }

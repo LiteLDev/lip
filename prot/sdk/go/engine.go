@@ -15,14 +15,13 @@
 // prot/lip-compatibility.7.scd) on top of the other packages of the SDK:
 //
 //	New(dir, Options{GithubProxy, HTTPClient, Side, Platform, Game, Runner, Confirmer}, reporter)
-//	Install(packages, dryRun, ignoreScripts, noDependencies)
-//	Update(packages, dryRun, ignoreScripts)
-//	Uninstall(packages, dryRun, ignoreScripts, noDependencies)
-//	Plan(update, packages) -> OperationPlan (a dry run's packages and game)
-//	List() -> explicit, implicit "<identity>@<version>"
-//	Packages() -> []InstalledPackage
-//	HasJournal(), Recover()
-//	ImportLocalMod(folder, source, replace), ReleaseLocalMod(folder)
+//	Install(requests, OperationOptions{DryRun, IgnoreScripts, NoDependencies})
+//	Update(requests, OperationOptions), Uninstall(requests, OperationOptions)
+//	Plan(requests, update) -> []PlannedPackage (the game first)
+//	List() -> InstalledList, Packages() -> []InstalledPackage, Game()
+//	HasJournal(), Recover(), Adopt()
+//	ReadLocal(path, side, platform), Store(LocalPackage)
+//	ImportLocalMod(path) -> identity, ReleaseLocalMod(identity)
 //	CacheClean(), CacheSize()
 //
 // Dependency kinds (prot/lip-package.7.scd, "Dependency kinds"): keys
@@ -159,8 +158,8 @@ func SkipHooks(ctx context.Context, runHooks bool) bool { panic("stub") }
 // ConfirmHooksFor returns the Options.Confirmer of an operation run with
 // ctx: fallback (such as the application's window asking its user), whose
 // hook confirmation the Confirm of the policy of ctx replaces (its game
-// confirmation stays fallback's, yes without one). With neither it returns
-// nil, which answers yes, as lip does without a terminal.
+// confirmation stays fallback's, host.Unattended's without one). With
+// neither it returns nil, which is host.Unattended.
 func ConfirmHooksFor(ctx context.Context, fallback host.Confirmer) host.Confirmer { panic("stub") }
 
 // CodeOf is the stable error code of an error of the engine (Code*), "" for
@@ -177,32 +176,85 @@ const (
 	CodeGameVersionUnsupported = "ERR_PKG_GAME_VERSION_UNSUPPORTED"
 )
 
-// OperationPlan is what an operation would do (Plan): the packages of the
-// state file it would write, and the change of the game it would make
-// through the host (nil for none).
-type OperationPlan struct {
-	Packages []PlannedPackage
-	Game     *GameChange
+// PlannedAction is what an operation does to one package (PlannedPackage).
+type PlannedAction string
+
+const (
+	// ActionInstall: the package is installed; it was not before.
+	ActionInstall PlannedAction = "install"
+	// ActionUninstall: the package is uninstalled.
+	ActionUninstall PlannedAction = "uninstall"
+	// ActionReplace: the installed package is installed again: another
+	// version, commit or source of the same identity, or its content
+	// restored.
+	ActionReplace PlannedAction = "replace"
+	// ActionMark: only whether the package is explicitly installed changes.
+	ActionMark PlannedAction = "mark"
+)
+
+// GameVersion is a game (prot/lip-sdk.3.scd, "versions", GameVersion): its
+// build as listed, its release and its patch ("" for none), its build hint
+// ("", "windows" or "linux") and whether its list names it a preview; the
+// lists that an operation reads offer releases only.
+type GameVersion struct {
+	Build     string `json:"build"`
+	Release   string `json:"release"`
+	Patch     string `json:"patch,omitempty"`
+	BuildHint string `json:"buildHint"`
+	Preview   bool   `json:"preview"`
 }
 
-// GameChange is the game that an operation installs through the host's
-// GameProvider (passing Version, the build, as its version).
-type GameChange struct {
-	// Version is the build of the game installed (e.g. "1.21.130.3").
-	Version string
-	// BuildHint is the variant of the dependency on the game that asked for
-	// the build ("windows", "linux"), "" for none.
-	BuildHint string
-	// Installed is the game installed before (its build, else its version;
-	// "" for none).
-	Installed string
-}
-
-// PlannedPackage is a package of the state file an operation would write
-// (Plan): an InstalledPackage, and whether it is read from a tooth.json.
+// PlannedPackage is one change of an operation (prot/lip-sdk.3.scd,
+// "engine", Engine.plan): the identity of the package, or of the game
+// (pkgmodel.MinecraftID); the version it is installed at, or that is
+// uninstalled; what is done to it; whether its package file is read from a
+// tooth.json (prot/lip-compatibility.7.scd, "tooth.json"); and, for the game,
+// the game installed or upgraded to.
 type PlannedPackage struct {
-	InstalledPackage
-	FromToothJSON bool
+	Identity      string        `json:"identity"`
+	Version       string        `json:"version"`
+	Action        PlannedAction `json:"action"`
+	FromToothJSON bool          `json:"fromToothJson"`
+	Game          *GameVersion  `json:"game,omitempty"`
+}
+
+// OperationOptions are the options of an operation (prot/lip-sdk.3.scd,
+// "engine"): a dry run (prot/lip.1.scd, "Dry run"); running no hook command
+// (prot/lip-workspace.7.scd, "Confirming hook commands"); installing or
+// uninstalling the requested packages without their dependencies (Update
+// ignores it). Whether an install or an update may install or upgrade the
+// game is the answer of Options.Confirmer (host.Confirmer.ConfirmGame).
+type OperationOptions struct {
+	DryRun         bool `json:"dryRun"`
+	IgnoreScripts  bool `json:"ignoreScripts"`
+	NoDependencies bool `json:"noDependencies"`
+}
+
+// InstalledList is what List gives (prot/lip-list.1.scd): the explicitly
+// and the implicitly installed packages, as "<identity>@<version>".
+type InstalledList struct {
+	Explicit []string `json:"explicit"`
+	Implicit []string `json:"implicit"`
+}
+
+// LocalPackage is the content package of the content at a local path
+// (ReadLocal): its id, version, name (info.name), type ("mcmod", "mcpack",
+// "mcaddon" or "mcworld") and package file (lip.toml).
+type LocalPackage struct {
+	ID       string `json:"id"`
+	Version  string `json:"version"`
+	Name     string `json:"name"`
+	Type     string `json:"type"`
+	Manifest []byte `json:"manifest"`
+	// contains filtered or unexported fields
+}
+
+// ReadLocal reads the content at the local path path, a file or a directory,
+// as prot/lip-package.7.scd, "Local paths" reads it, and makes its content
+// package (prot/lip-package.7.scd, "Content packages") with an entry for side
+// and platform. A path that names a LeviMC package, or no content, fails.
+func ReadLocal(ctx context.Context, path, side, platform string) (*LocalPackage, error) {
+	panic("stub")
 }
 
 // CurseForgeFileInfo is what CurseForgeFileGroups reads of a file of a
@@ -259,9 +311,9 @@ type Options struct {
 	// hook commands of the packages that need a confirmation (lip's
 	// prot/lip-workspace.7.scd, "Confirming hook commands"; false skips
 	// them and the operation goes on), and whether to install or upgrade the
-	// game (false fails the operation). nil answers yes, as lip does without
-	// a terminal. It is never called in a dry run, nor about hooks when the
-	// operation runs none (ignoreScripts).
+	// game (false fails the operation). nil is host.Unattended: hook
+	// commands run, and no game is installed. It is never called in a dry
+	// run, nor about hooks when the operation runs none (ignoreScripts).
 	Confirmer host.Confirmer
 }
 
@@ -269,32 +321,34 @@ type Options struct {
 // (host.HookConfirmation).
 type HookConfirmation = host.HookConfirmation
 
-// InstalledPackage is a package of the state file.
+// InstalledPackage is a package of the state file (prot/lip-sdk.3.scd,
+// "engine", Engine.packages).
 type InstalledPackage struct {
 	// Identity is the package id, then '#' and the variant when not "".
-	Identity string
-	ID       string
-	Variant  string
-	Version  string
+	Identity string `json:"identity"`
+	ID       string `json:"id"`
+	Variant  string `json:"variant"`
+	Version  string `json:"version"`
 	// Name is the name its package file gives it (info.name); "" for none.
-	Name string
-	// Logo, Description and Tags are the info.logo (an https URL),
-	// info.description and info.tags of its package file; empty for none.
-	Logo        string
-	Description string
-	Tags        []string
+	Name string `json:"name"`
+	// Description, Logo and Tags are the info.description, info.logo (an
+	// https URL) and info.tags of its package file; empty for none.
+	Description string   `json:"description"`
+	Logo        string   `json:"logo"`
+	Tags        []string `json:"tags"`
 	// Explicit is whether a request named it (as opposed to a dependency).
-	Explicit bool
+	Explicit bool `json:"explicit"`
 	// Ref is the source it was installed from: the source of the request or
 	// the key of the dependency it was resolved for.
-	Ref string
+	Ref string `json:"ref"`
 	// Files are the workspace-relative paths the state file records as the
 	// package's, e.g. "mods/foo/foo.dll". Empty when it records none (a
 	// workspace derived from tooth_lock.json without files).
-	Files []string
-	// Worlds are the world directories its "mcworld" assets went to
-	// (workspace-relative); the package does not own them.
-	Worlds []string
+	Files []string `json:"files"`
+	// FromToothJSON is whether its package file was read from a tooth.json,
+	// as the state file records it (prot/state.json.5.scd, "The origin of a
+	// package file"); false when it records nothing.
+	FromToothJSON bool `json:"fromToothJson"`
 }
 
 // Engine is the package service for one workspace: install, update, uninstall
@@ -306,12 +360,35 @@ type Engine struct {
 	// contains filtered or unexported fields
 }
 
-// Plan runs Install (or, with update, Update) of packages as a dry run and
-// returns what it would do, so that an application can check what a retry
-// would do before it runs it. It fails as the operation would.
-func (e *Engine) Plan(ctx context.Context, update bool, packages []string) (*OperationPlan, error) {
+// Plan runs Install (or, with update, Update) of requests as a dry run and
+// returns what it would do (step 3 of prot/lip-workspace.7.scd, "Carrying
+// out an operation"), so that an application can check it before it runs
+// it: the game it installs, first, then the packages it uninstalls, those it
+// installs or replaces in installation order, and those of which only
+// whether they are explicitly installed changes. It fails as the operation
+// would, except that, as a dry run asks the host nothing about the game
+// (prot/lip-workspace.7.scd, "The game"), the operation still fails when
+// Options.Confirmer declines the game it plans.
+func (e *Engine) Plan(ctx context.Context, requests []string, update bool) ([]PlannedPackage, error) {
 	panic("stub")
 }
+
+// Game is the game of the workspace (prot/lip-workspace.7.scd, "The game"):
+// the one that the host's GameProvider reports, else the one that the state
+// file records; nil when there is none.
+func (e *Engine) Game(ctx context.Context) (*GameVersion, error) { panic("stub") }
+
+// Adopt records the content of the workspace that no installed package owns
+// as explicitly installed content packages (prot/lip-workspace.7.scd,
+// "Adoption") and returns the identities adopted. A workspace of the server
+// adopts nothing.
+func (e *Engine) Adopt(ctx context.Context) ([]string, error) { panic("stub") }
+
+// Store writes the archive of a content package to the workspace, at
+// .lip/local/<sha256 of the archive> (prot/lip-workspace.7.scd, "Content
+// packages"), unless it is there, and returns its absolute path: the package
+// argument that installs it.
+func (e *Engine) Store(ctx context.Context, p *LocalPackage) (string, error) { panic("stub") }
 
 // HasJournal reports whether an interrupted operation left its journal in
 // the workspace, which the next operation (or Recover) finishes or undoes.
@@ -326,28 +403,16 @@ func (e *Engine) Recover(ctx context.Context) (bool, error) { panic("stub") }
 // (prot/lip-cache.1.scd); 0 when the cache does not exist.
 func (e *Engine) CacheSize(ctx context.Context) (int64, error) { panic("stub") }
 
-// ImportLocalMod copies the directory source, a mod that is no package, into
-// mods/<folder>/ in one transaction, releasing the content package of
-// levimc.internal that owns that folder, if any: an explicitly installed mod
-// levimc.internal/mcmod/<folder> from a local archive, with one "mcmod"
-// asset, no dependencies, hooks, preserve or purge, all of whose files are
-// below mods/<folder>/, and on which no package depends. The mod is then
-// nobody's. A file that exists already is replaced only when replace(path)
-// says so, path being '/'-separated and relative to source; a folder whose
-// manifest.json is disabled (manifest.json.close) stays disabled: the
-// manifest.json of source replaces manifest.json.close. False when folder is
-// not one directory name, its files belong to a package that cannot be
-// released, or the workspace has a tooth_lock.json and no state file yet.
-func (e *Engine) ImportLocalMod(ctx context.Context, folder, source string, replace func(path string) bool) (bool, error) {
-	panic("stub")
-}
+// ImportLocalMod installs the content package of the local mod at path,
+// explicitly, by the package argument of its archive in .lip/local (Store),
+// and returns its identity. When that package is explicitly installed
+// already, the package read replaces it when it differs in version, as
+// updating does. Content that is no mod fails.
+func (e *Engine) ImportLocalMod(ctx context.Context, path string) (string, error) { panic("stub") }
 
-// ReleaseLocalMod drops the record of the content package that owns
-// mods/<folder>/ (as ImportLocalMod releases it) from the state file, before
-// the application deletes the whole folder; its files are left as they
-// are. False when folder is not one directory name or its files belong to a
-// package that cannot be released.
-func (e *Engine) ReleaseLocalMod(ctx context.Context, folder string) (bool, error) { panic("stub") }
+// ReleaseLocalMod uninstalls the content package identity that
+// ImportLocalMod installed.
+func (e *Engine) ReleaseLocalMod(ctx context.Context, identity string) error { panic("stub") }
 
 // New returns an engine for the workspace dir.
 func New(dir string, opts Options, r host.Reporter) *Engine { panic("stub") }
@@ -356,24 +421,24 @@ func New(dir string, opts Options, r host.Reporter) *Engine { panic("stub") }
 func (e *Engine) Close() error { panic("stub") }
 
 // Install is McmodService.Install (prot/lip-install.1.scd).
-func (e *Engine) Install(ctx context.Context, packages []string, dryRun, ignoreScripts, noDependencies bool) error {
+func (e *Engine) Install(ctx context.Context, packages []string, options OperationOptions) error {
 	panic("stub")
 }
 
 // Uninstall is McmodService.Uninstall (prot/lip-uninstall.1.scd).
-func (e *Engine) Uninstall(ctx context.Context, packages []string, dryRun, ignoreScripts, noDependencies bool) error {
+func (e *Engine) Uninstall(ctx context.Context, packages []string, options OperationOptions) error {
 	panic("stub")
 }
 
 // Update is McmodService.Update (prot/lip-update.1.scd).
-func (e *Engine) Update(ctx context.Context, packages []string, dryRun, ignoreScripts bool) error {
+func (e *Engine) Update(ctx context.Context, packages []string, options OperationOptions) error {
 	panic("stub")
 }
 
 // List returns the packages of the state file as "<identity>@<version>",
 // in installation order, explicitly installed packages and dependency
 // packages apart (prot/lip-list.1.scd; ReferenceClient.List).
-func (e *Engine) List(ctx context.Context) (explicit, implicit []string, err error) { panic("stub") }
+func (e *Engine) List(ctx context.Context) (*InstalledList, error) { panic("stub") }
 
 // Packages is McmodService.List: the packages of the state file. The
 // state file derived from a tooth_lock.json is only read, for the

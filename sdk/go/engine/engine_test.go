@@ -287,7 +287,7 @@ func TestInstallInstalledDependencyTooOldReplacesIt(t *testing.T) {
 func TestInstallNoDependenciesInstallsOnlyTheRequest(t *testing.T) {
 	h := newHarness(t)
 	h.addLibAndApp(true, false)
-	h.must(h.e.Install(context.Background(), []string{appID}, false, false, true))
+	h.must(h.e.Install(context.Background(), []string{appID}, OperationOptions{NoDependencies: true}))
 	equal(t, h.summary(), []string{appID + "@2.0.0 explicit"})
 	if h.exists("lib/lib.dll") || !h.exists("app/app.dll") {
 		t.Fatal("files")
@@ -302,7 +302,7 @@ func TestInstallNoDependenciesOfInstalledDependencyOnlyMarksIt(t *testing.T) {
 	h.addLibAndApp(true, true)
 	h.must(h.install(appID))
 	before := *findPackage(t, h.lock(), libID)
-	h.must(h.e.Install(context.Background(), []string{libID}, false, false, true))
+	h.must(h.e.Install(context.Background(), []string{libID}, OperationOptions{NoDependencies: true}))
 	after := findPackage(t, h.lock(), libID)
 	if !after.Explicit || after.Commit != before.Commit {
 		t.Fatalf("after = %+v", after)
@@ -317,7 +317,7 @@ func TestInstallNoDependenciesOtherVersionReplacesInstalledPackageOnly(t *testin
 	h := newHarness(t)
 	h.addLibAndApp(true, false)
 	h.must(h.install(appID+"@1.0.0", libID+"@1.0.0"))
-	h.must(h.e.Install(context.Background(), []string{libID + "@1.1.0"}, false, false, true))
+	h.must(h.e.Install(context.Background(), []string{libID + "@1.1.0"}, OperationOptions{NoDependencies: true}))
 	// lib still satisfies the dependency of app, so it comes first
 	// (prot/lip-workspace.7.scd, "Operations"; prot/state.json.5.scd).
 	equal(t, h.summary(), []string{libID + "@1.1.0 explicit", appID + "@1.0.0 explicit"})
@@ -330,7 +330,7 @@ func TestInstallNoDependenciesDryRunOfInstalledDependencyReportsMarkingIt(t *tes
 	h := newHarness(t)
 	h.addLibAndApp(true, false)
 	h.must(h.install(appID))
-	h.must(h.e.Install(context.Background(), []string{libID}, true, false, true))
+	h.must(h.e.Install(context.Background(), []string{libID}, OperationOptions{DryRun: true, NoDependencies: true}))
 	if !h.rec.hasInfo("Dry run: would mark package '" + libID + "'") {
 		t.Fatal(h.rec.infos)
 	}
@@ -343,7 +343,7 @@ func TestInstallDryRunChangesNothing(t *testing.T) {
 	h := newHarness(t)
 	h.addLibAndApp(true, true)
 	before := h.snapshot()
-	h.must(h.e.Install(context.Background(), []string{appID}, true, false, false))
+	h.must(h.e.Install(context.Background(), []string{appID}, OperationOptions{DryRun: true}))
 	equalMaps(t, h.snapshot(), before)
 	if _, err := os.Stat(h.path(".lip")); err == nil {
 		t.Fatal(".lip created")
@@ -359,7 +359,7 @@ func TestInstallDryRunChangesNothing(t *testing.T) {
 func TestInstallIgnoreScriptsRunsNoHook(t *testing.T) {
 	h := newHarness(t)
 	h.addLibAndApp(true, true)
-	h.must(h.e.Install(context.Background(), []string{libID}, false, true, false))
+	h.must(h.e.Install(context.Background(), []string{libID}, OperationOptions{IgnoreScripts: true}))
 	if !h.exists("lib/lib.dll") || len(h.commands) != 0 {
 		t.Fatal(h.commands)
 	}
@@ -499,7 +499,7 @@ func TestUninstallDependencyPackageFailsUnlessNoDependencies(t *testing.T) {
 	if err := h.uninstall(libID); err == nil || !strings.Contains(err.Error(), "was installed as a dependency") {
 		t.Fatalf("err = %v", err)
 	}
-	h.must(h.e.Uninstall(context.Background(), []string{libID}, false, false, true))
+	h.must(h.e.Uninstall(context.Background(), []string{libID}, OperationOptions{NoDependencies: true}))
 	equal(t, h.summary(), []string{appID + "@2.0.0 explicit"})
 	if h.exists("lib/lib.dll") || !h.exists("app/app.dll") {
 		t.Fatal("files")
@@ -510,7 +510,7 @@ func TestUninstallNoDependenciesOfExplicitPackageKeepsItsDependencies(t *testing
 	h := newHarness(t)
 	h.addLibAndApp(true, false)
 	h.must(h.install(appID))
-	h.must(h.e.Uninstall(context.Background(), []string{appID}, false, false, true))
+	h.must(h.e.Uninstall(context.Background(), []string{appID}, OperationOptions{NoDependencies: true}))
 	equal(t, h.summary(), []string{libID + "@1.1.0 dep"})
 	if !h.exists("lib/lib.dll") || h.exists("app/app.dll") {
 		t.Fatal("files")
@@ -667,7 +667,7 @@ func TestInstallNoDependenciesOfSameVersionAtOtherCommitReplacesIt(t *testing.T)
 	h.must(h.install(libID))
 	moved := h.addTag(libID, "1.0.0", "lip.toml", libPackageFile("1.0.0", true), "lib.dll", "lib moved")
 	h.restart()
-	h.must(h.e.Install(context.Background(), []string{libID}, false, false, true))
+	h.must(h.e.Install(context.Background(), []string{libID}, OperationOptions{NoDependencies: true}))
 	if h.read("lib/lib.dll") != "lib moved" || single(t, h.lock()).Commit != moved || h.ran("lib-installed") != 2 {
 		t.Fatal("not replaced")
 	}
@@ -839,10 +839,11 @@ func TestListReturnsPackagesInInstallationOrder(t *testing.T) {
 	h.addVariantsPackage("example.com/var")
 	h.must(h.install(appID, "example.com/var#a"))
 	equal(t, h.summary(), []string{libID + "@1.1.0 dep", appID + "@2.0.0 explicit", "example.com/var#a@1.0.0 explicit"})
-	explicit, implicit, err := h.e.List(context.Background())
+	list, err := h.e.List(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
+	explicit, implicit := list.Explicit, list.Implicit
 	equal(t, explicit, []string{appID + "@2.0.0", "example.com/var#a@1.0.0"})
 	equal(t, implicit, []string{libID + "@1.1.0"})
 	ps := h.packages()
@@ -853,8 +854,12 @@ func TestListReturnsPackagesInInstallationOrder(t *testing.T) {
 
 func TestListNewWorkspaceIsEmpty(t *testing.T) {
 	h := newHarness(t)
-	explicit, implicit, err := h.e.List(context.Background())
-	if err != nil || len(explicit) != 0 || len(implicit) != 0 || explicit == nil || implicit == nil {
+	list, err := h.e.List(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	explicit, implicit := list.Explicit, list.Implicit
+	if len(explicit) != 0 || len(implicit) != 0 || explicit == nil || implicit == nil {
 		t.Fatalf("%v %v %v", explicit, implicit, err)
 	}
 	if _, err := os.Stat(h.path(".lip")); err == nil {
@@ -893,7 +898,7 @@ func TestOperationsInvalidWorkspaceFileFailWithoutChanges(t *testing.T) {
 		if h.install(libID) == nil || h.uninstall(libID) == nil || h.update() == nil {
 			t.Fatal("an operation succeeded")
 		}
-		if _, _, err := h.e.List(context.Background()); err == nil {
+		if _, err := h.e.List(context.Background()); err == nil {
 			t.Fatal("list succeeded")
 		}
 		var lfe *pkgfile.LockFormatError
