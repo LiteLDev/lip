@@ -108,7 +108,7 @@ public class ModpackExportTests {
     Assert.True(entry.Modpack);
     Assert.Equal("1.0.0", file.Version.ToString());
     Assert.Equal(
-        ["github.com/LiteLDev/minecraft#linux", "example.com/dep"],
+        ["github.com/LiteLDev/bds#linux", "example.com/dep"],
         entry.Dependencies.Select(d => d.Source.ToString()));
     Assert.Equal(
         [(AssetType.Mcpack, $"content/mcpack/{Bp}.mcpack"),

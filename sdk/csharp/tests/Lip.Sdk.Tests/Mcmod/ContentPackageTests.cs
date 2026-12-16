@@ -343,6 +343,7 @@ public class ContentPackageTests {
     Assert.Empty(await _ws.Service.PackageVersions($"levimc.internal/mcpack/{Rp}"));
     Assert.Equal(["1.0.0"],
         (await _ws.Service.PackageVersions($"levimc.internal/mcpack/{Bp}")).Select(v => v.ToString()));
+    Assert.Empty(await _ws.Service.PackageVersions(GameDependency.ClientGame));
     Assert.Empty(_ws.Git.ListedRefs);
   }
 

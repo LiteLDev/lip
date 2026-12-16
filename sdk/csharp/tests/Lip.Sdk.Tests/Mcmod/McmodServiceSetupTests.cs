@@ -588,7 +588,7 @@ public class McmodServiceSetupTests {
     // Assert
     _ws.Ui.Verify(u => u.Ask(It.IsAny<string>()), Times.Never);
     Assert.Contains(_ws.Infos, i => i.StartsWith(GameSetup.EulaDryRunMessage));
-    Assert.Contains(_ws.Infos, i => i.StartsWith("Dry run: would install minecraft 1.21.0"));
+    Assert.Contains(_ws.Infos, i => i.StartsWith("Dry run: would install bds 1.21.0"));
     Assert.Equal(before, WorkspaceSnapshot());
   }
 
@@ -961,29 +961,6 @@ public class McmodServiceSetupTests {
     // Assert
     LockedPackage game = Assert.Single((await _ws.Lock()).Packages);
     Assert.Equal($"{Bds}#linux@1.21.0", game.Source);
-  }
-
-  [Theory]
-  [InlineData("minecraft@1.21.0")]
-  [InlineData("github.com/LiteLDev/minecraft@1.21.0")]
-  [InlineData("bds@1.21.0")]
-  public async Task Install_GameByEitherName_SetsUpTheSameGame(string argument) {
-    // Act
-    await _ws.Service.Install([argument], _accept);
-
-    // Assert
-    LockedPackage game = Assert.Single((await _ws.Lock()).Packages);
-    Assert.Equal(Bds, game.Id);
-    Assert.Equal("1.21.0", game.Version);
-    Assert.Contains(_ws.Infos, i => i.Contains("minecraft 1.21.0"));
-  }
-
-  [Fact]
-  public async Task Install_GameByBothNames_FailsAsOneGame() {
-    // Act & Assert
-    InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(
-        () => _ws.Service.Install(["minecraft@1.21.0", "bds@1.21.0"], _accept));
-    Assert.Contains("both name the game", ex.Message);
   }
 
   [Fact]

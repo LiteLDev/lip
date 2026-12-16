@@ -689,14 +689,6 @@ public partial class McmodService(
   /// the builds list names; for CurseForge, those of the installable files of the project. Reads
   /// nothing else, and writes no file.
   public async Task<IReadOnlyList<SemVersion>> PackageVersions(string id) {
-    // A launcher defines the versions of the client game; lip none (prot/lip-package.7.scd, "The
-    // client game"). In a workspace of the server, github.com/LiteLDev/minecraft is the server.
-    if (PackageNames.AreEqual(id, GameDependency.ClientGame)
-        && DetermineEnvironment(await _lockStore.Load(_fs.Path.GetFullPath(_workspaceRoot())))
-            .Side == McmodSide.Client) {
-      return [];
-    }
-
     if (BedrockServer.IsRepository(id)) {
       BedrockServer server = await CreateResolver().Server();
       return server.Versions;
@@ -704,6 +696,12 @@ public partial class McmodService(
 
     if (CurseForge.IsRepository(id)) {
       return (await CreateResolver().CurseForgeProject(id)).Versions;
+    }
+
+    // A launcher defines the versions of the client game; lip none (prot/lip-package.7.scd, "The
+    // client game").
+    if (PackageNames.AreEqual(id, GameDependency.ClientGame)) {
+      return [];
     }
 
     // A content package is taken only from what is installed (prot/lip-package.7.scd, "Content
@@ -1089,7 +1087,7 @@ public partial class McmodService(
         if (otherServer >= 0) {
           throw new InvalidOperationException(
               $"The arguments '{requests[otherServer].Argument}' and '{argument}' name two"
-              + $" variants of the server {BedrockServer.GameRepository}, which a workspace holds"
+              + $" variants of the server {BedrockServer.Repository}, which a workspace holds"
               + " once. Install one of them only.");
         }
 
@@ -1098,7 +1096,7 @@ public partial class McmodService(
                 && BedrockServer.IsServer(installed))
             is LockedPackage server) {
           throw new InvalidOperationException(
-              $"'{argument}' is the server {BedrockServer.GameRepository}, and the workspace already"
+              $"'{argument}' is the server {BedrockServer.Repository}, and the workspace already"
               + $" holds its variant '{server.Identity}', which a workspace holds once. Uninstall"
               + $" '{server.Identity}' first, or the packages that need it.");
         }

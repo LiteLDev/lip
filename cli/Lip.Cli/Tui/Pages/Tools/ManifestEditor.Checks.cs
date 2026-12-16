@@ -21,6 +21,11 @@ public sealed partial class ManifestEditor {
     public int Generation { get; set; }
   }
 
+  /// Whether a key of "deps" is a fake dependency, one that starts with '@' (@modpack,
+  /// @library, or one that lip ignores): it names no package, so nothing is looked up for it
+  /// (prot/lip-package.7.scd, "Dependency kinds").
+  public static bool IsFake(string key) => key.StartsWith('@');
+
   private readonly Dictionary<DependencyDraft, DependencyCheck> _checks =
       new(ReferenceEqualityComparer.Instance);
 
@@ -63,7 +68,7 @@ public sealed partial class ManifestEditor {
       if (_checks.TryGetValue(dependency, out DependencyCheck? check) && check.Result is null
           && !check.Running && check.Due <= now
           && PackageDraftChecks.DependencyKey(dependency, []) is null
-          && !VirtualDependency.Is(dependency.Package)) {
+          && !IsFake(dependency.Package)) {
         Start(dependency, check);
       }
     }
@@ -101,8 +106,8 @@ public sealed partial class ManifestEditor {
       return Local(range);
     }
 
-    // A virtual dependency names no package to check online.
-    if (VirtualDependency.Is(dependency.Package)) {
+    // A fake dependency names no package to check online.
+    if (IsFake(dependency.Package)) {
       return Status.Valid;
     }
 
@@ -149,8 +154,7 @@ public sealed partial class ManifestEditor {
     }
   }
 
-  /// Finds out about a package: the game (github.com/LiteLDev/minecraft, or its legacy alias
-  /// github.com/LiteLDev/bds) by the builds list, a package of the catalogue, or
+  /// Finds out about a package: the server by the builds list, a package of the catalogue, or
   /// LeviLamina, which has a file there that index.json does not list, by its file there, any
   /// other by the version tags of its repository (prot/lip-tui.1.scd, "Package file"). Never
   /// fails but by cancellation: what could not be found out is said in the result.
@@ -163,9 +167,9 @@ public sealed partial class ManifestEditor {
             (await setup.GameVersions(client).WaitAsync(token)).Select(g => g.Version));
       }
 
-      // A content package is read from the state file only (prot/lip-tui.1.scd, "Package
-      // file").
-      if (InternalPackages.IsContent(id)) {
+      // Neither is read from the network: a content package from the state file, the client
+      // game not at all (prot/lip-tui.1.scd, "Package file").
+      if (InternalPackages.IsContent(id) || PackageNames.AreEqual(id, GameDependency.ClientGame)) {
         return PackageLookup.Of(await client.PackageVersions(id).WaitAsync(token));
       }
 

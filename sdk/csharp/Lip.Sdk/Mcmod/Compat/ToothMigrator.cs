@@ -418,21 +418,6 @@ public static class ToothMigrator {
 
     }
 
-    // lip writes the game as github.com/LiteLDev/minecraft, never its legacy alias bds.
-    if (content["deps"] is JsonObject deps) {
-      List<KeyValuePair<string, JsonNode?>> members = [.. deps];
-      deps.Clear();
-      foreach ((string key, JsonNode? value) in members) {
-        string game = BedrockServer.GameKey(key);
-        if (deps.ContainsKey(game)) {
-          notes.Add($"{field}.dependencies[\"{key}\"]: the game {game} is named twice, so"
-              + $" lip.toml keeps only the range '{value?.GetValue<string>()}' of this key.");
-        }
-
-        deps[game] = value?.DeepClone();
-      }
-    }
-
     foreach (string pattern in variant.PreserveFiles.Select(GlobListJsonConverter.Format)
         .Where(p => !p.Replace('\\', '/').Contains('/'))) {
       notes.Add($"{field}.preserve_files: '{pattern}' has no '/', so tooth.json also matched it "

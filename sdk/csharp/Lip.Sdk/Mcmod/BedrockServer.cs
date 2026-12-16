@@ -13,14 +13,8 @@ namespace Lip.Sdk.Mcmod;
 /// from the builds list instead of reading them from the repository (prot/lip-package.7.scd,
 /// "The server").
 public sealed partial class BedrockServer {
-  /// The package id of the packages of the server, which the state file records; as a
-  /// dependency it is the legacy alias of GameRepository (prot/lip-package.7.scd, "Dependency
-  /// kinds").
+  /// The source whose packages are those of the server.
   public const string Repository = "github.com/LiteLDev/bds";
-
-  /// The canonical name of the game: what lip writes and shows for the server, and reads as
-  /// Repository in a workspace of the server.
-  public const string GameRepository = "github.com/LiteLDev/minecraft";
 
   /// Where the builds list is.
   public const string BuildsUrl = "https://levimc.org/api/v5/mc/bds/versions/index.json";
@@ -72,19 +66,9 @@ public sealed partial class BedrockServer {
   /// The versions that are not of one build only, from highest to lowest.
   public IEnumerable<SemVersion> ReleaseVersions => Versions.Where(v => !v.IsPrerelease);
 
-  /// Whether a remote repository is the source of the server: the game, or its legacy alias.
+  /// Whether a remote repository is the source of the server.
   public static bool IsRepository(string repository) =>
-      PackageNames.AreEqual(repository, GameRepository)
-      || PackageNames.AreEqual(repository, Repository);
-
-  /// The dependency key that lip writes for an identity of the server, id#variant: the game
-  /// with the same variant (the build hint); any other identity as it is.
-  public static string GameKey(string identity) {
-    int hash = identity.IndexOf('#');
-    return IsRepository(hash < 0 ? identity : identity[..hash])
-        ? GameRepository + (hash < 0 ? "" : identity[hash..])
-        : identity;
-  }
+      PackageNames.AreEqual(repository, Repository);
 
   /// Whether a source names packages of the server: a remote repository source of its location.
   public static bool IsServer(Ref source) =>

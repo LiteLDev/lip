@@ -74,7 +74,7 @@ public static class GameSetup {
   /// The source of the game request (prot/lip-setup.1.scd, "Setting up"); without a version,
   /// the same source without its ref.
   public static Ref GameSource(GameBuild build, SemVersion? version) => Ref.Parse(
-      BedrockServer.GameRepository
+      BedrockServer.Repository
           + (build == GameBuild.Linux ? $"#{BedrockServer.LinuxVariant}" : "")
           + (version is null ? "" : $"@{version}"),
       allowFile: false);
@@ -102,7 +102,7 @@ public static class GameSetup {
 
     return ServerDependency(candidate) ?? throw new InvalidOperationException(
         $"{PackageDisplay.NameAndVersion(candidate)} is a modpack ('{VirtualDependency.Modpack}')"
-        + $" but does not depend on {BedrockServer.GameRepository}: a modpack names the game it is"
+        + $" but does not depend on {BedrockServer.Repository}: a modpack names the game it is"
         + " for.");
   }
 
@@ -273,7 +273,7 @@ public partial class McmodService {
 
     throw new InvalidOperationException(
         $"No version of LeviLamina that the catalogue lists is for a game of the server"
-        + $" {BedrockServer.GameRepository}" + (build == GameBuild.Linux ? " for Linux" : "")
+        + $" {BedrockServer.Repository}" + (build == GameBuild.Linux ? " for Linux" : "")
         + ". Name the game and the version of LeviLamina, e.g. 'lip setup --game <version>"
         + " --loader levilamina@<version>'.");
   }
@@ -289,14 +289,14 @@ public partial class McmodService {
     VersionRange range = GameSetup.GameRange(candidate)
         ?? throw new InvalidOperationException(
             $"{PackageDisplay.NameAndVersion(candidate)} does not name the game it needs (it has"
-            + $" no dependency on {BedrockServer.GameRepository}), so lip cannot tell which game to"
+            + $" no dependency on {BedrockServer.Repository}), so lip cannot tell which game to"
             + $" set up for it. Name the game too, e.g. '{instead}'.");
     Candidate? gameCandidate = await FirstOrDefault(workspace.Resolver.ResolveLazy(
         GameSource(build, null), range, workspace.Environment));
     if (gameCandidate is null) {
       throw new InvalidOperationException(
           $"{PackageDisplay.NameAndVersion(candidate)} needs the game {range}, which the"
-          + $" server {BedrockServer.GameRepository} does not have"
+          + $" server {BedrockServer.Repository} does not have"
           + (build == GameBuild.Linux ? " for Linux" : "") + " (yet). Name an older LeviLamina,"
           + " e.g. 'lip setup --loader levilamina@<version>', or set up another game with 'lip"
           + " setup --game <version> --loader levilamina'.");
@@ -373,8 +373,8 @@ public partial class McmodService {
       if (serverSource.Variant is not ("" or "windows" or BedrockServer.LinuxVariant)) {
         throw new InvalidOperationException(
             $"'{serverArgument}' names the variant '{serverSource.Variant}' of the server, which"
-            + $" has none: its variants are {BedrockServer.GameRepository} (the Windows server, also"
-            + $" #windows) and {BedrockServer.GameRepository}#{BedrockServer.LinuxVariant}.");
+            + $" has none: its variants are {BedrockServer.Repository} (the Windows server, also"
+            + $" #windows) and {BedrockServer.Repository}#{BedrockServer.LinuxVariant}.");
       }
 
       build = serverSource.Variant == BedrockServer.LinuxVariant
@@ -384,7 +384,7 @@ public partial class McmodService {
         if (gitRef.Kind != GitRefKind.Version) {
           throw new InvalidOperationException(
               $"'{serverArgument}': lip installs the server by version only, e.g."
-              + $" '{BedrockServer.GameRepository}@1.21.0', not by branch, tag or commit.");
+              + $" '{BedrockServer.Repository}@1.21.0', not by branch, tag or commit.");
         }
 
         game = SemVersion.Parse(gitRef.Name, SemVersionStyles.Strict);
@@ -423,7 +423,7 @@ public partial class McmodService {
         ? await NewestLoaderAndGame(workspace, build)
         : await GameForLoader(
             workspace, build, loaderArgument, loaderSource,
-            $"lip install {loaderArgument} {BedrockServer.GameRepository}@<version>");
+            $"lip install {loaderArgument} {BedrockServer.Repository}@<version>");
     return new SetupRequest(loaderGame, build, Loader: true, loaderOf);
   }
 
@@ -455,8 +455,8 @@ public partial class McmodService {
         throw new InvalidOperationException(
             $"{PackageDisplay.NameAndVersion(declaration.Candidate)} depends on variant"
             + $" '{variant}' of the server, which has none: its variants are"
-            + $" {BedrockServer.GameRepository} (the Windows server, also #windows) and"
-            + $" {BedrockServer.GameRepository}#{BedrockServer.LinuxVariant}.");
+            + $" {BedrockServer.Repository} (the Windows server, also #windows) and"
+            + $" {BedrockServer.Repository}#{BedrockServer.LinuxVariant}.");
       }
 
       builds.Add((
@@ -486,7 +486,7 @@ public partial class McmodService {
       .. declarations.Select(d => d.ServerDep?.Range).OfType<VersionRange>(),
     ]);
     Ref gameSource = GameSource(build, null);
-    string noGame = $"No game of the server {BedrockServer.GameRepository}"
+    string noGame = $"No game of the server {BedrockServer.Repository}"
         + (build == GameBuild.Linux ? " for Linux" : "")
         + (needs.Count == 0 ? " is available."
             : " satisfies " + (needs.Count == 1 ? "it: " : "them all: ")
@@ -539,7 +539,7 @@ public partial class McmodService {
               + $" {GameSetup.LoaderRepository} {d.LoaderDep!.Range}"),
     ]);
     throw new InvalidOperationException(
-        $"No combination of the game {BedrockServer.GameRepository} and the loader"
+        $"No combination of the game {BedrockServer.Repository} and the loader"
         + $" {GameSetup.LoaderRepository} satisfies "
         + (needs.Count == 1 ? "it: " : "them all: ") + string.Join("; ", needs) + ".");
   }
@@ -852,7 +852,7 @@ public partial class McmodService {
         + (arguments.Count == 0
             ? ""
             : " lip sets up the game by itself only for a package that depends on"
-              + $" {BedrockServer.GameRepository} or {GameSetup.LoaderRepository}, and"
+              + $" {BedrockServer.Repository} or {GameSetup.LoaderRepository}, and"
               + (arguments.Count == 1 ? " it does" : " they do") + " not.")
         + " Set up the server first with 'lip setup --game <version>' (see 'lip setup --help'),"
         + " then try again.");

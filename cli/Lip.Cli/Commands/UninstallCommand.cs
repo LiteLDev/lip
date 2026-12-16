@@ -11,7 +11,8 @@ public class UninstallCommand(LipClient lipClient, IUserInteraction userInteract
 
   public class Settings : CommandSettings {
     [CommandArgument(0, "<PACKAGES>")]
-    [Description("The packages to uninstall: a package name, or the path[[#variant]] it was installed from")]
+    [Description("The packages to uninstall: a package name, or the path[[#variant]] it was installed"
+        + " from. The game is no package: lip uninstall leaves it, its files and its record")]
     public required string[] Packages { get; init; }
 
     [CommandOption("--accept-rosetta-license")]
