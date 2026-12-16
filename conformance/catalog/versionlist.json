@@ -1,9 +1,8 @@
 {
   "cases": [
     {
-      "description": "LeviLamina: every version of its file, prereleases and versions read from a tooth.json included, in its order",
+      "description": "LeviLamina: prereleases and versions read from a tooth.json included, in the order of the file",
       "id": "github.com/LiteLDev/LeviLamina",
-      "source": "catalog",
       "url": "https://levimc.org/api/v5/mods/github.com/LiteLDev/LeviLamina/index.json",
       "file": "mods/github.com/LiteLDev/LeviLamina/index.json",
       "versions": [
@@ -154,13 +153,11 @@
         "0.4.2",
         "0.4.1",
         "0.4.0"
-      ],
-      "error": null
+      ]
     },
     {
       "description": "mimalloc: patches and prereleases as the file writes them",
       "id": "github.com/LiteLDev/mimalloc",
-      "source": "catalog",
       "url": "https://levimc.org/api/v5/mods/github.com/LiteLDev/mimalloc/index.json",
       "file": "mods/github.com/LiteLDev/mimalloc/index.json",
       "versions": [
@@ -169,53 +166,93 @@
         "3.5.4",
         "3.5.4-patch.2",
         "3.5.4-patch.1"
-      ],
-      "error": null
+      ]
     },
     {
-      "description": "a LiteLDev id that the catalogue has no file for has no versions; its repository is not read",
-      "id": "github.com/LiteLDev/NoSuchMod",
-      "source": "catalog",
-      "url": "https://levimc.org/api/v5/mods/github.com/LiteLDev/NoSuchMod/index.json",
-      "file": null,
-      "versions": [],
-      "error": "ERR_PKG_VERSION_NOT_FOUND"
-    },
-    {
-      "description": "another owner: git version tags, although the catalogue has a file for it",
+      "description": "a package of another owner is listed the same way",
       "id": "github.com/GroupMountain/FuckNetherHeight",
-      "source": "git",
-      "url": null,
-      "file": null,
-      "versions": null,
-      "error": null
+      "url": "https://levimc.org/api/v5/mods/github.com/GroupMountain/FuckNetherHeight/index.json",
+      "file": "mods/github.com/GroupMountain/FuckNetherHeight/index.json",
+      "versions": [
+        "0.20.0",
+        "0.19.0",
+        "0.18.4",
+        "0.18.3",
+        "0.18.2",
+        "0.18.1",
+        "0.18.0",
+        "0.17.1",
+        "0.17.0",
+        "0.13.5",
+        "0.13.4",
+        "0.13.3",
+        "0.13.2",
+        "0.13.1",
+        "0.13.0",
+        "0.12.0",
+        "0.11.0",
+        "0.9.1",
+        "0.9.0",
+        "0.8.0",
+        "0.6.0",
+        "0.5.0"
+      ]
     },
     {
-      "description": "another owner: git version tags",
+      "description": "versions of format 4",
       "id": "github.com/amatouhake/Lamium",
-      "source": "git",
-      "url": null,
-      "file": null,
-      "versions": null,
-      "error": null
+      "url": "https://levimc.org/api/v5/mods/github.com/amatouhake/Lamium/index.json",
+      "file": "mods/github.com/amatouhake/Lamium/index.json",
+      "versions": [
+        "0.11.0",
+        "0.10.4",
+        "0.10.3",
+        "0.10.2",
+        "0.10.1",
+        "0.10.0",
+        "0.9.0",
+        "0.8.0",
+        "0.7.0",
+        "0.6.0",
+        "0.5.1",
+        "0.5.0",
+        "0.4.0",
+        "0.3.1",
+        "0.3.0",
+        "0.2.3",
+        "0.2.2",
+        "0.2.1",
+        "0.2.0",
+        "0.1.9",
+        "0.1.8",
+        "0.1.7",
+        "0.1.6",
+        "0.1.5",
+        "0.1.4",
+        "0.1.3",
+        "0.1.2",
+        "0.1.1"
+      ]
     },
     {
-      "description": "minecraft: the versions of the game (versions/game.json); neither the catalogue nor a repository is read",
-      "id": "github.com/LiteLDev/minecraft",
-      "source": "game",
-      "url": null,
-      "file": null,
-      "versions": null,
-      "error": null
+      "description": "two versions",
+      "id": "github.com/CoralFans-Dev/CoralMap",
+      "url": "https://levimc.org/api/v5/mods/github.com/CoralFans-Dev/CoralMap/index.json",
+      "file": "mods/github.com/CoralFans-Dev/CoralMap/index.json",
+      "versions": [
+        "26.51.1",
+        "26.51.0"
+      ]
     },
     {
-      "description": "bds, the legacy alias of minecraft: the versions of the game",
-      "id": "github.com/LiteLDev/bds",
-      "source": "game",
-      "url": null,
-      "file": null,
-      "versions": null,
-      "error": null
+      "description": "versions with folded client variants",
+      "id": "github.com/Unny984/Zoomidy",
+      "url": "https://levimc.org/api/v5/mods/github.com/Unny984/Zoomidy/index.json",
+      "file": "mods/github.com/Unny984/Zoomidy/index.json",
+      "versions": [
+        "0.5.0",
+        "0.3.1"
+      ]
     }
   ]
 }

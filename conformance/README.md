@@ -17,7 +17,7 @@ conformance/
 │   ├── loaderlist.json           # The loader list (lip-catalog.md, "Compatibility of the client")
 │   ├── compat.json               # Compatibility of the server (lip-catalog.md, "Compatibility of the server")
 │   ├── clientgame.json           # The game of an instance and the ranges it satisfies (lip-catalog.md, "Compatibility of the client")
-│   ├── versionlist.json          # Where the version list of a package comes from (lip-sdk.md, "Version lists")
+│   ├── versionlist.json          # The versions that the catalogue lists for a package (lip-sdk.md, "Version lists")
 │   └── mods/<id>/index.json      # Real files of the catalogue, as https://levimc.org/api/v5/mods/<id>/index.json serves them
 ├── server/
 │   ├── bds-versions.json         # The real builds list (lip-package.md, "The server")
@@ -160,30 +160,32 @@ exist. The expected values of `catalog/offered.json`, `catalog/installvariant.js
   The versions of the server agree with `server/packages.json`: those of `server/win-x64` with
   its variants `""` and `"windows"`, those of `server/linux-x64` with its variant `"linux"`.
 - **`ids/depkinds.json`**: an object with
-  - `"cases"`: `{description, key, value, kind, short, expanded, id, variant, buildHint}`: the
-    kind of the key `key` of `deps` whose value is `value`. `kind` is `"fake"` (`@modpack`),
-    `"virtual"` (`github.com/LiteLDev/minecraft`, or its legacy alias `github.com/LiteLDev/bds`,
-    compared ASCII case-insensitively) or `"normal"`; `short` is `true` for a short key, one
-    without `/`, which is first `expanded` to `github.com/LiteLDev/<key>` (its `#variant` kept)
-    and then classified. `id` is the package id that the key depends on, `github.com/LiteLDev/minecraft`
-    for every virtual key, and `null` for the fake one; `variant` the variant of a normal key
-    (`""` for the default), `null` otherwise; `buildHint` the build hint of a virtual key: the
-    variant of a `bds` key (`"windows"`, `"linux"`), `""` without one or for `minecraft`, and
-    `null` for the other kinds;
-  - `"invalid"`: `{description, key, value}`: entries of `deps` that must be rejected: the fake
-    dependency with a value other than `"*"`, `minecraft` with any variant, and `bds` with a
-    variant other than `""`, `"windows"` and `"linux"`, short keys included.
-- **`catalog/versionlist.json`**: an object with `"cases"`, an array of `{description, id,
-  source, url, file, versions, error}`: where the versions of the package `id` come from.
-  `source` is `"catalog"` for an id under `github.com/LiteLDev/` other than the game: its
-  versions are the `version` of each member of `versions` of the file of the catalogue at
-  `url`, in its order, and nothing else (`file`, relative to `catalog/`, is that file, or `null`
-  when the catalogue has none: then `versions` is empty and `error` is the code of looking up
-  any version of it). `source` is `"git"` for an id of another owner, whose versions are its git
-  version tags even when the catalogue has a file for it, and `"game"` for
-  `github.com/LiteLDev/minecraft` and `github.com/LiteLDev/bds`, whose versions are those of the
-  game (`versions/game.json`); for these `url`, `file`, `versions` and `error` are `null`. No case
-  reads a git repository under `github.com/LiteLDev/` for its versions.
+  - `"cases"`: `{description, key, value, kind, short, expanded, id, variant, buildHint,
+    canonical}`: the kind of the key `key` of `deps` whose value is `value`. `kind` is
+    - `"fake"`: `@modpack` (a modpack) or `@library` (a prerequisite library), each with the
+      value `"*"`; a marker that is never resolved;
+    - `"ignored"`: any other key that starts with `@`, whatever its value;
+    - `"virtual"`: the game, `github.com/LiteLDev/minecraft[#v]`, or its legacy alias
+      `github.com/LiteLDev/bds[#v]`, compared ASCII case-insensitively, v being `""`,
+      `"windows"` or `"linux"`;
+    - `"normal"`: any other key.
+
+    `short` is `true` for a short key, one without `/` that does not start with `@`, which is
+    first `expanded` to `github.com/LiteLDev/<key>` (its `#variant` kept) and then classified;
+    `expanded` is `key` itself otherwise. `id` is the package id that the key depends on,
+    `github.com/LiteLDev/minecraft` for every virtual key, `null` for a fake or ignored one;
+    `variant` the variant of a normal key (`""` for the default), `null` otherwise; `buildHint`
+    the variant v of a virtual key (`""` without one), `null` otherwise; `canonical` the key that
+    a writer writes for a virtual key, `github.com/LiteLDev/minecraft` or
+    `github.com/LiteLDev/minecraft#<v>` (so `bds#linux` is `minecraft#linux`), `null` otherwise;
+  - `"invalid"`: `{description, key, value}`: entries of `deps` that must be rejected: `@modpack`
+    or `@library` with a value other than `"*"`, and `minecraft` or `bds` with a variant other
+    than `""`, `"windows"` and `"linux"`, short keys included.
+- **`catalog/versionlist.json`**: an object with `"cases"`, an array of `{description, id, url,
+  file, versions}`: the versions that the catalogue lists for the package `id`, the `version` of
+  each member of `versions` of the file of the catalogue at `url` (`file`, relative to
+  `catalog/`), in its order. This is a read for user interfaces; it says nothing about where an
+  engine takes the versions of a package from when it resolves one.
 - **`sdk/errors.json`**: an object with `"codes"`, an array of `{code, meaning}`, every error
   code that an SDK reports, each SDK reporting exactly these; and `"retired"`, an object mapping
   spellings that no SDK may report to the code that replaces each.
