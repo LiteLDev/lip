@@ -1,5 +1,7 @@
 package org.levimc.lip.engine;
 
+import org.levimc.lip.host.Reporter;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -30,15 +32,7 @@ public class BedrockContentTest {
     public TemporaryFolder tmp = new TemporaryFolder();
     private File ws;
     private PackageEngine engine;
-    private final Listener listener = new Listener() {
-        @Override
-        public void log(Level level, String message) {
-        }
-
-        @Override
-        public void progress(String id, Stage stage, String pkg, long current, long total, boolean bytes) {
-        }
-    };
+    private final Reporter listener = Reporter.NONE;
 
     @Before
     public void setUp() throws Exception {
@@ -97,7 +91,7 @@ public class BedrockContentTest {
     }
 
     private PackageEngine.Plan install(String s) throws PackageException {
-        return engine.install(Collections.singletonList(s), false, new Cancel(), listener);
+        return engine.install(Collections.singletonList(s), new PackageEngine.Options(), new Cancel(), listener);
     }
 
     private static PackageException failure(PackageException.Kind kind, PackageEngineTestCall call) throws Exception {
@@ -142,7 +136,7 @@ public class BedrockContentTest {
         assertEquals("[1,2,3]", old.get(1).getAsJsonObject().get("version").toString());
         assertEquals(1, packList("My World", "world_resource_packs.json").size());
 
-        engine.uninstall(Collections.singletonList("modpack.local/mp"), false, new Cancel(), listener);
+        engine.uninstall(Collections.singletonList("modpack.local/mp"), new PackageEngine.Options(), new Cancel(), listener);
         assertFalse(new File(ws, bp).exists());
         assertTrue(new File(ws, GAME + "/minecraftWorlds/My World/level.dat").exists());
         assertEquals(1, packList("old", "world_behavior_packs.json").size());

@@ -10,32 +10,16 @@ package org.levimc.lip.engine;
 import java.util.List;
 
 /**
- * Confirming hook commands (prot/lip-workspace.7.scd, "Confirming hook commands"): the hooks hash of a package entry, and
- * what the user is asked to let run. The state file records the confirmed hash of a package as
- * {@code hooks_confirmed} (prot/state.json.5.scd).
+ * Confirming hook commands (prot/lip-workspace.7.scd, "Confirming hook commands"): the hooks hash of a package entry.
+ * The state file records the confirmed hash of a package as {@code hooks_confirmed} (prot/state.json.5.scd); what the
+ * user is asked is a {@link org.levimc.lip.host.HookConfirmation}.
  */
 public final class Hooks {
     private Hooks() { throw new UnsupportedOperationException(); }
 
-    /** A package whose hook commands need a confirmation, with the commands it would run. */
-    public static final class Request {
-        private Request() { throw new UnsupportedOperationException(); }
-
-        /** The package identity (id, then '#' and the variant when not ""). */
-        public final String identity;
-
-        /** Whether the operation uninstalls the package (only its uninstall hooks run), else installs it. */
-        public final boolean uninstall;
-
-        public final List<String> preInstall;
-
-        public final List<String> postInstall;
-
-        public final List<String> preUninstall;
-
-        public final List<String> postUninstall;
-
-        /** The commands that the operation would run for this package, each prefixed with its hook name. */
-        public List<String> commands() { throw new UnsupportedOperationException(); }
-    }
+    /**
+     * The hooks hash: the lowercase hexadecimal SHA-256 of the UTF-8 octets of the RFC 8785 (JCS) text of the object
+     * with the members pre_install, post_install, pre_uninstall and post_uninstall, each an array of strings.
+     */
+    public static String hash(List<String> preInstall, List<String> postInstall, List<String> preUninstall, List<String> postUninstall) { throw new UnsupportedOperationException(); }
 }

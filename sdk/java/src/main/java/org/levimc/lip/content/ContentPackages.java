@@ -322,14 +322,14 @@ public final class ContentPackages {
     /**
      * Makes {@code archiveOrFolder} (a local copy, named {@code fileName} by the user) installable: a LeviMC package as it
      * is; content as its content package, a folder with {@code lip.toml} and the content as its one embedded asset,
-     * landed in the local store of {@code dataDir} ({@code local/<hash>}, the same content always the same path) for the
+     * landed in the local store of {@code workspace} ({@code .lip/local/<sha256>}, the same content always the same path) for the
      * entry of {@code platform}. IOException when it is none of them.
      */
-    public static Landed land(File dataDir, File archiveOrFolder, String fileName, String platform) throws IOException {
+    public static Landed land(File workspace, File archiveOrFolder, String fileName, String platform) throws IOException {
         Content c = classify(archiveOrFolder, fileName);
         if (c == null) throw new IOException(stem(fileName) + " is not a package, mod, world, addon or pack");
         if (c.type == Type.PACKAGE) return new Landed(archiveOrFolder.getAbsolutePath(), c);
-        return new Landed(land(dataDir, c, platform, out -> {
+        return new Landed(land(workspace, c, platform, out -> {
             if (archiveOrFolder.isDirectory()) zipFolder(archiveOrFolder, out, null);
             else try (InputStream in = new FileInputStream(archiveOrFolder)) {
                 copy(in, out);
@@ -341,7 +341,7 @@ public final class ContentPackages {
      * The content package of a mod folder {@code modDir} (a mod the launcher prepared: its manifest.json is at its
      * root), named {@code modName} (its manifest's "name" becomes that when it differs); landed as {@link #land}.
      */
-    public static Landed landMod(File dataDir, File modDir, String modName, String platform) throws IOException {
+    public static Landed landMod(File workspace, File modDir, String modName, String platform) throws IOException {
         String name = modName(modName);
         File manifest = new File(modDir, Bedrock.MANIFEST);
         JsonObject m = manifest.isFile() ? Bedrock.lenientObject(Files.readAllBytes(manifest.toPath())) : null;
@@ -350,7 +350,7 @@ public final class ContentPackages {
         byte[] rewritten = new com.google.gson.GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create().toJson(m)
                 .getBytes(StandardCharsets.UTF_8);
         Content c = new Content(Type.MOD, name, version(m.get("version")), name);
-        return new Landed(land(dataDir, c, platform, out -> zipFolder(modDir, out, rewritten)), c);
+        return new Landed(land(workspace, c, platform, out -> zipFolder(modDir, out, rewritten)), c);
     }
 
     /** A valid mod name for {@code name}: characters a mod name cannot have become '_' ("mod" when none is left). */
@@ -363,9 +363,9 @@ public final class ContentPackages {
         void write(OutputStream out) throws IOException;
     }
 
-    /** Writes the content package of {@code c} into the local store; returns the path of its folder. */
-    private static String land(File dataDir, Content c, String platform, Writer asset) throws IOException {
-        File base = LocalSources.localDir(dataDir);
+    /** Writes the content package of {@code c} into the local store; returns the path of its file there. */
+    private static String land(File workspace, Content c, String platform, Writer asset) throws IOException {
+        File base = LocalSources.localDir(workspace);
         File tmp = new File(base, ".tmp-" + UUID.randomUUID());
         File pkg = new File(tmp, LocalSources.folderName(c.type.asset + "-" + c.id.substring(c.id.lastIndexOf('/') + 1)));
         if (!pkg.mkdirs()) throw new IOException("cannot create " + pkg);
@@ -374,7 +374,7 @@ public final class ContentPackages {
                 asset.write(out);
             }
             Files.write(new File(pkg, LIP_TOML).toPath(), manifest(c, platform));
-            return LocalSources.importDirectory(dataDir, LocalSources.fileNode(pkg)).getAbsolutePath();
+            return LocalSources.importDirectory(workspace, LocalSources.fileNode(pkg)).getAbsolutePath();
         } finally {
             org.levimc.lip.engine.Config.delete(tmp);
         }
@@ -406,7 +406,7 @@ public final class ContentPackages {
         ZipOutputStream zip = new ZipOutputStream(out);
         boolean wrote = false;
         for (String f : ModpackExport.walk(dir)) {
-            zip.putNextEntry(new ZipEntry(f));
+            zip.putNextEntry(entry(f));
             if (manifest != null && f.equals(Bedrock.MANIFEST)) {
                 zip.write(manifest);
                 wrote = true;
@@ -418,11 +418,18 @@ public final class ContentPackages {
             zip.closeEntry();
         }
         if (manifest != null && !wrote) {
-            zip.putNextEntry(new ZipEntry(Bedrock.MANIFEST));
+            zip.putNextEntry(entry(Bedrock.MANIFEST));
             zip.write(manifest);
             zip.closeEntry();
         }
         zip.finish();
+    }
+
+    /** An entry of a ZIP archive written the same way for the same files (a fixed time). */
+    private static ZipEntry entry(String name) {
+        ZipEntry e = new ZipEntry(name);
+        e.setTime(315532800000L); // 1980-01-01T00:00:00Z
+        return e;
     }
 
     private static void copy(InputStream in, OutputStream out) throws IOException {

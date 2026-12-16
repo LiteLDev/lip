@@ -7,19 +7,25 @@
 // and a final field is declared without its initialisation unless its value is part of the API.
 package org.levimc.lip.engine;
 
+import org.levimc.lip.LipException;
+
 /**
- * The one failure type of the package engine. {@link #kind} classifies the failure for the UI,
- * {@link #argument} names the source or identity it concerns (or null), and the message is an
- * English detail for the log.
+ * The one failure type of the package engine. {@link #kind} classifies the failure for the UI, {@link #code()} is its
+ * {@code ERR_*} code (prot/lip-sdk.3.scd, "Errors"), {@link #argument} names the source or identity it concerns (or
+ * null), and the message is an English detail for the log.
  */
-public final class PackageException extends Exception {
-    private PackageException() { throw new UnsupportedOperationException(); }
+public final class PackageException extends LipException {
+    private PackageException() { super(null, null); throw new UnsupportedOperationException(); }
 
     public enum Kind {
         /** No archive of a source is a package (or none can be obtained). */
         NO_PACKAGE_FOUND,
+        /** A package has no such version, or no versions (a LiteLDev package that the catalogue has no file for). */
+        VERSION_NOT_FOUND,
         /** A source names packages, but none has an entry for the environment. */
         NO_ENTRY_FOR_ENVIRONMENT,
+        /** The game of the workspace does not satisfy a dependency on it, and no host can install another. */
+        GAME_VERSION_UNSUPPORTED,
         ALREADY_EXPLICITLY_INSTALLED,
         NOT_INSTALLED,
         NOT_EXPLICIT,
@@ -44,4 +50,11 @@ public final class PackageException extends Exception {
     public final Kind kind;
 
     public final String argument;
+
+    /**
+     * The {@code ERR_*} code of a kind: NO_PACKAGE_FOUND {@code ERR_PKG_NOT_FOUND}, VERSION_NOT_FOUND
+     * {@code ERR_PKG_VERSION_NOT_FOUND}, GAME_VERSION_UNSUPPORTED {@code ERR_PKG_GAME_VERSION_UNSUPPORTED}, CANCELLED and
+     * TIMEOUT {@code ERR_PKG_TASK_CANCELLED}; any other {@code ERR_PKG_} followed by the name of the kind.
+     */
+    public static String code(Kind kind) { throw new UnsupportedOperationException(); }
 }

@@ -1,5 +1,7 @@
 package org.levimc.lip.modpack;
 
+import org.levimc.lip.engine.TestGame;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
@@ -18,7 +20,7 @@ import org.levimc.lip.engine.BedrockLayout;
 import org.levimc.lip.engine.Cancel;
 import org.levimc.lip.engine.ClientGame;
 import org.levimc.lip.engine.Config;
-import org.levimc.lip.engine.Listener;
+import org.levimc.lip.host.Reporter;
 import org.levimc.lip.engine.PackageEngine;
 import org.levimc.lip.engine.PackageException;
 
@@ -213,19 +215,11 @@ public class ModpackExportTest {
         OkHttpClient offline = new OkHttpClient.Builder().addInterceptor(chain -> {
             throw new java.io.IOException("no network in this test: " + chain.request().url());
         }).build();
-        return new PackageEngine(target, new Config(tmp.newFolder(), new File(tmp.getRoot(), "cache")),
-                offline, "android-arm64", null, BedrockLayout.gameData(GAME), gameVersion);
+        return TestGame.on(new PackageEngine(target, new Config(tmp.newFolder(), new File(tmp.getRoot(), "cache")),
+                offline, "android-arm64", null, BedrockLayout.gameData(GAME)), gameVersion);
     }
 
-    private static final Listener QUIET = new Listener() {
-        @Override
-        public void log(Level level, String message) {
-        }
-
-        @Override
-        public void progress(String id, Stage stage, String pkg, long current, long total, boolean bytes) {
-        }
-    };
+    private static final Reporter QUIET = Reporter.NONE;
 
     @Test
     public void exportsAndInstallsAgain() throws Exception {
@@ -277,11 +271,11 @@ public class ModpackExportTest {
         // The game dependency is never fetched: an instance of another game version cannot install it ...
         File other = tmp.newFolder("other");
         try {
-            offlineEngine(other, "1.21.131.1").install(Collections.singletonList(zip.getPath()), false, new Cancel(), QUIET);
+            offlineEngine(other, "1.21.131.1").install(Collections.singletonList(zip.getPath()), new PackageEngine.Options(), new Cancel(), QUIET);
             fail("installed on another game version");
         } catch (PackageException e) {
-            assertEquals(PackageException.Kind.UNSATISFIABLE, e.kind);
-            assertTrue(e.getMessage(), e.getMessage().contains("minecraft 1.21.132") && e.getMessage().contains("1.21.131.1"));
+            assertEquals(PackageException.Kind.IO, e.kind);
+            assertTrue(e.getMessage(), e.getMessage().contains("Cannot install the game 1.21.132"));
         }
         assertFalse(new File(other, "mods/Hand").exists());
         // (an instance whose game version is not known takes it to satisfy the client game, with a warning: ClientGame)
@@ -289,7 +283,7 @@ public class ModpackExportTest {
         // ... and an instance of its game version installs it offline (the game version as the launcher stores it).
         File target = tmp.newFolder("target");
         PackageEngine engine = offlineEngine(target, GAME_VERSION);
-        engine.install(Collections.singletonList(zip.getPath()), false, new Cancel(), QUIET);
+        engine.install(Collections.singletonList(zip.getPath()), new PackageEngine.Options(), new Cancel(), QUIET);
         assertEquals("h", read(target, "mods/Hand/hand.so"));
         assertEquals("y = 2", read(target, "mods/Hand/config.toml"));
         assertFalse(new File(target, "mods/Remote").exists());

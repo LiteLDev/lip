@@ -11,8 +11,8 @@ import java.io.File;
 import java.util.List;
 
 import org.levimc.lip.engine.BedrockLayout;
-import org.levimc.lip.engine.Listener;
 import org.levimc.lip.engine.PackageEngine;
+import org.levimc.lip.host.Reporter;
 
 /**
  * Adoption (prot/lip-workspace.7.scd, "Adoption"): the mods, packs and worlds of an instance that no package owns, placed by
@@ -25,8 +25,8 @@ public final class ContentAdoption {
 
     /**
      * The content of {@code workspace} that no package of {@code state} owns, each landed as its content package in
-     * the local store of {@code dataDir} for {@code platform}: mod folders whose manifest.json names them, the packs of
+     * the local store of {@code workspace} for {@code platform}: mod folders whose manifest.json names them, the packs of
      * the layout (one per pack id), and its worlds that no package wrote.
      */
-    public static List<PackageEngine.Adoption> scan(File dataDir, File workspace, BedrockLayout layout, PackageEngine.State state, String platform, Listener log) { throw new UnsupportedOperationException(); }
+    public static List<PackageEngine.Adoption> scan(File workspace, BedrockLayout layout, PackageEngine.State state, String platform, Reporter log) { throw new UnsupportedOperationException(); }
 }

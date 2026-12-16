@@ -5,7 +5,7 @@ import com.google.gson.JsonObject;
 
 import org.levimc.lip.engine.Bedrock;
 import org.levimc.lip.engine.BedrockLayout;
-import org.levimc.lip.engine.Listener;
+import org.levimc.lip.host.Reporter;
 import org.levimc.lip.engine.PackageEngine;
 import org.levimc.lip.modpack.ModpackExport;
 
@@ -38,11 +38,11 @@ public final class ContentAdoption {
 
     /**
      * The content of {@code workspace} that no package of {@code state} owns, each landed as its content package in
-     * the local store of {@code dataDir} for {@code platform}: mod folders whose manifest.json names them, the packs of
+     * the local store of {@code workspace} for {@code platform}: mod folders whose manifest.json names them, the packs of
      * the layout (one per pack id), and its worlds that no package wrote.
      */
-    public static List<PackageEngine.Adoption> scan(File dataDir, File workspace, BedrockLayout layout, PackageEngine.State state,
-                                                    String platform, Listener log) {
+    public static List<PackageEngine.Adoption> scan(File workspace, BedrockLayout layout, PackageEngine.State state,
+                                                    String platform, Reporter log) {
         Set<String> owned = new HashSet<>(), identities = new HashSet<>();
         List<ModpackExport.Pkg> pkgs = ModpackExport.Pkg.of(state.packages);
         for (PackageEngine.Installed p : state.packages) {
@@ -62,9 +62,9 @@ public final class ContentAdoption {
             if (name == null || !name.isJsonPrimitive() || !folder.equals(name.getAsString())) continue; // no identity
             if (identities.contains(key(ContentPackages.INTERNAL + "mcmod/" + folder))) continue;
             try {
-                out.add(new PackageEngine.Adoption(ContentPackages.landMod(dataDir, dir, folder, platform).source, files));
+                out.add(new PackageEngine.Adoption(ContentPackages.landMod(workspace, dir, folder, platform).source, files));
             } catch (IOException | RuntimeException e) {
-                log.log(Listener.Level.WARN, "Not adopting the mod " + folder + ": " + e.getMessage());
+                log.warning("Not adopting the mod " + folder + ": " + e.getMessage());
             }
         }
 
@@ -92,15 +92,15 @@ public final class ContentAdoption {
         for (Map.Entry<String, List<File>> p : packs.entrySet()) {
             try {
                 File dir = p.getValue().get(0);
-                File copy = zipped(dataDir, dir, dir.getName() + ".mcpack");
+                File copy = zipped(workspace, dir, dir.getName() + ".mcpack");
                 try {
-                    out.add(new PackageEngine.Adoption(ContentPackages.land(dataDir, copy, copy.getName(), platform).source,
+                    out.add(new PackageEngine.Adoption(ContentPackages.land(workspace, copy, copy.getName(), platform).source,
                             packFiles.get(p.getKey())));
                 } finally {
                     discard(copy);
                 }
             } catch (IOException | RuntimeException e) {
-                log.log(Listener.Level.WARN, "Not adopting the pack " + p.getKey() + ": " + e.getMessage());
+                log.warning("Not adopting the pack " + p.getKey() + ": " + e.getMessage());
             }
         }
 
@@ -114,16 +114,16 @@ public final class ContentAdoption {
             String slug = ContentPackages.slug(levelName.isEmpty() ? folder : levelName);
             if (!slugs.add(slug) || identities.contains(key(ContentPackages.INTERNAL + "mcworld/" + slug))) continue;
             try {
-                File copy = zipped(dataDir, dir, (levelName.isEmpty() ? folder : levelName) + ".mcworld");
+                File copy = zipped(workspace, dir, (levelName.isEmpty() ? folder : levelName) + ".mcworld");
                 try {
                     // A world is never owned (lip-workspace(7)): the package records no files.
-                    out.add(new PackageEngine.Adoption(ContentPackages.land(dataDir, copy, copy.getName(), platform).source,
+                    out.add(new PackageEngine.Adoption(ContentPackages.land(workspace, copy, copy.getName(), platform).source,
                             Collections.<String>emptyList()));
                 } finally {
                     discard(copy);
                 }
             } catch (IOException | RuntimeException e) {
-                log.log(Listener.Level.WARN, "Not adopting the world " + folder + ": " + e.getMessage());
+                log.warning("Not adopting the world " + folder + ": " + e.getMessage());
             }
         }
         return out;
@@ -131,10 +131,10 @@ public final class ContentAdoption {
 
     /**
      * A temporary ZIP archive of a folder, named {@code name} (its file name), in a folder of its own below the local
-     * store of dataDir; {@link #discard} deletes it.
+     * store of the workspace; {@link #discard} deletes it.
      */
-    private static File zipped(File dataDir, File dir, String name) throws IOException {
-        File tmpDir = new File(LocalSources.localDir(dataDir), ".tmp-" + java.util.UUID.randomUUID());
+    private static File zipped(File workspace, File dir, String name) throws IOException {
+        File tmpDir = new File(LocalSources.localDir(workspace), ".tmp-" + java.util.UUID.randomUUID());
         if (!tmpDir.isDirectory() && !tmpDir.mkdirs()) throw new IOException("cannot create " + tmpDir);
         File tmp = new File(tmpDir, LocalSources.sanitize(name).isEmpty() ? "content.zip" : LocalSources.sanitize(name));
         try (OutputStream out = new FileOutputStream(tmp)) {

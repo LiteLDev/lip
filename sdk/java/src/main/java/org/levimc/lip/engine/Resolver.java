@@ -1,8 +1,10 @@
 package org.levimc.lip.engine;
 
 import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 
 import org.levimc.lip.host.Host;
+import org.levimc.lip.host.Progress;
 
 import java.io.Closeable;
 import java.io.File;
@@ -29,8 +31,41 @@ final class Resolver implements Closeable {
     private static final Pattern MOD_NAME = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]*");
 
     final String side, platform;
-    /** The game version of the instance, which satisfies dependencies on the client game; null when not known. */
+    /** The game of the workspace as the host reports it (a build or version); null when there is none or not known. */
     final String game;
+    /**
+     * Whether the host can install the game (it has a GameProvider): a virtual dependency the game does not satisfy is
+     * then a game to install, else a failure.
+     */
+    boolean gameInstallable;
+    /** Whether dependencies are left out (the option noDependencies): only the requests are resolved. */
+    boolean noDependencies;
+    /** The version list of each LiteLDev id read from the catalogue in this operation (or null: no file), or the failure. */
+    private final Map<String, Object> catalogs = new HashMap<>();
+    /**
+     * The LiteLDev ids (lowercase) whose candidates are read from the archives of their version tags, not from the
+     * catalogue: those whose package file has more than the catalogue says (mod names) or other dependencies.
+     */
+    private final java.util.Set<String> distrusted = new java.util.HashSet<>();
+
+    /** Thrown by {@link #materialize} when the catalogue does not describe a package well enough to solve with it. */
+    static final class Distrusted extends RuntimeException {
+        final String location;
+
+        Distrusted(String location) {
+            super(location, null, false, false);
+            this.location = location;
+        }
+    }
+
+    /** Reads the candidates of {@code location} from archives from now on (after {@link Distrusted}); solve again. */
+    void distrust(String location) {
+        distrusted.add(key(location));
+        resolved.values().removeIf(c -> key(c.source.location).equals(key(location)));
+    }
+
+    /** The catalogue of LiteLDev version lists (lip-catalog(7), "Files"). */
+    static final String CATALOG = "https://levimc.org/api/v5/mods/";
     final Http http;
     private final Git git;
     private final Map<String, Object> refs = new HashMap<>();
@@ -68,11 +103,21 @@ final class Resolver implements Closeable {
         /** The commit of a remote repository's archive (lowercase), else null. */
         final String commit;
         final String identity;
+        /**
+         * Whether the candidate was read from the catalogue (a LiteLDev package): its entry has the dependencies of the
+         * package file but no assets nor hooks, and its archive is read by {@link #materialize}.
+         */
+        final boolean light;
         private Archive archive;
         /** The mod name of each mcmod asset, in order; null until read. */
         private List<String> modNames;
 
         Candidate(Source source, Manifest manifest, Manifest.Entry entry, String commit, Archive archive) {
+            this(source, manifest, entry, commit, archive, false);
+        }
+
+        Candidate(Source source, Manifest manifest, Manifest.Entry entry, String commit, Archive archive, boolean light) {
+            this.light = light;
             this.source = source;
             this.manifest = manifest;
             this.entry = entry;
@@ -83,6 +128,7 @@ final class Resolver implements Closeable {
 
         /** The archive of the package (for a package of the state file: as its source names it now). */
         Archive archive() throws PackageException {
+            if (light) throw new IllegalStateException(identity + " is not materialized");
             if (archive == null) {
                 Read r = read(source, commit, isCurseForge(source) ? version() : null, false);
                 if (r.archive == null && r.manifest != null) r.archive = git.archive(source.location, commit, source.toString());
@@ -148,7 +194,7 @@ final class Resolver implements Closeable {
          */
         boolean sameAs(StateFile.Pkg p) {
             return key(identity).equals(key(p.identity())) && version().equals(p.manifest.version)
-                    && (commit == null ? p.commit == null : commit.equals(p.commit))
+                    && (light || (commit == null ? p.commit == null : commit.equals(p.commit)))
                     && (source.kind != Source.Kind.LOCAL || source.toString().equals(p.ref));
         }
     }
@@ -277,7 +323,7 @@ final class Resolver implements Closeable {
             r.failure = e;
         }
         if (r.failure != null) {
-            http.listener.log(Listener.Level.WARN, s + (commit == null ? "" : " at " + commit) + ": " + r.failure.getMessage());
+            http.listener.warning(s + (commit == null ? "" : " at " + commit) + ": " + r.failure.getMessage());
         }
         reads.put(k, r);
         return r;
@@ -321,23 +367,168 @@ final class Resolver implements Closeable {
         return new PackageException(PackageException.Kind.INVALID_PACKAGE, s.toString(), s + " is not a package: " + why);
     }
 
-    /** The branches and tags of a remote repository (memoised for the operation), or the failure. */
-    private List<Git.Ref> refs(String repo) throws PackageException {
-        Object v = refs.get(key(repo));
+    /**
+     * The branches and tags of a remote repository (memoised for the operation), or the failure; with {@code only}, the
+     * ref of that full name alone (a LiteLDev repository, whose versions are never listed from it).
+     */
+    @SuppressWarnings("unchecked")
+    private List<Git.Ref> refs(String repo, String only) throws PackageException {
+        String k = key(repo) + (only == null ? "" : "\n" + only);
+        Object v = refs.get(k);
         if (v == null) {
             try {
-                http.listener.progress("resolve:" + repo, Listener.Stage.RESOLVE, repo, 0, -1, false);
-                v = git.lsRefs(repo);
+                Http.progress(http.listener, "resolve:" + repo, Progress.Stage.RESOLVE, repo, Progress.Unit.PACKAGES, 0, 0, false);
+                v = only == null ? git.lsRefs(repo) : git.lsRefs(repo, Collections.singletonList(only));
+                if (only != null) {
+                    List<Git.Ref> exact = new ArrayList<>();
+                    for (Git.Ref r : (List<Git.Ref>) v) if (r.name.equals(only)) exact.add(r);
+                    v = exact;
+                }
             } catch (PackageException e) {
                 if (e.kind != PackageException.Kind.NETWORK) throw e;
                 v = e;
             }
-            refs.put(key(repo), v);
-            http.listener.progress("resolve:" + repo, Listener.Stage.RESOLVE, repo, 1, 1, false);
+            refs.put(k, v);
+            Http.progress(http.listener, "resolve:" + repo, Progress.Stage.RESOLVE, repo, Progress.Unit.PACKAGES, 1, 1, true);
         }
         if (v instanceof PackageException) throw (PackageException) v;
         @SuppressWarnings("unchecked") List<Git.Ref> list = (List<Git.Ref>) v;
         return list;
+    }
+
+    /**
+     * The versions of a LiteLDev id as its file of the catalogue lists them ({@code versions}, newest first), each with
+     * its {@code variants} when it has them; null when the catalogue has no file for the id. Read once per operation.
+     */
+    private List<JsonObject> catalogVersions(String location) throws PackageException {
+        String id = "github.com/LiteLDev/" + location.substring(Virtual.LITELDEV.length());
+        Object v = catalogs.get(key(id));
+        if (v == null && !catalogs.containsKey(key(id))) {
+            String url = CATALOG + id + "/index.json";
+            try {
+                Http.progress(http.listener, "resolve:" + id, Progress.Stage.RESOLVE, id, Progress.Unit.PACKAGES, 0, 0, false);
+                byte[] body = http.getOrNull(url);
+                if (body == null) {
+                    // The id as the catalogue writes it: ids compare ASCII case-insensitively, its URLs do not.
+                    String listed = listedId(id);
+                    if (listed != null && !listed.equals(id)) body = http.getOrNull(url = CATALOG + listed + "/index.json");
+                }
+                List<JsonObject> list = null;
+                if (body != null) {
+                    list = new ArrayList<>();
+                    try {
+                        JsonElement file = TextFormats.parseJson(body);
+                        JsonElement versions = file.isJsonObject() ? file.getAsJsonObject().get("versions") : null;
+                        if (versions != null && versions.isJsonArray()) {
+                            for (JsonElement e : versions.getAsJsonArray()) {
+                                if (!e.isJsonObject()) continue;
+                                JsonElement version = e.getAsJsonObject().get("version");
+                                if (version != null && version.isJsonPrimitive() && version.getAsJsonPrimitive().isString()
+                                        && !version.getAsString().isEmpty()) list.add(e.getAsJsonObject());
+                            }
+                        }
+                    } catch (IllegalArgumentException | IllegalStateException e) {
+                        throw new PackageException(PackageException.Kind.NETWORK, id, url + " is not a file of the catalogue: "
+                                + e.getMessage(), e);
+                    }
+                }
+                v = list;
+            } catch (PackageException e) {
+                if (e.kind != PackageException.Kind.NETWORK) throw e;
+                v = e;
+            }
+            catalogs.put(key(id), v);
+            Http.progress(http.listener, "resolve:" + id, Progress.Stage.RESOLVE, id, Progress.Unit.PACKAGES, 1, 1, true);
+        }
+        if (v instanceof PackageException) throw (PackageException) v;
+        @SuppressWarnings("unchecked") List<JsonObject> list = (List<JsonObject>) v;
+        return list;
+    }
+
+    /** The id of the mod of {@code mods/index.json} that is {@code id} ASCII case-insensitively, or null. */
+    private String listedId(String id) throws PackageException {
+        byte[] body = http.getOrNull(CATALOG + "index.json");
+        if (body == null) return null;
+        try {
+            JsonElement mods = TextFormats.parseJson(body).getAsJsonObject().get("mods");
+            if (mods == null || !mods.isJsonArray()) return null;
+            for (JsonElement m : mods.getAsJsonArray()) {
+                JsonElement v = m.isJsonObject() ? m.getAsJsonObject().get("id") : null;
+                if (v != null && v.isJsonPrimitive() && v.getAsJsonPrimitive().isString() && key(v.getAsString()).equals(key(id))) {
+                    return v.getAsString();
+                }
+            }
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return null;
+        }
+        return null;
+    }
+
+    /**
+     * The package that a version of the catalogue describes, without its archive: its package file with the entries of
+     * the version ({@code side}, {@code platform}, {@code deps}) and no assets; null when the version has no
+     * {@code variants} (which entries it has is not known) or they are not valid.
+     */
+    private Manifest catalogManifest(Source s, JsonObject version) {
+        JsonElement variants = version.get("variants");
+        if (variants == null || !variants.isJsonObject()) return null;
+        JsonObject json = new JsonObject();
+        json.addProperty("format", 4);
+        json.addProperty("id", s.location);
+        json.addProperty("version", version.get("version").getAsString());
+        JsonObject vs = new JsonObject();
+        for (Map.Entry<String, JsonElement> v : variants.getAsJsonObject().entrySet()) {
+            if (!v.getValue().isJsonArray()) return null;
+            com.google.gson.JsonArray entries = new com.google.gson.JsonArray();
+            for (JsonElement e : v.getValue().getAsJsonArray()) {
+                if (!e.isJsonObject()) return null;
+                JsonObject entry = new JsonObject();
+                for (String k : new String[] {"side", "platform", "deps"}) {
+                    if (e.getAsJsonObject().has(k)) entry.add(k, e.getAsJsonObject().get(k));
+                }
+                entries.add(entry);
+            }
+            vs.add(v.getKey(), entries);
+        }
+        json.add("variants", vs);
+        try {
+            return Manifest.of(json);
+        } catch (PackageException e) {
+            http.listener.warning(s + " " + version.get("version").getAsString() + " in the catalogue: " + e.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * The candidate {@code c} with its archive: a candidate of the catalogue ({@link Candidate#light}) is read from the
+     * commit of its version tag, and must have the entry of the variant for the environment; any other is {@code c}.
+     */
+    Candidate materialize(Candidate c) throws PackageException {
+        if (!c.light) return c;
+        String tag = "refs/tags/v" + c.version();
+        String commit = null;
+        for (Git.Ref r : refs(c.source.location, tag)) commit = r.commit;
+        if (commit == null) {
+            throw new PackageException(PackageException.Kind.NO_PACKAGE_FOUND, c.source.toString(), "No package found for "
+                    + c.source + " " + c.version() + ": " + c.source.location + " has no tag v" + c.version());
+        }
+        Read r = read(c.source, commit, c.version(), false);
+        if (r.manifest == null) throw r.failure.withArgument(c.source.toString());
+        Manifest.Entry e = r.manifest.entry(c.source.variant, side, platform);
+        if (e == null) {
+            throw new PackageException(PackageException.Kind.NO_ENTRY_FOR_ENVIRONMENT, c.source.toString(), c.identity + " "
+                    + c.version() + " has no entry for the side " + side + " and the platform " + platform);
+        }
+        // Solved with what the catalogue says, the package must be solved again with its package file when that says
+        // more: mod names (mcmod assets), which the solution checks, or other dependencies.
+        if (!e.deps.equals(c.entry.deps) || e.modpack != c.entry.modpack || !e.mcmods().isEmpty()) {
+            if (!e.deps.equals(c.entry.deps)) {
+                http.listener.warning("The dependencies of " + c.identity + " " + c.version() + " differ from those the"
+                        + " catalogue lists; resolving it from its package file");
+            }
+            throw new Distrusted(c.source.location);
+        }
+        return new Candidate(c.source, r.manifest, e, commit, r.archive);
     }
 
     /** Resolve(source, range, environment); {@code fresh} downloads a URL again (workspace 5). */
@@ -356,6 +547,10 @@ final class Resolver implements Closeable {
         private final boolean fresh;
         /** {commit, tag version} of each archive in order; {null, null} for a URL or a local path. */
         private final List<String[]> archives = new ArrayList<>();
+        /** For a LiteLDev id: the version of the catalogue of each member of {@link #archives}, else null. */
+        private final List<JsonObject> catalogued = new ArrayList<>();
+        /** Whether the id is a LiteLDev one that the catalogue has no file for. */
+        private boolean uncatalogued;
         private final List<Candidate> loaded = new ArrayList<>();
         private int next;
         private boolean entryless;
@@ -387,12 +582,43 @@ final class Resolver implements Closeable {
                 }
             } else if (s.rev != null) {
                 archives.add(new String[] {s.rev, null});
-            } else {
+            } else if (Virtual.isLiteLDev(s.location) && s.branch == null && s.tag == null) {
+                // The versions of a LiteLDev id come from the catalogue only; its repository is never listed.
                 try {
-                    selectRefs(refs(s.location));
+                    selectCatalog(catalogVersions(s.location));
                 } catch (PackageException e) {
                     failure = e;
                 }
+            } else {
+                String only = !Virtual.isLiteLDev(s.location) ? null
+                        : s.branch != null ? "refs/heads/" + s.branch : "refs/tags/" + s.tag;
+                try {
+                    selectRefs(refs(s.location, only));
+                } catch (PackageException e) {
+                    failure = e;
+                }
+            }
+            while (catalogued.size() < archives.size()) catalogued.add(null);
+        }
+
+        private void selectCatalog(List<JsonObject> versions) {
+            if (versions == null) {
+                uncatalogued = true;
+                return;
+            }
+            List<Object[]> picked = new ArrayList<>();
+            for (JsonObject o : versions) {
+                String text = o.get("version").getAsString();
+                SemVer v = SemVer.parse(text);
+                if (v == null) continue;
+                if (source.version != null ? v.compareTo(source.version) == 0 : range == null || range.matches(v)) {
+                    picked.add(new Object[] {v, text, o});
+                }
+            }
+            picked.sort(Comparator.comparing((Object[] t) -> (SemVer) t[0]).thenComparing(t -> (String) t[1]).reversed());
+            for (Object[] t : picked) {
+                archives.add(new String[] {null, (String) t[1]});
+                catalogued.add((JsonObject) t[2]);
             }
         }
 
@@ -416,8 +642,29 @@ final class Resolver implements Closeable {
         /** The candidate at {@code i}, or null past the last. */
         Candidate get(int i) throws PackageException {
             while (loaded.size() <= i && next < archives.size()) {
+                JsonObject fromCatalog = catalogued.get(next);
                 String[] a = archives.get(next++);
-                http.listener.progress("resolve:" + source, Listener.Stage.RESOLVE, source.toString(), next - 1, archives.size(), false);
+                Http.progress(http.listener, "resolve:" + source, Progress.Stage.RESOLVE, source.toString(), Progress.Unit.PACKAGES,
+                        next - 1, archives.size(), false);
+                if (fromCatalog != null) {
+                    Manifest m = distrusted.contains(key(source.location)) ? null : catalogManifest(source, fromCatalog);
+                    if (m != null) {
+                        Manifest.Entry e = m.entry(source.variant, side, platform);
+                        if (e == null) entryless = true;
+                        else if (range == null || range.matches(m.version)) loaded.add(new Candidate(source, m, e, null, null, true));
+                        continue;
+                    }
+                    // Which entries the version has is not known: its archive is read from the commit of its tag.
+                    List<Git.Ref> tag;
+                    try {
+                        tag = refs(source.location, "refs/tags/v" + a[1]);
+                    } catch (PackageException e) {
+                        failure = e;
+                        continue;
+                    }
+                    if (tag.isEmpty()) continue;
+                    a = new String[] {tag.get(0).commit, a[1]};
+                }
                 Read r = read(source, a[0], a[1], fresh);
                 Manifest.Entry e = r.manifest == null ? null : r.manifest.entry(source.variant, side, platform);
                 if (r.manifest == null) failure = r.failure;
@@ -440,6 +687,11 @@ final class Resolver implements Closeable {
                         "No package of " + what + " has an entry for the side " + side + " and the platform " + platform);
             }
             if (failure != null && failure.kind == PackageException.Kind.NETWORK) return failure.withArgument(source.toString());
+            if (uncatalogued || failure == null && archives.isEmpty() && Virtual.isLiteLDev(source.location) && !source.hasRef()) {
+                return new PackageException(PackageException.Kind.VERSION_NOT_FOUND, source.toString(), "No version of " + what
+                        + (uncatalogued ? ": the catalogue (" + CATALOG + ") has no file for " + source.location
+                        : " is in the catalogue"));
+            }
             return new PackageException(PackageException.Kind.NO_PACKAGE_FOUND, source.toString(), "No package found for "
                     + what + (failure != null ? ": " + failure.getMessage() : archives.isEmpty() ? ": no matching tag" : ""));
         }
@@ -474,7 +726,7 @@ final class Resolver implements Closeable {
 
     /** A package of the solution. */
     static final class Member {
-        final Candidate candidate;
+        Candidate candidate;
         boolean explicit;
 
         Member(Candidate candidate, boolean explicit) {
@@ -502,6 +754,7 @@ final class Resolver implements Closeable {
      * are the packages of the state file, kept by requests with {@link Request#keep} and by dependencies.
      */
     List<Member> solve(List<Request> requests, List<Candidate> installed) throws PackageException {
+        gameNeeds.clear();
         Search s = new Search();
         for (Candidate c : installed) s.installed.put(key(c.identity), c);
         List<Request> agenda = new ArrayList<>();
@@ -511,7 +764,22 @@ final class Resolver implements Closeable {
         return order(s.members);
     }
 
+    /** A request of the game that the solution has, and whether the game of the workspace satisfies it. */
+    static final class GameNeed {
+        final Request request;
+        final boolean satisfied;
+
+        GameNeed(Request request, boolean satisfied) {
+            this.request = request;
+            this.satisfied = satisfied;
+        }
+    }
+
+    /** The requests of the game of the last solution ({@link #solve}), in the order they were met. */
+    final List<GameNeed> gameNeeds = new ArrayList<>();
+
     private final class Search {
+        final List<GameNeed> needs = gameNeeds;
         final Map<String, Member> members = new LinkedHashMap<>();
         final Map<String, String> mods = new HashMap<>();
         final Map<String, Candidate> installed = new HashMap<>();
@@ -520,19 +788,20 @@ final class Resolver implements Closeable {
         boolean search(List<Request> agenda, int i) throws PackageException {
             if (i == agenda.size()) return true;
             Request r = agenda.get(i);
-            if (r.source.kind == Source.Kind.REPO && ClientGame.is(r.source.location)) {
-                // The client game is virtual: the game of the instance satisfies it, and nothing is resolved for it.
-                String why = clientGame(r);
-                if (why == null) return search(agenda, i + 1);
-                if (r.neededBy == null) throw new PackageException(PackageException.Kind.NO_PACKAGE_FOUND, r.source.toString(), why);
-                return fail(r, null, why);
-            }
-            if (isServer(r.source)) {
-                // The dedicated server is virtual like the client game, but a launcher runs none: never satisfied.
-                String why = GameDependency.BDS + " names the dedicated server, which is not a package and which "
-                        + Host.appName() + " does not run: it is never downloaded, and only a server workspace of lip has it";
-                if (r.neededBy == null) throw new PackageException(PackageException.Kind.INVALID_ARGUMENT, r.source.toString(), why);
-                return fail(r, null, why);
+            if (Virtual.is(r.source)) {
+                // The game is virtual: the game of the workspace satisfies it, and nothing is resolved for it. When it
+                // does not, a host that can install the game is asked to, before the transaction.
+                String why = game(r);
+                if (why != null && !gameInstallable) {
+                    if (r.neededBy == null) {
+                        throw new PackageException(PackageException.Kind.GAME_VERSION_UNSUPPORTED, r.source.toString(), why);
+                    }
+                    return fail(r, null, why);
+                }
+                needs.add(new GameNeed(r, why == null));
+                if (search(agenda, i + 1)) return true;
+                needs.remove(needs.size() - 1);
+                return false;
             }
             if (isContent(r.source)) {
                 // Content of the launcher (levimc.internal) is never fetched: only the installed copy satisfies it.
@@ -576,24 +845,24 @@ final class Resolver implements Closeable {
         }
 
         /**
-         * Null when the game of the instance satisfies {@code r}, a request of the client game (lip-package(7), "The
-         * client game"), else why not. A game whose version is not known satisfies it (with a warning).
+         * Null when the game of the workspace satisfies {@code r}, a request of the game (lip-package(7), "Dependency
+         * kinds"), else why not. Without a game, it is satisfied only when the host cannot install one (with a warning).
          */
-        private String clientGame(Request r) {
-            if (!r.source.variant.isEmpty()) {
-                return "the client game " + ClientGame.ID + " has no variant \"" + r.source.variant + "\"";
-            }
+        private String game(Request r) {
+            String variant = Virtual.checkVariant(r.source.location, r.source.variant);
+            if (variant != null) return variant;
             if (game == null) {
-                http.listener.log(Listener.Level.WARN, "The game version of the instance is not known; taking it to satisfy "
+                if (gameInstallable) return "the workspace has no game";
+                http.listener.warning("The game version of the workspace is not known; taking it to satisfy "
                         + r.source + (r.range == null ? "" : " " + r.range));
                 return null;
             }
-            if (r.range != null && !ClientGame.satisfies(game, r.range)) {
-                return "the game of the instance is Minecraft " + game + ", which " + r.range + " does not match";
+            if (r.range != null && !Virtual.satisfies(game, r.range)) {
+                return "the game of the workspace is Minecraft " + game + ", which " + r.range + " does not match";
             }
             if (r.source.version != null) {
-                for (String v : ClientGame.versions(game)) if (SemVer.parse(v).compareTo(r.source.version) == 0) return null;
-                return "the game of the instance is Minecraft " + game + ", not " + r.source.version;
+                for (String v : Virtual.versionsOf(game)) if (SemVer.parse(v).compareTo(r.source.version) == 0) return null;
+                return "the game of the workspace is Minecraft " + game + ", not " + r.source.version;
             }
             return null;
         }
@@ -609,7 +878,7 @@ final class Resolver implements Closeable {
                 if (other == null) continue;
                 if (r.replaceable) {
                     // A mod placed by hand, adopted as content, gives way to the package that installs it now.
-                    http.listener.log(Listener.Level.INFO, members.get(other).candidate.identity + " replaces " + c.identity
+                    http.listener.info(members.get(other).candidate.identity + " replaces " + c.identity
                             + ", which has its mod name " + name);
                     return search(agenda, i + 1);
                 }
@@ -618,7 +887,7 @@ final class Resolver implements Closeable {
             members.put(id, new Member(c, r.explicit));
             for (String name : c.modNames()) mods.put(key(name), id);
             int size = agenda.size();
-            for (Map.Entry<String, String> d : c.entry.deps.entrySet()) {
+            if (!noDependencies) for (Map.Entry<String, String> d : c.entry.deps.entrySet()) {
                 agenda.add(new Request(Source.parse(d.getKey()), d.getValue(), false, false, true, c.identity));
             }
             if (search(agenda, i + 1)) return true;
@@ -685,11 +954,6 @@ final class Resolver implements Closeable {
             }
             return false;
         }
-    }
-
-    /** Whether a source names the dedicated server ({@link GameDependency#BDS}), virtual and never satisfied here. */
-    static boolean isServer(Source s) {
-        return s.kind == Source.Kind.REPO && GameDependency.isBds(s.location);
     }
 
     /** The domain of the packages the launcher defines itself and no repository holds (lip-package(7)). */

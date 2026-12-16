@@ -1,5 +1,7 @@
 package org.levimc.lip.content;
 
+import org.levimc.lip.engine.TestGame;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
@@ -19,7 +21,7 @@ import org.levimc.lip.catalog.LegacyVariants;
 import org.levimc.lip.engine.BedrockLayout;
 import org.levimc.lip.engine.Cancel;
 import org.levimc.lip.engine.Config;
-import org.levimc.lip.engine.Listener;
+import org.levimc.lip.host.Reporter;
 import org.levimc.lip.engine.PackageEngine;
 import org.levimc.lip.engine.PackageException;
 import org.levimc.lip.modpack.ModpackExport;
@@ -53,15 +55,7 @@ public class ContentPackagesTest {
     @Rule
     public TemporaryFolder tmp = new TemporaryFolder();
 
-    private static final Listener QUIET = new Listener() {
-        @Override
-        public void log(Level level, String message) {
-        }
-
-        @Override
-        public void progress(String id, Stage stage, String pkg, long current, long total, boolean bytes) {
-        }
-    };
+    private static final Reporter QUIET = Reporter.NONE;
 
     /** A ZIP of (name, content) pairs. */
     private static byte[] zip(String... nameContent) throws IOException {
@@ -106,17 +100,17 @@ public class ContentPackagesTest {
         OkHttpClient offline = new OkHttpClient.Builder().addInterceptor(chain -> {
             throw new IOException("no network in this test: " + chain.request().url());
         }).build();
-        return new PackageEngine(ws, new Config(tmp.newFolder(), new File(tmp.getRoot(), "cache")), offline, PLATFORM, null,
-                BedrockLayout.gameData(GAME), "1.21.132.01");
+        return TestGame.on(new PackageEngine(ws, new Config(tmp.newFolder(), new File(tmp.getRoot(), "cache")), offline, PLATFORM, null,
+                BedrockLayout.gameData(GAME)), "1.21.132.01");
     }
 
     /** Installs a source, or updates it when it is explicitly installed (as PackageService does). */
     private void installOrUpdate(File ws, String source) throws Exception {
         try {
-            engine(ws).install(Collections.singletonList(source), false, new Cancel(), QUIET);
+            engine(ws).install(Collections.singletonList(source), new PackageEngine.Options(), new Cancel(), QUIET);
         } catch (PackageException e) {
             if (e.kind != PackageException.Kind.ALREADY_EXPLICITLY_INSTALLED) throw e;
-            engine(ws).update(Collections.singletonList(source), false, new Cancel(), QUIET);
+            engine(ws).update(Collections.singletonList(source), new PackageEngine.Options(), new Cancel(), QUIET);
         }
     }
 
@@ -220,9 +214,11 @@ public class ContentPackagesTest {
         File v1 = file("My Pack.mcpack", zip("manifest.json", packManifest(UUID_A, "Mine", "[1, 0, 0]"), "a.txt", "one"));
         ContentPackages.Landed first = ContentPackages.land(data, v1, "My Pack.mcpack", PLATFORM);
         assertEquals("levimc.internal/mcpack/" + UUID_A.toLowerCase(), first.content.id);
-        assertTrue(new File(first.source, "lip.toml").isFile());
-        assertTrue(new File(first.source, "content.mcpack").isFile());
-        assertTrue(first.source.startsWith(new File(data, "local").getPath()));
+        try (java.util.zip.ZipFile z = new java.util.zip.ZipFile(first.source)) {
+            assertTrue(z.getEntry("lip.toml") != null);
+            assertTrue(z.getEntry("content.mcpack") != null);
+        }
+        assertTrue(first.source.startsWith(new File(data, ".lip/local").getPath()));
         // The same content lands at the same path.
         assertEquals(first.source, ContentPackages.land(data, v1, "My Pack.mcpack", PLATFORM).source);
         installOrUpdate(ws, first.source);
@@ -333,7 +329,7 @@ public class ContentPackagesTest {
         write(ws, GAME + "/minecraftWorlds/AbC=/level.dat", "l");
         write(ws, GAME + "/minecraftWorlds/AbC=/levelname.txt", "My World");
         PackageEngine engine = engine(ws);
-        List<PackageEngine.Adoption> found = ContentAdoption.scan(data, ws, BedrockLayout.gameData(GAME), engine.state(), PLATFORM, QUIET);
+        List<PackageEngine.Adoption> found = ContentAdoption.scan(ws, BedrockLayout.gameData(GAME), engine.state(), PLATFORM, QUIET);
         List<String> adopted = engine.adopt(found, new Cancel(), QUIET);
         assertEquals(Arrays.asList("levimc.internal/mcmod/Hand", "levimc.internal/mcpack/" + UUID_A.toLowerCase(),
                 "levimc.internal/mcworld/my-world"), adopted);
@@ -348,11 +344,11 @@ public class ContentPackagesTest {
         assertTrue(byId.get("levimc.internal/mcmod/Hand").source.contains("/local/"));
 
         // Again: nothing is left to adopt, and nothing is recorded twice.
-        List<PackageEngine.Adoption> again = ContentAdoption.scan(data, ws, BedrockLayout.gameData(GAME), engine(ws).state(), PLATFORM, QUIET);
+        List<PackageEngine.Adoption> again = ContentAdoption.scan(ws, BedrockLayout.gameData(GAME), engine(ws).state(), PLATFORM, QUIET);
         assertEquals(Collections.emptyList(), engine(ws).adopt(again, new Cancel(), QUIET));
         assertEquals(3, engine(ws).state().packages.size());
         // An operation installs nothing again for them.
-        assertTrue(engine(ws).update(Collections.<String>emptyList(), false, new Cancel(), QUIET).install.isEmpty());
+        assertTrue(engine(ws).update(Collections.<String>emptyList(), new PackageEngine.Options(), new Cancel(), QUIET).install.isEmpty());
     }
 
     @Test
@@ -407,7 +403,7 @@ public class ContentPackagesTest {
         }
 
         File target = tmp.newFolder("target");
-        engine(target).install(Collections.singletonList(out.getPath()), false, new Cancel(), QUIET);
+        engine(target).install(Collections.singletonList(out.getPath()), new PackageEngine.Options(), new Cancel(), QUIET);
         assertEquals("so", read(target, "mods/CoolMod/libcool.so"));
         assertEquals("h", read(target, "mods/Hand/hand.so"));
         assertEquals("{}", read(target, "mods/Hand/config.json"));

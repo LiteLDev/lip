@@ -15,6 +15,11 @@ import java.util.function.Predicate;
 import com.google.gson.JsonObject;
 import okhttp3.OkHttpClient;
 
+import org.levimc.lip.host.CommandRunner;
+import org.levimc.lip.host.Confirmer;
+import org.levimc.lip.host.GameProvider;
+import org.levimc.lip.host.Reporter;
+
 /**
  * A package manager for one workspace (a game instance directory) that follows the lip protocol: install,
  * update and uninstall (cli 5.1-5.3) as atomic operations (workspace 7.4), recovery of interrupted ones,
@@ -22,6 +27,52 @@ import okhttp3.OkHttpClient;
  * device's. All calls block; call them off the main thread.
  */
 public final class PackageEngine {
+    /** An operation on the packages of a workspace. */
+    public enum Action {
+        INSTALL,
+        UPDATE,
+        UNINSTALL;
+    }
+
+    /** The options of an operation (cli 5.1-5.3); all off by default. */
+    public static final class Options {
+        public Options() { throw new UnsupportedOperationException(); }
+
+        /**
+         * A dry run (prot/lip.1.scd, "Dry run"): resolves and returns the plan, takes no lock, changes no file and asks
+         * the host to install no game. It reads no archive that resolution does not need: a LiteLDev package is planned
+         * from the catalogue.
+         */
+        public Options dryRun(boolean on) { throw new UnsupportedOperationException(); }
+
+        /** Runs no hook command (prot/lip-workspace.7.scd, "Confirming hook commands"). */
+        public Options ignoreScripts(boolean on) { throw new UnsupportedOperationException(); }
+
+        /**
+         * Leaves dependencies out: installs, updates or uninstalls the packages the arguments name only, keeping every
+         * other installed package, and may uninstall a package that is not explicitly installed. The workspace may then
+         * miss dependencies.
+         */
+        public Options noDependencies(boolean on) { throw new UnsupportedOperationException(); }
+
+        public boolean dryRun() { throw new UnsupportedOperationException(); }
+
+        public boolean ignoreScripts() { throw new UnsupportedOperationException(); }
+
+        public boolean noDependencies() { throw new UnsupportedOperationException(); }
+    }
+
+    /** The identities of the installed packages (cli "list"), in installation order. */
+    public static final class PackageList {
+        private PackageList() { throw new UnsupportedOperationException(); }
+
+        /** Those explicitly installed. */
+        public final List<String> explicit;
+
+        /** Those installed as dependencies only. */
+        public final List<String> implicit;
+    }
+
     /** Content to adopt: the local source of its content package and the files of the workspace it already has. */
     public static final class Adoption {
         public final String source;
@@ -46,14 +97,14 @@ public final class PackageEngine {
         /** Whether the archive has an entry of the default variant for (client, platform). */
         public final boolean hasEntry;
 
-        /** Whether that entry has the virtual dependency "@modpack". */
+        /** Whether that entry has the fake dependency "@modpack". */
         public final boolean modpack;
 
-        /** The dependencies of that entry ("id" or "id#variant" to range), without virtual ones. */
+        /** The dependencies of that entry ("id" or "id#variant" to range), without the fake one. */
         public final Map<String, String> deps;
     }
 
-    /** What an operation did. */
+    /** What an operation did, or what a dry run would do (its packages to install have no files). */
     public static final class Plan {
         public Plan() { throw new UnsupportedOperationException(); }
 
@@ -64,6 +115,20 @@ public final class PackageEngine {
         public final List<String> markExplicit;
 
         public final List<String> unmarkExplicit;
+
+        /**
+         * The version of the game that the host is asked to install before the transaction (the game of the workspace
+         * does not satisfy a virtual dependency of the solution, or an argument names the game): the newest release of
+         * the platform's list of client versions on levimc.org that satisfies every range, or the one version an exact
+         * range names; null when none. A failed transaction after it leaves the new game in place.
+         */
+        public String game;
+
+        /** The build hint of that game (the variant of a {@code bds#<hint>} dependency), or "". */
+        public String gameBuildHint;
+
+        /** Whether the host is asked to uninstall the game after the transaction (an argument of uninstall names it). */
+        public boolean gameUninstall;
 
         public boolean isEmpty() { throw new UnsupportedOperationException(); }
     }
@@ -126,34 +191,58 @@ public final class PackageEngine {
     /** {@code layout} (or null for none) is where the Bedrock content of packages goes. */
     public PackageEngine(File workspace, Config config, OkHttpClient client, String devicePlatform, String defaultGithubProxy, BedrockLayout layout) { throw new UnsupportedOperationException(); }
 
-    /**
-     * {@code gameVersion} (or null when not known) is the version of the instance's game ("1.21.132.1"): what satisfies
-     * a dependency on the client game {@code github.com/LiteLDev/minecraft}, which is never installed.
-     */
-    public PackageEngine(File workspace, Config config, OkHttpClient client, String devicePlatform, String defaultGithubProxy, BedrockLayout layout, String gameVersion) { throw new UnsupportedOperationException(); }
-
     /** Sets how the engine reads the CurseForge API (null: packages of CurseForge cannot be resolved); returns this. */
     public PackageEngine curseForge(CurseForge.Reader reader) { throw new UnsupportedOperationException(); }
 
-    /** The platform (RID) of an Android ABI ({@code Build.SUPPORTED_ABIS[0]}). */
-    public static String platformForAbi(String abi) { throw new UnsupportedOperationException(); }
+    /**
+     * Sets the host's game of the workspace (prot/lip-package.7.scd, "Dependency kinds"): what satisfies the virtual
+     * dependencies {@code github.com/LiteLDev/minecraft} and its alias {@code github.com/LiteLDev/bds}, and what installs
+     * the game they need; returns this. Without one, a virtual dependency is taken as satisfied, with a warning, and an
+     * argument that names the game is {@code NO_PACKAGE_FOUND}.
+     */
+    public PackageEngine gameProvider(GameProvider provider) { throw new UnsupportedOperationException(); }
+
+    /** Sets what runs hook commands (null: none runs, and an operation that would run one fails); returns this. */
+    public PackageEngine commandRunner(CommandRunner runner) { throw new UnsupportedOperationException(); }
+
+    /** Sets who confirms hook commands (null: yes to all, as lip without a terminal); returns this. */
+    public PackageEngine confirmer(Confirmer confirmer) { throw new UnsupportedOperationException(); }
 
     /** {@code url} through the GitHub proxy {@code proxy} when it is a GitHub request; else null. */
     public static String githubProxied(String proxy, String url) { throw new UnsupportedOperationException(); }
 
     public static boolean hasJournal(File workspace) { throw new UnsupportedOperationException(); }
 
-    /** Installs packages; each becomes explicitly installed (cli 5.1). */
-    public Plan install(List<String> sources, boolean ignoreScripts, Cancel cancel, Listener listener) throws PackageException { throw new UnsupportedOperationException(); }
+    /** What {@code action} would do, as a dry run of it ({@link Options#dryRun}) returns it; changes nothing. */
+    public Plan plan(Action action, List<String> args, Options options, Cancel cancel, Reporter reporter) throws PackageException { throw new UnsupportedOperationException(); }
+
+    /**
+     * Installs packages; each becomes explicitly installed (cli 5.1). The versions of an id below
+     * {@code github.com/LiteLDev/} come from {@code https://levimc.org/api/v5/mods/<id>/index.json} only; its archive is
+     * read from the commit of its version tag. An argument that names the game asks the host for it.
+     */
+    public Plan install(List<String> sources, Options options, Cancel cancel, Reporter reporter) throws PackageException { throw new UnsupportedOperationException(); }
 
     /** Updates the installed packages the sources name, or every explicitly installed one without any (cli 5.3). */
-    public Plan update(List<String> sources, boolean ignoreScripts, Cancel cancel, Listener listener) throws PackageException { throw new UnsupportedOperationException(); }
+    public Plan update(List<String> sources, Options options, Cancel cancel, Reporter reporter) throws PackageException { throw new UnsupportedOperationException(); }
 
-    /** Uninstalls explicitly installed packages by identity, with the dependencies nothing else needs (cli 5.2). */
-    public Plan uninstall(List<String> identities, boolean ignoreScripts, Cancel cancel, Listener listener) throws PackageException { throw new UnsupportedOperationException(); }
+    /**
+     * Uninstalls explicitly installed packages by identity, with the dependencies nothing else needs (cli 5.2); an
+     * argument that names the game asks the host to uninstall it after the transaction.
+     */
+    public Plan uninstall(List<String> identities, Options options, Cancel cancel, Reporter reporter) throws PackageException { throw new UnsupportedOperationException(); }
+
+    /** The explicitly and the implicitly installed packages, read as {@link #state()} reads them. */
+    public PackageList list() throws PackageException { throw new UnsupportedOperationException(); }
+
+    /** Deletes the cache directory (cli 5.9), reporting the stage {@code CACHE_CLEAN}. */
+    public void cacheClean(Cancel cancel, Reporter reporter) throws PackageException { throw new UnsupportedOperationException(); }
+
+    /** Bytes of the regular files in the cache directory. */
+    public long cacheSize() { throw new UnsupportedOperationException(); }
 
     /** Recovers an interrupted operation under the workspace lock; false when there was none. */
-    public boolean recover(Cancel cancel, Listener listener) throws PackageException { throw new UnsupportedOperationException(); }
+    public boolean recover(Cancel cancel, Reporter reporter) throws PackageException { throw new UnsupportedOperationException(); }
 
     /**
      * Adoption (prot/lip-workspace.7.scd, "Adoption"): records content placed by hand as the explicitly installed content
@@ -162,12 +251,12 @@ public final class PackageEngine {
      * one of whose files a package owns is left alone, so adopting again changes nothing. Returns the identities
      * adopted. A workspace with a tooth_lock.json and no state file is left to its first operation.
      */
-    public List<String> adopt(List<Adoption> adoptions, Cancel cancel, Listener listener) throws PackageException { throw new UnsupportedOperationException(); }
+    public List<String> adopt(List<Adoption> adoptions, Cancel cancel, Reporter reporter) throws PackageException { throw new UnsupportedOperationException(); }
 
-    public boolean importLocalMod(String folder, File source, Predicate<String> replace, Cancel cancel, Listener listener) throws PackageException { throw new UnsupportedOperationException(); }
+    public boolean importLocalMod(String folder, File source, Predicate<String> replace, Cancel cancel, Reporter reporter) throws PackageException { throw new UnsupportedOperationException(); }
 
     /** Releases the content-package record before a confirmed deletion of the entire mod folder. */
-    public boolean releaseLocalMod(String folder, Cancel cancel, Listener listener) throws PackageException { throw new UnsupportedOperationException(); }
+    public boolean releaseLocalMod(String folder, Cancel cancel, Reporter reporter) throws PackageException { throw new UnsupportedOperationException(); }
 
     /** The state file, read without the lock (workspace 7.2); a tooth_lock.json is read without commits. */
     public State state() throws PackageException { throw new UnsupportedOperationException(); }

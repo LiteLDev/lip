@@ -1,5 +1,7 @@
 package org.levimc.lip.engine;
 
+import org.levimc.lip.host.Reporter;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
@@ -100,17 +102,9 @@ public class StateFilePreservationTest {
         File ws = tmp.newFolder("ws");
         PackageEngine engine = new PackageEngine(ws, new Config(tmp.newFolder("config"), new File(tmp.getRoot(), "cache")),
                 new OkHttpClient(), "android-arm64", null);
-        Listener listener = new Listener() {
-            @Override
-            public void log(Level level, String message) {
-            }
-
-            @Override
-            public void progress(String id, Stage stage, String pkg, long current, long total, boolean bytes) {
-            }
-        };
+        Reporter listener = Reporter.NONE;
         String a = local("a", "example.com/p/a", "a.txt"), b = local("b", "example.com/p/b", "b.txt");
-        engine.install(Arrays.asList(a, b), false, new Cancel(), listener);
+        engine.install(Arrays.asList(a, b), new PackageEngine.Options(), new Cancel(), listener);
 
         File stateFile = new File(ws, StateFile.PATH);
         JsonObject state = json(Files.readAllBytes(stateFile.toPath()));
@@ -127,7 +121,7 @@ public class StateFilePreservationTest {
         state.addProperty("x-top", 1);
         Files.write(stateFile.toPath(), state.toString().getBytes(StandardCharsets.UTF_8));
 
-        engine.uninstall(Collections.singletonList("example.com/p/b"), false, new Cancel(), listener);
+        engine.uninstall(Collections.singletonList("example.com/p/b"), new PackageEngine.Options(), new Cancel(), listener);
         JsonObject after = json(Files.readAllBytes(stateFile.toPath()));
         assertEquals(1, after.getAsJsonArray("packages").size());
         JsonObject kept = after.getAsJsonArray("packages").get(0).getAsJsonObject();

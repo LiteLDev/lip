@@ -335,7 +335,9 @@ final class Manifest {
     static String checkDependencyKey(String key) {
         int hash = key.indexOf('#');
         if (hash >= 0 && !Source.isVariant(key.substring(hash + 1))) return "'" + key.substring(hash + 1) + "' is not a variant";
-        return Source.checkModulePath(hash < 0 ? key : key.substring(0, hash));
+        String location = hash < 0 ? key : key.substring(0, hash);
+        String reason = Source.checkModulePath(location);
+        return reason != null ? reason : Virtual.checkVariant(location, hash < 0 ? "" : key.substring(hash + 1));
     }
 
     /**

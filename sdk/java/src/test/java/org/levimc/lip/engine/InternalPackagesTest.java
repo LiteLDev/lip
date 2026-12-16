@@ -1,5 +1,7 @@
 package org.levimc.lip.engine;
 
+import org.levimc.lip.host.Reporter;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -32,15 +34,7 @@ public class InternalPackagesTest {
     @Rule
     public TemporaryFolder tmp = new TemporaryFolder();
     private final AtomicInteger requests = new AtomicInteger();
-    private final Listener quiet = new Listener() {
-        @Override
-        public void log(Level level, String message) {
-        }
-
-        @Override
-        public void progress(String id, Stage stage, String pkg, long current, long total, boolean bytes) {
-        }
-    };
+    private final Reporter quiet = Reporter.NONE;
 
     /** An engine of an instance whose every network request fails (and is counted). */
     private PackageEngine engine(File ws, BedrockLayout layout) throws IOException {
@@ -48,8 +42,8 @@ public class InternalPackagesTest {
             requests.incrementAndGet();
             throw new IOException("no network in this test: " + chain.request().url());
         }).build();
-        return new PackageEngine(ws, new Config(tmp.newFolder(), new File(tmp.getRoot(), "cache")), offline, PLATFORM, null,
-                layout, "1.21.132.01");
+        return TestGame.on(new PackageEngine(ws, new Config(tmp.newFolder(), new File(tmp.getRoot(), "cache")), offline, PLATFORM, null,
+                layout), "1.21.132.01");
     }
 
     /** A local package folder: lip.toml (id, version, entry) and files (path, content as String or byte[]). */
@@ -77,7 +71,7 @@ public class InternalPackagesTest {
     }
 
     private void install(PackageEngine e, String source) throws PackageException {
-        e.install(Collections.singletonList(source), false, new Cancel(), quiet);
+        e.install(Collections.singletonList(source), new PackageEngine.Options(), new Cancel(), quiet);
     }
 
     @Test
@@ -97,18 +91,20 @@ public class InternalPackagesTest {
     }
 
     @Test
-    public void theServerIsVirtualAndNeverFetched() throws Exception {
+    public void theServerIsAnAliasOfTheGameAndNeverFetched() throws Exception {
         assertTrue(GameDependency.isBds("GitHub.com/LiteLDev/BDS#x"));
         assertFalse(GameDependency.isBds("github.com/LiteLDev/minecraft"));
         assertTrue(GameDependency.isGame("github.com/LiteLDev/bds"));
         File ws = tmp.newFolder("ws");
-        String p = pkg("p", "example.com/p", "1.0.0", "deps = { bds = \"1.21.0\" }");
+        // bds is read as minecraft: the game of the workspace (1.21.132.01) satisfies 1.21.132, not 1.21.0.
+        install(engine(ws, null), pkg("ok", "example.com/ok", "1.0.0", "deps = { bds = \"1.21.132\" }"));
+        String p = pkg("p", "example.com/p", "1.0.0", "deps = { \"bds#linux\" = \"1.21.0\" }");
         try {
             install(engine(ws, null), p);
-            fail("installed a package that needs the server");
+            fail("installed a package that needs another game");
         } catch (PackageException e) {
-            assertEquals(PackageException.Kind.UNSATISFIABLE, e.kind);
-            assertTrue(e.getMessage(), e.getMessage().contains("dedicated server"));
+            assertEquals(PackageException.Kind.GAME_VERSION_UNSUPPORTED, e.kind);
+            assertTrue(e.getMessage(), e.getMessage().contains("satisfies 1.21.0"));
         }
         assertEquals(0, requests.get());
     }
@@ -183,7 +179,7 @@ public class InternalPackagesTest {
         String second = pkg("second", id, "0.0.0", entry, "content.mcmod", mod("Cool", "two"));
         install(engine(ws, null), first);
         PackageEngine e = engine(ws, null);
-        e.update(Collections.singletonList(second), false, new Cancel(), quiet);
+        e.update(Collections.singletonList(second), new PackageEngine.Options(), new Cancel(), quiet);
         assertEquals("two", new String(Files.readAllBytes(new File(ws, "mods/Cool/lib.so").toPath()), StandardCharsets.UTF_8));
         List<PackageEngine.Installed> state = engine(ws, null).state().packages;
         assertEquals(1, state.size());
@@ -223,7 +219,7 @@ public class InternalPackagesTest {
         assertTrue(installed.isFile());
         assertEquals("../shared/games/com.mojang/behavior_packs/" + PACK_UUID + "/main.js",
                 engine(ws, shared).state().packages.get(0).files.get(1));
-        engine(ws, shared).uninstall(Collections.singletonList("levimc.internal/mcpack/" + PACK_UUID), false, new Cancel(), quiet);
+        engine(ws, shared).uninstall(Collections.singletonList("levimc.internal/mcpack/" + PACK_UUID), new PackageEngine.Options(), new Cancel(), quiet);
         assertFalse(installed.exists());
         assertTrue(new File(tmp.getRoot(), "instances/ws").isDirectory());
         // The directories of the layout (and those above them) are never removed.
@@ -243,7 +239,7 @@ public class InternalPackagesTest {
         PackageEngine engine = engine(ws, shared);
         install(engine, content);
         assertTrue(new File(game, "behavior_packs/" + PACK_UUID + "/main.js").isFile());
-        engine.uninstall(Collections.singletonList("levimc.internal/mcpack/" + PACK_UUID), false, new Cancel(), quiet);
+        engine.uninstall(Collections.singletonList("levimc.internal/mcpack/" + PACK_UUID), new PackageEngine.Options(), new Cancel(), quiet);
         assertFalse(new File(game, "behavior_packs/" + PACK_UUID).exists());
     }
 
@@ -336,7 +332,7 @@ public class InternalPackagesTest {
         assertEquals(Collections.singletonList("mods/Hand/lib.so"), p.files);
         assertEquals("hand", new String(Files.readAllBytes(hand.toPath()), StandardCharsets.UTF_8));
         // An operation keeps it, offline, and its uninstall removes the files it adopted.
-        engine(ws, null).uninstall(Collections.singletonList("levimc.internal/mcmod/Hand"), false, new Cancel(), quiet);
+        engine(ws, null).uninstall(Collections.singletonList("levimc.internal/mcmod/Hand"), new PackageEngine.Options(), new Cancel(), quiet);
         assertFalse(hand.exists());
         assertEquals(0, requests.get());
     }
@@ -403,7 +399,7 @@ public class InternalPackagesTest {
         Files.move(manifest.toPath(), disabled.toPath());
         File config = new File(ws, "mods/Real/settings.json");
         Files.write(config.toPath(), "user".getBytes(StandardCharsets.UTF_8));
-        e.uninstall(Collections.singletonList(id), false, new Cancel(), quiet);
+        e.uninstall(Collections.singletonList(id), new PackageEngine.Options(), new Cancel(), quiet);
         assertFalse(disabled.exists());
         assertFalse(new File(ws, "mods/Real/lib.so").exists());
         assertTrue(config.isFile());

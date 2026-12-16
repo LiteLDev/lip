@@ -1,5 +1,7 @@
 package org.levimc.lip.engine;
 
+import org.levimc.lip.host.Reporter;
+
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
@@ -104,7 +106,7 @@ final class Journal implements Closeable {
     }
 
     /** Recovers an interrupted operation (7.5): completes it when it committed, else undoes it. */
-    void recover(Listener listener) throws PackageException {
+    void recover(Reporter listener) throws PackageException {
         records.clear();
         try {
             String text = new String(Files.readAllBytes(file(FILE).toPath()), StandardCharsets.UTF_8);
@@ -118,7 +120,7 @@ final class Journal implements Closeable {
         }
         boolean committed = false;
         for (JsonObject r : records) committed |= op(r).equals("Commit");
-        listener.log(Listener.Level.WARN, "Recovering an interrupted operation: " + (committed ? "completing it" : "undoing it"));
+        listener.warning("Recovering an interrupted operation: " + (committed ? "completing it" : "undoing it"));
         if (committed) complete();
         else undo();
     }
