@@ -177,7 +177,7 @@ public sealed class GetModsPageTests {
               fs, interaction, new LockStore(fs), archives.Object, new ArchiveReader(),
               new McmodInstaller(fs, new CommandRunner(hookOutput), interaction),
               workspaceRoot: () => root,
-              gameProvider: new FakeGameProvider(fs))),
+              gameProvider: new FakeGameProvider(fs), confirmer: new Lip.Cli.Infrastructure.SetupGameConfirmer())),
     });
   }
 
@@ -1735,7 +1735,7 @@ public static class ModpackWorld {
               new McmodInstaller(fs, new CommandRunner(hookOutput), interaction),
               workspaceRoot: () => root,
               downloadServerBuilds: () => Task.FromResult(ServerBuilds),
-              gameProvider: new FakeGameProvider(fs)));
+              gameProvider: new FakeGameProvider(fs), confirmer: new Lip.Cli.Infrastructure.SetupGameConfirmer()));
 
   private static byte[] Zip(Dictionary<string, string> files) {
     using MemoryStream memory = new();

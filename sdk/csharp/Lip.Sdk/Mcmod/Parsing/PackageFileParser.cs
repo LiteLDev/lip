@@ -248,18 +248,24 @@ public static partial class PackageFileParser {
     bool modpack = false;
     foreach (JsonProperty property in element.EnumerateObject()) {
       string memberPath = $"{path}[\"{property.Name}\"]";
+      // A fake dependency (prot/lip-package.7.scd, "Dependency kinds"): "@modpack" and
+      // "@library" take "*" alone; any other one is ignored, whatever its value.
       if (VirtualDependency.Is(property.Name)) {
+        if (!VirtualDependency.IsDefined(property.Name)) {
+          continue;
+        }
+
         string value = ReadString(property.Value, memberPath);
         if (VirtualDependency.Problem(property.Name, value) is { } problem) {
           throw Invalid(memberPath, problem);
         }
 
-        modpack = true;
+        modpack |= property.Name == VirtualDependency.Modpack;
         continue;
       }
 
       // A name without '/' stands for a repository of LiteLDev (prot/lip.toml.5.scd, "Keys");
-      // the game takes no variant but the build hints of its legacy alias
+      // the game, by either id, takes the variants "", "windows" and "linux" alone
       // (prot/lip-package.7.scd, "Dependency kinds").
       string expanded = PackageArguments.ExpandShorthand(property.Name);
       int hash = expanded.IndexOf('#');

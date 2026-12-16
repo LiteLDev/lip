@@ -150,7 +150,7 @@ public sealed class ModsPageTests {
               fs, interaction, new LockStore(fs), _archives.Object, new ArchiveReader(),
               new McmodInstaller(fs, new CommandRunner(hookOutput), interaction),
               workspaceRoot: () => workspace,
-              gameProvider: new FakeGameProvider(fs))),
+              gameProvider: new FakeGameProvider(fs), confirmer: new Lip.Cli.Infrastructure.SetupGameConfirmer())),
     });
   }
 

@@ -629,7 +629,7 @@ public static class TestClients {
               new ArchiveReader(),
               new McmodInstaller(fs, new CommandRunner(hookOutput), interaction),
               workspaceRoot: () => root, systemPreparer: systemPreparer,
-              gameProvider: new FakeGameProvider(fs)));
+              gameProvider: new FakeGameProvider(fs), confirmer: new Lip.Cli.Infrastructure.SetupGameConfirmer()));
 }
 
 /// The server setup of the tests: two games, the newest of them for Linux too, and two

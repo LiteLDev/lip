@@ -74,13 +74,11 @@ public static class GameSetup {
   public static bool IsLoaderRepository(string repository) =>
       PackageNames.AreEqual(repository, LoaderRepository);
 
-  /// The source of the game request (prot/lip-setup.1.scd, "Setting up"); without a version,
-  /// the same source without its ref.
-  public static Ref GameSource(GameBuild build, SemVersion? version) => Ref.Parse(
-      VirtualGame.LegacyId
-          + (build == GameBuild.Linux ? $"#{VirtualGame.LinuxBuild}" : "")
-          + (version is null ? "" : $"@{version}"),
-      allowFile: false);
+  /// The source of the game request (prot/lip-setup.1.scd, "Setting up"):
+  /// github.com/LiteLDev/minecraft, the Windows server, or github.com/LiteLDev/minecraft#linux;
+  /// without a version, the same source without its ref.
+  public static Ref GameSource(GameBuild build, SemVersion? version) => VirtualGame.SourceOf(
+      build == GameBuild.Linux ? VirtualGame.LinuxBuild : "", version?.ToString());
 
   /// The source of the loader request; without a version, the loader source.
   public static Ref LoaderSource(SemVersion? version) =>
@@ -103,9 +101,10 @@ public static class GameSetup {
       return null;
     }
 
-    return ServerDependency(candidate) ?? throw new InvalidOperationException(
+    return ServerDependency(candidate) ?? throw new LipException(
+        ErrorCodes.NotAModpack,
         $"{PackageDisplay.NameAndVersion(candidate)} is a modpack ('{VirtualDependency.Modpack}')"
-        + $" but does not depend on {VirtualGame.LegacyId}: a modpack names the game it is"
+        + $" but does not depend on {VirtualGame.Id}: a modpack names the game it is"
         + " for.");
   }
 
@@ -167,7 +166,7 @@ public static class GameSetup {
     GameBuild build = VirtualGame.BuildHint(serverDep.Source) == VirtualGame.LinuxBuild
         ? GameBuild.Linux
         : GameBuild.Windows;
-    if (build != BuildOf(game) || !serverDep.Range.IsSatisfiedBy(Version(game))) {
+    if (build != BuildOf(game) || !VirtualGame.Satisfies(serverDep.Range, Version(game))) {
       return true;
     }
 
@@ -185,7 +184,7 @@ public static class GameSetup {
 
   /// Whether a package of the loader fits a game version (prot/lip-setup.1.scd, "Terms").
   public static bool Fits(Candidate loader, SemVersion game) =>
-      GameRange(loader)?.IsSatisfiedBy(game) ?? false;
+      GameRange(loader) is { } range && VirtualGame.Satisfies(range, game);
 
   /// Whether an answer to a question of lip setup is yes.
   public static bool IsYes(string? answer) =>
@@ -236,7 +235,8 @@ public partial class McmodService {
       return await _readLoaderSupport(CancellationToken.None);
     }
     catch (CatalogUnavailableException ex) {
-      throw new InvalidOperationException(
+      throw new LipException(
+          ErrorCodes.FetchLoaderDb,
           "lip chooses the version of LeviLamina from the file of LeviLamina in the catalogue"
           + $" ({ModCatalogClient.DetailUrl(GameSetup.LoaderRepository)}), which cannot be read:"
           + $" {ex.Message} Try again later, or name the version of LeviLamina, e.g. 'lip setup"
@@ -274,9 +274,10 @@ public partial class McmodService {
       }
     }
 
-    throw new InvalidOperationException(
+    throw new LipException(
+        ErrorCodes.LoaderNoCompatibleVersion,
         $"No version of LeviLamina that the catalogue lists is for a game of the server"
-        + $" {VirtualGame.LegacyId}" + (build == GameBuild.Linux ? " for Linux" : "")
+        + $" {VirtualGame.Id}" + (build == GameBuild.Linux ? " for Linux" : "")
         + ". Name the game and the version of LeviLamina, e.g. 'lip setup --game <version>"
         + " --loader levilamina@<version>'.");
   }
@@ -290,16 +291,18 @@ public partial class McmodService {
     Candidate candidate = await FirstCandidate(
         workspace, argument, new PackageRequest(loaderSource, null));
     VersionRange range = GameSetup.GameRange(candidate)
-        ?? throw new InvalidOperationException(
+        ?? throw new LipException(
+            ErrorCodes.PkgGameVersionUnsupported,
             $"{PackageDisplay.NameAndVersion(candidate)} does not name the game it needs (it has"
-            + $" no dependency on {VirtualGame.LegacyId}), so lip cannot tell which game to"
+            + $" no dependency on {VirtualGame.Id}), so lip cannot tell which game to"
             + $" set up for it. Name the game too, e.g. '{instead}'.");
     Candidate? gameCandidate = await FirstOrDefault(workspace.Resolver.ResolveLazy(
         GameSource(build, null), range, workspace.Environment));
     if (gameCandidate is null) {
-      throw new InvalidOperationException(
+      throw new LipException(
+          ErrorCodes.PkgGameVersionUnsupported,
           $"{PackageDisplay.NameAndVersion(candidate)} needs the game {range}, which the"
-          + $" server {VirtualGame.LegacyId} does not have"
+          + $" server {VirtualGame.Id} does not have"
           + (build == GameBuild.Linux ? " for Linux" : "") + " (yet). Name an older LeviLamina,"
           + " e.g. 'lip setup --loader levilamina@<version>', or set up another game with 'lip"
           + " setup --game <version> --loader levilamina'.");
@@ -309,7 +312,8 @@ public partial class McmodService {
   }
 
   /// LeviLamina has no Linux build (prot/lip-setup.1.scd, "Setting up").
-  private static InvalidOperationException LinuxLoader() => new(
+  private static LipException LinuxLoader() => new(
+      ErrorCodes.LoaderNoCompatibleVersion,
       "LeviLamina has no Linux build, so the Linux server cannot have it. Set up the Windows"
       + " server (--build windows, which lip runs through Wine off Windows), or the Linux"
       + " server without a loader (leave out --loader).");
@@ -362,7 +366,8 @@ public partial class McmodService {
     if (serverSpecifiers.Count > 1 || loaderSpecifiers.Count > 1) {
       bool isServer = serverSpecifiers.Count > 1;
       List<string> twice = isServer ? serverSpecifiers : loaderSpecifiers;
-      throw new InvalidOperationException(
+      throw new LipException(
+          ErrorCodes.PkgAlreadyInstalled,
           $"The arguments '{twice[0]}' and '{twice[1]}' both name the"
           + (isServer ? " game" : " loader") + " of the server, which a workspace has"
           + " once. Name it once.");
@@ -374,10 +379,11 @@ public partial class McmodService {
     SemVersion? game = null;
     if (server is (string serverArgument, Ref serverSource)) {
       if (serverSource.Variant is not ("" or "windows" or VirtualGame.LinuxBuild)) {
-        throw new InvalidOperationException(
+        throw new LipException(
+            ErrorCodes.PkgInvalidArgument,
             $"'{serverArgument}' names the variant '{serverSource.Variant}' of the server, which"
-            + $" has none: its variants are {VirtualGame.LegacyId} (the Windows server, also"
-            + $" #windows) and {VirtualGame.LegacyId}#{VirtualGame.LinuxBuild}.");
+            + $" has none: its variants are {VirtualGame.Id} (the Windows server, also"
+            + $" #windows) and {VirtualGame.Id}#{VirtualGame.LinuxBuild}.");
       }
 
       build = serverSource.Variant == VirtualGame.LinuxBuild
@@ -385,9 +391,10 @@ public partial class McmodService {
           : GameBuild.Windows;
       if (serverSource.GitRef is { } gitRef) {
         if (gitRef.Kind != GitRefKind.Version) {
-          throw new InvalidOperationException(
+          throw new LipException(
+              ErrorCodes.PkgInvalidArgument,
               $"'{serverArgument}': lip installs the server by version only, e.g."
-              + $" '{VirtualGame.LegacyId}@1.21.0', not by branch, tag or commit.");
+              + $" '{VirtualGame.Id}@1.21.0', not by branch, tag or commit.");
         }
 
         game = SemVersion.Parse(gitRef.Name, SemVersionStyles.Strict);
@@ -426,7 +433,7 @@ public partial class McmodService {
         ? await NewestLoaderAndGame(workspace, build)
         : await GameForLoader(
             workspace, build, loaderArgument, loaderSource,
-            $"lip install {loaderArgument} {VirtualGame.LegacyId}@<version>");
+            $"lip install {loaderArgument} {VirtualGame.Id}@<version>");
     return new SetupRequest(loaderGame, build, Loader: true, loaderOf);
   }
 
@@ -455,11 +462,12 @@ public partial class McmodService {
 
       string variant = serverDep.Source.Variant;
       if (variant is not ("" or "windows" or VirtualGame.LinuxBuild)) {
-        throw new InvalidOperationException(
+        throw new LipException(
+            ErrorCodes.PkgInvalidPackage,
             $"{PackageDisplay.NameAndVersion(declaration.Candidate)} depends on variant"
             + $" '{variant}' of the server, which has none: its variants are"
-            + $" {VirtualGame.LegacyId} (the Windows server, also #windows) and"
-            + $" {VirtualGame.LegacyId}#{VirtualGame.LinuxBuild}.");
+            + $" {VirtualGame.Id} (the Windows server, also #windows) and"
+            + $" {VirtualGame.Id}#{VirtualGame.LinuxBuild}.");
       }
 
       builds.Add((
@@ -469,7 +477,8 @@ public partial class McmodService {
 
     GameBuild build = builds.Count == 0 ? GameBuild.Windows : builds[0].Build;
     if (builds.FirstOrDefault(b => b.Build != build) is { Who: not null } other) {
-      throw new InvalidOperationException(
+      throw new LipException(
+          ErrorCodes.PkgGameVersionUnsupported,
           $"{builds[0].Who} needs the {GameSetup.Name(build)} server and {other.Who} the"
           + $" {GameSetup.Name(other.Build)} server, but a workspace has one game, so they"
           + " cannot be installed together.");
@@ -489,7 +498,7 @@ public partial class McmodService {
       .. declarations.Select(d => d.ServerDep?.Range).OfType<VersionRange>(),
     ]);
     Ref gameSource = GameSource(build, null);
-    string noGame = $"No game of the server {VirtualGame.LegacyId}"
+    string noGame = $"No game of the server {VirtualGame.Id}"
         + (build == GameBuild.Linux ? " for Linux" : "")
         + (needs.Count == 0 ? " is available."
             : " satisfies " + (needs.Count == 1 ? "it: " : "them all: ")
@@ -499,7 +508,7 @@ public partial class McmodService {
       Candidate? gameCandidate = await FirstOrDefault(workspace.Resolver.ResolveLazy(
           gameSource, gameRange, workspace.Environment));
       return gameCandidate is null
-          ? throw new InvalidOperationException(noGame)
+          ? throw new LipException(ErrorCodes.PkgGameVersionUnsupported, noGame)
           : new SetupRequest(gameCandidate.Package.Version, build, Loader: false);
     }
 
@@ -514,7 +523,7 @@ public partial class McmodService {
     }
 
     if (matchingGames.Count == 0) {
-      throw new InvalidOperationException(noGame);
+      throw new LipException(ErrorCodes.PkgGameVersionUnsupported, noGame);
     }
 
     Ref loaderSource = loaderArg?.Source ?? GameSetup.LoaderSource(null);
@@ -528,7 +537,7 @@ public partial class McmodService {
       }
 
       Candidate? matchedGame = matchingGames.FirstOrDefault(
-          g => loaderGameRange.IsSatisfiedBy(g.Package.Version));
+          g => VirtualGame.Satisfies(loaderGameRange, g.Package.Version));
       if (matchedGame is not null) {
         return new SetupRequest(
             matchedGame.Package.Version, build, Loader: true, loaderCandidate.Package.Version);
@@ -541,8 +550,9 @@ public partial class McmodService {
           d => $"{PackageDisplay.NameAndVersion(d.Candidate)} needs"
               + $" {GameSetup.LoaderRepository} {d.LoaderDep!.Range}"),
     ]);
-    throw new InvalidOperationException(
-        $"No combination of the game {VirtualGame.LegacyId} and the loader"
+    throw new LipException(
+        ErrorCodes.LoaderNoCompatibleVersion,
+        $"No combination of the game {VirtualGame.Id} and the loader"
         + $" {GameSetup.LoaderRepository} satisfies "
         + (needs.Count == 1 ? "it: " : "them all: ") + string.Join("; ", needs) + ".");
   }
@@ -622,7 +632,7 @@ public partial class McmodService {
               preferDependencyPackages: true), loader);
         }
         catch (Exception ex) when (ex is DependencyResolutionException
-            or InvalidOperationException or ArchiveUnavailableException
+            or InvalidOperationException or LipException or ArchiveUnavailableException
             or McmodInstallException) {
           // Including a package whose source cannot be resolved any more, e.g. a local file
           // that was deleted.
@@ -684,7 +694,8 @@ public partial class McmodService {
         List<string> games = [
           .. server.ReleaseVersions.Where(support.Supports).Select(v => v.ToString()).Take(5),
         ];
-        throw new InvalidOperationException(
+        throw new LipException(
+            ErrorCodes.LoaderNoCompatibleVersion,
             $"No version of LeviLamina supports the game {game}."
             + (games.Count == 0
                 ? ""
@@ -698,7 +709,8 @@ public partial class McmodService {
     Candidate candidate = await FirstCandidate(
         workspace, PackageDisplay.Name(source), new PackageRequest(source, null));
     if (!GameSetup.Fits(candidate, game)) {
-      throw new InvalidOperationException(
+      throw new LipException(
+          ErrorCodes.LoaderVersionUnsupported,
           $"LeviLamina {version} does not support the game {game}: it needs the game "
           + (GameSetup.GameRange(candidate)?.ToString() ?? "(none named)") + ". Set up the"
           + " game it needs"
@@ -747,7 +759,8 @@ public partial class McmodService {
       answer = await _ui.Ask("yes to uninstall them, or anything else to stop");
     }
     catch (CannotAskException ex) {
-      throw new InvalidOperationException(
+      throw new LipException(
+          ErrorCodes.PkgOperationFailed,
           $"lip setup would uninstall {names}, which have no version for {setup}, but cannot ask"
           + " you to confirm it here. Uninstall them first with 'lip uninstall "
           + string.Join(' ', leftOut.Select(PackageDisplay.Name)) + "', then set up again.",
@@ -755,7 +768,8 @@ public partial class McmodService {
     }
 
     if (!GameSetup.IsYes(answer)) {
-      throw new InvalidOperationException(
+      throw new LipException(
+          ErrorCodes.PkgOperationFailed,
           "You did not confirm uninstalling the packages, so lip did not change the workspace.");
     }
   }
@@ -783,7 +797,8 @@ public partial class McmodService {
       answer = await _ui.Ask("yes to accept the Minecraft EULA and the Privacy Policy");
     }
     catch (CannotAskException ex) {
-      throw new InvalidOperationException(
+      throw new LipException(
+          ErrorCodes.PkgOperationFailed,
           "Installing the Minecraft server needs you to accept the Minecraft EULA and the"
           + " Privacy Policy named above, but lip cannot ask you here. If you accept them, run"
           + " the command again with --accept-eula.",
@@ -791,7 +806,8 @@ public partial class McmodService {
     }
 
     if (!GameSetup.IsYes(answer)) {
-      throw new InvalidOperationException(
+      throw new LipException(
+          ErrorCodes.PkgOperationFailed,
           "You did not accept the Minecraft EULA, so lip did not change the workspace.");
     }
   }
@@ -809,7 +825,7 @@ public partial class McmodService {
   private static void CheckGameAndLoader(
       Workspace workspace, IReadOnlyList<string> arguments, SetPlan plan) {
     List<Candidate> installed = [
-      .. plan.Members.Where(m => !workspace.Lock.Packages.Any(p => IsSamePackage(p, m))),
+      .. plan.Members.Where(m => !workspace.Lock.Packages.Any(p => IsSamePackage(workspace.Lock, p, m))),
     ];
     if (GameSetup.Game(workspace.Lock) is not { } game) {
       // The loader or a mod that needs the server says more than the server does.
@@ -823,7 +839,8 @@ public partial class McmodService {
 
     if (GameSetup.Loader(workspace.Lock) is null && installed.FirstOrDefault(
         m => GameSetup.IsLoaderRepository(m.Package.Id)) is { } loader) {
-      throw new InvalidOperationException(
+      throw new LipException(
+          ErrorCodes.PkgOperationFailed,
           (arguments.Count == 0 ? "Updating" : $"Installing {string.Join(' ', arguments)}")
           + $" would install {PackageDisplay.NameAndVersion(loader)}, a loader, but the game"
           + $" {game.Version} of this workspace is set up without one, which only lip setup"
@@ -849,13 +866,14 @@ public partial class McmodService {
         mod ? ", a mod, which needs a game"
         : GameSetup.IsLoaderRepository(candidate.Package.Id) ? ", the loader, which needs a game"
         : ", the game");
-    throw new InvalidOperationException(
+    throw new LipException(
+        ErrorCodes.PkgGameVersionUnsupported,
         "This workspace has no game yet, and "
         + (arguments.Count == 0 ? "updating" : $"installing {named}") + $" would install {what}."
         + (arguments.Count == 0
             ? ""
             : " lip sets up the game by itself only for a package that depends on"
-              + $" {VirtualGame.LegacyId} or {GameSetup.LoaderRepository}, and"
+              + $" {VirtualGame.Id} or {GameSetup.LoaderRepository}, and"
               + (arguments.Count == 1 ? " it does" : " they do") + " not.")
         + " Set up the server first with 'lip setup --game <version>' (see 'lip setup --help'),"
         + " then try again.");

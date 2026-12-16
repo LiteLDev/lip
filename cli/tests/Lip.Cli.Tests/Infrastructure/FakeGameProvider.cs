@@ -8,12 +8,12 @@ namespace Lip.Cli.Tests.Infrastructure;
 
 /// A host that installs the game of the tests (Lip.Sdk.Host.IGameProvider) without the network:
 /// installing a version writes bedrock_server.exe (or bedrock_server for the build hint linux)
-/// and server.properties into the workspace; until it installs or uninstalls one, the game
-/// installed in a workspace is the one its state file records.
+/// and server.properties into the workspace; until it installs one, the game installed in a
+/// workspace is the one its state file records.
 public sealed class FakeGameProvider(IFileSystem fileSystem) : IGameProvider {
   private readonly Dictionary<string, SemVersion?> _installed = [];
 
-  /// What the provider was asked: "install <version> <hint>" and "uninstall".
+  /// What the provider was asked: "install <version> <hint>".
   public List<string> Calls { get; } = [];
 
   /// When set, InstallAsync throws it, installing nothing.
@@ -55,16 +55,6 @@ public sealed class FakeGameProvider(IFileSystem fileSystem) : IGameProvider {
 
     progress?.Report(new Lip.Sdk.Host.Progress(
         "game", ProgressStage.Place, VirtualGame.Id, ProgressUnit.Packages, 1, 1, Done: true));
-    return Task.CompletedTask;
-  }
-
-  public Task UninstallAsync(
-      string workspace, IProgress<Lip.Sdk.Host.Progress>? progress, CancellationToken cancellationToken) {
-    lock (_installed) {
-      Calls.Add("uninstall");
-      _installed[workspace] = null;
-    }
-
     return Task.CompletedTask;
   }
 }

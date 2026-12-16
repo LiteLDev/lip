@@ -149,7 +149,7 @@ public class PackageInstallTests {
       ["lip.toml"] = WorkspaceHarness.LipToml("example.com/a", "1.0.1"),
     });
 
-    await Assert.ThrowsAsync<InvalidOperationException>(
+    await Assert.ThrowsAsync<LipException>(
         () => h.Service.Install(["example.com/a"], _options));
   }
 
@@ -160,7 +160,7 @@ public class PackageInstallTests {
       ["lip.toml"] = WorkspaceHarness.LipToml("example.com/b", "1.0.0"),
     });
 
-    await Assert.ThrowsAsync<InvalidOperationException>(
+    await Assert.ThrowsAsync<LipException>(
         () => h.Service.Install(["example.com/a"], _options));
   }
 

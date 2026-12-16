@@ -1,36 +1,86 @@
 using System.Text.Json;
-using Lip.Sdk.Catalog;
 using Lip.Sdk.Mcmod;
 using Lip.Sdk.Mcmod.Lock;
 
 namespace Lip.Sdk.Tests.Mcmod;
 
 /// The engine of the unified design: the kinds of the keys of "deps", the game as a virtual
-/// dependency that the host installs (Lip.Sdk.Host.IGameProvider), the version lists of the
-/// repositories of LiteLDev read from levimc.org, and the operations beside install, uninstall,
-/// update and list.
+/// dependency that the host installs (Lip.Sdk.Host.IGameProvider) once it lets the operation
+/// (Lip.Sdk.Host.IConfirmer) and never removes, the repositories of LiteLDev read like any other,
+/// and the operations beside install, uninstall, update and list.
 public class EngineTests {
   private const string LeviLamina = "github.com/LiteLDev/LeviLamina";
   private const string Pack = "example.com/pack";
   private static readonly OperationOptions _accept = new(AcceptEula: true);
 
-  [Theory]
-  [InlineData("minecraft#linux")]
-  [InlineData("github.com/LiteLDev/minecraft#windows")]
-  [InlineData("bds#macos")]
-  public void Parse_GameWithAVariantThatIsNoBuildHint_IsInvalid(string key) {
+  #region Dependency kinds
+
+  private static PackageEntry ParseDeps(string deps) {
     using JsonDocument file = JsonDocument.Parse($$"""
         { "format": 4, "id": "example.com/a", "version": "1.0.0", "variants": { "": [
-          { "side": "server", "platform": "win-x64", "deps": { "{{key}}": "*" } } ] } }
+          { "side": "server", "platform": "win-x64", "deps": { {{deps}} } } ] } }
         """);
-    Assert.Throws<PackageFormatException>(() => PackageFileParser.Parse(file.RootElement));
+    return Assert.Single(PackageFileParser.Parse(file.RootElement).Variants[""]);
   }
+
+  [Theory]
+  [InlineData("minecraft#macos")]
+  [InlineData("github.com/LiteLDev/minecraft#server")]
+  [InlineData("bds#macos")]
+  public void Parse_GameWithAVariantThatIsNoBuildHint_IsInvalid(string key) {
+    Assert.Throws<PackageFormatException>(() => ParseDeps($$""" "{{key}}": "*" """));
+  }
+
+  [Theory]
+  [InlineData("minecraft#linux", "linux")]
+  [InlineData("github.com/LiteLDev/minecraft#windows", "windows")]
+  [InlineData("bds#linux", "linux")]
+  [InlineData("minecraft", "")]
+  public void Parse_GameWithABuildHint_IsTheGameOfThatBuildHint(string key, string hint) {
+    PackageDependency game = Assert.Single(ParseDeps($$""" "{{key}}": "1.21.130" """).Dependencies);
+
+    Assert.True(VirtualGame.Is(game.Source));
+    Assert.Equal(hint, VirtualGame.BuildHint(game.Source));
+  }
+
+  [Fact]
+  public void Parse_FakeDependencies_LibraryIsAMarkerAndUnknownOnesAreIgnored() {
+    PackageEntry entry = ParseDeps(
+        """ "@library": "*", "@future": { "any": "value" }, "@later": "1.0.0", "a": "*" """);
+
+    Assert.False(entry.Modpack);
+    Assert.Equal(["github.com/LiteLDev/a"], entry.Dependencies.Select(d => d.Source.Target));
+  }
+
+  [Theory]
+  [InlineData("@library")]
+  [InlineData("@modpack")]
+  public void Parse_DefinedFakeDependencyWithAnotherValue_IsInvalid(string key) {
+    Assert.Throws<PackageFormatException>(() => ParseDeps($$""" "{{key}}": "1" """));
+  }
+
+  [Theory]
+  [InlineData("1.21.50.07", "1.21.50", "1.21.50-patch.7")]
+  [InlineData("v1.21.132.3", "1.21.132", "1.21.132-patch.3")]
+  [InlineData("1.21.13001.0", "1.21.130", "1.21.130-patch.1")]
+  [InlineData("1.21.13001", "1.21.130", "1.21.130-patch.1")]
+  [InlineData("V1.2.3", "1.2.3", null)]
+  public void GameVersions_OfABuild_AreItsReleaseAndItsPatch(
+      string build, string release, string? patch) {
+    (Semver.SemVersion Release, Semver.SemVersion? Patch)? versions = VirtualGame.GameVersions(build);
+
+    Assert.NotNull(versions);
+    Assert.Equal(release, versions.Value.Release.ToString());
+    Assert.Equal(patch, versions.Value.Patch?.ToString());
+  }
+
+  #endregion
 
   #region The game
 
   /// A workspace whose server has the game 1.21.130, with LeviLamina 2.0.0 for it and a package
   /// that depends on the game by depKey and on LeviLamina.
-  private static WorkspaceHarness GameWorkspace(string depKey) {
+  private static WorkspaceHarness GameWorkspace(string depKey, bool withLoader = true) {
     WorkspaceHarness ws = new() {
       ServerBuilds = """{ "server/win-x64": ["1.21.130.4"], "server/linux-x64": ["1.21.130.4"] }""",
     };
@@ -42,13 +92,14 @@ public class EngineTests {
 
     ws.AddTag(LeviLamina, "2.0.0", new() {
       ["lip.toml"] = WorkspaceHarness.LipToml(LeviLamina, "2.0.0",
-          """ "deps": { "github.com/LiteLDev/bds": "1.21.130" }, """
+          """ "deps": { "github.com/LiteLDev/bds": "1.21.130", "@library": "*" }, """
           + WorkspaceHarness.SelfAsset("loader.exe", "bedrock_server_mod.exe")),
       ["loader.exe"] = "LeviLamina 2.0.0",
     });
+    string loader = withLoader ? """, "LeviLamina": "*" """ : "";
     ws.AddTag(Pack, "1.0.0", new() {
       ["lip.toml"] = WorkspaceHarness.LipToml(Pack, "1.0.0",
-          $$""" "deps": { "{{depKey}}": "1.21.130", "LeviLamina": "*" }, """
+          $$""" "deps": { "{{depKey}}": "1.21.130"{{loader}} }, """
           + WorkspaceHarness.SelfAsset("pack.txt", "pack.txt")),
       ["pack.txt"] = "pack",
     });
@@ -59,64 +110,99 @@ public class EngineTests {
   [InlineData("minecraft")]
   [InlineData("github.com/LiteLDev/minecraft")]
   [InlineData("bds")]
-  public async Task Install_DryRun_PlansTheGameWithoutAskingTheHost(string depKey) {
+  public async Task Install_DryRun_AsksTheHostWhichGameAndPlansItWithoutInstallingIt(string depKey) {
     // Arrange
     WorkspaceHarness ws = GameWorkspace(depKey);
 
     // Act
     await ws.Service.Install([Pack], new OperationOptions(DryRun: true));
 
-    // Assert: the plan names the game and LeviLamina; the host installs nothing yet; no
-    // repository of the game is read, and the versions of LeviLamina come from the catalogue.
+    // Assert: the host was asked which game the workspace has, and installs nothing; the plan
+    // names the game and LeviLamina, whose versions are its version tags; no repository of the
+    // game is read.
+    Assert.True(ws.Games.Queries > 0);
+    Assert.Empty(ws.Games.Calls);
+    Assert.Empty(ws.Confirmer.Asked);
     Assert.Contains(ws.Infos,
         i => i.StartsWith($"Dry run: would install the game {VirtualGame.Id} 1.21.130"));
     Assert.Contains(ws.Infos, i => i.StartsWith("Dry run: would install LeviLamina 2.0.0"));
-    Assert.Empty(ws.Games.Calls);
+    Assert.Contains(ws.Git.ListedRefs, r => r.Contains("/LiteLDev/LeviLamina", StringComparison.Ordinal));
     Assert.DoesNotContain(ws.Git.ListedRefs, r => r.Contains("/minecraft", StringComparison.Ordinal)
         || r.Contains("/bds", StringComparison.Ordinal));
-    Assert.DoesNotContain(ws.Git.ListedRefs,
-        r => r.Contains("LeviLamina", StringComparison.Ordinal) && r.EndsWith(" refs/tags/v"));
     Assert.False(ws.Fs.File.Exists(ws.LockPath));
   }
 
+  [Fact]
+  public async Task Plan_LegacyLinuxGame_IsThePlanOfTheCanonicalLinuxGame() {
+    // Arrange
+    WorkspaceHarness legacy = GameWorkspace("bds#linux", withLoader: false);
+    WorkspaceHarness canonical = GameWorkspace("minecraft#linux", withLoader: false);
+
+    // Act
+    IReadOnlyList<InstalledPackage> legacyPlan = await legacy.Service.Plan(false, [Pack], _accept);
+    IReadOnlyList<InstalledPackage> canonicalPlan =
+        await canonical.Service.Plan(false, [Pack], _accept);
+
+    // Assert
+    static IEnumerable<(string, string, string)> Of(IReadOnlyList<InstalledPackage> plan) =>
+        plan.Select(p => (p.Identity, p.Version, p.BuildHint)).OrderBy(p => p.Identity, StringComparer.Ordinal);
+    Assert.Equal(Of(canonicalPlan), Of(legacyPlan));
+    Assert.Contains((VirtualGame.Id, "1.21.130", VirtualGame.LinuxBuild), Of(legacyPlan));
+  }
+
   [Theory]
-  [InlineData("minecraft", "")]
+  [InlineData("minecraft", "windows")]
+  // What lip pkg migrate writes for github.com/LiteLDev/bds (prot/lip-package.7.scd,
+  // "Dependency kinds"): the Windows server on the side server.
+  [InlineData("github.com/LiteLDev/minecraft", "windows")]
+  [InlineData("minecraft#windows", "windows")]
+  [InlineData("minecraft#linux", "linux")]
   [InlineData("bds#linux", "linux")]
-  public async Task Install_GameDependency_TheHostInstallsItAndTheStateFileRecordsIt(
+  public async Task Install_GameDependency_TheHostInstallsItOnceLetAndTheStateFileRecordsIt(
       string depKey, string hint) {
-    // Arrange: the build linux has no LeviLamina, so the package of the build linux depends on
-    // the game alone.
-    WorkspaceHarness ws = GameWorkspace(depKey);
-    if (hint == VirtualGame.LinuxBuild) {
-      ws.AddTag(Pack, "1.0.0", new() {
-        ["lip.toml"] = WorkspaceHarness.LipToml(Pack, "1.0.0",
-            $$""" "deps": { "{{depKey}}": "1.21.130" }, """
-            + WorkspaceHarness.SelfAsset("pack.txt", "pack.txt")),
-        ["pack.txt"] = "pack",
-      });
-    }
+    // Arrange: LeviLamina is for the Windows server, so the package of the Linux server depends
+    // on the game alone.
+    WorkspaceHarness ws = GameWorkspace(depKey, withLoader: hint == VirtualGame.WindowsBuild);
 
     // Act
     await ws.Service.Install([Pack], _accept);
 
-    // Assert: the host was asked once, with the build hint; the state file records the game
-    // as its "game", not as a package.
-    // The setup names the Windows server as github.com/LiteLDev/bds, the build windows.
-    Assert.Equal([$"install 1.21.130 {(hint == "" ? VirtualGame.WindowsBuild : hint)}"],
-        ws.Games.Calls);
+    // Assert: the host was asked once, with the build hint, after the user let it; the state
+    // file records the build of the builds list as its "game", not as a package.
+    Assert.Equal(["none -> 1.21.130"], ws.Confirmer.Asked);
+    Assert.Equal([$"install 1.21.130 {hint}"], ws.Games.Calls);
     using JsonDocument state = JsonDocument.Parse(ws.Fs.File.ReadAllText(ws.LockPath));
     JsonElement game = state.RootElement.GetProperty("game");
-    Assert.Equal("1.21.130", game.GetProperty("version").GetString());
-    Assert.Equal(hint, game.GetProperty("build").GetString());
+    Assert.Equal("1.21.130.4", game.GetProperty("build").GetString());
+    Assert.Equal(hint, game.GetProperty("build_hint").GetString());
+    Assert.False(game.TryGetProperty("explicit", out _));
     Assert.DoesNotContain(state.RootElement.GetProperty("packages").EnumerateArray(),
         p => VirtualGame.Is(p.GetProperty("manifest").GetProperty("id").GetString()!));
     Assert.True(ws.Exists("pack.txt"));
   }
 
   [Fact]
-  public async Task Install_GameWithoutBuildHint_IsTheBuildOfTheWorkspace_AndAnotherBuildReplacesIt() {
+  public async Task Install_TheUserDoesNotLetTheGameBeInstalled_FailsWithItsCodeAndChangesNothing() {
+    // Arrange
+    WorkspaceHarness ws = GameWorkspace("minecraft");
+    ws.Confirmer.Answer = false;
+
+    // Act
+    GameVersionUnsupportedException ex = await Assert.ThrowsAsync<GameVersionUnsupportedException>(
+        () => ws.Service.Install([Pack], _accept));
+
+    // Assert
+    Assert.Equal("ERR_PKG_GAME_VERSION_UNSUPPORTED", ex.Code);
+    Assert.Equal(["none -> 1.21.130"], ws.Confirmer.Asked);
+    Assert.Empty(ws.Games.Calls);
+    Assert.False(ws.Exists("pack.txt"));
+    Assert.False(ws.Fs.File.Exists(ws.LockPath));
+  }
+
+  [Fact]
+  public async Task Install_GameOfAnotherBuild_ReplacesTheGameOfTheWorkspace() {
     // Arrange: the Linux server 1.21.0, and a package that needs the game by its canonical id,
-    // which names no build.
+    // which on the side server is the Windows server.
     WorkspaceHarness ws = new() {
       ServerBuilds = """
           { "server/win-x64": ["1.21.130.4", "1.21.0.1"],
@@ -131,20 +217,46 @@ public class EngineTests {
 
     ws.AddTag("example.com/needs", "1.0.0", new() {
       ["lip.toml"] = WorkspaceHarness.LipToml("example.com/needs", "1.0.0",
-          """ "deps": { "minecraft": "1.21.0" }, """
+          """ "deps": { "minecraft#linux": "1.21.0" }, """
           + WorkspaceHarness.SelfAsset("needs.txt", "needs.txt")),
       ["needs.txt"] = "needs",
     });
-    await ws.Service.Install([$"{VirtualGame.LegacyId}#linux@1.21.0"], _accept);
+    await ws.Service.Install([$"{VirtualGame.Id}#linux@1.21.0"], _accept);
 
     // Act
     await ws.Service.Install(["example.com/needs"], _accept);
-    await ws.Service.Install([$"{VirtualGame.LegacyId}#windows@1.21.0"], _accept);
+    await ws.Service.Install([$"{VirtualGame.Id}@1.21.0"], _accept);
 
-    // Assert: the Linux server satisfies the package; the build windows of the same version
+    // Assert: the Linux server satisfies the package; the Windows server of the same version
     // then replaces it.
     Assert.True(ws.Exists("needs.txt"));
     Assert.Equal(["install 1.21.0 linux", "install 1.21.0 windows"], ws.Games.Calls);
+    Assert.Equal(["none -> 1.21.0", "1.21.0 -> 1.21.0"], ws.Confirmer.Asked);
+    Assert.Equal(new LockedGame { Build = "1.21.0.1", BuildHint = VirtualGame.WindowsBuild },
+        (await ws.Lock()).Game);
+  }
+
+  [Fact]
+  public async Task Install_AnotherPatchOfTheReleaseInstalled_ReplacesTheGame() {
+    // Arrange: the build 1.21.0.3 is installed.
+    WorkspaceHarness ws = new() {
+      ServerBuilds = """{ "server/win-x64": ["1.21.0.5", "1.21.0.3"] }""",
+    };
+    ws.AddDownload(
+        "https://www.minecraft.net/bedrockdedicatedserver/bin-win/bedrock-server-1.21.0.5.zip",
+        WorkspaceHarness.Zip(new() { ["bedrock_server.exe"] = "server" }));
+    ws.AddFile(".lip/state.json", $$"""
+        { "format": 4, "side": "server", "platform": "{{WorkspaceHarness.Platform}}",
+          "game": { "build": "1.21.0.3", "build_hint": "windows" }, "packages": [] }
+        """);
+
+    // Act
+    await ws.Service.Install([$"{VirtualGame.Id}@1.21.0-patch.5"], _accept);
+
+    // Assert
+    Assert.Equal(["install 1.21.0-patch.5 windows"], ws.Games.Calls);
+    Assert.Equal(new LockedGame { Build = "1.21.0.5", BuildHint = VirtualGame.WindowsBuild },
+        (await ws.Lock()).Game);
   }
 
   [Fact]
@@ -160,20 +272,44 @@ public class EngineTests {
   }
 
   [Fact]
-  public async Task Uninstall_TheGame_TheHostUninstallsItAfterThePackages() {
+  public async Task Uninstall_EveryPackage_KeepsTheGameItsFilesAndItsRecord() {
     // Arrange
     WorkspaceHarness ws = GameWorkspace("minecraft");
     await ws.Service.Install([Pack], _accept);
     ws.Games.Calls.Clear();
 
     // Act
-    await ws.Service.Uninstall([Pack, LeviLamina, VirtualGame.Id], _accept);
+    await ws.Service.Uninstall([Pack], _accept);
 
-    // Assert
-    Assert.Equal(["uninstall"], ws.Games.Calls);
+    // Assert: the game stays, as does LeviLamina, the loader of the server.
+    Assert.Empty(ws.Games.Calls);
     Assert.False(ws.Exists("pack.txt"));
+    Assert.True(ws.Exists("bedrock_server.exe"));
+    LockFile lockFile = await ws.Lock();
+    Assert.Equal(new LockedGame { Build = "1.21.130.4", BuildHint = VirtualGame.WindowsBuild },
+        lockFile.Game);
     using JsonDocument state = JsonDocument.Parse(ws.Fs.File.ReadAllText(ws.LockPath));
-    Assert.False(state.RootElement.TryGetProperty("game", out _));
+    Assert.DoesNotContain(state.RootElement.GetProperty("packages").EnumerateArray(),
+        p => p.GetProperty("manifest").GetProperty("id").GetString() is Pack or VirtualGame.Id);
+    Assert.Equal("1.21.130.4",
+        state.RootElement.GetProperty("game").GetProperty("build").GetString());
+  }
+
+  [Theory]
+  [InlineData("github.com/LiteLDev/minecraft")]
+  [InlineData("github.com/LiteLDev/bds")]
+  public async Task Uninstall_TheGame_FailsAndChangesNothing(string argument) {
+    // Arrange
+    WorkspaceHarness ws = GameWorkspace("minecraft");
+    await ws.Service.Install([Pack], _accept);
+    ws.Games.Calls.Clear();
+    string before = ws.Fs.File.ReadAllText(ws.LockPath);
+
+    // Act / Assert
+    await Assert.ThrowsAsync<LipException>(
+        () => ws.Service.Uninstall([argument], _accept));
+    Assert.Empty(ws.Games.Calls);
+    Assert.Equal(before, ws.Fs.File.ReadAllText(ws.LockPath));
   }
 
   [Fact]
@@ -206,104 +342,65 @@ public class EngineTests {
     Assert.Empty(game.Files);
     Assert.Empty(written.Packages);
     Assert.Equal(
-        new LockedGame { Version = WorkspaceHarness.GameVersion, Build = "", Explicit = true },
+        new LockedGame { Build = WorkspaceHarness.GameVersion, BuildHint = VirtualGame.WindowsBuild },
         written.Game);
     Assert.Equal(
         read.Packages.Select(p => (p.Id, p.Version, p.Source, p.Explicit)),
         LockStore.FromFile(written).Packages.Select(p => (p.Id, p.Version, p.Source, p.Explicit)));
   }
 
+  [Fact]
+  public async Task LockStore_GameRecord_IsReadAsThePatchOfItsBuildAndKeptAsItIs() {
+    // Arrange
+    WorkspaceHarness ws = new();
+    ws.AddFile(".lip/state.json", $$"""
+        { "format": 4, "side": "server", "platform": "{{WorkspaceHarness.Platform}}",
+          "game": { "build": "v1.21.13203", "build_hint": "linux" }, "packages": [] }
+        """);
+
+    // Act
+    LockFile read = await ws.Lock();
+
+    // Assert
+    LockedPackage game = Assert.Single(read.Packages);
+    Assert.Equal(("1.21.132", $"{VirtualGame.Id}#linux"), (game.Version, game.Source));
+    Assert.Equal(new LockedGame { Build = "v1.21.13203", BuildHint = "linux" },
+        LockStore.ToFile(read).Game);
+  }
+
+  [Theory]
+  [InlineData("""{ "build": "1.21", "build_hint": "windows" }""")]
+  [InlineData("""{ "build": "1.21.130", "build_hint": "macos" }""")]
+  [InlineData("""{ "build_hint": "windows" }""")]
+  public async Task LockStore_InvalidGameRecord_IsAnInvalidStateFile(string game) {
+    // Arrange
+    WorkspaceHarness ws = new();
+    ws.AddFile(".lip/state.json", $$"""
+        { "format": 4, "side": "server", "platform": "{{WorkspaceHarness.Platform}}",
+          "game": {{game}}, "packages": [] }
+        """);
+
+    // Act / Assert
+    await Assert.ThrowsAsync<LockFormatException>(() => ws.Lock());
+  }
+
   #endregion
 
   #region Version lists
 
-  /// An archive provider over the fake remote of a harness whose catalogue of levimc.org holds
-  /// the files given by id, read through a ModCatalogClient; urls records what it reads.
-  private static ArchiveProvider CatalogProvider(
-      WorkspaceHarness ws, Dictionary<string, string> files, List<string> urls,
-      int status = 404) {
-    ModCatalogClient client = new(fetch: (url, _, _, _) => {
-      urls.Add(url);
-      string id = url[ModCatalogClient.BaseUrl.Length..^"/index.json".Length];
-      return Task.FromResult(files.TryGetValue(id, out string? body)
-          ? new CatalogResponse(200, body)
-          : new CatalogResponse(status));
-    });
-    return new ArchiveProvider(
-        ws.Git, ws.Cache, ws.Fs, ws.Downloader.Object,
-        readCatalogVersions: ArchiveProvider.CatalogVersionReader(client));
-  }
-
   [Fact]
-  public async Task ListVersions_LiteLDev_AreThoseOfItsCatalogueFileInItsOrder() {
-    // Arrange: tags that the file does not list are not versions.
-    WorkspaceHarness ws = new();
-    ws.Git.AddTag(LeviLamina, "v9.9.9", new() { ["x"] = "x" });
-    List<string> urls = [];
-    ArchiveProvider provider = CatalogProvider(ws, new() {
-      [LeviLamina] = """
-          { "id": "github.com/LiteLDev/LeviLamina", "versions": [
-            { "version": "1.1.0-rc.1" }, { "version": "1.0.0" }, { "version": "1.2.0" } ] }
-          """,
-    }, urls);
-
-    // Act
-    IReadOnlyList<SpecVersion> versions = await provider.ListVersions(LeviLamina);
-
-    // Assert
-    Assert.Equal(["1.1.0-rc.1", "1.0.0", "1.2.0"], versions.Select(v => v.Version.ToString()));
-    Assert.Equal(["v1.1.0-rc.1", "v1.0.0", "v1.2.0"], versions.Select(v => v.Tag));
-    Assert.Equal([$"{ModCatalogClient.BaseUrl}{LeviLamina}/index.json"], urls);
-    Assert.Empty(ws.Git.ListedRefs);
-  }
-
-  [Fact]
-  public async Task ListVersions_LiteLDevWithoutCatalogueFile_HasNoneAndReadsNoRepository() {
+  public async Task PackageVersions_LiteLDev_AreItsVersionTags() {
     // Arrange
     WorkspaceHarness ws = new();
-    ws.Git.AddTag("github.com/LiteLDev/NoSuchMod", "v1.0.0", new() { ["x"] = "x" });
-    List<string> urls = [];
-    ArchiveProvider provider = CatalogProvider(ws, [], urls);
+    ws.Git.AddTag(LeviLamina, "v1.0.0", new() { ["x"] = "x" });
+    ws.Git.AddTag(LeviLamina, "v1.2.0", new() { ["x"] = "x" });
 
     // Act
-    IReadOnlyList<SpecVersion> versions =
-        await provider.ListVersions("github.com/LiteLDev/NoSuchMod");
+    IReadOnlyList<Semver.SemVersion> versions = await ws.Service.PackageVersions(LeviLamina);
 
     // Assert
-    Assert.Empty(versions);
-    Assert.Single(urls);
-    Assert.Empty(ws.Git.ListedRefs);
-  }
-
-  [Fact]
-  public async Task ListVersions_CatalogueUnavailable_Fails() {
-    // Arrange
-    WorkspaceHarness ws = new();
-    ArchiveProvider provider = CatalogProvider(ws, [], [], status: 503);
-
-    // Act / Assert
-    await Assert.ThrowsAsync<ArchiveUnavailableException>(
-        () => provider.ListVersions(LeviLamina));
-    Assert.Empty(ws.Git.ListedRefs);
-  }
-
-  [Theory]
-  [InlineData("github.com/GroupMountain/FuckNetherHeight")]
-  [InlineData("github.com/LiteLDev/LeviLamina/sub")]
-  public async Task ListVersions_OtherOwner_AreItsVersionTags(string spec) {
-    // Arrange
-    WorkspaceHarness ws = new();
-    ws.Git.AddTag(spec, "v1.0.0", new() { ["x"] = "x" });
-    List<string> urls = [];
-    ArchiveProvider provider = CatalogProvider(ws, new() { [spec] = """{ "versions": [] }""" }, urls);
-
-    // Act
-    IReadOnlyList<SpecVersion> versions = await provider.ListVersions(spec);
-
-    // Assert
-    Assert.Equal(["1.0.0"], versions.Select(v => v.Version.ToString()));
-    Assert.Empty(urls);
-    Assert.NotEmpty(ws.Git.ListedRefs);
+    Assert.Equal(["1.2.0", "1.0.0"], versions.Select(v => v.ToString()).OrderDescending());
+    Assert.Contains(ws.Git.ListedRefs, r => r.Contains("/LiteLDev/LeviLamina", StringComparison.Ordinal));
   }
 
   #endregion
@@ -330,7 +427,7 @@ public class EngineTests {
   public async Task Install_NoDependencies_InstallsThePackageAlone() {
     // Arrange: the workspace has the game, but not LeviLamina.
     WorkspaceHarness ws = GameWorkspace("minecraft");
-    await ws.Games.InstallAsync(ws.Root, Semver.SemVersion.Parse("1.21.130"), "", null, TestContext.Current.CancellationToken);
+    await ws.Games.InstallAsync(ws.Root, Semver.SemVersion.Parse("1.21.130"), "windows", null, TestContext.Current.CancellationToken);
 
     // Act
     await ws.Service.Install([Pack], _accept with { NoDependencies = true });

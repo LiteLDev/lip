@@ -218,7 +218,7 @@ public class McmodServiceTests {
     await _ws.Service.Install([Lib], _options);
 
     // Act & Assert
-    InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(
+    LipException ex = await Assert.ThrowsAsync<LipException>(
         () => _ws.Service.Install([Lib], _options));
     Assert.Contains("already explicitly installed", ex.Message);
   }
@@ -229,7 +229,7 @@ public class McmodServiceTests {
     AddLibAndApp();
 
     // Act & Assert
-    await Assert.ThrowsAsync<InvalidOperationException>(
+    await Assert.ThrowsAsync<LipException>(
         () => _ws.Service.Install([Lib, $"{Lib}@1.0.0"], _options));
     Assert.False(_ws.Exists("lib/lib.dll"));
     Assert.False(_ws.Fs.File.Exists(_ws.LockPath));
@@ -523,7 +523,7 @@ public class McmodServiceTests {
     SortedDictionary<string, string> before = WorkspaceSnapshot();
 
     // Act & Assert
-    await Assert.ThrowsAsync<InvalidOperationException>(
+    await Assert.ThrowsAsync<LipException>(
         () => _ws.Service.Install([Lib], _options));
     Assert.Equal(before, WorkspaceSnapshot());
   }
@@ -539,7 +539,7 @@ public class McmodServiceTests {
     SortedDictionary<string, string> before = WorkspaceSnapshot();
 
     // Act
-    InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(
+    LipException ex = await Assert.ThrowsAsync<LipException>(
         () => _ws.Service.Install([Lib], _options));
 
     // Assert
@@ -593,24 +593,23 @@ public class McmodServiceTests {
     Assert.Equal(VirtualGame.Id, Assert.Single(packages).Identity);
     Assert.Equal("win-x64", lockFile.Platform);
     LockedPackage package = Assert.Single(lockFile.Packages);
-    Assert.Equal(($"{Server}#linux", "1.21.0"), (package.Source, package.Version));
+    Assert.Equal(($"{VirtualGame.Id}#linux", "1.21.0"), (package.Source, package.Version));
+    Assert.Equal(new LockedGame { Build = "1.21.0", BuildHint = VirtualGame.LinuxBuild },
+        lockFile.Game);
     Assert.Equal(VirtualGame.LinuxBuild, VirtualGame.BuildHint(Ref.Parse(package.Source, false)));
     Assert.Empty(package.Files);
   }
 
   [Fact]
-  public async Task Uninstall_LinuxWorkspace_UninstallsTheServerAndRecordsWinX64() {
+  public async Task Uninstall_LinuxWorkspace_TheGameIsNoPackageAndStays() {
     // Arrange
     AddLinuxWorkspace();
 
-    // Act
-    await _ws.Service.Uninstall([$"{Server}#linux"], _options);
-
-    // Assert: the host uninstalls the game; no hook command runs.
-    Assert.Equal(["uninstall"], _ws.Games.Calls);
-    LockFile lockFile = await _ws.Lock();
-    Assert.Equal("win-x64", lockFile.Platform);
-    Assert.Empty(lockFile.Packages);
+    // Act / Assert: no operation removes the game.
+    await Assert.ThrowsAsync<LipException>(
+        () => _ws.Service.Uninstall([$"{Server}#linux"], _options));
+    Assert.Empty(_ws.Games.Calls);
+    Assert.Equal(VirtualGame.Id, Assert.Single(await _ws.Service.List()).Identity);
     _ws.CommandRunner.VerifyNoOtherCalls();
   }
 
@@ -629,9 +628,9 @@ public class McmodServiceTests {
     SortedDictionary<string, string> before = WorkspaceSnapshot();
 
     // Act
-    InvalidOperationException install = await Assert.ThrowsAsync<InvalidOperationException>(
+    LipException install = await Assert.ThrowsAsync<LipException>(
         () => _ws.Service.Install([Lib], _options));
-    InvalidOperationException list = await Assert.ThrowsAsync<InvalidOperationException>(
+    LipException list = await Assert.ThrowsAsync<LipException>(
         () => _ws.Service.List());
 
     // Assert
@@ -715,7 +714,7 @@ public class McmodServiceTests {
     SortedDictionary<string, string> before = WorkspaceSnapshot();
 
     // Act & Assert
-    await Assert.ThrowsAsync<InvalidOperationException>(
+    await Assert.ThrowsAsync<LipException>(
         () => _ws.Service.Uninstall([Lib], _options));
     Assert.Equal(before, WorkspaceSnapshot());
   }
@@ -725,7 +724,7 @@ public class McmodServiceTests {
     AddLibAndApp();
     await _ws.Service.Install([Lib], _options);
 
-    await Assert.ThrowsAsync<InvalidOperationException>(
+    await Assert.ThrowsAsync<LipException>(
         () => _ws.Service.Uninstall([App], _options));
     Assert.Single((await _ws.Lock()).Packages);
   }
@@ -782,7 +781,7 @@ public class McmodServiceTests {
     await _ws.Service.Install([$"{Lib}@1.0.0"], _options);
 
     // Act & Assert: another ref names nothing; the same ref, in another case, names it.
-    await Assert.ThrowsAsync<InvalidOperationException>(
+    await Assert.ThrowsAsync<LipException>(
         () => _ws.Service.Uninstall([$"{Lib}@1.1.0"], _options));
     await _ws.Service.Uninstall(["example.com/LIB@1.0.0"], _options);
     Assert.Empty((await _ws.Lock()).Packages);
@@ -1682,7 +1681,7 @@ public class McmodServiceTests {
   public async Task Update_NotInstalled_Throws() {
     AddLibAndApp();
 
-    await Assert.ThrowsAsync<InvalidOperationException>(
+    await Assert.ThrowsAsync<LipException>(
         () => _ws.Service.Update([App], _options));
     Assert.False(_ws.Fs.File.Exists(_ws.LockPath));
   }
@@ -1756,7 +1755,7 @@ public class McmodServiceTests {
     SortedDictionary<string, string> before = WorkspaceSnapshot();
 
     // Act
-    InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(
+    LipException ex = await Assert.ThrowsAsync<LipException>(
         () => _ws.Service.Install([any], _options));
 
     // Assert

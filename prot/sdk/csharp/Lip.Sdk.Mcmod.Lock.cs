@@ -54,8 +54,8 @@ public partial class LockStore(IFileSystem fs) {
 
   /// <summary>
   /// Returns null when none exists. Throws LockFormatException when the lock exists but cannot
-  /// be read. A state file of linux-x64 is read as LinuxWorkspace reads it, which throws
-  /// InvalidOperationException when it cannot.
+  /// be read. A state file of linux-x64 is read as LinuxWorkspace reads it, which throws a
+  /// LipException of the code ERR_PKG_INVALID_STATE when it cannot.
   /// </summary>
   public Task<LockFile?> Load(string workspaceRoot) => throw null!;
 }

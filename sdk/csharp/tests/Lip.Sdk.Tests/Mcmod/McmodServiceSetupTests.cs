@@ -326,7 +326,7 @@ public class McmodServiceSetupTests {
 
     // Assert
     LockedPackage game = Assert.Single((await _ws.Lock()).Packages);
-    Assert.Equal(($"{Bds}#linux", "1.21.0"), (game.Source, game.Version));
+    Assert.Equal(($"{Game}#linux", "1.21.0"), (game.Source, game.Version));
   }
 
   [Fact]
@@ -356,7 +356,7 @@ public class McmodServiceSetupTests {
   [Fact]
   public async Task Setup_LinuxWithLoaderWithoutGame_FailsWithoutChanges() {
     // Act & Assert
-    InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(
+    LipException ex = await Assert.ThrowsAsync<LipException>(
         () => _ws.Service.Setup(new SetupRequest(null, GameBuild.Linux, Loader: true), _accept));
     Assert.Contains("Linux", ex.Message);
     Assert.False(_ws.Fs.File.Exists(_ws.LockPath));
@@ -439,7 +439,7 @@ public class McmodServiceSetupTests {
     _ws.LoaderCatalogueUnavailable = true;
 
     // Act & Assert
-    InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(
+    LipException ex = await Assert.ThrowsAsync<LipException>(
         () => _ws.Service.Setup(
             new SetupRequest(game ? _new : null, GameBuild.Windows, Loader: true), _accept));
     Assert.Contains(ModCatalogClient.DetailUrl(LeviLamina), ex.Message);
@@ -455,7 +455,7 @@ public class McmodServiceSetupTests {
     _ws.ListLoader("2.1.0", "1.21.0");
 
     // Act & Assert: prot/lip-setup.1.scd, "Setting up".
-    InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(
+    LipException ex = await Assert.ThrowsAsync<LipException>(
         () => _ws.Service.Setup(new SetupRequest(_new, GameBuild.Windows, Loader: true), _accept));
     Assert.Contains("LeviLamina 2.1.0 does not support the game 1.21.0", ex.Message);
     Assert.False(_ws.Fs.File.Exists(_ws.LockPath));
@@ -480,7 +480,7 @@ public class McmodServiceSetupTests {
     SortedDictionary<string, string> before = WorkspaceSnapshot();
 
     // Act & Assert
-    InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(
+    LipException ex = await Assert.ThrowsAsync<LipException>(
         () => _ws.Service.Setup(
             new SetupRequest(SemVersion.Parse("1.19.0"), GameBuild.Windows, Loader: true),
             _accept));
@@ -492,7 +492,7 @@ public class McmodServiceSetupTests {
   [Fact]
   public async Task Setup_LoaderVersionThatDoesNotFit_FailsWithoutChanges() {
     // Act & Assert
-    InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(
+    LipException ex = await Assert.ThrowsAsync<LipException>(
         () => _ws.Service.Setup(
             new SetupRequest(_new, GameBuild.Windows, Loader: true, SemVersion.Parse("1.0.0")),
             _accept));
@@ -503,7 +503,7 @@ public class McmodServiceSetupTests {
   [Fact]
   public async Task Setup_GameVersionTheServerDoesNotHave_FailsWithoutChanges() {
     // Act & Assert
-    await Assert.ThrowsAsync<InvalidOperationException>(
+    await Assert.ThrowsAsync<LipException>(
         () => _ws.Service.Setup(
             new SetupRequest(SemVersion.Parse("9.9.9"), GameBuild.Windows, Loader: false),
             _accept));
@@ -513,7 +513,7 @@ public class McmodServiceSetupTests {
   [Fact]
   public async Task Setup_LinuxWithLoader_FailsWithoutChanges() {
     // Act & Assert
-    InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(
+    LipException ex = await Assert.ThrowsAsync<LipException>(
         () => _ws.Service.Setup(new SetupRequest(_new, GameBuild.Linux, Loader: true), _accept));
     Assert.Contains("Linux", ex.Message);
     Assert.False(_ws.Fs.File.Exists(_ws.LockPath));
@@ -526,7 +526,7 @@ public class McmodServiceSetupTests {
 
     // Assert
     LockedPackage game = Assert.Single((await _ws.Lock()).Packages);
-    Assert.Equal(($"{Bds}#linux", "1.21.0"), (game.Source, game.Version));
+    Assert.Equal(($"{Game}#linux", "1.21.0"), (game.Source, game.Version));
     Assert.True(_ws.Exists("bedrock_server"));
     _ws.SystemPreparer.VerifyNoOtherCalls();
   }
@@ -538,7 +538,7 @@ public class McmodServiceSetupTests {
     SortedDictionary<string, string> before = WorkspaceSnapshot();
 
     // Act & Assert
-    InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(
+    LipException ex = await Assert.ThrowsAsync<LipException>(
         () => _ws.Service.Setup(
             new SetupRequest(_new, GameBuild.Windows, Loader: true), new OperationOptions()));
     Assert.Contains("--accept-eula", ex.Message);
@@ -565,7 +565,7 @@ public class McmodServiceSetupTests {
       await setup;
       Assert.True(_ws.Exists("bedrock_server.exe"));
     } else {
-      await Assert.ThrowsAsync<InvalidOperationException>(() => setup);
+      await Assert.ThrowsAsync<LipException>(() => setup);
       Assert.False(_ws.Exists("bedrock_server.exe"));
       VerifyServerNotDownloaded();
     }
@@ -680,7 +680,7 @@ public class McmodServiceSetupTests {
     SortedDictionary<string, string> before = WorkspaceSnapshot();
 
     // Act & Assert
-    InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(
+    LipException ex = await Assert.ThrowsAsync<LipException>(
         () => _ws.Service.Setup(
             new SetupRequest(_old, GameBuild.Windows, Loader: true), _accept));
     Assert.Contains("lip uninstall example.com/newonly", ex.Message);
@@ -736,7 +736,7 @@ public class McmodServiceSetupTests {
 
     // Act & Assert: prot/lip-install.1.scd, "The game and the loader". The message does not
     // send the user to LeviLamina, which the mod does not need.
-    InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(
+    LipException ex = await Assert.ThrowsAsync<LipException>(
         () => _ws.Service.Install([plain], _accept));
     Assert.Contains("lip setup", ex.Message);
     Assert.DoesNotContain("lip install LeviLamina", ex.Message);
@@ -847,7 +847,7 @@ public class McmodServiceSetupTests {
     AddModWithDeps("example.com/b", "B", "1.0.0", $$""" "{{Bds}}": "1.20.0" """);
 
     // Act & Assert
-    InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(
+    LipException ex = await Assert.ThrowsAsync<LipException>(
         () => _ws.Service.Install(["example.com/a", "example.com/b"], _accept));
     Assert.Contains("example.com/a", ex.Message);
     Assert.Contains("example.com/b", ex.Message);
@@ -862,7 +862,7 @@ public class McmodServiceSetupTests {
     AddModWithDeps("example.com/b", "B", "1.0.0", $$""" "{{Bds}}": "*" """);
 
     // Act & Assert
-    InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(
+    LipException ex = await Assert.ThrowsAsync<LipException>(
         () => _ws.Service.Install(["example.com/a", "example.com/b"], _accept));
     Assert.Contains("linux", ex.Message);
     Assert.Contains("windows", ex.Message);
@@ -897,7 +897,7 @@ public class McmodServiceSetupTests {
     CannotAsk();
 
     // Act & Assert
-    await Assert.ThrowsAsync<InvalidOperationException>(
+    await Assert.ThrowsAsync<LipException>(
         () => _ws.Service.Install([Mod], new OperationOptions()));
     Assert.False(_ws.Fs.File.Exists(_ws.LockPath));
     VerifyServerNotDownloaded();
@@ -959,7 +959,7 @@ public class McmodServiceSetupTests {
 
     // Assert
     LockedPackage game = Assert.Single((await _ws.Lock()).Packages);
-    Assert.Equal(($"{Bds}#linux", "1.21.0"), (game.Source, game.Version));
+    Assert.Equal(($"{Game}#linux", "1.21.0"), (game.Source, game.Version));
   }
 
   [Fact]
@@ -968,7 +968,7 @@ public class McmodServiceSetupTests {
     CannotAsk();
 
     // Act & Assert
-    await Assert.ThrowsAsync<InvalidOperationException>(
+    await Assert.ThrowsAsync<LipException>(
         () => _ws.Service.Install(["LeviLamina"], new OperationOptions()));
     Assert.False(_ws.Fs.File.Exists(_ws.LockPath));
     VerifyServerNotDownloaded();
@@ -994,7 +994,7 @@ public class McmodServiceSetupTests {
     SortedDictionary<string, string> before = WorkspaceSnapshot();
 
     // Act & Assert
-    InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(
+    LipException ex = await Assert.ThrowsAsync<LipException>(
         () => _ws.Service.Install([Mod], new OperationOptions()));
     Assert.Contains("lip setup --game 1.21.0 --loader levilamina", ex.Message);
     Assert.Equal(before, WorkspaceSnapshot());
@@ -1006,7 +1006,7 @@ public class McmodServiceSetupTests {
     await _ws.Service.Setup(new SetupRequest(_old, GameBuild.Windows, Loader: true), _accept);
 
     // Act & Assert
-    InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(
+    LipException ex = await Assert.ThrowsAsync<LipException>(
         () => _ws.Service.Update(["LeviLamina"], new OperationOptions()));
     Assert.Contains("lip setup", ex.Message);
   }
@@ -1174,7 +1174,7 @@ public class McmodServiceSetupTests {
     });
 
     // Act & Assert
-    InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(
+    LipException ex = await Assert.ThrowsAsync<LipException>(
         () => _ws.Service.Install([pack], _accept));
     Assert.Contains("Linux", ex.Message);
   }
@@ -1194,7 +1194,7 @@ public class McmodServiceSetupTests {
     });
 
     // Act & Assert
-    InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(
+    LipException ex = await Assert.ThrowsAsync<LipException>(
         () => _ws.Service.Install([pack1, pack2], _accept));
     Assert.Contains("both name the game", ex.Message);
   }
@@ -1243,7 +1243,7 @@ public class McmodServiceSetupTests {
     });
 
     // Act & Assert
-    InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(
+    LipException ex = await Assert.ThrowsAsync<LipException>(
         () => _ws.Service.Install([pack], _accept));
     Assert.Contains("@modpack", ex.Message);
     Assert.False(_ws.Exists("bedrock_server.exe"));
@@ -1474,7 +1474,7 @@ public class McmodServiceSetupTests {
     SortedDictionary<string, string> before = WorkspaceSnapshot();
 
     // Act
-    InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(
+    LipException ex = await Assert.ThrowsAsync<LipException>(
         () => _ws.Service.Update([], new OperationOptions()));
 
     // Assert
@@ -1492,7 +1492,7 @@ public class McmodServiceSetupTests {
     SortedDictionary<string, string> before = WorkspaceSnapshot();
 
     // Act & Assert
-    InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(
+    LipException ex = await Assert.ThrowsAsync<LipException>(
         () => _ws.Service.Update([Pack], new OperationOptions()));
     Assert.Contains("would uninstall", ex.Message);
     Assert.Contains($"{Mod} 0.9.0", ex.Message);

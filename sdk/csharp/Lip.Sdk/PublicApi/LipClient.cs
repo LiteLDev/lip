@@ -89,16 +89,18 @@ public sealed class LipClient {
       IUserInteraction userInteraction,
       Func<Stream>? hookOutput,
       string? workspace) =>
-      Create(fileSystem, userInteraction, hookOutput, workspace, gameProvider: null);
+      Create(fileSystem, userInteraction, hookOutput, workspace, gameProvider: null, confirmer: null);
 
   /// As above, with the host that installs the game (Host.IGameProvider; prot/lip-package.7.scd,
-  /// "Dependency kinds"); without it, an operation that would change the game fails.
+  /// "The game") and that lets an operation install or change it (Host.IConfirmer); without
+  /// either, an operation that would install or change the game fails.
   public static LipClient Create(
       IFileSystem fileSystem,
       IUserInteraction userInteraction,
       Func<Stream>? hookOutput,
       string? workspace,
-      Host.IGameProvider? gameProvider) {
+      Host.IGameProvider? gameProvider,
+      Host.IConfirmer? confirmer) {
     Invocation invocation = Invocation.Current;
     Func<string> workspaceRoot = workspace is not null
         ? () => workspace
@@ -117,7 +119,7 @@ public sealed class LipClient {
         configService,
         (dryRun, session) => CreateMcmodService(
             fileSystem, userInteraction, cacheService, configService, dryRun, hookOutput,
-            workspaceRoot, session, catalog, gameProvider),
+            workspaceRoot, session, catalog, gameProvider, confirmer),
         workspaceRoot);
   }
 
@@ -135,7 +137,8 @@ public sealed class LipClient {
       Func<string> workspaceRoot,
       OperationSession? session,
       ModCatalogClient catalog,
-      Host.IGameProvider? gameProvider) {
+      Host.IGameProvider? gameProvider,
+      Host.IConfirmer? confirmer) {
     // An empty github_proxy, like an absent one, means GitHub is reached directly
     // (prot/config.toml.5.scd, "User configuration").
     // Not configured, it is the automatic proxy in mainland China (prot/config.toml.5.scd,
@@ -154,11 +157,8 @@ public sealed class LipClient {
 
     CommandRunner commandRunner = new(hookOutput);
     // One provider per command, sharing what the session shares (OperationSession).
-    // The versions of the repositories of LiteLDev are read from the catalogue
-    // (prot/lip-package.7.scd, "Remote repositories"), as kept for every command of the client.
     ArchiveProvider archiveProvider = new(
-        network.Git, cacheService, fileSystem, fileDownloader, network.Archives,
-        ArchiveProvider.CatalogVersionReader(catalog));
+        network.Git, cacheService, fileSystem, fileDownloader, network.Archives);
 
     return new(
         fileSystem,
@@ -171,7 +171,8 @@ public sealed class LipClient {
         systemPreparer: SystemDependencies.Create(fileSystem, fileDownloader, userInteraction),
         resolverCache: network.Resolver,
         readLoaderSupport: catalog.GetLoaderSupport,
-        gameProvider: gameProvider);
+        gameProvider: gameProvider,
+        confirmer: confirmer);
   }
 
   /// The service of a command; a dry run (prot/lip.1.scd, "Dry run") reads the configuration

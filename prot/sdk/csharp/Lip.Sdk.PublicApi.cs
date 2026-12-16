@@ -65,14 +65,16 @@ public sealed class LipClient {
 
   /// <summary>
   /// As above, with the host that installs the game (Host.IGameProvider; prot/lip-package.7.scd,
-  /// "Dependency kinds"); without it, an operation that would change the game fails.
+  /// "The game") and that lets an operation install or change it (Host.IConfirmer); without
+  /// either, an operation that would install or change the game fails.
   /// </summary>
   public static LipClient Create(
       IFileSystem fileSystem,
       IUserInteraction userInteraction,
       Func<Stream>? hookOutput,
       string? workspace,
-      Host.IGameProvider? gameProvider) => throw null!;
+      Host.IGameProvider? gameProvider,
+      Host.IConfirmer? confirmer) => throw null!;
 
   public Task CacheClean() => throw null!;
 

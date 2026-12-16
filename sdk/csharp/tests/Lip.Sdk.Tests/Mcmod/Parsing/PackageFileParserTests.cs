@@ -633,15 +633,29 @@ public class PackageFileParserTests {
   [InlineData("@modpack", "^1.0.0")]
   [InlineData("@modpack", "1.0.0")]
   [InlineData("@modpack", "")]
-  [InlineData("@Modpack", "*")]
-  [InlineData("@foo", "*")]
-  [InlineData("@", "*")]
+  [InlineData("@library", "1.0.0")]
   public void Parse_InvalidVirtualDependency_Throws(string key, string range) {
     // Arrange
     JsonObject document = WithMembers($$""" "deps": { "{{key}}": "{{range}}" } """);
 
     // Act & Assert
     AssertInvalid(document, $"$.variants[\"\"][0].deps[\"{key}\"]");
+  }
+
+  [Theory]
+  [InlineData("@Modpack", "*")]
+  [InlineData("@foo", "*")]
+  [InlineData("@", "1.0.0")]
+  public void Parse_FakeDependencyThatIsNotDefined_IsIgnored(string key, string range) {
+    // Arrange: prot/lip-package.7.scd, "Dependency kinds".
+    JsonObject document = WithMembers($$""" "deps": { "{{key}}": "{{range}}" } """);
+
+    // Act
+    PackageEntry entry = ParseEntry(document);
+
+    // Assert
+    Assert.Empty(entry.Dependencies);
+    Assert.False(entry.Modpack);
   }
 
   [Theory]

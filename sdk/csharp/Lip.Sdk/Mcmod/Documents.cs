@@ -82,18 +82,24 @@ public static class VirtualDependency {
   /// The key that marks the entry of a modpack.
   public const string Modpack = "@modpack";
 
-  /// The only value of Modpack.
+  /// The key that marks the entry of a prerequisite library; it changes nothing else.
+  public const string Library = "@library";
+
+  /// The only value of a fake dependency that is defined, Modpack or Library.
   public const string ModpackRange = "*";
 
-  /// Whether a key of "deps" is a virtual dependency: it starts with "@".
+  /// Whether a key of "deps" is a fake dependency (prot/lip-package.7.scd, "Dependency kinds"):
+  /// it starts with "@".
   public static bool Is(string key) => key.StartsWith('@');
 
-  /// Why a member of "deps" with a virtual key is not valid, or null when it is valid.
+  /// Whether a fake dependency is defined: Modpack or Library. Any other one is ignored.
+  public static bool IsDefined(string key) => key is Modpack or Library;
+
+  /// Why a member of "deps" with a fake key is not valid, or null when it is valid: a defined
+  /// one whose value is not "*". The value of any other one is not read.
   public static string? Problem(string key, string range) =>
-      key != Modpack
-          ? $"'{key}' is not a virtual dependency: the only one is '{Modpack}'"
-          : range != ModpackRange
-          ? $"the value of '{Modpack}' must be \"{ModpackRange}\", not '{range}'"
+      IsDefined(key) && range != ModpackRange
+          ? $"the value of '{key}' must be \"{ModpackRange}\", not '{range}'"
           : null;
 }
 

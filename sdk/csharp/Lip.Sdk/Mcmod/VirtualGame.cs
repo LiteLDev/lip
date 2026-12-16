@@ -1,5 +1,7 @@
+using System.Numerics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using Lip.Sdk.Json;
 using Lip.Sdk.Sources;
 using Semver;
@@ -10,12 +12,13 @@ namespace Lip.Sdk.Mcmod;
 /// github.com/LiteLDev/minecraft and github.com/LiteLDev/bds (prot/lip-package.7.scd,
 /// "Dependency kinds"), which are never resolved from a repository and have no archive. The
 /// engine plans the game as a package without files whose id is Id, and the state file records
-/// it as its "game" (prot/state.json.5.scd); the host installs it (Host.IGameProvider).
-public static class VirtualGame {
+/// it as its "game" (prot/state.json.5.scd); the host installs it (Host.IGameProvider) and never
+/// removes it.
+public static partial class VirtualGame {
   /// The canonical package id of the game.
   public const string Id = "github.com/LiteLDev/minecraft";
 
-  /// The legacy alias of Id, which takes a build hint as its variant.
+  /// The legacy alias of Id, with the same variants.
   public const string LegacyId = "github.com/LiteLDev/bds";
 
   /// The build hint of the Linux server.
@@ -37,26 +40,94 @@ public static class VirtualGame {
   public static bool IsLegacy(Ref source) =>
       source.Kind == RefKind.Spec && PackageNames.AreEqual(source.Target, LegacyId);
 
-  /// The build hint of a source of the game: the variant of the legacy alias; "" for Id.
-  public static string BuildHint(Ref source) => IsLegacy(source) ? source.Variant : "";
+  /// The build hint of a source of the game: its variant, for either id.
+  public static string BuildHint(Ref source) => source.Variant;
+
+  /// The build hint of the game that a build hint h of a game dependency asks for on a side
+  /// (prot/lip-package.7.scd, "The game"): on the side server, "linux" for "linux" and
+  /// "windows" otherwise, so that github.com/LiteLDev/minecraft is the Windows server as
+  /// github.com/LiteLDev/bds was; on the side client, "".
+  public static string GameBuildHint(string hint, McmodSide side) =>
+      side != McmodSide.Server ? "" : hint == LinuxBuild ? LinuxBuild : WindowsBuild;
 
   /// The build hint of a variant of a location of the game. Throws FormatException when the
-  /// variant is not allowed.
+  /// variant is not allowed: either id takes "", "windows" and "linux".
   internal static string CheckedBuildHint(string location, string variant, string key) {
-    bool legacy = PackageNames.AreEqual(location, LegacyId);
-    if (variant == "" || (legacy && variant is WindowsBuild or LinuxBuild)) {
+    if (variant is "" or WindowsBuild or LinuxBuild) {
       return variant;
     }
 
-    throw new FormatException(legacy
-        ? $"'{key}' is not a valid dependency: the variants of {LegacyId} are"
-          + $" '{WindowsBuild}' and '{LinuxBuild}' only"
-        : $"'{key}' is not a valid dependency: {Id} has no variants");
+    throw new FormatException(
+        $"'{key}' is not a valid dependency: the variants of {(Is(location) ? location : Id)}"
+        + $" are '{WindowsBuild}' and '{LinuxBuild}' only");
   }
 
-  /// The source that the state file records the game by: Id, or LegacyId with the build hint.
-  public static Ref SourceOf(string buildHint) =>
-      Ref.Parse(buildHint == "" ? Id : $"{LegacyId}#{buildHint}", allowFile: false);
+  /// The source that names the game of a build hint: Id, with the build hint as its variant.
+  /// lip writes the game so, never as LegacyId.
+  public static Ref SourceOf(string buildHint, string? version = null) =>
+      Ref.Parse(Id + (buildHint == "" ? "" : $"#{buildHint}")
+          + (version is null ? "" : $"@{version}"), allowFile: false);
+
+  #region Builds
+
+  /// Whether a string is a build of the game (prot/lip-package.7.scd, "Game versions"): three or
+  /// four decimal numbers separated by '.', optionally after 'v' or 'V'.
+  public static bool IsBuild(string build) => BuildRegex().IsMatch(build);
+
+  /// The release and the patch, null for a build without one, of a build (prot/lip-package.7.scd,
+  /// "Game versions"); null when the string is not a build.
+  public static (SemVersion Release, SemVersion? Patch)? GameVersions(string build) {
+    Match match = BuildRegex().Match(build);
+    if (!match.Success) {
+      return null;
+    }
+
+    BigInteger major = BigInteger.Parse(match.Groups[1].Value);
+    BigInteger minor = BigInteger.Parse(match.Groups[2].Value);
+    BigInteger patch = BigInteger.Parse(match.Groups[3].Value);
+    BigInteger? fourth = match.Groups[4].Success ? BigInteger.Parse(match.Groups[4].Value) : null;
+    if (patch >= 1000) {
+      fourth = patch % 100;
+      patch /= 100;
+    }
+
+    SemVersion release = new(major, minor, patch);
+    return (release, fourth is { } d ? release.WithPrerelease("patch", d.ToString()) : null);
+  }
+
+  /// The version that the engine plans an installed build as: its patch, or its release when it
+  /// has none. Null when the string is not a build.
+  public static SemVersion? VersionOf(string build) =>
+      GameVersions(build) is var (release, patch) ? patch ?? release : null;
+
+  /// Whether a version is a game version of a build: its release or its patch.
+  public static bool IsGameVersionOf(string build, SemVersion version) =>
+      GameVersions(build) is var (release, patch)
+      && (release.Equals(version) || (patch?.Equals(version) ?? false));
+
+  /// Whether a game version satisfies a range (prot/lip-package.7.scd, "Game versions"): the
+  /// version a.b.c-patch.d stands for the build a.b.c.d, which satisfies a range when its release
+  /// a.b.c does, or when its patch does, which only a range that names a patch admits.
+  public static bool Satisfies(IVersionConstraint? range, SemVersion version) =>
+      range is null || range.IsSatisfiedBy(version)
+      || (IsPatch(version) && range.IsSatisfiedBy(version.WithoutPrereleaseOrMetadata()));
+
+  /// Whether a version is the patch of a build: a.b.c-patch.d.
+  public static bool IsPatch(SemVersion version) =>
+      version.PrereleaseIdentifiers is [{ Value: "patch" }, _];
+
+  /// A build of a version when no builds list names one: a.b.c for the release a.b.c, a.b.c.d
+  /// for the patch a.b.c-patch.d.
+  public static string BuildOf(SemVersion version) =>
+      $"{version.Major}.{version.Minor}.{version.Patch}"
+      + (version.IsPrerelease && version.PrereleaseIdentifiers is [{ Value: "patch" }, var d]
+          ? $".{d.Value}"
+          : "");
+
+  [GeneratedRegex(@"^[vV]?([0-9]+)\.([0-9]+)\.([0-9]+)(?:\.([0-9]+))?\z")]
+  private static partial Regex BuildRegex();
+
+  #endregion
 
   /// The package file of a version of the game: one entry for the environment, without assets.
   public static JsonElement PackageFile(SemVersion version, LipEnvironment environment) {
@@ -78,13 +149,18 @@ public static class VirtualGame {
     return JsonSerializer.SerializeToElement(file, LipJsonContext.Default.JsonNode);
   }
 
-  /// The game as a package of the state file in memory: a package without files.
+  /// The game as a package of the state file in memory: a package without files, explicit, as
+  /// no operation removes it, whose source is Id for the Windows server and for the client, and
+  /// Id#linux for the Linux server.
+  /// Its version is the release of the version given (prot/lip-package.7.scd, "Game versions").
   public static LockedPackage Locked(
-      SemVersion version, string buildHint, bool isExplicit, LipEnvironment environment) => new() {
-        Manifest = PackageFile(version, environment),
+      SemVersion version, string buildHint, LipEnvironment environment) => new() {
+        Manifest = PackageFile(
+            IsPatch(version) ? version.WithoutPrereleaseOrMetadata() : version, environment),
         Variant = "",
-        Explicit = isExplicit,
-        Source = SourceOf(buildHint).ToString(),
+        Explicit = true,
+        Source = SourceOf(
+            GameBuildHint(buildHint, environment.Side) == LinuxBuild ? LinuxBuild : "").ToString(),
         Files = [],
       };
 
@@ -98,3 +174,9 @@ public static class VirtualGame {
         throw new FileNotFoundException($"The game {Id} has no file '{key}'.");
   }
 }
+
+/// An operation needs a game that the workspace does not have, and the game was not to be
+/// installed or changed: the host has no game provider or no confirmer, or the user declined
+/// (Host.IConfirmer.ConfirmGameAsync). Nothing changed.
+public class GameVersionUnsupportedException(string message)
+    : LipException(ErrorCodes.PkgGameVersionUnsupported, message);

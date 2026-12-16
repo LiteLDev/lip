@@ -185,7 +185,7 @@ public static partial class PackageDraftChecks {
     }
 
     if (VirtualDependency.Is(dependency.Package)) {
-      if (dependency.Package != VirtualDependency.Modpack) {
+      if (!VirtualDependency.IsDefined(dependency.Package)) {
         return new DraftProblem(DraftProblemKind.NotVirtualDependency);
       }
 
@@ -208,9 +208,10 @@ public static partial class PackageDraftChecks {
         : null;
   }
 
-  /// The range of a dependency: "*" for the virtual dependency "@modpack", otherwise a range.
+  /// The range of a dependency: "*" for a defined fake dependency, "@modpack" or "@library",
+  /// otherwise a range.
   public static DraftProblem? DependencyRange(DependencyDraft dependency) =>
-      dependency.Package == VirtualDependency.Modpack
+      VirtualDependency.IsDefined(dependency.Package)
           ? dependency.Range == VirtualDependency.ModpackRange
               ? null
               : new DraftProblem(DraftProblemKind.NotModpackRange)

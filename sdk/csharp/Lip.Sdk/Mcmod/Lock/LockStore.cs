@@ -99,8 +99,8 @@ public partial class LockStore(IFileSystem fs) {
       _fs.Path.Join(NormalizeRoot(workspaceRoot), LipDirectory, name);
 
   /// Returns null when none exists. Throws LockFormatException when the lock exists but cannot
-  /// be read. A state file of linux-x64 is read as LinuxWorkspace reads it, which throws
-  /// InvalidOperationException when it cannot.
+  /// be read. A state file of linux-x64 is read as LinuxWorkspace reads it, which throws a
+  /// LipException of the code ERR_PKG_INVALID_STATE when it cannot.
   public async Task<LockFile?> Load(string workspaceRoot) {
     string path = LipPath(NormalizeRoot(workspaceRoot), FileName);
     if (!_fs.File.Exists(path)) {
@@ -370,53 +370,63 @@ public partial class LockStore(IFileSystem fs) {
 
   /// The lock in memory of the state file as it is read: its game, or the package of
   /// github.com/LiteLDev/bds or github.com/LiteLDev/minecraft that an earlier version of lip
-  /// recorded, as the first package, a package without files (VirtualGame.Locked).
+  /// recorded, as the first package, a package without files (VirtualGame.Locked), and as Game.
   public static LockFile FromFile(LockFile file) {
     List<LockedPackage> packages = [.. file.Packages.Where(p => !VirtualGame.Is(p.Id))];
     LockedPackage? legacy = file.Packages.FirstOrDefault(p => VirtualGame.Is(p.Id));
+    McmodSideExtensions.TryParse(file.Side, out McmodSide side);
     LockedGame? game = file.Game ?? (legacy is null ? null : new LockedGame {
-      Version = legacy.Version,
-      Build = Ref.TryParse(legacy.Source, out Ref? source, out _)
-          ? VirtualGame.BuildHint(source) is var hint && hint != "" ? hint : legacy.Variant
-          : legacy.Variant,
-      Explicit = legacy.Explicit,
+      // Its version, a game version (prot/lip-package.7.scd, "Game versions").
+      Build = SemVersion.TryParse(legacy.Version, SemVersionStyles.Strict, out SemVersion? old)
+          ? VirtualGame.BuildOf(old)
+          : legacy.Version,
+      BuildHint = VirtualGame.GameBuildHint(
+          Ref.TryParse(legacy.Source, out Ref? source, out _) ? source.Variant : legacy.Variant,
+          side),
     });
     if (game is null) {
       return file with { Game = null };
     }
 
-    if (!SemVersion.TryParse(game.Version, SemVersionStyles.Strict, out SemVersion? version)) {
+    if (game.Build is null || VirtualGame.VersionOf(game.Build) is not { } version) {
       throw new LockFormatException(
-          $"game.version is \"{game.Version}\", but it must be a version.");
+          $"game.build is \"{game.Build}\", but it must be a build of the game, such as"
+          + " \"1.21.132.3\".");
     }
 
-    if (game.Build is not ("" or VirtualGame.WindowsBuild or VirtualGame.LinuxBuild)) {
-      throw new LockFormatException(
-          $"game.build is \"{game.Build}\", but it must be \"\", \"windows\" or \"linux\".");
+    if (game.BuildHint is not ("" or VirtualGame.WindowsBuild or VirtualGame.LinuxBuild)
+        || (side == McmodSide.Client && game.BuildHint != "")) {
+      throw new LockFormatException($"game.build_hint is \"{game.BuildHint}\", but it must be"
+          + (side == McmodSide.Client
+              ? " \"\" in an instance."
+              : " \"windows\" or \"linux\" (or \"\", read as \"windows\")."));
     }
 
-    McmodSideExtensions.TryParse(file.Side, out McmodSide side);
+    game = game with { BuildHint = VirtualGame.GameBuildHint(game.BuildHint, side) };
     packages.Insert(0, VirtualGame.Locked(
-        version, game.Build, game.Explicit, new LipEnvironment(side, file.Platform)));
-    return file with { Packages = packages, Game = null };
+        version, game.BuildHint, new LipEnvironment(side, file.Platform)));
+    return file with { Packages = packages, Game = game };
   }
 
-  /// The state file of a lock in memory: its game, the package of VirtualGame.Id, as "game".
+  /// The state file of a lock in memory: its game, the package of VirtualGame.Id, as "game":
+  /// Game when that package names one of its game versions with its build hint, otherwise the
+  /// build of the version of that package (VirtualGame.BuildOf).
   public static LockFile ToFile(LockFile lockFile) {
     LockedPackage? game = lockFile.Packages.FirstOrDefault(p => VirtualGame.Is(p.Id));
     if (game is null) {
-      return lockFile;
+      return lockFile with { Game = null };
     }
 
+    McmodSideExtensions.TryParse(lockFile.Side, out McmodSide side);
+    string hint = VirtualGame.GameBuildHint(
+        Ref.TryParse(game.Source, out Ref? source, out _) ? source.Variant : "", side);
+    SemVersion version = SemVersion.Parse(game.Version, SemVersionStyles.Strict);
     return lockFile with {
       Packages = [.. lockFile.Packages.Where(p => !VirtualGame.Is(p.Id))],
-      Game = new LockedGame {
-        Version = game.Version,
-        Build = Ref.TryParse(game.Source, out Ref? source, out _)
-            ? VirtualGame.BuildHint(source)
-            : "",
-        Explicit = game.Explicit,
-      },
+      Game = lockFile.Game is { } recorded && recorded.BuildHint == hint
+          && VirtualGame.IsGameVersionOf(recorded.Build, version)
+          ? recorded
+          : new LockedGame { Build = VirtualGame.BuildOf(version), BuildHint = hint },
     };
   }
 

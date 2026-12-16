@@ -9,10 +9,12 @@ using Semver;
 namespace Lip.Cli.Infrastructure;
 
 /// The game of the workspaces of lip, the Bedrock Dedicated Server, which lip installs for the
-/// SDK (Lip.Sdk.Host.IGameProvider; prot/lip-package.7.scd, "Dependency kinds"): the version
-/// that the state file records as its game is the one installed; installing a version extracts
-/// the archive of its build from minecraft.net, chosen from the builds list, into the workspace,
-/// keeping server.properties, allowlist.json and permissions.json when they exist.
+/// SDK (Lip.Sdk.Host.IGameProvider; prot/lip-package.7.scd, "The server"): the version that the
+/// state file records as its game is the one installed; installing a version extracts the
+/// archive of its build from minecraft.net, chosen from the builds list, into the workspace,
+/// keeping server.properties, allowlist.json and permissions.json when they exist. The build
+/// hint "linux" is the Linux server; "" and "windows", the Windows server. The SDK never asks
+/// it to remove the game.
 internal sealed class BdsGameProvider(IFileSystem fileSystem, IUserInteraction userInteraction)
     : IGameProvider {
   private static readonly string[] _preserve =
@@ -34,7 +36,7 @@ internal sealed class BdsGameProvider(IFileSystem fileSystem, IUserInteraction u
       CancellationToken cancellationToken) {
     bool linux = buildHint == VirtualGame.LinuxBuild;
     BedrockServer server = BedrockServer.Parse(await BedrockServer.Download());
-    string build = server.Build(linux ? "linux-x64" : "win-x64", version)
+    string build = server.Build(linux ? GameBuild.Linux : GameBuild.Windows, version)
         ?? throw new InvalidOperationException(
             $"The builds list has no build of the server {version}"
             + (linux ? " for Linux." : " for Windows."));
@@ -78,11 +80,22 @@ internal sealed class BdsGameProvider(IFileSystem fileSystem, IUserInteraction u
         Done: true));
     RunTrace.Write("game", $"Installed the server {version} (build {build}) in {workspace}");
   }
+}
 
-  public Task UninstallAsync(
-      string workspace, IProgress<Lip.Sdk.Host.Progress>? progress, CancellationToken cancellationToken) {
-    // The files of the server stay: which ones the server wrote is not recorded.
-    RunTrace.Write("game", $"Uninstalled the server of {workspace}; its files stay");
-    return Task.CompletedTask;
+/// What lip answers the SDK when an operation would install or change the game
+/// (Lip.Sdk.Host.IConfirmer.ConfirmGameAsync): yes, as lip changes the game only as a setup
+/// (prot/lip-setup.1.scd, "Setting up"), which asks the user to accept the license of the game
+/// first. lip confirms hook commands itself (prot/lip-workspace.7.scd, "Confirming hook
+/// commands"), so the SDK never asks this confirmer about them.
+public sealed class SetupGameConfirmer : IConfirmer {
+  public Task<bool> ConfirmHooksAsync(
+      IReadOnlyList<HookConfirmation> packages, CancellationToken cancellationToken) =>
+      throw new NotSupportedException("lip confirms hook commands itself.");
+
+  public Task<bool> ConfirmGameAsync(
+      SemVersion? current, SemVersion wanted, CancellationToken cancellationToken) {
+    RunTrace.Write("game", $"The setup installs the game {wanted}"
+        + (current is null ? "" : $", replacing {current}"));
+    return Task.FromResult(true);
   }
 }

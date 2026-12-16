@@ -58,7 +58,7 @@ public static class LipApp {
       CreateClient = (interaction, hookOutput, workspace) =>
           LipClient.Create(
               fileSystem, interaction, hookOutput, workspace,
-              new BdsGameProvider(fileSystem, interaction)),
+              new BdsGameProvider(fileSystem, interaction), new SetupGameConfirmer()),
       // The catalogue is kept in the cache, and revalidated after ten minutes
       // (prot/lip-tui.1.scd, "Catalogue").
       Catalog = new ModCatalogClient(
@@ -99,7 +99,7 @@ public static class LipApp {
     System.IO.Abstractions.FileSystem processFileSystem = new();
     LipClient lipClient = LipClient.Create(
         processFileSystem, userInteraction, hookOutput: null, workspace: null,
-        new BdsGameProvider(processFileSystem, userInteraction));
+        new BdsGameProvider(processFileSystem, userInteraction), new SetupGameConfirmer());
 
     CommandApp app = new();
     app.Configure(config => {

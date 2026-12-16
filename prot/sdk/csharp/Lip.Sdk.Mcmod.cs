@@ -140,9 +140,9 @@ public sealed partial class BedrockServer {
   public IEnumerable<SemVersion> ReleaseVersions => throw null!;
 
   /// <summary>
-  /// The build of a platform ("win-x64" or "linux-x64") that a version names: the first one in
-  /// the builds list, or the one a version major.minor.patch-patch.N names; null when there is
-  /// none.
+  /// The build of a platform ("win-x64" or "linux-x64") that a version names
+  /// (prot/lip-package.7.scd, "The server"): the first one in the builds list whose release or
+  /// patch it is; null when there is none.
   /// </summary>
   public string? Build(string platform, SemVersion version) => throw null!;
 }
@@ -152,7 +152,7 @@ public sealed partial class BedrockServer {
 /// github.com/LiteLDev/minecraft and github.com/LiteLDev/bds (prot/lip-package.7.scd,
 /// "Dependency kinds"), which are never resolved from a repository. The engine plans the game as
 /// a package without files whose id is Id; the state file records it as its "game"
-/// (prot/state.json.5.scd), and the host installs it (Host.IGameProvider).
+/// (prot/state.json.5.scd), and the host installs it (Host.IGameProvider), and never removes it.
 /// </summary>
 public static class VirtualGame {
   /// <summary>
@@ -161,7 +161,7 @@ public static class VirtualGame {
   public const string Id = "github.com/LiteLDev/minecraft";
 
   /// <summary>
-  /// The legacy alias of Id, whose variant is a build hint.
+  /// The legacy alias of Id, with the same variants.
   /// </summary>
   public const string LegacyId = "github.com/LiteLDev/bds";
 
@@ -187,9 +187,31 @@ public static class VirtualGame {
   public static bool Is(Ref source) => throw null!;
 
   /// <summary>
-  /// The build hint of a source of the game: the variant of LegacyId; "" for Id.
+  /// The build hint of a source of the game: its variant, "", "windows" or "linux", for either
+  /// id.
   /// </summary>
   public static string BuildHint(Ref source) => throw null!;
+
+  /// <summary>
+  /// Whether a string is a build of the game (prot/lip-package.7.scd, "Game versions").
+  /// </summary>
+  public static bool IsBuild(string build) => throw null!;
+
+  /// <summary>
+  /// The release and the patch, null for a build without one, of a build
+  /// (prot/lip-package.7.scd, "Game versions"); null when the string is not a build.
+  /// </summary>
+  public static (SemVersion Release, SemVersion? Patch)? GameVersions(string build) => throw null!;
+}
+
+/// <summary>
+/// An operation needs a game that the workspace does not have, and the game was not to be
+/// installed or changed: the host has no game provider or no confirmer, or the user declined
+/// (Host.IConfirmer.ConfirmGameAsync). Nothing changed.
+/// </summary>
+public class GameVersionUnsupportedException : LipException {
+  // No public constructor.
+  internal GameVersionUnsupportedException() => throw null!;
 }
 
 /// <summary>
@@ -746,22 +768,21 @@ public record LockFile {
   public required List<LockedPackage> Packages { get; init; }
 
   /// <summary>
-  /// The game of the workspace, as the state file records it; null in memory, where it is a
-  /// package.
+  /// The game of the workspace, as the state file records it; null when it has none. In memory,
+  /// the game is a package among Packages as well.
   /// </summary>
   public LockedGame? Game { get; init; }
 }
 
 /// <summary>
-/// The game that a state file records (prot/state.json.5.scd, "game"): its version, its build
-/// hint ("", "windows" or "linux") and whether it was installed explicitly.
+/// The game that a state file records (prot/state.json.5.scd, game): its build
+/// (prot/lip-package.7.scd, "Game versions") and its build hint: "windows" or "linux" in a
+/// workspace of the server, "" in an instance.
 /// </summary>
 public record LockedGame {
-  public required string Version { get; init; }
+  public required string Build { get; init; }
 
-  public string Build { get; init; }
-
-  public required bool Explicit { get; init; }
+  public string BuildHint { get; init; }
 }
 
 /// <summary>
@@ -1054,7 +1075,7 @@ public class VersionRange : IVersionConstraint {
 }
 
 /// <summary>
-/// The virtual dependencies of "deps" (prot/lip.toml.5.scd, "Keys").
+/// The fake dependencies of "deps" (prot/lip-package.7.scd, "Dependency kinds").
 /// </summary>
 public static class VirtualDependency {
   /// <summary>
@@ -1063,14 +1084,24 @@ public static class VirtualDependency {
   public const string Modpack = "@modpack";
 
   /// <summary>
-  /// The only value of Modpack.
+  /// The key that marks the entry of a prerequisite library; it changes nothing else.
+  /// </summary>
+  public const string Library = "@library";
+
+  /// <summary>
+  /// The only value of a fake dependency that is defined, Modpack or Library.
   /// </summary>
   public const string ModpackRange = "*";
 
   /// <summary>
-  /// Whether a key of "deps" is a virtual dependency: it starts with "@".
+  /// Whether a key of "deps" is a fake dependency: it starts with "@".
   /// </summary>
   public static bool Is(string key) => throw null!;
+
+  /// <summary>
+  /// Whether a fake dependency is defined: Modpack or Library. Any other one is ignored.
+  /// </summary>
+  public static bool IsDefined(string key) => throw null!;
 }
 
 /// <summary>

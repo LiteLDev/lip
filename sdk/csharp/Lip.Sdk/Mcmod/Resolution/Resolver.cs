@@ -341,17 +341,9 @@ public class Resolver(
 
     walk.Trace($"{source.Target} has {versions.Count} version tags"
         + (versions.Count == 0 ? "" : $": {string.Join(", ", versions.Select(v => v.Tag))}"));
-    // Newest first, whatever order the list has: the catalogue of levimc.org lists the versions
-    // of a repository of LiteLDev in its own order.
-    List<SpecVersion> matching = [
-      .. versions.Where(v => range?.IsSatisfiedBy(v.Version) ?? true)
-          .OrderByDescending(v => v.Version, SemVersion.PrecedenceComparer),
-    ];
+    List<SpecVersion> matching = [.. versions.Where(v => range?.IsSatisfiedBy(v.Version) ?? true)];
     if (matching.Count == 0) {
-      walk.Report(source.ToString(), versions.Count == 0 && ArchiveProvider.IsLiteLDev(source.Target)
-          ? $"the catalogue of levimc.org lists no version of {source.Target}"
-              + $" ({Catalog.ModCatalogClient.DetailUrl(source.Target)})"
-          : versions.Count == 0
+      walk.Report(source.ToString(), versions.Count == 0
           ? "the repository has no version tags (tags named like 'v1.2.3'), so it has no version"
               + " to install; a branch, tag or commit can be named with '@branch:<name>',"
               + " '@tag:<name>' or '@rev:<commit>'"
@@ -472,7 +464,7 @@ public class Resolver(
         : null;
     List<SemVersion> matching = [
       .. server.Versions.Where(v => (only is null || v.Equals(only))
-          && (walk.Range?.IsSatisfiedBy(v) ?? true) && server.HasBuild(build, v)),
+          && VirtualGame.Satisfies(walk.Range, v) && server.HasBuild(build, v)),
     ];
     if (matching.Count == 0) {
       walk.Report(source.ToString(),
@@ -690,7 +682,7 @@ public class Resolver(
     if (GameDependency.IsModpackFile(source) && !GameDependency.IsModpackWithGame(entry)) {
       walk.Report(archive.Key, entry.Modpack
           ? $"it is a {GameDependency.ModpackExtension} file, but its {fileName} does not depend"
-            + $" on the game ({(entry.Side == McmodSide.Server ? VirtualGame.LegacyId : GameDependency.ClientGame)})"
+            + $" on the game ({(entry.Side == McmodSide.Server ? VirtualGame.Id : GameDependency.ClientGame)})"
           : $"it is a {GameDependency.ModpackExtension} file, but its {fileName} is not that of a"
             + $" modpack ('{VirtualDependency.Modpack}')");
       return null;

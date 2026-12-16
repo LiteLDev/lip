@@ -374,7 +374,7 @@ public class McmodServiceAtomicityTests {
     _ws.Fs.File.AppendAllText(_ws.JournalPath, "{\"op\":\"CreateFi");
 
     // Act: an operation that fails after the recovery.
-    await Assert.ThrowsAsync<InvalidOperationException>(
+    await Assert.ThrowsAsync<LipException>(
         () => _ws.Service.Uninstall(["example.com/missing"], _options));
 
     // Assert
@@ -403,7 +403,7 @@ public class McmodServiceAtomicityTests {
     }
 
     // Act
-    await Assert.ThrowsAsync<InvalidOperationException>(
+    await Assert.ThrowsAsync<LipException>(
         () => _ws.Service.Uninstall([Id("Base")], _options));
 
     // Assert: the uninstall is complete, so Base is no longer installed.

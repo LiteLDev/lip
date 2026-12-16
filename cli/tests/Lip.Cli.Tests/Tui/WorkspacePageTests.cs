@@ -908,8 +908,7 @@ internal sealed class Modpacks {
         .Returns<Flurl.Url, System.IO.Abstractions.IFileInfo, Action<Flurl.Url>?>(Download);
     CacheService cache = new(Fs, interaction);
     ArchiveProvider archives = new(
-        Mock.Of<Lip.Sdk.Git.IGitRemoteClient>(), cache, Fs, downloader.Object,
-        readCatalogVersions: _ => Task.FromResult<IReadOnlyList<string>?>(null));
+        Mock.Of<Lip.Sdk.Git.IGitRemoteClient>(), cache, Fs, downloader.Object);
     return new LipClient(
         Fs, interaction, cache, new ConfigService(Fs, interaction),
         new McmodService(
@@ -922,7 +921,8 @@ internal sealed class Modpacks {
                 $$"""{ "server/win-x64": ["{{Game}}.01"] }"""),
             gameProvider: new FakeGameProvider(Fs) {
               InstallFailure = DownloadFails ? new HttpRequestException("404") : null,
-            }));
+            },
+            confirmer: new Lip.Cli.Infrastructure.SetupGameConfirmer()));
   }
 
   /// In a path picker that shows the folder at shown: types a path in its bar, and presses

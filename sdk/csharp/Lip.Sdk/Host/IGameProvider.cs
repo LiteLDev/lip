@@ -13,15 +13,11 @@ public interface IGameProvider {
 
   /// Installs the game of a version (prot/lip-package.7.scd, "Game versions") in the workspace,
   /// replacing the one installed. buildHint names the build: windows, linux or "" for that of the
-  /// host. progress, when given, receives the progress.
+  /// host. progress, when given, receives the progress. The SDK never removes the game.
   Task InstallAsync(
       string workspace,
       SemVersion version,
       string buildHint,
       IProgress<Progress>? progress,
       CancellationToken cancellationToken);
-
-  /// Uninstalls the game installed in the workspace; does nothing when none is.
-  Task UninstallAsync(
-      string workspace, IProgress<Progress>? progress, CancellationToken cancellationToken);
 }

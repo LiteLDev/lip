@@ -149,7 +149,7 @@ public class McmodServiceRunTests : IDisposable {
     File.WriteAllText(ServerPath, "");
 
     // Act & Assert
-    InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(Run);
+    LipException ex = await Assert.ThrowsAsync<LipException>(Run);
     Assert.Contains("lip has no Wine for this system", ex.Message);
     Assert.Empty(_started);
   }
@@ -166,7 +166,7 @@ public class McmodServiceRunTests : IDisposable {
     File.WriteAllText(Path.Join(_root, "bedrock_server_mod.exe"), "");
 
     // Act & Assert
-    InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(Run);
+    LipException ex = await Assert.ThrowsAsync<LipException>(Run);
     Assert.Contains("lip setup", ex.Message);
     Assert.Empty(_started);
   }
@@ -195,7 +195,7 @@ public class McmodServiceRunTests : IDisposable {
     File.WriteAllText(Path.Join(_root, "bedrock_server"), "");
 
     // Act & Assert
-    InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(Run);
+    LipException ex = await Assert.ThrowsAsync<LipException>(Run);
     Assert.Contains("Linux on x64", ex.Message);
     Assert.Empty(_started);
   }
@@ -340,7 +340,7 @@ public class McmodServiceRunTests : IDisposable {
     File.WriteAllText(ServerPath, "");
 
     // Act & Assert
-    await Assert.ThrowsAsync<InvalidOperationException>(Run);
+    await Assert.ThrowsAsync<LipException>(Run);
     Assert.Empty(_started);
   }
 

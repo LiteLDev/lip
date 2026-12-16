@@ -129,10 +129,7 @@ internal sealed class WorkspaceHarness {
   public void Restart(
       ArchiveMemory? memory = null,
       Lip.Sdk.Mcmod.Resolution.ResolverCache? resolverCache = null) {
-    // The catalogue lists the versions of the repositories of LiteLDev as their tags are.
-    ArchiveProvider = new ArchiveProvider(
-        Git, Cache, Fs, Downloader.Object, memory: memory,
-        readCatalogVersions: spec => Task.FromResult(Git.VersionTags(spec)));
+    ArchiveProvider = new ArchiveProvider(Git, Cache, Fs, Downloader.Object, memory: memory);
     Service = new McmodService(
         Faults,
         Ui.Object,
@@ -146,13 +143,17 @@ internal sealed class WorkspaceHarness {
         resolverCache: resolverCache,
         readCurseForge: ReadCurseForge,
         readLoaderSupport: ReadLoaderSupport,
-        gameProvider: Games);
+        gameProvider: Games,
+        confirmer: Confirmer);
   }
+
+  /// What the host answers when an operation would install or change the game
+  /// (Lip.Sdk.Host.IConfirmer); yes unless set otherwise.
+  public StubConfirmer Confirmer { get; } = new();
 
   /// The host that installs the game (Lip.Sdk.Host.IGameProvider).
   public StubGameProvider Games => _games ??= new StubGameProvider {
     OnInstall = InstallServer,
-    OnUninstall = UninstallServer,
   }.On(Fs);
 
   /// The files that InstallServer wrote, by workspace.
@@ -172,7 +173,7 @@ internal sealed class WorkspaceHarness {
     string url = $"https://www.minecraft.net/bedrockdedicatedserver/bin-{(linux ? "linux" : "win")}"
         + $"/bedrock-server-{build}.zip";
     byte[] archive = await Downloader.Object.Download(url);
-    await UninstallServer(workspace);
+    RemoveServer(workspace);
     List<string> written = [];
     using ZipArchive zip = new(new MemoryStream(archive), ZipArchiveMode.Read);
     foreach (ZipArchiveEntry entry in zip.Entries.Where(e => !e.FullName.EndsWith('/'))) {
@@ -191,8 +192,9 @@ internal sealed class WorkspaceHarness {
     _serverFiles[workspace] = written;
   }
 
-  /// Removes the files that InstallServer wrote in the workspace, but the configuration files.
-  private Task UninstallServer(string workspace) {
+  /// Removes the files that InstallServer wrote in the workspace, but the configuration files,
+  /// as installing another server does.
+  private void RemoveServer(string workspace) {
     foreach (string path in _serverFiles.GetValueOrDefault(workspace) ?? []) {
       if (Fs.Path.GetFileName(path) is not ("server.properties" or "allowlist.json"
           or "permissions.json")) {
@@ -201,7 +203,6 @@ internal sealed class WorkspaceHarness {
     }
 
     _serverFiles.Remove(workspace);
-    return Task.CompletedTask;
   }
 
   private StubGameProvider? _games;
@@ -446,19 +447,6 @@ internal sealed class WorkspaceHarness {
     public string AddBranch(string spec, string branch, Dictionary<string, string> files) =>
         SetRef(spec, $"refs/heads/{branch}", files);
 
-    /// The versions of the version tags of a repository, highest first, without a ListRefs
-    /// call: what the catalogue of levimc.org lists for a repository of LiteLDev; null when it
-    /// has none.
-    public IReadOnlyList<string>? VersionTags(string spec) {
-      List<Semver.SemVersion> versions = [
-        .. _refs.GetValueOrDefault(ArchiveProvider.GetRepoUrl(spec), [])
-            .Select(r => ArchiveProvider.ParseVersionTag(r.Key))
-            .OfType<Semver.SemVersion>()
-            .OrderByDescending(v => v, Semver.SemVersion.PrecedenceComparer),
-      ];
-      return versions.Count == 0 ? null : [.. versions.Select(v => v.ToString())];
-    }
-
     public Task<IReadOnlyList<GitRemoteRef>> ListRefs(Url repoUrl, IEnumerable<string> refPrefixes) {
       List<string> prefixes = [.. refPrefixes];
       string repo = repoUrl.ToString();
@@ -563,12 +551,15 @@ internal sealed class SoloInstaller(
 }
 
 /// A host that installs the game by recording it (Lip.Sdk.Host.IGameProvider): until it installs
-/// or uninstalls one, the game installed in a workspace is the one its state file records.
+/// one, the game installed in a workspace is the one its state file records.
 internal sealed class StubGameProvider : Lip.Sdk.Host.IGameProvider {
   private readonly Dictionary<string, Semver.SemVersion?> _installed = [];
 
-  /// What the provider was asked: "install <version> <hint>" and "uninstall".
+  /// What the provider was asked to do: "install <version> <hint>".
   public List<string> Calls { get; } = [];
+
+  /// How many times the provider was asked which game a workspace has.
+  public int Queries { get; private set; }
 
   /// When set, InstallAsync throws it.
   public Exception? InstallFailure { get; set; }
@@ -576,10 +567,8 @@ internal sealed class StubGameProvider : Lip.Sdk.Host.IGameProvider {
   /// What installing a version with a build hint in a workspace does besides recording it.
   public Func<string, Semver.SemVersion, string, Task>? OnInstall { get; init; }
 
-  /// What uninstalling the game of a workspace does besides recording it.
-  public Func<string, Task>? OnUninstall { get; init; }
-
   public Semver.SemVersion? Installed(string workspace) {
+    Queries++;
     if (_installed.TryGetValue(workspace, out Semver.SemVersion? version)) {
       return version;
     }
@@ -613,14 +602,23 @@ internal sealed class StubGameProvider : Lip.Sdk.Host.IGameProvider {
 
     _installed[workspace] = version;
   }
+}
 
-  public async Task UninstallAsync(
-      string workspace, IProgress<Lip.Sdk.Host.Progress>? progress, CancellationToken cancellationToken) {
-    Calls.Add("uninstall");
-    if (OnUninstall is { } uninstall) {
-      await uninstall(workspace);
-    }
+/// A host that answers whether an operation installs or changes the game
+/// (Lip.Sdk.Host.IConfirmer.ConfirmGameAsync) with Answer, recording each question as
+/// "<current or none> -> <wanted>". It is never asked about hook commands.
+internal sealed class StubConfirmer : Lip.Sdk.Host.IConfirmer {
+  public bool Answer { get; set; } = true;
 
-    _installed[workspace] = null;
+  public List<string> Asked { get; } = [];
+
+  public Task<bool> ConfirmHooksAsync(
+      IReadOnlyList<Lip.Sdk.Host.HookConfirmation> packages, CancellationToken cancellationToken) =>
+      throw new NotSupportedException("The engine confirms hook commands itself.");
+
+  public Task<bool> ConfirmGameAsync(
+      Semver.SemVersion? current, Semver.SemVersion wanted, CancellationToken cancellationToken) {
+    Asked.Add($"{current?.ToString() ?? "none"} -> {wanted}");
+    return Task.FromResult(Answer);
   }
 }

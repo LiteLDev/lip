@@ -10,8 +10,8 @@ public static class LinuxWorkspace {
   /// The platform of the state files read here.
   public const string Platform = "linux-x64";
 
-  /// The state file of win-x64 that a state file of linux-x64 is read as. Throws
-  /// InvalidOperationException, naming the package, when it records a package other than the
+  /// The state file of win-x64 that a state file of linux-x64 is read as. Throws a LipException
+  /// of the code ERR_PKG_INVALID_STATE, naming the package, when it records a package other than the
   /// game.
   public static LockFile Read(LockFile lockFile, string path) {
     LipEnvironment environment = new(McmodSide.Server, McmodService.Platform);
@@ -21,16 +21,17 @@ public static class LinuxWorkspace {
         .. lockFile.Packages.Select(p => VirtualGame.Is(p.Id)
             ? VirtualGame.Locked(
                 SemVersion.Parse(p.Version, SemVersionStyles.Strict), VirtualGame.LinuxBuild,
-                p.Explicit, environment)
+                environment)
             : throw Unsupported(p, path)),
       ],
+      Game = lockFile.Game is null ? null : lockFile.Game with { BuildHint = VirtualGame.LinuxBuild },
     };
   }
 
-  private static InvalidOperationException Unsupported(LockedPackage package, string path) =>
-      new($"The state file '{path}' records the platform {Platform}, for which an earlier"
+  private static LipException Unsupported(LockedPackage package, string path) =>
+      new(ErrorCodes.PkgInvalidState, $"The state file '{path}' records the platform {Platform}, for which an earlier"
           + $" version of lip installed '{package.Identity}'. lip installs packages for"
           + $" {McmodService.Platform} only, and reads only the game of such a workspace, as"
-          + $" {VirtualGame.LegacyId}#{VirtualGame.LinuxBuild}. Install the packages"
+          + $" {VirtualGame.Id}#{VirtualGame.LinuxBuild}. Install the packages"
           + $" again in a new workspace, for {McmodService.Platform}.");
 }

@@ -472,7 +472,7 @@ public class GraphSolver(IResolver resolver) {
         if (IsServer(candidate) && _members.Values.FirstOrDefault(m => IsServer(m.Candidate))
             is Member server) {
           throw Fail($"Installed packages {ShowSource(server.Candidate)} and"
-              + $" {ShowSource(candidate)} are both the server {VirtualGame.LegacyId}, which a"
+              + $" {ShowSource(candidate)} are both the server {VirtualGame.Id}, which a"
               + " workspace holds once. Uninstall the explicitly installed packages that need one"
               + " of them.");
         }
@@ -760,7 +760,7 @@ public class GraphSolver(IResolver resolver) {
         return (server.Level, new Obstacle(
             $"{PackageDisplay.NameAndVersion(candidate)} and"
                 + $" {PackageDisplay.NameAndVersion(server.Candidate)}, which {why}, are both the"
-                + $" server {VirtualGame.LegacyId}, which a workspace holds once",
+                + $" server {VirtualGame.Id}, which a workspace holds once",
             Primary: true,
             Clash: Clash.Server,
             Other: PackageDisplay.Name(server.Candidate)));
@@ -976,8 +976,9 @@ public class GraphSolver(IResolver resolver) {
         return false;
       }
 
-      if (requirement.Range is not null
-          && !requirement.Range.IsSatisfiedBy(candidate.Package.Version)) {
+      if (requirement.Range is not null && !(VirtualGame.Is(requirement.Ref)
+          ? VirtualGame.Satisfies(requirement.Range, candidate.Package.Version)
+          : requirement.Range.IsSatisfiedBy(candidate.Package.Version))) {
         return false;
       }
 
@@ -1008,7 +1009,9 @@ public class GraphSolver(IResolver resolver) {
     /// without enumerating the candidates of other versions.
     private async Task<Candidate?> CandidateWithKey(Requirement requirement, PackageKey key) {
       SemVersion version = key.Version;
-      if (requirement.Range is not null && !requirement.Range.IsSatisfiedBy(version)) {
+      if (requirement.Range is not null && !(VirtualGame.Is(requirement.Ref)
+          ? VirtualGame.Satisfies(requirement.Range, version)
+          : requirement.Range.IsSatisfiedBy(version))) {
         return null;
       }
 

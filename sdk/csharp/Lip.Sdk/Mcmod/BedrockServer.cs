@@ -1,6 +1,4 @@
-using System.Numerics;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using Flurl.Http;
 using Lip.Sdk.Infrastructure;
 using Semver;
@@ -11,7 +9,7 @@ namespace Lip.Sdk.Mcmod;
 /// a pure helper that reads the versions of the game that the list names. The SDK never installs
 /// the server; the host does (Host.IGameProvider), and the engine plans the game as a virtual
 /// dependency (VirtualGame), whose versions on the side server are those read here.
-public sealed partial class BedrockServer {
+public sealed class BedrockServer {
   /// Where the builds list is.
   public const string BuildsUrl = "https://levimc.org/api/v5/mc/bds/versions/index.json";
 
@@ -62,7 +60,7 @@ public sealed partial class BedrockServer {
             .. builds.EnumerateArray()
                 .Where(b => b.ValueKind == JsonValueKind.String)
                 .Select(b => b.GetString()!)
-                .Where(b => BuildRegex().IsMatch(b)),
+                .Where(VirtualGame.IsBuild),
           ];
         }
       }
@@ -74,7 +72,10 @@ public sealed partial class BedrockServer {
 
     server.Versions = [
       .. server._builds.Values.SelectMany(builds => builds)
-          .SelectMany(b => new[] { VersionOf(b), PatchVersionOf(b) }).Distinct()
+          .SelectMany(b => VirtualGame.GameVersions(b) is var (release, patch)
+              ? new[] { release, patch }.OfType<SemVersion>()
+              : [])
+          .Distinct()
           .OrderByDescending(v => v, SemVersion.PrecedenceComparer),
     ];
     return server;
@@ -82,28 +83,15 @@ public sealed partial class BedrockServer {
 
   /// Whether the builds list has a build of the version for the platform of a build of the
   /// game: win-x64 for windows, linux-x64 for linux.
-  public bool HasBuild(GameBuild build, SemVersion version) =>
-      Build(build == GameBuild.Linux ? "linux-x64" : "win-x64", version) is not null;
+  public bool HasBuild(GameBuild build, SemVersion version) => Build(build, version) is not null;
 
-  /// The build of a platform that a version names: the first one in the builds list, or the one
-  /// a version major.minor.patch-patch.N names; null when there is none.
+  /// The build of a platform that a version names (prot/lip-package.7.scd, "The server"): the
+  /// first one in the builds list whose release or patch it is; null when there is none.
   public string? Build(string platform, SemVersion version) =>
       _builds.GetValueOrDefault(platform)?.FirstOrDefault(
-          b => (version.IsPrerelease ? PatchVersionOf(b) : VersionOf(b)).Equals(version));
+          b => VirtualGame.IsGameVersionOf(b, version));
 
-  /// The version of a build: its first three numbers.
-  private static SemVersion VersionOf(string build) {
-    Match match = BuildRegex().Match(build);
-    return new SemVersion(
-        BigInteger.Parse(match.Groups[1].Value),
-        BigInteger.Parse(match.Groups[2].Value),
-        BigInteger.Parse(match.Groups[3].Value));
-  }
-
-  /// The version that names a build alone: major.minor.patch-patch.N for major.minor.patch.N.
-  private static SemVersion PatchVersionOf(string build) => VersionOf(build).WithPrerelease(
-      "patch", BigInteger.Parse(BuildRegex().Match(build).Groups[4].Value).ToString());
-
-  [GeneratedRegex(@"^([0-9]+)\.([0-9]+)\.([0-9]+)\.([0-9]+)\z")]
-  private static partial Regex BuildRegex();
+  /// The build of a build hint of the server ("windows" or "linux") that a version names.
+  public string? Build(GameBuild build, SemVersion version) =>
+      Build(build == GameBuild.Linux ? "linux-x64" : "win-x64", version);
 }

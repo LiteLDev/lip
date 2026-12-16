@@ -578,8 +578,8 @@ public sealed class ModCatalogClient(
     }
 
     throw new HttpRequestException(
-        $"The server answered with the status {response.Status}.", null,
-        (System.Net.HttpStatusCode)response.Status);
+              $"The server answered with the status {response.Status}.", null,
+              (System.Net.HttpStatusCode)response.Status);
   }
 
   /// The entry of a URL in the cache and its meta entry, each null when it is missing or cannot
@@ -916,6 +916,8 @@ public static class CatalogCompatibility {
       [.. detail.Versions.Where(version => IsCompatible(version, variant, workspace))];
 
   /// Whether a range contains an installed version; false for nothing installed.
+  /// The game a.b.c-patch.d of the workspace is its build (prot/lip-package.7.scd, "Game
+  /// versions"), which a range of its release contains as well.
   private static bool Contains(string range, string? installed) {
     if (installed is null) {
       return false;
@@ -923,7 +925,7 @@ public static class CatalogCompatibility {
 
     return !VersionRange.TryParse(range, out VersionRange? parsed)
         || !SemVersion.TryParse(installed, SemVersionStyles.Any, out SemVersion? version)
-        || parsed!.IsSatisfiedBy(version);
+        || VirtualGame.Satisfies(parsed, version);
   }
 }
 
@@ -972,7 +974,7 @@ public sealed class LoaderSupport {
   /// The versions of LeviLamina for a version of the game: those that are not prereleases
   /// first, each in the order of the file.
   public IReadOnlyList<string> VersionsFor(SemVersion game) => [
-    .. _versions.Where(version => version.Games.Any(range => range.IsSatisfiedBy(game)))
+    .. _versions.Where(version => version.Games.Any(range => VirtualGame.Satisfies(range, game)))
         .Select(version => version.Version),
   ];
 

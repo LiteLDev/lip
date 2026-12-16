@@ -1010,7 +1010,11 @@ public class ResolverTests {
         Source(Server + variant), VersionRange.Parse("<1.21.10"), s_server);
 
     // Assert: a package without files, of the id of the game; no repository is read.
-    Assert.Equal(["1.21.1", "1.21.0"], result.Candidates.Select(c => c.Package.Version.ToString()));
+    // The patches of the builds are game versions too, after the releases they are of.
+    Assert.Equal(["1.21.1", "1.21.0"], result.Candidates.Where(c => !c.Package.Version.IsPrerelease)
+        .Select(c => c.Package.Version.ToString()));
+    Assert.All(result.Candidates, c => Assert.True(VirtualGame.Satisfies(
+        VersionRange.Parse("<1.21.10"), c.Package.Version)));
     Candidate candidate = result.Candidates[0];
     PackageEntry entry = candidate.Package.Entry;
     Assert.Empty(entry.Dependencies);
