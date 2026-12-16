@@ -7,6 +7,7 @@ import (
 	"io"
 	"strings"
 
+	"github.com/LiteLDev/lip/sdk/go/host"
 	"github.com/LiteLDev/lip/sdk/go/report"
 )
 
@@ -20,7 +21,7 @@ const minByteStep = 64 << 10
 // progressBar sends the updates of one bar. done must be called exactly
 // once (it is idempotent, so a deferred call can back up an explicit one).
 type progressBar struct {
-	rep    report.Reporter
+	rep    host.Reporter
 	p      report.Progress
 	closed bool
 }
@@ -29,7 +30,7 @@ type progressBar struct {
 // "<stage>:<package>:<n>", unique within this Installer.
 func (in *Installer) newBar(pkg string, stage report.Stage, unit report.Unit, message string, total int64) *progressBar {
 	b := &progressBar{
-		rep: report.OrNop(in.Reporter),
+		rep: orNop(in.Reporter),
 		p: report.Progress{
 			ID:      fmt.Sprintf("%s:%s:%d", stage, pkg, in.barSeq.Add(1)),
 			Stage:   stage,
@@ -43,7 +44,7 @@ func (in *Installer) newBar(pkg string, stage report.Stage, unit report.Unit, me
 	return b
 }
 
-func (b *progressBar) send() { report.Report(b.rep, b.p) }
+func (b *progressBar) send() { b.rep.Progress(b.p) }
 
 // update reports cur (and item, when not empty) as the amount done.
 func (b *progressBar) update(cur int64, item string) {
@@ -171,4 +172,12 @@ func (w *lineWriter) line(b []byte) {
 		return
 	}
 	w.emit(s)
+}
+
+// orNop is r, or report.Nop when r is nil.
+func orNop(r host.Reporter) host.Reporter {
+	if r == nil {
+		return report.Nop{}
+	}
+	return r
 }

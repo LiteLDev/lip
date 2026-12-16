@@ -621,7 +621,7 @@ func TestResolveGameDependencyOfAnotherGameNoCandidate(t *testing.T) {
 	env := clientEnv
 	env.GameVersion = "1.21.120.4"
 	res := resolveAll(t, f.resolver(env), rURL, nil)
-	want := "it needs Minecraft 1.21.130, and the instance has Minecraft 1.21.120"
+	want := "it needs Minecraft 1.21.130, and the workspace has Minecraft 1.21.120"
 	if len(res.candidates) != 0 || len(res.diagnostics) != 1 || res.diagnostics[0] != rURL+": "+want {
 		t.Fatalf("%+v", res)
 	}

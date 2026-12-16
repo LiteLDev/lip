@@ -133,6 +133,7 @@ func Adopt(root string, layout *install.BedrockLayout, platform string, logf fun
 		logf(fmt.Sprintf("Adopted %s as %s %s.", c.label, pkgmodel.DisplayID(p.ID), p.Version))
 	}
 	if len(adopted) == 0 {
+		pruneLocal(root, lf, logf)
 		return nil, nil
 	}
 	if err := pkgfile.ValidateWorkspace(lf); err != nil {
@@ -141,7 +142,17 @@ func Adopt(root string, layout *install.BedrockLayout, platform string, logf fun
 	if err := pkgfile.SaveWorkspace(root, lf); err != nil {
 		return nil, err
 	}
+	pruneLocal(root, lf, logf)
 	return adopted, nil
+}
+
+// pruneLocal deletes, as an operation that completes does, the archives of
+// .lip/local that lf does not record (pkgfile.PruneLocal), telling logf what
+// could not be deleted.
+func pruneLocal(root string, lf *pkgmodel.LockFile, logf func(string)) {
+	for _, err := range pkgfile.PruneLocal(root, lf) {
+		logf(err.Error())
+	}
 }
 
 // candidate is content found to adopt, with the files and worlds its

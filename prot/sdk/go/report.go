@@ -8,28 +8,9 @@
 // { panic("stub") }, struct types list only their exported fields, and this
 // file is not part of any Go build (prot/ has no go.mod).
 
-// Package report defines how the SDK reports log messages and progress,
-// with one callback per kind (info, success, warning, error, progress).
+// Package report defines the progress the SDK reports to host.Reporter: the
+// stages, the units and the measured updates of its progress bars.
 package report // import "github.com/LiteLDev/lip/sdk/go/report"
-
-// Reporter receives user-facing messages and progress from the SDK.
-// Implementations must be safe for concurrent use.
-type Reporter interface {
-	Info(message string)
-	Success(message string)
-	Warning(message string)
-	Error(message string)
-	// Progress reports progress of one operation. id identifies the operation
-	// (e.g. a GUID per download), message describes it (e.g.
-	// "Downloading <url>") and percentage is in [0, 100].
-	Progress(id string, message string, percentage float64)
-}
-
-// ProgressReporter is implemented by reporters that accept structured
-// progress. Report falls back to Reporter.Progress for those that don't.
-type ProgressReporter interface {
-	ReportProgress(p Progress)
-}
 
 // Stage names the phase of an operation a progress bar measures.
 type Stage string

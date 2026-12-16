@@ -199,7 +199,7 @@ func ParseWorkspace(data []byte, path string) (*pkgmodel.LockFile, error) {
 		if err := validateRead(raw); err != nil {
 			return nil, err
 		}
-		return raw.toModel(), nil
+		return ReadLegacyServer(raw.toModel())
 	}()
 	if err == nil {
 		return lf, nil
@@ -238,7 +238,7 @@ func valueKind(v any) string {
 }
 
 func (lf *lockFile) toModel() *pkgmodel.LockFile {
-	out := &pkgmodel.LockFile{Format: pkgmodel.Format, Side: lf.side, Platform: lf.platform,
+	out := &pkgmodel.LockFile{Format: pkgmodel.Format, Side: lf.side, Platform: lf.platform, Game: lf.game,
 		Packages: make([]pkgmodel.LockedPackage, len(lf.packages))}
 	for i, p := range lf.packages {
 		files := make([]string, len(p.files))
@@ -263,6 +263,9 @@ func (lf *lockFile) toModel() *pkgmodel.LockFile {
 // may hold null packages and null files.
 func validateRead(lf *lockFile) error {
 	if err := validateEnvironment(lf.side, lf.platform); err != nil {
+		return err
+	}
+	if err := validateGame(lf.side, lf.game); err != nil {
 		return err
 	}
 	for i, p := range lf.packages {
@@ -317,6 +320,147 @@ func validateEnvironment(side, platform string) error {
 	return nil
 }
 
+// gameBuildRegex is the pattern of game.build in state.schema.json.
+var gameBuildRegex = regexp.MustCompile(`^[vV]?[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?$`)
+
+// validateGame checks the "game" of a state file (prot/state.json.5.scd,
+// game); nil is none.
+func validateGame(side string, g *pkgmodel.LockedGame) error {
+	if g == nil {
+		return nil
+	}
+	if !gameBuildRegex.MatchString(g.Build) {
+		return lockErr(fmt.Sprintf("game.build is \"%s\", but it must be a build of the game such as"+
+			" \"1.21.130.3\".", g.Build), nil)
+	}
+	switch g.BuildHint {
+	case "":
+	case "windows", "linux":
+		if side == pkgmodel.SideClient {
+			return lockErr(fmt.Sprintf("game.build_hint is \"%s\", but the game of an instance has the build"+
+				" hint \"\".", g.BuildHint), nil)
+		}
+	default:
+		return lockErr(fmt.Sprintf("game.build_hint is \"%s\", but it must be \"\", \"windows\" or"+
+			" \"linux\".", g.BuildHint), nil)
+	}
+	return nil
+}
+
+// ReadLegacyServer reads the packages of github.com/LiteLDev/bds that
+// earlier versions of lip recorded (prot/lip-compatibility.7.scd, "Packages
+// of the server"): lf without them, with the game that such a package stands
+// for unless lf records one. Their files are those of the server, which no
+// package owns. Two such packages are a *LockFormatError. LoadWorkspace and
+// ParseWorkspace read every state file so; a state file derived from a
+// tooth_lock.json is read so by its reader.
+func ReadLegacyServer(lf *pkgmodel.LockFile) (*pkgmodel.LockFile, error) {
+	linux, err := readLinuxX64(lf)
+	if err != nil {
+		return nil, err
+	}
+	var server *pkgmodel.LockedPackage
+	kept := lf.Packages[:0:0]
+	for i := range lf.Packages {
+		p := &lf.Packages[i]
+		if !isServerRecord(p) {
+			kept = append(kept, *p)
+			continue
+		}
+		if server != nil {
+			return nil, lockErr(fmt.Sprintf("packages[%d] is a second package of %s, the server that earlier"+
+				" versions of the package manager installed as a package; a state file records at most one.",
+				i, pkgmodel.BDSID), nil)
+		}
+		server = p
+	}
+	if server == nil {
+		return lf, nil
+	}
+	lf.Packages = kept
+	if lf.Game == nil {
+		// A game the state file cannot record (a version that is no build)
+		// is left unrecorded.
+		entryVariant, entryPlatform := server.Variant, lf.Platform
+		if linux {
+			entryVariant, entryPlatform = "", linuxX64
+		}
+		if g := legacyServerGame(lf, server, entryVariant, entryPlatform); validateGame(lf.Side, g) == nil {
+			lf.Game = g
+		}
+	}
+	return lf, nil
+}
+
+// linuxX64 is the platform of the workspaces of the server that earlier
+// versions of lip installed for Linux.
+const linuxX64 = "linux-x64"
+
+// isServerRecord reports whether a recorded package is one of
+// github.com/LiteLDev/bds, a remote repository source compared ASCII
+// case-insensitively.
+func isServerRecord(p *pkgmodel.LockedPackage) bool {
+	source, _, ok := ref.TryParse(p.Ref, false)
+	return ok && source.Kind == ref.KindSpec && strings.EqualFold(source.Target, pkgmodel.BDSID)
+}
+
+// readLinuxX64 reads a state file of the server whose platform is
+// "linux-x64" (prot/lip-compatibility.7.scd, "Workspaces of linux-x64") as
+// the one with the platform "win-x64" in which the package of
+// github.com/LiteLDev/bds without a variant has the variant "linux"; true
+// when it did. Any other package, or such a package whose variants[""] has
+// no entry of the server for "linux-x64", fails: lip installs packages for
+// "win-x64" only.
+func readLinuxX64(lf *pkgmodel.LockFile) (bool, error) {
+	if lf.Platform != linuxX64 || lf.Side != pkgmodel.SideServer {
+		return false, nil
+	}
+	for i := range lf.Packages {
+		p := &lf.Packages[i]
+		ok := isServerRecord(p) && p.Variant == ""
+		if ok {
+			d, err := Parse(p.Manifest)
+			ok = err == nil && d.SelectEntry("", pkgmodel.SideServer, linuxX64) != nil
+		}
+		if !ok {
+			return false, lockErr(fmt.Sprintf("packages[%d], %s, was installed for the platform \"%s\", but"+
+				" the package manager installs packages for \"win-x64\" only. Uninstall it with the version of"+
+				" the package manager that installed it, or set up the workspace again.", i,
+				describePackage(p.Manifest, p.Variant), linuxX64), nil)
+		}
+		p.Variant = "linux"
+	}
+	lf.Platform = "win-x64"
+	return true, nil
+}
+
+// legacyServerGame is the game that a package of github.com/LiteLDev/bds
+// stands for: the build B of the first URL of the first asset of its entry
+// of entryVariant for entryPlatform when that URL ends with
+// "/bedrock-server-B.zip", else its version; the build hint "linux" for its
+// variant "linux", else "windows".
+func legacyServerGame(lf *pkgmodel.LockFile, p *pkgmodel.LockedPackage, entryVariant, entryPlatform string) *pkgmodel.LockedGame {
+	g := &pkgmodel.LockedGame{Build: stringMember(p.Manifest, "version"), BuildHint: "windows"}
+	switch {
+	case lf.Side == pkgmodel.SideClient:
+		g.BuildHint = ""
+	case p.Variant == "linux":
+		g.BuildHint = "linux"
+	}
+	if d, err := Parse(p.Manifest); err == nil {
+		if e := d.SelectEntry(entryVariant, lf.Side, entryPlatform); e != nil && len(e.Assets) > 0 &&
+			len(e.Assets[0].URLs) > 0 {
+			u := e.Assets[0].URLs[0]
+			if i := strings.LastIndex(u, "/bedrock-server-"); i >= 0 && strings.HasSuffix(u, ".zip") {
+				if b := strings.TrimSuffix(u[i+len("/bedrock-server-"):], ".zip"); gameBuildRegex.MatchString(b) {
+					g.Build = b
+				}
+			}
+		}
+	}
+	return g
+}
+
 func validatePackage(at string, manifest any, variant string, commit *string) error {
 	if variant != "" && !ref.IsValidVariant(variant) {
 		return lockErr(fmt.Sprintf("%s.variant is \"%s\", which is not a valid variant name.", at, variant), nil)
@@ -346,6 +490,9 @@ func ValidateWorkspace(lf *pkgmodel.LockFile) error {
 			pkgmodel.Format), nil)
 	}
 	if err := validateEnvironment(lf.Side, lf.Platform); err != nil {
+		return err
+	}
+	if err := validateGame(lf.Side, lf.Game); err != nil {
 		return err
 	}
 	for i := range lf.Packages {
@@ -390,7 +537,8 @@ func describePackage(manifest any, variant string) string {
 }
 
 // MarshalWorkspace is the bytes LockStore.Stage writes for a state file:
-// format, side, platform and packages; for each package its manifest (as
+// format, side, platform, game (left out when nil; its build_hint left out
+// when "") and packages; for each package its manifest (as
 // it is), variant, explicit, ref, commit (left out when ""), files and
 // overrides (left out when empty; an override's executable left out when
 // false), worlds (left out when empty) and hooks_confirmed (left out when
@@ -400,6 +548,14 @@ func MarshalWorkspace(lf *pkgmodel.LockFile) []byte {
 	root.Set(pkgmodel.FormatKey, json.Number(fmt.Sprint(lf.Format)))
 	root.Set("side", lf.Side)
 	root.Set("platform", lf.Platform)
+	if lf.Game != nil {
+		game := doc.NewObject()
+		game.Set("build", lf.Game.Build)
+		if lf.Game.BuildHint != "" {
+			game.Set("build_hint", lf.Game.BuildHint)
+		}
+		root.Set("game", game)
+	}
 	packages := make([]any, len(lf.Packages))
 	for i, p := range lf.Packages {
 		o := doc.NewObject()

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -55,9 +56,10 @@ import (
 type Installer struct {
 	// Reporter receives the dry-run plan (Info), the output of hook commands
 	// (Info, line by line) and measured progress. nil discards them.
-	Reporter report.Reporter
-	// RunCommand runs hook commands; nil is DefaultCommandRunner.
-	RunCommand CommandRunner
+	Reporter host.Reporter
+	// Runner runs hook commands (the host's shell); with none, a hook command
+	// fails without running.
+	Runner host.CommandRunner
 	// Layout is where Bedrock content goes; nil is ServerLayout.
 	Layout *BedrockLayout
 	// WindowsNames: the platform of the environment is a Windows platform,
@@ -245,7 +247,7 @@ func matchesAny(globs []*pathglob.Glob, path string) bool {
 	return false
 }
 
-func (in *Installer) info(msg string) { report.OrNop(in.Reporter).Info(msg) }
+func (in *Installer) info(msg string) { orNop(in.Reporter).Info(msg) }
 
 // PlanInstall is McmodInstaller.PlanInstall: plans installing the package
 // into the workspace as the view shows it, and adds the planned writes to
@@ -1341,11 +1343,7 @@ func (in *Installer) openRemoveBar(pkg string, plan *Plan) *progressBar {
 // turn in the workspace root, reporting a StageScripts bar over the commands
 // finished and their output as Info lines.
 func (in *Installer) runScripts(ctx context.Context, pkg, name, stage string, commands []string, root string) error {
-	run := in.RunCommand
-	if run == nil {
-		run = DefaultCommandRunner
-	}
-	rep := report.OrNop(in.Reporter)
+	rep := orNop(in.Reporter)
 	bar := in.newBar(pkg, report.StageScripts, report.UnitCommands,
 		fmt.Sprintf("Running %s scripts", stage), int64(len(commands)))
 	finished := 0
@@ -1353,7 +1351,7 @@ func (in *Installer) runScripts(ctx context.Context, pkg, name, stage string, co
 	for i, command := range commands {
 		bar.update(int64(i), command)
 		output := &lineWriter{emit: rep.Info}
-		err := run(ctx, root, command, output)
+		err := in.runCommand(ctx, root, command, output)
 		output.Flush()
 		if err != nil {
 			if ctxErr := ctx.Err(); ctxErr != nil && isCancel(err) {
@@ -1364,6 +1362,31 @@ func (in *Installer) runScripts(ctx context.Context, pkg, name, stage string, co
 				stage, name, command), Err: err}
 		}
 		finished = i + 1
+	}
+	return nil
+}
+
+// runCommand runs one hook command through the host's CommandRunner: a
+// command that cannot be run or exits with a non-zero code is a
+// *CommandFailedError; a cancelled one is the context's error.
+func (in *Installer) runCommand(ctx context.Context, dir, command string, output io.Writer) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if in.Runner == nil {
+		return &CommandFailedError{Msg: fmt.Sprintf("%s gave the package manager no way to run hook commands.",
+			host.AppName()), Command: command, Dir: dir}
+	}
+	code, err := in.Runner.Run(ctx, dir, command, nil, output)
+	if ctxErr := ctx.Err(); ctxErr != nil && (err != nil || code != 0) {
+		return ctxErr
+	}
+	if err != nil {
+		return &CommandFailedError{Msg: "Could not run the command.", Command: command, Dir: dir, Err: err}
+	}
+	if code != 0 {
+		return &CommandFailedError{Msg: fmt.Sprintf("The command exited with code %d. Its output is shown above"+
+			" and in the trace of the full report.", code), Command: command, Dir: dir, ExitCode: &code}
 	}
 	return nil
 }

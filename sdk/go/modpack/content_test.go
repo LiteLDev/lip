@@ -14,10 +14,12 @@ import (
 
 	"github.com/LiteLDev/lip/sdk/go/archive"
 	"github.com/LiteLDev/lip/sdk/go/engine"
+	"github.com/LiteLDev/lip/sdk/go/host"
 	"github.com/LiteLDev/lip/sdk/go/install"
 	"github.com/LiteLDev/lip/sdk/go/localcontent"
 	"github.com/LiteLDev/lip/sdk/go/pkgfile"
 	"github.com/LiteLDev/lip/sdk/go/pkgmodel"
+	"github.com/LiteLDev/lip/sdk/go/report"
 )
 
 type noNetwork struct{ t *testing.T }
@@ -51,7 +53,7 @@ func TestExportContentPackagesAndModsInstallsBack(t *testing.T) {
 	ctx := context.Background()
 	root := t.TempDir()
 	newEngine := func(dir string) *engine.Engine {
-		return engine.New(dir, engine.Options{Platform: "win-x64", GameVersion: "1.21.130.3",
+		return engine.New(dir, engine.Options{Platform: "win-x64", Game: fixedGame("1.21.130.3"),
 			HTTPClient: &http.Client{Transport: noNetwork{t}}}, nil)
 	}
 	// Imported: a mod, a pack, an add-on and a world.
@@ -76,7 +78,7 @@ func TestExportContentPackagesAndModsInstallsBack(t *testing.T) {
 		}
 		imported = append(imported, path)
 	}
-	if err := newEngine(root).Install(ctx, imported, false, false, false); err != nil {
+	if err := newEngine(root).Install(ctx, imported, engine.OperationOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	// Played since: the world changed.
@@ -141,7 +143,7 @@ func TestExportContentPackagesAndModsInstallsBack(t *testing.T) {
 
 	// It installs back.
 	target := t.TempDir()
-	if err := newEngine(target).Install(ctx, []string{out}, false, false, false); err != nil {
+	if err := newEngine(target).Install(ctx, []string{out}, engine.OperationOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	for _, p := range []string{"mods/Chat/chat.dll", "mods/Raw/raw.dll", "mods/Other/o.dll",
@@ -182,4 +184,16 @@ func TestDisplayIdentityHidesLevimcInternal(t *testing.T) {
 			t.Errorf("displayIdentity(%q) = %q, want %q", in, got, want)
 		}
 	}
+}
+
+// fixedGame is a host.GameProvider whose workspace has a fixed build of the
+// game, which it never changes.
+type fixedGame string
+
+func (g fixedGame) Installed(context.Context, string) (*host.GameVersion, error) {
+	return &host.GameVersion{Build: string(g)}, nil
+}
+
+func (fixedGame) Install(context.Context, string, string, string, func(report.Progress)) error {
+	return errors.New("no game is installed in tests")
 }

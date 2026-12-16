@@ -411,9 +411,9 @@ func TestInstallationOrderFollowsR1(t *testing.T) {
 	h.addPackageLL("2.0.0")
 	h.addToothMod("github.com/compat/aaa", "1.0.0", dep(llID+"#client", "2.*"))
 	ctx := context.Background()
-	h.must(h.e.Install(ctx, []string{"github.com/compat/aaa"}, false, false, true))
+	h.must(h.e.Install(ctx, []string{"github.com/compat/aaa"}, OperationOptions{NoDependencies: true}))
 	h.setCompat(true)
-	h.must(h.e.Install(ctx, []string{llID}, false, false, true))
+	h.must(h.e.Install(ctx, []string{llID}, OperationOptions{NoDependencies: true}))
 	var order []string
 	for _, p := range h.lock().Packages {
 		order = append(order, stringMember(p.Manifest, "id"))
@@ -610,7 +610,7 @@ func TestNoDependenciesReplacesInPlace(t *testing.T) {
 	h.must(h.install(modID))
 	h.addPackageLLSame("2.0.0")
 	h.setCompat(true)
-	h.must(h.e.Install(context.Background(), []string{llID + "@2.0.0"}, false, false, true))
+	h.must(h.e.Install(context.Background(), []string{llID + "@2.0.0"}, OperationOptions{NoDependencies: true}))
 	equal(t, h.summary(), []string{llID + "@2.0.0 explicit", modID + "@1.0.0 explicit"})
 	if h.read("ll/LeviLamina.dll") != "client 2.0.0" {
 		t.Fatal(h.snapshot())
@@ -927,15 +927,16 @@ func launcherPinnedInstall(t *testing.T, h *harness, target, pinIdentity, pinVer
 		return err
 	}
 	h.setCompat(true)
-	planned, perr := h.e.Plan(context.Background(), false, []string{target})
+	planned, perr := h.e.Plan(context.Background(), []string{target}, false)
 	if perr != nil {
 		return err
 	}
 	for _, p := range planned {
-		if !strings.EqualFold(p.ID, llID) {
+		id, variant, _ := strings.Cut(p.Identity, "#")
+		if !strings.EqualFold(id, llID) || p.Action == ActionUninstall {
 			continue
 		}
-		if (strings.EqualFold(p.Identity, pinIdentity) && p.Version == pinVersion) || (p.Variant == "" && !p.FromToothJSON) {
+		if (strings.EqualFold(p.Identity, pinIdentity) && p.Version == pinVersion) || (variant == "" && !p.FromToothJSON) {
 			h.setCompat(true)
 			return h.install(target, p.Identity+"@"+p.Version)
 		}
@@ -1012,14 +1013,14 @@ func TestPlanIsDryRun(t *testing.T) {
 	h.addPackageLL("2.0.0")
 	h.addToothMod(modID, "1.0.0", dep(llID+"#client", "2.*"))
 	before := h.snapshot()
-	planned, err := h.e.Plan(context.Background(), false, []string{modID})
+	planned, err := h.e.Plan(context.Background(), []string{modID}, false)
 	h.must(err)
 	equalMaps(t, h.snapshot(), before)
 	var got []string
 	for _, p := range planned {
-		got = append(got, fmt.Sprint(p.Identity, "@", p.Version, " ", p.FromToothJSON))
+		got = append(got, fmt.Sprint(p.Identity, "@", p.Version, " ", p.Action, " ", p.FromToothJSON))
 	}
-	equal(t, got, []string{llID + "@2.0.0 false", modID + "@1.0.0 true"})
+	equal(t, got, []string{llID + "@2.0.0 install false", modID + "@1.0.0 install true"})
 }
 
 // A tooth.json "X#client" record whose archive cannot be read is not known
@@ -1055,11 +1056,11 @@ func TestPinRetryRequestsPlannedLeviLamina(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 	h.setCompat(true)
-	planned, err := h.e.Plan(context.Background(), false, []string{newID + "@1.0.0"})
+	planned, err := h.e.Plan(context.Background(), []string{newID + "@1.0.0"}, false)
 	h.must(err)
 	var ll string
 	for _, p := range planned {
-		if strings.EqualFold(p.ID, llID) {
+		if id, _, _ := strings.Cut(p.Identity, "#"); strings.EqualFold(id, llID) && p.Action != ActionUninstall {
 			ll = p.Identity + "@" + p.Version
 		}
 	}

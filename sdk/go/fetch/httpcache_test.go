@@ -25,7 +25,7 @@ import (
 	"github.com/LiteLDev/lip/sdk/go/report"
 )
 
-// recorder is a report.Reporter keeping Info messages and progress.
+// recorder is a host.Reporter keeping Info messages and progress.
 type recorder struct {
 	report.Nop
 	mu       sync.Mutex
@@ -39,7 +39,7 @@ func (r *recorder) Info(m string) {
 	r.mu.Unlock()
 }
 
-func (r *recorder) ReportProgress(p report.Progress) {
+func (r *recorder) Progress(p report.Progress) {
 	r.mu.Lock()
 	r.progress = append(r.progress, p)
 	r.mu.Unlock()

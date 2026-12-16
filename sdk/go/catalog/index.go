@@ -32,8 +32,8 @@ const DefaultSide = SideClient
 const TargetSide = DefaultSide
 
 // DefaultPlatform is the platform a Client installs for when its Platform is
-// "", and the one ParsePackage and Build use: the .NET RID of this process
-// (engine.CurrentPlatform: "win-x64" on Windows x64), worked out at each
+// "", and the one ParsePackage and Build use: the platform of the host
+// (engine.CurrentPlatform, host.Platform()), worked out at each
 // call. Nothing in this package keeps a mutable platform of its own.
 func DefaultPlatform() string { return engine.CurrentPlatform() }
 

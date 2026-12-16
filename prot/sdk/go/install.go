@@ -10,7 +10,7 @@
 
 // Package install is the package installer: planning and applying the files
 // of packages, file ownership, the view of the workspace, the workspace layout
-// and the hook command runner (prot/lip-workspace.7.scd, "Environment and
+// and running hook commands (prot/lip-workspace.7.scd, "Environment and
 // layout", "Installing and uninstalling", "Atomicity" and "The .lip
 // directory").
 //
@@ -57,15 +57,11 @@
 // nothing: Windows cannot hold such a name, and Path.GetFullPath would turn
 // it into another path (e.g. "mods./" into mods).
 //
-// The process handling of DefaultCommandRunner (process tree, job object,
-// output pipes, CliWrap's argument escaping) is carried over from the 0.37
-// engine/workspace, which this package replaces.
+// Hook commands run through the host's host.CommandRunner: the SDK starts
+// no process itself.
 package install // import "github.com/LiteLDev/lip/sdk/go/install"
 
 import (
-	"context"
-	"io"
-
 	"github.com/LiteLDev/lip/sdk/go/archive"
 	"github.com/LiteLDev/lip/sdk/go/packagefile"
 )
@@ -110,10 +106,3 @@ type BedrockLayout struct {
 	// this reason (e.g. a workspace whose game keeps its data elsewhere).
 	Unavailable string
 }
-
-// CommandRunner runs a hook command (ICommandRunner.Run): command with the
-// shell of the OS in the working directory dir, its standard output and
-// standard error both written to output. A command that cannot be started
-// or exits with a non-zero code is a *CommandFailedError; when ctx is
-// cancelled the runner returns ctx.Err().
-type CommandRunner func(ctx context.Context, dir, command string, output io.Writer) error

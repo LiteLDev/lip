@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/LiteLDev/lip/sdk/go/doc"
+	"github.com/LiteLDev/lip/sdk/go/ids"
 	"github.com/LiteLDev/lip/sdk/go/pathglob"
 	"github.com/LiteLDev/lip/sdk/go/pkgmodel"
 	"github.com/LiteLDev/lip/sdk/go/ref"
@@ -151,14 +152,19 @@ func parseEntry(e *doc.Object) (*pkgmodel.Entry, error) {
 		deps := v.(*doc.Object)
 		gameSeen := false
 		for _, key := range deps.Keys() {
-			if pkgmodel.IsVirtualDependency(key) {
+			switch ids.ClassifyDependency(key).Kind {
+			case ids.KindFake:
+				// A marker (@modpack, @library), never resolved.
 				text, _ := stringMember(deps, key)
-				if problem := pkgmodel.VirtualDependencyProblem(key, text); problem != "" {
+				if problem := ids.FakeDependencyProblem(key, text); problem != "" {
 					return nil, fmt.Errorf("Invalid package file at $.deps[\"%s\"]: %s.", key, problem)
 				}
-				if key == pkgmodel.ModpackKey {
+				if key == ids.ModpackKey {
 					entry.Modpack = true
 				}
+				continue
+			case ids.KindIgnored:
+				// Any other "@" key: ignored, whatever its value.
 				continue
 			}
 			text, _ := stringMember(deps, key)

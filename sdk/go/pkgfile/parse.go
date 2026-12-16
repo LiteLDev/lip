@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/LiteLDev/lip/sdk/go/doc"
+	"github.com/LiteLDev/lip/sdk/go/ids"
 	"github.com/LiteLDev/lip/sdk/go/migrate"
 	"github.com/LiteLDev/lip/sdk/go/pathglob"
 	"github.com/LiteLDev/lip/sdk/go/pkgmodel"
@@ -346,17 +347,22 @@ func readDependencies(element any, path string) (dependencies, error) {
 	for _, name := range obj.Keys() {
 		value, _ := obj.Get(name)
 		memberPath := fmt.Sprintf("%s[\"%s\"]", path, name)
-		if pkgmodel.IsVirtualDependency(name) {
+		switch ids.ClassifyDependency(name).Kind {
+		case ids.KindFake:
+			// A marker (@modpack, @library), never resolved.
 			text, err := readString(value, memberPath)
 			if err != nil {
 				return dependencies{}, err
 			}
-			if problem := pkgmodel.VirtualDependencyProblem(name, text); problem != "" {
+			if problem := ids.FakeDependencyProblem(name, text); problem != "" {
 				return dependencies{}, invalid(memberPath, problem, nil)
 			}
-			if name == pkgmodel.ModpackKey {
+			if name == ids.ModpackKey {
 				deps.modpack = true
 			}
+			continue
+		case ids.KindIgnored:
+			// Any other "@" key: ignored, whatever its value.
 			continue
 		}
 		// A name without a path prefix is github.com/LiteLDev/<name>.

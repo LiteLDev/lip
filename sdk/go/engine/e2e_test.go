@@ -372,13 +372,17 @@ func TestE2EDifferentialAgainstReference(t *testing.T) {
 				ctx = context.Background()
 				switch step.op {
 				case "install":
-					ourErr = e.Install(ctx, args, dry, noScripts, noDeps)
+					ourErr = e.Install(ctx, args, OperationOptions{DryRun: dry, IgnoreScripts: noScripts, NoDependencies: noDeps})
 				case "update":
-					ourErr = e.Update(ctx, args, dry, noScripts)
+					ourErr = e.Update(ctx, args, OperationOptions{DryRun: dry, IgnoreScripts: noScripts})
 				case "uninstall":
-					ourErr = e.Uninstall(ctx, args, dry, noScripts, noDeps)
+					ourErr = e.Uninstall(ctx, args, OperationOptions{DryRun: dry, IgnoreScripts: noScripts, NoDependencies: noDeps})
 				case "list":
-					explicit, implicit, err := e.List(ctx)
+					list, err := e.List(ctx)
+					var explicit, implicit []string
+					if list != nil {
+						explicit, implicit = list.Explicit, list.Implicit
+					}
 					ourErr = err
 					b, _ := json.Marshal(map[string][]string{"ExplicitInstalled": explicit, "ImplicitInstalled": implicit})
 					ourList = string(b)

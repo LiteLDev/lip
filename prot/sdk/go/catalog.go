@@ -143,8 +143,8 @@ func FeaturedTagsOf(tags []string) []FeaturedTagOf { panic("stub") }
 func PlainTagsOf(tags []string) []string { panic("stub") }
 
 // DefaultPlatform is the platform a Client installs for when its Platform is
-// "", and the one ParsePackage and Build use: the .NET RID of this process
-// (engine.CurrentPlatform: "win-x64" on Windows x64), worked out at each
+// "", and the one ParsePackage and Build use: the platform of the host
+// (engine.CurrentPlatform, host.Platform()), worked out at each
 // call. Nothing in this package keeps a mutable platform of its own.
 func DefaultPlatform() string { panic("stub") }
 
@@ -401,7 +401,7 @@ type Client struct {
 	// entry for it are fetched and offered.
 	Side string
 	// Platform is the platform it installs for, a .NET RID such as "win-x64";
-	// "" means DefaultPlatform, that of this process. Only packages
+	// "" means DefaultPlatform, that of the host. Only packages
 	// with an entry for it are fetched and offered.
 	Platform string
 	// MCBaseURL is where the lists of versions of Minecraft are

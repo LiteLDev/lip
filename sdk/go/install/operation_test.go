@@ -321,10 +321,10 @@ func TestOperationCancelledWhileApplyingUndoesChanges(t *testing.T) {
 func TestApplyCancelledHookCommandReturnsContextError(t *testing.T) {
 	h := newHarness(t)
 	ctx, cancel := context.WithCancel(context.Background())
-	h.inst.RunCommand = func(ctx context.Context, dir, command string, _ io.Writer) error {
+	h.inst.Runner = runFunc(func(ctx context.Context, dir, command string, _ io.Writer) error {
 		cancel()
 		return ctx.Err()
-	}
+	})
 	a := h.pkg(pkgmodel.Entry{Hooks: pkgmodel.Hooks{PreInstall: []string{"x"}}}, nil)
 	plan, err := h.inst.PlanInstall(ctx, NewView(nil), h.opts(), a)
 	if err != nil {
@@ -439,11 +439,10 @@ func TestApplyProgressCountsFilesWhenASizeIsUnknown(t *testing.T) {
 	}
 }
 
-// The real file system and the real command runner
-// .
+// The real file system and a shell runner, as a host gives one.
 func TestInstallAndUninstallRealCommandRunnerRunsHooksInWorkspaceRoot(t *testing.T) {
 	h := newHarness(t)
-	h.inst.RunCommand = nil
+	h.inst.Runner = shellRunner{}
 	z, err := archive.NewZipBytesSource(zipBytes(t, "manifest.json", `{"name":"LegacyMoney"}`,
 		"LegacyMoney.dll", "dll", "lang/en_US.json", "{}"), "LegacyMoney.mcmod")
 	if err != nil {
@@ -484,63 +483,4 @@ func TestInstallAndUninstallRealCommandRunnerRunsHooksInWorkspaceRoot(t *testing
 	eq(t, "mods/LegacyMoney", h.dirExists("mods/LegacyMoney"), false)
 	eq(t, "mods", h.dirExists("mods"), true)
 	eq(t, "done", h.fileExists("post_uninstall.txt"), true)
-}
-
-func TestCommandRunnerRunsInWorkingDirectory(t *testing.T) {
-	dir := t.TempDir()
-	command := "echo x > marker"
-	if runtime.GOOS == "windows" {
-		command = "echo x> marker"
-	}
-	var out strings.Builder
-	if err := DefaultCommandRunner(context.Background(), dir, "echo hello", &out); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(out.String(), "hello") {
-		t.Errorf("output %q", out.String())
-	}
-	if err := DefaultCommandRunner(context.Background(), dir, command, nil); err != nil {
-		t.Fatal(err)
-	}
-	eq(t, "marker", exists(filepath.Join(dir, "marker")), true)
-}
-
-func TestCommandRunnerMergesStderrAndReportsExitCode(t *testing.T) {
-	dir := t.TempDir()
-	var out strings.Builder
-	err := DefaultCommandRunner(context.Background(), dir, "echo out&& echo err 1>&2&& exit 3", &out)
-	if runtime.GOOS != "windows" {
-		err = DefaultCommandRunner(context.Background(), dir, "echo out; echo err 1>&2; exit 3", &out)
-	}
-
-	var cf *CommandFailedError
-	if !errors.As(err, &cf) {
-		t.Fatalf("err = %v", err)
-	}
-	eq(t, "message", cf.Msg, "The command exited with code 3. Its output is shown above and in the trace of"+
-		" the full report.")
-	if cf.ExitCode == nil || *cf.ExitCode != 3 || cf.Dir != dir {
-		t.Errorf("error %+v", cf)
-	}
-	if !strings.Contains(out.String(), "out") || !strings.Contains(out.String(), "err") {
-		t.Errorf("output %q", out.String())
-	}
-}
-
-func TestCommandRunnerCannotStart(t *testing.T) {
-	missing := filepath.Join(t.TempDir(), "missing")
-	err := DefaultCommandRunner(context.Background(), missing, "echo x", nil)
-
-	var cf *CommandFailedError
-	if !errors.As(err, &cf) {
-		t.Fatalf("err = %v", err)
-	}
-	shell := "sh"
-	if runtime.GOOS == "windows" {
-		shell = "cmd.exe"
-	}
-	eq(t, "message", cf.Msg, "Could not start "+shell+" in '"+missing+"' to run the command.")
-	if cf.ExitCode != nil {
-		t.Errorf("exit code %v", *cf.ExitCode)
-	}
 }

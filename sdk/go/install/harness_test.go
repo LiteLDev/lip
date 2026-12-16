@@ -135,7 +135,7 @@ func newHarness(t *testing.T) *harness {
 	}
 	h := &harness{t: t, root: root, assets: map[string]archive.Source{}, fail: map[string]bool{},
 		rep: &recReporter{}}
-	h.inst = &Installer{Reporter: h.rep, RunCommand: h.run}
+	h.inst = &Installer{Reporter: h.rep, Runner: runFunc(h.run)}
 	return h
 }
 
@@ -457,12 +457,11 @@ func (r *recReporter) add(s string) {
 	r.lines = append(r.lines, s)
 }
 
-func (r *recReporter) Info(m string)                    { r.add("info: " + m) }
-func (r *recReporter) Success(m string)                 { r.add("success: " + m) }
-func (r *recReporter) Warning(m string)                 { r.add("warning: " + m) }
-func (r *recReporter) Error(m string)                   { r.add("error: " + m) }
-func (r *recReporter) Progress(string, string, float64) {}
-func (r *recReporter) ReportProgress(p report.Progress) {
+func (r *recReporter) Info(m string)    { r.add("info: " + m) }
+func (r *recReporter) Success(m string) { r.add("success: " + m) }
+func (r *recReporter) Warning(m string) { r.add("warning: " + m) }
+func (r *recReporter) Error(m string)   { r.add("error: " + m) }
+func (r *recReporter) Progress(p report.Progress) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.progress = append(r.progress, p)
@@ -514,4 +513,35 @@ func (f *faultyFS) Rename(oldname, newname string) error {
 		return err
 	}
 	return f.FS.Rename(oldname, newname)
+}
+
+// runFunc is a host.CommandRunner of a function that returns a
+// *CommandFailedError with the exit code for a failed command.
+type runFunc func(ctx context.Context, dir, command string, output io.Writer) error
+
+func (f runFunc) Run(ctx context.Context, dir, command string, _ []string, output io.Writer) (int, error) {
+	err := f(ctx, dir, command, output)
+	var cf *CommandFailedError
+	if errors.As(err, &cf) && cf.ExitCode != nil {
+		return *cf.ExitCode, nil
+	}
+	return 0, err
+}
+
+// shellRunner runs commands with the shell of the OS, as a host does.
+type shellRunner struct{}
+
+func (shellRunner) Run(ctx context.Context, dir, command string, env []string, output io.Writer) (int, error) {
+	cmd := exec.CommandContext(ctx, "sh", "-c", command)
+	if runtime.GOOS == "windows" {
+		cmd = exec.CommandContext(ctx, "cmd.exe", "/c", command)
+	}
+	cmd.Dir, cmd.Stdout, cmd.Stderr = dir, output, output
+	cmd.Env = append(os.Environ(), env...)
+	err := cmd.Run()
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		return exit.ExitCode(), nil
+	}
+	return 0, err
 }

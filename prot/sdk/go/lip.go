@@ -20,7 +20,7 @@
 //
 //	engine        install, update, uninstall, list, plan and the cache of one
 //	              workspace (Engine); the hook policy; CurseForge files
-//	report        Reporter: how the SDK reports messages and progress
+//	report        Progress: the progress bars the SDK gives host.Reporter
 //	config        config.toml of both scopes (Store), the region rule
 //	              (IsMainlandChina), the GitHub proxy choice and the
 //	              reachability check of GitHub (ProbeGithub)
@@ -112,6 +112,9 @@
 //	ERR_PKG_LOCAL_NOT_A_PACKAGE       localcontent.ErrNotAPackage
 //	ERR_NOT_A_MODPACK                 localcontent.ErrNotAModpack
 //	ERR_PKG_INVALID_GITHUB_PROXY      config.ErrInvalidGithubProxy
+//	ERR_PKG_VERSION_NOT_FOUND,        also engine.CodeVersionNotFound and
+//	ERR_PKG_GAME_VERSION_UNSUPPORTED  engine.CodeGameVersionUnsupported, the
+//	                                  engine.CodeOf of an engine error
 //	ERR_MODCFG_PATH, ERR_MODCFG_READ, ERR_MODCFG_PARSE, ERR_MODCFG_VALUE,
 //	ERR_MODCFG_WRITE                  modconfig.Code*, the Code of a
 //	                                  *modconfig.Error

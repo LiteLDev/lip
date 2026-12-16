@@ -122,6 +122,20 @@ type Package struct {
 // entry for the client side and the platform.
 func Read(c Content, platform string) (*Package, error) { panic("stub") }
 
+// ReadFor is Read with an entry for side and platform
+// (prot/lip-package.7.scd, "Content packages").
+func ReadFor(c Content, side, platform string) (*Package, error) { panic("stub") }
+
+// ReadPath reads the content at the local path path, a file or a directory,
+// as prot/lip-package.7.scd, "Local paths" reads it, and makes its content
+// package with an entry for side and platform (ReadFor). The error is
+// ErrLocalNotFound when the path names nothing, and ErrNotAPackage when it
+// names a LeviMC package or no content. A .mcpack, .mcaddon or .mcworld file
+// is content by its name; of another file or directory, the content is a
+// mod, a world, a pack (a manifest.json at its root), an add-on (two or more
+// packs, or a .mcpack file) or a pack, in this order.
+func ReadPath(path, side, platform string) (*Package, error) { panic("stub") }
+
 // Src is the path, in the archive of the package, of its embedded asset.
 func (p *Package) Src() string { panic("stub") }
 
