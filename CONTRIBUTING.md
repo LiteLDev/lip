@@ -43,8 +43,9 @@ same in all three.
   closing, `ToString`, equality).
 - **The SDKs have no code that depends on the platform.** Installing the game, running programs, the system proxy, time
   zone and directories belong to the hosts (`lip` and the launchers), which give the SDK the host interfaces of
-  `lip-sdk(3)`: `GameProvider`, `CommandRunner`, `Reporter`, `Confirmer` and `Environment`. `lip` implements them in
-  `cli/`.
+  `lip-sdk(3)`: `GameProvider`, `CommandRunner`, `Reporter`, `Confirmer` and `Environment`, the same in the three
+  SDKs. `lip` implements them in `cli/`, and prepares the system itself before it calls the SDK; a host-only need
+  goes into the host, not into an extra interface of one SDK.
 
 To run the tests of all three SDKs, and of `lip`, from the root of the repository:
 
