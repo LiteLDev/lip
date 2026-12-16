@@ -456,10 +456,22 @@ The versions of a package are those of its source (*lip-package*(7), "Resolution
 :  *lip-package*(7), "Content packages", "Local paths"; the archive kept as "Local content" says.
 |  *async Engine.importLocalMod(path: path) → string*, *async Engine.releaseLocalMod(identity: string)*
 :  Installing the content package of a local mod and uninstalling it, by the package argument of its archive in *.lip/local* (*lip-workspace*(7), "Content packages").
+|  *async Engine.importModFolder(folder: string, directory: path, replace: (string) → bool) → bool*, *async Engine.releaseModFolder(folder: string) → bool*
+:  "Mod folders".
 |  *async Engine.cacheClean()*, *async Engine.cacheSize() → int*
 :  *lip-cache*(1); the bytes of the files of the cache.
 |  *HookConfirmation { identity, version, uninstall: bool, commands: [string] }*
 :  A package that needs a confirmation (*lip-workspace*(7), "Confirming hook commands"), as the *Confirmer* of the host is asked.
+
+*Mod folders*
+
+*importModFolder* and *releaseModFolder* let a host treat the folder *mods/<folder>/* of a workspace as a mod that the user put there. *folder* must be one name: not empty, not *.* or *..*, and without */*, *\\* or U+0000. The *owner* of the folder is the one installed package that owns files below *mods/<folder>/* (*state.json*(5), *files*), compared as paths of the workspace are. It may be dropped only when it is an explicitly installed content package of a local mod (*lip-workspace*(7), "Content packages"): from a local path, its entry with one asset of type *"mcmod"*, no dependency, no hook command, no *preserve* or *purge*, owning no file outside *mods/<folder>/*, and needed by no other installed package. Each operation holds the workspace lock and first recovers an interrupted operation (*journal*(5), "Recovery"). It returns *false* and changes nothing when *folder* is not one name, when the state file is that of another side or platform, or when the files below the folder belong to more than one package or to an owner that may not be dropped.
+
+*importModFolder* copies every file below *directory*, recursively, to *mods/<folder>/<relative path>*. A file that exists there is replaced only when *replace* answers *true* for its relative path, written with */*. When *mods/<folder>/manifest.json.close* exists, the mod is disabled and stays so: the file *manifest.json* of *directory* is written as *manifest.json.close*, which it always replaces, and a *mods/<folder>/manifest.json* that exists is deleted. In the same transaction (*lip-workspace*(7), "Atomicity") it writes the state file without the record of the owner, or, when the workspace has no state file, a new one of the side and platform of the engine. The files of the folder then belong to no package, and the next operation adopts them (*lip-workspace*(7), "Adoption"). It returns *true*.
+
+*releaseModFolder* is called before the user deletes the whole folder. It writes the state file without the record of the owner, so that the state file records no file that is gone, and changes no file below *mods/*. It returns *true*: also when no package owns the folder, or the workspace has no state file; then it writes nothing.
+
+In both, the archive of the dropped content package in *.lip/local* ("Local content") is no longer recorded, and may be deleted.
 
 *config*: the configuration (*config.toml*(5)).
 
@@ -563,6 +575,10 @@ A host implements these interfaces, and gives them to the SDK; an SDK has no imp
 When the host can ask nobody, its *Confirmer.confirmGame* answers *false*, unless the user accepted the license of the game beforehand, as *--accept-eula* does for *lip* (*lip-setup*(1), "The license"): the license is never accepted on nobody's behalf, and so such an operation fails with *ERR\_PKG\_GAME\_VERSION\_UNSUPPORTED* before anything changes, as that page requires of *lip*. Its *Confirmer.confirmHooks* answers as the host's setting to assume yes says: *lip* assumes yes when the command was given *-y* or standard input or standard error is not a terminal, and whether hook commands then run follows *run\_hooks* (*lip-workspace*(7), "Confirming hook commands"). An SDK that provides a ready-made confirmer for such a host names it *Unattended* in Go and C# and *UNATTENDED* in Java: its *confirmGame* answers *false*, and its *confirmHooks* answers *true*, as a host that assumes yes does; a host that does not assume yes answers *confirmHooks* with *false* itself.
 
 An SDK computes no directory of the system, reads no environment variable, setting, registry or file of the system, runs no program and starts no process: it asks its host. It sends every HTTP request through *Environment.transport*, through the proxy that the variables of *lip*(1), ENVIRONMENT, as *Environment.getEnv* gives them, name, and otherwise through the one that *Environment.proxyFor* gives.
+
+*Packages that an operation uninstalls*
+
+An SDK asks its host nothing about the packages that an operation uninstalls or replaces, such as those that the update of a modpack drops, other than whether their hook commands may run (*Confirmer.confirmHooks*). A host that wants the user to see them shows them first, from *Engine.plan*.
 
 *The game and the transaction*
 
