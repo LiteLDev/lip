@@ -136,6 +136,16 @@ type tomlParser struct {
 	root  *tomlTable
 	cur   *tomlTable
 	depth int
+	// syntax, when set, records where the headers and the key/value pairs
+	// of the document are (TOMLSyntax).
+	syntax *TOMLDocumentSyntax
+	// valueStart and valueEnd are where the value of the last key/value
+	// pair that keyValue read starts and ends.
+	valueStart, valueEnd int
+	// lastKey and lastArray are the key of the last header or key/value pair read,
+	// and whether that header is one of an array of tables.
+	lastKey   []string
+	lastArray bool
 }
 
 // tomlSyntaxError is a syntax or semantic error at a position of the text.
@@ -269,6 +279,8 @@ func (p *tomlParser) document() error {
 		} else if ok {
 			continue
 		}
+		start := p.i
+		header := false
 		switch p.peek() {
 		case '#':
 			if err := p.comment(); err != nil {
@@ -276,6 +288,7 @@ func (p *tomlParser) document() error {
 			}
 			continue
 		case '[':
+			header = true
 			if err := p.header(); err != nil {
 				return err
 			}
@@ -284,8 +297,12 @@ func (p *tomlParser) document() error {
 				return err
 			}
 		}
+		valueStart, valueEnd := p.valueStart, p.valueEnd
 		if err := p.endOfLine(); err != nil {
 			return err
+		}
+		if p.syntax != nil {
+			p.syntax.record(start, valueStart, valueEnd, p.i, header, p.lastKey, p.lastArray)
 		}
 	}
 }
@@ -376,6 +393,7 @@ func (p *tomlParser) header() error {
 		}
 		p.i++
 	}
+	p.lastKey, p.lastArray = parts, array
 	redefined := func() error {
 		return p.errAt(start, "The key `%s` is already defined and cannot be redefined", dotted(parts))
 	}
@@ -448,10 +466,13 @@ func (p *tomlParser) keyValue(t *tomlTable) error {
 	}
 	p.i++
 	p.skipWS()
+	valueStart := p.i
 	value, err := p.value()
 	if err != nil {
 		return err
 	}
+	p.valueStart, p.valueEnd = valueStart, p.i
+	p.lastKey, p.lastArray = parts, false
 	redefined := func() error {
 		return p.errAt(start, "The key `%s` is already defined and cannot be redefined", dotted(parts))
 	}

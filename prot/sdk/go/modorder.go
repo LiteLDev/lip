@@ -22,7 +22,7 @@
 package modorder // import "github.com/LiteLDev/lip/sdk/go/modorder"
 
 import (
-	"github.com/LiteLDev/lip/sdk/go/pkgmodel"
+	"github.com/LiteLDev/lip/sdk/go/packagefile"
 )
 
 // FileName is the order file, relative to the mods directory.
@@ -52,7 +52,7 @@ func Compute(instanceDir string, preferred []string) ([]string, error) { panic("
 // Order is the load order of the mod directories folders given the state
 // file lock of the instance (nil for none) and its preferred order preferred
 // (nil for none), as prot/lip-modorder.5.scd, "Writing", computes it.
-func Order(folders []string, lock *pkgmodel.LockFile, preferred []string) []string { panic("stub") }
+func Order(folders []string, lock *packagefile.LockFile, preferred []string) []string { panic("stub") }
 
 // Content is the content of a load order file that holds order:
 // format_version 1, indented by two spaces, with a final line break.

@@ -246,9 +246,9 @@ test resources or elsewhere. Each SDK reads every fixture of the behaviors it im
 | `catalog/installvariant.json` (the client) | yes | yes | yes |
 | `catalog/loaderlist.json` (the client) | yes | yes | yes |
 | `catalog/mods/**` (through the fixtures above that name them) | yes | yes | yes |
-| `catalog/compat.json` (the server: `lip` only) | yes | no | no |
+| `catalog/compat.json` (the server: `lip` and the Java SDK) | yes | no | yes |
 | `catalog/clientgame.json` (the client) | yes | yes | yes |
-| `server/bds-versions.json`, `server/packages.json` (the server: `lip` only) | yes | no | no |
+| `server/bds-versions.json`, `server/packages.json` (the server: `lip` and the Java SDK) | yes | no | yes |
 | `mc/gdk-versions.json`, `mc/android-versions.json`, `mc/clientversions.json` (the client) | yes | yes | yes |
 | `versions/game.json` (`parse`, and `files` of both sides) | yes | yes | yes |
 | `ids/depkinds.json`, `ids/library.json` | yes | yes | yes |
@@ -260,9 +260,8 @@ test resources or elsewhere. Each SDK reads every fixture of the behaviors it im
 | `migrate/derive.jsonl.gz` | yes | yes | yes |
 | `parse/templates.jsonl`, `parse/tomlparse.jsonl.gz` | yes | yes | yes |
 
-So C# reads every fixture except `modorder/cases.json`, and Go and
-Java read every fixture except those of the server (`catalog/compat.json`, `server/`). A new
-fixture is added to this table.
+So C# reads every fixture except `modorder/cases.json`, Go reads every fixture except those of the server
+(`catalog/compat.json`, `server/`), and Java reads every fixture. A new fixture is added to this table.
 
 - **C# (`sdk/csharp/tests/Lip.Sdk.Tests/`)**: `Lip.Sdk.Tests.csproj` links each fixture from
   `..\..\..\..\conformance\...` into the test output directory under `conformance/`, and the tests

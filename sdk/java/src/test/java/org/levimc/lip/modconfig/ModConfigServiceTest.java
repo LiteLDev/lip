@@ -32,14 +32,14 @@ public class ModConfigServiceTest {
     @Test
     public void readWithSchemaNextToTheFile() throws Exception {
         ModDirFixture f = withSchema("config/demo.json", "{\"port\": 70000, \"name\": \"x\", \"tags\": [\"a\"]}");
-        ModConfigService.ReadResult res = f.service().read("config/demo.json");
+        ReadResult res = f.service().read("config/demo.json");
         assertEquals("demo.schema.json", res.schemaRef);
         assertNull(res.schemaError);
-        assertEquals("Port", res.report.titles.get("/port"));
-        assertEquals("The port.", res.report.descriptions.get("/port"));
-        assertEquals("Name", res.report.titles.get("/name"));
-        assertEquals("Tag", res.report.titles.get("/tags/0"));
-        assertEquals("Demo", res.report.titles.get(""));
+        assertEquals("Port", res.report.titles().get("/port"));
+        assertEquals("The port.", res.report.descriptions().get("/port"));
+        assertEquals("Name", res.report.titles().get("/name"));
+        assertEquals("Tag", res.report.titles().get("/tags/0"));
+        assertEquals("Demo", res.report.titles().get(""));
         assertFalse(res.report.at("/port").isEmpty());
         assertFalse(res.report.at("/name").isEmpty());
         assertTrue(res.report.at("/tags/0").isEmpty());
@@ -50,7 +50,7 @@ public class ModConfigServiceTest {
         ModDirFixture f = new ModDirFixture(tmp.newFolder());
         f.write("config/bad.json", "{\"a\": ");
         ModConfigService service = f.service();
-        ModConfigService.ReadResult res = service.read("config/bad.json");
+        ReadResult res = service.read("config/bad.json");
         assertNull(res.value);
         assertNotNull(res.parseError);
         assertEquals("{\"a\": ", res.text);
@@ -58,7 +58,7 @@ public class ModConfigServiceTest {
             service.save("config/bad.json", new JsonObject());
             fail();
         } catch (ConfigException e) {
-            assertEquals(ConfigException.PARSE, e.getCode());
+            assertEquals(ConfigException.PARSE, e.code());
         }
         assertEquals("{\"a\": ", f.read("config/bad.json"));
     }
@@ -71,13 +71,13 @@ public class ModConfigServiceTest {
             f.service().read("manifest.json");
             fail();
         } catch (ConfigException e) {
-            assertEquals(ConfigException.PATH, e.getCode());
+            assertEquals(ConfigException.PATH, e.code());
         }
         try {
             f.service().save("../x.json", new JsonObject());
             fail();
         } catch (ConfigException e) {
-            assertEquals(ConfigException.PATH, e.getCode());
+            assertEquals(ConfigException.PATH, e.code());
         }
     }
 
@@ -104,7 +104,7 @@ public class ModConfigServiceTest {
 
         // A valid change is taken, and the report says what is still wrong.
         after = set(before.deepCopy(), "port", JsonValues.number("8080"));
-        ModConfigService.CheckResult ok = service.check("config/demo.json", before, after, "/port");
+        CheckResult ok = service.check("config/demo.json", before, after, "/port");
         assertNull(ok.reason);
         assertFalse(ok.report.at("/name").isEmpty());
     }
@@ -137,7 +137,7 @@ public class ModConfigServiceTest {
         ModConfigService service = f.service();
         JsonElement toml = service.read("config/demo.toml").value;
         JsonElement withNull = set(toml.deepCopy(), "a", JsonNull.INSTANCE);
-        ModConfigService.CheckResult got = service.check("config/demo.toml", toml, withNull, "/a");
+        CheckResult got = service.check("config/demo.toml", toml, withNull, "/a");
         assertTrue(got.nullRejected);
         assertNotNull(got.reason);
         JsonElement json = service.read("config/demo.json").value;
@@ -151,7 +151,7 @@ public class ModConfigServiceTest {
         ModDirFixture f = new ModDirFixture(tmp.newFolder());
         f.write("config/demo.json", "{\n // note\n \"b\": 1, \"a\": [1,],\n}\n");
         ModConfigService service = f.service();
-        ModConfigService.ReadResult res = service.read("config/demo.json");
+        ReadResult res = service.read("config/demo.json");
         set(res.value, "c", new JsonPrimitive("x"));
         service.save("config/demo.json", res.value);
         assertEquals("{\n  \"b\": 1,\n  \"a\": [\n    1\n  ],\n  \"c\": \"x\"\n}\n", f.read("config/demo.json"));
@@ -168,7 +168,7 @@ public class ModConfigServiceTest {
         ModDirFixture f = new ModDirFixture(tmp.newFolder());
         f.write("config/demo.toml", text);
         ModConfigService service = f.service();
-        ModConfigService.ReadResult res = service.read("config/demo.toml");
+        ReadResult res = service.read("config/demo.toml");
         set(res.value, "port", JsonValues.number("81"));
         set(res.value.getAsJsonObject().get("server"), "debug", new JsonPrimitive(true));
         service.save("config/demo.toml", res.value);
@@ -186,7 +186,7 @@ public class ModConfigServiceTest {
             service.save("config/demo.toml", v);
             fail();
         } catch (ConfigException e) {
-            assertEquals(ConfigException.VALUE, e.getCode());
+            assertEquals(ConfigException.VALUE, e.code());
         }
         assertEquals("a = 1\n", f.read("config/demo.toml"));
     }

@@ -25,7 +25,7 @@ public final class CatalogFacets {
     public static final class Featured {
         private Featured() { throw new UnsupportedOperationException(); }
 
-        public final String id;
+        public String id() { throw new UnsupportedOperationException(); }
 
         /** The name in locale: zh-Hant for Traditional Chinese, zh-CN for other Chinese, else English. */
         public String label(Locale locale) { throw new UnsupportedOperationException(); }

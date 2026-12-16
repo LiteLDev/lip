@@ -28,19 +28,19 @@ import java.util.List;
 import java.util.Map;
 
 public class CatalogIndexTest {
-    private static List<String> ids(List<CatalogModels.Pkg> pkgs) {
+    private static List<String> ids(List<CatalogModels.Package> pkgs) {
         List<String> out = new ArrayList<>();
-        for (CatalogModels.Pkg p : pkgs) out.add(p.identifier);
+        for (CatalogModels.Package p : pkgs) out.add(p.identifier);
         return out;
     }
 
-    private static List<String> names(List<CatalogModels.Pkg> pkgs) {
+    private static List<String> names(List<CatalogModels.Package> pkgs) {
         List<String> out = new ArrayList<>();
-        for (CatalogModels.Pkg p : pkgs) out.add(p.name);
+        for (CatalogModels.Package p : pkgs) out.add(p.name);
         return out;
     }
 
-    private static List<String> keys(CatalogModels.Pkg p) {
+    private static List<String> keys(CatalogModels.Package p) {
         List<String> keys = new ArrayList<>();
         for (CatalogModels.Variant x : p.variants) keys.add(x.key);
         return keys;
@@ -48,7 +48,7 @@ public class CatalogIndexTest {
 
     @Test
     public void testParsePackage() {
-        CatalogModels.Pkg p = Fixtures.pkg(Fixtures.HOLO);
+        CatalogModels.Package p = Fixtures.pkg(Fixtures.HOLO);
         assertNotNull("LHolo has a client variant for android-arm64", p);
         assertEquals("github.com/MarmieQi/LHolo", p.identifier);
         assertEquals("MarmieQi", p.author);
@@ -70,7 +70,7 @@ public class CatalogIndexTest {
         assertEquals("github.com/MarmieQi/LHolo", v.packageIdentifier);
         assertNull("a package without a client entry is dropped", Fixtures.pkg(Fixtures.SERVER_ONLY));
 
-        CatalogModels.Pkg lse = Fixtures.pkg(Fixtures.LSE);
+        CatalogModels.Package lse = Fixtures.pkg(Fixtures.LSE);
         assertNotNull(lse);
         assertEquals("stars given as text", 120, lse.stars, 0);
         assertEquals("the legacy client variants, folded into the variants they stand for",
@@ -80,7 +80,7 @@ public class CatalogIndexTest {
         assertEquals(2, lse.files.get(0).otherDependencies.size());
 
         // LegacyMoney: one default variant with a server and a client entry.
-        CatalogModels.Pkg money = Fixtures.pkg(Fixtures.MONEY);
+        CatalogModels.Package money = Fixtures.pkg(Fixtures.MONEY);
         assertEquals("", money.preferredVariant);
         assertEquals("the default variant installs as the bare id", "github.com/LiteLDev/LegacyMoney",
                 money.defaultVariant().packageIdentifier);
@@ -101,10 +101,10 @@ public class CatalogIndexTest {
     public void testPreferredVariantRuleA2() {
         // AndroidMod: 3.0.0 is Windows-only; 2.0.0 has the client variant for Android.
         CatalogModels.Detail android = Fixtures.detail(Fixtures.ANDROID);
-        CatalogModels.Pkg p = Catalog.Index.parsePackage(android, RID);
+        CatalogModels.Package p = Catalog.Index.parsePackage(android, RID);
         assertEquals("client", p.preferredVariant);
         assertEquals(Arrays.asList("client", ""), keys(p));
-        CatalogModels.Pkg win = Catalog.Index.parsePackage(android, WIN);
+        CatalogModels.Package win = Catalog.Index.parsePackage(android, WIN);
         assertEquals("client", win.preferredVariant);
         assertEquals("the default variant has no win-x64 entry", Collections.singletonList("client"), keys(win));
         assertEquals(Collections.singletonList("client"), keys(Catalog.Index.parsePackage(android, "linux-x64")));
@@ -127,7 +127,7 @@ public class CatalogIndexTest {
 
     @Test
     public void testFilePlatformsAndRuntimeView() {
-        CatalogModels.Pkg p = Fixtures.pkg(Fixtures.ANDROID);
+        CatalogModels.Package p = Fixtures.pkg(Fixtures.ANDROID);
         assertNotNull(p);
         assertEquals("0.9.0 has no client entry in the client variant; other platforms' versions are listed",
                 Arrays.asList("3.0.0", "2.0.0", "1.5.0", "1.0.0"), p.versions);
@@ -180,7 +180,7 @@ public class CatalogIndexTest {
     public void testDescriptions() {
         CatalogModels.Detail d = Fixtures.detail(Fixtures.HOLO);
         d.catalogDescription = "From the index";
-        CatalogModels.Pkg p = Catalog.Index.parsePackage(d, RID);
+        CatalogModels.Package p = Catalog.Index.parsePackage(d, RID);
         assertEquals("From the index", p.description);
         assertEquals("Schematic mod", p.fullDescription);
         // The site cuts mods[].description to 200 code points and searches that text; the detail has the whole
@@ -208,7 +208,7 @@ public class CatalogIndexTest {
         assertEquals("server-only dropped", 4, idx.size());
         for (String q : new String[]{"github.com/LiteLDev/LegacyMoney", "github.com/LiteLDev/LegacyMoney#client",
                 "GITHUB.COM/liteldev/legacymoney", "LiteLDev/LegacyMoney", "https://github.com/LiteLDev/LegacyMoney"}) {
-            CatalogModels.Pkg p = idx.find(q);
+            CatalogModels.Package p = idx.find(q);
             assertNotNull("Find(" + q + ")", p);
             assertEquals("LegacyMoney", p.name);
         }
@@ -284,7 +284,7 @@ public class CatalogIndexTest {
         for (String m : all) {
             if (!m.equals("LiteLDev/Arke")) assertNull(m, Catalog.Index.parsePackage(Fixtures.siteDetail(m), RID));
         }
-        CatalogModels.Pkg arke = Catalog.Index.parsePackage(Fixtures.siteDetail("LiteLDev/Arke"), WIN);
+        CatalogModels.Package arke = Catalog.Index.parsePackage(Fixtures.siteDetail("LiteLDev/Arke"), WIN);
         assertNotNull(arke);
         assertEquals("github.com/LiteLDev/Arke", arke.identifier);
         assertEquals("tooth.json and lip.toml versions alike have their client entries in \"\"", "", arke.preferredVariant);
@@ -297,7 +297,7 @@ public class CatalogIndexTest {
         assertEquals(Collections.singletonList("1.26.60"), arke.gameVersions);
         assertEquals("v5 tags are bare", Arrays.asList("visual", "shader"), CatalogFacets.visibleTags(arke.tags));
         assertEquals("visual", CatalogFacets.featuredTagsOf(arke.tags).get(0).id);
-        CatalogModels.Pkg arkeAndroid = Catalog.Index.parsePackage(Fixtures.siteDetail("LiteLDev/Arke"), RID);
+        CatalogModels.Package arkeAndroid = Catalog.Index.parsePackage(Fixtures.siteDetail("LiteLDev/Arke"), RID);
         assertNotNull(arkeAndroid);
         assertEquals("all versions are listed, the older ones unavailable", 11, arkeAndroid.defaultVariant().versions.size());
         assertEquals(CatalogModels.Availability.AVAILABLE, arkeAndroid.defaultVariant().findFile("0.2.0").availability(RID));
@@ -305,20 +305,20 @@ public class CatalogIndexTest {
 
         // LegacyScriptEngine: the catalogue folded its tooth.json versions' "client" and "client_<y>" into "" and
         // "<y>", so "" has the client entries of every version.
-        CatalogModels.Pkg lse = Catalog.Index.parsePackage(Fixtures.siteDetail("LiteLDev/LegacyScriptEngine"), WIN);
+        CatalogModels.Package lse = Catalog.Index.parsePackage(Fixtures.siteDetail("LiteLDev/LegacyScriptEngine"), WIN);
         assertEquals("", lse.preferredVariant);
         assertEquals(Arrays.asList("", "lua", "nodejs", "python", "quickjs"), keys(lse));
         assertEquals(149, lse.findVariant("").versions.size());
         assertEquals(46, lse.findVariant("lua").versions.size());
         assertEquals(CatalogFacets.COPYLEFT, lse.licenseFamily);
         // PLand: only older versions have client entries, in the default variant.
-        CatalogModels.Pkg pland = Catalog.Index.parsePackage(Fixtures.siteDetail("IceBlcokMC/PLand"), WIN);
+        CatalogModels.Package pland = Catalog.Index.parsePackage(Fixtures.siteDetail("IceBlcokMC/PLand"), WIN);
         assertEquals("", pland.preferredVariant);
         assertEquals(Collections.singletonList(""), keys(pland));
         assertEquals(25, pland.defaultVariant().versions.size());
         // LSE_Waila: its repository moved to its owner's.
         CatalogModels.Detail waila = Fixtures.siteDetail("ZMBlocks/LSE_Waila");
-        CatalogModels.Pkg wailaWin = Catalog.Index.parsePackage(waila, WIN);
+        CatalogModels.Package wailaWin = Catalog.Index.parsePackage(waila, WIN);
         assertNotNull(wailaWin);
         assertEquals("MiracleForest", waila.owner);
         assertEquals("MiracleForest", wailaWin.author);
@@ -383,7 +383,7 @@ public class CatalogIndexTest {
         assertEquals("", Catalog.Index.normalizeHttpUrl("ftp://example.com/icon.png"));
         assertEquals("a", Catalog.Index.inferAuthor("gitee.com/a/b"));
         // Without an owner the identifier's owner is the author; without a repository its project page.
-        CatalogModels.Pkg p = Catalog.Index.parsePackage(CatalogModels.Detail.parse("{\"id\":\"github.com/o/r\",\"versions\":"
+        CatalogModels.Package p = Catalog.Index.parsePackage(CatalogModels.Detail.parse("{\"id\":\"github.com/o/r\",\"versions\":"
                 + "[{\"version\":\"1.0.0\",\"variants\":{\"\":[{\"side\":\"client\",\"platform\":\"android-arm64\"}]}}]}"), RID);
         assertEquals("o", p.author);
         assertEquals("https://github.com/o/r", p.projectUrl);
@@ -394,11 +394,11 @@ public class CatalogIndexTest {
     @Test
     public void testIndexAdd() {
         Catalog.Index idx = Fixtures.index();
-        CatalogModels.Pkg android = Fixtures.pkg(Fixtures.ANDROID);
+        CatalogModels.Package android = Fixtures.pkg(Fixtures.ANDROID);
         idx.add(android);
         assertSame(android, idx.find("example/AndroidMod"));
         assertEquals(5, idx.size());
-        CatalogModels.Pkg again = Fixtures.pkg(Fixtures.ANDROID);
+        CatalogModels.Package again = Fixtures.pkg(Fixtures.ANDROID);
         idx.add(again);
         assertEquals("a package with the same id is replaced", 5, idx.size());
         assertSame(again, idx.find("github.com/example/AndroidMod"));
@@ -467,8 +467,8 @@ public class CatalogIndexTest {
             assertFalse("the keys of the catalogue only", new String(java.nio.file.Files.readAllBytes(f.toPath()), "UTF-8").contains("\"tooth\""));
             Catalog.Cache.Doc doc = cache.load();
             assertEquals(1000, doc.fetchedAtMs());
-            CatalogModels.Pkg a = Catalog.Index.parsePackage(d, WIN);
-            CatalogModels.Pkg b = Catalog.Index.parsePackage(doc.details.get(0), WIN);
+            CatalogModels.Package a = Catalog.Index.parsePackage(d, WIN);
+            CatalogModels.Package b = Catalog.Index.parsePackage(doc.details.get(0), WIN);
             assertEquals(a.versions, b.versions);
             assertEquals(keys(a), keys(b));
             assertEquals("variant and dependency order survive", a.deps, b.deps);
@@ -501,7 +501,7 @@ public class CatalogIndexTest {
         }
         CatalogModels.Detail d = CatalogModels.Detail.parse("{\"id\":\"github.com/a/b\",\"versions\":[null,"
                 + "{\"version\":\"1.0.0\",\"variants\":{\"client\":[null,{\"side\":\"client\",\"platform\":\"android-arm64\",\"deps\":null}]}}]}");
-        CatalogModels.Pkg p = Catalog.Index.parsePackage(d, RID);
+        CatalogModels.Package p = Catalog.Index.parsePackage(d, RID);
         assertNotNull(p);
         assertEquals("no name: the last element of the id (lip-catalog(7), \"Members\")", "b", p.name);
         assertEquals("no owner: inferred", "a", p.author);
