@@ -1,0 +1,29 @@
+<Project>
+
+  <!-- The version of each package that the C# projects use (Directory.Build.props). -->
+  <ItemGroup>
+    <PackageVersion Include="CliWrap" Version="3.10.5" />
+    <PackageVersion Include="DotNet.Glob" Version="3.1.3" />
+    <PackageVersion Include="Flurl" Version="4.0.0" />
+    <PackageVersion Include="Flurl.Http" Version="4.0.2" />
+    <PackageVersion Include="JsonSchema.Net" Version="9.7.1" />
+    <PackageVersion Include="Scriban" Version="7.5.0" />
+    <PackageVersion Include="Semver" Version="3.0.0" />
+    <PackageVersion Include="SharpCompress" Version="0.50.9" />
+    <PackageVersion Include="Spectre.Console" Version="0.57.2" />
+    <PackageVersion Include="Spectre.Console.Cli" Version="0.57.2" />
+    <PackageVersion Include="TestableIO.System.IO.Abstractions.TestingHelpers" Version="22.3.0" />
+    <PackageVersion Include="TestableIO.System.IO.Abstractions.Wrappers" Version="22.3.0" />
+    <PackageVersion Include="Tomlyn" Version="2.10.2" />
+  </ItemGroup>
+
+  <!-- The tests. -->
+  <ItemGroup>
+    <PackageVersion Include="coverlet.collector" Version="10.1.0" />
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.11.0" />
+    <PackageVersion Include="Moq" Version="4.21.0" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.5" />
+    <PackageVersion Include="xunit.v3" Version="3.2.2" />
+  </ItemGroup>
+
+</Project>

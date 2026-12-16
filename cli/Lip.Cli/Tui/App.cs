@@ -9,12 +9,12 @@ using Lip.Cli.Tui.Pages.Workspace;
 using Lip.Cli.Tui.Pages.Workspaces;
 using Lip.Cli.Tui.Widgets;
 using Lip.Cli.Workspaces;
-using Lip.Core.Catalog;
-using Lip.Core.Infrastructure;
-using Lip.Core.Mcmod;
-using Lip.Core.Mcmod.Lock;
-using Lip.Core.PublicApi;
-using Lip.Core.Services;
+using Lip.Sdk.Catalog;
+using Lip.Sdk.Infrastructure;
+using Lip.Sdk.Mcmod;
+using Lip.Sdk.Mcmod.Lock;
+using Lip.Sdk.PublicApi;
+using Lip.Sdk.Services;
 
 namespace Lip.Cli.Tui;
 

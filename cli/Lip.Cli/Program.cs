@@ -1,8 +1,8 @@
 using Lip.Cli;
 using Lip.Cli.Daemon;
 using Lip.Cli.Infrastructure;
-using Lip.Core.Infrastructure;
-using Lip.Core.Mcmod;
+using Lip.Sdk.Infrastructure;
+using Lip.Sdk.Mcmod;
 
 // The SDK reads CurseForge with the API key of this build (prot/lip-package.7.scd, "CurseForge").
 CurseForge.ApiKey = CurseForgeApiKey.Value;

@@ -14,8 +14,8 @@ check it. The API of the SDK is declared in
 dotnet add package Lip.Sdk
 ```
 
-The package is for .NET 10. Its assembly is `Lip.Core`, and its namespaces start with
-`Lip.Core`.
+The package is for .NET 10. Its assembly is `Lip.Sdk`, and its namespaces start with
+`Lip.Sdk`.
 
 ## API
 
@@ -48,13 +48,13 @@ ones). By capability:
 The C# SDK has no API for the load order of mods, for mapping the mods of an instance to the
 catalogue, for the size of the cache, or for the name of the application in its messages.
 
-### Commands: `Lip.Core.PublicApi`
+### Commands: `Lip.Sdk.PublicApi`
 
 `LipClient` carries out the commands of lip on a workspace.
 
 ```csharp
-using Lip.Core.Infrastructure;
-using Lip.Core.PublicApi;
+using Lip.Sdk.Infrastructure;
+using Lip.Sdk.PublicApi;
 
 LipClient client = LipClient.Create(
     new System.IO.Abstractions.FileSystem(), userInteraction, hookOutput: null,
@@ -64,7 +64,7 @@ OperationResult result = await client.Install(["github.com/LiteLDev/LeviLamina"]
 
 - **The workspace** is the `workspace` given to `Create`, an absolute path; without it, the
   working directory of the current invocation (below).
-- **The user** is reached through `IUserInteraction` (`Lip.Core.Infrastructure`): messages,
+- **The user** is reached through `IUserInteraction` (`Lip.Sdk.Infrastructure`): messages,
   progress, and the questions that a command asks. An implementation that cannot ask throws
   `CannotAskException`.
 - **Dry run**: every operation takes `dryRun`, which plans the operation without changing
@@ -79,7 +79,7 @@ OperationResult result = await client.Install(["github.com/LiteLDev/LeviLamina"]
 - **Hooks**: the output of hook commands goes to the stream that `hookOutput` opens for each,
   or to the standard error of the invocation.
 
-### The invocation: `Lip.Core.Infrastructure.Invocation`
+### The invocation: `Lip.Sdk.Infrastructure.Invocation`
 
 An `Invocation` is the context of one call into the SDK: the working directory, environment
 variables and standard streams that its operations use, and what asks them to stop, to detach
@@ -92,7 +92,7 @@ console or a cancellation. `RequestStop`, `RequestDetach`, `RequestCancellation`
 ask the operations of an invocation to end. The SDK registers no handler of the signals of the
 process: which signals ask for which is for the host to decide.
 
-### The catalogue: `Lip.Core.Catalog`
+### The catalogue: `Lip.Sdk.Catalog`
 
 - `ModCatalogClient` reads the catalogue of levimc.org (`prot/lip-catalog.7.scd`), with its
   cache.
@@ -100,7 +100,7 @@ process: which signals ask for which is for the host to decide.
   workspace, `CatalogQuery` searches and filters.
 - `CurseForgeCatalogClient` reads the projects of CurseForge.
 
-### Links: `Lip.Core.Mcmod.LipUri`
+### Links: `Lip.Sdk.Mcmod.LipUri`
 
 `LipUri.TryParse` and `LipUri.Parse` read a `levimc://` link (`prot/lip-uri.7.scd`, "Reading a
 link"); `LipUri.Format`, and `ToString` of a link that was read, write its canonical form
@@ -112,7 +112,7 @@ The SDK has no CurseForge API key of its own. A program that installs packages o
 or lists its projects, sets one before it does:
 
 ```csharp
-Lip.Core.Mcmod.CurseForge.ApiKey = "<key>";
+Lip.Sdk.Mcmod.CurseForge.ApiKey = "<key>";
 ```
 
 or gives one to a `CurseForgeCatalogClient` (`apiKey`). Without a key, reading CurseForge

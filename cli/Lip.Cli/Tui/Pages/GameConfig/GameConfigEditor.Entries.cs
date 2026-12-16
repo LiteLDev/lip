@@ -2,7 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Widgets;
-using Lip.Core.Config;
+using Lip.Sdk.Config;
 
 namespace Lip.Cli.Tui.Pages.GameConfig;
 

@@ -1,5 +1,5 @@
-using Lip.Core.Mcmod;
-using Lip.Core.PublicApi;
+using Lip.Sdk.Mcmod;
+using Lip.Sdk.PublicApi;
 using Semver;
 
 namespace Lip.Cli.Tui;

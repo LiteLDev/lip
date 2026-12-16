@@ -1,8 +1,8 @@
 using System.ComponentModel;
 using Lip.Cli.Servers;
 using Lip.Cli.Workspaces;
-using Lip.Core.Infrastructure;
-using Lip.Core.PublicApi;
+using Lip.Sdk.Infrastructure;
+using Lip.Sdk.PublicApi;
 using Spectre.Console;
 using Spectre.Console.Cli;
 

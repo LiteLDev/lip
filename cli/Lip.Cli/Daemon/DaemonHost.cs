@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 using Lip.Cli.Infrastructure;
-using Lip.Core.Infrastructure;
+using Lip.Sdk.Infrastructure;
 
 namespace Lip.Cli.Daemon;
 

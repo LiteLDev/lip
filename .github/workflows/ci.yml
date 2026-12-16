@@ -13,7 +13,44 @@ permissions:
   contents: read
 
 jobs:
+  # What the pull request or merge group changes, against its base, decides which jobs below run:
+  # dotnet for lip and the C# SDK (cli/, sdk/csharp/), go for sdk/go/, java for sdk/java/. A change
+  # of what they all follow or are built with (prot/, conformance/, .github/, the files of the root
+  # that the C# projects share) runs every job. A push or a manual run runs every job.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      dotnet: ${{ steps.paths.outputs.dotnet }}
+      go: ${{ steps.paths.outputs.go }}
+      java: ${{ steps.paths.outputs.java }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - id: paths
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+        run: |
+          dotnet=false go=false java=false
+          if [ "$EVENT" != pull_request ] && [ "$EVENT" != merge_group ]; then
+            dotnet=true go=true java=true
+          else
+            git fetch --no-tags --depth=1 origin "$BASE"
+            while IFS= read -r file; do
+              case $file in
+                prot/*|conformance/*|.github/*|Directory.Build.props|Directory.Packages.props|global.json|lip.slnx|.editorconfig)
+                  dotnet=true go=true java=true ;;
+                cli/*|sdk/csharp/*) dotnet=true ;;
+                sdk/go/*) go=true ;;
+                sdk/java/*|jitpack.yml) java=true ;;
+              esac
+            done < <(git diff --name-only "$BASE" HEAD)
+          fi
+          { echo "dotnet=$dotnet"; echo "go=$go"; echo "java=$java"; } | tee -a "$GITHUB_OUTPUT"
+
   build:
+    needs: changes
+    if: needs.changes.outputs.dotnet == 'true'
     runs-on: ${{ matrix.runs-on }}
     strategy:
       fail-fast: false
@@ -44,9 +81,11 @@ jobs:
         run: |
           dir=$(cd bin && { pwd -W 2>/dev/null || pwd; })
           LIP_TEST_EXECUTABLE="$dir/$(ls bin | grep -E '^lip(\.exe)?$')" \
-            dotnet test tests/Lip.Cli.Tests --filter FullyQualifiedName~UsageErrorTests
+            dotnet test cli/tests/Lip.Cli.Tests --filter FullyQualifiedName~UsageErrorTests
 
   lint:
+    needs: changes
+    if: needs.changes.outputs.dotnet == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -58,7 +97,7 @@ jobs:
       - run: dotnet format --verify-no-changes
 
       # install.sh runs in any POSIX shell (#!/bin/sh), so ShellCheck checks it as sh.
-      - run: shellcheck install.sh
+      - run: shellcheck cli/install.sh
 
       # Code style and the .NET analyzers at build time, with every warning failing the build.
       - run: dotnet build -warnaserror -p:EnforceCodeStyleInBuild=true
@@ -90,6 +129,8 @@ jobs:
                       assert k in e[surface], f"{path}: {surface}.{k} missing"
 
   test:
+    needs: changes
+    if: needs.changes.outputs.dotnet == 'true'
     runs-on: ${{ matrix.runs-on }}
     # The tests take minutes. A test that never ends must not hold a runner for hours.
     timeout-minutes: 30
@@ -117,6 +158,8 @@ jobs:
   # The NuGet package of the C# SDK, Lip.Sdk, as release.yml packs it: without -p:CurseForgeApiKey,
   # which only the CLI is built with.
   pack:
+    needs: changes
+    if: needs.changes.outputs.dotnet == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -125,11 +168,13 @@ jobs:
         with:
           dotnet-version: 10
 
-      - run: dotnet pack sdk/csharp/Lip.Core -o nupkg
+      - run: dotnet pack sdk/csharp/Lip.Sdk -o nupkg
 
   # The Go SDK (sdk/go), on each system the launchers that use it run on. Its tests read the shared
   # fixtures in conformance/.
   go:
+    needs: changes
+    if: needs.changes.outputs.go == 'true'
     runs-on: ${{ matrix.runs-on }}
     timeout-minutes: 30
     strategy:
@@ -157,6 +202,8 @@ jobs:
   # The Java SDK (sdk/java): its build, its tests, which read the shared fixtures in conformance/,
   # and its checks (gradle check).
   java:
+    needs: changes
+    if: needs.changes.outputs.java == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -199,11 +246,12 @@ jobs:
       - run: ./gradlew check
 
   # The single check that the ruleset of main requires, so that it need not name each job of each
-  # matrix: it fails unless every job succeeded.
+  # matrix: it fails unless changes succeeded and every other job succeeded or was skipped, as a
+  # job is when the change does not concern it.
   ci-ok:
-    needs: [build, lint, prot, test, pack, go, java]
+    needs: [changes, build, lint, prot, test, pack, go, java]
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
+      - if: needs.changes.result != 'success' || contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
         run: exit 1

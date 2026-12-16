@@ -18,7 +18,7 @@ The commands of the command group *pkg* create, migrate and export packages (*li
 
 ## `lip pkg init`
 
-*lip pkg init* writes *lip.toml* in the current working directory: a package file (*lip.toml*(5)) with exactly the members of *{ "format": 4, "id": "<id>", "version": "0.1.0", "variants": { "": [ { "side": "server", "platform": "win-x64" } ] } }*. *lip* asks the user on the terminal for *<id>* until the answer is a Go module path <https://pkg.go.dev/golang.org/x/mod/module#CheckPath>. When standard input or standard error is not a terminal, the command fails instead.
+*lip pkg init* writes *lip.toml* in the current working directory: a package file (*lip.toml*(5)) with exactly the members of *{ "format": 4, "id": "<id>", "version": "0.1.0", "variants": { "": [ { "side": "server", "platform": "win-x64" } ] } }*. *lip* asks the user on the terminal for *<id>* until the answer is a package id (*lip-package*(7), "Package ids"). When standard input or standard error is not a terminal, the command fails instead.
 
 When *lip.toml* exists, the command fails and writes nothing.
 
@@ -35,7 +35,7 @@ When *lip.toml* exists, the command fails and writes nothing.
 - *<FILE>* exists;
 - *.lip/journal* exists;
 - the workspace has no state file (*state.json*(5)), its side is not *"server"*, or no installed package is a package of the server source (*lip-package*(7), "The server");
-- *--id* is not a Go module path <https://pkg.go.dev/golang.org/x/mod/module#CheckPath>, or *--version* is not a version; or
+- *--id* is not a package id (*lip-package*(7), "Package ids"), or *--version* is not a version; or
 - two worlds have the same file name, or two mods have the same mod name, compared ASCII case-insensitively ("What is shared"), or a file to be written to the archive has *\\* in its path.
 
 *What is shared*

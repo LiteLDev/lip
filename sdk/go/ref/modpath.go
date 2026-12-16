@@ -26,8 +26,9 @@ type reasonError string
 
 func (e reasonError) Error() string { return string(e) }
 
-// CheckModulePath ports Module.CheckPath (golang.org/x/mod/module.CheckPath)
-// with messages worded for people. It returns nil or a *ModulePathError.
+// CheckModulePath checks a package id (lip-package(7), "Package ids"), the rule of
+// golang.org/x/mod/module.CheckPath, with messages worded for people. It returns nil or a
+// *ModulePathError.
 func CheckModulePath(path string) error {
 	mk := func(reason string) error {
 		return &ModulePathError{Kind: "module", Path: path, Reason: reason}

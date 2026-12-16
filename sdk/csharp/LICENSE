@@ -5,10 +5,13 @@ version 3 only, as published by the Free Software Foundation (SPDX: LGPL-3.0-onl
 The terms of that license are in ../../COPYING.LESSER, which supplements the GNU General Public
 License, version 3, in ../../COPYING.
 
-Golang.Org.X.Mod/, which Lip.Sdk includes, is not covered by this notice: it is a port
-of golang.org/x/mod, licensed under the BSD 3-Clause License (SPDX: BSD-3-Clause) of its
-authors, in Golang.Org.X.Mod/LICENSE. The package Lip.Sdk carries that license as
-THIRD-PARTY-NOTICES.txt, and its license expression is LGPL-3.0-only AND BSD-3-Clause.
+Lip.Sdk/Golang/, which Lip.Sdk includes, is not covered by this notice: it is a port of
+golang.org/x/mod, licensed under the BSD 3-Clause License (SPDX: BSD-3-Clause) of its authors,
+in THIRD-PARTY-NOTICES.txt. The package Lip.Sdk and the releases of lip carry that file, and the
+license expression of the package is LGPL-3.0-only AND BSD-3-Clause.
+
+The tests in tests/ are not covered by this notice: they are licensed under the GNU General
+Public License, version 3 (../../COPYING), as tests/LICENSE says.
 
 The lip command-line program (cli/) is not covered by this notice: it is licensed under the GNU
 General Public License, version 3 (../../COPYING).

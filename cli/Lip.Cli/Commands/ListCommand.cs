@@ -1,8 +1,8 @@
 using System.ComponentModel;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
-using Lip.Core.Mcmod;
-using Lip.Core.PublicApi;
+using Lip.Sdk.Mcmod;
+using Lip.Sdk.PublicApi;
 using Spectre.Console;
 using Spectre.Console.Cli;
 

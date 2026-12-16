@@ -9,7 +9,7 @@ required = ["format", "id", "version", "variants"]
 const = 4
 
 [properties.id]
-description = "A Go module path."
+description = "A package id (lip-package(7), \"Package ids\")."
 type = "string"
 
 [properties.version]

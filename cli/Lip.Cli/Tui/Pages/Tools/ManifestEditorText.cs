@@ -1,5 +1,5 @@
 using Lip.Cli.Tui.I18n;
-using Lip.Core.Mcmod.Editing;
+using Lip.Sdk.Mcmod.Editing;
 
 namespace Lip.Cli.Tui.Pages.Tools;
 

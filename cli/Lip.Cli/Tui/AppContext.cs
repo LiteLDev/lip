@@ -4,10 +4,10 @@ using Lip.Cli.Servers;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Widgets;
 using Lip.Cli.Workspaces;
-using Lip.Core.Catalog;
-using Lip.Core.Infrastructure;
-using Lip.Core.Mcmod;
-using Lip.Core.PublicApi;
+using Lip.Sdk.Catalog;
+using Lip.Sdk.Infrastructure;
+using Lip.Sdk.Mcmod;
+using Lip.Sdk.PublicApi;
 using Semver;
 
 namespace Lip.Cli.Tui;

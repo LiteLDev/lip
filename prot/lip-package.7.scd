@@ -15,7 +15,7 @@ lip-package - archives, packages, sources and resolution
 	- *git archive*: the tree of a git commit (Git objects <https://git-scm.com/book/en/v2/Git-Internals-Git-Objects>), with only its regular files (modes *100644* and *100755*) and trees. The name of each entry of each of its trees must not be empty, *.* or *..*, or contain */* or *\\*.
 - *package file*: The TOML file *lip.toml* at the root of an archive, read with its templates rendered (*lip.toml*(5)).
 - *package*: An archive whose package file is valid (*lip.toml*(5)), or one that *lip-compatibility*(7), "tooth.json" reads as such, or one that "The server" or "CurseForge" defines.
-- *package id*: The *id* of a package, a Go module path <https://pkg.go.dev/golang.org/x/mod/module#CheckPath>, compared ASCII case-insensitively.
+- *package id*: The *id* of a package: a string that "Package ids" accepts, compared ASCII case-insensitively.
 - *version*: A SemVer <https://semver.org/spec/v2.0.0.html> version, without a leading *v*.
 - *version of a package*: The *version* of its package file.
 - *range*: A string that *SemVersionRange.Parse* <https://github.com/WalkerCodeRanger/semver/tree/v3.0.0> of Semver for .NET 3.0.0 accepts with its default options, with the matching semantics of that range. A version satisfies a range that matches it.
@@ -23,6 +23,22 @@ lip-package - archives, packages, sources and resolution
 - *side*: *"server"* or *"client"*.
 - *platform*: A .NET runtime identifier (RID <https://learn.microsoft.com/dotnet/core/rid-catalog>).
 - *environment*: A pair (side, platform) for which packages are resolved.
+
+## Package ids
+
+A string P is a *package id* when all of these hold:
+
+. P is not empty, does not start with *-* or end with */*, and does not contain *//*.
+. Each *element* of P, a part of P between two */* or at either end, is valid:
+	- it consists only of the ASCII letters, the digits and the characters *-*, *.*, *\_* and *~*;
+	- it does not start or end with *.*, and is not made only of dots;
+	- its *stem*, the part of it before its first *.* (all of it without one), is not, ASCII case-insensitively, one of *CON*, *PRN*, *AUX*, *NUL*, *COM1* to *COM9* and *LPT1* to *LPT9*;
+	- when its stem contains *~* not as its last character, the characters after the last *~* of the stem are not all digits.
+. The first element of P contains *.*, does not start with *-*, and consists only of *a*–*z*, the digits and the characters *-* and *.*.
+. When P starts with *gopkg.in/*, it ends with *.v* followed by one or more digits N, optionally followed by *-unstable*, where N is *0* or does not start with *0*.
+. Otherwise, when P ends with */v* followed by a string D of one or more characters each a digit or *.*, D contains no *.*, does not start with *0*, and is not *1*.
+
+These are the rules that CheckPath of golang.org/x/mod 0.37.0 <https://pkg.go.dev/golang.org/x/mod@v0.37.0/module#CheckPath> applies to a module path; a later change of that function does not change them.
 
 ## Sources
 
@@ -47,7 +63,7 @@ A *source* is a string naming packages, in one of four forms:
 [[ *Placeholder*
 :[ *Value*
 |  *<repo>*
-:  A Go module path; see "Remote repositories".
+:  A package id; see "Remote repositories".
 |  *<url>*
 :  *https://* followed by the rest of an absolute URI (RFC 3986 <https://www.rfc-editor.org/info/rfc3986>).
 |  *<local-path>*
@@ -71,7 +87,7 @@ A source with any other URI scheme is invalid.
 
 ## Remote repositories
 
-A *remote repository* names the git repository at *https://<repo>.git*. *<repo>* must be a valid Go module path <https://pkg.go.dev/golang.org/x/mod/module#CheckPath>, and is compared ASCII case-insensitively.
+A *remote repository* names the git repository at *https://<repo>.git*. *<repo>* must be a package id ("Package ids"), and is compared ASCII case-insensitively.
 
 A *version tag* is a tag named *v* followed by a version.
 

@@ -1,7 +1,7 @@
 using Flurl;
-using Lip.Core.Git;
-using Lip.Core.Infrastructure;
-using Lip.Core.PublicApi;
+using Lip.Sdk.Git;
+using Lip.Sdk.Infrastructure;
+using Lip.Sdk.PublicApi;
 using Semver;
 
 namespace Lip.Cli.Infrastructure;

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"unicode"
 
-	"golang.org/x/mod/module"
+	"github.com/LiteLDev/lip/sdk/go/ref"
 )
 
 // This file reads tooth.json manifests of format 1 and 2. They are bound with
@@ -668,7 +668,7 @@ func parsePackageID(s string) (string, bool) {
 		return "", false
 	}
 	path, variant := m[1], m[2]
-	if module.CheckPath(path) != nil || !variantRe.MatchString(variant) {
+	if ref.CheckModulePath(path) != nil || !variantRe.MatchString(variant) {
 		return "", false
 	}
 	if variant == "" {

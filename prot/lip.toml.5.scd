@@ -32,7 +32,7 @@ The top-level table:
 :  *4*.
 |  *id*
 :  required
-:  A string: the package id, a valid Go module path <https://pkg.go.dev/golang.org/x/mod/module#CheckPath>.
+:  A string: the package id (*lip-package*(7), "Package ids").
 |  *version*
 :  required
 :  A string: a version.

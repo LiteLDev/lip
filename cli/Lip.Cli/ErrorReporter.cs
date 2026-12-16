@@ -7,10 +7,10 @@ using System.Security.Authentication;
 using System.Text;
 using System.Text.RegularExpressions;
 using Flurl.Http;
-using Lip.Core.Infrastructure;
-using Lip.Core.Mcmod;
-using Lip.Core.Mcmod.Install;
-using Lip.Core.Mcmod.Lock;
+using Lip.Sdk.Infrastructure;
+using Lip.Sdk.Mcmod;
+using Lip.Sdk.Mcmod.Install;
+using Lip.Sdk.Mcmod.Lock;
 using Spectre.Console;
 using Spectre.Console.Cli;
 

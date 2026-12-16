@@ -5,11 +5,11 @@ using Lip.Cli.Tui.Pages.Server;
 using Lip.Cli.Tui.Pages.Workspaces;
 using Lip.Cli.Tui.Widgets;
 using Lip.Cli.Workspaces;
-using Lip.Core.Config;
-using Lip.Core.Infrastructure;
-using Lip.Core.Mcmod;
-using Lip.Core.PublicApi;
-using Lip.Core.Services;
+using Lip.Sdk.Config;
+using Lip.Sdk.Infrastructure;
+using Lip.Sdk.Mcmod;
+using Lip.Sdk.PublicApi;
+using Lip.Sdk.Services;
 
 namespace Lip.Cli.Tui.Pages.Workspace;
 

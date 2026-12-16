@@ -1,0 +1,5 @@
+The tests of Lip.Sdk, the C# SDK of lip (this directory, sdk/csharp/tests/), are free software:
+you can redistribute them and/or modify them under the terms of the GNU General Public License,
+version 3 only, as published by the Free Software Foundation (SPDX: GPL-3.0-only).
+
+The terms of that license are in ../../../COPYING.

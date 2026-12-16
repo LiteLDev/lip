@@ -1,6 +1,6 @@
 using System.ComponentModel;
 using System.Text.Json;
-using Lip.Core.PublicApi;
+using Lip.Sdk.PublicApi;
 using Spectre.Console;
 using Spectre.Console.Cli;
 

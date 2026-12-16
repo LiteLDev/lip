@@ -1,0 +1,41 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- For the conformance tests of what has no public API (ScribanModel). -->
+    <InternalsVisibleTo Include="Lip.Sdk.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CliWrap" />
+    <PackageReference Include="DotNet.Glob" />
+    <PackageReference Include="Flurl" />
+    <PackageReference Include="Flurl.Http" />
+    <PackageReference Include="JsonSchema.Net" />
+    <PackageReference Include="Scriban" />
+    <PackageReference Include="Semver" />
+    <PackageReference Include="SharpCompress" />
+    <PackageReference Include="TestableIO.System.IO.Abstractions.Wrappers" />
+    <PackageReference Include="Tomlyn" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Golang/ is a port of golang.org/x/mod (BSD-3-Clause): its license goes into the package. -->
+    <None Include="..\THIRD-PARTY-NOTICES.txt" Pack="true" PackagePath="\" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <PackageId>Lip.Sdk</PackageId>
+    <Description>C# SDK for the lip package format, catalogue, deep links, and workspace operations.</Description>
+    <Authors>LeviMC</Authors>
+    <PackageLicenseExpression>LGPL-3.0-only AND BSD-3-Clause</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <RepositoryUrl>https://github.com/LiteLDev/lip</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageProjectUrl>https://levimc.org/lip/</PackageProjectUrl>
+  </PropertyGroup>
+
+</Project>

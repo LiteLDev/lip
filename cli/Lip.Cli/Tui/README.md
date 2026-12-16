@@ -131,7 +131,7 @@ These hold on every page. Tests enforce some of them; reviewers check the rest.
   example `ChoiceItem.Detail`).
 - A placeholder gives one example (`my-server`).
 - Only the text of the interface is translated. What a command says — the messages of
-  `Lip.Core`, the lines of a dry run, errors — is shown as it is, in English.
+  `Lip.Sdk`, the lines of a dry run, errors — is shown as it is, in English.
 
 ## Writing a page
 
@@ -204,7 +204,7 @@ What `Page` gives you (all called on the thread of the interface):
 
 Rules that keep the pages working together:
 
-- Touch only your own `Pages/<Name>/` directory and `tests/Lip.Cli.Tests/Tui/<Name>PageTests.cs`.
+- Touch only your own `Pages/<Name>/` directory and `cli/tests/Lip.Cli.Tests/Tui/<Name>PageTests.cs`.
   Put helper types in your page's namespace. When the shell lacks something, say so in the PR
   instead of changing shared files.
 - **Never block the thread of the interface.** No `.Result`, no `.Wait()`, no file or network
@@ -219,7 +219,7 @@ Rules that keep the pages working together:
 - A page lives as long as the interface, and the language may change while it runs: never
   store the result of `L.T` (or of an `XxxText` member) in a field. Persistent widgets take
   `Func<string>` for that reason.
-- Business logic lives in `Lip.Core`. Call `Context.Client` (`LipClient`) and the other
+- Business logic lives in `Lip.Sdk`. Call `Context.Client` (`LipClient`) and the other
   services; do not reimplement.
 - An exception that escapes `OnKey`, a callback or `Draw` does not end the interface: the shell
   shows it as a failure (a page whose `OnTick` throws gets no more ticks, and a dialog whose
@@ -228,8 +228,8 @@ Rules that keep the pages working together:
   serialized within the process, so the keys do not overwrite each other.
 - No reflection: lip is published trimmed, and a trim warning fails the publish.
 - Within `Lip.Cli.Tui.Pages` (the Config page and its editors), `ModConfig` is the namespace
-  `Lip.Cli.Tui.Pages.ModConfig`, not the type of `Lip.Core.Config`: write
-  `Lip.Core.Config.ModConfig`. In tests, `AppContext` is ambiguous
+  `Lip.Cli.Tui.Pages.ModConfig`, not the type of `Lip.Sdk.Config`: write
+  `Lip.Sdk.Config.ModConfig`. In tests, `AppContext` is ambiguous
   with `System.AppContext`: write `System.AppContext.BaseDirectory`, or alias
   `using TuiContext = Lip.Cli.Tui.AppContext;`.
 
@@ -395,14 +395,14 @@ Context.PlanAndRun(
 ### Sessions
 
 `PlanAndRun` calls the operation twice: for the dry run, and, once the user applied the plan,
-for real. Both get the same `OperationSession` (`Lip.Core.PublicApi`) in `run.Session`. A
+for real. Both get the same `OperationSession` (`Lip.Sdk.PublicApi`) in `run.Session`. A
 command that is given a session reads of the network only what no command of the session
 read before it: the operation does not list the tags, resolve the refs, fetch the package
 files or download the archives that its dry run already did. It still takes the workspace
 lock, reads the state file and solves again, so what it does is right for the workspace as it
 is then. **Always pass `run.Session` on**; without it the operation repeats the whole dry run.
 
-The command returns an `OperationResult` (`Lip.Core.Mcmod`): `Changes` (whether anything
+The command returns an `OperationResult` (`Lip.Sdk.Mcmod`): `Changes` (whether anything
 changes, or would), `OnlyStateFile` (nothing but what lip records of the packages) and
 `OnlySources` (of that, nothing but the sources recorded for packages that stay as they are).
 Return it from the operation: when the dry run says that nothing would change, the plan has
@@ -646,7 +646,7 @@ public static class ModsText {
 
 ## Tests
 
-`tests/Lip.Cli.Tests/Tui/TuiHarness.cs` runs the interface in the test process on a fake
+`cli/tests/Lip.Cli.Tests/Tui/TuiHarness.cs` runs the interface in the test process on a fake
 terminal. Drive it only with the keys a user has; assert on the text of the screen.
 
 ```csharp
@@ -715,7 +715,7 @@ await tui.WaitFor(CommonText.StopServerFirst);   // its reason
 A fake operation returns its result itself: `OperationResult.Changed`,
 `OperationResult.Unchanged`, or `new OperationResult(Changes: true, OnlyStateFile: true)`.
 
-Each page has `tests/Lip.Cli.Tests/Tui/<Name>PageTests.cs`; extend that file. What leads from
+Each page has `cli/tests/Lip.Cli.Tests/Tui/<Name>PageTests.cs`; extend that file. What leads from
 one page to another is tested with the pages of lip in `FlowTests.cs`. Run at least one flow
 in `zh-Hans` and one in `zh-Hant`.
 
@@ -727,7 +727,7 @@ screen right after `GoTo` reads it before the page has loaded.
 
 ```
 set LIP_TUI_DUMP=%TEMP%\lip-frames
-dotnet test tests/Lip.Cli.Tests --filter "FullyQualifiedName~ModsPageTests"
+dotnet test cli/tests/Lip.Cli.Tests --filter "FullyQualifiedName~ModsPageTests"
 ```
 
 Every `tui.Snapshot("name")` then writes `name-<language>-<W>x<H>.txt`. Take snapshots at
@@ -738,7 +738,7 @@ by a letter. Delete the directory afterwards; do not commit frames.
 ### Before you push
 
 ```
-dotnet test tests/Lip.Cli.Tests --filter "FullyQualifiedName~Tui|FullyQualifiedName~Daemon"
+dotnet test cli/tests/Lip.Cli.Tests --filter "FullyQualifiedName~Tui|FullyQualifiedName~Daemon"
 dotnet test
 dotnet format --verify-no-changes
 dotnet build -warnaserror -p:EnforceCodeStyleInBuild=true

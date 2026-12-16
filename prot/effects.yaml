@@ -175,7 +175,7 @@ env:
     # Debug builds only (#if DEBUG), absent from release builds, which are what prot/ governs:
     - LIP_DAEMON_ENDPOINT          # cli/Lip.Cli/Daemon/DaemonEndpoint.cs
     - LIP_SELF_UPDATE_REPOSITORY   # cli/Lip.Cli/Infrastructure/LipClientSelfUpdate.cs
-    - LIP_TEST_MAINLAND_CHINA      # sdk/csharp/Lip.Core/Infrastructure/MainlandChina.cs
+    - LIP_TEST_MAINLAND_CHINA      # sdk/csharp/Lip.Sdk/Infrastructure/MainlandChina.cs
   # Variables set for the programs that lip runs (hook commands, the server, wine), never for lip itself.
   # The daemon passes the whole environment of the client on to them (lip-daemon(1); lip-run(1),
   # "Managed servers"; lip-workspace(7), "Running programs").
