@@ -38,37 +38,6 @@ public class ProgressTests {
     Assert.Equal(json, JsonSerializer.Serialize(unit));
   }
 
-  [Fact]
-  public void ErrorCodes_AreTheTableOfTheConformanceFixture() {
-    string? path = Conformance("sdk/errors.json");
-    if (path is null) {
-      return;
-    }
-
-    HashSet<string> declared = [
-      .. typeof(ErrorCodes).GetFields().Select(f => (string)f.GetRawConstantValue()!),
-    ];
-    using JsonDocument table = JsonDocument.Parse(File.ReadAllText(path));
-    HashSet<string> codes = [
-      .. table.RootElement.GetProperty("codes").EnumerateArray()
-          .Select(c => c.GetProperty("code").GetString()!),
-    ];
-    Assert.Equal(codes.Order(), declared.Order());
-    Assert.Contains(table.RootElement.GetProperty("fallback").GetString()!, declared);
-  }
-
-  // The path of a file of conformance/, or null when this checkout has none.
-  private static string? Conformance(string name) {
-    for (DirectoryInfo? d = new(AppContext.BaseDirectory); d is not null; d = d.Parent) {
-      string path = Path.Join(d.FullName, "conformance", name);
-      if (File.Exists(path)) {
-        return path;
-      }
-    }
-
-    return null;
-  }
-
   [Theory]
   [InlineData(50, 200, false, 25)]
   [InlineData(5, 0, false, 0)]

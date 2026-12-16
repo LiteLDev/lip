@@ -17,6 +17,8 @@
     <None Include="..\..\..\..\conformance\server\packages.json" Link="conformance\server\packages.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\..\conformance\deeplink\cases.json" Link="conformance\deeplink\cases.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\..\conformance\package-id\cases.json" Link="conformance\package-id\cases.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\..\conformance\sdk\errors.json" Link="conformance\sdk\errors.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\..\conformance\sdk\progress.json" Link="conformance\sdk\progress.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\..\conformance\parse\tomlparse.jsonl.gz" Link="conformance\parse\tomlparse.jsonl.gz" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\..\conformance\parse\templates.jsonl" Link="conformance\parse\templates.jsonl" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\..\conformance\migrate\derive.jsonl.gz" Link="conformance\migrate\derive.jsonl.gz" CopyToOutputDirectory="PreserveNewest" />
