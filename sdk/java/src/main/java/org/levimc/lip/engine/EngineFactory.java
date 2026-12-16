@@ -4,6 +4,9 @@ import org.levimc.lip.Cancel;
 import org.levimc.lip.host.Environment;
 import org.levimc.lip.host.Host;
 
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+
 import java.io.File;
 
 /**
@@ -17,16 +20,28 @@ public final class EngineFactory {
     /**
      * An engine for the workspace {@code workspace} in the environment of {@code options}, with the interfaces of
      * {@code host} (lip-sdk(3), {@code engine.open}). Its configuration and cache directories are those of
-     * {@link Environment#configDir()} and {@link Environment#cacheDir()}, and it sends every HTTP request through
-     * {@link Environment#http()}. {@link IllegalArgumentException} when {@code options} sets no platform or an
-     * unknown side.
+     * {@code Environment.configDir()} and {@code Environment.cacheDir()} of {@code host}. It sends every HTTP request
+     * through {@code Environment.http()}, with the User-Agent {@code Environment.userAgent()}, or
+     * {@code git/2.0 (<appName>)} for git (lip-sdk(3), "Host interfaces"). A non-empty
+     * {@code Environment.appName()} becomes the name of the messages ({@code Host.setAppName}).
+     * {@link IllegalArgumentException} when {@code options} sets no platform or an unknown side.
      */
     public static Engine open(File workspace, EngineOptions options, Host host) {
         if (options.platform() == null || options.platform().isEmpty()) {
             throw new IllegalArgumentException("EngineOptions.platform is not set");
         }
         Environment env = host.environment();
-        return new Engine(workspace, new Config(env.configDir(), env.cacheDir()), env.http(), options.platform(),
+        String appName = env.appName();
+        if (appName != null && !appName.trim().isEmpty()) Host.setAppName(appName);
+        String userAgent = env.userAgent();
+        OkHttpClient http = env.http().newBuilder().addInterceptor(chain -> {
+            Request r = chain.request();
+            if (r.header("User-Agent") != null) return chain.proceed(r);
+            // The git requests of the engine carry Git-Protocol (engine.Git).
+            String ua = r.header("Git-Protocol") != null ? "git/2.0 (" + Host.appName() + ")" : userAgent;
+            return chain.proceed(ua == null || ua.isEmpty() ? r : r.newBuilder().header("User-Agent", ua).build());
+        }).build();
+        return new Engine(workspace, new Config(env.configDir(), env.cacheDir()), http, options.platform(),
                 options.githubProxy(), options.bedrockLayout())
                 .side(options.side()).legacyRoleVariants(options.legacyRoleVariants())
                 .gameProvider(host.gameProvider()).commandRunner(host.commandRunner())

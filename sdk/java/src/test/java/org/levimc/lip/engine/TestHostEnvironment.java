@@ -22,7 +22,7 @@ final class TestHostEnvironment implements Environment {
 
     @Override
     public String appName() {
-        return "test";
+        return "lip";
     }
 
     @Override

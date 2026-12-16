@@ -64,7 +64,7 @@ not declare is not part of the API and may change in any release. By capability:
 | Install, update, uninstall, dry run | `EngineFactory.open` (`EngineOptions`, `host.Host`), `Engine.install`, `update`, `uninstall` (`OperationOptions`), `plan` (`PlannedPackage`); `Engine.Plan` |
 | Installed packages, the game, recovery | `Engine.packages` (`InstalledPackage`), `list` (`InstalledList`), `state`, `State.parse`, `game` (`versions.GameVersion`), `recover`, `hasJournal` |
 | Package arguments and sources | `engine.Source`, `ClientGame` |
-| Hooks, messages, progress, cancellation | `engine.Listener` (`confirmHooks`), `Hooks.Request`, `lip.Cancel`, `PackageException` |
+| Hooks, messages, progress, cancellation | `host.Host` (`Reporter`, `Confirmer`, `CommandRunner`), `Hooks.Request`, `lip.Cancel`, `PackageException` |
 | The catalogue: index, details, readmes, cache | `CatalogEnv`, `Catalog` (`load`, `cached`, `fetchDetail`, `findPackage`, `readmes`), `CatalogModels` |
 | Search, filters, popularity | `Catalog.Search`, `CatalogFacets` |
 | Variants, compatibility, install decisions | `InstallPlanner.decide`, `fitsLoader`, `LegacyVariants`, `CatalogModels.Versions` |
@@ -107,8 +107,9 @@ The SDK reads no global state of an app; a launcher passes what it needs:
   `ModConfigManager.open` the directory of cached schemas.
 - **HTTP.** An `OkHttpClient` for `Environment.http`, `CatalogEnv` and `ModConfigManager.open`; it carries the caches,
   timeouts and interceptors of the app.
-- **Threads and logs.** `CatalogEnv` takes an `Executor` and a logger; `engine.Listener` receives the logs, progress
-  and hook confirmations of an operation; `org.levimc.lip.Cancel` cancels one.
+- **Threads and logs.** `CatalogEnv` takes an `Executor` and a logger; the `Reporter` and `Confirmer` of the
+  `host.Host` that opens an engine receive the logs, progress and hook confirmations of its operations;
+  `org.levimc.lip.Cancel`, the last parameter of each, cancels one.
 - **The game.** `catalog.GameRelease` is a build of the game that the launcher can set up an instance with;
   `catalog.ClientVersions` reads the versions of the client of levimc.org as such builds, and
   `ClientVersions.releases` gives those that are not previews. `engine.BedrockLayout` says where the content of an

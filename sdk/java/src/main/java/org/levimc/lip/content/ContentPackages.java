@@ -379,7 +379,7 @@ public final class ContentPackages {
         m.addProperty("name", name);
         byte[] rewritten = new com.google.gson.GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create().toJson(m)
                 .getBytes(StandardCharsets.UTF_8);
-        Content c = new Content(Type.MOD, name, version(m.get("version")), name).named(modName);
+        Content c = new Content(Type.MOD, name, version(m.get("version")), name).named(contentName(modName, true));
         return new Landed(land(workspace, c, side, platform, out -> zipFolder(modDir, out, rewritten)), c);
     }
 
@@ -425,11 +425,11 @@ public final class ContentPackages {
     /**
      * The content file of the archive of the content package of {@code c} (lip-package(7), "Content packages"):
      * {@code <n>.<type>}, {@code <n>} the name of the content with each '\\', '*', '?' and '[' replaced by '_', or
-     * "content" when that is empty.
+     * "content" when that is empty (or, as no file can have that name, "." or "..").
      */
     static String contentFile(Content c) {
         String n = c.contentName.replaceAll("[\\\\*?\\[]", "_");
-        return (n.isEmpty() ? ASSET : n) + "." + c.type.asset;
+        return (n.isEmpty() || n.equals(".") || n.equals("..") ? ASSET : n) + "." + c.type.asset;
     }
 
     /** The lip.toml of a content package: its id and version, its name, and one entry with the embedded asset. */

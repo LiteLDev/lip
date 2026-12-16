@@ -837,6 +837,7 @@ public final class Engine {
         Http http = new Http(client, config.cacheDir(), proxy != null ? proxy : defaultGithubProxy, cancel, listener);
         // A dry run takes no lock and recovers nothing (lip(1), "Dry run").
         Journal journal = dryRun ? null : Journal.lock(root, Journal.outsideRoots(layout));
+        boolean stored = false;
         try {
             if (Journal.exists(root)) {
                 if (journal != null) journal.recover(listener);
@@ -853,6 +854,7 @@ public final class Engine {
             if (!dryRun) old = migrateLocalSources(old, listener);
             if (mod != null) {
                 args = Collections.singletonList(store(mod, cancel).getPath());
+                stored = true;
                 StateFile.Pkg p = find(old, mod.id());
                 op = p != null && p.explicit ? Action.UPDATE : Action.INSTALL;
             }
@@ -964,8 +966,9 @@ public final class Engine {
                 }
             }
         } catch (PackageException | RuntimeException e) {
-            // The archive of a local mod that the failed operation stored is recorded by nothing.
-            if (mod != null && journal != null) pruneLocalStore(listener);
+            // The archive of a local mod that the failed operation stored is recorded by nothing, unless a journal
+            // that recovery completes later records it.
+            if (stored && !Journal.exists(root)) pruneLocalStore(listener);
             throw e;
         } finally {
             if (journal != null) journal.close();
