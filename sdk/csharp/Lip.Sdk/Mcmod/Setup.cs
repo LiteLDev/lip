@@ -101,7 +101,7 @@ public static class GameSetup {
     }
 
     return ServerDependency(candidate) ?? throw new InvalidOperationException(
-        $"{PackageDisplay.NameAndVersion(candidate)} is a modpack ('{VirtualDependency.Modpack}')"
+        $"{PackageDisplay.NameAndVersion(candidate)} is a modpack ('{DependencyKinds.Modpack}')"
         + $" but does not depend on {BedrockServer.Repository}: a modpack names the game it is"
         + " for.");
   }
@@ -661,8 +661,7 @@ public partial class McmodService {
       await AcceptLicense(options);
     }
 
-    return await Execute(
-        workspace, options, changes, prepareSystem: request.Build == GameBuild.Windows);
+    return await Execute(workspace, options, changes);
   }
 
   /// The loader of a setup (prot/lip-setup.1.scd, "The loader"): LeviLamina of the version

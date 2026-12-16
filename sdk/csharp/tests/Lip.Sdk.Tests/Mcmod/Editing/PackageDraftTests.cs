@@ -328,9 +328,19 @@ public class PackageDraftTests {
     Assert.Equal(
         DraftProblemKind.NotModpackRange,
         PackageDraftChecks.DependencyRange(new DependencyDraft { Package = "@modpack", Range = "^1" })?.Kind);
+    DependencyDraft library = new() { Package = "@library", Range = "*" };
+    Assert.Null(PackageDraftChecks.DependencyKey(library, [modpack, library]));
+    Assert.Null(PackageDraftChecks.DependencyRange(library));
     Assert.Equal(
-        DraftProblemKind.NotVirtualDependency,
-        PackageDraftChecks.DependencyKey(new DependencyDraft { Package = "@foo", Range = "*" }, [])?.Kind);
+        DraftProblemKind.NotModpackRange,
+        PackageDraftChecks.DependencyRange(new DependencyDraft { Package = "@library", Range = "1" })?.Kind);
+    // Any other key that starts with '@' is ignored, whatever its value.
+    Assert.Null(PackageDraftChecks.DependencyKey(new DependencyDraft { Package = "@foo", Range = "*" }, []));
+    Assert.Null(PackageDraftChecks.DependencyRange(new DependencyDraft { Package = "@foo", Range = "x" }));
+    Assert.Equal(
+        DraftProblemKind.NotDependencyKey,
+        PackageDraftChecks.DependencyKey(new DependencyDraft { Package = "minecraft#arm", Range = "*" }, [])?.Kind);
+    Assert.Null(PackageDraftChecks.DependencyKey(new DependencyDraft { Package = "minecraft#linux", Range = "*" }, []));
     Assert.Equal(
         DraftProblemKind.DuplicateDependency,
         PackageDraftChecks.DependencyKey(modpack, [modpack, new DependencyDraft { Package = "@modpack" }])?.Kind);

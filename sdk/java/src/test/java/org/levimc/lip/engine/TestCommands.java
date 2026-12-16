@@ -26,7 +26,7 @@ public final class TestCommands implements CommandRunner {
         try {
             return runSh(dir, command, env, output == null ? l -> { } : output::info, cancel);
         } catch (IOException e) {
-            throw new LipException("ERR_IO", e.getMessage(), e);
+            throw new LipException(LipException.ERR_PKG_OPERATION_FAILED, e.getMessage(), e);
         }
     }
 

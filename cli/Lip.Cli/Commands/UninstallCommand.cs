@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using Lip.Cli.Host;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.PublicApi;
 using Spectre.Console.Cli;
@@ -34,11 +35,11 @@ public class UninstallCommand(LipClient lipClient, IUserInteraction userInteract
   }
 
   public override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken) {
+    LipClients.UseOptions(_lipClient, settings.AcceptRosettaLicense, settings.Yes);
     await _lipClient.Uninstall(
         settings.Packages,
         settings.DryRun,
         cancellationToken,
-        acceptRosettaLicense: settings.AcceptRosettaLicense,
         noHooks: settings.NoHooks,
         assumeYes: settings.Yes);
     if (settings.DryRun) {

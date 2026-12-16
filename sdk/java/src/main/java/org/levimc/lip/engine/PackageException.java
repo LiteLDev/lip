@@ -104,26 +104,26 @@ public final class PackageException extends LipException {
         switch (kind) {
             case NO_PACKAGE_FOUND:
             case NO_ENTRY_FOR_ENVIRONMENT:
-            case UNSATISFIABLE: return "ERR_PKG_UNRESOLVED";
-            case VERSION_NOT_FOUND: return "ERR_PKG_VERSION_NOT_FOUND";
-            case GAME_VERSION_UNSUPPORTED: return "ERR_PKG_GAME_VERSION_UNSUPPORTED";
-            case ALREADY_EXPLICITLY_INSTALLED: return "ERR_PKG_ALREADY_INSTALLED";
+            case UNSATISFIABLE: return LipException.ERR_PKG_UNRESOLVED;
+            case VERSION_NOT_FOUND: return LipException.ERR_PKG_VERSION_NOT_FOUND;
+            case GAME_VERSION_UNSUPPORTED: return LipException.ERR_PKG_GAME_VERSION_UNSUPPORTED;
+            case ALREADY_EXPLICITLY_INSTALLED: return LipException.ERR_PKG_ALREADY_INSTALLED;
             case NOT_INSTALLED:
-            case NOT_EXPLICIT: return "ERR_PKG_NOT_INSTALLED";
-            case CONFLICT: return "ERR_PKG_FILE_CONFLICT";
-            case INVALID_ARGUMENT: return "ERR_PKG_INVALID_ARGUMENT";
-            case INVALID_PACKAGE: return "ERR_PKG_INVALID_PACKAGE";
+            case NOT_EXPLICIT: return LipException.ERR_PKG_NOT_INSTALLED;
+            case CONFLICT: return LipException.ERR_PKG_FILE_CONFLICT;
+            case INVALID_ARGUMENT: return LipException.ERR_PKG_INVALID_ARGUMENT;
+            case INVALID_PACKAGE: return LipException.ERR_PKG_INVALID_PACKAGE;
             case INVALID_WORKSPACE:
-            case ENV_MISMATCH: return "ERR_PKG_INVALID_STATE";
-            case WORKSPACE_LOCKED: return "ERR_PKG_WORKSPACE_LOCKED";
-            case NETWORK: return "ERR_PKG_DOWNLOAD_FAILED";
-            case HOOK_FAILED: return "ERR_PKG_HOOK_FAILED";
-            case RECOVERY_FAILED: return "ERR_PKG_INTERRUPTED";
+            case ENV_MISMATCH: return LipException.ERR_PKG_INVALID_STATE;
+            case WORKSPACE_LOCKED: return LipException.ERR_PKG_WORKSPACE_LOCKED;
+            case NETWORK: return LipException.ERR_PKG_DOWNLOAD_FAILED;
+            case HOOK_FAILED: return LipException.ERR_PKG_HOOK_FAILED;
+            case RECOVERY_FAILED: return LipException.ERR_PKG_INTERRUPTED;
             case CANCELLED:
-            case TIMEOUT: return "ERR_PKG_TASK_CANCELLED";
-            case LOCAL_NOT_FOUND: return "ERR_PKG_LOCAL_NOT_FOUND";
-            case LOCAL_NOT_A_PACKAGE: return "ERR_PKG_LOCAL_NOT_A_PACKAGE";
-            default: return "ERR_PKG_OPERATION_FAILED"; // IO
+            case TIMEOUT: return LipException.ERR_PKG_TASK_CANCELLED;
+            case LOCAL_NOT_FOUND: return LipException.ERR_PKG_LOCAL_NOT_FOUND;
+            case LOCAL_NOT_A_PACKAGE: return LipException.ERR_PKG_LOCAL_NOT_A_PACKAGE;
+            default: return LipException.ERR_PKG_OPERATION_FAILED; // IO
         }
     }
 

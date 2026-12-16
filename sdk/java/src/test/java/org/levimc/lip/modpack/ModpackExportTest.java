@@ -380,9 +380,9 @@ public class ModpackExportTest {
         assertTrue(info.modpack());
         assertEquals(Collections.singletonMap(MC, "1.21.132"), info.deps());
         CatalogModels.PackageFile deps = CatalogModels.PackageFile.of(info.version(), info.deps());
-        assertEquals(Collections.singletonList("1.21.132"), deps.gameRanges);
-        assertTrue(deps.llRanges.isEmpty());
-        assertTrue(deps.otherDependencies.isEmpty());
+        assertEquals(Collections.singletonList("1.21.132"), deps.gameRanges());
+        assertTrue(deps.llRanges().isEmpty());
+        assertTrue(deps.otherDependencies().isEmpty());
 
         // The game dependency is never fetched: an instance of another game version cannot install it ...
         File other = tmp.newFolder("other");
@@ -443,12 +443,12 @@ public class ModpackExportTest {
         List<Release> releases = Arrays.asList(new Release(961, "1.26.61.2", 0, 0), new Release(960, "1.26.60.5", 0, 0));
         // LeviLamina 1.4.0 also runs on 1.26.61, but the game dependency keeps the pack on the instance's game.
         InstallPlanner.SetupTarget t = InstallPlanner.setupTarget(llRanges, gameRanges, LoaderLists.of(raw), releases);
-        assertEquals(960, t.game.versionCode());
-        assertEquals("1.4.0", t.loaderVersion);
+        assertEquals(960, t.game().versionCode());
+        assertEquals("1.4.0", t.loaderVersion());
         // The game dependency alone (as a pack that depends on the client game only) sets up the same game, without LeviLamina.
         InstallPlanner.SetupTarget game = InstallPlanner.setupTarget(Collections.emptyList(), gameRanges, null, releases);
-        assertEquals(960, game.game.versionCode());
-        assertEquals("", game.loaderVersion);
+        assertEquals(960, game.game().versionCode());
+        assertEquals("", game.loaderVersion());
     }
 
     @Test

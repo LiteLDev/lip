@@ -26,12 +26,12 @@ public final class ClientVersions {
     public static final class Version implements GameRelease {
         private Version() { throw new UnsupportedOperationException(); }
 
-        public final String version;
+        public String version() { throw new UnsupportedOperationException(); }
 
-        public final boolean preview;
+        public boolean preview() { throw new UnsupportedOperationException(); }
 
         /** The member {@code code} of the file for Android, when it is an integer; 0 otherwise. */
-        public final long code;
+        public long code() { throw new UnsupportedOperationException(); }
 
         public String versionName() { throw new UnsupportedOperationException(); }
 
@@ -56,7 +56,7 @@ public final class ClientVersions {
     public ClientVersions(CatalogEnv env, String baseUrl) { throw new UnsupportedOperationException(); }
 
     /** The versions of the client of the platform of the instances ({@link CatalogEnv#platform()}). */
-    public List<Version> load(Cancel c, boolean refresh) throws CatalogException { throw new UnsupportedOperationException(); }
+    public List<Version> load(boolean refresh, Cancel c) throws CatalogException { throw new UnsupportedOperationException(); }
 
     /**
      * The versions of the client of platform, read through the HTTP cache; none for a platform without a file
@@ -65,7 +65,7 @@ public final class ClientVersions {
      * @throws CatalogException {@code ERR_PKG_INDEX_UNAVAILABLE} when neither the site nor the cache has the file,
      *                          which then has no versions; {@code ERR_PKG_TASK_CANCELLED} when c fires
      */
-    public List<Version> load(Cancel c, String platform, boolean refresh) throws CatalogException { throw new UnsupportedOperationException(); }
+    public List<Version> load(String platform, boolean refresh, Cancel c) throws CatalogException { throw new UnsupportedOperationException(); }
 
     /** The versions that are not previews, which a launcher can set up for a modpack (prot/lip-catalog.7.scd, "Setting up an instance"). */
     public static List<Version> releases(List<Version> versions) { throw new UnsupportedOperationException(); }

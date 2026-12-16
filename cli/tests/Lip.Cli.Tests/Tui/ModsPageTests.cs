@@ -1,4 +1,5 @@
 using System.IO.Abstractions.TestingHelpers;
+using Lip.Cli.Host;
 using Lip.Cli.Tui;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Pages.Mods;
@@ -1354,8 +1355,8 @@ public sealed class ModsPageTests {
       await tui.WaitFor("An economy core");
       Assert.Equal(2, Volatile.Read(ref reads));
       Assert.Same(
-          await tui.Context.Catalog.GetIndex(TestContext.Current.CancellationToken),
-          await tui.Context.Catalog.GetIndex(TestContext.Current.CancellationToken));
+          await tui.Context.Catalog.GetIndexAsync(TestContext.Current.CancellationToken),
+          await tui.Context.Catalog.GetIndexAsync(TestContext.Current.CancellationToken));
       Assert.Equal(2, Volatile.Read(ref reads));
     }
     finally {

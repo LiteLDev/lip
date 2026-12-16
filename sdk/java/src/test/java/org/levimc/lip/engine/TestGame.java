@@ -51,7 +51,7 @@ public final class TestGame implements GameProvider {
             throws LipException {
         String version = Engine.gameVersionString(wanted);
         calls.add("install " + version + " " + buildHint);
-        if (fixed) throw new LipException("ERR_IO", "this test cannot install the game " + version);
+        if (fixed) throw new LipException(LipException.ERR_PKG_OPERATION_FAILED, "this test cannot install the game " + version);
         game = installs != null ? installs : version;
     }
 }

@@ -19,7 +19,7 @@ public class CatalogCategoryTest {
         return Catalog.GSON.fromJson(json, Catalog.Client.IndexDoc.class);
     }
 
-    private static CatalogModels.Pkg pkg(String json, Boolean listedModpack) {
+    private static CatalogModels.Package pkg(String json, Boolean listedModpack) {
         CatalogModels.Detail d = CatalogModels.Detail.parse(json);
         d.catalogModpack = listedModpack;
         return Catalog.Index.parsePackage(d, Fixtures.RID);
@@ -62,15 +62,15 @@ public class CatalogCategoryTest {
         assertTrue(pkg(detail("[\"mod\"]"), true).modpack);
         // The version itself is still that of a modpack, for setting up an instance.
         assertTrue(pkg(detail(null), null).defaultVariant().findFile("2.0.0").modpack);
-        // The latest dependencies leave the virtual dependency out.
+        // The latest dependencies leave the fake dependency out.
         assertFalse(Fixtures.pkg("modpack.json").deps.containsKey("@modpack"));
     }
 
     @Test
     public void testCategoryFilterAndCounts() {
-        CatalogModels.Pkg money = Fixtures.pkg(Fixtures.MONEY), holo = Fixtures.pkg(Fixtures.HOLO),
+        CatalogModels.Package money = Fixtures.pkg(Fixtures.MONEY), holo = Fixtures.pkg(Fixtures.HOLO),
                 pack = Fixtures.pkg("modpack.json");
-        List<CatalogModels.Pkg> all = Arrays.asList(money, holo, pack);
+        List<CatalogModels.Package> all = Arrays.asList(money, holo, pack);
         assertEquals(Catalog.Search.CATEGORY_MOD, Catalog.Search.category(money));
         assertEquals(Catalog.Search.CATEGORY_MODPACK, Catalog.Search.category(pack));
 
@@ -102,5 +102,19 @@ public class CatalogCategoryTest {
         Catalog.Search.Query cleared = Catalog.Search.clearFilters(q);
         assertTrue(cleared.categories.isEmpty());
         assertEquals(Collections.singletonList("mod"), q.copy().categories);
+    }
+
+    /** "library" in kinds: from the catalogue, from @library = "*" in the latest version, or implicit for an id. */
+    @Test
+    public void testLibraryKind() {
+        assertEquals(Arrays.asList("mod"), pkg(detail("[\"mod\"]"), false).kinds);
+        assertEquals(Arrays.asList("library"), pkg(detail("[\"library\"]"), false).kinds);
+        String declared = "{\"id\":\"github.com/a/rt\",\"versions\":[{\"version\":\"1.0.0\",\"variants\":{\"\":[{\"side\":\"client\","
+                + "\"platform\":\"android-arm64\",\"deps\":{\"@library\":\"*\"}}]}}]}";
+        assertEquals(Arrays.asList("mod", "library"), pkg(declared, false).kinds);
+        String implicit = detail("[\"mod\"]").replace("github.com/a/p", "github.com/LiteLDev/LeviLamina");
+        assertEquals(Arrays.asList("mod", "library"), pkg(implicit, false).kinds);
+        // A modpack is a modpack alone.
+        assertEquals(Arrays.asList("modpack"), pkg(implicit.replace("[\"mod\"]", "[\"modpack\"]"), null).kinds);
     }
 }

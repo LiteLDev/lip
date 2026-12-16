@@ -1163,7 +1163,7 @@ public final class Engine {
         if (list == null) return out;
         for (org.levimc.lip.catalog.ClientVersions.Version v : org.levimc.lip.catalog.ClientVersions.releases(
                 org.levimc.lip.catalog.ClientVersions.read(platform, new String(list, StandardCharsets.UTF_8)))) {
-            out.add(v.version);
+            out.add(v.version());
         }
         return out;
     }

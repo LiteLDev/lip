@@ -21,10 +21,10 @@ public final class InstallPlanner {
 
     public static final String BLOCK_LOADER_DB_UNAVAILABLE = "ERR_FETCH_LL_DB";
     public static final String BLOCK_GAME_UNSUPPORTED = "ERR_PKG_GAME_VERSION_UNSUPPORTED";
-    public static final String BLOCK_LOADER_CHECK_FAILED = "ERR_PACKAGE_QUERY_FAILED";
+    public static final String BLOCK_LOADER_CHECK_FAILED = "ERR_PKG_QUERY_FAILED";
     public static final String BLOCK_NO_COMPATIBLE_LOADER = "ERR_LL_NO_COMPATIBLE_VERSION";
     public static final String BLOCK_LOADER_VERSION_INVALID = "ERR_LL_VERSION_UNSUPPORTED";
-    public static final String BLOCK_VERSION_NOT_FOUND = "ERR_PACKAGE_VERSION_NOT_FOUND";
+    public static final String BLOCK_VERSION_NOT_FOUND = "ERR_PKG_VERSION_NOT_FOUND";
     /** The version has client entries, but none for the platform of the instance. */
     public static final String BLOCK_NO_ANDROID_BUILD = "ERR_PKG_NO_ANDROID_BUILD";
 
@@ -32,15 +32,79 @@ public final class InstallPlanner {
     }
 
     public static final class Input {
-        public CatalogModels.Variant variant;
-        public String version = "";
-        public String gameVersion = "";
-        public LoaderDb db;
-        public CatalogModels.InstallState loader = CatalogModels.InstallState.NOT_INSTALLED;
-        public CatalogModels.InstallState pkg = CatalogModels.InstallState.NOT_INSTALLED;
-        public String loaderVersion = "";
+        CatalogModels.Variant variant;
+        public CatalogModels.Variant variant() {
+            return variant;
+        }
+        /** Sets {@link #variant()}; this input. */
+        public Input variant(CatalogModels.Variant variant) {
+            this.variant = variant;
+            return this;
+        }
+        String version = "";
+        public String version() {
+            return version;
+        }
+        /** Sets {@link #version()}; this input. */
+        public Input version(String version) {
+            this.version = version;
+            return this;
+        }
+        String gameVersion = "";
+        public String gameVersion() {
+            return gameVersion;
+        }
+        /** Sets {@link #gameVersion()}; this input. */
+        public Input gameVersion(String gameVersion) {
+            this.gameVersion = gameVersion;
+            return this;
+        }
+        LoaderDb db;
+        public LoaderDb db() {
+            return db;
+        }
+        /** Sets {@link #db()}; this input. */
+        public Input db(LoaderDb db) {
+            this.db = db;
+            return this;
+        }
+        CatalogModels.InstallState loader = CatalogModels.InstallState.NOT_INSTALLED;
+        public CatalogModels.InstallState loader() {
+            return loader;
+        }
+        /** Sets {@link #loader()}; this input. */
+        public Input loader(CatalogModels.InstallState loader) {
+            this.loader = loader;
+            return this;
+        }
+        CatalogModels.InstallState pkg = CatalogModels.InstallState.NOT_INSTALLED;
+        public CatalogModels.InstallState pkg() {
+            return pkg;
+        }
+        /** Sets {@link #pkg()}; this input. */
+        public Input pkg(CatalogModels.InstallState pkg) {
+            this.pkg = pkg;
+            return this;
+        }
+        String loaderVersion = "";
+        public String loaderVersion() {
+            return loaderVersion;
+        }
+        /** Sets {@link #loaderVersion()}; this input. */
+        public Input loaderVersion(String loaderVersion) {
+            this.loaderVersion = loaderVersion;
+            return this;
+        }
+        String rid;
         /** The platform of the instance (a runtime identifier); required. */
-        public String rid;
+        public String rid() {
+            return rid;
+        }
+        /** Sets {@link #rid()}; this input. */
+        public Input rid(String rid) {
+            this.rid = rid;
+            return this;
+        }
 
         boolean hasDb() {
             return db != null && !db.isEmpty();
@@ -66,26 +130,83 @@ public final class InstallPlanner {
     }
 
     public static final class Plan {
-        public final String gameVersion;
-        public final String version;
-        public final CatalogModels.PackageFile file;
-        public final boolean requiresLoader;
+        final String gameVersion;
+        public String gameVersion() {
+            return gameVersion;
+        }
+        final String version;
+        public String version() {
+            return version;
+        }
+        final CatalogModels.PackageFile file;
+        public CatalogModels.PackageFile file() {
+            return file;
+        }
+        final boolean requiresLoader;
+        public boolean requiresLoader() {
+            return requiresLoader;
+        }
+        final boolean requiresGame;
         /** Whether the version has a game dependency (on the client game), which the instance's game must satisfy. */
-        public final boolean requiresGame;
-        public final boolean gameCompatible;
-        public final List<String> supportedGames;
-        public final boolean loaderCompatible;
-        public final boolean needsLoader;
-        public final boolean replacesLoader;
-        public final boolean loaderDowngrade;
-        public final List<String> loaderOptions;
-        public final String loaderVersion;
-        public final String installedLoader;
-        public final String action;
-        public final String installedVersion;
-        public final String blocker;
-        public final CatalogModels.Availability availability;
-        public final boolean needsConfirm;
+        public boolean requiresGame() {
+            return requiresGame;
+        }
+        final boolean gameCompatible;
+        public boolean gameCompatible() {
+            return gameCompatible;
+        }
+        final List<String> supportedGames;
+        public List<String> supportedGames() {
+            return supportedGames;
+        }
+        final boolean loaderCompatible;
+        public boolean loaderCompatible() {
+            return loaderCompatible;
+        }
+        final boolean needsLoader;
+        public boolean needsLoader() {
+            return needsLoader;
+        }
+        final boolean replacesLoader;
+        public boolean replacesLoader() {
+            return replacesLoader;
+        }
+        final boolean loaderDowngrade;
+        public boolean loaderDowngrade() {
+            return loaderDowngrade;
+        }
+        final List<String> loaderOptions;
+        public List<String> loaderOptions() {
+            return loaderOptions;
+        }
+        final String loaderVersion;
+        public String loaderVersion() {
+            return loaderVersion;
+        }
+        final String installedLoader;
+        public String installedLoader() {
+            return installedLoader;
+        }
+        final String action;
+        public String action() {
+            return action;
+        }
+        final String installedVersion;
+        public String installedVersion() {
+            return installedVersion;
+        }
+        final String blocker;
+        public String blocker() {
+            return blocker;
+        }
+        final CatalogModels.Availability availability;
+        public CatalogModels.Availability availability() {
+            return availability;
+        }
+        final boolean needsConfirm;
+        public boolean needsConfirm() {
+            return needsConfirm;
+        }
 
         private Plan(Builder b) {
             gameVersion = b.gameVersion;
@@ -185,12 +306,21 @@ public final class InstallPlanner {
 
     /** The game and the LeviLamina of a new instance on which a modpack version runs. */
     public static final class SetupTarget<R extends GameRelease> {
+        final R game;
         /** The release of the game to download and import. */
-        public final R game;
+        public R game() {
+            return game;
+        }
+        final String gameKey;
         /** That game as the loader list writes it ("1.21.132.01"); the release's version name when no LeviLamina is needed. */
-        public final String gameKey;
+        public String gameKey() {
+            return gameKey;
+        }
+        final String loaderVersion;
         /** The LeviLamina to install on it; "" when the modpack needs none (it only depends on the client game). */
-        public final String loaderVersion;
+        public String loaderVersion() {
+            return loaderVersion;
+        }
 
         SetupTarget(R game, String gameKey, String loaderVersion) {
             this.game = game;

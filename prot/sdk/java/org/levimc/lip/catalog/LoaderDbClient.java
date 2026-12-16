@@ -25,13 +25,13 @@ public final class LoaderDbClient {
     public static final class Result {
         private Result() { throw new UnsupportedOperationException(); }
 
-        public final LoaderDb db;
+        public LoaderDb db() { throw new UnsupportedOperationException(); }
 
-        public final long fetchedAtMs;
+        public long fetchedAtMs() { throw new UnsupportedOperationException(); }
 
-        public final boolean stale;
+        public boolean stale() { throw new UnsupportedOperationException(); }
 
-        public final CatalogException error;
+        public CatalogException error() { throw new UnsupportedOperationException(); }
     }
 
     /** The id whose file of the catalogue, the file of LeviLamina, the loader list is read from. */
@@ -53,8 +53,8 @@ public final class LoaderDbClient {
 
     public Result cached() { throw new UnsupportedOperationException(); }
 
-    public Result load(Cancel c, boolean refresh) throws CatalogException { throw new UnsupportedOperationException(); }
+    public Result load(boolean refresh, Cancel c) throws CatalogException { throw new UnsupportedOperationException(); }
 
     /** The versions of LeviLamina the loader list has for the game of an instance {@code mcVersion}, in the order of the file. */
-    public List<String> supportedVersions(Cancel c, String mcVersion) throws CatalogException { throw new UnsupportedOperationException(); }
+    public List<String> supportedVersions(String mcVersion, Cancel c) throws CatalogException { throw new UnsupportedOperationException(); }
 }

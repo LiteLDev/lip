@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
+using Lip.Cli.Host;
 
 namespace Lip.Cli.Tests;
 

@@ -80,10 +80,16 @@ public final class LegacyVariants {
 
     /** The variant a launcher asks for ({@link #installVariant}). */
     public static final class Request {
+        final String variant;
         /** The variant to ask the package engine for. */
-        public final String variant;
+        public String variant() {
+            return variant;
+        }
+        final boolean fallback;
         /** Whether to ask for the variant installed instead when the release has no variant {@link #variant}. */
-        public final boolean fallback;
+        public boolean fallback() {
+            return fallback;
+        }
 
         Request(String variant, boolean fallback) {
             this.variant = variant;

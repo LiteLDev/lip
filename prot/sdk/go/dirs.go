@@ -9,7 +9,8 @@
 // file is not part of any Go build (prot/ has no go.mod).
 
 // Package dirs holds where the package manager keeps its files outside the
-// workspaces: its download cache.
+// workspaces: its download cache. The host computes the directories; the SDK
+// computes none (host.Environment).
 package dirs // import "github.com/LiteLDev/lip/sdk/go/dirs"
 
 import (
@@ -18,32 +19,19 @@ import (
 
 // PackagesDirName is the name of the package cache directory that an
 // application keeps below its own cache directory (LeviLauncher's
-// <cache>/Packages, set with SetCacheDirProvider). The default CacheDir does
-// not use it.
+// <cache>/Packages), which its Environment then gives as CacheDir.
 const PackagesDirName = "Packages"
 
 // ErrNoCacheDir is the failure of an operation that needs the cache
 // directory when CacheDir is "".
-var ErrNoCacheDir = errors.New("the cache directory is not known: on Windows, set LOCALAPPDATA;" +
-	" on other systems, set XDG_CACHE_HOME to an absolute path, or HOME")
-
-// SetCacheDirProvider overrides CacheDir with fn (nil restores the default).
-// An application sets this to place the package cache inside its own cache
-// directory. It is process-wide: set it once at startup.
-func SetCacheDirProvider(fn func() string) { panic("stub") }
+var ErrNoCacheDir = errors.New("the cache directory is not known: the host gives none")
 
 // CacheDir is the package cache (downloaded archives and git objects), data
-// that can be deleted without losing anything. By default it is lip's cache
-// directory (prot/lip-userspace.7.scd, "Directories"), shared with lip:
+// that can be deleted without losing anything: the cache directory of the
+// Environment of the host (host.Env().CacheDir(); lip's is the one of
+// prot/lip-userspace.7.scd, "Directories"), trimmed.
 //
-//   - on Windows, %LOCALAPPDATA%\lip\Cache;
-//   - on other systems, macOS included, $XDG_CACHE_HOME/lip, where an
-//     XDG_CACHE_HOME that is unset, empty or not an absolute path is
-//     $HOME/.cache.
-//
-// When it is not known (on Windows, LOCALAPPDATA is not set; elsewhere,
-// neither XDG_CACHE_HOME nor the home directory is known), CacheDir is "":
-// there is no cache, and a caller that needs one fails with ErrNoCacheDir.
-// The system temporary directory is never used instead
-// (prot/lip-userspace.7.scd).
+// When the host gives none, CacheDir is "": there is no cache, and a caller
+// that needs one fails with ErrNoCacheDir. The system temporary directory is
+// never used instead (prot/lip-userspace.7.scd).
 func CacheDir() string { panic("stub") }
