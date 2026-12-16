@@ -23,6 +23,7 @@
 //	HasJournal(), Recover(), Adopt()
 //	ReadLocal(path, side, platform), Store(LocalPackage)
 //	ImportLocalMod(path) -> identity, ReleaseLocalMod(identity)
+//	ImportModFolder(folder, directory, replace) -> bool, ReleaseModFolder(folder) -> bool
 //	CacheClean(), CacheSize()
 //
 // Dependency kinds (prot/lip-package.7.scd, "Dependency kinds"): keys
@@ -414,6 +415,57 @@ func (e *Engine) ImportLocalMod(ctx context.Context, path string) (string, error
 // ReleaseLocalMod uninstalls the content package identity that
 // ImportLocalMod installed.
 func (e *Engine) ReleaseLocalMod(ctx context.Context, identity string) error { panic("stub") }
+
+// ImportModFolder and ReleaseModFolder: .lip/state.json, else the one that
+// prot/lip-compatibility.7.scd, "tooth_lock.json" derives from a
+// tooth_lock.json (with the commits of its packages when resolveCommits,
+// as it is written then), else nil. other reports a state file of another
+// side or platform than the engine's.
+func (e *Engine) loadForModFolder(ctx context.Context, resolveCommits bool) (lf *pkgmodel.LockFile,
+	other bool, err error) {
+	lf, exists, err := pkgfile.LoadWorkspace(e.Dir)
+	if err != nil {
+		return nil, false, err
+	}
+	if exists {
+		return lf, lf.Side != e.side || (e.opts.Platform != "" && lf.Platform != e.opts.Platform), nil
+	}
+	env, err := e.determineEnvironment(nil)
+	if err != nil {
+		return nil, false, err
+	}
+	var p archiveProvider
+	if resolveCommits {
+		p = e.newProvider()
+	}
+	lf, err = e.readToothLock(ctx, e.Dir, env, p, resolveCommits)
+	return lf, false, err
+}
+
+// ImportModFolder copies every file below the directory source to
+// mods/<folder>/<relative path> (prot/lip-sdk.3.scd, "Mod folders"). A file
+// that exists there is replaced only when replace answers true for its
+// relative path, written with '/' (nil answers false). When
+// mods/<folder>/manifest.json.close exists, the mod stays disabled: the
+// manifest.json of source is written as manifest.json.close, which it always
+// replaces, and mods/<folder>/manifest.json is deleted. In the same
+// transaction the state file is written without the record of the owner of
+// the folder (the one installed package that owns files below it), or, without a state file, a new one of
+// the side and platform of the engine; the files of the folder then belong
+// to no package. False, changing nothing, when folder is not one name, the
+// state file is that of another side or platform, or the owner may not be
+// dropped.
+func (e *Engine) ImportModFolder(ctx context.Context, folder, source string, replace func(path string) bool) (bool, error) {
+	panic("stub")
+}
+
+// ReleaseModFolder writes the state file without the record of the owner of
+// mods/<folder>/, before the user deletes the whole
+// folder, and changes no file below mods/ (prot/lip-sdk.3.scd, "Mod
+// folders"). True also when no package owns the folder or the workspace has
+// no state file; then it writes nothing. False, changing nothing, as
+// ImportModFolder says.
+func (e *Engine) ReleaseModFolder(ctx context.Context, folder string) (bool, error) { panic("stub") }
 
 // EngineOptions are the environment of the operations of an engine
 // (prot/lip-sdk.3.scd, "engine"; prot/lip-workspace.7.scd, "Environment and

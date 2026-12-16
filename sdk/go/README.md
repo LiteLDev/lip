@@ -58,7 +58,7 @@ capability:
 | Configuration files of mods | `modconfig.Files`, `Read`, `Check`, `Save`, `SchemaSource` |
 | The load order of mods | `modorder.Compute`, `ComputePreferred`, `Write`, `WritePreferred`, `Load`, `LegacyPreferred` |
 | Modpacks | `modpack.BuildPlan`, `Exclude`, `Plan.Manifest`, `Plan.Write`; importing: `localcontent.LocalPackageArgument` |
-| Local content | `engine.ReadLocal`, `Engine.Store`, `Engine.ImportLocalMod`, `ReleaseLocalMod`, `Engine.Adopt`, `localcontent.Read`, `ZipIsPackage`, `archive.NewDirectorySource`, `OpenZipFile`, `install.FindWorld`, `WorldName` |
+| Local content | `engine.ReadLocal`, `Engine.Store`, `Engine.ImportLocalMod`, `ReleaseLocalMod`, `Engine.ImportModFolder`, `ReleaseModFolder`, `Engine.Adopt`, `localcontent.Read`, `ZipIsPackage`, `archive.NewDirectorySource`, `OpenZipFile`, `install.FindWorld`, `WorldName` |
 | Configuration of lip | `config.Store` (`Get`, `Set`, `Delete`, `List`, `RunHooks`) |
 | GitHub proxy, region | `config.EffectiveGithubProxy`, `NormalizeGithubProxy`, `IsValidGithubProxy`, `DescribeGithubProxy`, `IsMainlandChina`, `InMainlandChina`, `githubproxy.Rewrite` |
 | Network proxy | `httpclient.Transport`, `Proxy`, `ProxyFunc` |
