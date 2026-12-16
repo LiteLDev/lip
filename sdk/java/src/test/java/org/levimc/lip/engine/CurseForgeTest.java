@@ -1,5 +1,7 @@
 package org.levimc.lip.engine;
 
+import org.levimc.lip.Cancel;
+
 import org.levimc.lip.host.Reporter;
 
 import static org.junit.Assert.assertEquals;
@@ -46,8 +48,8 @@ public class CurseForgeTest {
         server.close();
     }
 
-    private PackageEngine engine(String game) {
-        return TestGame.on(new PackageEngine(ws, new Config(new File(tmp.getRoot(), "config"), new File(tmp.getRoot(), "cache")),
+    private Engine engine(String game) {
+        return TestGame.on(new Engine(ws, new Config(new File(tmp.getRoot(), "config"), new File(tmp.getRoot(), "cache")),
                 server.client, "android-arm64", null, BedrockLayout.gameData(GAME)), game).curseForge(url -> {
             asked.add(url);
             String body = api.get(url);
@@ -93,16 +95,16 @@ public class CurseForgeTest {
         serve(11, "addon.mcpack", U1);
         serve(21, "lib.mcpack", U2);
 
-        PackageEngine e = engine("1.21.132.1");
-        PackageEngine.Plan plan = e.install(Collections.singletonList("curseforge.com/100"), new PackageEngine.Options(), new Cancel(), listener);
+        Engine e = engine("1.21.132.1");
+        Engine.Plan plan = e.install(Collections.singletonList("curseforge.com/100"), new OperationOptions(), new Cancel(), listener);
         Map<String, String> versions = new HashMap<>();
-        for (PackageEngine.Installed p : plan.install) versions.put(p.identity, p.version);
+        for (InstalledPackage p : plan.install) versions.put(p.identity, p.version);
         assertEquals("11.0.0", versions.get("curseforge.com/100"));
         assertEquals("21.0.0", versions.get("curseforge.com/200"));
         assertTrue(new File(ws, GAME + "/behavior_packs/" + U1 + "/manifest.json").isFile());
 
-        PackageEngine.State state = e.state();
-        for (PackageEngine.Installed p : state.packages) {
+        Engine.State state = e.state();
+        for (InstalledPackage p : state.packages) {
             assertTrue(p.remote);
             assertNull(p.commit);
             if (p.identity.equals("curseforge.com/100")) {
@@ -113,23 +115,23 @@ public class CurseForgeTest {
 
         // A version of the project is chosen by version (here: back to an older file), and uninstalled like any package.
         serve(10, "addon-old.mcpack", U3);
-        e.update(Collections.singletonList("curseforge.com/100@10.0.0"), new PackageEngine.Options(), new Cancel(), listener);
-        e.uninstall(Collections.singletonList("curseforge.com/100"), new PackageEngine.Options(), new Cancel(), listener);
-        for (PackageEngine.Installed p : e.state().packages) assertTrue(p.identity, !p.identity.equals("curseforge.com/100"));
+        e.update(Collections.singletonList("curseforge.com/100@10.0.0"), new OperationOptions(), new Cancel(), listener);
+        e.uninstall(Collections.singletonList("curseforge.com/100"), new OperationOptions(), new Cancel(), listener);
+        for (InstalledPackage p : e.state().packages) assertTrue(p.identity, !p.identity.equals("curseforge.com/100"));
     }
 
     @Test
     public void refsOtherThanVersionsAndUnknownVersionsFail() throws Exception {
         project(100, "Addon", file(11, "addon.mcpack", 1, "", "2026-01-02T00:00:00Z"));
-        PackageEngine e = engine(null);
+        Engine e = engine(null);
         try {
-            e.install(Collections.singletonList("curseforge.com/100@branch:main"), new PackageEngine.Options(), new Cancel(), listener);
+            e.install(Collections.singletonList("curseforge.com/100@branch:main"), new OperationOptions(), new Cancel(), listener);
             fail("installed a branch");
         } catch (PackageException x) {
             assertEquals(PackageException.Kind.INVALID_ARGUMENT, x.kind);
         }
         try {
-            e.install(Collections.singletonList("curseforge.com/100@99.0.0"), new PackageEngine.Options(), new Cancel(), listener);
+            e.install(Collections.singletonList("curseforge.com/100@99.0.0"), new OperationOptions(), new Cancel(), listener);
             fail("installed a missing version");
         } catch (PackageException x) {
             assertEquals(PackageException.Kind.NO_PACKAGE_FOUND, x.kind);
@@ -143,7 +145,7 @@ public class CurseForgeTest {
                 file(32, "Frontline_RP_v1.2.mcpack", 1, "\"1.21.130\"", "2026-01-01T00:10:00Z"));
         serve(31, "Frontline_BP_v1.2.mcpack", U1);
         serve(32, "Frontline_RP_v1.2.mcpack", U2);
-        PackageEngine.Plan plan = engine("1.21.130").install(Collections.singletonList("curseforge.com/300@31.0.0"), new PackageEngine.Options(),
+        Engine.Plan plan = engine("1.21.130").install(Collections.singletonList("curseforge.com/300@31.0.0"), new OperationOptions(),
                 new Cancel(), listener);
         assertEquals(1, plan.install.size());
         assertTrue(new File(ws, GAME + "/behavior_packs/" + U1 + "/manifest.json").isFile());

@@ -6,7 +6,8 @@ import com.google.gson.JsonObject;
 import org.levimc.lip.engine.Bedrock;
 import org.levimc.lip.engine.BedrockLayout;
 import org.levimc.lip.host.Reporter;
-import org.levimc.lip.engine.PackageEngine;
+import org.levimc.lip.engine.Engine;
+import org.levimc.lip.engine.InstalledPackage;
 import org.levimc.lip.modpack.ModpackExport;
 
 import java.io.File;
@@ -41,15 +42,15 @@ public final class ContentAdoption {
      * the local store of {@code workspace} for {@code platform}: mod folders whose manifest.json names them, the packs of
      * the layout (one per pack id), and its worlds that no package wrote.
      */
-    public static List<PackageEngine.Adoption> scan(File workspace, BedrockLayout layout, PackageEngine.State state,
+    public static List<Engine.Adoption> scan(File workspace, BedrockLayout layout, Engine.State state,
                                                     String platform, Reporter log) {
         Set<String> owned = new HashSet<>(), identities = new HashSet<>();
         List<ModpackExport.Pkg> pkgs = ModpackExport.Pkg.of(state.packages);
-        for (PackageEngine.Installed p : state.packages) {
+        for (InstalledPackage p : state.packages) {
             identities.add(key(p.id));
             for (String f : p.files) owned.add(key(f));
         }
-        List<PackageEngine.Adoption> out = new ArrayList<>();
+        List<Engine.Adoption> out = new ArrayList<>();
 
         File mods = new File(workspace, "mods");
         for (String folder : subdirs(mods)) {
@@ -62,7 +63,7 @@ public final class ContentAdoption {
             if (name == null || !name.isJsonPrimitive() || !folder.equals(name.getAsString())) continue; // no identity
             if (identities.contains(key(ContentPackages.INTERNAL + "mcmod/" + folder))) continue;
             try {
-                out.add(new PackageEngine.Adoption(ContentPackages.landMod(workspace, dir, folder, state.side, platform).source, files));
+                out.add(new Engine.Adoption(ContentPackages.landMod(workspace, dir, folder, state.side, platform).source, files));
             } catch (IOException | RuntimeException e) {
                 log.warning("Not adopting the mod " + folder + ": " + e.getMessage());
             }
@@ -94,7 +95,7 @@ public final class ContentAdoption {
                 File dir = p.getValue().get(0);
                 File copy = zipped(workspace, dir, dir.getName() + ".mcpack");
                 try {
-                    out.add(new PackageEngine.Adoption(ContentPackages.land(workspace, copy, copy.getName(), state.side, platform).source,
+                    out.add(new Engine.Adoption(ContentPackages.land(workspace, copy, copy.getName(), state.side, platform).source,
                             packFiles.get(p.getKey())));
                 } finally {
                     discard(copy);
@@ -117,7 +118,7 @@ public final class ContentAdoption {
                 File copy = zipped(workspace, dir, (levelName.isEmpty() ? folder : levelName) + ".mcworld");
                 try {
                     // A world is never owned (lip-workspace(7)): the package records no files.
-                    out.add(new PackageEngine.Adoption(ContentPackages.land(workspace, copy, copy.getName(), state.side, platform).source,
+                    out.add(new Engine.Adoption(ContentPackages.land(workspace, copy, copy.getName(), state.side, platform).source,
                             Collections.<String>emptyList()));
                 } finally {
                     discard(copy);

@@ -26,7 +26,7 @@ import java.util.zip.DataFormatException;
 import java.util.zip.Inflater;
 
 import org.levimc.lip.config.GithubProxy;
-import org.levimc.lip.engine.Cancel;
+import org.levimc.lip.Cancel;
 import org.levimc.lip.host.Progress;
 import org.levimc.lip.host.Reporter;
 

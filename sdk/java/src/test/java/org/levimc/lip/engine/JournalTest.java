@@ -1,5 +1,7 @@
 package org.levimc.lip.engine;
 
+import org.levimc.lip.Cancel;
+
 import org.levimc.lip.host.Reporter;
 
 import static org.junit.Assert.assertArrayEquals;
@@ -26,12 +28,12 @@ public class JournalTest {
     @Rule
     public TemporaryFolder tmp = new TemporaryFolder();
     private File ws;
-    private PackageEngine engine;
+    private Engine engine;
 
     @Before
     public void setUp() throws Exception {
         ws = tmp.newFolder("ws");
-        engine = new PackageEngine(ws, new Config(tmp.newFolder("config"), tmp.newFolder("cache")), new OkHttpClient(), "android-arm64", null);
+        engine = new Engine(ws, new Config(tmp.newFolder("config"), tmp.newFolder("cache")), new OkHttpClient(), "android-arm64", null);
         write("keep.txt", "old");
         write("gone.txt", "g");
         write("dir/x.txt", "x");
@@ -73,13 +75,13 @@ public class JournalTest {
     public void recoveryUndoesAnUncommittedOperation() throws Exception {
         crash(false);
         assertEquals("new", read("keep.txt"));
-        assertTrue(PackageEngine.hasJournal(ws));
+        assertTrue(Engine.hasJournal(ws));
         assertTrue(engine.recover(new Cancel(), Reporter.NONE));
         assertEquals("old", read("keep.txt"));
         assertEquals("g", read("gone.txt"));
         assertEquals("x", read("dir/x.txt"));
         assertFalse(new File(ws, "new").exists());
-        assertFalse(PackageEngine.hasJournal(ws));
+        assertFalse(Engine.hasJournal(ws));
         assertArrayEquals(new String[] {".lip", "dir", "gone.txt", "keep.txt"}, sorted(ws.list()));
         assertArrayEquals(new String[] {"x.txt"}, new File(ws, "dir").list());
         assertFalse(engine.recover(new Cancel(), Reporter.NONE));
@@ -122,7 +124,7 @@ public class JournalTest {
         assertTrue(lines[0].contains("\"Begin\"") && lines[1].contains("\"ro\"") && lines[2].contains("\"ro/sub\"")
                 && lines[3].contains("ro/sub/f.txt"));
         assertTrue(engine.recover(new Cancel(), Reporter.NONE)); // writable again: the rest is undone
-        assertFalse(new File(ws, "ro").exists() || PackageEngine.hasJournal(ws));
+        assertFalse(new File(ws, "ro").exists() || Engine.hasJournal(ws));
     }
 
     private static String[] sorted(String[] a) {
@@ -143,7 +145,7 @@ public class JournalTest {
             }
         }
         try (Journal held = Journal.lock(alias)) {
-            assertFalse(PackageEngine.hasJournal(ws));
+            assertFalse(Engine.hasJournal(ws));
         }
     }
 

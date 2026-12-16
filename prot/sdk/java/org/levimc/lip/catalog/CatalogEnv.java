@@ -13,7 +13,7 @@ import java.util.concurrent.Executor;
 import okhttp3.OkHttpClient;
 import okhttp3.Response;
 
-import org.levimc.lip.engine.Cancel;
+import org.levimc.lip.Cancel;
 
 /**
  * What the catalogue ({@link Catalog}), the loader list ({@link LoaderDbClient}) and the versions of the client

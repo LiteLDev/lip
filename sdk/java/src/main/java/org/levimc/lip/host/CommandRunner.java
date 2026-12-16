@@ -5,7 +5,7 @@ import java.io.IOException;
 import java.util.Map;
 import java.util.function.Consumer;
 
-import org.levimc.lip.engine.Cancel;
+import org.levimc.lip.Cancel;
 
 /**
  * Runs the commands of packages, such as hook commands (lip-sdk(3), "Host interfaces"). The host decides how: with

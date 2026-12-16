@@ -7,6 +7,8 @@
 // and a final field is declared without its initialisation unless its value is part of the API.
 package org.levimc.lip.engine;
 
+import org.levimc.lip.Cancel;
+
 import java.io.File;
 import java.util.List;
 import java.util.Map;
@@ -28,7 +30,7 @@ import org.levimc.lip.versions.GameVersion;
  * workspace, the default; a workspace of lip is a server one); platform (RID) as the state file records it, else the
  * device's. All calls block; call them off the main thread.
  */
-public final class PackageEngine {
+public final class Engine {
     /** An operation on the packages of a workspace. */
     public enum Action {
         INSTALL,
@@ -36,43 +38,7 @@ public final class PackageEngine {
         UNINSTALL;
     }
 
-    /** The options of an operation (cli 5.1-5.3); all off by default. */
-    public static final class Options {
-        public Options() { throw new UnsupportedOperationException(); }
 
-        /**
-         * A dry run (prot/lip.1.scd, "Dry run"): resolves and returns the plan, takes no lock, changes no file and asks
-         * the host to install no game; it asks the confirmer nothing.
-         */
-        public Options dryRun(boolean on) { throw new UnsupportedOperationException(); }
-
-        /** Runs no hook command (prot/lip-workspace.7.scd, "Confirming hook commands"). */
-        public Options ignoreScripts(boolean on) { throw new UnsupportedOperationException(); }
-
-        /**
-         * Leaves dependencies out: installs, updates or uninstalls the packages the arguments name only, keeping every
-         * other installed package, and may uninstall a package that is not explicitly installed. The workspace may then
-         * miss dependencies.
-         */
-        public Options noDependencies(boolean on) { throw new UnsupportedOperationException(); }
-
-        public boolean dryRun() { throw new UnsupportedOperationException(); }
-
-        public boolean ignoreScripts() { throw new UnsupportedOperationException(); }
-
-        public boolean noDependencies() { throw new UnsupportedOperationException(); }
-    }
-
-    /** The identities of the installed packages (cli "list"), in installation order. */
-    public static final class PackageList {
-        private PackageList() { throw new UnsupportedOperationException(); }
-
-        /** Those explicitly installed. */
-        public final List<String> explicit;
-
-        /** Those installed as dependencies only. */
-        public final List<String> implicit;
-    }
 
     /** Content to adopt: the local source of its content package and the files of the workspace it already has. */
     public static final class Adoption {
@@ -109,9 +75,9 @@ public final class PackageEngine {
     public static final class Plan {
         public Plan() { throw new UnsupportedOperationException(); }
 
-        public final List<Installed> install;
+        public final List<InstalledPackage> install;
 
-        public final List<Installed> uninstall;
+        public final List<InstalledPackage> uninstall;
 
         public final List<String> markExplicit;
 
@@ -139,40 +105,6 @@ public final class PackageEngine {
         public boolean isEmpty() { throw new UnsupportedOperationException(); }
     }
 
-    /** One change of an operation (prot/lip-sdk.3.scd, {@code PlannedPackage}). */
-    public static final class PlannedPackage {
-        private PlannedPackage() { throw new UnsupportedOperationException(); }
-
-        /** The package is installed; it was not before. */
-        public static final String INSTALL = "install";
-
-        /** The package is uninstalled. */
-        public static final String UNINSTALL = "uninstall";
-
-        /**
-         * The installed package is installed again: another version, commit or source of the same identity, or its
-         * content restored from its local source.
-         */
-        public static final String REPLACE = "replace";
-
-        /** Only whether the package is explicitly installed changes. */
-        public static final String MARK = "mark";
-
-        /** The identity: of the package, or of the game ({@code github.com/LiteLDev/minecraft}). */
-        public final String identity;
-
-        /** The version it is installed at, or that is uninstalled. */
-        public final String version;
-
-        /** One of {@link #INSTALL}, {@link #UNINSTALL}, {@link #REPLACE} and {@link #MARK}. */
-        public final String action;
-
-        /** Whether its package file is read from a tooth.json (prot/lip-compatibility.7.scd). */
-        public final boolean fromToothJson;
-
-        /** For the game, the game installed or upgraded (null when its version is that of no build); null for a package. */
-        public final GameVersion game;
-    }
 
     /** The state of a workspace (workspace 7.1). */
     public static final class State {
@@ -183,7 +115,7 @@ public final class PackageEngine {
         public final String platform;
 
         /** In installation order. */
-        public final List<Installed> packages;
+        public final List<InstalledPackage> packages;
 
         /**
          * Reads the content of a state file ({@code .lip/state.json}, prot/state.json.5.scd) without a workspace; an invalid
@@ -192,71 +124,18 @@ public final class PackageEngine {
         public static State parse(byte[] stateJson) throws PackageException { throw new UnsupportedOperationException(); }
     }
 
-    /** One installed package. */
-    public static final class Installed {
-        private Installed() { throw new UnsupportedOperationException(); }
-
-        public final String identity;
-
-        public final String id;
-
-        public final String variant;
-
-        public final String version;
-
-        public final String source;
-
-        /** The {@code ref} of prot/lip-sdk.3.scd: {@link #source}. */
-        public final String ref;
-
-        public final String commit;
-
-        public final boolean explicit;
-
-        /** Whether its source is a remote repository (a GitHub id, curseforge.com/*, LeviLamina), not a file or URL. */
-        public final boolean remote;
-
-        public final List<String> files;
-
-        public final JsonObject manifest;
-
-        /** The {@code info.name} of its package file, or null. */
-        public final String name;
-
-        /** The {@code info.description} of its package file, or null. */
-        public final String description;
-
-        /** The {@code info.logo} of its package file (an https URL), or null. */
-        public final String logo;
-
-        /** The {@code info.tags} of its package file, empty when absent. */
-        public final List<String> tags;
-
-        /**
-         * Whether its package file was read from a tooth.json, as the state file records it
-         * ({@code x-levilauncher-read-from}, prot/state.json.5.scd, written with {@link PackageEngine#legacyRoleVariants});
-         * false when it records nothing.
-         */
-        public final boolean fromToothJson;
-
-        /** The dependencies of its entry ("id" or "id#variant" to range). */
-        public Map<String, String> deps() { throw new UnsupportedOperationException(); }
-
-        /** The mod name, from the {@code mods/<name>/manifest.json} it owns; or null. */
-        public String modName() { throw new UnsupportedOperationException(); }
-    }
 
     /** The default side of a workspace: an instance of a launcher. */
     public static final String SIDE = "client";
 
     /** {@code defaultGithubProxy} (or null) applies when config.toml sets no {@code github_proxy}. */
-    public PackageEngine(File workspace, Config config, OkHttpClient client, String devicePlatform, String defaultGithubProxy) { throw new UnsupportedOperationException(); }
+    public Engine(File workspace, Config config, OkHttpClient client, String devicePlatform, String defaultGithubProxy) { throw new UnsupportedOperationException(); }
 
     /** {@code layout} (or null for none) is where the Bedrock content of packages goes. */
-    public PackageEngine(File workspace, Config config, OkHttpClient client, String devicePlatform, String defaultGithubProxy, BedrockLayout layout) { throw new UnsupportedOperationException(); }
+    public Engine(File workspace, Config config, OkHttpClient client, String devicePlatform, String defaultGithubProxy, BedrockLayout layout) { throw new UnsupportedOperationException(); }
 
     /** Sets how the engine reads the CurseForge API (null: packages of CurseForge cannot be resolved); returns this. */
-    public PackageEngine curseForge(CurseForge.Reader reader) { throw new UnsupportedOperationException(); }
+    public Engine curseForge(CurseForge.Reader reader) { throw new UnsupportedOperationException(); }
 
     /**
      * Sets the side of the workspace (prot/lip-workspace.7.scd, "Environment and layout"): {@code "client"} (the
@@ -265,7 +144,7 @@ public final class PackageEngine {
      * ({@code mc/bds/versions/index.json}), its build hint being the variant of {@code minecraft[#windows|#linux]} or
      * the build of the platform.
      */
-    public PackageEngine side(String side) { throw new UnsupportedOperationException(); }
+    public Engine side(String side) { throw new UnsupportedOperationException(); }
 
     /** The side of the workspace. */
     public String side() { throw new UnsupportedOperationException(); }
@@ -277,7 +156,7 @@ public final class PackageEngine {
      * release of X read from a package file, the two are one package, installing one replaces the other, and the
      * state file records which file each package was read from ({@code x-levilauncher-read-from}).
      */
-    public PackageEngine legacyRoleVariants(boolean on) { throw new UnsupportedOperationException(); }
+    public Engine legacyRoleVariants(boolean on) { throw new UnsupportedOperationException(); }
 
     /**
      * Sets the host's game of the workspace (prot/lip-package.7.scd, "Dependency kinds"): what satisfies the virtual
@@ -285,13 +164,13 @@ public final class PackageEngine {
      * the game they need; returns this. Without one, a virtual dependency is taken as satisfied, with a warning, and an
      * argument that names the game is {@code NO_PACKAGE_FOUND}.
      */
-    public PackageEngine gameProvider(GameProvider provider) { throw new UnsupportedOperationException(); }
+    public Engine gameProvider(GameProvider provider) { throw new UnsupportedOperationException(); }
 
     /** Sets what runs hook commands (null: none runs, and an operation that would run one fails); returns this. */
-    public PackageEngine commandRunner(CommandRunner runner) { throw new UnsupportedOperationException(); }
+    public Engine commandRunner(CommandRunner runner) { throw new UnsupportedOperationException(); }
 
     /** Sets who confirms hook commands and a new game (null: {@link Confirmer#UNATTENDED}: hooks run, no game is installed); returns this. */
-    public PackageEngine confirmer(Confirmer confirmer) { throw new UnsupportedOperationException(); }
+    public Engine confirmer(Confirmer confirmer) { throw new UnsupportedOperationException(); }
 
     /** {@code url} through the GitHub proxy {@code proxy} when it is a GitHub request; else null. */
     public static String githubProxied(String proxy, String url) { throw new UnsupportedOperationException(); }
@@ -308,27 +187,27 @@ public final class PackageEngine {
      */
     public List<PlannedPackage> plan(List<String> requests, boolean update, Cancel cancel, Reporter reporter) throws PackageException { throw new UnsupportedOperationException(); }
 
-    /** What {@code action} would do, as a dry run of it ({@link Options#dryRun}) returns it; changes nothing. */
-    public Plan plan(Action action, List<String> args, Options options, Cancel cancel, Reporter reporter) throws PackageException { throw new UnsupportedOperationException(); }
+    /** What {@code action} would do, as a dry run of it ({@link OperationOptions#dryRun}) returns it; changes nothing. */
+    public Plan plan(Action action, List<String> args, OperationOptions options, Cancel cancel, Reporter reporter) throws PackageException { throw new UnsupportedOperationException(); }
 
     /**
      * Installs packages; each becomes explicitly installed (cli 5.1). Every package, LiteLDev ones included, takes its
      * versions from the git version tags of its repository. An argument that names the game asks the host for it.
      */
-    public Plan install(List<String> sources, Options options, Cancel cancel, Reporter reporter) throws PackageException { throw new UnsupportedOperationException(); }
+    public Plan install(List<String> sources, OperationOptions options, Cancel cancel, Reporter reporter) throws PackageException { throw new UnsupportedOperationException(); }
 
     /** Updates the installed packages the sources name, or every explicitly installed one without any (cli 5.3). */
-    public Plan update(List<String> sources, Options options, Cancel cancel, Reporter reporter) throws PackageException { throw new UnsupportedOperationException(); }
+    public Plan update(List<String> sources, OperationOptions options, Cancel cancel, Reporter reporter) throws PackageException { throw new UnsupportedOperationException(); }
 
     /**
      * Uninstalls explicitly installed packages by identity, with the dependencies nothing else needs (cli 5.2). The
      * game is never removed: an argument that names it is {@code INVALID_ARGUMENT}, and the game, its files and its
      * record in the state file stay.
      */
-    public Plan uninstall(List<String> identities, Options options, Cancel cancel, Reporter reporter) throws PackageException { throw new UnsupportedOperationException(); }
+    public Plan uninstall(List<String> identities, OperationOptions options, Cancel cancel, Reporter reporter) throws PackageException { throw new UnsupportedOperationException(); }
 
     /** The explicitly and the implicitly installed packages, read as {@link #state()} reads them. */
-    public PackageList list() throws PackageException { throw new UnsupportedOperationException(); }
+    public InstalledList list() throws PackageException { throw new UnsupportedOperationException(); }
 
     /** Deletes the cache directory (cli 5.9), reporting the stage {@code CACHE_CLEAN}. */
     public void cacheClean(Cancel cancel, Reporter reporter) throws PackageException { throw new UnsupportedOperationException(); }
@@ -355,34 +234,7 @@ public final class PackageEngine {
      */
     public List<String> adopt(Cancel cancel, Reporter reporter) throws PackageException { throw new UnsupportedOperationException(); }
 
-    /** A package read from a local path (prot/lip-sdk.3.scd, {@code LocalPackage}), which {@link #store} keeps. */
-    public static final class LocalPackage {
-        private LocalPackage() { throw new UnsupportedOperationException(); }
 
-        /** The package is a LeviMC package (lip.toml or tooth.json, or a local package file), not content. */
-        public static final String PACKAGE = "package";
-
-        public final String id;
-
-        public final String version;
-
-        /** Its {@code info.name}: the mod name, the pack name, the level or file name; or null. */
-        public final String name;
-
-        /** {@code "mcmod"}, {@code "mcpack"}, {@code "mcaddon"}, {@code "mcworld"}, or {@link #PACKAGE}. */
-        public final String type;
-
-        /** A copy of the bytes of its package file: the lip.toml of a content package; of a LeviMC package, its lip.toml, else its tooth.json. */
-        public byte[] manifest() { throw new UnsupportedOperationException(); }
-    }
-
-    /**
-     * Reads the local path {@code path} (prot/lip-package.7.scd, "Local paths", "Content packages"; prot/lip-sdk.3.scd,
-     * {@code engine.readLocal}): a LeviMC package, or content as its content package with an entry for (side,
-     * platform). {@code LOCAL_NOT_FOUND} when it names nothing, {@code LOCAL_NOT_A_PACKAGE} when it names no package,
-     * {@code INVALID_PACKAGE} when its package file is not valid.
-     */
-    public static LocalPackage readLocal(File path, String side, String platform) throws PackageException { throw new UnsupportedOperationException(); }
 
     /**
      * Keeps the archive of {@code p} in this workspace, at {@code .lip/local/<sha256>} (prot/lip-sdk.3.scd, "Local
@@ -431,9 +283,9 @@ public final class PackageEngine {
 
     /**
      * The installed packages, from the state file, in installation order (prot/lip-sdk.3.scd, {@code Engine.packages});
-     * the {@code ref} of lip-sdk(3) is {@link Installed#source}.
+     * the {@code ref} of lip-sdk(3) is {@link InstalledPackage#source}.
      */
-    public List<Installed> packages() throws PackageException { throw new UnsupportedOperationException(); }
+    public List<InstalledPackage> packages() throws PackageException { throw new UnsupportedOperationException(); }
 
     /** The state file, read without the lock (workspace 7.2); a tooth_lock.json is read without commits. */
     public State state() throws PackageException { throw new UnsupportedOperationException(); }

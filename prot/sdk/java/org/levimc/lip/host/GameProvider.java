@@ -10,7 +10,7 @@ package org.levimc.lip.host;
 import java.io.File;
 import java.io.IOException;
 
-import org.levimc.lip.engine.Cancel;
+import org.levimc.lip.Cancel;
 
 /**
  * The game of a workspace (lip-sdk(3), "Host interfaces"; prot/lip-package.7.scd, "Dependency kinds"): what satisfies

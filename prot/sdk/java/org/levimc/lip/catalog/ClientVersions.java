@@ -9,7 +9,7 @@ package org.levimc.lip.catalog;
 
 import java.util.List;
 
-import org.levimc.lip.engine.Cancel;
+import org.levimc.lip.Cancel;
 
 /**
  * The versions of the client of a platform (prot/lip-catalog.7.scd, "Versions of the client"): the versions of the client of

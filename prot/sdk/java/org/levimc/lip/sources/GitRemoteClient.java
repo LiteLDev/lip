@@ -12,7 +12,7 @@ import java.io.InputStream;
 import java.util.Collection;
 import java.util.List;
 
-import org.levimc.lip.engine.Cancel;
+import org.levimc.lip.Cancel;
 import org.levimc.lip.host.Reporter;
 
 import okhttp3.OkHttpClient;

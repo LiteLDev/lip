@@ -1,5 +1,7 @@
 package org.levimc.lip.engine;
 
+import org.levimc.lip.Cancel;
+
 import org.levimc.lip.host.Progress;
 import org.levimc.lip.host.Reporter;
 

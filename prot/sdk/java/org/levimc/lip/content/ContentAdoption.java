@@ -11,7 +11,7 @@ import java.io.File;
 import java.util.List;
 
 import org.levimc.lip.engine.BedrockLayout;
-import org.levimc.lip.engine.PackageEngine;
+import org.levimc.lip.engine.Engine;
 import org.levimc.lip.host.Reporter;
 
 /**
@@ -28,5 +28,5 @@ public final class ContentAdoption {
      * the local store of {@code workspace} for {@code platform}: mod folders whose manifest.json names them, the packs of
      * the layout (one per pack id), and its worlds that no package wrote.
      */
-    public static List<PackageEngine.Adoption> scan(File workspace, BedrockLayout layout, PackageEngine.State state, String platform, Reporter log) { throw new UnsupportedOperationException(); }
+    public static List<Engine.Adoption> scan(File workspace, BedrockLayout layout, Engine.State state, String platform, Reporter log) { throw new UnsupportedOperationException(); }
 }

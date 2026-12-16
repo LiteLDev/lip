@@ -52,7 +52,7 @@ public final class PackageException extends LipException {
     }
 
     /**
-     * A failure of the role variants ({@link PackageEngine#legacyRoleVariants}; prot/lip-workspace.7.scd, "Role
+     * A failure of the role variants ({@link Engine#legacyRoleVariants}; prot/lip-workspace.7.scd, "Role
      * variants") that an application can act on, as the Go and C# engines tell them.
      */
     public enum RoleFailure {

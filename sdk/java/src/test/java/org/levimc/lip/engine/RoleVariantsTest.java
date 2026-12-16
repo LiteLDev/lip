@@ -1,5 +1,7 @@
 package org.levimc.lip.engine;
 
+import org.levimc.lip.Cancel;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
@@ -31,7 +33,7 @@ public class RoleVariantsTest {
     public TemporaryFolder tmp = new TemporaryFolder();
     private TestHttps server;
     private File ws;
-    private PackageEngine engine;
+    private Engine engine;
     private final List<String> log = Collections.synchronizedList(new ArrayList<>());
     private final Reporter reporter = TestReporter.to(log);
 
@@ -40,8 +42,8 @@ public class RoleVariantsTest {
         assumeTrue(TestHttps.hasGit());
         server = new TestHttps(tmp.newFolder("server"));
         ws = tmp.newFolder("ws");
-        engine = new PackageEngine(ws, new Config(tmp.newFolder("config"), new File(tmp.getRoot(), "cache")), server.client,
-                "android-arm64", null).legacyRoleVariants(true);
+        engine = EngineFactory.open(ws, new EngineOptions().platform("android-arm64").legacyRoleVariants(true),
+                new Config(tmp.newFolder("config"), new File(tmp.getRoot(), "cache")), server.client);
         server.commit(LIB, "v1.0.0", "lip.toml", "format = 4\nid = \"" + LIB + "\"\nversion = \"1.0.0\"\n"
                 + "[info]\nname = \"Lib\"\ndescription = \"A library\"\nlogo = \"https://example.com/lib.png\"\ntags = [\"a\", \"b\"]\n"
                 + "[[variants.\"\"]]\nside = \"client\"\nplatform = \"android-arm64\"\n"
@@ -71,32 +73,32 @@ public class RoleVariantsTest {
                 + "\", \"dest\": \"" + file + "\"}]}]}]}";
     }
 
-    private PackageEngine.Plan install(String... args) throws PackageException {
-        return engine.install(Arrays.asList(args), new PackageEngine.Options(), new Cancel(), reporter);
+    private Engine.Plan install(String... args) throws PackageException {
+        return engine.install(Arrays.asList(args), new OperationOptions(), new Cancel(), reporter);
     }
 
-    private static List<String> changes(PackageEngine.Plan plan) {
+    private static List<String> changes(Engine.Plan plan) {
         List<String> out = new ArrayList<>();
-        for (PackageEngine.PlannedPackage p : plan.packages) out.add(p + (p.fromToothJson ? " tooth" : ""));
+        for (PlannedPackage p : plan.packages) out.add(p + (p.fromToothJson ? " tooth" : ""));
         return out;
     }
 
-    private PackageEngine.Installed installed(String identity) throws PackageException {
-        for (PackageEngine.Installed p : engine.packages()) if (p.identity.equals(identity)) return p;
+    private InstalledPackage installed(String identity) throws PackageException {
+        for (InstalledPackage p : engine.packages()) if (p.identity.equals(identity)) return p;
         return null;
     }
 
     @Test
     public void aClientDependencyOfAToothJsonIsSatisfiedByThePackageFile() throws Exception {
-        PackageEngine.Plan dry = engine.plan(PackageEngine.Action.INSTALL, Collections.singletonList(MOD),
-                new PackageEngine.Options(), new Cancel(), reporter);
+        Engine.Plan dry = engine.plan(Engine.Action.INSTALL, Collections.singletonList(MOD),
+                new OperationOptions(), new Cancel(), reporter);
         assertEquals(Arrays.asList("install " + LIB + " 1.0.0", "install " + MOD + " 1.0.0 tooth"), changes(dry));
         assertFalse(new File(ws, "mod.txt").exists());
         assertEquals(dry.packages.toString(), engine.plan(Collections.singletonList(MOD), false, new Cancel(), reporter).toString());
-        PackageEngine.Plan plan = install(MOD);
+        Engine.Plan plan = install(MOD);
         assertEquals(changes(dry), changes(plan));
         assertTrue(new File(ws, "lib.txt").exists());
-        PackageEngine.Installed lib = installed(LIB), mod = installed(MOD);
+        InstalledPackage lib = installed(LIB), mod = installed(MOD);
         assertFalse(lib.explicit);
         assertFalse(lib.fromToothJson);
         assertEquals("lip.toml", lib.manifest.get(Resolver.READ_FROM).getAsString());
@@ -133,7 +135,7 @@ public class RoleVariantsTest {
         install(OLD + "#client@1.0.0");
         assertEquals("1", new String(java.nio.file.Files.readAllBytes(new File(ws, "old.txt").toPath()), "UTF-8"));
         assertTrue(installed(OLD + "#client").fromToothJson);
-        PackageEngine.Plan plan = install(OLD);
+        Engine.Plan plan = install(OLD);
         assertEquals(Arrays.asList("uninstall " + OLD + "#client 1.0.0 tooth", "install " + OLD + " 2.0.0"), changes(plan));
         assertNull(installed(OLD + "#client"));
         assertTrue(installed(OLD).explicit);
@@ -144,7 +146,7 @@ public class RoleVariantsTest {
     public void aToothJsonWithAClientBuildDoesNotReplaceThePackageFileByItsDefaultVariant() throws Exception {
         install(OLD);
         try {
-            engine.update(Collections.singletonList(OLD + "@1.0.0"), new PackageEngine.Options(), new Cancel(), reporter);
+            engine.update(Collections.singletonList(OLD + "@1.0.0"), new OperationOptions(), new Cancel(), reporter);
             fail();
         } catch (PackageException e) {
             assertEquals(PackageException.Kind.INVALID_ARGUMENT, e.kind);
@@ -152,7 +154,7 @@ public class RoleVariantsTest {
             assertTrue(e.getMessage(), e.getMessage().contains("Request " + OLD + "#client"));
         }
         // The request of the client build replaces the package file in place.
-        PackageEngine.Plan plan = install(OLD + "#client@1.0.0");
+        Engine.Plan plan = install(OLD + "#client@1.0.0");
         assertEquals(Arrays.asList("uninstall " + OLD + " 2.0.0", "install " + OLD + "#client 1.0.0 tooth"), changes(plan));
         assertEquals(1, engine.packages().size());
         assertTrue(installed(OLD + "#client").explicit);

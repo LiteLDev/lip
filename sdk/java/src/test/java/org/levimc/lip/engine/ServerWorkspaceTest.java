@@ -1,5 +1,7 @@
 package org.levimc.lip.engine;
 
+import org.levimc.lip.Cancel;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -36,7 +38,7 @@ public class ServerWorkspaceTest {
     private TestHttps server;
     private File ws;
     private TestGame game;
-    private PackageEngine engine;
+    private Engine engine;
     private final List<String> log = Collections.synchronizedList(new ArrayList<>());
     private final Reporter reporter = TestReporter.to(log);
     private final List<String> asked = new ArrayList<>();
@@ -52,7 +54,7 @@ public class ServerWorkspaceTest {
         server = new TestHttps(tmp.newFolder("server"));
         ws = tmp.newFolder("ws");
         game = TestGame.installable(null);
-        engine = new PackageEngine(ws, new Config(tmp.newFolder("config"), new File(tmp.getRoot(), "cache")), server.client,
+        engine = new Engine(ws, new Config(tmp.newFolder("config"), new File(tmp.getRoot(), "cache")), server.client,
                 "linux-x64", null).side("server").gameProvider(game).confirmer(new Confirmer() {
                     @Override
                     public boolean confirmHooks(List<HookConfirmation> hooks) {
@@ -95,10 +97,10 @@ public class ServerWorkspaceTest {
     }
 
     private String plan(String gameKey) throws Exception {
-        PackageEngine.Plan p = engine.install(Collections.singletonList(dependent(gameKey)),
-                new PackageEngine.Options().dryRun(true), new Cancel(), reporter);
+        Engine.Plan p = engine.install(Collections.singletonList(dependent(gameKey)),
+                new OperationOptions().dryRun(true), new Cancel(), reporter);
         List<String> installs = new ArrayList<>();
-        for (PackageEngine.Installed i : p.install) installs.add(i.identity + " " + i.version);
+        for (InstalledPackage i : p.install) installs.add(i.identity + " " + i.version);
         return p.game + " (" + p.gameBuildHint + ") " + installs;
     }
 
@@ -132,7 +134,7 @@ public class ServerWorkspaceTest {
 
     @Test
     public void installRecordsTheGameAndUninstallKeepsIt() throws Exception {
-        engine.install(Collections.singletonList(dependent("bds#linux")), new PackageEngine.Options(), new Cancel(), reporter);
+        engine.install(Collections.singletonList(dependent("bds#linux")), new OperationOptions(), new Cancel(), reporter);
         assertEquals(Collections.singletonList("null -> 1.21.132-patch.3"), asked);
         assertEquals(Arrays.asList("installed", "install 1.21.132-patch.3 linux"), game.calls);
         assertTrue(state(), state().contains("\"side\": \"server\""));
@@ -146,7 +148,7 @@ public class ServerWorkspaceTest {
         assertEquals("linux", g.buildHint);
         assertFalse(g.preview);
 
-        engine.uninstall(Collections.singletonList("example.com/p/mod"), new PackageEngine.Options(), new Cancel(), reporter);
+        engine.uninstall(Collections.singletonList("example.com/p/mod"), new OperationOptions(), new Cancel(), reporter);
         assertTrue(engine.state().packages.isEmpty());
         assertEquals("1.21.132-patch.3", game.game);
         assertTrue(state(), state().contains("\"build\": \"1.21.132.3\""));
@@ -163,7 +165,7 @@ public class ServerWorkspaceTest {
         Files.write(new File(ws, StateFile.PATH).toPath(),
                 "{\"format\": 4, \"side\": \"client\", \"platform\": \"linux-x64\", \"packages\": []}".getBytes(StandardCharsets.UTF_8));
         try {
-            engine.install(Collections.singletonList(dependent("minecraft")), new PackageEngine.Options().dryRun(true),
+            engine.install(Collections.singletonList(dependent("minecraft")), new OperationOptions().dryRun(true),
                     new Cancel(), reporter);
             org.junit.Assert.fail("planned a client workspace as a server");
         } catch (PackageException e) {

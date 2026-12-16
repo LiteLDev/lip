@@ -1,5 +1,7 @@
 package org.levimc.lip.engine;
 
+import org.levimc.lip.Cancel;
+
 import java.io.File;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -34,7 +36,7 @@ public final class TestGame implements GameProvider {
     }
 
     /** {@code engine} with the game {@code version}, or without a host game when it is null. */
-    public static PackageEngine on(PackageEngine engine, String version) {
+    public static Engine on(Engine engine, String version) {
         return version == null ? engine : engine.gameProvider(fixed(version));
     }
 

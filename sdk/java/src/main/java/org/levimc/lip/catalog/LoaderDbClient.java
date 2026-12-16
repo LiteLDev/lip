@@ -3,7 +3,7 @@ package org.levimc.lip.catalog;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 
-import org.levimc.lip.engine.Cancel;
+import org.levimc.lip.Cancel;
 
 import java.util.List;
 import java.util.concurrent.TimeUnit;

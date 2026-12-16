@@ -9,7 +9,7 @@ import static org.junit.Assert.assertTrue;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
-import org.levimc.lip.engine.PackageEngine;
+import org.levimc.lip.engine.Engine;
 
 import java.io.File;
 import java.nio.charset.StandardCharsets;
@@ -34,7 +34,7 @@ public class ModOrderTest {
 
     @Test
     public void dependenciesFirstTiesByName() throws Exception {
-        PackageEngine.State s = PackageEngine.State.parse(state(
+        Engine.State s = Engine.State.parse(state(
                 pkg("github.com/a/Zeta", "\"github.com/a/Core\":\"*\"", "Zeta"),
                 pkg("github.com/a/Core", "", "Core"),
                 pkg("github.com/a/Alpha", "\"github.com/a/Zeta\":\"^1.0.0\"", "Alpha")).getBytes(StandardCharsets.UTF_8));
@@ -45,7 +45,7 @@ public class ModOrderTest {
     /** A fake dependency (an @ key) names no package; a short key is a LiteLDev id. */
     @Test
     public void fakeDependenciesAreIgnoredAndShortKeysExpanded() throws Exception {
-        PackageEngine.State s = PackageEngine.State.parse(state(
+        Engine.State s = Engine.State.parse(state(
                 pkg("github.com/a/Alpha", "\"@modpack\":\"*\",\"Core\":\"*\"", "Alpha"),
                 pkg("github.com/LiteLDev/Core", "", "Core")).getBytes(StandardCharsets.UTF_8));
         assertEquals(Arrays.asList("Core", "Alpha"), ModOrder.order(Arrays.asList("Alpha", "Core"), s, null));

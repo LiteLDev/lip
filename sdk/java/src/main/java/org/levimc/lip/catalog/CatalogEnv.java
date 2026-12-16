@@ -1,6 +1,6 @@
 package org.levimc.lip.catalog;
 
-import org.levimc.lip.engine.Cancel;
+import org.levimc.lip.Cancel;
 import org.levimc.lip.host.EnvProxy;
 
 import java.io.File;

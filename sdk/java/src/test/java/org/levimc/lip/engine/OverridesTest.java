@@ -1,5 +1,7 @@
 package org.levimc.lip.engine;
 
+import org.levimc.lip.Cancel;
+
 import org.levimc.lip.host.Reporter;
 
 import static org.junit.Assert.assertEquals;
@@ -43,7 +45,7 @@ public class OverridesTest {
     public TemporaryFolder tmp = new TemporaryFolder();
     private TestHttps server;
     private File ws;
-    private PackageEngine engine;
+    private Engine engine;
     private final Reporter listener = Reporter.NONE;
 
     @Before
@@ -51,7 +53,7 @@ public class OverridesTest {
         assumeTrue(TestHttps.hasGit());
         server = new TestHttps(tmp.newFolder("server"));
         ws = tmp.newFolder("ws");
-        engine = new PackageEngine(ws, new Config(tmp.newFolder("config"), new File(tmp.getRoot(), "cache")), server.client,
+        engine = new Engine(ws, new Config(tmp.newFolder("config"), new File(tmp.getRoot(), "cache")), server.client,
                 "android-arm64", null);
     }
 
@@ -77,15 +79,15 @@ public class OverridesTest {
     }
 
     private void install(String... s) throws PackageException {
-        engine.install(Arrays.asList(s), new PackageEngine.Options(), new Cancel(), listener);
+        engine.install(Arrays.asList(s), new OperationOptions(), new Cancel(), listener);
     }
 
     private void update(String... s) throws PackageException {
-        engine.update(Arrays.asList(s), new PackageEngine.Options(), new Cancel(), listener);
+        engine.update(Arrays.asList(s), new OperationOptions(), new Cancel(), listener);
     }
 
     private void uninstall(String... s) throws PackageException {
-        engine.uninstall(Arrays.asList(s), new PackageEngine.Options(), new Cancel(), listener);
+        engine.uninstall(Arrays.asList(s), new OperationOptions(), new Cancel(), listener);
     }
 
     private String read(String path) throws Exception {

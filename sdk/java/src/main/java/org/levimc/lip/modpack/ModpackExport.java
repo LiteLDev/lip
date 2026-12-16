@@ -2,7 +2,8 @@ package org.levimc.lip.modpack;
 
 import org.levimc.lip.engine.Bedrock;
 import org.levimc.lip.engine.ClientGame;
-import org.levimc.lip.engine.PackageEngine;
+import org.levimc.lip.engine.Engine;
+import org.levimc.lip.engine.InstalledPackage;
 import org.levimc.lip.catalog.CatalogModels;
 import org.levimc.lip.catalog.CatalogStrings;
 import org.levimc.lip.catalog.LegacyVariants;
@@ -140,9 +141,9 @@ public final class ModpackExport {
             this.worlds = worlds;
         }
 
-        public static List<Pkg> of(List<PackageEngine.Installed> installed) {
+        public static List<Pkg> of(List<InstalledPackage> installed) {
             List<Pkg> out = new ArrayList<>();
-            for (PackageEngine.Installed p : installed) {
+            for (InstalledPackage p : installed) {
                 out.add(new Pkg(p.identity, p.version, p.explicit, p.remote, p.files, p.deps().keySet(), worldSources(p.manifest, p.variant)));
             }
             return out;
@@ -571,7 +572,7 @@ public final class ModpackExport {
             b.append("\n[[variants.\"\".assets]]\ntype = \"self\"\nplace = [").append(String.join(", ", place)).append("]\n");
         }
         byte[] data = b.toString().getBytes(StandardCharsets.UTF_8);
-        String problem = PackageEngine.checkPackageFile(data);
+        String problem = Engine.checkPackageFile(data);
         if (problem != null) throw new IllegalArgumentException(problem);
         return data;
     }

@@ -3,8 +3,8 @@ package org.levimc.lip.catalog;
 import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 
-import org.levimc.lip.engine.Cancel;
-import org.levimc.lip.engine.PackageEngine;
+import org.levimc.lip.Cancel;
+import org.levimc.lip.engine.Engine;
 import org.levimc.lip.engine.Source;
 import org.levimc.lip.engine.TextFormats;
 
@@ -585,7 +585,7 @@ public final class Catalog {
 
         /** Whether an entry is of the side "client", compared exactly (lip-catalog(7), "Compatibility of the client"). */
         private static boolean isClient(CatalogModels.Detail.Entry e) {
-            return e != null && PackageEngine.SIDE.equals(e.side);
+            return e != null && Engine.SIDE.equals(e.side);
         }
 
         /**
@@ -1047,7 +1047,7 @@ public final class Catalog {
                 // A mod whose id is missing or empty, or that of a mod before it (ASCII case-insensitively), is left
                 // out; ids are read as given, white space included (lip-catalog(7), "Members").
                 if (id == null || id.isEmpty() || !seen.add(CatalogStrings.asciiLower(id))) continue;
-                if (containsIgnoreCase(m.side, PackageEngine.SIDE) && containsIgnoreCase(m.platform, platform)) {
+                if (containsIgnoreCase(m.side, Engine.SIDE) && containsIgnoreCase(m.platform, platform)) {
                     out.put(id, str(m.description));
                 }
             }

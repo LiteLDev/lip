@@ -5,7 +5,9 @@
 // A stub: interfaces and abstract declarations are as they are; the concrete methods and constructors of classes
 // throw UnsupportedOperationException. A class has no constructors but those declared here (no implicit default one),
 // and a final field is declared without its initialisation unless its value is part of the API.
-package org.levimc.lip.engine;
+package org.levimc.lip;
+
+import org.levimc.lip.engine.PackageException;
 
 /**
  * A cancellation token for one task: {@link #cancel()} or a timeout makes {@link #check()} fail and

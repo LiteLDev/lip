@@ -14,7 +14,8 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 
-import org.levimc.lip.engine.PackageEngine;
+import org.levimc.lip.engine.Engine;
+import org.levimc.lip.engine.InstalledPackage;
 
 /**
  * Exports an instance as a modpack (LiteLDev/LeviLauncher#311, LiteLDev/lip#513): a ZIP archive with {@code lip.toml}
@@ -78,7 +79,7 @@ public final class ModpackExport {
     public static final class Pkg {
         private Pkg() { throw new UnsupportedOperationException(); }
 
-        public static List<Pkg> of(List<PackageEngine.Installed> installed) { throw new UnsupportedOperationException(); }
+        public static List<Pkg> of(List<InstalledPackage> installed) { throw new UnsupportedOperationException(); }
     }
 
     /** One thing an export can share. */

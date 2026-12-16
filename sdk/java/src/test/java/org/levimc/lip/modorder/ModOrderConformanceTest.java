@@ -9,7 +9,7 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 import org.levimc.lip.Conformance;
 import org.levimc.lip.KnownFailures;
-import org.levimc.lip.engine.PackageEngine;
+import org.levimc.lip.engine.Engine;
 
 import java.io.File;
 import java.nio.charset.StandardCharsets;
@@ -49,8 +49,8 @@ public class ModOrderConformanceTest {
             String id = "modorder:cases:" + c.get("description").getAsString();
             cases.add(id);
             JsonElement state = c.get("state");
-            PackageEngine.State s = state == null || state.isJsonNull()
-                    ? null : PackageEngine.State.parse(state.toString().getBytes(StandardCharsets.UTF_8));
+            Engine.State s = state == null || state.isJsonNull()
+                    ? null : Engine.State.parse(state.toString().getBytes(StandardCharsets.UTF_8));
             List<String> want = strings(c.get("order"));
             List<String> got = ModOrder.order(strings(c.get("directories")), s, strings(c.get("preferred")));
             if (!want.equals(got)) failures.put(id, "order " + got + ", not " + want);

@@ -6,7 +6,8 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 
-import org.levimc.lip.engine.PackageEngine;
+import org.levimc.lip.engine.Engine;
+import org.levimc.lip.engine.InstalledPackage;
 import org.levimc.lip.engine.PackageException;
 import org.levimc.lip.engine.TextFormats;
 
@@ -86,9 +87,9 @@ public final class ModOrder {
     }
 
     /** The state file of the instance; null when it does not exist or cannot be read. */
-    private static PackageEngine.State readState(File instanceDir) {
+    private static Engine.State readState(File instanceDir) {
         try {
-            return PackageEngine.State.parse(Files.readAllBytes(new File(instanceDir, STATE_FILE).toPath()));
+            return Engine.State.parse(Files.readAllBytes(new File(instanceDir, STATE_FILE).toPath()));
         } catch (IOException | PackageException | RuntimeException e) {
             return null;
         }
@@ -98,9 +99,9 @@ public final class ModOrder {
      * The load order of the mod directories {@code folders} given the state file {@code state} of the instance (null
      * for none) and its preferred order {@code preferred} (null for none), as lip-modorder(5), "Writing", computes it.
      */
-    public static List<String> order(List<String> folders, PackageEngine.State state, List<String> preferred) {
-        List<PackageEngine.Installed> packages = state == null
-                ? Collections.<PackageEngine.Installed>emptyList() : state.packages;
+    public static List<String> order(List<String> folders, Engine.State state, List<String> preferred) {
+        List<InstalledPackage> packages = state == null
+                ? Collections.<InstalledPackage>emptyList() : state.packages;
 
         // The owner of a mod directory: the first package with a file mods/<g> or below it, <g> equal to its name
         // ASCII case-insensitively.
@@ -128,7 +129,7 @@ public final class ModOrder {
         }
         int n = packages.size();
         List<List<Integer>> direct = new ArrayList<>();
-        for (PackageEngine.Installed p : packages) {
+        for (InstalledPackage p : packages) {
             List<Integer> deps = new ArrayList<>();
             for (String key : p.deps().keySet()) {
                 if (key.startsWith("@")) continue; // a fake dependency (@modpack, @library, ...) names no package

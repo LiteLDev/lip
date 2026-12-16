@@ -17,11 +17,12 @@ import org.levimc.lip.catalog.LoaderLists;
 import org.levimc.lip.catalog.Release;
 import org.levimc.lip.content.ContentPackages;
 import org.levimc.lip.engine.BedrockLayout;
-import org.levimc.lip.engine.Cancel;
+import org.levimc.lip.Cancel;
 import org.levimc.lip.engine.ClientGame;
 import org.levimc.lip.engine.Config;
 import org.levimc.lip.host.Reporter;
-import org.levimc.lip.engine.PackageEngine;
+import org.levimc.lip.engine.Engine;
+import org.levimc.lip.engine.OperationOptions;
 import org.levimc.lip.engine.PackageException;
 
 import java.io.File;
@@ -219,11 +220,11 @@ public class ModpackExportTest {
     }
 
     /** An engine for the workspace target of an instance of gameVersion that fails any network request. */
-    private PackageEngine offlineEngine(File target, String gameVersion) throws Exception {
+    private Engine offlineEngine(File target, String gameVersion) throws Exception {
         OkHttpClient offline = new OkHttpClient.Builder().addInterceptor(chain -> {
             throw new java.io.IOException("no network in this test: " + chain.request().url());
         }).build();
-        return TestGame.on(new PackageEngine(target, new Config(tmp.newFolder(), new File(tmp.getRoot(), "cache")),
+        return TestGame.on(new Engine(target, new Config(tmp.newFolder(), new File(tmp.getRoot(), "cache")),
                 offline, "android-arm64", null, BedrockLayout.gameData(GAME)), gameVersion);
     }
 
@@ -266,7 +267,7 @@ public class ModpackExportTest {
                 assertFalse(name, name.contains(".lip/") || name.contains("LeviLamina"));
             }
         }
-        PackageEngine.PackageInfo info = PackageEngine.readPackage(zip, "android-arm64");
+        Engine.PackageInfo info = Engine.readPackage(zip, "android-arm64");
         assertEquals("modpack.local/my-pack", info.id);
         assertEquals("My Pack", info.name);
         assertTrue(info.modpack);
@@ -279,7 +280,7 @@ public class ModpackExportTest {
         // The game dependency is never fetched: an instance of another game version cannot install it ...
         File other = tmp.newFolder("other");
         try {
-            offlineEngine(other, "1.21.131.1").install(Collections.singletonList(zip.getPath()), new PackageEngine.Options(), new Cancel(), QUIET);
+            offlineEngine(other, "1.21.131.1").install(Collections.singletonList(zip.getPath()), new OperationOptions(), new Cancel(), QUIET);
             fail("installed on another game version");
         } catch (PackageException e) {
             assertEquals(PackageException.Kind.GAME_VERSION_UNSUPPORTED, e.kind); // unattended: no game is installed
@@ -290,8 +291,8 @@ public class ModpackExportTest {
 
         // ... and an instance of its game version installs it offline (the game version as the launcher stores it).
         File target = tmp.newFolder("target");
-        PackageEngine engine = offlineEngine(target, GAME_VERSION);
-        engine.install(Collections.singletonList(zip.getPath()), new PackageEngine.Options(), new Cancel(), QUIET);
+        Engine engine = offlineEngine(target, GAME_VERSION);
+        engine.install(Collections.singletonList(zip.getPath()), new OperationOptions(), new Cancel(), QUIET);
         assertEquals("h", read(target, "mods/Hand/hand.so"));
         assertEquals("y = 2", read(target, "mods/Hand/config.toml"));
         assertFalse(new File(target, "mods/Remote").exists());
@@ -315,7 +316,7 @@ public class ModpackExportTest {
             ModpackExport.write(plan, Collections.emptySet(), ModpackExport.Meta.defaults("My Pack"), out, tmp.getRoot(),
                     (done, total) -> { }, () -> false);
         }
-        PackageEngine.PackageInfo info = PackageEngine.readPackage(zip, "android-arm64");
+        Engine.PackageInfo info = Engine.readPackage(zip, "android-arm64");
         assertTrue(info.hasEntry);
         assertTrue(info.modpack);
         List<String> llRanges = new ArrayList<>(), gameRanges = new ArrayList<>();

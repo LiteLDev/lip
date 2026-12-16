@@ -10,7 +10,7 @@ package org.levimc.lip.catalog;
 import java.util.List;
 import java.util.Map;
 
-import org.levimc.lip.engine.Cancel;
+import org.levimc.lip.Cancel;
 
 /**
  * The catalogue of levimc.org (prot/lip-catalog.7.scd) as a launcher reads it: its mods that have a client entry for the

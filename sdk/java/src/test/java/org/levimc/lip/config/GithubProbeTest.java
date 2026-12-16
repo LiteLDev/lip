@@ -6,7 +6,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 import org.junit.Test;
-import org.levimc.lip.engine.Cancel;
+import org.levimc.lip.Cancel;
 
 import java.io.IOException;
 import java.io.InterruptedIOException;

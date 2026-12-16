@@ -1,4 +1,6 @@
-package org.levimc.lip.engine;
+package org.levimc.lip;
+
+import org.levimc.lip.engine.PackageException;
 
 import java.util.ArrayList;
 import java.util.List;

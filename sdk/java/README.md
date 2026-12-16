@@ -61,21 +61,21 @@ not declare is not part of the API and may change in any release. By capability:
 
 | Capability | API |
 |---|---|
-| Install, update, uninstall, dry run | `PackageEngine` (constructors), `install`, `update`, `uninstall`; `PackageEngine.Plan` |
-| Installed packages, recovery | `PackageEngine.state`, `State.parse`, `Installed`, `recover`, `hasJournal` |
+| Install, update, uninstall, dry run | `EngineFactory.open` (`EngineOptions`), `Engine.install`, `update`, `uninstall` (`OperationOptions`), `plan` (`PlannedPackage`); `Engine.Plan` |
+| Installed packages, the game, recovery | `Engine.packages` (`InstalledPackage`), `list` (`InstalledList`), `state`, `State.parse`, `game` (`versions.GameVersion`), `recover`, `hasJournal` |
 | Package arguments and sources | `engine.Source`, `ClientGame` |
-| Hooks, messages, progress, cancellation | `engine.Listener` (`confirmHooks`), `Hooks.Request`, `engine.Cancel`, `PackageException` |
+| Hooks, messages, progress, cancellation | `engine.Listener` (`confirmHooks`), `Hooks.Request`, `lip.Cancel`, `PackageException` |
 | The catalogue: index, details, readmes, cache | `CatalogEnv`, `Catalog` (`load`, `cached`, `fetchDetail`, `findPackage`, `readmes`), `CatalogModels` |
 | Search, filters, popularity | `Catalog.Search`, `CatalogFacets` |
 | Variants, compatibility, install decisions | `InstallPlanner.decide`, `fitsLoader`, `LegacyVariants`, `CatalogModels.Versions` |
 | The loader list, the versions of the game, setting up an instance | `LoaderDbClient`, `LoaderDb`, `ClientVersions`, `GameRelease`, `GameReleases`, `InstallPlanner.setupTarget` |
-| CurseForge packages | `engine.CurseForge`, `PackageEngine.curseForge` |
+| CurseForge packages | `engine.CurseForge`, `Engine.curseForge` |
 | `levimc://` links | `deeplink.DeepLink` |
 | Configuration files of mods | `ModConfigManager`, `ModConfigService`, `ConfigEditor`, `Report`, `JsonValues` |
 | The load order of mods | `modorder.ModOrder` |
-| Modpacks | `modpack.ModpackExport`; importing: `PackageEngine.readPackage`, `checkPackageFile` |
-| Local content | `content.LocalSources`, `ContentPackages`, `ContentAdoption`, `McmodCheck`, `PackageEngine.adopt`, `importLocalMod`, `releaseLocalMod` |
-| Configuration of lip, GitHub proxy, region | `config.ConfigStore`, `GithubProxy`, `Region`, `PackageEngine.githubProxied` |
+| Modpacks | `modpack.ModpackExport`; importing: `Engine.readPackage`, `checkPackageFile` |
+| Local content | `content.LocalSources`, `ContentPackages`, `ContentAdoption`, `McmodCheck`, `EngineFactory.readLocal` (`LocalPackage`), `Engine.store`, `adopt`, `importLocalMod`, `releaseLocalMod`, `importModFolder`, `releaseModFolder` |
+| Configuration of lip, GitHub proxy, region | `config.ConfigStore`, `GithubProxy`, `Region`, `Engine.githubProxied` |
 | Cache | `engine.Config` (`cacheClean`, `cacheSize`, `cacheDir`) |
 | The application | `host.Host.setAppName`, `CatalogEnv.Builder.userAgent` |
 
@@ -100,13 +100,13 @@ the configuration of a server, for browsing CurseForge, or for mapping the mods 
 
 The SDK reads no global state of an app; a launcher passes what it needs:
 
-- **Directories.** `engine.Config` takes the config and cache directories, `PackageEngine` the workspace, `CatalogEnv`
+- **Directories.** `engine.Config` takes the config and cache directories, `EngineFactory.open` the workspace, `CatalogEnv`
   the data directory of the catalogue, `config.ConfigStore` the config directory and the workspace,
   `ModConfigManager.open` the directory of cached schemas.
-- **HTTP.** An `OkHttpClient` for `PackageEngine`, `CatalogEnv` and `ModConfigManager.open`; it carries the caches,
+- **HTTP.** An `OkHttpClient` for `EngineFactory.open`, `CatalogEnv` and `ModConfigManager.open`; it carries the caches,
   timeouts and interceptors of the app.
 - **Threads and logs.** `CatalogEnv` takes an `Executor` and a logger; `engine.Listener` receives the logs, progress
-  and hook confirmations of an operation; `engine.Cancel` cancels one.
+  and hook confirmations of an operation; `org.levimc.lip.Cancel` cancels one.
 - **The game.** `catalog.GameRelease` is a build of the game that the launcher can set up an instance with;
   `catalog.ClientVersions` reads the versions of the client of levimc.org as such builds, and
   `ClientVersions.releases` gives those that are not previews. `engine.BedrockLayout` says where the content of an
@@ -118,7 +118,7 @@ The SDK reads no global state of an app; a launcher passes what it needs:
 - **Region and proxy.** The SDK reads no time zone, locale or system proxy: the launcher gives them as a
   `host.Environment`, and `config.Region.isMainlandChina(env)` decides from them; a launcher with
   its own setting (always or never use the mirror) passes its own decision to
-  `ConfigStore.inMainlandChina(...)` or `GithubProxy.effective(...)`, and gives the result to `PackageEngine` as its
+  `ConfigStore.inMainlandChina(...)` or `GithubProxy.effective(...)`, and gives the result to `EngineOptions.githubProxy` as its
   default GitHub proxy.
 
 ## The catalogue

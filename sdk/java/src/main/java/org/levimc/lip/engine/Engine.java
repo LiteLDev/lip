@@ -1,5 +1,7 @@
 package org.levimc.lip.engine;
 
+import org.levimc.lip.Cancel;
+
 import org.levimc.lip.host.Reporter;
 
 import com.google.gson.JsonElement;
@@ -38,7 +40,7 @@ import okhttp3.OkHttpClient;
  * workspace, the default; a workspace of lip is a server one); platform (RID) as the state file records it, else the
  * device's. All calls block; call them off the main thread.
  */
-public final class PackageEngine {
+public final class Engine {
     /** The default side of a workspace: an instance of a launcher. */
     public static final String SIDE = Manifest.SIDE_CLIENT;
     static final String TOOTH_LOCK = "tooth_lock.json";
@@ -46,50 +48,6 @@ public final class PackageEngine {
     /** An operation on the packages of a workspace. */
     public enum Action { INSTALL, UPDATE, UNINSTALL }
 
-    /** The options of an operation (cli 5.1-5.3); all off by default. */
-    public static final class Options {
-        private boolean dryRun, ignoreScripts, noDependencies;
-
-        public Options() {
-        }
-
-        /**
-         * A dry run (lip(1), "Dry run"): resolves and returns the plan, takes no lock, changes no file and asks the
-         * host to install no game; it asks the confirmer nothing.
-         */
-        public Options dryRun(boolean on) {
-            dryRun = on;
-            return this;
-        }
-
-        /** Runs no hook command (lip-workspace(7), "Confirming hook commands"). */
-        public Options ignoreScripts(boolean on) {
-            ignoreScripts = on;
-            return this;
-        }
-
-        /**
-         * Leaves dependencies out: installs, updates or uninstalls the packages the arguments name only, keeping every
-         * other installed package, and may uninstall a package that is not explicitly installed. The workspace may then
-         * miss dependencies.
-         */
-        public Options noDependencies(boolean on) {
-            noDependencies = on;
-            return this;
-        }
-
-        public boolean dryRun() {
-            return dryRun;
-        }
-
-        public boolean ignoreScripts() {
-            return ignoreScripts;
-        }
-
-        public boolean noDependencies() {
-            return noDependencies;
-        }
-    }
 
     private final File root;
     private final Config config;
@@ -113,12 +71,12 @@ public final class PackageEngine {
     static final String NO_LAYOUT = "this instance cannot hold, as where its game keeps its data is not known";
 
     /** {@code defaultGithubProxy} (or null) applies when config.toml sets no {@code github_proxy}. */
-    public PackageEngine(File workspace, Config config, OkHttpClient client, String devicePlatform, String defaultGithubProxy) {
+    public Engine(File workspace, Config config, OkHttpClient client, String devicePlatform, String defaultGithubProxy) {
         this(workspace, config, client, devicePlatform, defaultGithubProxy, null);
     }
 
     /** {@code layout} (or null for none) is where the Bedrock content of packages goes. */
-    public PackageEngine(File workspace, Config config, OkHttpClient client, String devicePlatform, String defaultGithubProxy,
+    public Engine(File workspace, Config config, OkHttpClient client, String devicePlatform, String defaultGithubProxy,
                          BedrockLayout layout) {
         this.layout = layout != null ? layout : BedrockLayout.unavailable(NO_LAYOUT);
         this.layoutGiven = layout != null;
@@ -135,14 +93,14 @@ public final class PackageEngine {
      * {@code behavior_packs} and {@code resource_packs}, worlds in {@code worlds}, the active world named by
      * {@code server.properties} ({@link BedrockLayout#server()}).
      */
-    public PackageEngine side(String side) {
+    public Engine side(String side) {
         checkSide(side);
         this.side = side;
         if (!layoutGiven) layout = Manifest.SIDE_SERVER.equals(side) ? BedrockLayout.server() : BedrockLayout.unavailable(NO_LAYOUT);
         return this;
     }
 
-    private static void checkSide(String side) {
+    static void checkSide(String side) {
         if (!Manifest.SIDE_CLIENT.equals(side) && !Manifest.SIDE_SERVER.equals(side)) {
             throw new IllegalArgumentException("the side is \"server\" or \"client\", not \"" + side + "\"");
         }
@@ -159,13 +117,13 @@ public final class PackageEngine {
      * returns this. With it, a dependency of a package read from a tooth.json on {@code X#client} is satisfied by a
      * release of X read from a package file, the two are one package, and installing one replaces the other.
      */
-    public PackageEngine legacyRoleVariants(boolean on) {
+    public Engine legacyRoleVariants(boolean on) {
         this.legacyRoleVariants = on;
         return this;
     }
 
     /** Sets how the engine reads the CurseForge API (null: packages of CurseForge cannot be resolved); returns this. */
-    public PackageEngine curseForge(CurseForge.Reader reader) {
+    public Engine curseForge(CurseForge.Reader reader) {
         this.curseForge = reader;
         return this;
     }
@@ -174,19 +132,19 @@ public final class PackageEngine {
      * Sets the host's game of the workspace (lip-package(7), "Dependency kinds"); returns this. Without one, a virtual
      * dependency is satisfied by no game but taken as satisfied with a warning, and no game is installed.
      */
-    public PackageEngine gameProvider(GameProvider provider) {
+    public Engine gameProvider(GameProvider provider) {
         this.gameProvider = provider;
         return this;
     }
 
     /** Sets what runs hook commands (null: none runs, and an operation that would run one fails); returns this. */
-    public PackageEngine commandRunner(CommandRunner runner) {
+    public Engine commandRunner(CommandRunner runner) {
         this.commandRunner = runner;
         return this;
     }
 
     /** Sets who confirms hook commands and a new game (null: {@link Confirmer#UNATTENDED}: hooks run, no game is installed); returns this. */
-    public PackageEngine confirmer(Confirmer confirmer) {
+    public Engine confirmer(Confirmer confirmer) {
         this.confirmer = confirmer == null ? Confirmer.UNATTENDED : confirmer;
         return this;
     }
@@ -206,9 +164,9 @@ public final class PackageEngine {
         return Journal.exists(root);
     }
 
-    /** What {@code action} would do, as a dry run of it ({@link Options#dryRun}) returns it; changes nothing. */
-    public Plan plan(Action action, List<String> args, Options options, Cancel cancel, Reporter reporter) throws PackageException {
-        Options o = new Options().dryRun(true).ignoreScripts(options.ignoreScripts).noDependencies(options.noDependencies);
+    /** What {@code action} would do, as a dry run of it ({@link OperationOptions#dryRun}) returns it; changes nothing. */
+    public Plan plan(Action action, List<String> args, OperationOptions options, Cancel cancel, Reporter reporter) throws PackageException {
+        OperationOptions o = new OperationOptions().dryRun(true).ignoreScripts(options.ignoreScripts()).noDependencies(options.noDependencies());
         return run(action, args, o, cancel, reporter);
     }
 
@@ -218,43 +176,30 @@ public final class PackageEngine {
      */
     public List<PlannedPackage> plan(List<String> requests, boolean update, Cancel cancel, Reporter reporter)
             throws PackageException {
-        return plan(update ? Action.UPDATE : Action.INSTALL, requests, new Options(), cancel, reporter).packages;
+        return plan(update ? Action.UPDATE : Action.INSTALL, requests, new OperationOptions(), cancel, reporter).packages;
     }
 
     /** Installs packages; each becomes explicitly installed (cli 5.1). */
-    public Plan install(List<String> sources, Options options, Cancel cancel, Reporter reporter) throws PackageException {
+    public Plan install(List<String> sources, OperationOptions options, Cancel cancel, Reporter reporter) throws PackageException {
         return run(Action.INSTALL, sources, options, cancel, reporter);
     }
 
     /** Updates the installed packages the sources name, or every explicitly installed one without any (cli 5.3). */
-    public Plan update(List<String> sources, Options options, Cancel cancel, Reporter reporter) throws PackageException {
+    public Plan update(List<String> sources, OperationOptions options, Cancel cancel, Reporter reporter) throws PackageException {
         return run(Action.UPDATE, sources, options, cancel, reporter);
     }
 
     /** Uninstalls explicitly installed packages by identity, with the dependencies nothing else needs (cli 5.2). */
-    public Plan uninstall(List<String> identities, Options options, Cancel cancel, Reporter reporter) throws PackageException {
+    public Plan uninstall(List<String> identities, OperationOptions options, Cancel cancel, Reporter reporter) throws PackageException {
         return run(Action.UNINSTALL, identities, options, cancel, reporter);
     }
 
-    /** The identities of the installed packages (cli "list"), in installation order. */
-    public static final class PackageList {
-        /** Those explicitly installed. */
-        public final List<String> explicit;
-
-        /** Those installed as dependencies only. */
-        public final List<String> implicit;
-
-        PackageList(List<String> explicit, List<String> implicit) {
-            this.explicit = Collections.unmodifiableList(explicit);
-            this.implicit = Collections.unmodifiableList(implicit);
-        }
-    }
 
     /** The explicitly and the implicitly installed packages, read as {@link #state()} reads them. */
-    public PackageList list() throws PackageException {
+    public InstalledList list() throws PackageException {
         List<String> explicit = new ArrayList<>(), implicit = new ArrayList<>();
-        for (Installed p : state().packages) (p.explicit ? explicit : implicit).add(p.identity);
-        return new PackageList(explicit, implicit);
+        for (InstalledPackage p : state().packages) (p.explicit ? explicit : implicit).add(p.identity);
+        return new InstalledList(explicit, implicit);
     }
 
     /** Deletes the cache directory (cli 5.9), reporting the stage {@code CACHE_CLEAN}. */
@@ -474,46 +419,14 @@ public final class PackageEngine {
         return adopt(org.levimc.lip.content.ContentAdoption.scan(root, layout, state, state.platform, listener), cancel, listener);
     }
 
-    /** A package read from a local path (lip-sdk(3), {@code LocalPackage}), which {@link #store} keeps. */
-    public static final class LocalPackage {
-        /** The package is a LeviMC package (lip.toml or tooth.json, or a local package file), not content. */
-        public static final String PACKAGE = "package";
-
-        public final String id, version;
-        /** Its {@code info.name}: the mod name, the pack name, the level or file name; or null. */
-        public final String name;
-        /** {@code "mcmod"}, {@code "mcpack"}, {@code "mcaddon"}, {@code "mcworld"}, or {@link #PACKAGE}. */
-        public final String type;
-        /** Its package file: the lip.toml of a content package; of a LeviMC package, its lip.toml, else its tooth.json. */
-        private final byte[] manifest;
-        final File path;
-        final String side, platform;
-
-        LocalPackage(String id, String version, String name, String type, byte[] manifest, File path, String side,
-                     String platform) {
-            this.id = id;
-            this.version = version;
-            this.name = name;
-            this.type = type;
-            this.manifest = manifest;
-            this.path = path;
-            this.side = side;
-            this.platform = platform;
-        }
-
-        /** A copy of the bytes of its package file. */
-        public byte[] manifest() {
-            return manifest.clone();
-        }
-    }
 
     /**
-     * Reads the local path {@code path} (lip-package(7), "Local paths", "Content packages"; lip-sdk(3),
+     * {@link EngineFactory#readLocal}: reads the local path {@code path} (lip-package(7), "Local paths", "Content packages"; lip-sdk(3),
      * {@code engine.readLocal}): a LeviMC package, or content as its content package with an entry for (side,
      * platform). {@code LOCAL_NOT_FOUND} when it names nothing, {@code LOCAL_NOT_A_PACKAGE} when it names no package,
      * {@code INVALID_PACKAGE} when its package file is not valid.
      */
-    public static LocalPackage readLocal(File path, String side, String platform) throws PackageException {
+    static LocalPackage readLocal(File path, String side, String platform) throws PackageException {
         checkSide(side);
         if (!path.exists()) {
             throw new PackageException(PackageException.Kind.LOCAL_NOT_FOUND, path.getPath(), path + " does not exist");
@@ -626,12 +539,7 @@ public final class PackageEngine {
         if (!org.levimc.lip.content.ContentPackages.Type.MOD.asset.equals(p.type)) {
             throw new PackageException(PackageException.Kind.LOCAL_NOT_A_PACKAGE, path.getPath(), path + " is not a mod");
         }
-        File stored = store(p);
-        List<String> arg = Collections.singletonList(stored.getPath());
-        boolean explicit = false;
-        for (Installed i : packages()) explicit |= i.explicit && Resolver.key(i.identity).equals(Resolver.key(p.id));
-        if (explicit) update(arg, new Options(), cancel, reporter);
-        else install(arg, new Options(), cancel, reporter);
+        run(Action.INSTALL, Collections.<String>emptyList(), new OperationOptions(), cancel, reporter, p);
         return p.id;
     }
 
@@ -641,7 +549,7 @@ public final class PackageEngine {
      * {@code .lip/local} when nothing records it.
      */
     public void releaseLocalMod(String identity, Cancel cancel, Reporter reporter) throws PackageException {
-        uninstall(Collections.singletonList(identity), new Options(), cancel, reporter);
+        uninstall(Collections.singletonList(identity), new OperationOptions(), cancel, reporter);
     }
 
     /**
@@ -671,9 +579,9 @@ public final class PackageEngine {
 
     /**
      * The installed packages, from the state file, in installation order (lip-sdk(3), {@code Engine.packages}); the
-     * {@code ref} of lip-sdk(3) is {@link Installed#source}.
+     * {@code ref} of lip-sdk(3) is {@link InstalledPackage#source}.
      */
-    public List<Installed> packages() throws PackageException {
+    public List<InstalledPackage> packages() throws PackageException {
         return state().packages;
     }
 
@@ -739,7 +647,7 @@ public final class PackageEngine {
 
     /** What an operation did, or what a dry run would do. */
     public static final class Plan {
-        public final List<Installed> install = new ArrayList<>(), uninstall = new ArrayList<>();
+        public final List<InstalledPackage> install = new ArrayList<>(), uninstall = new ArrayList<>();
         public final List<String> markExplicit = new ArrayList<>(), unmarkExplicit = new ArrayList<>();
         /**
          * The version of the game that the host is asked to install before the transaction (the game of the workspace
@@ -765,44 +673,6 @@ public final class PackageEngine {
         }
     }
 
-    /** One change of an operation (lip-sdk(3), {@code PlannedPackage}). */
-    public static final class PlannedPackage {
-        /** The package is installed; it was not before. */
-        public static final String INSTALL = "install";
-        /** The package is uninstalled. */
-        public static final String UNINSTALL = "uninstall";
-        /**
-         * The installed package is installed again: another version, commit or source of the same identity, or its
-         * content restored from its local source.
-         */
-        public static final String REPLACE = "replace";
-        /** Only whether the package is explicitly installed changes. */
-        public static final String MARK = "mark";
-
-        /** The identity: of the package, or of the game ({@code github.com/LiteLDev/minecraft}). */
-        public final String identity;
-        /** The version it is installed at, or that is uninstalled. */
-        public final String version;
-        /** One of {@link #INSTALL}, {@link #UNINSTALL}, {@link #REPLACE} and {@link #MARK}. */
-        public final String action;
-        /** Whether its package file is read from a tooth.json (lip-compatibility(7)). */
-        public final boolean fromToothJson;
-        /** For the game, the game installed or upgraded (null when its version is that of no build); null for a package. */
-        public final GameVersion game;
-
-        PlannedPackage(String identity, String version, String action, boolean fromToothJson, GameVersion game) {
-            this.identity = identity;
-            this.version = version;
-            this.action = action;
-            this.fromToothJson = fromToothJson;
-            this.game = game;
-        }
-
-        @Override
-        public String toString() {
-            return action + " " + identity + " " + version;
-        }
-    }
 
     /** {@link Plan#packages} of a plan whose other members are filled. */
     private static void plannedPackages(Plan plan, StateFile old, List<Resolver.Member> added, String current, Resolver r) {
@@ -814,7 +684,7 @@ public final class PackageEngine {
         }
         Set<String> addedKeys = new HashSet<>();
         for (Resolver.Member m : added) addedKeys.add(Resolver.key(m.candidate.identity));
-        for (Installed p : plan.uninstall) {
+        for (InstalledPackage p : plan.uninstall) {
             if (addedKeys.contains(Resolver.key(p.identity))) continue;
             plan.packages.add(new PlannedPackage(p.identity, p.version, PlannedPackage.UNINSTALL, fromTooth(old, p.identity, r), null));
         }
@@ -840,7 +710,7 @@ public final class PackageEngine {
      */
     private static boolean fromTooth(StateFile old, String identity, Resolver r) {
         StateFile.Pkg p = find(old, identity);
-        if (p.manifest.json.has(Resolver.READ_FROM) || !r.roleVariants) return new Installed(p, old.side, old.platform).fromToothJson;
+        if (p.manifest.json.has(Resolver.READ_FROM) || !r.roleVariants) return new InstalledPackage(p, old.side, old.platform).fromToothJson;
         try {
             return r.installed(p).origin() == Resolver.Origin.TOOTH_JSON;
         } catch (PackageException e) {
@@ -848,9 +718,19 @@ public final class PackageEngine {
         }
     }
 
-    private Plan run(Action op, List<String> args, Options options, Cancel cancel, Reporter listener) throws PackageException {
+    private Plan run(Action op, List<String> args, OperationOptions options, Cancel cancel, Reporter listener) throws PackageException {
+        return run(op, args, options, cancel, listener, null);
+    }
+
+    /**
+     * {@link #run(Action, List, OperationOptions, Cancel, Reporter)}; with {@code mod}, the content package of a local
+     * mod ({@link #importLocalMod}) is kept in {@code .lip/local} once the workspace lock is held, and installed, or
+     * updated when it is explicitly installed, by the package argument of that archive.
+     */
+    private Plan run(Action op, List<String> args, OperationOptions options, Cancel cancel, Reporter listener,
+                     LocalPackage mod) throws PackageException {
         cancel.check();
-        boolean dryRun = options.dryRun;
+        boolean dryRun = options.dryRun();
         String proxy = config.githubProxy();
         Http http = new Http(client, config.cacheDir(), proxy != null ? proxy : defaultGithubProxy, cancel, listener);
         // A dry run takes no lock and recovers nothing (lip(1), "Dry run").
@@ -869,16 +749,21 @@ public final class PackageEngine {
                         + " workspace (\"" + side + "\").");
             }
             if (!dryRun) old = migrateLocalSources(old, listener);
+            if (mod != null) {
+                args = Collections.singletonList(store(mod).getPath());
+                StateFile.Pkg p = find(old, mod.id);
+                op = p != null && p.explicit ? Action.UPDATE : Action.INSTALL;
+            }
             String game = installedGame();
             try (Resolver r = new Resolver(side, old.platform, http, game)) {
                 r.curseForge = curseForge;
                 r.gameInstallable = gameProvider != null;
                 if (old.game != null) r.gameHint = old.game.buildHint;
-                r.noDependencies = options.noDependencies;
+                r.noDependencies = options.noDependencies();
                 r.roleVariants = legacyRoleVariants && Manifest.SIDE_CLIENT.equals(side);
                 {
                     Set<String> localUpdates = new HashSet<>();
-                    List<Resolver.Member> members = solve(op, args, old, r, localUpdates, options.noDependencies,
+                    List<Resolver.Member> members = solve(op, args, old, r, localUpdates, options.noDependencies(),
                             gameProvider != null);
                     Map<String, StateFile.Pkg> byKey = new HashMap<>();
                     for (StateFile.Pkg p : old.packages) byKey.put(Resolver.key(p.identity()), p);
@@ -925,7 +810,7 @@ public final class PackageEngine {
                     planned.overridable(overridable);
                     Map<String, List<String>> files = steps(planned, r, removed, added, restoring);
                     cancel.check();
-                    HookAnswer hooks = confirmHooks(options.ignoreScripts, r, removed, added, byKey, confirmer,
+                    HookAnswer hooks = confirmHooks(options.ignoreScripts(), r, removed, added, byKey, confirmer,
                             commandRunner != null, listener);
                     cancel.check();
                     if (plan.game != null) {
@@ -944,7 +829,7 @@ public final class PackageEngine {
                         journal.begin();
                         StateFile next;
                         try {
-                            Workspace w = new Workspace(root, old.packages, journal, !options.ignoreScripts, cancel, listener, layout, config.cacheDir());
+                            Workspace w = new Workspace(root, old.packages, journal, !options.ignoreScripts(), cancel, listener, layout, config.cacheDir());
                             w.commandRunner(commandRunner);
                             w.skipHooks(hooks.skipInstall, hooks.skipUninstall);
                             w.overridable(overridable);
@@ -969,7 +854,7 @@ public final class PackageEngine {
                             throw Journal.io("Cannot write the state file", e);
                         }
                     }
-                    for (StateFile.Pkg p : removed) plan.uninstall.add(new Installed(p, old.side, old.platform));
+                    for (StateFile.Pkg p : removed) plan.uninstall.add(new InstalledPackage(p, old.side, old.platform));
                     plannedPackages(plan, old, added, game, r);
                     if (migrated) new File(root, TOOTH_LOCK).delete();
                     pruneLocalStore(listener);
@@ -1165,7 +1050,7 @@ public final class PackageEngine {
     private static Plan dryRunPlan(StateFile old, List<Resolver.Member> members, List<Resolver.Member> added,
                                    List<StateFile.Pkg> removed, Plan plan, Reporter listener) {
         for (StateFile.Pkg p : removed) {
-            plan.uninstall.add(new Installed(p, old.side, old.platform));
+            plan.uninstall.add(new InstalledPackage(p, old.side, old.platform));
             listener.info("Would uninstall " + p.identity() + " " + p.manifest.version);
         }
         if (plan.game != null) listener.info("Would install the game " + plan.game);
@@ -1174,7 +1059,7 @@ public final class PackageEngine {
             Resolver.Candidate c = m.candidate;
             StateFile.Pkg p = new StateFile.Pkg(c.manifest, c.source.variant, m.explicit, c.source.toString(), c.commit,
                     Collections.<String>emptyList());
-            plan.install.add(new Installed(p, old.side, old.platform));
+            plan.install.add(new InstalledPackage(p, old.side, old.platform));
             listener.info("Would install " + c.identity + " " + c.version());
         }
         for (String i : plan.markExplicit) listener.info("Would mark " + i + " explicitly installed");
@@ -1267,7 +1152,8 @@ public final class PackageEngine {
         if (c.source.kind != Source.Kind.LOCAL || entry.modpack || !entry.deps.isEmpty() || entry.assets.size() != 1
                 || Hooks.hasCommands(entry)) return false;
         Manifest.Asset asset = entry.assets.get(0);
-        return asset.bedrock() && ("content." + asset.type).equals(asset.src)
+        // Its content file is "<name>.<type>" at the root of its archive (lip-package(7), "Content packages").
+        return asset.bedrock() && asset.src != null && asset.src.endsWith("." + asset.type) && asset.src.indexOf('/') < 0
                 && Resolver.key(c.manifest.id).startsWith(Resolver.INTERNAL + asset.type + "/");
     }
 
@@ -1372,7 +1258,7 @@ public final class PackageEngine {
             String readFrom = f == null && r.roleVariants ? r.readFrom(o) : null;
             if (readFrom != null) p = p.withManifest(marked(p.manifest, readFrom));
             pkgs.add(p);
-            if (f != null) plan.install.add(new Installed(p, old.side, old.platform));
+            if (f != null) plan.install.add(new InstalledPackage(p, old.side, old.platform));
         }
         return old.with(pkgs);
     }
@@ -1411,7 +1297,7 @@ public final class PackageEngine {
             throws PackageException {
         List<Resolver.Request> requests = new ArrayList<>();
         Set<String> targets = new HashSet<>();
-        // Installed packages that a requested package replaces in place (rule 3 of "Role variants").
+        // InstalledPackage packages that a requested package replaces in place (rule 3 of "Role variants").
         Set<String> replaced = new HashSet<>();
         for (String a : args) {
             Source game = virtualArgument(a);
@@ -1628,13 +1514,13 @@ public final class PackageEngine {
     public static final class State {
         public final String side, platform;
         /** In installation order. */
-        public final List<Installed> packages;
+        public final List<InstalledPackage> packages;
 
         State(StateFile s) {
             side = s.side;
             platform = s.platform;
-            List<Installed> list = new ArrayList<>();
-            for (StateFile.Pkg p : s.packages) list.add(new Installed(p, s.side, s.platform));
+            List<InstalledPackage> list = new ArrayList<>();
+            for (StateFile.Pkg p : s.packages) list.add(new InstalledPackage(p, s.side, s.platform));
             packages = Collections.unmodifiableList(list);
         }
 
@@ -1647,76 +1533,4 @@ public final class PackageEngine {
         }
     }
 
-    /** One installed package. */
-    public static final class Installed {
-        public final String identity, id, variant, version, source, commit;
-        /** The {@code ref} of lip-sdk(3): {@link #source}. */
-        public final String ref;
-        public final boolean explicit;
-        /** Whether its source is a remote repository (a GitHub id, curseforge.com/*, LeviLamina), not a file or URL. */
-        public final boolean remote;
-        public final List<String> files;
-        public final JsonObject manifest;
-        /** The {@code info} of its package file: name, description and logo (an https URL), each null when absent. */
-        public final String name, description, logo;
-        /** The {@code info.tags} of its package file, empty when absent. */
-        public final List<String> tags;
-        /**
-         * Whether its package file was read from a tooth.json, as the state file records it (state.json(5),
-         * {@code x-levilauncher-read-from}, written with {@link #legacyRoleVariants}); false when it records nothing.
-         */
-        public final boolean fromToothJson;
-        private final Map<String, String> deps;
-
-        Installed(StateFile.Pkg p, String side, String platform) {
-            identity = p.identity();
-            id = p.manifest.id;
-            variant = p.variant;
-            version = p.manifest.version;
-            source = p.ref;
-            ref = p.ref;
-            commit = p.commit;
-            explicit = p.explicit;
-            boolean repo;
-            try {
-                repo = Source.parse(p.ref).kind == Source.Kind.REPO;
-            } catch (PackageException e) {
-                repo = false;
-            }
-            remote = repo;
-            files = p.files;
-            manifest = p.manifest.json;
-            JsonObject info = manifest.has("info") && manifest.get("info").isJsonObject() ? manifest.getAsJsonObject("info") : null;
-            name = infoString(info, "name");
-            description = infoString(info, "description");
-            logo = infoString(info, "logo");
-            List<String> t = new ArrayList<>();
-            JsonElement tagList = info == null ? null : info.get("tags");
-            if (tagList != null && tagList.isJsonArray()) {
-                for (JsonElement tag : tagList.getAsJsonArray()) {
-                    if (tag.isJsonPrimitive() && tag.getAsJsonPrimitive().isString()) t.add(tag.getAsString());
-                }
-            }
-            tags = Collections.unmodifiableList(t);
-            JsonElement readFrom = manifest.get(Resolver.READ_FROM);
-            fromToothJson = readFrom != null && readFrom.isJsonPrimitive() && ToothCompat.FILE.equals(readFrom.getAsString());
-            Manifest.Entry e = p.manifest.entry(p.variant, side, platform);
-            deps = Collections.unmodifiableMap(e == null ? Collections.<String, String>emptyMap() : e.deps);
-        }
-
-        private static String infoString(JsonObject info, String member) {
-            JsonElement v = info == null ? null : info.get(member);
-            return v != null && v.isJsonPrimitive() && v.getAsJsonPrimitive().isString() ? v.getAsString() : null;
-        }
-
-        /** The dependencies of its entry ("id" or "id#variant" to range). */
-        public Map<String, String> deps() {
-            return deps;
-        }
-
-        /** The mod name, from the {@code mods/<name>/manifest.json} it owns; or null. */
-        public String modName() {
-            return Resolver.modName(files);
-        }
-    }
 }

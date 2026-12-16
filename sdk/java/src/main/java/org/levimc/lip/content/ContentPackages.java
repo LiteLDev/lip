@@ -4,7 +4,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 import org.levimc.lip.engine.Bedrock;
-import org.levimc.lip.engine.PackageEngine;
+import org.levimc.lip.engine.Engine;
 import org.levimc.lip.modpack.ModpackExport;
 
 import java.io.ByteArrayInputStream;
@@ -82,12 +82,22 @@ public final class ContentPackages {
         public final String version;
         /** What to call it: the mod name, the pack's header.name, the level name, else the file name. */
         public final String name;
+        /**
+         * The name of the content (lip-package(7), "Content packages"): the name of its file without its last
+         * extension, or the name of its directory; it names the content file of its archive.
+         */
+        String contentName = "";
 
         Content(Type type, String key, String version, String name) {
             this.type = type;
             this.id = type == Type.PACKAGE ? null : INTERNAL + type.asset + "/" + key;
             this.version = version;
             this.name = name;
+        }
+
+        Content named(String contentName) {
+            this.contentName = contentName == null ? "" : contentName;
+            return this;
         }
     }
 
@@ -114,6 +124,11 @@ public final class ContentPackages {
      * .mcmod a package or a mod. Null when it is none of them.
      */
     public static Content classify(Listing listing, String fileName) throws IOException {
+        Content c = classifyListing(listing, fileName);
+        return c == null ? null : c.named(stem(fileName));
+    }
+
+    private static Content classifyListing(Listing listing, String fileName) throws IOException {
         List<String> files = new ArrayList<>();
         for (String f : listing.files()) if (!f.equals("__MACOSX") && !f.startsWith("__MACOSX/")) files.add(f);
         String lower = fileName == null ? "" : fileName.trim().toLowerCase(Locale.ROOT);
@@ -295,7 +310,11 @@ public final class ContentPackages {
 
     /** Classifies a local ZIP archive or folder ({@link #classify}). */
     public static Content classify(File archiveOrFolder, String fileName) throws IOException {
-        if (archiveOrFolder.isDirectory()) return classify(folder(archiveOrFolder), fileName);
+        if (archiveOrFolder.isDirectory()) {
+            Content c = classify(folder(archiveOrFolder), fileName);
+            String n = fileName == null ? "" : fileName.trim();
+            return c == null ? null : c.named(n.substring(Math.max(n.lastIndexOf('/'), n.lastIndexOf('\\')) + 1));
+        }
         try (ZipFile zip = new ZipFile(archiveOrFolder)) {
             return classify(zip(zip), fileName);
         } catch (java.util.zip.ZipException e) {
@@ -361,7 +380,7 @@ public final class ContentPackages {
         m.addProperty("name", name);
         byte[] rewritten = new com.google.gson.GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create().toJson(m)
                 .getBytes(StandardCharsets.UTF_8);
-        Content c = new Content(Type.MOD, name, version(m.get("version")), name);
+        Content c = new Content(Type.MOD, name, version(m.get("version")), name).named(modDir.getName());
         return new Landed(land(workspace, c, side, platform, out -> zipFolder(modDir, out, rewritten)), c);
     }
 
@@ -382,7 +401,7 @@ public final class ContentPackages {
         File pkg = new File(tmp, LocalSources.folderName(c.type.asset + "-" + c.id.substring(c.id.lastIndexOf('/') + 1)));
         if (!pkg.mkdirs()) throw new IOException("cannot create " + pkg);
         try {
-            try (OutputStream out = new FileOutputStream(new File(pkg, assetFile(c.type)))) {
+            try (OutputStream out = new FileOutputStream(new File(pkg, contentFile(c)))) {
                 asset.write(out);
             }
             Files.write(new File(pkg, LIP_TOML).toPath(), manifest(c, side, platform));
@@ -395,6 +414,16 @@ public final class ContentPackages {
     /** The file of the content package that holds its asset: "content.mcpack" and so on. */
     public static String assetFile(Type type) {
         return ASSET + "." + type.asset;
+    }
+
+    /**
+     * The content file of the archive of the content package of {@code c} (lip-package(7), "Content packages"):
+     * {@code <n>.<type>}, {@code <n>} the name of the content with each '\\', '*', '?' and '[' replaced by '_', or
+     * "content" when that is empty.
+     */
+    static String contentFile(Content c) {
+        String n = c.contentName.replaceAll("[\\\\*?\\[]", "_");
+        return (n.isEmpty() ? ASSET : n) + "." + c.type.asset;
     }
 
     /** The lip.toml of a content package: its id and version, its name, and one entry with the embedded asset. */
@@ -411,9 +440,9 @@ public final class ContentPackages {
         if (c.name != null && !c.name.trim().isEmpty()) b.append("\n[info]\nname = ").append(ModpackExport.str(c.name.trim())).append('\n');
         b.append("\n[[variants.\"\"]]\nside = ").append(ModpackExport.str(side)).append("\nplatform = ").append(ModpackExport.str(platform)).append('\n');
         b.append("assets = [{ type = ").append(ModpackExport.str(c.type.asset)).append(", src = ")
-                .append(ModpackExport.str(assetFile(c.type))).append(" }]\n");
+                .append(ModpackExport.str(contentFile(c))).append(" }]\n");
         byte[] data = b.toString().getBytes(StandardCharsets.UTF_8);
-        String problem = PackageEngine.checkPackageFile(data);
+        String problem = Engine.checkPackageFile(data);
         if (problem != null) throw new IllegalArgumentException(problem);
         return data;
     }

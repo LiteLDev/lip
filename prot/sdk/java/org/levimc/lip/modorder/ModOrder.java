@@ -11,7 +11,7 @@ import java.io.File;
 import java.io.IOException;
 import java.util.List;
 
-import org.levimc.lip.engine.PackageEngine;
+import org.levimc.lip.engine.Engine;
 
 /**
  * The load order of the mods of an instance, kept in {@code mods/.load_order.json} (prot/lip-modorder.5.scd).
@@ -55,7 +55,7 @@ public final class ModOrder {
      * The load order of the mod directories {@code folders} given the state file {@code state} of the instance (null
      * for none) and its preferred order {@code preferred} (null for none), as prot/lip-modorder.5.scd, "Writing", computes it.
      */
-    public static List<String> order(List<String> folders, PackageEngine.State state, List<String> preferred) { throw new UnsupportedOperationException(); }
+    public static List<String> order(List<String> folders, Engine.State state, List<String> preferred) { throw new UnsupportedOperationException(); }
 
     /** Writes the load order file of {@code instanceDir} without a preferred order. */
     public static void write(File instanceDir) throws IOException { throw new UnsupportedOperationException(); }
