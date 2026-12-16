@@ -12,6 +12,7 @@ import (
 
 	"github.com/LiteLDev/lip/sdk/go/pkgmodel"
 	"github.com/LiteLDev/lip/sdk/go/semver"
+	"github.com/LiteLDev/lip/sdk/go/versions"
 )
 
 // Semver is a parsed MAJOR.MINOR.PATCH[-PRE] version.
@@ -273,7 +274,7 @@ type LoaderDB map[string][]string
 // LoaderDBFromDetail is the loader list of LeviLamina's file of the
 // catalogue (LeviLaminaID): for each version V, in the file's order, each
 // client build of V (DetailVersion.Builds) that is a game of an instance
-// (pkgmodel.ClientGameVersions) is a key, as the file writes it, that has
+// (versions.ParseGame) is a key, as the file writes it, that has
 // the version of V, each version once. Builds that are not games are left
 // out. Two spellings of one game ("1.21.132.1" and "1.21.132.01") are two
 // keys; Versions joins them. A nil detail, or one without client builds,
@@ -301,7 +302,7 @@ func LoaderDBFromDetail(d *Detail) LoaderDB {
 // "Compatibility of the client"): three or four decimal numbers separated by
 // ".", optionally after "v" or "V", as given (white space is not trimmed).
 func IsGame(s string) bool {
-	_, _, ok := pkgmodel.ClientGameVersions(s)
+	_, ok := versions.ParseGame(s)
 	return ok
 }
 

@@ -20,26 +20,6 @@ const PackageFileName = "lip.toml"
 
 const SideClient = "client"
 
-// IsClientGame reports whether a dependency key or a source names the client
-// game (MinecraftID, lip-package(7), "The client game"): its location
-// (without "#<variant>" and "@<ref>") is MinecraftID, compared ASCII
-// case-insensitively. Unlike IsGameDependency, it is true for a variant too.
-func IsClientGame(key string) bool { panic("stub") }
-
-// ClientGameVersions are the versions of the package of the client game that
-// a game version of an instance is, written as lip-package(7), "The server",
-// writes the versions of a build a.b.c.d: a.b.c (release) and
-// a.b.c-patch.d (patch), leading zeros dropped (prot/lip-catalog.7.scd,
-// "Compatibility of the client"). The game version is three or four decimal
-// numbers separated by ".", optionally after "v" or "V", as given (white
-// space is not trimmed): "1.21.50.07", "v1.21.50.07" or "1.26.60". When the
-// third number c is 1000 or more it packs the patch and the hotfix, of a game
-// of three numbers or of four ("1.21.13001.0" and "1.21.13001" are 1.21.130
-// and 1.21.130-patch.1), whatever the fourth number is. patch is "" for a
-// game of three numbers with c below 1000. ok is false when game is not of
-// these forms.
-func ClientGameVersions(game string) (release, patch string, ok bool) { panic("stub") }
-
 // DisplayID is a package id or identity as the user sees it: without the
 // domain levimc.internal ("levimc.internal/mcpack/<uuid>" is
 // "mcpack/<uuid>"). Only for showing: what is recorded, compared or looked
@@ -92,15 +72,15 @@ type Entry struct {
 	Side string
 	// Platform is a .NET runtime identifier.
 	Platform string
-	// Deps are the "deps", in document order, without the virtual
-	// dependencies.
+	// Deps are the "deps", in document order, without the fake and the
+	// virtual dependencies (ids.ClassifyDependency).
 	Deps []Dep
-	// Modpack is whether "deps" has the virtual dependency "@modpack"
-	// (lip.toml(5), "Keys").
+	// Modpack is whether "deps" has the fake dependency "@modpack"
+	// (ids.ModpackKey; lip.toml(5), "Keys").
 	Modpack bool
-	// Game is the version range of the game dependency of the entry, the
-	// key MinecraftID (or BDSID) in "deps" (not part of Deps), or "" when it
-	// has none. It is never downloaded: the game version of the workspace
+	// Game is the version range of the virtual dependency on the game of
+	// the entry, the key ids.MinecraftID (or its legacy alias ids.BDSID) in
+	// "deps" (not part of Deps), or "" when it has none. It is never downloaded: the game version of the workspace
 	// satisfies it.
 	Game   string
 	Assets []Asset

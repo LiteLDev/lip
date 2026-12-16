@@ -4,7 +4,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/LiteLDev/lip/sdk/go/pkgmodel"
+	"github.com/LiteLDev/lip/sdk/go/versions"
 )
 
 // gameRelease is the a.b.c of a game version: 1.21.130 of 1.21.130.3 or
@@ -22,10 +22,11 @@ func gameRelease(game string) string {
 // GamesInclude reports whether the catalogue's games (a.b.c) list game,
 // compared by its release (prot/lip-catalog.7.scd, "Compatibility of the
 // client"): a.b.c of a game a.b.c.d, or a.b.(c/100) when c is 1000 or more
-// (pkgmodel.ClientGameVersions), each number compared as a number. A game
+// (versions.ParseGame), each number compared as a number. A game
 // that is not of these forms is compared by its first three numbers.
 func GamesInclude(games []string, game string) bool {
-	r, _, ok := pkgmodel.ClientGameVersions(game)
+	g, ok := versions.ParseGame(game)
+	r := g.Release
 	if !ok {
 		r = gameRelease(game)
 	}

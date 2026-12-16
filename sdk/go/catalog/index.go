@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/LiteLDev/lip/sdk/go/engine"
+	"github.com/LiteLDev/lip/sdk/go/ids"
 	"github.com/LiteLDev/lip/sdk/go/pkgmodel"
 )
 
@@ -128,7 +129,7 @@ type File struct {
 	LLRanges          []string          `json:"llRanges"`
 	OtherDependencies map[string]string `json:"otherDependencies"`
 	// GameRanges are the ranges of its dependencies on the client game
-	// (pkgmodel.MinecraftID), a virtual package the game of the instance
+	// (ids.MinecraftID), a virtual package the game of the instance
 	// satisfies (lip-package(7), "The client game"). They are neither in
 	// LLRanges nor in OtherDependencies.
 	GameRanges []string `json:"gameRanges"`
@@ -330,17 +331,20 @@ type Entry struct {
 	// Deps maps a dependency key ("<id>[#<variant>]") to a version range,
 	// without the virtual dependencies, which name no package.
 	Deps map[string]string `json:"deps"`
-	// Modpack is whether "deps" has the virtual dependency "@modpack".
+	// Modpack is whether "deps" has the fake dependency "@modpack".
 	Modpack bool `json:"modpack,omitempty"`
-	// Game is the range of the game dependency (pkgmodel.MinecraftID, or
-	// pkgmodel.BDSID of a server entry), which
+	// Game is the range of the virtual dependency on the game
+	// (ids.MinecraftID, or its legacy alias ids.BDSID), which
 	// is not in Deps: it names the game of the instance, no package.
 	Game string `json:"game,omitempty"`
 }
 
-// UnmarshalJSON decodes an entry, taking the virtual dependencies and the
-// game dependency out of Deps: "@modpack" sets Modpack and
-// pkgmodel.MinecraftID sets Game.
+// UnmarshalJSON decodes an entry, taking the fake and the virtual
+// dependencies out of Deps (ids.ClassifyDependency): the fake dependency
+// "@modpack" sets Modpack, and the game (ids.MinecraftID, or its legacy
+// alias ids.BDSID, with any build hint) sets Game: the range of a key
+// without a build hint when there is one. A short key is written in full
+// (ids.ExpandShort).
 func (e *Entry) UnmarshalJSON(b []byte) error {
 	type plain Entry
 	var p plain
@@ -348,23 +352,33 @@ func (e *Entry) UnmarshalJSON(b []byte) error {
 		return err
 	}
 	*e = Entry(p)
-	// A name without a path prefix is github.com/LiteLDev/<name>.
-	for k, v := range e.Deps {
-		if full := pkgmodel.ExpandBare(k); full != k {
-			delete(e.Deps, k)
-			e.Deps[full] = v
-		}
+	keys := make([]string, 0, len(e.Deps))
+	for k := range e.Deps {
+		keys = append(keys, k)
 	}
-	for k, v := range e.Deps {
-		switch {
-		case pkgmodel.IsVirtualDependency(k):
-			if k == pkgmodel.ModpackKey {
+	sort.Strings(keys)
+	gameFound, gameHinted := false, false
+	for _, k := range keys {
+		v := e.Deps[k]
+		d := ids.ClassifyDependency(k)
+		switch d.Kind {
+		case ids.KindFake:
+			if k == ids.ModpackKey {
 				e.Modpack = true
 			}
 			delete(e.Deps, k)
-		case pkgmodel.IsGameDependency(k):
-			e.Game = v
+		case ids.KindVirtual:
+			// A key without a build hint wins over one with a hint; among
+			// keys alike, the first in byte order.
+			if hinted := d.BuildHint != ""; !gameFound || (gameHinted && !hinted) {
+				e.Game, gameFound, gameHinted = v, true, hinted
+			}
 			delete(e.Deps, k)
+		default:
+			if d.Expanded != k {
+				delete(e.Deps, k)
+				e.Deps[d.Expanded] = v
+			}
 		}
 	}
 	return nil
@@ -674,7 +688,7 @@ func variantsOf(d *Detail, identifier, side, platform string) []Variant {
 						}
 						continue
 					}
-					if pkgmodel.IsClientGame(nk) {
+					if ids.IsGame(nk) {
 						if !contains(f.GameRanges, rng) {
 							f.GameRanges = append(f.GameRanges, rng)
 						}

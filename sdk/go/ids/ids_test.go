@@ -1,0 +1,142 @@
+package ids
+
+import (
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+type kindCase struct {
+	Description string  `json:"description"`
+	Key         string  `json:"key"`
+	Value       string  `json:"value"`
+	Kind        string  `json:"kind"`
+	Short       bool    `json:"short"`
+	Expanded    string  `json:"expanded"`
+	ID          *string `json:"id"`
+	Variant     *string `json:"variant"`
+	BuildHint   *string `json:"buildHint"`
+}
+
+func p(s string) *string { return &s }
+
+// sampleKinds are dependency keys of every kind (prot/lip-package.7.scd,
+// "Dependency kinds").
+var sampleKinds = []kindCase{
+	{"fake", "@modpack", "*", "fake", false, "@modpack", nil, nil, nil},
+	{"minecraft", "github.com/LiteLDev/minecraft", "1.21.130", "virtual", false, "github.com/LiteLDev/minecraft", p(MinecraftID), nil, p("")},
+	{"minecraft, case", "github.com/liteldev/MINECRAFT", "*", "virtual", false, "github.com/liteldev/MINECRAFT", p(MinecraftID), nil, p("")},
+	{"bds", "github.com/LiteLDev/bds", "*", "virtual", false, "github.com/LiteLDev/bds", p(MinecraftID), nil, p("")},
+	{"bds#windows", "github.com/LiteLDev/bds#windows", "*", "virtual", false, "github.com/LiteLDev/bds#windows", p(MinecraftID), nil, p("windows")},
+	{"bds, case", "GitHub.com/LiteLDev/BDS", "*", "virtual", false, "GitHub.com/LiteLDev/BDS", p(MinecraftID), nil, p("")},
+	{"short minecraft", "minecraft", "*", "virtual", true, "github.com/LiteLDev/minecraft", p(MinecraftID), nil, p("")},
+	{"short bds#linux", "bds#linux", "*", "virtual", true, "github.com/LiteLDev/bds#linux", p(MinecraftID), nil, p("linux")},
+	{"short BDS", "BDS", "*", "virtual", true, "github.com/LiteLDev/BDS", p(MinecraftID), nil, p("")},
+	{"short normal", "LeviLamina", "*", "normal", true, "github.com/LiteLDev/LeviLamina", p("github.com/LiteLDev/LeviLamina"), p(""), nil},
+	{"short normal variant", "LeviLamina#client", "*", "normal", true, "github.com/LiteLDev/LeviLamina#client", p("github.com/LiteLDev/LeviLamina"), p("client"), nil},
+	{"normal", "github.com/GroupMountain/FuckNetherHeight", "*", "normal", false, "github.com/GroupMountain/FuckNetherHeight", p("github.com/GroupMountain/FuckNetherHeight"), p(""), nil},
+	{"other owner bds", "github.com/example/bds", "*", "normal", false, "github.com/example/bds", p("github.com/example/bds"), p(""), nil},
+	{"bds-plus", "github.com/LiteLDev/bds-plus", "*", "normal", false, "github.com/LiteLDev/bds-plus", p("github.com/LiteLDev/bds-plus"), p(""), nil},
+	{"below minecraft", "github.com/LiteLDev/minecraft/v2", "*", "normal", false, "github.com/LiteLDev/minecraft/v2", p("github.com/LiteLDev/minecraft/v2"), p(""), nil},
+	{"curseforge", "curseforge.com/123456", "*", "normal", false, "curseforge.com/123456", p("curseforge.com/123456"), p(""), nil},
+}
+
+func checkKind(t *testing.T, c kindCase) {
+	t.Helper()
+	d := ClassifyDependency(c.Key)
+	if d.Kind.String() != c.Kind || d.Short != c.Short || d.Expanded != c.Expanded {
+		t.Errorf("%s: ClassifyDependency(%q) = %+v, want kind %s short %v expanded %q",
+			c.Description, c.Key, d, c.Kind, c.Short, c.Expanded)
+	}
+	str := func(s *string) string {
+		if s == nil {
+			return ""
+		}
+		return *s
+	}
+	if d.ID != str(c.ID) || d.Variant != str(c.Variant) || d.BuildHint != str(c.BuildHint) {
+		t.Errorf("%s: ClassifyDependency(%q) = id %q variant %q hint %q, want %q %q %q", c.Description,
+			c.Key, d.ID, d.Variant, d.BuildHint, str(c.ID), str(c.Variant), str(c.BuildHint))
+	}
+	if (d.Kind == KindFake) != (FakeDependencyProblem(c.Key, c.Value) == "") && d.Kind == KindFake {
+		t.Errorf("%s: FakeDependencyProblem(%q, %q) = %q", c.Description, c.Key, c.Value,
+			FakeDependencyProblem(c.Key, c.Value))
+	}
+	if IsGame(c.Key) != (d.Kind == KindVirtual) {
+		t.Errorf("%s: IsGame(%q) = %v", c.Description, c.Key, IsGame(c.Key))
+	}
+}
+
+func TestClassifyDependency(t *testing.T) {
+	for _, c := range sampleKinds {
+		checkKind(t, c)
+	}
+	if FakeDependencyProblem("@modpack", "1.0.0") == "" || FakeDependencyProblem("@other", "*") == "" {
+		t.Error("FakeDependencyProblem accepts an invalid fake dependency")
+	}
+}
+
+// TestConformanceDependencyKinds reads conformance/ids/depkinds.json, when
+// the checkout has it.
+func TestConformanceDependencyKinds(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "..", "conformance", "ids", "depkinds.json"))
+	if errors.Is(err, fs.ErrNotExist) {
+		t.Skip("conformance/ids/depkinds.json is not in this checkout")
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	var f struct {
+		Cases   []kindCase `json:"cases"`
+		Invalid []struct {
+			Description string `json:"description"`
+			Key         string `json:"key"`
+			Value       string `json:"value"`
+		} `json:"invalid"`
+	}
+	if err := json.Unmarshal(data, &f); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range f.Cases {
+		checkKind(t, c)
+	}
+	for _, c := range f.Invalid {
+		if ClassifyDependency(c.Key).Kind == KindFake && FakeDependencyProblem(c.Key, c.Value) == "" {
+			t.Errorf("%s: %q = %q is accepted", c.Description, c.Key, c.Value)
+		}
+	}
+}
+
+func TestVersionSourceOf(t *testing.T) {
+	for id, want := range map[string]VersionSource{
+		"github.com/LiteLDev/LeviLamina":            SourceCatalog,
+		"github.com/liteldev/mimalloc#client":       SourceCatalog,
+		"LeviLamina":                                SourceCatalog,
+		"github.com/LiteLDev/NoSuchMod":             SourceCatalog,
+		"github.com/LiteLDev/minecraft":             SourceGame,
+		"github.com/LiteLDev/bds#linux":             SourceGame,
+		"bds":                                       SourceGame,
+		"github.com/GroupMountain/FuckNetherHeight": SourceGit,
+		"github.com/amatouhake/Lamium":              SourceGit,
+		"github.com/LiteLDev/minecraft/v2":          SourceGit,
+		"curseforge.com/1":                          SourceGit,
+	} {
+		if got := VersionSourceOf(id); got != want {
+			t.Errorf("VersionSourceOf(%q) = %v, want %v", id, got, want)
+		}
+	}
+}
+
+func TestVirtualDependencyProblem(t *testing.T) {
+	for key, bad := range map[string]bool{
+		"minecraft": false, "bds": false, "bds#windows": false, "bds#linux": false,
+		"github.com/LiteLDev/minecraft#beta": true, "bds#macos": true, "LeviLamina#x": false,
+	} {
+		if got := VirtualDependencyProblem(key) != ""; got != bad {
+			t.Errorf("VirtualDependencyProblem(%q) = %q", key, VirtualDependencyProblem(key))
+		}
+	}
+}

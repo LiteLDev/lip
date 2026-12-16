@@ -125,7 +125,7 @@ type Source struct {
 	// Platform is the platform of the exported entry, e.g. "win-x64".
 	Platform string
 	// Game is the game version of the instance as a SemVer version a.b.c
-	// (pkgmodel.ClientGameVersions), the version of the game dependency of the
+	// (versions.ParseGame), the version of the game dependency of the
 	// export; an export without one fails with ErrNoGameVersion.
 	Game string
 	// BehaviorPacks, ResourcePacks and SkinPacks are the shared pack

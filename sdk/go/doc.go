@@ -41,4 +41,7 @@
 //	modorder     - dependency-sorted mod load order computation
 //	modconfig    - configuration files of mods (commented JSON, TOML editing, JSON Schema)
 //	deeplink     - levimc:// URI parsing and formatting
+//	ids          - dependency kinds, the game dependency and where versions are listed
+//	versions     - versions of the game and version comparison
+//	curseforge   - CurseForge browsing feed, projects and files (host-given API key)
 package lip

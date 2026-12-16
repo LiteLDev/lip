@@ -8,7 +8,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/LiteLDev/lip/sdk/go/pkgmodel"
+	"github.com/LiteLDev/lip/sdk/go/ids"
 )
 
 // DependencyRef is a value of a detail's "dependencies" (keyed by the
@@ -133,7 +133,7 @@ func orderedDeps(variants json.RawMessage) ([]depPair, error) {
 				return nil, err
 			}
 			for j, k := range keys {
-				if pkgmodel.IsVirtualDependency(k) {
+				if ids.IsFake(k) {
 					continue
 				}
 				var r string
