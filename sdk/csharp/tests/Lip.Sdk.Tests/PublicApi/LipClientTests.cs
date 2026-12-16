@@ -439,7 +439,7 @@ public class LipClientTests {
     // Assert
     Assert.Equal("2.0.0", plan.Version);
     Assert.Equal(
-        [new PinnedPackage(GameDependency.ClientGame, WorkspaceHarness.GameVersion)], plan.Pinned);
+        [new PinnedPackage(GameDependency.ClientGame + "#windows", WorkspaceHarness.GameVersion)], plan.Pinned);
     Assert.Equal(["worlds/One"], plan.Worlds.Select(w => w.Path));
     Assert.Empty(noWorlds.Worlds);
     Assert.Empty(_ws.Fs.Directory.GetFiles(_ws.Root, "*.mcmodpack"));

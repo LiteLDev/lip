@@ -25,13 +25,27 @@ namespace Lip.Sdk.Modpack;
 /// What lip pkg export asks for (prot/lip-pkg.1.scd, "lip pkg export"): the package id, the
 /// version and info.name of the modpack, null for their defaults, and whether to leave out the
 /// worlds. As the meta of ModpackExport.Manifest and WriteAsync, null keeps those of the plan
-/// and NoWorlds is not read.
+/// and NoWorlds, GameBuildHint, Game and WorldsDirectory are not read.
+///
+/// GameBuildHint is the build of the game: "windows" or "linux" exports a server workspace, as
+/// an entry of the side "server" that depends on github.com/LiteLDev/minecraft#&lt;hint&gt;,
+/// with the worlds of its worlds/; "" exports a client instance, as an entry of the side
+/// "client" that depends on github.com/LiteLDev/minecraft, with the worlds of WorldsDirectory
+/// (the worlds directory of the game data of the instance; none when it is null). Null takes it
+/// from the state file, which must then be that of a server with its game installed: "linux"
+/// when the game is the Linux build and "windows" otherwise. Any other value fails planning
+/// with FormatException. Game is the
+/// version of the game, null for that of the game package of the state file. The installed
+/// packages are read for the side of the export.
 /// </summary>
 public sealed record ModpackOptions(
     string? Id = null,
     string? Version = null,
     string? Name = null,
-    bool NoWorlds = false);
+    bool NoWorlds = false,
+    string? GameBuildHint = null,
+    string? Game = null,
+    string? WorldsDirectory = null);
 
 /// <summary>
 /// A pinned package: its identity and the version that the modpack depends on
@@ -149,6 +163,23 @@ public sealed record ModpackPlan(
   /// The platform of the exported entry, that of the workspace.
   /// </summary>
   public string Platform { get; init; }
+
+  /// <summary>
+  /// The side of the exported entry: "server" for a server workspace, "client" for a client
+  /// instance (ModpackOptions.GameBuildHint).
+  /// </summary>
+  public string Side { get; init; }
+
+  /// <summary>
+  /// The build of the game (ModpackOptions.GameBuildHint): "windows", "linux" or "".
+  /// </summary>
+  public string GameBuildHint { get; init; }
+
+  /// <summary>
+  /// The directory whose worlds the export shares when it is not the workspace's worlds/ (a
+  /// client instance); each world keeps the path worlds/&lt;name&gt;.
+  /// </summary>
+  public string? WorldsDirectory { get; init; }
 
   /// <summary>
   /// The version of the game dependency (prot/lip-package.7.scd, "Resolution"), the game

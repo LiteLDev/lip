@@ -200,7 +200,7 @@ public sealed class ToolsPageTests {
     await tui.WaitFor(ToolsText.ExportAbout);
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor($"─ {ToolsText.ExportTitle} ─");
-    await tui.WaitFor("github.com/LiteLDev/minecraft 1.21.0");
+    await tui.WaitFor("github.com/LiteLDev/minecraft#windows 1.21.0");
   }
 
   /// In the save dialog, saves under the name that it suggests in the folder that it shows.
@@ -271,7 +271,7 @@ public sealed class ToolsPageTests {
     Assert.Equal("modpack.local/ws", package.GetProperty("id").GetString());
     Assert.Equal("2.0.0", package.GetProperty("version").GetString());
     JsonElement entry = package.GetProperty("variants").GetProperty("")[0];
-    Assert.Equal("1.21.0", entry.GetProperty("deps").GetProperty("github.com/LiteLDev/minecraft").GetString());
+    Assert.Equal("1.21.0", entry.GetProperty("deps").GetProperty("github.com/LiteLDev/minecraft#windows").GetString());
     Assert.DoesNotContain("mcworld", entry.GetRawText());
     Assert.Contains("files/", entry.GetRawText());
     tui.Press(ConsoleKey.Enter);
@@ -358,7 +358,7 @@ public sealed class ToolsPageTests {
     Assert.Equal(
         "1.21.0",
         PackageFile(fs, path).GetProperty("variants").GetProperty("")[0].GetProperty("deps")
-            .GetProperty("github.com/LiteLDev/minecraft").GetString());
+            .GetProperty("github.com/LiteLDev/minecraft#windows").GetString());
   }
 
   [Theory]

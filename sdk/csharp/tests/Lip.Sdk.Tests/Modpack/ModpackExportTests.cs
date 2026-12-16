@@ -284,4 +284,87 @@ public class ModpackExportTests {
     Assert.Contains("config/mcmod/Own/config/o.json", entries);
     Assert.DoesNotContain("files/plugins/a.txt", entries);
   }
+
+  [Fact]
+  public async Task Plan_ClientInstance_ExportsAClientEntryWithTheWorldsOfTheGameData() {
+    // Arrange: a client instance, its packages read for the client, and worlds both in the
+    // instance and in the game data.
+    _ws.AddFile(".lip/state.json", """
+        { "format": 4, "side": "client", "platform": "win-x64", "packages": [
+          { "manifest": { "format": 4, "id": "example.com/dep", "version": "2.0.0",
+              "variants": { "": [ { "side": "client", "platform": "win-x64" } ] } },
+            "variant": "", "explicit": true, "ref": "example.com/dep", "files": [] } ] }
+        """);
+    _ws.AddFile("worlds/Here/level.dat", "here");
+    string gameData = _ws.Fs.Path.Join(_ws.Fs.Path.GetTempPath(), "game-data", "worlds");
+    _ws.Fs.AddFile(_ws.Fs.Path.Join(gameData, "Played", "level.dat"), new("played"));
+    _ws.Fs.AddFile(_ws.Fs.Path.Join(gameData, "Played", "db", "x"), new("x"));
+
+    // Act
+    ModpackPlan plan = Plan(new ModpackOptions(
+        GameBuildHint: "", Game: "1.21.130", WorldsDirectory: gameData));
+
+    // Assert
+    Assert.Equal("client", plan.Side);
+    Assert.Equal(
+        [new PinnedPackage("github.com/LiteLDev/minecraft", "1.21.130"),
+            new PinnedPackage("example.com/dep", "2.0.0")],
+        plan.Pinned);
+    JsonElement entry = Entry(plan);
+    Assert.Equal("client", entry.GetProperty("side").GetString());
+    Assert.Equal(
+        "1.21.130", entry.GetProperty("deps").GetProperty("github.com/LiteLDev/minecraft").GetString());
+    ExportedDirectory world = Assert.Single(plan.Worlds);
+    Assert.Equal("worlds/Played", world.Path);
+    Assert.Equal(["db/x", "level.dat"], world.Files);
+    Assert.Equal(7, plan.Items.Single(i => i.Kind == ModpackItemKind.World).Size);
+
+    using MemoryStream output = new();
+    await ModpackExport.WriteAsync(
+        _ws.Fs, _ws.Root, plan, new HashSet<string>(), new ModpackOptions(), output,
+        TestContext.Current.CancellationToken);
+    output.Position = 0;
+    using System.IO.Compression.ZipArchive zip = new(output);
+    Assert.Contains("content/mcworld/Played.mcworld", zip.Entries.Select(e => e.FullName));
+  }
+
+  [Fact]
+  public void Plan_ServerHint_DependsOnTheBuildOfTheGame() {
+    AddState();
+
+    ModpackPlan plan = Plan(new ModpackOptions(GameBuildHint: "windows"));
+
+    Assert.Equal("server", plan.Side);
+    Assert.Equal("github.com/LiteLDev/minecraft#windows", plan.Pinned[0].Identity);
+    Assert.Equal("server", Entry(plan).GetProperty("side").GetString());
+  }
+
+  [Theory]
+  [InlineData("android")]
+  [InlineData("Linux")]
+  public void Plan_InvalidHint_Throws(string hint) {
+    AddState();
+
+    Assert.Throws<FormatException>(() => Plan(new ModpackOptions(GameBuildHint: hint)));
+  }
+
+  [Fact]
+  public void Plan_NoGame_Throws() {
+    _ws.AddFile(".lip/state.json", """
+        { "format": 4, "side": "client", "platform": "win-x64", "packages": [] }
+        """);
+
+    Assert.Throws<InvalidOperationException>(() => Plan(new ModpackOptions(GameBuildHint: "")));
+  }
+
+  [Fact]
+  public void Plan_NoHint_ClientWorkspace_Throws() {
+    // lip pkg export exports only a server workspace (prot/lip-pkg.1.scd).
+    _ws.AddFile(".lip/state.json", """
+        { "format": 4, "side": "client", "platform": "win-x64", "packages": [] }
+        """);
+
+    Assert.Throws<InvalidOperationException>(
+        () => Plan(new ModpackOptions(Game: "1.21.130")));
+  }
 }
