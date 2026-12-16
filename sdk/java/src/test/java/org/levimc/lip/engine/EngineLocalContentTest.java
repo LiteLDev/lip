@@ -97,19 +97,20 @@ public class EngineLocalContentTest {
         File v11 = modFolder("Hand", "1.1.0");
         e.importLocalMod(v11, new Cancel(), quiet);
         assertEquals("1.1.0", e.packages().get(0).version);
-        // The same version again does not fail, and changes nothing.
+        // The same version again is an update, which does not fail and keeps it.
         String source = e.packages().get(0).source;
         e.importLocalMod(v11, new Cancel(), quiet);
         assertEquals(source, e.packages().get(0).source);
+        assertEquals("1.1.0", e.packages().get(0).version);
         e.releaseLocalMod("levimc.internal/mcmod/Hand", new Cancel(), quiet);
         assertTrue(e.packages().isEmpty());
         assertFalse(new File(ws, "mods/Hand").exists());
         assertFalse(new File(ws, ".lip/local").exists());
         try {
-            e.releaseLocalMod("example.com/a/b", new Cancel(), quiet);
+            e.releaseLocalMod("levimc.internal/mcmod/Hand", new Cancel(), quiet);
             fail();
         } catch (PackageException x) {
-            assertEquals(PackageException.Kind.INVALID_ARGUMENT, x.kind);
+            assertEquals(PackageException.Kind.NOT_INSTALLED, x.kind);
         }
     }
 

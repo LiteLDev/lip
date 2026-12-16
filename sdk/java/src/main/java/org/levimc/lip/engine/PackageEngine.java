@@ -618,7 +618,8 @@ public final class PackageEngine {
     /**
      * Installs the content package of the local mod at {@code path} (a mod archive or folder), by the package argument
      * of its archive in {@code .lip/local} (lip-workspace(7), "Content packages"; lip-sdk(3), {@code
-     * Engine.importLocalMod}); returns its identity. A path that is no mod is {@code LOCAL_NOT_A_PACKAGE}.
+     * Engine.importLocalMod}); returns its identity. When that package is explicitly installed already, it is updated
+     * to the package read instead, as the Go engine does. A path that is no mod is {@code LOCAL_NOT_A_PACKAGE}.
      */
     public String importLocalMod(File path, Cancel cancel, Reporter reporter) throws PackageException {
         LocalPackage p = readLocal(path, side, load(null) == null ? devicePlatform : state().platform);
@@ -626,19 +627,20 @@ public final class PackageEngine {
             throw new PackageException(PackageException.Kind.LOCAL_NOT_A_PACKAGE, path.getPath(), path + " is not a mod");
         }
         File stored = store(p);
-        install(Collections.singletonList(stored.getPath()), new Options(), cancel, reporter);
+        List<String> arg = Collections.singletonList(stored.getPath());
+        boolean explicit = false;
+        for (Installed i : packages()) explicit |= i.explicit && Resolver.key(i.identity).equals(Resolver.key(p.id));
+        if (explicit) update(arg, new Options(), cancel, reporter);
+        else install(arg, new Options(), cancel, reporter);
         return p.id;
     }
 
     /**
-     * Uninstalls the content package of a local mod, {@code identity} (lip-sdk(3), {@code Engine.releaseLocalMod}),
-     * with the dependencies nothing else needs; its archive leaves {@code .lip/local} when nothing records it.
+     * Uninstalls the content package of a local mod, {@code identity}, that {@link #importLocalMod(File, Cancel,
+     * Reporter)} installed (lip-sdk(3), {@code Engine.releaseLocalMod}), as {@link #uninstall} does; its archive leaves
+     * {@code .lip/local} when nothing records it.
      */
     public void releaseLocalMod(String identity, Cancel cancel, Reporter reporter) throws PackageException {
-        if (!Resolver.key(identity).startsWith(Resolver.INTERNAL + "mcmod/")) {
-            throw new PackageException(PackageException.Kind.INVALID_ARGUMENT, identity, identity
-                    + " is not the content package of a mod (levimc.internal/mcmod/<name>)");
-        }
         uninstall(Collections.singletonList(identity), new Options(), cancel, reporter);
     }
 

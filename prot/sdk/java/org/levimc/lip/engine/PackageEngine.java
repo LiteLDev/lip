@@ -394,15 +394,14 @@ public final class PackageEngine {
     /**
      * Installs the content package of the local mod at {@code path} (a mod archive or folder), by the package argument
      * of its archive in {@code .lip/local} (prot/lip-workspace.7.scd, "Content packages"; prot/lip-sdk.3.scd,
-     * {@code Engine.importLocalMod}); returns its identity. A path that is no mod is {@code LOCAL_NOT_A_PACKAGE}. Already
-     * installed, it is replaced when the version differs, and stays otherwise.
+     * {@code Engine.importLocalMod}); returns its identity. When that package is explicitly installed already, it is
+     * updated to the package read instead. A path that is no mod is {@code LOCAL_NOT_A_PACKAGE}.
      */
     public String importLocalMod(File path, Cancel cancel, Reporter reporter) throws PackageException { throw new UnsupportedOperationException(); }
 
     /**
      * Uninstalls the content package of a local mod, {@code identity} (prot/lip-sdk.3.scd, {@code Engine.releaseLocalMod}),
-     * with the dependencies nothing else needs; its archive leaves {@code .lip/local} when nothing records it. An
-     * identity that is not {@code levimc.internal/mcmod/<name>} is {@code INVALID_ARGUMENT}.
+     * as {@link #uninstall} does; its archive leaves {@code .lip/local} when nothing records it.
      */
     public void releaseLocalMod(String identity, Cancel cancel, Reporter reporter) throws PackageException { throw new UnsupportedOperationException(); }
 
