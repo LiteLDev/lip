@@ -129,7 +129,65 @@ public final class PackageEngine {
         /** The build hint of that game (the variant of a {@code minecraft#<hint>} dependency), or "". */
         public String gameBuildHint;
 
+        /**
+         * Each change of the operation (prot/lip-sdk.3.scd, {@code Engine.plan}): the game it installs, the packages
+         * it uninstalls, then those it installs or replaces, then those whose explicit installation alone changes.
+         */
+        public final List<PlannedPackage> packages;
+
         public boolean isEmpty() { throw new UnsupportedOperationException(); }
+    }
+
+    /** One change of an operation (prot/lip-sdk.3.scd, {@code PlannedPackage}). */
+    public static final class PlannedPackage {
+        private PlannedPackage() { throw new UnsupportedOperationException(); }
+
+        /** The package is installed; it was not before. */
+        public static final String INSTALL = "install";
+
+        /** The package is uninstalled. */
+        public static final String UNINSTALL = "uninstall";
+
+        /** The installed package is installed again: another version, commit or source of the same identity. */
+        public static final String REPLACE = "replace";
+
+        /** Only whether the package is explicitly installed changes. */
+        public static final String MARK = "mark";
+
+        /** The identity: of the package, or of the game ({@code github.com/LiteLDev/minecraft}). */
+        public final String identity;
+
+        /** The version it is installed at, or that is uninstalled. */
+        public final String version;
+
+        /** One of {@link #INSTALL}, {@link #UNINSTALL}, {@link #REPLACE} and {@link #MARK}. */
+        public final String action;
+
+        /** Whether its package file is read from a tooth.json (prot/lip-compatibility.7.scd). */
+        public final boolean fromToothJson;
+
+        /** For the game, the game installed or upgraded; null for a package. */
+        public final PlannedGame game;
+    }
+
+    /** A game that an operation installs (prot/lip-sdk.3.scd, {@code GameVersion}). */
+    public static final class PlannedGame {
+        private PlannedGame() { throw new UnsupportedOperationException(); }
+
+        /** The build as listed ("1.21.132.1"). */
+        public final String build;
+
+        /** The release ("1.21.132"). */
+        public final String release;
+
+        /** The patch ("1.21.132-patch.1"), or null. */
+        public final String patch;
+
+        /** The build hint: "windows", "linux" or "". */
+        public final String buildHint;
+
+        /** Whether its list names it a preview; the lists that an operation reads offer releases only. */
+        public final boolean preview;
     }
 
     /** The state of a workspace (workspace 7.1). */
@@ -175,6 +233,24 @@ public final class PackageEngine {
 
         public final JsonObject manifest;
 
+        /** The {@code info.name} of its package file, or null. */
+        public final String name;
+
+        /** The {@code info.description} of its package file, or null. */
+        public final String description;
+
+        /** The {@code info.logo} of its package file (an https URL), or null. */
+        public final String logo;
+
+        /** The {@code info.tags} of its package file, empty when absent. */
+        public final List<String> tags;
+
+        /**
+         * Whether its package file was read from a tooth.json, as the state file records it
+         * ({@code x-levilauncher-read-from}, prot/state.json.5.scd), else as its package file was read.
+         */
+        public final boolean fromToothJson;
+
         /** The dependencies of its entry ("id" or "id#variant" to range). */
         public Map<String, String> deps() { throw new UnsupportedOperationException(); }
 
@@ -205,6 +281,15 @@ public final class PackageEngine {
 
     /** The side of the workspace. */
     public String side() { throw new UnsupportedOperationException(); }
+
+    /**
+     * Turns the role variants of client workspaces on or off (prot/lip-workspace.7.scd, "Role variants";
+     * prot/lip-sdk.3.scd, {@code legacyRoleVariants}); off by default, and never applied to a server workspace;
+     * returns this. With it, a dependency of a package read from a tooth.json on {@code X#client} is satisfied by a
+     * release of X read from a package file, the two are one package, installing one replaces the other, and the
+     * state file records which file each package was read from ({@code x-levilauncher-read-from}).
+     */
+    public PackageEngine legacyRoleVariants(boolean on) { throw new UnsupportedOperationException(); }
 
     /**
      * Sets the host's game of the workspace (prot/lip-package.7.scd, "Dependency kinds"): what satisfies the virtual
@@ -275,6 +360,12 @@ public final class PackageEngine {
      * reports, else the one of the build that the state file records; null when there is none.
      */
     public String game() throws PackageException { throw new UnsupportedOperationException(); }
+
+    /**
+     * The installed packages, from the state file, in installation order (prot/lip-sdk.3.scd, {@code Engine.packages});
+     * the {@code ref} of lip-sdk(3) is {@link Installed#source}.
+     */
+    public List<Installed> packages() throws PackageException { throw new UnsupportedOperationException(); }
 
     /** The state file, read without the lock (workspace 7.2); a tooth_lock.json is read without commits. */
     public State state() throws PackageException { throw new UnsupportedOperationException(); }

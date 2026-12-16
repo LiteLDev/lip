@@ -112,6 +112,11 @@ final class StateFile {
          * This package as an operation that keeps it installed records it: requested explicitly or not, from the
          * source {@code ref}; everything else, {@code overrides} and the members not described included, is kept.
          */
+        /** This package with the package file {@code m} recorded instead. */
+        Pkg withManifest(Manifest m) {
+            return new Pkg(m, variant, explicit, ref, commit, files, hooksConfirmed, overrides, unknown);
+        }
+
         Pkg kept(boolean explicit, String ref) {
             return new Pkg(manifest, variant, explicit, ref, commit, files, hooksConfirmed, overrides, unknown);
         }

@@ -27,8 +27,11 @@ public final class Source {
     final SemVer version;
     final String branch, tag, rev;
     private final String text;
+    /** The ref as written after '@', or null. */
+    private final String ref;
 
     private Source(Kind kind, String location, String variant, String ref) throws IllegalArgumentException {
+        this.ref = ref;
         this.kind = kind;
         this.location = location;
         this.variant = variant;
@@ -166,6 +169,11 @@ public final class Source {
     /** The identity of a package named by this source with id {@code id} (package 4). */
     String identity(String id) {
         return variant.isEmpty() ? id : id + "#" + variant;
+    }
+
+    /** This source with the variant {@code v} ("" for none) instead. */
+    Source withVariant(String v) {
+        return v.equals(variant) ? this : new Source(kind, location, v, ref);
     }
 
     /** Whether this source has a ref. */

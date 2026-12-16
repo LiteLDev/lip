@@ -96,6 +96,8 @@ public final class PackageEngine {
     private BedrockLayout layout;
     /** The side of the workspace ({@link #side(String)}). */
     private String side = SIDE;
+    /** Whether the role variants of client workspaces apply ({@link #legacyRoleVariants}). */
+    private boolean legacyRoleVariants;
     /** Whether the layout was given by the host (else it follows the side). */
     private final boolean layoutGiven;
     /** Reads the CurseForge API for packages curseforge.com/<project> ({@link CurseForge}); null without an API key. */
@@ -143,6 +145,17 @@ public final class PackageEngine {
     /** The side of the workspace. */
     public String side() {
         return side;
+    }
+
+    /**
+     * Turns the role variants of client workspaces on or off (lip-workspace(7), "Workspaces of the client", "Role
+     * variants"; lip-sdk(3), {@code legacyRoleVariants}); off by default, and never applied to a server workspace;
+     * returns this. With it, a dependency of a package read from a tooth.json on {@code X#client} is satisfied by a
+     * release of X read from a package file, the two are one package, and installing one replaces the other.
+     */
+    public PackageEngine legacyRoleVariants(boolean on) {
+        this.legacyRoleVariants = on;
+        return this;
     }
 
     /** Sets how the engine reads the CurseForge API (null: packages of CurseForge cannot be resolved); returns this. */
@@ -423,6 +436,14 @@ public final class PackageEngine {
         return s == null || s.game == null ? null : Virtual.version(s.game.build);
     }
 
+    /**
+     * The installed packages, from the state file, in installation order (lip-sdk(3), {@code Engine.packages}); the
+     * {@code ref} of lip-sdk(3) is {@link Installed#source}.
+     */
+    public List<Installed> packages() throws PackageException {
+        return state().packages;
+    }
+
     /** The state file, read without the lock (workspace 7.2); a tooth_lock.json is read without commits. */
     public State state() throws PackageException {
         StateFile s = load(null);
@@ -495,6 +516,11 @@ public final class PackageEngine {
         public String gameBuildHint = "";
         /** The build of that game that the state file records ({@link StateFile.Game}); null when none. */
         String gameBuild;
+        /**
+         * Each change of the operation (lip-sdk(3), {@code Engine.plan}): the game it installs, the packages it
+         * uninstalls, then those it installs or replaces, then those whose explicit installation alone changes.
+         */
+        public final List<PlannedPackage> packages = new ArrayList<>();
 
         public Plan() {
         }
@@ -503,6 +529,95 @@ public final class PackageEngine {
             return install.isEmpty() && uninstall.isEmpty() && markExplicit.isEmpty() && unmarkExplicit.isEmpty()
                     && game == null;
         }
+    }
+
+    /** One change of an operation (lip-sdk(3), {@code PlannedPackage}). */
+    public static final class PlannedPackage {
+        /** The package is installed; it was not before. */
+        public static final String INSTALL = "install";
+        /** The package is uninstalled. */
+        public static final String UNINSTALL = "uninstall";
+        /** The installed package is installed again: another version, commit or source of the same identity. */
+        public static final String REPLACE = "replace";
+        /** Only whether the package is explicitly installed changes. */
+        public static final String MARK = "mark";
+
+        /** The identity: of the package, or of the game ({@code github.com/LiteLDev/minecraft}). */
+        public final String identity;
+        /** The version it is installed at, or that is uninstalled. */
+        public final String version;
+        /** One of {@link #INSTALL}, {@link #UNINSTALL}, {@link #REPLACE} and {@link #MARK}. */
+        public final String action;
+        /** Whether its package file is read from a tooth.json (lip-compatibility(7)). */
+        public final boolean fromToothJson;
+        /** For the game, the game installed or upgraded; null for a package. */
+        public final PlannedGame game;
+
+        PlannedPackage(String identity, String version, String action, boolean fromToothJson, PlannedGame game) {
+            this.identity = identity;
+            this.version = version;
+            this.action = action;
+            this.fromToothJson = fromToothJson;
+            this.game = game;
+        }
+
+        @Override
+        public String toString() {
+            return action + " " + identity + " " + version;
+        }
+    }
+
+    /**
+     * A game that an operation installs (lip-sdk(3), {@code GameVersion}). Switch to
+     * {@code org.levimc.lip.versions.GameVersion} once that class is on this branch.
+     */
+    public static final class PlannedGame {
+        /** The build as listed ("1.21.132.1"), the release ("1.21.132"), and the patch ("1.21.132-patch.1") or null. */
+        public final String build, release, patch;
+        /** The build hint: "windows", "linux" or "". */
+        public final String buildHint;
+        /** Whether its list names it a preview; the lists that an operation reads offer releases only. */
+        public final boolean preview;
+
+        PlannedGame(String build, String release, String patch, String buildHint, boolean preview) {
+            this.build = build;
+            this.release = release;
+            this.patch = patch;
+            this.buildHint = buildHint;
+            this.preview = preview;
+        }
+    }
+
+    /** {@link Plan#packages} of a plan whose other members are filled. */
+    private static void plannedPackages(Plan plan, StateFile old, List<Resolver.Member> added, String current) {
+        if (plan.game != null) {
+            String build = plan.gameBuild != null ? plan.gameBuild : Virtual.build(plan.game);
+            List<String> v = Virtual.versionsOf(build != null ? build : plan.game);
+            String release = v.isEmpty() ? plan.game : v.get(0);
+            PlannedGame g = new PlannedGame(build != null ? build : plan.game, release, v.size() > 1 ? v.get(1) : null,
+                    plan.gameBuildHint, false);
+            plan.packages.add(new PlannedPackage(ClientGame.ID, plan.game, current == null ? PlannedPackage.INSTALL
+                    : PlannedPackage.REPLACE, false, g));
+        }
+        Set<String> addedKeys = new HashSet<>();
+        for (Resolver.Member m : added) addedKeys.add(Resolver.key(m.candidate.identity));
+        for (Installed p : plan.uninstall) {
+            if (addedKeys.contains(Resolver.key(p.identity))) continue;
+            plan.packages.add(new PlannedPackage(p.identity, p.version, PlannedPackage.UNINSTALL, p.fromToothJson, null));
+        }
+        for (Resolver.Member m : added) {
+            Resolver.Candidate c = m.candidate;
+            boolean was = find(old, c.identity) != null;
+            plan.packages.add(new PlannedPackage(c.identity, c.version(), was ? PlannedPackage.REPLACE : PlannedPackage.INSTALL,
+                    c.manifest.packageFile.equals(ToothCompat.FILE), null));
+        }
+        for (String i : plan.markExplicit) plan.packages.add(marked(old, i));
+        for (String i : plan.unmarkExplicit) plan.packages.add(marked(old, i));
+    }
+
+    private static PlannedPackage marked(StateFile old, String identity) {
+        Installed p = new Installed(find(old, identity), old.side, old.platform);
+        return new PlannedPackage(p.identity, p.version, PlannedPackage.MARK, p.fromToothJson, null);
     }
 
     private Plan run(Action op, List<String> args, Options options, Cancel cancel, Reporter listener) throws PackageException {
@@ -532,6 +647,7 @@ public final class PackageEngine {
                 r.gameInstallable = gameProvider != null;
                 if (old.game != null) r.gameHint = old.game.buildHint;
                 r.noDependencies = options.noDependencies;
+                r.roleVariants = legacyRoleVariants && Manifest.SIDE_CLIENT.equals(side);
                 {
                     Set<String> localUpdates = new HashSet<>();
                     List<Resolver.Member> members = solve(op, args, old, r, localUpdates, options.noDependencies,
@@ -565,7 +681,11 @@ public final class PackageEngine {
                     }
                     List<StateFile.Pkg> removed = new ArrayList<>();
                     for (StateFile.Pkg p : old.packages) if (!kept.contains(Resolver.key(p.identity()))) removed.add(0, p);
-                    if (dryRun) return dryRunPlan(old, members, added, removed, plan, listener);
+                    if (dryRun) {
+                        dryRunPlan(old, members, added, removed, plan, listener);
+                        plannedPackages(plan, old, added, game);
+                        return plan;
+                    }
                     if (plan.game != null && !confirmer.confirmGame(game, plan.game)) {
                         throw new PackageException(PackageException.Kind.GAME_VERSION_UNSUPPORTED, null, "The game "
                                 + plan.game + " that the packages need was not installed: the user declined"
@@ -601,7 +721,7 @@ public final class PackageEngine {
                             w.skipHooks(hooks.skipInstall, hooks.skipUninstall);
                             w.overridable(overridable);
                             files = steps(w, r, removed, added, restoring);
-                            next = newState(old, members, byKey, files, w, plan, hooks);
+                            next = newState(old, members, byKey, files, w, plan, hooks, r);
                             journal.commit(next.toJson());
                         } catch (PackageException | RuntimeException e) {
                             try {
@@ -616,12 +736,13 @@ public final class PackageEngine {
                         Workspace.pruneOverrides(root, next, listener);
                     } else {
                         try {
-                            TextFormats.writeAtomically(new File(root, StateFile.PATH), newState(old, members, byKey, files, planned, plan, hooks).toJson());
+                            TextFormats.writeAtomically(new File(root, StateFile.PATH), newState(old, members, byKey, files, planned, plan, hooks, r).toJson());
                         } catch (IOException e) {
                             throw Journal.io("Cannot write the state file", e);
                         }
                     }
                     for (StateFile.Pkg p : removed) plan.uninstall.add(new Installed(p, old.side, old.platform));
+                    plannedPackages(plan, old, added, game);
                     if (migrated) new File(root, TOOTH_LOCK).delete();
                     pruneLocalStore(listener);
                     return plan;
@@ -1001,8 +1122,8 @@ public final class PackageEngine {
     }
 
     private static StateFile newState(StateFile old, List<Resolver.Member> members, Map<String, StateFile.Pkg> byKey,
-                                      Map<String, List<String>> files, Workspace w, Plan plan, HookAnswer hooks)
-            throws PackageException {
+                                      Map<String, List<String>> files, Workspace w, Plan plan, HookAnswer hooks,
+                                      Resolver r) throws PackageException {
         List<StateFile.Pkg> pkgs = new ArrayList<>();
         for (Resolver.Member m : members) {
             Resolver.Candidate c = m.candidate;
@@ -1015,13 +1136,25 @@ public final class PackageEngine {
                     ? Hooks.hash(c.entry) : recorded;
             // A package the operation keeps installed keeps what was recorded of it (its overrides included); one that
             // it installs records the files of other packages that it overrode.
+            // With the role variants, a package records the file it was read from (state.json(5), "The origin of a
+            // package file"): each one installed, and each kept one whose origin the operation read.
             StateFile.Pkg p = f == null ? o.kept(m.explicit, c.source.toString())
-                    : new StateFile.Pkg(c.manifest, c.source.variant, m.explicit, c.source.toString(), c.commit, f, confirmed,
-                    w.overridesOf(key));
+                    : new StateFile.Pkg(r.roleVariants ? marked(c.manifest, c.manifest.packageFile) : c.manifest,
+                    c.source.variant, m.explicit, c.source.toString(), c.commit, f, confirmed, w.overridesOf(key));
+            String readFrom = f == null && r.roleVariants ? r.readFrom(o) : null;
+            if (readFrom != null) p = p.withManifest(marked(p.manifest, readFrom));
             pkgs.add(p);
             if (f != null) plan.install.add(new Installed(p, old.side, old.platform));
         }
         return old.with(pkgs);
+    }
+
+    /** {@code m} with the member {@link Resolver#READ_FROM} naming {@code file}. */
+    private static Manifest marked(Manifest m, String file) throws PackageException {
+        if (m.json.has(Resolver.READ_FROM)) return m;
+        JsonObject json = m.json.deepCopy();
+        json.addProperty(Resolver.READ_FROM, file);
+        return Manifest.of(json);
     }
 
     /**
@@ -1035,6 +1168,8 @@ public final class PackageEngine {
             throws PackageException {
         List<Resolver.Request> requests = new ArrayList<>();
         Set<String> targets = new HashSet<>();
+        // Installed packages that a requested package replaces in place (rule 3 of "Role variants").
+        Set<String> replaced = new HashSet<>();
         for (String a : args) {
             Source game = virtualArgument(a);
             if (game != null) {
@@ -1057,7 +1192,11 @@ public final class PackageEngine {
             Source s = op == Action.UNINSTALL ? null : Source.parse(a);
             String identity = s == null ? a : s.kind == Source.Kind.REPO ? s.identity(s.location) : first(r.resolve(s, null, op == Action.UPDATE));
             StateFile.Pkg p = find(old, identity);
-            if (p == null && op != Action.INSTALL) throw new PackageException(PackageException.Kind.NOT_INSTALLED, a, a + " is not installed");
+            String replaces = s == null || !r.roleVariants ? null : roleReplaced(a, old, r, r.resolve(s, null, op == Action.UPDATE).get(0));
+            if (replaces != null) replaced.add(Resolver.key(replaces));
+            if (p == null && op != Action.INSTALL && replaces == null) {
+                throw new PackageException(PackageException.Kind.NOT_INSTALLED, a, a + " is not installed");
+            }
             if (op == Action.UNINSTALL && !p.explicit && !noDependencies) {
                 throw new PackageException(PackageException.Kind.NOT_EXPLICIT, a, a + " is not explicitly installed");
             }
@@ -1069,11 +1208,13 @@ public final class PackageEngine {
                 throw new PackageException(PackageException.Kind.INVALID_ARGUMENT, a, "Two package arguments request " + identity);
             }
             if (op == Action.UPDATE && s.kind == Source.Kind.LOCAL) localUpdates.add(key);
-            if (s != null) requests.add(new Resolver.Request(s, null, true, op == Action.UPDATE, op == Action.INSTALL, null));
+            if (s != null) requests.add(new Resolver.Request(s, null, true, op == Action.UPDATE, op == Action.INSTALL || p == null, null));
         }
         for (StateFile.Pkg p : old.packages) {
-            // Without dependencies, every installed package is kept as it is, explicit or not.
-            if (!p.explicit && !noDependencies || targets.contains(Resolver.key(p.identity()))) continue;
+            // Without dependencies, every installed package is kept as it is, explicit or not; one that a request
+            // replaces is no longer requested, so it is uninstalled unless another package needs it.
+            if (!p.explicit && !noDependencies || targets.contains(Resolver.key(p.identity()))
+                    || replaced.contains(Resolver.key(p.identity()))) continue;
             Source s = Source.parse(p.ref);
             boolean update = op == Action.UPDATE && args.isEmpty() && p.explicit
                     && (s.kind != Source.Kind.LOCAL || new File(s.location).exists());
@@ -1084,6 +1225,46 @@ public final class PackageEngine {
         List<Resolver.Candidate> installed = new ArrayList<>();
         for (StateFile.Pkg p : old.packages) installed.add(r.installed(p));
         return r.solve(requests, installed);
+    }
+
+    /**
+     * Rule 3 of "Role variants" (lip-workspace(7)) for the first candidate {@code c} of the argument {@code a}: the
+     * identity of the installed package that it replaces in place, or null. A package of X ("X#<y>") read from a package
+     * file replaces an installed "X#client" ("X#client_<y>") read from a tooth.json; a role variant read from a
+     * tooth.json replaces an installed X read from a package file. A request "X" whose candidate is read from a
+     * tooth.json that keeps its client build in "X#client", over an installed X read from a package file, fails: it
+     * would install the build of "" instead.
+     */
+    private static String roleReplaced(String a, StateFile old, Resolver r, Resolver.Candidate c) throws PackageException {
+        if (c == null || find(old, c.identity) != null && !(c.fromTooth() && !Resolver.isRoleVariant(c.source.variant))) return null;
+        String variant = c.source.variant;
+        boolean role = Resolver.isRoleVariant(variant);
+        if (c.fromTooth() && !role) {
+            StateFile.Pkg same = find(old, c.identity);
+            String client = Resolver.roleOf(variant);
+            if (same != null && Source.isVariant(client) && r.installed(same).origin() == Resolver.Origin.PACKAGE_FILE
+                    && c.manifest.entry(client, r.side, r.platform) != null) {
+                String want = c.source.withVariant(client).identity(c.manifest.id);
+                throw new PackageException(PackageException.Kind.INVALID_ARGUMENT, a, "Cannot use " + a + ": " + c.identity
+                        + " " + c.version() + " is read from a tooth.json, which keeps its client build in " + want
+                        + ", while the installed " + same.identity() + " is read from a lip.toml. Request " + want + " instead.");
+            }
+            return null;
+        }
+        String other;
+        Resolver.Origin want;
+        if (!c.fromTooth() && !role && c.origin() == Resolver.Origin.PACKAGE_FILE) {
+            other = Resolver.roleOf(variant);
+            want = Resolver.Origin.TOOTH_JSON;
+        } else if (c.fromTooth() && role) {
+            other = Resolver.roleCanonical(variant);
+            want = Resolver.Origin.PACKAGE_FILE;
+        } else {
+            return null;
+        }
+        if (!other.isEmpty() && !Source.isVariant(other)) return null;
+        StateFile.Pkg p = find(old, other.isEmpty() ? c.manifest.id : c.manifest.id + "#" + other);
+        return p != null && r.installed(p).origin() == want ? p.identity() : null;
     }
 
     /** The source of an argument that names the game (minecraft or bds, short or not, any ref), else null. */
@@ -1211,6 +1392,15 @@ public final class PackageEngine {
         public final boolean remote;
         public final List<String> files;
         public final JsonObject manifest;
+        /** The {@code info} of its package file: name, description and logo (an https URL), each null when absent. */
+        public final String name, description, logo;
+        /** The {@code info.tags} of its package file, empty when absent. */
+        public final List<String> tags;
+        /**
+         * Whether its package file was read from a tooth.json, as the state file records it (state.json(5),
+         * {@code x-levilauncher-read-from}), else as its shape shows (lip-compatibility(7)).
+         */
+        public final boolean fromToothJson;
         private final Map<String, String> deps;
 
         Installed(StateFile.Pkg p, String side, String platform) {
@@ -1230,8 +1420,28 @@ public final class PackageEngine {
             remote = repo;
             files = p.files;
             manifest = p.manifest.json;
+            JsonObject info = manifest.has("info") && manifest.get("info").isJsonObject() ? manifest.getAsJsonObject("info") : null;
+            name = infoString(info, "name");
+            description = infoString(info, "description");
+            logo = infoString(info, "logo");
+            List<String> t = new ArrayList<>();
+            JsonElement tagList = info == null ? null : info.get("tags");
+            if (tagList != null && tagList.isJsonArray()) {
+                for (JsonElement tag : tagList.getAsJsonArray()) {
+                    if (tag.isJsonPrimitive() && tag.getAsJsonPrimitive().isString()) t.add(tag.getAsString());
+                }
+            }
+            tags = Collections.unmodifiableList(t);
+            JsonElement readFrom = manifest.get(Resolver.READ_FROM);
+            fromToothJson = readFrom != null ? readFrom.isJsonPrimitive() && ToothCompat.FILE.equals(readFrom.getAsString())
+                    : p.manifest.packageFile.equals(ToothCompat.FILE);
             Manifest.Entry e = p.manifest.entry(p.variant, side, platform);
             deps = Collections.unmodifiableMap(e == null ? Collections.<String, String>emptyMap() : e.deps);
+        }
+
+        private static String infoString(JsonObject info, String member) {
+            JsonElement v = info == null ? null : info.get(member);
+            return v != null && v.isJsonPrimitive() && v.getAsJsonPrimitive().isString() ? v.getAsString() : null;
         }
 
         /** The dependencies of its entry ("id" or "id#variant" to range). */

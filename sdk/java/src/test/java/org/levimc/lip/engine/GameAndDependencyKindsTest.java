@@ -117,6 +117,15 @@ public class GameAndDependencyKindsTest {
         List<String> installs = new ArrayList<>();
         for (PackageEngine.Installed p : plan.install) installs.add(p.identity + " " + p.version);
         assertEquals(Arrays.asList(LL + " 1.2.0", "example.com/p/mod 1.0.0"), installs);
+        PackageEngine.PlannedPackage g = plan.packages.get(0);
+        assertEquals("install github.com/LiteLDev/minecraft 1.21.132-patch.1", g.toString());
+        assertEquals("1.21.132.1", g.game.build);
+        assertEquals("1.21.132", g.game.release);
+        assertEquals("1.21.132-patch.1", g.game.patch);
+        assertEquals("", g.game.buildHint);
+        assertEquals("install " + LL + " 1.2.0", plan.packages.get(1).toString());
+        assertNull(plan.packages.get(1).game);
+        assertEquals(3, plan.packages.size());
         assertEquals(Collections.singletonList("installed"), game.calls); // asked, never told to install
         assertTrue(asked.isEmpty()); // a dry run changes nothing, so it asks nothing
         assertTrue(touched("LeviLamina"));
