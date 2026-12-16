@@ -75,9 +75,9 @@ public final class PackageDraftChecks {
     /** The key of a dependency, among the dependencies of its entry. */
     public static DraftProblem dependencyKey(DependencyDraft dependency, List<DependencyDraft> entry) {
         if (dependency.key.isEmpty()) return new DraftProblem(DraftProblemKind.REQUIRED);
-        if (PackageFileParser.isVirtualDependency(dependency.key)) {
-            if (!dependency.key.equals(PackageFileParser.MODPACK_KEY)) {
-                return new DraftProblem(DraftProblemKind.NOT_VIRTUAL_DEPENDENCY);
+        if (PackageFileParser.isFakeDependency(dependency.key)) {
+            if (!PackageFileParser.isDefinedFakeDependency(dependency.key)) {
+                return new DraftProblem(DraftProblemKind.IGNORED_FAKE_DEPENDENCY);
             }
             int same = 0;
             for (DependencyDraft other : entry) if (other.key.equals(dependency.key)) same++;
@@ -87,10 +87,12 @@ public final class PackageDraftChecks {
         String key = Source.expandBare(dependency.key);
         String reason = PackageFileParser.checkDependencyKey(key);
         if (reason != null) return new DraftProblem(DraftProblemKind.NOT_DEPENDENCY_KEY, reason);
-        // Keys are compared as package ids are: ignoring ASCII case, each as it stands for.
+        // Keys are compared as package ids are: ignoring ASCII case, each as it stands for; bds is minecraft.
+        key = PackageFileParser.canonicalGameDependency(key);
         int same = 0;
         for (DependencyDraft other : entry) {
-            if (!PackageFileParser.isVirtualDependency(other.key) && equalsAsciiIgnoreCase(Source.expandBare(other.key), key)) {
+            if (!PackageFileParser.isFakeDependency(other.key) && equalsAsciiIgnoreCase(
+                    PackageFileParser.canonicalGameDependency(Source.expandBare(other.key)), key)) {
                 same++;
             }
         }
@@ -108,12 +110,16 @@ public final class PackageDraftChecks {
         return true;
     }
 
-    /** The range of a dependency: "*" for the virtual dependency "@modpack", otherwise a range. */
+    /**
+     * The range of a dependency: "*" for a defined fake dependency, anything for one that lip ignores, otherwise a
+     * range.
+     */
     public static DraftProblem dependencyRange(DependencyDraft dependency) {
-        if (dependency.key.equals(PackageFileParser.MODPACK_KEY)) {
+        if (PackageFileParser.isDefinedFakeDependency(dependency.key)) {
             return dependency.range.equals(PackageFileParser.MODPACK_RANGE) ? null
-                    : new DraftProblem(DraftProblemKind.NOT_MODPACK_RANGE);
+                    : new DraftProblem(DraftProblemKind.NOT_FAKE_DEPENDENCY_RANGE);
         }
+        if (PackageFileParser.isFakeDependency(dependency.key)) return null;
         return range(dependency.range);
     }
 
@@ -223,7 +229,11 @@ public final class PackageDraftChecks {
             for (EntryDraft entry : variant.entries) {
                 if (side(entry.side) != null || platform(entry, variant.entries) != null) return true;
                 for (DependencyDraft d : entry.dependencies) {
-                    if (dependencyKey(d, entry.dependencies) != null || dependencyRange(d) != null) return true;
+                    DraftProblem key = dependencyKey(d, entry.dependencies);
+                    if (key != null && key.kind != DraftProblemKind.IGNORED_FAKE_DEPENDENCY
+                            || dependencyRange(d) != null) {
+                        return true;
+                    }
                 }
                 for (String g : entry.preserve) if (glob(g) != null) return true;
                 for (String g : entry.purge) if (glob(g) != null) return true;

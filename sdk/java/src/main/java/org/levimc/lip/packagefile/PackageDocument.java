@@ -61,12 +61,16 @@ public final class PackageDocument {
 
         /**
          * Dependency key ({@code <id>} or {@code <id>#<variant>}, a name without '/' expanded to
-         * {@code github.com/LiteLDev/<name>}) to range, without virtual dependencies, in the order of the file.
+         * {@code github.com/LiteLDev/<name>}) to range, without fake dependencies, in the order of the file. The game
+         * dependency is kept as written: {@code github.com/LiteLDev/minecraft} or its alias {@code github.com/LiteLDev/bds}.
          */
         public final Map<String, String> deps;
 
-        /** Whether {@code deps} has the virtual dependency {@code @modpack}: the entry is that of a modpack. */
+        /** Whether {@code deps} has the fake dependency {@code @modpack}: the entry is that of a modpack. */
         public final boolean modpack;
+
+        /** Whether {@code deps} has the fake dependency {@code @library}: the package is a prerequisite library. */
+        public final boolean library;
 
         public final List<Asset> assets;
 
@@ -74,13 +78,14 @@ public final class PackageDocument {
 
         public final List<String> preInstall, postInstall, preUninstall, postUninstall;
 
-        Entry(String side, String platform, Map<String, String> deps, boolean modpack, List<Asset> assets,
+        Entry(String side, String platform, Map<String, String> deps, boolean modpack, boolean library, List<Asset> assets,
                 List<String> preserve, List<String> purge, List<String> preInstall, List<String> postInstall,
                 List<String> preUninstall, List<String> postUninstall) {
             this.side = side;
             this.platform = platform;
             this.deps = Collections.unmodifiableMap(deps);
             this.modpack = modpack;
+            this.library = library;
             this.assets = Collections.unmodifiableList(assets);
             this.preserve = Collections.unmodifiableList(preserve);
             this.purge = Collections.unmodifiableList(purge);

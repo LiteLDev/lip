@@ -205,6 +205,7 @@ final class ToothMigrator {
                 }
                 deps.addProperty(key, answer);
             }
+            content.add("deps", gameDependencies(deps, field, notes));
         }
 
         for (JsonObject v : merged) {
@@ -216,6 +217,29 @@ final class ToothMigrator {
             }
         }
         return content;
+    }
+
+    /**
+     * The dependencies with the game dependency written as writers write it (prot/lip-package.7.scd, "Dependency
+     * kinds"): github.com/LiteLDev/bds[#v], the legacy alias, becomes github.com/LiteLDev/minecraft[#v], in its place.
+     * One the entry also has under the canonical name is kept as it is.
+     */
+    private static JsonObject gameDependencies(JsonObject deps, String field, List<String> notes) {
+        JsonObject out = new JsonObject();
+        for (Map.Entry<String, JsonElement> d : deps.entrySet()) {
+            String key = d.getKey();
+            String canonical = PackageFileParser.canonicalGameDependency(key);
+            if (canonical.equals(key) || deps.has(canonical)) {
+                out.add(key, d.getValue());
+                continue;
+            }
+            out.add(canonical, d.getValue());
+            String note = field.replaceFirst(", [^)]*\\)$", ")") + ".dependencies[\"" + key + "\"]: became \""
+                    + canonical + "\", the name of the game that lip.toml is written with; \"" + key
+                    + "\" is its legacy alias.";
+            if (!notes.contains(note)) notes.add(note);
+        }
+        return out;
     }
 
     /**

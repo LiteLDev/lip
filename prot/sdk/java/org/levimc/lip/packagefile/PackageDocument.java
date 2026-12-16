@@ -51,12 +51,16 @@ public final class PackageDocument {
 
         /**
          * Dependency key ({@code <id>} or {@code <id>#<variant>}, a name without '/' expanded to
-         * {@code github.com/LiteLDev/<name>}) to range, without virtual dependencies, in the order of the file.
+         * {@code github.com/LiteLDev/<name>}) to range, without fake dependencies, in the order of the file. The game
+         * dependency is kept as written: {@code github.com/LiteLDev/minecraft} or its alias {@code github.com/LiteLDev/bds}.
          */
         public final Map<String, String> deps;
 
-        /** Whether {@code deps} has the virtual dependency {@code @modpack}: the entry is that of a modpack. */
+        /** Whether {@code deps} has the fake dependency {@code @modpack}: the entry is that of a modpack. */
         public final boolean modpack;
+
+        /** Whether {@code deps} has the fake dependency {@code @library}: the package is a prerequisite library. */
+        public final boolean library;
 
         public final List<Asset> assets;
 

@@ -28,10 +28,13 @@ public enum DraftProblemKind {
     NOT_DEPENDENCY_KEY,
     /** Another dependency of the entry names the same package. */
     DUPLICATE_DEPENDENCY,
-    /** The key starts with "@" but is not "@modpack", the only virtual dependency. */
-    NOT_VIRTUAL_DEPENDENCY,
-    /** The value of "@modpack" is not "*". */
-    NOT_MODPACK_RANGE,
+    /**
+     * The key starts with "@" but is not a defined fake dependency ("@modpack" or "@library"): lip ignores it. A notice,
+     * not a problem: {@link PackageDraftChecks#hasProblems} does not count it.
+     */
+    IGNORED_FAKE_DEPENDENCY,
+    /** The value of a defined fake dependency ("@modpack" or "@library") is not "*". */
+    NOT_FAKE_DEPENDENCY_RANGE,
     /** The range is not a range. */
     NOT_RANGE,
     /** The type of an asset is not one of {@link AssetDraft#TYPES}. */

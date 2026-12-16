@@ -322,6 +322,35 @@ public class PackageFilesTest {
     }
 
     @Test
+    public void migrateWritesTheGameAsMinecraft() throws Exception {
+        tooth(format3("""
+                "tooth": "example.com/mod", "version": "1.0.0",
+                "variants": [
+                  { "platform": "win-x64", "dependencies": { "github.com/LiteLDev/bds": "1.21.130",
+                                                             "github.com/LiteLDev/LeviLamina": "1.*" } },
+                  { "platform": "linux-x64", "dependencies": { "github.com/LiteLDev/bds#linux": "1.21.130",
+                                                               "github.com/LiteLDev/LeviLamina": "1.*" } },
+                  { "label": "lua", "platform": "win-x64", "dependencies": { "github.com/LiteLDev/BDS#windows": "*" } }
+                ]
+                """));
+
+        List<String> notes = PackageFiles.migrate(directory(), new FakeAsker());
+
+        String text = text();
+        assertFalse(text, text.toLowerCase(java.util.Locale.ROOT).contains("bds"));
+        PackageDocument document = migrated();
+        assertEquals(Arrays.asList(
+                "server win-x64 github.com/LiteLDev/minecraft,github.com/LiteLDev/LeviLamina",
+                "server linux-x64 github.com/LiteLDev/minecraft#linux,github.com/LiteLDev/LeviLamina"),
+                entries(document, ""));
+        assertEquals(Arrays.asList("server win-x64 github.com/LiteLDev/minecraft#windows",
+                "client win-x64 github.com/LiteLDev/minecraft#windows"), entries(document, "lua"));
+        assertEquals(notes.toString(), 3, notes.size());
+        assertTrue(notes.get(0), notes.get(0).startsWith("variants (label '').dependencies[\"github.com/LiteLDev/bds\"]:"
+                + " became \"github.com/LiteLDev/minecraft\""));
+    }
+
+    @Test
     public void raiseToPackageFile() {
         String[][] cases = {
                 {">=26.60.9", ">=26.60.9"},

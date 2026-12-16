@@ -425,16 +425,71 @@ public class PackageDraftTest {
     }
 
     @Test
-    public void checksVirtualDependencies() {
+    public void checksFakeDependencies() {
         DependencyDraft modpack = new DependencyDraft("@modpack", "*");
-        assertNull(PackageDraftChecks.dependencyKey(modpack, Arrays.asList(modpack)));
+        DependencyDraft library = new DependencyDraft("@library", "*");
+        assertNull(PackageDraftChecks.dependencyKey(modpack, Arrays.asList(modpack, library)));
+        assertNull(PackageDraftChecks.dependencyKey(library, Arrays.asList(modpack, library)));
         assertNull(PackageDraftChecks.dependencyRange(modpack));
-        assertEquals(DraftProblemKind.NOT_MODPACK_RANGE,
+        assertNull(PackageDraftChecks.dependencyRange(library));
+        assertEquals(DraftProblemKind.NOT_FAKE_DEPENDENCY_RANGE,
                 PackageDraftChecks.dependencyRange(new DependencyDraft("@modpack", "^1")).kind);
-        assertEquals(DraftProblemKind.NOT_VIRTUAL_DEPENDENCY,
-                PackageDraftChecks.dependencyKey(new DependencyDraft("@foo", "*"), Collections.emptyList()).kind);
+        assertEquals(DraftProblemKind.NOT_FAKE_DEPENDENCY_RANGE,
+                PackageDraftChecks.dependencyRange(new DependencyDraft("@library", "1.0.0")).kind);
+        DependencyDraft other = new DependencyDraft("@foo", "anything");
+        assertEquals(DraftProblemKind.IGNORED_FAKE_DEPENDENCY,
+                PackageDraftChecks.dependencyKey(other, Collections.emptyList()).kind);
+        assertNull(PackageDraftChecks.dependencyRange(other));
         assertEquals(DraftProblemKind.DUPLICATE_DEPENDENCY, PackageDraftChecks.dependencyKey(modpack,
                 Arrays.asList(modpack, new DependencyDraft("@modpack", ""))).kind);
+
+        PackageDraft draft = PackageDraft.create("github.com/a/b");
+        draft.variants.get(0).entries.get(0).dependencies.add(other);
+        draft.variants.get(0).entries.get(0).dependencies.add(library);
+        assertFalse(PackageDraftChecks.hasProblems(draft));
+    }
+
+    @Test
+    public void checksGameDependencies() {
+        for (String key : Arrays.asList("minecraft", "minecraft#windows", "minecraft#linux", "bds", "bds#linux",
+                "github.com/LiteLDev/Minecraft#linux")) {
+            assertNull(key, PackageDraftChecks.dependencyKey(new DependencyDraft(key, "1.21.130"),
+                    Collections.emptyList()));
+        }
+        assertEquals(DraftProblemKind.NOT_DEPENDENCY_KEY, PackageDraftChecks.dependencyKey(
+                new DependencyDraft("minecraft#arm", "*"), Collections.emptyList()).kind);
+        DependencyDraft minecraft = new DependencyDraft("minecraft#linux", "*");
+        assertEquals(DraftProblemKind.DUPLICATE_DEPENDENCY, PackageDraftChecks.dependencyKey(minecraft,
+                Arrays.asList(minecraft, new DependencyDraft("bds#linux", "*"))).kind);
+    }
+
+    @Test
+    public void parserReadsFakeAndGameDependencies() {
+        PackageDocument document = PackageFileParser.parse(written("""
+                format = 4
+                id = "a.b/c"
+                version = "1.0.0"
+
+                [[variants.""]]
+                side = "server"
+                platform = "win-x64"
+                deps = { "@library" = "*", "@whatever" = "not a range", minecraft = "1.21.130", "bds#linux" = "*" }
+                """));
+        PackageDocument.Entry entry = document.variants.get("").get(0);
+        assertTrue(entry.library);
+        assertFalse(entry.modpack);
+        assertEquals(Arrays.asList("github.com/LiteLDev/minecraft", "github.com/LiteLDev/bds#linux"),
+                new ArrayList<>(entry.deps.keySet()));
+        for (String deps : Arrays.asList("{ \"@library\" = \"1\" }", "{ \"@modpack\" = \"^1\" }",
+                "{ \"minecraft#arm\" = \"*\" }", "{ \"bds#client\" = \"*\" }")) {
+            try {
+                PackageFileParser.parse(written("format = 4\nid = \"a.b/c\"\nversion = \"1.0.0\"\n[[variants.\"\"]]\n"
+                        + "side = \"server\"\nplatform = \"win-x64\"\ndeps = " + deps + "\n"));
+                fail(deps);
+            } catch (IllegalArgumentException expected) {
+                // As it should.
+            }
+        }
     }
 
     private static CatalogModels.Detail.Version version(String version, Integer format, String... builds) {

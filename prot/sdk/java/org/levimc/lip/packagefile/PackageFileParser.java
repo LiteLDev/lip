@@ -34,10 +34,20 @@ public final class PackageFileParser {
 
     public static final String SIDE_CLIENT = "client";
 
-    /** The virtual dependency that marks the entry of a modpack, and its only value (prot/lip.toml.5.scd, "Keys"). */
+    /** The fake dependency that marks the entry of a modpack (prot/lip-package.7.scd, "Dependency kinds"). */
     public static final String MODPACK_KEY = "@modpack";
 
+    /** The fake dependency that marks a prerequisite library; it has no effect on resolution. */
+    public static final String LIBRARY_KEY = "@library";
+
+    /** The only value of a defined fake dependency: {@link #MODPACK_KEY} or {@link #LIBRARY_KEY}. */
     public static final String MODPACK_RANGE = "*";
+
+    /** The virtual dependency on the game: the canonical name, which writers write. */
+    public static final String MINECRAFT = "github.com/LiteLDev/minecraft";
+
+    /** The legacy alias of {@link #MINECRAFT}, which readers accept. */
+    public static final String BDS = "github.com/LiteLDev/bds";
 
     /** Why an entry, or the state file, is invalid when it uses the keys of lip before v0.40 (as lip words it). */
     public static final String OLD_KEYS_REASON;
@@ -63,11 +73,26 @@ public final class PackageFileParser {
     /** Whether an entry or a state file uses the keys of lip before v0.40: "runtime", or a side as "platform". */
     public static boolean usesOldKeys(JsonObject o) { throw new UnsupportedOperationException(); }
 
-    /** Whether a key of "deps" is a virtual dependency: it starts with "@" and names no package. */
-    public static boolean isVirtualDependency(String key) { throw new UnsupportedOperationException(); }
+    /** Whether a key of "deps" is a fake dependency: it starts with "@" and names no package. */
+    public static boolean isFakeDependency(String key) { throw new UnsupportedOperationException(); }
 
-    /** Null when a member of "deps" with a virtual key is valid, else why not. */
-    public static String checkVirtualDependency(String key, String range) { throw new UnsupportedOperationException(); }
+    /** Whether a fake dependency is a defined one, {@link #MODPACK_KEY} or {@link #LIBRARY_KEY}; any other is ignored. */
+    public static boolean isDefinedFakeDependency(String key) { throw new UnsupportedOperationException(); }
+
+    /** Null when a member of "deps" with a fake key is valid, else why not: a defined one takes only "*". */
+    public static String checkFakeDependency(String key, String range) { throw new UnsupportedOperationException(); }
+
+    /**
+     * Whether a dependency key (a name without '/' expanded already) is the virtual dependency on the game: its
+     * location is {@link #MINECRAFT} or {@link #BDS}, compared ASCII case-insensitively.
+     */
+    public static boolean isGameDependency(String key) { throw new UnsupportedOperationException(); }
+
+    /**
+     * The game dependency as writers write it: {@link #MINECRAFT}, with the variant of the key ("", "windows" or
+     * "linux", the build of the game for the server); the key itself when it is not a game dependency.
+     */
+    public static String canonicalGameDependency(String key) { throw new UnsupportedOperationException(); }
 
     /** Null when "id" or "id#variant" (a name without '/' expanded already) is a dependency key, else why not. */
     public static String checkDependencyKey(String key) { throw new UnsupportedOperationException(); }

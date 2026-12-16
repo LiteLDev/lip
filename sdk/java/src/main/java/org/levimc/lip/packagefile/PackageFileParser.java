@@ -35,10 +35,20 @@ public final class PackageFileParser {
 
     public static final String SIDE_CLIENT = "client";
 
-    /** The virtual dependency that marks the entry of a modpack, and its only value (prot/lip.toml.5.scd, "Keys"). */
+    /** The fake dependency that marks the entry of a modpack (prot/lip-package.7.scd, "Dependency kinds"). */
     public static final String MODPACK_KEY = "@modpack";
 
+    /** The fake dependency that marks a prerequisite library; it has no effect on resolution. */
+    public static final String LIBRARY_KEY = "@library";
+
+    /** The only value of a defined fake dependency: {@link #MODPACK_KEY} or {@link #LIBRARY_KEY}. */
     public static final String MODPACK_RANGE = "*";
+
+    /** The virtual dependency on the game: the canonical name, which writers write. */
+    public static final String MINECRAFT = "github.com/LiteLDev/minecraft";
+
+    /** The legacy alias of {@link #MINECRAFT}, which readers accept. */
+    public static final String BDS = "github.com/LiteLDev/bds";
 
     /** Why an entry, or the state file, is invalid when it uses the keys of lip before v0.40 (as lip words it). */
     public static final String OLD_KEYS_REASON = "uses the keys \"platform\" and \"runtime\" of lip before v0.40;"
@@ -124,24 +134,54 @@ public final class PackageFileParser {
                 && (p.getAsString().equals(SIDE_SERVER) || p.getAsString().equals(SIDE_CLIENT));
     }
 
-    /** Whether a key of "deps" is a virtual dependency: it starts with "@" and names no package. */
-    public static boolean isVirtualDependency(String key) {
+    /** Whether a key of "deps" is a fake dependency: it starts with "@" and names no package. */
+    public static boolean isFakeDependency(String key) {
         return key != null && key.startsWith("@");
     }
 
-    /** Null when a member of "deps" with a virtual key is valid, else why not. */
-    public static String checkVirtualDependency(String key, String range) {
-        if (!MODPACK_KEY.equals(key)) {
-            return "'" + key + "' is not a virtual dependency: the only one is '" + MODPACK_KEY + "'";
-        }
-        if (!MODPACK_RANGE.equals(range)) {
-            return "the value of '" + MODPACK_KEY + "' must be \"" + MODPACK_RANGE + "\", not '" + range + "'";
+    /** Whether a fake dependency is a defined one, {@link #MODPACK_KEY} or {@link #LIBRARY_KEY}; any other is ignored. */
+    public static boolean isDefinedFakeDependency(String key) {
+        return MODPACK_KEY.equals(key) || LIBRARY_KEY.equals(key);
+    }
+
+    /** Null when a member of "deps" with a fake key is valid, else why not: a defined one takes only "*". */
+    public static String checkFakeDependency(String key, String range) {
+        if (isDefinedFakeDependency(key) && !MODPACK_RANGE.equals(range)) {
+            return "the value of '" + key + "' must be \"" + MODPACK_RANGE + "\", not '" + range + "'";
         }
         return null;
     }
 
+    /**
+     * Whether a dependency key (a name without '/' expanded already) is the virtual dependency on the game: its
+     * location is {@link #MINECRAFT} or {@link #BDS}, compared ASCII case-insensitively.
+     */
+    public static boolean isGameDependency(String key) {
+        int hash = key.indexOf('#');
+        String location = hash < 0 ? key : key.substring(0, hash);
+        return PackageDraftChecks.equalsAsciiIgnoreCase(location, MINECRAFT)
+                || PackageDraftChecks.equalsAsciiIgnoreCase(location, BDS);
+    }
+
+    /**
+     * The game dependency as writers write it: {@link #MINECRAFT}, with the variant of the key ("", "windows" or
+     * "linux", the build of the game for the server); the key itself when it is not a game dependency.
+     */
+    public static String canonicalGameDependency(String key) {
+        if (!isGameDependency(key)) return key;
+        int hash = key.indexOf('#');
+        String variant = hash < 0 ? "" : key.substring(hash + 1);
+        return variant.isEmpty() ? MINECRAFT : MINECRAFT + "#" + variant;
+    }
+
     /** Null when "id" or "id#variant" (a name without '/' expanded already) is a dependency key, else why not. */
     public static String checkDependencyKey(String key) {
+        if (isGameDependency(key)) {
+            int at = key.indexOf('#');
+            String variant = at < 0 ? "" : key.substring(at + 1);
+            return variant.isEmpty() || variant.equals("windows") || variant.equals("linux") ? null
+                    : "the game takes only the variants \"windows\" and \"linux\", not '" + variant + "'";
+        }
         int hash = key.indexOf('#');
         if (hash >= 0 && !Source.isVariant(key.substring(hash + 1))) {
             return "'" + key.substring(hash + 1) + "' is not a variant";
@@ -239,15 +279,17 @@ public final class PackageFileParser {
         if (!side.equals(SIDE_SERVER) && !side.equals(SIDE_CLIENT)) throw invalid(path + ".side", "must be \"server\" or \"client\"");
         if (!isPlatform(platform)) throw invalid(path + ".platform", "'" + platform + "' is not a runtime identifier");
         Map<String, String> deps = new LinkedHashMap<>();
-        boolean modpack = false;
+        boolean modpack = false, library = false;
         JsonObject d = Json.object(o, "deps");
         if (d != null) {
             for (String written : d.keySet()) {
                 String range = Json.string(d, written, true);
-                if (isVirtualDependency(written)) {
-                    String problem = checkVirtualDependency(written, range);
+                if (isFakeDependency(written)) {
+                    // A fake dependency that is not defined is ignored, whatever its value.
+                    String problem = checkFakeDependency(written, range);
                     if (problem != null) throw new IllegalArgumentException("dependency '" + written + "': " + problem);
-                    modpack = true;
+                    modpack |= written.equals(MODPACK_KEY);
+                    library |= written.equals(LIBRARY_KEY);
                     continue;
                 }
                 String key = Source.expandBare(written);
@@ -278,7 +320,7 @@ public final class PackageFileParser {
             addAll(preUninstall, Json.strings(hooks, "pre_uninstall"));
             addAll(postUninstall, Json.strings(hooks, "post_uninstall"));
         }
-        return new PackageDocument.Entry(side, platform, deps, modpack, assets, preserve, purge, preInstall, postInstall,
+        return new PackageDocument.Entry(side, platform, deps, modpack, library, assets, preserve, purge, preInstall, postInstall,
                 preUninstall, postUninstall);
     }
 

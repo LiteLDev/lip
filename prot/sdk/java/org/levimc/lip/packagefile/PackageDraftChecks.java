@@ -38,7 +38,10 @@ public final class PackageDraftChecks {
     /** The key of a dependency, among the dependencies of its entry. */
     public static DraftProblem dependencyKey(DependencyDraft dependency, List<DependencyDraft> entry) { throw new UnsupportedOperationException(); }
 
-    /** The range of a dependency: "*" for the virtual dependency "@modpack", otherwise a range. */
+    /**
+     * The range of a dependency: "*" for a defined fake dependency, anything for one that lip ignores, otherwise a
+     * range.
+     */
     public static DraftProblem dependencyRange(DependencyDraft dependency) { throw new UnsupportedOperationException(); }
 
     public static DraftProblem range(String range) { throw new UnsupportedOperationException(); }
