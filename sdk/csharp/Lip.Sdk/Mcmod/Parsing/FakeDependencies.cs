@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Lip.Sdk.Json;
 
 namespace Lip.Sdk.Mcmod;
 
@@ -28,7 +29,7 @@ internal static class FakeDependencies {
     }
 
     return changed
-        ? PackageFileParser.Parse(JsonSerializer.SerializeToElement(root))
+        ? PackageFileParser.Parse(JsonSerializer.SerializeToElement<JsonNode>(root, LipJsonContext.Default.JsonNode))
         : PackageFileParser.Parse(manifest);
   }
 }
