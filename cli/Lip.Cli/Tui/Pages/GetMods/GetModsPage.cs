@@ -737,7 +737,7 @@ public sealed class GetModsPage : Page {
   }
 
   private void ChooseVersion(CatalogMod mod, CatalogWorkspace workspace) {
-    if (workspace.Game is null && !mod.DeclaresGame) {
+    if (workspace.Game is null && !mod.Modpack) {
       Context.Confirm(
           mod.Name, GetModsText.NoServer, CommonText.SetUpServer,
           () => Context.Navigate(PageId.Server, PageRequest.SetUpServer));

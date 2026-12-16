@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Lip.Sdk.Mcmod;
 using Lip.Sdk.PackageFile;
+using Semver;
 
 namespace Lip.Sdk.Tests.Mcmod;
 
@@ -78,10 +79,11 @@ public class EngineTests {
 
   #region The game
 
-  /// A workspace whose server has the game 1.21.130, with LeviLamina 2.0.0 for it and a package
-  /// that depends on the game by depKey and on LeviLamina.
+  /// A workspace whose server has the game 1.21.130, with LeviLamina 2.0.0 for it and a pack
+  /// that depends on the game by depKey and on LeviLamina, which lip install sets up
+  /// (prot/lip-install.1.scd, "Setting up").
   private static WorkspaceHarness GameWorkspace(string depKey, bool withLoader = true) {
-    WorkspaceHarness ws = new() {
+    WorkspaceHarness ws = new(hostGame: false) {
       ServerBuilds = """{ "server/win-x64": ["1.21.130.4"], "server/linux-x64": ["1.21.130.4"] }""",
     };
     foreach (string directory in (string[])["bin-win", "bin-linux"]) {
@@ -99,7 +101,7 @@ public class EngineTests {
     string loader = withLoader ? """, "LeviLamina": "*" """ : "";
     ws.AddTag(Pack, "1.0.0", new() {
       ["lip.toml"] = WorkspaceHarness.LipToml(Pack, "1.0.0",
-          $$""" "deps": { "{{depKey}}": "1.21.130"{{loader}} }, """
+          $$""" "deps": { "@modpack": "*", "{{depKey}}": "1.21.130"{{loader}} }, """
           + WorkspaceHarness.SelfAsset("pack.txt", "pack.txt")),
       ["pack.txt"] = "pack",
     });
@@ -203,7 +205,7 @@ public class EngineTests {
   public async Task Install_GameOfAnotherBuild_ReplacesTheGameOfTheWorkspace() {
     // Arrange: the Linux server 1.21.0, and a package that needs the game by its canonical id,
     // which on the side server is the Windows server.
-    WorkspaceHarness ws = new() {
+    WorkspaceHarness ws = new(hostGame: false) {
       ServerBuilds = """
           { "server/win-x64": ["1.21.130.4", "1.21.0.1"],
             "server/linux-x64": ["1.21.130.4", "1.21.0.1"] }
@@ -221,11 +223,12 @@ public class EngineTests {
           + WorkspaceHarness.SelfAsset("needs.txt", "needs.txt")),
       ["needs.txt"] = "needs",
     });
-    await ws.Service.Install([$"{VirtualGame.Id}#linux@1.21.0"], _accept);
+    SemVersion game = SemVersion.Parse("1.21.0");
+    await ws.Service.Setup(new SetupRequest(game, GameBuild.Linux, Loader: false), _accept);
 
     // Act
     await ws.Service.Install(["example.com/needs"], _accept);
-    await ws.Service.Install([$"{VirtualGame.Id}@1.21.0"], _accept);
+    await ws.Service.Setup(new SetupRequest(game, GameBuild.Windows, Loader: false), _accept);
 
     // Assert: the Linux server satisfies the package; the Windows server of the same version
     // then replaces it.
@@ -239,7 +242,7 @@ public class EngineTests {
   [Fact]
   public async Task Install_AnotherPatchOfTheReleaseInstalled_ReplacesTheGame() {
     // Arrange: the build 1.21.0.3 is installed.
-    WorkspaceHarness ws = new() {
+    WorkspaceHarness ws = new(hostGame: false) {
       ServerBuilds = """{ "server/win-x64": ["1.21.0.5", "1.21.0.3"] }""",
     };
     ws.AddDownload(
@@ -251,7 +254,9 @@ public class EngineTests {
         """);
 
     // Act
-    await ws.Service.Install([$"{VirtualGame.Id}@1.21.0-patch.5"], _accept);
+    await ws.Service.Setup(
+        new SetupRequest(SemVersion.Parse("1.21.0-patch.5"), GameBuild.Windows, Loader: false),
+        _accept);
 
     // Assert
     Assert.Equal(["install 1.21.0-patch.5 windows"], ws.Games.Calls);
@@ -315,11 +320,11 @@ public class EngineTests {
   [Fact]
   public async Task List_GameTheHostReports_IsTheGameOfTheWorkspace() {
     // Arrange: the state file records 1.21.0, the host has 1.21.130.
-    WorkspaceHarness ws = new(withGame: true);
+    WorkspaceHarness ws = new(withGame: true, hostGame: false);
     await ws.Games.InstallAsync(ws.Root, Semver.SemVersion.Parse("1.21.130"), "", null, TestContext.Current.CancellationToken);
 
     // Act
-    IReadOnlyList<InstalledPackage> packages = await ws.Service.List();
+    IReadOnlyList<InstalledPackage> packages = await ws.List();
 
     // Assert
     InstalledPackage game = Assert.Single(packages);
@@ -329,7 +334,7 @@ public class EngineTests {
   [Fact]
   public async Task LockStore_LegacyGamePackage_IsReadAsTheGameAndWrittenAsIt() {
     // Arrange: the package of github.com/LiteLDev/bds that an earlier lip recorded.
-    WorkspaceHarness ws = new(withGame: true);
+    WorkspaceHarness ws = new(withGame: true, hostGame: false);
 
     // Act
     LockFile read = await ws.Lock();
@@ -352,7 +357,7 @@ public class EngineTests {
   [Fact]
   public async Task LockStore_GameRecord_IsReadAsThePatchOfItsBuildAndKeptAsItIs() {
     // Arrange
-    WorkspaceHarness ws = new();
+    WorkspaceHarness ws = new(hostGame: false);
     ws.AddFile(".lip/state.json", $$"""
         { "format": 4, "side": "server", "platform": "{{WorkspaceHarness.Platform}}",
           "game": { "build": "v1.21.13203", "build_hint": "linux" }, "packages": [] }
@@ -374,7 +379,7 @@ public class EngineTests {
   [InlineData("""{ "build_hint": "windows" }""")]
   public async Task LockStore_InvalidGameRecord_IsAnInvalidStateFile(string game) {
     // Arrange
-    WorkspaceHarness ws = new();
+    WorkspaceHarness ws = new(hostGame: false);
     ws.AddFile(".lip/state.json", $$"""
         { "format": 4, "side": "server", "platform": "{{WorkspaceHarness.Platform}}",
           "game": {{game}}, "packages": [] }
@@ -391,7 +396,7 @@ public class EngineTests {
   [Fact]
   public async Task PackageVersions_LiteLDev_AreItsVersionTags() {
     // Arrange
-    WorkspaceHarness ws = new();
+    WorkspaceHarness ws = new(hostGame: false);
     ws.Git.AddTag(LeviLamina, "v1.0.0", new() { ["x"] = "x" });
     ws.Git.AddTag(LeviLamina, "v1.2.0", new() { ["x"] = "x" });
 
@@ -435,14 +440,14 @@ public class EngineTests {
     // Assert
     Assert.True(ws.Exists("pack.txt"));
     Assert.False(ws.Exists("bedrock_server_mod.exe"));
-    Assert.DoesNotContain(await ws.Service.List(), p => p.Identity == LeviLamina);
+    Assert.DoesNotContain(await ws.List(), p => p.Identity == LeviLamina);
     Assert.NotEmpty(ws.Warnings);
   }
 
   [Fact]
   public async Task HasJournalAndRecover_WithoutInterruptedOperation_AreFalse() {
     // Arrange
-    WorkspaceHarness ws = new();
+    WorkspaceHarness ws = new(hostGame: false);
 
     // Act / Assert
     Assert.False(ws.Service.HasJournal());
@@ -452,7 +457,7 @@ public class EngineTests {
   [Fact]
   public async Task ImportLocalModThenRelease_CopiesTheFolderAndOwnsNothing() {
     // Arrange
-    WorkspaceHarness ws = new(withGame: true);
+    WorkspaceHarness ws = new(withGame: true, hostGame: false);
     string source = ws.Fs.Path.Join(ws.Root, "..", "incoming");
     ws.Fs.AddFile(ws.Fs.Path.Join(source, "manifest.json"), new("{}"));
     ws.Fs.AddFile(ws.Fs.Path.Join(source, "Mine.dll"), new("dll"));

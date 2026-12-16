@@ -349,13 +349,6 @@ public static class GameSetup {
   public static string Name(GameBuild build) => throw null!;
 
   public static bool IsLoaderRepository(string repository) => throw null!;
-
-  /// <summary>
-  /// Whether a dependency, by the key it has in deps, is one by which a package declares the
-  /// game in a workspace without one (prot/lip-install.1.scd, "Setting up"): on the server
-  /// source, whatever its variant, or on the loader source without a variant.
-  /// </summary>
-  public static bool DeclaresGame(string dependencyKey) => throw null!;
 }
 
 /// <summary>

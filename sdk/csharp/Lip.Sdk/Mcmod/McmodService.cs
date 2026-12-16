@@ -140,57 +140,58 @@ public partial class McmodService(
     using WorkspaceMutex? mutex = await BeginOperation(options);
     Workspace workspace = await OpenWorkspace(options);
     List<(string Argument, PackageRequest Request)> requests = ParseRequests(packages);
-    if (options.NoDependencies) {
-      ChangeSet alone = await WithoutDependencies(
-          workspace, await RequestedCandidates(workspace, requests), []);
-      // Installing the game alone needs the license all the same (prot/lip-setup.1.scd).
-      if (alone.Changes.OfType<InstallChange>().Any(c => VirtualGame.Is(c.Candidate.Source))) {
-        await AcceptLicense(options);
+    // The game is no package (prot/lip-install.1.scd, "The game and the loader").
+    foreach ((string argument, PackageRequest request) in requests) {
+      if (VirtualGame.Is(request.Ref)) {
+        throw new LipException(
+            ErrorCodes.PkgInvalidArgument,
+            $"Cannot install '{argument}': it names the game {VirtualGame.Id}, which is not a"
+            + " package. Set up the game with 'lip setup --game <version>' (see 'lip setup"
+            + " --help').");
       }
-
-      return await Execute(workspace, options, alone);
-    }
-
-    // Arguments that name the server, name the loader, or declare the game (packs, and, in a
-    // workspace without a game, packages that depend on the server source or the loader source)
-    // make the install a setup (prot/lip-install.1.scd, "Setting up").
-    List<(string Argument, PackageRequest Request)> others = [
-      .. requests.Where(r => !GameSetup.NamesServer(r.Request.Ref)
-          && !GameSetup.NamesLoader(r.Request.Ref)),
-    ];
-    bool directSetup = others.Count < requests.Count;
-
-    // Detect duplicate direct server/loader arguments before resolving other arguments.
-    if (directSetup && (requests.Count(r => GameSetup.NamesServer(r.Request.Ref)) > 1
-        || requests.Count(r => GameSetup.NamesLoader(r.Request.Ref)) > 1)) {
-      await SetupFromArguments(workspace, requests, []);
     }
 
     bool hasGame = GameSetup.Game(workspace.Lock) is not null;
-    List<GameDeclaration> declarations = [];
-    foreach ((string argument, PackageRequest request) in others) {
+    if (options.NoDependencies) {
+      if (!hasGame) {
+        throw NoGame(requests);
+      }
+
+      ChangeSet alone = await WithoutDependencies(
+          workspace, await RequestedCandidates(workspace, requests), []);
+      return await Execute(workspace, options, alone);
+    }
+
+    // A pack makes the install a setup (prot/lip-install.1.scd, "Setting up").
+    List<PackDeclaration> packs = [];
+    foreach ((string argument, PackageRequest request) in requests) {
       Candidate candidate = await FirstCandidate(workspace, argument, request);
-      if (GameSetup.Declaration(argument, candidate, hasGame) is { } declaration) {
-        declarations.Add(declaration);
-      } else if (!hasGame) {
-        // A package that reaches the game through its dependencies, such as a plugin of a
-        // script engine that depends on the loader, declares the game by them.
-        declarations.AddRange(await InheritedDeclarations(workspace, argument, candidate));
+      if (GameSetup.PackDependency(candidate) is { } serverDep) {
+        packs.Add(new PackDeclaration(
+            argument, candidate, serverDep, GameSetup.LoaderDependency(candidate)));
       }
     }
 
-    if (directSetup || declarations.Count > 0) {
-      SetupRequest setup = await SetupFromArguments(workspace, requests, declarations);
-      return await SetUp(workspace, setup, others, options);
+    if (packs.Count > 1) {
+      throw new LipException(
+          ErrorCodes.PkgInvalidArgument,
+          $"The arguments '{packs[0].Argument}' and '{packs[1].Argument}' are both packs, each"
+          + " for its own game, and a workspace has one game. Install one of them.");
+    }
+
+    if (packs.Count == 1) {
+      SetupRequest setup = await SetupFromPack(workspace, packs[0]);
+      return await SetUp(workspace, setup, requests, options);
+    }
+
+    // Without a game, lip install installs only a pack (prot/lip-install.1.scd, "The game and
+    // the loader").
+    if (!hasGame) {
+      throw NoGame(requests);
     }
 
     (List<Candidate> candidates, Dictionary<string, Candidate> requested, List<string> unpinned) =
         await InstallRequests(workspace, requests);
-    if (!hasGame) {
-      for (int i = 0; i < candidates.Count; i++) {
-        RequireGame([requests[i].Argument], candidates[i]);
-      }
-    }
 
     SetPlan plan;
     try {
@@ -209,6 +210,17 @@ public partial class McmodService(
     CheckGameAndLoader(workspace, packages, plan);
     return await Execute(workspace, options, await Changes(workspace, options, plan));
   }
+
+  /// The failure of lip install in a workspace without a game when no package argument is a pack
+  /// (prot/lip-install.1.scd, "The game and the loader").
+  private static LipException NoGame(List<(string Argument, PackageRequest Request)> requests) =>
+      new(
+          ErrorCodes.PkgGameVersionUnsupported,
+          $"Cannot install {string.Join(' ', requests.Select(r => $"'{r.Argument}'"))}: this"
+          + " workspace has no game yet, and lip install sets up the game only for a modpack."
+          + " Set up the server first with 'lip setup --game <version>', with '--loader"
+          + " levilamina' for LeviLamina (see 'lip setup --help'), or install a modpack, then"
+          + " try again.");
 
   /// The candidates of the package arguments of lip install, failing when one is already
   /// explicitly installed; by folded identity, the installed dependency package each one that
@@ -420,13 +432,13 @@ public partial class McmodService(
 
     // A pack that needs another game or loader is updated by a setup (prot/lip-update.1.scd,
     // "Updating a pack").
-    List<GameDeclaration> packs = [];
+    List<PackDeclaration> packs = [];
     for (int i = 0; i < candidates.Count; i++) {
       if (GameSetup.PackDependency(candidates[i]) is { } serverDep) {
         PackageDependency? loaderDep = GameSetup.LoaderDependency(candidates[i]);
         if (GameSetup.PackNeedsSetup(workspace.Lock, serverDep, loaderDep)) {
-          packs.Add(new GameDeclaration(
-              requests[i].Argument, candidates[i], serverDep, loaderDep, Pack: true));
+          packs.Add(new PackDeclaration(
+              requests[i].Argument, candidates[i], serverDep, loaderDep));
         }
       }
     }
@@ -443,7 +455,7 @@ public partial class McmodService(
     if (packs.Count == 1) {
       RunTrace.Write("workspace", $"{PackageDisplay.NameAndVersion(packs[0].Candidate)} needs"
           + " another game or loader: updating it by a setup");
-      SetupRequest setup = await SetupFromDeclarations(workspace, [packs[0]], null, null);
+      SetupRequest setup = await SetupFromPack(workspace, packs[0]);
       // The workspace had the game, whose license the user accepted (prot/lip-update.1.scd,
       // "Updating a pack").
       return await SetUp(
@@ -1107,63 +1119,6 @@ public partial class McmodService(
     }
 
     return candidates;
-  }
-
-  /// How deep InheritedDeclarations searches the dependencies.
-  private const int MaxDeclarationDepth = 8;
-
-  /// The declarations of the game that a package without a server dependency and a loader
-  /// dependency inherits from its dependencies (prot/lip-install.1.scd, "Setting up"): the
-  /// first candidate of each dependency on a remote repository other than the server source and
-  /// the loader source declares the game when it depends on one of them, and is searched further
-  /// otherwise. A dependency that cannot be resolved is not searched.
-  private async Task<List<GameDeclaration>> InheritedDeclarations(
-      Workspace workspace, string argument, Candidate candidate) {
-    List<GameDeclaration> found = [];
-    HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase) { candidate.Package.Identity };
-    List<Candidate> level = [candidate];
-    for (int depth = 0; depth < MaxDeclarationDepth && level.Count > 0; depth++) {
-      List<Candidate> next = [];
-      foreach (Candidate parent in level) {
-        foreach (PackageDependency dependency in parent.Package.Entry.Dependencies) {
-          if (dependency.Source.Kind != RefKind.Spec
-              || VirtualGame.Is(dependency.Source.Target)
-              || GameSetup.IsLoaderRepository(dependency.Source.Target)) {
-            continue;
-          }
-
-          Candidate? child = null;
-          try {
-            await foreach (Candidate c in workspace.Resolver.ResolveLazy(
-                dependency.Source, dependency.Range, workspace.Environment)) {
-              child = c;
-              break;
-            }
-          }
-          catch (Exception ex) when (ex is not OperationCanceledException) {
-            RunTrace.Write("resolve", $"{dependency.Source} is not searched for the game: {ex}");
-          }
-
-          if (child is null || !seen.Add(child.Package.Identity)) {
-            continue;
-          }
-
-          PackageDependency? server = GameSetup.ServerDependency(child);
-          PackageDependency? loader = GameSetup.LoaderDependency(child);
-          if (server is not null || loader is not null) {
-            RunTrace.Write("workspace", $"'{argument}' declares the game by"
-                + $" {PackageDisplay.NameAndVersion(child)}");
-            found.Add(new GameDeclaration(argument, child, server, loader, Pack: false));
-          } else {
-            next.Add(child);
-          }
-        }
-      }
-
-      level = next;
-    }
-
-    return found;
   }
 
   private async Task<Candidate> FirstCandidate(

@@ -78,13 +78,13 @@ public sealed class VersionDialog : Dialog {
 
   /// Whether lip install of a variant of a version can set up a workspace without a game: the
   /// version has an entry of the variant for a server of the platform of lip that depends on
-  /// the server source or the loader source (prot/lip-install.1.scd, "Setting up"). A version
-  /// whose variants the file does not list is offered.
+  /// the game, as the pack that lip install sets up does (prot/lip-install.1.scd, "Setting up").
+  /// A version whose variants the file does not list is offered.
   private static bool SetsUp(CatalogVersion version, string variant) =>
       version.Variants.Contains(variant)
       && (!version.ListsVariants || version.ServerBuilds(variant).Any(
           build => (build.Platform is "" or CatalogCompatibility.Platform)
-              && build.Dependencies.Keys.Any(GameSetup.DeclaresGame)));
+              && build.Dependencies.Keys.Any(key => VirtualGame.Is(key.Split('#')[0]))));
 
   /// The package argument of the mod in the chosen variant, at a version when given.
   private string Package(string? version) =>

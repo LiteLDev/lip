@@ -792,11 +792,10 @@ public sealed class GetModsPageTests {
   }
 
   [Fact]
-  public async Task Install_OfAModThatNeedsTheLoader_InAWorkspaceWithoutAGame_OffersItsVersions() {
-    // Alpha depends on LeviLamina, so lip install of it sets the workspace up with the game that
-    // LeviLamina needs (prot/lip-install.1.scd, "Setting up"): no server is offered instead, and
-    // every version that names the loader is, though none fits a game that the workspace does
-    // not have.
+  public async Task Install_OfAModThatNeedsTheLoader_InAWorkspaceWithoutAGame_OffersAServer() {
+    // Alpha depends on LeviLamina but is no modpack, and lip install sets a workspace up only
+    // from a modpack (prot/lip-install.1.scd, "The game and the loader"): a server is offered
+    // instead.
     MockFileSystem fs = Workspace(game: null, loader: null);
     using TuiHarness tui = TuiHarness.Start(new TuiHarnessOptions {
       FileSystem = fs,
@@ -809,10 +808,8 @@ public sealed class GetModsPageTests {
     await tui.WaitFor("Install…");
     tui.Press(ConsoleKey.Enter);
 
-    await tui.WaitFor("github.com/acme/Alpha@1.3.0");
-    Assert.Contains("1.0.0", tui.Screen);
-    Assert.DoesNotContain("This folder has no server yet.", tui.Screen);
-    Assert.DoesNotContain("[ Set up server… ]", tui.Screen);
+    await tui.WaitFor("[ Set up server… ]");
+    Assert.Contains("This folder has no server yet.", tui.Screen);
   }
 
   [Fact]

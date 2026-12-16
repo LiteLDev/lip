@@ -146,7 +146,7 @@ public class McmodServiceTests {
     // Assert: in installation order, the dependency first.
     Assert.Equal(
         [(Lib, "1.1.0", false), (App, "1.0.0", true)],
-        (await _ws.Service.List()).Select(p => (p.Identity, p.Version, p.Explicit)));
+        (await _ws.List()).Select(p => (p.Identity, p.Version, p.Explicit)));
     LockFile lockFile = await _ws.Lock();
     Assert.Equal([Lib, $"{App}@1.0.0"], lockFile.Packages.Select(p => p.Ref));
     Assert.True(_ws.Exists("lib/lib.dll"));
@@ -208,7 +208,7 @@ public class McmodServiceTests {
     Assert.Equal("1.2.0", package.Version);
     Assert.Equal("1.2.0", package.Manifest.GetProperty("version").GetString());
     Assert.Equal([(Lib, "1.2.0", true)],
-        (await _ws.Service.List()).Select(p => (p.Identity, p.Version, p.Explicit)));
+        (await _ws.List()).Select(p => (p.Identity, p.Version, p.Explicit)));
   }
 
   [Fact]
@@ -285,7 +285,7 @@ public class McmodServiceTests {
     // Assert: only e changes version (prot/lip-install.1.scd).
     Assert.Equal(
         [("example.com/d", "1.0.0"), ("example.com/e", "2.0.0")],
-        (await _ws.Service.List()).Where(p => !p.Explicit).Select(p => (p.Identity, p.Version)));
+        (await _ws.List()).Where(p => !p.Explicit).Select(p => (p.Identity, p.Version)));
   }
 
   [Fact]
@@ -297,7 +297,7 @@ public class McmodServiceTests {
     await _ws.Service.Uninstall([Lib], _options);
     Assert.Equal(
         [(Lib, "1.0.0", false), (App, "1.0.0", true)],
-        (await _ws.Service.List()).Select(p => (p.Identity, p.Version, p.Explicit)));
+        (await _ws.List()).Select(p => (p.Identity, p.Version, p.Explicit)));
 
     // Act: app 2.0.0 needs lib >=1.1.0, so the installed lib cannot stay.
     await _ws.Service.Update([$"{App}@2.0.0"], _options);
@@ -305,7 +305,7 @@ public class McmodServiceTests {
     // Assert
     Assert.Equal(
         [(Lib, "1.1.0", false), (App, "2.0.0", true)],
-        (await _ws.Service.List()).Select(p => (p.Identity, p.Version, p.Explicit)));
+        (await _ws.List()).Select(p => (p.Identity, p.Version, p.Explicit)));
     Assert.Equal("lib 1.1.0", _ws.Fs.File.ReadAllText(_ws.Path("lib/lib.dll")));
   }
 
@@ -586,7 +586,7 @@ public class McmodServiceTests {
     AddLinuxWorkspace(source);
 
     // Act
-    IReadOnlyList<InstalledPackage> packages = await _ws.Service.List();
+    IReadOnlyList<InstalledPackage> packages = await _ws.List();
     LockFile lockFile = (await _ws.LockStore.Load(_ws.Root))!;
 
     // Assert: the server is the game, of the build linux, which the host installed.
@@ -609,7 +609,7 @@ public class McmodServiceTests {
     await Assert.ThrowsAsync<LipException>(
         () => _ws.Service.Uninstall([$"{Server}#linux"], _options));
     Assert.Empty(_ws.Games.Calls);
-    Assert.Equal(VirtualGame.Id, Assert.Single(await _ws.Service.List()).Identity);
+    Assert.Equal(VirtualGame.Id, Assert.Single(await _ws.List()).Identity);
     _ws.CommandRunner.VerifyNoOtherCalls();
   }
 
@@ -631,7 +631,7 @@ public class McmodServiceTests {
     LipException install = await Assert.ThrowsAsync<LipException>(
         () => _ws.Service.Install([Lib], _options));
     LipException list = await Assert.ThrowsAsync<LipException>(
-        () => _ws.Service.List());
+        () => _ws.List());
 
     // Assert
     Assert.Contains($"'{App}'", install.Message);
@@ -1117,7 +1117,7 @@ public class McmodServiceTests {
     // Assert
     Assert.Equal(
         [(Lib, "1.1.0", false), (App, "2.0.0", true)],
-        (await _ws.Service.List()).Select(p => (p.Identity, p.Version, p.Explicit)));
+        (await _ws.List()).Select(p => (p.Identity, p.Version, p.Explicit)));
     Assert.Equal("app 2.0.0", _ws.Fs.File.ReadAllText(_ws.Path("app/app.dll")));
   }
 
@@ -1326,7 +1326,7 @@ public class McmodServiceTests {
     // Assert: it differs in identity (prot/lip-workspace.7.scd, "Operations" "Updating").
     Assert.Equal(
         [("example.com/y", "1.0.0", true)],
-        (await _ws.Service.List()).Select(p => (p.Identity, p.Version, p.Explicit)));
+        (await _ws.List()).Select(p => (p.Identity, p.Version, p.Explicit)));
     Assert.False(_ws.Exists("x.txt"));
     Assert.Equal("y", _ws.Fs.File.ReadAllText(_ws.Path("y.txt")));
   }
@@ -1357,7 +1357,7 @@ public class McmodServiceTests {
         () => _ws.Service.Update([], _options));
     Assert.Equal(
         [("example.com/a", "1.0.0", true), ("example.com/b", "1.0.0", true)],
-        (await _ws.Service.List()).Select(p => (p.Identity, p.Version, p.Explicit)));
+        (await _ws.List()).Select(p => (p.Identity, p.Version, p.Explicit)));
     Assert.Equal("b1", _ws.Fs.File.ReadAllText(_ws.Path("b.txt")));
   }
 
@@ -1386,7 +1386,7 @@ public class McmodServiceTests {
     // (prot/lip-workspace.7.scd, "Operations").
     Assert.Equal(
         [("example.com/b", "1.0.0", true)],
-        (await _ws.Service.List()).Select(p => (p.Identity, p.Version, p.Explicit)));
+        (await _ws.List()).Select(p => (p.Identity, p.Version, p.Explicit)));
     Assert.False(_ws.Exists("a.txt"));
     Assert.Equal(source, Assert.Single((await _ws.Lock()).Packages).Ref);
   }
@@ -1418,7 +1418,7 @@ public class McmodServiceTests {
         () => _ws.Service.Update([], _options));
     Assert.Equal(
         [("example.com/a", "1.0.0", true), ("example.com/b", "1.0.0", true)],
-        (await _ws.Service.List()).Select(p => (p.Identity, p.Version, p.Explicit)));
+        (await _ws.List()).Select(p => (p.Identity, p.Version, p.Explicit)));
     Assert.Equal("b1", _ws.Fs.File.ReadAllText(_ws.Path("b.txt")));
   }
 
@@ -1474,7 +1474,7 @@ public class McmodServiceTests {
     // package gives way (prot/lip-workspace.7.scd, "Operations", prot/lip-update.1.scd).
     Assert.Equal(
         [(Lib, "1.1.0", false), (App, "2.0.0", true)],
-        (await _ws.Service.List()).Select(p => (p.Identity, p.Version, p.Explicit)));
+        (await _ws.List()).Select(p => (p.Identity, p.Version, p.Explicit)));
     Assert.Equal("lib 1.1.0", _ws.Fs.File.ReadAllText(_ws.Path("lib/lib.dll")));
   }
 
@@ -1496,7 +1496,7 @@ public class McmodServiceTests {
     // Assert: d is updated only as far as Section 3 requires (prot/lip-update.1.scd).
     Assert.Equal(
         [("example.com/d", "1.0.0", false), ("example.com/a", "1.1.0", true)],
-        (await _ws.Service.List()).Select(p => (p.Identity, p.Version, p.Explicit)));
+        (await _ws.List()).Select(p => (p.Identity, p.Version, p.Explicit)));
   }
 
   [Theory]
@@ -1522,7 +1522,7 @@ public class McmodServiceTests {
     LockFile after = await _ws.Lock();
     Assert.Equal(
         [(Lib, "1.0.0", false), ("example.com/local", "1.0.0", true)],
-        (await _ws.Service.List()).Select(p => (p.Identity, p.Version, p.Explicit)));
+        (await _ws.List()).Select(p => (p.Identity, p.Version, p.Explicit)));
     Assert.Equal(
         before.Packages[1].Manifest.GetRawText(), after.Packages[1].Manifest.GetRawText());
     Assert.Equal("lib 1.0.0", _ws.Fs.File.ReadAllText(_ws.Path("lib/lib.dll")));
@@ -1612,7 +1612,7 @@ public class McmodServiceTests {
     await _ws.Service.Install([App, "example.com/var#a"], _options);
 
     // Act
-    IReadOnlyList<InstalledPackage> packages = await _ws.Service.List();
+    IReadOnlyList<InstalledPackage> packages = await _ws.List();
 
     // Assert
     Assert.Equal(
@@ -1622,7 +1622,7 @@ public class McmodServiceTests {
 
   [Fact]
   public async Task List_NewWorkspace_IsEmpty() {
-    Assert.Empty(await _ws.Service.List());
+    Assert.Empty(await _ws.List());
     Assert.False(_ws.Fs.Directory.Exists(_ws.Path(".lip")));
   }
 

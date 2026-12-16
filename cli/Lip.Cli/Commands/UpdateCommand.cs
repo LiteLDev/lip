@@ -35,7 +35,10 @@ public class UpdateCommand(LipClient lipClient, IUserInteraction userInteraction
   }
 
   public override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken) {
-    LipClients.UseOptions(_lipClient, settings.AcceptRosettaLicense, settings.Yes);
+    // lip update changes the game only in the setup of a pack, without asking
+    // (prot/lip-update.1.scd, "Updating a pack").
+    LipClients.UseOptions(
+        _lipClient, settings.AcceptRosettaLicense, settings.Yes, GameConsent.Always);
     await _lipClient.Update(
         settings.Packages,
         settings.DryRun,

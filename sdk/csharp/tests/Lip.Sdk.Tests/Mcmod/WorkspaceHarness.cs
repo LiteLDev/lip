@@ -24,8 +24,9 @@ namespace Lip.Sdk.Tests.Mcmod;
 /// resolver, solver, installers and lock store) over a fake git remote whose repositories are
 /// directories of the mock file system.
 internal sealed class WorkspaceHarness {
-  /// With withGame, the workspace has a game (AddGame).
-  public WorkspaceHarness(bool withGame = false) {
+  /// With withGame, the workspace has a game (AddGame). Without hostGame, the host reports no
+  /// game for a workspace whose state file records none (StubGameProvider.DefaultGame).
+  public WorkspaceHarness(bool withGame = false, bool hostGame = true) {
     Root = OperatingSystem.IsWindows() ? @"C:\ws" : "/ws";
     Fs = new MockFileSystem(new Dictionary<string, MockFileData>(), currentDirectory: Root);
     Fs.AddDirectory(Root);
@@ -48,6 +49,10 @@ internal sealed class WorkspaceHarness {
     LockStore = new LockStore(Fs);
     SetUpDownloader();
     Restart();
+    if (!hostGame) {
+      Games.DefaultGame = null;
+    }
+
     if (withGame) {
       AddGame();
     }
@@ -156,8 +161,13 @@ internal sealed class WorkspaceHarness {
   private StubConfirmer? _confirmer;
 
   /// The host that installs the game (Lip.Sdk.Host.IGameProvider).
+  /// By default, it reports the game 1.21.1 in a workspace whose state file records none, as
+  /// lip install installs packages other than a pack only in a workspace with a game
+  /// (prot/lip-install.1.scd, "The game and the loader"); a test of a workspace without a game
+  /// sets DefaultGame to null.
   public StubGameProvider Games => _games ??= new StubGameProvider {
     OnInstall = InstallServer,
+    DefaultGame = Semver.SemVersion.Parse("1.21.1"),
   }.On(Fs);
 
   /// The files that InstallServer wrote, by workspace.
@@ -332,9 +342,23 @@ internal sealed class WorkspaceHarness {
         "files": [] } ] }
       """);
 
-  /// The state file. Throws when there is none.
-  public async Task<LockFile> Lock() =>
-      await LockStore.Load(Root) ?? throw new InvalidOperationException("No state file.");
+  /// The state file as the engine reads it; throws when there is none, without the game that the host reports by default
+  /// (StubGameProvider.DefaultGame), which a test that does not set it does not look at.
+  public async Task<LockFile> Lock() {
+    LockFile lockFile =
+        await LockStore.Load(Root) ?? throw new InvalidOperationException("No state file.");
+    return lockFile with { Packages = [.. lockFile.Packages.Where(p => !IsDefaultGame(p.Id, p.Version))] };
+  }
+
+  /// Whether a package is the game that the host reports by default (StubGameProvider.DefaultGame).
+  public bool IsDefaultGame(string id, string version) =>
+      VirtualGame.Is(id) && Games.DefaultGame is { } game && game.ToString() == version;
+
+  /// The installed packages that lip list shows, without the game that the host reports by
+  /// default (StubGameProvider.DefaultGame).
+  public async Task<IReadOnlyList<InstalledPackage>> List() => [
+    .. (await Service.List()).Where(p => !IsDefaultGame(p.Identity, p.Version)),
+  ];
 
   /// Where the lock of the workspace lives, in .lip inside the workspace.
   public string LockPath => Fs.Path.Join(Root, LockStore.LipDirectory, LockStore.FileName);
@@ -578,8 +602,12 @@ internal sealed class StubGameProvider : Lip.Sdk.Host.IGameProvider {
     LockFile? lockFile = new LockStore(fs).LoadSynchronously(workspace);
     return lockFile?.Packages.FirstOrDefault(p => VirtualGame.Is(p.Id)) is { } game
         ? Semver.SemVersion.Parse(game.Version, Semver.SemVersionStyles.Strict)
-        : null;
+        : DefaultGame;
   }
+
+  /// The game that the host reports for a workspace whose state file records none and in which
+  /// it installed none, or null.
+  public Semver.SemVersion? DefaultGame { get; set; }
 
   private System.IO.Abstractions.IFileSystem? _fileSystem;
 

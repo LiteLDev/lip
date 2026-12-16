@@ -40,7 +40,11 @@ public class InstallCommand(LipClient lipClient, IUserInteraction userInteractio
   }
 
   public override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken) {
-    LipClients.UseOptions(_lipClient, settings.AcceptRosettaLicense, settings.Yes);
+    // lip install changes the game only in the setup of a pack, which asks for the license
+    // (prot/lip-workspace.7.scd, "The game").
+    LipClients.UseOptions(
+        _lipClient, settings.AcceptRosettaLicense, settings.Yes, GameConsent.License,
+        settings.AcceptEula);
     await _lipClient.Install(
         settings.Packages,
         settings.DryRun,

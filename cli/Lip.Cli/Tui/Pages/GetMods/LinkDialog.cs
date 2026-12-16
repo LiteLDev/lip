@@ -239,11 +239,10 @@ public sealed class LinkDialog : Dialog {
 
     AppContext context = Context;
     string package = _link.PackageArgument;
-    bool setsUp = _mod?.DeclaresGame == true;
+    bool setsUp = _mod?.Modpack == true;
     Close();
     // A workspace without a game is offered a server instead, as Resources does, unless the
-    // catalogue lists the package as a modpack or as depending on the server or the loader: lip
-    // install of it sets the workspace up (prot/lip-install.1.scd, "Setting up").
+    // catalogue lists the package as a modpack: lip install of it sets the workspace up (prot/lip-install.1.scd, "Setting up").
     LipClient client = context.Client;
     context.RunOperation(
         title,

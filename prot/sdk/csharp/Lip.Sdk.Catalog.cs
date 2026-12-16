@@ -215,13 +215,6 @@ public sealed record CatalogMod(
   public IReadOnlyList<string> Kinds { get; init; }
 
   /// <summary>
-  /// Whether lip install of the latest version of the mod sets up a workspace without a game
-  /// (prot/lip-install.1.scd, "Setting up"): it is a modpack, or depends on the server source
-  /// or the loader source, as index.json says.
-  /// </summary>
-  public bool DeclaresGame => throw null!;
-
-  /// <summary>
   /// The versions of the game, a.b.c, that the latest version of the mod runs on as a server,
   /// as the catalogue derives them along its dependencies; null when index.json does not say.
   /// </summary>

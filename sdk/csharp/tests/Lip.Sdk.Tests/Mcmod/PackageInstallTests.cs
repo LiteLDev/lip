@@ -41,7 +41,7 @@ public class PackageInstallTests {
 
     using JsonDocument document = JsonFile.Parse(h.Fs.File.ReadAllBytes(h.LockPath));
     Assert.Equal(
-        ["format", "side", "platform", "packages"],
+        ["format", "side", "platform", "packages", "game"],
         document.RootElement.EnumerateObject().Select(p => p.Name));
     Assert.Equal(
         ["manifest", "variant", "explicit", "ref", "commit", "files"],

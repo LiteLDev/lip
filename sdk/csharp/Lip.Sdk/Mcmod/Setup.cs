@@ -28,17 +28,14 @@ public sealed record GameVersion(SemVersion Version, bool Windows, bool Linux) {
   public bool Has(GameBuild build) => build == GameBuild.Linux ? Linux : Windows;
 }
 
-/// A package argument of lip install that declares the game (prot/lip-install.1.scd, "Setting
-/// up"), with the first candidate of its request: a pack, or, in a workspace without a game, a
-/// package that depends on the server source or the loader source. ServerDep and LoaderDep are
-/// its server dependency and its loader dependency, null when it has none; a pack has a server
-/// dependency.
-public sealed record GameDeclaration(
+/// A pack (prot/lip-install.1.scd, "Setting up"): a package argument of lip install or lip
+/// update whose first candidate is a modpack, with that candidate, its server dependency and its
+/// loader dependency, null when it has none.
+public sealed record PackDeclaration(
     string Argument,
     Candidate Candidate,
-    PackageDependency? ServerDep,
-    PackageDependency? LoaderDep,
-    bool Pack);
+    PackageDependency ServerDep,
+    PackageDependency? LoaderDep);
 
 /// The game and the loader of a workspace (prot/lip-setup.1.scd, "Terms").
 public static class GameSetup {
@@ -84,15 +81,6 @@ public static class GameSetup {
   public static Ref LoaderSource(SemVersion? version) =>
       Ref.Parse(LoaderRepository + (version is null ? "" : $"@{version}"), allowFile: false);
 
-  /// Whether a package argument names the server (prot/lip-install.1.scd, "Setting up").
-  public static bool NamesServer(Ref source) => VirtualGame.Is(source);
-
-  /// Whether a package argument names the loader: the loader source without a variant, and
-  /// without a ref or with a version (prot/lip-install.1.scd, "Setting up").
-  public static bool NamesLoader(Ref source) =>
-      source.Kind == RefKind.Spec && IsLoaderRepository(source.Target) && source.Variant == ""
-      && source.GitRef is null or { Kind: GitRefKind.Version };
-
   /// The dependency on the server source of a modpack, which makes it a pack
   /// (prot/lip-install.1.scd, "Setting up"); null for a package that is no modpack. A modpack
   /// without one fails: it names no game.
@@ -122,37 +110,6 @@ public static class GameSetup {
           .FirstOrDefault(d => d.Source.Kind == RefKind.Spec
               && IsLoaderRepository(d.Source.Target)
               && d.Source.Variant == "");
-
-  /// Whether a dependency, by the key it has in deps, is one by which a package declares the
-  /// game in a workspace without one (prot/lip-install.1.scd, "Setting up"): on the server
-  /// source, whatever its variant, or on the loader source without a variant.
-  public static bool DeclaresGame(string dependencyKey) {
-    int hash = dependencyKey.IndexOf('#');
-    string location = hash < 0 ? dependencyKey : dependencyKey[..hash];
-    return VirtualGame.Is(location) || (hash < 0 && IsLoaderRepository(location));
-  }
-
-  /// How a package argument other than one that names the server or the loader, whose request
-  /// has the candidate first, declares the game (prot/lip-install.1.scd, "Setting up"): as a
-  /// pack; or, when the workspace has no game, by its dependency on the server source, on the
-  /// loader source, or both. Null when it does not.
-  public static GameDeclaration? Declaration(
-      string argument, Candidate candidate, bool workspaceHasGame) {
-    if (PackDependency(candidate) is { } serverDep) {
-      return new GameDeclaration(
-          argument, candidate, serverDep, LoaderDependency(candidate), Pack: true);
-    }
-
-    if (workspaceHasGame) {
-      return null;
-    }
-
-    PackageDependency? server = ServerDependency(candidate);
-    PackageDependency? loader = LoaderDependency(candidate);
-    return server is null && loader is null
-        ? null
-        : new GameDeclaration(argument, candidate, server, loader, Pack: false);
-  }
 
   /// Whether a pack with these dependencies needs a setup to be updated: the workspace has a
   /// game, and the game or the loader does not satisfy them (prot/lip-update.1.scd, "Updating a
@@ -341,170 +298,31 @@ public partial class McmodService {
     return [.. Loaders(support.VersionsFor(game))];
   }
 
-  /// The setup that lip install with arguments naming the server, naming the loader, or
-  /// declaring the game is carried out as (prot/lip-install.1.scd, "Setting up").
-  private async Task<SetupRequest> SetupFromArguments(
-      Workspace workspace,
-      List<(string Argument, PackageRequest Request)> requests,
-      List<GameDeclaration> declarations) {
-    List<(string Argument, Ref Source)> servers = [
-      .. requests.Where(r => GameSetup.NamesServer(r.Request.Ref))
-          .Select(r => (r.Argument, r.Request.Ref)),
-    ];
-    List<(string Argument, Ref Source)> loaders = [
-      .. requests.Where(r => GameSetup.NamesLoader(r.Request.Ref))
-          .Select(r => (r.Argument, r.Request.Ref)),
-    ];
-    List<string> serverSpecifiers = [
-      .. servers.Select(s => s.Argument),
-      .. declarations.Where(d => d.Pack).Select(d => d.Argument),
-    ];
-    List<string> loaderSpecifiers = [
-      .. loaders.Select(l => l.Argument),
-      .. declarations.Where(d => d.Pack && d.LoaderDep is not null).Select(d => d.Argument),
-    ];
-    if (serverSpecifiers.Count > 1 || loaderSpecifiers.Count > 1) {
-      bool isServer = serverSpecifiers.Count > 1;
-      List<string> twice = isServer ? serverSpecifiers : loaderSpecifiers;
+  /// The setup that lip install or lip update carries out for a pack (prot/lip-install.1.scd,
+  /// "Setting up"): the build that its server dependency selects; without a loader dependency,
+  /// the newest game of that build that satisfies its server dependency, and no loader;
+  /// otherwise the first loader that satisfies its loader dependency, searched from the first,
+  /// with the newest such game that it fits.
+  private async Task<SetupRequest> SetupFromPack(Workspace workspace, PackDeclaration pack) {
+    string name = PackageDisplay.NameAndVersion(pack.Candidate);
+    string variant = pack.ServerDep.Source.Variant;
+    if (variant is not ("" or "windows" or VirtualGame.LinuxBuild)) {
       throw new LipException(
-          ErrorCodes.PkgAlreadyInstalled,
-          $"The arguments '{twice[0]}' and '{twice[1]}' both name the"
-          + (isServer ? " game" : " loader") + " of the server, which a workspace has"
-          + " once. Name it once.");
+          ErrorCodes.PkgInvalidPackage,
+          $"{name} depends on variant '{variant}' of the server, which has none: its variants"
+          + $" are {VirtualGame.Id} (the Windows server, also #windows) and"
+          + $" {VirtualGame.Id}#{VirtualGame.LinuxBuild}.");
     }
 
-    (string Argument, Ref Source)? server = servers.Count == 1 ? servers[0] : null;
-    (string Argument, Ref Source)? loader = loaders.Count == 1 ? loaders[0] : null;
-    GameBuild build = GameBuild.Windows;
-    SemVersion? game = null;
-    if (server is (string serverArgument, Ref serverSource)) {
-      if (serverSource.Variant is not ("" or "windows" or VirtualGame.LinuxBuild)) {
-        throw new LipException(
-            ErrorCodes.PkgInvalidArgument,
-            $"'{serverArgument}' names the variant '{serverSource.Variant}' of the server, which"
-            + $" has none: its variants are {VirtualGame.Id} (the Windows server, also"
-            + $" #windows) and {VirtualGame.Id}#{VirtualGame.LinuxBuild}.");
-      }
-
-      build = serverSource.Variant == VirtualGame.LinuxBuild
-          ? GameBuild.Linux
-          : GameBuild.Windows;
-      if (serverSource.GitRef is { } gitRef) {
-        if (gitRef.Kind != GitRefKind.Version) {
-          throw new LipException(
-              ErrorCodes.PkgInvalidArgument,
-              $"'{serverArgument}': lip installs the server by version only, e.g."
-              + $" '{VirtualGame.Id}@1.21.0', not by branch, tag or commit.");
-        }
-
-        game = SemVersion.Parse(gitRef.Name, SemVersionStyles.Strict);
-      }
-    }
-
-    if (declarations.Count > 0) {
-      return await SetupFromDeclarations(
-          workspace, declarations,
-          server is { } s ? (s.Argument, build, game) : null,
-          loader);
-    }
-
-    if (loader is not (string loaderArgument, Ref loaderSource)) {
-      game ??= (await FirstCandidate(
-          workspace, server!.Value.Argument,
-          new PackageRequest(GameSource(build, null), null))).Package.Version;
-      return new SetupRequest(game, build, Loader: false);
-    }
-
-    SemVersion? loaderVersion = loaderSource.GitRef is { } loaderRef
-        ? SemVersion.Parse(loaderRef.Name, SemVersionStyles.Strict)
-        : null;
-    if (game is not null) {
-      // The game is given: without a version, the loader is the loader for it that the
-      // catalogue tells.
-      return new SetupRequest(game, build, Loader: true, loaderVersion);
-    }
-
-    if (build == GameBuild.Linux) {
-      throw LinuxLoader();
-    }
-
-    // The game is the one that lip setup chooses without --game for the loader.
-    (SemVersion loaderGame, SemVersion loaderOf) = loaderVersion is null
-        ? await NewestLoaderAndGame(workspace, build)
-        : await GameForLoader(
-            workspace, build, loaderArgument, loaderSource,
-            $"lip install {loaderArgument} {VirtualGame.Id}@<version>");
-    return new SetupRequest(loaderGame, build, Loader: true, loaderOf);
-  }
-
-  /// The setup derived from the arguments that declare the game, with the argument that names
-  /// the server (its build, and its game version when it has one) and the one that names the
-  /// loader, if any (prot/lip-install.1.scd, "Setting up"): every server dependency and the
-  /// argument that names the server select the build, which must be the same; without a loader
-  /// dependency and an argument that names the loader, the newest game that satisfies them all
-  /// and no loader; otherwise the first loader that satisfies them, searched from the first,
-  /// with the newest such game that it fits. So the loader is set up only when something
-  /// depends on it, and a package that depends on the loader alone gets the game it needs.
-  private async Task<SetupRequest> SetupFromDeclarations(
-      Workspace workspace,
-      List<GameDeclaration> declarations,
-      (string Argument, GameBuild Build, SemVersion? Game)? serverArg,
-      (string Argument, Ref Source)? loaderArg) {
-    List<(string Who, GameBuild Build)> builds = [];
-    if (serverArg is { } named) {
-      builds.Add(($"'{named.Argument}'", named.Build));
-    }
-
-    foreach (GameDeclaration declaration in declarations) {
-      if (declaration.ServerDep is not { } serverDep) {
-        continue;
-      }
-
-      string variant = serverDep.Source.Variant;
-      if (variant is not ("" or "windows" or VirtualGame.LinuxBuild)) {
-        throw new LipException(
-            ErrorCodes.PkgInvalidPackage,
-            $"{PackageDisplay.NameAndVersion(declaration.Candidate)} depends on variant"
-            + $" '{variant}' of the server, which has none: its variants are"
-            + $" {VirtualGame.Id} (the Windows server, also #windows) and"
-            + $" {VirtualGame.Id}#{VirtualGame.LinuxBuild}.");
-      }
-
-      builds.Add((
-          PackageDisplay.NameAndVersion(declaration.Candidate),
-          variant == VirtualGame.LinuxBuild ? GameBuild.Linux : GameBuild.Windows));
-    }
-
-    GameBuild build = builds.Count == 0 ? GameBuild.Windows : builds[0].Build;
-    if (builds.FirstOrDefault(b => b.Build != build) is { Who: not null } other) {
-      throw new LipException(
-          ErrorCodes.PkgGameVersionUnsupported,
-          $"{builds[0].Who} needs the {GameSetup.Name(build)} server and {other.Who} the"
-          + $" {GameSetup.Name(other.Build)} server, but a workspace has one game, so they"
-          + " cannot be installed together.");
-    }
-
-    // What each argument needs of the game and of the loader, for the messages.
-    SemVersion? namedGame = serverArg?.Game;
-    List<string> needs = [
-      .. namedGame is null
-          ? (string[])[]
-          : [$"'{serverArg!.Value.Argument}' names the game {namedGame}"],
-      .. declarations.Where(d => d.ServerDep is not null).Select(
-          d => $"{PackageDisplay.NameAndVersion(d.Candidate)} needs the game {d.ServerDep!.Range}"),
-    ];
-    IVersionConstraint? gameRange = AllVersionConstraints.Of([
-      .. namedGame is null ? (IVersionConstraint[])[] : [new ExactVersionConstraint(namedGame)],
-      .. declarations.Select(d => d.ServerDep?.Range).OfType<VersionRange>(),
-    ]);
+    GameBuild build = variant == VirtualGame.LinuxBuild ? GameBuild.Linux : GameBuild.Windows;
+    List<string> needs = [$"{name} needs the game {pack.ServerDep.Range}"];
+    IVersionConstraint? gameRange = AllVersionConstraints.Of(
+        new[] { pack.ServerDep.Range }.OfType<VersionRange>());
     Ref gameSource = GameSource(build, null);
     string noGame = $"No game of the server {VirtualGame.Id}"
-        + (build == GameBuild.Linux ? " for Linux" : "")
-        + (needs.Count == 0 ? " is available."
-            : " satisfies " + (needs.Count == 1 ? "it: " : "them all: ")
-                + string.Join("; ", needs) + ".");
+        + (build == GameBuild.Linux ? " for Linux" : "") + $" satisfies it: {needs[0]}.";
 
-    if (loaderArg is null && declarations.All(d => d.LoaderDep is null)) {
+    if (pack.LoaderDep is null) {
       Candidate? gameCandidate = await FirstOrDefault(workspace.Resolver.ResolveLazy(
           gameSource, gameRange, workspace.Environment));
       return gameCandidate is null
@@ -526,11 +344,10 @@ public partial class McmodService {
       throw new LipException(ErrorCodes.PkgGameVersionUnsupported, noGame);
     }
 
-    Ref loaderSource = loaderArg?.Source ?? GameSetup.LoaderSource(null);
     IVersionConstraint? loaderRange = AllVersionConstraints.Of(
-        declarations.Select(d => d.LoaderDep?.Range).OfType<VersionRange>());
+        new[] { pack.LoaderDep.Range }.OfType<VersionRange>());
     await foreach (Candidate loaderCandidate in workspace.Resolver.ResolveLazy(
-        loaderSource, loaderRange, workspace.Environment)) {
+        GameSetup.LoaderSource(null), loaderRange, workspace.Environment)) {
       VersionRange? loaderGameRange = GameSetup.GameRange(loaderCandidate);
       if (loaderGameRange is null) {
         continue;
@@ -544,17 +361,11 @@ public partial class McmodService {
       }
     }
 
-    needs.AddRange([
-      .. loaderArg is { } l ? [$"'{l.Argument}' names the loader"] : (string[])[],
-      .. declarations.Where(d => d.LoaderDep is not null).Select(
-          d => $"{PackageDisplay.NameAndVersion(d.Candidate)} needs"
-              + $" {GameSetup.LoaderRepository} {d.LoaderDep!.Range}"),
-    ]);
+    needs.Add($"{name} needs {GameSetup.LoaderRepository} {pack.LoaderDep.Range}");
     throw new LipException(
         ErrorCodes.LoaderNoCompatibleVersion,
         $"No combination of the game {VirtualGame.Id} and the loader"
-        + $" {GameSetup.LoaderRepository} satisfies "
-        + (needs.Count == 1 ? "it: " : "them all: ") + string.Join("; ", needs) + ".");
+        + $" {GameSetup.LoaderRepository} satisfies them all: " + string.Join("; ", needs) + ".");
   }
 
   /// Carries out a setup (prot/lip-setup.1.scd, "Setting up") with the requests of the other

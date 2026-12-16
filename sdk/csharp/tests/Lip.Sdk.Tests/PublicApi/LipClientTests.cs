@@ -308,6 +308,8 @@ public class LipClientTests {
     // Arrange: a package installed from a local directory, so that no command reaches GitHub.
     const string id = "example.com/lib";
     const string liprc = """{ "github_proxy": "https://proxy.com" }""";
+    // lip install installs a package other than a pack only in a workspace with a game.
+    _ws.AddGame();
     _ws.AddFile("pkg/lip.toml", WorkspaceHarness.LipToml(id, "1.0.0"));
     if (command != "install") {
       await _ws.Service.Install(["./pkg"], new());
@@ -334,6 +336,7 @@ public class LipClientTests {
   [Fact]
   public async Task Create_InstallWithoutDryRun_MigratesLiprc() {
     // Arrange
+    _ws.AddGame();
     _ws.AddFile("pkg/lip.toml", WorkspaceHarness.LipToml("example.com/lib", "1.0.0"));
     _ws.Fs.AddFile(_liprcPath, new("""{ "github_proxy": "https://proxy.com" }"""));
     LipClient client = LipClient.Create(_ws.Fs, _ws.Ui.Object, new HostServices(Mock.Of<ICommandRunner>()));
@@ -405,9 +408,11 @@ public class LipClientTests {
     (IEnumerable<string> explicitPackages, IEnumerable<string> implicitPackages) =
         await _client.List();
 
-    // Assert
+    // Assert: the game that the host reports comes first.
     Assert.Equal(
-        ["example.com/b@2.0.0", "example.com/a@2.0.0", "example.com/v#x@1.0.0"], explicitPackages);
+        [$"{VirtualGame.Id}@1.21.1", "example.com/b@2.0.0", "example.com/a@2.0.0",
+            "example.com/v#x@1.0.0"],
+        explicitPackages);
     Assert.Equal(["example.com/c@2.0.0"], implicitPackages);
   }
 
