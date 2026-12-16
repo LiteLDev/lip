@@ -3,8 +3,9 @@ package org.levimc.lip.ids;
 /**
  * A key of "deps" classified (lip-package(7), "Dependency kinds"), in this order:
  * <ol>
- * <li>fake: any key that starts with '@': {@code @modpack} marks a modpack and {@code @library} a prerequisite
- * library, each with the value {@code "*"} only; any other is ignored, whatever its value;</li>
+ * <li>fake: {@code @modpack} marks a modpack and {@code @library} a prerequisite library, compared
+ * case-sensitively, each with the value {@code "*"} only; ignored: any other key that starts with '@', whatever its
+ * value;</li>
  * <li>short: a key without '/' is expanded to {@code github.com/LiteLDev/<key>}, its '#' variant kept, and classified
  * again;</li>
  * <li>virtual: {@code github.com/LiteLDev/minecraft[#v]}, the canonical name, and its legacy alias
@@ -70,7 +71,7 @@ public final class Dependency {
         return expanded;
     }
     final String id;
-    /** The package id it depends on: {@link PackageId#MINECRAFT} for a virtual key; null for the fake one. */
+    /** The package id it depends on: {@link PackageId#MINECRAFT} for a virtual key; null for a fake or an ignored one. */
     public String id() {
         return id;
     }
@@ -102,7 +103,7 @@ public final class Dependency {
      * Classifies a key of "deps" with its value. IllegalArgumentException, with the reason, for a key that is not
      * valid: {@code @modpack} or {@code @library} with a value other than "*", minecraft or bds with a variant other
      * than "", "windows" and "linux", a key with a '#' and nothing after it, and a normal key whose id is not a
-     * package id. Another key that starts with '@' is fake and marks nothing: it is ignored.
+     * package id. Another key that starts with '@' is of the kind IGNORED, whatever its value.
      */
     public static Dependency classify(String key, String value) {
         if (key == null) throw new IllegalArgumentException("no key");
@@ -111,7 +112,8 @@ public final class Dependency {
                 throw new IllegalArgumentException("the value of '" + key + "' must be \"" + MODPACK_VALUE
                         + "\", not '" + value + "'");
             }
-            return new Dependency(key, DependencyKind.FAKE, false, key, null, null, null);
+            DependencyKind kind = MODPACK_KEY.equals(key) || LIBRARY_KEY.equals(key) ? DependencyKind.FAKE : DependencyKind.IGNORED;
+            return new Dependency(key, kind, false, key, null, null, null);
         }
         String expanded = PackageId.expandShort(key);
         boolean isShort = !expanded.equals(key);
@@ -144,11 +146,11 @@ public final class Dependency {
     }
 
     /**
-     * Whether the key is a fake one that marks nothing and is ignored: one that starts with '@' other than
+     * Whether the key is of the kind {@link DependencyKind#IGNORED}: one that starts with '@' other than
      * {@link #MODPACK_KEY} and {@link #LIBRARY_KEY}, compared case-sensitively.
      */
     public boolean ignored() {
-        return kind == DependencyKind.FAKE && !MODPACK_KEY.equals(key) && !LIBRARY_KEY.equals(key);
+        return kind == DependencyKind.IGNORED;
     }
 
     /**

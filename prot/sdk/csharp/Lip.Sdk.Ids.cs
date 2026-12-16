@@ -41,10 +41,13 @@ public enum DependencyKind {
   /// </summary>
   Virtual,
   /// <summary>
-  /// A key that starts with '@': "@modpack" and "@library" are markers, any other is ignored.
-  /// Never resolved.
+  /// "@modpack" or "@library", compared case-sensitively: a marker, never resolved.
   /// </summary>
-  Fake
+  Fake,
+  /// <summary>
+  /// Any other key that starts with '@', whatever its value: never resolved, and ignored.
+  /// </summary>
+  Ignored
 }
 
 /// <summary>
@@ -71,7 +74,7 @@ public sealed record DependencyKey(
   public bool IsLegacyAlias { get; init; }
 
   /// <summary>
-  /// Whether the key is a fake dependency that is ignored: one that starts with '@' and is
+  /// Whether the key is ignored (DependencyKind.Ignored): one that starts with '@' and is
   /// neither "@modpack" nor "@library".
   /// </summary>
   public bool IsIgnored => throw null!;
@@ -95,11 +98,11 @@ public sealed record DependencyKey(
 }
 
 /// <summary>
-/// The four kinds of dependencies (prot/lip-package.7.scd, "Dependency kinds"). A key of "deps"
-/// is classified in this order: fake (any key that starts with '@'), short (no '/'; expanded
-/// and classified again), virtual (github.com/LiteLDev/minecraft[#&lt;build&gt;], or
-/// github.com/LiteLDev/bds[#&lt;build&gt;] read as it), normal. The repositories LiteLDev/minecraft
-/// and LiteLDev/bds are never read.
+/// The kinds of dependencies (prot/lip-package.7.scd, "Dependency kinds"). A key of "deps" is
+/// classified in this order: fake ("@modpack", "@library") or ignored (any other key that
+/// starts with '@'), short (no '/'; expanded and classified again), virtual
+/// (github.com/LiteLDev/minecraft[#&lt;build&gt;], or github.com/LiteLDev/bds[#&lt;build&gt;] read
+/// as it), normal. The repositories LiteLDev/minecraft and LiteLDev/bds are never read.
 /// </summary>
 public static class DependencyKinds {
   /// <summary>
