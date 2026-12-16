@@ -9,6 +9,8 @@
 // file is not part of any Go build (prot/ has no go.mod).
 
 // Package httpclient holds the HTTP client defaults shared across the SDK.
+// The transport and the proxy are the host's (host.Environment); the SDK
+// reads no proxy of the system.
 package httpclient // import "github.com/LiteLDev/lip/sdk/go/httpclient"
 
 import (
@@ -16,8 +18,21 @@ import (
 	"net/url"
 )
 
-// Transport is Go's default transport with Proxy as its proxy.
+// Transport sends the requests of the SDK: through the transport of the
+// Environment of the host (host.Env().Transport()), and when it gives none,
+// through Go's default transport with Proxy as its proxy. A request without a
+// User-Agent gets host.UserAgent(): the one of the Environment, else
+// host.DefaultUserAgent.
 var Transport http.RoundTripper
+
+// Default is used when a caller does not supply a client: Transport with
+// CheckRedirect.
+var Default *http.Client
+
+// WithRedirects returns c, or a copy of it using CheckRedirect when c has
+// no redirect policy of its own and Transport when it has no transport of
+// its own. A nil c yields Default.
+func WithRedirects(c *http.Client) *http.Client { panic("stub") }
 
 // CheckRedirect is Flurl 4's default redirect policy
 // (Redirects.AllowSecureToInsecure = false): an https request is never
@@ -26,13 +41,14 @@ var Transport http.RoundTripper
 func CheckRedirect(req *http.Request, via []*http.Request) error { panic("stub") }
 
 // Proxy is the proxy of an HTTP(S) request, for http.Transport.Proxy: the
-// one that the environment variables of this process name, as ProxyFunc
-// reads them, and without them the proxy of the system. nil means direct.
+// one that the Environment of the host gives (host.Env().ProxyFor). nil means
+// direct.
 func Proxy(req *http.Request) (*url.URL, error) { panic("stub") }
 
-// ProxyFunc returns Proxy for the environment that lookupEnv reads
-// (os.LookupEnv when nil), such as the environment of a daemon's client.
-// The variables are read at every request:
+// EnvProxy returns the proxy rule of the environment variables (lip(1),
+// ENVIRONMENT) for the variables that lookupEnv reads (the Getenv of
+// host.Env() when nil), such as those of a daemon's client; a host uses it in
+// its Environment.ProxyFor. The variables are read at every request:
 //
 //   - http_proxy when it is not empty; otherwise HTTP_PROXY, unless
 //     GATEWAY_INTERFACE is set (to any value, even empty), as in a CGI
@@ -46,10 +62,11 @@ func Proxy(req *http.Request) (*url.URL, error) { panic("stub") }
 // user information of the proxy URL.
 //
 // The environment is used only when at least one of the http, https and all
-// proxies is valid; otherwise the proxy of the system is. A request to an
-// https URL then goes through the https proxy, else the all proxy; any other
-// request through the http proxy, else the all proxy; none of them, or a
-// destination that no_proxy names, means direct.
+// proxies is valid; otherwise fallback is (the host's proxy of the system),
+// and without fallback the request is direct. A request to an https URL
+// then goes through the https proxy, else the all proxy; any other request
+// through the http proxy, else the all proxy; none of them, or a destination
+// that no_proxy names, means direct.
 //
 // no_proxy is a list separated by ",", whose entries are trimmed and empty
 // ones dropped. "*" names every host. Otherwise leading "*"s are removed;
@@ -58,11 +75,7 @@ func Proxy(req *http.Request) (*url.URL, error) { panic("stub") }
 // the hosts ending with "." and it. Hosts are compared ASCII
 // case-insensitively in their IDNA (punycode) form; an IPv6 host has its
 // brackets.
-//
-// The proxy of the system is, on Windows, the manual proxy of the user's
-// Internet settings; on macOS, the HTTP, HTTPS and SOCKS proxies of the
-// system's network settings (scutil --proxy); elsewhere, none. Automatic
-// configuration (PAC, WPAD) is not used. It is read once per process.
-func ProxyFunc(lookupEnv func(string) (string, bool)) func(*http.Request) (*url.URL, error) {
+func EnvProxy(lookupEnv func(string) (string, bool),
+	fallback func(*url.URL) (*url.URL, error)) func(*url.URL) (*url.URL, error) {
 	panic("stub")
 }

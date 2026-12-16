@@ -8,35 +8,17 @@
 package config
 
 import (
-	"os"
-	"path/filepath"
-	"runtime"
+	"strings"
+
+	"github.com/LiteLDev/lip/sdk/go/host"
 )
 
 // FileName is the name of the configuration file of each scope.
 const FileName = "config.toml"
 
-// Dir is the config directory (prot/lip-userspace.7.scd, "Directories"):
-// %APPDATA%\lip on Windows, $XDG_CONFIG_HOME/lip elsewhere, where an
-// XDG_CONFIG_HOME that is unset, empty or not an absolute path is
-// $HOME/.config. It is "" when neither the variable nor the home directory
-// is known.
+// Dir is the config directory (prot/lip-userspace.7.scd, "Directories"): the
+// config directory of the Environment of the host (host.Env().ConfigDir()),
+// trimmed; "" when the host gives none.
 func Dir() string {
-	if runtime.GOOS == "windows" {
-		if appData := os.Getenv("APPDATA"); appData != "" {
-			return filepath.Join(appData, "lip")
-		}
-		if d, err := os.UserConfigDir(); err == nil && d != "" {
-			return filepath.Join(d, "lip")
-		}
-		return ""
-	}
-	if xdg := os.Getenv("XDG_CONFIG_HOME"); xdg != "" && filepath.IsAbs(xdg) {
-		return filepath.Join(xdg, "lip")
-	}
-	home, err := os.UserHomeDir()
-	if err != nil || home == "" {
-		return ""
-	}
-	return filepath.Join(home, ".config", "lip")
+	return strings.TrimSpace(host.Env().ConfigDir())
 }

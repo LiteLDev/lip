@@ -104,6 +104,9 @@ func fixture(t *testing.T) Source {
 
 func ids(p *Plan) []string {
 	var out []string
+	for _, d := range p.Dependencies {
+		out = append(out, d.ID)
+	}
 	for _, it := range p.Items {
 		out = append(out, it.ID)
 	}
@@ -122,7 +125,7 @@ func TestBuildPlan(t *testing.T) {
 	want := []string{
 		"dependency:github.com/LiteLDev/LeviLamina#client", "dependency:github.com/a/foo", "dependency:github.com/a/needed",
 		"config:Foo", "config:LeviLamina", "config:Local", "mod:Raw",
-		"localPackage:example.com/local", "resourcePack:mine", "world:abc=",
+		"file:example.com/local", "resourcePack:mine", "world:abc=",
 	}
 	if got := ids(plan); !slices.Equal(got, want) {
 		t.Errorf("items\n%v\nwant\n%v", got, want)
@@ -133,7 +136,7 @@ func TestBuildPlan(t *testing.T) {
 			if !slices.Equal(it.Files, []string{"mods/Foo/config/sub/x.toml", "mods/Foo/config.toml"}) {
 				t.Errorf("Foo configs %v", it.Files)
 			}
-		case "localPackage:example.com/local":
+		case "file:example.com/local":
 			if !slices.Equal(it.Files, []string{"mods/Local/Local.dll"}) {
 				t.Errorf("local files %v", it.Files)
 			}
@@ -197,7 +200,7 @@ func TestWriteArchive(t *testing.T) {
 	var buf bytes.Buffer
 	var last int64
 	meta := Meta{ID: "modpack.local/my-pack", Version: "1.0.0", Name: "My {{pack}}", Description: "d"}
-	if err := plan.Write(context.Background(), src, Exclude([]string{"config:LeviLamina", "dependency:github.com/a/foo"}),
+	if err := plan.Write(context.Background(), src, []string{"config:LeviLamina", "dependency:github.com/a/foo"},
 		meta, &buf, func(done, total int64) { last = done }); err != nil {
 		t.Fatal(err)
 	}
@@ -296,6 +299,42 @@ func TestModConfigFiles(t *testing.T) {
 		"mods/x/data/config.json": false, "mods/x/money.json": false, "mods/config.json": false} {
 		if IsConfigPath(p) != want {
 			t.Errorf("IsConfigPath(%q) = %v", p, !want)
+		}
+	}
+}
+
+func TestChosenLeavesOutTheExcludedIds(t *testing.T) {
+	plan, err := BuildPlan(fixture(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	excluded := []string{"dependency:github.com/a/foo", "dependency:github.com/LiteLDev/LeviLamina#client", "world:abc="}
+	var deps []string
+	for _, d := range plan.ChosenDependencies(excluded) {
+		deps = append(deps, d.ID)
+	}
+	// LeviLamina is required.
+	if want := []string{"dependency:github.com/LiteLDev/LeviLamina#client", "dependency:github.com/a/needed"}; !slices.Equal(deps, want) {
+		t.Fatalf("dependencies %v, want %v", deps, want)
+	}
+	var items []string
+	var size int64
+	for _, it := range plan.Chosen(excluded) {
+		items = append(items, it.ID)
+		size += it.Size
+	}
+	// The configuration of foo goes with it.
+	if want := []string{"config:LeviLamina", "config:Local", "mod:Raw", "file:example.com/local", "resourcePack:mine"}; !slices.Equal(items, want) {
+		t.Fatalf("items %v, want %v", items, want)
+	}
+	if plan.Size(excluded) != size || plan.Size(nil) <= size {
+		t.Fatalf("Size %d of %d, all %d", plan.Size(excluded), size, plan.Size(nil))
+	}
+	for _, it := range plan.Items {
+		switch it.Kind {
+		case KindMod, KindBehaviorPack, KindResourcePack, KindSkinPack, KindWorld, KindConfig, KindFile:
+		default:
+			t.Fatalf("kind %q", it.Kind)
 		}
 	}
 }
