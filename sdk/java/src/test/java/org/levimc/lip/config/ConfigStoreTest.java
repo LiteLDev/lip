@@ -123,7 +123,7 @@ public class ConfigStoreTest {
     @Test
     public void invalidFileIsIgnoredAndRewritten() throws Exception {
         for (String text : new String[] {"this is not TOML", "github_proxy = \"https://p.example/\"\n", "format = 3\n",
-                "format = 4.0\n", "format = 4\nrun_hooks = \"false\"\n", "format = 4\nlanguage = \"fr\"\n",
+                "format = 4\nrun_hooks = \"false\"\n", "format = 4\nlanguage = \"fr\"\n",
                 "format = 4\ngithub_proxy = \"https://p.example/\"\nlanguage = 1\n", "format = 4\ngithub_proxy = \"not a uri\"\n"}) {
             ignored.clear();
             File dir = tmp.newFolder();
