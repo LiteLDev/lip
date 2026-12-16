@@ -71,7 +71,7 @@ public class McmodInstallerRealFileSystemTests : IDisposable {
 
     FileSystem fs = new();
     SoloInstaller installer =
-        new(fs, new McmodInstaller(fs, new CommandRunner(), new Mock<IUserInteraction>().Object));
+        new(fs, new McmodInstaller(fs, new ShellCommandRunner(), new Mock<IUserInteraction>().Object));
     InstallContext context = new(
         _root,
         new LipEnvironment(McmodSide.Server, _hostPlatform),
@@ -207,7 +207,7 @@ public class McmodInstallerRealFileSystemTests : IDisposable {
         "", new() { ["foo.dll"] = "second" });
     FileSystem fs = new();
     McmodInstaller installer =
-        new(fs, new CommandRunner(), new Mock<IUserInteraction>().Object);
+        new(fs, new ShellCommandRunner(), new Mock<IUserInteraction>().Object);
     WorkspaceView view = new(fs);
     PackagePlan firstPlan = await installer.PlanInstall(first, Context(), view);
     PackagePlan secondPlan = await installer.PlanInstall(second, Context(), view);
@@ -649,7 +649,7 @@ public class McmodInstallerRealFileSystemTests : IDisposable {
   private static SoloInstaller Installer() {
     FileSystem fs = new();
     return new(
-        fs, new McmodInstaller(fs, new CommandRunner(), new Mock<IUserInteraction>().Object));
+        fs, new McmodInstaller(fs, new ShellCommandRunner(), new Mock<IUserInteraction>().Object));
   }
 
   private InstallContext Context(LockFile? lockFile = null, string platform = "win-x64") => new(

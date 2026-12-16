@@ -1,4 +1,5 @@
 using System.IO.Abstractions.TestingHelpers;
+using Lip.Cli.Host;
 using Lip.Cli.Servers;
 using Lip.Cli.Tests.Infrastructure;
 using Lip.Cli.Tui;
@@ -177,7 +178,7 @@ public sealed class GetModsPageTests {
               fs, interaction, new LockStore(fs), archives.Object, new ArchiveReader(),
               new McmodInstaller(fs, new CommandRunner(hookOutput), interaction),
               workspaceRoot: () => root,
-              gameProvider: new FakeGameProvider(fs), confirmer: new Lip.Cli.Infrastructure.SetupGameConfirmer())),
+              gameProvider: new FakeGameProvider(fs), confirmer: new Lip.Cli.Host.UserInteractionConfirmer(interaction) { Game = Lip.Cli.Host.GameConsent.Always })),
     });
   }
 
@@ -1735,7 +1736,7 @@ public static class ModpackWorld {
               new McmodInstaller(fs, new CommandRunner(hookOutput), interaction),
               workspaceRoot: () => root,
               downloadServerBuilds: () => Task.FromResult(ServerBuilds),
-              gameProvider: new FakeGameProvider(fs), confirmer: new Lip.Cli.Infrastructure.SetupGameConfirmer()));
+              gameProvider: new FakeGameProvider(fs), confirmer: new Lip.Cli.Host.UserInteractionConfirmer(interaction) { Game = Lip.Cli.Host.GameConsent.Always }));
 
   private static byte[] Zip(Dictionary<string, string> files) {
     using MemoryStream memory = new();

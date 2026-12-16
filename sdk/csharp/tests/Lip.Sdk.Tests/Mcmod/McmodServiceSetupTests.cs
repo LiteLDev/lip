@@ -391,10 +391,6 @@ public class McmodServiceSetupTests {
     Assert.Equal("server 1.21.0.03", _ws.Fs.File.ReadAllText(_ws.Path("bedrock_server.exe")));
     Assert.Equal(
         "LeviLamina 2.0.0", _ws.Fs.File.ReadAllText(_ws.Path("bedrock_server_mod.exe")));
-    // The system is prepared even though no hook command runs (prot/lip-setup.1.scd, "Order").
-    _ws.SystemPreparer.Verify(
-        p => p.Prepare("win-x64", _ws.Root, It.IsAny<bool>(), It.IsAny<CancellationToken>()),
-        Times.Once);
     _ws.Ui.Verify(u => u.Ask(It.IsAny<string>()), Times.Never);
   }
 
@@ -520,7 +516,7 @@ public class McmodServiceSetupTests {
   }
 
   [Fact]
-  public async Task Setup_LinuxWithoutLoader_InstallsTheLinuxServerWithoutPreparing() {
+  public async Task Setup_LinuxWithoutLoader_InstallsTheLinuxServer() {
     // Act
     await _ws.Service.Setup(new SetupRequest(_new, GameBuild.Linux, Loader: false), _accept);
 
@@ -528,50 +524,34 @@ public class McmodServiceSetupTests {
     LockedPackage game = Assert.Single((await _ws.Lock()).Packages);
     Assert.Equal(($"{Game}#linux", "1.21.0"), (game.Source, game.Version));
     Assert.True(_ws.Exists("bedrock_server"));
-    _ws.SystemPreparer.VerifyNoOtherCalls();
-  }
-
-  [Fact]
-  public async Task Setup_CannotAskForTheLicense_FailsBeforeDownloadingTheServer() {
-    // Arrange: prot/lip-setup.1.scd, "The license".
-    CannotAsk();
-    SortedDictionary<string, string> before = WorkspaceSnapshot();
-
-    // Act & Assert
-    LipException ex = await Assert.ThrowsAsync<LipException>(
-        () => _ws.Service.Setup(
-            new SetupRequest(_new, GameBuild.Windows, Loader: true), new OperationOptions()));
-    Assert.Contains("--accept-eula", ex.Message);
-    Assert.Contains(_ws.Infos, i => i.Contains(GameSetup.EulaUrl));
-    Assert.Equal(before, WorkspaceSnapshot());
-    VerifyServerNotDownloaded();
   }
 
   [Theory]
-  [InlineData("yes", true)]
-  [InlineData("Y", true)]
-  [InlineData("no", false)]
-  [InlineData("", false)]
-  public async Task Setup_AsksForTheLicense_InstallsOnlyWhenAccepted(string answer, bool accepted) {
-    // Arrange
-    Answer(answer);
+  [InlineData(true)]
+  [InlineData(false)]
+  public async Task Setup_HostAsksForTheLicense_InstallsOnlyWhenItAgrees(bool agrees) {
+    // Arrange: the host asks for the license of the game when the setup asks it to install the
+    // game (prot/lip-setup.1.scd, "The license"; Host.IConfirmer.ConfirmGameAsync).
+    _ws.Confirmer.Answer = agrees;
+    SortedDictionary<string, string> before = WorkspaceSnapshot();
 
     // Act
     Task setup = _ws.Service.Setup(
         new SetupRequest(_new, GameBuild.Windows, Loader: false), new OperationOptions());
 
     // Assert
-    if (accepted) {
+    if (agrees) {
       await setup;
       Assert.True(_ws.Exists("bedrock_server.exe"));
     } else {
-      await Assert.ThrowsAsync<LipException>(() => setup);
-      Assert.False(_ws.Exists("bedrock_server.exe"));
+      LipException ex = await Assert.ThrowsAsync<GameVersionUnsupportedException>(() => setup);
+      Assert.Equal(ErrorCodes.PkgGameVersionUnsupported, ex.Code);
+      Assert.Equal(before, WorkspaceSnapshot());
       VerifyServerNotDownloaded();
     }
 
-    _ws.Ui.Verify(u => u.Ask(It.IsAny<string>()), Times.Once);
-    Assert.Contains(_ws.Infos, i => i.Contains(GameSetup.PrivacyPolicyUrl));
+    Assert.Equal([$"none -> {_new}"], _ws.Confirmer.Asked);
+    _ws.Ui.Verify(u => u.Ask(It.IsAny<string>()), Times.Never);
   }
 
   [Fact]
@@ -894,10 +874,10 @@ public class McmodServiceSetupTests {
   [Fact]
   public async Task Install_ModNeedingTheLoaderWithoutAcceptingTheLicense_FailsWithoutChanges() {
     // Arrange
-    CannotAsk();
+    _ws.Confirmer.Answer = false;
 
     // Act & Assert
-    await Assert.ThrowsAsync<LipException>(
+    await Assert.ThrowsAsync<GameVersionUnsupportedException>(
         () => _ws.Service.Install([Mod], new OperationOptions()));
     Assert.False(_ws.Fs.File.Exists(_ws.LockPath));
     VerifyServerNotDownloaded();
@@ -965,10 +945,10 @@ public class McmodServiceSetupTests {
   [Fact]
   public async Task Install_LoaderWithoutAcceptingTheLicense_FailsWithoutChanges() {
     // Arrange
-    CannotAsk();
+    _ws.Confirmer.Answer = false;
 
     // Act & Assert
-    await Assert.ThrowsAsync<LipException>(
+    await Assert.ThrowsAsync<GameVersionUnsupportedException>(
         () => _ws.Service.Install(["LeviLamina"], new OperationOptions()));
     Assert.False(_ws.Fs.File.Exists(_ws.LockPath));
     VerifyServerNotDownloaded();

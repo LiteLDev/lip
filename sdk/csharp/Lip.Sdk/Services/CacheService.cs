@@ -21,7 +21,7 @@ public interface ICacheService {
 /// they are.
 public class CacheService(IFileSystem fileSystem, IUserInteraction userInteraction) : ICacheService {
   private readonly IDirectoryInfo _cacheDirectory =
-      fileSystem.DirectoryInfo.New(LipDirectories.Cache);
+      fileSystem.DirectoryInfo.New(Host.HostEnvironment.Current.CacheDirectory);
 
   private readonly IFileSystem _fileSystem = fileSystem;
   private readonly IUserInteraction _userInteraction = userInteraction;

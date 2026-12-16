@@ -5,10 +5,12 @@ using System.IO.Abstractions;
 using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using Lip.Sdk.Host;
+using Lip.Sdk.Infrastructure;
 using Microsoft.Win32;
 using SharpCompress.Compressors.Xz;
 
-namespace Lip.Sdk.Infrastructure;
+namespace Lip.Cli.Host;
 
 /// The operating system lip runs on.
 public enum HostOs {
@@ -185,20 +187,6 @@ public interface ISystemProbe {
   Task<ProgramResult> Run(ProgramStartInfo start, CancellationToken cancellationToken);
 }
 
-/// Prepares the system to run the programs of a workspace (prot/lip-workspace.7.scd, "System
-/// dependencies").
-public interface ISystemPreparer {
-  /// Prepares the system for the workspace whose root is workspaceRoot and whose environment has
-  /// the platform; does nothing for a platform that is not a Windows platform.
-  /// acceptRosettaLicense: the user accepts the license of Rosetta 2 (--accept-rosetta-license),
-  /// so that it is installed without asking. Throws when a system dependency cannot be installed.
-  Task Prepare(
-      string platform,
-      string workspaceRoot,
-      bool acceptRosettaLicense,
-      CancellationToken cancellationToken);
-}
-
 /// The system lip runs on.
 public sealed class SystemProbe : ISystemProbe {
   private const string VcRuntimeKey = @"SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64";
@@ -294,9 +282,15 @@ public sealed class SystemProbe : ISystemProbe {
   }
 }
 
-/// Thrown when a system dependency cannot be installed.
+/// Thrown when a system dependency cannot be installed. Preparing the system is lip's as the host,
+/// not the SDK's: the failure reaches the caller of an operation as lip threw it, with the code of
+/// lip, ErrorCode, not one of the SDK (prot/lip-sdk.3.scd, "Errors": a failure of the host's own
+/// interfaces keeps the host's code).
 public class SystemDependencyException(string message, Exception? inner = null)
-    : InvalidOperationException(message, inner);
+    : InvalidOperationException(message, inner) {
+  /// The code of lip for this failure.
+  public const string ErrorCode = "ERR_SYSTEM_DEPENDENCY";
+}
 
 /// Installs the system dependencies (prot/lip-workspace.7.scd, "System dependencies"): off
 /// Windows, the Wine of lip, extracted below the data directory, which has a Visual C++ runtime of

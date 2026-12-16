@@ -1,5 +1,6 @@
 using System.IO.Abstractions.TestingHelpers;
 using System.Text.RegularExpressions;
+using Lip.Cli.Host;
 using Lip.Cli.Tests.Infrastructure;
 using Lip.Cli.Tui;
 using Lip.Cli.Tui.I18n;
@@ -922,7 +923,7 @@ internal sealed class Modpacks {
             gameProvider: new FakeGameProvider(Fs) {
               InstallFailure = DownloadFails ? new HttpRequestException("404") : null,
             },
-            confirmer: new Lip.Cli.Infrastructure.SetupGameConfirmer()));
+            confirmer: new Lip.Cli.Host.UserInteractionConfirmer(interaction) { Game = Lip.Cli.Host.GameConsent.Always }));
   }
 
   /// In a path picker that shows the folder at shown: types a path in its bar, and presses

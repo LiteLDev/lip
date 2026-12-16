@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Text;
-using Flurl.Http;
 
 namespace Lip.Sdk.Infrastructure;
 
@@ -47,39 +46,23 @@ public sealed class TraceLog {
   }
 }
 
-/// The trace of the current invocation (Invocation.Current).
+/// The trace of the work that runs: the TraceLog that Use made current for the calling
+/// asynchronous flow, otherwise that of the process. A host that carries out the commands of
+/// several users side by side in one process, as the daemon of lip does, gives each its own.
 public static class RunTrace {
-  public static void Write(string category, string message) =>
-      Invocation.Current.Trace.Write(category, message);
+  private static readonly AsyncLocal<TraceLog?> s_current = new();
 
-  /// Traces every HTTP request made through Flurl: its method, URL, status and duration, or the
-  /// error it failed with; and sends it through the proxy that the environment variables of the
-  /// invocation name (InvocationProxy). Before each, checks that .NET can load OpenSSL
-  /// (OpenSsl.EnsureLoadable). Requests ask for HTTP/2 and fall back to HTTP/1.1 where the server
-  /// or proxy does not offer it, so that concurrent requests to one host share a connection
-  /// instead of each opening its own.
-  public static void TraceHttp() {
-    FlurlHttp.Clients.WithDefaults(builder => builder
-        .WithSettings(settings => settings.HttpVersion = "2.0")
-        .ConfigureInnerHandler(handler => {
-          handler.Proxy = InvocationProxy.Instance;
-          handler.UseProxy = true;
-        })
-        .BeforeCall(call => {
-          Write("http", $"{call.Request.Verb} {call.Request.Url}");
-          OpenSsl.EnsureLoadable();
-        })
-        .OnError(call => Write("http", $"{call.Request.Verb} {call.Request.Url} failed:"
-            + $" {call.Exception?.GetType().Name}: {call.Exception?.Message}"))
-        .AfterCall(call => {
-          if (call.Exception is null) {
-            Write("http", $"{call.Request.Verb} {call.Request.Url} -> {call.Response?.StatusCode}"
-                + $" in {call.Duration?.TotalMilliseconds:0} ms"
-                + $" over HTTP/{call.Response?.ResponseMessage.Version}");
-          }
-        }));
-  }
+  /// The trace of the process.
+  public static TraceLog Process { get; } = new();
 
-  /// Every line written so far for the current invocation, oldest first.
-  public static string Dump() => Invocation.Current.Trace.Dump();
+  /// The current trace.
+  public static TraceLog Current => s_current.Value ?? Process;
+
+  /// Makes trace the current one for the rest of the calling asynchronous flow.
+  public static void Use(TraceLog trace) => s_current.Value = trace;
+
+  public static void Write(string category, string message) => Current.Write(category, message);
+
+  /// Every line written so far to the current trace, oldest first.
+  public static string Dump() => Current.Dump();
 }

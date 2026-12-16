@@ -674,8 +674,7 @@ public partial class McmodService {
       await AcceptLicense(options);
     }
 
-    return await Execute(
-        workspace, options, changes, prepareSystem: request.Build == GameBuild.Windows);
+    return await Execute(workspace, options, changes);
   }
 
   /// The loader of a setup (prot/lip-setup.1.scd, "The loader"): LeviLamina of the version
@@ -774,41 +773,14 @@ public partial class McmodService {
     }
   }
 
-  /// Asks the user to accept the license of the game, unless they accepted it with --accept-eula
-  /// (prot/lip-setup.1.scd, "The license"). A dry run only says it would ask.
+  /// The license of the game (prot/lip-setup.1.scd, "The license"): the host asks for it when
+  /// the operation asks it to install the game (Host.IConfirmer.ConfirmGameAsync); a dry run
+  /// only says it would ask, unless the user accepted it with --accept-eula.
   private async Task AcceptLicense(OperationOptions options) {
-    if (options.AcceptEula) {
-      return;
-    }
-
-    if (options.DryRun) {
+    if (options.DryRun && !options.AcceptEula) {
       await _ui.PrintInfo(GameSetup.EulaDryRunMessage
           + $" ({GameSetup.EulaUrl}) and the Privacy Policy ({GameSetup.PrivacyPolicyUrl}),"
           + " unless you give --accept-eula.");
-      return;
-    }
-
-    await _ui.PrintInfo(
-        "The Minecraft server is available under the Minecraft End User License Agreement"
-        + $" ({GameSetup.EulaUrl}) and the Microsoft Privacy Policy"
-        + $" ({GameSetup.PrivacyPolicyUrl}). Read them before you go on.");
-    string answer;
-    try {
-      answer = await _ui.Ask("yes to accept the Minecraft EULA and the Privacy Policy");
-    }
-    catch (CannotAskException ex) {
-      throw new LipException(
-          ErrorCodes.PkgOperationFailed,
-          "Installing the Minecraft server needs you to accept the Minecraft EULA and the"
-          + " Privacy Policy named above, but lip cannot ask you here. If you accept them, run"
-          + " the command again with --accept-eula.",
-          ex);
-    }
-
-    if (!GameSetup.IsYes(answer)) {
-      throw new LipException(
-          ErrorCodes.PkgOperationFailed,
-          "You did not accept the Minecraft EULA, so lip did not change the workspace.");
     }
   }
 

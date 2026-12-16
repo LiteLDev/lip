@@ -8,6 +8,7 @@ using System.Text.Json.Nodes;
 using Flurl;
 using Lip.Sdk.Catalog;
 using Lip.Sdk.Git;
+using Lip.Sdk.Host;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Json;
 using Lip.Sdk.Mcmod;
@@ -32,7 +33,7 @@ internal sealed class WorkspaceHarness {
     // the lock store use Fs directly.
     Faults = new FaultyFileSystem(Fs);
     Git = new FakeGitRemote();
-    CommandRunner = new Mock<ICommandRunner>();
+    CommandRunner = new Mock<IHookRunner>();
     Ui = new Mock<IUserInteraction>();
     Ui.Setup(u => u.PrintInfo(It.IsAny<string>()))
         .Callback((string message) => Infos.Add(message))
@@ -136,9 +137,8 @@ internal sealed class WorkspaceHarness {
         LockStore,
         ArchiveProvider,
         new ArchiveReader(),
-        new McmodInstaller(Faults, CommandRunner.Object, Ui.Object),
+        new McmodInstaller(Faults, new HookRunner(CommandRunner.Object), Ui.Object),
         workspaceRoot: () => Root,
-        systemPreparer: SystemPreparer.Object,
         downloadServerBuilds: DownloadServerBuilds,
         resolverCache: resolverCache,
         readCurseForge: ReadCurseForge,
@@ -147,9 +147,13 @@ internal sealed class WorkspaceHarness {
         confirmer: Confirmer);
   }
 
-  /// What the host answers when an operation would install or change the game
-  /// (Lip.Sdk.Host.IConfirmer); yes unless set otherwise.
-  public StubConfirmer Confirmer { get; } = new();
+  /// The confirmer of the host that the service is created with (Host.IConfirmer): it answers
+  /// yes when an operation would install or change the game, unless set otherwise, and asks Ui
+  /// about hook commands as the engine does without a confirmer, unless a test gives it the
+  /// confirmer of hook commands (StubConfirmer.Hooks) and restarts.
+  public StubConfirmer Confirmer => _confirmer ??= new StubConfirmer(Ui.Object);
+
+  private StubConfirmer? _confirmer;
 
   /// The host that installs the game (Lip.Sdk.Host.IGameProvider).
   public StubGameProvider Games => _games ??= new StubGameProvider {
@@ -207,9 +211,6 @@ internal sealed class WorkspaceHarness {
 
   private StubGameProvider? _games;
 
-  /// Prepares the system for programs (prot/lip-workspace.7.scd, "System dependencies"); does
-  /// nothing unless set up.
-  public Mock<ISystemPreparer> SystemPreparer { get; } = new();
 
   /// Downloads: every URL added by AddDownload serves its bytes; any other fails.
   public Mock<IFileDownloader> Downloader { get; } = CreateDownloader();
@@ -261,7 +262,7 @@ internal sealed class WorkspaceHarness {
 
   public FakeGitRemote Git { get; }
 
-  public Mock<ICommandRunner> CommandRunner { get; }
+  public Mock<IHookRunner> CommandRunner { get; }
 
   public Mock<IUserInteraction> Ui { get; }
 
@@ -607,14 +608,35 @@ internal sealed class StubGameProvider : Lip.Sdk.Host.IGameProvider {
 /// A host that answers whether an operation installs or changes the game
 /// (Lip.Sdk.Host.IConfirmer.ConfirmGameAsync) with Answer, recording each question as
 /// "<current or none> -> <wanted>". It is never asked about hook commands.
-internal sealed class StubConfirmer : Lip.Sdk.Host.IConfirmer {
+internal sealed class StubConfirmer(IUserInteraction ui) : Lip.Sdk.Host.IConfirmer {
   public bool Answer { get; set; } = true;
 
   public List<string> Asked { get; } = [];
 
-  public Task<bool> ConfirmHooksAsync(
-      IReadOnlyList<Lip.Sdk.Host.HookConfirmation> packages, CancellationToken cancellationToken) =>
-      throw new NotSupportedException("The engine confirms hook commands itself.");
+  /// What answers about hook commands, when a test gives one.
+  public Lip.Sdk.Host.IConfirmer? Hooks { get; set; }
+
+  /// -y, --yes, as the host is told it: the hook commands run without asking.
+  public bool AssumeYes { get; set; }
+
+  public async Task<bool> ConfirmHooksAsync(
+      IReadOnlyList<Lip.Sdk.Host.HookConfirmation> packages, CancellationToken cancellationToken) {
+    if (Hooks is not null) {
+      return await Hooks.ConfirmHooksAsync(packages, cancellationToken);
+    }
+
+    if (packages.Count == 0 || AssumeYes) {
+      return true;
+    }
+
+    try {
+      string? answer = await ui.Ask("yes to run these hook commands");
+      return answer is null || GameSetup.IsYes(answer);
+    }
+    catch (CannotAskException) {
+      return true;
+    }
+  }
 
   public Task<bool> ConfirmGameAsync(
       Semver.SemVersion? current, Semver.SemVersion wanted, CancellationToken cancellationToken) {

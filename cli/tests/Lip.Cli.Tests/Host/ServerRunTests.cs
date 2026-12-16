@@ -1,16 +1,19 @@
 using System.IO.Abstractions;
+using Lip.Cli.Host;
+using Lip.Sdk.Host;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod;
 using Lip.Sdk.Mcmod.Install;
 using Lip.Sdk.Mcmod.Lock;
-using Lip.Sdk.Tests.Infrastructure;
+using Lip.Sdk.PublicApi;
+using Lip.Sdk.Services;
 using Moq;
 
-namespace Lip.Sdk.Tests.Mcmod;
+namespace Lip.Cli.Tests.Host;
 
 /// lip run before the server starts (prot/lip-run.1.scd, steps 1 to 4), on the real file system,
 /// where the workspace lock is enforced.
-public class McmodServiceRunTests : IDisposable {
+public class ServerRunTests : IDisposable {
   // The platform of every environment (prot/lip.1.scd, "Environment").
   private const string Platform = "win-x64";
 
@@ -35,27 +38,34 @@ public class McmodServiceRunTests : IDisposable {
 
   private readonly FileSystem _fs = new();
   private readonly LockStore _lockStore;
-  private readonly McmodService _service;
+  private readonly LipClient _client;
   private readonly Mock<IUserInteraction> _ui = new();
   private readonly ServerSessionTests.FakeServer _server = new();
   private readonly List<ProgramStartInfo> _started = [];
   private readonly Mock<ISystemPreparer> _preparer = new();
   private Action? _onStart;
 
-  public McmodServiceRunTests() {
+  public ServerRunTests() {
     Directory.CreateDirectory(_root);
     _lockStore = new LockStore(_fs);
     _ui.Setup(u => u.PrintInfo(It.IsAny<string>())).Returns(Task.CompletedTask);
     _ui.Setup(u => u.PrintWarning(It.IsAny<string>())).Returns(Task.CompletedTask);
-    _service = new McmodService(
+    CommandRunner runner = new();
+    McmodService service = new(
         _fs,
         _ui.Object,
         _lockStore,
         Mock.Of<IArchiveProvider>(),
         new ArchiveReader(),
-        new McmodInstaller(_fs, Mock.Of<ICommandRunner>(), _ui.Object),
-        workspaceRoot: () => _root,
-        systemPreparer: _preparer.Object);
+        new McmodInstaller(_fs, runner, _ui.Object),
+        workspaceRoot: () => _root);
+    _client = new LipClient(
+        _fs, _ui.Object, new CacheService(_fs, _ui.Object),
+        new ConfigService(_fs, _ui.Object, () => _root), service, _root,
+        // lip prepares the system with the preparer of its host (LipClients).
+        new HostServices(runner) {
+          Confirmer = new UserInteractionConfirmer(_ui.Object, _preparer.Object, () => _root),
+        });
   }
 
   public void Dispose() {
@@ -83,7 +93,8 @@ public class McmodServiceRunTests : IDisposable {
           _server.Exit(3);
         })
         .Returns(_server);
-    return await _service.Run(
+    return await ServerRun.Run(
+        _client,
         Stream.Null, inputIsConsole: false, _ => new MemoryStream(), starter.Object, options);
   }
 
@@ -149,7 +160,7 @@ public class McmodServiceRunTests : IDisposable {
     File.WriteAllText(ServerPath, "");
 
     // Act & Assert
-    LipException ex = await Assert.ThrowsAsync<LipException>(Run);
+    InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(Run);
     Assert.Contains("lip has no Wine for this system", ex.Message);
     Assert.Empty(_started);
   }
@@ -166,7 +177,7 @@ public class McmodServiceRunTests : IDisposable {
     File.WriteAllText(Path.Join(_root, "bedrock_server_mod.exe"), "");
 
     // Act & Assert
-    LipException ex = await Assert.ThrowsAsync<LipException>(Run);
+    InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(Run);
     Assert.Contains("lip setup", ex.Message);
     Assert.Empty(_started);
   }
@@ -195,7 +206,7 @@ public class McmodServiceRunTests : IDisposable {
     File.WriteAllText(Path.Join(_root, "bedrock_server"), "");
 
     // Act & Assert
-    LipException ex = await Assert.ThrowsAsync<LipException>(Run);
+    InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(Run);
     Assert.Contains("Linux on x64", ex.Message);
     Assert.Empty(_started);
   }
@@ -340,7 +351,7 @@ public class McmodServiceRunTests : IDisposable {
     File.WriteAllText(ServerPath, "");
 
     // Act & Assert
-    await Assert.ThrowsAsync<LipException>(Run);
+    await Assert.ThrowsAsync<Lip.Sdk.LipException>(Run);
     Assert.Empty(_started);
   }
 
@@ -514,7 +525,8 @@ public class McmodServiceRunTests : IDisposable {
           server.Exit(codes[next++]);
           return server;
         });
-    return await _service.Run(
+    return await ServerRun.Run(
+        _client,
         Stream.Null, inputIsConsole: false, listen ?? (_ => new MemoryStream()), starter.Object,
         new ServerRunOptions {
           Restart = new RestartPolicy(

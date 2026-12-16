@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO.Abstractions.TestingHelpers;
 using System.Reflection;
 using System.Text.Json;
+using Lip.Cli.Host;
 using Lip.Cli.Infrastructure;
 using Lip.Cli.Servers;
 using Lip.Cli.Tests.Infrastructure;
@@ -270,7 +271,7 @@ public sealed class World {
               Fs, interaction, new LockStore(Fs), Archives.Object, new ArchiveReader(),
               new McmodInstaller(Fs, new CommandRunner(hookOutput), interaction),
               workspaceRoot: () => root,
-              gameProvider: new FakeGameProvider(Fs), confirmer: new Lip.Cli.Infrastructure.SetupGameConfirmer()));
+              gameProvider: new FakeGameProvider(Fs), confirmer: new Lip.Cli.Host.UserInteractionConfirmer(interaction) { Game = Lip.Cli.Host.GameConsent.Always }));
 
   /// The source that the state file records for a package that was installed at its version
   /// (prot/state.json.5.scd): its repository, with its variant, at the version.

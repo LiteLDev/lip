@@ -1,4 +1,5 @@
 using System.IO.Abstractions.TestingHelpers;
+using Lip.Cli.Host;
 using Lip.Cli.Tests.Infrastructure;
 using Lip.Cli.Tui;
 using Lip.Cli.Tui.I18n;
@@ -150,7 +151,7 @@ public sealed class ModsPageTests {
               fs, interaction, new LockStore(fs), _archives.Object, new ArchiveReader(),
               new McmodInstaller(fs, new CommandRunner(hookOutput), interaction),
               workspaceRoot: () => workspace,
-              gameProvider: new FakeGameProvider(fs), confirmer: new Lip.Cli.Infrastructure.SetupGameConfirmer())),
+              gameProvider: new FakeGameProvider(fs), confirmer: new Lip.Cli.Host.UserInteractionConfirmer(interaction) { Game = Lip.Cli.Host.GameConsent.Always })),
     });
   }
 

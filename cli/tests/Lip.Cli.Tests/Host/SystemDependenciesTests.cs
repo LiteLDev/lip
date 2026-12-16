@@ -4,10 +4,11 @@ using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using Flurl;
+using Lip.Cli.Host;
 using Lip.Sdk.Infrastructure;
 using Moq;
 
-namespace Lip.Sdk.Tests.Infrastructure;
+namespace Lip.Cli.Tests.Host;
 
 /// prot/lip-workspace.7.scd, "System dependencies": preparing the system for a workspace, with
 /// the system, the downloads and the programs faked, and the data directory on the real file
