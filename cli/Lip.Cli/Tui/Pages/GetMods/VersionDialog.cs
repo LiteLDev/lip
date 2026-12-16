@@ -83,17 +83,7 @@ public sealed class VersionDialog : Dialog {
       version.Variants.Contains(variant)
       && (!version.ListsVariants || version.ServerBuilds(variant).Any(
           build => (build.Platform is "" or CatalogCompatibility.Platform)
-              && build.Dependencies.Keys.Any(IsGameKey)));
-
-  /// Whether a key of "deps" is a game dependency: its location is github.com/LiteLDev/minecraft
-  /// or its legacy alias github.com/LiteLDev/bds, whatever its build hint
-  /// (prot/lip-package.7.scd, "Dependency kinds").
-  internal static bool IsGameKey(string key) {
-    int hash = key.IndexOf('#');
-    string location = hash < 0 ? key : key[..hash];
-    return PackageNames.AreEqual(location, "github.com/LiteLDev/minecraft")
-        || PackageNames.AreEqual(location, "github.com/LiteLDev/bds");
-  }
+              && build.Dependencies.Keys.Any(DependencyKinds.IsVirtual)));
 
   /// The package argument of the mod in the chosen variant, at a version when given.
   private string Package(string? version) =>

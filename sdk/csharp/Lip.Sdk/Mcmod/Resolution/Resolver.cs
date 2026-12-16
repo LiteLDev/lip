@@ -670,7 +670,7 @@ public class Resolver(
           ? $"it is a {GameDependency.ModpackExtension} file, but its {fileName} does not depend"
             + $" on the game ({(entry.Side == McmodSide.Server ? BedrockServer.Repository : GameDependency.ClientGame)})"
           : $"it is a {GameDependency.ModpackExtension} file, but its {fileName} is not that of a"
-            + $" modpack ('{VirtualDependency.Modpack}')");
+            + $" modpack ('{DependencyKinds.Modpack}')");
       return null;
     }
 

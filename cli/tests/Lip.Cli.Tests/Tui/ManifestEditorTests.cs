@@ -116,16 +116,6 @@ public sealed partial class ManifestEditorTests {
     return document.RootElement.Clone();
   }
 
-  [Theory]
-  [InlineData("@modpack", true)]
-  [InlineData("@library", true)]
-  [InlineData("@future", true)]
-  [InlineData("minecraft", false)]
-  [InlineData("github.com/LiteLDev/bds#linux", false)]
-  public void IsFake_KeysStartingWithAt_NameNoPackage(string key, bool fake) {
-    Assert.Equal(fake, ManifestEditor.IsFake(key));
-  }
-
   [Fact]
   public async Task Create_FillsTheForm_AddsADependencyFromResources_AndSaves() {
     using TuiHarness tui = Start();

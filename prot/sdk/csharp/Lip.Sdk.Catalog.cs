@@ -18,7 +18,10 @@
 
 using Flurl.Http;
 using Lip.Sdk.Infrastructure;
+using Lip.Sdk.CurseForge;
+using Lip.Sdk.Ids;
 using Lip.Sdk.Mcmod;
+using Lip.Sdk.Versions;
 using Semver;
 using System.Globalization;
 using System.Net;
@@ -38,7 +41,19 @@ public sealed record CatalogBuild(
     string Variant,
     string Side,
     string Platform,
-    IReadOnlyDictionary<string, string> Dependencies);
+    IReadOnlyDictionary<string, string> Dependencies) {
+  /// <summary>
+  /// Whether "deps" of the entry has the fake dependency "@modpack" (prot/lip-package.7.scd,
+  /// "Dependency kinds").
+  /// </summary>
+  public bool Modpack { get; init; }
+
+  /// <summary>
+  /// Whether the entry has the fake dependency "@library", as written or by the transitional
+  /// rule (DependencyKinds.HasLibrary). A mark only.
+  /// </summary>
+  public bool Library { get; init; }
+}
 
 /// <summary>
 /// Whether the versions of a mod of the catalogue fit a workspace. This is what the catalogue
@@ -107,6 +122,30 @@ public sealed record CatalogDetail(
   /// file lists no version.
   /// </summary>
   public IReadOnlyList<string> ServerVariants() => throw null!;
+}
+
+/// <summary>
+/// A version of a variant of a mod for one side and platform, as a launcher plans with it:
+/// what its entries for them depend on. LoaderRanges are the ranges of its dependencies on
+/// LeviLamina; GameRanges those of its dependencies on the game (virtual dependencies,
+/// prot/lip-package.7.scd, "Dependency kinds"); OtherDependencies the rest. Games are the
+/// versions of the game (a.b.c) that the catalogue derives for the side, empty when it gives
+/// none.
+/// </summary>
+public sealed record CatalogFile(
+    string Version,
+    bool Prerelease,
+    IReadOnlyDictionary<string, string> Dependencies,
+    IReadOnlyList<string> LoaderRanges,
+    IReadOnlyList<string> GameRanges,
+    IReadOnlyDictionary<string, string> OtherDependencies,
+    IReadOnlyList<string> Games,
+    bool Modpack) {
+  /// <summary>
+  /// Whether LoaderRanges and GameRanges were inherited along the dependencies of a version
+  /// that declares none of its own (CatalogVariants.Of with a lookup).
+  /// </summary>
+  public bool Inherited { get; init; }
 }
 
 /// <summary>
@@ -208,9 +247,11 @@ public sealed record CatalogMod(
   public bool Modpack => throw null!;
 
   /// <summary>
-  /// What the latest version of the mod installs, as index.json says with "kinds": "modpack"
-  /// alone, else any of "mod", "addon" (behavior or resource packs) and "world", in the order
-  /// of CatalogQuery.Categories; without them, "mod". Empty for a project of CurseForge.
+  /// What the latest version of the mod is, as index.json says with "kinds": "modpack" alone,
+  /// else any of "mod", "addon" (behavior or resource packs) and "world", in the order of
+  /// CatalogQuery.Categories, and "library" besides them when the latest version has
+  /// "@library", as written or by the transitional rule (DependencyKinds.HasLibrary); without
+  /// any but "library", "mod" too. Empty for a project of CurseForge.
   /// </summary>
   public IReadOnlyList<string> Kinds { get; init; }
 
@@ -231,6 +272,19 @@ public sealed record CatalogMod(
   /// Whether the latest version of the mod has an entry for the side.
   /// </summary>
   public bool RunsOn(string side) => throw null!;
+}
+
+/// <summary>
+/// Thrown when the catalogue has no file of a mod (a status 404). Code is the error code
+/// (prot/lip-sdk.3.scd): ERR_PKG_NOT_FOUND.
+/// </summary>
+public sealed class CatalogNotFoundException : CatalogUnavailableException {
+  // No public constructor.
+  internal CatalogNotFoundException() => throw null!;
+
+  public const string PackageNotFound = "ERR_PKG_NOT_FOUND";
+
+  public string Code { get; }
 }
 
 /// <summary>
@@ -277,7 +331,8 @@ public static class CatalogQuery {
 
   /// <summary>
   /// The categories of levimc.org/mods, in its order, with their labels: mod, modpack, addon
-  /// (behavior or resource packs) and world (CatalogMod.Kinds).
+  /// (behavior or resource packs), world and library (a prerequisite library)
+  /// (CatalogMod.Kinds).
   /// </summary>
   public static IReadOnlyList<(string Id, string Label)> Categories { get; }
 
@@ -402,6 +457,81 @@ public class CatalogUnavailableException : Exception {
 }
 
 /// <summary>
+/// A variant of a mod for one side and platform: its key ("" for the default variant), the
+/// package argument that names it, and its versions that have an entry for them, newest first
+/// by SemVer precedence.
+/// </summary>
+public sealed record CatalogVariant(
+    string Key,
+    string PackageArgument,
+    IReadOnlyList<CatalogFile> Files) {
+  /// <summary>
+  /// The versions of the variant, newest first.
+  /// </summary>
+  public IReadOnlyList<string> Versions => throw null!;
+
+  /// <summary>
+  /// The ranges of the dependencies on LeviLamina of its versions, each once.
+  /// </summary>
+  public IReadOnlyList<string> LoaderRanges => throw null!;
+}
+
+/// <summary>
+/// The variants of a mod that a launcher or lip installs (prot/lip-catalog.7.scd, "Offered
+/// variants" and "Installing from the catalogue").
+/// </summary>
+public static class CatalogVariants {
+  /// <summary>
+  /// The id of LeviLamina.
+  /// </summary>
+  public const string LeviLamina = "github.com/LiteLDev/LeviLamina";
+
+  /// <summary>
+  /// Whether a key of "deps" (or an id or identity) names LeviLamina, whatever its variant.
+  /// </summary>
+  public static bool IsLeviLamina(string key) => throw null!;
+
+  /// <summary>
+  /// The variants of a file of the catalogue that some version offers for side and platform
+  /// (CatalogVersion.OfferedVariants), in the order of a launcher ("client", "", then the others
+  /// by name), each with the versions that have an entry for side and platform.
+  ///
+  /// With lookup, which gives the file of the catalogue of a package id (null for none), a
+  /// version that has no games and depends neither on LeviLamina nor on the game, but on other
+  /// mods, inherits the ranges of its dependencies: breadth-first along them, in the order of
+  /// their keys, each package once, to a depth of 8, each dependency counts with the newest of
+  /// its versions in the range, and one that declares ranges is not walked further.
+  /// </summary>
+  public static IReadOnlyList<CatalogVariant> Of(
+      CatalogDetail detail,
+      string side,
+      string platform,
+      Func<string, CatalogDetail?>? lookup = null) => throw null!;
+
+  /// <summary>
+  /// What the entries of a variant of a version for side and platform depend on; null when it
+  /// has none for them.
+  /// </summary>
+  public static CatalogFile? FileOf(
+      CatalogVersion version,
+      string variant,
+      string side,
+      string platform) => throw null!;
+
+  /// <summary>
+  /// The variant to install of a file of the catalogue for side and platform. For a version
+  /// named that the file has, the first variant it offers. Otherwise, for the server, the
+  /// variant that lip offers first; for the client, the first variant of the newest version
+  /// that offers any. Null when there is none.
+  /// </summary>
+  public static string? ChooseVariant(
+      CatalogDetail detail,
+      string? version,
+      string side,
+      string platform) => throw null!;
+}
+
+/// <summary>
 /// One version of a mod, as its file of the catalogue lists it, with the entries of all of its
 /// variants; there is none when the file does not say which variants the version has. Format is
 /// 4 for a version read from a lip.toml, null for one read from a tooth.json.
@@ -425,6 +555,33 @@ public sealed record CatalogVersion(
   /// null when the file does not say, and CatalogCompatibility then reads the dependencies.
   /// </summary>
   public IReadOnlyList<string>? ServerGames { get; init; }
+
+  /// <summary>
+  /// The versions of the game, a.b.c, that the version runs on as a client ("games": {
+  /// "client": [...] }); null when the file does not say.
+  /// </summary>
+  public IReadOnlyList<string>? ClientGames { get; init; }
+
+  /// <summary>
+  /// The builds of the client, as Mojang writes them, that the version runs on ("builds": {
+  /// "client": [...] }); null when the file does not say. Those of LeviLamina make the loader
+  /// list (LoaderDb).
+  /// </summary>
+  public IReadOnlyList<string>? ClientBuilds { get; init; }
+
+  /// <summary>
+  /// The names of the variants of the version in the order of the file, those without entries
+  /// included; empty when the file lists no variants.
+  /// </summary>
+  public IReadOnlyList<string> VariantNames { get => throw null!; init => throw null!; }
+
+  /// <summary>
+  /// The offered variants of the version for a side (prot/lip-catalog.7.scd, "Offered
+  /// variants"), with an entry for platform too when it is not "": for the server, as lip
+  /// offers them (Variants); for the client, as a launcher offers them: the variants with an
+  /// entry for a client, "client" first, then "", then the others by name.
+  /// </summary>
+  public IReadOnlyList<string> OfferedVariants(string side, string platform = "") => throw null!;
 
   /// <summary>
   /// The variants that the version offers to lip (prot/lip-catalog.7.scd, "Offered variants"):
@@ -459,100 +616,6 @@ public sealed record CatalogWorkspace(string? Game, string? Loader) {
 }
 
 /// <summary>
-/// Reads CurseForge for Resources (prot/lip-tui.1.scd, "CurseForge") with an API key, and
-/// keeps nothing on disk. A feed of a search in an order is kept for ten minutes
-/// (ModCatalogClient.StaleAfter), and so are the classes of Minecraft Bedrock and the files of
-/// the projects.
-///
-/// get reads the text at a URL of the API: an HTTPS GET with the API key when not given, and
-/// none without a key (Available). apiKey is the API key, CurseForge.ApiKey when not given. clock
-/// tells the time in milliseconds. A client that is not enabled reads nothing.
-/// </summary>
-public sealed partial class CurseForgeCatalogClient(
-    Func<string, CancellationToken, Task<string>>? get = null,
-    Func<long>? clock = null,
-    bool enabled = true,
-    string? apiKey = null) {
-  /// <summary>
-  /// The slugs of the classes of Minecraft Bedrock whose content a server uses.
-  /// </summary>
-  public static IReadOnlyList<string> ClassSlugs { get; }
-
-  /// <summary>
-  /// Whether CurseForge can be read: not without an API key.
-  /// </summary>
-  public bool Available => throw null!;
-
-  /// <summary>
-  /// Whether an id is that of a project of CurseForge.
-  /// </summary>
-  public static bool IsProject(string id) => throw null!;
-
-  /// <summary>
-  /// The feed of a search in an order; Relevance and Popularity read the same one.
-  /// </summary>
-  public CurseForgeFeed Feed(string search, CatalogSort sort) => throw null!;
-
-  /// <summary>
-  /// The file of a project as Resources shows it: its installable files as versions,
-  /// each with one entry of the default variant for a server, as its package file has it
-  /// (prot/lip-package.7.scd, "CurseForge"); and its description as its README.
-  /// </summary>
-  public Task<CatalogDetail> GetDetail(
-      string id,
-      CancellationToken cancellationToken = default) => throw null!;
-}
-
-/// <summary>
-/// The projects of CurseForge that one search of Resources lists, in one order, read a
-/// page of the search API at a time (prot/lip-tui.1.scd, "CurseForge"). A project is listed
-/// when it is of a class whose content a server uses (CurseForgeCatalogClient.Classes) and
-/// one of its latest files is installable (prot/lip-package.7.scd, "CurseForge").
-/// </summary>
-public sealed class CurseForgeFeed {
-  // No public constructor.
-  internal CurseForgeFeed() => throw null!;
-
-  /// <summary>
-  /// How many projects a page of the search API has at most.
-  /// </summary>
-  public const int PageSize = 50;
-
-  /// <summary>
-  /// How many projects the search API gives at most, from the first.
-  /// </summary>
-  public const int Limit = 10000;
-
-  /// <summary>
-  /// What was read.
-  /// </summary>
-  public CurseForgeListing Listing { get => throw null!; }
-
-  /// <summary>
-  /// Whether a page is being read.
-  /// </summary>
-  public bool Reading { get => throw null!; }
-
-  /// <summary>
-  /// Reads the next page, unless every one was; a call while a page is read waits for that
-  /// one. Throws CatalogUnavailableException when the page cannot be read, which reads it
-  /// again on the next call.
-  /// </summary>
-  public Task ReadNext(CancellationToken cancellationToken = default) => throw null!;
-}
-
-/// <summary>
-/// What was read of CurseForge for Resources: the projects that it shows, in the order
-/// CurseForge gave them, and whether every project of the order was read.
-/// </summary>
-public sealed record CurseForgeListing(IReadOnlyList<CatalogMod> Mods, bool Exhausted) {
-  /// <summary>
-  /// Nothing read yet.
-  /// </summary>
-  public static CurseForgeListing Empty { get; }
-}
-
-/// <summary>
 /// A tag that groups other tags, as levimc.org/mods lists them first, with its names in English,
 /// in Simplified Chinese and in Traditional Chinese.
 /// </summary>
@@ -562,6 +625,332 @@ public sealed record FeaturedTag(
     string ZhHans,
     string ZhHant,
     IReadOnlyList<string> Aliases);
+
+/// <summary>
+/// A version of the game of a side and a platform: the build as its file of levimc.org writes
+/// it, and whether it is a preview.
+/// </summary>
+public sealed record GameVersionEntry(string Version, bool Preview);
+
+/// <summary>
+/// The lists of versions of the game on levimc.org (prot/lip-package.7.scd, "Game versions";
+/// prot/lip-catalog.7.scd, "Versions of the client"): the builds of the server from mc/bds, and
+/// the versions of the client from mc/gdk (win-x64) and mc/android (android-arm64,
+/// android-arm, android-x64 and android-x86). ModCatalogClient.GetGameVersionsAsync reads them.
+/// </summary>
+public static class GameVersionLists {
+  /// <summary>
+  /// The directory of the lists.
+  /// </summary>
+  public const string BaseUrl = "https://levimc.org/api/v5/mc/";
+
+  /// <summary>
+  /// The builds of the server, by "server/&lt;platform&gt;".
+  /// </summary>
+  public const string BdsUrl = BaseUrl + "bds/versions/index.json";
+
+  /// <summary>
+  /// The versions of the client for win-x64.
+  /// </summary>
+  public const string GdkUrl = BaseUrl + "gdk/versions/index.json";
+
+  /// <summary>
+  /// The versions of the client for Android, by ABI.
+  /// </summary>
+  public const string AndroidUrl = BaseUrl + "android/versions/index.json";
+
+  /// <summary>
+  /// The URL of the list of a side ("server" or "client") and a platform, compared ASCII
+  /// case-insensitively; null for a pair that has no list.
+  /// </summary>
+  public static string? UrlOf(string side, string platform) => throw null!;
+
+  /// <summary>
+  /// The versions of the game of a side and a platform read from its list, json: in the order
+  /// of the list, leaving out what is not a build of the game (GameVersions.IsGame) and builds
+  /// equal to one before them (GameVersions.GamesEqual). For the server, the strings of
+  /// "server/&lt;platform&gt;", none a preview; for the client on win-x64, "release", then
+  /// "preview" (previews); on Android, the member of the ABI of the platform, a preview when
+  /// "beta" is exactly true. A document that is not a JSON object, or a pair without a list,
+  /// has none.
+  /// </summary>
+  public static IReadOnlyList<GameVersionEntry> Parse(
+      string side,
+      string platform,
+      string json) => throw null!;
+
+  /// <summary>
+  /// The versions of the game a launcher can set up for an instance (prot/lip-catalog.7.scd,
+  /// "Setting up an instance"): those that are not previews, in their order.
+  /// </summary>
+  public static IReadOnlyList<string> SetupGames(IEnumerable<GameVersionEntry> versions) => throw null!;
+
+  /// <summary>
+  /// Whether a game of the loader list can be set up: it equals one of versions that is not a
+  /// preview (SetupGames). It is the available of InstallPlanner.SetupTargetOf.
+  /// </summary>
+  public static Func<string, bool> CanSetUp(IEnumerable<GameVersionEntry> versions) => throw null!;
+
+  /// <summary>
+  /// The game versions of builds (prot/lip-package.7.scd, "Game versions"): the release and
+  /// the patch of each, each once, from the highest SemVer precedence to the lowest, each with
+  /// the first of the builds that has it.
+  /// </summary>
+  public static IReadOnlyList<GameVersionBuild> GameVersionsOf(
+      IEnumerable<GameVersionEntry> builds) => throw null!;
+}
+
+/// <summary>
+/// A game version (a release or a patch) with the build that has it.
+/// </summary>
+public sealed record GameVersionBuild(string Version, string Build);
+
+/// <summary>
+/// The decision for one install (InstallPlanner.Decide). Blocker is the code of what keeps the
+/// install from running (InstallPlanner.Block*), null when nothing does.
+/// </summary>
+public sealed record InstallPlan {
+  public string Version { get; init; }
+
+  public CatalogFile? File { get; init; }
+
+  public bool RequiresLoader { get; init; }
+
+  public bool GameCompatible { get; init; }
+
+  public IReadOnlyList<string> SupportedGames { get; init; }
+
+  public bool LoaderCompatible { get; init; }
+
+  public bool NeedsLoader { get; init; }
+
+  public bool ReplacesLoader { get; init; }
+
+  public bool LoaderDowngrade { get; init; }
+
+  public IReadOnlyList<string> LoaderOptions { get; init; }
+
+  public string LoaderVersion { get; init; }
+
+  public string InstalledLoader { get; init; }
+
+  public string Action { get; init; }
+
+  public string InstalledVersion { get; init; }
+
+  public string? Blocker { get; init; }
+}
+
+/// <summary>
+/// What deciding an install needs (InstallPlanner.Decide). Version is the version asked for,
+/// "" for the newest that the game of the instance supports, else the newest; GameVersion the
+/// build of the game of the instance; Db the loader list, null when it cannot be read; Loader
+/// and Package the states of LeviLamina and of the package; LoaderVersion the version of
+/// LeviLamina asked for, "" for the default.
+/// </summary>
+public sealed record InstallPlanInput(
+    CatalogVariant Variant,
+    string Version = "",
+    string GameVersion = "",
+    LoaderDb? Db = null,
+    InstallState? Loader = null,
+    InstallState? Package = null,
+    string LoaderVersion = "");
+
+/// <summary>
+/// Installing from the catalogue (prot/lip-catalog.7.scd, "Installing from the catalogue" and
+/// "Setting up an instance"): what a launcher installs for a variant of a mod, with which
+/// LeviLamina, and the game and LeviLamina of a new instance for a modpack. The SDK installs no
+/// game: the host sets up what SetupTargetOf names.
+/// </summary>
+public static class InstallPlanner {
+  public const string ActionInstall = "install";
+
+  public const string ActionUpgrade = "upgrade";
+
+  public const string ActionDowngrade = "downgrade";
+
+  public const string ActionReinstall = "reinstall";
+
+  public const string ActionPromote = "promote";
+
+  public const string BlockLoaderDbUnavailable = "ERR_FETCH_LL_DB";
+
+  public const string BlockGameUnsupported = "ERR_PKG_GAME_VERSION_UNSUPPORTED";
+
+  public const string BlockLoaderCheckFailed = "ERR_PKG_QUERY_FAILED";
+
+  public const string BlockNoCompatibleLoader = "ERR_LL_NO_COMPATIBLE_VERSION";
+
+  public const string BlockLoaderVersionInvalid = "ERR_LL_VERSION_UNSUPPORTED";
+
+  public const string BlockVersionNotFound = "ERR_PKG_VERSION_NOT_FOUND";
+
+  /// <summary>
+  /// What installing a version of a variant means for an instance.
+  /// </summary>
+  public static InstallPlan Decide(InstallPlanInput input) => throw null!;
+
+  /// <summary>
+  /// The version an update of a variant installs on an instance of the build game: the version
+  /// Decide picks, or null when no version runs on it. Without the game or the loader list, the
+  /// newest stable version, else the newest.
+  /// </summary>
+  public static string? UpdateTarget(CatalogVariant variant, string game, LoaderDb? db) => throw null!;
+
+  /// <summary>
+  /// The game and the LeviLamina of a new instance on which a version with the LeviLamina
+  /// ranges ranges and the game ranges gameRanges runs (prot/lip-catalog.7.scd, "Setting up an
+  /// instance"). With LeviLamina ranges: the first pair found by searching the versions of
+  /// LeviLamina of db that satisfy them, stable ones first and then newest first, and taking
+  /// for each the newest game db has it for that satisfies every game range and that available
+  /// accepts (null accepts every one). With game ranges only: the newest of games that
+  /// satisfies every one of them, and no LeviLamina. Null when there is none.
+  /// </summary>
+  public static SetupTarget? SetupTargetOf(
+      IReadOnlyCollection<string> ranges,
+      IReadOnlyCollection<string> gameRanges,
+      LoaderDb? db,
+      IEnumerable<string> games,
+      Func<string, bool>? available = null) => throw null!;
+
+  /// <summary>
+  /// The game of a new instance for a version that depends on the game with the ranges
+  /// gameRanges and on no LeviLamina: the newest of games that satisfies every one of them.
+  /// Null when there are no ranges or no such game.
+  /// </summary>
+  public static string? GameSetupTarget(
+      IReadOnlyCollection<string> gameRanges,
+      IEnumerable<string> games) => throw null!;
+
+  /// <summary>
+  /// The builds of the game of db, the newest first, that have a version of LeviLamina in one
+  /// of ranges.
+  /// </summary>
+  public static IReadOnlyList<string> SupportedGameVersions(
+      IReadOnlyCollection<string> ranges,
+      LoaderDb db) => throw null!;
+}
+
+/// <summary>
+/// The state of a package in the workspace of an instance: whether it is installed, explicitly,
+/// at which version, and why it could not be queried ("" when it could).
+/// </summary>
+public sealed record InstallState(
+    bool Installed = false,
+    bool Explicit = false,
+    string InstalledVersion = "",
+    string Error = "");
+
+/// <summary>
+/// Legacy client variants (prot/lip-catalog.7.scd, "Legacy client variants"). A release read
+/// from a tooth.json keeps its client build in "client", or in "client_&lt;y&gt;" next to
+/// "&lt;y&gt;"; the catalogue folds them. Installing such a release, a launcher asks for its
+/// legacy client variant (InstallVariant); a launcher never shows one (DisplayIdentity).
+/// </summary>
+public static class LegacyVariants {
+  /// <summary>
+  /// The variant a legacy client variant stands for ("client" is "", "client_&lt;y&gt;" is
+  /// "&lt;y&gt;"); null for any other name.
+  /// </summary>
+  public static string? Base(string name) => throw null!;
+
+  /// <summary>
+  /// The legacy client variant of a variant ("" is "client", "&lt;y&gt;" is
+  /// "client_&lt;y&gt;").
+  /// </summary>
+  public static string Legacy(string variant) => throw null!;
+
+  /// <summary>
+  /// A variant name as a launcher shows it: a legacy client variant as its base.
+  /// </summary>
+  public static string FoldName(string name) => throw null!;
+
+  /// <summary>
+  /// Whether two variant names are the same variant once legacy client variants are folded.
+  /// </summary>
+  public static bool Same(string a, string b) => throw null!;
+
+  /// <summary>
+  /// An identity as a launcher shows it: without a leading levimc.internal/,
+  /// "&lt;id&gt;#client" as "&lt;id&gt;", "&lt;id&gt;#client_&lt;y&gt;" as "&lt;id&gt;#&lt;y&gt;".
+  /// </summary>
+  public static string DisplayIdentity(string identity) => throw null!;
+
+  /// <summary>
+  /// A message as a launcher shows it: every levimc.internal/ left out.
+  /// </summary>
+  public static string DisplayText(string message) => throw null!;
+
+  /// <summary>
+  /// The variant a launcher asks for when it installs variant of the version version of the
+  /// file detail: for a version that is not of format 4, its legacy client variant, falling
+  /// back to variant; unless the version has a variant of that name, or variant is itself a
+  /// legacy client variant. A version that detail does not have (or no detail) is asked for as
+  /// named, and so is one of format 4.
+  /// </summary>
+  public static VariantRequest InstallVariant(
+      CatalogDetail? detail,
+      string version,
+      string variant) => throw null!;
+}
+
+/// <summary>
+/// The loader list (prot/lip-catalog.7.scd, "Compatibility of the client"): the versions of
+/// LeviLamina for each build of the client, as the file of LeviLamina in the catalogue tells.
+/// </summary>
+public sealed class LoaderDb {
+  /// <summary>
+  /// An empty list.
+  /// </summary>
+  public LoaderDb() => throw null!;
+
+  /// <summary>
+  /// A list of the games given, each with its versions of LeviLamina in order.
+  /// </summary>
+  public LoaderDb(IEnumerable<KeyValuePair<string, IReadOnlyList<string>>> games) => throw null!;
+
+  /// <summary>
+  /// Each build of the client, as the file writes it, with its versions of LeviLamina in the
+  /// order of the file.
+  /// </summary>
+  public IReadOnlyDictionary<string, IReadOnlyList<string>> Games => throw null!;
+
+  /// <summary>
+  /// Whether the list has no game.
+  /// </summary>
+  public bool IsEmpty => throw null!;
+
+  /// <summary>
+  /// The loader list of the file of LeviLamina: for each version, in the order of the file,
+  /// each client build of it that is a build of the game is a game, as the file writes it,
+  /// that has the version, each version once. No file gives an empty list.
+  /// </summary>
+  public static LoaderDb Of(CatalogDetail? loader) => throw null!;
+
+  /// <summary>
+  /// The versions of LeviLamina for a build of the client: those of the games equal to it
+  /// (GameVersions.GamesEqual), each once, in the order of the list; none when there are none
+  /// or game is not a build.
+  /// </summary>
+  public IReadOnlyList<string> Versions(string game) => throw null!;
+
+  /// <summary>
+  /// Whether LeviLamina has a version for a build of the client.
+  /// </summary>
+  public bool Supports(string game) => throw null!;
+
+  /// <summary>
+  /// The games of the list, the newest first.
+  /// </summary>
+  public IReadOnlyList<string> GameVersions() => throw null!;
+
+  /// <summary>
+  /// The game of the list that spec names: "latest" (the newest), an equal game, else the
+  /// newest game that spec names on dotted boundaries; null when none.
+  /// </summary>
+  public string? ResolveGame(string spec) => throw null!;
+}
 
 /// <summary>
 /// Which versions of LeviLamina are for which versions of the game, as the file of LeviLamina in
@@ -627,20 +1016,63 @@ public sealed class ModCatalogClient(
   /// The mods of the catalogue: what was read less than ten minutes ago, otherwise index.json
   /// as it is now. The same object is returned until index.json is read again.
   /// </summary>
-  public Task<CatalogIndex> GetIndex(CancellationToken cancellationToken = default) => throw null!;
+  public Task<CatalogIndex> GetIndexAsync(CancellationToken cancellationToken = default) => throw null!;
 
   /// <summary>
   /// Which versions of the game have a version of LeviLamina, as the file of LeviLamina in the
   /// catalogue tells: one request.
   /// </summary>
-  public Task<LoaderSupport> GetLoaderSupport(
+  public Task<LoaderSupport> GetLoaderSupportAsync(
+      CancellationToken cancellationToken = default) => throw null!;
+
+  /// <summary>
+  /// The loader list (prot/lip-catalog.7.scd, "Compatibility of the client"), as the file of
+  /// LeviLamina in the catalogue tells: one request.
+  /// </summary>
+  public Task<LoaderDb> GetLoaderDbAsync(CancellationToken cancellationToken = default) => throw null!;
+
+  /// <summary>
+  /// The versions the catalogue lists for a package (prot/lip-catalog.7.scd): the "version" of
+  /// each of "versions" of its file, https://levimc.org/api/v5/mods/&lt;id&gt;/index.json, in the
+  /// order of the file, through the cache as GetDetailAsync reads it. A read for user
+  /// interfaces: what a package resolves to comes from its source, not from this list. Throws
+  /// CatalogNotFoundException (ERR_PKG_NOT_FOUND) when the catalogue has no file of it, and
+  /// CatalogUnavailableException when it cannot be read.
+  /// </summary>
+  public Task<IReadOnlyList<string>> GetVersionsAsync(
+      string id,
+      CancellationToken cancellationToken = default) => throw null!;
+
+  /// <summary>
+  /// The versions of the game of a side ("server" or "client") and a platform
+  /// (prot/lip-package.7.scd, "Game versions"), read from the list of levimc.org that
+  /// GameVersionLists.UrlOf names, through the cache as the files of the catalogue are; none,
+  /// without a request, for a pair without a list. Throws CatalogUnavailableException when the
+  /// list cannot be read.
+  /// </summary>
+  public Task<IReadOnlyList<GameVersionEntry>> GetGameVersionsAsync(
+      string side,
+      string platform,
       CancellationToken cancellationToken = default) => throw null!;
 
   /// <summary>
   /// The file of a mod: what was read less than ten minutes ago, and since index.json was
   /// last read, otherwise the file as it is now.
   /// </summary>
-  public Task<CatalogDetail> GetDetail(
+  public Task<CatalogDetail> GetDetailAsync(
       string id,
       CancellationToken cancellationToken = default) => throw null!;
 }
+
+/// <summary>
+/// The game and the LeviLamina of a new instance on which a version runs
+/// (InstallPlanner.SetupTargetOf): Loader is null when no LeviLamina is set up.
+/// </summary>
+public sealed record SetupTarget(string Game, string? Loader);
+
+/// <summary>
+/// The variant a launcher asks the package engine for (LegacyVariants.InstallVariant): Variant,
+/// and whether to ask for the variant installed instead when the release has no variant Variant
+/// (Fallback).
+/// </summary>
+public sealed record VariantRequest(string Variant, bool Fallback);

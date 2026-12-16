@@ -74,6 +74,7 @@ public static class GetModsText {
   /// when lip knows no such category.
   public static string Category(string id, string other) => id switch {
     "mod" => L.T("Mods", "模组", "模組"),
+    "library" => L.T("Libraries", "前置库", "前置庫"),
     "modpack" => L.T("Modpacks", "整合包", "整合包"),
     _ => other,
   };

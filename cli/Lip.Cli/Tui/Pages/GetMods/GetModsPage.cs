@@ -203,7 +203,7 @@ public sealed class GetModsPage : Page {
     ModCatalogClient catalog = Context.Catalog;
     // The catalogue is of no workspace: what was read counts whichever one is selected now.
     Context.Background(
-        () => catalog.GetIndex(),
+        () => catalog.GetIndexAsync(),
         index => {
           _loading = false;
           if (ReferenceEquals(index, _catalog)) {
@@ -284,8 +284,8 @@ public sealed class GetModsPage : Page {
   /// The file of a mod, from where the mod is listed.
   private Task<CatalogDetail> GetDetail(string id, CancellationToken cancellationToken = default) =>
       CurseForgeCatalogClient.IsProject(id)
-          ? Context.CurseForge.GetDetail(id, cancellationToken)
-          : Context.Catalog.GetDetail(id, cancellationToken);
+          ? Context.CurseForge.GetDetailAsync(id, cancellationToken)
+          : Context.Catalog.GetDetailAsync(id, cancellationToken);
 
   /// The values of the filters, from the catalogue or from what was read of CurseForge; with
   /// no source to choose when CurseForge cannot be read by this build.
@@ -308,7 +308,7 @@ public sealed class GetModsPage : Page {
     _reads++;
     Context.Background(
         async () => {
-          await feed.ReadNext();
+          await feed.ReadNextAsync();
           return true;
         },
         _ => {
