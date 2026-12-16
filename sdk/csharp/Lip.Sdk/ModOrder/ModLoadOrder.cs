@@ -191,7 +191,7 @@ public static class ModLoadOrder {
     }
 
     try {
-      PackageEntry? entry = FakeDependencies.Parse(package.Manifest)
+      PackageEntry? entry = PackageFileParser.Parse(package.Manifest)
           .SelectEntry(package.Variant, new LipEnvironment(side, state.Platform));
       return entry?.Dependencies.Select(d => PackageNames.Fold(d.Source.Target)).ToList() ?? [];
     }

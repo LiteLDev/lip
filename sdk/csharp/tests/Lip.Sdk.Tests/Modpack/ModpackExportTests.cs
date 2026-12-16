@@ -335,7 +335,7 @@ public class ModpackExportTests {
     ModpackPlan plan = Plan(new ModpackOptions(GameBuildHint: "windows"));
 
     Assert.Equal("server", plan.Side);
-    Assert.Equal("github.com/LiteLDev/minecraft#windows", plan.Pinned[0].Identity);
+    Assert.Equal("github.com/LiteLDev/minecraft", plan.Pinned[0].Identity);
     Assert.Equal("server", Entry(plan).GetProperty("side").GetString());
   }
 

@@ -3,10 +3,12 @@ using System.Net;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Flurl.Http;
+using Lip.Sdk.Catalog;
 using Lip.Sdk.Mcmod;
 using Semver;
+using CurseForgeApi = Lip.Sdk.Mcmod.CurseForge;
 
-namespace Lip.Sdk.Catalog;
+namespace Lip.Sdk.CurseForge;
 
 /// What was read of CurseForge for Resources: the projects that it shows, in the order
 /// CurseForge gave them, and whether every project of the order was read.
@@ -64,7 +66,7 @@ public sealed class CurseForgeFeed {
   /// Reads the next page, unless every one was; a call while a page is read waits for that
   /// one. Throws CatalogUnavailableException when the page cannot be read, which reads it
   /// again on the next call.
-  public Task ReadNext(CancellationToken cancellationToken = default) {
+  public Task ReadNextAsync(CancellationToken cancellationToken = default) {
     Task reading;
     lock (_gate) {
       if (_reading is not { IsCompleted: false }) {
@@ -128,7 +130,7 @@ public sealed class CurseForgeFeed {
       CatalogSort.Newest => 11,
       _ => 2,
     };
-    string url = $"{CurseForge.ApiUrl}/mods/search?gameId={CurseForge.BedrockGameId}"
+    string url = $"{CurseForgeApi.ApiUrl}/mods/search?gameId={CurseForgeApi.BedrockGameId}"
         + $"&sortField={field}&sortOrder=desc&index={index}&pageSize={PageSize}";
     return _search.Length == 0 ? url : url + "&searchFilter=" + Uri.EscapeDataString(_search);
   }
@@ -140,7 +142,7 @@ public sealed class CurseForgeFeed {
 /// the projects.
 ///
 /// get reads the text at a URL of the API: an HTTPS GET with the API key when not given, and
-/// none without a key (Available). apiKey is the API key, CurseForge.ApiKey when not given. clock
+/// none without a key (Available). apiKey is the API key, CurseForgeApi.ApiKey when not given. clock
 /// tells the time in milliseconds. A client that is not enabled reads nothing.
 public sealed partial class CurseForgeCatalogClient(
     Func<string, CancellationToken, Task<string>>? get = null,
@@ -166,10 +168,10 @@ public sealed partial class CurseForgeCatalogClient(
   public bool Available => enabled && (_get is not null || ApiKey.Length > 0);
 
   /// The API key that CurseForge is read with.
-  private string ApiKey => apiKey ?? CurseForge.ApiKey;
+  private string ApiKey => apiKey ?? CurseForgeApi.ApiKey;
 
   /// Whether an id is that of a project of CurseForge.
-  public static bool IsProject(string id) => CurseForge.IsRepository(id.Split('#')[0]);
+  public static bool IsProject(string id) => CurseForgeApi.IsRepository(id.Split('#')[0]);
 
   /// The feed of a search in an order; Relevance and Popularity read the same one.
   public CurseForgeFeed Feed(string search, CatalogSort sort) {
@@ -209,7 +211,7 @@ public sealed partial class CurseForgeCatalogClient(
 
   private async Task<IReadOnlySet<int>> ReadClasses() {
     using JsonDocument document = await Read(
-        $"{CurseForge.ApiUrl}/categories?gameId={CurseForge.BedrockGameId}&classesOnly=true");
+        $"{CurseForgeApi.ApiUrl}/categories?gameId={CurseForgeApi.BedrockGameId}&classesOnly=true");
     HashSet<int> classes = [];
     if (document.RootElement.ValueKind == JsonValueKind.Object
         && document.RootElement.TryGetProperty("data", out JsonElement data)
@@ -230,7 +232,7 @@ public sealed partial class CurseForgeCatalogClient(
   /// The file of a project as Resources shows it: its installable files as versions,
   /// each with one entry of the default variant for a server, as its package file has it
   /// (prot/lip-package.7.scd, "CurseForge"); and its description as its README.
-  public Task<CatalogDetail> GetDetail(string id, CancellationToken cancellationToken = default) {
+  public Task<CatalogDetail> GetDetailAsync(string id, CancellationToken cancellationToken = default) {
     string key = id.Split('#')[0];
     Task<CatalogDetail> task;
     lock (_gate) {
@@ -247,9 +249,9 @@ public sealed partial class CurseForgeCatalogClient(
   }
 
   private async Task<CatalogDetail> ReadDetail(string id) {
-    CurseForge project;
+    CurseForgeApi project;
     try {
-      project = await CurseForge.Load(id, url => Text(url));
+      project = await CurseForgeApi.Load(id, url => Text(url));
     }
     catch (ArchiveUnavailableException ex) {
       throw new CatalogUnavailableException(ex.Message, ex);
@@ -281,7 +283,7 @@ public sealed partial class CurseForgeCatalogClient(
     string? readme = null;
     try {
       using JsonDocument description = await Read(
-          $"{CurseForge.ApiUrl}/mods/{CurseForge.ProjectId(id)}/description");
+          $"{CurseForgeApi.ApiUrl}/mods/{CurseForgeApi.ProjectId(id)}/description");
       if (description.RootElement.ValueKind == JsonValueKind.Object
           && String(description.RootElement, "data") is { Length: > 0 } html) {
         readme = PlainText(html);
@@ -349,7 +351,7 @@ public sealed partial class CurseForgeCatalogClient(
         && website.StartsWith("https://", StringComparison.Ordinal)
         ? website
         : "";
-    string location = $"{CurseForge.Host}/{id}";
+    string location = $"{CurseForgeApi.Host}/{id}";
     return new CatalogMod(
         location,
         String(project, "name") ?? location,

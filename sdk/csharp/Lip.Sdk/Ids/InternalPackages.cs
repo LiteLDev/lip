@@ -1,6 +1,7 @@
 using System.Text;
+using Lip.Sdk.Mcmod;
 
-namespace Lip.Sdk.Mcmod;
+namespace Lip.Sdk.Ids;
 
 /// The internal packages (prot/lip-package.7.scd, "Internal packages"): the package ids below
 /// levimc.internal, which lip and the launchers define themselves and which come from no

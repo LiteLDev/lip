@@ -1,6 +1,7 @@
+using Lip.Sdk.Mcmod;
 using Lip.Sdk.Sources;
 
-namespace Lip.Sdk.Mcmod;
+namespace Lip.Sdk.Ids;
 
 /// The client game and the game dependency of a modpack (prot/lip-package.7.scd, "The client
 /// game" and "Resolution"), and the modpack files that name only modpacks with one

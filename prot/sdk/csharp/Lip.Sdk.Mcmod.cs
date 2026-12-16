@@ -246,29 +246,6 @@ public enum GameBuild {
 }
 
 /// <summary>
-/// The client game and the game dependency of a modpack (prot/lip-package.7.scd, "The client
-/// game" and "Resolution"), and the modpack files that name only modpacks with one
-/// (prot/lip-package.7.scd, "Local paths").
-/// </summary>
-public static class GameDependency {
-  /// <summary>
-  /// The source of the client of Minecraft, which a launcher sets up; lip names no package of
-  /// it.
-  /// </summary>
-  public const string ClientGame = "github.com/LiteLDev/minecraft";
-
-  /// <summary>
-  /// The extension of the name of a modpack file.
-  /// </summary>
-  public const string ModpackExtension = ".mcmodpack";
-
-  /// <summary>
-  /// Whether a source is a modpack file: a local path whose name ends with .mcmodpack.
-  /// </summary>
-  public static bool IsModpackFile(Ref source) => throw null!;
-}
-
-/// <summary>
 /// The game and the loader of a workspace (prot/lip-setup.1.scd, "Terms").
 /// </summary>
 public static class GameSetup {
@@ -402,13 +379,6 @@ public interface IArchiveProvider {
 }
 
 /// <summary>
-/// A version constraint used during resolution. Null wherever one is accepted means "any".
-/// </summary>
-public interface IVersionConstraint {
-  public bool IsSatisfiedBy(SemVersion version);
-}
-
-/// <summary>
 /// One package of the state file, as listed to the user. Variant, Source and Commit are what
 /// the state file records of it (prot/state.json.5.scd): the variant of its source, its
 /// source with a local path as a file: URI, and, for a remote repository, the commit its
@@ -489,139 +459,6 @@ public record InstalledPackage(string Identity, string Version, bool Explicit) {
   /// </summary>
   public static IReadOnlyList<InstalledPackage> Mods(
       IReadOnlyList<InstalledPackage> packages) => throw null!;
-}
-
-/// <summary>
-/// The internal packages (prot/lip-package.7.scd, "Internal packages"): the package ids below
-/// levimc.internal, which lip and the launchers define themselves and which come from no
-/// repository; among them the content packages, levimc.internal/&lt;type&gt;/&lt;key&gt;.
-/// </summary>
-public static class InternalPackages {
-  /// <summary>
-  /// The first element of the id of every internal package.
-  /// </summary>
-  public const string Domain = "levimc.internal";
-
-  /// <summary>
-  /// What the ids of internal packages start with, and what is left out where one is shown.
-  /// </summary>
-  public const string Prefix = Domain + "/";
-
-  /// <summary>
-  /// Whether a package id (or an identity, or a location) is that of a content package.
-  /// </summary>
-  public static bool IsContent(string id) => throw null!;
-
-  /// <summary>
-  /// A package id, an identity, or text that starts with one (such as "&lt;identity&gt;@&lt;
-  /// version&gt;"), as it is shown: without a leading levimc.internal/ (prot/lip.1.scd,
-  /// "Output").
-  /// </summary>
-  public static string Display(string text) => throw null!;
-}
-
-/// <summary>
-/// A levimc: link (prot/lip-uri.7.scd): a link, such as one of a web page, that asks the
-/// interface to install a remote repository. Parsing one installs nothing: it only says which
-/// package the link names, which the user is then asked to confirm.
-/// </summary>
-public sealed partial record LipUri {
-  // No public constructor.
-  internal LipUri() => throw null!;
-
-  /// <summary>
-  /// The scheme of the links, without the ':'.
-  /// </summary>
-  public const string Scheme = "levimc";
-
-  /// <summary>
-  /// The only action: install a package.
-  /// </summary>
-  public const string InstallAction = "install";
-
-  /// <summary>
-  /// The longest link that is read; a longer one is invalid.
-  /// </summary>
-  public const int MaxLength = 2048;
-
-  /// <summary>
-  /// The side of a link of the server, which lip installs itself.
-  /// </summary>
-  public const string ServerSide = "server";
-
-  /// <summary>
-  /// The side of a link of the client, which lip hands to LeviLauncher.
-  /// </summary>
-  public const string ClientSide = "client";
-
-  /// <summary>
-  /// The action, in lowercase: "install".
-  /// </summary>
-  public string Action { get; }
-
-  /// <summary>
-  /// The module path of the remote repository, decoded, its case as the link writes it.
-  /// </summary>
-  public string ModulePath { get; }
-
-  /// <summary>
-  /// The SemVer version to install, or null for the latest one.
-  /// </summary>
-  public string? Version { get; }
-
-  /// <summary>
-  /// The variant, or "" for the default variant.
-  /// </summary>
-  public string Variant { get; }
-
-  /// <summary>
-  /// The side that the link names, "server" or "client", or null when it names none, which is
-  /// the side of the program that reads it: for lip, the server.
-  /// </summary>
-  public string? Side { get; }
-
-  /// <summary>
-  /// Whether the link is for the client, which lip does not install (prot/lip-uri.7.scd,
-  /// "Opening a link of the client").
-  /// </summary>
-  public bool IsForClient => throw null!;
-
-  /// <summary>
-  /// The package argument that lip install is given for the link (prot/lip.1.scd, "Package
-  /// arguments"): the module path, "#" and the variant unless it is the default, and "@" and
-  /// the version when the link names one.
-  /// </summary>
-  public string PackageArgument => throw null!;
-
-  /// <summary>
-  /// The canonical form of the link (prot/lip-uri.7.scd, "Writing a link"), which reads back as
-  /// this link.
-  /// </summary>
-  public override string ToString() => throw null!;
-
-  /// <summary>
-  /// The canonical form of the link that names a module path, a version (null for none), a
-  /// variant ("" for the default variant) and a side (null for none) (prot/lip-uri.7.scd,
-  /// "Writing a link"): "levimc://install/", the module path as it is, then the parameters
-  /// variant, version and side that it names, in this order, their values percent-encoded.
-  /// Reading a link does not depend on the order of its parameters.
-  /// Throws ArgumentException when the result is not a valid link that reads back as them.
-  /// </summary>
-  public static string Format(
-      string modulePath,
-      string? version = null,
-      string variant = "",
-      string? side = null) => throw null!;
-
-  public static LipUri Parse(string s) => throw null!;
-
-  /// <summary>
-  /// Parses a link; false with why, in English, when it is not a valid levimc: link.
-  /// </summary>
-  public static bool TryParse(
-      string s,
-      [NotNullWhen(true)] out LipUri? result,
-      [NotNullWhen(false)] out string? error) => throw null!;
 }
 
 /// <summary>
@@ -776,45 +613,6 @@ public sealed record OperationResult(
 }
 
 /// <summary>
-/// Turns package arguments into requests (prot/lip.1.scd, "Package arguments"): a source with a
-/// range matching every version.
-///
-/// Accepted forms:
-/// - "https://..." [ "#" variant ]: a URL.
-/// - a local path [ "#" variant ]: a path, absolute or relative to the current directory (the
-/// workspace root), recognized when it starts with "./", "../", ".\", "..\", is "." or "..",
-/// is rooted, or has no '@' and ends with ".zip" or names an existing file or directory. It
-/// becomes the file: URI of its absolute path, naming a local file or a local directory.
-/// - "repo" [ "#" variant ] [ "@" ref ]: a remote repository, with a ref (a version without a
-/// leading "v", "branch:" name, "tag:" name or "rev:" full commit id) or without. A repo
-/// without '/' (e.g. "LeviLamina") stands for "github.com/LiteLDev/" followed by it.
-/// </summary>
-public static partial class PackageArguments {
-  /// <summary>
-  /// The accepted forms, for messages.
-  /// </summary>
-  public const string AcceptedForms = "A package is written as a remote repository such as" + " github.com/owner/repo (optionally followed by #<variant>, then by @<version>," + " @branch:<name>, @tag:<name> or @rev:<full commit id>; a bare name such as LeviLamina" + " stands for github.com/LiteLDev/LeviLamina), an https:// URL of a ZIP" + " archive, or the path of a local ZIP file or directory (e.g. ./my-package.zip).";
-
-  /// <summary>
-  /// The reverse of the shorthand: the location of a remote repository of LiteLDev without
-  /// "github.com/LiteLDev/" (ignoring ASCII case), as a package argument may name it; that of an
-  /// internal package without "levimc.internal/", which is never shown (prot/lip.1.scd,
-  /// "Output"); any other location as it is.
-  /// </summary>
-  public static string Abbreviate(string location) => throw null!;
-}
-
-public static partial class PackageNames {
-  public static bool AreEqual(string a, string b) => throw null!;
-
-  /// <summary>
-  /// Lowercases ASCII letters only: package ids, identities and mod names are compared ASCII
-  /// case-insensitively (prot/lip-package.7.scd, "Terms").
-  /// </summary>
-  public static string Fold(string name) => throw null!;
-}
-
-/// <summary>
 /// A source (prot/lip-package.7.scd, "Sources"): target [ "#" variant ], where a remote repository
 /// may be followed by [ "@" ref ] after the variant.
 /// </summary>
@@ -893,51 +691,6 @@ public sealed record SetupRequest(
 /// A version of a remote repository: a version tag "v" + version.
 /// </summary>
 public record SpecVersion(SemVersion Version, string Tag);
-
-/// <summary>
-/// A range (prot/lip-package.7.scd, "Terms"): a string that SemVersionRange.Parse of Semver 3.0.0
-/// accepts with its default options, with the matching semantics of that range.
-/// </summary>
-public class VersionRange : IVersionConstraint {
-  // No public constructor.
-  internal VersionRange() => throw null!;
-
-  /// <summary>
-  /// The range exactly as written.
-  /// </summary>
-  public string Text { get; }
-
-  public SemVersionRange Range { get; }
-
-  /// <summary>
-  /// How a range is written, for messages.
-  /// </summary>
-  public const string Syntax = "A version range is written like 1.2.3, ~1.2.0," + " ^1.2.0, >=1.2.0 <2.0.0, 1.* or *, with SemVer versions without a leading 'v', and" + " alternatives separated by ||.";
-
-  public static bool TryParse(string s, out VersionRange? range) => throw null!;
-
-  public bool IsSatisfiedBy(SemVersion version) => throw null!;
-}
-
-/// <summary>
-/// The virtual dependencies of "deps" (prot/lip.toml.5.scd, "Keys").
-/// </summary>
-public static class VirtualDependency {
-  /// <summary>
-  /// The key that marks the entry of a modpack.
-  /// </summary>
-  public const string Modpack = "@modpack";
-
-  /// <summary>
-  /// The only value of Modpack.
-  /// </summary>
-  public const string ModpackRange = "*";
-
-  /// <summary>
-  /// Whether a key of "deps" is a virtual dependency: it starts with "@".
-  /// </summary>
-  public static bool Is(string key) => throw null!;
-}
 
 /// <summary>
 /// The files of a ZIP file held in memory. Unlike ArchiveSource, which detects the archive format,

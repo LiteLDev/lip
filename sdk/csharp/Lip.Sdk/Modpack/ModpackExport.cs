@@ -2,11 +2,13 @@ using System.IO.Abstractions;
 using System.IO.Compression;
 using System.Text;
 using System.Text.Json.Nodes;
+using Lip.Sdk.Ids;
 using Lip.Sdk.Json;
 using Lip.Sdk.Mcmod;
 using Lip.Sdk.Mcmod.Install;
 using Lip.Sdk.Mcmod.Lock;
 using Lip.Sdk.ModConfig;
+using Lip.Sdk.Versions;
 using Semver;
 
 namespace Lip.Sdk.Modpack;
@@ -16,7 +18,7 @@ namespace Lip.Sdk.Modpack;
 /// worlds.
 ///
 /// GameBuildHint is the build of the game: "windows" or "linux" exports a server workspace, as
-/// an entry of the side "server" that depends on github.com/LiteLDev/minecraft#&lt;hint&gt;,
+/// an entry of the side "server" that depends on github.com/LiteLDev/minecraft (#linux for linux),
 /// with the worlds of its worlds/; "" exports a client instance, as an entry of the side
 /// "client" that depends on github.com/LiteLDev/minecraft, with the worlds of WorldsDirectory
 /// (the worlds directory of the game data of the instance; none when it is null). Null takes it
@@ -88,8 +90,9 @@ public sealed record ModpackPlan(
   public string? WorldsDirectory { get; init; }
 
   /// The version of the game dependency (prot/lip-package.7.scd, "Resolution"), the game
-  /// version of the workspace, written as the dependency github.com/LiteLDev/minecraft (with the
-  /// variant of the build of the server); null when it is unknown.
+  /// version of the workspace as the range of the dependency github.com/LiteLDev/minecraft (#linux
+  /// for the Linux server): its patch, or its release (prot/lip-pkg.1.scd, "lip pkg export");
+  /// null when it is unknown.
   public string? Game { get; init; }
 
   /// What the export can share, each with the id that a selection names it by: the mods, packs,
@@ -216,7 +219,9 @@ public static class ModpackExport {
     }
 
     List<PinnedPackage> pinned = [
-      new(Package.GetIdentity(GameDependency.ClientGame, hint), WithoutMetadata(game)),
+      // The game dependency: github.com/LiteLDev/minecraft, #linux for the Linux build, with the
+      // patch of the game as the range, or its release (prot/lip-pkg.1.scd, "lip pkg export").
+      new(DependencyKinds.GameKey(hint == "linux" ? "linux" : ""), GameRange(game)),
       .. Pinned(remote, bundled, environment),
     ];
     List<ExportedDirectory> taken = Packs(fs, root, remoteDirectories);
@@ -310,7 +315,7 @@ public static class ModpackExport {
       Side = side.ToSpecString(),
       GameBuildHint = hint,
       WorldsDirectory = worldsDirectory,
-      Game = WithoutMetadata(game),
+      Game = GameRange(game),
     };
     plan = plan with { Items = Items(fs, root, plan) };
     return plan with { PackageFile = Render(plan) };
@@ -641,7 +646,7 @@ public static class ModpackExport {
     foreach (LockedPackage package in bundled) {
       PackageEntry? entry;
       try {
-        entry = FakeDependencies.Parse(package.Manifest).SelectEntry(package.Variant, environment);
+        entry = PackageFileParser.Parse(package.Manifest).SelectEntry(package.Variant, environment);
       }
       catch (PackageFormatException) {
         continue;
@@ -654,7 +659,7 @@ public static class ModpackExport {
       }
     }
 
-    // The game is pinned by the caller as github.com/LiteLDev/minecraft[#hint], whatever the
+    // The game is pinned by Plan as github.com/LiteLDev/minecraft[#linux], whatever the
     // package that installed it (prot/lip-package.7.scd, "Dependency kinds"):
     // github.com/LiteLDev/bds is only read.
     return [
@@ -772,6 +777,12 @@ public static class ModpackExport {
           ])
           : Full(fs, root, $"{directory.Path}/{path}");
 
+  /// The range of the game dependency of a build: its patch, or its release when it has none
+  /// (prot/lip-package.7.scd, "Game versions"); a version that is not a build without its build
+  /// metadata.
+  private static string GameRange(string build) =>
+      GameVersions.ParseGame(build) is { } names ? names.Patch ?? names.Release : WithoutMetadata(build);
+
   /// A version without its build metadata, when it is a SemVer version.
   private static string WithoutMetadata(string version) =>
       SemVersion.TryParse(version, SemVersionStyles.Strict, out SemVersion? semVersion)
@@ -791,7 +802,7 @@ public static class ModpackExport {
       IReadOnlyList<ExportedDirectory> worlds,
       IReadOnlyList<ExportedFile> files,
       IReadOnlyList<ExportedFile> configs) {
-    JsonObject deps = new() { [VirtualDependency.Modpack] = VirtualDependency.ModpackRange };
+    JsonObject deps = new() { [DependencyKinds.Modpack] = DependencyKinds.ModpackRange };
     foreach (PinnedPackage package in pinned) {
       deps[package.Identity] = Template(package.Version);
     }

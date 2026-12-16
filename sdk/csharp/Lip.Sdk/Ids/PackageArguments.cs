@@ -1,8 +1,9 @@
 using System.IO.Abstractions;
 using System.Text.RegularExpressions;
 using Lip.Sdk.Infrastructure;
+using Lip.Sdk.Mcmod;
 
-namespace Lip.Sdk.Mcmod;
+namespace Lip.Sdk.Ids;
 
 /// Turns package arguments into requests (prot/lip.1.scd, "Package arguments"): a source with a
 /// range matching every version.
@@ -151,16 +152,7 @@ public static partial class PackageArguments {
   /// of "deps" is read so too (prot/lip.toml.5.scd, "Keys"), so "bds", "minecraft" and
   /// "LeviLamina#x" stand for github.com/LiteLDev/bds, github.com/LiteLDev/minecraft and
   /// github.com/LiteLDev/LeviLamina#x.
-  public static string ExpandShorthand(string argument) {
-    int end = argument.IndexOf('@');
-    string location = end < 0 ? argument : argument[..end];
-    int hash = location.IndexOf('#');
-    if (hash >= 0) {
-      location = location[..hash];
-    }
-
-    return location.Contains('/') ? argument : _liteLDevPrefix + argument;
-  }
+  public static string ExpandShorthand(string argument) => DependencyKinds.ExpandShort(argument);
 
   /// The reverse of the shorthand: the location of a remote repository of LiteLDev without
   /// "github.com/LiteLDev/" (ignoring ASCII case), as a package argument may name it; that of an

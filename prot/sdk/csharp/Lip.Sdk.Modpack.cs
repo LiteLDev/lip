@@ -28,7 +28,7 @@ namespace Lip.Sdk.Modpack;
 /// and NoWorlds, GameBuildHint, Game and WorldsDirectory are not read.
 ///
 /// GameBuildHint is the build of the game: "windows" or "linux" exports a server workspace, as
-/// an entry of the side "server" that depends on github.com/LiteLDev/minecraft#&lt;hint&gt;,
+/// an entry of the side "server" that depends on github.com/LiteLDev/minecraft (#linux for linux),
 /// with the worlds of its worlds/; "" exports a client instance, as an entry of the side
 /// "client" that depends on github.com/LiteLDev/minecraft, with the worlds of WorldsDirectory
 /// (the worlds directory of the game data of the instance; none when it is null). Null takes it
@@ -50,7 +50,7 @@ public sealed record ModpackOptions(
 /// <summary>
 /// A pinned package: its identity and the version that the modpack depends on
 /// (prot/lip-pkg.1.scd, "lip pkg export"). The game is pinned as
-/// github.com/LiteLDev/minecraft[#v] (prot/lip-package.7.scd, "Dependency kinds").
+/// github.com/LiteLDev/minecraft[#linux] (prot/lip-package.7.scd, "Dependency kinds").
 /// </summary>
 public sealed record PinnedPackage(string Identity, string Version);
 
@@ -183,8 +183,9 @@ public sealed record ModpackPlan(
 
   /// <summary>
   /// The version of the game dependency (prot/lip-package.7.scd, "Resolution"), the game
-  /// version of the workspace, written as the dependency github.com/LiteLDev/minecraft (with the
-  /// variant of the build of the server); null when it is unknown.
+  /// version of the workspace as the range of the dependency github.com/LiteLDev/minecraft (#linux
+  /// for the Linux server): its patch, or its release (prot/lip-pkg.1.scd, "lip pkg export");
+  /// null when it is unknown.
   /// </summary>
   public string? Game { get; init; }
 
@@ -209,7 +210,7 @@ public sealed record ModpackPlan(
 
 /// <summary>
 /// Exports a workspace as a modpack archive (prot/lip-pkg.1.scd, "lip pkg export"). Every export
-/// is a modpack ("@modpack") whose game dependency is github.com/LiteLDev/minecraft[#v] at the
+/// is a modpack ("@modpack") whose game dependency is github.com/LiteLDev/minecraft[#linux] at the
 /// game version of the workspace (prot/lip-package.7.scd, "Dependency kinds").
 /// </summary>
 public static class ModpackExport {
