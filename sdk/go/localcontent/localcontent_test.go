@@ -285,6 +285,7 @@ func TestAdoptRecordsUnmanagedContentOnce(t *testing.T) {
 		"behavior_packs/nopack/readme.txt": "x",
 		"worlds/abc=/level.dat":            "lvl",
 		"worlds/abc=/levelname.txt":        "My World",
+		".lip/local/stray":                 "no package records it",
 	})
 	writeFiles(t, shared, map[string]string{
 		"resource_packs/rp/manifest.json": packManifest(packUUID, "[1,0,0]", "resources"),
@@ -331,6 +332,10 @@ func TestAdoptRecordsUnmanagedContentOnce(t *testing.T) {
 		if !ok || source.Kind != ref.KindFile || filepath.Dir(local) != filepath.Join(root, ".lip", "local") {
 			t.Fatalf("ref %s", p.Ref)
 		}
+	}
+	// The archive that no package records is deleted.
+	if entries, err := os.ReadDir(filepath.Join(root, ".lip", "local")); err != nil || len(entries) != len(want) {
+		t.Fatalf(".lip/local holds %d files, %v", len(entries), err)
 	}
 	// Only the state file and .lip/local changed.
 	if _, err := os.Stat(filepath.Join(root, "mods", "Chat", "a.dll")); err != nil {

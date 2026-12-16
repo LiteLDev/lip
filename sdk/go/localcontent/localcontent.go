@@ -48,7 +48,7 @@ import (
 
 // LocalDir is the directory, below the workspace root, of the archives of
 // the content packages.
-const LocalDir = pkgmodel.MetaDir + "/local"
+const LocalDir = pkgfile.LocalDir
 
 // Content is a mod, pack, add-on or world to make a content package of.
 type Content struct {

@@ -131,3 +131,81 @@ func TestModFolderWithoutOrWithAnotherStateFile(t *testing.T) {
 		t.Fatalf("ReleaseModFolder in a client workspace = %v, %v", ok, err)
 	}
 }
+
+// When an operation completes, the files of .lip/local that the state file
+// does not record as a source are deleted, and .lip/local once it is empty;
+// a dry run and an operation that returns false keep them.
+func TestOperationsDeleteUnrecordedLocalArchives(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	stray := ".lip/local/stray"
+	src := filepath.Join(t.TempDir(), "Foo")
+	h.writeOutside(filepath.Join(src, "manifest.json"),
+		`{"name":"Foo","entry":"foo.dll","version":"1.0.0","type":"native"}`)
+	h.writeOutside(filepath.Join(src, "foo.dll"), "v1")
+	if _, err := h.e.ImportLocalMod(ctx, src); err != nil {
+		t.Fatal(err)
+	}
+	archives := func() []string {
+		entries, _ := os.ReadDir(h.path(".lip/local"))
+		var names []string
+		for _, e := range entries {
+			names = append(names, e.Name())
+		}
+		return names
+	}
+	recorded := archives()
+	if len(recorded) != 1 {
+		t.Fatalf(".lip/local holds %v", recorded)
+	}
+
+	// An install keeps the recorded archive and deletes the stray file; a
+	// dry run deletes nothing.
+	h.addFile(stray, "x")
+	h.addTag("example.com/other", "1.0.0", "lip.toml", pkgJSON("example.com/other", "1.0.0",
+		selfAsset("m.txt", "other/m.txt")), "m.txt", "m")
+	h.must(h.e.Install(ctx, []string{"example.com/other"}, OperationOptions{DryRun: true}))
+	if !h.exists(stray) {
+		t.Fatal("a dry run deleted a file of .lip/local")
+	}
+	h.must(h.install("example.com/other"))
+	if h.exists(stray) || !h.exists(".lip/local/"+recorded[0]) {
+		t.Fatalf("after an install .lip/local holds %v", archives())
+	}
+
+	// A mod-folder operation that returns false changes nothing.
+	h.addFile(stray, "x")
+	if ok, err := h.e.ReleaseModFolder(ctx, "a/b"); ok || err != nil || !h.exists(stray) {
+		t.Fatalf("ReleaseModFolder = %v, %v", ok, err)
+	}
+	// ReleaseModFolder drops the content package, whose archive goes with
+	// the stray file, and then .lip/local, which is empty.
+	if ok, err := h.e.ReleaseModFolder(ctx, "Foo"); !ok || err != nil {
+		t.Fatalf("ReleaseModFolder = %v, %v", ok, err)
+	}
+	if h.exists(".lip/local") {
+		t.Fatalf("after ReleaseModFolder .lip/local holds %v", archives())
+	}
+
+	// So does ImportModFolder, and uninstalling a content package.
+	for _, release := range []func() error{
+		func() error {
+			ok, err := h.e.ImportModFolder(ctx, "Foo", src, nil)
+			if err == nil && !ok {
+				t.Fatal("ImportModFolder returned false")
+			}
+			return err
+		},
+		func() error { return h.e.ReleaseLocalMod(ctx, "levimc.internal/mcmod/Foo") },
+	} {
+		h.must(os.RemoveAll(h.path("mods/Foo")))
+		if _, err := h.e.ImportLocalMod(ctx, src); err != nil {
+			t.Fatal(err)
+		}
+		h.addFile(stray, "x")
+		h.must(release())
+		if h.exists(".lip/local") {
+			t.Fatalf(".lip/local holds %v", archives())
+		}
+	}
+}

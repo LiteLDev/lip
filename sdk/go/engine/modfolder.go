@@ -282,6 +282,7 @@ func (e *Engine) ImportModFolder(ctx context.Context, folder, source string, rep
 	for _, w := range warnings {
 		e.warning(w.Error())
 	}
+	e.pruneLocal(next)
 	return true, nil
 }
 
@@ -310,6 +311,7 @@ func (e *Engine) ReleaseModFolder(ctx context.Context, folder string) (bool, err
 		return false, err
 	}
 	if lf == nil {
+		e.pruneLocal(nil)
 		return true, nil
 	}
 	next := e.withoutModFolderOwner(lf, folder)
@@ -321,5 +323,6 @@ func (e *Engine) ReleaseModFolder(ctx context.Context, folder string) (bool, err
 			return false, err
 		}
 	}
+	e.pruneLocal(next)
 	return true, nil
 }

@@ -1802,9 +1802,7 @@ func (e *Engine) execute(ctx context.Context, ws *workspace, op operation, cs ch
 				" workspace; the next install, uninstall or update of this workspace tries again.")
 		} else {
 			// The copies of overridden files saved by the undone writes.
-			for _, w := range pkgfile.PruneOverrides(ws.root, ws.lock) {
-				e.warning(w.Error())
-			}
+			e.pruneMeta(ws.lock)
 		}
 		return err
 	}
@@ -1812,10 +1810,26 @@ func (e *Engine) execute(ctx context.Context, ws *workspace, op operation, cs ch
 	for _, w := range tx.Complete() {
 		e.warning(w.Error())
 	}
-	for _, w := range pkgfile.PruneOverrides(ws.root, final) {
+	e.pruneMeta(final)
+	return nil
+}
+
+// pruneMeta is what an operation does when it completes: it deletes the
+// copies of overridden files and the archives of content packages in .lip
+// that the state file lf no longer refers to.
+func (e *Engine) pruneMeta(lf *pkgmodel.LockFile) {
+	for _, w := range pkgfile.PruneOverrides(e.Dir, lf) {
 		e.warning(w.Error())
 	}
-	return nil
+	e.pruneLocal(lf)
+}
+
+// pruneLocal deletes the files of .lip/local that lf does not record as a
+// source (prot/lip-workspace.7.scd, "Content packages").
+func (e *Engine) pruneLocal(lf *pkgmodel.LockFile) {
+	for _, w := range pkgfile.PruneLocal(e.Dir, lf) {
+		e.warning(w.Error())
+	}
 }
 
 // locked is the state file entry of an installed candidate.
