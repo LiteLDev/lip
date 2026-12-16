@@ -189,8 +189,8 @@ exist. The expected values of `catalog/offered.json`, `catalog/installvariant.js
   files are read as if they declared `"@library" = "*"` (an implicit `@library`; transitional,
   until those packages declare it), and `"cases"`, an array of `{description, id, deps,
   library}`: whether the package `id`, whose entry has the `deps` `deps`, is a library: it
-  declares `"@library" = "*"`, or `id` equals an address of `implicitLibrary` exactly, case
-  included.
+  declares `"@library" = "*"`, or `id` equals an address of `implicitLibrary`, compared ASCII
+  case-insensitively as package ids are.
 - **`catalog/versionlist.json`**: an object with `"cases"`, an array of `{description, id, url,
   file, versions}`: the versions that the catalogue lists for the package `id`, the `version` of
   each member of `versions` of the file of the catalogue at `url` (`file`, relative to

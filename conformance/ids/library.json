@@ -86,16 +86,16 @@
       "library": false
     },
     {
-      "description": "an address in another case is not in the list",
+      "description": "addresses are compared ASCII case-insensitively, as package ids are",
       "id": "github.com/liteldev/LeviLamina",
       "deps": {},
-      "library": false
+      "library": true
     },
     {
-      "description": "a name in another case is not in the list",
-      "id": "github.com/LiteLDev/levilamina",
+      "description": "a name in another case is in the list",
+      "id": "GitHub.com/LITELDEV/levilamina",
       "deps": {},
-      "library": false
+      "library": true
     },
     {
       "description": "an address with a suffix is not in the list",
