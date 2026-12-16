@@ -49,7 +49,7 @@ public class ContentPackageTests {
         """);
 
     // Act
-    Lip.Sdk.Mcmod.PackageFile file = PackageFileParser.Parse(Encoding.UTF8.GetBytes(toml));
+    PackageFileDocument file = PackageFileParser.Parse(Encoding.UTF8.GetBytes(toml));
 
     // Assert
     Assert.Equal(
@@ -120,7 +120,7 @@ public class ContentPackageTests {
 
     Assert.Throws<PackageFormatException>(() => PackageFileParser.Parse(Encoding.UTF8.GetBytes(
         WorkspaceHarness.LipToml("example.com/a", "1.0.0", assets))));
-    Lip.Sdk.Mcmod.PackageFile modpack = PackageFileParser.Parse(Encoding.UTF8.GetBytes(WorkspaceHarness.LipToml(
+    PackageFileDocument modpack = PackageFileParser.Parse(Encoding.UTF8.GetBytes(WorkspaceHarness.LipToml(
         "example.com/a", "1.0.0", $$""" "deps": { "@modpack": "*", "bds": "*" }, {{assets}}""")));
     Assert.Equal(2, modpack.Variants[""][0].Assets.Count(a => a.Type == AssetType.Mcmod));
   }

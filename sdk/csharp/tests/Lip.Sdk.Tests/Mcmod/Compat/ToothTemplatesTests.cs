@@ -34,7 +34,7 @@ public class ToothTemplatesTests {
     _fs.AddFile(_fs.Path.Join(_root, "tooth.json"), new MockFileData(tooth));
     _ = await RepositoryMigrator.Migrate(_fs, _root, new FakeUi());
     string path = _fs.Path.Join(_root, "lip.toml");
-    Lip.Sdk.Mcmod.PackageFile file = PackageFileParser.Parse(_fs.File.ReadAllBytes(path));
+    PackageFileDocument file = PackageFileParser.Parse(_fs.File.ReadAllBytes(path));
     return (_fs.File.ReadAllText(path), file.Variants[""][0]);
   }
 

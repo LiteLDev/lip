@@ -119,6 +119,7 @@ public class ProgressTests {
     Assert.Equal("ERR_PKG_NO_PACKAGE_FOUND", new ArchiveUnavailableException("m").Code);
     Assert.Equal("ERR_PKG_INDEX_UNAVAILABLE", new Lip.Sdk.Catalog.CatalogUnavailableException("m").Code);
     Assert.Equal("ERR_CANNOT_ASK", new CannotAskException("m").Code);
+    Assert.Equal("ERR_PKG_HOOK_FAILED", new CommandFailedException("m").Code);
     Assert.IsAssignableFrom<LipException>(new WorkspaceLayoutException("m"));
   }
 

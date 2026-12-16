@@ -328,9 +328,16 @@ public class PackageDraftTests {
     Assert.Equal(
         DraftProblemKind.NotModpackRange,
         PackageDraftChecks.DependencyRange(new DependencyDraft { Package = "@modpack", Range = "^1" })?.Kind);
+    // @library = "*" is defined; any other "@" key is ignored, whatever its value.
+    DependencyDraft library = new() { Package = "@library", Range = "*" };
+    Assert.Null(PackageDraftChecks.DependencyKey(library, [library]));
+    Assert.Null(PackageDraftChecks.DependencyRange(library));
     Assert.Equal(
-        DraftProblemKind.NotVirtualDependency,
-        PackageDraftChecks.DependencyKey(new DependencyDraft { Package = "@foo", Range = "*" }, [])?.Kind);
+        DraftProblemKind.NotModpackRange,
+        PackageDraftChecks.DependencyRange(new DependencyDraft { Package = "@library", Range = "1" })?.Kind);
+    DependencyDraft unknown = new() { Package = "@foo", Range = "x" };
+    Assert.Null(PackageDraftChecks.DependencyKey(unknown, [unknown]));
+    Assert.Null(PackageDraftChecks.DependencyRange(unknown));
     Assert.Equal(
         DraftProblemKind.DuplicateDependency,
         PackageDraftChecks.DependencyKey(modpack, [modpack, new DependencyDraft { Package = "@modpack" }])?.Kind);

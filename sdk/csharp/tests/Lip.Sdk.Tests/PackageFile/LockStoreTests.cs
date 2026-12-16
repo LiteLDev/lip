@@ -359,6 +359,42 @@ public class LockStoreTests {
     Assert.True(package.Explicit);
   }
 
+  [Fact]
+  public async Task Load_PackageWithFakeDependencies_ReadsIt() {
+    // Arrange: "@library" is "*" and any other undefined "@" key is ignored, in a package
+    // file kept in the state file as in one on disk (prot/lip-package.7.scd).
+    _fs.AddFile(LipLockPath, new MockFileData($$"""
+        {
+          "format": 4,
+          "side": "server",
+          "platform": "win-x64",
+          "packages": [
+            {
+              "manifest": {
+                "format": 4,
+                "id": "github.com/a/b",
+                "version": "1.2.3",
+                "deps": { "@library": "*", "@foo": { "a": 1 } },
+                "variants": { "": [ { "side": "server", "platform": "win-x64" } ] }
+              },
+              "variant": "",
+              "explicit": true,
+              "ref": "github.com/a/b",
+              "commit": "{{_commit}}",
+              "files": []
+            }
+          ]
+        }
+        """));
+
+    // Act
+    LockFile lockFile = (await _store.Load(_root))!;
+
+    // Assert
+    LockedPackage package = Assert.Single(lockFile.Packages);
+    Assert.Equal("github.com/a/b", package.Id);
+  }
+
   /// prot/state.json.5.scd: a workspace without a state file has no installed packages,
   /// whatever other files it has; a tooth_lock.json is read by McmodService
   /// (prot/lip-compatibility.7.scd, "tooth_lock.json").

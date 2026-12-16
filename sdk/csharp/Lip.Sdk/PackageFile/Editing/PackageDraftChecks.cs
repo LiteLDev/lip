@@ -49,10 +49,11 @@ public enum DraftProblemKind {
   /// Another dependency of the entry names the same package.
   DuplicateDependency,
 
-  /// The key starts with "@" but is not "@modpack", the only virtual dependency.
+  /// No longer reported: a key that starts with "@" and is not a defined fake dependency is
+  /// ignored (prot/lip-package.7.scd, "Dependency kinds").
   NotVirtualDependency,
 
-  /// The value of "@modpack" is not "*".
+  /// The value of a defined fake dependency, "@modpack" or "@library", is not "*".
   NotModpackRange,
 
   /// The range is not a range; Detail is Semver's reason.
@@ -186,10 +187,6 @@ public static partial class PackageDraftChecks {
     }
 
     if (VirtualDependency.Is(dependency.Package)) {
-      if (dependency.Package != VirtualDependency.Modpack) {
-        return new DraftProblem(DraftProblemKind.NotVirtualDependency);
-      }
-
       return entry.Count(other => other.Package == dependency.Package) > 1
           ? new DraftProblem(DraftProblemKind.DuplicateDependency)
           : null;
@@ -209,12 +206,14 @@ public static partial class PackageDraftChecks {
         : null;
   }
 
-  /// The range of a dependency: "*" for the virtual dependency "@modpack", otherwise a range.
+  /// The range of a dependency: "*" for a defined fake dependency ("@modpack", "@library"),
+  /// anything for another fake one, which is ignored, otherwise a range.
   public static DraftProblem? DependencyRange(DependencyDraft dependency) =>
-      dependency.Package == VirtualDependency.Modpack
+      VirtualDependency.IsDefined(dependency.Package)
           ? dependency.Range == VirtualDependency.ModpackRange
               ? null
               : new DraftProblem(DraftProblemKind.NotModpackRange)
+          : VirtualDependency.Is(dependency.Package) ? null
           : Range(dependency.Range);
 
   public static DraftProblem? Range(string range) {

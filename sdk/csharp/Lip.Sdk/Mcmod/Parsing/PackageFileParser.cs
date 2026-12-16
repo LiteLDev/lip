@@ -92,13 +92,13 @@ public static partial class PackageFileParser {
 
   /// Parses a package file, the bytes of lip.toml. Throws PackageFormatException when it is not
   /// valid.
-  public static PackageFile Parse(byte[] toml) {
+  public static PackageFileDocument Parse(byte[] toml) {
     using JsonDocument json = ParseToml(toml);
     return Parse(json.RootElement);
   }
 
   /// Parses a package file. Throws PackageFormatException when it is not valid.
-  public static PackageFile Parse(JsonElement root) {
+  public static PackageFileDocument Parse(JsonElement root) {
     RequireObject(root, "$");
     int? format = Format(root);
     if (format > PackageFormat.Format) {
@@ -148,7 +148,7 @@ public static partial class PackageFileParser {
       entries[variant.Name] = list;
     }
 
-    return new PackageFile {
+    return new PackageFileDocument {
       Id = id,
       Version = version,
       Variants = entries,
@@ -251,12 +251,17 @@ public static partial class PackageFileParser {
     foreach (JsonProperty property in element.EnumerateObject()) {
       string memberPath = $"{path}[\"{property.Name}\"]";
       if (VirtualDependency.Is(property.Name)) {
+        // A fake dependency that prot/ does not define is ignored, whatever its value.
+        if (!VirtualDependency.IsDefined(property.Name)) {
+          continue;
+        }
+
         string value = ReadString(property.Value, memberPath);
         if (VirtualDependency.Problem(property.Name, value) is { } problem) {
           throw Invalid(memberPath, problem);
         }
 
-        modpack = true;
+        modpack |= property.Name == VirtualDependency.Modpack;
         continue;
       }
 

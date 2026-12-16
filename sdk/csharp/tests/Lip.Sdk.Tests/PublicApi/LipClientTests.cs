@@ -68,7 +68,7 @@ public class LipClientTests {
     _ws.AddFile("lip.toml", "{}");
 
     // Act & Assert
-    InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(_client.Init);
+    LipException ex = await Assert.ThrowsAsync<LipException>(_client.Init);
     Assert.Contains("lip.toml already exists", ex.Message);
     Assert.Contains("delete lip.toml", ex.Message);
     Assert.Equal("{}", _ws.Fs.File.ReadAllText(_ws.Path("lip.toml")));
@@ -142,7 +142,7 @@ public class LipClientTests {
     // Assert: prot/lip-compatibility.7.scd, "lip pkg migrate", a valid package file.
     byte[] bytes = _ws.Fs.File.ReadAllBytes(_ws.Path("lip.toml"));
     Assert.StartsWith("format = 4\n", System.Text.Encoding.UTF8.GetString(bytes));
-    Lip.Sdk.Mcmod.PackageFile packageFile = PackageFileParser.Parse(bytes);
+    PackageFileDocument packageFile = PackageFileParser.Parse(bytes);
     Assert.Equal(
         ("github.com/test/repo", "1.2.3"), (packageFile.Id, packageFile.Version.ToString()));
     JsonNode document = Toml(bytes)!;
@@ -225,7 +225,7 @@ public class LipClientTests {
 
   [Fact]
   public async Task Migrate_NoToothJson_ThrowsAndWritesNothing() {
-    await Assert.ThrowsAsync<InvalidOperationException>(_client.Migrate);
+    await Assert.ThrowsAsync<LipException>(_client.Migrate);
     Assert.False(_ws.Exists("lip.toml"));
   }
 
@@ -237,7 +237,7 @@ public class LipClientTests {
     _ws.AddFile("lip.toml", "mine");
 
     // Act & Assert
-    await Assert.ThrowsAsync<InvalidOperationException>(_client.Migrate);
+    await Assert.ThrowsAsync<LipException>(_client.Migrate);
     Assert.Equal(original, _ws.Fs.File.ReadAllText(_ws.Path("tooth.json")));
     Assert.Equal("mine", _ws.Fs.File.ReadAllText(_ws.Path("lip.toml")));
     _ws.Ui.Verify(u => u.Ask(It.IsAny<string>()), Times.Never);
@@ -252,7 +252,7 @@ public class LipClientTests {
     _ws.AddFile("tooth.json", content);
 
     // Act & Assert
-    await Assert.ThrowsAsync<InvalidOperationException>(_client.Migrate);
+    await Assert.ThrowsAsync<LipException>(_client.Migrate);
     Assert.Equal(content, _ws.Fs.File.ReadAllText(_ws.Path("tooth.json")));
     Assert.False(_ws.Exists("lip.toml"));
   }

@@ -893,14 +893,26 @@ public static class VirtualDependency {
   public const string Modpack = "@modpack";
 
   /// <summary>
-  /// The only value of Modpack.
+  /// The key that marks a prerequisite library; it has no effect on resolution.
+  /// </summary>
+  public const string Library = "@library";
+
+  /// <summary>
+  /// The only value of a defined fake dependency (Modpack, Library).
   /// </summary>
   public const string ModpackRange = "*";
 
   /// <summary>
-  /// Whether a key of "deps" is a virtual dependency: it starts with "@".
+  /// Whether a key of "deps" is a fake dependency: it starts with "@" (prot/lip-package.7.scd,
+  /// "Dependency kinds"). It names no package.
   /// </summary>
   public static bool Is(string key) => throw null!;
+
+  /// <summary>
+  /// Whether a fake dependency is one that prot/ defines (Modpack, Library). Any other is
+  /// ignored, whatever its value.
+  /// </summary>
+  public static bool IsDefined(string key) => throw null!;
 }
 
 /// <summary>

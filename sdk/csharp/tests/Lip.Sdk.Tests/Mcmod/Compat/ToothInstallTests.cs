@@ -95,7 +95,7 @@ public class ToothInstallTests {
     LipEnvironment env = environment ?? _serverWin;
     PackageDocument document = PackageDocument.ParseToothJson(Encoding.UTF8.GetBytes(json));
     Assert.True(document.IsLegacy);
-    Lip.Sdk.Mcmod.PackageFile packageFile = document.ReadFor(env);
+    PackageFileDocument packageFile = document.ReadFor(env);
     PackageEntry entry = packageFile.SelectEntry(variant, env)!;
     ArchiveHandle self = new(
         $"{packageFile.Id}@{packageFile.Version}",

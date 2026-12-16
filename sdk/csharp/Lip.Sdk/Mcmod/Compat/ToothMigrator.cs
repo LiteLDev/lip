@@ -187,10 +187,11 @@ public static class ToothMigrator {
   }
 
   /// Writes each dependency on the server as one on the game (prot/lip-package.7.scd,
-  /// "Dependency kinds"): github.com/LiteLDev/bds, read as github.com/LiteLDev/minecraft, becomes
-  /// github.com/LiteLDev/minecraft, without a variant or with the variant of the build of the
-  /// platform of its entry, which is the game of the workspace. A dependency on a build of another
-  /// platform is kept, and so is one of an entry that already depends on the game.
+  /// "Dependency kinds"): github.com/LiteLDev/bds[#v], a legacy name of
+  /// github.com/LiteLDev/minecraft[#v], becomes github.com/LiteLDev/minecraft[#v] for v "",
+  /// "windows" or "linux", the builds of the game. A dependency on another variant of the server,
+  /// which is not valid, is kept, and so is one of an entry that already depends on the game of
+  /// that variant.
   private static void WriteGameAsMinecraft(JsonObject variants, List<string> notes) {
     foreach ((string label, JsonNode? node) in variants) {
       foreach (JsonObject entry in node!.AsArray().Cast<JsonObject>()) {
@@ -198,33 +199,27 @@ public static class ToothMigrator {
           continue;
         }
 
-        string platform = entry["platform"]!.GetValue<string>();
         foreach ((string key, JsonNode? value) in deps.ToList()) {
           int hash = key.IndexOf('#');
           string path = hash < 0 ? key : key[..hash];
           string variant = hash < 0 ? "" : key[(hash + 1)..];
+          string game = variant == "" ? GameDependency.ClientGame
+              : $"{GameDependency.ClientGame}#{variant}";
           if (!BedrockServer.IsRepository(path)
-              || !IsServerBuildOf(variant, platform)
-              || deps.Any(d => PackageNames.AreEqual(d.Key, GameDependency.ClientGame))) {
+              || variant is not ("" or "windows" or BedrockServer.LinuxVariant)
+              || deps.Any(d => PackageNames.AreEqual(d.Key, game))) {
             continue;
           }
 
-          RunTrace.Write(
-              "migrate", $"{key} ({platform}) is written as {GameDependency.ClientGame}");
+          RunTrace.Write("migrate", $"{key} is written as {game}");
           _ = deps.Remove(key);
-          deps[GameDependency.ClientGame] = value?.DeepClone();
-          notes.Add($"variants.{(label == "" ? "\"\"" : label)} ({entry["side"]}, {platform})"
-              + $".deps[\"{key}\"]: became \"{GameDependency.ClientGame}\", the name of the game"
-              + $" that {BedrockServer.Repository} is a legacy name of.");
+          deps[game] = value?.DeepClone();
+          notes.Add($"variants.{(label == "" ? "\"\"" : label)} ({entry["side"]}, "
+              + $"{entry["platform"]}).deps[\"{key}\"]: became \"{game}\", as"
+              + $" {BedrockServer.Repository} is a legacy name of {GameDependency.ClientGame}.");
         }
       }
     }
-
-    // Whether a variant of the server installs the build of a platform.
-    static bool IsServerBuildOf(string variant, string platform) =>
-        variant == ""
-        || (variant == "windows" && platform == "win-x64")
-        || (variant == BedrockServer.LinuxVariant && platform == "linux-x64");
   }
 
   /// The sides of the entries for merged variants: the client when they depend on a client

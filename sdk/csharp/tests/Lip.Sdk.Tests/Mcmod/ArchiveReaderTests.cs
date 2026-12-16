@@ -68,7 +68,7 @@ public class ArchiveReaderTests {
     Assert.Null(document.Legacy);
     Assert.Equal("github.com/user/repo", document.Id);
     Assert.Equal(SemVersion.Parse("1.2.3"), document.Version);
-    Lip.Sdk.Mcmod.PackageFile file = document.ReadFor(_environment);
+    PackageFileDocument file = document.ReadFor(_environment);
     Assert.Same(document.File, file);
     PackageEntry entry = Assert.Single(file.Variants[""]);
     Assert.Same(entry, file.SelectEntry("", _environment));
@@ -163,7 +163,7 @@ public class ArchiveReaderTests {
     PackageDocument document = await new ArchiveReader().Read(archive);
 
     // Act
-    Lip.Sdk.Mcmod.PackageFile file = document.ReadFor(_environment);
+    PackageFileDocument file = document.ReadFor(_environment);
 
     // Assert
     Assert.Equal("github.com/user/repo", file.Id);

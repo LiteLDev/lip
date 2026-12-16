@@ -23,8 +23,16 @@ public record SpecVersion(SemVersion Version, string Tag);
 /// Thrown when an archive or an asset cannot be obtained or is invalid (prot/lip-package.7.scd,
 /// "Sources"). For resolution this means "no candidate" on that path, not a failure of the whole
 /// operation.
+///
+/// Its code is that of a package file of a newer format (ERR_PKG_NEWER_FORMAT) when that is why,
+/// otherwise ERR_PKG_NO_PACKAGE_FOUND.
 public class ArchiveUnavailableException(string message, Exception? inner = null)
-    : LipException(ErrorCodes.PkgNoPackageFound, message, inner);
+    : LipException(
+        inner is LipException { Code: ErrorCodes.PkgNewerFormat }
+            ? ErrorCodes.PkgNewerFormat
+            : ErrorCodes.PkgNoPackageFound,
+        message,
+        inner);
 
 /// Obtains archives of sources and assets (prot/lip-package.7.scd, "Sources" and "Resolution" step
 /// 1).

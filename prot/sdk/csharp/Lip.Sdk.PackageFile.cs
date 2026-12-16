@@ -224,7 +224,7 @@ public static class PackageFiles {
   public static JsonObject InitDocument(string id) => throw null!;
 
   /// <summary>
-  /// Fails, with InvalidOperationException, when lip pkg init cannot write lip.toml in directory
+  /// Fails, with a LipException of the code ERR_PKG_INVALID_ARGUMENT, when lip pkg init cannot write lip.toml in directory
   /// because a file or a directory of that name exists there.
   /// </summary>
   public static void CheckInit(IFileSystem fs, string directory) => throw null!;
@@ -241,9 +241,9 @@ public static class PackageFiles {
   /// <summary>
   /// Migrates the tooth.json of format 1, 2 or 3 in directory to a lip.toml, then deletes the
   /// tooth.json (prot/lip-compatibility.7.scd, "lip pkg migrate"), asking ui for what the
-  /// tooth.json does not tell. A dependency on the server is written as one on
-  /// github.com/LiteLDev/minecraft (prot/lip-package.7.scd, "Dependency kinds"). Returns the notes
-  /// of what was dropped or converted with another meaning, in English. cancellationToken is
+  /// tooth.json does not tell. A dependency on github.com/LiteLDev/bds[#v] is written as one on
+  /// github.com/LiteLDev/minecraft[#v] (prot/lip-package.7.scd, "Dependency kinds"). Returns the
+  /// notes of what was dropped or converted with another meaning, in English. cancellationToken is
   /// honoured before the migration starts; once it has, it runs to its end.
   /// </summary>
   public static Task<IReadOnlyList<string>> MigrateAsync(
@@ -380,11 +380,12 @@ public enum DraftProblemKind {
   /// </summary>
   DuplicateDependency,
   /// <summary>
-  /// The key starts with "@" but is not "@modpack", the only virtual dependency.
+  /// No longer reported: a key that starts with "@" and is not a defined fake dependency is
+  /// ignored (prot/lip-package.7.scd, "Dependency kinds").
   /// </summary>
   NotVirtualDependency,
   /// <summary>
-  /// The value of "@modpack" is not "*".
+  /// The value of a defined fake dependency, "@modpack" or "@library", is not "*".
   /// </summary>
   NotModpackRange,
   /// <summary>

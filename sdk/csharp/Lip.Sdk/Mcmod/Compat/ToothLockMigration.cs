@@ -97,7 +97,7 @@ public static class ToothLockMigration {
         continue;
       }
 
-      PackageFile packageFile;
+      PackageFileDocument packageFile;
       try {
         packageFile = ToothCompat.Derive(ToothCompat.ReadToothJson(member.Manifest), environment);
       }

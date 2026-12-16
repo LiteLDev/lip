@@ -38,7 +38,7 @@ public class CannotAskException(string message) : LipException(ErrorCodes.Cannot
 /// <summary>
 /// Thrown when a hook command cannot be started or exits with a non-zero code.
 /// </summary>
-public class CommandFailedException : Exception {
+public class CommandFailedException : LipException {
   // No public constructor.
   internal CommandFailedException() => throw null!;
 }

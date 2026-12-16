@@ -111,7 +111,8 @@ internal static class ProgressBars {
     }
 
     lock (bar) {
-      bar.Last = progress.Percentage;
+      // Updates of one bar may arrive out of order: it never goes back, except when done.
+      bar.Last = progress.Done ? progress.Percentage : Math.Max(bar.Last, progress.Percentage);
       bar.Sink?.Report(bar.Last);
     }
 

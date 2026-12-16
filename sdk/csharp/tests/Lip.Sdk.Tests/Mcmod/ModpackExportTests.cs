@@ -103,7 +103,7 @@ public class ModpackExportTests {
     Assert.Equal("config/mcmod/Dep/config.toml", plan.Configs[0].ArchivePath);
 
     // The package file, as lip reads it.
-    Lip.Sdk.Mcmod.PackageFile file = PackageFileParser.Parse(Encoding.UTF8.GetBytes(plan.PackageFile));
+    PackageFileDocument file = PackageFileParser.Parse(Encoding.UTF8.GetBytes(plan.PackageFile));
     PackageEntry entry = Assert.Single(file.Variants[""]);
     Assert.True(entry.Modpack);
     Assert.Equal("1.0.0", file.Version.ToString());
@@ -148,7 +148,7 @@ public class ModpackExportTests {
     ModpackPlan plan = Plan(new ModpackOptions(Name: "{{ id }}"));
 
     // Assert
-    Lip.Sdk.Mcmod.PackageFile file = PackageFileParser.Parse(Encoding.UTF8.GetBytes(plan.PackageFile));
+    PackageFileDocument file = PackageFileParser.Parse(Encoding.UTF8.GetBytes(plan.PackageFile));
     Assert.Equal("{{ id }}", file.Json.GetProperty("info").GetProperty("name").GetString());
     PathGlob glob = Assert.Single(file.Variants[""][0].PreserveFiles);
     Assert.True(glob.IsMatch("mods/{{x}}/config/a[*?].json"));

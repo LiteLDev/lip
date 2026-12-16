@@ -668,7 +668,7 @@ public partial class McmodInstaller(
   /// The entry of an installed package (prot/state.json.5.scd): the entry of its variant in
   /// its recorded package file for the environment.
   public static PackageEntry LockedEntry(LockedPackage package, LipEnvironment environment) {
-    PackageFile manifest;
+    PackageFileDocument manifest;
     try {
       manifest = PackageFileParser.Parse(package.Manifest);
     }

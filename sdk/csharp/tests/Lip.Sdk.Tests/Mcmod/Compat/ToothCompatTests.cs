@@ -70,7 +70,7 @@ public class ToothCompatTests {
     PackageManifest manifest = Manifest(_multiPlatformV3);
 
     // Act
-    Lip.Sdk.Mcmod.PackageFile packageFile = ToothCompat.Derive(manifest, _serverWin);
+    PackageFileDocument packageFile = ToothCompat.Derive(manifest, _serverWin);
 
     // Assert
     Assert.Equal("github.com/user/repo", packageFile.Id);
@@ -100,7 +100,7 @@ public class ToothCompatTests {
     LipEnvironment environment = new(McmodSide.Server, platform);
 
     // Act
-    Lip.Sdk.Mcmod.PackageFile packageFile = ToothCompat.Derive(manifest, environment);
+    PackageFileDocument packageFile = ToothCompat.Derive(manifest, environment);
 
     // Assert
     Assert.Equal([""], packageFile.Variants.Keys);
@@ -118,7 +118,7 @@ public class ToothCompatTests {
     PackageManifest manifest = Manifest(_multiPlatformV3);
 
     // Act
-    Lip.Sdk.Mcmod.PackageFile packageFile = ToothCompat.Derive(manifest, new(McmodSide.Server, "linux-x64"));
+    PackageFileDocument packageFile = ToothCompat.Derive(manifest, new(McmodSide.Server, "linux-x64"));
 
     // Assert
     Assert.Equal([""], packageFile.Variants.Keys);
@@ -135,7 +135,7 @@ public class ToothCompatTests {
     PackageManifest manifest = Manifest(_multiPlatformV3);
 
     // Act
-    Lip.Sdk.Mcmod.PackageFile packageFile = ToothCompat.Derive(manifest, new(McmodSide.Server, "osx-arm64"));
+    PackageFileDocument packageFile = ToothCompat.Derive(manifest, new(McmodSide.Server, "osx-arm64"));
 
     // Assert
     PackageEntry entry = Assert.Single(packageFile.Variants[""]);
@@ -156,7 +156,7 @@ public class ToothCompatTests {
         """);
 
     // Act
-    Lip.Sdk.Mcmod.PackageFile packageFile = ToothCompat.Derive(manifest, new(McmodSide.Server, "linux-x64"));
+    PackageFileDocument packageFile = ToothCompat.Derive(manifest, new(McmodSide.Server, "linux-x64"));
 
     // Assert
     Assert.Empty(packageFile.Variants);
@@ -169,7 +169,7 @@ public class ToothCompatTests {
     PackageManifest manifest = Manifest(_multiPlatformV3);
 
     // Act
-    Lip.Sdk.Mcmod.PackageFile packageFile = ToothCompat.Derive(manifest, _clientWin);
+    PackageFileDocument packageFile = ToothCompat.Derive(manifest, _clientWin);
 
     // Assert
     PackageEntry entry = Assert.Single(packageFile.Variants[""]);
@@ -194,7 +194,7 @@ public class ToothCompatTests {
         """);
 
     // Act
-    Lip.Sdk.Mcmod.PackageFile packageFile = ToothCompat.Derive(manifest, _clientWin);
+    PackageFileDocument packageFile = ToothCompat.Derive(manifest, _clientWin);
 
     // Assert
     PackageEntry entry = Assert.Single(packageFile.Variants[""]);
@@ -208,8 +208,8 @@ public class ToothCompatTests {
     PackageManifest manifest = Manifest(_multiPlatformV3);
 
     // Act
-    Lip.Sdk.Mcmod.PackageFile server = ToothCompat.Derive(manifest, _serverWin);
-    Lip.Sdk.Mcmod.PackageFile client = ToothCompat.Derive(manifest, new LipEnvironment(McmodSide.Client, "win-x64"));
+    PackageFileDocument server = ToothCompat.Derive(manifest, _serverWin);
+    PackageFileDocument client = ToothCompat.Derive(manifest, new LipEnvironment(McmodSide.Client, "win-x64"));
 
     // Assert: the label "client" holds the client build, which is not read for the server
     Assert.False(server.Variants.ContainsKey("client"));
@@ -224,7 +224,7 @@ public class ToothCompatTests {
     PackageManifest manifest = Manifest(_multiPlatformV3);
 
     // Act
-    Lip.Sdk.Mcmod.PackageFile packageFile = ToothCompat.Derive(manifest, _serverWin);
+    PackageFileDocument packageFile = ToothCompat.Derive(manifest, _serverWin);
 
     // Assert
     JsonElement json = packageFile.Json;
@@ -430,7 +430,7 @@ public class ToothCompatTests {
   [Fact]
   public void Derive_DerivedEntry_ReparsesAsTheSameEntryOfFormat4() {
     // Arrange
-    Lip.Sdk.Mcmod.PackageFile packageFile = ToothCompat.Derive(Manifest(_multiPlatformV3), _serverWin);
+    PackageFileDocument packageFile = ToothCompat.Derive(Manifest(_multiPlatformV3), _serverWin);
     PackageEntry entry = packageFile.Variants[""][0];
 
     // Act
@@ -529,9 +529,9 @@ public class ToothCompatTests {
         """);
 
     // Act
-    Lip.Sdk.Mcmod.PackageFile serverWin = ToothCompat.Derive(manifest, _serverWin);
-    Lip.Sdk.Mcmod.PackageFile clientWin = ToothCompat.Derive(manifest, _clientWin);
-    Lip.Sdk.Mcmod.PackageFile clientLinux = ToothCompat.Derive(manifest, new(McmodSide.Client, "linux-x64"));
+    PackageFileDocument serverWin = ToothCompat.Derive(manifest, _serverWin);
+    PackageFileDocument clientWin = ToothCompat.Derive(manifest, _clientWin);
+    PackageFileDocument clientLinux = ToothCompat.Derive(manifest, new(McmodSide.Client, "linux-x64"));
 
     // Assert: on windows, the variant "client" is absent; elsewhere, it is there.
     Assert.Equal([""], serverWin.Variants.Keys);
@@ -589,7 +589,7 @@ public class ToothCompatTests {
         """);
 
     // Act
-    Lip.Sdk.Mcmod.PackageFile packageFile = ToothCompat.Derive(manifest, _serverWin);
+    PackageFileDocument packageFile = ToothCompat.Derive(manifest, _serverWin);
 
     // Assert
     PackageEntry entry = Assert.Single(packageFile.Variants[""]);
@@ -606,8 +606,8 @@ public class ToothCompatTests {
     PackageManifest manifest = Manifest(_multiPlatformV3);
 
     // Act
-    Lip.Sdk.Mcmod.PackageFile tagged = ToothCompat.Derive(manifest, _serverWin, SemVersion.Parse("2.0.0"));
-    Lip.Sdk.Mcmod.PackageFile untagged = ToothCompat.Derive(manifest, _serverWin);
+    PackageFileDocument tagged = ToothCompat.Derive(manifest, _serverWin, SemVersion.Parse("2.0.0"));
+    PackageFileDocument untagged = ToothCompat.Derive(manifest, _serverWin);
 
     // Assert
     Assert.Equal(SemVersion.Parse("2.0.0"), tagged.Version);
@@ -636,7 +636,7 @@ public class ToothCompatTests {
 
     // Assert
     Assert.Contains("labeled ''", ex.Message);
-    Lip.Sdk.Mcmod.PackageFile linux = ToothCompat.Derive(manifest, new(McmodSide.Server, "linux-x64"));
+    PackageFileDocument linux = ToothCompat.Derive(manifest, new(McmodSide.Server, "linux-x64"));
     Assert.Equal(["a"], linux.Variants[""][0].Hooks.PostInstall);
   }
 
@@ -680,7 +680,7 @@ public class ToothCompatTests {
         """);
 
     // Act
-    Lip.Sdk.Mcmod.PackageFile packageFile = ToothCompat.Derive(manifest, _serverWin);
+    PackageFileDocument packageFile = ToothCompat.Derive(manifest, _serverWin);
 
     // Assert
     Assert.Equal("github.com/LiteLScript-Dev/HelperLib", packageFile.Id);
@@ -712,7 +712,7 @@ public class ToothCompatTests {
         """);
 
     // Act
-    Lip.Sdk.Mcmod.PackageFile packageFile = ToothCompat.Derive(manifest, _serverWin);
+    PackageFileDocument packageFile = ToothCompat.Derive(manifest, _serverWin);
 
     // Assert
     Assert.Equal(SemVersion.Parse("1.1.0"), packageFile.Version);
@@ -746,7 +746,7 @@ public class ToothCompatTests {
         """);
 
     // Act
-    Lip.Sdk.Mcmod.PackageFile packageFile = ToothCompat.Derive(manifest, new LipEnvironment(McmodSide.Server, platform));
+    PackageFileDocument packageFile = ToothCompat.Derive(manifest, new LipEnvironment(McmodSide.Server, platform));
 
     // Assert
     PackageEntry entry = Assert.Single(packageFile.Variants[""]);
@@ -816,13 +816,13 @@ public class ToothCompatTests {
   [Fact]
   public void Derive_DerivedDocument_IsAValidToothFileOfFormat4() {
     // Arrange
-    Lip.Sdk.Mcmod.PackageFile packageFile = ToothCompat.Derive(Manifest(_multiPlatformV3), _serverWin);
+    PackageFileDocument packageFile = ToothCompat.Derive(Manifest(_multiPlatformV3), _serverWin);
 
     // Act
     byte[] bytes = TomlJson.SerializeToUtf8Bytes(packageFile.Json);
 
     // Assert: the derived document is a valid package file.
-    Lip.Sdk.Mcmod.PackageFile reparsed = PackageFileParser.Parse(bytes);
+    PackageFileDocument reparsed = PackageFileParser.Parse(bytes);
     Assert.Equal(packageFile.Id, reparsed.Id);
     Assert.Equal(packageFile.Variants.Keys, reparsed.Variants.Keys);
   }

@@ -211,7 +211,7 @@ public class FileDownloader(
     string id = $"download-{Interlocked.Increment(ref s_downloads)}";
     string message = $"Downloading {url}";
     long received = 0;
-    await _userInteraction.ReportProgress(
+    await Report(
         new Progress(id, ProgressStage.Download, "", ProgressUnit.Bytes, 0, length, false, message));
     try {
       await action(current => {
@@ -227,14 +227,24 @@ public class FileDownloader(
         }
 
         long shown = Math.Max(current, seen);
-        return _userInteraction.ReportProgress(new Progress(
+        return Report(new Progress(
             id, ProgressStage.Download, "", ProgressUnit.Bytes, shown, length, false, message));
       });
     }
     finally {
-      await _userInteraction.ReportProgress(new Progress(
+      await Report(new Progress(
           id, ProgressStage.Download, "", ProgressUnit.Bytes, Interlocked.Read(ref received), length,
           true, message));
+    }
+  }
+
+  /// Reports progress; a failure of the host to show it is not one of the download.
+  private async Task Report(Progress progress) {
+    try {
+      await _userInteraction.ReportProgress(progress);
+    }
+    catch (Exception ex) {
+      RunTrace.Write("progress", $"cannot report '{progress.Message}': {ex.Message}");
     }
   }
 
