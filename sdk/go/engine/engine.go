@@ -14,6 +14,7 @@ import (
 	"sync"
 	"unicode/utf16"
 
+	lip "github.com/LiteLDev/lip/sdk/go"
 	"github.com/LiteLDev/lip/sdk/go/archive"
 	"github.com/LiteLDev/lip/sdk/go/compat"
 	"github.com/LiteLDev/lip/sdk/go/dirs"
@@ -447,7 +448,7 @@ func (e *Engine) Uninstall(ctx context.Context, packages []string, options Opera
 		}
 		if len(matched) == 0 {
 			return &Error{Msg: fmt.Sprintf("Package '%s' is not installed in this workspace, so it cannot be"+
-				" uninstalled. List the installed packages to see their identities.", arg)}
+				" uninstalled. List the installed packages to see their identities.", arg), Code: lip.CodeNotInstalled}
 		}
 		if !op.noDependencies {
 			for _, i := range matched {
@@ -455,7 +456,7 @@ func (e *Engine) Uninstall(ctx context.Context, packages []string, options Opera
 					return &Error{Msg: fmt.Sprintf("Package '%s' was installed as a dependency of other"+
 						" packages, not requested by you, so the package manager uninstalls it by itself once no package"+
 						" needs it. To uninstall it anyway, pass --no-dependencies (the packages that need"+
-						" it may then stop working).", install.LockedIdentity(p))}
+						" it may then stop working).", install.LockedIdentity(p)), Code: lip.CodeNotInstalled}
 				}
 			}
 		}
@@ -592,7 +593,8 @@ func (e *Engine) Update(ctx context.Context, packages []string, options Operatio
 		} else if installedPackage(ws.lock, identity) == nil && len(ws.roleRecordsReplacedBy([]*candidate{c})) == 0 {
 			// (compat_legacy_variants.go: the second test.)
 			return &Error{Msg: fmt.Sprintf("Cannot update '%s': package '%s' is not installed in this"+
-				" workspace. To install it, install '%s'.", requests[i].arg, identity, requests[i].arg)}
+				" workspace. To install it, install '%s'.", requests[i].arg, identity, requests[i].arg),
+				Code: lip.CodeNotInstalled}
 		}
 		// Every request goes to the solver, which fails when no one package
 		// satisfies all the requests giving an identity
@@ -937,7 +939,8 @@ func (e *Engine) recoverInterrupted(root string, op operation) error {
 		return &Error{Msg: fmt.Sprintf("A operation on this workspace was interrupted%s, and the package manager"+
 			" cannot undo all of its changes yet:%s\nFix the problem (e.g. stop the server and other"+
 			" programs using these files), then run the package manager again; it retries the rest. Do not delete"+
-			" '%s': it records what is left to undo.", started, errs.String(), journal), Err: cause}
+			" '%s': it records what is left to undo.", started, errs.String(), journal), Err: cause,
+			Code: lip.CodeInterrupted}
 	}
 
 	e.warning(fmt.Sprintf("A operation on this workspace was interrupted%s; undid its %d changes."+
@@ -961,7 +964,7 @@ func (e *Engine) determineEnvironment(lf *pkgmodel.LockFile) (environment, error
 				" but %s manages %s workspaces only (\"%s\"). Server workspaces are managed"+
 				" by the package manager.", pkgmodel.WorkspaceFile, lf.Side, host.AppName(), e.side, e.side)
 		}
-		return environment{}, &Error{Msg: msg}
+		return environment{}, &Error{Msg: msg, Code: lip.CodeInvalidState}
 	}
 	platform := e.opts.Platform
 	if platform == "" && lf != nil {
@@ -1004,7 +1007,7 @@ func (e *Engine) requestedCandidates(ctx context.Context, ws *workspace, request
 		}
 		if !allowSameIdentity && earlier >= 0 {
 			return nil, &Error{Msg: fmt.Sprintf("The arguments '%s' and '%s' both name the package '%s'."+
-				" Request each package once.", requests[earlier].arg, r.arg, identity)}
+				" Request each package once.", requests[earlier].arg, r.arg, identity), Code: lip.CodeAlreadyInstalled}
 		}
 		out = append(out, c)
 	}
@@ -1955,7 +1958,7 @@ func (e *Engine) pinnedCandidate(ctx context.Context, ws *workspace, p *pkgmodel
 	}
 	return nil, &Error{Msg: fmt.Sprintf("Cannot use the installed package '%s' as the state file %s"+
 		" records it, in the environment (%s, %s).%s", install.LockedIdentity(p), pkgmodel.WorkspaceFile,
-		ws.env.Side, ws.env.Platform, extra), Err: err}
+		ws.env.Side, ws.env.Platform, extra), Err: err, Code: lip.CodeInvalidState}
 }
 
 // lockedEntry is McmodInstaller.LockedEntry: the entry of the variant of an

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 
+	lip "github.com/LiteLDev/lip/sdk/go"
 	"github.com/LiteLDev/lip/sdk/go/host"
 	"github.com/LiteLDev/lip/sdk/go/install"
 	"github.com/LiteLDev/lip/sdk/go/pkgmodel"
@@ -34,7 +35,8 @@ func Open(workspace string, options EngineOptions, h host.Host) (*Engine, error)
 	switch options.Side {
 	case "", pkgmodel.SideServer, pkgmodel.SideClient:
 	default:
-		return nil, &Error{Msg: fmt.Sprintf("The side \"%s\" is neither \"server\" nor \"client\".", options.Side)}
+		return nil, &Error{Msg: fmt.Sprintf("The side \"%s\" is neither \"server\" nor \"client\".", options.Side),
+			Code: lip.CodeInvalidArgument}
 	}
 	abs, err := filepath.Abs(workspace)
 	if err != nil {

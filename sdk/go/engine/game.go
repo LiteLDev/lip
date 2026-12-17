@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	lip "github.com/LiteLDev/lip/sdk/go"
 	"github.com/LiteLDev/lip/sdk/go/host"
 	"github.com/LiteLDev/lip/sdk/go/pkgfile"
 	"github.com/LiteLDev/lip/sdk/go/pkgmodel"
@@ -125,16 +126,18 @@ func splitGameRequests(requests []request, side string) ([]request, *gameRequest
 		}
 		if game != nil {
 			return nil, nil, &Error{Msg: fmt.Sprintf("The arguments '%s' and '%s' both name the game. Request it"+
-				" once.", game.arg, r.arg)}
+				" once.", game.arg, r.arg), Code: lip.CodeAlreadyInstalled}
 		}
 		g := &gameRequest{arg: r.arg, hint: r.source.Variant}
 		if problem := gameKeyProblem(r.source, side); problem != "" {
-			return nil, nil, &Error{Msg: fmt.Sprintf("Cannot request '%s': %s.", r.arg, problem)}
+			return nil, nil, &Error{Msg: fmt.Sprintf("Cannot request '%s': %s.", r.arg, problem),
+				Code: lip.CodeInvalidArgument}
 		}
 		if r.source.GitRef != nil {
 			if r.source.GitRef.Kind != ref.GitRefVersion {
 				return nil, nil, &Error{Msg: fmt.Sprintf("Cannot request '%s': the game is requested by version"+
-					" (e.g. 'minecraft@1.21.130'), not by branch, tag or commit.", r.arg)}
+					" (e.g. 'minecraft@1.21.130'), not by branch, tag or commit.", r.arg),
+					Code: lip.CodeInvalidArgument}
 			}
 			g.version = r.source.GitRef.Name
 		}
@@ -298,7 +301,8 @@ func gameRange(version string) string {
 // targetGame is the build an explicit request of the game installs.
 func (e *Engine) targetGame(ctx context.Context, ws *workspace, g *gameRequest) (string, error) {
 	if e.opts.Game == nil {
-		return "", &Error{Msg: fmt.Sprintf("Cannot install '%s': %s sets up no game.", g.arg, host.AppName())}
+		return "", &Error{Msg: fmt.Sprintf("Cannot install '%s': %s sets up no game.", g.arg, host.AppName()),
+			Code: lip.CodeGameVersionUnsupported}
 	}
 	var ranges []string
 	if g.version != "" {
@@ -336,7 +340,7 @@ func (e *Engine) planGame(ctx context.Context, ws *workspace, op operation, entr
 			}
 			if d.hint != "" && hint != "" && !strings.EqualFold(d.hint, hint) {
 				return nil, &Error{Msg: fmt.Sprintf("The packages ask for both the \"%s\" and the \"%s\" build"+
-					" of %s.", hint, d.hint, gameName)}
+					" of %s.", hint, d.hint, gameName), Code: lip.CodeUnresolved}
 			}
 			if hint == "" {
 				hint = d.hint
@@ -423,7 +427,7 @@ func (e *Engine) requestGame(ctx context.Context, ws *workspace, op operation, r
 	ws.game = game
 	if op.uninstall {
 		return nil, &Error{Msg: fmt.Sprintf("Cannot uninstall '%s': %s never removes the game of a workspace;"+
-			" uninstalling packages leaves it as it is.", game.arg, host.AppName())}
+			" uninstalling packages leaves it as it is.", game.arg, host.AppName()), Code: lip.CodeInvalidArgument}
 	}
 	if ws.gameTarget, err = e.targetGame(ctx, ws, game); err != nil {
 		return nil, err

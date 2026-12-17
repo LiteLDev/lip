@@ -13,6 +13,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	lip "github.com/LiteLDev/lip/sdk/go"
 	"github.com/LiteLDev/lip/sdk/go/archive"
 	"github.com/LiteLDev/lip/sdk/go/doc"
 	"github.com/LiteLDev/lip/sdk/go/host"
@@ -282,7 +283,8 @@ func (in *Installer) PlanInstall(ctx context.Context, view *View, opts Options, 
 			var unavailable *archive.UnavailableError
 			if errors.As(err, &unavailable) {
 				return nil, &Error{Msg: fmt.Sprintf("Cannot install %s: the package manager could not obtain asset %d"+
-					" (%s) of the package, so nothing was changed.", lbl, i, describeAsset(entry, i)), Err: err}
+					" (%s) of the package, so nothing was changed.", lbl, i, describeAsset(entry, i)), Err: err,
+					Code: lip.CodeDownloadFailed}
 			}
 			return nil, err
 		}
@@ -333,7 +335,7 @@ func (in *Installer) PlanInstall(ctx context.Context, view *View, opts Options, 
 				return nil, err
 			}
 			return nil, &Error{Msg: fmt.Sprintf("Cannot install %s: the package manager could not get the files of the"+
-				" package, so nothing was changed.", lbl), Err: err}
+				" package, so nothing was changed.", lbl), Err: err, Code: lip.CodeDownloadFailed}
 		}
 	}
 
@@ -403,7 +405,7 @@ func (in *Installer) plan(ctx context.Context, pkg *Package, m *mounted, root st
 			cleaned, ok := in.cleanExternal(target)
 			if !ok {
 				return &Error{Msg: fmt.Sprintf("Cannot install %s: it places a file at '%s', which is not a"+
-					" valid path. Report this to the author of the package.", lbl, target)}
+					" valid path. Report this to the author of the package.", lbl, target), Code: lip.CodeFileConflict}
 			}
 			k := pathKey(cleaned)
 			if _, ok := targets[k]; !ok {
@@ -427,12 +429,14 @@ func (in *Installer) plan(ctx context.Context, pkg *Package, m *mounted, root st
 		if len(segments) == 0 {
 			return &Error{Msg: fmt.Sprintf("Cannot install %s: its package file places a file at '%s',"+
 				" which is not a valid path inside the workspace (a relative path with '/' separators"+
-				" and without '..'). Report this to the author of the package.", lbl, target)}
+				" and without '..'). Report this to the author of the package.", lbl, target),
+				Code: lip.CodeFileConflict}
 		}
 		if in.aliasesOnWindows(strings.Join(segments, "/")) {
 			return &Error{Msg: fmt.Sprintf("Cannot install %s: its package file places a file at"+
 				" '%s', which is not a valid path on Windows (a name in it ends with '.' or a"+
-				" space, or contains ':'). Report this to the author of the package.", lbl, target)}
+				" space, or contains ':'). Report this to the author of the package.", lbl, target),
+				Code: lip.CodeFileConflict}
 		}
 		long, ok := in.longName(root, strings.Join(segments, "/"))
 		if !ok {
@@ -443,7 +447,7 @@ func (in *Installer) plan(ctx context.Context, pkg *Package, m *mounted, root st
 		if IsMetaPath(target) {
 			return &Error{Msg: fmt.Sprintf("Cannot install %s: its package file places a file at '%s',"+
 				" inside %s, which is reserved for the package manager. Report this to the author of the package.",
-				lbl, target, pkgmodel.MetaDir)}
+				lbl, target, pkgmodel.MetaDir), Code: lip.CodeFileConflict}
 		}
 		k := pathKey(target)
 		if _, ok := targets[k]; !ok {
@@ -580,7 +584,8 @@ func (in *Installer) plan(ctx context.Context, pkg *Package, m *mounted, root st
 	if len(conflicts) > 0 {
 		return nil, nil, &Error{Msg: fmt.Sprintf("Cannot install %s: it would overwrite files that belong"+
 			" to other installed packages: %s. Uninstall those packages first, or ask the authors"+
-			" of the packages to resolve the conflict.", lbl, strings.Join(conflicts, ", "))}
+			" of the packages to resolve the conflict.", lbl, strings.Join(conflicts, ", ")),
+			Code: lip.CodeFileConflict}
 	}
 
 	preserve, err := compileAll(entry.Preserve)
@@ -596,7 +601,7 @@ func (in *Installer) plan(ctx context.Context, pkg *Package, m *mounted, root st
 		if !isInside(bound, full) {
 			return nil, nil, &Error{Msg: fmt.Sprintf("Cannot install %s: its package file places a file at"+
 				" '%s', which is outside the workspace. Report this to the author of the package.",
-				lbl, s.target)}
+				lbl, s.target), Code: lip.CodeFileConflict}
 		}
 		if view.DirectoryExists(full) {
 			return nil, nil, &Error{Msg: fmt.Sprintf("Cannot install %s: it writes the file '%s', but a"+
@@ -641,7 +646,7 @@ func planPlacement(lbl string, asset int, placement pkgmodel.Placement, files []
 		}
 		return &Error{Msg: fmt.Sprintf("Cannot install %s: its package file places the file '%s' of"+
 			" asset %d, but the asset has no such file. Report this to the author of the package.",
-			lbl, placement.Src, asset)}
+			lbl, placement.Src, asset), Code: lip.CodeInvalidPackage}
 
 	case pkgmodel.PlacementDirectory:
 		matched := 0
@@ -656,7 +661,7 @@ func planPlacement(lbl string, asset int, placement pkgmodel.Placement, files []
 		if matched == 0 {
 			return &Error{Msg: fmt.Sprintf("Cannot install %s: its package file places the directory"+
 				" '%s' of asset %d, but the asset has no file below it. Report this to the author of"+
-				" the package.", lbl, placement.Src, asset)}
+				" the package.", lbl, placement.Src, asset), Code: lip.CodeInvalidPackage}
 		}
 
 	case pkgmodel.PlacementGlob:
@@ -1075,14 +1080,14 @@ func (in *Installer) Apply(ctx context.Context, tx *txn.Transaction, plan *Plan,
 			if IsMetaPath(target) {
 				return nil, &Error{Msg: fmt.Sprintf("Cannot install %s: it writes '%s', inside %s, which"+
 					" is reserved for the package manager. Report this to the author of the package.", plan.Name, target,
-					pkgmodel.MetaDir)}
+					pkgmodel.MetaDir), Code: lip.CodeFileConflict}
 			}
 			overridden := ""
 			if owner, ok := owners.OwnerOf(target); ok && !s.Unowned && !ref.NamesEqual(owner, plan.Name) {
 				if !plan.OverridableOwners[ref.Fold(owner)] {
 					return nil, &Error{Msg: fmt.Sprintf("Cannot install %s: it writes '%s', which belongs to"+
 						" %s. Uninstall one of the packages first, or ask the authors of the packages to"+
-						" resolve the conflict.", plan.Name, target, owner)}
+						" resolve the conflict.", plan.Name, target, owner), Code: lip.CodeFileConflict}
 				}
 				overridden = owner
 			}
@@ -1359,7 +1364,7 @@ func (in *Installer) runScripts(ctx context.Context, pkg, name, stage string, co
 			}
 			return &Error{Msg: fmt.Sprintf("In the %s hook of %s, the command '%s' failed. The package manager undoes"+
 				" the file changes of this operation, but not what hook commands changed.",
-				stage, name, command), Err: err}
+				stage, name, command), Err: err, Code: lip.CodeHookFailed}
 		}
 		finished = i + 1
 	}

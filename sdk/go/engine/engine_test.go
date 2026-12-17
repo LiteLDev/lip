@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	lip "github.com/LiteLDev/lip/sdk/go"
 	"github.com/LiteLDev/lip/sdk/go/doc"
 	"github.com/LiteLDev/lip/sdk/go/pkgfile"
 	"github.com/LiteLDev/lip/sdk/go/pkgmodel"
@@ -238,7 +239,8 @@ func TestInstallAlreadyExplicitFails(t *testing.T) {
 	h.addLibAndApp(true, false)
 	h.must(h.install(libID))
 	err := h.install(libID)
-	if !errors.Is(err, ErrAlreadyExplicitlyInstalled) || !strings.Contains(err.Error(), "already explicitly installed") {
+	if !errors.Is(err, ErrAlreadyExplicitlyInstalled) || !strings.Contains(err.Error(), "already explicitly installed") ||
+		CodeOf(err) != lip.CodeAlreadyInstalled {
 		t.Fatalf("err = %v", err)
 	}
 }
@@ -521,7 +523,8 @@ func TestUninstallNotInstalledFails(t *testing.T) {
 	h := newHarness(t)
 	h.addLibAndApp(true, false)
 	h.must(h.install(libID))
-	if err := h.uninstall(appID); err == nil || !strings.Contains(err.Error(), "is not installed in this workspace") {
+	if err := h.uninstall(appID); err == nil || !strings.Contains(err.Error(), "is not installed in this workspace") ||
+		CodeOf(err) != lip.CodeNotInstalled {
 		t.Fatalf("err = %v", err)
 	}
 	single(t, h.lock())
@@ -800,7 +803,8 @@ func TestUpdateTwoArgumentsOfOneIdentitySatisfiesBoth(t *testing.T) {
 func TestUpdateNotInstalledFails(t *testing.T) {
 	h := newHarness(t)
 	h.addLibAndApp(true, false)
-	if err := h.update(appID); err == nil || !strings.Contains(err.Error(), "is not installed in this workspace") {
+	if err := h.update(appID); err == nil || !strings.Contains(err.Error(), "is not installed in this workspace") ||
+		CodeOf(err) != lip.CodeNotInstalled {
 		t.Fatalf("err = %v", err)
 	}
 	if h.hasLock() {

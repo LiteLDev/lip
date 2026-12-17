@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	lip "github.com/LiteLDev/lip/sdk/go"
 	"github.com/LiteLDev/lip/sdk/go/install"
 	"github.com/LiteLDev/lip/sdk/go/pkgfile"
 	"github.com/LiteLDev/lip/sdk/go/pkgmodel"
@@ -61,7 +62,7 @@ func TestInstallSecondPackagePostInstallFailsUndoesFirstPackageAndKeepsWorkspace
 
 	err := h.install("a.zip", "b.zip")
 	var cf *install.CommandFailedError
-	if !errors.As(err, &cf) {
+	if !errors.As(err, &cf) || CodeOf(err) != lip.CodeHookFailed {
 		t.Fatalf("err = %v", err)
 	}
 	if h.ran("a-post") != 1 {
@@ -254,7 +255,7 @@ func TestWorkspaceLockHeldFailsAtOnce(t *testing.T) {
 	}
 	defer m.Close()
 	var busy *txn.BusyError
-	if err := h.install(libID); !errors.As(err, &busy) {
+	if err := h.install(libID); !errors.As(err, &busy) || CodeOf(err) != lip.CodeWorkspaceLocked {
 		t.Fatalf("err = %v", err)
 	}
 }

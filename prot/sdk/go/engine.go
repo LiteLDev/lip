@@ -79,6 +79,7 @@ import (
 	"net/http"
 	"time"
 
+	lip "github.com/LiteLDev/lip/sdk/go"
 	"github.com/LiteLDev/lip/sdk/go/graph"
 	"github.com/LiteLDev/lip/sdk/go/host"
 	"github.com/LiteLDev/lip/sdk/go/install"
@@ -164,18 +165,23 @@ func SkipHooks(ctx context.Context, runHooks bool) bool { panic("stub") }
 // neither it returns nil, which is host.Unattended.
 func ConfirmHooksFor(ctx context.Context, fallback host.Confirmer) host.Confirmer { panic("stub") }
 
-// CodeOf is the stable error code of an error of the engine (Code*), "" for
-// an error without one.
+// CodeOf is the error code (lip.Code*; prot/lip-sdk.3.scd, "Errors") of an
+// error of an operation of the engine, "" for nil: lip.CodeTaskCancelled for a
+// cancelled operation (context.Canceled, context.DeadlineExceeded); else the
+// code of the outermost failure in the chain of err (errors.Unwrap) that has
+// one, a download failure (lip.CodeDownloadFailed) giving way to a more
+// specific code of its causes; else lip.CodeOperationFailed. An error that the
+// host's own interfaces gave stays reachable through errors.Unwrap.
 func CodeOf(err error) string { panic("stub") }
 
-// The stable error codes of the engine: they keep their meaning in every
-// release of this major version (CodeOf).
+// CodeVersionNotFound and CodeGameVersionUnsupported are lip.CodeVersionNotFound
+// and lip.CodeGameVersionUnsupported, kept here for the callers of CodeOf.
 const (
 	// CodeVersionNotFound: no build of the game satisfies what is asked.
-	CodeVersionNotFound = "ERR_PKG_VERSION_NOT_FOUND"
+	CodeVersionNotFound = lip.CodeVersionNotFound
 	// CodeGameVersionUnsupported: the operation needs a game that the
 	// workspace does not have, and installing it was declined.
-	CodeGameVersionUnsupported = "ERR_PKG_GAME_VERSION_UNSUPPORTED"
+	CodeGameVersionUnsupported = lip.CodeGameVersionUnsupported
 )
 
 // PlannedAction is what an operation does to one package (PlannedPackage).
@@ -512,8 +518,8 @@ func (e *Engine) CacheClean(ctx context.Context) error { panic("stub") }
 type Error struct {
 	Msg string
 	Err error
-	// Code is the stable error code of the failure (Code*), "" when it has
-	// none.
+	// Code is the error code of the failure (lip.Code*), "" when its causes
+	// tell it (CodeOf).
 	Code string
 	// contains filtered or unexported fields
 }

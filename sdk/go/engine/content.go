@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	lip "github.com/LiteLDev/lip/sdk/go"
 	"github.com/LiteLDev/lip/sdk/go/host"
 	"github.com/LiteLDev/lip/sdk/go/localcontent"
 	"github.com/LiteLDev/lip/sdk/go/pkgfile"
@@ -78,7 +79,8 @@ func (e *Engine) ImportLocalMod(ctx context.Context, path string) (string, error
 		return "", err
 	}
 	if p.Type != string(pkgmodel.AssetMcmod) {
-		return "", &Error{Msg: fmt.Sprintf("'%s' is no mod: it is content of the type \"%s\".", path, p.Type)}
+		return "", &Error{Msg: fmt.Sprintf("'%s' is no mod: it is content of the type \"%s\".", path, p.Type),
+			Code: lip.CodeInvalidArgument}
 	}
 	stored, err := e.Store(ctx, p)
 	if err != nil {

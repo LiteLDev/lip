@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	lip "github.com/LiteLDev/lip/sdk/go"
 	"github.com/LiteLDev/lip/sdk/go/archive"
 	"github.com/LiteLDev/lip/sdk/go/fetch"
 	"github.com/LiteLDev/lip/sdk/go/gitproto"
@@ -282,7 +283,7 @@ func TestFirstCandidateFailureMessage(t *testing.T) {
 		" place the package manager looked failed:\n  - " + libID + ": the repository has no version tags (tags named like 'v1.2.3')," +
 		" so it has no version to install; a branch, tag or commit can be named with '@branch:<name>'," +
 		" '@tag:<name>' or '@rev:<commit>'\nCheck the spelling of the package and the version you asked for."
-	if err == nil || err.Error() != want || !errors.Is(err, ErrNoPackageFound) {
+	if err == nil || err.Error() != want || !errors.Is(err, ErrNoPackageFound) || CodeOf(err) != lip.CodeUnresolved {
 		t.Fatalf("err = %q", err)
 	}
 	if err := h.install(appID); !errors.Is(err, ErrNoPackageFound) {
