@@ -1,16 +1,19 @@
 using System.IO.Abstractions;
+using System.Text;
 using Lip.Cli.Host;
+using Lip.Cli.Infrastructure;
 using Lip.Cli.Servers;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Pages.Server;
+using Lip.Cli.Tui.Pages.Settings;
 using Lip.Cli.Tui.Pages.Workspaces;
 using Lip.Cli.Tui.Widgets;
 using Lip.Cli.Workspaces;
 using Lip.Sdk.Config;
-using Lip.Sdk.Infrastructure;
-using Lip.Sdk.Mcmod;
-using Lip.Sdk.PublicApi;
+using Lip.Sdk.Engine;
 using Lip.Sdk.ServerFiles;
+using Lip.Sdk.Versions;
+using SdkConfig = Lip.Sdk.Config.Config;
 
 namespace Lip.Cli.Tui.Pages.Workspace;
 
@@ -42,6 +45,7 @@ public sealed class WorkspacePage : Page {
   /// is restarted, unknown when that was not read; its server.properties, when it has one that
   /// was read; whether it has a package file.
   private sealed record Info(
+      GameVersion? Game,
       IReadOnlyList<InstalledPackage>? Packages,
       string? Error,
       bool? AutoRestart,
@@ -220,7 +224,7 @@ public sealed class WorkspacePage : Page {
     }
 
     AppContext context = Context;
-    LipClient client = _list.IsCurrent(entry) ? context.Client : context.ClientFor(path);
+    LipWorkspace client = _list.IsCurrent(entry) ? context.Client : context.ClientFor(path);
     IFileSystem fileSystem = context.FileSystem;
     int generation = _generation;
     void Done(Info info) {
@@ -230,37 +234,37 @@ public sealed class WorkspacePage : Page {
       }
     }
 
-    // What was read is of the workspace at the path, whichever one is selected now.
     context.Background(
         () => ReadInfo(client, fileSystem, path),
         Done,
-        ex => Done(new Info(null, ex.Message, null, null, false)),
+        ex => Done(new Info(null, null, ex.Message, null, null, false)),
         anyWorkspace: true);
   }
 
-  private static async Task<Info> ReadInfo(LipClient client, IFileSystem fileSystem, string path) {
-    IReadOnlyList<InstalledPackage> packages = await client.ListPackages();
+  private static async Task<Info> ReadInfo(LipWorkspace client, IFileSystem fileSystem, string path) {
+    Engine engine = await client.OpenEngineAsync();
+    GameVersion? game = await engine.GameAsync();
+    IReadOnlyList<InstalledPackage> packages = await engine.PackagesAsync();
     bool? restart = null;
     try {
-      restart = await client.ConfigGet(ConfigStore.RestartKey, workspace: true)
-          == ConfigStore.RestartOnFailure;
+      restart = await client.ConfigStore.GetAsync(Scope.Workspace, SdkConfig.Restart) == "on-failure";
     }
     catch (Exception) {
-      // The setting is said to be unknown.
     }
 
     ServerProperties? properties = null;
     try {
-      if (await client.ReadConfigFile(ServerProperties.FileName) is { } text) {
-        properties = ServerProperties.Parse(text);
+      string propPath = fileSystem.Path.Join(path, "server.properties");
+      if (fileSystem.File.Exists(propPath)) {
+        properties = ServerFiles.ParseProperties(
+            await fileSystem.File.ReadAllTextAsync(propPath, Encoding.UTF8));
       }
     }
     catch (Exception) {
-      // The settings of the server are said to be unknown.
     }
 
-    bool manifest = fileSystem.File.Exists(fileSystem.Path.Join(path, PackageFormat.FileName));
-    return new Info(packages, null, restart, properties, manifest);
+    bool manifest = fileSystem.File.Exists(fileSystem.Path.Join(path, "lip.toml"));
+    return new Info(game, packages, null, restart, properties, manifest);
   }
 
   /// What the information pane says: of the row that adds a folder, one sentence; of a
@@ -296,13 +300,14 @@ public sealed class WorkspacePage : Page {
     }
 
     IReadOnlyList<InstalledPackage>? packages = info?.Packages;
-    InstalledPackage? game = packages?.FirstOrDefault(p => p.IsGame);
-    InstalledPackage? loader = packages?.FirstOrDefault(p => p.IsLoader);
-    IReadOnlyList<InstalledPackage> mods =
-        packages is null ? [] : InstalledPackage.Mods(packages);
+    GameVersion? game = info?.Game;
+    InstalledPackage? loader = packages?.FirstOrDefault(p => GameSetup.IsLoaderRepository(p.Id));
+    List<InstalledPackage> mods = packages is null
+        ? []
+        : [.. packages.Where(p => !GameSetup.IsGameId(p.Id) && !GameSetup.IsLoaderRepository(p.Id))];
     lines.AddRange([
       Line(WorkspaceText.Game, Value(
-          info, game is null ? null : $"{game.Version} · {Build(game)}",
+          info, game is null ? null : $"{game.Release} · {Build(game)}",
           WorkspaceText.NotInstalled)),
       Line(WorkspaceText.Loader, Value(
           info, loader is null ? null : $"{LoaderName(loader)} {loader.Version}",
@@ -333,19 +338,18 @@ public sealed class WorkspacePage : Page {
 
   private static StyledLine Unknown => new("…", Theme.Muted);
 
-  /// A value: unknown until the workspace is read, then the value, or what stands for none.
   private static StyledLine Value(Info? info, string? value, string none) =>
       info is null ? Unknown
           : value is null ? new StyledLine(none, Theme.Muted)
           : new StyledLine(value);
 
-  /// A value of server.properties: "—" where the workspace has none.
   private static StyledLine Property(Info? info, string key) =>
-      Value(info, info?.Properties?.Find(key)?.Value is { Length: > 0 } value ? value : null, "—");
+      Value(info, info?.Properties?.Get(key) is { Length: > 0 } value ? value : null, "—");
 
-  /// The build of the game: Linux for the variant "linux", Windows otherwise.
-  private static string Build(InstalledPackage game) =>
-      game.BuildHint == VirtualGame.LinuxBuild ? "Linux" : "Windows";
+  private static string Build(GameVersion game) =>
+      string.Equals(game.BuildHint, "linux", StringComparison.OrdinalIgnoreCase)
+          ? "Linux"
+          : "Windows";
 
   /// The name of the loader: the last part of its repository.
   private static string LoaderName(InstalledPackage loader) =>
@@ -371,23 +375,26 @@ public sealed class WorkspacePage : Page {
   /// meanwhile. The check belongs to the start of the interface and not to a workspace, so
   /// another workspace being selected does not drop its result.
   private void CheckGithub() {
-    if (Context.GithubProbe is not { } probe) {
+    if (Context.ProbeGithub is not { } probe) {
       return;
     }
 
-    LipClient client = Context.Client;
+    LipWorkspace client = Context.Client;
     Context.Background(
-        // In mainland China, lip uses the automatic proxy, and does not check.
-        async () => await client.GithubProxy() is null && client.AutomaticGithubProxy() is null
-            ? await probe.Check(null)
-            : null,
+        async () => {
+          if (await client.ConfiguredGithubProxyAsync() is not null
+              || client.AutomaticGithubProxy() is not null) {
+            return (string?)null;
+          }
+
+          return await probe("", CancellationToken.None);
+        },
         failure => {
           if (failure is not null) {
             _githubFailure = failure;
             AskAboutGithubWhenIdle();
           }
         },
-        // A failure of the check is no failure of the interface.
         ex => RunTrace.Write("github", "The GitHub check did not run: " + ex),
         anyWorkspace: true);
   }
@@ -425,11 +432,10 @@ public sealed class WorkspacePage : Page {
 
         break;
       case GithubAnswer.Direct:
-        // As lip config set github_proxy "" does: configured, so lip does not ask again.
-        LipClient client = Context.Client;
+        LipWorkspace client = Context.Client;
         bool started = Context.RunOperation(
             CommonText.ConnectDirectly,
-            _ => client.ConfigSet(ConfigStore.GithubProxyKey, ""),
+            ct => client.ConfigStore.SetAsync(Scope.User, SdkConfig.GithubProxy, "", ct),
             _ => Context.Toast(WorkspaceText.GithubDirectSaved, ToastKind.Good));
         if (!started) {
           // Another operation runs: the answer was not carried out, so ask again after it.

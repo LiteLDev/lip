@@ -1,17 +1,16 @@
 using System.ComponentModel;
 using System.Text.Json;
-using Lip.Sdk.PublicApi;
+using Lip.Cli.Host;
+using Lip.Sdk.Config;
 using Spectre.Console;
 using Spectre.Console.Cli;
 
 namespace Lip.Cli.Commands;
 
-/// lip config get (prot/lip-config.1.scd): the value of a key, or with --json the value as a JSON
-/// string, or null when the key has no value.
-public class ConfigGetCommand(LipClient lipClient, CommandOutput output)
+public class ConfigGetCommand(LipWorkspace workspace, CommandOutput output)
     : AsyncCommand<ConfigGetCommand.Settings> {
   private readonly CommandOutput _output = output;
-  private readonly LipClient _lipClient = lipClient;
+  private readonly LipWorkspace _workspace = workspace;
 
   public class Settings : CommandSettings {
     [CommandArgument(0, "<KEY>")]
@@ -27,8 +26,10 @@ public class ConfigGetCommand(LipClient lipClient, CommandOutput output)
     public bool Json { get; init; }
   }
 
-  public override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken) {
-    string? value = await _lipClient.ConfigGet(settings.Key, settings.Workspace);
+  public override async Task<int> ExecuteAsync(
+      CommandContext context, Settings settings, CancellationToken cancellationToken) {
+    string? value = await _workspace.ConfigStore.GetAsync(
+        settings.Workspace ? Scope.Workspace : Scope.User, settings.Key, cancellationToken);
 
     if (settings.Json) {
       _output.Out.WriteLine(JsonSerializer.Serialize(
@@ -37,9 +38,7 @@ public class ConfigGetCommand(LipClient lipClient, CommandOutput output)
       Table table = new();
       table.AddColumn("Key");
       table.AddColumn("Value");
-
       table.AddRow(Markup.Escape(settings.Key), ConfigListCommand.Describe(value));
-
       _output.Console.Write(table);
     }
 

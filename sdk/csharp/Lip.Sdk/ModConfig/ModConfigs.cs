@@ -6,10 +6,10 @@ namespace Lip.Sdk.ModConfig;
 
 /// An installed mod and its configuration files, paths relative to the workspace and
 /// '/'-separated.
-public sealed record ModConfigFiles(string ModName, string Identity, IReadOnlyList<string> Files);
+internal sealed record ModConfigFiles(string ModName, string Identity, IReadOnlyList<string> Files);
 
 /// Finds the configuration files of the installed mods (prot/lip-tui.1.scd, "Configuration").
-public static class ModConfigs {
+internal static class ModConfigs {
   private static readonly string[] _extensions = [".json", ".toml"];
 
   /// The installed mods of the state file, in its order, with the configuration files in their

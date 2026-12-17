@@ -1,29 +1,26 @@
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Widgets;
 using Lip.Sdk.Catalog;
-using Lip.Sdk.Mcmod;
-using Lip.Sdk.PackageFile;
+using Lip.Sdk.Versions;
 using Semver;
 
 namespace Lip.Cli.Tui.Pages.Tools;
 
-/// Finds a mod of Resources (prot/lip-tui.1.scd, "Catalogue") to depend on: what is
-/// typed searches the mods as the Resources page does, ↑ and ↓ move, Enter chooses.
 public sealed class ResourcesDialog : Dialog {
-  private readonly ModCatalogClient _catalog;
-  private readonly Action<CatalogMod> _chosen;
+  private readonly CatalogClient _catalog;
+  private readonly Action<Package> _chosen;
   private readonly TextField _search = new();
-  private readonly ListView<CatalogMod> _list;
+  private readonly ListView<Package> _list;
   private CatalogIndex? _index;
   private string? _error;
   private bool _loading;
 
-  public ResourcesDialog(ModCatalogClient catalog, Action<CatalogMod> chosen) {
+  public ResourcesDialog(CatalogClient catalog, Action<Package> chosen) {
     _catalog = catalog;
     _chosen = chosen;
-    _list = new ListView<CatalogMod>(mod => new StyledLine()
+    _list = new ListView<Package>(mod => new StyledLine()
         .Add(Cells.Pad(mod.Name, 24) + " ")
-        .Add(mod.Id, Theme.Muted)) {
+        .Add(mod.Identifier, Theme.Muted)) {
       Empty = () => _error ?? (_index is null ? CommonText.Loading : ManifestEditorText.NoMatch),
     };
   }
@@ -45,9 +42,9 @@ public sealed class ResourcesDialog : Dialog {
     _list.Draw(screen, inner.Shrink(top: 2, bottom: 3), true);
     screen.Write(inner.X, inner.Bottom - 3, new string('─', inner.Width), Theme.Border);
     if (_list.HasCurrent) {
-      CatalogMod mod = _list.Current;
+      Package mod = _list.Current;
       List<string> about = TextWidth.Wrap(mod.Description, inner.Width);
-      screen.WriteFit(inner.X, inner.Bottom - 2, inner.Width, mod.Id, Theme.Accent);
+      screen.WriteFit(inner.X, inner.Bottom - 2, inner.Width, mod.Identifier, Theme.Accent);
       screen.WriteFit(inner.X, inner.Bottom - 1, inner.Width, about.FirstOrDefault() ?? "", Theme.Muted);
     }
   }
@@ -59,7 +56,7 @@ public sealed class ResourcesDialog : Dialog {
         return;
       case ConsoleKey.Enter:
         if (_list.HasCurrent) {
-          CatalogMod mod = _list.Current;
+          Package mod = _list.Current;
           Close();
           _chosen(mod);
         }
@@ -78,7 +75,6 @@ public sealed class ResourcesDialog : Dialog {
     }
   }
 
-  /// Reads the index of the catalogue once.
   private void Load() {
     if (_loading || _index is not null || Owner is null) {
       return;
@@ -86,9 +82,9 @@ public sealed class ResourcesDialog : Dialog {
 
     _loading = true;
     _error = null;
-    ModCatalogClient catalog = _catalog;
+    CatalogClient catalog = _catalog;
     Context.Background(
-        () => catalog.GetIndexAsync(),
+        () => catalog.LoadAsync(refresh: false),
         index => {
           _index = index;
           Select();
@@ -102,16 +98,13 @@ public sealed class ResourcesDialog : Dialog {
 
   private void Select() {
     if (_index is not null) {
-      _list.Items = CatalogQuery.Select(
-          _index, _search.Value, CatalogFilter.For(null), CatalogSort.Relevance);
+      _list.Items = Catalog.Search(
+          _index.Packages,
+          new Query(_search.Value, [], [], new Facet([], []), [], [], [], null, null, "relevance"));
     }
   }
 }
 
-/// Asks for the version of a dependency: at the top, when the package has variants, a row of
-/// them that ← and → choose from; below, its versions, newest first, and a last row for a
-/// range without a version. chosen gets the key of the dependency, with the variant, and the
-/// version, or null.
 public sealed class DependencyVersionDialog : Dialog {
   private readonly string _id;
   private readonly PackageLookup _lookup;
@@ -121,15 +114,15 @@ public sealed class DependencyVersionDialog : Dialog {
   private int _variant;
   private IReadOnlyList<SemVersion> _versions = [];
 
-  /// key: the package id, with #variant when the variant is already known.
   public DependencyVersionDialog(
       string key, PackageLookup lookup, SemVersion? selected, Action<string, SemVersion?> chosen) {
     _id = key.Split('#')[0];
     _lookup = lookup;
     _chosen = chosen;
     string variant = DependencyChecks.Variant(key);
-    _variants = key.Contains('#') || lookup.Detail is null ? [variant]
-        : lookup.Detail.ServerVariants();
+    _variants = key.Contains('#') || lookup.Detail is null
+        ? [variant]
+        : ServerVariants(lookup.Detail);
     _variant = Math.Max(0, _variants.ToList().IndexOf(variant));
     _list = new ListView<int>(Render) { Wrap = true };
     Refresh();
@@ -138,6 +131,16 @@ public sealed class DependencyVersionDialog : Dialog {
           v => SemVersion.PrecedenceComparer.Compare(v, selected) == 0);
       _list.Selected = Math.Max(0, at);
     }
+  }
+
+  private static IReadOnlyList<string> ServerVariants(Detail detail) {
+    List<string> variants = [
+      .. detail.Versions
+          .SelectMany(v => Catalog.OfferedVariants(v, "server", ""))
+          .Distinct(StringComparer.Ordinal)
+          .OrderBy(v => v.Length == 0 ? 0 : 1),
+    ];
+    return variants.Count == 0 ? [""] : variants;
   }
 
   public override IReadOnlyList<Hint> Hints => [
@@ -228,8 +231,8 @@ public sealed class DependencyVersionDialog : Dialog {
     }
 
     SemVersion version = _versions[index];
-    DateTimeOffset? released = _lookup.Detail?.Versions
-        .FirstOrDefault(v => v.Version == version.ToString())?.Released;
+    DateTimeOffset? released = ModDetails.ParseTimestamp(_lookup.Detail?.Versions
+        .FirstOrDefault(v => v.Version == version.ToString())?.Released);
     return new StyledLine()
         .Add(Cells.Pad(version.ToString(), 22) + " ")
         .Add(Cells.Pad(Cells.Date(released), 12), Theme.Muted)
@@ -237,9 +240,6 @@ public sealed class DependencyVersionDialog : Dialog {
   }
 }
 
-/// Asks for the range of a dependency: the presets for the version chosen (RangePresets), the
-/// recommended one first, and a range that the user types, checked as it is typed. ↑ and ↓
-/// move, typing goes to the typed range, Enter takes the range, Esc cancels.
 public sealed class RangeDialog : Dialog {
   private readonly string _key;
   private readonly SemVersion? _version;
@@ -249,8 +249,6 @@ public sealed class RangeDialog : Dialog {
   private readonly TextField _custom;
   private int _selected;
 
-  /// current: the range that the dependency has, when it has one. known: the versions of the
-  /// package, newest first, when they are known, to say how many the range has.
   public RangeDialog(
       string key, SemVersion? version, string? current, IReadOnlyList<SemVersion>? known,
       Action<string> done) {
@@ -276,10 +274,9 @@ public sealed class RangeDialog : Dialog {
 
   private bool OnCustom => _selected == _presets.Count;
 
-  /// The range chosen, or null when the typed one is not a range.
   private string? Range =>
       !OnCustom ? Of(_presets[_selected])
-          : VersionRange.TryParse(_custom.Value.Trim(), out _) ? _custom.Value.Trim()
+          : SemVersionRange.TryParse(_custom.Value.Trim(), out _) ? _custom.Value.Trim()
           : null;
 
   private string Of(RangePreset preset) =>
@@ -307,7 +304,7 @@ public sealed class RangeDialog : Dialog {
         OnCustom ? Theme.Strong : default);
     _custom.Draw(screen, inner.X + labels + 1, customY, inner.Width - labels - 3, OnCustom, "*");
     if (_custom.Value.Trim().Length > 0) {
-      bool valid = VersionRange.TryParse(_custom.Value.Trim(), out _);
+      bool valid = SemVersionRange.TryParse(_custom.Value.Trim(), out _);
       screen.Write(inner.Right - 1, customY, valid ? "✓" : "✗", valid ? Theme.Good : Theme.Bad);
     }
 
@@ -325,9 +322,8 @@ public sealed class RangeDialog : Dialog {
           screen.Write(inner.X, at++, line, Theme.Bad, inner.Right);
         }
       }
-    } else if (_known is not null && Range is { } range && at < inner.Bottom
-        && VersionRange.TryParse(range, out VersionRange? parsed)) {
-      List<SemVersion> matching = [.. _known.Where(parsed!.IsSatisfiedBy)];
+    } else if (_known is not null && Range is { } range && at < inner.Bottom) {
+      List<SemVersion> matching = [.. _known.Where(v => Versions.Satisfies(v.ToString(), range))];
       screen.WriteFit(
           inner.X, at, inner.Width,
           ManifestEditorText.Matches(matching.Count, matching.FirstOrDefault()?.ToString()),
@@ -355,7 +351,6 @@ public sealed class RangeDialog : Dialog {
         return;
     }
 
-    // Typing on a preset types a range instead.
     if (!OnCustom && key.KeyChar > ' ' && key.KeyChar != '\x7f'
         && !key.Modifiers.HasFlag(ConsoleModifiers.Control)) {
       _custom.Set("");

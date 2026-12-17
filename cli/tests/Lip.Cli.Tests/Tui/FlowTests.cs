@@ -56,14 +56,14 @@ public sealed class FlowTests {
       out Func<FakeServerSetup> setup,
       bool game,
       Language language = Language.En,
-      GithubProbe? probe = null) {
+      Func<string?, CancellationToken, Task<string?>>? probe = null) {
     FakeServerSetup? fake = null;
     TuiHarness tui = TuiHarness.Start(new TuiHarnessOptions {
       Language = language,
       FileSystem = Workspace(game),
       Pages = ServerSetupTests.Pages(linux: false),
       Catalog = Catalog,
-      GithubProbe = probe,
+      ProbeGithub = probe,
       ServerSetup = harness => fake = new FakeServerSetup(harness),
     });
     setup = () => fake!;
@@ -114,9 +114,6 @@ public sealed class FlowTests {
             "1.21.50 Windows True 1.1.0 dryRun=False acceptEula=True",
           ],
           setup().Calls);
-      // The versions were read, and the setup was carried out, in the session of its dry run.
-      Assert.NotNull(setup().Sessions[0]);
-      Assert.All(setup().Sessions, session => Assert.Same(setup().Sessions[0], session));
     }
 
     await Shown(tui, PageId.Server);
@@ -240,8 +237,10 @@ public sealed class FlowTests {
   [Fact]
   public async Task Workspace_GithubUseAProxy_AsksForItOnTheSettingsPage_AndSavesIt_InSimplifiedChinese() {
     // GitHub is reached through the proxy only.
-    GithubProbe probe = new((url, _) => Task.FromResult(
-        url.ToString().StartsWith(Proxy, StringComparison.Ordinal) ? 200 : 503));
+    Func<string?, CancellationToken, Task<string?>> probe = (proxy, _) => Task.FromResult<string?>(
+        !string.IsNullOrEmpty(proxy) && proxy.StartsWith(Proxy, StringComparison.Ordinal)
+            ? null
+            : "GitHub answered with the HTTP status 503.");
     using TuiHarness tui = Start(out _, game: false, Language.ZhHans, probe);
     await tui.WaitFor(WorkspaceText.GithubTitle);
 

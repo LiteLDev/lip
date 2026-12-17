@@ -7,9 +7,10 @@ public final class VariantEntries {
     private final String name;
     private final List<Entry> entries;
 
-    VariantEntries(String name, List<Entry> entries) {
+    public VariantEntries(String name, List<Entry> entries) {
         this.name = name;
-        this.entries = java.util.Collections.unmodifiableList(new java.util.ArrayList<>(entries));
+        this.entries = entries == null ? java.util.Collections.emptyList()
+                : java.util.Collections.unmodifiableList(new java.util.ArrayList<>(entries));
     }
 
     /** The name of the variant; "" for the default variant. */

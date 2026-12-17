@@ -4,7 +4,7 @@ namespace Lip.Sdk.Mcmod;
 /// the state file records of it (prot/state.json.5.scd): the variant of its source, its
 /// source with a local path as a file: URI, and, for a remote repository, the commit its
 /// archive was at.
-public record InstalledPackage(string Identity, string Version, bool Explicit) {
+internal record InstalledPackage(string Identity, string Version, bool Explicit) {
   private readonly string _source = "";
 
   public string Variant { get; init; } = "";

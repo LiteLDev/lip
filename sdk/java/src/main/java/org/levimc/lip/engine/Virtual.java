@@ -1,5 +1,8 @@
 package org.levimc.lip.engine;
 
+import org.levimc.lip.internal.SemVerCore;
+import org.levimc.lip.internal.SourceChecks;
+
 /**
  * The kinds of dependency keys (lip-package(7), "Dependency kinds"): fake ones, which start with "@" ({@code @modpack},
  * {@code @library}; any other is ignored); short keys, expanded by {@link Source#expandBare}; the virtual dependency
@@ -15,7 +18,7 @@ final class Virtual {
 
     /** Whether a source names the game: minecraft or its alias bds, whatever its variant. */
     static boolean is(Source s) {
-        return s.kind == Source.Kind.REPO && (ClientGame.is(s.location) || GameDependency.isBds(s.location));
+        return s.kind == Source.Kind.REPO && SourceChecks.isGame(s.location);
     }
 
     /** The build hint of a virtual source: its variant ("windows", "linux" or ""). */
@@ -25,7 +28,7 @@ final class Virtual {
 
     /** A dependency key ("id" or "id#variant") with the alias bds written as minecraft; any other as it is. */
     static String canonical(String key) {
-        String game = ClientGame.canonicalDependency(key);
+        String game = SourceChecks.canonicalGameDependency(key);
         return game != null ? game : key;
     }
 
@@ -34,8 +37,8 @@ final class Virtual {
      * "windows" and "linux" only; null for a location that is not virtual.
      */
     static String checkVariant(String location, String variant) {
-        if (variant.isEmpty() || !ClientGame.is(location) && !GameDependency.isBds(location)) return null;
-        if (!ClientGame.isGameVariant(variant)) {
+        if (variant.isEmpty() || !SourceChecks.isGame(location)) return null;
+        if (!SourceChecks.isGameVariant(variant)) {
             return location + " has the variants \"windows\" and \"linux\" only, not \"" + variant + "\"";
         }
         return null;
@@ -47,9 +50,9 @@ final class Virtual {
      * release and itself. None when it is neither.
      */
     static java.util.List<String> versionsOf(String game) {
-        java.util.List<String> v = ClientGame.versions(game);
+        java.util.List<String> v = SourceChecks.clientGameVersions(game);
         if (!v.isEmpty() || game == null) return v;
-        SemVer s = SemVer.parse(game.trim());
+        SemVerCore s = SemVerCore.parse(game.trim());
         if (s == null) return v;
         String text = game.trim();
         int dash = text.indexOf('-');
@@ -62,7 +65,7 @@ final class Virtual {
      * patch does (lip-catalog(7), "Compatibility of the client").
      */
     static boolean satisfies(String game, String range) {
-        SemVer.Range r = range == null ? null : SemVer.Range.parse(range.trim());
+        SemVerCore.Range r = range == null ? null : SemVerCore.Range.parse(range.trim());
         java.util.List<String> v = versionsOf(game);
         if (r == null || v.isEmpty()) return false;
         if (r.matches(v.get(0))) return true;

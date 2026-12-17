@@ -1,156 +1,89 @@
+using System.Globalization;
 using System.Text.Json;
-using System.Text.Json.Nodes;
+using Lip.Sdk;
 using Lip.Sdk.ModConfig;
 
 namespace Lip.Cli.Tui.Pages.ModConfig;
 
-/// What a row of a JsonTree is.
 internal enum TreeRowKind {
-  /// A member of an object.
   Member,
-
-  /// An element of an array.
   Element,
-
-  /// The value of a file that holds neither an object nor an array.
   Value,
-
-  /// The row after the elements of an array that adds one.
   Add,
 }
 
-/// A row of a JsonTree: its name, its value, whether the user may not change it, and its index
-/// in the object or the array.
 internal sealed record TreeRow(
-    TreeRowKind Kind, string Name, JsonNode? Value, bool ReadOnly, int Index) {
-  /// Whether the value is an object or an array, which Enter opens.
-  public bool IsContainer => Value is JsonObject or JsonArray;
+    TreeRowKind Kind, string Name, Node? Value, bool ReadOnly, int Index) {
+  public bool IsContainer => Value?.Type is "object" or "array";
 
-  /// Whether the value is true or false, which Space switches.
-  public bool IsBoolean =>
-      Value is JsonValue value
-      && value.GetValueKind() is JsonValueKind.True or JsonValueKind.False;
+  public bool IsBoolean => Value?.Type == "boolean";
 }
 
-/// A JSON or TOML configuration file as it is edited (prot/lip-tui.1.scd, "Configuration"): a
-/// tree of objects and arrays, of which one level is shown at a time. A TOML file is edited as
-/// the JSON value it represents.
+/// Navigates and edits a mod configuration file via Lip.Sdk.ModConfig.ConfigEditor (delegating
+/// read-only checks, TOML null checks, JSON Pointer edits, and schema validation to Lip.Sdk).
 internal sealed class JsonTree {
-  // The levels opened, each with the JSON Pointer of its value.
-  private readonly List<(JsonNode Node, string Name, int Selected, string Pointer)> _path = [];
-  private readonly TomlConfigFile? _toml;
-  private JsonNode _root;
-  private string _saved;
-  private bool? _dirty;
+  private readonly List<(string Name, int Selected, string Pointer)> _path = [];
+  private readonly ConfigEditor _editor;
+  private Node _saved;
 
-  public JsonTree(JsonNode root) {
-    _root = root;
-    _saved = JsonConfigFile.Serialize(root);
+  public JsonTree(ConfigEditor editor, string format, string? schemaRef) {
+    _editor = editor;
+    IsToml = format == "toml";
+    SchemaRef = schemaRef;
+    _saved = editor.Value;
   }
 
-  public JsonTree(TomlConfigFile toml) : this(toml.Value) => _toml = toml;
+  public Node Value => _editor.Value;
 
-  /// The value of the file as it is edited.
-  public JsonNode Value => _root;
+  public bool IsToml { get; }
 
-  /// Whether the file is a TOML file, which cannot hold null.
-  public bool IsToml => _toml is not null;
+  public string? SchemaRef { get; }
 
-  /// The schema of the file, once it is loaded; null without one.
-  public ConfigSchema? Schema {
-    get;
-    set {
-      field = value;
-      _report = null;
-    }
-  }
+  public Report? Report => _editor.Report;
 
-  /// Whether the top-level member $schema is the schema reference, which the user does not
-  /// change.
-  public bool SchemaMember { get; set; }
+  public bool Dirty => !NodesEqual(_editor.Value, _saved);
 
-  private ConfigReport? _report;
-
-  /// What the schema says of the value as it is now; null without a schema.
-  public ConfigReport? Report => Schema is null ? null : _report ??= Schema.Evaluate(_root);
-
-  /// The JSON Pointer of the level shown.
   public string Pointer => _path.Count == 0 ? "" : _path[^1].Pointer;
 
-  /// The JSON Pointer of the value of a row of the level shown; for the row that adds a value,
-  /// of the array.
+  public IReadOnlyList<string> Location => [.. _path.Select(level => level.Name)];
+
   public string PointerOf(TreeRow row) => row.Kind switch {
-    TreeRowKind.Member => ConfigReport.Child(Pointer, row.Name),
-    TreeRowKind.Element => ConfigReport.Child(Pointer, row.Index),
+    TreeRowKind.Member => ChildPointer(Pointer, row.Name),
+    TreeRowKind.Element => ChildPointer(Pointer, row.Index.ToString(CultureInfo.InvariantCulture)),
     _ => Pointer,
   };
 
-  /// Why the schema does not take a change, or null when it does: the change, made to a copy
-  /// of the value at the level shown, gives an error at location or below it that the value
-  /// does not give.
-  public string? Rejects(string location, Action<JsonNode> change) {
-    if (Report is not { } before) {
-      return null;
-    }
+  private Node Current => NodeAt(_editor.Value, Pointer) ?? _editor.Value;
 
-    JsonNode copy = _root.DeepClone();
-    JsonNode? level = copy;
-    foreach (string segment in Segments(Pointer)) {
-      level = level switch {
-        JsonObject o => o[segment],
-        JsonArray a when int.TryParse(segment, out int i) && i < a.Count => a[i],
-        _ => null,
-      };
-    }
-
-    if (level is null) {
-      return null;
-    }
-
-    change(level);
-    return Schema!.Evaluate(copy).NewErrorAtOrBelow(before, location);
+  public IReadOnlyList<TreeRow> Rows() {
+    Node current = Current;
+    return current.Type switch {
+      "object" => [
+        .. current.Keys.Select((key, i) => {
+          string childPtr = ChildPointer(Pointer, key);
+          return new TreeRow(
+              TreeRowKind.Member,
+              key,
+              i < current.Children.Count ? current.Children[i] : null,
+              _editor.IsReadOnly(childPtr),
+              i);
+        }),
+      ],
+      "array" => [
+        .. current.Children.Select((child, i) =>
+            new TreeRow(TreeRowKind.Element, $"[{i}]", child, false, i)),
+        new TreeRow(TreeRowKind.Add, "", null, false, current.Children.Count),
+      ],
+      _ => [new TreeRow(TreeRowKind.Value, "", current, false, 0)],
+    };
   }
 
-  private static IEnumerable<string> Segments(string pointer) =>
-      pointer.Length == 0 ? []
-          : pointer[1..].Split('/').Select(s => s.Replace("~1", "/").Replace("~0", "~"));
-
-  /// Whether the tree is not what the file holds. Computed again only after a change: the
-  /// screen asks several times a frame.
-  public bool Dirty => _dirty ??= JsonConfigFile.Serialize(_root) != _saved;
-
-  /// The names of the levels from the top to the one shown.
-  public IReadOnlyList<string> Location => [.. _path.Select(level => level.Name)];
-
-  private JsonNode Current => _path.Count == 0 ? _root : _path[^1].Node;
-
-  /// The rows of the level shown.
-  public IReadOnlyList<TreeRow> Rows() => Current switch {
-    JsonObject o => [
-      .. o.Select((member, i) => new TreeRow(
-          TreeRowKind.Member, member.Key, member.Value,
-          JsonConfigFile.IsReadOnly(o, member.Key) || IsSchemaMember(o, member.Key), i)),
-    ],
-    JsonArray a => [
-      .. a.Select((value, i) => new TreeRow(TreeRowKind.Element, $"[{i}]", value, false, i)),
-      new TreeRow(TreeRowKind.Add, "", null, false, a.Count),
-    ],
-    _ => [new TreeRow(TreeRowKind.Value, "", Current, false, 0)],
-  };
-
-  /// Whether a member of an object is the member $schema that is the schema reference.
-  public bool IsSchemaMember(JsonNode? container, string? member) =>
-      SchemaMember && container is JsonObject o && o.Parent is null && member == "$schema";
-
-  /// Shows the level of the object or the array of a row; selected is the index of that row,
-  /// which Up gives back.
   public void Open(TreeRow row, int selected) {
-    if (row.Value is JsonObject or JsonArray) {
-      _path.Add((row.Value, row.Name, selected, PointerOf(row)));
+    if (row.IsContainer) {
+      _path.Add((row.Name, selected, PointerOf(row)));
     }
   }
 
-  /// Shows the level above, and returns the index of the row that was opened; null at the top.
   public int? Up() {
     if (_path.Count == 0) {
       return null;
@@ -161,64 +94,214 @@ internal sealed class JsonTree {
     return selected;
   }
 
-  /// Gives the row another value.
-  public void Set(TreeRow row, JsonNode? value) {
-    switch (Current) {
-      case JsonObject o when row.Kind == TreeRowKind.Member:
-        o[row.Name] = value;
-        break;
-      case JsonArray a when row.Kind == TreeRowKind.Element && row.Index < a.Count:
-        a[row.Index] = value;
-        break;
-      default:
-        if (row.Kind == TreeRowKind.Value && _path.Count == 0 && value is not null) {
-          _root = value;
+  public string? TrySet(TreeRow row, Node value) {
+    try {
+      _editor.Set(PointerOf(row), value);
+      return null;
+    }
+    catch (LipException ex) {
+      return ex.Message;
+    }
+  }
+
+  public string? TryToggle(TreeRow row) {
+    if (!row.IsBoolean || row.Value is null) {
+      return null;
+    }
+
+    bool next = !row.Value.Bool;
+    return TrySet(row, new Node("boolean", next ? "true" : "false", next, [], []));
+  }
+
+  public string? TryRemove(TreeRow row) {
+    try {
+      _editor.Remove(PointerOf(row));
+      return null;
+    }
+    catch (LipException ex) {
+      return ex.Message;
+    }
+  }
+
+  public (int Index, string? Error) TryAddElement(Node value) {
+    int beforeCount = Current.Children.Count;
+    try {
+      _editor.AddElement(Pointer);
+      string addedPtr = ChildPointer(Pointer, beforeCount.ToString(CultureInfo.InvariantCulture));
+      try {
+        _editor.Set(addedPtr, value);
+        return (beforeCount, null);
+      }
+      catch (LipException ex) {
+        // Revert the placeholder element if setting the value was rejected.
+        try {
+          _editor.Remove(addedPtr);
+        }
+        catch (LipException) {
         }
 
-        break;
+        return (-1, ex.Message);
+      }
     }
-
-    _dirty = null;
-    _report = null;
-  }
-
-  /// Switches the row between true and false.
-  public void Toggle(TreeRow row) {
-    if (row.IsBoolean) {
-      Set(row, JsonValue.Create(row.Value!.GetValueKind() != JsonValueKind.True));
+    catch (LipException ex) {
+      return (-1, ex.Message);
     }
   }
 
-  /// Removes the element of a row from the array shown.
-  public void Remove(TreeRow row) {
-    if (Current is JsonArray a && row.Kind == TreeRowKind.Element && row.Index < a.Count) {
-      a.RemoveAt(row.Index);
-      _dirty = null;
-      _report = null;
+  public void MarkSaved() => _saved = _editor.Value;
+
+  public bool HasErrorAtOrBelow(string location) =>
+      ErrorsAtOrBelow(location).Any();
+
+  public IEnumerable<string> ErrorsAtOrBelow(string location) {
+    if (Report is not { } report) {
+      yield break;
+    }
+
+    foreach ((string key, IReadOnlyList<Issue> issues) in report.Errors) {
+      if (IsAtOrBelow(key, location)) {
+        foreach (Issue issue in issues) {
+          yield return issue.Message;
+        }
+      }
     }
   }
 
-  /// Adds a value to the end of the array shown, and returns its index; -1 when no array is
-  /// shown.
-  public int Add(JsonNode? value) {
-    if (Current is not JsonArray a) {
-      return -1;
+  public static Node ParseScalarText(string text) {
+    string trimmed = text.Trim();
+    if (trimmed == "null") {
+      return new Node("null", "", false, [], []);
     }
 
-    a.Add(value);
-    _dirty = null;
-    _report = null;
-    return a.Count - 1;
+    if (trimmed == "true") {
+      return new Node("boolean", "true", true, [], []);
+    }
+
+    if (trimmed == "false") {
+      return new Node("boolean", "false", false, [], []);
+    }
+
+    try {
+      using JsonDocument doc = JsonDocument.Parse(trimmed);
+      if (doc.RootElement.ValueKind == JsonValueKind.Number) {
+        return new Node("number", trimmed, false, [], []);
+      }
+
+      if (doc.RootElement.ValueKind == JsonValueKind.String) {
+        return new Node("string", doc.RootElement.GetString()!, false, [], []);
+      }
+    }
+    catch (JsonException) {
+    }
+
+    return new Node("string", text, false, [], []);
   }
 
-  /// The text of the file that holds the tree.
-  public string Serialize() => _toml?.Serialize() ?? JsonConfigFile.Serialize(_root);
+  public static string EditText(Node? node) => node?.Type switch {
+    "string" => node.Text,
+    "number" => node.Text,
+    "boolean" => node.Bool ? "true" : "false",
+    "null" => "null",
+    _ => "",
+  };
 
-  /// The file now holds text, which Serialize gave.
-  public void MarkSaved(string text) {
-    _toml?.MarkSaved(text);
-    _saved = JsonConfigFile.Serialize(_root);
-    _dirty = null;
-    _report = null;
+  public static bool TryEdit(Node? current, string text, out Node edited) {
+    switch (current?.Type) {
+      case "string":
+        edited = new Node("string", text, false, [], []);
+        return true;
+      case "number": {
+          string trimmed = text.Trim();
+          try {
+            using JsonDocument doc = JsonDocument.Parse(trimmed);
+            if (doc.RootElement.ValueKind == JsonValueKind.Number) {
+              edited = new Node("number", trimmed, false, [], []);
+              return true;
+            }
+          }
+          catch (JsonException) {
+          }
+
+          edited = current;
+          return false;
+        }
+      case "boolean":
+        if (text.Trim() is "true" or "false") {
+          bool b = text.Trim() == "true";
+          edited = new Node("boolean", b ? "true" : "false", b, [], []);
+          return true;
+        }
+
+        edited = current;
+        return false;
+      default:
+        edited = ParseScalarText(text);
+        return true;
+    }
+  }
+
+  private static string ChildPointer(string parent, string segment) =>
+      parent + "/" + segment.Replace("~", "~0", StringComparison.Ordinal)
+          .Replace("/", "~1", StringComparison.Ordinal);
+
+  private static bool IsAtOrBelow(string candidate, string location) =>
+      location.Length == 0
+      || candidate == location
+      || candidate.StartsWith(location + "/", StringComparison.Ordinal);
+
+  private static Node? NodeAt(Node root, string pointer) {
+    if (string.IsNullOrEmpty(pointer)) {
+      return root;
+    }
+
+    Node current = root;
+    foreach (string seg in pointer[1..].Split('/')) {
+      string key = seg.Replace("~1", "/", StringComparison.Ordinal)
+          .Replace("~0", "~", StringComparison.Ordinal);
+      if (current.Type == "object") {
+        int idx = -1;
+        for (int i = 0; i < current.Keys.Count; i++) {
+          if (current.Keys[i] == key) {
+            idx = i;
+            break;
+          }
+        }
+
+        if (idx < 0 || idx >= current.Children.Count) {
+          return null;
+        }
+
+        current = current.Children[idx];
+      } else if (current.Type == "array"
+          && int.TryParse(key, NumberStyles.None, CultureInfo.InvariantCulture, out int index)
+          && index >= 0 && index < current.Children.Count) {
+        current = current.Children[index];
+      } else {
+        return null;
+      }
+    }
+
+    return current;
+  }
+
+  private static bool NodesEqual(Node a, Node b) {
+    if (a.Type != b.Type || a.Text != b.Text || a.Bool != b.Bool
+        || a.Keys.Count != b.Keys.Count || a.Children.Count != b.Children.Count) {
+      return false;
+    }
+
+    for (int i = 0; i < a.Keys.Count; i++) {
+      if (a.Keys[i] != b.Keys[i]) {
+        return false;
+      }
+    }
+
+    for (int i = 0; i < a.Children.Count; i++) {
+      if (!NodesEqual(a.Children[i], b.Children[i])) {
+        return false;
+      }
+    }
+
+    return true;
   }
 }

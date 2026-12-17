@@ -1,5 +1,6 @@
 using Flurl;
 using Lip.Sdk.Config;
+using GithubProxy = Lip.Sdk.Config.GithubProxyHelper;
 
 namespace Lip.Sdk.Tests.Config;
 

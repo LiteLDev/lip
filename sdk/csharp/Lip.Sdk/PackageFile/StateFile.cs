@@ -5,7 +5,7 @@ using Lip.Sdk.Mcmod;
 namespace Lip.Sdk.PackageFile;
 
 /// The state file (prot/state.json.5.scd, state.schema.json).
-public record LockFile {
+internal record LockFile {
   [JsonPropertyName(PackageFormat.FormatKey)]
   public int Format { get; init; } = PackageFormat.Format;
 
@@ -34,7 +34,7 @@ public record LockFile {
 /// The game that the state file records (prot/state.json.5.scd, game): its build
 /// (prot/lip-package.7.scd, "Game versions") and its build hint: "windows" or "linux" in a
 /// workspace of the server, "" in an instance.
-public record LockedGame {
+internal record LockedGame {
   [JsonPropertyName("build")]
   public required string Build { get; init; }
 
@@ -43,7 +43,7 @@ public record LockedGame {
 }
 
 /// An installed package in the state file (prot/state.json.5.scd).
-public record LockedPackage {
+internal record LockedPackage {
   /// Its package file, as prot/lip-package.7.scd, "Resolution" read it (for a package read from a
   /// tooth.json, the one prot/lip-compatibility.7.scd, "tooth.json" derives from it for the
   /// environment of the workspace). Its "id" is the package id and its "version" the version of the
@@ -107,7 +107,7 @@ public record LockedPackage {
 }
 
 /// One file of another installed package that a package overrode (prot/state.json.5.scd).
-public record FileOverride {
+internal record FileOverride {
   /// Workspace-relative, '/'-separated path of the overridden file.
   [JsonPropertyName("path")]
   public required string Path { get; init; }

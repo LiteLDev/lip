@@ -3,7 +3,7 @@ using Lip.Sdk.Mcmod;
 using Lip.Sdk.PackageFile;
 
 using EngineOptions = Lip.Sdk.Engine.EngineOptions;
-using PlannedAction = Lip.Sdk.Engine.PlannedAction;
+using PlannedAction = Lip.Sdk.Engine.PlannedActions;
 using PlannedPackage = Lip.Sdk.Engine.PlannedPackage;
 
 namespace Lip.Sdk.Tests.Mcmod;

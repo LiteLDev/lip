@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace Lip.Sdk.Ids;
 
 /// Comparing package ids, identities and mod names (prot/lip-package.7.scd, "Terms").
-public static partial class PackageNames {
+internal static partial class PackageNames {
   public static bool AreEqual(string a, string b) => Fold(a) == Fold(b);
 
   /// Lowercases ASCII letters only: package ids, identities and mod names are compared ASCII

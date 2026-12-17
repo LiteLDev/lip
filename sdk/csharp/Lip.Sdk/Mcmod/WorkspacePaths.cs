@@ -15,7 +15,7 @@ namespace Lip.Sdk.Mcmod;
 ///
 /// The Windows rules for names (WindowsNames) apply when lip runs on Windows or the platform is a
 /// Windows platform.
-public sealed class WorkspacePaths {
+internal sealed class WorkspacePaths {
   private WorkspacePaths(bool onWindows, bool windowsPlatform) {
     OnWindows = onWindows;
     IgnoresCase = windowsPlatform && !onWindows;
@@ -74,7 +74,7 @@ public sealed class WorkspacePaths {
 
 /// Compares strings ordinally, with the ASCII letters A-Z equal to a-z and no other characters
 /// folded (prot/lip-workspace.7.scd, "Environment and layout").
-public sealed class AsciiIgnoreCaseComparer : StringComparer {
+internal sealed class AsciiIgnoreCaseComparer : StringComparer {
   public static AsciiIgnoreCaseComparer Instance { get; } = new();
 
   private AsciiIgnoreCaseComparer() {

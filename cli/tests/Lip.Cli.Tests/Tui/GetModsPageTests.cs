@@ -1,5 +1,8 @@
 using System.IO.Abstractions.TestingHelpers;
+using System.Net;
+using System.Text;
 using Lip.Cli.Host;
+using Lip.Cli.Infrastructure;
 using Lip.Cli.Servers;
 using Lip.Cli.Tests.Infrastructure;
 using Lip.Cli.Tui;
@@ -8,14 +11,10 @@ using Lip.Cli.Tui.Pages.GetMods;
 using Lip.Cli.Tui.Pages.Server;
 using Lip.Cli.Tui.Widgets;
 using Lip.Sdk.Catalog;
-using Lip.Sdk.Config;
-using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod;
-using Lip.Sdk.Mcmod.Install;
-using Lip.Sdk.PackageFile;
-using Lip.Sdk.PublicApi;
-using Lip.Sdk.Services;
 using Moq;
+using GameSetup = Lip.Cli.Host.GameSetup;
+using IUserInteraction = Lip.Cli.Infrastructure.IUserInteraction;
 
 namespace Lip.Cli.Tests.Tui;
 
@@ -173,13 +172,8 @@ public sealed class GetModsPageTests {
       Catalog = catalog ?? Catalog,
       CurseForge = curseForge,
       // A client whose archives are those of the test: nothing is read from the network.
-      CreateClient = archives is null ? null : (interaction, hookOutput, root) => new LipClient(
-          fs, interaction, new CacheService(fs, interaction), new ConfigStore(fs, interaction),
-          new McmodService(
-              fs, interaction, new LockStore(fs), archives.Object, new ArchiveReader(),
-              new McmodInstaller(fs, new CommandRunner(hookOutput), interaction),
-              workspaceRoot: () => root,
-              gameProvider: new FakeGameProvider(fs), confirmer: new Lip.Cli.Host.UserInteractionConfirmer(interaction) { Game = Lip.Cli.Host.GameConsent.Always })),
+      CreateClient = archives is null ? null : (interaction, hookOutput, root) =>
+          TuiHarness.CreateWorkspace(fs, interaction, hookOutput, root, archives.Object),
     });
   }
 
@@ -317,9 +311,9 @@ public sealed class GetModsPageTests {
     await tui.WaitFor("1.3.0");
 
     // The dialog of the details of a mod, which other pages show, reads the same file.
-    CatalogIndex index = await tui.Context.Catalog.GetIndexAsync(
+    CatalogIndex index = await tui.Context.Catalog.LoadAsync(false,
         TestContext.Current.CancellationToken);
-    await tui.Invoke(() => tui.Context.Show(new ModDetailsDialog(index.Mods[0])));
+    await tui.Invoke(() => tui.Context.Show(new ModDetailsDialog(index.Packages[0])));
     await tui.WaitFor($"[ {ModDetailsText.Readme} ]");
     await tui.WaitFor(
         screen => System.Text.RegularExpressions.Regex.IsMatch(
@@ -364,9 +358,9 @@ public sealed class GetModsPageTests {
     });
     if (dialog) {
       // The dialog of the details of a mod: Esc closes it.
-      CatalogIndex index = await tui.Context.Catalog.GetIndexAsync(
+      CatalogIndex index = await tui.Context.Catalog.LoadAsync(false,
           TestContext.Current.CancellationToken);
-      await tui.Invoke(() => tui.Context.Show(new ModDetailsDialog(index.Mods[0])));
+      await tui.Invoke(() => tui.Context.Show(new ModDetailsDialog(index.Packages[0])));
       await tui.WaitFor($"[ {ModDetailsText.Readme} ]");
     } else {
       // The README of a mod of the page: Esc cancels the wait behind its dialog.
@@ -1187,12 +1181,12 @@ public sealed class GetModsPageTests {
   public async Task ModDetailsDialog_ShowsTheDetailsOfAMod_WithItsReadme(
       Language language, int width, int height) {
     using TuiHarness tui = Start(language, width, height);
-    CatalogIndex index = await new ModCatalogClient((url, _) => Task.FromResult(Catalog(url)))
-        .GetIndexAsync(TestContext.Current.CancellationToken);
+    CatalogIndex index = await tui.Context.Catalog.LoadAsync(false,
+        TestContext.Current.CancellationToken);
     await tui.Settle();
 
     // Act: what a page does to show the details of a mod of the catalogue.
-    await tui.Invoke(() => tui.Context.Show(new ModDetailsDialog(index.Mods[0])));
+    await tui.Invoke(() => tui.Context.Show(new ModDetailsDialog(index.Packages[0])));
 
     // The same fields as on the Get mods page; the dialog reads the file of the mod itself.
     await tui.WaitFor("1.3.0");
@@ -1238,11 +1232,11 @@ public sealed class GetModsPageTests {
         catalog: url => url == ModCatalogClient.DetailUrl("github.com/acme/Alpha")
             ? throw new IOException("offline")
             : Catalog(url));
-    CatalogIndex index = await new ModCatalogClient((url, _) => Task.FromResult(Catalog(url)))
-        .GetIndexAsync(TestContext.Current.CancellationToken);
+    CatalogIndex index = await tui.Context.Catalog.LoadAsync(false,
+        TestContext.Current.CancellationToken);
     await tui.Settle();
 
-    await tui.Invoke(() => tui.Context.Show(new ModDetailsDialog(index.Mods[0])));
+    await tui.Invoke(() => tui.Context.Show(new ModDetailsDialog(index.Packages[0])));
 
     // The latest version is a dash, and the README cannot be shown: the bottom bar says so.
     await tui.WaitFor(screen => screen.Contains("An economy core") && screen.Contains("—")
@@ -1704,7 +1698,7 @@ public static class ModpackWorld {
   private const string ServerBuilds = """{ "server/win-x64": ["1.26.60.03"] }""";
 
   /// The archives of the modpack and of the server.
-  public static Mock<IArchiveProvider> Archives() {
+  internal static Mock<IArchiveProvider> Archives() {
     Mock<IArchiveProvider> archives = new(MockBehavior.Strict);
     SpecVersion version = new(Semver.SemVersion.Parse(Version), "v" + Version);
     archives.Setup(a => a.ListVersions(Id)).ReturnsAsync([version]);
@@ -1725,17 +1719,19 @@ public static class ModpackWorld {
 
   /// A client of the workspace root whose archives are those given, and whose builds list of
   /// the server is that of the test.
-  public static LipClient Client(
+  internal static LipWorkspace Client(
       MockFileSystem fs, Mock<IArchiveProvider> archives, IUserInteraction interaction,
       Func<Stream> hookOutput, string root) =>
-      new(
-          fs, interaction, new CacheService(fs, interaction), new ConfigStore(fs, interaction),
-          new McmodService(
-              fs, interaction, new LockStore(fs), archives.Object, new ArchiveReader(),
-              new McmodInstaller(fs, new CommandRunner(hookOutput), interaction),
-              workspaceRoot: () => root,
-              downloadServerBuilds: () => Task.FromResult(ServerBuilds),
-              gameProvider: new FakeGameProvider(fs), confirmer: new Lip.Cli.Host.UserInteractionConfirmer(interaction) { Game = Lip.Cli.Host.GameConsent.Always }));
+      TuiHarness.CreateWorkspace(
+          fs,
+          interaction,
+          hookOutput,
+          root,
+          archives.Object,
+          transport: new FakeHttpHandler((_, _) => Task.FromResult(
+              new HttpResponseMessage(HttpStatusCode.OK) {
+                Content = new StringContent(ServerBuilds, Encoding.UTF8, "application/json"),
+              })));
 
   private static byte[] Zip(Dictionary<string, string> files) {
     using MemoryStream memory = new();

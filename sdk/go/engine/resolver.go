@@ -8,14 +8,13 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/LiteLDev/lip/sdk/go/archive"
-	"github.com/LiteLDev/lip/sdk/go/compat"
-	"github.com/LiteLDev/lip/sdk/go/graph"
-	"github.com/LiteLDev/lip/sdk/go/host"
-	"github.com/LiteLDev/lip/sdk/go/install"
-	"github.com/LiteLDev/lip/sdk/go/pkgmodel"
-	"github.com/LiteLDev/lip/sdk/go/ref"
-	"github.com/LiteLDev/lip/sdk/go/semver"
+	"github.com/LiteLDev/lip/sdk/go/internal/archive"
+	"github.com/LiteLDev/lip/sdk/go/internal/compat"
+	"github.com/LiteLDev/lip/sdk/go/internal/graph"
+	"github.com/LiteLDev/lip/sdk/go/internal/install"
+	"github.com/LiteLDev/lip/sdk/go/internal/pkgmodel"
+	"github.com/LiteLDev/lip/sdk/go/internal/ref"
+	"github.com/LiteLDev/lip/sdk/go/internal/semver"
 )
 
 // environment is PackageEnvironment: the (side, platform) of a workspace,
@@ -437,7 +436,7 @@ func (s *sequence) nextCandidate(ctx context.Context) (*candidate, error) {
 		// it up, and no package of it is installed (game.go).
 		if source.Kind == ref.KindSpec && isGameID(source.Target) {
 			s.done = true
-			w.report(source.String(), "it is the game, a virtual dependency: "+host.AppName()+" sets up the game of"+
+			w.report(source.String(), "it is the game, a virtual dependency: lip sets up the game of"+
 				" the workspace, which satisfies the dependencies on it, and it is never installed as a package", nil)
 			return nil, nil
 		}

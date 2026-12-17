@@ -143,7 +143,7 @@ public class ConfigStoreTests {
     });
 
     // Act & Assert
-    await Assert.ThrowsAsync<ArgumentException>(() => service.SetAsync(Scope.User, "github_proxy", value, TestContext.Current.CancellationToken));
+    await Assert.ThrowsAsync<LipException>(() => service.SetAsync(Scope.User, "github_proxy", value, TestContext.Current.CancellationToken));
     Assert.Equal(original, fs.File.ReadAllText(configPath));
   }
 
@@ -204,8 +204,8 @@ public class ConfigStoreTests {
     });
 
     // Act & Assert
-    ArgumentException ex =
-        await Assert.ThrowsAsync<ArgumentException>(() => service.GetAsync(Scope.User, "go_module_proxy", TestContext.Current.CancellationToken));
+    LipException ex =
+        await Assert.ThrowsAsync<LipException>(() => service.GetAsync(Scope.User, "go_module_proxy", TestContext.Current.CancellationToken));
     Assert.Contains("'go_module_proxy' is not a key of the user configuration", ex.Message);
     Assert.Contains("github_proxy", ex.Message);
   }
@@ -299,7 +299,7 @@ public class ConfigStoreTests {
 
     await service.SetAsync(Scope.User, "run_hooks", "true", TestContext.Current.CancellationToken);
     Assert.Equal("format = 4\n", fs.File.ReadAllText(GetConfigPath()));
-    await Assert.ThrowsAsync<ArgumentException>(() => service.SetAsync(Scope.User, "run_hooks", "no", TestContext.Current.CancellationToken));
+    await Assert.ThrowsAsync<LipException>(() => service.SetAsync(Scope.User, "run_hooks", "no", TestContext.Current.CancellationToken));
     ui.Verify(u => u.PrintError(It.IsAny<string>()), Times.Never);
   }
 
@@ -356,10 +356,11 @@ public class ConfigStoreTests {
     (MockFileSystem fs, _, ConfigStore service) = Create([]);
 
     // Act & Assert
-    ArgumentException ex =
-        await Assert.ThrowsAsync<ArgumentException>(() => service.SetAsync(Scope.User, "language", value, TestContext.Current.CancellationToken));
+    LipException ex =
+        await Assert.ThrowsAsync<LipException>(() => service.SetAsync(Scope.User, "language", value, TestContext.Current.CancellationToken));
     Assert.Contains("en, zh-Hans or zh-Hant", ex.Message);
-    Assert.Contains("lip config delete language", ex.Message);
+    Assert.Equal(ErrorCodes.PkgInvalidArgument, ex.Code);
+    Assert.Contains("en, zh-Hans or zh-Hant", ex.Message);
     Assert.False(fs.File.Exists(GetConfigPath()));
   }
 
@@ -384,7 +385,7 @@ public class ConfigStoreTests {
     (MockFileSystem fs, _, ConfigStore service) = Create([]);
 
     // Act & Assert
-    await Assert.ThrowsAsync<ArgumentException>(() => service.SetAsync(Scope.User, "go_module_proxy", "x", TestContext.Current.CancellationToken));
+    await Assert.ThrowsAsync<LipException>(() => service.SetAsync(Scope.User, "go_module_proxy", "x", TestContext.Current.CancellationToken));
     Assert.False(fs.File.Exists(GetConfigPath()));
   }
 
@@ -680,7 +681,7 @@ public class ConfigStoreTests {
     (MockFileSystem fs, _, ConfigStore service) = CreateInWorkspace([]);
 
     // Act & Assert
-    ArgumentException ex = await Assert.ThrowsAsync<ArgumentException>(
+    LipException ex = await Assert.ThrowsAsync<LipException>(
         () => service.SetAsync(Scope.Workspace, "restart", value, TestContext.Current.CancellationToken));
     Assert.Contains("on-failure", ex.Message);
     Assert.False(fs.Directory.Exists(Path.Join(_workspace, ".lip")));
@@ -693,12 +694,12 @@ public class ConfigStoreTests {
     (MockFileSystem fs, _, ConfigStore service) = CreateInWorkspace([]);
 
     // Act & Assert
-    ArgumentException toWorkspace = await Assert.ThrowsAsync<ArgumentException>(
+    LipException toWorkspace = await Assert.ThrowsAsync<LipException>(
         () => service.SetAsync(Scope.Workspace, "github_proxy", "https://proxy.com", TestContext.Current.CancellationToken));
-    ArgumentException toUser =
-        await Assert.ThrowsAsync<ArgumentException>(() => service.GetAsync(Scope.User, "restart", TestContext.Current.CancellationToken));
-    Assert.Contains("without --workspace", toWorkspace.Message);
-    Assert.Contains("add --workspace", toUser.Message);
+    LipException toUser =
+        await Assert.ThrowsAsync<LipException>(() => service.GetAsync(Scope.User, "restart", TestContext.Current.CancellationToken));
+    Assert.Contains("user configuration scope", toWorkspace.Message);
+    Assert.Contains("workspace configuration scope", toUser.Message);
     Assert.False(fs.Directory.Exists(Path.Join(_workspace, ".lip")));
     Assert.False(fs.File.Exists(GetConfigPath()));
   }

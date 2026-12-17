@@ -9,7 +9,8 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 import org.levimc.lip.Conformance;
 import org.levimc.lip.KnownFailures;
-import org.levimc.lip.engine.Engine;
+import org.levimc.lip.packagefile.PackageFile;
+import org.levimc.lip.packagefile.StateFile;
 
 import java.io.File;
 import java.nio.charset.StandardCharsets;
@@ -49,8 +50,15 @@ public class ModOrderConformanceTest {
             String id = "modorder:cases:" + c.get("description").getAsString();
             cases.add(id);
             JsonElement state = c.get("state");
-            Engine.State s = state == null || state.isJsonNull()
-                    ? null : Engine.State.parse(state.toString().getBytes(StandardCharsets.UTF_8));
+            StateFile s = null;
+            if (state != null && !state.isJsonNull()) {
+                java.io.File dir = java.nio.file.Files.createTempDirectory("modorder-conf").toFile();
+                java.io.File lipDir = new java.io.File(dir, ".lip");
+                lipDir.mkdirs();
+                java.nio.file.Files.write(new java.io.File(lipDir, "state.json").toPath(),
+                        state.toString().getBytes(StandardCharsets.UTF_8));
+                s = PackageFile.readState(dir);
+            }
             List<String> want = strings(c.get("order"));
             List<String> got = ModOrder.order(strings(c.get("directories")), s, strings(c.get("preferred")));
             if (!want.equals(got)) failures.put(id, "order " + got + ", not " + want);

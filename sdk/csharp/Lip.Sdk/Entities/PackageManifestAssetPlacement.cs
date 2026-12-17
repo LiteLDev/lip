@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace Lip.Sdk.Entities;
 
-public record PackageManifestAssetPlacement {
+internal record PackageManifestAssetPlacement {
   [JsonConverter(typeof(JsonStringEnumConverter<PlacementType>))]
   public enum PlacementType {
     [JsonStringEnumMemberName("file")]

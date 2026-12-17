@@ -1,7 +1,12 @@
 package org.levimc.lip.packagefile;
 
+import org.levimc.lip.internal.pkgfile.*;
+
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+
+import org.levimc.lip.LipException;
+import org.levimc.lip.internal.toml.TomlJson;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -75,7 +80,7 @@ public final class PackageFileDocument {
     }
 
     /** The package file as TOML (prot/lip-protocol.7.scd, "Files"), with every member it was read with. */
-    public byte[] serialize() {
+    public byte[] serialize() throws LipException {
         return TomlJson.serializeToUtf8Bytes(document.json);
     }
 

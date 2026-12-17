@@ -1,13 +1,10 @@
 using System.IO.Abstractions;
+using System.Text.Json;
 using Lip.Cli.Host;
-using Lip.Sdk.Config;
+using Lip.Cli.Infrastructure;
+using Lip.Sdk;
 using Lip.Sdk.Host;
-using Lip.Sdk.Infrastructure;
-using Lip.Sdk.Mcmod;
-using Lip.Sdk.Mcmod.Install;
 using Lip.Sdk.PackageFile;
-using Lip.Sdk.PublicApi;
-using Lip.Sdk.Services;
 using Moq;
 
 namespace Lip.Cli.Tests.Host;
@@ -38,8 +35,7 @@ public class ServerRunTests : IDisposable {
       Path.Combine(Path.GetTempPath(), "lip-run-test-" + Guid.NewGuid().ToString("N"));
 
   private readonly FileSystem _fs = new();
-  private readonly LockStore _lockStore;
-  private readonly LipClient _client;
+  private readonly LipWorkspace _client;
   private readonly Mock<IUserInteraction> _ui = new();
   private readonly ServerSessionTests.FakeServer _server = new();
   private readonly List<ProgramStartInfo> _started = [];
@@ -48,25 +44,14 @@ public class ServerRunTests : IDisposable {
 
   public ServerRunTests() {
     Directory.CreateDirectory(_root);
-    _lockStore = new LockStore(_fs);
     _ui.Setup(u => u.PrintInfo(It.IsAny<string>())).Returns(Task.CompletedTask);
     _ui.Setup(u => u.PrintWarning(It.IsAny<string>())).Returns(Task.CompletedTask);
-    CommandRunner runner = new();
-    McmodService service = new(
-        _fs,
-        _ui.Object,
-        _lockStore,
-        Mock.Of<IArchiveProvider>(),
-        new ArchiveReader(),
-        new McmodInstaller(_fs, runner, _ui.Object),
-        workspaceRoot: () => _root);
-    _client = new LipClient(
-        _fs, _ui.Object, new CacheService(_fs, _ui.Object),
-        new ConfigStore(_fs, _ui.Object, () => _root), service, _root,
-        // lip prepares the system with the preparer of its host (LipClients).
-        new HostServices(runner) {
-          Confirmer = new UserInteractionConfirmer(_ui.Object, _preparer.Object, () => _root),
-        });
+    HostServices host = new(
+        Invocation.Current.Environment,
+        CommandRunner: new CommandRunner(),
+        Reporter: new UserInteractionReporter(_ui.Object),
+        Confirmer: new UserInteractionConfirmer(_ui.Object, _preparer.Object, () => _root));
+    _client = new LipWorkspace(_fs, _ui.Object, host, _root);
   }
 
   public void Dispose() {
@@ -79,6 +64,19 @@ public class ServerRunTests : IDisposable {
 
   private string ServerPath =>
       Path.Join(_root, _linux ? "bedrock_server" : "bedrock_server_mod.exe");
+
+  private string LockPath => Path.Join(_root, PackageFile.LockFileName);
+
+  private string JournalPath => Path.Join(_root, PackageFile.JournalFileName);
+
+  private string ServerLockPath => ServerLock.GetPath(_fs, _root);
+
+  private void CreateLipDirectory() => Directory.CreateDirectory(Path.Join(_root, ".lip"));
+
+  private FileStream HoldWorkspaceLock() {
+    CreateLipDirectory();
+    return new FileStream(LockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+  }
 
   private static void SkipWhereTheServerCannotStart() => Assert.SkipUnless(
       _serverStarts, "This system has no Wine of lip, which runs the Windows server here.");
@@ -101,31 +99,42 @@ public class ServerRunTests : IDisposable {
 
   /// Saves a state file with a game (of the build of the test, unless linux says otherwise) and,
   /// unless loader is false, LeviLamina, installed the way lip before lip setup did.
-  private async Task SaveState(
+  private Task SaveState(
       string side = "server", bool game = true, bool? loader = null, bool? linux = null) {
     bool linuxGame = linux ?? _linux;
-    List<LockedPackage> packages = [];
+    List<object> packages = [];
     if (game) {
-      packages.Add(Package(VirtualGame.LegacyId, linuxGame ? "linux" : ""));
+      packages.Add(PackageObject(GameSetup.BdsId, linuxGame ? "linux" : ""));
     }
 
     if (loader ?? !linuxGame) {
-      packages.Add(Package(GameSetup.LoaderRepository, ""));
+      packages.Add(PackageObject(GameSetup.LoaderRepository, ""));
     }
 
-    await _lockStore.Save(
-        _root, new LockFile { Side = side, Platform = Platform, Packages = packages });
+    CreateLipDirectory();
+    string json = JsonSerializer.Serialize(new {
+      format = 4,
+      side,
+      platform = Platform,
+      packages,
+    });
+    File.WriteAllText(Path.Join(_root, PackageFile.StateFileName), json);
+    return Task.CompletedTask;
   }
 
-  private static LockedPackage Package(string id, string variant) => new() {
-    Manifest = System.Text.Json.JsonDocument.Parse($$"""
-        { "format": 4, "id": "{{id}}", "version": "1.0.0",
-          "variants": { "{{variant}}": [ { "side": "server", "platform": "win-x64" } ] } }
-        """).RootElement.Clone(),
-    Variant = variant,
-    Explicit = true,
-    Ref = id + (variant == "" ? "" : $"#{variant}"),
-    Files = [],
+  private static object PackageObject(string id, string variant) => new {
+    manifest = new {
+      format = 4,
+      id,
+      version = "1.0.0",
+      variants = new Dictionary<string, object[]> {
+        [variant] = [new { side = "server", platform = "win-x64" }],
+      },
+    },
+    variant,
+    @explicit = true,
+    @ref = id + (variant == "" ? "" : $"#{variant}"),
+    files = Array.Empty<string>(),
   };
 
   [Fact]
@@ -291,12 +300,11 @@ public class ServerRunTests : IDisposable {
   public async Task Run_LockHeld_FailsWithoutStarting() {
     // Arrange
     File.WriteAllText(ServerPath, "");
-    _lockStore.CreateLipDirectory(_root);
-    using WorkspaceMutex held =
-        WorkspaceMutex.Acquire(_fs, _lockStore.GetMutexPath(_root), _root);
+    using FileStream held = HoldWorkspaceLock();
 
     // Act & Assert
-    await Assert.ThrowsAsync<WorkspaceBusyException>(Run);
+    LipException ex = await Assert.ThrowsAnyAsync<LipException>(Run);
+    Assert.Equal(ErrorCodes.PkgWorkspaceLocked, ex.Code);
     Assert.Empty(_started);
   }
 
@@ -308,8 +316,7 @@ public class ServerRunTests : IDisposable {
     File.WriteAllText(ServerPath, "");
     bool locked = true;
     _onStart = () => {
-      using WorkspaceMutex mutex =
-          WorkspaceMutex.Acquire(_fs, _lockStore.GetMutexPath(_root), _root);
+      using FileStream mutex = HoldWorkspaceLock();
       locked = false;
     };
 
@@ -362,16 +369,16 @@ public class ServerRunTests : IDisposable {
     // Arrange: an operation killed after writing a file.
     await SaveState();
     File.WriteAllText(ServerPath, "");
-    _lockStore.CreateLipDirectory(_root);
+    CreateLipDirectory();
     string written = Path.Join(_root, "written.txt");
-    using (WorkspaceTransaction killed = new(_fs, _lockStore.GetJournalPath(_root))) {
-      using MemoryStream content = new("x"u8.ToArray());
-      await killed.WriteFile(written, content, TestContext.Current.CancellationToken);
-    }
+    File.WriteAllText(written, "x");
+    File.WriteAllText(
+        JournalPath,
+        "{\"op\":\"Begin\",\"path\":\"\",\"backup\":\"2026-01-01T00:00:00Z\"}\n"
+        + "{\"op\":\"CreateFile\",\"path\":\"written.txt\"}\n");
 
     bool recovered = false;
-    _onStart = () => recovered =
-        !File.Exists(written) && !File.Exists(_lockStore.GetJournalPath(_root));
+    _onStart = () => recovered = !File.Exists(written) && !File.Exists(JournalPath);
 
     // Act
     await Run();
@@ -385,9 +392,8 @@ public class ServerRunTests : IDisposable {
     // Arrange: another lip run runs the server (prot/lip-run.1.scd, step 1).
     await SaveState();
     File.WriteAllText(ServerPath, "");
-    _lockStore.CreateLipDirectory(_root);
-    using ServerLock held =
-        ServerLock.Acquire(_fs, _lockStore.GetServerLockPath(_root), _root);
+    CreateLipDirectory();
+    using ServerLock held = ServerLock.Acquire(_fs, ServerLockPath, _root);
 
     // Act & Assert
     ServerRunningException ex = await Assert.ThrowsAsync<ServerRunningException>(Run);
@@ -403,15 +409,14 @@ public class ServerRunTests : IDisposable {
     File.WriteAllText(ServerPath, "");
     bool held = false;
     _onStart = () => held = Assert.Throws<ServerRunningException>(() =>
-        ServerLock.Acquire(_fs, _lockStore.GetServerLockPath(_root), _root)) is not null;
+        ServerLock.Acquire(_fs, ServerLockPath, _root)) is not null;
 
     // Act
     await Run();
 
     // Assert
     Assert.True(held);
-    using ServerLock released =
-        ServerLock.Acquire(_fs, _lockStore.GetServerLockPath(_root), _root);
+    using ServerLock released = ServerLock.Acquire(_fs, ServerLockPath, _root);
   }
 
   [Theory]
@@ -508,7 +513,7 @@ public class ServerRunTests : IDisposable {
   }
 
   private void WriteRestart(string restart) {
-    _lockStore.CreateLipDirectory(_root);
+    CreateLipDirectory();
     File.WriteAllText(
         Path.Join(_root, ".lip", "config.toml"), $"format = 4\nrestart = \"{restart}\"\n");
   }

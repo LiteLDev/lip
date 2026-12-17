@@ -1,18 +1,16 @@
 using System.ComponentModel;
 using System.Text.Json;
-using System.Text.Json.Serialization.Metadata;
-using Lip.Sdk.PublicApi;
+using Lip.Cli.Host;
+using Lip.Sdk.Config;
 using Spectre.Console;
 using Spectre.Console.Cli;
 
 namespace Lip.Cli.Commands;
 
-/// lip config list (prot/lip-config.1.scd): every key of the scope with its value, or with --json
-/// an object mapping each key to its value as a JSON string, or null when it has none.
-public class ConfigListCommand(LipClient lipClient, CommandOutput output)
+public class ConfigListCommand(LipWorkspace workspace, CommandOutput output)
     : AsyncCommand<ConfigListCommand.Settings> {
   private readonly CommandOutput _output = output;
-  private readonly LipClient _lipClient = lipClient;
+  private readonly LipWorkspace _workspace = workspace;
 
   public class Settings : CommandSettings {
     [CommandOption("--workspace")]
@@ -24,7 +22,6 @@ public class ConfigListCommand(LipClient lipClient, CommandOutput output)
     public bool Json { get; init; }
   }
 
-  /// A value as markup for a table: a key without a value and an empty value are told apart.
   public static string Describe(string? value) =>
       value switch {
         null => "[grey](not set)[/]",
@@ -32,8 +29,11 @@ public class ConfigListCommand(LipClient lipClient, CommandOutput output)
         _ => Markup.Escape(value),
       };
 
-  public override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken) {
-    IDictionary<string, string?> config = await _lipClient.ConfigList(settings.Workspace);
+  public override async Task<int> ExecuteAsync(
+      CommandContext context, Settings settings, CancellationToken cancellationToken) {
+    IReadOnlyList<Setting> list = await _workspace.ConfigStore.ListAsync(
+        settings.Workspace ? Scope.Workspace : Scope.User, cancellationToken);
+    IDictionary<string, string?> config = list.ToDictionary(s => s.Key, s => s.Value);
 
     if (settings.Json) {
       _output.Out.WriteLine(JsonSerializer.Serialize(
@@ -43,9 +43,8 @@ public class ConfigListCommand(LipClient lipClient, CommandOutput output)
       Table table = new();
       table.AddColumn("Key");
       table.AddColumn("Value");
-
-      foreach (KeyValuePair<string, string?> kvp in config) {
-        table.AddRow(Markup.Escape(kvp.Key), Describe(kvp.Value));
+      foreach (Setting setting in list) {
+        table.AddRow(Markup.Escape(setting.Key), Describe(setting.Value));
       }
 
       _output.Console.Write(table);

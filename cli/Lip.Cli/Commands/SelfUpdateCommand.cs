@@ -1,8 +1,7 @@
 using System.ComponentModel;
 using System.Reflection;
+using Lip.Cli.Host;
 using Lip.Cli.Infrastructure;
-using Lip.Sdk.Infrastructure;
-using Lip.Sdk.PublicApi;
 using Semver;
 using Spectre.Console.Cli;
 
@@ -10,9 +9,9 @@ namespace Lip.Cli.Commands;
 
 /// lip self-update (prot/lip-self-update.1.scd).
 public class SelfUpdateCommand(
-    LipClient lipClient, IUserInteraction userInteraction, CommandOutput output)
+    LipWorkspace workspace, IUserInteraction userInteraction, CommandOutput output)
     : AsyncCommand<SelfUpdateCommand.Settings> {
-  private readonly LipClient _lipClient = lipClient;
+  private readonly LipWorkspace _workspace = workspace;
   private readonly IUserInteraction _userInteraction = userInteraction;
   private readonly CommandOutput _output = output;
 
@@ -28,13 +27,12 @@ public class SelfUpdateCommand(
         .GetEntryAssembly()?
         .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?
         .InformationalVersion!);
-    SelfUpdateResult result = await _lipClient.SelfUpdate(running, settings.Check);
+    SelfUpdateResult result = await _workspace.SelfUpdate(running, settings.Check);
     switch (result.Outcome) {
       case SelfUpdateOutcome.UpToDate:
         await _userInteraction.PrintSuccess($"lip {running} is up to date.");
         break;
       case SelfUpdateOutcome.Available:
-        // The result of --check (prot/lip-self-update.1.scd, OPTIONS).
         _output.Out.WriteLine(result.Latest!.ToString());
         await _userInteraction.PrintInfo(
             $"lip {result.Latest} is available; run 'lip self-update' to install it.");
@@ -48,6 +46,7 @@ public class SelfUpdateCommand(
         await _userInteraction.PrintSuccess($"Updated lip from {running} to {result.Latest}.");
         break;
     }
+
     return 0;
   }
 }

@@ -1,9 +1,5 @@
-// Package modpack exports a game instance as a modpack: a package ZIP
-// archive with lip.toml at its root (LiteLDev/LeviLauncher#311). Everything
-// installed from outside the instance (remote packages, LeviLamina among
-// them) becomes an exact-version dependency; only what exists nowhere else
-// (worlds, packs and mods added by hand, files of local packages) and the
-// configuration of mods is put into the archive.
+// Package modpack plans and exports modpack archives (prot/lip-sdk.3.scd,
+// "modpack"; prot/lip-pkg.1.scd, "lip pkg export").
 package modpack
 
 import (
@@ -14,15 +10,9 @@ import (
 	"strings"
 )
 
-// configExtensions are the formats of configuration files (lip-tui(1),
-// "Configuration").
 var configExtensions = []string{".json", ".toml"}
 
-// ModConfigFiles is ModConfigs.Files of lip (lip-tui(1), "Configuration"):
-// the configuration files of the mod directory modDir, relative to it and
-// '/'-separated: the JSON and TOML files below config/, and config.json and
-// config.toml. Other files, e.g. data/config.json, are not configuration.
-func ModConfigFiles(modDir string) []string {
+func modConfigFiles(modDir string) []string {
 	var files []string
 	configDir := filepath.Join(modDir, "config")
 	_ = filepath.WalkDir(configDir, func(p string, d fs.DirEntry, err error) error {
@@ -48,10 +38,7 @@ func ModConfigFiles(modDir string) []string {
 	return files
 }
 
-// IsConfigPath reports whether a workspace-relative path is a configuration
-// file of a mod: mods/<mod>/config/**/*.{json,toml} or
-// mods/<mod>/config.{json,toml}.
-func IsConfigPath(rel string) bool {
+func isConfigPath(rel string) bool {
 	segments := strings.Split(rel, "/")
 	if len(segments) < 3 || !strings.EqualFold(segments[0], "mods") {
 		return false

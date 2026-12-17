@@ -6,20 +6,14 @@ import (
 	"fmt"
 
 	lip "github.com/LiteLDev/lip/sdk/go"
-	"github.com/LiteLDev/lip/sdk/go/host"
-	"github.com/LiteLDev/lip/sdk/go/localcontent"
-	"github.com/LiteLDev/lip/sdk/go/pkgfile"
-	"github.com/LiteLDev/lip/sdk/go/pkgmodel"
+	"github.com/LiteLDev/lip/sdk/go/internal/hostenv"
+	"github.com/LiteLDev/lip/sdk/go/internal/localcontent"
+	"github.com/LiteLDev/lip/sdk/go/internal/pkgfile"
+	"github.com/LiteLDev/lip/sdk/go/internal/pkgmodel"
 )
 
-// Content packages (prot/lip-package.7.scd, "Content packages"; prot/lip-
-// workspace.7.scd, "Content packages", "Adoption"): reading the content at a
-// local path, keeping its archive in .lip/local, installing a local mod and
-// adopting content that no package owns.
-
-// LocalPackage is the content package of the content at a local path
-// (ReadLocal): its id, version, name (info.name), type ("mcmod", "mcpack",
-// "mcaddon" or "mcworld") and package file (lip.toml).
+// LocalPackage is a content package read from a local path by ReadLocal
+// (prot/lip-sdk.3.scd, "engine").
 type LocalPackage struct {
 	ID       string `json:"id"`
 	Version  string `json:"version"`
@@ -30,64 +24,62 @@ type LocalPackage struct {
 	pkg *localcontent.Package
 }
 
-// ReadLocal reads the content at the local path path, a file or a directory,
-// as prot/lip-package.7.scd, "Local paths" reads it, and makes its content
-// package with an entry for side and platform. A path that names a LeviMC
-// package, or no content, fails.
+// ReadLocal reads a local path as a content package for side and platform
+// (prot/lip-package.7.scd, "Content packages", "Local paths").
 func ReadLocal(ctx context.Context, path, side, platform string) (*LocalPackage, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
+	if ctx != nil {
+		if err := ctx.Err(); err != nil {
+			return nil, &lip.Error{Code: lip.CodeTaskCancelled, Message: err.Error(), Err: err}
+		}
 	}
 	p, err := localcontent.ReadPath(path, side, platform)
 	if err != nil {
-		return nil, &Error{Msg: fmt.Sprintf("Cannot read '%s' as a mod, a pack, an add-on or a world.", path), Err: err}
+		return nil, toLipError(&engineError{Msg: fmt.Sprintf("Cannot read '%s' as a mod, a pack, an add-on or a world.", path), Err: err})
 	}
-	return &LocalPackage{ID: p.ID, Version: p.Version, Name: p.Name, Type: string(p.Type), Manifest: p.Manifest,
-		pkg: p}, nil
+	return &LocalPackage{ID: p.ID, Version: p.Version, Name: p.Name, Type: string(p.Type), Manifest: p.Manifest, pkg: p}, nil
 }
 
-// Store writes the archive of a content package to the workspace, at
-// .lip/local/<sha256 of the archive> (prot/lip-workspace.7.scd, "Content
-// packages"), unless it is there, and returns its absolute path: the package
-// argument that installs it.
-func (e *Engine) Store(ctx context.Context, p *LocalPackage) (string, error) {
-	if err := ctx.Err(); err != nil {
-		return "", err
+// Store keeps a content package archive at <workspace>/.lip/local/<sha256> and
+// returns its absolute path (prot/lip-sdk.3.scd, "Local content").
+func (e *Engine) Store(ctx context.Context, pkg *LocalPackage) (string, error) {
+	if ctx != nil {
+		if err := ctx.Err(); err != nil {
+			return "", &lip.Error{Code: lip.CodeTaskCancelled, Message: err.Error(), Err: err}
+		}
 	}
-	if p == nil || p.pkg == nil {
-		return "", &Error{Msg: "The package to store was not read by ReadLocal."}
+	if pkg == nil || pkg.pkg == nil {
+		return "", &lip.Error{Code: lip.CodeInvalidArgument, Message: "The package to store was not read by ReadLocal."}
 	}
-	path, err := p.pkg.Store(e.Dir)
+	path, err := pkg.pkg.Store(e.dir)
 	if err != nil {
-		return "", &Error{Msg: fmt.Sprintf("Cannot keep the archive of %s in the workspace.", p.ID), Err: err}
+		return "", toLipError(&engineError{Msg: fmt.Sprintf("Cannot keep the archive of %s in the workspace.", pkg.ID), Err: err})
 	}
 	return path, nil
 }
 
-// ImportLocalMod installs the content package of the local mod at path,
-// explicitly, by the package argument of its archive in .lip/local (Store),
-// and returns its identity. When that package is explicitly installed
-// already, the package read replaces it when it differs in version, as
-// updating does. Content that is no mod fails.
+// ImportLocalMod installs the content package of a local mod at path and
+// returns its identity (prot/lip-workspace.7.scd, "Content packages").
 func (e *Engine) ImportLocalMod(ctx context.Context, path string) (string, error) {
 	platform, err := e.platform()
 	if err != nil {
-		return "", err
+		return "", toLipError(err)
 	}
 	p, err := ReadLocal(ctx, path, e.side, platform)
 	if err != nil {
 		return "", err
 	}
 	if p.Type != string(pkgmodel.AssetMcmod) {
-		return "", &Error{Msg: fmt.Sprintf("'%s' is no mod: it is content of the type \"%s\".", path, p.Type),
-			Code: lip.CodeInvalidArgument}
+		return "", &lip.Error{
+			Code:    lip.CodeInvalidArgument,
+			Message: fmt.Sprintf("'%s' is no mod: it is content of the type \"%s\".", path, p.Type),
+		}
 	}
 	stored, err := e.Store(ctx, p)
 	if err != nil {
 		return "", err
 	}
 	err = e.Install(ctx, []string{stored}, OperationOptions{})
-	if errors.Is(err, ErrAlreadyExplicitlyInstalled) {
+	if errors.Is(err, errAlreadyExplicitlyInstalled) || lip.CodeOf(err) == lip.CodeAlreadyInstalled {
 		err = e.Update(ctx, []string{stored}, OperationOptions{})
 	}
 	if err != nil {
@@ -96,31 +88,29 @@ func (e *Engine) ImportLocalMod(ctx context.Context, path string) (string, error
 	return p.ID, nil
 }
 
-// ReleaseLocalMod uninstalls the content package identity that
-// ImportLocalMod installed.
+// ReleaseLocalMod uninstalls the content package of a local mod by identity.
 func (e *Engine) ReleaseLocalMod(ctx context.Context, identity string) error {
 	return e.Uninstall(ctx, []string{identity}, OperationOptions{})
 }
 
-// Adopt records the content of the workspace that no installed package owns
-// as explicitly installed content packages (prot/lip-workspace.7.scd,
-// "Adoption") and returns the identities adopted.
+// Adopt adopts unowned content in the workspace and returns the adopted
+// identities (prot/lip-workspace.7.scd, "Adoption").
 func (e *Engine) Adopt(ctx context.Context) ([]string, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
+	if ctx != nil {
+		if err := ctx.Err(); err != nil {
+			return nil, &lip.Error{Code: lip.CodeTaskCancelled, Message: err.Error(), Err: err}
+		}
 	}
-	// The files of the server, which no package owns, are not known here:
-	// a workspace of the server adopts nothing.
 	if e.side != pkgmodel.SideClient {
 		return []string{}, nil
 	}
 	platform, err := e.platform()
 	if err != nil {
-		return nil, err
+		return nil, toLipError(err)
 	}
-	ids, err := localcontent.Adopt(e.Dir, e.inst.Layout, platform, e.info)
+	ids, err := localcontent.Adopt(e.dir, e.inst.Layout, platform, e.info)
 	if err != nil {
-		return nil, err
+		return nil, toLipError(err)
 	}
 	if ids == nil {
 		ids = []string{}
@@ -128,18 +118,16 @@ func (e *Engine) Adopt(ctx context.Context) ([]string, error) {
 	return ids, nil
 }
 
-// platform is the platform of the workspace: Options.Platform, else the one
-// that the state file records, else host.Platform().
 func (e *Engine) platform() (string, error) {
 	if e.opts.Platform != "" {
 		return e.opts.Platform, nil
 	}
-	lf, ok, err := pkgfile.LoadWorkspace(e.Dir)
+	lf, ok, err := pkgfile.LoadWorkspace(e.dir)
 	if err != nil {
 		return "", err
 	}
 	if ok {
 		return lf.Platform, nil
 	}
-	return host.Platform(), nil
+	return hostenv.Platform(e.env), nil
 }

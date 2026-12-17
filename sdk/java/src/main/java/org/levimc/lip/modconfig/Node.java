@@ -26,12 +26,12 @@ import com.google.gson.JsonPrimitive;
  * </pre>
  */
 public final class Node {
-    public static final String OBJECT = "object";
-    public static final String ARRAY = "array";
-    public static final String STRING = "string";
-    public static final String NUMBER = "number";
-    public static final String BOOLEAN = "boolean";
-    public static final String NULL = "null";
+    static final String OBJECT = "object";
+    static final String ARRAY = "array";
+    static final String STRING = "string";
+    static final String NUMBER = "number";
+    static final String BOOLEAN = "boolean";
+    static final String NULL = "null";
 
     private final String type;
     private final String text;

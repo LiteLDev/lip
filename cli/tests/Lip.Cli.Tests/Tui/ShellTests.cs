@@ -1,13 +1,11 @@
 using Lip.Cli.Host;
+using Lip.Cli.Infrastructure;
 using Lip.Cli.Servers;
 using Lip.Cli.Tui;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Widgets;
 using Lip.Sdk.Config;
-using Lip.Sdk.Infrastructure;
-using Lip.Sdk.Mcmod;
-using Lip.Sdk.PublicApi;
-using Lip.Sdk.Services;
+using Lip.Sdk.Engine;
 using TuiContext = Lip.Cli.Tui.AppContext;
 
 namespace Lip.Cli.Tests.Tui;
@@ -668,14 +666,14 @@ public sealed class ShellTests {
     await tui.WaitFor(_ => answer == "pkg");
   }
 
-  /// A workspace operation of the tests: it records its calls and their sessions, and says
+  /// A workspace operation of the tests: it records its calls and engines, and says
   /// what lip says.
-  private static Func<OperationRun, Task<OperationResult>> Operation(
-      TuiHarness tui, List<string> calls, bool setup, List<OperationSession>? sessions = null) =>
+  private static Func<OperationRun, Task<PlanOutcome>> Operation(
+      TuiHarness tui, List<string> calls, bool setup, List<Engine>? engines = null) =>
       async run => {
         lock (calls) {
           calls.Add($"dryRun={run.DryRun} acceptEula={run.AcceptEula}");
-          sessions?.Add(run.Session);
+          engines?.Add(run.Engine);
         }
 
         IUserInteraction interaction = tui.InteractionOf(tui.Context.Client);
@@ -689,12 +687,12 @@ public sealed class ShellTests {
           await interaction.PrintSuccess("Installed github.com/acme/Alpha 1.2.0");
         }
 
-        return OperationResult.Changed;
+        return setup ? TestOutcomes.GameInstall : TestOutcomes.Changed;
       };
 
   /// A workspace operation of the tests that says nothing, and returns the result.
-  private static Func<OperationRun, Task<OperationResult>> Operation(
-      List<string> calls, OperationResult result) =>
+  private static Func<OperationRun, Task<PlanOutcome>> Operation(
+      List<string> calls, PlanOutcome result) =>
       run => {
         lock (calls) {
           calls.Add($"dryRun={run.DryRun}");
@@ -708,11 +706,11 @@ public sealed class ShellTests {
     using TuiHarness tui = Start();
     await tui.WaitFor("body of Alpha");
     List<string> calls = [];
-    List<OperationSession> sessions = [];
+    List<Engine> engines = [];
     bool done = false;
 
     await tui.Invoke(() => tui.Context.PlanAndRun(
-        "Install Alpha", Operation(tui, calls, setup: true, sessions), () => done = true));
+        "Install Alpha", Operation(tui, calls, setup: true, engines), () => done = true));
 
     // The plan of the dry run, with [Apply] chosen.
     await tui.WaitFor("[ Apply ] [ Cancel ]");
@@ -721,7 +719,7 @@ public sealed class ShellTests {
     tui.Snapshot("shell-plan");
     tui.Press(ConsoleKey.Enter);
 
-    // The license of the game, since the dry run says that the setup would ask for it.
+    // The license of the game, since the dry run plans a game installation.
     await tui.WaitFor(GameSetup.EulaUrl);
     Assert.Contains("[ Accept ] [ Decline ]", tui.Screen);
     tui.Snapshot("shell-eula");
@@ -735,40 +733,37 @@ public sealed class ShellTests {
     Assert.True(done);
     Assert.Equal(
         ["dryRun=True acceptEula=False", "dryRun=False acceptEula=True"], calls);
-    // The dry run and the operation after it are of one session.
-    Assert.Equal(2, sessions.Count);
-    Assert.Same(sessions[0], sessions[1]);
+    // The dry run and the operation after it share one Engine instance.
+    Assert.Equal(2, engines.Count);
+    Assert.Same(engines[0], engines[1]);
     Assert.Contains("workspace", _pages[PageId.Server].Events);
   }
 
   [Fact]
-  public async Task PlanAndRun_WithASession_CarriesBothOutInIt_AndWithoutOne_InANewOneEachTime() {
+  public async Task PlanAndRun_CarriesDryRunAndApplyOutOnOneEngine_AndANewOneForTheNextOperation() {
     using TuiHarness tui = Start();
     await tui.WaitFor("body of Alpha");
     List<string> calls = [];
-    List<OperationSession> sessions = [];
-    OperationSession held = new();
+    List<Engine> engines = [];
 
-    // A flow that read something before gives its session.
     await tui.Invoke(() => tui.Context.PlanAndRun(
-        "Install Alpha", Operation(tui, calls, setup: false, sessions), session: held));
+        "Install Alpha", Operation(tui, calls, setup: false, engines)));
     await tui.WaitFor("[ Apply ] [ Cancel ]");
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor("✓ Done.");
     tui.Press(ConsoleKey.Enter);
     await tui.WaitUntilGone("✓ Done.");
 
-    // Another operation, without one.
+    // Another operation uses a fresh Engine.
     await tui.Invoke(() => tui.Context.PlanAndRun(
-        "Install Alpha", Operation(tui, calls, setup: false, sessions)));
+        "Install Alpha", Operation(tui, calls, setup: false, engines)));
     await tui.WaitFor("[ Apply ] [ Cancel ]");
     tui.Press(ConsoleKey.Escape);
     await tui.WaitUntilGone("[ Apply ]");
 
-    Assert.Equal(3, sessions.Count);
-    Assert.Same(held, sessions[0]);
-    Assert.Same(held, sessions[1]);
-    Assert.NotSame(held, sessions[2]);
+    Assert.Equal(3, engines.Count);
+    Assert.Same(engines[0], engines[1]);
+    Assert.NotSame(engines[0], engines[2]);
   }
 
   [Fact]
@@ -838,7 +833,7 @@ public sealed class ShellTests {
     tui.Press(ConsoleKey.Enter);
     await tui.WaitUntilGone("✓ Done.");
     await tui.Invoke(() => tui.Context.PlanAndRun(
-        "Update", Operation(calls, OperationResult.Unchanged), notApplied: () => notApplied++));
+        "Update", Operation(calls, PlanOutcome.Empty), notApplied: () => notApplied++));
     await tui.WaitFor(CommonText.NothingWouldChange);
     tui.Press(ConsoleKey.Escape);
     await tui.WaitUntilGone(CommonText.NothingWouldChange);
@@ -865,7 +860,7 @@ public sealed class ShellTests {
     await tui.Invoke(() => tui.Context.PlanAndRun(
         "Install Beta",
         run => run.DryRun
-            ? Task.FromResult(OperationResult.Changed)
+            ? Task.FromResult(TestOutcomes.Changed)
             : throw new InvalidOperationException("The disk is full."),
         notApplied: () => notApplied++));
     await tui.WaitFor("[ Apply ] [ Cancel ]");
@@ -891,7 +886,7 @@ public sealed class ShellTests {
       await interaction.PrintWarning("Alpha is deprecated.");
       await interaction.PrintInfo(
           run.DryRun ? "Dry run: would install Alpha 1.3.0 (2 files)" : "Installing Alpha 1.3.0");
-      return OperationResult.Changed;
+      return TestOutcomes.Changed;
     }));
     await tui.WaitFor("[ Apply ] [ Cancel ]");
     Assert.Contains("Resolving Alpha...", tui.Screen);
@@ -912,7 +907,7 @@ public sealed class ShellTests {
     using TuiHarness tui = Start();
     await tui.WaitFor("body of Alpha");
     List<string> calls = [];
-    OperationResult sources = new(Changes: true, OnlyStateFile: true, OnlySources: true);
+    PlanOutcome sources = TestOutcomes.StateOnly;
 
     await tui.Invoke(() => tui.Context.PlanAndRun("Update", Operation(calls, sources)));
     await tui.WaitFor(CommonText.OnlyRecordChanges);
@@ -930,7 +925,7 @@ public sealed class ShellTests {
     List<string> calls = [];
 
     await tui.Invoke(() => tui.Context.PlanAndRun(
-        "Update", Operation(calls, OperationResult.Changed)));
+        "Update", Operation(calls, TestOutcomes.Changed)));
     await tui.WaitFor("[ Apply ] [ Cancel ]");
     Assert.DoesNotContain("Nothing would change.", tui.Screen);
     tui.Press(ConsoleKey.Enter);
@@ -956,7 +951,7 @@ public sealed class ShellTests {
 
           // A line that a plan with changes has too does not make it one.
           await tui.InteractionOf(tui.Context.Client).PrintInfo("Resolving Alpha...");
-          return OperationResult.Unchanged;
+          return PlanOutcome.Empty;
         },
         () => done = true));
 
@@ -986,7 +981,7 @@ public sealed class ShellTests {
     List<string> calls = [];
 
     await tui.Invoke(() => tui.Context.PlanAndRun(
-        "Update", Operation(calls, new OperationResult(Changes: true, OnlyStateFile: true))));
+        "Update", Operation(calls, TestOutcomes.StateOnly)));
     await tui.WaitFor(CommonText.OnlyRecordChanges);
     Assert.Contains($"[ {CommonText.Apply} ] [ {CommonText.Cancel} ]", tui.Screen);
     Assert.DoesNotContain(CommonText.NothingWouldChange, tui.Screen);
@@ -1007,7 +1002,7 @@ public sealed class ShellTests {
           await tui.InteractionOf(tui.Context.Client).PrintWarning(
               "Dry run: these packages have no version for the game 1.21.0, so the setup would"
               + " uninstall them: Alpha 1.0.0");
-          return OperationResult.Changed;
+          return TestOutcomes.Changed;
         }));
 
     await tui.WaitFor("[ Apply ] [ Cancel ]");
@@ -1157,7 +1152,7 @@ public sealed class ShellTests {
     await tui.WaitFor("body of Alpha");
     string other = Path.Join(tui.Root, "other");
     tui.Fs.AddDirectory(other);
-    LipClient first = tui.Context.Client;
+    LipWorkspace first = tui.Context.Client;
 
     // What is not a directory is refused.
     string? error = null;
@@ -1251,7 +1246,9 @@ public sealed class ShellTests {
     System.IO.Abstractions.TestingHelpers.MockFileSystem fs = new(
         new Dictionary<string, System.IO.Abstractions.TestingHelpers.MockFileData>(),
         TuiHarness.DefaultRoot);
-    await new ConfigStore(fs, Moq.Mock.Of<IUserInteraction>())
+    TestEnvironment env = new();
+    Lip.Sdk.Infrastructure.SdkTestHooks.Bind(env, fs);
+    await Config.Open(new Lip.Sdk.Host.HostServices(env), TuiHarness.DefaultRoot)
         .SetAsync(Scope.User, ConfigStore.LanguageKey, "zh-Hant", TestContext.Current.CancellationToken);
 
     // Act
@@ -1408,7 +1405,7 @@ public sealed class ShellTests {
     await tui.Invoke(() => tui.Context.PlanAndRun("lip install github.com/acme/Alpha", async _ => {
       await tui.InteractionOf(tui.Context.Client).PrintInfo(
           "Dry run: would install github.com/acme/Alpha 1.2.0 (12 files)");
-      return OperationResult.Changed;
+      return TestOutcomes.Changed;
     }));
     await tui.WaitFor($"[ {CommonText.Apply} ] [ {CommonText.Cancel} ]");
     Check("frame-plan");
@@ -1418,7 +1415,7 @@ public sealed class ShellTests {
     // A plan that would change nothing, and one of the state file alone.
     await tui.Invoke(() => tui.Context.PlanAndRun("lip update", async _ => {
       await tui.InteractionOf(tui.Context.Client).PrintInfo("Resolving github.com/acme/Alpha...");
-      return OperationResult.Unchanged;
+      return PlanOutcome.Empty;
     }));
     await tui.WaitFor(CommonText.NothingWouldChange);
     Assert.DoesNotContain($"[ {CommonText.Apply} ]", tui.Screen);
@@ -1430,7 +1427,7 @@ public sealed class ShellTests {
       await tui.InteractionOf(tui.Context.Client).PrintWarning(
           "Dry run: these packages have no version for the game 1.21.0, so the setup would"
           + " uninstall them: Alpha 1.0.0");
-      return new OperationResult(Changes: true, OnlyStateFile: true);
+      return TestOutcomes.StateOnly;
     }));
     await tui.WaitFor(CommonText.OnlyRecordChanges);
     Check("frame-plan-record");
@@ -1453,7 +1450,7 @@ public sealed class ShellTests {
     // The server of the workspace runs: nothing is carried out.
     await tui.SetServerRunning(true);
     await tui.Invoke(() => tui.Context.PlanAndRun(
-        "lip install github.com/acme/Alpha", _ => Task.FromResult(OperationResult.Changed)));
+        "lip install github.com/acme/Alpha", _ => Task.FromResult(TestOutcomes.Changed)));
     await tui.WaitFor(CommonText.StopServerFirst);
     Check("frame-server-runs");
     tui.Press(ConsoleKey.Escape);

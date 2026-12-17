@@ -2,59 +2,62 @@ package org.levimc.lip.modconfig;
 
 import com.google.gson.JsonElement;
 
-/** A configuration file as the editor shows it. */
+/** Result of {@link ModConfig#read}: {@link #format()} is "json" or "toml". */
 public final class ReadResult {
     String format;
+    JsonElement value;
+    private Node node;
+    String parseError;
+    String text;
+    String schemaRef;
+    boolean schemaMember;
+    String schemaError;
+    Report report = Report.empty();
+
+    ReadResult() {
+    }
+
+    public ReadResult(String format, Node value, String schemaRef, String schemaError, Report report) {
+        this.format = format;
+        this.node = value;
+        try {
+            this.value = value == null ? null : value.toJson();
+        } catch (ConfigException e) {
+            this.value = null;
+        }
+        this.schemaRef = schemaRef;
+        this.schemaError = schemaError;
+        this.report = report == null ? Report.empty() : report;
+    }
 
     public String format() {
         return format;
     }
 
-    JsonElement value;
-    private Node node;
-
-    /** The value; null when the file cannot be parsed, which is then only shown (see {@link #text()}). */
     public synchronized Node value() {
         if (node == null && value != null) node = Node.of(value);
         return node;
     }
 
-    String parseError;
-
-    /** Why the file cannot be parsed. */
-    public String parseError() {
+    String parseError() {
         return parseError;
     }
 
-    String text;
-
-    /** The text of a file that cannot be parsed. */
-    public String text() {
+    String text() {
         return text;
     }
 
-    String schemaRef;
-
-    /** The schema reference of the file, null without a schema. */
     public String schemaRef() {
         return schemaRef;
     }
 
-    boolean schemaMember;
-
-    /** Whether {@link #schemaRef()} is the member or the key {@code $schema}, which is not to be edited. */
-    public boolean schemaMember() {
+    boolean schemaMember() {
         return schemaMember;
     }
 
-    String schemaError;
-
-    /** Why the schema is not used. */
     public String schemaError() {
         return schemaError;
     }
-
-    Report report = Report.empty();
 
     public Report report() {
         return report;

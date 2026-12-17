@@ -1,35 +1,24 @@
-using System.Globalization;
 using System.IO.Abstractions;
 using System.IO.Compression;
-using System.Text.Json;
-using System.Text.RegularExpressions;
-using Flurl.Http;
+using Lip.Cli.Infrastructure;
+using Lip.Sdk.Catalog;
 using Lip.Sdk.Host;
-using Lip.Sdk.Infrastructure;
-using Lip.Sdk.Mcmod;
 using Lip.Sdk.PackageFile;
-using Semver;
-
-using GameVersion = Lip.Sdk.Versions.GameVersion;
+using Lip.Sdk.Versions;
 
 namespace Lip.Cli.Host;
 
 /// The game of lip, the server of Minecraft (IGameProvider; prot/lip-package.7.scd, "The server"):
-/// its builds come from the builds list, https://levimc.org/api/v5/mc/bds/versions/index.json,
-/// and each build from its zip on www.minecraft.net. The SDK installs it once the host agreed
-/// (UserInteractionConfirmer.ConfirmGameAsync, which asks for the license of the game). Installing
-/// it prepares the system for the Windows server (prot/lip-workspace.7.scd, "System
-/// dependencies"). It never reads the repositories github.com/LiteLDev/minecraft or
-/// github.com/LiteLDev/bds, and never uninstalls the game.
-public sealed partial class BdsGameProvider(
+/// its builds come from Lip.Sdk.Catalog.CatalogClient.GameVersionsAsync, and each build from its
+/// zip on www.minecraft.net. Installing it prepares the system for the Windows server
+/// (prot/lip-workspace.7.scd, "System dependencies").
+public sealed class BdsGameProvider(
     IFileSystem fileSystem,
     IUserInteraction userInteraction,
     IFileDownloader downloader,
     ISystemPreparer? systemPreparer = null,
-    Func<CancellationToken, Task<string>>? readBuilds = null) : IGameProvider {
-  /// Where the builds list is.
-  public const string BuildsUrl = "https://levimc.org/api/v5/mc/bds/versions/index.json";
-
+    Func<string, CancellationToken, Task<IReadOnlyList<GameVersion>>>? listBuilds = null,
+    CatalogClient? catalog = null) : IGameProvider {
   /// The files that a new build does not replace (prot/lip-package.7.scd, "The server").
   private static readonly string[] _preserve =
       ["server.properties", "allowlist.json", "permissions.json"];
@@ -53,61 +42,66 @@ public sealed partial class BdsGameProvider(
   private readonly IUserInteraction _ui = userInteraction;
   private readonly IFileDownloader _downloader = downloader;
   private readonly ISystemPreparer? _systemPreparer = systemPreparer;
-  private readonly Func<CancellationToken, Task<string>> _readBuilds = readBuilds ?? ReadBuilds;
+  private readonly Func<string, CancellationToken, Task<IReadOnlyList<GameVersion>>> _listBuilds =
+      listBuilds ?? ((platform, token) =>
+          (catalog ?? Catalog.Open(
+              new CatalogOptions("server", GameSetup.ServerPlatform),
+              new HostServices(Invocation.Current.Environment)))
+              .GameVersionsAsync("server", platform, token));
 
   /// The user accepts the license of Rosetta 2 (--accept-rosetta-license).
   public bool AcceptRosettaLicense { get; set; }
 
-  /// The game that the state file of the workspace records: its build and build hint, or,
-  /// without a build, the release of its package of the game.
-  public async Task<GameVersion?> InstalledAsync(
-      string workspace, CancellationToken cancellationToken) {
+  /// The game that the state file of the workspace records.
+  public Task<GameVersion?> InstalledAsync(string workspace, CancellationToken cancellationToken) {
     cancellationToken.ThrowIfCancellationRequested();
-    LockFile? lockFile = await new LockStore(_fs).Load(workspace);
-    if (GameSetup.Game(lockFile) is not { } game) {
-      return null;
+    if (!_fs.File.Exists(_fs.Path.Join(workspace, PackageFile.StateFileName))) {
+      return Task.FromResult<GameVersion?>(null);
     }
 
-    string hint = lockFile!.Game?.BuildHint ?? "";
-    return lockFile.Game is { } record && VirtualGame.Describe(record.Build, hint) is { } recorded
-        ? recorded
-        : SemVersion.TryParse(game.Version, SemVersionStyles.Strict, out SemVersion? version)
-            ? VirtualGame.Describe(VirtualGame.BuildOf(version), hint)
-            : null;
+    StateFile? state = PackageFile.ReadState(workspace);
+    if (state?.Game is not { } record) {
+      return Task.FromResult<GameVersion?>(null);
+    }
+
+    GameVersion? parsed = Versions.ParseGame(record.Build);
+    return Task.FromResult(parsed is null ? null : parsed with { BuildHint = record.BuildHint });
   }
 
   public async Task InstallAsync(
       string workspace,
       GameVersion version,
       string build,
-      IProgress<Progress>? progress,
+      IReporter progress,
       CancellationToken cancellationToken) {
-    SemVersion release = VirtualGame.VersionOf(version)
-        ?? throw new ArgumentException(
-            $"'{version.Build}' is not a build of the server.", nameof(version));
-    await InstallAsync(workspace, release, BuildOf(build), progress, cancellationToken);
-  }
+    GameBuild gameBuild = BuildOf(build);
+    string platform = gameBuild == GameBuild.Linux ? "linux-x64" : "win-x64";
+    IReadOnlyList<GameVersion> builds = await _listBuilds(platform, cancellationToken);
+    GameVersion? matched = builds.FirstOrDefault(b =>
+        Versions.GamesEqual(b.Build, version.Build)
+        || (version.Patch is not null && string.Equals(b.Patch, version.Patch, StringComparison.Ordinal))
+        || (version.Patch is null && string.Equals(b.Release, version.Release, StringComparison.Ordinal)));
+    if (matched is null) {
+      throw new InvalidOperationException(
+          $"The server builds list has no {GameSetup.Name(gameBuild)} build for the game"
+          + $" {version.Patch ?? version.Release}.");
+    }
 
-  private async Task InstallAsync(
-      string workspace,
-      SemVersion version,
-      GameBuild build,
-      IProgress<Progress>? progress,
-      CancellationToken cancellationToken) {
-    string archive = await ArchiveUrl(build, version, cancellationToken)
-        ?? throw new InvalidOperationException(
-            $"The builds list ({BuildsUrl}) has no {GameSetup.Name(build)} build of the game"
-            + $" {version}.");
-    if (build == GameBuild.Windows && _systemPreparer is not null) {
+    string directory = gameBuild == GameBuild.Linux ? "bin-linux" : "bin-win";
+    string archiveUrl =
+        $"https://www.minecraft.net/bedrockdedicatedserver/{directory}/bedrock-server-"
+        + $"{matched.Build.TrimStart('v', 'V')}.zip";
+
+    if (gameBuild == GameBuild.Windows && _systemPreparer is not null) {
       await _systemPreparer.Prepare(
-          McmodService.Platform, workspace, AcceptRosettaLicense, cancellationToken);
+          GameSetup.ServerPlatform, workspace, AcceptRosettaLicense, cancellationToken);
     }
 
     Report(progress, ProgressStage.Download, done: false);
-    byte[] zip = await _downloader.Download(archive);
+    byte[] zip = await _downloader.Download(archiveUrl);
     cancellationToken.ThrowIfCancellationRequested();
     Report(progress, ProgressStage.Extract, done: false);
-    foreach (string purged in _purge.Skip(build == GameBuild.Windows ? 0 : 1)) {
+    foreach (string purged in _purge.Skip(gameBuild == GameBuild.Windows ? 0 : 1)) {
       string path = _fs.Path.Join(workspace, purged.TrimEnd('/'));
       if (purged.EndsWith('/') && _fs.Directory.Exists(path)) {
         _fs.Directory.Delete(path, recursive: true);
@@ -137,48 +131,18 @@ public sealed partial class BdsGameProvider(
         await source.CopyToAsync(destination, cancellationToken);
       }
 
-      if (build == GameBuild.Linux && entry.FullName == WorkspaceProgram.LinuxServerFileName
+      if (gameBuild == GameBuild.Linux && entry.FullName == WorkspaceProgram.LinuxServerFileName
           && !OperatingSystem.IsWindows()) {
         _fs.File.SetUnixFileMode(target, _fs.File.GetUnixFileMode(target)
             | UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute);
       }
     }
 
-    RunTrace.Write("game", $"Installed the {GameSetup.Name(build)} server {version} in {workspace}");
+    RunTrace.Write("game", $"Installed the {GameSetup.Name(gameBuild)} server {matched.Build} in {workspace}");
     Report(progress, ProgressStage.Extract, done: true);
+    _ = _ui;
   }
 
-  /// The versions of a build in the builds list (prot/lip-package.7.scd, "Game versions"): the
-  /// release a.b.c of a build of 3 or 4 numbers, optionally after v or V, and the patch
-  /// a.b.c-patch.d of one with a d; a c of 1000 or more is split into c/100 and the d c%100.
-  public static IEnumerable<SemVersion> VersionsOf(string build) {
-    Match match = BuildRegex().Match(build);
-    if (!match.Success) {
-      yield break;
-    }
-
-    int major = int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture);
-    int minor = int.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture);
-    int patch = int.Parse(match.Groups[3].Value, CultureInfo.InvariantCulture);
-    int? number = match.Groups[4].Success
-        ? int.Parse(match.Groups[4].Value, CultureInfo.InvariantCulture)
-        : null;
-    if (number is null && patch >= 1000) {
-      number = patch % 100;
-      patch /= 100;
-    }
-
-    SemVersion release = new(major, minor, patch);
-    yield return release;
-    if (number is int d) {
-      yield return release.WithPrerelease("patch", d.ToString(CultureInfo.InvariantCulture));
-    }
-  }
-
-  /// The build of the server that a build hint names, the variant of the dependency on the game
-  /// (prot/lip-package.7.scd, "Dependency kinds"): linux, of minecraft#linux or bds#linux, for the
-  /// Linux server; windows or "", of minecraft#windows, minecraft and their bds aliases, for the
-  /// Windows server.
   private static GameBuild BuildOf(string buildHint) => buildHint switch {
     "linux" => GameBuild.Linux,
     "" or "windows" => GameBuild.Windows,
@@ -186,50 +150,6 @@ public sealed partial class BdsGameProvider(
         $"'{buildHint}' is not a build of the server: it is windows or linux.", nameof(buildHint)),
   };
 
-  /// The URL of the zip of the build of a version, the first in the builds list that it names,
-  /// or null when there is none.
-  private async Task<string?> ArchiveUrl(
-      GameBuild build, SemVersion version, CancellationToken cancellationToken) {
-    string json = await _readBuilds(cancellationToken);
-    string platform = build == GameBuild.Linux ? "linux-x64" : "win-x64";
-    string? found = null;
-    try {
-      using JsonDocument document = JsonDocument.Parse(json);
-      if (document.RootElement.ValueKind == JsonValueKind.Object
-          && document.RootElement.TryGetProperty($"server/{platform}", out JsonElement builds)
-          && builds.ValueKind == JsonValueKind.Array) {
-        found = builds.EnumerateArray()
-            .Where(b => b.ValueKind == JsonValueKind.String)
-            .Select(b => b.GetString()!)
-            .FirstOrDefault(b => VersionsOf(b).Contains(version));
-      }
-    }
-    catch (JsonException ex) {
-      throw new InvalidOperationException(
-          $"The list of the builds of the server at {BuildsUrl} is not a JSON object.", ex);
-    }
-
-    string directory = build == GameBuild.Linux ? "bin-linux" : "bin-win";
-    return found is null
-        ? null
-        : $"https://www.minecraft.net/bedrockdedicatedserver/{directory}/bedrock-server-"
-            + $"{found.TrimStart('v', 'V')}.zip";
-  }
-
-  private static async Task<string> ReadBuilds(CancellationToken cancellationToken) {
-    RunTrace.Write("download", $"Downloading the builds of the server from {BuildsUrl}");
-    try {
-      return await BuildsUrl.WithTimeout(TimeSpan.FromSeconds(30))
-          .GetStringAsync(cancellationToken: cancellationToken);
-    }
-    catch (FlurlHttpException ex) {
-      throw new InvalidOperationException(
-          $"Could not download the list of the builds of the server from {BuildsUrl}.", ex);
-    }
-  }
-
-  /// The game that the state file of the workspace records, if any.
-  /// Where an entry of the zip goes in the workspace, or null when its path leaves it.
   private string? Target(string workspace, ZipArchiveEntry entry) {
     string name = entry.FullName.Replace('\\', '/');
     if (name.Length == 0 || name.StartsWith('/') || name.Contains(':')
@@ -240,9 +160,6 @@ public sealed partial class BdsGameProvider(
     return _fs.Path.Join(workspace, name);
   }
 
-  private static void Report(IProgress<Progress>? progress, ProgressStage stage, bool done) =>
-      progress?.Report(new Progress("game", stage, Package: null, ProgressUnit.Bytes, 0, 0, done));
-
-  [GeneratedRegex(@"^[vV]?([0-9]+)\.([0-9]+)\.([0-9]+)(?:\.([0-9]+))?\z")]
-  private static partial Regex BuildRegex();
+  private static void Report(IReporter progress, ProgressStage stage, bool done) =>
+      progress.Progress(new Progress("game", stage, Package: null, ProgressUnit.Bytes, 0, 0, done));
 }

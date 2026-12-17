@@ -15,7 +15,7 @@ namespace Lip.Sdk.Mcmod;
 
 /// The content package of content read from a local path (prot/lip-package.7.scd, "Content
 /// packages"): its type, package id and version, and the name of its content file.
-public sealed record LocalContentPackage(
+internal sealed record LocalContentPackage(
     AssetType Type, string Id, SemVersion Version, string ContentFile) {
   /// The side and the platform of the entry of its package file: those of lip, the side server
   /// and the platform win-x64, unless a launcher defines it with those of its instance.
@@ -44,7 +44,7 @@ public sealed record LocalContentPackage(
 
 /// Reads content (a mod, a pack, an addon or a world) from a local path, and makes the archive of
 /// its content package (prot/lip-package.7.scd, "Content packages" and "Local paths").
-public static class LocalContent {
+internal static class LocalContent {
   /// A time for every entry of the archives lip makes, so that the same files make the same
   /// bytes, and so the same file below .lip/local (prot/lip-workspace.7.scd, "Content packages").
   private static readonly DateTimeOffset _entryTime = new(1980, 1, 1, 0, 0, 0, TimeSpan.Zero);

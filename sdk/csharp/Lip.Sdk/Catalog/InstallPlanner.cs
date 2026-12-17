@@ -2,29 +2,22 @@ namespace Lip.Sdk.Catalog;
 
 /// The state of a package in the workspace of an instance: whether it is installed, explicitly,
 /// at which version, and why it could not be queried ("" when it could).
-public sealed record InstallState(
+internal sealed record InternalInstallState(
     bool Installed = false,
     bool Explicit = false,
     string InstalledVersion = "",
     string Error = "");
 
-/// What deciding an install needs (InstallPlanner.Decide). Version is the version asked for,
-/// "" for the newest that the game of the instance supports, else the newest; GameVersion the
-/// build of the game of the instance ("1.21.50.07"); Db the loader list, null when it cannot be
-/// read; Loader and Package the states of LeviLamina and of the package; LoaderVersion the
-/// version of LeviLamina asked for, "" for the default.
-public sealed record InstallPlanInput(
+internal sealed record InstallPlanInput(
     CatalogVariant Variant,
     string Version = "",
     string GameVersion = "",
     LoaderDb? Db = null,
-    InstallState? Loader = null,
-    InstallState? Package = null,
+    InternalInstallState? Loader = null,
+    InternalInstallState? Package = null,
     string LoaderVersion = "");
 
-/// The decision for one install (InstallPlanner.Decide). Blocker is the code of what keeps the
-/// install from running (InstallPlanner.Block*), null when nothing does.
-public sealed record InstallPlan {
+internal sealed record InternalInstallPlan {
   public string Version { get; init; } = "";
 
   public CatalogFile? File { get; init; }
@@ -67,13 +60,13 @@ public sealed record InstallPlan {
 
 /// The game and the LeviLamina of a new instance on which a version runs
 /// (InstallPlanner.SetupTarget): Loader is null when no LeviLamina is set up.
-public sealed record SetupTarget(string Game, string? Loader);
+internal sealed record InternalSetupTarget(string Game, string? Loader);
 
 /// Installing from the catalogue (prot/lip-catalog.7.scd, "Installing from the catalogue" and
 /// "Setting up an instance"): what a launcher installs for a variant of a mod, with which
 /// LeviLamina, and the game and LeviLamina of a new instance for a modpack. The SDK installs no
 /// game: the host sets up what SetupTarget names.
-public static class InstallPlanner {
+internal static class InstallPlanner {
   public const string ActionInstall = "install";
 
   public const string ActionUpgrade = "upgrade";
@@ -100,12 +93,12 @@ public static class InstallPlanner {
   public const string BlockVersionNotFound = "ERR_PKG_VERSION_NOT_FOUND";
 
   /// What installing a version of a variant means for an instance.
-  public static InstallPlan Decide(InstallPlanInput input) {
+  public static InternalInstallPlan Decide(InstallPlanInput input) {
     ArgumentNullException.ThrowIfNull(input);
     string game = VersionOrder.NormalizeSemverInput(input.GameVersion);
     LoaderDb db = input.Db ?? new LoaderDb();
-    InstallState loader = input.Loader ?? new InstallState();
-    InstallState package = input.Package ?? new InstallState();
+    InternalInstallState loader = input.Loader ?? new InternalInstallState();
+    InternalInstallState package = input.Package ?? new InternalInstallState();
     IReadOnlyList<CatalogFile> files = input.Variant.Files;
     string want = input.Version.Trim();
     CatalogFile? file;
@@ -114,7 +107,7 @@ public static class InstallPlanner {
           VersionOrder.NormalizeSemverInput(f.Version), VersionOrder.NormalizeSemverInput(want),
           StringComparison.OrdinalIgnoreCase));
       if (file is null) {
-        return new InstallPlan { Version = want, Blocker = BlockVersionNotFound };
+        return new InternalInstallPlan { Version = want, Blocker = BlockVersionNotFound };
       }
     } else {
       // The newest stable version that runs on the game, else the newest that runs on it,
@@ -124,7 +117,7 @@ public static class InstallPlanner {
           ?? files.FirstOrDefault(f => SupportsGame(f, game, db))
           ?? files.FirstOrDefault();
       if (file is null) {
-        return new InstallPlan { Blocker = BlockVersionNotFound };
+        return new InternalInstallPlan { Blocker = BlockVersionNotFound };
       }
     }
 
@@ -180,7 +173,7 @@ public static class InstallPlanner {
         : needsLoader && options.Count == 0 ? BlockNoCompatibleLoader
         : needsLoader && loaderVersion.Length == 0 ? BlockLoaderVersionInvalid
         : null;
-    return new InstallPlan {
+    return new InternalInstallPlan {
       Version = file.Version,
       File = file,
       RequiresLoader = requiresLoader,
@@ -209,18 +202,11 @@ public static class InstallPlanner {
           ?? variant.Versions.FirstOrDefault();
     }
 
-    InstallPlan plan = Decide(new InstallPlanInput(variant, GameVersion: game, Db: db));
+    InternalInstallPlan plan = Decide(new InstallPlanInput(variant, GameVersion: game, Db: db));
     return plan.Blocker is null && plan.GameCompatible ? plan.Version : null;
   }
 
-  /// The game and the LeviLamina of a new instance on which a version with the LeviLamina
-  /// ranges ranges and the game ranges gameRanges runs (prot/lip-catalog.7.scd, "Setting up an
-  /// instance"). With LeviLamina ranges: the first pair found by searching the versions of
-  /// LeviLamina of db that satisfy them, stable ones first and then newest first, and taking
-  /// for each the newest game db has it for that satisfies every game range and that available
-  /// accepts (null accepts every one). With game ranges only: the newest of games that
-  /// satisfies every one of them, and no LeviLamina. Null when there is none.
-  public static SetupTarget? SetupTargetOf(
+  public static InternalSetupTarget? SetupTargetOf(
       IReadOnlyCollection<string> ranges,
       IReadOnlyCollection<string> gameRanges,
       LoaderDb? db,
@@ -229,7 +215,7 @@ public static class InstallPlanner {
     ArgumentNullException.ThrowIfNull(ranges);
     ArgumentNullException.ThrowIfNull(gameRanges);
     if (ranges.Count == 0) {
-      return GameSetupTarget(gameRanges, games) is { } only ? new SetupTarget(only, null) : null;
+      return GameSetupTarget(gameRanges, games) is { } only ? new InternalSetupTarget(only, null) : null;
     }
 
     if (db is null || db.IsEmpty) {
@@ -242,7 +228,7 @@ public static class InstallPlanner {
     foreach (string loader in SetupLoaders(ranges, db)) {
       foreach (string game in candidates) {
         if ((available is null || available(game)) && db.Versions(game).Contains(loader)) {
-          return new SetupTarget(game, loader);
+          return new InternalSetupTarget(game, loader);
         }
       }
     }

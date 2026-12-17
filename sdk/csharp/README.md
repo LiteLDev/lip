@@ -31,57 +31,51 @@ any release.
 ### Capabilities
 
 The same table is in the README of each SDK. The `lip-sdk(3)` column names each item as
-`lip-sdk(3)` does; the last column gives the public name that the C# SDK exports for it today,
-and — marks an item that it does not have yet.
+`lip-sdk(3)` does; the last column gives the public name that the C# SDK exports for it.
 
 | Module | Capability | `lip-sdk(3)` | C# |
 |---|---|---|---|
-| `ids` | Package ids, variants, identities | `ids.isValidId`, `ids.isValidVariant`, `ids.packageKey`, `ids.identity`, `ids.displayId` | `PackageIds.IsValid`, `PackageId.IsValidVariant`, `PackageNames.Fold`, `PackageIds.Identity`, `InternalPackages.Display` |
-| `ids` | Package specs `id[#variant][@version]` | `ids.parseSpec`, `PackageSpec` | `PackageArguments.Parse`, — |
-| `ids` | Dependency kinds: fake, ignored, short, virtual, normal | `ids.classifyDependency`, `DependencyKey` | `DependencyKinds.Classify`, `DependencyKey` |
-| `ids` | `levimc://` links | `ids.parseLink`, `ids.formatLink`, `ids.isLink`, `ids.linkFromArgs`, `DeepLink.packageArgument`, `DeepLink` | `LipUri.Parse`, `LipUri.Format`, `LipUri.IsDeepLink`, `LipUri.FromArgs`, `LipUri.PackageArgument`, `LipUri` |
-| `versions` | SemVer, ranges, prerelease and stable | `versions.parse`, `versions.compare`, `versions.isPrerelease`, `versions.isStable`, `versions.satisfies`, `SemVer` | —, `VersionOrder.CompareVersions`, `VersionOrder.IsPrerelease`, `VersionOrder.IsStable`, `VersionRange.IsSatisfiedBy`, — |
-| `versions` | Game versions | `versions.parseGame`, `versions.gameSatisfies`, `versions.gamesEqual`, `GameVersion` | `GameVersions.ParseGame`, `GameVersions.Satisfies`, `GameVersions.GamesEqual`, `Versions.GameVersion` |
-| `catalog` | Client, index, detail, stats, cache with a stale flag | `catalog.open`, `CatalogClient.load`, `CatalogClient.detail`, `CatalogClient.stats`, `CatalogClient`, `CatalogIndex`, `Package`, `Detail` | —, `ModCatalogClient.GetIndexAsync`, `ModCatalogClient.GetDetailAsync`, —, `ModCatalogClient`, `CatalogIndex`, `CatalogMod`, `CatalogDetail` |
-| `catalog` | Search, sorts, facets (tags, featured tags, categories, licence families) | `catalog.search`, `catalog.facets`, `catalog.categories`, `catalog.licenseFamily`, `catalog.sorts`, `catalog.featuredTags`, `Query`, `FeaturedTag` | `CatalogQuery.Select`, —, `CatalogQuery.CategoriesOf`, `CatalogQuery.LicenseFamily`, `CatalogSort`, `CatalogQuery.FeaturedTags`, `CatalogQuery`, `FeaturedTag` |
-| `catalog` | Offered variants, legacy client variants | `catalog.offeredVariants`, `catalog.installVariant`, `catalog.legacyClientBase` | `CatalogVersion.OfferedVariants`, `LegacyVariants.InstallVariant`, `LegacyVariants.Base` |
-| `catalog` | Compatibility, the loader list | `catalog.fits`, `catalog.runsOn`, `CatalogClient.loaderList`, `LoaderList` | `CatalogCompatibility.IsCompatible`, `CatalogMod.RunsOn`, `ModCatalogClient.GetLoaderDbAsync`, `LoaderDb` |
-| `catalog` | Game versions of a side and platform | `CatalogClient.gameVersions` | `ModCatalogClient.GetGameVersionsAsync` |
-| `catalog` | Versions that a file of the catalogue lists (for user interfaces only) | `CatalogClient.versionList` | `ModCatalogClient.GetVersionsAsync` |
-| `catalog` | Install planner, setup target | `catalog.decide`, `catalog.setupTarget`, `InstallPlan`, `SetupTarget` | `InstallPlanner.Decide`, `InstallPlanner.SetupTargetOf`, `InstallPlan`, `SetupTarget` |
-| `curseforge` | Packages of CurseForge, with the API key the host gives | `curseforge.open`, `CurseForgeClient.packages`, `curseforge.fileVersion`, `curseforge.fileGroups` | `CurseForgeCatalogClient` (constructor), `Mcmod.CurseForge.Versions`, —, — |
-| `curseforge` | Browsing (pages of 50, at most 10000) | `CurseForgeClient.browse`, `CurseForgeFeed` | `CurseForgeCatalogClient.Feed`, `CurseForgeFeed` |
-| `packagefile` | `lip.toml`: parse, serialize, select an entry | `packagefile.parse`, `PackageFile.serialize`, `PackageFile.selectEntry`, `PackageFile`, `Entry` | `PackageFileParser.Parse`, —, `PackageFileDocument.SelectEntry`, `Mcmod.PackageFileDocument`, `Mcmod.PackageEntry` |
-| `packagefile` | `state.json`, journal and lock | `packagefile.readState`, `packagefile.stateFileName`, `packagefile.journalFileName`, `packagefile.lockFileName`, `StateFile`, `StateGame` | `LockStore.Load`, `LockStore.FileName`, `LockStore.JournalFileName`, `LockStore.MutexFileName`, `LockFile`, `LockedGame` |
-| `packagefile` | `init`, migrating `tooth.json` | `packagefile.init`, `packagefile.migrate` | `PackageFiles.InitAsync`, `PackageFiles.MigrateAsync` |
-| `packagefile` | The editor of a package file | `Draft.check`, `Draft.set`, `Draft.save`, `Draft` | `PackageDraftChecks.Document`, —, `PackageDraft.ToJson`, `PackageDraft` |
+| `ids` | Package ids, variants, identities | `ids.isValidId`, `ids.isValidVariant`, `ids.packageKey`, `ids.identity`, `ids.displayId` | `Ids.IsValidId`, `Ids.IsValidVariant`, `Ids.PackageKey`, `Ids.Identity`, `Ids.DisplayId` |
+| `ids` | Package specs `id[#variant][@version]` | `ids.parseSpec`, `PackageSpec` | `Ids.ParseSpec`, `PackageSpec` |
+| `ids` | Dependency kinds: fake, ignored, short, virtual, normal | `ids.classifyDependency`, `DependencyKey` | `Ids.ClassifyDependency`, `DependencyKey` |
+| `ids` | `levimc://` links | `ids.parseLink`, `ids.formatLink`, `ids.isLink`, `ids.linkFromArgs`, `DeepLink.packageArgument`, `DeepLink` | `Ids.ParseLink`, `Ids.FormatLink`, `Ids.IsLink`, `Ids.LinkFromArgs`, `DeepLink.PackageArgument`, `DeepLink` |
+| `versions` | SemVer, ranges, prerelease and stable | `versions.parse`, `versions.compare`, `versions.isPrerelease`, `versions.isStable`, `versions.satisfies`, `SemVer` | `Versions.Parse`, `Versions.Compare`, `Versions.IsPrerelease`, `Versions.IsStable`, `Versions.Satisfies`, `SemVer` |
+| `versions` | Game versions | `versions.parseGame`, `versions.gameSatisfies`, `versions.gamesEqual`, `GameVersion` | `Versions.ParseGame`, `Versions.GameSatisfies`, `Versions.GamesEqual`, `GameVersion` |
+| `catalog` | Client, index, detail, stats, cache with a stale flag | `catalog.open`, `CatalogClient.load`, `CatalogClient.detail`, `CatalogClient.stats`, `CatalogClient`, `CatalogIndex`, `Package`, `Detail` | `Catalog.Open`, `CatalogClient.LoadAsync`, `CatalogClient.DetailAsync`, `CatalogClient.StatsAsync`, `CatalogClient`, `CatalogIndex`, `Package`, `Detail` |
+| `catalog` | Search, sorts, facets (tags, featured tags, categories, licence families) | `catalog.search`, `catalog.facets`, `catalog.categories`, `catalog.licenseFamily`, `catalog.sorts`, `catalog.featuredTags`, `Query`, `FeaturedTag` | `Catalog.Search`, `Catalog.Facets`, `Catalog.Categories`, `Catalog.LicenseFamily`, `Catalog.Sorts`, `Catalog.FeaturedTags`, `Query`, `FeaturedTag` |
+| `catalog` | Offered variants, legacy client variants | `catalog.offeredVariants`, `catalog.installVariant`, `catalog.legacyClientBase` | `Catalog.OfferedVariants`, `Catalog.InstallVariant`, `Catalog.LegacyClientBase` |
+| `catalog` | Compatibility, the loader list | `catalog.fits`, `catalog.runsOn`, `CatalogClient.loaderList`, `LoaderList` | `Catalog.Fits`, `Catalog.RunsOn`, `CatalogClient.LoaderListAsync`, `LoaderList` |
+| `catalog` | Game versions of a side and platform | `CatalogClient.gameVersions` | `CatalogClient.GameVersionsAsync` |
+| `catalog` | Versions that a file of the catalogue lists (for user interfaces only) | `CatalogClient.versionList` | `CatalogClient.VersionListAsync` |
+| `catalog` | Install planner, setup target | `catalog.decide`, `catalog.setupTarget`, `InstallPlan`, `SetupTarget` | `Catalog.Decide`, `Catalog.SetupTarget`, `InstallPlan`, `SetupTarget` |
+| `curseforge` | Packages of CurseForge, with the API key the host gives | `curseforge.open`, `CurseForgeClient.packages`, `curseforge.fileVersion`, `curseforge.fileGroups` | `CurseForge.Open`, `CurseForgeClient.PackagesAsync`, `CurseForge.FileVersion`, `CurseForge.FileGroups` |
+| `curseforge` | Browsing (pages of 50, at most 10000) | `CurseForgeClient.browse`, `CurseForgeFeed` | `CurseForgeClient.BrowseAsync`, `CurseForgeFeed` |
+| `packagefile` | `lip.toml`: parse, serialize, select an entry | `packagefile.parse`, `PackageFile.serialize`, `PackageFile.selectEntry`, `PackageFile`, `Entry` | `PackageFile.Parse`, `PackageFileDocument.Serialize`, `PackageFileDocument.SelectEntry`, `PackageFileDocument`, `Entry` |
+| `packagefile` | `state.json`, journal and lock | `packagefile.readState`, `packagefile.stateFileName`, `packagefile.journalFileName`, `packagefile.lockFileName`, `StateFile`, `StateGame` | `PackageFile.ReadState`, `PackageFile.StateFileName`, `PackageFile.JournalFileName`, `PackageFile.LockFileName`, `StateFile`, `StateGame` |
+| `packagefile` | `init`, migrating `tooth.json` | `packagefile.init`, `packagefile.migrate` | `PackageFile.InitAsync`, `PackageFile.MigrateAsync` |
+| `packagefile` | The editor of a package file | `Draft.check`, `Draft.set`, `Draft.save`, `Draft` | `Draft.Check`, `Draft.Set`, `Draft.Save`, `Draft` |
 | `engine` | Plan, install, update, uninstall (dry run, ignore scripts, no dependencies) | `engine.open`, `Engine.plan`, `Engine.install`, `Engine.update`, `Engine.uninstall`, `Engine`, `EngineOptions`, `OperationOptions` | `EngineFactory.Open`, `Engine.PlanAsync`, `Engine.InstallAsync`, `Engine.UpdateAsync`, `Engine.UninstallAsync`, `Engine`, `EngineOptions`, `OperationOptions` |
+| `engine` | Workspace setup (`lip setup`) | `Engine.planSetup`, `Engine.setup`, `SetupRequest`, `SetupPlan` | `Engine.PlanSetupAsync`, `Engine.SetupAsync`, `SetupRequest`, `SetupPlan` |
 | `engine` | Installed packages (explicit, implicit), the game | `Engine.list`, `Engine.packages`, `Engine.game` | `Engine.ListAsync`, `Engine.PackagesAsync`, `Engine.GameAsync` |
 | `engine` | Recovery | `Engine.hasJournal`, `Engine.recover` | `Engine.HasJournalAsync`, `Engine.RecoverAsync` |
 | `engine` | Adoption and local content (`<workspace>/.lip/local/<sha256>`) | `Engine.adopt`, `engine.readLocal`, `Engine.store`, `Engine.importLocalMod`, `Engine.releaseLocalMod` | `Engine.AdoptAsync`, `EngineFactory.ReadLocalAsync`, `Engine.StoreAsync`, `Engine.ImportLocalModAsync`, `Engine.ReleaseLocalModAsync` |
-| `engine` | Mod folders | `Engine.importModFolder`, `Engine.releaseModFolder` | —, — |
+| `engine` | Mod folders | `Engine.importModFolder`, `Engine.releaseModFolder` | `Engine.ImportModFolderAsync`, `Engine.ReleaseModFolderAsync` |
 | `engine` | Cache | `Engine.cacheClean`, `Engine.cacheSize` | `Engine.CacheCleanAsync`, `Engine.CacheSizeAsync` |
 | `engine` | Hook confirmation | `HookConfirmation` | `Host.HookConfirmation` |
-| `config` | `config.toml` of both scopes | `config.open`, `ConfigStore.get`, `ConfigStore.list`, `ConfigStore.set`, `ConfigStore.delete`, `Scope`, `config.language`, `config.runHooks`, `config.restart`, `config.githubProxy` | `ConfigStore` (constructor), `ConfigStore.GetAsync`, `ConfigStore.ListAsync`, `ConfigStore.SetAsync`, `ConfigStore.DeleteAsync`, `Scope`, `ConfigStore.LanguageKey`, `ConfigStore.RunHooksKey`, `ConfigStore.RestartKey`, `ConfigStore.GithubProxyKey` |
-| `config` | GitHub proxy | `config.normalizeGithubProxy`, `config.isValidGithubProxy`, `config.describeGithubProxy`, `config.effectiveGithubProxy`, `config.rewrite`, `config.probe` | `GithubProxy.Normalize`, `GithubProxy.IsValid`, `GithubProxy.Describe`, `GithubProxy.Effective`, `GithubProxy.Rewrite`, `GithubProbe.Check` |
-| `config` | Region and the proxy of environment variables (pure) | `config.isMainlandChina`, `config.proxyFromEnvironment` | `Region.IsMainlandChina`, — |
-| `modconfig` | Configuration files of mods | `modconfig.files`, `modconfig.read`, `modconfig.check`, `modconfig.save`, `SchemaSource`, `Report` | `ModConfigService.Files`, `ModConfigService.ReadAsync`, `ModConfigService.CheckAsync`, `ModConfigService.SaveAsync`, —, `ConfigReport` |
+| `config` | `config.toml` of both scopes | `config.open`, `ConfigStore.get`, `ConfigStore.list`, `ConfigStore.set`, `ConfigStore.delete`, `Scope`, `config.language`, `config.runHooks`, `config.restart`, `config.githubProxy` | `Config.Open`, `ConfigStore.GetAsync`, `ConfigStore.ListAsync`, `ConfigStore.SetAsync`, `ConfigStore.DeleteAsync`, `Scope`, `Config.Language`, `Config.RunHooks`, `Config.Restart`, `Config.GithubProxy` |
+| `config` | GitHub proxy | `config.normalizeGithubProxy`, `config.isValidGithubProxy`, `config.describeGithubProxy`, `config.effectiveGithubProxy`, `config.rewrite`, `config.probe` | `Config.NormalizeGithubProxy`, `Config.IsValidGithubProxy`, `Config.DescribeGithubProxy`, `Config.EffectiveGithubProxy`, `Config.Rewrite`, `Config.ProbeAsync` |
+| `config` | Region and the proxy of environment variables (pure) | `config.isMainlandChina`, `config.proxyFromEnvironment` | `Config.IsMainlandChina`, `Config.ProxyFromEnvironment` |
+| `modconfig` | Configuration files of mods | `modconfig.files`, `modconfig.read`, `modconfig.check`, `modconfig.save`, `SchemaSource`, `Report` | `ModConfig.Files`, `ModConfig.ReadAsync`, `ModConfig.CheckAsync`, `ModConfig.SaveAsync`, `SchemaSource`, `Report` |
 | `modconfig` | Their editor | `ConfigEditor.set`, `ConfigEditor.addMember`, `ConfigEditor.addElement`, `ConfigEditor.remove`, `ConfigEditor.isReadOnly` | `ConfigEditor.Set`, `ConfigEditor.AddMember`, `ConfigEditor.AddElement`, `ConfigEditor.Remove`, `ConfigEditor.IsReadOnly` |
-| `serverfiles` | `server.properties`, typed properties | `serverfiles.parseProperties`, `ServerProperties.get`, `ServerProperties.set`, `ServerProperties.serialize`, `serverfiles.properties` | `ServerProperties.Parse`, `ServerProperties.Find`, `ServerProperties.Set`, `ServerProperties.Serialize`, `ServerProperties.Properties` |
-| `serverfiles` | `allowlist.json`, `permissions.json` (text edits) | `serverfiles.addPlayer`, `serverfiles.removePlayer`, `Player` | `PlayerLists.Allow`, —, — |
-| `modpack` | Modpacks (kinds `mod`, `behaviorPack`, `resourcePack`, `skinPack`, `world`, `config`, `file`) | `modpack.plan`, `ModpackPlan.manifest`, `ModpackPlan.write`, `ModpackPlan`, `Kind` | `ModpackExport.Plan`, `ModpackExport.Manifest`, `ModpackExport.WriteAsync`, `ModpackPlan`, `ModpackItemKind` |
-| `modorder` | Load order of mods (`mods/.load_order.json`) | `modorder.compute`, `modorder.write`, `modorder.load`, `modorder.legacyPreferred` | `ModLoadOrder.ComputeAsync`, `ModLoadOrder.WriteAsync`, `ModLoadOrder.LoadAsync`, `ModLoadOrder.LegacyPreferred` |
-| `sources` | Archive sources (directory, zip) | `sources.directory`, `sources.zip`, `ArchiveSource` | `DirectorySource` (constructor), `Mcmod.ZipSource`, `ISource` |
-| `sources` | Git remote (User-Agent `git/2.0 (<appName>)`), in-memory object cache | `GitRemote.listRefs`, `GitRemote.listTree`, `GitRemote.fetchBlobs`, `GitRemote`, `ObjectCache` | `GitRemoteClient.ListRefs`, `GitRemoteClient.ListTree`, `GitRemoteClient.FetchBlobs`, `GitRemoteClient`, `GitObjectCache` |
+| `serverfiles` | `server.properties`, typed properties | `serverfiles.parseProperties`, `ServerProperties.get`, `ServerProperties.set`, `ServerProperties.serialize`, `serverfiles.properties` | `ServerFiles.ParseProperties`, `ServerProperties.Get`, `ServerProperties.Set`, `ServerProperties.Serialize`, `ServerFiles.Properties` |
+| `serverfiles` | `allowlist.json`, `permissions.json` (text edits) | `serverfiles.addPlayer`, `serverfiles.removePlayer`, `Player` | `ServerFiles.AddPlayer`, `ServerFiles.RemovePlayer`, `Player` |
+| `modpack` | Modpacks (kinds `mod`, `behaviorPack`, `resourcePack`, `skinPack`, `world`, `config`, `file`) | `modpack.plan`, `ModpackPlan.manifest`, `ModpackPlan.write`, `ModpackPlan`, `Kind` | `Modpack.PlanAsync`, `ModpackPlan.Manifest`, `ModpackPlan.WriteAsync`, `ModpackPlan`, `Kind` |
+| `modorder` | Load order of mods (`mods/.load_order.json`) | `modorder.compute`, `modorder.write`, `modorder.load`, `modorder.legacyPreferred` | `ModOrder.ComputeAsync`, `ModOrder.WriteAsync`, `ModOrder.LoadAsync`, `ModOrder.LegacyPreferred` |
+| `sources` | Archive sources (directory, zip) | `sources.directory`, `sources.zip`, `ArchiveSource` | `Sources.Directory`, `Sources.Zip`, `IArchiveSource` |
+| `sources` | Git remote (User-Agent `git/2.0 (<appName>)`), in-memory object cache | `GitRemote.listRefs`, `GitRemote.listTree`, `GitRemote.fetchBlobs`, `GitRemote`, `ObjectCache` | `GitRemote.ListRefsAsync`, `GitRemote.ListTreeAsync`, `GitRemote.FetchBlobsAsync`, `GitRemote`, `ObjectCache` |
 | `host` | Host interfaces (below) | `Host`, `GameProvider`, `CommandRunner`, `Reporter`, `Confirmer`, `Environment`, `Unattended` | `HostServices`, `IGameProvider`, `ICommandRunner`, `IReporter`, `IConfirmer`, `IEnvironment`, `Unattended` |
-| every module | Errors (`ERR_*` codes) | `Error` | `LipException` |
+| every module | Errors (`ERR_*` codes) | `Error` | `LipException`, `ErrorCodes` |
 | every module | Progress | `Progress` | `Progress` |
-
-### Known gaps
-
-The C# SDK does not yet match the "Spelling" of [`lip-sdk(3)`](https://github.com/LiteLDev/lip/blob/main/prot/lip-sdk.3.scd): some of its names,
-types and namespaces differ from the ones that page prescribes, and some items are missing. It is
-being aligned with `lip-sdk(3)`, which is normative.
 
 ### Common contracts
 
@@ -99,7 +93,7 @@ being aligned with `lip-sdk(3)`, which is normative.
 ## Dependency kinds
 
 Each key of the `deps` of an entry, with its value, is classified by the first of these rules that
-applies ([`lip-package(7)`](https://github.com/LiteLDev/lip/blob/main/prot/lip-package.7.scd), "Dependency kinds"); `DependencyKinds.Classify`
+applies ([`lip-package(7)`](https://github.com/LiteLDev/lip/blob/main/prot/lip-package.7.scd), "Dependency kinds"); `Ids.ClassifyDependency`
 does it:
 
 | Kind | Key | Meaning |
@@ -134,8 +128,8 @@ uninstalling packages, all of them included, leaves the game, its files and its 
 ## Game versions
 
 The server and the client name their versions by one rule
-([`lip-package(7)`](https://github.com/LiteLDev/lip/blob/main/prot/lip-package.7.scd), "Game versions"), which `GameVersions.ParseGame`
-applies. `ModCatalogClient.GetGameVersionsAsync` gives the builds of the game of a side for a platform, from levimc.org:
+([`lip-package(7)`](https://github.com/LiteLDev/lip/blob/main/prot/lip-package.7.scd), "Game versions"), which `Versions.ParseGame`
+applies. `CatalogClient.GameVersionsAsync` gives the builds of the game of a side for a platform, from levimc.org:
 for the server the builds list, for the client the versions of the client.
 
 ## Version lists
@@ -145,7 +139,7 @@ for the server the builds list, for the client the versions of the client.
 - **Every other package** has the versions of its source: of a remote repository, its version
   tags; of a project of CurseForge, its files. So it is for the packages of `github.com/LiteLDev/`
   too, LeviLamina included: no package id has a rule of its own.
-- `ModCatalogClient.GetVersionsAsync` gives the versions that the file of a mod in the catalogue lists. It is a read
+- `CatalogClient.VersionListAsync` gives the versions that the file of a mod in the catalogue lists. It is a read
   for a user interface, not a rule of resolution.
 
 ## Host interfaces
@@ -161,7 +155,7 @@ process. It asks its host, which implements these interfaces; they are the same 
 | `ICommandRunner` | `RunAsync(directory, command, environment, output, cancellationToken) → int` | Running a hook command in a workspace; lip runs it with `sh`, `cmd` or Wine. |
 | `IReporter` | `Info`, `Success`, `Warning`, `Error`, `Progress` | Messages for people, and progress. It must be safe to call from several threads. |
 | `IConfirmer` | `ConfirmHooksAsync(packages, cancellationToken) → bool`; `ConfirmGameAsync(GameVersion? current, GameVersion wanted, cancellationToken) → bool` | Whether the user lets the hook commands of packages run, and whether the game of the workspace, or none, may be replaced by the game the operation needs. |
-| `IEnvironment` | `AppName`, `UserAgent`, `Platform`, `ConfigDirectory`, `CacheDirectory`, `DataDirectory`, `StateDirectory`, `TimeZone`, `Locales`, `ProxyFor`, `GetEnvironmentVariable`, `HttpHandler` (an `HttpMessageHandler`) | What the SDK knows of the system: the name of the host, its User-Agent and platform, the directories, the time zone and locales, the proxy of the system, the environment variables, and the HTTP transport of every request. |
+| `IEnvironment` | `AppName`, `UserAgent`, `Platform`, `ConfigDir`, `CacheDir`, `DataDir`, `StateDir`, `TimeZone`, `Locales`, `ProxyFor`, `GetEnv`, `Transport` (an `HttpMessageHandler`) | What the SDK knows of the system: the name of the host, its User-Agent and platform, the directories, the time zone and locales, the proxy of the system, the environment variables, and the HTTP transport of every request. |
 
 A host that can ask nobody answers `confirmGame` with `false`, unless the user accepted the license
 of the game beforehand (as `--accept-eula` does for lip), and `confirmHooks` as its setting to assume

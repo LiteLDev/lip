@@ -6,7 +6,7 @@ import java.util.List;
 import okhttp3.OkHttpClient;
 
 /** What a launcher needs of the configuration files of a mod: which there are, and a service to edit them. */
-public final class ModConfigManager {
+final class ModConfigManager {
     public static final String CONFIG_DIR_NAME = ConfigFiles.CONFIG_DIR_NAME;
 
     private ModConfigManager() {

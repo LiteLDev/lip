@@ -5,6 +5,9 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 
+import org.levimc.lip.internal.SemVerCore;
+import org.levimc.lip.internal.toml.TomlJson;
+
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -140,7 +143,7 @@ final class Manifest {
     /** Parses {@code lip.toml}: TOML, then templates rendered with its top-level members, then validated. */
     static Manifest parseToml(byte[] data) throws PackageException {
         try {
-            JsonObject written = TextFormats.parseToml(data);
+            JsonObject written = TomlJson.parse(data);
             return of(render(written, written).getAsJsonObject(), FILE);
         } catch (IllegalArgumentException e) {
             throw invalid("its " + FILE + " is not valid: ", e);
@@ -209,7 +212,7 @@ final class Manifest {
         Manifest m = new Manifest(json, packageFile);
         String reason = Source.checkModulePath(m.id);
         if (reason != null) throw new IllegalArgumentException("id '" + m.id + "' is not a module path: " + reason);
-        if (SemVer.parse(m.version) == null) throw new IllegalArgumentException("version '" + m.version + "' is not a version");
+        if (SemVerCore.parse(m.version) == null) throw new IllegalArgumentException("version '" + m.version + "' is not a version");
         JsonObject info = object(json, "info");
         if (info != null) {
             string(info, "name", false);
@@ -264,11 +267,11 @@ final class Manifest {
                 key = Source.expandBare(key); // a bare name is a repository of LiteLDev ("deps" of lip.toml(5))
                 String reason = checkDependencyKey(key);
                 if (reason != null) throw new IllegalArgumentException("dependency '" + key + "': " + reason);
-                if (SemVer.Range.parse(range) == null) throw new IllegalArgumentException("'" + range + "' is not a range");
+                if (SemVerCore.Range.parse(range) == null) throw new IllegalArgumentException("'" + range + "' is not a range");
                 key = Virtual.canonical(key); // bds[#v] is read as minecraft[#v]
                 String other = e.deps.get(key);
                 if (other != null && !other.contains("||") && !range.contains("||")
-                        && SemVer.Range.parse(other + " " + range) != null) {
+                        && SemVerCore.Range.parse(other + " " + range) != null) {
                     range = other + " " + range; // two keys of one package (bds and minecraft): both ranges apply
                 }
                 e.deps.put(key, range);

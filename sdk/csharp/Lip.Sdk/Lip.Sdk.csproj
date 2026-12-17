@@ -5,12 +5,15 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- For the conformance tests of what has no public API (ScribanModel). -->
+    <!-- For the conformance and internal unit/regression tests (and Moq proxies over internal interfaces).
+         Never grant InternalsVisibleTo to Lip.Cli; Lip.Cli must compile strictly against lip-sdk(3). -->
     <InternalsVisibleTo Include="Lip.Sdk.Tests" />
+    <InternalsVisibleTo Include="Lip.Sdk.RegressionTests" />
+    <InternalsVisibleTo Include="Lip.Cli.Tests" />
+    <InternalsVisibleTo Include="DynamicProxyGenAssembly2" />
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="CliWrap" />
     <PackageReference Include="DotNet.Glob" />
     <PackageReference Include="Flurl" />
     <PackageReference Include="Flurl.Http" />

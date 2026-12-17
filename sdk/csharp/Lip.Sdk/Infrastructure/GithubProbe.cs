@@ -12,7 +12,7 @@ namespace Lip.Sdk.Infrastructure;
 /// its headers arrive; it throws when no response arrives, and stops when the token is cancelled.
 /// Without it, the request goes through Flurl, with the proxy of the current environment (Host.HostProxy). timeout
 /// is how long the check waits for the response: Timeout when not given.
-public sealed class GithubProbe(
+internal sealed class GithubProbe(
     Func<Url, CancellationToken, Task<int>>? send = null, TimeSpan? timeout = null) {
   /// The URL of the request of the check.
   public const string ProbeUrl =
@@ -35,7 +35,7 @@ public sealed class GithubProbe(
         return $"'{proxy}' is not an http:// or https:// URL.";
       }
 
-      url = GithubProxy.Rewrite(Url.Parse(proxy), url) ?? url;
+      url = GithubProxyHelper.Rewrite(Url.Parse(proxy), url) ?? url;
     }
 
     using CancellationTokenSource timeout =
@@ -44,7 +44,7 @@ public sealed class GithubProbe(
     long started = Environment.TickCount64;
     string through = string.IsNullOrEmpty(proxy)
         ? ""
-        : " through " + Config.GithubProxy.Describe(proxy);
+        : " through " + Config.GithubProxyHelper.Describe(proxy);
     try {
       int status = await _send(url, timeout.Token);
       RunTrace.Write("github", $"GitHub check{through}: status {status} after"
@@ -65,8 +65,7 @@ public sealed class GithubProbe(
   }
 
   private static async Task<int> Send(Url url, CancellationToken cancellationToken) {
-    using IFlurlResponse response = await url
-        .WithHeader("User-Agent", "lip")
+    using IFlurlResponse response = await Host.HostEnvironment.Request(url)
         .AllowAnyHttpStatus()
         .GetAsync(HttpCompletionOption.ResponseHeadersRead, cancellationToken);
     return response.StatusCode;

@@ -1,212 +1,90 @@
 // The public API of the Go SDK of lip: this file is normative. It declares
 // every exported identifier of this package that the SDK promises, with its
 // exact signature; an identifier of the package that is not declared here is
-// not part of the API. What the declarations do is defined by the other pages
-// of prot/, which the doc comments name.
+// not part of the API (prot/lip-protocol.7.scd). What the declarations do is
+// defined by prot/lip-sdk.3.scd and the other pages of prot/.
 //
 // This is an interface stub, not code: every function and method body is
 // { panic("stub") }, struct types list only their exported fields, and this
 // file is not part of any Go build (prot/ has no go.mod).
 
-// Package ids holds what the SDK knows of package ids beyond their syntax
-// (which package ref checks): the kinds of the keys of "deps"
-// (prot/lip-package.7.scd, "Dependency kinds"), the short keys of
-// github.com/LiteLDev packages, the virtual dependency on the game and its
-// legacy alias, the fake dependencies (the markers @modpack and @library),
-// and where the versions of a package are listed: the versions of the game
-// for the game, the git version tags of its source for any other package.
-//
-// Package specs ("<id>[#<variant>][@<ref>]") are package ref
-// (ref.ParsePackageSpec), and levimc:// links package deeplink; together
-// with this package they are the module ids of lip-sdk(3).
+// Package ids provides package ids, package specs, dependency kinds and
+// levimc: links (prot/lip-sdk.3.scd, "ids").
 package ids // import "github.com/LiteLDev/lip/sdk/go/ids"
 
-// ModpackKey is the fake dependency that marks the entry of a modpack, and
-// ModpackRange its only value (lip.toml(5), "Keys"). A fake dependency is
-// never resolved.
-const (
-	ModpackKey   = "@modpack"
-	ModpackRange = "*"
-)
+// IsValidID reports whether id is a valid package id (prot/lip-package.7.scd,
+// "Package ids").
+func IsValidID(id string) bool { panic("stub") }
 
-// LibraryKey is the fake dependency that marks a prerequisite library, and
-// LibraryRange its only value. It is a marker only: it has no effect on
-// resolution; the catalogue and the launchers may class the package as a
-// library. The packages of ImplicitLibraries are read as if they declared
-// it.
-const (
-	LibraryKey   = "@library"
-	LibraryRange = "*"
-)
+// IsValidVariant reports whether variant is a valid variant name
+// (prot/lip-package.7.scd, "Terms", variant).
+func IsValidVariant(variant string) bool { panic("stub") }
 
-// ImplicitLibraries are the ids of packages whose package files are read as
-// if their entries declared LibraryKey = LibraryRange: an implicit
-// "@library" dependency. The list is transitional, until these packages
-// declare "@library" themselves. Like "@library" itself, it is a marker
-// only, with no effect on resolution.
-var ImplicitLibraries = []string{
-	"github.com/LiteLDev/LeviLamina",
-	"github.com/LiteLDev/CrashLogger",
-	"github.com/LiteLDev/bedrock-runtime-data",
-	"github.com/LiteLDev/PeEditor",
-	"github.com/LiteLDev/PreLoader",
+// PackageKey returns the ASCII lowercased comparison key for id.
+func PackageKey(id string) string { panic("stub") }
+
+// Identity returns the package identity of id and variant
+// (prot/lip-package.7.scd, "Resolution").
+func Identity(id, variant string) string { panic("stub") }
+
+// DisplayID returns id without a leading "levimc.internal/"
+// (prot/lip.1.scd, "Output").
+func DisplayID(id string) string { panic("stub") }
+
+// PackageSpec is a parsed remote repository spec <id>[#<variant>][@<version>].
+type PackageSpec struct {
+	ID      string  `json:"id"`
+	Variant string  `json:"variant"`
+	Version *string `json:"version,omitempty"`
 }
 
-// HasImplicitLibrary reports whether the entries of the package of an id
-// (or identity, with "#<variant>") are read as if they declared
-// LibraryKey (prot/lip-package.7.scd, "Dependency kinds", the transitional
-// rule): the id is one of ImplicitLibraries, compared as package ids are
-// (without the white space around it, ASCII case-insensitively).
-func HasImplicitLibrary(id string) bool { panic("stub") }
+// ParseSpec parses a remote repository source spec, expanding short ids; ok is
+// false when spec is not valid (prot/lip-package.7.scd, "Sources").
+func ParseSpec(spec string) (PackageSpec, bool) { panic("stub") }
 
-// MinecraftID is the virtual dependency on the game of the workspace's side:
-// the canonical name of the game, compared ASCII case-insensitively, with
-// the variant "" or a build of the server game (BuildHintWindows,
-// BuildHintLinux; the client takes only ""). It names no repository and no
-// archive: the game that the host reports for the workspace (host
-// GameProvider) satisfies it.
-const MinecraftID = "github.com/LiteLDev/minecraft"
-
-// BDSID is the legacy alias of MinecraftID: a dependency on BDSID#<v>,
-// compared ASCII case-insensitively, is read as one on MinecraftID#<v>, with
-// the same variants. Writers write MinecraftID (Dependency.Canonical).
-const BDSID = "github.com/LiteLDev/bds"
-
-// ShortPrefix is what a short key stands for: a key without "/" ("bds",
-// "LeviLamina#client") is ShortPrefix followed by the key.
-const ShortPrefix = "github.com/LiteLDev/"
-
-// Build hints: the variants of a virtual key (MinecraftID#<hint>, or
-// BDSID#<hint>), the build of the server game that the host installs.
-const (
-	BuildHintWindows = "windows"
-	BuildHintLinux   = "linux"
-)
-
-// DependencyKind is the kind of a key of "deps".
-type DependencyKind int
-
-const (
-	// KindNormal is a package, resolved from the git version tags of its
-	// source (or, for a project of CurseForge, its files).
-	KindNormal DependencyKind = iota
-	// KindFake is a marker: exactly ModpackKey or LibraryKey,
-	// compared case-sensitively. Never resolved.
-	KindFake
-	// KindVirtual is the game (MinecraftID, or its alias BDSID): never
-	// resolved from a repository; the host's game satisfies it.
-	KindVirtual
-	// KindIgnored is any other key that starts with "@" ("@foo",
-	// "@Modpack"): ignored, whatever its value.
-	KindIgnored
-)
-
-// String is the name of the kind as the protocol writes it: "normal",
-// "fake", "virtual" or "ignored".
-func (k DependencyKind) String() string { panic("stub") }
-
-// Dependency is a key of "deps" classified (ClassifyDependency).
-type Dependency struct {
-	// Kind is the kind of the key.
-	Kind DependencyKind
-	// Key is the key as written.
-	Key string
-	// Short is whether the key is a short key, one without "/", which
-	// Expanded writes in full.
-	Short bool
-	// Expanded is the key with a short key expanded (ExpandShort), the
-	// variant kept; the key itself otherwise.
-	Expanded string
-	// ID is the package id that the key depends on: MinecraftID for a
-	// virtual key, whether it is written as minecraft or as bds; the id of
-	// Expanded, without its variant, for a normal key; "" for a fake or an
-	// ignored key.
-	ID string
-	// Canonical is a virtual key as writers write it: MinecraftID, then
-	// "#" and the build hint when there is one (bds#linux is
-	// github.com/LiteLDev/minecraft#linux); "" for the other kinds.
-	Canonical string
-	// Variant is the variant of a normal key ("" for the default); "" for
-	// the other kinds.
-	Variant string
-	// Alias is whether a virtual key is written as the legacy alias BDSID.
-	Alias bool
-	// BuildHint is the build hint of a virtual key: its variant
-	// (BuildHintWindows, BuildHintLinux), "" without one; "" for the other
-	// kinds.
-	BuildHint string
+// DependencyKey is a classified key of deps (prot/lip-sdk.3.scd, "Dependency
+// kinds"): Kind is "fake", "ignored", "virtual" or "normal".
+type DependencyKey struct {
+	Key       string  `json:"key"`
+	Kind      string  `json:"kind"`
+	Short     bool    `json:"short"`
+	Expanded  string  `json:"expanded"`
+	ID        *string `json:"id,omitempty"`
+	Variant   *string `json:"variant,omitempty"`
+	BuildHint *string `json:"buildHint,omitempty"`
+	Canonical *string `json:"canonical,omitempty"`
 }
 
-// IsFake reports whether a key of "deps" starts with "@" and so names no
-// package: a marker (KindFake: ModpackKey, LibraryKey) or, for any other,
-// ignored (KindIgnored).
-func IsFake(key string) bool { panic("stub") }
+// ClassifyDependency classifies a key of deps with its value
+// (prot/lip-sdk.3.scd, "Dependency kinds"). Fails with ERR_PKG_INVALID_ARGUMENT
+// when the key or value is not valid.
+func ClassifyDependency(key, value string) (DependencyKey, error) { panic("stub") }
 
-// IsShort reports whether a key of "deps" (or a package argument) is a short
-// key: neither fake nor empty, and its id (before "#" and "@") has no "/"
-// and no ":".
-func IsShort(key string) bool { panic("stub") }
+// DeepLink is a parsed levimc: link (prot/lip-uri.7.scd): Side is "server",
+// "client" or "".
+type DeepLink struct {
+	Action     string `json:"action"`
+	ModulePath string `json:"modulePath"`
+	Version    string `json:"version"`
+	Variant    string `json:"variant"`
+	Side       string `json:"side"`
+}
 
-// ExpandShort is a short key (IsShort) written in full: ShortPrefix and the
-// key, as written ("bds#linux" is "github.com/LiteLDev/bds#linux"). Any
-// other key is returned as it is.
-func ExpandShort(key string) string { panic("stub") }
+// PackageArgument returns the package argument of the link
+// (prot/lip-uri.7.scd, "Opening a link").
+func (l DeepLink) PackageArgument() string { panic("stub") }
 
-// ClassifyDependency classifies a key of "deps" (prot/lip-package.7.scd,
-// "Dependency kinds"), in this order: a key that starts with "@" (IsFake),
-// KindFake when it is exactly ModpackKey or LibraryKey and KindIgnored
-// otherwise; a short key,
-// expanded (ExpandShort) and then classified again; a virtual key, whose
-// id, without its variant, is MinecraftID or BDSID, compared ASCII
-// case-insensitively; and a normal key, any other. A virtual key is never
-// resolved from a repository, whatever its variant; one whose variant is
-// not valid is rejected (DependencyProblem).
-func ClassifyDependency(key string) Dependency { panic("stub") }
+// ParseLink parses a levimc: link (prot/lip-uri.7.scd, "Reading a link").
+// Fails with ERR_PKG_INVALID_ARGUMENT when link is not valid.
+func ParseLink(link string) (DeepLink, error) { panic("stub") }
 
-// IsGame reports whether a key of "deps", or a source, depends on the game:
-// it is virtual (ClassifyDependency), whatever its variant and ref.
-func IsGame(key string) bool { panic("stub") }
+// FormatLink writes a levimc: link in canonical form (prot/lip-uri.7.scd,
+// "Writing a link").
+func FormatLink(link DeepLink) string { panic("stub") }
 
-// FakeDependencyProblem is why a member of "deps" with a fake key is not
-// valid, or "" when it is valid: the value of ModpackKey must be
-// ModpackRange, and that of LibraryKey LibraryRange; any other fake key is
-// ignored, whatever its value.
-func FakeDependencyProblem(key, value string) string { panic("stub") }
+// IsLink reports whether argument is a link of the scheme levimc.
+func IsLink(argument string) bool { panic("stub") }
 
-// VirtualDependencyProblem is why a virtual key (ClassifyDependency) is not
-// valid, or "" when it is valid: its variant, the build hint, is "",
-// BuildHintWindows or BuildHintLinux, for MinecraftID and its alias BDSID
-// alike. Whether the side of the workspace takes the build hint (the client
-// takes only "") is not checked here.
-func VirtualDependencyProblem(key string) string { panic("stub") }
-
-// DependencyProblem is why a member of "deps" is not valid as its kind
-// (FakeDependencyProblem, VirtualDependencyProblem), or "": besides, a key
-// that does not start with "@" must not have a "#" with nothing after
-// it ("LeviLamina#"); the default variant is written without the
-// "#". The syntax of the id of a normal key is checked by package ref, not
-// here.
-func DependencyProblem(key, value string) string { panic("stub") }
-
-// VersionSource is where the versions of a package id are listed.
-type VersionSource int
-
-const (
-	// SourceGit: the version tags of its repository (prot/lip-package.7.scd,
-	// "Remote repositories"), or for a project of CurseForge its files; for
-	// every package but the game, github.com/LiteLDev included.
-	SourceGit VersionSource = iota
-	// SourceGame: the versions of the game (catalog.Client.GameVersions);
-	// neither the catalogue nor a repository is read.
-	SourceGame
-)
-
-// String is "git" or "game".
-func (s VersionSource) String() string { panic("stub") }
-
-// VersionSourceOf is where the versions of a package id are listed: the
-// game for MinecraftID and BDSID (compared ASCII case-insensitively, a
-// short id expanded first); the git version tags of its source for any
-// other id. The catalogue may list the versions of a package
-// (catalog.Client.PackageVersions) for an interface, never for resolution.
-func VersionSourceOf(id string) VersionSource { panic("stub") }
+// LinkFromArgs extracts a levimc: link from command-line arguments
+// (--uri <link>, --uri=<link>, or <link>; prot/lip.1.scd, OPTIONS).
+func LinkFromArgs(arguments []string) (string, bool) { panic("stub") }

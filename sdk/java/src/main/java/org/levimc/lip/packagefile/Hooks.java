@@ -9,11 +9,11 @@ public final class Hooks {
     private final List<String> preUninstall;
     private final List<String> postUninstall;
 
-    Hooks(List<String> preInstall, List<String> postInstall, List<String> preUninstall, List<String> postUninstall) {
-        this.preInstall = java.util.Collections.unmodifiableList(new java.util.ArrayList<>(preInstall));
-        this.postInstall = java.util.Collections.unmodifiableList(new java.util.ArrayList<>(postInstall));
-        this.preUninstall = java.util.Collections.unmodifiableList(new java.util.ArrayList<>(preUninstall));
-        this.postUninstall = java.util.Collections.unmodifiableList(new java.util.ArrayList<>(postUninstall));
+    public Hooks(List<String> preInstall, List<String> postInstall, List<String> preUninstall, List<String> postUninstall) {
+        this.preInstall = preInstall == null ? java.util.Collections.emptyList() : java.util.Collections.unmodifiableList(new java.util.ArrayList<>(preInstall));
+        this.postInstall = postInstall == null ? java.util.Collections.emptyList() : java.util.Collections.unmodifiableList(new java.util.ArrayList<>(postInstall));
+        this.preUninstall = preUninstall == null ? java.util.Collections.emptyList() : java.util.Collections.unmodifiableList(new java.util.ArrayList<>(preUninstall));
+        this.postUninstall = postUninstall == null ? java.util.Collections.emptyList() : java.util.Collections.unmodifiableList(new java.util.ArrayList<>(postUninstall));
     }
 
     public List<String> preInstall() {

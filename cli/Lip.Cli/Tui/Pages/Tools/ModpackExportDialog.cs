@@ -1,24 +1,18 @@
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Widgets;
-using Lip.Sdk.Mcmod;
 using Lip.Sdk.Modpack;
-using Semver;
+using Lip.Sdk.Versions;
 
 namespace Lip.Cli.Tui.Pages.Tools;
 
-/// Shows what exporting the workspace as a modpack shares (the dry run of lip pkg export,
-/// prot/lip-pkg.1.scd), and lets the user change its name and version and leave out the
-/// worlds. The form, the list of what is shared while it scrolls, and the buttons are the areas
-/// that ↑↓ and Tab go round; Save as… (or Enter in the form) hands the options and their plan
-/// on, Esc or Cancel closes.
 public sealed class ModpackExportDialog : Dialog {
   private const int Form = 0;
   private const int Summary = 1;
   private const int Buttons = 2;
 
-  private readonly ModpackPlan _withWorlds;
-  private readonly ModpackPlan _withoutWorlds;
-  private readonly Action<ModpackOptions, ModpackPlan> _chosen;
+  private readonly ModpackPlan _plan;
+  private readonly string _defaultId;
+  private readonly Action<ModpackMeta, IReadOnlyList<string>, string> _chosen;
   private readonly TextRow _name;
   private readonly TextRow _version;
   private readonly ToggleRow _noWorlds;
@@ -27,30 +21,23 @@ public sealed class ModpackExportDialog : Dialog {
   private readonly ButtonRow _buttons;
   private int _focus;
   private string? _error;
-  // What the list of what is shared was written for: whether the worlds are left out, and the
-  // language of the interface.
   private (bool NoWorlds, Language Language)? _shown;
 
-  /// withWorlds and withoutWorlds are the plans with the default options and without the
-  /// worlds; name is the name that the modpack has by default. chosen gets the options and the
-  /// plan of the workspace with them, once the dialog is closed.
   public ModpackExportDialog(
-      ModpackPlan withWorlds, ModpackPlan withoutWorlds, string name,
-      Action<ModpackOptions, ModpackPlan> chosen) {
-    _withWorlds = withWorlds;
-    _withoutWorlds = withoutWorlds;
+      ModpackPlan plan,
+      string defaultId,
+      string name,
+      Action<ModpackMeta, IReadOnlyList<string>, string> chosen) {
+    _plan = plan;
+    _defaultId = defaultId;
     _chosen = chosen;
     _name = new TextRow(() => ToolsText.Name, name, () => "my-modpack") { Changed = Edited };
-    _version = new TextRow(() => ToolsText.Version, withWorlds.Version, () => "1.0.0") {
-      Changed = Edited,
-    };
+    _version = new TextRow(() => ToolsText.Version, "1.0.0", () => "1.0.0") { Changed = Edited };
     _noWorlds = new ToggleRow(() => ToolsText.NoWorlds) { Changed = Edited };
     _form = new Form(_name, _version, _noWorlds);
     _buttons = new ButtonRow(
         new Button(() => ToolsText.SaveAs, Confirm), new Button(() => CommonText.Cancel, Close));
   }
-
-  private ModpackPlan Plan => _noWorlds.On ? _withoutWorlds : _withWorlds;
 
   public override IReadOnlyList<Hint> Hints =>
       _focus switch {
@@ -68,7 +55,7 @@ public sealed class ModpackExportDialog : Dialog {
   public override void Draw(ScreenBuffer screen) {
     if (_shown != (_noWorlds.On, Context.Language)) {
       _shown = (_noWorlds.On, Context.Language);
-      _summary.Lines = Lines(Plan);
+      _summary.Lines = Lines(_plan, _noWorlds.On);
     }
 
     int width = Ui.DialogWidth(screen, 96);
@@ -103,7 +90,6 @@ public sealed class ModpackExportDialog : Dialog {
       return;
     }
 
-    // Tab goes from field to field in the form, and from area to area.
     if (key.Key == ConsoleKey.Tab && (_focus != Form || !_form.OnKey(key))) {
       Move(Ui.IsBackTab(key) ? -1 : 1);
       return;
@@ -134,8 +120,6 @@ public sealed class ModpackExportDialog : Dialog {
     }
   }
 
-  /// Moves the focus to the next or the previous area, round; the list of what is shared takes
-  /// it only while it scrolls.
   private void Move(int step) {
     do {
       _focus = (_focus + step + 3) % 3;
@@ -148,24 +132,26 @@ public sealed class ModpackExportDialog : Dialog {
 
   private void Edited() => _error = null;
 
-  /// Hands the options on, unless the version is not one.
   private void Confirm() {
     string version = _version.Value;
-    if (!SemVersion.TryParse(version, SemVersionStyles.Strict, out _)) {
+    if (Versions.Parse(version) is null) {
       _error = ToolsText.NotAVersion;
       _focus = Form;
       _form.Focus = 1;
       return;
     }
 
-    string? name = _name.Value.Length == 0 ? null : _name.Value;
-    ModpackPlan plan = Plan with { Version = version };
+    string name = _name.Value.Length == 0 ? _defaultId[(_defaultId.LastIndexOf('/') + 1)..] : _name.Value;
+    List<string> excluded = _noWorlds.On
+        ? [.. _plan.Items.Where(i => i.Kind == Kind.World).Select(i => i.Id)]
+        : [];
+    string defaultFile = $"{_defaultId[(_defaultId.LastIndexOf('/') + 1)..]}-{version}.mcmodpack";
+    ModpackMeta meta = new(_defaultId, version, name, "");
     Close();
-    _chosen(new ModpackOptions(Version: version, Name: name, NoWorlds: _noWorlds.On), plan);
+    _chosen(meta, excluded, defaultFile);
   }
 
-  /// What the plan shares, by group: the heading of each with how many it has, then them.
-  private static List<StyledLine> Lines(ModpackPlan plan) {
+  private static List<StyledLine> Lines(ModpackPlan plan, bool noWorlds) {
     List<StyledLine> lines = [];
     void Group(string title, IEnumerable<string> items) {
       List<string> list = [.. items];
@@ -173,18 +159,45 @@ public sealed class ModpackExportDialog : Dialog {
       lines.AddRange(list.Select(item => new StyledLine("  " + item)));
     }
 
-    Group(ToolsText.Pinned, plan.Pinned.Select(p => $"{p.Identity} {p.Version}"));
-    Group(ToolsText.Packs, plan.Packs.Select(d => $"{d.Path}/  {ToolsText.Files(d.Files.Count)}"));
-    Group(ToolsText.Addons, plan.Addons.Select(a => $"{InternalPackages.Display(a.Id)}  "
-        + string.Join(", ", a.Packs.Select(p => p.Path + "/"))));
-    Group(ToolsText.Worlds, plan.Worlds.Select(d => $"{d.Path}/  {ToolsText.Files(d.Files.Count)}"));
-    Group(ToolsText.ModFolders, plan.BundledModDirectories.Select(
-        d => $"{d}/  {ToolsText.Files(plan.FilesIn(d))}"));
-    Group(ToolsText.OtherFiles, plan.Files
-        .Where(f => !plan.BundledModDirectories.Any(
-            d => f.Path.StartsWith(d + "/", StringComparison.Ordinal)))
-        .Select(f => f.Path));
-    Group(ToolsText.ConfigFiles, plan.Configs.Select(f => f.Path));
+    List<string> pinned = [$"github.com/LiteLDev/minecraft {plan.Game.Patch ?? plan.Game.Release}"];
+    if (plan.Loader is { } loader) {
+      pinned.Add($"github.com/LiteLDev/LeviLamina {loader}");
+    }
+
+    List<string> modFolders = [
+      .. plan.Items
+          .Where(i => i.Kind == Kind.Mod)
+          .Select(i => $"{i.Detail ?? i.Name}/  {ToolsText.Files(i.Files.Count)}"),
+    ];
+    Dictionary<string, int> bundledModCounts = new(StringComparer.Ordinal);
+    List<string> otherFiles = [];
+    foreach (ModpackItem file in plan.Items.Where(i => i.Kind == Kind.File)) {
+      string path = file.Detail ?? file.Name;
+      if (path.StartsWith("mods/", StringComparison.Ordinal)
+          && path.IndexOf('/', 5) is int slash and > 5) {
+        string folder = path[..slash];
+        bundledModCounts[folder] = bundledModCounts.GetValueOrDefault(folder) + 1;
+      } else {
+        otherFiles.Add(file.Name);
+      }
+    }
+
+    foreach ((string folder, int count) in bundledModCounts.OrderBy(kv => kv.Key, StringComparer.Ordinal)) {
+      modFolders.Add($"{folder}/  {ToolsText.Files(count)}");
+    }
+
+    Group(ToolsText.Pinned, pinned);
+    Group(ToolsText.Packs, plan.Items
+        .Where(i => i.Kind is Kind.BehaviorPack or Kind.ResourcePack or Kind.SkinPack)
+        .Select(i => $"{i.Detail ?? i.Name}/  {ToolsText.Files(i.Files.Count)}"));
+    Group(ToolsText.Worlds, noWorlds ? [] : plan.Items
+        .Where(i => i.Kind == Kind.World)
+        .Select(i => $"{i.Detail ?? i.Name}/  {ToolsText.Files(i.Files.Count)}"));
+    Group(ToolsText.ModFolders, modFolders);
+    Group(ToolsText.OtherFiles, otherFiles);
+    Group(ToolsText.ConfigFiles, plan.Items
+        .Where(i => i.Kind == Kind.Config)
+        .Select(i => i.Name));
     return lines;
   }
 }

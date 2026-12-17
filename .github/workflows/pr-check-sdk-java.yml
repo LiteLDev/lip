@@ -3,18 +3,14 @@ name: PR Check (Java SDK)
 # Builds and tests the Java SDK (sdk/java/), which reads the shared fixtures in conformance/, and
 # enforces that conformance-known-failures.txt may only shrink.
 on:
-  pull_request:
-    paths:
-      - 'sdk/java/**'
-      - 'jitpack.yml'
-      - 'prot/**'
-      - 'conformance/**'
-      - '.github/workflows/pr-check-sdk-java.yml'
+  workflow_call:
+    inputs:
+      base_ref:
+        description: Base branch to compare conformance-known-failures.txt against
+        required: false
+        type: string
+        default: ''
   workflow_dispatch:
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -41,9 +37,9 @@ jobs:
       # conformance-known-failures.txt may only shrink: a pull request must not list a case that its
       # base branch does not list. The checkout is the merge of the pull request into its base, so it
       # is compared with the tip of the base branch; a manual run has nothing to compare with.
-      - if: github.event_name == 'pull_request'
+      - if: github.event_name == 'pull_request' && (inputs.base_ref || github.base_ref) != ''
         env:
-          BASE_REF: ${{ github.base_ref }}
+          BASE_REF: ${{ inputs.base_ref || github.base_ref }}
         run: |
           file=conformance-known-failures.txt
           git fetch --no-tags --depth=1 origin "refs/heads/$BASE_REF"

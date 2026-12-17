@@ -6,41 +6,52 @@ import (
 	"io/fs"
 	"path/filepath"
 
-	"github.com/LiteLDev/lip/sdk/go/dirs"
-	"github.com/LiteLDev/lip/sdk/go/txn"
+	lip "github.com/LiteLDev/lip/sdk/go"
+	"github.com/LiteLDev/lip/sdk/go/internal/dirs"
+	"github.com/LiteLDev/lip/sdk/go/internal/txn"
 )
 
-// The operations of the workspace besides install, update and uninstall:
-// recovery and the size of the cache.
-
-// HasJournal reports whether an interrupted operation left its journal in
-// the workspace, which the next operation (or Recover) finishes or undoes.
-func (e *Engine) HasJournal() bool { return txn.HasJournal(e.Dir) }
-
-// Recover takes the workspace lock and finishes or undoes what an
-// interrupted operation left in the journal (prot/journal.5.scd,
-// "Recovery"); false when there was none.
-func (e *Engine) Recover(ctx context.Context) (bool, error) {
-	if err := ctx.Err(); err != nil {
-		return false, err
+// HasJournal reports whether an interrupted operation left .lip/journal in the
+// workspace (prot/journal.5.scd).
+func (e *Engine) HasJournal(ctx context.Context) (bool, error) {
+	if ctx != nil {
+		if err := ctx.Err(); err != nil {
+			return false, &lip.Error{Code: lip.CodeTaskCancelled, Message: err.Error(), Err: err}
+		}
 	}
-	if !txn.HasJournal(e.Dir) {
-		return false, nil
+	return txn.HasJournal(e.dir), nil
+}
+
+// Recover acquires the workspace lock and recovers an interrupted operation
+// (prot/journal.5.scd, "Recovery").
+func (e *Engine) Recover(ctx context.Context) error {
+	if ctx != nil {
+		if err := ctx.Err(); err != nil {
+			return &lip.Error{Code: lip.CodeTaskCancelled, Message: err.Error(), Err: err}
+		}
+	}
+	if !txn.HasJournal(e.dir) {
+		return nil
 	}
 	release, err := e.beginOperation(operation{})
 	if err != nil {
-		return false, err
+		return toLipError(err)
 	}
 	release()
-	return true, nil
+	return nil
 }
 
-// CacheSize is the number of bytes of the regular files in the package cache
-// (prot/lip-cache.1.scd); 0 when the cache does not exist.
+// CacheSize returns the total size in bytes of files in the cache directory
+// (prot/lip-cache.1.scd).
 func (e *Engine) CacheSize(ctx context.Context) (int64, error) {
+	if ctx != nil {
+		if err := ctx.Err(); err != nil {
+			return 0, &lip.Error{Code: lip.CodeTaskCancelled, Message: err.Error(), Err: err}
+		}
+	}
 	root := e.cache.Root
 	if root == "" {
-		return 0, dirs.ErrNoCacheDir
+		return 0, toLipError(dirs.ErrNoCacheDir)
 	}
 	var size int64
 	err := filepath.WalkDir(root, func(_ string, d fs.DirEntry, err error) error {
@@ -50,8 +61,10 @@ func (e *Engine) CacheSize(ctx context.Context) (int64, error) {
 			}
 			return err
 		}
-		if err := ctx.Err(); err != nil {
-			return err
+		if ctx != nil {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
 		}
 		if d.Type().IsRegular() {
 			if info, err := d.Info(); err == nil {
@@ -60,5 +73,5 @@ func (e *Engine) CacheSize(ctx context.Context) (int64, error) {
 		}
 		return nil
 	})
-	return size, err
+	return size, toLipError(err)
 }

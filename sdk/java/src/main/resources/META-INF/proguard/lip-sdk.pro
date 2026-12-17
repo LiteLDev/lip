@@ -5,14 +5,8 @@
 # maps.
 -keepattributes Signature,InnerClasses,EnclosingMethod
 
-# The catalogue copy on disk (catalog.v5.json) and the catalogue index (index.json).
--keep class org.levimc.lip.catalog.Catalog$Cache$Doc { <fields>; <init>(); }
--keep class org.levimc.lip.catalog.Catalog$Client$IndexDoc { <fields>; <init>(); }
--keep class org.levimc.lip.catalog.Catalog$Client$IndexDoc$Mod { <fields>; <init>(); }
-
-# The file of a mod in the catalogue, with its nested types; the file of LeviLamina gives the loader list.
--keep class org.levimc.lip.catalog.CatalogModels$Detail { <fields>; <init>(); }
--keep class org.levimc.lip.catalog.CatalogModels$Detail$* { <fields>; <init>(); }
+# The catalogue wire DTOs (catalog.v5.json cache, index.json, and <id>/index.json mod detail documents).
+-keep class org.levimc.lip.internal.catalog.CatalogWire$* { <fields>; <init>(); }
 
 # Hook commands are killed with their descendants through java.lang.ProcessHandle only where the runtime has it, as a
 # JVM does and Android does not; the annotation that marks that code for Animal Sniffer is not in the JAR.

@@ -18,13 +18,13 @@ import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
+import org.levimc.lip.Cancel;
+import org.levimc.lip.LipException;
+
 /**
- * The files of a ZIP archive (lip-package(7), "Terms"), recognised by content. Its central directory is checked first:
- * every entry a regular file or a directory, with a valid UTF-8 '/'-separated path (not empty, no leading '/', no
- * '..' segment, no '\'). Its keys are the entries that do not end with '/', in entry order, each once. Close it when
- * done.
+ * Package-private ZIP implementation of {@link ArchiveSource}.
  */
-public final class ZipSource implements ArchiveSource {
+final class ZipSource implements ArchiveSource {
     private final File file;
     private final ZipFile zip;
     private final List<String> keys;
@@ -56,14 +56,17 @@ public final class ZipSource implements ArchiveSource {
     }
 
     @Override
-    public InputStream stream(String key) throws IOException {
+    public byte[] open(String file, Cancel cancel) throws LipException {
+        return DirectorySource.readAll(this, file, cancel);
+    }
+
+    InputStream stream(String key) throws IOException {
         ZipEntry e = keySet.contains(key) ? zip.getEntry(key) : null;
         if (e == null) throw new IOException(key + " is not a file of " + file);
         return zip.getInputStream(e);
     }
 
-    @Override
-    public long size(String key) {
+    long size(String key) {
         ZipEntry e = keySet.contains(key) ? zip.getEntry(key) : null;
         return e == null ? -1 : e.getSize();
     }

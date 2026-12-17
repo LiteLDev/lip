@@ -4,14 +4,16 @@ import (
 	"context"
 	"testing"
 
-	"github.com/LiteLDev/lip/sdk/go/pkgmodel"
+	"github.com/LiteLDev/lip/sdk/go/host"
+
+	"github.com/LiteLDev/lip/sdk/go/internal/pkgmodel"
 )
 
 // confirmWith makes the engine answer hook confirmations with yes, counting
 // the questions and recording the packages asked about.
-func (h *harness) confirmWith(yes bool) (asked *[][]HookConfirmation) {
-	asked = &[][]HookConfirmation{}
-	h.e.opts.Confirmer = testConfirmer{hooks: func(_ context.Context, p []HookConfirmation) (bool, error) {
+func (h *harness) confirmWith(yes bool) (asked *[][]host.HookConfirmation) {
+	asked = &[][]host.HookConfirmation{}
+	h.e.opts.Confirmer = testConfirmer{hooks: func(_ context.Context, p []host.HookConfirmation) (bool, error) {
 		*asked = append(*asked, p)
 		return yes, nil
 	}}

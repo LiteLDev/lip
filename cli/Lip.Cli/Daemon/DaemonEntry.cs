@@ -5,8 +5,8 @@ using Lip.Cli.Infrastructure;
 using Lip.Cli.Servers;
 using Lip.Cli.Tui;
 using Lip.Cli.Tui.I18n;
-using Lip.Sdk.Infrastructure;
-using Lip.Sdk.Mcmod;
+using Lip.Sdk;
+using Lip.Sdk.Ids;
 using Spectre.Console;
 
 namespace Lip.Cli.Daemon;
@@ -102,20 +102,20 @@ public static class DaemonEntry {
   private static string? OpenFileOf(string[] arguments, string workingDirectory) =>
       IsOpenFile(arguments) ? Path.GetFullPath(arguments[1], workingDirectory) : null;
 
-  /// The link of the arguments, or null when they are not --uri and a link. Throws
-  /// FormatException when the link is not valid.
-  private static LipUri? LinkOf(string[] arguments) =>
-      IsLink(arguments) ? LipUri.Parse(arguments[1]) : null;
+  private static DeepLink? LinkOf(string[] arguments) =>
+      IsLink(arguments) ? Ids.ParseLink(arguments[1]) : null;
 
-  /// lip --uri with a link: runs the interface for it, as lip without arguments runs it. A link
-  /// that is not valid, or standard streams that are not terminals, are a failure, which a
-  /// console that only this process has, such as the one that Windows opens for lip when the
-  /// browser starts it, keeps on the screen until the user presses a key.
   public static async Task<int> RunLink(string[] args) {
     string? failure = null;
-    if (!LipUri.TryParse(args[1], out LipUri? link, out string? error)) {
-      failure = $"lip cannot open the link '{args[1]}': {error}.";
-    } else if (link.IsForClient) {
+    DeepLink? link = null;
+    try {
+      link = Ids.ParseLink(args[1]);
+    }
+    catch (LipException ex) {
+      failure = $"lip cannot open the link '{args[1]}': {ex.Message}";
+    }
+
+    if (failure is null && link is { Side: "client" }) {
       // A link of the client is LeviLauncher's (prot/lip-uri.7.scd, "Opening a link of the
       // client").
       if (LeviLauncher.Find() is string launcher && LeviLauncher.OpenLink(launcher, args[1])) {
@@ -126,7 +126,7 @@ public static class DaemonEntry {
           $"The link '{args[1]}' installs a package of the client, which LeviLauncher installs,"
           + $" not lip. Install LeviLauncher from {LeviLauncher.DownloadUrl} and open the link"
           + " again.");
-    } else if (Console.IsInputRedirected || Console.IsOutputRedirected) {
+    } else if (failure is null && (Console.IsInputRedirected || Console.IsOutputRedirected)) {
       failure = "lip opens a link only when its standard input and its standard output are"
           + " terminals.";
     }

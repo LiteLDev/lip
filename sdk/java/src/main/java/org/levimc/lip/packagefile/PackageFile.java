@@ -1,8 +1,11 @@
 package org.levimc.lip.packagefile;
 
+import org.levimc.lip.internal.pkgfile.*;
+
 import org.levimc.lip.Cancel;
+import org.levimc.lip.ErrorCodes;
 import org.levimc.lip.LipException;
-import org.levimc.lip.engine.PackageException;
+import org.levimc.lip.internal.toml.TomlFormatException;
 
 import java.io.File;
 import java.io.IOException;
@@ -100,12 +103,12 @@ public final class PackageFile {
         }
     }
 
+    public static Draft draft(byte[] text) throws LipException {
+        return new Draft(text);
+    }
+
     /** Fails with {@code ERR_PKG_TASK_CANCELLED} once {@code cancel} fired. */
     static void check(Cancel cancel) throws LipException {
-        try {
-            if (cancel != null) cancel.check();
-        } catch (PackageException e) {
-            throw new LipException("ERR_PKG_TASK_CANCELLED", e.getMessage(), e);
-        }
+        if (cancel != null) cancel.check();
     }
 }

@@ -1,7 +1,6 @@
 using System.Runtime.InteropServices;
 using Lip.Cli.Host;
 using Lip.Sdk.Infrastructure;
-using Lip.Sdk.Mcmod;
 
 namespace Lip.Cli.Tests.Host;
 

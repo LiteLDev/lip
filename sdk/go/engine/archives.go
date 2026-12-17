@@ -13,14 +13,14 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/LiteLDev/lip/sdk/go/archive"
-	"github.com/LiteLDev/lip/sdk/go/dirs"
-	"github.com/LiteLDev/lip/sdk/go/fetch"
-	"github.com/LiteLDev/lip/sdk/go/gitproto"
 	"github.com/LiteLDev/lip/sdk/go/host"
-	"github.com/LiteLDev/lip/sdk/go/ref"
-	"github.com/LiteLDev/lip/sdk/go/report"
-	"github.com/LiteLDev/lip/sdk/go/semver"
+	"github.com/LiteLDev/lip/sdk/go/internal/archive"
+	"github.com/LiteLDev/lip/sdk/go/internal/dirs"
+	"github.com/LiteLDev/lip/sdk/go/internal/fetch"
+	"github.com/LiteLDev/lip/sdk/go/internal/gitproto"
+	"github.com/LiteLDev/lip/sdk/go/internal/ref"
+	"github.com/LiteLDev/lip/sdk/go/internal/report"
+	"github.com/LiteLDev/lip/sdk/go/internal/semver"
 )
 
 const headsRefPrefix = "refs/heads/"
@@ -115,7 +115,7 @@ type provider struct {
 
 	// readCurseForge, platform and gameVersion define the packages of
 	// CurseForge (curseforge.go); curseForge holds them by project id.
-	readCurseForge CurseForgeReader
+	readCurseForge curseForgeReader
 	platform       string
 	gameVersion    string
 	curseForge     memo[*curseForgeProject]
@@ -560,6 +560,6 @@ func (t *treeSource) progress(message *atomic.Pointer[string]) func(gitproto.Pac
 		rep.Progress(report.Progress{
 			ID: id, Stage: report.StageGitFetch, Package: t.key, Message: msg,
 			Current: p.Objects, Total: p.Total, Unit: report.UnitObjects, Item: p.URL, Done: p.Done,
-		})
+		}.ToHost())
 	}
 }

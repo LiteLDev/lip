@@ -1,4 +1,7 @@
 using Lip.Sdk.Catalog;
+using InstallPlan = Lip.Sdk.Catalog.InternalInstallPlan;
+using InstallState = Lip.Sdk.Catalog.InternalInstallState;
+using SetupTarget = Lip.Sdk.Catalog.InternalSetupTarget;
 
 namespace Lip.Sdk.Tests.Catalog;
 

@@ -5,8 +5,8 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 import org.levimc.lip.modconfig.TomlScanner.Stmt;
-import org.levimc.lip.engine.TextFormats;
-import org.levimc.lip.engine.TomlWriter;
+import org.levimc.lip.internal.toml.TextFormats;
+import org.levimc.lip.internal.toml.TomlJson;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -24,7 +24,7 @@ import java.util.Set;
  * key of its table, and a new table after the tables it belongs with. Every other character, comments included,
  * stays. When the change cannot be made so, the file is written whole, and holds no comments.
  */
-public final class TomlEditor {
+final class TomlEditor {
     /** The change cannot be made in the text of a file; the caller writes the whole file then. */
     static final class Unsupported extends Exception {
         Unsupported() {
@@ -67,13 +67,13 @@ public final class TomlEditor {
     public static String render(String text, JsonObject old, JsonObject next) throws ConfigException {
         try {
             String edited = edit(text, old, next);
-            JsonElement v = TextFormats.parseToml(edited.getBytes(StandardCharsets.UTF_8));
+            JsonElement v = TomlJson.parse(edited.getBytes(StandardCharsets.UTF_8));
             if (JsonValues.equal(v, next)) return edited;
         } catch (Unsupported | TomlScanner.ScanException | IllegalArgumentException | StackOverflowError ignored) {
             // Written whole below.
         }
         try {
-            return TomlWriter.document(next);
+            return TomlJson.serialize(next);
         } catch (IllegalArgumentException e) {
             throw new ConfigException(ConfigException.VALUE, e.getMessage(), e);
         }
@@ -143,7 +143,7 @@ public final class TomlEditor {
 
     private static String inline(JsonElement v) throws Unsupported {
         try {
-            return TomlWriter.inline(v);
+            return TomlJson.inline(v);
         } catch (IllegalArgumentException e) {
             throw new Unsupported();
         }
@@ -230,7 +230,7 @@ public final class TomlEditor {
 
     /** Puts a new key into the table at path. */
     private void add(List<String> path, String k, JsonElement v) throws Unsupported {
-        if (TomlWriter.isTable(v) || TomlWriter.isTableArray(v)) {
+        if (TomlJson.isTable(v) || TomlJson.isTableArray(v)) {
             addTable(path, k, v);
             return;
         }
@@ -238,7 +238,7 @@ public final class TomlEditor {
         List<String> dotted = new ArrayList<>();
         int at = keyPosition(path, dotted);
         dotted.add(k);
-        insertLines(at, TomlWriter.path(dotted) + " = " + text);
+        insertLines(at, TomlJson.path(dotted) + " = " + text);
     }
 
     /**
@@ -322,7 +322,7 @@ public final class TomlEditor {
     private void addTable(List<String> path, String k, JsonElement v) throws Unsupported {
         noElement(path);
         List<String> keys = child(path, k);
-        insertBlock(tablePosition(path), TomlWriter.document(wrap(keys, v)));
+        insertBlock(tablePosition(path), TomlJson.serialize(wrap(keys, v)));
     }
 
     private static JsonObject wrap(List<String> keys, JsonElement v) {
@@ -338,11 +338,11 @@ public final class TomlEditor {
     /** Appends an element to the array of tables at path. */
     private void addElement(List<String> path, JsonObject el) throws Unsupported {
         noElement(path);
-        String header = "[[" + TomlWriter.path(path) + "]]\n";
+        String header = "[[" + TomlJson.path(path) + "]]\n";
         String body = "";
         if (el.size() > 0) {
-            body = TomlWriter.document(wrap(path, el));
-            String own = "[" + TomlWriter.path(path) + "]\n";
+            body = TomlJson.serialize(wrap(path, el));
+            String own = "[" + TomlJson.path(path) + "]\n";
             if (body.startsWith(own)) body = body.substring(own.length());
         }
         // The elements after this one, if any, are later in the text; the new one goes after the last statement

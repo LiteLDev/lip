@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LiteLDev/lip/sdk/go/pkgmodel"
+	"github.com/LiteLDev/lip/sdk/go/internal/pkgmodel"
 )
 
 // fakeCurseForge serves the CurseForge API from memory.
@@ -34,15 +34,15 @@ func (f *fakeCurseForge) read(_ context.Context, url string) ([]byte, error) {
 
 // addProject adds a project of a game and its files (JSON objects).
 func (f *fakeCurseForge) addProject(id, game int, name string, files ...string) {
-	f.pages[fmt.Sprintf("%s/mods/%d", CurseForgeAPI, id)] = fmt.Sprintf(
+	f.pages[fmt.Sprintf("%s/mods/%d", curseForgeAPI, id)] = fmt.Sprintf(
 		`{ "data": { "id": %d, "gameId": %d, "name": %q } }`, id, game, name)
-	f.pages[fmt.Sprintf("%s/mods/%d/files?index=0&pageSize=50", CurseForgeAPI, id)] =
+	f.pages[fmt.Sprintf("%s/mods/%d/files?index=0&pageSize=50", curseForgeAPI, id)] =
 		`{ "data": [ ` + strings.Join(files, ", ") + ` ] }`
 }
 
 // describeProject gives a project added by addProject a summary and a logo.
 func (f *fakeCurseForge) describeProject(id, game int, name, summary, logo string) {
-	f.pages[fmt.Sprintf("%s/mods/%d", CurseForgeAPI, id)] = fmt.Sprintf(
+	f.pages[fmt.Sprintf("%s/mods/%d", curseForgeAPI, id)] = fmt.Sprintf(
 		`{ "data": { "id": %d, "gameId": %d, "name": %q, "summary": %q,`+
 			` "logo": { "thumbnailUrl": %q, "url": "https://media.forgecdn.net/full.png" } } }`,
 		id, game, name, summary, logo)
@@ -103,14 +103,20 @@ func TestCurseForgeInstallsTheNewestFileForTheGameAndItsDependencies(t *testing.
 	// The package file describes the project: its summary and its https logo
 	// (the thumbnail first); a project without either keeps the placeholder.
 	for _, p := range h.packages() {
+		strVal := func(s *string) string {
+			if s == nil {
+				return ""
+			}
+			return *s
+		}
 		switch p.ID {
 		case "curseforge.com/100":
-			if p.Name != "Addon" || p.Description != "An addon." || p.Logo != "https://media.forgecdn.net/thumb.png" {
+			if strVal(p.Name) != "Addon" || strVal(p.Description) != "An addon." || strVal(p.Logo) != "https://media.forgecdn.net/thumb.png" {
 				t.Fatalf("project 100: %+v", p)
 			}
 		case "curseforge.com/200":
-			if p.Name != "Library" || p.Logo != "https://media.forgecdn.net/full.png" ||
-				p.Description != "The file 7000 of curseforge.com/200 on CurseForge." {
+			if strVal(p.Name) != "Library" || strVal(p.Logo) != "https://media.forgecdn.net/full.png" ||
+				strVal(p.Description) != "The file 7000 of curseforge.com/200 on CurseForge." {
 				t.Fatalf("project 200: %+v", p)
 			}
 		}
@@ -140,14 +146,14 @@ func TestCurseForgeVersionRefsAndFailures(t *testing.T) {
 		"curseforge.com/100@tag:v3000.00": "by version only",
 	} {
 		err := h.install(arg)
-		if err == nil || !strings.Contains(err.Error()+FormatError(err), want) {
+		if err == nil || !strings.Contains(err.Error()+formatError(err), want) {
 			t.Errorf("%s: err = %v, want %q", arg, err, want)
 		}
 	}
 
 	h.e.readCurseForge = nil
 	if err := h.install("curseforge.com/100"); err == nil ||
-		!strings.Contains(err.Error()+FormatError(err), "no CurseForge API key") {
+		!strings.Contains(err.Error()+formatError(err), "no CurseForge API key") {
 		t.Errorf("err = %v", err)
 	}
 }
@@ -173,8 +179,8 @@ func TestCurseForgeGameLines(t *testing.T) {
 
 func TestCurseForgeFileVersion(t *testing.T) {
 	for releaseType, want := range map[int64]string{1: "42.0.0", 2: "42.0.0-beta", 3: "42.0.0-alpha", 0: "42.0.0-alpha"} {
-		if got := CurseForgeFileVersion(42, releaseType); got != want {
-			t.Errorf("CurseForgeFileVersion(42, %d) = %q, want %q", releaseType, got, want)
+		if got := curseForgeFileVersion(42, releaseType); got != want {
+			t.Errorf("curseForgeFileVersion(42, %d) = %q, want %q", releaseType, got, want)
 		}
 	}
 }
@@ -182,7 +188,7 @@ func TestCurseForgeFileVersion(t *testing.T) {
 func TestCurseForgeFileGroups(t *testing.T) {
 	at := func(minute int) time.Time { return time.Date(2026, 10, 20, 7, minute, 0, 0, time.UTC) }
 	games := []string{"26.50", "26.60"}
-	files := []CurseForgeFileInfo{
+	files := []curseForgeFileInfo{
 		// Frontline Furnishings: _BP_ and _RP_.
 		{ID: 9522691, FileName: "Frontline_Furnishings_BP_0.7.6.mcpack", ReleaseType: 1, GameVersions: games, FileDate: at(1)},
 		{ID: 9522694, FileName: "Frontline_Furnishings_RP_0.7.6.mcpack", ReleaseType: 1, GameVersions: games, FileDate: at(2)},
@@ -208,13 +214,13 @@ func TestCurseForgeFileGroups(t *testing.T) {
 		{ID: 12, FileName: "Door BP v2.mcpack", ReleaseType: 1, GameVersions: games, FileDate: at(51)},
 		{ID: 13, FileName: "Door RP.mcpack", ReleaseType: 1, GameVersions: games, FileDate: at(52)},
 	}
-	got := CurseForgeFileGroups(files)
+	got := curseForgeFileGroups(files)
 	want := map[int64][]int64{
 		9522691: {9522691, 9522694}, 9522694: {9522691, 9522694},
 		9264606: {9264606, 9264611}, 9264611: {9264606, 9264611},
 	}
 	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("CurseForgeFileGroups = %v, want %v", got, want)
+		t.Fatalf("curseForgeFileGroups = %v, want %v", got, want)
 	}
 }
 
@@ -258,7 +264,7 @@ func TestCurseForgeInstallsAShaderPackIntoArke(t *testing.T) {
 		cfFileJSON(6001, "Pretty Shaders v2.zip", 1, []string{"1.21.4", "Iris"}),
 		cfFileJSON(6000, "Pretty Shaders v1.zip", 1, []string{"1.20.1"}),
 		cfFileJSON(5999, "Pretty Shaders.jar", 1, nil))
-	cf.pages[fmt.Sprintf("%s/mods/500", CurseForgeAPI)] = fmt.Sprintf(
+	cf.pages[fmt.Sprintf("%s/mods/500", curseForgeAPI)] = fmt.Sprintf(
 		`{ "data": { "id": 500, "gameId": %d, "classId": %d, "name": "Pretty Shaders" } }`,
 		curseForgeJava, curseForgeShaders)
 	h.addTag(arkePackage, "0.1.9", "lip.toml", pkgJSONFor(arkePackage, "0.1.9", pkgmodel.SideClient,

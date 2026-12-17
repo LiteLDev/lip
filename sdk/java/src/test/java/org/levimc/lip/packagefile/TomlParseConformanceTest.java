@@ -1,5 +1,8 @@
 package org.levimc.lip.packagefile;
 
+import org.levimc.lip.internal.pkgfile.*;
+import org.levimc.lip.internal.toml.*;
+
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;

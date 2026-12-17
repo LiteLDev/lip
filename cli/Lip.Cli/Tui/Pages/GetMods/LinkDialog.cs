@@ -1,35 +1,30 @@
+using Lip.Cli.Host;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Widgets;
+using Lip.Sdk;
 using Lip.Sdk.Catalog;
-using Lip.Sdk.Mcmod;
-using Lip.Sdk.PublicApi;
+using Lip.Sdk.Engine;
+using Lip.Sdk.Ids;
 
 namespace Lip.Cli.Tui.Pages.GetMods;
 
-/// What a levimc: link (prot/lip-uri.7.scd) opens: the package that it names, what the catalogue
-/// says about it, and the folder to install it into, which the user chooses here and the link
-/// never does. [Install…] carries out lip install of the package as every workspace operation
-/// goes, with its plan to apply or cancel; nothing is installed before. Esc, and [Cancel],
-/// close the dialog and install nothing.
 public sealed class LinkDialog : Dialog {
   private const int InstallButton = 0;
   private const int ChooseButton = 1;
   private const int CancelButton = 2;
 
-  private readonly LipUri _link;
+  private readonly DeepLink _link;
   private readonly TextViewer _viewer = new();
   private bool _started;
   private bool _reading = true;
-  private CatalogMod? _mod;
-  private CatalogDetail? _detail;
+  private Package? _mod;
+  private Detail? _detail;
   private string? _catalogError;
   private int _button = -1;
-  // Whether the selected workspace is one of the workspace list, and which workspace that was
-  // found for: a link starts the interface on a folder that it did not add to the list.
   private string? _checkedFor;
   private bool _listed;
 
-  public LinkDialog(LipUri link) {
+  public LinkDialog(DeepLink link) {
     _link = link;
   }
 
@@ -37,8 +32,6 @@ public sealed class LinkDialog : Dialog {
     CommonText.HintSwitchButtons, CommonText.HintSelect, .. _viewer.Hints, CommonText.HintCancel,
   ];
 
-  /// Whether the user may install now: the catalogue was read, or could not be, and a folder
-  /// of the workspace list is chosen.
   private bool Ready => !_reading && WorkspaceChosen;
 
   private bool WorkspaceChosen {
@@ -59,27 +52,25 @@ public sealed class LinkDialog : Dialog {
 
   public override void OnTick() => Start();
 
-  /// Reads the catalogue for the package: index.json, then the file of the mod when the
-  /// catalogue lists it.
   private void Start() {
     if (_started) {
       return;
     }
 
     _started = true;
-    ModCatalogClient catalog = Context.Catalog;
+    CatalogClient catalog = Context.Catalog;
     string path = _link.ModulePath;
+    string key = Ids.PackageKey(path);
     Context.Background(
         async () => {
-          CatalogIndex index = await catalog.GetIndexAsync();
-          CatalogMod? mod = index.Find(path);
-          CatalogDetail? detail = null;
+          CatalogIndex index = await catalog.LoadAsync(refresh: false);
+          Package? mod = index.Packages.FirstOrDefault(p => Ids.PackageKey(p.Identifier) == key);
+          Detail? detail = null;
           if (mod is not null) {
             try {
-              detail = await catalog.GetDetailAsync(mod.Id);
+              detail = await catalog.DetailAsync(mod.Identifier);
             }
-            catch (CatalogUnavailableException) {
-              // The entry of index.json says enough to go on.
+            catch (LipException) {
             }
           }
 
@@ -100,8 +91,6 @@ public sealed class LinkDialog : Dialog {
     Start();
     _viewer.Lines = Lines();
     if (_button < 0 && !_reading) {
-      // The button that Enter presses at first: none that installs a package the catalogue
-      // does not list.
       _button = !WorkspaceChosen ? ChooseButton : _mod is null ? CancelButton : InstallButton;
     }
 
@@ -126,11 +115,12 @@ public sealed class LinkDialog : Dialog {
     void Row(string label, string value, Style style = default) =>
         lines.Add(new StyledLine().Add(Cells.Pad(label, 10), Theme.Muted).Add(value, style));
 
-    Row(LinkText.Package, _link.PackageArgument, Theme.Strong);
+    string? linkVersion = _link.Version.Length == 0 ? null : _link.Version;
+    Row(LinkText.Package, _link.PackageArgument(), Theme.Strong);
     Row(LinkText.Name, _mod?.Name ?? (_reading ? "…" : LinkText.Unknown));
     Row(LinkText.Author, _mod is { Owner.Length: > 0 } ? _mod.Owner
         : _reading ? "…" : LinkText.Unknown);
-    Row(LinkText.Version, _link.Version ?? LinkText.Latest(_detail?.LatestVersion));
+    Row(LinkText.Version, linkVersion ?? LinkText.Latest(_detail?.Latest?.Version));
     Row(LinkText.Variant, _link.Variant == "" ? GetModsText.DefaultVariant : _link.Variant);
     Row(LinkText.Dependencies, Dependencies());
     if (WorkspaceChosen) {
@@ -148,7 +138,7 @@ public sealed class LinkDialog : Dialog {
       lines.Add(new StyledLine(LinkText.NotListed, Theme.Bad));
     } else {
       lines.Add(new StyledLine(LinkText.Listed, Theme.Good));
-      if (_link.Version is { } version && _detail is { Versions.Count: > 0 } detail
+      if (linkVersion is { } version && _detail is { Versions.Count: > 0 } detail
           && !detail.Versions.Any(v => v.Version == version)) {
         lines.Add(new StyledLine(LinkText.VersionNotListed(version), Theme.Warning));
       }
@@ -158,33 +148,34 @@ public sealed class LinkDialog : Dialog {
     return lines;
   }
 
-  /// The packages that the version and the variant need, as the catalogue lists them for a
-  /// server; unknown when it does not.
   private string Dependencies() {
     if (_reading) {
       return "…";
     }
 
     IReadOnlyDictionary<string, string>? needs = null;
-    string? version = _link.Version ?? _detail?.LatestVersion;
-    if (_detail?.Versions.FirstOrDefault(v => v.Version == version) is { } entry
-        && entry.Builds.Count > 0) {
+    string? linkVersion = _link.Version.Length == 0 ? null : _link.Version;
+    string? version = linkVersion ?? _detail?.Latest?.Version;
+    if (_detail?.Versions.FirstOrDefault(v => v.Version == version) is { } dv
+        && dv.Variants.TryGetValue(_link.Variant, out IReadOnlyList<Entry>? entries)) {
       Dictionary<string, string> all = new(StringComparer.OrdinalIgnoreCase);
-      foreach (CatalogBuild build in entry.ServerBuilds(_link.Variant)) {
-        foreach ((string id, string range) in build.Dependencies) {
-          all.TryAdd(id, range);
+      foreach (Entry e in entries.Where(e => e.Side == "server")) {
+        foreach ((string id, string range) in e.Deps) {
+          if (!id.StartsWith('@')) {
+            all.TryAdd(id, range);
+          }
         }
       }
 
       needs = all;
-    } else if (_mod is not null && _link.Version is null && _link.Variant == "") {
-      needs = _mod.Dependencies;
+    } else if (_mod is not null && linkVersion is null && _link.Variant == "") {
+      needs = _mod.Deps;
     }
 
     return needs is null ? LinkText.Unknown
         : needs.Count == 0 ? LinkText.None
         : string.Join(", ", needs.Select(
-            pair => $"{PackageArguments.Abbreviate(pair.Key)} {pair.Value}".TrimEnd()));
+            pair => $"{GameSetup.Abbreviate(pair.Key)} {pair.Value}".TrimEnd()));
   }
 
   public override void OnKey(ConsoleKeyInfo key) {
@@ -213,7 +204,6 @@ public sealed class LinkDialog : Dialog {
   private void Press(int button) {
     switch (button) {
       case ChooseButton:
-        // The picker opens above this dialog, which shows the folder chosen once it closes.
         Context.ChooseWorkspace();
         return;
       case CancelButton:
@@ -232,24 +222,21 @@ public sealed class LinkDialog : Dialog {
       return;
     }
 
-    string title = GetModsText.InstallTitle(_link.PackageArgument);
+    string package = _link.PackageArgument();
+    string title = GetModsText.InstallTitle(package);
     if (Context.RefuseWhileServerRuns(title)) {
       return;
     }
 
     AppContext context = Context;
-    string package = _link.PackageArgument;
     bool setsUp = _mod?.Modpack == true;
     Close();
-    // A workspace without a game is offered a server instead, as Resources does, unless the
-    // catalogue lists the package as a modpack: lip install installs only a modpack there, and
-    // sets the workspace up for it (prot/lip-install.1.scd, "The game and the loader").
-    LipClient client = context.Client;
+    LipWorkspace client = context.Client;
     context.RunOperation(
         title,
-        async _ => CatalogWorkspace.Of(await client.ListPackages()),
-        workspace => {
-          if (workspace.Game is null && !setsUp) {
+        async ct => await (await client.OpenEngineAsync(ct)).GameAsync(ct),
+        game => {
+          if (game is null && !setsUp) {
             context.Confirm(
                 title, GetModsText.NoServer, CommonText.SetUpServer,
                 () => context.Navigate(PageId.Server, PageRequest.SetUpServer));
@@ -258,9 +245,22 @@ public sealed class LinkDialog : Dialog {
 
           context.PlanAndRun(
               title,
-              run => client.Install(
-                  [package], run.DryRun, run.Token, run.AcceptEula, confirmed: true,
-                  run.Session));
+              async run => {
+                if (run.DryRun) {
+                  return PlanOutcome.Of(await run.Engine.PlanAsync([package], update: false, run.Token));
+                }
+
+                LipClients.UseOptions(client, false, false, GameConsent.License, run.AcceptEula);
+                try {
+                  bool ignore = await client.IgnoreScriptsAsync(false, run.Token);
+                  await run.Engine.InstallAsync(
+                      [package], new OperationOptions(DryRun: false, IgnoreScripts: ignore), run.Token);
+                  return PlanOutcome.Empty;
+                }
+                finally {
+                  LipClients.UseOptions(client, false, false);
+                }
+              });
         });
   }
 }

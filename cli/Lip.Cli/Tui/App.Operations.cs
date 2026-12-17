@@ -1,30 +1,21 @@
+using Lip.Cli.Host;
+using Lip.Cli.Infrastructure;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Widgets;
-using Lip.Sdk.Infrastructure;
-using Lip.Sdk.Mcmod;
-using Lip.Sdk.PublicApi;
+using Lip.Sdk.Engine;
 
 namespace Lip.Cli.Tui;
 
 /// The commands that the interface carries out: one at a time, in the background, with their
 /// progress, their plan, their result or their failure shown in dialogs.
 public sealed partial class App {
-  // What starts a message of a command that is a warning, and what a dry run starts the
-  // messages with that say what it would do.
   private const string WarningMark = "⚠ ";
   private const string DryRunMark = "Dry run:";
 
   private Operation? _operation;
-
-  // The questions of the commands that the interface asks and the user has not answered, and
-  // whether the interface has ended, after which it asks none (AskInDialog).
   private readonly HashSet<TaskCompletionSource<string>> _openQuestions = [];
   private bool _questionsEnded;
 
-  /// Runs a command in the background, showing its progress; then calls succeeded, or shows
-  /// why it failed, unless failed, when given, says that it took care of the failure. One
-  /// command runs at a time: false, and nothing runs, while another does. failureClosed is
-  /// called once the user closed the dialog that says why the command failed.
   internal bool RunOperation(
       string title,
       Func<CancellationToken, Task> action,
@@ -64,12 +55,9 @@ public sealed partial class App {
     return true;
   }
 
-  /// Does work in the background without a dialog, then calls done, or failed, on the thread of
-  /// the interface. Unless anyWorkspace is set, neither is called when another workspace was
-  /// selected meanwhile: what the work read was of the workspace before.
   internal void Background<T>(
       Func<Task<T>> work, Action<T> done, Action<Exception>? failed, bool anyWorkspace) {
-    LipClient client = _client;
+    LipWorkspace client = _client;
     _ = Task.Run(async () => {
       try {
         T result = await work();
@@ -95,10 +83,6 @@ public sealed partial class App {
     });
   }
 
-  /// Shows why a command failed, with what to do about it and the failure report, which is
-  /// written below the selected workspace. A command that the user cancelled did not fail: its
-  /// dialog says that it was cancelled, in the colors of any other message. closed is called
-  /// once the user closed the dialog.
   internal void ShowFailure(
       string title, Exception exception, bool cancelled, IReadOnlyList<StyledLine> log,
       Action? closed = null) {
@@ -109,7 +93,6 @@ public sealed partial class App {
     }
 
     if (failure.Cancelled) {
-      // The user asked for it: it is no failure, and is not shown as one.
       lines.Add(new StyledLine(CommonText.Cancelled));
       Show(new ConfirmDialog(
           $"{title} · {CommonText.CancelledWord}", lines, [CommonText.Close],
@@ -137,35 +120,26 @@ public sealed partial class App {
         border: Theme.Bad, fromEnd: true));
   }
 
-  /// Shows what a command told the user, once it succeeded.
   internal void ShowResult(string title, Operation operation, string done) {
     List<StyledLine> lines = [.. operation.Log, new StyledLine("✓ " + done, Theme.Good)];
     Show(new ConfirmDialog(title, lines, [CommonText.Ok], fromEnd: true));
   }
 
-  /// A workspace operation: first as a dry run, whose messages are the plan; then, when the
-  /// user applies the plan, for real, after the license of the game when the dry run says that
-  /// a setup would ask for it (prot/lip-tui.1.scd, "Commands"). Cancelling the plan is the
-  /// preview only, and a plan that would change nothing cannot be applied. Both are carried
-  /// out in one session, a new one when none is given. Nothing is carried out while the
-  /// server of the selected workspace runs. done is called once the operation succeeded and
-  /// its result is shown; notApplied once the operation is not carried out: the user cancelled
-  /// the plan or declined the license, or closed the dialog that says that the dry run or the
-  /// operation failed or was cancelled, or that the server runs.
+  /// A workspace operation: plans via Engine.PlanAsync / Engine.PlanSetupAsync, shows the plan
+  /// and asks for the Minecraft EULA whenever PlannedPackage.Game != null (zero text matching on
+  /// log lines), then applies using the same Engine instance.
   internal void PlanAndRun(
       string title,
-      Func<OperationRun, Task<OperationResult>> operation,
+      Func<OperationRun, Task<PlanOutcome>> operation,
       Action? done,
-      OperationSession? session,
+      LipWorkspace? targetWorkspace,
       Action? notApplied = null) {
     if (RefuseWhileServerRuns(title)) {
       return;
     }
 
-    OperationSession shared = session ?? new OperationSession();
-    string workspace = _workspace;
-    // The server may have started since the interface last looked: it is looked for again,
-    // off the thread of the interface, before each of the two.
+    LipWorkspace client = targetWorkspace ?? _client;
+    string workspace = client.WorkspaceRoot;
     void RequireStopped() {
       if (ServerRunsNow(workspace)) {
         throw new ServerRunsException();
@@ -178,7 +152,6 @@ public sealed partial class App {
       }
 
       if (_servers.Find(workspace)?.Running != true) {
-        // Another lip runs it: the interface knows before it next looks.
         _serverLocksHeld.Add(workspace);
       }
 
@@ -186,32 +159,47 @@ public sealed partial class App {
       return true;
     }
 
-    OperationResult? planned = null;
+    Engine? sharedEngine = null;
+    PlanOutcome? planned = null;
     RunOperation($"{CommonText.Preview} · {title}", async token => {
       RequireStopped();
-      planned = await operation(new OperationRun(shared, DryRun: true, AcceptEula: false, token));
+      sharedEngine = await client.CreateFreshEngineAsync(token);
+      planned = await operation(new OperationRun(sharedEngine, DryRun: true, AcceptEula: false, token));
     }, plan => {
       List<StyledLine> lines = [.. plan.Log.Select(PlanLine)];
-      if (planned is not { Changes: true }) {
-        // Nothing to apply.
+      if (planned is not { HasChanges: true }) {
         lines.Add(new StyledLine(CommonText.NothingWouldChange, Theme.Muted));
         Show(new ConfirmDialog(title, lines, [CommonText.Close], fromEnd: true));
         return;
+      }
+
+      if (lines.Count == 0) {
+        foreach (PlannedPackage pkg in planned.Packages) {
+          lines.Add(new StyledLine(
+              $"{pkg.Action}: {GameSetup.Abbreviate(pkg.Identity)} {pkg.Version}", Theme.Strong));
+        }
+      }
+
+      if (planned.LeftOut.Count > 0) {
+        lines.Add(new StyledLine(
+            WarningMark + "Will uninstall incompatible packages: "
+            + string.Join(", ", planned.LeftOut.Select(GameSetup.Abbreviate)),
+            Theme.Warning with { Bold = true }));
       }
 
       if (planned.OnlyStateFile) {
         lines.Add(new StyledLine(CommonText.OnlyRecordChanges, Theme.Muted));
       }
 
-      bool asksForLicense = plan.Log.Any(l => l.PlainText.StartsWith(
-          GameSetup.EulaDryRunMessage, StringComparison.Ordinal));
+      // Check PlannedPackage.Game != null directly (no text matching on log lines).
+      bool asksForLicense = planned.NeedsGameInstall;
       void Run(bool acceptEula) =>
           RunOperation(title, async token => {
             RequireStopped();
-            await operation(new OperationRun(shared, DryRun: false, acceptEula, token));
+            Engine engine = sharedEngine ?? await client.CreateFreshEngineAsync(token);
+            await operation(new OperationRun(engine, DryRun: false, acceptEula, token));
           }, result => {
             WorkspaceChanged();
-            // What the plan said already, such as what was resolved, is not said again.
             HashSet<string> said = [.. plan.Log.Select(line => line.PlainText)];
             result.Log.RemoveAll(line => Repeats(said, line));
             ShowResult(title, result, CommonText.Done);
@@ -230,7 +218,6 @@ public sealed partial class App {
               return;
             }
 
-            // The license of the game, asked in the interface.
             Show(new ConfirmDialog(
                 CommonText.EulaTitle,
                 [
@@ -253,10 +240,6 @@ public sealed partial class App {
     }, cancellable: true, ServerRuns, notApplied);
   }
 
-  /// A line of the log of a dry run, as the plan shows it: what the operation would do ("Dry
-  /// run: would install X 1.0.0 (N files)") stands out from the rest of the log, such as what
-  /// was resolved and downloaded, and so does a warning, such as the packages that a setup
-  /// would leave out.
   private static StyledLine PlanLine(StyledLine line) {
     string text = line.PlainText;
     return text.StartsWith(WarningMark, StringComparison.Ordinal)
@@ -266,21 +249,14 @@ public sealed partial class App {
             : line;
   }
 
-  /// Whether a line of the log of an operation says again what a line of the log of its dry
-  /// run said: the same text, which is neither a warning nor an error, nor what a hook
-  /// command wrote.
   private static bool Repeats(HashSet<string> plan, StyledLine line) {
     string text = line.PlainText;
     return line.Spans.Count == 1 && line.Spans[0].Style == default(Style)
         && text.Trim().Length > 0 && plan.Contains(text);
   }
 
-  /// The server of the workspace of an operation runs, so the operation is not carried out.
   private sealed class ServerRunsException : Exception;
 
-  /// A message of a command: part of the log of the operation that runs, otherwise a message in
-  /// the bottom bar, where a message about something wrong stays rather than give way to one
-  /// that is not.
   private void AddMessage(string message, string mark, Style style, ToastKind kind) {
     if (_operation is { } operation) {
       foreach (string line in message.Split('\n')) {
@@ -293,8 +269,6 @@ public sealed partial class App {
     }
   }
 
-  /// A line that a hook command wrote. A transient one, such as a progress display, gives way
-  /// to the line after it.
   private void AddHookLine(StyledLine line, bool transient) {
     if (_operation is not { } operation) {
       return;
@@ -310,10 +284,6 @@ public sealed partial class App {
     operation.TransientLine = transient ? line : null;
   }
 
-  /// Asks a question of a command in a dialog, and returns the answer; when the user closes the
-  /// dialog without answering, calls dismissed and fails with OperationCanceledException.
-  /// Once the interface has ended, fails with CannotAskException, and so does a question still
-  /// open then (EndQuestions).
   private Task<string> AskInDialog(string question, Action? dismissed) {
     RunTrace.Write("ask", question);
     TaskCompletionSource<string> answer = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -346,8 +316,6 @@ public sealed partial class App {
     return answer.Task;
   }
 
-  /// The interface has ended: the questions still open, such as one of a managed server that it
-  /// started, fail, and so does every question asked from now on.
   private void EndQuestions() {
     List<TaskCompletionSource<string>> open;
     lock (_openQuestions) {
@@ -363,10 +331,6 @@ public sealed partial class App {
     }
   }
 
-  /// The messages of lip run for a server that the interface starts, which go where server
-  /// sends them; its questions, such as whether to install Rosetta 2 (prot/lip-tui.1.scd,
-  /// "Server"), are asked in the interface, after the message that came last before each, such
-  /// as the license that the question is about, which the user may not be looking at.
   private sealed class ServerQuestions(App app, IUserInteraction server) : IUserInteraction {
     private string? _lastMessage;
 
@@ -389,7 +353,6 @@ public sealed partial class App {
         dismissed: null);
   }
 
-  /// The messages and questions of the commands, shown in the interface.
   private sealed class Interaction(App app) : IUserInteraction {
     public Task PrintInfo(string message) => Print("info", message, "", default, ToastKind.Info);
 
@@ -429,7 +392,6 @@ public sealed partial class App {
       private int _reported = -1;
 
       public void Report(double value) {
-        // Whole percents only: a download reports far more often than the screen changes.
         int percent = (int)Math.Clamp(value, 0, 100);
         if (Interlocked.Exchange(ref _reported, percent) != percent) {
           app.Post(() => item.Percent = percent);

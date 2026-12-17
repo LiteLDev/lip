@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/LiteLDev/lip/sdk/go/install"
-	"github.com/LiteLDev/lip/sdk/go/pkgmodel"
+	"github.com/LiteLDev/lip/sdk/go/internal/install"
+	"github.com/LiteLDev/lip/sdk/go/internal/pkgmodel"
 )
 
 // The files a package that depends on another writes over it are overrides

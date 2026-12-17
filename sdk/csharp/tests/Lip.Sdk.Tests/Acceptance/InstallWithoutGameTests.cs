@@ -42,7 +42,10 @@ public sealed class InstallWithoutGameTests : IDisposable {
 
     Assert.Equal(before, Snapshot());
     if (namesLipSetup) {
-      Assert.Contains("lip setup", error.Message + "\n" + string.Join("\n", _ws.Messages));
+      LipException lipEx = Assert.IsAssignableFrom<LipException>(error);
+      Assert.True(
+          lipEx.Code is ErrorCodes.PkgGameVersionUnsupported or ErrorCodes.PkgInvalidArgument,
+          $"Unexpected code {lipEx.Code}: {lipEx.Message}");
     }
 
     Assert.DoesNotContain(

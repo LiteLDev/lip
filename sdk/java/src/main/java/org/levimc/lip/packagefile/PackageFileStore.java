@@ -1,6 +1,12 @@
 package org.levimc.lip.packagefile;
 
+import org.levimc.lip.internal.pkgfile.*;
+
 import com.google.gson.JsonObject;
+
+import org.levimc.lip.internal.toml.TomlFormatException;
+import org.levimc.lip.internal.toml.TomlJson;
+import org.levimc.lip.internal.toml.TomlPatcher;
 
 import java.io.File;
 import java.io.FileOutputStream;

@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.function.Consumer;
 
 import org.levimc.lip.Cancel;
+import org.levimc.lip.ErrorCodes;
 import org.levimc.lip.LipException;
 import org.levimc.lip.host.CommandRunner;
 import org.levimc.lip.host.Reporter;
@@ -26,7 +27,7 @@ public final class TestCommands implements CommandRunner {
         try {
             return runSh(dir, command, env, output == null ? l -> { } : output::info, cancel);
         } catch (IOException e) {
-            throw new LipException(LipException.ERR_PKG_OPERATION_FAILED, e.getMessage(), e);
+            throw new LipException(ErrorCodes.ERR_PKG_OPERATION_FAILED, e.getMessage(), e);
         }
     }
 

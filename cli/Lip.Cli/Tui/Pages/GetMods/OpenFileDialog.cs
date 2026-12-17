@@ -1,15 +1,10 @@
+using Lip.Cli.Host;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Widgets;
-using Lip.Sdk.Catalog;
-using Lip.Sdk.PublicApi;
+using Lip.Sdk.Engine;
 
 namespace Lip.Cli.Tui.Pages.GetMods;
 
-/// What lip --open opens for a file that is no modpack file (prot/lip-uri.7.scd, "Opening a
-/// file"), such as a .mcmod file: the file, and the folder to install it into, which the user
-/// chooses here. [Install…] carries out lip install of the file as every workspace operation
-/// goes, with its plan to apply or cancel; nothing is installed before. Esc, and [Cancel],
-/// close the dialog and install nothing.
 public sealed class OpenFileDialog : Dialog {
   private const int InstallButton = 0;
   private const int ChooseButton = 1;
@@ -18,12 +13,9 @@ public sealed class OpenFileDialog : Dialog {
   private readonly string _file;
   private readonly TextViewer _viewer = new();
   private int _button = -1;
-  // Whether the selected workspace is one of the workspace list, and which workspace that was
-  // found for: opening a file starts the interface on a folder that it did not add to the list.
   private string? _checkedFor;
   private bool _listed;
 
-  /// file: the absolute path of the file.
   public OpenFileDialog(string file) {
     _file = file;
   }
@@ -113,7 +105,6 @@ public sealed class OpenFileDialog : Dialog {
   private void Press(int button) {
     switch (button) {
       case ChooseButton:
-        // The picker opens above this dialog, which shows the folder chosen once it closes.
         Context.ChooseWorkspace();
         return;
       case CancelButton:
@@ -135,13 +126,12 @@ public sealed class OpenFileDialog : Dialog {
     AppContext context = Context;
     string package = _file;
     Close();
-    // A workspace without a game is offered a server instead, as Resources does.
-    LipClient client = context.Client;
+    LipWorkspace client = context.Client;
     context.RunOperation(
         title,
-        async _ => CatalogWorkspace.Of(await client.ListPackages()),
-        workspace => {
-          if (workspace.Game is null) {
+        async ct => await (await client.OpenEngineAsync(ct)).GameAsync(ct),
+        game => {
+          if (game is null) {
             context.Confirm(
                 title, GetModsText.NoServer, CommonText.SetUpServer,
                 () => context.Navigate(PageId.Server, PageRequest.SetUpServer));
@@ -150,9 +140,22 @@ public sealed class OpenFileDialog : Dialog {
 
           context.PlanAndRun(
               title,
-              run => client.Install(
-                  [package], run.DryRun, run.Token, run.AcceptEula, confirmed: true,
-                  run.Session));
+              async run => {
+                if (run.DryRun) {
+                  return PlanOutcome.Of(await run.Engine.PlanAsync([package], update: false, run.Token));
+                }
+
+                LipClients.UseOptions(client, false, false, GameConsent.License, run.AcceptEula);
+                try {
+                  bool ignore = await client.IgnoreScriptsAsync(false, run.Token);
+                  await run.Engine.InstallAsync(
+                      [package], new OperationOptions(DryRun: false, IgnoreScripts: ignore), run.Token);
+                  return PlanOutcome.Empty;
+                }
+                finally {
+                  LipClients.UseOptions(client, false, false);
+                }
+              });
         });
   }
 }

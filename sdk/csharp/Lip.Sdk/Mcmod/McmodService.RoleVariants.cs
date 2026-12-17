@@ -6,7 +6,7 @@ namespace Lip.Sdk.Mcmod;
 
 /// What an operation with role variants failed of (prot/lip-workspace.7.scd, "Role variants"), so
 /// that an application can choose the identity to request.
-public enum RoleVariantFailure {
+internal enum RoleVariantFailure {
   /// A request for a role variant ("X#client", "X#client_&lt;y&gt;") whose every release looked at
   /// is read from a lip.toml without that variant: the release keeps the client build in "X"
   /// ("X#&lt;y&gt;"), which an application requests instead. Not when that role variant is
@@ -27,7 +27,7 @@ public enum RoleVariantFailure {
 /// A failure of an operation with role variants (EngineOptions.LegacyRoleVariants) that an
 /// application can act on (RoleVariantFailure). Two builds of one package that block each other
 /// are told by DependencyResolutionException.RoleBuildClash instead.
-public class RoleVariantException : LipException {
+internal class RoleVariantException : LipException {
   internal RoleVariantException(
       string code, RoleVariantFailure failure, string message, Exception? inner = null)
       : base(code, message, inner) {
@@ -41,7 +41,7 @@ public class RoleVariantException : LipException {
 /// RoleVariants), which apply with EngineOptions.LegacyRoleVariants in a workspace of the client
 /// only (RoleVariantsOn): the origin of the installed packages (rule 4), and the packages that a
 /// request replaces in place (rule 3).
-public partial class McmodService {
+internal partial class McmodService {
   /// The packages whose origin could not be read, of which a warning told once.
   private readonly HashSet<string> _unreadOrigins = new(StringComparer.Ordinal);
 

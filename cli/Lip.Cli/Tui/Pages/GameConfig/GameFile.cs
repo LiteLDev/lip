@@ -1,85 +1,147 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Lip.Sdk.ModConfig;
+using Lip.Sdk;
 using Lip.Sdk.ServerFiles;
 
 namespace Lip.Cli.Tui.Pages.GameConfig;
 
-/// A configuration file of the server as the page edits it (prot/lip-tui.1.scd,
-/// "Configuration"): read once, changed in memory, and written only when the user saves.
+/// A configuration file of the server as the page edits it (prot/lip-tui.1.scd, "Configuration").
 internal abstract class GameFile(string name, string? source) {
-  /// The path of the file, relative to the workspace.
   public string Name { get; } = name;
 
-  /// The text of the file as it was last read or written; null when it did not exist. Saving
-  /// compares it with the file, which the server or the user may have changed meanwhile.
   public string? Source { get; private set; } = source;
 
-  /// Why lip cannot read the file, in the words of what failed; null when it can. Such a file
-  /// is shown and never written.
   public string? Problem { get; protected init; }
 
-  /// The text of a file that lip cannot read as what it is, when it has its text.
   public string? Raw { get; protected init; }
 
-  /// Whether the file does not exist and is not created by saving.
   public virtual bool Missing => false;
 
-  /// Whether the user may change the file.
   public bool Editable => Problem is null && !Missing;
 
-  /// Whether the file has changes that are not saved.
   public abstract bool Dirty { get; }
 
-  /// The text of the file with the changes.
   public abstract string Serialize();
 
-  /// The file on the disk now holds text.
   public virtual void MarkSaved(string text) => Source = text;
 }
 
-/// server.properties: saving replaces the values of the changed properties and nothing else.
-/// It is not created when it does not exist.
+internal sealed record PropertyEntry(
+    string Key,
+    string Original,
+    IReadOnlyList<string> Comment,
+    PropertyType Type);
+
+/// server.properties backed by Lip.Sdk.ServerFiles.ServerFiles.ParseProperties and ServerProperties.
 internal sealed class PropertiesFile : GameFile {
-  /// text is null for a file that does not exist; problem says why it could not be read.
-  public PropertiesFile(string? text, string? problem)
-      : base(ServerProperties.FileName, text) {
+  public const string FileName = "server.properties";
+
+  private static readonly Dictionary<string, PropertyType> s_types =
+      ServerFiles.Properties.ToDictionary(p => p.Key, StringComparer.Ordinal);
+
+  private ServerProperties? _properties;
+  private List<PropertyEntry> _entries = [];
+
+  public PropertiesFile(string? text, string? problem) : base(FileName, text) {
     Problem = problem;
-    Properties = text is null || problem is not null ? null : ServerProperties.Parse(text);
+    if (text is not null && problem is null) {
+      Load(text);
+    }
   }
 
-  /// The properties, or null when the file does not exist or cannot be read.
-  public ServerProperties? Properties { get; private set; }
+  public IReadOnlyList<PropertyEntry> Entries => _entries;
 
-  public override bool Missing => Properties is null && Problem is null;
+  public override bool Missing => _properties is null && Problem is null;
 
-  public override bool Dirty => Properties?.Changed == true;
+  public override bool Dirty => _properties is not null && _entries.Any(IsChanged);
 
-  public override string Serialize() => Properties!.Serialize();
+  public string ValueOf(PropertyEntry entry) => _properties?.Get(entry.Key) ?? entry.Original;
+
+  public bool IsChanged(PropertyEntry entry) => ValueOf(entry) != entry.Original;
+
+  public void Set(PropertyEntry entry, string value) => _properties!.Set(entry.Key, value);
+
+  public void Reset(PropertyEntry entry) => _properties!.Set(entry.Key, entry.Original);
+
+  public override string Serialize() => _properties!.Serialize();
 
   public override void MarkSaved(string text) {
     base.MarkSaved(text);
-    Properties = ServerProperties.Parse(text);
+    Load(text);
+  }
+
+  private void Load(string text) {
+    _properties = ServerFiles.ParseProperties(text);
+    _entries = ParseEntries(text, _properties);
+  }
+
+  private static List<PropertyEntry> ParseEntries(string text, ServerProperties parsed) {
+    string[] lines = text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+    List<PropertyEntry> result = [];
+    HashSet<string> seen = new(StringComparer.Ordinal);
+    for (int i = 0; i < lines.Length; i++) {
+      string content = lines[i].TrimEnd('\r');
+      int equals = content.IndexOf('=', StringComparison.Ordinal);
+      if (content.StartsWith('#') || equals < 0) {
+        continue;
+      }
+
+      string key = content[..equals].TrimStart('\uFEFF').Trim();
+      if (!seen.Add(key)) {
+        continue;
+      }
+
+      List<string> comment = [];
+      for (int j = i + 1; j < lines.Length; j++) {
+        string next = lines[j].TrimStart();
+        if (!next.StartsWith('#')) {
+          break;
+        }
+
+        comment.Add(next[1..].Trim());
+      }
+
+      PropertyType type = s_types.GetValueOrDefault(key)
+          ?? new PropertyType(key, "string", []);
+      result.Add(new PropertyEntry(key, parsed.Get(key) ?? content[(equals + 1)..], comment, type));
+    }
+
+    return result;
   }
 }
 
-/// allowlist.json or permissions.json: an array of players, read as [] when the file does not
-/// exist.
+/// allowlist.json or permissions.json: delegates player add/remove edits to
+/// Lip.Sdk.ServerFiles.ServerFiles.AddPlayer and ServerFiles.RemovePlayer.
 internal sealed class PlayerListFile : GameFile {
-  private string _saved = "";
-  private bool? _dirty;
+  public const string AllowlistFileName = "allowlist.json";
+  public const string PermissionsFileName = "permissions.json";
 
-  /// text is null for a file that does not exist; problem says why it could not be read.
+  public static readonly IReadOnlyList<string> PermissionLevels =
+      ["operator", "member", "visitor"];
+
+  private string _current = "[]\n";
+  private string _saved = "[]\n";
+  private JsonArray _players = [];
+
   public PlayerListFile(string name, string? text, string? problem) : base(name, text) {
     Problem = problem;
-    Players = [];
     if (problem is not null) {
       return;
     }
 
     try {
-      Players = PlayerLists.Parse(text);
-      _saved = JsonConfigFile.Serialize(Players);
+      string initial = string.IsNullOrWhiteSpace(text) ? "[]" : text;
+      JsonNode? parsed = JsonNode.Parse(initial, documentOptions: new JsonDocumentOptions {
+        CommentHandling = JsonCommentHandling.Skip,
+        AllowTrailingCommas = true,
+      });
+      if (parsed is not JsonArray arr) {
+        throw new JsonException("The file does not hold an array.");
+      }
+
+      _players = arr;
+      _current = FormatArray(arr);
+      _saved = _current;
     }
     catch (JsonException ex) {
       Problem = ex.Message;
@@ -87,22 +149,48 @@ internal sealed class PlayerListFile : GameFile {
     }
   }
 
-  /// The players; change them only through Change.
-  public JsonArray Players { get; }
+  public string ListKind => Name == AllowlistFileName ? "allowlist" : "permissions";
 
-  public override bool Dirty => _dirty ??= JsonConfigFile.Serialize(Players) != _saved;
+  public JsonArray Players => _players;
 
-  /// Changes the players.
-  public void Change(Action<JsonArray> change) {
-    change(Players);
-    _dirty = null;
+  public override bool Dirty => _current != _saved;
+
+  /// Adds or updates a player via Lip.Sdk.ServerFiles.ServerFiles.AddPlayer.
+  public void AddPlayer(Player player) {
+    _current = ServerFiles.AddPlayer(_current, ListKind, player);
+    _players = JsonNode.Parse(_current)!.AsArray();
   }
 
-  public override string Serialize() => JsonConfigFile.Serialize(Players);
+  /// Removes a player via Lip.Sdk.ServerFiles.ServerFiles.RemovePlayer.
+  public void RemovePlayer(string nameOrXuid) {
+    _current = ServerFiles.RemovePlayer(_current, ListKind, nameOrXuid);
+    _players = JsonNode.Parse(_current)!.AsArray();
+  }
+
+  /// Toggles ignoresPlayerLimit on an allowlist entry (allowlist-specific UI toggle).
+  public void ToggleIgnoresLimit(int index) {
+    if (index < 0 || index >= _players.Count || _players[index] is not JsonObject obj) {
+      return;
+    }
+
+    bool current = obj["ignoresPlayerLimit"]?.GetValueKind() == JsonValueKind.True;
+    obj["ignoresPlayerLimit"] = !current;
+    _current = FormatArray(_players);
+  }
+
+  public override string Serialize() => _current;
 
   public override void MarkSaved(string text) {
     base.MarkSaved(text);
+    _current = text;
     _saved = text;
-    _dirty = null;
   }
+
+  public static string Text(JsonNode? entry, string member) =>
+      entry is JsonObject o && o[member] is JsonValue v && v.GetValueKind() == JsonValueKind.String
+          ? v.GetValue<string>()
+          : "";
+
+  private static string FormatArray(JsonArray arr) =>
+      arr.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n";
 }

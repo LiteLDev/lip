@@ -1011,7 +1011,7 @@ public class McmodInstallerTests {
     runner
         .Setup(r => r.RunAsync(
             It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyDictionary<string, string>>(),
-            It.IsAny<Stream?>(), It.IsAny<CancellationToken>()))
+            It.IsAny<IReporter>(), It.IsAny<CancellationToken>()))
         .ThrowsAsync(failure);
     SoloInstaller installer = new(_fs, new McmodInstaller(_fs, runner.Object, _ui.Object));
 

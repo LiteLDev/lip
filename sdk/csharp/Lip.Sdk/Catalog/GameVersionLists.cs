@@ -4,16 +4,16 @@ namespace Lip.Sdk.Catalog;
 
 /// A version of the game of a side and a platform: the build as its file of levimc.org writes
 /// it, and whether it is a preview.
-public sealed record GameVersionEntry(string Version, bool Preview);
+internal sealed record GameVersionEntry(string Version, bool Preview);
 
 /// A game version (a release or a patch) with the build that has it.
-public sealed record GameVersionBuild(string Version, string Build);
+internal sealed record GameVersionBuild(string Version, string Build);
 
 /// The lists of versions of the game on levimc.org (prot/lip-package.7.scd, "Game versions";
 /// prot/lip-catalog.7.scd, "Versions of the client"): the builds of the server from mc/bds, and
 /// the versions of the client from mc/gdk (win-x64) and mc/android (android-arm64,
 /// android-arm, android-x64 and android-x86). ModCatalogClient.GetGameVersionsAsync reads them.
-public static class GameVersionLists {
+internal static class GameVersionLists {
   /// The directory of the lists.
   public const string BaseUrl = "https://levimc.org/api/v5/mc/";
 

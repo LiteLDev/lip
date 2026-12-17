@@ -1,10 +1,14 @@
 package org.levimc.lip.packagefile;
 
+import org.levimc.lip.internal.pkgfile.*;
+
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
-import org.levimc.lip.engine.Source;
+import org.levimc.lip.internal.SourceChecks;
+import org.levimc.lip.internal.toml.TextFormats;
+import org.levimc.lip.internal.toml.TomlJson;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -53,7 +57,7 @@ final class PackageFiles {
 
     /** Why a string is not a package id (prot/lip-package.7.scd, "Package ids"); null when it is one. */
     static String checkId(String id) {
-        return Source.checkModulePath(id);
+        return SourceChecks.checkModulePath(id);
     }
 
     /**

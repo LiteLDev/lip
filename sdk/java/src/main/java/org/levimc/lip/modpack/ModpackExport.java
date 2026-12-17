@@ -1,15 +1,19 @@
 package org.levimc.lip.modpack;
 
-import org.levimc.lip.engine.Bedrock;
 import org.levimc.lip.Cancel;
-import org.levimc.lip.engine.ClientGame;
-import org.levimc.lip.engine.Engine;
-import org.levimc.lip.engine.InstalledPackage;
+import org.levimc.lip.LipException;
+import org.levimc.lip.ids.Ids;
+import org.levimc.lip.internal.BedrockHelper;
+import org.levimc.lip.internal.LegacyVariantsCore;
+import org.levimc.lip.internal.SourceChecks;
+import org.levimc.lip.internal.content.ContentPackages;
+import org.levimc.lip.packagefile.Asset;
+import org.levimc.lip.packagefile.Dependency;
+import org.levimc.lip.packagefile.Entry;
+import org.levimc.lip.packagefile.PackageFile;
+import org.levimc.lip.packagefile.StateFile;
+import org.levimc.lip.packagefile.StatePackage;
 import org.levimc.lip.versions.GameVersion;
-import org.levimc.lip.catalog.CatalogModels;
-import org.levimc.lip.catalog.CatalogStrings;
-import org.levimc.lip.catalog.LegacyVariants;
-import org.levimc.lip.content.ContentPackages;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -52,8 +56,8 @@ import java.util.zip.ZipOutputStream;
  * ({@code content/mcmod|mcpack|mcaddon|mcworld/}). Game files and {@code .lip/} are never bundled. What can be left
  * out is chosen by the set of the ids of the items and dependencies left out.
  */
-public final class ModpackExport {
-    public static final String LEVILAMINA_ID = CatalogStrings.LEVILAMINA_PACKAGE_ID;
+final class ModpackExport {
+    static final String LEVILAMINA_ID = SourceChecks.LEVILAMINA;
     /** lip's layout (lip-pkg(1), "Exporting a modpack"), which LeviLauncher writes too. */
     static final String PACKS = "content/mcpack/", WORLDS = "content/mcworld/", FILES = "files/", CONFIG = "config/mcmod/";
     static final String MOD_ASSETS = "content/mcmod/", ADDONS = "content/mcaddon/";
@@ -90,32 +94,30 @@ public final class ModpackExport {
             this.worlds = worlds;
         }
 
-        public static List<Pkg> of(List<InstalledPackage> installed) {
+        static List<Pkg> of(StateFile state) {
             List<Pkg> out = new ArrayList<>();
-            for (InstalledPackage p : installed) {
-                out.add(new Pkg(p.identity(), p.version(), p.explicit(), p.remote(), p.files(), p.deps().keySet(), worldSources(p.manifest(), p.variant())));
+            for (StatePackage p : state.packages()) {
+                String identity = Ids.identity(p.manifest().id(), p.variant());
+                boolean remote = isRemoteRef(p.ref());
+                Entry entry = p.manifest().selectEntry(p.variant(), state.side(), state.platform());
+                List<String> deps = new ArrayList<>();
+                List<String> worlds = new ArrayList<>();
+                if (entry != null) {
+                    for (Dependency d : entry.deps()) deps.add(d.key());
+                    for (Asset a : entry.assets()) {
+                        if (!"mcworld".equals(a.type())) continue;
+                        if (a.src() != null) worlds.add(a.src());
+                        else if (!a.urls().isEmpty()) worlds.add(a.urls().get(0));
+                    }
+                }
+                out.add(new Pkg(identity, p.manifest().version(), p.explicit(), remote, p.files(), deps, worlds));
             }
             return out;
         }
 
-        /** The src or first url of each mcworld asset of the variant's entries in a package file. */
-        static List<String> worldSources(com.google.gson.JsonObject manifest, String variant) {
-            List<String> out = new ArrayList<>();
-            try {
-                com.google.gson.JsonArray entries = manifest.getAsJsonObject("variants").getAsJsonArray(variant == null ? "" : variant);
-                for (com.google.gson.JsonElement e : entries) {
-                    com.google.gson.JsonArray assets = e.getAsJsonObject().getAsJsonArray("assets");
-                    for (int i = 0; assets != null && i < assets.size(); i++) {
-                        com.google.gson.JsonObject a = assets.get(i).getAsJsonObject();
-                        if (!"mcworld".equals(a.get("type").getAsString())) continue;
-                        if (a.has("src")) out.add(a.get("src").getAsString());
-                        else out.add(a.getAsJsonArray("urls").get(0).getAsString());
-                    }
-                }
-            } catch (RuntimeException e) {
-                // not a package file the engine reads: no worlds known
-            }
-            return out;
+        private static boolean isRemoteRef(String ref) {
+            if (ref == null || ref.isEmpty()) return false;
+            return !ref.startsWith("https://") && !ref.startsWith("/") && !ref.regionMatches(true, 0, "file:", 0, 5);
         }
     }
 
@@ -233,13 +235,13 @@ public final class ModpackExport {
             if (ContentPackages.typeOfId(p.id) != ContentPackages.Type.ADDON) continue;
             String key = p.id.substring(p.id.lastIndexOf('/') + 1);
             List<String> dirs = packDirs(p.files);
-            ModpackItem it = new ModpackItem(p.identity, addonKind(dirs), LegacyVariants.displayIdentity(p.identity), p.version, 0, null, null);
+            ModpackItem it = new ModpackItem(p.identity, addonKind(dirs), LegacyVariantsCore.displayIdentity(p.identity), p.version, 0, null, null);
             it.asset = "mcaddon";
             Set<String> ids = new HashSet<>();
             for (String d : dirs) {
                 addonDirs.add(fold(d));
                 File dir = new File(root, d);
-                Bedrock.Pack pack = readPack(dir);
+                BedrockHelper.Pack pack = readPack(dir);
                 if (pack == null || !ids.add(pack.id)) continue;
                 it.dirs.add(dir);
                 it.size += dirSize(dir);
@@ -263,7 +265,7 @@ public final class ModpackExport {
                     File dir = new File(packs, folder);
                     String rel = relativePath(root, dir);
                     if (rel == null || remoteDirs.contains(fold(rel)) || ownsBelow(localFiles, rel) || addonDirs.contains(fold(rel))) continue;
-                    Bedrock.Pack pack = readPack(dir);
+                    BedrockHelper.Pack pack = readPack(dir);
                     if (pack == null || !packIds.add(pack.id)) continue;
                     ModpackItem it = new ModpackItem(pack.id, packKind, pack.name != null && !pack.name.trim().isEmpty() ? pack.name.trim()
                             : folder, pack.versionText(), dirSize(dir), null, dir);
@@ -303,8 +305,8 @@ public final class ModpackExport {
 
     /** The pack folders of installed files: the directories of their manifest.json files, none below another. */
     static List<String> packDirs(List<String> files) {
-        List<String> dirs = Bedrock.dirsOf(files, Bedrock.MANIFEST);
-        dirs.sort((x, y) -> Bedrock.depth(x) != Bedrock.depth(y) ? Bedrock.depth(x) - Bedrock.depth(y) : x.compareTo(y));
+        List<String> dirs = BedrockHelper.dirsOf(files, BedrockHelper.MANIFEST);
+        dirs.sort((x, y) -> BedrockHelper.depth(x) != BedrockHelper.depth(y) ? BedrockHelper.depth(x) - BedrockHelper.depth(y) : x.compareTo(y));
         List<String> out = new ArrayList<>();
         for (String d : dirs) {
             boolean below = d.isEmpty();
@@ -322,7 +324,7 @@ public final class ModpackExport {
     public static boolean ownedWorld(Collection<Pkg> packages, String folder, String levelName) {
         for (Pkg p : packages) {
             if (ContentPackages.isContent(p.id)) continue;
-            for (String src : p.worlds) if (Bedrock.worldName(levelName, src).equalsIgnoreCase(folder)) return true;
+            for (String src : p.worlds) if (BedrockHelper.worldName(levelName, src).equalsIgnoreCase(folder)) return true;
         }
         return false;
     }
@@ -394,8 +396,8 @@ public final class ModpackExport {
             b.append("]\n");
         }
         b.append("\n[variants.\"\".deps]\n");
-        b.append(str(CatalogModels.MODPACK_KEY)).append(" = ").append(str(CatalogModels.MODPACK_RANGE)).append('\n');
-        String gameKey = hint.isEmpty() ? ClientGame.ID : ClientGame.ID + "#" + hint;
+        b.append(str(SourceChecks.MODPACK_KEY)).append(" = ").append(str(SourceChecks.MODPACK_VALUE)).append('\n');
+        String gameKey = hint.isEmpty() ? SourceChecks.MINECRAFT : SourceChecks.MINECRAFT + "#" + hint;
         b.append(str(gameKey)).append(" = ").append(str(plan.game().release())).append('\n');
         for (ModpackDependency d : plan.chosenDependencies(excluded)) b.append(str(d.identity())).append(" = ").append(str(d.range())).append('\n');
         for (String type : new String[] {"mcmod", "mcpack", "mcaddon", "mcworld"}) {
@@ -411,8 +413,11 @@ public final class ModpackExport {
             b.append("\n[[variants.\"\".assets]]\ntype = \"self\"\nplace = [").append(String.join(", ", place)).append("]\n");
         }
         byte[] data = b.toString().getBytes(StandardCharsets.UTF_8);
-        String problem = Engine.checkPackageFile(data);
-        if (problem != null) throw new IllegalArgumentException(problem);
+        try {
+            PackageFile.parse(data);
+        } catch (LipException e) {
+            throw new IllegalArgumentException(e.getMessage(), e);
+        }
         return data;
     }
 
@@ -522,18 +527,18 @@ public final class ModpackExport {
         String prefix = MODS + "/" + it.dir.getName() + "/";
         String name = it.archivePath.substring(MOD_ASSETS.length(), it.archivePath.length() - ".mcmod".length());
         Map<String, Object> entries = new LinkedHashMap<>();
-        File manifest = new File(it.dir, Bedrock.MANIFEST);
-        com.google.gson.JsonObject m = manifest.isFile() ? Bedrock.lenientObject(Files.readAllBytes(manifest.toPath())) : null;
+        File manifest = new File(it.dir, BedrockHelper.MANIFEST);
+        com.google.gson.JsonObject m = manifest.isFile() ? BedrockHelper.lenientObject(Files.readAllBytes(manifest.toPath())) : null;
         boolean keep = m != null && m.has("name") && m.get("name").isJsonPrimitive() && name.equals(m.get("name").getAsString());
         for (String f : it.files) {
             String rel = f.substring(prefix.length());
-            if (!keep && rel.equals(Bedrock.MANIFEST)) continue;
+            if (!keep && rel.equals(BedrockHelper.MANIFEST)) continue;
             entries.put(rel, new File(root, f));
         }
         if (!keep) {
             if (m == null) m = new com.google.gson.JsonObject();
             m.addProperty("name", name);
-            entries.put(Bedrock.MANIFEST, new com.google.gson.GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create()
+            entries.put(BedrockHelper.MANIFEST, new com.google.gson.GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create()
                     .toJson(m).getBytes(StandardCharsets.UTF_8));
         }
         return entries;
@@ -695,11 +700,11 @@ public final class ModpackExport {
         return n;
     }
 
-    private static Bedrock.Pack readPack(File dir) {
+    private static BedrockHelper.Pack readPack(File dir) {
         File m = new File(dir, "manifest.json");
         if (!m.isFile()) return null;
         try {
-            return Bedrock.pack(Files.readAllBytes(m.toPath()), "");
+            return BedrockHelper.pack(Files.readAllBytes(m.toPath()), "");
         } catch (IOException e) {
             return null;
         }
@@ -708,7 +713,7 @@ public final class ModpackExport {
 
     private static String modVersion(File dir) {
         try {
-            com.google.gson.JsonObject o = Bedrock.lenientObject(Files.readAllBytes(new File(dir, "manifest.json").toPath()));
+            com.google.gson.JsonObject o = BedrockHelper.lenientObject(Files.readAllBytes(new File(dir, "manifest.json").toPath()));
             return o != null && o.has("version") && o.get("version").isJsonPrimitive() ? o.get("version").getAsString() : "";
         } catch (IOException e) {
             return "";

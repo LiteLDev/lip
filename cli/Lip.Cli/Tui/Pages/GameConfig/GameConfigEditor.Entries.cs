@@ -1,20 +1,19 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Widgets;
-using Lip.Sdk.ModConfig;
+using Lip.Sdk;
 using Lip.Sdk.ServerFiles;
 
 namespace Lip.Cli.Tui.Pages.GameConfig;
 
 /// The rows of the sections of the game part of the Config page, and what Enter and Space do on them.
 public sealed partial class GameConfigEditor {
-  /// The row "Add player…", before the players.
   private const int AddRow = -1;
-
   private const string IgnoresLimitMember = "ignoresPlayerLimit";
 
-  /// The keys that act on the selected row.
   private IReadOnlyList<Hint> EntryHints {
     get {
       if (!CurrentList.HasCurrent) {
@@ -22,34 +21,26 @@ public sealed partial class GameConfigEditor {
       }
 
       if (ReadOnly) {
-        // Enter shows the actions of the row, none of which can be chosen now.
         return CurrentList.Current == AddRow ? [] : [CommonText.HintActions];
       }
 
-      if (CurrentProperty is { } property) {
-        Hint enter = property.Changed ? CommonText.HintActions : CommonText.HintEdit;
-        return property.Type.Kind == PropertyKind.Boolean
-            ? [enter, CommonText.HintToggle]
-            : [enter];
+      if (CurrentProperty is { } property && CurrentFile is PropertiesFile props) {
+        Hint enter = props.IsChanged(property) ? CommonText.HintActions : CommonText.HintEdit;
+        return property.Type.Type == "bool" ? [enter, CommonText.HintToggle] : [enter];
       }
 
       return [CurrentList.Current == AddRow ? CommonText.HintSelect : CommonText.HintActions];
     }
   }
 
-  /// The columns of the value of a property in its row.
   private int ValueWidth => Math.Max(1, _entryWidth - _nameWidth - 3);
 
-  /// The selected property, when the section is that of the properties and it has one.
-  private ServerProperty? CurrentProperty =>
-      CurrentFile is PropertiesFile { Properties: { } properties }
-      && CurrentList.HasCurrent && CurrentList.Current < properties.Properties.Count
-          ? properties.Properties[CurrentList.Current]
+  private PropertyEntry? CurrentProperty =>
+      CurrentFile is PropertiesFile { Editable: true } properties
+      && CurrentList.HasCurrent && CurrentList.Current < properties.Entries.Count
+          ? properties.Entries[CurrentList.Current]
           : null;
 
-  /// Starts what changes a file unless the server runs: then it says why not, and nothing
-  /// changes. A dialog that was open when the server started is not kept from finishing: what
-  /// the user gave it is kept with the other changes, unsaved until the server has stopped.
   private void IfEditable(Action change) {
     if (ReadOnly) {
       Context.Toast(CommonText.StopServerFirst, ToastKind.Warning);
@@ -58,35 +49,31 @@ public sealed partial class GameConfigEditor {
     }
   }
 
-  /// An action of the menu of a row. While the server runs it cannot be chosen, and says why.
   private MenuItem Item(string label, Action run) =>
       new(
           label, () => IfEditable(run), Enabled: !ReadOnly,
           Reason: ReadOnly ? CommonText.StopServerFirst : null);
 
-  /// Carries out Enter, or Space, on the selected row; false when the key does nothing there.
-  /// While the server runs Enter shows the actions of the row, disabled, and whatever would
-  /// change something at once says why it does not.
   private bool Act(bool space) {
     if (!CurrentList.HasCurrent) {
       return false;
     }
 
     switch (CurrentFile) {
-      case PropertiesFile { Properties: { } properties } when CurrentProperty is { } property:
+      case PropertiesFile { Editable: true } properties when CurrentProperty is { } property:
         if (space) {
-          if (property.Type.Kind != PropertyKind.Boolean) {
+          if (property.Type.Type != "bool") {
             return false;
           }
 
           IfEditable(() => Toggle(properties, property));
-        } else if (property.Changed || ReadOnly) {
+        } else if (properties.IsChanged(property) || ReadOnly) {
           Context.ShowMenu(
               property.Key,
               [
                 Item(EditLabel(property), () => Edit(properties, property)),
-                .. property.Changed
-                    ? [Item(GameConfigText.Reset, () => ServerProperties.Reset(property))]
+                .. properties.IsChanged(property)
+                    ? [Item(GameConfigText.Reset, () => properties.Reset(property))]
                     : (MenuItem[])[],
               ]);
         } else {
@@ -98,7 +85,7 @@ public sealed partial class GameConfigEditor {
         if (CurrentList.Current == AddRow) {
           IfEditable(() => AddPlayer(players));
         } else if (CurrentList.Current < players.Players.Count) {
-          ShowPlayerMenu(players, players.Players[CurrentList.Current]);
+          ShowPlayerMenu(players, CurrentList.Current, players.Players[CurrentList.Current]);
         }
 
         return true;
@@ -109,102 +96,146 @@ public sealed partial class GameConfigEditor {
 
   #region Properties
 
-  private static string EditLabel(ServerProperty property) => property.Type.Kind switch {
-    PropertyKind.Boolean => GameConfigText.Toggle,
-    PropertyKind.Choice => GameConfigText.Choose,
+  private static string EditLabel(PropertyEntry property) => property.Type.Type switch {
+    "bool" => GameConfigText.Toggle,
+    "enum" => GameConfigText.Choose,
     _ => GameConfigText.Edit,
   };
 
-  /// Switches a boolean; a value that is true but for its case or the spaces around it counts
-  /// as true.
-  private static void Toggle(ServerProperties properties, ServerProperty property) =>
+  private static void Toggle(PropertiesFile properties, PropertyEntry property) =>
       properties.Set(
           property,
-          property.Value.Trim().Equals("true", StringComparison.OrdinalIgnoreCase)
+          properties.ValueOf(property).Trim().Equals("true", StringComparison.OrdinalIgnoreCase)
               ? "false"
               : "true");
 
-  /// Changes a property with the editor of its type: a boolean is switched, an enumeration is
-  /// chosen from its values, and anything else is typed.
-  private void Edit(ServerProperties properties, ServerProperty property) {
+  private void Edit(PropertiesFile properties, PropertyEntry property) {
     PropertyType type = property.Type;
-    switch (type.Kind) {
-      case PropertyKind.Boolean:
+    string current = properties.ValueOf(property);
+    switch (type.Type) {
+      case "bool":
         Toggle(properties, property);
         break;
-      case PropertyKind.Choice:
+      case "enum":
         Context.Show(new ChoiceDialog(
             property.Key,
-            [.. type.Choices.Select(choice => new ChoiceItem(choice))],
-            chosen => properties.Set(property, type.Choices[chosen]),
-            selected: Math.Max(0, type.Choices.ToList().IndexOf(property.Value))));
+            [.. type.Values.Select(choice => new ChoiceItem(choice))],
+            chosen => properties.Set(property, type.Values[chosen]),
+            selected: Math.Max(0, type.Values.ToList().IndexOf(current))));
         break;
       default:
-        string label = type switch {
-          { Kind: PropertyKind.Integer, Min: { } min, Max: { } max } =>
-              GameConfigText.ValueBetween(min, max),
-          { Kind: PropertyKind.Integer, Min: { } min } => GameConfigText.ValueAtLeast(min),
-          { Kind: PropertyKind.Integer, Max: { } max } => GameConfigText.ValueAtMost(max),
+        (long? min, long? max) = type.Type == "int" ? BoundsOf(property.Comment) : (null, null);
+        string label = (min, max) switch {
+          (long lo, long hi) => GameConfigText.ValueBetween(lo, hi),
+          (long lo, null) => GameConfigText.ValueAtLeast(lo),
+          (null, long hi) => GameConfigText.ValueAtMost(hi),
           _ => GameConfigText.Value,
         };
         Context.Show(new PromptDialog(
             property.Key,
-            [new PromptField(label, property.Value)],
+            [new PromptField(label, current)],
             values => {
-              // The prompt gives the text without the spaces around it: a value that only
-              // lost those is not a change.
-              if (values[0] != property.Value.Trim()) {
-                properties.Set(property, values[0]);
+              if (values[0] != current.Trim()) {
+                try {
+                  properties.Set(property, values[0]);
+                }
+                catch (LipException ex) {
+                  Context.Toast(ex.Message, ToastKind.Bad);
+                }
               }
             },
-            validate: values => Invalid(type, values[0])));
+            validate: values => Invalid(type, min, max, values[0])));
         break;
     }
   }
 
-  /// Why the value is not one of the type, in the language of the interface, or null.
-  private static string? Invalid(PropertyType type, string value) {
-    if (type.Check(value) is null) {
-      return null;
+  private static (long? Min, long? Max) BoundsOf(IReadOnlyList<string> comment) {
+    string? allowed = comment
+        .Select(line => Regex.Match(line, @"^Allowed values:(.*)$", RegexOptions.IgnoreCase))
+        .FirstOrDefault(match => match.Success)?.Groups[1].Value.Trim();
+    if (allowed is null) {
+      return (null, null);
     }
 
-    if (type.Kind != PropertyKind.Integer) {
+    Match range = Regex.Match(
+        allowed,
+        @"^(?:Integers in the range\s*)?\[?\s*(-?\d+)\s*(?:,|-)\s*(-?\d+)\s*\]?\.?$",
+        RegexOptions.IgnoreCase);
+    if (range.Success) {
+      return (ParseLong(range.Groups[1].Value), ParseLong(range.Groups[2].Value));
+    }
+
+    bool zero = Regex.IsMatch(allowed, @"\bnon-negative\b", RegexOptions.IgnoreCase)
+        || comment.Any(l => Regex.IsMatch(l, @"\b(?:or|set to)\s+0\b", RegexOptions.IgnoreCase));
+    Match least = Regex.Match(
+        allowed,
+        @"\bat least\s+(-?\d+)\b|(-?\d+)\s+or\s+(?:greater|more|higher|above)\b",
+        RegexOptions.IgnoreCase);
+    long? min = least.Success
+        ? ParseLong(least.Groups[1].Success ? least.Groups[1].Value : least.Groups[2].Value)
+        : zero ? 0
+        : Regex.IsMatch(allowed, @"(?<!non-)\bpositive\b", RegexOptions.IgnoreCase) ? 1
+        : null;
+    Match most = Regex.Match(
+        allowed,
+        @"\b(?:no (?:greater|more|higher) than|at most)\s+(-?\d+)\b",
+        RegexOptions.IgnoreCase);
+    long? max = most.Success ? ParseLong(most.Groups[1].Value) : null;
+    return (min, max);
+  }
+
+  private static long? ParseLong(string text) =>
+      long.TryParse(
+          text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long number)
+          ? number
+          : null;
+
+  private static string? Invalid(PropertyType type, long? min, long? max, string value) {
+    if (value.Contains('\n') || value.Contains('\r')) {
       return GameConfigText.NotOneLine;
     }
 
-    // What is no integer at all is told so, whatever the bounds of the type; an integer of
-    // too many digits is outside them.
-    string digits = value.StartsWith('-') || value.StartsWith('+') ? value[1..] : value;
-    if (digits.Length == 0 || !digits.All(char.IsAsciiDigit)) {
-      return GameConfigText.NotAnInteger;
+    if (type.Type == "int") {
+      if (!System.Numerics.BigInteger.TryParse(
+          value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture,
+          out System.Numerics.BigInteger number)) {
+        return GameConfigText.NotAnInteger;
+      }
+
+      if (min is long lo && max is long hi && (number < lo || number > hi)) {
+        return GameConfigText.NotBetween(lo, hi);
+      }
+
+      if (min is long m && number < m) {
+        return GameConfigText.NotAtLeast(m);
+      }
+
+      if (max is long x && number > x) {
+        return GameConfigText.NotAtMost(x);
+      }
     }
 
-    return type switch {
-      { Min: { } min, Max: { } max } => GameConfigText.NotBetween(min, max),
-      { Min: { } min } => GameConfigText.NotAtLeast(min),
-      { Max: { } max } => GameConfigText.NotAtMost(max),
-      _ => GameConfigText.NotAnInteger,
-    };
+    return null;
   }
 
   private StyledLine RenderProperty(int index) {
-    if (_files?[PropertiesSection] is not PropertiesFile { Properties: { } properties }
-        || index >= properties.Properties.Count) {
+    if (_files?[PropertiesSection] is not PropertiesFile { Editable: true } properties
+        || index >= properties.Entries.Count) {
       return new StyledLine();
     }
 
-    ServerProperty property = properties.Properties[index];
-    StyledLine line = new(property.Changed ? ChangedMark + " " : "  ", Theme.Accent);
+    PropertyEntry property = properties.Entries[index];
+    string value = properties.ValueOf(property);
+    bool changed = properties.IsChanged(property);
+    StyledLine line = new(changed ? ChangedMark + " " : "  ", Theme.Accent);
     line.Add(Pad(property.Key, _nameWidth) + " ");
-    (string text, Style style) = property switch {
-      { Type.Kind: PropertyKind.Boolean, Value: "true" } => ("[x]", Theme.Good),
-      { Type.Kind: PropertyKind.Boolean, Value: "false" } => ("[ ]", default),
-      { Value.Length: 0 } => (GameConfigText.EmptyValue, Theme.Muted),
-      _ => (property.Value, default(Style)),
+    (string text, Style style) = (property.Type.Type, value) switch {
+      ("bool", "true") => ("[x]", Theme.Good),
+      ("bool", "false") => ("[ ]", default),
+      (_, { Length: 0 }) => (GameConfigText.EmptyValue, Theme.Muted),
+      _ => (value, default(Style)),
     };
-    return line.Add(
-        TextWidth.Fit(text, ValueWidth),
-        property.Changed ? Theme.Accent : style);
+    return line.Add(TextWidth.Fit(text, ValueWidth), changed ? Theme.Accent : style);
   }
 
   #endregion
@@ -214,14 +245,12 @@ public sealed partial class GameConfigEditor {
   private static bool IgnoresLimit(JsonNode? player) =>
       player is JsonObject o && o[IgnoresLimitMember]?.GetValueKind() == JsonValueKind.True;
 
-  /// What a player is called in its list: the name in the allowlist, the xuid in the
-  /// permissions.
   private static string PlayerLabel(PlayerListFile file, JsonNode? player) =>
-      player is not JsonObject ? JsonConfigFile.EditText(player)
-          : PlayerLists.Text(player, IsAllowlist(file) ? "name" : "xuid");
+      player is not JsonObject ? (player?.ToJsonString() ?? "")
+          : PlayerListFile.Text(player, IsAllowlist(file) ? "name" : "xuid");
 
   private static bool IsAllowlist(PlayerListFile file) =>
-      file.Name == PlayerLists.AllowlistFileName;
+      file.Name == PlayerListFile.AllowlistFileName;
 
   private void AddPlayer(PlayerListFile file) {
     if (IsAllowlist(file)) {
@@ -232,12 +261,12 @@ public sealed partial class GameConfigEditor {
             new PromptField(GameConfigText.XuidOptional, "", GameConfigText.XuidExample),
           ],
           values => {
-            file.Change(players => PlayerLists.Allow(players, values[0], values[1]));
+            file.AddPlayer(new Player(values[0], values[1].Length > 0 ? values[1] : null, null));
             PlayersChanged(file, file.Players.Count - 1);
           },
           validate: values =>
               values[0].Length == 0 ? CommonText.Required
-                  : file.Players.Any(p => PlayerLists.Text(p, "name").Equals(
+                  : file.Players.Any(p => PlayerListFile.Text(p, "name").Equals(
                       values[0], StringComparison.OrdinalIgnoreCase))
                       ? GameConfigText.AlreadyListed
                   : !values[1].All(char.IsAsciiDigit) ? GameConfigText.NotAXuid
@@ -250,16 +279,15 @@ public sealed partial class GameConfigEditor {
         [new PromptField(GameConfigText.Xuid, "", GameConfigText.XuidExample)],
         values => ChoosePermission(
             values[0],
-            PlayerLists.Text(
-                file.Players.FirstOrDefault(p => PlayerLists.Text(p, "xuid") == values[0]),
+            PlayerListFile.Text(
+                file.Players.FirstOrDefault(p => PlayerListFile.Text(p, "xuid") == values[0]),
                 "permission"),
             permission => {
-              file.Change(
-                  players => PlayerLists.SetPermission(players, values[0], permission));
+              file.AddPlayer(new Player("", values[0], permission));
               PlayersChanged(
                   file,
                   file.Players.ToList().FindIndex(
-                      p => PlayerLists.Text(p, "xuid") == values[0]));
+                      p => PlayerListFile.Text(p, "xuid") == values[0]));
             }),
         validate: values =>
             values[0].Length == 0 ? CommonText.Required
@@ -267,32 +295,34 @@ public sealed partial class GameConfigEditor {
                 : null));
   }
 
-  /// The action menu of a player.
-  private void ShowPlayerMenu(PlayerListFile file, JsonNode? player) {
+  private void ShowPlayerMenu(PlayerListFile file, int index, JsonNode? player) {
     List<MenuItem> items = [];
+    string label = PlayerLabel(file, player);
     if (player is JsonObject entry && IsAllowlist(file)) {
       items.Add(Item(
           IgnoresLimit(entry) ? GameConfigText.ApplyLimit : GameConfigText.IgnoreLimit,
-          () => file.Change(_ => entry[IgnoresLimitMember] = !IgnoresLimit(entry))));
+          () => file.ToggleIgnoresLimit(index)));
     } else if (player is JsonObject listed) {
+      string xuid = PlayerListFile.Text(listed, "xuid");
       items.Add(Item(
           GameConfigText.ChangePermission,
           () => ChoosePermission(
-              PlayerLabel(file, listed), PlayerLists.Text(listed, "permission"),
-              permission => file.Change(_ => listed["permission"] = permission))));
+              label, PlayerListFile.Text(listed, "permission"),
+              permission => file.AddPlayer(new Player("", xuid, permission)))));
     }
 
     items.Add(Item(GameConfigText.Remove, () => {
-      file.Change(players => players.Remove(player));
+      if (label.Length > 0) {
+        file.RemovePlayer(label);
+      }
+
       PlayersChanged(file, null);
     }));
-    Context.ShowMenu(PlayerLabel(file, player), [.. items]);
+    Context.ShowMenu(label, [.. items]);
   }
 
-  /// Asks for a permission, starting at the current one; at "member", which is what the
-  /// server gives by default, when there is none, and never at "operator" unasked.
   private void ChoosePermission(string title, string current, Action<string> chosen) {
-    IReadOnlyList<string> permissions = PlayerLists.Permissions;
+    IReadOnlyList<string> permissions = PlayerListFile.PermissionLevels;
     Context.Show(new ChoiceDialog(
         title.Length > 0 ? title : GameConfigText.Permission,
         [
@@ -308,7 +338,6 @@ public sealed partial class GameConfigEditor {
             : permissions.ToList().IndexOf("member")));
   }
 
-  /// The rows of a list follow its players; the player at index, when given, is selected.
   private void PlayersChanged(PlayerListFile file, int? index) {
     RefreshEntries();
     if (index is { } player && _files is { } files) {
@@ -333,10 +362,10 @@ public sealed partial class GameConfigEditor {
 
     StyledLine line = new("  " + Pad(PlayerLabel(file, player), _nameWidth) + " ");
     if (!IsAllowlist(file)) {
-      return line.Add(PlayerLists.Text(player, "permission"));
+      return line.Add(PlayerListFile.Text(player, "permission"));
     }
 
-    line.Add(PlayerLists.Text(player, "xuid"), Theme.Muted);
+    line.Add(PlayerListFile.Text(player, "xuid"), Theme.Muted);
     return IgnoresLimit(player)
         ? line.Add("  " + GameConfigText.IgnoresLimit, Theme.Tag)
         : line;
@@ -344,38 +373,34 @@ public sealed partial class GameConfigEditor {
 
   #endregion
 
-  /// The columns of the names of the rows of a file, in a list of width columns.
   private static int NameWidth(GameFile file, int width) {
     IEnumerable<string> names = file switch {
-      PropertiesFile { Properties: { } properties } => properties.Properties.Select(p => p.Key),
+      PropertiesFile { Editable: true } properties => properties.Entries.Select(p => p.Key),
       PlayerListFile players =>
           players.Players.Where(p => p is JsonObject).Select(p => PlayerLabel(players, p)),
       _ => [],
     };
-    // The values keep at least 14 columns, which most of them fit in, and stay near the names.
     return Math.Clamp(
         names.Select(TextWidth.Of).DefaultIfEmpty(0).Max(), 1,
         Math.Clamp(width - 3 - 14, 1, 40));
   }
 
-  /// What the details area says of the selected row: the name and the value of a property
-  /// that the list cut, its value before the change, and its comment in the file; one sentence
-  /// about a list of players on its first row.
   private List<StyledLine> Details(GameFile file, int width) {
     List<StyledLine> lines = [];
     void Add(string text, Style style) =>
         lines.AddRange(TextWidth.Wrap(text, width).Select(line => new StyledLine(line, style)));
 
-    if (CurrentProperty is { } property) {
+    if (CurrentProperty is { } property && file is PropertiesFile properties) {
+      string value = properties.ValueOf(property);
       if (TextWidth.Of(property.Key) > _nameWidth) {
         Add(property.Key, Theme.Strong);
       }
 
-      if (TextWidth.Of(property.Value) > ValueWidth) {
-        Add(property.Value, default);
+      if (TextWidth.Of(value) > ValueWidth) {
+        Add(value, default);
       }
 
-      if (property.Changed) {
+      if (properties.IsChanged(property)) {
         Add(
             GameConfigText.Original(
                 property.Original.Length == 0 ? GameConfigText.EmptyValue : property.Original),

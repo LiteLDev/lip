@@ -1,9 +1,13 @@
 package org.levimc.lip.packagefile;
 
+import org.levimc.lip.internal.pkgfile.*;
+
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+
+import org.levimc.lip.internal.toml.TextFormats;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -60,34 +64,38 @@ public final class StateFile {
     private static final Set<String> PACKAGE_MEMBERS = new HashSet<>(Arrays.asList(
             "manifest", "variant", "explicit", "ref", "commit", "files", "hooks_confirmed", "overrides"));
 
-    /** "server" or "client". */
+    private final int format;
     private final String side;
-
-    /** The platform of the environment, non-empty. */
     private final String platform;
-
     private final StateGame game;
-
     private final List<StatePackage> packages;
-
-    /** The members of the file that prot/state.json.5.scd does not describe, as read. */
     private final JsonObject unknown;
 
+    public StateFile(int format, String side, String platform, StateGame game, List<StatePackage> packages) {
+        this(format, side, platform, game, packages, null);
+    }
+
     StateFile(String side, String platform, StateGame game, List<StatePackage> packages) {
-        this(side, platform, game, packages, null);
+        this(FORMAT, side, platform, game, packages, null);
     }
 
     private StateFile(String side, String platform, StateGame game, List<StatePackage> packages, JsonObject unknown) {
+        this(FORMAT, side, platform, game, packages, unknown);
+    }
+
+    private StateFile(int format, String side, String platform, StateGame game, List<StatePackage> packages, JsonObject unknown) {
+        this.format = format;
         this.side = side;
         this.platform = platform;
         this.game = game;
-        this.packages = Collections.unmodifiableList(new ArrayList<>(packages));
+        this.packages = packages == null ? Collections.<StatePackage>emptyList()
+                : Collections.unmodifiableList(new ArrayList<>(packages));
         this.unknown = unknown == null ? new JsonObject() : unknown.deepCopy();
     }
 
     /** 4. */
     public int format() {
-        return FORMAT;
+        return format;
     }
 
     /** "server" or "client". */

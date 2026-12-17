@@ -12,7 +12,7 @@ namespace Lip.Sdk.Mcmod.Install;
 /// every package of it was uninstalled and installed, the packs that it installs are added to the
 /// pack lists of the target worlds, and the packs of the packages it uninstalls for good are
 /// removed from them, through the transaction of the operation.
-public sealed class PackActivation(IFileSystem fileSystem) {
+internal sealed class PackActivation(IFileSystem fileSystem) {
   public const string BehaviorPackList = "world_behavior_packs.json";
   public const string ResourcePackList = "world_resource_packs.json";
   public const string ServerPropertiesFile = "server.properties";

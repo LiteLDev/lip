@@ -1,6 +1,6 @@
 package org.levimc.lip.packagefile;
 
-import org.levimc.lip.engine.SemVer;
+import org.levimc.lip.internal.SemVerCore;
 
 import java.util.Arrays;
 import java.util.Collections;
@@ -15,7 +15,7 @@ final class RangePresets {
     public static final List<RangePreset> ALL = Collections.unmodifiableList(Arrays.asList(RangePreset.values()));
 
     /** The range of a preset for a version. */
-    public static String of(RangePreset preset, SemVer version) {
+    public static String of(RangePreset preset, SemVerCore version) {
         String text = withoutMetadata(version);
         switch (preset) {
             case PATCH:
@@ -32,7 +32,7 @@ final class RangePresets {
     }
 
     /** The preset that gives a range for a version, or null when none does. */
-    public static RangePreset match(String range, SemVer version) {
+    public static RangePreset match(String range, SemVerCore version) {
         String text = range.trim();
         for (RangePreset preset : ALL) {
             if (of(preset, version).equals(text)) return preset;
@@ -47,7 +47,7 @@ final class RangePresets {
      * The version that a range starts at, when it is one that a preset gives: what the editor takes as the version
      * chosen for a dependency that was read. Null when it is none.
      */
-    public static SemVer start(String range) {
+    public static SemVerCore start(String range) {
         String text = range.trim();
         for (String prefix : new String[]{">=", "^", "~", "="}) {
             if (text.startsWith(prefix)) {
@@ -62,10 +62,10 @@ final class RangePresets {
                 break;
             }
         }
-        return SemVer.parse(first);
+        return SemVerCore.parse(first);
     }
 
-    private static String withoutMetadata(SemVer version) {
+    private static String withoutMetadata(SemVerCore version) {
         return version.major + "." + version.minor + "." + version.patch
                 + (version.prerelease.isEmpty() ? "" : "-" + String.join(".", version.prerelease));
     }

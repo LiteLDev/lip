@@ -5,6 +5,8 @@ using Lip.Sdk.Mcmod;
 using Lip.Sdk.Modpack;
 using Lip.Sdk.PackageFile;
 using Lip.Sdk.Tests.Mcmod;
+using ModpackPlan = Lip.Sdk.Modpack.InternalModpackPlan;
+using PackageFileDocument = Lip.Sdk.Mcmod.PackageFileDocument;
 
 namespace Lip.Sdk.Tests.Modpack;
 
@@ -171,7 +173,7 @@ public class ModpackExportTests {
   public void Plan_WithoutGame_Throws() {
     InvalidOperationException ex = Assert.Throws<InvalidOperationException>(
         () => ModpackExport.Plan(_ws.Fs, _ws.Root, null, new ModpackOptions()));
-    Assert.Contains("lip setup", ex.Message);
+    Assert.Contains("no recorded game", ex.Message);
   }
 
   [Fact]

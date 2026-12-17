@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 namespace Lip.Sdk.Entities;
 
 /// The info of a tooth.json of format 3; a member is null when the tooth.json does not have it.
-public partial record PackageManifestInfo {
+internal partial record PackageManifestInfo {
   [JsonPropertyName("name")]
   public string? Name { get; init; }
 

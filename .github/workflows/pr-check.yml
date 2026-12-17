@@ -1,0 +1,266 @@
+name: PR Check
+
+# Orchestrates path-filtered PR checks and exposes a single Merge Ready status check for the
+# repository ruleset, so checks skipped for unaffected paths do not block merge.
+on:
+  pull_request:
+  merge_group:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      prot: ${{ steps.filter.outputs.prot }}
+      cli: ${{ steps.filter.outputs.cli }}
+      sdk_csharp: ${{ steps.filter.outputs.sdk_csharp }}
+      sdk_go: ${{ steps.filter.outputs.sdk_go }}
+      sdk_java: ${{ steps.filter.outputs.sdk_java }}
+    steps:
+      - if: github.event_name == 'pull_request'
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - id: filter
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import subprocess
+
+          ALL_KEYS = ("prot", "cli", "sdk_csharp", "sdk_go", "sdk_java")
+
+          RULES = {
+              "prot": (
+                  "prot/**",
+                  "scripts/check-prot-effects.py",
+                  ".github/workflows/pr-check-prot.yml",
+              ),
+              "cli": (
+                  "cli/**",
+                  "sdk/csharp/**",
+                  "prot/**",
+                  "conformance/**",
+                  "Directory.Build.props",
+                  "Directory.Packages.props",
+                  "global.json",
+                  "lip.slnx",
+                  ".editorconfig",
+                  ".github/workflows/pr-check-cli.yml",
+              ),
+              "sdk_csharp": (
+                  "sdk/csharp/**",
+                  "prot/**",
+                  "conformance/**",
+                  "Directory.Build.props",
+                  "Directory.Packages.props",
+                  "global.json",
+                  "lip.slnx",
+                  ".editorconfig",
+                  ".github/workflows/pr-check-sdk-csharp.yml",
+              ),
+              "sdk_go": (
+                  "sdk/go/**",
+                  "prot/**",
+                  "conformance/**",
+                  ".github/workflows/pr-check-sdk-go.yml",
+              ),
+              "sdk_java": (
+                  "sdk/java/**",
+                  "jitpack.yml",
+                  "prot/**",
+                  "conformance/**",
+                  ".github/workflows/pr-check-sdk-java.yml",
+              ),
+          }
+
+          ORCHESTRATOR = ".github/workflows/pr-check.yml"
+
+
+          def matches_rule(path: str, rule: str) -> bool:
+              if rule.endswith("/**"):
+                  return path.startswith(rule[:-2])
+              return path == rule
+
+
+          def compute_outputs(changed_files: list[str]) -> dict[str, bool]:
+              if ORCHESTRATOR in changed_files:
+                  return {k: True for k in ALL_KEYS}
+              return {
+                  key: any(
+                      matches_rule(path, rule)
+                      for path in changed_files
+                      for rule in rules
+                  )
+                  for key, rules in RULES.items()
+              }
+
+
+          def git_changed_files() -> list[str]:
+              # On pull_request, actions/checkout checks out refs/pull/<N>/merge, whose first
+              # parent (HEAD^1) is the base commit merged with the pull request head.
+              has_merge_parents = (
+                  subprocess.run(
+                      ["git", "rev-parse", "--verify", "--quiet", "HEAD^2"],
+                      stdout=subprocess.DEVNULL,
+                      stderr=subprocess.DEVNULL,
+                  ).returncode
+                  == 0
+              )
+              if has_merge_parents:
+                  diff_args = ["HEAD^1", "HEAD"]
+              else:
+                  base_sha = os.environ.get("BASE_SHA", "").strip()
+                  base_ref = os.environ.get("BASE_REF", "").strip()
+                  target = base_sha or (f"origin/{base_ref}" if base_ref else "")
+                  if not target:
+                      raise RuntimeError("Neither HEAD^2 nor BASE_SHA/BASE_REF is available")
+                  if (
+                      subprocess.run(
+                          ["git", "cat-file", "-e", f"{target}^{{commit}}"],
+                          stdout=subprocess.DEVNULL,
+                          stderr=subprocess.DEVNULL,
+                      ).returncode
+                      != 0
+                  ):
+                      if base_ref:
+                          subprocess.check_call(
+                              ["git", "fetch", "--no-tags", "origin", f"refs/heads/{base_ref}"]
+                          )
+                          target = "FETCH_HEAD"
+                      else:
+                          subprocess.check_call(
+                              ["git", "fetch", "--no-tags", "origin", base_sha]
+                          )
+                          target = "FETCH_HEAD"
+                  diff_args = [f"{target}...HEAD"]
+
+              raw = subprocess.check_output(
+                  [
+                      "git",
+                      "-c",
+                      "core.quotepath=false",
+                      "diff",
+                      "--no-renames",
+                      "--name-only",
+                      "-z",
+                      *diff_args,
+                  ]
+              )
+              return [
+                  entry.decode("utf-8", errors="surrogateescape")
+                  for entry in raw.split(b"\0")
+                  if entry
+              ]
+
+
+          event_name = os.environ.get("EVENT_NAME", "")
+          if event_name != "pull_request":
+              print(f"Event '{event_name}': enabling all checks.")
+              results = {k: True for k in ALL_KEYS}
+          else:
+              changed = git_changed_files()
+              print(f"Changed files ({len(changed)}):")
+              for path in changed:
+                  print(f"  {path}")
+              results = compute_outputs(changed)
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+              for key in ALL_KEYS:
+                  val = "true" if results[key] else "false"
+                  fh.write(f"{key}={val}\n")
+                  print(f"output {key}={val}")
+          PY
+
+  prot:
+    needs: changes
+    if: needs.changes.outputs.prot == 'true'
+    uses: ./.github/workflows/pr-check-prot.yml
+
+  cli:
+    needs: changes
+    if: needs.changes.outputs.cli == 'true'
+    uses: ./.github/workflows/pr-check-cli.yml
+
+  sdk-csharp:
+    needs: changes
+    if: needs.changes.outputs.sdk_csharp == 'true'
+    uses: ./.github/workflows/pr-check-sdk-csharp.yml
+
+  sdk-go:
+    needs: changes
+    if: needs.changes.outputs.sdk_go == 'true'
+    uses: ./.github/workflows/pr-check-sdk-go.yml
+
+  sdk-java:
+    needs: changes
+    if: needs.changes.outputs.sdk_java == 'true'
+    uses: ./.github/workflows/pr-check-sdk-java.yml
+    with:
+      base_ref: ${{ github.base_ref }}
+
+  merge-ready:
+    name: Merge Ready
+    runs-on: ubuntu-latest
+    needs: [changes, prot, cli, sdk-csharp, sdk-go, sdk-java]
+    if: always()
+    steps:
+      - name: Verify required checks
+        env:
+          RESULT_CHANGES: ${{ needs.changes.result }}
+          RESULT_PROT: ${{ needs.prot.result }}
+          RESULT_CLI: ${{ needs.cli.result }}
+          RESULT_SDK_CSHARP: ${{ needs.sdk-csharp.result }}
+          RESULT_SDK_GO: ${{ needs.sdk-go.result }}
+          RESULT_SDK_JAVA: ${{ needs.sdk-java.result }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import sys
+
+          checks = [
+              ("changes", os.environ["RESULT_CHANGES"], {"success"}),
+              ("prot", os.environ["RESULT_PROT"], {"success", "skipped"}),
+              ("cli", os.environ["RESULT_CLI"], {"success", "skipped"}),
+              ("sdk-csharp", os.environ["RESULT_SDK_CSHARP"], {"success", "skipped"}),
+              ("sdk-go", os.environ["RESULT_SDK_GO"], {"success", "skipped"}),
+              ("sdk-java", os.environ["RESULT_SDK_JAVA"], {"success", "skipped"}),
+          ]
+
+          lines = [
+              "| Check | Result | Status |",
+              "| :--- | :--- | :--- |",
+          ]
+          failed = []
+          for name, result, allowed in checks:
+              ok = result in allowed
+              status = "PASS" if ok else "FAIL"
+              lines.append(f"| `{name}` | `{result}` | {status} |")
+              if not ok:
+                  failed.append((name, result))
+
+          table = "\n".join(lines) + "\n"
+          print(table)
+
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary_path:
+              with open(summary_path, "a", encoding="utf-8") as fh:
+                  fh.write("### PR Check Summary\n\n")
+                  fh.write(table)
+
+          if failed:
+              details = ", ".join(f"{name}={result}" for name, result in failed)
+              print(f"::error::Merge Ready failed: {details}", file=sys.stderr)
+              sys.exit(1)
+          PY

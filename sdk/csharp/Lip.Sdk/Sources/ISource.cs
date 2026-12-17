@@ -1,6 +1,6 @@
 namespace Lip.Sdk.Sources;
 
-public interface ISource {
+internal interface ISource {
   public IEnumerable<string> Keys { get; }
 
   public Task<Stream> OpenRead(string key);

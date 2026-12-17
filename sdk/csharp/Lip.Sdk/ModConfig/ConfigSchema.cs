@@ -10,13 +10,13 @@ namespace Lip.Sdk.ModConfig;
 
 /// Thrown when the schema of a configuration file cannot be used: it cannot be got or read, or
 /// a reference of it cannot be. The message says why.
-public sealed class ConfigSchemaException(string message, Exception? inner = null)
+internal sealed class ConfigSchemaException(string message, Exception? inner = null)
     : LipException(ErrorCodes.PkgOperationFailed, message, inner);
 
 /// The schema of a configuration file of a mod (prot/lip-tui.1.scd, "Schemas"): a JSON Schema
 /// that the value of the file is validated against, and that gives its values titles and
 /// descriptions.
-public sealed class ConfigSchema {
+internal sealed class ConfigSchema {
   private static readonly EvaluationOptions _evaluation = new() {
     OutputFormat = OutputFormat.List,
     // The title and the description of a value that is not valid are shown too.
@@ -239,11 +239,11 @@ public sealed class ConfigSchema {
 
 /// One error of the validation of a value: Key is the keyword and the place in the schema that
 /// gave it.
-public sealed record ConfigIssue(string Key, string Message);
+internal sealed record ConfigIssue(string Key, string Message);
 
 /// What the validation of a value against a schema gives at each location, a JSON Pointer (""
 /// is the whole value).
-public sealed class ConfigReport {
+internal sealed class ConfigReport {
   private readonly Dictionary<string, string> _titles = [];
   private readonly Dictionary<string, string> _descriptions = [];
   // The errors at each location, each with the keyword and the place in the schema that gave it.

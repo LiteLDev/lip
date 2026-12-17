@@ -2,6 +2,7 @@ package org.levimc.lip.engine;
 
 import org.levimc.lip.Cancel;
 import org.levimc.lip.host.Reporter;
+import org.levimc.lip.internal.HostInternals;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -45,7 +46,7 @@ public class OverridesTest {
     private TestHttps server;
     private File ws;
     private Engine engine;
-    private final Reporter listener = Reporter.NONE;
+    private final Reporter listener = HostInternals.NOOP_REPORTER;
 
     @Before
     public void setUp() throws Exception {
@@ -78,15 +79,15 @@ public class OverridesTest {
     }
 
     private void install(String... s) throws PackageException {
-        engine.reporter(listener).install(Arrays.asList(s), new OperationOptions(), new Cancel());
+        engine.reporter(listener).installWithPlan(Arrays.asList(s), new OperationOptions(false, false, false), new Cancel());
     }
 
     private void update(String... s) throws PackageException {
-        engine.reporter(listener).update(Arrays.asList(s), new OperationOptions(), new Cancel());
+        engine.reporter(listener).updateWithPlan(Arrays.asList(s), new OperationOptions(false, false, false), new Cancel());
     }
 
     private void uninstall(String... s) throws PackageException {
-        engine.reporter(listener).uninstall(Arrays.asList(s), new OperationOptions(), new Cancel());
+        engine.reporter(listener).uninstallWithPlan(Arrays.asList(s), new OperationOptions(false, false, false), new Cancel());
     }
 
     private String read(String path) throws Exception {

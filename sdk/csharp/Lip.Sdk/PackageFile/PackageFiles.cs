@@ -10,7 +10,7 @@ namespace Lip.Sdk.PackageFile;
 
 /// Creating package files: lip pkg init (prot/lip-pkg.1.scd, "lip pkg init") and lip pkg migrate
 /// (prot/lip-compatibility.7.scd, "lip pkg migrate").
-public static class PackageFiles {
+internal static class PackageFiles {
   /// The package file that lip pkg init writes for a package id: exactly
   /// { "format": 4, "id": id, "version": "0.1.0", "variants": { "": [ { "side": "server",
   /// "platform": "win-x64" } ] } }.
@@ -34,16 +34,13 @@ public static class PackageFiles {
     if (fs.Directory.Exists(path)) {
       throw new LipException(
           ErrorCodes.PkgInvalidArgument,
-          $"A directory named {name} exists in {directory}, so lip pkg init cannot write {name} "
-          + $"there. Move or rename that directory and run 'lip pkg init' again.");
+          $"A directory named {name} already exists in {directory}.");
     }
 
     if (fs.File.Exists(path)) {
       throw new LipException(
           ErrorCodes.PkgInvalidArgument,
-          $"{name} already exists in {directory}, and lip pkg init does not replace it. To edit "
-          + $"the package, change {name} by hand; to start over, delete {name} and run 'lip pkg "
-          + "init' again.");
+          $"{name} already exists in {directory} and is not replaced.");
     }
   }
 
@@ -71,9 +68,7 @@ public static class PackageFiles {
     }
     catch (IOException ex) when (fs.File.Exists(path) || fs.Directory.Exists(path)) {
       throw new IOException(
-          $"{name} was created in {directory} by another program while lip was asking, and lip "
-          + $"pkg init does not replace it. Delete {name} and run 'lip pkg init' again to start "
-          + "over.", ex);
+          $"{name} was created in {directory} concurrently and is not replaced.", ex);
     }
 
     await using (stream) {

@@ -3,7 +3,7 @@ using System.Text;
 
 namespace Lip.Sdk.Git;
 
-public enum PktLineType {
+internal enum PktLineType {
   Data,
   Flush,
   Delimiter,
@@ -12,7 +12,7 @@ public enum PktLineType {
 }
 
 /// Reads git pkt-lines. The payload of the last data line is valid until the next read.
-public sealed class PktLineReader(Stream stream) {
+internal sealed class PktLineReader(Stream stream) {
   public const int MaxLineLength = 65520;
 
   private readonly Stream _stream = stream;
@@ -77,7 +77,7 @@ public sealed class PktLineReader(Stream stream) {
 }
 
 /// Builds a request body made of git pkt-lines.
-public sealed class PktLineWriter {
+internal sealed class PktLineWriter {
   public const int MaxPayloadLength = PktLineReader.MaxLineLength - 4;
 
   private readonly MemoryStream _stream = new();

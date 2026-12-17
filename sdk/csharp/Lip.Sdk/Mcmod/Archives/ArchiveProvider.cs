@@ -24,7 +24,7 @@ namespace Lip.Sdk.Mcmod;
 ///
 /// The providers of one session (PublicApi.OperationSession) are given the same ArchiveMemory:
 /// the version tags that one listed and the URLs that one forgot are those of the others.
-public class ArchiveProvider(
+internal class ArchiveProvider(
     IGitRemoteClient gitRemoteClient,
     ICacheService cacheService,
     IFileSystem fileSystem,
@@ -208,9 +208,8 @@ public class ArchiveProvider(
         RunTrace.Write("cache", $"Cannot read the cached download of {url} ({file.FullName}):"
             + $" {ex.GetType().Name}: {ex.Message}");
         throw new ArchiveUnavailableException(
-            $"Could not read the cached download of {url} ({file.FullName}). If a program is using"
-            + " the file, close it; otherwise delete the file or run 'lip cache clean', then try"
-            + " again.", ex);
+            $"Could not read the cached download of {url} ({file.FullName}). Close any program"
+            + " using the file or clear the cache, then try again.", ex);
       }
     } else {
       RunTrace.Write("cache", $"{url} is not cached yet");
@@ -225,9 +224,8 @@ public class ArchiveProvider(
     }
     catch (Exception ex) when (IsUnavailable(ex)) {
       throw new ArchiveUnavailableException(
-          $"Could not read the download of {url} ({downloaded.FullName}). If another lip command"
-          + " is cleaning the cache, wait for it to finish; otherwise close programs that may use"
-          + " the file, or run 'lip cache clean', and try again.", ex);
+          $"Could not read the download of {url} ({downloaded.FullName}). Close any program using"
+          + " the file or clear the cache, then try again.", ex);
     }
 
     ValidateZip(downloadedContent, $"The download of {url} ({downloaded.FullName})");
@@ -465,7 +463,7 @@ public class ArchiveProvider(
     }
     catch (Exception ex) when (IsUnavailable(ex)) {
       throw new ArchiveUnavailableException(
-          $"Could not store the download of {url} in the lip cache ({Host.HostEnvironment.Current.CacheDirectory}).", ex);
+          $"Could not store the download of {url} in the lip cache ({Host.HostEnvironment.Current.CacheDir}).", ex);
     }
   }
 
@@ -497,7 +495,7 @@ internal sealed record TaggedVersion(SpecVersion Version, string Commit);
 
 /// What the archive providers of one session (PublicApi.OperationSession) share, in memory: the
 /// version tags listed and the URLs forgotten.
-public sealed class ArchiveMemory {
+internal sealed class ArchiveMemory {
   internal ConcurrentDictionary<string, Lazy<Task<IReadOnlyList<TaggedVersion>>>> Tags { get; } =
       new();
 

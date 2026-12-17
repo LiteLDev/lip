@@ -2,7 +2,7 @@ using System.IO.Abstractions;
 
 namespace Lip.Sdk.Infrastructure;
 
-public static class FileSystemExtensions {
+internal static class FileSystemExtensions {
   public static FileSystemStream CreateFileWithDirectory(this IFileSystem fs, string path) {
     string? dirPath = fs.Path.GetDirectoryName(path);
 

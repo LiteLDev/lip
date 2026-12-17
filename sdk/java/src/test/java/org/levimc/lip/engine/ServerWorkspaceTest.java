@@ -98,8 +98,8 @@ public class ServerWorkspaceTest {
     }
 
     private String plan(String gameKey) throws Exception {
-        Engine.Plan p = engine.reporter(reporter).install(Collections.singletonList(dependent(gameKey)),
-                new OperationOptions().dryRun(true), new Cancel());
+        Engine.Plan p = engine.reporter(reporter).installWithPlan(Collections.singletonList(dependent(gameKey)),
+                new OperationOptions(true, false, false), new Cancel());
         List<String> installs = new ArrayList<>();
         for (InstalledPackage i : p.install()) installs.add(i.identity() + " " + i.version());
         return p.game() + " (" + p.gameBuildHint() + ") " + installs;
@@ -135,7 +135,7 @@ public class ServerWorkspaceTest {
 
     @Test
     public void installRecordsTheGameAndUninstallKeepsIt() throws Exception {
-        engine.reporter(reporter).install(Collections.singletonList(dependent("bds#linux")), new OperationOptions(), new Cancel());
+        engine.reporter(reporter).install(Collections.singletonList(dependent("bds#linux")), new OperationOptions(false, false, false), new Cancel());
         assertEquals(Collections.singletonList("null -> 1.21.132-patch.3"), asked);
         assertEquals(Arrays.asList("installed", "install 1.21.132-patch.3 linux"), game.calls);
         assertTrue(state(), state().contains("\"side\": \"server\""));
@@ -149,7 +149,7 @@ public class ServerWorkspaceTest {
         assertEquals("linux", g.buildHint());
         assertFalse(g.preview());
 
-        engine.reporter(reporter).uninstall(Collections.singletonList("example.com/p/mod"), new OperationOptions(), new Cancel());
+        engine.reporter(reporter).uninstall(Collections.singletonList("example.com/p/mod"), new OperationOptions(false, false, false), new Cancel());
         assertTrue(engine.state().packages().isEmpty());
         assertEquals("1.21.132-patch.3", game.game);
         assertTrue(state(), state().contains("\"build\": \"1.21.132.3\""));
@@ -166,7 +166,7 @@ public class ServerWorkspaceTest {
         Files.write(new File(ws, StateFile.PATH).toPath(),
                 "{\"format\": 4, \"side\": \"client\", \"platform\": \"linux-x64\", \"packages\": []}".getBytes(StandardCharsets.UTF_8));
         try {
-            engine.reporter(reporter).install(Collections.singletonList(dependent("minecraft")), new OperationOptions().dryRun(true),
+            engine.reporter(reporter).install(Collections.singletonList(dependent("minecraft")), new OperationOptions(true, false, false),
                     new Cancel());
             org.junit.Assert.fail("planned a client workspace as a server");
         } catch (PackageException e) {

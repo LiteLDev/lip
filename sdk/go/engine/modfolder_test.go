@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/LiteLDev/lip/sdk/go/pkgfile"
-	"github.com/LiteLDev/lip/sdk/go/pkgmodel"
+	"github.com/LiteLDev/lip/sdk/go/internal/pkgfile"
+	"github.com/LiteLDev/lip/sdk/go/internal/pkgmodel"
 )
 
 func TestImportAndReleaseModFolder(t *testing.T) {
@@ -31,7 +31,7 @@ func TestImportAndReleaseModFolder(t *testing.T) {
 	if h.exists("mods/Foo/manifest.json") {
 		t.Fatal("enabled a disabled mod")
 	}
-	if h.e.HasJournal() {
+	if has, err := h.e.HasJournal(context.Background()); err != nil || has {
 		t.Fatal("left a journal")
 	}
 	for _, bad := range []string{"", ".", "..", "a/b", `a\b`} {
@@ -119,7 +119,7 @@ func TestModFolderWithoutOrWithAnotherStateFile(t *testing.T) {
 		t.Fatalf("ReleaseModFolder = %v, %v", ok, err)
 	}
 	lf := &pkgmodel.LockFile{Format: pkgmodel.Format, Side: pkgmodel.SideClient, Platform: testPlatform}
-	if err := pkgfile.SaveWorkspace(h.e.Dir, lf); err != nil {
+	if err := pkgfile.SaveWorkspace(h.e.dir, lf); err != nil {
 		t.Fatal(err)
 	}
 	src := filepath.Join(t.TempDir(), "Foo")

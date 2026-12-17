@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LiteLDev/lip/sdk/go/archive"
-	"github.com/LiteLDev/lip/sdk/go/ref"
+	"github.com/LiteLDev/lip/sdk/go/internal/archive"
+	"github.com/LiteLDev/lip/sdk/go/internal/ref"
 )
 
 func TestOpenLocalTomlFileIsAnArchiveOfOnlyLipToml(t *testing.T) {
@@ -93,7 +93,7 @@ func TestInstallFromLocalPackageFileWithSelfAssetFailsWithoutChanges(t *testing.
 	h.addFile("a.toml", tomlFixture("lip.toml", pkgJSON("example.com/a", "1.0.0", selfAsset("a.txt", "a.txt"))))
 	before := h.snapshot()
 	err := h.install("a.toml")
-	if err == nil || !strings.Contains(err.Error()+FormatError(err), "ZIP file or a folder") {
+	if err == nil || !strings.Contains(err.Error()+formatError(err), "ZIP file or a folder") {
 		t.Fatalf("err = %v", err)
 	}
 	if !reflect.DeepEqual(h.snapshot(), before) {

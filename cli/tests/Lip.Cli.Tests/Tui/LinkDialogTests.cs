@@ -7,14 +7,10 @@ using Lip.Cli.Tui.Pages.GetMods;
 using Lip.Cli.Tui.Pages.Workspaces;
 using Lip.Cli.Workspaces;
 using Lip.Sdk.Catalog;
-using Lip.Sdk.Config;
-using Lip.Sdk.Infrastructure;
+using Lip.Sdk.Ids;
 using Lip.Sdk.Mcmod;
-using Lip.Sdk.Mcmod.Install;
-using Lip.Sdk.PackageFile;
-using Lip.Sdk.PublicApi;
-using Lip.Sdk.Services;
 using Moq;
+using GameSetup = Lip.Cli.Host.GameSetup;
 
 namespace Lip.Cli.Tests.Tui;
 
@@ -83,15 +79,10 @@ public sealed class LinkDialogTests {
         Language = language,
         FileSystem = fs,
         Catalog = Catalog,
-        Link = LipUri.Parse(link),
+        Link = Ids.ParseLink(link),
         // A client whose archives are those of the test: nothing is read from the network.
-        CreateClient = (interaction, hookOutput, root) => new LipClient(
-            fs, interaction, new CacheService(fs, interaction), new ConfigStore(fs, interaction),
-            new McmodService(
-                fs, interaction, new LockStore(fs), archives.Object, new ArchiveReader(),
-                new McmodInstaller(fs, new CommandRunner(hookOutput), interaction),
-                workspaceRoot: () => root,
-                gameProvider: new FakeGameProvider(fs), confirmer: new Lip.Cli.Host.UserInteractionConfirmer(interaction) { Game = Lip.Cli.Host.GameConsent.Always })),
+        CreateClient = (interaction, hookOutput, root) =>
+            TuiHarness.CreateWorkspace(fs, interaction, hookOutput, root, archives.Object),
       });
 
   [Fact]
@@ -219,7 +210,7 @@ public sealed class LinkDialogTests {
       Catalog = url => url == ModCatalogClient.BaseUrl + "index.json" ? IndexWithModpack
           : url == ModCatalogClient.DetailUrl(ModpackWorld.Id) ? ModpackWorld.Detail
           : Catalog(url),
-      Link = LipUri.Parse(link),
+      Link = Ids.ParseLink(link),
       ServerSetup = harness => new FakeServerSetup(harness),
       CreateClient = (interaction, hookOutput, root) =>
           ModpackWorld.Client(fs, archives, interaction, hookOutput, root),

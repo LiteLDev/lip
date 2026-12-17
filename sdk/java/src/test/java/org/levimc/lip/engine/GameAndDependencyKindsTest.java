@@ -113,8 +113,8 @@ public class GameAndDependencyKindsTest {
 
     @Test
     public void dryRunAsksTheHostAndResolvesLeviLaminaFromItsTags() throws Exception {
-        Engine.Plan plan = engine.reporter(reporter).install(Collections.singletonList(dependent("minecraft")),
-                new OperationOptions().dryRun(true), new Cancel());
+        Engine.Plan plan = engine.reporter(reporter).installWithPlan(Collections.singletonList(dependent("minecraft")),
+                new OperationOptions(true, false, false), new Cancel());
         assertEquals("1.21.132-patch.1", plan.game());
         assertEquals("", plan.gameBuildHint());
         List<String> installs = new ArrayList<>();
@@ -141,8 +141,8 @@ public class GameAndDependencyKindsTest {
 
     @Test
     public void bdsIsReadAsMinecraft() throws Exception {
-        Engine.Plan a = engine.reporter(reporter).install(Collections.singletonList(dependent("bds")),
-                new OperationOptions().dryRun(true), new Cancel());
+        Engine.Plan a = engine.reporter(reporter).installWithPlan(Collections.singletonList(dependent("bds")),
+                new OperationOptions(true, false, false), new Cancel());
         assertEquals("1.21.132-patch.1", a.game());
         assertEquals(2, a.install().size());
         assertFalse(touched("bds"));
@@ -154,7 +154,7 @@ public class GameAndDependencyKindsTest {
         List<String> messages = new ArrayList<>();
         for (String key : new String[] {"bds#linux", "minecraft#linux"}) {
             try {
-                engine.reporter(reporter).install(Collections.singletonList(dependent(key)), new OperationOptions().dryRun(true),
+                engine.reporter(reporter).install(Collections.singletonList(dependent(key)), new OperationOptions(true, false, false),
                         new Cancel());
                 fail("a client workspace took the build linux of the game");
             } catch (PackageException e) {
@@ -171,7 +171,7 @@ public class GameAndDependencyKindsTest {
     @Test
     public void installAsksTheUserThenTheHostAndNeverRemovesTheGame() throws Exception {
         game.installs = "1.21.132.1";
-        engine.reporter(reporter).install(Collections.singletonList(dependent("minecraft")), new OperationOptions(), new Cancel());
+        engine.reporter(reporter).install(Collections.singletonList(dependent("minecraft")), new OperationOptions(false, false, false), new Cancel());
         assertEquals(Collections.singletonList("null -> 1.21.132-patch.1"), asked);
         assertEquals(Arrays.asList("installed", "install 1.21.132-patch.1 "), game.calls);
         assertTrue(new File(ws, "ll.txt").isFile());
@@ -181,18 +181,18 @@ public class GameAndDependencyKindsTest {
         assertEquals(llTag, ll.commit());
         assertTrue(read(StateFile.PATH), read(StateFile.PATH).contains("\"build\": \"1.21.132.1\""));
         InstalledList list = engine.list(new Cancel());
-        assertEquals(Collections.singletonList("example.com/p/mod"), list.explicit());
-        assertEquals(Collections.singletonList(LL), list.implicit());
+        assertEquals(Collections.singletonList("example.com/p/mod@1.0.0"), list.explicit());
+        assertEquals(Collections.singletonList(LL + "@1.2.0"), list.implicit());
 
         // The game is satisfied now: nothing is asked.
         game.calls.clear();
-        Engine.Plan again = engine.reporter(reporter).update(Collections.<String>emptyList(), new OperationOptions(), new Cancel());
+        Engine.Plan again = engine.reporter(reporter).updateWithPlan(Collections.<String>emptyList(), new OperationOptions(false, false, false), new Cancel());
         assertTrue(again.install() + " " + again.uninstall() + " " + again.game(), again.isEmpty());
         assertEquals(Collections.singletonList("installed"), game.calls);
         assertEquals(1, asked.size());
 
         // Uninstalling every package leaves the game and its record.
-        engine.reporter(reporter).uninstall(Collections.singletonList("example.com/p/mod"), new OperationOptions(), new Cancel());
+        engine.reporter(reporter).uninstall(Collections.singletonList("example.com/p/mod"), new OperationOptions(false, false, false), new Cancel());
         assertTrue(engine.state().packages().isEmpty());
         assertEquals("1.21.132.1", game.game);
         assertTrue(read(StateFile.PATH), read(StateFile.PATH).contains("\"build\": \"1.21.132.1\""));
@@ -205,7 +205,7 @@ public class GameAndDependencyKindsTest {
     public void aDeclinedGameChangesNothing() throws Exception {
         agree = false;
         try {
-            engine.reporter(reporter).install(Collections.singletonList(dependent("minecraft")), new OperationOptions(), new Cancel());
+            engine.reporter(reporter).install(Collections.singletonList(dependent("minecraft")), new OperationOptions(false, false, false), new Cancel());
             fail("installed without the game");
         } catch (PackageException e) {
             assertEquals(PackageException.Kind.GAME_VERSION_UNSUPPORTED, e.kind);
@@ -221,13 +221,13 @@ public class GameAndDependencyKindsTest {
     @Test
     public void updatingTheGameAsksForTheNewest() throws Exception {
         game.game = "1.21.120.4";
-        Engine.Plan plan = engine.reporter(reporter).update(Collections.singletonList("minecraft"), new OperationOptions(),
+        Engine.Plan plan = engine.reporter(reporter).updateWithPlan(Collections.singletonList("minecraft"), new OperationOptions(false, false, false),
                 new Cancel());
         assertEquals("1.21.132-patch.1", plan.game());
         assertEquals(Collections.singletonList("1.21.120-patch.4 -> 1.21.132-patch.1"), asked);
         assertEquals("1.21.132-patch.1", game.game);
         // The newest already: nothing to do.
-        assertTrue(engine.reporter(reporter).update(Collections.singletonList("minecraft"), new OperationOptions(), new Cancel()).isEmpty());
+        assertTrue(engine.reporter(reporter).updateWithPlan(Collections.singletonList("minecraft"), new OperationOptions(false, false, false), new Cancel()).isEmpty());
         assertEquals(1, asked.size());
         assertFalse(touched("minecraft"));
     }
@@ -236,7 +236,7 @@ public class GameAndDependencyKindsTest {
     public void theGameIsNoPackageToUninstall() throws Exception {
         game.game = "1.21.132.1";
         try {
-            engine.reporter(reporter).uninstall(Collections.singletonList("minecraft"), new OperationOptions(), new Cancel());
+            engine.reporter(reporter).uninstall(Collections.singletonList("minecraft"), new OperationOptions(false, false, false), new Cancel());
             fail("uninstalled the game");
         } catch (PackageException e) {
             assertEquals(PackageException.Kind.INVALID_ARGUMENT, e.kind);
@@ -246,8 +246,8 @@ public class GameAndDependencyKindsTest {
 
     @Test
     public void noDependenciesInstallsTheArgumentAlone() throws Exception {
-        Engine.Plan plan = engine.reporter(reporter).install(Collections.singletonList(dependent("minecraft")),
-                new OperationOptions().dryRun(true).noDependencies(true), new Cancel());
+        Engine.Plan plan = engine.reporter(reporter).installWithPlan(Collections.singletonList(dependent("minecraft")),
+                new OperationOptions(true, false, true), new Cancel());
         assertEquals(1, plan.install().size());
         assertNull(plan.game());
         assertFalse(touched("LeviLamina"));

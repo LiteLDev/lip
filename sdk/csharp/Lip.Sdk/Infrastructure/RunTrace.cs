@@ -6,7 +6,7 @@ namespace Lip.Sdk.Infrastructure;
 /// What lip did for one invocation, in order: network requests, hook commands and their output,
 /// messages shown to the user. It is kept in memory and written to the failure report when a
 /// command fails (prot/lip.1.scd), so that the report shows how lip got to the failure.
-public sealed class TraceLog {
+internal sealed class TraceLog {
   // Enough for the output of large hook commands; older lines are dropped first.
   private const int MaxChars = 8 * 1024 * 1024;
 
@@ -49,7 +49,7 @@ public sealed class TraceLog {
 /// The trace of the work that runs: the TraceLog that Use made current for the calling
 /// asynchronous flow, otherwise that of the process. A host that carries out the commands of
 /// several users side by side in one process, as the daemon of lip does, gives each its own.
-public static class RunTrace {
+internal static class RunTrace {
   private static readonly AsyncLocal<TraceLog?> s_current = new();
 
   /// The trace of the process.

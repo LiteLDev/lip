@@ -6,20 +6,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * What a git remote client read of immutable objects: the file lists of commits and the contents of blobs, by
- * repository and object id. An object id names its content, which the client checks as it reads a pack, so what is
- * kept is what the remote would send again. It is bounded by an estimate of the memory it takes; the entries used
- * least recently are dropped first. The tags and branches of a repository are not objects and are not kept: each
- * operation reads them again.
- * <p>
- * It is safe for concurrent use.
- */
+/** In-memory cache of git objects fetched by {@link GitRemote}; writes no file (prot/lip-sdk.3.scd, "sources"). */
 public final class ObjectCache {
-    /** The bound of {@link #ObjectCache()}: 64 MiB. */
-    public static final long DEFAULT_MAX_BYTES = 64L * 1024 * 1024;
-    /** Blobs larger than this are not kept, so that one large file does not push out everything else. */
-    public static final int MAX_BLOB_BYTES = 4 * 1024 * 1024;
+    static final long DEFAULT_MAX_BYTES = 64L * 1024 * 1024;
+    static final int MAX_BLOB_BYTES = 4 * 1024 * 1024;
 
     private static final ObjectCache SHARED = new ObjectCache();
 
@@ -27,18 +17,15 @@ public final class ObjectCache {
     private final LinkedHashMap<String, Object> entries = new LinkedHashMap<>(16, 0.75f, true);
     private long bytes;
 
-    /** A cache bounded by {@link #DEFAULT_MAX_BYTES}. */
     public ObjectCache() {
         this(DEFAULT_MAX_BYTES);
     }
 
-    /** A cache bounded by {@code maxBytes}. */
-    public ObjectCache(long maxBytes) {
+    ObjectCache(long maxBytes) {
         this.maxBytes = maxBytes;
     }
 
-    /** The cache of the clients of this process that are given none. */
-    public static ObjectCache shared() {
+    static ObjectCache shared() {
         return SHARED;
     }
 

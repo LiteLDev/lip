@@ -42,7 +42,7 @@ public class RoleVariantsTest {
         assumeTrue(TestHttps.hasGit());
         server = new TestHttps(tmp.newFolder("server"));
         ws = tmp.newFolder("ws");
-        engine = EngineFactory.open(ws, new EngineOptions().platform("android-arm64").legacyRoleVariants(true),
+        engine = EngineFactory.open(ws, new EngineOptions("client", "android-arm64", null, true, null),
                 new Host(null, null, null, null,
                         new TestHostEnvironment(tmp.newFolder("config"), new File(tmp.getRoot(), "cache"), server.client)));
         server.commit(LIB, "v1.0.0", "lip.toml", "format = 4\nid = \"" + LIB + "\"\nversion = \"1.0.0\"\n"
@@ -75,7 +75,7 @@ public class RoleVariantsTest {
     }
 
     private Engine.Plan install(String... args) throws PackageException {
-        return engine.reporter(reporter).install(Arrays.asList(args), new OperationOptions(), new Cancel());
+        return engine.reporter(reporter).installWithPlan(Arrays.asList(args), new OperationOptions(false, false, false), new Cancel());
     }
 
     private static List<String> changes(Engine.Plan plan) {
@@ -84,7 +84,7 @@ public class RoleVariantsTest {
         return out;
     }
 
-    private InstalledPackage installed(String identity) throws PackageException {
+    private InstalledPackage installed(String identity) throws org.levimc.lip.LipException {
         for (InstalledPackage p : engine.packages(new Cancel())) if (p.identity().equals(identity)) return p;
         return null;
     }
@@ -92,7 +92,7 @@ public class RoleVariantsTest {
     @Test
     public void aClientDependencyOfAToothJsonIsSatisfiedByThePackageFile() throws Exception {
         Engine.Plan dry = engine.reporter(reporter).plan(Engine.Action.INSTALL, Collections.singletonList(MOD),
-                new OperationOptions(), new Cancel());
+                new OperationOptions(false, false, false), new Cancel());
         assertEquals(Arrays.asList("install " + LIB + " 1.0.0", "install " + MOD + " 1.0.0 tooth"), changes(dry));
         assertFalse(new File(ws, "mod.txt").exists());
         assertEquals(dry.packages().toString(), engine.reporter(reporter).plan(Collections.singletonList(MOD), false, new Cancel()).toString());
@@ -147,7 +147,7 @@ public class RoleVariantsTest {
     public void aToothJsonWithAClientBuildDoesNotReplaceThePackageFileByItsDefaultVariant() throws Exception {
         install(OLD);
         try {
-            engine.reporter(reporter).update(Collections.singletonList(OLD + "@1.0.0"), new OperationOptions(), new Cancel());
+            engine.reporter(reporter).update(Collections.singletonList(OLD + "@1.0.0"), new OperationOptions(false, false, false), new Cancel());
             fail();
         } catch (PackageException e) {
             assertEquals(PackageException.Kind.INVALID_ARGUMENT, e.kind);

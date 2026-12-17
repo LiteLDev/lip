@@ -6,7 +6,7 @@ namespace Lip.Sdk.Mcmod;
 /// Checks that a file is a valid ZIP archive in the sense of prot/lip-package.7.scd, "Terms":
 /// decided by content only, entry paths '/'-separated, not absolute, without '..' segments or '\',
 /// and only regular file and directory entries.
-public static class ZipValidator {
+internal static class ZipValidator {
   private const int _unixFileTypeMask = 0xF000;
   private const int _unixRegularFile = 0x8000;
   private const int _unixDirectory = 0x4000;

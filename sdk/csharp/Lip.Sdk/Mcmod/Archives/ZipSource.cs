@@ -11,7 +11,7 @@ namespace Lip.Sdk.Mcmod;
 /// description names the archive in error messages (e.g. "the download of <URL>");
 /// cachedDownload says the content was read from a download in the lip cache, which
 /// 'lip cache clean' removes.
-public class ZipSource(byte[] content, string? description = null, bool cachedDownload = false)
+internal class ZipSource(byte[] content, string? description = null, bool cachedDownload = false)
     : ISource {
   private readonly byte[] _content = content;
   private readonly string _description = description ?? "the ZIP archive";
@@ -83,9 +83,7 @@ public class ZipSource(byte[] content, string? description = null, bool cachedDo
   }
 
   private string DamagedAdvice => _cachedDownload
-      ? " The download may have been damaged after it was stored: run 'lip cache clean' and try"
-        + " again. If this keeps happening, ask the package author to create the archive with a"
-        + " standard ZIP tool."
+      ? " The cached download may be damaged: clear the cache and try again."
       : " Ask the package author to create the archive with a standard ZIP tool.";
 
   private static string Capitalize(string text) =>

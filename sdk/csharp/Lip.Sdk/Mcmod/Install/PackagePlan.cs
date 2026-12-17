@@ -10,7 +10,7 @@ namespace Lip.Sdk.Mcmod.Install;
 /// workspace is as planned; hook commands may change which files matching preserve are kept, and
 /// McmodInstaller.Apply returns the files it owns as it happened. Paths: how the paths of the
 /// workspace are compared, for the environment of the operation.
-public sealed record PackagePlan(
+internal sealed record PackagePlan(
     string Name,
     string Root,
     IReadOnlyList<string> OwnedFiles,
@@ -57,16 +57,16 @@ public sealed record PackagePlan(
 
 /// The result of applying a PackagePlan: the workspace-relative files the package owns afterwards,
 /// and any files of other installed packages that it overrode.
-public sealed record ApplyResult(
+internal sealed record ApplyResult(
     IReadOnlyList<string> OwnedFiles,
     IReadOnlyList<FileOverride> Overrides);
 
 /// One step of a package plan. Paths are absolute.
-public abstract record PlannedStep;
+internal abstract record PlannedStep;
 
 /// Runs the hook commands of a member of hooks (e.g. "pre_install") in turn, with the command
 /// runner of the host (prot/lip-workspace.7.scd, "Terms").
-public sealed record ScriptStep(string Stage, IReadOnlyList<string> Commands) : PlannedStep;
+internal sealed record ScriptStep(string Stage, IReadOnlyList<string> Commands) : PlannedStep;
 
 /// Writes the file of an archive, replacing what is there. Target is workspace-relative.
 /// Preserve: the globs of preserve of the package; a file there when the step runs that matches
@@ -75,7 +75,7 @@ public sealed record ScriptStep(string Stage, IReadOnlyList<string> Commands) : 
 /// when lip does not run on Windows (prot/lip-package.7.scd, "The server"). Owned: whether the
 /// package owns the file it writes; the files of a world are owned by no package
 /// (prot/lip-workspace.7.scd, "Bedrock content").
-public sealed record WriteStep(
+internal sealed record WriteStep(
     string Target,
     string FullPath,
     ISource Source,
@@ -87,7 +87,7 @@ public sealed record WriteStep(
 
 /// Restores a file that the package being uninstalled had overridden, from its saved copy under
 /// .lip/overrides/&lt;Backup&gt;, returning ownership to Owner.
-public sealed record RestoreFileStep(
+internal sealed record RestoreFileStep(
     string Target,
     string FullPath,
     string Owner,
@@ -95,14 +95,14 @@ public sealed record RestoreFileStep(
     bool Executable) : PlannedStep;
 
 /// Deletes a file, if it still exists then.
-public sealed record DeleteFileStep(string FullPath) : PlannedStep;
+internal sealed record DeleteFileStep(string FullPath) : PlannedStep;
 
 /// Deletes a directory when the operation commits, if it is empty then.
-public sealed record DeleteDirectoryStep(string FullPath) : PlannedStep;
+internal sealed record DeleteDirectoryStep(string FullPath) : PlannedStep;
 
 /// Deletes what uninstallation steps 2–4 match when it runs but the plan did not foresee, such as
 /// files that hook commands created (prot/lip-workspace.7.scd, "Atomicity" rule 4): the owned
 /// files not matching preserve, and the paths matching purge, except what another package owns
 /// then. Paths are relative.
-public sealed record DeleteMatchesStep(
+internal sealed record DeleteMatchesStep(
     IReadOnlyList<string> OwnedFiles, IReadOnlyList<PathGlob> Purge) : PlannedStep;

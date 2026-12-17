@@ -4,7 +4,7 @@ using DotNet.Globbing;
 
 namespace Lip.Sdk.Json;
 
-public class GlobListJsonConverter : JsonConverter<List<Glob>> {
+internal class GlobListJsonConverter : JsonConverter<List<Glob>> {
   public override List<Glob>? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) {
     if (reader.TokenType != JsonTokenType.StartArray) {
       throw new JsonException("Expected a list of file patterns (a JSON array of strings), but"

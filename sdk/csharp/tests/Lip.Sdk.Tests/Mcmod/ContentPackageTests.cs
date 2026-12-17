@@ -4,6 +4,7 @@ using Lip.Sdk.Mcmod;
 using Lip.Sdk.Mcmod.Lock;
 using Lip.Sdk.PackageFile;
 using Moq;
+using PackageFileDocument = Lip.Sdk.Mcmod.PackageFileDocument;
 
 namespace Lip.Sdk.Tests.Mcmod;
 

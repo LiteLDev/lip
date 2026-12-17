@@ -1,6 +1,6 @@
 package org.levimc.lip.packagefile;
 
-import org.levimc.lip.engine.Source;
+import org.levimc.lip.internal.SourceChecks;
 
 /** A dependency of an {@link EntryDraft}: the key, {@code <package id>} or {@code <package id>#<variant>}, and the range. */
 final class DependencyDraft {
@@ -22,6 +22,6 @@ final class DependencyDraft {
      */
     public String id() {
         int hash = key.indexOf('#');
-        return Source.expandBare(hash < 0 ? key : key.substring(0, hash));
+        return SourceChecks.expandShort(hash < 0 ? key : key.substring(0, hash));
     }
 }

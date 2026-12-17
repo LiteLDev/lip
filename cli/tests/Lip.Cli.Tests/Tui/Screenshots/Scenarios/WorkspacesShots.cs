@@ -51,7 +51,7 @@ public sealed class WorkspacesShots(ShotRun run) {
   public async Task PlanWithoutChanges(Language language) {
     World world = Worlds.Survival(language, height: 22);
     world.ServerSetup = harness =>
-        new SetupOfShots(harness, world) { Result = OperationResult.Unchanged };
+        new SetupOfShots(harness, world) { Result = PlanOutcome.Empty };
     using Shot shot = run.Start(world);
     TuiHarness tui = shot.Tui;
     await tui.GoTo(PageId.Server);

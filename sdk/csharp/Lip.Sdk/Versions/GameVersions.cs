@@ -4,11 +4,11 @@ namespace Lip.Sdk.Versions;
 
 /// The versions a build of the game is (prot/lip-package.7.scd, "Game versions"): its release
 /// a.b.c, and its patch a.b.c-patch.d, null for a build without one.
-public sealed record GameVersionNames(string Release, string? Patch);
+internal sealed record GameVersionNames(string Release, string? Patch);
 
 /// Game versions, one rule for the server and the client (prot/lip-package.7.scd, "Game
 /// versions"; prot/lip-catalog.7.scd, "Compatibility of the client").
-public static class GameVersions {
+internal static class GameVersions {
   /// The versions of a build of the game: three or four decimal numbers separated by ".",
   /// optionally after "v" or "V", as given (white space is not trimmed), leading zeros dropped.
   /// a.b.c.d is the release a.b.c and the patch a.b.c-patch.d; a.b.c is the release alone. When

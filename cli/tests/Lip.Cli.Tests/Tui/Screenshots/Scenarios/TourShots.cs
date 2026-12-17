@@ -1,3 +1,4 @@
+using Lip.Cli.Host;
 using Lip.Cli.Tui;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Pages.GetMods;
@@ -7,10 +8,8 @@ using Lip.Cli.Tui.Pages.Settings;
 using Lip.Cli.Tui.Pages.Workspace;
 using Lip.Cli.Tui.Pages.Workspaces;
 using Lip.Cli.Tui.Widgets;
-using Lip.Sdk.Mcmod;
-using Lip.Sdk.PublicApi;
+using Lip.Sdk.Engine;
 using Semver;
-using GameVersion = Lip.Sdk.Mcmod.GameVersion;
 
 namespace Lip.Cli.Tests.Tui.Screenshots.Scenarios;
 
@@ -301,32 +300,31 @@ public sealed class TourShots(ShotRun run) {
   /// is then cancelled when the user asked for that, as lip setup is.
   private sealed class WaitingSetup(TuiHarness harness, SetupOfShots setup, Task release)
       : IServerSetup {
-    public Task<IReadOnlyList<GameVersion>> GameVersions(
-        LipClient client, OperationSession? session = null) =>
-        setup.GameVersions(client, session);
+    public Task<IReadOnlyList<ServerGameOption>> GameVersions(
+        LipWorkspace client, CancellationToken cancellationToken = default) =>
+        setup.GameVersions(client, cancellationToken);
 
     public Task<IReadOnlyList<SemVersion>> LoaderVersions(
-        LipClient client,
+        LipWorkspace client,
         SemVersion game,
-        CancellationToken cancellationToken,
-        OperationSession? session = null) =>
-        setup.LoaderVersions(client, game, cancellationToken, session);
+        CancellationToken cancellationToken) =>
+        setup.LoaderVersions(client, game, cancellationToken);
 
-    public async Task<OperationResult> Setup(
-        LipClient client, SetupRequest request, OperationRun run) {
+    public async Task<PlanOutcome> Setup(
+        LipWorkspace client, SetupRequest request, OperationRun run) {
       if (run.DryRun) {
         return await setup.Setup(client, request, run);
       }
 
       await harness.InteractionOf(client).RunWithProgress(
           "Downloading https://www.minecraft.net/bedrockdedicatedserver/bin-win/"
-              + $"bedrock-server-{World.GameBuild(request.Game!.ToString())}.zip",
+              + $"bedrock-server-{World.GameBuild(request.Game!)}.zip",
           async progress => {
             progress.Report(37);
             await release;
             run.Token.ThrowIfCancellationRequested();
           });
-      return OperationResult.Changed;
+      return TestOutcomes.GameInstall;
     }
   }
 

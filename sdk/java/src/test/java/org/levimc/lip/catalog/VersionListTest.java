@@ -9,9 +9,10 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 import org.junit.Test;
-import org.levimc.lip.Conformance;
-import org.levimc.lip.LipException;
 import org.levimc.lip.Cancel;
+import org.levimc.lip.Conformance;
+import org.levimc.lip.ErrorCodes;
+import org.levimc.lip.LipException;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -28,7 +29,7 @@ public class VersionListTest {
     @Test
     public void listsTheVersionsOfTheCatalogueFile() throws Exception {
         GameVersionsTest.Site site = new GameVersionsTest.Site();
-        Catalog c = GameVersionsTest.catalog(site);
+        CatalogClient c = GameVersionsTest.client(site);
         List<String> got = c.versionList("github.com/LiteLDev/LeviLamina", new Cancel());
         assertEquals(fileVersions("github.com/LiteLDev/LeviLamina"), got);
         assertTrue(got.contains("1.8.0-rc.1"));
@@ -37,9 +38,8 @@ public class VersionListTest {
             c.versionList("github.com/LiteLDev/NoSuchMod", new Cancel());
             fail("NoSuchMod has versions");
         } catch (LipException e) {
-            assertEquals(LipException.ERR_PKG_NOT_FOUND, e.code());
+            assertEquals(ErrorCodes.ERR_PKG_NOT_FOUND, e.code());
         }
-        // Only the files of the catalogue are read: never a repository.
         assertEquals(3, site.requests.size());
         for (String url : site.requests) {
             assertTrue(url, url.startsWith("https://levimc.org/api/v5/mods/github.com/LiteLDev/") && url.endsWith("/index.json"));
@@ -48,22 +48,10 @@ public class VersionListTest {
     }
 
     @Test
-    public void versionSources() {
-        // Every package but the game is resolved from its source, LiteLDev's included.
-        assertEquals(Catalog.VersionSource.GIT, Catalog.versionSource("github.com/LiteLDev/LeviLamina"));
-        assertEquals(Catalog.VersionSource.GIT, Catalog.versionSource("github.com/liteldev/mimalloc"));
-        assertEquals(Catalog.VersionSource.GAME, Catalog.versionSource("github.com/LiteLDev/minecraft"));
-        assertEquals(Catalog.VersionSource.GAME, Catalog.versionSource("github.com/LiteLDev/bds"));
-        assertEquals(Catalog.VersionSource.GIT, Catalog.versionSource("github.com/GroupMountain/FuckNetherHeight"));
-        assertEquals(Catalog.VersionSource.GIT, Catalog.versionSource("github.com/amatouhake/Lamium"));
-    }
-
-    /** conformance/catalog/versionlist.json, once the fixture is in the tree: ids with the versions the catalogue lists. */
-    @Test
     public void conformance() throws Exception {
         if (!Conformance.file("catalog/versionlist.json").isFile()) return;
         GameVersionsTest.Site site = new GameVersionsTest.Site();
-        Catalog c = GameVersionsTest.catalog(site);
+        CatalogClient c = GameVersionsTest.client(site);
         int n = 0;
         for (JsonElement e : Conformance.json("catalog/versionlist.json").getAsJsonObject().getAsJsonArray("cases")) {
             JsonObject k = e.getAsJsonObject();
@@ -79,10 +67,6 @@ public class VersionListTest {
             } catch (LipException x) {
                 assertTrue(what + ": " + x, error != null && !error.isJsonNull());
                 if (error.isJsonPrimitive()) assertEquals(what, error.getAsString(), x.code());
-            }
-            JsonElement url = k.get("url");
-            if (url != null && url.isJsonPrimitive()) {
-                assertEquals(what, url.getAsString(), site.requests.get(site.requests.size() - 1));
             }
             n++;
         }

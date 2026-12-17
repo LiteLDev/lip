@@ -2,7 +2,7 @@ using System.Text.RegularExpressions;
 
 namespace Lip.Sdk.Entities;
 
-public partial record PackageId(string Path, string Variant) {
+internal partial record PackageId(string Path, string Variant) {
   public string Path { get; init; } = Golang.Module.CheckPath(Path) is Exception error
       ? throw new FormatException(
           $"'{Path}' is not a valid package path: it must be a Go module path, e.g. "

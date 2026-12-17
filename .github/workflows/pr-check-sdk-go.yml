@@ -3,17 +3,8 @@ name: PR Check (Go SDK)
 # Checks and tests the Go SDK (sdk/go/) on each system the launchers that use it run on. Its tests
 # read the shared fixtures in conformance/.
 on:
-  pull_request:
-    paths:
-      - 'sdk/go/**'
-      - 'prot/**'
-      - 'conformance/**'
-      - '.github/workflows/pr-check-sdk-go.yml'
+  workflow_call:
   workflow_dispatch:
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
 
 permissions:
   contents: read

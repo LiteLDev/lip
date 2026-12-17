@@ -33,7 +33,10 @@ namespace Lip.Sdk.Git;
 ///
 /// Every failure names what the client was trying to do and with which server; the technical
 /// detail (status line, malformed data, the server's own message) is kept as inner exception.
-public class GitRemoteClient(Url? githubProxy, GitObjectCache? objects = null) : IGitRemoteClient {
+internal class GitRemoteClient(
+    Url? githubProxy,
+    GitObjectCache? objects = null,
+    Host.IEnvironment? environment = null) : IGitRemoteClient {
   public const string UserAgent = "git/2.0 (lip)";
 
   private const int MaxWantsPerRequest = 256;
@@ -44,11 +47,17 @@ public class GitRemoteClient(Url? githubProxy, GitObjectCache? objects = null) :
 
   private readonly Url? _githubProxy = githubProxy;
   private readonly GitObjectCache _objects = objects ?? new GitObjectCache();
+  private readonly Host.IEnvironment? _environment = environment;
   private readonly ConcurrentDictionary<string, Lazy<Task<RemoteInfo>>> _remotes = new();
   private readonly ConcurrentDictionary<string, byte> _notAssumable = new();
   private readonly Lock _treesLock = new();
   private readonly Dictionary<string, Lazy<Task<IReadOnlyList<GitTreeEntry>>>> _trees = [];
   private readonly Queue<string> _treeOrder = new();
+
+  private string EffectiveUserAgent =>
+      (_environment ?? Host.HostEnvironment.TryCurrent)?.AppName is { Length: > 0 } app
+          ? $"git/2.0 ({app})"
+          : UserAgent;
 
   public async Task<IReadOnlyList<GitRemoteRef>> ListRefs(Url repoUrl, IEnumerable<string> refPrefixes) {
     List<string> prefixes = [.. refPrefixes];
@@ -327,16 +336,14 @@ public class GitRemoteClient(Url? githubProxy, GitObjectCache? objects = null) :
         : IsGithub(url) ? "GitHub" : $"the git server {url.Host}";
     string subject = char.ToUpperInvariant(server[0]) + server[1..];
     string proxyAdvice = viaProxy
-        ? " If the GitHub proxy does not support git repositories, remove it with"
-            + " 'lip config delete github_proxy'."
+        ? " If the configured GitHub proxy does not support git repositories, remove or change"
+            + " github_proxy."
         : "";
 
     // A github_proxy that is a URI but not a usable URL prefix fails only here.
     if (viaProxy && HasCause<UriFormatException>(ex)) {
       return new UriFormatException(
-          $"The GitHub proxy set in github_proxy does not give a valid URL ({url}). Set a valid"
-          + " URL with 'lip config set github_proxy <URL>', or remove it with"
-          + " 'lip config delete github_proxy'.",
+          $"The configured GitHub proxy does not give a valid URL ({url}).",
           ex);
     }
 
@@ -442,7 +449,7 @@ public class GitRemoteClient(Url? githubProxy, GitObjectCache? objects = null) :
 
   /// The URLs to try for a repository: the GitHub proxy (if applicable), then the original URL.
   private IEnumerable<Url> GetCandidateUrls(Url repoUrl) {
-    Url? proxied = Config.GithubProxy.Rewrite(_githubProxy, repoUrl);
+    Url? proxied = Config.GithubProxyHelper.Rewrite(_githubProxy, repoUrl);
     if (proxied is not null) {
       yield return proxied;
     }
@@ -494,16 +501,16 @@ public class GitRemoteClient(Url? githubProxy, GitObjectCache? objects = null) :
     }
   }
 
-  private static async Task<RemoteInfo> ReadAdvertisement(Url repoUrl) {
+  private async Task<RemoteInfo> ReadAdvertisement(Url repoUrl) {
 
     Url url = repoUrl.Clone()
         .AppendPathSegments("info", "refs")
         .SetQueryParam("service", "git-upload-pack");
     // Flurl drops request headers on redirect by default; without Git-Protocol the redirect
     // target answers with protocol version 0. Authorization is still never forwarded.
-    using IFlurlResponse response = await url
+    using IFlurlResponse response = await Host.HostEnvironment.Request(url, _environment)
         .WithHeader("Git-Protocol", GitProtocolHeader)
-        .WithHeader("User-Agent", UserAgent)
+        .WithHeader("User-Agent", EffectiveUserAgent)
         .WithSettings(settings => settings.Redirects.ForwardHeaders = true)
         .AllowAnyHttpStatus()
         .GetAsync(HttpCompletionOption.ResponseHeadersRead);
@@ -579,7 +586,7 @@ public class GitRemoteClient(Url? githubProxy, GitObjectCache? objects = null) :
     return capabilities;
   }
 
-  private static async Task<GitPackFile> FetchPack(
+  private async Task<GitPackFile> FetchPack(
       RemoteInfo remote,
       IEnumerable<string> wants,
       bool deepen,
@@ -672,14 +679,14 @@ public class GitRemoteClient(Url? githubProxy, GitObjectCache? objects = null) :
     }
   }
 
-  private static async Task PostCommand(RemoteInfo remote, byte[] body, Func<PktLineReader, Task> handle) {
+  private async Task PostCommand(RemoteInfo remote, byte[] body, Func<PktLineReader, Task> handle) {
     Url url = remote.Endpoint.Clone().AppendPathSegment("git-upload-pack");
     ByteArrayContent content = new(body);
     content.Headers.ContentType = new MediaTypeHeaderValue("application/x-git-upload-pack-request");
 
-    using IFlurlResponse response = await url
+    using IFlurlResponse response = await Host.HostEnvironment.Request(url, _environment)
         .WithHeader("Git-Protocol", GitProtocolHeader)
-        .WithHeader("User-Agent", UserAgent)
+        .WithHeader("User-Agent", EffectiveUserAgent)
         .WithHeader("Accept", "application/x-git-upload-pack-result")
         .WithSettings(settings => settings.Redirects.ForwardHeaders = true)
         .WithTimeout(TimeSpan.FromMinutes(30))
@@ -794,10 +801,11 @@ public class GitRemoteClient(Url? githubProxy, GitObjectCache? objects = null) :
 
   // A <N>.tmp file in the cache directory (prot/lip-userspace.7.scd, "Cache"), since lip keeps
   // nothing in the system temp directory.
-  private static FileStream CreateTempFile() {
-    Directory.CreateDirectory(Host.HostEnvironment.Current.CacheDirectory);
+  private FileStream CreateTempFile() {
+    string cacheDir = (_environment ?? Host.HostEnvironment.Current).CacheDir;
+    Directory.CreateDirectory(cacheDir);
     return new FileStream(
-        Path.Join(Host.HostEnvironment.Current.CacheDirectory, $"{Guid.NewGuid():N}.tmp"),
+        Path.Join(cacheDir, $"{Guid.NewGuid():N}.tmp"),
         FileMode.CreateNew,
         FileAccess.ReadWrite,
         FileShare.None,

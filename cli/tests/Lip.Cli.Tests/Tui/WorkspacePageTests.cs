@@ -1,6 +1,9 @@
 using System.IO.Abstractions.TestingHelpers;
+using System.Net;
+using System.Text;
 using System.Text.RegularExpressions;
 using Lip.Cli.Host;
+using Lip.Cli.Infrastructure;
 using Lip.Cli.Tests.Infrastructure;
 using Lip.Cli.Tui;
 using Lip.Cli.Tui.I18n;
@@ -10,11 +13,13 @@ using Lip.Cli.Tui.Pages.Workspaces;
 using Lip.Cli.Tui.Widgets;
 using Lip.Cli.Workspaces;
 using Lip.Sdk.Config;
+using Lip.Sdk.Host;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod;
-using Lip.Sdk.PublicApi;
 using Lip.Sdk.Services;
 using Moq;
+using GameSetup = Lip.Cli.Host.GameSetup;
+using IUserInteraction = Lip.Cli.Infrastructure.IUserInteraction;
 using TuiContext = Lip.Cli.Tui.AppContext;
 
 namespace Lip.Cli.Tests.Tui;
@@ -107,14 +112,16 @@ public sealed class WorkspacePageTests {
   private sealed class Probe(int status, Task? release = null) {
     public int Requests;
 
-    public GithubProbe Check => new(async (_, _) => {
+    public Func<string?, CancellationToken, Task<string?>> Check => async (_, _) => {
       Interlocked.Increment(ref Requests);
       if (release is not null) {
         await release;
       }
 
-      return status;
-    });
+      return status is >= 200 and < 400
+          ? null
+          : $"GitHub answered with the HTTP status {status}.";
+    };
   }
 
   private static TuiHarness Start(
@@ -130,7 +137,7 @@ public sealed class WorkspacePageTests {
         Width = width,
         Height = height,
         FileSystem = fs ?? Files(state),
-        GithubProbe = probe?.Check,
+        ProbeGithub = probe?.Check,
         Pages = Pages(pages),
       });
 
@@ -183,7 +190,9 @@ public sealed class WorkspacePageTests {
     fs.AddFile(
         Path.Join(Root, "server.properties"),
         new MockFileData("level-name=Survival\ngamemode=creative\nserver-port=19140\n"));
-    await new ConfigStore(fs, Mock.Of<IUserInteraction>())
+    TestEnvironment env = new();
+    SdkTestHooks.Bind(env, fs);
+    await Config.Open(new HostServices(env), Root)
         .SetAsync(Scope.Workspace, ConfigStore.RestartKey, ConfigStore.RestartOnFailure, TestContext.Current.CancellationToken);
     using TuiHarness tui = Start(fs: fs);
 
@@ -554,7 +563,9 @@ public sealed class WorkspacePageTests {
   [InlineData("https://proxy.example/")]
   public async Task Github_WithAConfiguredProxy_IsNotChecked(string proxy) {
     MockFileSystem fs = Files();
-    await new ConfigStore(fs, Mock.Of<IUserInteraction>())
+    TestEnvironment env = new();
+    SdkTestHooks.Bind(env, fs);
+    await Config.Open(new HostServices(env), Root)
         .SetAsync(Scope.User, ConfigStore.GithubProxyKey, proxy, TestContext.Current.CancellationToken);
     Probe probe = new(503);
     using TuiHarness tui = Start(probe: probe, fs: fs);
@@ -901,30 +912,30 @@ internal sealed class Modpacks {
   public List<string> Opened { get; } = [];
 
   /// A client of the workspace, which the interface makes.
-  public LipClient Client(IUserInteraction interaction, Func<Stream> hookOutput, string workspace) {
-    Mock<IFileDownloader> downloader = new();
+  public LipWorkspace Client(IUserInteraction interaction, Func<Stream> hookOutput, string workspace) {
+    Mock<Lip.Sdk.Infrastructure.IFileDownloader> downloader = new();
     downloader
         .Setup(d => d.DownloadFile(
             It.IsAny<Flurl.Url>(), It.IsAny<System.IO.Abstractions.IFileInfo>(),
             It.IsAny<Action<Flurl.Url>?>()))
         .Returns<Flurl.Url, System.IO.Abstractions.IFileInfo, Action<Flurl.Url>?>(Download);
-    CacheService cache = new(Fs, interaction);
+    CacheService cache = new(Fs, new Lip.Sdk.Infrastructure.SilentUserInteraction());
     ArchiveProvider archives = new(
         Mock.Of<Lip.Sdk.Git.IGitRemoteClient>(), cache, Fs, downloader.Object);
-    return new LipClient(
-        Fs, interaction, cache, new ConfigStore(Fs, interaction),
-        new McmodService(
-            Fs, interaction, new Lip.Sdk.PackageFile.LockStore(Fs),
-            new Recording(archives, workspace, this), new ArchiveReader(),
-            new Lip.Sdk.Mcmod.Install.McmodInstaller(
-                Fs, new CommandRunner(hookOutput), interaction),
-            workspaceRoot: () => workspace,
-            downloadServerBuilds: () => Task.FromResult(
-                $$"""{ "server/win-x64": ["{{Game}}.01"] }"""),
-            gameProvider: new FakeGameProvider(Fs) {
-              InstallFailure = DownloadFails ? new HttpRequestException("404") : null,
-            },
-            confirmer: new Lip.Cli.Host.UserInteractionConfirmer(interaction) { Game = Lip.Cli.Host.GameConsent.Always }));
+    return TuiHarness.CreateWorkspace(
+        Fs,
+        interaction,
+        hookOutput,
+        workspace,
+        new Recording(archives, workspace, this),
+        gameProvider: new FakeGameProvider(Fs) {
+          InstallFailure = DownloadFails ? new HttpRequestException("404") : null,
+        },
+        transport: new FakeHttpHandler((_, _) => Task.FromResult(
+            new HttpResponseMessage(HttpStatusCode.OK) {
+              Content = new StringContent(
+                  $$"""{ "server/win-x64": ["{{Game}}.01"] }""", Encoding.UTF8, "application/json"),
+            })));
   }
 
   /// In a path picker that shows the folder at shown: types a path in its bar, and presses

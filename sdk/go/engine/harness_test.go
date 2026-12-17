@@ -18,15 +18,15 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/LiteLDev/lip/sdk/go/archive"
-	"github.com/LiteLDev/lip/sdk/go/doc"
-	"github.com/LiteLDev/lip/sdk/go/fetch"
-	"github.com/LiteLDev/lip/sdk/go/gitproto"
 	"github.com/LiteLDev/lip/sdk/go/host"
-	"github.com/LiteLDev/lip/sdk/go/install"
-	"github.com/LiteLDev/lip/sdk/go/pkgfile"
-	"github.com/LiteLDev/lip/sdk/go/pkgmodel"
-	"github.com/LiteLDev/lip/sdk/go/report"
+	"github.com/LiteLDev/lip/sdk/go/internal/archive"
+	"github.com/LiteLDev/lip/sdk/go/internal/doc"
+	"github.com/LiteLDev/lip/sdk/go/internal/fetch"
+	"github.com/LiteLDev/lip/sdk/go/internal/gitproto"
+	"github.com/LiteLDev/lip/sdk/go/internal/install"
+	"github.com/LiteLDev/lip/sdk/go/internal/pkgfile"
+	"github.com/LiteLDev/lip/sdk/go/internal/pkgmodel"
+	"github.com/LiteLDev/lip/sdk/go/versions"
 )
 
 // The test harness: a workspace with the whole pipeline (the
@@ -83,7 +83,7 @@ func (h *harness) restart() {
 	rep := h.rec
 	client := &http.Client{Transport: roundTripFunc(h.serve)}
 	n := 0
-	h.e = New(h.root, Options{Side: h.side, Platform: h.platform, HTTPClient: client}, rep)
+	h.e = newEngine(h.root, engineOpts{Side: h.side, Platform: h.platform, HTTPClient: client}, rep)
 	h.e.cache = fetch.NewHTTPCache(h.cacheDir, rep)
 	h.e.git = h.git
 	h.e.inst = &install.Installer{Reporter: rep, Runner: runFunc(h.runCommand)}
@@ -299,7 +299,7 @@ func (h *harness) update(args ...string) error {
 func (h *harness) must(err error) {
 	h.t.Helper()
 	if err != nil {
-		h.t.Fatalf("%v\n%s", err, FormatError(err))
+		h.t.Fatalf("%v\n%s", err, formatError(err))
 	}
 }
 
@@ -484,14 +484,14 @@ type recorder struct {
 	mu       sync.Mutex
 	infos    []string
 	warnings []string
-	progress []report.Progress
+	progress []host.Progress
 }
 
 func (r *recorder) Info(m string)    { r.mu.Lock(); r.infos = append(r.infos, m); r.mu.Unlock() }
 func (r *recorder) Success(string)   {}
 func (r *recorder) Warning(m string) { r.mu.Lock(); r.warnings = append(r.warnings, m); r.mu.Unlock() }
 func (r *recorder) Error(string)     {}
-func (r *recorder) Progress(p report.Progress) {
+func (r *recorder) Progress(p host.Progress) {
 	r.mu.Lock()
 	r.progress = append(r.progress, p)
 	r.mu.Unlock()
@@ -549,8 +549,16 @@ func equalMaps(t *testing.T, got, want map[string]string) {
 // *install.CommandFailedError with the exit code for a failed command.
 type runFunc func(ctx context.Context, dir, command string, output io.Writer) error
 
-func (f runFunc) Run(ctx context.Context, dir, command string, _ []string, output io.Writer) (int, error) {
-	err := f(ctx, dir, command, output)
+func (f runFunc) Run(ctx context.Context, dir, command string, _ map[string]string, output host.Reporter) (int, error) {
+	var buf bytes.Buffer
+	err := f(ctx, dir, command, &buf)
+	if buf.Len() > 0 && output != nil {
+		for _, line := range strings.Split(strings.TrimRight(buf.String(), "\n"), "\n") {
+			if strings.TrimSpace(line) != "" {
+				output.Info(line)
+			}
+		}
+	}
 	var cf *install.CommandFailedError
 	if errors.As(err, &cf) && cf.ExitCode != nil {
 		return *cf.ExitCode, nil
@@ -563,42 +571,45 @@ func (f runFunc) Run(ctx context.Context, dir, command string, _ []string, outpu
 type stubGame struct {
 	mu        sync.Mutex
 	build     string
+	hint      string
 	asked     int
 	installed []string
 }
 
-func (g *stubGame) Installed(context.Context, string) (*host.GameVersion, error) {
+func (g *stubGame) Installed(context.Context, string) (*versions.GameVersion, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.asked++
 	if g.build == "" {
 		return nil, nil
 	}
-	return &host.GameVersion{Build: g.build}, nil
+	gv := gameOfBuild(g.build, g.hint)
+	return &gv, nil
 }
 
-func (g *stubGame) Install(_ context.Context, _, version, hint string, _ func(report.Progress)) error {
+func (g *stubGame) Install(_ context.Context, _ string, version versions.GameVersion, hint string, _ host.Reporter) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	g.installed = append(g.installed, version+" "+hint)
-	g.build = version
+	g.installed = append(g.installed, version.Build+" "+hint)
+	g.build = version.Build
+	g.hint = hint
 	return nil
 }
 
 // testConfirmer is a host.Confirmer of functions; a nil one answers yes.
 type testConfirmer struct {
-	hooks ConfirmHooksFunc
-	game  func(current *host.GameVersion, wanted host.GameVersion) bool
+	hooks confirmHooksFunc
+	game  func(current *versions.GameVersion, wanted versions.GameVersion) bool
 }
 
-func (c testConfirmer) ConfirmHooks(ctx context.Context, p []HookConfirmation) (bool, error) {
+func (c testConfirmer) ConfirmHooks(ctx context.Context, p []host.HookConfirmation) (bool, error) {
 	if c.hooks == nil {
 		return true, nil
 	}
 	return c.hooks(ctx, p)
 }
 
-func (c testConfirmer) ConfirmGame(_ context.Context, current *host.GameVersion, wanted host.GameVersion) (bool, error) {
+func (c testConfirmer) ConfirmGame(_ context.Context, current *versions.GameVersion, wanted versions.GameVersion) (bool, error) {
 	if c.game == nil {
 		return true, nil
 	}

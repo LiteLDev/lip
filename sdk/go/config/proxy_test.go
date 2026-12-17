@@ -1,33 +1,28 @@
 package config
 
 import (
-	"errors"
 	"testing"
+
+	lip "github.com/LiteLDev/lip/sdk/go"
 )
 
 func TestEffectiveGithubProxy(t *testing.T) {
-	called := false
-	china := func(v bool) func() bool { return func() bool { called = true; return v } }
 	for _, tc := range []struct {
 		name       string
 		value      string
 		configured bool
 		china      bool
 		want       string
-		asks       bool
 	}{
-		{"configured wins outside China", "https://proxy.example", true, false, "https://proxy.example", false},
-		{"configured wins in China", "https://proxy.example", true, true, "https://proxy.example", false},
-		{"configured empty is direct, even in China", "", true, true, "", false},
-		{"not configured in China is the automatic proxy", "", false, true, AutomaticGithubProxy, true},
-		{"not configured outside China is direct", "", false, false, "", true},
+		{"configured wins outside China", "https://proxy.example", true, false, "https://proxy.example"},
+		{"configured wins in China", "https://proxy.example", true, true, "https://proxy.example"},
+		{"configured empty is direct, even in China", "", true, true, ""},
+		{"not configured in China is the automatic proxy", "", false, true, automaticProxy},
+		{"not configured outside China is direct", "", false, false, ""},
 	} {
-		called = false
-		if got := EffectiveGithubProxy(tc.value, tc.configured, china(tc.china)); got != tc.want {
+		v := tc.value
+		if got := EffectiveGithubProxy(&v, tc.configured, tc.china); got != tc.want {
 			t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
-		}
-		if called != tc.asks {
-			t.Errorf("%s: region asked %v, want %v", tc.name, called, tc.asks)
 		}
 	}
 }
@@ -39,7 +34,7 @@ func TestNormalizeGithubProxy(t *testing.T) {
 		want    string
 		wantErr bool
 	}{
-		{name: "empty restores default", input: "  ", want: DefaultGithubProxy},
+		{name: "empty restores default", input: "  ", want: automaticProxy},
 		{name: "https url", input: "https://github.bibk.top", want: "https://github.bibk.top"},
 		{name: "trailing slashes trimmed", input: "https://example.com/proxy///", want: "https://example.com/proxy"},
 		{name: "http url allowed", input: "http://127.0.0.1:8080", want: "http://127.0.0.1:8080"},
@@ -54,7 +49,7 @@ func TestNormalizeGithubProxy(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			got, err := NormalizeGithubProxy(tt.input)
 			if tt.wantErr {
-				if !errors.Is(err, ErrInvalidGithubProxy) || err.Error() != "ERR_PKG_INVALID_GITHUB_PROXY" {
+				if err == nil || lip.CodeOf(err) != lip.CodeInvalidGithubProxy {
 					t.Fatalf("NormalizeGithubProxy(%q) = %q, %v; want ERR_PKG_INVALID_GITHUB_PROXY", tt.input, got, err)
 				}
 				return
@@ -95,7 +90,8 @@ func TestDescribeGithubProxy(t *testing.T) {
 		{"https://user:token@proxy.example/secret?k=v", true, "https://proxy.example/..."},
 		{"not a url", true, "(a value that is not an absolute URL)"},
 	} {
-		if got := DescribeGithubProxy(tc.value, tc.configured); got != tc.want {
+		v := tc.value
+		if got := DescribeGithubProxy(&v, tc.configured); got != tc.want {
 			t.Errorf("DescribeGithubProxy(%q, %v) = %q, want %q", tc.value, tc.configured, got, tc.want)
 		}
 	}

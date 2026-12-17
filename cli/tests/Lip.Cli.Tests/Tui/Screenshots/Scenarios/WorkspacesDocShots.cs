@@ -1,14 +1,13 @@
+using Lip.Cli.Host;
 using Lip.Cli.Tui;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Pages.Server;
 using Lip.Cli.Tui.Pages.Workspace;
 using Lip.Cli.Tui.Pages.Workspaces;
 using Lip.Cli.Tui.Widgets;
-using Lip.Sdk.Mcmod;
-using Lip.Sdk.PublicApi;
+using Lip.Sdk.Engine;
 using Semver;
 using static Lip.Cli.Tests.Tui.Screenshots.Scenarios.ConfigPagesText;
-using GameVersion = Lip.Sdk.Mcmod.GameVersion;
 
 namespace Lip.Cli.Tests.Tui.Screenshots.Scenarios;
 
@@ -427,22 +426,21 @@ public sealed class WorkspacesDocShots(ShotRun run) {
     /// The lines of the dry run, as lip setup would say them; those of SetupOfShots when null.
     public string[]? Plan { get; init; }
 
-    public Task<IReadOnlyList<GameVersion>> GameVersions(
-        LipClient client, OperationSession? session = null) =>
-        setup.GameVersions(client, session);
+    public Task<IReadOnlyList<ServerGameOption>> GameVersions(
+        LipWorkspace client, CancellationToken cancellationToken = default) =>
+        setup.GameVersions(client, cancellationToken);
 
     public Task<IReadOnlyList<SemVersion>> LoaderVersions(
-        LipClient client,
+        LipWorkspace client,
         SemVersion game,
-        CancellationToken cancellationToken,
-        OperationSession? session = null) =>
+        CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<SemVersion>>([
           .. (_loaders.GetValueOrDefault(game.ToString()) ?? [])
               .Select(version => SemVersion.Parse(version)),
         ]);
 
-    public async Task<OperationResult> Setup(
-        LipClient client, SetupRequest request, OperationRun run) {
+    public async Task<PlanOutcome> Setup(
+        LipWorkspace client, SetupRequest request, OperationRun run) {
       if (!run.DryRun || Plan is null) {
         return await setup.Setup(client, request, run);
       }
@@ -451,7 +449,7 @@ public sealed class WorkspacesDocShots(ShotRun run) {
         await harness.InteractionOf(client).PrintInfo(line);
       }
 
-      return OperationResult.Changed;
+      return TestOutcomes.GameInstall;
     }
   }
 }

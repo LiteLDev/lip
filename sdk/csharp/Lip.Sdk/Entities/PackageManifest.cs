@@ -5,7 +5,7 @@ using Semver;
 
 namespace Lip.Sdk.Entities;
 
-public record PackageManifest {
+internal record PackageManifest {
   private const int _currentFormatVersion = 3;
   private const string _currentFormatUuid = "289f771f-2c9a-4d73-9f3f-8492495a924d";
 

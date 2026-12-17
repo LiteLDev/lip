@@ -1,24 +1,22 @@
-// Package config reads and writes the configuration of lip
-// (prot/config.toml.5.scd): the user configuration, config.toml in the
-// config directory (github_proxy, language, run_hooks), and the workspace
-// configuration, .lip/config.toml in a workspace (restart). It also decides
-// the GitHub proxy that the requests use: the configured one, or the
-// automatic proxy when the user is in mainland China (prot/config.toml.5.scd,
-// "Region"), and holds the GitHub proxy input rule of the launchers.
+// Package config reads and writes user and workspace configuration files,
+// evaluates GitHub proxy settings and checks mainland China region rules
+// (prot/lip-sdk.3.scd, "config"; prot/config.toml.5.scd).
 package config
 
-import (
-	"strings"
-
-	"github.com/LiteLDev/lip/sdk/go/host"
+// Configuration keys (prot/config.toml.5.scd).
+const (
+	Language    = "language"
+	RunHooks    = "run_hooks"
+	Restart     = "restart"
+	GithubProxy = "github_proxy"
 )
 
-// FileName is the name of the configuration file of each scope.
-const FileName = "config.toml"
-
-// Dir is the config directory (prot/lip-userspace.7.scd, "Directories"): the
-// config directory of the Environment of the host (host.Env().ConfigDir()),
-// trimmed; "" when the host gives none.
-func Dir() string {
-	return strings.TrimSpace(host.Env().ConfigDir())
-}
+const (
+	fileName       = "config.toml"
+	liprcFileName  = "liprc.json"
+	configFormat   = 4
+	formatKey      = "format"
+	restartNever   = "never"
+	restartOnFail  = "on-failure"
+	automaticProxy = "https://gh-proxy.org/https://github.com"
+)

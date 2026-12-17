@@ -1,5 +1,6 @@
 package org.levimc.lip.sources;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
@@ -14,13 +15,14 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.levimc.lip.Cancel;
+import org.levimc.lip.ErrorCodes;
+import org.levimc.lip.LipException;
+
 /**
- * A directory archive (lip-package(7), "Terms"): the regular files below a directory of the local file system, keyed
- * by their '/'-separated path relative to it, in ordinal order. Links are not followed and special files are left
- * out; a directory that cannot be read fails the listing rather than being left out. Files are read where they are,
- * when opened.
+ * A directory archive (lip-package(7), "Terms"): package-private implementation of {@link ArchiveSource}.
  */
-public final class DirectorySource implements ArchiveSource {
+final class DirectorySource implements ArchiveSource {
     private final File root;
     private final List<String> keys;
     private final Map<String, Long> sizes = new HashMap<>();
@@ -57,15 +59,43 @@ public final class DirectorySource implements ArchiveSource {
     }
 
     @Override
-    public InputStream stream(String key) throws IOException {
+    public byte[] open(String file, Cancel cancel) throws LipException {
+        return readAll(this, file, cancel);
+    }
+
+    static byte[] readAll(ArchiveSource src, String file, Cancel cancel) throws LipException {
+        if (cancel != null && cancel.isCancelled()) {
+            throw new LipException(ErrorCodes.ERR_PKG_TASK_CANCELLED, "the operation was cancelled");
+        }
+        try (InputStream in = src instanceof DirectorySource
+                ? ((DirectorySource) src).stream(file)
+                : ((ZipSource) src).stream(file)) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            for (int n; (n = in.read(buf)) > 0; ) {
+                if (cancel != null && cancel.isCancelled()) {
+                    throw new LipException(ErrorCodes.ERR_PKG_TASK_CANCELLED, "the operation was cancelled");
+                }
+                out.write(buf, 0, n);
+            }
+            return out.toByteArray();
+        } catch (IOException e) {
+            throw new LipException(ErrorCodes.ERR_PKG_OPERATION_FAILED, "cannot read " + file + ": " + e.getMessage(), e);
+        }
+    }
+
+    InputStream stream(String key) throws IOException {
         if (!sizes.containsKey(key)) throw new IOException(key + " is not a file of " + root);
         Path p = new File(root, key).toPath();
         return new FileInputStream(p.toFile());
     }
 
-    @Override
-    public long size(String key) {
+    long size(String key) {
         Long n = sizes.get(key);
         return n == null ? -1 : n;
+    }
+
+    @Override
+    public void close() {
     }
 }

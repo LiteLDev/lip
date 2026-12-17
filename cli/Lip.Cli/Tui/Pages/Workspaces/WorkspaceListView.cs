@@ -1,9 +1,9 @@
 using System.IO.Abstractions;
+using Lip.Cli.Host;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Widgets;
 using Lip.Cli.Workspaces;
-using Lip.Sdk.Mcmod;
-using Lip.Sdk.PublicApi;
+using Lip.Sdk.Engine;
 
 namespace Lip.Cli.Tui.Pages.Workspaces;
 
@@ -335,7 +335,7 @@ public sealed class WorkspaceListView {
     AppContext context = Context;
     context.Show(PathPicker.OpenFile(
         WorkspacesText.ImportTitle, start ?? context.Workspace,
-        [GameDependency.ModpackExtension, ".zip"],
+        [".mcmodpack", ".zip"],
         modpack => ChooseFolder(
             modpack,
             context.FileSystem.Path.GetDirectoryName(context.Workspace) ?? context.Workspace,
@@ -424,12 +424,25 @@ public sealed class WorkspaceListView {
   private void Install(string modpack) {
     SelectCurrent();
     AppContext context = Context;
-    LipClient client = context.Client;
-    // The plan that the user applies confirms what a setup uninstalls.
+    LipWorkspace client = context.Client;
     context.PlanAndRun(
         WorkspacesText.ImportOperation(context.FileSystem.Path.GetFileName(modpack)),
-        run => client.Install(
-            [modpack], run.DryRun, run.Token, run.AcceptEula, confirmed: true, run.Session),
+        async run => {
+          if (run.DryRun) {
+            return PlanOutcome.Of(await run.Engine.PlanAsync([modpack], update: false, run.Token));
+          }
+
+          LipClients.UseOptions(client, false, false, GameConsent.License, run.AcceptEula);
+          try {
+            bool ignore = await client.IgnoreScriptsAsync(false, run.Token);
+            await run.Engine.InstallAsync(
+                [modpack], new OperationOptions(DryRun: false, IgnoreScripts: ignore), run.Token);
+            return PlanOutcome.Empty;
+          }
+          finally {
+            LipClients.UseOptions(client, false, false);
+          }
+        },
         notApplied: () => context.Toast(WorkspacesText.ImportNotApplied, ToastKind.Info));
   }
 

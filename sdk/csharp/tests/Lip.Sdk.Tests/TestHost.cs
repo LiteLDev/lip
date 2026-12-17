@@ -1,5 +1,5 @@
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
-using CliWrap;
 using Lip.Sdk.Host;
 using Lip.Sdk.Infrastructure;
 
@@ -10,6 +10,10 @@ namespace Lip.Sdk.Tests;
 /// "Directories"), and the environment variables of the process. It has no time zone or locale:
 /// the tests decide the region (TestRegion).
 internal sealed class TestEnvironment : IEnvironment {
+  private static readonly HttpMessageHandler s_transport = new SocketsHttpHandler {
+    UseProxy = true,
+  };
+
   public static TestEnvironment Instance { get; } = new();
 
   public string AppName => "lip";
@@ -18,31 +22,31 @@ internal sealed class TestEnvironment : IEnvironment {
 
   public string Platform => "win-x64";
 
-  public string ConfigDirectory => OperatingSystem.IsWindows()
+  public string ConfigDir => OperatingSystem.IsWindows()
       ? Path.Join(Folder(Environment.SpecialFolder.ApplicationData), "lip")
       : Path.Join(XdgHome("XDG_CONFIG_HOME", ".config"), "lip");
 
-  public string CacheDirectory => OperatingSystem.IsWindows()
+  public string CacheDir => OperatingSystem.IsWindows()
       ? Path.Join(Folder(Environment.SpecialFolder.LocalApplicationData), "lip", "Cache")
       : Path.Join(XdgHome("XDG_CACHE_HOME", ".cache"), "lip");
 
-  public string DataDirectory => OperatingSystem.IsWindows()
+  public string DataDir => OperatingSystem.IsWindows()
       ? Path.Join(Folder(Environment.SpecialFolder.LocalApplicationData), "lip", "Data")
       : Path.Join(XdgHome("XDG_DATA_HOME", Path.Join(".local", "share")), "lip");
 
-  public string StateDirectory => OperatingSystem.IsWindows()
+  public string StateDir => OperatingSystem.IsWindows()
       ? Path.Join(Folder(Environment.SpecialFolder.LocalApplicationData), "lip", "State")
       : Path.Join(XdgHome("XDG_STATE_HOME", Path.Join(".local", "state")), "lip");
 
-  public string? TimeZone => null;
+  public string TimeZone => "";
 
-  public IReadOnlyList<string?> Locales => [];
+  public IReadOnlyList<string> Locales => [];
 
-  public HttpMessageHandler? HttpHandler => null;
+  public HttpMessageHandler Transport => s_transport;
 
-  public Uri? ProxyFor(Uri destination) => null;
+  public Uri? ProxyFor(Uri url) => null;
 
-  public string? GetEnvironmentVariable(string name) => Environment.GetEnvironmentVariable(name);
+  public string? GetEnv(string name) => Environment.GetEnvironmentVariable(name);
 
   [ModuleInitializer]
   internal static void UseInTests() => HostEnvironment.Default ??= Instance;
@@ -59,11 +63,11 @@ internal sealed class TestEnvironment : IEnvironment {
 
 /// The directories of lip in the tests (TestEnvironment).
 internal static class LipDirectories {
-  public static string Config => HostEnvironment.Current.ConfigDirectory;
+  public static string Config => HostEnvironment.Current.ConfigDir;
 
-  public static string Cache => HostEnvironment.Current.CacheDirectory;
+  public static string Cache => HostEnvironment.Current.CacheDir;
 
-  public static string Data => HostEnvironment.Current.DataDirectory;
+  public static string Data => HostEnvironment.Current.DataDir;
 }
 
 /// What a test sees of the hook commands that the SDK runs: each command and the workspace root
@@ -79,8 +83,8 @@ internal sealed class HookRunner(IHookRunner hooks) : ICommandRunner {
   public async Task<int> RunAsync(
       string directory,
       string command,
-      IReadOnlyDictionary<string, string> environment,
-      Stream? output,
+      IReadOnlyDictionary<string, string> env,
+      IReporter output,
       CancellationToken cancellationToken) {
     try {
       await hooks.Run(command, directory);
@@ -99,20 +103,39 @@ internal sealed class ShellCommandRunner : ICommandRunner {
   public async Task<int> RunAsync(
       string directory,
       string command,
-      IReadOnlyDictionary<string, string> environment,
-      Stream? output,
+      IReadOnlyDictionary<string, string> env,
+      IReporter output,
       CancellationToken cancellationToken) {
-    Command cli = OperatingSystem.IsWindows()
-        ? Cli.Wrap(Path.Join(Environment.SystemDirectory, "cmd.exe"))
-            .WithArguments($"/s /c \"{command}\"")
-        : Cli.Wrap("sh").WithArguments(["-c", command]);
-    CommandResult result = await cli
-        .WithWorkingDirectory(directory)
-        .WithEnvironmentVariables(environment.ToDictionary(v => v.Key, v => (string?)v.Value))
-        .WithStandardOutputPipe(output is null ? PipeTarget.Null : PipeTarget.ToStream(output))
-        .WithStandardErrorPipe(output is null ? PipeTarget.Null : PipeTarget.ToStream(output))
-        .WithValidation(CommandResultValidation.None)
-        .ExecuteAsync(cancellationToken);
-    return result.ExitCode;
+    ProcessStartInfo psi = OperatingSystem.IsWindows()
+        ? new ProcessStartInfo(Path.Join(Environment.SystemDirectory, "cmd.exe")) {
+          Arguments = $"/s /c \"{command}\"",
+        }
+        : new ProcessStartInfo("sh") {
+          ArgumentList = { "-c", command },
+        };
+    psi.WorkingDirectory = directory;
+    psi.UseShellExecute = false;
+    psi.RedirectStandardOutput = true;
+    psi.RedirectStandardError = true;
+    foreach ((string k, string v) in env) {
+      psi.Environment[k] = v;
+    }
+
+    using Process process = Process.Start(psi)
+        ?? throw new CommandFailedException($"Could not start shell to run '{command}'.");
+    Task<string> stdout = process.StandardOutput.ReadToEndAsync(cancellationToken);
+    Task<string> stderr = process.StandardError.ReadToEndAsync(cancellationToken);
+    await process.WaitForExitAsync(cancellationToken);
+    string outText = await stdout;
+    string errText = await stderr;
+    if (outText.Length > 0) {
+      output.Info(outText);
+    }
+
+    if (errText.Length > 0) {
+      output.Warning(errText);
+    }
+
+    return process.ExitCode;
   }
 }

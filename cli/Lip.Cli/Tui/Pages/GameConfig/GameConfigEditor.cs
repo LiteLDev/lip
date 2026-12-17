@@ -1,7 +1,7 @@
+using System.Text;
+using Lip.Cli.Host;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Widgets;
-using Lip.Sdk.PublicApi;
-using Lip.Sdk.ServerFiles;
 
 namespace Lip.Cli.Tui.Pages.GameConfig;
 
@@ -297,13 +297,13 @@ public sealed partial class GameConfigEditor {
     int generation = _generation;
     // The server may write the files after they are read here, until it has stopped.
     bool ran = ReadOnly;
-    LipClient client = Context.Client;
+    LipWorkspace client = Context.Client;
     string workspace = Context.Workspace;
     Context.Background(
         async () => new GameFile[] {
           await ReadProperties(client),
-          await ReadPlayers(client, PlayerLists.AllowlistFileName),
-          await ReadPlayers(client, PlayerLists.PermissionsFileName),
+          await ReadPlayers(client, PlayerListFile.AllowlistFileName),
+          await ReadPlayers(client, PlayerListFile.PermissionsFileName),
         },
         files => {
           if (generation != _generation) {
@@ -325,21 +325,49 @@ public sealed partial class GameConfigEditor {
         });
   }
 
-  private static async Task<GameFile> ReadProperties(LipClient client) {
+  private static async Task<GameFile> ReadProperties(LipWorkspace client) {
     try {
-      return new PropertiesFile(await client.ReadConfigFile(ServerProperties.FileName), null);
+      return new PropertiesFile(await ReadWorkspaceFile(client, PropertiesFile.FileName), null);
     }
     catch (Exception ex) {
       return new PropertiesFile(null, ex.Message);
     }
   }
 
-  private static async Task<GameFile> ReadPlayers(LipClient client, string name) {
+  private static async Task<GameFile> ReadPlayers(LipWorkspace client, string name) {
     try {
-      return new PlayerListFile(name, await client.ReadConfigFile(name), null);
+      return new PlayerListFile(name, await ReadWorkspaceFile(client, name), null);
     }
     catch (Exception ex) {
       return new PlayerListFile(name, null, ex.Message);
+    }
+  }
+
+  private static async Task<string?> ReadWorkspaceFile(LipWorkspace client, string name) {
+    string full = client.FileSystem.Path.Join(client.WorkspaceRoot, name);
+    if (!client.FileSystem.File.Exists(full)) {
+      return null;
+    }
+
+    UTF8Encoding strict = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+    return strict.GetString(await client.FileSystem.File.ReadAllBytesAsync(full));
+  }
+
+  private static async Task WriteWorkspaceFile(LipWorkspace client, string name, string text) {
+    string full = client.FileSystem.Path.Join(client.WorkspaceRoot, name);
+    string temp = full + ".tmp";
+    await client.FileSystem.File.WriteAllBytesAsync(temp, Encoding.UTF8.GetBytes(text));
+    try {
+      client.FileSystem.File.Move(temp, full, overwrite: true);
+    }
+    catch {
+      try {
+        client.FileSystem.File.Delete(temp);
+      }
+      catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+      }
+
+      throw;
     }
   }
 
@@ -364,7 +392,7 @@ public sealed partial class GameConfigEditor {
       return;
     }
 
-    LipClient client = Context.Client;
+    LipWorkspace client = Context.Client;
     AppContext context = Context;
     string workspace = Context.Workspace;
     List<(GameFile File, string Text)> written = [];
@@ -397,7 +425,7 @@ public sealed partial class GameConfigEditor {
                 return;
               }
 
-              await client.WriteConfigFile(file.Name, text);
+              await WriteWorkspaceFile(client, file.Name, text);
               written.Add((file, text));
             }
           }
@@ -439,9 +467,9 @@ public sealed partial class GameConfigEditor {
   }
 
   /// The text of a file now, null when it does not exist; not Read when it cannot be read.
-  private static async Task<(bool Read, string? Text)> ReadNow(LipClient client, string name) {
+  private static async Task<(bool Read, string? Text)> ReadNow(LipWorkspace client, string name) {
     try {
-      return (true, await client.ReadConfigFile(name));
+      return (true, await ReadWorkspaceFile(client, name));
     }
     catch (Exception) {
       return (false, null);
@@ -456,8 +484,8 @@ public sealed partial class GameConfigEditor {
   private void RefreshEntries() {
     for (int section = 0; section < _lists.Length; section++) {
       _lists[section].Items = _files?[section] switch {
-        PropertiesFile { Properties: { } properties } =>
-            [.. Enumerable.Range(0, properties.Properties.Count)],
+        PropertiesFile { Editable: true } properties =>
+            [.. Enumerable.Range(0, properties.Entries.Count)],
         PlayerListFile { Editable: true } players =>
             [AddRow, .. Enumerable.Range(0, players.Players.Count)],
         _ => [],

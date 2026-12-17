@@ -12,7 +12,7 @@ namespace Lip.Sdk.Json;
 /// Thrown when a TOML file is not a TOML document that represents a JSON value
 /// (prot/lip-protocol.7.scd, "TOML file"). The message says what is wrong with the file, and where
 /// when that is known; the caller names the file.
-public class TomlFormatException(string message, Exception? inner = null)
+internal class TomlFormatException(string message, Exception? inner = null)
     : LipException(ErrorCodes.TomlParse, message, inner);
 
 /// TOML files (prot/lip-protocol.7.scd, "TOML file"): a TOML document in UTF-8, read as the JSON value
@@ -27,7 +27,7 @@ public class TomlFormatException(string message, Exception? inner = null)
 /// then each array of objects, at least one of which holds an object or an array of objects, as
 /// an [[array of tables]]. Any other object is written as an inline table. The result reads back
 /// as the same JSON value.
-public static partial class TomlJson {
+internal static partial class TomlJson {
   /// The nesting depth of collections, as JsonDocument allows by default.
   private const int _maxDepth = 64;
 

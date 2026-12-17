@@ -95,7 +95,7 @@ public class ZipSourceTests {
 
     // Assert
     Assert.Contains("'a.txt'", ex.Message);
-    Assert.Contains("lip cache clean", ex.Message);
+    Assert.Contains("clear the cache", ex.Message);
   }
 
   [Fact]

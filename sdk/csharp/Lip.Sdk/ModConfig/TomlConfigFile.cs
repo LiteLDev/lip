@@ -8,7 +8,7 @@ namespace Lip.Sdk.ModConfig;
 /// A TOML configuration file of a mod (prot/lip-tui.1.scd, "Configuration"): read as a TOML
 /// file, and saved by changing its text only where its value changed (TomlPatcher), or written
 /// whole when that cannot be done.
-public sealed class TomlConfigFile {
+internal sealed class TomlConfigFile {
   private const char _bom = '﻿';
 
   // The text of the file without its byte order mark, and the value it holds.

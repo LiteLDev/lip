@@ -1,5 +1,7 @@
 package org.levimc.lip.engine;
 
+import org.levimc.lip.internal.SemVerCore;
+
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.Locale;
@@ -12,7 +14,7 @@ import java.util.regex.Pattern;
  * or {@code file:} URIs (the app passes nothing else); a local source is written as the {@code file:}
  * URI of its absolute path (cli 3).
  */
-public final class Source {
+final class Source {
     enum Kind { REPO, URL, LOCAL }
 
     private static final Pattern VARIANT = Pattern.compile("[a-z0-9_]+(/[a-z0-9_]+)?");
@@ -24,7 +26,7 @@ public final class Source {
     /** The variant of the source, "" without '#'. */
     final String variant;
     /** For a repository with a ref, exactly one of these is set; {@link #rev} is lowercase. */
-    final SemVer version;
+    final SemVerCore version;
     final String branch, tag, rev;
     private final String text;
     /** The ref as written after '@', or null. */
@@ -46,13 +48,13 @@ public final class Source {
                 r = ref.substring(4);
                 if (!COMMIT.matcher(r).matches()) throw new IllegalArgumentException("'" + r + "' is not a commit id");
                 r = r.toLowerCase(Locale.ROOT);
-            } else if (SemVer.parse(ref) == null) {
+            } else if (SemVerCore.parse(ref) == null) {
                 throw new IllegalArgumentException("'" + ref + "' is not a version, branch:, tag: or rev: ref");
             } else {
                 v = ref;
             }
         }
-        version = v == null ? null : SemVer.parse(v);
+        version = v == null ? null : SemVerCore.parse(v);
         branch = b;
         tag = t;
         rev = r;

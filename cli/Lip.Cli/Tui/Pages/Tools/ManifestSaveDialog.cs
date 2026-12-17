@@ -1,23 +1,15 @@
 using System.Text.Json.Nodes;
+using Lip.Cli.Host;
 using Lip.Cli.Tui.I18n;
+using Lip.Cli.Tui.Pages.GetMods;
 using Lip.Cli.Tui.Widgets;
-using Lip.Sdk.Catalog;
-using Lip.Sdk.Json;
-using Lip.Sdk.Mcmod;
-using Lip.Sdk.PackageFile;
-using Lip.Sdk.PublicApi;
+using Lip.Sdk.Engine;
+using Lip.Sdk.Versions;
 using Semver;
-using GameVersion = Lip.Sdk.Mcmod.GameVersion;
 
 namespace Lip.Cli.Tui.Pages.Tools;
 
-/// Asks to confirm what the lip.toml editor writes: the values that change, whether the text of
-/// the file is kept, and what is expected when the package is installed on a server with the
-/// BDS and the LeviLamina that the user chooses (InstallPrediction), each package checked in the
-/// background. ↑↓ and Tab move between the choices and the buttons, ←→ change them; Save writes,
-/// Esc or Back goes back to the editor.
 public sealed class ManifestSaveDialog : Dialog {
-  // The rows of changes shown at most; the rest are counted.
   private const int MostChanges = 8;
 
   private readonly PackageDraft _draft;
@@ -31,14 +23,13 @@ public sealed class ManifestSaveDialog : Dialog {
   private readonly ButtonRow _buttons;
 
   private bool _started;
-  private IReadOnlyList<GameVersion>? _games;
+  private IReadOnlyList<ServerGameOption>? _games;
   private string? _gamesError;
   private int _game;
-  private CatalogWorkspace? _installed;
+  private WorkspaceTarget? _installed;
   private IReadOnlyList<SemVersion>? _loaders;
   private int _loader;
   private int _variant;
-  // Which choice has the focus: the game, the loader, the variant, or the buttons last.
   private int _focus;
   private int _generation;
   private List<(string Package, Prediction? Prediction)> _predictions = [];
@@ -61,7 +52,6 @@ public sealed class ManifestSaveDialog : Dialog {
     _focus = Choices;
   }
 
-  /// How many choices there are above the buttons.
   private int Choices => _variants.Count > 1 ? 3 : 2;
 
   public override IReadOnlyList<Hint> Hints => [
@@ -78,24 +68,27 @@ public sealed class ManifestSaveDialog : Dialog {
 
   public override void OnTick() => Start();
 
-  /// Reads the versions of the game, and what the workspace has, once.
   private void Start() {
     if (_started || Owner is null) {
       return;
     }
 
     _started = true;
-    LipClient client = Context.Client;
+    LipWorkspace client = Context.Client;
     IServerSetup setup = Context.ServerSetup;
     Context.Background(
         async () => {
-          IReadOnlyList<GameVersion> games = await setup.GameVersions(client);
-          CatalogWorkspace installed;
+          IReadOnlyList<ServerGameOption> games = await setup.GameVersions(client);
+          WorkspaceTarget installed;
           try {
-            installed = CatalogWorkspace.Of(await client.ListPackages());
+            Engine engine = await client.OpenEngineAsync();
+            GameVersion? g = await engine.GameAsync();
+            IReadOnlyList<InstalledPackage> pkgs = await engine.PackagesAsync();
+            string? l = pkgs.FirstOrDefault(p => GameSetup.IsLoaderRepository(p.Id))?.Version;
+            installed = new WorkspaceTarget(g, l);
           }
           catch (Exception ex) when (ex is not OperationCanceledException) {
-            installed = new CatalogWorkspace(null, null);
+            installed = new WorkspaceTarget(null, null);
           }
 
           return (games, installed);
@@ -103,7 +96,8 @@ public sealed class ManifestSaveDialog : Dialog {
         read => {
           _games = [.. read.games.Where(g => g.Windows)];
           _installed = read.installed;
-          int has = _games.ToList().FindIndex(g => g.Version.ToString() == read.installed.Game);
+          string? installedVer = read.installed.Game?.Patch ?? read.installed.Game?.Release;
+          int has = _games.ToList().FindIndex(g => g.Version.ToString() == installedVer);
           _game = Math.Max(0, has);
           ReadLoaders();
         },
@@ -113,12 +107,10 @@ public sealed class ManifestSaveDialog : Dialog {
         });
   }
 
-  /// Reads the versions of LeviLamina for the game chosen.
   private void ReadLoaders() {
     _loadersRead?.Cancel();
     _loaders = null;
     if (Game is not { } game) {
-      // Without a game there is no LeviLamina to choose; the package itself is predicted.
       _loaders = [];
       _loader = 0;
       Predict();
@@ -127,7 +119,7 @@ public sealed class ManifestSaveDialog : Dialog {
 
     CancellationTokenSource read = new();
     _loadersRead = read;
-    LipClient client = Context.Client;
+    LipWorkspace client = Context.Client;
     IServerSetup setup = Context.ServerSetup;
     Context.Background(
         () => setup.LoaderVersions(client, game, read.Token),
@@ -149,8 +141,6 @@ public sealed class ManifestSaveDialog : Dialog {
         });
   }
 
-  /// The LeviLamina offered first: that of the workspace, otherwise the newest in the range
-  /// that the package depends on it with, otherwise the newest.
   private int DefaultLoader(IReadOnlyList<SemVersion> loaders) {
     int has = loaders.ToList().FindIndex(l => l.ToString() == _installed?.Loader);
     if (has >= 0) {
@@ -160,13 +150,11 @@ public sealed class ManifestSaveDialog : Dialog {
     string variant = _variants.Count == 0 ? "" : _variants[_variant];
     DependencyDraft? dependency = InstallPrediction.Entry(_draft, variant)?.Dependencies
         .FirstOrDefault(d => GameSetup.IsLoaderRepository(d.Id));
-    return dependency is not null && VersionRange.TryParse(dependency.Range, out VersionRange? range)
-        ? Math.Max(0, loaders.ToList().FindIndex(range!.IsSatisfiedBy))
+    return dependency is not null
+        ? Math.Max(0, loaders.ToList().FindIndex(l => Versions.Satisfies(l.ToString(), dependency.Range)))
         : 0;
   }
 
-  /// Works out what is expected for the choices, the package itself at once, each dependency
-  /// once what is known of it is read.
   private void Predict() {
     int generation = ++_generation;
     string variant = _variants.Count == 0 ? "" : _variants[_variant];
@@ -179,7 +167,7 @@ public sealed class ManifestSaveDialog : Dialog {
     SemVersion? loader = Loader;
     EntryDraft? entry = InstallPrediction.Entry(_draft, variant);
     foreach (DependencyDraft dependency in (entry?.Dependencies ?? [])
-        .Where(d => !DependencyKinds.IsFake(d.Package))) {
+        .Where(d => !d.Package.StartsWith('@'))) {
       int index = _predictions.Count;
       _predictions.Add((dependency.Package, null));
       Task<PackageLookup> lookup = _lookup(dependency.Id);
@@ -232,7 +220,6 @@ public sealed class ManifestSaveDialog : Dialog {
 
     List<StyledLine> wrapped = [.. top.SelectMany(line => TextWidth.Wrap(line, textWidth))];
     List<string> about = TextWidth.Wrap(ManifestEditorText.PredictionAbout, textWidth);
-    // The prediction and the buttons keep their rows; the changes take what is left.
     int below = 1 + 1 + about.Count + Choices + _predictions.Count + 2;
     Rect inner = Ui.DialogFrame(
         screen, ManifestEditorText.SaveTitle, width, wrapped.Count + below + 2);
@@ -340,7 +327,6 @@ public sealed class ManifestSaveDialog : Dialog {
         Predict();
         break;
       case 1 when _loaders is { } loaders:
-        // The versions, then none.
         _loader = (_loader + loaders.Count + 1 + step) % (loaders.Count + 1);
         Predict();
         break;
@@ -357,8 +343,6 @@ public sealed class ManifestSaveDialog : Dialog {
     _confirmed();
   }
 
-  /// The values that change from before to after, one line each: ~ for a value that changes,
-  /// + for one that is added, - for one that is removed.
   private static List<StyledLine> Changes(JsonObject before, JsonObject after) {
     Dictionary<string, string> old = [];
     Dictionary<string, string> now = [];
@@ -380,13 +364,11 @@ public sealed class ManifestSaveDialog : Dialog {
     return lines;
   }
 
-  /// The values of a document by their paths, each written as in TOML: tables and arrays of
-  /// tables are gone through, any other value is one.
   private static void Flatten(JsonNode? node, string path, Dictionary<string, string> values) {
     switch (node) {
       case JsonObject obj when obj.Count > 0 || path.Length == 0:
         foreach ((string key, JsonNode? value) in obj) {
-          string name = TomlJson.QuoteKey(key);
+          string name = PackageFileStore.QuoteKey(key);
           Flatten(value, path.Length == 0 ? name : $"{path}.{name}", values);
         }
 
@@ -400,7 +382,7 @@ public sealed class ManifestSaveDialog : Dialog {
       case null:
         break;
       default:
-        values[path] = TomlJson.Inline(node);
+        values[path] = PackageFileStore.Inline(node);
         break;
     }
   }

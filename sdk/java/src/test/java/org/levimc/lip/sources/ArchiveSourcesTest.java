@@ -9,11 +9,9 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
-import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.Arrays;
@@ -25,13 +23,8 @@ public class ArchiveSourcesTest {
     @Rule
     public TemporaryFolder tmp = new TemporaryFolder();
 
-    private static String read(ArchiveSource s, String key) throws IOException {
-        try (InputStream in = s.stream(key)) {
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] buf = new byte[256];
-            for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
-            return new String(out.toByteArray(), StandardCharsets.UTF_8);
-        }
+    private static String read(ArchiveSource s, String key) throws Exception {
+        return new String(s.open(key, null), StandardCharsets.UTF_8);
     }
 
     private static void write(File f, String s) throws IOException {
@@ -46,7 +39,7 @@ public class ArchiveSourcesTest {
         write(new File(root, "a.txt"), "22");
         write(new File(root, "B"), "");
         Files.createSymbolicLink(new File(root, "link").toPath(), new File(root, "a.txt").toPath());
-        try (ArchiveSource s = new DirectorySource(root)) {
+        try (DirectorySource s = new DirectorySource(root)) {
             assertEquals(Arrays.asList("B", "a.txt", "a/x"), s.files());
             assertEquals("22", read(s, "a.txt"));
             assertEquals(2, s.size("a.txt"));
@@ -55,7 +48,6 @@ public class ArchiveSourcesTest {
                 s.stream("link");
                 fail();
             } catch (IOException expected) {
-                // not a file of the source
             }
         }
     }
@@ -83,7 +75,6 @@ public class ArchiveSourcesTest {
                 s.stream("dir");
                 fail();
             } catch (IOException expected) {
-                // a directory is no file of the source
             }
         }
     }
@@ -97,7 +88,6 @@ public class ArchiveSourcesTest {
                 ZipSource.open(f).close();
                 fail(f.getName());
             } catch (IOException expected) {
-                // refused
             }
         }
     }

@@ -7,13 +7,18 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 import org.junit.Test;
-import org.levimc.lip.Conformance;
 import org.levimc.lip.Cancel;
+import org.levimc.lip.Conformance;
+import org.levimc.lip.host.Host;
+import org.levimc.lip.host.TestEnvironment;
+import org.levimc.lip.internal.ClientVersionsCore;
+import org.levimc.lip.internal.SemVerCore;
+import org.levimc.lip.internal.VersionsInternal;
 import org.levimc.lip.versions.GameVersion;
-import org.levimc.lip.versions.Versions;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -29,16 +34,12 @@ import okhttp3.ResponseBody;
 
 /** The lists of builds of the game, one rule for the server and the client (lip-sdk(3), "Game versions"). */
 public class GameVersionsTest {
-    /**
-     * conformance/server/packages.json: the versions that the builds list names, highest first, with the build of each
-     * variant ("" and "windows": server/win-x64; "linux": server/linux-x64).
-     */
     @Test
     public void serverVersionsAgreeWithPackagesJson() {
         JsonObject f = Conformance.json("server/packages.json").getAsJsonObject();
         String list = Conformance.text(f.get("file").getAsString());
-        Map<String, GameVersion> win = Versions.byVersion(Catalog.readGameVersions(Catalog.SIDE_SERVER, "win-x64", list));
-        Map<String, GameVersion> linux = Versions.byVersion(Catalog.readGameVersions(Catalog.SIDE_SERVER, "linux-x64", list));
+        Map<String, GameVersion> win = VersionsInternal.byVersion(CatalogClient.readGameVersions("server", "win-x64", list));
+        Map<String, GameVersion> linux = VersionsInternal.byVersion(CatalogClient.readGameVersions("server", "linux-x64", list));
         List<String> want = new ArrayList<>();
         Map<String, String> windowsBuilds = new LinkedHashMap<>(), linuxBuilds = new LinkedHashMap<>();
         for (JsonElement e : f.getAsJsonArray("packages")) {
@@ -55,7 +56,7 @@ public class GameVersionsTest {
         assertTrue(want.size() > 100);
         List<String> got = new ArrayList<>(win.keySet());
         for (String v : linux.keySet()) if (!got.contains(v)) got.add(v);
-        got.sort((a, b) -> -org.levimc.lip.engine.SemVer.compare(a, b));
+        got.sort((a, b) -> -SemVerCore.compare(a, b));
         assertEquals(want, got);
         Map<String, String> gotWindows = new LinkedHashMap<>(), gotLinux = new LinkedHashMap<>();
         for (Map.Entry<String, GameVersion> e : win.entrySet()) gotWindows.put(e.getKey(), e.getValue().build());
@@ -64,7 +65,6 @@ public class GameVersionsTest {
         assertEquals(linuxBuilds, gotLinux);
     }
 
-    /** conformance/versions/game.json, "files", once the fixture is in the tree: both sides. */
     @Test
     public void gameJsonFiles() {
         if (!Conformance.file("versions/game.json").isFile()) return;
@@ -72,7 +72,7 @@ public class GameVersionsTest {
         for (JsonElement e : Conformance.json("versions/game.json").getAsJsonObject().getAsJsonArray("files")) {
             JsonObject f = e.getAsJsonObject();
             String side = f.get("side").getAsString(), platform = f.get("platform").getAsString();
-            List<GameVersion> got = Catalog.readGameVersions(side, platform, Conformance.text(f.get("file").getAsString()));
+            List<GameVersion> got = CatalogClient.readGameVersions(side, platform, Conformance.text(f.get("file").getAsString()));
             List<String> want = new ArrayList<>(), have = new ArrayList<>();
             for (JsonElement b : f.getAsJsonArray("builds")) {
                 JsonObject o = b.getAsJsonObject();
@@ -85,14 +85,15 @@ public class GameVersionsTest {
             for (JsonElement v : f.getAsJsonArray("versions")) {
                 wantVersions.add(v.getAsJsonObject().get("version").getAsString() + " " + v.getAsJsonObject().get("build").getAsString());
             }
-            for (Map.Entry<String, GameVersion> v : Versions.byVersion(got).entrySet()) haveVersions.add(v.getKey() + " " + v.getValue().build());
+            for (Map.Entry<String, GameVersion> v : VersionsInternal.byVersion(got).entrySet()) {
+                haveVersions.add(v.getKey() + " " + v.getValue().build());
+            }
             assertEquals(side + " " + platform + ": versions", wantVersions, haveVersions);
             n++;
         }
         assertTrue(n >= 4);
     }
 
-    /** Serves the files of levimc.org/api/v5/mc/ from conformance/, recording the URLs. */
     static final class Site implements Interceptor {
         final List<String> requests = new CopyOnWriteArrayList<>();
 
@@ -102,10 +103,10 @@ public class GameVersionsTest {
             requests.add(url);
             String body = null;
             if (url.equals("https://levimc.org/api/v5/mc/bds/versions/index.json")) body = Conformance.text("server/bds-versions.json");
-            else if (url.equals(ClientVersions.GDK_URL)) body = Conformance.text("mc/gdk-versions.json");
-            else if (url.equals(ClientVersions.ANDROID_URL)) body = Conformance.text("mc/android-versions.json");
-            else if (url.startsWith(Catalog.Client.DEFAULT_BASE_URL)) {
-                String path = url.substring(Catalog.Client.DEFAULT_BASE_URL.length());
+            else if (url.equals(ClientVersionsCore.url("win-x64"))) body = Conformance.text("mc/gdk-versions.json");
+            else if (url.equals(ClientVersionsCore.url("android-arm64"))) body = Conformance.text("mc/android-versions.json");
+            else if (url.startsWith(CatalogClient.DEFAULT_BASE_URL)) {
+                String path = url.substring(CatalogClient.DEFAULT_BASE_URL.length());
                 java.io.File file = Conformance.file("catalog/mods/" + path);
                 if (file.isFile()) body = Conformance.text("catalog/mods/" + path);
             }
@@ -115,26 +116,27 @@ public class GameVersionsTest {
         }
     }
 
-    static Catalog catalog(Site site) {
-        return new Catalog(CatalogEnv.builder("android-arm64")
-                .http(new OkHttpClient.Builder().addInterceptor(site).build()).logger((m, t) -> { }).build());
+    static CatalogClient client(Site site) {
+        TestEnvironment env = new TestEnvironment("UTC", Collections.<String>emptyList())
+                .transport(new OkHttpClient.Builder().addInterceptor(site).build());
+        return Catalog.open(new CatalogOptions(null, "client", "android-arm64", 600),
+                new Host(null, null, null, null, env));
     }
 
     @Test
     public void gameVersionsReadTheListsOfLevimcOrg() throws Exception {
         Site site = new Site();
-        Catalog c = catalog(site);
-        List<GameVersion> server = c.gameVersions(Catalog.SIDE_SERVER, "win-x64", new Cancel());
+        CatalogClient c = client(site);
+        List<GameVersion> server = c.gameVersions("server", "win-x64", new Cancel());
         assertEquals("1.26.70.3", server.get(0).build());
         assertEquals("1.26.70-patch.3", server.get(0).patch());
-        List<GameVersion> gdk = c.gameVersions(Catalog.SIDE_CLIENT, "win-x64", new Cancel());
+        List<GameVersion> gdk = c.gameVersions("client", "win-x64", new Cancel());
         assertTrue(gdk.get(gdk.size() - 1).preview());
-        List<GameVersion> android = c.gameVersions(Catalog.SIDE_CLIENT, "android-arm64", new Cancel());
+        List<GameVersion> android = c.gameVersions("client", "android-arm64", new Cancel());
         assertTrue(android.size() > 100);
-        assertEquals(java.util.Arrays.asList("https://levimc.org/api/v5/mc/bds/versions/index.json", ClientVersions.GDK_URL,
-                ClientVersions.ANDROID_URL), site.requests);
-        // No list: nothing is asked for.
-        assertEquals(Collections.emptyList(), c.gameVersions(Catalog.SIDE_SERVER, "android-arm64", new Cancel()));
+        assertEquals(Arrays.asList("https://levimc.org/api/v5/mc/bds/versions/index.json",
+                ClientVersionsCore.url("win-x64"), ClientVersionsCore.url("android-arm64")), site.requests);
+        assertEquals(Collections.emptyList(), c.gameVersions("server", "android-arm64", new Cancel()));
         assertEquals(Collections.emptyList(), c.gameVersions("other", "win-x64", new Cancel()));
         assertEquals(3, site.requests.size());
     }

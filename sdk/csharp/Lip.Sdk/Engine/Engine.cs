@@ -1,276 +1,380 @@
 using System.IO.Abstractions;
 using System.Text;
+using Flurl;
+using Lip.Sdk.Catalog;
+using Lip.Sdk.Config;
+using Lip.Sdk.Git;
 using Lip.Sdk.Host;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod;
-using Lip.Sdk.PublicApi;
+using Lip.Sdk.Mcmod.Install;
+using Lip.Sdk.Mcmod.Resolution;
+using Lip.Sdk.PackageFile;
 using Lip.Sdk.Services;
+using Semver;
 using GameVersion = Lip.Sdk.Versions.GameVersion;
 using McmodOperationOptions = Lip.Sdk.Mcmod.OperationOptions;
+using McmodSetupRequest = Lip.Sdk.Mcmod.SetupRequest;
 
 namespace Lip.Sdk.Engine;
 
-/// The operations of the module engine (prot/lip-sdk.3.scd, "engine"): opening an engine, and
-/// reading the content package of a local path.
+/// Operations of the module engine (prot/lip-sdk.3.scd, "engine"): opening an Engine and reading
+/// a local content package.
 public static class EngineFactory {
-  /// An engine of the workspace whose root is workspace, in the environment of options, with
-  /// the host interfaces of host. Reads nothing: the operations of the engine read the
-  /// workspace. Throws LipException (ERR_PKG_INVALID_ARGUMENT) when the side of options is
-  /// neither "server" nor "client", and (ERR_PKG_INVALID_GITHUB_PROXY) when its GitHub proxy
-  /// is neither null, "" nor a URL.
+  /// Opens an Engine for workspace in the environment of options with host interfaces host.
   public static Engine Open(string workspace, EngineOptions options, HostServices host) {
+    ArgumentNullException.ThrowIfNull(workspace);
+    ArgumentNullException.ThrowIfNull(options);
+    ArgumentNullException.ThrowIfNull(host);
+    ArgumentNullException.ThrowIfNull(host.Environment);
     _ = McmodService.SideOf(options);
-    if (options.GithubProxy is { Length: > 0 } proxy && !Config.GithubProxy.IsValid(proxy)) {
-      throw new LipException(ErrorCodes.PkgInvalidGithubProxy,
-          $"The GitHub proxy of an engine is a URL prefix like https://example.com/, or empty"
-          + $" to reach GitHub directly, not '{proxy}'.");
+    if (options.GithubProxy is { Length: > 0 } proxy && !GithubProxyHelper.IsValid(proxy)) {
+      throw new LipException(
+          ErrorCodes.PkgInvalidGithubProxy,
+          $"'{proxy}' is not a valid GitHub proxy URL.");
     }
 
-    return new Engine(new FileSystem(), workspace, options, host);
+    return new Engine(SdkTestHooks.FileSystemFor(host.Environment), workspace, options, host);
   }
 
-  /// The content package of the content that a local path names (prot/lip-package.7.scd,
-  /// "Content packages", "Local paths"): a mod, a pack, an addon or a world, a directory or a
-  /// ZIP file, as its name and its files say; its package file has one entry for side and
-  /// platform. Throws LipException when side is neither "server" nor "client", and
-  /// Mcmod.ArchiveUnavailableException when path names nothing or cannot be read, or names no
-  /// content (a local package file, a modpack file or a LeviMC package, which are installed
-  /// by their paths, or files that are no content), or not content of the type that the
-  /// extension of its name gives.
+  /// Reads a local path as a content package for side and platform (prot/lip-package.7.scd,
+  /// "Content packages", "Local paths").
   public static Task<LocalPackage> ReadLocalAsync(
-      string path, string side, string platform, CancellationToken cancellationToken = default) =>
-      ReadLocal(new FileSystem(), path, new EngineOptions(side, platform), cancellationToken);
+      string path,
+      string side,
+      string platform,
+      CancellationToken cancellationToken = default) =>
+      ReadLocal(SdkTestHooks.CurrentFileSystem, path, new EngineOptions(side, platform), cancellationToken);
 
   internal static async Task<LocalPackage> ReadLocal(
-      IFileSystem fs, string path, EngineOptions environment,
+      IFileSystem fs,
+      string path,
+      EngineOptions environment,
       CancellationToken cancellationToken) {
+    ArgumentNullException.ThrowIfNull(path);
     LipEnvironment target = new(McmodService.SideOf(environment), environment.Platform);
-    cancellationToken.ThrowIfCancellationRequested();
-    (LocalContentPackage package, string name, byte[] archive) =
-        await LocalContent.ReadPath(fs, path, target);
-    return new LocalPackage(
-        package.Id, package.Version.ToString(), name, package.Type.ToToml(),
-        Encoding.UTF8.GetBytes(package.PackageFile), archive);
+    if (cancellationToken.IsCancellationRequested) {
+      throw new LipException(ErrorCodes.PkgTaskCancelled, "Reading local package was cancelled.");
+    }
+
+    try {
+      (LocalContentPackage package, string name, byte[] archive) =
+          await LocalContent.ReadPath(fs, path, target);
+      return new LocalPackage(
+          package.Id, package.Version.ToString(), name, package.Type.ToToml(),
+          Encoding.UTF8.GetBytes(package.PackageFile)) {
+        Archive = archive,
+      };
+    }
+    catch (OperationCanceledException ex) when (cancellationToken.IsCancellationRequested) {
+      throw new LipException(ErrorCodes.PkgTaskCancelled, "Reading local package was cancelled.", ex);
+    }
   }
 }
 
-/// The workspace operations of either side on one workspace (prot/lip-sdk.3.scd, "engine";
-/// prot/lip-workspace.7.scd), in the environment of its options (EngineOptions), with the host
-/// interfaces of its host (Host.HostServices): the hook commands run through its command
-/// runner, the game is installed by its game provider once its confirmer agrees, and what the
-/// engine tells the user goes to its reporter. An operation runs in the environment of the host
-/// (HostServices.Environment) when it has one, otherwise in Host.HostEnvironment.Current. Every
-/// operation can be cancelled; one that is cancelled while it changes the workspace is undone
-/// (prot/lip-workspace.7.scd, "Atomicity").
+/// Workspace operations of either side on one workspace (prot/lip-sdk.3.scd, "engine";
+/// prot/lip-workspace.7.scd).
 public sealed class Engine {
   private readonly IFileSystem _fs;
   private readonly HostServices _host;
   private readonly IUserInteraction _ui;
+  private readonly NetworkCache _network;
+  private readonly ModCatalogClient _catalog;
+  private readonly CacheService _cache;
 
   internal Engine(IFileSystem fs, string workspace, EngineOptions options, HostServices host) {
     _fs = fs;
-    // A host without a confirmer asks nobody (prot/lip-sdk.3.scd, "Unattended hosts").
     host = host.Confirmer is null ? host with { Confirmer = new Unattended() } : host;
     _host = host;
     Workspace = fs.Path.GetFullPath(workspace);
     Options = options;
-    _ui = new ReporterInteraction(host.Reporter);
+    _ui = new ReporterUserInteraction(host.Reporter);
+    _cache = new CacheService(fs, _ui, host.Environment.CacheDir);
+    _catalog = new ModCatalogClient(cache: _cache);
+    string? proxy = options.GithubProxy;
+    Url? proxyUrl = string.IsNullOrEmpty(proxy) ? null : Url.Parse(proxy);
+    _network = new NetworkCache(proxy, proxyUrl, host.Environment);
   }
 
-  /// The services of one operation, created in its environment, so that each reads the network,
-  /// the cache and the workspace anew, as each command of lip does.
-  private sealed record Services(CacheService Cache, McmodService Service);
+  internal string Workspace { get; }
 
-  /// The absolute path of the workspace root.
-  public string Workspace { get; }
+  internal EngineOptions Options { get; }
 
-  /// The environment of the operations.
-  public EngineOptions Options { get; }
-
-  /// What lip install of requests (or, with update, lip update) would do, as their dry run
-  /// computes it (step 3 of prot/lip-workspace.7.scd, "Carrying out an operation"): the game
-  /// it installs, first, then the packages it uninstalls, installs or replaces in installation
-  /// order, and those of which only whether they are explicitly installed changes. Fails as the
-  /// operation would.
+  /// Plans what InstallAsync (or UpdateAsync when update is true) of requests would do without
+  /// modifying the workspace.
   public Task<IReadOnlyList<PlannedPackage>> PlanAsync(
-      IReadOnlyList<string> requests, bool update, CancellationToken cancellationToken = default) =>
-      Run(s => s.Service.Plan(update, requests, ToMcmod(new OperationOptions(DryRun: true), cancellationToken)));
-
-  /// lip install of requests (prot/lip-install.1.scd), as prot/lip-workspace.7.scd defines it
-  /// for the environment of the engine.
-  public Task InstallAsync(
-      IReadOnlyList<string> requests, OperationOptions options,
+      IReadOnlyList<string> requests,
+      bool update,
       CancellationToken cancellationToken = default) =>
-      Run(s => s.Service.Install(requests, ToMcmod(options, cancellationToken)));
+      Run(
+          s => s.Plan(update, requests, ToMcmod(new OperationOptions(DryRun: true), cancellationToken)),
+          cancellationToken);
 
-  /// lip update of requests (prot/lip-update.1.scd); without requests, every explicitly
-  /// installed package. Throws LipException (ERR_PKG_INVALID_ARGUMENT), changing nothing, with
-  /// OperationOptions.NoDependencies.
+  /// Installs requests (prot/lip-install.1.scd).
+  public Task InstallAsync(
+      IReadOnlyList<string> requests,
+      OperationOptions options,
+      CancellationToken cancellationToken = default) =>
+      Run(s => s.Install(requests, ToMcmod(options, cancellationToken)), cancellationToken);
+
+  /// Updates requests, or all explicitly installed packages when requests is empty
+  /// (prot/lip-update.1.scd).
   public Task UpdateAsync(
-      IReadOnlyList<string> requests, OperationOptions options,
+      IReadOnlyList<string> requests,
+      OperationOptions options,
       CancellationToken cancellationToken = default) {
     if (options.NoDependencies) {
-      throw new LipException(ErrorCodes.PkgInvalidArgument,
-          "An update has no form without dependencies: update the packages with theirs.");
+      throw new LipException(
+          ErrorCodes.PkgInvalidArgument,
+          "An update has no form without dependencies.");
     }
 
-    return Run(s => s.Service.Update(requests, ToMcmod(options, cancellationToken)));
+    return Run(s => s.Update(requests, ToMcmod(options, cancellationToken)), cancellationToken);
   }
 
-  /// lip uninstall of requests (prot/lip-uninstall.1.scd).
+  /// Uninstalls requests (prot/lip-uninstall.1.scd).
   public Task UninstallAsync(
-      IReadOnlyList<string> requests, OperationOptions options,
+      IReadOnlyList<string> requests,
+      OperationOptions options,
       CancellationToken cancellationToken = default) =>
-      Run(s => s.Service.Uninstall(requests, ToMcmod(options, cancellationToken)));
+      Run(s => s.Uninstall(requests, ToMcmod(options, cancellationToken)), cancellationToken);
 
-  /// lip list (prot/lip-list.1.scd).
+  /// Plans a single-transaction atomic workspace setup without modifying the workspace and
+  /// without calling Confirmer (prot/lip-setup.1.scd; prot/lip-sdk.3.scd, "Workspace setup").
+  public Task<SetupPlan> PlanSetupAsync(
+      SetupRequest request,
+      CancellationToken cancellationToken = default) {
+    (McmodSetupRequest internalReq, IReadOnlyList<string> extras) = ParseSetupRequest(request);
+    return Run(
+        s => s.PlanSetup(internalReq, extras, ToMcmod(new OperationOptions(DryRun: true), cancellationToken)),
+        cancellationToken);
+  }
+
+  /// Carries out a single-transaction atomic workspace setup (prot/lip-setup.1.scd;
+  /// prot/lip-sdk.3.scd, "Workspace setup").
+  public Task SetupAsync(
+      SetupRequest request,
+      OperationOptions options,
+      CancellationToken cancellationToken = default) {
+    (McmodSetupRequest internalReq, IReadOnlyList<string> extras) = ParseSetupRequest(request);
+    return Run(
+        s => s.Setup(internalReq, extras, ToMcmod(options, cancellationToken)),
+        cancellationToken);
+  }
+
+  /// Lists installed packages as explicit and implicit "&lt;identity&gt;@&lt;version&gt;"
+  /// (prot/lip-list.1.scd).
   public Task<InstalledList> ListAsync(CancellationToken cancellationToken = default) =>
       Run(async s => {
-        IReadOnlyList<Mcmod.InstalledPackage> packages = await s.Service.List();
+        IReadOnlyList<Mcmod.InstalledPackage> packages = await s.List();
         cancellationToken.ThrowIfCancellationRequested();
         return new InstalledList(
             [.. packages.Where(p => p.Explicit).Select(p => $"{p.Identity}@{p.Version}").Distinct()],
             [.. packages.Where(p => !p.Explicit).Select(p => $"{p.Identity}@{p.Version}").Distinct()]);
-      });
+      }, cancellationToken);
 
-  /// The installed packages, from the state file, in installation order.
+  /// Lists all installed packages from the state file in installation order.
   public Task<IReadOnlyList<InstalledPackage>> PackagesAsync(
       CancellationToken cancellationToken = default) =>
       Run<IReadOnlyList<InstalledPackage>>(async s => {
-        IReadOnlyList<Mcmod.InstalledPackage> packages = await s.Service.List();
+        IReadOnlyList<Mcmod.InstalledPackage> packages = await s.List();
         cancellationToken.ThrowIfCancellationRequested();
         return [
           .. packages.Select(p => new InstalledPackage(
               p.Identity, p.Id, p.Variant, p.Version, p.Name, p.Description, p.Logo, p.Tags,
               p.Explicit, p.Source ?? "", p.Files)),
         ];
-      });
+      }, cancellationToken);
 
-  /// The game of the workspace (prot/lip-workspace.7.scd, "The game"): the one that the game
-  /// provider of the host reports, as it reports it; without a game provider, the one that the
-  /// state file records; null when it has none.
+  /// Returns the game of the workspace, or null when none is installed (prot/lip-workspace.7.scd,
+  /// "The game").
   public Task<GameVersion?> GameAsync(CancellationToken cancellationToken = default) =>
-      Run(s => s.Service.Game(cancellationToken));
+      Run(s => s.Game(cancellationToken), cancellationToken);
 
-  /// Whether an interrupted operation left its journal in the workspace (prot/journal.5.scd,
-  /// "Recovery"), which the next operation finishes or undoes first.
+  /// Whether an interrupted operation left .lip/journal in the workspace (prot/journal.5.scd).
   public Task<bool> HasJournalAsync(CancellationToken cancellationToken = default) =>
       Run(s => {
         cancellationToken.ThrowIfCancellationRequested();
-        return Task.FromResult(s.Service.HasJournal());
-      });
+        return Task.FromResult(s.HasJournal());
+      }, cancellationToken);
 
-  /// Takes the workspace lock and finishes or undoes what an interrupted operation left in the
-  /// journal (prot/journal.5.scd, "Recovery"), as every operation does first.
+  /// Acquires the workspace lock and recovers an interrupted operation (prot/journal.5.scd,
+  /// "Recovery").
   public Task RecoverAsync(CancellationToken cancellationToken = default) =>
-      Run(s => s.Service.Recover(cancellationToken));
+      Run(async s => { _ = await s.Recover(cancellationToken); }, cancellationToken);
 
-  /// Adopts the content of the workspace that no package owns (prot/lip-workspace.7.scd,
-  /// "Adoption"), as every operation does first; returns the identities adopted.
+  /// Adopts unowned content in the workspace and returns the adopted identities
+  /// (prot/lip-workspace.7.scd, "Adoption").
   public Task<IReadOnlyList<string>> AdoptAsync(CancellationToken cancellationToken = default) =>
-      Run(s => s.Service.Adopt(cancellationToken));
+      Run(s => s.Adopt(cancellationToken), cancellationToken);
 
-  /// Keeps the archive of a content package at .lip/local/&lt;sha256&gt; of the workspace
-  /// (prot/lip-sdk.3.scd, "Local content"), unless it is there, and returns its absolute path,
-  /// the package argument that installs it (prot/lip-workspace.7.scd, "Content packages").
-  /// Throws LipException when it cannot be written.
-  public Task<string> StoreAsync(LocalPackage package, CancellationToken cancellationToken = default) =>
-      Run(s => {
-        cancellationToken.ThrowIfCancellationRequested();
-        return Task.FromResult(s.Service.StoreLocal(Workspace, package.Archive));
-      });
+  /// Stores a content package archive at &lt;workspace&gt;/.lip/local/&lt;sha256&gt; and returns
+  /// its absolute path (prot/lip-sdk.3.scd, "Local content").
+  public Task<string> StoreAsync(
+      LocalPackage package,
+      CancellationToken cancellationToken = default) {
+    ArgumentNullException.ThrowIfNull(package);
+    if (package.Archive is not { } archive) {
+      throw new LipException(
+          ErrorCodes.PkgInvalidArgument,
+          "LocalPackage must be obtained from EngineFactory.ReadLocalAsync to be stored.");
+    }
 
-  /// Installs the content package of a local mod, by the package argument of its archive in
-  /// .lip/local (prot/lip-workspace.7.scd, "Content packages"), and returns its identity
-  /// (Mcmod.McmodService.ImportLocalMod).
+    return Run(s => {
+      cancellationToken.ThrowIfCancellationRequested();
+      return Task.FromResult(s.StoreLocal(Workspace, archive));
+    }, cancellationToken);
+  }
+
+  /// Installs the content package of a local mod at path and returns its identity
+  /// (prot/lip-workspace.7.scd, "Content packages").
   public Task<string> ImportLocalModAsync(
-      string path, CancellationToken cancellationToken = default) =>
-      Run(s => s.Service.ImportLocalMod(path, ToMcmod(new OperationOptions(), cancellationToken)));
+      string path,
+      CancellationToken cancellationToken = default) =>
+      Run(s => s.ImportLocalMod(path, ToMcmod(new OperationOptions(), cancellationToken)),
+          cancellationToken);
 
-  /// Uninstalls the content package of a local mod by its identity
-  /// (Mcmod.McmodService.ReleaseLocalMod).
-  public Task ReleaseLocalModAsync(string identity, CancellationToken cancellationToken = default) =>
-      Run(s => s.Service.ReleaseLocalMod(identity, ToMcmod(new OperationOptions(), cancellationToken)));
+  /// Uninstalls the content package of a local mod by identity.
+  public Task ReleaseLocalModAsync(
+      string identity,
+      CancellationToken cancellationToken = default) =>
+      Run(s => s.ReleaseLocalMod(identity, ToMcmod(new OperationOptions(), cancellationToken)),
+          cancellationToken);
 
-  /// lip cache clean (prot/lip-cache.1.scd).
+  /// Copies directory into mods/&lt;folder&gt;/ and drops any droppable local-mod owner in one
+  /// transaction (prot/lip-sdk.3.scd, "Mod folders").
+  public Task<bool> ImportModFolderAsync(
+      string folder,
+      string directory,
+      Func<string, bool> replace,
+      CancellationToken cancellationToken = default) =>
+      Run(s => s.ImportModFolder(folder, directory, replace, cancellationToken), cancellationToken);
+
+  /// Drops the state record of a droppable local-mod owner of mods/&lt;folder&gt;/ before
+  /// deletion (prot/lip-sdk.3.scd, "Mod folders").
+  public Task<bool> ReleaseModFolderAsync(
+      string folder,
+      CancellationToken cancellationToken = default) =>
+      Run(s => s.ReleaseModFolder(folder, cancellationToken), cancellationToken);
+
+  /// Deletes the cache directory (prot/lip-cache.1.scd).
   public Task CacheCleanAsync(CancellationToken cancellationToken = default) =>
-      Run(s => {
+      Run(_ => {
         cancellationToken.ThrowIfCancellationRequested();
-        return s.Cache.Clean();
-      });
+        return _cache.Clean();
+      }, cancellationToken);
 
-  /// How many bytes the regular files of the cache directory (prot/lip-userspace.7.scd,
-  /// "Cache") hold; 0 when it does not exist.
+  /// Returns the size in bytes of the files in the cache directory (prot/lip-cache.1.scd).
   public Task<long> CacheSizeAsync(CancellationToken cancellationToken = default) =>
       Run(_ => {
         cancellationToken.ThrowIfCancellationRequested();
-        IDirectoryInfo cache = _fs.DirectoryInfo.New(HostEnvironment.Current.CacheDirectory);
+        IDirectoryInfo cache = _fs.DirectoryInfo.New(_host.Environment.CacheDir);
         return Task.FromResult(cache.Exists
             ? cache.EnumerateFiles("*", SearchOption.AllDirectories).Sum(f => f.Length)
             : 0L);
-      });
+      }, cancellationToken);
+
+  private static (McmodSetupRequest Request, IReadOnlyList<string> Extras) ParseSetupRequest(
+      SetupRequest request) {
+    ArgumentNullException.ThrowIfNull(request);
+    GameBuild build = request.Build switch {
+      "" or "windows" => GameBuild.Windows,
+      "linux" => GameBuild.Linux,
+      _ => throw new LipException(
+          ErrorCodes.PkgInvalidArgument,
+          $"'{request.Build}' is not a valid game build: it must be \"\", \"windows\" or \"linux\"."),
+    };
+
+    SemVersion? game = null;
+    if (!string.IsNullOrWhiteSpace(request.Game)) {
+      string raw = request.Game.Trim();
+      if (SemVersion.TryParse(raw, SemVersionStyles.Strict, out SemVersion? parsed)) {
+        game = parsed;
+      } else if (GameVersions.ParseGame(raw) is { } names
+          && SemVersion.TryParse(names.Patch ?? names.Release, SemVersionStyles.Strict, out SemVersion? fromBuild)) {
+        game = fromBuild;
+      } else {
+        throw new LipException(
+            ErrorCodes.PkgInvalidArgument,
+            $"'{request.Game}' is not a valid game version.");
+      }
+    }
+
+    SemVersion? loaderVersion = null;
+    if (!string.IsNullOrWhiteSpace(request.LoaderVersion)) {
+      if (!SemVersion.TryParse(request.LoaderVersion.Trim(), SemVersionStyles.Strict, out SemVersion? parsed)) {
+        throw new LipException(
+            ErrorCodes.PkgInvalidArgument,
+            $"'{request.LoaderVersion}' is not a valid loader version.");
+      }
+
+      loaderVersion = parsed;
+    }
+
+    if (!request.Loader && loaderVersion is not null) {
+      throw new LipException(
+          ErrorCodes.PkgInvalidArgument,
+          "A loader version cannot be specified when Loader is false.");
+    }
+
+    return (
+        new McmodSetupRequest(game, build, request.Loader, loaderVersion),
+        request.ExtraRequests ?? []);
+  }
 
   private static McmodOperationOptions ToMcmod(
       OperationOptions options, CancellationToken cancellationToken) =>
       new(options.DryRun, cancellationToken, IgnoreScripts: options.IgnoreScripts,
           NoDependencies: options.NoDependencies);
 
-  private async Task Run(Func<Services, Task> operation) =>
-      await Run<bool>(async services => {
-        await operation(services);
+  private async Task Run(Func<McmodService, Task> operation, CancellationToken cancellationToken) =>
+      await Run<bool>(async service => {
+        await operation(service);
         return true;
-      });
+      }, cancellationToken);
 
-  private async Task<T> Run<T>(Func<Services, Task<T>> operation) {
-    if (_host.Environment is { } environment) {
-      HostEnvironment.Use(environment);
+  private async Task<T> Run<T>(
+      Func<McmodService, Task<T>> operation, CancellationToken cancellationToken) {
+    HostEnvironment.Use(_host.Environment);
+    McmodService service = CreateService();
+    try {
+      return await operation(service);
     }
-
-    CacheService cache = new(_fs, _ui);
-    string root = Workspace;
-    string? proxy = Options.GithubProxy;
-    McmodService service = LipClient.NewMcmodService(
-        _fs, _ui, cache, _host, () => root,
-        new OperationSession.Network(
-            proxy, string.IsNullOrEmpty(proxy) ? null : Flurl.Url.Parse(proxy)),
-        new Catalog.ModCatalogClient(cache: cache), Options);
-    return await operation(new Services(cache, service));
+    catch (OperationCanceledException ex) when (cancellationToken.IsCancellationRequested) {
+      throw new LipException(ErrorCodes.PkgTaskCancelled, "The operation was cancelled.", ex);
+    }
+    catch (ArgumentException ex) {
+      throw new LipException(ErrorCodes.PkgInvalidArgument, ex.Message, ex);
+    }
   }
 
-  /// What the engine tells the user, through the reporter of the host (Host.IReporter), if any;
-  /// it asks nothing.
-  private sealed class ReporterInteraction(IReporter? reporter) : IUserInteraction {
-    public Task PrintInfo(string message) {
-      reporter?.Info(message);
-      return Task.CompletedTask;
-    }
+  internal McmodService CreateService() {
+    Url? githubProxy = string.IsNullOrEmpty(_network.GithubProxyValue)
+        ? null
+        : Url.Parse(_network.GithubProxyValue);
+    FileDownloader fileDownloader = new(_ui, githubProxy, _host.Environment);
+    IArchiveProvider archiveProvider = SdkTestHooks.ArchiveProviderFor(_host.Environment)
+        ?? new ArchiveProvider(_network.Git, _cache, _fs, fileDownloader, _network.Archives);
+    return new McmodService(
+        _fs,
+        _ui,
+        new LockStore(_fs),
+        archiveProvider,
+        new ArchiveReader(),
+        new McmodInstaller(_fs, _host.CommandRunner, _ui, _host.Reporter),
+        () => Workspace,
+        resolverCache: _network.Resolver,
+        readLoaderSupport: _catalog.GetLoaderSupportAsync,
+        gameProvider: _host.GameProvider,
+        confirmer: _host.Confirmer,
+        engineOptions: Options);
+  }
 
-    public Task PrintSuccess(string message) {
-      reporter?.Success(message);
-      return Task.CompletedTask;
-    }
-
-    public Task PrintWarning(string message) {
-      reporter?.Warning(message);
-      return Task.CompletedTask;
-    }
-
-    public Task PrintError(string message) {
-      reporter?.Error(message);
-      return Task.CompletedTask;
-    }
-
-    public Task RunWithProgress(string message, Func<IProgress<double>, Task> action) {
-      reporter?.Info(message);
-      return action(new Progress<double>());
-    }
-
-    public Task ReportProgress(Host.Progress progress, string message) {
-      reporter?.Progress(progress);
-      return Task.CompletedTask;
-    }
-
-    public Task<string> Ask(string question) =>
-        throw new CannotAskException($"lip needs {question}, but an engine asks nobody.");
+  internal sealed class NetworkCache(
+      string? githubProxyValue, Url? githubProxy, IEnvironment environment) {
+    public string? GithubProxyValue { get; } = githubProxyValue;
+    public GitRemoteClient Git { get; } = new(githubProxy, GitObjectCache.Shared, environment);
+    public ArchiveMemory Archives { get; } = new();
+    public ResolverCache Resolver { get; } = new();
   }
 }

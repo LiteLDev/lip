@@ -9,16 +9,16 @@ namespace Lip.Sdk.PackageFile;
 
 /// A lip.toml as the editor read it: its path, and, when it exists, its text and its value as
 /// written (TomlJson), templates not rendered.
-public sealed record PackageFileText(string Path, string? Text, JsonObject? Written, bool Bom = false) {
+internal sealed record PackageFileText(string Path, string? Text, JsonObject? Written, bool Bom = false) {
   public bool Exists => Text is not null;
 }
 
 /// What the editor writes to lip.toml: the text, and whether it keeps the text of the file that
 /// was read, its comments among it, where the values did not change.
-public sealed record PackageFileUpdate(string Text, bool KeepsText, bool Changed);
+internal sealed record PackageFileUpdate(string Text, bool KeepsText, bool Changed);
 
 /// Reads and writes the lip.toml of a directory for the editor.
-public static class PackageFileStore {
+internal static class PackageFileStore {
   private static readonly UTF8Encoding _utf8 = new(
       encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 

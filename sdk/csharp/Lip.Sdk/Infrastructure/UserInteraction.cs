@@ -6,10 +6,10 @@ namespace Lip.Sdk.Infrastructure;
 /// Thrown when lip needs an answer from the user but cannot ask for it. A host that throws it
 /// from its IUserInteraction gives its own code (lip-sdk(3), "Errors": a failure of the host's
 /// own interfaces keeps the host's code); the SDK's own throws have ERR_PKG_OPERATION_FAILED.
-public class CannotAskException(string message, string code = ErrorCodes.PkgOperationFailed)
+internal class CannotAskException(string message, string code = ErrorCodes.PkgOperationFailed)
     : LipException(code, message);
 
-public interface IUserInteraction {
+internal interface IUserInteraction {
   Task PrintInfo(string message);
   Task PrintSuccess(string message);
   Task PrintWarning(string message);
@@ -28,7 +28,7 @@ public interface IUserInteraction {
   Task<string> Ask(string question);
 }
 
-public static class UserInteractionExtensions {
+internal static class UserInteractionExtensions {
   /// Asks until the answer is valid (validate returns null) and returns the trimmed answer.
   /// Throws CannotAskException when the user cannot be asked.
   public static async Task<string> AskValid(
@@ -49,7 +49,7 @@ public static class UserInteractionExtensions {
 
 /// A user interaction that shows nothing and cannot ask: for what runs in the background, such
 /// as the cache of the catalogue.
-public sealed class SilentUserInteraction : IUserInteraction {
+internal sealed class SilentUserInteraction : IUserInteraction {
   public Task PrintInfo(string message) => Task.CompletedTask;
 
   public Task PrintSuccess(string message) => Task.CompletedTask;
@@ -64,7 +64,42 @@ public sealed class SilentUserInteraction : IUserInteraction {
   public Task ReportProgress(Progress progress, string message) => Task.CompletedTask;
 
   public Task<string> Ask(string question) =>
-      throw new CannotAskException($"lip needs {question}, but cannot ask for it here.");
+      throw new CannotAskException($"Needs {question}, but cannot ask for it here.");
+}
+
+internal sealed class ReporterUserInteraction(IReporter? reporter) : IUserInteraction {
+  public Task PrintInfo(string message) {
+    reporter?.Info(message);
+    return Task.CompletedTask;
+  }
+
+  public Task PrintSuccess(string message) {
+    reporter?.Success(message);
+    return Task.CompletedTask;
+  }
+
+  public Task PrintWarning(string message) {
+    reporter?.Warning(message);
+    return Task.CompletedTask;
+  }
+
+  public Task PrintError(string message) {
+    reporter?.Error(message);
+    return Task.CompletedTask;
+  }
+
+  public Task RunWithProgress(string message, Func<IProgress<double>, Task> action) {
+    reporter?.Info(message);
+    return action(new Progress<double>());
+  }
+
+  public Task ReportProgress(Progress progress, string message) {
+    reporter?.Progress(progress);
+    return Task.CompletedTask;
+  }
+
+  public Task<string> Ask(string question) =>
+      throw new CannotAskException($"Needs {question}, but an SDK operation asks nobody.");
 }
 
 /// Shows the progress updates of a user interaction through its RunWithProgress: a bar from the

@@ -5,16 +5,10 @@ namespace Lip.Sdk.PackageFile;
 
 /// Thrown when a lip.toml cannot be edited as a PackageDraft: a key of prot/lip.toml.5.scd
 /// holds a value of another type than the one it must have, which the editor has no field for.
-public sealed class PackageDraftException(string message)
+internal sealed class PackageDraftException(string message)
     : LipException(ErrorCodes.PkgInvalidPackage, message);
 
-/// What the user edits of a package file (prot/lip.toml.5.scd, "Keys"), as written: each
-/// string is the template as written, not its rendering. Every text is what the user typed;
-/// an empty optional text stands for a key that is not written.
-///
-/// A draft read from a lip.toml (Read) keeps the value it was read from, so that ToJson changes
-/// only what the draft changed: keys that the draft has no field for keep their values.
-public sealed class PackageDraft {
+internal sealed class PackageDraft {
   public string Id { get; set; } = "";
   public string Version { get; set; } = "";
   public string Name { get; set; } = "";
@@ -173,13 +167,13 @@ public sealed class PackageDraft {
 }
 
 /// A variant: its name, "" for the default variant, and its entries.
-public sealed class VariantDraft {
+internal sealed class VariantDraft {
   public string Name { get; set; } = "";
   public List<EntryDraft> Entries { get; set; } = [];
 }
 
 /// An entry of a variant (prot/lip.toml.5.scd, "Keys").
-public sealed class EntryDraft {
+internal sealed class EntryDraft {
   public string Side { get; set; } = "server";
   public string Platform { get; set; } = "win-x64";
   public List<DependencyDraft> Dependencies { get; set; } = [];
@@ -304,7 +298,7 @@ public sealed class EntryDraft {
 }
 
 /// A dependency: the key, "<package id>" or "<package id>#<variant>", and the range.
-public sealed class DependencyDraft {
+internal sealed class DependencyDraft {
   public string Package { get; set; } = "";
   public string Range { get; set; } = "";
 
@@ -314,7 +308,7 @@ public sealed class DependencyDraft {
 }
 
 /// An asset of an entry.
-public sealed class AssetDraft {
+internal sealed class AssetDraft {
   /// The types of assets, in the order of prot/lip.toml.5.scd.
   public static readonly string[] Types = ["self", "zip", "mcmod", "mcpack", "mcaddon", "mcworld"];
 
@@ -400,7 +394,7 @@ public sealed class AssetDraft {
 }
 
 /// A member of place: src and dest.
-public sealed class PlaceDraft {
+internal sealed class PlaceDraft {
   public string Src { get; set; } = "";
   public string Dest { get; set; } = "";
 

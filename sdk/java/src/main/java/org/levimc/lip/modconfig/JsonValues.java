@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
  * Helpers for the JSON values a configuration file holds. A value is a Gson element: an object keeps its
  * members in order, a number is a {@link java.math.BigDecimal} or a {@code Long} (TOML integers).
  */
-public final class JsonValues {
+final class JsonValues {
     private static final Pattern NUMBER = Pattern.compile("-?(0|[1-9][0-9]*)(\\.[0-9]+)?([eE][+-]?[0-9]+)?");
 
     private JsonValues() {

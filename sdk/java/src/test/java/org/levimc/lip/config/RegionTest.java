@@ -10,11 +10,12 @@ import java.util.Map;
 
 import org.junit.Test;
 import org.levimc.lip.host.TestEnvironment;
+import org.levimc.lip.internal.RegionCore;
 
 /** config.toml(5), "Region", with the cases of sdk/go/config and of LeviLauncher for Android. */
 public class RegionTest {
     private static void check(String name, String tz, List<String> locales, boolean want) {
-        assertEquals(name, want, Region.isMainlandChina(tz, locales));
+        assertEquals(name, want, RegionCore.isMainlandChina(tz, locales));
     }
 
     @Test
@@ -69,8 +70,8 @@ public class RegionTest {
         cases.put("en_US", false);
         cases.put("en_US.UTF-8", false);
         for (Map.Entry<String, Boolean> c : cases.entrySet()) {
-            assertEquals(c.getKey(), c.getValue(), Region.isMainlandChinaLocale(c.getKey()));
-            assertEquals(c.getKey(), c.getValue() || c.getKey().equals("zh"), Region.localeSaysMainlandChina(c.getKey()));
+            assertEquals(c.getKey(), c.getValue(), RegionCore.isMainlandChinaLocale(c.getKey()));
+            assertEquals(c.getKey(), c.getValue() || c.getKey().equals("zh"), RegionCore.localeSaysMainlandChina(c.getKey()));
         }
     }
 
@@ -81,19 +82,19 @@ public class RegionTest {
         env.put("LC_MESSAGES", "zh_CN.UTF-8");
         env.put("LANG", "en_US.UTF-8");
         env.put("LANGUAGE", "zh");
-        assertEquals(Arrays.asList("zh_CN.UTF-8", "en_US.UTF-8"), Region.localesFromEnv(env::get));
+        assertEquals(Arrays.asList("zh_CN.UTF-8", "en_US.UTF-8"), RegionCore.localesFromEnv(env::get));
     }
 
     @Test
     public void localesFromEnvWithoutAFunctionIsEmpty() {
-        assertEquals(Collections.<String>emptyList(), Region.localesFromEnv(null));
+        assertEquals(Collections.<String>emptyList(), RegionCore.localesFromEnv(null));
     }
 
     @Test
     public void isMainlandChinaOfTheEnvironmentOfTheHost() {
-        assertEquals(true, Region.isMainlandChina(new TestEnvironment("Asia/Shanghai", Collections.<String>emptyList())));
-        assertEquals(true, Region.isMainlandChina(new TestEnvironment("", Arrays.asList("en-US", "zh-Hans-CN"))));
-        assertEquals(false, Region.isMainlandChina(new TestEnvironment("Europe/Berlin", Arrays.asList("de-DE"))));
-        assertEquals(false, Region.isMainlandChina((org.levimc.lip.host.Environment) null));
+        assertEquals(true, RegionCore.isMainlandChina(new TestEnvironment("Asia/Shanghai", Collections.<String>emptyList())));
+        assertEquals(true, RegionCore.isMainlandChina(new TestEnvironment("", Arrays.asList("en-US", "zh-Hans-CN"))));
+        assertEquals(false, RegionCore.isMainlandChina(new TestEnvironment("Europe/Berlin", Arrays.asList("de-DE"))));
+        assertEquals(false, RegionCore.isMainlandChina((org.levimc.lip.host.Environment) null));
     }
 }

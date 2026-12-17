@@ -6,7 +6,7 @@ namespace Lip.Sdk.Catalog;
 /// prot/lip-package.7.scd, "Dependency kinds"); OtherDependencies the rest. Games are the
 /// versions of the game (a.b.c) that the catalogue derives for the side, empty when it gives
 /// none.
-public sealed record CatalogFile(
+internal sealed record CatalogFile(
     string Version,
     bool Prerelease,
     IReadOnlyDictionary<string, string> Dependencies,
@@ -23,7 +23,7 @@ public sealed record CatalogFile(
 /// A variant of a mod for one side and platform: its key ("" for the default variant), the
 /// package argument that names it, and its versions that have an entry for them, newest first
 /// by SemVer precedence.
-public sealed record CatalogVariant(
+internal sealed record CatalogVariant(
     string Key,
     string PackageArgument,
     IReadOnlyList<CatalogFile> Files) {
@@ -37,7 +37,7 @@ public sealed record CatalogVariant(
 
 /// The variants of a mod that a launcher or lip installs (prot/lip-catalog.7.scd, "Offered
 /// variants" and "Installing from the catalogue").
-public static class CatalogVariants {
+internal static class CatalogVariants {
   /// The id of LeviLamina.
   public const string LeviLamina = "github.com/LiteLDev/LeviLamina";
 
@@ -203,7 +203,7 @@ public static class CatalogVariants {
 
     Push(deps, 1);
     while (queue.TryDequeue(out (string Key, string Range, int Depth) node)) {
-      DependencyKey key = DependencyKinds.Classify(node.Key);
+      InternalDependencyKey key = DependencyKinds.Classify(node.Key);
       if (lookup(key.Id) is not { } dependency) {
         continue;
       }

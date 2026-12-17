@@ -6,7 +6,7 @@ namespace Lip.Sdk.Mcmod.Install;
 
 /// The hooks hash of a package (prot/lip-workspace.7.scd, "Confirming hook commands"): the
 /// SHA-256 of the RFC 8785 (JCS) text of its four members of hooks, each an array of strings.
-public static class HooksHash {
+internal static class HooksHash {
   /// The lowercase hexadecimal hooks hash of the hooks of an entry.
   public static string Of(Hooks hooks) {
     // JCS sorts the members by their names in UTF-16 code units.

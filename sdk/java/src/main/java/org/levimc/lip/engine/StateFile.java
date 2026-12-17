@@ -5,7 +5,9 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
-import org.levimc.lip.host.Host;
+import org.levimc.lip.internal.HostInternals;
+import org.levimc.lip.internal.SourceChecks;
+import org.levimc.lip.internal.toml.TextFormats;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -242,7 +244,7 @@ final class StateFile {
                 if (hooks != null && !Hooks.isHash(hooks)) throw new IllegalArgumentException("hooks_confirmed '" + hooks + "'");
                 JsonArray overrides = overrides(p);
                 String variant = Manifest.string(p, "variant", true), id = Manifest.string(manifest, "id", false);
-                if (id != null && (ClientGame.is(id) || GameDependency.isBds(id))) {
+                if (id != null && SourceChecks.isGame(id)) {
                     // An old record of the game as a package (bds): the game, not a package; its files stay.
                     String build = Virtual.build(Manifest.string(manifest, "version", false));
                     if (game == null && build != null) game = new Game(build, variant);
@@ -256,8 +258,8 @@ final class StateFile {
         } catch (IllegalArgumentException | PackageException e) {
             throw new PackageException(PackageException.Kind.INVALID_WORKSPACE, null, otherFormat
                     ? "The state file '" + PATH + "' was written by a different version of lip, so this "
-                            + Host.appName() + " cannot tell which packages are installed."
-                    : "The state file '" + PATH + "' is invalid, so " + Host.appName() + " cannot tell which packages are installed. If you edited"
+                            + HostInternals.appName() + " cannot tell which packages are installed."
+                    : "The state file '" + PATH + "' is invalid, so " + HostInternals.appName() + " cannot tell which packages are installed. If you edited"
                             + " it by hand, undo the change; if you have a copy of the file, restore it.", e);
         }
     }

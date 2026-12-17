@@ -9,7 +9,7 @@ namespace Lip.Sdk.Mcmod;
 /// a pure helper that reads the versions of the game that the list names. The SDK never installs
 /// the server; the host does (Host.IGameProvider), and the engine plans the game as a virtual
 /// dependency (VirtualGame), whose versions on the side server are those read here.
-public sealed class BedrockServer {
+internal sealed class BedrockServer {
   /// Where the builds list is.
   public const string BuildsUrl = "https://levimc.org/api/v5/mc/bds/versions/index.json";
 

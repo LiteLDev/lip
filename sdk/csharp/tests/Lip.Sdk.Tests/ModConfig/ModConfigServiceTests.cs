@@ -1,6 +1,7 @@
 using System.IO.Abstractions.TestingHelpers;
 using System.Text.Json.Nodes;
 using Lip.Sdk.ModConfig;
+using ConfigEditor = Lip.Sdk.ModConfig.InternalConfigEditor;
 
 namespace Lip.Sdk.Tests.ModConfig;
 

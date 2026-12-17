@@ -11,7 +11,7 @@ namespace Lip.Sdk.Mcmod;
 /// Adopting content (prot/lip-workspace.7.scd, "Adoption"): the mod directories, the packs and
 /// the worlds of a workspace that no installed package owns become explicitly installed content
 /// packages, whose archives are kept below .lip/local. It changes no file of the workspace.
-public static class ContentAdoption {
+internal static class ContentAdoption {
   /// The packages that adopting the content of the workspace at root adds to the state file, in
   /// order, each with its archive, which is to be kept below .lip/local (LocalContentStore) as its
   /// source says, and its package file with its entry for environment. The packs and the worlds

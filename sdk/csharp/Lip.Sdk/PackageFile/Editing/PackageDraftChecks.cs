@@ -8,7 +8,7 @@ namespace Lip.Sdk.PackageFile;
 
 /// What is wrong with a value of a draft (prot/lip.toml.5.scd); the interface says it in its
 /// language.
-public enum DraftProblemKind {
+internal enum DraftProblemKind {
   /// The value is required and empty.
   Required,
 
@@ -96,12 +96,12 @@ public enum DraftProblemKind {
 
 /// A problem of a value: its kind, and what the interface adds to it, such as the reason of a
 /// library, in English, or the value it names.
-public sealed record DraftProblem(DraftProblemKind Kind, string? Detail = null);
+internal sealed record DraftProblem(DraftProblemKind Kind, string? Detail = null);
 
 /// The checks of the values of a draft that need no network, each as prot/lip.toml.5.scd and
 /// lip.schema.toml state it: null when the value is valid. A value that holds a template
 /// ({{ … }}) is checked once it is rendered, by Document.
-public static partial class PackageDraftChecks {
+internal static partial class PackageDraftChecks {
   /// Whether a text holds a template, which only the rendered package file can be checked for.
   public static bool IsTemplate(string text) => text.Contains("{{", StringComparison.Ordinal);
 

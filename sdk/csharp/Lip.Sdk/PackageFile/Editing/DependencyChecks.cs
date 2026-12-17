@@ -8,7 +8,7 @@ namespace Lip.Sdk.PackageFile;
 /// What the editor found out about a package on the network: its file of the catalogue
 /// (prot/lip-tui.1.scd, "Catalogue") when the catalogue lists it, otherwise the versions of
 /// its version tags, or of the server; or why it could not find out.
-public sealed record PackageLookup(
+internal sealed record PackageLookup(
     CatalogDetail? Detail, IReadOnlyList<SemVersion> Versions, string? Error = null) {
   public static PackageLookup Of(CatalogDetail detail) => new(detail, []);
 
@@ -45,7 +45,7 @@ public sealed record PackageLookup(
 }
 
 /// How a check that reads the network came out.
-public enum RemoteStatus {
+internal enum RemoteStatus {
   Valid,
   Invalid,
 
@@ -54,7 +54,7 @@ public enum RemoteStatus {
 }
 
 /// What a check of a dependency found.
-public enum RemoteReason {
+internal enum RemoteReason {
   /// The highest version in the range is Detail.
   NewestInRange,
 
@@ -71,11 +71,11 @@ public enum RemoteReason {
   CannotCheck,
 }
 
-public sealed record RemoteCheck(RemoteStatus Status, RemoteReason Reason, string? Detail = null);
+internal sealed record RemoteCheck(RemoteStatus Status, RemoteReason Reason, string? Detail = null);
 
 /// The checks of a dependency that read the network: whether its package exists, has its
 /// variant, and has a version in its range.
-public static class DependencyChecks {
+internal static class DependencyChecks {
   public static RemoteCheck Check(DependencyDraft dependency, PackageLookup lookup) {
     if (lookup.Error is { } error) {
       return new RemoteCheck(RemoteStatus.Unknown, RemoteReason.CannotCheck, error);
@@ -111,7 +111,7 @@ public static class DependencyChecks {
 }
 
 /// How the installation of a package is expected to go.
-public enum PredictionOutcome {
+internal enum PredictionOutcome {
   Installs,
   Fails,
 
@@ -120,7 +120,7 @@ public enum PredictionOutcome {
 }
 
 /// Why the installation of a package is expected to go as it does.
-public enum PredictionReason {
+internal enum PredictionReason {
   /// The package has an entry for the server on win-x64 in the variant.
   HasEntry,
 
@@ -164,14 +164,14 @@ public enum PredictionReason {
 }
 
 /// What is expected of a package when it is installed: Package names it.
-public sealed record Prediction(
+internal sealed record Prediction(
     string Package, PredictionOutcome Outcome, PredictionReason Reason, string? Detail = null);
 
 /// What is expected when the package of a draft is installed in a workspace with a game version
 /// and a LeviLamina version, as the catalogue tells: for the package itself, and for each of
 /// its dependencies. Only the dependencies of the package are looked at, not theirs; lip install
 /// decides.
-public static class InstallPrediction {
+internal static class InstallPrediction {
   /// The side and the platform that the interface installs for (prot/lip.1.scd,
   /// "Environment").
   public const string Side = "server";

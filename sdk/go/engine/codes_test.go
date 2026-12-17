@@ -10,10 +10,10 @@ import (
 	"testing"
 
 	lip "github.com/LiteLDev/lip/sdk/go"
-	"github.com/LiteLDev/lip/sdk/go/archive"
-	"github.com/LiteLDev/lip/sdk/go/fetch"
-	"github.com/LiteLDev/lip/sdk/go/install"
-	"github.com/LiteLDev/lip/sdk/go/txn"
+	"github.com/LiteLDev/lip/sdk/go/internal/archive"
+	"github.com/LiteLDev/lip/sdk/go/internal/fetch"
+	"github.com/LiteLDev/lip/sdk/go/internal/install"
+	"github.com/LiteLDev/lip/sdk/go/internal/txn"
 )
 
 // TestCodeOf: every failure has a code of conformance/sdk/errors.json
@@ -51,13 +51,13 @@ func TestCodeOf(t *testing.T) {
 	}{
 		{nil, ""},
 		{errors.New("anything"), f.Fallback},
-		{&Error{Msg: "m"}, f.Fallback},
+		{&engineError{Msg: "m"}, f.Fallback},
 		{context.Canceled, lip.CodeTaskCancelled},
-		{&Error{Msg: "m", Err: fmt.Errorf("x: %w", context.DeadlineExceeded), Code: lip.CodeInterrupted},
+		{&engineError{Msg: "m", Err: fmt.Errorf("x: %w", context.DeadlineExceeded), Code: lip.CodeInterrupted},
 			lip.CodeTaskCancelled},
-		{&Error{Msg: "m", kind: ErrAlreadyExplicitlyInstalled}, lip.CodeAlreadyInstalled},
-		{&Error{Msg: "m", kind: ErrNoPackageFound}, lip.CodeUnresolved},
-		{&Error{Msg: "m", kind: ErrNoPackageFound, Code: lip.CodeVersionNotFound}, lip.CodeVersionNotFound},
+		{&engineError{Msg: "m", kind: errAlreadyExplicitlyInstalled}, lip.CodeAlreadyInstalled},
+		{&engineError{Msg: "m", kind: errNoPackageFound}, lip.CodeUnresolved},
+		{&engineError{Msg: "m", kind: errNoPackageFound, Code: lip.CodeVersionNotFound}, lip.CodeVersionNotFound},
 		{&txn.BusyError{Path: "p", Root: "r"}, lip.CodeWorkspaceLocked},
 		{&install.CommandFailedError{}, lip.CodeHookFailed},
 		{&fetch.DownloadError{Message: "m"}, lip.CodeDownloadFailed},
@@ -69,8 +69,8 @@ func TestCodeOf(t *testing.T) {
 		{errors.New("ERR_PKG_INDEX_TIMEOUT: the mod catalogue did not respond in time"), lip.CodeIndexTimeout},
 		{errors.New("ERR_PACKAGE_NOT_FOUND"), f.Fallback},
 	} {
-		if got := CodeOf(c.err); got != c.want {
-			t.Errorf("CodeOf(%#v) = %q, want %q", c.err, got, c.want)
+		if got := codeOf(c.err); got != c.want {
+			t.Errorf("codeOf(%#v) = %q, want %q", c.err, got, c.want)
 		}
 	}
 }

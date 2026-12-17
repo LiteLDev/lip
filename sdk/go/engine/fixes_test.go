@@ -12,11 +12,11 @@ import (
 	"testing"
 
 	lip "github.com/LiteLDev/lip/sdk/go"
-	"github.com/LiteLDev/lip/sdk/go/archive"
-	"github.com/LiteLDev/lip/sdk/go/fetch"
-	"github.com/LiteLDev/lip/sdk/go/graph"
-	"github.com/LiteLDev/lip/sdk/go/install"
-	"github.com/LiteLDev/lip/sdk/go/ref"
+	"github.com/LiteLDev/lip/sdk/go/internal/archive"
+	"github.com/LiteLDev/lip/sdk/go/internal/fetch"
+	"github.com/LiteLDev/lip/sdk/go/internal/graph"
+	"github.com/LiteLDev/lip/sdk/go/internal/install"
+	"github.com/LiteLDev/lip/sdk/go/internal/ref"
 )
 
 // Tests of the engine fixes: keeping the versions of dependency packages that
@@ -318,7 +318,7 @@ func TestInstallWriteOfFileWrittenByEarlierPackageFailsAtTheWrite(t *testing.T) 
 
 	var ie *install.Error
 	if !errors.As(err, &ie) || !strings.Contains(ie.Msg, "'cfg.ini', which belongs to "+cfgFirstID) ||
-		CodeOf(err) != lip.CodeFileConflict {
+		codeOf(err) != lip.CodeFileConflict {
 		t.Fatalf("err = %v", err)
 	}
 	if h.ran("second-post") != 0 || h.hasLock() || h.exists("cfg.ini") {

@@ -1,12 +1,14 @@
 using System.ComponentModel;
-using Lip.Sdk.Infrastructure;
-using Lip.Sdk.PublicApi;
+using Lip.Cli.Host;
+using Lip.Cli.Infrastructure;
+using Lip.Sdk.Config;
 using Spectre.Console.Cli;
 
 namespace Lip.Cli.Commands;
 
-public class ConfigSetCommand(LipClient lipClient, IUserInteraction userInteraction) : AsyncCommand<ConfigSetCommand.Settings> {
-  private readonly LipClient _lipClient = lipClient;
+public class ConfigSetCommand(LipWorkspace workspace, IUserInteraction userInteraction)
+    : AsyncCommand<ConfigSetCommand.Settings> {
+  private readonly LipWorkspace _workspace = workspace;
   private readonly IUserInteraction _userInteraction = userInteraction;
 
   public class Settings : CommandSettings {
@@ -23,8 +25,13 @@ public class ConfigSetCommand(LipClient lipClient, IUserInteraction userInteract
     public bool Workspace { get; init; }
   }
 
-  public override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken) {
-    await _lipClient.ConfigSet(settings.Key, settings.Value, settings.Workspace);
+  public override async Task<int> ExecuteAsync(
+      CommandContext context, Settings settings, CancellationToken cancellationToken) {
+    await _workspace.ConfigStore.SetAsync(
+        settings.Workspace ? Scope.Workspace : Scope.User,
+        settings.Key,
+        settings.Value,
+        cancellationToken);
     await _userInteraction.PrintSuccess($"Config key '{settings.Key}' set to '{settings.Value}'.");
     return 0;
   }

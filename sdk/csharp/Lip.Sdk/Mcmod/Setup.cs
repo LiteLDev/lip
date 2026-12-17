@@ -8,7 +8,7 @@ using Semver;
 namespace Lip.Sdk.Mcmod;
 
 /// The build of a game (prot/lip-setup.1.scd, "Terms").
-public enum GameBuild {
+internal enum GameBuild {
   Windows,
   Linux,
 }
@@ -18,12 +18,12 @@ public enum GameBuild {
 /// loader for the game that the file of LeviLamina in the catalogue tells. Without a game
 /// version, the game is chosen as prot/lip-setup.1.scd, "The game version" defines: the newest
 /// game of the build without a loader, otherwise the newest game that the loader is for.
-public sealed record SetupRequest(
+internal sealed record SetupRequest(
     SemVersion? Game, GameBuild Build, bool Loader, SemVersion? LoaderVersion = null);
 
 /// A version of the game that the builds list names, and whether it has a build for each build
 /// of the game (prot/lip-tui.1.scd, "Server setup").
-public sealed record GameVersion(SemVersion Version, bool Windows, bool Linux) {
+internal sealed record GameVersion(SemVersion Version, bool Windows, bool Linux) {
   /// Whether the version has a build of the game of the build.
   public bool Has(GameBuild build) => build == GameBuild.Linux ? Linux : Windows;
 }
@@ -31,14 +31,14 @@ public sealed record GameVersion(SemVersion Version, bool Windows, bool Linux) {
 /// A pack (prot/lip-install.1.scd, "Setting up"): a package argument of lip install or lip
 /// update whose first candidate is a modpack, with that candidate, its server dependency and its
 /// loader dependency, null when it has none.
-public sealed record PackDeclaration(
+internal sealed record PackDeclaration(
     string Argument,
     Candidate Candidate,
     PackageDependency ServerDep,
     PackageDependency? LoaderDep);
 
 /// The game and the loader of a workspace (prot/lip-setup.1.scd, "Terms").
-public static class GameSetup {
+internal static class GameSetup {
   /// The loader source.
   public const string LoaderRepository = "github.com/LiteLDev/LeviLamina";
 
@@ -150,12 +150,36 @@ public static class GameSetup {
 
 /// lip setup (prot/lip-setup.1.scd), and lip install carried out as it
 /// (prot/lip-install.1.scd, "Setting up").
-public partial class McmodService {
-  /// lip setup (prot/lip-setup.1.scd).
-  public async Task<OperationResult> Setup(SetupRequest request, OperationOptions options) {
+internal partial class McmodService {
+  /// lip setup (prot/lip-setup.1.scd), optionally with extra requests.
+  public async Task<OperationResult> Setup(
+      SetupRequest request, OperationOptions options) =>
+      await Setup(request, [], options);
+
+  public async Task<OperationResult> Setup(
+      SetupRequest request, IReadOnlyList<string> extraRequests, OperationOptions options) {
     using WorkspaceMutex? mutex = await BeginOperation(options);
     Workspace workspace = await OpenWorkspace(options);
-    return await SetUp(workspace, await WithGame(workspace, request), [], options);
+    List<(string Argument, PackageRequest Request)> others = [
+      .. extraRequests.Select(arg => (arg, PackageArguments.Parse(arg, workspace.Root, _fs))),
+    ];
+    return await SetUp(workspace, await WithGame(workspace, request), others, options);
+  }
+
+  public async Task<Engine.SetupPlan> PlanSetup(
+      SetupRequest request, IReadOnlyList<string> extraRequests, OperationOptions options) {
+    System.Runtime.CompilerServices.StrongBox<IReadOnlyList<Engine.PlannedPackage>?> planned = new();
+    _planned.Value = planned;
+    OperationResult result;
+    try {
+      result = await Setup(request, extraRequests, options with { DryRun = true });
+    }
+    finally {
+      _planned.Value = null;
+    }
+
+    IReadOnlyList<string> leftOut = result.LeftOut?.Identities ?? [];
+    return new Engine.SetupPlan(planned.Value ?? [], leftOut);
   }
 
   /// The setup with its game version: that of the request, or else the one that
@@ -179,7 +203,7 @@ public partial class McmodService {
     (SemVersion gameVersion, SemVersion loaderVersion) = request.LoaderVersion is { } version
         ? await GameForLoader(
             workspace, request.Build, PackageDisplay.Name(GameSetup.LoaderSource(version)),
-            GameSetup.LoaderSource(version), "lip setup --game <version> --loader levilamina")
+            GameSetup.LoaderSource(version))
         : await NewestLoaderAndGame(workspace, request.Build);
     return request with { Game = gameVersion, LoaderVersion = loaderVersion };
   }
@@ -194,10 +218,9 @@ public partial class McmodService {
     catch (CatalogUnavailableException ex) {
       throw new LipException(
           ErrorCodes.FetchLoaderDb,
-          "lip chooses the version of LeviLamina from the file of LeviLamina in the catalogue"
-          + $" ({ModCatalogClient.DetailUrl(GameSetup.LoaderRepository)}), which cannot be read:"
-          + $" {ex.Message} Try again later, or name the version of LeviLamina, e.g. 'lip setup"
-          + " --game <version> --loader levilamina@<version>'.",
+          "Cannot choose the version of LeviLamina because the catalogue file of LeviLamina"
+          + $" ({ModCatalogClient.DetailUrl(GameSetup.LoaderRepository)}) cannot be read:"
+          + $" {ex.Message} Specify the loader version explicitly or try again later.",
           ex);
     }
   }
@@ -233,10 +256,8 @@ public partial class McmodService {
 
     throw new LipException(
         ErrorCodes.LoaderNoCompatibleVersion,
-        $"No version of LeviLamina that the catalogue lists is for a game of the server"
-        + $" {VirtualGame.Id}" + (build == GameBuild.Linux ? " for Linux" : "")
-        + ". Name the game and the version of LeviLamina, e.g. 'lip setup --game <version>"
-        + " --loader levilamina@<version>'.");
+        $"No version of LeviLamina listed in the catalogue supports a game of the server"
+        + $" {VirtualGame.Id}" + (build == GameBuild.Linux ? " for Linux" : "") + ".");
   }
 
   /// The game for a loader without a game version: the newest game that the first candidate of
@@ -244,25 +265,22 @@ public partial class McmodService {
   /// game version", prot/lip-install.1.scd, "Setting up"). instead names what the user may run
   /// instead when the loader names no game.
   private async Task<(SemVersion Game, SemVersion Loader)> GameForLoader(
-      Workspace workspace, GameBuild build, string argument, Ref loaderSource, string instead) {
+      Workspace workspace, GameBuild build, string argument, Ref loaderSource) {
     Candidate candidate = await FirstCandidate(
         workspace, argument, new PackageRequest(loaderSource, null));
     VersionRange range = GameSetup.GameRange(candidate)
         ?? throw new LipException(
             ErrorCodes.PkgGameVersionUnsupported,
-            $"{PackageDisplay.NameAndVersion(candidate)} does not name the game it needs (it has"
-            + $" no dependency on {VirtualGame.Id}), so lip cannot tell which game to"
-            + $" set up for it. Name the game too, e.g. '{instead}'.");
+            $"{PackageDisplay.NameAndVersion(candidate)} does not declare a dependency on"
+            + $" {VirtualGame.Id}, so a compatible game version cannot be inferred automatically.");
     Candidate? gameCandidate = await FirstOrDefault(workspace.Resolver.ResolveLazy(
         GameSource(build, null), range, workspace.Environment));
     if (gameCandidate is null) {
       throw new LipException(
           ErrorCodes.PkgGameVersionUnsupported,
-          $"{PackageDisplay.NameAndVersion(candidate)} needs the game {range}, which the"
-          + $" server {VirtualGame.Id} does not have"
-          + (build == GameBuild.Linux ? " for Linux" : "") + " (yet). Name an older LeviLamina,"
-          + " e.g. 'lip setup --loader levilamina@<version>', or set up another game with 'lip"
-          + " setup --game <version> --loader levilamina'.");
+          $"{PackageDisplay.NameAndVersion(candidate)} requires game {range}, which"
+          + $" {VirtualGame.Id} does not have"
+          + (build == GameBuild.Linux ? " for Linux" : "") + ".");
     }
 
     return (gameCandidate.Package.Version, candidate.Package.Version);
@@ -510,9 +528,7 @@ public partial class McmodService {
             $"No version of LeviLamina supports the game {game}."
             + (games.Count == 0
                 ? ""
-                : $" LeviLamina supports the games {string.Join(", ", games)} among others; set"
-                  + $" up one of them, e.g. 'lip setup --game {games[0]}'.")
-            + " To run the game without a loader, leave out --loader.");
+                : $" Supported games include {string.Join(", ", games)}."));
       }
     }
 
@@ -555,7 +571,8 @@ public partial class McmodService {
         $"the game {game.Package.Version}"
             + (loader is null ? " without a loader" : $" with LeviLamina {loader.Package.Version}"),
         [.. leftOut.Select(p => $"{PackageDisplay.Name(p)} {p.Version}")],
-        [.. leftOut.Select(PackageDisplay.Name)]);
+        [.. leftOut.Select(PackageDisplay.Name)],
+        [.. leftOut.Select(p => p.Identity)]);
     if (options.DryRun) {
       await _ui.PrintWarning(
           $"Dry run: these packages have no version for {packages.Setup}, so the setup would"
@@ -607,9 +624,7 @@ public partial class McmodService {
           ErrorCodes.PkgOperationFailed,
           (arguments.Count == 0 ? "Updating" : $"Installing {string.Join(' ', arguments)}")
           + $" would install {PackageDisplay.NameAndVersion(loader)}, a loader, but the game"
-          + $" {game.Version} of this workspace is set up without one, which only lip setup"
-          + $" changes. Set it up with 'lip setup --game {game.Version} --loader levilamina',"
-          + " then try again.");
+          + $" {game.Version} of this workspace is set up without one.");
     }
   }
 
@@ -636,11 +651,9 @@ public partial class McmodService {
         + (arguments.Count == 0 ? "updating" : $"installing {named}") + $" would install {what}."
         + (arguments.Count == 0
             ? ""
-            : " lip sets up the game by itself only for a package that depends on"
+            : " The game is set up automatically only for a package that depends on"
               + $" {VirtualGame.Id} or {GameSetup.LoaderRepository}, and"
-              + (arguments.Count == 1 ? " it does" : " they do") + " not.")
-        + " Set up the server first with 'lip setup --game <version>' (see 'lip setup --help'),"
-        + " then try again.");
+              + (arguments.Count == 1 ? " it does" : " they do") + " not."));
   }
 
   /// A failure to satisfy the requests with the game and the loader as they are, with what to do
@@ -656,8 +669,7 @@ public partial class McmodService {
     LockedPackage? loader = GameSetup.Loader(workspace.Lock);
     string hint = $"The game of this workspace is {game.Version}"
         + (loader is null ? ", without a loader" : $", with LeviLamina {loader.Version}")
-        + $"; {command} does not change them. To change them, run 'lip setup --game <version>'"
-        + (loader is null ? "" : " --loader levilamina") + ".";
+        + $"; {command} does not change the game or loader.";
     return new DependencyResolutionException(
         ex.Message, ex.InnerException, ex.Reasons, [.. ex.Hints, hint]) {
       RoleBuildClash = ex.RoleBuildClash,

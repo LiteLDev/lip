@@ -1,10 +1,14 @@
 package org.levimc.lip.packagefile;
 
+import org.levimc.lip.internal.pkgfile.*;
+
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 import org.levimc.lip.LipException;
+import org.levimc.lip.internal.toml.TomlJson;
+import org.levimc.lip.internal.toml.TomlPatcher;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
@@ -75,7 +79,7 @@ public final class Draft {
      * The draft of a {@code lip.toml}, or, for null, of a new one as {@code lip pkg init} writes it with an empty id.
      * Fails with {@code ERR_TOML_PARSE} when the text is not TOML.
      */
-    public Draft(byte[] text) throws LipException {
+    Draft(byte[] text) throws LipException {
         if (text == null) {
             current = PackageDraft.create("").toJson();
             return;

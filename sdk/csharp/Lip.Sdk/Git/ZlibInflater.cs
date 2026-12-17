@@ -4,7 +4,7 @@ namespace Lip.Sdk.Git;
 ///
 /// Packfiles concatenate zlib streams without recording their compressed lengths, so the parser
 /// must know where each stream ends. System.IO.Compression reads ahead and cannot report that.
-public sealed class ZlibInflater {
+internal sealed class ZlibInflater {
   private const int WindowSize = 32 * 1024;
   private const int FastBits = 9;
 

@@ -16,8 +16,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LiteLDev/lip/sdk/go/report"
-	"github.com/LiteLDev/lip/sdk/go/txn"
+	"github.com/LiteLDev/lip/sdk/go/internal/report"
+	"github.com/LiteLDev/lip/sdk/go/internal/txn"
 )
 
 // A differential test against the reference package manager's CLI: every
@@ -357,7 +357,7 @@ func TestE2EDifferentialAgainstReference(t *testing.T) {
 				cancel()
 				refOK := refErr == nil
 
-				e := New(wsB, Options{Side: "server", Platform: "win-x64", GithubProxy: proxy}, report.Nop{})
+				e := newEngine(wsB, engineOpts{Side: "server", Platform: "win-x64", GithubProxy: proxy}, report.Nop{})
 				has := func(f string) bool {
 					for _, x := range step.flags {
 						if x == f {
@@ -391,7 +391,7 @@ func TestE2EDifferentialAgainstReference(t *testing.T) {
 				label := fmt.Sprintf("step %d (%s %v %v)", i, step.op, step.args, step.flags)
 				if refOK != ourOK {
 					t.Errorf("%s: the package manager ok=%v, ours ok=%v\nours: %s\nlip output:\n%s", label, refOK, ourOK,
-						FormatError(ourErr), refOut)
+						formatError(ourErr), refOut)
 				} else if !refOK {
 					squash := func(s string) string { return strings.Join(strings.Fields(s), "") }
 					// The workspaces differ; the messages may name them.

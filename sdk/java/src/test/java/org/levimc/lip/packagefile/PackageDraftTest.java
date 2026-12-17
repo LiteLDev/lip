@@ -13,8 +13,11 @@ import com.google.gson.JsonParser;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
-import org.levimc.lip.catalog.CatalogModels;
-import org.levimc.lip.engine.SemVer;
+import org.levimc.lip.catalog.Detail;
+import org.levimc.lip.catalog.DetailVersion;
+import org.levimc.lip.internal.SemVerCore;
+import org.levimc.lip.internal.pkgfile.*;
+import org.levimc.lip.internal.toml.*;
 
 import java.io.File;
 import java.nio.charset.StandardCharsets;
@@ -302,13 +305,13 @@ public class PackageDraftTest {
         assertPreset(RangePreset.AT_LEAST, "1.4.2", ">=1.4.2");
         assertPreset(RangePreset.EXACT, "1.4.2", "1.4.2");
         assertPreset(RangePreset.ANY, "1.4.2", "*");
-        assertEquals("~1.4.2", RangePresets.of(RangePreset.PATCH, SemVer.parse("1.4.2+build.5")));
+        assertEquals("~1.4.2", RangePresets.of(RangePreset.PATCH, SemVerCore.parse("1.4.2+build.5")));
     }
 
     private static void assertPreset(RangePreset preset, String version, String range) {
-        SemVer parsed = SemVer.parse(version);
+        SemVerCore parsed = SemVerCore.parse(version);
         assertEquals(range, RangePresets.of(preset, parsed));
-        SemVer.Range parsedRange = SemVer.Range.parse(range);
+        SemVerCore.Range parsedRange = SemVerCore.Range.parse(range);
         assertNotNull(parsedRange);
         assertTrue(parsedRange.matches(parsed));
         assertEquals(preset, RangePresets.match(range, parsed));
@@ -316,18 +319,18 @@ public class PackageDraftTest {
 
     @Test
     public void rangePresetPatchHasThePatchVersionsNotLower() {
-        SemVer.Range range = SemVer.Range.parse(RangePresets.of(RangePreset.PATCH, SemVer.parse("1.4.2")));
+        SemVerCore.Range range = SemVerCore.Range.parse(RangePresets.of(RangePreset.PATCH, SemVerCore.parse("1.4.2")));
 
         assertTrue(range.matches("1.4.9"));
         assertFalse(range.matches("1.4.1"));
         assertFalse(range.matches("1.5.0"));
         assertFalse(range.matches("1.5.0-rc.1"));
-        assertEquals(SemVer.parse("1.4.2"), RangePresets.start("~1.4.2"));
+        assertEquals(SemVerCore.parse("1.4.2"), RangePresets.start("~1.4.2"));
     }
 
     @Test
     public void rangePresetPatchMatchesTheFormerSpelling() {
-        SemVer version = SemVer.parse("1.4.2");
+        SemVerCore version = SemVerCore.parse("1.4.2");
 
         assertEquals(RangePreset.PATCH, RangePresets.match(">=1.4.2 <1.5.0", version));
         assertEquals(version, RangePresets.start(">=1.4.2 <1.5.0"));
@@ -492,32 +495,20 @@ public class PackageDraftTest {
         }
     }
 
-    // The catalogue's data types are read-only: these helpers write the JSON of a file of the catalogue and parse it.
-    private static com.google.gson.JsonObject version(String version, Integer format, String... builds) {
-        com.google.gson.JsonObject v = new com.google.gson.JsonObject();
-        v.addProperty("version", version);
-        v.addProperty("format", format);
-        com.google.gson.JsonObject variants = new com.google.gson.JsonObject();
+    private static DetailVersion version(String version, Integer format, String... builds) {
+        java.util.Map<String, java.util.List<org.levimc.lip.catalog.Entry>> variants = new java.util.LinkedHashMap<>();
         for (String build : builds) {
             String[] vs = build.split("/", -1);
-            com.google.gson.JsonObject e = new com.google.gson.JsonObject();
-            e.addProperty("side", vs[1]);
-            e.addProperty("platform", "win-x64");
-            e.add("deps", new com.google.gson.JsonObject());
-            if (!variants.has(vs[0])) variants.add(vs[0], new com.google.gson.JsonArray());
-            variants.getAsJsonArray(vs[0]).add(e);
+            variants.computeIfAbsent(vs[0], k -> new java.util.ArrayList<>())
+                    .add(new org.levimc.lip.catalog.Entry(vs[1], "win-x64", Collections.<String, String>emptyMap()));
         }
-        v.add("variants", variants);
-        return v;
+        return new DetailVersion(version, format, "", variants, null, null);
     }
 
-    private static CatalogModels.Detail detail(com.google.gson.JsonObject... versions) {
-        com.google.gson.JsonObject d = new com.google.gson.JsonObject();
-        d.addProperty("id", "github.com/acme/alpha");
-        com.google.gson.JsonArray list = new com.google.gson.JsonArray();
-        for (com.google.gson.JsonObject v : versions) list.add(v);
-        d.add("versions", list);
-        return CatalogModels.Detail.parse(d.toString());
+    private static Detail detail(DetailVersion... versions) {
+        return new Detail("github.com/acme/alpha", "alpha", "", "acme", "", "", null,
+                null, null, null, null, 0, null, "", "", 0, null, null, null, null,
+                Arrays.asList(versions), null);
     }
 
     @Test
@@ -539,13 +530,13 @@ public class PackageDraftTest {
 
     @Test
     public void dependencyChecksWithVersionsOnly() {
-        PackageLookup lookup = PackageLookup.of(Arrays.asList(SemVer.parse("1.0.0"), SemVer.parse("1.2.0")));
+        PackageLookup lookup = PackageLookup.of(Arrays.asList(SemVerCore.parse("1.0.0"), SemVerCore.parse("1.2.0")));
 
         assertEquals(new RemoteCheck(RemoteStatus.VALID, RemoteReason.NEWEST_IN_RANGE, "1.2.0"),
                 DependencyChecks.check(new DependencyDraft("github.com/x/y", "1.*"), lookup));
         assertEquals(new RemoteCheck(RemoteStatus.INVALID, RemoteReason.NOT_FOUND, null),
                 DependencyChecks.check(new DependencyDraft("github.com/x/y", "*"), PackageLookup.of(
-                        Collections.<SemVer>emptyList())));
+                        Collections.<SemVerCore>emptyList())));
     }
 
     // A tooth.json's client build is a variant of its own ("client", "client_lua") of the package, though the
@@ -565,7 +556,7 @@ public class PackageDraftTest {
 
         assertEquals(new RemoteCheck(RemoteStatus.VALID, RemoteReason.NEWEST_IN_RANGE, "1.1.0"), client);
         List<String> versions = new ArrayList<>();
-        for (SemVer v : lookup.versionsOf("client")) versions.add(v.toString());
+        for (SemVerCore v : lookup.versionsOf("client")) versions.add(v.toString());
         assertEquals(Arrays.asList("1.1.0", "1.0.0"), versions);
         assertEquals(new RemoteCheck(RemoteStatus.VALID, RemoteReason.NEWEST_IN_RANGE, "1.1.0"), clientLua);
         assertEquals(new RemoteCheck(RemoteStatus.INVALID, RemoteReason.NO_VARIANT, "client_other"), clientOther);

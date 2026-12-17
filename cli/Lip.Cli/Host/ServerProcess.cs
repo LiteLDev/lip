@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
-using Lip.Sdk.Infrastructure;
+using Lip.Cli.Infrastructure;
 
 namespace Lip.Cli.Host;
 

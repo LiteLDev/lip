@@ -5,7 +5,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using Flurl;
 using Lip.Cli.Host;
-using Lip.Sdk.Infrastructure;
+using Lip.Cli.Infrastructure;
 using Moq;
 
 namespace Lip.Cli.Tests.Host;

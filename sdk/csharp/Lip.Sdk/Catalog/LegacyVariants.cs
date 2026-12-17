@@ -3,7 +3,7 @@ namespace Lip.Sdk.Catalog;
 /// The variant a launcher asks the package engine for (LegacyVariants.InstallVariant): Variant,
 /// and whether to ask for the variant installed instead when the release has no variant
 /// Variant (Fallback).
-public sealed record VariantRequest(string Variant, bool Fallback);
+internal sealed record VariantRequest(string Variant, bool Fallback);
 
 /// Legacy client variants (prot/lip-catalog.7.scd, "Legacy client variants"). A release read
 /// from a tooth.json (format 3 and older) keeps its server build in the variant "" and its
@@ -12,7 +12,7 @@ public sealed record VariantRequest(string Variant, bool Fallback);
 /// the SDK reads them as the catalogue gives them. Installing such a release, a launcher asks
 /// for its legacy client variant (InstallVariant); a launcher never shows one
 /// (DisplayIdentity).
-public static class LegacyVariants {
+internal static class LegacyVariants {
   private const string _client = "client";
 
   /// The variant a legacy client variant stands for ("client" is "", "client_&lt;y&gt;" is

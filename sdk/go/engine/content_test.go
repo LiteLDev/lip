@@ -6,18 +6,17 @@ import (
 	"testing"
 
 	"github.com/LiteLDev/lip/sdk/go/host"
-	"github.com/LiteLDev/lip/sdk/go/pkgfile"
-	"github.com/LiteLDev/lip/sdk/go/pkgmodel"
+	"github.com/LiteLDev/lip/sdk/go/internal/pkgfile"
+	"github.com/LiteLDev/lip/sdk/go/internal/pkgmodel"
 )
 
 func TestRecoverAndHasJournalWithoutJournal(t *testing.T) {
 	h := newHarness(t)
-	if h.e.HasJournal() {
-		t.Fatal("journal in a new workspace")
+	if has, err := h.e.HasJournal(context.Background()); err != nil || has {
+		t.Fatalf("journal in a new workspace: %v, %v", has, err)
 	}
-	recovered, err := h.e.Recover(context.Background())
-	if err != nil || recovered {
-		t.Fatalf("Recover = %v, %v", recovered, err)
+	if err := h.e.Recover(context.Background()); err != nil {
+		t.Fatalf("Recover = %v", err)
 	}
 }
 
@@ -102,12 +101,12 @@ func TestGameWithoutProviderIsTheRecordedOne(t *testing.T) {
 	}
 	lf := &pkgmodel.LockFile{Format: pkgmodel.Format, Side: "server", Platform: "win-x64",
 		Game: &pkgmodel.LockedGame{Build: "1.21.130.4", BuildHint: "linux"}}
-	if err := pkgfile.SaveWorkspace(h.e.Dir, lf); err != nil {
+	if err := pkgfile.SaveWorkspace(h.e.dir, lf); err != nil {
 		t.Fatal(err)
 	}
 	g, err := h.e.Game(context.Background())
-	if err != nil || g == nil || *g != (GameVersion{Build: "1.21.130.4", Release: "1.21.130",
-		Patch: "1.21.130-patch.4", BuildHint: "linux"}) {
+	if err != nil || g == nil || g.Build != "1.21.130.4" || g.Release != "1.21.130" ||
+		g.Patch == nil || *g.Patch != "1.21.130-patch.4" || g.BuildHint != "linux" {
 		t.Fatalf("Game = %+v, %v", g, err)
 	}
 }
@@ -120,7 +119,7 @@ func TestOpenTakesTheEnvironmentAndTheHost(t *testing.T) {
 	game := &stubGame{build: "1.21.130.4"}
 	e, err := Open(dir, EngineOptions{Side: "server", Platform: "win-x64"}, host.Host{GameProvider: game,
 		Confirmer: host.Unattended})
-	if err != nil || e.Dir != dir || e.side != "server" || e.opts.Confirmer != host.Unattended {
+	if err != nil || e.dir != dir || e.side != "server" || e.opts.Confirmer != host.Unattended {
 		t.Fatalf("Open = %+v, %v", e, err)
 	}
 	g, err := e.Game(context.Background())

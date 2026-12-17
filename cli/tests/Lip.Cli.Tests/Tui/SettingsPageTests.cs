@@ -5,9 +5,8 @@ using Lip.Cli.Tui;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Pages.Settings;
 using Lip.Sdk.Config;
+using Lip.Sdk.Host;
 using Lip.Sdk.Infrastructure;
-using Lip.Sdk.PublicApi;
-using Lip.Sdk.Services;
 using Moq;
 using Semver;
 
@@ -18,8 +17,11 @@ public sealed class SettingsPageTests {
   private const string Proxy = "https://proxy.test/";
 
   // A check of GitHub that only a proxy whose URL holds "bad" fails.
-  private static readonly GithubProbe _probe = new((url, _) =>
-      Task.FromResult(url.ToString().Contains("bad", StringComparison.Ordinal) ? 500 : 200));
+  private static readonly Func<string?, CancellationToken, Task<string?>> _probe = (proxy, _) =>
+      Task.FromResult<string?>(
+          proxy is not null && proxy.Contains("bad", StringComparison.Ordinal)
+              ? "GitHub answered with the HTTP status 500."
+              : null);
 
   [Theory]
   [InlineData(Language.En, "Settings")]
@@ -128,7 +130,7 @@ public sealed class SettingsPageTests {
 
   [Fact]
   public async Task Proxy_ThatReachesGithub_IsSaved() {
-    using TuiHarness tui = TuiHarness.Start(new TuiHarnessOptions { GithubProbe = _probe });
+    using TuiHarness tui = TuiHarness.Start(new TuiHarnessOptions { ProbeGithub = _probe });
     await tui.GoTo(PageId.Settings);
     await tui.WaitFor(SettingsText.Automatic);
 
@@ -155,7 +157,7 @@ public sealed class SettingsPageTests {
 
   [Fact]
   public async Task Proxy_ThatFails_IsEnteredAgain_SavedAnyway_OrDropped() {
-    using TuiHarness tui = TuiHarness.Start(new TuiHarnessOptions { GithubProbe = _probe });
+    using TuiHarness tui = TuiHarness.Start(new TuiHarnessOptions { ProbeGithub = _probe });
     await tui.GoTo(PageId.Settings);
     await tui.WaitFor(SettingsText.Automatic);
     tui.Press(ConsoleKey.DownArrow);
@@ -202,7 +204,7 @@ public sealed class SettingsPageTests {
 
   [Fact]
   public async Task Proxy_ConnectDirectly_SetsTheEmptyValue_AndResetRemovesIt() {
-    using TuiHarness tui = TuiHarness.Start(new TuiHarnessOptions { GithubProbe = _probe });
+    using TuiHarness tui = TuiHarness.Start(new TuiHarnessOptions { ProbeGithub = _probe });
     await tui.GoTo(PageId.Settings);
     await tui.WaitFor(SettingsText.Automatic);
     tui.Press(ConsoleKey.DownArrow);
@@ -268,7 +270,8 @@ public sealed class SettingsPageTests {
   public async Task Proxy_WhoseTestIsCancelled_IsAskedForAgain() {
     TaskCompletionSource<int> answer = new(TaskCreationOptions.RunContinuationsAsynchronously);
     using TuiHarness tui = TuiHarness.Start(new TuiHarnessOptions {
-      GithubProbe = new GithubProbe((_, token) => answer.Task.WaitAsync(token)),
+      ProbeGithub = async (_, token) =>
+          await answer.Task.WaitAsync(token) == 200 ? null : "GitHub answered with the HTTP status 500.",
     });
     await tui.GoTo(PageId.Settings);
     await tui.WaitFor(SettingsText.Automatic);
@@ -292,7 +295,7 @@ public sealed class SettingsPageTests {
   public async Task ProxyRequest_OfAnotherPage_OpensThePrompt_InTraditionalChinese() {
     using TuiHarness tui = TuiHarness.Start(new TuiHarnessOptions {
       Language = Language.ZhHant,
-      GithubProbe = _probe,
+      ProbeGithub = _probe,
     });
     await tui.Settle();
 
@@ -393,7 +396,7 @@ public sealed class SettingsPageTests {
 
   [Fact]
   public async Task Updates_AreAskedForWithTheClientOfTheSelectedWorkspace() {
-    List<LipClient> clients = [];
+    List<LipWorkspace> clients = [];
     using TuiHarness tui = TuiHarness.Start(new TuiHarnessOptions {
       SelfUpdate = (client, checkOnly) => {
         lock (clients) {
@@ -408,7 +411,7 @@ public sealed class SettingsPageTests {
     string other = Path.Join(tui.Root, "other");
     tui.Fs.AddDirectory(other);
     await tui.GoTo(PageId.Settings);
-    LipClient first = await tui.Invoke(() => tui.Context.Client);
+    LipWorkspace first = await tui.Invoke(() => tui.Context.Client);
     tui.Press(ConsoleKey.DownArrow, 4);
     await tui.WaitFor(SettingsText.CheckUpdatesDetail);
 
@@ -420,7 +423,7 @@ public sealed class SettingsPageTests {
 
     // After another workspace was selected, the installation gets the client of that one.
     Assert.True(await tui.Invoke(() => tui.Context.AddWorkspace(other, out _)));
-    LipClient second = await tui.Invoke(() => tui.Context.Client);
+    LipWorkspace second = await tui.Invoke(() => tui.Context.Client);
     tui.Press(ConsoleKey.DownArrow);
     await tui.WaitFor(SettingsText.InstallUpdateDetail);
     tui.Press(ConsoleKey.Enter);
@@ -647,7 +650,11 @@ public sealed class SettingsPageTests {
     using TuiHarness tui = TuiHarness.Start();
     string other = Path.Join(tui.Root, "other");
     tui.Fs.AddDirectory(other);
-    await new ConfigStore(tui.Fs, Mock.Of<IUserInteraction>(), () => other).SetAsync(Scope.Workspace, ConfigStore.RestartKey, ConfigStore.RestartOnFailure, TestContext.Current.CancellationToken);
+    TestEnvironment env = new();
+    SdkTestHooks.Bind(env, tui.Fs);
+    await Config.Open(new HostServices(env), other).SetAsync(
+        Scope.Workspace, ConfigStore.RestartKey, ConfigStore.RestartOnFailure,
+        TestContext.Current.CancellationToken);
     await tui.GoTo(PageId.Settings);
     await tui.WaitFor($"[ ] {SettingsText.Off}");
 
@@ -689,7 +696,7 @@ public sealed class SettingsPageTests {
       Language = language,
       Width = width,
       Height = height,
-      GithubProbe = _probe,
+      ProbeGithub = _probe,
       ManagedServers = true,
       DaemonStatus = _ => Task.FromResult<DaemonState?>(new DaemonState("1.2.3", 4242, 2)),
       SelfUpdate = (_, checkOnly) => Task.FromResult(new SelfUpdateResult(

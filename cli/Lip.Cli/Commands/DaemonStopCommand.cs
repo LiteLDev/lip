@@ -1,5 +1,5 @@
 using Lip.Cli.Daemon;
-using Lip.Sdk.Infrastructure;
+using Lip.Cli.Infrastructure;
 using Spectre.Console.Cli;
 
 namespace Lip.Cli.Commands;

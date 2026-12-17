@@ -7,7 +7,7 @@ namespace Lip.Sdk.Versions;
 /// Comparing and matching package versions as the clients of the catalogue do
 /// (prot/lip-catalog.7.scd, "Installing from the catalogue"): SemVer precedence where both are
 /// SemVer versions, a dotted compare of numbers otherwise; prereleases are versions with a "-".
-public static partial class VersionOrder {
+internal static partial class VersionOrder {
   /// s without white space at either end and without a leading "v" or "V".
   public static string NormalizeSemverInput(string s) {
     string t = s.Trim();

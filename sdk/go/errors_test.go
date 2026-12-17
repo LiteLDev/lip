@@ -86,3 +86,17 @@ func TestConformanceErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestErrorAndCodeOf(t *testing.T) {
+	if CodeOf(nil) != "" {
+		t.Fatal("CodeOf(nil) != \"\"")
+	}
+	e := &Error{Code: CodeNotFound, Message: "missing"}
+	if e.Error() != "missing" || e.Unwrap() != nil || CodeOf(e) != CodeNotFound {
+		t.Fatalf("Error = %+v", e)
+	}
+	wrapped := &Error{Code: CodeDownloadFailed, Message: "dl failed", Err: &Error{Code: CodeInvalidPackage, Message: "bad pkg"}}
+	if CodeOf(wrapped) != CodeInvalidPackage {
+		t.Fatalf("download failed should yield to specific cause, got %q", CodeOf(wrapped))
+	}
+}

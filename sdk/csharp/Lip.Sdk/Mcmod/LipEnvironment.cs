@@ -1,11 +1,11 @@
 namespace Lip.Sdk.Mcmod;
 
-public enum McmodSide {
+internal enum McmodSide {
   Server,
   Client,
 }
 
-public static class McmodSideExtensions {
+internal static class McmodSideExtensions {
   public static string ToSpecString(this McmodSide side) => side switch {
     McmodSide.Server => "server",
     McmodSide.Client => "client",
@@ -34,4 +34,4 @@ public static class McmodSideExtensions {
 /// lip manages server workspaces only: its operations always use McmodSide.Server. Client
 /// workspaces are left to launchers implementing the same spec (LeviLauncher). The client
 /// side is still part of the model, since documents select targets by side.
-public record LipEnvironment(McmodSide Side, string Platform);
+internal record LipEnvironment(McmodSide Side, string Platform);

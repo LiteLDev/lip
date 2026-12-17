@@ -47,10 +47,10 @@ package engine
 //   - Typed failures, so that an application can choose the identity to
 //     request: a request "X#client" whose releases are all read from a
 //     lip.toml without that variant fails with
-//     ErrClientVariantNotInPackageToml (ErrClientVariantNotInToothJSON for a
+//     errClientVariantNotInPackageToml (errClientVariantNotInToothJSON for a
 //     tooth.json without that label); a request "X" over an installed
 //     lip.toml "X" whose candidate is a tooth.json release with a client
-//     label fails with ErrClientBuildInRoleVariant (checkClientBuild), as
+//     label fails with errClientBuildInRoleVariant (checkClientBuild), as
 //     it would install that release's "" (usually its server build).
 //
 // Which installed packages were read from a tooth.json (recordOrigin, rule
@@ -98,8 +98,8 @@ package engine
 //     recordFailure, reportsClash, search.clashReasons and clashFailures,
 //     and ResolutionError.buildClash and Is.
 //  4. Applications drop Options.LegacyRoleVariants, the dry run (Plan) and
-//     their handling of ErrClientVariantNotInPackageToml,
-//     ErrClientVariantNotInToothJSON, ErrClientBuildInRoleVariant and
+//     their handling of errClientVariantNotInPackageToml,
+//     errClientVariantNotInToothJSON, errClientBuildInRoleVariant and
 //     ErrRoleBuildClash.
 //
 // WARNING: removing the layer breaks workspaces where R1 satisfied a
@@ -118,14 +118,13 @@ import (
 	"sync"
 
 	lip "github.com/LiteLDev/lip/sdk/go"
-	"github.com/LiteLDev/lip/sdk/go/compat"
-	"github.com/LiteLDev/lip/sdk/go/doc"
-	"github.com/LiteLDev/lip/sdk/go/graph"
-	"github.com/LiteLDev/lip/sdk/go/host"
-	"github.com/LiteLDev/lip/sdk/go/install"
-	"github.com/LiteLDev/lip/sdk/go/pkgfile"
-	"github.com/LiteLDev/lip/sdk/go/pkgmodel"
-	"github.com/LiteLDev/lip/sdk/go/ref"
+	"github.com/LiteLDev/lip/sdk/go/internal/compat"
+	"github.com/LiteLDev/lip/sdk/go/internal/doc"
+	"github.com/LiteLDev/lip/sdk/go/internal/graph"
+	"github.com/LiteLDev/lip/sdk/go/internal/install"
+	"github.com/LiteLDev/lip/sdk/go/internal/pkgfile"
+	"github.com/LiteLDev/lip/sdk/go/internal/pkgmodel"
+	"github.com/LiteLDev/lip/sdk/go/internal/ref"
 )
 
 // roleVariantName is the role variant of the default variant.
@@ -141,30 +140,18 @@ const markerKey = "x-levilauncher-read-from"
 // variant, of a package read from a tooth.json: R1 applies to it.
 const compatToothDependent = "tooth.json"
 
-// ErrClientVariantNotInPackageToml matches (errors.Is), with the layer on, the
+// errClientVariantNotInPackageToml matches (errors.Is), with the layer on, the
 // ErrNoPackageFound of a request for a role variant ("X#client",
 // "X#client_<y>") when every release looked at is read from a lip.toml
 // without an entry of that variant for the environment: the release keeps
 // the client build in "X" ("X#<y>").
-var ErrClientVariantNotInPackageToml = errors.New("engine: the lip.toml release has no client variant")
+var errClientVariantNotInPackageToml = errors.New("engine: the lip.toml release has no client variant")
 
-// ErrClientVariantNotInToothJSON is ErrClientVariantNotInPackageToml for
-// releases read from a tooth.json without that label: their "" may well be
-// a server build.
-var ErrClientVariantNotInToothJSON = errors.New("engine: the tooth.json release has no client label")
+var errClientVariantNotInToothJSON = errors.New("engine: the tooth.json release has no client label")
 
-// ErrClientBuildInRoleVariant matches (errors.Is) the failure of a request
-// "X" ("X#<y>") over an installed lip.toml "X" whose candidate is a release
-// read from a tooth.json with an entry of "X#client" ("X#client_<y>"):
-// request that instead (checkClientBuild).
-var ErrClientBuildInRoleVariant = errors.New("engine: the tooth.json release keeps its client build in a client variant")
+var errClientBuildInRoleVariant = errors.New("engine: the tooth.json release keeps its client build in a client variant")
 
-// ErrRoleBuildClash matches (errors.Is) a failure to solve with a
-// requirement whose every candidate was refused only because a tooth.json
-// "X#client" and a lip.toml "X" cannot both be installed (graph's
-// clashKeyer): dropping the "X#client" that blocked them lets the
-// requirement have its lip.toml "X".
-var ErrRoleBuildClash = graph.ErrBuildClash
+var errRoleBuildClash = graph.ErrBuildClash
 
 // legacyVariantsOn reports whether the layer applies to an environment.
 func (e *Engine) legacyVariantsOn(env environment) bool {
@@ -290,9 +277,9 @@ func (ws *workspace) missingRoleKind(w *walk, source ref.Ref) (error, string) {
 	var kind error
 	switch f.reports {
 	case f.packageToml:
-		kind = ErrClientVariantNotInPackageToml
+		kind = errClientVariantNotInPackageToml
 	case f.toothJSON:
-		kind = ErrClientVariantNotInToothJSON
+		kind = errClientVariantNotInToothJSON
 	default:
 		return nil, ""
 	}
@@ -300,7 +287,7 @@ func (ws *workspace) missingRoleKind(w *walk, source ref.Ref) (error, string) {
 	// an installed "X#client" only when it was read from a tooth.json.
 	identity := ref.Identity(source.Target, source.Variant)
 	p := installedPackage(ws.lock, identity)
-	if kind != ErrClientVariantNotInPackageToml || p == nil {
+	if kind != errClientVariantNotInPackageToml || p == nil {
 		return kind, ""
 	}
 	why := ""
@@ -314,7 +301,7 @@ func (ws *workspace) missingRoleKind(w *walk, source ref.Ref) (error, string) {
 	}
 	canonical := ref.Identity(source.Target, roleCanonical(source.Variant))
 	return nil, fmt.Sprintf("\nThe installed '%s' %s, so %s does not replace it with '%s'. To move"+
-		" to that release, uninstall '%s' and install '%s'.", install.LockedIdentity(p), why, host.AppName(),
+		" to that release, uninstall '%s' and install '%s'.", install.LockedIdentity(p), why, "lip",
 		canonical, install.LockedIdentity(p), canonical)
 }
 
@@ -424,7 +411,7 @@ func (ws *workspace) readOrigin(p *pkgmodel.LockedPackage) recordOrigin {
 	} else if r.warnOnce("origin " + install.LockedIdentity(p)) {
 		r.onWarning(fmt.Sprintf("Cannot tell whether the installed package '%s' version %s was read from a"+
 			" tooth.json: its archive cannot be read. %s takes it as written.",
-			install.LockedIdentity(p), install.LockedVersion(p), host.AppName()))
+			install.LockedIdentity(p), install.LockedVersion(p), "lip"))
 	}
 	r.origins.Store(key, origin)
 	return origin
@@ -582,10 +569,10 @@ func (ws *workspace) checkClientBuild(r request, c *candidate) error {
 	if err != nil || pf.SelectEntry(role, ws.env.Side, ws.env.Platform) == nil {
 		return nil
 	}
-	return &Error{Msg: fmt.Sprintf("Cannot use '%s': %s %s is read from a tooth.json, which keeps its client"+
+	return &engineError{Msg: fmt.Sprintf("Cannot use '%s': %s %s is read from a tooth.json, which keeps its client"+
 		" build in '%s', while the installed '%s' is read from a lip.toml. Request '%s' instead.", r.arg,
 		c.Identity(), c.version, ref.Identity(c.id, role), install.LockedIdentity(p), ref.Identity(c.id, role)),
-		compatKind: ErrClientBuildInRoleVariant, Code: lip.CodeInvalidArgument}
+		compatKind: errClientBuildInRoleVariant, Code: lip.CodeInvalidArgument}
 }
 
 // withoutIdentities is list without the identities of remove.

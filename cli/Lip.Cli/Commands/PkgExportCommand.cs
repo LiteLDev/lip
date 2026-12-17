@@ -1,16 +1,19 @@
 using System.ComponentModel;
-using Lip.Sdk.Infrastructure;
-using Lip.Sdk.Mcmod;
+using System.Text;
+using Lip.Cli.Host;
+using Lip.Cli.Infrastructure;
+using Lip.Sdk;
 using Lip.Sdk.Modpack;
-using Lip.Sdk.PublicApi;
+using Lip.Sdk.PackageFile;
+using Lip.Sdk.Versions;
 using Spectre.Console.Cli;
 
 namespace Lip.Cli.Commands;
 
 /// lip pkg export (prot/lip-pkg.1.scd, "lip pkg export").
-public class PkgExportCommand(LipClient lipClient, IUserInteraction userInteraction)
+public class PkgExportCommand(LipWorkspace workspace, IUserInteraction userInteraction)
     : AsyncCommand<PkgExportCommand.Settings> {
-  private readonly LipClient _lipClient = lipClient;
+  private readonly LipWorkspace _workspace = workspace;
   private readonly IUserInteraction _userInteraction = userInteraction;
 
   public class Settings : CommandSettings {
@@ -39,14 +42,63 @@ public class PkgExportCommand(LipClient lipClient, IUserInteraction userInteract
     public bool DryRun { get; init; }
   }
 
-  public override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken) {
-    string path = await _lipClient.ExportModpack(
-        new ModpackOptions(settings.Id, settings.Version, settings.Name, settings.NoWorlds),
-        settings.File,
-        settings.DryRun);
+  public override async Task<int> ExecuteAsync(
+      CommandContext context, Settings settings, CancellationToken cancellationToken) {
+    string root = _workspace.WorkspaceRoot;
+    StateFile? state = PackageFile.ReadState(root);
+    if (state?.Game is not { } recordedGame
+        || Versions.ParseGame(recordedGame.Build) is not { } game) {
+      throw new LipException(
+          ErrorCodes.PkgGameVersionUnsupported,
+          "This workspace has no game installed by lip, so a modpack of it cannot name the game"
+          + " to set up.");
+    }
+
+    GameVersion effectiveGame = game with { BuildHint = recordedGame.BuildHint };
+    ModpackPlan plan = await Modpack.PlanAsync(root, state, effectiveGame, cancellationToken);
+    string dirName = _workspace.FileSystem.Path.GetFileName(
+        _workspace.FileSystem.Path.TrimEndingDirectorySeparator(root));
+    string id = settings.Id ?? DefaultModpackId(dirName);
+    string version = settings.Version ?? "1.0.0";
+    string name = settings.Name ?? dirName;
+    ModpackMeta meta = new(id, version, name, "");
+    List<string> excluded = settings.NoWorlds
+        ? [.. plan.Items.Where(i => i.Kind == Kind.World).Select(i => i.Id)]
+        : [];
+    string defaultFile = $"{id[(id.LastIndexOf('/') + 1)..]}-{version}.mcmodpack";
+    string path = _workspace.FileSystem.Path.GetFullPath(
+        _workspace.FileSystem.Path.Combine(root, settings.File ?? defaultFile));
+
+    StringBuilder summary = new();
+    List<ModpackItem> included = [.. plan.Items.Where(i => !excluded.Contains(i.Id))];
+    summary.AppendLine($"Modpack {id} {version} ({included.Count} items):");
+    foreach (ModpackItem item in included) {
+      summary.AppendLine($"  [{item.Kind}] {item.Name}");
+    }
+
+    await _userInteraction.PrintInfo(summary.ToString().TrimEnd());
+
+    if (!settings.DryRun) {
+      await plan.WriteAsync(root, excluded, meta, path, cancellationToken);
+    }
+
     await _userInteraction.PrintSuccess(settings.DryRun
         ? $"Would write the modpack {path}."
         : $"Wrote the modpack {path}. Install it elsewhere with 'lip install <path to it>'.");
     return 0;
+  }
+
+  internal static string DefaultModpackId(string directoryName) {
+    StringBuilder slug = new();
+    foreach (char c in directoryName.ToLowerInvariant()) {
+      if (c is (>= 'a' and <= 'z') or (>= '0' and <= '9')) {
+        slug.Append(c);
+      } else if (slug.Length > 0 && slug[^1] != '-') {
+        slug.Append('-');
+      }
+    }
+
+    string trimmed = slug.ToString().Trim('-');
+    return "modpack.local/" + (trimmed.Length == 0 ? "modpack" : trimmed);
   }
 }

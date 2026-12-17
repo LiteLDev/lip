@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace Lip.Sdk.Migration.PackageManifests;
 
-public record PackageManifestV2 {
+internal record PackageManifestV2 {
   [JsonPropertyName("format_version")]
   public required int FormatVersion { get; set; }
 

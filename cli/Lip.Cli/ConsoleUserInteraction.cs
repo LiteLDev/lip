@@ -1,6 +1,6 @@
 using System.Text;
 using Lip.Cli.Host;
-using Lip.Sdk.Infrastructure;
+using Lip.Cli.Infrastructure;
 using Spectre.Console;
 
 namespace Lip.Cli;
@@ -111,6 +111,10 @@ public class ConsoleUserInteraction(IAnsiConsole console, Invocation invocation)
     }
 
     try {
+      if (_console.Profile.Height <= 0) {
+        _console.Profile.Height = 24;
+      }
+
       await _console.Progress().StartAsync(async ctx => {
         started.TrySetResult(ctx);
         await ended;

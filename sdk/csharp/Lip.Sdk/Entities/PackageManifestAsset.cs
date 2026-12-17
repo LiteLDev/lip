@@ -3,7 +3,7 @@ using Flurl;
 
 namespace Lip.Sdk.Entities;
 
-public record PackageManifestAsset {
+internal record PackageManifestAsset {
   [JsonConverter(typeof(JsonStringEnumConverter<AssetType>))]
   public enum AssetType {
     [JsonStringEnumMemberName("self")]

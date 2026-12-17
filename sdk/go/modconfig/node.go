@@ -1,104 +1,89 @@
-// Package modconfig reads, checks and writes the configuration files of an
-// installed mod, as the interface of lip does (prot/lip-tui.1.scd,
-// "Configuration" and "Schemas"): the .json and .toml files below the mod's
-// config/ directory and its config.json and config.toml, with an optional
-// JSON Schema that describes and checks them. A JSON file may hold comments
-// and trailing commas and is written back without them; a TOML file is
-// changed only where its value changed, keeping its comments (RenderTOML).
+// Package modconfig reads, validates, edits and saves mod configuration files
+// (prot/lip-sdk.3.scd, "modconfig"; prot/lip-tui.1.scd, "Configuration",
+// "Schemas").
 package modconfig
 
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
-	"github.com/LiteLDev/lip/sdk/go/doc"
+	"github.com/LiteLDev/lip/sdk/go/internal/doc"
 )
 
-// Node types.
 const (
-	TypeObject  = "object"
-	TypeArray   = "array"
-	TypeString  = "string"
-	TypeNumber  = "number"
-	TypeBoolean = "boolean"
-	TypeNull    = "null"
+	typeObject  = "object"
+	typeArray   = "array"
+	typeString  = "string"
+	typeNumber  = "number"
+	typeBoolean = "boolean"
+	typeNull    = "null"
 )
 
-// Node is a JSON value as an editor (such as a web frontend) edits it. It
-// keeps the order of the members and the text of numbers, which a
-// JavaScript value would not.
-//
-//	object   Keys[i] names Children[i]
-//	array    Children
-//	string   Text
-//	number   Text, the JSON text of the number
-//	boolean  Bool
+// Node is an order-preserving JSON/TOML value tree node: Type is "object",
+// "array", "string", "number", "boolean" or "null".
 type Node struct {
 	Type     string   `json:"type"`
-	Text     string   `json:"text,omitempty"`
-	Bool     bool     `json:"bool,omitempty"`
-	Keys     []string `json:"keys,omitempty"`
-	Children []*Node  `json:"children,omitempty"`
+	Text     string   `json:"text"`
+	Bool     bool     `json:"bool"`
+	Keys     []string `json:"keys"`
+	Children []Node   `json:"children"`
 }
 
-// FromValue converts a doc value to a Node.
-func FromValue(v any) *Node {
+func fromDocValue(v any) Node {
 	switch t := v.(type) {
 	case nil:
-		return &Node{Type: TypeNull}
+		return Node{Type: typeNull}
 	case bool:
-		return &Node{Type: TypeBoolean, Bool: t}
+		return Node{Type: typeBoolean, Bool: t}
 	case json.Number:
-		return &Node{Type: TypeNumber, Text: string(t)}
+		return Node{Type: typeNumber, Text: string(t)}
 	case string:
-		return &Node{Type: TypeString, Text: t}
+		return Node{Type: typeString, Text: t}
 	case []any:
-		n := &Node{Type: TypeArray, Children: make([]*Node, len(t))}
+		n := Node{Type: typeArray, Children: make([]Node, len(t))}
 		for i, e := range t {
-			n.Children[i] = FromValue(e)
+			n.Children[i] = fromDocValue(e)
 		}
 		return n
 	case *doc.Object:
-		n := &Node{Type: TypeObject}
-		for _, k := range t.Keys() {
+		keys := t.Keys()
+		n := Node{Type: typeObject, Keys: make([]string, 0, len(keys)), Children: make([]Node, 0, len(keys))}
+		for _, k := range keys {
 			m, _ := t.Get(k)
 			n.Keys = append(n.Keys, k)
-			n.Children = append(n.Children, FromValue(m))
+			n.Children = append(n.Children, fromDocValue(m))
 		}
 		return n
 	}
 	panic(fmt.Sprintf("modconfig: %T is not a JSON value", v))
 }
 
-// Value converts a Node to a doc value. It fails for a malformed node.
-func (n *Node) Value() (any, error) {
-	if n == nil {
-		return nil, fmt.Errorf("missing value")
-	}
+func nodeToDoc(n Node) (any, error) {
 	switch n.Type {
-	case TypeNull:
+	case typeNull:
 		return nil, nil
-	case TypeBoolean:
+	case typeBoolean:
 		return n.Bool, nil
-	case TypeString:
+	case typeString:
 		return n.Text, nil
-	case TypeNumber:
+	case typeNumber:
 		if !validNumber(n.Text) {
 			return nil, fmt.Errorf("%q is not a number", n.Text)
 		}
 		return json.Number(n.Text), nil
-	case TypeArray:
+	case typeArray:
 		out := make([]any, len(n.Children))
 		for i, c := range n.Children {
-			v, err := c.Value()
+			v, err := nodeToDoc(c)
 			if err != nil {
 				return nil, err
 			}
 			out[i] = v
 		}
 		return out, nil
-	case TypeObject:
+	case typeObject:
 		if len(n.Keys) != len(n.Children) {
 			return nil, fmt.Errorf("object keys and members differ")
 		}
@@ -107,7 +92,7 @@ func (n *Node) Value() (any, error) {
 			if o.Has(k) {
 				return nil, fmt.Errorf("duplicate key %q", k)
 			}
-			v, err := n.Children[i].Value()
+			v, err := nodeToDoc(n.Children[i])
 			if err != nil {
 				return nil, err
 			}
@@ -118,7 +103,18 @@ func (n *Node) Value() (any, error) {
 	return nil, fmt.Errorf("unknown node type %q", n.Type)
 }
 
-// validNumber reports whether text is exactly one JSON number.
+func cloneNode(n Node) Node {
+	c := n
+	c.Keys = slices.Clone(n.Keys)
+	if n.Children != nil {
+		c.Children = make([]Node, len(n.Children))
+		for i, ch := range n.Children {
+			c.Children[i] = cloneNode(ch)
+		}
+	}
+	return c
+}
+
 func validNumber(text string) bool {
 	d := json.NewDecoder(strings.NewReader(text))
 	d.UseNumber()

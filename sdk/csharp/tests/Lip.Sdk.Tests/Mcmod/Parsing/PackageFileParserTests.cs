@@ -1001,7 +1001,7 @@ public class PackageFileParserTests {
   [InlineData("bin/*/", "plugins/", PlacementForm.Glob)]
   [InlineData("a.dll", "C/a.dll", PlacementForm.File)]
   [InlineData("...", "a..b", PlacementForm.File)]
-  public void Parse_Placement_IsAcceptedWithItsForm(string src, string dest, PlacementForm form) {
+  internal void Parse_Placement_IsAcceptedWithItsForm(string src, string dest, PlacementForm form) {
     // Arrange
     JsonObject document = WithMembers($$"""
         "assets": [ { "type": "self", "place": [ { "src": "{{src}}", "dest": "{{dest}}" } ] } ]

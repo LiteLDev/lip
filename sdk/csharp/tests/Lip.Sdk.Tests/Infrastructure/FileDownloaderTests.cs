@@ -23,7 +23,7 @@ public class FileDownloaderTests {
     ui.Setup(u => u.RunWithProgress(It.IsAny<string>(), It.IsAny<Func<IProgress<double>, Task>>()))
         .Returns((string _, Func<IProgress<double>, Task> action) =>
             action(new Progress<double>()));
-    return new(ui.Object, proxy, segmentedFrom);
+    return new(ui.Object, proxy, segmentedFrom: segmentedFrom);
   }
 
   [Fact]

@@ -25,10 +25,10 @@ public sealed class SettingsDocShots(ShotRun run) {
     // GitHub answers directly, and the proxy when the scenario lets it.
     TaskCompletionSource<int> answer = new(TaskCreationOptions.RunContinuationsAsynchronously);
     World world = Worlds.Survival(language, height: 22);
-    world.GithubProbe = new GithubProbe((url, token) =>
-        url.ToString().StartsWith(LiveProxy, StringComparison.Ordinal)
-            ? answer.Task.WaitAsync(token)
-            : Task.FromResult(200));
+    world.ProbeGithub = async (proxy, token) =>
+        !string.IsNullOrEmpty(proxy) && proxy.StartsWith(LiveProxy, StringComparison.Ordinal)
+            ? await answer.Task.WaitAsync(token) == 200 ? null : "GitHub answered with the HTTP status 502."
+            : null;
     using Shot shot = run.Start(world);
     using IDisposable answered = new Answered(answer);
     shot.Scrub(Spinner(), "/");
@@ -88,7 +88,7 @@ public sealed class SettingsDocShots(ShotRun run) {
   [ClassData(typeof(AllLanguages))]
   public async Task Direct(Language language) {
     World world = Worlds.Survival(language, height: 22);
-    world.GithubProbe = new GithubProbe((_, _) => Task.FromResult(200));
+    world.ProbeGithub = (_, _) => Task.FromResult<string?>(null);
     using Shot shot = run.Start(world);
     TuiHarness tui = shot.Tui;
     await tui.GoTo(PageId.Settings);
@@ -115,8 +115,10 @@ public sealed class SettingsDocShots(ShotRun run) {
   [ClassData(typeof(AllLanguages))]
   public async Task ProxyProblems(Language language) {
     World world = Worlds.Survival(language, height: 22);
-    world.GithubProbe = new GithubProbe((url, _) => Task.FromResult(
-        url.ToString().StartsWith(DeadProxy, StringComparison.Ordinal) ? 502 : 200));
+    world.ProbeGithub = (proxy, _) => Task.FromResult<string?>(
+        !string.IsNullOrEmpty(proxy) && proxy.StartsWith(DeadProxy, StringComparison.Ordinal)
+            ? "GitHub answered with the HTTP status 502."
+            : null);
     using Shot shot = run.Start(world);
     TuiHarness tui = shot.Tui;
     await tui.GoTo(PageId.Settings);
@@ -167,7 +169,7 @@ public sealed class SettingsDocShots(ShotRun run) {
   [ClassData(typeof(AllLanguages))]
   public async Task Rows(Language language) {
     World world = Worlds.Survival(language, height: 22);
-    world.GithubProbe = new GithubProbe((_, _) => Task.FromResult(200));
+    world.ProbeGithub = (_, _) => Task.FromResult<string?>(null);
     world.SelfUpdate = (_, _) => Task.FromResult(
         new SelfUpdateResult(SelfUpdateOutcome.UpToDate, SemVersion.Parse(World.Version)));
     world.ManagedServers = true;
@@ -296,7 +298,7 @@ public sealed class SettingsDocShots(ShotRun run) {
   [ClassData(typeof(AllLanguages))]
   public async Task LanguageChanged(Language language) {
     World world = Worlds.Survival(language, height: 22);
-    world.GithubProbe = new GithubProbe((_, _) => Task.FromResult(200));
+    world.ProbeGithub = (_, _) => Task.FromResult<string?>(null);
     using Shot shot = run.Start(world);
     TuiHarness tui = shot.Tui;
     await tui.GoTo(PageId.Settings);
@@ -327,7 +329,7 @@ public sealed class SettingsDocShots(ShotRun run) {
   /// A world in which lip has a newer release, and installing it ends as given.
   private static World Updating(Language language, SelfUpdateOutcome installed) {
     World world = Worlds.Survival(language, height: 22);
-    world.GithubProbe = new GithubProbe((_, _) => Task.FromResult(200));
+    world.ProbeGithub = (_, _) => Task.FromResult<string?>(null);
     world.SelfUpdate = (_, checkOnly) => Task.FromResult(new SelfUpdateResult(
         checkOnly ? SelfUpdateOutcome.Available : installed, SemVersion.Parse(Newer)));
     return world;

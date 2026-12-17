@@ -9,7 +9,8 @@ import static org.junit.Assert.assertTrue;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
-import org.levimc.lip.engine.Engine;
+import org.levimc.lip.packagefile.PackageFile;
+import org.levimc.lip.packagefile.StateFile;
 
 import java.io.File;
 import java.nio.charset.StandardCharsets;
@@ -32,12 +33,20 @@ public class ModOrderTest {
         return "{\"format\":4,\"side\":\"client\",\"platform\":\"win-x64\",\"packages\":[" + String.join(",", packages) + "]}";
     }
 
+    private StateFile parseState(String json) throws Exception {
+        File dir = tmp.newFolder();
+        File lip = new File(dir, ".lip");
+        lip.mkdirs();
+        Files.write(new File(lip, "state.json").toPath(), json.getBytes(StandardCharsets.UTF_8));
+        return PackageFile.readState(dir);
+    }
+
     @Test
     public void dependenciesFirstTiesByName() throws Exception {
-        Engine.State s = Engine.State.parse(state(
+        StateFile s = parseState(state(
                 pkg("github.com/a/Zeta", "\"github.com/a/Core\":\"*\"", "Zeta"),
                 pkg("github.com/a/Core", "", "Core"),
-                pkg("github.com/a/Alpha", "\"github.com/a/Zeta\":\"^1.0.0\"", "Alpha")).getBytes(StandardCharsets.UTF_8));
+                pkg("github.com/a/Alpha", "\"github.com/a/Zeta\":\"^1.0.0\"", "Alpha")));
         assertEquals(Arrays.asList("beta", "Core", "Loose", "Zeta", "Alpha"),
                 ModOrder.order(Arrays.asList("Alpha", "Core", "Loose", "Zeta", "beta"), s, null));
     }
@@ -45,9 +54,9 @@ public class ModOrderTest {
     /** A fake dependency (an @ key) names no package; a short key is a LiteLDev id. */
     @Test
     public void fakeDependenciesAreIgnoredAndShortKeysExpanded() throws Exception {
-        Engine.State s = Engine.State.parse(state(
+        StateFile s = parseState(state(
                 pkg("github.com/a/Alpha", "\"@modpack\":\"*\",\"Core\":\"*\"", "Alpha"),
-                pkg("github.com/LiteLDev/Core", "", "Core")).getBytes(StandardCharsets.UTF_8));
+                pkg("github.com/LiteLDev/Core", "", "Core")));
         assertEquals(Arrays.asList("Core", "Alpha"), ModOrder.order(Arrays.asList("Alpha", "Core"), s, null));
     }
 

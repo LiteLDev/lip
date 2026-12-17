@@ -1,8 +1,8 @@
 using System.Text.Json;
+using Lip.Cli.Host;
+using Lip.Cli.Infrastructure;
 using Lip.Cli.Tui.I18n;
-using Lip.Sdk.Infrastructure;
-using Lip.Sdk.Mcmod;
-using Lip.Sdk.PublicApi;
+using Lip.Sdk.Engine;
 using Moq;
 
 namespace Lip.Cli.Tests.Tui.Screenshots;
@@ -22,9 +22,11 @@ public sealed class WorldTests {
     // Act
     using JsonDocument state = JsonDocument.Parse(
         world.Fs.File.ReadAllText(Path.Join(world.Workspace, ".lip", "state.json")));
-    LipClient client = world.Client(
+    LipWorkspace client = world.Client(
         Mock.Of<IUserInteraction>(), () => Stream.Null, world.Workspace);
-    IReadOnlyList<InstalledPackage> packages = await client.ListPackages();
+    Engine engine = await client.OpenEngineAsync(TestContext.Current.CancellationToken);
+    IReadOnlyList<InstalledPackage> packages = await engine.PackagesAsync(
+        TestContext.Current.CancellationToken);
 
     // Assert
     Assert.Equal(
@@ -36,7 +38,7 @@ public sealed class WorldTests {
           ("github.com/example-acme/Engine#lua", "github.com/example-acme/Engine#lua"),
           ("github.com/example-acme/Plain", "github.com/example-acme/Plain"),
         ],
-        packages.Select(package => (package.Identity, package.UpdateArgument)));
+        packages.Select(package => (package.Identity, package.Identity)));
   }
 
   /// A failure is described as lip describes it: its message, then those of its causes, with

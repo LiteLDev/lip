@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace Lip.Sdk.Migration.PackageManifests;
 
-public record PackageManifestV2Platform {
+internal record PackageManifestV2Platform {
   [JsonPropertyName("goarch")]
   public string? GOARCH { get; set; }
 

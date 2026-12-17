@@ -4,7 +4,7 @@ package org.levimc.lip.modpack;
  * A package installed from outside the instance, which the export depends on at its exact version instead of
  * embedding it.
  */
-public final class ModpackDependency {
+final class ModpackDependency {
     private final String id;
 
     /** Identifies it in a selection: "dependency:" and its identity. */

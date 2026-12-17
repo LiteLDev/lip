@@ -15,7 +15,7 @@ namespace Lip.Sdk.Infrastructure;
 /// validate, when given, checks what an address gave, named by the URL it was downloaded from,
 /// and throws when it is not what was asked for (e.g. a proxy's error page, or a file whose
 /// SHA-256 differs): the next address is then tried, as when the request fails.
-public interface IFileDownloader {
+internal interface IFileDownloader {
   /// Downloads url to the file destination, which each address writes over.
   Task DownloadFile(Url url, IFileInfo destination, Action<Url>? validate = null);
 
@@ -35,14 +35,18 @@ public interface IFileDownloader {
 /// as Segments ranges at once, each over a connection of its own, since servers such as that of
 /// GitHub releases send each connection far slower than they send several; when a range is not
 /// given as asked, the body is downloaded again whole.
-public class FileDownloader(
-    IUserInteraction userInteraction, Url? githubProxy = null, long segmentedFrom = 8 << 20)
+internal class FileDownloader(
+    IUserInteraction userInteraction,
+    Url? githubProxy = null,
+    IEnvironment? environment = null,
+    long segmentedFrom = 8 << 20)
     : IFileDownloader {
   /// How many ranges a large body is downloaded as.
   public const int Segments = 8;
 
   private readonly IUserInteraction _userInteraction = userInteraction;
   private readonly Url? _githubProxy = githubProxy;
+  private readonly IEnvironment? _environment = environment;
   private readonly long _segmentedFrom = segmentedFrom;
 
   // The number of downloads started in the process, which names the bar of each.
@@ -86,7 +90,7 @@ public class FileDownloader(
   /// The result of attempt for the first address of url for which it succeeds: through the
   /// GitHub proxy, when it applies and direct is false, then url itself.
   private async Task<T> FromFirstAddress<T>(Url url, bool direct, Func<Url, Task<T>> attempt) {
-    Url? proxied = direct ? null : Config.GithubProxy.Rewrite(_githubProxy, url);
+    Url? proxied = direct ? null : Config.GithubProxyHelper.Rewrite(_githubProxy, url);
     if (proxied is null) {
       return await attempt(url);
     }
@@ -99,12 +103,9 @@ public class FileDownloader(
     catch (Exception ex) when (IsFailureOfAddress(ex)) {
       RunTrace.Write("download", $"Downloading from {proxied} failed, trying {url}:"
           + $" {ex.GetType().Name}: {ex.Message}");
-      // A github_proxy that is a URI but not a usable URL prefix fails only here.
       proxyFailure = HasUriFormatCause(ex)
           ? new HttpRequestException(
-              $"The GitHub proxy set in github_proxy does not give a valid URL ({proxied}). Set"
-              + " a valid URL with 'lip config set github_proxy <URL>', or remove it with"
-              + " 'lip config delete github_proxy'.", ex)
+              $"The configured GitHub proxy does not give a valid URL ({proxied}).", ex)
           : ex;
     }
 
@@ -254,11 +255,11 @@ public class FileDownloader(
 
   /// The response to a GET of url, once its headers have arrived. Throws HttpRequestException
   /// when it fails or its status is not 2xx.
-  private static async Task<IFlurlResponse> Get(
+  private async Task<IFlurlResponse> Get(
       Url url, string? range = null, CancellationToken cancellationToken = default) {
     IFlurlResponse response;
     try {
-      IFlurlRequest request = url.AllowAnyHttpStatus();
+      IFlurlRequest request = HostEnvironment.Request(url, _environment).AllowAnyHttpStatus();
       if (range is not null) {
         // Over HTTP/1.1, so that each range has a connection of its own: the ranges of one
         // HTTP/2 connection share what the server sends that connection (Host.HostEnvironment.ConfigureHttp).
@@ -401,6 +402,6 @@ public class FileDownloader(
   }
 
   private static bool IsGitHub(Url url) =>
-      Config.GithubProxy.IsGithub(url)
+      Config.GithubProxyHelper.IsGithub(url)
       || url.Path.Contains("github.com/", StringComparison.OrdinalIgnoreCase);
 }

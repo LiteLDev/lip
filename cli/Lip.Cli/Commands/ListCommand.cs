@@ -1,19 +1,18 @@
 using System.ComponentModel;
 using System.Text.Json;
-using System.Text.Json.Serialization.Metadata;
-using Lip.Sdk.Mcmod;
-using Lip.Sdk.PublicApi;
+using Lip.Cli.Host;
+using Lip.Sdk.Engine;
+using Lip.Sdk.Ids;
 using Spectre.Console;
 using Spectre.Console.Cli;
 
 namespace Lip.Cli.Commands;
 
-public class ListCommand(LipClient lipClient, CommandOutput output)
+public class ListCommand(LipWorkspace workspace, CommandOutput output)
     : AsyncCommand<ListCommand.Settings> {
   private readonly CommandOutput _output = output;
-  private readonly LipClient _lipClient = lipClient;
+  private readonly LipWorkspace _workspace = workspace;
 
-  /// The packages written by --json.
   internal sealed record Installed(
       IEnumerable<string> ExplicitInstalled, IEnumerable<string> ImplicitInstalled);
 
@@ -23,30 +22,31 @@ public class ListCommand(LipClient lipClient, CommandOutput output)
     public bool Json { get; init; }
   }
 
-  public override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken) {
-    (IEnumerable<string> ExplicitInstalled, IEnumerable<string> ImplicitInstalled) packages = await _lipClient.List();
+  public override async Task<int> ExecuteAsync(
+      CommandContext context, Settings settings, CancellationToken cancellationToken) {
+    Engine engine = await _workspace.OpenEngineAsync(cancellationToken);
+    InstalledList packages = await engine.ListAsync(cancellationToken);
 
     if (settings.Json) {
-      // A value tuple has no properties to serialize, so name the two groups explicitly. JSON is
-      // written as is: Spectre.Console would wrap long lines, breaking strings apart.
       _output.Out.WriteLine(JsonSerializer.Serialize(
-          new Installed(packages.ExplicitInstalled, packages.ImplicitInstalled),
+          new Installed(packages.Explicit, packages.Implicit),
           CliJsonContext.TypeInfo<Installed>(CliJsonContext.Indented)));
     } else {
-      // An identity is shown without levimc.internal/ (prot/lip-list.1.scd).
       Tree explicitTree = new("User-Requested");
-      foreach (string package in packages.ExplicitInstalled) {
-        explicitTree.AddNode(InternalPackages.Display(package));
+      foreach (string package in packages.Explicit) {
+        explicitTree.AddNode(Ids.DisplayId(package));
       }
-      if (!packages.ExplicitInstalled.Any()) {
+
+      if (packages.Explicit.Count == 0) {
         explicitTree.AddNode("[grey italic]None[/]");
       }
 
       Tree implicitTree = new("Dependencies");
-      foreach (string package in packages.ImplicitInstalled) {
-        implicitTree.AddNode(InternalPackages.Display(package));
+      foreach (string package in packages.Implicit) {
+        implicitTree.AddNode(Ids.DisplayId(package));
       }
-      if (!packages.ImplicitInstalled.Any()) {
+
+      if (packages.Implicit.Count == 0) {
         implicitTree.AddNode("[grey italic]None[/]");
       }
 

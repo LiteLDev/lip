@@ -14,6 +14,8 @@ import org.junit.rules.TemporaryFolder;
 import org.levimc.lip.Cancel;
 import org.levimc.lip.Conformance;
 import org.levimc.lip.host.Progress;
+import org.levimc.lip.host.ProgressStage;
+import org.levimc.lip.host.ProgressUnit;
 import org.levimc.lip.host.Reporter;
 
 import java.io.File;
@@ -48,8 +50,8 @@ public class ProgressConformanceTest {
     @Test
     public void stagesAndUnits() {
         List<String> stages = new ArrayList<>(), units = new ArrayList<>();
-        for (Progress.Stage s : Progress.Stage.values()) stages.add(s.value());
-        for (Progress.Unit u : Progress.Unit.values()) units.add(u.value());
+        for (ProgressStage s : ProgressStage.values()) stages.add(s.name().toLowerCase(java.util.Locale.ROOT));
+        for (ProgressUnit u : ProgressUnit.values()) units.add(u.name().toLowerCase(java.util.Locale.ROOT));
         assertEquals(strings("stages"), stages);
         assertEquals(strings("units"), units);
         assertEquals(new TreeSet<>(strings("stages")), new TreeSet<>(PROGRESS.getAsJsonObject("stageUnits").keySet()));
@@ -71,7 +73,7 @@ public class ProgressConformanceTest {
     @Test
     public void anUnknownTotal() {
         long unknown = PROGRESS.get("unknownTotal").getAsLong();
-        assertEquals(unknown, new Progress("x", Progress.Stage.DOWNLOAD, "", Progress.Unit.BYTES, 1, -1, false).total());
+        assertEquals(unknown, new Progress("x", ProgressStage.DOWNLOAD, "", ProgressUnit.BYTES, 1, -1, false).total());
     }
 
     @Test
@@ -102,11 +104,13 @@ public class ProgressConformanceTest {
         assertFalse(records.isEmpty());
         Set<String> seen = new LinkedHashSet<>();
         for (Progress p : records) {
+            String stageName = p.stage().name().toLowerCase(java.util.Locale.ROOT);
+            String unitName = p.unit().name().toLowerCase(java.util.Locale.ROOT);
             List<String> allowed = new ArrayList<>();
-            for (JsonElement u : stageUnits.getAsJsonArray(p.stage().value())) allowed.add(u.getAsString());
-            assertTrue(p.toString(), allowed.contains(p.unit().value()));
+            for (JsonElement u : stageUnits.getAsJsonArray(stageName)) allowed.add(u.getAsString());
+            assertTrue(p.toString(), allowed.contains(unitName));
             assertTrue(p.toString(), p.current() >= 0 && p.total() >= 0);
-            seen.add(p.stage().value());
+            seen.add(stageName);
         }
         assertTrue(seen.toString(), seen.contains("cache_clean"));
     }

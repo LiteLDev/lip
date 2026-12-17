@@ -1,13 +1,13 @@
 package org.levimc.lip.engine;
 
+import org.levimc.lip.Cancel;
+import org.levimc.lip.ErrorCodes;
 import org.levimc.lip.LipException;
 
 /**
- * The one failure type of the package engine. {@link #kind} classifies the failure for the UI, {@link #code()} is its
- * {@code ERR_*} code (prot/lip-sdk.3.scd, "Errors"), {@link #argument} names the source or identity it concerns (or
- * null), and the message is an English detail for the log.
+ * Internal failure type of the package engine.
  */
-public final class PackageException extends LipException {
+final class PackageException extends LipException {
     public enum Kind {
         /** No archive of a source is a package (or none can be obtained). */
         NO_PACKAGE_FOUND,
@@ -100,30 +100,40 @@ public final class PackageException extends LipException {
      * The {@code ERR_*} code of a kind (lip-sdk(3), "Errors"): {@code ERR_PKG_OPERATION_FAILED} for {@link Kind#IO},
      * which no other code names.
      */
+    static void checkCancel(Cancel cancel) throws PackageException {
+        if (cancel == null || !cancel.isCancelled()) return;
+        try {
+            cancel.check();
+        } catch (LipException e) {
+            boolean timedOut = e.getMessage() != null && e.getMessage().contains("timed out");
+            throw new PackageException(timedOut ? Kind.TIMEOUT : Kind.CANCELLED, e.getMessage());
+        }
+    }
+
     public static String code(Kind kind) {
         switch (kind) {
             case NO_PACKAGE_FOUND:
             case NO_ENTRY_FOR_ENVIRONMENT:
-            case UNSATISFIABLE: return LipException.ERR_PKG_UNRESOLVED;
-            case VERSION_NOT_FOUND: return LipException.ERR_PKG_VERSION_NOT_FOUND;
-            case GAME_VERSION_UNSUPPORTED: return LipException.ERR_PKG_GAME_VERSION_UNSUPPORTED;
-            case ALREADY_EXPLICITLY_INSTALLED: return LipException.ERR_PKG_ALREADY_INSTALLED;
+            case UNSATISFIABLE: return ErrorCodes.ERR_PKG_UNRESOLVED;
+            case VERSION_NOT_FOUND: return ErrorCodes.ERR_PKG_VERSION_NOT_FOUND;
+            case GAME_VERSION_UNSUPPORTED: return ErrorCodes.ERR_PKG_GAME_VERSION_UNSUPPORTED;
+            case ALREADY_EXPLICITLY_INSTALLED: return ErrorCodes.ERR_PKG_ALREADY_INSTALLED;
             case NOT_INSTALLED:
-            case NOT_EXPLICIT: return LipException.ERR_PKG_NOT_INSTALLED;
-            case CONFLICT: return LipException.ERR_PKG_FILE_CONFLICT;
-            case INVALID_ARGUMENT: return LipException.ERR_PKG_INVALID_ARGUMENT;
-            case INVALID_PACKAGE: return LipException.ERR_PKG_INVALID_PACKAGE;
+            case NOT_EXPLICIT: return ErrorCodes.ERR_PKG_NOT_INSTALLED;
+            case CONFLICT: return ErrorCodes.ERR_PKG_FILE_CONFLICT;
+            case INVALID_ARGUMENT: return ErrorCodes.ERR_PKG_INVALID_ARGUMENT;
+            case INVALID_PACKAGE: return ErrorCodes.ERR_PKG_INVALID_PACKAGE;
             case INVALID_WORKSPACE:
-            case ENV_MISMATCH: return LipException.ERR_PKG_INVALID_STATE;
-            case WORKSPACE_LOCKED: return LipException.ERR_PKG_WORKSPACE_LOCKED;
-            case NETWORK: return LipException.ERR_PKG_DOWNLOAD_FAILED;
-            case HOOK_FAILED: return LipException.ERR_PKG_HOOK_FAILED;
-            case RECOVERY_FAILED: return LipException.ERR_PKG_INTERRUPTED;
+            case ENV_MISMATCH: return ErrorCodes.ERR_PKG_INVALID_STATE;
+            case WORKSPACE_LOCKED: return ErrorCodes.ERR_PKG_WORKSPACE_LOCKED;
+            case NETWORK: return ErrorCodes.ERR_PKG_DOWNLOAD_FAILED;
+            case HOOK_FAILED: return ErrorCodes.ERR_PKG_HOOK_FAILED;
+            case RECOVERY_FAILED: return ErrorCodes.ERR_PKG_INTERRUPTED;
             case CANCELLED:
-            case TIMEOUT: return LipException.ERR_PKG_TASK_CANCELLED;
-            case LOCAL_NOT_FOUND: return LipException.ERR_PKG_LOCAL_NOT_FOUND;
-            case LOCAL_NOT_A_PACKAGE: return LipException.ERR_PKG_LOCAL_NOT_A_PACKAGE;
-            default: return LipException.ERR_PKG_OPERATION_FAILED; // IO
+            case TIMEOUT: return ErrorCodes.ERR_PKG_TASK_CANCELLED;
+            case LOCAL_NOT_FOUND: return ErrorCodes.ERR_PKG_LOCAL_NOT_FOUND;
+            case LOCAL_NOT_A_PACKAGE: return ErrorCodes.ERR_PKG_LOCAL_NOT_A_PACKAGE;
+            default: return ErrorCodes.ERR_PKG_OPERATION_FAILED; // IO
         }
     }
 

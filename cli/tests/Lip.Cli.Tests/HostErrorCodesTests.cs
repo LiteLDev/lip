@@ -1,3 +1,4 @@
+using Lip.Cli.Host;
 using Lip.Sdk;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.PackageFile;

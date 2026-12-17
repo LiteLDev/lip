@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Lip.Sdk.Catalog;
+using CurseForgeFeed = Lip.Sdk.CurseForge.InternalCurseForgeFeed;
 
 namespace Lip.Sdk.Tests.Catalog;
 

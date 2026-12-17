@@ -1,5 +1,7 @@
 using System.Text.Json;
 
+using DependencyKey = Lip.Sdk.Ids.InternalDependencyKey;
+
 namespace Lip.Sdk.Tests.Ids;
 
 /// The kinds of dependencies (prot/lip-package.7.scd, "Dependency kinds"), package ids
@@ -28,7 +30,7 @@ public class DependencyKindsTests {
   [InlineData("github.com/a/b#c", DependencyKind.Normal, "github.com/a/b", "c", "")]
   [InlineData("github.com/LiteLDev/LeviLamina", DependencyKind.Normal,
       "github.com/LiteLDev/LeviLamina", "", "")]
-  public void Classify_Key_GivesItsKind(
+  internal void Classify_Key_GivesItsKind(
       string key, DependencyKind kind, string id, string variant, string buildHint) {
     DependencyKey classified = DependencyKinds.Classify(key);
 

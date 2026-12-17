@@ -5,7 +5,7 @@ using Lip.Sdk.Sources;
 using Semver;
 
 using GameVersion = Lip.Sdk.Versions.GameVersion;
-using PlannedAction = Lip.Sdk.Engine.PlannedAction;
+using PlannedAction = Lip.Sdk.Engine.PlannedActions;
 using PlannedPackage = Lip.Sdk.Engine.PlannedPackage;
 
 namespace Lip.Sdk.Tests.Mcmod;
@@ -326,7 +326,7 @@ public class EngineTests {
   public async Task List_GameTheHostReports_IsTheGameOfTheWorkspace() {
     // Arrange: the state file records 1.21.0, the host has 1.21.130.
     WorkspaceHarness ws = new(withGame: true, hostGame: false);
-    await ws.Games.InstallAsync(ws.Root, VirtualGame.Describe("1.21.130", "")!, "", null, TestContext.Current.CancellationToken);
+    await ws.Games.InstallAsync(ws.Root, VirtualGame.Describe("1.21.130", "")!, "", Lip.Sdk.Host.HostEnvironment.NullReporter, TestContext.Current.CancellationToken);
 
     // Act
     IReadOnlyList<InstalledPackage> packages = await ws.List();
@@ -442,7 +442,7 @@ public class EngineTests {
   public async Task Install_NoDependencies_InstallsThePackageAlone() {
     // Arrange: the workspace has the game, but not LeviLamina.
     WorkspaceHarness ws = GameWorkspace("minecraft");
-    await ws.Games.InstallAsync(ws.Root, VirtualGame.Describe("1.21.130", "windows")!, "windows", null, TestContext.Current.CancellationToken);
+    await ws.Games.InstallAsync(ws.Root, VirtualGame.Describe("1.21.130", "windows")!, "windows", Lip.Sdk.Host.HostEnvironment.NullReporter, TestContext.Current.CancellationToken);
 
     // Act
     await ws.Service.Install([Pack], _accept with { NoDependencies = true });

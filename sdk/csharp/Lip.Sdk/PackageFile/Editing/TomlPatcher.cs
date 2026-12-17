@@ -17,7 +17,7 @@ namespace Lip.Sdk.PackageFile;
 /// What this cannot do, such as a value that changed between a table and something else, makes
 /// Patch return null: the caller writes the value whole instead (TomlJson.Serialize). What Patch
 /// returns is always read back (TomlJson.Parse) as the new value.
-public static class TomlPatcher {
+internal static class TomlPatcher {
   /// A step of a path to a value: the name of a member of an object, or the index of an element
   /// of an array.
   private readonly record struct Step(string? Name, int Index) {

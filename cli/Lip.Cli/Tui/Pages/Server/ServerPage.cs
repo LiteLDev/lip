@@ -4,9 +4,8 @@ using Lip.Cli.Servers;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Widgets;
 using Lip.Sdk.Config;
-using Lip.Sdk.Infrastructure;
-using Lip.Sdk.Mcmod;
-using Lip.Sdk.PublicApi;
+using Lip.Sdk.Engine;
+using SdkConfig = Lip.Sdk.Config.Config;
 
 namespace Lip.Cli.Tui.Pages.Server;
 
@@ -338,24 +337,22 @@ public sealed class ServerPage(AppContext context, Func<bool>? runsLinuxServer =
     }
   }
 
-  /// Reads whether the workspace has a server to run, and whether it is restarted.
   private void Load() {
-    LipClient client = Context.Client;
+    LipWorkspace client = Context.Client;
     Context.Background(
-        async () => (await client.ListPackages()).Any(IsGame),
+        async () => await (await client.OpenEngineAsync()).GameAsync() is not null,
         hasGame => _hasGame = hasGame,
-        // A workspace that cannot be read says why when its server is started.
         _ => _hasGame = true);
     int version = _restartVersion;
     Task saved = _restartSaved;
     Context.Background(
         async () => {
           await Settled(saved);
-          return await client.ConfigGet(ConfigStore.RestartKey, workspace: true);
+          return await client.ConfigStore.GetAsync(Scope.Workspace, SdkConfig.Restart);
         },
         value => {
           if (version == _restartVersion) {
-            _restart = value == ConfigStore.RestartOnFailure;
+            _restart = value == "on-failure";
           }
         },
         _ => {
@@ -365,28 +362,16 @@ public sealed class ServerPage(AppContext context, Func<bool>? runsLinuxServer =
         });
   }
 
-  /// Completes once the task has ended, however it ended.
   private static async Task Settled(Task task) {
     try {
       await task;
     }
     catch (Exception) {
-      // Whoever started the task shows why it failed.
     }
   }
 
-  /// Whether an installed package is the game: a package of the server source, whatever its
-  /// variant.
-  private static bool IsGame(InstalledPackage package) {
-    int variant = package.Identity.IndexOf('#', StringComparison.Ordinal);
-    return VirtualGame.Is(
-        variant < 0 ? package.Identity : package.Identity[..variant]);
-  }
-
-  /// Starts the server of the selected workspace unless it runs.
   private void Start() {
     if (Running || Elsewhere) {
-      // It runs already; a server that another lip runs is stopped there first.
       return;
     }
 
@@ -397,20 +382,19 @@ public sealed class ServerPage(AppContext context, Func<bool>? runsLinuxServer =
     }
   }
 
-  /// Sets restart of the workspace configuration to the other value.
   private void ToggleRestart() {
     if (_restart is not bool restart) {
       return;
     }
 
-    LipClient client = Context.Client;
+    LipWorkspace client = Context.Client;
     _restart = !restart;
     int version = ++_restartVersion;
     Task before = _restartSaved;
-    string value = restart ? ConfigStore.RestartNever : ConfigStore.RestartOnFailure;
+    string value = restart ? "never" : "on-failure";
     Task save = _restartSaved = Task.Run(async () => {
       await Settled(before);
-      await client.ConfigSet(ConfigStore.RestartKey, value, workspace: true);
+      await client.ConfigStore.SetAsync(Scope.Workspace, SdkConfig.Restart, value);
     });
     Context.Background(
         async () => {

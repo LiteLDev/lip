@@ -5,14 +5,14 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 
-import org.levimc.lip.engine.TextFormats;
-import org.levimc.lip.engine.TomlWriter;
+import org.levimc.lip.internal.toml.TextFormats;
+import org.levimc.lip.internal.toml.TomlJson;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
 /** Reads and writes the text of a configuration file as the value it holds. */
-public final class ConfigParser {
+final class ConfigParser {
     private ConfigParser() {
     }
 
@@ -27,7 +27,7 @@ public final class ConfigParser {
                 return TextFormats.parseJson(relax(text).getBytes(StandardCharsets.UTF_8));
             }
             if (ConfigFiles.FORMAT_TOML.equals(format)) {
-                return TextFormats.parseToml(text.getBytes(StandardCharsets.UTF_8));
+                return TomlJson.parse(text.getBytes(StandardCharsets.UTF_8));
             }
         } catch (IllegalArgumentException e) {
             throw new ConfigException(ConfigException.PARSE, e.getMessage(), e);
@@ -102,7 +102,7 @@ public final class ConfigParser {
             if (ConfigFiles.FORMAT_JSON.equals(format)) return writeJson(v);
             if (ConfigFiles.FORMAT_TOML.equals(format)) {
                 if (!v.isJsonObject()) throw new ConfigException(ConfigException.VALUE, "A TOML document is a table.");
-                return TomlWriter.document(v.getAsJsonObject());
+                return TomlJson.serialize(v.getAsJsonObject());
             }
         } catch (IllegalArgumentException e) {
             throw new ConfigException(ConfigException.VALUE, e.getMessage(), e);

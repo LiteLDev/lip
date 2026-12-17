@@ -3,7 +3,12 @@ using Lip.Sdk.Catalog;
 
 namespace Lip.Cli.Tui.Pages.GetMods;
 
-/// The sections of the filters, in the order they are shown.
+/// Where the mods of Resources are listed.
+public enum CatalogSource {
+  LeviMC,
+  CurseForge,
+}
+
 public enum FilterSection {
   Source,
   Category,
@@ -13,32 +18,42 @@ public enum FilterSection {
   Dependency,
 }
 
-/// Whether mods are filtered by a value: not at all, to those that have it, or to those that do
-/// not.
 public enum FilterState {
   Any,
   Included,
   Excluded,
 }
 
-/// A value that mods are filtered by: a source, a category, a game version, a tag, a license
-/// family or a dependency, with the number of mods for a server that have it; null for a source.
 public sealed record FilterValue(FilterSection Section, string Key, string Label, int? Count);
 
-/// The filters of the Get mods page: what the mods of Resources can be filtered by, and
-/// what the user chose of it. The mods are filtered to those that have a build for a server,
-/// the only side lip manages (prot/lip.1.scd, "Environment").
-///
-/// The source is one of LeviMC, the catalogue, and CurseForge, never both: the mods of each
-/// are listed apart. LeviMC is the default one. A project of CurseForge has no category and no
-/// license, and Resources does not list its dependencies, so its source has no such
-/// filters.
+/// The filters of the Get mods page, delegating facet aggregation to Lip.Sdk.Catalog.Catalog.Facets.
 public sealed class CatalogFilters {
   private const string Side = "server";
 
-  /// The keys of the values of the sources.
   public const string LeviMCKey = "levimc";
   public const string CurseForgeKey = "curseforge";
+
+  private static readonly IReadOnlyList<(string Id, string Label)> s_categories = [
+    ("mod", "Mods"),
+    ("modpack", "Modpacks"),
+    ("addon", "Add-ons"),
+    ("world", "Worlds"),
+    ("library", "Libraries"),
+  ];
+
+  private static readonly IReadOnlyList<(string Id, string Label)> s_licenseFamilies = [
+    ("permissive", "Permissive"),
+    ("weak-copyleft", "Weak copyleft"),
+    ("copyleft", "Copyleft"),
+    ("other", "Other"),
+    ("none", "No license"),
+  ];
+
+  private static readonly Dictionary<string, string> s_featuredLabels =
+      Catalog.FeaturedTags.ToDictionary(
+          t => t.Id,
+          t => t.Labels.GetValueOrDefault("en", t.Id),
+          StringComparer.Ordinal);
 
   private readonly Dictionary<FilterSection, HashSet<string>> _included = [];
   private readonly Dictionary<FilterSection, HashSet<string>> _excluded = [];
@@ -50,41 +65,29 @@ public sealed class CatalogFilters {
     }
   }
 
-  /// The values, section by section.
   public IReadOnlyList<FilterValue> Values { get; private set; } = [];
 
-  /// The sections whose values the filter panel shows; it shows the heading only of the others.
   public HashSet<FilterSection> Expanded { get; } = [];
 
-  /// How many times the values were read from a catalogue.
   public int Revision { get; private set; }
 
-  /// The source whose mods are listed.
   public CatalogSource Source { get; private set; } = CatalogSource.LeviMC;
 
-  /// How many values are chosen that filter the mods of the source; the default source does
-  /// not count.
   public int Count => Enum.GetValues<FilterSection>().Sum(CountOf);
 
-  /// How many values of a section are chosen that filter the mods of the source.
   public int CountOf(FilterSection section) =>
       section == FilterSection.Source ? (Source == CatalogSource.LeviMC ? 0 : 1)
           : !Applies(section) ? 0
           : _included[section].Count + _excluded[section].Count;
 
-  /// Whether the mods of the source can be filtered by the values of a section: a project of
-  /// CurseForge has no category and no license, and Resources does not list its
-  /// dependencies.
   private bool Applies(FilterSection section) =>
       Source == CatalogSource.LeviMC
       || section is not (FilterSection.Category or FilterSection.License
           or FilterSection.Dependency);
 
-  /// Whether mods can be filtered to those that do not have a value of the section.
   public static bool CanExclude(FilterSection section) =>
       section is FilterSection.Tags or FilterSection.Dependency;
 
-  /// Whether one value of the section is chosen, always: that of the source.
   public static bool IsSingleChoice(FilterSection section) => section == FilterSection.Source;
 
   public FilterState StateOf(FilterValue value) =>
@@ -94,8 +97,6 @@ public sealed class CatalogFilters {
           : _excluded[value.Section].Contains(value.Key) ? FilterState.Excluded
           : FilterState.Any;
 
-  /// The next state of a value: any, included, excluded where the section can be, and round.
-  /// A source is chosen in place of the other one.
   public void Cycle(FilterValue value) {
     if (value.Section == FilterSection.Source) {
       Source = SourceOf(value.Key);
@@ -119,7 +120,6 @@ public sealed class CatalogFilters {
     }
   }
 
-  /// Chooses nothing, and the default source.
   public void Clear() {
     Source = CatalogSource.LeviMC;
     foreach (FilterSection section in Enum.GetValues<FilterSection>()) {
@@ -128,70 +128,82 @@ public sealed class CatalogFilters {
     }
   }
 
-  /// What CatalogQuery.Select filters the mods of the source by.
-  public CatalogFilter ToFilter() {
+  public Query ToQuery(string text, string sort) {
     bool levimc = Source == CatalogSource.LeviMC;
-    return new(
-        Side, _included[FilterSection.Tags], _excluded[FilterSection.Tags],
-        _included[FilterSection.GameVersion]) {
-      Categories = levimc ? _included[FilterSection.Category] : [],
-      Licenses = levimc ? _included[FilterSection.License] : [],
-      IncludeDependencies = levimc ? _included[FilterSection.Dependency] : [],
-      ExcludeDependencies = levimc ? _excluded[FilterSection.Dependency] : [],
-    };
+    return new Query(
+        text,
+        levimc ? [.. _included[FilterSection.Category]] : [],
+        [.. _included[FilterSection.GameVersion]],
+        new Facet([.. _included[FilterSection.Tags]], [.. _excluded[FilterSection.Tags]]),
+        levimc ? [.. _included[FilterSection.License]] : [],
+        levimc ? [.. _included[FilterSection.Dependency]] : [],
+        [],
+        null,
+        null,
+        sort);
   }
 
-  /// Reads the values from the mods of the source: from the catalogue, or from the projects of
-  /// CurseForge read so far. The sources, LeviMC then CurseForge, when CurseForge can be read
-  /// (curseForge is not null); for LeviMC, the categories in the order of levimc.org/mods,
-  /// every one of them; the game versions, newest first; the featured tags in the order of
-  /// levimc.org/mods, then the other tags, the most used first; for LeviMC, the license
-  /// families and the dependencies, the most used first. Only what a mod for a server has,
-  /// but the categories.
-  /// What was chosen stays chosen, with no mod, when the mods no longer have it: until more
-  /// projects of CurseForge are read, say, or for the other source. Without CurseForge, the
-  /// source is LeviMC.
-  public void Build(CatalogIndex index, IReadOnlyList<CatalogMod>? curseForge = null) {
+  public IReadOnlyList<Package> FilterExcludedDeps(IReadOnlyList<Package> packages) {
+    if (Source != CatalogSource.LeviMC || _excluded[FilterSection.Dependency].Count == 0) {
+      return packages;
+    }
+
+    HashSet<string> excluded = _excluded[FilterSection.Dependency];
+    return [
+      .. packages.Where(p => !p.Deps.Keys.Any(
+          k => excluded.Contains(k.Split('#')[0].ToLowerInvariant()))),
+    ];
+  }
+
+  /// Builds filter values by delegating facet discovery/ordering to Lip.Sdk.Catalog.Catalog.Facets.
+  public void Build(CatalogIndex index, IReadOnlyList<Package>? curseForge = null) {
     if (curseForge is null) {
       Source = CatalogSource.LeviMC;
     }
 
-    Dictionary<string, int> categories = new(StringComparer.Ordinal);
-    Dictionary<string, int> versions = new(StringComparer.Ordinal);
-    Dictionary<string, int> tags = new(StringComparer.Ordinal);
-    Dictionary<string, int> licenses = new(StringComparer.Ordinal);
-    Dictionary<string, int> dependencies = new(StringComparer.Ordinal);
-    Dictionary<string, string> dependencyNames = new(StringComparer.Ordinal);
-    IEnumerable<CatalogMod> mods = Source == CatalogSource.LeviMC ? index.Mods : curseForge ?? [];
-    foreach (CatalogMod mod in mods.Where(mod => mod.RunsOn(Side))) {
-      foreach (string version in mod.GameVersions.Distinct(StringComparer.Ordinal)) {
-        versions[version] = versions.GetValueOrDefault(version) + 1;
+    List<Package> active = [
+      .. (Source == CatalogSource.LeviMC ? index.Packages : curseForge ?? [])
+          .Where(p => p.Side.Contains(Side, StringComparer.OrdinalIgnoreCase)),
+    ];
+    Facets facets = Catalog.Facets(active);
+
+    // Compute per-facet counts for UI display using the SDK-provided facet keys.
+    Dictionary<string, int> categoryCounts = new(StringComparer.Ordinal);
+    Dictionary<string, int> gameCounts = new(StringComparer.Ordinal);
+    Dictionary<string, int> tagCounts = new(StringComparer.Ordinal);
+    Dictionary<string, int> licenseCounts = new(StringComparer.Ordinal);
+    Dictionary<string, int> depCounts = new(StringComparer.Ordinal);
+    Dictionary<string, string> depNames = new(StringComparer.Ordinal);
+    foreach (Package p in active) {
+      foreach (string c in Catalog.Categories(p)) {
+        categoryCounts[c] = categoryCounts.GetValueOrDefault(c) + 1;
       }
 
-      foreach (string tag in CatalogQuery.DisplayTags(mod)) {
-        tags[tag] = tags.GetValueOrDefault(tag) + 1;
+      foreach (string g in (p.Games?.Server ?? []).Distinct(StringComparer.Ordinal)) {
+        gameCounts[g] = gameCounts.GetValueOrDefault(g) + 1;
       }
 
-      if (Source == CatalogSource.CurseForge) {
-        continue;
+      foreach (string t in p.Tags.Select(x => x.Trim().ToLowerInvariant()).Distinct(StringComparer.Ordinal)) {
+        tagCounts[t] = tagCounts.GetValueOrDefault(t) + 1;
       }
 
-      foreach (string category in CatalogQuery.CategoriesOf(mod)) {
-        categories[category] = categories.GetValueOrDefault(category) + 1;
-      }
-      string family = CatalogQuery.LicenseFamily(mod);
-      licenses[family] = licenses.GetValueOrDefault(family) + 1;
-      HashSet<string> seen = new(StringComparer.Ordinal);
-      foreach (string id in mod.Dependencies.Keys) {
-        string dependency = CatalogQuery.DependencyKey(id);
-        if (seen.Add(dependency)) {
-          dependencies[dependency] = dependencies.GetValueOrDefault(dependency) + 1;
-          dependencyNames.TryAdd(dependency, Cells.BareName(id));
+      string family = string.IsNullOrEmpty(p.LicenseFamily)
+          ? Catalog.LicenseFamily(p.License ?? "")
+          : p.LicenseFamily;
+      licenseCounts[family] = licenseCounts.GetValueOrDefault(family) + 1;
+
+      HashSet<string> seenDeps = new(StringComparer.Ordinal);
+      foreach (string rawId in p.Deps.Keys.Select(k => k.Split('#')[0])) {
+        string id = rawId.ToLowerInvariant();
+        if (seenDeps.Add(id)) {
+          depCounts[id] = depCounts.GetValueOrDefault(id) + 1;
         }
+
+        depNames.TryAdd(id, Cells.BareName(rawId));
       }
     }
 
-    Values = [
+    List<FilterValue> values = [
       .. curseForge is null
           ? []
           : (FilterValue[])[
@@ -199,46 +211,40 @@ public sealed class CatalogFilters {
             new FilterValue(FilterSection.Source, CurseForgeKey, "CurseForge", null),
           ],
       .. Source == CatalogSource.LeviMC
-          ? CatalogQuery.Categories.Select(category => new FilterValue(
-              FilterSection.Category, category.Id, category.Label,
-              categories.GetValueOrDefault(category.Id)))
+          ? s_categories.Select(c => new FilterValue(
+              FilterSection.Category, c.Id, c.Label, categoryCounts.GetValueOrDefault(c.Id)))
           : [],
-      .. versions
-          .OrderByDescending(v => VersionKey(v.Key), StringComparer.Ordinal)
-          .Select(v => new FilterValue(FilterSection.GameVersion, v.Key, v.Key, v.Value)),
-      .. CatalogQuery.FeaturedTags
-          .Where(tag => tags.ContainsKey(tag.Id))
-          .Select(tag => new FilterValue(FilterSection.Tags, tag.Id, tag.Label, tags[tag.Id])),
-      .. tags
-          .Where(tag => !CatalogQuery.IsFeatured(tag.Key))
-          .OrderByDescending(tag => tag.Value).ThenBy(tag => tag.Key, StringComparer.Ordinal)
-          .Select(tag => new FilterValue(FilterSection.Tags, tag.Key, tag.Key, tag.Value)),
-      .. CatalogQuery.LicenseFamilies
-          .Where(family => licenses.ContainsKey(family.Id))
-          .Select(family => new FilterValue(
-              FilterSection.License, family.Id, family.Label, licenses[family.Id])),
-      .. dependencies
-          .OrderByDescending(d => d.Value).ThenBy(d => d.Key, StringComparer.Ordinal)
-          .Select(d => new FilterValue(
-              FilterSection.Dependency, d.Key, dependencyNames[d.Key], d.Value)),
+      .. facets.GameVersions.Select(g => new FilterValue(
+          FilterSection.GameVersion, g, g, gameCounts.GetValueOrDefault(g))),
+      .. facets.Tags.Select(t => new FilterValue(
+          FilterSection.Tags, t, TagLabel(t), tagCounts.GetValueOrDefault(t))),
+      .. Source == CatalogSource.LeviMC
+          ? facets.License.Select(l => new FilterValue(
+              FilterSection.License, l.Family, LicenseFamilyLabel(l.Family),
+              licenseCounts.GetValueOrDefault(l.Family)))
+          : [],
+      .. Source == CatalogSource.LeviMC
+          ? facets.Deps.Select(d => new FilterValue(
+              FilterSection.Dependency, d, depNames.GetValueOrDefault(d, Cells.BareName(d)),
+              depCounts.GetValueOrDefault(d)))
+          : [],
     ];
-    // What was chosen and no mod has.
-    List<FilterValue> values = [.. Values];
+
     foreach (FilterSection section in Enum.GetValues<FilterSection>()
         .Where(section => section != FilterSection.Source && Applies(section))) {
       HashSet<string> shown = [
-        .. values.Where(value => value.Section == section).Select(value => value.Key),
+        .. values.Where(v => v.Section == section).Select(v => v.Key),
       ];
       foreach (string key in _included[section].Concat(_excluded[section])
-          .Where(key => !shown.Contains(key)).Order(StringComparer.Ordinal)) {
+          .Where(k => !shown.Contains(k)).Order(StringComparer.Ordinal)) {
         string label = section switch {
-          FilterSection.Category => CatalogQuery.CategoryLabel(key),
-          FilterSection.Tags => CatalogQuery.Label(key),
-          FilterSection.License => CatalogQuery.LicenseFamilyLabel(key),
+          FilterSection.Category => CategoryLabel(key),
+          FilterSection.Tags => TagLabel(key),
+          FilterSection.License => LicenseFamilyLabel(key),
           FilterSection.Dependency => Cells.BareName(key),
           _ => key,
         };
-        int at = values.FindLastIndex(value => value.Section <= section) + 1;
+        int at = values.FindLastIndex(v => v.Section <= section) + 1;
         values.Insert(at, new FilterValue(section, key, label, 0));
       }
     }
@@ -247,10 +253,15 @@ public sealed class CatalogFilters {
     Revision++;
   }
 
+  public static string TagLabel(string tag) =>
+      s_featuredLabels.GetValueOrDefault(tag, tag);
+
+  public static string CategoryLabel(string category) =>
+      s_categories.FirstOrDefault(c => c.Id == category).Label ?? category;
+
+  public static string LicenseFamilyLabel(string family) =>
+      s_licenseFamilies.FirstOrDefault(f => f.Id == family).Label ?? family;
+
   private static CatalogSource SourceOf(string key) =>
       key == CurseForgeKey ? CatalogSource.CurseForge : CatalogSource.LeviMC;
-
-  /// A version so that versions compare as their numbers do: each number padded.
-  private static string VersionKey(string version) =>
-      string.Join('.', version.Split('.').Select(part => part.PadLeft(6, '0')));
 }

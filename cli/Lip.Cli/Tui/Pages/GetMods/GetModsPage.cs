@@ -1,30 +1,22 @@
+using Lip.Cli.Host;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Widgets;
+using Lip.Sdk;
 using Lip.Sdk.Catalog;
-using Lip.Sdk.PublicApi;
+using Lip.Sdk.CurseForge;
+using Lip.Sdk.Engine;
+using Lip.Sdk.Versions;
 
 namespace Lip.Cli.Tui.Pages.GetMods;
 
-/// The Resources page: the mods of one source that have a build for a server, those of the
-/// catalogue (prot/lip-tui.1.scd, "Catalogue"), the default source, or the projects of
-/// CurseForge whose content a server uses (prot/lip-tui.1.scd, "CurseForge"); the filters
-/// choose the source, and the two are never listed together. From top to bottom: the search,
-/// the order, the filters; the mods; and the details of the selected mod, at the right of the
-/// mods where the page is wide enough. Enter on a mod offers to install it, which asks for the
-/// version, to read its README and to open its page in the browser.
-///
-/// CurseForge is read a page at a time, as the mods shown come near the end of what was read,
-/// in the order that CurseForge gives for the search.
+/// The Resources page: browses Lip.Sdk.Catalog (levimc.org) and Lip.Sdk.CurseForge.
 public sealed class GetModsPage : Page {
-  /// The areas of the page that take the keys.
   private enum Area {
     Controls,
     List,
     Details,
   }
 
-  /// The row of the filters among the controls: it says how many are chosen, and Enter opens
-  /// the filter panel.
   private sealed class FiltersRow(Func<string> label, CatalogFilters filters)
       : FormField(label) {
     public override IReadOnlyList<Hint> Hints => [CommonText.HintOpen];
@@ -38,83 +30,67 @@ public sealed class GetModsPage : Page {
             focused ? Theme.Accent : filters.Count == 0 ? default : Theme.Good);
   }
 
-  /// What reading the file of a mod for an action of the user gave: the file, or why it could
-  /// not be read, or neither when the user cancelled.
-  private sealed record DetailRead(CatalogDetail? Detail, string? Error);
+  private sealed record DetailRead(Detail? Detail, string? Error);
 
-  // The fields of the controls.
   private const int SearchField = 0;
   private const int FiltersField = 2;
-
-  // How long the selection rests on a mod before its file is read, in milliseconds.
   private const int Rest = 300;
-
-  // How many pages of CurseForge are read one after the other, at most, without the user
-  // doing anything: when the filters select few of its projects, more are not read for ever.
   private const int MostReads = 10;
 
   private readonly CatalogFilters _filters = new();
   private readonly TextRow _search;
   private readonly ChoiceRow _sort;
   private readonly Form _form;
-  private readonly ListView<CatalogMod> _list;
-  // The files of the mods: those read, those being read, and those that could not be read
-  // since the selection last moved.
-  private readonly Dictionary<string, CatalogDetail> _files = new(StringComparer.Ordinal);
+  private readonly ListView<Package> _list;
+  private readonly Dictionary<string, Detail> _files = new(StringComparer.Ordinal);
   private readonly HashSet<string> _detailReads = new(StringComparer.Ordinal);
   private readonly HashSet<string> _detailsFailed = new(StringComparer.Ordinal);
   private HashSet<string> _installed = new(StringComparer.OrdinalIgnoreCase);
-  // The game and the LeviLamina of the selected workspace; null until they are read, and
-  // while they are read again.
-  private CatalogWorkspace? _workspace;
+  private WorkspaceTarget? _workspace;
   private string? _installedOf;
   private int _installedRead;
   private CatalogIndex? _catalog;
-  // What is read of CurseForge for the search and the order, null while the source is LeviMC
-  // or CurseForge cannot be read; whether reading it failed; whether more of it may add mods;
-  // how many pages were read since the user last did something.
-  private CurseForgeFeed? _feed;
-  private bool _feedFailed;
+
+  // CurseForge pagination state.
+  private (string Search, int Sort)? _cfQuery;
+  private readonly List<Package> _cfItems = [];
+  private int _cfIndex;
+  private long _cfTotal = -1;
+  private bool _cfReading;
+  private bool _cfFailed;
   private bool _more;
   private int _reads;
-  // Since when the feed is that of the search and the order: a search that is being typed is
-  // not read.
   private long _feedSince;
-  // How many rows of mods are shown.
+
   private int _listRows = 1;
-  // How many times the catalogue was read: what is read of an earlier one is dropped.
   private int _generation;
   private string? _error;
   private bool _loading;
   private Area _area = Area.List;
   private long _restedSince;
   private int _rowWidth = 1;
-  // The widths of the columns at the right of the rows (Columns), and what they were measured
-  // for.
   private (int Downloads, int Heat, int Updated) _columns;
-  private (IReadOnlyList<CatalogMod>? Items, Language Language, long Minute) _columnsOf;
+  private (IReadOnlyList<Package>? Items, Language Language, long Minute) _columnsOf;
   private bool _wide;
-  // The details of the selected mod.
   private readonly ModDetails _view = new();
 
   public GetModsPage(AppContext context) : base(context) {
     _search = new TextRow(() => GetModsText.Search, "", () => GetModsText.SearchExample) {
       Changed = () => {
-        _feedFailed = false;
+        _cfFailed = false;
         SelectMods(keep: false);
       },
     };
     _sort = new ChoiceRow(
         () => GetModsText.Sort,
-        [.. Enum.GetValues<CatalogSort>().Select(
-            sort => (Func<string>)(() => GetModsText.SortName(sort)))]) {
+        [.. Catalog.Sorts.Select(sort => (Func<string>)(() => GetModsText.SortName(sort)))]) {
       Changed = () => {
-        _feedFailed = false;
+        _cfFailed = false;
         SelectMods(keep: true);
       },
     };
     _form = new Form(_search, _sort, new FiltersRow(() => GetModsText.Filters, _filters));
-    _list = new ListView<CatalogMod>(Row) { Empty = () => GetModsText.NoMatch };
+    _list = new ListView<Package>(Row) { Empty = () => GetModsText.NoMatch };
   }
 
   public override string Title => GetModsText.Title;
@@ -139,15 +115,14 @@ public sealed class GetModsPage : Page {
     }
   }
 
-  /// Whether the details have more rows than fit: they take the focus only then.
   private bool DetailsScroll => _view.Scrollable;
 
+  private bool CurseForgeAvailable => Context.CurseForge is { ApiKey.Length: > 0 };
+
   public override void OnShown() {
-    // The catalogue is asked for each time: Context.Catalog keeps what it read for ten
-    // minutes, shared with whatever else shows the catalogue, and reads it again after that.
     Load();
-    if (_catalog is not null && _feedFailed) {
-      _feedFailed = false;
+    if (_catalog is not null && _cfFailed) {
+      _cfFailed = false;
       SelectMods(keep: true);
     }
 
@@ -156,8 +131,6 @@ public sealed class GetModsPage : Page {
 
   public override void OnWorkspaceChanged() => LoadInstalled();
 
-  /// Tab from the sidebar goes to the search, and Shift+Tab to the details when they scroll,
-  /// otherwise to the mods.
   public override void OnTabIn(bool backward) {
     if (_catalog is null) {
       return;
@@ -171,8 +144,6 @@ public sealed class GetModsPage : Page {
     }
   }
 
-  /// Reads more of CurseForge when the mods shown come near the end of what was read, and the
-  /// file of the selected mod once the selection rested on it for a moment.
   public override void OnTick() {
     if (Context.CurrentPage != PageId.GetMods) {
       return;
@@ -183,16 +154,12 @@ public sealed class GetModsPage : Page {
       return;
     }
 
-    string id = _list.Current.Id;
+    string id = _list.Current.Identifier;
     if (!_files.ContainsKey(id) && !_detailsFailed.Contains(id)) {
       ReadDetail(id);
     }
   }
 
-  #region Reading
-
-  /// Reads the catalogue, unless it is being read. A catalogue that was read before stays
-  /// shown meanwhile, and when it cannot be read again.
   private void Load() {
     if (_loading) {
       return;
@@ -200,14 +167,12 @@ public sealed class GetModsPage : Page {
 
     _loading = true;
     _error = null;
-    ModCatalogClient catalog = Context.Catalog;
-    // The catalogue is of no workspace: what was read counts whichever one is selected now.
+    CatalogClient catalog = Context.Catalog;
     Context.Background(
-        () => catalog.GetIndexAsync(),
+        () => catalog.LoadAsync(refresh: false),
         index => {
           _loading = false;
           if (ReferenceEquals(index, _catalog)) {
-            // What is shown is what the catalogue still holds.
             return;
           }
 
@@ -228,8 +193,6 @@ public sealed class GetModsPage : Page {
         anyWorkspace: true);
   }
 
-  /// Reads which packages the selected workspace has, for the marks of the mods. The marks of
-  /// another workspace are not shown meanwhile.
   private void LoadInstalled() {
     if (_installedOf != Context.Workspace) {
       _installedOf = Context.Workspace;
@@ -238,15 +201,21 @@ public sealed class GetModsPage : Page {
 
     int read = ++_installedRead;
     _workspace = null;
-    LipClient client = Context.Client;
+    LipWorkspace client = Context.Client;
     Context.Background(
-        () => client.ListPackages(),
-        packages => {
+        async () => {
+          Engine engine = await client.OpenEngineAsync();
+          GameVersion? game = await engine.GameAsync();
+          IReadOnlyList<InstalledPackage> packages = await engine.PackagesAsync();
+          return (game, packages);
+        },
+        data => {
           if (read == _installedRead) {
             _installed = new HashSet<string>(
-                packages.Select(package => package.Identity.Split('#')[0]),
+                data.packages.Select(p => p.Id),
                 StringComparer.OrdinalIgnoreCase);
-            _workspace = CatalogWorkspace.Of(packages);
+            string? loader = data.packages.FirstOrDefault(p => GameSetup.IsLoaderRepository(p.Id))?.Version;
+            _workspace = new WorkspaceTarget(data.game, loader);
           }
         },
         _ => {
@@ -256,15 +225,13 @@ public sealed class GetModsPage : Page {
         });
   }
 
-  /// Reads the file of a mod of the catalogue that is shown, unless it is being read; the page
-  /// keeps it once it is read.
   private void ReadDetail(string id) {
     if (!_detailReads.Add(id)) {
       return;
     }
 
     int generation = _generation;
-    void Read(CatalogDetail? detail) {
+    void Done(Detail? detail) {
       if (generation != _generation) {
         return;
       }
@@ -278,48 +245,72 @@ public sealed class GetModsPage : Page {
       }
     }
 
-    Context.Background(() => GetDetail(id), Read, _ => Read(null), anyWorkspace: true);
+    Context.Background(() => GetDetailAsync(id), Done, _ => Done(null), anyWorkspace: true);
   }
 
-  /// The file of a mod, from where the mod is listed.
-  private Task<CatalogDetail> GetDetail(string id, CancellationToken cancellationToken = default) =>
-      CurseForgeCatalogClient.IsProject(id)
-          ? Context.CurseForge.GetDetailAsync(id, cancellationToken)
-          : Context.Catalog.GetDetailAsync(id, cancellationToken);
+  private async Task<Detail> GetDetailAsync(string id, CancellationToken ct = default) {
+    if (id.StartsWith("curseforge.com/", StringComparison.OrdinalIgnoreCase)
+        && long.TryParse(id["curseforge.com/".Length..], out long projectId)
+        && Context.CurseForge is { } cf) {
+      IReadOnlyList<string> versions = await cf.PackagesAsync(projectId, ct);
+      List<DetailVersion> detailVersions = [
+        .. versions.Select(v => new DetailVersion(
+            v, 4, "",
+            new Dictionary<string, IReadOnlyList<Entry>> {
+              [""] = [new Entry("server", GameSetup.ServerPlatform, new Dictionary<string, string>())],
+            },
+            null, [])),
+      ];
+      return new Detail(
+          id, id, "", "", "", "", null, [], ["server"], [GameSetup.ServerPlatform],
+          new Dictionary<string, string>(), 0, null, "", "", 0, ["addon"], null,
+          detailVersions.Count > 0 ? new DetailLatest(detailVersions[0].Version, "") : null,
+          new Dictionary<string, DetailDependency>(), detailVersions, []);
+    }
 
-  /// The values of the filters, from the catalogue or from what was read of CurseForge; with
-  /// no source to choose when CurseForge cannot be read by this build.
+    return await Context.Catalog.DetailAsync(id, ct);
+  }
+
   private void BuildFilters() {
     if (_catalog is not null) {
-      _filters.Build(
-          _catalog, Context.CurseForge.Available ? _feed?.Listing.Mods ?? [] : null);
+      _filters.Build(_catalog, CurseForgeAvailable ? [.. _cfItems] : null);
     }
   }
 
-  /// Reads the next page of CurseForge when the mods shown, and those of the next screen, come
-  /// near the end of what is shown, and more of CurseForge may add mods.
   private void ReadMore() {
-    if (_feed is not { } feed || !_more || _feedFailed || feed.Reading || _reads >= MostReads
+    if (_filters.Source != CatalogSource.CurseForge || !CurseForgeAvailable
+        || !_more || _cfFailed || _cfReading || _reads >= MostReads
         || Environment.TickCount64 - _feedSince <= Rest
         || (_list.Items.Count > 0 && _list.Selected + (2 * _listRows) < _list.Items.Count)) {
       return;
     }
 
+    CurseForgeClient cf = Context.CurseForge!;
+    (string search, int sortField) = _cfQuery ?? ("", 2);
+    int index = _cfIndex;
+    _cfReading = true;
     _reads++;
     Context.Background(
-        async () => {
-          await feed.ReadNextAsync();
-          return true;
-        },
-        _ => {
-          if (ReferenceEquals(feed, _feed)) {
-            BuildFilters();
-            SelectMods(keep: true);
+        () => cf.BrowseAsync(search, sortField, index),
+        feed => {
+          _cfReading = false;
+          if (_cfQuery != (search, sortField)) {
+            return;
           }
+
+          foreach (CurseForgeProject p in feed.Items) {
+            _cfItems.Add(ToPackage(p));
+          }
+
+          _cfIndex = index + 50;
+          _cfTotal = feed.Total;
+          BuildFilters();
+          SelectMods(keep: true);
         },
         _ => {
-          if (ReferenceEquals(feed, _feed)) {
-            _feedFailed = true;
+          _cfReading = false;
+          if (_cfQuery == (search, sortField)) {
+            _cfFailed = true;
             BuildFilters();
             SelectMods(keep: true);
           }
@@ -327,28 +318,30 @@ public sealed class GetModsPage : Page {
         anyWorkspace: true);
   }
 
-  /// Carries out an action of the user that needs the file of a mod: at once when the file was
-  /// read, otherwise once it is, behind a dialog that Esc cancels. then gets the file, or
-  /// null and why when it cannot be read. Esc abandons the request for the file too, unless
-  /// the details of the mod wait for the same file.
-  private void WithDetail(CatalogMod mod, Action<CatalogDetail?, string?> then) {
-    if (_files.TryGetValue(mod.Id, out CatalogDetail? known)) {
+  private static Package ToPackage(CurseForgeProject p) => new(
+      p.Id, p.Name, p.Summary, p.Owner, p.Url, null, "none", p.Tags,
+      ["server"], [GameSetup.ServerPlatform], new Dictionary<string, string>(),
+      0, p.Downloads, 0, 0, p.Updated, p.Created, 0, ["addon"], false,
+      new Games(p.GameVersions, null), [], [], "", []);
+
+  private void WithDetail(Package mod, Action<Detail?, string?> then) {
+    if (_files.TryGetValue(mod.Identifier, out Detail? known)) {
       then(known, null);
       return;
     }
 
-    string id = mod.Id;
+    string id = mod.Identifier;
     int generation = _generation;
     Context.RunOperation(
         mod.Name,
         async token => {
           try {
-            return new DetailRead(await GetDetail(id, token), null);
+            return new DetailRead(await GetDetailAsync(id, token), null);
           }
           catch (OperationCanceledException) when (token.IsCancellationRequested) {
             return new DetailRead(null, null);
           }
-          catch (CatalogUnavailableException ex) {
+          catch (LipException ex) {
             return new DetailRead(null, ex.Message);
           }
         },
@@ -365,58 +358,60 @@ public sealed class GetModsPage : Page {
         cancellable: true);
   }
 
-  /// The mods that the search and the filters select, in the chosen order. keep: the selected
-  /// mod stays selected when it is still among them; otherwise the first one is.
   private void SelectMods(bool keep) {
     if (_catalog is null) {
       return;
     }
 
-    string? before = _list.HasCurrent ? _list.Current.Id : null;
-    CatalogSort sort = (CatalogSort)_sort.Selected;
-    CurseForgeFeed? feed =
-        Context.CurseForge.Available && _filters.Source == CatalogSource.CurseForge
-            ? Context.CurseForge.Feed(_search.Value, sort)
-            : null;
-    if (!ReferenceEquals(feed, _feed)) {
-      _feed = feed;
-      _feedFailed = false;
-      _feedSince = Environment.TickCount64;
-      _reads = 0;
-      BuildFilters();
-    }
+    string? before = _list.HasCurrent ? _list.Current.Identifier : null;
+    string sort = Catalog.Sorts[Math.Clamp(_sort.Selected, 0, Catalog.Sorts.Count - 1)];
 
-    if (feed is null) {
-      _list.Items = CatalogQuery.Select(_catalog, _search.Value, _filters.ToFilter(), sort);
-      _more = false;
+    if (_filters.Source == CatalogSource.CurseForge && CurseForgeAvailable) {
+      int cfSort = sort switch {
+        "updated" => 3,
+        "newest" => 11,
+        _ => 2,
+      };
+      (string, int) nextQuery = (_search.Value.Trim(), cfSort);
+      if (_cfQuery != nextQuery) {
+        _cfQuery = nextQuery;
+        _cfItems.Clear();
+        _cfIndex = 0;
+        _cfTotal = -1;
+        _cfFailed = false;
+        _feedSince = Environment.TickCount64;
+        _reads = 0;
+        BuildFilters();
+      }
+
+      Query q = _filters.ToQuery("", "relevance");
+      _list.Items = Catalog.Search(_cfItems, q);
+      _more = !_cfFailed && (_cfTotal < 0 || _cfIndex < _cfTotal);
     } else {
-      // What was read stays listed when more cannot be.
-      CurseForgeListing listing = feed.Listing;
-      _list.Items = CatalogQuery.Select(listing, _filters.ToFilter());
-      _more = !_feedFailed && !listing.Exhausted;
+      List<Package> serverOnly = [
+        .. _catalog.Packages.Where(p =>
+            p.Side.Any(s => string.Equals(s, "server", StringComparison.OrdinalIgnoreCase))),
+      ];
+      IReadOnlyList<Package> searched = Catalog.Search(serverOnly, _filters.ToQuery(_search.Value, sort));
+      _list.Items = _filters.FilterExcludedDeps(searched);
+      _more = false;
     }
 
-    if (!keep || before is null || !_list.Select(mod => mod.Id == before)) {
+    if (!keep || before is null || !_list.Select(mod => mod.Identifier == before)) {
       _list.Selected = 0;
     }
 
-    if ((_list.HasCurrent ? _list.Current.Id : null) != before) {
+    if ((_list.HasCurrent ? _list.Current.Identifier : null) != before) {
       Rested();
     }
   }
 
-  /// Another mod is selected: its details are shown from their start, and its file is read
-  /// once the selection rests, again when it could not be read before.
   private void Rested() {
     _restedSince = Environment.TickCount64;
     _reads = 0;
     _view.ScrollToStart();
     _detailsFailed.Clear();
   }
-
-  #endregion
-
-  #region Drawing
 
   public override void Draw(ScreenBuffer screen, Rect area, bool focused) {
     if (_catalog is null) {
@@ -432,7 +427,6 @@ public sealed class GetModsPage : Page {
       return;
     }
 
-    // The details are at the right of the mods where there is room, and below them otherwise.
     _wide = body.Width >= 84;
     Rect list;
     Rect details;
@@ -446,37 +440,33 @@ public sealed class GetModsPage : Page {
       details = new Rect(body.X, list.Bottom, body.Width, below);
     }
 
-    string reading = _feedFailed && _feed is not null
+    string reading = _cfFailed && _filters.Source == CatalogSource.CurseForge
         ? $" · {GetModsText.CurseForgeFailed}"
-        : _feed is { Reading: true } ? $" · {GetModsText.ReadingMore}" : "";
+        : _cfReading ? $" · {GetModsText.ReadingMore}" : "";
     Rule(
         screen, list, $"{GetModsText.Count(_list.Items.Count)} · {GetModsText.Installed}{reading}",
         focused && _area == Area.List);
-    // The last column is that of the marks of rows above and below.
     _rowWidth = Math.Max(1, list.Width - 1);
     _listRows = Math.Max(1, list.Height - 1);
     _list.Draw(screen, list.Shrink(top: 1), focused && _area == Area.List);
 
-    CatalogMod? mod = _list.HasCurrent ? _list.Current : null;
+    Package? mod = _list.HasCurrent ? _list.Current : null;
     if (details.Height >= 2) {
       Rule(
           screen, details, mod?.Name ?? ModDetailsText.Details,
           focused && _area == Area.Details);
     }
 
-    // Below the mods there are too few rows for an empty one.
     _view.Spaced = _wide;
     _view.Show(
-        mod, mod is null ? null : _files.GetValueOrDefault(mod.Id),
-        mod is not null && _detailsFailed.Contains(mod.Id));
+        mod, mod is null ? null : _files.GetValueOrDefault(mod.Identifier),
+        mod is not null && _detailsFailed.Contains(mod.Identifier));
     _view.Draw(screen, details.Shrink(top: 1));
     if (_area == Area.Details && !DetailsScroll) {
       _area = Area.List;
     }
   }
 
-  /// While the catalogue is read, that it is; when it cannot be read, a short message, why, and
-  /// a button that reads it again.
   private void DrawUnavailable(ScreenBuffer screen, Rect area, bool focused) {
     if (_error is null) {
       screen.WriteFit(area.X, area.Y, area.Width, CommonText.Loading, Theme.Muted);
@@ -495,8 +485,6 @@ public sealed class GetModsPage : Page {
         focused ? Theme.Selected : Theme.SelectedInactive);
   }
 
-  /// A line across the top row of rect with a title in it, which stands out while what is
-  /// below it has the focus.
   private static void Rule(ScreenBuffer screen, Rect rect, string title, bool focused) {
     if (rect.Width < 6 || rect.Height < 1) {
       return;
@@ -507,16 +495,11 @@ public sealed class GetModsPage : Page {
         rect.X + 1, rect.Y, rect.Width - 2, $" {title} ", focused ? Theme.Accent : Theme.Strong);
   }
 
-  /// The texts at the right of a row of a mod: its downloads, its heat and how long ago it
-  /// was updated, each empty when there is none or it is not known.
-  private (string Downloads, string Heat, string Updated) Stats(CatalogMod mod) => (
+  private (string Downloads, string Heat, string Updated) Stats(Package mod) => (
       mod.Downloads is > 0 and { } count ? "↓ " + Cells.Compact(count) : "",
       mod.Heat > 0 ? "♨ " + Cells.Compact(mod.Heat) : "",
-      Cells.Ago(mod.Updated, Context.Now));
+      Cells.Ago(ModDetails.ParseTimestamp(mod.Updated), Context.Now));
 
-  /// How wide the columns of the downloads, of the heat and of the dates are: as their
-  /// widest texts among the mods listed, measured again when the mods, the language or the
-  /// minute change.
   private (int Downloads, int Heat, int Updated) Columns() {
     long minute = Context.Now.ToUnixTimeSeconds() / 60;
     if (!ReferenceEquals(_columnsOf.Items, _list.Items) || _columnsOf.Language != L.Current
@@ -524,7 +507,7 @@ public sealed class GetModsPage : Page {
       int downloads = 0;
       int heat = 0;
       int updated = 0;
-      foreach (CatalogMod mod in _list.Items) {
+      foreach (Package mod in _list.Items) {
         (string d, string h, string u) = Stats(mod);
         downloads = Math.Max(downloads, TextWidth.Of(d));
         heat = Math.Max(heat, TextWidth.Of(h));
@@ -538,12 +521,7 @@ public sealed class GetModsPage : Page {
     return _columns;
   }
 
-  /// A mod as a row of the list: a mark when it is installed, its name and its author, and at
-  /// the right, each in a column of its own, its downloads, its heat (♨, which a mod of the
-  /// catalogue has only) and how long ago it was updated. A count is left out when there is
-  /// none or it is not known, and a column that no mod has a value in. A narrow list has no
-  /// date, and a narrower one no downloads.
-  private StyledLine Row(CatalogMod mod) {
+  private StyledLine Row(Package mod) {
     (int downloadsWidth, int heatWidth, int updatedWidth) = Columns();
     (string downloads, string heat, string updated) = Stats(mod);
     bool counted = _rowWidth >= 36 && downloadsWidth > 0;
@@ -557,7 +535,7 @@ public sealed class GetModsPage : Page {
     int rest = room - TextWidth.Of(name);
     string owner = rest > 5 && mod.Owner.Length > 0 ? TextWidth.Fit(" · " + mod.Owner, rest) : "";
     StyledLine line = new StyledLine()
-        .Add(_installed.Contains(mod.Id) ? "✓ " : "  ", Theme.Good)
+        .Add(_installed.Contains(mod.Identifier) ? "✓ " : "  ", Theme.Good)
         .Add(name)
         .Add(Cells.Pad(owner, rest), Theme.Muted);
     if (counted) {
@@ -570,10 +548,6 @@ public sealed class GetModsPage : Page {
 
     return dated ? line.Add(Cells.PadLeft(updated, updatedWidth + 2)) : line;
   }
-
-  #endregion
-
-  #region Keys
 
   public override bool OnKey(ConsoleKeyInfo key) {
     if (_catalog is null) {
@@ -592,8 +566,6 @@ public sealed class GetModsPage : Page {
     };
   }
 
-  /// The search, the order and the filters: ↑ and ↓ go from one to the next, and on to the
-  /// mods; Enter opens the filters, and goes from the search to the mods it found.
   private bool ControlsKey(ConsoleKeyInfo key) {
     if (key.Key == ConsoleKey.Enter) {
       if (_form.Focus == FiltersField) {
@@ -625,8 +597,6 @@ public sealed class GetModsPage : Page {
     return false;
   }
 
-  /// The mods: Enter shows the actions of the selected one; ↑ on the first goes to the
-  /// controls; → goes to the details at the right, and ↓ on the last to the details below.
   private bool ListKey(ConsoleKeyInfo key) {
     if (key.Key == ConsoleKey.Enter) {
       if (_list.HasCurrent) {
@@ -657,8 +627,6 @@ public sealed class GetModsPage : Page {
     };
   }
 
-  /// The details: they scroll; Esc, ← and Shift+Tab go back to the mods, and so does ↑ at
-  /// their start where they are below the mods.
   private bool DetailsKey(ConsoleKeyInfo key) {
     if (key.Key is ConsoleKey.Escape or ConsoleKey.LeftArrow || Ui.IsBackTab(key)
         || (key.Key == ConsoleKey.UpArrow && _view.AtStart && !_wide)) {
@@ -671,7 +639,6 @@ public sealed class GetModsPage : Page {
     }
 
     if (key.Key == ConsoleKey.Tab) {
-      // On to the sidebar; the page is entered at the mods again.
       _area = Area.List;
     }
 
@@ -684,7 +651,6 @@ public sealed class GetModsPage : Page {
     return true;
   }
 
-  /// The details take the focus only while they have more rows than fit.
   private bool ToDetails() {
     if (!_list.HasCurrent || !DetailsScroll) {
       return false;
@@ -694,14 +660,7 @@ public sealed class GetModsPage : Page {
     return true;
   }
 
-  #endregion
-
-  #region Actions
-
-  /// The actions of a mod. It cannot be installed while the server of the workspace runs, and
-  /// a mod without a page has none to open: the action is there, and says why it cannot be
-  /// chosen.
-  private void ShowActions(CatalogMod mod) {
+  private void ShowActions(Package mod) {
     bool running = Context.ServerRunning;
     bool page = mod.Url.Length > 0;
     Context.ShowMenu(
@@ -715,28 +674,26 @@ public sealed class GetModsPage : Page {
             Reason: page ? null : ModDetailsText.NoPage));
   }
 
-  /// Asks for the variant and the version, among those that fit the game and the LeviLamina
-  /// that the workspace has now. A workspace without a game is offered a server instead, unless
-  /// the mod is a modpack: lip install installs only a modpack there, and sets the workspace up
-  /// for it (prot/lip-install.1.scd, "The game and the loader"), so every version of it that
-  /// does so is offered. Without the file of the mod there is no version to choose from, and the user can
-  /// still write one.
-  private void ChooseVersion(CatalogMod mod) {
+  private void ChooseVersion(Package mod) {
     if (_workspace is { } known) {
       ChooseVersion(mod, known);
       return;
     }
 
-    // What the workspace has is not read yet: it is read behind a dialog, so that no key
-    // goes elsewhere meanwhile.
-    LipClient client = Context.Client;
+    LipWorkspace client = Context.Client;
     Context.RunOperation(
         mod.Name,
-        async _ => CatalogWorkspace.Of(await client.ListPackages()),
+        async ct => {
+          Engine engine = await client.OpenEngineAsync(ct);
+          GameVersion? game = await engine.GameAsync(ct);
+          IReadOnlyList<InstalledPackage> packages = await engine.PackagesAsync(ct);
+          string? loader = packages.FirstOrDefault(p => GameSetup.IsLoaderRepository(p.Id))?.Version;
+          return new WorkspaceTarget(game, loader);
+        },
         workspace => ChooseVersion(mod, workspace));
   }
 
-  private void ChooseVersion(CatalogMod mod, CatalogWorkspace workspace) {
+  private void ChooseVersion(Package mod, WorkspaceTarget workspace) {
     if (workspace.Game is null && !mod.Modpack) {
       Context.Confirm(
           mod.Name, GetModsText.NoServer, CommonText.SetUpServer,
@@ -748,24 +705,36 @@ public sealed class GetModsPage : Page {
         mod, (detail, _) => Context.Show(new VersionDialog(mod, detail, workspace, Install)));
   }
 
-  private void ShowReadme(CatalogMod mod) =>
+  private void ShowReadme(Package mod) =>
       WithDetail(mod, (detail, error) => {
         if (detail is null) {
           Context.Toast(error ?? ModDetailsText.NoFile, ToastKind.Bad);
         } else {
-          string readme = detail.Readme(Languages.Code(L.Current)) ?? ModDetailsText.NoReadme;
+          string readme = ModDetails.PickReadme(detail, Languages.Code(L.Current))
+              ?? ModDetailsText.NoReadme;
           Context.Show(new ViewerDialog(mod.Name, readme));
         }
       });
 
-  /// lip install of a package argument, as every workspace operation goes.
   private void Install(string package) {
-    LipClient client = Context.Client;
+    LipWorkspace client = Context.Client;
     Context.PlanAndRun(
         GetModsText.InstallTitle(package),
-        run => client.Install(
-            [package], run.DryRun, run.Token, run.AcceptEula, confirmed: true, run.Session));
-  }
+        async run => {
+          if (run.DryRun) {
+            return PlanOutcome.Of(await run.Engine.PlanAsync([package], update: false, run.Token));
+          }
 
-  #endregion
+          LipClients.UseOptions(client, false, false, GameConsent.License, run.AcceptEula);
+          try {
+            bool ignore = await client.IgnoreScriptsAsync(false, run.Token);
+            await run.Engine.InstallAsync(
+                [package], new OperationOptions(DryRun: false, IgnoreScripts: ignore), run.Token);
+            return PlanOutcome.Empty;
+          }
+          finally {
+            LipClients.UseOptions(client, false, false);
+          }
+        });
+  }
 }

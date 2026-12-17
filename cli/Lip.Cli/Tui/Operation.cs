@@ -1,13 +1,29 @@
-using Lip.Sdk.PublicApi;
+using Lip.Sdk.Engine;
 
 namespace Lip.Cli.Tui;
 
+/// Planned changes of a workspace operation for preview in AppContext.PlanAndRun.
+public sealed record PlanOutcome(
+    IReadOnlyList<PlannedPackage> Packages,
+    IReadOnlyList<string> LeftOut) {
+  public bool HasChanges => Packages.Count > 0;
+
+  public bool OnlyStateFile => HasChanges && Packages.All(p => p.Action == "mark");
+
+  public bool NeedsGameInstall => Packages.Any(p => p.Game is not null);
+
+  public static PlanOutcome Of(IReadOnlyList<PlannedPackage> packages) => new(packages, []);
+
+  public static PlanOutcome Of(SetupPlan plan) => new(plan.Packages, plan.LeftOut);
+
+  public static PlanOutcome Empty { get; } = new([], []);
+}
+
 /// One carrying out of a workspace operation by AppContext.PlanAndRun: first as a dry run,
-/// then, once the user applied its plan, for real. Session is the same both times: give it to
-/// the command, which then reads of the network only what its dry run did not. AcceptEula:
-/// the user accepted the license of the game in the interface.
+/// then, once the user applied its plan, for real, sharing the same Engine instance so cached
+/// network metadata is reused without duplicate fetches.
 public sealed record OperationRun(
-    OperationSession Session, bool DryRun, bool AcceptEula, CancellationToken Token);
+    Engine Engine, bool DryRun, bool AcceptEula, CancellationToken Token);
 
 /// Something a command downloads.
 public sealed class ProgressItem(string label) {
@@ -21,20 +37,16 @@ public sealed class ProgressItem(string label) {
 public sealed class Operation(string title, bool cancellable) {
   public string Title { get; } = title;
 
-  /// Whether the user may cancel the command.
   public bool Cancellable { get; } = cancellable;
 
-  /// The messages of the command, and what its hook commands wrote, in order.
   public List<StyledLine> Log { get; } = [];
 
   public List<ProgressItem> Progress { get; } = [];
 
   public CancellationTokenSource Cancel { get; } = new();
 
-  /// Whether the command gave a warning.
   public bool Warned { get; set; }
 
-  // The last line of the log, when a hook command wrote it as transient.
   internal StyledLine? TransientLine { get; set; }
 }
 

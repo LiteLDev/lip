@@ -1,0 +1,648 @@
+package engine
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strings"
+
+	lip "github.com/LiteLDev/lip/sdk/go"
+	"github.com/LiteLDev/lip/sdk/go/catalog"
+	"github.com/LiteLDev/lip/sdk/go/internal/graph"
+	"github.com/LiteLDev/lip/sdk/go/internal/install"
+	"github.com/LiteLDev/lip/sdk/go/internal/pkgmodel"
+	"github.com/LiteLDev/lip/sdk/go/internal/ref"
+	"github.com/LiteLDev/lip/sdk/go/internal/semver"
+	"github.com/LiteLDev/lip/sdk/go/versions"
+)
+
+const loaderSourceID = "github.com/LiteLDev/LeviLamina"
+
+// SetupRequest requests a single-transaction atomic workspace setup
+// (prot/lip-setup.1.scd; prot/lip-sdk.3.scd, "Workspace setup"): Build is "",
+// "windows" or "linux".
+type SetupRequest struct {
+	Game          *string  `json:"game,omitempty"`
+	Build         string   `json:"build"`
+	Loader        bool     `json:"loader"`
+	LoaderVersion *string  `json:"loaderVersion,omitempty"`
+	ExtraRequests []string `json:"extraRequests"`
+}
+
+// SetupPlan is returned by Engine.PlanSetup (prot/lip-sdk.3.scd, "Workspace
+// setup"): Packages are the planned changes and LeftOut are identities of
+// incompatible explicitly-installed kept packages that would be uninstalled.
+type SetupPlan struct {
+	Packages []PlannedPackage `json:"packages"`
+	LeftOut  []string         `json:"leftOut"`
+}
+
+// PlanSetup computes the single-transaction atomic setup plan without
+// modifying the workspace and without calling Confirmer (prot/lip-setup.1.scd;
+// prot/lip-sdk.3.scd, "Workspace setup").
+func (e *Engine) PlanSetup(ctx context.Context, request SetupRequest) (*SetupPlan, error) {
+	var planned []PlannedPackage
+	gotPlan := false
+	op := operation{
+		dryRun: true,
+		onPlan: func(ws *workspace, cs changeSet, final *pkgmodel.LockFile) {
+			gotPlan = true
+			planned = plannedPackages(ws, cs, final)
+		},
+	}
+	leftOut, err := e.setupOp(ctx, request, op)
+	if err != nil {
+		return nil, toLipError(err)
+	}
+	if !gotPlan {
+		return nil, &lip.Error{Code: lip.CodeOperationFailed, Message: "internal error: setup dry run planned nothing"}
+	}
+	if planned == nil {
+		planned = []PlannedPackage{}
+	}
+	if leftOut == nil {
+		leftOut = []string{}
+	}
+	return &SetupPlan{Packages: planned, LeftOut: leftOut}, nil
+}
+
+// Setup carries out a single-transaction atomic workspace setup
+// (prot/lip-setup.1.scd; prot/lip-sdk.3.scd, "Workspace setup"). Host confirms
+// SetupPlan.LeftOut from PlanSetup before calling; Confirmer.ConfirmGame is
+// asked before installing or changing the game.
+func (e *Engine) Setup(ctx context.Context, request SetupRequest, options OperationOptions) error {
+	op := operation{
+		dryRun:         options.DryRun,
+		ignoreScripts:  options.IgnoreScripts,
+		noDependencies: options.NoDependencies,
+	}
+	_, err := e.setupOp(ctx, request, op)
+	return toLipError(err)
+}
+
+func isLoaderID(id string) bool {
+	base, _, _ := strings.Cut(strings.TrimSpace(id), "#")
+	return strings.EqualFold(base, loaderSourceID)
+}
+
+func normalizeSetupBuild(build, side string) (string, error) {
+	b := strings.TrimSpace(build)
+	if side == pkgmodel.SideServer {
+		if b == "" {
+			return "windows", nil
+		}
+		if b == "windows" || b == "linux" {
+			return b, nil
+		}
+		return "", &engineError{
+			Msg:  fmt.Sprintf("The build \"%s\" is neither \"windows\" nor \"linux\".", build),
+			Code: lip.CodeInvalidArgument,
+		}
+	}
+	if b != "" {
+		return "", &engineError{
+			Msg:  fmt.Sprintf("A client workspace has no server build \"%s\".", build),
+			Code: lip.CodeInvalidArgument,
+		}
+	}
+	return "", nil
+}
+
+func (e *Engine) setupOp(ctx context.Context, req SetupRequest, op operation) ([]string, error) {
+	if ctx != nil {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+	}
+	release, err := e.beginOperation(op)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+
+	ws, err := e.openWorkspace(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	build, err := normalizeSetupBuild(req.Build, ws.env.Side)
+	if err != nil {
+		return nil, err
+	}
+	loaderVer := ""
+	if req.LoaderVersion != nil {
+		loaderVer = strings.TrimSpace(*req.LoaderVersion)
+	}
+	hasLoader := req.Loader || loaderVer != ""
+	if build == "linux" && hasLoader {
+		return nil, &engineError{
+			Msg:  "LeviLamina is not available for the \"linux\" build of the server.",
+			Code: lip.CodeInvalidArgument,
+		}
+	}
+	wantGame := ""
+	if req.Game != nil {
+		wantGame = strings.TrimSpace(*req.Game)
+	}
+
+	targetBuild, chosenLoader, err := e.chooseSetupTargets(ctx, ws, build, wantGame, hasLoader, loaderVer)
+	if err != nil {
+		return nil, err
+	}
+
+	// Determine whether the workspace keeps its installed game or installs a new one.
+	var gc *gameChange
+	activeGame := targetBuild
+	if ws.installedGameVersion != nil && sameSetupGame(ws.installedGameVersion, targetBuild, wantGame, build, ws.env.Side) {
+		activeGame = ws.installedGame
+	} else {
+		if e.opts.Game == nil {
+			return nil, &engineError{
+				Msg:  fmt.Sprintf("Cannot set up %s %s: %s sets up no game.", gameName, targetBuild, e.appName()),
+				Code: lip.CodeGameVersionUnsupported,
+			}
+		}
+		gc = &gameChange{Version: targetBuild, BuildHint: build, Installed: ws.installedGame}
+	}
+	ws.setGame(activeGame)
+
+	// Build base requests: loader (if any) + extra requests.
+	var loaderReq *request
+	if hasLoader {
+		arg := loaderSourceID + "@" + chosenLoader
+		parsed, err := e.parseRequests([]string{arg})
+		if err != nil {
+			return nil, err
+		}
+		// Verify first candidate of loader request exists and fits targetBuild.
+		cand, err := e.firstCandidate(ctx, ws, parsed[0])
+		if err != nil {
+			return nil, &engineError{
+				Msg:  fmt.Sprintf("Loader %s does not fit %s %s.", arg, gameName, activeGame),
+				Err:  err,
+				Code: lip.CodeLLVersionUnsupported,
+			}
+		}
+		if !candidateFitsGame(cand, activeGame) {
+			return nil, &engineError{
+				Msg:  fmt.Sprintf("Loader %s does not fit %s %s.", arg, gameName, activeGame),
+				Code: lip.CodeLLVersionUnsupported,
+			}
+		}
+		loaderReq = &parsed[0]
+	}
+
+	extraReqs, err := e.parseRequests(req.ExtraRequests)
+	if err != nil {
+		return nil, err
+	}
+	// Extra requests cannot request the game (SetupRequest.Game handles that).
+	if extraReqs, extraGame, err := splitGameRequests(extraReqs, ws.env.Side); err != nil {
+		return nil, err
+	} else if extraGame != nil {
+		return nil, &engineError{
+			Msg:  fmt.Sprintf("Extra request '%s' names the game; pass SetupRequest.Game instead.", extraGame.arg),
+			Code: lip.CodeInvalidArgument,
+		}
+	} else {
+		_ = extraReqs
+	}
+
+	extraTargets := map[string]bool{}
+	for _, r := range extraReqs {
+		if r.source.Kind == ref.KindSpec {
+			extraTargets[ref.Fold(ref.Identity(r.source.Target, r.source.Variant))] = true
+		}
+	}
+
+	// Build preferred candidates from currently installed packages so kept packages
+	// keep their versions when they still satisfy the setup constraints.
+	var preferred []graph.Candidate
+	for i := range ws.lock.Packages {
+		p := &ws.lock.Packages[i]
+		if !hasLoader && isLoaderID(install.LockedIdentity(p)) {
+			continue
+		}
+		if c, err := e.pinnedCandidate(ctx, ws, p); err == nil {
+			preferred = append(preferred, c)
+		}
+	}
+
+	// Identify leftOut explicitly-installed kept packages (excluding the loader).
+	var keptReqs []request
+	var leftOut []string
+	for i := range ws.lock.Packages {
+		p := &ws.lock.Packages[i]
+		if !p.Explicit {
+			continue
+		}
+		ident := install.LockedIdentity(p)
+		if isLoaderID(ident) {
+			continue
+		}
+		if extraTargets[ref.Fold(ident)] {
+			continue
+		}
+		src, err := parseRecordedSource(p)
+		if err != nil {
+			return nil, err
+		}
+		keptReq := request{arg: ident, source: src}
+		testReqs := []request{}
+		if loaderReq != nil {
+			testReqs = append(testReqs, *loaderReq)
+		}
+		testReqs = append(testReqs, keptReq)
+		testPlan, err := e.solveSetupSet(ctx, ws, testReqs, preferred, hasLoader)
+		if err != nil || testPlan == nil {
+			leftOut = append(leftOut, ident)
+			continue
+		}
+		keptReqs = append(keptReqs, keptReq)
+	}
+
+	// Solve the combined setup set: loader + non-leftOut kept packages + extraRequests.
+	var allReqs []request
+	if loaderReq != nil {
+		allReqs = append(allReqs, *loaderReq)
+	}
+	allReqs = append(allReqs, keptReqs...)
+	allReqs = append(allReqs, extraReqs...)
+
+	finalPlan, err := e.solveSetupSet(ctx, ws, allReqs, preferred, hasLoader)
+	if err != nil {
+		return leftOut, err
+	}
+
+	// Ensure the loader records the source of the loader request.
+	if loaderReq != nil {
+		for i, m := range finalPlan.members {
+			if isLoaderID(m.Identity()) {
+				finalPlan.members[i] = m.withSource(ws.resolver, loaderReq.source)
+			}
+		}
+	}
+
+	cs := e.changes(ws, op, finalPlan)
+	cs.game = gc
+	if err := e.execute(ctx, ws, op, cs); err != nil {
+		return leftOut, err
+	}
+	return leftOut, nil
+}
+
+func (e *Engine) solveSetupSet(ctx context.Context, ws *workspace, requests []request, preferred []graph.Candidate, allowLoader bool) (*plan, error) {
+	if len(requests) == 0 {
+		return &plan{
+			members:     []*candidate{},
+			explicit:    map[string]bool{},
+			overridable: map[string]map[string]bool{},
+		}, nil
+	}
+	greqs := make([]graph.Request, len(requests))
+	for i, r := range requests {
+		greqs[i] = graph.Request{Source: ws.resolver.graphRef(r.source)}
+	}
+	solution, err := e.solve(ctx, ws, greqs, nil, preferred)
+	if err != nil {
+		return nil, err
+	}
+
+	needed := map[int]bool{}
+	var pending []int
+	for _, i := range solution.RequestSatisfiers {
+		if i >= 0 {
+			pending = append(pending, i)
+		}
+	}
+	for len(pending) > 0 {
+		index := pending[len(pending)-1]
+		pending = pending[:len(pending)-1]
+		if !needed[index] {
+			needed[index] = true
+			pending = append(pending, solution.Dependencies[index]...)
+		}
+	}
+
+	explicit := map[string]bool{}
+	for _, i := range solution.RequestSatisfiers {
+		if i >= 0 {
+			explicit[ref.Fold(solution.Order[i].Identity())] = true
+		}
+	}
+
+	p := &plan{
+		explicit:    explicit,
+		overridable: overridableOwners(solution.Order, solution.Dependencies, needed),
+	}
+	for i, c := range solution.Order {
+		if !needed[i] {
+			continue
+		}
+		cand := c.(*candidate)
+		if !allowLoader && isLoaderID(cand.Identity()) {
+			return nil, &engineError{
+				Msg:  fmt.Sprintf("Package '%s' requires %s, which cannot be installed when setup has no loader.", cand.Identity(), loaderSourceID),
+				Code: lip.CodeUnresolved,
+			}
+		}
+		p.members = append(p.members, cand)
+	}
+	return p, nil
+}
+
+func sameSetupGame(installed *versions.GameVersion, targetBuild, wantGame, build, side string) bool {
+	if installed == nil {
+		return false
+	}
+	instHint := installed.BuildHint
+	if side == pkgmodel.SideServer && instHint == "" {
+		instHint = "windows"
+	}
+	if !strings.EqualFold(instHint, build) {
+		return false
+	}
+	instBuild := gameString(installed)
+	if instBuild == targetBuild || versions.GamesEqual(instBuild, targetBuild) {
+		return true
+	}
+	if wantGame != "" {
+		g, ok := versions.ParseGame(instBuild)
+		if !ok {
+			g = *installed
+		}
+		if g.Release == wantGame || (g.Patch != nil && *g.Patch == wantGame) {
+			return true
+		}
+	}
+	return false
+}
+
+func candidateFitsGame(c *candidate, build string) bool {
+	if c == nil || c.entry == nil {
+		return false
+	}
+	deps := gameDeps(c.entry)
+	if len(deps) == 0 {
+		return false
+	}
+	for _, d := range deps {
+		if !pkgmodel.ClientGameSatisfies(build, d.rng, semverContains) {
+			return false
+		}
+	}
+	return true
+}
+
+func (e *Engine) chooseSetupTargets(ctx context.Context, ws *workspace, build, wantGame string, hasLoader bool, loaderVer string) (targetBuild, chosenLoader string, err error) {
+	rawBuilds, err := e.levimc.gameBuilds(ctx, ws.env.Side, ws.env.Platform, build)
+	if err != nil {
+		return "", "", err
+	}
+	parsedBuilds := parseSortedGameBuilds(rawBuilds)
+	if len(parsedBuilds) == 0 {
+		return "", "", &engineError{
+			Msg:  fmt.Sprintf("No builds of %s are available for (%s, %s).", gameName, ws.env.Side, ws.env.Platform),
+			Code: lip.CodeVersionNotFound,
+		}
+	}
+
+	// Case A: wantGame is specified
+	if wantGame != "" {
+		found := ""
+		for _, gb := range parsedBuilds {
+			if gb.build == wantGame || versions.GamesEqual(gb.build, wantGame) ||
+				gb.release.String() == wantGame || (gb.hasPatch && gb.patch.String() == wantGame) {
+				found = gb.build
+				break
+			}
+		}
+		if found == "" {
+			return "", "", &engineError{
+				Msg:  fmt.Sprintf("Game version '%s' is not a build of %s for (%s, %s).", wantGame, gameName, ws.env.Side, ws.env.Platform),
+				Code: lip.CodeVersionNotFound,
+			}
+		}
+		if !hasLoader {
+			return found, "", nil
+		}
+		if loaderVer != "" {
+			return found, loaderVer, nil
+		}
+		// Pick loader from LeviLamina's catalogue file for `found`.
+		lv, err := e.pickLoaderForGame(ctx, ws.env.Side, found, build)
+		if err != nil {
+			return "", "", err
+		}
+		return found, lv, nil
+	}
+
+	// Case B: wantGame is omitted
+	if !hasLoader {
+		// First non-prerelease build of B (newest release build).
+		for _, gb := range parsedBuilds {
+			if !gb.release.IsPrerelease() {
+				return gb.build, "", nil
+			}
+		}
+		return parsedBuilds[0].build, "", nil
+	}
+
+	if loaderVer != "" {
+		// Resolve first candidate of LeviLamina@loaderVer ignoring current game.
+		savedGame := ws.env.GameVersion
+		ws.setGame("")
+		reqs, err := e.parseRequests([]string{loaderSourceID + "@" + loaderVer})
+		if err != nil {
+			ws.setGame(savedGame)
+			return "", "", err
+		}
+		cand, err := e.firstCandidate(ctx, ws, reqs[0])
+		ws.setGame(savedGame)
+		if err != nil {
+			return "", "", &engineError{
+				Msg:  fmt.Sprintf("Loader version '%s' of %s was not found.", loaderVer, loaderSourceID),
+				Err:  err,
+				Code: lip.CodeLLVersionUnsupported,
+			}
+		}
+		deps := gameDeps(cand.entry)
+		if len(deps) == 0 {
+			return "", "", &engineError{
+				Msg:  fmt.Sprintf("Loader version '%s' of %s declares no game dependency.", loaderVer, loaderSourceID),
+				Code: lip.CodeLLVersionUnsupported,
+			}
+		}
+		for _, gb := range parsedBuilds {
+			fits := true
+			for _, d := range deps {
+				if !pkgmodel.ClientGameSatisfies(gb.build, d.rng, semverContains) {
+					fits = false
+					break
+				}
+			}
+			if fits {
+				return gb.build, loaderVer, nil
+			}
+		}
+		return "", "", &engineError{
+			Msg:  fmt.Sprintf("No build of %s satisfies loader %s@%s.", gameName, loaderSourceID, loaderVer),
+			Code: lip.CodeGameVersionUnsupported,
+		}
+	}
+
+	// Both game and loaderVersion omitted, with loader=true:
+	// First pair (V, G) where V is in LeviLamina's catalogue file AND is a version tag
+	// of LeviLamina's repository (non-prereleases first, in file order), and G is
+	// the newest build of B that V is for.
+	detailVers, err := e.fetchLeviLaminaCatalogVersions(ctx)
+	if err != nil {
+		return "", "", err
+	}
+	repoTags, err := ws.provider.ListVersions(ctx, loaderSourceID)
+	if err != nil {
+		return "", "", &engineError{
+			Msg:  fmt.Sprintf("Could not list version tags of %s.", loaderSourceID),
+			Err:  err,
+			Code: lip.CodeDownloadFailed,
+		}
+	}
+	tagSet := map[string]bool{}
+	for _, t := range repoTags {
+		tagSet[t.Version.String()] = true
+	}
+	orderedVers := sortStableFirstFileOrder(detailVers)
+	for _, dv := range orderedVers {
+		if !tagSet[dv.Version] {
+			continue
+		}
+		for _, gb := range parsedBuilds {
+			if loaderCatalogVersionFits(dv, ws.env.Side, gb.build, build) {
+				return gb.build, dv.Version, nil
+			}
+		}
+	}
+	return "", "", &engineError{
+		Msg:  fmt.Sprintf("No compatible pair of %s and %s was found.", gameName, loaderSourceID),
+		Code: lip.CodeLLNoCompatibleVersion,
+	}
+}
+
+func parseSortedGameBuilds(builds []string) []gameBuild {
+	var out []gameBuild
+	for _, b := range builds {
+		release, patch, ok := pkgmodel.ClientGameVersions(b)
+		if !ok {
+			continue
+		}
+		g := gameBuild{build: b}
+		var err error
+		if g.release, err = semver.ParseStrict(release); err != nil {
+			continue
+		}
+		if patch != "" {
+			if g.patch, err = semver.ParseStrict(patch); err != nil {
+				continue
+			}
+			g.hasPatch = true
+		}
+		out = append(out, g)
+	}
+	slices.SortStableFunc(out, func(a, b gameBuild) int {
+		if c := b.release.Compare(a.release); c != 0 {
+			return c
+		}
+		return comparePatch(b, a)
+	})
+	return out
+}
+
+func (e *Engine) fetchLeviLaminaCatalogVersions(ctx context.Context) ([]catalog.DetailVersion, error) {
+	body, err := e.levimc.get(ctx, "mods/"+loaderSourceID+"/index.json")
+	if err != nil {
+		return nil, &engineError{
+			Msg:  "Could not read LeviLamina's catalogue file.",
+			Err:  err,
+			Code: lip.CodeFetchLLDB,
+		}
+	}
+	var raw struct {
+		Versions []struct {
+			Version  string                     `json:"version"`
+			Format   *int                       `json:"format"`
+			Released string                     `json:"released"`
+			Variants map[string][]catalog.Entry `json:"variants"`
+			Games    *catalog.Games             `json:"games"`
+			Builds   *struct {
+				Client []string `json:"client"`
+			} `json:"builds"`
+		} `json:"versions"`
+	}
+	if err := json.Unmarshal(body, &raw); err != nil {
+		return nil, &engineError{
+			Msg:  "LeviLamina's catalogue file could not be parsed.",
+			Err:  err,
+			Code: lip.CodeFetchLLDB,
+		}
+	}
+	out := make([]catalog.DetailVersion, 0, len(raw.Versions))
+	for _, v := range raw.Versions {
+		if v.Version == "" {
+			continue
+		}
+		dv := catalog.DetailVersion{
+			Version:  v.Version,
+			Format:   v.Format,
+			Released: v.Released,
+			Variants: v.Variants,
+			Games:    v.Games,
+		}
+		if v.Builds != nil {
+			dv.ClientBuilds = v.Builds.Client
+		}
+		out = append(out, dv)
+	}
+	return out, nil
+}
+
+func sortStableFirstFileOrder(vers []catalog.DetailVersion) []catalog.DetailVersion {
+	var stable, pre []catalog.DetailVersion
+	for _, v := range vers {
+		if strings.Contains(v.Version, "-") {
+			pre = append(pre, v)
+		} else {
+			stable = append(stable, v)
+		}
+	}
+	return append(stable, pre...)
+}
+
+func loaderCatalogVersionFits(dv catalog.DetailVersion, side, build, hint string) bool {
+	if side == pkgmodel.SideClient {
+		for _, cb := range dv.ClientBuilds {
+			if versions.GamesEqual(cb, build) {
+				return true
+			}
+		}
+		return false
+	}
+	gv := gameOfBuild(build, hint)
+	return catalog.Fits(dv, "", &gv, nil)
+}
+
+func (e *Engine) pickLoaderForGame(ctx context.Context, side, build, hint string) (string, error) {
+	vers, err := e.fetchLeviLaminaCatalogVersions(ctx)
+	if err != nil {
+		return "", err
+	}
+	for _, dv := range sortStableFirstFileOrder(vers) {
+		if loaderCatalogVersionFits(dv, side, build, hint) {
+			return dv.Version, nil
+		}
+	}
+	return "", &engineError{
+		Msg:  fmt.Sprintf("No version of %s is compatible with %s %s.", loaderSourceID, gameName, build),
+		Code: lip.CodeLLNoCompatibleVersion,
+	}
+}

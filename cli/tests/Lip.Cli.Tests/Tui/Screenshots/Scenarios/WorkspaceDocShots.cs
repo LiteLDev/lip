@@ -10,10 +10,10 @@ namespace Lip.Cli.Tests.Tui.Screenshots.Scenarios;
 /// answers.
 public sealed class WorkspaceDocShots(ShotRun run) {
   /// A check of GitHub that fails as a network that does not reach it fails.
-  private static GithubProbe Unreachable => new((_, _) => Task.FromException<int>(
-      new HttpRequestException(
+  private static Func<string?, CancellationToken, Task<string?>> Unreachable =>
+      (_, _) => Task.FromResult<string?>(
           "A connection attempt failed because the connected party did not properly respond"
-              + " after a period of time. (github.com:443)")));
+          + " after a period of time. (github.com:443)");
 
   [ShotTheory]
   [ClassData(typeof(AllLanguages))]
@@ -58,7 +58,7 @@ public sealed class WorkspaceDocShots(ShotRun run) {
   [ClassData(typeof(AllLanguages))]
   public async Task Github(Language language) {
     World world = Worlds.Survival(language, height: 20);
-    world.GithubProbe = Unreachable;
+    world.ProbeGithub = Unreachable;
     using Shot shot = run.Start(world);
     TuiHarness tui = shot.Tui;
     await tui.WaitFor(WorkspaceText.GithubQuestion);
@@ -117,7 +117,7 @@ public sealed class WorkspaceDocShots(ShotRun run) {
   [ClassData(typeof(AllLanguages))]
   public async Task GithubProxy(Language language) {
     World world = Worlds.Survival(language, height: 20);
-    world.GithubProbe = Unreachable;
+    world.ProbeGithub = Unreachable;
     using Shot shot = run.Start(world);
     TuiHarness tui = shot.Tui;
     await tui.WaitFor(WorkspaceText.GithubQuestion);

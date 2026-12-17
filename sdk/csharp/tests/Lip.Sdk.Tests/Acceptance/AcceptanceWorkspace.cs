@@ -1,46 +1,30 @@
 using System.IO.Abstractions.TestingHelpers;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Lip.Sdk.Engine;
 using Lip.Sdk.Host;
-using Lip.Sdk.Infrastructure;
-using Lip.Sdk.PublicApi;
 using Lip.Sdk.Tests.Mcmod;
 using Lip.Sdk.Versions;
-using Moq;
 
 namespace Lip.Sdk.Tests.Acceptance;
 
-/// A workspace of the server on a MockFileSystem, used only through the public API of the SDK
-/// (LipClient.Create) with a host of its own (Host.HostServices): a game provider and a
-/// confirmer that record what they are asked (GameHost), and a command runner that runs nothing.
-/// The messages to the user are recorded.
+/// A workspace of the server on a MockFileSystem, used through Engine with a host of its own
+/// (HostServices): a game provider and a confirmer that record what they are asked (GameHost),
+/// and a command runner that runs nothing. The messages to the user are recorded.
 internal sealed class AcceptanceWorkspace {
   public AcceptanceWorkspace() {
     Root = OperatingSystem.IsWindows() ? @"C:\ws" : "/ws";
     Fs = new MockFileSystem(new Dictionary<string, MockFileData>(), currentDirectory: Root);
     Fs.AddDirectory(Root);
-    Ui.Setup(u => u.PrintInfo(It.IsAny<string>()))
-        .Callback((string message) => Messages.Add(message))
-        .Returns(Task.CompletedTask);
-    Ui.Setup(u => u.PrintSuccess(It.IsAny<string>()))
-        .Callback((string message) => Messages.Add(message))
-        .Returns(Task.CompletedTask);
-    Ui.Setup(u => u.PrintWarning(It.IsAny<string>()))
-        .Callback((string message) => Messages.Add(message))
-        .Returns(Task.CompletedTask);
-    Ui.Setup(u => u.PrintError(It.IsAny<string>()))
-        .Callback((string message) => Messages.Add(message))
-        .Returns(Task.CompletedTask);
-    Ui.Setup(u => u.RunWithProgress(It.IsAny<string>(), It.IsAny<Func<IProgress<double>, Task>>()))
-        .Returns((string _, Func<IProgress<double>, Task> action) =>
-            action(new Progress<double>()));
-    Ui.Setup(u => u.Ask(It.IsAny<string>()))
-        .ThrowsAsync(new CannotAskException("The test asks nothing."));
     Games = new GameHost(Fs, Root);
-    Client = LipClient.Create(Fs, Ui.Object, new HostServices(new NoCommands()) {
-      GameProvider = Games,
-      Confirmer = Games,
-    });
+    RecordingReporter reporter = new(Messages);
+    HostServices host = new(
+        TestEnvironment.Instance,
+        GameProvider: Games,
+        CommandRunner: new NoCommands(),
+        Reporter: reporter,
+        Confirmer: Games);
+    Engine = new Lip.Sdk.Engine.Engine(Fs, Root, EngineOptions.Server, host);
   }
 
   /// The game provider and the confirmer of the host.
@@ -50,12 +34,12 @@ internal sealed class AcceptanceWorkspace {
 
   public MockFileSystem Fs { get; }
 
-  public Mock<IUserInteraction> Ui { get; } = new();
-
   /// What the SDK told the user, in order.
   public List<string> Messages { get; } = [];
 
-  public LipClient Client { get; }
+  public Lip.Sdk.Engine.Engine Engine { get; }
+
+  public TestAcceptanceClient Client => new(this);
 
   /// The absolute path of a workspace-relative '/'-separated path.
   public string Path(string relative) =>
@@ -66,8 +50,6 @@ internal sealed class AcceptanceWorkspace {
 
   private const string Platform = WorkspaceHarness.Platform;
 
-  /// The build of the game that AddGame installs for a version a.b.c: its build a.b.c.d of the
-  /// real builds list (conformance/server/bds-versions.json).
   public static string BuildOf(string version) => version switch {
     "1.21.0" => "1.21.0.03",
     "1.21.130" => "1.21.130.4",
@@ -75,10 +57,6 @@ internal sealed class AcceptanceWorkspace {
     _ => version + ".1",
   };
 
-  /// Makes the workspace have the game of the version, of the build that the hint names
-  /// ("windows" or "linux"): the host reports it (Games), and the state file records it as
-  /// prot/state.json.5.scd defines (game {build, build_hint}), with the given packages, JSON
-  /// objects of the state file. files are files of the game that the host placed.
   public void AddGame(string version, string buildHint = "windows", string[]? files = null,
       params string[] packages) {
     string build = BuildOf(version);
@@ -94,9 +72,6 @@ internal sealed class AcceptanceWorkspace {
         """);
   }
 
-  /// The same, with the state file of a released lip, which recorded the game as a package of
-  /// github.com/LiteLDev/bds owning the files of the game; the state file of the alignment reads
-  /// it as the game (prot/lip-compatibility.7.scd).
   public void AddLegacyGame(string version, string buildHint = "windows", string[]? files = null,
       params string[] packages) {
     Games.Installed = GameHost.Describe(BuildOf(version), buildHint);
@@ -119,8 +94,6 @@ internal sealed class AcceptanceWorkspace {
         """);
   }
 
-  /// The build of the game that the state file records (game.build), or the version of the
-  /// package of github.com/LiteLDev/bds of a released lip; null when it records none.
   public string? RecordedGame() {
     if (!Fs.File.Exists(Path(".lip/state.json"))) {
       return null;
@@ -139,13 +112,19 @@ internal sealed class AcceptanceWorkspace {
         .FirstOrDefault();
   }
 
-  /// A package in a directory of the workspace whose entry for the server has the given deps,
-  /// a JSON object; returns the package argument that names it.
   public string AddPackage(string directory, string id, string deps) {
     AddFile(
         $"{directory}/lip.toml",
         WorkspaceHarness.LipToml(id, "1.0.0", $$""" "deps": {{deps}} """));
     return $"./{directory}";
+  }
+
+  private sealed class RecordingReporter(List<string> messages) : IReporter {
+    public void Info(string message) => messages.Add(message);
+    public void Success(string message) => messages.Add(message);
+    public void Warning(string message) => messages.Add(message);
+    public void Error(string message) => messages.Add(message);
+    public void Progress(Progress record) { }
   }
 }
 
@@ -154,31 +133,24 @@ internal sealed class NoCommands : ICommandRunner {
   public Task<int> RunAsync(
       string directory,
       string command,
-      IReadOnlyDictionary<string, string> environment,
-      Stream? output,
+      IReadOnlyDictionary<string, string> env,
+      IReporter output,
       CancellationToken cancellationToken) =>
       throw new InvalidOperationException($"The test runs no command: {command}");
 }
 
 /// The game provider and the confirmer of a host (Host.IGameProvider, Host.IConfirmer) that
-/// record what the SDK asks them. The game installed is Installed; InstallAsync replaces it.
-/// ConfirmGameAsync answers ConfirmGame; ConfirmHooksAsync, yes.
+/// record what the SDK asks them.
 internal sealed class GameHost(System.IO.Abstractions.IFileSystem fs, string root)
     : IGameProvider, IConfirmer {
-  /// The game that the host reports, or null.
   public GameVersion? Installed { get; set; }
 
-  /// Whether the host lets an operation install or change the game.
   public bool ConfirmGame { get; set; }
 
-  /// Each question about the game: "<current build, or none> -> <wanted build> <hint>".
   public List<string> GameQuestions { get; } = [];
 
-  /// Each install: "<build> <hint>", and whether the journal of the workspace (journal(5))
-  /// existed then, which it does only inside a transaction.
   public List<(string Install, bool InTransaction)> Installs { get; } = [];
 
-  /// The game of a build, as the host reports it.
   public static GameVersion Describe(string build, string buildHint) {
     GameVersionNames names = Lip.Sdk.Versions.GameVersions.ParseGame(build)
         ?? throw new ArgumentException($"{build} is no build of the game.", nameof(build));
@@ -192,7 +164,7 @@ internal sealed class GameHost(System.IO.Abstractions.IFileSystem fs, string roo
       string workspace,
       GameVersion version,
       string build,
-      IProgress<Progress>? progress,
+      IReporter progress,
       CancellationToken cancellationToken) {
     Installs.Add((
         $"{version.Build} {build}".TrimEnd(),
@@ -209,5 +181,83 @@ internal sealed class GameHost(System.IO.Abstractions.IFileSystem fs, string roo
       GameVersion? current, GameVersion wanted, CancellationToken cancellationToken) {
     GameQuestions.Add($"{current?.Build ?? "none"} -> {wanted.Build} {wanted.BuildHint}".TrimEnd());
     return Task.FromResult(ConfirmGame);
+  }
+}
+
+internal sealed class TestAcceptanceClient(AcceptanceWorkspace ws) {
+  public async Task<Lip.Sdk.Mcmod.OperationResult> Install(
+      IEnumerable<string> packages,
+      bool dryRun = false,
+      CancellationToken cancellationToken = default,
+      bool acceptEula = false,
+      bool confirmed = false,
+      bool noHooks = false,
+      bool assumeYes = false,
+      bool noDependencies = false) {
+    _ = (acceptEula, confirmed, assumeYes);
+    await ws.Engine.InstallAsync(
+        [.. packages],
+        new Lip.Sdk.Engine.OperationOptions(dryRun, noHooks, noDependencies),
+        cancellationToken);
+    return Lip.Sdk.Mcmod.OperationResult.Changed;
+  }
+
+  public Task Update(
+      IEnumerable<string> packages,
+      bool dryRun = false,
+      CancellationToken cancellationToken = default) =>
+      ws.Engine.UpdateAsync(
+          [.. packages],
+          new Lip.Sdk.Engine.OperationOptions(dryRun),
+          cancellationToken);
+
+  public Task Uninstall(
+      IEnumerable<string> packages,
+      bool dryRun = false,
+      CancellationToken cancellationToken = default,
+      bool confirmed = false,
+      bool assumeYes = false,
+      bool noDependencies = false) {
+    _ = (confirmed, assumeYes);
+    return ws.Engine.UninstallAsync(
+        [.. packages],
+        new Lip.Sdk.Engine.OperationOptions(dryRun, NoDependencies: noDependencies),
+        cancellationToken);
+  }
+
+  public async Task<Lip.Sdk.Mcmod.OperationResult> Setup(
+      Lip.Sdk.Mcmod.SetupRequest request,
+      bool dryRun = false,
+      CancellationToken cancellationToken = default,
+      bool acceptEula = false) {
+    _ = acceptEula;
+    await ws.Engine.SetupAsync(
+        new Lip.Sdk.Engine.SetupRequest(
+            request.Game?.ToString(),
+            request.Build == Lip.Sdk.Mcmod.GameBuild.Linux ? "linux" : "windows",
+            request.Loader,
+            request.LoaderVersion?.ToString(),
+            []),
+        new Lip.Sdk.Engine.OperationOptions(dryRun),
+        cancellationToken);
+    return Lip.Sdk.Mcmod.OperationResult.Changed;
+  }
+
+  public async Task<IReadOnlyList<Semver.SemVersion>> PackageVersions(string id) =>
+      await ws.Engine.CreateService().PackageVersions(id);
+
+  public async Task<string> ExportModpack(
+      Lip.Sdk.Modpack.ModpackOptions options, string? file, bool dryRun) {
+    Lip.Sdk.PackageFile.LockFile? lockFile =
+        await new Lip.Sdk.PackageFile.LockStore(ws.Fs).Load(ws.Root);
+    Lip.Sdk.Modpack.InternalModpackPlan plan =
+        Lip.Sdk.Modpack.ModpackExport.Plan(ws.Fs, ws.Root, lockFile, options);
+    string path = ws.Fs.Path.GetFullPath(
+        ws.Fs.Path.Combine(ws.Root, file ?? plan.DefaultFileName));
+    if (!dryRun) {
+      await Lip.Sdk.Modpack.ModpackExport.WriteAsync(ws.Fs, ws.Root, plan, path);
+    }
+
+    return path;
   }
 }

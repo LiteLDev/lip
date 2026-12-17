@@ -16,7 +16,7 @@ namespace Lip.Sdk.Mcmod.Compat;
 /// - lip.toml is written atomically, through lip.toml.tmp, then tooth.json is deleted.
 ///
 /// The notes are ToothMigrator's and those of ToothMigrator.DroppedFields.
-public static class RepositoryMigrator {
+internal static class RepositoryMigrator {
   public static async Task<IReadOnlyList<string>> Migrate(
       IFileSystem fs, string directory, IUserInteraction ui) {
     string packageFilePath = fs.Path.Join(directory, PackageFormat.FileName);
@@ -32,9 +32,7 @@ public static class RepositoryMigrator {
     if (!fs.File.Exists(toothPath)) {
       throw new LipException(
           ErrorCodes.PkgInvalidArgument,
-          $"There is no {ToothCompat.ToothFileName} in {directory}. Run 'lip pkg migrate' in the "
-          + "root directory of the package repository, the one that holds "
-          + $"{ToothCompat.ToothFileName}.");
+          $"There is no {ToothCompat.ToothFileName} in {directory}.");
     }
 
     PackageDocument document;
@@ -44,8 +42,8 @@ public static class RepositoryMigrator {
     catch (PackageFormatException ex) {
       throw new LipException(
           ErrorCodes.PkgInvalidPackage,
-          $"Cannot read {ToothCompat.ToothFileName} in {directory}, so it cannot be migrated; "
-          + "nothing was changed. Fix the problem below, then run 'lip pkg migrate' again.", ex);
+          $"Cannot read {ToothCompat.ToothFileName} in {directory}, so it cannot be migrated;"
+          + " nothing was changed.", ex);
     }
 
     RunTrace.Write("migrate", $"{toothPath} has {ToothCompat.FormatVersionKey} "
@@ -68,13 +66,7 @@ public static class RepositoryMigrator {
       throw new LipException(
           ErrorCodes.PkgInvalidPackage,
           $"Cannot migrate {ToothCompat.ToothFileName} in {directory}: the converted file would "
-          + $"not be a valid {PackageFormat.FileName}, so nothing was changed. The value named "
-          + $"below is a path in the converted {PackageFormat.FileName}, not in your "
-          + $"{ToothCompat.ToothFileName}: "
-          + "find the value it was converted from among the variants and placements of your "
-          + "file, fix it, and run 'lip pkg migrate' again. If that value looks right, this is "
-          + "likely a lip bug: please report it at https://github.com/LiteLDev/lip/issues with the "
-          + "file attached.",
+          + $"not be a valid {PackageFormat.FileName}, so nothing was changed.",
           ex);
     }
 

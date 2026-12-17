@@ -4,7 +4,7 @@ namespace Lip.Sdk.Catalog;
 
 /// The loader list (prot/lip-catalog.7.scd, "Compatibility of the client"): the versions of
 /// LeviLamina for each build of the client, as the file of LeviLamina in the catalogue tells.
-public sealed class LoaderDb {
+internal sealed class LoaderDb {
   private readonly Dictionary<string, List<string>> _games = new(StringComparer.Ordinal);
 
   /// An empty list.

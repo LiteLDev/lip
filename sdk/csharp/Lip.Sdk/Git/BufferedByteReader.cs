@@ -1,7 +1,7 @@
 namespace Lip.Sdk.Git;
 
 /// A seekable byte-at-a-time reader over a seekable stream with its own buffer.
-public sealed class BufferedByteReader(Stream stream) {
+internal sealed class BufferedByteReader(Stream stream) {
   private readonly Stream _stream = stream;
   private readonly byte[] _buffer = new byte[64 * 1024];
   private long _bufferStart;

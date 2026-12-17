@@ -14,7 +14,7 @@ namespace Lip.Sdk.Sources;
 ///
 /// Keys are '/'-separated paths relative to the root tree. Only regular files (modes
 /// 100644/100755) are exposed, as in a git archive (prot/lip-package.7.scd, "Terms").
-public class GitTreeSource(IGitRemoteClient gitRemoteClient, Url repoUrl, string commitish) : ISource {
+internal class GitTreeSource(IGitRemoteClient gitRemoteClient, Url repoUrl, string commitish) : ISource {
   private readonly IGitRemoteClient _gitRemoteClient = gitRemoteClient;
   private readonly Url _repoUrl = repoUrl;
   private readonly string _commitish = commitish;
@@ -157,8 +157,7 @@ public class GitTreeSource(IGitRemoteClient gitRemoteClient, Url repoUrl, string
           $"The content of {PathsOf([objectId], entries).First()} downloaded from commit"
           + $" {_commitish} in {_repoUrl} is corrupt: its git object id is {actual}, but it should"
           + $" be {objectId}. The data was damaged on the way. Try again; if you use a GitHub"
-          + " proxy, try without it ('lip config delete github_proxy'); if this keeps happening,"
-          + " report it as a lip bug.");
+          + " proxy, try without it.");
     }
   }
 }

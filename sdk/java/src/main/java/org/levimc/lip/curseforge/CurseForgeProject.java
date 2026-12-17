@@ -1,76 +1,91 @@
 package org.levimc.lip.curseforge;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 
-/**
- * A project of CurseForge as a browsing list shows it ({@link CurseForgeFeed}), installable as the package
- * {@link #id} (lip-package(7), "CurseForge"). Immutable.
- */
+/** A CurseForge project in a browsing feed (prot/lip-sdk.3.scd, "curseforge"). */
 public final class CurseForgeProject {
-    final String id;
-    /** The package id, {@code curseforge.com/<project>}. */
+    private final String id;
+    private final String name;
+    private final String summary;
+    private final String owner;
+    private final List<String> tags;
+    private final List<String> gameVersions;
+    private final Long downloads;
+    private final String updated;
+    private final String created;
+    private final String url;
+
+    public CurseForgeProject(String id, String name, String summary, String owner, List<String> tags,
+            List<String> gameVersions, Long downloads, String updated, String created, String url) {
+        this.id = id == null ? "" : id;
+        this.name = name == null ? "" : name;
+        this.summary = summary == null ? "" : summary;
+        this.owner = owner == null ? "" : owner;
+        this.tags = tags == null ? Collections.<String>emptyList()
+                : Collections.unmodifiableList(new ArrayList<>(tags));
+        this.gameVersions = gameVersions == null ? Collections.<String>emptyList()
+                : Collections.unmodifiableList(new ArrayList<>(gameVersions));
+        this.downloads = downloads;
+        this.updated = updated == null ? "" : updated;
+        this.created = created == null ? "" : created;
+        this.url = url == null ? "" : url;
+    }
+
     public String id() {
         return id;
     }
-    final String name;
+
     public String name() {
         return name;
     }
-    final String summary;
-    /** Its summary; "" when none. */
+
     public String summary() {
         return summary;
     }
-    final String owner;
-    /** The name of its first author; "" when none. */
+
     public String owner() {
         return owner;
     }
-    final List<String> tags;
-    /** The slugs of its categories, each once. */
+
     public List<String> tags() {
         return tags;
     }
-    final List<String> gameVersions;
-    /**
-     * The versions of the game, a.b.c, of its latest installable files ({@link CurseForgeCatalog#gameVersion}), the
-     * highest first.
-     */
+
     public List<String> gameVersions() {
         return gameVersions;
     }
-    final Long downloads;
-    /** How many times it was downloaded; null when CurseForge does not say. */
+
     public Long downloads() {
         return downloads;
     }
-    final String updated;
-    /** When it was last modified, and when it was created, as CurseForge writes them; "" when unknown. */
+
     public String updated() {
         return updated;
     }
-    final String created;
+
     public String created() {
         return created;
     }
-    final String url;
-    /** Its page, an https:// URL; "" when none. */
+
     public String url() {
         return url;
     }
 
-    CurseForgeProject(String id, String name, String summary, String owner, List<String> tags, List<String> gameVersions,
-                      Long downloads, String updated, String created, String url) {
-        this.id = id;
-        this.name = name;
-        this.summary = summary;
-        this.owner = owner;
-        this.tags = tags;
-        this.gameVersions = gameVersions;
-        this.downloads = downloads;
-        this.updated = updated;
-        this.created = created;
-        this.url = url;
+    @Override
+    public boolean equals(Object o) {
+        if (!(o instanceof CurseForgeProject)) return false;
+        CurseForgeProject p = (CurseForgeProject) o;
+        return id.equals(p.id) && name.equals(p.name) && summary.equals(p.summary) && owner.equals(p.owner)
+                && tags.equals(p.tags) && gameVersions.equals(p.gameVersions) && Objects.equals(downloads, p.downloads)
+                && updated.equals(p.updated) && created.equals(p.created) && url.equals(p.url);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(id, name, summary, owner, tags, gameVersions, downloads, updated, created, url);
     }
 
     @Override

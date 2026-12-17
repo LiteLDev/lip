@@ -12,7 +12,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 
 import org.junit.Test;
-import org.levimc.lip.engine.TextFormats;
+import org.levimc.lip.internal.toml.TomlJson;
 
 import java.nio.charset.StandardCharsets;
 import java.util.function.Consumer;
@@ -24,7 +24,7 @@ public class TomlEditorTest {
     }
 
     private static JsonObject toml(String text) {
-        return TextFormats.parseToml(text.getBytes(StandardCharsets.UTF_8));
+        return TomlJson.parse(text.getBytes(StandardCharsets.UTF_8));
     }
 
     private static JsonPrimitive num(String s) {

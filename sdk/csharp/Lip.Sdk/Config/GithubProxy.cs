@@ -5,11 +5,11 @@ namespace Lip.Sdk.Config;
 
 /// Thrown by GithubProxy.Normalize for a value that is not an http or https URL with a host.
 /// Its message is the stable error code ERR_PKG_INVALID_GITHUB_PROXY (GithubProxy.ErrInvalid).
-public sealed class InvalidGithubProxyException : FormatException {
-  internal InvalidGithubProxyException(string value) : base(GithubProxy.ErrInvalid) => Value = value;
+internal sealed class InvalidGithubProxyException : FormatException {
+  internal InvalidGithubProxyException(string value) : base(GithubProxyHelper.ErrInvalid) => Value = value;
 
-  /// The stable error code, GithubProxy.ErrInvalid.
-  public string Code => GithubProxy.ErrInvalid;
+  /// The stable error code, GithubProxyHelper.ErrInvalid.
+  public string Code => GithubProxyHelper.ErrInvalid;
 
   /// The value that was not accepted.
   public string Value { get; }
@@ -18,7 +18,7 @@ public sealed class InvalidGithubProxyException : FormatException {
 /// The `github_proxy` configuration key (prot/config.toml.5.scd, "User configuration"): a URI
 /// that a GitHub request is sent through, as the URI followed by the whole URL of the request; an
 /// empty or absent one is no proxy.
-public static partial class GithubProxy {
+internal static partial class GithubProxyHelper {
   /// The automatic proxy: the proxy of the GitHub requests when github_proxy is not configured
   /// and the user is in mainland China (Region).
   public const string Automatic = "https://gh-proxy.org/https://github.com";

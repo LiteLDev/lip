@@ -5,7 +5,7 @@ namespace Lip.Sdk.PackageFile;
 
 /// The ranges that the editor offers for a dependency on a version that the user chose, each a
 /// range (prot/lip-package.7.scd, "Terms").
-public enum RangePreset {
+internal enum RangePreset {
   /// Every version from the one chosen up to the next minor version: its patch versions that
   /// are not lower than it, as ~ means: ~1.4.2. What the editor recommends.
   Patch,
@@ -23,7 +23,7 @@ public enum RangePreset {
   Any,
 }
 
-public static class RangePresets {
+internal static class RangePresets {
   /// The presets in the order the editor offers them, the recommended one first.
   public static IReadOnlyList<RangePreset> All { get; } = Enum.GetValues<RangePreset>();
 

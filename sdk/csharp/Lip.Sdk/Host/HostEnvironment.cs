@@ -1,78 +1,79 @@
+using System.Runtime.CompilerServices;
+using Flurl;
 using Flurl.Http;
 using Lip.Sdk.Infrastructure;
 
 namespace Lip.Sdk.Host;
 
-/// The environment (IEnvironment) that the SDK reads for the work that runs: the one that Use
-/// made current for the calling asynchronous flow, otherwise Default. A host that carries out the
-/// commands of several users side by side in one process, as the daemon of lip does
-/// (prot/lip-daemon.1.scd), makes the environment of each current for its work.
-public static class HostEnvironment {
+/// Internal ambient environment holder and per-environment FlurlClient cache routing every SDK
+/// HTTP request through IEnvironment.Transport (prot/lip-sdk.3.scd, "Host interfaces").
+internal static class HostEnvironment {
   private static readonly AsyncLocal<IEnvironment?> s_current = new();
+  private static readonly ConditionalWeakTable<HttpMessageHandler, FlurlClient> s_clients = new();
+  private static readonly ConditionalWeakTable<IEnvironment, string> s_curseForgeApiKeys = new();
 
-  /// The environment of the process: the host sets it before it calls the SDK.
   public static IEnvironment? Default { get; set; }
 
-  /// The current environment. Throws InvalidOperationException when the host has given none.
   public static IEnvironment Current => s_current.Value ?? Default
       ?? throw new InvalidOperationException(
-          "The host of the lip SDK has given no environment: set HostEnvironment.Default, or"
-          + " call HostEnvironment.Use, before calling the SDK.");
+          "The host of the lip SDK has given no environment.");
 
-  /// Makes environment the current one for the rest of the calling asynchronous flow.
+  public static IEnvironment? TryCurrent => s_current.Value ?? Default;
+
   public static void Use(IEnvironment environment) => s_current.Value = environment;
 
-  /// Configures every HTTP request made through Flurl: it is traced (RunTrace) with its method,
-  /// URL, status and duration, or the error it failed with; it goes through HostProxy, or through
-  /// the handler of the environment when it has one; and it asks for HTTP/2, falling back to
-  /// HTTP/1.1 where the server or proxy does not offer it, so that concurrent requests to one
-  /// host share a connection instead of each opening its own. beforeCall, when given, is called
-  /// before each request, after it is traced.
-  public static void ConfigureHttp(IEnvironment environment, Action? beforeCall = null) {
-    HttpMessageHandler? handler = environment.HttpHandler;
-    FlurlHttp.Clients.WithDefaults(builder => {
-      builder.WithSettings(settings => settings.HttpVersion = "2.0");
-      if (handler is not null) {
-        builder.AddMiddleware(() => new Transport(handler));
-      } else {
-        builder.ConfigureInnerHandler(inner => {
-          inner.Proxy = HostProxy.Instance;
-          inner.UseProxy = true;
-        });
-      }
-
-      builder
-          .BeforeCall(call => {
-            RunTrace.Write("http", $"{call.Request.Verb} {call.Request.Url}");
-            beforeCall?.Invoke();
-          })
-          .OnError(call => RunTrace.Write("http", $"{call.Request.Verb} {call.Request.Url} failed:"
-              + $" {call.Exception?.GetType().Name}: {call.Exception?.Message}"))
-          .AfterCall(call => {
-            if (call.Exception is null) {
-              RunTrace.Write("http", $"{call.Request.Verb} {call.Request.Url}"
-                  + $" -> {call.Response?.StatusCode}"
-                  + $" in {call.Duration?.TotalMilliseconds:0} ms"
-                  + $" over HTTP/{call.Response?.ResponseMessage.Version}");
-            }
-          });
-    });
+  public static void SetCurseForgeApiKey(IEnvironment environment, string apiKey) {
+    s_curseForgeApiKeys.AddOrUpdate(environment, apiKey ?? "");
   }
 
-  // Sends the requests through the handler of the environment instead of the handler of .NET.
-  private sealed class Transport(HttpMessageHandler handler) : DelegatingHandler {
-    private readonly HttpMessageInvoker _invoker = new(handler, disposeHandler: false);
+  public static string GetCurseForgeApiKey(IEnvironment? environment = null) {
+    IEnvironment? env = environment ?? TryCurrent;
+    return env is not null && s_curseForgeApiKeys.TryGetValue(env, out string? key) ? key : "";
+  }
 
-    protected override Task<HttpResponseMessage> SendAsync(
-        HttpRequestMessage request, CancellationToken cancellationToken) =>
-        _invoker.SendAsync(request, cancellationToken);
-
-    protected override void Dispose(bool disposing) {
-      if (disposing) {
-        _invoker.Dispose();
-      }
-
-      base.Dispose(disposing);
+  /// Creates an IFlurlRequest backed by environment.Transport with tracing and HTTP/2.
+  public static IFlurlRequest Request(Url url, IEnvironment? environment = null) {
+    IEnvironment env = environment ?? Current;
+    IFlurlRequest request = Flurl.Http.Testing.HttpTest.Current is not null
+        ? new FlurlRequest(url)
+        : s_clients.GetValue(env.Transport, CreateClient).Request(url);
+    if (!string.IsNullOrEmpty(env.UserAgent)) {
+      request = request.WithHeader("User-Agent", env.UserAgent);
     }
+
+    return request;
+  }
+
+  private static FlurlClient CreateClient(HttpMessageHandler handler) {
+    HttpClient httpClient = new(handler, disposeHandler: false) {
+      Timeout = Timeout.InfiniteTimeSpan,
+    };
+    FlurlClient client = new(httpClient);
+    client.Settings.HttpVersion = "2.0";
+    client.BeforeCall(call =>
+        RunTrace.Write("http", $"{call.Request.Verb} {call.Request.Url}"));
+    client.OnError(call => RunTrace.Write("http",
+        $"{call.Request.Verb} {call.Request.Url} failed:"
+        + $" {call.Exception?.GetType().Name}: {call.Exception?.Message}"));
+    client.AfterCall(call => {
+      if (call.Exception is null) {
+        RunTrace.Write("http", $"{call.Request.Verb} {call.Request.Url}"
+            + $" -> {call.Response?.StatusCode}"
+            + $" in {call.Duration?.TotalMilliseconds:0} ms"
+            + $" over HTTP/{call.Response?.ResponseMessage.Version}");
+      }
+    });
+    return client;
+  }
+
+  /// A reporter that discards everything.
+  public static readonly IReporter NullReporter = new SilentReporter();
+
+  private sealed class SilentReporter : IReporter {
+    public void Info(string message) { }
+    public void Success(string message) { }
+    public void Warning(string message) { }
+    public void Error(string message) { }
+    public void Progress(Progress record) { }
   }
 }

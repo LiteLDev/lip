@@ -7,7 +7,7 @@ namespace Lip.Sdk.ModConfig;
 
 /// A JSON configuration file (prot/lip-tui.1.scd, "Configuration"): read with comments and
 /// trailing commas, written as a JSON file whose objects keep the order of their members.
-public static class JsonConfigFile {
+internal static class JsonConfigFile {
   private static readonly JsonDocumentOptions _readOptions = new() {
     CommentHandling = JsonCommentHandling.Skip,
     AllowTrailingCommas = true,

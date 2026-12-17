@@ -17,7 +17,7 @@ namespace Lip.Sdk.Mcmod;
 /// Matched ignoring case (prot/lip-workspace.7.scd, "Environment and layout"), the ASCII letters
 /// A-Z equal a-z: a character matches a character of the pattern equal to it so, and a bracket
 /// expression when a character equal to it so is in its set ('[!...]': when none is).
-public class PathGlob {
+internal class PathGlob {
   private static readonly Dictionary<string, string> _classes = new(StringComparer.Ordinal) {
     ["alnum"] = "A-Za-z0-9",
     ["alpha"] = "A-Za-z",

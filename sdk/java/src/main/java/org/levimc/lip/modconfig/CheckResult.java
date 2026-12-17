@@ -1,22 +1,26 @@
 package org.levimc.lip.modconfig;
 
-/** The result of a change. */
+/** Result of {@link ModConfig#check}: {@link #reason()} is null when the change is accepted. */
 public final class CheckResult {
     String reason;
+    boolean nullRejected;
+    Report report = Report.empty();
 
-    /** Why the change is not taken, in English; null when it is. */
+    CheckResult() {
+    }
+
+    public CheckResult(String reason, Report report) {
+        this.reason = reason;
+        this.report = report == null ? Report.empty() : report;
+    }
+
     public String reason() {
         return reason;
     }
 
-    boolean nullRejected;
-
-    /** Whether it is not taken because TOML holds no null. */
-    public boolean nullRejected() {
+    boolean nullRejected() {
         return nullRejected;
     }
-
-    Report report = Report.empty();
 
     public Report report() {
         return report;

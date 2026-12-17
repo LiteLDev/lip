@@ -53,7 +53,6 @@ public class SdkConformanceTests {
     ];
     LipException[] exceptions = [
       new WorkspaceBusyException("m"),
-      new ServerRunningException("m"),
       new LockFormatException("m"),
       new PackageFormatException("m"),
       new NewerPackageFormatException("m"),

@@ -3,10 +3,10 @@ namespace Lip.Sdk.Infrastructure;
 /// Whether the user is in mainland China (prot/config.toml.5.scd, "Region"), so that lip sends
 /// the GitHub requests through the automatic proxy when github_proxy is not configured.
 /// LeviLauncher and LeviLauncher for Android decide the same way.
-public static class MainlandChina {
+internal static class MainlandChina {
   /// The proxy that lip uses when github_proxy is not configured and the user is in mainland
   /// China (GithubProxy.Automatic).
-  public const string AutomaticProxy = Config.GithubProxy.Automatic;
+  public const string AutomaticProxy = Config.GithubProxyHelper.Automatic;
 
   /// Whether a time zone, by its IANA or Windows id, is one of mainland China
   /// (Region.IsMainlandChinaTimeZone).
@@ -27,7 +27,7 @@ public static class MainlandChina {
 #if DEBUG
     // Tests decide it, so that they behave the same wherever they run. A Release build, which is
     // what lip is released as, has no such hook.
-    switch (environment.GetEnvironmentVariable("LIP_TEST_MAINLAND_CHINA")) {
+    switch (environment.GetEnv("LIP_TEST_MAINLAND_CHINA")) {
       case "1":
         return true;
       case "0":

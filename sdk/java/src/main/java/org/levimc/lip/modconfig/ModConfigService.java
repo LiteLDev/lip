@@ -2,7 +2,7 @@ package org.levimc.lip.modconfig;
 
 import com.google.gson.JsonElement;
 
-import org.levimc.lip.engine.TextFormats;
+import org.levimc.lip.internal.toml.TextFormats;
 
 import java.io.File;
 import java.io.IOException;
@@ -16,7 +16,7 @@ import java.util.Map;
  * Reads, checks and writes the configuration files of one installed mod, as lip does (lip-tui(1),
  * "Configuration"), with an optional JSON Schema that describes and checks them.
  */
-public final class ModConfigService {
+final class ModConfigService {
     /** Bounds the files that are read. */
     public static final int MAX_FILE_SIZE = 8 << 20;
 

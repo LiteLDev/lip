@@ -3,14 +3,14 @@ using System.Text;
 
 namespace Lip.Sdk.Git;
 
-public enum GitObjectType {
+internal enum GitObjectType {
   Commit = 1,
   Tree = 2,
   Blob = 3,
   Tag = 4,
 }
 
-public record GitObject(string ObjectId, GitObjectType Type, byte[] Content) {
+internal record GitObject(string ObjectId, GitObjectType Type, byte[] Content) {
   public static string ComputeObjectId(GitObjectType type, ReadOnlySpan<byte> content) {
     using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA1);
     hash.AppendData(Encoding.ASCII.GetBytes($"{GetTypeName(type)} {content.Length}\0"));

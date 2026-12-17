@@ -3,9 +3,9 @@ using Lip.Cli.Infrastructure;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Widgets;
 using Lip.Sdk.Config;
-using Lip.Sdk.Infrastructure;
-using Lip.Sdk.PublicApi;
+using Lip.Sdk.Engine;
 using Semver;
+using SdkConfig = Lip.Sdk.Config.Config;
 
 namespace Lip.Cli.Tui.Pages.Settings;
 
@@ -368,12 +368,11 @@ public sealed class SettingsPage : Page {
 
   #region The configuration
 
-  /// Reads github_proxy and the restart policy of the selected workspace, as lip config get does.
   private void LoadConfig() {
-    LipClient client = Context.Client;
+    LipWorkspace client = Context.Client;
     int read = ++_reads;
     Context.Background(
-        async () => (await client.ConfigGet(ConfigStore.GithubProxyKey),
+        async () => (await client.ConfigStore.GetAsync(Scope.User, SdkConfig.GithubProxy),
             client.AutomaticGithubProxy()),
         value => {
           if (read == _reads) {
@@ -387,10 +386,10 @@ public sealed class SettingsPage : Page {
           }
         });
     Context.Background(
-        () => client.ConfigGet(ConfigStore.RestartKey, workspace: true),
+        () => client.ConfigStore.GetAsync(Scope.Workspace, SdkConfig.Restart),
         value => {
           if (read == _reads) {
-            _restart = value == ConfigStore.RestartOnFailure;
+            _restart = value == "on-failure";
             (_restartLoaded, _restartError) = (true, null);
           }
         },
@@ -401,11 +400,8 @@ public sealed class SettingsPage : Page {
         });
   }
 
-  /// Changes the configuration after the changes made before. Once the last of them is made
-  /// the configuration is read again, and its failure, if any, is shown in a dialog with the
-  /// title; saved is called when the change was made, whatever came after it.
-  private void Change(string title, Func<LipClient, Task> change, Action? saved = null) {
-    LipClient client = Context.Client;
+  private void Change(string title, Func<LipWorkspace, Task> change, Action? saved = null) {
+    LipWorkspace client = Context.Client;
     Task before = _changes;
     _reads++;
     Task current = Task.Run(async () => {
@@ -465,18 +461,16 @@ public sealed class SettingsPage : Page {
 
     bool on = !(_restartLoaded && _restart);
     (_restart, _restartLoaded, _restartError) = (on, true, null);
-    Change(CommonText.AutoRestart, client => client.ConfigSet(
-        ConfigStore.RestartKey,
-        on ? ConfigStore.RestartOnFailure : ConfigStore.RestartNever,
-        workspace: true));
+    Change(CommonText.AutoRestart, client => client.ConfigStore.SetAsync(
+        Scope.Workspace,
+        SdkConfig.Restart,
+        on ? "on-failure" : "never"));
   }
 
   #endregion
 
   #region The GitHub proxy
 
-  /// Asks for a proxy, tests it, and saves it when it reaches GitHub, or when the user keeps it
-  /// although it does not (prot/lip-tui.1.scd, "GitHub reachability").
   private void PromptProxy(string value) {
     Context.Show(new PromptDialog(
         SettingsText.GithubProxy,
@@ -484,12 +478,12 @@ public sealed class SettingsPage : Page {
         values => TestProxy(values[0]),
         validate: values =>
             values[0].Length == 0 ? CommonText.Required
-                : Uri.TryCreate(values[0], UriKind.Absolute, out _) ? null
+                : SdkConfig.IsValidGithubProxy(values[0]) ? null
                 : SettingsText.NotAUrl));
   }
 
   private void TestProxy(string proxy) {
-    if (Context.GithubProbe is not { } probe) {
+    if (Context.ProbeGithub is not { } probe) {
       SaveProxy(proxy);
       return;
     }
@@ -498,19 +492,17 @@ public sealed class SettingsPage : Page {
         SettingsText.TestingProxy,
         async token => {
           try {
-            return (false, await probe.Check(proxy, token));
+            return (false, await probe(proxy, token));
           }
           catch (OperationCanceledException) {
             return (true, null);
           }
           catch (Exception ex) {
-            // Such as a URI that no request can be sent to: the proxy does not reach GitHub.
             return (false, ex.Message);
           }
         },
         result => {
           if (result.Cancelled) {
-            // Back to what was entered, which is not lost.
             PromptProxy(proxy);
             return;
           }
@@ -539,15 +531,13 @@ public sealed class SettingsPage : Page {
         cancellable: true);
   }
 
-  /// Sets github_proxy, as lip config set does, or removes it when value is null, as lip config
-  /// delete does.
   private void SaveProxy(string? value) {
     (_proxy, _proxyLoaded, _proxyError) = (value, true, null);
     Change(
         SettingsText.GithubProxy,
         client => value is null
-            ? client.ConfigDelete(ConfigStore.GithubProxyKey)
-            : client.ConfigSet(ConfigStore.GithubProxyKey, value),
+            ? client.ConfigStore.DeleteAsync(Scope.User, SdkConfig.GithubProxy)
+            : client.ConfigStore.SetAsync(Scope.User, SdkConfig.GithubProxy, value),
         () => Context.Toast(CommonText.Saved, ToastKind.Good));
   }
 
@@ -556,20 +546,18 @@ public sealed class SettingsPage : Page {
   #region The cache, the updates and the daemon
 
   private void ClearCache() {
-    LipClient client = Context.Client;
+    LipWorkspace client = Context.Client;
     Context.Confirm(
         SettingsText.ClearCache, SettingsText.ClearCacheQuestion, SettingsText.Clear,
         () => Context.RunOperation(
             SettingsText.ClearCache,
-            _ => client.CacheClean(),
+            async ct => await (await client.OpenEngineAsync(ct)).CacheCleanAsync(ct),
             done => Context.ShowResult(
                 SettingsText.ClearCache, done, SettingsText.CacheCleared)));
   }
 
-  /// lip self-update --check: when there is a newer release, offers to install it.
   private void CheckForUpdates() {
-    // The client is read here, on the thread of the interface, and not by the operation.
-    LipClient client = Context.Client;
+    LipWorkspace client = Context.Client;
     Context.RunOperation(
         SettingsText.CheckUpdates,
         _ => Context.SelfUpdate(client, checkOnly: true),
@@ -592,7 +580,7 @@ public sealed class SettingsPage : Page {
   /// written for when the interface has ended, which it may do before the user reads the dialog:
   /// an installer may end the lip that it replaces.
   private void InstallUpdate() {
-    LipClient client = Context.Client;
+    LipWorkspace client = Context.Client;
     Context.RunOperation(
         SettingsText.InstallUpdate,
         _ => Context.SelfUpdate(client, checkOnly: false),

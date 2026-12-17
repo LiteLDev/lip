@@ -10,7 +10,7 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 
 /** A schema of a configuration file, loaded with the schemas it refers to. */
-public final class ConfigSchema {
+final class ConfigSchema {
     private final String reference;
 
     /** The schema reference, as the file writes it or as it is found next to it. */

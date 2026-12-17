@@ -9,6 +9,7 @@ import java.util.concurrent.TimeUnit;
 
 import org.levimc.lip.Cancel;
 import org.levimc.lip.host.Environment;
+import org.levimc.lip.internal.GithubProxyCore;
 
 import okhttp3.Call;
 import okhttp3.OkHttpClient;
@@ -20,7 +21,7 @@ import okhttp3.Response;
  * repository of lip, directly or through a GitHub proxy, following redirects, which succeeds when the headers of a
  * response of status 2xx arrive in time. Nothing of the response is read or kept.
  */
-public final class GithubProbe {
+final class GithubProbe {
     /** The URL of the request of the check. */
     public static final String PROBE_URL = "https://github.com/LiteLDev/lip.git/info/refs?service=git-upload-pack";
     /** How long the check waits for the response, in milliseconds (lip-tui(1), "GitHub reachability"). */
@@ -52,7 +53,7 @@ public final class GithubProbe {
         if (proxy != null && !proxy.isEmpty()) {
             if (!isHttpUrl(proxy)) return "'" + proxy + "' is not an http:// or https:// URL.";
             // Through the proxy only: a value that names no proxy is not checked directly instead.
-            url = GithubProxy.rewrite(proxy, url);
+            url = GithubProxyCore.rewrite(proxy, url);
             if (url == null) return "'" + proxy + "' names no GitHub proxy.";
         }
         Request request;

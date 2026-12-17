@@ -7,7 +7,7 @@ import org.levimc.lip.LipException;
  * {@code KEY} and {@code VALUE}, {@code ERR_TOML_PARSE} for {@code FILE}, {@code ERR_PKG_OPERATION_FAILED} for
  * {@code IO}.
  */
-public final class ConfigException extends LipException {
+final class ConfigException extends LipException {
     public enum Kind {
         /** A name that is not a configuration key of the scope. */
         KEY,

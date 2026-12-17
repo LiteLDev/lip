@@ -19,14 +19,20 @@ public final class StatePackage {
     /** The members of the package that prot/state.json.5.scd does not describe, as read. */
     final JsonObject unknown;
 
+    public StatePackage(PackageFileDocument manifest, String variant, boolean explicit, String ref,
+            String commit, List<String> files, String hooksConfirmed, List<Override> overrides) {
+        this(manifest, variant, explicit, ref, commit, files, hooksConfirmed, overrides, null);
+    }
+
     StatePackage(PackageFileDocument manifest, String variant, boolean explicit, String ref, String commit,
                  List<String> files, String hooksConfirmed, List<Override> overrides, JsonObject unknown) {
         this.manifest = manifest;
-        this.variant = variant;
+        this.variant = variant == null ? "" : variant;
         this.explicit = explicit;
-        this.ref = ref;
+        this.ref = ref == null ? "" : ref;
         this.commit = commit;
-        this.files = Collections.unmodifiableList(new ArrayList<>(files));
+        this.files = files == null ? Collections.<String>emptyList()
+                : Collections.unmodifiableList(new ArrayList<>(files));
         this.hooksConfirmed = hooksConfirmed;
         this.overrides = overrides == null ? Collections.<Override>emptyList()
                 : Collections.unmodifiableList(new ArrayList<>(overrides));

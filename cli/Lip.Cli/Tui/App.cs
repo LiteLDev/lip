@@ -12,11 +12,8 @@ using Lip.Cli.Tui.Widgets;
 using Lip.Cli.Workspaces;
 using Lip.Sdk.Catalog;
 using Lip.Sdk.Config;
-using Lip.Sdk.Infrastructure;
-using Lip.Sdk.Mcmod;
-using Lip.Sdk.PackageFile;
-using Lip.Sdk.PublicApi;
-using Lip.Sdk.Services;
+using Lip.Sdk.CurseForge;
+using Lip.Sdk.Ids;
 
 namespace Lip.Cli.Tui;
 
@@ -27,15 +24,15 @@ public sealed class AppOptions {
 
   /// Makes the client of the interface for a workspace, an absolute path, from its user
   /// interaction and from what opens the stream that a hook command writes its output to.
-  public required Func<IUserInteraction, Func<Stream>, string, LipClient> CreateClient {
+  public required Func<IUserInteraction, Func<Stream>, string, LipWorkspace> CreateClient {
     get; init;
   }
 
   /// Reads the catalogue (prot/lip-tui.1.scd, "Catalogue").
-  public required ModCatalogClient Catalog { get; init; }
+  public required CatalogClient Catalog { get; init; }
 
   /// Reads CurseForge for Resources (prot/lip-tui.1.scd, "CurseForge").
-  public CurseForgeCatalogClient CurseForge { get; init; } = new();
+  public CurseForgeClient? CurseForge { get; init; }
 
   /// The version of lip.
   public required string Version { get; init; }
@@ -44,11 +41,7 @@ public sealed class AppOptions {
   /// the interface is started for a link (Link).
   public required string WorkingDirectory { get; init; }
 
-  /// The levimc: link that the interface is started for (prot/lip-uri.7.scd), or null. The
-  /// interface then opens Resources with LinkDialog for it, and does not add its working
-  /// directory, which the program that opened the link chose, to the workspace list: it
-  /// selects the workspace of the list added last, and the user chooses another in the dialog.
-  public LipUri? Link { get; init; }
+  public DeepLink? Link { get; init; }
 
   /// The absolute path of the file that the interface is started for by lip --open
   /// (prot/lip-uri.7.scd, "Opening a file"), or null. As for a link, the working directory is
@@ -74,9 +67,9 @@ public sealed class AppOptions {
 
   /// Checks that GitHub is reached (prot/lip-tui.1.scd, "GitHub reachability"); the check is
   /// not made when not given.
-  public GithubProbe? GithubProbe { get; init; }
+  public Func<string?, CancellationToken, Task<string?>>? ProbeGithub { get; init; }
 
-  /// Sets up a server: through LipClient when not given.
+  /// Sets up a server: through LipWorkspace when not given.
   public IServerSetup? ServerSetup { get; init; }
 
   /// Whether the servers that the interface starts are managed servers, which quitting leaves
@@ -87,9 +80,8 @@ public sealed class AppOptions {
   /// The client language (prot/lip-tui.1.scd, "Language"), or null when there is none.
   public Language? ClientLanguage { get; init; }
 
-  /// lip self-update with the client, only checking when the flag is set: LipClient.SelfUpdate
-  /// for Version when not given.
-  public Func<LipClient, bool, Task<SelfUpdateResult>>? SelfUpdate { get; init; }
+  /// lip self-update with the client, only checking when the flag is set.
+  public Func<LipWorkspace, bool, Task<SelfUpdateResult>>? SelfUpdate { get; init; }
 
   /// Gets a message for the user to read once the interface has ended, such as that lip was
   /// updated and is to be run again: it is to reach the terminal of the user after the interface
@@ -127,7 +119,7 @@ public sealed partial class App {
   private const int ServerLockTicks = 4;
 
   private readonly ITerminal _terminal;
-  private readonly Func<IUserInteraction, Func<Stream>, string, LipClient> _createClient;
+  private readonly Func<IUserInteraction, Func<Stream>, string, LipWorkspace> _createClient;
   private readonly Interaction _interaction;
   private readonly Func<Stream> _hookOutput;
   private readonly string _version;
@@ -154,7 +146,7 @@ public sealed partial class App {
   private readonly IReadOnlyList<PageEntry> _entries;
   private readonly List<Page> _pages = [];
   // The client of the selected workspace.
-  private LipClient _client;
+  private LipWorkspace _client;
   // The selected workspace (prot/lip-tui.1.scd, "Workspaces").
   private string _workspace;
   private Language? _configuredLanguage;
@@ -170,7 +162,7 @@ public sealed partial class App {
   private int _serversPending;
   private (string Text, ToastKind Kind, long At)? _toast;
   private readonly string? _workspaceListFailure;
-  private readonly LipUri? _link;
+  private readonly DeepLink? _link;
   private readonly string? _openFile;
   private readonly HashSet<Page> _tickFailed = [];
   private long _keysHandled;
@@ -286,7 +278,7 @@ public sealed partial class App {
 
       if (_openFile is { } file) {
         Guard(() => {
-          if (GameDependency.IsModpackFile(Ref.FromFile(file, ""))) {
+          if (file.EndsWith(".mcmodpack", StringComparison.OrdinalIgnoreCase)) {
             Navigate(PageId.Workspace, null);
             _pages.OfType<WorkspacePage>().FirstOrDefault()?.OpenModpack(file);
           } else {
@@ -328,7 +320,7 @@ public sealed partial class App {
   /// Runs the action on the thread of the interface, which then draws the screen again.
   public void Post(Action action) => _events.Add(action);
 
-  internal LipClient ClientOfWorkspace => _client;
+  internal LipWorkspace ClientOfWorkspace => _client;
 
   internal string SelectedWorkspace => _workspace;
 
@@ -345,7 +337,7 @@ public sealed partial class App {
   internal LanguageScope LanguageScope => _language;
 
   /// A client for a directory, whose messages and questions the interface shows.
-  internal LipClient ClientFor(string directory) =>
+  internal LipWorkspace ClientFor(string directory) =>
       _createClient(_interaction, _hookOutput, _workspaces.Normalize(directory));
 
   /// Shows the page, with the focus in the content area.
@@ -414,7 +406,7 @@ public sealed partial class App {
   /// without writing a file, otherwise the client language, otherwise English.
   private void ReadLanguage() {
     try {
-      _configuredLanguage = Languages.Parse(_client.Language().GetAwaiter().GetResult());
+      _configuredLanguage = Languages.Parse(_client.LanguageAsync().GetAwaiter().GetResult());
     }
     catch (Exception ex) {
       RunTrace.Write("interface", "The language was not read: " + ex);
@@ -721,19 +713,18 @@ public sealed partial class App {
   internal void SetLanguage(Language? setting) {
     _configuredLanguage = setting;
     _language.Language = setting ?? _clientLanguage ?? Language.En;
-    LipClient client = _client;
-    // The changes are written one at a time, in the order they were made.
+    LipWorkspace client = _client;
     _languageSaved = _languageSaved.ContinueWith(
         async _ => {
           try {
             if (setting is { } language) {
-              await client.ConfigSet(ConfigStore.LanguageKey, Languages.Code(language));
+              await client.ConfigStore.SetAsync(Scope.User, Config.Language, Languages.Code(language));
             } else {
-              await client.ConfigDelete(ConfigStore.LanguageKey);
+              await client.ConfigStore.DeleteAsync(Scope.User, Config.Language);
             }
           }
           catch (Exception ex) {
-            Post(() => ShowFailure(ConfigStore.LanguageKey, ex, cancelled: false, []));
+            Post(() => ShowFailure(Config.Language, ex, cancelled: false, []));
           }
         },
         CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default).Unwrap();
