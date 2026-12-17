@@ -6,6 +6,7 @@ import (
 	"io"
 	"slices"
 
+	lip "github.com/LiteLDev/lip/sdk/go"
 	"github.com/LiteLDev/lip/sdk/go/archive"
 	"github.com/LiteLDev/lip/sdk/go/doc"
 	"github.com/LiteLDev/lip/sdk/go/pkgmodel"
@@ -34,7 +35,7 @@ func ReadModName(asset archive.Source, label string) (string, error) {
 	if !slices.Contains(keys, manifestFile) {
 		return "", &Error{Msg: fmt.Sprintf("Cannot install %s: its asset of type \"mcmod\" has no"+
 			" %s at the root of its archive, so the package manager cannot tell the mod name. This is a problem"+
-			" of the package; report it to its author.", label, manifestFile)}
+			" of the package; report it to its author.", label, manifestFile), Code: lip.CodeInvalidPackage}
 	}
 
 	r, err := asset.Open(manifestFile)
@@ -73,7 +74,7 @@ func ReadModName(asset archive.Source, label string) (string, error) {
 	return "", &Error{Msg: fmt.Sprintf("Cannot install %s: the %s of its asset of type \"mcmod\""+
 		" must be a JSON object whose \"name\" is the mod name (letters, digits, '.', '_' and '-',"+
 		" starting with a letter or digit), but it is %s. This is a problem of the package;"+
-		" report it to its author.", label, manifestFile, found)}
+		" report it to its author.", label, manifestFile, found), Code: lip.CodeInvalidPackage}
 }
 
 // jsonKind is Candidate.Kind: the kind of a JSON value for messages.

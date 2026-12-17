@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	lip "github.com/LiteLDev/lip/sdk/go"
 	"github.com/LiteLDev/lip/sdk/go/archive"
 	"github.com/LiteLDev/lip/sdk/go/fetch"
 	"github.com/LiteLDev/lip/sdk/go/graph"
@@ -316,7 +317,8 @@ func TestInstallWriteOfFileWrittenByEarlierPackageFailsAtTheWrite(t *testing.T) 
 	err := h.install(cfgFirstID, cfgSecondID)
 
 	var ie *install.Error
-	if !errors.As(err, &ie) || !strings.Contains(ie.Msg, "'cfg.ini', which belongs to "+cfgFirstID) {
+	if !errors.As(err, &ie) || !strings.Contains(ie.Msg, "'cfg.ini', which belongs to "+cfgFirstID) ||
+		CodeOf(err) != lip.CodeFileConflict {
 		t.Fatalf("err = %v", err)
 	}
 	if h.ran("second-post") != 0 || h.hasLock() || h.exists("cfg.ini") {

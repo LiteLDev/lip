@@ -12,6 +12,7 @@ import (
 	"strings"
 	"unicode"
 
+	lip "github.com/LiteLDev/lip/sdk/go"
 	"github.com/LiteLDev/lip/sdk/go/archive"
 	"github.com/LiteLDev/lip/sdk/go/doc"
 	"github.com/LiteLDev/lip/sdk/go/pkgmodel"
@@ -154,7 +155,7 @@ func (p *bedrockPlan) planAddon(lbl string, i int, asset pkgmodel.Asset, m *moun
 		}
 		if err != nil {
 			return &Error{Msg: fmt.Sprintf("Cannot install %s: %v Report this to the author of the"+
-				" package.", lbl, err), Err: err}
+				" package.", lbl, err), Err: err, Code: lip.CodeInvalidPackage}
 		}
 		j := len(m.sources)
 		m.sources = append(m.sources, src)
@@ -516,7 +517,8 @@ func describeBedrock(asset pkgmodel.Asset) string {
 
 func invalidBedrock(lbl string, i int, asset pkgmodel.Asset, reason string) error {
 	return &Error{Msg: fmt.Sprintf("Cannot install %s: asset %d (%s) %s, so nothing was changed."+
-		" Report this to the author of the package.", lbl, i, describeBedrock(asset), reason)}
+		" Report this to the author of the package.", lbl, i, describeBedrock(asset), reason),
+		Code: lip.CodeInvalidPackage}
 }
 
 // ParseLenientJSON reads JSON as Bedrock writes it: with // and /* */

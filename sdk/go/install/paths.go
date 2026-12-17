@@ -17,6 +17,9 @@ import (
 type Error struct {
 	Msg string
 	Err error
+	// Code is the error code of the failure (lip.Code*), "" when the cause
+	// tells it (engine.CodeOf).
+	Code string
 }
 
 func (e *Error) Error() string { return e.Msg }

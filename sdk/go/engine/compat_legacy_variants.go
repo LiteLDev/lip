@@ -117,6 +117,7 @@ import (
 	"strings"
 	"sync"
 
+	lip "github.com/LiteLDev/lip/sdk/go"
 	"github.com/LiteLDev/lip/sdk/go/compat"
 	"github.com/LiteLDev/lip/sdk/go/doc"
 	"github.com/LiteLDev/lip/sdk/go/graph"
@@ -584,7 +585,7 @@ func (ws *workspace) checkClientBuild(r request, c *candidate) error {
 	return &Error{Msg: fmt.Sprintf("Cannot use '%s': %s %s is read from a tooth.json, which keeps its client"+
 		" build in '%s', while the installed '%s' is read from a lip.toml. Request '%s' instead.", r.arg,
 		c.Identity(), c.version, ref.Identity(c.id, role), install.LockedIdentity(p), ref.Identity(c.id, role)),
-		compatKind: ErrClientBuildInRoleVariant}
+		compatKind: ErrClientBuildInRoleVariant, Code: lip.CodeInvalidArgument}
 }
 
 // withoutIdentities is list without the identities of remove.

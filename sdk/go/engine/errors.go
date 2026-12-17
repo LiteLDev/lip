@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"errors"
 	"io/fs"
 	"net"
@@ -11,11 +12,19 @@ import (
 	"strings"
 	"syscall"
 
+	lip "github.com/LiteLDev/lip/sdk/go"
+	"github.com/LiteLDev/lip/sdk/go/archive"
+	"github.com/LiteLDev/lip/sdk/go/compat"
+	"github.com/LiteLDev/lip/sdk/go/doc"
 	"github.com/LiteLDev/lip/sdk/go/fetch"
 	"github.com/LiteLDev/lip/sdk/go/gitproto"
 	"github.com/LiteLDev/lip/sdk/go/graph"
 	"github.com/LiteLDev/lip/sdk/go/host"
 	"github.com/LiteLDev/lip/sdk/go/install"
+	"github.com/LiteLDev/lip/sdk/go/pkgfile"
+	"github.com/LiteLDev/lip/sdk/go/ref"
+	"github.com/LiteLDev/lip/sdk/go/semver"
+	"github.com/LiteLDev/lip/sdk/go/txn"
 )
 
 // ErrAlreadyExplicitlyInstalled matches (errors.Is) the failure of an install
@@ -29,24 +38,114 @@ var ErrAlreadyExplicitlyInstalled = errors.New("engine: package already explicit
 // workspace ...").
 var ErrNoPackageFound = errors.New("engine: no package found for a package argument")
 
-// The stable error codes of the engine: they keep their meaning in every
-// release of this major version (CodeOf).
+// CodeVersionNotFound and CodeGameVersionUnsupported are lip.CodeVersionNotFound
+// and lip.CodeGameVersionUnsupported, kept here for the callers of CodeOf.
 const (
 	// CodeVersionNotFound: no build of the game satisfies what is asked.
-	CodeVersionNotFound = "ERR_PKG_VERSION_NOT_FOUND"
+	CodeVersionNotFound = lip.CodeVersionNotFound
 	// CodeGameVersionUnsupported: the operation needs a game that the
 	// workspace does not have, and installing it was declined.
-	CodeGameVersionUnsupported = "ERR_PKG_GAME_VERSION_UNSUPPORTED"
+	CodeGameVersionUnsupported = lip.CodeGameVersionUnsupported
 )
 
-// CodeOf is the stable error code of an error of the engine (Code*), "" for
-// an error without one.
+// CodeOf is the error code (lip.Code*; prot/lip-sdk.3.scd, "Errors") of an
+// error of an operation of the engine, "" for nil: lip.CodeTaskCancelled for a
+// cancelled operation (context.Canceled, context.DeadlineExceeded); else the
+// code of the outermost failure in the chain of err (errors.Unwrap) that has
+// one, a download failure (lip.CodeDownloadFailed) giving way to a more
+// specific code of its causes; else lip.CodeOperationFailed. An error that the
+// host's own interfaces gave stays reachable through errors.Unwrap.
 func CodeOf(err error) string {
-	var e *Error
-	if !errors.As(err, &e) {
+	if err == nil {
 		return ""
 	}
-	return e.Code
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return lip.CodeTaskCancelled
+	}
+	weak := ""
+	for _, c := range chain(err) {
+		code := codeOfOne(c)
+		switch {
+		case code == "":
+		case code != lip.CodeDownloadFailed:
+			return code
+		case weak == "":
+			weak = code
+		}
+	}
+	if weak != "" {
+		return weak
+	}
+	return lip.CodeOperationFailed
+}
+
+// codeOfOne is the code of one error of a chain, without its causes, or "".
+func codeOfOne(err error) string {
+	switch e := err.(type) {
+	case *Error:
+		switch {
+		case e.Code != "":
+			return e.Code
+		case e.kind == ErrAlreadyExplicitlyInstalled:
+			return lip.CodeAlreadyInstalled
+		case e.kind == ErrNoPackageFound:
+			return lip.CodeUnresolved
+		}
+		return ""
+	case *install.Error:
+		return e.Code
+	case *install.CommandFailedError:
+		return lip.CodeHookFailed
+	case *txn.BusyError:
+		return lip.CodeWorkspaceLocked
+	case *pkgfile.LockFormatError:
+		return lip.CodeInvalidState
+	case *pkgfile.FormatError, *pkgfile.InstallError, *compat.FormatError, *archive.NotPackageError,
+		*archive.DamagedError:
+		return lip.CodeInvalidPackage
+	case *graph.ResolutionError:
+		return lip.CodeUnresolved
+	case *ref.Error, *ref.ModulePathError, *ref.GitRefError, *gitproto.ArgumentError, *semver.RangeError,
+		*semver.FormatError:
+		return lip.CodeInvalidArgument
+	case *doc.TOMLError:
+		return lip.CodeTOMLParse
+	case *doc.JSONError, *doc.JSONFileError:
+		return lip.CodeJSONParse
+	case *fetch.DownloadError, *fetch.UnavailableError, *archive.UnavailableError, *gitproto.StatusError,
+		*gitproto.RequestError, *gitproto.ServerError, *gitproto.UnsupportedServerError,
+		*gitproto.ProtocolError, *gitproto.RefNotFoundError, *url.Error, *net.OpError, *net.DNSError:
+		return lip.CodeDownloadFailed
+	}
+	if err == graph.ErrBuildClash {
+		return lip.CodeUnresolved
+	}
+	// The errors whose text starts with their code: those of package
+	// localcontent, catalog, config and modconfig.
+	word, _, _ := strings.Cut(err.Error(), ": ")
+	if codes[word] {
+		return word
+	}
+	return ""
+}
+
+// codes are the error codes of the SDK (lip.Code*).
+var codes = map[string]bool{}
+
+func init() {
+	for _, c := range []string{
+		lip.CodeTaskCancelled, lip.CodeIndexTimeout, lip.CodeIndexUnavailable, lip.CodeNotFound,
+		lip.CodeVersionNotFound, lip.CodeQueryFailed, lip.CodeFetchLLDB, lip.CodeGameVersionUnsupported,
+		lip.CodeLLNoCompatibleVersion, lip.CodeLLVersionUnsupported, lip.CodeNoAndroidBuild,
+		lip.CodeLocalNotFound, lip.CodeLocalNotAPackage, lip.CodeNotAModpack, lip.CodeInvalidGithubProxy,
+		lip.CodeWorkspaceLocked, lip.CodeInterrupted, lip.CodeInvalidArgument, lip.CodeInvalidPackage,
+		lip.CodeInvalidState, lip.CodeTOMLParse, lip.CodeJSONParse, lip.CodeAlreadyInstalled,
+		lip.CodeNotInstalled, lip.CodeUnresolved, lip.CodeDownloadFailed, lip.CodeFileConflict,
+		lip.CodeHookFailed, lip.CodeOperationFailed, lip.CodeModcfgPath, lip.CodeModcfgRead,
+		lip.CodeModcfgParse, lip.CodeModcfgValue, lip.CodeModcfgWrite,
+	} {
+		codes[c] = true
+	}
 }
 
 // Error is an operation that cannot be carried out. Error() is the message
@@ -55,8 +154,8 @@ func CodeOf(err error) string {
 type Error struct {
 	Msg string
 	Err error
-	// Code is the stable error code of the failure (Code*), "" when it has
-	// none.
+	// Code is the error code of the failure (lip.Code*), "" when its causes
+	// tell it (CodeOf).
 	Code string
 	// kind is the sentinel the error matches with errors.Is, if any.
 	kind error
