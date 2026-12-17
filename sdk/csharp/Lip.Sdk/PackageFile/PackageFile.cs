@@ -32,7 +32,7 @@ public static class PackageFile {
   /// Reads the state file of workspace (prot/state.json.5.scd); null when none exists.
   public static StateFile? ReadState(string workspace) {
     ArgumentNullException.ThrowIfNull(workspace);
-    IFileSystem fs = SdkTestHooks.CurrentFileSystem;
+    IFileSystem fs = SdkTestHooks.FileSystemForPath(workspace);
     LockFile? lockFile = new LockStore(fs).LoadSynchronously(workspace);
     return lockFile is null ? null : FromInternalState(lockFile);
   }
@@ -51,7 +51,7 @@ public static class PackageFile {
     }
 
     try {
-      IFileSystem fs = SdkTestHooks.CurrentFileSystem;
+      IFileSystem fs = SdkTestHooks.FileSystemForPath(directory);
       await PackageFiles.InitAsync(fs, directory, options.Id, cancellationToken);
       byte[] written = await fs.File.ReadAllBytesAsync(
           fs.Path.Join(directory, PackageFormat.FileName), cancellationToken);
@@ -77,7 +77,7 @@ public static class PackageFile {
     ArgumentNullException.ThrowIfNull(directory);
     ArgumentNullException.ThrowIfNull(answer);
     try {
-      IFileSystem fs = SdkTestHooks.CurrentFileSystem;
+      IFileSystem fs = SdkTestHooks.FileSystemForPath(directory);
       IReadOnlyList<string> notes = await PackageFiles.MigrateAsync(
           fs, directory, new AskerInteraction(answer), cancellationToken);
       foreach (string note in notes) {

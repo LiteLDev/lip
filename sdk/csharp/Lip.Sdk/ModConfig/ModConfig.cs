@@ -15,7 +15,7 @@ public static class ModConfig {
   /// Lists the configuration files of modDirectory as '/'-separated relative paths.
   public static IReadOnlyList<string> Files(string modDirectory) {
     ArgumentNullException.ThrowIfNull(modDirectory);
-    return ModConfigs.Files(SdkTestHooks.CurrentFileSystem, modDirectory);
+    return ModConfigs.Files(SdkTestHooks.FileSystemForPath(modDirectory), modDirectory);
   }
 
   /// Reads a mod configuration file and loads its schema.
@@ -126,7 +126,7 @@ public static class ModConfig {
   }
 
   private static ModConfigService CreateService(SchemaSource source) {
-    IFileSystem fs = SdkTestHooks.CurrentFileSystem;
+    IFileSystem fs = SdkTestHooks.FileSystemFor(source.Host.Environment);
     CacheService cache = new(fs, new SilentUserInteraction(), source.Host.Environment.CacheDir);
     return new ModConfigService(
         fs,

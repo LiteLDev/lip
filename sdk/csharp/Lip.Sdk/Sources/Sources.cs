@@ -13,7 +13,7 @@ public static class Sources {
   /// Opens a directory archive at path.
   public static IArchiveSource Directory(string path) {
     ArgumentNullException.ThrowIfNull(path);
-    IFileSystem fs = SdkTestHooks.CurrentFileSystem;
+    IFileSystem fs = SdkTestHooks.FileSystemForPath(path);
     string full = fs.Path.GetFullPath(path);
     if (!fs.Directory.Exists(full)) {
       throw new LipException(
@@ -26,7 +26,7 @@ public static class Sources {
   /// Opens a ZIP archive at path.
   public static IArchiveSource Zip(string path) {
     ArgumentNullException.ThrowIfNull(path);
-    IFileSystem fs = SdkTestHooks.CurrentFileSystem;
+    IFileSystem fs = SdkTestHooks.FileSystemForPath(path);
     string full = fs.Path.GetFullPath(path);
     if (!fs.File.Exists(full)) {
       throw new LipException(

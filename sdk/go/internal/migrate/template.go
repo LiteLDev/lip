@@ -343,8 +343,8 @@ func unquote(body string, q byte) (string, error) {
 			if i+1+n > len(body) {
 				return "", fmt.Errorf("%w: bad escape", errTemplate)
 			}
-			cp, err := strconv.ParseUint(body[i+1:i+1+n], 16, 32)
-			if err != nil {
+			cp, err := strconv.ParseUint(body[i+1:i+1+n], 16, 16)
+			if err != nil || cp > 0xffff {
 				return "", fmt.Errorf("%w: bad escape", errTemplate)
 			}
 			i += n
@@ -352,7 +352,7 @@ func unquote(body string, q byte) (string, error) {
 			// Join a \uD800-\uDBFF \uDC00-\uDFFF pair into one code point
 			// (C# strings are UTF-16); lone surrogates become U+FFFD.
 			if utf16.IsSurrogate(r) && r < 0xdc00 && i+7 <= len(body) && body[i+1] == '\\' && body[i+2] == 'u' {
-				if lo, err := strconv.ParseUint(body[i+3:i+7], 16, 32); err == nil {
+				if lo, err := strconv.ParseUint(body[i+3:i+7], 16, 16); err == nil && lo <= 0xffff {
 					if dec := utf16.DecodeRune(r, rune(lo)); dec != utf8.RuneError {
 						r = dec
 						i += 6

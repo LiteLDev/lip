@@ -616,6 +616,7 @@ public static class TestClients {
           _roots.Remove(root);
         }
 
+        SdkTestHooks.UnbindPath(root);
         return;
       }
       catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
@@ -691,15 +692,17 @@ public static class TestClients {
   /// the tests.
   public static LipWorkspace CmdClient(
       FileSystem fs, IUserInteraction interaction, Func<Stream> hookOutput, string root,
-      ISystemPreparer? systemPreparer = null) =>
-      TuiHarness.CreateWorkspace(
-          fs,
-          interaction,
-          hookOutput,
-          root,
-          configDir: Path.Join(root, ".lip", "test-user-config"),
-          gameProvider: new FakeGameProvider(fs),
-          confirmer: new UserInteractionConfirmer(interaction, systemPreparer, () => root));
+      ISystemPreparer? systemPreparer = null) {
+    SdkTestHooks.BindPath(root, fs);
+    return TuiHarness.CreateWorkspace(
+        fs,
+        interaction,
+        hookOutput,
+        root,
+        configDir: Path.Join(root, ".lip", "test-user-config"),
+        gameProvider: new FakeGameProvider(fs),
+        confirmer: new UserInteractionConfirmer(interaction, systemPreparer, () => root));
+  }
 }
 
 /// An in-memory IEnvironment for tests with optional custom configDir and HTTP transport.

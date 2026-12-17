@@ -343,8 +343,9 @@ func (c *CurseForgeClient) Packages(ctx context.Context, project int64) ([]strin
 			}
 			relType := 0
 			if f.ReleaseType != nil {
-				rt, _ := strconv.ParseInt(f.ReleaseType.String(), 10, 64)
-				relType = int(rt)
+				if rt, err := strconv.Atoi(f.ReleaseType.String()); err == nil {
+					relType = rt
+				}
 			}
 			if v, err := semver.ParseStrict(FileVersion(fileID, relType)); err == nil && !slices.ContainsFunc(vs, v.Equal) {
 				vs = append(vs, v)

@@ -24,7 +24,7 @@ public static class Modpack {
     }
 
     try {
-      IFileSystem fs = SdkTestHooks.CurrentFileSystem;
+      IFileSystem fs = SdkTestHooks.FileSystemForPath(workspace);
       LockFile lockFile = PackageFile.PackageFile.ToInternalState(state);
       string gameBuildHint = state.Side == "client" ? "" : (game.BuildHint.Length > 0 ? game.BuildHint : "windows");
       InternalModpackPlan internalPlan = ModpackExport.Plan(
@@ -176,7 +176,7 @@ public sealed class ModpackPlan {
     ArgumentNullException.ThrowIfNull(meta);
     ArgumentNullException.ThrowIfNull(output);
     try {
-      IFileSystem fs = SdkTestHooks.CurrentFileSystem;
+      IFileSystem fs = SdkTestHooks.FileSystemForPath(workspace);
       if (fs.File.Exists(new LockStore(fs).GetJournalPath(workspace))) {
         throw new LipException(
             ErrorCodes.PkgOperationFailed,

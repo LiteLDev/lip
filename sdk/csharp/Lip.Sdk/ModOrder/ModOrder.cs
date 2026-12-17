@@ -12,7 +12,7 @@ public static class ModOrder {
       CancellationToken cancellationToken = default) {
     ArgumentNullException.ThrowIfNull(instance);
     try {
-      return await ModLoadOrder.ComputeAsync(SdkTestHooks.CurrentFileSystem, instance, preferred, cancellationToken)
+      return await ModLoadOrder.ComputeAsync(SdkTestHooks.FileSystemForPath(instance), instance, preferred, cancellationToken)
           ?? [];
     }
     catch (OperationCanceledException ex) when (cancellationToken.IsCancellationRequested) {
@@ -28,7 +28,7 @@ public static class ModOrder {
       CancellationToken cancellationToken = default) {
     ArgumentNullException.ThrowIfNull(instance);
     try {
-      await ModLoadOrder.WriteAsync(SdkTestHooks.CurrentFileSystem, instance, preferred, cancellationToken);
+      await ModLoadOrder.WriteAsync(SdkTestHooks.FileSystemForPath(instance), instance, preferred, cancellationToken);
     }
     catch (OperationCanceledException ex) when (cancellationToken.IsCancellationRequested) {
       throw new LipException(ErrorCodes.PkgTaskCancelled, "Writing mod order was cancelled.", ex);
@@ -44,7 +44,7 @@ public static class ModOrder {
       CancellationToken cancellationToken = default) {
     ArgumentNullException.ThrowIfNull(instance);
     try {
-      return await ModLoadOrder.LoadAsync(SdkTestHooks.CurrentFileSystem, instance, cancellationToken) ?? [];
+      return await ModLoadOrder.LoadAsync(SdkTestHooks.FileSystemForPath(instance), instance, cancellationToken) ?? [];
     }
     catch (OperationCanceledException ex) when (cancellationToken.IsCancellationRequested) {
       throw new LipException(ErrorCodes.PkgTaskCancelled, "Loading mod order was cancelled.", ex);
@@ -55,6 +55,6 @@ public static class ModOrder {
   /// "Preferred order").
   public static IReadOnlyList<string> LegacyPreferred(string modsDirectory) {
     ArgumentNullException.ThrowIfNull(modsDirectory);
-    return ModLoadOrder.LegacyPreferred(SdkTestHooks.CurrentFileSystem, modsDirectory);
+    return ModLoadOrder.LegacyPreferred(SdkTestHooks.FileSystemForPath(modsDirectory), modsDirectory);
   }
 }

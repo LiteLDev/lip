@@ -44,7 +44,7 @@ public static class EngineFactory {
       string side,
       string platform,
       CancellationToken cancellationToken = default) =>
-      ReadLocal(SdkTestHooks.CurrentFileSystem, path, new EngineOptions(side, platform), cancellationToken);
+      ReadLocal(SdkTestHooks.FileSystemForPath(path), path, new EngineOptions(side, platform), cancellationToken);
 
   internal static async Task<LocalPackage> ReadLocal(
       IFileSystem fs,
