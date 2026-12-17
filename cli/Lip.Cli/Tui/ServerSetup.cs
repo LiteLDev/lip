@@ -1,63 +1,116 @@
 using Lip.Cli.Host;
-using Lip.Sdk.Mcmod;
-using Lip.Sdk.PublicApi;
+using Lip.Sdk.Catalog;
+using Lip.Sdk.Engine;
+using Lip.Sdk.Versions;
 using Semver;
-using GameVersion = Lip.Sdk.Mcmod.GameVersion;
 
 namespace Lip.Cli.Tui;
 
-/// What the interface needs of lip to set up a server (prot/lip-tui.1.scd, "Server setup"): the
-/// versions of the game, the versions of LeviLamina that fit one, which the file of LeviLamina
-/// in the catalogue tells, and lip setup, each with the client of the directory of the server.
-/// Give the three the same session, and the setup reads of the network only what reading the
-/// versions did not.
-public interface IServerSetup {
-  Task<IReadOnlyList<GameVersion>> GameVersions(
-      LipClient client, OperationSession? session = null);
-
-  Task<IReadOnlyList<SemVersion>> LoaderVersions(
-      LipClient client,
-      SemVersion game,
-      CancellationToken cancellationToken,
-      OperationSession? session = null);
-
-  /// lip setup, as AppContext.PlanAndRun carries it out: its plan is confirmed by the user
-  /// when it is not a dry run. Returns what it changed, or would change.
-  Task<OperationResult> Setup(LipClient client, SetupRequest request, OperationRun run);
+/// A version of the game offered for server setup (prot/lip-tui.1.scd, "Server setup"): whether it
+/// has Windows and/or Linux server builds.
+public sealed record ServerGameOption(SemVersion Version, bool Windows, bool Linux) {
+  public bool Has(GameBuild build) => build == GameBuild.Linux ? Linux : Windows;
 }
 
-/// The server setup of LipClient.
+/// What the interface needs of lip to set up a server (prot/lip-tui.1.scd, "Server setup").
+public interface IServerSetup {
+  Task<IReadOnlyList<ServerGameOption>> GameVersions(
+      LipWorkspace workspace, CancellationToken cancellationToken = default);
+
+  Task<IReadOnlyList<SemVersion>> LoaderVersions(
+      LipWorkspace workspace,
+      SemVersion game,
+      CancellationToken cancellationToken);
+
+  Task<PlanOutcome> Setup(LipWorkspace workspace, SetupRequest request, OperationRun run);
+}
+
+/// Default server setup using Lip.Sdk.Catalog.CatalogClient and Lip.Sdk.Engine.Engine.
 public sealed class ClientServerSetup : IServerSetup {
   public static readonly ClientServerSetup Instance = new();
 
   private ClientServerSetup() {
   }
 
-  public Task<IReadOnlyList<GameVersion>> GameVersions(
-      LipClient client, OperationSession? session = null) =>
-      client.GameVersions(session);
+  public async Task<IReadOnlyList<ServerGameOption>> GameVersions(
+      LipWorkspace workspace, CancellationToken cancellationToken = default) {
+    IReadOnlyList<GameVersion> win = await workspace.Catalog.GameVersionsAsync(
+        "server", "win-x64", cancellationToken);
+    IReadOnlyList<GameVersion> linux = await workspace.Catalog.GameVersionsAsync(
+        "server", "linux-x64", cancellationToken);
 
-  public Task<IReadOnlyList<SemVersion>> LoaderVersions(
-      LipClient client,
+    Dictionary<string, (bool Win, bool Lin)> byVersion = new(StringComparer.Ordinal);
+    void Add(IEnumerable<GameVersion> list, bool isLinux) {
+      foreach (GameVersion g in list) {
+        foreach (string name in g.Patch is { } p ? (string[])[g.Release, p] : [g.Release]) {
+          (bool w, bool l) = byVersion.GetValueOrDefault(name);
+          byVersion[name] = isLinux ? (w, true) : (true, l);
+        }
+      }
+    }
+
+    Add(win, isLinux: false);
+    Add(linux, isLinux: true);
+
+    List<ServerGameOption> parsed = [];
+    foreach ((string key, (bool w, bool l)) in byVersion) {
+      if (SemVersion.TryParse(key, SemVersionStyles.Strict, out SemVersion? v)) {
+        parsed.Add(new ServerGameOption(v, w, l));
+      }
+    }
+
+    return [
+      .. parsed.Where(o => !o.Version.IsPrerelease)
+          .OrderByDescending(o => o.Version, SemVersion.PrecedenceComparer)
+          .Concat(parsed.Where(o => o.Version.IsPrerelease)
+              .OrderByDescending(o => o.Version, SemVersion.PrecedenceComparer)),
+    ];
+  }
+
+  public async Task<IReadOnlyList<SemVersion>> LoaderVersions(
+      LipWorkspace workspace,
       SemVersion game,
-      CancellationToken cancellationToken,
-      OperationSession? session = null) =>
-      client.LoaderVersions(game, cancellationToken, session);
+      CancellationToken cancellationToken) {
+    Detail loader = await workspace.Catalog.DetailAsync(
+        GameSetup.LoaderRepository, cancellationToken);
+    GameVersion gameVer = Versions.ParseGame(game.ToString())
+        ?? new GameVersion(game.ToString(), $"{game.Major}.{game.Minor}.{game.Patch}",
+            game.IsPrerelease ? game.ToString() : null, "windows");
+    List<(SemVersion Version, bool Prerelease)> matching = [];
+    foreach (DetailVersion v in loader.Versions) {
+      if (!SemVersion.TryParse(v.Version, SemVersionStyles.Strict, out SemVersion? semver)) {
+        continue;
+      }
 
-  /// As lip setup does (SetupCommand): lip agrees to change the game when the user accepts its
-  /// license.
-  public async Task<OperationResult> Setup(
-      LipClient client, SetupRequest request, OperationRun run) {
+      if (v.Variants.TryGetValue("", out IReadOnlyList<Entry>? entries)
+          && entries.Any(e => e.Side == "server"
+              && (e.Platform.Length == 0 || e.Platform == GameSetup.ServerPlatform)
+              && e.Deps.Any(d => GameSetup.IsGameId(d.Key)
+                  && Versions.GameSatisfies(gameVer, d.Value)))) {
+        matching.Add((semver, Versions.IsPrerelease(v.Version)));
+      }
+    }
+
+    return [.. matching.OrderBy(m => m.Prerelease ? 1 : 0).Select(m => m.Version)];
+  }
+
+  public async Task<PlanOutcome> Setup(
+      LipWorkspace workspace, SetupRequest request, OperationRun run) {
+    if (run.DryRun) {
+      return PlanOutcome.Of(await run.Engine.PlanSetupAsync(request, run.Token));
+    }
+
     LipClients.UseOptions(
-        client, acceptRosettaLicense: false, assumeYes: false, GameConsent.License,
+        workspace, acceptRosettaLicense: false, assumeYes: false, GameConsent.License,
         run.AcceptEula);
     try {
-      return await client.Setup(
-          request, run.DryRun, run.Token, run.AcceptEula, confirmed: true, run.Session);
+      bool ignoreScripts = await workspace.IgnoreScriptsAsync(false, run.Token);
+      await run.Engine.SetupAsync(
+          request, new OperationOptions(DryRun: false, IgnoreScripts: ignoreScripts), run.Token);
+      return PlanOutcome.Empty;
     }
     finally {
-      // The other operations of the client are not setups.
-      LipClients.UseOptions(client, acceptRosettaLicense: false, assumeYes: false);
+      LipClients.UseOptions(workspace, acceptRosettaLicense: false, assumeYes: false);
     }
   }
 }

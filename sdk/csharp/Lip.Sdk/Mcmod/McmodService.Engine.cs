@@ -8,7 +8,7 @@ namespace Lip.Sdk.Mcmod;
 
 /// The operations of the engine beside install, uninstall, update and list (prot/lip-sdk.3.scd,
 /// "engine"): plan, recover, hasJournal, adopt, and the local mods of the folders of mods/.
-public partial class McmodService {
+internal partial class McmodService {
   /// The changes that the dry run of Plan would make, in the flow of Plan only.
   private readonly AsyncLocal<StrongBox<IReadOnlyList<PlannedPackage>?>?> _planned = new();
 
@@ -46,7 +46,7 @@ public partial class McmodService {
       planned.Add(new PlannedPackage(
           VirtualGame.Id,
           gameInstall.Package.Version.ToString(),
-          gameReplaced is null ? PlannedAction.Install : PlannedAction.Replace,
+          gameReplaced is null ? PlannedActions.Install : PlannedActions.Replace,
           false,
           WantedGame(gameInstall.Package.Version, gameRecord ?? new LockedGame {
             Build = VirtualGame.BuildOf(gameInstall.Package.Version),
@@ -62,7 +62,7 @@ public partial class McmodService {
     foreach (UninstallChange change in changes.OfType<UninstallChange>()) {
       if (!VirtualGame.Is(change.Package.Id) && !Reinstalled(change.Package.Identity)) {
         planned.Add(new PlannedPackage(change.Package.Identity, change.Package.Version,
-            PlannedAction.Uninstall, await RecordedFromToothJson(workspace, change.Package)));
+            PlannedActions.Uninstall, await RecordedFromToothJson(workspace, change.Package)));
       }
     }
 
@@ -71,8 +71,8 @@ public partial class McmodService {
           candidate.Package.Identity,
           candidate.Package.Version.ToString(),
           workspace.Lock.Packages.Any(p => SameIdentity(p.Identity, candidate.Package.Identity))
-              ? PlannedAction.Replace
-              : PlannedAction.Install,
+              ? PlannedActions.Replace
+              : PlannedActions.Install,
           ReadFrom(candidate) ?? false));
     }
 
@@ -81,8 +81,10 @@ public partial class McmodService {
       if (!VirtualGame.Is(package.Id) && !Reinstalled(package.Identity)
           && workspace.Lock.Packages.FirstOrDefault(
               p => SameIdentity(p.Identity, package.Identity)) is { } before
-          && before.Explicit != package.Explicit) {
-        planned.Add(new PlannedPackage(package.Identity, package.Version, PlannedAction.Mark,
+          && (before.Explicit != package.Explicit
+              || (!string.Equals(before.Ref, package.Ref, StringComparison.Ordinal)
+                  && package.Ref.Contains('@', StringComparison.Ordinal)))) {
+        planned.Add(new PlannedPackage(package.Identity, package.Version, PlannedActions.Mark,
             await RecordedFromToothJson(workspace, before)));
       }
     }
@@ -107,13 +109,10 @@ public partial class McmodService {
   /// Takes the workspace lock and finishes or undoes what an interrupted operation left in the
   /// journal, as every operation does first. Returns whether there was such an operation.
   public async Task<bool> Recover(CancellationToken cancellationToken = default) {
-    if (!HasJournal()) {
-      return false;
-    }
-
+    bool hasJournal = HasJournal();
     using WorkspaceMutex? mutex =
         await BeginOperation(new OperationOptions(CancellationToken: cancellationToken));
-    return true;
+    return hasJournal;
   }
 
   /// Adopts the content of the workspace that no package owns (prot/lip-workspace.7.scd,

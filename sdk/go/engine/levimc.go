@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/LiteLDev/lip/sdk/go/pkgmodel"
+	"github.com/LiteLDev/lip/sdk/go/internal/pkgmodel"
 )
 
 // The lists of the builds of the game that the engine reads from levimc.org
@@ -115,7 +115,7 @@ func (c *levimcClient) gameBuilds(ctx context.Context, side, platform, buildHint
 	abi, ok := map[string]string{"android-arm64": "arm64-v8a", "android-arm": "armeabi-v7a",
 		"android-x64": "x86_64", "android-x86": "x86"}[platform]
 	if !ok {
-		return nil, &Error{Msg: fmt.Sprintf("levimc.org lists no builds of the game for %s %s.", side, platform)}
+		return nil, &engineError{Msg: fmt.Sprintf("levimc.org lists no builds of the game for %s %s.", side, platform)}
 	}
 	body, err := c.get(ctx, "mc/android/versions/index.json")
 	if err != nil {

@@ -1,24 +1,17 @@
-// Package curseforge reads CurseForge (https://www.curseforge.com/minecraft-bedrock)
-// with an API key that the host gives: the browsing feed of a search
-// (prot/lip-tui.1.scd, "CurseForge"), the versions and the description of
-// a project, and the versions and groups of the files of a project
-// (prot/lip-package.7.scd, "CurseForge"). It keeps nothing on disk.
-//
-// A project is named by the package id curseforge.com/<id> (IsProject).
-// Without an API key (a nil Reader) nothing is read: Client.Available is
-// false and every read fails with catalog.ErrIndexUnavailable.
+// Package curseforge provides the CurseForge API client, file version
+// formatting and file grouping (prot/lip-sdk.3.scd, "curseforge";
+// prot/lip-package.7.scd, "CurseForge").
 package curseforge
 
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"html"
 	"io"
 	"math"
 	"net/http"
 	"net/url"
+	"path"
 	"regexp"
 	"slices"
 	"strconv"
@@ -26,413 +19,407 @@ import (
 	"sync"
 	"time"
 
-	"github.com/LiteLDev/lip/sdk/go/catalog"
-	"github.com/LiteLDev/lip/sdk/go/engine"
-	"github.com/LiteLDev/lip/sdk/go/httpclient"
-	"github.com/LiteLDev/lip/sdk/go/semver"
+	lip "github.com/LiteLDev/lip/sdk/go"
+	"github.com/LiteLDev/lip/sdk/go/host"
+	"github.com/LiteLDev/lip/sdk/go/internal/httpclient"
+	"github.com/LiteLDev/lip/sdk/go/internal/semver"
 )
 
 const (
-	// APIURL is where the CurseForge API is.
-	APIURL = engine.CurseForgeAPI
-	// Host is the host of the package ids of CurseForge projects.
-	Host = "curseforge.com"
-	// BedrockGameID is the game id of Minecraft Bedrock.
-	BedrockGameID = 78022
-	// PageSize is how many projects a page of the search API has at most.
-	PageSize = 50
-	// Limit is how many projects the search API gives at most, from the
-	// first.
-	Limit = 10000
-	// MaxAge is how long a feed, the classes and the details of projects
-	// are kept (catalog.DefaultMaxAge).
-	MaxAge = catalog.DefaultMaxAge
-	// RequestTimeout bounds each request to the API.
-	RequestTimeout = catalog.RequestTimeout
+	apiURL         = "https://api.curseforge.com/v1"
+	cfHost         = "curseforge.com"
+	bedrockGameID  = 78022
+	javaGameID     = 432
+	shadersClass   = 6552
+	pageSize       = 50
+	browseLimit    = 10000
+	requestTimeout = 20 * time.Second
+	cacheMaxAge    = 10 * time.Minute
+	releaseWindow  = 30 * time.Minute
 )
 
-// ClassSlugs are the slugs of the classes of Minecraft Bedrock whose
-// content a feed lists.
-var ClassSlugs = []string{"addons", "maps", "worlds", "texture-packs", "scripts"}
+var (
+	classSlugs       = []string{"addons", "maps", "worlds", "texture-packs", "scripts"}
+	installableTypes = []string{".mcaddon", ".mcpack", ".mcworld"}
+	gameVersionRe    = regexp.MustCompile(`^([0-9]+)\.([0-9]+)(?:\.([0-9]+))?$`)
+	cfWordRe         = regexp.MustCompile(`[a-z0-9]+`)
+	cfVersionWordRe  = regexp.MustCompile(`^v?[0-9]+$`)
+)
 
-// installableTypes are the extensions of the files a listed project has
-// among its latest files.
-var installableTypes = []string{".mcaddon", ".mcpack", ".mcworld"}
+type cfSide int
 
-// Reader reads a URL of the CurseForge API with the API key of the host
-// (the header x-api-key), following redirects, and returns the body of a
-// 2xx response.
-type Reader = engine.CurseForgeReader
+const (
+	cfNoSide cfSide = iota
+	cfBehavior
+	cfResource
+)
 
-// HTTPReader is a Reader that sends HTTPS GET requests with hc (an HTTP
-// client of httpclient.Transport and RequestTimeout when nil) and the
-// header x-api-key; nil when apiKey is "", which reads nothing.
-func HTTPReader(hc *http.Client, apiKey string) Reader {
-	if apiKey == "" {
-		return nil
-	}
-	if hc == nil {
-		hc = &http.Client{Transport: httpclient.Transport, Timeout: RequestTimeout}
-	}
-	return func(ctx context.Context, u string) ([]byte, error) {
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
-		if err != nil {
-			return nil, err
-		}
-		req.Header.Set("x-api-key", apiKey)
-		req.Header.Set("Accept", "application/json")
-		resp, err := hc.Do(req)
-		if err != nil {
-			return nil, err
-		}
-		defer resp.Body.Close()
-		if resp.StatusCode < 200 || resp.StatusCode > 299 {
-			_, _ = io.Copy(io.Discard, resp.Body)
-			return nil, fmt.Errorf("GET %s: status %d", u, resp.StatusCode)
-		}
-		return io.ReadAll(resp.Body)
-	}
+var cfSideWords = map[string]cfSide{
+	"b": cfBehavior, "bp": cfBehavior, "beh": cfBehavior,
+	"behavior": cfBehavior, "behaviour": cfBehavior,
+	"behaviors": cfBehavior, "behaviours": cfBehavior,
+	"r": cfResource, "rp": cfResource, "res": cfResource,
+	"resource": cfResource, "resources": cfResource,
 }
 
-var projectID = regexp.MustCompile(`(?i)^curseforge\.com/([1-9][0-9]*)$`)
+// CurseForgeClient reads the CurseForge API using the host's API key and HTTP
+// transport.
+type CurseForgeClient struct {
+	APIKey string `json:"apiKey"`
 
-// IsProject reports whether a package id (or identity, with "#<variant>")
-// names a project of CurseForge: curseforge.com/<id>, compared ASCII
-// case-insensitively, <id> a decimal number without leading zeros.
-func IsProject(id string) bool { return ProjectID(id) != "" }
-
-// ProjectID is the id of the project that a package id names, "" when it
-// names none (IsProject).
-func ProjectID(id string) string {
-	id, _, _ = strings.Cut(strings.TrimSpace(id), "#")
-	if m := projectID.FindStringSubmatch(id); m != nil {
-		return m[1]
-	}
-	return ""
-}
-
-// FileInfo is what FileGroups reads of a file of a project.
-type FileInfo = engine.CurseForgeFileInfo
-
-// FileVersion is the version of the package of the file fileID of a
-// project, whose release type (1 release, 2 beta, 3 alpha) is releaseType:
-// <fileID>.0.0, -beta or -alpha.
-func FileVersion(fileID, releaseType int64) string {
-	return engine.CurseForgeFileVersion(fileID, releaseType)
-}
-
-// FileGroups are the files released together as the behavior pack and the
-// resource pack of one add-on, which are one package: it maps the id of
-// each file of such a pair to the ids of both, in ascending order
-// (prot/lip-package.7.scd, "CurseForge").
-func FileGroups(files []FileInfo) map[int64][]int64 { return engine.CurseForgeFileGroups(files) }
-
-// Client reads CurseForge. Its zero value reads nothing.
-type Client struct {
-	// Read reads the API with the host's API key; nil reads nothing
-	// (Available).
-	Read Reader
-	// Side and Platform are what the packages of the feed are listed for
-	// (catalog.Package.Side and Platform); "" means catalog.DefaultSide and
-	// catalog.DefaultPlatform.
-	Side     string
-	Platform string
-	// Now tells the time; nil is time.Now.
-	Now func() time.Time
-
+	host    host.Host
 	mu      sync.Mutex
-	feeds   map[feedKey]*Feed
-	classes *kept[map[int64]bool]
-	details map[string]**kept[*Detail]
+	classes map[int64]bool
+	classAt time.Time
 }
 
-// NewClient is a client that reads with read.
-func NewClient(read Reader) *Client { return &Client{Read: read} }
-
-type feedKey struct{ search, sort string }
-
-type kept[T any] struct {
-	at   time.Time
-	done chan struct{}
-	val  T
-	err  error
-}
-
-// Available reports whether CurseForge can be read: not without an API key.
-func (c *Client) Available() bool { return c != nil && c.Read != nil }
-
-func (c *Client) now() time.Time {
-	if c.Now != nil {
-		return c.Now()
+// Open opens a CurseForgeClient with apiKey and host.
+func Open(apiKey string, h host.Host) *CurseForgeClient {
+	return &CurseForgeClient{
+		APIKey: apiKey,
+		host:   h,
 	}
-	return time.Now()
 }
 
-func (c *Client) fresh(at time.Time) bool { return c.now().Sub(at) <= MaxAge }
-
-// errUnavailable is a failure to read CurseForge.
-func errUnavailable(format string, args ...any) error {
-	return fmt.Errorf("%w: "+format, append([]any{catalog.ErrIndexUnavailable}, args...)...)
+// CurseForgeFile holds metadata of one file of a CurseForge project for
+// FileGroups.
+type CurseForgeFile struct {
+	ID           int64     `json:"id"`
+	FileName     string    `json:"fileName"`
+	ReleaseType  int       `json:"releaseType"`
+	GameVersions []string  `json:"gameVersions"`
+	FileDate     time.Time `json:"fileDate"`
 }
 
-// read reads a URL of the API as a JSON document.
-func (c *Client) read(ctx context.Context, u string) (map[string]json.RawMessage, error) {
-	if !c.Available() {
-		return nil, errUnavailable("there is no CurseForge API key, so CurseForge cannot be read")
+// CurseForgeFeed is one page of CurseForge browsing results.
+type CurseForgeFeed struct {
+	Items []CurseForgeProject `json:"items"`
+	Total int64               `json:"total"`
+}
+
+// CurseForgeProject is a CurseForge project in a browsing feed.
+type CurseForgeProject struct {
+	ID           string   `json:"id"`
+	Name         string   `json:"name"`
+	Summary      string   `json:"summary"`
+	Owner        string   `json:"owner"`
+	Tags         []string `json:"tags"`
+	GameVersions []string `json:"gameVersions"`
+	Downloads    *int64   `json:"downloads,omitempty"`
+	Updated      string   `json:"updated"`
+	Created      string   `json:"created"`
+	URL          string   `json:"url"`
+}
+
+// FileVersion returns the package version string for fileID and releaseType.
+func FileVersion(fileID int64, releaseType int) string {
+	v := strconv.FormatInt(fileID, 10) + ".0.0"
+	switch releaseType {
+	case 1:
+	case 2:
+		v += "-beta"
+	default:
+		v += "-alpha"
 	}
-	rctx, cancel := context.WithTimeout(ctx, RequestTimeout)
+	return v
+}
+
+func releaseKey(fileName string) (string, cfSide) {
+	name := strings.ToLower(path.Base(strings.ReplaceAll(fileName, "\\", "/")))
+	if !strings.HasSuffix(name, ".mcpack") {
+		return "", cfNoSide
+	}
+	name = strings.TrimSuffix(name, ".mcpack")
+	var words []string
+	side := cfNoSide
+	for _, w := range cfWordRe.FindAllString(name, -1) {
+		if s, ok := cfSideWords[w]; ok {
+			if side != cfNoSide && side != s {
+				return "", cfNoSide
+			}
+			side = s
+			continue
+		}
+		if w == "pack" || cfVersionWordRe.MatchString(w) {
+			continue
+		}
+		words = append(words, w)
+	}
+	if side == cfNoSide || len(words) == 0 {
+		return "", cfNoSide
+	}
+	return strings.Join(words, " "), side
+}
+
+// FileGroups groups files released together as one add-on, mapping each file
+// id to the ids in its group.
+func FileGroups(files []CurseForgeFile) map[int64][]int64 {
+	type keyed struct {
+		file CurseForgeFile
+		side cfSide
+	}
+	byKey := map[string][]keyed{}
+	var keys []string
+	for _, f := range files {
+		key, side := releaseKey(f.FileName)
+		if key == "" || f.FileDate.IsZero() {
+			continue
+		}
+		vs := slices.Clone(f.GameVersions)
+		slices.Sort(vs)
+		vs = slices.Compact(vs)
+		full := key + "\x00" + strings.Join(vs, ",") + "\x00" + strconv.Itoa(f.ReleaseType)
+		if _, ok := byKey[full]; !ok {
+			keys = append(keys, full)
+		}
+		byKey[full] = append(byKey[full], keyed{f, side})
+	}
+	groups := map[int64][]int64{}
+	for _, key := range keys {
+		candidates := byKey[key]
+		slices.SortFunc(candidates, func(a, b keyed) int { return a.file.FileDate.Compare(b.file.FileDate) })
+		for i := 0; i+1 < len(candidates); i++ {
+			a, b := candidates[i], candidates[i+1]
+			if a.side == b.side || b.file.FileDate.Sub(a.file.FileDate) > releaseWindow {
+				continue
+			}
+			if i > 0 && candidates[i-1].file.FileDate.Sub(a.file.FileDate) > -releaseWindow {
+				continue
+			}
+			if i+2 < len(candidates) && candidates[i+2].file.FileDate.Sub(b.file.FileDate) < releaseWindow {
+				continue
+			}
+			pair := []int64{min(a.file.ID, b.file.ID), max(a.file.ID, b.file.ID)}
+			groups[a.file.ID], groups[b.file.ID] = pair, pair
+			i++
+		}
+	}
+	return groups
+}
+
+func (c *CurseForgeClient) getJSON(ctx context.Context, rawURL string) (map[string]json.RawMessage, error) {
+	if ctx != nil {
+		if err := ctx.Err(); err != nil {
+			return nil, &lip.Error{Code: lip.CodeTaskCancelled, Message: err.Error(), Err: err}
+		}
+	}
+	if c == nil || strings.TrimSpace(c.APIKey) == "" {
+		return nil, &lip.Error{
+			Code:    lip.CodeIndexUnavailable,
+			Message: "there is no CurseForge API key, so CurseForge cannot be read",
+		}
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	reqCtx, cancel := context.WithTimeout(ctx, requestTimeout)
 	defer cancel()
-	body, err := c.Read(rctx, u)
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, rawURL, nil)
+	if err != nil {
+		return nil, &lip.Error{Code: lip.CodeIndexUnavailable, Message: err.Error(), Err: err}
+	}
+	req.Header.Set("x-api-key", c.APIKey)
+	req.Header.Set("Accept", "application/json")
+	resp, err := httpclient.ForEnv(c.host.Environment).Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
-			return nil, ctx.Err()
+			return nil, &lip.Error{Code: lip.CodeTaskCancelled, Message: ctx.Err().Error(), Err: ctx.Err()}
 		}
-		return nil, errUnavailable("could not read %s of CurseForge: %v", u, err)
+		return nil, &lip.Error{Code: lip.CodeIndexUnavailable, Message: fmt.Sprintf("could not read %s of CurseForge: %v", rawURL, err), Err: err}
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		_, _ = io.Copy(io.Discard, resp.Body)
+		return nil, &lip.Error{Code: lip.CodeNotFound, Message: fmt.Sprintf("CurseForge returned 404 for %s", rawURL)}
+	}
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		_, _ = io.Copy(io.Discard, resp.Body)
+		return nil, &lip.Error{Code: lip.CodeIndexUnavailable, Message: fmt.Sprintf("GET %s: status %d", rawURL, resp.StatusCode)}
+	}
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, &lip.Error{Code: lip.CodeTaskCancelled, Message: ctx.Err().Error(), Err: ctx.Err()}
+		}
+		return nil, &lip.Error{Code: lip.CodeIndexUnavailable, Message: err.Error(), Err: err}
 	}
 	var doc map[string]json.RawMessage
-	if json.Unmarshal(body, &doc) != nil || doc == nil {
-		return nil, errUnavailable("CurseForge answered %s in a form that is not read", u)
+	if err := json.Unmarshal(body, &doc); err != nil || doc == nil {
+		return nil, &lip.Error{Code: lip.CodeIndexUnavailable, Message: fmt.Sprintf("CurseForge answered %s in a form that is not read", rawURL), Err: err}
 	}
 	return doc, nil
 }
 
-// once runs load for a cached value in slot (which it reads and writes
-// with c.mu held), sharing one load between callers and keeping its result
-// for MaxAge; a failed load is not kept.
-func once[T any](c *Client, ctx context.Context, slot func() **kept[T], load func(context.Context) (T, error)) (T, error) {
+func (c *CurseForgeClient) getClasses(ctx context.Context) (map[int64]bool, error) {
 	c.mu.Lock()
-	p := slot()
-	k := *p
-	if k != nil {
-		select {
-		case <-k.done:
-			if k.err != nil || !c.fresh(k.at) {
-				k = nil
-			}
-		default:
-		}
-	}
-	if k == nil {
-		k = &kept[T]{at: c.now(), done: make(chan struct{})}
-		*p = k
-		go func() {
-			// The load outlives the caller that started it: another caller
-			// may wait for it.
-			k.val, k.err = load(context.WithoutCancel(ctx))
-			close(k.done)
-		}()
+	if c.classes != nil && time.Since(c.classAt) <= cacheMaxAge {
+		res := c.classes
+		c.mu.Unlock()
+		return res, nil
 	}
 	c.mu.Unlock()
-	select {
-	case <-k.done:
-		return k.val, k.err
-	case <-ctx.Done():
-		var zero T
-		return zero, ctx.Err()
+
+	doc, err := c.getJSON(ctx, fmt.Sprintf("%s/categories?gameId=%d&classesOnly=true", apiURL, bedrockGameID))
+	if err != nil {
+		return nil, err
 	}
+	var data []struct {
+		ID   *json.Number `json:"id"`
+		Slug *string      `json:"slug"`
+	}
+	_ = json.Unmarshal(doc["data"], &data)
+	classes := map[int64]bool{}
+	for _, d := range data {
+		if d.ID == nil || d.Slug == nil {
+			continue
+		}
+		if id, err := d.ID.Int64(); err == nil && slices.ContainsFunc(classSlugs, func(s string) bool {
+			return strings.EqualFold(s, *d.Slug)
+		}) {
+			classes[id] = true
+		}
+	}
+	c.mu.Lock()
+	c.classes = classes
+	c.classAt = time.Now()
+	c.mu.Unlock()
+	return classes, nil
 }
 
-// Classes are the ids of the classes of Minecraft Bedrock whose slug is one
-// of ClassSlugs.
-func (c *Client) Classes(ctx context.Context) (map[int64]bool, error) {
-	return once(c, ctx, func() **kept[map[int64]bool] { return &c.classes }, func(ctx context.Context) (map[int64]bool, error) {
-		doc, err := c.read(ctx, fmt.Sprintf("%s/categories?gameId=%d&classesOnly=true", APIURL, BedrockGameID))
+// Packages lists the package versions of curseforge.com/<project>
+// (prot/lip-package.7.scd, "CurseForge").
+func (c *CurseForgeClient) Packages(ctx context.Context, project int64) ([]string, error) {
+	if project <= 0 {
+		return nil, &lip.Error{Code: lip.CodeInvalidArgument, Message: fmt.Sprintf("invalid CurseForge project id %d", project)}
+	}
+	projStr := strconv.FormatInt(project, 10)
+	id := cfHost + "/" + projStr
+	doc, err := c.getJSON(ctx, apiURL+"/mods/"+projStr)
+	if err != nil {
+		return nil, err
+	}
+	var info struct {
+		GameID  *json.Number `json:"gameId"`
+		ClassID *json.Number `json:"classId"`
+	}
+	if json.Unmarshal(doc["data"], &info) != nil || info.GameID == nil {
+		return nil, &lip.Error{Code: lip.CodeIndexUnavailable, Message: fmt.Sprintf("CurseForge describes the project %s in a form that is not read", id)}
+	}
+	game, _ := strconv.ParseInt(info.GameID.String(), 10, 64)
+	class := int64(0)
+	if info.ClassID != nil {
+		class, _ = strconv.ParseInt(info.ClassID.String(), 10, 64)
+	}
+	shaders := game == javaGameID && class == shadersClass
+	if game != bedrockGameID && !shaders {
+		return nil, &lip.Error{Code: lip.CodeNotFound, Message: fmt.Sprintf("the project %s of CurseForge is not one of Minecraft Bedrock", id)}
+	}
+	var vs []semver.Version
+	for index := 0; ; index += pageSize {
+		doc, err := c.getJSON(ctx, fmt.Sprintf("%s/mods/%s/files?index=%d&pageSize=%d", apiURL, projStr, index, pageSize))
 		if err != nil {
 			return nil, err
 		}
-		var data []struct {
-			ID   *json.Number `json:"id"`
-			Slug *string      `json:"slug"`
+		var raw []json.RawMessage
+		if json.Unmarshal(doc["data"], &raw) != nil {
+			return nil, &lip.Error{Code: lip.CodeIndexUnavailable, Message: fmt.Sprintf("CurseForge lists the files of %s in a form that is not read", id)}
 		}
-		_ = json.Unmarshal(doc["data"], &data)
-		classes := map[int64]bool{}
-		for _, d := range data {
-			if d.ID == nil || d.Slug == nil {
+		var files []struct {
+			ID          *json.Number `json:"id"`
+			IsAvailable *bool        `json:"isAvailable"`
+			DownloadURL *string      `json:"downloadUrl"`
+			FileName    *string      `json:"fileName"`
+			ReleaseType *json.Number `json:"releaseType"`
+		}
+		_ = json.Unmarshal(doc["data"], &files)
+		for _, f := range files {
+			if f.ID == nil || f.IsAvailable == nil || !*f.IsAvailable || f.DownloadURL == nil ||
+				!strings.HasPrefix(*f.DownloadURL, "https://") || f.FileName == nil || !isInstallable(*f.FileName, shaders) {
 				continue
 			}
-			if id, err := d.ID.Int64(); err == nil && slices.ContainsFunc(ClassSlugs, func(s string) bool {
-				return strings.EqualFold(s, *d.Slug)
-			}) {
-				classes[id] = true
+			fileID, err := strconv.ParseInt(f.ID.String(), 10, 64)
+			if err != nil || fileID < 0 {
+				continue
+			}
+			relType := 0
+			if f.ReleaseType != nil {
+				if rt, err := strconv.Atoi(f.ReleaseType.String()); err == nil {
+					relType = rt
+				}
+			}
+			if v, err := semver.ParseStrict(FileVersion(fileID, relType)); err == nil && !slices.ContainsFunc(vs, v.Equal) {
+				vs = append(vs, v)
 			}
 		}
-		return classes, nil
-	})
-}
-
-// Feed is the feed of a search in an order (a sort of package catalog:
-// catalog.SortRelevance and catalog.SortPopularity read the same feed,
-// ordered by popularity; catalog.SortUpdated; catalog.SortNewest), kept for
-// MaxAge. The search is trimmed of white space.
-func (c *Client) Feed(search, sort string) *Feed {
-	search = strings.TrimSpace(search)
-	if sort != catalog.SortUpdated && sort != catalog.SortNewest {
-		sort = catalog.SortPopularity
-	}
-	key := feedKey{search, sort}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if f := c.feeds[key]; f != nil && c.fresh(f.at) {
-		return f
-	}
-	for k, f := range c.feeds {
-		if !c.fresh(f.at) {
-			delete(c.feeds, k)
+		if len(raw) < pageSize || index+2*pageSize > browseLimit {
+			break
 		}
 	}
-	if c.feeds == nil {
-		c.feeds = map[feedKey]*Feed{}
+	slices.SortStableFunc(vs, func(a, b semver.Version) int { return semver.ComparePrecedence(b, a) })
+	out := make([]string, len(vs))
+	for i, v := range vs {
+		out[i] = v.String()
 	}
-	f := &Feed{client: c, search: search, sort: sort, at: c.now(), total: -1}
-	c.feeds[key] = f
-	return f
+	return out, nil
 }
 
-// Listing is what a feed read: the packages of the projects it lists, in
-// the order of CurseForge, and whether every project of the order was read.
-type Listing struct {
-	Packages  []*catalog.Package
-	Exhausted bool
-}
-
-// Feed is the projects of CurseForge that one search lists, in one order,
-// read a page of the search API (PageSize projects) at a time, up to Limit.
-// A project is listed when it is of one of the Classes and one of its
-// latest files is a .mcaddon, .mcpack or .mcworld (compared ASCII
-// case-insensitively). Its methods are safe for concurrent use.
-type Feed struct {
-	client *Client
-	search string
-	sort   string
-	at     time.Time
-
-	mu       sync.Mutex
-	reading  *pageRead
-	packages []*catalog.Package
-	read     int
-	total    int
-}
-
-// pageRead is the reading of one page: done is closed once err is set.
-type pageRead struct {
-	done chan struct{}
-	err  error
-}
-
-// Listing is what was read.
-func (f *Feed) Listing() Listing {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return Listing{Packages: slices.Clone(f.packages), Exhausted: f.exhausted()}
-}
-
-func (f *Feed) exhausted() bool { return f.total >= 0 && f.read >= min(f.total, Limit) }
-
-// Reading reports whether a page is being read.
-func (f *Feed) Reading() bool {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.reading != nil
-}
-
-// ReadNext reads the next page, unless every one was read; a call while a
-// page is read waits for that one and returns its error. A page that cannot
-// be read is catalog.ErrIndexUnavailable, and is read again on the next
-// call.
-func (f *Feed) ReadNext(ctx context.Context) error {
-	f.mu.Lock()
-	read := f.reading
-	if read == nil {
-		if f.exhausted() {
-			f.mu.Unlock()
-			return nil
-		}
-		read = &pageRead{done: make(chan struct{})}
-		f.reading = read
-		index := f.read
-		go func() {
-			read.err = f.readPage(context.WithoutCancel(ctx), index)
-			f.mu.Lock()
-			f.reading = nil
-			f.mu.Unlock()
-			close(read.done)
-		}()
+// Browse lists a page of up to 50 CurseForge projects (at most 10000 total;
+// prot/lip-tui.1.scd, "CurseForge").
+func (c *CurseForgeClient) Browse(ctx context.Context, search *string, sort, index int) (*CurseForgeFeed, error) {
+	if index < 0 {
+		index = 0
 	}
-	f.mu.Unlock()
-	select {
-	case <-read.done:
-		return read.err
-	case <-ctx.Done():
-		return ctx.Err()
+	if index >= browseLimit {
+		return &CurseForgeFeed{Items: []CurseForgeProject{}, Total: browseLimit}, nil
 	}
-}
-
-// pageURL is the URL of the page of the search that starts at index.
-func (f *Feed) pageURL(index int) string {
-	field := 2
-	switch f.sort {
-	case catalog.SortUpdated:
-		field = 3
-	case catalog.SortNewest:
-		field = 11
+	classes, err := c.getClasses(ctx)
+	if err != nil {
+		return nil, err
+	}
+	sortField := sort
+	if sortField <= 0 {
+		sortField = 2 // popularity
 	}
 	u := fmt.Sprintf("%s/mods/search?gameId=%d&sortField=%d&sortOrder=desc&index=%d&pageSize=%d",
-		APIURL, BedrockGameID, field, index, PageSize)
-	if f.search != "" {
-		u += "&searchFilter=" + strings.ReplaceAll(url.QueryEscape(f.search), "+", "%20")
+		apiURL, bedrockGameID, sortField, index, pageSize)
+	if search != nil {
+		if q := strings.TrimSpace(*search); q != "" {
+			u += "&searchFilter=" + strings.ReplaceAll(url.QueryEscape(q), "+", "%20")
+		}
 	}
-	return u
-}
-
-func (f *Feed) readPage(ctx context.Context, index int) error {
-	classes, err := f.client.Classes(ctx)
+	doc, err := c.getJSON(ctx, u)
 	if err != nil {
-		return err
-	}
-	doc, err := f.client.read(ctx, f.pageURL(index))
-	if err != nil {
-		return err
+		return nil, err
 	}
 	var data []json.RawMessage
 	if json.Unmarshal(doc["data"], &data) != nil || data == nil {
-		return errUnavailable("CurseForge answered a search in a form that is not read")
+		return nil, &lip.Error{Code: lip.CodeIndexUnavailable, Message: "CurseForge answered a search in a form that is not read"}
 	}
-	count := len(data)
-	total := index + count
+	total := int64(index + len(data))
 	var pagination struct {
 		TotalCount *json.Number `json:"totalCount"`
 	}
 	if json.Unmarshal(doc["pagination"], &pagination) == nil && pagination.TotalCount != nil {
-		if n, err := pagination.TotalCount.Int64(); err == nil && n >= 0 && n <= math.MaxInt32 {
-			total = int(n)
+		if n, err := pagination.TotalCount.Int64(); err == nil && n >= 0 {
+			total = n
 		}
 	}
-	// A short page is the last one, whatever the total says.
-	if count < PageSize {
-		total = index + count
+	if len(data) < pageSize {
+		total = int64(index + len(data))
 	}
-	side, platform := f.client.Side, f.client.Platform
-	if side == "" {
-		side = catalog.DefaultSide
+	if total > browseLimit {
+		total = browseLimit
 	}
-	if platform == "" {
-		platform = catalog.DefaultPlatform()
-	}
-	var pkgs []*catalog.Package
+	items := []CurseForgeProject{}
 	for _, raw := range data {
-		if p := ProjectPackage(raw, classes, side, platform); p != nil {
-			pkgs = append(pkgs, p)
+		if p, ok := parseProject(raw, classes); ok {
+			items = append(items, p)
 		}
 	}
-	f.mu.Lock()
-	f.packages = append(f.packages, pkgs...)
-	f.read, f.total = index+count, total
-	f.mu.Unlock()
-	return nil
+	return &CurseForgeFeed{Items: items, Total: total}, nil
 }
 
-// project is the members of a project of the search API that are read.
-type project struct {
+type rawProject struct {
 	ID            *json.Number `json:"id"`
 	ClassID       *json.Number `json:"classId"`
 	Name          *string      `json:"name"`
@@ -443,9 +430,6 @@ type project struct {
 	Links         *struct {
 		WebsiteURL *string `json:"websiteUrl"`
 	} `json:"links"`
-	Logo *struct {
-		ThumbnailURL *string `json:"thumbnailUrl"`
-	} `json:"logo"`
 	Authors []struct {
 		Name *string `json:"name"`
 	} `json:"authors"`
@@ -458,99 +442,85 @@ type project struct {
 	} `json:"latestFilesIndexes"`
 }
 
-// ProjectPackage is a project of a page of the search API as a package of
-// the catalogue for side and platform, or nil when a feed does not list it
-// (Feed). Its Identifier is curseforge.com/<id>; its GameVersions the games
-// of its installable latest files (GameVersion), newest first; its Tags the
-// slugs of its categories; its Owner and Author the first author; its
-// Downloads the downloadCount rounded down; its ProjectURL the websiteUrl
-// when it is https. It has no versions: Client.Detail reads them.
-func ProjectPackage(raw json.RawMessage, classes map[int64]bool, side, platform string) *catalog.Package {
-	var p project
+func parseProject(raw json.RawMessage, classes map[int64]bool) (CurseForgeProject, bool) {
+	var p rawProject
 	if json.Unmarshal(raw, &p) != nil || p.ID == nil || p.ClassID == nil {
-		return nil
+		return CurseForgeProject{}, false
 	}
 	id, err := strconv.ParseInt(p.ID.String(), 10, 64)
 	class, err2 := strconv.ParseInt(p.ClassID.String(), 10, 64)
 	if err != nil || err2 != nil || id <= 0 || !classes[class] {
-		return nil
+		return CurseForgeProject{}, false
 	}
-	var games []string
+	games := []string{}
 	installable := false
 	for _, f := range p.LatestFilesIndexes {
-		if f.Filename == nil || !slices.ContainsFunc(installableTypes, func(t string) bool {
-			return len(*f.Filename) >= len(t) && strings.EqualFold((*f.Filename)[len(*f.Filename)-len(t):], t)
-		}) {
+		if f.Filename == nil || !isInstallable(*f.Filename, false) {
 			continue
 		}
 		installable = true
 		if f.GameVersion != nil {
-			if g := GameVersion(*f.GameVersion); g != "" && !slices.Contains(games, g) {
+			if g := parseGameVersion(*f.GameVersion); g != "" && !slices.Contains(games, g) {
 				games = append(games, g)
 			}
 		}
 	}
 	if !installable {
-		return nil
+		return CurseForgeProject{}, false
 	}
-	slices.SortStableFunc(games, func(a, b string) int { return catalog.CompareVersions(b, a) })
+	slices.SortStableFunc(games, func(a, b string) int { return compareDotted(b, a) })
 	tags := []string{}
 	for _, c := range p.Categories {
 		if c.Slug != nil && *c.Slug != "" && !slices.Contains(tags, *c.Slug) {
 			tags = append(tags, *c.Slug)
 		}
 	}
-	identifier := Host + "/" + strconv.FormatInt(id, 10)
-	pkg := &catalog.Package{
-		Identifier:   identifier,
+	identifier := cfHost + "/" + strconv.FormatInt(id, 10)
+	proj := CurseForgeProject{
+		ID:           identifier,
 		Name:         identifier,
 		Tags:         tags,
-		Side:         []string{side},
-		Platform:     []string{platform},
 		GameVersions: games,
-		Deps:         map[string]string{},
-		Versions:     []string{},
-		LLRanges:     []string{},
-		Variants:     []catalog.Variant{},
-		Kinds:        []string{},
 	}
 	if p.Name != nil && *p.Name != "" {
-		pkg.Name = *p.Name
+		proj.Name = *p.Name
 	}
 	if p.Summary != nil {
-		pkg.Description, pkg.FullDescription = *p.Summary, *p.Summary
+		proj.Summary = *p.Summary
 	}
 	if len(p.Authors) > 0 && p.Authors[0].Name != nil {
-		pkg.Owner, pkg.Author = *p.Authors[0].Name, *p.Authors[0].Name
+		proj.Owner = *p.Authors[0].Name
 	}
 	if p.Links != nil && p.Links.WebsiteURL != nil && strings.HasPrefix(*p.Links.WebsiteURL, "https://") {
-		pkg.ProjectURL = *p.Links.WebsiteURL
-	}
-	if p.Logo != nil && p.Logo.ThumbnailURL != nil && strings.HasPrefix(*p.Logo.ThumbnailURL, "https://") {
-		pkg.AvatarURL = *p.Logo.ThumbnailURL
+		proj.URL = *p.Links.WebsiteURL
 	}
 	if p.DownloadCount != nil {
-		if n, err := p.DownloadCount.Float64(); err == nil && n > 0 && !math.IsInf(n, 0) {
-			pkg.Downloads = math.Floor(n)
+		if n, err := p.DownloadCount.Float64(); err == nil && n >= 0 && !math.IsInf(n, 0) {
+			d := int64(math.Floor(n))
+			proj.Downloads = &d
 		}
 	}
 	if p.DateModified != nil {
-		pkg.Updated = *p.DateModified
+		proj.Updated = *p.DateModified
 	}
 	if p.DateCreated != nil {
-		pkg.Created = *p.DateCreated
+		proj.Created = *p.DateCreated
 	}
-	return pkg
+	return proj, true
 }
 
-var gameVersion = regexp.MustCompile(`^([0-9]+)\.([0-9]+)(?:\.([0-9]+))?$`)
+func isInstallable(name string, shaders bool) bool {
+	types := installableTypes
+	if shaders {
+		types = []string{".zip"}
+	}
+	return slices.ContainsFunc(types, func(t string) bool {
+		return len(name) > len(t) && strings.EqualFold(name[len(name)-len(t):], t)
+	})
+}
 
-// GameVersion is a game version of CurseForge as the catalogue names it:
-// 1.B.C for 1.B.C, 1.B.0 for 1.B, and 1.A.B for A.B and A.B.C when A is not
-// 1 (CurseForge names the game 1.26.60 as 26.60), leading zeros dropped; ""
-// for what is not one (prot/lip-package.7.scd, "CurseForge").
-func GameVersion(v string) string {
-	m := gameVersion.FindStringSubmatch(v)
+func parseGameVersion(v string) string {
+	m := gameVersionRe.FindStringSubmatch(v)
 	if m == nil {
 		return ""
 	}
@@ -571,161 +541,23 @@ func GameVersion(v string) string {
 	return "1." + first + "." + second
 }
 
-// Detail is a project as a package: its versions, the packages of its
-// installable files, and its description as its README.
-type Detail struct {
-	// ID is curseforge.com/<id>.
-	ID string `json:"id"`
-	// Versions are the versions of its packages (FileVersion of each
-	// installable file), from the highest to the lowest.
-	Versions []string `json:"versions"`
-	// Readme is its description as plain text (PlainText); "" when it has
-	// none or it cannot be read.
-	Readme string `json:"readme,omitempty"`
-}
-
-// LatestVersion is the highest version that is not a prerelease, else the
-// highest; "" for none.
-func (d *Detail) LatestVersion() string { return catalog.PickTargetVersion(d.Versions) }
-
-// Detail reads a project: its installable files (an available .mcaddon,
-// .mcpack or .mcworld with an https:// download URL, or for a project of
-// the class "Shaders" of Minecraft (Java Edition) a .zip) as versions, read
-// a page of 50 at a time, and its description. It is kept for MaxAge. A
-// project of another game is catalog.ErrPackageNotFound; a failure to read
-// it is catalog.ErrIndexUnavailable, or the context's error.
-func (c *Client) Detail(ctx context.Context, id string) (*Detail, error) {
-	project := ProjectID(id)
-	if project == "" {
-		return nil, fmt.Errorf("%w: %s is no project of CurseForge", catalog.ErrPackageNotFound, id)
-	}
-	slot := func() **kept[*Detail] {
-		if c.details == nil {
-			c.details = map[string]**kept[*Detail]{}
+func compareDotted(a, b string) int {
+	as, bs := strings.Split(a, "."), strings.Split(b, ".")
+	n := max(len(as), len(bs))
+	for i := 0; i < n; i++ {
+		ai, bi := 0, 0
+		if i < len(as) {
+			ai, _ = strconv.Atoi(as[i])
 		}
-		if c.details[project] == nil {
-			c.details[project] = new(*kept[*Detail])
+		if i < len(bs) {
+			bi, _ = strconv.Atoi(bs[i])
 		}
-		return c.details[project]
-	}
-	return once(c, ctx, slot, func(ctx context.Context) (*Detail, error) { return c.readDetail(ctx, project) })
-}
-
-const (
-	javaGameID   = 432
-	shadersClass = 6552
-	filesPage    = 50
-)
-
-func (c *Client) readDetail(ctx context.Context, project string) (*Detail, error) {
-	id := Host + "/" + project
-	doc, err := c.read(ctx, APIURL+"/mods/"+project)
-	if err != nil {
-		return nil, err
-	}
-	var info struct {
-		GameID  *json.Number `json:"gameId"`
-		ClassID *json.Number `json:"classId"`
-	}
-	if json.Unmarshal(doc["data"], &info) != nil || info.GameID == nil {
-		return nil, errUnavailable("CurseForge describes the project %s in a form that is not read", id)
-	}
-	game, _ := strconv.ParseInt(info.GameID.String(), 10, 64)
-	class := int64(0)
-	if info.ClassID != nil {
-		class, _ = strconv.ParseInt(info.ClassID.String(), 10, 64)
-	}
-	shaders := game == javaGameID && class == shadersClass
-	if game != BedrockGameID && !shaders {
-		return nil, fmt.Errorf("%w: the project %s of CurseForge is not one of Minecraft Bedrock",
-			catalog.ErrPackageNotFound, id)
-	}
-	var vs []semver.Version
-	for index := 0; ; index += filesPage {
-		doc, err := c.read(ctx, fmt.Sprintf("%s/mods/%s/files?index=%d&pageSize=%d", APIURL, project, index, filesPage))
-		if err != nil {
-			return nil, err
-		}
-		var files []struct {
-			ID          *json.Number `json:"id"`
-			IsAvailable *bool        `json:"isAvailable"`
-			DownloadURL *string      `json:"downloadUrl"`
-			FileName    *string      `json:"fileName"`
-			ReleaseType *json.Number `json:"releaseType"`
-		}
-		var raw []json.RawMessage
-		if json.Unmarshal(doc["data"], &raw) != nil {
-			return nil, errUnavailable("CurseForge lists the files of %s in a form that is not read", id)
-		}
-		_ = json.Unmarshal(doc["data"], &files)
-		for _, f := range files {
-			if f.ID == nil || f.IsAvailable == nil || !*f.IsAvailable || f.DownloadURL == nil ||
-				!strings.HasPrefix(*f.DownloadURL, "https://") || f.FileName == nil || !installable(*f.FileName, shaders) {
-				continue
+		if ai != bi {
+			if ai < bi {
+				return -1
 			}
-			fileID, err := strconv.ParseInt(f.ID.String(), 10, 64)
-			if err != nil || fileID < 0 {
-				continue
-			}
-			releaseType := int64(0)
-			if f.ReleaseType != nil {
-				releaseType, _ = strconv.ParseInt(f.ReleaseType.String(), 10, 64)
-			}
-			if v, err := semver.ParseStrict(FileVersion(fileID, releaseType)); err == nil &&
-				!slices.ContainsFunc(vs, v.Equal) {
-				vs = append(vs, v)
-			}
-		}
-		// The API gives no file at or past Limit.
-		if len(raw) < filesPage || index+2*filesPage > Limit {
-			break
+			return 1
 		}
 	}
-	slices.SortStableFunc(vs, func(a, b semver.Version) int { return semver.ComparePrecedence(b, a) })
-	d := &Detail{ID: id, Versions: make([]string, len(vs))}
-	for i, v := range vs {
-		d.Versions[i] = v.String()
-	}
-	if doc, err := c.read(ctx, APIURL+"/mods/"+project+"/description"); err == nil {
-		var text *string
-		if json.Unmarshal(doc["data"], &text) == nil && text != nil {
-			d.Readme = PlainText(*text)
-		}
-	} else if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-		return nil, err
-	}
-	return d, nil
-}
-
-// installable reports whether a file name is of an installable file: a
-// .mcaddon, .mcpack or .mcworld, or a .zip for a project of shader packs.
-func installable(name string, shaders bool) bool {
-	types := installableTypes
-	if shaders {
-		types = []string{".zip"}
-	}
-	return slices.ContainsFunc(types, func(t string) bool {
-		return len(name) > len(t) && strings.EqualFold(name[len(name)-len(t):], t)
-	})
-}
-
-var (
-	blockEnd    = regexp.MustCompile(`(?i)<\s*(br\s*/?|/\s*(p|div|li|h[1-6]|tr|ul|ol|table|blockquote|pre))\s*>`)
-	tag         = regexp.MustCompile(`<[^>]*>`)
-	blankLines  = regexp.MustCompile(`\n{3,}`)
-	lineBreakCR = strings.NewReplacer("\r", "")
-)
-
-// PlainText is the text of HTML: its tags removed, a line break for each
-// break and end of a block, its entities decoded, each line trimmed, and no
-// more than one empty line in a row.
-func PlainText(h string) string {
-	text := blockEnd.ReplaceAllString(h, "\n")
-	text = tag.ReplaceAllString(text, "")
-	text = lineBreakCR.Replace(html.UnescapeString(text))
-	lines := strings.Split(text, "\n")
-	for i, l := range lines {
-		lines[i] = strings.TrimSpace(l)
-	}
-	return strings.TrimSpace(blankLines.ReplaceAllString(strings.Join(lines, "\n"), "\n\n"))
+	return 0
 }

@@ -1,6 +1,8 @@
 package org.levimc.lip.engine;
 
-import org.levimc.lip.host.Progress;
+import org.levimc.lip.host.ProgressStage;
+import org.levimc.lip.host.ProgressUnit;
+import org.levimc.lip.internal.toml.TextFormats;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -340,13 +342,13 @@ final class Git {
                 byId.put(id(o), o);
             }
             if (in.offset - reported >= 256 * 1024) {
-                http.cancel.check();
-                Http.progress(http.listener, bar, Progress.Stage.GIT_FETCH, pkg, Progress.Unit.BYTES, reported = in.offset, 0, false);
+                PackageException.checkCancel(http.cancel);
+                Http.progress(http.listener, bar, ProgressStage.GIT_FETCH, pkg, ProgressUnit.OBJECTS, reported = in.offset, 0, false);
             }
         }
         byte[] digest = in.sha1.digest(), trailer = in.bytes(20);
         if (!Arrays.equals(digest, trailer)) throw new IOException("the pack's checksum does not match");
-        Http.progress(http.listener, bar, Progress.Stage.GIT_FETCH, pkg, Progress.Unit.BYTES, in.offset, in.offset, true);
+        Http.progress(http.listener, bar, ProgressStage.GIT_FETCH, pkg, ProgressUnit.OBJECTS, in.offset, in.offset, true);
         for (boolean progress = true; progress && !deltas.isEmpty(); ) {
             progress = false;
             for (int i = 0; i < deltas.size(); i++) {

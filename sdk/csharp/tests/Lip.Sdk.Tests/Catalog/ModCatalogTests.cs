@@ -2,6 +2,7 @@ using System.Text.Json;
 using Lip.Sdk.Catalog;
 using Lip.Sdk.Mcmod;
 using Semver;
+using CatalogIndex = Lip.Sdk.Catalog.InternalCatalogIndex;
 
 namespace Lip.Sdk.Tests.Catalog;
 
@@ -465,7 +466,7 @@ public class ModCatalogTests {
   // The name weighs most, then the repository and the tags, then the description.
   [InlineData("l", null, null, CatalogSort.Relevance, "LegacyMoney,PLand,Arke")]
   [InlineData("nothing-matches", null, null, CatalogSort.Relevance, "")]
-  public async Task Select_FiltersSearchesAndOrders(
+  internal async Task Select_FiltersSearchesAndOrders(
       string search, string? side, string? tag, CatalogSort sort, string expected) {
     CatalogIndex index = await ReadIndex();
 
@@ -538,7 +539,7 @@ public class ModCatalogTests {
   [InlineData(CatalogSort.Newest, "c,b,a,D,e")]
   // Without a search, the order of index.json.
   [InlineData(CatalogSort.Relevance, "e,D,c,b,a")]
-  public void Select_Orders(CatalogSort sort, string expected) {
+  internal void Select_Orders(CatalogSort sort, string expected) {
     CatalogIndex index = new(CatalogPopularity.Ranked([
       Mod("e", stars: 1, downloads: 1, updated: 9, created: 1),
       Mod("D", stars: 5, downloads: 50, updated: 3, created: 2),

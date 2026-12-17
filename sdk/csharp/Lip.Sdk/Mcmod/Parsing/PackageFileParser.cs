@@ -9,18 +9,18 @@ namespace Lip.Sdk.Mcmod;
 
 /// Thrown when a package file, or an entry of one, is not valid (prot/lip.toml.5.scd), or when
 /// a tooth.json cannot be read (prot/lip-compatibility.7.scd, "tooth.json").
-public class PackageFormatException(
+internal class PackageFormatException(
     string message, Exception? inner = null)
     : LipException(ErrorCodes.PkgInvalidPackage, message, inner);
 
 /// The package file is of a format newer than this lip knows; updating lip helps.
-public sealed class NewerPackageFormatException(string message)
+internal sealed class NewerPackageFormatException(string message)
     : PackageFormatException(message);
 
 /// Parses and validates package files (lip.schema.toml and prot/lip.toml.5.scd), and entries,
 /// also those derived from a tooth.json (prot/lip-compatibility.7.scd, "tooth.json") that the
 /// state file records. Keys the schema does not describe are ignored.
-public static partial class PackageFileParser {
+internal static partial class PackageFileParser {
   private static readonly UTF8Encoding _strictUtf8 = new(
       encoderShouldEmitUTF8Identifier: false,
       throwOnInvalidBytes: true);

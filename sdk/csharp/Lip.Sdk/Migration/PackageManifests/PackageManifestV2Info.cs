@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace Lip.Sdk.Migration.PackageManifests;
 
-public record PackageManifestV2Info {
+internal record PackageManifestV2Info {
   [JsonPropertyName("name")]
   public required string Name { get; set; }
 

@@ -5,7 +5,7 @@ import java.util.List;
 /**
  * A property of server.properties (lip-tui(1), "Configuration"): a line that does not start with '#' and contains '='.
  */
-public final class ServerProperty {
+final class ServerProperty {
     final int line;
     private final String key;
 

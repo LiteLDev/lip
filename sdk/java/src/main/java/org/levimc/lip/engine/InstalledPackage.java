@@ -7,111 +7,40 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
-/** One installed package. */
+/** An installed package from the state file (prot/lip-sdk.3.scd, "engine"). */
 public final class InstalledPackage {
-    private final String identity, id, variant, version, source, commit;
-
-    /** The identity: the id, with {@code #variant} when the variant is not "". */
-    public String identity() {
-        return identity;
-    }
-
-    /** The id of the package. */
-    public String id() {
-        return id;
-    }
-
-    /** The variant of the package; "" for the default one. */
-    public String variant() {
-        return variant;
-    }
-
-    /** The installed version. */
-    public String version() {
-        return version;
-    }
-
-    /** Where it was installed from, as the state file records it ({@code ref}). */
-    public String source() {
-        return source;
-    }
-
-    /** The git commit it was installed from; null when it was not installed from a repository. */
-    public String commit() {
-        return commit;
-    }
-
-    private final String ref;
-
-    /** The {@code ref} of lip-sdk(3): {@link #source()}. */
-    public String ref() {
-        return ref;
-    }
-
-    private final boolean explicit;
-
-    /** Whether it is explicitly installed. */
-    public boolean explicit() {
-        return explicit;
-    }
-
-    private final boolean remote;
-
-    /** Whether its source is a remote repository (a GitHub id, curseforge.com/*, LeviLamina), not a file or URL. */
-    public boolean remote() {
-        return remote;
-    }
-
-    private final List<String> files;
-
-    /** The files of the workspace that it owns, relative to the workspace. */
-    public List<String> files() {
-        return files;
-    }
-
+    private final String identity, id, variant, version, source, commit, ref;
+    private final boolean explicit, remote, fromToothJson;
+    private final List<String> files, tags;
     private final JsonObject manifest;
-
-    /** Its package file, as the state file records it. */
-    public JsonObject manifest() {
-        return manifest;
-    }
-
     private final String name, description, logo;
-
-    /** The {@code info} of its package file: name, description and logo (an https URL), each null when absent. */
-    public String name() {
-        return name;
-    }
-
-    /** The {@code info} of its package file: name, description and logo (an https URL), each null when absent. */
-    public String description() {
-        return description;
-    }
-
-    /** The {@code info} of its package file: name, description and logo (an https URL), each null when absent. */
-    public String logo() {
-        return logo;
-    }
-
-    private final List<String> tags;
-
-    /** The {@code info.tags} of its package file, empty when absent. */
-    public List<String> tags() {
-        return tags;
-    }
-
-    private final boolean fromToothJson;
-
-    /**
-     * Whether its package file was read from a tooth.json, as the state file records it (state.json(5),
-     * {@code x-levilauncher-read-from}, written with {@link Engine#legacyRoleVariants}); false when it records nothing.
-     */
-    public boolean fromToothJson() {
-        return fromToothJson;
-    }
-
     private final Map<String, String> deps;
+
+    public InstalledPackage(String identity, String id, String variant, String version, String name,
+            String description, String logo, List<String> tags, boolean explicit, String ref,
+            List<String> files) {
+        this.identity = identity;
+        this.id = id;
+        this.variant = variant == null ? "" : variant;
+        this.version = version;
+        this.name = name;
+        this.description = description;
+        this.logo = logo;
+        this.tags = tags == null ? Collections.<String>emptyList()
+                : Collections.unmodifiableList(new ArrayList<>(tags));
+        this.explicit = explicit;
+        this.ref = ref == null ? "" : ref;
+        this.source = this.ref;
+        this.commit = null;
+        this.remote = false;
+        this.files = files == null ? Collections.<String>emptyList()
+                : Collections.unmodifiableList(new ArrayList<>(files));
+        this.manifest = null;
+        this.fromToothJson = false;
+        this.deps = Collections.emptyMap();
+    }
 
     InstalledPackage(StateFile.Pkg p, String side, String platform) {
         identity = p.identity();
@@ -154,13 +83,39 @@ public final class InstalledPackage {
         return v != null && v.isJsonPrimitive() && v.getAsJsonPrimitive().isString() ? v.getAsString() : null;
     }
 
-    /** The dependencies of its entry ("id" or "id#variant" to range). */
-    public Map<String, String> deps() {
-        return deps;
+    public String identity() { return identity; }
+    public String id() { return id; }
+    public String variant() { return variant; }
+    public String version() { return version; }
+    public String name() { return name; }
+    public String description() { return description; }
+    public String logo() { return logo; }
+    public List<String> tags() { return tags; }
+    public boolean explicit() { return explicit; }
+    public String ref() { return ref; }
+    public List<String> files() { return files; }
+
+    String source() { return source; }
+    String commit() { return commit; }
+    boolean remote() { return remote; }
+    JsonObject manifest() { return manifest; }
+    boolean fromToothJson() { return fromToothJson; }
+    Map<String, String> deps() { return deps; }
+    String modName() { return Resolver.modName(files); }
+
+    @Override
+    public boolean equals(Object o) {
+        if (!(o instanceof InstalledPackage)) return false;
+        InstalledPackage other = (InstalledPackage) o;
+        return explicit == other.explicit && Objects.equals(identity, other.identity)
+                && Objects.equals(id, other.id) && Objects.equals(variant, other.variant)
+                && Objects.equals(version, other.version) && Objects.equals(name, other.name)
+                && Objects.equals(description, other.description) && Objects.equals(logo, other.logo)
+                && tags.equals(other.tags) && Objects.equals(ref, other.ref) && files.equals(other.files);
     }
 
-    /** The mod name, from the {@code mods/<name>/manifest.json} it owns; or null. */
-    public String modName() {
-        return Resolver.modName(files);
+    @Override
+    public int hashCode() {
+        return Objects.hash(identity, version, explicit, ref);
     }
 }

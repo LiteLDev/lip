@@ -3,16 +3,8 @@ name: PR Check (prot)
 # Validates prot/ against the standards of prot-coding: every manual page builds with scdoc, and
 # every effects manifest declares all six surfaces.
 on:
-  pull_request:
-    paths:
-      - 'prot/**'
-      - 'scripts/check-prot-effects.py'
-      - '.github/workflows/pr-check-prot.yml'
+  workflow_call:
   workflow_dispatch:
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
 
 permissions:
   contents: read

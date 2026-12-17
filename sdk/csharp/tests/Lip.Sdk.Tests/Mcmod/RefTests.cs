@@ -9,7 +9,7 @@ public class RefTests {
   [InlineData("https://example.com/x.zip#a/b", RefKind.Url, "https://example.com/x.zip", "a/b")]
   [InlineData("github.com/LiteLDev/LeviLamina", RefKind.Spec, "github.com/LiteLDev/LeviLamina", "")]
   [InlineData("github.com/LiteLDev/LeviLamina#client", RefKind.Spec, "github.com/LiteLDev/LeviLamina", "client")]
-  public void Parse_ValidRef_ReturnsParts(string s, RefKind kind, string target, string variant) {
+  internal void Parse_ValidRef_ReturnsParts(string s, RefKind kind, string target, string variant) {
     // Act
     Ref r = Ref.Parse(s, allowFile: false);
 
@@ -84,7 +84,7 @@ public class RefTests {
       "feat/a#b@c")]
   [InlineData("github.com/a/b@rev:0123456789ABCDEF0123456789abcdef01234567", "github.com/a/b", "",
       GitRefKind.Rev, "0123456789abcdef0123456789abcdef01234567")]
-  public void Parse_SpecWithGitRef_SplitsTargetVariantAndGitRef(
+  internal void Parse_SpecWithGitRef_SplitsTargetVariantAndGitRef(
       string s, string target, string variant, GitRefKind kind, string name) {
     // Act
     Ref r = Ref.Parse(s, allowFile: false);

@@ -1,5 +1,6 @@
 using Lip.Cli.Host;
-using Lip.Sdk.Infrastructure;
+using Lip.Sdk.Host;
+using Moq;
 
 namespace Lip.Cli.Tests.Host;
 
@@ -12,7 +13,7 @@ public class CommandRunnerTests {
   // Runs the command as the SDK does, and checks that it exits with code 0.
   private static async Task Run(CommandRunner runner, string command, string directory) =>
       Assert.Equal(0, await runner.RunAsync(
-          directory, command, new Dictionary<string, string>(), output: null,
+          directory, command, new Dictionary<string, string>(), output: Mock.Of<IReporter>(),
           TestContext.Current.CancellationToken));
 
   [Fact]

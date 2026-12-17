@@ -17,7 +17,7 @@ import java.util.List;
  * .toml files below {@code config/} at any depth, and {@code config.json} and {@code config.toml} directly in
  * the mod directory. Paths are relative to the mod directory and separated by '/'. Links are never followed.
  */
-public final class ConfigFiles {
+final class ConfigFiles {
     public static final String FORMAT_JSON = "json";
     public static final String FORMAT_TOML = "toml";
     public static final String CONFIG_DIR_NAME = "config";

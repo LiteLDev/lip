@@ -4,40 +4,33 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
-/**
- * The state of one configuration file being edited as a tree: the value, the report of its validation, and the
- * edits (change a value, add or remove a member or an element). An edit is taken only when it adds no validation
- * error at the place it changes or below it (errors the file already had do not stop an edit), and TOML takes no
- * null. A place is the list of member names and indexes from the root to the value.
- */
-public final class ConfigEditor {
-    /** What became of an edit. */
-    public static final class Outcome {
-        private final boolean taken;
+import org.levimc.lip.ErrorCodes;
+import org.levimc.lip.LipException;
 
-        public boolean taken() {
+/** Interactive editor over a mod configuration value (prot/lip-sdk.3.scd, "modconfig"). Invalid edits throw {@link LipException} ({@code ERR_MODCFG_VALUE}). */
+public final class ConfigEditor {
+    static final class Outcome {
+        private final boolean taken;
+        private final String reason;
+        private final Problem problem;
+        private final String name;
+
+        boolean taken() {
             return taken;
         }
 
-        private final String reason;
-
-        /** Why not, in English, from the schema; null when taken, or when {@link #problem()} says why. */
-        public String reason() {
+        String reason() {
             return reason;
         }
 
-        private final Problem problem;
-
-        public Problem problem() {
+        Problem problem() {
             return problem;
         }
 
-        private final String name;
-
-        /** The name of a member that exists, for {@link Problem#EXISTS}. */
-        public String name() {
+        String name() {
             return name;
         }
 
@@ -57,7 +50,7 @@ public final class ConfigEditor {
         }
     }
 
-    public enum Problem { READ_ONLY, TOML_NULL, EXISTS, EMPTY_NAME, SCHEMA, FAILED }
+    enum Problem { READ_ONLY, TOML_NULL, EXISTS, EMPTY_NAME, SCHEMA, FAILED }
 
     private final ModConfigService service;
     private final String rel;
@@ -67,8 +60,7 @@ public final class ConfigEditor {
     private Report report;
     private boolean dirty;
 
-    /** For a file that was read and parsed. */
-    public ConfigEditor(ModConfigService service, String rel, ReadResult read) {
+    ConfigEditor(ModConfigService service, String rel, ReadResult read) {
         this.service = service;
         this.rel = rel;
         this.format = read.format;
@@ -77,32 +69,46 @@ public final class ConfigEditor {
         this.schemaMember = read.schemaMember;
     }
 
-    /** The value being edited. */
-    public Node root() {
+    public Node value() {
         return Node.of(root);
+    }
+
+    Node root() {
+        return value();
     }
 
     public Report report() {
         return report;
     }
 
-    public boolean isDirty() {
+    boolean isDirty() {
         return dirty;
     }
 
-    public boolean isToml() {
+    boolean isToml() {
         return ConfigFiles.FORMAT_TOML.equals(format);
     }
 
-    /** The JSON Pointer of a place. */
-    public static String pointer(List<String> path) {
+    static String pointer(List<String> path) {
         String p = "";
         for (String t : path) p = JsonValues.child(p, t);
         return p;
     }
 
-    /** The value at a place, or null. */
-    public Node get(List<String> path) {
+    static List<String> parsePointer(String location) throws LipException {
+        if (location == null || location.isEmpty()) return Collections.emptyList();
+        if (!location.startsWith("/")) {
+            throw new LipException(ErrorCodes.ERR_MODCFG_VALUE, "invalid JSON Pointer: " + location);
+        }
+        String[] parts = location.substring(1).split("/", -1);
+        List<String> out = new ArrayList<>(parts.length);
+        for (String part : parts) {
+            out.add(part.replace("~1", "/").replace("~0", "~"));
+        }
+        return out;
+    }
+
+    Node get(List<String> path) {
         return Node.of(at(root, path));
     }
 
@@ -117,18 +123,27 @@ public final class ConfigEditor {
             } catch (NumberFormatException e) {
                 return null;
             }
-
         }
         return null;
     }
 
-    /** Whether the value at a place is not to be edited: the member {@code $schema} of the file, which says where its schema is. */
-    public boolean isReadOnly(List<String> path) {
+    public boolean isReadOnly(String location) {
+        try {
+            return isReadOnly(parsePointer(location));
+        } catch (LipException e) {
+            return false;
+        }
+    }
+
+    boolean isReadOnly(List<String> path) {
         return schemaMember && path.size() == 1 && "$schema".equals(path.get(0));
     }
 
-    /** Changes the value at a place; the root is the empty place. A malformed node is {@link Problem#FAILED}. */
-    public Outcome set(List<String> path, Node node) {
+    public void set(String location, Node value) throws LipException {
+        requireOk(set(parsePointer(location), value));
+    }
+
+    Outcome set(List<String> path, Node node) {
         if (isReadOnly(path)) return Outcome.problem(Problem.READ_ONLY);
         JsonElement value = json(node);
         if (value == null) return Outcome.problem(Problem.FAILED);
@@ -141,8 +156,12 @@ public final class ConfigEditor {
         return apply(after, pointer(path));
     }
 
-    /** Adds a member to the object at a place. */
-    public Outcome addMember(List<String> objectPath, String name, Node node) {
+    public void addMember(String location, String key) throws LipException {
+        if (key == null) throw new LipException(ErrorCodes.ERR_MODCFG_VALUE, "member key must not be null");
+        requireOk(addMember(parsePointer(location), key, new Node(Node.STRING, "", false, null, null)));
+    }
+
+    Outcome addMember(List<String> objectPath, String name, Node node) {
         JsonElement value = json(node);
         if (value == null) return Outcome.problem(Problem.FAILED);
         JsonElement after = root.deepCopy();
@@ -155,8 +174,11 @@ public final class ConfigEditor {
         return apply(after, pointer(objectPath));
     }
 
-    /** Adds an element at the end of the array at a place. */
-    public Outcome addElement(List<String> arrayPath, Node node) {
+    public void addElement(String location) throws LipException {
+        requireOk(addElement(parsePointer(location), new Node(Node.STRING, "", false, null, null)));
+    }
+
+    Outcome addElement(List<String> arrayPath, Node node) {
         JsonElement value = json(node);
         if (value == null) return Outcome.problem(Problem.FAILED);
         JsonElement after = root.deepCopy();
@@ -166,8 +188,11 @@ public final class ConfigEditor {
         return apply(after, pointer(arrayPath));
     }
 
-    /** Removes the member or the element at a place. */
-    public Outcome remove(List<String> path) {
+    public void remove(String location) throws LipException {
+        requireOk(remove(parsePointer(location)));
+    }
+
+    Outcome remove(List<String> path) {
         if (path.isEmpty() || isReadOnly(path)) return Outcome.problem(path.isEmpty() ? Problem.FAILED : Problem.READ_ONLY);
         JsonElement after = root.deepCopy();
         List<String> parentPath = path.subList(0, path.size() - 1);
@@ -188,6 +213,12 @@ public final class ConfigEditor {
             return Outcome.problem(Problem.FAILED);
         }
         return apply(after, pointer(parentPath));
+    }
+
+    private static void requireOk(Outcome o) throws LipException {
+        if (o.taken()) return;
+        String msg = o.reason() != null ? o.reason() : String.valueOf(o.problem());
+        throw new LipException(ErrorCodes.ERR_MODCFG_VALUE, msg);
     }
 
     private static JsonElement json(Node node) {
@@ -219,7 +250,6 @@ public final class ConfigEditor {
             parent.getAsJsonObject().add(last, value);
             return true;
         }
-
         if (parent.isJsonArray()) {
             try {
                 int i = Integer.parseInt(last);
@@ -229,7 +259,6 @@ public final class ConfigEditor {
             } catch (NumberFormatException e) {
                 return false;
             }
-
         }
         return false;
     }
@@ -248,14 +277,12 @@ public final class ConfigEditor {
         }
     }
 
-    /** Writes the file. */
-    public void save() throws ConfigException {
+    void save() throws ConfigException {
         service.save(rel, root);
         dirty = false;
     }
 
-    /** A new value of the given kind, with a text for the scalars; null when the text is not a number. */
-    public static Node newValue(String type, String text) {
+    static Node newValue(String type, String text) {
         switch (type) {
             case Node.OBJECT: return new Node(Node.OBJECT, null, false, null, null);
             case Node.ARRAY: return new Node(Node.ARRAY, null, false, null, null);
@@ -266,8 +293,7 @@ public final class ConfigEditor {
         }
     }
 
-    /** The kind of a value: object, array, string, number, boolean or null (also for a null node). */
-    public static String typeOf(Node v) {
+    static String typeOf(Node v) {
         return v == null ? Node.NULL : v.type();
     }
 }

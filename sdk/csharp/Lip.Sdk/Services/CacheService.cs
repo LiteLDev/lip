@@ -3,7 +3,7 @@ using Lip.Sdk.Infrastructure;
 
 namespace Lip.Sdk.Services;
 
-public interface ICacheService {
+internal interface ICacheService {
   Task Clean();
   Task<IFileInfo> GetOrCreateFile(
       string key,
@@ -19,9 +19,11 @@ public interface ICacheService {
 /// The lip cache (prot/lip-userspace.7.scd, "Cache"). Failures of the file system are IOExceptions
 /// or UnauthorizedAccessExceptions naming the cache path; failures of a factory are passed on as
 /// they are.
-public class CacheService(IFileSystem fileSystem, IUserInteraction userInteraction) : ICacheService {
+internal class CacheService(
+    IFileSystem fileSystem, IUserInteraction userInteraction, string? cacheDirectory = null)
+    : ICacheService {
   private readonly IDirectoryInfo _cacheDirectory =
-      fileSystem.DirectoryInfo.New(Host.HostEnvironment.Current.CacheDirectory);
+      fileSystem.DirectoryInfo.New(cacheDirectory ?? Host.HostEnvironment.Current.CacheDir);
 
   private readonly IFileSystem _fileSystem = fileSystem;
   private readonly IUserInteraction _userInteraction = userInteraction;

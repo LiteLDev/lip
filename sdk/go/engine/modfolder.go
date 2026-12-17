@@ -10,11 +10,11 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/LiteLDev/lip/sdk/go/install"
-	"github.com/LiteLDev/lip/sdk/go/pkgfile"
-	"github.com/LiteLDev/lip/sdk/go/pkgmodel"
-	"github.com/LiteLDev/lip/sdk/go/ref"
-	"github.com/LiteLDev/lip/sdk/go/txn"
+	"github.com/LiteLDev/lip/sdk/go/internal/install"
+	"github.com/LiteLDev/lip/sdk/go/internal/pkgfile"
+	"github.com/LiteLDev/lip/sdk/go/internal/pkgmodel"
+	"github.com/LiteLDev/lip/sdk/go/internal/ref"
+	"github.com/LiteLDev/lip/sdk/go/internal/txn"
 )
 
 // The mod folders that a host treats as mods that the user put there
@@ -130,7 +130,7 @@ func (e *Engine) withoutModFolderOwner(lf *pkgmodel.LockFile, folder string) *pk
 // side or platform than the engine's.
 func (e *Engine) loadForModFolder(ctx context.Context, resolveCommits bool) (lf *pkgmodel.LockFile,
 	other bool, err error) {
-	lf, exists, err := pkgfile.LoadWorkspace(e.Dir)
+	lf, exists, err := pkgfile.LoadWorkspace(e.dir)
 	if err != nil {
 		return nil, false, err
 	}
@@ -145,7 +145,7 @@ func (e *Engine) loadForModFolder(ctx context.Context, resolveCommits bool) (lf 
 	if resolveCommits {
 		p = e.newProvider()
 	}
-	lf, err = e.readToothLock(ctx, e.Dir, env, p, resolveCommits)
+	lf, err = e.readToothLock(ctx, e.dir, env, p, resolveCommits)
 	return lf, false, err
 }
 
@@ -162,7 +162,7 @@ func (e *Engine) loadForModFolder(ctx context.Context, resolveCommits bool) (lf 
 // to no package. False, changing nothing, when folder is not one name, the
 // state file is that of another side or platform, or the owner may not be
 // dropped.
-func (e *Engine) ImportModFolder(ctx context.Context, folder, source string, replace func(path string) bool) (
+func (e *Engine) ImportModFolder(ctx context.Context, folder, source string, replace func(string) bool) (
 	bool, error) {
 	if !validModFolder(folder) {
 		return false, nil
@@ -187,7 +187,7 @@ func (e *Engine) ImportModFolder(ctx context.Context, folder, source string, rep
 	if next == nil {
 		return false, nil
 	}
-	if _, exists, err := pkgfile.LoadWorkspace(e.Dir); err == nil && !exists && len(lf.Packages) > 0 {
+	if _, exists, err := pkgfile.LoadWorkspace(e.dir); err == nil && !exists && len(lf.Packages) > 0 {
 		// The state file derived from tooth_lock.json is written with the
 		// commits of its packages.
 		if lf, _, err = e.loadForModFolder(ctx, true); err != nil {
@@ -214,7 +214,7 @@ func (e *Engine) ImportModFolder(ctx context.Context, folder, source string, rep
 	if err != nil {
 		return false, err
 	}
-	layout, err := install.PlanLayout(e.Dir)
+	layout, err := install.PlanLayout(e.dir)
 	if err != nil {
 		return false, err
 	}
@@ -222,14 +222,14 @@ func (e *Engine) ImportModFolder(ctx context.Context, folder, source string, rep
 		return false, err
 	}
 
-	commitStaged, discardStaged := pkgfile.WorkspaceStore{}.StagedHooks(e.Dir)
-	tx, err := txn.Begin(e.Dir, txn.Options{Context: ctx, CommitStaged: commitStaged, DiscardStaged: discardStaged})
+	commitStaged, discardStaged := pkgfile.WorkspaceStore{}.StagedHooks(e.dir)
+	tx, err := txn.Begin(e.dir, txn.Options{Context: ctx, CommitStaged: commitStaged, DiscardStaged: discardStaged})
 	if err != nil {
 		return false, err
 	}
 	defer tx.Close()
 	isFile := func(rel string) bool {
-		info, err := os.Lstat(filepath.Join(e.Dir, filepath.FromSlash(rel)))
+		info, err := os.Lstat(filepath.Join(e.dir, filepath.FromSlash(rel)))
 		return err == nil && info.Mode().IsRegular()
 	}
 	prefix := "mods/" + folder + "/"
@@ -275,7 +275,7 @@ func (e *Engine) ImportModFolder(ctx context.Context, folder, source string, rep
 		}
 		return false, err
 	}
-	warnings, err := tx.Commit(func() error { return pkgfile.StageWorkspace(e.Dir, next) })
+	warnings, err := tx.Commit(func() error { return pkgfile.StageWorkspace(e.dir, next) })
 	if err != nil {
 		return false, err
 	}
@@ -319,7 +319,7 @@ func (e *Engine) ReleaseModFolder(ctx context.Context, folder string) (bool, err
 		return false, nil
 	}
 	if next != lf {
-		if err := pkgfile.SaveWorkspace(e.Dir, next); err != nil {
+		if err := pkgfile.SaveWorkspace(e.dir, next); err != nil {
 			return false, err
 		}
 	}

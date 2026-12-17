@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace Lip.Sdk.Migration.PackageManifests;
 
-public record PackageManifestV2Files {
+internal record PackageManifestV2Files {
   [JsonPropertyName("place")]
   public List<PackageManifestV2Place>? Place { get; set; }
 

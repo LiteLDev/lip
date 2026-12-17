@@ -10,7 +10,7 @@ namespace Lip.Sdk.Mcmod;
 /// for an archive without one, its tooth.json of format 1, 2 or 3 read as format 3 (Legacy,
 /// prot/lip-compatibility.7.scd, "tooth.json"). Json is the file as read: lip.toml with its
 /// templates rendered (prot/lip.toml.5.scd), or tooth.json as written.
-public record PackageDocument(PackageFileDocument? File, PackageManifest? Legacy, JsonElement Json) {
+internal record PackageDocument(PackageFileDocument? File, PackageManifest? Legacy, JsonElement Json) {
   /// The package id.
   public string Id => File?.Id ?? Legacy!.Path;
 
@@ -46,13 +46,13 @@ public record PackageDocument(PackageFileDocument? File, PackageManifest? Legacy
 
 /// Reads the file that makes an archive a package (prot/lip-package.7.scd, "Terms"): lip.toml at
 /// its root, or, when there is none, tooth.json (prot/lip-compatibility.7.scd, "tooth.json").
-public interface IArchiveReader {
+internal interface IArchiveReader {
   /// Throws ArchiveUnavailableException when the archive is not a package: it has neither file,
   /// or the file it is read from is not valid.
   public Task<PackageDocument> Read(ArchiveHandle archive);
 }
 
-public class ArchiveReader : IArchiveReader {
+internal class ArchiveReader : IArchiveReader {
   public async Task<PackageDocument> Read(ArchiveHandle archive) {
     string name = Describe(archive);
     List<string> keys = [.. archive.Source.Keys];

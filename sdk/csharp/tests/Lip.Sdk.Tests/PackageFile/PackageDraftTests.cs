@@ -226,7 +226,7 @@ public class PackageDraftTests {
   [InlineData(RangePreset.AtLeast, "1.4.2", ">=1.4.2")]
   [InlineData(RangePreset.Exact, "1.4.2", "1.4.2")]
   [InlineData(RangePreset.Any, "1.4.2", "*")]
-  public void RangePresets_AreRanges(RangePreset preset, string version, string range) {
+  internal void RangePresets_AreRanges(RangePreset preset, string version, string range) {
     SemVersion parsed = SemVersion.Parse(version);
 
     Assert.Equal(range, RangePresets.Of(preset, parsed));
@@ -258,14 +258,14 @@ public class PackageDraftTests {
   [Theory]
   [InlineData("", DraftProblemKind.Required)]
   [InlineData("not a path", DraftProblemKind.NotModulePath)]
-  public void Checks_Id(string id, DraftProblemKind kind) =>
+  internal void Checks_Id(string id, DraftProblemKind kind) =>
       Assert.Equal(kind, PackageDraftChecks.Id(id)?.Kind);
 
   [Theory]
   [InlineData("v1.0.0", DraftProblemKind.LeadingV)]
   [InlineData("1.0", DraftProblemKind.NotVersion)]
   [InlineData("", DraftProblemKind.Required)]
-  public void Checks_Version(string version, DraftProblemKind kind) =>
+  internal void Checks_Version(string version, DraftProblemKind kind) =>
       Assert.Equal(kind, PackageDraftChecks.Version(version)?.Kind);
 
   [Fact]

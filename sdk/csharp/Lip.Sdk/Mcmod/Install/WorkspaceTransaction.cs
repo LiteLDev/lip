@@ -23,7 +23,7 @@ namespace Lip.Sdk.Mcmod.Install;
 /// and flushed to the operating system before it is made, so that a later process can undo the
 /// changes of a process that was killed (Recover). Commit appends a "Commit" line; from then on
 /// recovery finishes the operation (deleting the backups) instead of undoing it.
-public sealed class WorkspaceTransaction : IDisposable {
+internal sealed class WorkspaceTransaction : IDisposable {
   // How many transactions are open, by the environment of the work that opened them.
   private static readonly ConditionalWeakTable<Host.IEnvironment, StrongBox<int>> s_open = [];
 

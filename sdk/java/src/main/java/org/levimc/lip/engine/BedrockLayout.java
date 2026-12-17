@@ -1,86 +1,73 @@
 package org.levimc.lip.engine;
 
-/**
- * Where the Bedrock content of packages (assets of the types "mcpack", "mcaddon" and "mcworld",
- * lip-workspace(7) "Bedrock content") goes in a workspace: directories relative to the workspace root,
- * '/'-separated, without a trailing '/'. The worlds of {@link #worlds} are the worlds whose pack lists
- * activating packs changes, besides the worlds the operation's "mcworld" assets write.
- */
+import java.util.Objects;
+
+/** Directories of Bedrock content in a workspace (prot/lip-workspace.7.scd, "Bedrock content"). */
 public final class BedrockLayout {
-    private final String behaviorPacks, resourcePacks, skinPacks, worlds;
+    private final String behaviorPacks;
+    private final String resourcePacks;
+    private final String skinPacks;
+    private final String worlds;
+    private final boolean activatesLevel;
+    private final String unavailableReason;
 
-    /** The directory of behaviour packs, relative to the workspace; null when the layout holds none. */
-    public String behaviorPacks() {
-        return behaviorPacks;
+    public BedrockLayout(String behaviorPacks, String resourcePacks, String worlds,
+            boolean activatesLevel, String unavailableReason) {
+        this(behaviorPacks, resourcePacks, deriveSkinPacks(behaviorPacks, activatesLevel), worlds, activatesLevel, unavailableReason);
     }
 
-    /** The directory of resource packs, relative to the workspace; null when the layout holds none. */
-    public String resourcePacks() {
-        return resourcePacks;
-    }
-
-    /** The directory of skin packs, relative to the workspace; null when the layout holds none. */
-    public String skinPacks() {
-        return skinPacks;
-    }
-
-    /** The directory of worlds, relative to the workspace; null when the layout holds none. */
-    public String worlds() {
-        return worlds;
-    }
-
-    private final String unavailable;
-
-    /** When not null, every Bedrock content asset fails with this reason (what the workspace "cannot hold, as" ...). */
-    public String unavailable() {
-        return unavailable;
-    }
-
-    private final boolean server;
-
-    /**
-     * Whether it is the layout of a server: the worlds whose pack lists activating packs changes are the active world
-     * alone, {@code worlds/<level-name>} with the level name of {@code server.properties} (lip-workspace(7), "Bedrock
-     * content"), not every world of {@link #worlds}.
-     */
-    public boolean isServer() {
-        return server;
-    }
-
-    private BedrockLayout(String behaviorPacks, String resourcePacks, String skinPacks, String worlds, String unavailable) {
-        this(behaviorPacks, resourcePacks, skinPacks, worlds, unavailable, false);
-    }
-
-    private BedrockLayout(String behaviorPacks, String resourcePacks, String skinPacks, String worlds, String unavailable,
-                          boolean server) {
-        this.server = server;
+    private BedrockLayout(String behaviorPacks, String resourcePacks, String skinPacks, String worlds,
+            boolean activatesLevel, String unavailableReason) {
         this.behaviorPacks = behaviorPacks;
         this.resourcePacks = resourcePacks;
         this.skinPacks = skinPacks;
         this.worlds = worlds;
-        this.unavailable = unavailable;
+        this.activatesLevel = activatesLevel;
+        this.unavailableReason = unavailableReason;
     }
 
-    /**
-     * The layout of a game data directory ({@code games/com.mojang}) at {@code gameData}, relative to the
-     * workspace: its {@code behavior_packs}, {@code resource_packs}, {@code skin_packs} and {@code minecraftWorlds}.
-     */
-    public static BedrockLayout gameData(String gameData) {
+    private static String deriveSkinPacks(String behaviorPacks, boolean activatesLevel) {
+        if (activatesLevel || behaviorPacks == null) return null;
+        int slash = behaviorPacks.lastIndexOf('/');
+        return slash < 0 ? "skin_packs" : behaviorPacks.substring(0, slash + 1) + "skin_packs";
+    }
+
+    public String behaviorPacks() { return behaviorPacks; }
+    public String resourcePacks() { return resourcePacks; }
+    public String worlds() { return worlds; }
+    public boolean activatesLevel() { return activatesLevel; }
+    public String unavailableReason() { return unavailableReason; }
+
+    String skinPacks() { return skinPacks; }
+    String unavailable() { return unavailableReason; }
+    boolean isServer() { return activatesLevel; }
+
+    static BedrockLayout gameData(String gameData) {
         String p = gameData.isEmpty() ? "" : gameData + "/";
-        return new BedrockLayout(p + "behavior_packs", p + "resource_packs", p + "skin_packs", p + "minecraftWorlds", null);
+        return new BedrockLayout(p + "behavior_packs", p + "resource_packs", p + "skin_packs", p + "minecraftWorlds", false, null);
     }
 
-    /**
-     * The layout of a server workspace (lip-workspace(7), "Bedrock content"): {@code behavior_packs},
-     * {@code resource_packs} and {@code worlds} at the workspace root, no skin packs (a skin pack is written
-     * nowhere); the active world is the one server.properties names.
-     */
-    public static BedrockLayout server() {
-        return new BedrockLayout("behavior_packs", "resource_packs", null, "worlds", null, true);
+    static BedrockLayout server() {
+        return new BedrockLayout("behavior_packs", "resource_packs", null, "worlds", true, null);
     }
 
-    /** A layout of a workspace that holds no Bedrock content; {@code reason} completes "... is Bedrock content, which ". */
-    public static BedrockLayout unavailable(String reason) {
-        return new BedrockLayout(null, null, null, null, reason);
+    static BedrockLayout unavailable(String reason) {
+        return new BedrockLayout(null, null, null, null, false, reason);
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (!(o instanceof BedrockLayout)) return false;
+        BedrockLayout b = (BedrockLayout) o;
+        return activatesLevel == b.activatesLevel
+                && Objects.equals(behaviorPacks, b.behaviorPacks)
+                && Objects.equals(resourcePacks, b.resourcePacks)
+                && Objects.equals(worlds, b.worlds)
+                && Objects.equals(unavailableReason, b.unavailableReason);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(behaviorPacks, resourcePacks, worlds, activatesLevel, unavailableReason);
     }
 }

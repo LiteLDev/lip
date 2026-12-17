@@ -4,7 +4,7 @@ using System.Text.Json.Nodes;
 namespace Lip.Sdk.ModConfig;
 
 /// Why an edit of ConfigEditor is not taken.
-public enum ConfigEditProblem {
+internal enum ConfigEditProblem {
   /// The place is not to be edited (ConfigEditor.IsReadOnly).
   ReadOnly,
 
@@ -26,7 +26,7 @@ public enum ConfigEditProblem {
 
 /// What became of an edit: whether it was taken, and if not, why: Problem, with Reason the
 /// error of the schema in English for Schema, and Name the member that exists for Exists.
-public sealed record ConfigEditOutcome(
+internal sealed record ConfigEditOutcome(
     bool Taken, ConfigEditProblem? Problem = null, string? Reason = null, string? Name = null) {
   internal static ConfigEditOutcome Ok { get; } = new(true);
 }
@@ -35,13 +35,13 @@ public sealed record ConfigEditOutcome(
 /// ModConfigService.CheckAsync checks a change, and taken only when it passes. A place is the
 /// list of the members and the element indices from the value of the file down to a value; the
 /// empty place is the value of the file.
-public sealed class ConfigEditor {
+internal sealed class InternalConfigEditor {
   private readonly ModConfigService _service;
   private readonly string _rel;
   private ModConfigReadResult _read;
 
   /// For a file that service read at rel.
-  public ConfigEditor(ModConfigService service, string rel, ModConfigReadResult read) {
+  public InternalConfigEditor(ModConfigService service, string rel, ModConfigReadResult read) {
     _service = service;
     _rel = rel;
     _read = read;

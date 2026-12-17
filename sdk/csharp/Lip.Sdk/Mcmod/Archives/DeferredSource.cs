@@ -6,7 +6,7 @@ namespace Lip.Sdk.Mcmod;
 /// touching their archives; the archive is only opened (and its identity verified,
 /// prot/lip-workspace.7.scd, "Operations") when something reads it, e.g. a relative ref of an
 /// installed package's install edge.
-public class DeferredSource(Func<Task<ISource>> open) : ISource {
+internal class DeferredSource(Func<Task<ISource>> open) : ISource {
   private readonly Lazy<Task<ISource>> _source = new(open);
 
   public IEnumerable<string> Keys => Task.Run(GetSource).GetAwaiter().GetResult().Keys;

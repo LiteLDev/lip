@@ -1,47 +1,36 @@
+using Lip.Cli.Host;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Widgets;
 using Lip.Sdk.Catalog;
-using Lip.Sdk.Mcmod;
+using Lip.Sdk.Versions;
 
 namespace Lip.Cli.Tui.Pages.GetMods;
 
-/// Asks which version of a mod to install. At the top, one row of tabs with every variant of
-/// the mod that has a build for a server; ← and → choose another. Below, the versions of the
-/// chosen variant that fit the game and the LeviLamina of the workspace
-/// (CatalogCompatibility), newest first, and a last row that asks for what follows the @ of
-/// the package, such as a branch or a commit. In a workspace without a game, which is offered
-/// only a mod whose install sets the workspace up, every version of the variant that does so is
-/// listed.
-/// The catalogue lists no version when the file of the mod could not be read.
-public sealed class VersionDialog : Dialog {
-  /// A row of the list: a version, or the row that asks for one when Version is null.
-  private sealed record Row(CatalogVersion? Version);
+/// The game and LeviLamina installed in a workspace, for filtering catalogue versions.
+public sealed record WorkspaceTarget(GameVersion? Game, string? Loader);
 
-  private readonly CatalogMod _mod;
-  private readonly CatalogDetail? _detail;
-  private readonly CatalogWorkspace _workspace;
+public sealed class VersionDialog : Dialog {
+  private sealed record Row(DetailVersion? Version);
+
+  private readonly Package _mod;
+  private readonly Detail? _detail;
+  private readonly WorkspaceTarget _workspace;
   private readonly IReadOnlyList<string> _variants;
   private readonly Action<string> _install;
   private readonly ListView<Row> _list;
   private int _variant;
-  // Whether the tabs have the focus, rather than the versions.
   private bool _onTabs;
 
-  /// workspace says which game and which LeviLamina the versions must fit. install gets the
-  /// package argument to install, once the dialog is closed.
   public VersionDialog(
-      CatalogMod mod, CatalogDetail? detail, CatalogWorkspace workspace, Action<string> install) {
+      Package mod, Detail? detail, WorkspaceTarget workspace, Action<string> install) {
     _mod = mod;
     _detail = detail;
     _workspace = workspace;
     _install = install;
-    _variants = detail?.ServerVariants() ?? [""];
-    // The variant that the catalogue names as the latest when a version of it fits, otherwise
-    // the first one that has a version that fits.
-    int latest = Math.Max(0, _variants.ToList().IndexOf(detail?.LatestVariant ?? ""));
-    int fits = Enumerable.Range(0, _variants.Count).FirstOrDefault(i => Versions(i).Count > 0, -1);
-    _variant = Versions(latest).Count > 0 || fits < 0 ? latest : fits;
-    // With tabs above them, ↑ on the first row goes to the tabs instead of round.
+    _variants = ServerVariants(detail);
+    int latest = Math.Max(0, _variants.ToList().IndexOf(detail?.Latest?.Variant ?? ""));
+    int fits = Enumerable.Range(0, _variants.Count).FirstOrDefault(i => MatchingVersions(i).Count > 0, -1);
+    _variant = MatchingVersions(latest).Count > 0 || fits < 0 ? latest : fits;
     _list = new ListView<Row>(Render) { Wrap = !Switchable };
     Refresh();
   }
@@ -58,55 +47,68 @@ public sealed class VersionDialog : Dialog {
 
   private string Variant => _variants[_variant];
 
-  /// Whether the tabs are shown: not for a mod whose only variant is the default one.
   private bool Tabs => _variants.Count > 1 || _variants[0].Length > 0;
 
-  /// Whether there is another variant to choose: the tabs take the focus only then.
   private bool Switchable => _variants.Count > 1;
 
-  /// Whether the versions are not those that fit the game: in a workspace without a game, where
-  /// only a modpack is installed, which sets the workspace up with the game it names.
   private bool Unfiltered => _workspace.Game is null;
 
-  /// The versions of a variant that fit the workspace; when Unfiltered, those that name a game
-  /// (SetsUp), whatever the game.
-  private IReadOnlyList<CatalogVersion> Versions(int variant) =>
-      _detail is null ? []
-          : Unfiltered ? [.. _detail.Versions.Where(v => SetsUp(v, _variants[variant]))]
-          : CatalogCompatibility.Versions(_detail, _variants[variant], _workspace);
+  private static IReadOnlyList<string> ServerVariants(Detail? detail) {
+    if (detail is null) {
+      return [""];
+    }
 
-  /// Whether lip install of a variant of a version of a modpack can set up a workspace without a
-  /// game: the version has an entry of the variant for a server of the platform of lip with a
-  /// game dependency (prot/lip-install.1.scd, "Setting up"). A version whose variants the file
-  /// does not list is offered.
-  private static bool SetsUp(CatalogVersion version, string variant) =>
-      version.Variants.Contains(variant)
-      && (!version.ListsVariants || version.ServerBuilds(variant).Any(
-          build => (build.Platform is "" or CatalogCompatibility.Platform)
-              && build.Dependencies.Keys.Any(DependencyKinds.IsVirtual)));
+    List<string> variants = [
+      .. detail.Versions
+          .SelectMany(v => Catalog.OfferedVariants(v, "server", ""))
+          .Distinct(StringComparer.Ordinal)
+          .OrderBy(v => v.Length == 0 ? 0 : 1),
+    ];
+    return variants.Count == 0 ? [""] : variants;
+  }
 
-  /// The package argument of the mod in the chosen variant, at a version when given.
-  private string Package(string? version) =>
-      _mod.Id + (Variant.Length == 0 ? "" : "#" + Variant)
+  private IReadOnlyList<DetailVersion> MatchingVersions(int variant) {
+    if (_detail is null) {
+      return [];
+    }
+
+    string vName = _variants[variant];
+    return Unfiltered
+        ? [.. _detail.Versions.Where(v => SetsUp(v, vName))]
+        : [.. _detail.Versions.Where(v => Catalog.Fits(v, vName, _workspace.Game, _workspace.Loader))];
+  }
+
+  private static bool SetsUp(DetailVersion version, string variant) =>
+      Catalog.OfferedVariants(version, "server", "").Contains(variant)
+      && (version.Variants.Count == 0
+          || (version.Variants.TryGetValue(variant, out IReadOnlyList<Entry>? entries)
+              && entries.Any(e => e.Side == "server"
+                  && (e.Platform.Length == 0 || e.Platform == GameSetup.ServerPlatform)
+                  && e.Deps.Keys.Any(GameSetup.IsGameId))));
+
+  private static bool NeedsLoader(Detail detail, string variant) =>
+      detail.Versions.Any(v =>
+          v.Variants.TryGetValue(variant, out IReadOnlyList<Entry>? entries)
+          && entries.Any(e => e.Side == "server"
+              && e.Deps.Keys.Any(GameSetup.IsLoaderRepository)));
+
+  private string PackageArg(string? version) =>
+      _mod.Identifier + (Variant.Length == 0 ? "" : "#" + Variant)
           + (version is null ? "" : "@" + version);
 
-  /// What is said above the rows: that the file of the mod cannot be read, or that no version
-  /// of the chosen variant fits what the workspace has, naming it; nothing otherwise.
   private (string Text, Style Style)? Note() {
     if (_detail is null) {
       return (ModDetailsText.NoFile, Theme.Muted);
     }
 
     if (Unfiltered || _list.Items.Count > 1
-        || !_detail.Versions.Any(v => v.Variants.Contains(Variant))) {
+        || !_detail.Versions.Any(v => Catalog.OfferedVariants(v, "server", "").Contains(Variant))) {
       return null;
     }
 
-    // What rules the versions out: LeviLamina when the variant depends on it, otherwise the
-    // game.
-    string game = _workspace.Game ?? "";
+    string game = _workspace.Game?.Patch ?? _workspace.Game?.Release ?? "";
     return (
-        !CatalogCompatibility.NeedsLoader(_detail, Variant) ? GetModsText.NoVersionForGame(game)
+        !NeedsLoader(_detail, Variant) ? GetModsText.NoVersionForGame(game)
             : _workspace.Loader is { } loader ? GetModsText.NoVersionForLoader(loader)
             : GetModsText.NoVersionWithoutLoader(game),
         Theme.Warning);
@@ -132,17 +134,12 @@ public sealed class VersionDialog : Dialog {
     _list.Draw(
         screen, new Rect(inner.X, y, inner.Width, Math.Max(0, inner.Bottom - 2 - y)), !_onTabs);
     screen.Write(inner.X, inner.Bottom - 2, new string('─', inner.Width), Theme.Border);
-    // What the selected row installs.
     screen.WriteFit(
         inner.X, inner.Bottom - 1, inner.Width,
-        _list.Current.Version is { } version ? Package(version.Version) : Package(null) + "@…",
+        _list.Current.Version is { } version ? PackageArg(version.Version) : PackageArg(null) + "@…",
         Theme.Muted);
   }
 
-  /// The variants as tabs on one row of width columns, the chosen one in brackets. When they
-  /// do not all fit, the row starts at the first variant that leaves the chosen one in sight,
-  /// and ‹ and › at its ends say that there are more at that side. It is never more than one
-  /// row.
   private void DrawTabs(ScreenBuffer screen, int x, int y, int width) {
     List<string> cells = [
       .. _variants.Select((variant, i) => {
@@ -160,14 +157,12 @@ public sealed class VersionDialog : Dialog {
       return;
     }
 
-    // Two columns at each end are those of the marks.
     int room = Math.Max(1, width - 4);
     int first = 0;
     while (first < _variant && widths[first.._variant].Sum() + widths[_variant] > room) {
       first++;
     }
 
-    // No room is left empty at the right while variants are hidden at the left.
     while (first > 0 && widths[(first - 1)..].Sum() <= room) {
       first--;
     }
@@ -177,7 +172,6 @@ public sealed class VersionDialog : Dialog {
     int shown = first;
     for (; shown < cells.Count; shown++) {
       if (widths[shown] > end - at) {
-        // What is left takes the start of the next variant, when that says something.
         if (shown == first || end - at >= 4) {
           screen.Write(at, y, TextWidth.Fit(cells[shown], end - at), Of(shown));
         }
@@ -226,7 +220,7 @@ public sealed class VersionDialog : Dialog {
       case ConsoleKey.Enter or ConsoleKey.Spacebar:
         if (_list.Current.Version is { } version) {
           Close();
-          _install(Package(version.Version));
+          _install(PackageArg(version.Version));
         } else {
           Custom();
         }
@@ -240,20 +234,17 @@ public sealed class VersionDialog : Dialog {
     _list.OnKey(key);
   }
 
-  /// Chooses the variant that is step after the chosen one, round.
   private void Switch(int step) {
     _variant = (_variant + step) % _variants.Count;
     Refresh();
   }
 
-  /// The rows of the chosen variant, the newest version that is not a prerelease selected, or
-  /// the newest when every one is.
   private void Refresh() {
-    IReadOnlyList<CatalogVersion> versions = Versions(_variant);
+    IReadOnlyList<DetailVersion> versions = MatchingVersions(_variant);
     _list.Items = [.. versions.Select(version => new Row(version)), new Row(null)];
-    _list.Selected = CatalogVersion.Latest(versions) is { } latest
-        ? versions.ToList().IndexOf(latest)
-        : 0;
+    DetailVersion? latest = versions.FirstOrDefault(v => Versions.IsStable(v.Version))
+        ?? versions.FirstOrDefault();
+    _list.Selected = latest is null ? 0 : versions.ToList().IndexOf(latest);
   }
 
   private static StyledLine Render(Row row) =>
@@ -261,13 +252,12 @@ public sealed class VersionDialog : Dialog {
           ? new StyledLine(GetModsText.Custom)
           : new StyledLine()
               .Add(Cells.Pad(version.Version, 22) + " ")
-              .Add(Cells.Pad(Cells.Date(version.Released), 12), Theme.Muted)
-              .Add(version.Prerelease ? GetModsText.Prerelease : "", Theme.Warning);
+              .Add(Cells.Pad(Cells.Date(ModDetails.ParseTimestamp(version.Released)), 12), Theme.Muted)
+              .Add(Versions.IsPrerelease(version.Version) ? GetModsText.Prerelease : "", Theme.Warning);
 
-  /// Asks for what follows the @ of the package; cancelling comes back to this dialog.
   private void Custom() {
     AppContext context = Context;
-    string package = Package(null);
+    string package = PackageArg(null);
     Close();
     context.Show(new PromptDialog(
         GetModsText.CustomTitle,

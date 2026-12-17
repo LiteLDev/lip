@@ -25,10 +25,13 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.zip.DataFormatException;
 import java.util.zip.Inflater;
 
-import org.levimc.lip.config.GithubProxy;
 import org.levimc.lip.Cancel;
 import org.levimc.lip.host.Progress;
+import org.levimc.lip.host.ProgressStage;
+import org.levimc.lip.host.ProgressUnit;
 import org.levimc.lip.host.Reporter;
+import org.levimc.lip.internal.GithubProxyCore;
+import org.levimc.lip.internal.HostInternals;
 
 import okhttp3.Call;
 import okhttp3.MediaType;
@@ -55,7 +58,7 @@ import okhttp3.ResponseBody;
  * The file lists of commits and the blobs read are kept in an {@link ObjectCache} and read from it instead of the
  * remote. A client is safe for concurrent use.
  */
-public final class GitRemoteClient {
+final class GitRemoteClient {
     /** The User-Agent of the requests of a client whose {@link #userAgent} is not set. */
     public static final String DEFAULT_USER_AGENT = "git/2.0 (lip)";
 
@@ -138,7 +141,7 @@ public final class GitRemoteClient {
     private final String githubProxy;
     private final ObjectCache objects;
     private volatile String userAgent = DEFAULT_USER_AGENT;
-    private volatile Reporter reporter = Reporter.NONE;
+    private volatile Reporter reporter = HostInternals.NOOP_REPORTER;
     /** The fetch capabilities of each URL of a repository (as sent, proxied or not). */
     private final Map<String, Caps> capabilities = new ConcurrentHashMap<>();
 
@@ -160,7 +163,7 @@ public final class GitRemoteClient {
 
     /** Sets where the progress of the packs received goes ({@link Progress.Stage#GIT_FETCH} in bytes). */
     public GitRemoteClient reporter(Reporter reporter) {
-        this.reporter = reporter == null ? Reporter.NONE : reporter;
+        this.reporter = reporter == null ? HostInternals.NOOP_REPORTER : reporter;
         return this;
     }
 
@@ -286,7 +289,7 @@ public final class GitRemoteClient {
 
     /** Runs {@code attempt} through the GitHub proxy, then directly. */
     private <T> T withProxy(String repo, String what, Cancel cancel, Attempt<T> attempt) throws IOException {
-        String via = GithubProxy.rewrite(githubProxy, repo);
+        String via = GithubProxyCore.rewrite(githubProxy, repo);
         List<String> bases = via == null ? Collections.singletonList(repo) : Arrays.asList(via, repo);
         IOException failure = null;
         for (String b : bases) {
@@ -295,7 +298,7 @@ public final class GitRemoteClient {
                 return attempt.run(b);
             } catch (IOException e) {
                 check(cancel);
-                String server = b.equals(repo) ? repo : "the GitHub proxy " + GithubProxy.describe(githubProxy, true);
+                String server = b.equals(repo) ? repo : "the GitHub proxy " + GithubProxyCore.describe(githubProxy, true);
                 IOException f = new IOException("Cannot " + what + " of " + repo + " from " + server + ": " + e.getMessage(), e);
                 if (failure != null) f.addSuppressed(failure); // the failure through the proxy
                 failure = f;
@@ -534,12 +537,12 @@ public final class GitRemoteClient {
             }
             if (in.offset - reported >= 256 * 1024) {
                 check(cancel);
-                reporter.progress(new Progress(bar, Progress.Stage.GIT_FETCH, repo, Progress.Unit.BYTES, reported = in.offset, 0, false));
+                reporter.progress(new Progress(bar, ProgressStage.GIT_FETCH, repo, ProgressUnit.OBJECTS, reported = in.offset, 0, false));
             }
         }
         byte[] digest = in.sha1.digest(), trailer = in.bytes(20);
         if (!Arrays.equals(digest, trailer)) throw new IOException("the pack's checksum does not match");
-        reporter.progress(new Progress(bar, Progress.Stage.GIT_FETCH, repo, Progress.Unit.BYTES, in.offset, in.offset, true));
+        reporter.progress(new Progress(bar, ProgressStage.GIT_FETCH, repo, ProgressUnit.OBJECTS, in.offset, in.offset, true));
         for (boolean progress = true; progress && !deltas.isEmpty(); ) {
             progress = false;
             for (int i = 0; i < deltas.size(); i++) {

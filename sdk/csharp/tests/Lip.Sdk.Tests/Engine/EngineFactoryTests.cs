@@ -35,9 +35,10 @@ public sealed class EngineFactoryTests : IDisposable {
   }
 
   /// A host whose game provider reports the game Game in every workspace, and installs none.
-  private static HostServices Host() => new(Mock.Of<ICommandRunner>()) {
-    GameProvider = new InstalledGame(),
-  };
+  private static HostServices Host() => new(
+      TestEnvironment.Instance,
+      GameProvider: new InstalledGame(),
+      CommandRunner: Mock.Of<ICommandRunner>());
 
   private static readonly GameVersion Game = new("1.21.130.4", "1.21.130", "1.21.130-patch.4", "");
 
@@ -46,7 +47,7 @@ public sealed class EngineFactoryTests : IDisposable {
         Task.FromResult<GameVersion?>(Game);
 
     public Task InstallAsync(
-        string workspace, GameVersion version, string build, IProgress<Lip.Sdk.Host.Progress>? progress,
+        string workspace, GameVersion version, string build, IReporter progress,
         CancellationToken cancellationToken) =>
         throw new InvalidOperationException("The tests install no game.");
   }

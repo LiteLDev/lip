@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 namespace Lip.Sdk.Mcmod;
 
 /// The forms of a source (prot/lip-package.7.scd, "Sources").
-public enum RefKind {
+internal enum RefKind {
   /// "https://..." naming a ZIP archive (a URL).
   Url,
 
@@ -19,7 +19,7 @@ public enum RefKind {
   File,
 }
 
-public enum GitRefKind {
+internal enum GitRefKind {
   /// A SemVer 2.0.0 version V, selecting the tag "v" + V.
   Version,
   Branch,
@@ -29,7 +29,7 @@ public enum GitRefKind {
 
 /// The ref of a remote repository (prot/lip-package.7.scd, "Remote repositories"): a version,
 /// "branch:" name, "tag:" name or "rev:" commit id.
-public sealed partial record GitRef {
+internal sealed partial record GitRef {
   private GitRef(GitRefKind kind, string name) {
     Kind = kind;
     Name = name;
@@ -125,7 +125,7 @@ public sealed partial record GitRef {
 
 /// A source (prot/lip-package.7.scd, "Sources"): target [ "#" variant ], where a remote repository
 /// may be followed by [ "@" ref ] after the variant.
-public partial record Ref {
+internal partial record Ref {
   private const string _fileScheme = "file:";
   private static readonly UTF8Encoding _strictUtf8 = new(false, true);
 

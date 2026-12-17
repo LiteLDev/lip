@@ -3,97 +3,98 @@ package org.levimc.lip.serverfiles;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 
-/** The type of a property of server.properties: its kind, its choices and its bounds, as its comment says. */
+/** Metadata for one typed {@code server.properties} key: {@link #type()} is "string", "bool", "int" or "enum". */
 public final class PropertyType {
-    /** What a value may be. */
-    public enum Kind {
-        /** "true" or "false". */
+    enum Kind {
         BOOLEAN,
-        /** One of the choices. */
         CHOICE,
-        /** An integer, between {@link #min()} and {@link #max()} when they are given. */
         INTEGER,
-        /** Any text of one line. */
         TEXT,
     }
 
-    /** Any text. */
-    public static final PropertyType TEXT = new PropertyType(Kind.TEXT, Collections.<String>emptyList(), null, null);
+    static final PropertyType TEXT = new PropertyType("", Kind.TEXT, Collections.<String>emptyList(), null, null);
 
     private final String key;
-
-    /** The key of the property that has this type ({@link ServerFiles#PROPERTIES}); "" for a type of no key. */
-    public String key() {
-        return key;
-    }
-
-    /** The type as lip-sdk(3) names it: "bool", "enum", "int" or "string". */
-    public String type() {
-        switch (kind) {
-            case BOOLEAN:
-                return "bool";
-            case CHOICE:
-                return "enum";
-            case INTEGER:
-                return "int";
-            default:
-                return "string";
-        }
-    }
-
-    /** The values of an "enum" and of a "bool" ({@link #choices()}). */
-    public List<String> values() {
-        return choices;
-    }
-
+    private final String type;
     private final Kind kind;
-
-    public Kind kind() {
-        return kind;
-    }
-
-    private final List<String> choices;
-
-    /** The values of a {@link Kind#CHOICE}, and "true" and "false" for a {@link Kind#BOOLEAN}; else empty. */
-    public List<String> choices() {
-        return choices;
-    }
-
+    private final List<String> values;
     private final Long min;
-
-    /** The least value of an {@link Kind#INTEGER}; null for none. */
-    public Long min() {
-        return min;
-    }
-
     private final Long max;
 
-    /** The greatest value of an {@link Kind#INTEGER}; null for none. */
-    public Long max() {
-        return max;
+    public PropertyType(String key, String type, List<String> values) {
+        this.key = key == null ? "" : key;
+        this.type = type == null ? "string" : type;
+        this.kind = kindOf(this.type);
+        this.values = values == null ? Collections.<String>emptyList()
+                : Collections.unmodifiableList(new ArrayList<>(values));
+        this.min = null;
+        this.max = null;
     }
 
-    public PropertyType(Kind kind, List<String> choices, Long min, Long max) {
-        this("", kind, choices, min, max);
-    }
-
-    /** The type of the property {@code key}. */
-    public PropertyType(String key, Kind kind, List<String> choices, Long min, Long max) {
-        this.key = key;
+    PropertyType(String key, Kind kind, List<String> choices, Long min, Long max) {
+        this.key = key == null ? "" : key;
         this.kind = kind;
-        this.choices = Collections.unmodifiableList(new ArrayList<>(choices));
+        this.type = typeOf(kind);
+        this.values = choices == null ? Collections.<String>emptyList()
+                : Collections.unmodifiableList(new ArrayList<>(choices));
         this.min = min;
         this.max = max;
     }
 
-    /** Why {@code value} is not a value of this type, in English; null when it is one. */
-    public String check(String value) {
+    private static Kind kindOf(String type) {
+        switch (type) {
+            case "bool": return Kind.BOOLEAN;
+            case "enum": return Kind.CHOICE;
+            case "int": return Kind.INTEGER;
+            default: return Kind.TEXT;
+        }
+    }
+
+    private static String typeOf(Kind kind) {
+        switch (kind) {
+            case BOOLEAN: return "bool";
+            case CHOICE: return "enum";
+            case INTEGER: return "int";
+            default: return "string";
+        }
+    }
+
+    public String key() {
+        return key;
+    }
+
+    public String type() {
+        return type;
+    }
+
+    public List<String> values() {
+        return values;
+    }
+
+    Kind kind() {
+        return kind;
+    }
+
+    List<String> choices() {
+        return values;
+    }
+
+    Long min() {
+        return min;
+    }
+
+    Long max() {
+        return max;
+    }
+
+    String check(String value) {
         switch (kind) {
             case BOOLEAN:
                 return value.equals("true") || value.equals("false") ? null : "The value is \"true\" or \"false\".";
             case CHOICE:
-                return choices.contains(value) ? null : "The value is one of " + String.join(", ", choices) + ".";
+                return values.contains(value) ? null : "The value is one of " + String.join(", ", values) + ".";
             case INTEGER: {
                 Long number = ServerProperties.number(value);
                 if (number == null) return "The value is an integer.";
@@ -104,9 +105,25 @@ public final class PropertyType {
                 }
                 return null;
             }
-
             default:
                 return value.indexOf('\n') >= 0 || value.indexOf('\r') >= 0 ? "The value is one line." : null;
         }
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (!(o instanceof PropertyType)) return false;
+        PropertyType p = (PropertyType) o;
+        return key.equals(p.key) && type.equals(p.type) && values.equals(p.values);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(key, type, values);
+    }
+
+    @Override
+    public String toString() {
+        return "PropertyType{" + key + ":" + type + "}";
     }
 }

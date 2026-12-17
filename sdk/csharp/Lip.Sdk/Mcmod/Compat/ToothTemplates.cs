@@ -16,7 +16,7 @@ namespace Lip.Sdk.Mcmod.Compat;
 /// result as written as its variables, to the string the migration converted; any other string
 /// is written as text, in an escape block when it holds "{{" or "{%". So the package file read
 /// from the result is the one migrated.
-public static partial class ToothTemplates {
+internal static partial class ToothTemplates {
   /// A template of the tooth.json: its rendered value, and its text as a template of lip.toml.
   private sealed record Source(string Value, string Template);
 

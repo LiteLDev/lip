@@ -9,9 +9,9 @@ import (
 	"time"
 )
 
-// CurseForgeFileInfo is what CurseForgeFileGroups reads of a file of a
+// curseForgeFileInfo is what curseForgeFileGroups reads of a file of a
 // CurseForge project.
-type CurseForgeFileInfo struct {
+type curseForgeFileInfo struct {
 	ID           int64
 	FileName     string
 	ReleaseType  int64
@@ -76,7 +76,7 @@ func curseForgeReleaseKey(fileName string) (string, curseForgeSide) {
 	return strings.Join(words, " "), side
 }
 
-// CurseForgeFileGroups are the files released together as the behavior pack
+// curseForgeFileGroups are the files released together as the behavior pack
 // and the resource pack of one add-on: two .mcpack files of the same release
 // type and game versions, uploaded at most 30 minutes apart, whose names are
 // the same but for the word that says which half each is (BP and RP, B and
@@ -84,9 +84,9 @@ func curseForgeReleaseKey(fileName string) (string, curseForgeSide) {
 // file of such a pair to the ids of both, in ascending order; files of no
 // pair are not in it. A name matching more than one file of each half makes
 // no pair, as which files belong together is unclear.
-func CurseForgeFileGroups(files []CurseForgeFileInfo) map[int64][]int64 {
+func curseForgeFileGroups(files []curseForgeFileInfo) map[int64][]int64 {
 	type keyed struct {
-		file CurseForgeFileInfo
+		file curseForgeFileInfo
 		side curseForgeSide
 	}
 	byKey := map[string][]keyed{}

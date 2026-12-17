@@ -12,16 +12,12 @@ namespace Lip.Sdk.CurseForge;
 
 /// What was read of CurseForge for Resources: the projects that it shows, in the order
 /// CurseForge gave them, and whether every project of the order was read.
-public sealed record CurseForgeListing(IReadOnlyList<CatalogMod> Mods, bool Exhausted) {
+internal sealed record CurseForgeListing(IReadOnlyList<CatalogMod> Mods, bool Exhausted) {
   /// Nothing read yet.
   public static CurseForgeListing Empty { get; } = new([], false);
 }
 
-/// The projects of CurseForge that one search of Resources lists, in one order, read a
-/// page of the search API at a time (prot/lip-tui.1.scd, "CurseForge"). A project is listed
-/// when it is of a class whose content a server uses (CurseForgeCatalogClient.Classes) and
-/// one of its latest files is installable (prot/lip-package.7.scd, "CurseForge").
-public sealed class CurseForgeFeed {
+internal sealed class InternalCurseForgeFeed {
   /// How many projects a page of the search API has at most.
   public const int PageSize = 50;
 
@@ -37,7 +33,7 @@ public sealed class CurseForgeFeed {
   private int _read;
   private int _total = -1;
 
-  internal CurseForgeFeed(CurseForgeCatalogClient client, string search, CatalogSort sort) {
+  internal InternalCurseForgeFeed(CurseForgeCatalogClient client, string search, CatalogSort sort) {
     _client = client;
     _search = search;
     _sort = sort;
@@ -144,7 +140,7 @@ public sealed class CurseForgeFeed {
 /// get reads the text at a URL of the API: an HTTPS GET with the API key when not given, and
 /// none without a key (Available). apiKey is the API key, CurseForgeApi.ApiKey when not given. clock
 /// tells the time in milliseconds. A client that is not enabled reads nothing.
-public sealed partial class CurseForgeCatalogClient(
+internal sealed partial class CurseForgeCatalogClient(
     Func<string, CancellationToken, Task<string>>? get = null,
     Func<long>? clock = null,
     bool enabled = true,
@@ -159,7 +155,7 @@ public sealed partial class CurseForgeCatalogClient(
   private readonly Func<string, CancellationToken, Task<string>>? _get = get;
   private readonly Func<long> _clock = clock ?? (() => Environment.TickCount64);
   private readonly Lock _gate = new();
-  private readonly Dictionary<(string, CatalogSort), (CurseForgeFeed Feed, long At)> _feeds = [];
+  private readonly Dictionary<(string, CatalogSort), (InternalCurseForgeFeed Feed, long At)> _feeds = [];
   private readonly Dictionary<string, (Task<CatalogDetail> Task, long At)> _details =
       new(StringComparer.OrdinalIgnoreCase);
   private (Task<IReadOnlySet<int>> Task, long At)? _classes;
@@ -174,7 +170,7 @@ public sealed partial class CurseForgeCatalogClient(
   public static bool IsProject(string id) => CurseForgeApi.IsRepository(id.Split('#')[0]);
 
   /// The feed of a search in an order; Relevance and Popularity read the same one.
-  public CurseForgeFeed Feed(string search, CatalogSort sort) {
+  public InternalCurseForgeFeed Feed(string search, CatalogSort sort) {
     search = search.Trim();
     if (sort == CatalogSort.Relevance) {
       sort = CatalogSort.Popularity;
@@ -189,7 +185,7 @@ public sealed partial class CurseForgeCatalogClient(
         _feeds.Remove(stale.Key);
       }
 
-      CurseForgeFeed feed = new(this, search, sort);
+      InternalCurseForgeFeed feed = new(this, search, sort);
       _feeds[(search, sort)] = (feed, _clock());
       return feed;
     }

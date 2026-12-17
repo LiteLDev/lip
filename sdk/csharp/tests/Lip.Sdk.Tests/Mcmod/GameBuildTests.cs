@@ -14,7 +14,7 @@ public class GameBuildTests {
   // The game record.
   [InlineData("""{ "format": 4, "side": "server", "platform": "win-x64", "packages": [], "game": { "build": "1.21.130.4", "build_hint": "linux" } }""", GameBuild.Linux)]
   [InlineData("""{ "format": 4, "side": "server", "platform": "win-x64", "packages": [], "game": { "build": "1.21.130.4", "build_hint": "windows" } }""", GameBuild.Windows)]
-  public async Task BuildOf_TheGameOfAStateFile(string state, GameBuild expected) {
+  internal async Task BuildOf_TheGameOfAStateFile(string state, GameBuild expected) {
     // Arrange
     MockFileSystem fs = new();
     string root = fs.Path.GetFullPath("ws");

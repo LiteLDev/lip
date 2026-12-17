@@ -3,7 +3,7 @@ package org.levimc.lip.modconfig;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
-import org.levimc.lip.engine.TextFormats;
+import org.levimc.lip.internal.toml.TextFormats;
 import org.levimc.lip.host.Host;
 
 import java.io.File;
@@ -26,23 +26,20 @@ import java.util.Locale;
  * request fails. Anything else (another scheme, an absolute path, a reference with a colon) is not used.
  */
 public final class SchemaSource {
-    /** Gets the body of an https URL. */
-    public interface Fetch {
+    interface Fetch {
         byte[] get(String url) throws IOException;
     }
 
-    /** The reference a file writes: its schema member or key, or a Taplo-style directive of a TOML file. */
-    public static final class Reference {
+    static final class Reference {
         private final String value;
 
-        public String value() {
+        String value() {
             return value;
         }
 
         private final boolean member;
 
-        /** Whether it is the member or the key {@code $schema}, as opposed to a directive. */
-        public boolean member() {
+        boolean member() {
             return member;
         }
 
@@ -52,21 +49,14 @@ public final class SchemaSource {
         }
     }
 
-    /** Bounds the body of a schema got from a URL. */
-    public static final int MAX_SCHEMA_SIZE = 8 << 20;
+    static final int MAX_SCHEMA_SIZE = 8 << 20;
 
     private final File modDir;
     private final Fetch fetch;
     private final File cacheDir;
     private final Host host;
 
-    /**
-     * @param modDir   the mod directory; the schemas that are files are inside it
-     * @param fetch    gets an https URL; null forbids them
-     * @param cacheDir keeps what {@code fetch} got (the {@code http-<H>} entries of lip-userspace(7), "Cache"), and serves when a request
-     *                 fails; null means no cache
-     */
-    public SchemaSource(File modDir, Fetch fetch, File cacheDir) {
+    SchemaSource(File modDir, Fetch fetch, File cacheDir) {
         this.modDir = modDir;
         this.fetch = fetch;
         this.cacheDir = cacheDir;
@@ -100,7 +90,7 @@ public final class SchemaSource {
      * for a TOML file, the first {@code #:schema} line of the comments that start it (as Taplo reads it), or else
      * the string key {@code $schema}. Null when the file writes none.
      */
-    public static Reference writtenReference(String format, String text, JsonElement value) {
+    static Reference writtenReference(String format, String text, JsonElement value) {
         if (ConfigFiles.FORMAT_TOML.equals(format)) {
             String ref = directive(text);
             if (ref != null) return new Reference(ref, false);
@@ -147,7 +137,7 @@ public final class SchemaSource {
     }
 
     /** The name of the schema found next to a file that writes no reference: {@code <stem>.schema.json}. */
-    public static String defaultReference(String fileName) {
+    static String defaultReference(String fileName) {
         int dot = fileName.lastIndexOf('.');
         return (dot > 0 ? fileName.substring(0, dot) : fileName) + ".schema.json";
     }

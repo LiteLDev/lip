@@ -7,9 +7,11 @@ import (
 	"strings"
 	"testing"
 
+	lip "github.com/LiteLDev/lip/sdk/go"
 	"github.com/LiteLDev/lip/sdk/go/host"
-	"github.com/LiteLDev/lip/sdk/go/pkgfile"
-	"github.com/LiteLDev/lip/sdk/go/pkgmodel"
+	"github.com/LiteLDev/lip/sdk/go/internal/pkgfile"
+	"github.com/LiteLDev/lip/sdk/go/internal/pkgmodel"
+	"github.com/LiteLDev/lip/sdk/go/versions"
 )
 
 // Tests of the dependency kinds (prot/lip-package.7.scd, "Dependency
@@ -69,7 +71,7 @@ func (h *harness) assertNoGameRepository() {
 // assertRecordedGame checks the game that the state file records.
 func (h *harness) assertRecordedGame(build, hint string) {
 	h.t.Helper()
-	lf, ok, err := pkgfile.LoadWorkspace(h.e.Dir)
+	lf, ok, err := pkgfile.LoadWorkspace(h.e.dir)
 	if err != nil || !ok {
 		h.t.Fatalf("state file: %v, %v", ok, err)
 	}
@@ -111,8 +113,8 @@ func TestDryRunAsksTheHostForTheGameAndResolvesLeviLaminaFromGitTags(t *testing.
 			if got := plannedStrings(plan); !slices.Equal(got, want) {
 				t.Fatalf("planned %v, want %v", got, want)
 			}
-			if g := plan[0].Game; g == nil || *g != (GameVersion{Build: "1.21.130.4", Release: "1.21.130",
-				Patch: "1.21.130-patch.4"}) {
+			if g := plan[0].Game; g == nil || g.Build != "1.21.130.4" || g.Release != "1.21.130" ||
+				g.Patch == nil || *g.Patch != "1.21.130-patch.4" {
 				t.Fatalf("game %+v", g)
 			}
 			if !h.listedTags(leviLaminaID) {
@@ -166,7 +168,9 @@ func TestBuildHintOfBdsIsThatOfMinecraft(t *testing.T) {
 		h.assertRecordedGame("1.21.130.2", "linux")
 		h.assertNoGameRepository()
 	}
-	if !slices.Equal(plannedStrings(plans[0]), plannedStrings(plans[1])) || *plans[0][0].Game != *plans[1][0].Game ||
+	if !slices.Equal(plannedStrings(plans[0]), plannedStrings(plans[1])) ||
+		plans[0][0].Game.Build != plans[1][0].Game.Build ||
+		plans[0][0].Game.BuildHint != plans[1][0].Game.BuildHint ||
 		plans[0][0].Game.BuildHint != "linux" {
 		t.Fatalf("bds#linux planned %+v, minecraft#linux %+v", plans[0], plans[1])
 	}
@@ -175,12 +179,16 @@ func TestBuildHintOfBdsIsThatOfMinecraft(t *testing.T) {
 func TestDeclinedGameChangesNothing(t *testing.T) {
 	h, game, file := gameWorkspace(t, "minecraft")
 	var asked []string
-	h.e.opts.Confirmer = testConfirmer{game: func(current *host.GameVersion, wanted host.GameVersion) bool {
-		asked = append(asked, wanted.Build+" "+wanted.Version)
+	h.e.opts.Confirmer = testConfirmer{game: func(current *versions.GameVersion, wanted versions.GameVersion) bool {
+		patch := wanted.Release
+		if wanted.Patch != nil {
+			patch = *wanted.Patch
+		}
+		asked = append(asked, wanted.Build+" "+patch)
 		return current != nil
 	}}
 	err := h.install(file)
-	if CodeOf(err) != CodeGameVersionUnsupported {
+	if codeOf(err) != lip.CodeGameVersionUnsupported {
 		t.Fatalf("err = %v", err)
 	}
 	if want := []string{"1.21.130.4 1.21.130-patch.4"}; !slices.Equal(asked, want) {
@@ -202,7 +210,7 @@ func TestInstalledGameSatisfiesOrRejects(t *testing.T) {
 	h, game, file = gameWorkspace(t, "bds")
 	game.build = "1.21.120.4"
 	err := h.install(file)
-	if err == nil || !strings.Contains(FormatError(err), "needs Minecraft 1.21.130") {
+	if err == nil || !strings.Contains(formatError(err), "needs Minecraft 1.21.130") {
 		t.Fatalf("err = %v", err)
 	}
 	// Requesting the game with the package changes it first.
@@ -217,7 +225,7 @@ func TestInvalidVariantsOfTheGame(t *testing.T) {
 		h, game, file := gameWorkspace(t, key)
 		// The package file names the game with a variant that is not a
 		// build, so it is not valid.
-		if err := h.install(file); err == nil || !strings.Contains(FormatError(err), "is not valid") {
+		if err := h.install(file); err == nil || !strings.Contains(formatError(err), "is not valid") {
 			t.Fatalf("%s: err = %v", key, err)
 		}
 		if err := h.install(key + "@1.21.130"); err == nil {
@@ -233,7 +241,7 @@ func TestChangingTheGameChecksTheInstalledPackages(t *testing.T) {
 	h, game, file := gameWorkspace(t, "minecraft")
 	h.must(h.install(file))
 	err := h.install("minecraft@1.21.120")
-	if err == nil || CodeOf(err) != CodeVersionNotFound {
+	if err == nil || codeOf(err) != lip.CodeVersionNotFound {
 		t.Fatalf("err = %v", err)
 	}
 	if want := []string{"1.21.130.4 "}; !slices.Equal(game.installed, want) {
@@ -269,7 +277,7 @@ func TestWithoutConfirmerNoGameIsInstalled(t *testing.T) {
 	h, game, file := gameWorkspace(t, "minecraft")
 	h.e.opts.Confirmer = nil // host.Unattended
 	err := h.install(file)
-	if CodeOf(err) != CodeGameVersionUnsupported || len(game.installed) != 0 || h.hasLock() {
+	if codeOf(err) != lip.CodeGameVersionUnsupported || len(game.installed) != 0 || h.hasLock() {
 		t.Fatalf("install = %v, installed %v", err, game.installed)
 	}
 	if yes, _ := host.Unattended.ConfirmHooks(context.Background(), nil); !yes {

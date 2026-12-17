@@ -1,6 +1,5 @@
 using Lip.Cli.Commands;
-using Lip.Sdk.Mcmod;
-using Semver;
+using Lip.Sdk.Engine;
 
 namespace Lip.Cli.Tests;
 
@@ -28,10 +27,10 @@ public sealed class SetupCommandTests {
 
     SetupRequest request = settings.Request();
 
-    Assert.Equal(expectedGame, request.Game?.ToString());
-    Assert.Equal(build == "linux" ? GameBuild.Linux : GameBuild.Windows, request.Build);
+    Assert.Equal(expectedGame, request.Game);
+    Assert.Equal(build == "linux" ? "linux" : "windows", request.Build);
     Assert.Equal(expectedLoader, request.Loader);
-    Assert.Equal(expectedLoaderVersion, request.LoaderVersion?.ToString());
+    Assert.Equal(expectedLoaderVersion, request.LoaderVersion);
   }
 
   [Theory]

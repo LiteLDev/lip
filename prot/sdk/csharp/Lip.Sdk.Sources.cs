@@ -1,49 +1,82 @@
 // The public API of the C# SDK of lip (package Lip.Sdk, assembly Lip.Sdk): namespace
-// Lip.Sdk.Sources.
+// Lip.Sdk.Sources (prot/lip-sdk.3.scd, "sources").
 //
-// The files of prot/sdk/csharp/ are the normative API of the C# SDK: the public types and
-// members that carry out what the clients of the SDK need (the lip command-line program, and the
-// capabilities that the launchers LeviLauncher and LeviLauncher-Android need of all SDKs of lip),
-// with every public type that their signatures reach. A public type or member of Lip.Sdk that
-// these files do not declare is not part of the API (prot/lip-protocol.7.scd). What the SDK does
-// is defined by the other pages of prot/; the doc comments name them.
+// The files of prot/sdk/csharp/ are the normative API of the C# SDK: every item of
+// prot/lip-sdk.3.scd is declared here, and no public item outside it is part of the API
+// (prot/lip-protocol.7.scd). What each operation does is defined by the pages of prot/ named in
+// the doc comments.
 //
 // Convention: declarations only. Every member with a body has the body `=> throw null!;`;
 // initializers of fields and properties are left out, and so is `async` (a method that returns
-// Task or ValueTask is asynchronous). Of the attributes, only those that change how the API is
-// called (nullability, [Flags], [Obsolete]) are kept. A type lists its public properties and
-// fields, but of its methods and constructors only those that are part of the API; a class
-// none of whose constructors is part of the API lists an internal one, so that it gets no
-// default one.
+// Task is asynchronous). A class none of whose constructors is part of the API lists an internal
+// one, so that it gets no default one.
 
-using Lip.Sdk.Infrastructure;
-using Lip.Sdk.Mcmod;
-using System.IO.Abstractions;
+using Lip.Sdk.Host;
 
 namespace Lip.Sdk.Sources;
 
 /// <summary>
-/// A directory archive (prot/lip-package.7.scd, "Terms"): the regular files below a directory of
-/// the local file system, keyed by their '/'-separated path relative to it, in ordinal order. Links
-/// are not followed and special files (FIFOs, sockets, device nodes) are left out; an inaccessible
-/// entry fails the listing rather than being left out.
+/// Operations of the module sources (prot/lip-sdk.3.scd, "sources"; prot/lip-package.7.scd,
+/// "Terms", "Remote repositories").
 /// </summary>
-public class DirectorySource : ISource {
-  public DirectorySource(IFileSystem fileSystem, string root) => throw null!;
-
-  public IEnumerable<string> Keys => throw null!;
-
-  public Task<Stream> OpenRead(string key) => throw null!;
-}
-
-public interface ISource {
-  public IEnumerable<string> Keys { get; }
-
-  public Task<Stream> OpenRead(string key);
+public static class Sources {
+  /// <summary>
+  /// Opens a directory archive at path.
+  /// </summary>
+  public static IArchiveSource Directory(string path) => throw null!;
 
   /// <summary>
-  /// Hints that the given keys are about to be read, so sources that fetch lazily can
-  /// download them in a single batch. Sources that already hold their content do nothing.
+  /// Opens a ZIP archive at path.
   /// </summary>
-  public Task Prefetch(IEnumerable<string> keys) => throw null!;
+  public static IArchiveSource Zip(string path) => throw null!;
+}
+
+/// <summary>
+/// A directory or ZIP archive source (prot/lip-sdk.3.scd, "sources").
+/// </summary>
+public interface IArchiveSource : IDisposable {
+  IReadOnlyList<string> Files();
+
+  Task<byte[]> OpenAsync(string file, CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// In-memory cache of git objects fetched by GitRemote; writes no file (prot/lip-sdk.3.scd,
+/// "sources").
+/// </summary>
+public sealed class ObjectCache {
+  public ObjectCache() => throw null!;
+}
+
+/// <summary>
+/// A git repository over HTTPS using Git protocol version 2 with User-Agent
+/// "git/2.0 (&lt;appName&gt;)" (prot/lip-sdk.3.scd, "sources").
+/// </summary>
+public sealed class GitRemote {
+  public GitRemote(
+      Uri url,
+      HostServices host,
+      string? githubProxy = null,
+      ObjectCache? cache = null) => throw null!;
+
+  public Uri Url { get; }
+
+  public HostServices Host { get; }
+
+  public string? GithubProxy { get; }
+
+  public ObjectCache? Cache { get; }
+
+  public Task<IReadOnlyDictionary<string, string>> ListRefsAsync(
+      IReadOnlyList<string> prefixes,
+      CancellationToken cancellationToken = default) => throw null!;
+
+  public Task<IReadOnlyList<string>> ListTreeAsync(
+      string commit,
+      CancellationToken cancellationToken = default) => throw null!;
+
+  public Task<IReadOnlyDictionary<string, byte[]>> FetchBlobsAsync(
+      string commit,
+      IReadOnlyList<string> paths,
+      CancellationToken cancellationToken = default) => throw null!;
 }

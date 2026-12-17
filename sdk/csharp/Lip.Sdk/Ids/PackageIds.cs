@@ -2,7 +2,7 @@ namespace Lip.Sdk.Ids;
 
 /// Package ids (prot/lip-package.7.scd, "Package ids") and package specs
 /// (id[#variant][@version]).
-public static class PackageIds {
+internal static class PackageIds {
   /// Whether a string is a package id.
   public static bool IsValid(string id) => Check(id) is null;
 

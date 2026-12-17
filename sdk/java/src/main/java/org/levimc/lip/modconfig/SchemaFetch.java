@@ -11,7 +11,7 @@ import okhttp3.Request;
 import okhttp3.Response;
 
 /** Gets the schemas that are https URLs: https only (a redirect to http is not followed), 15 s, at most 8 MB. */
-public final class SchemaFetch {
+final class SchemaFetch {
     private SchemaFetch() {
     }
 

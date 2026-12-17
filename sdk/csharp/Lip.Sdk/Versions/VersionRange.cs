@@ -3,13 +3,13 @@ using Semver;
 namespace Lip.Sdk.Versions;
 
 /// A version constraint used during resolution. Null wherever one is accepted means "any".
-public interface IVersionConstraint {
+internal interface IVersionConstraint {
   public bool IsSatisfiedBy(SemVersion version);
 }
 
 /// A range (prot/lip-package.7.scd, "Terms"): a string that SemVersionRange.Parse of Semver 3.0.0
 /// accepts with its default options, with the matching semantics of that range.
-public class VersionRange : IVersionConstraint {
+internal class VersionRange : IVersionConstraint {
   private VersionRange(string text, SemVersionRange range) {
     Text = text;
     Range = range;
@@ -55,7 +55,7 @@ public class VersionRange : IVersionConstraint {
 
 /// Accepts exactly one version, compared by SemVer precedence (build metadata is ignored). Used
 /// to look up one version of a repository.
-public sealed record ExactVersionConstraint(SemVersion Version) : IVersionConstraint {
+internal sealed record ExactVersionConstraint(SemVersion Version) : IVersionConstraint {
   public bool IsSatisfiedBy(SemVersion version) =>
       SemVersion.PrecedenceComparer.Compare(Version, version) == 0;
 
@@ -63,7 +63,7 @@ public sealed record ExactVersionConstraint(SemVersion Version) : IVersionConstr
 }
 
 /// Accepts the versions that every one of constraints accepts.
-public sealed class AllVersionConstraints : IVersionConstraint {
+internal sealed class AllVersionConstraints : IVersionConstraint {
   private readonly IReadOnlyList<IVersionConstraint> _constraints;
 
   private AllVersionConstraints(IReadOnlyList<IVersionConstraint> constraints) =>

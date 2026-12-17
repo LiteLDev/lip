@@ -13,7 +13,7 @@ namespace Lip.Sdk.Mcmod;
 /// The packages of a source curseforge.com/&lt;project&gt;, which lip defines itself from the
 /// files of that project of CurseForge instead of reading them from a repository
 /// (prot/lip-package.7.scd, "CurseForge").
-public sealed partial class CurseForge {
+internal sealed partial class CurseForge {
   /// The host of the locations of the sources of CurseForge.
   public const string Host = "curseforge.com";
 
@@ -61,7 +61,10 @@ public sealed partial class CurseForge {
   /// program that uses it sets one, before it reads CurseForge, as the lip CLI sets the key that
   /// its build was given.
   public static string ApiKey {
-    get => Volatile.Read(ref _apiKey);
+    get {
+      string envKey = Lip.Sdk.Host.HostEnvironment.GetCurseForgeApiKey();
+      return envKey.Length > 0 ? envKey : Volatile.Read(ref _apiKey);
+    }
     set => Volatile.Write(ref _apiKey, value ?? "");
   }
 
@@ -76,13 +79,13 @@ public sealed partial class CurseForge {
   public static async Task<string> Get(string url, string apiKey) {
     if (apiKey.Length == 0) {
       throw new ArchiveUnavailableException(
-          $"This build of lip has no CurseForge API key, so it cannot read {url}. Install a"
-          + " release of lip to install packages of CurseForge.");
+          $"This build has no CurseForge API key, so it cannot read {url}.");
     }
 
     RunTrace.Write("download", $"Reading {url}");
     try {
-      return await url.WithHeader("x-api-key", apiKey)
+      return await Lip.Sdk.Host.HostEnvironment.Request(url)
+          .WithHeader("x-api-key", apiKey)
           .WithTimeout(TimeSpan.FromSeconds(30))
           .GetStringAsync();
     }

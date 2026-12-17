@@ -2,6 +2,8 @@ using System.Text.Json;
 using Lip.Sdk.Ids;
 using Lip.Sdk.Mcmod;
 
+using DependencyKey = Lip.Sdk.Ids.InternalDependencyKey;
+
 namespace Lip.Sdk.Tests.Acceptance;
 
 /// How a key of deps is classified (D3′ of the SDK alignment; prot/lip-package.7.scd,
@@ -141,7 +143,7 @@ public sealed class DependencyKindTests : IDisposable {
       "github.com/LiteLDev/bds#windows", DependencyKind.Virtual,
       "github.com/LiteLDev/minecraft#windows")]
   [InlineData("minecraft#linux", DependencyKind.Virtual, "github.com/LiteLDev/minecraft#linux")]
-  public void Classify_Key_HasItsKindAndCanonicalForm(
+  internal void Classify_Key_HasItsKindAndCanonicalForm(
       string key, DependencyKind kind, string? canonical) {
     // Act
     DependencyKey classified = DependencyKinds.Classify(key);

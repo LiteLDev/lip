@@ -2,8 +2,11 @@ package org.levimc.lip.engine;
 
 import com.google.gson.JsonElement;
 
-import org.levimc.lip.host.Host;
-import org.levimc.lip.host.Progress;
+import org.levimc.lip.host.ProgressStage;
+import org.levimc.lip.host.ProgressUnit;
+import org.levimc.lip.internal.HostInternals;
+import org.levimc.lip.internal.SemVerCore;
+import org.levimc.lip.internal.toml.TextFormats;
 
 import java.io.Closeable;
 import java.io.File;
@@ -222,7 +225,7 @@ final class Resolver implements Closeable {
             }
             if (origin == Origin.UNREADABLE) {
                 http.listener.warning("Cannot tell whether the installed package " + identity + " " + version() + " was read"
-                        + " from a tooth.json, as its archive cannot be read; " + Host.appName() + " takes it as written.");
+                        + " from a tooth.json, as its archive cannot be read; " + HostInternals.appName() + " takes it as written.");
             }
             return origin;
         }
@@ -453,14 +456,14 @@ final class Resolver implements Closeable {
         Object v = refs.get(key(repo));
         if (v == null) {
             try {
-                Http.progress(http.listener, "resolve:" + repo, Progress.Stage.RESOLVE, repo, Progress.Unit.PACKAGES, 0, 0, false);
+                Http.progress(http.listener, "resolve:" + repo, ProgressStage.RESOLVE, repo, ProgressUnit.PACKAGES, 0, 0, false);
                 v = git.lsRefs(repo);
             } catch (PackageException e) {
                 if (e.kind != PackageException.Kind.NETWORK) throw e;
                 v = e;
             }
             refs.put(key(repo), v);
-            Http.progress(http.listener, "resolve:" + repo, Progress.Stage.RESOLVE, repo, Progress.Unit.PACKAGES, 1, 1, true);
+            Http.progress(http.listener, "resolve:" + repo, ProgressStage.RESOLVE, repo, ProgressUnit.PACKAGES, 1, 1, true);
         }
         if (v instanceof PackageException) throw (PackageException) v;
         @SuppressWarnings("unchecked") List<Git.Ref> list = (List<Git.Ref>) v;
@@ -491,7 +494,7 @@ final class Resolver implements Closeable {
     final class Candidates {
         final Source source;
         final String rangeText;
-        private final SemVer.Range range;
+        private final SemVerCore.Range range;
         private final boolean fresh;
         /** {commit, tag version} of each archive in order; {null, null} for a URL or a local path. */
         private final List<String[]> archives = new ArrayList<>();
@@ -507,7 +510,7 @@ final class Resolver implements Closeable {
         Candidates(Source s, String rangeText, boolean fresh) throws PackageException {
             this.source = s;
             this.rangeText = rangeText;
-            this.range = rangeText == null ? null : SemVer.Range.parse(rangeText);
+            this.range = rangeText == null ? null : SemVerCore.Range.parse(rangeText);
             this.fresh = fresh;
             if (rangeText != null && range == null) {
                 throw new PackageException(PackageException.Kind.INVALID_ARGUMENT, rangeText, "'" + rangeText + "' is not a range");
@@ -521,7 +524,7 @@ final class Resolver implements Closeable {
                             + " of the file 1234567), not by branch, tag or commit.");
                 }
                 try {
-                    for (SemVer v : curseForgeProject(s).versions) {
+                    for (SemVerCore v : curseForgeProject(s).versions) {
                         if (s.version != null && v.compareTo(s.version) != 0) continue;
                         if (range == null || range.matches(v)) archives.add(new String[] {null, v.toString()});
                     }
@@ -545,14 +548,14 @@ final class Resolver implements Closeable {
             List<Object[]> tags = new ArrayList<>();
             for (Git.Ref r : refs) {
                 String tag = r.name.startsWith("refs/tags/v") ? r.name.substring(11) : null;
-                SemVer v = SemVer.parse(tag);
+                SemVerCore v = SemVerCore.parse(tag);
                 if (want != null && r.name.equals(want)) {
                     archives.add(new String[] {r.commit, source.branch == null && v != null ? tag : null});
                 } else if (want == null && v != null && (range == null || range.matches(v))) {
                     tags.add(new Object[] {v, r.name, r.commit});
                 }
             }
-            tags.sort(Comparator.comparing((Object[] t) -> (SemVer) t[0]).thenComparing(t -> (String) t[1]).reversed());
+            tags.sort(Comparator.comparing((Object[] t) -> (SemVerCore) t[0]).thenComparing(t -> (String) t[1]).reversed());
             for (Object[] t : tags) archives.add(new String[] {(String) t[2], ((String) t[1]).substring(11)});
         }
 
@@ -560,7 +563,7 @@ final class Resolver implements Closeable {
         Candidate get(int i) throws PackageException {
             while (loaded.size() <= i && next < archives.size()) {
                 String[] a = archives.get(next++);
-                Http.progress(http.listener, "resolve:" + source, Progress.Stage.RESOLVE, source.toString(), Progress.Unit.PACKAGES,
+                Http.progress(http.listener, "resolve:" + source, ProgressStage.RESOLVE, source.toString(), ProgressUnit.PACKAGES,
                         next - 1, archives.size(), false);
                 Read r = read(source, a[0], a[1], fresh);
                 // Rule 1: a release read from a package file is read with the role stripped ("X#client" as "X").
@@ -665,7 +668,7 @@ final class Resolver implements Closeable {
     /** Whether {@code c} is a candidate of {@code r} or stands in for one (workspace 3). */
     static boolean satisfies(Candidate c, Request r) {
         Source a = c.source, b = r.source;
-        SemVer.Range range = r.range == null ? null : SemVer.Range.parse(r.range);
+        SemVerCore.Range range = r.range == null ? null : SemVerCore.Range.parse(r.range);
         if (r.range != null && (range == null || !range.matches(c.version()))) return false;
         if (a.kind != b.kind) return false;
         if (!a.variant.equals(b.variant)) {
@@ -814,7 +817,7 @@ final class Resolver implements Closeable {
                 return "the game of the workspace is Minecraft " + game + ", which " + r.range + " does not match";
             }
             if (r.source.version != null) {
-                for (String v : Virtual.versionsOf(game)) if (SemVer.parse(v).compareTo(r.source.version) == 0) return null;
+                for (String v : Virtual.versionsOf(game)) if (SemVerCore.parse(v).compareTo(r.source.version) == 0) return null;
                 return "the game of the workspace is Minecraft " + game + ", not " + r.source.version;
             }
             return null;
@@ -867,7 +870,7 @@ final class Resolver implements Closeable {
         /** A request of a content package (levimc.internal): the member or installed package of its id, never the network. */
         private boolean content(List<Request> agenda, int i, Request r) throws PackageException {
             String identity = key(r.source.identity(r.source.location));
-            SemVer.Range range = r.range == null ? null : SemVer.Range.parse(r.range);
+            SemVerCore.Range range = r.range == null ? null : SemVerCore.Range.parse(r.range);
             if (r.source.hasRef()) {
                 return refuse(r, r.source.location + " is content of this launcher, which has no versions to pick");
             }
@@ -908,7 +911,7 @@ final class Resolver implements Closeable {
         }
 
         private boolean tagSatisfies(Source s, Request r) {
-            return s.version != null && (r.range == null || SemVer.Range.parse(r.range).matches(s.version));
+            return s.version != null && (r.range == null || SemVerCore.Range.parse(r.range).matches(s.version));
         }
 
         /** Records the first failure (the deepest point the search reached first); returns false. */

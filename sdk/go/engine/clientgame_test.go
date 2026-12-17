@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LiteLDev/lip/sdk/go/pkgmodel"
+	"github.com/LiteLDev/lip/sdk/go/internal/pkgmodel"
 )
 
 // Tests of the client game (lip-package(7), "The client game"): a virtual
@@ -79,7 +79,7 @@ func TestClientGameRejectsAnotherGame(t *testing.T) {
 	if err == nil {
 		t.Fatal("installed a mod for another game")
 	}
-	if text := FormatError(err); !strings.Contains(text, "needs Minecraft 1.21.60") ||
+	if text := formatError(err); !strings.Contains(text, "needs Minecraft 1.21.60") ||
 		!strings.Contains(text, "has Minecraft 1.21.50") {
 		t.Fatalf("error %q does not name the games", text)
 	}

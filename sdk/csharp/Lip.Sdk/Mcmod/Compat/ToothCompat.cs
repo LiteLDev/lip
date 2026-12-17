@@ -17,7 +17,7 @@ namespace Lip.Sdk.Mcmod.Compat;
 /// like PackageManifest.GetVariant merges them for lip's own RID in lip v0.37.0, and become the
 /// single entry of the variant L, for the side and the platform of the environment
 /// (ConvertEntry).
-public static class ToothCompat {
+internal static class ToothCompat {
   /// The file at the root of an archive of lip v0.x that makes it a package.
   public const string ToothFileName = "tooth.json";
 
@@ -131,8 +131,8 @@ public static class ToothCompat {
         throw new PackageFormatException(
             $"The {ToothFileName} of {manifest.Path} {version} cannot be read for "
             + $"{environment.Platform}: its variant '{variant.Name}' does not convert to a valid "
-            + $"variant of {PackageFormat.FileName}. Ask the package author to move "
-            + $"{ToothFileName} to {PackageFormat.FileName} with 'lip pkg migrate'.",
+            + $"variant of {PackageFormat.FileName}. Migrate {ToothFileName} to"
+            + $" {PackageFormat.FileName}.",
             ex);
       }
 

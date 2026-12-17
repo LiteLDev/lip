@@ -17,7 +17,7 @@ namespace Lip.Sdk.Ids;
 /// - "repo" [ "#" variant ] [ "@" ref ]: a remote repository, with a ref (a version without a
 ///   leading "v", "branch:" name, "tag:" name or "rev:" full commit id) or without. A repo
 ///   without '/' (e.g. "LeviLamina") stands for "github.com/LiteLDev/" followed by it.
-public static partial class PackageArguments {
+internal static partial class PackageArguments {
   private const string _zipExtension = ".zip";
   private const string _liteLDevPrefix = "github.com/LiteLDev/";
 

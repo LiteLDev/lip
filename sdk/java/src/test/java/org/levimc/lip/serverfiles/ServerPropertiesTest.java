@@ -9,6 +9,8 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 import org.junit.Test;
+import org.levimc.lip.ErrorCodes;
+import org.levimc.lip.LipException;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -87,7 +89,7 @@ public class ServerPropertiesTest {
      * integer is not 0, "equal to 5 or greater" is not 4, a non-negative integer may be 0, and a range has both ends.
      */
     @Test
-    public void checkOfANumberFollowsTheAllowedValues() {
+    public void checkOfANumberFollowsTheAllowedValues() throws Exception {
         Object[][] cases = {
             {"max-players", "1", true}, {"max-players", "30", true}, {"max-players", "0", false},
             {"max-players", "-1", false}, {"max-players", "ten", false}, {"max-players", "1.5", false},
@@ -114,8 +116,8 @@ public class ServerPropertiesTest {
                 try {
                     properties.set(key, value);
                     fail(name);
-                } catch (IllegalArgumentException expected) {
-                    // not of the type
+                } catch (LipException expected) {
+                    assertEquals(ErrorCodes.ERR_PKG_INVALID_ARGUMENT, expected.code());
                 }
             }
         }
@@ -158,7 +160,7 @@ public class ServerPropertiesTest {
     }
 
     @Test
-    public void serializeChangesOnlyTheLinesOfTheChangedProperties() {
+    public void serializeChangesOnlyTheLinesOfTheChangedProperties() throws Exception {
         for (boolean crlf : new boolean[] {false, true}) {
             String text = crlf ? CRLF : LF;
             ServerProperties properties = ServerProperties.parse(text);
@@ -177,7 +179,7 @@ public class ServerPropertiesTest {
     }
 
     @Test
-    public void serializeUnchangedIsTheFile() {
+    public void serializeUnchangedIsTheFile() throws Exception {
         String text = "﻿a = 1\r\n# about a\n\nb=x=y";
         ServerProperties properties = ServerProperties.parse(text);
         assertEquals(text, properties.serialize());
@@ -200,9 +202,9 @@ public class ServerPropertiesTest {
             try {
                 properties.set(c[0], c[1]);
                 fail(c[0]);
-            } catch (IllegalArgumentException expected) {
-                // refused
-            }
+                } catch (LipException expected) {
+                    assertEquals(ErrorCodes.ERR_PKG_INVALID_ARGUMENT, expected.code());
+                }
         }
         assertFalse(properties.changed());
     }

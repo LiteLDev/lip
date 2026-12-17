@@ -7,6 +7,7 @@ using Lip.Sdk.Mcmod.Install;
 using Lip.Sdk.PackageFile;
 using Lip.Sdk.Sources;
 using Moq;
+using PackageFileDocument = Lip.Sdk.Mcmod.PackageFileDocument;
 
 namespace Lip.Sdk.Tests.Mcmod.Compat;
 

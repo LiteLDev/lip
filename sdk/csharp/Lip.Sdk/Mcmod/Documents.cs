@@ -6,7 +6,7 @@ namespace Lip.Sdk.Mcmod;
 /// A package file (prot/lip.toml.5.scd), or the one prot/lip-compatibility.7.scd, "tooth.json"
 /// derives from a tooth.json for an environment. Json is the package file as read (for lip.toml) or
 /// the derived one.
-public record PackageFileDocument {
+internal record PackageFileDocument {
   /// The package id.
   public required string Id { get; init; }
 
@@ -32,7 +32,7 @@ public record PackageFileDocument {
 /// Dependencies, PreserveFiles and RemoveFiles are its "deps", "preserve" and "purge".
 /// Dependencies holds no fake dependency; Modpack is whether "deps" has "@modpack"
 /// (prot/lip-package.7.scd, "Dependency kinds").
-public record PackageEntry {
+internal record PackageEntry {
   public required McmodSide Side { get; init; }
 
   public required string Platform { get; init; }
@@ -70,9 +70,9 @@ public record PackageEntry {
 
 /// A dependency (prot/lip-package.7.scd, "Resolution"): the source of the key, and the range of
 /// the value.
-public record PackageDependency(Ref Source, VersionRange Range);
+internal record PackageDependency(Ref Source, VersionRange Range);
 
-public enum AssetType {
+internal enum AssetType {
   Self,
   Zip,
   Mcmod,
@@ -81,7 +81,7 @@ public enum AssetType {
   Mcworld,
 }
 
-public static class AssetTypeExtensions {
+internal static class AssetTypeExtensions {
   /// Whether the asset is Bedrock content (prot/lip-workspace.7.scd, "Bedrock content").
   public static bool IsBedrockContent(this AssetType type) =>
       type is AssetType.Mcpack or AssetType.Mcaddon or AssetType.Mcworld;
@@ -100,7 +100,7 @@ public static class AssetTypeExtensions {
 /// An asset of an entry (lip.schema.toml, the items of "assets"). Src is the path of the file of
 /// the archive of the package that an embedded asset is (prot/lip.toml.5.scd, "Keys"), or null;
 /// an embedded asset has no Urls.
-public record EntryAsset(
+internal record EntryAsset(
     AssetType Type,
     IReadOnlyList<string> Urls,
     IReadOnlyList<EntryPlacement> Placements,
@@ -116,21 +116,21 @@ public record EntryAsset(
       : $"from {string.Join(" or ", Urls)}";
 }
 
-public enum PlacementForm {
+internal enum PlacementForm {
   File,
   Directory,
   Glob,
 }
 
 /// A member of the "place" of an asset, whose form Src decides (lip.schema.toml "place").
-public record EntryPlacement(string Src, string Dest) {
+internal record EntryPlacement(string Src, string Dest) {
   public PlacementForm Form =>
       PathGlob.HasMetacharacters(Src) ? PlacementForm.Glob
       : Src == "" || Src.EndsWith('/') ? PlacementForm.Directory
       : PlacementForm.File;
 }
 
-public record Hooks {
+internal record Hooks {
   public IReadOnlyList<string> PreInstall { get; init; } = [];
 
   public IReadOnlyList<string> PostInstall { get; init; } = [];

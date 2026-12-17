@@ -191,7 +191,7 @@ public class PackageFileTest {
 
     @Test
     public void draftKeepsTheTextItDoesNotChange() throws Exception {
-        Draft draft = new Draft(utf8(FILE));
+        Draft draft = PackageFile.draft(utf8(FILE));
         assertTrue(draft.check().isEmpty());
         assertArrayEquals(utf8(FILE), draft.save());
 
@@ -208,7 +208,7 @@ public class PackageFileTest {
 
     @Test
     public void draftSetsRemovesAndAppends() throws Exception {
-        Draft draft = new Draft(null);
+        Draft draft = PackageFile.draft(null);
         draft.set("id", "\"github.com/a/b\"");
         draft.set("variants.\"\".1", "{ side = \"client\", platform = \"linux-x64\" }");
         draft.set("variants.\"\".1.preserve.0", "\"saves/**\"");
@@ -226,7 +226,7 @@ public class PackageFileTest {
 
     @Test
     public void draftChecksEachValueAtItsKey() throws Exception {
-        Draft draft = new Draft(utf8(FILE));
+        Draft draft = PackageFile.draft(utf8(FILE));
         draft.set("version", "\"v1.0.0\"");
         draft.set("variants.\"\".0.deps.\"github.com/c/d\"", "\"one\"");
         draft.set("variants.\"\".0.deps.\"@other\"", "\"x\"");
@@ -241,7 +241,7 @@ public class PackageFileTest {
 
     @Test
     public void draftChecksTheFileAsAWhole() throws Exception {
-        Draft draft = new Draft(utf8(FILE));
+        Draft draft = PackageFile.draft(utf8(FILE));
         draft.set("variants", "[]");
         List<Issue> issues = draft.check();
         assertEquals(1, issues.size());
@@ -254,7 +254,7 @@ public class PackageFileTest {
         byte[] text = new byte[bom.length + utf8(FILE).length];
         System.arraycopy(bom, 0, text, 0, bom.length);
         System.arraycopy(utf8(FILE), 0, text, bom.length, utf8(FILE).length);
-        Draft draft = new Draft(text);
+        Draft draft = PackageFile.draft(text);
         draft.set("version", "\"2.0.0\"");
         byte[] saved = draft.save();
         assertArrayEquals(bom, Arrays.copyOf(saved, 3));
@@ -262,7 +262,7 @@ public class PackageFileTest {
 
     @Test
     public void draftRejectsWhatIsNotAKeyOrAValue() throws Exception {
-        Draft draft = new Draft(utf8(FILE));
+        Draft draft = PackageFile.draft(utf8(FILE));
         assertCode("ERR_PKG_INVALID_ARGUMENT", () -> draft.set("", "1"));
         assertCode("ERR_PKG_INVALID_ARGUMENT", () -> draft.set("a..b", "1"));
         assertCode("ERR_PKG_INVALID_ARGUMENT", () -> draft.set("version", "not toml"));
@@ -272,12 +272,12 @@ public class PackageFileTest {
         assertCode("ERR_PKG_INVALID_ARGUMENT", () -> draft.set("id = 1 #", "\"x\""));
         assertCode("ERR_PKG_INVALID_ARGUMENT", () -> draft.set("a = {b = 1} #", "1"));
         assertCode("ERR_PKG_INVALID_ARGUMENT", () -> draft.set("version", "\"1.0.0\"\nx = 2"));
-        assertCode("ERR_TOML_PARSE", () -> new Draft(utf8("a = ")));
+        assertCode("ERR_TOML_PARSE", () -> PackageFile.draft(utf8("a = ")));
     }
 
     @Test
     public void aFailedSetChangesNothing() throws Exception {
-        Draft draft = new Draft(utf8(FILE));
+        Draft draft = PackageFile.draft(utf8(FILE));
         assertCode("ERR_PKG_INVALID_ARGUMENT", () -> draft.set("variants.new.3.side", "\"server\""));
         assertTrue(draft.check().isEmpty());
         assertArrayEquals(utf8(FILE), draft.save());

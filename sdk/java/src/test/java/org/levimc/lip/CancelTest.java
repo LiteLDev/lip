@@ -6,7 +6,6 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 import org.junit.Test;
-import org.levimc.lip.engine.PackageException;
 
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -40,7 +39,12 @@ public class CancelTest {
         }
         assertEquals(List.of("a", "b", "c"), ran);
         assertTrue(c.isCancelled());
-        assertEquals(PackageException.Kind.CANCELLED, c.reason());
+        try {
+            c.check();
+            fail("expected LipException");
+        } catch (LipException e) {
+            assertEquals(ErrorCodes.ERR_PKG_TASK_CANCELLED, e.code());
+        }
         c.cancel(); // once fired, nothing runs again
         assertEquals(3, ran.size());
     }
@@ -55,7 +59,13 @@ public class CancelTest {
         failing.onCancel(rest::countDown);
         failing.withTimeout(1);
         assertTrue("the other action ran", rest.await(10, TimeUnit.SECONDS));
-        assertEquals(PackageException.Kind.TIMEOUT, failing.reason());
+        assertTrue(failing.isCancelled());
+        try {
+            failing.check();
+            fail("expected LipException");
+        } catch (LipException e) {
+            assertEquals(ErrorCodes.ERR_PKG_TASK_CANCELLED, e.code());
+        }
         // A later timeout of another token still fires: the shared timer thread is alive.
         CountDownLatch later = new CountDownLatch(1);
         Cancel next = new Cancel();

@@ -6,7 +6,7 @@ namespace Lip.Sdk.Config;
 /// so that the GitHub requests go through the automatic proxy when github_proxy is not
 /// configured (GithubProxy.Effective). lip, LeviLauncher and LeviLauncher for Android decide the
 /// same way. It reads nothing of the system: the host passes the time zone and the locales.
-public static class Region {
+internal static class Region {
   private static readonly string[] _timeZones = [
     "Asia/Shanghai", "Asia/Chongqing", "Asia/Chungking", "Asia/Harbin", "Asia/Urumqi", "PRC",
     "China Standard Time",

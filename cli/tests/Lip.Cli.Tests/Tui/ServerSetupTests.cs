@@ -1,14 +1,13 @@
 using System.IO.Abstractions.TestingHelpers;
 using System.Text.RegularExpressions;
+using Lip.Cli.Host;
 using Lip.Cli.Tui;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Pages.Server;
 using Lip.Cli.Workspaces;
 using Lip.Sdk.Catalog;
-using Lip.Sdk.Mcmod;
-using Lip.Sdk.PublicApi;
+using Lip.Sdk.Engine;
 using Semver;
-using GameVersion = Lip.Sdk.Mcmod.GameVersion;
 
 namespace Lip.Cli.Tests.Tui;
 
@@ -97,12 +96,6 @@ public sealed class ServerSetupTests {
     tui.Press(ConsoleKey.Enter);
   }
 
-  private static List<OperationSession?> Sessions(FakeServerSetup setup) {
-    lock (setup.Calls) {
-      return [.. setup.Sessions];
-    }
-  }
-
   private static List<string> Calls(FakeServerSetup setup) {
     lock (setup.Calls) {
       return [.. setup.Calls];
@@ -147,26 +140,25 @@ public sealed class ServerSetupTests {
   /// A server setup that installs the game it is asked for: once it is carried out, the
   /// workspace has the game of the request.
   private sealed class InstallingSetup(FakeServerSetup setup, MockFileSystem fs) : IServerSetup {
-    public Task<IReadOnlyList<GameVersion>> GameVersions(
-        LipClient client, OperationSession? session = null) =>
-        setup.GameVersions(client, session);
+    public Task<IReadOnlyList<ServerGameOption>> GameVersions(
+        LipWorkspace client, CancellationToken cancellationToken = default) =>
+        setup.GameVersions(client, cancellationToken);
 
     public Task<IReadOnlyList<SemVersion>> LoaderVersions(
-        LipClient client,
+        LipWorkspace client,
         SemVersion game,
-        CancellationToken cancellationToken,
-        OperationSession? session = null) =>
-        setup.LoaderVersions(client, game, cancellationToken, session);
+        CancellationToken cancellationToken) =>
+        setup.LoaderVersions(client, game, cancellationToken);
 
-    public async Task<OperationResult> Setup(
-        LipClient client, SetupRequest request, OperationRun run) {
-      OperationResult result = await setup.Setup(client, request, run);
+    public async Task<PlanOutcome> Setup(
+        LipWorkspace client, SetupRequest request, OperationRun run) {
+      PlanOutcome result = await setup.Setup(client, request, run);
       if (!run.DryRun) {
         fs.AddFile(
             Path.Join(Root, ".lip", "state.json"),
             new MockFileData(State(
-                request.Game!.ToString(), request.Build == GameBuild.Linux ? "linux" : "",
-                request.LoaderVersion?.ToString())));
+                request.Game!, request.Build == GameSetup.LinuxBuild ? "linux" : "",
+                request.LoaderVersion)));
       }
 
       return result;
@@ -234,12 +226,6 @@ public sealed class ServerSetupTests {
     Assert.Equal(Root, tui.WorkspaceOf(await tui.Invoke(() => tui.Context.Client)));
     Assert.Equal([Root], tui.Workspaces.Read());
 
-    // The game versions, the loaders, the dry run and the setup were all in one session.
-    List<OperationSession?> sessions = Sessions(setup());
-    Assert.Equal(4, sessions.Count);
-    Assert.NotNull(sessions[0]);
-    Assert.All(sessions, session => Assert.Same(sessions[0], session));
-
     // The page now shows the server, with its controls.
     await tui.WaitFor($"[ {tui.Text(() => ServerText.Start)} ]");
     Assert.Contains($"[ {tui.Text(() => SetupText.ChangeVersions)} ]", tui.Screen);
@@ -280,9 +266,6 @@ public sealed class ServerSetupTests {
           "1.21.40 Windows True 1.0.0 dryRun=False acceptEula=True",
         ],
         Calls(setup()));
-    List<OperationSession?> sessions = Sessions(setup());
-    Assert.Equal(4, sessions.Count);
-    Assert.All(sessions, session => Assert.Same(sessions[0], session));
   }
 
   /// While the server runs, the button is disabled and says why; so is a request.
@@ -317,7 +300,7 @@ public sealed class ServerSetupTests {
     Assert.Contains(tui.Text(() => CommonText.StopServerFirst), tui.Screen);
     tui.Press(ConsoleKey.Enter);
     await tui.WaitUntilGone($"─ {tui.Text(() => SetupText.SetUpTitle)} ─");
-    Assert.Empty(Sessions(setup()));
+    Assert.Empty(Calls(setup()));
   }
 
   [Fact]
@@ -402,20 +385,19 @@ public sealed class ServerSetupTests {
 
   /// A server setup whose newest game has the build linux only.
   private sealed class LinuxOnlyGame(FakeServerSetup setup) : IServerSetup {
-    public async Task<IReadOnlyList<GameVersion>> GameVersions(
-        LipClient client, OperationSession? session = null) => [
-          new GameVersion(SemVersion.Parse("1.21.60"), Windows: false, Linux: true),
-          .. await setup.GameVersions(client, session),
+    public async Task<IReadOnlyList<ServerGameOption>> GameVersions(
+        LipWorkspace client, CancellationToken cancellationToken = default) => [
+          new ServerGameOption(SemVersion.Parse("1.21.60"), Windows: false, Linux: true),
+          .. await setup.GameVersions(client, cancellationToken),
         ];
 
     public Task<IReadOnlyList<SemVersion>> LoaderVersions(
-        LipClient client,
+        LipWorkspace client,
         SemVersion game,
-        CancellationToken cancellationToken,
-        OperationSession? session = null) =>
-        setup.LoaderVersions(client, game, cancellationToken, session);
+        CancellationToken cancellationToken) =>
+        setup.LoaderVersions(client, game, cancellationToken);
 
-    public Task<OperationResult> Setup(LipClient client, SetupRequest request, OperationRun run) =>
+    public Task<PlanOutcome> Setup(LipWorkspace client, SetupRequest request, OperationRun run) =>
         setup.Setup(client, request, run);
   }
 
@@ -497,11 +479,6 @@ public sealed class ServerSetupTests {
     lock (urls) {
       Assert.Single(urls, ModCatalogClient.DetailUrl(GameSetup.LoaderRepository));
     }
-
-    List<OperationSession?> sessions = Sessions(setup());
-    Assert.Equal(5, sessions.Count);
-    Assert.NotNull(sessions[0]);
-    Assert.All(sessions, session => Assert.Same(sessions[0], session));
   }
 
   [Fact]
@@ -577,16 +554,15 @@ public sealed class ServerSetupTests {
 
   /// A server setup whose setup fails.
   private sealed class FailingSetup(FakeServerSetup setup) : IServerSetup {
-    public Task<IReadOnlyList<GameVersion>> GameVersions(
-        LipClient client, OperationSession? session = null) =>
-        setup.GameVersions(client, session);
+    public Task<IReadOnlyList<ServerGameOption>> GameVersions(
+        LipWorkspace client, CancellationToken cancellationToken = default) =>
+        setup.GameVersions(client, cancellationToken);
 
     public Task<IReadOnlyList<SemVersion>> LoaderVersions(
-        LipClient client, SemVersion game, CancellationToken cancellationToken,
-        OperationSession? session = null) =>
-        setup.LoaderVersions(client, game, cancellationToken, session);
+        LipWorkspace client, SemVersion game, CancellationToken cancellationToken) =>
+        setup.LoaderVersions(client, game, cancellationToken);
 
-    public Task<OperationResult> Setup(LipClient client, SetupRequest request, OperationRun run) =>
+    public Task<PlanOutcome> Setup(LipWorkspace client, SetupRequest request, OperationRun run) =>
         throw new InvalidOperationException("The builds list cannot be read.");
   }
 
@@ -646,19 +622,18 @@ public sealed class ServerSetupTests {
   /// A server setup whose loader step finds no LeviLamina for the newest game, and one for
   /// the game before it: the opposite of what the catalogue of the tests tells.
   private sealed class OtherLoaders(FakeServerSetup setup) : IServerSetup {
-    public Task<IReadOnlyList<GameVersion>> GameVersions(
-        LipClient client, OperationSession? session = null) =>
-        setup.GameVersions(client, session);
+    public Task<IReadOnlyList<ServerGameOption>> GameVersions(
+        LipWorkspace client, CancellationToken cancellationToken = default) =>
+        setup.GameVersions(client, cancellationToken);
 
     public Task<IReadOnlyList<SemVersion>> LoaderVersions(
-        LipClient client,
+        LipWorkspace client,
         SemVersion game,
-        CancellationToken cancellationToken,
-        OperationSession? session = null) =>
+        CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<SemVersion>>(
             game.ToString() == "1.21.50" ? [] : [SemVersion.Parse("1.0.0")]);
 
-    public Task<OperationResult> Setup(LipClient client, SetupRequest request, OperationRun run) =>
+    public Task<PlanOutcome> Setup(LipWorkspace client, SetupRequest request, OperationRun run) =>
         setup.Setup(client, request, run);
   }
 
@@ -679,19 +654,18 @@ public sealed class ServerSetupTests {
 
   /// A server setup that cannot read the versions of the loader.
   private sealed class NoLoaders(FakeServerSetup setup) : IServerSetup {
-    public Task<IReadOnlyList<GameVersion>> GameVersions(
-        LipClient client, OperationSession? session = null) =>
-        setup.GameVersions(client, session);
+    public Task<IReadOnlyList<ServerGameOption>> GameVersions(
+        LipWorkspace client, CancellationToken cancellationToken = default) =>
+        setup.GameVersions(client, cancellationToken);
 
     public Task<IReadOnlyList<SemVersion>> LoaderVersions(
-        LipClient client,
+        LipWorkspace client,
         SemVersion game,
-        CancellationToken cancellationToken,
-        OperationSession? session = null) =>
+        CancellationToken cancellationToken) =>
         Task.FromException<IReadOnlyList<SemVersion>>(
             new InvalidOperationException("GitHub is not reached."));
 
-    public Task<OperationResult> Setup(LipClient client, SetupRequest request, OperationRun run) =>
+    public Task<PlanOutcome> Setup(LipWorkspace client, SetupRequest request, OperationRun run) =>
         setup.Setup(client, request, run);
   }
 

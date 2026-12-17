@@ -8,7 +8,7 @@ namespace Lip.Sdk.Sources;
 /// the local file system, keyed by their '/'-separated path relative to it, in ordinal order. Links
 /// are not followed and special files (FIFOs, sockets, device nodes) are left out; an inaccessible
 /// entry fails the listing rather than being left out.
-public class DirectorySource : ISource {
+internal class DirectorySource : ISource {
   private readonly IFileSystem _fs;
   private readonly string _root;
   private readonly Lazy<List<string>> _keys;

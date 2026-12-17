@@ -1,17 +1,13 @@
-// The normative public API of the lip SDK for Java (sdk/java): the public types and members that carry out what the
-// clients of the SDKs of lip need, with every public type that their signatures reach; a public type or member of
-// the SDK that prot/sdk/java/ does not declare is not part of its API (prot/lip-protocol.7.scd). Its behaviour is
-// defined by the other pages of prot/.
-// A stub: interfaces and abstract declarations are as they are; the concrete methods and constructors of classes
-// throw UnsupportedOperationException. A class has no constructors but those declared here (no implicit default one),
-// and a final field is declared without its initialisation unless its value is part of the API.
+// The normative public API of the lip SDK for Java (sdk/java): every item of prot/lip-sdk.3.scd is declared here, and
+// no public item outside it is part of the API (prot/lip-protocol.7.scd). Behaviour is defined by the pages of prot/.
+// A stub: interfaces and abstract declarations are as they are; concrete methods and constructors throw
+// UnsupportedOperationException. A class has no constructors but those declared here.
 package org.levimc.lip.modconfig;
 
-/** One error of the validation of a value. */
+/** One schema validation issue at a location (prot/lip-sdk.3.scd, "modconfig"). */
 public final class Issue {
-    private Issue() { throw new UnsupportedOperationException(); }
+    public Issue(String key, String message) { throw new UnsupportedOperationException(); }
 
-    /** The keyword and the place in the schema that gave the error. */
     public String key() { throw new UnsupportedOperationException(); }
 
     public String message() { throw new UnsupportedOperationException(); }

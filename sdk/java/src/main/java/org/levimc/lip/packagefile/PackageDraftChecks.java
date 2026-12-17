@@ -1,9 +1,11 @@
 package org.levimc.lip.packagefile;
 
+import org.levimc.lip.internal.pkgfile.*;
+
 import com.google.gson.JsonObject;
 
-import org.levimc.lip.engine.SemVer;
-import org.levimc.lip.engine.Source;
+import org.levimc.lip.internal.SemVerCore;
+import org.levimc.lip.internal.SourceChecks;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -26,14 +28,14 @@ final class PackageDraftChecks {
     public static DraftProblem id(String id) {
         if (id.isEmpty()) return new DraftProblem(DraftProblemKind.REQUIRED);
         if (isTemplate(id)) return null;
-        String reason = Source.checkModulePath(id);
+        String reason = SourceChecks.checkModulePath(id);
         return reason == null ? null : new DraftProblem(DraftProblemKind.NOT_MODULE_PATH, reason);
     }
 
     public static DraftProblem version(String version) {
         if (version.isEmpty()) return new DraftProblem(DraftProblemKind.REQUIRED);
-        if (isTemplate(version) || SemVer.parse(version) != null) return null;
-        return version.startsWith("v") && SemVer.parse(version.substring(1)) != null
+        if (isTemplate(version) || SemVerCore.parse(version) != null) return null;
+        return version.startsWith("v") && SemVerCore.parse(version.substring(1)) != null
                 ? new DraftProblem(DraftProblemKind.LEADING_V, version.substring(1))
                 : new DraftProblem(DraftProblemKind.NOT_VERSION);
     }
@@ -45,7 +47,7 @@ final class PackageDraftChecks {
 
     /** The name of a variant, among the names of every variant of the draft. */
     public static DraftProblem variantName(String name, List<String> all) {
-        if (!name.isEmpty() && !Source.isVariant(name)) return new DraftProblem(DraftProblemKind.NOT_VARIANT);
+        if (!name.isEmpty() && !SourceChecks.isVariant(name)) return new DraftProblem(DraftProblemKind.NOT_VARIANT);
         int same = 0;
         for (String other : all) if (other.equals(name)) same++;
         return same > 1 ? new DraftProblem(DraftProblemKind.DUPLICATE_VARIANT) : null;
@@ -84,7 +86,7 @@ final class PackageDraftChecks {
             return same > 1 ? new DraftProblem(DraftProblemKind.DUPLICATE_DEPENDENCY) : null;
         }
         // A name without '/' stands for a repository of LiteLDev (prot/lip.toml.5.scd, "Keys").
-        String key = Source.expandBare(dependency.key);
+        String key = SourceChecks.expandShort(dependency.key);
         String reason = PackageFileParser.checkDependencyKey(key);
         if (reason != null) return new DraftProblem(DraftProblemKind.NOT_DEPENDENCY_KEY, reason);
         // Keys are compared as package ids are: ignoring ASCII case, each as it stands for; bds is minecraft.
@@ -92,7 +94,7 @@ final class PackageDraftChecks {
         int same = 0;
         for (DependencyDraft other : entry) {
             if (!PackageFileParser.isFakeDependency(other.key) && equalsAsciiIgnoreCase(
-                    PackageFileParser.canonicalGameDependency(Source.expandBare(other.key)), key)) {
+                    PackageFileParser.canonicalGameDependency(SourceChecks.expandShort(other.key)), key)) {
                 same++;
             }
         }
@@ -125,7 +127,7 @@ final class PackageDraftChecks {
 
     public static DraftProblem range(String range) {
         if (range.isEmpty()) return new DraftProblem(DraftProblemKind.REQUIRED);
-        if (isTemplate(range) || SemVer.Range.parse(range) != null) return null;
+        if (isTemplate(range) || SemVerCore.Range.parse(range) != null) return null;
         return new DraftProblem(DraftProblemKind.NOT_RANGE);
     }
 

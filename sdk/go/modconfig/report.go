@@ -1,33 +1,29 @@
 package modconfig
 
 import (
-	"encoding/json"
 	"strconv"
 	"strings"
 
-	"github.com/LiteLDev/lip/sdk/go/doc"
+	"github.com/LiteLDev/lip/sdk/go/internal/doc"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 	"golang.org/x/text/language"
 	"golang.org/x/text/message"
 )
 
-// Issue is one error of the validation of a value.
+// Issue is one schema validation error at a location.
 type Issue struct {
-	// Key is the keyword and the place in the schema that gave the error.
 	Key     string `json:"key"`
 	Message string `json:"message"`
 }
 
-// Report is what the validation of a value against a schema gives at each
-// location, a JSON Pointer ("" is the whole value).
+// Report holds schema titles, descriptions and errors keyed by JSON Pointer.
 type Report struct {
 	Titles       map[string]string  `json:"titles"`
 	Descriptions map[string]string  `json:"descriptions"`
 	Errors       map[string][]Issue `json:"errors"`
 }
 
-// EmptyReport is the report of a value that has no schema.
-func EmptyReport() *Report {
+func emptyReport() *Report {
 	return &Report{
 		Titles:       map[string]string{},
 		Descriptions: map[string]string{},
@@ -35,10 +31,8 @@ func EmptyReport() *Report {
 	}
 }
 
-// Evaluate validates a value: the titles, the descriptions and the errors at
-// each location.
-func (s *Schema) Evaluate(value any) *Report {
-	r := EmptyReport()
+func (s *compiledSchema) evaluate(value any) *Report {
+	r := emptyReport()
 	plain := toPlain(value)
 	if err := s.schema.Validate(plain); err != nil {
 		if ve, ok := err.(*jsonschema.ValidationError); ok {
@@ -52,7 +46,6 @@ func (s *Schema) Evaluate(value any) *Report {
 	return r
 }
 
-// toPlain turns a doc value into the values the validator reads.
 func toPlain(v any) any {
 	switch t := v.(type) {
 	case *doc.Object:
@@ -76,8 +69,6 @@ func (r *Report) add(at string, issue Issue) {
 	r.Errors[at] = append(r.Errors[at], issue)
 }
 
-// collect records the errors that have no cause below them: the groups
-// ("does not validate with ...") say nothing more than their causes.
 func (r *Report) collect(e *jsonschema.ValidationError, p *message.Printer) {
 	if len(e.Causes) > 0 {
 		for _, c := range e.Causes {
@@ -88,14 +79,13 @@ func (r *Report) collect(e *jsonschema.ValidationError, p *message.Printer) {
 	if e.ErrorKind == nil {
 		return
 	}
-	r.add(Pointer(e.InstanceLocation), Issue{
+	r.add(jsonPointer(e.InstanceLocation), Issue{
 		Key:     e.SchemaURL + "#/" + strings.Join(e.ErrorKind.KeywordPath(), "/"),
 		Message: e.ErrorKind.LocalizedString(p),
 	})
 }
 
-// Pointer is the JSON Pointer of a path of members and indexes.
-func Pointer(tokens []string) string {
+func jsonPointer(tokens []string) string {
 	var b strings.Builder
 	for _, t := range tokens {
 		b.WriteByte('/')
@@ -104,38 +94,40 @@ func Pointer(tokens []string) string {
 	return b.String()
 }
 
+func parsePointer(loc string) ([]string, bool) {
+	if loc == "" {
+		return nil, true
+	}
+	if !strings.HasPrefix(loc, "/") {
+		return nil, false
+	}
+	raw := strings.Split(loc[1:], "/")
+	out := make([]string, len(raw))
+	for i, part := range raw {
+		out[i] = strings.ReplaceAll(strings.ReplaceAll(part, "~1", "/"), "~0", "~")
+	}
+	return out, true
+}
+
 func escapeToken(t string) string {
 	return strings.ReplaceAll(strings.ReplaceAll(t, "~", "~0"), "/", "~1")
 }
 
-// Child is the pointer of a member of the value at a location.
-func Child(location, member string) string { return location + "/" + escapeToken(member) }
+func childPointer(location, member string) string { return location + "/" + escapeToken(member) }
 
-// Below returns the errors at a location and below it.
-func (r *Report) Below(location string) []Issue {
-	var out []Issue
+func (r *Report) newErrorBelow(before *Report, location string) (string, bool) {
 	for at, issues := range r.Errors {
-		if at == location || strings.HasPrefix(at, location+"/") {
-			out = append(out, issues...)
-		}
-	}
-	return out
-}
-
-// NewErrorBelow returns the message of an error that this report gives at a
-// location or below it, and before did not: why a change there is not taken.
-// ok is false when there is none.
-func (r *Report) NewErrorBelow(before *Report, location string) (string, bool) {
-	for at, issues := range r.Errors {
-		if at != location && !strings.HasPrefix(at, location+"/") {
+		if location != "" && at != location && !strings.HasPrefix(at, location+"/") {
 			continue
 		}
 		for _, issue := range issues {
 			found := false
-			for _, old := range before.Errors[at] {
-				if old.Key == issue.Key {
-					found = true
-					break
+			if before != nil {
+				for _, old := range before.Errors[at] {
+					if old.Key == issue.Key {
+						found = true
+						break
+					}
 				}
 			}
 			if !found {
@@ -153,8 +145,6 @@ type annotated struct {
 
 const maxAnnotateDepth = 64
 
-// annotate walks the schema along the value and records the title and the
-// description that the schema gives to each location.
 func (r *Report) annotate(s *jsonschema.Schema, v any, at string, depth int, seen map[annotated]bool) {
 	if s == nil || depth > maxAnnotateDepth || seen[annotated{s, at}] {
 		return
@@ -196,7 +186,7 @@ func (r *Report) annotate(s *jsonschema.Schema, v any, at string, depth int, see
 	switch t := v.(type) {
 	case map[string]any:
 		for key, member := range t {
-			child := Child(at, key)
+			child := childPointer(at, key)
 			matched := false
 			if sub, ok := s.Properties[key]; ok {
 				matched = true
@@ -238,21 +228,4 @@ func (r *Report) annotate(s *jsonschema.Schema, v any, at string, depth int, see
 			}
 		}
 	}
-}
-
-// MarshalJSON keeps the maps non-null, so that a JavaScript reader gets
-// empty objects rather than null.
-func (r *Report) MarshalJSON() ([]byte, error) {
-	type plain Report
-	c := plain(*r)
-	if c.Titles == nil {
-		c.Titles = map[string]string{}
-	}
-	if c.Descriptions == nil {
-		c.Descriptions = map[string]string{}
-	}
-	if c.Errors == nil {
-		c.Errors = map[string][]Issue{}
-	}
-	return json.Marshal(c)
 }

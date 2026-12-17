@@ -32,7 +32,7 @@ namespace Lip.Sdk.Mcmod.Resolution;
 /// same repository, its choice clashes with the package of the ref; once every candidate has
 /// failed so, the requirement is deferred to the end of the agenda, where that package may
 /// satisfy it.
-public class GraphSolver(IResolver resolver) {
+internal class GraphSolver(IResolver resolver) {
   /// Whether the role variants of a workspace of the client apply (RoleVariants): a dependency of
   /// a package read from a tooth.json on a role variant is resolved by IRoleVariantResolver, and
   /// two builds of one package are not both chosen unless both are installed.

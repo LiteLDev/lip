@@ -1,11 +1,12 @@
 package org.levimc.lip.engine;
 
 import org.levimc.lip.Cancel;
-
-import org.levimc.lip.host.Progress;
 import org.levimc.lip.host.CommandRunner;
-import org.levimc.lip.host.Host;
+import org.levimc.lip.host.ProgressStage;
+import org.levimc.lip.host.ProgressUnit;
 import org.levimc.lip.host.Reporter;
+import org.levimc.lip.internal.BedrockHelper;
+import org.levimc.lip.internal.HostInternals;
 
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
@@ -74,7 +75,7 @@ final class Workspace {
     /** The directories of the layout beside the workspace ("../..."): changes outside it stay strictly below them. */
     private final List<String> outside;
     /** The packs of each package the operation installs, in installation order: lowercase identity to packs. */
-    private final Map<String, List<Bedrock.Pack>> installedPacks = new LinkedHashMap<>();
+    private final Map<String, List<BedrockHelper.Pack>> installedPacks = new LinkedHashMap<>();
     /** The packs of each package the operation uninstalls: lowercase identity to {pack id, "b" or "r"}. */
     private final Map<String, List<String[]>> removedPacks = new LinkedHashMap<>();
     /** The world directories of the "mcworld" assets of the operation. */
@@ -137,8 +138,8 @@ final class Workspace {
             List<String[]> packs = new ArrayList<>();
             for (String f : p.files) {
                 String[] parts = f.split("/");
-                if (parts.length < 2 || !parts[parts.length - 1].equalsIgnoreCase(Bedrock.MANIFEST)) continue;
-                String dir = Bedrock.parent(f), parent = Bedrock.parent(dir), id = dir.substring(dir.lastIndexOf('/') + 1);
+                if (parts.length < 2 || !parts[parts.length - 1].equalsIgnoreCase(BedrockHelper.MANIFEST)) continue;
+                String dir = BedrockHelper.parent(f), parent = BedrockHelper.parent(dir), id = dir.substring(dir.lastIndexOf('/') + 1);
                 if (parent.equalsIgnoreCase(layout.behaviorPacks())) packs.add(new String[] {id, "b"});
                 if (parent.equalsIgnoreCase(layout.resourcePacks())) packs.add(new String[] {id, "r"});
             }
@@ -158,8 +159,8 @@ final class Workspace {
         }
         int done = 0;
         for (String f : p.files) {
-            cancel.check();
-            Http.progress(listener, "remove:" + p.identity(), Progress.Stage.REMOVE, p.identity(), Progress.Unit.FILES, done++, p.files.size(), false);
+            PackageException.checkCancel(cancel);
+            Http.progress(listener, "remove:" + p.identity(), ProgressStage.REMOVE, p.identity(), ProgressUnit.FILES, done++, p.files.size(), false);
             if (!mine.contains(f) || matchesAny(e.preserve, f)) continue;
             StateFile.Override o = overridden.get(f);
             if (o != null) restore(p.identity(), o); // the file returns to the package whose file it was
@@ -173,7 +174,7 @@ final class Workspace {
             int depth = glob.contains("**") ? Integer.MAX_VALUE : segs.length - literal;
             if (base.isEmpty() || kind(base) == DIR) purge(glob, base, depth);
         }
-        Http.progress(listener, "remove:" + p.identity(), Progress.Stage.REMOVE, p.identity(), Progress.Unit.FILES, p.files.size(), p.files.size(), true);
+        Http.progress(listener, "remove:" + p.identity(), ProgressStage.REMOVE, p.identity(), ProgressUnit.FILES, p.files.size(), p.files.size(), true);
         if (uninstallHooks) hooks(e.postUninstall, p.identity(), "post_uninstall");
     }
 
@@ -209,7 +210,7 @@ final class Workspace {
 
     /** Deletes a file, or a directory with everything below it, sparing files that packages own. */
     private void deleteAll(String path, boolean isDir) throws PackageException {
-        cancel.check();
+        PackageException.checkCancel(cancel);
         if (!isDir) {
             if (!owners.containsKey(path)) delete(path);
             return;
@@ -222,11 +223,11 @@ final class Workspace {
             throws PackageException {
         prepareMods();
         String prefix = MODS + "/" + folder + "/";
-        String manifest = prefix + Bedrock.MANIFEST;
+        String manifest = prefix + BedrockHelper.MANIFEST;
         String disabled = manifest + ".close";
         boolean wasDisabled = kind(disabled) == FILE;
         for (String path : archive.files()) {
-            cancel.check();
+            PackageException.checkCancel(cancel);
             String dest = prefix + path;
             boolean disabledManifest = wasDisabled && dest.equals(manifest);
             if (disabledManifest) dest = disabled;
@@ -250,7 +251,7 @@ final class Workspace {
         String me = Resolver.key(c.identity);
         Manifest.Entry e = c.entry;
         Map<String, Object[]> writes = new LinkedHashMap<>(); // destination -> {archive, path in it, owned}
-        List<Bedrock.Pack> packs = new ArrayList<>();
+        List<BedrockHelper.Pack> packs = new ArrayList<>();
         for (int ai = 0; ai < e.assets.size(); ai++) {
             Manifest.Asset a = e.assets.get(ai);
             if (a.bedrock() && layout.unavailable() != null) {
@@ -297,8 +298,8 @@ final class Workspace {
         boolean wroteFiles = false;
         overrides.remove(me);
         for (Map.Entry<String, Object[]> w : writes.entrySet()) {
-            cancel.check();
-            Http.progress(listener, "place:" + c.identity, Progress.Stage.PLACE, c.identity, Progress.Unit.FILES, owned.size(), writes.size(), false);
+            PackageException.checkCancel(cancel);
+            Http.progress(listener, "place:" + c.identity, ProgressStage.PLACE, c.identity, ProgressUnit.FILES, owned.size(), writes.size(), false);
             String dest = w.getKey();
             boolean own = (Boolean) w.getValue()[2];
             // The package whose file this write overrides; it is written even if it matches preserve.
@@ -319,7 +320,7 @@ final class Workspace {
             packs.sort((x, y) -> x.id.compareTo(y.id));
             installedPacks.put(me, packs);
         }
-        Http.progress(listener, "place:" + c.identity, Progress.Stage.PLACE, c.identity, Progress.Unit.FILES, writes.size(), writes.size(), true);
+        Http.progress(listener, "place:" + c.identity, ProgressStage.PLACE, c.identity, ProgressUnit.FILES, writes.size(), writes.size(), true);
         if (installHooks) hooks(e.postInstall, c.identity, "post_install");
         return owned;
     }
@@ -339,12 +340,12 @@ final class Workspace {
 
     /** Plans the writes of the Bedrock content asset i (lip-workspace(7), "Bedrock content"). */
     private void bedrock(Resolver r, Resolver.Candidate c, int i, Manifest.Asset a, Archive archive,
-                         Map<String, Object[]> writes, List<Bedrock.Pack> packs) throws PackageException {
+                         Map<String, Object[]> writes, List<BedrockHelper.Pack> packs) throws PackageException {
         List<String> files = archive.files();
         switch (a.type) {
             case "mcpack": {
-                String dir = Bedrock.shallowest(Bedrock.dirsOf(files, Bedrock.MANIFEST));
-                Bedrock.Pack pack = dir == null ? null : readPack(archive, dir);
+                String dir = BedrockHelper.shallowest(BedrockHelper.dirsOf(files, BedrockHelper.MANIFEST));
+                BedrockHelper.Pack pack = dir == null ? null : readPack(archive, dir);
                 if (pack == null) throw notBedrock(c, i, a, "has no manifest.json of a pack (a JSON object with header.uuid, a UUID, and header.version)");
                 addPack(archive, pack, writes, packs);
                 break;
@@ -363,21 +364,21 @@ final class Workspace {
                                 + ". Report this to the author of the package.", e);
                     }
                     r.hold(n);
-                    String dir = Bedrock.shallowest(Bedrock.dirsOf(n.files(), Bedrock.MANIFEST));
-                    Bedrock.Pack pack = dir == null ? null : readPack(n, dir);
+                    String dir = BedrockHelper.shallowest(BedrockHelper.dirsOf(n.files(), BedrockHelper.MANIFEST));
+                    BedrockHelper.Pack pack = dir == null ? null : readPack(n, dir);
                     if (pack == null) throw notBedrock(c, i, a, "holds '" + name + "', which has no manifest.json of a pack");
                     addPack(n, pack, writes, packs);
                     found++;
                 }
-                List<String> dirs = Bedrock.dirsOf(files, Bedrock.MANIFEST);
-                dirs.sort((x, y) -> Bedrock.depth(x) != Bedrock.depth(y) ? Bedrock.depth(x) - Bedrock.depth(y) : x.compareTo(y));
+                List<String> dirs = BedrockHelper.dirsOf(files, BedrockHelper.MANIFEST);
+                dirs.sort((x, y) -> BedrockHelper.depth(x) != BedrockHelper.depth(y) ? BedrockHelper.depth(x) - BedrockHelper.depth(y) : x.compareTo(y));
                 List<String> packDirs = new ArrayList<>();
                 for (String dir : dirs) {
                     if (dir.isEmpty()) continue;
                     boolean below = false;
                     for (String pd : packDirs) below |= dir.startsWith(pd + "/");
                     if (below) continue;
-                    Bedrock.Pack pack = readPack(archive, dir);
+                    BedrockHelper.Pack pack = readPack(archive, dir);
                     if (pack == null) continue;
                     packDirs.add(dir);
                     addPack(archive, pack, writes, packs);
@@ -387,18 +388,18 @@ final class Workspace {
                 break;
             }
             default: { // mcworld
-                String world = Bedrock.shallowest(Bedrock.dirsOf(files, Bedrock.LEVEL_DAT));
+                String world = BedrockHelper.shallowest(BedrockHelper.dirsOf(files, BedrockHelper.LEVEL_DAT));
                 if (world == null) throw notBedrock(c, i, a, "has no level.dat of a world");
                 String prefix = world.isEmpty() ? "" : world + "/";
                 String levelName = "";
-                if (archive.isFile(prefix + Bedrock.LEVEL_NAME)) {
+                if (archive.isFile(prefix + BedrockHelper.LEVEL_NAME)) {
                     try {
-                        levelName = Bedrock.firstLine(archive.open(prefix + Bedrock.LEVEL_NAME));
+                        levelName = BedrockHelper.firstLine(archive.open(prefix + BedrockHelper.LEVEL_NAME));
                     } catch (IOException e) {
-                        throw Journal.io("Cannot read " + prefix + Bedrock.LEVEL_NAME + " of an archive", e);
+                        throw Journal.io("Cannot read " + prefix + BedrockHelper.LEVEL_NAME + " of an archive", e);
                     }
                 }
-                String directory = layout.worlds() + "/" + Bedrock.worldName(levelName, a.embedded() ? a.src : a.urls.get(0));
+                String directory = layout.worlds() + "/" + BedrockHelper.worldName(levelName, a.embedded() ? a.src : a.urls.get(0));
                 assetWorlds.add(directory);
                 if (kind(directory) != NONE) return;
                 for (String f : files) {
@@ -408,17 +409,17 @@ final class Workspace {
         }
     }
 
-    private static Bedrock.Pack readPack(Archive archive, String dir) throws PackageException {
+    private static BedrockHelper.Pack readPack(Archive archive, String dir) throws PackageException {
         try {
-            byte[] m = archive.read(dir.isEmpty() ? Bedrock.MANIFEST : dir + "/" + Bedrock.MANIFEST);
-            return m == null ? null : Bedrock.pack(m, dir);
+            byte[] m = archive.read(dir.isEmpty() ? BedrockHelper.MANIFEST : dir + "/" + BedrockHelper.MANIFEST);
+            return m == null ? null : BedrockHelper.pack(m, dir);
         } catch (IOException e) {
             throw Journal.io("Cannot read the manifest.json of a pack", e);
         }
     }
 
     /** Writes a pack into each of its pack directories; behavior and resource packs become packs of the package. */
-    private void addPack(Archive archive, Bedrock.Pack pack, Map<String, Object[]> writes, List<Bedrock.Pack> packs) {
+    private void addPack(Archive archive, BedrockHelper.Pack pack, Map<String, Object[]> writes, List<BedrockHelper.Pack> packs) {
         String prefix = pack.dir.isEmpty() ? "" : pack.dir + "/";
         List<String> targets = new ArrayList<>();
         if (pack.behavior) targets.add(layout.behaviorPacks() + "/" + pack.id + "/");
@@ -487,15 +488,15 @@ final class Workspace {
         }
         for (String world : targets) {
             for (boolean behavior : new boolean[] {true, false}) {
-                cancel.check();
-                String file = world + "/" + (behavior ? Bedrock.WORLD_BEHAVIOR_PACKS : Bedrock.WORLD_RESOURCE_PACKS);
+                PackageException.checkCancel(cancel);
+                String file = world + "/" + (behavior ? BedrockHelper.WORLD_BEHAVIOR_PACKS : BedrockHelper.WORLD_RESOURCE_PACKS);
                 int k = kind(file);
                 if (k == DIR) throw conflict(file + " is a directory in the workspace");
                 if (k == FILE && journal == null && simulated.containsKey(file)) continue; // written by this operation
                 JsonArray list = new JsonArray();
                 if (k == FILE) {
                     try {
-                        list = Bedrock.lenientArray(Files.readAllBytes(Journal.resolve(root, file).toPath()));
+                        list = BedrockHelper.lenientArray(Files.readAllBytes(Journal.resolve(root, file).toPath()));
                     } catch (IOException e) {
                         throw Journal.io("Cannot read " + file, e);
                     }
@@ -510,8 +511,8 @@ final class Workspace {
                     String id = packId(list.get(i));
                     if (id != null && gone.contains(kindKey + Resolver.key(id))) list.remove(i);
                 }
-                for (List<Bedrock.Pack> packs : installedPacks.values()) {
-                    for (Bedrock.Pack pack : packs) {
+                for (List<BedrockHelper.Pack> packs : installedPacks.values()) {
+                    for (BedrockHelper.Pack pack : packs) {
                         if (behavior ? !pack.behavior : !pack.resource) continue;
                         JsonObject member = null;
                         for (JsonElement m : list) {
@@ -820,28 +821,28 @@ final class Workspace {
         String bar = "script:" + pkg + ":" + member;
         for (int i = 0; i < commands.size(); i++) {
             String command = commands.get(i);
-            cancel.check();
+            PackageException.checkCancel(cancel);
             listener.info(pkg + " " + member + ": " + command);
-            Http.progress(listener, bar, Progress.Stage.SCRIPTS, pkg, Progress.Unit.COMMANDS, i, commands.size(), false);
+            Http.progress(listener, bar, ProgressStage.SCRIPTS, pkg, ProgressUnit.COMMANDS, i, commands.size(), false);
             if (runner == null) {
                 throw new PackageException(PackageException.Kind.HOOK_FAILED, pkg, "Cannot run the " + member
-                        + " hook command of " + pkg + ": " + Host.appName() + " runs no commands");
+                        + " hook command of " + pkg + ": " + HostInternals.appName() + " runs no commands");
             }
             int exit;
             try {
                 exit = runner.run(root, command, Collections.<String, String>emptyMap(), listener, cancel);
             } catch (org.levimc.lip.LipException e) {
-                cancel.check();
+                PackageException.checkCancel(cancel);
                 throw new PackageException(PackageException.Kind.HOOK_FAILED, pkg, "A hook command of " + pkg + " failed: "
                         + e.getMessage(), e);
             }
-            cancel.check();
+            PackageException.checkCancel(cancel);
             if (exit != 0) {
                 throw new PackageException(PackageException.Kind.HOOK_FAILED, pkg,
                         "The " + member + " hook command of " + pkg + " exited with " + exit + ": " + command);
             }
         }
-        Http.progress(listener, bar, Progress.Stage.SCRIPTS, pkg, Progress.Unit.COMMANDS, commands.size(),
+        Http.progress(listener, bar, ProgressStage.SCRIPTS, pkg, ProgressUnit.COMMANDS, commands.size(),
                 commands.size(), true);
     }
 }

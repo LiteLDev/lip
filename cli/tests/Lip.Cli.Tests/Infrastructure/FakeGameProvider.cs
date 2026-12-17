@@ -1,8 +1,8 @@
 using System.IO.Abstractions;
+using Lip.Cli.Host;
 using Lip.Sdk.Host;
-using Lip.Sdk.Mcmod;
 using Lip.Sdk.PackageFile;
-using Semver;
+using Lip.Sdk.Versions;
 
 using GameVersion = Lip.Sdk.Versions.GameVersion;
 
@@ -29,26 +29,31 @@ public sealed class FakeGameProvider(IFileSystem fileSystem) : IGameProvider {
       }
     }
 
-    LockFile? lockFile = new LockStore(fileSystem).LoadSynchronously(workspace);
-    return Task.FromResult(lockFile?.Packages.FirstOrDefault(p => VirtualGame.Is(p.Id)) is { } game
-        ? lockFile.Game is { } record && VirtualGame.Describe(record.Build, record.BuildHint)
-            is { } recorded
-            ? recorded
-            : SemVersion.TryParse(game.Version, SemVersionStyles.Strict, out SemVersion? release)
-                ? VirtualGame.Describe(VirtualGame.BuildOf(release), "")
-                : null
-        : null);
+    if (!fileSystem.File.Exists(fileSystem.Path.Join(workspace, PackageFile.StateFileName))) {
+      return Task.FromResult<GameVersion?>(null);
+    }
+
+    using (Lip.Sdk.Infrastructure.SdkTestHooks.Use(fileSystem)) {
+      StateFile? state = PackageFile.ReadState(workspace);
+      if (state?.Game is { } record && Versions.ParseGame(record.Build) is { } parsed) {
+        return Task.FromResult<GameVersion?>(parsed with { BuildHint = record.BuildHint });
+      }
+    }
+
+    return Task.FromResult<GameVersion?>(null);
   }
 
   public Task InstallAsync(
-      string workspace, GameVersion game, string buildHint, IProgress<Lip.Sdk.Host.Progress>? progress,
+      string workspace,
+      GameVersion version,
+      string build,
+      IReporter progress,
       CancellationToken cancellationToken) {
-    SemVersion version = VirtualGame.VersionOf(game)!;
     if (InstallFailure is { } failure) {
       throw failure;
     }
 
-    string server = buildHint == VirtualGame.LinuxBuild ? "bedrock_server" : "bedrock_server.exe";
+    string server = build == GameSetup.LinuxBuild ? "bedrock_server" : "bedrock_server.exe";
     fileSystem.Directory.CreateDirectory(workspace);
     fileSystem.File.WriteAllText(fileSystem.Path.Join(workspace, server), "server");
     string properties = fileSystem.Path.Join(workspace, "server.properties");
@@ -56,13 +61,14 @@ public sealed class FakeGameProvider(IFileSystem fileSystem) : IGameProvider {
       fileSystem.File.WriteAllText(properties, "server-name=Dedicated Server");
     }
 
+    string label = version.Patch ?? version.Release;
     lock (_installed) {
-      Calls.Add($"install {version} {buildHint}".TrimEnd());
-      _installed[workspace] = game;
+      Calls.Add($"install {label} {build}".TrimEnd());
+      _installed[workspace] = version;
     }
 
-    progress?.Report(new Lip.Sdk.Host.Progress(
-        "game", ProgressStage.Place, VirtualGame.Id, ProgressUnit.Packages, 1, 1, Done: true));
+    progress.Progress(new Lip.Sdk.Host.Progress(
+        "game", ProgressStage.Place, GameSetup.MinecraftId, ProgressUnit.Packages, 1, 1, Done: true));
     return Task.CompletedTask;
   }
 }

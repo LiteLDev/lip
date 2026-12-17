@@ -15,7 +15,7 @@ namespace Lip.Sdk.Mcmod;
 /// engine plans the game as a package without files whose id is Id, and the state file records
 /// it as its "game" (prot/state.json.5.scd); the host installs it (Host.IGameProvider) and never
 /// removes it.
-public static partial class VirtualGame {
+internal static partial class VirtualGame {
   /// The canonical package id of the game.
   public const string Id = "github.com/LiteLDev/minecraft";
 
@@ -195,5 +195,5 @@ public static partial class VirtualGame {
 /// An operation needs a game that the workspace does not have, and the game was not to be
 /// installed or changed: the host has no game provider or no confirmer, or the user declined
 /// (Host.IConfirmer.ConfirmGameAsync). Nothing changed.
-public class GameVersionUnsupportedException(string message)
+internal class GameVersionUnsupportedException(string message)
     : LipException(ErrorCodes.PkgGameVersionUnsupported, message);

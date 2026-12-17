@@ -10,7 +10,7 @@ namespace Lip.Sdk.Ids;
 /// A levimc: link (prot/lip-uri.7.scd): a link, such as one of a web page, that asks the
 /// interface to install a remote repository. Parsing one installs nothing: it only says which
 /// package the link names, which the user is then asked to confirm.
-public sealed partial record LipUri {
+internal sealed partial record LipUri {
   /// The scheme of the links, without the ':'.
   public const string Scheme = "levimc";
 

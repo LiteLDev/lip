@@ -3,10 +3,9 @@ using System.Globalization;
 using System.Text;
 using System.Threading.Channels;
 using Lip.Cli.Host;
+using Lip.Cli.Infrastructure;
 using Lip.Cli.Tui;
 using Lip.Cli.Workspaces;
-using Lip.Sdk.Infrastructure;
-using Lip.Sdk.PublicApi;
 
 namespace Lip.Cli.Servers;
 
@@ -131,7 +130,7 @@ public sealed class WorkspaceServer {
   /// an interface that lip itself carries out, the signals of this process.
   /// acceptRosettaLicense: --accept-rosetta-license (prot/lip-run.1.scd, "Managed servers").
   public Task? Start(
-      Func<IUserInteraction, LipClient> createClient,
+      Func<IUserInteraction, LipWorkspace> createClient,
       Invocation starter,
       ServerAttachment? attachment = null,
       StopListener? listenForStop = null,
@@ -205,7 +204,7 @@ public sealed class WorkspaceServer {
       int? exitCode = null;
       Exception? failure = null;
       try {
-        LipClient client = createClient(new ServerInteraction(this));
+        LipWorkspace client = createClient(new ServerInteraction(this));
         exitCode = await ServerRun.Run(client, input, listen, programs, options);
       }
       catch (Exception ex) {

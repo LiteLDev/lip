@@ -33,7 +33,7 @@ namespace Lip.Sdk.Mcmod.Compat;
 ///   with current versions of LeviLamina. Where it does, the file does not agree with the
 ///   tooth.json for the client: the tooth.json has the variant "client" (client_y), whose
 ///   entries become ones of the variant "" (y).
-public static class ToothMigrator {
+internal static class ToothMigrator {
   public record Result(JsonObject Document, IReadOnlyList<string> Notes);
 
 
@@ -422,7 +422,7 @@ public static class ToothMigrator {
           + $"{rid}, because {ToothCompat.MergeFailureReason(ex)}; lip v0.37.0 could not "
           + $"install them for {rid} either. Fix these variants in tooth.json so that each "
           + $"dependency is declared, and each kind of script is set, in only one of the variants "
-          + $"that apply to {rid}, then run 'lip pkg migrate' again.", ex);
+          + $"that apply to {rid}, then migrate again.", ex);
     }
   }
 

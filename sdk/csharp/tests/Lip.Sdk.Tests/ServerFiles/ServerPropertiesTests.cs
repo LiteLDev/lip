@@ -1,4 +1,5 @@
 using Lip.Sdk.ServerFiles;
+using PropertyType = Lip.Sdk.ServerFiles.InternalPropertyType;
 
 namespace Lip.Sdk.Tests.ServerFiles;
 
@@ -40,7 +41,7 @@ public class ServerPropertiesTests {
   [InlineData("persistent-ticking-area-max-count", PropertyKind.Text)]
   [InlineData("server-build-radius-ratio", PropertyKind.Text)]
   [InlineData("player-movement-action-direction-threshold", PropertyKind.Text)]
-  public void Type_ComesFromTheAllowedValues(string key, PropertyKind kind) {
+  internal void Type_ComesFromTheAllowedValues(string key, PropertyKind kind) {
     ServerProperties properties = ServerProperties.Parse(_lf);
 
     Assert.Equal(kind, properties.Find(key)!.Type.Kind);
@@ -98,7 +99,8 @@ public class ServerPropertiesTests {
     if (allowed) {
       properties.Set(key, value);
     } else {
-      Assert.Throws<ArgumentException>(() => properties.Set(key, value));
+      LipException ex = Assert.Throws<LipException>(() => properties.Set(key, value));
+      Assert.Equal(ErrorCodes.PkgInvalidArgument, ex.Code);
     }
   }
 
@@ -181,9 +183,9 @@ public class ServerPropertiesTests {
   public void Set_AValueNotOfTheType_Throws() {
     ServerProperties properties = ServerProperties.Parse(_lf);
 
-    Assert.Throws<ArgumentException>(() => properties.Set("allow-cheats", "yes"));
-    Assert.Throws<ArgumentException>(() => properties.Set("max-players", "ten"));
-    Assert.Throws<ArgumentException>(() => properties.Set("no-such-key", "1"));
+    Assert.Equal(ErrorCodes.PkgInvalidArgument, Assert.Throws<LipException>(() => properties.Set("allow-cheats", "yes")).Code);
+    Assert.Equal(ErrorCodes.PkgInvalidArgument, Assert.Throws<LipException>(() => properties.Set("max-players", "ten")).Code);
+    Assert.Equal(ErrorCodes.PkgInvalidArgument, Assert.Throws<LipException>(() => properties.Set("no-such-key", "1")).Code);
     Assert.False(properties.Changed);
   }
 }

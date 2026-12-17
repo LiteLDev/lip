@@ -13,49 +13,52 @@ import (
 	"syscall"
 
 	lip "github.com/LiteLDev/lip/sdk/go"
-	"github.com/LiteLDev/lip/sdk/go/archive"
-	"github.com/LiteLDev/lip/sdk/go/compat"
-	"github.com/LiteLDev/lip/sdk/go/doc"
-	"github.com/LiteLDev/lip/sdk/go/fetch"
-	"github.com/LiteLDev/lip/sdk/go/gitproto"
-	"github.com/LiteLDev/lip/sdk/go/graph"
-	"github.com/LiteLDev/lip/sdk/go/host"
-	"github.com/LiteLDev/lip/sdk/go/install"
-	"github.com/LiteLDev/lip/sdk/go/pkgfile"
-	"github.com/LiteLDev/lip/sdk/go/ref"
-	"github.com/LiteLDev/lip/sdk/go/semver"
-	"github.com/LiteLDev/lip/sdk/go/txn"
+	"github.com/LiteLDev/lip/sdk/go/internal/archive"
+	"github.com/LiteLDev/lip/sdk/go/internal/compat"
+	"github.com/LiteLDev/lip/sdk/go/internal/doc"
+	"github.com/LiteLDev/lip/sdk/go/internal/fetch"
+	"github.com/LiteLDev/lip/sdk/go/internal/gitproto"
+	"github.com/LiteLDev/lip/sdk/go/internal/graph"
+	"github.com/LiteLDev/lip/sdk/go/internal/install"
+	"github.com/LiteLDev/lip/sdk/go/internal/pkgfile"
+	"github.com/LiteLDev/lip/sdk/go/internal/ref"
+	"github.com/LiteLDev/lip/sdk/go/internal/semver"
+	"github.com/LiteLDev/lip/sdk/go/internal/txn"
 )
 
-// ErrAlreadyExplicitlyInstalled matches (errors.Is) the failure of an install
-// that requests a package already explicitly installed ("... is already
-// explicitly installed ... run '... update ...' instead").
-var ErrAlreadyExplicitlyInstalled = errors.New("engine: package already explicitly installed")
-
-// ErrNoPackageFound matches (errors.Is) the failure of an operation because
-// a package argument resolves to no package that can be installed in the
-// workspace ("No package found for '...' that can be installed in this
-// workspace ...").
-var ErrNoPackageFound = errors.New("engine: no package found for a package argument")
-
-// CodeVersionNotFound and CodeGameVersionUnsupported are lip.CodeVersionNotFound
-// and lip.CodeGameVersionUnsupported, kept here for the callers of CodeOf.
-const (
-	// CodeVersionNotFound: no build of the game satisfies what is asked.
-	CodeVersionNotFound = lip.CodeVersionNotFound
-	// CodeGameVersionUnsupported: the operation needs a game that the
-	// workspace does not have, and installing it was declined.
-	CodeGameVersionUnsupported = lip.CodeGameVersionUnsupported
+var (
+	errAlreadyExplicitlyInstalled = errors.New("engine: package already explicitly installed")
+	errNoPackageFound             = errors.New("engine: no package found for a package argument")
 )
 
-// CodeOf is the error code (lip.Code*; prot/lip-sdk.3.scd, "Errors") of an
-// error of an operation of the engine, "" for nil: lip.CodeTaskCancelled for a
-// cancelled operation (context.Canceled, context.DeadlineExceeded); else the
-// code of the outermost failure in the chain of err (errors.Unwrap) that has
-// one, a download failure (lip.CodeDownloadFailed) giving way to a more
-// specific code of its causes; else lip.CodeOperationFailed. An error that the
-// host's own interfaces gave stays reachable through errors.Unwrap.
-func CodeOf(err error) string {
+// hostErr marks an error returned directly by a host interface so toLipError
+// preserves the host's error untouched (prot/lip-sdk.3.scd, "Errors").
+type hostErr struct{ err error }
+
+func (e *hostErr) Error() string { return e.err.Error() }
+func (e *hostErr) Unwrap() error { return e.err }
+
+// toLipError wraps non-host internal errors in *lip.Error with the stable code.
+func toLipError(err error) error {
+	if err == nil {
+		return nil
+	}
+	var he *hostErr
+	if errors.As(err, &he) {
+		return he.err
+	}
+	var le *lip.Error
+	if errors.As(err, &le) && le == err {
+		return err
+	}
+	return &lip.Error{
+		Code:    codeOf(err),
+		Message: err.Error(),
+		Err:     err,
+	}
+}
+
+func codeOf(err error) string {
 	if err == nil {
 		return ""
 	}
@@ -79,16 +82,17 @@ func CodeOf(err error) string {
 	return lip.CodeOperationFailed
 }
 
-// codeOfOne is the code of one error of a chain, without its causes, or "".
 func codeOfOne(err error) string {
 	switch e := err.(type) {
-	case *Error:
+	case *lip.Error:
+		return e.Code
+	case *engineError:
 		switch {
 		case e.Code != "":
 			return e.Code
-		case e.kind == ErrAlreadyExplicitlyInstalled:
+		case e.kind == errAlreadyExplicitlyInstalled:
 			return lip.CodeAlreadyInstalled
-		case e.kind == ErrNoPackageFound:
+		case e.kind == errNoPackageFound:
 			return lip.CodeUnresolved
 		}
 		return ""
@@ -120,8 +124,6 @@ func codeOfOne(err error) string {
 	if err == graph.ErrBuildClash {
 		return lip.CodeUnresolved
 	}
-	// The errors whose text starts with their code: those of package
-	// localcontent, catalog, config and modconfig.
 	word, _, _ := strings.Cut(err.Error(), ": ")
 	if codes[word] {
 		return word
@@ -129,7 +131,6 @@ func codeOfOne(err error) string {
 	return ""
 }
 
-// codes are the error codes of the SDK (lip.Code*).
 var codes = map[string]bool{}
 
 func init() {
@@ -148,35 +149,21 @@ func init() {
 	}
 }
 
-// Error is an operation that cannot be carried out. Error() is the message
-// for the user;
-// the cause, if any, is reachable through errors.Unwrap.
-type Error struct {
-	Msg string
-	Err error
-	// Code is the error code of the failure (lip.Code*), "" when its causes
-	// tell it (CodeOf).
-	Code string
-	// kind is the sentinel the error matches with errors.Is, if any.
-	kind error
-	// compatKind: compat_legacy_variants.go.
+type engineError struct {
+	Msg        string
+	Err        error
+	Code       string
+	kind       error
 	compatKind error
 }
 
-func (e *Error) Error() string { return e.Msg }
-
-func (e *Error) Unwrap() error { return e.Err }
-
-// Is: e.compatKind is compat_legacy_variants.go.
-func (e *Error) Is(target error) bool {
+func (e *engineError) Error() string { return e.Msg }
+func (e *engineError) Unwrap() error { return e.Err }
+func (e *engineError) Is(target error) bool {
 	return e.kind != nil && target == e.kind || e.compatKind != nil && target == e.compatKind
 }
 
-// FormatError tells why an operation failed in plain words: the message of each
-// failure followed by the messages of its causes that add something
-// ("caused by: ..."), with credentials in URLs masked, then a line
-// "hint: ..." for every hint that applies.
-func FormatError(err error) string {
+func formatError(err error) string {
 	if err == nil {
 		return ""
 	}
@@ -199,7 +186,6 @@ func FormatError(err error) string {
 	return b.String()
 }
 
-// unwrapFailures is ErrorReporter.Unwrap: the failures inside aggregates.
 func unwrapFailures(err error) []error {
 	switch agg := err.(type) {
 	case *fetch.AggregateError:
@@ -218,8 +204,6 @@ func flatten(errs []error) []error {
 	return out
 }
 
-// chain is an error and its causes, outermost first; an error with several
-// causes is followed by the chains of each of them.
 func chain(err error) []error {
 	var out []error
 	for cur := err; cur != nil; cur = errors.Unwrap(cur) {
@@ -234,7 +218,6 @@ func chain(err error) []error {
 	return out
 }
 
-// summarize is ErrorReporter.Summarize.
 func summarize(failures []error) string {
 	var b strings.Builder
 	for _, f := range failures {
@@ -261,13 +244,11 @@ func summarize(failures []error) string {
 	return b.String()
 }
 
-// networkHint is the hint for a server that could not be reached.
 func networkHint() string {
 	return "The package manager could not reach the server. Check your network connection. If GitHub is slow or" +
-		" blocked where you are, set a GitHub proxy in " + host.AppName() + "'s settings."
+		" blocked where you are, set a GitHub proxy in lip's settings."
 }
 
-// hintsOf is ErrorReporter.Hints: what the user can do about an error.
 func hintsOf(err error) []string {
 	status, isHTTP := httpStatus(err)
 	switch {
@@ -276,7 +257,7 @@ func hintsOf(err error) []string {
 			" version for typos, and that the repository is public."}
 	case isHTTP && (status == 403 || status == 429):
 		return []string{"The server refused the request, possibly because too many requests were sent." +
-			" Wait a while and try again, or set a GitHub proxy in " + host.AppName() + "'s settings."}
+			" Wait a while and try again, or set a GitHub proxy in lip's settings."}
 	case isHTTP && status >= 500:
 		return []string{"The server had a problem. Try again later."}
 	case isHTTP:
@@ -297,8 +278,6 @@ func hintsOf(err error) []string {
 	return nil
 }
 
-// httpStatus is the status of an HttpRequestException: 0 when there was no
-// response.
 func httpStatus(err error) (int, bool) {
 	switch e := err.(type) {
 	case *gitproto.StatusError:
@@ -317,11 +296,9 @@ func errnoHints(errno syscall.Errno) []string {
 		return []string{"The package manager is not allowed to access a file. Check that it is not read-only and that you" +
 			" may write to the workspace."}
 	case runtime.GOOS == "windows" && (errno == 32 || errno == 33):
-		// ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION.
 		return []string{"A file is in use by another program. Stop the server and other programs that use" +
 			" the workspace, then try again."}
 	case runtime.GOOS == "windows" && (errno == 0x70 || errno == 0x27), runtime.GOOS != "windows" && errno == 28:
-		// ERROR_DISK_FULL, ERROR_HANDLE_DISK_FULL; ENOSPC.
 		return []string{"The disk is full. Free some space, then try again."}
 	}
 	return nil
@@ -333,9 +310,6 @@ var (
 	queryPattern    = regexp.MustCompile(`([?&][^=&#]+)=([^&#]*)`)
 )
 
-// redact is ErrorReporter.Redact: masks credentials in the URLs of a text,
-// the user info (https://user:token@host/) and the values of query
-// parameters (?token=...), except the harmless git 'service' parameter.
 func redact(text string) string {
 	return urlPattern.ReplaceAllStringFunc(text, func(u string) string {
 		u = userInfoPattern.ReplaceAllString(u, "${1}***@")

@@ -9,7 +9,7 @@ namespace Lip.Sdk.ModConfig;
 
 /// A failure of ModConfigService, with a stable code (Code) that an application maps to its own
 /// texts.
-public sealed class ModConfigException(string code, string message, Exception? inner = null)
+internal sealed class ModConfigException(string code, string message, Exception? inner = null)
     : Exception(message, inner) {
   /// The path of the file is not a path of a configuration file in the mod directory.
   public const string CodePath = "ERR_MODCFG_PATH";
@@ -34,7 +34,7 @@ public sealed class ModConfigException(string code, string message, Exception? i
 /// schema reference (null without a schema) and whether that is the member or the key $schema
 /// (SchemaMember), why its schema is not used (SchemaError, null when it is or there is none),
 /// and the validation of its value (Report).
-public sealed record ModConfigReadResult(
+internal sealed record ModConfigReadResult(
     string Format,
     JsonNode Value,
     string? SchemaRef,
@@ -51,7 +51,7 @@ public sealed record ModConfigReadResult(
 /// The result of a change of the value of a file: why it is not taken, in English (Reason, null
 /// when it is), whether that is because TOML holds no null (Null), and the validation of the
 /// changed value (Report).
-public sealed record ModConfigCheckResult(string? Reason, bool Null, ConfigReport Report);
+internal sealed record ModConfigCheckResult(string? Reason, bool Null, ConfigReport Report);
 
 /// Reads, checks and writes the configuration files of an installed mod, as the interface of lip
 /// does (prot/lip-tui.1.scd, "Configuration" and "Schemas"): the .json and .toml files below the
@@ -63,7 +63,7 @@ public sealed record ModConfigCheckResult(string? Reason, bool Null, ConfigRepor
 /// of an https URL that a schema reference names, null forbidding them; cache keeps what it got
 /// (the http-&lt;H&gt; entries of prot/lip-userspace.7.scd, "Cache") and is used when a request
 /// fails, null for no cache.
-public sealed class ModConfigService(
+internal sealed class ModConfigService(
     IFileSystem fileSystem,
     string modDirectory,
     Func<string, CancellationToken, Task<byte[]>>? fetch = null,

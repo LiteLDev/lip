@@ -6,7 +6,7 @@ using Semver;
 
 namespace Lip.Sdk.Json;
 
-public class PackageIdToSemVersionRangeDictionary : JsonConverter<Dictionary<PackageId, SemVersionRange>> {
+internal class PackageIdToSemVersionRangeDictionary : JsonConverter<Dictionary<PackageId, SemVersionRange>> {
   public override Dictionary<PackageId, SemVersionRange>? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) {
     if (reader.TokenType != JsonTokenType.StartObject) {
       throw new JsonException("Expected the dependencies as a JSON object that maps each package"

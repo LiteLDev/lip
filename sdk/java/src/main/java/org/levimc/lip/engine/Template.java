@@ -2,7 +2,7 @@ package org.levimc.lip.engine;
 
 import com.google.gson.JsonObject;
 
-import org.levimc.lip.packagefile.PackageTemplates;
+import org.levimc.lip.internal.pkgfile.PackageTemplates;
 
 /** Templates of package files: {@link PackageTemplates}. */
 final class Template {

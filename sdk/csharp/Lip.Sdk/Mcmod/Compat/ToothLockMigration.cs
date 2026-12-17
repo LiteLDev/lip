@@ -12,7 +12,7 @@ namespace Lip.Sdk.Mcmod.Compat;
 /// reads (Read) has the state file Section 3 derives from it for its environment (Derive). A
 /// workspace operation writes that state file, then deletes tooth_lock.json
 /// (LockStore.CommitStaged).
-public static class ToothLockMigration {
+internal static class ToothLockMigration {
   public const string FileName = "tooth_lock.json";
 
   /// A member of "packages": its "manifest" (a tooth.json), "variant", "locked" and "files".

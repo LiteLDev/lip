@@ -6,7 +6,7 @@ namespace Lip.Sdk.Ids;
 /// The internal packages (prot/lip-package.7.scd, "Internal packages"): the package ids below
 /// levimc.internal, which lip and the launchers define themselves and which come from no
 /// repository; among them the content packages, levimc.internal/&lt;type&gt;/&lt;key&gt;.
-public static class InternalPackages {
+internal static class InternalPackages {
   /// The first element of the id of every internal package.
   public const string Domain = "levimc.internal";
 

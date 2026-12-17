@@ -193,10 +193,10 @@ public sealed class GetModsDocShots(ShotRun run) {
     // ↓ goes to the order; ← and → change it.
     tui.Press(ConsoleKey.DownArrow);
     tui.Press(ConsoleKey.RightArrow);
-    await tui.WaitFor($"‹ {GetModsText.SortName(CatalogSort.Popularity)} ›");
+    await tui.WaitFor($"‹ {GetModsText.SortName("popularity")} ›");
     await shot.Capture(
         "get-mods-11-sort",
-        Note.Box(At.Text($"‹ {GetModsText.SortName(CatalogSort.Popularity)} ›")),
+        Note.Box(At.Text($"‹ {GetModsText.SortName("popularity")} ›")),
         Note.Callout(
             1, At.Text("LegacyRemoteCall"),
             shot.T(

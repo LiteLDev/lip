@@ -1,18 +1,10 @@
 using Lip.Cli;
 using Lip.Cli.Daemon;
-using Lip.Cli.Host;
 using Lip.Cli.Infrastructure;
-using Lip.Sdk.Infrastructure;
-using Lip.Sdk.Mcmod;
-
-// The SDK reads CurseForge with the API key of this build (prot/lip-package.7.scd, "CurseForge").
-CurseForge.ApiKey = CurseForgeApiKey.Value;
 
 // The executable that lip self-update could not delete while it ran (prot/
 // lip-self-update.md, "Starting").
 SelfUpdater.DeleteOldExecutable(new System.IO.Abstractions.FileSystem(), Environment.ProcessPath);
-
-LipClients.Initialize();
 
 // The daemon, which carries out the commands of the other lip processes of the user
 // (prot/lip-daemon.1.scd).

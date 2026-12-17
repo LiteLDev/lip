@@ -2,6 +2,7 @@ package org.levimc.lip.engine;
 
 import org.levimc.lip.Cancel;
 import org.levimc.lip.host.Reporter;
+import org.levimc.lip.internal.HostInternals;
 
 import static org.junit.Assert.assertEquals;
 
@@ -45,21 +46,21 @@ import okhttp3.OkHttpClient;
  * Paths below {@code <repo>.git/} are answered by {@code git http-backend} over {@link #gitRoot}
  * ({@code gitRoot/<host>/<path>.git}); other paths by {@link #files} and {@link #redirects}.
  */
-final class TestHttps implements Closeable {
+public final class TestHttps implements Closeable {
     private static final String PASS = "changeit";
 
-    final File gitRoot;
+    public final File gitRoot;
     /** Bodies by "host/path". */
-    final Map<String, byte[]> files = new ConcurrentHashMap<>();
+    public final Map<String, byte[]> files = new ConcurrentHashMap<>();
     /** Location headers by "host/path". */
-    final Map<String, String> redirects = new ConcurrentHashMap<>();
+    public final Map<String, String> redirects = new ConcurrentHashMap<>();
     /** "METHOD host/path" of each request, in order. */
-    final List<String> requests = new CopyOnWriteArrayList<>();
-    final OkHttpClient client;
+    public final List<String> requests = new CopyOnWriteArrayList<>();
+    public final OkHttpClient client;
     private final SSLServerSocket server;
     private final ExecutorService pool = Executors.newCachedThreadPool();
 
-    TestHttps(File dir) throws Exception {
+    public TestHttps(File dir) throws Exception {
         gitRoot = new File(dir, "git");
         File ks = new File(dir, "test.p12");
         Process p = new ProcessBuilder(new File(System.getProperty("java.home"), "bin/keytool").getPath(), "-genkeypair",
@@ -214,7 +215,7 @@ final class TestHttps implements Closeable {
     }
 
     /** Runs git in {@code dir}; returns its trimmed standard output. */
-    static String git(File dir, String... args) throws Exception {
+    public static String git(File dir, String... args) throws Exception {
         String[] cmd = new String[args.length + 9];
         System.arraycopy(new String[] {"git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false",
                 "-c", "tag.gpgsign=false"}, 0, cmd, 0, 9);
@@ -251,7 +252,7 @@ final class TestHttps implements Closeable {
      * tags the commit with {@code tag} (annotated when it starts with "+", none when null) and pushes main and
      * the tags; returns the commit id.
      */
-    String commit(String repo, String tag, String... pathContent) throws Exception {
+    public String commit(String repo, String tag, String... pathContent) throws Exception {
         File bare = new File(gitRoot, repo + ".git"), work = new File(gitRoot.getParentFile(), "work/" + repo);
         if (!bare.exists()) {
             assertEquals(true, bare.mkdirs() && work.mkdirs());
@@ -273,11 +274,11 @@ final class TestHttps implements Closeable {
 
     /** An Http for one test operation. */
     Http http(File cacheDir, String proxy, Cancel cancel) {
-        return new Http(client, cacheDir, proxy, cancel, Reporter.NONE);
+        return new Http(client, cacheDir, proxy, cancel, HostInternals.NOOP_REPORTER);
     }
 
     /** Whether git is installed. */
-    static boolean hasGit() {
+    public static boolean hasGit() {
         try {
             return new ProcessBuilder("git", "--version").start().waitFor() == 0;
         } catch (IOException | InterruptedException e) {

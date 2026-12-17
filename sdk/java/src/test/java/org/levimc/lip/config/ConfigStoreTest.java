@@ -16,6 +16,7 @@ import java.util.List;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
+import org.levimc.lip.internal.GithubProxyCore;
 
 /** config.toml(5) and lip-compatibility(7), "liprc.json", with the cases of sdk/go/config. */
 public class ConfigStoreTest {
@@ -43,8 +44,8 @@ public class ConfigStoreTest {
         ConfigStore s = store(dir);
         List<Setting> list = s.list(Scope.USER);
         assertEquals(Arrays.asList("github_proxy", "language", "run_hooks"), ConfigStore.keys(Scope.USER));
-        assertFalse(list.get(0).hasValue());
-        assertFalse(list.get(1).hasValue());
+        assertNull(list.get(0).value());
+        assertNull(list.get(1).value());
         assertEquals("true", list.get(2).value());
         assertEquals(ConfigStore.RESTART_NEVER, s.restart());
         assertTrue(s.runHooks());
@@ -76,7 +77,7 @@ public class ConfigStoreTest {
     public void emptyGithubProxyIsConfigured() throws Exception {
         File dir = new File(tmp.getRoot(), "config");
         ConfigStore s = store(dir).inMainlandChina(() -> true);
-        assertEquals(GithubProxy.AUTOMATIC, s.effectiveGithubProxy());
+        assertEquals(GithubProxyCore.AUTOMATIC, s.effectiveGithubProxy());
         s.set(Scope.USER, ConfigStore.GITHUB_PROXY, "");
         assertEquals("", s.githubProxy());
         assertEquals("", s.effectiveGithubProxy());
@@ -131,7 +132,7 @@ public class ConfigStoreTest {
             File path = new File(dir, ConfigStore.FILE_NAME);
             write(path, text);
             List<Setting> list = s.list(Scope.USER);
-            assertFalse(text, list.get(0).hasValue() || list.get(1).hasValue());
+            assertFalse(text, list.get(0).value() != null || list.get(1).value() != null);
             assertEquals(text, "true", list.get(2).value());
             assertEquals(text, 1, ignored.size());
             assertEquals(ConfigException.Kind.FILE, ignored.get(0).kind());

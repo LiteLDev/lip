@@ -9,6 +9,8 @@ import static org.junit.Assert.fail;
 import org.junit.Rule;
 import org.levimc.lip.config.ConfigStore;
 import org.levimc.lip.config.Scope;
+import org.levimc.lip.host.Host;
+import org.levimc.lip.host.TestEnvironment;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
@@ -36,11 +38,12 @@ public class ConfigAndStateTest {
         File dir = tmp.newFolder("config");
         Config c = new Config(dir, tmp.newFolder("cache"));
         assertNull(c.githubProxy());
-        ConfigStore store = new ConfigStore(dir, null);
-        store.set(Scope.USER, ConfigStore.GITHUB_PROXY, "https://ghproxy.example/");
+        Host h = new Host(null, null, null, null, new TestEnvironment("UTC", Collections.<String>emptyList()).dirs(dir, null));
+        ConfigStore store = org.levimc.lip.config.Config.open(h, null);
+        store.set(Scope.USER, org.levimc.lip.config.Config.GITHUB_PROXY, "https://ghproxy.example/", null);
         assertEquals("https://ghproxy.example/", c.githubProxy());
         assertEquals("format = 4\ngithub_proxy = \"https://ghproxy.example/\"\n", read(new File(dir, "config.toml")));
-        store.delete(Scope.USER, ConfigStore.GITHUB_PROXY);
+        store.delete(Scope.USER, org.levimc.lip.config.Config.GITHUB_PROXY, null);
         assertNull(c.githubProxy());
         assertEquals("format = 4\n", read(new File(dir, "config.toml")));
         for (String invalid : new String[] {"format = 3\ngithub_proxy = \"https://x/\"", "github_proxy = \"https://x/\"",

@@ -10,24 +10,15 @@ using Semver;
 namespace Lip.Sdk.PackageFile;
 
 /// Thrown when a state file exists but cannot be read.
-public class LockFormatException(string message, Exception? inner = null)
+internal class LockFormatException(string message, Exception? inner = null)
     : LipException(ErrorCodes.PkgInvalidState, message, inner);
 
-/// Reads and writes the state file (prot/state.json.5.scd, state.schema.json), called the
-/// lock in the code. It is a JSON file (prot/lip-protocol.7.scd), read and written through JsonFile.
-///
-/// The state file lives inside the workspace, in &lt;root&gt;/.lip/state.json, so that it
-/// follows the workspace when the workspace is moved, renamed or copied. Next to it in .lip are
-/// the workspace lock (WorkspaceMutex) and the journal (WorkspaceTransaction). A workspace without
-/// the state file has no installed packages, unless it has a tooth_lock.json
-/// (ToothLockMigration), which the first state file written replaces (CommitStaged).
-public partial class LockStore(IFileSystem fs) {
+internal partial class LockStore(IFileSystem fs) {
   /// The directory of lip's own files in the workspace root, and the files in it.
   public const string LipDirectory = ".lip";
   public const string FileName = "state.json";
   public const string StagedFileName = "state.json.tmp";
   public const string MutexFileName = "lock";
-  public const string ServerLockFileName = "server.lock";
   public const string JournalFileName = "journal";
   public const string OverridesDirectory = "overrides";
 
@@ -41,10 +32,6 @@ public partial class LockStore(IFileSystem fs) {
 
   /// The path of the workspace lock file (WorkspaceMutex), &lt;root&gt;/.lip/lock.
   public string GetMutexPath(string workspaceRoot) => LipPath(workspaceRoot, MutexFileName);
-
-  /// The path of the server lock file (ServerLock), &lt;root&gt;/.lip/server.lock.
-  public string GetServerLockPath(string workspaceRoot) =>
-      LipPath(workspaceRoot, ServerLockFileName);
 
   /// The path of the journal (WorkspaceTransaction), &lt;root&gt;/.lip/journal.
   public string GetJournalPath(string workspaceRoot) => LipPath(workspaceRoot, JournalFileName);

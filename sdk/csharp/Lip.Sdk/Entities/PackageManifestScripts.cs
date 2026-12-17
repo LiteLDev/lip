@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace Lip.Sdk.Entities;
 
-public record PackageManifestScripts {
+internal record PackageManifestScripts {
   [JsonPropertyName("pre_install")]
   public List<string> PreInstall { get; init; } = [];
 

@@ -1,42 +1,21 @@
 package org.levimc.lip.engine;
 
 import java.io.File;
+import java.util.Arrays;
+import java.util.Objects;
 
-/** A package read from a local path (lip-sdk(3), {@code LocalPackage}), which {@link Engine#store} keeps. */
+/** A content package read from a local path by {@link EngineFactory#readLocal} (prot/lip-sdk.3.scd, "engine"). */
 public final class LocalPackage {
-    /** The package is a LeviMC package (lip.toml or tooth.json, or a local package file), not content. */
-    public static final String PACKAGE = "package";
+    static final String PACKAGE = "package";
 
-    private final String id, version;
-
-    /** The id of the package. */
-    public String id() {
-        return id;
-    }
-
-    /** The version of the package. */
-    public String version() {
-        return version;
-    }
-
-    private final String name;
-
-    /** Its {@code info.name}: the mod name, the pack name, the level or file name; or null. */
-    public String name() {
-        return name;
-    }
-
-    private final String type;
-
-    /** {@code "mcmod"}, {@code "mcpack"}, {@code "mcaddon"}, {@code "mcworld"}, or {@link #PACKAGE}. */
-    public String type() {
-        return type;
-    }
-
-    /** Its package file: the lip.toml of a content package; of a LeviMC package, its lip.toml, else its tooth.json. */
+    private final String id, version, name, type;
     private final byte[] manifest;
     final File path;
     final String side, platform;
+
+    public LocalPackage(String id, String version, String name, String type, byte[] manifest) {
+        this(id, version, name, type, manifest == null ? new byte[0] : manifest.clone(), null, null, null);
+    }
 
     LocalPackage(String id, String version, String name, String type, byte[] manifest, File path, String side,
                  String platform) {
@@ -50,8 +29,23 @@ public final class LocalPackage {
         this.platform = platform;
     }
 
-    /** A copy of the bytes of its package file. */
-    public byte[] manifest() {
-        return manifest.clone();
+    public String id() { return id; }
+    public String version() { return version; }
+    public String name() { return name; }
+    public String type() { return type; }
+    public byte[] manifest() { return manifest.clone(); }
+
+    @Override
+    public boolean equals(Object o) {
+        if (!(o instanceof LocalPackage)) return false;
+        LocalPackage other = (LocalPackage) o;
+        return Objects.equals(id, other.id) && Objects.equals(version, other.version)
+                && Objects.equals(name, other.name) && Objects.equals(type, other.type)
+                && Arrays.equals(manifest, other.manifest);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(id, version, name, type, Arrays.hashCode(manifest));
     }
 }

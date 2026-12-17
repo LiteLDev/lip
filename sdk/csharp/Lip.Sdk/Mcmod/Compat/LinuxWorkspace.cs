@@ -7,7 +7,7 @@ namespace Lip.Sdk.Mcmod.Compat;
 /// (prot/lip-compatibility.7.scd, "Workspaces of linux-x64"). lip installs packages for win-x64
 /// only, so such a state file is read as one of win-x64 whose game has the build hint "linux".
 /// Any other package cannot be read so.
-public static class LinuxWorkspace {
+internal static class LinuxWorkspace {
   /// The platform of the state files read here.
   public const string Platform = "linux-x64";
 

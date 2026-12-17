@@ -3,22 +3,8 @@ name: PR Check (C# SDK)
 # Lints and tests the C# SDK (sdk/csharp/) on pull requests affecting it or the shared protocol/build
 # files. Packing Lip.Sdk runs in push-check.yml.
 on:
-  pull_request:
-    paths:
-      - 'sdk/csharp/**'
-      - 'prot/**'
-      - 'conformance/**'
-      - 'Directory.Build.props'
-      - 'Directory.Packages.props'
-      - 'global.json'
-      - 'lip.slnx'
-      - '.editorconfig'
-      - '.github/workflows/pr-check-sdk-csharp.yml'
+  workflow_call:
   workflow_dispatch:
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
 
 permissions:
   contents: read

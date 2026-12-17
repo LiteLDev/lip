@@ -4,7 +4,7 @@ using Semver;
 
 namespace Lip.Sdk.Json;
 
-public class SemVersionJsonConverter : JsonConverter<SemVersion> {
+internal class SemVersionJsonConverter : JsonConverter<SemVersion> {
   public override SemVersion? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) {
     if (reader.TokenType is not (JsonTokenType.String or JsonTokenType.Null)) {
       throw new JsonException("Expected a version (a string such as \"1.2.3\"), but found"

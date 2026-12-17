@@ -14,6 +14,7 @@ using Lip.Sdk.Mcmod;
 using Lip.Sdk.Sources;
 using Moq;
 using Semver;
+using GameSetup = Lip.Cli.Host.GameSetup;
 
 namespace Lip.Cli.Tests.Tui.Screenshots.Scenarios;
 
@@ -550,10 +551,10 @@ public sealed class FirstServerShots(ShotRun run) {
     // hides in part.
     TaskCompletionSource read = new(TaskCreationOptions.RunContinuationsAsynchronously);
     World world = new(language, height: 22, workspace: _servers) {
-      GithubProbe = new GithubProbe(async (_, _) => {
+      ProbeGithub = async (_, _) => {
         await read.Task;
-        throw new HttpRequestException("Connection timed out (github.com:443)");
-      }),
+        return "Connection timed out (github.com:443)";
+      },
     };
     using Shot shot = run.Start(world);
     TuiHarness tui = shot.Tui;

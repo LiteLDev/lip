@@ -6,9 +6,7 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using Flurl;
 using Lip.Cli.Host;
-using Lip.Sdk.Git;
-using Lip.Sdk.Infrastructure;
-using Lip.Sdk.Mcmod;
+using Lip.Sdk.Versions;
 using Semver;
 
 namespace Lip.Cli.Infrastructure;
@@ -134,7 +132,7 @@ public sealed class SelfUpdater {
 
   private readonly IFileSystem _fileSystem;
   private readonly IFileDownloader _downloader;
-  private readonly IGitRemoteClient _git;
+  private readonly Func<IReadOnlyList<string>, CancellationToken, Task<IReadOnlyDictionary<string, string>>> _listRefs;
   private readonly IInstallerStarter _installerStarter;
   private readonly SelfUpdateHost _host;
   private readonly Url _repository;
@@ -143,14 +141,14 @@ public sealed class SelfUpdater {
   public SelfUpdater(
       IFileSystem fileSystem,
       IFileDownloader downloader,
-      IGitRemoteClient git,
+      Func<IReadOnlyList<string>, CancellationToken, Task<IReadOnlyDictionary<string, string>>> listRefs,
       IInstallerStarter installerStarter,
       SelfUpdateHost host,
       Url? repository = null,
       Func<string, string, Task>? extractTarXz = null) {
     _fileSystem = fileSystem;
     _downloader = downloader;
-    _git = git;
+    _listRefs = listRefs;
     _installerStarter = installerStarter;
     _host = host;
     _repository = repository ?? DefaultRepository;
@@ -168,8 +166,8 @@ public sealed class SelfUpdater {
 
     Url gitUrl = Url.Parse(_repository.ToString().TrimEnd('/') + ".git");
     RunTrace.Write("self-update", $"reading the releases of lip, the version tags of {gitUrl}");
-    IReadOnlyList<GitRemoteRef> refs = await _git.ListRefs(gitUrl, [VersionTagRefPrefix]);
-    LipRelease? latest = FindLatest(ParseReleases(refs), running);
+    IReadOnlyDictionary<string, string> refs = await _listRefs([VersionTagRefPrefix], CancellationToken.None);
+    LipRelease? latest = FindLatest(ParseReleases(refs.Keys), running);
     if (latest is null || SemVersion.ComparePrecedence(latest.Version, running) <= 0) {
       return new(SelfUpdateOutcome.UpToDate, latest?.Version);
     }
@@ -215,13 +213,14 @@ public sealed class SelfUpdater {
     }
   }
 
-  /// The releases among the refs of the repository: its version tags; the other refs are
+  /// The releases among the ref names of the repository: its version tags; the other refs are
   /// ignored.
-  public static IReadOnlyList<LipRelease> ParseReleases(IEnumerable<GitRemoteRef> refs) =>
-      [.. refs
-          .Select(gitRef => ArchiveProvider.ParseVersionTag(gitRef.Name))
-          .OfType<SemVersion>()
-          .Select(version => new LipRelease(version))];
+  public static IReadOnlyList<LipRelease> ParseReleases(IEnumerable<string> refNames) =>
+      [.. refNames
+          .Where(name => name.StartsWith(VersionTagRefPrefix, StringComparison.Ordinal))
+          .Select(name => name[VersionTagRefPrefix.Length..])
+          .Where(tag => Versions.Parse(tag) is not null)
+          .Select(tag => new LipRelease(SemVersion.Parse(tag, SemVersionStyles.Strict)))];
 
   /// The URL of the asset of the release of version.
   public Url AssetUrl(SemVersion version, string name) =>
@@ -326,7 +325,9 @@ public sealed class SelfUpdater {
         continue;
       }
       string target = _fileSystem.Path.GetFullPath(_fileSystem.Path.Join(root, entry.FullName));
-      if (!target.StartsWith(_fileSystem.Path.WithTrailingSeparator(root),
+      string rootWithSeparator = root.EndsWith(_fileSystem.Path.DirectorySeparatorChar)
+          ? root : root + _fileSystem.Path.DirectorySeparatorChar;
+      if (!target.StartsWith(rootWithSeparator,
           StringComparison.Ordinal)) {
         throw new SelfUpdateException(
             $"The archive {archive} holds a file outside its root ({entry.FullName}).");
@@ -401,7 +402,7 @@ public sealed class SelfUpdater {
         done[^1] = (target, old, hadOld, true);
       }
     }
-    catch (Exception ex) when (FileSystemExtensions.IsFileError(ex)) {
+    catch (Exception ex) when (FileSystemHelpers.IsFileError(ex)) {
       for (int i = done.Count - 1; i >= 0; i--) {
         (string target, string old, bool hadOld, bool placed) = done[i];
         try {
@@ -414,11 +415,11 @@ public sealed class SelfUpdater {
             _fileSystem.File.Move(old, target, overwrite: true);
           }
         }
-        catch (Exception restoreException) when (FileSystemExtensions.IsFileError(restoreException)) {
+        catch (Exception restoreException) when (FileSystemHelpers.IsFileError(restoreException)) {
           RunTrace.Write("self-update", $"could not restore {target}: {restoreException.Message}");
         }
       }
-      throw FileSystemExtensions.WrapFileError(
+      throw FileSystemHelpers.WrapFileError(
           $"Could not replace the files of lip in {installDirectory}; they were restored."
           + (ex is not UnauthorizedAccessException
               ? " Close the other programs that use them, such as another lip, and try again."
@@ -446,7 +447,7 @@ public sealed class SelfUpdater {
     try {
       fileSystem.File.Delete(executablePath + _oldSuffix);
     }
-    catch (Exception ex) when (FileSystemExtensions.IsFileError(ex)) {
+    catch (Exception ex) when (FileSystemHelpers.IsFileError(ex)) {
       // In use, or the directory cannot be written to.
     }
   }
@@ -455,7 +456,7 @@ public sealed class SelfUpdater {
     try {
       _fileSystem.File.Delete(path);
     }
-    catch (Exception ex) when (FileSystemExtensions.IsFileError(ex)) {
+    catch (Exception ex) when (FileSystemHelpers.IsFileError(ex)) {
       RunTrace.Write("self-update", $"could not delete {path}: {ex.Message}");
     }
   }
@@ -464,7 +465,7 @@ public sealed class SelfUpdater {
     try {
       _fileSystem.Directory.Delete(path, recursive: true);
     }
-    catch (Exception ex) when (FileSystemExtensions.IsFileError(ex)) {
+    catch (Exception ex) when (FileSystemHelpers.IsFileError(ex)) {
       RunTrace.Write("self-update", $"could not delete {path}: {ex.Message}");
     }
   }

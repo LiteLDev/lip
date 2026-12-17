@@ -6,7 +6,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/LiteLDev/lip/sdk/go/doc"
+	"github.com/LiteLDev/lip/sdk/go/internal/doc"
 )
 
 // This file ports TomlPatcher: it changes the text of a TOML file so that it

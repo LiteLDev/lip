@@ -22,7 +22,7 @@ namespace Lip.Sdk.Mcmod;
 /// (prot/lip-workspace.7.scd, "Confirming hook commands"). NoDependencies: install only the
 /// packages requested, and uninstall only the packages named, without solving their
 /// dependencies, which may leave a workspace whose packages miss dependencies.
-public record OperationOptions(
+internal record OperationOptions(
     bool DryRun = false,
     CancellationToken CancellationToken = default,
     bool AcceptEula = false,
@@ -39,7 +39,7 @@ public record OperationOptions(
 /// installed packages, or the order they are listed in: every package stays at its version,
 /// with its files, and explicitly installed or not as it is, as when a package is requested
 /// by another source that gives the same package.
-public sealed record OperationResult(
+internal sealed record OperationResult(
     bool Changes, bool OnlyStateFile = false, bool OnlySources = false) {
   /// The packages that a setup leaves out and so uninstalls, or would (prot/lip-setup.1.scd,
   /// "Setting up"); null when it leaves out none, or the operation is no setup.
@@ -55,12 +55,15 @@ public sealed record OperationResult(
 /// The left out packages of a setup (prot/lip-setup.1.scd, "Setting up"): the setup, as "the game
 /// V with LeviLamina W" or "the game V without a loader"; each package as "name version"; and
 /// the name of each, as lip uninstall takes it.
-public sealed record LeftOutPackages(
-    string Setup, IReadOnlyList<string> Packages, IReadOnlyList<string> Names);
+internal sealed record LeftOutPackages(
+    string Setup,
+    IReadOnlyList<string> Packages,
+    IReadOnlyList<string> Names,
+    IReadOnlyList<string>? Identities = null);
 
 /// A workspace as lip run reads it (McmodService.ReadForRun): its absolute root, its state file,
 /// null when it has none, and its environment.
-public sealed record RunWorkspace(string Root, LockFile? Lock, LipEnvironment Environment);
+internal sealed record RunWorkspace(string Root, LockFile? Lock, LipEnvironment Environment);
 
 /// The workspace operations: install, uninstall, update and list (prot/lip-workspace.7.scd,
 /// prot/lip.1.scd).
@@ -111,7 +114,7 @@ public sealed record RunWorkspace(string Root, LockFile? Lock, LipEnvironment En
 /// "game". No operation removes the game. Without a game provider, the state file alone says
 /// which game is installed; without it or without confirmer, an operation that would change the
 /// game fails before anything changes, with GameVersionUnsupportedException.
-public partial class McmodService(
+internal partial class McmodService(
     IFileSystem fileSystem,
     IUserInteraction userInteraction,
     LockStore lockStore,
@@ -171,8 +174,7 @@ public partial class McmodService(
         throw new LipException(
             ErrorCodes.PkgInvalidArgument,
             $"Cannot install '{argument}': it names the game {VirtualGame.Id}, which is not a"
-            + " package. Set up the game with 'lip setup --game <version>' (see 'lip setup"
-            + " --help').");
+            + " package and must be set up through a workspace setup operation.");
       }
     }
 
@@ -258,7 +260,7 @@ public partial class McmodService(
           keep: GameAndLoader(workspace));
     }
     catch (DependencyResolutionException ex) {
-      throw WithGameHint(workspace, ex, "lip install");
+      throw WithGameHint(workspace, ex, "installing");
     }
 
     CheckGameAndLoader(workspace, packages, plan);
@@ -271,10 +273,8 @@ public partial class McmodService(
       new(
           ErrorCodes.PkgGameVersionUnsupported,
           $"Cannot install {string.Join(' ', requests.Select(r => $"'{r.Argument}'"))}: this"
-          + " workspace has no game yet, and lip install sets up the game only for a modpack."
-          + " Set up the server first with 'lip setup --game <version>', with '--loader"
-          + " levilamina' for LeviLamina (see 'lip setup --help'), or install a modpack, then"
-          + " try again.");
+          + " workspace has no game yet, and installation sets up the game only for a modpack."
+          + " Set up the game first, or install a modpack.");
 
   /// The candidates of the package arguments of lip install, failing when one is already
   /// explicitly installed; by folded identity, the installed dependency package each one that
@@ -303,16 +303,13 @@ public partial class McmodService(
           throw new LipException(
               ErrorCodes.PkgAlreadyInstalled,
               $"Cannot install '{requests[i].Argument}': '{identity}' is already installed"
-              + $" (version {installed.Version}) as the game or the loader of the server. To"
-              + " change it, run 'lip setup --game <version>', with '--loader levilamina' for"
-              + " LeviLamina (see 'lip setup --help').");
+              + $" (version {installed.Version}) as the game or the loader of the workspace.");
         }
 
         throw new LipException(
             ErrorCodes.PkgAlreadyInstalled,
             $"Cannot install '{requests[i].Argument}': package '{identity}' is already explicitly"
-            + $" installed (version {installed.Version}). To change its version, run"
-            + $" 'lip update {requests[i].Argument}' instead.");
+            + $" installed (version {installed.Version}).");
       }
     }
 
@@ -352,7 +349,7 @@ public partial class McmodService(
         throw new LipException(
             ErrorCodes.PkgNotInstalled,
             $"Package '{package}' is not installed in this workspace, so it cannot be"
-            + " uninstalled. Run 'lip list' to see the installed packages and their identities.");
+            + " uninstalled.");
       }
 
       RunTrace.Write("workspace", $"'{package}' matches the installed packages "
@@ -440,9 +437,8 @@ public partial class McmodService(
             || GameSetup.IsLoaderRepository(request.Ref.Target))) {
           throw new LipException(
               ErrorCodes.PkgInvalidArgument,
-              $"lip update does not change the game or the loader of the server, and '{argument}'"
-              + " names one of them. To change them, run 'lip setup --game <version>', with"
-              + " '--loader levilamina' for LeviLamina (see 'lip setup --help').");
+              $"Updating does not change the game or the loader of the workspace, and '{argument}'"
+              + " names one of them.");
         }
       }
     }
@@ -472,7 +468,7 @@ public partial class McmodService(
         throw new LipException(
             ErrorCodes.PkgNotInstalled,
             $"Cannot update '{requests[i].Argument}': package '{identity}' is not installed in"
-            + $" this workspace. To install it, run 'lip install {requests[i].Argument}'.");
+            + " this workspace.");
       }
 
       // Every request goes to the solver, which fails when no one package satisfies all the
@@ -502,9 +498,8 @@ public partial class McmodService(
       throw new LipException(
           ErrorCodes.PkgInvalidArgument,
           $"The packs {string.Join(", ", packs.Select(p => PackageDisplay.NameAndVersion(p.Candidate)))}"
-          + " each need another game or loader than the workspace has, and lip updates the game"
-          + " and the loader for one pack at a time. Update them one at a time, e.g. 'lip update"
-          + $" {packs[0].Argument}'.");
+          + " each need another game or loader than the workspace has, and the game and loader"
+          + " can be updated for only one pack at a time.");
     }
 
     if (packs.Count == 1) {
@@ -539,7 +534,7 @@ public partial class McmodService(
           keep: GameAndLoader(workspace));
     }
     catch (DependencyResolutionException ex) {
-      throw WithGameHint(workspace, ex, "lip update");
+      throw WithGameHint(workspace, ex, "updating");
     }
 
     CheckGameAndLoader(workspace, packages, plan);
@@ -2017,8 +2012,8 @@ public partial class McmodService(
         : $"change the game {VirtualGame.Id} from {current} to {wanted}";
     if (_gameProvider is null || _confirmer is null) {
       throw new GameVersionUnsupportedException(
-          $"The operation would {change}, which the program that uses lip installs, and it"
-          + " installs no game. Install the game with it, or with lip setup.");
+          $"The operation would {change}, but no game provider or confirmer is configured to"
+          + " install the game.");
     }
 
     RunTrace.Write("workspace", $"Asking whether to {change}");
@@ -2074,13 +2069,21 @@ public partial class McmodService(
         $"Installing the game {VirtualGame.Id} {game.Package.Version}",
         progress => _gameProvider!.InstallAsync(
             workspace.Root, WantedGame(game.Package.Version, gameRecord), hint,
-            new GameProgress(progress), cancellationToken));
+            new GameProgressReporter(_ui, progress), cancellationToken));
   }
 
-  /// The progress that the host reports for the game, as the fraction done that the user
-  /// interaction shows.
-  private sealed class GameProgress(IProgress<double> progress) : IProgress<Host.Progress> {
-    public void Report(Host.Progress value) {
+  /// Bridges IReporter passed to IGameProvider.InstallAsync into IUserInteraction and IProgress.
+  private sealed class GameProgressReporter(IUserInteraction ui, IProgress<double> progress)
+      : Host.IReporter {
+    public void Info(string message) => ui.PrintInfo(message).GetAwaiter().GetResult();
+
+    public void Success(string message) => ui.PrintSuccess(message).GetAwaiter().GetResult();
+
+    public void Warning(string message) => ui.PrintWarning(message).GetAwaiter().GetResult();
+
+    public void Error(string message) => ui.PrintError(message).GetAwaiter().GetResult();
+
+    public void Progress(Host.Progress value) {
       if (value.Total > 0) {
         progress.Report(Math.Clamp((double)value.Current / value.Total, 0, 1));
       } else if (value.Done) {

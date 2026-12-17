@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Lip.Sdk.Catalog;
+using CatalogIndex = Lip.Sdk.Catalog.InternalCatalogIndex;
 
 namespace Lip.Sdk.Tests.Catalog;
 

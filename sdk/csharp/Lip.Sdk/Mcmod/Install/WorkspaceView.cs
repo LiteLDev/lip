@@ -10,7 +10,7 @@ namespace Lip.Sdk.Mcmod.Install;
 /// Paths are absolute, and compared as the paths of the workspace are (WorkspacePaths). When
 /// paths are case-insensitive, the paths asked about are spelled as the existing files are
 /// (McmodInstaller spells them so), and a planned path stands for every spelling equal to it.
-public sealed class WorkspaceView {
+internal sealed class WorkspaceView {
   private readonly IFileSystem _fs;
   private readonly StringComparer _comparer;
   private readonly Dictionary<string, bool> _files;

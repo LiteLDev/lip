@@ -5,7 +5,10 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 
-import org.levimc.lip.host.Host;
+import org.levimc.lip.internal.HostInternals;
+import org.levimc.lip.internal.SemVerCore;
+import org.levimc.lip.internal.toml.TextFormats;
+import org.levimc.lip.internal.toml.TomlJson;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -44,7 +47,7 @@ import java.util.regex.Pattern;
  * </ul>
  * These packages are in no repository and have no commit; they are installed, updated and uninstalled like others.
  */
-public final class CurseForge {
+final class CurseForge {
     /** Reads a URL of the CurseForge API (with its API key); an IOException when it cannot. */
     public interface Reader {
         byte[] get(String url) throws IOException;
@@ -89,7 +92,7 @@ public final class CurseForge {
 
     /** The packages of a project, from the highest version to the lowest. */
     static final class Project {
-        final List<SemVer> versions = new ArrayList<>();
+        final List<SemVerCore> versions = new ArrayList<>();
         final Map<String, byte[]> files = new HashMap<>();
 
         byte[] packageFile(String version) {
@@ -115,7 +118,7 @@ public final class CurseForge {
         String project = projectId(location);
         String id = HOST + "/" + project;
         if (read == null) {
-            throw new PackageException(PackageException.Kind.NETWORK, location, "This build of " + Host.appName()
+            throw new PackageException(PackageException.Kind.NETWORK, location, "This build of " + HostInternals.appName()
                     + " has no CurseForge API key, so it cannot read the project " + id + " of CurseForge.");
         }
         JsonElement described = data(read, API + "/mods/" + project, id);
@@ -176,7 +179,7 @@ public final class CurseForge {
                 if (sibling != f.id) files.add(byId.get(sibling));
             }
             String version = fileVersion(f.id, f.releaseType);
-            SemVer v = SemVer.parse(version);
+            SemVerCore v = SemVerCore.parse(version);
             if (v == null || out.files.containsKey(v.toString())) continue;
             out.versions.add(v);
             out.files.put(v.toString(), packageFile(id, name, summary, logo, files, platform, v.toString())
@@ -293,7 +296,7 @@ public final class CurseForge {
         file.addProperty("version", version);
         file.add("info", meta);
         file.add("variants", variants);
-        return TomlWriter.document(file);
+        return TomlJson.serialize(file);
     }
 
     /** An archive whose only file is the package file {@code lip.toml}. */

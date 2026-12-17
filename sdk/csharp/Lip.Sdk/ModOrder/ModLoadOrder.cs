@@ -20,7 +20,7 @@ namespace Lip.Sdk.ModOrder;
 ///
 /// Earlier versions of LeviLauncher for Android kept a preferred order in other files of mods,
 /// which LegacyPreferred reads.
-public static class ModLoadOrder {
+internal static class ModLoadOrder {
   /// The load order file, relative to the directory mods.
   public const string FileName = ".load_order.json";
 

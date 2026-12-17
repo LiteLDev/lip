@@ -634,7 +634,7 @@ internal sealed class StubGameProvider : Lip.Sdk.Host.IGameProvider {
 
   public async Task InstallAsync(
       string workspace, Lip.Sdk.Versions.GameVersion game, string buildHint,
-      IProgress<Lip.Sdk.Host.Progress>? progress, CancellationToken cancellationToken) {
+      Lip.Sdk.Host.IReporter progress, CancellationToken cancellationToken) {
     Semver.SemVersion version = VirtualGame.VersionOf(game)!;
     Calls.Add($"install {game.Build} {buildHint}".TrimEnd());
     if (InstallFailure is { } failure) {

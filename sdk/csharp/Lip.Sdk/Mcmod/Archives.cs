@@ -12,13 +12,13 @@ namespace Lip.Sdk.Mcmod;
 /// (prot/lip-package.7.scd, "Content packages"), the bytes of that archive, a ZIP archive, which
 /// an operation keeps below .lip/local (prot/lip-workspace.7.scd, "Content packages"); otherwise
 /// null.
-public record ArchiveHandle(
+internal record ArchiveHandle(
     string Key, ISource Source, string? Commit = null, string? PackageFile = null) {
   public byte[]? Content { get; init; }
 }
 
 /// A version of a remote repository: a version tag "v" + version.
-public record SpecVersion(SemVersion Version, string Tag);
+internal record SpecVersion(SemVersion Version, string Tag);
 
 /// Thrown when an archive or an asset cannot be obtained or is invalid (prot/lip-package.7.scd,
 /// "Sources"). For resolution this means "no candidate" on that path, not a failure of the whole
@@ -26,7 +26,7 @@ public record SpecVersion(SemVersion Version, string Tag);
 ///
 /// Its code is ERR_PKG_INVALID_PACKAGE when the archive is not a package, as its cause says,
 /// otherwise ERR_PKG_DOWNLOAD_FAILED.
-public class ArchiveUnavailableException(string message, Exception? inner = null)
+internal class ArchiveUnavailableException(string message, Exception? inner = null)
     : LipException(
         inner is LipException { Code: ErrorCodes.PkgInvalidPackage }
             ? ErrorCodes.PkgInvalidPackage
@@ -36,7 +36,7 @@ public class ArchiveUnavailableException(string message, Exception? inner = null
 
 /// Obtains archives of sources and assets (prot/lip-package.7.scd, "Sources" and "Resolution" step
 /// 1).
-public interface IArchiveProvider {
+internal interface IArchiveProvider {
   /// Opens the archive of a URL or a local path (a ZIP file, a package file or a directory). Throws
   /// ArchiveUnavailableException when the archive cannot be obtained or is invalid.
   public Task<ArchiveHandle> Open(Ref target);

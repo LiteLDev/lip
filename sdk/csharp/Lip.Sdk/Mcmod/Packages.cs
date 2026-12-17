@@ -5,7 +5,7 @@ namespace Lip.Sdk.Mcmod;
 
 /// A package with its selected entry (prot/lip-package.7.scd, "Resolution"): what a candidate
 /// installs. Variant is the variant the source it was resolved for names.
-public record Package(string Id, string Variant, SemVersion Version, PackageEntry Entry) {
+internal record Package(string Id, string Variant, SemVersion Version, PackageEntry Entry) {
   /// The package file of the package (for a package read from a tooth.json, the one
   /// prot/lip-compatibility.7.scd, "tooth.json" derives from it for the environment), which the
   /// state file records.

@@ -3,27 +3,26 @@ package org.levimc.lip.catalog;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
+import org.levimc.lip.internal.SourceChecks;
+import org.levimc.lip.versions.Versions;
+
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Loader lists for tests, read from a file of LeviLamina written for them ({@link LoaderDb#fromDetail}). */
+/** Loader lists for tests, read from a file of LeviLamina written for them. */
 public final class LoaderLists {
     private LoaderLists() {
     }
 
-    /**
-     * The file of LeviLamina whose versions are those of games, each once and the newest first (as the catalogue
-     * lists them), each with the games that list it as the {@code client} of its {@code builds}.
-     */
     public static String file(Map<String, List<String>> games) {
         Map<String, List<String>> builds = new LinkedHashMap<>();
         for (Map.Entry<String, List<String>> e : games.entrySet()) {
             for (String v : e.getValue()) builds.computeIfAbsent(v, k -> new ArrayList<>()).add(e.getKey());
         }
         List<String> versions = new ArrayList<>(builds.keySet());
-        versions.sort((a, b) -> -CatalogModels.Versions.compare(a, b));
+        versions.sort((a, b) -> -Versions.compare(a, b));
         JsonArray list = new JsonArray();
         for (String v : versions) {
             JsonObject version = new JsonObject();
@@ -36,13 +35,12 @@ public final class LoaderLists {
             list.add(version);
         }
         JsonObject d = new JsonObject();
-        d.addProperty("id", LoaderDbClient.LEVILAMINA_ID);
+        d.addProperty("id", SourceChecks.LEVILAMINA);
         d.add("versions", list);
         return d.toString();
     }
 
-    /** The loader list of {@link #file}. */
-    public static LoaderDb of(Map<String, List<String>> games) {
-        return LoaderDb.fromDetail(CatalogModels.Detail.parse(file(games)));
+    public static LoaderList of(Map<String, List<String>> games) {
+        return LoaderList.fromDetail(CatalogOps.parseDetailJson(file(games)));
     }
 }

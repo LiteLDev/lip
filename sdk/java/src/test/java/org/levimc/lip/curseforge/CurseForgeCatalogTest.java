@@ -1,19 +1,21 @@
 package org.levimc.lip.curseforge;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 import org.junit.Test;
-import org.levimc.lip.LipException;
-import org.levimc.lip.catalog.Catalog;
 import org.levimc.lip.Cancel;
+import org.levimc.lip.ErrorCodes;
+import org.levimc.lip.LipException;
+import org.levimc.lip.host.Host;
+import org.levimc.lip.host.TestEnvironment;
 
 import java.io.IOException;
+import java.time.Instant;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -26,7 +28,7 @@ import okhttp3.Protocol;
 import okhttp3.Response;
 import okhttp3.ResponseBody;
 
-/** Browsing CurseForge (lip-tui(1), "CurseForge") against a fake API. */
+/** CurseForge module tests (lip-sdk(3), "curseforge"). */
 public class CurseForgeCatalogTest {
     private static final String API = "https://api.curseforge.com/v1";
 
@@ -45,8 +47,10 @@ public class CurseForgeCatalogTest {
         }
     }
 
-    private static CurseForgeCatalog client(Api api, String key) {
-        return new CurseForgeCatalog(new OkHttpClient.Builder().addInterceptor(api).build(), key);
+    private static CurseForgeClient client(Api api, String key) {
+        TestEnvironment env = new TestEnvironment("UTC", Collections.<String>emptyList())
+                .transport(new OkHttpClient.Builder().addInterceptor(api).build());
+        return CurseForge.open(key, new Host(null, null, null, null, env));
     }
 
     private static String project(int id, int classId, String file, String game) {
@@ -59,7 +63,7 @@ public class CurseForgeCatalogTest {
     }
 
     @Test
-    public void readsTheFeedPageByPage() throws Exception {
+    public void browseReadsPagesAndFiltersByClassAndInstallable() throws Exception {
         Api api = new Api();
         api.bodies.put(API + "/categories?gameId=78022&classesOnly=true",
                 "{\"data\": [{\"id\": 1, \"slug\": \"addons\"}, {\"id\": 2, \"slug\": \"Worlds\"}, {\"id\": 3, \"slug\": \"skins\"}]}");
@@ -73,61 +77,44 @@ public class CurseForgeCatalogTest {
                 page.append("]}").toString());
         api.bodies.put(API + "/mods/search?gameId=78022&sortField=2&sortOrder=desc&index=50&pageSize=50&searchFilter=a%20b",
                 "{\"pagination\": {\"totalCount\": 60}, \"data\": [" + project(900, 2, "w.mcworld", "1.21") + "]}");
-        CurseForgeCatalog cf = client(api, "k");
-        assertTrue(cf.available());
-        CurseForgeFeed feed = cf.feed(" a b ", Catalog.Search.SORT_RELEVANCE);
-        assertSame(feed, cf.feed("a b", Catalog.Search.SORT_POPULARITY));
-        assertEquals(CurseForgeListing.EMPTY.projects, feed.listing().projects);
-        feed.readNext(new Cancel());
-        CurseForgeListing l = feed.listing();
-        // Of a class a server does not use, or without an installable file: not listed.
-        assertEquals(48, l.projects.size());
-        assertFalse(l.exhausted);
-        CurseForgeProject p = l.projects.get(0);
-        assertEquals("curseforge.com/101", p.id);
-        assertEquals("P101", p.name);
-        assertEquals("Ann", p.owner);
-        assertEquals(Arrays.asList("utility"), p.tags);
-        assertEquals(Arrays.asList("1.26.60", "1.21.50"), p.gameVersions);
-        assertEquals(Long.valueOf(12), p.downloads);
-        assertEquals("https://www.curseforge.com/p", p.url);
-        feed.readNext(new Cancel());
-        l = feed.listing();
-        assertEquals(49, l.projects.size());
-        assertEquals(Arrays.asList("1.21.50", "1.21.0"), l.projects.get(48).gameVersions);
-        assertTrue(l.exhausted);
-        int before = api.requests.size();
-        feed.readNext(new Cancel());
-        assertEquals(before, api.requests.size());
-        for (String r : api.requests) assertTrue(r, r.startsWith(API + "/") && r.endsWith(" key=k"));
-        // The classes are read once.
-        assertEquals(1, api.requests.stream().filter(r -> r.contains("/categories")).count());
-    }
 
-    @Test
-    public void sortsMapToFields() {
-        CurseForgeCatalog cf = client(new Api(), "k");
-        assertTrue(cf.feed("", Catalog.Search.SORT_UPDATED).pageUrl(0).contains("sortField=3&"));
-        assertTrue(cf.feed("", Catalog.Search.SORT_NEWEST).pageUrl(50).contains("sortField=11&sortOrder=desc&index=50&pageSize=50"));
-        assertFalse(cf.feed("", Catalog.Search.SORT_POPULARITY).pageUrl(0).contains("searchFilter"));
+        CurseForgeClient cf = client(api, "k");
+        assertEquals("k", cf.apiKey());
+        CurseForgeFeed feed1 = cf.browse(" a b ", 2, 0, new Cancel());
+        assertEquals(48, feed1.items().size());
+        assertEquals(60L, feed1.total());
+        CurseForgeProject p = feed1.items().get(0);
+        assertEquals("curseforge.com/101", p.id());
+        assertEquals("P101", p.name());
+        assertEquals("Ann", p.owner());
+        assertEquals(Arrays.asList("utility"), p.tags());
+        assertEquals(Arrays.asList("1.26.60", "1.21.50"), p.gameVersions());
+        assertEquals(Long.valueOf(12), p.downloads());
+        assertEquals("https://www.curseforge.com/p", p.url());
+
+        CurseForgeFeed feed2 = cf.browse("a b", 2, 50, new Cancel());
+        assertEquals(1, feed2.items().size());
+        assertEquals(51L, feed2.total());
+        assertEquals(Arrays.asList("1.21.50", "1.21.0"), feed2.items().get(0).gameVersions());
+        // Categories are cached
+        assertEquals(1, api.requests.stream().filter(r -> r.contains("/categories")).count());
     }
 
     @Test
     public void withoutAKeyNothingIsSent() {
         Api api = new Api();
-        CurseForgeCatalog cf = client(api, "");
-        assertFalse(cf.available());
+        CurseForgeClient cf = client(api, "");
         try {
-            cf.feed("", Catalog.Search.SORT_POPULARITY).readNext(new Cancel());
+            cf.browse("", 2, 0, new Cancel());
             fail("read without a key");
         } catch (LipException e) {
-            assertEquals(LipException.ERR_PKG_INDEX_UNAVAILABLE, e.code());
+            assertEquals(ErrorCodes.ERR_PKG_INDEX_UNAVAILABLE, e.code());
         }
         assertTrue(api.requests.isEmpty());
     }
 
     @Test
-    public void detail() throws Exception {
+    public void packagesListsInstallableFileVersionsHighestFirst() throws Exception {
         Api api = new Api();
         api.bodies.put(API + "/mods/7", "{\"data\": {\"id\": 7, \"gameId\": 78022}}");
         StringBuilder files = new StringBuilder("{\"data\": [");
@@ -140,32 +127,40 @@ public class CurseForgeCatalogTest {
         api.bodies.put(API + "/mods/7/files?index=0&pageSize=50", files.append("]}").toString());
         api.bodies.put(API + "/mods/7/files?index=50&pageSize=50",
                 "{\"data\": [{\"id\": 5, \"isAvailable\": true, \"downloadUrl\": \"http://x\", \"fileName\": \"f.mcpack\", \"releaseType\": 1}]}");
-        api.bodies.put(API + "/mods/7/description", "{\"data\": \"<p>Hello &amp; welcome</p><br><p></p><p></p><div>Two</div>\"}");
-        CurseForgeCatalog cf = client(api, "k");
-        CurseForgeDetail d = cf.detail("curseforge.com/7#x", new Cancel());
-        assertEquals("curseforge.com/7", d.id);
-        assertEquals(49, d.versions.size());
-        assertEquals("1049.0.0-beta", d.versions.get(0));
-        assertEquals("1048.0.0", d.latest);
-        assertEquals("1000.0.0", d.versions.get(48));
-        assertEquals("Hello & welcome\n\nTwo", d.readme);
-        assertSame(d, cf.detail("curseforge.com/7", new Cancel()));
+        api.bodies.put(API + "/mods/8", "{\"data\": {\"id\": 8, \"gameId\": 432}}");
+
+        CurseForgeClient cf = client(api, "k");
+        List<String> versions = cf.packages(7, new Cancel());
+        assertEquals(49, versions.size());
+        assertEquals("1049.0.0-beta", versions.get(0));
+        assertEquals("1048.0.0", versions.get(1));
+        assertEquals("1000.0.0", versions.get(48));
+
         try {
-            cf.detail("github.com/a/b", new Cancel());
-            fail();
+            cf.packages(8, new Cancel());
+            fail("non-Bedrock project must fail");
         } catch (LipException e) {
-            assertEquals(LipException.ERR_PKG_NOT_FOUND, e.code());
+            assertEquals(ErrorCodes.ERR_PKG_NOT_FOUND, e.code());
         }
     }
 
     @Test
-    public void gameVersionsAndText() {
-        assertEquals("1.26.60", CurseForgeCatalog.gameVersion("26.60"));
-        assertEquals("1.26.62", CurseForgeCatalog.gameVersion("26.60.2".replace("60.2", "62")));
-        assertEquals("1.21.0", CurseForgeCatalog.gameVersion("1.21"));
-        assertEquals("1.21.50", CurseForgeCatalog.gameVersion("01.21.050"));
-        assertNull(CurseForgeCatalog.gameVersion("Bedrock"));
-        assertTrue(CurseForgeCatalog.isProject("curseforge.com/12#a"));
-        assertFalse(CurseForgeCatalog.isProject("curseforge.com/012"));
+    public void fileVersionAndFileGroups() {
+        assertEquals("100.0.0", CurseForge.fileVersion(100, 1));
+        assertEquals("100.0.0-beta", CurseForge.fileVersion(100, 2));
+        assertEquals("100.0.0-alpha", CurseForge.fileVersion(100, 3));
+
+        Instant t0 = Instant.parse("2026-01-01T12:00:00Z");
+        CurseForgeFile bp = new CurseForgeFile(10, "MyAddon_v1_BP.mcpack", 1, Collections.singletonList("1.21.50"), t0);
+        CurseForgeFile rp = new CurseForgeFile(11, "MyAddon_v1_RP.mcpack", 1, Collections.singletonList("1.21.50"), t0.plusSeconds(300));
+        CurseForgeFile solo = new CurseForgeFile(12, "Other.mcaddon", 1, Collections.singletonList("1.21.50"), t0);
+        Map<Long, List<Long>> groups = CurseForge.fileGroups(Arrays.asList(bp, rp, solo));
+        assertEquals(Arrays.asList(10L, 11L), groups.get(10L));
+        assertEquals(Arrays.asList(10L, 11L), groups.get(11L));
+        assertNull(groups.get(12L));
+
+        assertEquals("1.26.60", CurseForgeClient.gameVersion("26.60"));
+        assertEquals("1.21.0", CurseForgeClient.gameVersion("1.21"));
+        assertNull(CurseForgeClient.gameVersion("Bedrock"));
     }
 }

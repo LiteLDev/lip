@@ -441,26 +441,26 @@ public class LockStoreTests {
     Assert.Equal(json, _fs.File.ReadAllText(LipLockPath));
   }
 
-  public static TheoryData<LockFile> InvalidLocks() => [
-    Lock() with { Format = 3 },
-    Lock() with { Side = "Server" },
-    Lock() with { Side = null! },
-    Lock() with { Platform = "" },
-    Lock() with { Platform = null! },
-    Lock(GitPackage() with { Manifest = default }),
-    Lock(GitPackage() with { Manifest = Manifest("github.com/a/b", "v1.0.0") }),
-    Lock(GitPackage() with { Variant = "Client" }),
-    Lock(GitPackage() with { Commit = "ABC" }),
-    Lock(GitPackage() with { Commit = _commit.ToUpperInvariant() }),
-  ];
+  [Fact]
+  public async Task Save_InvalidLock_ThrowsAndWritesNothing() {
+    LockFile[] invalid = [
+      Lock() with { Format = 3 },
+      Lock() with { Side = "Server" },
+      Lock() with { Side = null! },
+      Lock() with { Platform = "" },
+      Lock() with { Platform = null! },
+      Lock(GitPackage() with { Manifest = default }),
+      Lock(GitPackage() with { Manifest = Manifest("github.com/a/b", "v1.0.0") }),
+      Lock(GitPackage() with { Variant = "Client" }),
+      Lock(GitPackage() with { Commit = "ABC" }),
+      Lock(GitPackage() with { Commit = _commit.ToUpperInvariant() }),
+    ];
 
-  [Theory]
-  [MemberData(nameof(InvalidLocks))]
-  public async Task Save_InvalidLock_ThrowsAndWritesNothing(LockFile lockFile) {
-    // Act & Assert
-    await Assert.ThrowsAsync<ArgumentException>(() => _store.Save(_root, lockFile));
-    Assert.False(_fs.File.Exists(LipLockPath));
-    Assert.False(_fs.Directory.Exists(_fs.Path.Join(_root, ".lip")));
+    foreach (LockFile lockFile in invalid) {
+      await Assert.ThrowsAsync<ArgumentException>(() => _store.Save(_root, lockFile));
+      Assert.False(_fs.File.Exists(LipLockPath));
+      Assert.False(_fs.Directory.Exists(_fs.Path.Join(_root, ".lip")));
+    }
   }
 
   public static TheoryData<string> CorruptWorkspaceFiles() {

@@ -3,13 +3,13 @@ package engine
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/LiteLDev/lip/sdk/go/pkgfile"
+	"github.com/LiteLDev/lip/sdk/go/internal/pkgfile"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
 
-	"github.com/LiteLDev/lip/sdk/go/install"
+	"github.com/LiteLDev/lip/sdk/go/internal/install"
 )
 
 // End-to-end tests of the assets of the types "mcpack", "mcaddon" and
@@ -206,7 +206,7 @@ func TestBedrockUninstallKeepsWorldAndDeactivatesPacks(t *testing.T) {
 	// The state file says which world came from the package; a new process
 	// reads it back.
 	h.restart()
-	lf, _, err := pkgfile.LoadWorkspace(h.e.Dir)
+	lf, _, err := pkgfile.LoadWorkspace(h.e.dir)
 	if err != nil || len(lf.Packages) != 1 || !reflect.DeepEqual(lf.Packages[0].Worlds, []string{"worlds/Castle"}) {
 		t.Fatalf("state file %+v, %v; want the world worlds/Castle", lf, err)
 	}

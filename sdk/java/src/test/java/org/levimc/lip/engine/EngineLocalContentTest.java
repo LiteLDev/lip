@@ -12,9 +12,12 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 import org.levimc.lip.Cancel;
+import org.levimc.lip.ErrorCodes;
+import org.levimc.lip.LipException;
 import org.levimc.lip.host.Host;
 import org.levimc.lip.host.Progress;
 import org.levimc.lip.host.Reporter;
+import org.levimc.lip.internal.HostInternals;
 import org.levimc.lip.versions.GameVersion;
 
 import java.io.File;
@@ -34,7 +37,7 @@ public class EngineLocalContentTest {
     private static final String PLATFORM = "android-arm64";
     @Rule
     public TemporaryFolder tmp = new TemporaryFolder();
-    private final Reporter quiet = Reporter.NONE;
+    private final Reporter quiet = HostInternals.NOOP_REPORTER;
 
     private Engine engine(File ws, String game) throws IOException {
         OkHttpClient offline = new OkHttpClient.Builder().addInterceptor(chain -> {
@@ -66,7 +69,7 @@ public class EngineLocalContentTest {
         };
         Host host = new Host(null, null, recording, null,
                 new TestHostEnvironment(tmp.newFolder("host-config"), cache, new OkHttpClient()));
-        Engine e = EngineFactory.open(tmp.newFolder("ws"), new EngineOptions().side("server").platform("linux-x64"), host);
+        Engine e = EngineFactory.open(tmp.newFolder("ws"), new EngineOptions("server", "linux-x64", null, false, null), host);
         assertEquals("server", e.side());
         assertEquals(7, e.cacheSize(new Cancel()));
         e.cacheClean(new Cancel());
@@ -74,9 +77,10 @@ public class EngineLocalContentTest {
         assertTrue(progress.get(progress.size() - 1).done());
         assertEquals(0, e.cacheSize(new Cancel()));
         try {
-            EngineFactory.open(tmp.newFolder("ws2"), new EngineOptions(), host);
+            EngineFactory.open(tmp.newFolder("ws2"), new EngineOptions("client", "", null, false, null), host);
             fail("no platform");
-        } catch (IllegalArgumentException expected) {
+        } catch (LipException expected) {
+            assertEquals(ErrorCodes.ERR_PKG_INVALID_ARGUMENT, expected.code());
         }
     }
 

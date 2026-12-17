@@ -7,7 +7,7 @@ namespace Lip.Sdk.Mcmod.Install;
 /// top and releasing it restores the previous owner. Paths are workspace-relative, '/'-separated
 /// and by their long names (McmodInstaller.Owners); they are compared as the paths of the workspace
 /// are (WorkspacePaths; the host's rules when null).
-public sealed class FileOwners(WorkspacePaths? paths = null) {
+internal sealed class FileOwners(WorkspacePaths? paths = null) {
   private readonly Dictionary<string, List<string>> _owners =
       new((paths ?? WorkspacePaths.Host).Comparer);
 

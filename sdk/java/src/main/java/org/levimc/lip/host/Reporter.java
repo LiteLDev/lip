@@ -1,30 +1,7 @@
 package org.levimc.lip.host;
 
-/** Where the SDK reports what it does (lip-sdk(3), "Host interfaces"): messages to the user and progress. */
+/** Receives user-facing messages and progress records (prot/lip-sdk.3.scd, "Host interfaces"). Thread-safe. */
 public interface Reporter {
-    /** A Reporter that drops everything. */
-    Reporter NONE = new Reporter() {
-        @Override
-        public void info(String message) {
-        }
-
-        @Override
-        public void success(String message) {
-        }
-
-        @Override
-        public void warning(String message) {
-        }
-
-        @Override
-        public void error(String message) {
-        }
-
-        @Override
-        public void progress(Progress progress) {
-        }
-    };
-
     void info(String message);
 
     void success(String message);
@@ -33,5 +10,5 @@ public interface Reporter {
 
     void error(String message);
 
-    void progress(Progress progress);
+    void progress(Progress record);
 }

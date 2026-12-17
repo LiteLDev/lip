@@ -1,6 +1,7 @@
 package modorder
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -8,8 +9,8 @@ import (
 
 	json "github.com/goccy/go-json"
 
-	"github.com/LiteLDev/lip/sdk/go/doc"
-	"github.com/LiteLDev/lip/sdk/go/pkgmodel"
+	"github.com/LiteLDev/lip/sdk/go/internal/doc"
+	"github.com/LiteLDev/lip/sdk/go/internal/pkgmodel"
 )
 
 func lockedPackage(t *testing.T, id, deps, folder string) pkgmodel.LockedPackage {
@@ -48,37 +49,35 @@ func TestOrderWithoutStateIsByName(t *testing.T) {
 }
 
 func TestWrite(t *testing.T) {
+	ctx := context.Background()
 	dir := t.TempDir()
 	for _, m := range []string{"B", "A", ".hidden"} {
 		if err := os.MkdirAll(filepath.Join(dir, "mods", m), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := Write(dir, nil); err != nil {
+	if err := Write(ctx, dir, nil); err != nil {
 		t.Fatal(err)
 	}
-	data, err := os.ReadFile(filepath.Join(dir, "mods", FileName))
+	data, err := os.ReadFile(filepath.Join(dir, "mods", orderFileName))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var f File
+	var f orderFile
 	if err := json.Unmarshal(data, &f); err != nil {
 		t.Fatal(err)
 	}
 	if f.FormatVersion != 1 || !reflect.DeepEqual(f.Order, []string{"A", "B"}) {
 		t.Fatalf("file = %+v", f)
 	}
-	// A preferred order is kept where no dependency rules it out, and a
-	// reader loads in the order written.
-	if err := Write(dir, []string{"B"}); err != nil {
+	if err := Write(ctx, dir, []string{"B"}); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := Load(dir); err != nil || !reflect.DeepEqual(got, []string{"B", "A"}) {
+	if got, err := Load(ctx, dir); err != nil || !reflect.DeepEqual(got, []string{"B", "A"}) {
 		t.Fatalf("Load = %v, %v", got, err)
 	}
-	// No mods directory: nothing written.
 	empty := t.TempDir()
-	if err := Write(empty, nil); err != nil {
+	if err := Write(ctx, empty, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(empty, "mods")); !os.IsNotExist(err) {
@@ -88,13 +87,13 @@ func TestWrite(t *testing.T) {
 
 func TestContent(t *testing.T) {
 	want := "{\n  \"format_version\": 1,\n  \"order\": [\n    \"A&B\",\n    \"<c>\"\n  ]\n}\n"
-	if got := string(Content([]string{"A&B", "<c>"})); got != want {
-		t.Fatalf("Content = %q, want %q", got, want)
+	if got := string(formatContent([]string{"A&B", "<c>"})); got != want {
+		t.Fatalf("formatContent = %q, want %q", got, want)
 	}
-	if got := string(Content(nil)); got != "{\n  \"format_version\": 1,\n  \"order\": []\n}\n" {
-		t.Fatalf("Content(nil) = %q", got)
+	if got := string(formatContent(nil)); got != "{\n  \"format_version\": 1,\n  \"order\": []\n}\n" {
+		t.Fatalf("formatContent(nil) = %q", got)
 	}
-	if got := Order([]string{"b", "A"}, nil, []string{"b"}); !reflect.DeepEqual(got, []string{"b", "A"}) {
-		t.Fatalf("Order = %v", got)
+	if got := computeOrder([]string{"b", "A"}, nil, []string{"b"}); !reflect.DeepEqual(got, []string{"b", "A"}) {
+		t.Fatalf("computeOrder = %v", got)
 	}
 }

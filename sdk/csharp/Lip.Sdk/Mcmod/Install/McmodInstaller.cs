@@ -17,14 +17,14 @@ namespace Lip.Sdk.Mcmod.Install;
 
 /// Thrown when installing or uninstalling a package fails (prot/lip-workspace.7.scd, "Installing
 /// and uninstalling"). Failures detected while planning leave the workspace untouched.
-public class McmodInstallException(
+internal class McmodInstallException(
     string message, Exception? inner = null, string code = ErrorCodes.PkgOperationFailed)
     : LipException(code, message, inner);
 
 /// Thrown when an asset of a package cannot be obtained (prot/lip-workspace.7.scd, "Installing
 /// and uninstalling" step 2). Name and Version: the package, as messages name it. IssuesUrl:
 /// where to report a problem of the package to its author, when known.
-public class AssetUnavailableException(string message, Exception inner, Candidate candidate)
+internal class AssetUnavailableException(string message, Exception inner, Candidate candidate)
     : McmodInstallException(message, inner, ErrorCodes.PkgDownloadFailed) {
   public string Name { get; } = PackageDisplay.Name(candidate);
 
@@ -36,7 +36,7 @@ public class AssetUnavailableException(string message, Exception inner, Candidat
 /// Thrown when a path of the workspace names more than one existing file or directory, its paths
 /// being case-insensitive (prot/lip-workspace.7.scd, "Environment and layout"). Names: the names
 /// of those files or directories, which equal each other ignoring case.
-public class AmbiguousPathException(string path, IReadOnlyList<string> names)
+internal class AmbiguousPathException(string path, IReadOnlyList<string> names)
     : McmodInstallException(
         $"'{path}' names more than one file or directory of the workspace"
         + $" ({string.Join(", ", names.Select(n => $"'{n}'"))}) to the programs that Wine runs for"
@@ -76,13 +76,15 @@ public class AmbiguousPathException(string path, IReadOnlyList<string> names)
 /// equals it so, wherever the file system tells case apart: a file is written in place of the
 /// existing file and below the existing directories its path names, and a path naming more than
 /// one of them is a failure (prot/lip-workspace.7.scd, "Environment and layout").
-public partial class McmodInstaller(
+internal partial class McmodInstaller(
     IFileSystem fileSystem,
-    ICommandRunner commandRunner,
-    IUserInteraction userInteraction) {
+    ICommandRunner? commandRunner,
+    IUserInteraction userInteraction,
+    IReporter? reporter = null) {
   private readonly IFileSystem _fs = fileSystem;
-  private readonly ICommandRunner _commandRunner = commandRunner;
+  private readonly ICommandRunner? _commandRunner = commandRunner;
   private readonly IUserInteraction _ui = userInteraction;
+  private readonly IReporter _reporter = reporter ?? HostEnvironment.NullReporter;
 
   /// Whether the file system of each workspace root ignores case (IgnoresCase), once known.
   private readonly ConcurrentDictionary<string, bool> _ignoresCase = new(StringComparer.Ordinal);
@@ -952,12 +954,16 @@ public partial class McmodInstaller(
     foreach (string command in commands) {
       RunTrace.Write("install", $"{name}: running the {stage} command '{command}'");
       try {
+        if (_commandRunner is null) {
+          throw new CommandFailedException(
+              "No command runner was provided by the host to execute hook commands.");
+        }
+
         int exitCode = await _commandRunner.RunAsync(
-            root, command, _noEnvironment, output: null, CancellationToken.None);
+            root, command, _noEnvironment, _reporter, CancellationToken.None);
         if (exitCode != 0) {
           CommandFailedException failed = new(
-              $"The command exited with code {exitCode}. Its output is shown above and in the"
-              + " trace of the full report.");
+              $"The command exited with code {exitCode}.");
           failed.Data["Command"] = command;
           failed.Data["Working directory"] = root;
           failed.Data["Exit code"] = exitCode;
@@ -968,9 +974,10 @@ public partial class McmodInstaller(
         // What else the command runner throws is the host's failure, not the command's, and is
         // thrown as it is (Host.ICommandRunner).
         throw new McmodInstallException(
-            $"In the {stage} hook of {name}, the command '{command}' failed. lip undoes the file"
-            + " changes of this operation, but not what hook commands changed.",
-            ex);
+            $"In the {stage} hook of {name}, the command '{command}' failed. File changes of this"
+            + " operation are undone, but not what hook commands changed.",
+            ex,
+            ErrorCodes.PkgHookFailed);
       }
     }
   }

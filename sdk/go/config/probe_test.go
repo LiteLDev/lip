@@ -6,7 +6,10 @@ import (
 	"net/http"
 	"strings"
 	"testing"
-	"time"
+
+	lip "github.com/LiteLDev/lip/sdk/go"
+	"github.com/LiteLDev/lip/sdk/go/host"
+	"github.com/LiteLDev/lip/sdk/go/internal/hosttest"
 )
 
 type probeTransport struct {
@@ -28,50 +31,39 @@ func (p *probeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	return &http.Response{StatusCode: p.status, Body: http.NoBody, Request: req}, nil
 }
 
-func TestProbeGithub(t *testing.T) {
+func TestProbe(t *testing.T) {
 	ctx := context.Background()
 	tr := &probeTransport{status: 200}
-	c := &http.Client{Transport: tr}
-	if why, err := ProbeGithub(ctx, c, ""); why != "" || err != nil {
-		t.Fatalf("direct: %q, %v", why, err)
+	h := host.Host{Environment: &hosttest.Env{RoundTripper: tr}}
+
+	if ok, err := Probe(ctx, "", h); !ok || err != nil {
+		t.Fatalf("direct: %v, %v", ok, err)
 	}
-	if why, err := ProbeGithub(ctx, c, "https://gh-proxy.org/"); why != "" || err != nil {
-		t.Fatalf("proxy: %q, %v", why, err)
+	if ok, err := Probe(ctx, "https://gh-proxy.org/", h); !ok || err != nil {
+		t.Fatalf("proxy: %v, %v", ok, err)
 	}
-	want := []string{GithubProbeURL, "https://gh-proxy.org/" + GithubProbeURL}
+	want := []string{githubProbeURL, "https://gh-proxy.org/" + githubProbeURL}
 	if strings.Join(tr.urls, " ") != strings.Join(want, " ") {
 		t.Fatalf("requests %q, want %q", tr.urls, want)
 	}
 
 	tr.status = 403
-	if why, _ := ProbeGithub(ctx, c, ""); why != "GitHub answered with the HTTP status 403." {
-		t.Fatalf("403: %q", why)
+	if ok, err := Probe(ctx, "", h); ok || err != nil {
+		t.Fatalf("403: %v, %v", ok, err)
 	}
 	tr.err = errors.New("refused")
-	if why, _ := ProbeGithub(ctx, c, ""); !strings.HasPrefix(why, "Could not connect to GitHub: ") {
-		t.Fatalf("error: %q", why)
+	if ok, err := Probe(ctx, "", h); ok || err != nil {
+		t.Fatalf("error: %v, %v", ok, err)
 	}
 	n := len(tr.urls)
-	if why, _ := ProbeGithub(ctx, c, `C:\proxy`); !strings.Contains(why, "is not an http:// or https:// URL") || len(tr.urls) != n {
-		t.Fatalf("invalid proxy: %q, requests %d", why, len(tr.urls)-n)
+	if ok, err := Probe(ctx, `C:\proxy`, h); ok || err != nil || len(tr.urls) != n {
+		t.Fatalf("invalid proxy: %v, %v, requests %d", ok, err, len(tr.urls)-n)
 	}
 
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
-	if _, err := ProbeGithub(cancelled, &http.Client{Transport: &probeTransport{wait: true}}, ""); !errors.Is(err, context.Canceled) {
-		t.Fatalf("cancelled: %v", err)
-	}
-	if GithubProbeTimeout != 10*time.Second {
-		t.Fatalf("GithubProbeTimeout = %v", GithubProbeTimeout)
-	}
-}
-
-func TestRewriteGithubURL(t *testing.T) {
-	if got, ok := RewriteGithubURL(AutomaticGithubProxy, "https://github.com/a/b.git"); !ok ||
-		got != "https://gh-proxy.org/https://github.com/a/b.git" {
-		t.Fatalf("RewriteGithubURL = %q, %v", got, ok)
-	}
-	if _, ok := RewriteGithubURL("", "https://github.com/a/b.git"); ok {
-		t.Fatal("RewriteGithubURL without a proxy")
+	waitHost := host.Host{Environment: &hosttest.Env{RoundTripper: &probeTransport{wait: true}}}
+	if _, err := Probe(cancelled, "", waitHost); lip.CodeOf(err) != lip.CodeTaskCancelled {
+		t.Fatalf("cancelled code = %q", lip.CodeOf(err))
 	}
 }

@@ -10,10 +10,10 @@ import (
 	"testing"
 
 	lip "github.com/LiteLDev/lip/sdk/go"
-	"github.com/LiteLDev/lip/sdk/go/install"
-	"github.com/LiteLDev/lip/sdk/go/pkgfile"
-	"github.com/LiteLDev/lip/sdk/go/pkgmodel"
-	"github.com/LiteLDev/lip/sdk/go/txn"
+	"github.com/LiteLDev/lip/sdk/go/internal/install"
+	"github.com/LiteLDev/lip/sdk/go/internal/pkgfile"
+	"github.com/LiteLDev/lip/sdk/go/internal/pkgmodel"
+	"github.com/LiteLDev/lip/sdk/go/internal/txn"
 )
 
 // Atomicity of operations: every operation is all or nothing
@@ -43,8 +43,8 @@ func TestInstallAssetCannotBeDownloadedChangesNothing(t *testing.T) {
 	if !errors.As(err, &ie) || !strings.Contains(err.Error(), "could not obtain asset 0") {
 		t.Fatalf("err = %v", err)
 	}
-	if !strings.Contains(FormatError(err), "https://example.com/missing.zip") {
-		t.Fatal(FormatError(err))
+	if !strings.Contains(formatError(err), "https://example.com/missing.zip") {
+		t.Fatal(formatError(err))
 	}
 	after := h.snapshot()
 	delete(after, ".lip")
@@ -62,7 +62,7 @@ func TestInstallSecondPackagePostInstallFailsUndoesFirstPackageAndKeepsWorkspace
 
 	err := h.install("a.zip", "b.zip")
 	var cf *install.CommandFailedError
-	if !errors.As(err, &cf) || CodeOf(err) != lip.CodeHookFailed {
+	if !errors.As(err, &cf) || codeOf(err) != lip.CodeHookFailed {
 		t.Fatalf("err = %v", err)
 	}
 	if h.ran("a-post") != 1 {
@@ -75,8 +75,8 @@ func TestInstallSecondPackagePostInstallFailsUndoesFirstPackageAndKeepsWorkspace
 	if !h.rec.hasWarning("The operation failed; undoing its changes to the workspace.") {
 		t.Fatal(h.rec.warnings)
 	}
-	if !strings.Contains(FormatError(err), "hint: A hook command of a package failed.") {
-		t.Fatal(FormatError(err))
+	if !strings.Contains(formatError(err), "hint: A hook command of a package failed.") {
+		t.Fatal(formatError(err))
 	}
 }
 
@@ -255,7 +255,7 @@ func TestWorkspaceLockHeldFailsAtOnce(t *testing.T) {
 	}
 	defer m.Close()
 	var busy *txn.BusyError
-	if err := h.install(libID); !errors.As(err, &busy) || CodeOf(err) != lip.CodeWorkspaceLocked {
+	if err := h.install(libID); !errors.As(err, &busy) || codeOf(err) != lip.CodeWorkspaceLocked {
 		t.Fatalf("err = %v", err)
 	}
 }

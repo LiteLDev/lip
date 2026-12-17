@@ -7,8 +7,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/LiteLDev/lip/sdk/go/pkgfile"
-	"github.com/LiteLDev/lip/sdk/go/pkgmodel"
+	"github.com/LiteLDev/lip/sdk/go/internal/pkgfile"
+	"github.com/LiteLDev/lip/sdk/go/internal/pkgmodel"
 )
 
 // The shared fixtures of prot/lip-modorder.5.scd (conformance/modorder/cases.json).
@@ -76,8 +76,8 @@ func TestConformanceReading(t *testing.T) {
 			if tc.File != nil {
 				file = []byte(*tc.File)
 			}
-			if got := LoadOrder(tc.Directories, file); !reflect.DeepEqual(got, tc.Load) {
-				t.Fatalf("LoadOrder = %v, want %v", got, tc.Load)
+			if got := loadOrder(tc.Directories, file); !reflect.DeepEqual(got, tc.Load) {
+				t.Fatalf("loadOrder = %v, want %v", got, tc.Load)
 			}
 		})
 	}
@@ -98,8 +98,8 @@ func TestConformanceLegacy(t *testing.T) {
 			if len(want) == 0 {
 				want = nil
 			}
-			if got := LegacyPreferredFrom(files); !reflect.DeepEqual(got, want) {
-				t.Fatalf("LegacyPreferredFrom = %v, want %v", got, want)
+			if got := legacyPreferredFrom(files); !reflect.DeepEqual(got, want) {
+				t.Fatalf("legacyPreferredFrom = %v, want %v", got, want)
 			}
 			if got := LegacyPreferred(dir); !reflect.DeepEqual(got, want) {
 				t.Fatalf("LegacyPreferred = %v, want %v", got, want)

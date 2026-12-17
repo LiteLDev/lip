@@ -1,8 +1,6 @@
+using Lip.Cli.Infrastructure;
 using Lip.Sdk.Host;
-using Lip.Sdk.Infrastructure;
-using Lip.Sdk.Mcmod;
-
-using GameVersion = Lip.Sdk.Versions.GameVersion;
+using Lip.Sdk.Versions;
 
 namespace Lip.Cli.Host;
 
@@ -18,56 +16,49 @@ public sealed class UserInteractionReporter(IUserInteraction userInteraction) : 
 
   public void Error(string message) => userInteraction.PrintError(message).GetAwaiter().GetResult();
 
-  /// lip shows the progress of its own tasks; that of the SDK goes to the trace.
-  public void Progress(Progress progress) =>
-      RunTrace.Write("progress", $"{progress.Id} {progress.Stage} {progress.Package}"
-          + $" {progress.Current}/{progress.Total} {progress.Unit}"
-          + (progress.Done ? " done" : ""));
+  public void Progress(Progress record) {
+    RunTrace.Write("progress", $"{record.Id} {record.Stage} {record.Package}"
+        + $" {record.Current}/{record.Total} {record.Unit}"
+        + (record.Done ? " done" : ""));
+    userInteraction.ReportProgress(record, FormatProgressMessage(record)).GetAwaiter().GetResult();
+  }
+
+  private static string FormatProgressMessage(Progress record) {
+    string stage = record.Stage switch {
+      ProgressStage.Download => "Downloading",
+      ProgressStage.Extract => "Extracting",
+      ProgressStage.GitFetch => "Fetching",
+      ProgressStage.Place => "Installing",
+      ProgressStage.Remove => "Removing",
+      ProgressStage.Resolve => "Resolving",
+      ProgressStage.Scripts => "Running hooks",
+      ProgressStage.CacheClean => "Cleaning cache",
+      _ => "Working",
+    };
+    return record.Package is { Length: > 0 } pkg ? $"{stage} {pkg}" : stage;
+  }
 }
 
 /// When lip agrees that an operation changes the game (prot/lip-workspace.7.scd, "The game").
 public enum GameConsent {
-  /// Never: an installation or an update that is not a setup.
   Never,
-
-  /// When the user accepts the license of the game (prot/lip-setup.1.scd, "The license"): a
-  /// setup.
   License,
-
-  /// Without asking: the setup that lip update carries out (prot/lip-update.1.scd, "Updating a
-  /// pack").
   Always,
 }
 
-/// Asks the user through the user interaction of lip (IConfirmer). Whether to run the hook
-/// commands of packages (prot/lip-workspace.7.scd, "Confirming hook commands"): the SDK asks
-/// whenever the operation runs hook commands, with the packages that need a confirmation, whose
-/// list it has written; with AssumeYes (-y, --yes), when none needs one, or when lip cannot ask,
-/// the answer is yes. Whatever the answer, lip then prepares the system right there, before the
-/// operation changes the workspace (prot/lip-workspace.7.scd, "Carrying out an operation", step 4), with
-/// systemPreparer for the workspace whose root workspaceRoot gives, whose platform is that of
-/// every workspace of lip, a Windows platform; a failure there fails the operation early, with
-/// SystemDependencyException. Whether the operation may change the game: as Game says; for a
-/// setup, the question of the license of the game, which AcceptEula (--accept-eula) answers, and
-/// which is no when lip cannot ask (prot/lip-sdk.3.scd, "Unattended hosts").
+/// Asks the user through the user interaction of lip (IConfirmer).
 public sealed class UserInteractionConfirmer(
     IUserInteraction userInteraction,
     ISystemPreparer? systemPreparer = null,
     Func<string>? workspaceRoot = null) : IConfirmer {
-  /// What prepares the system for the hook commands, and for lip run (ServerRun), or null when
-  /// nothing does.
   public ISystemPreparer? SystemPreparer { get; } = systemPreparer;
 
-  /// --accept-rosetta-license: the user accepts the license of Rosetta 2, for preparing the system.
   public bool AcceptRosettaLicense { get; set; }
 
-  /// -y, --yes: lip runs the hook commands without asking. It answers no other question.
   public bool AssumeYes { get; set; }
 
-  /// When lip agrees to change the game.
   public GameConsent Game { get; set; }
 
-  /// --accept-eula: the user accepts the license of the game.
   public bool AcceptEula { get; set; }
 
   public async Task<bool> ConfirmHooksAsync(
@@ -75,21 +66,17 @@ public sealed class UserInteractionConfirmer(
     bool yes = true;
     if (packages.Count > 0 && !AssumeYes) {
       try {
-        // A user interaction that returns no answer cannot ask.
         string? answer = await userInteraction.Ask("yes to run these hook commands");
         yes = answer is null || GameSetup.IsYes(answer);
       }
       catch (CannotAskException) {
-        // Without a terminal, lip follows run_hooks, which is true here.
         RunTrace.Write("workspace", "cannot ask about the hook commands; running them");
       }
     }
 
-    // The SDK asks only when the operation may run hook commands; whatever the answer, other
-    // packages' may still run, and preparing is no change of the workspace.
     if (SystemPreparer is not null && workspaceRoot is not null) {
       await SystemPreparer.Prepare(
-          McmodService.Platform, workspaceRoot(), AcceptRosettaLicense, cancellationToken);
+          GameSetup.ServerPlatform, workspaceRoot(), AcceptRosettaLicense, cancellationToken);
     }
 
     return yes;
@@ -115,13 +102,11 @@ public sealed class UserInteractionConfirmer(
         + $" ({GameSetup.EulaUrl}) and the Microsoft Privacy Policy"
         + $" ({GameSetup.PrivacyPolicyUrl}). Read them before you go on.");
     try {
-      // A user interaction that returns no answer cannot ask.
       string? answer = await userInteraction.Ask(
           "yes to accept the Minecraft EULA and the Privacy Policy");
       return answer is not null && GameSetup.IsYes(answer);
     }
     catch (CannotAskException) {
-      // The license is never accepted on nobody's behalf.
       RunTrace.Write("workspace", "cannot ask for the license of the game; not changing the game");
       return false;
     }

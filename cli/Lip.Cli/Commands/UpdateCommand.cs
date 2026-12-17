@@ -1,13 +1,14 @@
 using System.ComponentModel;
 using Lip.Cli.Host;
-using Lip.Sdk.Infrastructure;
-using Lip.Sdk.PublicApi;
+using Lip.Cli.Infrastructure;
+using Lip.Sdk.Engine;
 using Spectre.Console.Cli;
 
 namespace Lip.Cli.Commands;
 
-public class UpdateCommand(LipClient lipClient, IUserInteraction userInteraction) : AsyncCommand<UpdateCommand.Settings> {
-  private readonly LipClient _lipClient = lipClient;
+public class UpdateCommand(LipWorkspace workspace, IUserInteraction userInteraction)
+    : AsyncCommand<UpdateCommand.Settings> {
+  private readonly LipWorkspace _workspace = workspace;
   private readonly IUserInteraction _userInteraction = userInteraction;
 
   public class Settings : CommandSettings {
@@ -34,30 +35,23 @@ public class UpdateCommand(LipClient lipClient, IUserInteraction userInteraction
     public bool DryRun { get; init; }
   }
 
-  public override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken) {
-    // lip update changes the game only in the setup of a pack, without asking
-    // (prot/lip-update.1.scd, "Updating a pack").
+  public override async Task<int> ExecuteAsync(
+      CommandContext context, Settings settings, CancellationToken cancellationToken) {
     LipClients.UseOptions(
-        _lipClient, settings.AcceptRosettaLicense, settings.Yes, GameConsent.Always);
-    OperationSession session = new();
-    if (!settings.DryRun) {
-      await LipClients.ConfirmLeftOut(_lipClient, client => client.Update(
-          settings.Packages, dryRun: true, cancellationToken, session,
-          noHooks: settings.NoHooks));
-    }
-
-    await _lipClient.Update(
+        _workspace, settings.AcceptRosettaLicense, settings.Yes, GameConsent.Always);
+    Engine engine = await _workspace.OpenEngineAsync(cancellationToken);
+    bool ignoreScripts = await _workspace.IgnoreScriptsAsync(settings.NoHooks, cancellationToken);
+    using IDisposable? tx = settings.DryRun ? null : Invocation.Current.EnterTransaction();
+    await engine.UpdateAsync(
         settings.Packages,
-        settings.DryRun,
-        cancellationToken,
-        session,
-        noHooks: settings.NoHooks,
-        assumeYes: settings.Yes);
+        new OperationOptions(settings.DryRun, ignoreScripts),
+        cancellationToken);
     if (settings.DryRun) {
       await _userInteraction.PrintInfo("Dry run: nothing was changed.");
     } else {
       await _userInteraction.PrintSuccess("Packages updated successfully.");
     }
+
     return 0;
   }
 }

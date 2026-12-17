@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -49,18 +50,40 @@ func checkParse(t *testing.T, c parseCase) {
 	if !ok {
 		return
 	}
-	patch := ""
+	wantPatch := ""
 	if c.Patch != nil {
-		patch = *c.Patch
+		wantPatch = *c.Patch
 	}
-	if g.Release != *c.Release || g.Patch != patch || g.Build != c.Build {
-		t.Errorf("%s: ParseGame(%q) = %+v, want %s %s", c.Description, c.Build, g, *c.Release, patch)
+	gotPatch := ""
+	if g.Patch != nil {
+		gotPatch = *g.Patch
+	}
+	if g.Release != *c.Release || gotPatch != wantPatch || (g.Patch != nil) != (c.Patch != nil) || g.Build != c.Build {
+		t.Errorf("%s: ParseGame(%q) = %+v, want %s %q", c.Description, c.Build, g, *c.Release, wantPatch)
 	}
 }
 
 func TestParseGame(t *testing.T) {
 	for _, c := range parseCases {
 		checkParse(t, c)
+	}
+}
+
+func TestParseSemVer(t *testing.T) {
+	sv, ok := Parse("1.2.3-rc.1+build.42")
+	if !ok {
+		t.Fatal("Parse failed")
+	}
+	if sv.Major != 1 || sv.Minor != 2 || sv.Patch != 3 ||
+		!slices.Equal(sv.Prerelease, []string{"rc", "1"}) ||
+		!slices.Equal(sv.Build, []string{"build", "42"}) {
+		t.Fatalf("unexpected SemVer: %+v", sv)
+	}
+	if _, ok := Parse("v1.2.3"); ok {
+		t.Fatal("Parse accepted leading v")
+	}
+	if _, ok := Parse("1.2"); ok {
+		t.Fatal("Parse accepted partial version")
 	}
 }
 
@@ -97,9 +120,28 @@ func TestGameSatisfies(t *testing.T) {
 		{"1.21.124.2", ">=1.21.130", false},
 		{"nope", "*", false},
 	} {
-		if got := GameSatisfies(c.build, c.rng); got != c.want {
+		g, _ := ParseGame(c.build)
+		if g.Build == "" {
+			g = GameVersion{Build: c.build}
+		}
+		if got := GameSatisfies(g, c.rng); got != c.want {
 			t.Errorf("GameSatisfies(%q, %q) = %v", c.build, c.rng, got)
 		}
+	}
+}
+
+func TestGamesEqual(t *testing.T) {
+	if !GamesEqual("1.21.132.1", "1.21.132.01") {
+		t.Error("expected equal")
+	}
+	if !GamesEqual("v1.21.50.07", "1.21.50.7") {
+		t.Error("expected equal with leading v")
+	}
+	if GamesEqual("1.21.132.1", "1.21.132") {
+		t.Error("expected unequal for different length")
+	}
+	if GamesEqual("bad", "bad") {
+		t.Error("invalid game should not equal anything")
 	}
 }
 

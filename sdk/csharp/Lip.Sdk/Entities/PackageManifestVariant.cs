@@ -5,7 +5,7 @@ using Semver;
 
 namespace Lip.Sdk.Entities;
 
-public record PackageManifestVariant {
+internal record PackageManifestVariant {
   [JsonPropertyName("label")]
   public string Label {
     get;

@@ -5,8 +5,8 @@ using System.IO.Abstractions;
 using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using Lip.Cli.Infrastructure;
 using Lip.Sdk.Host;
-using Lip.Sdk.Infrastructure;
 using Microsoft.Win32;
 using SharpCompress.Compressors.Xz;
 
@@ -393,7 +393,7 @@ public sealed class SystemDependencies(
       _fs.Directory.Move(extracting, directory);
     }
     catch (Exception ex)
-        when (ex is InvalidDataException || FileSystemExtensions.IsFileError(ex)) {
+        when (ex is InvalidDataException || FileSystemHelpers.IsFileError(ex)) {
       throw new SystemDependencyException(
           $"lip could not install Wine {build.Version} into {directory}: {ex.Message}", ex);
     }
@@ -587,7 +587,7 @@ public sealed class SystemDependencies(
       _fs.Directory.Move(extracting, directory);
     }
     catch (Exception ex)
-        when (ex is InvalidDataException || FileSystemExtensions.IsFileError(ex)) {
+        when (ex is InvalidDataException || FileSystemHelpers.IsFileError(ex)) {
       throw new SystemDependencyException(
           $"lip could not install the Microsoft Visual C++ runtime into {directory}: {ex.Message}"
           + " Or install it yourself from https://aka.ms/vc14/vc_redist.x64.exe.", ex);
@@ -691,7 +691,8 @@ public sealed class SystemDependencies(
   private void Extract(
       string archive, string directory, IProgress<double> progress, CancellationToken token) {
     string root = _fs.Path.GetFullPath(directory);
-    string rootWithSeparator = _fs.Path.WithTrailingSeparator(root);
+    string rootWithSeparator = root.EndsWith(_fs.Path.DirectorySeparatorChar)
+        ? root : root + _fs.Path.DirectorySeparatorChar;
     _fs.Directory.CreateDirectory(root);
 
     using Stream file = _fs.File.OpenRead(archive);
@@ -777,7 +778,7 @@ public sealed class SystemDependencies(
     try {
       _fs.File.Delete(path);
     }
-    catch (Exception ex) when (FileSystemExtensions.IsFileError(ex)) {
+    catch (Exception ex) when (FileSystemHelpers.IsFileError(ex)) {
       RunTrace.Write("system", $"Could not delete {path}: {ex.Message}");
     }
   }
@@ -788,7 +789,7 @@ public sealed class SystemDependencies(
         _fs.Directory.Delete(path, recursive: true);
       }
     }
-    catch (Exception ex) when (FileSystemExtensions.IsFileError(ex)) {
+    catch (Exception ex) when (FileSystemHelpers.IsFileError(ex)) {
       RunTrace.Write("system", $"Could not delete {path}: {ex.Message}");
     }
   }
@@ -840,7 +841,7 @@ public sealed class SystemDependencies(
         fs.FileStream.New(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite).Dispose();
         return true;
       }
-      catch (Exception probe) when (FileSystemExtensions.IsFileError(probe)) {
+      catch (Exception probe) when (FileSystemHelpers.IsFileError(probe)) {
         return false;
       }
     }

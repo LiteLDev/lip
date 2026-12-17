@@ -2,8 +2,9 @@ using System.IO.Abstractions.TestingHelpers;
 using System.IO.Compression;
 using Flurl;
 using Lip.Cli.Host;
+using Lip.Cli.Infrastructure;
 using Lip.Sdk.Host;
-using Lip.Sdk.Infrastructure;
+using Lip.Sdk.Versions;
 using Moq;
 
 using GameVersion = Lip.Sdk.Versions.GameVersion;
@@ -171,13 +172,14 @@ public class HostServicesTests {
     Mock<ISystemPreparer> preparer = new();
     BdsGameProvider provider = new(
         fs, _ui.Object, downloader.Object, preparer.Object,
-        _ => Task.FromResult("""
-            { "server/linux-x64": [ "1.21.0.03" ], "server/win-x64": [ "1.21.0.04" ] }
-            """));
+        listBuilds: (platform, _) => Task.FromResult<IReadOnlyList<GameVersion>>(
+            platform == "linux-x64"
+                ? [Versions.ParseGame("1.21.0.03")!]
+                : [Versions.ParseGame("1.21.0.04")!]));
 
     // Act
     await provider.InstallAsync(
-        root, _game, hint, progress: null, TestContext.Current.CancellationToken);
+        root, _game, hint, Mock.Of<IReporter>(), TestContext.Current.CancellationToken);
 
     // Assert
     downloader.Verify(d => d.Download(
@@ -194,11 +196,12 @@ public class HostServicesTests {
   public async Task Install_UnknownBuildHint_Throws() {
     // Arrange
     BdsGameProvider provider = new(
-        new MockFileSystem(), _ui.Object, Mock.Of<IFileDownloader>(), readBuilds: _ => Task.FromResult("{}"));
+        new MockFileSystem(), _ui.Object, Mock.Of<IFileDownloader>(),
+        listBuilds: (_, _) => Task.FromResult<IReadOnlyList<GameVersion>>([]));
 
     // Act & Assert
     await Assert.ThrowsAsync<ArgumentException>(() => provider.InstallAsync(
-        "/ws", _game, "android", progress: null, TestContext.Current.CancellationToken));
+        "/ws", _game, "android", Mock.Of<IReporter>(), TestContext.Current.CancellationToken));
   }
 
   private static byte[] Zip(string file) {

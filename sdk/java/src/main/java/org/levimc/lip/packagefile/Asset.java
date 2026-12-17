@@ -9,11 +9,11 @@ public final class Asset {
     private final String src;
     private final List<Place> place;
 
-    Asset(String type, List<String> urls, String src, List<Place> place) {
+    public Asset(String type, List<String> urls, String src, List<Place> place) {
         this.type = type;
-        this.urls = java.util.Collections.unmodifiableList(new java.util.ArrayList<>(urls));
+        this.urls = urls == null ? java.util.Collections.emptyList() : java.util.Collections.unmodifiableList(new java.util.ArrayList<>(urls));
         this.src = src;
-        this.place = java.util.Collections.unmodifiableList(new java.util.ArrayList<>(place));
+        this.place = place == null ? java.util.Collections.emptyList() : java.util.Collections.unmodifiableList(new java.util.ArrayList<>(place));
     }
 
     /** "self", "zip", "mcmod", "mcpack", "mcaddon" or "mcworld". */

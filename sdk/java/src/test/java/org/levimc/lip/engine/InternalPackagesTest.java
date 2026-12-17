@@ -2,6 +2,8 @@ package org.levimc.lip.engine;
 
 import org.levimc.lip.Cancel;
 import org.levimc.lip.host.Reporter;
+import org.levimc.lip.internal.HostInternals;
+import org.levimc.lip.internal.SourceChecks;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -35,7 +37,7 @@ public class InternalPackagesTest {
     @Rule
     public TemporaryFolder tmp = new TemporaryFolder();
     private final AtomicInteger requests = new AtomicInteger();
-    private final Reporter quiet = Reporter.NONE;
+    private final Reporter quiet = HostInternals.NOOP_REPORTER;
 
     /** An engine of an instance whose every network request fails (and is counted). */
     private Engine engine(File ws, BedrockLayout layout) throws IOException {
@@ -73,7 +75,7 @@ public class InternalPackagesTest {
     }
 
     private void install(Engine e, String source) throws PackageException {
-        e.reporter(quiet).install(Collections.singletonList(source), new OperationOptions(), new Cancel());
+        e.reporter(quiet).installWithPlan(Collections.singletonList(source), new OperationOptions(false, false, false), new Cancel());
     }
 
     @Test
@@ -94,9 +96,9 @@ public class InternalPackagesTest {
 
     @Test
     public void theServerIsAnAliasOfTheGameAndNeverFetched() throws Exception {
-        assertTrue(GameDependency.isBds("GitHub.com/LiteLDev/BDS#x"));
-        assertFalse(GameDependency.isBds("github.com/LiteLDev/minecraft"));
-        assertTrue(GameDependency.isGame("github.com/LiteLDev/bds"));
+        assertTrue(SourceChecks.isBds("GitHub.com/LiteLDev/BDS#x"));
+        assertFalse(SourceChecks.isBds("github.com/LiteLDev/minecraft"));
+        assertTrue(SourceChecks.isGameDependencyKey("github.com/LiteLDev/bds"));
         File ws = tmp.newFolder("ws");
         // bds is read as minecraft: the game of the workspace (1.21.132.01) satisfies 1.21.132, not 1.21.0.
         install(engine(ws, null), pkg("ok", "example.com/ok", "1.0.0", "deps = { bds = \"1.21.132\" }"));
@@ -181,7 +183,7 @@ public class InternalPackagesTest {
         String second = pkg("second", id, "0.0.0", entry, "content.mcmod", mod("Cool", "two"));
         install(engine(ws, null), first);
         Engine e = engine(ws, null);
-        e.reporter(quiet).update(Collections.singletonList(second), new OperationOptions(), new Cancel());
+        e.reporter(quiet).update(Collections.singletonList(second), new OperationOptions(false, false, false), new Cancel());
         assertEquals("two", new String(Files.readAllBytes(new File(ws, "mods/Cool/lib.so").toPath()), StandardCharsets.UTF_8));
         List<InstalledPackage> state = engine(ws, null).state().packages();
         assertEquals(1, state.size());
@@ -221,7 +223,7 @@ public class InternalPackagesTest {
         assertTrue(installed.isFile());
         assertEquals("../shared/games/com.mojang/behavior_packs/" + PACK_UUID + "/main.js",
                 engine(ws, shared).state().packages().get(0).files().get(1));
-        engine(ws, shared).reporter(quiet).uninstall(Collections.singletonList("levimc.internal/mcpack/" + PACK_UUID), new OperationOptions(), new Cancel());
+        engine(ws, shared).reporter(quiet).uninstall(Collections.singletonList("levimc.internal/mcpack/" + PACK_UUID), new OperationOptions(false, false, false), new Cancel());
         assertFalse(installed.exists());
         assertTrue(new File(tmp.getRoot(), "instances/ws").isDirectory());
         // The directories of the layout (and those above them) are never removed.
@@ -241,7 +243,7 @@ public class InternalPackagesTest {
         Engine engine = engine(ws, shared);
         install(engine, content);
         assertTrue(new File(game, "behavior_packs/" + PACK_UUID + "/main.js").isFile());
-        engine.reporter(quiet).uninstall(Collections.singletonList("levimc.internal/mcpack/" + PACK_UUID), new OperationOptions(), new Cancel());
+        engine.reporter(quiet).uninstall(Collections.singletonList("levimc.internal/mcpack/" + PACK_UUID), new OperationOptions(false, false, false), new Cancel());
         assertFalse(new File(game, "behavior_packs/" + PACK_UUID).exists());
     }
 
@@ -309,7 +311,7 @@ public class InternalPackagesTest {
         Files.write(new File(lip, "journal").toPath(), journal.getBytes(StandardCharsets.UTF_8));
         Engine e = new Engine(ws, new Config(new File(tmp.getRoot(), "config"), new File(tmp.getRoot(), "cache")),
                 new OkHttpClient(), PLATFORM, null, BedrockLayout.gameData("../shared/games/com.mojang"));
-        assertTrue(e.reporter(quiet).recover(new Cancel()));
+        assertTrue(e.reporter(quiet).recoverWithResult(new Cancel()));
         assertTrue(victim.isFile());
         assertTrue(escaped.isFile());
         assertFalse(inRoot.exists()); // the record inside the layout was undone
@@ -334,7 +336,7 @@ public class InternalPackagesTest {
         assertEquals(Collections.singletonList("mods/Hand/lib.so"), p.files());
         assertEquals("hand", new String(Files.readAllBytes(hand.toPath()), StandardCharsets.UTF_8));
         // An operation keeps it, offline, and its uninstall removes the files it adopted.
-        engine(ws, null).reporter(quiet).uninstall(Collections.singletonList("levimc.internal/mcmod/Hand"), new OperationOptions(), new Cancel());
+        engine(ws, null).reporter(quiet).uninstall(Collections.singletonList("levimc.internal/mcmod/Hand"), new OperationOptions(false, false, false), new Cancel());
         assertFalse(hand.exists());
         assertEquals(0, requests.get());
     }
@@ -401,7 +403,7 @@ public class InternalPackagesTest {
         Files.move(manifest.toPath(), disabled.toPath());
         File config = new File(ws, "mods/Real/settings.json");
         Files.write(config.toPath(), "user".getBytes(StandardCharsets.UTF_8));
-        e.reporter(quiet).uninstall(Collections.singletonList(id), new OperationOptions(), new Cancel());
+        e.reporter(quiet).uninstall(Collections.singletonList(id), new OperationOptions(false, false, false), new Cancel());
         assertFalse(disabled.exists());
         assertFalse(new File(ws, "mods/Real/lib.so").exists());
         assertTrue(config.isFile());

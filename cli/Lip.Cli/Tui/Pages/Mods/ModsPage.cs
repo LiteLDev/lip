@@ -1,13 +1,16 @@
+using System.Text.RegularExpressions;
+using Lip.Cli.Host;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Widgets;
 using Lip.Cli.Workspaces;
 using Lip.Sdk.Catalog;
-using Lip.Sdk.Mcmod;
-using Lip.Sdk.PublicApi;
+using Lip.Sdk.Engine;
+using Lip.Sdk.Ids;
+using Lip.Sdk.PackageFile;
+using Lip.Sdk.Versions;
 
 namespace Lip.Cli.Tui.Pages.Mods;
 
-/// An action row above the list of the Mods page.
 internal enum ModAction {
   SetUpServer,
   InstallFromSource,
@@ -15,8 +18,6 @@ internal enum ModAction {
   GetMods,
 }
 
-/// Says that the catalogue is being read, for the details of a package. Esc gives up waiting,
-/// and calls cancelled.
 internal sealed class CatalogueWait(Action cancelled) : Dialog {
   public override IReadOnlyList<Hint> Hints => [CommonText.HintCancel];
 
@@ -35,14 +36,7 @@ internal sealed class CatalogueWait(Action cancelled) : Dialog {
   }
 }
 
-/// An action menu that follows the server of the selected workspace while it is open: when
-/// the server starts or stops, the menu is made again where it is, with the same action
-/// highlighted, so that what it offers, and what it says of what it does not offer, is true
-/// when an action is chosen. make gets this dialog, which an action closes before it is
-/// carried out, and whether the server runs.
 internal sealed class ServerMenu(Func<ServerMenu, bool, Menu> make) : Dialog {
-  // The menu as it was made last, whether the server ran then, and the keys that moved its
-  // highlight since it was opened.
   private readonly List<ConsoleKeyInfo> _moves = [];
   private Menu? _menu;
   private bool _running;
@@ -65,14 +59,11 @@ internal sealed class ServerMenu(Func<ServerMenu, bool, Menu> make) : Dialog {
     menu.OnKey(key);
   }
 
-  /// The menu for the server as it is now.
   private Menu Current() {
     bool running = Context.ServerRunning;
     if (_menu is null || running != _running) {
       _running = running;
       _menu = make(this, running);
-      // Every action of these menus can be chosen or says why not, so ↑ and ↓ stop at each
-      // of them, and the same keys lead to the same action.
       foreach (ConsoleKeyInfo move in _moves) {
         _menu.OnKey(move);
       }
@@ -82,42 +73,23 @@ internal sealed class ServerMenu(Func<ServerMenu, bool, Menu> make) : Dialog {
   }
 }
 
-/// The Mods page: the installed mods of the selected workspace and what they need
-/// (InstalledPackage.Mods), with lip install, lip update and lip uninstall
-/// (prot/lip-install.1.scd, lip-update.md, lip-uninstall.md, lip-list.md). The game, the
-/// loader and what only they need are not listed: the Server page sets them up. The list is in
-/// the order of InstalledPackage.Listed, which no operation changes. Action rows stand above the list; Enter on a package opens its action menu,
-/// which acts on the checked packages when there are any. While the server of the workspace
-/// runs, what changes the workspace is shown disabled, and a line says so; a menu that is open
-/// when the server starts or stops is made again.
-public sealed class ModsPage : Page {
-  // The rows that the details area takes: a rule, a title, and two rows for a sentence, or
-  // for a sentence and the source of a package.
+public sealed partial class ModsPage : Page {
   private const int DetailRows = 4;
   private readonly ListView<ModAction> _actions;
   private readonly ListView<InstalledPackage> _list;
-  // The areas that take the keys: 0 the action rows, 1 the list, when it has rows.
   private readonly FocusRing _focus = new(1);
-  // The workspace that the list was read of.
   private string? _workspace;
   private bool _loaded;
-  // Whether the workspace has a game, as last read.
   private bool _hasGame;
   private string? _error;
-  // How many times the list was read.
   private int _reads;
-  // The columns of the name and of the version of a row, as last drawn.
   private int _nameWidth = 1;
   private int _versionWidth = 1;
-  // The dialog that waits for the catalogue, for the details of a package; null when none
-  // does.
   private Dialog? _waiting;
 
   public ModsPage(AppContext context) : base(context) {
     _actions = new ListView<ModAction>(
         action => new StyledLine(Label(action), Disabled(action) ? Theme.Muted : default));
-    // Only what both lip update and lip uninstall take can be checked: not a dependency, which
-    // cannot be uninstalled.
     _list = new ListView<InstalledPackage>(Row) {
       MultiSelect = true,
       CanCheck = CanCheck,
@@ -153,7 +125,6 @@ public sealed class ModsPage : Page {
       Sync();
       Load();
     } else {
-      // Another page changed the workspace: what was read is read again when this one is shown.
       _workspace = null;
     }
   }
@@ -165,7 +136,6 @@ public sealed class ModsPage : Page {
     }
   }
 
-  /// Tab from the sidebar goes to the action rows, and Shift+Tab to the list when it has rows.
   public override void OnTabIn(bool backward) =>
       _focus.Index = backward ? _focus.Count - 1 : 0;
 
@@ -174,7 +144,6 @@ public sealed class ModsPage : Page {
       return;
     }
 
-    // While the server runs, the first row says that nothing can be changed.
     if (Context.ServerRunning && area.Height > _actions.Items.Count + 1) {
       screen.WriteFit(area.X, area.Y, area.Width, ModsText.ServerRuns, Theme.Warning);
       area = area.Shrink(top: 1);
@@ -213,7 +182,6 @@ public sealed class ModsPage : Page {
         return true;
       }
 
-      // ↓ on the last action row goes on to the first package.
       if (key.Key == ConsoleKey.DownArrow && _focus.Next()) {
         _list.Selected = 0;
         return true;
@@ -234,7 +202,6 @@ public sealed class ModsPage : Page {
       return true;
     }
 
-    // ↑ on the first package goes back to the last action row.
     if (key.Key == ConsoleKey.UpArrow && _focus.Previous()) {
       _actions.Selected = _actions.Items.Count - 1;
       return true;
@@ -243,9 +210,6 @@ public sealed class ModsPage : Page {
     return false;
   }
 
-  #region Reading
-
-  /// Drops what was read of another workspace than the selected one.
   private void Sync() {
     if (_workspace == Context.Workspace) {
       return;
@@ -261,14 +225,18 @@ public sealed class ModsPage : Page {
     Refresh();
   }
 
-  /// Reads the installed packages (lip list) in the background.
   private void Load() {
-    LipClient client = Context.Client;
-    // Of several reads, only the one that started last counts.
+    LipWorkspace client = Context.Client;
     int read = ++_reads;
     Context.Background(
-        () => client.ListPackages(),
-        packages => {
+        async () => {
+          Engine engine = await client.OpenEngineAsync();
+          GameVersion? game = await engine.GameAsync();
+          IReadOnlyList<InstalledPackage> pkgs = await engine.PackagesAsync();
+          StateFile? state = client.ReadState();
+          return (HasGame: game is not null, Packages: pkgs, State: state);
+        },
+        data => {
           if (read != _reads) {
             return;
           }
@@ -276,19 +244,15 @@ public sealed class ModsPage : Page {
           bool first = !_loaded;
           _loaded = true;
           _error = null;
-          // The mods that the user installed, then their dependencies, each by identity: a package stays where it is whatever was installed or uninstalled,
-          // and the highlight stays on the package it was on while that is still installed.
           string? highlighted = _list.HasCurrent ? _list.Current.Identity : null;
-          _hasGame = packages.Any(p => p.IsGame);
-          _list.Items = InstalledPackage.Listed(InstalledPackage.Mods(packages));
+          _hasGame = data.HasGame;
+          _list.Items = ListedMods(data.Packages, data.State);
           if (highlighted is not null) {
             _list.Select(p => p.Identity == highlighted);
           }
 
           Refresh();
           if (first) {
-            // With mods, the list is what the page is about; without, the first action row,
-            // which is what to do first.
             _actions.Selected = 0;
             if (_list.Items.Any(CanCheck)) {
               _focus.Index = 1;
@@ -308,14 +272,63 @@ public sealed class ModsPage : Page {
         });
   }
 
-  /// The action rows and the focus areas that fit what the list holds.
+  private static IReadOnlyList<InstalledPackage> ListedMods(
+      IReadOnlyList<InstalledPackage> all, StateFile? state) {
+    // Leave out the game, the loader, and implicit dependencies only needed by the game/loader.
+    HashSet<string> neededByMods = new(StringComparer.OrdinalIgnoreCase);
+    if (state is not null) {
+      Dictionary<string, StatePackage> byKey = new(StringComparer.OrdinalIgnoreCase);
+      foreach (StatePackage pkg in state.Packages) {
+        string key = Ids.Identity(pkg.Manifest.Id, pkg.Variant);
+        byKey[key] = pkg;
+      }
+
+      Queue<StatePackage> queue = new();
+      foreach (StatePackage pkg in state.Packages) {
+        if (pkg.Explicit && !GameSetup.IsGameId(pkg.Manifest.Id)
+            && !GameSetup.IsLoaderRepository(pkg.Manifest.Id)) {
+          string key = Ids.Identity(pkg.Manifest.Id, pkg.Variant);
+          if (neededByMods.Add(key)) {
+            queue.Enqueue(pkg);
+          }
+        }
+      }
+
+      while (queue.Count > 0) {
+        StatePackage current = queue.Dequeue();
+        VariantEntries? v = current.Manifest.Variants.FirstOrDefault(
+            x => string.Equals(x.Name, current.Variant, StringComparison.Ordinal));
+        if (v is null) {
+          continue;
+        }
+
+        foreach (Lip.Sdk.PackageFile.Entry entry in v.Entries) {
+          foreach (Dependency dep in entry.Deps) {
+            if (byKey.TryGetValue(dep.Key, out StatePackage? target)
+                && !GameSetup.IsGameId(target.Manifest.Id)
+                && !GameSetup.IsLoaderRepository(target.Manifest.Id)
+                && neededByMods.Add(dep.Key)) {
+              queue.Enqueue(target);
+            }
+          }
+        }
+      }
+    }
+
+    return [
+      .. all
+          .Where(p => !GameSetup.IsGameId(p.Id) && !GameSetup.IsLoaderRepository(p.Id)
+              && (p.Explicit || state is null || neededByMods.Contains(p.Identity)))
+          .OrderBy(p => p.Explicit ? 0 : 1)
+          .ThenBy(p => Ids.PackageKey(p.Identity), StringComparer.Ordinal),
+    ];
+  }
+
   private void Refresh() {
     bool read = _loaded && _error is null;
-    // The mods that the user installed: what lip update without operands updates.
     bool mods = _list.Items.Any(CanCheck);
     List<ModAction> actions = [];
     if (read && !_hasGame) {
-      // A workspace without a game needs one before any mod.
       actions.Add(ModAction.SetUpServer);
     }
 
@@ -338,15 +351,8 @@ public sealed class ModsPage : Page {
     }
   }
 
-  /// Whether the package is a mod that the user installed.
   private static bool CanCheck(InstalledPackage package) => package.Explicit;
 
-  #endregion
-
-  #region Drawing
-
-  /// Whether the action row cannot be carried out now: it changes the workspace, and the
-  /// server of the workspace runs.
   private bool Disabled(ModAction action) =>
       action is ModAction.InstallFromSource or ModAction.UpdateAll && Context.ServerRunning;
 
@@ -369,11 +375,76 @@ public sealed class ModsPage : Page {
   private static string Detail(InstalledPackage package) =>
       package.Explicit ? ModsText.ExplicitDetail : ModsText.DependencyDetail;
 
-  /// A row of the list: the identity and the version in columns, muted for a dependency. An
-  /// identity that is too long is cut in its middle, so that its name stays.
+  private static string DisplayName(InstalledPackage package) => Ids.DisplayId(package.Identity);
+
+  private static string? RepositoryOf(InstalledPackage package) {
+    if (string.IsNullOrEmpty(package.Ref)
+        || package.Ref.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+        || package.Ref.StartsWith("file:", StringComparison.OrdinalIgnoreCase)) {
+      return null;
+    }
+
+    int at = package.Ref.IndexOf('@');
+    return at < 0 ? package.Ref : package.Ref[..at];
+  }
+
+  private static string UpdateArgumentOf(InstalledPackage package) {
+    if (string.IsNullOrEmpty(package.Ref)) {
+      return package.Identity;
+    }
+
+    if (package.Ref.StartsWith("file:", StringComparison.OrdinalIgnoreCase)
+        && Uri.TryCreate(package.Ref, UriKind.Absolute, out Uri? uri)) {
+      return uri.LocalPath;
+    }
+
+    if (package.Ref.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) {
+      return package.Ref;
+    }
+
+    int at = package.Ref.IndexOf('@');
+    if (at < 0) {
+      return package.Ref;
+    }
+
+    string gitRef = package.Ref[(at + 1)..];
+    return gitRef.StartsWith("branch:", StringComparison.Ordinal)
+        || gitRef.StartsWith("tag:", StringComparison.Ordinal)
+        || gitRef.StartsWith("rev:", StringComparison.Ordinal)
+        ? package.Ref
+        : package.Ref[..at];
+  }
+
+  private static string? SourceNoteOf(InstalledPackage package) {
+    if (string.IsNullOrEmpty(package.Ref)) {
+      return null;
+    }
+
+    if (package.Ref.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) {
+      return package.Ref;
+    }
+
+    if (package.Ref.StartsWith("file:", StringComparison.OrdinalIgnoreCase)
+        && Uri.TryCreate(package.Ref, UriKind.Absolute, out Uri? uri)) {
+      return uri.LocalPath;
+    }
+
+    int at = package.Ref.IndexOf('@');
+    if (at >= 0) {
+      string gitRef = package.Ref[(at + 1)..];
+      if (gitRef.StartsWith("branch:", StringComparison.Ordinal)
+          || gitRef.StartsWith("tag:", StringComparison.Ordinal)
+          || gitRef.StartsWith("rev:", StringComparison.Ordinal)) {
+        return gitRef;
+      }
+    }
+
+    return null;
+  }
+
   private StyledLine Row(InstalledPackage package) {
     Style style = package.Explicit ? default : Theme.Muted;
-    return new StyledLine(PackageCells.PadMiddle(package.DisplayName, _nameWidth) + "  ", style)
+    return new StyledLine(PackageCells.PadMiddle(DisplayName(package), _nameWidth) + "  ", style)
         .Add(TextWidth.Fit(package.Version, _versionWidth), style);
   }
 
@@ -401,8 +472,6 @@ public sealed class ModsPage : Page {
       return;
     }
 
-    // "[ ] " before the name, two columns between the name and the version, and one column
-    // for the marks of the rows that are hidden.
     string version = ModsText.Version;
     int widest = Math.Max(TextWidth.Of(version), Math.Min(24, rect.Width / 3));
     _versionWidth = Math.Clamp(
@@ -419,9 +488,6 @@ public sealed class ModsPage : Page {
     _list.Draw(screen, rect.Shrink(top: 1), focused);
   }
 
-  /// The details area: what has the focus, an action row or a package, and one sentence about
-  /// it; for a package that is not of the version tags of its repository, its source too: the
-  /// local path, the URL, or the branch, tag or commit.
   private void DrawDetails(ScreenBuffer screen, Rect rect) {
     StyledLine title;
     string detail;
@@ -431,30 +497,26 @@ public sealed class ModsPage : Page {
       title = new StyledLine(Label(_actions.Current).TrimEnd('…'), Theme.Strong);
       detail = Detail(_actions.Current);
       if (Disabled(_actions.Current)) {
-        // Why the row does nothing now.
         detail = CommonText.StopServerFirst;
         style = Theme.Warning;
       }
     } else if (_focus.Index == 1 && _list.HasCurrent) {
       InstalledPackage package = _list.Current;
       int room = Math.Max(1, rect.Width - TextWidth.Of(package.Version) - 2);
-      title = new StyledLine(PackageCells.FitMiddle(package.DisplayName, room), Theme.Strong)
+      title = new StyledLine(PackageCells.FitMiddle(DisplayName(package), room), Theme.Strong)
           .Add("  " + package.Version);
       detail = Detail(package);
-      source = package.SourceNote;
+      source = SourceNoteOf(package);
     } else {
       return;
     }
 
     screen.Write(rect.X, rect.Y, new string('─', rect.Width), Theme.Border);
     screen.Write(rect.X, rect.Y + 1, title, rect.Right);
-    // The last row is that of the source, when the package has one to show; the sentence is
-    // then cut to the row that is left.
     int bottom = source is null ? rect.Bottom : rect.Bottom - 1;
     int rows = Math.Max(0, bottom - (rect.Y + 2));
     List<string> lines = TextWidth.Wrap(detail, rect.Width);
     if (rows > 0 && lines.Count > rows) {
-      // What has no row ends the last one in an ellipsis.
       lines[rows - 1] = TextWidth.Fit(string.Join(' ', lines.Skip(rows - 1)), rect.Width);
     }
 
@@ -474,10 +536,6 @@ public sealed class ModsPage : Page {
     }
   }
 
-  #endregion
-
-  #region Actions
-
   private void Run(ModAction action) {
     switch (action) {
       case ModAction.SetUpServer:
@@ -495,19 +553,12 @@ public sealed class ModsPage : Page {
     }
   }
 
-  /// The action menu of the selected package, or of the checked ones when there are any. What
-  /// changes the workspace cannot be chosen while its server runs, and says why; the menu
-  /// follows the server while it is open.
   private void ShowActions() {
-    // What the menu acts on is what the list has now: the menu takes every key until it
-    // closes.
     InstalledPackage package = _list.Current;
     InstalledPackage[] targets = _list.Checked.Count > 0 ? [.. _list.Targets] : [];
     Context.Show(new ServerMenu((menu, running) => Actions(menu, running, package, targets)));
   }
 
-  /// The action menu of a package, or of the checked ones when there are any, as it is while
-  /// the server of the workspace runs or does not. Each action closes the menu that shows it.
   private Menu Actions(
       ServerMenu shown, bool running, InstalledPackage package, InstalledPackage[] targets) {
     MenuItem Item(string label, Action run, string? reason = null) =>
@@ -522,22 +573,18 @@ public sealed class ModsPage : Page {
         Item(label, run, reason ?? (running ? CommonText.StopServerFirst : null));
 
     string identity = package.Identity;
-    // The identity as it is shown, without levimc.internal/ (prot/lip-tui.1.scd).
-    string displayName = package.DisplayName;
+    string displayName = DisplayName(package);
     string title;
     List<MenuItem> items;
     if (targets.Length > 0) {
-      // In the order of the list. lip update takes the source of each, and lip uninstall its
-      // identity.
-      string[] sources = [.. targets.Select(p => p.UpdateArgument).Distinct()];
+      string[] sources = [.. targets.Select(UpdateArgumentOf).Distinct()];
       string[] identities = [.. targets.Select(p => p.Identity)];
       title = ModsText.Checked(targets.Length);
       items = [
-        // Of the row that is highlighted, which may be none of the checked ones.
         Item(ModsText.DetailsOf(Cells.BareName(displayName)), () => ShowDetails(identity)),
         Change(
             ModsText.UpdateChecked(targets.Length),
-            () => Update(sources, ModsText.UpdateChecked(targets.Length), newest: true)),
+            () => Update(sources, ModsText.UpdateChecked(targets.Length))),
         Change(
             ModsText.UninstallChecked(targets.Length),
             () => Uninstall(identities, ModsText.UninstallChecked(targets.Length))),
@@ -546,22 +593,13 @@ public sealed class ModsPage : Page {
     } else {
       title = displayName;
       items = [Item(ModsText.Details, () => ShowDetails(identity))];
-      // By the source that the state file records, not by the identity, which would name the
-      // version tags of a repository: a package of a URL or of a local path has none, and a
-      // package of a branch, a tag or a commit would be moved back to them
-      // (prot/lip-update.1.scd). A package of the version tags, or of one version, moves
-      // to the highest version that fits. Updating a dependency makes it explicitly
-      // installed, which the plan says.
       items.Add(Change(
           ModsText.Update,
-          () => Update(
-              [package.UpdateArgument], ModsText.UpdateOperation(displayName), newest: true)));
-      // Only a repository has other versions to name.
+          () => Update([UpdateArgumentOf(package)], ModsText.UpdateOperation(displayName))));
       items.Add(Change(
           ModsText.UpdateTo, () => PromptUpdateTo(package),
-          package.Repository is null ? ModsText.UpdateToNeedsRepository : null));
+          RepositoryOf(package) is null ? ModsText.UpdateToNeedsRepository : null));
       if (package.Explicit) {
-        // lip uninstall refuses a dependency: it leaves with what needs it.
         items.Add(Change(
             ModsText.Uninstall,
             () => Uninstall([identity], ModsText.UninstallOperation(displayName))));
@@ -571,14 +609,9 @@ public sealed class ModsPage : Page {
     return new Menu(title, items);
   }
 
-  /// Shows what the catalogue says of a package, as the Get mods page does. The catalogue is
-  /// the one that every page shares (ModCatalogClient), which keeps what it read for a while:
-  /// the page keeps none of its own. While it is read, a dialog waits for it; Esc there
-  /// abandons the request. Nothing is written.
   private void ShowDetails(string identity) {
     CancellationTokenSource cancel = new();
-    // The catalogue is of no workspace. What the client kept answers at once.
-    Task<CatalogIndex> read = Context.Catalog.GetIndexAsync(cancel.Token);
+    Task<CatalogIndex> read = Context.Catalog.LoadAsync(refresh: false, cancel.Token);
     if (read.IsCompletedSuccessfully) {
       cancel.Dispose();
       ShowDetails(read.Result, identity);
@@ -608,7 +641,6 @@ public sealed class ModsPage : Page {
         anyWorkspace: true);
   }
 
-  /// Closes the dialog that waits for the catalogue; false when the user gave up waiting.
   private bool EndWait(Dialog wait) {
     if (!ReferenceEquals(_waiting, wait)) {
       return false;
@@ -620,15 +652,15 @@ public sealed class ModsPage : Page {
   }
 
   private void ShowDetails(CatalogIndex index, string identity) {
-    if (index.Find(identity) is { } mod) {
+    string idKey = Ids.PackageKey(identity.Split('#')[0]);
+    Package? mod = index.Packages.FirstOrDefault(p => Ids.PackageKey(p.Identifier) == idKey);
+    if (mod is not null) {
       Context.Show(new ModDetailsDialog(mod));
     } else {
       Context.Message(ModsText.Details, ModsText.NotInCatalogue);
     }
   }
 
-  /// Asks how to name what to install: by browsing for a local file or folder, or by typing
-  /// package arguments. selected is the way that is highlighted.
   private void PromptInstall(int selected = 0) =>
       Context.Show(new ChoiceDialog(
           ModsText.InstallTitle,
@@ -645,29 +677,22 @@ public sealed class ModsPage : Page {
           },
           selected: selected));
 
-  /// Asks for a local .zip, .mcmod, .mcmodpack, .mcpack, .mcaddon or .mcworld file, .toml package
-  /// file or folder (prot/lip-package.7.scd, "Local paths") with the file browser, from the
-  /// workspace, then installs it. The path is one package argument, whatever characters it has.
-  /// Esc goes back to the choice.
   private void BrowseInstall() {
     System.IO.Abstractions.IPath paths = Context.FileSystem.Path;
     WorkspaceList workspaces = Context.Workspaces;
     string workspace = Context.Workspace;
     Context.Show(PathPicker.OpenFile(
-        ModsText.InstallLocal, Context.Workspace, [".zip", ".mcmod", ".mcmodpack", ".mcpack", ".mcaddon", ".mcworld", ".toml"],
+        ModsText.InstallLocal, Context.Workspace,
+        [".zip", ".mcmod", ".mcmodpack", ".mcpack", ".mcaddon", ".mcworld", ".toml"],
         path => {
-          // The title names the file or the folder, not the way to it.
           string name = paths.GetFileName(path);
           Install([path], name.Length > 0 ? name : path);
         },
         cancel: () => PromptInstall(0),
-        // The folder that the browser starts at is no package.
         validate: path => workspaces.Same(path, workspace) ? ModsText.IsWorkspace : null,
         orFolder: true));
   }
 
-  /// Asks for the package arguments of lip install, then installs them. Esc goes back to the
-  /// choice.
   private void TypeInstall() =>
       Context.Show(new PromptDialog(
           ModsText.InstallTitle,
@@ -681,19 +706,30 @@ public sealed class ModsPage : Page {
               SplitArguments(values[0]).Count == 0 ? CommonText.Required : null));
 
   private void Install(IReadOnlyList<string> arguments, string name) {
-    LipClient client = Context.Client;
-    // The plan that the user applies confirms what a setup uninstalls.
+    LipWorkspace client = Context.Client;
     Context.PlanAndRun(
         ModsText.InstallOperation(name),
-        run => client.Install(
-            arguments, run.DryRun, run.Token, run.AcceptEula, confirmed: true, run.Session));
+        async run => {
+          if (run.DryRun) {
+            return PlanOutcome.Of(await run.Engine.PlanAsync(arguments, update: false, run.Token));
+          }
+
+          LipClients.UseOptions(client, false, false, GameConsent.License, run.AcceptEula);
+          try {
+            bool ignoreScripts = await client.IgnoreScriptsAsync(false, run.Token);
+            await run.Engine.InstallAsync(
+                arguments, new OperationOptions(DryRun: false, IgnoreScripts: ignoreScripts),
+                run.Token);
+            return PlanOutcome.Empty;
+          }
+          finally {
+            LipClients.UseOptions(client, false, false);
+          }
+        });
   }
 
-  /// Asks for the ref of lip update package@ref, then updates the package to it: the
-  /// repository of its source, with the variant, at the ref. The server may have started since
-  /// the menu was made.
   private void PromptUpdateTo(InstalledPackage package) {
-    if (package.Repository is not { } repository
+    if (RepositoryOf(package) is not { } repository
         || Context.RefuseWhileServerRuns(ModsText.UpdateToTitle)) {
       return;
     }
@@ -703,68 +739,123 @@ public sealed class ModsPage : Page {
         [new PromptField(repository + "@", "", ModsText.RefPlaceholder)],
         values => {
           string argument = $"{repository}@{RefOf(values[0])}";
-          Update([argument], ModsText.UpdateOperation(argument), newest: false);
+          Update([argument], ModsText.UpdateOperation(argument));
         },
         validate: values => RefOf(values[0]) is null ? ModsText.RefInvalid : null));
   }
 
-  /// What follows the @ of a package argument, as the user wrote it with or without the @: a
-  /// version, or branch:, tag: or rev: with a name (prot/lip-package.7.scd, "Sources"); null
-  /// when it is none of them.
   private static string? RefOf(string text) {
     string value = text.Trim();
     if (value.StartsWith('@')) {
       value = value[1..];
     }
 
-    return GitRef.TryParse(value, out GitRef? gitRef, out _) ? gitRef.ToString() : null;
+    if (Versions.Parse(value) is not null) {
+      return value;
+    }
+
+    if (value.StartsWith("rev:", StringComparison.Ordinal)) {
+      string commit = value["rev:".Length..];
+      return CommitRegex().IsMatch(commit) ? $"rev:{commit.ToLowerInvariant()}" : null;
+    }
+
+    if (value.StartsWith("branch:", StringComparison.Ordinal)
+        || value.StartsWith("tag:", StringComparison.Ordinal)) {
+      string name = value[(value.IndexOf(':') + 1)..];
+      return name.Length > 0 && !name.Contains(' ') && !name.Contains("..") ? value : null;
+    }
+
+    return null;
   }
 
-  /// Updates every mod that the user installed as Update updates one, which lip update
-  /// without operands does not: it keeps a mod that was installed at one version there.
   private void UpdateAll() {
-    LipClient client = Context.Client;
-    Context.PlanAndRun(
-        ModsText.UpdateAll,
-        run => Newest(client.UpdateMods(run.DryRun, run.Token, run.Session, confirmed: true)),
-        _list.Checked.Clear);
+    List<string> args = [];
+    List<(string DisplayName, string LocalPath)> missingLocal = [];
+    System.IO.Abstractions.IFileSystem fs = Context.FileSystem;
+    foreach (InstalledPackage package in _list.Items.Where(CanCheck)) {
+      if (package.Ref.StartsWith("file:", StringComparison.OrdinalIgnoreCase)
+          && Uri.TryCreate(package.Ref, UriKind.Absolute, out Uri? uri)
+          && !fs.File.Exists(uri.LocalPath)
+          && !fs.Directory.Exists(uri.LocalPath)) {
+        missingLocal.Add((Ids.DisplayId(package.Identity), uri.LocalPath));
+        continue;
+      }
+
+      string arg = UpdateArgumentOf(package);
+      if (!args.Contains(arg, StringComparer.Ordinal)) {
+        args.Add(arg);
+      }
+    }
+
+    if (args.Count == 0 && missingLocal.Count == 0) {
+      return;
+    }
+
+    Update(args, ModsText.UpdateAll, missingLocal);
   }
 
-  /// Updates the packages that the arguments name. newest: the update is to the newest
-  /// version that fits, as Update and Update all mean it, and not to a version or a ref
-  /// that the user named.
-  private void Update(IReadOnlyList<string> arguments, string title, bool newest) {
-    LipClient client = Context.Client;
+  private void Update(
+      IReadOnlyList<string> arguments,
+      string title,
+      IReadOnlyList<(string DisplayName, string LocalPath)>? missingLocal = null) {
+    LipWorkspace client = Context.Client;
     Context.PlanAndRun(
         title,
-        run => {
-          Task<OperationResult> update =
-              client.Update(arguments, run.DryRun, run.Token, run.Session, confirmed: true);
-          return newest ? Newest(update) : update;
+        async run => {
+          if (missingLocal is not null) {
+            foreach ((string displayName, string localPath) in missingLocal) {
+              await client.UserInteraction.PrintWarning(
+                  $"Keeping package '{displayName}' as it is: {localPath}, which it was"
+                  + " installed from, does not exist any more.");
+            }
+          }
+
+          if (arguments.Count == 0) {
+            return PlanOutcome.Empty;
+          }
+
+          if (run.DryRun) {
+            return PlanOutcome.Of(await run.Engine.PlanAsync(arguments, update: true, run.Token));
+          }
+
+          LipClients.UseOptions(client, false, false, GameConsent.Always, acceptEula: true);
+          try {
+            bool ignoreScripts = await client.IgnoreScriptsAsync(false, run.Token);
+            await run.Engine.UpdateAsync(
+                arguments, new OperationOptions(DryRun: false, IgnoreScripts: ignoreScripts),
+                run.Token);
+            return PlanOutcome.Empty;
+          }
+          finally {
+            LipClients.UseOptions(client, false, false);
+          }
         },
         _list.Checked.Clear);
   }
 
-  /// The result of an update to the newest version that fits. The interface asks for it
-  /// without the version that a mod was installed at (InstalledPackage.UpdateArgument), so
-  /// for a mod that is at its newest version already, lip would do nothing but record that
-  /// source in place of the one with the version. That is nothing that the user asked for
-  /// or would see, so such an update has nothing to carry out: its plan says that nothing
-  /// would change, however often it is asked for, and the record stays as it is. An update
-  /// to a version that the user names is carried out as it is, the record included.
-  private static async Task<OperationResult> Newest(Task<OperationResult> update) {
-    OperationResult result = await update;
-    return result.OnlySources ? OperationResult.Unchanged : result;
-  }
-
   private void Uninstall(IReadOnlyList<string> identities, string title) {
-    LipClient client = Context.Client;
+    LipWorkspace client = Context.Client;
     Context.PlanAndRun(
-        title, run => client.Uninstall(identities, run.DryRun, run.Token, run.Session, confirmed: true),
+        title,
+        async run => {
+          if (run.DryRun) {
+            bool ignoreScripts = await client.IgnoreScriptsAsync(false, run.Token);
+            await run.Engine.UninstallAsync(
+                identities, new OperationOptions(DryRun: true, IgnoreScripts: ignoreScripts),
+                run.Token);
+            return PlanOutcome.Of([
+              .. identities.Select(id => new PlannedPackage(id, "", "uninstall", false)),
+            ]);
+          }
+
+          bool ignore = await client.IgnoreScriptsAsync(false, run.Token);
+          await run.Engine.UninstallAsync(
+              identities, new OperationOptions(DryRun: false, IgnoreScripts: ignore), run.Token);
+          return PlanOutcome.Empty;
+        },
         _list.Checked.Clear);
   }
 
-  /// The words of a line of arguments; a word in double quotes may hold spaces.
   private static List<string> SplitArguments(string text) {
     List<string> words = [];
     System.Text.StringBuilder word = new();
@@ -790,10 +881,10 @@ public sealed class ModsPage : Page {
       words.Add(word.ToString());
     }
 
-    // A pair of quotes with nothing between them names nothing.
     words.RemoveAll(w => w.Length == 0);
     return words;
   }
 
-  #endregion
+  [GeneratedRegex(@"^[0-9a-fA-F]{40}\z")]
+  private static partial Regex CommitRegex();
 }

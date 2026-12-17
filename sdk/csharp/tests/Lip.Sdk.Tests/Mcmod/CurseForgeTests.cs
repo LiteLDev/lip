@@ -189,7 +189,7 @@ public class CurseForgeTests {
     // Act / Assert: the game stays as it is; installing a package of CurseForge is no setup.
     DependencyResolutionException ex = await Assert.ThrowsAsync<DependencyResolutionException>(
         () => ws.Service.Install(["curseforge.com/100"], _options));
-    Assert.Contains(ex.Hints, h => h.Contains("lip setup", StringComparison.Ordinal));
+    Assert.Contains(ex.Hints, h => h.Contains("does not change", StringComparison.Ordinal));
     LockFile lockFile = await ws.Lock();
     Assert.DoesNotContain(lockFile.Packages, p => p.Id == "curseforge.com/100");
     Assert.Equal(WorkspaceHarness.GameVersion,

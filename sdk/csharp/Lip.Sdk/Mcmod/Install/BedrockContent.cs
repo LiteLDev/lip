@@ -11,22 +11,22 @@ namespace Lip.Sdk.Mcmod.Install;
 /// A pack that a package installs or owns (prot/lip-workspace.7.scd, "Bedrock content"): its
 /// pack id, the header.version of its manifest.json (null for a pack read from the files a package
 /// owns), and its kinds.
-public sealed record BedrockPack(string Id, JsonNode? Version, bool Behavior, bool Resource);
+internal sealed record BedrockPack(string Id, JsonNode? Version, bool Behavior, bool Resource);
 
 /// One file that Bedrock content writes: the workspace-relative target, and where its content is.
 /// Owned is false for the files of a world, which no package owns.
-public sealed record BedrockWrite(string Target, ISource Source, string Key, bool Owned);
+internal sealed record BedrockWrite(string Target, ISource Source, string Key, bool Owned);
 
 /// What the Bedrock content assets of a package write (prot/lip-workspace.7.scd, "Bedrock
 /// content"): the files, the packs, and the world directories of its "mcworld" assets
 /// (workspace-relative, without a trailing '/').
-public sealed record BedrockPlan(
+internal sealed record BedrockPlan(
     IReadOnlyList<BedrockWrite> Writes,
     IReadOnlyList<BedrockPack> Packs,
     IReadOnlyList<string> Worlds);
 
 /// Reads "mcpack", "mcaddon" and "mcworld" assets (prot/lip-workspace.7.scd, "Bedrock content").
-public static partial class BedrockContent {
+internal static partial class BedrockContent {
   public const string BehaviorPacksDirectory = "behavior_packs";
   public const string ResourcePacksDirectory = "resource_packs";
   public const string WorldsDirectory = "worlds";

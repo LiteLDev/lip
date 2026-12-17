@@ -4,6 +4,7 @@ import java.io.File;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
+import org.levimc.lip.ErrorCodes;
 import org.levimc.lip.LipException;
 import org.levimc.lip.versions.GameVersion;
 import org.levimc.lip.Cancel;
@@ -51,7 +52,7 @@ public final class TestGame implements GameProvider {
             throws LipException {
         String version = Engine.gameVersionString(wanted);
         calls.add("install " + version + " " + buildHint);
-        if (fixed) throw new LipException(LipException.ERR_PKG_OPERATION_FAILED, "this test cannot install the game " + version);
+        if (fixed) throw new LipException(ErrorCodes.ERR_PKG_OPERATION_FAILED, "this test cannot install the game " + version);
         game = installs != null ? installs : version;
     }
 }

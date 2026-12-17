@@ -1,82 +1,48 @@
 package config
 
 import (
-	"errors"
 	"net/url"
 	"regexp"
 	"strings"
+
+	lip "github.com/LiteLDev/lip/sdk/go"
+	"github.com/LiteLDev/lip/sdk/go/host"
+	"github.com/LiteLDev/lip/sdk/go/internal/envproxy"
+	"github.com/LiteLDev/lip/sdk/go/internal/githubproxy"
 )
 
-// ErrInvalidGithubProxy is the error of NormalizeGithubProxy for a value that
-// is not an http or https URL with a host. Its text is the stable error code
-// ERR_PKG_INVALID_GITHUB_PROXY.
-var ErrInvalidGithubProxy = errors.New("ERR_PKG_INVALID_GITHUB_PROXY")
-
-// EffectiveGithubProxy is the proxy that the GitHub requests go through
-// (prot/config.toml.5.scd, "User configuration"): when github_proxy is
-// configured, its value, where "" sends them directly; when it is not, the
-// automatic proxy when the user is in mainland China, and "" (directly)
-// otherwise. inMainlandChina is called only when github_proxy is not
-// configured; nil is InMainlandChina.
-//
-// The result is what engine.Options.GithubProxy and the other GithubProxy
-// options of the SDK take.
-func EffectiveGithubProxy(value string, configured bool, inMainlandChina func() bool) string {
-	if configured {
-		return value
-	}
-	if inMainlandChina == nil {
-		inMainlandChina = InMainlandChina
-	}
-	if inMainlandChina() {
-		return AutomaticGithubProxy
-	}
-	return ""
-}
-
-// NormalizeGithubProxy validates and normalises a GitHub proxy that a user
-// typed into a settings page, as LeviLauncher does: white space around it is
-// trimmed; an empty value selects DefaultGithubProxy (the settings' "restore
-// the default"); otherwise it must be an absolute http or https URL with a
-// host, and its path loses its trailing '/'s. Anything else is
-// ErrInvalidGithubProxy.
-//
-// It is a launcher's input rule, stricter than github_proxy: it accepts no
-// empty value, which in config.toml sends the GitHub requests directly
-// (prot/config.toml.5.scd, "User configuration"). An application that
-// writes config.toml validates with IsValidGithubProxy instead.
-func NormalizeGithubProxy(raw string) (string, error) {
-	trimmed := strings.TrimSpace(raw)
+// NormalizeGithubProxy validates and normalizes a github_proxy value; fails
+// with ERR_PKG_INVALID_GITHUB_PROXY when invalid.
+func NormalizeGithubProxy(value string) (string, error) {
+	trimmed := strings.TrimSpace(value)
 	if trimmed == "" {
-		return DefaultGithubProxy, nil
+		return automaticProxy, nil
 	}
 	parsed, err := url.Parse(trimmed)
 	if err != nil || !parsed.IsAbs() || parsed.Host == "" {
-		return "", ErrInvalidGithubProxy
+		return "", &lip.Error{
+			Code:    lip.CodeInvalidGithubProxy,
+			Message: "github_proxy must be an absolute http or https URL with a host",
+		}
 	}
 	if !strings.EqualFold(parsed.Scheme, "http") && !strings.EqualFold(parsed.Scheme, "https") {
-		return "", ErrInvalidGithubProxy
+		return "", &lip.Error{
+			Code:    lip.CodeInvalidGithubProxy,
+			Message: "github_proxy scheme must be http or https",
+		}
 	}
 	parsed.Path = strings.TrimRight(parsed.Path, "/")
 	parsed.RawPath = ""
 	return parsed.String(), nil
 }
 
-// uriRegex is the syntax of a URI (RFC 3986) as config.schema.toml's format
-// "uri" checks it: a scheme, then ':' and the rest, of the characters that a
-// URI may hold.
 var uriRegex = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*:[A-Za-z0-9\-._~:/?#\[\]@!$&'()*+,;=%]*$`)
 
-// IsValidGithubProxy reports whether a string is a valid value of
-// github_proxy (config.schema.toml): empty, or a URI. A Windows or Unix path
-// is not one.
+// IsValidGithubProxy reports whether value is a valid github_proxy value.
 func IsValidGithubProxy(value string) bool {
-	return value == "" || IsURI(value)
-}
-
-// IsURI reports whether a string is an absolute URI (RFC 3986), as the
-// format "uri" of the schemas requires.
-func IsURI(value string) bool {
+	if value == "" {
+		return true
+	}
 	if !uriRegex.MatchString(value) {
 		return false
 	}
@@ -84,18 +50,63 @@ func IsURI(value string) bool {
 	return err == nil && u.IsAbs()
 }
 
-// DescribeGithubProxy describes a github_proxy value for a log: only its
-// scheme and host, since its user info, path or query may carry a token.
-// configured false is a github_proxy that is not configured.
-func DescribeGithubProxy(value string, configured bool) string {
-	switch {
-	case !configured:
+// DescribeGithubProxy formats a github_proxy value for logs (scheme and host
+// only).
+func DescribeGithubProxy(value *string, configured bool) string {
+	if !configured || value == nil {
 		return "(not configured)"
-	case value == "":
+	}
+	if *value == "" {
 		return "(empty: GitHub is reached directly)"
 	}
-	if u, err := url.Parse(value); err == nil && u.IsAbs() && u.Host != "" {
+	if u, err := url.Parse(*value); err == nil && u.IsAbs() && u.Host != "" {
 		return u.Scheme + "://" + u.Host + "/..."
 	}
 	return "(a value that is not an absolute URL)"
+}
+
+// EffectiveGithubProxy returns the effective GitHub proxy URI, or "" for
+// direct access.
+func EffectiveGithubProxy(value *string, configured, inMainlandChina bool) string {
+	if configured {
+		if value == nil {
+			return ""
+		}
+		return *value
+	}
+	if inMainlandChina {
+		return automaticProxy
+	}
+	return ""
+}
+
+// Rewrite rewrites a GitHub request URL through proxy, or returns nil when no
+// proxy applies.
+func Rewrite(proxy string, u *url.URL) *url.URL {
+	if u == nil {
+		return nil
+	}
+	rewritten, ok := githubproxy.Rewrite(proxy, u.String())
+	if !ok {
+		return nil
+	}
+	parsed, err := url.Parse(rewritten)
+	if err != nil {
+		return nil
+	}
+	return parsed
+}
+
+// ProxyFromEnvironment resolves the HTTP proxy for u from environment
+// variables via getEnv.GetEnv (prot/lip.1.scd, ENVIRONMENT); nil when none
+// applies.
+func ProxyFromEnvironment(u *url.URL, getEnv host.Environment) *url.URL {
+	if u == nil || getEnv == nil {
+		return nil
+	}
+	p, err := envproxy.For(u, getEnv.GetEnv, nil)
+	if err != nil {
+		return nil
+	}
+	return p
 }

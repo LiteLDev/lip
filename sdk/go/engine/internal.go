@@ -3,8 +3,8 @@ package engine
 import (
 	"fmt"
 
-	"github.com/LiteLDev/lip/sdk/go/pkgmodel"
-	"github.com/LiteLDev/lip/sdk/go/ref"
+	"github.com/LiteLDev/lip/sdk/go/internal/pkgmodel"
+	"github.com/LiteLDev/lip/sdk/go/internal/ref"
 )
 
 // The packages of levimc.internal (pkgmodel.InternalDomain): the content

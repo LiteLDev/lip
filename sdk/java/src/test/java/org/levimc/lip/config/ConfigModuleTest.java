@@ -18,6 +18,7 @@ import org.levimc.lip.Cancel;
 import org.levimc.lip.LipException;
 import org.levimc.lip.host.Host;
 import org.levimc.lip.host.TestEnvironment;
+import org.levimc.lip.internal.GithubProxyCore;
 
 /** The operations of the module config (lip-sdk(3), "config"). */
 public class ConfigModuleTest {
@@ -37,7 +38,7 @@ public class ConfigModuleTest {
         store.set(Scope.USER, Config.LANGUAGE, "zh-Hans", null);
         assertEquals("zh-Hans", store.get(Scope.USER, Config.LANGUAGE, null));
         assertTrue(new File(host.environment().configDir(), ConfigStore.FILE_NAME).isFile());
-        assertEquals(GithubProxy.AUTOMATIC, store.effectiveGithubProxy());
+        assertEquals(GithubProxyCore.AUTOMATIC, store.effectiveGithubProxy());
         assertEquals("", Config.open(host("Europe/Berlin"), null).effectiveGithubProxy());
         store.delete(Scope.USER, Config.LANGUAGE, null);
         assertNull(store.get(Scope.USER, Config.LANGUAGE, null));
@@ -67,7 +68,7 @@ public class ConfigModuleTest {
 
     @Test
     public void theGithubProxyOperations() throws Exception {
-        assertEquals(GithubProxy.DEFAULT, Config.normalizeGithubProxy(" "));
+        assertEquals(GithubProxyCore.DEFAULT, Config.normalizeGithubProxy(" "));
         try {
             Config.normalizeGithubProxy("ftp://x");
             fail();
@@ -76,11 +77,11 @@ public class ConfigModuleTest {
         }
         assertTrue(Config.isValidGithubProxy(""));
         assertFalse(Config.isValidGithubProxy("not a url"));
-        assertEquals(GithubProxy.AUTOMATIC, Config.effectiveGithubProxy(null, false, true));
+        assertEquals(GithubProxyCore.AUTOMATIC, Config.effectiveGithubProxy(null, false, true));
         assertEquals("", Config.effectiveGithubProxy(null, false, false));
         assertEquals("", Config.effectiveGithubProxy("", true, true));
-        assertEquals("https://p.test/https://github.com/o/r.git",
-                Config.rewrite("https://p.test", "https://github.com/o/r.git"));
+        assertEquals(URI.create("https://p.test/https://github.com/o/r.git"),
+                Config.rewrite("https://p.test", URI.create("https://github.com/o/r.git")));
         assertTrue(Config.isMainlandChina("Asia/Shanghai", Collections.<String>emptyList()));
     }
 

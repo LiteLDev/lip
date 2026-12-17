@@ -3,23 +3,8 @@ name: PR Check (CLI)
 # Lints, builds (trimmed, self-contained), and tests lip (cli/) on pull requests affecting the CLI,
 # the C# SDK it references, or the shared protocol/build files.
 on:
-  pull_request:
-    paths:
-      - 'cli/**'
-      - 'sdk/csharp/**'
-      - 'prot/**'
-      - 'conformance/**'
-      - 'Directory.Build.props'
-      - 'Directory.Packages.props'
-      - 'global.json'
-      - 'lip.slnx'
-      - '.editorconfig'
-      - '.github/workflows/pr-check-cli.yml'
+  workflow_call:
   workflow_dispatch:
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
 
 permissions:
   contents: read

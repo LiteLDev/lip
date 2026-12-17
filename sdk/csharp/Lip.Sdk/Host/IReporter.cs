@@ -1,6 +1,7 @@
 namespace Lip.Sdk.Host;
 
-/// Tells the user what the SDK does (prot/lip-sdk.3.scd, "Host interfaces", Reporter).
+/// Receives user-facing messages and progress records from the SDK (prot/lip-sdk.3.scd, "Host
+/// interfaces"). Must be safe to call from several threads.
 public interface IReporter {
   void Info(string message);
 
@@ -10,6 +11,5 @@ public interface IReporter {
 
   void Error(string message);
 
-  /// The progress of a task of the SDK.
-  void Progress(Progress progress);
+  void Progress(Progress record);
 }

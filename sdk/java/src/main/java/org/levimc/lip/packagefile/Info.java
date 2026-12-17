@@ -9,10 +9,11 @@ public final class Info {
     private final List<String> tags;
     private final String logo;
 
-    Info(String name, String description, List<String> tags, String logo) {
+    public Info(String name, String description, List<String> tags, String logo) {
         this.name = name;
         this.description = description;
-        this.tags = java.util.Collections.unmodifiableList(new java.util.ArrayList<>(tags));
+        this.tags = tags == null ? java.util.Collections.emptyList()
+                : java.util.Collections.unmodifiableList(new java.util.ArrayList<>(tags));
         this.logo = logo;
     }
 

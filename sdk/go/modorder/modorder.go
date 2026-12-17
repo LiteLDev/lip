@@ -1,18 +1,10 @@
-// Package modorder computes the order the native loader loads the Mods of an
-// instance in, and writes it to mods/.load_order.json before a launch
-// (prot/lip-modorder.5.scd).
-//
-// A Mod comes after the Mods of the packages its package depends on, directly
-// or through other installed packages (the dependencies recorded in
-// .lip/state.json); Mods of packages that depend on each other form one group.
-// Mods that do not depend on each other keep the preferred order: the names
-// the launcher keeps for the instance, then the other folders by name. The
-// native loader reads the file (Load) and falls back to the ordinal order of
-// the names without it.
+// Package modorder computes, writes and reads the mod load order of an
+// instance (prot/lip-sdk.3.scd, "modorder"; prot/lip-modorder.5.scd).
 package modorder
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"math"
 	"os"
@@ -23,42 +15,48 @@ import (
 
 	json "github.com/goccy/go-json"
 
-	"github.com/LiteLDev/lip/sdk/go/graph"
-	"github.com/LiteLDev/lip/sdk/go/install"
-	"github.com/LiteLDev/lip/sdk/go/pkgfile"
-	"github.com/LiteLDev/lip/sdk/go/pkgmodel"
-	"github.com/LiteLDev/lip/sdk/go/ref"
+	lip "github.com/LiteLDev/lip/sdk/go"
+	"github.com/LiteLDev/lip/sdk/go/internal/graph"
+	"github.com/LiteLDev/lip/sdk/go/internal/install"
+	"github.com/LiteLDev/lip/sdk/go/internal/pkgfile"
+	"github.com/LiteLDev/lip/sdk/go/internal/pkgmodel"
+	"github.com/LiteLDev/lip/sdk/go/internal/ref"
 )
 
-// FileName is the order file, relative to the mods directory.
-const FileName = ".load_order.json"
+const (
+	orderFileName                = ".load_order.json"
+	orderFormatVersion           = 1
+	legacyOrderFileName          = "mods_load_order.json"
+	legacyConfigFileName         = "mods_config.json"
+	legacyMigratedConfigFileName = "mods_config.json.migrated"
+)
 
-// FormatVersion is the format_version written to the order file.
-const FormatVersion = 1
-
-// File is the content of the order file.
-type File struct {
-	FormatVersion int `json:"format_version"`
-	// Order are the Mod folder names under mods/, in load order.
-	Order []string `json:"order"`
+type orderFile struct {
+	FormatVersion int      `json:"format_version"`
+	Order         []string `json:"order"`
 }
 
-// node is a Mod folder and the package that owns it, if any.
 type node struct {
 	folder string
-	pkg    int // index into the state file's packages, or -1
+	pkg    int
 }
 
-// Folders lists the mod directories of an instance: the directories
-// directly in modsDir whose names do not start with '.'. It returns nil,
-// nil when modsDir does not exist.
-func Folders(modsDir string) ([]string, error) {
+func checkCtx(ctx context.Context) error {
+	if ctx != nil {
+		if err := ctx.Err(); err != nil {
+			return &lip.Error{Code: lip.CodeTaskCancelled, Message: err.Error(), Err: err}
+		}
+	}
+	return nil
+}
+
+func readFolders(modsDir string) ([]string, error) {
 	entries, err := os.ReadDir(modsDir)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return nil, nil
 		}
-		return nil, err
+		return nil, &lip.Error{Code: lip.CodeOperationFailed, Message: err.Error(), Err: err}
 	}
 	folders := []string{}
 	for _, e := range entries {
@@ -71,26 +69,24 @@ func Folders(modsDir string) ([]string, error) {
 	return folders, nil
 }
 
-// Compute is the load order of the Mod folders under <instanceDir>/mods
-// (prot/lip-modorder.5.scd, "Writing"), with preferred the names in the order
-// the launcher keeps for the instance ("Preferred order"), nil for none. It
-// is nil when the instance has no mods directory.
-func Compute(instanceDir string, preferred []string) ([]string, error) {
-	folders, err := Folders(filepath.Join(instanceDir, "mods"))
+// Compute computes the mod load order of instance with optional preferred
+// ordering (prot/lip-modorder.5.scd, "Writing").
+func Compute(ctx context.Context, instance string, preferred []string) ([]string, error) {
+	if err := checkCtx(ctx); err != nil {
+		return nil, err
+	}
+	folders, err := readFolders(filepath.Join(instance, "mods"))
 	if err != nil || folders == nil {
 		return nil, err
 	}
-	lf, ok, err := pkgfile.LoadWorkspace(instanceDir)
+	lf, ok, err := pkgfile.LoadWorkspace(instance)
 	if err != nil || !ok {
 		lf = nil
 	}
-	return Order(folders, lf, preferred), nil
+	return computeOrder(folders, lf, preferred), nil
 }
 
-// Order is the load order of the mod directories folders given the state
-// file lock of the instance (nil for none) and its preferred order preferred
-// (nil for none), as prot/lip-modorder.5.scd, "Writing", computes it.
-func Order(folders []string, lock *pkgmodel.LockFile, preferred []string) []string {
+func computeOrder(folders []string, lock *pkgmodel.LockFile, preferred []string) []string {
 	var packages []pkgmodel.LockedPackage
 	side, platform := "", ""
 	if lock != nil {
@@ -100,9 +96,6 @@ func Order(folders []string, lock *pkgmodel.LockFile, preferred []string) []stri
 	return order(folders, packages, side, platform, preferred)
 }
 
-// preferredOrder sorts nodes in the preferred order: each at the place of
-// the first name of preferred equal to its folder, then the others by their
-// folder names with A-Z folded to a-z, then by their names.
 func preferredOrder(nodes []node, preferred []string) {
 	place := map[string]int{}
 	for i, name := range preferred {
@@ -128,11 +121,8 @@ func preferredOrder(nodes []node, preferred []string) {
 	})
 }
 
-// order sorts folders by dependency, ties by the preferred order.
 func order(folders []string, packages []pkgmodel.LockedPackage, side, platform string, preferred []string) []string {
-	// The owner of a folder is the first package with a file mods/<g> or
-	// below it, <g> equal to the folder ASCII case-insensitively.
-	owner := map[string]int{} // folded folder name -> package index
+	owner := map[string]int{}
 	for i, p := range packages {
 		for _, f := range p.Files {
 			rest, ok := strings.CutPrefix(f, "mods/")
@@ -157,8 +147,6 @@ func order(folders []string, packages []pkgmodel.LockedPackage, side, platform s
 	}
 	preferredOrder(nodes, preferred)
 
-	// The packages each package depends on, directly or through other
-	// packages of the state file.
 	byID := map[string][]int{}
 	for i := range packages {
 		id := ref.Fold(packageID(&packages[i]))
@@ -190,7 +178,7 @@ func order(folders []string, packages []pkgmodel.LockedPackage, side, platform s
 		return seen
 	}
 
-	order := graph.InstallOrderIndices(len(nodes), func(i int) []int {
+	idx := graph.InstallOrderIndices(len(nodes), func(i int) []int {
 		p := nodes[i].pkg
 		if p < 0 {
 			return nil
@@ -204,8 +192,8 @@ func order(folders []string, packages []pkgmodel.LockedPackage, side, platform s
 		}
 		return out
 	})
-	result := make([]string, len(order))
-	for k, i := range order {
+	result := make([]string, len(idx))
+	for k, i := range idx {
 		result[k] = nodes[i].folder
 	}
 	return result
@@ -219,9 +207,6 @@ func packageID(p *pkgmodel.LockedPackage) string {
 	return id
 }
 
-// dependencyIDs are the folded package ids (without variant) a package
-// depends on in the entry for the workspace environment; a location without
-// '/' stands for github.com/LiteLDev/<location>.
 func dependencyIDs(p *pkgmodel.LockedPackage, side, platform string) []string {
 	document, err := pkgfile.Parse(p.Manifest)
 	if err != nil || document == nil {
@@ -234,7 +219,7 @@ func dependencyIDs(p *pkgmodel.LockedPackage, side, platform string) []string {
 	var out []string
 	for _, d := range entry.Deps {
 		if strings.HasPrefix(d.Key, "@") {
-			continue // a fake dependency ("@modpack", "@library", ...) names no package
+			continue
 		}
 		key := pkgmodel.ExpandBare(d.Key)
 		source, err := ref.Parse(key, true)
@@ -246,9 +231,7 @@ func dependencyIDs(p *pkgmodel.LockedPackage, side, platform string) []string {
 	return out
 }
 
-// Content is the content of a load order file that holds order:
-// format_version 1, indented by two spaces, with a final line break.
-func Content(order []string) []byte {
+func formatContent(order []string) []byte {
 	if order == nil {
 		order = []string{}
 	}
@@ -256,43 +239,37 @@ func Content(order []string) []byte {
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
 	enc.SetIndent("", "  ")
-	_ = enc.Encode(File{FormatVersion: FormatVersion, Order: order}) // cannot fail
+	_ = enc.Encode(orderFile{FormatVersion: orderFormatVersion, Order: order})
 	return buf.Bytes()
 }
 
-// Write computes the order with the preferred order preferred (Compute)
-// and writes <instanceDir>/mods/.load_order.json atomically, leaving the
-// file untouched when its content would not change. It writes nothing when
-// the instance has no mods directory.
-func Write(instanceDir string, preferred []string) error {
-	folders, err := Compute(instanceDir, preferred)
+// Write computes and atomically writes mods/.load_order.json for instance
+// (prot/lip-modorder.5.scd, "Writing").
+func Write(ctx context.Context, instance string, preferred []string) error {
+	if err := checkCtx(ctx); err != nil {
+		return err
+	}
+	folders, err := Compute(ctx, instance, preferred)
 	if err != nil || folders == nil {
 		return err
 	}
-	path := filepath.Join(instanceDir, "mods", FileName)
-	data := Content(folders)
+	path := filepath.Join(instance, "mods", orderFileName)
+	data := formatContent(folders)
 	if old, err := os.ReadFile(path); err == nil && bytes.Equal(old, data) {
 		return nil
 	}
 	tmp := path + ".tmp"
 	if err := os.WriteFile(tmp, data, 0o644); err != nil {
-		return err
+		return &lip.Error{Code: lip.CodeOperationFailed, Message: err.Error(), Err: err}
 	}
 	if err := os.Rename(tmp, path); err != nil {
 		_ = os.Remove(tmp)
-		return err
+		return &lip.Error{Code: lip.CodeOperationFailed, Message: err.Error(), Err: err}
 	}
 	return nil
 }
 
-// LoadOrder is the order in which a reader loads the mod directories
-// folders given the content of the order file, nil when there is none
-// (prot/lip-modorder.5.scd, "Reading"): first the folders the file's order names,
-// in its order, each name compared ignoring case, each folder at most
-// once; then the others in ordinal order of their names. A file that is
-// not JSON, or not an object whose order is an array, gives the ordinal
-// order of the names.
-func LoadOrder(folders []string, file []byte) []string {
+func loadOrder(folders []string, file []byte) []string {
 	sorted := slices.Clone(folders)
 	slices.Sort(sorted)
 	if file == nil {
@@ -328,50 +305,40 @@ func LoadOrder(folders []string, file []byte) []string {
 	return out
 }
 
-// Load is the order in which a reader loads the mod directories of
-// <instanceDir>/mods (LoadOrder), nil when it has no mods directory.
-func Load(instanceDir string) ([]string, error) {
-	modsDir := filepath.Join(instanceDir, "mods")
-	folders, err := Folders(modsDir)
+// Load reads the mod load order of instance (prot/lip-modorder.5.scd,
+// "Reading").
+func Load(ctx context.Context, instance string) ([]string, error) {
+	if err := checkCtx(ctx); err != nil {
+		return nil, err
+	}
+	modsDir := filepath.Join(instance, "mods")
+	folders, err := readFolders(modsDir)
 	if err != nil || folders == nil {
 		return nil, err
 	}
-	data, err := os.ReadFile(filepath.Join(modsDir, FileName))
+	data, err := os.ReadFile(filepath.Join(modsDir, orderFileName))
 	if err != nil {
 		data = nil
 	}
-	return LoadOrder(folders, data), nil
+	return loadOrder(folders, data), nil
 }
 
-// The files in which earlier versions of LeviLauncher for Android kept the
-// preferred order of an instance, in mods/ (prot/lip-modorder.5.scd, "Preferred
-// order").
-const (
-	LegacyOrderFileName          = "mods_load_order.json"
-	LegacyConfigFileName         = "mods_config.json"
-	LegacyMigratedConfigFileName = "mods_config.json.migrated"
-)
-
-// LegacyPreferred reads the preferred order from the earlier files of
-// LeviLauncher for Android in modsDir, by the first of them that exists
-// (prot/lip-modorder.5.scd, "Preferred order"); nil when none gives one.
-func LegacyPreferred(modsDir string) []string {
+// LegacyPreferred reads legacy preferred mod ordering from modsDirectory
+// (prot/lip-modorder.5.scd, "Preferred order").
+func LegacyPreferred(modsDirectory string) []string {
 	files := map[string][]byte{}
-	for _, name := range []string{LegacyOrderFileName, LegacyMigratedConfigFileName, LegacyConfigFileName} {
-		if data, err := os.ReadFile(filepath.Join(modsDir, name)); err == nil {
+	for _, name := range []string{legacyOrderFileName, legacyMigratedConfigFileName, legacyConfigFileName} {
+		if data, err := os.ReadFile(filepath.Join(modsDirectory, name)); err == nil {
 			files[name] = data
-		} else if !errors.Is(err, os.ErrNotExist) && name == LegacyOrderFileName {
-			// It exists but cannot be read: the preferred order is empty.
+		} else if !errors.Is(err, os.ErrNotExist) && name == legacyOrderFileName {
 			files[name] = []byte{}
 		}
 	}
-	return LegacyPreferredFrom(files)
+	return legacyPreferredFrom(files)
 }
 
-// LegacyPreferredFrom is LegacyPreferred over the contents of the files
-// that exist, by name.
-func LegacyPreferredFrom(files map[string][]byte) []string {
-	if data, ok := files[LegacyOrderFileName]; ok {
+func legacyPreferredFrom(files map[string][]byte) []string {
+	if data, ok := files[legacyOrderFileName]; ok {
 		var items []json.RawMessage
 		if err := json.Unmarshal(data, &items); err != nil {
 			return nil
@@ -385,7 +352,7 @@ func LegacyPreferredFrom(files map[string][]byte) []string {
 		}
 		return out
 	}
-	for _, name := range []string{LegacyMigratedConfigFileName, LegacyConfigFileName} {
+	for _, name := range []string{legacyMigratedConfigFileName, legacyConfigFileName} {
 		if data, ok := files[name]; ok {
 			if out := legacyConfigOrder(data); len(out) > 0 {
 				return out
@@ -395,10 +362,6 @@ func LegacyPreferredFrom(files map[string][]byte) []string {
 	return nil
 }
 
-// legacyConfigOrder reads a mods_config.json: the names of its elements
-// that are objects with a string name and a number order, each with the
-// integer part of the order of the last element that gives it, ordered by
-// it, those of equal order in the order of their first elements.
 func legacyConfigOrder(data []byte) []string {
 	var items []json.RawMessage
 	if err := json.Unmarshal(data, &items); err != nil {
@@ -413,18 +376,18 @@ func legacyConfigOrder(data []byte) []string {
 		}
 		rawName, rawOrder := bytes.TrimSpace(obj["name"]), bytes.TrimSpace(obj["order"])
 		var name string
-		var order float64
+		var ord float64
 		if !bytes.HasPrefix(rawName, []byte(`"`)) || json.Unmarshal(rawName, &name) != nil {
 			continue
 		}
 		if len(rawOrder) == 0 || !(rawOrder[0] == '-' || '0' <= rawOrder[0] && rawOrder[0] <= '9') ||
-			json.Unmarshal(rawOrder, &order) != nil {
+			json.Unmarshal(rawOrder, &ord) != nil {
 			continue
 		}
 		if _, seen := orderOf[name]; !seen {
 			names = append(names, name)
 		}
-		orderOf[name] = math.Trunc(order)
+		orderOf[name] = math.Trunc(ord)
 	}
 	sort.SliceStable(names, func(i, j int) bool { return orderOf[names[i]] < orderOf[names[j]] })
 	return names

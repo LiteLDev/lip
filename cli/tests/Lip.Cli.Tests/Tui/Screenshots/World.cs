@@ -9,17 +9,12 @@ using Lip.Cli.Tests.Infrastructure;
 using Lip.Cli.Tui;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Workspaces;
-using Lip.Sdk.Catalog;
-using Lip.Sdk.Config;
-using Lip.Sdk.Infrastructure;
+using Lip.Sdk.Engine;
 using Lip.Sdk.Mcmod;
-using Lip.Sdk.Mcmod.Install;
-using Lip.Sdk.PackageFile;
-using Lip.Sdk.PublicApi;
-using Lip.Sdk.Services;
 using Moq;
 using Semver;
-using GameVersion = Lip.Sdk.Mcmod.GameVersion;
+using GameSetup = Lip.Cli.Host.GameSetup;
+using IUserInteraction = Lip.Cli.Infrastructure.IUserInteraction;
 
 namespace Lip.Cli.Tests.Tui.Screenshots;
 
@@ -155,17 +150,17 @@ public sealed class World {
   public MockFileSystem Fs { get; }
 
   /// The archives of the client: none, unless the scenario sets them up.
-  public Mock<IArchiveProvider> Archives { get; } = new();
+  internal Mock<IArchiveProvider> Archives { get; } = new();
 
   /// The text of the file of the catalogue at a URL: Catalogue.File unless set.
   public Func<string, string> CatalogFile { get; set; } = Catalogue.File;
 
-  public GithubProbe? GithubProbe { get; set; }
+  public Func<string?, CancellationToken, Task<string?>>? ProbeGithub { get; set; }
 
   /// The server setup: SetupOfShots unless set.
   public Func<TuiHarness, IServerSetup>? ServerSetup { get; set; }
 
-  public Func<LipClient, bool, Task<SelfUpdateResult>>? SelfUpdate { get; set; }
+  public Func<LipWorkspace, bool, Task<SelfUpdateResult>>? SelfUpdate { get; set; }
 
   public Func<CancellationToken, Task<DaemonState?>>? DaemonStatus { get; set; }
 
@@ -178,7 +173,7 @@ public sealed class World {
   public IReadOnlyList<PageEntry> Pages { get; set; } = ServerSetupTests.Pages(linux: false);
 
   /// Makes the client of a workspace: a real one over Archives unless set.
-  public Func<IUserInteraction, Func<Stream>, string, LipClient>? CreateClient { get; set; }
+  public Func<IUserInteraction, Func<Stream>, string, LipWorkspace>? CreateClient { get; set; }
 
   /// Describes a failure as lip does (ErrorReporter.Describe): its message with those of its
   /// causes, the hints that lip gives, and a report that is named and not written.
@@ -251,7 +246,7 @@ public sealed class World {
       FileSystem = Fs,
       WorkingDirectory = Workspace,
       Catalog = url => CatalogFile(url),
-      GithubProbe = GithubProbe,
+      ProbeGithub = ProbeGithub,
       ServerSetup = ServerSetup ?? (harness => new SetupOfShots(harness, this)),
       SelfUpdate = SelfUpdate,
       DaemonStatus = DaemonStatus,
@@ -265,15 +260,18 @@ public sealed class World {
 
   /// The client of a workspace: the real one, over the archives of the world and the user
   /// configuration of the made-up user.
-  public LipClient Client(IUserInteraction interaction, Func<Stream> hookOutput, string root) =>
-      new(
-          Fs, interaction, new CacheService(Fs, interaction),
-          new ConfigStore(Fs, interaction, () => root, ConfigDirectory),
-          new McmodService(
-              Fs, interaction, new LockStore(Fs), Archives.Object, new ArchiveReader(),
-              new McmodInstaller(Fs, new CommandRunner(hookOutput), interaction),
-              workspaceRoot: () => root,
-              gameProvider: new FakeGameProvider(Fs), confirmer: new Lip.Cli.Host.UserInteractionConfirmer(interaction) { Game = Lip.Cli.Host.GameConsent.Always }));
+  public LipWorkspace Client(IUserInteraction interaction, Func<Stream> hookOutput, string root) =>
+      TuiHarness.CreateWorkspace(
+          Fs,
+          interaction,
+          hookOutput,
+          root,
+          archives: Archives.Object,
+          configDir: ConfigDirectory,
+          gameProvider: new FakeGameProvider(Fs),
+          confirmer: new UserInteractionConfirmer(interaction, workspaceRoot: () => root) {
+            Game = GameConsent.Always,
+          });
 
   /// The source that the state file records for a package that was installed at its version
   /// (prot/state.json.5.scd): its repository, with its variant, at the version.
@@ -307,40 +305,39 @@ public sealed class World {
 /// would find, and a setup that says what lip setup says and writes the state file only.
 public sealed class SetupOfShots(TuiHarness harness, World world) : IServerSetup {
   /// What Setup returns: what the setup changed, or would change.
-  public OperationResult Result { get; set; } = OperationResult.Changed;
+  public PlanOutcome Result { get; set; } = TestOutcomes.GameInstall;
 
   /// Completes when the setup that is carried out may go on: at once unless set, for a
   /// screenshot of the setup while it runs.
   public Task Release { get; set; } = Task.CompletedTask;
 
-  public Task<IReadOnlyList<GameVersion>> GameVersions(
-      LipClient client, OperationSession? session = null) =>
-      Task.FromResult<IReadOnlyList<GameVersion>>([
-        new GameVersion(SemVersion.Parse("1.26.60"), Windows: true, Linux: true),
-        new GameVersion(SemVersion.Parse("1.26.51"), Windows: true, Linux: true),
-        new GameVersion(SemVersion.Parse("1.26.40"), Windows: true, Linux: true),
-        new GameVersion(SemVersion.Parse("1.26.30"), Windows: true, Linux: false),
-        new GameVersion(SemVersion.Parse("1.26.20"), Windows: true, Linux: true),
-        new GameVersion(SemVersion.Parse("1.26.10"), Windows: true, Linux: true),
-        new GameVersion(SemVersion.Parse("1.26.0"), Windows: true, Linux: true),
-        new GameVersion(SemVersion.Parse("1.21.130"), Windows: true, Linux: true),
+  public Task<IReadOnlyList<ServerGameOption>> GameVersions(
+      LipWorkspace workspace, CancellationToken cancellationToken = default) =>
+      Task.FromResult<IReadOnlyList<ServerGameOption>>([
+        new ServerGameOption(SemVersion.Parse("1.26.60"), Windows: true, Linux: true),
+        new ServerGameOption(SemVersion.Parse("1.26.51"), Windows: true, Linux: true),
+        new ServerGameOption(SemVersion.Parse("1.26.40"), Windows: true, Linux: true),
+        new ServerGameOption(SemVersion.Parse("1.26.30"), Windows: true, Linux: false),
+        new ServerGameOption(SemVersion.Parse("1.26.20"), Windows: true, Linux: true),
+        new ServerGameOption(SemVersion.Parse("1.26.10"), Windows: true, Linux: true),
+        new ServerGameOption(SemVersion.Parse("1.26.0"), Windows: true, Linux: true),
+        new ServerGameOption(SemVersion.Parse("1.21.130"), Windows: true, Linux: true),
       ]);
 
   public Task<IReadOnlyList<SemVersion>> LoaderVersions(
-      LipClient client,
+      LipWorkspace workspace,
       SemVersion game,
-      CancellationToken cancellationToken,
-      OperationSession? session = null) =>
+      CancellationToken cancellationToken) =>
       Task.FromResult<IReadOnlyList<SemVersion>>([
         SemVersion.Parse("26.60.13"), SemVersion.Parse("26.60.12"), SemVersion.Parse("26.60.11"),
         SemVersion.Parse("26.60.10"),
       ]);
 
-  public async Task<OperationResult> Setup(
-      LipClient client, SetupRequest request, OperationRun run) {
+  public async Task<PlanOutcome> Setup(
+      LipWorkspace client, Lip.Sdk.Engine.SetupRequest request, OperationRun run) {
     IUserInteraction ui = harness.InteractionOf(client);
-    string loader = (request.LoaderVersion ?? SemVersion.Parse(World.LoaderVersion)).ToString();
-    if (run.DryRun && !Result.Changes) {
+    string loader = request.LoaderVersion ?? World.LoaderVersion;
+    if (run.DryRun && !Result.HasChanges) {
       // The workspace has this game and this loader already.
       return Result;
     }
@@ -361,7 +358,7 @@ public sealed class SetupOfShots(TuiHarness harness, World world) : IServerSetup
 
     await ui.RunWithProgress(
         "Downloading https://www.minecraft.net/bedrockdedicatedserver/bin-win/"
-            + $"bedrock-server-{World.GameBuild(request.Game!.ToString())}.zip",
+            + $"bedrock-server-{World.GameBuild(request.Game!)}.zip",
         progress => {
           progress.Report(100);
           return Task.CompletedTask;
@@ -387,10 +384,10 @@ public sealed class SetupOfShots(TuiHarness harness, World world) : IServerSetup
         harness.WorkspaceOf(client),
         request.Loader
             ? [
-              new Installed(World.Game, request.Game.ToString()),
+              new Installed(World.Game, request.Game!),
               new Installed(World.Loader, loader),
             ]
-            : [new Installed(World.Game, request.Game.ToString())]);
+            : [new Installed(World.Game, request.Game!)]);
 
     return Result;
   }

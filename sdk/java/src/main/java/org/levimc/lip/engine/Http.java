@@ -1,8 +1,9 @@
 package org.levimc.lip.engine;
 
 import org.levimc.lip.Cancel;
-
 import org.levimc.lip.host.Progress;
+import org.levimc.lip.host.ProgressStage;
+import org.levimc.lip.host.ProgressUnit;
 import org.levimc.lip.host.Reporter;
 
 import java.io.File;
@@ -56,7 +57,7 @@ final class Http {
     }
 
     /** Reports a progress; a negative {@code total} is unknown (0). */
-    static void progress(Reporter r, String id, Progress.Stage stage, String pkg, Progress.Unit unit, long current, long total,
+    static void progress(Reporter r, String id, ProgressStage stage, String pkg, ProgressUnit unit, long current, long total,
                          boolean done) {
         r.progress(new Progress(id, stage, pkg, unit, current, Math.max(total, 0), done));
     }
@@ -109,7 +110,7 @@ final class Http {
                 : preferDirect.contains(host) ? Arrays.asList(url, via) : Arrays.asList(via, url);
         PackageException failure = null;
         for (String u : urls) {
-            cancel.check();
+            PackageException.checkCancel(cancel);
             try {
                 T result = attempt.run(u);
                 if (via != null) {
@@ -118,10 +119,10 @@ final class Http {
                 }
                 return result;
             } catch (IOException e) {
-                cancel.check();
+                PackageException.checkCancel(cancel);
                 failure = new PackageException(PackageException.Kind.NETWORK, null, "Cannot get " + u + ": " + e.getMessage(), e);
             } catch (PackageException e) {
-                cancel.check();
+                PackageException.checkCancel(cancel);
                 failure = e;
             }
             if (urls.size() > 1 && u.equals(urls.get(0))) {
@@ -134,14 +135,14 @@ final class Http {
 
     /** Sends {@code request} and reads a successful response's body (a redirect to http is not followed, so it fails). */
     <T> T send(Request request, Body<T> body) throws IOException, PackageException {
-        cancel.check();
+        PackageException.checkCancel(cancel);
         if (!request.url().isHttps()) throw new IOException(request.url() + " is not an https URL");
         Call call = client.newCall(request);
         try (Cancel.Handle ignored = cancel.onCancel(call::cancel); Response r = call.execute()) {
             if (!r.isSuccessful()) throw new IOException("HTTP " + r.code() + " from " + r.request().url());
             return body.read(r.body().byteStream(), r.body().contentLength());
         } catch (IOException e) {
-            cancel.check();
+            PackageException.checkCancel(cancel);
             throw e;
         }
     }
@@ -152,7 +153,7 @@ final class Http {
      */
     byte[] getOrNull(String url) throws PackageException {
         return withProxy(url, u -> {
-            cancel.check();
+            PackageException.checkCancel(cancel);
             Call call = client.newCall(new Request.Builder().url(u).build());
             try (Cancel.Handle ignored = cancel.onCancel(call::cancel); Response r = call.execute()) {
                 if (r.code() == 404) return null;
@@ -160,7 +161,7 @@ final class Http {
                 if (!r.request().url().isHttps()) throw new IOException(r.request().url() + " is not an https URL");
                 return r.body().bytes();
             } catch (IOException e) {
-                cancel.check();
+                PackageException.checkCancel(cancel);
                 throw e;
             }
         });
@@ -208,20 +209,20 @@ final class Http {
     private Void copy(InputStream in, File to, long length, String url, String pkg) throws IOException, PackageException {
         String id = "download:" + url;
         long n = 0, reported = 0;
-        progress(listener, id, Progress.Stage.DOWNLOAD, pkg, Progress.Unit.BYTES, 0, length, false);
+        progress(listener, id, ProgressStage.DOWNLOAD, pkg, ProgressUnit.BYTES, 0, length, false);
         try (OutputStream out = new FileOutputStream(to)) {
             byte[] buf = new byte[65536];
             for (int r; (r = in.read(buf)) > 0; ) {
                 out.write(buf, 0, r);
                 n += r;
                 if (n - reported >= 256 * 1024) {
-                    cancel.check();
-                    progress(listener, id, Progress.Stage.DOWNLOAD, pkg, Progress.Unit.BYTES, reported = n, length, false);
+                    PackageException.checkCancel(cancel);
+                    progress(listener, id, ProgressStage.DOWNLOAD, pkg, ProgressUnit.BYTES, reported = n, length, false);
                 }
             }
         }
         if (length >= 0 && n != length) throw new IOException("the download of " + url + " was cut off");
-        progress(listener, id, Progress.Stage.DOWNLOAD, pkg, Progress.Unit.BYTES, n, n, true);
+        progress(listener, id, ProgressStage.DOWNLOAD, pkg, ProgressUnit.BYTES, n, n, true);
         return null;
     }
 }

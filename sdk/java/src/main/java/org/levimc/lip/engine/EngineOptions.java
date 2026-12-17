@@ -1,66 +1,40 @@
 package org.levimc.lip.engine;
 
-/**
- * The environment of the operations of an engine (lip-sdk(3), {@code EngineOptions}; lip-workspace(7), "Environment and
- * layout"): its side, its platform, the GitHub proxy, whether role variants are read as an instance reads them, and the
- * directories of the Bedrock content of an instance. The side is "client" by default; the platform has no default.
- */
+import java.util.Objects;
+
+/** Environment options for {@link EngineFactory#open} (prot/lip-sdk.3.scd, "engine"): {@link #side()} is "server" or "client". */
 public final class EngineOptions {
-    private String side = Engine.SIDE, platform, githubProxy;
-    private boolean legacyRoleVariants;
-    private BedrockLayout bedrockLayout;
+    private final String side;
+    private final String platform;
+    private final String githubProxy;
+    private final boolean legacyRoleVariants;
+    private final BedrockLayout bedrockLayout;
 
-    public EngineOptions() {
-    }
-
-    /** {@code "client"} or {@code "server"}; returns this. */
-    public EngineOptions side(String side) {
-        Engine.checkSide(side);
-        this.side = side;
-        return this;
-    }
-
-    /** The platform of the workspace, such as {@code "android-arm64"} or {@code "linux-x64"}; returns this. */
-    public EngineOptions platform(String platform) {
-        this.platform = platform;
-        return this;
-    }
-
-    /** The GitHub proxy that applies when config.toml sets no {@code github_proxy}, or null; returns this. */
-    public EngineOptions githubProxy(String githubProxy) {
+    public EngineOptions(String side, String platform, String githubProxy,
+            boolean legacyRoleVariants, BedrockLayout bedrockLayout) {
+        this.side = side == null ? "" : side;
+        this.platform = platform == null ? "" : platform;
         this.githubProxy = githubProxy;
-        return this;
-    }
-
-    /** Reads role variants as an instance does (lip-workspace(7), "Role variants"); returns this. */
-    public EngineOptions legacyRoleVariants(boolean on) {
-        this.legacyRoleVariants = on;
-        return this;
-    }
-
-    /** The directories of the Bedrock content of an instance, or null (by the side); returns this. */
-    public EngineOptions bedrockLayout(BedrockLayout bedrockLayout) {
+        this.legacyRoleVariants = legacyRoleVariants;
         this.bedrockLayout = bedrockLayout;
-        return this;
     }
 
-    public String side() {
-        return side;
+    public String side() { return side; }
+    public String platform() { return platform; }
+    public String githubProxy() { return githubProxy; }
+    public boolean legacyRoleVariants() { return legacyRoleVariants; }
+    public BedrockLayout bedrockLayout() { return bedrockLayout; }
+
+    @Override
+    public boolean equals(Object o) {
+        if (!(o instanceof EngineOptions)) return false;
+        EngineOptions e = (EngineOptions) o;
+        return legacyRoleVariants == e.legacyRoleVariants && side.equals(e.side) && platform.equals(e.platform)
+                && Objects.equals(githubProxy, e.githubProxy) && Objects.equals(bedrockLayout, e.bedrockLayout);
     }
 
-    public String platform() {
-        return platform;
-    }
-
-    public String githubProxy() {
-        return githubProxy;
-    }
-
-    public boolean legacyRoleVariants() {
-        return legacyRoleVariants;
-    }
-
-    public BedrockLayout bedrockLayout() {
-        return bedrockLayout;
+    @Override
+    public int hashCode() {
+        return Objects.hash(side, platform, githubProxy, legacyRoleVariants, bedrockLayout);
     }
 }

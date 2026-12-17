@@ -5,7 +5,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/LiteLDev/lip/sdk/go/doc"
+	"github.com/LiteLDev/lip/sdk/go/internal/doc"
 )
 
 // errUnsupported is returned when a change cannot be made in the text of a
@@ -20,7 +20,7 @@ var errUnsupported = errors.New("modconfig: the change cannot be made in place")
 // table after the tables it belongs with. Every other character, comments
 // included, stays. When the change cannot be made so, the file is written
 // whole, and holds no comments.
-func RenderTOML(text string, old, next any) (string, error) {
+func renderTOML(text string, old, next any) (string, error) {
 	if edited, err := editTOML(text, old, next); err == nil {
 		// Whatever the edit did, the text must say what it was asked to say.
 		if v, perr := doc.ParseTOML([]byte(edited)); perr == nil && doc.Equal(v, next) {

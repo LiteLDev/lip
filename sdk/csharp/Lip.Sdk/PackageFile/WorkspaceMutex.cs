@@ -5,17 +5,10 @@ using Lip.Sdk.Mcmod;
 namespace Lip.Sdk.PackageFile;
 
 /// Thrown when another process is changing the same workspace.
-public class WorkspaceBusyException(string message, Exception? inner = null)
+internal class WorkspaceBusyException(string message, Exception? inner = null)
     : LipException(ErrorCodes.PkgWorkspaceLocked, message, inner);
 
-/// The workspace lock (prot/lip-workspace.7.scd, "Workspace lock"), held while an install,
-/// uninstall or update changes a workspace, so that two processes never interleave their changes,
-/// their journals or their state files.
-///
-/// It is the file &lt;root&gt;/.lip/lock, opened without sharing: on Windows no other process can
-/// open it, elsewhere .NET takes an exclusive flock on it. The file is never deleted, so every
-/// process locks the same file. A process that is killed releases the lock with its handles.
-public sealed class WorkspaceMutex : IDisposable {
+internal sealed class WorkspaceMutex : IDisposable {
   private FileSystemStream? _stream;
 
   private WorkspaceMutex(FileSystemStream stream) {

@@ -14,7 +14,7 @@ namespace Lip.Sdk.Catalog;
 /// is shown with and filtered by: the member server of its "games" for a mod of the catalogue,
 /// the versions of the game of its files for a project of CurseForge. Stars are a non-negative
 /// integer, 0 when index.json does not give one (prot/lip-catalog.7.scd, "Members").
-public sealed record CatalogMod(
+internal sealed record CatalogMod(
     string Id,
     string Name,
     string Description,
@@ -65,7 +65,7 @@ public sealed record CatalogMod(
 }
 
 /// Where the mods of Resources are listed.
-public enum CatalogSource {
+internal enum CatalogSource {
   /// The catalogue (prot/lip-tui.1.scd, "Catalogue").
   LeviMC,
 
@@ -76,7 +76,7 @@ public enum CatalogSource {
 /// One entry of a variant of a version of a mod: what the variant is built for, and the
 /// packages that it depends on, by their ids, with the range of each. Variant is "" for the
 /// default variant.
-public sealed record CatalogBuild(
+internal sealed record CatalogBuild(
     string Variant, string Side, string Platform, IReadOnlyDictionary<string, string> Dependencies) {
   /// Whether "deps" of the entry has the fake dependency "@modpack" (prot/lip-package.7.scd,
   /// "Dependency kinds").
@@ -90,7 +90,7 @@ public sealed record CatalogBuild(
 /// One version of a mod, as its file of the catalogue lists it, with the entries of all of its
 /// variants; there is none when the file does not say which variants the version has. Format is
 /// 4 for a version read from a lip.toml, null for one read from a tooth.json.
-public sealed record CatalogVersion(
+internal sealed record CatalogVersion(
     string Version, bool Prerelease, DateTimeOffset? Released, IReadOnlyList<CatalogBuild> Builds,
     int? Format = null) {
   private readonly bool _listsVariants;
@@ -185,10 +185,10 @@ public sealed record CatalogVersion(
 
 /// A README of a mod: its text and its language (a BCP 47 tag such as "en", "zh-Hans" or
 /// "zh-Hant"), or null when the language is not known.
-public sealed record CatalogReadme(string? Lang, string Text);
+internal sealed record CatalogReadme(string? Lang, string Text);
 
 /// What the file of a mod adds to its entry in index.json.
-public sealed record CatalogDetail(
+internal sealed record CatalogDetail(
     string Id,
     string? License,
     string? Repository,
@@ -241,7 +241,7 @@ public sealed record CatalogDetail(
 }
 
 /// The catalogue as index.json lists it, in its order.
-public sealed record CatalogIndex(IReadOnlyList<CatalogMod> Mods) {
+internal sealed record InternalCatalogIndex(IReadOnlyList<CatalogMod> Mods) {
   /// The mod of the catalogue that an installed package is of: the one whose id is the
   /// identity of the package without its variant (what follows #), whatever the case of the
   /// ASCII letters; null when the catalogue has no such mod.
@@ -253,20 +253,20 @@ public sealed record CatalogIndex(IReadOnlyList<CatalogMod> Mods) {
 
 /// Thrown when a file of the catalogue cannot be read: ERR_PKG_INDEX_UNAVAILABLE unless a
 /// subclass gives another code.
-public class CatalogUnavailableException(
+internal class CatalogUnavailableException(
     string message, Exception? inner = null, string code = ErrorCodes.PkgIndexUnavailable)
     : LipException(code, message, inner);
 
 /// Thrown when the catalogue has no file of a mod (a status 404). Code (LipException.Code) is the
 /// error code (prot/lip-sdk.3.scd): ERR_PKG_NOT_FOUND.
-public sealed class CatalogNotFoundException(string message, string code, Exception? inner = null)
+internal sealed class CatalogNotFoundException(string message, string code, Exception? inner = null)
     : CatalogUnavailableException(message, inner, code) {
   public const string PackageNotFound = ErrorCodes.PkgNotFound;
 }
 
 /// The response to a GET of a file of the catalogue: its status, its body for a 2xx status, and
 /// its headers ETag and Last-Modified when it has them.
-public sealed record CatalogResponse(
+internal sealed record CatalogResponse(
     int Status, string? Body = null, string? ETag = null, string? LastModified = null);
 
 /// Reads the catalogue (prot/lip-tui.1.scd, "Catalogue") with HTTPS GETs, whatever github_proxy
@@ -287,7 +287,7 @@ public sealed record CatalogResponse(
 /// get reads the text at a URL: an HTTPS GET when not given. fetch sends a GET with the
 /// validators given, and is made of get when not given. clock tells the time in milliseconds:
 /// that of the system when not given; now tells the time of the day for the meta entries.
-public sealed class ModCatalogClient(
+internal sealed class ModCatalogClient(
     Func<string, CancellationToken, Task<string>>? get = null,
     Func<long>? clock = null,
     Services.ICacheService? cache = null,
@@ -319,19 +319,19 @@ public sealed class ModCatalogClient(
   private readonly Lock _gate = new();
   private readonly Dictionary<string, Entry<CatalogDetail>> _details =
       new(StringComparer.OrdinalIgnoreCase);
-  private Entry<CatalogIndex>? _index;
+  private Entry<InternalCatalogIndex>? _index;
 
   /// The URL of the file of a mod.
   public static string DetailUrl(string id) => $"{BaseUrl}{id.Trim('/')}/index.json";
 
   /// The mods of the catalogue: what was read less than ten minutes ago, otherwise index.json
   /// as it is now. The same object is returned until index.json is read again.
-  public Task<CatalogIndex> GetIndexAsync(CancellationToken cancellationToken = default) =>
+  public Task<InternalCatalogIndex> GetIndexAsync(CancellationToken cancellationToken = default) =>
       Shared(
           () => _index,
           entry => _index = entry,
           async token => {
-            CatalogIndex index = await ReadIndex(token);
+            InternalCatalogIndex index = await ReadIndex(token);
             lock (_gate) {
               // The files of the mods are those of the index that names them: once it is
               // read again, they are too. An index that cannot be read drops nothing.
@@ -406,7 +406,7 @@ public sealed class ModCatalogClient(
               .Select(v => v.GetString()!)]
           : null;
 
-  private async Task<CatalogIndex> ReadIndex(CancellationToken cancellationToken) {
+  private async Task<InternalCatalogIndex> ReadIndex(CancellationToken cancellationToken) {
     using JsonDocument document = await Read(BaseUrl + "index.json", cancellationToken);
     List<CatalogMod> mods = [];
     // Ids are taken as given, white space included, and a mod whose id equals that of an
@@ -445,7 +445,7 @@ public sealed class ModCatalogClient(
       }
     }
 
-    return new CatalogIndex(CatalogPopularity.Ranked(mods));
+    return new InternalCatalogIndex(CatalogPopularity.Ranked(mods));
   }
 
   /// Which versions of the game have a version of LeviLamina, as the file of LeviLamina in the
@@ -777,7 +777,7 @@ public sealed class ModCatalogClient(
   /// A GET of a URL with the validators given, which takes 304 as an answer.
   private static async Task<CatalogResponse> Fetch(
       string url, string? etag, string? lastModified, CancellationToken cancellationToken) {
-    IFlurlRequest request = url.WithTimeout(_timeout).AllowHttpStatus(304, 404);
+    IFlurlRequest request = Host.HostEnvironment.Request(url).WithTimeout(_timeout).AllowHttpStatus(304, 404);
     if (etag is not null) {
       request = request.WithHeader("If-None-Match", etag);
     }
@@ -888,7 +888,7 @@ public sealed class ModCatalogClient(
 }
 
 /// How the mods of Resources are ordered: the orders of levimc.org/mods, in its order.
-public enum CatalogSort {
+internal enum CatalogSort {
   /// The order of index.json; with a search, the best match first, then that order.
   Relevance,
 
@@ -910,7 +910,7 @@ public enum CatalogSort {
 /// the geometric mean of the stars and of the downloads that are k-th among those of every
 /// mod, each sorted from the most: round(sqrt((S[k] + 1) * (D[k] + 1))) - 1, rounded half
 /// away from zero. So heat never goes up with k, and is never above that of the mod itself.
-public static class CatalogPopularity {
+internal static class CatalogPopularity {
   /// Where a mod ranks: how many mods are above it, its percentile and its heat.
   public readonly record struct Rank(int Above, double Percentile, long Heat);
 
@@ -961,7 +961,7 @@ public static class CatalogPopularity {
 }
 
 /// The versions of the game and of LeviLamina that a workspace has; null for what it lacks.
-public sealed record CatalogWorkspace(string? Game, string? Loader) {
+internal sealed record CatalogWorkspace(string? Game, string? Loader) {
   /// What the installed packages of a workspace (LipClient.ListPackages) say.
   public static CatalogWorkspace Of(IEnumerable<InstalledPackage> packages) {
     string? game = null;
@@ -981,7 +981,7 @@ public sealed record CatalogWorkspace(string? Game, string? Loader) {
 
 /// Whether the versions of a mod of the catalogue fit a workspace. This is what the catalogue
 /// tells before anything is installed; lip install decides.
-public static class CatalogCompatibility {
+internal static class CatalogCompatibility {
   /// The platform of every environment (prot/lip.1.scd, "Environment"): an entry for another
   /// platform is never installed. An entry that names no platform is taken to be for it.
   public const string Platform = "win-x64";
@@ -1068,7 +1068,7 @@ public static class CatalogCompatibility {
 /// the catalogue tells (prot/lip-catalog.7.scd, "Compatibility of the server"): a version of
 /// LeviLamina is for the versions of the game that the range of its dependency on the game
 /// contains, in an entry for a server of the platform of lip.
-public sealed class LoaderSupport {
+internal sealed class LoaderSupport {
   // The versions of LeviLamina that are for a version of the game, those that are not
   // prereleases first, each in the order of the file, which lists the newest first, each with
   // the ranges of the game that it is for.
@@ -1134,7 +1134,7 @@ public sealed class LoaderSupport {
 /// Which mods of the catalogue to select: those that have an entry for Side (when not null),
 /// carry every tag of IncludeTags and none of ExcludeTags (tags as CatalogQuery.DisplayTags gives
 /// them), and run on one of GameVersions (when there are any).
-public sealed record CatalogFilter(
+internal sealed record CatalogFilter(
     string? Side,
     IReadOnlyCollection<string> IncludeTags,
     IReadOnlyCollection<string> ExcludeTags,
@@ -1190,17 +1190,17 @@ public sealed record CatalogFilter(
 
 /// A tag that groups other tags, as levimc.org/mods lists them first, with its names in English,
 /// in Simplified Chinese and in Traditional Chinese.
-public sealed record FeaturedTag(
+internal sealed record InternalFeaturedTag(
     string Id, string Label, string ZhHans, string ZhHant, IReadOnlyList<string> Aliases);
 
 /// Searching, filtering and ordering the mods of the catalogue, as levimc.org/mods does.
-public static class CatalogQuery {
+internal static class CatalogQuery {
   /// The featured tags of levimc.org/mods, in its order, with the tags that count as each:
   /// Modrinth's mod categories, with its ids and in its order
   /// (https://api.modrinth.com/v2/tag/category, project_type "mod"). The aliases are tags mods
   /// already use, the former featured tags (visual, teleport, anticheat, bugfix, protocol) among
   /// them, so that older manifests still group.
-  public static IReadOnlyList<FeaturedTag> FeaturedTags { get; } = [
+  public static IReadOnlyList<InternalFeaturedTag> FeaturedTags { get; } = [
     new("adventure", "Adventure", "冒险", "冒險", []),
     new("cursed", "Cursed", "奇奇怪怪", "奇奇怪怪", []),
     new("decoration", "Decoration", "装饰", "裝飾", []),
@@ -1228,7 +1228,7 @@ public static class CatalogQuery {
     new("worldgen", "World generation", "世界生成", "世界生成", ["terrain", "biome"]),
   ];
 
-  private static readonly Dictionary<string, FeaturedTag> _featured = FeaturedTags
+  private static readonly Dictionary<string, InternalFeaturedTag> _featured = FeaturedTags
       .SelectMany(tag => tag.Aliases.Append(tag.Id).Select(alias => (alias, tag)))
       .ToDictionary(pair => pair.alias, pair => pair.tag, StringComparer.Ordinal);
 
@@ -1250,7 +1250,7 @@ public static class CatalogQuery {
         continue;
       }
 
-      string shown = _featured.TryGetValue(tag, out FeaturedTag? group) ? group.Id : tag;
+      string shown = _featured.TryGetValue(tag, out InternalFeaturedTag? group) ? group.Id : tag;
       if (!tags.Contains(shown)) {
         tags.Add(shown);
       }
@@ -1261,7 +1261,7 @@ public static class CatalogQuery {
 
   /// The label of a tag as DisplayTags gives it.
   public static string Label(string tag) =>
-      _featured.TryGetValue(tag, out FeaturedTag? group) ? group.Label : tag;
+      _featured.TryGetValue(tag, out InternalFeaturedTag? group) ? group.Label : tag;
 
   /// The categories of levimc.org/mods, in its order, with their labels: mod, modpack, addon
   /// (behavior or resource packs), world and library (a prerequisite library)
@@ -1360,7 +1360,7 @@ public static class CatalogQuery {
   /// sort (CatalogSort). What the orders leave equal is in the order of index.json, then
   /// ordered by the id in lower case.
   public static IReadOnlyList<CatalogMod> Select(
-      CatalogIndex index, string search, CatalogFilter filter, CatalogSort sort) {
+      InternalCatalogIndex index, string search, CatalogFilter filter, CatalogSort sort) {
     IReadOnlyDictionary<CatalogMod, int>? scores = Scores(index, search);
     List<(CatalogMod Mod, int Order, int Score)> matches = [];
     for (int i = 0; i < index.Mods.Count; i++) {
@@ -1400,7 +1400,7 @@ public static class CatalogQuery {
   /// and its tags, 2; its description, 1. A word adds the weight of each field it is found in
   /// times how well: 3 as a whole word, 2 at the start of a word, 1 anywhere (a word being a
   /// run of letters and digits). A mod whose name is the whole search gets 100 more.
-  public static IReadOnlyDictionary<CatalogMod, int>? Scores(CatalogIndex index, string search) {
+  public static IReadOnlyDictionary<CatalogMod, int>? Scores(InternalCatalogIndex index, string search) {
     string query = search.Trim().ToLowerInvariant();
     if (query.Length == 0) {
       return null;

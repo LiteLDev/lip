@@ -1,5 +1,5 @@
 using System.Runtime.InteropServices;
-using Lip.Sdk.Infrastructure;
+using Lip.Cli.Infrastructure;
 
 namespace Lip.Cli.Host;
 
@@ -14,7 +14,7 @@ public static class LinuxPackages {
       try {
         return File.ReadAllText(path);
       }
-      catch (Exception ex) when (FileSystemExtensions.IsFileError(ex)) {
+      catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
         RunTrace.Write("system", $"Could not read {path}: {ex.Message}");
       }
     }

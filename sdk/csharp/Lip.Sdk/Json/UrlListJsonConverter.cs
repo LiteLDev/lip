@@ -4,7 +4,7 @@ using Flurl;
 
 namespace Lip.Sdk.Json;
 
-public class UrlListJsonConverter : JsonConverter<List<Url>> {
+internal class UrlListJsonConverter : JsonConverter<List<Url>> {
   public override List<Url>? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) {
     if (reader.TokenType != JsonTokenType.StartArray) {
       throw new JsonException("Expected a list of URLs (a JSON array of strings), but found"

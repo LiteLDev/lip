@@ -2,6 +2,8 @@ package org.levimc.lip.engine;
 
 import org.levimc.lip.Cancel;
 import org.levimc.lip.host.Reporter;
+import org.levimc.lip.internal.BedrockHelper;
+import org.levimc.lip.internal.HostInternals;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -33,7 +35,7 @@ public class BedrockContentTest {
     public TemporaryFolder tmp = new TemporaryFolder();
     private File ws;
     private Engine engine;
-    private final Reporter listener = Reporter.NONE;
+    private final Reporter listener = HostInternals.NOOP_REPORTER;
 
     @Before
     public void setUp() throws Exception {
@@ -88,11 +90,11 @@ public class BedrockContentTest {
     }
 
     private JsonArray packList(String world, String file) throws Exception {
-        return Bedrock.lenientArray(Files.readAllBytes(new File(ws, GAME + "/minecraftWorlds/" + world + "/" + file).toPath()));
+        return BedrockHelper.lenientArray(Files.readAllBytes(new File(ws, GAME + "/minecraftWorlds/" + world + "/" + file).toPath()));
     }
 
     private Engine.Plan install(String s) throws PackageException {
-        return engine.reporter(listener).install(Collections.singletonList(s), new OperationOptions(), new Cancel());
+        return engine.reporter(listener).installWithPlan(Collections.singletonList(s), new OperationOptions(false, false, false), new Cancel());
     }
 
     private static PackageException failure(PackageException.Kind kind, EngineCall call) throws Exception {
@@ -137,7 +139,7 @@ public class BedrockContentTest {
         assertEquals("[1,2,3]", old.get(1).getAsJsonObject().get("version").toString());
         assertEquals(1, packList("My World", "world_resource_packs.json").size());
 
-        engine.reporter(listener).uninstall(Collections.singletonList("modpack.local/mp"), new OperationOptions(), new Cancel());
+        engine.reporter(listener).uninstall(Collections.singletonList("modpack.local/mp"), new OperationOptions(false, false, false), new Cancel());
         assertFalse(new File(ws, bp).exists());
         assertTrue(new File(ws, GAME + "/minecraftWorlds/My World/level.dat").exists());
         assertEquals(1, packList("old", "world_behavior_packs.json").size());
@@ -156,7 +158,7 @@ public class BedrockContentTest {
                 + "side = \"server\"\nplatform = \"linux-x64\"\nassets = [{ type = \"mcpack\", src = \"p.mcpack\" }]\n", "p.mcpack", pack));
         install(f.getPath());
         assertEquals("x", read("behavior_packs/" + BP_UUID + "/x.txt"));
-        JsonArray list = Bedrock.lenientArray(Files.readAllBytes(new File(ws, "worlds/Survival/world_behavior_packs.json").toPath()));
+        JsonArray list = BedrockHelper.lenientArray(Files.readAllBytes(new File(ws, "worlds/Survival/world_behavior_packs.json").toPath()));
         assertEquals(BP_UUID, list.get(0).getAsJsonObject().get("pack_id").getAsString());
         assertFalse(new File(ws, "worlds/other/world_behavior_packs.json").exists()); // only the active world
     }
@@ -171,9 +173,9 @@ public class BedrockContentTest {
         install(p);
         assertEquals("mine", read(GAME + "/minecraftWorlds/Taken/level.dat"));
         assertEquals("n", read(GAME + "/minecraftWorlds/a_b_/level.dat"));
-        assertEquals("My World", Bedrock.worldName("", "content/worlds/My World.mcworld"));
-        assertEquals("w", Bedrock.worldName(" ", "https://example.com/d/w.mcworld?x=1"));
-        assertEquals("world", Bedrock.worldName(null, ""));
+        assertEquals("My World", BedrockHelper.worldName("", "content/worlds/My World.mcworld"));
+        assertEquals("w", BedrockHelper.worldName(" ", "https://example.com/d/w.mcworld?x=1"));
+        assertEquals("world", BedrockHelper.worldName(null, ""));
     }
 
     @Test

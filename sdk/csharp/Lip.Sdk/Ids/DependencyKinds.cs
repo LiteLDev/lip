@@ -1,7 +1,7 @@
 namespace Lip.Sdk.Ids;
 
 /// The kind of a key of "deps" (prot/lip-package.7.scd, "Dependency kinds").
-public enum DependencyKind {
+internal enum DependencyKind {
   /// A package of a repository or of a URL, which is resolved.
   Normal,
 
@@ -26,7 +26,7 @@ public enum DependencyKind {
 /// itself for a fake one), and Variant the variant after '#' ("" for none). For a virtual key
 /// the variant is the build of the game, the same for github.com/LiteLDev/bds#&lt;v&gt; as for
 /// github.com/LiteLDev/minecraft#&lt;v&gt;, and BuildHint is that build; "" for any other key.
-public sealed record DependencyKey(
+internal sealed record InternalDependencyKey(
     string Key,
     DependencyKind Kind,
     string Id,
@@ -59,7 +59,7 @@ public sealed record DependencyKey(
 /// starts with '@'), short (no '/'; expanded and classified again), virtual
 /// (github.com/LiteLDev/minecraft[#&lt;build&gt;], or github.com/LiteLDev/bds[#&lt;build&gt;] read
 /// as it), normal. The repositories LiteLDev/minecraft and LiteLDev/bds are never read.
-public static class DependencyKinds {
+internal static class DependencyKinds {
   /// What a short key is expanded with.
   public const string ShortPrefix = "github.com/LiteLDev/";
 
@@ -108,10 +108,10 @@ public static class DependencyKinds {
   }
 
   /// The kind of a key of "deps" and what it names.
-  public static DependencyKey Classify(string key) {
+  public static InternalDependencyKey Classify(string key) {
     ArgumentNullException.ThrowIfNull(key);
     if (IsFake(key)) {
-      return new DependencyKey(
+      return new InternalDependencyKey(
           key, IsDefinedFake(key) ? DependencyKind.Fake : DependencyKind.Ignored, key, "");
     }
 
@@ -121,21 +121,21 @@ public static class DependencyKinds {
     string id = hash < 0 ? expanded : expanded[..hash];
     string variant = hash < 0 ? "" : expanded[(hash + 1)..];
     if (PackageNames.AreEqual(id, Minecraft)) {
-      return new DependencyKey(key, DependencyKind.Virtual, Minecraft, variant, variant) {
+      return new InternalDependencyKey(key, DependencyKind.Virtual, Minecraft, variant, variant) {
         IsShortKey = isShort,
         Expanded = expanded,
       };
     }
 
     if (PackageNames.AreEqual(id, Bds)) {
-      return new DependencyKey(key, DependencyKind.Virtual, Minecraft, variant, variant) {
+      return new InternalDependencyKey(key, DependencyKind.Virtual, Minecraft, variant, variant) {
         IsLegacyAlias = true,
         IsShortKey = isShort,
         Expanded = expanded,
       };
     }
 
-    return new DependencyKey(
+    return new InternalDependencyKey(
         key, isShort ? DependencyKind.Short : DependencyKind.Normal, id, variant) {
       IsShortKey = isShort,
       Expanded = expanded,
@@ -208,7 +208,7 @@ public static class DependencyKinds {
       return null;
     }
 
-    DependencyKey classified = Classify(key);
+    InternalDependencyKey classified = Classify(key);
     return classified.IsGame && !GameBuilds.Contains(classified.Variant)
         ? $"'{key}' names the game with the variant '{classified.Variant}': it must be none,"
             + " 'windows' or 'linux'"

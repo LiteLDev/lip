@@ -13,14 +13,14 @@ public final class Entry {
     private final List<String> purge;
     private final Hooks hooks;
 
-    Entry(String side, String platform, List<Dependency> deps, boolean modpack, List<Asset> assets, List<String> preserve, List<String> purge, Hooks hooks) {
+    public Entry(String side, String platform, List<Dependency> deps, boolean modpack, List<Asset> assets, List<String> preserve, List<String> purge, Hooks hooks) {
         this.side = side;
         this.platform = platform;
-        this.deps = java.util.Collections.unmodifiableList(new java.util.ArrayList<>(deps));
+        this.deps = deps == null ? java.util.Collections.emptyList() : java.util.Collections.unmodifiableList(new java.util.ArrayList<>(deps));
         this.modpack = modpack;
-        this.assets = java.util.Collections.unmodifiableList(new java.util.ArrayList<>(assets));
-        this.preserve = java.util.Collections.unmodifiableList(new java.util.ArrayList<>(preserve));
-        this.purge = java.util.Collections.unmodifiableList(new java.util.ArrayList<>(purge));
+        this.assets = assets == null ? java.util.Collections.emptyList() : java.util.Collections.unmodifiableList(new java.util.ArrayList<>(assets));
+        this.preserve = preserve == null ? java.util.Collections.emptyList() : java.util.Collections.unmodifiableList(new java.util.ArrayList<>(preserve));
+        this.purge = purge == null ? java.util.Collections.emptyList() : java.util.Collections.unmodifiableList(new java.util.ArrayList<>(purge));
         this.hooks = hooks;
     }
 

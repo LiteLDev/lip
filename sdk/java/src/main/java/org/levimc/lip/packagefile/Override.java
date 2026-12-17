@@ -7,7 +7,7 @@ public final class Override {
     private final String backup;
     private final boolean executable;
 
-    Override(String path, String owner, String backup, boolean executable) {
+    public Override(String path, String owner, String backup, boolean executable) {
         this.path = path;
         this.owner = owner;
         this.backup = backup;

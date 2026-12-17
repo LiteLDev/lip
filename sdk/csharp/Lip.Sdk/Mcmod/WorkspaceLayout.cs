@@ -5,12 +5,12 @@ using Lip.Sdk.Mcmod.Install;
 namespace Lip.Sdk.Mcmod;
 
 /// Thrown when the workspace layout cannot be made right; the workspace is left unchanged.
-public class WorkspaceLayoutException(string message, Exception? inner = null)
+internal class WorkspaceLayoutException(string message, Exception? inner = null)
     : LipException(ErrorCodes.PkgOperationFailed, message, inner);
 
 /// The workspace layout (prot/lip-workspace.7.scd, "Environment and layout"): mods live in
 /// &lt;root&gt;/mods, a directory.
-public class WorkspaceLayout(IFileSystem fileSystem, IUserInteraction userInteraction) {
+internal class WorkspaceLayout(IFileSystem fileSystem, IUserInteraction userInteraction) {
   public const string ModsDirectory = "mods";
 
   private readonly IFileSystem _fs = fileSystem;

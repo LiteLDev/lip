@@ -1,20 +1,19 @@
 using System.ComponentModel;
 using Lip.Cli.Host;
-using Lip.Sdk.Infrastructure;
-using Lip.Sdk.Mcmod;
-using Lip.Sdk.PublicApi;
-using Semver;
+using Lip.Cli.Infrastructure;
+using Lip.Sdk.Engine;
+using Lip.Sdk.Versions;
 using Spectre.Console;
 using Spectre.Console.Cli;
 
 namespace Lip.Cli.Commands;
 
 /// lip setup (prot/lip-setup.1.scd).
-public class SetupCommand(LipClient lipClient, IUserInteraction userInteraction)
+public class SetupCommand(LipWorkspace workspace, IUserInteraction userInteraction)
     : AsyncCommand<SetupCommand.Settings> {
   private const string LoaderName = "levilamina";
 
-  private readonly LipClient _lipClient = lipClient;
+  private readonly LipWorkspace _workspace = workspace;
   private readonly IUserInteraction _userInteraction = userInteraction;
 
   public class Settings : CommandSettings {
@@ -68,19 +67,15 @@ public class SetupCommand(LipClient lipClient, IUserInteraction userInteraction)
       }
     }
 
-    /// The setup the options ask for (prot/lip-setup.1.scd, OPTIONS). Throws FormatException
-    /// for a usage error.
     public SetupRequest Request() {
-      SemVersion? game = null;
-      if (Game is not null
-          && !SemVersion.TryParse(Game, SemVersionStyles.Strict, out game)) {
+      if (Game is not null && Versions.Parse(Game) is null) {
         throw new FormatException(
             $"--game '{Game}' is not a version: write it like 1.21.0, without a leading 'v'.");
       }
 
-      GameBuild build = Build switch {
-        null or "windows" => GameBuild.Windows,
-        "linux" => GameBuild.Linux,
+      string build = Build switch {
+        null or "windows" => "windows",
+        "linux" => "linux",
         _ => throw new FormatException(
             $"--build '{Build}' is not a build: it is windows or linux."),
       };
@@ -89,22 +84,24 @@ public class SetupCommand(LipClient lipClient, IUserInteraction userInteraction)
         throw new FormatException("--loader and --no-loader cannot be given together.");
       }
 
-      // Without --loader, no loader, whatever the build (prot/lip-setup.1.scd, "The loader").
       if (Loader is null) {
-        return new SetupRequest(game, build, Loader: false);
+        return new SetupRequest(Game, build, Loader: false, null, []);
       }
 
       string[] parts = Loader.Split('@', 2);
-      SemVersion? loaderVersion = null;
+      string? loaderVersion = null;
       if (!parts[0].Equals(LoaderName, StringComparison.OrdinalIgnoreCase)
-          || parts.Length == 2
-          && !SemVersion.TryParse(parts[1], SemVersionStyles.Strict, out loaderVersion)) {
+          || (parts.Length == 2 && Versions.Parse(parts[1]) is null)) {
         throw new FormatException(
             $"--loader '{Loader}' is not a loader: it is levilamina, or levilamina@<version>"
             + " such as levilamina@1.0.0.");
       }
 
-      return new SetupRequest(game, build, Loader: true, loaderVersion);
+      if (parts.Length == 2) {
+        loaderVersion = parts[1];
+      }
+
+      return new SetupRequest(Game, build, Loader: true, loaderVersion, []);
     }
   }
 
@@ -112,19 +109,19 @@ public class SetupCommand(LipClient lipClient, IUserInteraction userInteraction)
       CommandContext context, Settings settings, CancellationToken cancellationToken) {
     SetupRequest request = settings.Request();
     LipClients.UseOptions(
-        _lipClient, settings.AcceptRosettaLicense, settings.Yes, GameConsent.License,
+        _workspace, settings.AcceptRosettaLicense, settings.Yes, GameConsent.License,
         settings.AcceptEula);
-    OperationSession session = new();
+    Engine engine = await _workspace.OpenEngineAsync(cancellationToken);
     if (!settings.DryRun) {
-      await LipClients.ConfirmLeftOut(_lipClient, client => client.Setup(
-          request, dryRun: true, cancellationToken, settings.AcceptEula, session: session,
-          noHooks: settings.NoHooks));
+      await LipClients.ConfirmLeftOutAsync(_workspace, engine, request, cancellationToken);
     }
 
-    await _lipClient.Setup(
-        request, settings.DryRun, cancellationToken, settings.AcceptEula, session: session,
-        noHooks: settings.NoHooks,
-        assumeYes: settings.Yes);
+    bool ignoreScripts = await _workspace.IgnoreScriptsAsync(settings.NoHooks, cancellationToken);
+    using IDisposable? tx = settings.DryRun ? null : Invocation.Current.EnterTransaction();
+    await engine.SetupAsync(
+        request,
+        new OperationOptions(settings.DryRun, ignoreScripts),
+        cancellationToken);
     if (settings.DryRun) {
       await _userInteraction.PrintInfo("Dry run: nothing was changed.");
     } else {

@@ -2,6 +2,7 @@ package org.levimc.lip.engine;
 
 import org.levimc.lip.Cancel;
 import org.levimc.lip.host.Reporter;
+import org.levimc.lip.internal.HostInternals;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
@@ -34,7 +35,7 @@ public class CurseForgeTest {
     /** API responses by URL. */
     private final Map<String, String> api = new HashMap<>();
     private final List<String> asked = new ArrayList<>();
-    private final Reporter listener = Reporter.NONE;
+    private final Reporter listener = HostInternals.NOOP_REPORTER;
 
     @Before
     public void setUp() throws Exception {
@@ -95,7 +96,7 @@ public class CurseForgeTest {
         serve(21, "lib.mcpack", U2);
 
         Engine e = engine("1.21.132.1");
-        Engine.Plan plan = e.reporter(listener).install(Collections.singletonList("curseforge.com/100"), new OperationOptions(), new Cancel());
+        Engine.Plan plan = e.reporter(listener).installWithPlan(Collections.singletonList("curseforge.com/100"), new OperationOptions(false, false, false), new Cancel());
         Map<String, String> versions = new HashMap<>();
         for (InstalledPackage p : plan.install()) versions.put(p.identity(), p.version());
         assertEquals("11.0.0", versions.get("curseforge.com/100"));
@@ -114,8 +115,8 @@ public class CurseForgeTest {
 
         // A version of the project is chosen by version (here: back to an older file), and uninstalled like any package.
         serve(10, "addon-old.mcpack", U3);
-        e.reporter(listener).update(Collections.singletonList("curseforge.com/100@10.0.0"), new OperationOptions(), new Cancel());
-        e.reporter(listener).uninstall(Collections.singletonList("curseforge.com/100"), new OperationOptions(), new Cancel());
+        e.reporter(listener).update(Collections.singletonList("curseforge.com/100@10.0.0"), new OperationOptions(false, false, false), new Cancel());
+        e.reporter(listener).uninstall(Collections.singletonList("curseforge.com/100"), new OperationOptions(false, false, false), new Cancel());
         for (InstalledPackage p : e.state().packages()) assertTrue(p.identity(), !p.identity().equals("curseforge.com/100"));
     }
 
@@ -124,13 +125,13 @@ public class CurseForgeTest {
         project(100, "Addon", file(11, "addon.mcpack", 1, "", "2026-01-02T00:00:00Z"));
         Engine e = engine(null);
         try {
-            e.reporter(listener).install(Collections.singletonList("curseforge.com/100@branch:main"), new OperationOptions(), new Cancel());
+            e.reporter(listener).install(Collections.singletonList("curseforge.com/100@branch:main"), new OperationOptions(false, false, false), new Cancel());
             fail("installed a branch");
         } catch (PackageException x) {
             assertEquals(PackageException.Kind.INVALID_ARGUMENT, x.kind);
         }
         try {
-            e.reporter(listener).install(Collections.singletonList("curseforge.com/100@99.0.0"), new OperationOptions(), new Cancel());
+            e.reporter(listener).install(Collections.singletonList("curseforge.com/100@99.0.0"), new OperationOptions(false, false, false), new Cancel());
             fail("installed a missing version");
         } catch (PackageException x) {
             assertEquals(PackageException.Kind.NO_PACKAGE_FOUND, x.kind);
@@ -144,7 +145,7 @@ public class CurseForgeTest {
                 file(32, "Frontline_RP_v1.2.mcpack", 1, "\"1.21.130\"", "2026-01-01T00:10:00Z"));
         serve(31, "Frontline_BP_v1.2.mcpack", U1);
         serve(32, "Frontline_RP_v1.2.mcpack", U2);
-        Engine.Plan plan = engine("1.21.130").reporter(listener).install(Collections.singletonList("curseforge.com/300@31.0.0"), new OperationOptions(),
+        Engine.Plan plan = engine("1.21.130").reporter(listener).installWithPlan(Collections.singletonList("curseforge.com/300@31.0.0"), new OperationOptions(false, false, false),
                 new Cancel());
         assertEquals(1, plan.install().size());
         assertTrue(new File(ws, GAME + "/behavior_packs/" + U1 + "/manifest.json").isFile());
@@ -201,14 +202,14 @@ public class CurseForgeTest {
         } catch (PackageException e) {
             assertTrue(e.getMessage(), e.getMessage().startsWith("This build of lip has no CurseForge API key"));
         }
-        org.levimc.lip.host.Host.setAppName("LeviLauncher");
+        HostInternals.setAppName("LeviLauncher");
         try {
             CurseForge.load("curseforge.com/123", null, "android-arm64", null);
             fail("no reader");
         } catch (PackageException e) {
             assertTrue(e.getMessage(), e.getMessage().startsWith("This build of LeviLauncher has no CurseForge API key"));
         } finally {
-            org.levimc.lip.host.Host.setAppName(null);
+            HostInternals.setAppName(null);
         }
     }
 }

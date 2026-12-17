@@ -3,8 +3,6 @@ using System.IO.Abstractions.TestingHelpers;
 using System.IO.Compression;
 using Flurl;
 using Lip.Cli.Infrastructure;
-using Lip.Sdk.Git;
-using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Tests.Mcmod;
 using Moq;
 using Semver;
@@ -22,15 +20,11 @@ public class SelfUpdaterTests {
   private readonly Mock<IInstallerStarter> _starter = new();
   private readonly Dictionary<string, byte[]> _downloads = [];
   private readonly List<string> _downloaded = [];
-  private readonly Mock<IGitRemoteClient> _git = new();
-  private readonly List<GitRemoteRef> _tags = [];
+  private readonly Dictionary<string, string> _tags = [];
 
   public SelfUpdaterTests() {
     _fs.AddDirectory(_install);
     _faults = new FaultyFileSystem(_fs);
-    _git
-        .Setup(g => g.ListRefs(It.IsAny<Url>(), It.IsAny<IEnumerable<string>>()))
-        .ReturnsAsync(() => _tags);
     _downloader
         .Setup(d => d.DownloadFile(
             It.IsAny<Url>(), It.IsAny<IFileInfo>(), It.IsAny<Action<Url>?>()))
@@ -55,12 +49,17 @@ public class SelfUpdaterTests {
         : throw new HttpRequestException($"404 {url}");
   }
 
+  private readonly List<IReadOnlyList<string>> _listedPrefixes = [];
+
   private SelfUpdater CreateUpdater(
       bool isWindows = true, IFileSystem? fileSystem = null) =>
       new(
           fileSystem ?? _fs,
           _downloader.Object,
-          _git.Object,
+          (prefixes, _) => {
+            _listedPrefixes.Add(prefixes);
+            return Task.FromResult<IReadOnlyDictionary<string, string>>(_tags);
+          },
           _starter.Object,
           new SelfUpdateHost(_install, _cache, "win-x64", isWindows, LinuxArchives: false));
 
@@ -72,7 +71,7 @@ public class SelfUpdaterTests {
     foreach ((string name, byte[] content) in assets) {
       _downloads[AssetUrl(tag, name)] = content;
     }
-    _tags.Add(new GitRemoteRef($"refs/tags/{tag}", new string('a', 40), null));
+    _tags[$"refs/tags/{tag}"] = new string('a', 40);
   }
 
   private static byte[] Zip(Dictionary<string, string> files) {
@@ -151,11 +150,11 @@ public class SelfUpdaterTests {
   [Fact]
   public void ParseReleases_KeepsOnlyVersionTags() {
     IReadOnlyList<LipRelease> releases = SelfUpdater.ParseReleases([
-      new("refs/tags/v0.9.0", new string('a', 40), null),
-      new("refs/tags/1.1.0", new string('b', 40), null),
-      new("refs/tags/v1.2", new string('c', 40), null),
-      new("refs/heads/v2.0.0", new string('d', 40), null),
-      new("refs/tags/v1.0.0-rc.1", new string('e', 40), new string('f', 40)),
+      "refs/tags/v0.9.0",
+      "refs/tags/1.1.0",
+      "refs/tags/v1.2",
+      "refs/heads/v2.0.0",
+      "refs/tags/v1.0.0-rc.1",
     ]);
 
     Assert.Equal(["0.9.0", "1.0.0-rc.1"], releases.Select(r => r.Version.ToString()));
@@ -167,9 +166,8 @@ public class SelfUpdaterTests {
 
     await CreateUpdater().Run(SemVersion.Parse("1.0.0"), true);
 
-    _git.Verify(g => g.ListRefs(
-        It.Is<Url>(u => u.ToString() == "https://github.com/LiteLDev/lip.git"),
-        It.Is<IEnumerable<string>>(p => p.SequenceEqual(new[] { "refs/tags/v" }))));
+    IReadOnlyList<string> prefixes = Assert.Single(_listedPrefixes);
+    Assert.Equal(["refs/tags/v"], prefixes);
   }
 
   [Fact]

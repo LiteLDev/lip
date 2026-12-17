@@ -6,13 +6,8 @@ using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Pages.Mods;
 using Lip.Cli.Tui.Widgets;
 using Lip.Sdk.Catalog;
-using Lip.Sdk.Config;
-using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod;
-using Lip.Sdk.Mcmod.Install;
 using Lip.Sdk.PackageFile;
-using Lip.Sdk.PublicApi;
-using Lip.Sdk.Services;
 using Moq;
 
 namespace Lip.Cli.Tests.Tui;
@@ -146,13 +141,8 @@ public sealed class ModsPageTests {
       FileSystem = fs,
       Catalog = url => _catalogue(url),
       CatalogRequest = _catalogueRequest,
-      CreateClient = (interaction, hookOutput, workspace) => new LipClient(
-          fs, interaction, new CacheService(fs, interaction), new ConfigStore(fs, interaction),
-          new McmodService(
-              fs, interaction, new LockStore(fs), _archives.Object, new ArchiveReader(),
-              new McmodInstaller(fs, new CommandRunner(hookOutput), interaction),
-              workspaceRoot: () => workspace,
-              gameProvider: new FakeGameProvider(fs), confirmer: new Lip.Cli.Host.UserInteractionConfirmer(interaction) { Game = Lip.Cli.Host.GameConsent.Always })),
+      CreateClient = (interaction, hookOutput, workspace) =>
+          TuiHarness.CreateWorkspace(fs, interaction, hookOutput, workspace, _archives.Object),
     });
   }
 
@@ -1358,8 +1348,8 @@ public sealed class ModsPageTests {
       await tui.WaitFor("An economy core");
       Assert.Equal(2, Volatile.Read(ref reads));
       Assert.Same(
-          await tui.Context.Catalog.GetIndexAsync(TestContext.Current.CancellationToken),
-          await tui.Context.Catalog.GetIndexAsync(TestContext.Current.CancellationToken));
+          await tui.Context.Catalog.LoadAsync(false, TestContext.Current.CancellationToken),
+          await tui.Context.Catalog.LoadAsync(false, TestContext.Current.CancellationToken));
       Assert.Equal(2, Volatile.Read(ref reads));
     }
     finally {

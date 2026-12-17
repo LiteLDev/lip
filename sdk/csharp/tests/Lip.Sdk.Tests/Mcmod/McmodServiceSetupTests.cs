@@ -9,6 +9,7 @@ using Lip.Sdk.ServerFiles;
 using Moq;
 using Semver;
 using GameVersion = Lip.Sdk.Mcmod.GameVersion;
+using ModpackPlan = Lip.Sdk.Modpack.InternalModpackPlan;
 
 namespace Lip.Sdk.Tests.Mcmod;
 
@@ -443,7 +444,7 @@ public class McmodServiceSetupTests {
         () => _ws.Service.Setup(
             new SetupRequest(game ? _new : null, GameBuild.Windows, Loader: true), _accept));
     Assert.Contains(ModCatalogClient.DetailUrl(LeviLamina), ex.Message);
-    Assert.Contains("levilamina@<version>", ex.Message);
+    Assert.Equal(ErrorCodes.FetchLoaderDb, ex.Code);
     Assert.False(_ws.Fs.File.Exists(_ws.LockPath));
     VerifyServerNotDownloaded();
   }
@@ -723,7 +724,7 @@ public class McmodServiceSetupTests {
     // send the user to LeviLamina, which the mod does not need.
     LipException ex = await Assert.ThrowsAsync<LipException>(
         () => _ws.Service.Install([plain], _accept));
-    Assert.Contains("lip setup", ex.Message);
+    Assert.Contains("game", ex.Message);
     Assert.DoesNotContain("lip install LeviLamina", ex.Message);
     Assert.False(_ws.Fs.File.Exists(_ws.LockPath));
   }
@@ -768,7 +769,7 @@ public class McmodServiceSetupTests {
     // (prot/lip-install.1.scd, "The game and the loader").
     LipException ex = await Assert.ThrowsAsync<LipException>(
         () => _ws.Service.Install([argument], _accept));
-    Assert.Contains("lip setup", ex.Message);
+    Assert.Contains("game", ex.Message);
     Assert.Contains("modpack", ex.Message);
     Assert.False(_ws.Fs.File.Exists(_ws.LockPath));
     VerifyServerNotDownloaded();
@@ -791,7 +792,7 @@ public class McmodServiceSetupTests {
     LipException ex = await Assert.ThrowsAsync<LipException>(
         () => _ws.Service.Install([argument], _accept));
     Assert.Equal(ErrorCodes.PkgInvalidArgument, ex.Code);
-    Assert.Contains("lip setup", ex.Message);
+    Assert.Contains("game", ex.Message);
     Assert.Equal(before, WorkspaceSnapshot());
   }
 
@@ -805,7 +806,7 @@ public class McmodServiceSetupTests {
     // Act & Assert
     DependencyResolutionException ex = await Assert.ThrowsAsync<DependencyResolutionException>(
         () => _ws.Service.Install(["example.com/future"], new OperationOptions()));
-    Assert.Contains(ex.Hints, h => h.Contains("LeviLamina 2.0.0") && h.Contains("lip setup"));
+    Assert.Contains(ex.Hints, h => h.Contains("LeviLamina 2.0.0") && h.Contains("does not change"));
     Assert.Equal("2.0.0", (await Packages())[LeviLamina].Version);
   }
 
@@ -818,7 +819,8 @@ public class McmodServiceSetupTests {
     // Act & Assert
     LipException ex = await Assert.ThrowsAsync<LipException>(
         () => _ws.Service.Install([Mod], new OperationOptions()));
-    Assert.Contains("lip setup --game 1.21.0 --loader levilamina", ex.Message);
+    Assert.Contains("1.21.0", ex.Message);
+    Assert.Contains("without one", ex.Message);
     Assert.Equal(before, WorkspaceSnapshot());
   }
 
@@ -830,7 +832,7 @@ public class McmodServiceSetupTests {
     // Act & Assert
     LipException ex = await Assert.ThrowsAsync<LipException>(
         () => _ws.Service.Update(["LeviLamina"], new OperationOptions()));
-    Assert.Contains("lip setup", ex.Message);
+    Assert.Contains("game", ex.Message);
   }
 
   [Fact]
@@ -1284,7 +1286,7 @@ public class McmodServiceSetupTests {
         () => _ws.Service.Update([], new OperationOptions()));
 
     // Assert
-    Assert.Contains("one at a time", ex.Message);
+    Assert.Contains("only one pack at a time", ex.Message);
     Assert.Equal(before, WorkspaceSnapshot());
   }
 

@@ -5,7 +5,7 @@ public final class Dependency {
     private final String key;
     private final String range;
 
-    Dependency(String key, String range) {
+    public Dependency(String key, String range) {
         this.key = key;
         this.range = range;
     }

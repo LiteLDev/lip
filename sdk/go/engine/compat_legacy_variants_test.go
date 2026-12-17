@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LiteLDev/lip/sdk/go/doc"
-	"github.com/LiteLDev/lip/sdk/go/pkgfile"
-	"github.com/LiteLDev/lip/sdk/go/pkgmodel"
+	"github.com/LiteLDev/lip/sdk/go/internal/doc"
+	"github.com/LiteLDev/lip/sdk/go/internal/pkgfile"
+	"github.com/LiteLDev/lip/sdk/go/internal/pkgmodel"
 )
 
 const (
@@ -153,7 +153,7 @@ func sortedStrings(s []string) []string {
 
 func mustFail(t *testing.T, err error, substr string) {
 	t.Helper()
-	if err == nil || !strings.Contains(FormatError(err), substr) {
+	if err == nil || !strings.Contains(formatError(err), substr) {
 		t.Fatalf("want a failure with %q, got %v", substr, err)
 	}
 }
@@ -653,13 +653,13 @@ func TestMissingClientVariantKinds(t *testing.T) {
 		{llID + "#lua@2.0.0", false, false},
 	} {
 		err := h.install(tc.arg)
-		if !errors.Is(err, ErrNoPackageFound) || errors.Is(err, ErrClientVariantNotInPackageToml) != tc.pkgToml ||
-			errors.Is(err, ErrClientVariantNotInToothJSON) != tc.tooth {
+		if !errors.Is(err, errNoPackageFound) || errors.Is(err, errClientVariantNotInPackageToml) != tc.pkgToml ||
+			errors.Is(err, errClientVariantNotInToothJSON) != tc.tooth {
 			t.Errorf("%s: %v", tc.arg, err)
 		}
 	}
 	h.setCompat(false)
-	if err := h.install(llID + "#client@2.0.0"); errors.Is(err, ErrClientVariantNotInPackageToml) {
+	if err := h.install(llID + "#client@2.0.0"); errors.Is(err, errClientVariantNotInPackageToml) {
 		t.Fatal("kind without the layer")
 	}
 }
@@ -705,7 +705,7 @@ func TestInstalledIdentityRequestsStayLiteral(t *testing.T) {
 
 // A request "X" over an installed lip.toml "X" whose release is a
 // tooth.json keeping its client build in "X#client" fails with
-// ErrClientBuildInRoleVariant instead of installing that release's "" (the
+// errClientBuildInRoleVariant instead of installing that release's "" (the
 // server build); without the layer it installs that release's "".
 func TestClientBuildInRoleVariant(t *testing.T) {
 	h := mixedLL(t, true)
@@ -713,7 +713,7 @@ func TestClientBuildInRoleVariant(t *testing.T) {
 	h.setCompat(true)
 	before := h.snapshot()
 	err := h.update(llID + "@1.0.0")
-	if !errors.Is(err, ErrClientBuildInRoleVariant) || !strings.Contains(FormatError(err), "'"+llID+"@1.0.0'") {
+	if !errors.Is(err, errClientBuildInRoleVariant) || !strings.Contains(formatError(err), "'"+llID+"@1.0.0'") {
 		t.Fatalf("%v", err)
 	}
 	equalMaps(t, h.snapshot(), before)
@@ -755,7 +755,7 @@ func TestExistingBothBuildsKeepWorking(t *testing.T) {
 	}
 }
 
-// ErrClientVariantNotInPackageToml only for a lip.toml without that variant at
+// errClientVariantNotInPackageToml only for a lip.toml without that variant at
 // all: one whose client variant has no entry for this platform is not.
 func TestMissingClientVariantOtherPlatform(t *testing.T) {
 	h := mixedLL(t, true)
@@ -764,7 +764,7 @@ func TestMissingClientVariantOtherPlatform(t *testing.T) {
 	  "client": [ { "side": "client", "platform": "win-arm64", "deps": {}, %s } ] } }`, llID, testPlatform,
 		selfAsset("s.dll", "ll/plain.dll"), selfAsset("c.dll", "ll/client.dll")), "s.dll", "s", "c.dll", "c")
 	err := h.install(llID + "#client@3.0.0")
-	if !errors.Is(err, ErrNoPackageFound) || errors.Is(err, ErrClientVariantNotInPackageToml) {
+	if !errors.Is(err, errNoPackageFound) || errors.Is(err, errClientVariantNotInPackageToml) {
 		t.Fatalf("%v", err)
 	}
 }
@@ -820,8 +820,8 @@ func TestOldRecordsReadLazily(t *testing.T) {
 
 // The pin the launcher adds ("LeviLamina#client@<installed>"): a mod
 // needing another tooth.json version fails normally, not with
-// ErrRoleBuildClash (the launcher keeps the pin); a mod needing the
-// lip.toml build fails with ErrRoleBuildClash (the launcher drops it).
+// errRoleBuildClash (the launcher keeps the pin); a mod needing the
+// lip.toml build fails with errRoleBuildClash (the launcher drops it).
 func TestPinnedClientBuildFailures(t *testing.T) {
 	h := compatHarness(t, true)
 	h.addToothLL("1.0.0")
@@ -831,7 +831,7 @@ func TestPinnedClientBuildFailures(t *testing.T) {
 	h.addToothMod(newID, "1.0.0", dep(llID+"#client", "1.1.*"))
 	h.setCompat(true)
 	err := h.install(newID+"@1.0.0", llID+"#client@1.0.0")
-	if err == nil || errors.Is(err, ErrRoleBuildClash) {
+	if err == nil || errors.Is(err, errRoleBuildClash) {
 		t.Fatalf("%v", err)
 	}
 
@@ -843,7 +843,7 @@ func TestPinnedClientBuildFailures(t *testing.T) {
 	h.addPackageMod(newID, "1.0.0", dep(llID, "2.*"))
 	h.setCompat(true)
 	err = h.install(newID+"@1.0.0", llID+"#client@1.0.0")
-	if !errors.Is(err, ErrRoleBuildClash) {
+	if !errors.Is(err, errRoleBuildClash) {
 		t.Fatalf("%v", err)
 	}
 	h.setCompat(true)
@@ -851,7 +851,7 @@ func TestPinnedClientBuildFailures(t *testing.T) {
 	equal(t, h.summary(), []string{llID + "@2.0.0 dep", modID + "@1.0.0 explicit", newID + "@1.0.0 explicit"})
 }
 
-// The pin retry signal: ErrRoleBuildClash only when the clash alone made a
+// The pin retry signal: errRoleBuildClash only when the clash alone made a
 // requirement fail. A pinned "X#client" 1.0.0 with a mod needing ">=1.1.0"
 // (1.1.0 a tooth.json, 2.0.0 a lip.toml) fails for the pinned version, not
 // for the clash, so the launcher keeps the pin and the error, as main.
@@ -866,7 +866,7 @@ func TestPinnedClientBuildClashOnlyWhenClashAlone(t *testing.T) {
 	h.setCompat(true)
 	before := h.snapshot()
 	err := h.install(newID+"@1.0.0", llID+"#client@1.0.0")
-	if err == nil || errors.Is(err, ErrRoleBuildClash) {
+	if err == nil || errors.Is(err, errRoleBuildClash) {
 		t.Fatalf("%v", err)
 	}
 	equalMaps(t, h.snapshot(), before)
@@ -897,8 +897,8 @@ func TestPackageTomlClientRecordGetsNoSwitchSignal(t *testing.T) {
 		} else {
 			err = h.install(llID + "#client@2.0.0")
 		}
-		if !errors.Is(err, ErrNoPackageFound) || errors.Is(err, ErrClientVariantNotInPackageToml) ||
-			!strings.Contains(FormatError(err), "uninstall '"+llID+"#client' and install '"+llID+"'") {
+		if !errors.Is(err, errNoPackageFound) || errors.Is(err, errClientVariantNotInPackageToml) ||
+			!strings.Contains(formatError(err), "uninstall '"+llID+"#client' and install '"+llID+"'") {
 			t.Fatalf("%v", err)
 		}
 		equalMaps(t, h.snapshot(), before)
@@ -907,7 +907,7 @@ func TestPackageTomlClientRecordGetsNoSwitchSignal(t *testing.T) {
 	h := mixedLL(t, true)
 	h.must(h.install(llID + "#client@1.0.0"))
 	h.setCompat(true)
-	if err := h.update(llID + "#client@2.0.0"); !errors.Is(err, ErrClientVariantNotInPackageToml) {
+	if err := h.update(llID + "#client@2.0.0"); !errors.Is(err, errClientVariantNotInPackageToml) {
 		t.Fatalf("%v", err)
 	}
 }
@@ -915,7 +915,7 @@ func TestPackageTomlClientRecordGetsNoSwitchSignal(t *testing.T) {
 const compatLibID = "github.com/compat/lib"
 
 // launcherPinnedInstall is InstallPackage's pin retry over the engine:
-// install target with the pin; on ErrRoleBuildClash, a dry run (Plan)
+// install target with the pin; on errRoleBuildClash, a dry run (Plan)
 // without the pin, and the install without it only when LeviLamina stays
 // as pinned or becomes the bare lip.toml identity; otherwise the pinned
 // failure stands. It returns the error the launcher reports.
@@ -923,7 +923,7 @@ func launcherPinnedInstall(t *testing.T, h *harness, target, pinIdentity, pinVer
 	t.Helper()
 	h.setCompat(true)
 	err := h.install(target, pinIdentity+"@"+pinVersion)
-	if !errors.Is(err, ErrRoleBuildClash) {
+	if !errors.Is(err, errRoleBuildClash) {
 		return err
 	}
 	h.setCompat(true)
@@ -933,7 +933,7 @@ func launcherPinnedInstall(t *testing.T, h *harness, target, pinIdentity, pinVer
 	}
 	for _, p := range planned {
 		id, variant, _ := strings.Cut(p.Identity, "#")
-		if !strings.EqualFold(id, llID) || p.Action == ActionUninstall {
+		if !strings.EqualFold(id, llID) || p.Action == actionUninstall {
 			continue
 		}
 		if (strings.EqualFold(p.Identity, pinIdentity) && p.Version == pinVersion) || (variant == "" && !p.FromToothJSON) {
@@ -1036,8 +1036,8 @@ func TestUnreadableClientRecordGetsNoSwitchSignal(t *testing.T) {
 	h.git.mu.Unlock()
 	h.setCompat(true)
 	err := h.update(llID + "#client@2.0.0")
-	if !errors.Is(err, ErrNoPackageFound) || errors.Is(err, ErrClientVariantNotInPackageToml) ||
-		!strings.Contains(FormatError(err), "its archive cannot be read") {
+	if !errors.Is(err, errNoPackageFound) || errors.Is(err, errClientVariantNotInPackageToml) ||
+		!strings.Contains(formatError(err), "its archive cannot be read") {
 		t.Fatalf("%v", err)
 	}
 }
@@ -1052,7 +1052,7 @@ func TestPinRetryRequestsPlannedLeviLamina(t *testing.T) {
 	h.addPackageLLSame("2.0.0")
 	h.addPackageMod(newID, "1.0.0", dep(llID, "2.*"))
 	h.setCompat(true)
-	if err := h.install(newID+"@1.0.0", llID+"#client@1.0.0"); !errors.Is(err, ErrRoleBuildClash) {
+	if err := h.install(newID+"@1.0.0", llID+"#client@1.0.0"); !errors.Is(err, errRoleBuildClash) {
 		t.Fatalf("%v", err)
 	}
 	h.setCompat(true)
@@ -1060,7 +1060,7 @@ func TestPinRetryRequestsPlannedLeviLamina(t *testing.T) {
 	h.must(err)
 	var ll string
 	for _, p := range planned {
-		if id, _, _ := strings.Cut(p.Identity, "#"); strings.EqualFold(id, llID) && p.Action != ActionUninstall {
+		if id, _, _ := strings.Cut(p.Identity, "#"); strings.EqualFold(id, llID) && p.Action != actionUninstall {
 			ll = p.Identity + "@" + p.Version
 		}
 	}

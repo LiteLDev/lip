@@ -9,23 +9,15 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParseException;
 
+import org.levimc.lip.ErrorCodes;
 import org.levimc.lip.LipException;
-import org.levimc.lip.catalog.CatalogStrings;
+import org.levimc.lip.internal.SourceChecks;
 
-/**
- * The operations of the module serverfiles (lip-sdk(3), "serverfiles"): the files of the server (lip-tui(1),
- * "Configuration"). Pure text: they read and write no file.
- */
+/** Pure text operations on {@code server.properties}, {@code allowlist.json} and {@code permissions.json} (prot/lip-sdk.3.scd, "serverfiles"). */
 public final class ServerFiles {
-    /** The list {@code allowlist.json}. */
-    public static final String ALLOWLIST = "allowlist";
-    /** The list {@code permissions.json}. */
-    public static final String PERMISSIONS = "permissions";
+    static final String ALLOWLIST = "allowlist";
+    static final String PERMISSIONS = "permissions";
 
-    /**
-     * The typed properties that the interface edits: those of the {@code server.properties} of the server, with the
-     * types that their comments give ({@link ServerProperties}).
-     */
     public static final List<PropertyType> PROPERTIES = Collections.unmodifiableList(Arrays.asList(
             new PropertyType("server-name", PropertyType.Kind.TEXT, Collections.<String>emptyList(), null, null),
             new PropertyType("gamemode", PropertyType.Kind.CHOICE, Arrays.asList("survival", "creative", "adventure"), null, null),
@@ -79,21 +71,13 @@ public final class ServerFiles {
     private ServerFiles() {
     }
 
-    /** Reads {@code server.properties}; {@link ServerProperties#serialize()} changes no other character. */
     public static ServerProperties parseProperties(String text) {
         return ServerProperties.parse(text);
     }
 
-    /**
-     * Adds {@code player} to the list {@code list} ({@link #ALLOWLIST} or {@link #PERMISSIONS}) that {@code text}
-     * holds (null: a file that does not exist), and returns the text of the list. In the allowlist, a player of the
-     * same name (ASCII case-insensitive) is replaced; in the permissions, the entry of its xuid takes its permission
-     * ("member" when it has none). Fails with {@code ERR_JSON_PARSE} when {@code text} is not a JSON array, and with
-     * {@code ERR_PKG_INVALID_ARGUMENT} for another list, a player without a name in the allowlist, or without an xuid
-     * or with a permission that is not one of {@link PlayerLists#PERMISSIONS} in the permissions.
-     */
     public static String addPlayer(String text, String list, Player player) throws LipException {
         JsonArray entries = parse(text, list);
+        if (player == null) throw invalid("A player is required.");
         if (ALLOWLIST.equals(list)) {
             if (player.name() == null || player.name().isEmpty()) throw invalid("A player of allowlist.json has a name.");
             removeNamed(entries, player.name());
@@ -109,12 +93,6 @@ public final class ServerFiles {
         return PlayerLists.serialize(entries);
     }
 
-    /**
-     * Removes the player {@code name} from the list {@code list} that {@code text} holds, and returns the text of the
-     * list: in the allowlist, the entries of that name (ASCII case-insensitive); in the permissions, which name
-     * players by their xuid, the entries whose xuid is {@code name}. Fails as {@link #addPlayer} does, and with
-     * {@code ERR_PKG_INVALID_ARGUMENT} for an empty name.
-     */
     public static String removePlayer(String text, String list, String name) throws LipException {
         JsonArray entries = parse(text, list);
         if (name == null || name.isEmpty()) throw invalid("A player to remove has a name.");
@@ -135,17 +113,17 @@ public final class ServerFiles {
         try {
             return PlayerLists.parse(text);
         } catch (JsonParseException e) {
-            throw new LipException("ERR_JSON_PARSE", e.getMessage(), e);
+            throw new LipException(ErrorCodes.ERR_JSON_PARSE, e.getMessage(), e);
         }
     }
 
     private static void removeNamed(JsonArray entries, String name) {
         for (Iterator<JsonElement> it = entries.iterator(); it.hasNext(); ) {
-            if (CatalogStrings.asciiEqualsIgnoreCase(PlayerLists.text(it.next(), "name"), name)) it.remove();
+            if (SourceChecks.asciiEqualsIgnoreCase(PlayerLists.text(it.next(), "name"), name)) it.remove();
         }
     }
 
     private static LipException invalid(String message) {
-        return new LipException("ERR_PKG_INVALID_ARGUMENT", message);
+        return new LipException(ErrorCodes.ERR_PKG_INVALID_ARGUMENT, message);
     }
 }

@@ -14,9 +14,8 @@ using Lip.Cli.Tui;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Workspaces;
 using Lip.Sdk.Catalog;
-using Lip.Sdk.Infrastructure;
+using Lip.Sdk.Host;
 using Lip.Sdk.Mcmod.Install;
-using Lip.Sdk.PublicApi;
 
 namespace Lip.Cli.Tests.Daemon;
 
@@ -144,8 +143,7 @@ public sealed class DaemonTests : IAsyncDisposable {
     // Arrange
     TaskCompletionSource changing = new(TaskCreationOptions.RunContinuationsAsynchronously);
     _ = Host(async (_, _, invocation, _) => {
-      MockFileSystem fs = new();
-      using WorkspaceTransaction transaction = new(fs, "/w/.lip/journal");
+      using IDisposable transaction = invocation.EnterTransaction();
       changing.SetResult();
       try {
         await Task.Delay(Timeout.Infinite, invocation.Cancellation);
@@ -327,8 +325,7 @@ public sealed class DaemonTests : IAsyncDisposable {
     // Arrange
     ConcurrentQueue<TaskCompletionSource> running = new();
     _ = Host(async (_, _, invocation, _) => {
-      MockFileSystem fs = new();
-      using WorkspaceTransaction transaction = new(fs, "/w/.lip/journal");
+      using IDisposable transaction = invocation.EnterTransaction();
       Assert.True(running.TryDequeue(out TaskCompletionSource? started));
       started.SetResult();
       try {
@@ -777,7 +774,7 @@ public sealed class DaemonTests : IAsyncDisposable {
       string? list,
       ConcurrentDictionary<string, App> apps,
       ConcurrentDictionary<string, Task<int>> runs,
-      Func<LipClient, bool, Task<SelfUpdateResult>>? selfUpdate = null) {
+      Func<LipWorkspace, bool, Task<SelfUpdateResult>>? selfUpdate = null) {
     ServerSessions servers = new();
     return (_, start, invocation, terminal) => {
       Task<int> run = Task.Factory.StartNew(() => {
@@ -785,7 +782,9 @@ public sealed class DaemonTests : IAsyncDisposable {
           Terminal = terminal,
           CreateClient = (interaction, hookOutput, workspace) =>
               LipClients.Create(fs, interaction, hookOutput, workspace),
-          Catalog = new ModCatalogClient((_, _) => Task.FromResult("{}")),
+          Catalog = Catalog.Open(
+              new CatalogOptions("server", GameSetup.ServerPlatform),
+              new HostServices(Invocation.Current.Environment)),
           Version = "1.2.3",
           WorkingDirectory = invocation.WorkingDirectory,
           Workspaces = new WorkspaceList(fs, list),

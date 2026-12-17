@@ -10,7 +10,7 @@ namespace Lip.Sdk.Git;
 /// the commands of many lip processes, reads each object once while it runs (until the entry is
 /// dropped). The tags and branches of a repository are not objects and are not kept here: each
 /// command reads them again.
-public sealed class GitObjectCache(long maxBytes = GitObjectCache.DefaultMaxBytes) {
+internal sealed class GitObjectCache(long maxBytes = GitObjectCache.DefaultMaxBytes) {
   public const long DefaultMaxBytes = 64L * 1024 * 1024;
 
   /// Blobs larger than this are not kept, so that one large file does not push out everything

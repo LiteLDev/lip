@@ -1,5 +1,7 @@
 using System.IO.Abstractions;
 using System.IO.Abstractions.TestingHelpers;
+using System.Net;
+using System.Text;
 using Lip.Cli.Host;
 using Lip.Cli.Infrastructure;
 using Lip.Cli.Servers;
@@ -9,16 +11,16 @@ using Lip.Cli.Tui.I18n;
 using Lip.Cli.Workspaces;
 using Lip.Sdk.Catalog;
 using Lip.Sdk.Config;
+using Lip.Sdk.CurseForge;
+using Lip.Sdk.Engine;
 using Lip.Sdk.Host;
+using Lip.Sdk.Ids;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod;
-using Lip.Sdk.Mcmod.Install;
-using Lip.Sdk.PackageFile;
-using Lip.Sdk.PublicApi;
-using Lip.Sdk.Services;
-using Moq;
 using Semver;
-using GameVersion = Lip.Sdk.Mcmod.GameVersion;
+using GameSetup = Lip.Cli.Host.GameSetup;
+using IUserInteraction = Lip.Cli.Infrastructure.IUserInteraction;
+using SdkCurseForge = Lip.Sdk.CurseForge.CurseForge;
 using TuiContext = Lip.Cli.Tui.AppContext;
 
 namespace Lip.Cli.Tests.Tui;
@@ -45,14 +47,14 @@ public sealed class TuiHarnessOptions {
   public string? WorkingDirectory { get; init; }
 
   /// The lip: link that the interface is started for (AppOptions.Link): none when not given.
-  public LipUri? Link { get; init; }
+  public DeepLink? Link { get; init; }
 
   /// The file that the interface is started for (AppOptions.OpenFile): none when not given.
   public string? OpenFile { get; init; }
 
-  /// Makes the client of a workspace: LipClient.Create on the file system when not given. Wrap
+  /// Makes the client of a workspace: LipClients.Create on the file system when not given. Wrap
   /// it to fake or record the commands.
-  public Func<IUserInteraction, Func<Stream>, string, LipClient>? CreateClient { get; init; }
+  public Func<IUserInteraction, Func<Stream>, string, LipWorkspace>? CreateClient { get; init; }
 
   /// The text of the file of the catalogue at a URL: an empty catalogue when not given.
   public Func<string, string>? Catalog { get; init; }
@@ -72,9 +74,8 @@ public sealed class TuiHarnessOptions {
   /// the same: 7 December 2026, at noon UTC.
   public static readonly DateTimeOffset Today = new(2026, 12, 7, 12, 0, 0, TimeSpan.Zero);
 
-  /// The reachability check of GitHub: not made when not given. new GithubProbe(send) fakes
-  /// the request.
-  public GithubProbe? GithubProbe { get; init; }
+  /// The reachability check of GitHub: not made when not given.
+  public Func<string?, CancellationToken, Task<string?>>? ProbeGithub { get; init; }
 
   /// The server setup, made for the harness so that it can reach the interaction of a client
   /// (TuiHarness.InteractionOf): a FakeServerSetup when not given, so that no test reads the
@@ -85,7 +86,7 @@ public sealed class TuiHarnessOptions {
   public bool ManagedServers { get; init; }
 
   /// lip self-update: fails when not given.
-  public Func<LipClient, bool, Task<SelfUpdateResult>>? SelfUpdate { get; init; }
+  public Func<LipWorkspace, bool, Task<SelfUpdateResult>>? SelfUpdate { get; init; }
 
   /// What lip daemon status finds: no daemon when not given.
   public Func<CancellationToken, Task<DaemonState?>>? DaemonStatus { get; init; }
@@ -116,8 +117,8 @@ public sealed class TuiHarness : IDisposable {
         "files": [] } ] }
       """;
 
-  private readonly Dictionary<LipClient, IUserInteraction> _interactions = [];
-  private readonly Dictionary<LipClient, string> _clientWorkspaces = [];
+  private readonly Dictionary<LipWorkspace, IUserInteraction> _interactions = [];
+  private readonly Dictionary<LipWorkspace, string> _clientWorkspaces = [];
   // The workspaces whose server another lip runs (SetServerRunning).
   private readonly HashSet<string> _runningElsewhere = new(WorkspaceList.PathComparer);
   private readonly TuiHarnessOptions _options;
@@ -133,13 +134,18 @@ public sealed class TuiHarness : IDisposable {
     WorkspaceListPath = Path.Join(
         OperatingSystem.IsWindows() ? @"C:\state" : "/state", WorkspaceList.FileName);
     Workspaces = new WorkspaceList(Fs, WorkspaceListPath);
-    Func<IUserInteraction, Func<Stream>, string, LipClient> create = options.CreateClient
+    Func<IUserInteraction, Func<Stream>, string, LipWorkspace> create = options.CreateClient
         ?? ((interaction, hookOutput, workspace) =>
-            LipClients.Create(Fs, interaction, hookOutput, workspace));
+            CreateWorkspace(Fs, interaction, hookOutput, workspace));
+    CatalogClient catalogClient = CreateCatalog(
+        Fs,
+        options.CatalogRequest ?? ((url, _) => Task.FromResult(
+            options.Catalog?.Invoke(url) ?? "{\"mods\": []}")));
+    CurseForgeClient curseForgeClient = CreateCurseForge(Fs, options.CurseForge);
     App = new App(new AppOptions {
       Terminal = Terminal,
       CreateClient = (interaction, hookOutput, workspace) => {
-        LipClient client = create(interaction, hookOutput, workspace);
+        LipWorkspace client = create(interaction, hookOutput, workspace);
         lock (_interactions) {
           _interactions[client] = interaction;
           _clientWorkspaces[client] = workspace;
@@ -147,13 +153,8 @@ public sealed class TuiHarness : IDisposable {
 
         return client;
       },
-      Catalog = new ModCatalogClient(options.CatalogRequest ?? ((url, _) => Task.FromResult(
-          options.Catalog?.Invoke(url) ?? "{\"mods\": []}"))),
-      CurseForge = options.CurseForge is { } curseForge
-          ? new CurseForgeCatalogClient((url, _) => curseForge(url) is { } text
-              ? Task.FromResult(text)
-              : throw new HttpRequestException($"404 {url}"))
-          : new CurseForgeCatalogClient(enabled: false),
+      Catalog = catalogClient,
+      CurseForge = curseForgeClient,
       Version = options.Version,
       WorkingDirectory = Root,
       Link = options.Link,
@@ -168,7 +169,7 @@ public sealed class TuiHarness : IDisposable {
           return _runningElsewhere.Contains(workspace);
         }
       },
-      GithubProbe = options.GithubProbe,
+      ProbeGithub = options.ProbeGithub,
       ServerSetup = options.ServerSetup?.Invoke(this) ?? new FakeServerSetup(this),
       ManagedServers = options.ManagedServers,
       ClientLanguage = options.Language,
@@ -188,7 +189,68 @@ public sealed class TuiHarness : IDisposable {
         }
       },
     });
-    Run = Task.Run(App.Run);
+    using (SdkTestHooks.Use(Fs)) {
+      Run = Task.Run(App.Run);
+    }
+  }
+
+  /// Creates an in-memory CatalogClient backed by a custom HTTP handler and MockFileSystem.
+  public static CatalogClient CreateCatalog(
+      IFileSystem fs, Func<string, CancellationToken, Task<string>> read) {
+    TestEnvironment env = new(transport: new FakeHttpHandler(async (req, ct) => {
+      string body = await read(req.RequestUri!.ToString(), ct);
+      return new HttpResponseMessage(HttpStatusCode.OK) {
+        Content = new StringContent(body, Encoding.UTF8, "application/json"),
+      };
+    }));
+    SdkTestHooks.Bind(env, fs);
+    return Catalog.Open(new CatalogOptions("server", GameSetup.ServerPlatform), new HostServices(env));
+  }
+
+  /// Creates an in-memory CurseForgeClient backed by a custom HTTP handler (or disabled when null).
+  public static CurseForgeClient CreateCurseForge(
+      IFileSystem fs, Func<string, string?>? read) {
+    if (read is null) {
+      TestEnvironment disabled = new();
+      SdkTestHooks.Bind(disabled, fs);
+      return SdkCurseForge.Open("", new HostServices(disabled));
+    }
+
+    TestEnvironment env = new(transport: new FakeHttpHandler((req, _) => {
+      string? body = read(req.RequestUri!.ToString());
+      return Task.FromResult(body is not null
+          ? new HttpResponseMessage(HttpStatusCode.OK) {
+            Content = new StringContent(body, Encoding.UTF8, "application/json"),
+          }
+          : new HttpResponseMessage(HttpStatusCode.NotFound));
+    }));
+    SdkTestHooks.Bind(env, fs);
+    return SdkCurseForge.Open("test-api-key", new HostServices(env));
+  }
+
+  /// Creates a LipWorkspace bound to fs and optional fake archive provider / config dir /
+  /// game provider / confirmer.
+  internal static LipWorkspace CreateWorkspace(
+      IFileSystem fs,
+      IUserInteraction interaction,
+      Func<Stream>? hookOutput,
+      string workspace,
+      IArchiveProvider? archives = null,
+      string? configDir = null,
+      IGameProvider? gameProvider = null,
+      IConfirmer? confirmer = null,
+      HttpMessageHandler? transport = null) {
+    TestEnvironment env = new(configDir: configDir, transport: transport);
+    SdkTestHooks.Bind(env, fs, archives);
+    HostServices host = new(
+        env,
+        GameProvider: gameProvider ?? new FakeGameProvider(fs),
+        CommandRunner: new CommandRunner(hookOutput),
+        Reporter: new UserInteractionReporter(interaction),
+        Confirmer: confirmer ?? new UserInteractionConfirmer(interaction, workspaceRoot: () => workspace) {
+          Game = GameConsent.Always,
+        });
+    return new LipWorkspace(fs, interaction, host, workspace, hookOutput);
   }
 
   /// Starts the interface. Not async, so that the test reads text in the language of the
@@ -240,14 +302,14 @@ public sealed class TuiHarness : IDisposable {
 
   /// The user interaction of a client that the interface made: what a fake command of the
   /// client tells the user goes through it.
-  public IUserInteraction InteractionOf(LipClient client) {
+  public IUserInteraction InteractionOf(LipWorkspace client) {
     lock (_interactions) {
       return _interactions[client];
     }
   }
 
   /// The workspace of a client that the interface made.
-  public string WorkspaceOf(LipClient client) {
+  public string WorkspaceOf(LipWorkspace client) {
     lock (_interactions) {
       return _clientWorkspaces[client];
     }
@@ -278,7 +340,13 @@ public sealed class TuiHarness : IDisposable {
   }
 
   /// The user configuration of the file system, as lip config reads it.
-  public ConfigStore Config => new(Fs, Mock.Of<IUserInteraction>());
+  public ConfigStore Config {
+    get {
+      TestEnvironment env = new();
+      SdkTestHooks.Bind(env, Fs);
+      return Lip.Sdk.Config.Config.Open(new HostServices(env), Root);
+    }
+  }
 
   /// What get returns in the language of the interface: Text(() => ModsText.Title).
   public string Text(Func<string> get) => L.In(Context.Language, get);
@@ -548,6 +616,7 @@ public static class TestClients {
           _roots.Remove(root);
         }
 
+        SdkTestHooks.UnbindPath(root);
         return;
       }
       catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
@@ -621,26 +690,64 @@ public static class TestClients {
   /// The client of the workspace at root, which prepares no system unless a preparer is
   /// given. Its user configuration is a directory of the test, not that of the user who runs
   /// the tests.
-  public static LipClient CmdClient(
+  public static LipWorkspace CmdClient(
       FileSystem fs, IUserInteraction interaction, Func<Stream> hookOutput, string root,
       ISystemPreparer? systemPreparer = null) {
-    CommandRunner runner = new(hookOutput);
-    FakeGameProvider game = new(fs);
-    UserInteractionConfirmer confirmer = new(interaction, systemPreparer, () => root);
-    return new(
-        fs, interaction, new CacheService(fs, interaction),
-        new ConfigStore(
-            fs, interaction, () => root, Path.Join(root, ".lip", "test-user-config")),
-        new McmodService(
-            fs, interaction, new LockStore(fs), Mock.Of<IArchiveProvider>(),
-            new ArchiveReader(), new McmodInstaller(fs, runner, interaction),
-            workspaceRoot: () => root, gameProvider: game, confirmer: confirmer),
+    SdkTestHooks.BindPath(root, fs);
+    return TuiHarness.CreateWorkspace(
+        fs,
+        interaction,
+        hookOutput,
         root,
-        new HostServices(runner) {
-          GameProvider = game,
-          Confirmer = confirmer,
-        });
+        configDir: Path.Join(root, ".lip", "test-user-config"),
+        gameProvider: new FakeGameProvider(fs),
+        confirmer: new UserInteractionConfirmer(interaction, systemPreparer, () => root));
   }
+}
+
+/// An in-memory IEnvironment for tests with optional custom configDir and HTTP transport.
+internal sealed class TestEnvironment(
+    string? configDir = null,
+    HttpMessageHandler? transport = null) : IEnvironment {
+  private static readonly HttpMessageHandler s_defaultTransport = new HttpClientHandler();
+  public string AppName => "lip";
+  public string UserAgent => "lip-test";
+  public string Platform => GameSetup.ServerPlatform;
+  public string ConfigDir => configDir ?? LipDirectories.Config;
+  public string CacheDir => LipDirectories.Cache;
+  public string DataDir => LipDirectories.Data;
+  public string StateDir => LipDirectories.State;
+  public string TimeZone => "UTC";
+  public IReadOnlyList<string> Locales => ["en-US"];
+  public Uri? ProxyFor(Uri destination) => null;
+  public string? GetEnv(string name) => null;
+  public HttpMessageHandler Transport => transport ?? s_defaultTransport;
+}
+
+/// Minimal delegating HttpMessageHandler backed by a callback.
+internal sealed class FakeHttpHandler(
+    Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> send)
+    : HttpMessageHandler {
+  protected override Task<HttpResponseMessage> SendAsync(
+      HttpRequestMessage request, CancellationToken cancellationToken) =>
+      send(request, cancellationToken);
+}
+
+/// Common PlanOutcome instances for TUI tests.
+public static class TestOutcomes {
+  public static PlanOutcome Changed { get; } = PlanOutcome.Of([
+    new PlannedPackage("example.com/pkg", "1.0.0", "install", false, null),
+  ]);
+
+  public static PlanOutcome GameInstall { get; } = PlanOutcome.Of([
+    new PlannedPackage(
+        GameSetup.MinecraftId, "1.21.50", "install", false,
+        new Lip.Sdk.Versions.GameVersion("1.21.50", "1.21.50", null, "")),
+  ]);
+
+  public static PlanOutcome StateOnly { get; } = PlanOutcome.Of([
+    new PlannedPackage("example.com/pkg", "1.0.0", "mark", false, null),
+  ]);
 }
 
 /// The server setup of the tests: two games, the newest of them for Linux too, and two
@@ -651,52 +758,38 @@ public sealed class FakeServerSetup(TuiHarness harness) : IServerSetup {
   /// to read it.
   public List<string> Calls { get; } = [];
 
-  /// The sessions that the versions were read in and that the setups were carried out in, in
-  /// order; null where none was given. Lock Calls to read it.
-  public List<OperationSession?> Sessions { get; } = [];
-
   /// How many times the versions of the loader were asked for.
   public int LoaderLists { get; private set; }
 
   /// What Setup returns: what the setup changed, or would change.
-  public OperationResult Result { get; set; } = OperationResult.Changed;
+  public PlanOutcome Result { get; set; } = TestOutcomes.GameInstall;
 
-  public Task<IReadOnlyList<GameVersion>> GameVersions(
-      LipClient client, OperationSession? session = null) {
-    lock (Calls) {
-      Sessions.Add(session);
-    }
-
-    return Task.FromResult<IReadOnlyList<GameVersion>>([
-      new GameVersion(SemVersion.Parse("1.21.50"), Windows: true, Linux: true),
-      new GameVersion(SemVersion.Parse("1.21.40"), Windows: true, Linux: false),
-    ]);
-  }
+  public Task<IReadOnlyList<ServerGameOption>> GameVersions(
+      LipWorkspace workspace, CancellationToken cancellationToken = default) =>
+      Task.FromResult<IReadOnlyList<ServerGameOption>>([
+        new ServerGameOption(SemVersion.Parse("1.21.50"), Windows: true, Linux: true),
+        new ServerGameOption(SemVersion.Parse("1.21.40"), Windows: true, Linux: false),
+      ]);
 
   public Task<IReadOnlyList<SemVersion>> LoaderVersions(
-      LipClient client,
+      LipWorkspace workspace,
       SemVersion game,
-      CancellationToken cancellationToken,
-      OperationSession? session = null) {
-    lock (Calls) {
-      Sessions.Add(session);
-    }
-
+      CancellationToken cancellationToken) {
     LoaderLists++;
     return Task.FromResult<IReadOnlyList<SemVersion>>(
         [SemVersion.Parse("1.1.0"), SemVersion.Parse("1.0.0")]);
   }
 
-  public async Task<OperationResult> Setup(
-      LipClient client, SetupRequest request, OperationRun run) {
+  public async Task<PlanOutcome> Setup(
+      LipWorkspace workspace, Lip.Sdk.Engine.SetupRequest request, OperationRun run) {
+    string build = request.Build == GameSetup.LinuxBuild ? "Linux" : "Windows";
     lock (Calls) {
-      Calls.Add($"{request.Game} {request.Build} {request.Loader} {request.LoaderVersion}"
+      Calls.Add($"{request.Game} {build} {request.Loader} {request.LoaderVersion}"
           + $" dryRun={run.DryRun} acceptEula={run.AcceptEula}");
-      Sessions.Add(run.Session);
     }
 
     if (run.DryRun) {
-      await harness.InteractionOf(client).PrintInfo(GameSetup.EulaDryRunMessage + ".");
+      await harness.InteractionOf(workspace).PrintInfo(GameSetup.EulaDryRunMessage + ".");
     }
 
     return Result;

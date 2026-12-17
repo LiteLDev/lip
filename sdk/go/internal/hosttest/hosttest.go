@@ -5,7 +5,6 @@ package hosttest
 import (
 	"net/http"
 	"net/url"
-	"testing"
 
 	"github.com/LiteLDev/lip/sdk/go/host"
 )
@@ -19,6 +18,8 @@ type Env struct {
 	Proxy                            func(*url.URL) (*url.URL, error)
 	RoundTripper                     http.RoundTripper
 }
+
+var _ host.Environment = (*Env)(nil)
 
 func (e *Env) AppName() string   { return e.Name }
 func (e *Env) UserAgent() string { return e.Agent }
@@ -37,16 +38,9 @@ func (e *Env) ProxyFor(u *url.URL) (*url.URL, error) {
 	return e.Proxy(u)
 }
 
-func (e *Env) Getenv(name string) (string, bool) {
+func (e *Env) GetEnv(name string) (string, bool) {
 	v, ok := e.Vars[name]
 	return v, ok
 }
 
 func (e *Env) Transport() http.RoundTripper { return e.RoundTripper }
-
-// Set makes e the Environment of the SDK until the end of the test.
-func Set(t testing.TB, e *Env) {
-	t.Helper()
-	host.SetEnvironment(e)
-	t.Cleanup(func() { host.SetEnvironment(nil) })
-}

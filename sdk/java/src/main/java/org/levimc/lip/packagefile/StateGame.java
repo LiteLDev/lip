@@ -5,7 +5,7 @@ public final class StateGame {
     private final String build;
     private final String buildHint;
 
-    StateGame(String build, String buildHint) {
+    public StateGame(String build, String buildHint) {
         this.build = build;
         this.buildHint = buildHint;
     }

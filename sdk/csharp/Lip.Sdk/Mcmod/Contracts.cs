@@ -9,7 +9,7 @@ namespace Lip.Sdk.Mcmod;
 
 /// An asset of a candidate (prot/lip-workspace.7.scd, "Installing and uninstalling" step 2),
 /// opened on first use: the archive of the package for "self", otherwise downloaded.
-public sealed class AssetHandle {
+internal sealed class AssetHandle {
   private readonly Lazy<Task<ISource>> _open;
 
   private AssetHandle(AssetType type, Func<Task<ISource>> open, bool downloaded = false) {
@@ -86,7 +86,7 @@ public sealed class AssetHandle {
 
 /// A candidate (prot/lip-package.7.scd, "Resolution"): a package with its selected entry, the
 /// archive it is in, the source it was resolved for, and the assets of its entry, in order.
-public record Candidate(
+internal record Candidate(
     Package Package,
     ArchiveHandle Archive,
     Ref Source,
@@ -214,7 +214,7 @@ public record Candidate(
 /// The manifest.json at the root of an mcmod asset of a mod (prot/lip-package.7.scd,
 /// "Resolution"), of which lip reads only the mod name, its "name"; Asset is the index of that
 /// asset in its entry.
-public record ModManifest(string Name) {
+internal record ModManifest(string Name) {
   public int Asset { get; init; }
 
   /// The mod name of the value of a manifest.json: its "name" when it is a JSON object whose
@@ -247,7 +247,7 @@ public record ModManifest(string Name) {
 }
 
 /// Resolve(source, range, environment) (prot/lip-package.7.scd, "Resolution").
-public interface IResolver {
+internal interface IResolver {
   /// The candidate sequence, produced lazily: archives (e.g. older tags of a remote repository)
   /// are opened only when the caller asks for more candidates. Diagnostics, which explain every
   /// path that produced no candidate, are reported through onDiagnostic as they arise.
@@ -259,12 +259,12 @@ public interface IResolver {
 }
 
 /// A request (prot/lip-workspace.7.scd, "Terms"): a source and a range.
-public record PackageRequest(Ref Ref, IVersionConstraint? Range);
+internal record PackageRequest(Ref Ref, IVersionConstraint? Range);
 
 /// Thrown when no package set satisfies the requests (prot/lip-workspace.7.scd, "Valid states").
 /// Reasons: why, one line each, organized by which package needs what. Hints: what the user can
 /// do about it, in plain sentences.
-public class DependencyResolutionException(
+internal class DependencyResolutionException(
     string message,
     Exception? innerException = null,
     IReadOnlyList<string>? reasons = null,
@@ -284,7 +284,7 @@ public class DependencyResolutionException(
 /// members satisfying its dependencies; and for every request the member satisfying it.
 /// Notes: for every member (by index into Order), why it is not the newest version its
 /// requirement accepts, or null.
-public record SolvedGraph(
+internal record SolvedGraph(
     IReadOnlyList<Candidate> Order,
     IReadOnlyList<IReadOnlyList<int>> Dependencies,
     IReadOnlyList<int> RequestSatisfiers,
@@ -294,7 +294,7 @@ public record SolvedGraph(
 /// (prot/lip.1.scd, "Package arguments"), so a package of github.com/LiteLDev is named without
 /// that prefix, and with the casing of the source it was resolved for; an internal package
 /// without levimc.internal/ (prot/lip.1.scd, "Output").
-public static class PackageDisplay {
+internal static class PackageDisplay {
   /// The name of a candidate, without its version.
   public static string Name(Candidate candidate) =>
       Name(candidate.Package.Id, candidate.Package.Variant, candidate.Source);
@@ -345,7 +345,7 @@ public static class PackageDisplay {
   }
 }
 
-public record InstallContext(
+internal record InstallContext(
     string WorkspaceRoot,
     LipEnvironment Environment,
     LockFile Lock,

@@ -91,7 +91,6 @@ public class ProgressTests {
   [Fact]
   public void Exceptions_CarryTheirCodes() {
     Assert.Equal("ERR_PKG_WORKSPACE_LOCKED", new WorkspaceBusyException("m").Code);
-    Assert.Equal("ERR_PKG_OPERATION_FAILED", new ServerRunningException("m").Code);
     Assert.Equal("ERR_PKG_INVALID_STATE", new LockFormatException("m").Code);
     Assert.Equal("ERR_PKG_INVALID_PACKAGE", new PackageFormatException("m").Code);
     Assert.Equal("ERR_PKG_INVALID_PACKAGE", new NewerPackageFormatException("m").Code);

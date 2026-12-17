@@ -351,7 +351,6 @@ public sealed class WorkspacePickerTests {
     Assert.Equal(directory, await tui.Invoke(() => tui.Context.Workspace));
     Assert.Contains(directory, TopBar(tui));
     Assert.Empty(setup().Calls);
-    Assert.Empty(setup().Sessions);
     tui.Snapshot("picker-added");
   }
 

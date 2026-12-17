@@ -77,26 +77,27 @@ and — marks an item that it does not have yet.
 
 | Module | Capability | `lip-sdk(3)` | Java |
 |---|---|---|---|
-| `ids` | Package ids, variants, identities | `ids.isValidId`, `ids.isValidVariant`, `ids.packageKey`, `ids.identity`, `ids.displayId` | `PackageId.isValid`, —, —, `PackageSpec.identity`, — |
-| `ids` | Package specs `id[#variant][@version]` | `ids.parseSpec`, `PackageSpec` | `PackageSpec.parse`, `PackageSpec` |
-| `ids` | Dependency kinds: fake, ignored, short, virtual, normal | `ids.classifyDependency`, `DependencyKey` | `Dependency.classify`, `Dependency` |
-| `ids` | `levimc://` links | `ids.parseLink`, `ids.formatLink`, `ids.isLink`, `ids.linkFromArgs`, `DeepLink.packageArgument`, `DeepLink` | `DeepLink.parse`, `DeepLink.format`, `DeepLink.isLink`, `DeepLink.linkFromArgs`, `DeepLink.packageArgument`, `DeepLink` |
-| `versions` | SemVer, ranges, prerelease and stable | `versions.parse`, `versions.compare`, `versions.isPrerelease`, `versions.isStable`, `versions.satisfies`, `SemVer` | `Versions.parseSemver`, `Versions.compare`, `Versions.isPrerelease`, `Versions.isStable`, `Versions.satisfies`, `engine.SemVer` |
+| `ids` | Package ids, variants, identities | `ids.isValidId`, `ids.isValidVariant`, `ids.packageKey`, `ids.identity`, `ids.displayId` | `Ids.isValidId`, `Ids.isValidVariant`, `Ids.packageKey`, `Ids.identity`, `Ids.displayId` |
+| `ids` | Package specs `id[#variant][@version]` | `ids.parseSpec`, `PackageSpec` | `Ids.parseSpec`, `PackageSpec` |
+| `ids` | Dependency kinds: fake, ignored, short, virtual, normal | `ids.classifyDependency`, `DependencyKey` | `Ids.classifyDependency`, `DependencyKey` |
+| `ids` | `levimc://` links | `ids.parseLink`, `ids.formatLink`, `ids.isLink`, `ids.linkFromArgs`, `DeepLink.packageArgument`, `DeepLink` | `Ids.parseLink`, `Ids.formatLink`, `Ids.isLink`, `Ids.linkFromArgs`, `DeepLink.packageArgument`, `DeepLink` |
+| `versions` | SemVer, ranges, prerelease and stable | `versions.parse`, `versions.compare`, `versions.isPrerelease`, `versions.isStable`, `versions.satisfies`, `SemVer` | `Versions.parse`, `Versions.compare`, `Versions.isPrerelease`, `Versions.isStable`, `Versions.satisfies`, `SemVer` |
 | `versions` | Game versions | `versions.parseGame`, `versions.gameSatisfies`, `versions.gamesEqual`, `GameVersion` | `Versions.parseGame`, `Versions.gameSatisfies`, `Versions.gamesEqual`, `GameVersion` |
-| `catalog` | Client, index, detail, stats, cache with a stale flag | `catalog.open`, `CatalogClient.load`, `CatalogClient.detail`, `CatalogClient.stats`, `CatalogClient`, `CatalogIndex`, `Package`, `Detail` | `Catalog.init`, `Catalog.load`, `Catalog.fetchDetail`, `Popularity.compute`, `Catalog`, `Catalog.Index`, `CatalogModels.Package`, `CatalogModels.Detail` |
-| `catalog` | Search, sorts, facets (tags, featured tags, categories, licence families) | `catalog.search`, `catalog.facets`, `catalog.categories`, `catalog.licenseFamily`, `catalog.sorts`, `catalog.featuredTags`, `Query`, `FeaturedTag` | `Catalog.Search.run`, `Catalog.Search.options`, `Catalog.Search.category`, `CatalogFacets.licenseFamily`, `Catalog.Search.SORTS`, `CatalogFacets.FEATURED`, `Catalog.Search.Query`, `CatalogFacets.Featured` |
-| `catalog` | Offered variants, legacy client variants | `catalog.offeredVariants`, `catalog.installVariant`, `catalog.legacyClientBase` | `ServerCompatibility.offeredVariants`, `LegacyVariants.installVariant`, `LegacyVariants.base` |
-| `catalog` | Compatibility, the loader list | `catalog.fits`, `catalog.runsOn`, `CatalogClient.loaderList`, `LoaderList` | `ServerCompatibility.isCompatible`, `Versions.runsOn`, `Catalog.loaderDb`, `LoaderDb` |
-| `catalog` | Game versions of a side and platform | `CatalogClient.gameVersions` | `Catalog.gameVersions` |
-| `catalog` | Versions that a file of the catalogue lists (for user interfaces only) | `CatalogClient.versionList` | `Catalog.versionList` |
-| `catalog` | Install planner, setup target | `catalog.decide`, `catalog.setupTarget`, `InstallPlan`, `SetupTarget` | `InstallPlanner.decide`, `InstallPlanner.setupTarget`, `InstallPlanner.Plan`, `InstallPlanner.SetupTarget` |
-| `curseforge` | Packages of CurseForge, with the API key the host gives | `curseforge.open`, `CurseForgeClient.packages`, `curseforge.fileVersion`, `curseforge.fileGroups` | `CurseForgeCatalog` (constructor), —, `engine.CurseForge.fileVersion`, — |
-| `curseforge` | Browsing (pages of 50, at most 10000) | `CurseForgeClient.browse`, `CurseForgeFeed` | `CurseForgeCatalog.feed`, `CurseForgeFeed` |
+| `catalog` | Client, index, detail, stats, cache with a stale flag | `catalog.open`, `CatalogClient.load`, `CatalogClient.detail`, `CatalogClient.stats`, `CatalogClient`, `CatalogIndex`, `Package`, `Detail` | `Catalog.open`, `CatalogClient.load`, `CatalogClient.detail`, `CatalogClient.stats`, `CatalogClient`, `CatalogIndex`, `Package`, `Detail` |
+| `catalog` | Search, sorts, facets (tags, featured tags, categories, licence families) | `catalog.search`, `catalog.facets`, `catalog.categories`, `catalog.licenseFamily`, `catalog.sorts`, `catalog.featuredTags`, `Query`, `FeaturedTag` | `Catalog.search`, `Catalog.facets`, `Catalog.categories`, `Catalog.licenseFamily`, `Catalog.SORTS`, `Catalog.FEATURED_TAGS`, `Query`, `FeaturedTag` |
+| `catalog` | Offered variants, legacy client variants | `catalog.offeredVariants`, `catalog.installVariant`, `catalog.legacyClientBase` | `Catalog.offeredVariants`, `Catalog.installVariant`, `Catalog.legacyClientBase` |
+| `catalog` | Compatibility, the loader list | `catalog.fits`, `catalog.runsOn`, `CatalogClient.loaderList`, `LoaderList` | `Catalog.fits`, `Catalog.runsOn`, `CatalogClient.loaderList`, `LoaderList` |
+| `catalog` | Game versions of a side and platform | `CatalogClient.gameVersions` | `CatalogClient.gameVersions` |
+| `catalog` | Versions that a file of the catalogue lists (for user interfaces only) | `CatalogClient.versionList` | `CatalogClient.versionList` |
+| `catalog` | Install planner, setup target | `catalog.decide`, `catalog.setupTarget`, `InstallPlan`, `SetupTarget` | `Catalog.decide`, `Catalog.setupTarget`, `InstallPlan`, `SetupTarget` |
+| `curseforge` | Packages of CurseForge, with the API key the host gives | `curseforge.open`, `CurseForgeClient.packages`, `curseforge.fileVersion`, `curseforge.fileGroups` | `CurseForge.open`, `CurseForgeClient.packages`, `CurseForge.fileVersion`, `CurseForge.fileGroups` |
+| `curseforge` | Browsing (pages of 50, at most 10000) | `CurseForgeClient.browse`, `CurseForgeFeed` | `CurseForgeClient.browse`, `CurseForgeFeed` |
 | `packagefile` | `lip.toml`: parse, serialize, select an entry | `packagefile.parse`, `PackageFile.serialize`, `PackageFile.selectEntry`, `PackageFile`, `Entry` | `PackageFile.parse`, `PackageFileDocument.serialize`, `PackageFileDocument.selectEntry`, `PackageFileDocument`, `Entry` |
 | `packagefile` | `state.json`, journal and lock | `packagefile.readState`, `packagefile.stateFileName`, `packagefile.journalFileName`, `packagefile.lockFileName`, `StateFile`, `StateGame` | `PackageFile.readState`, `PackageFile.STATE_FILE_NAME`, `PackageFile.JOURNAL_FILE_NAME`, `PackageFile.LOCK_FILE_NAME`, `StateFile`, `StateGame` |
 | `packagefile` | `init`, migrating `tooth.json` | `packagefile.init`, `packagefile.migrate` | `PackageFile.init`, `PackageFile.migrate` |
-| `packagefile` | The editor of a package file | `Draft.check`, `Draft.set`, `Draft.save`, `Draft` | `Draft.check`, `Draft.set`, `Draft.save`, `Draft` |
+| `packagefile` | The editor of a package file | `packagefile.draft`, `Draft.check`, `Draft.set`, `Draft.save`, `Draft` | `PackageFile.draft`, `Draft.check`, `Draft.set`, `Draft.save`, `Draft` |
 | `engine` | Plan, install, update, uninstall (dry run, ignore scripts, no dependencies) | `engine.open`, `Engine.plan`, `Engine.install`, `Engine.update`, `Engine.uninstall`, `Engine`, `EngineOptions`, `OperationOptions` | `EngineFactory.open`, `Engine.plan`, `Engine.install`, `Engine.update`, `Engine.uninstall`, `Engine`, `EngineOptions`, `OperationOptions` |
+| `engine` | Single-transaction atomic workspace setup | `Engine.planSetup`, `Engine.setup`, `SetupRequest`, `SetupPlan` | `Engine.planSetup`, `Engine.setup`, `SetupRequest`, `SetupPlan` |
 | `engine` | Installed packages (explicit, implicit), the game | `Engine.list`, `Engine.packages`, `Engine.game` | `Engine.list`, `Engine.packages`, `Engine.game` |
 | `engine` | Recovery | `Engine.hasJournal`, `Engine.recover` | `Engine.hasJournal`, `Engine.recover` |
 | `engine` | Adoption and local content (`<workspace>/.lip/local/<sha256>`) | `Engine.adopt`, `engine.readLocal`, `Engine.store`, `Engine.importLocalMod`, `Engine.releaseLocalMod` | `Engine.adopt`, `EngineFactory.readLocal`, `Engine.store`, `Engine.importLocalMod`, `Engine.releaseLocalMod` |
@@ -107,7 +108,7 @@ and — marks an item that it does not have yet.
 | `config` | GitHub proxy | `config.normalizeGithubProxy`, `config.isValidGithubProxy`, `config.describeGithubProxy`, `config.effectiveGithubProxy`, `config.rewrite`, `config.probe` | `Config.normalizeGithubProxy`, `Config.isValidGithubProxy`, `Config.describeGithubProxy`, `Config.effectiveGithubProxy`, `Config.rewrite`, `Config.probe` |
 | `config` | Region and the proxy of environment variables (pure) | `config.isMainlandChina`, `config.proxyFromEnvironment` | `Config.isMainlandChina`, `Config.proxyFromEnvironment` |
 | `modconfig` | Configuration files of mods | `modconfig.files`, `modconfig.read`, `modconfig.check`, `modconfig.save`, `SchemaSource`, `Report` | `ModConfig.files`, `ModConfig.read`, `ModConfig.check`, `ModConfig.save`, `SchemaSource`, `Report` |
-| `modconfig` | Their editor | `ConfigEditor.set`, `ConfigEditor.addMember`, `ConfigEditor.addElement`, `ConfigEditor.remove`, `ConfigEditor.isReadOnly` | `ConfigEditor.set`, `ConfigEditor.addMember`, `ConfigEditor.addElement`, `ConfigEditor.remove`, `ConfigEditor.isReadOnly` |
+| `modconfig` | Their editor | `modconfig.edit`, `ConfigEditor.set`, `ConfigEditor.addMember`, `ConfigEditor.addElement`, `ConfigEditor.remove`, `ConfigEditor.isReadOnly` | `ModConfig.edit`, `ConfigEditor.set`, `ConfigEditor.addMember`, `ConfigEditor.addElement`, `ConfigEditor.remove`, `ConfigEditor.isReadOnly` |
 | `serverfiles` | `server.properties`, typed properties | `serverfiles.parseProperties`, `ServerProperties.get`, `ServerProperties.set`, `ServerProperties.serialize`, `serverfiles.properties` | `ServerFiles.parseProperties`, `ServerProperties.get`, `ServerProperties.set`, `ServerProperties.serialize`, `ServerFiles.PROPERTIES` |
 | `serverfiles` | `allowlist.json`, `permissions.json` (text edits) | `serverfiles.addPlayer`, `serverfiles.removePlayer`, `Player` | `ServerFiles.addPlayer`, `ServerFiles.removePlayer`, `Player` |
 | `modpack` | Modpacks (kinds `mod`, `behaviorPack`, `resourcePack`, `skinPack`, `world`, `config`, `file`) | `modpack.plan`, `ModpackPlan.manifest`, `ModpackPlan.write`, `ModpackPlan`, `Kind` | `Modpack.plan`, `ModpackPlan.manifest`, `ModpackPlan.write`, `ModpackPlan`, `Kind` |
@@ -115,14 +116,8 @@ and — marks an item that it does not have yet.
 | `sources` | Archive sources (directory, zip) | `sources.directory`, `sources.zip`, `ArchiveSource` | `Sources.directory`, `Sources.zip`, `ArchiveSource` |
 | `sources` | Git remote (User-Agent `git/2.0 (<appName>)`), in-memory object cache | `GitRemote.listRefs`, `GitRemote.listTree`, `GitRemote.fetchBlobs`, `GitRemote`, `ObjectCache` | `GitRemote.listRefs`, `GitRemote.listTree`, `GitRemote.fetchBlobs`, `GitRemote`, `ObjectCache` |
 | `host` | Host interfaces (below) | `Host`, `GameProvider`, `CommandRunner`, `Reporter`, `Confirmer`, `Environment`, `Unattended` | `Host`, `GameProvider`, `CommandRunner`, `Reporter`, `Confirmer`, `Environment`, `Confirmer.UNATTENDED` |
-| every module | Errors (`ERR_*` codes) | `Error` | `LipException` |
-| every module | Progress | `Progress` | `Progress` |
-
-### Known gaps
-
-The Java SDK does not yet match the "Spelling" of [`lip-sdk(3)`](../../prot/lip-sdk.3.scd): some of its names,
-types and namespaces differ from the ones that page prescribes, and some items are missing. It is
-being aligned with `lip-sdk(3)`, which is normative.
+| every module | Errors (`ERR_*` codes) | `Error` | `LipException`, `ErrorCodes` |
+| every module | Progress | `Progress` | `Progress`, `ProgressStage`, `ProgressUnit` |
 
 ### Common contracts
 
@@ -140,7 +135,7 @@ being aligned with `lip-sdk(3)`, which is normative.
 ## Dependency kinds
 
 Each key of the `deps` of an entry, with its value, is classified by the first of these rules that
-applies ([`lip-package(7)`](../../prot/lip-package.7.scd), "Dependency kinds"); `Dependency.classify`
+applies ([`lip-package(7)`](../../prot/lip-package.7.scd), "Dependency kinds"); `Ids.classifyDependency`
 does it:
 
 | Kind | Key | Meaning |
@@ -176,7 +171,7 @@ uninstalling packages, all of them included, leaves the game, its files and its 
 
 The server and the client name their versions by one rule
 ([`lip-package(7)`](../../prot/lip-package.7.scd), "Game versions"), which `Versions.parseGame`
-applies. `Catalog.gameVersions` gives the builds of the game of a side for a platform, from levimc.org:
+applies. `CatalogClient.gameVersions` gives the builds of the game of a side for a platform, from levimc.org:
 for the server the builds list, for the client the versions of the client.
 
 ## Version lists
@@ -186,7 +181,7 @@ for the server the builds list, for the client the versions of the client.
 - **Every other package** has the versions of its source: of a remote repository, its version
   tags; of a project of CurseForge, its files. So it is for the packages of `github.com/LiteLDev/`
   too, LeviLamina included: no package id has a rule of its own.
-- `Catalog.versionList` gives the versions that the file of a mod in the catalogue lists. It is a read
+- `CatalogClient.versionList` gives the versions that the file of a mod in the catalogue lists. It is a read
   for a user interface, not a rule of resolution.
 
 ## Host interfaces

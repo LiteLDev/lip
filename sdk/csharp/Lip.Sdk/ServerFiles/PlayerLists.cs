@@ -6,7 +6,7 @@ namespace Lip.Sdk.ServerFiles;
 
 /// allowlist.json and permissions.json of the server (prot/lip-tui.1.scd, "Configuration"):
 /// arrays of objects, read as [] when the file does not exist.
-public static class PlayerLists {
+internal static class PlayerLists {
   public const string AllowlistFileName = "allowlist.json";
   public const string PermissionsFileName = "permissions.json";
 

@@ -1,12 +1,14 @@
 using System.ComponentModel;
-using Lip.Sdk.Infrastructure;
-using Lip.Sdk.PublicApi;
+using Lip.Cli.Host;
+using Lip.Cli.Infrastructure;
+using Lip.Sdk.Config;
 using Spectre.Console.Cli;
 
 namespace Lip.Cli.Commands;
 
-public class ConfigDeleteCommand(LipClient lipClient, IUserInteraction userInteraction) : AsyncCommand<ConfigDeleteCommand.Settings> {
-  private readonly LipClient _lipClient = lipClient;
+public class ConfigDeleteCommand(LipWorkspace workspace, IUserInteraction userInteraction)
+    : AsyncCommand<ConfigDeleteCommand.Settings> {
+  private readonly LipWorkspace _workspace = workspace;
   private readonly IUserInteraction _userInteraction = userInteraction;
 
   public class Settings : CommandSettings {
@@ -19,8 +21,10 @@ public class ConfigDeleteCommand(LipClient lipClient, IUserInteraction userInter
     public bool Workspace { get; init; }
   }
 
-  public override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken) {
-    await _lipClient.ConfigDelete(settings.Key, settings.Workspace);
+  public override async Task<int> ExecuteAsync(
+      CommandContext context, Settings settings, CancellationToken cancellationToken) {
+    await _workspace.ConfigStore.DeleteAsync(
+        settings.Workspace ? Scope.Workspace : Scope.User, settings.Key, cancellationToken);
     await _userInteraction.PrintSuccess($"Config key '{settings.Key}' deleted.");
     return 0;
   }

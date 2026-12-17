@@ -6,6 +6,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
+import org.levimc.lip.internal.EnvProxy;
 
 import java.net.InetSocketAddress;
 import java.net.Proxy;
@@ -69,11 +70,11 @@ public class EnvProxyTest {
 
     @Test
     public void onlyHttpHttpsAndSocksSchemesAreProxies() {
-        assertNull(EnvProxy.parse("ftp://p:1"));
-        assertNull(EnvProxy.parse("   "));
-        assertEquals("http://p:1", EnvProxy.parse("p:1").toString());
-        assertEquals("HTTPS://p:1", EnvProxy.parse("HTTPS://p:1").toString());
-        assertEquals("socks4a://p:1", EnvProxy.parse("socks4a://p:1").toString());
+        assertNull(EnvProxy.read(env("http_proxy", "ftp://p:1")));
+        assertNull(EnvProxy.read(env("http_proxy", "   ")));
+        assertEquals("http://p:1", proxyFor(EnvProxy.read(env("http_proxy", "p:1")), "http://x/"));
+        assertEquals("HTTPS://p:1", proxyFor(EnvProxy.read(env("http_proxy", "HTTPS://p:1")), "http://x/"));
+        assertEquals("socks4a://p:1", proxyFor(EnvProxy.read(env("http_proxy", "socks4a://p:1")), "http://x/"));
     }
 
     @Test

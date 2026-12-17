@@ -9,7 +9,7 @@ using Semver;
 
 namespace Lip.Sdk.Migration.PackageManifests;
 
-public static partial class PackageManifestMigration {
+internal static partial class PackageManifestMigration {
   public static PackageManifest Migrate(JsonDocument jsonDocument) {
     int formatVersion = jsonDocument.RootElement.GetProperty("format_version").GetInt32();
     RunTrace.Write("parse", $"reading a tooth.json of format_version {formatVersion} as format 3");

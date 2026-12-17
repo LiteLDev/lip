@@ -7,7 +7,7 @@ namespace Lip.Sdk.Mcmod.Resolution;
 
 /// Why one path of a Resolve call produced no candidate: the text of the diagnostic, and the
 /// exception behind it, if any (e.g. the network failure of a download).
-public record ResolveDiagnostic(string Message, Exception? Cause) {
+internal record ResolveDiagnostic(string Message, Exception? Cause) {
   /// For a release without the role variant asked for (RoleVariants.IsRole), when it has no
   /// variant of that name at all, the file its package file was read from; Unknown otherwise.
   internal PackageOrigin MissingRole { get; init; }
@@ -27,7 +27,7 @@ internal interface IRoleVariantResolver {
 
 /// A resolver that also hands over the exception behind each diagnostic, so that a failure can
 /// keep it as its cause.
-public interface ICausalResolver : IResolver {
+internal interface ICausalResolver : IResolver {
   public IAsyncEnumerable<Candidate> ResolveLazyWithCauses(
       Ref source,
       IVersionConstraint? range,
@@ -39,7 +39,7 @@ public interface ICausalResolver : IResolver {
 /// that independent reads overlap instead of following one another. Reading ahead changes no
 /// result: what is read ahead is what the resolver would read when asked, kept in the caches the
 /// resolver reads from, and a read ahead that fails is read again when asked.
-public interface ISpeculativeResolver {
+internal interface ISpeculativeResolver {
   /// Starts reading ahead; reading ahead stops when every scope begun is disposed. Within a
   /// scope, a resolver may also read ahead the archives that follow the one a candidate sequence
   /// is at.
@@ -69,7 +69,7 @@ public interface ISpeculativeResolver {
 /// Within a speculation scope (ISpeculativeResolver), it reads ahead only remote repositories and
 /// the builds list of the server, whose reads show nothing to the user: never URLs or local
 /// paths, nor assets.
-public class Resolver(
+internal class Resolver(
     IArchiveProvider archiveProvider,
     IArchiveReader archiveReader,
     Action<string>? onWarning = null,
@@ -844,7 +844,7 @@ public class Resolver(
 /// What the resolvers of one session (PublicApi.OperationSession) share: the archives, the
 /// version lists and the package files read of the remote repositories, the commits that their
 /// branches and tags were resolved to, and the builds list of the server.
-public sealed class ResolverCache {
+internal sealed class ResolverCache {
   internal ConcurrentDictionary<string, Lazy<Task<ArchiveHandle>>> Archives { get; } = new();
 
   internal ConcurrentDictionary<string, Lazy<Task<IReadOnlyList<SpecVersion>>>> Versions {

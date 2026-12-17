@@ -21,16 +21,16 @@ func TestStripJSONExtensions(t *testing.T) {
 }
 
 func TestParseJSONWithExtensions(t *testing.T) {
-	v, err := Parse(FormatJSON, []byte("{\n  // the answer\n  \"a\": [1, 2, /* three */],\n}\n"))
+	v, err := parseConfig(formatJSON, []byte("{\n  // the answer\n  \"a\": [1, 2, /* three */],\n}\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := FromValue(v); n.Type != TypeObject || len(n.Children) != 1 || len(n.Children[0].Children) != 2 {
+	if n := fromDocValue(v); n.Type != typeObject || len(n.Children) != 1 || len(n.Children[0].Children) != 2 {
 		t.Fatalf("parsed %+v", n)
 	}
 	for _, bad := range []string{`{"a": 1 /* open`, `[1,,]`, `{'a': 1}`} {
-		if _, err := Parse(FormatJSON, []byte(bad)); err == nil {
-			t.Errorf("Parse(%q) succeeded", bad)
+		if _, err := parseConfig(formatJSON, []byte(bad)); err == nil {
+			t.Errorf("parseConfig(%q) succeeded", bad)
 		}
 	}
 }

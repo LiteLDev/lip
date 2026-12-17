@@ -1,20 +1,16 @@
 using System.ComponentModel;
 using Lip.Cli.Host;
+using Lip.Cli.Infrastructure;
 using Lip.Cli.Servers;
 using Lip.Cli.Workspaces;
-using Lip.Sdk.Infrastructure;
-using Lip.Sdk.PublicApi;
 using Spectre.Console;
 using Spectre.Console.Cli;
 
 namespace Lip.Cli.Commands;
 
-/// lip run (prot/lip-run.1.scd): exits with the exit code of the server once it ran, without a
-/// message or a failure report, whatever the code. The server reads the standard input of the
-/// invocation (Invocation). With --managed, the server is the managed server of the workspace in
-/// the daemon (ServerSessions.Shared), which the client attaches to unless --detach is given.
-public class RunCommand(LipClient lipClient) : AsyncCommand<RunCommand.Settings> {
-  private readonly LipClient _lipClient = lipClient;
+/// lip run (prot/lip-run.1.scd).
+public class RunCommand(LipWorkspace workspace) : AsyncCommand<RunCommand.Settings> {
+  private readonly LipWorkspace _workspace = workspace;
 
   public class Settings : CommandSettings {
     [CommandOption("--managed")]
@@ -48,18 +44,14 @@ public class RunCommand(LipClient lipClient) : AsyncCommand<RunCommand.Settings>
 
     using Stream input = invocation.OpenStandardInput();
     return await ServerRun.Run(
-        _lipClient, input, invocation.InputIsConsole, settings.AcceptRosettaLicense);
+        _workspace, input, invocation.InputIsConsole, settings.AcceptRosettaLicense);
   }
 
-  /// lip run --managed (prot/lip-run.1.scd, "Managed servers" and "Attaching") for the
-  /// invocation, with the servers of the daemon. createClient makes the client of a managed
-  /// server, from its user interaction and its workspace: LipClients.Create when not given.
-  /// acceptRosettaLicense: --accept-rosetta-license, for the managed server that it starts.
   public static async Task<int> RunManaged(
       Invocation invocation,
       bool detach,
       ServerSessions servers,
-      Func<IUserInteraction, string, LipClient>? createClient = null,
+      Func<IUserInteraction, string, LipWorkspace>? createClient = null,
       bool acceptRosettaLicense = false) {
     if (invocation == Invocation.Process) {
       throw new InvalidOperationException(
@@ -91,7 +83,6 @@ public class RunCommand(LipClient lipClient) : AsyncCommand<RunCommand.Settings>
     if (starting is not null) {
       await starting;
     } else if (attachment is not null && !server.Attach(attachment, replay: true)) {
-      // The server stopped running as the client came.
       return server.ExitCode ?? 0;
     }
 
@@ -101,7 +92,6 @@ public class RunCommand(LipClient lipClient) : AsyncCommand<RunCommand.Settings>
 
     TaskCompletionSource detached = new(TaskCreationOptions.RunContinuationsAsynchronously);
     using CancellationTokenSource ended = new();
-    // A client that ended already detaches, and does not ask the server to stop.
     using IDisposable detachRegistration =
         invocation.ListenForDetach(() => detached.TrySetResult());
     using IDisposable stopRegistration = invocation.ListenForStop(server.Stop);
@@ -110,12 +100,10 @@ public class RunCommand(LipClient lipClient) : AsyncCommand<RunCommand.Settings>
       if (await Task.WhenAny(attachment.Ended, detached.Task) == detached.Task) {
         RunTrace.Write("run", "The client detached from the managed server");
         server.Detach(attachment);
-        // What was passed on before is written before the command ends.
         await attachment.Ended;
         return 0;
       }
 
-      // The command fails as the lip run of the server did.
       return await attachment.Ended ?? 0;
     }
     finally {
@@ -123,7 +111,6 @@ public class RunCommand(LipClient lipClient) : AsyncCommand<RunCommand.Settings>
     }
   }
 
-  /// Gives the server what the client reads from its standard input, until the command ends.
   private static async Task Forward(
       Invocation invocation, WorkspaceServer server, CancellationToken ended) {
     using Stream input = invocation.OpenStandardInput();

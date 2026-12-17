@@ -9,16 +9,17 @@ import (
 	"testing"
 
 	lip "github.com/LiteLDev/lip/sdk/go"
-	"github.com/LiteLDev/lip/sdk/go/archive"
-	"github.com/LiteLDev/lip/sdk/go/fetch"
-	"github.com/LiteLDev/lip/sdk/go/gitproto"
-	"github.com/LiteLDev/lip/sdk/go/graph"
-	"github.com/LiteLDev/lip/sdk/go/install"
-	"github.com/LiteLDev/lip/sdk/go/ref"
-	"github.com/LiteLDev/lip/sdk/go/report"
+	"github.com/LiteLDev/lip/sdk/go/host"
+	"github.com/LiteLDev/lip/sdk/go/internal/archive"
+	"github.com/LiteLDev/lip/sdk/go/internal/fetch"
+	"github.com/LiteLDev/lip/sdk/go/internal/gitproto"
+	"github.com/LiteLDev/lip/sdk/go/internal/graph"
+	"github.com/LiteLDev/lip/sdk/go/internal/install"
+	"github.com/LiteLDev/lip/sdk/go/internal/ref"
+	"github.com/LiteLDev/lip/sdk/go/internal/report"
 )
 
-// Tests of the measured progress of the engine and of FormatError.
+// Tests of the measured progress of the engine and of formatError.
 
 const otherID = "example.com/other"
 
@@ -137,29 +138,29 @@ func TestProgressBars(t *testing.T) {
 	h := newHarness(t)
 	h.addLibAndApp(true, false)
 	h.must(h.install(appID))
-	stages := map[report.Stage][]report.Progress{}
+	stages := map[host.ProgressStage][]host.Progress{}
 	for _, p := range h.rec.progress {
 		stages[p.Stage] = append(stages[p.Stage], p)
 	}
-	resolve := stages[report.StageResolve]
-	if len(resolve) == 0 || resolve[0].Message != "Resolving packages" || resolve[0].Total != 1 {
+	resolve := stages[host.StageResolve]
+	if len(resolve) == 0 || resolve[0].Total != 1 {
 		t.Fatalf("resolve = %+v", resolve)
 	}
-	var deps []report.Progress
+	var deps []host.Progress
 	for _, p := range resolve {
-		if p.Message == "Resolving dependencies" {
+		if p.Total == 0 {
 			deps = append(deps, p)
 		}
 	}
-	if len(deps) < 2 || deps[0].Total != 0 || !deps[len(deps)-1].Done || deps[len(deps)-1].Current == 0 {
+	if len(deps) < 2 || !deps[len(deps)-1].Done || deps[len(deps)-1].Current == 0 {
 		t.Fatalf("solve bar = %+v", deps)
 	}
-	task := stages[report.StageTask]
+	task := stages[host.StageTask]
 	last := task[len(task)-1]
 	if task[0].Total != 2 || !last.Done || last.Current != 2 {
 		t.Fatalf("task = %+v", task)
 	}
-	if len(stages[report.StagePlace]) == 0 {
+	if len(stages[host.StagePlace]) == 0 {
 		t.Fatal("no place bar")
 	}
 	for id, ps := range groupByID(h.rec.progress) {
@@ -169,8 +170,8 @@ func TestProgressBars(t *testing.T) {
 	}
 }
 
-func groupByID(ps []report.Progress) map[string][]report.Progress {
-	out := map[string][]report.Progress{}
+func groupByID(ps []host.Progress) map[string][]host.Progress {
+	out := map[string][]host.Progress{}
 	for _, p := range ps {
 		out[p.ID] = append(out[p.ID], p)
 	}
@@ -183,13 +184,13 @@ func TestDownloadProgressAndCacheClean(t *testing.T) {
 		`"assets": [ { "type": "zip", "urls": [ "https://example.com/a.zip" ], "place": [ { "src": "a", "dest": "a" } ] } ]`))
 	h.addDownload("https://example.com/a.zip", zipOf("a", "content"))
 	h.must(h.install("x.zip"))
-	var download []report.Progress
+	var download []host.Progress
 	for _, p := range h.rec.progress {
-		if p.Stage == report.StageDownload {
+		if p.Stage == host.StageDownload {
 			download = append(download, p)
 		}
 	}
-	if len(download) == 0 || !download[len(download)-1].Done || download[0].Message != "Downloading https://example.com/a.zip" {
+	if len(download) == 0 || !download[len(download)-1].Done {
 		t.Fatalf("download = %+v", download)
 	}
 
@@ -218,8 +219,7 @@ func TestTreeSourcePackProgressBars(t *testing.T) {
 	fn(gitproto.PackProgress{Attempt: 2, URL: "u", Bytes: 5})
 	ps := rec.progress
 	if len(ps) != 4 || ps[0].ID != "1" || ps[3].ID != "2" || ps[2].Current != 2 || !ps[2].Done ||
-		ps[0].Stage != report.StageGitFetch || ps[0].Package != "example.com/x@1.0.0" ||
-		ps[3].Message != "Listing files of example.com/x@1.0.0 (5 bytes received)" {
+		ps[0].Stage != report.StageGitFetch || ps[0].Package == nil || *ps[0].Package != "example.com/x@1.0.0" {
 		t.Fatalf("%+v", ps)
 	}
 }
@@ -232,7 +232,7 @@ func TestProviderValidatesDownloadsAndFallsBackFromTheProxy(t *testing.T) {
 	p := newProvider(h.git, fetch.NewHTTPCache(h.cacheDir, nil), "https://proxy.example", h.e.client)
 	src, err := p.OpenAsset(context.Background(), []string{"https://github.com/o/r/releases/a.zip"})
 	if err != nil {
-		t.Fatal(FormatError(err))
+		t.Fatal(formatError(err))
 	}
 	keys, _ := archive.ListKeys(src)
 	equal(t, keys, []string{"f"})
@@ -243,7 +243,7 @@ func TestProviderValidatesDownloadsAndFallsBackFromTheProxy(t *testing.T) {
 	if !errors.As(err, &ue) {
 		t.Fatalf("err = %T %v", err, err)
 	}
-	msg := FormatError(err)
+	msg := formatError(err)
 	if !strings.Contains(msg, "Could not download https://github.com/o/r/releases/b.zip, neither through the GitHub"+
 		" proxy (https://proxy.example/https://github.com/o/r/releases/b.zip) nor directly.") {
 		t.Fatal(msg)
@@ -251,8 +251,8 @@ func TestProviderValidatesDownloadsAndFallsBackFromTheProxy(t *testing.T) {
 
 	h.addDownload("https://example.com/bad.zip", []byte("not a zip"))
 	_, err = p.Open(context.Background(), ref.Ref{Kind: ref.KindURL, Target: "https://example.com/bad.zip"})
-	if err == nil || !strings.Contains(FormatError(err), "The file downloaded from https://example.com/bad.zip") {
-		t.Fatalf("%v", FormatError(err))
+	if err == nil || !strings.Contains(formatError(err), "The file downloaded from https://example.com/bad.zip") {
+		t.Fatalf("%v", formatError(err))
 	}
 }
 
@@ -283,24 +283,24 @@ func TestFirstCandidateFailureMessage(t *testing.T) {
 		" place the package manager looked failed:\n  - " + libID + ": the repository has no version tags (tags named like 'v1.2.3')," +
 		" so it has no version to install; a branch, tag or commit can be named with '@branch:<name>'," +
 		" '@tag:<name>' or '@rev:<commit>'\nCheck the spelling of the package and the version you asked for."
-	if err == nil || err.Error() != want || !errors.Is(err, ErrNoPackageFound) || CodeOf(err) != lip.CodeUnresolved {
+	if err == nil || err.Error() != want || !errors.Is(err, errNoPackageFound) || codeOf(err) != lip.CodeUnresolved {
 		t.Fatalf("err = %q", err)
 	}
-	if err := h.install(appID); !errors.Is(err, ErrNoPackageFound) {
+	if err := h.install(appID); !errors.Is(err, errNoPackageFound) {
 		t.Fatalf("err = %v", err)
 	}
 	h.addLib("1.0.0", false)
-	if err := h.install(libID); errors.Is(err, ErrNoPackageFound) {
+	if err := h.install(libID); errors.Is(err, errNoPackageFound) {
 		t.Fatalf("err = %v", err)
 	}
 }
 
 func TestFormatError(t *testing.T) {
 	inner := &gitproto.StatusError{Verb: "GET", URL: "https://x", StatusCode: 404}
-	err := &Error{Msg: "Cannot do it with https://user:token@example.com/a?token=s&service=git-upload-pack.",
+	err := &engineError{Msg: "Cannot do it with https://user:token@example.com/a?token=s&service=git-upload-pack.",
 		Err: &fetch.AggregateError{Message: "summary", Errs: []error{
 			&archive.UnavailableError{Message: "first", Err: inner}, errors.New("second")}}}
-	got := FormatError(err)
+	got := formatError(err)
 	if !strings.HasPrefix(got, "Cannot do it with https://***@example.com/a?token=***&service=git-upload-pack.\n"+
 		"  caused by: summary\n  caused by: first\n  caused by: ") {
 		t.Fatal(got)
@@ -308,10 +308,10 @@ func TestFormatError(t *testing.T) {
 	if !strings.Contains(got, "\nhint: The repository or file does not exist, or is private.") {
 		t.Fatal(got)
 	}
-	if got := FormatError(&graph.ResolutionError{Message: "no set"}); !strings.Contains(got, "--no-dependencies") {
+	if got := formatError(&graph.ResolutionError{Message: "no set"}); !strings.Contains(got, "--no-dependencies") {
 		t.Fatal(got)
 	}
-	if got := FormatError(&install.Error{Msg: "x"}); got != "x" {
+	if got := formatError(&install.Error{Msg: "x"}); got != "x" {
 		t.Fatal(got)
 	}
 }

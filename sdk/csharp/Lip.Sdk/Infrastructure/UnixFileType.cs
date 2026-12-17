@@ -5,7 +5,7 @@ namespace Lip.Sdk.Infrastructure;
 /// The type of a file on Unix, which .NET does not expose: directory listings return FIFOs,
 /// sockets and device nodes along with regular files, and FileAttributes tells them apart only
 /// from directories and links.
-public static class UnixFileType {
+internal static class UnixFileType {
   // The file type bits of the mode System.Native reports, the same on every Unix.
   private const int _typeMask = 0xF000;
   private const int _regularFile = 0x8000;

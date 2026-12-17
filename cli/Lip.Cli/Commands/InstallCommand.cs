@@ -1,13 +1,14 @@
 using System.ComponentModel;
 using Lip.Cli.Host;
-using Lip.Sdk.Infrastructure;
-using Lip.Sdk.PublicApi;
+using Lip.Cli.Infrastructure;
+using Lip.Sdk.Engine;
 using Spectre.Console.Cli;
 
 namespace Lip.Cli.Commands;
 
-public class InstallCommand(LipClient lipClient, IUserInteraction userInteraction) : AsyncCommand<InstallCommand.Settings> {
-  private readonly LipClient _lipClient = lipClient;
+public class InstallCommand(LipWorkspace workspace, IUserInteraction userInteraction)
+    : AsyncCommand<InstallCommand.Settings> {
+  private readonly LipWorkspace _workspace = workspace;
   private readonly IUserInteraction _userInteraction = userInteraction;
 
   public class Settings : CommandSettings {
@@ -39,32 +40,24 @@ public class InstallCommand(LipClient lipClient, IUserInteraction userInteractio
     public bool DryRun { get; init; }
   }
 
-  public override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken) {
-    // lip install changes the game only in the setup of a pack, which asks for the license
-    // (prot/lip-workspace.7.scd, "The game").
+  public override async Task<int> ExecuteAsync(
+      CommandContext context, Settings settings, CancellationToken cancellationToken) {
     LipClients.UseOptions(
-        _lipClient, settings.AcceptRosettaLicense, settings.Yes, GameConsent.License,
+        _workspace, settings.AcceptRosettaLicense, settings.Yes, GameConsent.License,
         settings.AcceptEula);
-    OperationSession session = new();
-    if (!settings.DryRun) {
-      await LipClients.ConfirmLeftOut(_lipClient, client => client.Install(
-          settings.Packages, dryRun: true, cancellationToken, settings.AcceptEula,
-          session: session, noHooks: settings.NoHooks));
-    }
-
-    await _lipClient.Install(
+    Engine engine = await _workspace.OpenEngineAsync(cancellationToken);
+    bool ignoreScripts = await _workspace.IgnoreScriptsAsync(settings.NoHooks, cancellationToken);
+    using IDisposable? tx = settings.DryRun ? null : Invocation.Current.EnterTransaction();
+    await engine.InstallAsync(
         settings.Packages,
-        settings.DryRun,
-        cancellationToken,
-        settings.AcceptEula,
-        session: session,
-        noHooks: settings.NoHooks,
-        assumeYes: settings.Yes);
+        new OperationOptions(settings.DryRun, ignoreScripts),
+        cancellationToken);
     if (settings.DryRun) {
       await _userInteraction.PrintInfo("Dry run: nothing was changed.");
     } else {
       await _userInteraction.PrintSuccess("Packages installed successfully.");
     }
+
     return 0;
   }
 }

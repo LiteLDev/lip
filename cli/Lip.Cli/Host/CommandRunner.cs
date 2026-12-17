@@ -1,21 +1,12 @@
 using CliWrap;
+using Lip.Cli.Infrastructure;
 using Lip.Sdk.Host;
-using Lip.Sdk.Infrastructure;
-using Lip.Sdk.Mcmod;
 
 namespace Lip.Cli.Host;
 
-/// Runs hook commands for the SDK (prot/lip-workspace.7.scd, "Terms" and "Running programs"), for
-/// platform: that of the workspaces of lip (prot/lip.1.scd, "Environment") unless a test gives
-/// another. sh -c for a platform that is not a Windows platform, cmd /s /c for a Windows platform,
-/// through the Wine of lip off Windows; the system is prepared for them before the operation
-/// changes the workspace (UserInteractionConfirmer). Their standard output and standard error go
-/// to the stream that the SDK gives, otherwise to the one that openOutput opens for each command:
-/// the standard error of lip when it is not given. They run with the environment variables of the
-/// invocation the runner is created for (Invocation).
-public class CommandRunner(Func<Stream>? openOutput = null, string platform = McmodService.Platform)
+/// Runs hook commands for the SDK (prot/lip-workspace.7.scd, "Terms" and "Running programs").
+public class CommandRunner(Func<Stream>? openOutput = null, string platform = GameSetup.ServerPlatform)
     : ICommandRunner {
-  /// The platform of the workspaces that the runner runs hook commands in.
   public string Platform { get; } = platform;
 
   private readonly Invocation _invocation = Invocation.Current;
@@ -25,12 +16,11 @@ public class CommandRunner(Func<Stream>? openOutput = null, string platform = Mc
   public async Task<int> RunAsync(
       string directory,
       string command,
-      IReadOnlyDictionary<string, string> environment,
-      Stream? output,
+      IReadOnlyDictionary<string, string> env,
+      IReporter output,
       CancellationToken cancellationToken) {
     string workingDirectory = directory;
-    using Stream? opened = output is null ? _openOutput() : null;
-    Stream stdErrStream = output ?? opened!;
+    using Stream stdErrStream = _openOutput();
     PipeTarget target = PipeTarget.Merge(
         PipeTarget.ToStream(stdErrStream),
         PipeTarget.ToDelegate(line => RunTrace.Write("hook", $"| {line}")));
@@ -63,8 +53,6 @@ public class CommandRunner(Func<Stream>? openOutput = null, string platform = Mc
       cli = start.VerbatimArguments
           ? cli.WithArguments(start.JoinedArguments)
           : cli.WithArguments(start.Arguments);
-      // Windows compares the names of environment variables ignoring case, so that an override of
-      // PATH replaces the Path of lip rather than standing beside it.
       Dictionary<string, string?> variables = new(
           OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
       foreach ((string name, string? value) in _invocation.EnvironmentChanges()) {
@@ -75,8 +63,7 @@ public class CommandRunner(Func<Stream>? openOutput = null, string platform = Mc
         variables[name] = value;
       }
 
-      // Those that the SDK gives come on top of those of lip.
-      foreach ((string name, string value) in environment) {
+      foreach ((string name, string value) in env) {
         variables[name] = value;
       }
 
@@ -104,7 +91,6 @@ public class CommandRunner(Func<Stream>? openOutput = null, string platform = Mc
     return result.ExitCode;
   }
 
-  // The details, for the full report.
   private static CommandFailedException WithData(
       CommandFailedException ex, string command, string workingDirectory, int? exitCode) {
     ex.Data["Command"] = command;

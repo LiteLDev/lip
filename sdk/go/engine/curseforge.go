@@ -14,11 +14,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/LiteLDev/lip/sdk/go/archive"
-	"github.com/LiteLDev/lip/sdk/go/doc"
-	"github.com/LiteLDev/lip/sdk/go/host"
-	"github.com/LiteLDev/lip/sdk/go/pkgmodel"
-	"github.com/LiteLDev/lip/sdk/go/semver"
+	"github.com/LiteLDev/lip/sdk/go/internal/archive"
+	"github.com/LiteLDev/lip/sdk/go/internal/doc"
+	"github.com/LiteLDev/lip/sdk/go/internal/pkgmodel"
+	"github.com/LiteLDev/lip/sdk/go/internal/semver"
 )
 
 // The packages of a source curseforge.com/<project>, which the engine
@@ -33,7 +32,7 @@ import (
 //     has the file as its asset, and depends on curseforge.com/<modId>
 //     ("*") for each required dependency of the file;
 //   - a behavior pack and a resource pack released together as two files
-//     (CurseForgeFileGroups) are one package: the package of either file
+//     (curseForgeFileGroups) are one package: the package of either file
 //     has both files as assets and the dependencies of both;
 //   - the protocol makes the package depend on github.com/LiteLDev/bds with
 //     the game lines of the file. A client workspace has no server package,
@@ -54,8 +53,8 @@ import (
 
 const (
 	curseForgeHost = "curseforge.com"
-	// CurseForgeAPI is where the CurseForge API is.
-	CurseForgeAPI = "https://api.curseforge.com/v1"
+	// curseForgeAPI is where the CurseForge API is.
+	curseForgeAPI = "https://api.curseforge.com/v1"
 	// curseForgeBedrock is the game id of Minecraft Bedrock.
 	curseForgeBedrock = 78022
 	// curseForgeJava and curseForgeShaders are the game id of Minecraft
@@ -71,8 +70,8 @@ const (
 	curseForgePageSize = 50
 )
 
-// CurseForgeReader reads a URL of the CurseForge API (with its API key).
-type CurseForgeReader func(ctx context.Context, url string) ([]byte, error)
+// curseForgeReader reads a URL of the CurseForge API (with its API key).
+type curseForgeReader func(ctx context.Context, url string) ([]byte, error)
 
 var (
 	curseForgeLocation = regexp.MustCompile(`(?i)^curseforge\.com/([1-9][0-9]*)$`)
@@ -136,13 +135,13 @@ type cfFile struct {
 }
 
 // loadCurseForge reads the project of a location and its files.
-func loadCurseForge(ctx context.Context, spec string, read CurseForgeReader, platform, gameVersion string) (
+func loadCurseForge(ctx context.Context, spec string, read curseForgeReader, platform, gameVersion string) (
 	*curseForgeProject, error) {
 	project := curseForgeProjectID(spec)
 	id := curseForgeHost + "/" + project
 	if read == nil {
 		return nil, unavailablef(nil, "This build of %s has no CurseForge API key, so it cannot"+
-			" read the project %s of CurseForge.", host.AppName(), id)
+			" read the project %s of CurseForge.", "lip", id)
 	}
 	get := func(url string) (json.RawMessage, error) {
 		body, err := read(ctx, url)
@@ -162,7 +161,7 @@ func loadCurseForge(ctx context.Context, spec string, read CurseForgeReader, pla
 		return resp.Data, nil
 	}
 
-	data, err := get(CurseForgeAPI + "/mods/" + project)
+	data, err := get(curseForgeAPI + "/mods/" + project)
 	if err != nil {
 		return nil, err
 	}
@@ -210,7 +209,7 @@ func loadCurseForge(ctx context.Context, spec string, read CurseForgeReader, pla
 
 	var all []cfFile
 	for index := 0; ; index += curseForgePageSize {
-		data, err := get(fmt.Sprintf("%s/mods/%s/files?index=%d&pageSize=%d", CurseForgeAPI, project, index,
+		data, err := get(fmt.Sprintf("%s/mods/%s/files?index=%d&pageSize=%d", curseForgeAPI, project, index,
 			curseForgePageSize))
 		if err != nil {
 			return nil, err
@@ -239,7 +238,7 @@ func loadCurseForge(ctx context.Context, spec string, read CurseForgeReader, pla
 			break
 		}
 	}
-	infos := make([]CurseForgeFileInfo, len(all))
+	infos := make([]curseForgeFileInfo, len(all))
 	byID := map[int64]cfFile{}
 	for i, f := range all {
 		infos[i] = f.info()
@@ -247,7 +246,7 @@ func loadCurseForge(ctx context.Context, spec string, read CurseForgeReader, pla
 	}
 	groups := map[int64][]int64{}
 	if !shaders {
-		groups = CurseForgeFileGroups(infos)
+		groups = curseForgeFileGroups(infos)
 	}
 	out := &curseForgeProject{}
 	for i, f := range all {
@@ -316,9 +315,9 @@ func curseForgeType(name string) string {
 	return ""
 }
 
-// info is the file as CurseForgeFileGroups reads it.
-func (f cfFile) info() CurseForgeFileInfo {
-	out := CurseForgeFileInfo{}
+// info is the file as curseForgeFileGroups reads it.
+func (f cfFile) info() curseForgeFileInfo {
+	out := curseForgeFileInfo{}
 	if f.ID != nil {
 		out.ID, _ = f.ID.Int64()
 	}
@@ -433,10 +432,10 @@ func curseForgePackageOf(id string, project curseForgeInfo, files []cfFile, plat
 	return curseForgePackage{version: v, file: b}, true
 }
 
-// CurseForgeFileVersion is the version of the package of the file fileID
+// curseForgeFileVersion is the version of the package of the file fileID
 // of a CurseForge project, whose release type (1 release, 2 beta, 3 alpha)
 // is releaseType.
-func CurseForgeFileVersion(fileID, releaseType int64) string {
+func curseForgeFileVersion(fileID, releaseType int64) string {
 	return curseForgeVersion(strconv.FormatInt(fileID, 10), releaseType)
 }
 
@@ -542,7 +541,7 @@ func (p *provider) openCurseForge(ctx context.Context, spec string, v semver.Ver
 
 // curseForgeKeyReader reads URLs of the CurseForge API with an API key, sent
 // as the header x-api-key.
-func curseForgeKeyReader(client *http.Client, apiKey string) CurseForgeReader {
+func curseForgeKeyReader(client *http.Client, apiKey string) curseForgeReader {
 	return func(ctx context.Context, url string) ([]byte, error) {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 		if err != nil {

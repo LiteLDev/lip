@@ -1,5 +1,5 @@
 using Lip.Cli.Tui.I18n;
-using Lip.Sdk.Catalog;
+using Lip.Cli.Tui.Pages.GetMods;
 
 namespace Lip.Cli.Tui.Widgets;
 

@@ -26,7 +26,7 @@ namespace Lip.Sdk.Modpack;
 /// when the game is the Linux build and "windows" otherwise. Any other value is not valid. Game
 /// is the version of the game, null for that of the game package of the state file. The
 /// installed packages are read for the side of the export.
-public sealed record ModpackOptions(
+internal sealed record ModpackOptions(
     string? Id = null,
     string? Version = null,
     string? Name = null,
@@ -36,26 +36,26 @@ public sealed record ModpackOptions(
     string? WorldsDirectory = null);
 
 /// A pinned package: its identity and the version that the modpack depends on.
-public sealed record PinnedPackage(string Identity, string Version);
+internal sealed record PinnedPackage(string Identity, string Version);
 
 /// A directory of the workspace written into the archive as a ZIP archive of its own: a pack or
 /// a world. Path is workspace-relative without a trailing '/'; Files are relative to it.
-public sealed record ExportedDirectory(
+internal sealed record ExportedDirectory(
     string Path, string ArchivePath, IReadOnlyList<string> Files);
 
 /// A file of the workspace, workspace-relative, and its path in the archive.
-public sealed record ExportedFile(string Path, string ArchivePath);
+internal sealed record ExportedFile(string Path, string ArchivePath);
 
 /// An addon, an installed content package of the type mcaddon (prot/lip-pkg.1.scd, "What is
 /// shared"), written into the archive as a ZIP archive of its own: its package id, the path of
 /// that ZIP archive, and its packs, each with the directory it has in that ZIP archive as its
 /// ArchivePath.
-public sealed record ExportedAddon(
+internal sealed record ExportedAddon(
     string Id, string ArchivePath, IReadOnlyList<ExportedDirectory> Packs);
 
 /// The modpack archive of a workspace (prot/lip-pkg.1.scd, "lip pkg export"): what it shares,
 /// and its package file.
-public sealed record ModpackPlan(
+internal sealed record InternalModpackPlan(
     string Id,
     string Version,
     IReadOnlyList<PinnedPackage> Pinned,
@@ -98,7 +98,7 @@ public sealed record ModpackPlan(
   /// What the export can share, each with the id that a selection names it by: the mods, packs,
   /// worlds, configuration files and other files, in this order. The pinned packages are no
   /// items: they are always dependencies of the modpack.
-  public IReadOnlyList<ModpackItem> Items { get; init; } = [];
+  public IReadOnlyList<InternalModpackItem> Items { get; init; } = [];
 
   /// The default name of the archive: the last segment of the package id and the version.
   public string DefaultFileName =>
@@ -112,7 +112,7 @@ public sealed record ModpackPlan(
 }
 
 /// What an item of a modpack plan is (prot/lip-sdk.3.scd, "modpack").
-public enum ModpackItemKind {
+internal enum ModpackItemKind {
   /// A mod folder that no remote package installed, written as an "mcmod" asset.
   Mod,
 
@@ -141,11 +141,11 @@ public enum ModpackItemKind {
 /// folder, the file); Path is its workspace-relative path; Size the bytes of its files; Owner,
 /// for the configuration of a mod that is an item, the id of that item: leaving it out leaves
 /// the configuration out.
-public sealed record ModpackItem(
+internal sealed record InternalModpackItem(
     string Id, ModpackItemKind Kind, string Name, string Path, long Size, string? Owner = null);
 
 /// Exports a workspace as a modpack archive (prot/lip-pkg.1.scd, "lip pkg export").
-public static class ModpackExport {
+internal static class ModpackExport {
   /// The prefix of the default package id.
   public const string DefaultIdPrefix = "modpack.local/";
   public const string DefaultVersion = "1.0.0";
@@ -163,7 +163,7 @@ public static class ModpackExport {
   /// Plans the archive of the workspace root, whose state file is lockFile. Throws
   /// InvalidOperationException when the workspace cannot be exported, and FormatException when
   /// an option is not valid.
-  public static ModpackPlan Plan(
+  public static InternalModpackPlan Plan(
       IFileSystem fs, string root, LockFile? lockFile, ModpackOptions options) {
     string directoryName = fs.Path.GetFileName(
         fs.Path.TrimEndingDirectorySeparator(fs.Path.GetFullPath(root)));
@@ -174,8 +174,7 @@ public static class ModpackExport {
     if (fs.File.Exists(new LockStore(fs).GetJournalPath(root))) {
       throw new InvalidOperationException(
           "An operation on this workspace was interrupted, so its files may be half changed."
-          + " Run 'lip install', 'lip uninstall' or 'lip update' first, which recovers it, then"
-          + " export again.");
+          + " Recover the workspace first, then export again.");
     }
 
     LockedPackage? gamePackage = lockFile?.Packages.FirstOrDefault(p => IsGame(p.Id));
@@ -205,8 +204,7 @@ public static class ModpackExport {
             ?? gamePackage?.Version;
     if (lockFile is null || game is null) {
       throw new InvalidOperationException(
-          "This workspace has no game installed by lip, so a modpack of it could not name the"
-          + " game to set up. Run 'lip setup' first, then export again.");
+          "This workspace has no recorded game, so a modpack of it cannot name the game to set up.");
     }
 
     McmodSide side = hint == "" ? McmodSide.Client : McmodSide.Server;
@@ -314,7 +312,7 @@ public static class ModpackExport {
       }
     }
 
-    ModpackPlan plan = new(
+    InternalModpackPlan plan = new(
         id, version, pinned, packs, worlds, bundledMods, files, configFiles, "") {
       Mods = mods,
       Addons = addons,
@@ -329,14 +327,14 @@ public static class ModpackExport {
     return plan with { PackageFile = Render(plan) };
   }
 
-  /// The items of a plan (ModpackPlan.Items).
-  private static List<ModpackItem> Items(IFileSystem fs, string root, ModpackPlan plan) {
+  /// The items of a plan (InternalModpackPlan.Items).
+  private static List<InternalModpackItem> Items(IFileSystem fs, string root, InternalModpackPlan plan) {
     long Size(string directory, IEnumerable<string> files) =>
         files.Sum(f => SizeOf(fs, root, $"{directory}/{f}"));
-    List<ModpackItem> items = [];
+    List<InternalModpackItem> items = [];
     foreach (ExportedDirectory mod in plan.Mods) {
       string name = mod.ArchivePath[_modsDirectory.Length..^".mcmod".Length];
-      items.Add(new ModpackItem(
+      items.Add(new InternalModpackItem(
           ItemId(ModpackItemKind.Mod, mod.Path), ModpackItemKind.Mod, name, mod.Path,
           Size(mod.Path, mod.Files)));
     }
@@ -344,13 +342,13 @@ public static class ModpackExport {
     foreach (ExportedDirectory pack in plan.Packs.Concat(plan.Addons.SelectMany(a => a.Packs))
         .OrderBy(p => p.Path, StringComparer.Ordinal)) {
       ModpackItemKind kind = PackKind(pack.Path);
-      items.Add(new ModpackItem(
+      items.Add(new InternalModpackItem(
           ItemId(kind, pack.Path), kind, pack.Path[(pack.Path.IndexOf('/') + 1)..], pack.Path,
           Size(pack.Path, pack.Files)));
     }
 
     foreach (ExportedDirectory world in plan.Worlds) {
-      items.Add(new ModpackItem(
+      items.Add(new InternalModpackItem(
           ItemId(ModpackItemKind.World, world.Path), ModpackItemKind.World,
           world.Path[(world.Path.IndexOf('/') + 1)..], world.Path,
           world.Files.Sum(f => SizeOfFile(fs, FileOf(fs, root, plan, world, f)))));
@@ -359,14 +357,14 @@ public static class ModpackExport {
     foreach (ExportedFile config in plan.Configs) {
       string[] segments = config.Path.Split('/');
       string modItem = ItemId(ModpackItemKind.Mod, $"{segments[0]}/{segments[1]}");
-      items.Add(new ModpackItem(
+      items.Add(new InternalModpackItem(
           ItemId(ModpackItemKind.Config, config.Path), ModpackItemKind.Config, config.Path,
           config.Path, SizeOf(fs, root, config.Path),
           items.Any(i => i.Id == modItem) ? modItem : null));
     }
 
     foreach (ExportedFile file in plan.Files) {
-      items.Add(new ModpackItem(
+      items.Add(new InternalModpackItem(
           ItemId(ModpackItemKind.File, file.Path), ModpackItemKind.File, file.Path, file.Path,
           SizeOf(fs, root, file.Path)));
     }
@@ -410,7 +408,7 @@ public static class ModpackExport {
   /// The plan with only the items whose ids are not excluded: the configuration of a mod left
   /// out is left out too, and an addon none of whose packs is left is left out. The pinned
   /// packages and the game dependency always stay. Its package file is that of what is left.
-  public static ModpackPlan Select(ModpackPlan plan, IReadOnlySet<string> excluded) {
+  public static InternalModpackPlan Select(InternalModpackPlan plan, IReadOnlySet<string> excluded) {
     if (excluded.Count == 0) {
       return plan;
     }
@@ -424,7 +422,7 @@ public static class ModpackExport {
     bool Kept(string path) => left.Contains(path);
     List<ExportedDirectory> mods = [.. plan.Mods.Where(m => Kept(m.Path))];
     List<ExportedFile> files = [.. plan.Files.Where(f => Kept(f.Path))];
-    ModpackPlan selected = plan with {
+    InternalModpackPlan selected = plan with {
       Packs = [.. plan.Packs.Where(p => Kept(p.Path))],
       Worlds = [.. plan.Worlds.Where(w => Kept(w.Path))],
       Files = files,
@@ -447,21 +445,21 @@ public static class ModpackExport {
   /// The lip.toml of the export of the plan with the items whose ids are excluded left out
   /// (Select), with the package id, the version and info.name of meta, those that are null
   /// those of the plan. Throws FormatException when meta is not valid, and
-  /// InvalidOperationException when the plan has no game version (ModpackPlan.Game).
+  /// InvalidOperationException when the plan has no game version (InternalModpackPlan.Game).
   public static string Manifest(
-      ModpackPlan plan, IReadOnlySet<string> excluded, ModpackOptions meta) =>
+      InternalModpackPlan plan, IReadOnlySet<string> excluded, ModpackOptions meta) =>
       Render(WithMeta(Select(plan, excluded), meta));
 
   /// The plan with the package id, the version and info.name of meta, those that are null those
   /// of the plan. Throws as Manifest.
-  private static ModpackPlan WithMeta(ModpackPlan plan, ModpackOptions meta) {
+  private static InternalModpackPlan WithMeta(InternalModpackPlan plan, ModpackOptions meta) {
     if (plan.Game is null) {
       throw new InvalidOperationException(
-          "The game version of this workspace is unknown, so a modpack of it could not name the"
-          + " game to set up. Run 'lip setup' first, then export again.");
+          "The game version of this workspace is unknown, so a modpack of it cannot name the game"
+          + " to set up.");
     }
 
-    ModpackPlan named = plan with {
+    InternalModpackPlan named = plan with {
       Id = meta.Id is null ? plan.Id : CheckId(meta.Id),
       Version = meta.Version is null ? plan.Version : CheckVersion(meta.Version),
       Name = meta.Name ?? plan.Name,
@@ -480,7 +478,7 @@ public static class ModpackExport {
           : throw new FormatException(
               $"'{version}' is not a version: write a SemVer version such as 1.0.0.");
 
-  private static string Render(ModpackPlan plan) =>
+  private static string Render(InternalModpackPlan plan) =>
       PackageFile(
           plan.Id, plan.Version, plan.Name, plan.Side, plan.Platform, plan.Pinned, plan.Mods,
           plan.Packs, plan.Addons, plan.Worlds, plan.Files, plan.Configs);
@@ -534,7 +532,7 @@ public static class ModpackExport {
   /// Writes the archive of a plan to file, which must not exist, through a file named file
   /// followed by ".tmp", which is then renamed to it.
   public static async Task WriteAsync(
-      IFileSystem fs, string root, ModpackPlan plan, string file,
+      IFileSystem fs, string root, InternalModpackPlan plan, string file,
       CancellationToken cancellationToken = default) {
     if (fs.File.Exists(file) || fs.Directory.Exists(file)) {
       throw new InvalidOperationException(
@@ -565,12 +563,12 @@ public static class ModpackExport {
   /// left out (Select), with the package id, the version and info.name of meta, those that are
   /// null those of the plan (Manifest). Throws as Manifest.
   public static Task WriteAsync(
-      IFileSystem fs, string root, ModpackPlan plan, IReadOnlySet<string> excluded,
+      IFileSystem fs, string root, InternalModpackPlan plan, IReadOnlySet<string> excluded,
       ModpackOptions meta, Stream output, CancellationToken cancellationToken = default) =>
       WriteArchive(fs, root, WithMeta(Select(plan, excluded), meta), output, cancellationToken);
 
   private static async Task WriteArchive(
-      IFileSystem fs, string root, ModpackPlan plan, Stream output,
+      IFileSystem fs, string root, InternalModpackPlan plan, Stream output,
       CancellationToken cancellationToken) {
     using ZipArchive zip = new(output, ZipArchiveMode.Create, leaveOpen: true);
     await WriteEntry(zip, PackageFormat.FileName, Encoding.UTF8.GetBytes(plan.PackageFile));
@@ -775,9 +773,9 @@ public static class ModpackExport {
       fs.Path.Combine([root, .. relative.Split('/')]);
 
   /// The full path of the file path ('/'-separated) of a directory of the plan: below the
-  /// workspace, or, for a world of a client instance, below ModpackPlan.WorldsDirectory.
+  /// workspace, or, for a world of a client instance, below InternalModpackPlan.WorldsDirectory.
   private static string FileOf(
-      IFileSystem fs, string root, ModpackPlan plan, ExportedDirectory directory, string path) =>
+      IFileSystem fs, string root, InternalModpackPlan plan, ExportedDirectory directory, string path) =>
       plan.WorldsDirectory is string worlds && plan.Worlds.Contains(directory)
           ? fs.Path.Combine([
             worlds, directory.Path[(directory.Path.IndexOf('/') + 1)..], .. path.Split('/'),

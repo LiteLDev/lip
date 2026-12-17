@@ -15,162 +15,110 @@ import (
 	"unicode/utf16"
 
 	lip "github.com/LiteLDev/lip/sdk/go"
-	"github.com/LiteLDev/lip/sdk/go/archive"
-	"github.com/LiteLDev/lip/sdk/go/compat"
-	"github.com/LiteLDev/lip/sdk/go/dirs"
-	"github.com/LiteLDev/lip/sdk/go/fetch"
-	"github.com/LiteLDev/lip/sdk/go/gitproto"
-	"github.com/LiteLDev/lip/sdk/go/graph"
 	"github.com/LiteLDev/lip/sdk/go/host"
-	"github.com/LiteLDev/lip/sdk/go/httpclient"
-	"github.com/LiteLDev/lip/sdk/go/install"
-	"github.com/LiteLDev/lip/sdk/go/pkgfile"
-	"github.com/LiteLDev/lip/sdk/go/pkgmodel"
-	"github.com/LiteLDev/lip/sdk/go/ref"
-	"github.com/LiteLDev/lip/sdk/go/report"
-	"github.com/LiteLDev/lip/sdk/go/semver"
-	"github.com/LiteLDev/lip/sdk/go/txn"
+	"github.com/LiteLDev/lip/sdk/go/internal/archive"
+	"github.com/LiteLDev/lip/sdk/go/internal/compat"
+	"github.com/LiteLDev/lip/sdk/go/internal/dirs"
+	"github.com/LiteLDev/lip/sdk/go/internal/fetch"
+	"github.com/LiteLDev/lip/sdk/go/internal/gitproto"
+	"github.com/LiteLDev/lip/sdk/go/internal/graph"
+	"github.com/LiteLDev/lip/sdk/go/internal/hostenv"
+	"github.com/LiteLDev/lip/sdk/go/internal/httpclient"
+	"github.com/LiteLDev/lip/sdk/go/internal/install"
+	"github.com/LiteLDev/lip/sdk/go/internal/pkgfile"
+	"github.com/LiteLDev/lip/sdk/go/internal/pkgmodel"
+	"github.com/LiteLDev/lip/sdk/go/internal/ref"
+	"github.com/LiteLDev/lip/sdk/go/internal/report"
+	"github.com/LiteLDev/lip/sdk/go/internal/semver"
+	"github.com/LiteLDev/lip/sdk/go/internal/txn"
+	"github.com/LiteLDev/lip/sdk/go/versions"
 )
 
-// Options configure an Engine.
-type Options struct {
-	// GithubProxy is the github_proxy setting (prot/config.toml.5.scd);
-	// "" means none. The caller resolves the configuration and any override.
-	GithubProxy string
-	// HTTPClient carries git requests and downloads; nil is the default
-	// client with httpclient.CheckRedirect.
-	HTTPClient *http.Client
-	// Side is the side of the workspace; "" is "client", the side of the
-	// launchers' instances (prot/lip-workspace.7.scd, "Workspaces of the
-	// client").
-	Side string
-	// Platform overrides the platform (a .NET runtime identifier) of the
-	// environment (the --platform option); "" is the platform the state file
-	// records, else host.Platform().
-	Platform string
-	// LegacyRoleVariants turns on the role variants of client workspaces
-	// for tooth.json dependencies on "X#client" (prot/lip-workspace.7.scd,
-	// "Role variants"; client workspaces only; see
-	// compat_legacy_variants.go). Off by default: every dependency is read as
-	// it is written.
+// engineOpts configure an Engine internally.
+type engineOpts struct {
+	GithubProxy        string
+	HTTPClient         *http.Client
+	Side               string
+	Platform           string
 	LegacyRoleVariants bool
-	// BedrockLayout is where the assets of the types "mcpack", "mcaddon" and
-	// "mcworld" go and which worlds activating packs changes; nil is the
-	// server layout (install.ServerLayout). An application that manages
-	// client workspaces sets its client layout.
-	BedrockLayout *install.BedrockLayout
-	// CurseForgeAPIKey is the application's key of the CurseForge API, sent
-	// as the header x-api-key, for the packages of curseforge.com/<project>
-	// (curseforge.go); "" means they cannot be read.
-	CurseForgeAPIKey string
-	// Game sets up the game of the workspace, which satisfies the virtual
-	// dependencies on github.com/LiteLDev/minecraft and on its legacy alias
-	// github.com/LiteLDev/bds (game.go). nil: the game of the workspace is
-	// unknown, so it satisfies every such dependency, and the game cannot
-	// be installed. The SDK never removes the game.
-	Game host.GameProvider
-	// Runner runs the hook commands of packages with the host's shell; nil
-	// fails every hook command that would run.
-	Runner host.CommandRunner
-	// Confirmer asks the user, once for all of them, whether to run the
-	// hook commands of the packages that need a confirmation (lip's
-	// prot/lip-workspace.7.scd, "Confirming hook commands"; false skips
-	// them and the operation goes on), and whether to install or upgrade the
-	// game (false fails the operation). nil is host.Unattended: hook
-	// commands run, and no game is installed. It is never called in a dry
-	// run, nor about hooks when the operation runs none (ignoreScripts).
-	Confirmer host.Confirmer
+	BedrockLayout      *install.BedrockLayout
+	CurseForgeAPIKey   string
+	Game               host.GameProvider
+	Runner             host.CommandRunner
+	Confirmer          host.Confirmer
+	Env                host.Environment
 }
 
-// HookConfirmation is a package whose hook commands need a confirmation
-// (host.HookConfirmation).
-type HookConfirmation = host.HookConfirmation
-
-// InstalledPackage is a package of the state file (prot/lip-sdk.3.scd,
-// "engine", Engine.packages).
+// InstalledPackage is an installed package read from the state file
+// (prot/lip-sdk.3.scd, "engine").
 type InstalledPackage struct {
-	// Identity is the package id, then '#' and the variant when not "".
-	Identity string `json:"identity"`
-	ID       string `json:"id"`
-	Variant  string `json:"variant"`
-	Version  string `json:"version"`
-	// Name is the name its package file gives it (info.name); "" for none.
-	Name string `json:"name"`
-	// Description, Logo and Tags are the info.description, info.logo (an
-	// https URL) and info.tags of its package file; empty for none.
-	Description string   `json:"description"`
-	Logo        string   `json:"logo"`
+	Identity    string   `json:"identity"`
+	ID          string   `json:"id"`
+	Variant     string   `json:"variant"`
+	Version     string   `json:"version"`
+	Name        *string  `json:"name,omitempty"`
+	Description *string  `json:"description,omitempty"`
+	Logo        *string  `json:"logo,omitempty"`
 	Tags        []string `json:"tags"`
-	// Explicit is whether a request named it (as opposed to a dependency).
-	Explicit bool `json:"explicit"`
-	// Ref is the source it was installed from: the source of the request or
-	// the key of the dependency it was resolved for.
-	Ref string `json:"ref"`
-	// Files are the workspace-relative paths the state file records as the
-	// package's, e.g. "mods/foo/foo.dll". Empty when it records none (a
-	// workspace derived from tooth_lock.json without files).
-	Files []string `json:"files"`
-	// FromToothJSON is whether its package file was read from a tooth.json,
-	// as the state file records it (prot/state.json.5.scd, "The origin of a
-	// package file"); false when it records nothing.
-	FromToothJSON bool `json:"fromToothJson"`
+	Explicit    bool     `json:"explicit"`
+	Ref         string   `json:"ref"`
+	Files       []string `json:"files"`
 }
 
-// InstalledList is what List gives (prot/lip-list.1.scd): the explicitly
-// and the implicitly installed packages, as "<identity>@<version>".
+// InstalledList splits installed packages into explicit and implicit
+// "<identity>@<version>" lists (prot/lip-list.1.scd).
 type InstalledList struct {
 	Explicit []string `json:"explicit"`
 	Implicit []string `json:"implicit"`
 }
 
-// Engine is the package service for one workspace: install, update, uninstall
-// and list (prot/lip-workspace.7.scd, prot/lip-install.1.scd,
-// prot/lip-update.1.scd, prot/lip-uninstall.1.scd, prot/lip-list.1.scd).
+// Engine executes workspace operations on one workspace (prot/lip-sdk.3.scd,
+// "engine"; prot/lip-workspace.7.scd).
 type Engine struct {
-	// Dir is the absolute workspace root.
-	Dir string
+	dir string
 
-	opts   Options
-	side   string
-	rep    host.Reporter
-	client *http.Client
-	cache  *fetch.HTTPCache
-	git    gitRemote
-	inst   *install.Installer
-	// newID returns the id of a new progress bar.
-	newID func() string
-	// levimc reads levimc.org (levimc.go); readCurseForge reads the
-	// CurseForge API with the application's key, nil without one.
+	opts           engineOpts
+	env            host.Environment
+	side           string
+	rep            host.Reporter
+	client         *http.Client
+	cache          *fetch.HTTPCache
+	git            gitRemote
+	inst           *install.Installer
+	newID          func() string
 	levimc         *levimcClient
-	readCurseForge CurseForgeReader
+	readCurseForge curseForgeReader
 }
 
-// New returns an engine for the workspace dir with Options, which also take
-// an HTTP client and the CurseForge API key; Open is New with the options
-// of prot/lip-sdk.3.scd.
-func New(dir string, opts Options, r host.Reporter) *Engine {
+func newEngine(dir string, opts engineOpts, r host.Reporter) *Engine {
 	abs, err := filepath.Abs(dir)
 	if err != nil {
 		abs = dir
 	}
 	rep := orNop(r)
-	client := httpclient.WithRedirects(opts.HTTPClient)
+	var client *http.Client
+	if opts.HTTPClient != nil {
+		client = httpclient.WithRedirects(opts.HTTPClient)
+	} else {
+		client = httpclient.ForEnv(opts.Env)
+	}
 	side := opts.Side
 	if side == "" {
 		side = pkgmodel.SideClient
 	}
-	// The download cache and the directory of fetched git packs: "" when the
-	// cache directory is not known, so that what needs it fails
-	// (dirs.ErrNoCacheDir) instead of using the system temporary directory.
-	cacheDir := dirs.CacheDir()
+	cacheDir := dirs.CacheDir(opts.Env)
+	appName := hostenv.AppName(opts.Env)
+	cache := fetch.NewHTTPCache(cacheDir, rep)
+	cache.AppName = appName
 	e := &Engine{
-		Dir:    abs,
+		dir:    abs,
 		opts:   opts,
+		env:    opts.Env,
 		side:   side,
 		rep:    rep,
 		client: client,
-		cache:  fetch.NewHTTPCache(cacheDir, rep),
-		inst:   &install.Installer{Reporter: rep, Runner: opts.Runner, Layout: opts.BedrockLayout},
+		cache:  cache,
+		inst:   &install.Installer{Reporter: rep, Runner: opts.Runner, Layout: opts.BedrockLayout, AppName: appName},
 		newID:  newGUID,
 		levimc: &levimcClient{client: client},
 	}
@@ -178,28 +126,28 @@ func New(dir string, opts Options, r host.Reporter) *Engine {
 		e.readCurseForge = curseForgeKeyReader(client, opts.CurseForgeAPIKey)
 	}
 	e.git = &remoteGit{
-		client: &gitproto.RemoteClient{HTTP: client, GithubProxy: opts.GithubProxy, TempDir: cacheDir,
-			Objects: gitproto.SharedObjects},
+		client: &gitproto.RemoteClient{
+			HTTP:        client,
+			GithubProxy: opts.GithubProxy,
+			TempDir:     cacheDir,
+			Objects:     gitproto.SharedObjects,
+			UserAgent:   "git/2.0 (" + appName + ")",
+			AppName:     appName,
+		},
 		rep: rep,
 		ids: func() string { return e.newID() },
 	}
 	return e
 }
 
-// HTTPClient is the client of the engine's git requests and downloads.
-func (e *Engine) HTTPClient() *http.Client { return e.client }
+func (e *Engine) appName() string { return hostenv.AppName(e.env) }
 
-// Close releases the engine. It must not be used afterwards.
+func (e *Engine) httpClient() *http.Client { return e.client }
+
+// Close releases resources held by the engine.
 func (e *Engine) Close() error { return nil }
 
-// isWindowsPlatform reports whether a platform (a .NET runtime identifier)
-// is a Windows one, such as "win-x64".
 func isWindowsPlatform(platform string) bool { return strings.HasPrefix(platform, "win") }
-
-// CurrentPlatform is host.Platform(): the platform the host's Environment
-// names, a .NET runtime identifier such as "win-x64", else
-// host.DefaultPlatform.
-func CurrentPlatform() string { return host.Platform() }
 
 // newGUID returns a random version 4 GUID in .NET "D" format.
 func newGUID() string {
@@ -243,7 +191,7 @@ type workspace struct {
 	// (gameString), "" for none; game is the request of the game of the operation, if
 	// any, and gameTarget the build it installs (game.go).
 	installedGame        string
-	installedGameVersion *host.GameVersion
+	installedGameVersion *versions.GameVersion
 	game                 *gameRequest
 	gameTarget           string
 }
@@ -294,31 +242,27 @@ func (e *Engine) newProvider() archiveProvider {
 	p.readCurseForge = e.readCurseForge
 	p.platform = e.opts.Platform
 	if p.platform == "" {
-		p.platform = host.Platform()
+		p.platform = hostenv.Platform(e.env)
 	}
 	return p
 }
 
-// OperationOptions are the options of an operation (prot/lip-sdk.3.scd,
-// "engine"): a dry run (prot/lip.1.scd, "Dry run"); running no hook command
-// (prot/lip-workspace.7.scd, "Confirming hook commands"); installing or
-// uninstalling the requested packages without their dependencies (Update
-// ignores it). Whether an install or an update may install or upgrade the
-// game is the answer of Options.Confirmer (host.Confirmer.ConfirmGame).
+// OperationOptions configures Install, Update, Uninstall and Setup
+// (prot/lip-sdk.3.scd, "engine").
 type OperationOptions struct {
 	DryRun         bool `json:"dryRun"`
 	IgnoreScripts  bool `json:"ignoreScripts"`
 	NoDependencies bool `json:"noDependencies"`
-
-	// onPlan receives what a dry run would do (plan.go, Plan).
-	onPlan func(ws *workspace, cs changeSet, final *pkgmodel.LockFile)
 }
 
-// Install is McmodService.Install (prot/lip-install.1.scd).
-func (e *Engine) Install(ctx context.Context, packages []string, options OperationOptions) error {
-	noDependencies := options.NoDependencies
-	op := operation{dryRun: options.DryRun, ignoreScripts: options.IgnoreScripts, noDependencies: noDependencies,
-		onPlan: options.onPlan}
+// Install installs requests (prot/lip-install.1.scd).
+func (e *Engine) Install(ctx context.Context, requests []string, options OperationOptions) error {
+	op := operation{dryRun: options.DryRun, ignoreScripts: options.IgnoreScripts, noDependencies: options.NoDependencies}
+	return toLipError(e.installOp(ctx, requests, op))
+}
+
+func (e *Engine) installOp(ctx context.Context, packages []string, op operation) error {
+	noDependencies := op.noDependencies
 	release, err := e.beginOperation(op)
 	if err != nil {
 		return err
@@ -352,10 +296,10 @@ func (e *Engine) Install(ctx context.Context, packages []string, options Operati
 		for j := range ws.lock.Packages {
 			p := &ws.lock.Packages[j]
 			if p.Explicit && ref.NamesEqual(install.LockedIdentity(p), identity) {
-				return &Error{Msg: fmt.Sprintf("Cannot install '%s': package '%s' is already explicitly"+
+				return &engineError{Msg: fmt.Sprintf("Cannot install '%s': package '%s' is already explicitly"+
 					" installed (version %s). To change its version, update '%s' instead.",
 					requests[i].arg, identity, install.LockedVersion(p), requests[i].arg),
-					kind: ErrAlreadyExplicitlyInstalled}
+					kind: errAlreadyExplicitlyInstalled}
 			}
 		}
 	}
@@ -404,10 +348,14 @@ func (e *Engine) Install(ctx context.Context, packages []string, options Operati
 	return e.execute(ctx, ws, op, e.changes(ws, op, p))
 }
 
-// Uninstall is McmodService.Uninstall (prot/lip-uninstall.1.scd).
-func (e *Engine) Uninstall(ctx context.Context, packages []string, options OperationOptions) error {
+// Uninstall uninstalls requests (prot/lip-uninstall.1.scd).
+func (e *Engine) Uninstall(ctx context.Context, requests []string, options OperationOptions) error {
 	op := operation{dryRun: options.DryRun, ignoreScripts: options.IgnoreScripts,
 		noDependencies: options.NoDependencies, uninstall: true}
+	return toLipError(e.uninstallOp(ctx, requests, op))
+}
+
+func (e *Engine) uninstallOp(ctx context.Context, packages []string, op operation) error {
 	release, err := e.beginOperation(op)
 	if err != nil {
 		return err
@@ -447,13 +395,13 @@ func (e *Engine) Uninstall(ctx context.Context, packages []string, options Opera
 			return err
 		}
 		if len(matched) == 0 {
-			return &Error{Msg: fmt.Sprintf("Package '%s' is not installed in this workspace, so it cannot be"+
+			return &engineError{Msg: fmt.Sprintf("Package '%s' is not installed in this workspace, so it cannot be"+
 				" uninstalled. List the installed packages to see their identities.", arg), Code: lip.CodeNotInstalled}
 		}
 		if !op.noDependencies {
 			for _, i := range matched {
 				if p := &ws.lock.Packages[i]; !p.Explicit {
-					return &Error{Msg: fmt.Sprintf("Package '%s' was installed as a dependency of other"+
+					return &engineError{Msg: fmt.Sprintf("Package '%s' was installed as a dependency of other"+
 						" packages, not requested by you, so the package manager uninstalls it by itself once no package"+
 						" needs it. To uninstall it anyway, pass --no-dependencies (the packages that need"+
 						" it may then stop working).", install.LockedIdentity(p)), Code: lip.CodeNotInstalled}
@@ -506,9 +454,14 @@ func (e *Engine) Uninstall(ctx context.Context, packages []string, options Opera
 	return e.execute(ctx, ws, op, e.changes(ws, op, p))
 }
 
-// Update is McmodService.Update (prot/lip-update.1.scd).
-func (e *Engine) Update(ctx context.Context, packages []string, options OperationOptions) error {
-	op := operation{dryRun: options.DryRun, ignoreScripts: options.IgnoreScripts, onPlan: options.onPlan}
+// Update updates requests, or all explicitly installed packages when requests
+// is empty (prot/lip-update.1.scd).
+func (e *Engine) Update(ctx context.Context, requests []string, options OperationOptions) error {
+	op := operation{dryRun: options.DryRun, ignoreScripts: options.IgnoreScripts}
+	return toLipError(e.updateOp(ctx, requests, op))
+}
+
+func (e *Engine) updateOp(ctx context.Context, packages []string, op operation) error {
 	release, err := e.beginOperation(op)
 	if err != nil {
 		return err
@@ -592,7 +545,7 @@ func (e *Engine) Update(ctx context.Context, packages []string, options Operatio
 			}
 		} else if installedPackage(ws.lock, identity) == nil && len(ws.roleRecordsReplacedBy([]*candidate{c})) == 0 {
 			// (compat_legacy_variants.go: the second test.)
-			return &Error{Msg: fmt.Sprintf("Cannot update '%s': package '%s' is not installed in this"+
+			return &engineError{Msg: fmt.Sprintf("Cannot update '%s': package '%s' is not installed in this"+
 				" workspace. To install it, install '%s'.", requests[i].arg, identity, requests[i].arg),
 				Code: lip.CodeNotInstalled}
 		}
@@ -679,20 +632,29 @@ func (e *Engine) List(ctx context.Context) (*InstalledList, error) {
 	return &InstalledList{Explicit: explicit, Implicit: implicit}, nil
 }
 
-// Packages is McmodService.List: the packages of the state file. The
-// state file derived from a tooth_lock.json is only read, for the
-// environment a workspace operation would give it, without the commits it
-// would record.
+func optStrPtr(s string) *string {
+	if s == "" {
+		return nil
+	}
+	cp := s
+	return &cp
+}
+
+// Packages returns installed packages from the state file in installation order.
 func (e *Engine) Packages(ctx context.Context) ([]InstalledPackage, error) {
-	lf, exists, err := pkgfile.LoadWorkspace(e.Dir)
+	if ctx != nil {
+		if err := ctx.Err(); err != nil {
+			return nil, &lip.Error{Code: lip.CodeTaskCancelled, Message: err.Error(), Err: err}
+		}
+	}
+	lf, exists, err := pkgfile.LoadWorkspace(e.dir)
 	if err != nil {
-		return nil, err
+		return nil, toLipError(err)
 	}
 	if !exists {
-		// DetermineEnvironment(null, null): list takes no platform override.
-		env := environment{Side: e.side, Platform: host.Platform()}
-		if lf, err = e.readToothLock(ctx, e.Dir, env, nil, false); err != nil {
-			return nil, err
+		env := environment{Side: e.side, Platform: hostenv.Platform(e.env)}
+		if lf, err = e.readToothLock(ctx, e.dir, env, nil, false); err != nil {
+			return nil, toLipError(err)
 		}
 	}
 	out := []InstalledPackage{}
@@ -701,27 +663,32 @@ func (e *Engine) Packages(ctx context.Context) ([]InstalledPackage, error) {
 	}
 	for i := range lf.Packages {
 		p := &lf.Packages[i]
+		tags := stringsMember(objectMember(p.Manifest, "info"), "tags")
+		if tags == nil {
+			tags = []string{}
+		}
+		files := slices.Clone(p.Files)
+		if files == nil {
+			files = []string{}
+		}
 		out = append(out, InstalledPackage{
-			Identity:      install.LockedIdentity(p),
-			ID:            stringMember(p.Manifest, "id"),
-			Variant:       p.Variant,
-			Version:       install.LockedVersion(p),
-			Name:          stringMember(objectMember(p.Manifest, "info"), "name"),
-			Logo:          stringMember(objectMember(p.Manifest, "info"), "logo"),
-			Description:   stringMember(objectMember(p.Manifest, "info"), "description"),
-			Tags:          stringsMember(objectMember(p.Manifest, "info"), "tags"),
-			Explicit:      p.Explicit,
-			Ref:           p.Ref,
-			Files:         slices.Clone(p.Files),
-			FromToothJSON: recordedFromTooth(p),
+			Identity:    install.LockedIdentity(p),
+			ID:          stringMember(p.Manifest, "id"),
+			Variant:     p.Variant,
+			Version:     install.LockedVersion(p),
+			Name:        optStrPtr(stringMember(objectMember(p.Manifest, "info"), "name")),
+			Logo:        optStrPtr(stringMember(objectMember(p.Manifest, "info"), "logo")),
+			Description: optStrPtr(stringMember(objectMember(p.Manifest, "info"), "description")),
+			Tags:        tags,
+			Explicit:    p.Explicit,
+			Ref:         p.Ref,
+			Files:       files,
 		})
 	}
 	return out, nil
 }
 
-// CacheClean deletes the package cache (prot/lip-cache.1.scd), reporting one
-// cache_clean bar: entries deleted out of the entries counted by a walk
-// done before deleting, ended with Done whether the clean succeeded or not.
+// CacheClean deletes the cache directory (prot/lip-cache.1.scd).
 func (e *Engine) CacheClean(ctx context.Context) error {
 	var bar *report.Progress
 	err := e.cache.CleanProgress(ctx, func(done, total int64) {
@@ -730,20 +697,20 @@ func (e *Engine) CacheClean(ctx context.Context) error {
 				Message: "Cleaning the download cache", Unit: report.UnitFiles}
 		}
 		bar.Current, bar.Total = done, total
-		e.rep.Progress(*bar)
+		e.rep.Progress(bar.ToHost())
 	})
 	if bar != nil {
 		bar.Done = true
-		e.rep.Progress(*bar)
+		e.rep.Progress(bar.ToHost())
 	}
-	return err
+	return toLipError(err)
 }
 
 // #region Planning
 
 // openWorkspace is OpenWorkspace.
 func (e *Engine) openWorkspace(ctx context.Context) (*workspace, error) {
-	root := e.Dir
+	root := e.dir
 	recorded, exists, err := pkgfile.LoadWorkspace(root)
 	if err != nil {
 		return nil, err
@@ -874,7 +841,7 @@ func (e *Engine) readToothLock(ctx context.Context, root string, env environment
 // or undoes what an interrupted operation left in the journal. A dry run
 // writes nothing, so it takes no lock and only reports the journal.
 func (e *Engine) beginOperation(op operation) (release func(), err error) {
-	root := e.Dir
+	root := e.dir
 	if op.dryRun {
 		if err := e.recoverInterrupted(root, op); err != nil {
 			return nil, err
@@ -936,7 +903,7 @@ func (e *Engine) recoverInterrupted(root string, op operation) error {
 		if len(result.Errors) > 1 {
 			cause = &fetch.AggregateError{Message: "The changes that could not be undone.", Errs: result.Errors}
 		}
-		return &Error{Msg: fmt.Sprintf("A operation on this workspace was interrupted%s, and the package manager"+
+		return &engineError{Msg: fmt.Sprintf("A operation on this workspace was interrupted%s, and the package manager"+
 			" cannot undo all of its changes yet:%s\nFix the problem (e.g. stop the server and other"+
 			" programs using these files), then run the package manager again; it retries the rest. Do not delete"+
 			" '%s': it records what is left to undo.", started, errs.String(), journal), Err: cause,
@@ -958,20 +925,20 @@ func (e *Engine) determineEnvironment(lf *pkgmodel.LockFile) (environment, error
 		if e.side == pkgmodel.SideServer {
 			msg = fmt.Sprintf("The state file %s records the side \"%s\" in its \"side\" field,"+
 				" but %s manages server workspaces only (\"%s\"). Client workspaces are managed by"+
-				" launchers.", pkgmodel.WorkspaceFile, lf.Side, host.AppName(), e.side)
+				" launchers.", pkgmodel.WorkspaceFile, lf.Side, e.appName(), e.side)
 		} else {
 			msg = fmt.Sprintf("The state file %s records the side \"%s\" in its \"side\" field,"+
 				" but %s manages %s workspaces only (\"%s\"). Server workspaces are managed"+
-				" by the package manager.", pkgmodel.WorkspaceFile, lf.Side, host.AppName(), e.side, e.side)
+				" by the package manager.", pkgmodel.WorkspaceFile, lf.Side, e.appName(), e.side, e.side)
 		}
-		return environment{}, &Error{Msg: msg, Code: lip.CodeInvalidState}
+		return environment{}, &engineError{Msg: msg, Code: lip.CodeInvalidState}
 	}
 	platform := e.opts.Platform
 	if platform == "" && lf != nil {
 		platform = lf.Platform
 	}
 	if platform == "" {
-		platform = host.Platform()
+		platform = hostenv.Platform(e.env)
 	}
 	return environment{Side: e.side, Platform: platform}, nil
 }
@@ -1006,7 +973,7 @@ func (e *Engine) requestedCandidates(ctx context.Context, ws *workspace, request
 			}
 		}
 		if !allowSameIdentity && earlier >= 0 {
-			return nil, &Error{Msg: fmt.Sprintf("The arguments '%s' and '%s' both name the package '%s'."+
+			return nil, &engineError{Msg: fmt.Sprintf("The arguments '%s' and '%s' both name the package '%s'."+
 				" Request each package once.", requests[earlier].arg, r.arg, identity), Code: lip.CodeAlreadyInstalled}
 		}
 		out = append(out, c)
@@ -1066,10 +1033,10 @@ func (e *Engine) firstCandidate(ctx context.Context, ws *workspace, r request) (
 			message += "\nCheck the spelling of the package and the version you asked for."
 		}
 		// compatKind: compat_legacy_variants.go.
-		return nil, &Error{Msg: message + roleNote, kind: ErrNoPackageFound, compatKind: missingRole}
+		return nil, &engineError{Msg: message + roleNote, kind: errNoPackageFound, compatKind: missingRole}
 	}
-	return nil, &Error{Msg: message, Err: &fetch.AggregateError{Message: summary, Errs: causes},
-		kind: ErrNoPackageFound}
+	return nil, &engineError{Msg: message, Err: &fetch.AggregateError{Message: summary, Errs: causes},
+		kind: errNoPackageFound}
 }
 
 // plan is McmodService.Plan: the new package set in installation order, and
@@ -1821,7 +1788,7 @@ func (e *Engine) execute(ctx context.Context, ws *workspace, op operation, cs ch
 // copies of overridden files and the archives of content packages in .lip
 // that the state file lf no longer refers to.
 func (e *Engine) pruneMeta(lf *pkgmodel.LockFile) {
-	for _, w := range pkgfile.PruneOverrides(e.Dir, lf) {
+	for _, w := range pkgfile.PruneOverrides(e.dir, lf) {
 		e.warning(w.Error())
 	}
 	e.pruneLocal(lf)
@@ -1830,7 +1797,7 @@ func (e *Engine) pruneMeta(lf *pkgmodel.LockFile) {
 // pruneLocal deletes the files of .lip/local that lf does not record as a
 // source (prot/lip-workspace.7.scd, "Content packages").
 func (e *Engine) pruneLocal(lf *pkgmodel.LockFile) {
-	for _, w := range pkgfile.PruneLocal(e.Dir, lf) {
+	for _, w := range pkgfile.PruneLocal(e.dir, lf) {
 		e.warning(w.Error())
 	}
 }
@@ -1956,7 +1923,7 @@ func (e *Engine) pinnedCandidate(ctx context.Context, ws *workspace, p *pkgmodel
 	case errors.As(err, &lfe) && err == error(lfe):
 		extra = ""
 	}
-	return nil, &Error{Msg: fmt.Sprintf("Cannot use the installed package '%s' as the state file %s"+
+	return nil, &engineError{Msg: fmt.Sprintf("Cannot use the installed package '%s' as the state file %s"+
 		" records it, in the environment (%s, %s).%s", install.LockedIdentity(p), pkgmodel.WorkspaceFile,
 		ws.env.Side, ws.env.Platform, extra), Err: err, Code: lip.CodeInvalidState}
 }
@@ -2169,7 +2136,7 @@ func (e *Engine) confirmHooks(ctx context.Context, ws *workspace, op operation, 
 		hash  string
 	}
 	var need []pending
-	var ask []HookConfirmation
+	var ask []host.HookConfirmation
 	for ci, c := range cs.changes {
 		var identity, version string
 		var hooks pkgmodel.Hooks
@@ -2222,7 +2189,7 @@ func (e *Engine) confirmHooks(ctx context.Context, ws *workspace, op operation, 
 			add("pre_uninstall", hooks.PreUninstall)
 			add("post_uninstall", hooks.PostUninstall)
 		}
-		ask = append(ask, HookConfirmation{Identity: identity, Version: version, Uninstall: uninstall, Commands: commands})
+		ask = append(ask, host.HookConfirmation{Identity: identity, Version: version, Uninstall: uninstall, Commands: commands})
 	}
 	if len(need) == 0 {
 		return d, nil
@@ -2238,7 +2205,10 @@ func (e *Engine) confirmHooks(ctx context.Context, ws *workspace, op operation, 
 	if e.opts.Confirmer != nil {
 		var err error
 		if yes, err = e.opts.Confirmer.ConfirmHooks(ctx, ask); err != nil {
-			return d, err
+			if ctx != nil && ctx.Err() != nil {
+				return d, ctx.Err()
+			}
+			return d, &hostErr{err: err}
 		}
 	}
 	for _, n := range need {

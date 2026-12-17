@@ -6,7 +6,7 @@ namespace Lip.Sdk.Ids;
 /// The client game and the game dependency of a modpack (prot/lip-package.7.scd, "The client
 /// game" and "Resolution"), and the modpack files that name only modpacks with one
 /// (prot/lip-package.7.scd, "Local paths").
-public static class GameDependency {
+internal static class GameDependency {
   /// The source of the client of Minecraft, which a launcher sets up; lip names no package of
   /// it.
   public const string ClientGame = "github.com/LiteLDev/minecraft";

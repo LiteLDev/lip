@@ -5,7 +5,7 @@ public final class Place {
     private final String src;
     private final String dest;
 
-    Place(String src, String dest) {
+    public Place(String src, String dest) {
         this.src = src;
         this.dest = dest;
     }

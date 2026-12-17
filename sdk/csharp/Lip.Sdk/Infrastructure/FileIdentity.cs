@@ -6,7 +6,7 @@ namespace Lip.Sdk.Infrastructure;
 /// The identity of a file: the device (volume) holding it and its number on that device. Two
 /// paths name the same file exactly when their identities are equal, however they reach it
 /// (links, junctions, case, 8.3 short names, subst drives), which comparing paths cannot tell.
-public readonly record struct FileIdentity(ulong Device, UInt128 File) {
+internal readonly record struct FileIdentity(ulong Device, UInt128 File) {
   /// The identity of the file at path, following links, or null when it cannot be read (e.g.
   /// the file does not exist). Some file systems (network redirectors, FUSE) give every file
   /// the number 0, which tells no files apart, so 0 is not an identity either.

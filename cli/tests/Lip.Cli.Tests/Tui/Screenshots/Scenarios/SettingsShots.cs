@@ -15,7 +15,7 @@ public sealed class SettingsShots(ShotRun run) {
   [ClassData(typeof(AllLanguages))]
   public async Task Settings(Language language) {
     World world = Worlds.Survival(language, height: 22);
-    world.GithubProbe = new GithubProbe((_, _) => Task.FromResult(200));
+    world.ProbeGithub = (_, _) => Task.FromResult<string?>(null);
     world.SelfUpdate = (_, checkOnly) => Task.FromResult(new SelfUpdateResult(
         checkOnly ? SelfUpdateOutcome.Available : SelfUpdateOutcome.Replaced,
         SemVersion.Parse(World.NewerVersion)));

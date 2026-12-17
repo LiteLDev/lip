@@ -1,41 +1,76 @@
 package packagefile
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 
-	"github.com/LiteLDev/lip/sdk/go/compat"
-	"github.com/LiteLDev/lip/sdk/go/doc"
-	"github.com/LiteLDev/lip/sdk/go/pkgfile"
+	lip "github.com/LiteLDev/lip/sdk/go"
+	"github.com/LiteLDev/lip/sdk/go/internal/compat"
+	"github.com/LiteLDev/lip/sdk/go/internal/doc"
+	"github.com/LiteLDev/lip/sdk/go/internal/pkgfile"
 )
 
-// Asker asks the user for a value that lip pkg migrate needs: it asks
-// question until check returns "" for the answer, and returns that answer.
-// It returns an error when the user cannot be asked (such as when standard
-// input or standard error is not a terminal), which makes the migration
-// fail, naming the value.
-type Asker func(question string, check func(answer string) string) (string, error)
+// Asker asks the user for values needed by Migrate and reports migration notes
+// (prot/lip-compatibility.7.scd, "lip pkg migrate").
+type Asker interface {
+	AskValid(question string, validate func(answer string) *string) *string
+	Note(note string)
+}
 
-// MigrateTooth is the package file migrated from the text of a tooth.json
-// of format 1, 2 or 3 (prot/lip-compatibility.7.scd, "lip pkg migrate"),
-// written as TOML, with the notes on everything dropped or converted with
-// another meaning. Missing values are asked for through ask.
-func MigrateTooth(tooth []byte, ask Asker) (text []byte, notes []string, err error) {
+func compatAsker(answer Asker) compat.Asker {
+	return func(question string, check func(string) string) (string, error) {
+		if answer == nil {
+			return "", &lip.Error{
+				Code:    lip.CodeOperationFailed,
+				Message: "cannot ask migration question without an Asker: " + question,
+			}
+		}
+		res := answer.AskValid(question, func(a string) *string {
+			if p := check(a); p != "" {
+				return &p
+			}
+			return nil
+		})
+		if res == nil {
+			return "", &lip.Error{
+				Code:    lip.CodeOperationFailed,
+				Message: "no answer provided for migration question: " + question,
+			}
+		}
+		return *res, nil
+	}
+}
+
+func migrateTooth(tooth []byte, ask compat.Asker) (text []byte, notes []string, err error) {
 	t, err := compat.ParseToothJSON(tooth)
 	if err != nil {
-		return nil, nil, fmt.Errorf("Cannot read %s, so it cannot be migrated; nothing was"+
-			" changed. Fix the problem below, then run 'lip pkg migrate' again. %w", ToothFileName, err)
+		code := lip.CodeInvalidPackage
+		var je *doc.JSONError
+		var jfe *doc.JSONFileError
+		if errors.As(err, &je) || errors.As(err, &jfe) {
+			code = lip.CodeJSONParse
+		}
+		return nil, nil, &lip.Error{
+			Code: code,
+			Message: fmt.Sprintf("Cannot read %s, so it cannot be migrated; nothing was"+
+				" changed. Fix the problem below, then run 'lip pkg migrate' again. %v", toothFileName, err),
+			Err: err,
+		}
 	}
-	root, err := doc.ParseJSON(tooth, ToothFileName)
+	root, err := doc.ParseJSON(tooth, toothFileName)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, &lip.Error{Code: lip.CodeJSONParse, Message: err.Error(), Err: err}
 	}
-	document, notes, err := compat.MigrateTooth(t, compat.Asker(ask))
+	document, notes, err := compat.MigrateTooth(t, ask)
 	if err != nil {
-		return nil, nil, err
+		if lip.CodeOf(err) == lip.CodeOperationFailed {
+			return nil, nil, err
+		}
+		return nil, nil, &lip.Error{Code: lip.CodeInvalidPackage, Message: err.Error(), Err: err}
 	}
 	notes = append(notes, compat.DroppedFields(root, t)...)
 	restored := compat.RestoreTemplates(document, root)
@@ -44,63 +79,77 @@ func MigrateTooth(tooth []byte, ask Asker) (text []byte, notes []string, err err
 		_, err = pkgfile.ParseTOML(text)
 	}
 	if err != nil {
-		return nil, nil, fmt.Errorf("Cannot migrate %s: the converted file would not be a valid %s,"+
-			" so nothing was changed. The value named below is a path in the converted %s, not in"+
-			" your %s: find the value it was converted from among the variants and placements of"+
-			" your file, fix it, and run 'lip pkg migrate' again. If that value looks right, this is"+
-			" likely a lip bug: please report it at https://github.com/LiteLDev/lip/issues with the"+
-			" file attached. %w", ToothFileName, FileName, FileName, ToothFileName, err)
+		return nil, nil, &lip.Error{
+			Code: lip.CodeInvalidPackage,
+			Message: fmt.Sprintf("Cannot migrate %s: the converted file would not be a valid %s,"+
+				" so nothing was changed. %v", toothFileName, packageFileName, err),
+			Err: err,
+		}
 	}
 	return text, notes, nil
 }
 
-// Migrate migrates the tooth.json of a directory to a lip.toml as lip pkg
-// migrate does (prot/lip-compatibility.7.scd, "lip pkg migrate"): it writes
-// lip.toml atomically, through lip.toml.tmp, then deletes tooth.json, and
-// returns the notes, which the host shows as warnings. When lip.toml
-// exists, or tooth.json is missing or is not one that "tooth.json" reads,
-// or a question cannot be asked, it fails and changes nothing.
-func Migrate(directory string, ask Asker) ([]string, error) {
-	packageFile := filepath.Join(directory, FileName)
-	toothPath := filepath.Join(directory, ToothFileName)
+// Migrate migrates tooth.json in directory to lip.toml
+// (prot/lip-compatibility.7.scd, "lip pkg migrate").
+func Migrate(ctx context.Context, directory string, answer Asker) (*Document, error) {
+	if err := checkCtx(ctx); err != nil {
+		return nil, err
+	}
+	packageFile := filepath.Join(directory, packageFileName)
+	toothPath := filepath.Join(directory, toothFileName)
 	if _, err := os.Stat(packageFile); err == nil {
-		return nil, fmt.Errorf("%s already exists, so this package repository already uses %s:"+
-			" there is nothing to migrate.", packageFile, FileName)
+		return nil, &lip.Error{
+			Code: lip.CodeOperationFailed,
+			Message: fmt.Sprintf("%s already exists, so this package repository already uses %s:"+
+				" there is nothing to migrate.", packageFile, packageFileName),
+		}
 	}
 	data, err := os.ReadFile(toothPath)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, fmt.Errorf("There is no %s in %s. Run 'lip pkg migrate' in the root directory"+
-			" of the package repository, the one that holds %s.", ToothFileName, directory, ToothFileName)
+		return nil, &lip.Error{
+			Code: lip.CodeLocalNotFound,
+			Message: fmt.Sprintf("There is no %s in %s. Run 'lip pkg migrate' in the root directory"+
+				" of the package repository, the one that holds %s.", toothFileName, directory, toothFileName),
+			Err: err,
+		}
 	}
 	if err != nil {
-		return nil, err
+		return nil, &lip.Error{Code: lip.CodeOperationFailed, Message: err.Error(), Err: err}
 	}
-	text, notes, err := MigrateTooth(data, ask)
+	text, notes, err := migrateTooth(data, compatAsker(answer))
 	if err != nil {
 		return nil, err
 	}
 
-	// Written atomically: a lip.toml created meanwhile is not replaced, and
-	// tooth.json is deleted only once lip.toml is in place.
 	temporary := packageFile + ".tmp"
 	defer os.Remove(temporary)
 	if err := os.WriteFile(temporary, text, 0o644); err != nil {
-		return nil, fmt.Errorf("Cannot write the migrated %s to %s; %s was not changed: %w",
-			FileName, packageFile, ToothFileName, err)
+		return nil, &lip.Error{
+			Code:    lip.CodeOperationFailed,
+			Message: fmt.Sprintf("Cannot write the migrated %s to %s; %s was not changed: %v", packageFileName, packageFile, toothFileName, err),
+			Err:     err,
+		}
 	}
 	if err := os.Link(temporary, packageFile); err != nil {
 		if errors.Is(err, fs.ErrExist) {
-			return nil, fmt.Errorf("%s was created by another program meanwhile; %s was not changed.",
-				packageFile, ToothFileName)
+			return nil, &lip.Error{
+				Code:    lip.CodeOperationFailed,
+				Message: fmt.Sprintf("%s was created by another program meanwhile; %s was not changed.", packageFile, toothFileName),
+				Err:     err,
+			}
 		}
-		// A file system without hard links: rename, unless lip.toml exists.
 		if _, statErr := os.Stat(packageFile); statErr == nil {
-			return nil, fmt.Errorf("%s was created by another program meanwhile; %s was not changed.",
-				packageFile, ToothFileName)
+			return nil, &lip.Error{
+				Code:    lip.CodeOperationFailed,
+				Message: fmt.Sprintf("%s was created by another program meanwhile; %s was not changed.", packageFile, toothFileName),
+			}
 		}
 		if err := os.Rename(temporary, packageFile); err != nil {
-			return nil, fmt.Errorf("Cannot write the migrated %s to %s; %s was not changed: %w",
-				FileName, packageFile, ToothFileName, err)
+			return nil, &lip.Error{
+				Code:    lip.CodeOperationFailed,
+				Message: fmt.Sprintf("Cannot write the migrated %s to %s; %s was not changed: %v", packageFileName, packageFile, toothFileName, err),
+				Err:     err,
+			}
 		}
 	}
 
@@ -108,9 +157,17 @@ func Migrate(directory string, ask Asker) ([]string, error) {
 		_ = os.Chmod(toothPath, info.Mode().Perm()|0o200)
 	}
 	if err := os.Remove(toothPath); err != nil {
-		return notes, fmt.Errorf("Wrote %s, but cannot delete %s. Delete %s yourself: lip reads %s"+
-			" and ignores %s next to it: %w", packageFile, toothPath, ToothFileName, FileName,
-			ToothFileName, err)
+		return nil, &lip.Error{
+			Code: lip.CodeOperationFailed,
+			Message: fmt.Sprintf("Wrote %s, but cannot delete %s. Delete %s yourself: %v",
+				packageFile, toothPath, toothFileName, err),
+			Err: err,
+		}
 	}
-	return notes, nil
+	if answer != nil {
+		for _, n := range notes {
+			answer.Note(n)
+		}
+	}
+	return Parse(text)
 }

@@ -15,7 +15,7 @@ import okio.ByteString;
  * what the host's Confirmer is asked to let run. The state file records the confirmed hash of a package as
  * {@code hooks_confirmed} (state.json(5)).
  */
-public final class Hooks {
+final class Hooks {
     private Hooks() {
     }
 

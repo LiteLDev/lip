@@ -6,31 +6,42 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * What the validation of a value against a schema gives at each location, a JSON Pointer ("" is the whole value):
- * the title and the description that the schema gives to the location, and the errors there.
- */
+/** Schema evaluation report keyed by JSON Pointer (prot/lip-sdk.3.scd, "modconfig"). */
 public final class Report {
-    private final Map<String, String> titles = new HashMap<>();
+    private final Map<String, String> titles;
+    private final Map<String, String> descriptions;
+    private final Map<String, List<Issue>> errors;
+
+    Report() {
+        this.titles = new HashMap<>();
+        this.descriptions = new HashMap<>();
+        this.errors = new LinkedHashMap<>();
+    }
+
+    public Report(Map<String, String> titles, Map<String, String> descriptions, Map<String, List<Issue>> errors) {
+        this.titles = titles == null ? new HashMap<>() : new HashMap<>(titles);
+        this.descriptions = descriptions == null ? new HashMap<>() : new HashMap<>(descriptions);
+        this.errors = new LinkedHashMap<>();
+        if (errors != null) {
+            for (Map.Entry<String, List<Issue>> e : errors.entrySet()) {
+                this.errors.put(e.getKey(), new ArrayList<>(e.getValue()));
+            }
+        }
+    }
 
     public Map<String, String> titles() {
         return titles;
     }
 
-    private final Map<String, String> descriptions = new HashMap<>();
-
     public Map<String, String> descriptions() {
         return descriptions;
     }
-
-    private final Map<String, List<Issue>> errors = new LinkedHashMap<>();
 
     public Map<String, List<Issue>> errors() {
         return errors;
     }
 
-    /** The report of a value that has no schema. */
-    public static Report empty() {
+    static Report empty() {
         return new Report();
     }
 
@@ -38,8 +49,7 @@ public final class Report {
         errors.computeIfAbsent(at, k -> new ArrayList<>()).add(issue);
     }
 
-    /** The errors at a location. */
-    public List<Issue> at(String location) {
+    List<Issue> at(String location) {
         List<Issue> list = errors.get(location);
         return list == null ? new ArrayList<>() : list;
     }
@@ -48,8 +58,7 @@ public final class Report {
         return at.equals(location) || at.startsWith(location + "/");
     }
 
-    /** The errors at a location and below it. */
-    public List<Issue> below(String location) {
+    List<Issue> below(String location) {
         List<Issue> out = new ArrayList<>();
         for (Map.Entry<String, List<Issue>> e : errors.entrySet()) {
             if (within(e.getKey(), location)) out.addAll(e.getValue());
@@ -57,20 +66,14 @@ public final class Report {
         return out;
     }
 
-    /** Whether a location or one below it has an error. */
-    public boolean hasErrorBelow(String location) {
+    boolean hasErrorBelow(String location) {
         for (String at : errors.keySet()) {
             if (within(at, location)) return true;
         }
         return false;
     }
 
-    /**
-     * The message of an error that this report gives at a location or below it, and {@code before} did not: why a
-     * change there is not taken. Errors are the same when they are at the same place and have the same key.
-     * Null when there is none.
-     */
-    public String newErrorBelow(Report before, String location) {
+    String newErrorBelow(Report before, String location) {
         for (Map.Entry<String, List<Issue>> e : errors.entrySet()) {
             if (!within(e.getKey(), location)) continue;
             for (Issue issue : e.getValue()) {

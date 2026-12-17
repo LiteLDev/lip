@@ -4,7 +4,7 @@ namespace Lip.Sdk.Git;
 
 /// A version 2/3 packfile backed by a seekable stream (typically a temporary file). Objects are
 /// inflated on demand and deltas are resolved against objects in the same pack.
-public sealed class GitPackFile : IDisposable {
+internal sealed class GitPackFile : IDisposable {
   private const int OfsDelta = 6;
   private const int RefDelta = 7;
   private const long CacheBudget = 64L * 1024 * 1024;

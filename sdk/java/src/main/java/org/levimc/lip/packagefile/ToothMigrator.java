@@ -1,10 +1,12 @@
 package org.levimc.lip.packagefile;
 
+import org.levimc.lip.internal.pkgfile.*;
+
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
-import org.levimc.lip.engine.SemVer;
+import org.levimc.lip.internal.SemVerCore;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -69,7 +71,7 @@ final class ToothMigrator {
         JsonElement version = tooth.get("version");
         document.addProperty("version", version == null || version.isJsonNull()
                 ? ask(asker, "the version of the package (a SemVer version, e.g. 1.0.0), which tooth.json does not"
-                        + " give", a -> SemVer.parse(a) != null ? null : "'" + a + "' is not a SemVer version.")
+                        + " give", a -> SemVerCore.parse(a) != null ? null : "'" + a + "' is not a SemVer version.")
                 : ToothCompat.looseVersion(Json.string(tooth, "version", true)));
         JsonObject info = ToothCompat.obj(tooth, "info");
         if (info != null) {
@@ -195,12 +197,12 @@ final class ToothMigrator {
         if (deps != null) {
             for (String key : new ArrayList<>(deps.keySet())) {
                 String text = deps.get(key).getAsString();
-                if (SemVer.Range.parse(text) != null) continue;
+                if (SemVerCore.Range.parse(text) != null) continue;
                 String answer = ranges.get(key + "\n" + text);
                 if (answer == null) {
                     answer = ask(asker, "a version range of lip.toml for " + field + ".dependencies[\"" + key
                             + "\"], whose range '" + text + "' is not one",
-                            a -> SemVer.Range.parse(a) != null ? null : "'" + a + "' is not a version range.");
+                            a -> SemVerCore.Range.parse(a) != null ? null : "'" + a + "' is not a version range.");
                     ranges.put(key + "\n" + text, answer);
                 }
                 deps.addProperty(key, answer);
@@ -375,16 +377,16 @@ final class ToothMigrator {
      * that one on.
      */
     static String raiseToPackageFile(String text) {
-        SemVer.Range range = SemVer.Range.parse(text);
+        SemVerCore.Range range = SemVerCore.Range.parse(text);
         if (range == null) return null;
-        String empty = SemVer.Range.parse("<0.0.0-0").toString();
+        String empty = SemVerCore.Range.parse("<0.0.0-0").toString();
         String bound = " >=" + FIRST_LEVILAMINA_PACKAGE_FILE;
         List<String> raised = new ArrayList<>();
         boolean changed = false;
         for (String part : range.toString().split(" \\|\\| ")) {
             if (part.isEmpty()) continue;
-            SemVer.Range alone = SemVer.Range.parse(part);
-            SemVer.Range from = SemVer.Range.parse(part.equals("*") ? bound.trim() : part + bound);
+            SemVerCore.Range alone = SemVerCore.Range.parse(part);
+            SemVerCore.Range from = SemVerCore.Range.parse(part.equals("*") ? bound.trim() : part + bound);
             if (alone == null || from == null) return null;
             String written = from.toString();
             if (written.equals(alone.toString())) {
@@ -395,7 +397,7 @@ final class ToothMigrator {
             if (!written.equals(empty) && !written.isEmpty()) raised.add(written);
         }
         if (raised.isEmpty()) return null;
-        return changed ? SemVer.Range.parse(String.join(" || ", raised)).toString() : text;
+        return changed ? SemVerCore.Range.parse(String.join(" || ", raised)).toString() : text;
     }
 
     /** Asks for a non-empty list of RIDs, each matching pattern when it is given. */

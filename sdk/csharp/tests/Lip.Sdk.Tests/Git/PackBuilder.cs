@@ -6,7 +6,7 @@ using Lip.Sdk.Git;
 namespace Lip.Sdk.Tests.Git;
 
 /// Builds packfiles and protocol responses by hand so tests do not need git.
-public class PackBuilder {
+internal class PackBuilder {
   private readonly MemoryStream _body = new();
   private int _count;
 

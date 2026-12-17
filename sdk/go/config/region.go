@@ -1,53 +1,27 @@
 package config
 
-import (
-	"strings"
+import "strings"
 
-	"github.com/LiteLDev/lip/sdk/go/host"
-)
-
-// AutomaticGithubProxy is the automatic proxy (prot/config.toml.5.scd,
-// "User configuration"): the proxy of the GitHub requests when github_proxy
-// is not configured and the user is in mainland China.
-const AutomaticGithubProxy = "https://gh-proxy.org/https://github.com"
-
-// DefaultGithubProxy is AutomaticGithubProxy, under the name LeviLauncher
-// gives it: the proxy its settings show and restore when none was saved.
-const DefaultGithubProxy = AutomaticGithubProxy
-
-// mainlandChinaTimeZones are the time zones of mainland China: the IANA ids
-// and the Windows id "China Standard Time" (prot/config.toml.5.scd,
-// "Region").
 var mainlandChinaTimeZones = []string{
 	"Asia/Shanghai", "Asia/Chongqing", "Asia/Chungking", "Asia/Harbin", "Asia/Urumqi", "PRC",
 	"China Standard Time",
 }
 
-// IsMainlandChina is the rule of prot/config.toml.5.scd, "Region": the user
-// is in mainland China when the time zone is one of mainland China
-// (IsMainlandChinaTimeZone), or when one of the locales says so
-// (LocaleSaysMainlandChina). Either is enough. lip, LeviLauncher and
-// LeviLauncher for Android decide the same way.
-//
-// The arguments are compared as they are: a host that reads them from a
-// file or from the settings of the system trims them first.
+// IsMainlandChina reports whether timeZone and locales indicate mainland China
+// (prot/config.toml.5.scd, "Region").
 func IsMainlandChina(timeZone string, locales []string) bool {
-	if IsMainlandChinaTimeZone(timeZone) {
+	if isMainlandChinaTimeZone(timeZone) {
 		return true
 	}
 	for _, l := range locales {
-		if LocaleSaysMainlandChina(l) {
+		if localeSaysMainlandChina(l) {
 			return true
 		}
 	}
 	return false
 }
 
-// IsMainlandChinaTimeZone reports whether a time zone, by its IANA or
-// Windows id, is one of mainland China: Asia/Shanghai, Asia/Chongqing,
-// Asia/Chungking, Asia/Harbin, Asia/Urumqi, PRC or China Standard Time,
-// compared ASCII case-insensitively.
-func IsMainlandChinaTimeZone(timeZone string) bool {
+func isMainlandChinaTimeZone(timeZone string) bool {
 	for _, z := range mainlandChinaTimeZones {
 		if asciiEqualFold(timeZone, z) {
 			return true
@@ -56,13 +30,7 @@ func IsMainlandChinaTimeZone(timeZone string) bool {
 	return false
 }
 
-// LocaleSaysMainlandChina reports whether a locale says that the user is in
-// mainland China (prot/config.toml.5.scd, "Region"): without what follows
-// its first '.' or '@', one of its subtags (its parts between '-' and '_')
-// after the first is CN, or it is the single subtag zh; compared ASCII
-// case-insensitively. So "zh_CN.UTF-8", "en_CN", "zh-Hans-CN" and "zh" say
-// so, and "zh-Hans", "zh_TW" and "en_US" do not.
-func LocaleSaysMainlandChina(locale string) bool {
+func localeSaysMainlandChina(locale string) bool {
 	subtags := subtagsOf(locale)
 	if len(subtags) == 1 && asciiEqualFold(subtags[0], "zh") {
 		return true
@@ -70,17 +38,6 @@ func LocaleSaysMainlandChina(locale string) bool {
 	return hasRegionCN(subtags)
 }
 
-// IsMainlandChinaLocale reports whether a POSIX, BCP 47 or AppleLocale tag
-// has the region CN: one of its subtags after the first is CN, compared
-// ASCII case-insensitively, e.g. "zh_CN", "zh_CN.UTF-8", "en_CN",
-// "zh-Hans-CN" or "zh_CN@calendar=chinese". Unlike LocaleSaysMainlandChina,
-// the bare language "zh" does not have it.
-func IsMainlandChinaLocale(locale string) bool {
-	return hasRegionCN(subtagsOf(locale))
-}
-
-// subtagsOf splits a locale, without what follows its first '.' or '@', into
-// its parts between '-' and '_', empty parts included.
 func subtagsOf(locale string) []string {
 	if i := strings.IndexAny(locale, ".@"); i >= 0 {
 		locale = locale[:i]
@@ -97,8 +54,6 @@ func hasRegionCN(subtags []string) bool {
 	return false
 }
 
-// asciiEqualFold reports whether a and b are equal after A-Z is replaced by
-// a-z in both.
 func asciiEqualFold(a, b string) bool {
 	if len(a) != len(b) {
 		return false
@@ -116,33 +71,4 @@ func lowerASCII(c byte) byte {
 		return c + ('a' - 'A')
 	}
 	return c
-}
-
-// InMainlandChina reports whether the user of this process is in mainland
-// China: IsMainlandChina of the time zone and the locales of the Environment
-// of the host (host.Env()).
-func InMainlandChina() bool {
-	e := host.Env()
-	return IsMainlandChina(e.TimeZone(), e.Locales())
-}
-
-// LocalesFromEnv returns the locales of prot/config.toml.5.scd, "Region",
-// for systems other than Windows: each value of LC_ALL, LC_MESSAGES and LANG
-// that is not empty, in that order, read with getenv (the Getenv of
-// host.Env() when nil). A host uses it in its Environment.Locales; a daemon
-// passes the environment of its client.
-func LocalesFromEnv(getenv func(string) string) []string {
-	if getenv == nil {
-		getenv = func(name string) string {
-			v, _ := host.Env().Getenv(name)
-			return v
-		}
-	}
-	var out []string
-	for _, key := range []string{"LC_ALL", "LC_MESSAGES", "LANG"} {
-		if v := getenv(key); v != "" {
-			out = append(out, v)
-		}
-	}
-	return out
 }

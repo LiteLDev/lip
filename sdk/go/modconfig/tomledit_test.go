@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LiteLDev/lip/sdk/go/doc"
+	"github.com/LiteLDev/lip/sdk/go/internal/doc"
 )
 
 func mustTOML(t *testing.T, text string) *doc.Object {
@@ -30,7 +30,7 @@ func renderWith(t *testing.T, text string, change func(root *doc.Object)) (strin
 			whole = true
 		}
 	}
-	out, rerr := RenderTOML(text, old, next)
+	out, rerr := renderTOML(text, old, next)
 	if rerr != nil {
 		t.Fatalf("RenderTOML: %v", rerr)
 	}
@@ -204,7 +204,7 @@ func TestRenderTOMLFallsBackToWholeFile(t *testing.T) {
 	old := mustTOML(t, "a = 1\n")
 	next := old.Clone()
 	next.Set("a", num("2"))
-	out, err := RenderTOML("a = 1 b\n", old, next)
+	out, err := renderTOML("a = 1 b\n", old, next)
 	if err != nil || out != "a = 2\n" {
 		t.Fatalf("%q %v", out, err)
 	}
@@ -214,7 +214,7 @@ func TestRenderTOMLNullFails(t *testing.T) {
 	old := mustTOML(t, "a = 1\n")
 	next := old.Clone()
 	next.Set("a", nil)
-	if _, err := RenderTOML("a = 1\n", old, next); err == nil {
+	if _, err := renderTOML("a = 1\n", old, next); err == nil {
 		t.Fatalf("null was written")
 	}
 }

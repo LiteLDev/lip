@@ -3,7 +3,7 @@ package org.levimc.lip.modconfig;
 import org.levimc.lip.LipException;
 
 /** A failure of reading, checking or writing a configuration file, with a code the screen maps to a text. */
-public final class ConfigException extends LipException {
+final class ConfigException extends LipException {
     public static final String PATH = "ERR_MODCFG_PATH";
     public static final String READ = "ERR_MODCFG_READ";
     public static final String PARSE = "ERR_MODCFG_PARSE";

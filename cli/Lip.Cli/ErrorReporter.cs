@@ -8,18 +8,15 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Flurl.Http;
 using Lip.Cli.Host;
-using Lip.Sdk.Infrastructure;
-using Lip.Sdk.Mcmod;
-using Lip.Sdk.Mcmod.Install;
-using Lip.Sdk.PackageFile;
+using Lip.Cli.Infrastructure;
+using Lip.Sdk;
 using Spectre.Console;
 using Spectre.Console.Cli;
 
 namespace Lip.Cli;
 
 /// Why a command failed: a summary, what the user can do about it, and the failure report
-/// (prot/lip.1.scd) or why it could not be written. Cancelled: the user cancelled the command,
-/// and nothing else is known or written.
+/// (prot/lip.1.scd) or why it could not be written.
 public sealed record Failure(
     string Summary,
     IReadOnlyList<string> Hints,
@@ -28,28 +25,25 @@ public sealed record Failure(
     string Details,
     bool Cancelled);
 
-/// Tells the user why a command failed, in plain words with what to do about it, and writes
-/// everything known about the failure to a failure report below .lip/logs (prot/lip.1.scd).
+/// Tells the user why a command failed, mapping LipException.Code to CLI-specific hints, and
+/// writes everything known about the failure to a failure report below .lip/logs (prot/lip.1.scd).
 public static class ErrorReporter {
   private const string IssuesUrl = "https://github.com/LiteLDev/lip/issues";
   private const int KeptReports = 20;
 
-  /// Reports the failure on the standard error of this process and returns the exit code.
   public static int Report(Exception exception, string[] args, bool cancelled) =>
       Report(exception, args, cancelled, ConsoleProfile.CreateStandardError());
 
-  /// Reports the failure of a command of the current invocation (Invocation) through console, its
-  /// standard error, and returns the exit code.
   public static int Report(
       Exception exception, string[] args, bool cancelled, IAnsiConsole console) {
     TextWriter error = Invocation.Current.Error;
-    // A usage error is fully described by its message; there is nothing to analyze.
     if (exception is CommandAppException or UsageException) {
       if (exception is CommandAppException { Pretty: { } pretty }) {
         console.Write(pretty);
       } else {
         console.MarkupLine($"[bold red]error:[/] {Markup.Escape(exception.Message)}");
       }
+
       console.MarkupLine("Run [blue]lip --help[/] to see how to use lip.");
       return 1;
     }
@@ -60,7 +54,6 @@ public static class ErrorReporter {
       return 1;
     }
 
-    // Written without the console's line wrapping, which would break URLs and paths apart.
     console.Markup("[bold red]error:[/] ");
     error.WriteLine(failure.Summary);
     foreach (string hint in failure.Hints) {
@@ -72,7 +65,6 @@ public static class ErrorReporter {
       console.WriteLine();
       console.MarkupLine($"Full report: [blue]{Markup.Escape(path)}[/]");
     } else {
-      // The report is lost; show its most important part instead.
       error.WriteLine();
       error.WriteLine($"Could not write a failure report ({failure.ReportError}). Details:");
       error.WriteLine(failure.Details);
@@ -81,30 +73,24 @@ public static class ErrorReporter {
     return 1;
   }
 
-  /// Works out why a command failed, and writes the failure report, without telling the user:
-  /// for Report, and for the interface (prot/lip-tui.1.scd), which shows it itself.
   public static Failure Describe(Exception exception, string[] args, bool cancelled) =>
       Describe(exception, args, cancelled, Invocation.Current.WorkingDirectory);
 
-  /// As Describe, with the failure report below workspace instead of the working directory of
-  /// the current invocation: for the interface, whose commands are those of the selected
-  /// workspace. The path of the report is relative to workspace.
   public static Failure Describe(
       Exception exception, string[] args, bool cancelled, string workspace) =>
       Describe(
           exception, cancelled,
           (summary, hints) => WriteReport(exception, args, summary, hints, workspace));
 
-  /// As Describe, with the failure report written by writeReport, which gets the summary and
-  /// the hints and returns the path of the report: for whoever shows failures as lip does
-  /// without writing where lip writes, as the screenshots of the documentation do.
   public static Failure Describe(
       Exception exception,
       bool cancelled,
       Func<string, IReadOnlyList<string>, string> writeReport) {
     IReadOnlyList<Exception> failures = Unwrap(exception);
 
-    if (cancelled && failures.All(f => Chain(f).Any(e => e is OperationCanceledException))) {
+    if (cancelled && failures.All(f => Chain(f).Any(
+        e => e is OperationCanceledException
+            || e is LipException { Code: ErrorCodes.PkgTaskCancelled }))) {
       return new Failure("Cancelled.", [], null, null, "", Cancelled: true);
     }
 
@@ -127,16 +113,12 @@ public static class ErrorReporter {
     }
   }
 
-  /// The failures of the command: the exceptions inside aggregate and reflection wrappers.
-  private static List<Exception> Unwrap(Exception exception) {
-    return exception switch {
-      AggregateException aggregate => [.. aggregate.Flatten().InnerExceptions.SelectMany(Unwrap)],
-      TargetInvocationException { InnerException: { } inner } => Unwrap(inner),
-      _ => [exception],
-    };
-  }
+  private static List<Exception> Unwrap(Exception exception) => exception switch {
+    AggregateException aggregate => [.. aggregate.Flatten().InnerExceptions.SelectMany(Unwrap)],
+    TargetInvocationException { InnerException: { } inner } => Unwrap(inner),
+    _ => [exception],
+  };
 
-  /// An exception and its inner exceptions, outermost first.
   private static IEnumerable<Exception> Chain(Exception exception) {
     for (Exception? current = exception; current is not null; current = current.InnerException) {
       if (current is AggregateException aggregate) {
@@ -144,13 +126,14 @@ public static class ErrorReporter {
         foreach (Exception inner in aggregate.Flatten().InnerExceptions.SelectMany(Chain)) {
           yield return inner;
         }
+
         yield break;
       }
+
       yield return current;
     }
   }
 
-  /// The message of each failure, followed by the messages of its causes that add something.
   private static string Summarize(IReadOnlyList<Exception> failures) {
     StringBuilder builder = new();
     foreach (Exception failure in failures) {
@@ -169,11 +152,10 @@ public static class ErrorReporter {
         shown += message;
       }
     }
+
     return builder.ToString();
   }
 
-  /// The message of an exception without the messages of its inner exceptions, which
-  /// AggregateException appends in parentheses.
   private static string OwnMessage(Exception exception) {
     string message = exception.Message;
     if (exception is AggregateException aggregate) {
@@ -181,53 +163,72 @@ public static class ErrorReporter {
         message = message.Replace($" ({inner.Message})", "", StringComparison.Ordinal);
       }
     }
+
     return message.Trim();
   }
 
-  /// What the user can do about the failures of a command, without the advice to report a bug:
-  /// the hints of the exceptions of each failure and its causes, once each.
   public static IReadOnlyList<string> Hints(Exception exception) =>
       [.. Unwrap(exception).SelectMany(FailureHints).Distinct()];
 
-  /// What the user can do about a failure: the hints of the exceptions of its chain. A file of a
-  /// package that is missing where its package file says is a problem of the package, so the
-  /// advice for a mistyped name does not apply then.
   private static IEnumerable<string> FailureHints(Exception failure) {
     List<Exception> chain = [.. Chain(failure)];
-    // The missing files of packages: the 404 answers behind each asset that was not obtained.
-    HashSet<Exception> missingFiles = new(ReferenceEqualityComparer.Instance);
-    foreach (AssetUnavailableException asset in chain.OfType<AssetUnavailableException>()) {
-      missingFiles.UnionWith(Chain(asset).Where(IsMissingFile));
-    }
-
-    // A certificate that could not be verified is not a problem of the network, which carried
-    // the answer.
     bool certificate = chain.Any(e => e is AuthenticationException);
-    return chain.SelectMany(e => HintsOf(e, e switch {
-      AssetUnavailableException asset => Chain(asset).Any(IsMissingFile),
-      _ => missingFiles.Contains(e),
-    })).Where(hint => !(certificate && hint == NetworkHint));
+    return chain.SelectMany(HintsOf)
+        .Where(hint => !(certificate && hint == NetworkHint));
   }
 
-  private static bool IsMissingFile(Exception exception) => exception is HttpRequestException {
-    StatusCode: HttpStatusCode.NotFound or HttpStatusCode.Gone
-  };
-
-  /// What the user can do about an exception. assetMissing: whether it is (or is behind) a file
-  /// of a package that the server does not have.
-  private static IEnumerable<string> HintsOf(Exception exception, bool assetMissing) {
+  private static IEnumerable<string> HintsOf(Exception exception) {
     switch (exception) {
-      case AssetUnavailableException asset when assetMissing:
-        yield return $"A file that {asset.Name} {asset.Version} publishes is missing from where"
-            + " its package file says it is, so this version cannot be installed. This is a"
-            + " problem of the package, not of your setup: report it to its author"
-            + (asset.IssuesUrl is { } issues ? $" at {issues}" : "")
-            + $", or request another version, such as '{asset.Name}@<version>'.";
+      case CannotAskException:
+        yield return "Run lip in an interactive terminal.";
         break;
-      case HttpRequestException { StatusCode: HttpStatusCode.NotFound or HttpStatusCode.Gone }
-          when assetMissing:
+      case LipException { Code: ErrorCodes.PkgWorkspaceLocked }:
         break;
-      // GitHub answers 401 for a repository that does not exist or is private.
+      case LipException { Code: ErrorCodes.PkgHookFailed }:
+        yield return "A hook command of a package failed. Check its output above, fix what it"
+            + " reports, then try again.";
+        break;
+      case LipException { Code: ErrorCodes.PkgGameVersionUnsupported }:
+        yield return "Set up or change the server game version with 'lip setup --game <version>'"
+            + " (see 'lip setup --help').";
+        break;
+      case LipException { Code: ErrorCodes.LoaderNoCompatibleVersion or ErrorCodes.LoaderVersionUnsupported }:
+        yield return "Choose a compatible game and loader version with 'lip setup --game <version>"
+            + " --loader levilamina[@<version>]', or omit '--loader' for vanilla.";
+        break;
+      case LipException { Code: ErrorCodes.FetchLoaderDb }:
+        yield return "Try again later, or specify the loader version directly with"
+            + " 'lip setup --game <version> --loader levilamina@<version>'.";
+        break;
+      case LipException { Code: ErrorCodes.PkgNotInstalled }:
+        yield return "Run 'lip list' to see the installed packages and their identities, or"
+            + " 'lip install <package>' to install a package.";
+        break;
+      case LipException { Code: ErrorCodes.PkgAlreadyInstalled }:
+        yield return "Run 'lip update <package>' to update an installed package, or 'lip setup'"
+            + " to change the game or loader.";
+        break;
+      case LipException { Code: ErrorCodes.PkgInvalidArgument } invalid:
+        if (invalid.Message.Contains("names the game", StringComparison.OrdinalIgnoreCase)
+            || invalid.Message.Contains("has no game", StringComparison.OrdinalIgnoreCase)) {
+          yield return "Use 'lip setup' to install or change the game (see 'lip setup --help').";
+        } else if (invalid.Message.Contains("workspace configuration", StringComparison.OrdinalIgnoreCase)) {
+          yield return "Run the command without --workspace to change user configuration.";
+        }
+
+        break;
+      case LipException { Code: ErrorCodes.PkgInvalidGithubProxy }:
+        yield return "Set a valid proxy URL with 'lip config set github_proxy <URL>', or remove"
+            + " it with 'lip config delete github_proxy'.";
+        break;
+      case LipException { Code: ErrorCodes.PkgUnresolved }:
+        yield return "Request other versions of the packages named above, install fewer of them"
+            + " together, or change the game/loader with 'lip setup'.";
+        break;
+      case LipException { Code: ErrorCodes.PkgDownloadFailed }:
+        yield return "Check your network connection or try clearing the cache with"
+            + " 'lip cache clean'.";
+        break;
       case HttpRequestException { StatusCode: HttpStatusCode.NotFound or HttpStatusCode.Unauthorized }:
         yield return "The repository or file does not exist, or is private. Check the package"
             + " name and version for typos, and that the repository is public.";
@@ -260,25 +261,6 @@ public static class ErrorReporter {
       case IOException io when IsDiskFull(io):
         yield return "The disk is full. Free some space, then try again.";
         break;
-      case CommandFailedException:
-        yield return "A hook command of a package failed. Check its output above, fix what it"
-            + " reports, then try again.";
-        break;
-      case CannotAskException:
-        yield return "Run lip in an interactive terminal.";
-        break;
-      case DependencyResolutionException { Hints.Count: > 0 } resolution:
-        foreach (string hint in resolution.Hints) {
-          yield return hint;
-        }
-
-        break;
-      case DependencyResolutionException:
-        yield return "Request other versions of the packages named above, or install fewer of"
-            + " them together.";
-        break;
-      case WorkspaceBusyException:
-        break;
     }
   }
 
@@ -286,9 +268,6 @@ public static class ErrorReporter {
       + " connection. If GitHub is slow or blocked where you are, set a GitHub proxy with"
       + " 'lip config set github_proxy <URL>'.";
 
-  /// What to do when the certificate of a server could not be verified: on Linux, minimal
-  /// systems such as the images of Docker have no certificates of certificate authorities until
-  /// the package ca-certificates is installed.
   private static string CertificateHint =>
       "lip could not verify the certificate of the server."
       + (OperatingSystem.IsLinux()
@@ -302,13 +281,11 @@ public static class ErrorReporter {
   private static bool IsSharingViolation(IOException exception) =>
       OperatingSystem.IsWindows() && (exception.HResult & 0xFFFF) is 32 or 33;
 
-  // ERROR_DISK_FULL and ERROR_HANDLE_DISK_FULL on Windows, ENOSPC elsewhere.
   private static bool IsDiskFull(IOException exception) =>
       OperatingSystem.IsWindows()
           ? (exception.HResult & 0xFFFF) is 0x70 or 0x27
           : exception.HResult == 28;
 
-  /// Exceptions that only a mistake in lip itself throws.
   private static bool IsBug(Exception exception) =>
       exception is NullReferenceException
           or IndexOutOfRangeException
@@ -320,7 +297,6 @@ public static class ErrorReporter {
           or ObjectDisposedException
           or DivideByZeroException;
 
-  /// Writes the failure report below workspace and returns its path relative to it.
   private static string WriteReport(
       Exception exception,
       string[] args,
@@ -413,10 +389,12 @@ public static class ErrorReporter {
         if (entryName == "logs") {
           continue;
         }
+
         report.Append(Directory.Exists(entry)
             ? $"{entryName}/\n"
             : $"{entryName} ({new FileInfo(entry).Length} bytes)\n");
       }
+
       foreach (string file in Directory.EnumerateFiles(lipDirectory).Order(StringComparer.Ordinal)) {
         string fileName = Path.GetFileName(file);
         if (fileName == "journal") {
@@ -434,10 +412,6 @@ public static class ErrorReporter {
     return report.ToString();
   }
 
-  // Credentials in URLs, such as a proxy's, are not written to the report.
-  /// Masks credentials in the URLs of a text: the user info (https://user:token@host/) and the
-  /// values of query parameters (?token=...), except the harmless git 'service' parameter. A
-  /// github_proxy set by the user may carry either.
   private static string Redact(string text) =>
       Regex.Replace(text, @"\b[A-Za-z][A-Za-z0-9+.-]*://[^\s'""<>]+", url => {
         string redacted = Regex.Replace(url.Value, @"^([^:]+://)[^/?#@]+@", "$1***@");
@@ -452,7 +426,6 @@ public static class ErrorReporter {
           ? arg
           : $"\"{arg.Replace("\"", "\\\"", StringComparison.Ordinal)}\"";
 
-  // Report names start with their time, so they sort from oldest to newest.
   private static void Prune(string logs) {
     try {
       foreach (string old in Directory.GetFiles(logs, "*.log")

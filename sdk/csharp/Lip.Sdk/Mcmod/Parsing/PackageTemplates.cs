@@ -8,7 +8,7 @@ namespace Lip.Sdk.Mcmod;
 
 /// The templates of lip.toml (prot/lip.toml.5.scd): each string other than a key is Scriban
 /// text, rendered with the members of the top-level object as written as its variables.
-public static class PackageTemplates {
+internal static class PackageTemplates {
   /// The value with each string rendered. Throws PackageFormatException, naming the string, when
   /// a template cannot be parsed or rendered.
   public static JsonDocument Render(JsonElement root) {

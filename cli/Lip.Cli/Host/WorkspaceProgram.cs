@@ -1,4 +1,4 @@
-using Lip.Sdk.Infrastructure;
+using Lip.Cli.Infrastructure;
 namespace Lip.Cli.Host;
 
 /// How to start a program: the file to run, its arguments, and the environment variables to set
@@ -87,9 +87,9 @@ public static class WorkspaceProgram {
 
   /// The file of the server that the game and the loader choose (prot/lip-run.1.scd):
   /// bedrock_server_mod.exe with a loader, otherwise that of the build.
-  public static string ServerFile(bool loader, Sdk.Mcmod.GameBuild build) =>
+  public static string ServerFile(bool loader, GameBuild build) =>
       loader ? ModServerFileName
-      : build == Sdk.Mcmod.GameBuild.Linux ? LinuxServerFileName
+      : build == GameBuild.Linux ? LinuxServerFileName
       : WindowsServerFileName;
 
   /// Whether lip runs the Linux server here: on Linux on x64 only (prot/lip-run.1.scd).

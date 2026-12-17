@@ -1,13 +1,14 @@
 using System.ComponentModel;
 using Lip.Cli.Host;
-using Lip.Sdk.Infrastructure;
-using Lip.Sdk.PublicApi;
+using Lip.Cli.Infrastructure;
+using Lip.Sdk.Engine;
 using Spectre.Console.Cli;
 
 namespace Lip.Cli.Commands;
 
-public class UninstallCommand(LipClient lipClient, IUserInteraction userInteraction) : AsyncCommand<UninstallCommand.Settings> {
-  private readonly LipClient _lipClient = lipClient;
+public class UninstallCommand(LipWorkspace workspace, IUserInteraction userInteraction)
+    : AsyncCommand<UninstallCommand.Settings> {
+  private readonly LipWorkspace _workspace = workspace;
   private readonly IUserInteraction _userInteraction = userInteraction;
 
   public class Settings : CommandSettings {
@@ -35,19 +36,22 @@ public class UninstallCommand(LipClient lipClient, IUserInteraction userInteract
     public bool DryRun { get; init; }
   }
 
-  public override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken) {
-    LipClients.UseOptions(_lipClient, settings.AcceptRosettaLicense, settings.Yes);
-    await _lipClient.Uninstall(
+  public override async Task<int> ExecuteAsync(
+      CommandContext context, Settings settings, CancellationToken cancellationToken) {
+    LipClients.UseOptions(_workspace, settings.AcceptRosettaLicense, settings.Yes);
+    Engine engine = await _workspace.OpenEngineAsync(cancellationToken);
+    bool ignoreScripts = await _workspace.IgnoreScriptsAsync(settings.NoHooks, cancellationToken);
+    using IDisposable? tx = settings.DryRun ? null : Invocation.Current.EnterTransaction();
+    await engine.UninstallAsync(
         settings.Packages,
-        settings.DryRun,
-        cancellationToken,
-        noHooks: settings.NoHooks,
-        assumeYes: settings.Yes);
+        new OperationOptions(settings.DryRun, ignoreScripts),
+        cancellationToken);
     if (settings.DryRun) {
       await _userInteraction.PrintInfo("Dry run: nothing was changed.");
     } else {
       await _userInteraction.PrintSuccess("Packages uninstalled successfully.");
     }
+
     return 0;
   }
 }
