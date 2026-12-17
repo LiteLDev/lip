@@ -81,7 +81,7 @@ public class CatalogConformanceTest {
      * the file for that platform has them: the variants with a file of the version available on platform, in the order
      * client, "", then the others by name.
      */
-    private static List<String> offered(CatalogModels.Pkg p, String version, String platform) {
+    private static List<String> offered(CatalogModels.Package p, String version, String platform) {
         List<String> out = new ArrayList<>();
         if (p == null) return out;
         for (CatalogModels.Variant v : p.variants) {
@@ -108,7 +108,7 @@ public class CatalogConformanceTest {
             assertEquals(what + ": latest", m.get("latestVersion").getAsString(),
                     CatalogModels.Versions.pickTargetVersion(listed));
             for (String platform : new String[]{"win-x64", "android-arm64"}) {
-                CatalogModels.Pkg p = Catalog.Index.parsePackage(d, platform);
+                CatalogModels.Package p = Catalog.Index.parsePackage(d, platform);
                 String first = null;
                 for (JsonElement x : m.getAsJsonArray("versions")) {
                     JsonObject v = x.getAsJsonObject();

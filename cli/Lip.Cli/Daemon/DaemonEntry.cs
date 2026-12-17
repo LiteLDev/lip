@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Runtime.InteropServices;
+using Lip.Cli.Host;
 using Lip.Cli.Infrastructure;
 using Lip.Cli.Servers;
 using Lip.Cli.Tui;
@@ -17,7 +18,7 @@ public static class DaemonEntry {
   public static readonly TimeSpan IdleTimeout = TimeSpan.FromMinutes(10);
 
   // Read by .NET for the proxy of the process, which the daemon takes from each client instead
-  // (InvocationProxy).
+  // (Lip.Sdk.Host.HostProxy).
   private static readonly string[] _proxyVariables = [
     "http_proxy", "HTTP_PROXY", "https_proxy", "HTTPS_PROXY", "all_proxy", "ALL_PROXY",
     "no_proxy", "NO_PROXY",

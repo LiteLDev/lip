@@ -6,6 +6,10 @@
 // throw UnsupportedOperationException. A class has no constructors but those declared here (no implicit default one),
 // and a final field is declared without its initialisation unless its value is part of the API.
 /**
- * What the application that embeds the SDK says about itself: its name in the messages.
+ * The host interfaces (lip-sdk(3), "Host interfaces"): what the application that embeds the SDK says about itself and
+ * about the system ({@link org.levimc.lip.host.Environment}), and what it does for the SDK that depends on the
+ * platform: reporting ({@link org.levimc.lip.host.Reporter}), asking the user ({@link org.levimc.lip.host.Confirmer}),
+ * running commands ({@link org.levimc.lip.host.CommandRunner}) and installing the game
+ * ({@link org.levimc.lip.host.GameProvider}).
  */
 package org.levimc.lip.host;

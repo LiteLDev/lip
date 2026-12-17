@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -34,9 +33,6 @@ import (
 
 // Options configure an Engine.
 type Options struct {
-	// RunCommand adapts package hooks to the selected Windows runtime.
-	RunCommand install.CommandRunner
-
 	// GithubProxy is the github_proxy setting (prot/config.toml.5.scd);
 	// "" means none. The caller resolves the configuration and any override.
 	GithubProxy string
@@ -49,7 +45,7 @@ type Options struct {
 	Side string
 	// Platform overrides the platform (a .NET runtime identifier) of the
 	// environment (the --platform option); "" is the platform the state file
-	// records, else CurrentPlatform().
+	// records, else host.Platform().
 	Platform string
 	// LegacyRoleVariants turns on the role variants of client workspaces
 	// for tooth.json dependencies on "X#client" (prot/lip-workspace.7.scd,
@@ -62,64 +58,68 @@ type Options struct {
 	// server layout (install.ServerLayout). An application that manages
 	// client workspaces sets its client layout.
 	BedrockLayout *install.BedrockLayout
-	// ReadCurseForge reads a URL of the CurseForge API with the application's
-	// API key, for the packages of curseforge.com/<project> (curseforge.go);
-	// nil means they cannot be read.
-	ReadCurseForge CurseForgeReader
-	// GameVersion is the game version of the instance (e.g. "1.21.130.3"),
-	// which selects the files of CurseForge made for it and satisfies or
-	// rejects the game dependency (pkgmodel.MinecraftID, the client game,
-	// never read from a repository) of a client entry; "" selects all files
-	// and satisfies every such dependency.
-	GameVersion string
-	// ConfirmHooks asks the user, once for all of them, whether to run the
+	// CurseForgeAPIKey is the application's key of the CurseForge API, sent
+	// as the header x-api-key, for the packages of curseforge.com/<project>
+	// (curseforge.go); "" means they cannot be read.
+	CurseForgeAPIKey string
+	// Game sets up the game of the workspace, which satisfies the virtual
+	// dependencies on github.com/LiteLDev/minecraft and on its legacy alias
+	// github.com/LiteLDev/bds (game.go). nil: the game of the workspace is
+	// unknown, so it satisfies every such dependency, and the game cannot
+	// be installed. The SDK never removes the game.
+	Game host.GameProvider
+	// Runner runs the hook commands of packages with the host's shell; nil
+	// fails every hook command that would run.
+	Runner host.CommandRunner
+	// Confirmer asks the user, once for all of them, whether to run the
 	// hook commands of the packages that need a confirmation (lip's
-	// prot/lip-workspace.7.scd, "Confirming hook commands"); false skips
-	// their hook commands and the operation goes on. nil answers yes, as lip
-	// does without a terminal. It is never called in a dry run or when the
-	// operation runs no hooks (ignoreScripts).
-	ConfirmHooks func(ctx context.Context, packages []HookConfirmation) (bool, error)
+	// prot/lip-workspace.7.scd, "Confirming hook commands"; false skips
+	// them and the operation goes on), and whether to install or upgrade the
+	// game (false fails the operation). nil is host.Unattended: hook
+	// commands run, and no game is installed. It is never called in a dry
+	// run, nor about hooks when the operation runs none (ignoreScripts).
+	Confirmer host.Confirmer
 }
 
-// HookConfirmation is a package whose hook commands need a confirmation:
-// installed with hook commands not confirmed before, or uninstalled with
-// uninstall hook commands not confirmed before.
-type HookConfirmation struct {
-	// Identity is the package id, then '#' and the variant when not "".
-	Identity string `json:"identity"`
-	Version  string `json:"version"`
-	// Uninstall is true for a package that the operation uninstalls.
-	Uninstall bool `json:"uninstall"`
-	// Commands are the hook commands that would run, as "<stage>: <command>".
-	Commands []string `json:"commands"`
-}
+// HookConfirmation is a package whose hook commands need a confirmation
+// (host.HookConfirmation).
+type HookConfirmation = host.HookConfirmation
 
-// InstalledPackage is a package of the state file.
+// InstalledPackage is a package of the state file (prot/lip-sdk.3.scd,
+// "engine", Engine.packages).
 type InstalledPackage struct {
 	// Identity is the package id, then '#' and the variant when not "".
-	Identity string
-	ID       string
-	Variant  string
-	Version  string
+	Identity string `json:"identity"`
+	ID       string `json:"id"`
+	Variant  string `json:"variant"`
+	Version  string `json:"version"`
 	// Name is the name its package file gives it (info.name); "" for none.
-	Name string
-	// Logo, Description and Tags are the info.logo (an https URL),
-	// info.description and info.tags of its package file; empty for none.
-	Logo        string
-	Description string
-	Tags        []string
+	Name string `json:"name"`
+	// Description, Logo and Tags are the info.description, info.logo (an
+	// https URL) and info.tags of its package file; empty for none.
+	Description string   `json:"description"`
+	Logo        string   `json:"logo"`
+	Tags        []string `json:"tags"`
 	// Explicit is whether a request named it (as opposed to a dependency).
-	Explicit bool
+	Explicit bool `json:"explicit"`
 	// Ref is the source it was installed from: the source of the request or
 	// the key of the dependency it was resolved for.
-	Ref string
+	Ref string `json:"ref"`
 	// Files are the workspace-relative paths the state file records as the
 	// package's, e.g. "mods/foo/foo.dll". Empty when it records none (a
 	// workspace derived from tooth_lock.json without files).
-	Files []string
-	// Worlds are the world directories its "mcworld" assets went to
-	// (workspace-relative); the package does not own them.
-	Worlds []string
+	Files []string `json:"files"`
+	// FromToothJSON is whether its package file was read from a tooth.json,
+	// as the state file records it (prot/state.json.5.scd, "The origin of a
+	// package file"); false when it records nothing.
+	FromToothJSON bool `json:"fromToothJson"`
+}
+
+// InstalledList is what List gives (prot/lip-list.1.scd): the explicitly
+// and the implicitly installed packages, as "<identity>@<version>".
+type InstalledList struct {
+	Explicit []string `json:"explicit"`
+	Implicit []string `json:"implicit"`
 }
 
 // Engine is the package service for one workspace: install, update, uninstall
@@ -131,24 +131,28 @@ type Engine struct {
 
 	opts   Options
 	side   string
-	rep    report.Reporter
+	rep    host.Reporter
 	client *http.Client
 	cache  *fetch.HTTPCache
 	git    gitRemote
 	inst   *install.Installer
 	// newID returns the id of a new progress bar.
 	newID func() string
-	// onPlan: compat_legacy_variants.go (Plan).
-	onPlan func(*pkgmodel.LockFile)
+	// levimc reads levimc.org (levimc.go); readCurseForge reads the
+	// CurseForge API with the application's key, nil without one.
+	levimc         *levimcClient
+	readCurseForge CurseForgeReader
 }
 
-// New returns an engine for the workspace dir.
-func New(dir string, opts Options, r report.Reporter) *Engine {
+// New returns an engine for the workspace dir with Options, which also take
+// an HTTP client and the CurseForge API key; Open is New with the options
+// of prot/lip-sdk.3.scd.
+func New(dir string, opts Options, r host.Reporter) *Engine {
 	abs, err := filepath.Abs(dir)
 	if err != nil {
 		abs = dir
 	}
-	rep := report.OrNop(r)
+	rep := orNop(r)
 	client := httpclient.WithRedirects(opts.HTTPClient)
 	side := opts.Side
 	if side == "" {
@@ -165,8 +169,12 @@ func New(dir string, opts Options, r report.Reporter) *Engine {
 		rep:    rep,
 		client: client,
 		cache:  fetch.NewHTTPCache(cacheDir, rep),
-		inst:   &install.Installer{Reporter: rep, RunCommand: opts.RunCommand, Layout: opts.BedrockLayout},
+		inst:   &install.Installer{Reporter: rep, Runner: opts.Runner, Layout: opts.BedrockLayout},
 		newID:  newGUID,
+		levimc: &levimcClient{client: client},
+	}
+	if opts.CurseForgeAPIKey != "" {
+		e.readCurseForge = curseForgeKeyReader(client, opts.CurseForgeAPIKey)
 	}
 	e.git = &remoteGit{
 		client: &gitproto.RemoteClient{HTTP: client, GithubProxy: opts.GithubProxy, TempDir: cacheDir,
@@ -187,26 +195,10 @@ func (e *Engine) Close() error { return nil }
 // is a Windows one, such as "win-x64".
 func isWindowsPlatform(platform string) bool { return strings.HasPrefix(platform, "win") }
 
-// CurrentPlatform returns the platform of this process, its .NET runtime
-// identifier (RuntimeInformation.RuntimeIdentifier), e.g. "win-x64",
-// "linux-arm64".
-func CurrentPlatform() string {
-	goos := runtime.GOOS
-	switch goos {
-	case "windows":
-		goos = "win"
-	case "darwin":
-		goos = "osx"
-	}
-	arch := runtime.GOARCH
-	switch arch {
-	case "amd64":
-		arch = "x64"
-	case "386":
-		arch = "x86"
-	}
-	return goos + "-" + arch
-}
+// CurrentPlatform is host.Platform(): the platform the host's Environment
+// names, a .NET runtime identifier such as "win-x64", else
+// host.DefaultPlatform.
+func CurrentPlatform() string { return host.Platform() }
 
 // newGUID returns a random version 4 GUID in .NET "D" format.
 func newGUID() string {
@@ -224,6 +216,10 @@ func (e *Engine) warning(msg string) { e.rep.Warning(msg) }
 // operation is OperationOptions.
 type operation struct {
 	dryRun, ignoreScripts, noDependencies bool
+	// onPlan receives what a dry run would do (OperationOptions.onPlan).
+	onPlan func(ws *workspace, cs changeSet, final *pkgmodel.LockFile)
+	// uninstall: the operation is an uninstall.
+	uninstall bool
 }
 
 // request is a package argument and the request it makes (PackageRequest,
@@ -242,6 +238,13 @@ type workspace struct {
 	resolver *resolver
 	// asInstalled maps the candidates the solver sees (AsInstalled).
 	asInstalled func(ctx context.Context, c *candidate) (*candidate, error)
+	// installedGame is the game the host reports installed, as a build
+	// (gameString), "" for none; game is the request of the game of the operation, if
+	// any, and gameTarget the build it installs (game.go).
+	installedGame        string
+	installedGameVersion *host.GameVersion
+	game                 *gameRequest
+	gameTarget           string
 }
 
 // solverResolver is the resolver of the graph solver
@@ -287,17 +290,34 @@ func (s *mappedSequence) Next(ctx context.Context) (graph.Candidate, bool, error
 // newProvider returns the archive provider of one operation.
 func (e *Engine) newProvider() archiveProvider {
 	p := newProvider(e.git, e.cache, e.opts.GithubProxy, e.client)
-	p.readCurseForge, p.gameVersion = e.opts.ReadCurseForge, e.opts.GameVersion
+	p.readCurseForge = e.readCurseForge
 	p.platform = e.opts.Platform
 	if p.platform == "" {
-		p.platform = CurrentPlatform()
+		p.platform = host.Platform()
 	}
 	return p
 }
 
+// OperationOptions are the options of an operation (prot/lip-sdk.3.scd,
+// "engine"): a dry run (prot/lip.1.scd, "Dry run"); running no hook command
+// (prot/lip-workspace.7.scd, "Confirming hook commands"); installing or
+// uninstalling the requested packages without their dependencies (Update
+// ignores it). Whether an install or an update may install or upgrade the
+// game is the answer of Options.Confirmer (host.Confirmer.ConfirmGame).
+type OperationOptions struct {
+	DryRun         bool `json:"dryRun"`
+	IgnoreScripts  bool `json:"ignoreScripts"`
+	NoDependencies bool `json:"noDependencies"`
+
+	// onPlan receives what a dry run would do (plan.go, Plan).
+	onPlan func(ws *workspace, cs changeSet, final *pkgmodel.LockFile)
+}
+
 // Install is McmodService.Install (prot/lip-install.1.scd).
-func (e *Engine) Install(ctx context.Context, packages []string, dryRun, ignoreScripts, noDependencies bool) error {
-	op := operation{dryRun: dryRun, ignoreScripts: ignoreScripts, noDependencies: noDependencies}
+func (e *Engine) Install(ctx context.Context, packages []string, options OperationOptions) error {
+	noDependencies := options.NoDependencies
+	op := operation{dryRun: options.DryRun, ignoreScripts: options.IgnoreScripts, noDependencies: noDependencies,
+		onPlan: options.onPlan}
 	release, err := e.beginOperation(op)
 	if err != nil {
 		return err
@@ -310,6 +330,12 @@ func (e *Engine) Install(ctx context.Context, packages []string, dryRun, ignoreS
 	requests, err := e.parseRequests(packages)
 	if err != nil {
 		return err
+	}
+	if requests, err = e.requestGame(ctx, ws, op, requests); err != nil {
+		return err
+	}
+	if len(requests) == 0 && ws.game != nil {
+		return e.execute(ctx, ws, op, changeSet{})
 	}
 
 	if noDependencies {
@@ -378,8 +404,9 @@ func (e *Engine) Install(ctx context.Context, packages []string, dryRun, ignoreS
 }
 
 // Uninstall is McmodService.Uninstall (prot/lip-uninstall.1.scd).
-func (e *Engine) Uninstall(ctx context.Context, packages []string, dryRun, ignoreScripts, noDependencies bool) error {
-	op := operation{dryRun: dryRun, ignoreScripts: ignoreScripts, noDependencies: noDependencies}
+func (e *Engine) Uninstall(ctx context.Context, packages []string, options OperationOptions) error {
+	op := operation{dryRun: options.DryRun, ignoreScripts: options.IgnoreScripts,
+		noDependencies: options.NoDependencies, uninstall: true}
 	release, err := e.beginOperation(op)
 	if err != nil {
 		return err
@@ -388,6 +415,28 @@ func (e *Engine) Uninstall(ctx context.Context, packages []string, dryRun, ignor
 	ws, err := e.openWorkspace(ctx)
 	if err != nil {
 		return err
+	}
+	var gameArgs []request
+	var rest []string
+	for _, arg := range packages {
+		// A state file of an older lip that records bds as a package is read
+		// with the game instead (pkgfile, readLegacyServer).
+		if isGameKey(arg) {
+			source, err := ref.Parse(pkgmodel.ExpandBare(arg), false)
+			if err != nil {
+				return err
+			}
+			gameArgs = append(gameArgs, request{arg: arg, source: source})
+		} else {
+			rest = append(rest, arg)
+		}
+	}
+	if _, err := e.requestGame(ctx, ws, op, gameArgs); err != nil {
+		return err
+	}
+	packages = rest
+	if len(packages) == 0 && ws.game != nil {
+		return e.execute(ctx, ws, op, changeSet{})
 	}
 
 	var targets []int
@@ -400,7 +449,7 @@ func (e *Engine) Uninstall(ctx context.Context, packages []string, dryRun, ignor
 			return &Error{Msg: fmt.Sprintf("Package '%s' is not installed in this workspace, so it cannot be"+
 				" uninstalled. List the installed packages to see their identities.", arg)}
 		}
-		if !noDependencies {
+		if !op.noDependencies {
 			for _, i := range matched {
 				if p := &ws.lock.Packages[i]; !p.Explicit {
 					return &Error{Msg: fmt.Sprintf("Package '%s' was installed as a dependency of other"+
@@ -417,7 +466,7 @@ func (e *Engine) Uninstall(ctx context.Context, packages []string, dryRun, ignor
 		}
 	}
 
-	if noDependencies {
+	if op.noDependencies {
 		e.warning("--no-dependencies is enabled. This operation may result in a broken workspace.")
 		var changes []change
 		for i := len(ws.lock.Packages) - 1; i >= 0; i-- {
@@ -457,8 +506,8 @@ func (e *Engine) Uninstall(ctx context.Context, packages []string, dryRun, ignor
 }
 
 // Update is McmodService.Update (prot/lip-update.1.scd).
-func (e *Engine) Update(ctx context.Context, packages []string, dryRun, ignoreScripts bool) error {
-	op := operation{dryRun: dryRun, ignoreScripts: ignoreScripts}
+func (e *Engine) Update(ctx context.Context, packages []string, options OperationOptions) error {
+	op := operation{dryRun: options.DryRun, ignoreScripts: options.IgnoreScripts, onPlan: options.onPlan}
 	release, err := e.beginOperation(op)
 	if err != nil {
 		return err
@@ -470,6 +519,17 @@ func (e *Engine) Update(ctx context.Context, packages []string, dryRun, ignoreSc
 	}
 
 	var requests []request
+	if len(packages) > 0 {
+		if requests, err = e.parseRequests(packages); err != nil {
+			return err
+		}
+		if requests, err = e.requestGame(ctx, ws, op, requests); err != nil {
+			return err
+		}
+		if len(requests) == 0 {
+			return e.execute(ctx, ws, op, changeSet{})
+		}
+	}
 	// Without arguments, the identities of the packages kept as they are,
 	// which stay pinned even when another request gives a package of their
 	// identity (prot/lip-update.1.scd).
@@ -501,10 +561,6 @@ func (e *Engine) Update(ctx context.Context, packages []string, dryRun, ignoreSc
 				}
 			}
 			requests = append(requests, request{arg: install.LockedIdentity(p), source: source})
-		}
-	} else {
-		if requests, err = e.parseRequests(packages); err != nil {
-			return err
 		}
 	}
 
@@ -602,12 +658,12 @@ func (e *Engine) Update(ctx context.Context, packages []string, dryRun, ignoreSc
 // List returns the packages of the state file as "<identity>@<version>",
 // in installation order, explicitly installed packages and dependency
 // packages apart (prot/lip-list.1.scd; ReferenceClient.List).
-func (e *Engine) List(ctx context.Context) (explicit, implicit []string, err error) {
+func (e *Engine) List(ctx context.Context) (*InstalledList, error) {
 	packages, err := e.Packages(ctx)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	explicit, implicit = []string{}, []string{}
+	explicit, implicit := []string{}, []string{}
 	for _, p := range packages {
 		s := p.Identity + "@" + p.Version
 		if p.Explicit {
@@ -618,7 +674,7 @@ func (e *Engine) List(ctx context.Context) (explicit, implicit []string, err err
 			implicit = append(implicit, s)
 		}
 	}
-	return explicit, implicit, nil
+	return &InstalledList{Explicit: explicit, Implicit: implicit}, nil
 }
 
 // Packages is McmodService.List: the packages of the state file. The
@@ -632,7 +688,7 @@ func (e *Engine) Packages(ctx context.Context) ([]InstalledPackage, error) {
 	}
 	if !exists {
 		// DetermineEnvironment(null, null): list takes no platform override.
-		env := environment{Side: e.side, Platform: CurrentPlatform(), GameVersion: e.opts.GameVersion}
+		env := environment{Side: e.side, Platform: host.Platform()}
 		if lf, err = e.readToothLock(ctx, e.Dir, env, nil, false); err != nil {
 			return nil, err
 		}
@@ -644,18 +700,18 @@ func (e *Engine) Packages(ctx context.Context) ([]InstalledPackage, error) {
 	for i := range lf.Packages {
 		p := &lf.Packages[i]
 		out = append(out, InstalledPackage{
-			Identity:    install.LockedIdentity(p),
-			ID:          stringMember(p.Manifest, "id"),
-			Variant:     p.Variant,
-			Version:     install.LockedVersion(p),
-			Name:        stringMember(objectMember(p.Manifest, "info"), "name"),
-			Logo:        stringMember(objectMember(p.Manifest, "info"), "logo"),
-			Description: stringMember(objectMember(p.Manifest, "info"), "description"),
-			Tags:        stringsMember(objectMember(p.Manifest, "info"), "tags"),
-			Explicit:    p.Explicit,
-			Ref:         p.Ref,
-			Files:       slices.Clone(p.Files),
-			Worlds:      slices.Clone(p.Worlds),
+			Identity:      install.LockedIdentity(p),
+			ID:            stringMember(p.Manifest, "id"),
+			Variant:       p.Variant,
+			Version:       install.LockedVersion(p),
+			Name:          stringMember(objectMember(p.Manifest, "info"), "name"),
+			Logo:          stringMember(objectMember(p.Manifest, "info"), "logo"),
+			Description:   stringMember(objectMember(p.Manifest, "info"), "description"),
+			Tags:          stringsMember(objectMember(p.Manifest, "info"), "tags"),
+			Explicit:      p.Explicit,
+			Ref:           p.Ref,
+			Files:         slices.Clone(p.Files),
+			FromToothJSON: recordedFromTooth(p),
 		})
 	}
 	return out, nil
@@ -672,11 +728,11 @@ func (e *Engine) CacheClean(ctx context.Context) error {
 				Message: "Cleaning the download cache", Unit: report.UnitFiles}
 		}
 		bar.Current, bar.Total = done, total
-		report.Report(e.rep, *bar)
+		e.rep.Progress(*bar)
 	})
 	if bar != nil {
 		bar.Done = true
-		report.Report(e.rep, *bar)
+		e.rep.Progress(*bar)
 	}
 	return err
 }
@@ -698,9 +754,15 @@ func (e *Engine) openWorkspace(ctx context.Context) (*workspace, error) {
 		return nil, err
 	}
 	e.inst.WindowsNames = isWindowsPlatform(env.Platform)
+	gameVersion, game, err := e.installedGame(ctx, recorded)
+	if err != nil {
+		return nil, err
+	}
+	env.GameVersion = game
 	p := e.newProvider()
 	if pp, ok := p.(*provider); ok {
 		pp.platform = env.Platform // the platform of the entries of CurseForge
+		pp.gameVersion = game      // the files of CurseForge made for it
 	}
 	if recorded == nil {
 		if recorded, err = e.readToothLock(ctx, root, env, p, true); err != nil {
@@ -725,7 +787,8 @@ func (e *Engine) openWorkspace(ctx context.Context) (*workspace, error) {
 			res.PinCommit(source, pkg.Commit)
 		}
 	}
-	ws := &workspace{root: root, lock: lf, env: env, provider: p, resolver: res}
+	ws := &workspace{root: root, lock: lf, env: env, provider: p, resolver: res, installedGame: game,
+		installedGameVersion: gameVersion}
 	ws.asInstalled = func(ctx context.Context, c *candidate) (*candidate, error) {
 		return e.asInstalled(ctx, ws, c)
 	}
@@ -783,7 +846,9 @@ func (e *Engine) readToothLock(ctx context.Context, root string, env environment
 		e.info("Migrating " + compat.ToothLockFileName + " (format 3) to the state file.")
 		commitOf = func(repo, tag string) (string, error) {
 			g, _, ok := ref.TryParseGitRef(strings.TrimPrefix(tag, "v"))
-			if !ok {
+			// The server is read as the game (pkgfile.ReadLegacyServer): its
+			// repository is never read.
+			if !ok || isGameID(repo) {
 				return "", nil
 			}
 			commit, err := p.ResolveGitRef(ctx, repo, g)
@@ -796,7 +861,11 @@ func (e *Engine) readToothLock(ctx context.Context, root string, env environment
 			return commit, nil
 		}
 	}
-	return compat.DeriveWorkspace(tl, root, env.Side, env.Platform, commitOf)
+	lf, err := compat.DeriveWorkspace(tl, root, env.Side, env.Platform, commitOf)
+	if err != nil || lf == nil {
+		return lf, err
+	}
+	return pkgfile.ReadLegacyServer(lf)
 }
 
 // beginOperation is BeginOperation: takes the workspace lock, then finishes
@@ -899,23 +968,9 @@ func (e *Engine) determineEnvironment(lf *pkgmodel.LockFile) (environment, error
 		platform = lf.Platform
 	}
 	if platform == "" {
-		platform = CurrentPlatform()
+		platform = host.Platform()
 	}
-	return environment{Side: e.side, Platform: platform, GameVersion: e.opts.GameVersion}, nil
-}
-
-// parseRequests parses package arguments; local paths are relative to the
-// workspace root.
-func (e *Engine) parseRequests(packages []string) ([]request, error) {
-	out := make([]request, 0, len(packages))
-	for _, p := range packages {
-		source, err := ref.ParsePackageArgument(p, e.Dir)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, request{arg: p, source: source})
-	}
-	return out, nil
+	return environment{Side: e.side, Platform: platform}, nil
 }
 
 // requestedCandidates is RequestedCandidates: the first candidate of every
@@ -1222,6 +1277,9 @@ type change struct {
 type changeSet struct {
 	changes []change
 	finish  func(remaining []pkgmodel.LockedPackage) []pkgmodel.LockedPackage
+	// game is the game installed through the host before the transaction
+	// (game.go); nil for none.
+	game *gameChange
 }
 
 // changes is Changes: from the installed packages to the planned package
@@ -1514,6 +1572,19 @@ func (e *Engine) execute(ctx context.Context, ws *workspace, op operation, cs ch
 			IgnoreScripts: op.ignoreScripts, OverridableOwners: overridable}
 	}
 
+	// The game the packages planned need (game.go), confirmed before the
+	// hook commands are asked about.
+	if cs.game == nil {
+		if cs.game, err = e.planGame(ctx, ws, op, e.plannedEntries(ws, cs)); err != nil {
+			return err
+		}
+	}
+	if cs.game != nil && !op.dryRun {
+		if err := e.confirmGame(ctx, ws, cs.game); err != nil {
+			return err
+		}
+	}
+
 	hooks, err := e.confirmHooks(ctx, ws, op, cs)
 	if err != nil {
 		return err
@@ -1606,15 +1677,26 @@ func (e *Engine) execute(ctx context.Context, ws *workspace, op operation, cs ch
 		finalPackages = cs.finish(finalPackages)
 	}
 	final := lockWith(ws, finalPackages)
-	if e.onPlan != nil && op.dryRun { // compat_legacy_variants.go
-		e.onPlan(final)
+	if cs.game != nil && op.dryRun {
+		e.info("Dry run: would install " + cs.game.describe())
 	}
 	if op.dryRun {
+		if op.onPlan != nil { // plan.go
+			op.onPlan(ws, cs, final)
+		}
 		return nil
 	}
 
 	if err := ctx.Err(); err != nil {
 		return err
+	}
+	// The game is installed before the transaction: a failed transaction
+	// after a successful install leaves the new game in place.
+	if cs.game != nil {
+		if err := e.applyGame(ctx, ws, cs.game); err != nil {
+			return err
+		}
+		final.Game = ws.lock.Game
 	}
 	if len(plans) == 0 {
 		return pkgfile.SaveWorkspace(ws.root, final)
@@ -1720,9 +1802,7 @@ func (e *Engine) execute(ctx context.Context, ws *workspace, op operation, cs ch
 				" workspace; the next install, uninstall or update of this workspace tries again.")
 		} else {
 			// The copies of overridden files saved by the undone writes.
-			for _, w := range pkgfile.PruneOverrides(ws.root, ws.lock) {
-				e.warning(w.Error())
-			}
+			e.pruneMeta(ws.lock)
 		}
 		return err
 	}
@@ -1730,10 +1810,26 @@ func (e *Engine) execute(ctx context.Context, ws *workspace, op operation, cs ch
 	for _, w := range tx.Complete() {
 		e.warning(w.Error())
 	}
-	for _, w := range pkgfile.PruneOverrides(ws.root, final) {
+	e.pruneMeta(final)
+	return nil
+}
+
+// pruneMeta is what an operation does when it completes: it deletes the
+// copies of overridden files and the archives of content packages in .lip
+// that the state file lf no longer refers to.
+func (e *Engine) pruneMeta(lf *pkgmodel.LockFile) {
+	for _, w := range pkgfile.PruneOverrides(e.Dir, lf) {
 		e.warning(w.Error())
 	}
-	return nil
+	e.pruneLocal(lf)
+}
+
+// pruneLocal deletes the files of .lip/local that lf does not record as a
+// source (prot/lip-workspace.7.scd, "Content packages").
+func (e *Engine) pruneLocal(lf *pkgmodel.LockFile) {
+	for _, w := range pkgfile.PruneLocal(e.Dir, lf) {
+		e.warning(w.Error())
+	}
 }
 
 // locked is the state file entry of an installed candidate.
@@ -1762,6 +1858,7 @@ func lockWith(ws *workspace, packages []pkgmodel.LockedPackage) *pkgmodel.LockFi
 		Format:   ws.lock.Format,
 		Side:     ws.env.Side,
 		Platform: ws.env.Platform,
+		Game:     ws.lock.Game,
 		Packages: packages,
 	}
 }
@@ -2135,9 +2232,9 @@ func (e *Engine) confirmHooks(ctx context.Context, ws *workspace, op operation, 
 		return d, nil
 	}
 	yes := true
-	if e.opts.ConfirmHooks != nil {
+	if e.opts.Confirmer != nil {
 		var err error
-		if yes, err = e.opts.ConfirmHooks(ctx, ask); err != nil {
+		if yes, err = e.opts.Confirmer.ConfirmHooks(ctx, ask); err != nil {
 			return d, err
 		}
 	}

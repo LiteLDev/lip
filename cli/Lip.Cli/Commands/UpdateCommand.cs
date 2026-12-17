@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using Lip.Cli.Host;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.PublicApi;
 using Spectre.Console.Cli;
@@ -34,11 +35,22 @@ public class UpdateCommand(LipClient lipClient, IUserInteraction userInteraction
   }
 
   public override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken) {
+    // lip update changes the game only in the setup of a pack, without asking
+    // (prot/lip-update.1.scd, "Updating a pack").
+    LipClients.UseOptions(
+        _lipClient, settings.AcceptRosettaLicense, settings.Yes, GameConsent.Always);
+    OperationSession session = new();
+    if (!settings.DryRun) {
+      await LipClients.ConfirmLeftOut(_lipClient, client => client.Update(
+          settings.Packages, dryRun: true, cancellationToken, session,
+          noHooks: settings.NoHooks));
+    }
+
     await _lipClient.Update(
         settings.Packages,
         settings.DryRun,
         cancellationToken,
-        acceptRosettaLicense: settings.AcceptRosettaLicense,
+        session,
         noHooks: settings.NoHooks,
         assumeYes: settings.Yes);
     if (settings.DryRun) {

@@ -23,7 +23,10 @@ public final class CatalogFacets {
 
     /** A featured tag: the filter value of its group, the tags that count as it, and its names (en, zh-CN, zh-Hant). */
     public static final class Featured {
-        public final String id;
+        final String id;
+        public String id() {
+            return id;
+        }
         final List<String> aliases;
         final String[] labels;
 

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/LiteLDev/lip/sdk/go/doc"
+	"github.com/LiteLDev/lip/sdk/go/ids"
 	"github.com/LiteLDev/lip/sdk/go/pathglob"
 	"github.com/LiteLDev/lip/sdk/go/pkgmodel"
 	"github.com/LiteLDev/lip/sdk/go/ref"
@@ -149,13 +150,21 @@ func parseEntry(e *doc.Object) (*pkgmodel.Entry, error) {
 
 	if v, ok := e.Get("deps"); ok {
 		deps := v.(*doc.Object)
+		gameSeen := false
 		for _, key := range deps.Keys() {
-			if pkgmodel.IsVirtualDependency(key) {
+			switch ids.ClassifyDependency(key).Kind {
+			case ids.KindFake:
+				// A marker (@modpack, @library), never resolved.
 				text, _ := stringMember(deps, key)
-				if problem := pkgmodel.VirtualDependencyProblem(key, text); problem != "" {
+				if problem := ids.FakeDependencyProblem(key, text); problem != "" {
 					return nil, fmt.Errorf("Invalid package file at $.deps[\"%s\"]: %s.", key, problem)
 				}
-				entry.Modpack = true
+				if key == ids.ModpackKey {
+					entry.Modpack = true
+				}
+				continue
+			case ids.KindIgnored:
+				// Any other "@" key: ignored, whatever its value.
 				continue
 			}
 			text, _ := stringMember(deps, key)
@@ -172,9 +181,21 @@ func parseEntry(e *doc.Object) (*pkgmodel.Entry, error) {
 			if _, err := semver.ParseVersionRange(text); err != nil {
 				return nil, fmt.Errorf("Invalid package file at $.deps[\"%s\"]: '%s' is not a version range.", key, text)
 			}
-			if pkgmodel.IsGameDependency(key) {
+			if variant, game, valid := pkgmodel.GameDependency(key); game {
 				// Virtual: never fetched (pkgmodel.BDSID, pkgmodel.MinecraftID).
-				entry.Game = text
+				if !valid {
+					return nil, fmt.Errorf("Invalid package file at $.deps[\"%s\"]: the game has no"+
+						" variant '%s'.", key, variant)
+				}
+				if gameSeen {
+					return nil, fmt.Errorf("Invalid package file at $.deps[\"%s\"]: '%s' is the game"+
+						" dependency, which appears more than once.", key, key)
+				}
+				if entry.Side == pkgmodel.SideClient && variant != "" {
+					return nil, fmt.Errorf("Invalid package file at $.deps[\"%s\"]: the game dependency of a"+
+						" client entry has the variant '%s', which only a server entry may give.", key, variant)
+				}
+				entry.Game, entry.GameVariant, gameSeen = text, variant, true
 				continue
 			}
 			entry.Deps = append(entry.Deps, pkgmodel.Dep{Key: key, Range: text})

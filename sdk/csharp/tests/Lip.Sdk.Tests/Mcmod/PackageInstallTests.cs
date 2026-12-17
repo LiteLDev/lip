@@ -2,6 +2,7 @@ using System.Text.Json;
 using Lip.Sdk.Json;
 using Lip.Sdk.Mcmod;
 using Lip.Sdk.Mcmod.Install;
+using Lip.Sdk.PackageFile;
 
 namespace Lip.Sdk.Tests.Mcmod;
 
@@ -33,14 +34,14 @@ public class PackageInstallTests {
     Assert.Equal("", package.Variant);
     Assert.Equal("1.0.0", package.Version);
     Assert.True(package.Explicit);
-    Assert.Equal("example.com/a", package.Source);
+    Assert.Equal("example.com/a", package.Ref);
     Assert.Matches("^[0-9a-f]{40}$", package.Commit);
     Assert.Equal(["tools/a/a.exe", "tools/a/lib/b.dll"], package.Files);
     Assert.Equal(4, package.Manifest.GetProperty("format").GetInt32());
 
     using JsonDocument document = JsonFile.Parse(h.Fs.File.ReadAllBytes(h.LockPath));
     Assert.Equal(
-        ["format", "side", "platform", "packages"],
+        ["format", "side", "platform", "packages", "game"],
         document.RootElement.EnumerateObject().Select(p => p.Name));
     Assert.Equal(
         ["manifest", "variant", "explicit", "ref", "commit", "files"],
@@ -78,7 +79,7 @@ public class PackageInstallTests {
 
     LockFile lockFile = await h.Lock();
     Assert.Equal(
-        ["example.com/base", "example.com/top", BedrockServer.Repository],
+        [VirtualGame.Id, "example.com/base", "example.com/top"],
         lockFile.Packages.Select(p => p.Id));
   }
 
@@ -149,7 +150,7 @@ public class PackageInstallTests {
       ["lip.toml"] = WorkspaceHarness.LipToml("example.com/a", "1.0.1"),
     });
 
-    await Assert.ThrowsAsync<InvalidOperationException>(
+    await Assert.ThrowsAsync<LipException>(
         () => h.Service.Install(["example.com/a"], _options));
   }
 
@@ -160,7 +161,7 @@ public class PackageInstallTests {
       ["lip.toml"] = WorkspaceHarness.LipToml("example.com/b", "1.0.0"),
     });
 
-    await Assert.ThrowsAsync<InvalidOperationException>(
+    await Assert.ThrowsAsync<LipException>(
         () => h.Service.Install(["example.com/a"], _options));
   }
 
@@ -198,8 +199,8 @@ public class PackageInstallTests {
 
     Assert.Equal("x", h.Fs.File.ReadAllText(h.Path("out/x.txt")));
     LockedPackage package = Assert.Single((await h.Lock()).Packages);
-    Assert.Equal(Ref.FromFile(directory).ToString(), package.Source);
-    Assert.StartsWith("file:", package.Source);
+    Assert.Equal(Ref.FromFile(directory).ToString(), package.Ref);
+    Assert.StartsWith("file:", package.Ref);
     Assert.Null(package.Commit);
   }
 }

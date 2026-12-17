@@ -1,10 +1,11 @@
 using System.IO.Abstractions.TestingHelpers;
 using System.Text;
 using System.Text.Json;
+using Lip.Sdk.Host;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod;
 using Lip.Sdk.Mcmod.Install;
-using Lip.Sdk.Mcmod.Lock;
+using Lip.Sdk.PackageFile;
 using Lip.Sdk.Sources;
 using Moq;
 using Semver;
@@ -23,7 +24,7 @@ public class McmodInstallerTests {
   private static readonly LipEnvironment _client = new(McmodSide.Client, "win-x64");
 
   private readonly MockFileSystem _fs = new();
-  private readonly Mock<ICommandRunner> _commandRunner = new();
+  private readonly Mock<IHookRunner> _commandRunner = new();
   private readonly Mock<IUserInteraction> _ui = new();
   private readonly Mock<IArchiveProvider> _provider = new();
 
@@ -43,7 +44,7 @@ public class McmodInstallerTests {
                 : Task.FromException<ISource>(
                     new ArchiveUnavailableException($"none of {string.Join(", ", urls)}")));
     _installer = new SoloInstaller(
-        _fs, new McmodInstaller(_fs, _commandRunner.Object, _ui.Object));
+        _fs, new McmodInstaller(_fs, new HookRunner(_commandRunner.Object), _ui.Object));
   }
 
   private static readonly Dictionary<string, string> _legacyMoneyFiles = new() {
@@ -113,7 +114,7 @@ public class McmodInstallerTests {
     Manifest = candidate.Package.Manifest,
     Variant = candidate.Package.Variant,
     Explicit = true,
-    Source = candidate.Source.ToString(),
+    Ref = candidate.Source.ToString(),
     Commit = candidate.Archive.Commit,
     Files = [.. files],
   };
@@ -889,7 +890,7 @@ public class McmodInstallerTests {
         SelfPlacements(Placement("cfg.ini", "cfg.ini"))
             + """, "preserve": [ "cfg.ini" ], "hooks": { "pre_install": [ "reset" ] }""",
         new() { ["cfg.ini"] = "default" });
-    _commandRunner.Setup(r => r.Run("reset", _root, It.IsAny<string>()))
+    _commandRunner.Setup(r => r.Run("reset", _root))
         .Callback(() => _fs.File.Delete(Full("cfg.ini")))
         .Returns(Task.CompletedTask);
 
@@ -908,7 +909,7 @@ public class McmodInstallerTests {
         SelfPlacements(Placement("cfg.ini", "cfg.ini"), Placement("a.txt", "a.txt"))
             + """, "preserve": [ "cfg.ini" ], "hooks": { "pre_install": [ "init" ] }""",
         new() { ["cfg.ini"] = "default", ["a.txt"] = "a" });
-    _commandRunner.Setup(r => r.Run("init", _root, It.IsAny<string>()))
+    _commandRunner.Setup(r => r.Run("init", _root))
         .Callback(() => AddFile("cfg.ini", "hook"))
         .Returns(Task.CompletedTask);
 
@@ -930,10 +931,10 @@ public class McmodInstallerTests {
             + """, "preserve": [ "cfg.ini" ],"""
             + """ "hooks": { "pre_install": [ "reset" ], "post_install": [ "fail" ] }""",
         new() { ["cfg.ini"] = "default" });
-    _commandRunner.Setup(r => r.Run("reset", _root, It.IsAny<string>()))
+    _commandRunner.Setup(r => r.Run("reset", _root))
         .Callback(() => _fs.File.Delete(Full("cfg.ini")))
         .Returns(Task.CompletedTask);
-    _commandRunner.Setup(r => r.Run("fail", _root, It.IsAny<string>()))
+    _commandRunner.Setup(r => r.Run("fail", _root))
         .ThrowsAsync(new InvalidOperationException("Command failed with exit code 1"));
 
     // Act & Assert
@@ -975,8 +976,8 @@ public class McmodInstallerTests {
         """ "hooks": { "pre_install": [ "pre1", "pre2" ], "post_install": [ "post" ], "pre_uninstall": [ "x" ] } """);
     string dll = Full("mods/LegacyMoney/LegacyMoney.dll");
     List<(string Command, string Cwd, bool DllExists)> calls = [];
-    _commandRunner.Setup(r => r.Run(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()))
-        .Callback((string c, string cwd, string _) => calls.Add((c, cwd, _fs.File.Exists(dll))))
+    _commandRunner.Setup(r => r.Run(It.IsAny<string>(), It.IsAny<string>()))
+        .Callback((string c, string cwd) => calls.Add((c, cwd, _fs.File.Exists(dll))))
         .Returns(Task.CompletedTask);
 
     // Act
@@ -991,12 +992,35 @@ public class McmodInstallerTests {
   public async Task Install_PreInstallFails_ThrowsWithoutWriting() {
     // Arrange
     Candidate candidate = LegacyMoney(""" "hooks": { "pre_install": [ "fail" ] } """);
-    _commandRunner.Setup(r => r.Run("fail", It.IsAny<string>(), It.IsAny<string>()))
+    _commandRunner.Setup(r => r.Run("fail", It.IsAny<string>()))
         .ThrowsAsync(new InvalidOperationException("Command failed with exit code 1"));
 
     // Act & Assert
     await Assert.ThrowsAsync<McmodInstallException>(
         () => _installer.Install(candidate, Context()));
+    Assert.False(_fs.Directory.Exists(Full("mods")));
+  }
+
+  [Fact]
+  public async Task Install_RunnerFailsOfItsOwn_ThrowsItsFailureAsItIs() {
+    // Arrange (Host.ICommandRunner): a failure of the host, such as preparing the system, is not a
+    // failure of the hook command.
+    Candidate candidate = LegacyMoney(""" "hooks": { "pre_install": [ "check" ] } """);
+    Mock<ICommandRunner> runner = new();
+    InvalidOperationException failure = new("no Wine");
+    runner
+        .Setup(r => r.RunAsync(
+            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyDictionary<string, string>>(),
+            It.IsAny<Stream?>(), It.IsAny<CancellationToken>()))
+        .ThrowsAsync(failure);
+    SoloInstaller installer = new(_fs, new McmodInstaller(_fs, runner.Object, _ui.Object));
+
+    // Act
+    InvalidOperationException thrown = await Assert.ThrowsAsync<InvalidOperationException>(
+        () => installer.Install(candidate, Context()));
+
+    // Assert
+    Assert.Same(failure, thrown);
     Assert.False(_fs.Directory.Exists(Full("mods")));
   }
 
@@ -1024,7 +1048,7 @@ public class McmodInstallerTests {
   public async Task Install_PostInstallFails_RollsBackWrittenFiles() {
     // Arrange
     Candidate candidate = LegacyMoney(""" "hooks": { "post_install": [ "fail" ] } """);
-    _commandRunner.Setup(r => r.Run("fail", It.IsAny<string>(), It.IsAny<string>()))
+    _commandRunner.Setup(r => r.Run("fail", It.IsAny<string>()))
         .ThrowsAsync(new InvalidOperationException("Command failed with exit code 1"));
     SortedDictionary<string, string> before = Snapshot();
 
@@ -1098,7 +1122,7 @@ public class McmodInstallerTests {
       Manifest = manifest.RootElement,
       Variant = "",
       Explicit = true,
-      Source = Pack,
+      Ref = Pack,
       Commit = new string('0', 40),
       Files = ["a.txt", "keep.txt"],
     };
@@ -1110,7 +1134,7 @@ public class McmodInstallerTests {
     Assert.False(Exists("a.txt"));
     Assert.True(Exists("keep.txt"));
     Assert.False(_fs.Directory.Exists(Full("logs")));
-    _commandRunner.Verify(r => r.Run("pre", _root, It.IsAny<string>()), Times.Once);
+    _commandRunner.Verify(r => r.Run("pre", _root), Times.Once);
     _provider.VerifyNoOtherCalls();
   }
 
@@ -1218,12 +1242,12 @@ public class McmodInstallerTests {
             + """, "preserve": [ "config/a.json" ], "hooks": { "pre_install": [ "reset" ] }""",
         new() { ["a.json"] = "default" },
         id: "example.com/a");
-    _commandRunner.Setup(r => r.Run("reset", _root, It.IsAny<string>()))
+    _commandRunner.Setup(r => r.Run("reset", _root))
         .Callback(() => _fs.File.Delete(Full("config/a.json")))
         .Returns(Task.CompletedTask);
     Candidate b = Candidate($$""" "purge": [ "{{pattern}}" ] """, id: "example.com/b");
     LockFile lockFile = Lock(Locked(b, []));
-    McmodInstaller installer = new(_fs, _commandRunner.Object, _ui.Object);
+    McmodInstaller installer = new(_fs, new HookRunner(_commandRunner.Object), _ui.Object);
     WorkspaceView view = new(_fs);
     PackagePlan install = await installer.PlanInstall(a, Context(lockFile: lockFile), view);
     PackagePlan uninstall =
@@ -1411,8 +1435,8 @@ public class McmodInstallerTests {
     IReadOnlyList<string> owned = await _installer.Install(candidate, Context());
     string dll = Full("mods/LegacyMoney/LegacyMoney.dll");
     List<(string Command, string Cwd, bool DllExists)> calls = [];
-    _commandRunner.Setup(r => r.Run(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()))
-        .Callback((string c, string cwd, string _) => calls.Add((c, cwd, _fs.File.Exists(dll))))
+    _commandRunner.Setup(r => r.Run(It.IsAny<string>(), It.IsAny<string>()))
+        .Callback((string c, string cwd) => calls.Add((c, cwd, _fs.File.Exists(dll))))
         .Returns(Task.CompletedTask);
 
     // Act

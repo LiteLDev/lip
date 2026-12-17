@@ -359,7 +359,9 @@ public final class CurseForge {
         String[] parts = v.trim().split("\\.");
         if (parts.length < 3 || !parts[0].equals("1")) return null;
         try {
-            long minor = Long.parseLong(parts[1]), patch = Long.parseLong(parts[2]);
+            // A game version a.b.c-patch.d (lip-sdk(3), "Game versions") is of the line a.b.c.
+            String c = parts[2].indexOf('-') >= 0 ? parts[2].substring(0, parts[2].indexOf('-')) : parts[2];
+            long minor = Long.parseLong(parts[1]), patch = Long.parseLong(c);
             if (patch >= 1000) patch /= 100;
             return new long[] {minor, patch};
         } catch (NumberFormatException e) {

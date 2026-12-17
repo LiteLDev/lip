@@ -203,7 +203,7 @@ public sealed class GetModsPage : Page {
     ModCatalogClient catalog = Context.Catalog;
     // The catalogue is of no workspace: what was read counts whichever one is selected now.
     Context.Background(
-        () => catalog.GetIndex(),
+        () => catalog.GetIndexAsync(),
         index => {
           _loading = false;
           if (ReferenceEquals(index, _catalog)) {
@@ -284,8 +284,8 @@ public sealed class GetModsPage : Page {
   /// The file of a mod, from where the mod is listed.
   private Task<CatalogDetail> GetDetail(string id, CancellationToken cancellationToken = default) =>
       CurseForgeCatalogClient.IsProject(id)
-          ? Context.CurseForge.GetDetail(id, cancellationToken)
-          : Context.Catalog.GetDetail(id, cancellationToken);
+          ? Context.CurseForge.GetDetailAsync(id, cancellationToken)
+          : Context.Catalog.GetDetailAsync(id, cancellationToken);
 
   /// The values of the filters, from the catalogue or from what was read of CurseForge; with
   /// no source to choose when CurseForge cannot be read by this build.
@@ -308,7 +308,7 @@ public sealed class GetModsPage : Page {
     _reads++;
     Context.Background(
         async () => {
-          await feed.ReadNext();
+          await feed.ReadNextAsync();
           return true;
         },
         _ => {
@@ -717,9 +717,9 @@ public sealed class GetModsPage : Page {
 
   /// Asks for the variant and the version, among those that fit the game and the LeviLamina
   /// that the workspace has now. A workspace without a game is offered a server instead, unless
-  /// the mod is a modpack or depends on the server or the loader: lip install of it sets the
-  /// workspace up (prot/lip-install.1.scd, "Setting up"), so every version of it that does so is
-  /// offered. Without the file of the mod there is no version to choose from, and the user can
+  /// the mod is a modpack: lip install installs only a modpack there, and sets the workspace up
+  /// for it (prot/lip-install.1.scd, "The game and the loader"), so every version of it that
+  /// does so is offered. Without the file of the mod there is no version to choose from, and the user can
   /// still write one.
   private void ChooseVersion(CatalogMod mod) {
     if (_workspace is { } known) {
@@ -737,7 +737,7 @@ public sealed class GetModsPage : Page {
   }
 
   private void ChooseVersion(CatalogMod mod, CatalogWorkspace workspace) {
-    if (workspace.Game is null && !mod.DeclaresGame) {
+    if (workspace.Game is null && !mod.Modpack) {
       Context.Confirm(
           mod.Name, GetModsText.NoServer, CommonText.SetUpServer,
           () => Context.Navigate(PageId.Server, PageRequest.SetUpServer));

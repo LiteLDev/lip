@@ -19,7 +19,7 @@ permissions:
   contents: read
 
 jobs:
-  # Not for Linux on arm64, where a LeviLamina server does not run (see e2e.yml).
+  # Not for Linux on arm64, where a LeviLamina server does not run (see push-check.yml).
   build:
     runs-on: ${{ matrix.runs-on }}
     strategy:

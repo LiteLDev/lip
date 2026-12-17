@@ -2,7 +2,7 @@ using System.IO.Abstractions;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Widgets;
 using Lip.Sdk.Mcmod;
-using Lip.Sdk.Mcmod.Editing;
+using Lip.Sdk.PackageFile;
 using Semver;
 
 namespace Lip.Cli.Tui.Pages.Tools;
@@ -207,7 +207,7 @@ public sealed partial class ManifestEditor {
         },
         () => Local(PackageDraftChecks.AssetType(asset.Type) ?? PackageDraftChecks.Urls(asset)
             ?? PackageDraftChecks.Mcmod(asset, entry.Assets, entry.Dependencies.Any(
-                d => d.Package == VirtualDependency.Modpack))
+                d => d.Package == DependencyKinds.Modpack))
             ?? PackageDraftChecks.PlaceAllowed(asset))) {
       Indent = 3,
       Help = () => ManifestEditorText.AssetHelp,

@@ -1,6 +1,6 @@
 // Package install is the package installer: planning and applying the files
 // of packages, file ownership, the view of the workspace, the workspace layout
-// and the hook command runner (prot/lip-workspace.7.scd, "Environment and
+// and running hook commands (prot/lip-workspace.7.scd, "Environment and
 // layout", "Installing and uninstalling", "Atomicity" and "The .lip
 // directory").
 //
@@ -47,7 +47,6 @@
 // nothing: Windows cannot hold such a name, and Path.GetFullPath would turn
 // it into another path (e.g. "mods./" into mods).
 //
-// The process handling of DefaultCommandRunner (process tree, job object,
-// output pipes, CliWrap's argument escaping) is carried over from the 0.37
-// engine/workspace, which this package replaces.
+// Hook commands run through the host's host.CommandRunner
+// (Installer.Runner): the SDK starts no process itself.
 package install

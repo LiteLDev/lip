@@ -247,8 +247,9 @@ public class ResolverTests {
   }
 
   [Fact]
-  public async Task Resolve_ClientModpackFile_NeedsTheClientGame() {
-    // Arrange: a client entry depends on the client game, not on the server.
+  public async Task Resolve_ClientModpackFile_NamesTheGameByEitherId() {
+    // Arrange: github.com/LiteLDev/bds is an alias of the game github.com/LiteLDev/minecraft
+    // on either side (prot/lip-package.7.scd, "Dependency kinds").
     Ref withGame = LocalFile("a.mcmodpack", LipToml("modpack.local/a", "1.0.0",
         $"\"\": [ {Entry("client", "win-x64", "\"deps\": { \"@modpack\": \"*\", \"github.com/LiteLDev/minecraft\": \"1.21.130\" }")} ]"));
     Ref withServer = LocalFile("b.mcmodpack", LipToml("modpack.local/b", "1.0.0",
@@ -256,11 +257,11 @@ public class ResolverTests {
 
     // Act
     ResolveResult good = await CreateResolver().Resolve(withGame, null, s_client);
-    ResolveResult bad = await CreateResolver().Resolve(withServer, null, s_client);
+    ResolveResult alias = await CreateResolver().Resolve(withServer, null, s_client);
 
     // Assert
     Assert.Single(good.Candidates);
-    Assert.Empty(bad.Candidates);
+    Assert.Single(alias.Candidates);
   }
 
   [Fact]
@@ -291,7 +292,7 @@ public class ResolverTests {
 
     // Assert
     Assert.Empty(result.Candidates);
-    Assert.Contains("client of Minecraft", Assert.Single(result.Diagnostics));
+    Assert.Contains("launcher", Assert.Single(result.Diagnostics));
     Assert.Empty(_archives.Opened);
   }
 
@@ -999,37 +1000,30 @@ public class ResolverTests {
       """;
 
   [Theory]
-  [InlineData("", "bin-win", "1.21.1.3")]
-  [InlineData("#windows", "bin-win", "1.21.1.3")]
-  [InlineData("#linux", "bin-linux", "1.21.1.02")]
-  public async Task Resolve_Server_DefinesThePackagesItself(
-      string variant, string directory, string build) {
-    // Act: every variant has its entry for win-x64 (prot/lip-package.7.scd, "The server").
+  [InlineData("")]
+  [InlineData("#windows")]
+  [InlineData("#linux")]
+  public async Task Resolve_Server_IsTheVirtualGame(string variant) {
+    // Act: the game is a virtual dependency (prot/lip-package.7.scd, "Dependency kinds"),
+    // whose versions are those of the builds list that have a build for the build hint.
     ResolveResult result = await ServerResolver(Builds).Resolve(
         Source(Server + variant), VersionRange.Parse("<1.21.10"), s_server);
 
-    // Assert: the first build of each version for the platform of the builds of the variant; no
-    // repository is read.
-    Assert.Equal(["1.21.1", "1.21.0"], result.Candidates.Select(c => c.Package.Version.ToString()));
-    Assert.Equal(
-        [
-          $"https://www.minecraft.net/bedrockdedicatedserver/{directory}/bedrock-server-{build}.zip",
-          $"https://www.minecraft.net/bedrockdedicatedserver/{directory}/bedrock-server-1.21.0.03.zip",
-        ],
-        result.Candidates.Select(c => Assert.Single(Assert.Single(c.Package.Entry.Assets).Urls)));
+    // Assert: a package without files, of the id of the game; no repository is read.
+    // The patches of the builds are game versions too, after the releases they are of.
+    Assert.Equal(["1.21.1", "1.21.0"], result.Candidates.Where(c => !c.Package.Version.IsPrerelease)
+        .Select(c => c.Package.Version.ToString()));
+    Assert.All(result.Candidates, c => Assert.True(VirtualGame.Satisfies(
+        VersionRange.Parse("<1.21.10"), c.Package.Version)));
     Candidate candidate = result.Candidates[0];
     PackageEntry entry = candidate.Package.Entry;
     Assert.Empty(entry.Dependencies);
+    Assert.Empty(entry.Assets);
     Assert.Empty(entry.Hooks.PostInstall);
     Assert.Equal("win-x64", entry.Platform);
-    Assert.Equal(new EntryPlacement("", ""), Assert.Single(entry.Assets[0].Placements));
-    Assert.Contains(entry.PreserveFiles, glob => glob.Pattern == "server.properties");
-    Assert.Equal(
-        directory == "bin-win",
-        entry.RemoveFiles.Any(glob => glob.Pattern == "bedrock_server.exe.bak"));
-    Assert.Equal(Server + variant, candidate.Package.Identity);
+    Assert.Equal(VirtualGame.Id, candidate.Package.Identity);
+    Assert.Equal(variant.TrimStart('#'), VirtualGame.BuildHint(candidate.Source));
     Assert.Null(candidate.Archive.Commit);
-    Assert.Empty(candidate.Archive.Source.Keys);
     Assert.Empty(_reader.Counts);
     Assert.Empty(_archives.Opened);
     Assert.Equal(0, _archives.ListCount);
@@ -1055,9 +1049,6 @@ public class ResolverTests {
     // Assert
     Candidate candidate = Assert.Single(result.Candidates);
     Assert.Equal("1.21.1-patch.2", candidate.Package.Version.ToString());
-    Assert.EndsWith(
-        "/bin-win/bedrock-server-1.21.1.02.zip",
-        Assert.Single(Assert.Single(candidate.Package.Entry.Assets).Urls));
   }
 
   [Fact]
@@ -1068,7 +1059,7 @@ public class ResolverTests {
 
     // Assert
     Assert.Empty(result.Candidates);
-    Assert.Contains("no entry", Assert.Single(result.Diagnostics));
+    Assert.Contains("no version 1.21.10", Assert.Single(result.Diagnostics));
   }
 
   [Fact]
@@ -1077,10 +1068,9 @@ public class ResolverTests {
     ResolveResult result = await ServerResolver(Builds).Resolve(
         Source($"{Server}#macos"), null, s_server);
 
-    // Assert: each version names its variants instead.
+    // Assert: the build hints are "", "windows" and "linux" only.
     Assert.Empty(result.Candidates);
-    Assert.NotEmpty(result.Diagnostics);
-    Assert.All(result.Diagnostics, d => Assert.Contains("\"windows\"", d));
+    Assert.Contains("linux", Assert.Single(result.Diagnostics));
   }
 
   [Theory]

@@ -30,7 +30,7 @@ public class InstalledPackageTests {
     ["x.txt"] = version,
   };
 
-  private async Task<InstalledPackage> Listed() => Assert.Single(await _ws.Service.List());
+  private async Task<InstalledPackage> Listed() => Assert.Single(await _ws.List());
 
   [Fact]
   public async Task List_CarriesTheVariantTheSourceAndTheCommitOfTheStateFile() {
@@ -246,7 +246,7 @@ public class InstalledPackageTests {
 
     // Assert
     Dictionary<string, InstalledPackage> packages =
-        (await _ws.Service.List()).ToDictionary(p => p.Identity);
+        (await _ws.List()).ToDictionary(p => p.Identity);
     Assert.Equal("1.0.0", packages[Pkg].Version);
     Assert.Equal("1.0.0", _ws.Fs.File.ReadAllText(_ws.Path("x.txt")));
     Assert.Contains(_ws.Warnings, w => w.Contains(Pkg, StringComparison.Ordinal)

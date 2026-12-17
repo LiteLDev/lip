@@ -7,23 +7,25 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Lip.Sdk.Host;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod.Compat;
-using Lip.Sdk.Mcmod.Lock;
+using Lip.Sdk.PackageFile;
 using Lip.Sdk.Sources;
 
 namespace Lip.Sdk.Mcmod.Install;
 
 /// Thrown when installing or uninstalling a package fails (prot/lip-workspace.7.scd, "Installing
 /// and uninstalling"). Failures detected while planning leave the workspace untouched.
-public class McmodInstallException(string message, Exception? inner = null)
-    : Exception(message, inner);
+public class McmodInstallException(
+    string message, Exception? inner = null, string code = ErrorCodes.PkgOperationFailed)
+    : LipException(code, message, inner);
 
 /// Thrown when an asset of a package cannot be obtained (prot/lip-workspace.7.scd, "Installing
 /// and uninstalling" step 2). Name and Version: the package, as messages name it. IssuesUrl:
 /// where to report a problem of the package to its author, when known.
 public class AssetUnavailableException(string message, Exception inner, Candidate candidate)
-    : McmodInstallException(message, inner) {
+    : McmodInstallException(message, inner, ErrorCodes.PkgDownloadFailed) {
   public string Name { get; } = PackageDisplay.Name(candidate);
 
   public string Version { get; } = candidate.Package.Version.ToString();
@@ -38,7 +40,8 @@ public class AmbiguousPathException(string path, IReadOnlyList<string> names)
     : McmodInstallException(
         $"'{path}' names more than one file or directory of the workspace"
         + $" ({string.Join(", ", names.Select(n => $"'{n}'"))}) to the programs that Wine runs for"
-        + " a Windows platform, as they ignore case. Rename or merge them, then try again.");
+        + " a Windows platform, as they ignore case. Rename or merge them, then try again.",
+        code: ErrorCodes.PkgFileConflict);
 
 /// Installs and uninstalls packages (prot/lip-workspace.7.scd, "Installing and uninstalling").
 ///
@@ -152,20 +155,14 @@ public partial class McmodInstaller(
     // pre_install, the writes, post_install.
     List<PlannedStep> steps = [];
     if (entry.Hooks.PreInstall.Count > 0) {
-      steps.Add(new ScriptStep(
-          "pre_install", entry.Hooks.PreInstall, context.Environment.Platform));
+      steps.Add(new ScriptStep("pre_install", entry.Hooks.PreInstall));
     }
 
-    // lip itself makes bedrock_server of the Linux server executable (prot/lip-package.7.scd,
-    // "The server").
-    bool linuxServer = BedrockServer.IsServer(candidate.Source)
-        && package.Variant == BedrockServer.LinuxVariant;
     steps.AddRange(plan.Select(w => new WriteStep(
-        w.Target, w.FullPath, w.Source, w.SourceKey, entry.PreserveFiles, w.Keep,
-        linuxServer && paths.AreEqual(w.Target, BedrockServer.LinuxExecutable), w.Owned)));
+        w.Target, w.FullPath, w.Source, w.SourceKey, entry.PreserveFiles, w.Keep, false,
+        w.Owned)));
     if (entry.Hooks.PostInstall.Count > 0) {
-      steps.Add(new ScriptStep(
-          "post_install", entry.Hooks.PostInstall, context.Environment.Platform));
+      steps.Add(new ScriptStep("post_install", entry.Hooks.PostInstall));
     }
 
     return new PackagePlan(name, root, OwnedFiles(plan), steps, paths) {
@@ -264,8 +261,7 @@ public partial class McmodInstaller(
 
     List<PlannedStep> steps = [];
     if (entry.Hooks.PreUninstall.Count > 0) {
-      steps.Add(new ScriptStep(
-          "pre_uninstall", entry.Hooks.PreUninstall, context.Environment.Platform));
+      steps.Add(new ScriptStep("pre_uninstall", entry.Hooks.PreUninstall));
     }
 
     foreach ((string file, FileOverride overrode) in restores) {
@@ -309,8 +305,7 @@ public partial class McmodInstaller(
     steps.Add(new DeleteMatchesStep(ownedToDelete, entry.RemoveFiles));
 
     if (entry.Hooks.PostUninstall.Count > 0) {
-      steps.Add(new ScriptStep(
-          "post_uninstall", entry.Hooks.PostUninstall, context.Environment.Platform));
+      steps.Add(new ScriptStep("post_uninstall", entry.Hooks.PostUninstall));
     }
 
     RunTrace.Write("install", $"{package.Identity}: {files.Count} files and"
@@ -319,7 +314,8 @@ public partial class McmodInstaller(
       Hooks = entry.Hooks,
       // The packs to deactivate (prot/lip-workspace.7.scd, "Bedrock content").
       Packs = entry.Assets.Any(a => a.Type is AssetType.Mcpack or AssetType.Mcaddon)
-          ? BedrockContent.OwnedPacks(package.Files.Select(NormalizeRelative), paths)
+          ? BedrockContent.OwnedPacks(
+              package.Files.Select(NormalizeRelative), paths, context.Bedrock)
           : [],
     };
   }
@@ -351,8 +347,7 @@ public partial class McmodInstaller(
             transaction.Begin();
           }
 
-          await RunScripts(
-              plan.Name, script.Stage, script.Commands, plan.Root, script.Platform);
+          await RunScripts(plan.Name, script.Stage, script.Commands, plan.Root);
           break;
         case WriteStep write: {
             // The write rules see the target by its long names as the workspace is now: a
@@ -378,7 +373,8 @@ public partial class McmodInstaller(
                 throw new McmodInstallException(
                     $"Cannot install {plan.Name}: it writes '{target}', which belongs to {owner}."
                     + " Uninstall one of the packages first, or ask the authors of the packages to"
-                    + " resolve the conflict.");
+                    + " resolve the conflict.",
+                    code: ErrorCodes.PkgFileConflict);
               }
 
               overriddenOwner = owner;
@@ -408,7 +404,8 @@ public partial class McmodInstaller(
             }
             catch (Exception ex) when (ex is not OperationCanceledException) {
               throw new McmodInstallException(
-                  $"Cannot install {plan.Name}: lip cannot write '{target}'.", ex);
+                  $"Cannot install {plan.Name}: lip cannot write '{target}'.", ex,
+                  ErrorCodes.PkgOperationFailed);
             }
 
             // The files of a world are owned by no package.
@@ -448,7 +445,8 @@ public partial class McmodInstaller(
             }
             catch (Exception ex) when (ex is not OperationCanceledException) {
               throw new McmodInstallException(
-                  $"Cannot uninstall {plan.Name}: lip cannot restore '{restore.Target}'.", ex);
+                  $"Cannot uninstall {plan.Name}: lip cannot restore '{restore.Target}'.", ex,
+                  ErrorCodes.PkgOperationFailed);
             }
 
             owners.Release(restore.Target, plan.Name);
@@ -471,7 +469,8 @@ public partial class McmodInstaller(
             throw new McmodInstallException(
                 $"Cannot uninstall {plan.Name}: lip cannot delete"
                 + $" '{WorkspaceErrors.Show(_fs, plan.Root, delete.FullPath)}'.",
-                ex);
+                ex,
+                ErrorCodes.PkgOperationFailed);
           }
 
           break;
@@ -483,7 +482,8 @@ public partial class McmodInstaller(
             throw new McmodInstallException(
                 $"Cannot uninstall {plan.Name}: lip cannot record that it deletes the directory"
                 + $" '{WorkspaceErrors.Show(_fs, plan.Root, directory.FullPath)}'.",
-                ex);
+                ex,
+                ErrorCodes.PkgOperationFailed);
           }
 
           break;
@@ -543,7 +543,7 @@ public partial class McmodInstaller(
     }
     catch (Exception ex) when (ex is not OperationCanceledException) {
       throw new McmodInstallException(
-          $"Cannot save backup of overridden file '{target}'.", ex);
+          $"Cannot save backup of overridden file '{target}'.", ex, ErrorCodes.PkgOperationFailed);
     }
   }
 
@@ -661,11 +661,11 @@ public partial class McmodInstaller(
   /// The entry of an installed package (prot/state.json.5.scd): the entry of its variant in
   /// its recorded package file for the environment.
   public static PackageEntry LockedEntry(LockedPackage package, LipEnvironment environment) {
-    PackageFile manifest;
+    PackageFileDocument manifest;
     try {
       manifest = PackageFileParser.Parse(package.Manifest);
     }
-    catch (FormatException ex) {
+    catch (PackageFormatException ex) {
       throw new McmodInstallException(
           $"The package file that the state file ({LockStore.LipDirectory}/"
           + $"{LockStore.FileName}) records for {package.Identity} {package.Version} is invalid."
@@ -804,7 +804,8 @@ public partial class McmodInstaller(
       // Bedrock content (prot/lip-workspace.7.scd, "Bedrock content").
       if (asset.Type.IsBedrockContent()) {
         BedrockPlan bedrock = await BedrockContent.Plan(
-            label, i, asset, new BedrockContent.AssetFiles(source, files), WorldExists);
+            label, i, asset, new BedrockContent.AssetFiles(source, files), WorldExists,
+            context.Bedrock);
         foreach (BedrockWrite write in bedrock.Writes) {
           Add(write.Target, write.Source, write.Key, write.Owned);
         }
@@ -842,7 +843,8 @@ public partial class McmodInstaller(
       throw new McmodInstallException(
           $"Cannot install {label}: it would overwrite files that belong to other installed"
           + $" packages: {string.Join(", ", conflicts)}. Uninstall those packages first, or ask"
-          + " the authors of the packages to resolve the conflict.");
+          + " the authors of the packages to resolve the conflict.",
+          code: ErrorCodes.PkgFileConflict);
     }
 
     List<PlannedWrite> plan = [];
@@ -938,18 +940,33 @@ public partial class McmodInstaller(
   private static List<string> OwnedFiles(List<PlannedWrite> plan) =>
       [.. plan.Where(w => !w.Keep && w.Owned).Select(w => w.Target)];
 
+  // Hook commands get the environment variables of the host, and none of lip's own.
+  private static readonly IReadOnlyDictionary<string, string> _noEnvironment =
+      new Dictionary<string, string>();
+
   private async Task RunScripts(
       string name,
       string stage,
       IReadOnlyList<string> commands,
-      string root,
-      string platform) {
+      string root) {
     foreach (string command in commands) {
       RunTrace.Write("install", $"{name}: running the {stage} command '{command}'");
       try {
-        await _commandRunner.Run(command, root, platform);
+        int exitCode = await _commandRunner.RunAsync(
+            root, command, _noEnvironment, output: null, CancellationToken.None);
+        if (exitCode != 0) {
+          CommandFailedException failed = new(
+              $"The command exited with code {exitCode}. Its output is shown above and in the"
+              + " trace of the full report.");
+          failed.Data["Command"] = command;
+          failed.Data["Working directory"] = root;
+          failed.Data["Exit code"] = exitCode;
+          throw failed;
+        }
       }
-      catch (Exception ex) {
+      catch (CommandFailedException ex) {
+        // What else the command runner throws is the host's failure, not the command's, and is
+        // thrown as it is (Host.ICommandRunner).
         throw new McmodInstallException(
             $"In the {stage} hook of {name}, the command '{command}' failed. lip undoes the file"
             + " changes of this operation, but not what hook commands changed.",

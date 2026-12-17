@@ -3,6 +3,7 @@ using System.Text;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod.Install;
 using Lip.Sdk.Mcmod.Lock;
+using Lip.Sdk.PackageFile;
 using Lip.Sdk.Sources;
 
 namespace Lip.Sdk.Mcmod;
@@ -13,9 +14,12 @@ namespace Lip.Sdk.Mcmod;
 public static class ContentAdoption {
   /// The packages that adopting the content of the workspace at root adds to the state file, in
   /// order, each with its archive, which is to be kept below .lip/local (LocalContentStore) as its
-  /// source says. Content that cannot be read is left alone.
+  /// source says, and its package file with its entry for environment. The packs and the worlds
+  /// are those of the directories of layout, none when it is unavailable. Content that cannot be
+  /// read is left alone.
   public static async Task<IReadOnlyList<(LockedPackage Package, byte[] Archive)>> Find(
-      IFileSystem fs, string root, LockFile lockFile, LocalContentStore store) {
+      IFileSystem fs, string root, LockFile lockFile, LocalContentStore store,
+      LipEnvironment environment, Engine.BedrockLayout layout) {
     List<string> owned = [.. lockFile.Packages.SelectMany(p => p.Files)];
     HashSet<string> identities = [
       .. lockFile.Packages.Select(p => PackageNames.Fold(p.Identity)),
@@ -29,10 +33,12 @@ public static class ContentAdoption {
         string directory, string name, AssetType type, IReadOnlyList<string> also, bool owns) {
       try {
         DirectorySource source = new(fs, Full(fs, root, directory));
-        if (await LocalContent.Read(source, name, type) is not { } package
-            || !identities.Add(PackageNames.Fold(package.Id))) {
+        if (await LocalContent.Read(source, name, type) is not { } read
+            || !identities.Add(PackageNames.Fold(read.Id))) {
           return;
         }
+
+        LocalContentPackage package = read with { Environment = environment };
 
         byte[] archive = LocalContent.Archive(package, await LocalContent.Zip(source));
         List<string> files = owns
@@ -44,7 +50,7 @@ public static class ContentAdoption {
           Manifest = document.Json,
           Variant = "",
           Explicit = true,
-          Source = Ref.FromFile(store.PathOf(root, archive)).ToString(),
+          Ref = Ref.FromFile(store.PathOf(root, archive)).ToString(),
           Files = files,
         }, archive));
         RunTrace.Write("workspace", $"Adopting {directory}/ as {package.Id} {package.Version}");
@@ -63,10 +69,13 @@ public static class ContentAdoption {
       }
     }
 
+    if (layout.UnavailableReason is not null) {
+      return adopted;
+    }
+
     // The unowned pack directories of each pack id, those of behavior_packs first.
     List<(string Directory, string Name, string Id)> packs = [];
-    foreach (string kind in (string[])[
-        BedrockContent.BehaviorPacksDirectory, BedrockContent.ResourcePacksDirectory]) {
+    foreach (string kind in (string[])[layout.BehaviorPacks, layout.ResourcePacks]) {
       foreach (string name in Subdirectories(fs, root, kind)) {
         string directory = $"{kind}/{name}";
         if (!Owned(directory) && PackId(fs, root, directory) is string id) {
@@ -83,8 +92,8 @@ public static class ContentAdoption {
       }
     }
 
-    foreach (string world in Subdirectories(fs, root, BedrockContent.WorldsDirectory)) {
-      string directory = $"{BedrockContent.WorldsDirectory}/{world}";
+    foreach (string world in Subdirectories(fs, root, layout.Worlds)) {
+      string directory = $"{layout.Worlds}/{world}";
       if (fs.File.Exists(Full(fs, root, $"{directory}/level.dat"))) {
         await Adopt(directory, world, AssetType.Mcworld, [], owns: false);
       }

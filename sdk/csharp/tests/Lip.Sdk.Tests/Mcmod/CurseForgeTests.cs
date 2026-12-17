@@ -1,7 +1,8 @@
 using System.Text;
 using System.Text.Json.Nodes;
 using Lip.Sdk.Mcmod;
-using Lip.Sdk.Mcmod.Lock;
+using Lip.Sdk.PackageFile;
+using CurseForgeApi = Lip.Sdk.Mcmod.CurseForge;
 
 namespace Lip.Sdk.Tests.Mcmod;
 
@@ -99,7 +100,7 @@ public class CurseForgeTests {
     LockedPackage a = Assert.Single(lockFile.Packages, p => p.Id == "curseforge.com/100");
     Assert.Equal("20.0.0", a.Version);
     Assert.Null(a.Commit);
-    Assert.Equal("curseforge.com/100", a.Source);
+    Assert.Equal("curseforge.com/100", a.Ref);
     Assert.Equal("40.0.0", Assert.Single(lockFile.Packages, p => p.Id == "curseforge.com/200").Version);
     Assert.DoesNotContain(lockFile.Packages, p => p.Id == "curseforge.com/999");
   }
@@ -137,7 +138,7 @@ public class CurseForgeTests {
     AddProject(100, Addon(Bp), gameId: 432, files: [File(20, "A.mcaddon")]);
 
     // Act / Assert
-    InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(
+    LipException ex = await Assert.ThrowsAsync<LipException>(
         () => _ws.Service.Install(["curseforge.com/100"], _options));
     Assert.Contains("not one of Minecraft Bedrock", ex.ToString(), StringComparison.Ordinal);
   }
@@ -148,7 +149,7 @@ public class CurseForgeTests {
     AddProject(100, Addon(Bp), files: [File(20, "A.mcaddon", downloadable: false), File(19, "A.jar")]);
 
     // Act / Assert
-    InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(
+    LipException ex = await Assert.ThrowsAsync<LipException>(
         () => _ws.Service.Install(["curseforge.com/100"], _options));
     Assert.Contains("download it from the website", ex.ToString(), StringComparison.Ordinal);
   }
@@ -174,7 +175,7 @@ public class CurseForgeTests {
     Assert.Equal("20.0.0", package.Version);
     Assert.Equal(">=1.21.0 <1.21.10 || >=1.20.80 <1.20.90",
         package.Manifest.GetProperty("variants").GetProperty("")[0].GetProperty("deps")
-            .GetProperty(BedrockServer.Repository).GetString());
+            .GetProperty(VirtualGame.Id).GetString());
   }
 
   [Fact]
@@ -192,7 +193,7 @@ public class CurseForgeTests {
     LockFile lockFile = await ws.Lock();
     Assert.DoesNotContain(lockFile.Packages, p => p.Id == "curseforge.com/100");
     Assert.Equal(WorkspaceHarness.GameVersion,
-        Assert.Single(lockFile.Packages, p => p.Id == BedrockServer.Repository).Version);
+        Assert.Single(lockFile.Packages, p => VirtualGame.Is(p.Id)).Version);
   }
 
   [Fact]
@@ -260,7 +261,7 @@ public class CurseForgeTests {
     ]);
 
     // Act
-    CurseForge project = await CurseForge.Load(
+    CurseForgeApi project = await CurseForgeApi.Load(
         "curseforge.com/100", url => Task.FromResult(ws.CurseForgeApi[url]));
 
     // Assert
@@ -278,7 +279,7 @@ public class CurseForgeTests {
   [InlineData(new[] { "1.6", "Java 1.20", "26", "1.2.3.4" }, ">=1.6.0 <1.6.10")]
   [InlineData(new string[0], null)]
   public void GameRange_GameLinesFromHighestToLowest(string[] games, string? expected) =>
-      Assert.Equal(expected, CurseForge.GameRange(
+      Assert.Equal(expected, CurseForgeApi.GameRange(
           System.Text.Json.JsonSerializer.SerializeToElement(new { gameVersions = games })));
 
   [Theory]
@@ -289,13 +290,13 @@ public class CurseForgeTests {
   [InlineData("curseforge.com/minecraft-bedrock/addons/x", false)]
   [InlineData("www.curseforge.com/100", false)]
   public void IsRepository_MatchesProjectIdsOnly(string location, bool expected) =>
-      Assert.Equal(expected, CurseForge.IsRepository(location));
+      Assert.Equal(expected, CurseForgeApi.IsRepository(location));
 
   // Without an API key, which the SDK has none of its own, nothing is read.
   [Fact]
   public async Task Get_WithoutAnApiKey_ThrowsArchiveUnavailableException() {
     ArchiveUnavailableException ex = await Assert.ThrowsAsync<ArchiveUnavailableException>(
-        () => CurseForge.Get($"{CurseForge.ApiUrl}/mods/7", apiKey: ""));
+        () => CurseForgeApi.Get($"{CurseForgeApi.ApiUrl}/mods/7", apiKey: ""));
 
     Assert.Contains("no CurseForge API key", ex.Message);
   }

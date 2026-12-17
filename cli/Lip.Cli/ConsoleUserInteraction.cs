@@ -1,4 +1,5 @@
 using System.Text;
+using Lip.Cli.Host;
 using Lip.Sdk.Infrastructure;
 using Spectre.Console;
 
@@ -35,7 +36,7 @@ public class ConsoleUserInteraction(IAnsiConsole console, Invocation invocation)
     if (_invocation.IsInputRedirected || _invocation.IsErrorRedirected) {
       throw new CannotAskException(
           $"lip needs {question}, but cannot ask for it: standard input or standard error is not"
-          + " a terminal.");
+          + " a terminal.", HostErrorCodes.CannotAsk);
     }
 
     string prompt = $"Enter {Markup.Escape(question)}:";
@@ -48,7 +49,8 @@ public class ConsoleUserInteraction(IAnsiConsole console, Invocation invocation)
     _console.Markup(prompt + " ");
     return await ReadLine(_invocation.OpenStandardInput())
         ?? throw new CannotAskException(
-            $"lip needs {question}, but standard input ended before it was answered.");
+            $"lip needs {question}, but standard input ended before it was answered.",
+            HostErrorCodes.CannotAsk);
   }
 
   /// Runs at once with other calls: their bars share one display, which Spectre.Console allows

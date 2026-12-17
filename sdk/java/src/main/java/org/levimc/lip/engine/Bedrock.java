@@ -127,13 +127,16 @@ public final class Bedrock {
         String name = clean(levelName);
         if (!name.isEmpty()) return name;
         String path = url == null ? "" : url;
-        try {
-            URI u = new URI(path);
-            if (u.getRawPath() != null) path = u.getPath();
-        } catch (Exception e) {
-            int k = path.indexOf('?');
-            if (k < 0) k = path.indexOf('#');
-            if (k >= 0) path = path.substring(0, k);
+        // An embedded asset names a file of its archive, not a URL: it is read as it is written.
+        if (path.contains("://")) {
+            try {
+                URI u = new URI(path);
+                if (u.getRawPath() != null) path = u.getPath();
+            } catch (Exception e) {
+                int k = path.indexOf('?');
+                if (k < 0) k = path.indexOf('#');
+                if (k >= 0) path = path.substring(0, k);
+            }
         }
         while (path.endsWith("/")) path = path.substring(0, path.length() - 1);
         String last = path.substring(path.lastIndexOf('/') + 1);

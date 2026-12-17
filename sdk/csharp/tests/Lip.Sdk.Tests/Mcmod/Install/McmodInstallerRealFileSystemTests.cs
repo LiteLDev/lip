@@ -4,7 +4,7 @@ using System.Text.Json;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod;
 using Lip.Sdk.Mcmod.Install;
-using Lip.Sdk.Mcmod.Lock;
+using Lip.Sdk.PackageFile;
 using Moq;
 using Semver;
 
@@ -27,9 +27,17 @@ public class McmodInstallerRealFileSystemTests : IDisposable {
   }
 
   public void Dispose() {
-    if (Directory.Exists(_root)) {
-      Directory.Delete(_root, recursive: true);
+    // The runner waits for each hook command to exit, but on Windows the directory of a process
+    // that has just exited (cmd.exe) can stay in use for a moment: delete it again until it goes.
+    for (int attempt = 1; Directory.Exists(_root); attempt++) {
+      try {
+        Directory.Delete(_root, recursive: true);
+      }
+      catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && attempt < 20) {
+        Thread.Sleep(100);
+      }
     }
+
     GC.SuppressFinalize(this);
   }
 
@@ -71,7 +79,7 @@ public class McmodInstallerRealFileSystemTests : IDisposable {
 
     FileSystem fs = new();
     SoloInstaller installer =
-        new(fs, new McmodInstaller(fs, new CommandRunner(), new Mock<IUserInteraction>().Object));
+        new(fs, new McmodInstaller(fs, new ShellCommandRunner(), new Mock<IUserInteraction>().Object));
     InstallContext context = new(
         _root,
         new LipEnvironment(McmodSide.Server, _hostPlatform),
@@ -99,7 +107,7 @@ public class McmodInstallerRealFileSystemTests : IDisposable {
       Manifest = package.Manifest,
       Variant = package.Variant,
       Explicit = true,
-      Source = package.Id,
+      Ref = package.Id,
       Commit = archive.Commit,
       Files = [.. owned],
     }, context);
@@ -108,65 +116,6 @@ public class McmodInstallerRealFileSystemTests : IDisposable {
     Assert.False(Directory.Exists(Path.Combine(_root, "mods", "LegacyMoney")));
     Assert.True(Directory.Exists(Path.Combine(_root, "mods")));
     Assert.True(File.Exists(Path.Combine(_root, "post_uninstall.txt")));
-  }
-
-  [Theory]
-  [InlineData("github.com/LiteLDev/bds#linux", true)]
-  [InlineData("github.com/LiteLDev/bds#windows", false)]
-  [InlineData("example.com/other#linux", false)]
-  public async Task Install_LinuxServer_MakesBedrockServerExecutable(
-      string source, bool executable) {
-    // Arrange: lip itself gives bedrock_server of the variant "linux" of the server the mode
-    // 0755 when it does not run on Windows (prot/lip-package.7.scd, "The server").
-    const string url = "https://example.com/bedrock-server.zip";
-    Mock<IArchiveProvider> provider = new();
-    provider.Setup(p => p.OpenAsset(It.Is<IReadOnlyList<string>>(u => u.Single() == url)))
-        .ReturnsAsync(new ZipSource(WorkspaceHarness.Zip(new() {
-          ["bedrock_server"] = "elf",
-          ["server.properties"] = "props",
-        })));
-    using JsonDocument entryJson = JsonDocument.Parse($$"""
-        {
-          "side": "server",
-          "platform": "win-x64",
-          "assets": [ { "type": "zip", "urls": [ "{{url}}" ], "place": [ { "src": "", "dest": "" } ] } ]
-        }
-        """);
-    PackageEntry entry = PackageFileParser.ParseEntry(entryJson.RootElement);
-    Ref reference = Ref.Parse(source, allowFile: false);
-    Package package = new(reference.Target, reference.Variant, SemVersion.Parse("1.21.0"), entry) {
-      Manifest = Resolution.TestCandidates.Manifest(
-          reference.Target, "1.21.0", reference.Variant, entry),
-    };
-    ArchiveHandle archive = new(
-        $"{source}@1.21.0", new ZipSource(WorkspaceHarness.Zip(new() { ["lip.toml"] = "{}" })),
-        null);
-    Candidate candidate = Candidate.Create(package, archive, reference, provider.Object);
-    FileSystem fs = new();
-    SoloInstaller installer =
-        new(fs, new McmodInstaller(fs, new CommandRunner(), new Mock<IUserInteraction>().Object));
-    InstallContext context = new(
-        _root,
-        new LipEnvironment(McmodSide.Server, "win-x64"),
-        new LockFile { Side = "server", Platform = "win-x64", Packages = [] },
-        false);
-
-    // Act
-    await installer.Install(candidate, context);
-
-    // Assert
-    string server = Path.Combine(_root, "bedrock_server");
-    Assert.Equal("elf", File.ReadAllText(server));
-    if (!OperatingSystem.IsWindows()) {
-      const UnixFileMode execute =
-          UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute;
-      Assert.Equal(
-          executable ? (UnixFileMode)0b111_101_101 : File.GetUnixFileMode(server) & ~execute,
-          File.GetUnixFileMode(server));
-      Assert.Equal(
-          UnixFileMode.None,
-          File.GetUnixFileMode(Path.Combine(_root, "server.properties")) & execute);
-    }
   }
 
   // 8.3 short names (Windows): a path through the short name of a directory names what the long
@@ -266,7 +215,7 @@ public class McmodInstallerRealFileSystemTests : IDisposable {
         "", new() { ["foo.dll"] = "second" });
     FileSystem fs = new();
     McmodInstaller installer =
-        new(fs, new CommandRunner(), new Mock<IUserInteraction>().Object);
+        new(fs, new ShellCommandRunner(), new Mock<IUserInteraction>().Object);
     WorkspaceView view = new(fs);
     PackagePlan firstPlan = await installer.PlanInstall(first, Context(), view);
     PackagePlan secondPlan = await installer.PlanInstall(second, Context(), view);
@@ -708,7 +657,7 @@ public class McmodInstallerRealFileSystemTests : IDisposable {
   private static SoloInstaller Installer() {
     FileSystem fs = new();
     return new(
-        fs, new McmodInstaller(fs, new CommandRunner(), new Mock<IUserInteraction>().Object));
+        fs, new McmodInstaller(fs, new ShellCommandRunner(), new Mock<IUserInteraction>().Object));
   }
 
   private InstallContext Context(LockFile? lockFile = null, string platform = "win-x64") => new(
@@ -744,7 +693,7 @@ public class McmodInstallerRealFileSystemTests : IDisposable {
     Manifest = candidate.Package.Manifest,
     Variant = candidate.Package.Variant,
     Explicit = true,
-    Source = candidate.Source.ToString(),
+    Ref = candidate.Source.ToString(),
     Commit = candidate.Archive.Commit,
     Files = [.. files],
   };

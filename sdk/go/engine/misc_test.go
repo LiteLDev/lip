@@ -103,7 +103,7 @@ func TestInstallToothLockDryRunWritesNothing(t *testing.T) {
 	h := newHarness(t)
 	h.addInstalledLibAndApp()
 	before := h.snapshot()
-	h.must(h.e.Install(context.Background(), []string{otherID}, true, false, false))
+	h.must(h.e.Install(context.Background(), []string{otherID}, OperationOptions{DryRun: true}))
 	equalMaps(t, h.snapshot(), before)
 }
 

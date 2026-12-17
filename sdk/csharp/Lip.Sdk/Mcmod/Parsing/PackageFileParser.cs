@@ -9,11 +9,13 @@ namespace Lip.Sdk.Mcmod;
 
 /// Thrown when a package file, or an entry of one, is not valid (prot/lip.toml.5.scd), or when
 /// a tooth.json cannot be read (prot/lip-compatibility.7.scd, "tooth.json").
-public class PackageFormatException(string message, Exception? inner = null)
-    : FormatException(message, inner);
+public class PackageFormatException(
+    string message, Exception? inner = null)
+    : LipException(ErrorCodes.PkgInvalidPackage, message, inner);
 
 /// The package file is of a format newer than this lip knows; updating lip helps.
-public sealed class NewerPackageFormatException(string message) : PackageFormatException(message);
+public sealed class NewerPackageFormatException(string message)
+    : PackageFormatException(message);
 
 /// Parses and validates package files (lip.schema.toml and prot/lip.toml.5.scd), and entries,
 /// also those derived from a tooth.json (prot/lip-compatibility.7.scd, "tooth.json") that the
@@ -90,13 +92,13 @@ public static partial class PackageFileParser {
 
   /// Parses a package file, the bytes of lip.toml. Throws PackageFormatException when it is not
   /// valid.
-  public static PackageFile Parse(byte[] toml) {
+  public static PackageFileDocument Parse(byte[] toml) {
     using JsonDocument json = ParseToml(toml);
     return Parse(json.RootElement);
   }
 
   /// Parses a package file. Throws PackageFormatException when it is not valid.
-  public static PackageFile Parse(JsonElement root) {
+  public static PackageFileDocument Parse(JsonElement root) {
     RequireObject(root, "$");
     int? format = Format(root);
     if (format > PackageFormat.Format) {
@@ -146,7 +148,7 @@ public static partial class PackageFileParser {
       entries[variant.Name] = list;
     }
 
-    return new PackageFile {
+    return new PackageFileDocument {
       Id = id,
       Version = version,
       Variants = entries,
@@ -199,11 +201,24 @@ public static partial class PackageFileParser {
     // The entry of a modpack may have any number of mods (prot/lip.toml.5.scd, "Keys").
     if (deps?.Modpack != true && assets.Count(a => a.Type == AssetType.Mcmod) > 1) {
       throw Invalid($"{path}.assets", "has more than one asset of type \"mcmod\", which only the"
-          + $" entry of a modpack (with \"{VirtualDependency.Modpack}\" in \"deps\") may have");
+          + $" entry of a modpack (with \"{DependencyKinds.Modpack}\" in \"deps\") may have");
+    }
+
+    McmodSide side = ReadRequired(element, "side", path, ReadSide);
+    // A game dependency of an entry of the side "client" takes no build hint
+    // (prot/lip-package.7.scd, "Dependency kinds").
+    if (side == McmodSide.Client && element.TryGetProperty("deps", out JsonElement keys)) {
+      foreach (JsonProperty key in keys.EnumerateObject()) {
+        if (!DependencyKinds.IsFake(key.Name)
+            && DependencyKinds.Classify(key.Name) is { IsGame: true, Variant.Length: > 0 }) {
+          throw Invalid($"{path}.deps[\"{key.Name}\"]",
+              "a game dependency of an entry of the side \"client\" takes no variant");
+        }
+      }
     }
 
     return new PackageEntry {
-      Side = ReadRequired(element, "side", path, ReadSide),
+      Side = side,
       Platform = ReadRequired(element, "platform", path, (e, p) => {
         string platform = ReadString(e, p);
         return IsPlatform(platform)
@@ -238,7 +253,7 @@ public static partial class PackageFileParser {
           ? side
           : throw Invalid(path, "must be \"server\" or \"client\"");
 
-  /// The dependencies of "deps", and whether it has the virtual dependency "@modpack".
+  /// The dependencies of "deps", and whether it has the fake dependency "@modpack".
   private sealed record Deps(List<PackageDependency> Dependencies, bool Modpack);
 
   private static Deps ReadDependencies(JsonElement element, string path) {
@@ -248,13 +263,19 @@ public static partial class PackageFileParser {
     bool modpack = false;
     foreach (JsonProperty property in element.EnumerateObject()) {
       string memberPath = $"{path}[\"{property.Name}\"]";
-      if (VirtualDependency.Is(property.Name)) {
+      // "@library" is a marker only, and any other fake key is ignored, whatever its value
+      // (prot/lip-package.7.scd, "Dependency kinds").
+      if (DependencyKinds.IsIgnored(property.Name)) {
+        continue;
+      }
+
+      if (DependencyKinds.IsFake(property.Name)) {
         string value = ReadString(property.Value, memberPath);
-        if (VirtualDependency.Problem(property.Name, value) is { } problem) {
+        if (DependencyKinds.FakeProblem(property.Name, value) is { } problem) {
           throw Invalid(memberPath, problem);
         }
 
-        modpack = true;
+        modpack |= property.Name == DependencyKinds.Modpack;
         continue;
       }
 
@@ -264,6 +285,10 @@ public static partial class PackageFileParser {
           || source.Kind != RefKind.Spec || source.GitRef is not null) {
         throw Invalid(memberPath, $"'{property.Name}' is not <package id> or "
             + $"<package id>#<variant>{(error is null ? "" : $" ({error})")}");
+      }
+
+      if (DependencyKinds.VirtualProblem(property.Name) is { } virtualProblem) {
+        throw Invalid(memberPath, virtualProblem);
       }
 
       string text = ReadString(property.Value, memberPath);

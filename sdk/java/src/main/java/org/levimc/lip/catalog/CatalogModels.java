@@ -23,53 +23,158 @@ public final class CatalogModels {
     private CatalogModels() {
     }
 
-    public final static class Pkg {
-        public final String identifier;
-        public final String name;
+    public final static class Package {
+        final String identifier;
+        public String identifier() {
+            return identifier;
+        }
+        final String name;
+        public String name() {
+            return name;
+        }
+        final String description;
         /** The listing's description (what the list shows and the search reads): the catalogue index's, else the detail's. */
-        public final String description;
+        public String description() {
+            return description;
+        }
+        final String fullDescription;
         /** The detail's whole description (the package page), else the listing's. */
-        public final String fullDescription;
-        /** The GitHub owner. */
-        public final String author;
-        public final List<String> tags;
-        public final String avatarUrl;
-        public final String projectUrl;
-        public final String license;
-        public final String licenseFamily;
+        public String fullDescription() {
+            return fullDescription;
+        }
+        final String author;
+        /** The GitHub owner, the same as {@link #owner}. */
+        public String author() {
+            return author;
+        }
+        final String owner;
+        /** The owner of the repository: the author, at https://github.com/&lt;owner&gt;. */
+        public String owner() {
+            return owner;
+        }
+        final List<String> tags;
+        public List<String> tags() {
+            return tags;
+        }
+        final String avatarUrl;
+        public String avatarUrl() {
+            return avatarUrl;
+        }
+        final String projectUrl;
+        public String projectUrl() {
+            return projectUrl;
+        }
+        final String license;
+        public String license() {
+            return license;
+        }
+        final String licenseFamily;
+        public String licenseFamily() {
+            return licenseFamily;
+        }
+        final double stars;
         /** Stars as the catalogue counts them ({@link Popularity#count}); 0 when unknown. */
-        public final double stars;
+        public double stars() {
+            return stars;
+        }
+        final long downloads;
         /** Downloads as the catalogue counts them ({@link Popularity#count}); 0 when unknown. */
-        public final long downloads;
+        public long downloads() {
+            return downloads;
+        }
+        final double percentile;
         /**
          * The share of the whole catalogue index ranked above this package ({@link Popularity}): 0 is the most
          * popular; 1 when unknown (a package fetched on its own).
          */
-        public final double percentile;
+        public double percentile() {
+            return percentile;
+        }
+        final long heat;
         /** The heat value shown with a flame ({@link Popularity}); -1 when unknown. */
-        public final long heat;
-        public final String updated;
+        public long heat() {
+            return heat;
+        }
+        final String updated;
+        public String updated() {
+            return updated;
+        }
+        final long updatedMs;
         /** {@link #updated} in epoch milliseconds; 0 when unknown. */
-        public final long updatedMs;
-        /** When the repository was created, in epoch milliseconds; 0 when unknown. */
-        public final long createdMs;
+        public long updatedMs() {
+            return updatedMs;
+        }
+        final String created;
+        /** When the repository was created, as the catalogue writes it; "" when unknown. */
+        public String created() {
+            return created;
+        }
+        final long createdMs;
+        /** {@link #created} in epoch milliseconds; 0 when unknown. */
+        public long createdMs() {
+            return createdMs;
+        }
+        final List<String> side;
+        /** The sides that entries of the latest version run on, as the catalogue lists them ({@code side}). */
+        public List<String> side() {
+            return side;
+        }
+        final List<String> platform;
+        /** The platforms that entries of the latest version run on, as the catalogue lists them ({@code platform}). */
+        public List<String> platform() {
+            return platform;
+        }
+        final List<String> gameVersions;
         /** The catalogue's game versions of the client (e.g. "1.26.60"), newest first: {@code games.client}; none when unknown. */
-        public final List<String> gameVersions;
+        public List<String> gameVersions() {
+            return gameVersions;
+        }
+        final Map<String, String> deps;
         /** What the latest version depends on, by bare id as the catalogue names it (ranges joined by " || "). */
-        public final Map<String, String> deps;
-        public final List<String> versions;
-        public final List<String> llRanges;
-        public final String preferredVariant;
+        public Map<String, String> deps() {
+            return deps;
+        }
+        final List<String> versions;
+        public List<String> versions() {
+            return versions;
+        }
+        final List<String> llRanges;
+        public List<String> llRanges() {
+            return llRanges;
+        }
+        final String preferredVariant;
+        public String preferredVariant() {
+            return preferredVariant;
+        }
+        final List<CatalogModels.Variant> variants;
         /** The client variants for the platform of the instances, the preferred one first. */
-        public final List<CatalogModels.Variant> variants;
-        public final List<CatalogModels.PackageFile> files;
+        public List<CatalogModels.Variant> variants() {
+            return variants;
+        }
+        final List<CatalogModels.PackageFile> files;
+        public List<CatalogModels.PackageFile> files() {
+            return files;
+        }
+        final boolean modpack;
         /**
          * Whether the latest version is a modpack: its {@code kinds} has "modpack" (lip-catalog(7), "Members"), as the
          * catalogue index lists it, else as its file of the catalogue does.
          */
-        public final boolean modpack;
+        public boolean modpack() {
+            return modpack;
+        }
+        final List<String> kinds;
+        /**
+         * What the latest version installs, as the catalogue's {@code kinds} say: "modpack" alone, else any of "mod",
+         * "addon", "world" and "library"; without them ["modpack"] for a modpack, else ["mod"]. "library" is added
+         * when the package declares {@code @library = "*"}, explicitly or implicitly
+         * ({@link org.levimc.lip.ids.Dependency#declaresLibrary}).
+         */
+        public List<String> kinds() {
+            return kinds;
+        }
 
-        Pkg(Detail d, String identifier, String name, String description, String author, String license,
+        Package(Detail d, String identifier, String name, String description, String author, String license,
             Map<String, String> deps, CatalogModels.Variant preferred, List<CatalogModels.Variant> variants) {
             this.identifier = identifier;
             this.name = name;
@@ -77,6 +182,7 @@ public final class CatalogModels {
             String full = CatalogStrings.trim(d.description);
             this.fullDescription = full.isEmpty() ? description : full;
             this.author = author;
+            this.owner = author;
             this.tags = Collections.unmodifiableList(new ArrayList<>(Detail.list(d.tags)));
             this.avatarUrl = Catalog.Index.normalizeHttpUrl(d.logo);
             String project = Catalog.Index.normalizeHttpUrl(d.repository);
@@ -89,7 +195,10 @@ public final class CatalogModels {
             this.heat = d.catalogHeat != null ? d.catalogHeat : -1;
             this.updated = CatalogStrings.trim(d.updated);
             this.updatedMs = Catalog.Search.updatedTime(updated);
+            this.created = CatalogStrings.trim(d.created);
             this.createdMs = Catalog.Search.updatedTime(d.created);
+            this.side = strings(d.side);
+            this.platform = strings(d.platform);
             List<String> client = Detail.Games.client(d.games);
             this.gameVersions = client != null ? client : Collections.<String>emptyList();
             this.deps = Collections.unmodifiableMap(deps);
@@ -99,15 +208,37 @@ public final class CatalogModels {
             this.variants = Collections.unmodifiableList(new ArrayList<>(variants));
             this.files = preferred.files;
             this.modpack = d.catalogModpack != null ? d.catalogModpack : isModpack(d.kinds);
+            List<String> kinds = new ArrayList<>();
+            if (modpack) {
+                kinds.add(KIND_MODPACK);
+            } else {
+                for (String k : strings(d.kinds)) if ("mod".equals(k) || "addon".equals(k) || "world".equals(k) || KIND_LIBRARY.equals(k)) kinds.add(k);
+                if (kinds.isEmpty()) kinds.add("mod");
+                if (!kinds.contains(KIND_LIBRARY) && Catalog.Index.declaresLibrary(d, identifier)) {
+                    kinds.add(KIND_LIBRARY);
+                }
+            }
+            this.kinds = Collections.unmodifiableList(kinds);
+        }
+
+        /** The non-empty strings of a list, trimmed, each once. */
+        private static List<String> strings(List<String> values) {
+            Set<String> out = new LinkedHashSet<>();
+            for (String v : Detail.list(values)) {
+                String t = CatalogStrings.trim(v);
+                if (!t.isEmpty()) out.add(t);
+            }
+            return Collections.unmodifiableList(new ArrayList<>(out));
         }
 
         /** p with other variants (its preferred one among them, by key). */
-        private Pkg(Pkg p, List<CatalogModels.Variant> variants) {
+        private Package(Package p, List<CatalogModels.Variant> variants) {
             this.identifier = p.identifier;
             this.name = p.name;
             this.description = p.description;
             this.fullDescription = p.fullDescription;
             this.author = p.author;
+            this.owner = p.owner;
             this.tags = p.tags;
             this.avatarUrl = p.avatarUrl;
             this.projectUrl = p.projectUrl;
@@ -119,12 +250,16 @@ public final class CatalogModels {
             this.heat = p.heat;
             this.updated = p.updated;
             this.updatedMs = p.updatedMs;
+            this.created = p.created;
             this.createdMs = p.createdMs;
+            this.side = p.side;
+            this.platform = p.platform;
             this.gameVersions = p.gameVersions;
             this.deps = p.deps;
             this.preferredVariant = p.preferredVariant;
             this.variants = Collections.unmodifiableList(new ArrayList<>(variants));
             this.modpack = p.modpack;
+            this.kinds = p.kinds;
             CatalogModels.Variant preferred = null;
             for (CatalogModels.Variant v : variants) if (v.key.equals(p.preferredVariant)) preferred = v;
             if (preferred == null) preferred = variants.get(0);
@@ -133,8 +268,8 @@ public final class CatalogModels {
             this.files = preferred.files;
         }
 
-        Pkg withVariants(List<CatalogModels.Variant> variants) {
-            return new Pkg(this, variants);
+        Package withVariants(List<CatalogModels.Variant> variants) {
+            return new Package(this, variants);
         }
 
         boolean matchesGames(Collection<String> games) {
@@ -177,7 +312,7 @@ public final class CatalogModels {
 
         @Override
         public String toString() {
-            return "Pkg{" + identifier + "}";
+            return "Package{" + identifier + "}";
         }
     }
 
@@ -189,9 +324,18 @@ public final class CatalogModels {
     public final static class Detail {
         /** An entry of a variant: its side ("server" or "client"), platform (a RID) and dependencies. */
         public static final class Entry {
-            public String side;
-            public String platform;
-            public Map<String, String> deps;
+            String side;
+            public String side() {
+                return side;
+            }
+            String platform;
+            public String platform() {
+                return platform;
+            }
+            Map<String, String> deps;
+            public Map<String, String> deps() {
+                return deps;
+            }
         }
 
         /**
@@ -199,8 +343,14 @@ public final class CatalogModels {
          * the catalogue derives them along the dependencies; a side is absent when unknown.
          */
         public static final class Games {
-            public List<String> server;
-            public List<String> client;
+            List<String> server;
+            public List<String> server() {
+                return server;
+            }
+            List<String> client;
+            public List<String> client() {
+                return client;
+            }
 
             /** The client's versions, trimmed and without empty ones; null when unknown (absent, or listing none). */
             static List<String> client(Games g) {
@@ -219,69 +369,184 @@ public final class CatalogModels {
          * {@code client} of the file of LeviLamina is read, for the loader list ({@link LoaderDb#fromDetail}).
          */
         public static final class Builds {
-            public List<String> client;
+            List<String> client;
+            public List<String> client() {
+                return client;
+            }
         }
 
         public static final class Version {
-            public String version;
+            String version;
+            public String version() {
+                return version;
+            }
+            Games games;
             /** The catalogue's games of this version; null when the catalogue gives none. */
-            public Games games;
+            public Games games() {
+                return games;
+            }
+            Builds builds;
             /** The catalogue's builds of this version; null when the catalogue gives none. */
-            public Builds builds;
+            public Builds builds() {
+                return builds;
+            }
+            Integer format;
             /** 4 for a version read from a lip.toml; null for one read from a tooth.json (format 3 and older). */
-            public Integer format;
+            public Integer format() {
+                return format;
+            }
+            Map<String, List<Entry>> variants;
             /** Variant name ("" is the default variant) to its entries, in the document's order. */
-            public Map<String, List<Entry>> variants;
+            public Map<String, List<Entry>> variants() {
+                return variants;
+            }
         }
 
         /** The version, and the variant of it, that the catalogue offers. */
         public static final class Latest {
-            public String version;
-            public String variant;
+            String version;
+            public String version() {
+                return version;
+            }
+            String variant;
+            public String variant() {
+                return variant;
+            }
         }
 
         /** A dependency as the catalogue names it; url is set when it has a page. */
         public static final class Ref {
-            public String id;
-            public String url;
+            String id;
+            public String id() {
+                return id;
+            }
+            String url;
+            public String url() {
+                return url;
+            }
         }
 
         public static final class Readme {
-            public String file;
-            public String lang;
-            public String text;
+            String file;
+            public String file() {
+                return file;
+            }
+            String lang;
+            public String lang() {
+                return lang;
+            }
+            String text;
+            public String text() {
+                return text;
+            }
         }
 
-        public String id;
-        public String name;
-        public String description;
-        public String owner;
-        public String logo;
-        public String repository;
-        public String license;
-        public String updated;
-        public String created;
-        public double stars;
-        public double downloads;
-        public List<String> tags;
-        /** What the latest version installs: "modpack" alone, or any of "mod", "addon" and "world". */
-        public List<String> kinds;
+        String id;
+        public String id() {
+            return id;
+        }
+        String name;
+        public String name() {
+            return name;
+        }
+        String description;
+        public String description() {
+            return description;
+        }
+        String owner;
+        public String owner() {
+            return owner;
+        }
+        String logo;
+        public String logo() {
+            return logo;
+        }
+        String repository;
+        public String repository() {
+            return repository;
+        }
+        String license;
+        public String license() {
+            return license;
+        }
+        String updated;
+        public String updated() {
+            return updated;
+        }
+        String created;
+        public String created() {
+            return created;
+        }
+        double stars;
+        public double stars() {
+            return stars;
+        }
+        double downloads;
+        public double downloads() {
+            return downloads;
+        }
+        List<String> tags;
+        public List<String> tags() {
+            return tags;
+        }
+        List<String> side;
+        /** The sides that entries of the latest version run on ("server", "client"). */
+        public List<String> side() {
+            return side;
+        }
+        List<String> platform;
+        /** The platforms that entries of the latest version run on (RIDs). */
+        public List<String> platform() {
+            return platform;
+        }
+        List<String> kinds;
+        /** What the latest version installs: "modpack" alone, or any of "mod", "addon", "world" and "library". */
+        public List<String> kinds() {
+            return kinds;
+        }
+        Games games;
         /** The catalogue's games of the mod (over its versions); null when the catalogue gives none. */
-        public Games games;
-        public Latest latest;
+        public Games games() {
+            return games;
+        }
+        Latest latest;
+        public Latest latest() {
+            return latest;
+        }
+        Map<String, Ref> dependencies;
         /** Lower-case bare id to the dependency. */
-        public Map<String, Ref> dependencies;
+        public Map<String, Ref> dependencies() {
+            return dependencies;
+        }
+        List<Version> versions;
         /** Newest first. */
-        public List<Version> versions;
-        public List<Readme> readmes;
+        public List<Version> versions() {
+            return versions;
+        }
+        List<Readme> readmes;
+        public List<Readme> readmes() {
+            return readmes;
+        }
+        String catalogDescription;
         /** Not in the document: the description the catalogue index lists. */
-        public String catalogDescription;
+        public String catalogDescription() {
+            return catalogDescription;
+        }
+        Double catalogPercentile;
         /** Not in the document: the package's percentile over the catalogue index ({@link Popularity}); null when unknown. */
-        public Double catalogPercentile;
+        public Double catalogPercentile() {
+            return catalogPercentile;
+        }
+        Long catalogHeat;
         /** Not in the document: the package's heat value over the catalogue index ({@link Popularity}); null when unknown. */
-        public Long catalogHeat;
+        public Long catalogHeat() {
+            return catalogHeat;
+        }
+        Boolean catalogModpack;
         /** Not in the document: whether the kinds of the catalogue index make the package a modpack; null when it was not listed. */
-        public Boolean catalogModpack;
+        public Boolean catalogModpack() {
+            return catalogModpack;
+        }
 
         public static Detail parse(String json) {
             try {
@@ -305,60 +570,125 @@ public final class CatalogModels {
 
     /** A README of a package: its file name, its language (a BCP 47 tag, "" when none) and its text. */
     public static final class ReadmeEntry {
-        public final String file;
-        public final String lang;
-        public final String text;
+        final String file;
+        public String file() {
+            return file;
+        }
+        final String lang;
+        public String lang() {
+            return lang;
+        }
+        final String text;
+        public String text() {
+            return text;
+        }
 
         public ReadmeEntry(String file, String lang, String text) {
             this.file = file == null ? "" : file;
             this.lang = lang == null ? "" : lang;
             this.text = text == null ? "" : text;
         }
+
+        /**
+         * The README to show in an interface whose language is language ("en", "zh-Hans" or "zh-Hant"), as levimc.org
+         * picks it: the one in that language (ASCII case-insensitively); for Chinese, else the one in the other script,
+         * else any other Chinese one; else the first. Null when there is none.
+         */
+        public static ReadmeEntry pick(List<ReadmeEntry> readmes, String language) {
+            if (readmes == null || readmes.isEmpty()) return null;
+            String lang = language == null ? "" : language;
+            String[] wanted = "zh-Hans".equals(lang) ? new String[]{"zh-Hans", "zh-Hant"}
+                    : "zh-Hant".equals(lang) ? new String[]{"zh-Hant", "zh-Hans"} : new String[]{lang};
+            for (String w : wanted) {
+                for (ReadmeEntry r : readmes) if (r != null && CatalogStrings.asciiEqualsIgnoreCase(r.lang, w)) return r;
+            }
+            if (lang.startsWith("zh")) {
+                for (ReadmeEntry r : readmes) if (r != null && chinese(r.lang)) return r;
+            }
+            for (ReadmeEntry r : readmes) if (r != null) return r;
+            return null;
+        }
+
+        private static boolean chinese(String lang) {
+            if (lang == null) return false;
+            String l = CatalogStrings.asciiLower(lang);
+            return l.equals("zh") || l.startsWith("zh-") || l.startsWith("zh_");
+        }
     }
 
-    /** The virtual dependency that marks a modpack, and its only value (lip.toml(5), "Keys"). */
+    /** The fake dependency that marks a modpack, and its only value (lip-package(7), "Dependency kinds"). */
     public static final String MODPACK_KEY = "@modpack", MODPACK_RANGE = "*";
 
     /** The kind of a modpack in {@code kinds} (lip-catalog(7), "Members"). */
     public static final String KIND_MODPACK = "modpack";
+
+    /** The kind of a prerequisite library in {@code kinds}, which a package marks with {@code @library}. */
+    public static final String KIND_LIBRARY = "library";
 
     /** Whether {@code kinds} makes a mod a modpack: it has "modpack" (lip-catalog(7), "Members"). */
     public static boolean isModpack(Collection<String> kinds) {
         return kinds != null && kinds.contains(KIND_MODPACK);
     }
 
-    /** Whether a key of "deps" is a virtual dependency: it starts with "@" and names no package. */
-    public static boolean isVirtualDependency(String key) {
+    /** Whether a key of "deps" is a fake dependency, which names no package: it starts with "@" ({@code @modpack}). */
+    public static boolean isFakeDependency(String key) {
         return key != null && key.trim().startsWith("@");
     }
 
     public final static class PackageFile {
-        public final String version;
-        public final Map<String, String> dependencies;
-        public final List<String> llRanges;
+        final String version;
+        public String version() {
+            return version;
+        }
+        final Map<String, String> dependencies;
+        public Map<String, String> dependencies() {
+            return dependencies;
+        }
+        final List<String> llRanges;
+        public List<String> llRanges() {
+            return llRanges;
+        }
+        final List<String> gameRanges;
         /**
          * The ranges of its game dependency: the client game {@code github.com/LiteLDev/minecraft}, a virtual package
          * the game of the instance satisfies (lip-package(7), "The client game"). Empty when it names none.
          */
-        public final List<String> gameRanges;
+        public List<String> gameRanges() {
+            return gameRanges;
+        }
+        final List<String> catalogGames;
         /**
          * The catalogue's games of the client for this version ("major.minor.patch"), derived along its dependencies;
          * null when the catalogue gives none, and then its own ranges decide ({@link Versions#runsOn}).
          */
-        public final List<String> catalogGames;
+        public List<String> catalogGames() {
+            return catalogGames;
+        }
         final boolean platformSpecificGames;
-        public final boolean lipManifest;
+        final boolean lipManifest;
+        public boolean lipManifest() {
+            return lipManifest;
+        }
+        final Map<String, String> otherDependencies;
         /** Its dependencies on packages to install: neither LeviLamina nor the client game. */
-        public final Map<String, String> otherDependencies;
-        /** Whether the version is a modpack: its deps have the virtual dependency "@modpack" (lip.toml(5), "Keys"). */
-        public final boolean modpack;
+        public Map<String, String> otherDependencies() {
+            return otherDependencies;
+        }
+        final boolean modpack;
+        /** Whether the version is a modpack: its deps have the fake dependency "@modpack" (lip-package(7), "Dependency kinds"). */
+        public boolean modpack() {
+            return modpack;
+        }
         /** The platforms of its client entries (none for a file built by hand: availability unknown). */
         private final Set<String> platforms;
+        final boolean inherited;
         /**
          * Whether {@link #llRanges} and {@link #gameRanges} are inherited along its dependencies, as it declares none
          * of its own (lip-catalog(7), "Compatibility of the client"; {@link Catalog.Index#build}).
          */
-        public final boolean inherited;
+        public boolean inherited() {
+            return inherited;
+        }
 
         /** deps: what lip derives for the entry of the platform (blank keys and ranges dropped). */
         PackageFile(String version, Map<String, String> deps, Collection<String> platforms) {
@@ -388,7 +718,7 @@ public final class CatalogModels {
                 if (nk.isEmpty() || rng.isEmpty()) {
                     continue;
                 }
-                if (isVirtualDependency(nk)) {
+                if (isFakeDependency(nk)) {
                     modpack |= MODPACK_KEY.equals(nk) && MODPACK_RANGE.equals(rng);
                     continue;
                 }
@@ -473,11 +803,26 @@ public final class CatalogModels {
     }
 
     public final static class Variant {
-        public final String key;
-        public final String packageIdentifier;
-        public final List<String> versions;
-        public final List<String> llRanges;
-        public final List<CatalogModels.PackageFile> files;
+        final String key;
+        public String key() {
+            return key;
+        }
+        final String packageIdentifier;
+        public String packageIdentifier() {
+            return packageIdentifier;
+        }
+        final List<String> versions;
+        public List<String> versions() {
+            return versions;
+        }
+        final List<String> llRanges;
+        public List<String> llRanges() {
+            return llRanges;
+        }
+        final List<CatalogModels.PackageFile> files;
+        public List<CatalogModels.PackageFile> files() {
+            return files;
+        }
 
         public Variant(String key, String packageIdentifier, List<CatalogModels.PackageFile> files) {
             this.key = key == null ? "" : key;
@@ -540,12 +885,8 @@ public final class CatalogModels {
         private static final Pattern DIGITS = Pattern.compile("^[0-9]+$");
         private static final Pattern COMPARATOR = Pattern.compile("^(>=|<=|>|<|=)\\s*(.+)$", Pattern.DOTALL);
 
-        public static String normalizeSemverInput(String s) {
-            s = CatalogStrings.trim(s);
-            if (!s.isEmpty() && (s.charAt(0) == 'v' || s.charAt(0) == 'V')) {
-                s = s.substring(1);
-            }
-            return s;
+        static String normalizeSemverInput(String s) {
+            return org.levimc.lip.versions.Versions.normalizeSemverInput(s);
         }
 
         /** s as a SemVer after an optional leading "v"; null when it is not one. */
@@ -553,7 +894,6 @@ public final class CatalogModels {
             return SemVer.parse(normalizeSemverInput(s));
         }
 
-        /** Like {@link #parseSemver}, with a missing minor or patch read as 0. */
         static SemVer parseLoose(String v) {
             String s = normalizeSemverInput(v);
             String core = s.split("[-+]", 2)[0];
@@ -563,29 +903,12 @@ public final class CatalogModels {
             return SemVer.parse(core + rest);
         }
 
-        /** Versions by SemVer precedence (lenient), above any other text, which compares case-insensitively. */
-        public static int compare(String a, String b) {
-            SemVer av = parseLoose(a), bv = parseLoose(b);
-            if (av != null && bv != null) return Integer.signum(av.compareTo(bv));
-            if (av != null || bv != null) return av != null ? 1 : -1;
-            return Integer.signum(Catalog.TEXT_ORDER.compare(normalizeSemverInput(a), normalizeSemverInput(b)));
+        static int compare(String a, String b) {
+            return org.levimc.lip.versions.Versions.compare(a, b);
         }
 
-        /** Dotted versions segment by segment, numerically where both segments are numbers (game versions). */
-        public static int compareVersions(String a, String b) {
-            String[] as = (a == null ? "" : a).split("\\.", -1);
-            String[] bs = (b == null ? "" : b).split("\\.", -1);
-            int n = Math.max(as.length, bs.length);
-            for (int i = 0; i < n; i++) {
-                String ai = i < as.length ? as[i] : "0";
-                String bi = i < bs.length ? bs[i] : "0";
-                int c = DIGITS.matcher(ai).matches() && DIGITS.matcher(bi).matches()
-                        ? new BigInteger(ai).compareTo(new BigInteger(bi)) : ai.equals(bi) ? 0 : Catalog.TEXT_ORDER.compare(ai, bi);
-                if (c != 0) {
-                    return Integer.signum(c);
-                }
-            }
-            return 0;
+        static int compareVersions(String a, String b) {
+            return org.levimc.lip.versions.Versions.compareVersions(a, b);
         }
 
         public static int comparePlanVersions(String a, String b) {
@@ -796,13 +1119,12 @@ public final class CatalogModels {
             return !target.isEmpty() && !normalizeSemverInput(modVersion).equalsIgnoreCase(normalizeSemverInput(target));
         }
 
-        /** A pre-release is a version with a "-" (a SemVer pre-release), as every LeviMC client reads it. */
-        public static boolean isPrerelease(String v) {
-            return CatalogStrings.trim(v).contains("-");
+        static boolean isPrerelease(String v) {
+            return org.levimc.lip.versions.Versions.isPrerelease(v);
         }
 
-        public static boolean isStable(String v) {
-            return !isPrerelease(v);
+        static boolean isStable(String v) {
+            return org.levimc.lip.versions.Versions.isStable(v);
         }
     }
 
@@ -837,10 +1159,22 @@ public final class CatalogModels {
     public final static class InstallState {
         public static final InstallState NOT_INSTALLED = new InstallState(false, false, "", "");
 
-        public final boolean installed;
-        public final boolean explicit;
-        public final String installedVersion;
-        public final String error;
+        final boolean installed;
+        public boolean installed() {
+            return installed;
+        }
+        final boolean explicit;
+        public boolean explicit() {
+            return explicit;
+        }
+        final String installedVersion;
+        public String installedVersion() {
+            return installedVersion;
+        }
+        final String error;
+        public String error() {
+            return error;
+        }
 
         public InstallState(boolean installed, boolean explicit, String installedVersion, String error) {
             this.installed = installed;

@@ -34,7 +34,7 @@ public class PackageFileParserTests {
   private static JsonObject WithMembers(string members) =>
       WithEntry($$"""{ "side": "server", "platform": "win-x64", {{members}} }""");
 
-  private static PackageFile Parse(JsonNode? document) {
+  private static PackageFileDocument Parse(JsonNode? document) {
     if (document is JsonObject && !HasNull(document)) {
       return PackageFileParser.Parse(TomlJson.SerializeToUtf8Bytes(Element(document)));
     }
@@ -75,7 +75,7 @@ public class PackageFileParserTests {
     JsonObject document = Valid();
 
     // Act
-    PackageFile file = Parse(document);
+    PackageFileDocument file = Parse(document);
 
     // Assert
     Assert.Equal("example.com/owner/tool", file.Id);
@@ -121,7 +121,7 @@ public class PackageFileParserTests {
         """);
 
     // Act
-    PackageFile file = PackageFileParser.Parse(toml);
+    PackageFileDocument file = PackageFileParser.Parse(toml);
 
     // Assert
     Assert.Equal(SemVersion.Parse("1.0.0"), file.Version);
@@ -278,7 +278,7 @@ public class PackageFileParserTests {
     document["id"] = id;
 
     // Act
-    PackageFile file = Parse(document);
+    PackageFileDocument file = Parse(document);
 
     // Assert
     Assert.Equal(id, file.Id);
@@ -322,7 +322,7 @@ public class PackageFileParserTests {
     document["version"] = version;
 
     // Act
-    PackageFile file = Parse(document);
+    PackageFileDocument file = Parse(document);
 
     // Assert
     Assert.Equal(SemVersion.Parse(version), file.Version);
@@ -356,7 +356,7 @@ public class PackageFileParserTests {
         """[ { "side": "client", "platform": "win-x64" } ]""");
 
     // Act
-    PackageFile file = Parse(document);
+    PackageFileDocument file = Parse(document);
 
     // Assert
     Assert.Equal(["", variant], file.Variants.Keys.Order(StringComparer.Ordinal));
@@ -388,7 +388,7 @@ public class PackageFileParserTests {
     document["variants"] = new JsonObject();
 
     // Act
-    PackageFile file = Parse(document);
+    PackageFileDocument file = Parse(document);
 
     // Assert
     Assert.Empty(file.Variants);
@@ -557,7 +557,7 @@ public class PackageFileParserTests {
         """);
 
     // Act
-    PackageFile file = Parse(document);
+    PackageFileDocument file = Parse(document);
 
     // Assert
     Assert.Equal(
@@ -620,6 +620,26 @@ public class PackageFileParserTests {
     Assert.Equal("example.com/a", Assert.Single(entry.Dependencies).Source.Target);
   }
 
+  [Theory]
+  [InlineData(""" "@library": "*" """)]
+  [InlineData(""" "@foo": "*" """)]
+  [InlineData(""" "@Modpack": "1" """)]
+  [InlineData(""" "@": 3 """)]
+  [InlineData(""" "@x": { "a": 1 } """)]
+  public void Parse_LibraryOrUndefinedFakeDependency_IsNoDependencyAndNoModpack(string member) {
+    // Arrange: "@library" marks a library; any other undefined "@" key is ignored, whatever
+    // its value (prot/lip-package.7.scd, "Dependency kinds").
+    JsonObject document = WithMembers(
+        $$""" "deps": { {{member}}, "example.com/a": "^1.0.0" } """);
+
+    // Act
+    PackageEntry entry = ParseEntry(document);
+
+    // Assert
+    Assert.False(entry.Modpack);
+    Assert.Equal("example.com/a", Assert.Single(entry.Dependencies).Source.Target);
+  }
+
   [Fact]
   public void Parse_WithoutModpack_IsNoModpack() {
     // Act
@@ -633,15 +653,58 @@ public class PackageFileParserTests {
   [InlineData("@modpack", "^1.0.0")]
   [InlineData("@modpack", "1.0.0")]
   [InlineData("@modpack", "")]
-  [InlineData("@Modpack", "*")]
-  [InlineData("@foo", "*")]
-  [InlineData("@", "*")]
-  public void Parse_InvalidVirtualDependency_Throws(string key, string range) {
+  [InlineData("@library", "1.0.0")]
+  [InlineData("@library", "1")]
+  [InlineData("@library", "")]
+  [InlineData("minecraft#arm64", "*")]
+  [InlineData("github.com/LiteLDev/bds#client", "*")]
+  public void Parse_InvalidFakeOrVirtualDependency_Throws(string key, string range) {
     // Arrange
     JsonObject document = WithMembers($$""" "deps": { "{{key}}": "{{range}}" } """);
 
     // Act & Assert
     AssertInvalid(document, $"$.variants[\"\"][0].deps[\"{key}\"]");
+  }
+
+  [Theory]
+  [InlineData("\"@Modpack\": \"*\"")]
+  [InlineData("\"@foo\": \"1.0.0\"")]
+  [InlineData("\"@\": 1")]
+  [InlineData("\"@library\": \"*\"")]
+  public void Parse_LibraryOrUnknownFakeDependency_IsNoDependencyNorModpack(string member) {
+    // Arrange
+    JsonObject document = WithMembers($$""" "deps": { {{member}}, "example.com/a": "*" } """);
+
+    // Act
+    PackageEntry entry = ParseEntry(document);
+
+    // Assert
+    Assert.False(entry.Modpack);
+    Assert.Equal("example.com/a", Assert.Single(entry.Dependencies).Source.Target);
+  }
+
+  [Theory]
+  [InlineData("minecraft#linux")]
+  [InlineData("bds#windows")]
+  public void Parse_ClientGameWithABuild_Throws(string key) {
+    // Arrange
+    JsonObject document = WithEntry(
+        $$"""{ "side": "client", "platform": "win-x64", "deps": { "{{key}}": "*" } }""");
+
+    // Act & Assert
+    AssertInvalid(document, $"$.variants[\"\"][0].deps[\"{key}\"]");
+  }
+
+  [Theory]
+  [InlineData("minecraft#linux")]
+  [InlineData("minecraft#windows")]
+  [InlineData("bds#linux")]
+  public void Parse_GameWithABuild_IsValid(string key) {
+    // Act
+    PackageEntry entry = ParseEntry(WithMembers($$""" "deps": { "{{key}}": "*" } """));
+
+    // Assert
+    Assert.Single(entry.Dependencies);
   }
 
   [Theory]
@@ -918,7 +981,7 @@ public class PackageFileParserTests {
         """);
 
     // Act
-    PackageFile file = Parse(document);
+    PackageFileDocument file = Parse(document);
 
     // Assert
     Assert.All(file.Variants[""], e => Assert.Equal(0, e.McmodAsset));
@@ -1077,7 +1140,7 @@ public class PackageFileParserTests {
     document["info"] = new JsonObject { ["logo"] = logo };
 
     // Act
-    PackageFile file = Parse(document);
+    PackageFileDocument file = Parse(document);
 
     // Assert
     Assert.Equal(logo, file.Json.GetProperty("info").GetProperty("logo").GetString());
@@ -1106,7 +1169,7 @@ public class PackageFileParserTests {
     document["info"] = JsonNode.Parse("""{ "avatar_url": "logo.png" }""");
 
     // Act
-    PackageFile file = Parse(document);
+    PackageFileDocument file = Parse(document);
 
     // Assert
     Assert.Equal("example.com/owner/tool", file.Id);
@@ -1158,7 +1221,7 @@ public class PackageFileParserTests {
     string toml = "# comment\n" + TomlJson.Serialize(Valid());
 
     // Act
-    PackageFile file = PackageFileParser.Parse(Encoding.UTF8.GetBytes(toml));
+    PackageFileDocument file = PackageFileParser.Parse(Encoding.UTF8.GetBytes(toml));
 
     // Assert
     Assert.Equal("example.com/owner/tool", file.Id);
@@ -1224,7 +1287,7 @@ public class PackageFileParserTests {
     byte[] bytes = [.. Encoding.UTF8.Preamble, .. TomlJson.SerializeToUtf8Bytes(Element(Valid()))];
 
     // Act
-    PackageFile file = PackageFileParser.Parse(bytes);
+    PackageFileDocument file = PackageFileParser.Parse(bytes);
 
     // Assert
     Assert.Equal("example.com/owner/tool", file.Id);

@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Lip.Sdk.Mcmod;
 using Lip.Sdk.Mcmod.Compat;
+using Lip.Sdk.PackageFile;
 
 namespace Lip.Sdk.Tests.Mcmod.Compat;
 
@@ -74,7 +75,7 @@ public class ToothLockMigrationTests {
     string before = _ws.Fs.File.ReadAllText(ToothLockPath);
 
     // Act
-    IReadOnlyList<InstalledPackage> packages = await _ws.Service.List();
+    IReadOnlyList<InstalledPackage> packages = await _ws.List();
 
     // Assert
     Assert.Equal(
@@ -102,7 +103,7 @@ public class ToothLockMigrationTests {
           (Lib, false, Lib, (string?)libCommit),
           (App, true, App, appCommit),
         ],
-        lockFile.Packages.Take(2).Select(p => (p.Identity, p.Explicit, p.Source, p.Commit)));
+        lockFile.Packages.Take(2).Select(p => (p.Identity, p.Explicit, p.Ref, p.Commit)));
     Assert.Equal(["lib/lib.dll"], lockFile.Packages[0].Files);
     Assert.Equal(["app/app.dll"], lockFile.Packages[1].Files);
     Assert.Equal(Other, lockFile.Packages[2].Identity);
@@ -192,7 +193,7 @@ public class ToothLockMigrationTests {
     await _ws.Service.Uninstall([Other], _options);
 
     // Act
-    IReadOnlyList<InstalledPackage> packages = await _ws.Service.List();
+    IReadOnlyList<InstalledPackage> packages = await _ws.List();
 
     // Assert
     Assert.Empty(packages);
@@ -213,7 +214,7 @@ public class ToothLockMigrationTests {
     _ws.AddTag(Other, "1.0.0", new() { ["lip.toml"] = WorkspaceHarness.LipToml(Other, "1.0.0") });
 
     // Act
-    Assert.Empty(await _ws.Service.List());
+    Assert.Empty(await _ws.List());
     await _ws.Service.Install([Other], _options);
 
     // Assert
@@ -260,7 +261,7 @@ public class ToothLockMigrationTests {
 
     // Assert
     LockedPackage package = Assert.Single(lockFile.Packages);
-    Assert.Equal(($"{Lib}#lua", $"{Lib}#lua", "lua"), (package.Identity, package.Source, package.Variant));
+    Assert.Equal(($"{Lib}#lua", $"{Lib}#lua", "lua"), (package.Identity, package.Ref, package.Variant));
     Assert.Equal(new string('a', 40), package.Commit);
     Assert.Equal(["x.dll"], package.Files);
   }

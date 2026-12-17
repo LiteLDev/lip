@@ -1,8 +1,11 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Lip.Sdk.Config;
+using Lip.Sdk.Host;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Json;
 using Lip.Sdk.Mcmod;
+using Lip.Sdk.Modpack;
 using Lip.Sdk.PublicApi;
 using Lip.Sdk.Services;
 using Lip.Sdk.Tests.Mcmod;
@@ -21,7 +24,7 @@ public class LipClientTests {
         _ws.Fs,
         _ws.Ui.Object,
         _cacheService.Object,
-        new ConfigService(_ws.Fs, _ws.Ui.Object),
+        new ConfigStore(_ws.Fs, _ws.Ui.Object),
         _ws.Service);
   }
 
@@ -68,7 +71,7 @@ public class LipClientTests {
     _ws.AddFile("lip.toml", "{}");
 
     // Act & Assert
-    InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(_client.Init);
+    LipException ex = await Assert.ThrowsAsync<LipException>(_client.Init);
     Assert.Contains("lip.toml already exists", ex.Message);
     Assert.Contains("delete lip.toml", ex.Message);
     Assert.Equal("{}", _ws.Fs.File.ReadAllText(_ws.Path("lip.toml")));
@@ -142,7 +145,7 @@ public class LipClientTests {
     // Assert: prot/lip-compatibility.7.scd, "lip pkg migrate", a valid package file.
     byte[] bytes = _ws.Fs.File.ReadAllBytes(_ws.Path("lip.toml"));
     Assert.StartsWith("format = 4\n", System.Text.Encoding.UTF8.GetString(bytes));
-    PackageFile packageFile = PackageFileParser.Parse(bytes);
+    PackageFileDocument packageFile = PackageFileParser.Parse(bytes);
     Assert.Equal(
         ("github.com/test/repo", "1.2.3"), (packageFile.Id, packageFile.Version.ToString()));
     JsonNode document = Toml(bytes)!;
@@ -225,7 +228,7 @@ public class LipClientTests {
 
   [Fact]
   public async Task Migrate_NoToothJson_ThrowsAndWritesNothing() {
-    await Assert.ThrowsAsync<InvalidOperationException>(_client.Migrate);
+    await Assert.ThrowsAsync<LipException>(_client.Migrate);
     Assert.False(_ws.Exists("lip.toml"));
   }
 
@@ -237,7 +240,7 @@ public class LipClientTests {
     _ws.AddFile("lip.toml", "mine");
 
     // Act & Assert
-    await Assert.ThrowsAsync<InvalidOperationException>(_client.Migrate);
+    await Assert.ThrowsAsync<LipException>(_client.Migrate);
     Assert.Equal(original, _ws.Fs.File.ReadAllText(_ws.Path("tooth.json")));
     Assert.Equal("mine", _ws.Fs.File.ReadAllText(_ws.Path("lip.toml")));
     _ws.Ui.Verify(u => u.Ask(It.IsAny<string>()), Times.Never);
@@ -252,7 +255,7 @@ public class LipClientTests {
     _ws.AddFile("tooth.json", content);
 
     // Act & Assert
-    await Assert.ThrowsAsync<InvalidOperationException>(_client.Migrate);
+    await Assert.ThrowsAsync<LipException>(_client.Migrate);
     Assert.Equal(content, _ws.Fs.File.ReadAllText(_ws.Path("tooth.json")));
     Assert.False(_ws.Exists("lip.toml"));
   }
@@ -274,7 +277,7 @@ public class LipClientTests {
     _ws.Ui.Setup(u => u.Ask(It.IsAny<string>())).ReturnsAsync("github.com/owner/repo");
 
     // Act
-    LipClient client = LipClient.Create(_ws.Fs, _ws.Ui.Object);
+    LipClient client = LipClient.Create(_ws.Fs, _ws.Ui.Object, new HostServices(Mock.Of<ICommandRunner>()));
     await client.Init();
 
     // Assert
@@ -289,7 +292,7 @@ public class LipClientTests {
     _ws.Fs.AddFile(_liprcPath, new("""{ "github_proxy": "https://proxy.com" }"""));
 
     // Act
-    LipClient client = LipClient.Create(_ws.Fs, _ws.Ui.Object);
+    LipClient client = LipClient.Create(_ws.Fs, _ws.Ui.Object, new HostServices(Mock.Of<ICommandRunner>()));
     await client.List();
 
     // Assert
@@ -307,13 +310,15 @@ public class LipClientTests {
     // Arrange: a package installed from a local directory, so that no command reaches GitHub.
     const string id = "example.com/lib";
     const string liprc = """{ "github_proxy": "https://proxy.com" }""";
+    // lip install installs a package other than a pack only in a workspace with a game.
+    _ws.AddGame();
     _ws.AddFile("pkg/lip.toml", WorkspaceHarness.LipToml(id, "1.0.0"));
     if (command != "install") {
       await _ws.Service.Install(["./pkg"], new());
     }
 
     _ws.Fs.AddFile(_liprcPath, new(liprc));
-    LipClient client = LipClient.Create(_ws.Fs, _ws.Ui.Object);
+    LipClient client = LipClient.Create(_ws.Fs, _ws.Ui.Object, new HostServices(Mock.Of<ICommandRunner>()));
     CancellationToken ct = TestContext.Current.CancellationToken;
 
     // Act
@@ -333,9 +338,10 @@ public class LipClientTests {
   [Fact]
   public async Task Create_InstallWithoutDryRun_MigratesLiprc() {
     // Arrange
+    _ws.AddGame();
     _ws.AddFile("pkg/lip.toml", WorkspaceHarness.LipToml("example.com/lib", "1.0.0"));
     _ws.Fs.AddFile(_liprcPath, new("""{ "github_proxy": "https://proxy.com" }"""));
-    LipClient client = LipClient.Create(_ws.Fs, _ws.Ui.Object);
+    LipClient client = LipClient.Create(_ws.Fs, _ws.Ui.Object, new HostServices(Mock.Of<ICommandRunner>()));
 
     // Act
     await client.Install(
@@ -361,7 +367,7 @@ public class LipClientTests {
     };
 
     // Act
-    LipClient client = LipClient.Create(fs, _ws.Ui.Object);
+    LipClient client = LipClient.Create(fs, _ws.Ui.Object, new HostServices(Mock.Of<ICommandRunner>()));
     await client.Init();
     IOException ex = await Assert.ThrowsAsync<IOException>(client.List);
 
@@ -404,9 +410,11 @@ public class LipClientTests {
     (IEnumerable<string> explicitPackages, IEnumerable<string> implicitPackages) =
         await _client.List();
 
-    // Assert
+    // Assert: the game that the host reports comes first.
     Assert.Equal(
-        ["example.com/b@2.0.0", "example.com/a@2.0.0", "example.com/v#x@1.0.0"], explicitPackages);
+        [$"{VirtualGame.Id}@1.21.1", "example.com/b@2.0.0", "example.com/a@2.0.0",
+            "example.com/v#x@1.0.0"],
+        explicitPackages);
     Assert.Equal(["example.com/c@2.0.0"], implicitPackages);
   }
 
@@ -437,7 +445,7 @@ public class LipClientTests {
     // Assert
     Assert.Equal("2.0.0", plan.Version);
     Assert.Equal(
-        [new PinnedPackage(BedrockServer.Repository, WorkspaceHarness.GameVersion)], plan.Pinned);
+        [new PinnedPackage(GameDependency.ClientGame, WorkspaceHarness.GameVersion)], plan.Pinned);
     Assert.Equal(["worlds/One"], plan.Worlds.Select(w => w.Path));
     Assert.Empty(noWorlds.Worlds);
     Assert.Empty(_ws.Fs.Directory.GetFiles(_ws.Root, "*.mcmodpack"));

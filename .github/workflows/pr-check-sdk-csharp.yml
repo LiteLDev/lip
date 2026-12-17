@@ -1,0 +1,72 @@
+name: PR Check (C# SDK)
+
+# Lints and tests the C# SDK (sdk/csharp/) on pull requests affecting it or the shared protocol/build
+# files. Packing Lip.Sdk runs in push-check.yml.
+on:
+  pull_request:
+    paths:
+      - 'sdk/csharp/**'
+      - 'prot/**'
+      - 'conformance/**'
+      - 'Directory.Build.props'
+      - 'Directory.Packages.props'
+      - 'global.json'
+      - 'lip.slnx'
+      - '.editorconfig'
+      - '.github/workflows/pr-check-sdk-csharp.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10
+
+      - run: |
+          dotnet format sdk/csharp/Lip.Sdk/Lip.Sdk.csproj --verify-no-changes
+          dotnet format sdk/csharp/tests/Lip.Sdk.Tests/Lip.Sdk.Tests.csproj --verify-no-changes
+          dotnet format sdk/csharp/tests/Lip.Sdk.RegressionTests/Lip.Sdk.RegressionTests.csproj --verify-no-changes
+
+      # Code style and the .NET analyzers at build time, with every warning failing the build.
+      - run: |
+          dotnet build sdk/csharp/Lip.Sdk -warnaserror -p:EnforceCodeStyleInBuild=true
+          dotnet build sdk/csharp/tests/Lip.Sdk.Tests -warnaserror -p:EnforceCodeStyleInBuild=true
+          dotnet build sdk/csharp/tests/Lip.Sdk.RegressionTests -warnaserror -p:EnforceCodeStyleInBuild=true
+
+  test:
+    runs-on: ${{ matrix.runs-on }}
+    # The tests take minutes. A test that never ends must not hold a runner for hours.
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        runs-on:
+          - ubuntu-24.04-arm
+          - ubuntu-latest
+          - macos-latest
+          - macos-15-intel
+          - windows-11-arm
+          - windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10
+
+      # When no test ends within ten minutes, the tests that were running are named and the
+      # job fails.
+      - run: |
+          dotnet test sdk/csharp/tests/Lip.Sdk.Tests --blame-hang --blame-hang-timeout 10m --blame-hang-dump-type none
+          dotnet test sdk/csharp/tests/Lip.Sdk.RegressionTests --blame-hang --blame-hang-timeout 10m --blame-hang-dump-type none

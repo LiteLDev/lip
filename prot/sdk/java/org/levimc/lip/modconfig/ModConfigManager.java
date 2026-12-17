@@ -19,7 +19,7 @@ public final class ModConfigManager {
     public static final String CONFIG_DIR_NAME = "config";
 
     /** The configuration files of a mod directory, as relative paths. */
-    public static List<String> listFiles(File modRoot) { throw new UnsupportedOperationException(); }
+    public static List<String> files(File modRoot) { throw new UnsupportedOperationException(); }
 
     public static boolean hasEditableConfig(File modRoot) { throw new UnsupportedOperationException(); }
 

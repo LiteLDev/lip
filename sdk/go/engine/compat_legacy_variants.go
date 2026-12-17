@@ -112,7 +112,6 @@ package engine
 // name the variant installed.
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -316,48 +315,6 @@ func (ws *workspace) missingRoleKind(w *walk, source ref.Ref) (error, string) {
 	return nil, fmt.Sprintf("\nThe installed '%s' %s, so %s does not replace it with '%s'. To move"+
 		" to that release, uninstall '%s' and install '%s'.", install.LockedIdentity(p), why, host.AppName(),
 		canonical, install.LockedIdentity(p), canonical)
-}
-
-// PlannedPackage is a package of the state file an operation would write
-// (Plan): an InstalledPackage, and whether it is read from a tooth.json.
-type PlannedPackage struct {
-	InstalledPackage
-	FromToothJSON bool
-}
-
-// Plan runs Install (or, with update, Update) of packages as a dry run and
-// returns the packages of the state file it would write, so that an
-// application can check what a retry would do before it runs it. It fails as
-// the operation would.
-func (e *Engine) Plan(ctx context.Context, update bool, packages []string) ([]PlannedPackage, error) {
-	var out []PlannedPackage
-	planned := false
-	e.onPlan = func(lf *pkgmodel.LockFile) {
-		planned = true
-		for i := range lf.Packages {
-			p := &lf.Packages[i]
-			fromTooth := false
-			if o, ok := p.Manifest.(*doc.Object); ok {
-				if v, ok := o.Get(markerKey); ok {
-					fromTooth = v == compat.ToothFileName
-				}
-			}
-			out = append(out, PlannedPackage{InstalledPackage: InstalledPackage{Identity: install.LockedIdentity(p),
-				ID: stringMember(p.Manifest, "id"), Variant: p.Variant, Version: install.LockedVersion(p),
-				Explicit: p.Explicit, Ref: p.Ref}, FromToothJSON: fromTooth})
-		}
-	}
-	defer func() { e.onPlan = nil }()
-	var err error
-	if update {
-		err = e.Update(ctx, packages, true, false)
-	} else {
-		err = e.Install(ctx, packages, true, false, false)
-	}
-	if err == nil && !planned {
-		err = &Error{Msg: "internal error: the dry run planned nothing"}
-	}
-	return out, err
 }
 
 // #endregion

@@ -3,6 +3,7 @@ package org.levimc.lip.engine;
 import com.google.gson.JsonElement;
 
 import org.levimc.lip.host.Host;
+import org.levimc.lip.host.Progress;
 
 import java.io.Closeable;
 import java.io.File;
@@ -29,8 +30,45 @@ final class Resolver implements Closeable {
     private static final Pattern MOD_NAME = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]*");
 
     final String side, platform;
-    /** The game version of the instance, which satisfies dependencies on the client game; null when not known. */
+    /** The game of the workspace as the host reports it (a build or version); null when there is none or not known. */
     final String game;
+    /**
+     * Whether the host can install the game (it has a GameProvider): a virtual dependency the game does not satisfy is
+     * then a game to install, else a failure.
+     */
+    boolean gameInstallable;
+    /** Whether dependencies are left out (the option noDependencies): only the requests are resolved. */
+    boolean noDependencies;
+    /**
+     * Whether the role variants of client workspaces apply (lip-workspace(7), "Workspaces of the client", "Role
+     * variants"): set by the engine for a client workspace whose host turned them on.
+     */
+    boolean roleVariants;
+    /** The candidates of the packages of the state file, by identity, commit and version: their origins are read once. */
+    private final Map<String, Candidate> records = new HashMap<>();
+
+    /** The member of a recorded package file that names the file it was read from (state.json(5)). */
+    static final String READ_FROM = "x-levilauncher-read-from";
+
+    /** Which file a package file was read from (lip-workspace(7), "Role variants", rule 4). */
+    enum Origin { PACKAGE_FILE, TOOTH_JSON, UNREADABLE }
+
+    /** Whether a variant is a role variant: "client" or "client_<y>". */
+    static boolean isRoleVariant(String variant) {
+        return !roleCanonical(variant).equals(variant);
+    }
+
+    /** The variant that rule 1 reads a role variant as: "client" as "", "client_<y>" as "<y>"; any other as itself. */
+    static String roleCanonical(String variant) {
+        if (variant.equals("client")) return "";
+        if (variant.startsWith("client_") && Source.isVariant(variant.substring(7))) return variant.substring(7);
+        return variant;
+    }
+
+    /** The role variant of a variant: "" is "client", "<y>" is "client_<y>". */
+    static String roleOf(String variant) {
+        return variant.isEmpty() ? "client" : "client_" + variant;
+    }
     final Http http;
     private final Git git;
     private final Map<String, Object> refs = new HashMap<>();
@@ -42,6 +80,12 @@ final class Resolver implements Closeable {
     CurseForge.Reader curseForge;
     /** The packages of each CurseForge project read in this operation, or the failure to read it. */
     private final Map<String, Object> curseForgeProjects = new HashMap<>();
+
+    /**
+     * The build hint of the game of the workspace as the state file records it ("windows" or "linux" on a server);
+     * "" when not known. A request of the game with another variant is not satisfied by it.
+     */
+    String gameHint = "";
 
     Resolver(String side, String platform, Http http) {
         this(side, platform, http, null);
@@ -71,6 +115,12 @@ final class Resolver implements Closeable {
         private Archive archive;
         /** The mod name of each mcmod asset, in order; null until read. */
         private List<String> modNames;
+        /** Whether it is a package of the state file, whose origin is read from its record ({@link #origin}). */
+        boolean record;
+        /** The file its package file was read from; null until known. */
+        private Origin origin;
+        /** Whether {@link #origin} was read from the archive of a record (the state file then marks it). */
+        boolean originRead;
 
         Candidate(Source source, Manifest manifest, Manifest.Entry entry, String commit, Archive archive) {
             this.source = source;
@@ -143,6 +193,46 @@ final class Resolver implements Closeable {
         }
 
         /**
+         * The file its package file was read from (lip-workspace(7), "Role variants", rule 4): for a package read now,
+         * the file read; for a record of the state file, its {@link #READ_FROM}, else a package file when it is not
+         * shaped as a tooth.json reads, else what its archive (the recorded commit, or its local source) has, else
+         * {@link Origin#UNREADABLE} (taken as written).
+         */
+        Origin origin() {
+            if (origin != null) return origin;
+            if (!record) return origin = manifest.packageFile.equals(ToothCompat.FILE) ? Origin.TOOTH_JSON : Origin.PACKAGE_FILE;
+            JsonElement marker = manifest.json.get(READ_FROM);
+            if (marker != null) {
+                boolean tooth = marker.isJsonPrimitive() && ToothCompat.FILE.equals(marker.getAsString());
+                return origin = tooth ? Origin.TOOTH_JSON : Origin.PACKAGE_FILE;
+            }
+            // CurseForge has no tooth.json: its package files are made from its files.
+            if (!shapedDerived(manifest) || isCurseForge(source)) return origin = Origin.PACKAGE_FILE;
+            origin = Origin.UNREADABLE;
+            try {
+                if (source.kind != Source.Kind.REPO || commit != null) {
+                    Read r = read(source.withVariant(""), commit, null, false);
+                    if (r.manifest != null && key(r.manifest.id).equals(key(manifest.id))) {
+                        origin = r.manifest.packageFile.equals(ToothCompat.FILE) ? Origin.TOOTH_JSON : Origin.PACKAGE_FILE;
+                        originRead = true;
+                    }
+                }
+            } catch (PackageException e) {
+                origin = Origin.UNREADABLE;
+            }
+            if (origin == Origin.UNREADABLE) {
+                http.listener.warning("Cannot tell whether the installed package " + identity + " " + version() + " was read"
+                        + " from a tooth.json, as its archive cannot be read; " + Host.appName() + " takes it as written.");
+            }
+            return origin;
+        }
+
+        /** Whether it is read from a tooth.json, with the role variants on. */
+        boolean fromTooth() {
+            return roleVariants && origin() == Origin.TOOTH_JSON;
+        }
+
+        /**
          * Whether it has the identity, version and commit of {@code p} (workspace 5); a local package also its path, as
          * another archive of the same version (a content package imported again) is other content.
          */
@@ -153,8 +243,43 @@ final class Resolver implements Closeable {
         }
     }
 
-    /** The candidate that a package of the state file is (workspace 5, reinstalling). */
+    /**
+     * Whether a package file has only what a tooth.json is read as for this environment: no other top-level member
+     * than format, id, version, info and variants, and one entry per variant, of the environment, without an mcmod
+     * asset (lip-workspace(7), "Role variants", rule 4).
+     */
+    private boolean shapedDerived(Manifest m) {
+        for (String k : m.json.keySet()) {
+            if (!k.equals("format") && !k.equals("id") && !k.equals("version") && !k.equals("info") && !k.equals("variants")) return false;
+        }
+        JsonElement variants = m.json.get("variants");
+        if (variants == null || !variants.isJsonObject()) return false;
+        for (Map.Entry<String, JsonElement> v : variants.getAsJsonObject().entrySet()) {
+            if (!v.getValue().isJsonArray() || v.getValue().getAsJsonArray().size() != 1) return false;
+            Manifest.Entry e = m.entry(v.getKey(), side, platform);
+            if (e == null || !e.mcmods().isEmpty()) return false;
+        }
+        return true;
+    }
+
+    /**
+     * The file that the record {@code p} is now known to be read from, for the state file to mark it
+     * ({@link #READ_FROM}): when the operation read it from its archive; else null.
+     */
+    String readFrom(StateFile.Pkg p) {
+        Candidate c = records.get(recordKey(p));
+        if (c == null || !c.originRead) return null;
+        return c.origin == Origin.TOOTH_JSON ? ToothCompat.FILE : Manifest.FILE;
+    }
+
+    private static String recordKey(StateFile.Pkg p) {
+        return key(p.identity()) + "\n" + p.commit + "\n" + p.manifest.version + "\n" + p.ref;
+    }
+
+    /** The candidate that a package of the state file is (workspace 5, reinstalling); the same one per operation. */
     Candidate installed(StateFile.Pkg p) throws PackageException {
+        Candidate known = records.get(recordKey(p));
+        if (known != null) return known;
         Manifest.Entry e = p.manifest.entry(p.variant, side, platform);
         if (e == null) {
             throw new PackageException(PackageException.Kind.INVALID_WORKSPACE, p.identity(),
@@ -163,8 +288,10 @@ final class Resolver implements Closeable {
                             : "the variant \"" + p.variant + "\"") + " for the side " + side + " and the platform " + platform + ". If you passed --platform, pass the platform the workspace was installed for instead.");
         }
         Candidate c = new Candidate(Source.parse(p.ref), p.manifest, e, p.commit, null);
+        c.record = true;
         List<String> names = modNames(p.files);
         if (!e.mcmods().isEmpty() && names.size() == e.mcmods().size()) c.modNames = Collections.unmodifiableList(names);
+        records.put(recordKey(p), c);
         return c;
     }
 
@@ -277,7 +404,7 @@ final class Resolver implements Closeable {
             r.failure = e;
         }
         if (r.failure != null) {
-            http.listener.log(Listener.Level.WARN, s + (commit == null ? "" : " at " + commit) + ": " + r.failure.getMessage());
+            http.listener.warning(s + (commit == null ? "" : " at " + commit) + ": " + r.failure.getMessage());
         }
         reads.put(k, r);
         return r;
@@ -326,14 +453,14 @@ final class Resolver implements Closeable {
         Object v = refs.get(key(repo));
         if (v == null) {
             try {
-                http.listener.progress("resolve:" + repo, Listener.Stage.RESOLVE, repo, 0, -1, false);
+                Http.progress(http.listener, "resolve:" + repo, Progress.Stage.RESOLVE, repo, Progress.Unit.PACKAGES, 0, 0, false);
                 v = git.lsRefs(repo);
             } catch (PackageException e) {
                 if (e.kind != PackageException.Kind.NETWORK) throw e;
                 v = e;
             }
             refs.put(key(repo), v);
-            http.listener.progress("resolve:" + repo, Listener.Stage.RESOLVE, repo, 1, 1, false);
+            Http.progress(http.listener, "resolve:" + repo, Progress.Stage.RESOLVE, repo, Progress.Unit.PACKAGES, 1, 1, true);
         }
         if (v instanceof PackageException) throw (PackageException) v;
         @SuppressWarnings("unchecked") List<Git.Ref> list = (List<Git.Ref>) v;
@@ -342,9 +469,21 @@ final class Resolver implements Closeable {
 
     /** Resolve(source, range, environment); {@code fresh} downloads a URL again (workspace 5). */
     Candidates resolve(Source s, String range, boolean fresh) throws PackageException {
-        String k = s + "\n" + range + "\n" + fresh;
+        return resolve(s, range, fresh, false);
+    }
+
+    /**
+     * {@link #resolve(Source, String, boolean)}; {@code toothDependent}: a dependency on a role variant of a package
+     * read from a tooth.json, which a release read from a package file satisfies with the variant that rule 1 reads
+     * the role variant as (lip-workspace(7), "Role variants").
+     */
+    Candidates resolve(Source s, String range, boolean fresh, boolean toothDependent) throws PackageException {
+        String k = s + "\n" + range + "\n" + fresh + (toothDependent ? "\nrole" : "");
         Candidates c = resolved.get(k);
-        if (c == null) resolved.put(k, c = new Candidates(s, range, fresh));
+        if (c == null) {
+            resolved.put(k, c = new Candidates(s, range, fresh));
+            c.toothDependent = toothDependent;
+        }
         return c;
     }
 
@@ -359,7 +498,11 @@ final class Resolver implements Closeable {
         private final List<Candidate> loaded = new ArrayList<>();
         private int next;
         private boolean entryless;
+        /** Whether an entryless release was read from a package file, and whether one from a tooth.json. */
+        private boolean entrylessFile, entrylessTooth;
         private PackageException failure;
+        /** Rule 1 of "Role variants" applies ({@link Resolver#resolve(Source, String, boolean, boolean)}). */
+        boolean toothDependent;
 
         Candidates(Source s, String rangeText, boolean fresh) throws PackageException {
             this.source = s;
@@ -417,13 +560,21 @@ final class Resolver implements Closeable {
         Candidate get(int i) throws PackageException {
             while (loaded.size() <= i && next < archives.size()) {
                 String[] a = archives.get(next++);
-                http.listener.progress("resolve:" + source, Listener.Stage.RESOLVE, source.toString(), next - 1, archives.size(), false);
+                Http.progress(http.listener, "resolve:" + source, Progress.Stage.RESOLVE, source.toString(), Progress.Unit.PACKAGES,
+                        next - 1, archives.size(), false);
                 Read r = read(source, a[0], a[1], fresh);
-                Manifest.Entry e = r.manifest == null ? null : r.manifest.entry(source.variant, side, platform);
+                // Rule 1: a release read from a package file is read with the role stripped ("X#client" as "X").
+                Source as = toothDependent && r.manifest != null && !r.manifest.packageFile.equals(ToothCompat.FILE)
+                        ? source.withVariant(roleCanonical(source.variant)) : source;
+                Manifest.Entry e = r.manifest == null ? null : r.manifest.entry(as.variant, side, platform);
                 if (r.manifest == null) failure = r.failure;
-                else if (e == null) entryless = true;
+                else if (e == null) {
+                    entryless = true;
+                    if (r.manifest.packageFile.equals(ToothCompat.FILE)) entrylessTooth = true;
+                    else entrylessFile = true;
+                }
                 else if (range == null || range.matches(r.manifest.version)) {
-                    loaded.add(new Candidate(source, r.manifest, e, a[0], r.archive));
+                    loaded.add(new Candidate(as, r.manifest, e, a[0], r.archive));
                     continue;
                 }
                 // A git archive (its file list) is kept only for candidates; Candidate.archive() fetches it again.
@@ -436,8 +587,20 @@ final class Resolver implements Closeable {
         PackageException none() {
             String what = source + (rangeText == null ? "" : " " + rangeText);
             if (entryless) {
-                return new PackageException(PackageException.Kind.NO_ENTRY_FOR_ENVIRONMENT, source.toString(),
+                PackageException e = new PackageException(PackageException.Kind.NO_ENTRY_FOR_ENVIRONMENT, source.toString(),
                         "No package of " + what + " has an entry for the side " + side + " and the platform " + platform);
+                // A role variant that its releases do not have (lip-workspace(7), "Role variants").
+                if (!roleVariants || !isRoleVariant(source.variant) || toothDependent || failure != null) return e;
+                if (entrylessFile && !entrylessTooth) {
+                    String want = source.withVariant(roleCanonical(source.variant)).identity(source.location);
+                    return new PackageException(e.kind, e.argument, e.getMessage() + ": its releases read from a lip.toml"
+                            + " keep the build of the client in " + want + "; request " + want + " instead", null,
+                            PackageException.RoleFailure.CLIENT_VARIANT_NOT_IN_PACKAGE_FILE);
+                }
+                if (entrylessTooth && !entrylessFile) {
+                    return e.withRoleFailure(PackageException.RoleFailure.CLIENT_VARIANT_NOT_IN_TOOTH_JSON);
+                }
+                return e;
             }
             if (failure != null && failure.kind == PackageException.Kind.NETWORK) return failure.withArgument(source.toString());
             return new PackageException(PackageException.Kind.NO_PACKAGE_FOUND, source.toString(), "No package found for "
@@ -461,6 +624,8 @@ final class Resolver implements Closeable {
          * before it has its mod name, it is left out (uninstalled) instead of failing the operation.
          */
         boolean replaceable;
+        /** A dependency on a role variant of a package read from a tooth.json (rule 1 of "Role variants"). */
+        boolean toothDependent;
 
         Request(Source source, String range, boolean explicit, boolean fresh, boolean keep, String neededBy) {
             this.source = source;
@@ -470,6 +635,20 @@ final class Resolver implements Closeable {
             this.keep = keep;
             this.neededBy = neededBy;
         }
+    }
+
+    /**
+     * The package that rule 2 of "Role variants" takes a candidate as a build of: "X" for a role variant "X#client"
+     * read from a tooth.json, and for "X" read from a package file; null otherwise, without the role variants, and for
+     * a record whose origin cannot be read.
+     */
+    String clashKey(Candidate c) {
+        if (!roleVariants) return null;
+        Origin o = c.origin();
+        boolean role = isRoleVariant(c.source.variant);
+        if (o == Origin.TOOTH_JSON && role) return key(c.source.withVariant(roleCanonical(c.source.variant)).identity(c.manifest.id));
+        if (o == Origin.PACKAGE_FILE && !role) return key(c.identity);
+        return null;
     }
 
     /** A package of the solution. */
@@ -488,7 +667,11 @@ final class Resolver implements Closeable {
         Source a = c.source, b = r.source;
         SemVer.Range range = r.range == null ? null : SemVer.Range.parse(r.range);
         if (r.range != null && (range == null || !range.matches(c.version()))) return false;
-        if (a.kind != b.kind || !a.variant.equals(b.variant)) return false;
+        if (a.kind != b.kind) return false;
+        if (!a.variant.equals(b.variant)) {
+            // Rule 1: a package read from a package file of the variant that the role variant is read as.
+            if (!r.toothDependent || !a.variant.equals(roleCanonical(b.variant)) || c.origin() != Origin.PACKAGE_FILE) return false;
+        }
         if (a.kind != Source.Kind.REPO) return a.location.equals(b.location);
         return key(a.location).equals(key(b.location)) && (!b.hasRef() || refKey(a).equals(refKey(b)));
     }
@@ -502,6 +685,7 @@ final class Resolver implements Closeable {
      * are the packages of the state file, kept by requests with {@link Request#keep} and by dependencies.
      */
     List<Member> solve(List<Request> requests, List<Candidate> installed) throws PackageException {
+        gameNeeds.clear();
         Search s = new Search();
         for (Candidate c : installed) s.installed.put(key(c.identity), c);
         List<Request> agenda = new ArrayList<>();
@@ -511,7 +695,22 @@ final class Resolver implements Closeable {
         return order(s.members);
     }
 
+    /** A request of the game that the solution has, and whether the game of the workspace satisfies it. */
+    static final class GameNeed {
+        final Request request;
+        final boolean satisfied;
+
+        GameNeed(Request request, boolean satisfied) {
+            this.request = request;
+            this.satisfied = satisfied;
+        }
+    }
+
+    /** The requests of the game of the last solution ({@link #solve}), in the order they were met. */
+    final List<GameNeed> gameNeeds = new ArrayList<>();
+
     private final class Search {
+        final List<GameNeed> needs = gameNeeds;
         final Map<String, Member> members = new LinkedHashMap<>();
         final Map<String, String> mods = new HashMap<>();
         final Map<String, Candidate> installed = new HashMap<>();
@@ -520,19 +719,28 @@ final class Resolver implements Closeable {
         boolean search(List<Request> agenda, int i) throws PackageException {
             if (i == agenda.size()) return true;
             Request r = agenda.get(i);
-            if (r.source.kind == Source.Kind.REPO && ClientGame.is(r.source.location)) {
-                // The client game is virtual: the game of the instance satisfies it, and nothing is resolved for it.
-                String why = clientGame(r);
-                if (why == null) return search(agenda, i + 1);
-                if (r.neededBy == null) throw new PackageException(PackageException.Kind.NO_PACKAGE_FOUND, r.source.toString(), why);
-                return fail(r, null, why);
-            }
-            if (isServer(r.source)) {
-                // The dedicated server is virtual like the client game, but a launcher runs none: never satisfied.
-                String why = GameDependency.BDS + " names the dedicated server, which is not a package and which "
-                        + Host.appName() + " does not run: it is never downloaded, and only a server workspace of lip has it";
-                if (r.neededBy == null) throw new PackageException(PackageException.Kind.INVALID_ARGUMENT, r.source.toString(), why);
-                return fail(r, null, why);
+            if (Virtual.is(r.source)) {
+                // The game is virtual: the game of the workspace satisfies it, and nothing is resolved for it. When it
+                // does not, a host that can install the game is asked to, before the transaction.
+                String build = build(r);
+                if (build != null) {
+                    if (r.neededBy == null) {
+                        throw new PackageException(PackageException.Kind.GAME_VERSION_UNSUPPORTED, r.source.toString(), build);
+                    }
+                    return fail(r, null, build);
+                }
+                String why = game(r);
+                if (why != null && !gameInstallable) {
+                    if (r.neededBy == null) {
+                        throw new PackageException(PackageException.Kind.GAME_VERSION_UNSUPPORTED, r.source.toString(), why);
+                    }
+                    return fail(r, null, why);
+                }
+                // An argument of update that names the game asks for the newest game that satisfies every request.
+                needs.add(new GameNeed(r, why == null && !(r.fresh && r.neededBy == null)));
+                if (search(agenda, i + 1)) return true;
+                needs.remove(needs.size() - 1);
+                return false;
             }
             if (isContent(r.source)) {
                 // Content of the launcher (levimc.internal) is never fetched: only the installed copy satisfies it.
@@ -555,7 +763,7 @@ final class Resolver implements Closeable {
             Candidates cs = null; // resolved only when the installed package does not do (no network then)
             int tried = 0;
             for (int k = keep == null ? 0 : -1; ; k++) {
-                if (k >= 0 && cs == null) cs = resolve(r.source, r.range, r.fresh);
+                if (k >= 0 && cs == null) cs = resolve(r.source, r.range, r.fresh, r.toothDependent);
                 Candidate c = k < 0 ? keep : cs.get(k);
                 if (c == null) break;
                 if (k >= 0 && keep != null && c.version().equals(keep.version()) && key(c.identity).equals(key(keep.identity))) continue;
@@ -576,24 +784,38 @@ final class Resolver implements Closeable {
         }
 
         /**
-         * Null when the game of the instance satisfies {@code r}, a request of the client game (lip-package(7), "The
-         * client game"), else why not. A game whose version is not known satisfies it (with a warning).
+         * Null when the build that {@code r}, a request of the game, asks for is one the side has, else why not: the
+         * variant is "windows" or "linux" (lip-package(7), "Dependency kinds"), and the client takes only "".
          */
-        private String clientGame(Request r) {
-            if (!r.source.variant.isEmpty()) {
-                return "the client game " + ClientGame.ID + " has no variant \"" + r.source.variant + "\"";
+        private String build(Request r) {
+            String variant = Virtual.checkVariant(r.source.location, r.source.variant);
+            if (variant != null) return variant;
+            if (Manifest.SIDE_CLIENT.equals(side) && !r.source.variant.isEmpty()) {
+                return "the client has no build \"" + r.source.variant + "\" of the game; it is one of the server";
             }
+            return null;
+        }
+
+        /**
+         * Null when the game of the workspace satisfies {@code r}, a request of the game (lip-package(7), "Dependency
+         * kinds"), else why not. Without a game, it is satisfied only when the host cannot install one (with a warning).
+         */
+        private String game(Request r) {
             if (game == null) {
-                http.listener.log(Listener.Level.WARN, "The game version of the instance is not known; taking it to satisfy "
+                if (gameInstallable) return "the workspace has no game";
+                http.listener.warning("The game version of the workspace is not known; taking it to satisfy "
                         + r.source + (r.range == null ? "" : " " + r.range));
                 return null;
             }
-            if (r.range != null && !ClientGame.satisfies(game, r.range)) {
-                return "the game of the instance is Minecraft " + game + ", which " + r.range + " does not match";
+            if (!r.source.variant.isEmpty() && !gameHint.isEmpty() && !gameHint.equals(r.source.variant)) {
+                return "the game of the workspace is the build " + gameHint + " of the server, not " + r.source.variant;
+            }
+            if (r.range != null && !Virtual.satisfies(game, r.range)) {
+                return "the game of the workspace is Minecraft " + game + ", which " + r.range + " does not match";
             }
             if (r.source.version != null) {
-                for (String v : ClientGame.versions(game)) if (SemVer.parse(v).compareTo(r.source.version) == 0) return null;
-                return "the game of the instance is Minecraft " + game + ", not " + r.source.version;
+                for (String v : Virtual.versionsOf(game)) if (SemVer.parse(v).compareTo(r.source.version) == 0) return null;
+                return "the game of the workspace is Minecraft " + game + ", not " + r.source.version;
             }
             return null;
         }
@@ -609,17 +831,31 @@ final class Resolver implements Closeable {
                 if (other == null) continue;
                 if (r.replaceable) {
                     // A mod placed by hand, adopted as content, gives way to the package that installs it now.
-                    http.listener.log(Listener.Level.INFO, members.get(other).candidate.identity + " replaces " + c.identity
+                    http.listener.info(members.get(other).candidate.identity + " replaces " + c.identity
                             + ", which has its mod name " + name);
                     return search(agenda, i + 1);
                 }
                 return fail(r, null, c.identity + " has the mod name " + name + " of " + members.get(other).candidate.identity);
             }
+            for (Member m : members.values()) {
+                // Rule 2: a tooth.json "X#client" and a package file's "X" are two builds of one package.
+                if (!key(m.candidate.manifest.id).equals(key(c.manifest.id)) || c.record && m.candidate.record) continue;
+                String a = clashKey(c), b = a == null ? null : clashKey(m.candidate);
+                if (a != null && a.equals(b)) {
+                    boolean first = failure == null;
+                    fail(r, null, c.identity + " " + c.version() + " and " + m.candidate.identity + " "
+                            + m.candidate.version() + " are two builds of one package (one read from a tooth.json)");
+                    if (first) failure = failure.withRoleFailure(PackageException.RoleFailure.ROLE_BUILD_CLASH);
+                    return false;
+                }
+            }
             members.put(id, new Member(c, r.explicit));
             for (String name : c.modNames()) mods.put(key(name), id);
             int size = agenda.size();
-            for (Map.Entry<String, String> d : c.entry.deps.entrySet()) {
-                agenda.add(new Request(Source.parse(d.getKey()), d.getValue(), false, false, true, c.identity));
+            if (!noDependencies) for (Map.Entry<String, String> d : c.entry.deps.entrySet()) {
+                Request dep = new Request(Source.parse(d.getKey()), d.getValue(), false, false, true, c.identity);
+                dep.toothDependent = roleVariants && isRoleVariant(dep.source.variant) && c.fromTooth();
+                agenda.add(dep);
             }
             if (search(agenda, i + 1)) return true;
             agenda.subList(size, agenda.size()).clear();
@@ -668,7 +904,7 @@ final class Resolver implements Closeable {
          */
         private boolean standsIn(Candidate c, Request r) throws PackageException {
             return satisfies(c, r) && (!c.source.hasRef() || r.source.hasRef() || tagSatisfies(c.source, r)
-                    || resolve(r.source, r.range, r.fresh).get(0) != null);
+                    || resolve(r.source, r.range, r.fresh, r.toothDependent).get(0) != null);
         }
 
         private boolean tagSatisfies(Source s, Request r) {
@@ -685,11 +921,6 @@ final class Resolver implements Closeable {
             }
             return false;
         }
-    }
-
-    /** Whether a source names the dedicated server ({@link GameDependency#BDS}), virtual and never satisfied here. */
-    static boolean isServer(Source s) {
-        return s.kind == Source.Kind.REPO && GameDependency.isBds(s.location);
     }
 
     /** The domain of the packages the launcher defines itself and no repository holds (lip-package(7)). */
@@ -726,6 +957,7 @@ final class Resolver implements Closeable {
                 } catch (PackageException e) {
                     continue;
                 }
+                r.toothDependent = isRoleVariant(r.source.variant) && m.getValue().candidate.fromTooth();
                 for (Map.Entry<String, Member> other : byId.entrySet()) {
                     if (satisfies(other.getValue().candidate, r) && !to.contains(other.getKey())) to.add(other.getKey());
                 }

@@ -6,8 +6,11 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 
+	"github.com/LiteLDev/lip/sdk/go/archive"
 	"github.com/LiteLDev/lip/sdk/go/compat"
+	"github.com/LiteLDev/lip/sdk/go/install"
 	"github.com/LiteLDev/lip/sdk/go/pkgfile"
 	"github.com/LiteLDev/lip/sdk/go/pkgmodel"
 )
@@ -202,4 +205,115 @@ func LocalPackageArgument(path, side, platform string) (string, error) {
 		}
 	}
 	return "", ErrNotAPackage
+}
+
+// ReadPath reads the content at the local path path, a file or a directory,
+// as prot/lip-package.7.scd, "Local paths" reads it, and makes its content
+// package with an entry for side and platform (ReadFor). The error is
+// ErrLocalNotFound when the path names nothing, and ErrNotAPackage when it
+// names a LeviMC package (a package file, a modpack file, or an archive with
+// lip.toml or tooth.json at its root) or no content. Of a file or directory
+// that is neither by its name, the content is a mod when its root has a mod
+// manifest, a world when it has a level.dat, an add-on by the name
+// ".mcaddon" only, and otherwise a pack when it has one.
+func ReadPath(path, side, platform string) (*Package, error) {
+	abs, err := filepath.Abs(path)
+	if err != nil || path == "" {
+		return nil, ErrLocalNotFound
+	}
+	info, err := os.Stat(abs)
+	if err != nil {
+		return nil, ErrLocalNotFound
+	}
+	name := filepath.Base(abs)
+	if !info.IsDir() && (IsPackageFileName(name) || IsModpackFileName(name)) {
+		return nil, ErrNotAPackage
+	}
+	byName := !info.IsDir() && ContentTypeOfFileName(name) != ""
+	var src archive.Source
+	if info.IsDir() {
+		if DirIsPackage(abs) {
+			return nil, ErrNotAPackage
+		}
+		if src, err = archive.NewDirectorySource(abs); err != nil {
+			return nil, err
+		}
+	} else {
+		// A .mcpack, .mcaddon or .mcworld file is content by its name.
+		if !byName && ZipIsPackage(abs) {
+			return nil, ErrNotAPackage
+		}
+		if src, err = archive.OpenLocalZip(abs); err != nil {
+			return nil, err
+		}
+	}
+	c := Content{Src: src, Name: name, Folder: info.IsDir()}
+	switch {
+	case byName:
+		c.Type = ContentTypeOfFileName(name)
+	case !info.IsDir() && hasSuffixFold(name, "."+string(pkgmodel.AssetMcmod)):
+		c.Type = pkgmodel.AssetMcmod
+	default:
+		c.Type = sniffContent(src)
+		if c.Type == "" {
+			return nil, ErrNotAPackage
+		}
+	}
+	return ReadFor(c, side, platform)
+}
+
+// sniffContent is the type of the content of an archive that its name does
+// not tell, by the rules of prot/lip-package.7.scd, "Local paths": a mod (a
+// mod manifest at its root), a world (a level.dat), a pack (the manifest.json
+// at its root is one), an add-on (two or more packs, or a .mcpack file), a
+// pack (one pack); "" for none.
+func sniffContent(src archive.Source) pkgmodel.AssetType {
+	if data, err := readFile(src, pkgmodel.ModManifestFileName); err == nil {
+		if _, err := pkgfile.ReadModName(data, "the mod"); err == nil {
+			return pkgmodel.AssetMcmod
+		}
+	}
+	if _, _, ok, err := install.FindWorld(src); err == nil && ok {
+		return pkgmodel.AssetMcworld
+	}
+	dir, header, err := install.FindPack(src)
+	if err != nil || header == nil {
+		return ""
+	}
+	if dir == "" {
+		return pkgmodel.AssetMcpack
+	}
+	if keys, err := archive.ListKeys(src); err == nil && addonLike(keys) {
+		return pkgmodel.AssetMcaddon
+	}
+	return pkgmodel.AssetMcpack
+}
+
+// addonLike reports whether the files of an archive hold a .mcpack file, or
+// manifest.json files in two or more directories none of which is below
+// another.
+func addonLike(keys []string) bool {
+	var dirs []string
+	for _, k := range keys {
+		if hasSuffixFold(k, ".mcpack") {
+			return true
+		}
+		if k == "manifest.json" || strings.HasSuffix(k, "/manifest.json") {
+			dirs = append(dirs, strings.TrimSuffix(strings.TrimSuffix(k, "manifest.json"), "/"))
+		}
+	}
+	top := 0
+	for _, d := range dirs {
+		below := false
+		for _, o := range dirs {
+			if o != d && strings.HasPrefix(d, o+"/") {
+				below = true
+				break
+			}
+		}
+		if !below {
+			top++
+		}
+	}
+	return top >= 2
 }

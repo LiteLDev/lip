@@ -29,11 +29,16 @@ final class StateFile {
     static final String PATH = ".lip/state.json";
     private static final Pattern COMMIT = Pattern.compile("[0-9a-f]{40}");
     private static final Pattern SHA256 = Pattern.compile("[0-9a-f]{64}");
-    private static final Set<String> FILE_MEMBERS = new HashSet<>(Arrays.asList("format", "side", "platform", "packages"));
+    private static final Set<String> FILE_MEMBERS = new HashSet<>(Arrays.asList("format", "side", "platform", "game", "packages"));
     private static final Set<String> PACKAGE_MEMBERS = new HashSet<>(Arrays.asList(
             "manifest", "variant", "explicit", "ref", "commit", "files", "hooks_confirmed", "overrides"));
 
     final String side, platform;
+    /**
+     * The game of the workspace ({@code game}, lip-workspace(7), "The game"): its build and build hint; null when the
+     * file records none.
+     */
+    final Game game;
     /** Installed packages in installation order. */
     final List<Pkg> packages;
     /** The members of the file that state.json(5) does not describe, kept as read. */
@@ -103,12 +108,33 @@ final class StateFile {
             return variant.isEmpty() ? manifest.id : manifest.id + "#" + variant;
         }
 
+        /** This package with the package file {@code m} recorded instead. */
+        Pkg withManifest(Manifest m) {
+            return new Pkg(m, variant, explicit, ref, commit, files, hooksConfirmed, overrides, unknown);
+        }
+
         /**
          * This package as an operation that keeps it installed records it: requested explicitly or not, from the
          * source {@code ref}; everything else, {@code overrides} and the members not described included, is kept.
          */
         Pkg kept(boolean explicit, String ref) {
             return new Pkg(manifest, variant, explicit, ref, commit, files, hooksConfirmed, overrides, unknown);
+        }
+    }
+
+    /** The game that the state file records: a build ("1.21.132.1") and its build hint ("", "windows" or "linux"). */
+    static final class Game {
+        private static final Pattern BUILD = Pattern.compile("[vV]?[0-9]+\\.[0-9]+\\.[0-9]+(\\.[0-9]+)?");
+        final String build, buildHint;
+
+        Game(String build, String buildHint) {
+            this.build = build;
+            this.buildHint = buildHint == null ? "" : buildHint;
+        }
+
+        /** Whether {@code build} is a build as the state file writes it. */
+        static boolean isBuild(String build) {
+            return build != null && BUILD.matcher(build).matches();
         }
     }
 
@@ -141,19 +167,25 @@ final class StateFile {
     }
 
     StateFile(String side, String platform, List<Pkg> packages) {
-        this(side, platform, packages, null);
+        this(side, platform, null, packages, null);
     }
 
-    private StateFile(String side, String platform, List<Pkg> packages, JsonObject unknown) {
+    private StateFile(String side, String platform, Game game, List<Pkg> packages, JsonObject unknown) {
         this.side = side;
         this.platform = platform;
+        this.game = game;
         this.packages = Collections.unmodifiableList(new ArrayList<>(packages));
         this.unknown = unknown == null ? new JsonObject() : unknown.deepCopy();
     }
 
     /** This state file with {@code packages} installed instead, keeping the members not described. */
     StateFile with(List<Pkg> packages) {
-        return new StateFile(side, platform, packages, unknown);
+        return new StateFile(side, platform, game, packages, unknown);
+    }
+
+    /** This state file recording {@code game} instead (null: none). */
+    StateFile with(Game game) {
+        return new StateFile(side, platform, game, packages, unknown);
     }
 
     /** Reads a state file; an invalid one is {@code INVALID_WORKSPACE}, worded as lip words it. */
@@ -183,6 +215,16 @@ final class StateFile {
             }
             JsonArray packages = Manifest.array(o, "packages");
             if (packages == null) throw new IllegalArgumentException("'packages' is missing");
+            Game game = null;
+            JsonObject g = Manifest.object(o, "game");
+            if (g != null) {
+                String build = Manifest.string(g, "build", true), hint = Manifest.string(g, "build_hint", false);
+                if (!Game.isBuild(build)) throw new IllegalArgumentException("game.build '" + build + "'");
+                if (hint != null && !hint.isEmpty() && !hint.equals("windows") && !hint.equals("linux")) {
+                    throw new IllegalArgumentException("game.build_hint '" + hint + "'");
+                }
+                game = new Game(build, hint);
+            }
             List<Pkg> pkgs = new ArrayList<>();
             for (JsonElement e : packages) {
                 if (!e.isJsonObject()) throw new IllegalArgumentException("a package is not an object");
@@ -199,10 +241,18 @@ final class StateFile {
                 String hooks = Manifest.string(p, "hooks_confirmed", false);
                 if (hooks != null && !Hooks.isHash(hooks)) throw new IllegalArgumentException("hooks_confirmed '" + hooks + "'");
                 JsonArray overrides = overrides(p);
-                pkgs.add(new Pkg(Manifest.of(manifest), Manifest.string(p, "variant", true), explicit.getAsBoolean(),
+                String variant = Manifest.string(p, "variant", true), id = Manifest.string(manifest, "id", false);
+                if (id != null && (ClientGame.is(id) || GameDependency.isBds(id))) {
+                    // An old record of the game as a package (bds): the game, not a package; its files stay.
+                    String build = Virtual.build(Manifest.string(manifest, "version", false));
+                    if (game == null && build != null) game = new Game(build, variant);
+                    continue;
+                }
+                Manifest m = Manifest.of(manifest);
+                pkgs.add(new Pkg(m, variant, explicit.getAsBoolean(),
                         Manifest.string(p, "ref", true), commit, files, hooks, overrides, unknown(p, PACKAGE_MEMBERS)));
             }
-            return new StateFile(side, platform, pkgs, unknown(o, FILE_MEMBERS));
+            return new StateFile(side, platform, game, pkgs, unknown(o, FILE_MEMBERS));
         } catch (IllegalArgumentException | PackageException e) {
             throw new PackageException(PackageException.Kind.INVALID_WORKSPACE, null, otherFormat
                     ? "The state file '" + PATH + "' was written by a different version of lip, so this "
@@ -245,6 +295,12 @@ final class StateFile {
         o.addProperty("format", 4);
         o.addProperty("side", side);
         o.addProperty("platform", platform);
+        if (game != null) {
+            JsonObject g = new JsonObject();
+            g.addProperty("build", game.build);
+            g.addProperty("build_hint", game.buildHint);
+            o.add("game", g);
+        }
         JsonArray packages = new JsonArray();
         for (Pkg p : this.packages) {
             JsonObject j = new JsonObject();

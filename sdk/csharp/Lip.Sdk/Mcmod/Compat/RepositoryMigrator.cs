@@ -23,13 +23,15 @@ public static class RepositoryMigrator {
     string toothPath = fs.Path.Join(directory, ToothCompat.ToothFileName);
     RunTrace.Write("migrate", $"migrating {toothPath} to {packageFilePath}");
     if (fs.File.Exists(packageFilePath) || fs.Directory.Exists(packageFilePath)) {
-      throw new InvalidOperationException(
+      throw new LipException(
+          ErrorCodes.PkgInvalidArgument,
           $"{packageFilePath} already exists, so this package repository already uses "
           + $"{PackageFormat.FileName}: there is nothing to migrate.");
     }
 
     if (!fs.File.Exists(toothPath)) {
-      throw new InvalidOperationException(
+      throw new LipException(
+          ErrorCodes.PkgInvalidArgument,
           $"There is no {ToothCompat.ToothFileName} in {directory}. Run 'lip pkg migrate' in the "
           + "root directory of the package repository, the one that holds "
           + $"{ToothCompat.ToothFileName}.");
@@ -40,7 +42,8 @@ public static class RepositoryMigrator {
       document = PackageDocument.ParseToothJson(await fs.File.ReadAllBytesAsync(toothPath));
     }
     catch (PackageFormatException ex) {
-      throw new InvalidOperationException(
+      throw new LipException(
+          ErrorCodes.PkgInvalidPackage,
           $"Cannot read {ToothCompat.ToothFileName} in {directory}, so it cannot be migrated; "
           + "nothing was changed. Fix the problem below, then run 'lip pkg migrate' again.", ex);
     }
@@ -62,7 +65,8 @@ public static class RepositoryMigrator {
       _ = PackageFileParser.Parse(written.RootElement);
     }
     catch (PackageFormatException ex) {
-      throw new InvalidOperationException(
+      throw new LipException(
+          ErrorCodes.PkgInvalidPackage,
           $"Cannot migrate {ToothCompat.ToothFileName} in {directory}: the converted file would "
           + $"not be a valid {PackageFormat.FileName}, so nothing was changed. The value named "
           + $"below is a path in the converted {PackageFormat.FileName}, not in your "

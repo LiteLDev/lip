@@ -1,4 +1,4 @@
-package localcontent
+package localcontent_test
 
 import (
 	"archive/zip"
@@ -15,10 +15,13 @@ import (
 
 	"github.com/LiteLDev/lip/sdk/go/archive"
 	"github.com/LiteLDev/lip/sdk/go/engine"
+	"github.com/LiteLDev/lip/sdk/go/host"
 	"github.com/LiteLDev/lip/sdk/go/install"
+	"github.com/LiteLDev/lip/sdk/go/localcontent"
 	"github.com/LiteLDev/lip/sdk/go/pkgfile"
 	"github.com/LiteLDev/lip/sdk/go/pkgmodel"
 	"github.com/LiteLDev/lip/sdk/go/ref"
+	"github.com/LiteLDev/lip/sdk/go/report"
 )
 
 const packUUID = "0D6F8C2A-91B4-4C5E-A1F0-3B2C9D8E7F61"
@@ -75,34 +78,34 @@ func packManifest(uuid, version, module string) string {
 func TestReadIdentity(t *testing.T) {
 	for _, tc := range []struct {
 		name          string
-		content       Content
+		content       localcontent.Content
 		id, version   string
 		displayedName string
 	}{
-		{"mod in a folder of the archive", Content{Type: pkgmodel.AssetMcmod, Dir: "BetterChat", Name: "chat.mcmod",
+		{"mod in a folder of the archive", localcontent.Content{Type: pkgmodel.AssetMcmod, Dir: "BetterChat", Name: "chat.mcmod",
 			Src: zipSource(t, map[string]string{"BetterChat/manifest.json": `{"name":"BetterChat","entry":"a.dll","version":"1.2.3-rc.1","type":"native"}`, "BetterChat/a.dll": "x"})},
 			"levimc.internal/mcmod/BetterChat", "1.2.3", "BetterChat"},
-		{"mod without a.b.c", Content{Type: pkgmodel.AssetMcmod, Name: "m.zip",
+		{"mod without a.b.c", localcontent.Content{Type: pkgmodel.AssetMcmod, Name: "m.zip",
 			Src: zipSource(t, map[string]string{"manifest.json": `{"name":"M","entry":"a.dll","version":"latest","type":"native"}`})},
 			"levimc.internal/mcmod/M", "0.0.0", "M"},
-		{"pack", Content{Type: pkgmodel.AssetMcpack, Name: "Faithful.mcpack",
+		{"pack", localcontent.Content{Type: pkgmodel.AssetMcpack, Name: "Faithful.mcpack",
 			Src: zipSource(t, map[string]string{"RP/manifest.json": packManifest(packUUID, "[1,20,3]", "resources")})},
 			"levimc.internal/mcpack/0d6f8c2a-91b4-4c5e-a1f0-3b2c9d8e7f61", "1.20.3", "Faithful"},
-		{"pack with a string version", Content{Type: pkgmodel.AssetMcpack, Name: "p.mcpack",
+		{"pack with a string version", localcontent.Content{Type: pkgmodel.AssetMcpack, Name: "p.mcpack",
 			Src: zipSource(t, map[string]string{"manifest.json": packManifest(packUUID, `"2.0.1"`, "data")})},
 			"levimc.internal/mcpack/0d6f8c2a-91b4-4c5e-a1f0-3b2c9d8e7f61", "2.0.1", "Faithful"},
-		{"add-on", Content{Type: pkgmodel.AssetMcaddon, Name: "My Cool Add-On v2.mcaddon",
+		{"add-on", localcontent.Content{Type: pkgmodel.AssetMcaddon, Name: "My Cool Add-On v2.mcaddon",
 			Src: zipSource(t, map[string]string{"a.mcpack": "x"})},
 			"levimc.internal/mcaddon/my-cool-add-on-v2", "0.0.0", "My Cool Add-On v2"},
-		{"world with a level name", Content{Type: pkgmodel.AssetMcworld, Name: "download.mcworld",
+		{"world with a level name", localcontent.Content{Type: pkgmodel.AssetMcworld, Name: "download.mcworld",
 			Src: zipSource(t, map[string]string{"w/level.dat": "x", "w/levelname.txt": "\uFEFFSky Block!\n"})},
 			"levimc.internal/mcworld/sky-block", "0.0.0", "Sky Block!"},
-		{"world named by its folder", Content{Type: pkgmodel.AssetMcworld, Name: "AbC.d=", Folder: true,
+		{"world named by its folder", localcontent.Content{Type: pkgmodel.AssetMcworld, Name: "AbC.d=", Folder: true,
 			Src: zipSource(t, map[string]string{"level.dat": "x"})},
 			"levimc.internal/mcworld/abc-d", "0.0.0", "AbC.d="},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			p, err := Read(tc.content, "win-x64")
+			p, err := localcontent.Read(tc.content, "win-x64")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -116,11 +119,11 @@ func TestReadIdentity(t *testing.T) {
 			}
 		})
 	}
-	if _, err := Read(Content{Type: pkgmodel.AssetMcpack, Name: "x.mcpack",
+	if _, err := localcontent.Read(localcontent.Content{Type: pkgmodel.AssetMcpack, Name: "x.mcpack",
 		Src: zipSource(t, map[string]string{"manifest.json": `{"header":{}}`})}, "win-x64"); err == nil {
 		t.Error("a pack without a uuid has an identity")
 	}
-	if _, err := Read(Content{Type: pkgmodel.AssetMcmod, Name: "x.mcmod",
+	if _, err := localcontent.Read(localcontent.Content{Type: pkgmodel.AssetMcmod, Name: "x.mcmod",
 		Src: zipSource(t, map[string]string{"manifest.json": `{"name":"../x"}`})}, "win-x64"); err == nil {
 		t.Error("a mod with an invalid name has an identity")
 	}
@@ -130,16 +133,16 @@ func TestSlug(t *testing.T) {
 	for in, want := range map[string]string{
 		"My World": "my-world", "--a__b--": "a-b", "我的世界": "content", "": "content", "v2": "v2-content", "V10": "v10-content",
 	} {
-		if got := Slug(in); got != want {
-			t.Errorf("Slug(%q) = %q, want %q", in, got, want)
+		if got := localcontent.Slug(in); got != want {
+			t.Errorf("localcontent.Slug(%q) = %q, want %q", in, got, want)
 		}
 	}
 }
 
 func TestStoreIsContentAddressed(t *testing.T) {
 	root := t.TempDir()
-	read := func() *Package {
-		p, err := Read(Content{Type: pkgmodel.AssetMcpack, Name: "Faithful.mcpack",
+	read := func() *localcontent.Package {
+		p, err := localcontent.Read(localcontent.Content{Type: pkgmodel.AssetMcpack, Name: "Faithful.mcpack",
 			Src: zipSource(t, map[string]string{"manifest.json": packManifest(packUUID, "[1,0,0]", "resources"), "a.png": "png"})}, "win-x64")
 		if err != nil {
 			t.Fatal(err)
@@ -180,13 +183,13 @@ func (n noNetwork) RoundTrip(r *http.Request) (*http.Response, error) {
 }
 
 func newEngine(t *testing.T, root string, layout *install.BedrockLayout) *engine.Engine {
-	return engine.New(root, engine.Options{Platform: "win-x64", BedrockLayout: layout, GameVersion: "1.21.130.3",
+	return engine.New(root, engine.Options{Platform: "win-x64", BedrockLayout: layout, Game: fixedGame("1.21.130.3"),
 		HTTPClient: &http.Client{Transport: noNetwork{t}}}, nil)
 }
 
 func storePack(t *testing.T, root, version, image string) string {
 	t.Helper()
-	p, err := Read(Content{Type: pkgmodel.AssetMcpack, Name: "Faithful.mcpack",
+	p, err := localcontent.Read(localcontent.Content{Type: pkgmodel.AssetMcpack, Name: "Faithful.mcpack",
 		Src: zipSource(t, map[string]string{"manifest.json": packManifest(packUUID, version, "resources"), "a.png": image})}, "win-x64")
 	if err != nil {
 		t.Fatal(err)
@@ -204,7 +207,7 @@ func TestInstallImportAgainAndResolveFromStateOnly(t *testing.T) {
 	e := newEngine(t, root, nil)
 	id := "levimc.internal/mcpack/0d6f8c2a-91b4-4c5e-a1f0-3b2c9d8e7f61"
 	path := storePack(t, root, "[1,0,0]", "old")
-	if err := e.Install(ctx, []string{path}, false, false, false); err != nil {
+	if err := e.Install(ctx, []string{path}, engine.OperationOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	lf, _, err := pkgfile.LoadWorkspace(root)
@@ -224,10 +227,10 @@ func TestInstallImportAgainAndResolveFromStateOnly(t *testing.T) {
 	// Importing it again (InstallLocalPackage: install, then update when it
 	// is explicitly installed) replaces it rather than adding another.
 	newer := storePack(t, root, "[1,1,0]", "new")
-	if err := e.Install(ctx, []string{newer}, false, false, false); !errors.Is(err, engine.ErrAlreadyExplicitlyInstalled) {
+	if err := e.Install(ctx, []string{newer}, engine.OperationOptions{}); !errors.Is(err, engine.ErrAlreadyExplicitlyInstalled) {
 		t.Fatalf("install again: %v", err)
 	}
-	if err := e.Update(ctx, []string{newer}, false, false); err != nil {
+	if err := e.Update(ctx, []string{newer}, engine.OperationOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	lf, _, _ = pkgfile.LoadWorkspace(root)
@@ -239,13 +242,13 @@ func TestInstallImportAgainAndResolveFromStateOnly(t *testing.T) {
 	}
 
 	// Named by its id, it resolves to the installed copy only.
-	if err := e.Update(ctx, []string{id}, false, false); err != nil {
+	if err := e.Update(ctx, []string{id}, engine.OperationOptions{}); err != nil {
 		t.Fatalf("update by id: %v", err)
 	}
 	if lf, _, _ = pkgfile.LoadWorkspace(root); len(lf.Packages) != 1 || !strings.HasPrefix(lf.Packages[0].Ref, "file:") {
 		t.Fatalf("after updating by id: %+v", lf.Packages)
 	}
-	err = e.Install(ctx, []string{"levimc.internal/mcpack/11111111-2222-3333-4444-555555555555"}, false, false, false)
+	err = e.Install(ctx, []string{"levimc.internal/mcpack/11111111-2222-3333-4444-555555555555"}, engine.OperationOptions{})
 	if err == nil || !strings.Contains(err.Error(), "never downloaded") {
 		t.Fatalf("not installed: %v", err)
 	}
@@ -260,7 +263,7 @@ platform = "win-x64"
 [variants."".deps]
 "` + id + `" = ">=1.0.0"
 `})
-	if err := e.Install(ctx, []string{filepath.Join(root, "dependent")}, false, false, false); err != nil {
+	if err := e.Install(ctx, []string{filepath.Join(root, "dependent")}, engine.OperationOptions{}); err != nil {
 		t.Fatalf("dependent: %v", err)
 	}
 }
@@ -282,13 +285,14 @@ func TestAdoptRecordsUnmanagedContentOnce(t *testing.T) {
 		"behavior_packs/nopack/readme.txt": "x",
 		"worlds/abc=/level.dat":            "lvl",
 		"worlds/abc=/levelname.txt":        "My World",
+		".lip/local/stray":                 "no package records it",
 	})
 	writeFiles(t, shared, map[string]string{
 		"resource_packs/rp/manifest.json": packManifest(packUUID, "[1,0,0]", "resources"),
 	})
 	var logs []string
 	logf := func(s string) { logs = append(logs, s) }
-	ids, err := Adopt(root, layout, "win-x64", logf)
+	ids, err := localcontent.Adopt(root, layout, "win-x64", logf)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -329,6 +333,10 @@ func TestAdoptRecordsUnmanagedContentOnce(t *testing.T) {
 			t.Fatalf("ref %s", p.Ref)
 		}
 	}
+	// The archive that no package records is deleted.
+	if entries, err := os.ReadDir(filepath.Join(root, ".lip", "local")); err != nil || len(entries) != len(want) {
+		t.Fatalf(".lip/local holds %d files, %v", len(entries), err)
+	}
 	// Only the state file and .lip/local changed.
 	if _, err := os.Stat(filepath.Join(root, "mods", "Chat", "a.dll")); err != nil {
 		t.Fatal(err)
@@ -336,7 +344,7 @@ func TestAdoptRecordsUnmanagedContentOnce(t *testing.T) {
 
 	// Idempotent.
 	before, _ := os.ReadFile(filepath.Join(root, ".lip", "state.json"))
-	again, err := Adopt(root, layout, "win-x64", logf)
+	again, err := localcontent.Adopt(root, layout, "win-x64", logf)
 	after, _ := os.ReadFile(filepath.Join(root, ".lip", "state.json"))
 	if err != nil || len(again) != 0 || !bytes.Equal(before, after) {
 		t.Fatalf("again: %v %v", again, err)
@@ -345,7 +353,7 @@ func TestAdoptRecordsUnmanagedContentOnce(t *testing.T) {
 	// The adopted packages are packages like any other: uninstalling the mod
 	// deletes its files.
 	e := newEngine(t, root, layout)
-	if err := e.Uninstall(context.Background(), []string{"levimc.internal/mcmod/BetterChat"}, false, false, false); err != nil {
+	if err := e.Uninstall(context.Background(), []string{"levimc.internal/mcmod/BetterChat"}, engine.OperationOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(root, "mods", "Chat")); !os.IsNotExist(err) {
@@ -364,7 +372,7 @@ func TestSharedLayoutOutsideTheWorkspace(t *testing.T) {
 	}
 	e := newEngine(t, root, layout)
 	pack := storePack(t, root, "[1,0,0]", "png")
-	w, err := Read(Content{Type: pkgmodel.AssetMcworld, Name: "Sky.mcworld",
+	w, err := localcontent.Read(localcontent.Content{Type: pkgmodel.AssetMcworld, Name: "Sky.mcworld",
 		Src: zipSource(t, map[string]string{"level.dat": "x", "levelname.txt": "Sky", "db/a": "a"})}, "win-x64")
 	if err != nil {
 		t.Fatal(err)
@@ -373,7 +381,7 @@ func TestSharedLayoutOutsideTheWorkspace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := e.Install(ctx, []string{pack, world}, false, false, false); err != nil {
+	if err := e.Install(ctx, []string{pack, world}, engine.OperationOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	packFile := shared + "/resource_packs/0d6f8c2a-91b4-4c5e-a1f0-3b2c9d8e7f61/a.png"
@@ -396,7 +404,7 @@ func TestSharedLayoutOutsideTheWorkspace(t *testing.T) {
 	}
 	// Uninstalling deletes the pack, and its emptied folder, but keeps the
 	// world (it is never owned) and the shared folders.
-	if err := e.Uninstall(ctx, []string{"levimc.internal/mcpack/0d6f8c2a-91b4-4c5e-a1f0-3b2c9d8e7f61"}, false, false, false); err != nil {
+	if err := e.Uninstall(ctx, []string{"levimc.internal/mcpack/0d6f8c2a-91b4-4c5e-a1f0-3b2c9d8e7f61"}, engine.OperationOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.FromSlash(shared + "/resource_packs/0d6f8c2a-91b4-4c5e-a1f0-3b2c9d8e7f61")); !os.IsNotExist(err) {
@@ -406,7 +414,19 @@ func TestSharedLayoutOutsideTheWorkspace(t *testing.T) {
 		t.Fatalf("shared folder: %v", err)
 	}
 	// The world is there: importing it again records it, and skips it.
-	if err := e.Update(ctx, []string{world}, false, false); err != nil {
+	if err := e.Update(ctx, []string{world}, engine.OperationOptions{}); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// fixedGame is a host.GameProvider whose workspace has a fixed build of the
+// game, which it never changes.
+type fixedGame string
+
+func (g fixedGame) Installed(context.Context, string) (*host.GameVersion, error) {
+	return &host.GameVersion{Build: string(g)}, nil
+}
+
+func (fixedGame) Install(context.Context, string, string, string, func(report.Progress)) error {
+	return errors.New("no game is installed in tests")
 }

@@ -63,6 +63,19 @@ public sealed class PathPickerTests {
   private static string Bar(TuiHarness tui, string path) =>
       $"{tui.Text(() => PathPickerText.Folder)}  {path}";
 
+  /// Waits until the folder that a path typed in the bar led to is shown. The bar shows what
+  /// is typed, so the path alone is on the screen before Enter has read the folder; once it
+  /// is read, the bar shows the folder with the list focused, and no more what Enter does in
+  /// the bar.
+  private static Task WaitForFolder(TuiHarness tui, string path) {
+    string bar = Bar(tui, path) + " ";
+    string go = tui.Text(() => $"{PathPickerText.HintGo.Key} {PathPickerText.HintGo.Text}");
+    return tui.WaitFor(
+        screen => screen.Contains(bar, StringComparison.Ordinal)
+            && !screen.Contains(go, StringComparison.Ordinal),
+        $"the folder {path}");
+  }
+
   [Fact]
   public async Task Folder_IsBrowsedWithTheArrowKeys_AndTheFolderShownIsSelected() {
     using TuiHarness tui = Start();
@@ -290,7 +303,7 @@ public sealed class PathPickerTests {
     tui.Press(ConsoleKey.UpArrow);
     tui.Type($"{_sep}servers{_sep}survival");
     tui.Press(ConsoleKey.Enter);
-    await tui.WaitFor(Bar(tui, P("ws", "servers", "survival")));
+    await WaitForFolder(tui, P("ws", "servers", "survival"));
     tui.Press(ConsoleKey.Tab);
     tui.Press(ConsoleKey.Enter);
     await tui.WaitFor("已经有服务器了");
@@ -344,8 +357,7 @@ public sealed class PathPickerTests {
     tui.Press(ConsoleKey.Backspace, P("ws", "packages").Length + @"\a*b".Length);
     tui.Type("C:");
     tui.Press(ConsoleKey.Enter);
-    await tui.WaitUntilGone(P("ws", "packages"));
-    Assert.Contains(Bar(tui, @"C:\"), tui.Screen);
+    await WaitForFolder(tui, @"C:\");
     Assert.Contains($"ws{_sep}", tui.Screen);
     Assert.Null(chosen);
 

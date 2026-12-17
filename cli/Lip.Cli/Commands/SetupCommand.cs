@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using Lip.Cli.Host;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod;
 using Lip.Sdk.PublicApi;
@@ -109,9 +110,19 @@ public class SetupCommand(LipClient lipClient, IUserInteraction userInteraction)
 
   public override async Task<int> ExecuteAsync(
       CommandContext context, Settings settings, CancellationToken cancellationToken) {
+    SetupRequest request = settings.Request();
+    LipClients.UseOptions(
+        _lipClient, settings.AcceptRosettaLicense, settings.Yes, GameConsent.License,
+        settings.AcceptEula);
+    OperationSession session = new();
+    if (!settings.DryRun) {
+      await LipClients.ConfirmLeftOut(_lipClient, client => client.Setup(
+          request, dryRun: true, cancellationToken, settings.AcceptEula, session: session,
+          noHooks: settings.NoHooks));
+    }
+
     await _lipClient.Setup(
-        settings.Request(), settings.DryRun, cancellationToken, settings.AcceptEula,
-        acceptRosettaLicense: settings.AcceptRosettaLicense,
+        request, settings.DryRun, cancellationToken, settings.AcceptEula, session: session,
         noHooks: settings.NoHooks,
         assumeYes: settings.Yes);
     if (settings.DryRun) {

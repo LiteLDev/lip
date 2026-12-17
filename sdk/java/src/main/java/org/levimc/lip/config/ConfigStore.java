@@ -1,11 +1,5 @@
 package org.levimc.lip.config;
 
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonPrimitive;
-
-import org.levimc.lip.engine.TextFormats;
-
 import java.io.File;
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -21,6 +15,13 @@ import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
+import org.levimc.lip.Cancel;
+import org.levimc.lip.LipException;
+import org.levimc.lip.engine.TextFormats;
 
 /**
  * Reads and writes the configuration files (config.toml(5)): the user configuration, {@code config.toml} in the config
@@ -85,21 +86,6 @@ public final class ConfigStore {
             new Key(RESTART, RESTART_NEVER, false, v -> v.equals(RESTART_NEVER) || v.equals(RESTART_ON_FAILURE),
                     RESTART_NEVER + " or " + RESTART_ON_FAILURE));
 
-    /** A configuration key with its value. */
-    public static final class Setting {
-        public final String key;
-        /** What the file gives it, else its default; null when {@link #hasValue} is false. */
-        public final String value;
-        /** False for a key without a default that the file gives no value. */
-        public final boolean hasValue;
-
-        Setting(String key, String value) {
-            this.key = key;
-            this.value = value;
-            this.hasValue = value != null;
-        }
-    }
-
     private final File configDir, workspaceRoot;
     private boolean dryRun;
     private BooleanSupplier inMainlandChina;
@@ -122,7 +108,10 @@ public final class ConfigStore {
         return this;
     }
 
-    /** Decides whether the user is in mainland China, for {@link #effectiveGithubProxy}; null is {@link Region#inMainlandChina()}. */
+    /**
+     * Decides whether the user is in mainland China, for {@link #effectiveGithubProxy}, such as
+     * {@code () -> Region.isMainlandChina(env)}; null (the default) takes the user as not in mainland China.
+     */
     public ConfigStore inMainlandChina(BooleanSupplier inMainlandChina) {
         this.inMainlandChina = inMainlandChina;
         return this;
@@ -237,6 +226,35 @@ public final class ConfigStore {
         }
     }
 
+
+    /** {@link #get(Scope, String)}, which fails with {@code ERR_PKG_TASK_CANCELLED} when {@code cancel} fired. */
+    public String get(Scope scope, String name, Cancel cancel) throws LipException {
+        checkCancel(cancel);
+        return get(scope, name);
+    }
+
+    /** {@link #list(Scope)}, which fails with {@code ERR_PKG_TASK_CANCELLED} when {@code cancel} fired. */
+    public List<Setting> list(Scope scope, Cancel cancel) throws LipException {
+        checkCancel(cancel);
+        return list(scope);
+    }
+
+    /** {@link #set(Scope, String, String)}, which fails with {@code ERR_PKG_TASK_CANCELLED} when {@code cancel} fired. */
+    public void set(Scope scope, String name, String value, Cancel cancel) throws LipException {
+        checkCancel(cancel);
+        set(scope, name, value);
+    }
+
+    /** {@link #delete(Scope, String)}, which fails with {@code ERR_PKG_TASK_CANCELLED} when {@code cancel} fired. */
+    public void delete(Scope scope, String name, Cancel cancel) throws LipException {
+        checkCancel(cancel);
+        delete(scope, name);
+    }
+
+    static void checkCancel(Cancel cancel) throws LipException {
+        if (cancel != null && cancel.isCancelled()) throw new LipException(Config.ERR_CANCELLED, "the operation was cancelled");
+    }
+
     /** The value of {@code github_proxy}: a URI, or "" to reach GitHub directly; null when it is not configured. */
     public String githubProxy() throws ConfigException {
         return get(Scope.USER, GITHUB_PROXY);
@@ -339,6 +357,7 @@ public final class ConfigStore {
             ignored(liprc, String.valueOf(e.getMessage()), e);
             return values;
         }
+
         try {
             JsonElement root = TextFormats.parseJson(data);
             JsonElement version = root.isJsonObject() ? root.getAsJsonObject().get("format_version") : null;

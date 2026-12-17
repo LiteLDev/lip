@@ -17,7 +17,7 @@ public class PackageTemplatesTests {
 
       """;
 
-  private static PackageFile Parse(string toml) =>
+  private static PackageFileDocument Parse(string toml) =>
       PackageFileParser.Parse(Encoding.UTF8.GetBytes(toml));
 
   private static PackageEntry Entry(string entry) =>
@@ -63,7 +63,7 @@ public class PackageTemplatesTests {
   [Fact]
   public void Parse_Variables_HoldValuesAsWritten() {
     // Act
-    PackageFile file = Parse("""
+    PackageFileDocument file = Parse("""
         format = 4
         id = "github.com/example/{{info.name}}"
         version = "1.2.3"
