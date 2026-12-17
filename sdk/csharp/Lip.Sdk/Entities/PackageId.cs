@@ -1,17 +1,37 @@
 using System.Text.RegularExpressions;
+using Lip.Sdk.Ids;
 
 namespace Lip.Sdk.Entities;
 
-internal partial record PackageId(string Path, string Variant) {
-  public string Path { get; init; } = Golang.Module.CheckPath(Path) is Exception error
-      ? throw new FormatException(
-          $"'{Path}' is not a valid package path: it must be a Go module path, e.g. "
-          + "github.com/owner/repo.", error)
-      : Path;
+internal partial record PackageId {
+  public PackageId(string path, string variant) {
+    Path = Golang.Module.CheckPath(path) is Exception error
+        ? throw new FormatException(
+            $"'{path}' is not a valid package path: it must be a Go module path, e.g. "
+            + "github.com/owner/repo.", error)
+        : path;
+    Variant = IsValidVariant(variant)
+        ? variant
+        : throw new FormatException(VariantError(variant));
+  }
 
-  public string Variant { get; init; } = IsValidVariant(Variant)
-      ? Variant
-      : throw new FormatException(VariantError(Variant));
+  private PackageId(string fakeKey) {
+    Path = fakeKey;
+    Variant = string.Empty;
+  }
+
+  public string Path { get; init; }
+
+  public string Variant { get; init; }
+
+  /// Whether this is a defined fake dependency marker ("@modpack" or "@library").
+  public bool IsFake => DependencyKinds.IsDefinedFake(Path);
+
+  /// Creates a PackageId representing a defined fake dependency ("@modpack" or "@library").
+  public static PackageId Fake(string key) =>
+      DependencyKinds.IsDefinedFake(key)
+          ? new PackageId(key)
+          : throw new FormatException($"'{key}' is not a defined fake dependency.");
 
   public override string ToString() => $"{Path}{(Variant != string.Empty ? "#" : string.Empty)}{Variant}";
 

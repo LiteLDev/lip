@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/LiteLDev/lip/sdk/go/internal/depkind"
 	"github.com/LiteLDev/lip/sdk/go/internal/stjson"
 )
 
@@ -495,12 +496,41 @@ func (d *Dependencies) UnmarshalJSON(data []byte) error {
 	}
 	out := Dependencies{}
 	seen := map[PackageID]bool{}
+	seenFake := map[string]bool{}
 	for dec.More() {
 		tok, err := dec.Token()
 		if err != nil {
 			return err
 		}
 		key := tok.(string)
+		switch depkind.ClassifyDependency(key).Kind {
+		case depkind.KindIgnored:
+			// Any "@" key other than "@modpack" and "@library" is ignored, whatever its value
+			// (prot/lip-package.7.scd, "Dependency kinds").
+			var discard json.RawMessage
+			if err := dec.Decode(&discard); err != nil {
+				return err
+			}
+			continue
+		case depkind.KindFake:
+			tok, err = dec.Token()
+			if err != nil {
+				return err
+			}
+			value, ok := tok.(string)
+			if !ok {
+				return fmt.Errorf("dependencies: value of %q must be \"*\"", key)
+			}
+			if problem := depkind.FakeDependencyProblem(key, value); problem != "" {
+				return fmt.Errorf("dependencies: %s: %s", key, problem)
+			}
+			if seenFake[key] {
+				return fmt.Errorf("dependencies: an item with the same key has already been added. Key: %s", key)
+			}
+			seenFake[key] = true
+			out = append(out, Dependency{ID: key, Range: value})
+			continue
+		}
 		tok, err = dec.Token()
 		if err != nil {
 			return err

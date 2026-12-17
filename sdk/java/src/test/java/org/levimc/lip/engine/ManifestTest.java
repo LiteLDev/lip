@@ -213,4 +213,38 @@ public class ManifestTest {
             assertEquals(PackageException.Kind.INVALID_PACKAGE, e.kind);
         }
     }
+
+    @Test
+    public void ignoresUnknownAtDepsWithNonStringValues() throws Exception {
+        String toml = "format = 4\nid = \"github.com/a/b\"\nversion = \"1.0.0\"\n"
+                + "[[variants.\"\"]]\nside = \"server\"\nplatform = \"win-x64\"\n"
+                + "[variants.\"\".deps]\n"
+                + "\"@library\" = \"*\"\n"
+                + "\"@future_int\" = 123\n"
+                + "\"@future_bool\" = true\n"
+                + "\"@future_arr\" = [\"a\", \"b\"]\n"
+                + "\"@future_tbl\" = { k = \"v\" }\n"
+                + "\"@Modpack\" = 42\n";
+        Manifest m = parse(toml);
+        Manifest.Entry e = m.variants.get("").get(0);
+        assertTrue(e.library);
+        assertFalse(e.modpack);
+        assertTrue(e.deps.isEmpty());
+
+        for (String bad : new String[] {
+                "\"@modpack\" = 123\n",
+                "\"@library\" = true\n",
+                "\"@modpack\" = \"^1.0.0\"\n",
+                "\"@library\" = \"\"\n",
+        }) {
+            try {
+                parse("format = 4\nid = \"github.com/a/b\"\nversion = \"1.0.0\"\n"
+                        + "[[variants.\"\"]]\nside = \"server\"\nplatform = \"win-x64\"\n"
+                        + "[variants.\"\".deps]\n" + bad);
+                fail("accepted " + bad);
+            } catch (PackageException ex) {
+                assertEquals(PackageException.Kind.INVALID_PACKAGE, ex.kind);
+            }
+        }
+    }
 }

@@ -6,21 +6,58 @@ namespace Lip.Cli.Host;
 
 /// Tells the user what the SDK does through the user interaction of lip (IReporter).
 public sealed class UserInteractionReporter(IUserInteraction userInteraction) : IReporter {
-  public void Info(string message) => userInteraction.PrintInfo(message).GetAwaiter().GetResult();
+  private int _muted;
 
-  public void Success(string message) =>
+  /// Temporarily suppresses all user-visible messages and progress updates (used for silent
+  /// preflight planning such as ConfirmLeftOutAsync while keeping the same Engine cache).
+  public IDisposable Mute() {
+    Interlocked.Increment(ref _muted);
+    return new MuteScope(this);
+  }
+
+  private bool IsMuted => Volatile.Read(ref _muted) > 0;
+
+  public void Info(string message) {
+    if (!IsMuted) {
+      userInteraction.PrintInfo(message).GetAwaiter().GetResult();
+    }
+  }
+
+  public void Success(string message) {
+    if (!IsMuted) {
       userInteraction.PrintSuccess(message).GetAwaiter().GetResult();
+    }
+  }
 
-  public void Warning(string message) =>
+  public void Warning(string message) {
+    if (!IsMuted) {
       userInteraction.PrintWarning(message).GetAwaiter().GetResult();
+    }
+  }
 
-  public void Error(string message) => userInteraction.PrintError(message).GetAwaiter().GetResult();
+  public void Error(string message) {
+    if (!IsMuted) {
+      userInteraction.PrintError(message).GetAwaiter().GetResult();
+    }
+  }
 
   public void Progress(Progress record) {
     RunTrace.Write("progress", $"{record.Id} {record.Stage} {record.Package}"
         + $" {record.Current}/{record.Total} {record.Unit}"
         + (record.Done ? " done" : ""));
-    userInteraction.ReportProgress(record, FormatProgressMessage(record)).GetAwaiter().GetResult();
+    if (!IsMuted) {
+      userInteraction.ReportProgress(record, FormatProgressMessage(record)).GetAwaiter().GetResult();
+    }
+  }
+
+  private sealed class MuteScope(UserInteractionReporter owner) : IDisposable {
+    private int _disposed;
+
+    public void Dispose() {
+      if (Interlocked.Exchange(ref _disposed, 1) == 0) {
+        Interlocked.Decrement(ref owner._muted);
+      }
+    }
   }
 
   private static string FormatProgressMessage(Progress record) {

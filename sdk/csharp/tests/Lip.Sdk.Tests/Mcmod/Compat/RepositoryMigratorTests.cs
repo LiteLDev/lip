@@ -366,6 +366,64 @@ public class RepositoryMigratorTests {
         ReadPackageFile().Variants[""][0].Assets[0].Placements);
   }
 
+  [Fact]
+  public async Task Migrate_ToothWithAtDependencies_PreservesFakeAndIgnoresUnknown() {
+    AddFile("tooth.json", $$"""
+        {
+          "format_version": 3,
+          "format_uuid": "{{_uuid3}}",
+          "tooth": "github.com/test/lib",
+          "version": "1.0.0",
+          "variants": [ {
+            "platform": "win-x64",
+            "dependencies": {
+              "@library": "*",
+              "@modpack": "*",
+              "@future": "whatever",
+              "@future_num": 42,
+              "@future_obj": { "k": true },
+              "@Modpack": "ignored",
+              "github.com/LiteLDev/minecraft": ">=1.21.0"
+            },
+            "assets": [ { "type": "self", "placements": [
+              { "type": "file", "src": "a.txt", "dest": "a.txt" } ] } ]
+          } ]
+        }
+        """);
+
+    _ = await RepositoryMigrator.Migrate(_fs, _root, new FakeUi());
+
+    string toml = Read("lip.toml");
+    Assert.Contains("\"@library\" = \"*\"", toml);
+    Assert.Contains("\"@modpack\" = \"*\"", toml);
+    Assert.DoesNotContain("@future", toml);
+    Assert.DoesNotContain("@Modpack", toml);
+    PackageFileDocument parsed = ReadPackageFile();
+    Assert.True(parsed.Variants[""][0].Modpack);
+  }
+
+  [Theory]
+  [InlineData("\"@library\": \"^1.0.0\"")]
+  [InlineData("\"@modpack\": \"\"")]
+  [InlineData("\"@library\": 123")]
+  public async Task Migrate_ToothWithInvalidFakeDependency_Fails(string badDep) {
+    AddFile("tooth.json", $$"""
+        {
+          "format_version": 3,
+          "format_uuid": "{{_uuid3}}",
+          "tooth": "github.com/test/bad",
+          "version": "1.0.0",
+          "variants": [ {
+            "platform": "win-x64",
+            "dependencies": { {{badDep}} }
+          } ]
+        }
+        """);
+
+    _ = await Assert.ThrowsAnyAsync<Exception>(
+        () => RepositoryMigrator.Migrate(_fs, _root, new FakeUi()));
+  }
+
   private PackageFileDocument ReadPackageFile() =>
       PackageFileParser.Parse(_fs.File.ReadAllBytes(Path("lip.toml")));
 

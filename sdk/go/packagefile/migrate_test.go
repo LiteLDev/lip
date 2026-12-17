@@ -285,3 +285,68 @@ func toAny(v any) any {
 	out, _ := doc.ParseJSON(b, "")
 	return out
 }
+
+func TestMigrateToothWithAtDependencies(t *testing.T) {
+	dir := t.TempDir()
+	tooth := `{
+  "format_version": 3,
+  "format_uuid": "289f771f-2c9a-4d73-9f3f-8492495a924d",
+  "tooth": "github.com/test/lib",
+  "version": "1.0.0",
+  "variants": [{
+    "platform": "win-x64",
+    "dependencies": {
+      "@library": "*",
+      "@modpack": "*",
+      "@future": "whatever",
+      "@future_num": 42,
+      "@future_obj": {"k": true},
+      "@Modpack": "ignored",
+      "github.com/LiteLDev/minecraft": ">=1.21.0"
+    },
+    "assets": [{
+      "type": "self",
+      "placements": [{"type": "file", "src": "a.txt", "dest": "a.txt"}]
+    }]
+  }]
+}`
+	if err := os.WriteFile(filepath.Join(dir, "tooth.json"), []byte(tooth), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	migrated, err := Migrate(context.Background(), dir, &fakeAsker{})
+	if err != nil {
+		t.Fatalf("Migrate failed: %v", err)
+	}
+	e := migrated.SelectEntry("", "server", "win-x64")
+	if e == nil || !e.Modpack {
+		t.Fatalf("expected modpack entry, got %+v", e)
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, "lip.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(raw)
+	if !strings.Contains(text, `"@library" = "*"`) || !strings.Contains(text, `"@modpack" = "*"`) {
+		t.Fatalf("missing @library/@modpack in migrated lip.toml:\n%s", text)
+	}
+	if strings.Contains(text, "@future") || strings.Contains(text, "@Modpack") {
+		t.Fatalf("ignored @ keys should not remain:\n%s", text)
+	}
+
+	for _, bad := range []string{`"@library": "^1.0.0"`, `"@modpack": ""`, `"@library": 123`} {
+		badDir := t.TempDir()
+		badTooth := `{
+  "format_version": 3,
+  "format_uuid": "289f771f-2c9a-4d73-9f3f-8492495a924d",
+  "tooth": "github.com/test/bad",
+  "version": "1.0.0",
+  "variants": [{"platform": "win-x64", "dependencies": {` + bad + `}}]
+}`
+		if err := os.WriteFile(filepath.Join(badDir, "tooth.json"), []byte(badTooth), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Migrate(context.Background(), badDir, &fakeAsker{}); err == nil {
+			t.Errorf("Migrate accepted invalid fake dependency %s", bad)
+		}
+	}
+}

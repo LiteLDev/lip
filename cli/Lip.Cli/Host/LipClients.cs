@@ -178,12 +178,70 @@ public static class LipClients {
           workspace,
           () => engine.PlanSetupAsync(request, cancellationToken));
 
+  /// Before lip install or lip update carries out a command that may trigger a modpack setup
+  /// (prot/lip-install.1.scd, "Setting up"; prot/lip-update.1.scd, "Updating a pack"), silently
+  /// plans the operation and asks the user to confirm any currently explicitly installed
+  /// non-loader packages that would be left out (uninstalled).
+  public static Task ConfirmLeftOutForPlanAsync(
+      LipWorkspace workspace,
+      Engine engine,
+      IReadOnlyList<string> packages,
+      bool update,
+      CancellationToken cancellationToken) =>
+      ConfirmLeftOutForPlanAsync(
+          workspace,
+          workspace.ReadState(),
+          () => engine.PlanAsync(packages, update, cancellationToken));
+
+  internal static async Task ConfirmLeftOutForPlanAsync(
+      LipWorkspace workspace,
+      StateFile? state,
+      Func<Task<IReadOnlyList<PlannedPackage>>> planAsync) {
+    if (state is null || state.Packages.Count == 0) {
+      return;
+    }
+
+    HashSet<string> kept = new(
+        state.Packages
+            .Where(p => p.Explicit
+                && !GameSetup.IsGameId(p.Manifest.Id)
+                && !GameSetup.IsLoaderRepository(p.Manifest.Id))
+            .Select(p => NormalizeIdentity(Ids.Identity(p.Manifest.Id, p.Variant))),
+        StringComparer.Ordinal);
+    if (kept.Count == 0) {
+      return;
+    }
+
+    IReadOnlyList<PlannedPackage> planned;
+    try {
+      using ((workspace.Host.Reporter as UserInteractionReporter)?.Mute()) {
+        planned = await planAsync();
+      }
+    }
+    catch (Exception ex) when (ex is not OperationCanceledException) {
+      return;
+    }
+
+    List<string> leftOut = [
+      .. planned
+          .Where(p => p.Action == "uninstall"
+              && kept.Contains(NormalizeIdentity(p.Identity)))
+          .Select(p => p.Identity)
+          .Distinct(StringComparer.Ordinal),
+    ];
+    if (leftOut.Count > 0) {
+      await PromptLeftOutAsync(workspace, leftOut);
+    }
+  }
+
   internal static async Task ConfirmLeftOutAsync(
       LipWorkspace workspace,
       Func<Task<SetupPlan>> planAsync) {
     SetupPlan plan;
     try {
-      plan = await planAsync();
+      using ((workspace.Host.Reporter as UserInteractionReporter)?.Mute()) {
+        plan = await planAsync();
+      }
     }
     catch (Exception ex) when (ex is not OperationCanceledException) {
       return;
@@ -193,8 +251,13 @@ public static class LipClients {
       return;
     }
 
+    await PromptLeftOutAsync(workspace, plan.LeftOut);
+  }
+
+  private static async Task PromptLeftOutAsync(
+      LipWorkspace workspace, IReadOnlyList<string> leftOut) {
     IUserInteraction ui = workspace.UserInteraction;
-    string[] names = [.. plan.LeftOut.Select(GameSetup.Abbreviate)];
+    string[] names = [.. leftOut.Select(GameSetup.Abbreviate)];
     string packages = string.Join(", ", names);
     await ui.PrintWarning(
         $"These packages have no version for the requested setup, so the setup uninstalls them: {packages}");
@@ -215,5 +278,12 @@ public static class LipClients {
           ErrorCodes.PkgOperationFailed,
           "You did not confirm uninstalling the packages, so lip did not change the workspace.");
     }
+  }
+
+  private static string NormalizeIdentity(string identity) {
+    int hash = identity.IndexOf('#');
+    return hash < 0
+        ? Ids.PackageKey(identity)
+        : $"{Ids.PackageKey(identity[..hash])}#{identity[(hash + 1)..]}";
   }
 }

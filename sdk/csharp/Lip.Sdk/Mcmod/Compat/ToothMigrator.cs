@@ -442,6 +442,10 @@ internal static class ToothMigrator {
     content.Remove("platform");
 
     foreach ((PackageId dependency, SemVersionRange range) in variant.Dependencies) {
+      if (dependency.IsFake) {
+        continue;
+      }
+
       string dependencyField = $"{field}.dependencies[\"{dependency}\"]";
       string text = range.ToString();
       if (!VersionRange.TryParse(text, out _)) {

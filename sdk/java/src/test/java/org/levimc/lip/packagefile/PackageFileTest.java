@@ -282,4 +282,31 @@ public class PackageFileTest {
         assertTrue(draft.check().isEmpty());
         assertArrayEquals(utf8(FILE), draft.save());
     }
+
+    @Test
+    public void parseIgnoresUnknownAtDepsWithNonStringValues() throws Exception {
+        String toml = "format = 4\nid = \"github.com/a/b\"\nversion = \"1.0.0\"\n"
+                + "[[variants.\"\"]]\nside = \"server\"\nplatform = \"win-x64\"\n"
+                + "[variants.\"\".deps]\n"
+                + "\"@library\" = \"*\"\n"
+                + "\"@future_int\" = 123\n"
+                + "\"@future_bool\" = true\n"
+                + "\"@future_arr\" = [\"a\", \"b\"]\n"
+                + "\"@future_tbl\" = { k = \"v\" }\n"
+                + "\"@Modpack\" = 42\n";
+        PackageFileDocument doc = PackageFile.parse(utf8(toml));
+        Entry entry = doc.selectEntry("", "server", "win-x64");
+        assertTrue(entry != null);
+        assertFalse(entry.modpack());
+        assertTrue(entry.deps().isEmpty());
+
+        assertCode("ERR_PKG_INVALID_PACKAGE", () -> PackageFile.parse(utf8(
+                "format = 4\nid = \"github.com/a/b\"\nversion = \"1.0.0\"\n"
+                        + "[[variants.\"\"]]\nside = \"server\"\nplatform = \"win-x64\"\n"
+                        + "[variants.\"\".deps]\n\"@library\" = 123\n")));
+        assertCode("ERR_PKG_INVALID_PACKAGE", () -> PackageFile.parse(utf8(
+                "format = 4\nid = \"github.com/a/b\"\nversion = \"1.0.0\"\n"
+                        + "[[variants.\"\"]]\nside = \"server\"\nplatform = \"win-x64\"\n"
+                        + "[variants.\"\".deps]\n\"@modpack\" = true\n")));
+    }
 }

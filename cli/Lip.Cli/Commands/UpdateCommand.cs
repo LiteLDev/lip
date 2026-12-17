@@ -40,6 +40,11 @@ public class UpdateCommand(LipWorkspace workspace, IUserInteraction userInteract
     LipClients.UseOptions(
         _workspace, settings.AcceptRosettaLicense, settings.Yes, GameConsent.Always);
     Engine engine = await _workspace.OpenEngineAsync(cancellationToken);
+    if (!settings.DryRun) {
+      await LipClients.ConfirmLeftOutForPlanAsync(
+          _workspace, engine, settings.Packages, update: true, cancellationToken);
+    }
+
     bool ignoreScripts = await _workspace.IgnoreScriptsAsync(settings.NoHooks, cancellationToken);
     using IDisposable? tx = settings.DryRun ? null : Invocation.Current.EnterTransaction();
     await engine.UpdateAsync(
