@@ -12,10 +12,6 @@ namespace Lip.Sdk.Tests.Acceptance;
 /// release a.b.c and, when it has a fourth number d, of the patch a.b.c-patch.d; when c is 1000
 /// or more, c is split into c / 100 and the rest, which is the d of the patch.
 public sealed partial class GameVersionRuleTests : IDisposable {
-  private const string PendingU3 =
-      "pending #543 and #550: the D4 parser reads builds of 3 numbers, with a leading v and with"
-      + " c >= 1000 as the client does; on main a build of the server has exactly 4 numbers";
-
   private readonly RecordingNetwork _net = new();
   private readonly AcceptanceWorkspace _ws = new();
 
@@ -64,7 +60,7 @@ public sealed partial class GameVersionRuleTests : IDisposable {
           : [];
 
   private async Task<string[]> VersionsOfTheGame() => [
-    .. (await _ws.Client.PackageVersions(BedrockServer.Repository))
+    .. (await _ws.Client.PackageVersions("github.com/LiteLDev/bds"))
         .Select(v => v.ToString())
         .Order(StringComparer.Ordinal),
   ];
@@ -123,7 +119,7 @@ public sealed partial class GameVersionRuleTests : IDisposable {
   /// Builds that only the client has had so far: three numbers, a leading v or V, and c of 1000
   /// or more (prot/lip-catalog.7.scd: 1.21.13001.0 and 1.21.13001 are 1.21.130 and
   /// 1.21.130-patch.1).
-  [Theory(Skip = PendingU3)]
+  [Theory]
   [InlineData("1.21.70", "1.21.70")]
   [InlineData("v1.21.50.07", "1.21.50 1.21.50-patch.7")]
   [InlineData("V1.21.60.10", "1.21.60 1.21.60-patch.10")]

@@ -9,14 +9,6 @@ namespace Lip.Sdk.Tests.Acceptance;
 /// minecraft[#v]. Both are satisfied by the game that the workspace has, and neither repository
 /// is ever read (D5′): no request names it, directly or through a proxy.
 public sealed class VirtualDependencyTests : IDisposable {
-  private const string PendingU4 =
-      "pending #550: the engine reads github.com/LiteLDev/minecraft as the game of the workspace"
-      + " (D3′); on main the resolver rejects it as the client game";
-
-  private const string PendingU4Hint =
-      "pending #550: bds#<build> is read as minecraft#<build> (D3′); on main bds#windows is a"
-      + " package variant of the server";
-
   private const string Game = "1.21.0";
 
   private readonly RecordingNetwork _net = new();
@@ -68,7 +60,7 @@ public sealed class VirtualDependencyTests : IDisposable {
     AssertNoGameRepositoryContacted();
   }
 
-  [Theory(Skip = PendingU4)]
+  [Theory]
   [InlineData("github.com/LiteLDev/minecraft")]
   [InlineData("minecraft")]
   public async Task Install_DryRun_DependencyOnMinecraft_IsSatisfiedByTheGameWithoutReadingIt(
@@ -80,7 +72,7 @@ public sealed class VirtualDependencyTests : IDisposable {
     AssertNoGameRepositoryContacted();
   }
 
-  [Theory(Skip = PendingU4Hint)]
+  [Theory]
   [InlineData("github.com/LiteLDev/bds#windows")]
   [InlineData("bds#windows")]
   public async Task Install_DryRun_DependencyOnBdsWithABuildHint_IsSatisfiedByTheGame(string key) {
@@ -94,7 +86,7 @@ public sealed class VirtualDependencyTests : IDisposable {
   /// minecraft is canonical and bds a legacy alias of it: a package that depends on either, with
   /// or without the build hint of the workspace's game, needs the same game, so the plans are
   /// the same.
-  [Theory(Skip = PendingU4)]
+  [Theory]
   [InlineData("bds", "1.21.*")]
   [InlineData("github.com/LiteLDev/bds", "1.21.*")]
   [InlineData("bds#windows", "1.21.*")]
@@ -124,7 +116,7 @@ public sealed class VirtualDependencyTests : IDisposable {
     AssertNoGameRepositoryContacted();
   }
 
-  [Theory(Skip = PendingU4)]
+  [Theory]
   [InlineData("minecraft#linux")]
   [InlineData("github.com/LiteLDev/minecraft#linux")]
   [InlineData("minecraft#windows")]
@@ -141,7 +133,7 @@ public sealed class VirtualDependencyTests : IDisposable {
   }
 
   /// bds#linux gives the plan that minecraft#linux gives.
-  [Fact(Skip = PendingU4)]
+  [Fact]
   public async Task Install_DryRun_BdsLinuxAndMinecraftLinux_NeedTheSameGame() {
     // Arrange
     _ws.AddGame(Game, buildHint: "linux");
@@ -189,7 +181,7 @@ public sealed class VirtualDependencyTests : IDisposable {
     AssertNoGameRepositoryContacted();
   }
 
-  [Fact(Skip = PendingU4)]
+  [Fact]
   public async Task PackageVersions_Minecraft_AreThoseOfBds() {
     // Act
     IReadOnlyList<Semver.SemVersion> canonical =

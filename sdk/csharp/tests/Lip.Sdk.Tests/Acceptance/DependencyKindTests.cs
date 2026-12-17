@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Lip.Sdk.Ids;
 using Lip.Sdk.Mcmod;
 
 namespace Lip.Sdk.Tests.Acceptance;
@@ -9,10 +10,6 @@ namespace Lip.Sdk.Tests.Acceptance;
 /// VirtualDependencyTests) and normal.
 /// Observed through the requests that a dry run of lip install makes.
 public sealed class DependencyKindTests : IDisposable {
-  private const string PendingFake =
-      "pending #550: @library is accepted and unknown @ keys are ignored (D3′); on main every"
-      + " @ key but @modpack is invalid";
-
   private readonly RecordingNetwork _net = new();
   private readonly AcceptanceWorkspace _ws = new();
 
@@ -45,8 +42,7 @@ public sealed class DependencyKindTests : IDisposable {
   }
 
   /// Writers write the game of a modpack as minecraft (D3), which readers accept.
-  [Theory(Skip = "pending #550: a modpack names its game as github.com/LiteLDev/minecraft"
-      + " (D3′); on main it must name github.com/LiteLDev/bds")]
+  [Theory]
   [InlineData("minecraft")]
   [InlineData("github.com/LiteLDev/minecraft")]
   public async Task Fake_ModpackForMinecraft_IsNeverResolved(string game) {
@@ -80,7 +76,7 @@ public sealed class DependencyKindTests : IDisposable {
   }
 
   /// @library marks a prerequisite library; it does not change resolution.
-  [Fact(Skip = PendingFake)]
+  [Fact]
   public async Task Fake_Library_IsAMarkerOnly() {
     // Act
     OperationResult result = await PlanPackageNeeding(new() { ["@library"] = "*" });
@@ -91,7 +87,7 @@ public sealed class DependencyKindTests : IDisposable {
   }
 
   /// Any other key that starts with '@' is ignored, whatever its value.
-  [Theory(Skip = PendingFake)]
+  [Theory]
   [InlineData("@other", "*")]
   [InlineData("@future", "1.0.0")]
   public async Task Fake_UnknownKey_IsIgnored(string key, string range) {
@@ -128,5 +124,35 @@ public sealed class DependencyKindTests : IDisposable {
     Assert.NotEmpty(await _net.VersionListings("example.com/lib"));
     Assert.DoesNotContain(
         _net.Urls, url => url.StartsWith(RecordingNetwork.Mods, StringComparison.Ordinal));
+  }
+
+  /// How the SDK classifies keys (prot/lip-sdk.3.scd, "ids"): an unknown @ key is of the kind
+  /// ignored; the game, by either name, is virtual, its canonical form
+  /// github.com/LiteLDev/minecraft[#build].
+  [Theory]
+  [InlineData("@foo", DependencyKind.Ignored, null)]
+  [InlineData("@Modpack", DependencyKind.Ignored, null)]
+  [InlineData("@modpack", DependencyKind.Fake, null)]
+  [InlineData("@library", DependencyKind.Fake, null)]
+  [InlineData("minecraft", DependencyKind.Virtual, "github.com/LiteLDev/minecraft")]
+  [InlineData("bds", DependencyKind.Virtual, "github.com/LiteLDev/minecraft")]
+  [InlineData("bds#linux", DependencyKind.Virtual, "github.com/LiteLDev/minecraft#linux")]
+  [InlineData(
+      "github.com/LiteLDev/bds#windows", DependencyKind.Virtual,
+      "github.com/LiteLDev/minecraft#windows")]
+  [InlineData("minecraft#linux", DependencyKind.Virtual, "github.com/LiteLDev/minecraft#linux")]
+  public void Classify_Key_HasItsKindAndCanonicalForm(
+      string key, DependencyKind kind, string? canonical) {
+    // Act
+    DependencyKey classified = DependencyKinds.Classify(key);
+
+    // Assert
+    Assert.Equal(kind, classified.Kind);
+    if (canonical is not null) {
+      Assert.Equal(canonical, classified.Canonical);
+      Assert.True(classified.IsGame);
+      Assert.Equal(
+          key.Contains("bds", StringComparison.OrdinalIgnoreCase), classified.IsLegacyAlias);
+    }
   }
 }

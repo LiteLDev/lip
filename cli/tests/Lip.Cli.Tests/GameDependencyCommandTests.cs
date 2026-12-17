@@ -12,31 +12,6 @@ namespace Lip.Cli.Tests;
 /// to them.
 public sealed partial class GameDependencyCommandTests(LipProcess lip)
     : IDisposable, IClassFixture<LipProcess> {
-  private const string PendingU16 =
-      "pending #538 and #550: lip accepts the game as github.com/LiteLDev/minecraft[#build]"
-      + " (D3′); on main lip rejects minecraft as the client game";
-
-  private const string PendingU4 =
-      "pending #550 and #544: a dependency on the game is satisfied by the game that the host"
-      + " reports (D3′, D6′); on main lip reads the builds list of the server for it";
-
-  private const string PendingExport =
-      "pending #547: lip pkg export writes the game as minecraft[#build] (D3′); on main it"
-      + " writes bds";
-
-  private const string PendingMigrate =
-      "pending #545: lip pkg migrate writes the game as minecraft[#build] (D3′); on main it"
-      + " writes bds";
-
-  private const string PendingInstallRule =
-      "pending #550 and #538: lip install never installs the game, and without a game installs"
-      + " only a modpack, failing otherwise with a message naming lip setup (lip-install(1));"
-      + " on main it sets the game up or installs without one";
-
-  private const string PendingUninstall =
-      "pending #550 and #538: lip uninstall never removes the game (D6′); on main the game is"
-      + " a package of github.com/LiteLDev/bds that it removes";
-
   private readonly string _workspace = Directory.CreateTempSubdirectory("lip-cli-tests-").FullName;
   private readonly string _home = Directory.CreateTempSubdirectory("lip-cli-home-").FullName;
   private readonly LipProcess _lip = lip;
@@ -109,7 +84,7 @@ public sealed partial class GameDependencyCommandTests(LipProcess lip)
   private static partial Regex BdsDependency();
 
   /// The modpack that lip pkg export writes names its game as minecraft.
-  [Fact(Skip = PendingExport)]
+  [Fact]
   public async Task PkgExport_WritesTheGameAsMinecraft() {
     // Arrange
     AddGame();
@@ -128,7 +103,7 @@ public sealed partial class GameDependencyCommandTests(LipProcess lip)
   }
 
   /// lip pkg migrate writes a dependency of a tooth.json on the server as one on minecraft.
-  [Fact(Skip = PendingMigrate)]
+  [Fact]
   public async Task PkgMigrate_DependencyOnBds_WritesMinecraft() {
     // Arrange
     AddFile("tooth.json", """
@@ -160,7 +135,7 @@ public sealed partial class GameDependencyCommandTests(LipProcess lip)
 
   /// A dependency on the game is satisfied by the game of the workspace, whichever name it has,
   /// as the host reports it: no builds list is read for it.
-  [Theory(Skip = PendingU4)]
+  [Theory]
   [InlineData("github.com/LiteLDev/bds")]
   [InlineData("bds")]
   public async Task Install_DryRun_DependencyOnBds_IsSatisfiedByTheGame(string key) {
@@ -176,7 +151,7 @@ public sealed partial class GameDependencyCommandTests(LipProcess lip)
     Assert.Contains("example.com/needs-game", stderr);
   }
 
-  [Theory(Skip = PendingU16)]
+  [Theory]
   [InlineData("github.com/LiteLDev/minecraft")]
   [InlineData("minecraft")]
   [InlineData("bds#windows")]
@@ -194,7 +169,7 @@ public sealed partial class GameDependencyCommandTests(LipProcess lip)
   }
 
   /// The plan for a package that depends on minecraft is that for one that depends on bds.
-  [Fact(Skip = PendingU16)]
+  [Fact]
   public async Task Install_DryRun_MinecraftAndBds_PlanTheSame() {
     // Arrange
     AddGame();
@@ -213,7 +188,7 @@ public sealed partial class GameDependencyCommandTests(LipProcess lip)
 
   /// A package argument naming the game, by either name, always fails before anything changes,
   /// naming lip setup (prot/lip-install.1.scd, "The game and the loader").
-  [Theory(Skip = PendingInstallRule)]
+  [Theory]
   [InlineData("minecraft@1.21.0", true)]
   [InlineData("github.com/LiteLDev/minecraft", true)]
   [InlineData("bds@1.21.0", true)]
@@ -239,7 +214,7 @@ public sealed partial class GameDependencyCommandTests(LipProcess lip)
 
   /// In a workspace without a game, lip install installs only a modpack: a mod fails before
   /// anything changes, naming lip setup and installing a modpack.
-  [Theory(Skip = PendingInstallRule)]
+  [Theory]
   [InlineData("{}")]
   [InlineData("""{ "bds" = "1.21.0" }""")]
   [InlineData("""{ "minecraft" = "1.21.0" }""")]
@@ -275,7 +250,7 @@ public sealed partial class GameDependencyCommandTests(LipProcess lip)
   ];
 
   /// minecraft#linux is the Linux build of the game; bds#linux, its legacy name, plans the same.
-  [Fact(Skip = PendingU16)]
+  [Fact]
   public async Task Install_DryRun_MinecraftLinuxAndBdsLinux_PlanTheSame() {
     // Arrange
     AddGame("linux");
@@ -293,7 +268,7 @@ public sealed partial class GameDependencyCommandTests(LipProcess lip)
   }
 
   /// lip uninstall never removes the game, by either name: its file and its record stay.
-  [Theory(Skip = PendingUninstall)]
+  [Theory]
   [InlineData("bds")]
   [InlineData("github.com/LiteLDev/bds")]
   public Task Uninstall_TheGameByItsLegacyName_KeepsIt(string argument) =>

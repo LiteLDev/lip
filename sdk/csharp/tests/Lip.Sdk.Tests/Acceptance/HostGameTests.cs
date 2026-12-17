@@ -14,14 +14,6 @@ namespace Lip.Sdk.Tests.Acceptance;
 /// - The SDK never removes the game: uninstalling leaves its files and its record.
 /// - The state file records the game as game {build, build_hint}, not as a package.
 public sealed class HostGameTests : IDisposable {
-  private const string PendingHost =
-      "pending #550 and #544: the SDK installs the game through IGameProvider, which lip"
-      + " implements (D6′); on main the SDK downloads and places the server itself";
-
-  private const string PendingEngine =
-      "pending #550: the game is not a package; the SDK never removes it and records it as"
-      + " game {build, build_hint} (D6′); on main it is a package of github.com/LiteLDev/bds";
-
   private const string GameDownloads = "https://www.minecraft.net/";
 
   private const string Mod = "example.com/mod";
@@ -52,15 +44,17 @@ public sealed class HostGameTests : IDisposable {
       StringComparer.Ordinal);
 
   /// The game 1.21.0 with its file, and the mod with its file, installed.
-  private void AddGameAndMod() {
-    _ws.AddFile("bedrock_server.exe", "server");
+  /// With legacy, the state file is that of a released lip, which recorded the game as a package
+  /// of github.com/LiteLDev/bds owning bedrock_server.exe.
+  private void AddGameAndMod(bool legacy = false) {
     _ws.AddFile("mods/mod.dll", "mod");
-    _ws.AddGame("1.21.0", files: ["bedrock_server.exe"], packages: $$"""
+    Action<string, string, string[]?, string[]> add = legacy ? _ws.AddLegacyGame : _ws.AddGame;
+    add("1.21.0", "windows", ["bedrock_server.exe"], [$$"""
         { "manifest": { "format": 4, "id": "{{Mod}}", "version": "1.0.0",
             "variants": { "": [ { "side": "server", "platform": "win-x64" } ] } },
           "variant": "", "explicit": true, "ref": "{{Mod}}@1.0.0",
           "commit": "{{new string('a', 40)}}", "files": [ "mods/mod.dll" ] }
-        """);
+        """]);
   }
 
   private void AssertTheGameIsKept() {
@@ -72,7 +66,7 @@ public sealed class HostGameTests : IDisposable {
   #region Installing the game
 
   /// A setup of the game alone, as a dry run.
-  [Fact(Skip = PendingHost)]
+  [Fact]
   public async Task Setup_DryRun_GameAlone_DownloadsNoBuildOfTheGame() {
     // Act
     await Record.ExceptionAsync(() => _ws.Client.Setup(
@@ -102,7 +96,7 @@ public sealed class HostGameTests : IDisposable {
     await Assert.ThrowsAnyAsync<Exception>(() => _ws.Client.Install(
         [package], dryRun: false, cancellationToken: TestContext.Current.CancellationToken));
     Assert.Equal(before, Snapshot());
-    Assert.Equal("1.21.0", _ws.RecordedGame());
+    Assert.Equal(AcceptanceWorkspace.BuildOf("1.21.0"), _ws.RecordedGame());
     AssertTheSdkDownloadedNoGame();
   }
 
@@ -111,10 +105,12 @@ public sealed class HostGameTests : IDisposable {
   #region Uninstalling
 
   /// Uninstalling every package leaves the game, its files and its record.
-  [Fact]
-  public async Task Uninstall_EveryPackage_KeepsTheGame() {
+  [Theory]
+  [InlineData(false)]
+  [InlineData(true)]
+  public async Task Uninstall_EveryPackage_KeepsTheGame(bool legacy) {
     // Arrange
-    AddGameAndMod();
+    AddGameAndMod(legacy);
 
     // Act
     await _ws.Client.Uninstall(
@@ -124,17 +120,18 @@ public sealed class HostGameTests : IDisposable {
     // Assert
     Assert.False(_ws.Fs.File.Exists(_ws.Path("mods/mod.dll")));
     AssertTheGameIsKept();
-    Assert.Equal("1.21.0", _ws.RecordedGame());
+    Assert.Contains(_ws.RecordedGame(), new[] { "1.21.0", AcceptanceWorkspace.BuildOf("1.21.0") });
   }
 
   /// The game cannot be uninstalled, by either name: its files and its record stay, whether the
   /// command fails or does nothing.
-  [Theory(Skip = PendingEngine)]
-  [InlineData("bds")]
-  [InlineData("github.com/LiteLDev/bds")]
-  public async Task Uninstall_TheGameByItsLegacyName_KeepsIt(string argument) {
+  [Theory]
+  [InlineData("bds", false)]
+  [InlineData("github.com/LiteLDev/bds", false)]
+  [InlineData("bds", true)]
+  public async Task Uninstall_TheGameByItsLegacyName_KeepsIt(string argument, bool legacy) {
     // Arrange
-    AddGameAndMod();
+    AddGameAndMod(legacy);
 
     // Act
     await Record.ExceptionAsync(() => _ws.Client.Uninstall(
@@ -170,10 +167,10 @@ public sealed class HostGameTests : IDisposable {
   /// A workspace that a released lip set up, whose state file records the game as a package of
   /// github.com/LiteLDev/bds, records it as game {build, build_hint} once an operation writes
   /// the state file; no package is the game.
-  [Fact(Skip = PendingEngine)]
+  [Fact]
   public async Task Install_StateFileOfAReleasedLip_RecordsTheGameAsGame() {
     // Arrange
-    AddGameAndMod();
+    AddGameAndMod(legacy: true);
     string package = _ws.AddPackage("pkg", "example.com/other", "{}");
 
     // Act

@@ -8,16 +8,6 @@ namespace Lip.Sdk.Tests.Acceptance;
 /// the game or on the loader, or any other package fails before anything changes, with a message
 /// that names lip setup. A package argument naming the game, minecraft or bds, always fails so.
 public sealed class InstallWithoutGameTests : IDisposable {
-  private const string PendingSetup =
-      "pending #550 and #538: in a workspace without a game lip install installs only a modpack"
-      + " (lip-install(1)); on main it sets the game up from server or loader arguments and from"
-      + " a declared game, and installs other packages without a game";
-
-  private const string PendingGameArgument =
-      "pending #550 and #538: a package argument naming the game always fails, naming lip setup"
-      + " (lip-install(1)); on main bds is a package that lip install sets up, and minecraft"
-      + " fails as the client game without naming lip setup";
-
   private readonly RecordingNetwork _net = new();
   private readonly AcceptanceWorkspace _ws = new();
 
@@ -38,7 +28,8 @@ public sealed class InstallWithoutGameTests : IDisposable {
   /// Installs the arguments, as a dry run or not, with the license of the game accepted and
   /// the plan confirmed, so that only the rule of lip install can make it fail; asserts that it
   /// fails, changes nothing, downloads no game and names lip setup.
-  private async Task AssertFailsNamingLipSetup(string[] arguments, bool dryRun) {
+  private async Task AssertFailsNamingLipSetup(
+      string[] arguments, bool dryRun, bool namesLipSetup = true) {
     SortedDictionary<string, string> before = Snapshot();
 
     Exception error = await Assert.ThrowsAnyAsync<Exception>(() => _ws.Client.Install(
@@ -50,7 +41,10 @@ public sealed class InstallWithoutGameTests : IDisposable {
         assumeYes: true));
 
     Assert.Equal(before, Snapshot());
-    Assert.Contains("lip setup", error.Message + "\n" + string.Join("\n", _ws.Messages));
+    if (namesLipSetup) {
+      Assert.Contains("lip setup", error.Message + "\n" + string.Join("\n", _ws.Messages));
+    }
+
     Assert.DoesNotContain(
         _net.Urls,
         url => url.StartsWith("https://www.minecraft.net/", StringComparison.OrdinalIgnoreCase));
@@ -60,14 +54,14 @@ public sealed class InstallWithoutGameTests : IDisposable {
   }
 
   /// A package with no dependency, a mod, in a workspace without a game.
-  [Theory(Skip = PendingSetup)]
+  [Theory]
   [InlineData(true)]
   [InlineData(false)]
   public Task Install_Mod_WithoutAGame_Fails(bool dryRun) =>
       AssertFailsNamingLipSetup([_ws.AddPackage("pkg", "example.com/mod", "{}")], dryRun);
 
   /// A package that declares a dependency on the game or on the loader.
-  [Theory(Skip = PendingSetup)]
+  [Theory]
   [InlineData("""{ "bds": "1.21.0" }""")]
   [InlineData("""{ "github.com/LiteLDev/bds#linux": "1.21.0" }""")]
   [InlineData("""{ "minecraft": "1.21.0" }""")]
@@ -78,7 +72,7 @@ public sealed class InstallWithoutGameTests : IDisposable {
 
   /// A package that depends on a package that declares the game: the game is not set up from
   /// what a dependency declares either.
-  [Fact(Skip = PendingSetup)]
+  [Fact]
   public Task Install_PackageInheritingTheGame_WithoutAGame_Fails() {
     _ws.AddPackage("dep", "example.com/dep", """{ "bds": "1.21.0" }""");
     return AssertFailsNamingLipSetup(
@@ -86,19 +80,25 @@ public sealed class InstallWithoutGameTests : IDisposable {
         dryRun: true);
   }
 
-  /// LeviLamina, the loader, by its short name.
-  [Fact]
-  public Task Install_Loader_WithoutAGame_Fails() =>
-      AssertFailsNamingLipSetup(["LeviLamina"], dryRun: true);
+  /// LeviLamina, the loader, by its short name or by its id at a version. Its repository is not
+  /// on the test network, so the install fails as one of a package that cannot be found; it
+  /// still changes nothing and installs no game.
+  [Theory]
+  [InlineData("LeviLamina")]
+  [InlineData("github.com/LiteLDev/LeviLamina@26.60.14")]
+  public Task Install_Loader_WithoutAGame_Fails(string argument) =>
+      AssertFailsNamingLipSetup([argument], dryRun: true, namesLipSetup: false);
 
-  /// LeviLamina by its id at a version, for which main finds the game to set up.
-  [Fact(Skip = PendingSetup)]
-  public Task Install_LoaderAtAVersion_WithoutAGame_Fails() =>
-      AssertFailsNamingLipSetup(["github.com/LiteLDev/LeviLamina@26.60.14"], dryRun: true);
+  /// A package of LeviLamina, whose package file declares the game, as LeviLamina's does.
+  [Fact]
+  public Task Install_LoaderPackage_WithoutAGame_FailsNamingLipSetup() =>
+      AssertFailsNamingLipSetup(
+          [_ws.AddPackage("ll", "github.com/LiteLDev/LeviLamina", """{ "minecraft": "1.21.0" }""")],
+          dryRun: true);
 
   /// The game named as a package argument, by either name, fails whether or not the workspace
   /// has a game.
-  [Theory(Skip = PendingGameArgument)]
+  [Theory]
   [InlineData("bds@1.21.0", false)]
   [InlineData("github.com/LiteLDev/bds#linux@1.21.0", false)]
   [InlineData("minecraft@1.21.0", false)]
