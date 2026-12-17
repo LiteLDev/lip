@@ -187,8 +187,10 @@ public static partial class PackageDraftChecks {
       return new DraftProblem(DraftProblemKind.Required);
     }
 
-    if (VirtualDependency.Is(dependency.Package)) {
-      if (!VirtualDependency.IsDefined(dependency.Package)) {
+    if (DependencyKinds.IsFake(dependency.Package)) {
+      // Any fake key other than "@modpack" and "@library" is ignored
+      // (prot/lip-package.7.scd, "Dependency kinds"): a notice, not a problem.
+      if (DependencyKinds.IsIgnored(dependency.Package)) {
         return new DraftProblem(DraftProblemKind.IgnoredFakeDependency);
       }
 
@@ -204,21 +206,25 @@ public static partial class PackageDraftChecks {
       return new DraftProblem(DraftProblemKind.NotDependencyKey, error);
     }
 
+    if (DependencyKinds.VirtualProblem(dependency.Package) is { } problem) {
+      return new DraftProblem(DraftProblemKind.NotDependencyKey, problem);
+    }
+
     // Keys are compared as package ids are: ignoring ASCII case, each as it stands for.
-    return entry.Count(other => !VirtualDependency.Is(other.Package)
+    return entry.Count(other => !DependencyKinds.IsFake(other.Package)
         && PackageNames.AreEqual(PackageArguments.ExpandShorthand(other.Package), key)) > 1
         ? new DraftProblem(DraftProblemKind.DuplicateDependency)
         : null;
   }
 
-  /// The range of a dependency: "*" for a defined fake dependency ("@modpack", "@library"),
-  /// anything for another fake one, which is ignored, otherwise a range.
+  /// The range of a dependency: "*" for the fake dependencies "@modpack" and "@library",
+  /// anything for any other fake dependency, which is ignored, otherwise a range.
   public static DraftProblem? DependencyRange(DependencyDraft dependency) =>
-      VirtualDependency.IsDefined(dependency.Package)
-          ? dependency.Range == VirtualDependency.ModpackRange
+      DependencyKinds.IsIgnored(dependency.Package) ? null
+      : DependencyKinds.IsDefinedFake(dependency.Package)
+          ? dependency.Range == DependencyKinds.FakeRange
               ? null
               : new DraftProblem(DraftProblemKind.NotFakeDependencyRange)
-          : VirtualDependency.Is(dependency.Package) ? null
           : Range(dependency.Range);
 
   public static DraftProblem? Range(string range) {

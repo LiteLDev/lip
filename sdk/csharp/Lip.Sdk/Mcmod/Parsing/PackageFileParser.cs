@@ -201,11 +201,24 @@ public static partial class PackageFileParser {
     // The entry of a modpack may have any number of mods (prot/lip.toml.5.scd, "Keys").
     if (deps?.Modpack != true && assets.Count(a => a.Type == AssetType.Mcmod) > 1) {
       throw Invalid($"{path}.assets", "has more than one asset of type \"mcmod\", which only the"
-          + $" entry of a modpack (with \"{VirtualDependency.Modpack}\" in \"deps\") may have");
+          + $" entry of a modpack (with \"{DependencyKinds.Modpack}\" in \"deps\") may have");
+    }
+
+    McmodSide side = ReadRequired(element, "side", path, ReadSide);
+    // A game dependency of an entry of the side "client" takes no build hint
+    // (prot/lip-package.7.scd, "Dependency kinds").
+    if (side == McmodSide.Client && element.TryGetProperty("deps", out JsonElement keys)) {
+      foreach (JsonProperty key in keys.EnumerateObject()) {
+        if (!DependencyKinds.IsFake(key.Name)
+            && DependencyKinds.Classify(key.Name) is { IsGame: true, Variant.Length: > 0 }) {
+          throw Invalid($"{path}.deps[\"{key.Name}\"]",
+              "a game dependency of an entry of the side \"client\" takes no variant");
+        }
+      }
     }
 
     return new PackageEntry {
-      Side = ReadRequired(element, "side", path, ReadSide),
+      Side = side,
       Platform = ReadRequired(element, "platform", path, (e, p) => {
         string platform = ReadString(e, p);
         return IsPlatform(platform)
@@ -240,7 +253,7 @@ public static partial class PackageFileParser {
           ? side
           : throw Invalid(path, "must be \"server\" or \"client\"");
 
-  /// The dependencies of "deps", and whether it has the virtual dependency "@modpack".
+  /// The dependencies of "deps", and whether it has the fake dependency "@modpack".
   private sealed record Deps(List<PackageDependency> Dependencies, bool Modpack);
 
   private static Deps ReadDependencies(JsonElement element, string path) {
@@ -250,42 +263,32 @@ public static partial class PackageFileParser {
     bool modpack = false;
     foreach (JsonProperty property in element.EnumerateObject()) {
       string memberPath = $"{path}[\"{property.Name}\"]";
-      // A fake dependency (prot/lip-package.7.scd, "Dependency kinds"): "@modpack" and
-      // "@library" take "*" alone; any other one is ignored, whatever its value.
-      if (VirtualDependency.Is(property.Name)) {
-        // A fake dependency that prot/ does not define is ignored, whatever its value.
-        if (!VirtualDependency.IsDefined(property.Name)) {
-          continue;
-        }
-
-        string value = ReadString(property.Value, memberPath);
-        if (VirtualDependency.Problem(property.Name, value) is { } problem) {
-          throw Invalid(memberPath, problem);
-        }
-
-        modpack |= property.Name == VirtualDependency.Modpack;
+      // "@library" is a marker only, and any other fake key is ignored, whatever its value
+      // (prot/lip-package.7.scd, "Dependency kinds").
+      if (DependencyKinds.IsIgnored(property.Name)) {
         continue;
       }
 
-      // A name without '/' stands for a repository of LiteLDev (prot/lip.toml.5.scd, "Keys");
-      // the game, by either id, takes the variants "", "windows" and "linux" alone
-      // (prot/lip-package.7.scd, "Dependency kinds").
-      string expanded = PackageArguments.ExpandShorthand(property.Name);
-      int hash = expanded.IndexOf('#');
-      if (hash >= 0 && VirtualGame.Is(expanded[..hash])) {
-        try {
-          _ = VirtualGame.CheckedBuildHint(expanded[..hash], expanded[(hash + 1)..], property.Name);
+      if (DependencyKinds.IsFake(property.Name)) {
+        string value = ReadString(property.Value, memberPath);
+        if (DependencyKinds.FakeProblem(property.Name, value) is { } problem) {
+          throw Invalid(memberPath, problem);
         }
-        catch (FormatException ex) {
-          throw Invalid(memberPath, ex.Message, ex);
-        }
+
+        modpack |= property.Name == DependencyKinds.Modpack;
+        continue;
       }
 
+      // A name without '/' stands for a repository of LiteLDev (prot/lip.toml.5.scd, "Keys").
       if (!Ref.TryParse(
           PackageArguments.ExpandShorthand(property.Name), out Ref? source, out string? error)
           || source.Kind != RefKind.Spec || source.GitRef is not null) {
         throw Invalid(memberPath, $"'{property.Name}' is not <package id> or "
             + $"<package id>#<variant>{(error is null ? "" : $" ({error})")}");
+      }
+
+      if (DependencyKinds.VirtualProblem(property.Name) is { } virtualProblem) {
+        throw Invalid(memberPath, virtualProblem);
       }
 
       string text = ReadString(property.Value, memberPath);

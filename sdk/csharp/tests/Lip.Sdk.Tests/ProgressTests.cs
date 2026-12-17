@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Lip.Sdk.Git;
+using Lip.Sdk.Host;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Json;
 using Lip.Sdk.Mcmod;
@@ -12,8 +13,7 @@ public class ProgressTests {
   [Fact]
   public void Progress_Json_UsesTheNamesOfTheProtocol() {
     Progress progress = new(
-        "a", ProgressStage.GitFetch, "github.com/o/p@1.0.0", ProgressUnit.Objects, 3, 0, false,
-        "Fetching");
+        "a", ProgressStage.GitFetch, "github.com/o/p@1.0.0", ProgressUnit.Objects, 3, 0, false);
 
     string json = JsonSerializer.Serialize(progress);
 
@@ -21,7 +21,7 @@ public class ProgressTests {
         """{"id":"a","stage":"git_fetch","package":"github.com/o/p@1.0.0","unit":"objects","""
         + """ "current":3,"total":0,"done":false}""".TrimStart(),
         json);
-    Assert.Equal(progress with { Message = "" }, JsonSerializer.Deserialize<Progress>(json));
+    Assert.Equal(progress, JsonSerializer.Deserialize<Progress>(json));
   }
 
   [Theory]
@@ -38,44 +38,13 @@ public class ProgressTests {
     Assert.Equal(json, JsonSerializer.Serialize(unit));
   }
 
-  [Fact]
-  public void ErrorCodes_AreTheTableOfTheConformanceFixture() {
-    string? path = Conformance("sdk/errors.json");
-    if (path is null) {
-      return;
-    }
-
-    HashSet<string> declared = [
-      .. typeof(ErrorCodes).GetFields().Select(f => (string)f.GetRawConstantValue()!),
-    ];
-    using JsonDocument table = JsonDocument.Parse(File.ReadAllText(path));
-    HashSet<string> codes = [
-      .. table.RootElement.GetProperty("codes").EnumerateArray()
-          .Select(c => c.GetProperty("code").GetString()!),
-    ];
-    Assert.Equal(codes.Order(), declared.Order());
-    Assert.Contains(table.RootElement.GetProperty("fallback").GetString()!, declared);
-  }
-
-  // The path of a file of conformance/, or null when this checkout has none.
-  private static string? Conformance(string name) {
-    for (DirectoryInfo? d = new(AppContext.BaseDirectory); d is not null; d = d.Parent) {
-      string path = Path.Join(d.FullName, "conformance", name);
-      if (File.Exists(path)) {
-        return path;
-      }
-    }
-
-    return null;
-  }
-
   [Theory]
   [InlineData(50, 200, false, 25)]
   [InlineData(5, 0, false, 0)]
   [InlineData(5, 0, true, 100)]
   [InlineData(300, 200, false, 100)]
   public void Percentage_CountsOutOfTotal(long current, long total, bool done, double expected) {
-    Progress progress = new("a", ProgressStage.Download, "", ProgressUnit.Bytes, current, total, done);
+    Progress progress = new("a", ProgressStage.Download, null, ProgressUnit.Bytes, current, total, done);
 
     Assert.Equal(expected, progress.Percentage);
   }
@@ -87,9 +56,9 @@ public class ProgressTests {
     IUserInteraction reporter = ui;
 
     // Act
-    await reporter.ReportProgress(Bar(0, false));
-    await reporter.ReportProgress(Bar(50, false));
-    Task done = reporter.ReportProgress(Bar(100, true));
+    await reporter.ReportProgress(Bar(0, false), "Downloading x");
+    await reporter.ReportProgress(Bar(50, false), "Downloading x");
+    Task done = reporter.ReportProgress(Bar(100, true), "Downloading x");
     await done;
 
     // Assert
@@ -102,7 +71,7 @@ public class ProgressTests {
   public async Task ReportProgress_DoneFirst_ShowsNothing() {
     RecordingUi ui = new();
 
-    await ((IUserInteraction)ui).ReportProgress(Bar(100, true));
+    await ((IUserInteraction)ui).ReportProgress(Bar(100, true), "Downloading x");
 
     Assert.Empty(ui.Bars);
   }
@@ -145,7 +114,7 @@ public class ProgressTests {
   }
 
   private static Progress Bar(long current, bool done) =>
-      new("bar", ProgressStage.Download, "", ProgressUnit.Bytes, current, 100, done, "Downloading x");
+      new("bar", ProgressStage.Download, null, ProgressUnit.Bytes, current, 100, done);
 
   private sealed class RecordingUi : IUserInteraction {
     public List<string> Bars { get; } = [];

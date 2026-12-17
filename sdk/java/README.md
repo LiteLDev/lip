@@ -61,52 +61,68 @@ not declare is not part of the API and may change in any release. By capability:
 
 | Capability | API |
 |---|---|
-| Install, update, uninstall, dry run | `PackageEngine` (constructors), `install`, `update`, `uninstall`; `PackageEngine.Plan` |
-| Installed packages, recovery | `PackageEngine.state`, `State.parse`, `Installed`, `recover`, `hasJournal` |
+| Install, update, uninstall, dry run | `EngineFactory.open` (`EngineOptions`, `host.Host`), `Engine.install`, `update`, `uninstall` (`OperationOptions`), `plan` (`PlannedPackage`); `Engine.Plan` |
+| Installed packages, the game, recovery | `Engine.packages` (`InstalledPackage`), `list` (`InstalledList`), `state`, `State.parse`, `game` (`versions.GameVersion`), `recover`, `hasJournal` |
 | Package arguments and sources | `engine.Source`, `ClientGame` |
-| Hooks, messages, progress, cancellation | `engine.Listener` (`confirmHooks`), `Hooks.Request`, `engine.Cancel`, `PackageException` |
-| The catalogue: index, details, readmes, cache | `CatalogEnv`, `Catalog` (`load`, `cached`, `fetchDetail`, `findPackage`, `readmes`), `CatalogModels` |
-| Search, filters, popularity | `Catalog.Search`, `CatalogFacets` |
-| Variants, compatibility, install decisions | `InstallPlanner.decide`, `fitsLoader`, `LegacyVariants`, `CatalogModels.Versions` |
+| Hooks, messages, progress, cancellation | `host.Host` (`Reporter`, `Confirmer`, `CommandRunner`), `Hooks.Request`, `lip.Cancel`, `PackageException` |
+| The catalogue: index, details, readmes, cache | `CatalogEnv`, `Catalog` (`load`, `cached`, `fetchDetail`, `findPackage`, `readmes`, `readme`), `CatalogModels` |
+| Version lists, game versions | `Catalog.versionList`, `versionSource`, `gameVersions`; `versions.Versions`, `GameVersion` |
+| Ids, dependency kinds | `ids.PackageId`, `PackageSpec`, `Dependency`, `DependencyKind` |
+| Search, filters, popularity | `Catalog.Search`, `CatalogFacets`, `Popularity` |
+| Variants, compatibility, install decisions | `InstallPlanner.decide`, `fitsLoader`, `LegacyVariants`, `CatalogModels.Versions`, `ServerCompatibility` |
 | The loader list, the versions of the game, setting up an instance | `LoaderDbClient`, `LoaderDb`, `ClientVersions`, `GameRelease`, `GameReleases`, `InstallPlanner.setupTarget` |
-| CurseForge packages | `engine.CurseForge`, `PackageEngine.curseForge` |
-| `levimc://` links | `deeplink.DeepLink` |
-| Configuration files of mods | `ModConfigManager`, `ModConfigService`, `ConfigEditor`, `ConfigReport`, `JsonValues` |
-| The load order of mods | `modorder.ModOrder` |
-| Modpacks | `modpack.ModpackExport`; importing: `PackageEngine.readPackage`, `checkPackageFile` |
-| Local content | `content.LocalSources`, `ContentPackages`, `ContentAdoption`, `McmodCheck`, `PackageEngine.adopt`, `importLocalMod`, `releaseLocalMod` |
-| Configuration of lip, GitHub proxy, region | `config.ConfigStore`, `GithubProxy`, `Region`, `PackageEngine.githubProxied` |
+| CurseForge packages | `engine.CurseForge`, `Engine.curseForge` |
+| Browsing CurseForge | `curseforge.CurseForgeCatalog`, `CurseForgeFeed` |
+| `levimc://` links | `ids.DeepLink` |
+| Cancellation and errors | `org.levimc.lip.Cancel`, `LipException` (`code()`) |
+| Configuration files of mods | `modconfig.ModConfig` (`files`, `read`, `check`, `save`), `SchemaSource`, `Node`; `ModConfigManager`, `ModConfigService`, `ConfigEditor`, `Report` |
+| The load order of mods | `modorder.ModOrder` (`compute`, `write`, `load`) |
+| Modpacks | `modpack.Modpack` (`plan`), `ModpackPlan` (`manifest`, `write`); importing: `Engine.readPackage`, `checkPackageFile` |
+| Local content | `content.LocalSources`, `ContentPackages`, `ContentAdoption`, `McmodCheck`, `EngineFactory.readLocal` (`LocalPackage`), `Engine.store`, `adopt`, `importLocalMod`, `releaseLocalMod`, `importModFolder`, `releaseModFolder` |
+| Configuration of lip, GitHub proxy, region | `config.Config` (`open`, `probe`, the GitHub proxy), `ConfigStore`, `Region`, `Engine.githubProxied` |
+| The files of a server | `serverfiles.ServerFiles` (`PROPERTIES`, `parseProperties`, `addPlayer`, `removePlayer`) |
+| Archives and Git remotes | `sources.Sources` (`directory`, `zip`), `ArchiveSource`, `GitRemote` |
 | Cache | `engine.Config` (`cacheClean`, `cacheSize`, `cacheDir`) |
-| The application | `host.Host.setAppName`, `CatalogEnv.Builder.userAgent` |
+| The application | `host.Host`, `Environment`, `GameProvider`, `CommandRunner`, `Confirmer`; `Host.setAppName`, `CatalogEnv.Builder.userAgent` |
 
 The Java SDK has no API for running a server, for writing package files (`lip init`, `lip migrate`, `lip pkg`), for
-the configuration of a server, for browsing CurseForge, or for mapping the mods of an instance to the catalogue.
+the configuration of a server, or for mapping the mods of an instance to the catalogue.
 
 ### Packages
 
 | Package | What it holds |
 |---|---|
 | `org.levimc.lip.engine` | Workspaces of the client: resolving, installing and uninstalling packages, the state file, TOML, templates. |
-| `org.levimc.lip.deeplink` | `levimc://` links: reading them and writing their canonical form (lip-uri(7)). |
+| `org.levimc.lip.ids` | Package ids and specs, the kinds of the keys of "deps", and `levimc://` links (lip-uri(7)). |
+| `org.levimc.lip.versions` | SemVer versions and ranges, and game versions of the server and of the client. |
+| `org.levimc.lip.curseforge` | Browsing CurseForge with an API key that the application gives. |
 | `org.levimc.lip.catalog` | The catalogue of levimc.org (lip-catalog(7)): loading it, search and filters, popularity, legacy client variants, compatibility of the client, the loader list, the versions of the client, installing from it and setting up an instance for a modpack. |
 | `org.levimc.lip.content` | Content packages (`levimc.internal/...`), adoption of content no package owns, the local store of picked files, and the check of a `.mcmod`. |
-| `org.levimc.lip.modpack` | Exporting an instance as a `.mcmodpack`. |
+| `org.levimc.lip.modpack` | Exporting a client instance or a server workspace as a `.mcmodpack`. |
 | `org.levimc.lip.modorder` | The load order of the mods of an instance, `mods/.load_order.json` (lip-modorder(5)), and the preferred order of the earlier files of LeviLauncher for Android. |
 | `org.levimc.lip.modconfig` | The configuration files of a mod: finding them, reading and editing JSON and TOML while keeping their layout, and their JSON schemas. |
 | `org.levimc.lip.config` | `config.toml` and `.lip/config.toml` (config.toml(5)), whether the user is in mainland China, and the GitHub proxy. |
-| `org.levimc.lip.host` | What the application that embeds the SDK says about itself: its name in the messages. |
+| `org.levimc.lip.serverfiles` | `server.properties`, `allowlist.json` and `permissions.json` of a server. |
+| `org.levimc.lip.sources` | Reading the files of a folder or a zip, and the refs, trees and files of a Git remote. |
+| `org.levimc.lip.host` | What the application that embeds the SDK supplies (`Host`): its environment, its name, the game, commands, progress and confirmations. |
 
 ## What a launcher supplies
 
 The SDK reads no global state of an app; a launcher passes what it needs:
 
-- **Directories.** `engine.Config` takes the config and cache directories, `PackageEngine` the workspace, `CatalogEnv`
-  the data directory of the catalogue, `config.ConfigStore` the config directory and the workspace,
-  `ModConfigManager.open` the directory of cached schemas.
-- **HTTP.** An `OkHttpClient` for `PackageEngine`, `CatalogEnv` and `ModConfigManager.open`; it carries the caches,
-  timeouts and interceptors of the app.
-- **Threads and logs.** `CatalogEnv` takes an `Executor` and a logger; `engine.Listener` receives the logs, progress
-  and hook confirmations of an operation; `engine.Cancel` cancels one.
+- **The host.** `EngineFactory.open` takes the workspace and a `host.Host`: its `GameProvider`, `CommandRunner`,
+  `Reporter` and `Confirmer`, and the `Environment` whose config and cache directories and HTTP client
+  (`transport()`) the engine uses.
+- **Directories.** `engine.Config` takes the config and cache directories, `CatalogEnv`
+  the data directory of the catalogue, `config.Config.open` the workspace (the config directory comes from the
+  `host.Environment`), `ModConfigManager.open` the directory of cached schemas (`modconfig.SchemaSource` uses the
+  cache directory of the `host.Environment`).
+- **HTTP.** An `OkHttpClient` for `CatalogEnv` and `ModConfigManager.open`, and as `host.Environment.transport()` for
+  the engine, `config`, `modconfig` and `sources`; it carries the caches, timeouts and interceptors of the app.
+- **Threads and logs.** `CatalogEnv` takes an `Executor` and a logger; the `Reporter` and `Confirmer` of the
+  `host.Host` that opens an engine receive the logs, progress and hook confirmations of its operations. The
+  operations of `engine`, `config`, `modconfig`, `modorder`, `modpack` and `sources` take an `org.levimc.lip.Cancel`
+  last and fail with a `LipException`.
 - **The game.** `catalog.GameRelease` is a build of the game that the launcher can set up an instance with;
   `catalog.ClientVersions` reads the versions of the client of levimc.org as such builds, and
   `ClientVersions.releases` gives those that are not previews. `engine.BedrockLayout` says where the content of an
@@ -115,9 +131,10 @@ The SDK reads no global state of an app; a launcher passes what it needs:
   one of the Storage Access Framework) into the local store.
 - **Its name.** `host.Host.setAppName("LeviLauncher")`, once at start-up, names the application in the messages of the
   SDK that a user reads ("This build of LeviLauncher has no CurseForge API key"); without it they say `lip`.
-- **Region and proxy.** `config.Region.inMainlandChina()` reads the time zone and locales of the JVM; a launcher with
+- **Region and proxy.** The SDK reads no time zone, locale or system proxy: the launcher gives them as a
+  `host.Environment`, and `config.Region.isMainlandChina(env)` decides from them; a launcher with
   its own setting (always or never use the mirror) passes its own decision to
-  `ConfigStore.inMainlandChina(...)` or `GithubProxy.effective(...)`, and gives the result to `PackageEngine` as its
+  `ConfigStore.inMainlandChina(...)` or `Config.effectiveGithubProxy(...)`, and gives the result to `EngineOptions.githubProxy` as its
   default GitHub proxy.
 
 ## The catalogue
@@ -148,8 +165,10 @@ is read from the file of LeviLamina of the catalogue,
 `https://levimc.org/api/v5/mc/android/versions/index.json` for Android. These files go through the HTTP cache of the
 client, and are read from it when levimc.org does not answer.
 
-Failures of the catalogue are `CatalogException`s whose `code` is one of `ERR_PKG_INDEX_UNAVAILABLE`,
-`ERR_PKG_INDEX_TIMEOUT`, `ERR_PACKAGE_NOT_FOUND`, `ERR_PKG_TASK_CANCELLED` and `ERR_FETCH_LL_DB` (the file of LeviLamina cannot be read).
+Failures of the catalogue are `CatalogException`s, `LipException`s whose `code()` is one of `ERR_PKG_INDEX_UNAVAILABLE`,
+`ERR_PKG_INDEX_TIMEOUT`, `ERR_PKG_NOT_FOUND`, `ERR_PKG_VERSION_NOT_FOUND`, `ERR_PKG_TASK_CANCELLED` and `ERR_FETCH_LL_DB` (the file of LeviLamina cannot be read).
+`Catalog.versionList` gives the versions that the file of a package in the catalogue lists, for interfaces; a
+package is still resolved from its source (`Catalog.versionSource`: git tags, the game aside).
 `InstallPlanner.Plan.blocker` holds the error codes of the launchers.
 
 ## The load order of mods
@@ -158,7 +177,7 @@ Before it starts the game of an instance, a launcher writes `mods/.load_order.js
 
 ```java
 List<String> preferred = ...;                     // the order the user chose, or null
-ModOrder.write(instanceDir, preferred);           // a failure must not keep the game from starting
+ModOrder.write(instanceDir, preferred, new Cancel()); // a failure must not keep the game from starting
 ```
 
 The mods of a package come after those of the packages it depends on, as the state file of the instance records
@@ -169,14 +188,14 @@ LeviLauncher for Android kept its preferred order in `mods_load_order.json` or `
 ## Configuration and the GitHub proxy
 
 ```java
-ConfigStore store = new ConfigStore(configDir, workspaceDir)
-        .inMainlandChina(() -> mirrorMode == ON || mirrorMode == AUTO && Region.inMainlandChina());
+ConfigStore store = Config.open(host, workspaceDir)   // the region of the host; a launcher with its own setting:
+        .inMainlandChina(() -> mirrorMode == ON || mirrorMode == AUTO && Region.isMainlandChina(host.environment()));
 String proxy = store.effectiveGithubProxy();      // "" for none: configured empty, or not configured outside China
-store.set(Scope.USER, ConfigStore.GITHUB_PROXY, GithubProxy.normalize(input));
+store.set(Scope.USER, Config.GITHUB_PROXY, Config.normalizeGithubProxy(input), new Cancel());
 ```
 
 `github_proxy` that is not configured (`githubProxy()` is null) differs from one configured empty (""), which sends
-the GitHub requests directly even in mainland China. `GithubProxy.normalize` is the input rule of the settings pages
+the GitHub requests directly even in mainland China. `Config.normalizeGithubProxy` is the input rule of the settings pages
 of the launchers; its failure has the code `ERR_PKG_INVALID_GITHUB_PROXY`. Reading `config.toml` converts a
 `liprc.json` of lip v0.x.
 
@@ -193,8 +212,8 @@ of the launchers; its failure has the code `ERR_PKG_INVALID_GITHUB_PROXY`. Readi
 The tests read `../../conformance` through the system property `lip.conformance`, which `build.gradle` sets: the
 `levimc://` links, popularity (`heat.json`, `heat-edge.json`), the offered variants (`offered.json`), the variant a
 launcher asks for (`installvariant.json`), the loader list (`loaderlist.json`) and the real files of the catalogue
-(`catalog/mods/`), the game of an instance (`clientgame.json`), the versions of the client (`mc/`), the load order of
-mods, TOML (`parse/tomlparse.jsonl.gz`), templates (`parse/templates.jsonl`) and `tooth.json`
+(`catalog/mods/`), the game of an instance (`clientgame.json`), the versions of the client (`mc/`), the compatibility
+of the server (`compat.json`) and its builds list (`server/`), the load order of mods, TOML (`parse/tomlparse.jsonl.gz`), templates (`parse/templates.jsonl`) and `tooth.json`
 (`migrate/derive.jsonl.gz`).
 
 The TOML reader and the template engine of `engine` implement subsets of what lip reads. The cases of TOML and

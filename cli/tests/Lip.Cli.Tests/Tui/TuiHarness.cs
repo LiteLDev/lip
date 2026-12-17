@@ -8,6 +8,7 @@ using Lip.Cli.Tui;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Workspaces;
 using Lip.Sdk.Catalog;
+using Lip.Sdk.Config;
 using Lip.Sdk.Host;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod;
@@ -17,6 +18,7 @@ using Lip.Sdk.PublicApi;
 using Lip.Sdk.Services;
 using Moq;
 using Semver;
+using GameVersion = Lip.Sdk.Mcmod.GameVersion;
 using TuiContext = Lip.Cli.Tui.AppContext;
 
 namespace Lip.Cli.Tests.Tui;
@@ -276,7 +278,7 @@ public sealed class TuiHarness : IDisposable {
   }
 
   /// The user configuration of the file system, as lip config reads it.
-  public ConfigService Config => new(Fs, Mock.Of<IUserInteraction>());
+  public ConfigStore Config => new(Fs, Mock.Of<IUserInteraction>());
 
   /// What get returns in the language of the interface: Text(() => ModsText.Title).
   public string Text(Func<string> get) => L.In(Context.Language, get);
@@ -627,7 +629,7 @@ public static class TestClients {
     UserInteractionConfirmer confirmer = new(interaction, systemPreparer, () => root);
     return new(
         fs, interaction, new CacheService(fs, interaction),
-        new ConfigService(
+        new ConfigStore(
             fs, interaction, () => root, Path.Join(root, ".lip", "test-user-config")),
         new McmodService(
             fs, interaction, new LockStore(fs), Mock.Of<IArchiveProvider>(),

@@ -39,10 +39,15 @@ final class Manifest {
     /** One entry of a variant. */
     static final class Entry {
         String side, platform;
-        /** Dependency key ("id" or "id#variant") to range, without the virtual dependencies. */
+        /**
+         * Dependency key ("id" or "id#variant") to range, without the fake dependencies; a key of the game is canonical
+         * ({@code github.com/LiteLDev/minecraft[#v]}, also for one written as bds).
+         */
         final Map<String, String> deps = new LinkedHashMap<>();
-        /** Whether "deps" has the virtual dependency "@modpack" (lip.toml(5), "Keys"). */
+        /** Whether "deps" has the fake dependency "@modpack" (lip.toml(5), "Keys"). */
         boolean modpack;
+        /** Whether "deps" has the fake dependency "@library": a marker only, with no effect on resolution. */
+        boolean library;
         final List<Asset> assets = new ArrayList<>();
         final List<String> preserve = new ArrayList<>(), purge = new ArrayList<>();
         final List<String> preInstall = new ArrayList<>(), postInstall = new ArrayList<>();
@@ -252,13 +257,20 @@ final class Manifest {
                 if (isVirtualDependency(key)) {
                     String problem = checkVirtualDependency(key, range);
                     if (problem != null) throw new IllegalArgumentException("dependency '" + key + "': " + problem);
-                    e.modpack = true;
+                    if (MODPACK_KEY.equals(key)) e.modpack = true;
+                    if (LIBRARY_KEY.equals(key)) e.library = true;
                     continue;
                 }
                 key = Source.expandBare(key); // a bare name is a repository of LiteLDev ("deps" of lip.toml(5))
                 String reason = checkDependencyKey(key);
                 if (reason != null) throw new IllegalArgumentException("dependency '" + key + "': " + reason);
                 if (SemVer.Range.parse(range) == null) throw new IllegalArgumentException("'" + range + "' is not a range");
+                key = Virtual.canonical(key); // bds[#v] is read as minecraft[#v]
+                String other = e.deps.get(key);
+                if (other != null && !other.contains("||") && !range.contains("||")
+                        && SemVer.Range.parse(other + " " + range) != null) {
+                    range = other + " " + range; // two keys of one package (bds and minecraft): both ranges apply
+                }
                 e.deps.put(key, range);
             }
         }
@@ -316,18 +328,23 @@ final class Manifest {
         return e;
     }
 
-    /** The virtual dependency that marks the entry of a modpack, and its only value (lip.toml(5), "Keys"). */
+    /** The fake dependency that marks the entry of a modpack, and its only value (lip.toml(5), "Keys"). */
     public static final String MODPACK_KEY = "@modpack", MODPACK_RANGE = "*";
+    /** The fake dependency that marks a prerequisite library (lip-package(7), "Dependency kinds"); its value is "*". */
+    public static final String LIBRARY_KEY = "@library";
 
-    /** Whether a key of "deps" is a virtual dependency: it starts with "@" and names no package. */
+    /** Whether a key of "deps" is a fake dependency: it starts with "@" and names no package. */
     public static boolean isVirtualDependency(String key) {
         return key != null && key.startsWith("@");
     }
 
-    /** Null when a member of "deps" with a virtual key is valid, else why not. */
+    /**
+     * Null when a member of "deps" with a fake key is valid, else why not: a defined one ({@link #MODPACK_KEY},
+     * {@link #LIBRARY_KEY}) has the value "*"; any other is ignored, whatever its value.
+     */
     static String checkVirtualDependency(String key, String range) {
-        if (!MODPACK_KEY.equals(key)) return "'" + key + "' is not a virtual dependency: the only one is '" + MODPACK_KEY + "'";
-        if (!MODPACK_RANGE.equals(range)) return "the value of '" + MODPACK_KEY + "' must be \"" + MODPACK_RANGE + "\", not '" + range + "'";
+        if (!MODPACK_KEY.equals(key) && !LIBRARY_KEY.equals(key)) return null;
+        if (!MODPACK_RANGE.equals(range)) return "the value of '" + key + "' must be \"" + MODPACK_RANGE + "\", not '" + range + "'";
         return null;
     }
 
@@ -335,7 +352,9 @@ final class Manifest {
     static String checkDependencyKey(String key) {
         int hash = key.indexOf('#');
         if (hash >= 0 && !Source.isVariant(key.substring(hash + 1))) return "'" + key.substring(hash + 1) + "' is not a variant";
-        return Source.checkModulePath(hash < 0 ? key : key.substring(0, hash));
+        String location = hash < 0 ? key : key.substring(0, hash);
+        String reason = Source.checkModulePath(location);
+        return reason != null ? reason : Virtual.checkVariant(location, hash < 0 ? "" : key.substring(hash + 1));
     }
 
     /**

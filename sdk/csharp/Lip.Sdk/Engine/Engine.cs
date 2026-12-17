@@ -20,7 +20,7 @@ public static class EngineFactory {
   /// is neither null, "" nor a URL.
   public static Engine Open(string workspace, EngineOptions options, HostServices host) {
     _ = McmodService.SideOf(options);
-    if (options.GithubProxy is { Length: > 0 } proxy && !ConfigService.IsUri(proxy)) {
+    if (options.GithubProxy is { Length: > 0 } proxy && !Config.GithubProxy.IsValid(proxy)) {
       throw new LipException(ErrorCodes.PkgInvalidGithubProxy,
           $"The GitHub proxy of an engine is a URL prefix like https://example.com/, or empty"
           + $" to reach GitHub directly, not '{proxy}'.");
@@ -265,15 +265,8 @@ public sealed class Engine {
       return action(new Progress<double>());
     }
 
-    public Task ReportProgress(Lip.Sdk.Progress progress) {
-      if (reporter is not null
-          && Enum.TryParse(progress.Stage.ToString(), out Host.ProgressStage stage)
-          && Enum.TryParse(progress.Unit.ToString(), out Host.ProgressUnit unit)) {
-        reporter.Progress(new Host.Progress(
-            progress.Id, stage, progress.Package is { Length: > 0 } package ? package : null,
-            unit, progress.Current, progress.Total, progress.Done));
-      }
-
+    public Task ReportProgress(Host.Progress progress, string message) {
+      reporter?.Progress(progress);
       return Task.CompletedTask;
     }
 

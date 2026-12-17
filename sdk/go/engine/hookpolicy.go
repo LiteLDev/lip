@@ -1,9 +1,13 @@
 package engine
 
-import "context"
+import (
+	"context"
+
+	"github.com/LiteLDev/lip/sdk/go/host"
+)
 
 // ConfirmHooksFunc asks the user, once for all the packages, whether to run
-// their hook commands (Options.ConfirmHooks).
+// their hook commands (host.Confirmer.ConfirmHooks).
 type ConfirmHooksFunc func(ctx context.Context, packages []HookConfirmation) (bool, error)
 
 // HookPolicy is how one package operation treats hook commands, as the
@@ -44,17 +48,33 @@ func SkipHooks(ctx context.Context, runHooks bool) bool {
 	return HookPolicyOf(ctx).NoHooks || !runHooks
 }
 
-// ConfirmHooksFor returns the Options.ConfirmHooks of an operation run with
-// ctx: the Confirm of its policy, else fallback (such as the application's
-// window asking its user). With neither it returns nil, which answers yes, as
-// lip does without a terminal.
-func ConfirmHooksFor(ctx context.Context, fallback ConfirmHooksFunc) func(context.Context, []HookConfirmation) (bool, error) {
+// ConfirmHooksFor returns the Options.Confirmer of an operation run with
+// ctx: fallback (such as the application's window asking its user), whose
+// hook confirmation the Confirm of the policy of ctx replaces. With neither
+// it returns nil, which is host.Unattended.
+func ConfirmHooksFor(ctx context.Context, fallback host.Confirmer) host.Confirmer {
 	confirm := HookPolicyOf(ctx).Confirm
 	if confirm == nil {
-		confirm = fallback
+		return fallback
 	}
-	if confirm == nil {
-		return nil
+	return &policyConfirmer{hooks: confirm, base: fallback}
+}
+
+// policyConfirmer confirms hook commands with the policy's function and the
+// game with base (nil is host.Unattended, which declines).
+type policyConfirmer struct {
+	hooks ConfirmHooksFunc
+	base  host.Confirmer
+}
+
+func (c *policyConfirmer) ConfirmHooks(ctx context.Context, packages []HookConfirmation) (bool, error) {
+	return c.hooks(ctx, packages)
+}
+
+func (c *policyConfirmer) ConfirmGame(ctx context.Context, current *host.GameVersion, wanted host.GameVersion) (
+	bool, error) {
+	if c.base == nil {
+		return host.Unattended.ConfirmGame(ctx, current, wanted)
 	}
-	return confirm
+	return c.base.ConfirmGame(ctx, current, wanted)
 }

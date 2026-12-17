@@ -18,7 +18,10 @@
 package config // import "github.com/LiteLDev/lip/sdk/go/config"
 
 import (
+	"context"
 	"errors"
+	"net/http"
+	"time"
 )
 
 // AutomaticGithubProxy is the automatic proxy (prot/config.toml.5.scd,
@@ -79,24 +82,58 @@ func DescribeGithubProxy(value string, configured bool) string { panic("stub") }
 // is in mainland China when the time zone is one of mainland China
 // (IsMainlandChinaTimeZone), or when one of the locales says so
 // (LocaleSaysMainlandChina). Either is enough. lip, LeviLauncher and
-// LeviLauncher for Android decide the same way.
+// LeviLauncher for Android decide the same way. It is pure.
 //
-// The arguments are compared as they are: a caller that reads them from a
-// file or the registry trims them first (SystemTimeZone and SystemLocales
-// do).
+// The arguments are compared as they are: a host that reads them from a
+// file or from the settings of the system trims them first.
 func IsMainlandChina(timeZone string, locales []string) bool { panic("stub") }
 
 // InMainlandChina reports whether the user of this process is in mainland
-// China: IsMainlandChina of SystemTimeZone and SystemLocales.
+// China: IsMainlandChina of the time zone and the locales of the Environment
+// of the host (host.Env()). The SDK reads no time zone or locale of the
+// system itself.
 func InMainlandChina() bool { panic("stub") }
 
-// SystemTimeZone is the IANA id of the time zone of the system: $TZ, else
-// /etc/timezone, else the target of /etc/localtime; "" when none says.
-func SystemTimeZone() string { panic("stub") }
+// LocalesFromEnv returns the locales of prot/config.toml.5.scd, "Region",
+// for systems other than Windows: each value of LC_ALL, LC_MESSAGES and LANG
+// that is not empty, in that order, read with getenv (the Getenv of
+// host.Env() when nil). A host uses it in its Environment.Locales.
+func LocalesFromEnv(getenv func(string) string) []string { panic("stub") }
 
-// SystemLocales are the locales of the user (prot/config.toml.5.scd,
-// "Region"): on systems other than Windows, LocalesFromEnv of this process.
-func SystemLocales() []string { panic("stub") }
+// FileName is the name of the configuration file of each scope.
+const FileName = "config.toml"
+
+// Dir is the config directory (prot/lip-userspace.7.scd, "Directories"): the
+// config directory of the Environment of the host (host.Env().ConfigDir()),
+// trimmed; "" when the host gives none. The SDK computes no directory of the
+// system itself.
+func Dir() string { panic("stub") }
+
+// GithubProbeURL is the URL of the request of the reachability check of
+// GitHub (prot/lip-tui.1.scd, "GitHub reachability").
+const GithubProbeURL = "https://github.com/LiteLDev/lip.git/info/refs?service=git-upload-pack"
+
+// GithubProbeTimeout is how long the reachability check waits for the
+// headers of the response (prot/lip-tui.1.scd, "GitHub reachability").
+const GithubProbeTimeout = 10 * time.Second
+
+// RewriteGithubURL is the URL of a GitHub request sent through the GitHub
+// proxy proxy (prot/config.toml.5.scd, "github_proxy"); false when no proxy
+// applies: proxy is empty, the request is not a GitHub request, or the
+// result is the request's own URL.
+func RewriteGithubURL(proxy, rawURL string) (string, bool) { panic("stub") }
+
+// ProbeGithub is the reachability check of GitHub (prot/lip-tui.1.scd,
+// "GitHub reachability"): an HTTPS GET of GithubProbeURL, following
+// redirects, directly when proxy is "", otherwise through the GitHub proxy
+// proxy, a URI as github_proxy is. It returns "" when the headers of a
+// response of status 2xx arrive within GithubProbeTimeout, and otherwise why
+// GitHub is not reached, in English; the error is that of ctx when it is
+// done first. client sends the request; nil is the default client of the
+// SDK (httpclient.Default). Nothing of the response is read but its status.
+func ProbeGithub(ctx context.Context, client *http.Client, proxy string) (string, error) {
+	panic("stub")
+}
 
 // Scope is the scope of a configuration key.
 type Scope int
@@ -143,8 +180,8 @@ type Setting struct {
 }
 
 // Store reads and writes the configuration files (prot/config.toml.5.scd).
-// The zero value reads the config directory of Dir() and the workspace of
-// the current directory.
+// The zero value reads the config directory of Dir() (the host's) and the
+// workspace of the current directory.
 //
 // A configuration file that is missing gives no key a value, and so does one
 // that is unreadable or invalid, which is also reported to OnIgnored. When

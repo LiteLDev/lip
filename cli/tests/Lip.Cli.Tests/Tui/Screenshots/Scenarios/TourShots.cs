@@ -10,6 +10,7 @@ using Lip.Cli.Tui.Widgets;
 using Lip.Sdk.Mcmod;
 using Lip.Sdk.PublicApi;
 using Semver;
+using GameVersion = Lip.Sdk.Mcmod.GameVersion;
 
 namespace Lip.Cli.Tests.Tui.Screenshots.Scenarios;
 

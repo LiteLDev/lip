@@ -88,7 +88,7 @@ public sealed class ResourcesDialog : Dialog {
     _error = null;
     ModCatalogClient catalog = _catalog;
     Context.Background(
-        () => catalog.GetIndex(),
+        () => catalog.GetIndexAsync(),
         index => {
           _index = index;
           Select();

@@ -263,7 +263,7 @@ func TestCategoryFilter(t *testing.T) {
 	if !reflect.DeepEqual(cats, []string{"modpack", "mod", "modpack", "mod"}) {
 		t.Fatalf("categories = %q", cats)
 	}
-	if o := Options(idx.Packages); !reflect.DeepEqual(o.Category, []string{"mod", "modpack", "addon", "world"}) {
+	if o := Options(idx.Packages); !reflect.DeepEqual(o.Category, []string{"mod", "modpack", "addon", "world", "library"}) {
 		t.Fatalf("category options = %q", o.Category)
 	}
 	for _, tc := range []struct {
@@ -280,13 +280,13 @@ func TestCategoryFilter(t *testing.T) {
 			t.Errorf("category %q = %q, want %q", tc.category, got, tc.want)
 		}
 		// An OR group: each option counted as if it were the only one.
-		if !reflect.DeepEqual(r.Counts.Category, map[string]int{"mod": 2, "modpack": 2, "addon": 0, "world": 0}) {
+		if !reflect.DeepEqual(r.Counts.Category, map[string]int{"mod": 2, "modpack": 2, "addon": 0, "world": 0, "library": 0}) {
 			t.Errorf("category %q counts = %v", tc.category, r.Counts.Category)
 		}
 	}
 	// Other filters narrow the category counts.
 	r := Run(idx.Packages, Query{Category: []string{"modpack"}, Deps: []string{"github.com/a/b"}})
-	if len(r.Matched) != 0 || !reflect.DeepEqual(r.Counts.Category, map[string]int{"mod": 1, "modpack": 0, "addon": 0, "world": 0}) {
+	if len(r.Matched) != 0 || !reflect.DeepEqual(r.Counts.Category, map[string]int{"mod": 1, "modpack": 0, "addon": 0, "world": 0, "library": 0}) {
 		t.Fatalf("with a dependency = %q %v", packageIDs(r.Matched), r.Counts.Category)
 	}
 	known, unknown := CategoryValues([]string{"MODPACK", " mod ", "modpack", "plugin"})
@@ -339,7 +339,7 @@ func TestCategoryKinds(t *testing.T) {
 		if got := packageIDs(r.Matched); !reflect.DeepEqual(got, tc.want) {
 			t.Errorf("category %q = %q, want %q", tc.category, got, tc.want)
 		}
-		if !reflect.DeepEqual(r.Counts.Category, map[string]int{"mod": 4, "modpack": 1, "addon": 2, "world": 1}) {
+		if !reflect.DeepEqual(r.Counts.Category, map[string]int{"mod": 4, "modpack": 1, "addon": 2, "world": 1, "library": 0}) {
 			t.Errorf("category %q counts = %v", tc.category, r.Counts.Category)
 		}
 	}

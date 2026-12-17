@@ -656,7 +656,9 @@ public class PackageFileParserTests {
   [InlineData("@library", "1.0.0")]
   [InlineData("@library", "1")]
   [InlineData("@library", "")]
-  public void Parse_InvalidVirtualDependency_Throws(string key, string range) {
+  [InlineData("minecraft#arm64", "*")]
+  [InlineData("github.com/LiteLDev/bds#client", "*")]
+  public void Parse_InvalidFakeOrVirtualDependency_Throws(string key, string range) {
     // Arrange
     JsonObject document = WithMembers($$""" "deps": { "{{key}}": "{{range}}" } """);
 
@@ -665,19 +667,44 @@ public class PackageFileParserTests {
   }
 
   [Theory]
-  [InlineData("@Modpack", "*")]
-  [InlineData("@foo", "*")]
-  [InlineData("@", "1.0.0")]
-  public void Parse_FakeDependencyThatIsNotDefined_IsIgnored(string key, string range) {
-    // Arrange: prot/lip-package.7.scd, "Dependency kinds".
-    JsonObject document = WithMembers($$""" "deps": { "{{key}}": "{{range}}" } """);
+  [InlineData("\"@Modpack\": \"*\"")]
+  [InlineData("\"@foo\": \"1.0.0\"")]
+  [InlineData("\"@\": 1")]
+  [InlineData("\"@library\": \"*\"")]
+  public void Parse_LibraryOrUnknownFakeDependency_IsNoDependencyNorModpack(string member) {
+    // Arrange
+    JsonObject document = WithMembers($$""" "deps": { {{member}}, "example.com/a": "*" } """);
 
     // Act
     PackageEntry entry = ParseEntry(document);
 
     // Assert
-    Assert.Empty(entry.Dependencies);
     Assert.False(entry.Modpack);
+    Assert.Equal("example.com/a", Assert.Single(entry.Dependencies).Source.Target);
+  }
+
+  [Theory]
+  [InlineData("minecraft#linux")]
+  [InlineData("bds#windows")]
+  public void Parse_ClientGameWithABuild_Throws(string key) {
+    // Arrange
+    JsonObject document = WithEntry(
+        $$"""{ "side": "client", "platform": "win-x64", "deps": { "{{key}}": "*" } }""");
+
+    // Act & Assert
+    AssertInvalid(document, $"$.variants[\"\"][0].deps[\"{key}\"]");
+  }
+
+  [Theory]
+  [InlineData("minecraft#linux")]
+  [InlineData("minecraft#windows")]
+  [InlineData("bds#linux")]
+  public void Parse_GameWithABuild_IsValid(string key) {
+    // Act
+    PackageEntry entry = ParseEntry(WithMembers($$""" "deps": { "{{key}}": "*" } """));
+
+    // Assert
+    Assert.Single(entry.Dependencies);
   }
 
   [Theory]

@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"math/big"
+	"net/http"
 	"path"
 	"regexp"
 	"slices"
@@ -536,4 +538,26 @@ func (p *provider) openCurseForge(ctx context.Context, spec string, v semver.Ver
 	}
 	return &archiveHandle{Key: spec + "@" + v.String(),
 		Source: archive.NewSingleFileSource(archive.PackageFileName, file)}, nil
+}
+
+// curseForgeKeyReader reads URLs of the CurseForge API with an API key, sent
+// as the header x-api-key.
+func curseForgeKeyReader(client *http.Client, apiKey string) CurseForgeReader {
+	return func(ctx context.Context, url string) ([]byte, error) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("x-api-key", apiKey)
+		req.Header.Set("Accept", "application/json")
+		resp, err := client.Do(req)
+		if err != nil {
+			return nil, err
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			return nil, fmt.Errorf("CurseForge answered %s", resp.Status)
+		}
+		return io.ReadAll(resp.Body)
+	}
 }

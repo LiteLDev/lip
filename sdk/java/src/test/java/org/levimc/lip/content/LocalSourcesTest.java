@@ -13,6 +13,7 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
@@ -22,7 +23,11 @@ import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 
 public class LocalSourcesTest {
     @Rule
@@ -83,21 +88,20 @@ public class LocalSourcesTest {
 
     @Test
     public void testArchiveCopiesAreStablePerContent() throws Exception {
-        File root = tmp.newFolder("data");
+        File root = tmp.newFolder("ws");
         File a = LocalSources.importArchive(root, "My Mod (1).ZIP", () -> new ByteArrayInputStream(bytes("zip-1")));
         assertTrue(a.isFile());
-        assertEquals("My_Mod__1_.zip", a.getName());
-        assertEquals(LocalSources.HASH_DIGITS, a.getParentFile().getName().length());
-        assertEquals(LocalSources.localDir(root), a.getParentFile().getParentFile());
+        assertEquals(LocalSources.HASH_DIGITS, a.getName().length());
+        assertEquals(LocalSources.localDir(root), a.getParentFile());
         assertArrayEquals(bytes("zip-1"), Files.readAllBytes(a.toPath()));
 
-        // The same content again: the same copy.
+        // The same content again: the same file.
         File again = LocalSources.importArchive(root, "My Mod (1).ZIP", () -> new ByteArrayInputStream(bytes("zip-1")));
         assertEquals(a, again);
-        // Other content: another folder.
+        // Other content: another file.
         File b = LocalSources.importArchive(root, "My Mod (1).ZIP", () -> new ByteArrayInputStream(bytes("zip-2")));
-        assertNotEquals(a.getParentFile(), b.getParentFile());
-        // No temporary folder is left behind.
+        assertNotEquals(a, b);
+        // No temporary file is left behind.
         assertEquals(2, entries(LocalSources.localDir(root)).size());
         for (String n : entries(LocalSources.localDir(root))) {
             assertFalse(n, n.startsWith("."));
@@ -125,23 +129,40 @@ public class LocalSourcesTest {
         assertTrue(new File(src, "mods/foo").mkdirs());
         Files.write(new File(src, "mods/foo/libfoo.so").toPath(), bytes("ELF"));
         assertTrue(new File(src, "empty").mkdirs());
-        File root = tmp.newFolder("data");
+        File root = tmp.newFolder("ws");
 
         File copy = LocalSources.importDirectory(root, new FileNode(src, false));
-        assertTrue(copy.isDirectory());
-        assertEquals("My_Package", copy.getName());
-        assertArrayEquals(bytes("ELF"), Files.readAllBytes(new File(copy, "mods/foo/libfoo.so").toPath()));
-        assertArrayEquals(bytes("{}"), Files.readAllBytes(new File(copy, "tooth.json").toPath()));
-        assertTrue(new File(copy, "empty").isDirectory());
+        assertTrue(copy.isFile());
+        assertEquals(LocalSources.HASH_DIGITS, copy.getName().length());
+        assertEquals(LocalSources.localDir(root), copy.getParentFile());
+        Map<String, byte[]> zip = new HashMap<>();
+        try (ZipFile z = new ZipFile(copy)) {
+            for (ZipEntry e : Collections.list(z.entries())) {
+                if (e.isDirectory()) {
+                    zip.put(e.getName(), null);
+                } else {
+                    try (InputStream in = z.getInputStream(e)) {
+                        ByteArrayOutputStream out = new ByteArrayOutputStream();
+                        byte[] buf = new byte[4096];
+                        for (int n; (n = in.read(buf)) > 0; ) {
+                            out.write(buf, 0, n);
+                        }
+                        zip.put(e.getName(), out.toByteArray());
+                    }
+                }
+            }
+        }
+        assertArrayEquals(bytes("ELF"), zip.get("mods/foo/libfoo.so"));
+        assertArrayEquals(bytes("{}"), zip.get("tooth.json"));
 
         // The hash does not depend on the order a provider lists children in.
         File again = LocalSources.importDirectory(root, new FileNode(src, true));
         assertEquals(copy, again);
 
-        // A changed file, or a renamed one, is another copy.
+        // A changed file is another copy.
         Files.write(new File(src, "mods/foo/libfoo.so").toPath(), bytes("ELF2"));
         File changed = LocalSources.importDirectory(root, new FileNode(src, false));
-        assertNotEquals(copy.getParentFile(), changed.getParentFile());
+        assertNotEquals(copy, changed);
         assertEquals(2, entries(LocalSources.localDir(root)).size());
     }
 

@@ -11,6 +11,7 @@ using Lip.Cli.Tui.Pages.Workspaces;
 using Lip.Cli.Tui.Widgets;
 using Lip.Cli.Workspaces;
 using Lip.Sdk.Catalog;
+using Lip.Sdk.Config;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod;
 using Lip.Sdk.PackageFile;
@@ -726,13 +727,13 @@ public sealed partial class App {
         async _ => {
           try {
             if (setting is { } language) {
-              await client.ConfigSet(ConfigService.LanguageKey, Languages.Code(language));
+              await client.ConfigSet(ConfigStore.LanguageKey, Languages.Code(language));
             } else {
-              await client.ConfigDelete(ConfigService.LanguageKey);
+              await client.ConfigDelete(ConfigStore.LanguageKey);
             }
           }
           catch (Exception ex) {
-            Post(() => ShowFailure(ConfigService.LanguageKey, ex, cancelled: false, []));
+            Post(() => ShowFailure(ConfigStore.LanguageKey, ex, cancelled: false, []));
           }
         },
         CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default).Unwrap();

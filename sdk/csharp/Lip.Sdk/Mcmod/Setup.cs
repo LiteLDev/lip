@@ -91,7 +91,7 @@ public static class GameSetup {
 
     return ServerDependency(candidate) ?? throw new LipException(
         ErrorCodes.NotAModpack,
-        $"{PackageDisplay.NameAndVersion(candidate)} is a modpack ('{VirtualDependency.Modpack}')"
+        $"{PackageDisplay.NameAndVersion(candidate)} is a modpack ('{DependencyKinds.Modpack}')"
         + $" but does not depend on {VirtualGame.Id}: a modpack names the game it is"
         + " for.");
   }

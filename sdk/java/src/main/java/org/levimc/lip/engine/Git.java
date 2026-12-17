@@ -1,5 +1,7 @@
 package org.levimc.lip.engine;
 
+import org.levimc.lip.host.Progress;
+
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.EOFException;
@@ -69,16 +71,29 @@ final class Git {
 
     /** The branches and tags of the remote repository {@code repo} (a module path). */
     List<Ref> lsRefs(String repo) throws PackageException {
+        return lsRefs(repo, Arrays.asList("refs/heads/", "refs/tags/"));
+    }
+
+    /**
+     * The branches and tags of {@code repo} whose names start with one of {@code prefixes} (each below
+     * {@code refs/heads/} or {@code refs/tags/}); the server may send others, which are left out.
+     */
+    List<Ref> lsRefs(String repo, List<String> prefixes) throws PackageException {
+        List<String> args = new ArrayList<>();
+        args.add("peel");
+        for (String p : prefixes) args.add("ref-prefix " + p);
         return http.withProxy(url(repo), base -> {
             capabilities(base);
-            return post(base, "ls-refs", Arrays.asList("peel", "ref-prefix refs/heads/", "ref-prefix refs/tags/"), (in, length) -> {
+            return post(base, "ls-refs", args, (in, length) -> {
                 List<Ref> refs = new ArrayList<>();
                 for (byte[] line; (line = pkt(in)) != FLUSH; ) {
                     String[] f = text(line).split(" ");
                     if (f.length < 2 || !f[0].matches("[0-9a-f]{40}")) throw new IOException("bad ls-refs line '" + text(line) + "'");
                     String commit = f[0];
                     for (int i = 2; i < f.length; i++) if (f[i].startsWith("peeled:")) commit = f[i].substring(7);
-                    if (f[1].startsWith("refs/heads/") || f[1].startsWith("refs/tags/")) refs.add(new Ref(f[1], commit));
+                    boolean wanted = false;
+                    for (String p : prefixes) wanted |= f[1].startsWith(p);
+                    if (wanted && (f[1].startsWith("refs/heads/") || f[1].startsWith("refs/tags/"))) refs.add(new Ref(f[1], commit));
                 }
                 return refs;
             });
@@ -326,12 +341,12 @@ final class Git {
             }
             if (in.offset - reported >= 256 * 1024) {
                 http.cancel.check();
-                http.listener.progress(bar, Listener.Stage.GIT_FETCH, pkg, reported = in.offset, -1, true);
+                Http.progress(http.listener, bar, Progress.Stage.GIT_FETCH, pkg, Progress.Unit.BYTES, reported = in.offset, 0, false);
             }
         }
         byte[] digest = in.sha1.digest(), trailer = in.bytes(20);
         if (!Arrays.equals(digest, trailer)) throw new IOException("the pack's checksum does not match");
-        http.listener.progress(bar, Listener.Stage.GIT_FETCH, pkg, in.offset, in.offset, true);
+        Http.progress(http.listener, bar, Progress.Stage.GIT_FETCH, pkg, Progress.Unit.BYTES, in.offset, in.offset, true);
         for (boolean progress = true; progress && !deltas.isEmpty(); ) {
             progress = false;
             for (int i = 0; i < deltas.size(); i++) {

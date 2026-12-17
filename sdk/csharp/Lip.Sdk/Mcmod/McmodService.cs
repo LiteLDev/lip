@@ -143,7 +143,7 @@ public partial class McmodService(
   private readonly ResolverCache? _resolverCache = resolverCache;
   private readonly Func<string, Task<string>>? _readCurseForge = readCurseForge;
   private readonly Func<CancellationToken, Task<Catalog.LoaderSupport>> _readLoaderSupport =
-      readLoaderSupport ?? new Catalog.ModCatalogClient().GetLoaderSupport;
+      readLoaderSupport ?? new Catalog.ModCatalogClient().GetLoaderSupportAsync;
   private readonly Host.IGameProvider? _gameProvider = gameProvider;
   private readonly IConfirmer? _confirmer = confirmer;
   private readonly EngineOptions _engine = engineOptions ?? EngineOptions.Server;

@@ -8,11 +8,34 @@
 package org.levimc.lip.host;
 
 /**
- * What the application that embeds the SDK says about itself. Its name appears in the messages of the other packages
- * that a user reads ("This build of lip has no CurseForge API key", "lip manages client workspaces only").
+ * The interfaces of the host (lip-sdk(3), "host": {@code Host { gameProvider, commandRunner, reporter, confirmer,
+ * environment }}), given to the SDK when it opens a module, such as {@code engine.EngineFactory.open}. Its static
+ * members say what the application that embeds the SDK says about itself: its name appears in the messages of the
+ * other packages that a user reads ("This build of lip has no CurseForge API key", "lip manages client workspaces
+ * only").
  */
 public final class Host {
-    private Host() { throw new UnsupportedOperationException(); }
+    /**
+     * The interfaces of a host. {@code gameProvider} and {@code commandRunner} may be null: the host then provides no
+     * game and runs no hook command; a null {@code reporter} is {@link Reporter#NONE} and a null {@code confirmer}
+     * {@link Confirmer#UNATTENDED}. {@code environment} is required.
+     */
+    public Host(GameProvider gameProvider, CommandRunner commandRunner, Reporter reporter, Confirmer confirmer, Environment environment) { throw new UnsupportedOperationException(); }
+
+    /** The game of a workspace; null when the host provides none. */
+    public GameProvider gameProvider() { throw new UnsupportedOperationException(); }
+
+    /** What runs hook commands; null when the host runs none. */
+    public CommandRunner commandRunner() { throw new UnsupportedOperationException(); }
+
+    /** Where messages and progress go. */
+    public Reporter reporter() { throw new UnsupportedOperationException(); }
+
+    /** Who confirms hook commands and a new game. */
+    public Confirmer confirmer() { throw new UnsupportedOperationException(); }
+
+    /** What the host tells the SDK about the system. */
+    public Environment environment() { throw new UnsupportedOperationException(); }
 
     /** The application name of the messages when {@link #setAppName} was not called. */
     public static final String DEFAULT_APP_NAME = "lip";

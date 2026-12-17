@@ -5,7 +5,6 @@ using System.Text.Json;
 using Flurl.Http;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod;
-using Lip.Sdk.Mcmod.Compat;
 using Semver;
 
 namespace Lip.Sdk.Catalog;
@@ -50,9 +49,11 @@ public sealed record CatalogMod(
   /// (prot/lip-catalog.7.scd, "Members"); false for a project of CurseForge.
   public bool Modpack => Kinds.Contains("modpack");
 
-  /// What the latest version of the mod installs, as index.json says with "kinds": "modpack"
-  /// alone, else any of "mod", "addon" (behavior or resource packs) and "world", in the order
-  /// of CatalogQuery.Categories; without them, "mod". Empty for a project of CurseForge.
+  /// What the latest version of the mod is, as index.json says with "kinds": "modpack" alone,
+  /// else any of "mod", "addon" (behavior or resource packs) and "world", in the order of
+  /// CatalogQuery.Categories, and "library" besides them when the latest version has
+  /// "@library", as written or by the transitional rule (DependencyKinds.HasLibrary); without
+  /// any but "library", "mod" too. Empty for a project of CurseForge.
   public IReadOnlyList<string> Kinds { get; init; } = [];
 
   /// The versions of the game, a.b.c, that the latest version of the mod runs on as a server,
@@ -76,7 +77,15 @@ public enum CatalogSource {
 /// packages that it depends on, by their ids, with the range of each. Variant is "" for the
 /// default variant.
 public sealed record CatalogBuild(
-    string Variant, string Side, string Platform, IReadOnlyDictionary<string, string> Dependencies);
+    string Variant, string Side, string Platform, IReadOnlyDictionary<string, string> Dependencies) {
+  /// Whether "deps" of the entry has the fake dependency "@modpack" (prot/lip-package.7.scd,
+  /// "Dependency kinds").
+  public bool Modpack { get; init; }
+
+  /// Whether the entry has the fake dependency "@library", as written or by the transitional
+  /// rule (DependencyKinds.HasLibrary). A mark only.
+  public bool Library { get; init; }
+}
 
 /// One version of a mod, as its file of the catalogue lists it, with the entries of all of its
 /// variants; there is none when the file does not say which variants the version has. Format is
@@ -99,20 +108,66 @@ public sealed record CatalogVersion(
   /// null when the file does not say, and CatalogCompatibility then reads the dependencies.
   public IReadOnlyList<string>? ServerGames { get; init; }
 
+  /// The versions of the game, a.b.c, that the version runs on as a client ("games": {
+  /// "client": [...] }); null when the file does not say.
+  public IReadOnlyList<string>? ClientGames { get; init; }
+
+  /// The builds of the client, as Mojang writes them, that the version runs on ("builds": {
+  /// "client": [...] }); null when the file does not say. Those of LeviLamina make the loader
+  /// list (LoaderDb).
+  public IReadOnlyList<string>? ClientBuilds { get; init; }
+
+  /// The names of the variants of the version in the order of the file, those without entries
+  /// included; empty when the file lists no variants.
+  public IReadOnlyList<string> VariantNames {
+    get => _variantNames ?? [.. Builds.Select(build => build.Variant).Distinct(StringComparer.Ordinal)];
+    init => _variantNames = value;
+  }
+
+  private readonly IReadOnlyList<string>? _variantNames;
+
   /// The variants that the version offers to lip (prot/lip-catalog.7.scd, "Offered variants"):
   /// those that have an entry for a server, the default variant ("") first, but for a variant
   /// "client" or "client_" followed by y of a version read from a tooth.json, which is for the
   /// client only (prot/lip-compatibility.7.scd, "tooth.json"); the default variant alone when
   /// the version has no variants. A version whose variants have no entry for a server offers
   /// none.
-  public IReadOnlyList<string> Variants => !ListsVariants
-      ? [""]
-      : [
-        .. Builds.Where(build => build.Side == "server"
-                && (Format == 4 || ToothCompat.ClientBuildBase(build.Variant) is null))
-            .Select(build => build.Variant)
-            .Distinct(StringComparer.Ordinal).OrderBy(variant => variant.Length == 0 ? 0 : 1),
+  public IReadOnlyList<string> Variants => OfferedVariants("server");
+
+  /// The offered variants of the version for a side (prot/lip-catalog.7.scd, "Offered
+  /// variants"), with an entry for platform too when it is not "":
+  /// - for the server, as lip offers them: the variants with an entry for a server, but a
+  ///   legacy client variant of a version not of format 4: "", then the others in the order of
+  ///   the file. A version without variants offers "" alone.
+  /// - for the client, as a launcher offers them: the variants with an entry for a client,
+  ///   "client" first, then "", then the others by name.
+  public IReadOnlyList<string> OfferedVariants(string side, string platform = "") {
+    bool Has(CatalogBuild build) =>
+        build.Side == side
+        && (platform.Length == 0 || build.Platform.Equals(platform, StringComparison.OrdinalIgnoreCase));
+    if (side != "server") {
+      return [
+        .. Builds.Where(Has).Select(build => build.Variant).Distinct(StringComparer.Ordinal)
+            .OrderBy(LauncherRank).ThenBy(name => name, StringComparer.Ordinal),
       ];
+    }
+
+    return !ListsVariants
+        ? [""]
+        : [
+          .. Builds.Where(build => Has(build)
+                  && (Format == 4 || LegacyVariants.Base(build.Variant) is null))
+              .Select(build => build.Variant)
+              .Distinct(StringComparer.Ordinal).OrderBy(variant => variant.Length == 0 ? 0 : 1),
+        ];
+  }
+
+  /// The order in which a launcher offers variants: "client", "", then the others.
+  private static int LauncherRank(string name) => name switch {
+    "client" => 0,
+    "" => 1,
+    _ => 2,
+  };
 
   /// The entries of a variant for a server.
   public IEnumerable<CatalogBuild> ServerBuilds(string variant) =>
@@ -196,9 +251,18 @@ public sealed record CatalogIndex(IReadOnlyList<CatalogMod> Mods) {
   }
 }
 
-/// Thrown when a file of the catalogue cannot be read.
-public class CatalogUnavailableException(string message, Exception? inner = null)
-    : LipException(ErrorCodes.PkgIndexUnavailable, message, inner);
+/// Thrown when a file of the catalogue cannot be read: ERR_PKG_INDEX_UNAVAILABLE unless a
+/// subclass gives another code.
+public class CatalogUnavailableException(
+    string message, Exception? inner = null, string code = ErrorCodes.PkgIndexUnavailable)
+    : LipException(code, message, inner);
+
+/// Thrown when the catalogue has no file of a mod (a status 404). Code (LipException.Code) is the
+/// error code (prot/lip-sdk.3.scd): ERR_PKG_NOT_FOUND.
+public sealed class CatalogNotFoundException(string message, string code, Exception? inner = null)
+    : CatalogUnavailableException(message, inner, code) {
+  public const string PackageNotFound = ErrorCodes.PkgNotFound;
+}
 
 /// The response to a GET of a file of the catalogue: its status, its body for a 2xx status, and
 /// its headers ETag and Last-Modified when it has them.
@@ -262,7 +326,7 @@ public sealed class ModCatalogClient(
 
   /// The mods of the catalogue: what was read less than ten minutes ago, otherwise index.json
   /// as it is now. The same object is returned until index.json is read again.
-  public Task<CatalogIndex> GetIndex(CancellationToken cancellationToken = default) =>
+  public Task<CatalogIndex> GetIndexAsync(CancellationToken cancellationToken = default) =>
       Shared(
           () => _index,
           entry => _index = entry,
@@ -376,7 +440,7 @@ public sealed class ModCatalogClient(
             String(mod, "license")) {
           Downloads = Count(mod, "downloads"),
           ServerGames = games,
-          Kinds = KindsOf(Strings(mod, "kinds")),
+          Kinds = KindsOf(id, Strings(mod, "kinds")),
         });
       }
     }
@@ -386,13 +450,55 @@ public sealed class ModCatalogClient(
 
   /// Which versions of the game have a version of LeviLamina, as the file of LeviLamina in the
   /// catalogue tells: one request.
-  public async Task<LoaderSupport> GetLoaderSupport(
+  public async Task<LoaderSupport> GetLoaderSupportAsync(
       CancellationToken cancellationToken = default) =>
-      new(await GetDetail(GameSetup.LoaderRepository, cancellationToken));
+      new(await GetDetailAsync(GameSetup.LoaderRepository, cancellationToken));
+
+  /// The loader list (prot/lip-catalog.7.scd, "Compatibility of the client"), as the file of
+  /// LeviLamina in the catalogue tells: one request.
+  public async Task<LoaderDb> GetLoaderDbAsync(CancellationToken cancellationToken = default) =>
+      LoaderDb.Of(await GetDetailAsync(CatalogVariants.LeviLamina, cancellationToken));
+
+  /// The versions the catalogue lists for a package (prot/lip-catalog.7.scd): the "version" of
+  /// each of "versions" of its file, https://levimc.org/api/v5/mods/&lt;id&gt;/index.json, in the
+  /// order of the file, through the cache as GetDetailAsync reads it. A read for user
+  /// interfaces: what a package resolves to comes from its source, not from this list. Throws
+  /// CatalogNotFoundException (ERR_PKG_NOT_FOUND) when the catalogue has no file of it, and
+  /// CatalogUnavailableException when it cannot be read.
+  public async Task<IReadOnlyList<string>> GetVersionsAsync(
+      string id, CancellationToken cancellationToken = default) {
+    ArgumentNullException.ThrowIfNull(id);
+    CatalogDetail detail = await GetDetailAsync(id.Split('#', '@')[0], cancellationToken);
+    return [.. detail.Versions.Select(version => version.Version)];
+  }
+
+  /// The versions of the game of a side ("server" or "client") and a platform
+  /// (prot/lip-package.7.scd, "Game versions"), read from the list of levimc.org that
+  /// GameVersionLists.UrlOf names, through the cache as the files of the catalogue are; none,
+  /// without a request, for a pair without a list. Throws CatalogUnavailableException when the
+  /// list cannot be read.
+  public async Task<IReadOnlyList<GameVersionEntry>> GetGameVersionsAsync(
+      string side, string platform, CancellationToken cancellationToken = default) {
+    if (GameVersionLists.UrlOf(side, platform) is not { } url) {
+      return [];
+    }
+
+    string text;
+    try {
+      text = await ReadText(url, cancellationToken);
+    }
+    catch (Exception ex) when (ex is not OperationCanceledException
+        || !cancellationToken.IsCancellationRequested) {
+      throw new CatalogUnavailableException(
+          $"Could not read the versions of the game at {url}: {ex.Message}", ex);
+    }
+
+    return GameVersionLists.Parse(side, platform, text);
+  }
 
   /// The file of a mod: what was read less than ten minutes ago, and since index.json was
   /// last read, otherwise the file as it is now.
-  public Task<CatalogDetail> GetDetail(string id, CancellationToken cancellationToken = default) {
+  public Task<CatalogDetail> GetDetailAsync(string id, CancellationToken cancellationToken = default) {
     string key = id.Trim('/');
     return Shared(
         () => _details.GetValueOrDefault(key),
@@ -413,7 +519,7 @@ public sealed class ModCatalogClient(
   }
 
   private async Task<CatalogDetail> ReadDetail(string id, CancellationToken cancellationToken) {
-    using JsonDocument document = await Read(DetailUrl(id), cancellationToken);
+    using JsonDocument document = await Read(DetailUrl(id), cancellationToken, modFile: true);
     JsonElement root = document.RootElement;
     if (root.ValueKind != JsonValueKind.Object) {
       throw new CatalogUnavailableException($"The catalogue file of {id} is not a JSON object.");
@@ -435,10 +541,13 @@ public sealed class ModCatalogClient(
               && f.ValueKind == JsonValueKind.Number && f.TryGetInt32(out int n) ? n : null;
           versions.Add(new CatalogVersion(
               name, CatalogVersion.IsPrerelease(name), Time(version, "released"),
-              Builds(version), format) {
+              Builds(id, version), format) {
             ListsVariants = version.TryGetProperty("variants", out JsonElement v)
                 && v.ValueKind == JsonValueKind.Object,
             ServerGames = ServerGames(version),
+            ClientGames = SideList(version, "games", "client"),
+            ClientBuilds = SideList(version, "builds", "client"),
+            VariantNames = VariantNamesOf(version),
           });
         }
       }
@@ -462,8 +571,26 @@ public sealed class ModCatalogClient(
         Readmes(root));
   }
 
+  /// The member side of the member name of a version ("games" or "builds"), its strings in
+  /// order, or null when it has none.
+  private static IReadOnlyList<string>? SideList(JsonElement element, string name, string side) =>
+      element.TryGetProperty(name, out JsonElement member)
+      && member.ValueKind == JsonValueKind.Object
+      && member.TryGetProperty(side, out JsonElement list)
+      && list.ValueKind == JsonValueKind.Array
+          ? [.. list.EnumerateArray().Where(v => v.ValueKind == JsonValueKind.String)
+              .Select(v => v.GetString()!)]
+          : null;
+
+  /// The names of the variants of a version in the order of the file, each once.
+  private static List<string> VariantNamesOf(JsonElement version) =>
+      version.TryGetProperty("variants", out JsonElement variants)
+      && variants.ValueKind == JsonValueKind.Object
+          ? [.. variants.EnumerateObject().Select(p => p.Name).Distinct(StringComparer.Ordinal)]
+          : [];
+
   /// The entries of the variants of a version, in the order of the file.
-  private static List<CatalogBuild> Builds(JsonElement version) {
+  private static List<CatalogBuild> Builds(string id, JsonElement version) {
     List<CatalogBuild> builds = [];
     if (!version.TryGetProperty("variants", out JsonElement variants)
         || variants.ValueKind != JsonValueKind.Object) {
@@ -479,7 +606,10 @@ public sealed class ModCatalogClient(
         if (entry.ValueKind == JsonValueKind.Object) {
           builds.Add(new CatalogBuild(
               variant.Name, String(entry, "side") ?? "", String(entry, "platform") ?? "",
-              Dependencies(entry)));
+              Dependencies(entry)) {
+            Modpack = StringMap(entry, "deps").ContainsKey(DependencyKinds.Modpack),
+            Library = DependencyKinds.HasLibrary(id, StringMap(entry, "deps").Keys),
+          });
         }
       }
     }
@@ -505,14 +635,21 @@ public sealed class ModCatalogClient(
     return result;
   }
 
-  private async Task<JsonDocument> Read(string url, CancellationToken cancellationToken) {
+  /// The JSON of a file of the catalogue. A file of a mod (modFile) that the catalogue does not
+  /// have is a CatalogNotFoundException.
+  private async Task<JsonDocument> Read(
+      string url, CancellationToken cancellationToken, bool modFile = false) {
     try {
       return JsonDocument.Parse(await ReadText(url, cancellationToken));
     }
     catch (Exception ex) when (ex is not OperationCanceledException
         || !cancellationToken.IsCancellationRequested) {
-      throw new CatalogUnavailableException(
-          $"Could not read the mod catalogue at {url}: {ex.Message}", ex);
+      throw modFile && ex is HttpRequestException { StatusCode: System.Net.HttpStatusCode.NotFound }
+          ? new CatalogNotFoundException(
+              $"The mod catalogue has no file at {url}.", CatalogNotFoundException.PackageNotFound,
+              ex)
+          : new CatalogUnavailableException(
+              $"Could not read the mod catalogue at {url}: {ex.Message}", ex);
     }
   }
 
@@ -528,9 +665,7 @@ public sealed class ModCatalogClient(
       CatalogResponse plain = await _fetch(url, null, null, cancellationToken);
       return plain.Status is >= 200 and < 300 && plain.Body is not null
           ? plain.Body
-          : throw new HttpRequestException(
-              $"The server answered with the status {plain.Status}.", null,
-              (System.Net.HttpStatusCode)plain.Status);
+          : throw StatusException(plain.Status);
     }
 
     (string? cached, Meta? meta) = await Cached(url);
@@ -571,10 +706,11 @@ public sealed class ModCatalogClient(
       return cached;
     }
 
-    throw new HttpRequestException(
-              $"The server answered with the status {response.Status}.", null,
-              (System.Net.HttpStatusCode)response.Status);
+    throw StatusException(response.Status);
   }
+
+  private static HttpRequestException StatusException(int status) =>
+      new($"The server answered with the status {status}.", null, (System.Net.HttpStatusCode)status);
 
   /// The entry of a URL in the cache and its meta entry, each null when it is missing or cannot
   /// be read; the meta entry only when it describes the entry.
@@ -641,7 +777,7 @@ public sealed class ModCatalogClient(
   /// A GET of a URL with the validators given, which takes 304 as an answer.
   private static async Task<CatalogResponse> Fetch(
       string url, string? etag, string? lastModified, CancellationToken cancellationToken) {
-    IFlurlRequest request = url.WithTimeout(_timeout).AllowHttpStatus(304);
+    IFlurlRequest request = url.WithTimeout(_timeout).AllowHttpStatus(304, 404);
     if (etag is not null) {
       request = request.WithHeader("If-None-Match", etag);
     }
@@ -690,15 +826,20 @@ public sealed class ModCatalogClient(
           : null;
 
   /// The kinds of a mod of index.json: the known ones of "kinds", each once, in the order of
-  /// CatalogQuery.Categories, a modpack only a modpack; without any, a mod
-  /// (prot/lip-catalog.7.scd, "Members").
-  private static List<string> KindsOf(List<string> kinds) {
-    List<string> known = [.. CatalogQuery.Categories.Select(c => c.Id).Where(kinds.Contains)];
+  /// CatalogQuery.Categories, a modpack only a modpack; "library" as well for a package of the
+  /// transitional rule of "@library" (DependencyKinds.HasLibrary); without any but "library", a
+  /// mod too (prot/lip-catalog.7.scd, "Members").
+  private static List<string> KindsOf(string id, List<string> kinds) {
+    bool library = kinds.Contains("library") || DependencyKinds.HasLibrary(id, []);
+    List<string> known = [
+      .. CatalogQuery.Categories.Select(c => c.Id)
+          .Where(kind => kind == "library" ? library : kinds.Contains(kind)),
+    ];
     if (known.Contains("modpack")) {
       return ["modpack"];
     }
 
-    return known.Count > 0 ? known : ["mod"];
+    return known.Any(kind => kind != "library") ? known : ["mod", .. known];
   }
 
   private static List<string> Strings(JsonElement element, string name) {
@@ -723,7 +864,7 @@ public sealed class ModCatalogClient(
   private static Dictionary<string, string> Dependencies(JsonElement element) {
     Dictionary<string, string> deps = new(StringComparer.Ordinal);
     foreach ((string key, string range) in StringMap(element, "deps")) {
-      if (!VirtualDependency.Is(key)) {
+      if (!DependencyKinds.IsFake(key)) {
         deps.TryAdd(PackageArguments.ExpandShorthand(key), range);
       }
     }
@@ -1067,7 +1208,7 @@ public static class CatalogQuery {
     new("equipment", "Equipment", "装备", "裝備", []),
     new("food", "Food", "食物", "食物", []),
     new("game-mechanics", "Game mechanics", "游戏机制", "遊戲機制", ["gameplay", "vanilla-plus", "achievement"]),
-    new("library", "Library", "前置库", "前置庫",
+    new("library", "Library", "库", "庫",
         ["api", "modapi", "nativeapi", "event", "export", "form", "pland:library"]),
     new("magic", "Magic", "魔法", "魔法", []),
     new("management", "Management", "管理", "管理",
@@ -1123,12 +1264,14 @@ public static class CatalogQuery {
       _featured.TryGetValue(tag, out FeaturedTag? group) ? group.Label : tag;
 
   /// The categories of levimc.org/mods, in its order, with their labels: mod, modpack, addon
-  /// (behavior or resource packs) and world (CatalogMod.Kinds).
+  /// (behavior or resource packs), world and library (a prerequisite library)
+  /// (CatalogMod.Kinds).
   public static IReadOnlyList<(string Id, string Label)> Categories { get; } = [
     ("mod", "Mods"),
     ("modpack", "Modpacks"),
     ("addon", "Add-ons"),
     ("world", "Worlds"),
+    ("library", "Libraries"),
   ];
 
   /// The ids of the categories of a mod (Categories): its kinds, else a mod.

@@ -138,3 +138,127 @@ type CheckResult struct {
 func Check(src SchemaSource, rel string, before, after *Node, location string) (*CheckResult, error) {
 	panic("stub")
 }
+
+// The editor of a configuration file (lip-sdk(3), "modconfig": set, addMember, addElement, remove, isReadOnly).
+
+// Problem says why an edit of an Editor is not taken.
+type Problem string
+
+const (
+	// ProblemReadOnly: the place is read-only (Editor.IsReadOnly).
+	ProblemReadOnly Problem = "read_only"
+	// ProblemTOMLNull: the edit puts a null into a TOML file.
+	ProblemTOMLNull Problem = "toml_null"
+	// ProblemExists: the object already has the member (Outcome.Name).
+	ProblemExists Problem = "exists"
+	// ProblemEmptyName: the name of a new member is empty.
+	ProblemEmptyName Problem = "empty_name"
+	// ProblemSchema: the edit adds a validation error (Outcome.Reason).
+	ProblemSchema Problem = "schema"
+	// ProblemFailed: the place does not exist or has not the kind the edit
+	// needs, or the check failed.
+	ProblemFailed Problem = "failed"
+)
+
+// Outcome is what became of an edit.
+type Outcome struct {
+	Taken bool `json:"taken"`
+	// Reason says why not, in English, from the schema; "" when taken or
+	// when Problem says why.
+	Reason string `json:"reason,omitempty"`
+	// Problem is "" when taken.
+	Problem Problem `json:"problem,omitempty"`
+	// Name is the member that exists, for ProblemExists.
+	Name string `json:"name,omitempty"`
+}
+
+// Editor is one configuration file being edited as a tree: the value, the
+// report of its validation, and the edits (change a value, add or remove a
+// member or an element). An edit is taken only when it adds no validation
+// error at the place it changes or below it (errors the file already had do
+// not stop an edit, Check), and a TOML file takes no null. A place is the
+// list of member names and indexes from the root to a value; the root is the
+// empty place.
+type Editor struct {
+}
+
+// NewEditor edits the file rel of src as Read read it.
+func NewEditor(src SchemaSource, rel string, read *ReadResult) *Editor { panic("stub") }
+
+// Root is the value of the file.
+func (e *Editor) Root() *Node { panic("stub") }
+
+// Report is the report of the validation of the value.
+func (e *Editor) Report() *Report { panic("stub") }
+
+// IsDirty reports whether an edit was taken since the file was read or saved.
+func (e *Editor) IsDirty() bool { panic("stub") }
+
+// IsTOML reports whether the file is a TOML file.
+func (e *Editor) IsTOML() bool { panic("stub") }
+
+// Get is the value at a place, nil when there is none.
+func (e *Editor) Get(path []string) *Node { panic("stub") }
+
+// IsReadOnly reports whether the value at a place is not to be edited: the
+// member $schema of the file, which says where its schema is.
+func (e *Editor) IsReadOnly(path []string) bool { panic("stub") }
+
+// Set changes the value at a place to value. A new root keeps the member
+// $schema of a file whose schema it names, unchanged.
+func (e *Editor) Set(path []string, value *Node) Outcome { panic("stub") }
+
+// AddMember adds the member name with value to the object at a place.
+func (e *Editor) AddMember(objectPath []string, name string, value *Node) Outcome { panic("stub") }
+
+// AddElement adds value at the end of the array at a place.
+func (e *Editor) AddElement(arrayPath []string, value *Node) Outcome { panic("stub") }
+
+// Remove removes the member or the element at a place.
+func (e *Editor) Remove(path []string) Outcome { panic("stub") }
+
+// Save writes the file (Save) and makes the editor not dirty.
+func (e *Editor) Save() error { panic("stub") }
+
+// NewValue is a new value of a type (TypeObject, ...), with text for the
+// scalars: a boolean is true for "true"; nil when the type is TypeNumber and
+// text is not a JSON number. Any other type is a string.
+func NewValue(typ, text string) *Node { panic("stub") }
+
+// Clone is a deep copy of the node; nil for nil.
+func (n *Node) Clone() *Node { panic("stub") }
+
+// Node types.
+const (
+	TypeObject  = "object"
+	TypeArray   = "array"
+	TypeString  = "string"
+	TypeNumber  = "number"
+	TypeBoolean = "boolean"
+	TypeNull    = "null"
+)
+
+// FromValue converts a doc value to a Node.
+func FromValue(v any) *Node { panic("stub") }
+
+// Value converts a Node to a doc value. It fails for a malformed node.
+func (n *Node) Value() (any, error) { panic("stub") }
+
+// EmptyReport is the report of a value that has no schema.
+func EmptyReport() *Report { panic("stub") }
+
+// Pointer is the JSON Pointer of a path of members and indexes.
+func Pointer(tokens []string) string { panic("stub") }
+
+// Below returns the errors at a location and below it.
+func (r *Report) Below(location string) []Issue { panic("stub") }
+
+// Format of a configuration file.
+const (
+	FormatJSON = "json"
+	FormatTOML = "toml"
+)
+
+// FormatOf returns the format by the name of the file, or "" for a file that
+// is neither JSON nor TOML.
+func FormatOf(name string) string { panic("stub") }

@@ -382,8 +382,11 @@ public partial class LockStore(IFileSystem fs) {
       Build = SemVersion.TryParse(legacy.Version, SemVersionStyles.Strict, out SemVersion? old)
           ? VirtualGame.BuildOf(old)
           : legacy.Version,
+      // The build of its source, or of its variant, as lip before the game record wrote it.
       BuildHint = VirtualGame.GameBuildHint(
-          Ref.TryParse(legacy.Ref, out Ref? source, out _) ? source.Variant : legacy.Variant,
+          Ref.TryParse(legacy.Ref, out Ref? source, out _) && source.Variant != ""
+              ? source.Variant
+              : legacy.Variant,
           side),
     });
     if (game is null) {

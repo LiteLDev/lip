@@ -71,12 +71,12 @@ public sealed class LinkDialog : Dialog {
     string path = _link.ModulePath;
     Context.Background(
         async () => {
-          CatalogIndex index = await catalog.GetIndex();
+          CatalogIndex index = await catalog.GetIndexAsync();
           CatalogMod? mod = index.Find(path);
           CatalogDetail? detail = null;
           if (mod is not null) {
             try {
-              detail = await catalog.GetDetail(mod.Id);
+              detail = await catalog.GetDetailAsync(mod.Id);
             }
             catch (CatalogUnavailableException) {
               // The entry of index.json says enough to go on.
@@ -242,7 +242,8 @@ public sealed class LinkDialog : Dialog {
     bool setsUp = _mod?.Modpack == true;
     Close();
     // A workspace without a game is offered a server instead, as Resources does, unless the
-    // catalogue lists the package as a modpack: lip install of it sets the workspace up (prot/lip-install.1.scd, "Setting up").
+    // catalogue lists the package as a modpack: lip install installs only a modpack there, and
+    // sets the workspace up for it (prot/lip-install.1.scd, "The game and the loader").
     LipClient client = context.Client;
     context.RunOperation(
         title,

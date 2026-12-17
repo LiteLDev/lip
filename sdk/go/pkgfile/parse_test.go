@@ -403,9 +403,15 @@ func TestParseVirtualDependencies(t *testing.T) {
 		t.Error("an entry without @modpack is no modpack")
 	}
 	for _, c := range []struct{ key, value string }{
-		{"@modpack", "^1.0.0"}, {"@modpack", ""}, {"@Modpack", "*"}, {"@foo", "*"}, {"@", "*"},
+		{"@modpack", "^1.0.0"}, {"@modpack", ""}, {"@library", "1"}, {"@library", ""},
 	} {
 		assertInvalid(t, withMembers(`"deps":{"`+c.key+`":"`+c.value+`"}`), `$.variants[""][0].deps["`+c.key+`"]`)
+	}
+	// "@library" is a marker only; any other fake dependency is ignored,
+	// whatever its value.
+	e = singleEntry(t, withMembers(`"deps":{"@library":"*","@Modpack":"*","@foo":"^1","@":"x"}`))
+	if e.Modpack || len(e.Deps) != 0 {
+		t.Errorf("modpack %v, deps %+v", e.Modpack, e.Deps)
 	}
 }
 
@@ -756,11 +762,17 @@ platform = "win-x64"
 		t.Fatalf("server entry %+v", server)
 	}
 
-	// A variant of the Minecraft client is no game dependency.
-	d, err = ParseTOML([]byte("format = 4\nid = \"example.com/p\"\nversion = \"1.0.0\"\n[[variants.\"\"]]\nside = \"client\"\n" +
+	// The game has the builds "windows" and "linux" as variants, and no
+	// other.
+	d, err = ParseTOML([]byte("format = 4\nid = \"example.com/p\"\nversion = \"1.0.0\"\n[[variants.\"\"]]\nside = \"server\"\n" +
+		"platform = \"linux-x64\"\n[variants.\"\".deps]\n\"bds#linux\" = \"1.21.130\"\n"))
+	if e := d.SelectEntry("", "server", "linux-x64"); err != nil || e.Game != "1.21.130" || e.GameVariant != "linux" {
+		t.Fatalf("build: %v %+v", err, d)
+	}
+	_, err = ParseTOML([]byte("format = 4\nid = \"example.com/p\"\nversion = \"1.0.0\"\n[[variants.\"\"]]\nside = \"client\"\n" +
 		"platform = \"win-x64\"\n[variants.\"\".deps]\n\"github.com/LiteLDev/minecraft#x\" = \"*\"\n"))
-	if err != nil || d.SelectEntry("", "client", "win-x64").Game != "" {
-		t.Fatalf("variant: %v %+v", err, d)
+	if err == nil {
+		t.Fatal("variant x of the game is valid")
 	}
 
 	_, err = ParseTOML([]byte("format = 4\nid = \"example.com/p\"\nversion = \"1.0.0\"\n[[variants.\"\"]]\nside = \"client\"\n" +

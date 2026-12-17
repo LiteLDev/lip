@@ -29,21 +29,21 @@ public class CatalogConformanceTests {
     return fixture.RootElement.GetProperty(member)[index].Clone();
   }
 
-  /// The version as GetDetail reads it from the file of a mod that lists it alone.
+  /// The version as GetDetailAsync reads it from the file of a mod that lists it alone.
   private static async Task<CatalogVersion> Read(JsonElement version) {
     string json = $$"""{"id": "github.com/a/b", "versions": [{{version.GetRawText()}}]}""";
     ModCatalogClient client = new((_, _) => Task.FromResult(json));
     CatalogDetail detail =
-        await client.GetDetail("github.com/a/b", TestContext.Current.CancellationToken);
+        await client.GetDetailAsync("github.com/a/b", TestContext.Current.CancellationToken);
     return Assert.Single(detail.Versions);
   }
 
-  /// A file of the catalogue below conformance/catalog/, by its path there, as GetDetail reads
+  /// A file of the catalogue below conformance/catalog/, by its path there, as GetDetailAsync reads
   /// it.
   internal static Task<CatalogDetail> ReadFile(string file) {
     string json = File.ReadAllText(Conformance.PathOf(["catalog", .. file.Split('/')]));
     ModCatalogClient client = new((_, _) => Task.FromResult(json));
-    return client.GetDetail("github.com/a/b", TestContext.Current.CancellationToken);
+    return client.GetDetailAsync("github.com/a/b", TestContext.Current.CancellationToken);
   }
 
   /// The versions of a real file of the catalogue, each with the variants that it offers to
@@ -88,7 +88,7 @@ public class CatalogConformanceTests {
     string json = $$"""{"mods": {{item.GetProperty("mods").GetRawText()}}}""";
     ModCatalogClient client = new((_, _) => Task.FromResult(json));
 
-    CatalogIndex catalog = await client.GetIndex(TestContext.Current.CancellationToken);
+    CatalogIndex catalog = await client.GetIndexAsync(TestContext.Current.CancellationToken);
 
     JsonElement[] ranks = [.. item.GetProperty("ranks").EnumerateArray()];
     Assert.True(

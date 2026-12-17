@@ -578,7 +578,7 @@ public sealed class ModsPage : Page {
   private void ShowDetails(string identity) {
     CancellationTokenSource cancel = new();
     // The catalogue is of no workspace. What the client kept answers at once.
-    Task<CatalogIndex> read = Context.Catalog.GetIndex(cancel.Token);
+    Task<CatalogIndex> read = Context.Catalog.GetIndexAsync(cancel.Token);
     if (read.IsCompletedSuccessfully) {
       cancel.Dispose();
       ShowDetails(read.Result, identity);

@@ -73,22 +73,24 @@ That state file has *format* 4, *side* s, *platform* r and, for each member M of
 
 A workspace operation writes it as its state file (*lip-workspace*(7), "Carrying out an operation"), then deletes *tooth\_lock.json*.
 
+## Packages of the server
+
+Earlier versions of *lip* installed the server as a package of *github.com/LiteLDev/bds*. Wherever a program reads a state file (*state.json*(5)), each member P of its *packages* whose *ref* is a remote repository source (*lip-package*(7), "Sources") of the location *github.com/LiteLDev/bds*, compared ASCII case-insensitively, is not a package: the state file is read without P, and with the *game* that P stands for, unless it records one:
+
+[[ *Member of game*
+:[ *Value*
+|  *build*
+:  B, when the first of the *urls* of the first asset of the entry of the *manifest* of P for the variant of P ends with */bedrock-server-B.zip*, B a build (*lip-package*(7), "Game versions"); otherwise the *version* of the *manifest* of P.
+|  *build\_hint*
+:  *"linux"* when the variant of P is *"linux"*, and *"windows"* otherwise.
+
+*lip* reads the *files* of P, other than those that another package owns, as the files of the server (*lip-package*(7), "The server"). A workspace operation writes the state file so read. A state file that records two such packages cannot be read, and a command that reads it fails.
+
 ## Workspaces of linux-x64
 
-Earlier versions of *lip* installed packages for other platforms than *"win-x64"*. A state file (*state.json*(5)) whose *platform* is *"linux-x64"* is read, wherever *lip* reads a state file, as the state file with the *platform* *"win-x64"* in which each package P whose *ref* is a remote repository source (*lip-package*(7), "Sources") of the location *github.com/LiteLDev/bds*, compared ASCII case-insensitively, without a variant, has instead:
+Earlier versions of *lip* installed packages for other platforms than *"win-x64"*. A state file (*state.json*(5)) whose *platform* is *"linux-x64"* is read, wherever *lip* reads a state file, as the state file with the *platform* *"win-x64"* in which each package P whose *ref* is a remote repository source of the location *github.com/LiteLDev/bds*, compared ASCII case-insensitively, without a variant, has the variant *"linux"*: it is read as "Packages of the server" reads a package of that variant, the game that it stands for having the build hint *"linux"*, and the *build* that the entry of its *variants[""]* whose *side* is *"server"* and whose *platform* is *"linux-x64"* gives as that section defines.
 
-[[ *Member*
-:[ *Value*
-|  *variant*
-:  *"linux"*.
-|  *ref*
-:  The *ref* of P with *#linux* inserted after its location.
-|  *manifest*
-:  The *manifest* of P whose *variants* is *{ "linux": [E] }*, E being the entry of its *variants[""]* whose *side* is *"server"* and whose *platform* is *"linux-x64"*, with the *platform* *"win-x64"* and without *hooks*.
-
-Its other members are those of P: it is a package of the variant *"linux"* of *lip-package*(7), "The server".
-
-When such a state file records any other package, or such a package P whose *variants[""]* has no such entry E, it cannot be read so: a command that reads it fails when it reads it, with a message that names the package and says that *lip* installs packages for *"win-x64"* only.
+When such a state file records any other package, or such a package P whose *variants[""]* has no such entry, it cannot be read so: a command that reads it fails when it reads it, with a message that names the package and says that *lip* installs packages for *"win-x64"* only.
 
 ## `liprc.json`
 
@@ -102,6 +104,7 @@ The mapping is not defined here; it should agree with "tooth.json" for every env
 
 - A dependency on *github.com/LiteLDev/LeviLamina#client*, or *#client\_<y>*, the package id compared ASCII case-insensitively, whose range admits a version of at least 26.60.8 becomes one on *github.com/LiteLDev/LeviLamina*, or *#<y>*, whose range admits exactly the versions of at least 26.60.8 that the original admits, unless the entry also depends on that. A dependency whose range admits no such version is kept.
 - Then an entry for the client side of the variant *client*, or *client\_<y>*, with a dependency that became one on *github.com/LiteLDev/LeviLamina*, or *#<y>* with the same *<y>*, belongs to the variant *""*, or *<y>*, instead, unless that variant already has an entry for the client side and the same platform.
+- A dependency on *github.com/LiteLDev/bds*, with or without a variant, written in any form that *lip-package*(7), "Dependency kinds" reads as such, becomes one on *github.com/LiteLDev/minecraft* with the same variant and the same range. So the game dependencies of the result are written as *lip.toml*(5) says.
 
 *lip* tells the user about each such change.
 

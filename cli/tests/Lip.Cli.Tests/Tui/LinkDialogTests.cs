@@ -7,6 +7,7 @@ using Lip.Cli.Tui.Pages.GetMods;
 using Lip.Cli.Tui.Pages.Workspaces;
 using Lip.Cli.Workspaces;
 using Lip.Sdk.Catalog;
+using Lip.Sdk.Config;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod;
 using Lip.Sdk.Mcmod.Install;
@@ -85,7 +86,7 @@ public sealed class LinkDialogTests {
         Link = LipUri.Parse(link),
         // A client whose archives are those of the test: nothing is read from the network.
         CreateClient = (interaction, hookOutput, root) => new LipClient(
-            fs, interaction, new CacheService(fs, interaction), new ConfigService(fs, interaction),
+            fs, interaction, new CacheService(fs, interaction), new ConfigStore(fs, interaction),
             new McmodService(
                 fs, interaction, new LockStore(fs), archives.Object, new ArchiveReader(),
                 new McmodInstaller(fs, new CommandRunner(hookOutput), interaction),

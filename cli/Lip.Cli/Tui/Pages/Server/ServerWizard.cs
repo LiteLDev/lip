@@ -4,6 +4,7 @@ using Lip.Sdk.Catalog;
 using Lip.Sdk.Mcmod;
 using Lip.Sdk.PublicApi;
 using Semver;
+using GameVersion = Lip.Sdk.Mcmod.GameVersion;
 
 namespace Lip.Cli.Tui.Pages.Server;
 
@@ -139,7 +140,7 @@ internal sealed class ServerWizard(AppContext context, Func<bool> runsLinuxServe
   /// the catalogue cannot be read, which is not a failure of the wizard.
   private static async Task<LoaderSupport?> ReadSupport(ModCatalogClient catalog) {
     try {
-      return await Task.Run(() => catalog.GetLoaderSupport());
+      return await Task.Run(() => catalog.GetLoaderSupportAsync());
     }
     catch (Exception) {
       return null;

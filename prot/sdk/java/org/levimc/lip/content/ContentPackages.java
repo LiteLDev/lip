@@ -62,7 +62,7 @@ public final class ContentPackages {
     /** The domain of the packages the launcher defines itself; it is never shown ({@link org.levimc.lip.catalog.LegacyVariants#displayIdentity}). */
     public static final String INTERNAL = "levimc.internal/";
 
-    /** The file of a content package that is its asset. */
+    /** The name of the content file of a content package whose content has no name ({@code content.<type>}). */
     public static final String ASSET = "content";
 
     /**

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/LiteLDev/lip/sdk/go/host"
 	"github.com/LiteLDev/lip/sdk/go/httpclient"
 	"github.com/LiteLDev/lip/sdk/go/report"
 )
@@ -40,7 +41,7 @@ const downloadBufferSize = 81920
 // URL (with the HTTP status when the server answered); failures of writing
 // dest are *FileError; a URL that cannot be requested is *URLFormatError.
 // When ctx is done, ctx.Err() is returned.
-func DownloadFile(ctx context.Context, client *http.Client, rawURL, dest string, r report.Reporter) (err error) {
+func DownloadFile(ctx context.Context, client *http.Client, rawURL, dest string, r host.Reporter) (err error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -76,12 +77,12 @@ func DownloadFile(ctx context.Context, client *http.Client, rawURL, dest string,
 	}
 
 	length := resp.ContentLength // -1 when unknown
-	r = report.OrNop(r)
+	r = orNop(r)
 	id := newGUIDN()
 	message := "Downloading " + rawURL
 	tr := &transferReporter{
 		fn: func(t transfer) {
-			report.Report(r, report.Progress{
+			r.Progress(report.Progress{
 				ID: id, Stage: report.StageDownload, Message: message, Item: rawURL,
 				Current: t.Current, Total: t.Total, Unit: report.UnitBytes, Done: t.Done,
 			})
@@ -226,4 +227,12 @@ func (r *transferReporter) finish(err error) {
 	}
 	r.t.Done, r.t.Err = true, err
 	r.fn(r.t)
+}
+
+// orNop is r, or report.Nop when r is nil.
+func orNop(r host.Reporter) host.Reporter {
+	if r == nil {
+		return report.Nop{}
+	}
+	return r
 }

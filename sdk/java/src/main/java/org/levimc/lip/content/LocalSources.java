@@ -2,6 +2,7 @@ package org.levimc.lip.content;
 
 
 import org.levimc.lip.engine.Config;
+import org.levimc.lip.modpack.Modpack;
 import org.levimc.lip.modpack.ModpackExport;
 
 import java.io.File;
@@ -12,24 +13,34 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
+import java.security.DigestOutputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import okio.ByteString;
 
 /**
- * The local store of a data directory ({@code <dataDir>/local}): copies of the archives and folders the user picked,
- * each in a folder named by the hash of its content, so that the same content always has the same path and can be
- * installed again. Where a copy comes from is a {@link Node} (a folder or file, or a document of a storage provider
- * that the program reads, such as the Storage Access Framework of Android) or an {@link Opener} of an archive.
+ * The local store of a workspace ({@code <workspace>/.lip/local}, prot/lip-workspace.7.scd "Content packages"): copies
+ * of the archives and folders the user picked, each a ZIP archive in the file {@code .lip/local/<h>}, {@code <h>} the
+ * SHA-256 of its content in lowercase hexadecimal, so that the same content always has the same path and can be
+ * installed again. An operation of the engine deletes the files of the store that its state file does not record.
+ * The legacy store of a data directory ({@code <data>/local/<12 hexadecimal digits>/}) is copied into it as the engine
+ * reads its sources ({@link #migrate}). Where a copy comes from is a {@link Node} (a folder or file, or a document of a
+ * storage provider that the program reads, such as the Storage Access Framework of Android) or an {@link Opener} of an archive.
  */
 public final class LocalSources {
-    public static final String DIR_NAME = "local";
-    public static final int HASH_DIGITS = 12;
+    /** The path of the store below the workspace. */
+    public static final String DIR_NAME = ".lip/local";
+    /** The digits of the name of a file of the store: a whole SHA-256. */
+    public static final int HASH_DIGITS = 64;
+    /** The digits of the name of a folder of the legacy store of a data directory. */
+    static final int LEGACY_HASH_DIGITS = 12;
     public static final int MAX_DEPTH = 32;
     private static final int MAX_NAME_LENGTH = 80;
 
@@ -83,73 +94,87 @@ public final class LocalSources {
         };
     }
 
-    public static File localDir(File root) {
-        return new File(root, DIR_NAME);
+    /** The local store of {@code workspace}. */
+    public static File localDir(File workspace) {
+        return new File(workspace, DIR_NAME);
     }
 
-    public static File importArchive(File root, String displayName, Opener opener) throws IOException {
-        File base = localDir(root);
-        File tmpDir = new File(base, ".tmp-" + UUID.randomUUID());
-        if (!tmpDir.mkdirs()) {
-            throw new IOException("cannot create " + tmpDir);
+    /**
+     * Where the local source {@code path} is in the store of {@code workspace}: a file or folder of the legacy store of
+     * a data directory ({@code <data>/local/<12 hexadecimal digits>/<name>}) is copied into it (and left where it was);
+     * any other path is returned as it is.
+     */
+    public static File migrate(File workspace, File path) throws IOException {
+        File hashDir = path.getParentFile(), store = hashDir == null ? null : hashDir.getParentFile();
+        if (store == null || !store.getName().equals("local") || !hashDir.getName().matches("[0-9a-f]{" + LEGACY_HASH_DIGITS + "}")
+                || !path.exists()) {
+            return path;
         }
+        if (path.isDirectory()) return importDirectory(workspace, fileNode(path));
+        return importArchive(workspace, path.getName(), () -> new java.io.FileInputStream(path));
+    }
+
+    /**
+     * Copies an archive into the store of {@code workspace} as the file {@code .lip/local/<h>}, {@code <h>} the SHA-256
+     * of its content (prot/lip-workspace.7.scd, "Content packages"); returns that file. {@code displayName} names the
+     * archive in messages only.
+     */
+    public static File importArchive(File workspace, String displayName, Opener opener) throws IOException {
+        File base = localDir(workspace);
+        if (!base.isDirectory() && !base.mkdirs()) throw new IOException("cannot create " + base);
+        File tmp = new File(base, ".tmp-" + UUID.randomUUID());
         try {
-            String name = archiveName(displayName);
-            File tmp = new File(tmpDir, name);
             MessageDigest digest = sha256();
             try (InputStream in = opener.open(); OutputStream out = new FileOutputStream(tmp)) {
-                if (in == null) {
-                    throw new IOException("cannot open " + displayName);
-                }
+                if (in == null) throw new IOException("cannot open " + displayName);
                 copy(in, out, digest);
             }
-            File dir = new File(base, hex(digest.digest()).substring(0, HASH_DIGITS));
-            File dest = new File(dir, name);
-            if (dest.isFile() && dest.length() == tmp.length()) {
-                return dest;
-            }
-            if (!dir.isDirectory() && !dir.mkdirs()) {
-                throw new IOException("cannot create " + dir);
-            }
-            Files.move(tmp.toPath(), dest.toPath(), StandardCopyOption.REPLACE_EXISTING);
-            return dest;
+            return store(base, tmp, hex(digest.digest()));
         } finally {
-            deleteTree(tmpDir);
+            Files.deleteIfExists(tmp.toPath());
         }
     }
 
-    public static File importDirectory(File root, Node folder) throws IOException {
+    /**
+     * Copies a folder into the store of {@code workspace} as a ZIP archive of its files ({@link #importArchive}), written
+     * the same way for the same files, so the same folder always lands at the same path; returns that file.
+     */
+    public static File importDirectory(File workspace, Node folder) throws IOException {
         if (!folder.isDirectory()) {
             throw new IOException(folder.name() + " is not a folder");
         }
-        File base = localDir(root);
-        File tmpDir = new File(base, ".tmp-" + UUID.randomUUID());
-        String name = folderName(folder.name());
-        File tmp = new File(tmpDir, name);
-        if (!tmp.mkdirs()) {
-            throw new IOException("cannot create " + tmp);
-        }
+        File base = localDir(workspace);
+        if (!base.isDirectory() && !base.mkdirs()) throw new IOException("cannot create " + base);
+        File tmp = new File(base, ".tmp-" + UUID.randomUUID());
         try {
             MessageDigest digest = sha256();
-            copyTree(folder, tmp, "", digest, 0);
-            File dir = new File(base, hex(digest.digest()).substring(0, HASH_DIGITS));
-            File dest = new File(dir, name);
-            if (dest.isDirectory()) {
-                // The same content was imported before under this name.
-                return dest;
+            try (OutputStream out = new DigestOutputStream(new FileOutputStream(tmp), digest);
+                 ZipOutputStream zip = new ZipOutputStream(out)) {
+                zipTree(folder, zip, "", 0);
+                zip.finish();
             }
-            if (!dir.isDirectory() && !dir.mkdirs()) {
-                throw new IOException("cannot create " + dir);
-            }
-            Files.move(tmp.toPath(), dest.toPath());
-            return dest;
+            return store(base, tmp, hex(digest.digest()));
         } finally {
-            deleteTree(tmpDir);
+            Files.deleteIfExists(tmp.toPath());
         }
     }
 
-    private static void copyTree(Node node, File dir, String rel, MessageDigest digest, int depth)
-            throws IOException {
+    /** Moves {@code tmp} to {@code base/<h>} unless that file exists; returns it. */
+    private static File store(File base, File tmp, String h) throws IOException {
+        File dest = new File(base, h);
+        if (!dest.isFile()) Files.move(tmp.toPath(), dest.toPath(), StandardCopyOption.REPLACE_EXISTING);
+        return dest;
+    }
+
+    /**
+     * The time of every entry of a ZIP archive the store writes, so that the same files give the same archive:
+     * 1980-01-01 00:00 local time, which ZipEntry writes as that DOS time whatever the time zone.
+     */
+    static long entryTime() {
+        return new java.util.GregorianCalendar(1980, java.util.Calendar.JANUARY, 1).getTimeInMillis();
+    }
+
+    private static void zipTree(Node node, ZipOutputStream zip, String rel, int depth) throws IOException {
         if (depth > MAX_DEPTH) {
             throw new IOException("the folder is nested too deeply: " + rel);
         }
@@ -161,23 +186,21 @@ public final class LocalSources {
                 throw new IOException("invalid file name in the folder: " + childName);
             }
             String childRel = rel.isEmpty() ? childName : rel + "/" + childName;
-            File target = new File(dir, childName);
             if (child.isDirectory()) {
-                digest.update(("D " + childRel + "\n").getBytes(StandardCharsets.UTF_8));
-                if (!target.mkdirs()) {
-                    throw new IOException("cannot create " + target);
-                }
-                copyTree(child, target, childRel, digest, depth + 1);
-            } else {
-                digest.update(("F " + childRel + "\n").getBytes(StandardCharsets.UTF_8));
-                try (InputStream in = child.open(); OutputStream out = new FileOutputStream(target)) {
-                    if (in == null) {
-                        throw new IOException("cannot open " + childRel);
-                    }
-                    copy(in, out, digest);
-                }
-                digest.update((byte) 0);
+                zipTree(child, zip, childRel, depth + 1);
+                continue;
             }
+            ZipEntry e = new ZipEntry(childRel);
+            e.setTime(entryTime());
+            zip.putNextEntry(e);
+            try (InputStream in = child.open()) {
+                if (in == null) {
+                    throw new IOException("cannot open " + childRel);
+                }
+                byte[] buf = new byte[64 * 1024];
+                for (int n; (n = in.read(buf)) > 0; ) zip.write(buf, 0, n);
+            }
+            zip.closeEntry();
         }
     }
 
@@ -193,8 +216,8 @@ public final class LocalSources {
     public static String archiveName(String displayName) {
         String n = displayName == null ? "" : displayName.trim();
         String ext = ".zip";
-        if (ModpackExport.isModpackFile(n)) {
-            ext = ModpackExport.EXTENSION;
+        if (Modpack.isModpackFile(n)) {
+            ext = Modpack.EXTENSION;
         }
         if (n.toLowerCase(java.util.Locale.ROOT).endsWith(ext)) {
             n = n.substring(0, n.length() - ext.length());
@@ -251,8 +274,4 @@ public final class LocalSources {
         return ByteString.of(bytes).hex();
     }
 
-    private static void deleteTree(File f) {
-        // A temporary folder left behind is removed with the next one of the same store.
-        Config.delete(f);
-    }
 }

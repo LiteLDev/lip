@@ -19,6 +19,7 @@
 using Flurl.Http;
 using Flurl;
 using Lip.Sdk.Git;
+using Lip.Sdk.Host;
 using System.IO.Abstractions;
 using System.Text;
 
@@ -162,9 +163,10 @@ public interface IUserInteraction {
   /// <summary>
   /// Reports one progress update (lip-sdk(3), "Progress"); the SDK reports its progress so. The
   /// task completes once the update is shown; for the update that is Done, once its bar is gone.
-  /// By default, each bar is shown through RunWithProgress, as Message, with its Percentage.
+  /// message describes the bar in English, e.g. "Downloading &lt;url&gt;", for a host that shows
+  /// it. By default, each bar is shown through RunWithProgress, as message, with its percentage.
   /// </summary>
-  Task ReportProgress(Progress progress) => throw null!;
+  Task ReportProgress(Progress progress, string message) => throw null!;
 
   /// <summary>
   /// Asks the user for a value and returns the answer. Throws CannotAskException when the user
@@ -241,7 +243,7 @@ public sealed class SilentUserInteraction : IUserInteraction {
 
   public Task RunWithProgress(string message, Func<IProgress<double>, Task> action) => throw null!;
 
-  public Task ReportProgress(Progress progress) => throw null!;
+  public Task ReportProgress(Progress progress, string message) => throw null!;
 
   public Task<string> Ask(string question) => throw null!;
 }

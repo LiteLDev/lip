@@ -21,7 +21,9 @@ When an operand names no installed package, the command fails.
 
 Every named package must be explicitly installed; otherwise the command fails. The named packages stop being explicitly installed. Each package that no remaining explicitly installed package needs is uninstalled; the others stay installed.
 
-The game and the loader (*lip-setup*(1), "Terms") are uninstalled as any other package. A workspace whose game is uninstalled has no game.
+## The game
+
+The loader (*lip-setup*(1), "Terms") is uninstalled as any other package. The game is not a package, and *lip uninstall* never uninstalls it (*lip-workspace*(7), "The game"): the game, its files and its record in the state file stay, also when every package is uninstalled. An operand that, made into a source as a package argument is, has the location *github.com/LiteLDev/minecraft* or *github.com/LiteLDev/bds*, compared ASCII case-insensitively, names no installed package, and the command fails.
 
 # OPTIONS
 

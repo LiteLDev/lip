@@ -3,10 +3,10 @@ using Lip.Cli.Host;
 using Lip.Cli.Servers;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Widgets;
+using Lip.Sdk.Config;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod;
 using Lip.Sdk.PublicApi;
-using Lip.Sdk.Services;
 
 namespace Lip.Cli.Tui.Pages.Server;
 
@@ -351,11 +351,11 @@ public sealed class ServerPage(AppContext context, Func<bool>? runsLinuxServer =
     Context.Background(
         async () => {
           await Settled(saved);
-          return await client.ConfigGet(ConfigService.RestartKey, workspace: true);
+          return await client.ConfigGet(ConfigStore.RestartKey, workspace: true);
         },
         value => {
           if (version == _restartVersion) {
-            _restart = value == ConfigService.RestartOnFailure;
+            _restart = value == ConfigStore.RestartOnFailure;
           }
         },
         _ => {
@@ -407,10 +407,10 @@ public sealed class ServerPage(AppContext context, Func<bool>? runsLinuxServer =
     _restart = !restart;
     int version = ++_restartVersion;
     Task before = _restartSaved;
-    string value = restart ? ConfigService.RestartNever : ConfigService.RestartOnFailure;
+    string value = restart ? ConfigStore.RestartNever : ConfigStore.RestartOnFailure;
     Task save = _restartSaved = Task.Run(async () => {
       await Settled(before);
-      await client.ConfigSet(ConfigService.RestartKey, value, workspace: true);
+      await client.ConfigSet(ConfigStore.RestartKey, value, workspace: true);
     });
     Context.Background(
         async () => {

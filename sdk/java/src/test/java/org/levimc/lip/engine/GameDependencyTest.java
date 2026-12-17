@@ -1,5 +1,8 @@
 package org.levimc.lip.engine;
 
+import org.levimc.lip.Cancel;
+import org.levimc.lip.host.Reporter;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -27,15 +30,7 @@ public class GameDependencyTest {
     @Rule
     public TemporaryFolder tmp = new TemporaryFolder();
     private final AtomicInteger requests = new AtomicInteger();
-    private final Listener quiet = new Listener() {
-        @Override
-        public void log(Level level, String message) {
-        }
-
-        @Override
-        public void progress(String id, Stage stage, String pkg, long current, long total, boolean bytes) {
-        }
-    };
+    private final Reporter quiet = Reporter.NONE;
 
     /** A local package directory with lip.toml and a file; returns its path. */
     private String pkg(String dir, String toml) throws IOException {
@@ -46,13 +41,14 @@ public class GameDependencyTest {
     }
 
     /** An engine of an instance of gameVersion whose every network request fails (and is counted). */
-    private PackageEngine engine(File ws, String gameVersion) throws IOException {
+    private Engine engine(File ws, String gameVersion) throws IOException {
         OkHttpClient offline = new OkHttpClient.Builder().addInterceptor(chain -> {
-            requests.incrementAndGet();
+            // The lists of game builds (levimc.org/api/v5/mc/) may be read; nothing else may.
+            if (!chain.request().url().toString().contains("/api/v5/mc/")) requests.incrementAndGet();
             throw new IOException("no network in this test: " + chain.request().url());
         }).build();
-        return new PackageEngine(ws, new Config(tmp.newFolder(), new File(tmp.getRoot(), "cache")), offline, PLATFORM, null,
-                null, gameVersion);
+        return TestGame.on(new Engine(ws, new Config(tmp.newFolder(), new File(tmp.getRoot(), "cache")), offline, PLATFORM, null,
+                null), gameVersion);
     }
 
     private static String modpack(String id, String clientDeps) {
@@ -81,7 +77,8 @@ public class GameDependencyTest {
         assertFalse(ClientGame.satisfies("1.21.132.1", "not a range"));
         assertTrue(ClientGame.isDependency("GitHub.com/liteldev/MINECRAFT"));
         assertTrue(ClientGame.isDependency("github.com/LiteLDev/minecraft#x"));
-        assertFalse(ClientGame.isDependency("github.com/LiteLDev/bds"));
+        assertTrue(ClientGame.isDependency("github.com/LiteLDev/bds")); // its legacy alias
+        assertEquals("github.com/LiteLDev/minecraft#linux", ClientGame.canonicalDependency("github.com/LiteLDev/BDS#linux"));
         assertFalse(ClientGame.isDependency("github.com/LiteLDev/minecraft-x"));
     }
 
@@ -89,14 +86,14 @@ public class GameDependencyTest {
     public void satisfiedByTheGameVersionWithoutFetching() throws Exception {
         String pack = pkg("pack", modpack("example.com/pack", "\"github.com/LiteLDev/minecraft\" = \">=1.21.130\"\n"));
         File ws = tmp.newFolder("ws");
-        engine(ws, "1.21.132.01").install(Collections.singletonList(pack), false, new Cancel(), quiet);
+        engine(ws, "1.21.132.01").reporter(quiet).install(Collections.singletonList(pack), new OperationOptions(), new Cancel());
         assertTrue(new File(ws, "example.com_pack.txt").isFile());
-        List<PackageEngine.Installed> installed = engine(ws, "1.21.132.01").state().packages;
+        List<InstalledPackage> installed = engine(ws, "1.21.132.01").state().packages();
         assertEquals(1, installed.size()); // the game dependency is no package of the state
         assertEquals(0, requests.get());
 
         // Uninstalling re-solves the workspace with the game dependency again, offline.
-        engine(ws, "1.21.132.01").uninstall(Collections.singletonList("example.com/pack"), false, new Cancel(), quiet);
+        engine(ws, "1.21.132.01").reporter(quiet).uninstall(Collections.singletonList("example.com/pack"), new OperationOptions(), new Cancel());
         assertFalse(new File(ws, "example.com_pack.txt").exists());
         assertEquals(0, requests.get());
     }
@@ -106,12 +103,12 @@ public class GameDependencyTest {
         String pack = pkg("pack", modpack("example.com/pack", "\"github.com/LiteLDev/minecraft\" = \"1.21.132\"\n"));
         File ws = tmp.newFolder("ws");
         try {
-            engine(ws, "1.21.131.1").install(Collections.singletonList(pack), false, new Cancel(), quiet);
+            engine(ws, "1.21.131.1").reporter(quiet).install(Collections.singletonList(pack), new OperationOptions(), new Cancel());
             fail("installed on 1.21.131");
         } catch (PackageException e) {
-            assertEquals(PackageException.Kind.UNSATISFIABLE, e.kind);
-            assertTrue(e.getMessage(), e.getMessage().contains("github.com/LiteLDev/minecraft 1.21.132 (needed by example.com/pack)"));
-            assertTrue(e.getMessage(), e.getMessage().contains("the game of the instance is Minecraft 1.21.131.1"));
+            // The host is asked for the game 1.21.132 before anything changes, and cannot install it.
+            assertEquals(PackageException.Kind.GAME_VERSION_UNSUPPORTED, e.kind); // unattended: no game is installed
+            assertTrue(e.getMessage(), e.getMessage().contains("The game 1.21.132"));
         }
         assertFalse(new File(ws, "example.com_pack.txt").exists());
         assertEquals(0, requests.get());
@@ -121,17 +118,21 @@ public class GameDependencyTest {
     public void isNoPackageToInstall() throws Exception {
         File ws = tmp.newFolder("ws");
         try {
-            engine(ws, "1.21.132.1").install(Collections.singletonList("github.com/LiteLDev/minecraft"), false, new Cancel(), quiet);
-            fail("installed the game");
+            engine(ws, null).reporter(quiet).install(Collections.singletonList("github.com/LiteLDev/minecraft"), new OperationOptions(), new Cancel());
+            fail("installed the game without a host game");
         } catch (PackageException e) {
             assertEquals(PackageException.Kind.NO_PACKAGE_FOUND, e.kind);
         }
+        // With a host game, the game is a request that the game of the workspace satisfies: nothing to do.
+        assertTrue(engine(ws, "1.21.132.1").reporter(quiet).install(Collections.singletonList("github.com/LiteLDev/minecraft"),
+                new OperationOptions(), new Cancel()).isEmpty());
         String variant = pkg("variant", modpack("example.com/variant", "\"github.com/LiteLDev/minecraft#x\" = \"*\"\n"));
         try {
-            engine(ws, "1.21.132.1").install(Collections.singletonList(variant), false, new Cancel(), quiet);
+            engine(ws, "1.21.132.1").reporter(quiet).install(Collections.singletonList(variant), new OperationOptions(), new Cancel());
             fail("installed a variant of the game");
         } catch (PackageException e) {
-            assertEquals(PackageException.Kind.UNSATISFIABLE, e.kind);
+            assertEquals(PackageException.Kind.NO_PACKAGE_FOUND, e.kind); // minecraft#<anything> is no valid key
+            assertTrue(e.getMessage(), e.getMessage().contains("has the variants \"windows\" and \"linux\" only"));
         }
         assertEquals(0, requests.get());
     }
@@ -148,15 +149,15 @@ public class GameDependencyTest {
                 + "assets = [{ type = \"self\", place = [{ src = \"readme.txt\", dest = \"client.txt\" }] }]\n"
                 + "\n[variants.\"\".deps]\n\"@modpack\" = \"*\"\n\"github.com/LiteLDev/minecraft\" = \"1.21.132\"\n";
         String dual = pkg("dual", toml);
-        PackageEngine.PackageInfo info = PackageEngine.readPackage(new File(dual), PLATFORM);
-        assertTrue(info.hasEntry);
-        assertTrue(info.modpack);
+        Engine.PackageInfo info = Engine.readPackage(new File(dual), PLATFORM);
+        assertTrue(info.hasEntry());
+        assertTrue(info.modpack());
         Map<String, String> expected = new LinkedHashMap<>();
         expected.put("github.com/LiteLDev/minecraft", "1.21.132");
-        assertEquals(expected, info.deps);
+        assertEquals(expected, info.deps());
 
         File ws = tmp.newFolder("ws");
-        engine(ws, "1.21.132.1").install(Collections.singletonList(dual), false, new Cancel(), quiet);
+        engine(ws, "1.21.132.1").reporter(quiet).install(Collections.singletonList(dual), new OperationOptions(), new Cancel());
         assertTrue(new File(ws, "client.txt").isFile());
         assertFalse(new File(ws, "server.txt").exists());
         assertEquals(0, requests.get()); // neither bds nor LeviLamina of the server entry

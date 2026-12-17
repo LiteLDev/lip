@@ -64,7 +64,7 @@ type Client struct {
 	// entry for it are fetched and offered.
 	Side string
 	// Platform is the platform it installs for, a .NET RID such as "win-x64";
-	// "" means DefaultPlatform, that of this process. Only packages
+	// "" means DefaultPlatform, that of the host. Only packages
 	// with an entry for it are fetched and offered.
 	Platform string
 	// MCBaseURL is where the lists of versions of Minecraft are

@@ -29,6 +29,17 @@ func RenderDocument(root any) (any, error) {
 	return toDoc(out), nil
 }
 
+// RenderTemplate renders one string of a package file as RenderDocument
+// renders it, with the top-level members of root, a *doc.Object, as the
+// variables (any other root has none).
+func RenderTemplate(template string, root any) (string, error) {
+	model := jnull()
+	if obj, ok := root.(*doc.Object); ok {
+		model = fromDoc(obj)
+	}
+	return renderTemplate(template, func(name string) (*jvalue, bool) { return model.get(name) })
+}
+
 func renderWith(v *jvalue, scope templateScope) (*jvalue, error) {
 	switch v.kind {
 	case jString:

@@ -1,5 +1,7 @@
 package org.levimc.lip.engine;
 
+import org.levimc.lip.host.HookConfirmation;
+
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -10,61 +12,24 @@ import okio.ByteString;
 
 /**
  * Confirming hook commands (lip-workspace(7), "Confirming hook commands"): the hooks hash of a package entry, and
- * what the user is asked to let run. The state file records the confirmed hash of a package as
+ * what the host's Confirmer is asked to let run. The state file records the confirmed hash of a package as
  * {@code hooks_confirmed} (state.json(5)).
  */
 public final class Hooks {
     private Hooks() {
     }
 
-    /** A package whose hook commands need a confirmation, with the commands it would run. */
-    public static final class Request {
-        /** The package identity (id, then '#' and the variant when not ""). */
-        public final String identity;
-        /** Whether the operation uninstalls the package (only its uninstall hooks run), else installs it. */
-        public final boolean uninstall;
-        public final List<String> preInstall, postInstall, preUninstall, postUninstall;
-
-        Request(String identity, boolean uninstall, Manifest.Entry e) {
-            this.identity = identity;
-            this.uninstall = uninstall;
-            this.preInstall = uninstall ? Collections.<String>emptyList() : copy(e.preInstall);
-            this.postInstall = uninstall ? Collections.<String>emptyList() : copy(e.postInstall);
-            this.preUninstall = copy(e.preUninstall);
-            this.postUninstall = copy(e.postUninstall);
+    /** The confirmation that the hooks of entry {@code e} of a package need (lip-workspace(7), "Confirming hook commands"). */
+    static HookConfirmation confirmation(String identity, String version, boolean uninstall, Manifest.Entry e) {
+        List<String> out = new ArrayList<>();
+        if (!uninstall) {
+            for (String c : e.preInstall) out.add("pre_install: " + c);
+            for (String c : e.postInstall) out.add("post_install: " + c);
+        } else {
+            for (String c : e.preUninstall) out.add("pre_uninstall: " + c);
+            for (String c : e.postUninstall) out.add("post_uninstall: " + c);
         }
-
-        public Request(String identity, boolean uninstall, List<String> preInstall, List<String> postInstall,
-                       List<String> preUninstall, List<String> postUninstall) {
-            this.identity = identity;
-            this.uninstall = uninstall;
-            this.preInstall = copy(preInstall);
-            this.postInstall = copy(postInstall);
-            this.preUninstall = copy(preUninstall);
-            this.postUninstall = copy(postUninstall);
-        }
-
-        /** The commands that the operation would run for this package, each prefixed with its hook name. */
-        public List<String> commands() {
-            List<String> out = new ArrayList<>();
-            if (!uninstall) {
-                for (String c : preInstall) out.add("pre_install: " + c);
-                for (String c : postInstall) out.add("post_install: " + c);
-            } else {
-                for (String c : preUninstall) out.add("pre_uninstall: " + c);
-                for (String c : postUninstall) out.add("post_uninstall: " + c);
-            }
-            return out;
-        }
-
-        private static List<String> copy(List<String> l) {
-            return l == null ? Collections.<String>emptyList() : Collections.unmodifiableList(new ArrayList<>(l));
-        }
-
-        @Override
-        public String toString() {
-            return identity + (uninstall ? " (uninstall)" : "") + " " + commands();
-        }
+        return new HookConfirmation(identity, version, uninstall, out);
     }
 
     /** Whether the entry's {@code hooks} have a hook command. */

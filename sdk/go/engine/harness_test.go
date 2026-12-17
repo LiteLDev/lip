@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha1"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -21,6 +22,7 @@ import (
 	"github.com/LiteLDev/lip/sdk/go/doc"
 	"github.com/LiteLDev/lip/sdk/go/fetch"
 	"github.com/LiteLDev/lip/sdk/go/gitproto"
+	"github.com/LiteLDev/lip/sdk/go/host"
 	"github.com/LiteLDev/lip/sdk/go/install"
 	"github.com/LiteLDev/lip/sdk/go/pkgfile"
 	"github.com/LiteLDev/lip/sdk/go/pkgmodel"
@@ -40,6 +42,8 @@ type harness struct {
 	cacheDir  string
 	git       *fakeGit
 	downloads map[string][]byte
+	// requested are the URLs of the HTTP requests, in order.
+	requested []string
 	rec       *recorder
 	e         *Engine
 	// commands are the hook commands run; failing makes these fail.
@@ -82,7 +86,7 @@ func (h *harness) restart() {
 	h.e = New(h.root, Options{Side: h.side, Platform: h.platform, HTTPClient: client}, rep)
 	h.e.cache = fetch.NewHTTPCache(h.cacheDir, rep)
 	h.e.git = h.git
-	h.e.inst = &install.Installer{Reporter: rep, RunCommand: h.runCommand}
+	h.e.inst = &install.Installer{Reporter: rep, Runner: runFunc(h.runCommand)}
 	h.e.newID = func() string {
 		n++
 		return fmt.Sprintf("bar-%d", n)
@@ -129,6 +133,7 @@ func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { retu
 
 func (h *harness) serve(r *http.Request) (*http.Response, error) {
 	h.mu.Lock()
+	h.requested = append(h.requested, r.URL.String())
 	content, ok := h.downloads[r.URL.String()]
 	h.mu.Unlock()
 	if !ok {
@@ -210,6 +215,17 @@ func (h *harness) lock() *pkgmodel.LockFile {
 	return lf
 }
 
+// writeOutside writes a file at an absolute path outside the workspace.
+func (h *harness) writeOutside(path, content string) {
+	h.t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		h.t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		h.t.Fatal(err)
+	}
+}
+
 func (h *harness) hasLock() bool {
 	_, err := os.Stat(h.path(pkgmodel.WorkspaceFile))
 	return err == nil
@@ -269,15 +285,15 @@ func (h *harness) summary() []string {
 }
 
 func (h *harness) install(args ...string) error {
-	return h.e.Install(context.Background(), args, false, false, false)
+	return h.e.Install(context.Background(), args, OperationOptions{})
 }
 
 func (h *harness) uninstall(args ...string) error {
-	return h.e.Uninstall(context.Background(), args, false, false, false)
+	return h.e.Uninstall(context.Background(), args, OperationOptions{})
 }
 
 func (h *harness) update(args ...string) error {
-	return h.e.Update(context.Background(), args, false, false)
+	return h.e.Update(context.Background(), args, OperationOptions{})
 }
 
 func (h *harness) must(err error) {
@@ -471,12 +487,11 @@ type recorder struct {
 	progress []report.Progress
 }
 
-func (r *recorder) Info(m string)                    { r.mu.Lock(); r.infos = append(r.infos, m); r.mu.Unlock() }
-func (r *recorder) Success(string)                   {}
-func (r *recorder) Warning(m string)                 { r.mu.Lock(); r.warnings = append(r.warnings, m); r.mu.Unlock() }
-func (r *recorder) Error(string)                     {}
-func (r *recorder) Progress(string, string, float64) {}
-func (r *recorder) ReportProgress(p report.Progress) {
+func (r *recorder) Info(m string)    { r.mu.Lock(); r.infos = append(r.infos, m); r.mu.Unlock() }
+func (r *recorder) Success(string)   {}
+func (r *recorder) Warning(m string) { r.mu.Lock(); r.warnings = append(r.warnings, m); r.mu.Unlock() }
+func (r *recorder) Error(string)     {}
+func (r *recorder) Progress(p report.Progress) {
 	r.mu.Lock()
 	r.progress = append(r.progress, p)
 	r.mu.Unlock()
@@ -528,4 +543,74 @@ func equalMaps(t *testing.T, got, want map[string]string) {
 			t.Errorf("%s: unexpected %q", k, v)
 		}
 	}
+}
+
+// runFunc is a host.CommandRunner of a function that returns a
+// *install.CommandFailedError with the exit code for a failed command.
+type runFunc func(ctx context.Context, dir, command string, output io.Writer) error
+
+func (f runFunc) Run(ctx context.Context, dir, command string, _ []string, output io.Writer) (int, error) {
+	err := f(ctx, dir, command, output)
+	var cf *install.CommandFailedError
+	if errors.As(err, &cf) && cf.ExitCode != nil {
+		return *cf.ExitCode, nil
+	}
+	return 0, err
+}
+
+// stubGame is a host.GameProvider whose game is a fixed build, which
+// records what it is asked.
+type stubGame struct {
+	mu        sync.Mutex
+	build     string
+	asked     int
+	installed []string
+}
+
+func (g *stubGame) Installed(context.Context, string) (*host.GameVersion, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.asked++
+	if g.build == "" {
+		return nil, nil
+	}
+	return &host.GameVersion{Build: g.build}, nil
+}
+
+func (g *stubGame) Install(_ context.Context, _, version, hint string, _ func(report.Progress)) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.installed = append(g.installed, version+" "+hint)
+	g.build = version
+	return nil
+}
+
+// testConfirmer is a host.Confirmer of functions; a nil one answers yes.
+type testConfirmer struct {
+	hooks ConfirmHooksFunc
+	game  func(current *host.GameVersion, wanted host.GameVersion) bool
+}
+
+func (c testConfirmer) ConfirmHooks(ctx context.Context, p []HookConfirmation) (bool, error) {
+	if c.hooks == nil {
+		return true, nil
+	}
+	return c.hooks(ctx, p)
+}
+
+func (c testConfirmer) ConfirmGame(_ context.Context, current *host.GameVersion, wanted host.GameVersion) (bool, error) {
+	if c.game == nil {
+		return true, nil
+	}
+	return c.game(current, wanted), nil
+}
+
+// setGame makes the game of the workspace the build game; "" leaves it
+// unknown (no GameProvider), which satisfies every dependency on it.
+func (h *harness) setGame(game string) {
+	if game == "" {
+		h.e.opts.Game = nil
+		return
+	}
+	h.e.opts.Game = &stubGame{build: game}
 }

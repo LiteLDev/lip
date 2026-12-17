@@ -1,5 +1,12 @@
 package org.levimc.lip.engine;
 
+import org.levimc.lip.Cancel;
+
+import org.levimc.lip.host.Progress;
+import org.levimc.lip.host.CommandRunner;
+import org.levimc.lip.host.Host;
+import org.levimc.lip.host.Reporter;
+
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -46,10 +53,12 @@ final class Workspace {
     /** Null while planning. */
     private final Journal journal;
     private final boolean runHooks;
+    /** Runs the hook commands; null when the host runs none. */
+    private CommandRunner runner;
     /** Package keys whose install or uninstall hooks do not run (the user did not confirm them). */
     private final Set<String> skipInstallHooks = new HashSet<>(), skipUninstallHooks = new HashSet<>();
     private final Cancel cancel;
-    private final Listener listener;
+    private final Reporter listener;
     /**
      * Owned path to the identities of the packages that own it, in installation order: the last is its active owner
      * (a package that overrode the file of another is above it). No path maps to an empty list.
@@ -72,7 +81,7 @@ final class Workspace {
     private final Set<String> assetWorlds = new LinkedHashSet<>();
 
     /** {@code cacheDir} is the cache directory, which holds the temporary files of the operation (lip-userspace(7)). */
-    Workspace(File root, List<StateFile.Pkg> installed, Journal journal, boolean runHooks, Cancel cancel, Listener listener,
+    Workspace(File root, List<StateFile.Pkg> installed, Journal journal, boolean runHooks, Cancel cancel, Reporter listener,
               BedrockLayout layout, File cacheDir) {
         this.cacheDir = cacheDir;
         this.layout = layout;
@@ -100,6 +109,11 @@ final class Workspace {
         return a == null || a.size() == 0 ? null : a.deepCopy();
     }
 
+    /** Sets what runs the hook commands (null: the host runs none). */
+    void commandRunner(CommandRunner runner) {
+        this.runner = runner;
+    }
+
     /** Runs no install hooks of the packages {@code install}, and no uninstall hooks of {@code uninstall} (keys). */
     void skipHooks(Set<String> install, Set<String> uninstall) {
         skipInstallHooks.addAll(install);
@@ -119,14 +133,14 @@ final class Workspace {
     /** Uninstalls an installed package (workspace 4). */
     void uninstall(StateFile.Pkg p, Manifest.Entry e) throws PackageException {
         String me = Resolver.key(p.identity());
-        if (e.hasPacks() && layout.unavailable == null) {
+        if (e.hasPacks() && layout.unavailable() == null) {
             List<String[]> packs = new ArrayList<>();
             for (String f : p.files) {
                 String[] parts = f.split("/");
                 if (parts.length < 2 || !parts[parts.length - 1].equalsIgnoreCase(Bedrock.MANIFEST)) continue;
                 String dir = Bedrock.parent(f), parent = Bedrock.parent(dir), id = dir.substring(dir.lastIndexOf('/') + 1);
-                if (parent.equalsIgnoreCase(layout.behaviorPacks)) packs.add(new String[] {id, "b"});
-                if (parent.equalsIgnoreCase(layout.resourcePacks)) packs.add(new String[] {id, "r"});
+                if (parent.equalsIgnoreCase(layout.behaviorPacks())) packs.add(new String[] {id, "b"});
+                if (parent.equalsIgnoreCase(layout.resourcePacks())) packs.add(new String[] {id, "r"});
             }
             removedPacks.put(me, packs);
         }
@@ -145,7 +159,7 @@ final class Workspace {
         int done = 0;
         for (String f : p.files) {
             cancel.check();
-            listener.progress("remove:" + p.identity(), Listener.Stage.REMOVE, p.identity(), done++, p.files.size(), false);
+            Http.progress(listener, "remove:" + p.identity(), Progress.Stage.REMOVE, p.identity(), Progress.Unit.FILES, done++, p.files.size(), false);
             if (!mine.contains(f) || matchesAny(e.preserve, f)) continue;
             StateFile.Override o = overridden.get(f);
             if (o != null) restore(p.identity(), o); // the file returns to the package whose file it was
@@ -159,7 +173,7 @@ final class Workspace {
             int depth = glob.contains("**") ? Integer.MAX_VALUE : segs.length - literal;
             if (base.isEmpty() || kind(base) == DIR) purge(glob, base, depth);
         }
-        listener.progress("remove:" + p.identity(), Listener.Stage.REMOVE, p.identity(), p.files.size(), p.files.size(), false);
+        Http.progress(listener, "remove:" + p.identity(), Progress.Stage.REMOVE, p.identity(), Progress.Unit.FILES, p.files.size(), p.files.size(), true);
         if (uninstallHooks) hooks(e.postUninstall, p.identity(), "post_uninstall");
     }
 
@@ -239,9 +253,9 @@ final class Workspace {
         List<Bedrock.Pack> packs = new ArrayList<>();
         for (int ai = 0; ai < e.assets.size(); ai++) {
             Manifest.Asset a = e.assets.get(ai);
-            if (a.bedrock() && layout.unavailable != null) {
+            if (a.bedrock() && layout.unavailable() != null) {
                 throw new PackageException(PackageException.Kind.INVALID_WORKSPACE, c.source.toString(), "Cannot install "
-                        + c.identity + ": its asset " + ai + " (" + a.describe() + ") is Bedrock content, which " + layout.unavailable + ".");
+                        + c.identity + ": its asset " + ai + " (" + a.describe() + ") is Bedrock content, which " + layout.unavailable() + ".");
             }
             Archive archive = r.asset(c, a);
             if (a.bedrock()) {
@@ -284,7 +298,7 @@ final class Workspace {
         overrides.remove(me);
         for (Map.Entry<String, Object[]> w : writes.entrySet()) {
             cancel.check();
-            listener.progress("place:" + c.identity, Listener.Stage.PLACE, c.identity, owned.size(), writes.size(), false);
+            Http.progress(listener, "place:" + c.identity, Progress.Stage.PLACE, c.identity, Progress.Unit.FILES, owned.size(), writes.size(), false);
             String dest = w.getKey();
             boolean own = (Boolean) w.getValue()[2];
             // The package whose file this write overrides; it is written even if it matches preserve.
@@ -305,7 +319,7 @@ final class Workspace {
             packs.sort((x, y) -> x.id.compareTo(y.id));
             installedPacks.put(me, packs);
         }
-        listener.progress("place:" + c.identity, Listener.Stage.PLACE, c.identity, writes.size(), writes.size(), false);
+        Http.progress(listener, "place:" + c.identity, Progress.Stage.PLACE, c.identity, Progress.Unit.FILES, writes.size(), writes.size(), true);
         if (installHooks) hooks(e.postInstall, c.identity, "post_install");
         return owned;
     }
@@ -384,7 +398,7 @@ final class Workspace {
                         throw Journal.io("Cannot read " + prefix + Bedrock.LEVEL_NAME + " of an archive", e);
                     }
                 }
-                String directory = layout.worlds + "/" + Bedrock.worldName(levelName, a.embedded() ? a.src : a.urls.get(0));
+                String directory = layout.worlds() + "/" + Bedrock.worldName(levelName, a.embedded() ? a.src : a.urls.get(0));
                 assetWorlds.add(directory);
                 if (kind(directory) != NONE) return;
                 for (String f : files) {
@@ -407,9 +421,9 @@ final class Workspace {
     private void addPack(Archive archive, Bedrock.Pack pack, Map<String, Object[]> writes, List<Bedrock.Pack> packs) {
         String prefix = pack.dir.isEmpty() ? "" : pack.dir + "/";
         List<String> targets = new ArrayList<>();
-        if (pack.behavior) targets.add(layout.behaviorPacks + "/" + pack.id + "/");
-        if (pack.resource) targets.add(layout.resourcePacks + "/" + pack.id + "/");
-        if (pack.skin && layout.skinPacks != null) targets.add(layout.skinPacks + "/" + pack.id + "/");
+        if (pack.behavior) targets.add(layout.behaviorPacks() + "/" + pack.id + "/");
+        if (pack.resource) targets.add(layout.resourcePacks() + "/" + pack.id + "/");
+        if (pack.skin && layout.skinPacks() != null) targets.add(layout.skinPacks() + "/" + pack.id + "/");
         for (String t : targets) {
             for (String f : archive.files()) if (f.startsWith(prefix)) put(writes, t + f.substring(prefix.length()), archive, f);
         }
@@ -426,14 +440,45 @@ final class Workspace {
     }
 
     /**
+     * The level name of a server workspace: the value of the property {@code level-name} of {@code server.properties}
+     * at the workspace root, trimmed; {@code Bedrock level} when the file, the property or its value is missing or empty.
+     */
+    String levelName() throws PackageException {
+        File f = new File(root, "server.properties");
+        if (f.isFile()) {
+            try {
+                for (String line : new String(java.nio.file.Files.readAllBytes(f.toPath()), java.nio.charset.StandardCharsets.UTF_8).split("\r?\n")) {
+                    if (line.startsWith("#")) continue;
+                    int eq = line.indexOf('=');
+                    if (eq < 0 || !line.substring(0, eq).trim().equals("level-name")) continue;
+                    String v = line.substring(eq + 1).trim();
+                    if (v.isEmpty()) return "Bedrock level";
+                    if (v.equals(".") || v.equals("..") || v.contains("/") || v.contains("\\")) {
+                        throw new PackageException(PackageException.Kind.INVALID_WORKSPACE, null, "The level-name " + v
+                                + " of server.properties is not the name of a directory of " + layout.worlds());
+                    }
+                    return v;
+                }
+            } catch (IOException e) {
+                throw Journal.io("Cannot read server.properties", e);
+            }
+        }
+        return "Bedrock level";
+    }
+
+    /**
      * Activating packs (lip-workspace(7), "Bedrock content"), once per operation after its uninstalls and installs:
      * the pack lists of every world of the layout and of each world of an "mcworld" asset drop the packs of
      * packages uninstalled and not installed again, and list the packs of the packages installed.
      */
     void activatePacks() throws PackageException {
-        if (layout.unavailable != null || installedPacks.isEmpty() && removedPacks.isEmpty()) return;
+        if (layout.unavailable() != null || installedPacks.isEmpty() && removedPacks.isEmpty()) return;
         Set<String> targets = new LinkedHashSet<>();
-        if (kind(layout.worlds) == DIR) for (String name : list(layout.worlds)) if (kind(layout.worlds + "/" + name) == DIR) targets.add(layout.worlds + "/" + name);
+        if (layout.isServer()) {
+            targets.add(layout.worlds() + "/" + levelName());
+        } else if (kind(layout.worlds()) == DIR) {
+            for (String name : list(layout.worlds())) if (kind(layout.worlds() + "/" + name) == DIR) targets.add(layout.worlds() + "/" + name);
+        }
         targets.addAll(assetWorlds);
         Set<String> gone = new HashSet<>();
         for (Map.Entry<String, List<String[]>> p : removedPacks.entrySet()) {
@@ -566,7 +611,7 @@ final class Workspace {
      */
     private void saveOverride(String identity, String path, String owner) throws PackageException {
         if (journal == null) return;
-        listener.log(Listener.Level.INFO, identity + " overrides " + path + " of " + owner);
+        listener.info(identity + " overrides " + path + " of " + owner);
         File file = Journal.resolve(root, path), dir = new File(root, OVERRIDES);
         String hash;
         boolean executable = false;
@@ -619,7 +664,7 @@ final class Workspace {
     private void restore(String identity, StateFile.Override o) throws PackageException {
         File backup = new File(new File(root, OVERRIDES), o.backup);
         if (!SHA256.matcher(o.backup).matches() || !backup.isFile()) {
-            listener.log(Listener.Level.WARN, "The saved copy of " + o.path + " of " + o.owner + " is missing; deleting the file of "
+            listener.warning("The saved copy of " + o.path + " of " + o.owner + " is missing; deleting the file of "
                     + identity + " instead");
             if (kind(o.path) == FILE) delete(o.path);
             return;
@@ -640,7 +685,7 @@ final class Workspace {
             try {
                 Files.setPosixFilePermissions(Journal.resolve(root, o.path).toPath(), mode);
             } catch (IOException | UnsupportedOperationException e) {
-                listener.log(Listener.Level.WARN, "Cannot set the mode of " + o.path + ": " + e);
+                listener.warning("Cannot set the mode of " + o.path + ": " + e);
             }
         }
     }
@@ -651,7 +696,7 @@ final class Workspace {
      * Deletes the files of {@code .lip/overrides} that no package of {@code state} refers to, and the directory once
      * it is empty; what cannot be deleted stays, with a warning.
      */
-    static void pruneOverrides(File root, StateFile state, Listener listener) {
+    static void pruneOverrides(File root, StateFile state, Reporter listener) {
         File dir = new File(root, OVERRIDES);
         String[] names = dir.list();
         if (names == null) return;
@@ -666,10 +711,10 @@ final class Workspace {
                 left++;
             } else if (!f.delete()) {
                 left++;
-                listener.log(Listener.Level.WARN, "Cannot delete the copy of an overridden file " + f);
+                listener.warning("Cannot delete the copy of an overridden file " + f);
             }
         }
-        if (left == 0 && !dir.delete() && dir.exists()) listener.log(Listener.Level.WARN, "Cannot delete " + dir);
+        if (left == 0 && !dir.delete() && dir.exists()) listener.warning("Cannot delete " + dir);
     }
 
     private static PackageException conflict(String message) {
@@ -765,81 +810,38 @@ final class Workspace {
     }
 
     /**
-     * Runs hook commands as programs (lip-workspace(7), "Running programs"): {@code sh}, found through {@code PATH}, with
-     * {@code -c} and the string, in the workspace, with the environment variables of this process and an empty standard
-     * input. Its standard output goes to the log as {@code INFO} lines and its standard error, read apart from it, as
-     * {@code WARN} lines. An exit code other than 0 is a failure; cancelling kills the process and its descendants.
+     * Runs hook commands (lip-workspace(7), "Running programs") through the host's {@link CommandRunner}, in the
+     * workspace, with no variables added to the host's environment. Its standard output goes to the log as info lines
+     * and its standard error as warnings. An exit code other than 0 is a failure, and so is a command when the host
+     * runs none; cancelling ends the command (the host's runner does).
      */
     private void hooks(List<String> commands, String pkg, String member) throws PackageException {
-        if (!runHooks) return;
-        for (String command : commands) {
+        if (!runHooks || commands.isEmpty()) return;
+        String bar = "script:" + pkg + ":" + member;
+        for (int i = 0; i < commands.size(); i++) {
+            String command = commands.get(i);
             cancel.check();
-            listener.log(Listener.Level.INFO, pkg + " " + member + ": " + command);
-            listener.progress("script:" + pkg, Listener.Stage.SCRIPTS, pkg, 0, -1, false);
-            Process p;
-            try {
-                p = new ProcessBuilder("sh", "-c", command).directory(root).start();
-            } catch (IOException e) {
-                throw Journal.io("Cannot run a hook command of " + pkg, e);
+            listener.info(pkg + " " + member + ": " + command);
+            Http.progress(listener, bar, Progress.Stage.SCRIPTS, pkg, Progress.Unit.COMMANDS, i, commands.size(), false);
+            if (runner == null) {
+                throw new PackageException(PackageException.Kind.HOOK_FAILED, pkg, "Cannot run the " + member
+                        + " hook command of " + pkg + ": " + Host.appName() + " runs no commands");
             }
             int exit;
-            try (Cancel.Handle h = cancel.onCancel(() -> Processes.kill(p))) {
-                p.getOutputStream().close();
-                drain(p);
+            try {
+                exit = runner.run(root, command, Collections.<String, String>emptyMap(), listener, cancel);
+            } catch (org.levimc.lip.LipException e) {
                 cancel.check();
-                exit = p.waitFor();
-            } catch (IOException | InterruptedException e) {
-                Processes.kill(p);
-                if (e instanceof InterruptedException) Thread.currentThread().interrupt();
-                cancel.check();
-                throw new PackageException(PackageException.Kind.HOOK_FAILED, pkg, "A hook command of " + pkg + " failed: " + e, e);
+                throw new PackageException(PackageException.Kind.HOOK_FAILED, pkg, "A hook command of " + pkg + " failed: "
+                        + e.getMessage(), e);
             }
-            listener.progress("script:" + pkg, Listener.Stage.SCRIPTS, pkg, 1, 1, false);
+            cancel.check();
             if (exit != 0) {
                 throw new PackageException(PackageException.Kind.HOOK_FAILED, pkg,
                         "The " + member + " hook command of " + pkg + " exited with " + exit + ": " + command);
             }
         }
-    }
-
-    /** A line of a hook command's output, or the end of one of its streams ({@code line == null}). */
-    private static final class Line {
-        final Listener.Level level;
-        final String line;
-
-        Line(Listener.Level level, String line) {
-            this.level = level;
-            this.line = line;
-        }
-    }
-
-    /**
-     * Logs the standard output and the standard error of {@code p} on this thread, as two threads read them, until
-     * both end, or until the operation is cancelled (the process is killed then).
-     */
-    private void drain(Process p) throws InterruptedException {
-        java.util.concurrent.BlockingQueue<Line> lines = new java.util.concurrent.LinkedBlockingQueue<>();
-        pump(p.getInputStream(), Listener.Level.INFO, lines);
-        pump(p.getErrorStream(), Listener.Level.WARN, lines);
-        for (int open = 2; open > 0 && !cancel.isCancelled(); ) {
-            Line l = lines.poll(100, java.util.concurrent.TimeUnit.MILLISECONDS);
-            if (l == null) continue;
-            if (l.line == null) open--;
-            else listener.log(l.level, l.line);
-        }
-    }
-
-    private static void pump(java.io.InputStream stream, Listener.Level level, java.util.concurrent.BlockingQueue<Line> lines) {
-        Thread t = new Thread(() -> {
-            try (BufferedReader in = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
-                for (String line; (line = in.readLine()) != null; ) lines.add(new Line(level, line));
-            } catch (IOException ignored) {
-                // the stream ends
-            } finally {
-                lines.add(new Line(level, null));
-            }
-        }, "lip-hook-" + level.name().toLowerCase(Locale.ROOT));
-        t.setDaemon(true);
-        t.start();
+        Http.progress(listener, bar, Progress.Stage.SCRIPTS, pkg, Progress.Unit.COMMANDS, commands.size(),
+                commands.size(), true);
     }
 }

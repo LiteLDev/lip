@@ -15,7 +15,6 @@ import (
 
 	"github.com/LiteLDev/lip/sdk/go/dirs"
 	"github.com/LiteLDev/lip/sdk/go/host"
-	"github.com/LiteLDev/lip/sdk/go/report"
 )
 
 // HTTPCache is the package download cache (prot/lip-userspace.7.scd, "Cache")
@@ -32,17 +31,17 @@ type HTTPCache struct {
 	// Reporter receives the cache messages ("Cache hit for key '<key>'.",
 	// "Caching file for key '<key>'...") and download progress. nil
 	// discards them.
-	Reporter report.Reporter
+	Reporter host.Reporter
 }
 
 // NewHTTPCache returns the cache at root reporting to r (may be nil).
-func NewHTTPCache(root string, r report.Reporter) *HTTPCache {
+func NewHTTPCache(root string, r host.Reporter) *HTTPCache {
 	return &HTTPCache{Root: root, Reporter: r}
 }
 
 // DefaultHTTPCache returns the default cache, dirs.CacheDir(), reporting to r.
 // Its Root is "" when the cache directory is not known.
-func DefaultHTTPCache(r report.Reporter) *HTTPCache {
+func DefaultHTTPCache(r host.Reporter) *HTTPCache {
 	return NewHTTPCache(dirs.CacheDir(), r)
 }
 
@@ -53,7 +52,7 @@ func HTTPKey(rawURL string) string {
 	return "http-" + hex.EncodeToString(sum[:])
 }
 
-func (c *HTTPCache) rep() report.Reporter { return report.OrNop(c.Reporter) }
+func (c *HTTPCache) rep() host.Reporter { return orNop(c.Reporter) }
 
 // checkRoot fails with dirs.ErrNoCacheDir when Root is "": the system
 // temporary directory, or the working directory, is never used instead
