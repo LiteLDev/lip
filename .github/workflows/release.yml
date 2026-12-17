@@ -29,7 +29,7 @@ jobs:
           - runtime: linux-x64
             runs-on: ubuntu-latest
           - runtime: osx-arm64
-            runs-on: macos-latest
+            runs-on: macos-15
           - runtime: osx-x64
             runs-on: macos-15-intel
           - runtime: win-arm64
@@ -72,6 +72,7 @@ jobs:
         run: zip -r9 "../dist/$NAME.zip" .
 
       - if: runner.os == 'Windows'
+        shell: pwsh
         run: |
           Compress-Archive bin/* "dist/$env:NAME.zip"
           ./cli/packaging/wix/build.ps1 `

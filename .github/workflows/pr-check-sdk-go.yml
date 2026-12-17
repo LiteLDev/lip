@@ -18,7 +18,7 @@ jobs:
       matrix:
         runs-on:
           - ubuntu-latest
-          - macos-latest
+          - macos-15
           - windows-latest
     defaults:
       run:
