@@ -185,7 +185,13 @@ public static class ModpackExport {
       gamePackage = null;
     }
 
-    string hint = options.GameBuildHint ?? (gamePackage?.Variant == "linux" ? "linux" : "windows");
+    // The game recorded in the state file, when the workspace has one: its build hint and its
+    // build, whose patch is its game version (prot/lip-package.7.scd, "Game versions").
+    LockedGame? recorded = gamePackage is null ? null : lockFile?.Game;
+    string hint = options.GameBuildHint
+        ?? (recorded?.BuildHint == VirtualGame.LinuxBuild || gamePackage?.Variant == "linux"
+            ? "linux"
+            : "windows");
     if (hint is not ("" or "windows" or "linux")) {
       throw new FormatException(
           $"'{hint}' is not a build of the game: write \"windows\" or \"linux\" for a server,"
@@ -194,7 +200,9 @@ public static class ModpackExport {
 
     string? game = options.GameBuildHint is null && gamePackage is null
         ? null
-        : options.Game ?? gamePackage?.Version;
+        : options.Game
+            ?? (recorded?.Build is { } build ? VirtualGame.VersionOf(build)?.ToString() : null)
+            ?? gamePackage?.Version;
     if (lockFile is null || game is null) {
       throw new InvalidOperationException(
           "This workspace has no game installed by lip, so a modpack of it could not name the"
