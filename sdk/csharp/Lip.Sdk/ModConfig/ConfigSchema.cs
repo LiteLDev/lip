@@ -11,7 +11,7 @@ namespace Lip.Sdk.ModConfig;
 /// Thrown when the schema of a configuration file cannot be used: it cannot be got or read, or
 /// a reference of it cannot be. The message says why.
 public sealed class ConfigSchemaException(string message, Exception? inner = null)
-    : Exception(message, inner);
+    : LipException(ErrorCodes.PkgOperationFailed, message, inner);
 
 /// The schema of a configuration file of a mod (prot/lip-tui.1.scd, "Schemas"): a JSON Schema
 /// that the value of the file is validated against, and that gives its values titles and

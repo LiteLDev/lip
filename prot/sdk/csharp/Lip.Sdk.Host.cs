@@ -217,6 +217,8 @@ public enum ProgressUnit {
   Objects,
   Blobs,
   Bytes,
+  Files,
+  Commands,
 }
 
 /// <summary>

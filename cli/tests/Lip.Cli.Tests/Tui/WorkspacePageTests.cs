@@ -909,7 +909,7 @@ internal sealed class Modpacks {
     return new LipClient(
         Fs, interaction, cache, new ConfigStore(Fs, interaction),
         new McmodService(
-            Fs, interaction, new Lip.Sdk.Mcmod.Lock.LockStore(Fs),
+            Fs, interaction, new Lip.Sdk.PackageFile.LockStore(Fs),
             new Recording(archives, workspace, this), new ArchiveReader(),
             new Lip.Sdk.Mcmod.Install.McmodInstaller(
                 Fs, new CommandRunner(hookOutput), interaction),

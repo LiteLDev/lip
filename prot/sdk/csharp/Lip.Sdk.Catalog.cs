@@ -275,16 +275,14 @@ public sealed record CatalogMod(
 }
 
 /// <summary>
-/// Thrown when the catalogue has no file of a mod (a status 404). Code is the error code
-/// (prot/lip-sdk.3.scd): ERR_PKG_NOT_FOUND.
+/// Thrown when the catalogue has no file of a mod (a status 404). Code (LipException.Code) is the
+/// error code (prot/lip-sdk.3.scd): ERR_PKG_NOT_FOUND.
 /// </summary>
 public sealed class CatalogNotFoundException : CatalogUnavailableException {
   // No public constructor.
   internal CatalogNotFoundException() => throw null!;
 
   public const string PackageNotFound = "ERR_PKG_NOT_FOUND";
-
-  public string Code { get; }
 }
 
 /// <summary>
@@ -451,7 +449,7 @@ public enum CatalogSource {
 /// <summary>
 /// Thrown when a file of the catalogue cannot be read.
 /// </summary>
-public class CatalogUnavailableException : Exception {
+public class CatalogUnavailableException : LipException {
   // No public constructor.
   internal CatalogUnavailableException() => throw null!;
 }

@@ -5,7 +5,7 @@ using Lip.Sdk.Host;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod;
 using Lip.Sdk.Mcmod.Install;
-using Lip.Sdk.Mcmod.Lock;
+using Lip.Sdk.PackageFile;
 using Lip.Sdk.PublicApi;
 using Lip.Sdk.Services;
 using Moq;
@@ -124,7 +124,7 @@ public class ServerRunTests : IDisposable {
         """).RootElement.Clone(),
     Variant = variant,
     Explicit = true,
-    Source = id + (variant == "" ? "" : $"#{variant}"),
+    Ref = id + (variant == "" ? "" : $"#{variant}"),
     Files = [],
   };
 

@@ -2,8 +2,8 @@ using System.Text;
 using System.Text.Json;
 using Lip.Sdk.Json;
 using Lip.Sdk.Mcmod;
-using Lip.Sdk.Mcmod.Lock;
 using Lip.Sdk.Modpack;
+using Lip.Sdk.PackageFile;
 using Lip.Sdk.Tests.Mcmod;
 
 namespace Lip.Sdk.Tests.Modpack;
@@ -105,7 +105,7 @@ public class ModpackExportTests {
     Assert.Equal("config/mcmod/Dep/config.toml", plan.Configs[0].ArchivePath);
 
     // The package file, as lip reads it.
-    PackageFile file = PackageFileParser.Parse(Encoding.UTF8.GetBytes(plan.PackageFile));
+    PackageFileDocument file = PackageFileParser.Parse(Encoding.UTF8.GetBytes(plan.PackageFile));
     PackageEntry entry = Assert.Single(file.Variants[""]);
     Assert.True(entry.Modpack);
     Assert.Equal("1.0.0", file.Version.ToString());
@@ -150,7 +150,7 @@ public class ModpackExportTests {
     ModpackPlan plan = Plan(new ModpackOptions(Name: "{{ id }}"));
 
     // Assert
-    PackageFile file = PackageFileParser.Parse(Encoding.UTF8.GetBytes(plan.PackageFile));
+    PackageFileDocument file = PackageFileParser.Parse(Encoding.UTF8.GetBytes(plan.PackageFile));
     Assert.Equal("{{ id }}", file.Json.GetProperty("info").GetProperty("name").GetString());
     PathGlob glob = Assert.Single(file.Variants[""][0].PreserveFiles);
     Assert.True(glob.IsMatch("mods/{{x}}/config/a[*?].json"));
@@ -251,7 +251,7 @@ public class ModpackExportTests {
         plan, new HashSet<string> { "mod:mods/Own", "world:worlds/W" },
         new ModpackOptions(Id: "example.com/chosen", Version: "3.0.0", Name: "Chosen"));
 
-    PackageFile file = PackageFileParser.Parse(Encoding.UTF8.GetBytes(manifest));
+    PackageFileDocument file = PackageFileParser.Parse(Encoding.UTF8.GetBytes(manifest));
     Assert.Equal("example.com/chosen", file.Id);
     Assert.Equal("3.0.0", file.Version.ToString());
     PackageEntry entry = Assert.Single(file.Variants[""]);

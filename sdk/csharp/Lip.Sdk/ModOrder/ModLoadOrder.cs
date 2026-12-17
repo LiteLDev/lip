@@ -3,8 +3,8 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using Lip.Sdk.Mcmod;
-using Lip.Sdk.Mcmod.Lock;
 using Lip.Sdk.Mcmod.Resolution;
+using Lip.Sdk.PackageFile;
 
 namespace Lip.Sdk.ModOrder;
 

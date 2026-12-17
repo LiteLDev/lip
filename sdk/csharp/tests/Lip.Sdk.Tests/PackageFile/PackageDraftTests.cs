@@ -4,10 +4,10 @@ using System.Text.Json.Nodes;
 using Lip.Sdk.Catalog;
 using Lip.Sdk.Json;
 using Lip.Sdk.Mcmod;
-using Lip.Sdk.Mcmod.Editing;
+using Lip.Sdk.PackageFile;
 using Semver;
 
-namespace Lip.Sdk.Tests.Mcmod.Editing;
+namespace Lip.Sdk.Tests.PackageFile;
 
 /// The package file editor: drafts, the text it writes, the ranges it offers, and what it
 /// checks and predicts.
@@ -326,17 +326,20 @@ public class PackageDraftTests {
     Assert.Null(PackageDraftChecks.DependencyKey(modpack, [modpack]));
     Assert.Null(PackageDraftChecks.DependencyRange(modpack));
     Assert.Equal(
-        DraftProblemKind.NotModpackRange,
+        DraftProblemKind.NotFakeDependencyRange,
         PackageDraftChecks.DependencyRange(new DependencyDraft { Package = "@modpack", Range = "^1" })?.Kind);
     DependencyDraft library = new() { Package = "@library", Range = "*" };
     Assert.Null(PackageDraftChecks.DependencyKey(library, [modpack, library]));
     Assert.Null(PackageDraftChecks.DependencyRange(library));
     Assert.Equal(
-        DraftProblemKind.NotModpackRange,
+        DraftProblemKind.NotFakeDependencyRange,
         PackageDraftChecks.DependencyRange(new DependencyDraft { Package = "@library", Range = "1" })?.Kind);
-    // Any other key that starts with '@' is ignored, whatever its value.
-    Assert.Null(PackageDraftChecks.DependencyKey(new DependencyDraft { Package = "@foo", Range = "*" }, []));
-    Assert.Null(PackageDraftChecks.DependencyRange(new DependencyDraft { Package = "@foo", Range = "x" }));
+    // Any other key that starts with '@' is ignored, whatever its value: a notice.
+    DependencyDraft unknown = new() { Package = "@foo", Range = "x" };
+    Assert.Equal(
+        DraftProblemKind.IgnoredFakeDependency,
+        PackageDraftChecks.DependencyKey(unknown, [unknown])?.Kind);
+    Assert.Null(PackageDraftChecks.DependencyRange(unknown));
     Assert.Equal(
         DraftProblemKind.NotDependencyKey,
         PackageDraftChecks.DependencyKey(new DependencyDraft { Package = "minecraft#arm", Range = "*" }, [])?.Kind);
@@ -344,6 +347,12 @@ public class PackageDraftTests {
     Assert.Equal(
         DraftProblemKind.DuplicateDependency,
         PackageDraftChecks.DependencyKey(modpack, [modpack, new DependencyDraft { Package = "@modpack" }])?.Kind);
+    // An ignored fake dependency is a notice: the draft has no problem for it.
+    string ignored = Commented.Replace(
+        "\"github.com/LiteLDev/LeviLamina\" = \"1.0.0\"",
+        "\"github.com/LiteLDev/LeviLamina\" = \"1.0.0\"\n\"@foo\" = \"x\"");
+    Assert.NotEqual(Commented, ignored);
+    Assert.False(PackageDraftChecks.HasProblems(PackageDraft.Read(Written(ignored))));
   }
 
   private static CatalogDetail Detail(params (string Version, string? Loader)[] versions) =>

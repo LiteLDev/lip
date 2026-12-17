@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Lip.Sdk.Json;
-using Lip.Sdk.Mcmod.Editing;
+using Lip.Sdk.PackageFile;
 
 namespace Lip.Sdk.ModConfig;
 

@@ -6,7 +6,7 @@ namespace Lip.Sdk.Mcmod;
 /// A package file (prot/lip.toml.5.scd), or the one prot/lip-compatibility.7.scd, "tooth.json"
 /// derives from a tooth.json for an environment. Json is the package file as read (for lip.toml) or
 /// the derived one.
-public record PackageFile {
+public record PackageFileDocument {
   /// The package id.
   public required string Id { get; init; }
 

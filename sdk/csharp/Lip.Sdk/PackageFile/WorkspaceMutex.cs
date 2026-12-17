@@ -1,11 +1,12 @@
 using System.IO.Abstractions;
 using Lip.Sdk.Infrastructure;
+using Lip.Sdk.Mcmod;
 
-namespace Lip.Sdk.Mcmod.Lock;
+namespace Lip.Sdk.PackageFile;
 
 /// Thrown when another process is changing the same workspace.
 public class WorkspaceBusyException(string message, Exception? inner = null)
-    : InvalidOperationException(message, inner);
+    : LipException(ErrorCodes.PkgWorkspaceLocked, message, inner);
 
 /// The workspace lock (prot/lip-workspace.7.scd, "Workspace lock"), held while an install,
 /// uninstall or update changes a workspace, so that two processes never interleave their changes,

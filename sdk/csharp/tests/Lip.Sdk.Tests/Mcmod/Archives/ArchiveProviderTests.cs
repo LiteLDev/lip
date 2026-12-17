@@ -180,7 +180,7 @@ public class ArchiveProviderTests {
     // Act
     ArchiveHandle archive = await CreateProvider().Open(Ref.FromFile(path));
     PackageDocument document = await new ArchiveReader().Read(archive);
-    PackageFile packageFile =
+    PackageFileDocument packageFile =
         document.ReadFor(new LipEnvironment(McmodSide.Server, "win-x64"), null);
     PackageEntry entry =
         packageFile.SelectEntry("", new LipEnvironment(McmodSide.Server, "win-x64"))!;

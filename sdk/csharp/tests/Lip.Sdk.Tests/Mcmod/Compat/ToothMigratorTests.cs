@@ -43,7 +43,7 @@ public class ToothMigratorTests {
     // Assert
     Assert.Empty(ui.Questions);
     Assert.Empty(result.Notes);
-    PackageFile file = Reparse(result);
+    PackageFileDocument file = Reparse(result);
     Assert.Equal("github.com/LiteLDev/LegacyMoney", file.Id);
     Assert.Equal(SemVersion.Parse("0.22.0"), file.Version);
     Assert.Equal(
@@ -66,6 +66,76 @@ public class ToothMigratorTests {
   }
 
   [Fact]
+  public async Task Migrate_ServerDependency_IsWrittenAsMinecraft() {
+    // Arrange: github.com/LiteLDev/bds[#v] is a legacy name of github.com/LiteLDev/minecraft[#v]
+    // (prot/lip-package.7.scd, "Dependency kinds").
+    PackageManifest tooth = Parse($$"""
+        {
+          "format_version": 3, "format_uuid": "{{_uuid3}}",
+          "tooth": "github.com/o/mod", "version": "1.0.0",
+          "variants": [
+            { "platform": "win-x64",
+              "dependencies": { "github.com/LiteLDev/bds": "1.21.130",
+                                "github.com/LiteLDev/LeviLamina": "1.0.0" } },
+            { "label": "w", "platform": "win-x64",
+              "dependencies": { "github.com/LiteLDev/bds#windows": "1.21.130",
+                                "github.com/LiteLDev/LeviLamina": "1.0.0" } },
+            { "label": "l", "platform": "win-x64",
+              "dependencies": { "github.com/LiteLDev/bds#linux": "1.21.130",
+                                "github.com/LiteLDev/LeviLamina": "1.0.0" } }
+          ]
+        }
+        """);
+
+    // Act
+    ToothMigrator.Result result = await ToothMigrator.Migrate(tooth, new FakeUi());
+
+    // Assert
+    string Deps(string variant) => string.Join(
+        ", ", result.Document["variants"]![variant]![0]!["deps"]!.AsObject().Select(d => d.Key));
+    Assert.Equal(
+        "github.com/LiteLDev/LeviLamina, github.com/LiteLDev/minecraft", Deps(""));
+    Assert.Equal(
+        "github.com/LiteLDev/LeviLamina, github.com/LiteLDev/minecraft#windows", Deps("w"));
+    Assert.Equal(
+        "github.com/LiteLDev/LeviLamina, github.com/LiteLDev/minecraft#linux", Deps("l"));
+    Assert.Equal(3, result.Notes.Count);
+    Assert.Equal(
+        "1.21.130",
+        result.Document["variants"]![""]![0]!["deps"]!["github.com/LiteLDev/minecraft"]!
+            .GetValue<string>());
+  }
+
+  [Fact]
+  public async Task Migrate_ServerDependencyOfClientEntry_IsWrittenAsMinecraftWithoutVariant() {
+    // Arrange: without LeviLamina the variant has server and client entries; a client entry
+    // takes no game variant (prot/lip.toml.5.scd).
+    PackageManifest tooth = Parse($$"""
+        {
+          "format_version": 3, "format_uuid": "{{_uuid3}}",
+          "tooth": "github.com/o/mod", "version": "1.0.0",
+          "variants": [
+            { "platform": "win-x64",
+              "dependencies": { "github.com/LiteLDev/bds#linux": "1.21.130" } }
+          ]
+        }
+        """);
+
+    // Act
+    ToothMigrator.Result result = await ToothMigrator.Migrate(tooth, new FakeUi());
+
+    // Assert
+    Dictionary<string, string> depsBySide = result.Document["variants"]![""]!.AsArray()
+        .Select(e => e!.AsObject())
+        .ToDictionary(
+            e => e["side"]!.GetValue<string>(),
+            e => string.Join(", ", e["deps"]!.AsObject().Select(d => d.Key)));
+    Assert.Equal("github.com/LiteLDev/minecraft#linux", depsBySide["server"]);
+    Assert.Equal("github.com/LiteLDev/minecraft", depsBySide["client"]);
+    _ = Reparse(result);
+  }
+
+  [Fact]
   public async Task Migrate_EverySelectedEntry_AgreesWithDerive() {
     // Arrange: for every environment the migrated file has an entry for, it holds what
     // prot/lip-compatibility.7.scd, "tooth.json" derives.
@@ -85,7 +155,7 @@ public class ToothMigratorTests {
     FakeUi ui = new("win-x64, win-arm64", "win-x64, linux-x64");
 
     // Act
-    PackageFile file = Reparse(await ToothMigrator.Migrate(tooth, ui));
+    PackageFileDocument file = Reparse(await ToothMigrator.Migrate(tooth, ui));
 
     // Assert
     foreach ((string variant, PackageEntry entry) in Entries(file)) {
@@ -132,7 +202,7 @@ public class ToothMigratorTests {
     Assert.Equal(4, ui.Questions.Count);
     Assert.Contains("without a platform", ui.Questions[0]);
     Assert.Equal(3, ui.Warnings.Count);
-    PackageFile file = Reparse(result);
+    PackageFileDocument file = Reparse(result);
     Assert.Equal(["js", "lua"], file.Variants.Keys.Order(StringComparer.Ordinal));
     Assert.Equal(
         [
@@ -165,7 +235,7 @@ public class ToothMigratorTests {
     Assert.Equal(2, ui.Questions.Count);
     Assert.All(ui.Questions, q => Assert.Contains("'win-*'", q));
     Assert.Contains("'linux-x64' does not match 'win-*'", Assert.Single(ui.Warnings));
-    PackageFile file = Reparse(result);
+    PackageFileDocument file = Reparse(result);
     Assert.Equal(
         [
           (McmodSide.Server, "win-x64", "github.com/o/a"),
@@ -205,7 +275,7 @@ public class ToothMigratorTests {
     Assert.Equal(2, ui.Questions.Count);
     Assert.All(ui.Questions, q => Assert.Contains("'windows/amd64'", q));
     Assert.Contains("'windows/amd64' is not a runtime identifier", Assert.Single(ui.Warnings));
-    PackageFile file = Reparse(result);
+    PackageFileDocument file = Reparse(result);
     Assert.Equal(
         [
           (McmodSide.Server, "win-x64", "github.com/o/a"),
@@ -472,7 +542,7 @@ public class ToothMigratorTests {
     ToothMigrator.Result result = await ToothMigrator.Migrate(tooth, new FakeUi());
 
     // Assert
-    PackageFile file = Reparse(result);
+    PackageFileDocument file = Reparse(result);
     Assert.Equal([""], file.Variants.Keys);
     Assert.Equal(
         [
@@ -518,7 +588,7 @@ public class ToothMigratorTests {
     ToothMigrator.Result result = await ToothMigrator.Migrate(tooth, new FakeUi());
 
     // Assert
-    PackageFile file = Reparse(result);
+    PackageFileDocument file = Reparse(result);
     Assert.Equal([""], file.Variants.Keys);
     PackageEntry entry = Assert.Single(file.Variants[""]);
     Assert.Equal(McmodSide.Client, entry.Side);
@@ -549,7 +619,7 @@ public class ToothMigratorTests {
     ToothMigrator.Result result = await ToothMigrator.Migrate(tooth, new FakeUi());
 
     // Assert
-    PackageFile file = Reparse(result);
+    PackageFileDocument file = Reparse(result);
     Assert.Equal(["lite"], file.Variants.Keys);
     Assert.Equal(
         [
@@ -581,7 +651,7 @@ public class ToothMigratorTests {
     ToothMigrator.Result result = await ToothMigrator.Migrate(tooth, new FakeUi());
 
     // Assert
-    PackageFile file = Reparse(result);
+    PackageFileDocument file = Reparse(result);
     Assert.Equal(["", "client"], file.Variants.Keys);
     Assert.Equal(
         [McmodSide.Server, McmodSide.Client], file.Variants[""].Select(e => e.Side));
@@ -613,7 +683,7 @@ public class ToothMigratorTests {
     ToothMigrator.Result result = await ToothMigrator.Migrate(tooth, new FakeUi());
 
     // Assert
-    PackageFile file = Reparse(result);
+    PackageFileDocument file = Reparse(result);
     Assert.Equal(["client"], file.Variants.Keys);
     Assert.Equal(
         "github.com/LiteLDev/LeviLamina#client",
@@ -841,7 +911,7 @@ public class ToothMigratorTests {
     ToothMigrator.Result result = await ToothMigrator.Migrate(tooth, new FakeUi());
 
     // Assert
-    PackageFile file = Reparse(result);
+    PackageFileDocument file = Reparse(result);
     PackageEntry entry = file.Variants[""][0];
     Assert.Equal("win-x64", entry.Platform);
     Assert.Equal(["echo install"], entry.Hooks.PostInstall);
@@ -942,11 +1012,11 @@ public class ToothMigratorTests {
   }
 
   /// The migrated document read back as a package file; it must be valid.
-  private static PackageFile Reparse(ToothMigrator.Result result) {
+  private static PackageFileDocument Reparse(ToothMigrator.Result result) {
     return PackageFileParser.Parse(ToothMigrator.Serialize(result.Document));
   }
 
-  private static IEnumerable<(string Variant, PackageEntry Entry)> Entries(PackageFile file) =>
+  private static IEnumerable<(string Variant, PackageEntry Entry)> Entries(PackageFileDocument file) =>
       file.Variants.SelectMany(v => v.Value.Select(e => (v.Key, e)));
 }
 

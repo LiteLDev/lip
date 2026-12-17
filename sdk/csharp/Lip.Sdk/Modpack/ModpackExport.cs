@@ -6,8 +6,8 @@ using Lip.Sdk.Ids;
 using Lip.Sdk.Json;
 using Lip.Sdk.Mcmod;
 using Lip.Sdk.Mcmod.Install;
-using Lip.Sdk.Mcmod.Lock;
 using Lip.Sdk.ModConfig;
+using Lip.Sdk.PackageFile;
 using Lip.Sdk.Versions;
 using Semver;
 
@@ -633,7 +633,7 @@ public static class ModpackExport {
           : text;
 
   private static bool IsRemote(LockedPackage package) =>
-      Ref.TryParse(package.Source, out Ref? source, out _) && source.Kind == RefKind.Spec;
+      Ref.TryParse(package.Ref, out Ref? source, out _) && source.Kind == RefKind.Spec;
 
   /// Whether a package id names the game: github.com/LiteLDev/minecraft, or its legacy alias
   /// github.com/LiteLDev/bds; compared ASCII case-insensitively.

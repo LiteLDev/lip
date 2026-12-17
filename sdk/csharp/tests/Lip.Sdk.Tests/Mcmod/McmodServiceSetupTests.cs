@@ -4,6 +4,7 @@ using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod;
 using Lip.Sdk.Mcmod.Resolution;
 using Lip.Sdk.Modpack;
+using Lip.Sdk.PackageFile;
 using Lip.Sdk.ServerFiles;
 using Moq;
 using Semver;
@@ -318,7 +319,7 @@ public class McmodServiceSetupTests {
 
     // Assert
     LockedPackage game = Assert.Single((await _ws.Lock()).Packages);
-    Assert.Equal($"{Bds}@1.21.0", game.Source);
+    Assert.Equal($"{Bds}@1.21.0", game.Ref);
     Assert.False(_ws.Exists("bedrock_server_mod.exe"));
   }
 
@@ -329,7 +330,7 @@ public class McmodServiceSetupTests {
 
     // Assert
     LockedPackage game = Assert.Single((await _ws.Lock()).Packages);
-    Assert.Equal($"{Bds}#linux@1.21.0", game.Source);
+    Assert.Equal($"{Bds}#linux@1.21.0", game.Ref);
   }
 
   [Fact]
@@ -339,8 +340,8 @@ public class McmodServiceSetupTests {
 
     // Assert
     Dictionary<string, LockedPackage> packages = await Packages();
-    Assert.Equal($"{Bds}@1.21.0", packages[Bds].Source);
-    Assert.Equal($"{LeviLamina}@2.0.0", packages[LeviLamina].Source);
+    Assert.Equal($"{Bds}@1.21.0", packages[Bds].Ref);
+    Assert.Equal($"{LeviLamina}@2.0.0", packages[LeviLamina].Ref);
   }
 
   [Fact]
@@ -388,9 +389,9 @@ public class McmodServiceSetupTests {
     Dictionary<string, LockedPackage> packages = await Packages();
     Assert.Equal(2, packages.Count);
     Assert.True(packages[Bds].Explicit);
-    Assert.Equal($"{Bds}@1.21.0", packages[Bds].Source);
+    Assert.Equal($"{Bds}@1.21.0", packages[Bds].Ref);
     Assert.True(packages[LeviLamina].Explicit);
-    Assert.Equal($"{LeviLamina}@2.0.0", packages[LeviLamina].Source);
+    Assert.Equal($"{LeviLamina}@2.0.0", packages[LeviLamina].Ref);
     Assert.Equal("server 1.21.0.03", _ws.Fs.File.ReadAllText(_ws.Path("bedrock_server.exe")));
     Assert.Equal(
         "LeviLamina 2.0.0", _ws.Fs.File.ReadAllText(_ws.Path("bedrock_server_mod.exe")));
@@ -409,7 +410,7 @@ public class McmodServiceSetupTests {
     await _ws.Service.Setup(new SetupRequest(_new, GameBuild.Windows, Loader: true), _accept);
 
     // Assert: the newest release for the game, from its tag.
-    Assert.Equal($"{LeviLamina}@2.0.0", (await Packages())[LeviLamina].Source);
+    Assert.Equal($"{LeviLamina}@2.0.0", (await Packages())[LeviLamina].Ref);
     Assert.Equal(1, _ws.LoaderCatalogueReads);
   }
 
@@ -525,7 +526,7 @@ public class McmodServiceSetupTests {
 
     // Assert
     LockedPackage game = Assert.Single((await _ws.Lock()).Packages);
-    Assert.Equal($"{Bds}#linux@1.21.0", game.Source);
+    Assert.Equal($"{Bds}#linux@1.21.0", game.Ref);
     Assert.True(_ws.Exists("bedrock_server"));
   }
 
@@ -610,7 +611,7 @@ public class McmodServiceSetupTests {
     // before lip setup.
     await _ws.Service.Setup(new SetupRequest(_new, GameBuild.Windows, Loader: true), _accept);
     UnpinGameAndLoader();
-    Assert.Equal(LeviLamina, (await Packages())[LeviLamina].Source);
+    Assert.Equal(LeviLamina, (await Packages())[LeviLamina].Ref);
     CannotAsk();
     SortedDictionary<string, string> before = new(
         WorkspaceSnapshot().Where(e => !e.Key.EndsWith("state.json", StringComparison.Ordinal))
@@ -624,8 +625,8 @@ public class McmodServiceSetupTests {
     // Assert
     Dictionary<string, LockedPackage> packages = await Packages();
     Assert.True(packages[Bds].Explicit);
-    Assert.Equal($"{Bds}@1.21.0", packages[Bds].Source);
-    Assert.Equal($"{LeviLamina}@2.0.0", packages[LeviLamina].Source);
+    Assert.Equal($"{Bds}@1.21.0", packages[Bds].Ref);
+    Assert.Equal($"{LeviLamina}@2.0.0", packages[LeviLamina].Ref);
     Assert.Equal(before, new SortedDictionary<string, string>(
         WorkspaceSnapshot().Where(e => !e.Key.EndsWith("state.json", StringComparison.Ordinal))
             .ToDictionary(e => e.Key, e => e.Value),
@@ -749,9 +750,9 @@ public class McmodServiceSetupTests {
 
     // Assert
     Dictionary<string, LockedPackage> packages = await Packages();
-    Assert.Equal($"{Bds}@1.21.0", packages[Bds].Source);
+    Assert.Equal($"{Bds}@1.21.0", packages[Bds].Ref);
     Assert.True(packages[Bds].Explicit);
-    Assert.Equal($"{LeviLamina}@2.0.0", packages[LeviLamina].Source);
+    Assert.Equal($"{LeviLamina}@2.0.0", packages[LeviLamina].Ref);
     Assert.True(packages[LeviLamina].Explicit);
     Assert.True(packages[Mod].Explicit);
     Assert.Equal("1.0.0", packages[Mod].Version);
@@ -802,7 +803,7 @@ public class McmodServiceSetupTests {
 
     // Assert
     Dictionary<string, LockedPackage> packages = await Packages();
-    Assert.Equal($"{Bds}@1.21.0", packages[Bds].Source);
+    Assert.Equal($"{Bds}@1.21.0", packages[Bds].Ref);
     Assert.DoesNotContain(LeviLamina, packages.Keys);
     Assert.True(packages[vanilla].Explicit);
   }
@@ -908,9 +909,9 @@ public class McmodServiceSetupTests {
 
     // Assert
     Dictionary<string, LockedPackage> packages = await Packages();
-    Assert.Equal($"{Bds}@1.21.0", packages[Bds].Source);
+    Assert.Equal($"{Bds}@1.21.0", packages[Bds].Ref);
     Assert.True(packages[Bds].Explicit);
-    Assert.Equal($"{LeviLamina}@2.0.0", packages[LeviLamina].Source);
+    Assert.Equal($"{LeviLamina}@2.0.0", packages[LeviLamina].Ref);
     Assert.True(packages[Mod].Explicit);
     Assert.Equal("1.0.0", packages[Mod].Version);
   }
@@ -938,7 +939,7 @@ public class McmodServiceSetupTests {
     // Assert
     Dictionary<string, LockedPackage> packages = await Packages();
     Assert.Equal("1.21.0", packages[Bds].Version);
-    Assert.Equal($"{LeviLamina}@2.0.0", packages[LeviLamina].Source);
+    Assert.Equal($"{LeviLamina}@2.0.0", packages[LeviLamina].Ref);
   }
 
   [Fact]
@@ -957,7 +958,7 @@ public class McmodServiceSetupTests {
 
     // Assert
     LockedPackage game = Assert.Single((await _ws.Lock()).Packages);
-    Assert.Equal($"{Bds}#linux@1.21.0", game.Source);
+    Assert.Equal($"{Bds}#linux@1.21.0", game.Ref);
   }
 
   [Fact]
@@ -1058,7 +1059,7 @@ public class McmodServiceSetupTests {
     Assert.Equal(Mod, installed.UpdateArgument);
     Assert.Equal((OperationResult.Changed, OperationResult.Changed), (plan, result));
     Dictionary<string, LockedPackage> packages = await Packages();
-    Assert.Equal(("0.9.0", Mod), (packages[Mod].Version, packages[Mod].Source));
+    Assert.Equal(("0.9.0", Mod), (packages[Mod].Version, packages[Mod].Ref));
     Assert.Equal("1.20.0", packages[Bds].Version);
     Assert.Equal("1.0.0", packages[LeviLamina].Version);
     // The highest version that fits is installed: nothing would change.

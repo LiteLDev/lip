@@ -1,6 +1,7 @@
 using System.IO.Abstractions;
 using System.Security.Cryptography;
 using Lip.Sdk.Infrastructure;
+using Lip.Sdk.PackageFile;
 
 namespace Lip.Sdk.Mcmod.Lock;
 
@@ -55,7 +56,7 @@ public sealed class LocalContentStore(IFileSystem fs) {
 
     HashSet<string> referenced = new(StringComparer.OrdinalIgnoreCase);
     foreach (LockedPackage package in lockFile.Packages) {
-      if (Ref.TryParse(package.Source, allowFile: true, out Ref? source, out _)
+      if (Ref.TryParse(package.Ref, allowFile: true, out Ref? source, out _)
           && Holds(root, source)) {
         referenced.Add(_fs.Path.GetFileName(source.LocalPath));
       }

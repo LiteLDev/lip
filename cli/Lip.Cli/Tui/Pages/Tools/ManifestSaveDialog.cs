@@ -4,7 +4,7 @@ using Lip.Cli.Tui.Widgets;
 using Lip.Sdk.Catalog;
 using Lip.Sdk.Json;
 using Lip.Sdk.Mcmod;
-using Lip.Sdk.Mcmod.Editing;
+using Lip.Sdk.PackageFile;
 using Lip.Sdk.PublicApi;
 using Semver;
 

@@ -257,17 +257,17 @@ public sealed record CatalogIndex(IReadOnlyList<CatalogMod> Mods) {
   }
 }
 
-/// Thrown when a file of the catalogue cannot be read.
-public class CatalogUnavailableException(string message, Exception? inner = null)
-    : Exception(message, inner);
+/// Thrown when a file of the catalogue cannot be read: ERR_PKG_INDEX_UNAVAILABLE unless a
+/// subclass gives another code.
+public class CatalogUnavailableException(
+    string message, Exception? inner = null, string code = ErrorCodes.PkgIndexUnavailable)
+    : LipException(code, message, inner);
 
-/// Thrown when the catalogue has no file of a mod (a status 404). Code is the error code
-/// (prot/lip-sdk.3.scd): ERR_PKG_NOT_FOUND.
+/// Thrown when the catalogue has no file of a mod (a status 404). Code (LipException.Code) is the
+/// error code (prot/lip-sdk.3.scd): ERR_PKG_NOT_FOUND.
 public sealed class CatalogNotFoundException(string message, string code, Exception? inner = null)
-    : CatalogUnavailableException(message, inner) {
-  public const string PackageNotFound = "ERR_PKG_NOT_FOUND";
-
-  public string Code { get; } = code;
+    : CatalogUnavailableException(message, inner, code) {
+  public const string PackageNotFound = ErrorCodes.PkgNotFound;
 }
 
 /// The response to a GET of a file of the catalogue: its status, its body for a 2xx status, and

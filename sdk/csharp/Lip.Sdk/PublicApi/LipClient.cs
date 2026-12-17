@@ -13,9 +13,9 @@ using Lip.Sdk.Json;
 using Lip.Sdk.Mcmod;
 using Lip.Sdk.Mcmod.Compat;
 using Lip.Sdk.Mcmod.Install;
-using Lip.Sdk.Mcmod.Lock;
 using Lip.Sdk.ModConfig;
 using Lip.Sdk.Modpack;
+using Lip.Sdk.PackageFile;
 using Lip.Sdk.Services;
 
 namespace Lip.Sdk.PublicApi;
@@ -199,56 +199,15 @@ public sealed class LipClient {
   /// the user for its package id. Fails when lip.toml exists, or when the user cannot be asked.
   public async Task Init() {
     string directory = _workspaceRoot();
-    string name = PackageFormat.FileName;
-    string path = _fileSystem.Path.Join(directory, name);
-    if (_fileSystem.Directory.Exists(path)) {
-      throw new InvalidOperationException(
-          $"A directory named {name} exists in {directory}, so lip pkg init cannot write {name} "
-          + $"there. Move or rename that directory and run 'lip pkg init' again.");
-    }
-
-    if (_fileSystem.File.Exists(path)) {
-      throw new InvalidOperationException(
-          $"{name} already exists in {directory}, and lip pkg init does not replace it. To edit "
-          + $"the package, change {name} by hand; to start over, delete {name} and run 'lip pkg "
-          + "init' again.");
-    }
-
+    PackageFiles.CheckInit(_fileSystem, directory);
     string id = await _userInteraction.AskValid(
         "the package id of the package (a Go module path, e.g. github.com/owner/repo)",
         answer => Golang.Module.CheckPath(answer) is Exception ex
             ? ex.Message
             : null);
 
-    JsonObject document = new() {
-      [PackageFormat.FormatKey] = PackageFormat.Format,
-      ["id"] = id,
-      ["version"] = "0.1.0",
-      ["variants"] = new JsonObject {
-        [""] = new JsonArray(new JsonObject {
-          ["side"] = "server",
-          ["platform"] = "win-x64",
-        }),
-      },
-    };
-
     // Asking may take a while; a lip.toml written meanwhile is not replaced.
-    RunTrace.Write("init", $"writing {name} in {directory} for {id}");
-    Stream stream;
-    try {
-      stream = _fileSystem.File.Open(path, FileMode.CreateNew);
-    }
-    catch (IOException ex)
-        when (_fileSystem.File.Exists(path) || _fileSystem.Directory.Exists(path)) {
-      throw new IOException(
-          $"{name} was created in {directory} by another program while lip was asking, and lip "
-          + $"pkg init does not replace it. Delete {name} and run 'lip pkg init' again to start "
-          + "over.", ex);
-    }
-
-    using (stream) {
-      await stream.WriteAsync(Encoding.UTF8.GetBytes(TomlJson.Serialize(document)));
-    }
+    await PackageFiles.WriteInitAsync(_fileSystem, directory, id);
   }
 
   /// lip install (prot/lip-install.1.scd). acceptEula: --accept-eula, for an install carried out
@@ -467,10 +426,10 @@ public sealed class LipClient {
   }
 
   /// Migrates the tooth.json of format 1, 2 or 3 in the current directory to a lip.toml
-  /// (RepositoryMigrator, prot/lip-compatibility.7.scd, "lip pkg migrate"), asking the user for
+  /// (PackageFiles.MigrateAsync, prot/lip-compatibility.7.scd, "lip pkg migrate"), asking the user for
   /// missing values. Everything dropped or converted with another meaning is reported as a warning.
   public async Task Migrate() {
-    IReadOnlyList<string> notes = await RepositoryMigrator.Migrate(
+    IReadOnlyList<string> notes = await PackageFiles.MigrateAsync(
         _fileSystem, _workspaceRoot(), _userInteraction);
 
     foreach (string note in notes) {

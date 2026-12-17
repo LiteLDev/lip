@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using Lip.Sdk.Json;
 using Lip.Sdk.Mcmod;
 using Lip.Sdk.ModConfig;
+using Lip.Sdk.PackageFile;
 using Lip.Sdk.ServerFiles;
 
 namespace Lip.Sdk.Tests.ModConfig;
@@ -32,7 +33,7 @@ public class ModConfigsTests {
         }),
         Variant = "",
         Explicit = true,
-        Source = id,
+        Ref = id,
         Files = [.. files],
       };
 

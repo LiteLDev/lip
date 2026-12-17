@@ -1,8 +1,8 @@
 using Lip.Sdk.Catalog;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod.Install;
-using Lip.Sdk.Mcmod.Lock;
 using Lip.Sdk.Mcmod.Resolution;
+using Lip.Sdk.PackageFile;
 using Semver;
 
 namespace Lip.Sdk.Mcmod;

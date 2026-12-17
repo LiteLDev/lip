@@ -14,7 +14,7 @@ using Lip.Sdk.Catalog;
 using Lip.Sdk.Config;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod;
-using Lip.Sdk.Mcmod.Lock;
+using Lip.Sdk.PackageFile;
 using Lip.Sdk.PublicApi;
 using Lip.Sdk.Services;
 

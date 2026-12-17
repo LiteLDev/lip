@@ -1,8 +1,8 @@
 using System.Text;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod;
-using Lip.Sdk.Mcmod.Editing;
 using Lip.Sdk.Mcmod.Lock;
+using Lip.Sdk.PackageFile;
 using Moq;
 
 namespace Lip.Sdk.Tests.Mcmod;
@@ -49,7 +49,7 @@ public class ContentPackageTests {
         """);
 
     // Act
-    PackageFile file = PackageFileParser.Parse(Encoding.UTF8.GetBytes(toml));
+    PackageFileDocument file = PackageFileParser.Parse(Encoding.UTF8.GetBytes(toml));
 
     // Assert
     Assert.Equal(
@@ -85,7 +85,7 @@ public class ContentPackageTests {
           """{ "id": "levimc.internal/mcpack/x", "version": "1.0.0" }""").RootElement,
       Variant = "",
       Explicit = true,
-      Source = "file:///ws/.lip/local/0",
+      Ref = "file:///ws/.lip/local/0",
       Files = [],
     };
 
@@ -120,7 +120,7 @@ public class ContentPackageTests {
 
     Assert.Throws<PackageFormatException>(() => PackageFileParser.Parse(Encoding.UTF8.GetBytes(
         WorkspaceHarness.LipToml("example.com/a", "1.0.0", assets))));
-    PackageFile modpack = PackageFileParser.Parse(Encoding.UTF8.GetBytes(WorkspaceHarness.LipToml(
+    PackageFileDocument modpack = PackageFileParser.Parse(Encoding.UTF8.GetBytes(WorkspaceHarness.LipToml(
         "example.com/a", "1.0.0", $$""" "deps": { "@modpack": "*", "bds": "*" }, {{assets}}""")));
     Assert.Equal(2, modpack.Variants[""][0].Assets.Count(a => a.Type == AssetType.Mcmod));
   }
@@ -293,7 +293,7 @@ public class ContentPackageTests {
 
     // Act
     await _ws.Service.Install([v1], _options);
-    string firstSource = (await _ws.Lock()).Packages.Single(p => p.Id.EndsWith(Bp)).Source;
+    string firstSource = (await _ws.Lock()).Packages.Single(p => p.Id.EndsWith(Bp)).Ref;
     await _ws.Service.Install([v2], _options);
     OperationResult again = await _ws.Service.Install([v2], _options);
 
@@ -302,9 +302,9 @@ public class ContentPackageTests {
     Assert.Equal(($"levimc.internal/mcpack/{Bp}", "2.0.0", true),
         (pack.Id, pack.Version, pack.Explicit));
     Assert.False(again.Changes);
-    Assert.True(store.Holds(_ws.Root, Ref.Parse(pack.Source, allowFile: true)));
-    Assert.NotEqual(firstSource, pack.Source);
-    Assert.Equal([_ws.Fs.Path.GetFileName(Ref.Parse(pack.Source, allowFile: true).LocalPath)],
+    Assert.True(store.Holds(_ws.Root, Ref.Parse(pack.Ref, allowFile: true)));
+    Assert.NotEqual(firstSource, pack.Ref);
+    Assert.Equal([_ws.Fs.Path.GetFileName(Ref.Parse(pack.Ref, allowFile: true).LocalPath)],
         _ws.Fs.Directory.GetFiles(store.Directory(_ws.Root)).Select(_ws.Fs.Path.GetFileName));
     Assert.True(_ws.Exists($"behavior_packs/{Bp}/new.txt"));
 
@@ -387,8 +387,8 @@ public class ContentPackageTests {
         adopted[$"levimc.internal/mcpack/{Bp}"].Files);
     Assert.Empty(adopted["levimc.internal/mcworld/bedrock-level"].Files);
     Assert.Equal(
-        first.Packages.Select(p => (p.Identity, p.Source)),
-        second.Packages.Select(p => (p.Identity, p.Source)));
+        first.Packages.Select(p => (p.Identity, p.Ref)),
+        second.Packages.Select(p => (p.Identity, p.Ref)));
     Assert.Equal(3, _ws.Fs.Directory.GetFiles(new LocalContentStore(_ws.Fs).Directory(_ws.Root)).Length);
     Assert.Equal("hand", _ws.Fs.File.ReadAllText(_ws.Path("mods/Hand/Hand.dll")));
 

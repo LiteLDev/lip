@@ -1,7 +1,7 @@
 using System.IO.Abstractions;
-using Lip.Sdk.Mcmod.Lock;
+using Lip.Sdk.PackageFile;
 
-namespace Lip.Sdk.Tests.Mcmod.Lock;
+namespace Lip.Sdk.Tests.PackageFile;
 
 /// The server lock (prot/lip-workspace.7.scd, "Server lock"), on the real file system, whose
 /// sharing the lock is made of.

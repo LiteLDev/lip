@@ -1,5 +1,6 @@
 using System.IO.Abstractions;
 using Lip.Sdk.Mcmod;
+using Lip.Sdk.PackageFile;
 
 namespace Lip.Sdk.ModConfig;
 

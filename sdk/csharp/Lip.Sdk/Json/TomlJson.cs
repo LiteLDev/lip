@@ -13,7 +13,7 @@ namespace Lip.Sdk.Json;
 /// (prot/lip-protocol.7.scd, "TOML file"). The message says what is wrong with the file, and where
 /// when that is known; the caller names the file.
 public class TomlFormatException(string message, Exception? inner = null)
-    : FormatException(message, inner);
+    : LipException(ErrorCodes.TomlParse, message, inner);
 
 /// TOML files (prot/lip-protocol.7.scd, "TOML file"): a TOML document in UTF-8, read as the JSON value
 /// it represents, so that the code reading lip.toml and config.toml works on JSON values.

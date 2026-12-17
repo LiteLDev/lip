@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Lip.Sdk.Json;
-using Lip.Sdk.Mcmod.Lock;
+using Lip.Sdk.PackageFile;
 
 namespace Lip.Sdk.Mcmod.Compat;
 
@@ -26,7 +26,7 @@ public static class LinuxWorkspace {
   /// The package of the variant "linux" of the server that a package of the state file is read
   /// as, or null when it is not the server of the default variant with an entry of linux-x64.
   private static LockedPackage? Server(LockedPackage package) {
-    if (!Ref.TryParse(package.Source, out Ref? source, out _)
+    if (!Ref.TryParse(package.Ref, out Ref? source, out _)
         || !BedrockServer.IsServer(source)
         || source.Variant != ""
         || JsonSerializer.SerializeToNode(package.Manifest, LipJsonContext.Default.JsonElement) is not JsonObject manifest
@@ -47,7 +47,7 @@ public static class LinuxWorkspace {
     };
     return package with {
       Variant = BedrockServer.LinuxVariant,
-      Source = source.WithVariant(BedrockServer.LinuxVariant).ToString(),
+      Ref = source.WithVariant(BedrockServer.LinuxVariant).ToString(),
       Manifest = JsonSerializer.SerializeToElement(manifest, LipJsonContext.Default.JsonNode),
     };
   }

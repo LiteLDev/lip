@@ -1,5 +1,5 @@
 // The public API of the C# SDK of lip (package Lip.Sdk, assembly Lip.Sdk): namespace
-// Lip.Sdk.Mcmod.Editing.
+// Lip.Sdk.PackageFile.
 //
 // The files of prot/sdk/csharp/ are the normative API of the C# SDK: the public types and
 // members that carry out what the clients of the SDK need (the lip command-line program, and the
@@ -17,7 +17,9 @@
 // default one.
 
 using Lip.Sdk.Catalog;
+using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Json;
+using Lip.Sdk.Mcmod;
 using Semver;
 using System.IO.Abstractions;
 using System.Text.Json.Nodes;
@@ -25,7 +27,233 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Text;
 
-namespace Lip.Sdk.Mcmod.Editing;
+namespace Lip.Sdk.PackageFile;
+
+// The state file, the workspace lock, the server lock and the journal (prot/state.json.5.scd,
+// prot/lip-workspace.7.scd, prot/journal.5.scd).
+
+/// <summary>
+/// The state file (prot/state.json.5.scd, state.schema.json).
+/// </summary>
+public record LockFile {
+  public int Format { get; init; }
+
+  /// <summary>
+  /// "server" or "client". lip writes "server".
+  /// </summary>
+  public required string Side { get; init; }
+
+  /// <summary>
+  /// A .NET runtime identifier (RID).
+  /// </summary>
+  public required string Platform { get; init; }
+
+  /// <summary>
+  /// In installation order.
+  /// </summary>
+  public required List<LockedPackage> Packages { get; init; }
+}
+
+/// <summary>
+/// An installed package in the state file (prot/state.json.5.scd).
+/// </summary>
+public record LockedPackage {
+  /// <summary>
+  /// Its package file, as prot/lip-package.7.scd, "Resolution" read it (for a package read from a
+  /// tooth.json, the one prot/lip-compatibility.7.scd, "tooth.json" derives from it for the
+  /// environment of the workspace). Its "id" is the package id and its "version" the version of the
+  /// package.
+  /// </summary>
+  public required JsonElement Manifest { get; init; }
+
+  /// <summary>
+  /// The variant of its source.
+  /// </summary>
+  public required string Variant { get; init; }
+
+  /// <summary>
+  /// Whether a request named it (as opposed to a dependency package).
+  /// </summary>
+  public required bool Explicit { get; init; }
+
+  /// <summary>
+  /// The source of the request or the key of the dependency it was resolved for; a local path
+  /// as the file: URI of its absolute path.
+  /// </summary>
+  public required string Ref { get; init; }
+
+  /// <summary>
+  /// For a package from a remote repository, the commit its archive was at (lowercase hex);
+  /// otherwise null, and omitted.
+  /// </summary>
+  public string? Commit { get; init; }
+
+  /// <summary>
+  /// Owned files, workspace-relative, '/'-separated and in the mods/ form.
+  /// </summary>
+  public required List<string> Files { get; init; }
+
+  /// <summary>
+  /// The hooks hash of the package whose hook commands the user let run (prot/lip-workspace.7.scd,
+  /// "Confirming hook commands"), or null.
+  /// </summary>
+  public string? HooksConfirmed { get; init; }
+
+  /// <summary>
+  /// Files of other installed packages that this package overrode, backed up under .lip/overrides/
+  /// (prot/state.json.5.scd). Null or empty when the package overrode no files.
+  /// </summary>
+  public List<FileOverride>? Overrides { get; init; }
+
+  /// <summary>
+  /// The package id, the "id" of the manifest.
+  /// </summary>
+  public string Id => throw null!;
+
+  /// <summary>
+  /// The version, the "version" of the manifest.
+  /// </summary>
+  public string Version => throw null!;
+
+  /// <summary>
+  /// The identity (prot/lip-package.7.scd, "Resolution").
+  /// </summary>
+  public string Identity => throw null!;
+}
+
+/// <summary>
+/// One file of another installed package that a package overrode (prot/state.json.5.scd).
+/// </summary>
+public record FileOverride {
+  /// <summary>
+  /// Workspace-relative, '/'-separated path of the overridden file.
+  /// </summary>
+  public required string Path { get; init; }
+
+  /// <summary>
+  /// Identity of the package that owned the file before the override.
+  /// </summary>
+  public required string Owner { get; init; }
+
+  /// <summary>
+  /// 64 lowercase hexadecimal digits: SHA-256 of the saved copy in .lip/overrides/&lt;backup&gt;.
+  /// </summary>
+  public required string Backup { get; init; }
+
+  /// <summary>
+  /// Whether the saved copy had mode 0755 off Windows.
+  /// </summary>
+  public bool Executable { get; init; }
+}
+
+/// <summary>
+/// Reads and writes the state file (prot/state.json.5.scd, state.schema.json), called the
+/// lock in the code. It is a JSON file (prot/lip-protocol.7.scd), read and written through JsonFile.
+///
+/// The state file lives inside the workspace, in &lt;root&gt;/.lip/state.json, so that it
+/// follows the workspace when the workspace is moved, renamed or copied. Next to it in .lip are
+/// the workspace lock (WorkspaceMutex) and the journal (WorkspaceTransaction). A workspace without
+/// the state file has no installed packages, unless it has a tooth_lock.json
+/// (ToothLockMigration), which the first state file written replaces (CommitStaged).
+/// </summary>
+public partial class LockStore(IFileSystem fs) {
+  /// <summary>
+  /// The directory of lip's own files in the workspace root, and the files in it.
+  /// </summary>
+  public const string LipDirectory = ".lip";
+
+  public const string FileName = "state.json";
+
+  public const string StagedFileName = "state.json.tmp";
+
+  public const string MutexFileName = "lock";
+
+  public const string ServerLockFileName = "server.lock";
+
+  public const string JournalFileName = "journal";
+
+  public const string OverridesDirectory = "overrides";
+
+  /// <summary>
+  /// Returns null when none exists. Throws LockFormatException when the lock exists but cannot
+  /// be read. A state file of linux-x64 is read as LinuxWorkspace reads it, which throws
+  /// InvalidOperationException when it cannot.
+  /// </summary>
+  public Task<LockFile?> Load(string workspaceRoot) => throw null!;
+}
+
+/// <summary>
+/// The server lock (prot/lip-workspace.7.scd, "Server lock"), held by the process that runs the
+/// server of a workspace for as long as lip run runs it, so that at most one server of the
+/// workspace runs. It is the file &lt;root&gt;/.lip/server.lock, opened without sharing, as the
+/// workspace lock is (WorkspaceMutex).
+/// </summary>
+public sealed class ServerLock : IDisposable {
+  // No public constructor.
+  internal ServerLock() => throw null!;
+
+  /// <summary>
+  /// Whether a process, this one included, holds the server lock of a workspace: whether its
+  /// server runs. Takes no lock and creates no file; the lock file is open for a moment only,
+  /// which Acquire waits out. False when that cannot be told, such as without a lock file.
+  /// </summary>
+  public static bool IsHeld(IFileSystem fs, string workspaceRoot) => throw null!;
+
+  public void Dispose() => throw null!;
+}
+
+/// <summary>
+/// Thrown when another process is changing the same workspace.
+/// </summary>
+public class WorkspaceBusyException : LipException {
+  // No public constructor.
+  internal WorkspaceBusyException() => throw null!;
+}
+
+// Creating package files.
+
+/// <summary>
+/// Creating package files: lip pkg init (prot/lip-pkg.1.scd, "lip pkg init") and lip pkg migrate
+/// (prot/lip-compatibility.7.scd, "lip pkg migrate").
+/// </summary>
+public static class PackageFiles {
+  /// <summary>
+  /// The package file that lip pkg init writes for a package id: exactly { "format": 4, "id": id,
+  /// "version": "0.1.0", "variants": { "": [ { "side": "server", "platform": "win-x64" } ] } }.
+  /// </summary>
+  public static JsonObject InitDocument(string id) => throw null!;
+
+  /// <summary>
+  /// Fails, with a LipException of the code ERR_PKG_INVALID_ARGUMENT, when lip pkg init cannot write lip.toml in directory
+  /// because a file or a directory of that name exists there.
+  /// </summary>
+  public static void CheckInit(IFileSystem fs, string directory) => throw null!;
+
+  /// <summary>
+  /// Writes the lip.toml of lip pkg init (InitDocument) in directory for a package id, which the
+  /// caller has checked to be one (prot/lip-package.7.scd, "Package ids"). Fails as CheckInit
+  /// does, and with IOException when lip.toml is created meanwhile: lip.toml is never replaced.
+  /// </summary>
+  public static Task InitAsync(
+      IFileSystem fs, string directory, string id, CancellationToken cancellationToken = default)
+      => throw null!;
+
+  /// <summary>
+  /// Migrates the tooth.json of format 1, 2 or 3 in directory to a lip.toml, then deletes the
+  /// tooth.json (prot/lip-compatibility.7.scd, "lip pkg migrate"), asking ui for what the
+  /// tooth.json does not tell. A dependency on github.com/LiteLDev/bds[#v] is written as one on
+  /// github.com/LiteLDev/minecraft[#v] (prot/lip-package.7.scd, "Dependency kinds"). Returns the
+  /// notes of what was dropped or converted with another meaning, in English. cancellationToken is
+  /// honoured before the migration starts; once it has, it runs to its end.
+  /// </summary>
+  public static Task<IReadOnlyList<string>> MigrateAsync(
+      IFileSystem fs,
+      string directory,
+      IUserInteraction ui,
+      CancellationToken cancellationToken = default) => throw null!;
+}
+
+// The editor of lip.toml: drafts and their checks.
 
 /// <summary>
 /// An asset of an entry.
@@ -152,13 +380,15 @@ public enum DraftProblemKind {
   /// </summary>
   DuplicateDependency,
   /// <summary>
-  /// The key starts with "@" but is not "@modpack", the only virtual dependency.
+  /// The key starts with "@" but is not a defined fake dependency ("@modpack" or "@library"):
+  /// lip ignores it (prot/lip-package.7.scd, "Dependency kinds"). A notice, not a problem:
+  /// HasProblems does not count it.
   /// </summary>
-  NotVirtualDependency,
+  IgnoredFakeDependency,
   /// <summary>
-  /// The value of "@modpack" is not "*".
+  /// The value of a defined fake dependency, "@modpack" or "@library", is not "*".
   /// </summary>
-  NotModpackRange,
+  NotFakeDependencyRange,
   /// <summary>
   /// The range is not a range; Detail is Semver's reason.
   /// </summary>
@@ -422,7 +652,7 @@ public static partial class PackageDraftChecks {
 /// Thrown when a lip.toml cannot be edited as a PackageDraft: a key of prot/lip.toml.5.scd
 /// holds a value of another type than the one it must have, which the editor has no field for.
 /// </summary>
-public sealed class PackageDraftException : FormatException {
+public sealed class PackageDraftException : LipException {
   // No public constructor.
   internal PackageDraftException() => throw null!;
 }

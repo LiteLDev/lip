@@ -4,7 +4,7 @@ using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Json;
 using Lip.Sdk.Mcmod;
 using Lip.Sdk.Mcmod.Install;
-using Lip.Sdk.Mcmod.Lock;
+using Lip.Sdk.PackageFile;
 using Moq;
 
 namespace Lip.Sdk.Tests.Mcmod;
@@ -42,7 +42,7 @@ public class McmodServiceTests {
     Assert.Equal(WorkspaceHarness.Platform, lockFile.Platform);
     LockedPackage package = Assert.Single(lockFile.Packages);
     Assert.Equal((Lib, "", "1.0.0", true, Lib), (
-        package.Id, package.Variant, package.Version, package.Explicit, package.Source));
+        package.Id, package.Variant, package.Version, package.Explicit, package.Ref));
     Assert.Equal(commit, package.Commit);
     Assert.Equal(["lib/lib.dll"], package.Files);
     Assert.True(JsonNode.DeepEquals(
@@ -113,7 +113,7 @@ public class McmodServiceTests {
     LockedPackage package = Assert.Single((await _ws.Lock()).Packages);
     string uri = Ref.FromFile(path).ToString();
     Assert.StartsWith("file:", uri);
-    Assert.Equal(uri, package.Source);
+    Assert.Equal(uri, package.Ref);
     Assert.Null(package.Commit);
     Assert.Equal(["mods/pkg/x.txt", "extra/y.txt"], package.Files);
     Assert.True(JsonNode.DeepEquals(
@@ -148,7 +148,7 @@ public class McmodServiceTests {
         [(Lib, "1.1.0", false), (App, "1.0.0", true)],
         (await _ws.Service.List()).Select(p => (p.Identity, p.Version, p.Explicit)));
     LockFile lockFile = await _ws.Lock();
-    Assert.Equal([Lib, $"{App}@1.0.0"], lockFile.Packages.Select(p => p.Source));
+    Assert.Equal([Lib, $"{App}@1.0.0"], lockFile.Packages.Select(p => p.Ref));
     Assert.True(_ws.Exists("lib/lib.dll"));
     Assert.True(_ws.Exists("app/app.dll"));
   }
@@ -246,7 +246,7 @@ public class McmodServiceTests {
 
     // Assert: kept as it is, now with the source of the request.
     LockedPackage lib = (await _ws.Lock()).Packages.Single(p => p.Id == Lib);
-    Assert.Equal((true, "1.1.0", $"{Lib}@1.1.0"), (lib.Explicit, lib.Version, lib.Source));
+    Assert.Equal((true, "1.1.0", $"{Lib}@1.1.0"), (lib.Explicit, lib.Version, lib.Ref));
   }
 
   [Fact]
@@ -263,7 +263,7 @@ public class McmodServiceTests {
 
     // Assert: it only becomes explicitly installed (prot/lip-install.1.scd).
     LockedPackage lib = (await _ws.Lock()).Packages.Single(p => p.Id == Lib);
-    Assert.Equal((true, "1.0.0", Lib), (lib.Explicit, lib.Version, lib.Source));
+    Assert.Equal((true, "1.0.0", Lib), (lib.Explicit, lib.Version, lib.Ref));
     Assert.Equal("lib 1.0.0", _ws.Fs.File.ReadAllText(_ws.Path("lib/lib.dll")));
   }
 
@@ -441,7 +441,7 @@ public class McmodServiceTests {
     LockFile lockFile = await _ws.Lock();
     Assert.Equal(
         [($"{Lib}#a", "a", $"{Lib}#a"), ($"{Lib}#b", "b", $"{Lib}#b")],
-        lockFile.Packages.Select(p => (p.Identity, p.Variant, p.Source)));
+        lockFile.Packages.Select(p => (p.Identity, p.Variant, p.Ref)));
     Assert.Equal("a", _ws.Fs.File.ReadAllText(_ws.Path("a.dll")));
     Assert.Equal("b", _ws.Fs.File.ReadAllText(_ws.Path("b.dll")));
   }
@@ -466,12 +466,12 @@ public class McmodServiceTests {
 
     // Assert: the version is the package file's, as a branch has no tag version; the new commit
     // differs, so the package is replaced.
-    Assert.Equal(("1.2.0", $"{Lib}@branch:main"), (installed.Version, installed.Source));
+    Assert.Equal(("1.2.0", $"{Lib}@branch:main"), (installed.Version, installed.Ref));
     Assert.Equal(first, installed.Commit);
     Assert.Equal("head 2", _ws.Fs.File.ReadAllText(_ws.Path("lib/lib.dll")));
     LockedPackage updated = Assert.Single((await _ws.Lock()).Packages);
     Assert.Equal(second, updated.Commit);
-    Assert.Equal($"{Lib}@branch:main", updated.Source);
+    Assert.Equal($"{Lib}@branch:main", updated.Ref);
   }
 
   [Fact]
@@ -492,7 +492,7 @@ public class McmodServiceTests {
     // Assert: the rev stays at the commit the branch has moved away from.
     Assert.Equal(
         [(App, "0.1.0", $"{App}@rev:{rev}"), (Lib, "3.0.0-nightly", $"{Lib}@tag:nightly")],
-        (await _ws.Lock()).Packages.Select(p => (p.Id, p.Version, p.Source)).Order());
+        (await _ws.Lock()).Packages.Select(p => (p.Id, p.Version, p.Ref)).Order());
   }
 
   [Fact]
@@ -594,7 +594,7 @@ public class McmodServiceTests {
     Assert.Equal($"{Server}#linux", Assert.Single(packages).Identity);
     Assert.Equal("win-x64", lockFile.Platform);
     LockedPackage package = Assert.Single(lockFile.Packages);
-    Assert.Equal(read, package.Source);
+    Assert.Equal(read, package.Ref);
     Assert.Equal("linux", package.Variant);
     JsonElement entry = Assert.Single(
         package.Manifest.GetProperty("variants").EnumerateObject()).Value[0];
@@ -1098,7 +1098,7 @@ public class McmodServiceTests {
     // rule 1), even when it is the recorded source.
     AddLocalDirectory("src", "1.0.0", "x");
     await _ws.Service.Install(["./src"], _options);
-    string source = Assert.Single((await _ws.Lock()).Packages).Source;
+    string source = Assert.Single((await _ws.Lock()).Packages).Ref;
     SortedDictionary<string, string> before = WorkspaceSnapshot();
 
     // Act & Assert
@@ -1225,7 +1225,7 @@ public class McmodServiceTests {
 
     // Assert
     LockedPackage package = Assert.Single((await _ws.Lock()).Packages);
-    Assert.Equal(("1.0.0", $"{Lib}@1.0.0"), (package.Version, package.Source));
+    Assert.Equal(("1.0.0", $"{Lib}@1.0.0"), (package.Version, package.Ref));
     Assert.Equal("lib 1.0.0", _ws.Fs.File.ReadAllText(_ws.Path("lib/lib.dll")));
   }
 
@@ -1241,7 +1241,7 @@ public class McmodServiceTests {
 
     // Assert
     LockedPackage package = Assert.Single((await _ws.Lock()).Packages);
-    Assert.Equal(("1.1.0", Lib, true), (package.Version, package.Source, package.Explicit));
+    Assert.Equal(("1.1.0", Lib, true), (package.Version, package.Ref, package.Explicit));
     Assert.Equal("lib 1.1.0", _ws.Fs.File.ReadAllText(_ws.Path("lib/lib.dll")));
   }
 
@@ -1383,7 +1383,7 @@ public class McmodServiceTests {
     };
     _ws.AddZip("b.zip", b);
     await _ws.Service.Install(["a.zip", "b.zip"], _options);
-    string source = (await _ws.Lock()).Packages.Single(p => p.Id == "example.com/b").Source;
+    string source = (await _ws.Lock()).Packages.Single(p => p.Id == "example.com/b").Ref;
     _ws.AddZip("a.zip", b);
 
     // Act
@@ -1395,7 +1395,7 @@ public class McmodServiceTests {
         [("example.com/b", "1.0.0", true)],
         (await _ws.Service.List()).Select(p => (p.Identity, p.Version, p.Explicit)));
     Assert.False(_ws.Exists("a.txt"));
-    Assert.Equal(source, Assert.Single((await _ws.Lock()).Packages).Source);
+    Assert.Equal(source, Assert.Single((await _ws.Lock()).Packages).Ref);
   }
 
   [Fact]
@@ -1547,7 +1547,7 @@ public class McmodServiceTests {
 
     // Assert
     LockedPackage lib = Assert.Single((await _ws.Lock()).Packages);
-    Assert.Equal(("1.0.0", $"{Lib}@1.0.0"), (lib.Version, lib.Source));
+    Assert.Equal(("1.0.0", $"{Lib}@1.0.0"), (lib.Version, lib.Ref));
     Assert.Equal("lib 1.0.0", _ws.Fs.File.ReadAllText(_ws.Path("lib/lib.dll")));
   }
 
@@ -1563,7 +1563,7 @@ public class McmodServiceTests {
     // Assert: only its own candidates satisfy lib@1.0.0 (prot/lip-workspace.7.scd, "Valid
     // states").
     LockedPackage lib = Assert.Single((await _ws.Lock()).Packages);
-    Assert.Equal(("1.0.0", $"{Lib}@1.0.0"), (lib.Version, lib.Source));
+    Assert.Equal(("1.0.0", $"{Lib}@1.0.0"), (lib.Version, lib.Ref));
   }
 
   [Fact]
@@ -1577,7 +1577,7 @@ public class McmodServiceTests {
     await Assert.ThrowsAsync<DependencyResolutionException>(
         () => _ws.Service.Update([$"{Lib}@1.0.0", $"{Lib}@1.1.0"], _options));
     LockedPackage lib = Assert.Single((await _ws.Lock()).Packages);
-    Assert.Equal(("1.1.0", Lib), (lib.Version, lib.Source));
+    Assert.Equal(("1.1.0", Lib), (lib.Version, lib.Ref));
   }
 
   [Fact]

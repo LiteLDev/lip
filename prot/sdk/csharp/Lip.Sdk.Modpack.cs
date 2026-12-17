@@ -17,6 +17,7 @@
 // default one.
 
 using Lip.Sdk.Mcmod;
+using Lip.Sdk.PackageFile;
 using System.IO.Abstractions;
 
 namespace Lip.Sdk.Modpack;

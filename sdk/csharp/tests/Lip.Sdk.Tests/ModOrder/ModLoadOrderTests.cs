@@ -1,8 +1,8 @@
 using System.IO.Abstractions.TestingHelpers;
 using System.Text.Json;
 using Lip.Sdk.Mcmod;
-using Lip.Sdk.Mcmod.Lock;
 using Lip.Sdk.ModOrder;
+using Lip.Sdk.PackageFile;
 
 namespace Lip.Sdk.Tests.ModOrder;
 
@@ -174,7 +174,7 @@ public class ModLoadOrderTests {
         """).RootElement.Clone(),
     Variant = "",
     Explicit = true,
-    Source = id + "@1.0.0",
+    Ref = id + "@1.0.0",
     Files = [$"mods/{name}/{name}.dll"],
   };
 

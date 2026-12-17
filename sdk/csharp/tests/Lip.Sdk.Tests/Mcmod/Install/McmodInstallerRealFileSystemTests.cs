@@ -4,7 +4,7 @@ using System.Text.Json;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod;
 using Lip.Sdk.Mcmod.Install;
-using Lip.Sdk.Mcmod.Lock;
+using Lip.Sdk.PackageFile;
 using Moq;
 using Semver;
 
@@ -27,9 +27,17 @@ public class McmodInstallerRealFileSystemTests : IDisposable {
   }
 
   public void Dispose() {
-    if (Directory.Exists(_root)) {
-      Directory.Delete(_root, recursive: true);
+    // The runner waits for each hook command to exit, but on Windows the directory of a process
+    // that has just exited (cmd.exe) can stay in use for a moment: delete it again until it goes.
+    for (int attempt = 1; Directory.Exists(_root); attempt++) {
+      try {
+        Directory.Delete(_root, recursive: true);
+      }
+      catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && attempt < 20) {
+        Thread.Sleep(100);
+      }
     }
+
     GC.SuppressFinalize(this);
   }
 
@@ -99,7 +107,7 @@ public class McmodInstallerRealFileSystemTests : IDisposable {
       Manifest = package.Manifest,
       Variant = package.Variant,
       Explicit = true,
-      Source = package.Id,
+      Ref = package.Id,
       Commit = archive.Commit,
       Files = [.. owned],
     }, context);
@@ -744,7 +752,7 @@ public class McmodInstallerRealFileSystemTests : IDisposable {
     Manifest = candidate.Package.Manifest,
     Variant = candidate.Package.Variant,
     Explicit = true,
-    Source = candidate.Source.ToString(),
+    Ref = candidate.Source.ToString(),
     Commit = candidate.Archive.Commit,
     Files = [.. files],
   };

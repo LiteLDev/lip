@@ -19,6 +19,7 @@
 using Flurl.Http;
 using Flurl;
 using Lip.Sdk.Git;
+using Lip.Sdk.Host;
 using System.IO.Abstractions;
 using System.Text;
 
@@ -27,13 +28,14 @@ namespace Lip.Sdk.Infrastructure;
 /// <summary>
 /// Thrown when lip needs an answer from the user but cannot ask for it.
 /// </summary>
-public class CannotAskException(string message) : InvalidOperationException(message) {
+public class CannotAskException(string message, string code = ErrorCodes.PkgOperationFailed)
+    : LipException(code, message) {
 }
 
 /// <summary>
 /// Thrown when a hook command cannot be started or exits with a non-zero code.
 /// </summary>
-public class CommandFailedException : Exception {
+public class CommandFailedException : LipException {
   // No public constructor.
   internal CommandFailedException() => throw null!;
 }
@@ -159,6 +161,14 @@ public interface IUserInteraction {
   Task RunWithProgress(string message, Func<IProgress<double>, Task> action);
 
   /// <summary>
+  /// Reports one progress update (lip-sdk(3), "Progress"); the SDK reports its progress so. The
+  /// task completes once the update is shown; for the update that is Done, once its bar is gone.
+  /// message describes the bar in English, e.g. "Downloading &lt;url&gt;", for a host that shows
+  /// it. By default, each bar is shown through RunWithProgress, as message, with its percentage.
+  /// </summary>
+  Task ReportProgress(Progress progress, string message) => throw null!;
+
+  /// <summary>
   /// Asks the user for a value and returns the answer. Throws CannotAskException when the user
   /// cannot be asked (e.g. standard input is not a terminal).
   /// </summary>
@@ -232,6 +242,8 @@ public sealed class SilentUserInteraction : IUserInteraction {
   public Task PrintError(string message) => throw null!;
 
   public Task RunWithProgress(string message, Func<IProgress<double>, Task> action) => throw null!;
+
+  public Task ReportProgress(Progress progress, string message) => throw null!;
 
   public Task<string> Ask(string question) => throw null!;
 }

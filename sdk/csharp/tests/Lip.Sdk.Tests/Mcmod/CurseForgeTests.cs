@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.Json.Nodes;
 using Lip.Sdk.Mcmod;
-using Lip.Sdk.Mcmod.Lock;
+using Lip.Sdk.PackageFile;
 using CurseForgeApi = Lip.Sdk.Mcmod.CurseForge;
 
 namespace Lip.Sdk.Tests.Mcmod;
@@ -100,7 +100,7 @@ public class CurseForgeTests {
     LockedPackage a = Assert.Single(lockFile.Packages, p => p.Id == "curseforge.com/100");
     Assert.Equal("20.0.0", a.Version);
     Assert.Null(a.Commit);
-    Assert.Equal("curseforge.com/100", a.Source);
+    Assert.Equal("curseforge.com/100", a.Ref);
     Assert.Equal("40.0.0", Assert.Single(lockFile.Packages, p => p.Id == "curseforge.com/200").Version);
     Assert.DoesNotContain(lockFile.Packages, p => p.Id == "curseforge.com/999");
   }

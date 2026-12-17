@@ -3,13 +3,14 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Json;
+using Lip.Sdk.Mcmod;
 using Lip.Sdk.Mcmod.Compat;
 
-namespace Lip.Sdk.Mcmod.Lock;
+namespace Lip.Sdk.PackageFile;
 
 /// Thrown when a state file exists but cannot be read.
 public class LockFormatException(string message, Exception? inner = null)
-    : FormatException(message, inner);
+    : LipException(ErrorCodes.PkgInvalidState, message, inner);
 
 /// Reads and writes the state file (prot/state.json.5.scd, state.schema.json), called the
 /// lock in the code. It is a JSON file (prot/lip-protocol.7.scd), read and written through JsonFile.
