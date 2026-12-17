@@ -196,6 +196,7 @@ final class ToothMigrator {
         JsonObject deps = content.getAsJsonObject("deps");
         if (deps != null) {
             for (String key : new ArrayList<>(deps.keySet())) {
+                if (PackageFileParser.isFakeDependency(key)) continue;
                 String text = deps.get(key).getAsString();
                 if (SemVerCore.Range.parse(text) != null) continue;
                 String answer = ranges.get(key + "\n" + text);

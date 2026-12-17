@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/LiteLDev/lip/sdk/go/internal/depkind"
 	"github.com/LiteLDev/lip/sdk/go/internal/glob"
 	"github.com/LiteLDev/lip/sdk/go/internal/ref"
 	"github.com/LiteLDev/lip/sdk/go/internal/semver"
@@ -236,7 +237,21 @@ func (v *Variant) validate() error {
 		return fmt.Errorf("invalid label: %s", v.Label)
 	}
 	seen := make(map[PackageID]bool, len(v.Dependencies))
+	seenFake := make(map[string]bool)
 	for _, d := range v.Dependencies {
+		switch depkind.ClassifyDependency(d.ID).Kind {
+		case depkind.KindIgnored:
+			continue
+		case depkind.KindFake:
+			if problem := depkind.FakeDependencyProblem(d.ID, d.Range); problem != "" {
+				return fmt.Errorf("%s: %s", d.ID, problem)
+			}
+			if seenFake[d.ID] {
+				return fmt.Errorf("duplicate dependency: %s", d.ID)
+			}
+			seenFake[d.ID] = true
+			continue
+		}
 		id, err := ParsePackageID(d.ID)
 		if err != nil {
 			return err
@@ -400,8 +415,20 @@ func (m *Manifest) ResolveVariant(label, rid string, match PlatformMatcher) (*Va
 		RemoveFiles:   []string{},
 	}
 	seen := map[PackageID]bool{}
+	seenFake := map[string]bool{}
 	for _, v := range selected {
 		for _, d := range v.Dependencies {
+			switch depkind.ClassifyDependency(d.ID).Kind {
+			case depkind.KindIgnored:
+				continue
+			case depkind.KindFake:
+				if seenFake[d.ID] {
+					return nil, fmt.Errorf("an item with the same key has already been added. Key: %s", d.ID)
+				}
+				seenFake[d.ID] = true
+				out.Dependencies = append(out.Dependencies, d)
+				continue
+			}
 			id, err := ParsePackageID(d.ID)
 			if err != nil {
 				return nil, err

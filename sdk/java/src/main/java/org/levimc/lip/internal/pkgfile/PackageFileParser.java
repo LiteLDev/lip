@@ -285,15 +285,18 @@ public final class PackageFileParser {
         JsonObject d = Json.object(o, "deps");
         if (d != null) {
             for (String written : d.keySet()) {
-                String range = Json.string(d, written, true);
                 if (isFakeDependency(written)) {
-                    // A fake dependency that is not defined is ignored, whatever its value.
+                    // A fake dependency that is not defined is ignored, whatever its value
+                    // (prot/lip-package.7.scd, "Dependency kinds"; prot/lip.schema.toml).
+                    if (!isDefinedFakeDependency(written)) continue;
+                    String range = Json.string(d, written, true);
                     String problem = checkFakeDependency(written, range);
                     if (problem != null) throw new IllegalArgumentException("dependency '" + written + "': " + problem);
                     modpack |= written.equals(MODPACK_KEY);
                     library |= written.equals(LIBRARY_KEY);
                     continue;
                 }
+                String range = Json.string(d, written, true);
                 String key = SourceChecks.expandShort(written);
                 String reason = checkDependencyKey(key);
                 if (reason != null) throw new IllegalArgumentException("dependency '" + key + "': " + reason);

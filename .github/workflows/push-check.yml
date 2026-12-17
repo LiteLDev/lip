@@ -126,8 +126,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/e2e"
           cat > "$RUNNER_TEMP/e2e/e2e-server.sh" <<'EOF'
           #!/usr/bin/env bash
-          # Run by the user that runs lip: in a new directory, installs LeviLamina with lip install, as a
-          # user does, runs the server with lip run, sends it list once it has started and stop once it has
+          # Run by the user that runs lip: in a new directory, sets up the server with LeviLamina,
+          # runs the server with lip run, sends it list once it has started and stop once it has
           # answered, and fails unless LeviLamina was loaded, the server started and answered list, and lip
           # run exited with 0. Usage: e2e-server.sh LIP, where LIP is the lip to run.
           # Without -e: the checks below say how lip run failed.
@@ -160,7 +160,7 @@ jobs:
           }
 
           # --accept-rosetta-license: nothing here can answer the question of lip on a Mac with Apple silicon.
-          with_deadline 720 "$lip" install LeviLamina --accept-eula --accept-rosetta-license || exit 1
+          with_deadline 720 "$lip" setup --loader levilamina --accept-eula --accept-rosetta-license || exit 1
 
           : > server.log
           # Waits up to ten minutes until server.log has the line $1; fails once lip run has exited.

@@ -46,6 +46,11 @@ public class InstallCommand(LipWorkspace workspace, IUserInteraction userInterac
         _workspace, settings.AcceptRosettaLicense, settings.Yes, GameConsent.License,
         settings.AcceptEula);
     Engine engine = await _workspace.OpenEngineAsync(cancellationToken);
+    if (!settings.DryRun) {
+      await LipClients.ConfirmLeftOutForPlanAsync(
+          _workspace, engine, settings.Packages, update: false, cancellationToken);
+    }
+
     bool ignoreScripts = await _workspace.IgnoreScriptsAsync(settings.NoHooks, cancellationToken);
     using IDisposable? tx = settings.DryRun ? null : Invocation.Current.EnterTransaction();
     await engine.InstallAsync(

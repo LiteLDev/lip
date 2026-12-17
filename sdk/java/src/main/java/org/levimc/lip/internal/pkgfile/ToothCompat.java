@@ -136,6 +136,16 @@ public final class ToothCompat {
             noNull(v, "dependencies", "assets", "preserve_files", "remove_files", "scripts");
             JsonObject d = Json.object(v, "dependencies");
             for (String k : d == null ? new LinkedHashSet<String>() : d.keySet()) {
+                if (PackageFileParser.isFakeDependency(k)) {
+                    if (!PackageFileParser.isDefinedFakeDependency(k)) continue;
+                    String fakeVal = Json.string(d, k, true);
+                    if (PackageFileParser.checkFakeDependency(k, fakeVal) != null) {
+                        throw new IllegalArgumentException("dependency " + k);
+                    }
+                    if (deps.has(k)) throw new MergeConflict("variants labeled the same both depend on " + k, false);
+                    deps.addProperty(k, fakeVal);
+                    continue;
+                }
                 if (deps.has(k)) throw new MergeConflict("variants labeled the same both depend on " + k, false);
                 deps.addProperty(k, SemVerCore.Range.parse(Json.string(d, k, true)).toString());
             }
@@ -378,6 +388,14 @@ public final class ToothCompat {
             str(v, "platform");
             JsonObject deps = obj(v, "dependencies");
             for (String k : deps == null ? new LinkedHashSet<String>() : deps.keySet()) {
+                if (PackageFileParser.isFakeDependency(k)) {
+                    if (!PackageFileParser.isDefinedFakeDependency(k)) continue;
+                    String fakeVal = Json.string(deps, k, true);
+                    if (PackageFileParser.checkFakeDependency(k, fakeVal) != null) {
+                        throw new IllegalArgumentException("dependency " + k);
+                    }
+                    continue;
+                }
                 if (PackageFileParser.checkDependencyKey(k) != null || SemVerCore.Range.parse(Json.string(deps, k, true)) == null) {
                     throw new IllegalArgumentException("dependency " + k);
                 }
@@ -707,6 +725,13 @@ public final class ToothCompat {
             LinkedHashMap<String, String> depSrc = pf != null && pf.dependencies != null ? pf.dependencies : root.dependencies;
             JsonObject deps = new JsonObject();
             for (Map.Entry<String, String> e : depSrc == null ? new LinkedHashMap<String, String>().entrySet() : depSrc.entrySet()) {
+                if (PackageFileParser.isFakeDependency(e.getKey())) {
+                    if (PackageFileParser.isDefinedFakeDependency(e.getKey())
+                            && PackageFileParser.MODPACK_RANGE.equals(e.getValue())) {
+                        deps.addProperty(e.getKey(), PackageFileParser.MODPACK_RANGE);
+                    }
+                    continue;
+                }
                 String id = netPackageId(e.getKey());
                 if (id == null || e.getValue() == null) continue; // lip v0.37.0 ignores invalid dependencies
                 SemVerCore.Range r = p == null ? SemVerCore.Range.parse(e.getValue()) : SemVerCore.Range.parseNpm(e.getValue());

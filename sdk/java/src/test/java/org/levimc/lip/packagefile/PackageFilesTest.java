@@ -534,4 +534,47 @@ public class PackageFilesTest {
             assertEquals(s, PackageTemplates.render(ToothTemplates.text(s), new JsonObject()));
         }
     }
+
+    @Test
+    public void migrateToothWithAtDependenciesPreservesFakeAndIgnoresUnknown() throws Exception {
+        tooth(format3("""
+                "tooth": "github.com/test/lib", "version": "1.0.0",
+                "variants": [{
+                  "platform": "win-x64",
+                  "dependencies": {
+                    "@library": "*",
+                    "@modpack": "*",
+                    "@future": "whatever",
+                    "@future_num": 42,
+                    "@future_obj": { "k": true },
+                    "@Modpack": "ignored",
+                    "github.com/LiteLDev/minecraft": ">=1.21.0"
+                  },
+                  "assets": [{ "type": "self", "placements": [{ "type": "file", "src": "a.txt", "dest": "a.txt" }] }]
+                }]
+                """));
+        PackageFiles.migrate(directory(), new FakeAsker(), null);
+        String text = new String(Files.readAllBytes(new File(directory(), "lip.toml").toPath()), StandardCharsets.UTF_8);
+        assertTrue(text, text.contains("\"@library\" = \"*\""));
+        assertTrue(text, text.contains("\"@modpack\" = \"*\""));
+        assertFalse(text, text.contains("@future"));
+        assertFalse(text, text.contains("@Modpack"));
+        PackageDocument.Entry entry = migrated().variants.get("").get(0);
+        assertTrue(entry.modpack);
+        assertTrue(entry.library);
+    }
+
+    @Test
+    public void migrateToothWithInvalidFakeDependencyFails() {
+        for (String bad : Arrays.asList("\"@library\": \"^1.0.0\"", "\"@modpack\": \"\"", "\"@library\": 123")) {
+            String raw = format3("\"tooth\": \"github.com/test/bad\", \"version\": \"1.0.0\", "
+                    + "\"variants\": [{\"platform\": \"win-x64\", \"dependencies\": {" + bad + "}}]");
+            try {
+                ToothCompat.format3(JsonParser.parseString(raw).getAsJsonObject());
+                fail("accepted " + bad);
+            } catch (IllegalArgumentException expected) {
+                // expected
+            }
+        }
+    }
 }

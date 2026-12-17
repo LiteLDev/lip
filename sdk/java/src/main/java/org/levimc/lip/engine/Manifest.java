@@ -255,15 +255,19 @@ final class Manifest {
         JsonObject deps = object(o, "deps");
         if (deps != null) {
             for (String written : deps.keySet()) {
-                String range = string(deps, written, true);
                 String key = written;
                 if (isVirtualDependency(key)) {
+                    // Any "@" key other than "@modpack" and "@library" is ignored, whatever its value
+                    // (prot/lip-package.7.scd, "Dependency kinds"; prot/lip.schema.toml).
+                    if (!MODPACK_KEY.equals(key) && !LIBRARY_KEY.equals(key)) continue;
+                    String range = string(deps, written, true);
                     String problem = checkVirtualDependency(key, range);
                     if (problem != null) throw new IllegalArgumentException("dependency '" + key + "': " + problem);
                     if (MODPACK_KEY.equals(key)) e.modpack = true;
                     if (LIBRARY_KEY.equals(key)) e.library = true;
                     continue;
                 }
+                String range = string(deps, written, true);
                 key = Source.expandBare(key); // a bare name is a repository of LiteLDev ("deps" of lip.toml(5))
                 String reason = checkDependencyKey(key);
                 if (reason != null) throw new IllegalArgumentException("dependency '" + key + "': " + reason);

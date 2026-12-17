@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/LiteLDev/lip/sdk/go/internal/depkind"
 	"github.com/LiteLDev/lip/sdk/go/internal/doc"
 	"github.com/LiteLDev/lip/sdk/go/internal/glob"
 	"github.com/LiteLDev/lip/sdk/go/internal/manifest"
@@ -333,6 +334,9 @@ func (c *migration) content(m *mergedVariant, rid, field string) (*doc.Object, e
 	content.Delete("side")
 	content.Delete("platform")
 	for _, d := range m.deps {
+		if depkind.IsFake(d.ID) {
+			continue
+		}
 		if _, err := semver.ParseVersionRange(d.Range); err == nil {
 			continue
 		}

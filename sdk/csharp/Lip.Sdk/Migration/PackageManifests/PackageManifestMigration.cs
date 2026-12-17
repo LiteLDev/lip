@@ -221,6 +221,18 @@ internal static partial class PackageManifestMigration {
       Dictionary<PackageId, SemVersionRange> dependencies = [];
       foreach (KeyValuePair<string, string> kvp in
           p?.Dependencies ?? manifestV2.Dependencies ?? []) {
+        if (DependencyKinds.IsIgnored(kvp.Key)) {
+          continue;
+        }
+
+        if (DependencyKinds.IsDefinedFake(kvp.Key)) {
+          if (kvp.Value == DependencyKinds.FakeRange) {
+            dependencies[PackageId.Fake(kvp.Key)] = SemVersionRange.All;
+          }
+
+          continue;
+        }
+
         try {
           dependencies[PackageId.Parse(kvp.Key)] = p is null
               ? SemVersionRange.Parse(kvp.Value)

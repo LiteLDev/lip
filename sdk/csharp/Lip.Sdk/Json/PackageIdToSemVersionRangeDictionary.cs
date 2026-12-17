@@ -27,6 +27,37 @@ internal class PackageIdToSemVersionRangeDictionary : JsonConverter<Dictionary<P
 
       string? propertyName = reader.GetString()
           ?? throw new JsonException("Expected the name of a dependency, but found none.");
+
+      // Any "@" key other than "@modpack" and "@library" is ignored, whatever its value
+      // (prot/lip-package.7.scd, "Dependency kinds").
+      if (DependencyKinds.IsIgnored(propertyName)) {
+        if (!reader.Read()) {
+          throw new JsonException("The dependencies object ends unexpectedly.");
+        }
+
+        reader.Skip();
+        continue;
+      }
+
+      if (DependencyKinds.IsDefinedFake(propertyName)) {
+        if (!reader.Read()) {
+          throw new JsonException("The dependencies object ends unexpectedly.");
+        }
+
+        if (reader.TokenType != JsonTokenType.String) {
+          throw new JsonException($"The value of '{propertyName}' must be \"{DependencyKinds.FakeRange}\","
+              + $" but it is {JsonTokenNames.Of(reader.TokenType)}.");
+        }
+
+        string fakeValue = reader.GetString() ?? "";
+        if (DependencyKinds.FakeProblem(propertyName, fakeValue) is { } problem) {
+          throw new JsonException($"The dependency '{propertyName}': {problem}.");
+        }
+
+        dictionary.Add(PackageId.Fake(propertyName), SemVersionRange.All);
+        continue;
+      }
+
       PackageId key;
       try {
         key = PackageId.Parse(propertyName);
@@ -65,7 +96,7 @@ internal class PackageIdToSemVersionRangeDictionary : JsonConverter<Dictionary<P
 
     foreach (KeyValuePair<PackageId, SemVersionRange> kvp in value) {
       writer.WritePropertyName(kvp.Key.ToString());
-      writer.WriteStringValue(kvp.Value.ToString());
+      writer.WriteStringValue(kvp.Key.IsFake ? DependencyKinds.FakeRange : kvp.Value.ToString());
     }
 
     writer.WriteEndObject();

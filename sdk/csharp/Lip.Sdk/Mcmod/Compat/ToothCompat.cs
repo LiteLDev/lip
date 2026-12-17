@@ -176,7 +176,7 @@ internal static class ToothCompat {
     if (merged.Dependencies.Count > 0) {
       JsonObject dependencies = [];
       foreach ((PackageId id, Semver.SemVersionRange range) in merged.Dependencies) {
-        dependencies[id.ToString()] = range.ToString();
+        dependencies[id.ToString()] = id.IsFake ? DependencyKinds.FakeRange : range.ToString();
       }
 
       entry["deps"] = dependencies;
