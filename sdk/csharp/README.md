@@ -1,133 +1,201 @@
 # Lip.Sdk
 
 The C# SDK of [lip](https://github.com/LiteLDev/lip): the package format, the catalogue of
-levimc.org, `levimc://` links, and the operations on a workspace of a Minecraft Bedrock server
-with LeviLamina, as the `lip` command-line program carries them out. `lip` itself is built on
-this SDK.
+levimc.org, `levimc://` links, and the operations on a workspace of a Minecraft Bedrock server or
+client, as `lip` carries them out. `lip` itself is built on this SDK.
 
 What the SDK does is what the lip protocol ([`prot/`](https://github.com/LiteLDev/lip/tree/main/prot))
 defines, and the fixtures of [`conformance/`](https://github.com/LiteLDev/lip/tree/main/conformance)
-check it. The API of the SDK is declared in
-[`prot/sdk/csharp/`](https://github.com/LiteLDev/lip/tree/main/prot/sdk/csharp); this file introduces it.
+check it.
 
 ```shell
 dotnet add package Lip.Sdk
 ```
 
-The package is for .NET 10. Its assembly is `Lip.Sdk`, and its namespaces start with
-`Lip.Sdk`.
+The package is for .NET 10. Its assembly is `Lip.Sdk`; each module of `lip-sdk(3)` is the
+namespace `Lip.Sdk.<Module>`, such as `Lip.Sdk.Catalog`, with PascalCase names.
 
 ## API
 
-The API is what the clients of the SDKs of lip need: the commands of `lip` itself, and the
-capabilities that the launchers need of every SDK of lip (the Go and Java SDKs provide the same
-ones). By capability:
+[`lip-sdk(3)`](https://github.com/LiteLDev/lip/blob/main/prot/lip-sdk.3.scd) defines the API of every SDK of lip in neutral terms: its modules,
+operations, data types, error codes, progress stages and host interfaces. It is normative; this
+file only introduces it, and where the two disagree, `lip-sdk(3)` is right.
+[`prot/sdk/csharp/`](https://github.com/LiteLDev/lip/blob/main/prot/sdk/csharp) declares the C# spelling of each item.
 
-| Capability | API |
-|---|---|
-| Install, update, uninstall, dry run | `LipClient.Install`, `Update`, `Uninstall`, `UpdateMods`; `OperationResult` |
-| Installed packages | `LipClient.List`, `ListPackages`; `InstalledPackage`, `LockedPackage`, `LockStore` |
-| Setting up a workspace | `LipClient.Setup` (`SetupRequest`, `GameBuild`), `GameVersions`, `LoaderVersions`, `PackageVersions` |
-| Running the server | `LipClient.Run` (`ServerRunOptions`, `IProgramStarter`) |
-| Package arguments and sources | `Ref`, `PackageArguments`, `PackageNames`, `GitRef`, `VersionRange` |
-| The user: messages, progress, questions, hooks | `IUserInteraction` (`ReportProgress`: `Progress`, `ProgressStage`, `ProgressUnit`), `SilentUserInteraction`; `noHooks`, `assumeYes`, `confirmed` |
-| Errors | `LipException` (`Code`), `ErrorCodes` |
-| The invocation | `Invocation` (below) |
-| The catalogue: index, detail, readmes | `ModCatalogClient`, `CatalogIndex`, `CatalogMod`, `CatalogDetail`, `CatalogVersion` |
-| Search, filters, popularity | `CatalogQuery`, `CatalogFilter`, `CatalogSort`, `FeaturedTag`, `CatalogPopularity` |
-| Compatibility with a workspace, the loader | `CatalogCompatibility`, `CatalogWorkspace`, `LoaderSupport` |
-| CurseForge | `CurseForgeCatalogClient` (browsing), `Mcmod.CurseForge` (packages) |
-| `levimc://` links | `LipUri` |
-| Configuration files of mods | `LipClient.ListModConfigs`, `ReadConfigFile`, `LoadConfigSchema`, `WriteConfigFile`; `ConfigSchema`, `SchemaReport`, `TomlJson` |
-| Server configuration | `ServerProperties`, `PlayerLists` |
-| Modpacks | `LipClient.PlanModpack`, `ExportModpack`; a modpack file is installed by `Install` |
-| Local content | `Install` with a path; `LocalContent.Read`, `IsPackage`, `ZipSource`, `DirectorySource` |
-| Package files | `LipClient.Init`, `Migrate`; `PackageFile.PackageFiles`; the editor of `lip pkg` (`PackageFile`) |
-| Configuration of lip, GitHub proxy, region | `LipClient.ConfigGet`, `ConfigSet`, `ConfigList`, `ConfigDelete`, `GithubProxy`, `EffectiveGithubProxy`, `AutomaticGithubProxy`; `MainlandChina` |
-| Cache | `LipClient.CacheClean`, `CacheService`, `LipDirectories` |
+The C#, Go and Java SDKs have the same capabilities: every item of `lip-sdk(3)` is in all three,
+with the same names (in each language's casing), the same data structures and the same effects
+on files and the network. lip, or a launcher such as LeviLauncher, could be built on any of
+them. A public item that `lip-sdk(3)` does not declare is not part of the API, and may change in
+any release.
 
-The C# SDK has no API for the load order of mods, for mapping the mods of an instance to the
-catalogue, for the size of the cache, or for the name of the application in its messages.
+### Capabilities
 
-### Commands: `Lip.Sdk.PublicApi`
+The same table is in the README of each SDK. The `lip-sdk(3)` column names each item as
+`lip-sdk(3)` does; the last column gives the public name that the C# SDK exports for it today,
+and — marks an item that it does not have yet.
 
-`LipClient` carries out the commands of lip on a workspace.
+| Module | Capability | `lip-sdk(3)` | C# |
+|---|---|---|---|
+| `ids` | Package ids, variants, identities | `ids.isValidId`, `ids.isValidVariant`, `ids.packageKey`, `ids.identity`, `ids.displayId` | `PackageIds.IsValid`, `PackageId.IsValidVariant`, `PackageNames.Fold`, `PackageIds.Identity`, `InternalPackages.Display` |
+| `ids` | Package specs `id[#variant][@version]` | `ids.parseSpec`, `PackageSpec` | `PackageArguments.Parse`, — |
+| `ids` | Dependency kinds: fake, ignored, short, virtual, normal | `ids.classifyDependency`, `DependencyKey` | `DependencyKinds.Classify`, `DependencyKey` |
+| `ids` | `levimc://` links | `ids.parseLink`, `ids.formatLink`, `ids.isLink`, `ids.linkFromArgs`, `DeepLink.packageArgument`, `DeepLink` | `LipUri.Parse`, `LipUri.Format`, `LipUri.IsDeepLink`, `LipUri.FromArgs`, `LipUri.PackageArgument`, `LipUri` |
+| `versions` | SemVer, ranges, prerelease and stable | `versions.parse`, `versions.compare`, `versions.isPrerelease`, `versions.isStable`, `versions.satisfies`, `SemVer` | —, `VersionOrder.CompareVersions`, `VersionOrder.IsPrerelease`, `VersionOrder.IsStable`, `VersionRange.IsSatisfiedBy`, — |
+| `versions` | Game versions | `versions.parseGame`, `versions.gameSatisfies`, `versions.gamesEqual`, `GameVersion` | `GameVersions.ParseGame`, `GameVersions.Satisfies`, `GameVersions.GamesEqual`, `Versions.GameVersion` |
+| `catalog` | Client, index, detail, stats, cache with a stale flag | `catalog.open`, `CatalogClient.load`, `CatalogClient.detail`, `CatalogClient.stats`, `CatalogClient`, `CatalogIndex`, `Package`, `Detail` | —, `ModCatalogClient.GetIndexAsync`, `ModCatalogClient.GetDetailAsync`, —, `ModCatalogClient`, `CatalogIndex`, `CatalogMod`, `CatalogDetail` |
+| `catalog` | Search, sorts, facets (tags, featured tags, categories, licence families) | `catalog.search`, `catalog.facets`, `catalog.categories`, `catalog.licenseFamily`, `catalog.sorts`, `catalog.featuredTags`, `Query`, `FeaturedTag` | `CatalogQuery.Select`, —, `CatalogQuery.CategoriesOf`, `CatalogQuery.LicenseFamily`, `CatalogSort`, `CatalogQuery.FeaturedTags`, `CatalogQuery`, `FeaturedTag` |
+| `catalog` | Offered variants, legacy client variants | `catalog.offeredVariants`, `catalog.installVariant`, `catalog.legacyClientBase` | `CatalogVersion.OfferedVariants`, `LegacyVariants.InstallVariant`, `LegacyVariants.Base` |
+| `catalog` | Compatibility, the loader list | `catalog.fits`, `catalog.runsOn`, `CatalogClient.loaderList`, `LoaderList` | `CatalogCompatibility.IsCompatible`, `CatalogMod.RunsOn`, `ModCatalogClient.GetLoaderDbAsync`, `LoaderDb` |
+| `catalog` | Game versions of a side and platform | `CatalogClient.gameVersions` | `ModCatalogClient.GetGameVersionsAsync` |
+| `catalog` | Versions that a file of the catalogue lists (for user interfaces only) | `CatalogClient.versionList` | `ModCatalogClient.GetVersionsAsync` |
+| `catalog` | Install planner, setup target | `catalog.decide`, `catalog.setupTarget`, `InstallPlan`, `SetupTarget` | `InstallPlanner.Decide`, `InstallPlanner.SetupTargetOf`, `InstallPlan`, `SetupTarget` |
+| `curseforge` | Packages of CurseForge, with the API key the host gives | `curseforge.open`, `CurseForgeClient.packages`, `curseforge.fileVersion`, `curseforge.fileGroups` | `CurseForgeCatalogClient` (constructor), `Mcmod.CurseForge.Versions`, —, — |
+| `curseforge` | Browsing (pages of 50, at most 10000) | `CurseForgeClient.browse`, `CurseForgeFeed` | `CurseForgeCatalogClient.Feed`, `CurseForgeFeed` |
+| `packagefile` | `lip.toml`: parse, serialize, select an entry | `packagefile.parse`, `PackageFile.serialize`, `PackageFile.selectEntry`, `PackageFile`, `Entry` | `PackageFileParser.Parse`, —, `PackageFileDocument.SelectEntry`, `Mcmod.PackageFileDocument`, `Mcmod.PackageEntry` |
+| `packagefile` | `state.json`, journal and lock | `packagefile.readState`, `packagefile.stateFileName`, `packagefile.journalFileName`, `packagefile.lockFileName`, `StateFile`, `StateGame` | `LockStore.Load`, `LockStore.FileName`, `LockStore.JournalFileName`, `LockStore.MutexFileName`, `LockFile`, `LockedGame` |
+| `packagefile` | `init`, migrating `tooth.json` | `packagefile.init`, `packagefile.migrate` | `PackageFiles.InitAsync`, `PackageFiles.MigrateAsync` |
+| `packagefile` | The editor of a package file | `Draft.check`, `Draft.set`, `Draft.save`, `Draft` | `PackageDraftChecks.Document`, —, `PackageDraft.ToJson`, `PackageDraft` |
+| `engine` | Plan, install, update, uninstall (dry run, ignore scripts, no dependencies) | `engine.open`, `Engine.plan`, `Engine.install`, `Engine.update`, `Engine.uninstall`, `Engine`, `EngineOptions`, `OperationOptions` | `EngineFactory.Open`, `Engine.PlanAsync`, `Engine.InstallAsync`, `Engine.UpdateAsync`, `Engine.UninstallAsync`, `Engine`, `EngineOptions`, `OperationOptions` |
+| `engine` | Installed packages (explicit, implicit), the game | `Engine.list`, `Engine.packages`, `Engine.game` | `Engine.ListAsync`, `Engine.PackagesAsync`, `Engine.GameAsync` |
+| `engine` | Recovery | `Engine.hasJournal`, `Engine.recover` | `Engine.HasJournalAsync`, `Engine.RecoverAsync` |
+| `engine` | Adoption and local content (`<workspace>/.lip/local/<sha256>`) | `Engine.adopt`, `engine.readLocal`, `Engine.store`, `Engine.importLocalMod`, `Engine.releaseLocalMod` | `Engine.AdoptAsync`, `EngineFactory.ReadLocalAsync`, `Engine.StoreAsync`, `Engine.ImportLocalModAsync`, `Engine.ReleaseLocalModAsync` |
+| `engine` | Mod folders | `Engine.importModFolder`, `Engine.releaseModFolder` | —, — |
+| `engine` | Cache | `Engine.cacheClean`, `Engine.cacheSize` | `Engine.CacheCleanAsync`, `Engine.CacheSizeAsync` |
+| `engine` | Hook confirmation | `HookConfirmation` | `Host.HookConfirmation` |
+| `config` | `config.toml` of both scopes | `config.open`, `ConfigStore.get`, `ConfigStore.list`, `ConfigStore.set`, `ConfigStore.delete`, `Scope`, `config.language`, `config.runHooks`, `config.restart`, `config.githubProxy` | `ConfigStore` (constructor), `ConfigStore.GetAsync`, `ConfigStore.ListAsync`, `ConfigStore.SetAsync`, `ConfigStore.DeleteAsync`, `Scope`, `ConfigStore.LanguageKey`, `ConfigStore.RunHooksKey`, `ConfigStore.RestartKey`, `ConfigStore.GithubProxyKey` |
+| `config` | GitHub proxy | `config.normalizeGithubProxy`, `config.isValidGithubProxy`, `config.describeGithubProxy`, `config.effectiveGithubProxy`, `config.rewrite`, `config.probe` | `GithubProxy.Normalize`, `GithubProxy.IsValid`, `GithubProxy.Describe`, `GithubProxy.Effective`, `GithubProxy.Rewrite`, `GithubProbe.Check` |
+| `config` | Region and the proxy of environment variables (pure) | `config.isMainlandChina`, `config.proxyFromEnvironment` | `Region.IsMainlandChina`, — |
+| `modconfig` | Configuration files of mods | `modconfig.files`, `modconfig.read`, `modconfig.check`, `modconfig.save`, `SchemaSource`, `Report` | `ModConfigService.Files`, `ModConfigService.ReadAsync`, `ModConfigService.CheckAsync`, `ModConfigService.SaveAsync`, —, `ConfigReport` |
+| `modconfig` | Their editor | `ConfigEditor.set`, `ConfigEditor.addMember`, `ConfigEditor.addElement`, `ConfigEditor.remove`, `ConfigEditor.isReadOnly` | `ConfigEditor.Set`, `ConfigEditor.AddMember`, `ConfigEditor.AddElement`, `ConfigEditor.Remove`, `ConfigEditor.IsReadOnly` |
+| `serverfiles` | `server.properties`, typed properties | `serverfiles.parseProperties`, `ServerProperties.get`, `ServerProperties.set`, `ServerProperties.serialize`, `serverfiles.properties` | `ServerProperties.Parse`, `ServerProperties.Find`, `ServerProperties.Set`, `ServerProperties.Serialize`, `ServerProperties.Properties` |
+| `serverfiles` | `allowlist.json`, `permissions.json` (text edits) | `serverfiles.addPlayer`, `serverfiles.removePlayer`, `Player` | `PlayerLists.Allow`, —, — |
+| `modpack` | Modpacks (kinds `mod`, `behaviorPack`, `resourcePack`, `skinPack`, `world`, `config`, `file`) | `modpack.plan`, `ModpackPlan.manifest`, `ModpackPlan.write`, `ModpackPlan`, `Kind` | `ModpackExport.Plan`, `ModpackExport.Manifest`, `ModpackExport.WriteAsync`, `ModpackPlan`, `ModpackItemKind` |
+| `modorder` | Load order of mods (`mods/.load_order.json`) | `modorder.compute`, `modorder.write`, `modorder.load`, `modorder.legacyPreferred` | `ModLoadOrder.ComputeAsync`, `ModLoadOrder.WriteAsync`, `ModLoadOrder.LoadAsync`, `ModLoadOrder.LegacyPreferred` |
+| `sources` | Archive sources (directory, zip) | `sources.directory`, `sources.zip`, `ArchiveSource` | `DirectorySource` (constructor), `Mcmod.ZipSource`, `ISource` |
+| `sources` | Git remote (User-Agent `git/2.0 (<appName>)`), in-memory object cache | `GitRemote.listRefs`, `GitRemote.listTree`, `GitRemote.fetchBlobs`, `GitRemote`, `ObjectCache` | `GitRemoteClient.ListRefs`, `GitRemoteClient.ListTree`, `GitRemoteClient.FetchBlobs`, `GitRemoteClient`, `GitObjectCache` |
+| `host` | Host interfaces (below) | `Host`, `GameProvider`, `CommandRunner`, `Reporter`, `Confirmer`, `Environment`, `Unattended` | `HostServices`, `IGameProvider`, `ICommandRunner`, `IReporter`, `IConfirmer`, `IEnvironment`, `Unattended` |
+| every module | Errors (`ERR_*` codes) | `Error` | `LipException` |
+| every module | Progress | `Progress` | `Progress` |
 
-```csharp
-using Lip.Sdk.Infrastructure;
-using Lip.Sdk.PublicApi;
+### Known gaps
 
-LipClient client = LipClient.Create(
-    new System.IO.Abstractions.FileSystem(), userInteraction, hookOutput: null,
-    workspace: "/srv/bedrock");
-OperationResult result = await client.Install(["github.com/LiteLDev/LeviLamina"], dryRun: true);
-```
+The C# SDK does not yet match the "Spelling" of [`lip-sdk(3)`](https://github.com/LiteLDev/lip/blob/main/prot/lip-sdk.3.scd): some of its names,
+types and namespaces differ from the ones that page prescribes, and some items are missing. It is
+being aligned with `lip-sdk(3)`, which is normative.
 
-- **The workspace** is the `workspace` given to `Create`, an absolute path; without it, the
-  working directory of the current invocation (below).
-- **The user** is reached through `IUserInteraction` (`Lip.Sdk.Infrastructure`): messages,
-  progress, and the questions that a command asks. An implementation that cannot ask throws
-  `CannotAskException`.
-- **Dry run**: every operation takes `dryRun`, which plans the operation without changing
-  anything. `OperationResult` says what the operation changed, or would change.
-- **Confirmation**: `confirmed`, `assumeYes`, `noHooks`, `acceptEula` and
-  `acceptRosettaLicense` are the options of the commands of the same names
-  (`prot/lip.1.scd`).
-- **Cancellation**: each operation takes a `CancellationToken`. A cancelled operation is
-  undone as one that fails is (`prot/lip-workspace.7.scd`, "Atomicity").
-- **Sessions**: an `OperationSession` lets operations that come one after another share what
-  they read of the network.
-- **Hooks**: the output of hook commands goes to the stream that `hookOutput` opens for each,
-  or to the standard error of the invocation.
+### Common contracts
 
-### The invocation: `Lip.Sdk.Infrastructure.Invocation`
+- **Errors** are thrown as `LipException`, whose `Code` is the code. The codes, `ERR_*`, are one table in `lip-sdk(3)`, "Errors", the
+  same in every SDK; a host maps them to its own texts and must not match the text of a message.
+  A failure of the host's own interfaces keeps the code or the error that the host gave.
+- **Progress** is one record, `Progress {id, stage, package, unit, current, total, done}`,
+  reported to the host's `IReporter`. Its stages are `task`, `resolve`, `git_fetch`, `download`,
+  `extract`, `place`, `scripts`, `remove` and `cache_clean`; its units `packages`, `objects`,
+  `blobs`, `bytes`, `files` and `commands`. A `total` of 0 means unknown.
+- **Cancellation**: every I/O operation has a name that ends in `Async` and a final `CancellationToken`. A cancelled operation fails with
+  `ERR_PKG_TASK_CANCELLED`; a workspace operation that is cancelled while it changes the
+  workspace is undone ([`lip-workspace(7)`](https://github.com/LiteLDev/lip/blob/main/prot/lip-workspace.7.scd), "Atomicity").
 
-An `Invocation` is the context of one call into the SDK: the working directory, environment
-variables and standard streams that its operations use, and what asks them to stop, to detach
-or to cancel. A host that carries out one call at a time needs nothing more than the default,
-the process itself (`Invocation.Process`). A host that carries out several calls at once, each
-for a different caller (as `lip` does for the clients of its daemon), creates an `Invocation`
-for each and makes it current with `Invocation.Use`; the current one flows with the
-asynchronous work of the call, so that concurrent calls do not share a working directory, a
-console or a cancellation. `RequestStop`, `RequestDetach`, `RequestCancellation` and `Abandon`
-ask the operations of an invocation to end. The SDK registers no handler of the signals of the
-process: which signals ask for which is for the host to decide.
+## Dependency kinds
 
-### The catalogue: `Lip.Sdk.Catalog`
+Each key of the `deps` of an entry, with its value, is classified by the first of these rules that
+applies ([`lip-package(7)`](https://github.com/LiteLDev/lip/blob/main/prot/lip-package.7.scd), "Dependency kinds"); `DependencyKinds.Classify`
+does it:
 
-- `ModCatalogClient` reads the catalogue of levimc.org (`prot/lip-catalog.7.scd`), with its
-  cache.
-- `CatalogPopularity` ranks mods, `CatalogCompatibility` tells whether a version fits a
-  workspace, `CatalogQuery` searches and filters.
-- `CurseForgeCatalogClient` reads the projects of CurseForge.
+| Kind | Key | Meaning |
+|---|---|---|
+| Fake | `@modpack` or `@library`, compared case-sensitively, with the value `"*"` | Names nothing and is never resolved. `@modpack` marks the entry as that of a modpack; `@library` marks the package as a library, which a client of the catalogue or a launcher may show as such, and changes nothing else. Either with another value is not valid. |
+| Ignored | any other key that starts with `@`, whatever its value, such as `@foo` or `@Modpack` | Names nothing, is never resolved, and is ignored. |
+| Short | a key whose location (the part before `#`) has no `/`, such as `LeviLamina` | Stands for `github.com/LiteLDev/<key>`, its variant kept, which these rules classify again. |
+| Virtual | `github.com/LiteLDev/minecraft`, the canonical name, or `github.com/LiteLDev/bds`, a legacy alias read as `minecraft` with the same variant | The game of the workspace, never read from a repository. Its variant, the build hint, is `""`, `windows` or `linux`; an entry of the client takes only `""`. `bds#linux` is `minecraft#linux`; its `canonical` form is `github.com/LiteLDev/minecraft[#<variant>]`. |
+| Normal | anything else: `<id>` or `<id>#<variant>` | Depends on the packages of that remote repository source. |
 
-### Links: `Lip.Sdk.Mcmod.LipUri`
+By a transitional rule, every entry of LeviLamina, CrashLogger, bedrock-runtime-data, PeEditor and
+PreLoader (`github.com/LiteLDev/...`) is read as if it had `"@library" = "*"`.
 
-`LipUri.TryParse` and `LipUri.Parse` read a `levimc://` link (`prot/lip-uri.7.scd`, "Reading a
-link"); `LipUri.Format`, and `ToString` of a link that was read, write its canonical form
-("Writing a link").
+A program that writes a game dependency, or a game request, writes `github.com/LiteLDev/minecraft`,
+with `#windows` or `#linux` when it names a build, and reads `github.com/LiteLDev/bds` as well. A
+modpack that `lip pkg export` writes depends on `github.com/LiteLDev/minecraft`, or on
+`github.com/LiteLDev/minecraft#linux` when the build hint of the game of the workspace is `linux`
+([`lip-pkg(1)`](https://github.com/LiteLDev/lip/blob/main/prot/lip-pkg.1.scd), "lip pkg export").
 
-### CurseForge
+## The game
 
-The SDK has no CurseForge API key of its own. A program that installs packages of CurseForge,
-or lists its projects, sets one before it does:
+The game is not a package: an engine resolves only normal dependencies, and asks the host for the
+virtual ones. When an installation or an update needs a game that the workspace does not have, the
+SDK asks `IConfirmer.ConfirmGameAsync` with the game the workspace has, or none, and the game it needs. When the host
+agrees, the SDK calls `IGameProvider.InstallAsync` before the operation starts to change the workspace; otherwise
+the operation fails with `ERR_PKG_GAME_VERSION_UNSUPPORTED` and changes nothing. Installing the game
+is not part of the atomicity of the operation: when the operation fails after the game was
+installed, the new game stays, and the state file records it. No operation removes the game:
+uninstalling packages, all of them included, leaves the game, its files and its record
+([`lip-workspace(7)`](https://github.com/LiteLDev/lip/blob/main/prot/lip-workspace.7.scd), "The game").
 
-```csharp
-Lip.Sdk.Mcmod.CurseForge.ApiKey = "<key>";
-```
+## Game versions
 
-or gives one to a `CurseForgeCatalogClient` (`apiKey`). Without a key, reading CurseForge
-fails, and `CurseForgeCatalogClient.Available` is false.
+The server and the client name their versions by one rule
+([`lip-package(7)`](https://github.com/LiteLDev/lip/blob/main/prot/lip-package.7.scd), "Game versions"), which `GameVersions.ParseGame`
+applies. `ModCatalogClient.GetGameVersionsAsync` gives the builds of the game of a side for a platform, from levimc.org:
+for the server the builds list, for the client the versions of the client.
+
+## Version lists
+
+- **The game**, `github.com/LiteLDev/minecraft` and `github.com/LiteLDev/bds`, is the only thing
+  whose versions come from levimc.org: those of its builds. No program reads a repository of it.
+- **Every other package** has the versions of its source: of a remote repository, its version
+  tags; of a project of CurseForge, its files. So it is for the packages of `github.com/LiteLDev/`
+  too, LeviLamina included: no package id has a rule of its own.
+- `ModCatalogClient.GetVersionsAsync` gives the versions that the file of a mod in the catalogue lists. It is a read
+  for a user interface, not a rule of resolution.
+
+## Host interfaces
+
+The SDK is the platform-neutral part of lip: it computes no directory of the system, reads no
+environment variable, setting, registry or file of the system, runs no program and starts no
+process. It asks its host, which implements these interfaces; they are the same in the three SDKs
+([`lip-sdk(3)`](https://github.com/LiteLDev/lip/blob/main/prot/lip-sdk.3.scd), "Host interfaces"):
+
+| Interface | Members | Is |
+|---|---|---|
+| `IGameProvider` | `InstalledAsync(workspace, cancellationToken) → GameVersion?`; `InstallAsync(workspace, version, build, progress, cancellationToken)` | The game of a workspace: which one it has, and installing it or upgrading it, `build` being the build hint (`""`, `windows` or `linux`). There is no member to uninstall the game. lip provides the server; a launcher, the client. |
+| `ICommandRunner` | `RunAsync(directory, command, environment, output, cancellationToken) → int` | Running a hook command in a workspace; lip runs it with `sh`, `cmd` or Wine. |
+| `IReporter` | `Info`, `Success`, `Warning`, `Error`, `Progress` | Messages for people, and progress. It must be safe to call from several threads. |
+| `IConfirmer` | `ConfirmHooksAsync(packages, cancellationToken) → bool`; `ConfirmGameAsync(GameVersion? current, GameVersion wanted, cancellationToken) → bool` | Whether the user lets the hook commands of packages run, and whether the game of the workspace, or none, may be replaced by the game the operation needs. |
+| `IEnvironment` | `AppName`, `UserAgent`, `Platform`, `ConfigDirectory`, `CacheDirectory`, `DataDirectory`, `StateDirectory`, `TimeZone`, `Locales`, `ProxyFor`, `GetEnvironmentVariable`, `HttpHandler` (an `HttpMessageHandler`) | What the SDK knows of the system: the name of the host, its User-Agent and platform, the directories, the time zone and locales, the proxy of the system, the environment variables, and the HTTP transport of every request. |
+
+A host that can ask nobody answers `confirmGame` with `false`, unless the user accepted the license
+of the game beforehand (as `--accept-eula` does for lip), and `confirmHooks` as its setting to assume
+yes says. `Unattended` is the ready-made confirmer of such a host: it answers `confirmGame` with
+`false` and `confirmHooks` with `true`.
+
+Of the effects in [`prot/effects.yaml`](https://github.com/LiteLDev/lip/blob/main/prot/effects.yaml), an SDK uses only those that are
+not marked `host (lip)`, and those only through its host. It never reads a git repository of
+`github.com/LiteLDev/minecraft` or `github.com/LiteLDev/bds`.
+
+## CurseForge
+
+The SDK has no CurseForge API key of its own. A host that installs packages of CurseForge, or
+browses its projects, gives its key to the `curseforge` module; without one, reading CurseForge
+fails. Only the build of `lip` has a key; the NuGet package has none.
 
 ## Versioning
 
 The SDK has the version of `lip` that it is released with: `Lip.Sdk` X.Y.Z is the SDK of `lip`
-X.Y.Z, released from the same tag `vX.Y.Z`, and the Go and Java SDKs of the same version are
-of the same release. The protocol of a version is the `prot/` of its tag.
+X.Y.Z, released from the same tag `vX.Y.Z`, and the Go and Java SDKs of the same version are of
+the same release. The protocol of a version is the `prot/` of its tag. A release changes the
+behaviour of the SDK only as the protocol, and its own release notes, say.
 
-Every type of the SDK is public, the commands of `LipClient` being the ones that `lip` itself
-uses; its API is the part of them that `prot/sdk/csharp/` declares. A release changes the behaviour of the SDK only as the protocol, and its own release
-notes, say.
+## Tests
+
+From the root of the repository:
+
+```shell
+dotnet test sdk/csharp/tests/Lip.Sdk.Tests
+dotnet test sdk/csharp/tests/Lip.Sdk.RegressionTests
+```
+
+The tests read the fixtures of `conformance/`. [CONTRIBUTING.md](https://github.com/LiteLDev/lip/blob/main/CONTRIBUTING.md)
+says how to run the tests of all three SDKs.
 
 ## License
 

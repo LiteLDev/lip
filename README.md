@@ -70,7 +70,8 @@ SDKs implement it for programs other than `lip`, such as [LeviLauncher](https://
 | Go | [`sdk/go`](sdk/go) | `go get github.com/LiteLDev/lip/sdk/go@vX.Y.Z` |
 | Java | [`sdk/java`](sdk/java) | `com.github.LiteLDev.lip:lip-sdk:vX.Y.Z` from [JitPack](https://jitpack.io/#LiteLDev/lip) |
 
-They are released with `lip`, with the same version.
+The three SDKs have the same capabilities, with the same names in each language's casing, defined by
+[lip-sdk(3)](prot/lip-sdk.3.scd). They are released with `lip`, with the same version.
 
 ## Contributing
 

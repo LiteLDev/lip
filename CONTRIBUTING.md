@@ -25,15 +25,43 @@ and writes on the disk and on the network. It is the single source of truth. A c
 first, and the code and the documentation follow it; where they disagree with it, they are wrong.
 
 `conformance/` holds cases of the protocol that the CLI and all three SDKs must pass
-([conformance/README.md](conformance/README.md)). A change of the behavior of an SDK changes all three SDKs, and the
-fixtures it concerns, in the same pull request. How each SDK is called is part of the protocol: `prot/sdk/` declares
-the API of each SDK, and its `sdk/*/README.md` introduces it.
+([conformance/README.md](conformance/README.md)).
 
 The pages of `prot/` are manual pages in [scdoc(5)](https://git.sr.ht/~sircmpwn/scdoc) (`prot/<name>.<section>.scd`;
 `scdoc < prot/lip.1.scd > lip.1` builds one), and `prot/effects.yaml` lists every file, network endpoint,
 environment variable and program that `lip` and the SDKs may touch ([lip-protocol(7)](prot/lip-protocol.7.scd)).
 Work in this repository follows [Protocol Coding](https://github.com/futrime/prot-coding)
 (`.claude/skills/prot-coding/SKILL.md`).
+
+## The SDKs
+
+The three SDKs have one set of capabilities: what one of them can do, the other two can do too, so that `lip` or a
+launcher could be built on any of them. [lip-sdk(3)](prot/lip-sdk.3.scd) defines their API in neutral terms (its
+modules, operations, data types, error codes, progress stages and host interfaces), `prot/sdk/<language>/` declares
+the spelling of each item in each language, and `sdk/*/README.md` introduces it; the three READMEs share one table of
+capabilities. Each SDK follows the conventions of its language, but names, data structures, paths and effects are the
+same in all three.
+
+- **A change to a capability lands in all three SDKs**, in the same pull request: in `lip-sdk(3)`, in the three
+  `prot/sdk/<language>/` declarations, in the three SDKs, in the fixtures of `conformance/` it concerns, and in the
+  table of capabilities of the three READMEs. A capability that only some SDKs have is a bug.
+- **No SDK declares a public item that `lip-sdk(3)` lacks**, except the forms its language requires (disposing or
+  closing, `ToString`, equality).
+- **The SDKs have no code that depends on the platform.** Installing the game, running programs, the system proxy, time
+  zone and directories belong to the hosts (`lip` and the launchers), which give the SDK the host interfaces of
+  `lip-sdk(3)`: `GameProvider`, `CommandRunner`, `Reporter`, `Confirmer` and `Environment`, the same in the three
+  SDKs. `lip` implements them in `cli/`, and prepares the system itself before it calls the SDK; a host-only need
+  goes into the host, not into an extra interface of one SDK.
+
+To run the tests of all three SDKs, and of `lip`, from the root of the repository:
+
+```
+dotnet test                                     # lip and the C# SDK
+(cd sdk/go && go vet ./... && go test ./...)    # the Go SDK
+(cd sdk/java && ./gradlew check)                # the Java SDK
+```
+
+[Building and testing](#building-and-testing) says what each one needs.
 
 ## Building and testing
 
