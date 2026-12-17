@@ -49,9 +49,27 @@ public record LockFile {
   public required string Platform { get; init; }
 
   /// <summary>
-  /// In installation order.
+  /// In installation order. In memory, the game ("game") is the first package: one of the id
+  /// VirtualGame.Id without files.
   /// </summary>
   public required List<LockedPackage> Packages { get; init; }
+
+  /// <summary>
+  /// The game of the workspace, as the state file records it; null when it has none. In memory,
+  /// the game is a package among Packages as well.
+  /// </summary>
+  public LockedGame? Game { get; init; }
+}
+
+/// <summary>
+/// The game that a state file records (prot/state.json.5.scd, game): its build
+/// (prot/lip-package.7.scd, "Game versions") and its build hint: "windows" or "linux" in a
+/// workspace of the server, "" in an instance.
+/// </summary>
+public record LockedGame {
+  public required string Build { get; init; }
+
+  public string BuildHint { get; init; }
 }
 
 /// <summary>
@@ -176,8 +194,8 @@ public partial class LockStore(IFileSystem fs) {
 
   /// <summary>
   /// Returns null when none exists. Throws LockFormatException when the lock exists but cannot
-  /// be read. A state file of linux-x64 is read as LinuxWorkspace reads it, which throws
-  /// InvalidOperationException when it cannot.
+  /// be read. A state file of linux-x64 is read as LinuxWorkspace reads it, which throws a
+  /// LipException of the code ERR_PKG_INVALID_STATE when it cannot.
   /// </summary>
   public Task<LockFile?> Load(string workspaceRoot) => throw null!;
 }

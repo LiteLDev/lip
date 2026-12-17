@@ -202,11 +202,11 @@ public static class InstallPrediction {
       return new Prediction(name, PredictionOutcome.Fails, PredictionReason.NoVersionInRange);
     }
 
-    if (BedrockServer.IsRepository(dependency.Id)) {
-      return range!.IsSatisfiedBy(game)
-          ? new Prediction(name, PredictionOutcome.Installs, PredictionReason.GameInRange, range.Text)
+    if (VirtualGame.Is(dependency.Id)) {
+      return VirtualGame.Satisfies(range!, game)
+          ? new Prediction(name, PredictionOutcome.Installs, PredictionReason.GameInRange, range!.Text)
           : new Prediction(
-              name, PredictionOutcome.Fails, PredictionReason.GameOutOfRange, range.Text);
+              name, PredictionOutcome.Fails, PredictionReason.GameOutOfRange, range!.Text);
     }
 
     if (GameSetup.IsLoaderRepository(dependency.Id)) {

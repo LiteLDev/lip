@@ -637,8 +637,7 @@ public static class ModpackExport {
 
   /// Whether a package id names the game: github.com/LiteLDev/minecraft, or its legacy alias
   /// github.com/LiteLDev/bds; compared ASCII case-insensitively.
-  private static bool IsGame(string id) =>
-      BedrockServer.IsRepository(id) || PackageNames.AreEqual(id, GameDependency.ClientGame);
+  private static bool IsGame(string id) => VirtualGame.Is(id);
 
   private static List<PinnedPackage> Pinned(
       List<LockedPackage> remote, List<LockedPackage> bundled, LipEnvironment environment) {

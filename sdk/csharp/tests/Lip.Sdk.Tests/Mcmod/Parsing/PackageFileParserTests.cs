@@ -653,6 +653,7 @@ public class PackageFileParserTests {
   [InlineData("@modpack", "^1.0.0")]
   [InlineData("@modpack", "1.0.0")]
   [InlineData("@modpack", "")]
+  [InlineData("@library", "1.0.0")]
   [InlineData("@library", "1")]
   [InlineData("@library", "")]
   [InlineData("minecraft#arm64", "*")]

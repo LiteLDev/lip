@@ -52,24 +52,6 @@ public class ModCatalogTests {
       await new ModCatalogClient((_, _) => Task.FromResult(Index)).GetIndexAsync(
           TestContext.Current.CancellationToken);
 
-  [Theory]
-  [InlineData(false, "github.com/LiteLDev/LegacyMoney")]
-  [InlineData(false, "github.com/LiteLDev/LeviLamina#client")]
-  [InlineData(true, "github.com/LiteLDev/LeviLamina")]
-  [InlineData(true, "github.com/liteldev/levilamina")]
-  [InlineData(true, "github.com/LiteLDev/bds")]
-  [InlineData(true, "github.com/LiteLDev/bds#linux")]
-  public void DeclaresGame_ByADependencyOnTheServerOrTheLoader(bool declares, string dependency) {
-    // prot/lip-install.1.scd, "Setting up": a package that depends on the server source, or on
-    // the loader source without a variant, sets up a workspace without a game.
-    CatalogMod mod = new(
-        "example.com/mod", "Mod", "", "", [], ["server"], ["win-x64"], [],
-        new Dictionary<string, string> { [dependency] = "*" }, 0, null, null, 0, "");
-
-    Assert.Equal(declares, mod.DeclaresGame);
-    Assert.True((mod with { Kinds = ["modpack"] }).DeclaresGame);
-  }
-
   [Fact]
   public async Task GetIndex_ReadsTheModsOfIndexJson_OnceEach() {
     List<string> urls = [];
@@ -136,7 +118,6 @@ public class ModCatalogTests {
         index.Mods.Select(mod => mod.Kinds.ToArray()));
     Assert.Empty(index.Mods[0].GameVersions);
     Assert.Null(index.Mods[0].ServerGames);
-    Assert.False(index.Mods[0].DeclaresGame);
   }
 
   /// The stars and the downloads are non-negative integers, whether or not written with a

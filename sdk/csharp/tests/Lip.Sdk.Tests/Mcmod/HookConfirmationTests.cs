@@ -87,7 +87,9 @@ public class HookConfirmationTests {
 
   [Fact]
   public async Task Install_Yes_DoesNotAsk() {
+    // The host is told -y, as lip tells its confirmer.
     AddA();
+    _ws.Confirmer.AssumeYes = true;
 
     await _ws.Service.Install(["a.zip"], new OperationOptions(AssumeYes: true));
 
@@ -110,8 +112,8 @@ public class HookConfirmationTests {
   public async Task NoHooks_RunsNoHookCommand_NotEvenOnUninstall() {
     AddA();
 
-    await _ws.Service.Install(["a.zip"], new OperationOptions(NoHooks: true));
-    await _ws.Service.Uninstall(["example.com/a"], new OperationOptions(NoHooks: true));
+    await _ws.Service.Install(["a.zip"], new OperationOptions(IgnoreScripts: true));
+    await _ws.Service.Uninstall(["example.com/a"], new OperationOptions(IgnoreScripts: true));
 
     _ws.Ui.Verify(u => u.Ask(It.IsAny<string>()), Times.Never);
     VerifyRan("a-pre", Times.Never());
@@ -152,7 +154,7 @@ public class HookConfirmationTests {
         .Callback(() => events?.Add(
             "confirm" + (_ws.Fs.File.Exists(_ws.JournalPath) ? " with journal" : "")))
         .ReturnsAsync(answer);
-    _ws.Confirmer = confirmer.Object;
+    _ws.Confirmer.Hooks = confirmer.Object;
     _ws.Restart();
     return confirmer;
   }
@@ -256,7 +258,7 @@ public class HookConfirmationTests {
     Mock<IConfirmer> confirmer = UseConfirmer(true);
 
     await _ws.Service.Install(["a.zip"], new OperationOptions(DryRun: true));
-    await _ws.Service.Install(["a.zip"], new OperationOptions(NoHooks: true));
+    await _ws.Service.Install(["a.zip"], new OperationOptions(IgnoreScripts: true));
 
     confirmer.VerifyNoOtherCalls();
   }
@@ -272,7 +274,7 @@ public class HookConfirmationTests {
         .Setup(c => c.ConfirmHooksAsync(
             It.IsAny<IReadOnlyList<HookConfirmation>>(), It.IsAny<CancellationToken>()))
         .ThrowsAsync(failure);
-    _ws.Confirmer = confirmer.Object;
+    _ws.Confirmer.Hooks = confirmer.Object;
     _ws.Restart();
     string state = _ws.Fs.File.ReadAllText(_ws.Path(".lip/state.json"));
 

@@ -65,6 +65,13 @@ public sealed class LipClient {
   public string WorkspaceRoot => throw null!;
 
   /// <summary>
+  /// The same client, whose workspace operations tell the user through userInteraction instead:
+  /// with a SilentUserInteraction, a host carries out a dry run to show its plan itself
+  /// (OperationResult.LeftOut). A client created with a service keeps the service.
+  /// </summary>
+  public LipClient WithUserInteraction(IUserInteraction userInteraction) => throw null!;
+
+  /// <summary>
   /// A client whose commands read the configuration, migrating liprc.json
   /// (prot/lip-compatibility.7.scd, "liprc.json"), only when they need it: commands that do not,
   /// such as lip pkg init, work whatever the configuration directory holds. A dry run reads
@@ -72,15 +79,100 @@ public sealed class LipClient {
   /// (Host.HostServices): running hook commands, installing the game, asking the user. The
   /// workspace root is workspace, an absolute path, when it is given (the working directory of
   /// the command, or the workspace that the interface selected, prot/lip-tui.1.scd,
-  /// "Workspaces"), otherwise the current directory of the file system.
+  /// "Workspaces"), otherwise the current directory of the file system. engine is the
+  /// environment of the workspace operations (Engine.EngineOptions), that of lip without it: the
+  /// side server and the platform win-x64; its GitHub proxy is not used, the commands follow
+  /// github_proxy (prot/config.toml.5.scd).
   /// </summary>
   public static LipClient Create(
       IFileSystem fileSystem,
       IUserInteraction userInteraction,
       HostServices host,
-      string? workspace = null) => throw null!;
+      string? workspace = null,
+      Engine.EngineOptions? engine = null) => throw null!;
 
   public Task CacheClean() => throw null!;
+
+  /// <summary>
+  /// How many bytes the regular files of the cache directory (prot/lip-userspace.7.scd,
+  /// "Cache") hold; 0 when it does not exist.
+  /// </summary>
+  public long CacheSize() => throw null!;
+
+  /// <summary>
+  /// What lip install (or, with update, lip update) of packages would do, as their dry run
+  /// computes it (prot/lip-sdk.3.scd, "engine", plan; step 3 of prot/lip-workspace.7.scd,
+  /// "Carrying out an operation"): the game it installs, first, then the packages it uninstalls,
+  /// those it installs or replaces in installation order, and those of which only whether they
+  /// are explicitly installed changes. Fails as the dry run would.
+  /// </summary>
+  public Task<IReadOnlyList<Engine.PlannedPackage>> Plan(
+      bool update,
+      IEnumerable<string> packages,
+      CancellationToken cancellationToken = default,
+      OperationSession? session = null) => throw null!;
+
+  /// <summary>
+  /// Whether an interrupted operation left its journal in the workspace
+  /// (prot/lip-workspace.7.scd, "Carrying out an operation").
+  /// </summary>
+  public Task<bool> HasJournal() => throw null!;
+
+  /// <summary>
+  /// Takes the workspace lock and finishes or undoes what an interrupted operation left in the
+  /// journal, as every operation does first; returns whether there was such an operation.
+  /// </summary>
+  public Task<bool> Recover(CancellationToken cancellationToken = default) => throw null!;
+
+  /// <summary>
+  /// Adopts the content of the workspace that no package owns (prot/lip-workspace.7.scd,
+  /// "Adoption"), writing the state file when it adopts something; returns the identities of
+  /// the packages adopted.
+  /// </summary>
+  public Task<IReadOnlyList<string>> Adopt(CancellationToken cancellationToken = default) =>
+      throw null!;
+
+  /// <summary>
+  /// Copies directory into mods/&lt;folder&gt; as a mod that the user put there, in one
+  /// transaction, after dropping the record of the content package that owned the folder, if
+  /// any; a file that exists is replaced only when replace says so for its path relative to
+  /// directory (prot/lip-sdk.3.scd, "Mod folders"). Returns false, changing nothing, when folder
+  /// is not the name of a folder, the state file is that of another side or platform, or the
+  /// folder is owned by another package, or by more than one.
+  /// </summary>
+  public Task<bool> ImportModFolder(
+      string folder,
+      string directory,
+      Func<string, bool> replace,
+      CancellationToken cancellationToken = default) => throw null!;
+
+  /// <summary>
+  /// Drops the record of the content package that owns mods/&lt;folder&gt;, if any, keeping its
+  /// files (prot/lip-sdk.3.scd, "Mod folders"). Returns false, changing nothing, when folder is
+  /// not the name of a folder, the state file is that of another side or platform, or the folder
+  /// is owned by another package, or by more than one.
+  /// </summary>
+  public Task<bool> ReleaseModFolder(string folder, CancellationToken cancellationToken = default) =>
+      throw null!;
+
+  /// <summary>
+  /// Installs the content package of a local mod, a directory or a ZIP file whose root has a
+  /// mod manifest (prot/lip-package.7.scd, "Content packages"), by the package argument of its
+  /// archive in .lip/local (prot/lip-workspace.7.scd, "Content packages"), and returns its
+  /// identity; an installed content package of the same mod is replaced when it differs in
+  /// version. Throws Mcmod.ArchiveUnavailableException, changing nothing, when path is no local
+  /// mod, and fails as lip install fails.
+  /// </summary>
+  public Task<string> ImportLocalMod(
+      string path, CancellationToken cancellationToken = default) => throw null!;
+
+  /// <summary>
+  /// Uninstalls the content package of a local mod by its identity, as lip uninstall does.
+  /// Throws LipException (ERR_PKG_INVALID_ARGUMENT), changing nothing, when identity is not that
+  /// of the content package of a mod (levimc.internal/mcmod/&lt;mod name&gt;).
+  /// </summary>
+  public Task ReleaseLocalMod(string identity, CancellationToken cancellationToken = default) =>
+      throw null!;
 
   /// <summary>
   /// lip config delete (prot/lip-config.1.scd); workspace is --workspace.
@@ -112,8 +204,9 @@ public sealed class LipClient {
   /// <summary>
   /// lip install (prot/lip-install.1.scd). acceptEula: --accept-eula, for an install carried out
   /// as a setup; confirmed: the user confirmed the plan that its dry run showed (the interface).
-  /// session: the session of the command (OperationSession), if it has one. Returns what the
-  /// install changed, or, as a dry run, would change.
+  /// session: the session of the command (OperationSession), if it has one. noDependencies:
+  /// install the packages alone, without their dependencies. Returns what the install changed,
+  /// or, as a dry run, would change.
   /// </summary>
   public Task<OperationResult> Install(
       IEnumerable<string> packages,
@@ -123,7 +216,8 @@ public sealed class LipClient {
       bool confirmed = false,
       OperationSession? session = null,
       bool noHooks = false,
-      bool assumeYes = false) => throw null!;
+      bool assumeYes = false,
+      bool noDependencies = false) => throw null!;
 
   /// <summary>
   /// lip setup (prot/lip-setup.1.scd). acceptEula: --accept-eula; confirmed: the user confirmed
@@ -274,7 +368,8 @@ public sealed class LipClient {
       OperationSession? session = null,
       bool noHooks = false,
       bool assumeYes = false,
-      bool confirmed = false) => throw null!;
+      bool confirmed = false,
+      bool noDependencies = false) => throw null!;
 
   /// <summary>
   /// Updates the given packages to the requested (or newest) version; without packages, every

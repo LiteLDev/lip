@@ -17,9 +17,29 @@ public record LockFile {
   [JsonPropertyName("platform")]
   public required string Platform { get; init; }
 
-  /// In installation order.
+  /// In installation order. In memory, the game, when the workspace has one, is among them as
+  /// well, as a package without files whose id is VirtualGame.Id (LockStore.FromFile); the file
+  /// holds it in Game only (LockStore.ToFile).
   [JsonPropertyName("packages")]
   public required List<LockedPackage> Packages { get; init; }
+
+  /// The game of the workspace (prot/lip-package.7.scd, "The game"), as the file holds it; null
+  /// when it has none. In memory, the game the package of the game among Packages was read
+  /// from, kept as it is while that package names one of its game versions.
+  [JsonPropertyName("game")]
+  [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+  public LockedGame? Game { get; init; }
+}
+
+/// The game that the state file records (prot/state.json.5.scd, game): its build
+/// (prot/lip-package.7.scd, "Game versions") and its build hint: "windows" or "linux" in a
+/// workspace of the server, "" in an instance.
+public record LockedGame {
+  [JsonPropertyName("build")]
+  public required string Build { get; init; }
+
+  [JsonPropertyName("build_hint")]
+  public string BuildHint { get; init; } = "";
 }
 
 /// An installed package in the state file (prot/state.json.5.scd).

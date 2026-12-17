@@ -207,8 +207,8 @@ public static class ToothMigrator {
           string variant = hash < 0 ? "" : key[(hash + 1)..];
           string game = variant == "" || client ? GameDependency.ClientGame
               : $"{GameDependency.ClientGame}#{variant}";
-          if (!BedrockServer.IsRepository(path)
-              || variant is not ("" or "windows" or BedrockServer.LinuxVariant)
+          if (!PackageNames.AreEqual(path, VirtualGame.LegacyId)
+              || variant is not ("" or "windows" or VirtualGame.LinuxBuild)
               || deps.Any(d => PackageNames.AreEqual(d.Key, game))) {
             continue;
           }
@@ -218,7 +218,7 @@ public static class ToothMigrator {
           deps[game] = value?.DeepClone();
           notes.Add($"variants.{(label == "" ? "\"\"" : label)} ({entry["side"]}, "
               + $"{entry["platform"]}).deps[\"{key}\"]: became \"{game}\", as"
-              + $" {BedrockServer.Repository} is a legacy name of {GameDependency.ClientGame}.");
+              + $" {VirtualGame.LegacyId} is a legacy name of {GameDependency.ClientGame}.");
         }
       }
     }

@@ -75,7 +75,7 @@ public class ToothLockMigrationTests {
     string before = _ws.Fs.File.ReadAllText(ToothLockPath);
 
     // Act
-    IReadOnlyList<InstalledPackage> packages = await _ws.Service.List();
+    IReadOnlyList<InstalledPackage> packages = await _ws.List();
 
     // Assert
     Assert.Equal(
@@ -193,7 +193,7 @@ public class ToothLockMigrationTests {
     await _ws.Service.Uninstall([Other], _options);
 
     // Act
-    IReadOnlyList<InstalledPackage> packages = await _ws.Service.List();
+    IReadOnlyList<InstalledPackage> packages = await _ws.List();
 
     // Assert
     Assert.Empty(packages);
@@ -214,7 +214,7 @@ public class ToothLockMigrationTests {
     _ws.AddTag(Other, "1.0.0", new() { ["lip.toml"] = WorkspaceHarness.LipToml(Other, "1.0.0") });
 
     // Act
-    Assert.Empty(await _ws.Service.List());
+    Assert.Empty(await _ws.List());
     await _ws.Service.Install([Other], _options);
 
     // Assert

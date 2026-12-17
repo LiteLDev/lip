@@ -106,7 +106,7 @@ public class ServerRunTests : IDisposable {
     bool linuxGame = linux ?? _linux;
     List<LockedPackage> packages = [];
     if (game) {
-      packages.Add(Package(BedrockServer.Repository, linuxGame ? "linux" : ""));
+      packages.Add(Package(VirtualGame.LegacyId, linuxGame ? "linux" : ""));
     }
 
     if (loader ?? !linuxGame) {
@@ -352,7 +352,7 @@ public class ServerRunTests : IDisposable {
     File.WriteAllText(ServerPath, "");
 
     // Act & Assert
-    await Assert.ThrowsAsync<InvalidOperationException>(Run);
+    await Assert.ThrowsAsync<Lip.Sdk.LipException>(Run);
     Assert.Empty(_started);
   }
 

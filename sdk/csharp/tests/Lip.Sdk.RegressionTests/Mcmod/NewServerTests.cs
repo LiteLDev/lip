@@ -3,6 +3,7 @@ using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod;
 using Lip.Sdk.PublicApi;
 using Semver;
+using GameVersion = Lip.Sdk.Mcmod.GameVersion;
 
 namespace Lip.Sdk.RegressionTests.Mcmod;
 

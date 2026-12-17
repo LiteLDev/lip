@@ -1,6 +1,7 @@
 using System.IO.Abstractions.TestingHelpers;
 using System.Text.RegularExpressions;
 using Lip.Cli.Host;
+using Lip.Cli.Tests.Infrastructure;
 using Lip.Cli.Tui;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Pages.Server;
@@ -834,7 +835,11 @@ public sealed class WorkspacePageTests {
     await ChooseModpack(tui);
     await Modpacks.TypeInBar(tui, AboveRoot, NewServer);
     if (fails) {
-      // The archive of the game cannot be downloaded: the dry run fails.
+      // The host cannot install the game: the install fails before it changes a package.
+      await tui.WaitFor($"[ {CommonText.Apply} ]");
+      tui.Press(ConsoleKey.Enter);
+      await tui.WaitFor($"[ {CommonText.Accept} ]");
+      tui.Press(ConsoleKey.Enter);
       await tui.WaitFor(CommonText.Failed);
       tui.Snapshot("workspace-import-failed");
       tui.Press(ConsoleKey.Enter);
@@ -882,7 +887,7 @@ internal sealed class Modpacks {
           [[variants.""]]
           side = "server"
           platform = "win-x64"
-          deps = { "@modpack" = "*", "{{BedrockServer.Repository}}" = "{{Game}}" }
+          deps = { "@modpack" = "*", "{{VirtualGame.LegacyId}}" = "{{Game}}" }
           """,
     })));
   }
@@ -915,7 +920,11 @@ internal sealed class Modpacks {
                 Fs, new CommandRunner(hookOutput), interaction),
             workspaceRoot: () => workspace,
             downloadServerBuilds: () => Task.FromResult(
-                $$"""{ "server/win-x64": ["{{Game}}.01"] }""")));
+                $$"""{ "server/win-x64": ["{{Game}}.01"] }"""),
+            gameProvider: new FakeGameProvider(Fs) {
+              InstallFailure = DownloadFails ? new HttpRequestException("404") : null,
+            },
+            confirmer: new Lip.Cli.Host.UserInteractionConfirmer(interaction) { Game = Lip.Cli.Host.GameConsent.Always }));
   }
 
   /// In a path picker that shows the folder at shown: types a path in its bar, and presses

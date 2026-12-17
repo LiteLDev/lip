@@ -375,13 +375,13 @@ public class McmodServiceAtomicityTests {
     _ws.Fs.File.AppendAllText(_ws.JournalPath, "{\"op\":\"CreateFi");
 
     // Act: an operation that fails after the recovery.
-    await Assert.ThrowsAsync<InvalidOperationException>(
+    await Assert.ThrowsAsync<LipException>(
         () => _ws.Service.Uninstall(["example.com/missing"], _options));
 
     // Assert
     Assert.Equal(before, _ws.Snapshot());
     Assert.Equal(
-        [Id("Base"), BedrockServer.Repository],
+        [Id("Base"), VirtualGame.Id],
         (await _ws.Lock()).Packages.Select(p => p.Identity).Order(StringComparer.Ordinal));
     _ws.Ui.Verify(u => u.PrintWarning(It.Is<string>(
         s => s.Contains("was interrupted") && s.Contains("undid its 7 changes"))));
@@ -404,7 +404,7 @@ public class McmodServiceAtomicityTests {
     }
 
     // Act
-    await Assert.ThrowsAsync<InvalidOperationException>(
+    await Assert.ThrowsAsync<LipException>(
         () => _ws.Service.Uninstall([Id("Base")], _options));
 
     // Assert: the uninstall is complete, so Base is no longer installed.

@@ -18,6 +18,10 @@ using Lip.Sdk.Modpack;
 using Lip.Sdk.PackageFile;
 using Lip.Sdk.Services;
 
+using EngineOptions = Lip.Sdk.Engine.EngineOptions;
+using GameVersion = Lip.Sdk.Mcmod.GameVersion;
+using PlannedPackage = Lip.Sdk.Engine.PlannedPackage;
+
 namespace Lip.Sdk.PublicApi;
 
 /// The commands of lip (prot/lip.1.scd) over the services that carry them out.
@@ -26,8 +30,10 @@ public sealed class LipClient {
   private readonly IUserInteraction _userInteraction;
   private readonly ICacheService _cacheService;
   private readonly ConfigStore _configService;
-  // The service of a command, given whether it is a dry run, and its session, if any.
-  private readonly Func<bool, OperationSession?, Task<McmodService>> _createMcmodService;
+  // The service of a command, given whether it is a dry run, its session, if any, and what it
+  // tells the user.
+  private readonly Func<bool, OperationSession?, IUserInteraction, Task<McmodService>>
+      _createMcmodService;
   // The absolute path of the workspace root.
   private readonly Func<string> _workspaceRoot;
 
@@ -48,7 +54,7 @@ public sealed class LipClient {
           userInteraction,
           cacheService,
           configService,
-          (_, _) => Task.FromResult(mcmodService),
+          (_, _, _) => Task.FromResult(mcmodService),
           workspace is null ? fileSystem.Directory.GetCurrentDirectory : () => workspace) {
     Host = host;
   }
@@ -58,7 +64,7 @@ public sealed class LipClient {
       IUserInteraction userInteraction,
       ICacheService cacheService,
       ConfigStore configService,
-      Func<bool, OperationSession?, Task<McmodService>> createMcmodService,
+      Func<bool, OperationSession?, IUserInteraction, Task<McmodService>> createMcmodService,
       Func<string> workspaceRoot) {
     _fileSystem = fileSystem;
     _userInteraction = userInteraction;
@@ -81,12 +87,16 @@ public sealed class LipClient {
   /// (Host.HostServices): running hook commands, installing the game, asking the user. The
   /// workspace root is workspace, an absolute path, when it is given (the working directory of
   /// the command, or the workspace that the interface selected, prot/lip-tui.1.scd,
-  /// "Workspaces"), otherwise the current directory of the file system.
+  /// "Workspaces"), otherwise the current directory of the file system. engine is the
+  /// environment of the workspace operations (Engine.EngineOptions), that of lip without it: the
+  /// side server and the platform win-x64; its GitHub proxy is not used, the commands follow
+  /// github_proxy.
   public static LipClient Create(
       IFileSystem fileSystem,
       IUserInteraction userInteraction,
       HostServices host,
-      string? workspace = null) {
+      string? workspace = null,
+      EngineOptions? engine = null) {
     Func<string> workspaceRoot = workspace is not null
         ? () => workspace
         : fileSystem.Directory.GetCurrentDirectory;
@@ -100,9 +110,9 @@ public sealed class LipClient {
         userInteraction,
         cacheService,
         configService,
-        (dryRun, session) => CreateMcmodService(
-            fileSystem, userInteraction, cacheService, configService, dryRun, host,
-            workspaceRoot, session, catalog),
+        (dryRun, session, ui) => CreateMcmodService(
+            fileSystem, ui, cacheService, configService, dryRun, host,
+            workspaceRoot, session, catalog, engine),
         workspaceRoot) {
       Host = host,
     };
@@ -124,7 +134,8 @@ public sealed class LipClient {
       HostServices host,
       Func<string> workspaceRoot,
       OperationSession? session,
-      ModCatalogClient catalog) {
+      ModCatalogClient catalog,
+      EngineOptions? engine) {
     // An empty github_proxy, like an absent one, means GitHub is reached directly
     // (prot/config.toml.5.scd, "User configuration").
     // Not configured, it is the automatic proxy in mainland China (prot/config.toml.5.scd,
@@ -140,6 +151,24 @@ public sealed class LipClient {
         : $"GitHub is reached through github_proxy {described}");
     OperationSession.Network network = session?.NetworkFor(githubProxyValue, githubProxy)
         ?? new OperationSession.Network(githubProxyValue, githubProxy);
+    return NewMcmodService(
+        fileSystem, userInteraction, cacheService, host, workspaceRoot, network, catalog, engine);
+  }
+
+  /// The service of the workspace operations of a command, or of an engine
+  /// (Engine.EngineFactory.Open), that reaches GitHub through the GitHub proxy of network.
+  internal static McmodService NewMcmodService(
+      IFileSystem fileSystem,
+      IUserInteraction userInteraction,
+      CacheService cacheService,
+      HostServices host,
+      Func<string> workspaceRoot,
+      OperationSession.Network network,
+      ModCatalogClient catalog,
+      EngineOptions? engine) {
+    Url? githubProxy = string.IsNullOrEmpty(network.GithubProxyValue)
+        ? null
+        : Url.Parse(network.GithubProxyValue);
     // Every download of the command goes through
     // github_proxy as config.toml.md defines.
     FileDownloader fileDownloader = new(userInteraction, githubProxy);
@@ -158,18 +187,94 @@ public sealed class LipClient {
         workspaceRoot,
         resolverCache: network.Resolver,
         readLoaderSupport: catalog.GetLoaderSupportAsync,
-        confirmer: host.Confirmer);
+        gameProvider: host.GameProvider,
+        confirmer: host.Confirmer,
+        engineOptions: engine);
   }
 
   /// The service of a command; a dry run (prot/lip.1.scd, "Dry run") reads the configuration
   /// without writing it.
   private Task<McmodService> GetMcmodService(
       bool dryRun = false, OperationSession? session = null) =>
-      _createMcmodService(dryRun, session);
+      _createMcmodService(dryRun, session, _userInteraction);
+
+  /// The same client, whose workspace operations tell the user through userInteraction instead:
+  /// with a SilentUserInteraction, a host carries out a dry run to show its plan itself
+  /// (OperationResult.LeftOut). A client created with a service keeps the service.
+  public LipClient WithUserInteraction(IUserInteraction userInteraction) =>
+      new(_fileSystem, userInteraction, _cacheService, _configService, _createMcmodService,
+          _workspaceRoot) {
+        Host = Host,
+      };
 
   public async Task CacheClean() {
     await _cacheService.Clean();
   }
+
+  /// How many bytes the regular files of the cache directory (prot/lip-userspace.7.scd,
+  /// "Cache") hold; 0 when it does not exist.
+  public long CacheSize() {
+    IDirectoryInfo cache = _fileSystem.DirectoryInfo.New(Lip.Sdk.Host.HostEnvironment.Current.CacheDirectory);
+    return cache.Exists
+        ? cache.EnumerateFiles("*", SearchOption.AllDirectories).Sum(f => f.Length)
+        : 0;
+  }
+
+  /// What lip install (or, with update, lip update) of packages would do (McmodService.Plan),
+  /// as their dry run computes it: the game it installs, first, then the packages it uninstalls,
+  /// installs or replaces, or marks.
+  public async Task<IReadOnlyList<PlannedPackage>> Plan(
+      bool update,
+      IEnumerable<string> packages,
+      CancellationToken cancellationToken = default,
+      OperationSession? session = null) =>
+      await (await GetMcmodService(dryRun: true, session)).Plan(
+          update, [.. packages], new OperationOptions(true, cancellationToken));
+
+  /// Whether an interrupted operation left its journal in the workspace (McmodService.HasJournal).
+  public async Task<bool> HasJournal() => (await GetMcmodService(dryRun: true)).HasJournal();
+
+  /// Finishes or undoes an interrupted operation of the workspace (McmodService.Recover);
+  /// returns whether there was one.
+  public async Task<bool> Recover(CancellationToken cancellationToken = default) =>
+      await (await GetMcmodService()).Recover(cancellationToken);
+
+  /// Adopts the content of the workspace that no package owns (McmodService.Adopt); returns the
+  /// identities of the packages adopted.
+  public async Task<IReadOnlyList<string>> Adopt(CancellationToken cancellationToken = default) =>
+      await (await GetMcmodService()).Adopt(cancellationToken);
+
+  /// Copies a directory into mods/&lt;folder&gt; as a mod that the user put there
+  /// (McmodService.ImportModFolder).
+  public async Task<bool> ImportModFolder(
+      string folder,
+      string directory,
+      Func<string, bool> replace,
+      CancellationToken cancellationToken = default) =>
+      await (await GetMcmodService()).ImportModFolder(
+          folder, directory, replace, cancellationToken);
+
+  /// Drops the record of the content package that owns mods/&lt;folder&gt;
+  /// (McmodService.ReleaseModFolder).
+  public async Task<bool> ReleaseModFolder(
+      string folder, CancellationToken cancellationToken = default) =>
+      await (await GetMcmodService()).ReleaseModFolder(folder, cancellationToken);
+
+  /// Installs the content package of a local mod by the package argument of its archive in
+  /// .lip/local, and returns its identity (McmodService.ImportLocalMod).
+  public async Task<string> ImportLocalMod(
+      string path, CancellationToken cancellationToken = default) =>
+      await (await GetMcmodService()).ImportLocalMod(
+          path, new OperationOptions(CancellationToken: cancellationToken,
+              IgnoreScripts: await NoHooks(false)));
+
+  /// Uninstalls the content package of a local mod by its identity
+  /// (McmodService.ReleaseLocalMod).
+  public async Task ReleaseLocalMod(
+      string identity, CancellationToken cancellationToken = default) =>
+      await (await GetMcmodService()).ReleaseLocalMod(
+          identity, new OperationOptions(CancellationToken: cancellationToken,
+              IgnoreScripts: await NoHooks(false)));
 
   /// lip config delete (prot/lip-config.1.scd); workspace is --workspace.
   public async Task ConfigDelete(string key, bool workspace = false) {
@@ -222,12 +327,13 @@ public sealed class LipClient {
       bool confirmed = false,
       OperationSession? session = null,
       bool noHooks = false,
-      bool assumeYes = false) {
+      bool assumeYes = false,
+      bool noDependencies = false) {
     return await (await GetMcmodService(dryRun, session)).Install(
         [.. packages],
         new OperationOptions(
             dryRun, cancellationToken, acceptEula, confirmed, await NoHooks(noHooks),
-            assumeYes));
+            assumeYes, NoDependencies: noDependencies));
   }
 
   /// lip setup (prot/lip-setup.1.scd). acceptEula: --accept-eula; confirmed: the user confirmed
@@ -453,13 +559,14 @@ public sealed class LipClient {
       OperationSession? session = null,
       bool noHooks = false,
       bool assumeYes = false,
-      bool confirmed = false) {
+      bool confirmed = false,
+      bool noDependencies = false) {
     return await (await GetMcmodService(dryRun, session)).Uninstall(
         [.. packages],
         new OperationOptions(
             dryRun, cancellationToken, Confirmed: confirmed,
-            NoHooks: await NoHooks(noHooks),
-            AssumeYes: assumeYes));
+            IgnoreScripts: await NoHooks(noHooks),
+            AssumeYes: assumeYes, NoDependencies: noDependencies));
   }
 
   /// Updates the given packages to the requested (or newest) version; without packages, every
@@ -477,7 +584,7 @@ public sealed class LipClient {
         [.. packages],
         new OperationOptions(
             dryRun, cancellationToken, Confirmed: confirmed,
-            NoHooks: await NoHooks(noHooks),
+            IgnoreScripts: await NoHooks(noHooks),
             AssumeYes: assumeYes));
   }
 
@@ -491,7 +598,7 @@ public sealed class LipClient {
       bool confirmed = false) {
     return await (await GetMcmodService(dryRun, session)).UpdateMods(
         new OperationOptions(
-            dryRun, cancellationToken, Confirmed: confirmed, NoHooks: await NoHooks(false)));
+            dryRun, cancellationToken, Confirmed: confirmed, IgnoreScripts: await NoHooks(false)));
   }
 }
 

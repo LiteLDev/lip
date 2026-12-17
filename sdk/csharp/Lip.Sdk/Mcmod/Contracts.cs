@@ -93,6 +93,18 @@ public record Candidate(
     IReadOnlyList<AssetHandle> Assets) {
   private Task<IReadOnlyList<ModManifest>>? _modManifests;
 
+  /// Whether the package file of the package was read from a tooth.json
+  /// (prot/lip-compatibility.7.scd, "tooth.json"); for an installed package, as far as it is
+  /// known without reading its archive (Origin tells the rest).
+  public bool FromToothJson { get; init; }
+
+  /// Whether the candidate is an installed package as the state file records it.
+  internal bool Installed { get; init; }
+
+  /// For an installed package with role variants (RoleVariants), the file its package file was
+  /// read from, read when first needed; null otherwise.
+  internal LazyOrigin? Origin { get; init; }
+
   /// The mod manifest of a mod (prot/lip-package.7.scd, "Resolution"): the manifest.json at the
   /// root of the archive of its first asset of type "mcmod"; null for a package that is not a
   /// mod. Obtains that asset. Throws McmodInstallException when the asset cannot be obtained or the
@@ -261,6 +273,11 @@ public class DependencyResolutionException(
   public IReadOnlyList<string> Reasons { get; } = reasons ?? [];
 
   public IReadOnlyList<string> Hints { get; } = hints ?? [];
+
+  /// Whether no package set was found only because a tooth.json "X#client" and a lip.toml "X",
+  /// two builds of one package, were not both chosen (prot/lip-workspace.7.scd, "Role variants",
+  /// rule 2): dropping the build that blocked the other lets it be chosen.
+  public bool RoleBuildClash { get; init; }
 }
 
 /// A solved package set: S in installation order; for every member (by index into Order) the
@@ -333,4 +350,7 @@ public record InstallContext(
     LipEnvironment Environment,
     LockFile Lock,
     bool DryRun,
-    IReadOnlySet<string>? OverridableOwners = null);
+    IReadOnlySet<string>? OverridableOwners = null) {
+  /// The directories of Bedrock content of the workspace (Engine.EngineOptions.BedrockLayout).
+  public Engine.BedrockLayout Bedrock { get; init; } = Engine.BedrockLayout.Server;
+}

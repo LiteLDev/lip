@@ -339,11 +339,10 @@ public class ContentPackageTests {
         _options);
     await _ws.Service.Install([app], _options);
     Assert.Empty(_ws.Git.ListedRefs);
-    Assert.Equal(2, (await _ws.Lock()).Packages.Count(p => p.Explicit && p.Id != BedrockServer.Repository));
+    Assert.Equal(2, (await _ws.Lock()).Packages.Count(p => p.Explicit && !VirtualGame.Is(p.Id)));
     Assert.Empty(await _ws.Service.PackageVersions($"levimc.internal/mcpack/{Rp}"));
     Assert.Equal(["1.0.0"],
         (await _ws.Service.PackageVersions($"levimc.internal/mcpack/{Bp}")).Select(v => v.ToString()));
-    Assert.Empty(await _ws.Service.PackageVersions(GameDependency.ClientGame));
     Assert.Empty(_ws.Git.ListedRefs);
   }
 

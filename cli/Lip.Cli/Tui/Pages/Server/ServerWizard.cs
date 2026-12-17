@@ -4,6 +4,7 @@ using Lip.Sdk.Catalog;
 using Lip.Sdk.Mcmod;
 using Lip.Sdk.PublicApi;
 using Semver;
+using GameVersion = Lip.Sdk.Mcmod.GameVersion;
 
 namespace Lip.Cli.Tui.Pages.Server;
 
@@ -152,11 +153,11 @@ internal sealed class ServerWizard(AppContext context, Func<bool> runsLinuxServe
     try {
       IReadOnlyList<InstalledPackage> packages = await client.ListPackages();
       InstalledPackage? game = packages.FirstOrDefault(
-          p => BedrockServer.IsRepository(p.Identity.Split('#')[0]));
+          p => VirtualGame.Is(p.Identity.Split('#')[0]));
       InstalledPackage? loader = packages.FirstOrDefault(
           p => GameSetup.IsLoaderRepository(p.Identity.Split('#')[0]));
       GameBuild? build = game is null ? null
-          : game.Identity.EndsWith('#' + BedrockServer.LinuxVariant, StringComparison.Ordinal)
+          : game.BuildHint == VirtualGame.LinuxBuild
               ? GameBuild.Linux
               : GameBuild.Windows;
       return new Installed(game?.Version, build, loader?.Version);

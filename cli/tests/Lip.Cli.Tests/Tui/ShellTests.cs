@@ -1006,7 +1006,7 @@ public sealed class ShellTests {
         "Set up", async run => {
           await tui.InteractionOf(tui.Context.Client).PrintWarning(
               "Dry run: these packages have no version for the game 1.21.0, so the setup would"
-              + " uninstall them, after asking you to confirm it: Alpha 1.0.0");
+              + " uninstall them: Alpha 1.0.0");
           return OperationResult.Changed;
         }));
 
@@ -1429,7 +1429,7 @@ public sealed class ShellTests {
     await tui.Invoke(() => tui.Context.PlanAndRun("lip update", async _ => {
       await tui.InteractionOf(tui.Context.Client).PrintWarning(
           "Dry run: these packages have no version for the game 1.21.0, so the setup would"
-          + " uninstall them, after asking you to confirm it: Alpha 1.0.0");
+          + " uninstall them: Alpha 1.0.0");
       return new OperationResult(Changes: true, OnlyStateFile: true);
     }));
     await tui.WaitFor(CommonText.OnlyRecordChanges);

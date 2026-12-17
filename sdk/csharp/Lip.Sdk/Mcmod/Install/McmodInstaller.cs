@@ -158,13 +158,9 @@ public partial class McmodInstaller(
       steps.Add(new ScriptStep("pre_install", entry.Hooks.PreInstall));
     }
 
-    // lip itself makes bedrock_server of the Linux server executable (prot/lip-package.7.scd,
-    // "The server").
-    bool linuxServer = BedrockServer.IsServer(candidate.Source)
-        && package.Variant == BedrockServer.LinuxVariant;
     steps.AddRange(plan.Select(w => new WriteStep(
-        w.Target, w.FullPath, w.Source, w.SourceKey, entry.PreserveFiles, w.Keep,
-        linuxServer && paths.AreEqual(w.Target, BedrockServer.LinuxExecutable), w.Owned)));
+        w.Target, w.FullPath, w.Source, w.SourceKey, entry.PreserveFiles, w.Keep, false,
+        w.Owned)));
     if (entry.Hooks.PostInstall.Count > 0) {
       steps.Add(new ScriptStep("post_install", entry.Hooks.PostInstall));
     }
@@ -318,7 +314,8 @@ public partial class McmodInstaller(
       Hooks = entry.Hooks,
       // The packs to deactivate (prot/lip-workspace.7.scd, "Bedrock content").
       Packs = entry.Assets.Any(a => a.Type is AssetType.Mcpack or AssetType.Mcaddon)
-          ? BedrockContent.OwnedPacks(package.Files.Select(NormalizeRelative), paths)
+          ? BedrockContent.OwnedPacks(
+              package.Files.Select(NormalizeRelative), paths, context.Bedrock)
           : [],
     };
   }
@@ -807,7 +804,8 @@ public partial class McmodInstaller(
       // Bedrock content (prot/lip-workspace.7.scd, "Bedrock content").
       if (asset.Type.IsBedrockContent()) {
         BedrockPlan bedrock = await BedrockContent.Plan(
-            label, i, asset, new BedrockContent.AssetFiles(source, files), WorldExists);
+            label, i, asset, new BedrockContent.AssetFiles(source, files), WorldExists,
+            context.Bedrock);
         foreach (BedrockWrite write in bedrock.Writes) {
           Add(write.Target, write.Source, write.Key, write.Owned);
         }

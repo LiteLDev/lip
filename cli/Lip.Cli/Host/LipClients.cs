@@ -1,6 +1,8 @@
 using System.IO.Abstractions;
+using Lip.Sdk;
 using Lip.Sdk.Host;
 using Lip.Sdk.Infrastructure;
+using Lip.Sdk.Mcmod;
 using Lip.Sdk.PublicApi;
 using Lip.Sdk.Services;
 
@@ -71,6 +73,50 @@ public static class LipClients {
       confirmer.AssumeYes = assumeYes;
       confirmer.Game = game;
       confirmer.AcceptEula = acceptEula;
+    }
+  }
+
+  /// Before lip carries out a command that may set up the game, it names the packages that the
+  /// setup leaves out and asks the user on the terminal whether to uninstall them
+  /// (prot/lip-setup.1.scd, "Setting up"); the SDK asks nothing about them (prot/lip-sdk.3.scd,
+  /// "Packages that an operation uninstalls"). dryRun carries out the command as a dry run with
+  /// the client it is given, which shows nothing; when that fails, the command itself fails and
+  /// tells why. Fails, changing nothing, when the user does not answer yes, or cannot be asked.
+  public static async Task ConfirmLeftOut(
+      LipClient client, Func<LipClient, Task<OperationResult>> dryRun) {
+    OperationResult planned;
+    try {
+      planned = await dryRun(client.WithUserInteraction(new SilentUserInteraction()));
+    }
+    catch (Exception ex) when (ex is not OperationCanceledException) {
+      return;
+    }
+
+    if (planned.LeftOut is not { } leftOut) {
+      return;
+    }
+
+    IUserInteraction ui = client.UserInteraction;
+    string packages = string.Join(", ", leftOut.Packages);
+    await ui.PrintWarning($"These packages have no version for {leftOut.Setup}, so the setup"
+        + $" uninstalls them: {packages}");
+    string answer;
+    try {
+      answer = await ui.Ask("yes to uninstall them, or anything else to stop");
+    }
+    catch (CannotAskException ex) {
+      throw new LipException(
+          ErrorCodes.PkgOperationFailed,
+          $"lip setup would uninstall {packages}, which have no version for {leftOut.Setup}, but"
+          + " cannot ask you to confirm it here. Uninstall them first with 'lip uninstall "
+          + string.Join(' ', leftOut.Names) + "', then set up again.",
+          ex);
+    }
+
+    if (!GameSetup.IsYes(answer)) {
+      throw new LipException(
+          ErrorCodes.PkgOperationFailed,
+          "You did not confirm uninstalling the packages, so lip did not change the workspace.");
     }
   }
 

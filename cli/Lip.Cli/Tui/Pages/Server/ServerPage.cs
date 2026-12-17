@@ -379,7 +379,7 @@ public sealed class ServerPage(AppContext context, Func<bool>? runsLinuxServer =
   /// variant.
   private static bool IsGame(InstalledPackage package) {
     int variant = package.Identity.IndexOf('#', StringComparison.Ordinal);
-    return BedrockServer.IsRepository(
+    return VirtualGame.Is(
         variant < 0 ? package.Identity : package.Identity[..variant]);
   }
 

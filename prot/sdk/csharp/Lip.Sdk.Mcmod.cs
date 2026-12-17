@@ -115,33 +115,18 @@ public enum AssetType {
 }
 
 /// <summary>
-/// The packages of github.com/LiteLDev/bds, the server of Minecraft, which lip defines itself
-/// from the builds list instead of reading them from the repository (prot/lip-package.7.scd,
-/// "The server").
+/// The builds list of the server of Minecraft (prot/lip-catalog.7.scd, "Versions of the game"),
+/// which names the versions of the game on the side server. The SDK never installs the server:
+/// the host does (Host.IGameProvider).
 /// </summary>
 public sealed partial class BedrockServer {
   // No public constructor.
   internal BedrockServer() => throw null!;
 
   /// <summary>
-  /// The source whose packages are those of the server.
-  /// </summary>
-  public const string Repository = "github.com/LiteLDev/bds";
-
-  /// <summary>
   /// Where the builds list is.
   /// </summary>
   public const string BuildsUrl = "https://levimc.org/api/v5/mc/bds/versions/index.json";
-
-  /// <summary>
-  /// The variant of the Linux server.
-  /// </summary>
-  public const string LinuxVariant = "linux";
-
-  /// <summary>
-  /// The file of the Linux server that lip makes executable when it writes it.
-  /// </summary>
-  public const string LinuxExecutable = "bedrock_server";
 
   /// <summary>
   /// The versions of the server, from highest to lowest: major.minor.patch of every build, and
@@ -155,9 +140,97 @@ public sealed partial class BedrockServer {
   public IEnumerable<SemVersion> ReleaseVersions => throw null!;
 
   /// <summary>
-  /// Whether a remote repository is the source of the server.
+  /// The build of a platform ("win-x64" or "linux-x64") that a version names
+  /// (prot/lip-package.7.scd, "The server"): the first one in the builds list whose release or
+  /// patch it is; null when there is none.
   /// </summary>
-  public static bool IsRepository(string repository) => throw null!;
+  public string? Build(string platform, SemVersion version) => throw null!;
+}
+
+/// <summary>
+/// The game of a workspace as the engine sees it: the virtual dependencies
+/// github.com/LiteLDev/minecraft and github.com/LiteLDev/bds (prot/lip-package.7.scd,
+/// "Dependency kinds"), which are never resolved from a repository. The engine plans the game as
+/// a package without files whose id is Id; the state file records it as its "game"
+/// (prot/state.json.5.scd), and the host installs it (Host.IGameProvider), and never removes it.
+/// </summary>
+public static class VirtualGame {
+  /// <summary>
+  /// The canonical package id of the game.
+  /// </summary>
+  public const string Id = "github.com/LiteLDev/minecraft";
+
+  /// <summary>
+  /// The legacy alias of Id, with the same variants.
+  /// </summary>
+  public const string LegacyId = "github.com/LiteLDev/bds";
+
+  /// <summary>
+  /// The build hint of the Linux server.
+  /// </summary>
+  public const string LinuxBuild = "linux";
+
+  /// <summary>
+  /// The build hint of the Windows server.
+  /// </summary>
+  public const string WindowsBuild = "windows";
+
+  /// <summary>
+  /// Whether a package id or location is the game: Id or LegacyId, compared ASCII
+  /// case-insensitively.
+  /// </summary>
+  public static bool Is(string id) => throw null!;
+
+  /// <summary>
+  /// Whether a source names the game: a remote repository source of Id or LegacyId.
+  /// </summary>
+  public static bool Is(Ref source) => throw null!;
+
+  /// <summary>
+  /// The build hint of a source of the game: its variant, "", "windows" or "linux", for either
+  /// id.
+  /// </summary>
+  public static string BuildHint(Ref source) => throw null!;
+
+  /// <summary>
+  /// Whether a string is a build of the game (prot/lip-package.7.scd, "Game versions").
+  /// </summary>
+  public static bool IsBuild(string build) => throw null!;
+
+  /// <summary>
+  /// The release and the patch, null for a build without one, of a build
+  /// (prot/lip-package.7.scd, "Game versions"); null when the string is not a build.
+  /// </summary>
+  public static (SemVersion Release, SemVersion? Patch)? GameVersions(string build) => throw null!;
+
+  /// <summary>
+  /// A build of a version when no builds list names one: a.b.c for the release a.b.c, a.b.c.d
+  /// for the patch a.b.c-patch.d.
+  /// </summary>
+  public static string BuildOf(SemVersion version) => throw null!;
+
+  /// <summary>
+  /// A build with its build hint as the host and the engine tell it (Versions.GameVersion): its
+  /// release and patch as GameVersions reads them; null when the string is not a build.
+  /// </summary>
+  public static Versions.GameVersion? Describe(string build, string buildHint) => throw null!;
+
+  /// <summary>
+  /// The version that the engine plans a build that the host tells as: its patch, or its
+  /// release when it has none, read from its build, or, when that is no build, from its patch
+  /// or release; null when none is a version.
+  /// </summary>
+  public static SemVersion? VersionOf(Versions.GameVersion game) => throw null!;
+}
+
+/// <summary>
+/// An operation needs a game that the workspace does not have, and the game was not to be
+/// installed or changed: the host has no game provider or no confirmer, or the user declined
+/// (Host.IConfirmer.ConfirmGameAsync). Nothing changed.
+/// </summary>
+public class GameVersionUnsupportedException : LipException {
+  // No public constructor.
+  internal GameVersionUnsupportedException() => throw null!;
 }
 
 /// <summary>
@@ -210,6 +283,54 @@ public class DependencyResolutionException : LipException {
   public IReadOnlyList<string> Reasons { get; }
 
   public IReadOnlyList<string> Hints { get; }
+
+  /// <summary>
+  /// Whether no package set was found only because a tooth.json "X#client" and a lip.toml "X",
+  /// two builds of one package, were not both chosen (prot/lip-workspace.7.scd, "Role variants",
+  /// rule 2): dropping the build that blocked the other lets it be chosen.
+  /// </summary>
+  public bool RoleBuildClash { get; init; }
+}
+
+/// <summary>
+/// What an operation with role variants failed of (prot/lip-workspace.7.scd, "Role variants"),
+/// so that an application can choose the identity to request.
+/// </summary>
+public enum RoleVariantFailure {
+  /// <summary>
+  /// A request for a role variant ("X#client", "X#client_&lt;y&gt;") whose every release looked
+  /// at is read from a lip.toml without that variant: the release keeps the client build in "X"
+  /// ("X#&lt;y&gt;"), which an application requests instead. Not when that role variant is
+  /// installed and not read from a tooth.json, which a request of "X" does not replace: that
+  /// failure is a LipException whose message says to uninstall it and install "X".
+  /// </summary>
+  ClientVariantNotInPackageFile,
+
+  /// <summary>
+  /// A request for a role variant whose every release looked at is read from a tooth.json
+  /// without that label.
+  /// </summary>
+  ClientVariantNotInToothJson,
+
+  /// <summary>
+  /// A request "X" ("X#&lt;y&gt;") over an installed "X" read from a lip.toml, whose candidate
+  /// is read from a tooth.json that keeps its client build in "X#client" ("X#client_&lt;y&gt;"),
+  /// which an application requests instead.
+  /// </summary>
+  ClientBuildInRoleVariant,
+}
+
+/// <summary>
+/// A failure of an operation with role variants (Engine.EngineOptions.LegacyRoleVariants) that an
+/// application can act on: ERR_PKG_UNRESOLVED for the first two of RoleVariantFailure,
+/// ERR_PKG_INVALID_ARGUMENT for ClientBuildInRoleVariant. Two builds of one package that block
+/// each other are told by DependencyResolutionException.RoleBuildClash instead.
+/// </summary>
+public class RoleVariantException : LipException {
+  // No public constructor.
+  internal RoleVariantException() => throw null!;
+
+  public RoleVariantFailure Failure { get; }
 }
 
 /// <summary>
@@ -247,13 +368,6 @@ public static class GameSetup {
   public static string Name(GameBuild build) => throw null!;
 
   public static bool IsLoaderRepository(string repository) => throw null!;
-
-  /// <summary>
-  /// Whether a dependency, by the key it has in deps, is one by which a package declares the
-  /// game in a workspace without one (prot/lip-install.1.scd, "Setting up"): on the server
-  /// source, whatever its variant, or on the loader source without a variant.
-  /// </summary>
-  public static bool DeclaresGame(string dependencyKey) => throw null!;
 }
 
 /// <summary>
@@ -367,6 +481,34 @@ public record InstalledPackage(string Identity, string Version, bool Explicit) {
   public string? Commit { get; init; }
 
   /// <summary>
+  /// The package id (prot/lip-sdk.3.scd, "engine", InstalledPackage).
+  /// </summary>
+  public string Id { get; init; }
+
+  /// <summary>
+  /// The "info" of its package file (prot/lip.toml.5.scd): name, description and logo, each
+  /// null when absent, and tags, empty when absent.
+  /// </summary>
+  public string? Name { get; init; }
+
+  public string? Description { get; init; }
+
+  public string? Logo { get; init; }
+
+  public IReadOnlyList<string> Tags { get; init; }
+
+  /// <summary>
+  /// Whether its package file was read from a tooth.json, as the state file records it
+  /// (prot/state.json.5.scd, "The origin of a package file"); false when it records nothing.
+  /// </summary>
+  public bool FromToothJson { get; init; }
+
+  /// <summary>
+  /// The files it owns, as the state file records them.
+  /// </summary>
+  public IReadOnlyList<string> Files { get; init; }
+
+  /// <summary>
   /// The identity as it is shown (prot/lip.1.scd, "Output"): without levimc.internal/.
   /// </summary>
   public string DisplayName => throw null!;
@@ -386,6 +528,11 @@ public record InstalledPackage(string Identity, string Version, bool Explicit) {
   /// Whether the package is the game (prot/lip-setup.1.scd, "Terms").
   /// </summary>
   public bool IsGame => throw null!;
+
+  /// <summary>
+  /// The build hint of the game ("", "windows" or "linux"); "" for any other package.
+  /// </summary>
+  public string BuildHint => throw null!;
 
   /// <summary>
   /// Whether the package is the loader.
@@ -468,7 +615,13 @@ public sealed record LocalContentPackage(
     SemVersion Version,
     string ContentFile) {
   /// <summary>
-  /// The package file that lip defines for it.
+  /// The side and the platform of the entry of its package file: those of lip, the side server
+  /// and the platform win-x64, unless a launcher defines it with those of its instance.
+  /// </summary>
+  public LipEnvironment Environment { get; init; }
+
+  /// <summary>
+  /// The package file that lip defines for it, with one entry for Environment.
   /// </summary>
   public string PackageFile { get => throw null!; }
 }
@@ -496,7 +649,22 @@ public sealed record OperationResult(
   /// Packages changed, or would.
   /// </summary>
   public static OperationResult Changed { get; }
+
+  /// <summary>
+  /// The packages that a setup leaves out and so uninstalls, or would (prot/lip-setup.1.scd,
+  /// "Setting up"); null when it leaves out none, or the operation is no setup. The SDK asks
+  /// nothing about them (prot/lip-sdk.3.scd, "Packages that an operation uninstalls").
+  /// </summary>
+  public LeftOutPackages? LeftOut { get; init; }
 }
+
+/// <summary>
+/// The left out packages of a setup (prot/lip-setup.1.scd, "Setting up"): the setup, as "the game
+/// V with LeviLamina W" or "the game V without a loader"; each package as "name version"; and
+/// the name of each, as lip uninstall takes it.
+/// </summary>
+public sealed record LeftOutPackages(
+    string Setup, IReadOnlyList<string> Packages, IReadOnlyList<string> Names);
 
 /// <summary>
 /// The side of a workspace (prot/lip-package.7.scd, "Terms").

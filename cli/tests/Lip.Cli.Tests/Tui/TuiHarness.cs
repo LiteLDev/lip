@@ -3,6 +3,7 @@ using System.IO.Abstractions.TestingHelpers;
 using Lip.Cli.Host;
 using Lip.Cli.Infrastructure;
 using Lip.Cli.Servers;
+using Lip.Cli.Tests.Infrastructure;
 using Lip.Cli.Tui;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Workspaces;
@@ -17,6 +18,7 @@ using Lip.Sdk.PublicApi;
 using Lip.Sdk.Services;
 using Moq;
 using Semver;
+using GameVersion = Lip.Sdk.Mcmod.GameVersion;
 using TuiContext = Lip.Cli.Tui.AppContext;
 
 namespace Lip.Cli.Tests.Tui;
@@ -623,6 +625,8 @@ public static class TestClients {
       FileSystem fs, IUserInteraction interaction, Func<Stream> hookOutput, string root,
       ISystemPreparer? systemPreparer = null) {
     CommandRunner runner = new(hookOutput);
+    FakeGameProvider game = new(fs);
+    UserInteractionConfirmer confirmer = new(interaction, systemPreparer, () => root);
     return new(
         fs, interaction, new CacheService(fs, interaction),
         new ConfigStore(
@@ -630,10 +634,11 @@ public static class TestClients {
         new McmodService(
             fs, interaction, new LockStore(fs), Mock.Of<IArchiveProvider>(),
             new ArchiveReader(), new McmodInstaller(fs, runner, interaction),
-            workspaceRoot: () => root),
+            workspaceRoot: () => root, gameProvider: game, confirmer: confirmer),
         root,
         new HostServices(runner) {
-          Confirmer = new UserInteractionConfirmer(interaction, systemPreparer, () => root),
+          GameProvider = game,
+          Confirmer = confirmer,
         });
   }
 }

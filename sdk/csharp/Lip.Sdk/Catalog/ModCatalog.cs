@@ -56,12 +56,6 @@ public sealed record CatalogMod(
   /// any but "library", "mod" too. Empty for a project of CurseForge.
   public IReadOnlyList<string> Kinds { get; init; } = [];
 
-  /// Whether lip install of the latest version of the mod sets up a workspace without a game
-  /// (prot/lip-install.1.scd, "Setting up"): it is a modpack, or depends on the server source
-  /// or the loader source, as index.json says.
-  public bool DeclaresGame =>
-      Modpack || Dependencies.Keys.Any(GameSetup.DeclaresGame) || ServerGames is { Count: > 0 };
-
   /// The versions of the game, a.b.c, that the latest version of the mod runs on as a server,
   /// as the catalogue derives them along its dependencies; null when index.json does not say.
   public IReadOnlyList<string>? ServerGames { get; init; }
@@ -974,7 +968,7 @@ public sealed record CatalogWorkspace(string? Game, string? Loader) {
     string? loader = null;
     foreach (InstalledPackage package in packages) {
       string id = package.Identity.Split('#')[0];
-      if (BedrockServer.IsRepository(id)) {
+      if (VirtualGame.Is(id)) {
         game ??= package.Version;
       } else if (GameSetup.IsLoaderRepository(id)) {
         loader ??= package.Version;
@@ -1026,7 +1020,7 @@ public static class CatalogCompatibility {
         build => build.Dependencies.All(dependency => {
           string id = dependency.Key.Split('#')[0];
           return GameSetup.IsLoaderRepository(id) ? Contains(dependency.Value, workspace.Loader)
-              : !BedrockServer.IsRepository(id) || version.ServerGames is not null
+              : !VirtualGame.Is(id) || version.ServerGames is not null
                   || Contains(dependency.Value, workspace.Game);
         }));
   }
@@ -1057,6 +1051,8 @@ public static class CatalogCompatibility {
       [.. detail.Versions.Where(version => IsCompatible(version, variant, workspace))];
 
   /// Whether a range contains an installed version; false for nothing installed.
+  /// The game a.b.c-patch.d of the workspace is its build (prot/lip-package.7.scd, "Game
+  /// versions"), which a range of its release contains as well.
   private static bool Contains(string range, string? installed) {
     if (installed is null) {
       return false;
@@ -1064,7 +1060,7 @@ public static class CatalogCompatibility {
 
     return !VersionRange.TryParse(range, out VersionRange? parsed)
         || !SemVersion.TryParse(installed, SemVersionStyles.Any, out SemVersion? version)
-        || parsed!.IsSatisfiedBy(version);
+        || VirtualGame.Satisfies(parsed, version);
   }
 }
 
@@ -1085,7 +1081,7 @@ public sealed class LoaderSupport {
       List<VersionRange> games = [];
       foreach (CatalogBuild build in version.Builds.Where(CatalogCompatibility.IsForServer)) {
         foreach (KeyValuePair<string, string> dependency in build.Dependencies) {
-          if (BedrockServer.IsRepository(dependency.Key.Split('#')[0])
+          if (VirtualGame.Is(dependency.Key.Split('#')[0])
               && VersionRange.TryParse(dependency.Value, out VersionRange? range)) {
             games.Add(range!);
           }
@@ -1113,7 +1109,7 @@ public sealed class LoaderSupport {
   /// The versions of LeviLamina for a version of the game: those that are not prereleases
   /// first, each in the order of the file.
   public IReadOnlyList<string> VersionsFor(SemVersion game) => [
-    .. _versions.Where(version => version.Games.Any(range => range.IsSatisfiedBy(game)))
+    .. _versions.Where(version => version.Games.Any(range => VirtualGame.Satisfies(range, game)))
         .Select(version => version.Version),
   ];
 

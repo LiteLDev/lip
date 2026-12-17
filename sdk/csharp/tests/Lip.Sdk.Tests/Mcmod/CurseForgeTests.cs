@@ -138,7 +138,7 @@ public class CurseForgeTests {
     AddProject(100, Addon(Bp), gameId: 432, files: [File(20, "A.mcaddon")]);
 
     // Act / Assert
-    InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(
+    LipException ex = await Assert.ThrowsAsync<LipException>(
         () => _ws.Service.Install(["curseforge.com/100"], _options));
     Assert.Contains("not one of Minecraft Bedrock", ex.ToString(), StringComparison.Ordinal);
   }
@@ -149,7 +149,7 @@ public class CurseForgeTests {
     AddProject(100, Addon(Bp), files: [File(20, "A.mcaddon", downloadable: false), File(19, "A.jar")]);
 
     // Act / Assert
-    InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(
+    LipException ex = await Assert.ThrowsAsync<LipException>(
         () => _ws.Service.Install(["curseforge.com/100"], _options));
     Assert.Contains("download it from the website", ex.ToString(), StringComparison.Ordinal);
   }
@@ -175,7 +175,7 @@ public class CurseForgeTests {
     Assert.Equal("20.0.0", package.Version);
     Assert.Equal(">=1.21.0 <1.21.10 || >=1.20.80 <1.20.90",
         package.Manifest.GetProperty("variants").GetProperty("")[0].GetProperty("deps")
-            .GetProperty(BedrockServer.Repository).GetString());
+            .GetProperty(VirtualGame.Id).GetString());
   }
 
   [Fact]
@@ -193,7 +193,7 @@ public class CurseForgeTests {
     LockFile lockFile = await ws.Lock();
     Assert.DoesNotContain(lockFile.Packages, p => p.Id == "curseforge.com/100");
     Assert.Equal(WorkspaceHarness.GameVersion,
-        Assert.Single(lockFile.Packages, p => p.Id == BedrockServer.Repository).Version);
+        Assert.Single(lockFile.Packages, p => VirtualGame.Is(p.Id)).Version);
   }
 
   [Fact]

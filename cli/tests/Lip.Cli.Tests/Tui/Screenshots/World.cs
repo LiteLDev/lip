@@ -5,6 +5,7 @@ using System.Text.Json;
 using Lip.Cli.Host;
 using Lip.Cli.Infrastructure;
 using Lip.Cli.Servers;
+using Lip.Cli.Tests.Infrastructure;
 using Lip.Cli.Tui;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Workspaces;
@@ -18,6 +19,7 @@ using Lip.Sdk.PublicApi;
 using Lip.Sdk.Services;
 using Moq;
 using Semver;
+using GameVersion = Lip.Sdk.Mcmod.GameVersion;
 
 namespace Lip.Cli.Tests.Tui.Screenshots;
 
@@ -270,7 +272,8 @@ public sealed class World {
           new McmodService(
               Fs, interaction, new LockStore(Fs), Archives.Object, new ArchiveReader(),
               new McmodInstaller(Fs, new CommandRunner(hookOutput), interaction),
-              workspaceRoot: () => root));
+              workspaceRoot: () => root,
+              gameProvider: new FakeGameProvider(Fs), confirmer: new Lip.Cli.Host.UserInteractionConfirmer(interaction) { Game = Lip.Cli.Host.GameConsent.Always }));
 
   /// The source that the state file records for a package that was installed at its version
   /// (prot/state.json.5.scd): its repository, with its variant, at the version.

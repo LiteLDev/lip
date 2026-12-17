@@ -5,14 +5,15 @@ using Lip.Cli.Host;
 using Lip.Sdk.Host;
 using Lip.Sdk.Infrastructure;
 using Moq;
-using Semver;
+
+using GameVersion = Lip.Sdk.Versions.GameVersion;
 
 namespace Lip.Cli.Tests.Host;
 
 /// What lip does as the host of the SDK besides running commands: confirming the game
 /// (UserInteractionConfirmer) and installing it (BdsGameProvider).
 public class HostServicesTests {
-  private static readonly SemVersion _game = SemVersion.Parse("1.21.0");
+  private static readonly GameVersion _game = new("1.21.0", "1.21.0", null, "");
 
   private readonly Mock<IUserInteraction> _ui = new();
 
@@ -47,7 +48,7 @@ public class HostServicesTests {
 
     // Act
     bool confirmed = await confirmer.ConfirmGameAsync(
-        SemVersion.Parse("1.20.0"), _game, TestContext.Current.CancellationToken);
+        new GameVersion("1.20.0", "1.20.0", null, ""), _game, TestContext.Current.CancellationToken);
 
     // Assert
     Assert.Equal(expected, confirmed);

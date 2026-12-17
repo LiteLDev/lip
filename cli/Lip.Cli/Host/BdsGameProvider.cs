@@ -10,6 +10,8 @@ using Lip.Sdk.Mcmod;
 using Lip.Sdk.PackageFile;
 using Semver;
 
+using GameVersion = Lip.Sdk.Versions.GameVersion;
+
 namespace Lip.Cli.Host;
 
 /// The game of lip, the server of Minecraft (IGameProvider; prot/lip-package.7.scd, "The server"):
@@ -56,19 +58,42 @@ public sealed partial class BdsGameProvider(
   /// The user accepts the license of Rosetta 2 (--accept-rosetta-license).
   public bool AcceptRosettaLicense { get; set; }
 
-  public SemVersion? Installed(string workspace) =>
-      Game(workspace) is { } game
-          && SemVersion.TryParse(game.Version, SemVersionStyles.Strict, out SemVersion? version)
-          ? version
-          : null;
+  /// The game that the state file of the workspace records: its build and build hint, or,
+  /// without a build, the release of its package of the game.
+  public async Task<GameVersion?> InstalledAsync(
+      string workspace, CancellationToken cancellationToken) {
+    cancellationToken.ThrowIfCancellationRequested();
+    LockFile? lockFile = await new LockStore(_fs).Load(workspace);
+    if (GameSetup.Game(lockFile) is not { } game) {
+      return null;
+    }
+
+    string hint = lockFile!.Game?.BuildHint ?? "";
+    return lockFile.Game is { } record && VirtualGame.Describe(record.Build, hint) is { } recorded
+        ? recorded
+        : SemVersion.TryParse(game.Version, SemVersionStyles.Strict, out SemVersion? version)
+            ? VirtualGame.Describe(VirtualGame.BuildOf(version), hint)
+            : null;
+  }
 
   public async Task InstallAsync(
       string workspace,
-      SemVersion version,
-      string buildHint,
+      GameVersion version,
+      string build,
       IProgress<Progress>? progress,
       CancellationToken cancellationToken) {
-    GameBuild build = BuildOf(buildHint);
+    SemVersion release = VirtualGame.VersionOf(version)
+        ?? throw new ArgumentException(
+            $"'{version.Build}' is not a build of the server.", nameof(version));
+    await InstallAsync(workspace, release, BuildOf(build), progress, cancellationToken);
+  }
+
+  private async Task InstallAsync(
+      string workspace,
+      SemVersion version,
+      GameBuild build,
+      IProgress<Progress>? progress,
+      CancellationToken cancellationToken) {
     string archive = await ArchiveUrl(build, version, cancellationToken)
         ?? throw new InvalidOperationException(
             $"The builds list ({BuildsUrl}) has no {GameSetup.Name(build)} build of the game"
@@ -204,9 +229,6 @@ public sealed partial class BdsGameProvider(
   }
 
   /// The game that the state file of the workspace records, if any.
-  private LockedPackage? Game(string workspace) =>
-      GameSetup.Game(new LockStore(_fs).Load(workspace).GetAwaiter().GetResult());
-
   /// Where an entry of the zip goes in the workspace, or null when its path leaves it.
   private string? Target(string workspace, ZipArchiveEntry entry) {
     string name = entry.FullName.Replace('\\', '/');

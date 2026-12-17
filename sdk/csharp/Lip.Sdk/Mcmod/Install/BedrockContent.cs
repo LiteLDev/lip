@@ -42,15 +42,25 @@ public static partial class BedrockContent {
   public sealed record AssetFiles(
       ISource Source, IReadOnlyList<(string Path, string Key)> Files);
 
-  /// Plans the writes of a Bedrock content asset. label names the package in messages, asset is
-  /// the index of the asset, and worldExists says whether a workspace-relative directory exists.
-  /// Throws McmodInstallException when the asset is not what its type requires.
+  /// Plans the writes of a Bedrock content asset into the directories of layout, those of the
+  /// server without it. label names the package in messages, asset is the index of the asset,
+  /// and worldExists says whether a workspace-relative directory exists. Throws
+  /// McmodInstallException when the asset is not what its type requires, or when layout is
+  /// unavailable.
   public static async Task<BedrockPlan> Plan(
       string label,
       int asset,
       EntryAsset entryAsset,
       AssetFiles files,
-      Func<string, bool> worldExists) {
+      Func<string, bool> worldExists,
+      Engine.BedrockLayout? layout = null) {
+    layout ??= Engine.BedrockLayout.Server;
+    if (layout.UnavailableReason is { } reason) {
+      throw new McmodInstallException(
+          $"Cannot install {label}: asset {asset} ({Describe(entryAsset)}) is Bedrock content,"
+          + $" which this workspace has no place for: {reason}. Nothing was changed.");
+    }
+
     List<BedrockWrite> writes = [];
     List<BedrockPack> packs = [];
     List<string> worlds = [];
@@ -63,15 +73,15 @@ public static partial class BedrockContent {
                 + " header.version)");
           }
 
-          AddPack(files, pack.Value.Dir, pack.Value.Pack, writes, packs);
+          AddPack(files, pack.Value.Dir, pack.Value.Pack, layout, writes, packs);
           break;
         }
 
       case AssetType.Mcaddon:
-        await PlanAddon(label, asset, entryAsset, files, writes, packs);
+        await PlanAddon(label, asset, entryAsset, files, layout, writes, packs);
         break;
       case AssetType.Mcworld:
-        await PlanWorld(label, asset, entryAsset, files, worldExists, writes, worlds);
+        await PlanWorld(label, asset, entryAsset, files, worldExists, layout, writes, worlds);
         break;
       default:
         throw new ArgumentException(
@@ -83,29 +93,38 @@ public static partial class BedrockContent {
 
   /// The packs of the files a package owns (prot/lip-workspace.7.scd, "Bedrock content", "The
   /// packs of a package"): the x of each behavior_packs/x/manifest.json and
-  /// resource_packs/x/manifest.json.
+  /// resource_packs/x/manifest.json, below the directories of layout, those of the server
+  /// without it.
   public static IReadOnlyList<BedrockPack> OwnedPacks(
-      IEnumerable<string> files, WorkspacePaths paths) {
+      IEnumerable<string> files, WorkspacePaths paths, Engine.BedrockLayout? layout = null) {
+    layout ??= Engine.BedrockLayout.Server;
+    string[] behaviorPacks = layout.BehaviorPacks.Split('/');
+    string[] resourcePacks = layout.ResourcePacks.Split('/');
+    bool Below(string[] segments, string[] directory) =>
+        segments.Length == directory.Length + 2
+        && directory.Select((d, i) => paths.AreEqual(segments[i], d)).All(e => e);
+
     Dictionary<string, (bool Behavior, bool Resource)> found =
         new(AsciiIgnoreCaseComparer.Instance);
     List<string> order = [];
     foreach (string file in files) {
       string[] segments = file.Split('/');
-      if (segments.Length != 3 || !paths.AreEqual(segments[2], ManifestFileName)) {
+      if (segments.Length < 3 || !paths.AreEqual(segments[^1], ManifestFileName)) {
         continue;
       }
 
-      bool behavior = paths.AreEqual(segments[0], BehaviorPacksDirectory);
-      bool resource = paths.AreEqual(segments[0], ResourcePacksDirectory);
+      bool behavior = Below(segments, behaviorPacks);
+      bool resource = Below(segments, resourcePacks);
       if (!behavior && !resource) {
         continue;
       }
 
-      if (!found.TryGetValue(segments[1], out (bool Behavior, bool Resource) kinds)) {
-        order.Add(segments[1]);
+      string id = segments[^2];
+      if (!found.TryGetValue(id, out (bool Behavior, bool Resource) kinds)) {
+        order.Add(id);
       }
 
-      found[segments[1]] = (kinds.Behavior || behavior, kinds.Resource || resource);
+      found[id] = (kinds.Behavior || behavior, kinds.Resource || resource);
     }
 
     return [.. order.Select(id => new BedrockPack(id, null, found[id].Behavior, found[id].Resource))];
@@ -116,6 +135,7 @@ public static partial class BedrockContent {
       int asset,
       EntryAsset entryAsset,
       AssetFiles files,
+      Engine.BedrockLayout layout,
       List<BedrockWrite> writes,
       List<BedrockPack> packs) {
     int found = 0;
@@ -148,7 +168,7 @@ public static partial class BedrockContent {
             $"holds '{path}', which has no manifest.json of a pack");
       }
 
-      AddPack(nestedFiles, pack.Value.Dir, pack.Value.Pack, writes, packs);
+      AddPack(nestedFiles, pack.Value.Dir, pack.Value.Pack, layout, writes, packs);
       found++;
     }
 
@@ -164,7 +184,7 @@ public static partial class BedrockContent {
 
       if (await ReadPack(files, directory) is BedrockPack pack) {
         packDirectories.Add(directory);
-        AddPack(files, directory, pack, writes, packs);
+        AddPack(files, directory, pack, layout, writes, packs);
         found++;
       }
     }
@@ -181,6 +201,7 @@ public static partial class BedrockContent {
       EntryAsset entryAsset,
       AssetFiles files,
       Func<string, bool> worldExists,
+      Engine.BedrockLayout layout,
       List<BedrockWrite> writes,
       List<string> worlds) {
     string? world = FindWorld(files);
@@ -193,7 +214,7 @@ public static partial class BedrockContent {
     string name = entryAsset.Src is { } src
         ? WorldName(levelName, src[(src.LastIndexOf('/') + 1)..], isUrl: false)
         : WorldName(levelName, entryAsset.Origin);
-    string directory = $"{WorldsDirectory}/{name}";
+    string directory = $"{layout.Worlds}/{name}";
     worlds.Add(directory);
     if (worldExists(directory)) {
       RunTrace.Write("install", $"{label}: keeping the existing world {directory}/");
@@ -392,15 +413,16 @@ public static partial class BedrockContent {
       AssetFiles files,
       string directory,
       BedrockPack pack,
+      Engine.BedrockLayout layout,
       List<BedrockWrite> writes,
       List<BedrockPack> packs) {
     string prefix = directory == "" ? "" : directory + "/";
     List<string> targets = [];
     if (pack.Behavior) {
-      targets.Add($"{BehaviorPacksDirectory}/{pack.Id}/");
+      targets.Add($"{layout.BehaviorPacks}/{pack.Id}/");
     }
     if (pack.Resource) {
-      targets.Add($"{ResourcePacksDirectory}/{pack.Id}/");
+      targets.Add($"{layout.ResourcePacks}/{pack.Id}/");
     }
 
     foreach (string target in targets) {

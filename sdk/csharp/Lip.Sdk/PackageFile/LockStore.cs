@@ -5,6 +5,7 @@ using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Json;
 using Lip.Sdk.Mcmod;
 using Lip.Sdk.Mcmod.Compat;
+using Semver;
 
 namespace Lip.Sdk.PackageFile;
 
@@ -99,12 +100,10 @@ public partial class LockStore(IFileSystem fs) {
       _fs.Path.Join(NormalizeRoot(workspaceRoot), LipDirectory, name);
 
   /// Returns null when none exists. Throws LockFormatException when the lock exists but cannot
-  /// be read. A state file of linux-x64 is read as LinuxWorkspace reads it, which throws
-  /// InvalidOperationException when it cannot.
+  /// be read. A state file of linux-x64 is read as LinuxWorkspace reads it, which throws a
+  /// LipException of the code ERR_PKG_INVALID_STATE when it cannot.
   public async Task<LockFile?> Load(string workspaceRoot) {
-    string root = NormalizeRoot(workspaceRoot);
-
-    string path = LipPath(root, FileName);
+    string path = LipPath(NormalizeRoot(workspaceRoot), FileName);
     if (!_fs.File.Exists(path)) {
       RunTrace.Write("workspace", $"No state file at {path}: no packages are installed");
       return null;
@@ -118,11 +117,35 @@ public partial class LockStore(IFileSystem fs) {
       throw WorkspaceErrors.Wrap(ex, $"Cannot read the state file '{path}'.");
     }
 
+    return Read(bytes, path);
+  }
+
+  /// Load, reading the file synchronously: for what cannot wait, such as
+  /// Host.IGameProvider.Installed.
+  public LockFile? LoadSynchronously(string workspaceRoot) {
+    string path = LipPath(NormalizeRoot(workspaceRoot), FileName);
+    if (!_fs.File.Exists(path)) {
+      return null;
+    }
+
+    byte[] bytes;
+    try {
+      bytes = _fs.File.ReadAllBytes(path);
+    }
+    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+      throw WorkspaceErrors.Wrap(ex, $"Cannot read the state file '{path}'.");
+    }
+
+    return Read(bytes, path);
+  }
+
+  private static LockFile Read(byte[] bytes, string path) {
     LockFile lockFile = Parse(bytes, path);
     RunTrace.Write("workspace", $"Read the state file {path}: side {lockFile.Side},"
         + $" platform {lockFile.Platform}, {lockFile.Packages.Count} packages");
     // prot/lip-compatibility.7.scd, "Workspaces of linux-x64".
     return lockFile.Platform == LinuxWorkspace.Platform
+        && lockFile.Side == McmodSide.Server.ToSpecString()
         ? LinuxWorkspace.Read(lockFile, path)
         : lockFile;
   }
@@ -139,7 +162,7 @@ public partial class LockStore(IFileSystem fs) {
     try {
       using JsonDocument written = JsonFile.Parse(await _fs.File.ReadAllBytesAsync(path));
       return !JsonElement.DeepEquals(
-          written.RootElement, ReflectionJson.SerializeToElement(lockFile));
+          written.RootElement, ReflectionJson.SerializeToElement(ToFile(lockFile)));
     }
     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
         or JsonException) {
@@ -171,7 +194,8 @@ public partial class LockStore(IFileSystem fs) {
     CreateLipDirectory(root);
     string tempPath = LipPath(root, StagedFileName);
 
-    byte[] bytes = JsonFile.SerializeToUtf8Bytes(ReflectionJson.SerializeToElement(lockFile));
+    byte[] bytes =
+        JsonFile.SerializeToUtf8Bytes(ReflectionJson.SerializeToElement(ToFile(lockFile)));
     try {
       await _fs.File.WriteAllBytesAsync(tempPath, bytes);
       RunTrace.Write("workspace", $"Wrote the new state file {tempPath}"
@@ -331,7 +355,7 @@ public partial class LockStore(IFileSystem fs) {
           ?? throw new LockFormatException(
               "The file is null instead of a JSON object.");
       Validate(lockFile);
-      return lockFile;
+      return FromFile(lockFile);
     }
     catch (Exception ex) when (ex is JsonException or LockFormatException or ArgumentException
         or NotSupportedException or InvalidOperationException) {
@@ -344,6 +368,71 @@ public partial class LockStore(IFileSystem fs) {
             + " file, restore it.",
           ex);
     }
+  }
+
+  /// The lock in memory of the state file as it is read: its game, or the package of
+  /// github.com/LiteLDev/bds or github.com/LiteLDev/minecraft that an earlier version of lip
+  /// recorded, as the first package, a package without files (VirtualGame.Locked), and as Game.
+  public static LockFile FromFile(LockFile file) {
+    List<LockedPackage> packages = [.. file.Packages.Where(p => !VirtualGame.Is(p.Id))];
+    LockedPackage? legacy = file.Packages.FirstOrDefault(p => VirtualGame.Is(p.Id));
+    McmodSideExtensions.TryParse(file.Side, out McmodSide side);
+    LockedGame? game = file.Game ?? (legacy is null ? null : new LockedGame {
+      // Its version, a game version (prot/lip-package.7.scd, "Game versions").
+      Build = SemVersion.TryParse(legacy.Version, SemVersionStyles.Strict, out SemVersion? old)
+          ? VirtualGame.BuildOf(old)
+          : legacy.Version,
+      // The build of its source, or of its variant, as lip before the game record wrote it.
+      BuildHint = VirtualGame.GameBuildHint(
+          Ref.TryParse(legacy.Ref, out Ref? source, out _) && source.Variant != ""
+              ? source.Variant
+              : legacy.Variant,
+          side),
+    });
+    if (game is null) {
+      return file with { Game = null };
+    }
+
+    if (game.Build is null || VirtualGame.VersionOf(game.Build) is not { } version) {
+      throw new LockFormatException(
+          $"game.build is \"{game.Build}\", but it must be a build of the game, such as"
+          + " \"1.21.132.3\".");
+    }
+
+    if (game.BuildHint is not ("" or VirtualGame.WindowsBuild or VirtualGame.LinuxBuild)
+        || (side == McmodSide.Client && game.BuildHint != "")) {
+      throw new LockFormatException($"game.build_hint is \"{game.BuildHint}\", but it must be"
+          + (side == McmodSide.Client
+              ? " \"\" in an instance."
+              : " \"windows\" or \"linux\" (or \"\", read as \"windows\")."));
+    }
+
+    game = game with { BuildHint = VirtualGame.GameBuildHint(game.BuildHint, side) };
+    packages.Insert(0, VirtualGame.Locked(
+        version, game.BuildHint, new LipEnvironment(side, file.Platform)));
+    return file with { Packages = packages, Game = game };
+  }
+
+  /// The state file of a lock in memory: its game, the package of VirtualGame.Id, as "game":
+  /// Game when that package names one of its game versions with its build hint, otherwise the
+  /// build of the version of that package (VirtualGame.BuildOf).
+  public static LockFile ToFile(LockFile lockFile) {
+    LockedPackage? game = lockFile.Packages.FirstOrDefault(p => VirtualGame.Is(p.Id));
+    if (game is null) {
+      return lockFile with { Game = null };
+    }
+
+    McmodSideExtensions.TryParse(lockFile.Side, out McmodSide side);
+    string hint = VirtualGame.GameBuildHint(
+        Ref.TryParse(game.Ref, out Ref? source, out _) ? source.Variant : "", side);
+    SemVersion version = SemVersion.Parse(game.Version, SemVersionStyles.Strict);
+    return lockFile with {
+      Packages = [.. lockFile.Packages.Where(p => !VirtualGame.Is(p.Id))],
+      Game = lockFile.Game is { } recorded && recorded.BuildHint == hint
+          && VirtualGame.IsGameVersionOf(recorded.Build, version)
+          ? recorded
+          : new LockedGame { Build = VirtualGame.BuildOf(version), BuildHint = hint },
+    };
   }
 
   /// Checks what state.schema.json requires beyond what deserializing checks.
