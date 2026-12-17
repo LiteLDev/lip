@@ -40,7 +40,8 @@ jobs:
           go-version-file: sdk/go/go.mod
           cache-dependency-path: sdk/go/go.sum
 
-      - shell: bash
+      - if: runner.os == 'Linux'
+        shell: bash
         run: |
           unformatted=$(gofmt -l .)
           if [ -n "$unformatted" ]; then
