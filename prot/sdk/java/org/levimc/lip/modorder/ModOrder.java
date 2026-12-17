@@ -9,7 +9,7 @@ package org.levimc.lip.modorder;
 
 import org.levimc.lip.Cancel;
 import org.levimc.lip.LipException;
-import org.levimc.lip.engine.PackageEngine;
+import org.levimc.lip.engine.Engine;
 
 import java.io.File;
 import java.io.IOException;
@@ -59,7 +59,7 @@ public final class ModOrder {
      * The load order of the mod directories {@code folders} given the state file {@code state} of the instance (null
      * for none) and its preferred order {@code preferred} (null for none), as prot/lip-modorder.5.scd, "Writing", computes it.
      */
-    public static List<String> order(List<String> folders, PackageEngine.State state, List<String> preferred) { throw new UnsupportedOperationException(); }
+    public static List<String> order(List<String> folders, Engine.State state, List<String> preferred) { throw new UnsupportedOperationException(); }
 
     /** A mod directory and the index of the package that owns it, -1 for none. */
     private static final class Node {

@@ -61,25 +61,25 @@ not declare is not part of the API and may change in any release. By capability:
 
 | Capability | API |
 |---|---|
-| Install, update, uninstall, dry run | `PackageEngine` (constructors), `install`, `update`, `uninstall`; `PackageEngine.Plan` |
-| Installed packages, recovery | `PackageEngine.state`, `State.parse`, `Installed`, `recover`, `hasJournal` |
+| Install, update, uninstall, dry run | `EngineFactory.open` (`EngineOptions`, `host.Host`), `Engine.install`, `update`, `uninstall` (`OperationOptions`), `plan` (`PlannedPackage`); `Engine.Plan` |
+| Installed packages, the game, recovery | `Engine.packages` (`InstalledPackage`), `list` (`InstalledList`), `state`, `State.parse`, `game` (`versions.GameVersion`), `recover`, `hasJournal` |
 | Package arguments and sources | `engine.Source`, `ClientGame` |
-| Hooks, messages, progress, cancellation | `engine.Listener` (`confirmHooks`), `Hooks.Request`, `engine.Cancel`, `PackageException` |
+| Hooks, messages, progress, cancellation | `host.Host` (`Reporter`, `Confirmer`, `CommandRunner`), `Hooks.Request`, `lip.Cancel`, `PackageException` |
 | The catalogue: index, details, readmes, cache | `CatalogEnv`, `Catalog` (`load`, `cached`, `fetchDetail`, `findPackage`, `readmes`, `readme`), `CatalogModels` |
 | Version lists, game versions | `Catalog.versionList`, `versionSource`, `gameVersions`; `versions.Versions`, `GameVersion` |
 | Ids, dependency kinds | `ids.PackageId`, `PackageSpec`, `Dependency`, `DependencyKind` |
 | Search, filters, popularity | `Catalog.Search`, `CatalogFacets`, `Popularity` |
 | Variants, compatibility, install decisions | `InstallPlanner.decide`, `fitsLoader`, `LegacyVariants`, `CatalogModels.Versions`, `ServerCompatibility` |
 | The loader list, the versions of the game, setting up an instance | `LoaderDbClient`, `LoaderDb`, `ClientVersions`, `GameRelease`, `GameReleases`, `InstallPlanner.setupTarget` |
-| CurseForge packages | `engine.CurseForge`, `PackageEngine.curseForge` |
+| CurseForge packages | `engine.CurseForge`, `Engine.curseForge` |
 | Browsing CurseForge | `curseforge.CurseForgeCatalog`, `CurseForgeFeed` |
 | `levimc://` links | `ids.DeepLink` |
 | Cancellation and errors | `org.levimc.lip.Cancel`, `LipException` (`code()`) |
 | Configuration files of mods | `modconfig.ModConfig` (`files`, `read`, `check`, `save`), `SchemaSource`, `Node`; `ModConfigManager`, `ModConfigService`, `ConfigEditor`, `Report` |
 | The load order of mods | `modorder.ModOrder` (`compute`, `write`, `load`) |
-| Modpacks | `modpack.Modpack` (`plan`), `ModpackPlan` (`manifest`, `write`); importing: `PackageEngine.readPackage`, `checkPackageFile` |
-| Local content | `content.LocalSources`, `ContentPackages`, `ContentAdoption`, `McmodCheck`, `PackageEngine.adopt`, `importLocalMod`, `releaseLocalMod` |
-| Configuration of lip, GitHub proxy, region | `config.Config` (`open`, `probe`, the GitHub proxy), `ConfigStore`, `Region`, `PackageEngine.githubProxied` |
+| Modpacks | `modpack.Modpack` (`plan`), `ModpackPlan` (`manifest`, `write`); importing: `Engine.readPackage`, `checkPackageFile` |
+| Local content | `content.LocalSources`, `ContentPackages`, `ContentAdoption`, `McmodCheck`, `EngineFactory.readLocal` (`LocalPackage`), `Engine.store`, `adopt`, `importLocalMod`, `releaseLocalMod`, `importModFolder`, `releaseModFolder` |
+| Configuration of lip, GitHub proxy, region | `config.Config` (`open`, `probe`, the GitHub proxy), `ConfigStore`, `Region`, `Engine.githubProxied` |
 | The files of a server | `serverfiles.ServerFiles` (`PROPERTIES`, `parseProperties`, `addPlayer`, `removePlayer`) |
 | Archives and Git remotes | `sources.Sources` (`directory`, `zip`), `ArchiveSource`, `GitRemote` |
 | Cache | `engine.Config` (`cacheClean`, `cacheSize`, `cacheDir`) |
@@ -110,16 +110,19 @@ the configuration of a server, or for mapping the mods of an instance to the cat
 
 The SDK reads no global state of an app; a launcher passes what it needs:
 
-- **Directories.** `engine.Config` takes the config and cache directories, `PackageEngine` the workspace, `CatalogEnv`
+- **The host.** `EngineFactory.open` takes the workspace and a `host.Host`: its `GameProvider`, `CommandRunner`,
+  `Reporter` and `Confirmer`, and the `Environment` whose config and cache directories and HTTP client
+  (`transport()`) the engine uses.
+- **Directories.** `engine.Config` takes the config and cache directories, `CatalogEnv`
   the data directory of the catalogue, `config.Config.open` the workspace (the config directory comes from the
   `host.Environment`), `ModConfigManager.open` the directory of cached schemas (`modconfig.SchemaSource` uses the
   cache directory of the `host.Environment`).
-- **HTTP.** An `OkHttpClient` for `PackageEngine`, `CatalogEnv` and `ModConfigManager.open`, and as
-  `host.Environment.transport()` for `config`, `modconfig` and `sources`; it carries the caches,
-  timeouts and interceptors of the app.
-- **Threads and logs.** `CatalogEnv` takes an `Executor` and a logger; `engine.Listener` receives the logs, progress
-  and hook confirmations of an operation; `engine.Cancel` cancels one. The operations of `config`, `modconfig`,
-  `modorder`, `modpack` and `sources` take an `org.levimc.lip.Cancel` last and fail with a `LipException`.
+- **HTTP.** An `OkHttpClient` for `CatalogEnv` and `ModConfigManager.open`, and as `host.Environment.transport()` for
+  the engine, `config`, `modconfig` and `sources`; it carries the caches, timeouts and interceptors of the app.
+- **Threads and logs.** `CatalogEnv` takes an `Executor` and a logger; the `Reporter` and `Confirmer` of the
+  `host.Host` that opens an engine receive the logs, progress and hook confirmations of its operations. The
+  operations of `engine`, `config`, `modconfig`, `modorder`, `modpack` and `sources` take an `org.levimc.lip.Cancel`
+  last and fail with a `LipException`.
 - **The game.** `catalog.GameRelease` is a build of the game that the launcher can set up an instance with;
   `catalog.ClientVersions` reads the versions of the client of levimc.org as such builds, and
   `ClientVersions.releases` gives those that are not previews. `engine.BedrockLayout` says where the content of an
@@ -131,7 +134,7 @@ The SDK reads no global state of an app; a launcher passes what it needs:
 - **Region and proxy.** The SDK reads no time zone, locale or system proxy: the launcher gives them as a
   `host.Environment`, and `config.Region.isMainlandChina(env)` decides from them; a launcher with
   its own setting (always or never use the mirror) passes its own decision to
-  `ConfigStore.inMainlandChina(...)` or `Config.effectiveGithubProxy(...)`, and gives the result to `PackageEngine` as its
+  `ConfigStore.inMainlandChina(...)` or `Config.effectiveGithubProxy(...)`, and gives the result to `EngineOptions.githubProxy` as its
   default GitHub proxy.
 
 ## The catalogue

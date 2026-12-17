@@ -1,5 +1,8 @@
 package org.levimc.lip.engine;
 
+import org.levimc.lip.Cancel;
+import org.levimc.lip.host.Reporter;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
@@ -41,23 +44,15 @@ public class OverridesTest {
     public TemporaryFolder tmp = new TemporaryFolder();
     private TestHttps server;
     private File ws;
-    private PackageEngine engine;
-    private final Listener listener = new Listener() {
-        @Override
-        public void log(Level level, String message) {
-        }
-
-        @Override
-        public void progress(String id, Stage stage, String pkg, long current, long total, boolean bytes) {
-        }
-    };
+    private Engine engine;
+    private final Reporter listener = Reporter.NONE;
 
     @Before
     public void setUp() throws Exception {
         assumeTrue(TestHttps.hasGit());
         server = new TestHttps(tmp.newFolder("server"));
         ws = tmp.newFolder("ws");
-        engine = new PackageEngine(ws, new Config(tmp.newFolder("config"), new File(tmp.getRoot(), "cache")), server.client,
+        engine = new Engine(ws, new Config(tmp.newFolder("config"), new File(tmp.getRoot(), "cache")), server.client,
                 "android-arm64", null);
     }
 
@@ -83,15 +78,15 @@ public class OverridesTest {
     }
 
     private void install(String... s) throws PackageException {
-        engine.install(Arrays.asList(s), false, new Cancel(), listener);
+        engine.reporter(listener).install(Arrays.asList(s), new OperationOptions(), new Cancel());
     }
 
     private void update(String... s) throws PackageException {
-        engine.update(Arrays.asList(s), false, new Cancel(), listener);
+        engine.reporter(listener).update(Arrays.asList(s), new OperationOptions(), new Cancel());
     }
 
     private void uninstall(String... s) throws PackageException {
-        engine.uninstall(Arrays.asList(s), false, new Cancel(), listener);
+        engine.reporter(listener).uninstall(Arrays.asList(s), new OperationOptions(), new Cancel());
     }
 
     private String read(String path) throws Exception {
@@ -241,7 +236,7 @@ public class OverridesTest {
             assertEquals(e.getMessage(), PackageException.Kind.HOOK_FAILED, e.kind);
         }
         assertEquals("lib-default", read("cfg.ini"));
-        assertEquals(1, engine.state().packages.size());
+        assertEquals(1, engine.state().packages().size());
         assertFalse("overrides directory left after the rollback", overridesDir().exists());
     }
 
@@ -304,6 +299,6 @@ public class OverridesTest {
         uninstall(APP); // and lib, which nothing needs any more
         assertFalse(new File(ws, "cfg.ini").exists());
         assertFalse(overridesDir().exists());
-        assertTrue(engine.state().packages.isEmpty());
+        assertTrue(engine.state().packages().isEmpty());
     }
 }

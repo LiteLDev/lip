@@ -54,6 +54,48 @@ public class LipException extends Exception {
     /** A package has no such version, or no versions. */
     public static final String ERR_PKG_VERSION_NOT_FOUND = "ERR_PKG_VERSION_NOT_FOUND";
 
+    /** Another process holds the workspace lock. */
+    public static final String ERR_PKG_WORKSPACE_LOCKED = "ERR_PKG_WORKSPACE_LOCKED";
+
+    /** Recovering an interrupted operation fails, and .lip/journal is kept. */
+    public static final String ERR_PKG_INTERRUPTED = "ERR_PKG_INTERRUPTED";
+
+    /** An argument of the operation is not valid. */
+    public static final String ERR_PKG_INVALID_ARGUMENT = "ERR_PKG_INVALID_ARGUMENT";
+
+    /** A package file or package archive is not valid. */
+    public static final String ERR_PKG_INVALID_PACKAGE = "ERR_PKG_INVALID_PACKAGE";
+
+    /** The state of the workspace cannot be read or is of another environment. */
+    public static final String ERR_PKG_INVALID_STATE = "ERR_PKG_INVALID_STATE";
+
+    /** A TOML file is not valid TOML. */
+    public static final String ERR_TOML_PARSE = "ERR_TOML_PARSE";
+
+    /** A JSON file is not valid JSON. */
+    public static final String ERR_JSON_PARSE = "ERR_JSON_PARSE";
+
+    /** A package is already explicitly installed. */
+    public static final String ERR_PKG_ALREADY_INSTALLED = "ERR_PKG_ALREADY_INSTALLED";
+
+    /** A package is not installed, or not explicitly. */
+    public static final String ERR_PKG_NOT_INSTALLED = "ERR_PKG_NOT_INSTALLED";
+
+    /** The requests cannot be resolved to a set of packages. */
+    public static final String ERR_PKG_UNRESOLVED = "ERR_PKG_UNRESOLVED";
+
+    /** A file cannot be downloaded. */
+    public static final String ERR_PKG_DOWNLOAD_FAILED = "ERR_PKG_DOWNLOAD_FAILED";
+
+    /** A file of a package is a file of another package, or of no package. */
+    public static final String ERR_PKG_FILE_CONFLICT = "ERR_PKG_FILE_CONFLICT";
+
+    /** A hook command fails, or cannot run. */
+    public static final String ERR_PKG_HOOK_FAILED = "ERR_PKG_HOOK_FAILED";
+
+    /** A failure that no other code names. */
+    public static final String ERR_PKG_OPERATION_FAILED = "ERR_PKG_OPERATION_FAILED";
+
     public LipException(String code, String message) { throw new UnsupportedOperationException(); }
 
     public LipException(String code, String message, Throwable cause) { throw new UnsupportedOperationException(); }

@@ -1,5 +1,8 @@
 package org.levimc.lip.engine;
 
+import org.levimc.lip.Cancel;
+import org.levimc.lip.host.Reporter;
+
 import static org.junit.Assert.assertEquals;
 
 import java.io.BufferedInputStream;
@@ -61,7 +64,7 @@ final class TestHttps implements Closeable {
         File ks = new File(dir, "test.p12");
         Process p = new ProcessBuilder(new File(System.getProperty("java.home"), "bin/keytool").getPath(), "-genkeypair",
                 "-alias", "test", "-keyalg", "RSA", "-keysize", "2048", "-validity", "3650", "-dname", "CN=localhost",
-                "-ext", "SAN=dns:localhost,dns:example.com,dns:github.com,dns:proxy.test,dns:other.test,ip:127.0.0.1",
+                "-ext", "SAN=dns:localhost,dns:example.com,dns:github.com,dns:proxy.test,dns:other.test,dns:levimc.org,ip:127.0.0.1",
                 "-keystore", ks.getPath(), "-storetype", "PKCS12", "-storepass", PASS, "-keypass", PASS, "-noprompt")
                 .redirectErrorStream(true).start();
         Archive.readAll(p.getInputStream());
@@ -270,7 +273,7 @@ final class TestHttps implements Closeable {
 
     /** An Http for one test operation. */
     Http http(File cacheDir, String proxy, Cancel cancel) {
-        return new Http(client, cacheDir, proxy, cancel, Listener.NONE);
+        return new Http(client, cacheDir, proxy, cancel, Reporter.NONE);
     }
 
     /** Whether git is installed. */
