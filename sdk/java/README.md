@@ -71,7 +71,8 @@ any release.
 
 ### Capabilities
 
-The same table is in the README of each SDK; the last column is the Java spelling.
+The same table is in the README of each SDK. The last column spells each item in Java by the
+rules of `lip-sdk(3)`, "Spelling" and "Module names".
 
 | Module | Capability | `lip-sdk(3)` | Java |
 |---|---|---|---|
@@ -86,22 +87,23 @@ The same table is in the README of each SDK; the last column is the Java spellin
 | `catalog` | Offered variants, legacy client variants | `catalog.offeredVariants`, `catalog.installVariant`, `catalog.legacyClientBase` | `Catalog.offeredVariants`, `Catalog.installVariant`, `Catalog.legacyClientBase` |
 | `catalog` | Compatibility, the loader list | `catalog.fits`, `catalog.runsOn`, `CatalogClient.loaderList`, `LoaderList` | `Catalog.fits`, `Catalog.runsOn`, `CatalogClient.loaderList`, `LoaderList` |
 | `catalog` | Game versions of a side and platform | `CatalogClient.gameVersions` | `CatalogClient.gameVersions` |
-| `catalog` | Versions a catalogue file lists (for user interfaces only) | `CatalogClient.versionList` | `CatalogClient.versionList` |
+| `catalog` | Versions that a file of the catalogue lists (for user interfaces only) | `CatalogClient.versionList` | `CatalogClient.versionList` |
 | `catalog` | Install planner, setup target | `catalog.decide`, `catalog.setupTarget`, `InstallPlan`, `SetupTarget` | `Catalog.decide`, `Catalog.setupTarget`, `InstallPlan`, `SetupTarget` |
 | `curseforge` | Packages of CurseForge, with the API key the host gives | `curseforge.open`, `CurseForgeClient.packages`, `curseforge.fileVersion`, `curseforge.fileGroups` | `CurseForge.open`, `CurseForgeClient.packages`, `CurseForge.fileVersion`, `CurseForge.fileGroups` |
 | `curseforge` | Browsing (pages of 50, at most 10000) | `CurseForgeClient.browse`, `CurseForgeFeed` | `CurseForgeClient.browse`, `CurseForgeFeed` |
-| `packagefile` | `lip.toml`: parse, serialize, select an entry | `packagefile.parse`, `PackageFile.serialize`, `PackageFile.selectEntry`, `PackageFile`, `Entry` | `PackageFile.parse`, `PackageFile.serialize`, `PackageFile.selectEntry`, `PackageFile`, `Entry` |
+| `packagefile` | `lip.toml`: parse, serialize, select an entry | `packagefile.parse`, `PackageFile.serialize`, `PackageFile.selectEntry`, `PackageFile`, `Entry` | `PackageFile.parse`, `PackageFileDocument.serialize`, `PackageFileDocument.selectEntry`, `PackageFileDocument`, `Entry` |
 | `packagefile` | `state.json`, journal and lock | `packagefile.readState`, `packagefile.stateFileName`, `packagefile.journalFileName`, `packagefile.lockFileName`, `StateFile`, `StateGame` | `PackageFile.readState`, `PackageFile.STATE_FILE_NAME`, `PackageFile.JOURNAL_FILE_NAME`, `PackageFile.LOCK_FILE_NAME`, `StateFile`, `StateGame` |
 | `packagefile` | `init`, migrating `tooth.json` | `packagefile.init`, `packagefile.migrate` | `PackageFile.init`, `PackageFile.migrate` |
 | `packagefile` | The editor of a package file | `Draft.check`, `Draft.set`, `Draft.save`, `Draft` | `Draft.check`, `Draft.set`, `Draft.save`, `Draft` |
-| `engine` | Plan, install, update, uninstall (dry run, ignore scripts, no dependencies, may change the game) | `engine.open`, `Engine.plan`, `Engine.install`, `Engine.update`, `Engine.uninstall`, `OperationOptions` | `Engine.open`, `Engine.plan`, `Engine.install`, `Engine.update`, `Engine.uninstall`, `OperationOptions` |
+| `engine` | Plan, install, update, uninstall (dry run, ignore scripts, no dependencies) | `engine.open`, `Engine.plan`, `Engine.install`, `Engine.update`, `Engine.uninstall`, `Engine`, `EngineOptions`, `OperationOptions` | `EngineFactory.open`, `Engine.plan`, `Engine.install`, `Engine.update`, `Engine.uninstall`, `Engine`, `EngineOptions`, `OperationOptions` |
 | `engine` | Installed packages (explicit, implicit), the game | `Engine.list`, `Engine.packages`, `Engine.game` | `Engine.list`, `Engine.packages`, `Engine.game` |
 | `engine` | Recovery | `Engine.hasJournal`, `Engine.recover` | `Engine.hasJournal`, `Engine.recover` |
-| `engine` | Adoption and local content (`<workspace>/.lip/local/<sha256>`) | `Engine.adopt`, `engine.readLocal`, `Engine.store`, `Engine.importLocalMod`, `Engine.releaseLocalMod` | `Engine.adopt`, `Engine.readLocal`, `Engine.store`, `Engine.importLocalMod`, `Engine.releaseLocalMod` |
+| `engine` | Adoption and local content (`<workspace>/.lip/local/<sha256>`) | `Engine.adopt`, `engine.readLocal`, `Engine.store`, `Engine.importLocalMod`, `Engine.releaseLocalMod` | `Engine.adopt`, `EngineFactory.readLocal`, `Engine.store`, `Engine.importLocalMod`, `Engine.releaseLocalMod` |
+| `engine` | Mod folders | `Engine.importModFolder`, `Engine.releaseModFolder` | `Engine.importModFolder`, `Engine.releaseModFolder` |
 | `engine` | Cache | `Engine.cacheClean`, `Engine.cacheSize` | `Engine.cacheClean`, `Engine.cacheSize` |
 | `engine` | Hook confirmation | `HookConfirmation` | `HookConfirmation` |
 | `config` | `config.toml` of both scopes | `config.open`, `ConfigStore.get`, `ConfigStore.list`, `ConfigStore.set`, `ConfigStore.delete`, `Scope`, `config.language`, `config.runHooks`, `config.restart`, `config.githubProxy` | `Config.open`, `ConfigStore.get`, `ConfigStore.list`, `ConfigStore.set`, `ConfigStore.delete`, `Scope`, `Config.LANGUAGE`, `Config.RUN_HOOKS`, `Config.RESTART`, `Config.GITHUB_PROXY` |
-| `config` | GitHub proxy | `config.normalizeGithubProxy`, `config.isValidGithubProxy`, `config.describeGithubProxy`, `config.effectiveGithubProxy`, `config.probe` | `Config.normalizeGithubProxy`, `Config.isValidGithubProxy`, `Config.describeGithubProxy`, `Config.effectiveGithubProxy`, `Config.probe` |
+| `config` | GitHub proxy | `config.normalizeGithubProxy`, `config.isValidGithubProxy`, `config.describeGithubProxy`, `config.effectiveGithubProxy`, `config.rewrite`, `config.probe` | `Config.normalizeGithubProxy`, `Config.isValidGithubProxy`, `Config.describeGithubProxy`, `Config.effectiveGithubProxy`, `Config.rewrite`, `Config.probe` |
 | `config` | Region and the proxy of environment variables (pure) | `config.isMainlandChina`, `config.proxyFromEnvironment` | `Config.isMainlandChina`, `Config.proxyFromEnvironment` |
 | `modconfig` | Configuration files of mods | `modconfig.files`, `modconfig.read`, `modconfig.check`, `modconfig.save`, `SchemaSource`, `Report` | `ModConfig.files`, `ModConfig.read`, `ModConfig.check`, `ModConfig.save`, `SchemaSource`, `Report` |
 | `modconfig` | Their editor | `ConfigEditor.set`, `ConfigEditor.addMember`, `ConfigEditor.addElement`, `ConfigEditor.remove`, `ConfigEditor.isReadOnly` | `ConfigEditor.set`, `ConfigEditor.addMember`, `ConfigEditor.addElement`, `ConfigEditor.remove`, `ConfigEditor.isReadOnly` |
@@ -110,97 +112,99 @@ The same table is in the README of each SDK; the last column is the Java spellin
 | `modpack` | Modpacks (kinds `mod`, `behaviorPack`, `resourcePack`, `skinPack`, `world`, `config`, `file`) | `modpack.plan`, `ModpackPlan.manifest`, `ModpackPlan.write`, `ModpackPlan`, `Kind` | `Modpack.plan`, `ModpackPlan.manifest`, `ModpackPlan.write`, `ModpackPlan`, `Kind` |
 | `modorder` | Load order of mods (`mods/.load_order.json`) | `modorder.compute`, `modorder.write`, `modorder.load`, `modorder.legacyPreferred` | `ModOrder.compute`, `ModOrder.write`, `ModOrder.load`, `ModOrder.legacyPreferred` |
 | `sources` | Archive sources (directory, zip) | `sources.directory`, `sources.zip`, `ArchiveSource` | `Sources.directory`, `Sources.zip`, `ArchiveSource` |
-| `sources` | Git remote (User-Agent `git/2.0 (<appName>)`), object cache | `GitRemote.listRefs`, `GitRemote.listTree`, `GitRemote.fetchBlobs`, `GitRemote`, `ObjectCache` | `GitRemote.listRefs`, `GitRemote.listTree`, `GitRemote.fetchBlobs`, `GitRemote`, `ObjectCache` |
-| `host` | Host interfaces (below) | `Host`, `GameProvider`, `CommandRunner`, `Reporter`, `Confirmer`, `Environment` | `Host`, `GameProvider`, `CommandRunner`, `Reporter`, `Confirmer`, `Environment` |
+| `sources` | Git remote (User-Agent `git/2.0 (<appName>)`), in-memory object cache | `GitRemote.listRefs`, `GitRemote.listTree`, `GitRemote.fetchBlobs`, `GitRemote`, `ObjectCache` | `GitRemote.listRefs`, `GitRemote.listTree`, `GitRemote.fetchBlobs`, `GitRemote`, `ObjectCache` |
+| `host` | Host interfaces (below) | `Host`, `GameProvider`, `CommandRunner`, `Reporter`, `Confirmer`, `Environment`, `Unattended` | `Host`, `GameProvider`, `CommandRunner`, `Reporter`, `Confirmer`, `Environment`, `Confirmer.UNATTENDED` |
 | every module | Errors (`ERR_*` codes) | `Error` | `LipException` |
 | every module | Progress | `Progress` | `Progress` |
 
 ### Common contracts
 
-- **Errors** are the checked `LipException`, whose `code()` is the code. The codes, `ERR_*`, are one table in `lip-sdk(3)`, the same in
-  every SDK; launchers map them to their own texts. Messages may change between releases; do not
-  match their text.
-- **Progress** is one record, `Progress {id, stage, package, unit, current, total, done}`. Its
-  stages are `task`, `resolve`, `git_fetch`, `download`, `extract`, `place`, `scripts`,
-  `remove` and `cache_clean`; its units `packages`, `objects`, `blobs`, `bytes`, `files` and
-  `commands`. A `total` of
-  0 means unknown.
-- **Cancellation**: every I/O operation has a final `Cancel` parameter. A cancelled operation fails with
-  `ERR_PKG_TASK_CANCELLED`; a cancelled operation on a workspace is undone as one that fails is ([`lip-workspace(7)`](../../prot/lip-workspace.7.scd), "Atomicity").
+- **Errors** are thrown as the checked `org.levimc.lip.LipException`, whose `code()` is the code. The codes, `ERR_*`, are one table in `lip-sdk(3)`, "Errors", the
+  same in every SDK; a host maps them to its own texts and must not match the text of a message.
+  A failure of the host's own interfaces keeps the code or the error that the host gave.
+- **Progress** is one record, `Progress {id, stage, package, unit, current, total, done}`,
+  reported to the host's `Reporter`. Its stages are `task`, `resolve`, `git_fetch`, `download`,
+  `extract`, `place`, `scripts`, `remove` and `cache_clean`; its units `packages`, `objects`,
+  `blobs`, `bytes`, `files` and `commands`. A `total` of 0 means unknown.
+- **Cancellation**: every I/O operation has a final `org.levimc.lip.Cancel` parameter. A cancelled operation fails with
+  `ERR_PKG_TASK_CANCELLED`; a workspace operation that is cancelled while it changes the
+  workspace is undone ([`lip-workspace(7)`](../../prot/lip-workspace.7.scd), "Atomicity").
 
 ## Dependency kinds
 
-`Ids.classifyDependency` classifies every key of the dependencies of a package, in this order
-([`lip-package(7)`](../../prot/lip-package.7.scd), "Dependency kinds"):
+Each key of the `deps` of an entry, with its value, is classified by the first of these rules that
+applies ([`lip-package(7)`](../../prot/lip-package.7.scd), "Dependency kinds"); `Ids.classifyDependency`
+does it:
 
 | Kind | Key | Meaning |
 |---|---|---|
-| Fake | any key that starts with `@` | A marker, never resolved. `@modpack = "*"` marks a modpack; `@library = "*"` marks a prerequisite library, which the catalogue and the launchers may class as a library (it changes nothing in resolution). A defined fake dependency with a value other than `"*"` is invalid; any other `@` key is ignored, whatever its value. |
-| Short | a key without `/`, such as `LeviLamina` | Read as `github.com/LiteLDev/<key>` (with its `#variant`), then classified again. |
-| Virtual | `github.com/LiteLDev/minecraft[#variant]`; `github.com/LiteLDev/bds[#variant]` | The game of the workspace. `minecraft` is canonical; its variant, `""`, `windows` or `linux`, is the build of the server (the client takes only `""`), and any other variant is invalid. `bds` is a legacy alias of `minecraft` with the same variants: `bds#linux` is `minecraft#linux`. |
-| Normal | anything else | A package, resolved from its source. |
+| Fake | `@modpack` or `@library`, compared case-sensitively, with the value `"*"` | Names nothing and is never resolved. `@modpack` marks the entry as that of a modpack; `@library` marks the package as a library, which a client of the catalogue or a launcher may show as such, and changes nothing else. Either with another value is not valid. |
+| Ignored | any other key that starts with `@`, whatever its value, such as `@foo` or `@Modpack` | Names nothing, is never resolved, and is ignored. |
+| Short | a key whose location (the part before `#`) has no `/`, such as `LeviLamina` | Stands for `github.com/LiteLDev/<key>`, its variant kept, which these rules classify again. |
+| Virtual | `github.com/LiteLDev/minecraft`, the canonical name, or `github.com/LiteLDev/bds`, a legacy alias read as `minecraft` with the same variant | The game of the workspace, never read from a repository. Its variant, the build hint, is `""`, `windows` or `linux`; an entry of the client takes only `""`. `bds#linux` is `minecraft#linux`; its `canonical` form is `github.com/LiteLDev/minecraft[#<variant>]`. |
+| Normal | anything else: `<id>` or `<id>#<variant>` | Depends on the packages of that remote repository source. |
 
-A virtual dependency is never resolved from a repository and has no archives: the SDK never
-reads the repositories LiteLDev/minecraft and LiteLDev/bds. It is satisfied by the game that the
-host reports for the workspace (`GameProvider`, below). Programs that write package files (`init`,
-migrating `tooth.json`, modpack export, setting up) write `minecraft[#variant]`; readers accept
-both.
+By a transitional rule, every entry of LeviLamina, CrashLogger, bedrock-runtime-data, PeEditor and
+PreLoader (`github.com/LiteLDev/...`) is read as if it had `"@library" = "*"`.
+
+A program that writes a game dependency, or a game request, writes `github.com/LiteLDev/minecraft`,
+with `#windows` or `#linux` when it names a build, and reads `github.com/LiteLDev/bds` as well. A
+modpack that `lip pkg export` writes depends on `github.com/LiteLDev/minecraft`, or on
+`github.com/LiteLDev/minecraft#linux` when the build hint of the game of the workspace is `linux`
+([`lip-pkg(1)`](../../prot/lip-pkg.1.scd), "lip pkg export").
 
 ## The game
 
-The game is bound to its workspace and is not a package. When installing or updating needs a game
-that the workspace does not have, or a newer one, the SDK first asks the host
-(`Confirmer.confirmGame`). If the host agrees, the SDK calls `GameProvider.install` before its transaction
-starts; if it declines, the operation fails with `ERR_PKG_GAME_VERSION_UNSUPPORTED` and changes
-nothing. A failed transaction after a successful game install leaves the new game in place. The
-SDK never removes the game: uninstalling packages, even all of them, leaves the game, its files
-and its record unchanged. `state.json` records the game as `game {build, build_hint}`, not as a
-package; a `bds` package record of an older state file is read as the game.
+The game is not a package: an engine resolves only normal dependencies, and asks the host for the
+virtual ones. When an installation or an update needs a game that the workspace does not have, the
+SDK asks `Confirmer.confirmGame` with the game the workspace has, or none, and the game it needs. When the host
+agrees, the SDK calls `GameProvider.install` before the operation starts to change the workspace; otherwise
+the operation fails with `ERR_PKG_GAME_VERSION_UNSUPPORTED` and changes nothing. Installing the game
+is not part of the atomicity of the operation: when the operation fails after the game was
+installed, the new game stays, and the state file records it. No operation removes the game:
+uninstalling packages, all of them included, leaves the game, its files and its record
+([`lip-workspace(7)`](../../prot/lip-workspace.7.scd), "The game").
 
 ## Game versions
 
-The server and the client name their versions by one rule. A build of 3 or 4 numbers, optionally
-after `v` or `V`, is the release `a.b.c`, and also the patch `a.b.c-patch.d` when it has a `d`;
-when `c` is 1000 or more, it is split into `c / 100` and `d = c % 100`. `Versions.parseGame`
-applies it.
+The server and the client name their versions by one rule
+([`lip-package(7)`](../../prot/lip-package.7.scd), "Game versions"), which `Versions.parseGame`
+applies. `CatalogClient.gameVersions` gives the builds of the game of a side for a platform, from levimc.org:
+for the server the builds list, for the client the versions of the client.
 
 ## Version lists
 
-- **The game** is the only thing whose versions come from levimc.org: `CatalogClient.gameVersions` reads
-  the builds of the server from `https://levimc.org/api/v5/mc/bds/versions/index.json`, and those
-  of the client from `mc/gdk` and `mc/android`.
-- **Every other package**, LiteLDev packages such as LeviLamina included, takes its versions and
-  archives from its source, as a third-party package does: the version tags of its git
-  repository, or CurseForge for its own ids. LeviLamina has no special case in resolution or
-  installation.
-- `CatalogClient.versionList` gives the versions that a file of the catalogue lists. It is a read for user
-  interfaces, never a rule of resolution.
+- **The game**, `github.com/LiteLDev/minecraft` and `github.com/LiteLDev/bds`, is the only thing
+  whose versions come from levimc.org: those of its builds. No program reads a repository of it.
+- **Every other package** has the versions of its source: of a remote repository, its version
+  tags; of a project of CurseForge, its files. So it is for the packages of `github.com/LiteLDev/`
+  too, LeviLamina included: no package id has a rule of its own.
+- `CatalogClient.versionList` gives the versions that the file of a mod in the catalogue lists. It is a read
+  for a user interface, not a rule of resolution.
 
 ## Host interfaces
 
-The SDK is the platform-neutral part of lip: it has no code that depends on the operating system.
-What does is the host's: lip, LeviLauncher and LeviLauncher for Android implement these
-interfaces and give them to the SDK. The interfaces are the same in the three SDKs.
+The SDK is the platform-neutral part of lip: it computes no directory of the system, reads no
+environment variable, setting, registry or file of the system, runs no program and starts no
+process. It asks its host, which implements these interfaces; they are the same in the three SDKs
+([`lip-sdk(3)`](../../prot/lip-sdk.3.scd), "Host interfaces"):
 
-| Interface | Members | Implemented by |
+| Interface | Members | Is |
 |---|---|---|
-| `GameProvider` | `installed(workspace, cancel) → GameVersion (null when none)`; `install(workspace, version, buildHint, progress, cancel)` | lip: the server (BDS: downloading a build, the EULA, preparing Wine, the Visual C++ runtime and Rosetta; `minecraft#linux` is the Linux build). The launchers: the client. There is no member to remove the game. |
-| `CommandRunner` | `run(dir, command, env, output, cancel) → int` | Each host, with its shell (`sh`, Wine or `cmd`), on the platform of the workspace, which it knows; runs hook commands. |
-| `Reporter` | info, success, warning, error, progress(Progress) | Each host: messages and progress (`Progress`). |
-| `Confirmer` | `confirmHooks(List<HookConfirmation>, cancel) → boolean`; `confirmGame(GameVersion current, GameVersion wanted, cancel) → boolean (current may be null)`. A `HookConfirmation` is `{identity, version, uninstall, commands}` | Each host: asks the user to confirm hook commands, and whether to install or upgrade the game. |
-| `Environment` | appName, userAgent, platform, configDir, cacheDir, dataDir, stateDir, timeZone, locales, proxyFor(url), getEnv(name), the HTTP client | Each host: its name, the directories of config, cache, data and state, the time zone and locales, the proxy of a URL, environment variables and HTTP. |
+| `GameProvider` | `installed(workspace, cancel) → GameVersion (null for none)`; `install(workspace, version, build, progress, cancel)` | The game of a workspace: which one it has, and installing it or upgrading it, `build` being the build hint (`""`, `windows` or `linux`). There is no member to uninstall the game. lip provides the server; a launcher, the client. |
+| `CommandRunner` | `run(directory, command, env, output, cancel) → int` | Running a hook command in a workspace; lip runs it with `sh`, `cmd` or Wine. |
+| `Reporter` | `info`, `success`, `warning`, `error`, `progress` | Messages for people, and progress. It must be safe to call from several threads. |
+| `Confirmer` | `confirmHooks(packages, cancel) → boolean`; `confirmGame(current, wanted, cancel) → boolean (current null for none)` | Whether the user lets the hook commands of packages run, and whether the game of the workspace, or none, may be replaced by the game the operation needs. |
+| `Environment` | `appName`, `userAgent`, `platform`, `configDir`, `cacheDir`, `dataDir`, `stateDir`, `timeZone`, `locales`, `proxyFor`, `getEnv`, `transport` (an `OkHttpClient`) | What the SDK knows of the system: the name of the host, its User-Agent and platform, the directories, the time zone and locales, the proxy of the system, the environment variables, and the HTTP transport of every request. |
 
-lip prepares the system (Wine, the Visual C++ runtime, Rosetta) itself, before it calls the SDK;
-the SDK has no interface for it.
+A host that can ask nobody answers `confirmGame` with `false`, unless the user accepted the license
+of the game beforehand (as `--accept-eula` does for lip), and `confirmHooks` as its setting to assume
+yes says. `Confirmer.UNATTENDED` is the ready-made confirmer of such a host: it answers `confirmGame` with
+`false` and `confirmHooks` with `true`.
 
-The SDK keeps only pure helpers: it resolves the proxy of environment variables through
-`getEnv` (`proxyFromEnvironment`), and decides the region with `isMainlandChina(timeZone,
-locales)`. The system proxy, the
-system time zone and locales, the directories of the operating system, process trees, Wine,
-the Visual C++ runtime, Rosetta, running the server (`lip run`), restart policies and setting
-up the system belong to the hosts. Of the effects in
-[`prot/effects.yaml`](../../prot/effects.yaml), the SDK touches only those that are not marked
-as the host's.
+Of the effects in [`prot/effects.yaml`](../../prot/effects.yaml), an SDK uses only those that are
+not marked `host (lip)`, and those only through its host. It never reads a git repository of
+`github.com/LiteLDev/minecraft` or `github.com/LiteLDev/bds`.
 
 ## Tests
 

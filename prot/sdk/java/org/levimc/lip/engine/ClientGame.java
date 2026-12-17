@@ -8,11 +8,12 @@
 package org.levimc.lip.engine;
 
 /**
- * The client game (prot/lip-package.7.scd, "The client game"): the source {@code github.com/LiteLDev/minecraft}, compared
- * ASCII case-insensitively, names the game a launcher sets up and runs in an instance. It is a virtual package: no
- * archive is read for it and nothing is installed; the launcher satisfies a dependency on it with the game of the
- * instance, whose version must satisfy the range. The versions of the game are written as the versions of the
- * server are: a build a.b.c.d is the versions a.b.c and a.b.c-patch.d.
+ * The game (prot/lip-package.7.scd, "Dependency kinds"): the source {@code github.com/LiteLDev/minecraft[#v]}, compared
+ * ASCII case-insensitively, and its legacy alias {@code github.com/LiteLDev/bds[#v]}, read as minecraft with the same
+ * variant, name the game of a workspace, {@code v} being "", "windows" or "linux" (the build of the server; the client
+ * takes only ""). It is a virtual package: no archive is read for it and nothing is installed by the engine; the host
+ * satisfies a dependency on it with the game of the workspace, whose version must satisfy the range. The versions of
+ * the game are written as the versions of the server are: a build a.b.c.d is the versions a.b.c and a.b.c-patch.d.
  */
 public final class ClientGame {
     private ClientGame() { throw new UnsupportedOperationException(); }
@@ -24,13 +25,22 @@ public final class ClientGame {
     public static boolean is(String location) { throw new UnsupportedOperationException(); }
 
     /**
-     * Whether the key of "deps" ({@code id} or {@code id#variant}) names the client game, whatever its variant (the
-     * client game has the default variant only, so a key with another one is a dependency nothing satisfies).
+     * Whether the key of "deps" ({@code id} or {@code id#variant}) names the game, minecraft or its alias bds, whatever
+     * its variant (one other than "", "windows" and "linux" makes the key invalid).
      */
     public static boolean isDependency(String key) { throw new UnsupportedOperationException(); }
 
-    /** Whether the key of "deps" is the game dependency: the client game without a variant. */
+    /** Whether the key of "deps" is the game dependency of the client: the game (minecraft or bds) without a variant. */
     public static boolean isGameDependency(String key) { throw new UnsupportedOperationException(); }
+
+    /** Whether {@code variant} is a variant of the game: "", "windows" or "linux". */
+    public static boolean isGameVariant(String variant) { throw new UnsupportedOperationException(); }
+
+    /**
+     * The key of "deps" that names the game, written canonically: {@code github.com/LiteLDev/minecraft[#v]}, for
+     * minecraft or bds with the same variant; null when the key does not name the game.
+     */
+    public static String canonicalDependency(String key) { throw new UnsupportedOperationException(); }
 
     /**
      * Whether the game version {@code game} satisfies {@code range} (a lip version range): its release does, or the

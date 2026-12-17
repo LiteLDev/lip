@@ -23,8 +23,16 @@ public record SpecVersion(SemVersion Version, string Tag);
 /// Thrown when an archive or an asset cannot be obtained or is invalid (prot/lip-package.7.scd,
 /// "Sources"). For resolution this means "no candidate" on that path, not a failure of the whole
 /// operation.
+///
+/// Its code is ERR_PKG_INVALID_PACKAGE when the archive is not a package, as its cause says,
+/// otherwise ERR_PKG_DOWNLOAD_FAILED.
 public class ArchiveUnavailableException(string message, Exception? inner = null)
-    : Exception(message, inner);
+    : LipException(
+        inner is LipException { Code: ErrorCodes.PkgInvalidPackage }
+            ? ErrorCodes.PkgInvalidPackage
+            : ErrorCodes.PkgDownloadFailed,
+        message,
+        inner);
 
 /// Obtains archives of sources and assets (prot/lip-package.7.scd, "Sources" and "Resolution" step
 /// 1).

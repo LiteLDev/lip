@@ -29,12 +29,35 @@ var ErrAlreadyExplicitlyInstalled = errors.New("engine: package already explicit
 // workspace ...").
 var ErrNoPackageFound = errors.New("engine: no package found for a package argument")
 
+// The stable error codes of the engine: they keep their meaning in every
+// release of this major version (CodeOf).
+const (
+	// CodeVersionNotFound: no build of the game satisfies what is asked.
+	CodeVersionNotFound = "ERR_PKG_VERSION_NOT_FOUND"
+	// CodeGameVersionUnsupported: the operation needs a game that the
+	// workspace does not have, and installing it was declined.
+	CodeGameVersionUnsupported = "ERR_PKG_GAME_VERSION_UNSUPPORTED"
+)
+
+// CodeOf is the stable error code of an error of the engine (Code*), "" for
+// an error without one.
+func CodeOf(err error) string {
+	var e *Error
+	if !errors.As(err, &e) {
+		return ""
+	}
+	return e.Code
+}
+
 // Error is an operation that cannot be carried out. Error() is the message
 // for the user;
 // the cause, if any, is reachable through errors.Unwrap.
 type Error struct {
 	Msg string
 	Err error
+	// Code is the stable error code of the failure (Code*), "" when it has
+	// none.
+	Code string
 	// kind is the sentinel the error matches with errors.Is, if any.
 	kind error
 	// compatKind: compat_legacy_variants.go.

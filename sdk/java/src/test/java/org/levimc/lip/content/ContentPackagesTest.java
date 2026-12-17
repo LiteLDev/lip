@@ -1,5 +1,7 @@
 package org.levimc.lip.content;
 
+import org.levimc.lip.engine.TestGame;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
@@ -17,12 +19,23 @@ import org.levimc.lip.catalog.CatalogModels;
 import org.levimc.lip.catalog.CatalogStrings;
 import org.levimc.lip.catalog.LegacyVariants;
 import org.levimc.lip.engine.BedrockLayout;
-import org.levimc.lip.engine.Cancel;
+import org.levimc.lip.Cancel;
 import org.levimc.lip.engine.Config;
-import org.levimc.lip.engine.Listener;
-import org.levimc.lip.engine.PackageEngine;
+import org.levimc.lip.host.Reporter;
+import org.levimc.lip.engine.Engine;
+import org.levimc.lip.engine.OperationOptions;
+import org.levimc.lip.engine.InstalledPackage;
 import org.levimc.lip.engine.PackageException;
 import org.levimc.lip.modpack.ModpackExport;
+import org.levimc.lip.modpack.Kind;
+import org.levimc.lip.modpack.Modpack;
+import org.levimc.lip.modpack.ModpackDependency;
+import org.levimc.lip.modpack.ModpackItem;
+import org.levimc.lip.modpack.ModpackMeta;
+import org.levimc.lip.modpack.ModpackPlan;
+import org.levimc.lip.versions.GameVersion;
+import org.levimc.lip.versions.Versions;
+import okhttp3.OkHttpClient;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -43,8 +56,6 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 
-import okhttp3.OkHttpClient;
-
 /** Content packages (levimc.internal/...): the classifier, landing, imports, adoption, export and display. */
 public class ContentPackagesTest {
     private static final String PLATFORM = "android-arm64";
@@ -53,15 +64,12 @@ public class ContentPackagesTest {
     @Rule
     public TemporaryFolder tmp = new TemporaryFolder();
 
-    private static final Listener QUIET = new Listener() {
-        @Override
-        public void log(Level level, String message) {
-        }
+    private static final Reporter QUIET = Reporter.NONE;
 
-        @Override
-        public void progress(String id, Stage stage, String pkg, long current, long total, boolean bytes) {
-        }
-    };
+    /** The game of a client instance of the build {@code build}; null when it is no build. */
+    private static GameVersion game(String build) {
+        return Versions.parseGame(build);
+    }
 
     /** A ZIP of (name, content) pairs. */
     private static byte[] zip(String... nameContent) throws IOException {
@@ -102,21 +110,23 @@ public class ContentPackagesTest {
         return new String(Files.readAllBytes(new File(root, path).toPath()), StandardCharsets.UTF_8);
     }
 
-    private PackageEngine engine(File ws) throws IOException {
+    private Engine engine(File ws) throws IOException {
         OkHttpClient offline = new OkHttpClient.Builder().addInterceptor(chain -> {
             throw new IOException("no network in this test: " + chain.request().url());
         }).build();
-        return new PackageEngine(ws, new Config(tmp.newFolder(), new File(tmp.getRoot(), "cache")), offline, PLATFORM, null,
-                BedrockLayout.gameData(GAME), "1.21.132.01");
+        return TestGame.on(new Engine(ws, new Config(tmp.newFolder(), new File(tmp.getRoot(), "cache")), offline, PLATFORM, null,
+                BedrockLayout.gameData(GAME)), "1.21.132.01");
     }
 
     /** Installs a source, or updates it when it is explicitly installed (as PackageService does). */
     private void installOrUpdate(File ws, String source) throws Exception {
+        // Installing an installed content package of the same version again changes nothing (lip-workspace(7),
+        // "Content packages"); updating it restores its content.
         try {
-            engine(ws).install(Collections.singletonList(source), false, new Cancel(), QUIET);
+            engine(ws).reporter(QUIET).update(Collections.singletonList(source), new OperationOptions(), new Cancel());
         } catch (PackageException e) {
-            if (e.kind != PackageException.Kind.ALREADY_EXPLICITLY_INSTALLED) throw e;
-            engine(ws).update(Collections.singletonList(source), false, new Cancel(), QUIET);
+            if (e.kind != PackageException.Kind.NOT_INSTALLED) throw e;
+            engine(ws).reporter(QUIET).install(Collections.singletonList(source), new OperationOptions(), new Cancel());
         }
     }
 
@@ -208,10 +218,11 @@ public class ContentPackagesTest {
         deps.put("bds", "1.21.130");
         deps.put("github.com/a/b", "1.0.0");
         CatalogModels.PackageFile f = CatalogModels.PackageFile.of("1.0.0", deps);
-        assertTrue(f.modpack);
-        assertEquals(Collections.singletonList("1.4.0"), f.llRanges);
-        assertEquals(Collections.singletonList("1.21.132"), f.gameRanges);
-        assertEquals(Collections.singletonMap("github.com/a/b", "1.0.0"), f.otherDependencies);
+        assertTrue(f.modpack());
+        assertEquals(Collections.singletonList("1.4.0"), f.llRanges());
+        // bds is read as minecraft (lip-package(7), "Dependency kinds"): both ranges apply.
+        assertEquals(Arrays.asList("1.21.132", "1.21.130"), f.gameRanges());
+        assertEquals(Collections.singletonMap("github.com/a/b", "1.0.0"), f.otherDependencies());
     }
 
     @Test
@@ -220,9 +231,11 @@ public class ContentPackagesTest {
         File v1 = file("My Pack.mcpack", zip("manifest.json", packManifest(UUID_A, "Mine", "[1, 0, 0]"), "a.txt", "one"));
         ContentPackages.Landed first = ContentPackages.land(data, v1, "My Pack.mcpack", PLATFORM);
         assertEquals("levimc.internal/mcpack/" + UUID_A.toLowerCase(), first.content.id);
-        assertTrue(new File(first.source, "lip.toml").isFile());
-        assertTrue(new File(first.source, "content.mcpack").isFile());
-        assertTrue(first.source.startsWith(new File(data, "local").getPath()));
+        try (java.util.zip.ZipFile z = new java.util.zip.ZipFile(first.source)) {
+            assertTrue(z.getEntry("lip.toml") != null);
+            assertTrue(z.getEntry("My Pack.mcpack") != null && z.getEntry("content.mcpack") == null);
+        }
+        assertTrue(first.source.startsWith(new File(data, ".lip/local").getPath()));
         // The same content lands at the same path.
         assertEquals(first.source, ContentPackages.land(data, v1, "My Pack.mcpack", PLATFORM).source);
         installOrUpdate(ws, first.source);
@@ -235,9 +248,9 @@ public class ContentPackagesTest {
         ContentPackages.Landed second = ContentPackages.land(data, v2, "renamed.mcpack", PLATFORM);
         assertNotEquals(first.source, second.source);
         installOrUpdate(ws, second.source);
-        List<PackageEngine.Installed> state = engine(ws).state().packages;
+        List<InstalledPackage> state = engine(ws).state().packages();
         assertEquals(1, state.size());
-        assertEquals("1.1.0", state.get(0).version);
+        assertEquals("1.1.0", state.get(0).version());
         assertEquals("two", read(ws, dir + "a.txt"));
 
         // A LeviMC package lands as it is; what is none of them is refused.
@@ -272,7 +285,7 @@ public class ContentPackagesTest {
         assertEquals("x", read(ws, "mods/Legacy_Mod/x.so"));
         assertTrue(read(ws, "mods/Legacy_Mod/manifest.json").contains("\"Legacy_Mod\""));
         List<String> ids = new ArrayList<>();
-        for (PackageEngine.Installed p : engine(ws).state().packages) ids.add(p.id);
+        for (InstalledPackage p : engine(ws).state().packages()) ids.add(p.id());
         Collections.sort(ids);
         assertEquals(Arrays.asList("levimc.internal/mcaddon/a", "levimc.internal/mcmod/CoolMod", "levimc.internal/mcmod/Legacy_Mod",
                 "levimc.internal/mcworld/big-world"), ids);
@@ -301,7 +314,7 @@ public class ContentPackagesTest {
         assertEquals("pack", read(ws, packDir + "main.js"));
         assertEquals("addon", read(ws, addonDir + "main.js"));
         assertEquals("edited", read(ws, addonDir + "settings.json"));
-        assertEquals(2, engine(ws).state().packages.size());
+        assertEquals(2, engine(ws).state().packages().size());
     }
 
     @Test
@@ -318,7 +331,7 @@ public class ContentPackagesTest {
         write(ws, dir + "level.dat", "played");
         installOrUpdate(ws, source);
         assertEquals("played", read(ws, dir + "level.dat"));
-        assertEquals(1, engine(ws).state().packages.size());
+        assertEquals(1, engine(ws).state().packages().size());
     }
 
     @Test
@@ -332,27 +345,27 @@ public class ContentPackagesTest {
         write(ws, GAME + "/resource_packs/mine_rp/manifest.json", packManifest(UUID_A, "Mine", "[1, 0, 0]"));
         write(ws, GAME + "/minecraftWorlds/AbC=/level.dat", "l");
         write(ws, GAME + "/minecraftWorlds/AbC=/levelname.txt", "My World");
-        PackageEngine engine = engine(ws);
-        List<PackageEngine.Adoption> found = ContentAdoption.scan(data, ws, BedrockLayout.gameData(GAME), engine.state(), PLATFORM, QUIET);
-        List<String> adopted = engine.adopt(found, new Cancel(), QUIET);
+        Engine engine = engine(ws);
+        List<Engine.Adoption> found = ContentAdoption.scan(ws, BedrockLayout.gameData(GAME), engine.state(), PLATFORM, QUIET);
+        List<String> adopted = engine.reporter(QUIET).adopt(found, new Cancel());
         assertEquals(Arrays.asList("levimc.internal/mcmod/Hand", "levimc.internal/mcpack/" + UUID_A.toLowerCase(),
                 "levimc.internal/mcworld/my-world"), adopted);
-        Map<String, PackageEngine.Installed> byId = new LinkedHashMap<>();
-        for (PackageEngine.Installed p : engine(ws).state().packages) byId.put(p.id, p);
-        assertEquals("0.3.0", byId.get("levimc.internal/mcmod/Hand").version);
-        assertEquals(Arrays.asList("mods/Hand/hand.so", "mods/Hand/manifest.json"), byId.get("levimc.internal/mcmod/Hand").files);
+        Map<String, InstalledPackage> byId = new LinkedHashMap<>();
+        for (InstalledPackage p : engine(ws).state().packages()) byId.put(p.id(), p);
+        assertEquals("0.3.0", byId.get("levimc.internal/mcmod/Hand").version());
+        assertEquals(Arrays.asList("mods/Hand/hand.so", "mods/Hand/manifest.json"), byId.get("levimc.internal/mcmod/Hand").files());
         assertEquals(new HashSet<>(Arrays.asList(GAME + "/behavior_packs/mine/manifest.json", GAME + "/resource_packs/mine_rp/manifest.json")),
-                new HashSet<>(byId.get("levimc.internal/mcpack/" + UUID_A.toLowerCase()).files));
-        assertTrue(byId.get("levimc.internal/mcworld/my-world").files.isEmpty());
+                new HashSet<>(byId.get("levimc.internal/mcpack/" + UUID_A.toLowerCase()).files()));
+        assertTrue(byId.get("levimc.internal/mcworld/my-world").files().isEmpty());
         assertEquals("h", read(ws, "mods/Hand/hand.so"));
-        assertTrue(byId.get("levimc.internal/mcmod/Hand").source.contains("/local/"));
+        assertTrue(byId.get("levimc.internal/mcmod/Hand").source().contains("/local/"));
 
         // Again: nothing is left to adopt, and nothing is recorded twice.
-        List<PackageEngine.Adoption> again = ContentAdoption.scan(data, ws, BedrockLayout.gameData(GAME), engine(ws).state(), PLATFORM, QUIET);
-        assertEquals(Collections.emptyList(), engine(ws).adopt(again, new Cancel(), QUIET));
-        assertEquals(3, engine(ws).state().packages.size());
+        List<Engine.Adoption> again = ContentAdoption.scan(ws, BedrockLayout.gameData(GAME), engine(ws).state(), PLATFORM, QUIET);
+        assertEquals(Collections.emptyList(), engine(ws).reporter(QUIET).adopt(again, new Cancel()));
+        assertEquals(3, engine(ws).state().packages().size());
         // An operation installs nothing again for them.
-        assertTrue(engine(ws).update(Collections.<String>emptyList(), false, new Cancel(), QUIET).install.isEmpty());
+        assertTrue(engine(ws).reporter(QUIET).update(Collections.<String>emptyList(), new OperationOptions(), new Cancel()).install().isEmpty());
     }
 
     @Test
@@ -369,32 +382,33 @@ public class ContentPackagesTest {
         write(ws, "mods/Hand/config.json", "{}");
         // A world a remote package wrote is its package's, never exported.
         write(ws, GAME + "/minecraftWorlds/Remote/level.dat", "l");
-        List<ModpackExport.Pkg> pkgs = new ArrayList<>(ModpackExport.Pkg.of(engine(ws).state().packages));
+        List<ModpackExport.Pkg> pkgs = new ArrayList<>(ModpackExport.Pkg.of(engine(ws).state().packages()));
         pkgs.add(new ModpackExport.Pkg("github.com/a/remote", "1.0.0", false, true, Collections.<String>emptyList(),
                 Collections.<String>emptyList(), Collections.singletonList("https://example.com/Remote.mcworld")));
 
-        ModpackExport.Plan plan = ModpackExport.plan(ws, pkgs, PLATFORM, new File(ws, GAME), "1.21.132.01");
+        ModpackPlan plan = ModpackExport.plan(ws, pkgs, PLATFORM, new File(ws, GAME), game("1.21.132.01"));
         List<String> ids = new ArrayList<>();
-        for (ModpackExport.Item it : plan.items) ids.add(it.id);
+        for (ModpackItem it : plan.items()) ids.add(it.id());
+        for (ModpackDependency d : plan.dependencies()) ids.add(d.id());
         assertTrue(ids.toString(), ids.containsAll(Arrays.asList("mod:CoolMod", "mod:Hand", "config:Hand", "world:W")));
         assertFalse(ids.toString(), ids.contains("world:Remote"));
         assertFalse(ids.toString(), ids.contains("dependency:github.com/a/remote")); // not explicit, needed by nothing
         int addons = 0, packs = 0, worlds = 0;
-        for (ModpackExport.Item it : plan.items) {
-            if (it.kind == ModpackExport.Kind.ADDON) addons++;
-            if (it.kind == ModpackExport.Kind.PACK) packs++;
-            if (it.kind == ModpackExport.Kind.WORLD) worlds++;
-            assertFalse(it.name, it.name.contains("levimc.internal"));
+        for (ModpackItem it : plan.items()) {
+            if (it.id().startsWith("behaviorPack:levimc.internal/") || it.id().startsWith("resourcePack:levimc.internal/")) addons++;
+            else if (it.kind() == Kind.BEHAVIOR_PACK || it.kind() == Kind.RESOURCE_PACK) packs++;
+            if (it.kind() == Kind.WORLD) worlds++;
+            assertFalse(it.name(), it.name().contains("levimc.internal"));
         }
         assertEquals(1, addons);
         assertEquals(0, packs); // the addon's packs go in the addon
         assertEquals(1, worlds);
 
-        ModpackExport.Meta meta = ModpackExport.Meta.defaults("Content");
-        File out = new File(tmp.getRoot(), ModpackExport.fileName(meta));
+        ModpackMeta meta = ModpackMeta.defaults("Content");
+        File out = new File(tmp.getRoot(), Modpack.fileName(meta));
         assertEquals("Content-1.0.0.mcmodpack", out.getName());
         try (OutputStream o = new FileOutputStream(out)) {
-            ModpackExport.write(plan, Collections.<String>emptySet(), meta, o, tmp.getRoot(), null, null);
+            ModpackExport.write(plan, ws, Collections.<String>emptySet(), meta, o, tmp.getRoot(), null, null);
         }
         try (ZipFile z = new ZipFile(out)) {
             String toml = new String(readAll(z, "lip.toml"), StandardCharsets.UTF_8);
@@ -407,14 +421,14 @@ public class ContentPackagesTest {
         }
 
         File target = tmp.newFolder("target");
-        engine(target).install(Collections.singletonList(out.getPath()), false, new Cancel(), QUIET);
+        engine(target).reporter(QUIET).install(Collections.singletonList(out.getPath()), new OperationOptions(), new Cancel());
         assertEquals("so", read(target, "mods/CoolMod/libcool.so"));
         assertEquals("h", read(target, "mods/Hand/hand.so"));
         assertEquals("{}", read(target, "mods/Hand/config.json"));
         assertTrue(new File(target, GAME + "/behavior_packs/" + UUID_A.toLowerCase() + "/manifest.json").isFile());
         assertTrue(new File(target, GAME + "/behavior_packs/" + UUID_B + "/manifest.json").isFile());
         assertTrue(new File(target, GAME + "/minecraftWorlds/W/level.dat").isFile());
-        assertEquals(1, engine(target).state().packages.size());
+        assertEquals(1, engine(target).state().packages().size());
     }
 
     private static byte[] readAll(ZipFile z, String name) throws IOException {

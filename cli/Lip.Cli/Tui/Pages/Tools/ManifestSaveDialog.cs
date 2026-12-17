@@ -4,9 +4,10 @@ using Lip.Cli.Tui.Widgets;
 using Lip.Sdk.Catalog;
 using Lip.Sdk.Json;
 using Lip.Sdk.Mcmod;
-using Lip.Sdk.Mcmod.Editing;
+using Lip.Sdk.PackageFile;
 using Lip.Sdk.PublicApi;
 using Semver;
+using GameVersion = Lip.Sdk.Mcmod.GameVersion;
 
 namespace Lip.Cli.Tui.Pages.Tools;
 
@@ -178,7 +179,7 @@ public sealed class ManifestSaveDialog : Dialog {
     SemVersion? loader = Loader;
     EntryDraft? entry = InstallPrediction.Entry(_draft, variant);
     foreach (DependencyDraft dependency in (entry?.Dependencies ?? [])
-        .Where(d => !VirtualDependency.Is(d.Package))) {
+        .Where(d => !DependencyKinds.IsFake(d.Package))) {
       int index = _predictions.Count;
       _predictions.Add((dependency.Package, null));
       Task<PackageLookup> lookup = _lookup(dependency.Id);

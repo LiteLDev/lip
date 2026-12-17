@@ -8,14 +8,17 @@ using System.Text.Json.Nodes;
 using Flurl;
 using Lip.Sdk.Catalog;
 using Lip.Sdk.Git;
+using Lip.Sdk.Host;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Json;
 using Lip.Sdk.Mcmod;
 using Lip.Sdk.Mcmod.Compat;
 using Lip.Sdk.Mcmod.Install;
-using Lip.Sdk.Mcmod.Lock;
+using Lip.Sdk.PackageFile;
 using Lip.Sdk.Services;
 using Moq;
+
+using EngineOptions = Lip.Sdk.Engine.EngineOptions;
 
 namespace Lip.Sdk.Tests.Mcmod;
 
@@ -23,8 +26,9 @@ namespace Lip.Sdk.Tests.Mcmod;
 /// resolver, solver, installers and lock store) over a fake git remote whose repositories are
 /// directories of the mock file system.
 internal sealed class WorkspaceHarness {
-  /// With withGame, the workspace has a game (AddGame).
-  public WorkspaceHarness(bool withGame = false) {
+  /// With withGame, the workspace has a game (AddGame). Without hostGame, the host reports no
+  /// game for a workspace whose state file records none (StubGameProvider.DefaultGame).
+  public WorkspaceHarness(bool withGame = false, bool hostGame = true) {
     Root = OperatingSystem.IsWindows() ? @"C:\ws" : "/ws";
     Fs = new MockFileSystem(new Dictionary<string, MockFileData>(), currentDirectory: Root);
     Fs.AddDirectory(Root);
@@ -32,7 +36,7 @@ internal sealed class WorkspaceHarness {
     // the lock store use Fs directly.
     Faults = new FaultyFileSystem(Fs);
     Git = new FakeGitRemote();
-    CommandRunner = new Mock<ICommandRunner>();
+    CommandRunner = new Mock<IHookRunner>();
     Ui = new Mock<IUserInteraction>();
     Ui.Setup(u => u.PrintInfo(It.IsAny<string>()))
         .Callback((string message) => Infos.Add(message))
@@ -40,11 +44,17 @@ internal sealed class WorkspaceHarness {
     Ui.Setup(u => u.PrintWarning(It.IsAny<string>()))
         .Callback((string message) => Warnings.Add(message))
         .Returns(Task.CompletedTask);
+    Ui.Setup(u => u.RunWithProgress(It.IsAny<string>(), It.IsAny<Func<IProgress<double>, Task>>()))
+        .Returns((string _, Func<IProgress<double>, Task> action) => action(new Progress<double>()));
 
     Cache = new CacheService(Fs, Ui.Object);
     LockStore = new LockStore(Fs);
     SetUpDownloader();
     Restart();
+    if (!hostGame) {
+      Games.DefaultGame = null;
+    }
+
     if (withGame) {
       AddGame();
     }
@@ -105,7 +115,7 @@ internal sealed class WorkspaceHarness {
   public void ListLoader(string version, string game) =>
       _loaderVersions[version] = JsonNode.Parse($$"""
           { "": [ { "side": "server", "platform": "{{Platform}}",
-                    "deps": { "{{BedrockServer.Repository}}": "{{game}}" } } ] }
+                    "deps": { "{{VirtualGame.LegacyId}}": "{{game}}" } } ] }
           """)!;
 
   /// Leaves a version of LeviLamina out of the file of LeviLamina in the catalogue, whatever
@@ -117,7 +127,7 @@ internal sealed class WorkspaceHarness {
     return new ModCatalogClient((url, _) => LoaderCatalogueUnavailable
             ? throw new HttpRequestException($"The test has no file at {url}.")
             : Task.FromResult(LoaderCatalogue()))
-        .GetLoaderSupport(cancellationToken);
+        .GetLoaderSupportAsync(cancellationToken);
   }
 
   /// Starts over with a new archive provider and service, as a new lip process does, so that
@@ -134,18 +144,90 @@ internal sealed class WorkspaceHarness {
         LockStore,
         ArchiveProvider,
         new ArchiveReader(),
-        new McmodInstaller(Faults, CommandRunner.Object, Ui.Object),
+        new McmodInstaller(Faults, new HookRunner(CommandRunner.Object), Ui.Object),
         workspaceRoot: () => Root,
-        systemPreparer: SystemPreparer.Object,
         downloadServerBuilds: DownloadServerBuilds,
         resolverCache: resolverCache,
         readCurseForge: ReadCurseForge,
-        readLoaderSupport: ReadLoaderSupport);
+        readLoaderSupport: ReadLoaderSupport,
+        gameProvider: Games,
+        confirmer: Confirmer,
+        engineOptions: Engine);
   }
 
-  /// Prepares the system for programs (prot/lip-workspace.7.scd, "System dependencies"); does
-  /// nothing unless set up.
-  public Mock<ISystemPreparer> SystemPreparer { get; } = new();
+  /// The environment of the engine (EngineOptions) that Restart creates the service with; that
+  /// of lip when null.
+  public EngineOptions? Engine { get; set; }
+
+  /// The confirmer of the host that the service is created with (Host.IConfirmer): it answers
+  /// yes when an operation would install or change the game, unless set otherwise, and asks Ui
+  /// about hook commands as the engine does without a confirmer, unless a test gives it the
+  /// confirmer of hook commands (StubConfirmer.Hooks) and restarts.
+  public StubConfirmer Confirmer => _confirmer ??= new StubConfirmer(Ui.Object);
+
+  private StubConfirmer? _confirmer;
+
+  /// The host that installs the game (Lip.Sdk.Host.IGameProvider).
+  /// By default, it reports the game 1.21.1 in a workspace whose state file records none, as
+  /// lip install installs packages other than a pack only in a workspace with a game
+  /// (prot/lip-install.1.scd, "The game and the loader"); a test of a workspace without a game
+  /// sets DefaultGame to null.
+  public StubGameProvider Games => _games ??= new StubGameProvider {
+    OnInstall = InstallServer,
+    DefaultGame = Semver.SemVersion.Parse("1.21.1"),
+  }.On(Fs);
+
+  /// The files that InstallServer wrote, by workspace.
+  private readonly Dictionary<string, List<string>> _serverFiles = [];
+
+  /// Installs the server as a host does: extracts the archive of the build of the version that
+  /// the builds list names (served by AddDownload) into the workspace, keeping the
+  /// configuration files that exist. Does nothing when there is no builds list.
+  private async Task InstallServer(string workspace, Semver.SemVersion version, string hint) {
+    if (ServerBuilds is not { } builds) {
+      return;
+    }
+
+    bool linux = hint == VirtualGame.LinuxBuild;
+    string build = BedrockServer.Parse(builds).Build(linux ? "linux-x64" : "win-x64", version)
+        ?? throw new InvalidOperationException($"No build of the server {version}.");
+    string url = $"https://www.minecraft.net/bedrockdedicatedserver/bin-{(linux ? "linux" : "win")}"
+        + $"/bedrock-server-{build}.zip";
+    byte[] archive = await Downloader.Object.Download(url);
+    RemoveServer(workspace);
+    List<string> written = [];
+    using ZipArchive zip = new(new MemoryStream(archive), ZipArchiveMode.Read);
+    foreach (ZipArchiveEntry entry in zip.Entries.Where(e => !e.FullName.EndsWith('/'))) {
+      string path = Fs.Path.Join(workspace, entry.FullName);
+      if (entry.FullName is "server.properties" or "allowlist.json" or "permissions.json"
+          && Fs.File.Exists(path)) {
+        continue;
+      }
+
+      using StreamReader reader = new(entry.Open());
+      Fs.Directory.CreateDirectory(Fs.Path.GetDirectoryName(path)!);
+      Fs.File.WriteAllText(path, await reader.ReadToEndAsync());
+      written.Add(path);
+    }
+
+    _serverFiles[workspace] = written;
+  }
+
+  /// Removes the files that InstallServer wrote in the workspace, but the configuration files,
+  /// as installing another server does.
+  private void RemoveServer(string workspace) {
+    foreach (string path in _serverFiles.GetValueOrDefault(workspace) ?? []) {
+      if (Fs.Path.GetFileName(path) is not ("server.properties" or "allowlist.json"
+          or "permissions.json")) {
+        Fs.File.Delete(path);
+      }
+    }
+
+    _serverFiles.Remove(workspace);
+  }
+
+  private StubGameProvider? _games;
+
 
   /// Downloads: every URL added by AddDownload serves its bytes; any other fails.
   public Mock<IFileDownloader> Downloader { get; } = CreateDownloader();
@@ -197,7 +279,7 @@ internal sealed class WorkspaceHarness {
 
   public FakeGitRemote Git { get; }
 
-  public Mock<ICommandRunner> CommandRunner { get; }
+  public Mock<IHookRunner> CommandRunner { get; }
 
   public Mock<IUserInteraction> Ui { get; }
 
@@ -261,15 +343,29 @@ internal sealed class WorkspaceHarness {
   public void AddGame() => AddFile(".lip/state.json", $$"""
       { "format": 4, "side": "server", "platform": "{{Platform}}", "packages": [ {
         "manifest": {
-          "format": 4, "id": "{{BedrockServer.Repository}}", "version": "{{GameVersion}}",
+          "format": 4, "id": "{{VirtualGame.LegacyId}}", "version": "{{GameVersion}}",
           "variants": { "": [ { "side": "server", "platform": "{{Platform}}" } ] } },
-        "variant": "", "explicit": true, "ref": "{{BedrockServer.Repository}}@{{GameVersion}}",
+        "variant": "", "explicit": true, "ref": "{{VirtualGame.LegacyId}}@{{GameVersion}}",
         "files": [] } ] }
       """);
 
-  /// The state file. Throws when there is none.
-  public async Task<LockFile> Lock() =>
-      await LockStore.Load(Root) ?? throw new InvalidOperationException("No state file.");
+  /// The state file as the engine reads it; throws when there is none, without the game that the host reports by default
+  /// (StubGameProvider.DefaultGame), which a test that does not set it does not look at.
+  public async Task<LockFile> Lock() {
+    LockFile lockFile =
+        await LockStore.Load(Root) ?? throw new InvalidOperationException("No state file.");
+    return lockFile with { Packages = [.. lockFile.Packages.Where(p => !IsDefaultGame(p.Id, p.Version))] };
+  }
+
+  /// Whether a package is the game that the host reports by default (StubGameProvider.DefaultGame).
+  public bool IsDefaultGame(string id, string version) =>
+      VirtualGame.Is(id) && Games.DefaultGame is { } game && game.ToString() == version;
+
+  /// The installed packages that lip list shows, without the game that the host reports by
+  /// default (StubGameProvider.DefaultGame).
+  public async Task<IReadOnlyList<InstalledPackage>> List() => [
+    .. (await Service.List()).Where(p => !IsDefaultGame(p.Identity, p.Version)),
+  ];
 
   /// Where the lock of the workspace lives, in .lip inside the workspace.
   public string LockPath => Fs.Path.Join(Root, LockStore.LipDirectory, LockStore.FileName);
@@ -483,5 +579,113 @@ internal sealed class SoloInstaller(
         fs.Directory.Delete(lip);
       }
     }
+  }
+}
+
+/// A host that installs the game by recording it (Lip.Sdk.Host.IGameProvider): until it installs
+/// one, the game installed in a workspace is the one its state file records.
+internal sealed class StubGameProvider : Lip.Sdk.Host.IGameProvider {
+  private readonly Dictionary<string, Lip.Sdk.Versions.GameVersion?> _installed = [];
+
+  /// What the provider was asked to do: "install <build> <hint>".
+  public List<string> Calls { get; } = [];
+
+  /// How many times the provider was asked which game a workspace has.
+  public int Queries { get; private set; }
+
+  /// When set, InstallAsync throws it.
+  public Exception? InstallFailure { get; set; }
+
+  /// What installing a version with a build hint in a workspace does besides recording it.
+  public Func<string, Semver.SemVersion, string, Task>? OnInstall { get; init; }
+
+  public Task<Lip.Sdk.Versions.GameVersion?> InstalledAsync(
+      string workspace, CancellationToken cancellationToken) {
+    Queries++;
+    if (_installed.TryGetValue(workspace, out Lip.Sdk.Versions.GameVersion? version)) {
+      return Task.FromResult(version);
+    }
+
+    System.IO.Abstractions.IFileSystem fs = _fileSystem ?? new System.IO.Abstractions.FileSystem();
+    LockFile? lockFile = new LockStore(fs).LoadSynchronously(workspace);
+    return Task.FromResult(
+        lockFile?.Packages.FirstOrDefault(p => VirtualGame.Is(p.Id)) is { } game
+            ? lockFile.Game is { } record && VirtualGame.Describe(record.Build, record.BuildHint)
+                is { } recorded
+                ? recorded
+                : VirtualGame.Describe(VirtualGame.BuildOf(
+                    Semver.SemVersion.Parse(game.Version, Semver.SemVersionStyles.Strict)), "")
+            : DefaultGame is { } fallback
+                ? VirtualGame.Describe(VirtualGame.BuildOf(fallback), "")
+                : null);
+  }
+
+  /// The game that the host reports for a workspace whose state file records none and in which
+  /// it installed none, or null.
+  public Semver.SemVersion? DefaultGame { get; set; }
+
+  private System.IO.Abstractions.IFileSystem? _fileSystem;
+
+  /// The file system whose state files tell the game before the provider changes it.
+  public StubGameProvider On(System.IO.Abstractions.IFileSystem fileSystem) {
+    _fileSystem = fileSystem;
+    return this;
+  }
+
+  public async Task InstallAsync(
+      string workspace, Lip.Sdk.Versions.GameVersion game, string buildHint,
+      IProgress<Lip.Sdk.Host.Progress>? progress, CancellationToken cancellationToken) {
+    Semver.SemVersion version = VirtualGame.VersionOf(game)!;
+    Calls.Add($"install {game.Build} {buildHint}".TrimEnd());
+    if (InstallFailure is { } failure) {
+      throw failure;
+    }
+
+    if (OnInstall is { } install) {
+      await install(workspace, version, buildHint);
+    }
+
+    _installed[workspace] = game;
+  }
+}
+
+/// A host that answers whether an operation installs or changes the game
+/// (Lip.Sdk.Host.IConfirmer.ConfirmGameAsync) with Answer, recording each question as
+/// "<build of current, or none> -> <build of wanted>". It is never asked about hook commands.
+internal sealed class StubConfirmer(IUserInteraction ui) : Lip.Sdk.Host.IConfirmer {
+  public bool Answer { get; set; } = true;
+
+  public List<string> Asked { get; } = [];
+
+  /// What answers about hook commands, when a test gives one.
+  public Lip.Sdk.Host.IConfirmer? Hooks { get; set; }
+
+  /// -y, --yes, as the host is told it: the hook commands run without asking.
+  public bool AssumeYes { get; set; }
+
+  public async Task<bool> ConfirmHooksAsync(
+      IReadOnlyList<Lip.Sdk.Host.HookConfirmation> packages, CancellationToken cancellationToken) {
+    if (Hooks is not null) {
+      return await Hooks.ConfirmHooksAsync(packages, cancellationToken);
+    }
+
+    if (packages.Count == 0 || AssumeYes) {
+      return true;
+    }
+
+    try {
+      string? answer = await ui.Ask("yes to run these hook commands");
+      return answer is null || GameSetup.IsYes(answer);
+    }
+    catch (CannotAskException) {
+      return true;
+    }
+  }
+
+  public Task<bool> ConfirmGameAsync(
+      Lip.Sdk.Versions.GameVersion? current, Lip.Sdk.Versions.GameVersion wanted,
+      CancellationToken cancellationToken) {
+    Asked.Add($"{current?.Build ?? "none"} -> {wanted.Build}");
+    return Task.FromResult(Answer);
   }
 }

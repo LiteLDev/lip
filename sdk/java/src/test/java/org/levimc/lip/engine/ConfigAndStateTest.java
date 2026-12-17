@@ -7,6 +7,8 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 import org.junit.Rule;
+import org.levimc.lip.config.ConfigStore;
+import org.levimc.lip.config.Scope;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
@@ -34,20 +36,13 @@ public class ConfigAndStateTest {
         File dir = tmp.newFolder("config");
         Config c = new Config(dir, tmp.newFolder("cache"));
         assertNull(c.githubProxy());
-        c.setGithubProxy("https://ghproxy.example/");
+        ConfigStore store = new ConfigStore(dir, null);
+        store.set(Scope.USER, ConfigStore.GITHUB_PROXY, "https://ghproxy.example/");
         assertEquals("https://ghproxy.example/", c.githubProxy());
         assertEquals("format = 4\ngithub_proxy = \"https://ghproxy.example/\"\n", read(new File(dir, "config.toml")));
-        c.deleteGithubProxy();
+        store.delete(Scope.USER, ConfigStore.GITHUB_PROXY);
         assertNull(c.githubProxy());
         assertEquals("format = 4\n", read(new File(dir, "config.toml")));
-        for (String bad : new String[] {"http://x/", "ghproxy", "https://a b/"}) {
-            try {
-                c.setGithubProxy(bad);
-                fail(bad);
-            } catch (PackageException e) {
-                assertEquals(PackageException.Kind.INVALID_ARGUMENT, e.kind);
-            }
-        }
         for (String invalid : new String[] {"format = 3\ngithub_proxy = \"https://x/\"", "github_proxy = \"https://x/\"",
                 "format = 4\ngithub_proxy = 1", "format = 4\ngithub_proxy = \"not a uri\"", "not toml"}) {
             write(new File(dir, "config.toml"), invalid);

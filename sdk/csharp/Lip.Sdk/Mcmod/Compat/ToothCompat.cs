@@ -65,7 +65,7 @@ public static class ToothCompat {
   /// version, or else the version of the tooth.json. Throws PackageFormatException when the
   /// variants of a label cannot be merged (lip v0.37.0 failed on them too), or when a derived entry
   /// is not valid in a package file.
-  public static PackageFile Derive(
+  public static PackageFileDocument Derive(
       PackageManifest manifest, LipEnvironment environment, Semver.SemVersion? version = null) {
     version ??= manifest.Version;
     Dictionary<string, JsonObject?> derived = new(StringComparer.Ordinal);
@@ -139,7 +139,7 @@ public static class ToothCompat {
       entries[variant.Name] = [entry];
     }
 
-    return new PackageFile {
+    return new PackageFileDocument {
       Id = manifest.Path,
       Version = version,
       Variants = entries,

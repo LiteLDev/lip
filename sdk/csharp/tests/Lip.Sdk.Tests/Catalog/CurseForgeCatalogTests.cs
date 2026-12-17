@@ -66,7 +66,7 @@ public class CurseForgeCatalogTests {
     _api[Search(0)] = Page(200, page);
     CurseForgeFeed feed = Client().Feed("", CatalogSort.Popularity);
 
-    await feed.ReadNext(TestContext.Current.CancellationToken);
+    await feed.ReadNextAsync(TestContext.Current.CancellationToken);
 
     CurseForgeListing listing = feed.Listing;
     Assert.Equal(
@@ -96,9 +96,9 @@ public class CurseForgeCatalogTests {
     CurseForgeCatalogClient client = Client();
     CurseForgeFeed feed = client.Feed(" money ", CatalogSort.Relevance);
 
-    await feed.ReadNext(TestContext.Current.CancellationToken);
-    await feed.ReadNext(TestContext.Current.CancellationToken);
-    await feed.ReadNext(TestContext.Current.CancellationToken);
+    await feed.ReadNextAsync(TestContext.Current.CancellationToken);
+    await feed.ReadNextAsync(TestContext.Current.CancellationToken);
+    await feed.ReadNextAsync(TestContext.Current.CancellationToken);
 
     Assert.Equal(60, feed.Listing.Mods.Count);
     Assert.True(feed.Listing.Exhausted);
@@ -114,9 +114,9 @@ public class CurseForgeCatalogTests {
     CurseForgeFeed feed = Client().Feed("", CatalogSort.Updated);
 
     await Assert.ThrowsAsync<CatalogUnavailableException>(
-        () => feed.ReadNext(TestContext.Current.CancellationToken));
+        () => feed.ReadNextAsync(TestContext.Current.CancellationToken));
     _api[Search(0, field: 3)] = Page(1, Project(1));
-    await feed.ReadNext(TestContext.Current.CancellationToken);
+    await feed.ReadNextAsync(TestContext.Current.CancellationToken);
 
     Assert.Single(feed.Listing.Mods);
     Assert.True(feed.Listing.Exhausted);
@@ -141,7 +141,7 @@ public class CurseForgeCatalogTests {
     _api["https://api.curseforge.com/v1/mods/7/description"] =
         """{"data": "<p>Hello &amp; <b>welcome</b></p><p>Second</p>"}""";
 
-    CatalogDetail detail = await Client().GetDetail(
+    CatalogDetail detail = await Client().GetDetailAsync(
         "curseforge.com/7", TestContext.Current.CancellationToken);
 
     Assert.Equal(["71.0.0-beta", "70.0.0"], detail.Versions.Select(v => v.Version));
@@ -151,7 +151,7 @@ public class CurseForgeCatalogTests {
     CatalogBuild build = Assert.Single(detail.Versions[1].ServerBuilds(""));
     Assert.Equal("win-x64", build.Platform);
     Assert.Equal("*", build.Dependencies["curseforge.com/8"]);
-    Assert.Equal(">=1.26.60 <1.26.70", build.Dependencies["github.com/LiteLDev/bds"]);
+    Assert.Equal(">=1.26.60 <1.26.70", build.Dependencies["github.com/LiteLDev/minecraft"]);
     Assert.Equal("Hello & welcome\nSecond", detail.Readme("en"));
   }
 
@@ -170,6 +170,6 @@ public class CurseForgeCatalogTests {
 
     Assert.False(client.Available);
     await Assert.ThrowsAsync<CatalogUnavailableException>(
-        () => client.GetDetail("curseforge.com/7", TestContext.Current.CancellationToken));
+        () => client.GetDetailAsync("curseforge.com/7", TestContext.Current.CancellationToken));
   }
 }

@@ -10,7 +10,7 @@
 //
 // Sub-packages:
 //
-//	report       - progress/log reporting interface shared by all packages
+//	report       - the progress bars given to host.Reporter
 //	host         - the application name used in user-facing messages
 //	dirs         - the package cache directory
 //	config       - config.toml of both scopes, the region rule and the GitHub proxy choice
@@ -41,4 +41,7 @@
 //	modorder     - dependency-sorted mod load order computation
 //	modconfig    - configuration files of mods (commented JSON, TOML editing, JSON Schema)
 //	deeplink     - levimc:// URI parsing and formatting
+//	ids          - dependency kinds, the game dependency and where versions are listed
+//	versions     - versions of the game and version comparison
+//	curseforge   - CurseForge browsing feed, projects and files (host-given API key)
 package lip

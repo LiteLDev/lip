@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using Lip.Cli.Host;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.PublicApi;
 using Spectre.Console.Cli;
@@ -11,7 +12,8 @@ public class UninstallCommand(LipClient lipClient, IUserInteraction userInteract
 
   public class Settings : CommandSettings {
     [CommandArgument(0, "<PACKAGES>")]
-    [Description("The packages to uninstall: a package name, or the path[[#variant]] it was installed from")]
+    [Description("The packages to uninstall: a package name, or the path[[#variant]] it was installed"
+        + " from. The game is no package: lip uninstall leaves it, its files and its record")]
     public required string[] Packages { get; init; }
 
     [CommandOption("--accept-rosetta-license")]
@@ -34,11 +36,11 @@ public class UninstallCommand(LipClient lipClient, IUserInteraction userInteract
   }
 
   public override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken) {
+    LipClients.UseOptions(_lipClient, settings.AcceptRosettaLicense, settings.Yes);
     await _lipClient.Uninstall(
         settings.Packages,
         settings.DryRun,
         cancellationToken,
-        acceptRosettaLicense: settings.AcceptRosettaLicense,
         noHooks: settings.NoHooks,
         assumeYes: settings.Yes);
     if (settings.DryRun) {

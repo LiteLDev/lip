@@ -7,7 +7,23 @@ namespace Lip.Sdk.Mcmod.Resolution;
 
 /// Why one path of a Resolve call produced no candidate: the text of the diagnostic, and the
 /// exception behind it, if any (e.g. the network failure of a download).
-public record ResolveDiagnostic(string Message, Exception? Cause);
+public record ResolveDiagnostic(string Message, Exception? Cause) {
+  /// For a release without the role variant asked for (RoleVariants.IsRole), when it has no
+  /// variant of that name at all, the file its package file was read from; Unknown otherwise.
+  internal PackageOrigin MissingRole { get; init; }
+}
+
+/// A resolver that reads a dependency on a role variant of a package read from a tooth.json as
+/// rule 1 of prot/lip-workspace.7.scd, "Role variants" says (RoleVariants): among the releases
+/// read from a lip.toml, the candidates of the variant without the role, which have it as
+/// variant and source; among the releases read from a tooth.json, the role variant itself.
+internal interface IRoleVariantResolver {
+  public IAsyncEnumerable<Candidate> ResolveToothJsonDependency(
+      Ref source,
+      IVersionConstraint? range,
+      LipEnvironment environment,
+      Action<ResolveDiagnostic> onDiagnostic);
+}
 
 /// A resolver that also hands over the exception behind each diagnostic, so that a failure can
 /// keep it as its cause.
@@ -59,7 +75,8 @@ public class Resolver(
     Action<string>? onWarning = null,
     Func<Task<string>>? downloadServerBuilds = null,
     ResolverCache? cache = null,
-    Func<string, Task<string>>? readCurseForge = null) : ICausalResolver, ISpeculativeResolver {
+    Func<string, Task<string>>? readCurseForge = null)
+    : ICausalResolver, ISpeculativeResolver, IRoleVariantResolver {
   /// How many archives that follow the one a candidate sequence is at are read ahead at most,
   /// once the sequence has moved past its first archive; the window doubles with each archive
   /// passed, up to this.
@@ -124,7 +141,7 @@ public class Resolver(
   public void KnowInstalled(Candidate installed) {
     if (installed.Source is { Kind: RefKind.Spec, GitRef: null or { Kind: GitRefKind.Version } }
         && installed.Archive.Commit is string commit
-        && !BedrockServer.IsServer(installed.Source)) {
+        && !VirtualGame.Is(installed.Source)) {
       _installed.TryAdd(
           InstalledKey(installed.Source.Target, installed.Package.Variant,
               installed.Package.Version, commit),
@@ -152,6 +169,26 @@ public class Resolver(
       LipEnvironment environment,
       Action<ResolveDiagnostic> onDiagnostic) {
     await foreach (Candidate candidate in Resolve(new Walk(source, range, environment, onDiagnostic))) {
+      yield return candidate;
+    }
+  }
+
+  async IAsyncEnumerable<Candidate> IRoleVariantResolver.ResolveToothJsonDependency(
+      Ref source,
+      IVersionConstraint? range,
+      LipEnvironment environment,
+      Action<ResolveDiagnostic> onDiagnostic) {
+    if (!RoleVariants.IsRole(source.Variant)) {
+      await foreach (Candidate candidate in ResolveLazyWithCauses(
+          source, range, environment, onDiagnostic)) {
+        yield return candidate;
+      }
+
+      yield break;
+    }
+
+    await foreach (Candidate candidate in Resolve(
+        new Walk(source, range, environment, onDiagnostic, ToothDependent: true))) {
       yield return candidate;
     }
   }
@@ -276,18 +313,12 @@ public class Resolver(
     walk.Trace($"Resolving {source} {range?.ToString() ?? "(any version)"}"
         + $" for ({environment.Side.ToSpecString()}, {environment.Platform})");
 
-    if (BedrockServer.IsServer(source)) {
-      await foreach (Candidate candidate in ResolveServer(walk)) {
+    // prot/lip-package.7.scd, "Dependency kinds": the game is never read from a repository.
+    if (VirtualGame.Is(source)) {
+      await foreach (Candidate candidate in ResolveGame(walk)) {
         yield return candidate;
       }
 
-      yield break;
-    }
-
-    // prot/lip-package.7.scd, "The client game": a launcher defines its packages, lip none.
-    if (GameDependency.IsClientGame(source)) {
-      walk.Report(source.ToString(), "it is the client of Minecraft, which a launcher such as"
-          + " LeviLauncher sets up; lip installs no package of it");
       yield break;
     }
 
@@ -374,7 +405,7 @@ public class Resolver(
         }
       }
 
-      if (_installed.IsEmpty is false
+      if (_installed.IsEmpty is false && !walk.ToothDependent
           && await InstalledAt(source, version) is Candidate installed) {
         walk.Trace($"Candidate {installed.Package.Identity}@{version.Version} from"
             + $" {source.Target}@{version.Tag}, the installed package at the same commit");
@@ -425,14 +456,33 @@ public class Resolver(
   public Task<BedrockServer> Server() => Cached(
       _remote.Server, "", async () => BedrockServer.Parse(await _downloadServerBuilds()));
 
-  /// The candidates of the server (prot/lip-package.7.scd, "The server"): the packages lip
-  /// defines for the versions of the builds list, from highest to lowest.
-  private async IAsyncEnumerable<Candidate> ResolveServer(Walk walk) {
+  /// The candidates of the game (prot/lip-package.7.scd, "Dependency kinds"), a virtual
+  /// dependency, which is never read from a repository and has no archive: on the side server,
+  /// one package without files for each version of the builds list that has a build for the
+  /// build hint (linux-x64 for "linux", win-x64 otherwise), from highest to lowest; on the side
+  /// client, none, as the game of an instance is only the one that the host reports, which the
+  /// workspace operation gives itself.
+  private async IAsyncEnumerable<Candidate> ResolveGame(Walk walk) {
     Ref source = walk.Source;
+    string hint;
+    try {
+      hint = VirtualGame.CheckedBuildHint(source.Target, source.Variant, source.ToString());
+    }
+    catch (FormatException ex) {
+      walk.Report(source.ToString(), ex.Message, ex);
+      yield break;
+    }
+
     if (source.GitRef is { Kind: not GitRefKind.Version }) {
       walk.Report(source.ToString(),
-          $"lip installs {BedrockServer.Repository} by version only (e.g."
-          + $" '{BedrockServer.Repository}@1.21.0'), not by branch, tag or commit");
+          $"the game {VirtualGame.Id} is named by version only (e.g."
+          + $" '{VirtualGame.Id}@1.21.0'), not by branch, tag or commit");
+      yield break;
+    }
+
+    if (walk.Environment.Side != McmodSide.Server) {
+      walk.Report(source.ToString(), "it is the game of the instance, which only the launcher"
+          + " that holds it installs; it reports no game that fits");
       yield break;
     }
 
@@ -445,16 +495,17 @@ public class Resolver(
       yield break;
     }
 
+    GameBuild build = hint == VirtualGame.LinuxBuild ? GameBuild.Linux : GameBuild.Windows;
     SemVersion? only = source.GitRef is GitRef gitRef
         ? SemVersion.Parse(gitRef.Name, SemVersionStyles.Strict)
         : null;
     List<SemVersion> matching = [
       .. server.Versions.Where(v => (only is null || v.Equals(only))
-          && (walk.Range?.IsSatisfiedBy(v) ?? true)),
+          && VirtualGame.Satisfies(walk.Range, v) && server.HasBuild(build, v)),
     ];
     if (matching.Count == 0) {
       walk.Report(source.ToString(),
-          $"the server has no version {(only is null ? $"that satisfies {walk.Range}" : only)};"
+          $"the game has no version {(only is null ? $"that satisfies {walk.Range}" : only)};"
           + " it has the versions " + string.Join(", ", server.ReleaseVersions.Take(10))
           + (server.ReleaseVersions.Count() > 10
               ? $" and {server.ReleaseVersions.Count() - 10} older ones"
@@ -464,22 +515,22 @@ public class Resolver(
     }
 
     foreach (SemVersion version in matching) {
-      JsonElement json = server.PackageFile(version);
-      PackageFile packageFile = PackageFileParser.Parse(json);
-      ArchiveHandle archive = BedrockServer.Archive(version);
-      PackageEntry? entry = packageFile.SelectEntry(source.Variant, walk.Environment);
-      if (entry is null) {
-        ReportNoEntry(walk, archive, packageFile, "package file", source.Variant);
-        continue;
-      }
-
-      walk.Trace($"Candidate {packageFile.Id}@{version}, defined by lip");
-      yield return Candidate.Create(
-          new Package(packageFile.Id, source.Variant, version, entry) { Manifest = json },
-          archive,
-          source,
-          _archiveProvider);
+      walk.Trace($"Candidate {VirtualGame.Id}@{version}, the game, which the host installs");
+      yield return GameCandidate(version, source, walk.Environment);
     }
+  }
+
+  /// The candidate of a version of the game for a source of it: a package without files.
+  public static Candidate GameCandidate(SemVersion version, Ref source, LipEnvironment environment) {
+    JsonElement json = VirtualGame.PackageFile(version, environment);
+    PackageEntry entry = PackageFileParser.Parse(json).SelectEntry("", environment)
+        ?? throw new InvalidOperationException(
+            "Internal error: the package file of the game has no entry. This is a bug in lip.");
+    return new Candidate(
+        new Package(VirtualGame.Id, "", version, entry) { Manifest = json },
+        VirtualGame.Archive(version),
+        source,
+        []);
   }
 
   /// The files of a project of CurseForge, read once. Throws ArchiveUnavailableException when
@@ -532,7 +583,7 @@ public class Resolver(
 
     foreach (SemVersion version in matching) {
       JsonElement json = project.PackageFile(version)!.Value;
-      PackageFile packageFile = PackageFileParser.Parse(json);
+      PackageFileDocument packageFile = PackageFileParser.Parse(json);
       ArchiveHandle archive = CurseForge.Archive(source.Target, version);
       PackageEntry? entry = packageFile.SelectEntry(source.Variant, walk.Environment);
       if (entry is null) {
@@ -562,7 +613,7 @@ public class Resolver(
           : await Cached(
               _remote.Commits, key, () => _archiveProvider.ResolveGitRef(source.Target, gitRef));
       walk.Trace($"{source.Target}@{gitRef} is the commit {commit}");
-      if (gitRef.Kind == GitRefKind.Version
+      if (gitRef.Kind == GitRefKind.Version && !walk.ToothDependent
           && _installed.TryGetValue(
               InstalledKey(source.Target, source.Variant,
                   SemVersion.Parse(gitRef.Name, SemVersionStyles.Strict), commit),
@@ -642,7 +693,7 @@ public class Resolver(
       version = tagVersion;
     }
 
-    PackageFile packageFile;
+    PackageFileDocument packageFile;
     try {
       packageFile = document.ReadFor(walk.Environment, version);
     }
@@ -651,10 +702,21 @@ public class Resolver(
       return null;
     }
 
+    // prot/lip-workspace.7.scd, "Role variants", rule 1: a release read from a lip.toml gives the
+    // dependency of a package read from a tooth.json on "X#client" its "X".
     string variant = source.Variant;
+    Ref candidateSource = source;
+    if (walk.ToothDependent && !document.IsLegacy && RoleVariants.IsRole(variant)) {
+      variant = RoleVariants.Canonical(variant);
+      candidateSource = source.WithVariant(variant);
+    }
+
     PackageEntry? entry = packageFile.SelectEntry(variant, walk.Environment);
     if (entry is null) {
-      ReportNoEntry(walk, archive, packageFile, fileName, variant);
+      ReportNoEntry(walk, archive, packageFile, fileName, variant,
+          RoleVariants.IsRole(variant) && !packageFile.Variants.ContainsKey(variant)
+              ? document.IsLegacy ? PackageOrigin.ToothJson : PackageOrigin.PackageFile
+              : PackageOrigin.Unknown);
       return null;
     }
 
@@ -668,9 +730,9 @@ public class Resolver(
     if (GameDependency.IsModpackFile(source) && !GameDependency.IsModpackWithGame(entry)) {
       walk.Report(archive.Key, entry.Modpack
           ? $"it is a {GameDependency.ModpackExtension} file, but its {fileName} does not depend"
-            + $" on the game ({(entry.Side == McmodSide.Server ? BedrockServer.Repository : GameDependency.ClientGame)})"
+            + $" on the game ({(entry.Side == McmodSide.Server ? VirtualGame.Id : GameDependency.ClientGame)})"
           : $"it is a {GameDependency.ModpackExtension} file, but its {fileName} is not that of a"
-            + $" modpack ('{VirtualDependency.Modpack}')");
+            + $" modpack ('{DependencyKinds.Modpack}')");
       return null;
     }
 
@@ -679,14 +741,19 @@ public class Resolver(
     return Candidate.Create(
         new Package(packageFile.Id, variant, version, entry) { Manifest = packageFile.Json },
         archive,
-        source,
-        _archiveProvider);
+        candidateSource,
+        _archiveProvider) with { FromToothJson = document.IsLegacy };
   }
 
   /// Reports that a package file (named fileName) has no entry of a variant for the environment,
   /// with the entries it has instead.
   private static void ReportNoEntry(
-      Walk walk, ArchiveHandle archive, PackageFile packageFile, string fileName, string variant) {
+      Walk walk,
+      ArchiveHandle archive,
+      PackageFileDocument packageFile,
+      string fileName,
+      string variant,
+      PackageOrigin missingRole = PackageOrigin.Unknown) {
     LipEnvironment environment = walk.Environment;
     string variantName = variant == "" ? "the default variant" : $"the variant \"{variant}\"";
     string wanted = $"no entry of {variantName} for the side"
@@ -702,7 +769,7 @@ public class Resolver(
     }
     if (!packageFile.Variants.TryGetValue(variant, out IReadOnlyList<PackageEntry>? entries)
         || entries.Count == 0) {
-      walk.Report(archive.Key, packageFile.Variants.Count == 0
+      walk.Report(archive.Key, missingRole, packageFile.Variants.Count == 0
           ? $"its {fileName} has {wanted}; it has no entries at all"
           : $"its {fileName} has {wanted}; its variants are "
               + string.Join(", ", packageFile.Variants.Keys.Select(
@@ -755,16 +822,21 @@ public class Resolver(
       LipEnvironment Environment,
       Action<ResolveDiagnostic> Sink,
       bool Speculative = false,
-      CancellationToken Stop = default) {
+      CancellationToken Stop = default,
+      bool ToothDependent = false) {
     public void Trace(string message) {
       if (!Speculative) {
         RunTrace.Write("resolve", message);
       }
     }
 
-    public void Report(string archive, string reason, Exception? cause = null) {
+    public void Report(string archive, string reason, Exception? cause = null) =>
+        Report(archive, PackageOrigin.Unknown, reason, cause);
+
+    public void Report(
+        string archive, PackageOrigin missingRole, string reason, Exception? cause = null) {
       Trace($"Rejected {archive} for {Source}: {reason}");
-      Sink(new ResolveDiagnostic($"{archive}: {reason}", cause));
+      Sink(new ResolveDiagnostic($"{archive}: {reason}", cause) { MissingRole = missingRole });
     }
   }
 }

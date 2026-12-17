@@ -4,7 +4,7 @@ using Semver;
 
 namespace Lip.Sdk.Tests.Mcmod;
 
-/// The packages of the server that a builds list names (prot/lip-package.7.scd, "The server"),
+/// The versions of the game that a builds list names, with the build of each platform,
 /// verified against conformance/server/packages.json, which holds those of the real builds list
 /// conformance/server/bds-versions.json.
 public class BedrockServerConformanceTests {
@@ -22,18 +22,12 @@ public class BedrockServerConformanceTests {
     foreach (JsonElement package in packages) {
       SemVersion version = SemVersion.Parse(
           package.GetProperty("version").GetString()!, SemVersionStyles.Strict);
-      JsonElement variants = server.PackageFile(version).GetProperty("variants");
       Dictionary<string, string> expected = package.GetProperty("variants").EnumerateObject()
           .ToDictionary(v => v.Name, v => v.Value.GetString()!, StringComparer.Ordinal);
-      Assert.Equal(
-          expected.Keys.Order(StringComparer.Ordinal),
-          variants.EnumerateObject().Select(v => v.Name).Order(StringComparer.Ordinal));
       foreach ((string variant, string build) in expected) {
-        string url = variants.GetProperty(variant)[0].GetProperty("assets")[0]
-            .GetProperty("urls")[0].GetString()!;
-        Assert.True(
-            url.EndsWith($"/bedrock-server-{build}.zip", StringComparison.Ordinal),
-            $"{version} '{variant}': {url}");
+        Assert.Equal(
+            build,
+            server.Build(variant == VirtualGame.LinuxBuild ? "linux-x64" : "win-x64", version));
       }
     }
   }

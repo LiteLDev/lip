@@ -1,5 +1,6 @@
 using Lip.Sdk.Mcmod;
 using Lip.Sdk.Mcmod.Install;
+using Lip.Sdk.PackageFile;
 using Moq;
 
 namespace Lip.Sdk.Tests.Mcmod;
@@ -55,7 +56,7 @@ public class McmodServiceAtomicityTests {
   private static string Id(string name) => $"example.com/{name.ToLowerInvariant()}";
 
   private void FailCommand(string command) =>
-      _ws.CommandRunner.Setup(r => r.Run(command, It.IsAny<string>(), It.IsAny<string>()))
+      _ws.CommandRunner.Setup(r => r.Run(command, It.IsAny<string>()))
           .ThrowsAsync(new InvalidOperationException("Command failed with exit code 1"));
 
   /// The files, directories and links of the workspace, without lip's cache outside it.
@@ -65,7 +66,7 @@ public class McmodServiceAtomicityTests {
       StringComparer.Ordinal);
 
   private void VerifyNoCommandRan() =>
-      _ws.CommandRunner.Verify(r => r.Run(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()), Times.Never);
+      _ws.CommandRunner.Verify(r => r.Run(It.IsAny<string>(), It.IsAny<string>()), Times.Never);
 
   #region Early failures
 
@@ -206,7 +207,7 @@ public class McmodServiceAtomicityTests {
 
     // Assert: A's hook ran (hook commands are not undone), but its files are gone again.
     Assert.Contains("command 'fail' failed", ex.Message);
-    _ws.CommandRunner.Verify(r => r.Run("a-post", _ws.Root, It.IsAny<string>()), Times.Once);
+    _ws.CommandRunner.Verify(r => r.Run("a-post", _ws.Root), Times.Once);
     Assert.Equal(before, WorkspaceSnapshot());
     Assert.False(_ws.Fs.File.Exists(_ws.JournalPath));
   }
@@ -335,7 +336,7 @@ public class McmodServiceAtomicityTests {
     AddMod("a.zip", "A", extra: Hooks("post_install", "a-post"));
     AddMod("b.zip", "B");
     using CancellationTokenSource cancellation = new();
-    _ws.CommandRunner.Setup(r => r.Run("a-post", It.IsAny<string>(), It.IsAny<string>()))
+    _ws.CommandRunner.Setup(r => r.Run("a-post", It.IsAny<string>()))
         .Callback(cancellation.Cancel)
         .Returns(Task.CompletedTask);
     SortedDictionary<string, string> before = WorkspaceSnapshot();
@@ -374,13 +375,13 @@ public class McmodServiceAtomicityTests {
     _ws.Fs.File.AppendAllText(_ws.JournalPath, "{\"op\":\"CreateFi");
 
     // Act: an operation that fails after the recovery.
-    await Assert.ThrowsAsync<InvalidOperationException>(
+    await Assert.ThrowsAsync<LipException>(
         () => _ws.Service.Uninstall(["example.com/missing"], _options));
 
     // Assert
     Assert.Equal(before, _ws.Snapshot());
     Assert.Equal(
-        [Id("Base"), BedrockServer.Repository],
+        [Id("Base"), VirtualGame.Id],
         (await _ws.Lock()).Packages.Select(p => p.Identity).Order(StringComparer.Ordinal));
     _ws.Ui.Verify(u => u.PrintWarning(It.Is<string>(
         s => s.Contains("was interrupted") && s.Contains("undid its 7 changes"))));
@@ -403,7 +404,7 @@ public class McmodServiceAtomicityTests {
     }
 
     // Act
-    await Assert.ThrowsAsync<InvalidOperationException>(
+    await Assert.ThrowsAsync<LipException>(
         () => _ws.Service.Uninstall([Id("Base")], _options));
 
     // Assert: the uninstall is complete, so Base is no longer installed.

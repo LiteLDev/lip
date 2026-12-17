@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using Lip.Cli.Host;
 using Lip.Cli.Servers;
 using Lip.Cli.Workspaces;
 using Lip.Sdk.Infrastructure;
@@ -46,13 +47,13 @@ public class RunCommand(LipClient lipClient) : AsyncCommand<RunCommand.Settings>
     }
 
     using Stream input = invocation.OpenStandardInput();
-    return await _lipClient.Run(
-        input, invocation.InputIsConsole, settings.AcceptRosettaLicense);
+    return await ServerRun.Run(
+        _lipClient, input, invocation.InputIsConsole, settings.AcceptRosettaLicense);
   }
 
   /// lip run --managed (prot/lip-run.1.scd, "Managed servers" and "Attaching") for the
   /// invocation, with the servers of the daemon. createClient makes the client of a managed
-  /// server, from its user interaction and its workspace: LipClient.Create when not given.
+  /// server, from its user interaction and its workspace: LipClients.Create when not given.
   /// acceptRosettaLicense: --accept-rosetta-license, for the managed server that it starts.
   public static async Task<int> RunManaged(
       Invocation invocation,
@@ -83,7 +84,7 @@ public class RunCommand(LipClient lipClient) : AsyncCommand<RunCommand.Settings>
     Task? starting = server.Start(
         interaction => createClient is not null
             ? createClient(interaction, workspace)
-            : LipClient.Create(fileSystem, interaction, null, workspace),
+            : LipClients.Create(fileSystem, interaction, null, workspace),
         invocation,
         attachment,
         acceptRosettaLicense: acceptRosettaLicense);

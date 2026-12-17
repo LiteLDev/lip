@@ -4,7 +4,7 @@ using System.Text.Json;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod;
 using Lip.Sdk.Mcmod.Install;
-using Lip.Sdk.Mcmod.Lock;
+using Lip.Sdk.PackageFile;
 using Lip.Sdk.Sources;
 using Moq;
 using Semver;
@@ -19,7 +19,7 @@ public class McmodInstallerRootTests {
   private static readonly LipEnvironment _server = new(McmodSide.Server, "win-x64");
 
   private readonly MockFileSystem _fs = new();
-  private readonly Mock<ICommandRunner> _commandRunner = new();
+  private readonly Mock<IHookRunner> _commandRunner = new();
   private readonly Mock<IUserInteraction> _ui = new();
   private readonly Mock<IArchiveProvider> _provider = new();
   private readonly SoloInstaller _installer;
@@ -28,7 +28,7 @@ public class McmodInstallerRootTests {
     _ui.Setup(u => u.PrintInfo(It.IsAny<string>())).Returns(Task.CompletedTask);
     _ui.Setup(u => u.PrintWarning(It.IsAny<string>())).Returns(Task.CompletedTask);
     _installer = new SoloInstaller(
-        _fs, new McmodInstaller(_fs, _commandRunner.Object, _ui.Object));
+        _fs, new McmodInstaller(_fs, new HookRunner(_commandRunner.Object), _ui.Object));
   }
 
   /// The roots a workspace may be on the platform the tests run on.
@@ -61,7 +61,7 @@ public class McmodInstallerRootTests {
     Manifest = candidate.Package.Manifest,
     Variant = candidate.Package.Variant,
     Explicit = true,
-    Source = candidate.Source.ToString(),
+    Ref = candidate.Source.ToString(),
     Commit = candidate.Archive.Commit,
     Files = [.. files],
   };

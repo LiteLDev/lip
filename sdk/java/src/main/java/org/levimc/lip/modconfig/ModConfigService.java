@@ -20,33 +20,6 @@ public final class ModConfigService {
     /** Bounds the files that are read. */
     public static final int MAX_FILE_SIZE = 8 << 20;
 
-    /** A configuration file as the editor shows it. */
-    public static final class ReadResult {
-        public String format;
-        /** The value; null when the file cannot be parsed, which is then only shown (see {@link #text}). */
-        public JsonElement value;
-        /** Why the file cannot be parsed. */
-        public String parseError;
-        /** The text of a file that cannot be parsed. */
-        public String text;
-        /** The schema reference of the file, null without a schema. */
-        public String schemaRef;
-        /** Whether {@link #schemaRef} is the member or the key {@code $schema}, which is not to be edited. */
-        public boolean schemaMember;
-        /** Why the schema is not used. */
-        public String schemaError;
-        public ConfigReport report = ConfigReport.empty();
-    }
-
-    /** The result of a change. */
-    public static final class CheckResult {
-        /** Why the change is not taken, in English; null when it is. */
-        public String reason;
-        /** Whether it is not taken because TOML holds no null. */
-        public boolean nullRejected;
-        public ConfigReport report = ConfigReport.empty();
-    }
-
     private final SchemaSource source;
     private final Map<String, ConfigSchema> loaded = new HashMap<>();
 
@@ -74,7 +47,7 @@ public final class ModConfigService {
      * the file is edited as without one, and {@code schemaError} says why.
      */
     public synchronized ReadResult read(String rel) throws ConfigException {
-        File file = ConfigFiles.resolve(source.modDir(), rel);
+        File file = ConfigFiles.resolve(source.modDirectory(), rel);
         String text = readText(file);
         ReadResult res = new ReadResult();
         res.format = ConfigFiles.formatOf(rel);
@@ -86,16 +59,17 @@ public final class ModConfigService {
             res.text = text;
             return res;
         }
+
         SchemaSource.Reference written = SchemaSource.writtenReference(res.format, text, res.value);
         if (written != null) {
-            res.schemaRef = written.value;
-            res.schemaMember = written.member;
+            res.schemaRef = written.value();
+            res.schemaMember = written.member();
         }
         try {
             ConfigSchema schema = ConfigSchema.load(source, file, res.format, text, res.value);
             if (schema != null) {
                 loaded.put(rel, schema);
-                res.schemaRef = schema.reference;
+                res.schemaRef = schema.reference();
                 res.report = schema.evaluate(res.value);
             }
         } catch (SchemaException e) {
@@ -108,16 +82,21 @@ public final class ModConfigService {
      * Checks a change of the value of a file, from {@code before} to {@code after}, whose location is the JSON
      * Pointer of the value that changed (of the array or the object, for a value added to it or removed from it).
      * The change is not taken when, with it, the validation gives an error at the location or below it that it
-     * does not give without it.
+     * does not give without it. A malformed node fails with {@link ConfigException#VALUE}.
      */
-    public synchronized CheckResult check(String rel, JsonElement before, JsonElement after, String location) throws ConfigException {
-        ConfigFiles.resolve(source.modDir(), rel);
+    public CheckResult check(String rel, Node before, Node after, String location) throws ConfigException {
+        return check(rel, Node.value(before), Node.value(after), location);
+    }
+
+    synchronized CheckResult check(String rel, JsonElement before, JsonElement after, String location) throws ConfigException {
+        ConfigFiles.resolve(source.modDirectory(), rel);
         CheckResult res = new CheckResult();
         if (ConfigFiles.FORMAT_TOML.equals(ConfigFiles.formatOf(rel)) && JsonValues.hasNull(after)) {
             res.nullRejected = true;
             res.reason = "TOML holds no null.";
             return res;
         }
+
         ConfigSchema schema = loaded.get(rel);
         if (schema == null) return res;
         res.report = schema.evaluate(after);
@@ -128,10 +107,14 @@ public final class ModConfigService {
     /**
      * Writes the value of a configuration file, atomically, after keeping the file as {@code <name>.backup}. A JSON
      * file is written as a JSON file, which holds no comments. A TOML file keeps its comments, and changes only
-     * where the value differs ({@link TomlEditor}).
+     * where the value differs ({@link TomlEditor}). A malformed node fails with {@link ConfigException#VALUE}.
      */
-    public synchronized void save(String rel, JsonElement value) throws ConfigException {
-        File file = ConfigFiles.resolve(source.modDir(), rel);
+    public void save(String rel, Node value) throws ConfigException {
+        save(rel, Node.value(value));
+    }
+
+    synchronized void save(String rel, JsonElement value) throws ConfigException {
+        File file = ConfigFiles.resolve(source.modDirectory(), rel);
         String text = readText(file);
         String format = ConfigFiles.formatOf(rel);
         JsonElement old = ConfigParser.parse(format, text);

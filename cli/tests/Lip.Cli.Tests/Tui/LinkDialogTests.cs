@@ -1,14 +1,17 @@
 using System.IO.Abstractions.TestingHelpers;
+using Lip.Cli.Host;
+using Lip.Cli.Tests.Infrastructure;
 using Lip.Cli.Tui;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Pages.GetMods;
 using Lip.Cli.Tui.Pages.Workspaces;
 using Lip.Cli.Workspaces;
 using Lip.Sdk.Catalog;
+using Lip.Sdk.Config;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod;
 using Lip.Sdk.Mcmod.Install;
-using Lip.Sdk.Mcmod.Lock;
+using Lip.Sdk.PackageFile;
 using Lip.Sdk.PublicApi;
 using Lip.Sdk.Services;
 using Moq;
@@ -83,11 +86,12 @@ public sealed class LinkDialogTests {
         Link = LipUri.Parse(link),
         // A client whose archives are those of the test: nothing is read from the network.
         CreateClient = (interaction, hookOutput, root) => new LipClient(
-            fs, interaction, new CacheService(fs, interaction), new ConfigService(fs, interaction),
+            fs, interaction, new CacheService(fs, interaction), new ConfigStore(fs, interaction),
             new McmodService(
                 fs, interaction, new LockStore(fs), archives.Object, new ArchiveReader(),
                 new McmodInstaller(fs, new CommandRunner(hookOutput), interaction),
-                workspaceRoot: () => root)),
+                workspaceRoot: () => root,
+                gameProvider: new FakeGameProvider(fs), confirmer: new Lip.Cli.Host.UserInteractionConfirmer(interaction) { Game = Lip.Cli.Host.GameConsent.Always })),
       });
 
   [Fact]

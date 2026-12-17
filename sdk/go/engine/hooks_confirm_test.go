@@ -11,10 +11,10 @@ import (
 // the questions and recording the packages asked about.
 func (h *harness) confirmWith(yes bool) (asked *[][]HookConfirmation) {
 	asked = &[][]HookConfirmation{}
-	h.e.opts.ConfirmHooks = func(_ context.Context, p []HookConfirmation) (bool, error) {
+	h.e.opts.Confirmer = testConfirmer{hooks: func(_ context.Context, p []HookConfirmation) (bool, error) {
 		*asked = append(*asked, p)
 		return yes, nil
-	}
+	}}
 	return asked
 }
 
@@ -66,7 +66,7 @@ func TestHooksIgnoredAsksNothing(t *testing.T) {
 	h.addEmptyLib(`"hooks": { "pre_install": [ "check" ] }`)
 	asked := h.confirmWith(true)
 
-	h.must(h.e.Install(context.Background(), []string{libID}, false, true, false))
+	h.must(h.e.Install(context.Background(), []string{libID}, OperationOptions{IgnoreScripts: true}))
 	if len(*asked) != 0 || h.ran("check") != 0 || h.lock().Packages[0].HooksConfirmed != "" {
 		t.Fatalf("asked %v", *asked)
 	}
@@ -77,7 +77,7 @@ func TestHooksDryRunAsksNothing(t *testing.T) {
 	h.addEmptyLib(`"hooks": { "pre_install": [ "check" ] }`)
 	asked := h.confirmWith(true)
 
-	h.must(h.e.Install(context.Background(), []string{libID}, true, false, false))
+	h.must(h.e.Install(context.Background(), []string{libID}, OperationOptions{DryRun: true}))
 	if len(*asked) != 0 || h.ran("check") != 0 {
 		t.Fatalf("asked %v", *asked)
 	}

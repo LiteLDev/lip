@@ -43,7 +43,7 @@ public class WorkspaceLayoutTests {
     Assert.True(_ws.Exists("mods/Demo/Demo.dll"));
     Assert.False(_ws.Fs.Directory.Exists(_ws.Path("plugins")));
     Assert.All(
-        (await _ws.Lock()).Packages.Single(p => p.Id != BedrockServer.Repository).Files,
+        (await _ws.Lock()).Packages.Single(p => !VirtualGame.Is(p.Id)).Files,
         f => Assert.StartsWith("mods/Demo/", f));
   }
 
@@ -113,7 +113,7 @@ public class WorkspaceLayoutTests {
     Assert.Equal("lib", _ws.Fs.File.ReadAllText(_ws.Path("plugins/lib/lib.dll")));
     Assert.Equal(
         ["plugins/lib/lib.dll"],
-        (await _ws.Lock()).Packages.Single(p => p.Id != BedrockServer.Repository).Files);
+        (await _ws.Lock()).Packages.Single(p => !VirtualGame.Is(p.Id)).Files);
   }
 
   // A workspace for a Windows platform where lip does not run on Windows: its paths are
@@ -134,7 +134,7 @@ public class WorkspaceLayoutTests {
     Assert.True(_ws.Exists("Mods/Demo/Demo.dll"));
     Assert.False(_ws.Fs.Directory.Exists(_ws.Path("mods")));
     Assert.All(
-        (await _ws.Lock()).Packages.Single(p => p.Id != BedrockServer.Repository).Files,
+        (await _ws.Lock()).Packages.Single(p => !VirtualGame.Is(p.Id)).Files,
         f => Assert.StartsWith("Mods/Demo/", f));
   }
 

@@ -1,5 +1,6 @@
 using Lip.Cli.Tui;
 using Lip.Cli.Tui.I18n;
+using Lip.Cli.Tui.Pages.GetMods;
 using Lip.Cli.Tui.Widgets;
 
 namespace Lip.Cli.Tests.Tui;
@@ -311,7 +312,7 @@ public sealed class WidgetTests {
   [Fact]
   public void Languages_Codes_AreTheValuesOfTheConfigurationKey() {
     Assert.Equal(
-        Lip.Sdk.Services.ConfigService.Languages, Languages.All.Select(Languages.Code));
+        Lip.Sdk.Config.ConfigStore.Languages, Languages.All.Select(Languages.Code));
     Assert.All(Languages.All, l => Assert.Equal(l, Languages.Parse(Languages.Code(l))));
     Assert.Null(Languages.Parse("zh"));
     Assert.Null(Languages.Parse(""));
@@ -349,5 +350,18 @@ public sealed class WidgetTests {
     chinese.Language = Language.ZhHant;
     Assert.Equal("結束", await later);
     L.Bind(null);
+  }
+
+  /// The tag "library" and the category "library" (a prerequisite library) are both shown, each
+  /// with its own name.
+  [Theory]
+  [InlineData(Language.En, "Library", "Prerequisite library", "Libraries")]
+  [InlineData(Language.ZhHans, "库", "前置库", "前置库")]
+  [InlineData(Language.ZhHant, "庫", "前置庫", "前置庫")]
+  public void Library_TagAndCategory_HaveTheirOwnNames(
+      Language language, string tag, string category, string filter) {
+    Assert.Equal(tag, L.In(language, () => ModDetailsText.Tag("library", "Library")));
+    Assert.Equal(category, L.In(language, () => ModDetailsText.Library));
+    Assert.Equal(filter, L.In(language, () => GetModsText.Category("library", "Libraries")));
   }
 }

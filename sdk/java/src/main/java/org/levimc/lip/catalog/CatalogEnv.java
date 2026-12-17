@@ -1,6 +1,7 @@
 package org.levimc.lip.catalog;
 
-import org.levimc.lip.engine.Cancel;
+import org.levimc.lip.Cancel;
+import org.levimc.lip.host.EnvProxy;
 
 import java.io.File;
 import java.util.concurrent.Executor;
@@ -152,7 +153,7 @@ public final class CatalogEnv {
      * GETs {@code url} with {@link #http()} ({@code cacheControl}: the request's Cache-Control, or null), failing
      * after {@code timeoutMs} (0: never) or once {@code cancel} (or null: never) fires.
      */
-    public <T> T get(Cancel cancel, String url, String cacheControl, long timeoutMs, BodyReader<T> reader) throws Exception {
+    public <T> T get(String url, String cacheControl, long timeoutMs, BodyReader<T> reader, Cancel cancel) throws Exception {
         Request.Builder rb = new Request.Builder().url(url).header("User-Agent", userAgent);
         if (cacheControl != null) rb.header("Cache-Control", cacheControl);
         Call call = http.newCall(rb.build());
@@ -181,7 +182,7 @@ public final class CatalogEnv {
         for (String cacheControl : new String[]{refresh ? "no-cache" : null, "only-if-cached, max-stale=2147483647"}) {
             CatalogStrings.check(cancel);
             try {
-                String body = get(cancel, url, cacheControl, FILE_TIMEOUT_MS, CatalogEnv::text);
+                String body = get(url, cacheControl, FILE_TIMEOUT_MS, CatalogEnv::text, cancel);
                 if (body != null) return body;
             } catch (Exception e) {
                 last = e;
@@ -201,10 +202,11 @@ public final class CatalogEnv {
     private static OkHttpClient defaultHttp(File dataDir) {
         OkHttpClient.Builder b = new OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS);
         if (dataDir != null) b.cache(new Cache(new File(dataDir, "http-cache"), 10L * 1024 * 1024));
-        // The proxy of the environment variables http_proxy, https_proxy, all_proxy and no_proxy; without them, the
-        // proxy of the system (OkHttp's default).
-        EnvProxy proxy = EnvProxy.read(System.getenv());
+        // The proxy of the environment variables http_proxy, https_proxy, all_proxy and no_proxy; without them, requests
+        // go directly. The SDK reads no proxy of the system: a host with one gives its own client (host.Environment).
+        EnvProxy proxy = EnvProxy.read(System::getenv);
         if (proxy != null) b.proxySelector(proxy).proxyAuthenticator(proxy);
+        else b.proxy(java.net.Proxy.NO_PROXY);
         return b.build();
     }
 

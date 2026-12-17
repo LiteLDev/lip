@@ -1,5 +1,8 @@
 package org.levimc.lip.engine;
 
+import org.levimc.lip.Cancel;
+import org.levimc.lip.host.Reporter;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -32,24 +35,17 @@ public class InternalPackagesTest {
     @Rule
     public TemporaryFolder tmp = new TemporaryFolder();
     private final AtomicInteger requests = new AtomicInteger();
-    private final Listener quiet = new Listener() {
-        @Override
-        public void log(Level level, String message) {
-        }
-
-        @Override
-        public void progress(String id, Stage stage, String pkg, long current, long total, boolean bytes) {
-        }
-    };
+    private final Reporter quiet = Reporter.NONE;
 
     /** An engine of an instance whose every network request fails (and is counted). */
-    private PackageEngine engine(File ws, BedrockLayout layout) throws IOException {
+    private Engine engine(File ws, BedrockLayout layout) throws IOException {
         OkHttpClient offline = new OkHttpClient.Builder().addInterceptor(chain -> {
-            requests.incrementAndGet();
+            // The lists of game builds (levimc.org/api/v5/mc/) may be read; nothing else may.
+            if (!chain.request().url().toString().contains("/api/v5/mc/")) requests.incrementAndGet();
             throw new IOException("no network in this test: " + chain.request().url());
         }).build();
-        return new PackageEngine(ws, new Config(tmp.newFolder(), new File(tmp.getRoot(), "cache")), offline, PLATFORM, null,
-                layout, "1.21.132.01");
+        return TestGame.on(new Engine(ws, new Config(tmp.newFolder(), new File(tmp.getRoot(), "cache")), offline, PLATFORM, null,
+                layout), "1.21.132.01");
     }
 
     /** A local package folder: lip.toml (id, version, entry) and files (path, content as String or byte[]). */
@@ -76,8 +72,8 @@ public class InternalPackagesTest {
                 + " \"modules\": [{\"type\": \"data\"}]}", "main.js", "js");
     }
 
-    private void install(PackageEngine e, String source) throws PackageException {
-        e.install(Collections.singletonList(source), false, new Cancel(), quiet);
+    private void install(Engine e, String source) throws PackageException {
+        e.reporter(quiet).install(Collections.singletonList(source), new OperationOptions(), new Cancel());
     }
 
     @Test
@@ -97,18 +93,20 @@ public class InternalPackagesTest {
     }
 
     @Test
-    public void theServerIsVirtualAndNeverFetched() throws Exception {
+    public void theServerIsAnAliasOfTheGameAndNeverFetched() throws Exception {
         assertTrue(GameDependency.isBds("GitHub.com/LiteLDev/BDS#x"));
         assertFalse(GameDependency.isBds("github.com/LiteLDev/minecraft"));
         assertTrue(GameDependency.isGame("github.com/LiteLDev/bds"));
         File ws = tmp.newFolder("ws");
-        String p = pkg("p", "example.com/p", "1.0.0", "deps = { bds = \"1.21.0\" }");
+        // bds is read as minecraft: the game of the workspace (1.21.132.01) satisfies 1.21.132, not 1.21.0.
+        install(engine(ws, null), pkg("ok", "example.com/ok", "1.0.0", "deps = { bds = \"1.21.132\" }"));
+        String p = pkg("p", "example.com/p", "1.0.0", "deps = { \"bds\" = \"1.21.0\" }");
         try {
             install(engine(ws, null), p);
-            fail("installed a package that needs the server");
+            fail("installed a package that needs another game");
         } catch (PackageException e) {
-            assertEquals(PackageException.Kind.UNSATISFIABLE, e.kind);
-            assertTrue(e.getMessage(), e.getMessage().contains("dedicated server"));
+            assertEquals(PackageException.Kind.GAME_VERSION_UNSUPPORTED, e.kind);
+            assertTrue(e.getMessage(), e.getMessage().contains("satisfies 1.21.0"));
         }
         assertEquals(0, requests.get());
     }
@@ -160,8 +158,8 @@ public class InternalPackagesTest {
         install(engine(ws, null), pkg("m", "modpack.local/m", "1.0.0", head + two, "a.mcmod", mod("A", "a"), "b.mcmod", mod("B", "b")));
         assertEquals("a", new String(Files.readAllBytes(new File(ws, "mods/A/lib.so").toPath()), StandardCharsets.UTF_8));
         assertEquals("b", new String(Files.readAllBytes(new File(ws, "mods/B/lib.so").toPath()), StandardCharsets.UTF_8));
-        PackageEngine.Installed m = engine(ws, null).state().packages.get(0);
-        assertEquals(Arrays.asList("A", "B"), Resolver.modNames(m.files));
+        InstalledPackage m = engine(ws, null).state().packages().get(0);
+        assertEquals(Arrays.asList("A", "B"), Resolver.modNames(m.files()));
 
         // Two mcmod assets of one mod name are refused before anything changes.
         File other = tmp.newFolder("other");
@@ -182,12 +180,12 @@ public class InternalPackagesTest {
         String first = pkg("first", id, "0.0.0", entry, "content.mcmod", mod("Cool", "one"));
         String second = pkg("second", id, "0.0.0", entry, "content.mcmod", mod("Cool", "two"));
         install(engine(ws, null), first);
-        PackageEngine e = engine(ws, null);
-        e.update(Collections.singletonList(second), false, new Cancel(), quiet);
+        Engine e = engine(ws, null);
+        e.reporter(quiet).update(Collections.singletonList(second), new OperationOptions(), new Cancel());
         assertEquals("two", new String(Files.readAllBytes(new File(ws, "mods/Cool/lib.so").toPath()), StandardCharsets.UTF_8));
-        List<PackageEngine.Installed> state = engine(ws, null).state().packages;
+        List<InstalledPackage> state = engine(ws, null).state().packages();
         assertEquals(1, state.size());
-        assertEquals(Source.fileUri(second), state.get(0).source);
+        assertEquals(Source.fileUri(second), state.get(0).source());
     }
 
     @Test
@@ -197,9 +195,9 @@ public class InternalPackagesTest {
                 "assets = [{ type = \"mcmod\", src = \"content.mcmod\" }]", "content.mcmod", mod("Cool", "hand")));
         install(engine(ws, null), pkg("real", "example.com/cool", "1.0.0",
                 "assets = [{ type = \"mcmod\", src = \"cool.mcmod\" }]", "cool.mcmod", mod("Cool", "real")));
-        List<PackageEngine.Installed> state = engine(ws, null).state().packages;
+        List<InstalledPackage> state = engine(ws, null).state().packages();
         assertEquals(1, state.size());
-        assertEquals("example.com/cool", state.get(0).id);
+        assertEquals("example.com/cool", state.get(0).id());
         assertEquals("real", new String(Files.readAllBytes(new File(ws, "mods/Cool/lib.so").toPath()), StandardCharsets.UTF_8));
 
         // The other way round, a content package does not push out a package.
@@ -222,8 +220,8 @@ public class InternalPackagesTest {
         File installed = new File(tmp.getRoot(), "instances/shared/games/com.mojang/behavior_packs/" + PACK_UUID + "/main.js");
         assertTrue(installed.isFile());
         assertEquals("../shared/games/com.mojang/behavior_packs/" + PACK_UUID + "/main.js",
-                engine(ws, shared).state().packages.get(0).files.get(1));
-        engine(ws, shared).uninstall(Collections.singletonList("levimc.internal/mcpack/" + PACK_UUID), false, new Cancel(), quiet);
+                engine(ws, shared).state().packages().get(0).files().get(1));
+        engine(ws, shared).reporter(quiet).uninstall(Collections.singletonList("levimc.internal/mcpack/" + PACK_UUID), new OperationOptions(), new Cancel());
         assertFalse(installed.exists());
         assertTrue(new File(tmp.getRoot(), "instances/ws").isDirectory());
         // The directories of the layout (and those above them) are never removed.
@@ -240,17 +238,17 @@ public class InternalPackagesTest {
         BedrockLayout shared = BedrockLayout.gameData("../../android-user/games/com.mojang");
         String content = pkg("content", "levimc.internal/mcpack/" + PACK_UUID, "1.0.0",
                 "assets = [{ type = \"mcpack\", src = \"content.mcpack\" }]", "content.mcpack", pack(PACK_UUID));
-        PackageEngine engine = engine(ws, shared);
+        Engine engine = engine(ws, shared);
         install(engine, content);
         assertTrue(new File(game, "behavior_packs/" + PACK_UUID + "/main.js").isFile());
-        engine.uninstall(Collections.singletonList("levimc.internal/mcpack/" + PACK_UUID), false, new Cancel(), quiet);
+        engine.reporter(quiet).uninstall(Collections.singletonList("levimc.internal/mcpack/" + PACK_UUID), new OperationOptions(), new Cancel());
         assertFalse(new File(game, "behavior_packs/" + PACK_UUID).exists());
     }
 
     @Test
     public void directImportRollsBackFilesAndOwnershipOnConflict() throws Exception {
         File ws = tmp.newFolder("ws");
-        PackageEngine engine = engine(ws, null);
+        Engine engine = engine(ws, null);
         String id = "levimc.internal/mcmod/Hand";
         install(engine, pkg("content", id, "1.0.0",
                 "assets = [{ type = \"mcmod\", src = \"content.mcmod\" }]", "content.mcmod", mod("Hand", "hand")));
@@ -259,14 +257,14 @@ public class InternalPackagesTest {
         Files.write(new File(update, "z").toPath(), "conflict".getBytes(StandardCharsets.UTF_8));
         Files.createDirectory(new File(ws, "mods/Hand/z").toPath());
         try {
-            engine.importLocalMod("Hand", update, path -> true, new Cancel(), quiet);
+            engine.reporter(quiet).importModFolder("Hand", update, path -> true, new Cancel());
             fail("import should fail on the directory");
         } catch (PackageException e) {
             assertEquals(PackageException.Kind.CONFLICT, e.kind);
         }
-        assertEquals(id, engine.state().packages.get(0).id);
+        assertEquals(id, engine.state().packages().get(0).id());
         assertEquals("hand", new String(Files.readAllBytes(new File(ws, "mods/Hand/lib.so").toPath()), StandardCharsets.UTF_8));
-        assertFalse(PackageEngine.hasJournal(ws));
+        assertFalse(Engine.hasJournal(ws));
     }
 
     @Test
@@ -309,14 +307,14 @@ public class InternalPackagesTest {
                 + "{\"op\":\"CreateDirectory\",\"path\":\"../shared/games/com.mojang/behavior_packs\"}\n"
                 + "{\"op\":\"CreateFile\",\"path\":\"../shared/games/com.mojang/behavior_packs/x/manifest.json\"}\n";
         Files.write(new File(lip, "journal").toPath(), journal.getBytes(StandardCharsets.UTF_8));
-        PackageEngine e = new PackageEngine(ws, new Config(new File(tmp.getRoot(), "config"), new File(tmp.getRoot(), "cache")),
+        Engine e = new Engine(ws, new Config(new File(tmp.getRoot(), "config"), new File(tmp.getRoot(), "cache")),
                 new OkHttpClient(), PLATFORM, null, BedrockLayout.gameData("../shared/games/com.mojang"));
-        assertTrue(e.recover(new Cancel(), quiet));
+        assertTrue(e.reporter(quiet).recover(new Cancel()));
         assertTrue(victim.isFile());
         assertTrue(escaped.isFile());
         assertFalse(inRoot.exists()); // the record inside the layout was undone
         assertTrue(shared.getParentFile().isDirectory()); // and the layout's directory stays
-        assertFalse(PackageEngine.hasJournal(ws));
+        assertFalse(Engine.hasJournal(ws));
     }
 
     @Test
@@ -327,16 +325,16 @@ public class InternalPackagesTest {
         Files.write(hand.toPath(), "hand".getBytes(StandardCharsets.UTF_8));
         String content = pkg("content", "levimc.internal/mcmod/Hand", "0.0.0",
                 "assets = [{ type = \"mcmod\", src = \"content.mcmod\" }]", "content.mcmod", mod("Hand", "hand"));
-        List<PackageEngine.Adoption> found = Collections.singletonList(
-                new PackageEngine.Adoption(Source.fileUri(content), Collections.singletonList("mods/Hand/lib.so")));
-        assertEquals(Collections.singletonList("levimc.internal/mcmod/Hand"), engine(ws, null).adopt(found, new Cancel(), quiet));
-        assertEquals(Collections.emptyList(), engine(ws, null).adopt(found, new Cancel(), quiet)); // idempotent
-        PackageEngine.Installed p = engine(ws, null).state().packages.get(0);
-        assertTrue(p.explicit);
-        assertEquals(Collections.singletonList("mods/Hand/lib.so"), p.files);
+        List<Engine.Adoption> found = Collections.singletonList(
+                new Engine.Adoption(Source.fileUri(content), Collections.singletonList("mods/Hand/lib.so")));
+        assertEquals(Collections.singletonList("levimc.internal/mcmod/Hand"), engine(ws, null).reporter(quiet).adopt(found, new Cancel()));
+        assertEquals(Collections.emptyList(), engine(ws, null).reporter(quiet).adopt(found, new Cancel())); // idempotent
+        InstalledPackage p = engine(ws, null).state().packages().get(0);
+        assertTrue(p.explicit());
+        assertEquals(Collections.singletonList("mods/Hand/lib.so"), p.files());
         assertEquals("hand", new String(Files.readAllBytes(hand.toPath()), StandardCharsets.UTF_8));
         // An operation keeps it, offline, and its uninstall removes the files it adopted.
-        engine(ws, null).uninstall(Collections.singletonList("levimc.internal/mcmod/Hand"), false, new Cancel(), quiet);
+        engine(ws, null).reporter(quiet).uninstall(Collections.singletonList("levimc.internal/mcmod/Hand"), new OperationOptions(), new Cancel());
         assertFalse(hand.exists());
         assertEquals(0, requests.get());
     }
@@ -344,7 +342,7 @@ public class InternalPackagesTest {
     @Test
     public void directImportReleasesLocalOwnershipWithoutDeletingFiles() throws Exception {
         File ws = tmp.newFolder("ws");
-        PackageEngine e = engine(ws, null);
+        Engine e = engine(ws, null);
         String content = pkg("content", "levimc.internal/mcmod/Hand", "1.0.0",
                 "assets = [{ type = \"mcmod\", src = \"content.mcmod\" }]", "content.mcmod", mod("Hand", "hand"));
         install(e, content);
@@ -357,8 +355,8 @@ public class InternalPackagesTest {
         Files.write(new File(update, "lib.so").toPath(), "updated".getBytes(StandardCharsets.UTF_8));
         Files.write(new File(update, "manifest.json").toPath(), "{}".getBytes(StandardCharsets.UTF_8));
         Files.write(new File(update, "settings.json").toPath(), "default".getBytes(StandardCharsets.UTF_8));
-        assertTrue(e.importLocalMod("Hand", update, path -> !path.equals("settings.json"), new Cancel(), quiet));
-        assertTrue(e.state().packages.isEmpty());
+        assertTrue(e.reporter(quiet).importModFolder("Hand", update, path -> !path.equals("settings.json"), new Cancel()));
+        assertTrue(e.state().packages().isEmpty());
         assertTrue(disabled.isFile());
         assertFalse(manifest.exists());
         assertEquals("{}", new String(Files.readAllBytes(disabled.toPath()), StandardCharsets.UTF_8));
@@ -368,7 +366,7 @@ public class InternalPackagesTest {
             File library = new File(ws, "mods/" + name + "/lib.so");
             Files.createDirectories(library.getParentFile().toPath());
             Files.write(library.toPath(), "old".getBytes(StandardCharsets.UTF_8));
-            assertTrue(e.importLocalMod(name, update, path -> true, new Cancel(), quiet));
+            assertTrue(e.reporter(quiet).importModFolder(name, update, path -> true, new Cancel()));
             assertEquals("updated", new String(Files.readAllBytes(library.toPath()), StandardCharsets.UTF_8));
         }
     }
@@ -376,17 +374,17 @@ public class InternalPackagesTest {
     @Test
     public void directImportCannotReleaseRealOrRequiredPackages() throws Exception {
         File ws = tmp.newFolder("ws");
-        PackageEngine e = engine(ws, null);
+        Engine e = engine(ws, null);
         String entry = "assets = [{ type = \"mcmod\", src = \"content.mcmod\" }]";
         install(e, pkg("real", "example.com/real", "1.0.0", entry, "content.mcmod", mod("Real", "real")));
         File update = tmp.newFolder("direct-import");
         Files.write(new File(update, "lib.so").toPath(), "updated".getBytes(StandardCharsets.UTF_8));
-        assertFalse(e.importLocalMod("Real", update, path -> true, new Cancel(), quiet));
+        assertFalse(e.reporter(quiet).importModFolder("Real", update, path -> true, new Cancel()));
         String internal = "levimc.internal/mcmod/Hand";
         install(e, pkg("content", internal, "1.0.0", entry, "content.mcmod", mod("Hand", "hand")));
         install(e, pkg("dependent", "example.com/dependent", "1.0.0", "deps = { \"" + internal + "\" = \"1.0.0\" }"));
-        assertFalse(e.importLocalMod("Hand", update, path -> true, new Cancel(), quiet));
-        assertEquals(3, e.state().packages.size());
+        assertFalse(e.reporter(quiet).importModFolder("Hand", update, path -> true, new Cancel()));
+        assertEquals(3, e.state().packages().size());
         assertTrue(new File(ws, "mods/Real/lib.so").isFile());
         assertTrue(new File(ws, "mods/Hand/lib.so").isFile());
     }
@@ -394,7 +392,7 @@ public class InternalPackagesTest {
     @Test
     public void uninstallRemovesDisabledManifestButKeepsUserFiles() throws Exception {
         File ws = tmp.newFolder("ws");
-        PackageEngine e = engine(ws, null);
+        Engine e = engine(ws, null);
         String id = "example.com/real";
         install(e, pkg("real", id, "1.0.0", "assets = [{ type = \"mcmod\", src = \"content.mcmod\" }]",
                 "content.mcmod", mod("Real", "real")));
@@ -403,11 +401,11 @@ public class InternalPackagesTest {
         Files.move(manifest.toPath(), disabled.toPath());
         File config = new File(ws, "mods/Real/settings.json");
         Files.write(config.toPath(), "user".getBytes(StandardCharsets.UTF_8));
-        e.uninstall(Collections.singletonList(id), false, new Cancel(), quiet);
+        e.reporter(quiet).uninstall(Collections.singletonList(id), new OperationOptions(), new Cancel());
         assertFalse(disabled.exists());
         assertFalse(new File(ws, "mods/Real/lib.so").exists());
         assertTrue(config.isFile());
-        assertTrue(e.state().packages.isEmpty());
+        assertTrue(e.state().packages().isEmpty());
     }
 
 }

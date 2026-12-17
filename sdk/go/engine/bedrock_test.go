@@ -1,9 +1,9 @@
 package engine
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/LiteLDev/lip/sdk/go/pkgfile"
 	"reflect"
 	"slices"
 	"strings"
@@ -206,9 +206,9 @@ func TestBedrockUninstallKeepsWorldAndDeactivatesPacks(t *testing.T) {
 	// The state file says which world came from the package; a new process
 	// reads it back.
 	h.restart()
-	installed, err := h.e.Packages(context.Background())
-	if err != nil || len(installed) != 1 || !reflect.DeepEqual(installed[0].Worlds, []string{"worlds/Castle"}) {
-		t.Fatalf("installed %+v, %v; want the world worlds/Castle", installed, err)
+	lf, _, err := pkgfile.LoadWorkspace(h.e.Dir)
+	if err != nil || len(lf.Packages) != 1 || !reflect.DeepEqual(lf.Packages[0].Worlds, []string{"worlds/Castle"}) {
+		t.Fatalf("state file %+v, %v; want the world worlds/Castle", lf, err)
 	}
 
 	h.must(h.uninstall(bedrockPkg))

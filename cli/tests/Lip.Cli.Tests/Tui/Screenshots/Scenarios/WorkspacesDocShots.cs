@@ -8,6 +8,7 @@ using Lip.Sdk.Mcmod;
 using Lip.Sdk.PublicApi;
 using Semver;
 using static Lip.Cli.Tests.Tui.Screenshots.Scenarios.ConfigPagesText;
+using GameVersion = Lip.Sdk.Mcmod.GameVersion;
 
 namespace Lip.Cli.Tests.Tui.Screenshots.Scenarios;
 

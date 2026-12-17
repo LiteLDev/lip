@@ -20,9 +20,10 @@
 //
 //	engine        install, update, uninstall, list, plan and the cache of one
 //	              workspace (Engine); the hook policy; CurseForge files
-//	report        Reporter: how the SDK reports messages and progress
+//	report        Progress: the progress bars the SDK gives host.Reporter
 //	config        config.toml of both scopes (Store), the region rule
-//	              (IsMainlandChina) and the GitHub proxy choice
+//	              (IsMainlandChina), the GitHub proxy choice and the
+//	              reachability check of GitHub (ProbeGithub)
 //	githubproxy   requests to GitHub through the GitHub proxy
 //	catalog       the catalogue of levimc.org: client, cache, search,
 //	              popularity, compatibility, the loader list, the versions
@@ -32,12 +33,22 @@
 //	              mods, packs, add-ons and worlds
 //	modpack       planning and writing modpacks
 //	modorder      the load order of mods (prot/lip-modorder.5.scd)
-//	modconfig     reading, checking and writing the configuration files of mods
+//	modconfig     reading, checking, editing (Editor) and writing the
+//	              configuration files of mods
+//	serverfiles   server.properties and the player lists of the server
 //	deeplink      levimc:// links
+//	ids           dependency kinds (fake, short, virtual, normal), the game
+//	              (MinecraftID and its alias BDSID), where versions are listed
+//	versions      versions of the game (ParseGame), comparing versions
+//	curseforge    CurseForge with the host's API key: the browsing feed,
+//	              projects, file versions and groups
 //	ref           package sources: ParsePackageSpec, PackageKey, Identity
-//	pkgmodel, pkgfile
-//	              the package file and the state file
-//	dirs, host, httpclient, gitproto
+//	packagefile   the package file and the state file, lip pkg init and
+//	              lip pkg migrate, and the editor of a package file
+//	pkgmodel      asset types and helpers of package ids
+//	host          the host interfaces: Environment, Reporter, Confirmer,
+//	              CommandRunner, GameProvider (below)
+//	dirs, httpclient, gitproto
 //	              the settings of the application (below)
 //	archive, install, txn
 //	              types and errors that the API above takes or returns
@@ -53,24 +64,27 @@
 //
 // # Settings of the application
 //
-// host.SetAppName, gitproto.SetUserAgent and dirs.SetCacheDirProvider are
+// The SDK has no platform code: the application (the host) gives it the
+// directories, the time zone and the locales of the user, the proxy and the
+// HTTP transport through a host.Environment (lip-sdk(3), "Host interfaces").
+// host.SetEnvironment, host.SetAppName and gitproto.SetUserAgent are
 // process-wide: each one applies to every use of the SDK in the process,
 // including other libraries that use it, and none can be scoped to one
 // engine or client. Call each of them once at start-up, before the SDK does
 // anything, and do not change them afterwards:
 //
 //	func init() {
+//		host.SetEnvironment(myEnvironment{}) // CacheDir: <cache>/dirs.PackagesDirName
 //		host.SetAppName("MyLauncher")
 //		gitproto.SetUserAgent("git/2.0 (MyLauncher)")
-//		dirs.SetCacheDirProvider(func() string {
-//			return filepath.Join(myCacheDir(), dirs.PackagesDirName)
-//		})
 //	}
 //
-// httpclient.Transport, the transport of the SDK's own HTTP clients, takes
-// its proxy from the environment (httpclient.Proxy, httpclient.ProxyFunc).
-// When dirs.CacheDir is "" (no cache directory is known), what needs the
-// cache fails with dirs.ErrNoCacheDir.
+// httpclient.Transport, the transport of the SDK's own HTTP clients, is the
+// Environment's, or Go's with the Environment's proxy (httpclient.Proxy); a
+// host that follows the proxy variables of lip(1), ENVIRONMENT, uses
+// httpclient.EnvProxy in its Environment.ProxyFor. When dirs.CacheDir is ""
+// (the host gives no cache directory), what needs the cache fails with
+// dirs.ErrNoCacheDir.
 //
 // The catalogue client takes the HTTP client of the application
 // (catalog.NewClientWithHTTP) and the environment that packages are offered
@@ -92,11 +106,15 @@
 //	ERR_PKG_QUERY_FAILED              catalog.BlockLoaderCheckFailed
 //	ERR_LL_NO_COMPATIBLE_VERSION      catalog.BlockNoCompatibleLoader
 //	ERR_LL_VERSION_UNSUPPORTED        catalog.BlockLoaderVersionInvalid
-//	ERR_PKG_VERSION_NOT_FOUND         catalog.BlockVersionNotFound
+//	ERR_PKG_VERSION_NOT_FOUND         catalog.BlockVersionNotFound,
+//	                                  catalog.ErrVersionNotFound
 //	ERR_PKG_LOCAL_NOT_FOUND           localcontent.ErrLocalNotFound
 //	ERR_PKG_LOCAL_NOT_A_PACKAGE       localcontent.ErrNotAPackage
 //	ERR_NOT_A_MODPACK                 localcontent.ErrNotAModpack
 //	ERR_PKG_INVALID_GITHUB_PROXY      config.ErrInvalidGithubProxy
+//	ERR_PKG_VERSION_NOT_FOUND,        also engine.CodeVersionNotFound and
+//	ERR_PKG_GAME_VERSION_UNSUPPORTED  engine.CodeGameVersionUnsupported, the
+//	                                  engine.CodeOf of an engine error
 //	ERR_MODCFG_PATH, ERR_MODCFG_READ, ERR_MODCFG_PARSE, ERR_MODCFG_VALUE,
 //	ERR_MODCFG_WRITE                  modconfig.Code*, the Code of a
 //	                                  *modconfig.Error

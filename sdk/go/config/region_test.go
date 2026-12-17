@@ -3,6 +3,8 @@ package config
 import (
 	"reflect"
 	"testing"
+
+	"github.com/LiteLDev/lip/sdk/go/internal/hosttest"
 )
 
 func TestIsMainlandChina(t *testing.T) {
@@ -86,14 +88,20 @@ func TestLocalesFromEnv(t *testing.T) {
 	}
 }
 
-func TestZoneFromPath(t *testing.T) {
-	for in, want := range map[string]string{
-		"/var/db/timezone/zoneinfo/Asia/Shanghai": "Asia/Shanghai",
-		"/usr/share/zoneinfo/PRC":                 "PRC",
-		"Asia/Shanghai":                           "Asia/Shanghai",
-	} {
-		if got := zoneFromPath(in); got != want {
-			t.Errorf("zoneFromPath(%q) = %q, want %q", in, got, want)
-		}
+func TestInMainlandChinaIsTheHosts(t *testing.T) {
+	if InMainlandChina() {
+		t.Fatal("InMainlandChina without a host")
+	}
+	hosttest.Set(t, &hosttest.Env{Zone: "Asia/Shanghai"})
+	if !InMainlandChina() {
+		t.Fatal("InMainlandChina ignores the time zone of the host")
+	}
+	hosttest.Set(t, &hosttest.Env{Zone: "Europe/Berlin", LocaleList: []string{"en_US", "zh_CN.UTF-8"}})
+	if !InMainlandChina() {
+		t.Fatal("InMainlandChina ignores the locales of the host")
+	}
+	hosttest.Set(t, &hosttest.Env{Vars: map[string]string{"LANG": "zh_CN"}})
+	if got := LocalesFromEnv(nil); !reflect.DeepEqual(got, []string{"zh_CN"}) {
+		t.Fatalf("LocalesFromEnv(nil) = %q", got)
 	}
 }

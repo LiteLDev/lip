@@ -41,6 +41,11 @@ public class ArchiveProvider(
 
   private readonly ArchiveMemory _memory = memory ?? new ArchiveMemory();
 
+  /// The environment that the package files of the content packages of local paths have their
+  /// entry for (prot/lip-package.7.scd, "Content packages"): that of the workspace, which the
+  /// engine sets; without it, the side server and the platform win-x64.
+  internal LipEnvironment? ContentEnvironment { get; set; }
+
   public async Task<ArchiveHandle> Open(Ref target) {
     return target.Kind switch {
       RefKind.Url => await OpenUrl(target.Target),
@@ -310,7 +315,7 @@ public class ArchiveProvider(
   /// Opens the archive of the content package of the files of source, named name, of the type
   /// given or of the type they are (prot/lip-package.7.scd, "Content packages"). Throws
   /// ArchiveUnavailableException when they are not such content.
-  private static async Task<ArchiveHandle> OpenContent(
+  private async Task<ArchiveHandle> OpenContent(
       string key, ISource source, string name, AssetType? type, Func<Task<byte[]>> content,
       string subject) {
     LocalContentPackage? package;
@@ -334,6 +339,10 @@ public class ArchiveProvider(
                 AssetType.Mcaddon => "an addon: it holds no pack",
                 _ => "a world: it has no level.dat",
               }}.");
+    }
+
+    if (ContentEnvironment is { } environment) {
+      package = package with { Environment = environment };
     }
 
     byte[] archive = LocalContent.Archive(package, await content());
@@ -456,7 +465,7 @@ public class ArchiveProvider(
     }
     catch (Exception ex) when (IsUnavailable(ex)) {
       throw new ArchiveUnavailableException(
-          $"Could not store the download of {url} in the lip cache ({LipDirectories.Cache}).", ex);
+          $"Could not store the download of {url} in the lip cache ({Host.HostEnvironment.Current.CacheDirectory}).", ex);
     }
   }
 

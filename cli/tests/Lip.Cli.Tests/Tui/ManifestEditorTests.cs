@@ -138,7 +138,7 @@ public sealed partial class ManifestEditorTests {
     tui.Press(ConsoleKey.Backspace, 5);
     tui.Type("v1.0.0");
     await tui.WaitFor(ManifestEditorText.Problem(
-        new Sdk.Mcmod.Editing.DraftProblem(Sdk.Mcmod.Editing.DraftProblemKind.LeadingV, "1.0.0")));
+        new Sdk.PackageFile.DraftProblem(Sdk.PackageFile.DraftProblemKind.LeadingV, "1.0.0")));
     Assert.Matches(@"v1\.0\.0\s+✗", tui.Screen);
     await Frames(tui, "manifest-invalid");
     tui.Press(ConsoleKey.Home);
@@ -167,8 +167,8 @@ public sealed partial class ManifestEditorTests {
     tui.Press(ConsoleKey.Enter);
 
     // The dependency is checked online, in the background.
-    await tui.WaitFor(ManifestEditorText.Remote(new Sdk.Mcmod.Editing.RemoteCheck(
-        Sdk.Mcmod.Editing.RemoteStatus.Valid, Sdk.Mcmod.Editing.RemoteReason.NewestInRange,
+    await tui.WaitFor(ManifestEditorText.Remote(new Sdk.PackageFile.RemoteCheck(
+        Sdk.PackageFile.RemoteStatus.Valid, Sdk.PackageFile.RemoteReason.NewestInRange,
         "1.4.3")));
     Assert.Matches(@"github\.com/acme/Alpha\s+~1\.4\.2\s+✓", tui.Screen);
     await tui.WaitFor(ManifestEditorText.AllValid);

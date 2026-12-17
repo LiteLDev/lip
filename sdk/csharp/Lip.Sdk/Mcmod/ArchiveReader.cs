@@ -10,7 +10,7 @@ namespace Lip.Sdk.Mcmod;
 /// for an archive without one, its tooth.json of format 1, 2 or 3 read as format 3 (Legacy,
 /// prot/lip-compatibility.7.scd, "tooth.json"). Json is the file as read: lip.toml with its
 /// templates rendered (prot/lip.toml.5.scd), or tooth.json as written.
-public record PackageDocument(PackageFile? File, PackageManifest? Legacy, JsonElement Json) {
+public record PackageDocument(PackageFileDocument? File, PackageManifest? Legacy, JsonElement Json) {
   /// The package id.
   public string Id => File?.Id ?? Legacy!.Path;
 
@@ -24,7 +24,7 @@ public record PackageDocument(PackageFile? File, PackageManifest? Legacy, JsonEl
   /// prot/lip-compatibility.7.scd, "tooth.json" derives from its tooth.json, with version, when
   /// given, as the version of the package (its tag version). Throws PackageFormatException when a
   /// tooth.json cannot be read so.
-  public PackageFile ReadFor(LipEnvironment environment, SemVersion? version = null) =>
+  public PackageFileDocument ReadFor(LipEnvironment environment, SemVersion? version = null) =>
       File ?? ToothCompat.Derive(Legacy!, environment, version);
 
   /// Reads lip.toml. Throws PackageFormatException when it is not a valid package file.

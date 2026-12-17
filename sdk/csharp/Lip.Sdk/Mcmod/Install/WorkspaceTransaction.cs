@@ -1,4 +1,5 @@
 using System.IO.Abstractions;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -23,8 +24,12 @@ namespace Lip.Sdk.Mcmod.Install;
 /// changes of a process that was killed (Recover). Commit appends a "Commit" line; from then on
 /// recovery finishes the operation (deleting the backups) instead of undoing it.
 public sealed class WorkspaceTransaction : IDisposable {
-  // The invocation whose operation opened the transaction.
-  private readonly Invocation _invocation = Invocation.Current;
+  // How many transactions are open, by the environment of the work that opened them.
+  private static readonly ConditionalWeakTable<Host.IEnvironment, StrongBox<int>> s_open = [];
+
+  // The open transactions of the environment whose work opened the transaction.
+  private readonly StrongBox<int> _open = s_open.GetValue(
+      Host.HostEnvironment.Current, _ => new StrongBox<int>());
 
   private readonly IFileSystem _fs;
   private readonly string _journalPath;
@@ -50,12 +55,17 @@ public sealed class WorkspaceTransaction : IDisposable {
     _root = JournalRoot(fileSystem, journalPath);
     _paths = paths ?? WorkspacePaths.Host;
     _reserved = new(reserved ?? [], _paths.Comparer);
-    _invocation.TransactionOpened();
+    Interlocked.Increment(ref _open.Value);
   }
 
-  /// Whether a transaction of the current invocation is open, i.e. an operation is changing a
-  /// workspace: ending it now leaves changes for the next operation to undo.
-  public static bool AnyOpen => Invocation.Current.AnyTransactionOpen;
+  /// Whether a transaction of the work of the current environment (Host.HostEnvironment) is open,
+  /// i.e. an operation is changing a workspace: ending it now leaves changes for the next
+  /// operation to undo.
+  public static bool AnyOpen => AnyOpenFor(Host.HostEnvironment.Current);
+
+  /// Whether a transaction of the work of an environment is open (AnyOpen).
+  public static bool AnyOpenFor(Host.IEnvironment environment) =>
+      s_open.TryGetValue(environment, out StrongBox<int>? open) && Volatile.Read(ref open.Value) > 0;
 
   #region Changes
 
@@ -230,7 +240,7 @@ public sealed class WorkspaceTransaction : IDisposable {
     _journal = null;
     if (!_disposed) {
       _disposed = true;
-      _invocation.TransactionClosed();
+      Interlocked.Decrement(ref _open.Value);
     }
   }
 

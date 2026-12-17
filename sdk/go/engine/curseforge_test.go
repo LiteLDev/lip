@@ -71,7 +71,8 @@ func newCurseForgeHarness(t *testing.T, game string) (*harness, *fakeCurseForge)
 	h.side = pkgmodel.SideClient
 	h.restart()
 	cf := newFakeCurseForge()
-	h.e.opts.ReadCurseForge, h.e.opts.GameVersion = cf.read, game
+	h.e.readCurseForge = cf.read
+	h.setGame(game)
 	return h, cf
 }
 
@@ -117,7 +118,8 @@ func TestCurseForgeInstallsTheNewestFileForTheGameAndItsDependencies(t *testing.
 
 	// A new process reads the installed packages from the state file alone.
 	h.restart()
-	h.e.opts.ReadCurseForge, h.e.opts.GameVersion = cf.read, "1.21.130.3"
+	h.e.readCurseForge = cf.read
+	h.setGame("1.21.130.3")
 	h.must(h.uninstall("curseforge.com/100"))
 	if h.hasLock() && len(h.lock().Packages) != 0 {
 		t.Fatalf("left %v", h.summary())
@@ -143,7 +145,7 @@ func TestCurseForgeVersionRefsAndFailures(t *testing.T) {
 		}
 	}
 
-	h.e.opts.ReadCurseForge = nil
+	h.e.readCurseForge = nil
 	if err := h.install("curseforge.com/100"); err == nil ||
 		!strings.Contains(err.Error()+FormatError(err), "no CurseForge API key") {
 		t.Errorf("err = %v", err)

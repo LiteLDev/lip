@@ -1,7 +1,9 @@
+using Lip.Sdk.Host;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod;
 using Lip.Sdk.PublicApi;
 using Semver;
+using GameVersion = Lip.Sdk.Mcmod.GameVersion;
 
 namespace Lip.Sdk.RegressionTests.Mcmod;
 
@@ -26,7 +28,8 @@ public class NewServerTests(ITestOutputHelper output) {
     // Arrange: a workspace that does not exist, as for a new server.
     string directory = Path.Join(Path.GetTempPath(), "lip-new-server-" + Guid.NewGuid());
     LipClient client = LipClient.Create(
-        new System.IO.Abstractions.FileSystem(), Moq.Mock.Of<IUserInteraction>(), null,
+        new System.IO.Abstractions.FileSystem(), Moq.Mock.Of<IUserInteraction>(),
+        new HostServices(Moq.Mock.Of<ICommandRunner>()),
         directory);
     IReadOnlyList<GameVersion> games = await client.GameVersions();
     long started = Environment.TickCount64;

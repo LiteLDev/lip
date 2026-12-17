@@ -2,6 +2,7 @@ using System.Collections;
 using System.Globalization;
 using System.Text;
 using System.Threading.Channels;
+using Lip.Cli.Host;
 using Lip.Cli.Tui;
 using Lip.Cli.Workspaces;
 using Lip.Sdk.Infrastructure;
@@ -205,7 +206,7 @@ public sealed class WorkspaceServer {
       Exception? failure = null;
       try {
         LipClient client = createClient(new ServerInteraction(this));
-        exitCode = await client.Run(input, listen, programs, options);
+        exitCode = await ServerRun.Run(client, input, listen, programs, options);
       }
       catch (Exception ex) {
         failure = ex;
@@ -413,7 +414,8 @@ public sealed class WorkspaceServer {
 
     public Task<string> Ask(string question) =>
         throw new CannotAskException(
-            $"lip needs {question}, but cannot ask for it while it runs the server.");
+            $"lip needs {question}, but cannot ask for it while it runs the server.",
+            HostErrorCodes.CannotAsk);
 
     private Task Print(string message, Style style) {
       RunTrace.Write("run", message);

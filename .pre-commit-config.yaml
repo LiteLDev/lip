@@ -1,0 +1,52 @@
+# Local pre-commit hooks (works with pre-commit and prek).
+# Install with: pre-commit install   (or: prek install)
+# Run all hooks: pre-commit run --all-files
+repos:
+  - repo: local
+    hooks:
+      - id: prot-scdoc
+        name: prot scdoc
+        entry: sh -c 'for f in "$@"; do scdoc < "$f" > /dev/null || exit 1; done' --
+        language: system
+        files: ^prot/.*\.scd$
+
+      - id: prot-effects
+        name: prot effects manifest
+        entry: python scripts/check-prot-effects.py
+        language: python
+        additional_dependencies: [pyyaml]
+        files: ^prot/.*effects\.yaml$|^scripts/check-prot-effects\.py$
+        pass_filenames: false
+
+      - id: shellcheck
+        name: shellcheck
+        entry: shellcheck
+        language: system
+        files: \.sh$
+
+      - id: dotnet-format
+        name: dotnet format
+        entry: dotnet format --verify-no-changes
+        language: system
+        files: ^(cli|sdk/csharp)/.*\.cs$|^(\.editorconfig|Directory\.Build\.props|Directory\.Packages\.props|lip\.slnx)$
+        pass_filenames: false
+
+      - id: dotnet-build-analyzers
+        name: dotnet build (analyzers & code style)
+        entry: dotnet build -warnaserror -p:EnforceCodeStyleInBuild=true
+        language: system
+        files: ^(cli|sdk/csharp)/.*\.(cs|csproj)$|^(Directory\.Build\.props|Directory\.Packages\.props|global\.json|lip\.slnx|\.editorconfig)$
+        pass_filenames: false
+
+      - id: go-fmt
+        name: gofmt
+        entry: sh -c 'out=$(gofmt -l "$@"); if [ -n "$out" ]; then printf "%s\n" "$out"; exit 1; fi' --
+        language: system
+        files: ^sdk/go/.*\.go$
+
+      - id: go-vet
+        name: go vet
+        entry: sh -c 'cd sdk/go && go vet ./...'
+        language: system
+        files: ^sdk/go/.*\.go$|^sdk/go/go\.(mod|sum)$
+        pass_filenames: false

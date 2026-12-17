@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Lip.Cli.Host;
 using Lip.Sdk.Infrastructure;
 
 namespace Lip.Cli;

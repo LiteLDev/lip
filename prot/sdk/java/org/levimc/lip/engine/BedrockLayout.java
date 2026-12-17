@@ -16,22 +16,40 @@ package org.levimc.lip.engine;
 public final class BedrockLayout {
     private BedrockLayout() { throw new UnsupportedOperationException(); }
 
-    public final String behaviorPacks;
+    /** The directory of behaviour packs, relative to the workspace; null when the layout holds none. */
+    public String behaviorPacks() { throw new UnsupportedOperationException(); }
 
-    public final String resourcePacks;
+    /** The directory of resource packs, relative to the workspace; null when the layout holds none. */
+    public String resourcePacks() { throw new UnsupportedOperationException(); }
 
-    public final String skinPacks;
+    /** The directory of skin packs, relative to the workspace; null when the layout holds none. */
+    public String skinPacks() { throw new UnsupportedOperationException(); }
 
-    public final String worlds;
+    /** The directory of worlds, relative to the workspace; null when the layout holds none. */
+    public String worlds() { throw new UnsupportedOperationException(); }
 
     /** When not null, every Bedrock content asset fails with this reason (what the workspace "cannot hold, as" ...). */
-    public final String unavailable;
+    public String unavailable() { throw new UnsupportedOperationException(); }
+
+    /**
+     * Whether it is the layout of a server: the worlds whose pack lists activating packs changes are the active world
+     * alone, {@code worlds/<level-name>} with the level name of {@code server.properties} (prot/lip-workspace.7.scd,
+     * "Bedrock content"), not every world of {@link #worlds}.
+     */
+    public boolean isServer() { throw new UnsupportedOperationException(); }
 
     /**
      * The layout of a game data directory ({@code games/com.mojang}) at {@code gameData}, relative to the
      * workspace: its {@code behavior_packs}, {@code resource_packs}, {@code skin_packs} and {@code minecraftWorlds}.
      */
     public static BedrockLayout gameData(String gameData) { throw new UnsupportedOperationException(); }
+
+    /**
+     * The layout of a server workspace (prot/lip-workspace.7.scd, "Bedrock content"): {@code behavior_packs},
+     * {@code resource_packs} and {@code worlds} at the workspace root, no skin packs (a skin pack is written
+     * nowhere); the active world is the one server.properties names.
+     */
+    public static BedrockLayout server() { throw new UnsupportedOperationException(); }
 
     /** A layout of a workspace that holds no Bedrock content; {@code reason} completes "... is Bedrock content, which ". */
     public static BedrockLayout unavailable(String reason) { throw new UnsupportedOperationException(); }

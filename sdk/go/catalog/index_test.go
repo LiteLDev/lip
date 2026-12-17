@@ -342,7 +342,7 @@ func TestModpackGameDependency(t *testing.T) {
 }
 
 // A Client offers the packages of its own side and platform; without them it
-// is the default side and DefaultPlatform, that of this process.
+// is the default side and DefaultPlatform, that of the host.
 func TestClientTarget(t *testing.T) {
 	if side, platform := (&Client{}).Target(); side != SideClient || platform != engine.CurrentPlatform() ||
 		platform != DefaultPlatform() {

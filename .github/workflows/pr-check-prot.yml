@@ -1,0 +1,33 @@
+name: PR Check (prot)
+
+# Validates prot/ against the standards of prot-coding: every manual page builds with scdoc, and
+# every effects manifest declares all six surfaces.
+on:
+  pull_request:
+    paths:
+      - 'prot/**'
+      - 'scripts/check-prot-effects.py'
+      - '.github/workflows/pr-check-prot.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  prot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - run: sudo apt-get install -y scdoc
+
+      - run: |
+          for f in prot/*.scd; do
+            scdoc < "$f" > /dev/null || { echo "::error file=$f::scdoc failed"; exit 1; }
+          done
+
+      - run: python3 scripts/check-prot-effects.py

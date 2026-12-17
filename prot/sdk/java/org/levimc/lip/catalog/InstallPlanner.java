@@ -21,65 +21,81 @@ public final class InstallPlanner {
     public static final class Input {
         public Input() { throw new UnsupportedOperationException(); }
 
-        public CatalogModels.Variant variant;
+        public CatalogModels.Variant variant() { throw new UnsupportedOperationException(); }
+        /** Sets {@link #variant()}; this input. */
+        public Input variant(CatalogModels.Variant variant) { throw new UnsupportedOperationException(); }
 
-        public String version;
+        public String version() { throw new UnsupportedOperationException(); }
+        /** Sets {@link #version()}; this input. */
+        public Input version(String version) { throw new UnsupportedOperationException(); }
 
-        public String gameVersion;
+        public String gameVersion() { throw new UnsupportedOperationException(); }
+        /** Sets {@link #gameVersion()}; this input. */
+        public Input gameVersion(String gameVersion) { throw new UnsupportedOperationException(); }
 
-        public LoaderDb db;
+        public LoaderDb db() { throw new UnsupportedOperationException(); }
+        /** Sets {@link #db()}; this input. */
+        public Input db(LoaderDb db) { throw new UnsupportedOperationException(); }
 
-        public CatalogModels.InstallState loader;
+        public CatalogModels.InstallState loader() { throw new UnsupportedOperationException(); }
+        /** Sets {@link #loader()}; this input. */
+        public Input loader(CatalogModels.InstallState loader) { throw new UnsupportedOperationException(); }
 
-        public CatalogModels.InstallState pkg;
+        public CatalogModels.InstallState pkg() { throw new UnsupportedOperationException(); }
+        /** Sets {@link #pkg()}; this input. */
+        public Input pkg(CatalogModels.InstallState pkg) { throw new UnsupportedOperationException(); }
 
-        public String loaderVersion;
+        public String loaderVersion() { throw new UnsupportedOperationException(); }
+        /** Sets {@link #loaderVersion()}; this input. */
+        public Input loaderVersion(String loaderVersion) { throw new UnsupportedOperationException(); }
 
         /** The platform of the instance (a runtime identifier); required. */
-        public String rid;
+        public String rid() { throw new UnsupportedOperationException(); }
+        /** Sets {@link #rid()}; this input. */
+        public Input rid(String rid) { throw new UnsupportedOperationException(); }
     }
 
     public static final class Plan {
         private Plan() { throw new UnsupportedOperationException(); }
 
-        public final String gameVersion;
+        public String gameVersion() { throw new UnsupportedOperationException(); }
 
-        public final String version;
+        public String version() { throw new UnsupportedOperationException(); }
 
-        public final CatalogModels.PackageFile file;
+        public CatalogModels.PackageFile file() { throw new UnsupportedOperationException(); }
 
-        public final boolean requiresLoader;
+        public boolean requiresLoader() { throw new UnsupportedOperationException(); }
 
         /** Whether the version has a game dependency (on the client game), which the instance's game must satisfy. */
-        public final boolean requiresGame;
+        public boolean requiresGame() { throw new UnsupportedOperationException(); }
 
-        public final boolean gameCompatible;
+        public boolean gameCompatible() { throw new UnsupportedOperationException(); }
 
-        public final List<String> supportedGames;
+        public List<String> supportedGames() { throw new UnsupportedOperationException(); }
 
-        public final boolean loaderCompatible;
+        public boolean loaderCompatible() { throw new UnsupportedOperationException(); }
 
-        public final boolean needsLoader;
+        public boolean needsLoader() { throw new UnsupportedOperationException(); }
 
-        public final boolean replacesLoader;
+        public boolean replacesLoader() { throw new UnsupportedOperationException(); }
 
-        public final boolean loaderDowngrade;
+        public boolean loaderDowngrade() { throw new UnsupportedOperationException(); }
 
-        public final List<String> loaderOptions;
+        public List<String> loaderOptions() { throw new UnsupportedOperationException(); }
 
-        public final String loaderVersion;
+        public String loaderVersion() { throw new UnsupportedOperationException(); }
 
-        public final String installedLoader;
+        public String installedLoader() { throw new UnsupportedOperationException(); }
 
-        public final String action;
+        public String action() { throw new UnsupportedOperationException(); }
 
-        public final String installedVersion;
+        public String installedVersion() { throw new UnsupportedOperationException(); }
 
-        public final String blocker;
+        public String blocker() { throw new UnsupportedOperationException(); }
 
-        public final CatalogModels.Availability availability;
+        public CatalogModels.Availability availability() { throw new UnsupportedOperationException(); }
 
-        public final boolean needsConfirm;
+        public boolean needsConfirm() { throw new UnsupportedOperationException(); }
     }
 
     /** The game and the LeviLamina of a new instance on which a modpack version runs. */
@@ -87,13 +103,13 @@ public final class InstallPlanner {
         private SetupTarget() { throw new UnsupportedOperationException(); }
 
         /** The release of the game to download and import. */
-        public final R game;
+        public R game() { throw new UnsupportedOperationException(); }
 
         /** That game as the loader list writes it ("1.21.132.01"); the release's version name when no LeviLamina is needed. */
-        public final String gameKey;
+        public String gameKey() { throw new UnsupportedOperationException(); }
 
         /** The LeviLamina to install on it; "" when the modpack needs none (it only depends on the client game). */
-        public final String loaderVersion;
+        public String loaderVersion() { throw new UnsupportedOperationException(); }
 
         /** Whether a LeviLamina is installed on the new instance. */
         public boolean needsLoader() { throw new UnsupportedOperationException(); }
@@ -113,13 +129,13 @@ public final class InstallPlanner {
 
     public static final String BLOCK_GAME_UNSUPPORTED = "ERR_PKG_GAME_VERSION_UNSUPPORTED";
 
-    public static final String BLOCK_LOADER_CHECK_FAILED = "ERR_PACKAGE_QUERY_FAILED";
+    public static final String BLOCK_LOADER_CHECK_FAILED = "ERR_PKG_QUERY_FAILED";
 
     public static final String BLOCK_NO_COMPATIBLE_LOADER = "ERR_LL_NO_COMPATIBLE_VERSION";
 
     public static final String BLOCK_LOADER_VERSION_INVALID = "ERR_LL_VERSION_UNSUPPORTED";
 
-    public static final String BLOCK_VERSION_NOT_FOUND = "ERR_PACKAGE_VERSION_NOT_FOUND";
+    public static final String BLOCK_VERSION_NOT_FOUND = "ERR_PKG_VERSION_NOT_FOUND";
 
     /** The version has client entries, but none for the platform of the instance. */
     public static final String BLOCK_NO_ANDROID_BUILD = "ERR_PKG_NO_ANDROID_BUILD";

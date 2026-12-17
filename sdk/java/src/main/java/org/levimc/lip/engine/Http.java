@@ -1,5 +1,10 @@
 package org.levimc.lip.engine;
 
+import org.levimc.lip.Cancel;
+
+import org.levimc.lip.host.Progress;
+import org.levimc.lip.host.Reporter;
+
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -35,19 +40,25 @@ final class Http {
     }
 
     final Cancel cancel;
-    final Listener listener;
+    final Reporter listener;
     private final OkHttpClient client;
     private final File cacheDir;
     private final String proxy;
     private final Set<String> preferDirect = new HashSet<>();
 
     /** {@code githubProxy} is the URI that GitHub requests are sent through, or null. */
-    Http(OkHttpClient client, File cacheDir, String githubProxy, Cancel cancel, Listener listener) {
+    Http(OkHttpClient client, File cacheDir, String githubProxy, Cancel cancel, Reporter listener) {
         this.client = client.newBuilder().followRedirects(true).followSslRedirects(false).build();
         this.cacheDir = cacheDir;
         this.proxy = githubProxy == null || githubProxy.isEmpty() ? null : githubProxy;
         this.cancel = cancel;
         this.listener = listener;
+    }
+
+    /** Reports a progress; a negative {@code total} is unknown (0). */
+    static void progress(Reporter r, String id, Progress.Stage stage, String pkg, Progress.Unit unit, long current, long total,
+                         boolean done) {
+        r.progress(new Progress(id, stage, pkg, unit, current, Math.max(total, 0), done));
     }
 
     /** The cache directory (lip-userspace(7), "Cache"). */
@@ -114,7 +125,7 @@ final class Http {
                 failure = e;
             }
             if (urls.size() > 1 && u.equals(urls.get(0))) {
-                listener.log(Listener.Level.WARN, failure.getMessage()
+                listener.warning(failure.getMessage()
                         + (u.equals(via) ? "; trying GitHub directly" : "; trying the GitHub proxy"));
             }
         }
@@ -135,6 +146,26 @@ final class Http {
         }
     }
 
+    /**
+     * The body of {@code url} (a list of game builds, read whole); null when the server answers 404 (no such file).
+     * Any other failure is {@code NETWORK}.
+     */
+    byte[] getOrNull(String url) throws PackageException {
+        return withProxy(url, u -> {
+            cancel.check();
+            Call call = client.newCall(new Request.Builder().url(u).build());
+            try (Cancel.Handle ignored = cancel.onCancel(call::cancel); Response r = call.execute()) {
+                if (r.code() == 404) return null;
+                if (!r.isSuccessful()) throw new IOException("HTTP " + r.code() + " from " + r.request().url());
+                if (!r.request().url().isHttps()) throw new IOException(r.request().url() + " is not an https URL");
+                return r.body().bytes();
+            } catch (IOException e) {
+                cancel.check();
+                throw e;
+            }
+        });
+    }
+
     /** The cache entry name of {@code url}: {@code http-} and the SHA-256 of the URL without its fragment. */
     static String entryName(String url) {
         int hash = url.indexOf('#');
@@ -152,7 +183,7 @@ final class Http {
             try {
                 return Archive.zip(entry);
             } catch (PackageException e) {
-                listener.log(Listener.Level.WARN, "Deleting the damaged cache entry of " + url);
+                listener.warning("Deleting the damaged cache entry of " + url);
                 if (!entry.delete() && entry.exists()) throw new PackageException(PackageException.Kind.IO, "Cannot delete " + entry);
             }
         }
@@ -177,7 +208,7 @@ final class Http {
     private Void copy(InputStream in, File to, long length, String url, String pkg) throws IOException, PackageException {
         String id = "download:" + url;
         long n = 0, reported = 0;
-        listener.progress(id, Listener.Stage.DOWNLOAD, pkg, 0, length, true);
+        progress(listener, id, Progress.Stage.DOWNLOAD, pkg, Progress.Unit.BYTES, 0, length, false);
         try (OutputStream out = new FileOutputStream(to)) {
             byte[] buf = new byte[65536];
             for (int r; (r = in.read(buf)) > 0; ) {
@@ -185,12 +216,12 @@ final class Http {
                 n += r;
                 if (n - reported >= 256 * 1024) {
                     cancel.check();
-                    listener.progress(id, Listener.Stage.DOWNLOAD, pkg, reported = n, length, true);
+                    progress(listener, id, Progress.Stage.DOWNLOAD, pkg, Progress.Unit.BYTES, reported = n, length, false);
                 }
             }
         }
         if (length >= 0 && n != length) throw new IOException("the download of " + url + " was cut off");
-        listener.progress(id, Listener.Stage.DOWNLOAD, pkg, n, n, true);
+        progress(listener, id, Progress.Stage.DOWNLOAD, pkg, Progress.Unit.BYTES, n, n, true);
         return null;
     }
 }

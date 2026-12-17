@@ -2,20 +2,24 @@ using System.Globalization;
 using System.IO.Abstractions.TestingHelpers;
 using System.Reflection;
 using System.Text.Json;
+using Lip.Cli.Host;
 using Lip.Cli.Infrastructure;
 using Lip.Cli.Servers;
+using Lip.Cli.Tests.Infrastructure;
 using Lip.Cli.Tui;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Workspaces;
 using Lip.Sdk.Catalog;
+using Lip.Sdk.Config;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod;
 using Lip.Sdk.Mcmod.Install;
-using Lip.Sdk.Mcmod.Lock;
+using Lip.Sdk.PackageFile;
 using Lip.Sdk.PublicApi;
 using Lip.Sdk.Services;
 using Moq;
 using Semver;
+using GameVersion = Lip.Sdk.Mcmod.GameVersion;
 
 namespace Lip.Cli.Tests.Tui.Screenshots;
 
@@ -264,11 +268,12 @@ public sealed class World {
   public LipClient Client(IUserInteraction interaction, Func<Stream> hookOutput, string root) =>
       new(
           Fs, interaction, new CacheService(Fs, interaction),
-          new ConfigService(Fs, interaction, () => root, ConfigDirectory),
+          new ConfigStore(Fs, interaction, () => root, ConfigDirectory),
           new McmodService(
               Fs, interaction, new LockStore(Fs), Archives.Object, new ArchiveReader(),
               new McmodInstaller(Fs, new CommandRunner(hookOutput), interaction),
-              workspaceRoot: () => root));
+              workspaceRoot: () => root,
+              gameProvider: new FakeGameProvider(Fs), confirmer: new Lip.Cli.Host.UserInteractionConfirmer(interaction) { Game = Lip.Cli.Host.GameConsent.Always }));
 
   /// The source that the state file records for a package that was installed at its version
   /// (prot/state.json.5.scd): its repository, with its variant, at the version.

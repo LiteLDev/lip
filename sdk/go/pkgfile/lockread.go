@@ -168,6 +168,8 @@ type fileOverride struct {
 
 type lockFile struct {
 	side, platform string
+	// game is the "game" as read; nil when absent.
+	game *pkgmodel.LockedGame
 	// packages may hold nils, for JSON null items.
 	packages []*lockedPackage
 }
@@ -187,6 +189,8 @@ func deserializeLock(root *doc.Object) (*lockFile, error) {
 			lf.platform, err = readSTJString(v, k, lockFileType, "$."+k, pos)
 		case "packages":
 			lf.packages, err = deserializePackages(v, pos)
+		case "game":
+			lf.game, err = readGame(v)
 		case pkgmodel.FormatKey:
 		default:
 			return nil
@@ -201,6 +205,28 @@ func deserializeLock(root *doc.Object) (*lockFile, error) {
 		return nil, err
 	}
 	return lf, nil
+}
+
+// readGame reads the "game" of a state file (prot/state.json.5.scd, game).
+func readGame(v any) (*pkgmodel.LockedGame, error) {
+	o, ok := v.(*doc.Object)
+	if !ok {
+		return nil, lockErr(fmt.Sprintf("\"game\" is %s, but it must be an object with the member \"build\".",
+			valueKind(v)), nil)
+	}
+	g := &pkgmodel.LockedGame{}
+	b, ok := o.Get("build")
+	if g.Build, ok = b.(string); !ok {
+		return nil, lockErr("game.build is missing or not a string, but it must be a build of the game such as"+
+			" \"1.21.130.3\".", nil)
+	}
+	if h, ok := o.Get("build_hint"); ok {
+		if g.BuildHint, ok = h.(string); !ok {
+			return nil, lockErr(fmt.Sprintf("game.build_hint is %s, but it must be \"\", \"windows\" or"+
+				" \"linux\".", valueKind(h)), nil)
+		}
+	}
+	return g, nil
 }
 
 func checkRequired(typ string, seen map[string]bool, names ...string) error {

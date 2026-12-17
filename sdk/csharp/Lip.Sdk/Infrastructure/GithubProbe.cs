@@ -1,6 +1,6 @@
 using Flurl;
 using Flurl.Http;
-using Lip.Sdk.Git;
+using Lip.Sdk.Config;
 
 namespace Lip.Sdk.Infrastructure;
 
@@ -10,7 +10,7 @@ namespace Lip.Sdk.Infrastructure;
 ///
 /// send sends a GET of a URL, following redirects, and returns the status of the response once
 /// its headers arrive; it throws when no response arrives, and stops when the token is cancelled.
-/// Without it, the request goes through Flurl, with the proxy of the current invocation. timeout
+/// Without it, the request goes through Flurl, with the proxy of the current environment (Host.HostProxy). timeout
 /// is how long the check waits for the response: Timeout when not given.
 public sealed class GithubProbe(
     Func<Url, CancellationToken, Task<int>>? send = null, TimeSpan? timeout = null) {
@@ -44,7 +44,7 @@ public sealed class GithubProbe(
     long started = Environment.TickCount64;
     string through = string.IsNullOrEmpty(proxy)
         ? ""
-        : " through " + Services.ConfigService.DescribeProxy(proxy);
+        : " through " + Config.GithubProxy.Describe(proxy);
     try {
       int status = await _send(url, timeout.Token);
       RunTrace.Write("github", $"GitHub check{through}: status {status} after"
