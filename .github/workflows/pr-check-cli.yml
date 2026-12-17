@@ -1,0 +1,104 @@
+name: PR Check (CLI)
+
+# Lints, builds (trimmed, self-contained), and tests lip (cli/) on pull requests affecting the CLI,
+# the C# SDK it references, or the shared protocol/build files.
+on:
+  pull_request:
+    paths:
+      - 'cli/**'
+      - 'sdk/csharp/**'
+      - 'prot/**'
+      - 'conformance/**'
+      - 'Directory.Build.props'
+      - 'Directory.Packages.props'
+      - 'global.json'
+      - 'lip.slnx'
+      - '.editorconfig'
+      - '.github/workflows/pr-check-cli.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10
+
+      - run: |
+          dotnet format cli/Lip.Cli/Lip.Cli.csproj --verify-no-changes
+          dotnet format cli/tests/Lip.Cli.Tests/Lip.Cli.Tests.csproj --verify-no-changes
+
+      # install.sh runs in any POSIX shell (#!/bin/sh), so ShellCheck checks it as sh.
+      - run: shellcheck cli/install.sh
+
+      # Code style and the .NET analyzers at build time, with every warning failing the build.
+      - run: dotnet build cli/tests/Lip.Cli.Tests -warnaserror -p:EnforceCodeStyleInBuild=true
+
+  build:
+    runs-on: ${{ matrix.runs-on }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runtime: linux-x64
+            runs-on: ubuntu-latest
+          - runtime: osx-arm64
+            runs-on: macos-latest
+          - runtime: osx-x64
+            runs-on: macos-15-intel
+          - runtime: win-arm64
+            runs-on: windows-11-arm
+          - runtime: win-x64
+            runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10
+
+      # Self-contained: lip needs no .NET runtime where it runs.
+      - run: dotnet publish cli/Lip.Cli -o bin -r ${{ matrix.runtime }} --self-contained -p:DebugType=embedded
+
+      # The tests that run lip as a program, with the lip published above: trimmed, as released.
+      - shell: bash
+        run: |
+          dir=$(cd bin && { pwd -W 2>/dev/null || pwd; })
+          exe=$( [ -f bin/lip.exe ] && echo lip.exe || echo lip )
+          LIP_TEST_EXECUTABLE="$dir/$exe" \
+            dotnet test cli/tests/Lip.Cli.Tests --filter FullyQualifiedName~UsageErrorTests
+
+  test:
+    runs-on: ${{ matrix.runs-on }}
+    # The tests take minutes. A test that never ends must not hold a runner for hours.
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        runs-on:
+          - ubuntu-24.04-arm
+          - ubuntu-latest
+          - macos-latest
+          - macos-15-intel
+          - windows-11-arm
+          - windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10
+
+      # When no test ends within ten minutes, the tests that were running are named and the
+      # job fails.
+      - run: dotnet test cli/tests/Lip.Cli.Tests --blame-hang --blame-hang-timeout 10m --blame-hang-dump-type none

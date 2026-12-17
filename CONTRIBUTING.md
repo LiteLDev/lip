@@ -79,29 +79,43 @@ cd sdk/java
 The second puts it in `~/.m2/repository/com/github/LiteLDev/lip/lip-sdk/`, where a Gradle build that has
 `mavenLocal()` finds it.
 
+### Pre-commit
+
+[`.pre-commit-config.yaml`](.pre-commit-config.yaml) runs local checks on staged files before committing (compatible
+with both [pre-commit](https://pre-commit.com/) and [prek](https://github.com/j178/prek)):
+
+```
+pre-commit install                              # or: prek install
+pre-commit run --all-files                      # run every hook manually
+```
+
+Each hook runs only when matching files are staged: `scdoc` and `scripts/check-prot-effects.py` for `prot/`,
+`shellcheck` for `.sh` scripts, `dotnet format --verify-no-changes` and `dotnet build -warnaserror -p:EnforceCodeStyleInBuild=true`
+for C#, and `gofmt` / `go vet` for `sdk/go/`.
+
 ### CI
 
-`.github/workflows/ci.yml` runs the same, for every pull request, every merge group and every push to a
-`release/**` branch: `lip` and the C# SDK on every system `lip` is released for, the Go SDK on Linux, macOS and
-Windows, and the Java SDK on Linux. On a pull request or a merge group, its job `changes` runs only the jobs that
-what changed concerns: those of `lip` and the C# SDK for `cli/` and `sdk/csharp/`, that of the Go SDK for `sdk/go/`, and
-that of the Java SDK for `sdk/java/`; a change to `prot/`, `conformance/`, `.github/` or the build files of the root
-runs them all. Its job `ci-ok` succeeds only when every other job succeeded or was skipped this way, and is the check
-that pull requests and the merge queue require.
+Pull requests are checked by path-scoped workflows under `.github/workflows/`:
+
+- `pr-check-prot.yml` validates `prot/*.scd` with `scdoc` and `prot/*effects.yaml` with `scripts/check-prot-effects.py`.
+- `pr-check-cli.yml` lints (`dotnet format`, `shellcheck`, analyzer build), publishes trimmed binaries, and tests `cli/` across Linux, macOS, and Windows.
+- `pr-check-sdk-csharp.yml` lints and tests `sdk/csharp/` across Linux, macOS, and Windows.
+- `pr-check-sdk-go.yml` runs `gofmt`, `go vet`, and `go test` for `sdk/go/` on Linux, macOS, and Windows.
+- `pr-check-sdk-java.yml` runs `./gradlew check` for `sdk/java/` on Linux.
 
 `sdk/java/conformance-known-failures.txt` may only shrink ([sdk/java/README.md](sdk/java/README.md)): on a pull
-request, the Java job fails when the file lists a case that the file on the base branch does not. Fix the case instead of
-listing it.
+request, `pr-check-sdk-java.yml` fails when the file lists a case that the file on the base branch does not. Fix the
+case instead of listing it.
 
-`.github/workflows/e2e.yml` runs on every push to `main` or a `release/**` branch, and cancels the run of the same
-branch that has not finished. It tests the `lip` it built end to end: it installs it as a user does (with `install.sh`
+`.github/workflows/push-check.yml` runs on every push to `main` or a `release/*` branch, and cancels the run of the same
+branch that has not finished. It builds `lip` and tests it end to end: it installs it as a user does (with `install.sh`
 on Linux and macOS, in new `ubuntu:latest` and `debian:stable-slim` containers on Linux, and with the Windows Installer
 package on Windows), as a user without administrator rights where it can, and runs a real server with it. It also
-installs the latest release with `install.sh` on Linux and macOS.
+installs the latest release with `install.sh` on Linux and macOS, and packs the C# (`dotnet pack`) and Java
+(`./gradlew publishToMavenLocal`) SDKs.
 
-Pull requests land through the merge queue, whose merge method is squash, so each one becomes a single commit on
-`main`. `gh pr merge` adds a pull request to the queue instead of merging it at once; the queue, not a flag, picks
-the merge method. The title of a pull request follows [Conventional Commits](https://www.conventionalcommits.org/):
+Pull requests are squash-merged directly into `main` (e.g. `gh pr merge --squash`), so each one becomes a single commit
+on `main`. The title of a pull request follows [Conventional Commits](https://www.conventionalcommits.org/):
 the release notes, in the [Keep a Changelog](https://keepachangelog.com/) format, list it under Added (`feat`),
 Fixed (`fix`), Changed (`perf`, `refactor`, `revert`, and a breaking change, `type!`) or Removed (a breaking change
 that removes something), and leave out `docs`, `ci`, `test`, `chore`, `style` and `build`.

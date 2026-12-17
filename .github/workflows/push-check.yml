@@ -1,10 +1,13 @@
-# Tests lip end to end after a change lands on main or release/**: the pull request and the merge
-# queue run only ci.yml. A new push cancels the run of the same branch that has not finished.
+name: Push Check
+
+# Runs after a change lands on main or release/*: end-to-end tests of lip on every platform it is
+# released for, install.sh against the latest release, and SDK packaging checks. A new push cancels
+# the run of the same branch that has not finished.
 on:
   push:
     branches:
       - main
-      - 'release/**'
+      - 'release/*'
   workflow_dispatch:
 
 concurrency:
@@ -47,7 +50,8 @@ jobs:
       - shell: bash
         run: |
           dir=$(cd bin && { pwd -W 2>/dev/null || pwd; })
-          LIP_TEST_EXECUTABLE="$dir/$(ls bin | grep -E '^lip(\.exe)?$')" \
+          exe=$( [ -f bin/lip.exe ] && echo lip.exe || echo lip )
+          LIP_TEST_EXECUTABLE="$dir/$exe" \
             dotnet test cli/tests/Lip.Cli.Tests --filter FullyQualifiedName~UsageErrorTests
 
       - uses: actions/upload-artifact@v7
@@ -413,3 +417,36 @@ jobs:
           dir=$(mktemp -d)
           LIP_INSTALL_DIR="$dir" LIP_NO_MODIFY_PATH=1 sh cli/install.sh < /dev/null
           "$dir/lip" -v
+
+  # The NuGet package of the C# SDK, Lip.Sdk, as release.yml packs it: without -p:CurseForgeApiKey,
+  # which only the CLI is built with.
+  pack-sdk-csharp:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10
+
+      - run: dotnet pack sdk/csharp/Lip.Sdk -o nupkg
+
+  # The Java SDK Maven artifact, as jitpack.yml builds it.
+  pack-sdk-java:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sdk/java
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+          cache-dependency-path: |
+            sdk/java/*.gradle*
+            sdk/java/gradle/wrapper/gradle-wrapper.properties
+
+      - run: ./gradlew publishToMavenLocal -Pgroup=com.github.LiteLDev.lip -PlipVersion=0.0.0-SNAPSHOT -x test
