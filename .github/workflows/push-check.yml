@@ -29,7 +29,7 @@ jobs:
           - runtime: linux-x64
             runs-on: ubuntu-latest
           - runtime: osx-arm64
-            runs-on: macos-latest
+            runs-on: macos-15
           - runtime: osx-x64
             runs-on: macos-15-intel
           - runtime: win-arm64
@@ -99,7 +99,7 @@ jobs:
             image: debian:stable-slim
           - name: osx-arm64
             runtime: osx-arm64
-            runs-on: macos-latest
+            runs-on: macos-15
           - name: osx-x64
             runtime: osx-x64
             runs-on: macos-15-intel
@@ -409,7 +409,7 @@ jobs:
       matrix:
         runs-on:
           - ubuntu-latest
-          - macos-latest
+          - macos-15
     steps:
       - uses: actions/checkout@v7
 
