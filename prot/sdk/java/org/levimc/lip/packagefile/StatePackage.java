@@ -11,6 +11,9 @@ public final class StatePackage {
     public StatePackage(PackageFileDocument manifest, String variant, boolean explicit, String ref,
             String commit, List<String> files, String hooksConfirmed, List<Override> overrides) { throw new UnsupportedOperationException(); }
 
+    public StatePackage(PackageFileDocument manifest, String variant, boolean explicit, String ref,
+            String commit, List<String> files, List<String> worlds, String hooksConfirmed, List<Override> overrides) { throw new UnsupportedOperationException(); }
+
     public PackageFileDocument manifest() { throw new UnsupportedOperationException(); }
 
     public String variant() { throw new UnsupportedOperationException(); }
@@ -22,6 +25,8 @@ public final class StatePackage {
     public String commit() { throw new UnsupportedOperationException(); }
 
     public List<String> files() { throw new UnsupportedOperationException(); }
+
+    public List<String> worlds() { throw new UnsupportedOperationException(); }
 
     public String hooksConfirmed() { throw new UnsupportedOperationException(); }
 

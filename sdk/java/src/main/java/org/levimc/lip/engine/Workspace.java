@@ -388,6 +388,13 @@ final class Workspace {
                 break;
             }
             default: { // mcworld
+                if (layout.worlds() == null || layout.worlds().isEmpty()) {
+                    String why = layout.worldsUnavailableReason() != null && !layout.worldsUnavailableReason().isEmpty()
+                            ? layout.worldsUnavailableReason()
+                            : "needs a worlds directory, which this workspace has none of";
+                    throw new PackageException(PackageException.Kind.INVALID_WORKSPACE, c.source.toString(),
+                            "Cannot install " + c.identity + ": asset " + i + " (" + a.describe() + ") " + why);
+                }
                 String world = BedrockHelper.shallowest(BedrockHelper.dirsOf(files, BedrockHelper.LEVEL_DAT));
                 if (world == null) throw notBedrock(c, i, a, "has no level.dat of a world");
                 String prefix = world.isEmpty() ? "" : world + "/";
@@ -475,9 +482,11 @@ final class Workspace {
     void activatePacks() throws PackageException {
         if (layout.unavailable() != null || installedPacks.isEmpty() && removedPacks.isEmpty()) return;
         Set<String> targets = new LinkedHashSet<>();
-        if (layout.isServer()) {
+        if (!layout.targetWorlds().isEmpty()) {
+            targets.addAll(layout.targetWorlds());
+        } else if (layout.isServer()) {
             targets.add(layout.worlds() + "/" + levelName());
-        } else if (kind(layout.worlds()) == DIR) {
+        } else if (layout.worlds() != null && !layout.worlds().isEmpty() && kind(layout.worlds()) == DIR) {
             for (String name : list(layout.worlds())) if (kind(layout.worlds() + "/" + name) == DIR) targets.add(layout.worlds() + "/" + name);
         }
         targets.addAll(assetWorlds);

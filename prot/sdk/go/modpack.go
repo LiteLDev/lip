@@ -15,6 +15,7 @@ package modpack // import "github.com/LiteLDev/lip/sdk/go/modpack"
 import (
 	"context"
 
+	"github.com/LiteLDev/lip/sdk/go/host"
 	"github.com/LiteLDev/lip/sdk/go/packagefile"
 	"github.com/LiteLDev/lip/sdk/go/versions"
 )
@@ -24,6 +25,7 @@ import (
 type Kind string
 
 const (
+	KindDependency   Kind = "dependency"
 	KindMod          Kind = "mod"
 	KindBehaviorPack Kind = "behaviorPack"
 	KindResourcePack Kind = "resourcePack"
@@ -32,6 +34,15 @@ const (
 	KindConfig       Kind = "config"
 	KindFile         Kind = "file"
 )
+
+// PlanOptions overrides the Bedrock content directories scanned by Plan
+// (prot/lip-sdk.3.scd, "modpack"). Empty fields fall back to workspace defaults.
+type PlanOptions struct {
+	BehaviorPacks string `json:"behaviorPacks,omitempty"`
+	ResourcePacks string `json:"resourcePacks,omitempty"`
+	SkinPacks     string `json:"skinPacks,omitempty"`
+	Worlds        string `json:"worlds,omitempty"`
+}
 
 // ModpackItem is one exportable item in a ModpackPlan.
 type ModpackItem struct {
@@ -68,13 +79,13 @@ func (p *ModpackPlan) Manifest(excluded []string, meta ModpackMeta, platform str
 }
 
 // Write writes the modpack archive for workspace to output, omitting excluded
-// item ids.
-func (p *ModpackPlan) Write(ctx context.Context, workspace string, excluded []string, meta ModpackMeta, output string) error {
+// item ids and reporting byte progress to reporter when non-nil.
+func (p *ModpackPlan) Write(ctx context.Context, workspace string, excluded []string, meta ModpackMeta, output string, reporter host.Reporter) error {
 	panic("stub")
 }
 
 // Plan computes what exporting workspace with state and game shares as a
-// modpack.
-func Plan(ctx context.Context, workspace string, state packagefile.StateFile, game versions.GameVersion) (*ModpackPlan, error) {
+// modpack, optionally overriding Bedrock content directories via options.
+func Plan(ctx context.Context, workspace string, state packagefile.StateFile, game versions.GameVersion, options *PlanOptions) (*ModpackPlan, error) {
 	panic("stub")
 }

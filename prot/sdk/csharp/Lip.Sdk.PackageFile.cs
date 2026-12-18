@@ -178,7 +178,8 @@ public sealed record StatePackage(
     string? Commit,
     IReadOnlyList<string> Files,
     string? HooksConfirmed,
-    IReadOnlyList<Override> Overrides);
+    IReadOnlyList<Override> Overrides,
+    IReadOnlyList<string>? Worlds = null);
 
 /// <summary>
 /// A file of another installed package overridden by a package (prot/state.json.5.scd).

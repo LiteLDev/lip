@@ -182,7 +182,7 @@ public sealed class Engine {
         return [
           .. packages.Select(p => new InstalledPackage(
               p.Identity, p.Id, p.Variant, p.Version, p.Name, p.Description, p.Logo, p.Tags,
-              p.Explicit, p.Source ?? "", p.Files)),
+              p.Explicit, p.Source ?? "", p.Files, p.Worlds)),
         ];
       }, cancellationToken);
 

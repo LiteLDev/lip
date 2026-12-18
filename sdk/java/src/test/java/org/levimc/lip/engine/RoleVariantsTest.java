@@ -169,7 +169,7 @@ public class RoleVariantsTest {
         } catch (PackageException e) {
             assertTrue(e.getMessage(), e.getMessage().contains("two builds of one package"));
             assertEquals(PackageException.RoleFailure.ROLE_BUILD_CLASH, e.roleFailure);
-            assertEquals("ERR_PKG_UNRESOLVED", e.code());
+            assertEquals("ERR_PKG_ROLE_BUILD_CLASH", e.code());
         }
         assertFalse(new File(ws, ".lip/state.json").exists());
     }

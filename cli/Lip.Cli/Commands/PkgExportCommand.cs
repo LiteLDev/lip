@@ -55,7 +55,8 @@ public class PkgExportCommand(LipWorkspace workspace, IUserInteraction userInter
     }
 
     GameVersion effectiveGame = game with { BuildHint = recordedGame.BuildHint };
-    ModpackPlan plan = await Modpack.PlanAsync(root, state, effectiveGame, cancellationToken);
+    ModpackPlan plan = await Modpack.PlanAsync(
+        root, state, effectiveGame, cancellationToken: cancellationToken);
     string dirName = _workspace.FileSystem.Path.GetFileName(
         _workspace.FileSystem.Path.TrimEndingDirectorySeparator(root));
     string id = settings.Id ?? DefaultModpackId(dirName);
@@ -79,7 +80,8 @@ public class PkgExportCommand(LipWorkspace workspace, IUserInteraction userInter
     await _userInteraction.PrintInfo(summary.ToString().TrimEnd());
 
     if (!settings.DryRun) {
-      await plan.WriteAsync(root, excluded, meta, path, cancellationToken);
+      await plan.WriteAsync(
+          root, excluded, meta, path, cancellationToken: cancellationToken);
     }
 
     await _userInteraction.PrintSuccess(settings.DryRun

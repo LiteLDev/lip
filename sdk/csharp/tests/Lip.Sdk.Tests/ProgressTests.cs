@@ -77,12 +77,12 @@ public class ProgressTests {
   }
 
   [Fact]
-  public void ErrorCodes_AreThe34CodesOfTheTable() {
-    // lip-sdk(3), "Errors": 34 codes, ERR_PKG_OPERATION_FAILED when no other names a failure.
+  public void ErrorCodes_AreThe38CodesOfTheTable() {
+    // lip-sdk(3), "Errors": 38 codes, ERR_PKG_OPERATION_FAILED when no other names a failure.
     string[] declared = [
       .. typeof(ErrorCodes).GetFields().Select(f => (string)f.GetRawConstantValue()!),
     ];
-    Assert.Equal(34, declared.Distinct().Count());
+    Assert.Equal(38, declared.Distinct().Count());
     Assert.Contains("ERR_PKG_OPERATION_FAILED", declared);
     Assert.DoesNotContain("ERR_CANNOT_ASK", declared);
     Assert.DoesNotContain("ERR_PKG_SERVER_RUNNING", declared);

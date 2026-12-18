@@ -14,6 +14,7 @@ public final class StatePackage {
     private final String ref;
     private final String commit;
     private final List<String> files;
+    private final List<String> worlds;
     private final String hooksConfirmed;
     private final List<Override> overrides;
     /** The members of the package that prot/state.json.5.scd does not describe, as read. */
@@ -21,11 +22,16 @@ public final class StatePackage {
 
     public StatePackage(PackageFileDocument manifest, String variant, boolean explicit, String ref,
             String commit, List<String> files, String hooksConfirmed, List<Override> overrides) {
-        this(manifest, variant, explicit, ref, commit, files, hooksConfirmed, overrides, null);
+        this(manifest, variant, explicit, ref, commit, files, null, hooksConfirmed, overrides, null);
+    }
+
+    public StatePackage(PackageFileDocument manifest, String variant, boolean explicit, String ref,
+            String commit, List<String> files, List<String> worlds, String hooksConfirmed, List<Override> overrides) {
+        this(manifest, variant, explicit, ref, commit, files, worlds, hooksConfirmed, overrides, null);
     }
 
     StatePackage(PackageFileDocument manifest, String variant, boolean explicit, String ref, String commit,
-                 List<String> files, String hooksConfirmed, List<Override> overrides, JsonObject unknown) {
+                 List<String> files, List<String> worlds, String hooksConfirmed, List<Override> overrides, JsonObject unknown) {
         this.manifest = manifest;
         this.variant = variant == null ? "" : variant;
         this.explicit = explicit;
@@ -33,6 +39,8 @@ public final class StatePackage {
         this.commit = commit;
         this.files = files == null ? Collections.<String>emptyList()
                 : Collections.unmodifiableList(new ArrayList<>(files));
+        this.worlds = worlds == null ? Collections.<String>emptyList()
+                : Collections.unmodifiableList(new ArrayList<>(worlds));
         this.hooksConfirmed = hooksConfirmed;
         this.overrides = overrides == null ? Collections.<Override>emptyList()
                 : Collections.unmodifiableList(new ArrayList<>(overrides));
@@ -69,6 +77,11 @@ public final class StatePackage {
         return files;
     }
 
+    /** The world directories written by its "mcworld" assets. */
+    public List<String> worlds() {
+        return worlds;
+    }
+
     /** The hooks hash whose hook commands the user let run; null when none. */
     public String hooksConfirmed() {
         return hooksConfirmed;
@@ -89,6 +102,6 @@ public final class StatePackage {
      * {@code ref}; everything else, the members not described included, is kept.
      */
     StatePackage kept(boolean explicit, String ref) {
-        return new StatePackage(manifest, variant, explicit, ref, commit, files, hooksConfirmed, overrides, unknown);
+        return new StatePackage(manifest, variant, explicit, ref, commit, files, worlds, hooksConfirmed, overrides, unknown);
     }
 }

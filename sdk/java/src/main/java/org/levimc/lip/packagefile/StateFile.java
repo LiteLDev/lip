@@ -62,7 +62,7 @@ public final class StateFile {
     private static final Pattern SHA256 = Pattern.compile("[0-9a-f]{64}");
     private static final Set<String> FILE_MEMBERS = new HashSet<>(Arrays.asList("format", "side", "platform", "game", "packages"));
     private static final Set<String> PACKAGE_MEMBERS = new HashSet<>(Arrays.asList(
-            "manifest", "variant", "explicit", "ref", "commit", "files", "hooks_confirmed", "overrides"));
+            "manifest", "variant", "explicit", "ref", "commit", "files", "worlds", "hooks_confirmed", "overrides"));
 
     private final int format;
     private final String side;
@@ -190,6 +190,7 @@ public final class StateFile {
         }
         List<String> files = Json.strings(p, "files");
         if (files == null) throw new IllegalArgumentException("A package lacks \"files\".");
+        List<String> worlds = Json.strings(p, "worlds");
         String hooks = Json.string(p, "hooks_confirmed", false);
         if (hooks != null && !SHA256.matcher(hooks).matches()) {
             throw new IllegalArgumentException("\"hooks_confirmed\" is \"" + hooks + "\".");
@@ -214,7 +215,7 @@ public final class StateFile {
         }
         return new StatePackage(new PackageFileDocument(PackageFileParser.parse(manifest)),
                 Json.string(p, "variant", true), explicit.getAsBoolean(),
-                Json.string(p, "ref", true), commit, files, hooks, overrides, unknown(p, PACKAGE_MEMBERS));
+                Json.string(p, "ref", true), commit, files, worlds, hooks, overrides, unknown(p, PACKAGE_MEMBERS));
     }
 
     private static JsonObject unknown(JsonObject o, Set<String> described) {
@@ -248,6 +249,11 @@ public final class StateFile {
             JsonArray files = new JsonArray();
             for (String f : p.files()) files.add(f);
             j.add("files", files);
+            if (!p.worlds().isEmpty()) {
+                JsonArray worlds = new JsonArray();
+                for (String w : p.worlds()) worlds.add(w);
+                j.add("worlds", worlds);
+            }
             if (p.hooksConfirmed() != null) j.addProperty("hooks_confirmed", p.hooksConfirmed());
             if (!p.overrides().isEmpty()) {
                 JsonArray overrides = new JsonArray();

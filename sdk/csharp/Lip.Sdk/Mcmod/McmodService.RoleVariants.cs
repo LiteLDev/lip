@@ -236,7 +236,7 @@ internal partial class McmodService {
 
     string wanted = Package.GetIdentity(candidate.Package.Id, role);
     throw new RoleVariantException(
-        ErrorCodes.PkgInvalidArgument,
+        ErrorCodes.PkgClientBuildInRole,
         RoleVariantFailure.ClientBuildInRoleVariant,
         $"Cannot use '{argument}': {candidate.Package.Identity} {candidate.Package.Version} is"
         + $" read from a tooth.json, which keeps its client build in '{wanted}', while the"

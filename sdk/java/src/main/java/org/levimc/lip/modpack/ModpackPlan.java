@@ -15,6 +15,10 @@ import java.util.List;
 import org.levimc.lip.Cancel;
 import org.levimc.lip.ErrorCodes;
 import org.levimc.lip.LipException;
+import org.levimc.lip.host.Progress;
+import org.levimc.lip.host.ProgressStage;
+import org.levimc.lip.host.ProgressUnit;
+import org.levimc.lip.host.Reporter;
 import org.levimc.lip.versions.GameVersion;
 
 /** Export plan returned by {@link Modpack#plan} (prot/lip-sdk.3.scd, "modpack"). */
@@ -52,6 +56,7 @@ public final class ModpackPlan {
         if (excluded == null) excluded = Collections.emptyList();
         List<ModpackItem> out = new ArrayList<>();
         for (ModpackItem it : items) {
+            if (it.kind() == Kind.DEPENDENCY) continue;
             if (!excluded.contains(it.id()) && (it.owner() == null || !excluded.contains(it.owner())
                     || isRequired(it.owner()))) {
                 out.add(it);
@@ -91,6 +96,11 @@ public final class ModpackPlan {
 
     public void write(File workspace, List<String> excluded, ModpackMeta meta, File output, Cancel cancel)
             throws LipException {
+        write(workspace, excluded, meta, output, null, cancel);
+    }
+
+    public void write(File workspace, List<String> excluded, ModpackMeta meta, File output, Reporter reporter, Cancel cancel)
+            throws LipException {
         if (workspace == null || meta == null || output == null) {
             throw new LipException(ErrorCodes.ERR_PKG_INVALID_ARGUMENT, "a modpack needs its workspace, meta and output");
         }
@@ -99,10 +109,16 @@ public final class ModpackPlan {
         }
         File tmpDir = output.getAbsoluteFile().getParentFile();
         File tmp = null;
+        long[] last = new long[] {0, 0};
+        ModpackExport.Progress prog = reporter == null ? null : (done, total) -> {
+            last[0] = done;
+            last[1] = total;
+            reporter.progress(new Progress("modpack_export", ProgressStage.TASK, null, ProgressUnit.BYTES, done, total, false));
+        };
         try {
             tmp = File.createTempFile(".modpack-", ".tmp", tmpDir);
             try (OutputStream out = new FileOutputStream(tmp)) {
-                ModpackExport.write(this, root, orNone(excluded), meta, out, tmpDir, null, cancel);
+                ModpackExport.write(this, root, orNone(excluded), meta, out, tmpDir, prog, cancel);
             }
             Files.move(tmp.toPath(), output.toPath(), StandardCopyOption.REPLACE_EXISTING);
             tmp = null;
@@ -116,6 +132,9 @@ public final class ModpackPlan {
             }
             throw new LipException(ErrorCodes.ERR_PKG_OPERATION_FAILED, e.getMessage(), e);
         } finally {
+            if (reporter != null) {
+                reporter.progress(new Progress("modpack_export", ProgressStage.TASK, null, ProgressUnit.BYTES, last[0], last[1], true));
+            }
             if (tmp != null) tmp.delete();
         }
     }

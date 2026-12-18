@@ -11,7 +11,8 @@ namespace Lip.Sdk.Mcmod.Install;
 /// A pack that a package installs or owns (prot/lip-workspace.7.scd, "Bedrock content"): its
 /// pack id, the header.version of its manifest.json (null for a pack read from the files a package
 /// owns), and its kinds.
-internal sealed record BedrockPack(string Id, JsonNode? Version, bool Behavior, bool Resource);
+internal sealed record BedrockPack(
+    string Id, JsonNode? Version, bool Behavior, bool Resource, bool Skin = false);
 
 /// One file that Bedrock content writes: the workspace-relative target, and where its content is.
 /// Owned is false for the files of a world, which no package owns.
@@ -209,6 +210,14 @@ internal static partial class BedrockContent {
       throw Invalid(label, asset, entryAsset, "has no level.dat of a world");
     }
 
+    if (string.IsNullOrEmpty(layout.Worlds)) {
+      string why = string.IsNullOrEmpty(layout.WorldsUnavailableReason)
+          ? "needs a worlds directory, which this workspace has none of"
+          : layout.WorldsUnavailableReason;
+      throw new McmodInstallException(
+          $"Cannot install {label}: asset {asset} ({Describe(entryAsset)}) {why}. Nothing was changed.");
+    }
+
     string prefix = world == "" ? "" : world + "/";
     string? levelName = await ReadLevelName(files, prefix + _levelName);
     string name = entryAsset.Src is { } src
@@ -396,17 +405,19 @@ internal static partial class BedrockContent {
 
     bool behavior = false;
     bool resource = false;
+    bool skin = false;
     if (root["modules"] is JsonArray modules) {
       foreach (JsonNode? module in modules) {
         string? type = module is JsonObject m && m["type"] is JsonValue t
             && t.TryGetValue(out string? s) ? s : null;
         resource |= type == "resources";
         behavior |= type is "data" or "script" or "javascript";
+        skin |= type == "skin_pack";
       }
     }
 
     return new BedrockPack(
-        uuid.ToLowerInvariant(), header["version"]?.DeepClone(), behavior, resource);
+        uuid.ToLowerInvariant(), header["version"]?.DeepClone(), behavior, resource, skin);
   }
 
   private static void AddPack(
@@ -423,6 +434,9 @@ internal static partial class BedrockContent {
     }
     if (pack.Resource) {
       targets.Add($"{layout.ResourcePacks}/{pack.Id}/");
+    }
+    if (pack.Skin && layout.SkinPacks.Length > 0) {
+      targets.Add($"{layout.SkinPacks}/{pack.Id}/");
     }
 
     foreach (string target in targets) {

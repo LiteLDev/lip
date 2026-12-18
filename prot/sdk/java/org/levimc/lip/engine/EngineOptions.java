@@ -9,6 +9,9 @@ public final class EngineOptions {
     public EngineOptions(String side, String platform, String githubProxy,
             boolean legacyRoleVariants, BedrockLayout bedrockLayout) { throw new UnsupportedOperationException(); }
 
+    public EngineOptions(String side, String platform, String githubProxy,
+            boolean legacyRoleVariants, BedrockLayout bedrockLayout, String curseForgeApiKey) { throw new UnsupportedOperationException(); }
+
     public String side() { throw new UnsupportedOperationException(); }
 
     public String platform() { throw new UnsupportedOperationException(); }
@@ -18,4 +21,6 @@ public final class EngineOptions {
     public boolean legacyRoleVariants() { throw new UnsupportedOperationException(); }
 
     public BedrockLayout bedrockLayout() { throw new UnsupportedOperationException(); }
+
+    public String curseForgeApiKey() { throw new UnsupportedOperationException(); }
 }

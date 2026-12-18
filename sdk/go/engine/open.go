@@ -18,16 +18,20 @@ type EngineOptions struct {
 	GithubProxy        *string        `json:"githubProxy,omitempty"`
 	LegacyRoleVariants bool           `json:"legacyRoleVariants"`
 	BedrockLayout      *BedrockLayout `json:"bedrockLayout,omitempty"`
+	CurseForgeAPIKey   *string        `json:"curseForgeApiKey,omitempty"`
 }
 
 // BedrockLayout specifies the directories of Bedrock content in a workspace
 // (prot/lip-workspace.7.scd, "Bedrock content").
 type BedrockLayout struct {
-	BehaviorPacks     string  `json:"behaviorPacks"`
-	ResourcePacks     string  `json:"resourcePacks"`
-	Worlds            string  `json:"worlds"`
-	ActivatesLevel    bool    `json:"activatesLevel"`
-	UnavailableReason *string `json:"unavailableReason,omitempty"`
+	BehaviorPacks           string   `json:"behaviorPacks"`
+	ResourcePacks           string   `json:"resourcePacks"`
+	SkinPacks               string   `json:"skinPacks"`
+	Worlds                  string   `json:"worlds"`
+	WorldsUnavailableReason *string  `json:"worldsUnavailableReason,omitempty"`
+	TargetWorlds            []string `json:"targetWorlds,omitempty"`
+	ActivatesLevel          bool     `json:"activatesLevel"`
+	UnavailableReason       *string  `json:"unavailableReason,omitempty"`
 }
 
 func toInstallLayout(b *BedrockLayout) *install.BedrockLayout {
@@ -38,13 +42,24 @@ func toInstallLayout(b *BedrockLayout) *install.BedrockLayout {
 	if b.UnavailableReason != nil {
 		reason = *b.UnavailableReason
 	}
-	out := &install.BedrockLayout{
-		BehaviorPacks: b.BehaviorPacks,
-		ResourcePacks: b.ResourcePacks,
-		Worlds:        b.Worlds,
-		Unavailable:   reason,
+	worldsUnavailable := ""
+	if b.WorldsUnavailableReason != nil {
+		worldsUnavailable = *b.WorldsUnavailableReason
 	}
-	if b.ActivatesLevel {
+	out := &install.BedrockLayout{
+		BehaviorPacks:     b.BehaviorPacks,
+		ResourcePacks:     b.ResourcePacks,
+		SkinPacks:         b.SkinPacks,
+		Worlds:            b.Worlds,
+		WorldsUnavailable: worldsUnavailable,
+		Unavailable:       reason,
+	}
+	if len(b.TargetWorlds) > 0 {
+		targets := append([]string(nil), b.TargetWorlds...)
+		out.TargetWorlds = func(string) ([]string, error) {
+			return targets, nil
+		}
+	} else if b.ActivatesLevel {
 		worlds := b.Worlds
 		if worlds == "" {
 			worlds = "worlds"
@@ -79,12 +94,17 @@ func Open(workspace string, opts EngineOptions, h host.Host) (*Engine, error) {
 	if opts.GithubProxy != nil {
 		proxy = *opts.GithubProxy
 	}
+	cfKey := ""
+	if opts.CurseForgeAPIKey != nil {
+		cfKey = *opts.CurseForgeAPIKey
+	}
 	return newEngine(abs, engineOpts{
 		GithubProxy:        proxy,
 		Side:               opts.Side,
 		Platform:           opts.Platform,
 		LegacyRoleVariants: opts.LegacyRoleVariants,
 		BedrockLayout:      toInstallLayout(opts.BedrockLayout),
+		CurseForgeAPIKey:   cfKey,
 		Game:               h.GameProvider,
 		Runner:             h.CommandRunner,
 		Confirmer:          h.Confirmer,

@@ -6,6 +6,7 @@ package org.levimc.lip.modpack;
 
 /** Kind of a {@link ModpackItem} (prot/lip-sdk.3.scd, "modpack"). */
 public enum Kind {
+    DEPENDENCY,
     MOD,
     BEHAVIOR_PACK,
     RESOURCE_PACK,

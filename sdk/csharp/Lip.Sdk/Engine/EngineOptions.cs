@@ -9,7 +9,8 @@ public sealed record EngineOptions(
     string Platform,
     string? GithubProxy = null,
     bool LegacyRoleVariants = false,
-    BedrockLayout? BedrockLayout = null) {
+    BedrockLayout? BedrockLayout = null,
+    string? CurseForgeApiKey = null) {
   internal static EngineOptions Server { get; } = new("server", "win-x64");
 }
 
@@ -19,7 +20,10 @@ public sealed record BedrockLayout(
     string ResourcePacks,
     string Worlds,
     bool ActivatesLevel = false,
-    string? UnavailableReason = null) {
+    string? UnavailableReason = null,
+    string SkinPacks = "",
+    string? WorldsUnavailableReason = null,
+    IReadOnlyList<string>? TargetWorlds = null) {
   internal static BedrockLayout Server { get; } =
       new("behavior_packs", "resource_packs", "worlds", ActivatesLevel: true);
 
@@ -91,7 +95,8 @@ public sealed record InstalledPackage(
     IReadOnlyList<string> Tags,
     bool Explicit,
     string Ref,
-    IReadOnlyList<string> Files);
+    IReadOnlyList<string> Files,
+    IReadOnlyList<string>? Worlds = null);
 
 /// A local content package read by EngineFactory.ReadLocalAsync (prot/lip-sdk.3.scd, "engine").
 public sealed record LocalPackage(

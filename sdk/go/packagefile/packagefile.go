@@ -124,6 +124,7 @@ type StatePackage struct {
 	Ref            string     `json:"ref"`
 	Commit         *string    `json:"commit,omitempty"`
 	Files          []string   `json:"files"`
+	Worlds         []string   `json:"worlds,omitempty"`
 	HooksConfirmed *string    `json:"hooks_confirmed,omitempty"`
 	Overrides      []Override `json:"overrides,omitempty"`
 }
@@ -479,6 +480,7 @@ func ReadState(workspace string) (*StateFile, error) {
 			Ref:            p.Ref,
 			Commit:         strPtrOrNil(p.Commit),
 			Files:          nonNilStrings(p.Files),
+			Worlds:         nonNilStrings(p.Worlds),
 			HooksConfirmed: strPtrOrNil(p.HooksConfirmed),
 			Overrides:      overrides,
 		})

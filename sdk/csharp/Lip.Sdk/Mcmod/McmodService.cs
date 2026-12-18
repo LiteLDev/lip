@@ -144,7 +144,10 @@ internal partial class McmodService(
   private readonly LocalContentStore _localContent = new(fileSystem);
   private readonly Func<Task<string>>? _downloadServerBuilds = downloadServerBuilds;
   private readonly ResolverCache? _resolverCache = resolverCache;
-  private readonly Func<string, Task<string>>? _readCurseForge = readCurseForge;
+  private readonly Func<string, Task<string>>? _readCurseForge = readCurseForge
+      ?? (engineOptions?.CurseForgeApiKey is { Length: > 0 } cfKey
+          ? url => CurseForge.Get(url, cfKey)
+          : null);
   private readonly Func<CancellationToken, Task<Catalog.LoaderSupport>> _readLoaderSupport =
       readLoaderSupport ?? new Catalog.ModCatalogClient().GetLoaderSupportAsync;
   private readonly Host.IGameProvider? _gameProvider = gameProvider;
@@ -642,6 +645,7 @@ internal partial class McmodService(
           Tags = InfoTags(p.Manifest),
           FromToothJson = RoleVariants.RecordsToothJson(p.Manifest),
           Files = [.. p.Files],
+          Worlds = p.Worlds is null ? [] : [.. p.Worlds],
         }),
   ];
 
@@ -1334,7 +1338,13 @@ internal partial class McmodService(
         + (diagnostics.Count > Shown ? $"\n  ... and {diagnostics.Count - Shown} more" : "")
         + roleNote;
     if (missingRole is RoleVariantFailure failure) {
-      throw new RoleVariantException(ErrorCodes.PkgUnresolved, failure, message);
+      string roleCode = failure switch {
+        RoleVariantFailure.ClientVariantNotInPackageFile => ErrorCodes.PkgClientVariantInToml,
+        RoleVariantFailure.ClientVariantNotInToothJson => ErrorCodes.PkgClientVariantInTooth,
+        RoleVariantFailure.ClientBuildInRoleVariant => ErrorCodes.PkgClientBuildInRole,
+        _ => ErrorCodes.PkgUnresolved,
+      };
+      throw new RoleVariantException(roleCode, failure, message);
     }
     // The exceptions behind the diagnostics are kept as causes, so that the failure report
     // shows them and their hints (e.g. for network failures) apply. The summary as their
@@ -1775,7 +1785,7 @@ internal partial class McmodService(
 
               plans.Add(("Installing" + what, plan));
               installs.Add(plan);
-              remaining.Add(Locked(workspace, candidate, isExplicit, plan.OwnedFiles));
+              remaining.Add(Locked(workspace, candidate, isExplicit, plan.OwnedFiles, plan.Worlds));
               break;
             }
           default:
@@ -2245,7 +2255,8 @@ internal partial class McmodService(
   /// names the file its package file was read from (prot/state.json.5.scd, "The origin of a
   /// package file").
   private static LockedPackage Locked(
-      Workspace workspace, Candidate candidate, bool isExplicit, IReadOnlyList<string> files) => new() {
+      Workspace workspace, Candidate candidate, bool isExplicit, IReadOnlyList<string> files,
+      IReadOnlyList<string>? worlds = null) => new() {
         Manifest = workspace.RoleVariants && ReadFrom(candidate) is bool fromToothJson
             ? RoleVariants.Marked(candidate.Package.Manifest, fromToothJson)
             : candidate.Package.Manifest,
@@ -2254,6 +2265,7 @@ internal partial class McmodService(
         Ref = candidate.Source.ToString(),
         Commit = CommitOf(candidate),
         Files = [.. files],
+        Worlds = worlds is { Count: > 0 } ? [.. worlds] : null,
       };
 
   private static InstallContext Context(

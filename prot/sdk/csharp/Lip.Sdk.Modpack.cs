@@ -11,6 +11,7 @@
 // Task is asynchronous). A class none of whose constructors is part of the API lists an internal
 // one, so that it gets no default one.
 
+using Lip.Sdk.Host;
 using Lip.Sdk.PackageFile;
 using Lip.Sdk.Versions;
 
@@ -28,13 +29,24 @@ public static class Modpack {
       string workspace,
       StateFile state,
       GameVersion game,
+      PlanOptions? options = null,
       CancellationToken cancellationToken = default) => throw null!;
 }
+
+/// <summary>
+/// Directory overrides for Modpack.PlanAsync (prot/lip-sdk.3.scd, "modpack").
+/// </summary>
+public sealed record PlanOptions(
+    string BehaviorPacks = "",
+    string ResourcePacks = "",
+    string SkinPacks = "",
+    string Worlds = "");
 
 /// <summary>
 /// What a ModpackItem represents (prot/lip-sdk.3.scd, "modpack").
 /// </summary>
 public enum Kind {
+  Dependency,
   Mod,
   BehaviorPack,
   ResourcePack,
@@ -90,5 +102,6 @@ public sealed class ModpackPlan {
       IReadOnlyList<string> excluded,
       ModpackMeta meta,
       string output,
+      IReporter? reporter = null,
       CancellationToken cancellationToken = default) => throw null!;
 }

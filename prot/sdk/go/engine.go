@@ -27,16 +27,20 @@ type EngineOptions struct {
 	GithubProxy        *string        `json:"githubProxy,omitempty"`
 	LegacyRoleVariants bool           `json:"legacyRoleVariants"`
 	BedrockLayout      *BedrockLayout `json:"bedrockLayout,omitempty"`
+	CurseForgeAPIKey   *string        `json:"curseForgeApiKey,omitempty"`
 }
 
 // BedrockLayout specifies the directories of Bedrock content in a workspace
 // (prot/lip-workspace.7.scd, "Bedrock content").
 type BedrockLayout struct {
-	BehaviorPacks     string  `json:"behaviorPacks"`
-	ResourcePacks     string  `json:"resourcePacks"`
-	Worlds            string  `json:"worlds"`
-	ActivatesLevel    bool    `json:"activatesLevel"`
-	UnavailableReason *string `json:"unavailableReason,omitempty"`
+	BehaviorPacks           string   `json:"behaviorPacks"`
+	ResourcePacks           string   `json:"resourcePacks"`
+	SkinPacks               string   `json:"skinPacks"`
+	Worlds                  string   `json:"worlds"`
+	WorldsUnavailableReason *string  `json:"worldsUnavailableReason,omitempty"`
+	TargetWorlds            []string `json:"targetWorlds,omitempty"`
+	ActivatesLevel          bool     `json:"activatesLevel"`
+	UnavailableReason       *string  `json:"unavailableReason,omitempty"`
 }
 
 // OperationOptions configures Install, Update, Uninstall and Setup
@@ -98,6 +102,7 @@ type InstalledPackage struct {
 	Explicit    bool     `json:"explicit"`
 	Ref         string   `json:"ref"`
 	Files       []string `json:"files"`
+	Worlds      []string `json:"worlds,omitempty"`
 }
 
 // LocalPackage is a content package read from a local path by ReadLocal

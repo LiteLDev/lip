@@ -16,4 +16,6 @@ public final class Modpack {
     private Modpack() { throw new UnsupportedOperationException(); }
 
     public static ModpackPlan plan(File workspace, StateFile state, GameVersion game, Cancel cancel) throws LipException { throw new UnsupportedOperationException(); }
+
+    public static ModpackPlan plan(File workspace, StateFile state, GameVersion game, PlanOptions options, Cancel cancel) throws LipException { throw new UnsupportedOperationException(); }
 }

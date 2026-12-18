@@ -177,7 +177,7 @@ public class RoleVariantsTests {
 
     // Assert
     Assert.Equal(RoleVariantFailure.ClientVariantNotInPackageFile, ex.Failure);
-    Assert.Equal(Lip.Sdk.ErrorCodes.PkgUnresolved, ex.Code);
+    Assert.Equal(Lip.Sdk.ErrorCodes.PkgClientVariantInToml, ex.Code);
   }
 
   [Fact]

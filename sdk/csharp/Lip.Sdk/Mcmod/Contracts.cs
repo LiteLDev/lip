@@ -268,8 +268,12 @@ internal class DependencyResolutionException(
     string message,
     Exception? innerException = null,
     IReadOnlyList<string>? reasons = null,
-    IReadOnlyList<string>? hints = null)
-    : LipException(ErrorCodes.PkgUnresolved, message, innerException) {
+    IReadOnlyList<string>? hints = null,
+    bool roleBuildClash = false)
+    : LipException(
+        roleBuildClash ? ErrorCodes.PkgRoleBuildClash : ErrorCodes.PkgUnresolved,
+        message,
+        innerException) {
   public IReadOnlyList<string> Reasons { get; } = reasons ?? [];
 
   public IReadOnlyList<string> Hints { get; } = hints ?? [];
@@ -277,7 +281,7 @@ internal class DependencyResolutionException(
   /// Whether no package set was found only because a tooth.json "X#client" and a lip.toml "X",
   /// two builds of one package, were not both chosen (prot/lip-workspace.7.scd, "Role variants",
   /// rule 2): dropping the build that blocked the other lets it be chosen.
-  public bool RoleBuildClash { get; init; }
+  public bool RoleBuildClash { get; init; } = roleBuildClash;
 }
 
 /// A solved package set: S in installation order; for every member (by index into Order) the

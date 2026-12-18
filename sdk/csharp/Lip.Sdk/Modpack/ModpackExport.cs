@@ -33,7 +33,10 @@ internal sealed record ModpackOptions(
     bool NoWorlds = false,
     string? GameBuildHint = null,
     string? Game = null,
-    string? WorldsDirectory = null);
+    string? WorldsDirectory = null,
+    string? BehaviorPacksDirectory = null,
+    string? ResourcePacksDirectory = null,
+    string? SkinPacksDirectory = null);
 
 /// A pinned package: its identity and the version that the modpack depends on.
 internal sealed record PinnedPackage(string Identity, string Version);
@@ -88,6 +91,13 @@ internal sealed record InternalModpackPlan(
   /// The directory whose worlds the export shares when it is not the workspace's worlds/ (a
   /// client instance); each world keeps the path worlds/&lt;name&gt;.
   public string? WorldsDirectory { get; init; }
+
+  /// Optional custom pack directories for client instances.
+  public string? BehaviorPacksDirectory { get; init; }
+
+  public string? ResourcePacksDirectory { get; init; }
+
+  public string? SkinPacksDirectory { get; init; }
 
   /// The version of the game dependency (prot/lip-package.7.scd, "Resolution"), the game
   /// version of the workspace as the range of the dependency github.com/LiteLDev/minecraft (#linux
@@ -230,12 +240,14 @@ internal static class ModpackExport {
       new(DependencyKinds.GameKey(hint == "linux" ? "linux" : ""), GameRange(game)),
       .. Pinned(remote, bundled, environment),
     ];
-    List<ExportedDirectory> taken = Packs(fs, root, remoteDirectories);
+    List<ExportedDirectory> taken = Packs(
+        fs, root, remoteDirectories,
+        options.BehaviorPacksDirectory, options.ResourcePacksDirectory, options.SkinPacksDirectory);
     List<ExportedAddon> addons = Addons(bundled, taken);
     List<ExportedDirectory> packs = [
       .. taken.Where(p => !addons.Any(a => a.Packs.Any(q => q.Path == p.Path))),
     ];
-    string? worldsDirectory = hint == "" ? options.WorldsDirectory : null;
+    string? worldsDirectory = options.WorldsDirectory;
     List<ExportedDirectory> worlds = options.NoWorlds || (hint == "" && worldsDirectory is null)
         ? []
         : Worlds(fs, worldsDirectory ?? Full(fs, root, BedrockContent.WorldsDirectory));
@@ -321,6 +333,9 @@ internal static class ModpackExport {
       Side = side.ToSpecString(),
       GameBuildHint = hint,
       WorldsDirectory = worldsDirectory,
+      BehaviorPacksDirectory = options.BehaviorPacksDirectory,
+      ResourcePacksDirectory = options.ResourcePacksDirectory,
+      SkinPacksDirectory = options.SkinPacksDirectory,
       Game = GameRange(game),
     };
     plan = plan with { Items = Items(fs, root, plan) };
@@ -344,7 +359,7 @@ internal static class ModpackExport {
       ModpackItemKind kind = PackKind(pack.Path);
       items.Add(new InternalModpackItem(
           ItemId(kind, pack.Path), kind, pack.Path[(pack.Path.IndexOf('/') + 1)..], pack.Path,
-          Size(pack.Path, pack.Files)));
+          pack.Files.Sum(f => SizeOfFile(fs, FileOf(fs, root, plan, pack, f)))));
     }
 
     foreach (ExportedDirectory world in plan.Worlds) {
@@ -386,7 +401,9 @@ internal static class ModpackExport {
   private static ModpackItemKind PackKind(string path) =>
       path.StartsWith(BedrockContent.ResourcePacksDirectory + "/", StringComparison.Ordinal)
           ? ModpackItemKind.ResourcePack
-          : ModpackItemKind.BehaviorPack;
+          : path.StartsWith("skin_packs/", StringComparison.Ordinal)
+              ? ModpackItemKind.SkinPack
+              : ModpackItemKind.BehaviorPack;
 
   private static long SizeOf(IFileSystem fs, string root, string path) =>
       SizeOfFile(fs, Full(fs, root, path));
@@ -422,7 +439,18 @@ internal static class ModpackExport {
     bool Kept(string path) => left.Contains(path);
     List<ExportedDirectory> mods = [.. plan.Mods.Where(m => Kept(m.Path))];
     List<ExportedFile> files = [.. plan.Files.Where(f => Kept(f.Path))];
+    List<PinnedPackage> pinned = [
+      .. plan.Pinned.Where(p => {
+        string id = p.Identity.Split('#')[0];
+        if (IsGame(id) || GameSetup.IsLoaderRepository(id)) {
+          return true;
+        }
+
+        return !excluded.Contains("dependency:" + p.Identity);
+      }),
+    ];
     InternalModpackPlan selected = plan with {
+      Pinned = pinned,
       Packs = [.. plan.Packs.Where(p => Kept(p.Path))],
       Worlds = [.. plan.Worlds.Where(w => Kept(w.Path))],
       Files = files,
@@ -533,7 +561,8 @@ internal static class ModpackExport {
   /// followed by ".tmp", which is then renamed to it.
   public static async Task WriteAsync(
       IFileSystem fs, string root, InternalModpackPlan plan, string file,
-      CancellationToken cancellationToken = default) {
+      CancellationToken cancellationToken = default,
+      Host.IReporter? reporter = null) {
     if (fs.File.Exists(file) || fs.Directory.Exists(file)) {
       throw new InvalidOperationException(
           $"{file} exists. Choose another file to write the modpack to, or move it away.");
@@ -542,7 +571,7 @@ internal static class ModpackExport {
     string temporary = file + ".tmp";
     try {
       await using (Stream stream = fs.File.Create(temporary)) {
-        await WriteArchive(fs, root, plan, stream, cancellationToken);
+        await WriteArchive(fs, root, plan, stream, cancellationToken, reporter);
       }
 
       fs.File.Move(temporary, file);
@@ -565,43 +594,65 @@ internal static class ModpackExport {
   public static Task WriteAsync(
       IFileSystem fs, string root, InternalModpackPlan plan, IReadOnlySet<string> excluded,
       ModpackOptions meta, Stream output, CancellationToken cancellationToken = default) =>
-      WriteArchive(fs, root, WithMeta(Select(plan, excluded), meta), output, cancellationToken);
+      WriteArchive(fs, root, WithMeta(Select(plan, excluded), meta), output, cancellationToken, null);
 
   private static async Task WriteArchive(
       IFileSystem fs, string root, InternalModpackPlan plan, Stream output,
-      CancellationToken cancellationToken) {
-    using ZipArchive zip = new(output, ZipArchiveMode.Create, leaveOpen: true);
-    await WriteEntry(zip, PackageFormat.FileName, Encoding.UTF8.GetBytes(plan.PackageFile));
-    foreach (ExportedDirectory directory in plan.Mods.Concat(plan.Packs).Concat(plan.Worlds)) {
-      ZipArchiveEntry entry = CreateEntry(zip, directory.ArchivePath, CompressionLevel.NoCompression);
-      await using Stream entryStream = entry.Open();
-      using ZipArchive inner = new(entryStream, ZipArchiveMode.Create, leaveOpen: true);
-      foreach (string path in directory.Files) {
-        cancellationToken.ThrowIfCancellationRequested();
-        await WriteEntry(
-            inner, path, fs, FileOf(fs, root, plan, directory, path), cancellationToken);
-      }
+      CancellationToken cancellationToken, Host.IReporter? reporter = null) {
+    byte[] manifestBytes = Encoding.UTF8.GetBytes(plan.PackageFile);
+    long total = manifestBytes.Length + plan.Items.Sum(i => i.Size);
+    long done = 0;
+    void Report(bool finished = false) {
+      reporter?.Progress(new Host.Progress(
+          "modpack_export", Host.ProgressStage.Task, null, Host.ProgressUnit.Bytes,
+          done, Math.Max(total, done), finished));
     }
 
-    // An addon holds each of its packs in a directory of its own.
-    foreach (ExportedAddon addon in plan.Addons) {
-      ZipArchiveEntry entry = CreateEntry(zip, addon.ArchivePath, CompressionLevel.NoCompression);
-      await using Stream entryStream = entry.Open();
-      using ZipArchive inner = new(entryStream, ZipArchiveMode.Create, leaveOpen: true);
-      foreach (ExportedDirectory pack in addon.Packs) {
-        foreach (string path in pack.Files) {
+    Report();
+    try {
+      using ZipArchive zip = new(output, ZipArchiveMode.Create, leaveOpen: true);
+      await WriteEntry(zip, PackageFormat.FileName, manifestBytes);
+      done += manifestBytes.Length;
+      Report();
+      foreach (ExportedDirectory directory in plan.Mods.Concat(plan.Packs).Concat(plan.Worlds)) {
+        ZipArchiveEntry entry = CreateEntry(zip, directory.ArchivePath, CompressionLevel.NoCompression);
+        await using Stream entryStream = entry.Open();
+        using ZipArchive inner = new(entryStream, ZipArchiveMode.Create, leaveOpen: true);
+        foreach (string path in directory.Files) {
           cancellationToken.ThrowIfCancellationRequested();
-          await WriteEntry(
-              inner, pack.ArchivePath + path, fs, Full(fs, root, $"{pack.Path}/{path}"),
-              cancellationToken);
+          string full = FileOf(fs, root, plan, directory, path);
+          await WriteEntry(inner, path, fs, full, cancellationToken);
+          done += SizeOfFile(fs, full);
+          Report();
         }
       }
-    }
 
-    foreach (ExportedFile exportedFile in plan.Files.Concat(plan.Configs)) {
-      cancellationToken.ThrowIfCancellationRequested();
-      await WriteEntry(
-          zip, exportedFile.ArchivePath, fs, Full(fs, root, exportedFile.Path), cancellationToken);
+      // An addon holds each of its packs in a directory of its own.
+      foreach (ExportedAddon addon in plan.Addons) {
+        ZipArchiveEntry entry = CreateEntry(zip, addon.ArchivePath, CompressionLevel.NoCompression);
+        await using Stream entryStream = entry.Open();
+        using ZipArchive inner = new(entryStream, ZipArchiveMode.Create, leaveOpen: true);
+        foreach (ExportedDirectory pack in addon.Packs) {
+          foreach (string path in pack.Files) {
+            cancellationToken.ThrowIfCancellationRequested();
+            string full = FileOf(fs, root, plan, pack, path);
+            await WriteEntry(inner, pack.ArchivePath + path, fs, full, cancellationToken);
+            done += SizeOfFile(fs, full);
+            Report();
+          }
+        }
+      }
+
+      foreach (ExportedFile exportedFile in plan.Files.Concat(plan.Configs)) {
+        cancellationToken.ThrowIfCancellationRequested();
+        string full = Full(fs, root, exportedFile.Path);
+        await WriteEntry(zip, exportedFile.ArchivePath, fs, full, cancellationToken);
+        done += SizeOfFile(fs, full);
+        Report();
+      }
+    }
+    finally {
+      Report(finished: true);
     }
   }
 
@@ -676,14 +727,30 @@ internal static class ModpackExport {
   }
 
   private static List<ExportedDirectory> Packs(
-      IFileSystem fs, string root, HashSet<string> remoteDirectories) {
+      IFileSystem fs, string root, HashSet<string> remoteDirectories,
+      string? behaviorPacksDir = null, string? resourcePacksDir = null, string? skinPacksDir = null) {
     List<ExportedDirectory> packs = [];
     HashSet<string> ids = new(StringComparer.Ordinal);
-    foreach (string kind in (string[])[
-        BedrockContent.BehaviorPacksDirectory, BedrockContent.ResourcePacksDirectory]) {
-      foreach (string name in Subdirectories(fs, root, kind)) {
+    (string Kind, string FullDir)[] roots = [
+      (BedrockContent.BehaviorPacksDirectory,
+          string.IsNullOrEmpty(behaviorPacksDir) ? Full(fs, root, BedrockContent.BehaviorPacksDirectory) : behaviorPacksDir),
+      (BedrockContent.ResourcePacksDirectory,
+          string.IsNullOrEmpty(resourcePacksDir) ? Full(fs, root, BedrockContent.ResourcePacksDirectory) : resourcePacksDir),
+      ("skin_packs",
+          string.IsNullOrEmpty(skinPacksDir) ? Full(fs, root, "skin_packs") : skinPacksDir),
+    ];
+    foreach ((string kind, string fullRoot) in roots) {
+      if (!fs.Directory.Exists(fullRoot)) {
+        continue;
+      }
+
+      List<string> names = [.. fs.Directory.EnumerateDirectories(fullRoot)
+          .Select(fs.Path.GetFileName).OfType<string>()];
+      names.Sort(StringComparer.Ordinal);
+      foreach (string name in names) {
         string directory = $"{kind}/{name}";
-        string manifest = Full(fs, root, $"{directory}/{BedrockContent.ManifestFileName}");
+        string packFull = fs.Path.Join(fullRoot, name);
+        string manifest = fs.Path.Join(packFull, BedrockContent.ManifestFileName);
         if (remoteDirectories.Contains(directory) || !fs.File.Exists(manifest)) {
           continue;
         }
@@ -698,7 +765,7 @@ internal static class ModpackExport {
 
         if (BedrockContent.ParsePack(text) is { } pack && ids.Add(pack.Id)) {
           packs.Add(new ExportedDirectory(
-              directory, $"{_packsDirectory}{pack.Id}.mcpack", FilesBelow(fs, root, directory)));
+              directory, $"{_packsDirectory}{pack.Id}.mcpack", FilesBelowFull(fs, packFull)));
         }
       }
     }
@@ -775,12 +842,26 @@ internal static class ModpackExport {
   /// The full path of the file path ('/'-separated) of a directory of the plan: below the
   /// workspace, or, for a world of a client instance, below InternalModpackPlan.WorldsDirectory.
   private static string FileOf(
-      IFileSystem fs, string root, InternalModpackPlan plan, ExportedDirectory directory, string path) =>
-      plan.WorldsDirectory is string worlds && plan.Worlds.Contains(directory)
-          ? fs.Path.Combine([
-            worlds, directory.Path[(directory.Path.IndexOf('/') + 1)..], .. path.Split('/'),
-          ])
-          : Full(fs, root, $"{directory.Path}/{path}");
+      IFileSystem fs, string root, InternalModpackPlan plan, ExportedDirectory directory, string path) {
+    int slash = directory.Path.IndexOf('/');
+    string prefix = slash >= 0 ? directory.Path[..slash] : "";
+    string rest = slash >= 0 ? directory.Path[(slash + 1)..] : directory.Path;
+    if (plan.WorldsDirectory is string worlds && plan.Worlds.Contains(directory)) {
+      return fs.Path.Combine([worlds, rest, .. path.Split('/')]);
+    }
+
+    string? packRoot = prefix switch {
+      BedrockContent.BehaviorPacksDirectory => plan.BehaviorPacksDirectory,
+      BedrockContent.ResourcePacksDirectory => plan.ResourcePacksDirectory,
+      "skin_packs" => plan.SkinPacksDirectory,
+      _ => null,
+    };
+    if (!string.IsNullOrEmpty(packRoot)) {
+      return fs.Path.Combine([packRoot, rest, .. path.Split('/')]);
+    }
+
+    return Full(fs, root, $"{directory.Path}/{path}");
+  }
 
   /// The range of the game dependency of a build: its patch, or its release when it has none
   /// (prot/lip-package.7.scd, "Game versions"); a version that is not a build without its build

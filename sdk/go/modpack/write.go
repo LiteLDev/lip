@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	lip "github.com/LiteLDev/lip/sdk/go"
+	"github.com/LiteLDev/lip/sdk/go/host"
 	"github.com/LiteLDev/lip/sdk/go/internal/doc"
 	"github.com/LiteLDev/lip/sdk/go/internal/pkgfile"
 	"github.com/LiteLDev/lip/sdk/go/internal/pkgmodel"
@@ -82,6 +83,9 @@ func (p *ModpackPlan) chosenEntries(excluded []string) []exportEntry {
 		return candidate
 	}
 	for _, it := range p.Items {
+		if it.Kind == KindDependency {
+			continue
+		}
 		owner := ""
 		if it.Owner != nil {
 			owner = *it.Owner
@@ -269,8 +273,8 @@ func safeName(name string) string {
 }
 
 // Write writes the modpack archive for workspace to output, omitting excluded
-// item ids.
-func (p *ModpackPlan) Write(ctx context.Context, workspace string, excluded []string, meta ModpackMeta, output string) error {
+// item ids and reporting byte progress to reporter when non-nil.
+func (p *ModpackPlan) Write(ctx context.Context, workspace string, excluded []string, meta ModpackMeta, output string, reporter host.Reporter) error {
 	if err := checkCtx(ctx); err != nil {
 		return err
 	}
@@ -290,24 +294,86 @@ func (p *ModpackPlan) Write(ctx context.Context, workspace string, excluded []st
 	if err != nil {
 		return &lip.Error{Code: lip.CodeOperationFailed, Message: err.Error(), Err: err}
 	}
-	writeErr := writeArchive(ctx, workspace, chosen, data, f)
+	var total int64 = int64(len(data))
+	for _, e := range chosen {
+		if e.item.Size > 0 {
+			total += e.item.Size
+		}
+	}
+	prog := newExportProgress(reporter, total)
+	writeErr := writeArchive(ctx, workspace, chosen, data, f, prog)
 	closeErr := f.Close()
 	if writeErr != nil {
+		prog.finish()
 		_ = os.Remove(tmp)
 		return writeErr
 	}
 	if closeErr != nil {
+		prog.finish()
 		_ = os.Remove(tmp)
 		return &lip.Error{Code: lip.CodeOperationFailed, Message: closeErr.Error(), Err: closeErr}
 	}
 	if err := os.Rename(tmp, output); err != nil {
+		prog.finish()
 		_ = os.Remove(tmp)
 		return &lip.Error{Code: lip.CodeOperationFailed, Message: err.Error(), Err: err}
 	}
+	prog.finish()
 	return nil
 }
 
-func writeArchive(ctx context.Context, workspace string, chosen []exportEntry, manifestData []byte, out io.Writer) error {
+type exportProgress struct {
+	rep   host.Reporter
+	done  int64
+	total int64
+}
+
+func newExportProgress(rep host.Reporter, total int64) *exportProgress {
+	p := &exportProgress{rep: rep, total: total}
+	if rep != nil {
+		rep.Progress(host.Progress{
+			ID:      "modpack_export",
+			Stage:   host.StageTask,
+			Unit:    host.UnitBytes,
+			Current: 0,
+			Total:   total,
+		})
+	}
+	return p
+}
+
+func (p *exportProgress) add(n int64) {
+	if p == nil || p.rep == nil || n <= 0 {
+		return
+	}
+	p.done += n
+	if p.total > 0 && p.done > p.total {
+		p.total = p.done
+	}
+	p.rep.Progress(host.Progress{
+		ID:      "modpack_export",
+		Stage:   host.StageTask,
+		Unit:    host.UnitBytes,
+		Current: p.done,
+		Total:   p.total,
+	})
+}
+
+func (p *exportProgress) finish() {
+	if p == nil || p.rep == nil {
+		return
+	}
+	p.rep.Progress(host.Progress{
+		ID:      "modpack_export",
+		Stage:   host.StageTask,
+		Unit:    host.UnitBytes,
+		Current: p.done,
+		Total:   p.total,
+		Done:    true,
+	})
+}
+
+func writeArchive(ctx context.Context, workspace string, chosen []exportEntry, manifestData []byte, out io.Writer, prog *exportProgress) error {
 	zw := zip.NewWriter(out)
 	mf, err := zw.Create(pkgmodel.PackageFileName)
 	if err != nil {
@@ -316,6 +382,7 @@ func writeArchive(ctx context.Context, workspace string, chosen []exportEntry, m
 	if _, err := mf.Write(manifestData); err != nil {
 		return &lip.Error{Code: lip.CodeOperationFailed, Message: err.Error(), Err: err}
 	}
+	prog.add(int64(len(manifestData)))
 	written := map[string]bool{}
 	for _, e := range chosen {
 		if err := checkCtx(ctx); err != nil {
@@ -328,9 +395,9 @@ func writeArchive(ctx context.Context, workspace string, chosen []exportEntry, m
 				return &lip.Error{Code: lip.CodeOperationFailed, Message: err.Error(), Err: err}
 			}
 			if e.meta.dir == "" {
-				err = copyEmbedded(ctx, e.meta.archive, e.meta.src, inner)
+				err = copyEmbedded(ctx, e.meta.archive, e.meta.src, inner, prog)
 			} else {
-				err = zipDir(ctx, e.meta.dir, inner)
+				err = zipDir(ctx, e.meta.dir, inner, prog)
 			}
 			if err != nil {
 				return err
@@ -342,7 +409,7 @@ func writeArchive(ctx context.Context, workspace string, chosen []exportEntry, m
 				if e.item.Kind == KindConfig {
 					name = configArchivePath(rel)
 				}
-				if err := addFile(ctx, zw, name, abs, written); err != nil {
+				if err := addFile(ctx, zw, name, abs, written, prog); err != nil {
 					return err
 				}
 			}
@@ -354,7 +421,7 @@ func writeArchive(ctx context.Context, workspace string, chosen []exportEntry, m
 	return nil
 }
 
-func addFile(ctx context.Context, zw *zip.Writer, name, abs string, written map[string]bool) error {
+func addFile(ctx context.Context, zw *zip.Writer, name, abs string, written map[string]bool, prog *exportProgress) error {
 	if written[strings.ToLower(name)] {
 		return nil
 	}
@@ -371,7 +438,7 @@ func addFile(ctx context.Context, zw *zip.Writer, name, abs string, written map[
 	if err != nil {
 		return &lip.Error{Code: lip.CodeOperationFailed, Message: err.Error(), Err: err}
 	}
-	if _, err := io.Copy(out, &ctxReader{ctx: ctx, r: in}); err != nil {
+	if _, err := io.Copy(out, &ctxReader{ctx: ctx, r: in, prog: prog}); err != nil {
 		if ctx != nil && ctx.Err() != nil {
 			return &lip.Error{Code: lip.CodeTaskCancelled, Message: ctx.Err().Error(), Err: ctx.Err()}
 		}
@@ -380,7 +447,7 @@ func addFile(ctx context.Context, zw *zip.Writer, name, abs string, written map[
 	return nil
 }
 
-func copyEmbedded(ctx context.Context, path, src string, out io.Writer) error {
+func copyEmbedded(ctx context.Context, path, src string, out io.Writer, prog *exportProgress) error {
 	zr, err := zip.OpenReader(path)
 	if err != nil {
 		return &lip.Error{Code: lip.CodeOperationFailed, Message: err.Error(), Err: err}
@@ -395,7 +462,7 @@ func copyEmbedded(ctx context.Context, path, src string, out io.Writer) error {
 			return &lip.Error{Code: lip.CodeOperationFailed, Message: err.Error(), Err: err}
 		}
 		defer in.Close()
-		if _, err := io.Copy(out, &ctxReader{ctx: ctx, r: in}); err != nil {
+		if _, err := io.Copy(out, &ctxReader{ctx: ctx, r: in, prog: prog}); err != nil {
 			if ctx != nil && ctx.Err() != nil {
 				return &lip.Error{Code: lip.CodeTaskCancelled, Message: ctx.Err().Error(), Err: ctx.Err()}
 			}
@@ -406,7 +473,7 @@ func copyEmbedded(ctx context.Context, path, src string, out io.Writer) error {
 	return &lip.Error{Code: lip.CodeNotFound, Message: fmt.Sprintf("%s has no file %s", path, src)}
 }
 
-func zipDir(ctx context.Context, dir string, out io.Writer) error {
+func zipDir(ctx context.Context, dir string, out io.Writer, prog *exportProgress) error {
 	zw := zip.NewWriter(out)
 	err := walkFiles(dir, func(abs, rel string) error {
 		if err := checkCtx(ctx); err != nil {
@@ -421,7 +488,7 @@ func zipDir(ctx context.Context, dir string, out io.Writer) error {
 		if err != nil {
 			return &lip.Error{Code: lip.CodeOperationFailed, Message: err.Error(), Err: err}
 		}
-		if _, err := io.Copy(f, &ctxReader{ctx: ctx, r: in}); err != nil {
+		if _, err := io.Copy(f, &ctxReader{ctx: ctx, r: in, prog: prog}); err != nil {
 			if ctx != nil && ctx.Err() != nil {
 				return &lip.Error{Code: lip.CodeTaskCancelled, Message: ctx.Err().Error(), Err: ctx.Err()}
 			}
@@ -455,8 +522,9 @@ func walkFiles(dir string, fn func(abs, rel string) error) error {
 }
 
 type ctxReader struct {
-	ctx context.Context
-	r   io.Reader
+	ctx  context.Context
+	r    io.Reader
+	prog *exportProgress
 }
 
 func (c *ctxReader) Read(p []byte) (int, error) {
@@ -465,5 +533,9 @@ func (c *ctxReader) Read(p []byte) (int, error) {
 			return 0, err
 		}
 	}
-	return c.r.Read(p)
+	n, err := c.r.Read(p)
+	if n > 0 {
+		c.prog.add(int64(n))
+	}
+	return n, err
 }
