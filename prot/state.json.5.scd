@@ -60,6 +60,9 @@ A member of *packages*:
 |  *files*
 :  required
 :  An array of strings: the paths of the files the package owns.
+|  *worlds*
+:  optional
+:  An array of strings: the world directories that the package's *"mcworld"* assets wrote (*lip-workspace*(7), "Bedrock content"), each workspace-relative (or absolute for a client layout outside the workspace) and */*-separated without a trailing */*.
 |  *hooks\_confirmed*
 :  optional
 :  A string of 64 lowercase hexadecimal digits: the hooks hash of the package whose hook commands the user let run (*lip-workspace*(7), "Confirming hook commands").

@@ -220,6 +220,14 @@ A failure of an operation has a *code*, one of the codes below, and a message fo
 :  a request of an update or an uninstallation names no installed package (*lip-update*(1), *lip-uninstall*(1)).
 |  *ERR\_PKG\_UNRESOLVED*
 :  a request or a dependency has no candidate, or no set of packages is a valid state (*lip-workspace*(7), "Valid states").
+|  *ERR\_PKG\_CLIENT\_VARIANT\_IN\_TOML*
+:  with *legacyRoleVariants*, a request for a legacy client variant (*"X#client"*, *"X#client\_<y>"*) found only *lip.toml* releases without that variant (*lip-workspace*(7), "Role variants").
+|  *ERR\_PKG\_CLIENT\_VARIANT\_IN\_TOOTH*
+:  with *legacyRoleVariants*, a request for a legacy client variant found only *tooth.json* releases without that label (*lip-workspace*(7), "Role variants").
+|  *ERR\_PKG\_CLIENT\_BUILD\_IN\_ROLE*
+:  with *legacyRoleVariants*, a request for *"X"* over an installed *lip.toml* *"X"* resolved to a *tooth.json* release whose client build is in *"X#client"* (*lip-workspace*(7), "Role variants").
+|  *ERR\_PKG\_ROLE\_BUILD\_CLASH*
+:  with *legacyRoleVariants*, resolution failed solely because a *tooth.json* *"X#client"* and a *lip.toml* *"X"* cannot both be installed (*lip-workspace*(7), "Role variants").
 |  *ERR\_PKG\_DOWNLOAD\_FAILED*
 :  an archive, an asset or a repository cannot be obtained (*lip-workspace*(7), "Installing and uninstalling").
 |  *ERR\_PKG\_FILE\_CONFLICT*
@@ -444,8 +452,8 @@ The versions of a package are those of its source (*lip-package*(7), "Resolution
 
 [[ *Item*
 :[ *Defined by*
-|  *engine.open(workspace: path, options: EngineOptions, host: Host) → Engine*, *EngineOptions { side: "server" \| "client", platform: string, githubProxy: string?, legacyRoleVariants: bool, bedrockLayout: BedrockLayout? }*, *BedrockLayout { behaviorPacks: string, resourcePacks: string, worlds: string, activatesLevel: bool, unavailableReason: string? }*
-:  The environment of the operations (*lip-workspace*(7), "Environment and layout"); *legacyRoleVariants* reads role variants as an instance does (*lip-workspace*(7), "Role variants"); *bedrockLayout* the directories of Bedrock content of an instance.
+|  *engine.open(workspace: path, options: EngineOptions, host: Host) → Engine*, *EngineOptions { side: "server" \| "client", platform: string, githubProxy: string?, legacyRoleVariants: bool, bedrockLayout: BedrockLayout?, curseForgeApiKey: string? }*, *BedrockLayout { behaviorPacks: string, resourcePacks: string, skinPacks: string, worlds: string, worldsUnavailableReason: string?, targetWorlds: [string], activatesLevel: bool, unavailableReason: string? }*
+:  The environment of the operations (*lip-workspace*(7), "Environment and layout"); *legacyRoleVariants* reads role variants as an instance does (*lip-workspace*(7), "Role variants"); *bedrockLayout* the directories of Bedrock content of an instance (when *targetWorlds* is non-empty, packs activate in those worlds; otherwise, when *activatesLevel* is true, the server world of *level-name* in *server.properties* activates); *curseForgeApiKey* the API key used when resolving *curseforge.com/<project>* packages (*lip-package*(7), "CurseForge").
 |  *OperationOptions { dryRun: bool, ignoreScripts: bool, noDependencies: bool }*
 :  A dry run (*lip*(1), "Dry run"); running no hook command (*lip-workspace*(7), "Confirming hook commands"); installing or uninstalling the requested packages without their dependencies. Whether an installation or an update may install or upgrade the game is the host's answer to *Confirmer.confirmGame* (*lip-workspace*(7), "The game").
 |  *async Engine.plan(requests: [string], update: bool) → [PlannedPackage]*, *PlannedPackage { identity: string, version: string, action: "install" \| "uninstall" \| "replace" \| "mark", fromToothJson: bool, game: GameVersion? }*
@@ -456,7 +464,7 @@ The versions of a package are those of its source (*lip-package*(7), "Resolution
 :  Single-transaction atomic workspace setup (*lip-setup*(1); "Workspace setup").
 |  *async Engine.list() → InstalledList*, *InstalledList { explicit: [string], implicit: [string] }*
 :  *lip-list*(1).
-|  *async Engine.packages() → [InstalledPackage]*, *InstalledPackage { identity: string, id: string, variant: string, version: string, name: string?, description: string?, logo: string?, tags: [string], explicit: bool, ref: string, files: [string] }*
+|  *async Engine.packages() → [InstalledPackage]*, *InstalledPackage { identity: string, id: string, variant: string, version: string, name: string?, description: string?, logo: string?, tags: [string], explicit: bool, ref: string, files: [string], worlds: [string] }*
 :  The installed packages, from the state file.
 |  *async Engine.game() → GameVersion?*
 :  The game of the workspace (*lip-workspace*(7), "The game").
@@ -532,14 +540,14 @@ In both, the archive of the dropped content package in *.lip/local* ("Local cont
 
 [[ *Item*
 :[ *Defined by*
-|  *Kind: "mod" \| "behaviorPack" \| "resourcePack" \| "skinPack" \| "world" \| "config" \| "file"*; *ModpackItem { id: string, kind: Kind, name: string, detail: string?, size: int, files: [string], required: bool, owner: string? }*
-:  What a modpack can hold.
-|  *async modpack.plan(workspace: path, state: StateFile, game: GameVersion) → ModpackPlan*, *ModpackPlan { items: [ModpackItem], game: GameVersion, loader: string? }*
-:  The content of the workspace and what it needs.
+|  *Kind: "dependency" \| "mod" \| "behaviorPack" \| "resourcePack" \| "skinPack" \| "world" \| "config" \| "file"*; *ModpackItem { id: string, kind: Kind, name: string, detail: string?, size: int, files: [string], required: bool, owner: string? }*
+:  What a modpack can hold. Remote package dependencies are items of kind *"dependency"* (*id* *"dependency:<identity>"*), marked *required* when they are the loader.
+|  *PlanOptions { behaviorPacks: string, resourcePacks: string, skinPacks: string, worlds: string }*; *async modpack.plan(workspace: path, state: StateFile, game: GameVersion, options: PlanOptions?) → ModpackPlan*, *ModpackPlan { items: [ModpackItem], game: GameVersion, loader: string? }*
+:  The content of the workspace and what it needs. Empty fields in *options* (or absent *options*) default to *behavior\_packs*, *resource\_packs*, *skin\_packs* and *worlds* below *workspace*.
 |  *ModpackPlan.manifest(excluded: [string], meta: ModpackMeta, platform: string) → bytes*, *ModpackMeta { id: string, version: string, name: string, description: string }*
 :  The package file of the modpack; its game dependency is written *github.com/LiteLDev/minecraft* (*lip-package*(7), "Dependency kinds"). The selection is the set of the ids of the items left out.
-|  *async ModpackPlan.write(workspace: path, excluded: [string], meta: ModpackMeta, output: path)*
-:  The archive of the modpack.
+|  *async ModpackPlan.write(workspace: path, excluded: [string], meta: ModpackMeta, output: path, reporter: Reporter?)*
+:  The archive of the modpack, reporting byte progress to *reporter* when provided.
 
 *modorder*: the load order of mods (*lip-modorder*(5)). *conformance/modorder/cases.json*.
 

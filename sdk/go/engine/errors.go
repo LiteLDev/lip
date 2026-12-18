@@ -88,6 +88,12 @@ func codeOfOne(err error) string {
 		return e.Code
 	case *engineError:
 		switch {
+		case e.compatKind == errClientVariantNotInPackageToml:
+			return lip.CodeClientVariantInTOML
+		case e.compatKind == errClientVariantNotInToothJSON:
+			return lip.CodeClientVariantInTooth
+		case e.compatKind == errClientBuildInRoleVariant:
+			return lip.CodeClientBuildInRole
 		case e.Code != "":
 			return e.Code
 		case e.kind == errAlreadyExplicitlyInstalled:
@@ -108,6 +114,9 @@ func codeOfOne(err error) string {
 		*archive.DamagedError:
 		return lip.CodeInvalidPackage
 	case *graph.ResolutionError:
+		if errors.Is(e, graph.ErrBuildClash) {
+			return lip.CodeRoleBuildClash
+		}
 		return lip.CodeUnresolved
 	case *ref.Error, *ref.ModulePathError, *ref.GitRefError, *gitproto.ArgumentError, *semver.RangeError,
 		*semver.FormatError:
@@ -122,7 +131,7 @@ func codeOfOne(err error) string {
 		return lip.CodeDownloadFailed
 	}
 	if err == graph.ErrBuildClash {
-		return lip.CodeUnresolved
+		return lip.CodeRoleBuildClash
 	}
 	word, _, _ := strings.Cut(err.Error(), ": ")
 	if codes[word] {
@@ -141,7 +150,8 @@ func init() {
 		lip.CodeLocalNotFound, lip.CodeLocalNotAPackage, lip.CodeNotAModpack, lip.CodeInvalidGithubProxy,
 		lip.CodeWorkspaceLocked, lip.CodeInterrupted, lip.CodeInvalidArgument, lip.CodeInvalidPackage,
 		lip.CodeInvalidState, lip.CodeTOMLParse, lip.CodeJSONParse, lip.CodeAlreadyInstalled,
-		lip.CodeNotInstalled, lip.CodeUnresolved, lip.CodeDownloadFailed, lip.CodeFileConflict,
+		lip.CodeNotInstalled, lip.CodeUnresolved, lip.CodeClientVariantInTOML, lip.CodeClientVariantInTooth,
+		lip.CodeClientBuildInRole, lip.CodeRoleBuildClash, lip.CodeDownloadFailed, lip.CodeFileConflict,
 		lip.CodeHookFailed, lip.CodeOperationFailed, lip.CodeModcfgPath, lip.CodeModcfgRead,
 		lip.CodeModcfgParse, lip.CodeModcfgValue, lip.CodeModcfgWrite,
 	} {

@@ -1,7 +1,7 @@
 package org.levimc.lip;
 
 /**
- * The 34 stable error codes of the SDK (prot/lip-sdk.3.scd, "Errors"; conformance/sdk/errors.json).
+ * The 38 stable error codes of the SDK (prot/lip-sdk.3.scd, "Errors"; conformance/sdk/errors.json).
  */
 public final class ErrorCodes {
     private ErrorCodes() {
@@ -32,6 +32,10 @@ public final class ErrorCodes {
     public static final String ERR_PKG_ALREADY_INSTALLED = "ERR_PKG_ALREADY_INSTALLED";
     public static final String ERR_PKG_NOT_INSTALLED = "ERR_PKG_NOT_INSTALLED";
     public static final String ERR_PKG_UNRESOLVED = "ERR_PKG_UNRESOLVED";
+    public static final String ERR_PKG_CLIENT_VARIANT_IN_TOML = "ERR_PKG_CLIENT_VARIANT_IN_TOML";
+    public static final String ERR_PKG_CLIENT_VARIANT_IN_TOOTH = "ERR_PKG_CLIENT_VARIANT_IN_TOOTH";
+    public static final String ERR_PKG_CLIENT_BUILD_IN_ROLE = "ERR_PKG_CLIENT_BUILD_IN_ROLE";
+    public static final String ERR_PKG_ROLE_BUILD_CLASH = "ERR_PKG_ROLE_BUILD_CLASH";
     public static final String ERR_PKG_DOWNLOAD_FAILED = "ERR_PKG_DOWNLOAD_FAILED";
     public static final String ERR_PKG_FILE_CONFLICT = "ERR_PKG_FILE_CONFLICT";
     public static final String ERR_PKG_HOOK_FAILED = "ERR_PKG_HOOK_FAILED";

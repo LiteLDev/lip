@@ -40,7 +40,9 @@ internal sealed class PackActivation(IFileSystem fileSystem) {
       return;
     }
 
-    List<string> worlds = layout.ActivatesLevel ? [$"{layout.Worlds}/{LevelName(root)}"] : [];
+    List<string> worlds = layout.TargetWorlds is { Count: > 0 } targetWorlds
+        ? [.. targetWorlds]
+        : layout.ActivatesLevel ? [$"{layout.Worlds}/{LevelName(root)}"] : [];
     foreach (string world in installs.SelectMany(p => p.Worlds)) {
       if (!worlds.Contains(world, paths.Comparer)) {
         worlds.Add(world);

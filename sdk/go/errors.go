@@ -123,6 +123,10 @@ var knownCodes = map[string]bool{
 	CodeAlreadyInstalled:       true,
 	CodeNotInstalled:           true,
 	CodeUnresolved:             true,
+	CodeClientVariantInTOML:    true,
+	CodeClientVariantInTooth:   true,
+	CodeClientBuildInRole:      true,
+	CodeRoleBuildClash:         true,
 	CodeDownloadFailed:         true,
 	CodeFileConflict:           true,
 	CodeHookFailed:             true,
@@ -134,7 +138,7 @@ var knownCodes = map[string]bool{
 	CodeModcfgWrite:            true,
 }
 
-// The 34 stable error codes of the SDK (prot/lip-sdk.3.scd, "Errors";
+// The 38 stable error codes of the SDK (prot/lip-sdk.3.scd, "Errors";
 // conformance/sdk/errors.json).
 const (
 	CodeTaskCancelled          = "ERR_PKG_TASK_CANCELLED"
@@ -162,6 +166,10 @@ const (
 	CodeAlreadyInstalled       = "ERR_PKG_ALREADY_INSTALLED"
 	CodeNotInstalled           = "ERR_PKG_NOT_INSTALLED"
 	CodeUnresolved             = "ERR_PKG_UNRESOLVED"
+	CodeClientVariantInTOML    = "ERR_PKG_CLIENT_VARIANT_IN_TOML"
+	CodeClientVariantInTooth   = "ERR_PKG_CLIENT_VARIANT_IN_TOOTH"
+	CodeClientBuildInRole      = "ERR_PKG_CLIENT_BUILD_IN_ROLE"
+	CodeRoleBuildClash         = "ERR_PKG_ROLE_BUILD_CLASH"
 	CodeDownloadFailed         = "ERR_PKG_DOWNLOAD_FAILED"
 	CodeFileConflict           = "ERR_PKG_FILE_CONFLICT"
 	CodeHookFailed             = "ERR_PKG_HOOK_FAILED"

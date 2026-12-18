@@ -197,7 +197,8 @@ public sealed record EngineOptions(
     string Platform,
     string? GithubProxy = null,
     bool LegacyRoleVariants = false,
-    BedrockLayout? BedrockLayout = null);
+    BedrockLayout? BedrockLayout = null,
+    string? CurseForgeApiKey = null);
 
 /// <summary>
 /// Directories of Bedrock content in a workspace (prot/lip-workspace.7.scd, "Bedrock content").
@@ -207,7 +208,10 @@ public sealed record BedrockLayout(
     string ResourcePacks,
     string Worlds,
     bool ActivatesLevel = false,
-    string? UnavailableReason = null);
+    string? UnavailableReason = null,
+    string SkinPacks = "",
+    string? WorldsUnavailableReason = null,
+    IReadOnlyList<string>? TargetWorlds = null);
 
 /// <summary>
 /// Options for InstallAsync, UpdateAsync, UninstallAsync and SetupAsync (prot/lip-sdk.3.scd,
@@ -271,7 +275,8 @@ public sealed record InstalledPackage(
     IReadOnlyList<string> Tags,
     bool Explicit,
     string Ref,
-    IReadOnlyList<string> Files);
+    IReadOnlyList<string> Files,
+    IReadOnlyList<string>? Worlds = null);
 
 /// <summary>
 /// A local content package read by EngineFactory.ReadLocalAsync (prot/lip-sdk.3.scd, "engine").

@@ -90,7 +90,7 @@ final class PackageException extends LipException {
     }
 
     PackageException(Kind kind, String argument, String message, Throwable cause, RoleFailure roleFailure) {
-        super(code(kind), message, cause);
+        super(code(kind, roleFailure), message, cause);
         this.kind = kind;
         this.argument = argument;
         this.roleFailure = roleFailure;
@@ -111,6 +111,18 @@ final class PackageException extends LipException {
     }
 
     public static String code(Kind kind) {
+        return code(kind, null);
+    }
+
+    static String code(Kind kind, RoleFailure roleFailure) {
+        if (roleFailure != null) {
+            switch (roleFailure) {
+                case CLIENT_VARIANT_NOT_IN_PACKAGE_FILE: return ErrorCodes.ERR_PKG_CLIENT_VARIANT_IN_TOML;
+                case CLIENT_VARIANT_NOT_IN_TOOTH_JSON: return ErrorCodes.ERR_PKG_CLIENT_VARIANT_IN_TOOTH;
+                case CLIENT_BUILD_IN_ROLE_VARIANT: return ErrorCodes.ERR_PKG_CLIENT_BUILD_IN_ROLE;
+                case ROLE_BUILD_CLASH: return ErrorCodes.ERR_PKG_ROLE_BUILD_CLASH;
+            }
+        }
         switch (kind) {
             case NO_PACKAGE_FOUND:
             case NO_ENTRY_FOR_ENVIRONMENT:

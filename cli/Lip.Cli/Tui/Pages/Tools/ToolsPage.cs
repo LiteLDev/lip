@@ -327,14 +327,14 @@ public sealed class ToolsPage : Page {
         ToolsText.ExportTitle,
         async ct => {
           if (!overwrite) {
-            await plan.WriteAsync(client.WorkspaceRoot, excluded, meta, file, ct);
+            await plan.WriteAsync(client.WorkspaceRoot, excluded, meta, file, cancellationToken: ct);
             written = file;
             return;
           }
 
           string temporary = $"{file}.{Guid.NewGuid():N}.tmp";
           try {
-            await plan.WriteAsync(client.WorkspaceRoot, excluded, meta, temporary, ct);
+            await plan.WriteAsync(client.WorkspaceRoot, excluded, meta, temporary, cancellationToken: ct);
             fs.File.Move(temporary, file, overwrite: true);
             written = file;
           }

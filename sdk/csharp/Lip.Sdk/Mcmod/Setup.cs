@@ -489,7 +489,8 @@ internal partial class McmodService {
               .. ex.Hints,
               "The packages you installed do not work together with this game and loader. Choose"
                   + " another game or loader, or uninstall some of the packages first.",
-            ]) { RoleBuildClash = ex.RoleBuildClash };
+            ],
+            roleBuildClash: ex.RoleBuildClash);
       }
     }
 
@@ -671,9 +672,8 @@ internal partial class McmodService {
         + (loader is null ? ", without a loader" : $", with LeviLamina {loader.Version}")
         + $"; {command} does not change the game or loader.";
     return new DependencyResolutionException(
-        ex.Message, ex.InnerException, ex.Reasons, [.. ex.Hints, hint]) {
-      RoleBuildClash = ex.RoleBuildClash,
-    };
+        ex.Message, ex.InnerException, ex.Reasons, [.. ex.Hints, hint],
+        roleBuildClash: ex.RoleBuildClash);
   }
 
   private static Ref GameSource(GameBuild build, SemVersion? version) =>

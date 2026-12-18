@@ -101,6 +101,22 @@
       "meaning": "a request or a dependency has no candidate, or no set of packages is a valid state (lip-workspace(7), \"Valid states\")."
     },
     {
+      "code": "ERR_PKG_CLIENT_VARIANT_IN_TOML",
+      "meaning": "with legacyRoleVariants, a request for a legacy client variant (\"X#client\", \"X#client_<y>\") found only lip.toml releases without that variant (lip-workspace(7), \"Role variants\")."
+    },
+    {
+      "code": "ERR_PKG_CLIENT_VARIANT_IN_TOOTH",
+      "meaning": "with legacyRoleVariants, a request for a legacy client variant found only tooth.json releases without that label (lip-workspace(7), \"Role variants\")."
+    },
+    {
+      "code": "ERR_PKG_CLIENT_BUILD_IN_ROLE",
+      "meaning": "with legacyRoleVariants, a request for \"X\" over an installed lip.toml \"X\" resolved to a tooth.json release whose client build is in \"X#client\" (lip-workspace(7), \"Role variants\")."
+    },
+    {
+      "code": "ERR_PKG_ROLE_BUILD_CLASH",
+      "meaning": "with legacyRoleVariants, resolution failed solely because a tooth.json \"X#client\" and a lip.toml \"X\" cannot both be installed (lip-workspace(7), \"Role variants\")."
+    },
+    {
       "code": "ERR_PKG_DOWNLOAD_FAILED",
       "meaning": "an archive, an asset or a repository cannot be obtained (lip-workspace(7), \"Installing and uninstalling\")."
     },

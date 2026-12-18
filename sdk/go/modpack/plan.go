@@ -26,6 +26,7 @@ const leviLaminaID = "github.com/LiteLDev/LeviLamina"
 type Kind string
 
 const (
+	KindDependency   Kind = "dependency"
 	KindMod          Kind = "mod"
 	KindBehaviorPack Kind = "behaviorPack"
 	KindResourcePack Kind = "resourcePack"
@@ -34,6 +35,15 @@ const (
 	KindConfig       Kind = "config"
 	KindFile         Kind = "file"
 )
+
+// PlanOptions overrides the Bedrock content directories scanned by Plan
+// (prot/lip-sdk.3.scd, "modpack"). Empty fields fall back to workspace defaults.
+type PlanOptions struct {
+	BehaviorPacks string `json:"behaviorPacks,omitempty"`
+	ResourcePacks string `json:"resourcePacks,omitempty"`
+	SkinPacks     string `json:"skinPacks,omitempty"`
+	Worlds        string `json:"worlds,omitempty"`
+}
 
 // ModpackItem is one exportable item in a ModpackPlan.
 type ModpackItem struct {
@@ -102,8 +112,8 @@ func checkCtx(ctx context.Context) error {
 }
 
 // Plan computes what exporting workspace with state and game shares as a
-// modpack.
-func Plan(ctx context.Context, workspace string, state packagefile.StateFile, game versions.GameVersion) (*ModpackPlan, error) {
+// modpack, optionally overriding Bedrock content directories via options.
+func Plan(ctx context.Context, workspace string, state packagefile.StateFile, game versions.GameVersion, options *PlanOptions) (*ModpackPlan, error) {
 	if err := checkCtx(ctx); err != nil {
 		return nil, err
 	}
@@ -156,6 +166,20 @@ func Plan(ctx context.Context, workspace string, state packagefile.StateFile, ga
 	resourcePacks := filepath.Join(workspace, "resource_packs")
 	skinPacks := filepath.Join(workspace, "skin_packs")
 	worldsDir := filepath.Join(workspace, "worlds")
+	if options != nil {
+		if strings.TrimSpace(options.BehaviorPacks) != "" {
+			behaviorPacks = options.BehaviorPacks
+		}
+		if strings.TrimSpace(options.ResourcePacks) != "" {
+			resourcePacks = options.ResourcePacks
+		}
+		if strings.TrimSpace(options.SkinPacks) != "" {
+			skinPacks = options.SkinPacks
+		}
+		if strings.TrimSpace(options.Worlds) != "" {
+			worldsDir = options.Worlds
+		}
+	}
 
 	remoteFiles := map[string]bool{}
 	localFiles := map[string]bool{}
@@ -256,6 +280,16 @@ func Plan(ctx context.Context, workspace string, state packagefile.StateFile, ga
 	sort.SliceStable(plan.deps, func(i, j int) bool {
 		return depOrder(plan.deps[i].identity) < depOrder(plan.deps[j].identity)
 	})
+	for _, d := range plan.deps {
+		plan.Items = append(plan.Items, ModpackItem{
+			ID:       d.id,
+			Kind:     KindDependency,
+			Name:     d.name,
+			Detail:   optStr(d.version),
+			Files:    []string{},
+			Required: d.required,
+		})
+	}
 
 	relKey := func(abs string) string {
 		r, err := filepath.Rel(workspace, abs)

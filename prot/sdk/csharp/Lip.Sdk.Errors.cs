@@ -166,6 +166,30 @@ public static class ErrorCodes {
   public const string PkgUnresolved = "ERR_PKG_UNRESOLVED";
 
   /// <summary>
+  /// With legacyRoleVariants, a request for a legacy client variant found only lip.toml releases
+  /// without that variant.
+  /// </summary>
+  public const string PkgClientVariantInToml = "ERR_PKG_CLIENT_VARIANT_IN_TOML";
+
+  /// <summary>
+  /// With legacyRoleVariants, a request for a legacy client variant found only tooth.json releases
+  /// without that label.
+  /// </summary>
+  public const string PkgClientVariantInTooth = "ERR_PKG_CLIENT_VARIANT_IN_TOOTH";
+
+  /// <summary>
+  /// With legacyRoleVariants, a request for "X" over an installed lip.toml "X" resolved to a
+  /// tooth.json release whose client build is in "X#client".
+  /// </summary>
+  public const string PkgClientBuildInRole = "ERR_PKG_CLIENT_BUILD_IN_ROLE";
+
+  /// <summary>
+  /// With legacyRoleVariants, resolution failed solely because a tooth.json "X#client" and a
+  /// lip.toml "X" cannot both be installed.
+  /// </summary>
+  public const string PkgRoleBuildClash = "ERR_PKG_ROLE_BUILD_CLASH";
+
+  /// <summary>
   /// An archive, an asset or a repository cannot be obtained.
   /// </summary>
   public const string PkgDownloadFailed = "ERR_PKG_DOWNLOAD_FAILED";

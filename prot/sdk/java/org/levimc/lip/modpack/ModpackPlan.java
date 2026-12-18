@@ -9,6 +9,7 @@ import java.util.List;
 
 import org.levimc.lip.Cancel;
 import org.levimc.lip.LipException;
+import org.levimc.lip.host.Reporter;
 import org.levimc.lip.versions.GameVersion;
 
 /** Export plan returned by {@link Modpack#plan} (prot/lip-sdk.3.scd, "modpack"). */
@@ -24,4 +25,6 @@ public final class ModpackPlan {
     public byte[] manifest(List<String> excluded, ModpackMeta meta, String platform) throws LipException { throw new UnsupportedOperationException(); }
 
     public void write(File workspace, List<String> excluded, ModpackMeta meta, File output, Cancel cancel) throws LipException { throw new UnsupportedOperationException(); }
+
+    public void write(File workspace, List<String> excluded, ModpackMeta meta, File output, Reporter reporter, Cancel cancel) throws LipException { throw new UnsupportedOperationException(); }
 }

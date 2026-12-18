@@ -17,8 +17,23 @@ public final class Modpack {
     }
 
     public static ModpackPlan plan(File workspace, StateFile state, GameVersion game, Cancel cancel) throws LipException {
+        return plan(workspace, state, game, (PlanOptions) null, cancel);
+    }
+
+    public static ModpackPlan plan(File workspace, StateFile state, GameVersion game, PlanOptions options, Cancel cancel)
+            throws LipException {
+        if (cancel != null && cancel.isCancelled()) {
+            throw new LipException(ErrorCodes.ERR_PKG_TASK_CANCELLED, "the export was cancelled");
+        }
+        if (state == null) {
+            throw new LipException(ErrorCodes.ERR_PKG_INVALID_ARGUMENT, "the workspace has no state file");
+        }
         File gameData = game != null && !game.buildHint().isEmpty() ? workspace : null;
-        return plan(workspace, state, game, gameData, cancel);
+        try {
+            return ModpackExport.plan(workspace, ModpackExport.Pkg.of(state), state.platform(), gameData, options, game);
+        } catch (IllegalArgumentException e) {
+            throw new LipException(ErrorCodes.ERR_PKG_INVALID_ARGUMENT, e.getMessage(), e);
+        }
     }
 
     static ModpackPlan plan(File workspace, StateFile state, GameVersion game, File gameData, Cancel cancel)
@@ -30,7 +45,7 @@ public final class Modpack {
             throw new LipException(ErrorCodes.ERR_PKG_INVALID_ARGUMENT, "the workspace has no state file");
         }
         try {
-            return ModpackExport.plan(workspace, ModpackExport.Pkg.of(state), state.platform(), gameData, game);
+            return ModpackExport.plan(workspace, ModpackExport.Pkg.of(state), state.platform(), gameData, null, game);
         } catch (IllegalArgumentException e) {
             throw new LipException(ErrorCodes.ERR_PKG_INVALID_ARGUMENT, e.getMessage(), e);
         }

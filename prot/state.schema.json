@@ -57,6 +57,12 @@
               "type": "string"
             }
           },
+          "worlds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "hooks_confirmed": {
             "type": "string",
             "pattern": "^[0-9a-f]{64}$"

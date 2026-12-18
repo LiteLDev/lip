@@ -63,6 +63,7 @@ type InstalledPackage struct {
 	Explicit    bool     `json:"explicit"`
 	Ref         string   `json:"ref"`
 	Files       []string `json:"files"`
+	Worlds      []string `json:"worlds,omitempty"`
 }
 
 // InstalledList splits installed packages into explicit and implicit
@@ -671,6 +672,7 @@ func (e *Engine) Packages(ctx context.Context) ([]InstalledPackage, error) {
 		if files == nil {
 			files = []string{}
 		}
+		worlds := slices.Clone(p.Worlds)
 		out = append(out, InstalledPackage{
 			Identity:    install.LockedIdentity(p),
 			ID:          stringMember(p.Manifest, "id"),
@@ -683,6 +685,7 @@ func (e *Engine) Packages(ctx context.Context) ([]InstalledPackage, error) {
 			Explicit:    p.Explicit,
 			Ref:         p.Ref,
 			Files:       files,
+			Worlds:      worlds,
 		})
 	}
 	return out, nil

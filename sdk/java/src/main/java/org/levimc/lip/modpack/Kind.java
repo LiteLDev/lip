@@ -2,6 +2,7 @@ package org.levimc.lip.modpack;
 
 /** Kind of a {@link ModpackItem} (prot/lip-sdk.3.scd, "modpack"). */
 public enum Kind {
+    DEPENDENCY("dependency"),
     MOD("mod"),
     BEHAVIOR_PACK("behaviorPack"),
     RESOURCE_PACK("resourcePack"),

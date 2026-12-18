@@ -1,5 +1,7 @@
 using System.IO.Abstractions;
 using System.Text;
+using Lip.Sdk.Host;
+using Lip.Sdk.Ids;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod;
 using Lip.Sdk.PackageFile;
@@ -15,6 +17,7 @@ public static class Modpack {
       string workspace,
       StateFile state,
       GameVersion game,
+      PlanOptions? options = null,
       CancellationToken cancellationToken = default) {
     ArgumentNullException.ThrowIfNull(workspace);
     ArgumentNullException.ThrowIfNull(state);
@@ -27,13 +30,18 @@ public static class Modpack {
       IFileSystem fs = SdkTestHooks.FileSystemForPath(workspace);
       LockFile lockFile = PackageFile.PackageFile.ToInternalState(state);
       string gameBuildHint = state.Side == "client" ? "" : (game.BuildHint.Length > 0 ? game.BuildHint : "windows");
+      static string? NonEmpty(string? s) => string.IsNullOrWhiteSpace(s) ? null : s;
       InternalModpackPlan internalPlan = ModpackExport.Plan(
           fs,
           workspace,
           lockFile,
           new ModpackOptions(
               GameBuildHint: gameBuildHint,
-              Game: game.Patch ?? game.Release));
+              Game: game.Patch ?? game.Release,
+              WorldsDirectory: NonEmpty(options?.Worlds),
+              BehaviorPacksDirectory: NonEmpty(options?.BehaviorPacks),
+              ResourcePacksDirectory: NonEmpty(options?.ResourcePacks),
+              SkinPacksDirectory: NonEmpty(options?.SkinPacks)));
       string? loader = GameSetup.Loader(lockFile)?.Version;
       List<ModpackItem> items = MapItems(internalPlan);
       return Task.FromResult(new ModpackPlan(internalPlan, items, game, loader));
@@ -59,6 +67,24 @@ public static class Modpack {
     }
 
     List<ModpackItem> items = [];
+    foreach (PinnedPackage dep in plan.Pinned) {
+      string id = dep.Identity.Split('#')[0];
+      if (VirtualGame.Is(id)) {
+        continue;
+      }
+
+      bool required = GameSetup.IsLoaderRepository(id);
+      items.Add(new ModpackItem(
+          "dependency:" + dep.Identity,
+          Kind.Dependency,
+          Ids.Ids.DisplayId(dep.Identity),
+          dep.Version,
+          0,
+          [],
+          Required: required,
+          Owner: null));
+    }
+
     foreach (InternalModpackItem item in plan.Items) {
       Kind kind = item.Kind switch {
         ModpackItemKind.Mod => Kind.Mod,
@@ -87,8 +113,16 @@ public static class Modpack {
   }
 }
 
+/// Directory overrides for Modpack.PlanAsync (prot/lip-sdk.3.scd, "modpack").
+public sealed record PlanOptions(
+    string BehaviorPacks = "",
+    string ResourcePacks = "",
+    string SkinPacks = "",
+    string Worlds = "");
+
 /// What a ModpackItem represents (prot/lip-sdk.3.scd, "modpack").
 public enum Kind {
+  Dependency,
   Mod,
   BehaviorPack,
   ResourcePack,
@@ -170,6 +204,7 @@ public sealed class ModpackPlan {
       IReadOnlyList<string> excluded,
       ModpackMeta meta,
       string output,
+      IReporter? reporter = null,
       CancellationToken cancellationToken = default) {
     ArgumentNullException.ThrowIfNull(workspace);
     ArgumentNullException.ThrowIfNull(excluded);
@@ -197,7 +232,8 @@ public sealed class ModpackPlan {
         Name = options.Name ?? selected.Name,
         PackageFile = rendered,
       };
-      await ModpackExport.WriteAsync(fs, workspace, finalPlan, output, cancellationToken);
+      await ModpackExport.WriteAsync(
+          fs, workspace, finalPlan, output, cancellationToken, reporter);
     }
     catch (OperationCanceledException ex) when (cancellationToken.IsCancellationRequested) {
       throw new LipException(ErrorCodes.PkgTaskCancelled, "Writing modpack was cancelled.", ex);

@@ -1365,7 +1365,8 @@ internal class GraphSolver(IResolver resolver) {
             _ => new AggregateException("The failures behind the reasons above.", _causes),
           },
           reasons,
-          hints) { RoleBuildClash = roleBuildClash };
+          hints,
+          roleBuildClash: roleBuildClash);
     }
 
     /// A conflict as one reason, such as "X 1.0.0 and 1.1.0 need Y 2.0.0, but Y 3.0.0 was

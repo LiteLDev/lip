@@ -33,7 +33,7 @@ final class StateFile {
     private static final Pattern SHA256 = Pattern.compile("[0-9a-f]{64}");
     private static final Set<String> FILE_MEMBERS = new HashSet<>(Arrays.asList("format", "side", "platform", "game", "packages"));
     private static final Set<String> PACKAGE_MEMBERS = new HashSet<>(Arrays.asList(
-            "manifest", "variant", "explicit", "ref", "commit", "files", "hooks_confirmed", "overrides"));
+            "manifest", "variant", "explicit", "ref", "commit", "files", "worlds", "hooks_confirmed", "overrides"));
 
     final String side, platform;
     /**
@@ -53,6 +53,8 @@ final class StateFile {
         final boolean explicit;
         /** Owned files, workspace-relative and '/'-separated. */
         final List<String> files;
+        /** World directories written by "mcworld" assets of the package. */
+        final List<String> worlds;
         /** The hooks hash the user let run ({@code hooks_confirmed}, {@link Hooks}); null when none. */
         final String hooksConfirmed;
         /**
@@ -69,18 +71,18 @@ final class StateFile {
 
         Pkg(Manifest manifest, String variant, boolean explicit, String ref, String commit, List<String> files,
             String hooksConfirmed) {
-            this(manifest, variant, explicit, ref, commit, files, hooksConfirmed, null, null);
+            this(manifest, variant, explicit, ref, commit, files, null, hooksConfirmed, null, null);
         }
 
         /** A package an operation installs, with the files of other packages that it overrode ({@code overrides}, or null). */
         Pkg(Manifest manifest, String variant, boolean explicit, String ref, String commit, List<String> files,
             String hooksConfirmed, JsonArray overrides) {
-            this(manifest, variant, explicit, ref, commit, files, hooksConfirmed,
+            this(manifest, variant, explicit, ref, commit, files, null, hooksConfirmed,
                     overrides == null || overrides.size() == 0 ? null : overrides, null);
         }
 
         private Pkg(Manifest manifest, String variant, boolean explicit, String ref, String commit, List<String> files,
-                    String hooksConfirmed, JsonArray overrides, JsonObject unknown) {
+                    List<String> worlds, String hooksConfirmed, JsonArray overrides, JsonObject unknown) {
             this.hooksConfirmed = hooksConfirmed;
             this.overrides = overrides == null ? null : overrides.deepCopy();
             this.unknown = unknown == null ? new JsonObject() : unknown.deepCopy();
@@ -90,6 +92,8 @@ final class StateFile {
             this.ref = ref;
             this.commit = commit;
             this.files = Collections.unmodifiableList(new ArrayList<>(files));
+            this.worlds = worlds == null ? Collections.<String>emptyList()
+                    : Collections.unmodifiableList(new ArrayList<>(worlds));
         }
 
         /** Its {@code overrides}, by path in the order recorded; empty when none. */
@@ -112,7 +116,7 @@ final class StateFile {
 
         /** This package with the package file {@code m} recorded instead. */
         Pkg withManifest(Manifest m) {
-            return new Pkg(m, variant, explicit, ref, commit, files, hooksConfirmed, overrides, unknown);
+            return new Pkg(m, variant, explicit, ref, commit, files, worlds, hooksConfirmed, overrides, unknown);
         }
 
         /**
@@ -120,7 +124,7 @@ final class StateFile {
          * source {@code ref}; everything else, {@code overrides} and the members not described included, is kept.
          */
         Pkg kept(boolean explicit, String ref) {
-            return new Pkg(manifest, variant, explicit, ref, commit, files, hooksConfirmed, overrides, unknown);
+            return new Pkg(manifest, variant, explicit, ref, commit, files, worlds, hooksConfirmed, overrides, unknown);
         }
     }
 
@@ -240,6 +244,7 @@ final class StateFile {
                 if (commit != null && !COMMIT.matcher(commit).matches()) throw new IllegalArgumentException("commit '" + commit + "'");
                 List<String> files = Manifest.strings(p, "files");
                 if (files == null) throw new IllegalArgumentException("a package lacks files");
+                List<String> worlds = Manifest.strings(p, "worlds");
                 String hooks = Manifest.string(p, "hooks_confirmed", false);
                 if (hooks != null && !Hooks.isHash(hooks)) throw new IllegalArgumentException("hooks_confirmed '" + hooks + "'");
                 JsonArray overrides = overrides(p);
@@ -252,7 +257,7 @@ final class StateFile {
                 }
                 Manifest m = Manifest.of(manifest);
                 pkgs.add(new Pkg(m, variant, explicit.getAsBoolean(),
-                        Manifest.string(p, "ref", true), commit, files, hooks, overrides, unknown(p, PACKAGE_MEMBERS)));
+                        Manifest.string(p, "ref", true), commit, files, worlds, hooks, overrides, unknown(p, PACKAGE_MEMBERS)));
             }
             return new StateFile(side, platform, game, pkgs, unknown(o, FILE_MEMBERS));
         } catch (IllegalArgumentException | PackageException e) {
@@ -314,6 +319,11 @@ final class StateFile {
             JsonArray files = new JsonArray();
             for (String f : p.files) files.add(f);
             j.add("files", files);
+            if (!p.worlds.isEmpty()) {
+                JsonArray worlds = new JsonArray();
+                for (String w : p.worlds) worlds.add(w);
+                j.add("worlds", worlds);
+            }
             if (p.hooksConfirmed != null) j.addProperty("hooks_confirmed", p.hooksConfirmed);
             if (p.overrides != null) j.add("overrides", p.overrides.deepCopy());
             for (Map.Entry<String, JsonElement> e : p.unknown.entrySet()) j.add(e.getKey(), e.getValue().deepCopy());

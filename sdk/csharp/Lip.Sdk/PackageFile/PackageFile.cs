@@ -177,7 +177,8 @@ public static class PackageFile {
           ? []
           : [.. p.Overrides.Select(o => new Override(o.Path, o.Owner, o.Backup, o.Executable))];
       packages.Add(new StatePackage(
-          manifest, p.Variant, p.Explicit, p.Ref, p.Commit, p.Files, p.HooksConfirmed, overrides));
+          manifest, p.Variant, p.Explicit, p.Ref, p.Commit, p.Files, p.HooksConfirmed, overrides,
+          p.Worlds));
     }
 
     return new StateFile(disk.Format, disk.Side, disk.Platform, game, packages);
@@ -195,6 +196,7 @@ public static class PackageFile {
         Ref = p.Ref,
         Commit = p.Commit,
         Files = [.. p.Files],
+        Worlds = p.Worlds is { Count: > 0 } ? [.. p.Worlds] : null,
         HooksConfirmed = p.HooksConfirmed,
         Overrides = p.Overrides.Count == 0
             ? null
@@ -361,7 +363,8 @@ public sealed record StatePackage(
     string? Commit,
     IReadOnlyList<string> Files,
     string? HooksConfirmed,
-    IReadOnlyList<Override> Overrides);
+    IReadOnlyList<Override> Overrides,
+    IReadOnlyList<string>? Worlds = null);
 
 /// A file of another installed package overridden by a package (prot/state.json.5.scd).
 public sealed record Override(string Path, string Owner, string Backup, bool Executable);

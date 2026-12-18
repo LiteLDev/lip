@@ -128,6 +128,10 @@ final class ModpackExport {
      * when there is no game, or its build hint is not "", "windows" or "linux".
      */
     public static ModpackPlan plan(File root, List<Pkg> packages, String platform, File gameData, GameVersion game) {
+        return plan(root, packages, platform, gameData, null, game);
+    }
+
+    public static ModpackPlan plan(File root, List<Pkg> packages, String platform, File gameData, PlanOptions options, GameVersion game) {
         if (game == null) throw new IllegalArgumentException("the workspace has no game, which a modpack depends on");
         String hint = game.buildHint();
         if (!(hint.isEmpty() || hint.equals("windows") || hint.equals("linux"))) {
@@ -176,6 +180,10 @@ final class ModpackExport {
         if (loader != null) pin(plan, deps, pinned, loader);
         deps.sort((a, b) -> Boolean.compare(!isLoader(a.identity()), !isLoader(b.identity())));
         plan.dependencies().addAll(deps);
+        for (ModpackDependency d : deps) {
+            plan.items().add(new ModpackItem(d.id(), Kind.DEPENDENCY, LegacyVariantsCore.displayIdentity(d.identity()),
+                    d.range(), 0, Collections.<String>emptyList(), d.required(), null));
+        }
 
         // Mods: a folder no remote or other local package installed is embedded as an mcmod (but its configuration);
         // every mod's configuration.
@@ -256,15 +264,26 @@ final class ModpackExport {
         for (Pkg p : contents) {
             if (ContentPackages.typeOfId(p.id) == ContentPackages.Type.WORLD) contentWorlds.add(fold(p.id.substring(p.id.lastIndexOf('/') + 1)));
         }
-        if (gameData != null) {
+        File bpDir = options != null && !options.behaviorPacks().isEmpty() ? new File(options.behaviorPacks())
+                : gameData != null ? new File(gameData, "behavior_packs") : null;
+        File rpDir = options != null && !options.resourcePacks().isEmpty() ? new File(options.resourcePacks())
+                : gameData != null ? new File(gameData, "resource_packs") : null;
+        File spDir = options != null && !options.skinPacks().isEmpty() ? new File(options.skinPacks())
+                : gameData != null ? new File(gameData, "skin_packs") : null;
+        File worldsDir = options != null && !options.worlds().isEmpty() ? new File(options.worlds())
+                : gameData != null ? new File(gameData, plan.game().buildHint().isEmpty() ? "minecraftWorlds" : "worlds") : null;
+        if (bpDir != null || rpDir != null || spDir != null || worldsDir != null) {
             Set<String> packIds = new HashSet<>();
-            for (String kind : new String[] {"behavior_packs", "resource_packs", "skin_packs"}) {
-                File packs = new File(gameData, kind);
-                Kind packKind = kind.equals("behavior_packs") ? Kind.BEHAVIOR_PACK : kind.equals("resource_packs") ? Kind.RESOURCE_PACK : Kind.SKIN_PACK;
+            File[] packDirs = new File[] {bpDir, rpDir, spDir};
+            Kind[] packKinds = new Kind[] {Kind.BEHAVIOR_PACK, Kind.RESOURCE_PACK, Kind.SKIN_PACK};
+            for (int pi = 0; pi < packDirs.length; pi++) {
+                File packs = packDirs[pi];
+                if (packs == null) continue;
+                Kind packKind = packKinds[pi];
                 for (String folder : subdirs(packs)) {
                     File dir = new File(packs, folder);
                     String rel = relativePath(root, dir);
-                    if (rel == null || remoteDirs.contains(fold(rel)) || ownsBelow(localFiles, rel) || addonDirs.contains(fold(rel))) continue;
+                    if (rel != null && (remoteDirs.contains(fold(rel)) || ownsBelow(localFiles, rel) || addonDirs.contains(fold(rel)))) continue;
                     BedrockHelper.Pack pack = readPack(dir);
                     if (pack == null || !packIds.add(pack.id)) continue;
                     ModpackItem it = new ModpackItem(pack.id, packKind, pack.name != null && !pack.name.trim().isEmpty() ? pack.name.trim()
@@ -275,20 +294,21 @@ final class ModpackExport {
                 }
             }
             plan.items().addAll(addons);
-            File worlds = new File(gameData, plan.game().buildHint().isEmpty() ? "minecraftWorlds" : "worlds");
-            Set<String> used = new HashSet<>();
-            for (String folder : subdirs(worlds)) {
-                File dir = new File(worlds, folder);
-                if (!new File(dir, "level.dat").isFile()) continue;
-                String name = levelName(dir);
-                boolean content = contentWorlds.contains(ContentPackages.slug(name.isEmpty() ? folder : name));
-                if (!content && ownedWorld(remotes.values(), folder, name)) continue; // its package installs it: a dependency
-                ModpackItem it = new ModpackItem(folder, Kind.WORLD, name.isEmpty() ? folder : name, folder, dirSize(dir), null, dir);
-                it.asset = "mcworld";
-                String base = folder.replaceAll("[*?\\[\\\\]", "_"), candidate = base;
-                for (int n = 2; !used.add(fold(candidate)); n++) candidate = base + " (" + n + ")";
-                it.archivePath = WORLDS + candidate + ".mcworld";
-                plan.items().add(it);
+            if (worldsDir != null) {
+                Set<String> used = new HashSet<>();
+                for (String folder : subdirs(worldsDir)) {
+                    File dir = new File(worldsDir, folder);
+                    if (!new File(dir, "level.dat").isFile()) continue;
+                    String name = levelName(dir);
+                    boolean content = contentWorlds.contains(ContentPackages.slug(name.isEmpty() ? folder : name));
+                    if (!content && ownedWorld(remotes.values(), folder, name)) continue; // its package installs it: a dependency
+                    ModpackItem it = new ModpackItem(folder, Kind.WORLD, name.isEmpty() ? folder : name, folder, dirSize(dir), null, dir);
+                    it.asset = "mcworld";
+                    String base = folder.replaceAll("[*?\\[\\\\]", "_"), candidate = base;
+                    for (int n = 2; !used.add(fold(candidate)); n++) candidate = base + " (" + n + ")";
+                    it.archivePath = WORLDS + candidate + ".mcworld";
+                    plan.items().add(it);
+                }
             }
         } else {
             plan.items().addAll(addons);

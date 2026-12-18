@@ -12,6 +12,10 @@ public final class InstalledPackage {
             String description, String logo, List<String> tags, boolean explicit, String ref,
             List<String> files) { throw new UnsupportedOperationException(); }
 
+    public InstalledPackage(String identity, String id, String variant, String version, String name,
+            String description, String logo, List<String> tags, boolean explicit, String ref,
+            List<String> files, List<String> worlds) { throw new UnsupportedOperationException(); }
+
     public String identity() { throw new UnsupportedOperationException(); }
 
     public String id() { throw new UnsupportedOperationException(); }
@@ -33,4 +37,6 @@ public final class InstalledPackage {
     public String ref() { throw new UnsupportedOperationException(); }
 
     public List<String> files() { throw new UnsupportedOperationException(); }
+
+    public List<String> worlds() { throw new UnsupportedOperationException(); }
 }
