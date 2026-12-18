@@ -38,32 +38,33 @@ func decodeText(b []byte) ([]uint16, *DecoderError) {
 // decodeUTF16 decodes as Encoding.Unicode / BigEndianUnicode: unpaired
 // surrogates and a final odd byte become U+FFFD.
 func decodeUTF16(b []byte, bigEndian bool) []uint16 {
-	units := make([]uint16, 0, len(b)/2+1)
-	for i := 0; i+1 < len(b); i += 2 {
+	readUnit := func(i int) uint16 {
 		if bigEndian {
-			units = append(units, uint16(b[i])<<8|uint16(b[i+1]))
-		} else {
-			units = append(units, uint16(b[i+1])<<8|uint16(b[i]))
+			return uint16(b[i])<<8 | uint16(b[i+1])
 		}
+		return uint16(b[i+1])<<8 | uint16(b[i])
 	}
-	out := make([]uint16, 0, len(units)+1)
-	for i := 0; i < len(units); i++ {
-		u := units[i]
+	var out []uint16
+	i := 0
+	for ; i+1 < len(b); i += 2 {
+		u := readUnit(i)
 		switch {
 		case u >= 0xD800 && u <= 0xDBFF:
-			if i+1 < len(units) && units[i+1] >= 0xDC00 && units[i+1] <= 0xDFFF {
-				out = append(out, u, units[i+1])
-				i++
-			} else {
-				out = append(out, 0xFFFD)
+			if i+3 < len(b) {
+				if next := readUnit(i + 2); next >= 0xDC00 && next <= 0xDFFF {
+					out = append(out, u, next)
+					i += 2
+					continue
+				}
 			}
+			out = append(out, 0xFFFD)
 		case u >= 0xDC00 && u <= 0xDFFF:
 			out = append(out, 0xFFFD)
 		default:
 			out = append(out, u)
 		}
 	}
-	if len(b)%2 != 0 {
+	if i < len(b) {
 		out = append(out, 0xFFFD)
 	}
 	return out
