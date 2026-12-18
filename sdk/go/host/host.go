@@ -1,10 +1,12 @@
-// Package host defines the host interfaces, Progress, HookConfirmation and
-// Unattended confirmer passed explicitly to SDK operations (prot/lip-sdk.3.scd,
-// "host", "Host interfaces", "Progress").
+// Package host defines the host interfaces, Progress, HookConfirmation,
+// ArchiveReader, AssetHandler, SourceProvider and Unattended confirmer passed
+// explicitly to SDK operations (prot/lip-sdk.3.scd, "host", "Host interfaces",
+// "Progress").
 package host
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/url"
 
@@ -61,6 +63,138 @@ type HookConfirmation struct {
 	Commands  []string `json:"commands"`
 }
 
+// ArchiveReader is a read-only archive interface exchanged between the SDK and
+// host interfaces (prot/lip-sdk.3.scd, "host").
+type ArchiveReader interface {
+	Files() []string
+	Open(ctx context.Context, file string) ([]byte, error)
+	Close() error
+}
+
+// AssetPlanRequest is passed to AssetHandler.PlanInstall during early
+// validation (prot/lip-sdk.3.scd, "Host interfaces").
+type AssetPlanRequest struct {
+	Workspace       string          `json:"workspace"`
+	PackageIdentity string          `json:"packageIdentity"`
+	PackageVersion  string          `json:"packageVersion"`
+	AssetType       string          `json:"assetType"`
+	AssetHint       string          `json:"assetHint"`
+	Archive         ArchiveReader   `json:"-"`
+	ExistingState   json.RawMessage `json:"existingState,omitempty"`
+}
+
+// PlannedWrite is one file write planned by AssetHandler.PlanInstall
+// (prot/lip-sdk.3.scd, "Host interfaces").
+type PlannedWrite struct {
+	Dest          string        `json:"dest"`
+	SourceArchive ArchiveReader `json:"-"`
+	SourceKey     *string       `json:"sourceKey,omitempty"`
+	Content       []byte        `json:"-"`
+	Owned         bool          `json:"owned"`
+	SkipIfExists  bool          `json:"skipIfExists"`
+}
+
+// AssetPlanResult is returned by AssetHandler.PlanInstall (prot/lip-sdk.3.scd,
+// "Host interfaces").
+type AssetPlanResult struct {
+	Writes []PlannedWrite  `json:"writes"`
+	State  json.RawMessage `json:"state,omitempty"`
+}
+
+// PackageAssetState describes one package's files, asset types and persisted
+// asset_data passed to AssetHandler.FinalizeAssets and ScanUnowned.
+type PackageAssetState struct {
+	Identity   string                     `json:"identity"`
+	Files      []string                   `json:"files"`
+	AssetTypes []string                   `json:"assetTypes"`
+	AssetData  map[string]json.RawMessage `json:"assetData,omitempty"`
+}
+
+// AssetFinalizeRequest is passed to AssetHandler.FinalizeAssets inside the
+// active transaction before commit (prot/lip-sdk.3.scd, "Host interfaces").
+type AssetFinalizeRequest struct {
+	Workspace   string              `json:"workspace"`
+	Installed   []PackageAssetState `json:"installed"`
+	Uninstalled []PackageAssetState `json:"uninstalled"`
+}
+
+// FileWrite is one journaled file write returned by
+// AssetHandler.FinalizeAssets (prot/lip-sdk.3.scd, "Host interfaces").
+type FileWrite struct {
+	Path    string `json:"path"`
+	Content []byte `json:"-"`
+}
+
+// UnownedScanRequest is passed to AssetHandler.ScanUnowned during Engine.Adopt
+// (prot/lip-sdk.3.scd, "Host interfaces").
+type UnownedScanRequest struct {
+	Workspace string              `json:"workspace"`
+	Side      string              `json:"side"`
+	Platform  string              `json:"platform"`
+	Installed []PackageAssetState `json:"installed"`
+}
+
+// AdoptedContent is one unowned content item returned by
+// AssetHandler.ScanUnowned (prot/lip-sdk.3.scd, "Host interfaces").
+type AdoptedContent struct {
+	ID              string                     `json:"id"`
+	Version         string                     `json:"version"`
+	Name            string                     `json:"name"`
+	AssetType       string                     `json:"assetType"`
+	Label           string                     `json:"label"`
+	Manifest        []byte                     `json:"-"`
+	ContentPath     string                     `json:"contentPath"`
+	ContentFileName string                     `json:"contentFileName"`
+	Files           []string                   `json:"files"`
+	AssetData       map[string]json.RawMessage `json:"assetData,omitempty"`
+}
+
+// AssetHandler handles non-built-in asset types (any asset type other than
+// "self" and "zip") in two transactional phases and discovers unowned content
+// during Engine.Adopt (prot/lip-sdk.3.scd, "Host interfaces").
+type AssetHandler interface {
+	Handles(assetType string) bool
+	PlanInstall(ctx context.Context, req AssetPlanRequest) (*AssetPlanResult, error)
+	FinalizeAssets(ctx context.Context, req AssetFinalizeRequest) ([]FileWrite, error)
+	ScanUnowned(ctx context.Context, req UnownedScanRequest) ([]AdoptedContent, error)
+}
+
+// SourceQuery identifies a remote source location and workspace environment for
+// SourceProvider (prot/lip-sdk.3.scd, "Host interfaces").
+type SourceQuery struct {
+	Location    string                `json:"location"`
+	Variant     string                `json:"variant"`
+	Side        string                `json:"side"`
+	Platform    string                `json:"platform"`
+	GameVersion *versions.GameVersion `json:"gameVersion,omitempty"`
+}
+
+// ProvidedVersion is one candidate version returned by
+// SourceProvider.ListVersions (prot/lip-sdk.3.scd, "Host interfaces").
+type ProvidedVersion struct {
+	Version string `json:"version"`
+}
+
+// ProvidedPackage is a synthetic package returned by SourceProvider.ReadPackage
+// or SourceProvider.ReadLocal (prot/lip-sdk.3.scd, "Host interfaces").
+type ProvidedPackage struct {
+	Manifest    []byte        `json:"-"`
+	Archive     ArchiveReader `json:"-"`
+	LocalStore  bool          `json:"localStore"`
+	ContentType *string       `json:"contentType,omitempty"`
+	Name        *string       `json:"name,omitempty"`
+}
+
+// SourceProvider resolves third-party remote sources (such as CurseForge) and
+// local content packages not natively recognized by the core SDK
+// (prot/lip-sdk.3.scd, "Host interfaces").
+type SourceProvider interface {
+	HandlesLocation(location string) bool
+	ListVersions(ctx context.Context, query SourceQuery) ([]ProvidedVersion, error)
+	ReadPackage(ctx context.Context, query SourceQuery, version string) (*ProvidedPackage, error)
+	ReadLocal(ctx context.Context, path, side, platform string) (*ProvidedPackage, error)
+}
+
 // GameProvider provides and installs the game of a workspace
 // (prot/lip-sdk.3.scd, "Host interfaces"). The SDK never uninstalls the game.
 type GameProvider interface {
@@ -113,9 +247,11 @@ type Environment interface {
 // Host bundles the host interfaces passed explicitly to SDK operations
 // (prot/lip-sdk.3.scd, "host").
 type Host struct {
-	GameProvider  GameProvider
-	CommandRunner CommandRunner
-	Reporter      Reporter
-	Confirmer     Confirmer
-	Environment   Environment
+	GameProvider   GameProvider
+	CommandRunner  CommandRunner
+	Reporter       Reporter
+	Confirmer      Confirmer
+	AssetHandler   AssetHandler
+	SourceProvider SourceProvider
+	Environment    Environment
 }

@@ -1772,32 +1772,6 @@ public class McmodServiceTests {
   }
 
   [Fact]
-  public async Task Install_PackageWritingFiles_CreatesMods() {
-    // Arrange
-    AddLib("1.0.0");
-
-    // Act
-    await _ws.Service.Install([Lib], _options);
-
-    // Assert
-    Assert.True(_ws.Fs.Directory.Exists(_ws.Path("mods")));
-    Assert.True(_ws.Exists("lib/lib.dll"));
-  }
-
-  [Fact]
-  public async Task Install_PackageWritingFilesModsIsALink_ThrowsWithoutChanges() {
-    // Arrange
-    AddLib("1.0.0");
-    LinkMods();
-    SortedDictionary<string, string> before = WorkspaceSnapshot();
-
-    // Act & Assert
-    await Assert.ThrowsAsync<WorkspaceLayoutException>(
-        () => _ws.Service.Install([Lib], _options));
-    Assert.Equal(before, WorkspaceSnapshot());
-  }
-
-  [Fact]
   public async Task Uninstall_PackageOwningNothing_CreatesNoMods() {
     // Arrange
     AddEmptyLib();
@@ -1824,22 +1798,6 @@ public class McmodServiceTests {
 
     // Assert
     Assert.Empty((await _ws.Lock()).Packages);
-  }
-
-  [Fact]
-  public async Task Uninstall_PackageWithPurgeAndHooksModsIsALink_ThrowsWithoutChanges() {
-    // Arrange: purge matches when it runs (prot/lip-workspace.7.scd, "Atomicity" rule 4), after
-    // hook commands that may create what it matches, so it may change the workspace even when
-    // nothing matches now.
-    AddEmptyLib(""" "purge": [ "cache/" ], "hooks": { "pre_uninstall": [ "make-cache" ] }""");
-    await _ws.Service.Install([Lib], _options);
-    LinkMods();
-    SortedDictionary<string, string> before = WorkspaceSnapshot();
-
-    // Act & Assert
-    await Assert.ThrowsAsync<WorkspaceLayoutException>(
-        () => _ws.Service.Uninstall([Lib], _options));
-    Assert.Equal(before, WorkspaceSnapshot());
   }
 
   [Fact]

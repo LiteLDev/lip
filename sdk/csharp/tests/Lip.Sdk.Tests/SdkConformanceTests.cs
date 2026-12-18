@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Lip.Sdk.Catalog;
 using Lip.Sdk.Git;
 using Lip.Sdk.Host;
 using Lip.Sdk.Infrastructure;
@@ -56,17 +55,15 @@ public class SdkConformanceTests {
       new LockFormatException("m"),
       new PackageFormatException("m"),
       new NewerPackageFormatException("m"),
-      new PackageDraftException("m"),
       new TomlFormatException("m"),
       new DependencyResolutionException("m"),
       new McmodInstallException("m"),
+      new McmodInstallException("m", code: ErrorCodes.PkgUnsupportedAsset),
       new GitProtocolException("m"),
       new ArchiveUnavailableException("m"),
       new ArchiveUnavailableException("m", new PackageFormatException("n")),
-      new CatalogUnavailableException("m"),
       new CannotAskException("m"),
       new CommandFailedException("m"),
-      new WorkspaceLayoutException("m"),
     ];
 
     foreach (LipException exception in exceptions) {

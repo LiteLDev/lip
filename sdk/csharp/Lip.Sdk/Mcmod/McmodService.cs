@@ -124,11 +124,12 @@ internal partial class McmodService(
     Func<string>? workspaceRoot = null,
     Func<Task<string>>? downloadServerBuilds = null,
     ResolverCache? resolverCache = null,
-    Func<string, Task<string>>? readCurseForge = null,
-    Func<CancellationToken, Task<Catalog.LoaderSupport>>? readLoaderSupport = null,
+    Func<CancellationToken, Task<LoaderSupport>>? readLoaderSupport = null,
     Host.IGameProvider? gameProvider = null,
     IConfirmer? confirmer = null,
-    EngineOptions? engineOptions = null) {
+    EngineOptions? engineOptions = null,
+    IAssetHandler? assetHandler = null,
+    ISourceProvider? sourceProvider = null) {
   /// The state file as the user sees it from the workspace root.
   private const string WorkspaceFile = LockStore.LipDirectory + "/" + LockStore.FileName;
 
@@ -140,23 +141,17 @@ internal partial class McmodService(
   private readonly McmodInstaller _installer = installer;
   private readonly Func<string> _workspaceRoot =
       workspaceRoot ?? fileSystem.Directory.GetCurrentDirectory;
-  private readonly WorkspaceLayout _layout = new(fileSystem, userInteraction);
   private readonly LocalContentStore _localContent = new(fileSystem);
   private readonly Func<Task<string>>? _downloadServerBuilds = downloadServerBuilds;
   private readonly ResolverCache? _resolverCache = resolverCache;
-  private readonly Func<string, Task<string>>? _readCurseForge = readCurseForge
-      ?? (engineOptions?.CurseForgeApiKey is { Length: > 0 } cfKey
-          ? url => CurseForge.Get(url, cfKey)
-          : null);
-  private readonly Func<CancellationToken, Task<Catalog.LoaderSupport>> _readLoaderSupport =
-      readLoaderSupport ?? new Catalog.ModCatalogClient().GetLoaderSupportAsync;
+  private readonly Func<CancellationToken, Task<LoaderSupport>> _readLoaderSupport =
+      readLoaderSupport ?? (ct => LoaderSupport.ReadAsync(cancellationToken: ct));
   private readonly Host.IGameProvider? _gameProvider = gameProvider;
   private readonly IConfirmer? _confirmer = confirmer;
   private readonly EngineOptions _engine = engineOptions ?? EngineOptions.Server;
   private readonly McmodSide _side = SideOf(engineOptions ?? EngineOptions.Server);
-
-  /// The directories of Bedrock content of the workspace (EngineOptions.BedrockLayout).
-  internal BedrockLayout Bedrock => _engine.BedrockLayout ?? BedrockLayout.Server;
+  private readonly IAssetHandler? _assetHandler = assetHandler;
+  private readonly ISourceProvider? _sourceProvider = sourceProvider;
 
   /// The side of an engine. Throws LipException (ERR_PKG_INVALID_ARGUMENT) when it is neither
   /// "server" nor "client".
@@ -645,7 +640,7 @@ internal partial class McmodService(
           Tags = InfoTags(p.Manifest),
           FromToothJson = RoleVariants.RecordsToothJson(p.Manifest),
           Files = [.. p.Files],
-          Worlds = p.Worlds is null ? [] : [.. p.Worlds],
+          AssetData = CloneAssetData(p.AssetData),
         }),
   ];
 
@@ -716,8 +711,9 @@ internal partial class McmodService(
       return server.Versions;
     }
 
-    if (CurseForge.IsRepository(id)) {
-      return (await CreateResolver().CurseForgeProject(id)).Versions;
+    if (_sourceProvider is not null && _sourceProvider.HandlesLocation(id)) {
+      LipEnvironment environment = DetermineEnvironment(null);
+      return await CreateResolver().ProvidedVersions(id, "", environment);
     }
 
     // A content package is taken only from what is installed (prot/lip-package.7.scd, "Content
@@ -766,10 +762,10 @@ internal partial class McmodService(
     // The content that no package owns is adopted at the start of every workspace operation, but
     // not by a dry run (prot/lip-workspace.7.scd, "Adoption").
     if (!options.DryRun) {
-      lockFile = await Adopt(root, lockFile, environment);
+      lockFile = await Adopt(root, lockFile, environment, options.CancellationToken);
     }
 
-    Resolver resolver = CreateResolver();
+    Resolver resolver = CreateResolver(GameOf(lockFile));
     foreach (LockedPackage package in lockFile.Packages) {
       if (package.Commit is string commit
           && Ref.TryParse(package.Ref, out Ref? source, out _)) {
@@ -787,7 +783,6 @@ internal partial class McmodService(
     }) {
       RoleVariants = roleVariants,
       Origins = roleVariants ? await ReadOrigins(lockFile, environment) : null,
-      Bedrock = Bedrock,
     };
     // The installed packages are the candidates of the tags that still point to their commits,
     // which the resolver then need not read again (an uninstall, above all, reads only tags).
@@ -917,13 +912,14 @@ internal partial class McmodService(
 
   /// A resolver whose notes about how it reads a package (such as a tooth.json whose version
   /// differs from its tag) go to the run trace, not to the user.
-  private Resolver CreateResolver() => new(
+  private Resolver CreateResolver(Versions.GameVersion? currentGame = null) => new(
       _archiveProvider,
       _archiveReader,
       message => RunTrace.Write("resolve", message),
       _downloadServerBuilds,
       _resolverCache,
-      _readCurseForge);
+      _sourceProvider,
+      currentGame);
 
   /// The installed package with the identity, version and commit of a candidate, with the
   /// source of the candidate; otherwise the candidate. Such a package is not replaced
@@ -936,29 +932,91 @@ internal partial class McmodService(
           ? PinnedCandidate(workspace, installed) with { Source = candidate.Source }
           : candidate;
 
-  /// Adopts the content of the workspace that no package owns (prot/lip-workspace.7.scd,
-  /// "Adoption"): the state file read, with the packages adopted, whose archives are written
-  /// below .lip/local.
-  private async Task<LockFile> Adopt(string root, LockFile lockFile, LipEnvironment environment) {
-    IReadOnlyList<(LockedPackage Package, byte[] Archive)> adopted =
-        await ContentAdoption.Find(_fs, root, lockFile, _localContent, environment, Bedrock);
+  /// Adopts unowned content of the workspace via Host.IAssetHandler.ScanUnownedAsync
+  /// (prot/lip-workspace.7.scd, "Adoption"; prot/lip-sdk.3.scd, "Host interfaces"): stores each
+  /// returned item's archive in .lip/local and records it in the state file.
+  private async Task<LockFile> Adopt(
+      string root, LockFile lockFile, LipEnvironment environment,
+      CancellationToken cancellationToken = default) {
+    if (_assetHandler is null) {
+      return lockFile;
+    }
+
+    List<PackageAssetState> installedStates = [
+      .. lockFile.Packages
+          .Where(p => !VirtualGame.Is(p.Id))
+          .Select(p => ToPackageAssetState(p, environment)),
+    ];
+    IReadOnlyList<AdoptedContent> scanned = await _assetHandler.ScanUnownedAsync(
+        new UnownedScanRequest(
+            root, environment.Side.ToSpecString(), environment.Platform, installedStates),
+        cancellationToken);
+    if (scanned.Count == 0) {
+      return lockFile;
+    }
+
+    HashSet<string> identities = [
+      .. lockFile.Packages.Select(p => Fold(p.Identity)),
+    ];
     List<LockedPackage> packages = [.. lockFile.Packages];
-    foreach ((LockedPackage package, byte[] archive) in adopted) {
-      try {
-        _localContent.Store(root, archive);
-      }
-      catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
-        RunTrace.Write("workspace", $"Not adopting {package.Identity}: {ex.Message}");
+    int added = 0;
+    foreach (AdoptedContent item in scanned) {
+      cancellationToken.ThrowIfCancellationRequested();
+      if (!identities.Add(Fold(item.Id))) {
         continue;
       }
 
-      await _ui.PrintInfo($"Adopting {InternalPackages.Display(package.Identity)}"
-          + $" {package.Version}, which no package installed, as an installed package.");
-      packages.Add(package);
+      byte[] archive;
+      PackageDocument document;
+      try {
+        document = PackageDocument.ParsePackageFile(item.Manifest);
+        archive = await LocalArchiveBuilder.BuildAdoptedAsync(_fs, item, cancellationToken);
+        _localContent.Store(root, archive);
+      }
+      catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+          or PackageFormatException or ArgumentException) {
+        RunTrace.Write("workspace", $"Not adopting {item.Id}: {ex.Message}");
+        continue;
+      }
+
+      LockedPackage locked = new() {
+        Manifest = document.Json,
+        Variant = "",
+        Explicit = true,
+        Ref = Ref.FromFile(_localContent.PathOf(root, archive)).ToString(),
+        Files = [.. item.Files],
+        AssetData = CloneAssetData(item.AssetData),
+      };
+      await _ui.PrintInfo($"Adopting {InternalPackages.Display(locked.Identity)}"
+          + $" {locked.Version}, which no package installed, as an installed package.");
+      packages.Add(locked);
+      added++;
     }
 
-    return adopted.Count == 0 ? lockFile : lockFile with { Packages = packages };
+    return added == 0 ? lockFile : lockFile with { Packages = packages };
   }
+
+  private static PackageAssetState ToPackageAssetState(
+      LockedPackage package, LipEnvironment environment) {
+    IReadOnlyList<string> assetTypes = [];
+    try {
+      PackageEntry? entry = PackageFileParser.Parse(package.Manifest)
+          .SelectEntry(package.Variant, environment);
+      if (entry is not null) {
+        assetTypes = [.. entry.Assets.Select(a => a.Type.ToToml()).Distinct(StringComparer.Ordinal)];
+      }
+    }
+    catch (PackageFormatException) {
+    }
+
+    return new PackageAssetState(package.Identity, package.Files, assetTypes, CloneAssetData(package.AssetData));
+  }
+
+  private static Dictionary<string, JsonElement>? CloneAssetData(
+      IReadOnlyDictionary<string, JsonElement>? assetData) =>
+      assetData is { Count: > 0 }
+          ? assetData.ToDictionary(kv => kv.Key, kv => kv.Value.Clone(), StringComparer.Ordinal)
+          : null;
 
   /// The candidates of a source of a content package in an operation (prot/lip-workspace.7.scd,
   /// "Content packages"): the installed package of its identity, when its version satisfies the
@@ -1705,16 +1763,13 @@ internal partial class McmodService(
   /// what it changed, or, in a dry run, would change.
   private async Task<OperationResult> Execute(
       Workspace workspace, OperationOptions options, ChangeSet changeSet) {
-    // The changes are planned against the layout an operation that changes the workspace makes
-    // first; it is checked and made only when the operation may change the workspace
-    // (prot/lip-workspace.7.scd, "Environment and layout"). Paths are compared as the
-    // environment makes them.
-    WorkspacePaths paths = WorkspacePaths.For(workspace.Environment);
-    WorkspaceLayout.LayoutPlan layout = _layout.Plan(workspace.Root, paths);
-    WorkspaceView view = new(_fs, layout, paths);
+    WorkspacePaths paths = WorkspacePaths.For(workspace.Environment, _engine.ProtectedDirs);
+    WorkspaceView view = new(_fs, paths);
     List<LockedPackage> remaining = [.. workspace.Lock.Packages];
     List<(string Message, PackagePlan Plan)> plans = [];
     HashSet<PackagePlan> installs = new(ReferenceEqualityComparer.Instance);
+    Dictionary<PackagePlan, LockedPackage> uninstalledByPlan =
+        new(ReferenceEqualityComparer.Instance);
     // The archives of the content packages installed, to keep below .lip/local.
     List<byte[]> contentArchives = [];
     // The game, which the host installs outside the transaction (prot/lip-workspace.7.scd,
@@ -1752,6 +1807,7 @@ internal partial class McmodService(
               }
 
               plans.Add(("Uninstalling" + what, plan));
+              uninstalledByPlan[plan] = package;
               remaining.Remove(package);
               break;
             }
@@ -1770,7 +1826,8 @@ internal partial class McmodService(
                   : $" from {candidate.Archive.Key}";
               string what = $" {PackageDisplay.NameAndVersion(candidate)}{from}";
               PackagePlan plan = await _installer.PlanInstall(
-                  candidate, Context(workspace, options, remaining, overridable), view)
+                  candidate, Context(workspace, options, remaining, overridable), view,
+                  options.CancellationToken)
                   with { Version = candidate.Package.Version.ToString() };
               if (options.DryRun) {
                 // The files are listed in the run trace only (McmodInstaller.PlanInstall).
@@ -1785,7 +1842,7 @@ internal partial class McmodService(
 
               plans.Add(("Installing" + what, plan));
               installs.Add(plan);
-              remaining.Add(Locked(workspace, candidate, isExplicit, plan.OwnedFiles, plan.Worlds));
+              remaining.Add(Locked(workspace, candidate, isExplicit, plan.OwnedFiles, plan.AssetData));
               break;
             }
           default:
@@ -1834,14 +1891,6 @@ internal partial class McmodService(
     // of the packages whose hooks do not run lose their steps that run them.
     Dictionary<string, string> confirmedHooks =
         await ConfirmHooks(workspace, options, plans, installs);
-    bool hooksRun = plans.Any(p => p.Plan.RunsHooks);
-    bool changesWorkspace = plans.Any(p => p.Plan.MayChange(hooksRun));
-    if (changesWorkspace) {
-      _layout.Check(layout);
-      if (options.DryRun) {
-        await _layout.ReportDryRun(layout);
-      }
-    }
 
     LockFile final = LockWith(workspace, await changeSet.Finish(remaining));
     final = final with {
@@ -1914,10 +1963,6 @@ internal partial class McmodService(
     using WorkspaceTransaction transaction = new(
         _fs, JournalPath(workspace.Root), plans.SelectMany(p => p.Plan.WrittenPaths), paths);
     try {
-      if (changesWorkspace) {
-        _layout.Apply(layout, transaction);
-      }
-
       // The files each package installed owns as its writes happened: hook commands may have
       // changed which files matching preserve were kept (prot/lip-workspace.7.scd, "Installing and
       // uninstalling"). Each write is checked against the owners as they are then.
@@ -1935,16 +1980,37 @@ internal partial class McmodService(
         }
       }
 
-      // Activating packs, after every package of the operation (prot/lip-workspace.7.scd,
-      // "Carrying out an operation" step 7).
-      await new PackActivation(_fs).Apply(
-          workspace.Root,
-          workspace.Bedrock,
-          paths,
-          [.. plans.Select(p => p.Plan).Where(installs.Contains)],
-          [.. plans.Select(p => p.Plan).Where(p => !installs.Contains(p))],
-          transaction,
-          options.CancellationToken);
+      // Phase 2 of Host.IAssetHandler: FinalizeAssetsAsync inside the active transaction before
+      // commit (prot/lip-sdk.3.scd, "Host interfaces"; prot/lip-workspace.7.scd, "Carrying out an
+      // operation" step 7). Any failure rolls back the entire transaction.
+      if (_assetHandler is not null && plans.Count > 0) {
+        List<PackageAssetState> installedStates = [];
+        List<PackageAssetState> uninstalledStates = [];
+        foreach ((_, PackagePlan plan) in plans) {
+          if (installs.Contains(plan)) {
+            IReadOnlyList<string> actualFiles = applied.TryGetValue(Fold(plan.Name), out ApplyResult? res)
+                ? res.OwnedFiles
+                : plan.OwnedFiles;
+            installedStates.Add(new PackageAssetState(
+                plan.Name, actualFiles, plan.AssetTypes, CloneAssetData(plan.AssetData)));
+          } else {
+            IReadOnlyList<string> prevFiles = uninstalledByPlan.TryGetValue(plan, out LockedPackage? prev)
+                ? prev.Files
+                : [];
+            uninstalledStates.Add(new PackageAssetState(
+                plan.Name, prevFiles, plan.AssetTypes, CloneAssetData(plan.AssetData)));
+          }
+        }
+
+        IReadOnlyList<FileWrite> finalWrites = await _assetHandler.FinalizeAssetsAsync(
+            new AssetFinalizeRequest(workspace.Root, installedStates, uninstalledStates),
+            options.CancellationToken);
+        foreach (FileWrite fw in finalWrites) {
+          options.CancellationToken.ThrowIfCancellationRequested();
+          await _installer.WriteJournaledFileAsync(
+              workspace.Root, fw.Path, fw.Content, paths, transaction, options.CancellationToken);
+        }
+      }
 
       final = final with {
         Packages = [
@@ -2228,12 +2294,12 @@ internal partial class McmodService(
   }
 
   /// A candidate to install, with the source the state file records for it: for a content
-  /// package, the file below .lip/local that holds its archive, whose bytes are added to archives
-  /// to be written there (prot/lip-workspace.7.scd, "Content packages"), or, when the candidate
-  /// is the installed package resolved for a dependency, the source recorded for it.
+  /// package with LocalStore bytes, the file below .lip/local that holds its archive, whose bytes
+  /// are added to archives to be written there (prot/lip-workspace.7.scd, "Content packages"), or,
+  /// when the candidate is the installed package resolved for a dependency, the source recorded for
+  /// it.
   private Candidate ContentSource(Workspace workspace, Candidate candidate, List<byte[]> archives) {
-    if (!InternalPackages.IsContent(candidate.Package.Id)
-        || _localContent.Holds(workspace.Root, candidate.Source)) {
+    if (_localContent.Holds(workspace.Root, candidate.Source)) {
       return candidate;
     }
 
@@ -2242,6 +2308,10 @@ internal partial class McmodService(
       return candidate with {
         Source = Ref.FromFile(_localContent.PathOf(workspace.Root, archive)),
       };
+    }
+
+    if (!InternalPackages.IsContent(candidate.Package.Id)) {
+      return candidate;
     }
 
     return candidate.Source.Kind == RefKind.Spec
@@ -2256,7 +2326,7 @@ internal partial class McmodService(
   /// package file").
   private static LockedPackage Locked(
       Workspace workspace, Candidate candidate, bool isExplicit, IReadOnlyList<string> files,
-      IReadOnlyList<string>? worlds = null) => new() {
+      IReadOnlyDictionary<string, JsonElement>? assetData = null) => new() {
         Manifest = workspace.RoleVariants && ReadFrom(candidate) is bool fromToothJson
             ? RoleVariants.Marked(candidate.Package.Manifest, fromToothJson)
             : candidate.Package.Manifest,
@@ -2265,10 +2335,10 @@ internal partial class McmodService(
         Ref = candidate.Source.ToString(),
         Commit = CommitOf(candidate),
         Files = [.. files],
-        Worlds = worlds is { Count: > 0 } ? [.. worlds] : null,
+        AssetData = CloneAssetData(assetData),
       };
 
-  private static InstallContext Context(
+  private InstallContext Context(
       Workspace workspace,
       OperationOptions options,
       List<LockedPackage> remaining,
@@ -2278,9 +2348,8 @@ internal partial class McmodService(
         workspace.Environment,
         LockWith(workspace, remaining),
         options.DryRun,
-        overridableOwners) {
-      Bedrock = workspace.Bedrock,
-    };
+        overridableOwners,
+        _engine.ProtectedDirs);
   }
 
   /// The state file with the given packages and the environment, once known.
@@ -2320,10 +2389,11 @@ internal partial class McmodService(
         Manifest = package.Manifest,
       };
       Ref source = ParseRecordedSource(package);
-      // The packages of the server and of CurseForge are in no archive, and have no commit.
+      // The game and packages resolved via Host.ISourceProvider have no git commit.
       bool server = VirtualGame.Is(source);
-      bool curseForge = CurseForge.IsCurseForge(source);
-      if (source.Kind == RefKind.Spec && package.Commit is null && !server && !curseForge) {
+      bool provided = source.Kind == RefKind.Spec && _sourceProvider is not null
+          && _sourceProvider.HandlesLocation(source.Target);
+      if (source.Kind == RefKind.Spec && package.Commit is null && !server && !provided) {
         throw new LockFormatException(
             $"The entry of '{package.Identity}' has no \"commit\" field, which every package"
             + $" from a remote repository ({source}) must have.");
@@ -2333,11 +2403,22 @@ internal partial class McmodService(
       ArchiveHandle archive = new(
           key,
           server ? VirtualGame.Archive(rebuilt.Version).Source
-          : curseForge ? CurseForge.Archive(source.Target, rebuilt.Version).Source
+          : provided ? new DeferredSource(async () => {
+            ProvidedPackage pkg = await _sourceProvider!.ReadPackageAsync(
+                new SourceQuery(
+                    source.Target,
+                    source.Variant,
+                    workspace.Environment.Side.ToSpecString(),
+                    workspace.Environment.Platform,
+                    GameOf(workspace.Lock)),
+                rebuilt.Version.ToString(),
+                CancellationToken.None);
+            return new Lip.Sdk.Sources.ProvidedPackageSource(pkg.Manifest, pkg.Archive);
+          })
           : new DeferredSource(async () => (source.Kind == RefKind.Spec
               ? await _archiveProvider.OpenCommit(source.Target, package.Commit!)
               : await _archiveProvider.Open(source.WithVariant(""))).Source),
-          source.Kind == RefKind.Spec && !server && !curseForge ? package.Commit : null);
+          source.Kind == RefKind.Spec && !server && !provided ? package.Commit : null);
       LazyOrigin? origin = workspace.Origins?.GetValueOrDefault(Fold(package.Identity));
       return Candidate.Create(rebuilt, archive, source, _archiveProvider) with {
         Installed = true,
@@ -2473,9 +2554,6 @@ internal partial class McmodService(
 
     /// With role variants, the origin of each installed package, by folded identity.
     public IReadOnlyDictionary<string, LazyOrigin>? Origins { get; init; }
-
-    /// The directories of Bedrock content (EngineOptions.BedrockLayout).
-    public BedrockLayout Bedrock { get; init; } = BedrockLayout.Server;
   }
 
   /// The new package set in installation order, the folded identities of its explicitly

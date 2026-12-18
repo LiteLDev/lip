@@ -117,8 +117,9 @@ public class PackageInstallTests {
     }
 
     await h.Service.Install(["example.com/x"], _options);
-    await Assert.ThrowsAsync<DependencyResolutionException>(
+    LipException ex = await Assert.ThrowsAnyAsync<LipException>(
         () => h.Service.Install(["example.com/y"], _options));
+    Assert.Equal(ErrorCodes.PkgFileConflict, ex.Code);
   }
 
   [Fact]

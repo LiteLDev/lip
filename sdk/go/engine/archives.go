@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -15,12 +16,15 @@ import (
 
 	"github.com/LiteLDev/lip/sdk/go/host"
 	"github.com/LiteLDev/lip/sdk/go/internal/archive"
+	"github.com/LiteLDev/lip/sdk/go/internal/compat"
 	"github.com/LiteLDev/lip/sdk/go/internal/dirs"
 	"github.com/LiteLDev/lip/sdk/go/internal/fetch"
 	"github.com/LiteLDev/lip/sdk/go/internal/gitproto"
+	"github.com/LiteLDev/lip/sdk/go/internal/pkgmodel"
 	"github.com/LiteLDev/lip/sdk/go/internal/ref"
 	"github.com/LiteLDev/lip/sdk/go/internal/report"
 	"github.com/LiteLDev/lip/sdk/go/internal/semver"
+	"github.com/LiteLDev/lip/sdk/go/versions"
 )
 
 const headsRefPrefix = "refs/heads/"
@@ -35,6 +39,12 @@ type archiveHandle struct {
 	Source      archive.Source
 	Commit      string
 	PackageFile string
+	// localStore is set when a host SourceProvider.ReadLocal returned a
+	// ProvidedPackage with LocalStore == true; execute stores its archive at
+	// <workspace>/.lip/local/<sha256> before mutating the workspace.
+	localStore       bool
+	providedManifest []byte
+	providedArchive  host.ArchiveReader
 }
 
 // selfErr is why the archive cannot be the asset of type "self" of its
@@ -50,34 +60,32 @@ func (a *archiveHandle) selfErr() error {
 }
 
 // specVersion is SpecVersion: a version of a remote repository, its version
-// tag "v" + version.
+// tag "v" + version (or version string for a SourceProvider).
 type specVersion struct {
 	Version semver.Version
 	Tag     string
 }
 
-// archiveProvider is IArchiveProvider: obtains archives of sources and
-// assets (prot/lip-package.7.scd, "Sources" and "Resolution" step 1). Failures
-// to obtain an archive are *archive.UnavailableError
-// (ArchiveUnavailableException); other errors (cancellation, failures of the
-// engine itself) are not.
+// archiveProvider obtains archives of sources and assets
+// (prot/lip-package.7.scd, "Sources" and "Resolution" step 1).
 type archiveProvider interface {
+	// IsProvided reports whether spec is handled by a host SourceProvider
+	// instead of a git remote.
+	IsProvided(spec string) bool
 	// Open opens the archive of a URL or a local path.
 	Open(ctx context.Context, target ref.Ref) (*archiveHandle, error)
-	// ListVersions lists the version tags of a remote repository, highest
+	// ListVersions lists the versions of a remote location, highest
 	// precedence first, at equal precedence the ordinally greater tag first.
-	ListVersions(ctx context.Context, spec string) ([]specVersion, error)
+	ListVersions(ctx context.Context, spec, variant string) ([]specVersion, error)
 	// VersionCommit is the commit the tag of one version points to, as
 	// ListVersions read it; "" when the provider cannot tell it without
-	// opening the archive.
+	// opening the archive (or for a SourceProvider).
 	VersionCommit(ctx context.Context, spec string, version specVersion) (string, error)
-	// OpenVersion opens the git archive of one version; its key is
-	// "spec@version".
-	OpenVersion(ctx context.Context, spec string, version specVersion) (*archiveHandle, error)
+	// OpenVersion opens the archive of one version; its key is "spec@version".
+	OpenVersion(ctx context.Context, spec, variant string, version specVersion) (*archiveHandle, error)
 	// ResolveGitRef resolves a ref of a remote repository to a commit id.
 	ResolveGitRef(ctx context.Context, spec string, gitRef ref.GitRef) (string, error)
-	// OpenCommit opens the git archive of a commit; its key is
-	// "spec@rev:commit".
+	// OpenCommit opens the git archive of a commit; its key is "spec@rev:commit".
 	OpenCommit(ctx context.Context, spec, commit string) (*archiveHandle, error)
 	// OpenAsset downloads the ZIP archive of an asset from the first of its
 	// URLs that can be obtained.
@@ -86,16 +94,13 @@ type archiveProvider interface {
 	Forget(url string) error
 }
 
-// gitRemote is what ArchiveProvider needs of IGitRemoteClient: ls-refs, and
-// the tree of a commit as a source whose tree is listed up front
-// (GitTreeSource.Create). key names the archive for progress.
+// gitRemote is what ArchiveProvider needs of IGitRemoteClient.
 type gitRemote interface {
 	ListRefs(ctx context.Context, repoURL string, prefixes []string) ([]gitproto.RemoteRef, error)
 	OpenTree(ctx context.Context, repoURL, commit, key string) (archive.Source, error)
 }
 
-// repoURL is ArchiveProvider.GetRepoUrl: the git repository URL of a remote
-// repository, without any GitHub proxy applied.
+// repoURL is the git repository URL of a remote repository, without any GitHub proxy applied.
 func repoURL(spec string) string { return "https://" + spec + ".git" }
 
 // taggedVersion is a version tag and the commit it points to.
@@ -104,7 +109,7 @@ type taggedVersion struct {
 	Commit  string
 }
 
-// provider is ArchiveProvider.
+// provider is the default archiveProvider.
 type provider struct {
 	git    gitRemote
 	cache  *fetch.HTTPCache
@@ -113,16 +118,78 @@ type provider struct {
 
 	tags memo[[]taggedVersion]
 
-	// readCurseForge, platform and gameVersion define the packages of
-	// CurseForge (curseforge.go); curseForge holds them by project id.
-	readCurseForge curseForgeReader
+	sourceProvider host.SourceProvider
+	side           string
 	platform       string
-	gameVersion    string
-	curseForge     memo[*curseForgeProject]
+	gameVersion    *versions.GameVersion
 }
 
 func newProvider(git gitRemote, cache *fetch.HTTPCache, proxy string, client *http.Client) *provider {
 	return &provider{git: git, cache: cache, proxy: proxy, client: client}
+}
+
+func (p *provider) IsProvided(spec string) bool {
+	return p.sourceProvider != nil && p.sourceProvider.HandlesLocation(spec)
+}
+
+func (p *provider) sourceQuery(spec, variant string) host.SourceQuery {
+	var gv *versions.GameVersion
+	if p.gameVersion != nil {
+		cp := *p.gameVersion
+		gv = &cp
+	}
+	return host.SourceQuery{
+		Location:    spec,
+		Variant:     variant,
+		Side:        p.side,
+		Platform:    p.platform,
+		GameVersion: gv,
+	}
+}
+
+// providedArchiveSource exposes a host.ProvidedPackage (Manifest bytes as
+// "lip.toml" plus optional host.ArchiveReader files) as an archive.Source.
+type providedArchiveSource struct {
+	manifest []byte
+	inner    host.ArchiveReader
+}
+
+func (s *providedArchiveSource) Keys() []string {
+	var keys []string
+	hasManifest := len(s.manifest) > 0
+	if hasManifest {
+		keys = append(keys, pkgmodel.PackageFileName)
+	}
+	if s.inner != nil {
+		for _, k := range s.inner.Files() {
+			if hasManifest && k == pkgmodel.PackageFileName {
+				continue
+			}
+			keys = append(keys, k)
+		}
+	}
+	return keys
+}
+
+func (s *providedArchiveSource) Open(key string) (io.ReadCloser, error) {
+	if len(s.manifest) > 0 && key == pkgmodel.PackageFileName {
+		return io.NopCloser(bytes.NewReader(s.manifest)), nil
+	}
+	if s.inner == nil {
+		return nil, archive.ErrNoFile
+	}
+	data, err := s.inner.Open(context.Background(), key)
+	if err != nil {
+		return nil, err
+	}
+	return io.NopCloser(bytes.NewReader(data)), nil
+}
+
+func (s *providedArchiveSource) Size(key string) (int64, bool) {
+	if len(s.manifest) > 0 && key == pkgmodel.PackageFileName {
+		return int64(len(s.manifest)), true
+	}
+	return 0, false
 }
 
 func (p *provider) Open(ctx context.Context, target ref.Ref) (*archiveHandle, error) {
@@ -134,8 +201,36 @@ func (p *provider) Open(ctx context.Context, target ref.Ref) (*archiveHandle, er
 		if err != nil {
 			return nil, err
 		}
-		if info, err := os.Stat(path); err == nil && info.IsDir() {
-			return openDirectory(target.Target, path)
+		info, statErr := os.Stat(path)
+		if statErr == nil && info.IsDir() {
+			if dirHasPackageFile(path) || p.sourceProvider == nil {
+				return openDirectory(target.Target, path)
+			}
+			return p.openLocalProvidedOrFallback(ctx, target.Target, path, func() (*archiveHandle, error) {
+				return openDirectory(target.Target, path)
+			})
+		}
+		if statErr == nil && !info.IsDir() {
+			if isPackageFile(path) {
+				return openPackageFile(target.Target, path)
+			}
+			if isModpackFile(path) {
+				return openFile(target.Target, path)
+			}
+			if h, err := openFile(target.Target, path); err == nil {
+				if sourceHasPackageFile(h.Source) || p.sourceProvider == nil {
+					return h, nil
+				}
+				return p.openLocalProvidedOrFallback(ctx, target.Target, path, func() (*archiveHandle, error) {
+					return h, nil
+				})
+			} else if p.sourceProvider != nil {
+				return p.openLocalProvidedOrFallback(ctx, target.Target, path, func() (*archiveHandle, error) {
+					return nil, err
+				})
+			} else {
+				return nil, err
+			}
 		}
 		if isPackageFile(path) {
 			return openPackageFile(target.Target, path)
@@ -147,10 +242,49 @@ func (p *provider) Open(ctx context.Context, target ref.Ref) (*archiveHandle, er
 	}
 }
 
+func (p *provider) openLocalProvidedOrFallback(ctx context.Context, key, path string,
+	fallback func() (*archiveHandle, error)) (*archiveHandle, error) {
+	provided, err := p.sourceProvider.ReadLocal(ctx, path, p.side, p.platform)
+	if err != nil {
+		if ctx != nil && ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, &hostErr{err: err}
+	}
+	if provided == nil {
+		return fallback()
+	}
+	src := &providedArchiveSource{manifest: bytes.Clone(provided.Manifest), inner: provided.Archive}
+	return &archiveHandle{
+		Key:              key,
+		Source:           src,
+		localStore:       provided.LocalStore,
+		providedManifest: bytes.Clone(provided.Manifest),
+		providedArchive:  provided.Archive,
+	}, nil
+}
+
+func dirHasPackageFile(dir string) bool {
+	for _, name := range []string{pkgmodel.PackageFileName, compat.ToothFileName} {
+		if info, err := os.Stat(filepath.Join(dir, name)); err == nil && info.Mode().IsRegular() {
+			return true
+		}
+	}
+	return false
+}
+
+func sourceHasPackageFile(src archive.Source) bool {
+	for _, k := range src.Keys() {
+		if k == pkgmodel.PackageFileName || k == compat.ToothFileName {
+			return true
+		}
+	}
+	return false
+}
+
 func (p *provider) ResolveGitRef(ctx context.Context, spec string, gitRef ref.GitRef) (string, error) {
-	if isCurseForge(spec) {
-		return "", unavailablef(nil, "The package manager installs a package of CurseForge by version only"+
-			" (e.g. '%s@1234567.0.0', the version of the file 1234567), not by branch, tag or commit.", spec)
+	if p.IsProvided(spec) {
+		return "", unavailablef(nil, "The package manager installs '%s' by version only, not by branch, tag or commit.", spec)
 	}
 	if gitRef.Kind == ref.GitRefRev {
 		return gitRef.Name, nil
@@ -196,13 +330,29 @@ func (p *provider) OpenCommit(ctx context.Context, spec, commit string) (*archiv
 	return p.openGit(ctx, spec+"@rev:"+g.Name, spec, g.Name)
 }
 
-func (p *provider) ListVersions(ctx context.Context, spec string) ([]specVersion, error) {
-	if isCurseForge(spec) {
-		project, err := p.curseForgeProject(ctx, spec)
+func (p *provider) ListVersions(ctx context.Context, spec, variant string) ([]specVersion, error) {
+	if p.IsProvided(spec) {
+		pvs, err := p.sourceProvider.ListVersions(ctx, p.sourceQuery(spec, variant))
 		if err != nil {
-			return nil, err
+			if ctx != nil && ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			return nil, &hostErr{err: err}
 		}
-		return project.versions(), nil
+		var out []specVersion
+		for _, pv := range pvs {
+			v, err := semver.ParseStrict(strings.TrimPrefix(strings.TrimSpace(pv.Version), "v"))
+			if err != nil {
+				continue
+			}
+			out = append(out, specVersion{Version: v, Tag: pv.Version})
+		}
+		slices.SortStableFunc(out, func(a, b specVersion) int {
+			return semver.CompareTagVersions(
+				semver.TagVersion{Version: a.Version, Tag: a.Tag},
+				semver.TagVersion{Version: b.Version, Tag: b.Tag})
+		})
+		return out, nil
 	}
 	tagged, err := p.taggedVersions(ctx, spec)
 	if err != nil {
@@ -215,9 +365,24 @@ func (p *provider) ListVersions(ctx context.Context, spec string) ([]specVersion
 	return out, nil
 }
 
-func (p *provider) OpenVersion(ctx context.Context, spec string, version specVersion) (*archiveHandle, error) {
-	if isCurseForge(spec) {
-		return p.openCurseForge(ctx, spec, version.Version)
+func (p *provider) OpenVersion(ctx context.Context, spec, variant string, version specVersion) (*archiveHandle, error) {
+	if p.IsProvided(spec) {
+		pkg, err := p.sourceProvider.ReadPackage(ctx, p.sourceQuery(spec, variant), version.Tag)
+		if err != nil {
+			if ctx != nil && ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			return nil, &hostErr{err: err}
+		}
+		if pkg == nil {
+			return nil, unavailablef(nil, "%s has no version %s.", spec, version.Version)
+		}
+		src := &providedArchiveSource{manifest: bytes.Clone(pkg.Manifest), inner: pkg.Archive}
+		return &archiveHandle{
+			Key:    spec + "@" + version.Version.String(),
+			Source: src,
+			Commit: "", // packages from SourceProvider have no commit in state.json
+		}, nil
 	}
 	tagged, err := p.taggedVersions(ctx, spec)
 	if err != nil {
@@ -240,7 +405,6 @@ func (p *provider) OpenAsset(ctx context.Context, urls []string) (archive.Source
 	if err != nil {
 		return nil, archiveError(err)
 	}
-	// The URL whose download it is names it.
 	for _, u := range urls {
 		if base, _, _ := strings.Cut(u, "#"); p.cache.Path(fetch.HTTPKey(base)) == path {
 			opened = u
@@ -263,11 +427,6 @@ func (p *provider) openURL(ctx context.Context, url string) (*archiveHandle, err
 	return &archiveHandle{Key: url, Source: src}, nil
 }
 
-// readValidatedZip is ArchiveProvider.DownloadZip's validation: a download
-// is read into memory once and validated there (ZipValidator.Validate), so
-// that what is installed is exactly what was validated, even if another
-// process deletes or replaces the cache entry meanwhile. content is the
-// last content validated, which is the content of the path returned.
 func readValidatedZip() (validate fetch.ValidateFunc, content *[]byte) {
 	content = new([]byte)
 	validate = func(path, subject string) error {
@@ -284,7 +443,6 @@ func readValidatedZip() (validate fetch.ValidateFunc, content *[]byte) {
 	return validate, content
 }
 
-// openDirectory opens a local directory.
 func openDirectory(key, path string) (*archiveHandle, error) {
 	full, err := filepath.Abs(path)
 	if err != nil {
@@ -297,15 +455,14 @@ func openDirectory(key, path string) (*archiveHandle, error) {
 	return &archiveHandle{Key: key, Source: src}, nil
 }
 
-// isPackageFile reports whether a local file is a local package file: its
-// name ends with ".toml", compared ASCII case-insensitively
-// (prot/lip-package.7.scd, "Local paths").
 func isPackageFile(path string) bool {
 	return len(path) >= 5 && strings.EqualFold(path[len(path)-5:], ".toml")
 }
 
-// openPackageFile opens a local package file: the archive whose only file is
-// lip.toml, holding the bytes of the file.
+func isModpackFile(path string) bool {
+	return len(path) >= 10 && strings.EqualFold(path[len(path)-10:], ".mcmodpack")
+}
+
 func openPackageFile(key, path string) (*archiveHandle, error) {
 	src, err := archive.OpenLocalPackageFile(path)
 	if err != nil {
@@ -314,7 +471,6 @@ func openPackageFile(key, path string) (*archiveHandle, error) {
 	return &archiveHandle{Key: key, Source: src, PackageFile: path}, nil
 }
 
-// openFile opens a local ZIP file, read once into memory.
 func openFile(key, path string) (*archiveHandle, error) {
 	src, err := archive.OpenLocalZip(path)
 	if err != nil {
@@ -336,8 +492,8 @@ func (p *provider) openGit(ctx context.Context, key, spec, commit string) (*arch
 }
 
 func (p *provider) VersionCommit(ctx context.Context, spec string, version specVersion) (string, error) {
-	if isCurseForge(spec) {
-		return "", nil // the packages of CurseForge have no commit
+	if p.IsProvided(spec) {
+		return "", nil
 	}
 	tags, err := p.taggedVersions(ctx, spec)
 	if err != nil {
@@ -351,8 +507,6 @@ func (p *provider) VersionCommit(ctx context.Context, spec string, version specV
 	return "", nil
 }
 
-// taggedVersions is GetTaggedVersions: the version tags of a repository,
-// listed once (failures are not kept, so later calls retry).
 func (p *provider) taggedVersions(ctx context.Context, spec string) ([]taggedVersion, error) {
 	return p.tags.do(spec, func() ([]taggedVersion, error) { return p.listTaggedVersions(ctx, spec) })
 }
@@ -389,13 +543,10 @@ func (p *provider) listTaggedVersions(ctx context.Context, spec string) ([]tagge
 	return versions, nil
 }
 
-// unavailablef is a new ArchiveUnavailableException.
 func unavailablef(cause error, format string, args ...any) error {
 	return &archive.UnavailableError{Message: fmt.Sprintf(format, args...), Err: cause}
 }
 
-// archiveError makes the ArchiveUnavailableException of package fetch one of
-// package archive, which the installer and the resolver look for.
 func archiveError(err error) error {
 	if fe, ok := err.(*fetch.UnavailableError); ok {
 		return &archive.UnavailableError{Message: fe.Message, Err: fe.Err}
@@ -403,8 +554,6 @@ func archiveError(err error) error {
 	return err
 }
 
-// isUnavailable reports whether err is an ArchiveUnavailableException: an
-// archive or an asset that cannot be obtained or is invalid.
 func isUnavailable(err error) bool {
 	switch err.(type) {
 	case *archive.UnavailableError, *archive.NotPackageError, *fetch.UnavailableError:
@@ -413,13 +562,10 @@ func isUnavailable(err error) bool {
 	return false
 }
 
-// isUnavailableCause is ArchiveProvider.IsUnavailable: everything but
-// cancellation and ArchiveUnavailableException makes an archive unavailable.
 func isUnavailableCause(err error) bool {
 	return !isContextError(err) && !isUnavailable(err)
 }
 
-// contextErrorOf is the context error in err's chain, or nil.
 func contextErrorOf(err error) error {
 	switch {
 	case errors.Is(err, context.Canceled):
@@ -434,8 +580,6 @@ func isContextError(err error) bool {
 	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
 }
 
-// memo shares one call per key; failures are not kept, so that a transient
-// failure is retried by the next caller (Resolver.Cached).
 type memo[T any] struct {
 	mu sync.Mutex
 	m  map[string]*memoEntry[T]
@@ -462,7 +606,6 @@ func (c *memo[T]) do(key string, fn func() (T, error)) (T, error) {
 	c.mu.Unlock()
 	ok := false
 	defer func() {
-		// A failure (or a panic) is not kept, and waiters never hang.
 		if !ok || e.err != nil {
 			if !ok {
 				e.err = fmt.Errorf("internal error: the computation of %q did not finish", key)
@@ -480,8 +623,6 @@ func (c *memo[T]) do(key string, fn func() (T, error)) (T, error) {
 	return e.val, e.err
 }
 
-// remoteGit is the gitRemote of the engine: gitproto.RemoteClient, reporting the
-// packs it receives as git_fetch bars.
 type remoteGit struct {
 	client *gitproto.RemoteClient
 	rep    host.Reporter
@@ -492,17 +633,12 @@ func (g *remoteGit) ListRefs(ctx context.Context, repoURL string, prefixes []str
 	return g.client.ListRefs(ctx, repoURL, prefixes)
 }
 
-// OpenTree lists the tree of the commit up front (GitTreeSource.Create): the
-// pack of commits and trees is a bar "Listing files of <key>"; the packs of
-// the blobs read later are bars "Fetching files of <key>".
 func (g *remoteGit) OpenTree(ctx context.Context, repoURL, commit, key string) (archive.Source, error) {
 	if g.client.TempDir == "" {
-		// The packs are written to the cache directory, which is not known.
 		return nil, dirs.ErrNoCacheDir
 	}
 	t := &treeSource{key: key, git: g}
 	t.message.Store(ptr("Listing files of " + key))
-	// A read ahead (speculation.go) shows nothing.
 	if !isQuiet(ctx) {
 		ctx = gitproto.WithPackProgress(ctx, t.progress(&t.message))
 	}
@@ -515,8 +651,6 @@ func (g *remoteGit) OpenTree(ctx context.Context, repoURL, commit, key string) (
 	return t, nil
 }
 
-// treeSource is a git archive: a gitproto.TreeSource whose blob fetches
-// report progress.
 type treeSource struct {
 	*gitproto.TreeSource
 	key     string
@@ -524,7 +658,6 @@ type treeSource struct {
 	message atomic.Pointer[string]
 }
 
-// Prefetch downloads the blobs of keys, reporting the packs received.
 func (t *treeSource) Prefetch(ctx context.Context, keys []string) error {
 	var msg atomic.Pointer[string]
 	msg.Store(ptr("Fetching files of " + t.key))
@@ -536,12 +669,6 @@ func (t *treeSource) Prefetch(ctx context.Context, keys []string) error {
 
 func ptr[T any](v T) *T { return &v }
 
-// progress reports each pack request (through the proxy, directly, every
-// batch) as its own git_fetch bar with a fresh id, so that a bar never goes
-// backwards: objects received out of the pack header's count, indeterminate
-// until the header arrives or when the pack cannot be scanned (the message
-// then counts the bytes received). gitproto ends every attempt with one Done
-// update.
 func (t *treeSource) progress(message *atomic.Pointer[string]) func(gitproto.PackProgress) {
 	rep := orNop(t.git.rep)
 	var mu sync.Mutex

@@ -1,12 +1,12 @@
 using System.IO.Abstractions.TestingHelpers;
 using Lip.Cli.Host;
+using Lip.Cli.Modules.Catalog;
 using Lip.Cli.Tests.Infrastructure;
 using Lip.Cli.Tui;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Pages.GetMods;
 using Lip.Cli.Tui.Pages.Workspaces;
 using Lip.Cli.Workspaces;
-using Lip.Sdk.Catalog;
 using Lip.Sdk.Ids;
 using Lip.Sdk.Mcmod;
 using Moq;

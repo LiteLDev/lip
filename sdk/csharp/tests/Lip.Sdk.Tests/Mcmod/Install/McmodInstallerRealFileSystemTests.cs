@@ -79,12 +79,15 @@ public class McmodInstallerRealFileSystemTests : IDisposable {
 
     FileSystem fs = new();
     SoloInstaller installer =
-        new(fs, new McmodInstaller(fs, new ShellCommandRunner(), new Mock<IUserInteraction>().Object));
+        new(fs, new McmodInstaller(
+            fs, new ShellCommandRunner(), new Mock<IUserInteraction>().Object,
+            assetHandler: new TestMcmodAssetHandler()));
     InstallContext context = new(
         _root,
         new LipEnvironment(McmodSide.Server, _hostPlatform),
         new LockFile { Side = "server", Platform = _hostPlatform, Packages = [] },
-        false);
+        false,
+        ProtectedDirs: ["mods"]);
     // Act: install
     IReadOnlyList<string> owned = await installer.Install(candidate, context);
 
@@ -217,8 +220,10 @@ public class McmodInstallerRealFileSystemTests : IDisposable {
     McmodInstaller installer =
         new(fs, new ShellCommandRunner(), new Mock<IUserInteraction>().Object);
     WorkspaceView view = new(fs);
-    PackagePlan firstPlan = await installer.PlanInstall(first, Context(), view);
-    PackagePlan secondPlan = await installer.PlanInstall(second, Context(), view);
+    PackagePlan firstPlan = await installer.PlanInstall(
+        first, Context(), view, TestContext.Current.CancellationToken);
+    PackagePlan secondPlan = await installer.PlanInstall(
+        second, Context(), view, TestContext.Current.CancellationToken);
     FileOwners owners = installer.Owners(_root, [], Context().Environment);
     using WorkspaceTransaction transaction = new(
         fs, new LockStore(fs).GetJournalPath(_root),
@@ -664,7 +669,8 @@ public class McmodInstallerRealFileSystemTests : IDisposable {
       _root,
       new LipEnvironment(McmodSide.Server, platform),
       lockFile ?? new LockFile { Side = "server", Platform = platform, Packages = [] },
-      false);
+      false,
+      ProtectedDirs: ["mods"]);
 
   /// A package of id whose one asset of type "self" holds files, with the given members of the
   /// asset (e.g. "place") and of the entry.

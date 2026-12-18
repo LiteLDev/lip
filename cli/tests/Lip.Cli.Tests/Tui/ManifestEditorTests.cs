@@ -1,10 +1,10 @@
 using System.IO.Abstractions.TestingHelpers;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Lip.Cli.Modules.Catalog;
 using Lip.Cli.Tui;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Pages.Tools;
-using Lip.Sdk.Catalog;
 using Lip.Sdk.Json;
 
 namespace Lip.Cli.Tests.Tui;

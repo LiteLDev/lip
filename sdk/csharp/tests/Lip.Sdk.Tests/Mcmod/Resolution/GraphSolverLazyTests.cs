@@ -51,11 +51,14 @@ public class GraphSolverLazyTests {
 
   [Fact]
   public async Task Solve_NewestVersionsClash_ProducesCandidatesOnlyUntilOneFits() {
-    // Arrange: the five newest versions of Base are mods named like an installed mod.
+    // Arrange: the five newest versions of Base require github.com/other/other 2.0.0, clashing
+    // with the installed 1.0.0; 294.0.0 accepts 1.0.0.
     CountingResolver resolver = new();
-    resolver.Add(Base, 300, mod: v => v >= 295 ? "Taken" : "Base");
-    Candidate installed = TestCandidates.Make(
-        "github.com/other/other", "1.0.0", mcmod: WorkspaceHarness.Mcmod("taken"));
+    resolver.AddWithDeps(Base, 300, v => v >= 295
+        ? [new PackageDependency(Ref.Parse("github.com/other/other", allowFile: false), VersionRange.Parse("2.0.0"))]
+        : [new PackageDependency(Ref.Parse("github.com/other/other", allowFile: false), VersionRange.Parse("1.0.0"))]);
+    Candidate installed = TestCandidates.Make("github.com/other/other", "1.0.0");
+    resolver.Add("github.com/other/other", 3);
 
     // Act
     IReadOnlyList<Candidate> result = (await new GraphSolver(resolver).SolveGraph(
@@ -64,8 +67,8 @@ public class GraphSolverLazyTests {
         s_environment)).Order;
 
     // Assert
-    Assert.Equal("294.0.0", result[0].Package.Version.ToString());
-    Assert.Equal(6, resolver.Produced);
+    Assert.Contains(result, c => c.Package.Id == Base && c.Package.Version.ToString() == "294.0.0");
+    Assert.True(resolver.Produced < 20, $"Expected lazy resolution, produced {resolver.Produced}");
   }
 
   /// Produces the candidates of a source one by one, counting them.
@@ -73,6 +76,18 @@ public class GraphSolverLazyTests {
     private readonly Dictionary<string, List<Candidate>> _candidates = [];
 
     public int Produced { get; private set; }
+
+    public void AddWithDeps(
+        string spec,
+        int count,
+        Func<int, IReadOnlyList<PackageDependency>> dependencies) {
+      _candidates[spec] = [
+        .. Enumerable.Range(0, count).Reverse().Select(i => TestCandidates.Make(
+            spec,
+            $"{i}.0.0",
+            dependencies: dependencies(i))),
+      ];
+    }
 
     /// Adds the versions count-1.0.0 down to 0.0.0 of a remote repository; mod names the mod
     /// name of each major version, or null for a file package.

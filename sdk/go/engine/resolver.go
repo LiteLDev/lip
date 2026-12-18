@@ -105,30 +105,11 @@ func (c *candidate) ArchiveKey() string               { return c.archive.Key }
 func (c *candidate) Source() graph.Ref                { return c.gsource }
 func (c *candidate) Dependencies() []graph.Dependency { return c.deps }
 
-// ModName is GetModManifest: the mod name of a mod, read from the
-// manifest.json of its asset of type "mcmod" (obtaining it), or "" for a
-// package that is not a mod. The result is kept.
+// ModName implements graph.Candidate. Core SDK does not interpret
+// application-specific mod manifests; file ownership conflicts are caught
+// during PlanInstall.
 func (c *candidate) ModName(ctx context.Context) (string, error) {
-	index := c.entry.McmodAsset()
-	if index < 0 {
-		return "", nil
-	}
-	m := c.mod
-	m.once.Do(func() {
-		label := c.Identity() + " " + c.version.String()
-		src, err := c.assets[index].Open()
-		if err != nil {
-			if isContextError(err) {
-				m.err = err
-				return
-			}
-			m.err = &install.Error{Msg: fmt.Sprintf("Cannot install %s: the package manager could not read the %s of"+
-				" its asset of type \"mcmod\" to tell the mod name.", label, pkgmodel.ModManifestFileName), Err: err}
-			return
-		}
-		m.name, m.err = install.ReadModName(src, label)
-	})
-	return m.name, m.err
+	return "", nil
 }
 
 // installPackage is the candidate as the installer takes it.
@@ -148,7 +129,6 @@ func (c *candidate) installPackage() *install.Package {
 			}
 			return nil, fmt.Errorf("internal error: the entry of %s has no asset with the URLs %v", c.Identity(), urls)
 		},
-		ModName: c.ModName,
 	}
 }
 
@@ -466,11 +446,11 @@ func (s *sequence) nextCandidate(ctx context.Context) (*candidate, error) {
 			s.done = true
 			return r.resolveInternal(w)
 		}
-		// A version of a package of CurseForge is one of the versions the
-		// project lists (curseforge.go).
+		// A version of a source handled by host.SourceProvider is one of the
+		// versions returned by SourceProvider.ListVersions.
 		var only *semver.Version
-		cf := isCurseForge(source.Target)
-		if cf && source.GitRef != nil && source.GitRef.Kind == ref.GitRefVersion {
+		provided := r.provider.IsProvided(source.Target)
+		if provided && source.GitRef != nil && source.GitRef.Kind == ref.GitRefVersion {
 			v, err := semver.ParseStrict(source.GitRef.Name)
 			if err != nil {
 				s.done = true
@@ -483,8 +463,12 @@ func (s *sequence) nextCandidate(ctx context.Context) (*candidate, error) {
 			return r.resolvePinned(w, *source.GitRef)
 		}
 
-		versions, err := r.versions.do(source.Target, func() ([]specVersion, error) {
-			return r.provider.ListVersions(w.ctx, source.Target)
+		versKey := source.Target
+		if provided && source.Variant != "" {
+			versKey += "#" + source.Variant
+		}
+		versions, err := r.versions.do(versKey, func() ([]specVersion, error) {
+			return r.provider.ListVersions(w.ctx, source.Target, source.Variant)
 		})
 		if err != nil {
 			s.done = true
@@ -502,17 +486,15 @@ func (s *sequence) nextCandidate(ctx context.Context) (*candidate, error) {
 		if len(s.matching) == 0 {
 			s.done = true
 			switch {
-			case cf && len(versions) == 0:
-				w.report(source.String(), "the project has no file that the package manager can install for"+
-					" this game (a .mcaddon, .mcpack or .mcworld file that CurseForge lets other programs"+
-					" download); download it from CurseForge and import the file instead", nil)
-			case cf:
+			case provided && len(versions) == 0:
+				w.report(source.String(), "the source provider returned no versions for this package", nil)
+			case provided:
 				what := fmt.Sprintf("that satisfies %s", w.rng)
 				if only != nil {
 					what = only.String()
 				}
-				w.report(source.String(), fmt.Sprintf("the project has no version %s; it has the versions %s;"+
-					" the version of the file 1234567 is 1234567.0.0", what, listVersions(versions)), nil)
+				w.report(source.String(), fmt.Sprintf("the source has no version %s; it has the versions %s",
+					what, listVersions(versions)), nil)
 			case len(versions) == 0:
 				w.report(source.String(), "the repository has no version tags (tags named like 'v1.2.3'),"+
 					" so it has no version to install; a branch, tag or commit can be named with"+
@@ -546,8 +528,12 @@ func (s *sequence) nextCandidate(ctx context.Context) (*candidate, error) {
 				return c, nil
 			}
 		}
-		a, err := r.archives.do(source.Target+"@"+v.Tag, func() (*archiveHandle, error) {
-			return r.provider.OpenVersion(w.ctx, source.Target, v)
+		archKey := source.Target + "@" + v.Tag
+		if r.provider.IsProvided(source.Target) && source.Variant != "" {
+			archKey = source.Target + "#" + source.Variant + "@" + v.Tag
+		}
+		a, err := r.archives.do(archKey, func() (*archiveHandle, error) {
+			return r.provider.OpenVersion(w.ctx, source.Target, source.Variant, v)
 		})
 		if err != nil {
 			if !isUnavailable(err) {

@@ -6,7 +6,6 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Flurl;
-using Lip.Sdk.Catalog;
 using Lip.Sdk.Git;
 using Lip.Sdk.Host;
 using Lip.Sdk.Infrastructure;
@@ -74,27 +73,16 @@ internal sealed class WorkspaceHarness {
         : throw new ArchiveUnavailableException("The test has no builds list of the server.");
   }
 
-  /// The responses of the CurseForge API (prot/lip-package.7.scd, "CurseForge"), by URL; any
-  /// other URL cannot be obtained.
-  public Dictionary<string, string> CurseForgeApi { get; } = [];
-
-  private Task<string> ReadCurseForge(string url) =>
-      CurseForgeApi.TryGetValue(url, out string? response)
-          ? Task.FromResult(response)
-          : throw new ArchiveUnavailableException($"The test has no response for {url}.");
-
-  /// The versions of LeviLamina that the file of LeviLamina in the catalogue lists
-  /// (prot/lip-catalog.7.scd, "Files"), by version, each with the variants of the package file
-  /// of its tag: those that AddTag added, as levimc.org derives them from the tags.
+  /// The versions of LeviLamina that the loader index lists, by version.
   private readonly Dictionary<string, JsonNode> _loaderVersions = [];
 
-  /// Whether the file of LeviLamina in the catalogue cannot be read.
+  /// Whether the loader index cannot be read.
   public bool LoaderCatalogueUnavailable { get; set; }
 
-  /// How many times the file of LeviLamina in the catalogue was read.
+  /// How many times the loader index was read.
   public int LoaderCatalogueReads { get; private set; }
 
-  /// The file of LeviLamina in the catalogue: the versions that AddTag added, the newest first.
+  /// The loader index JSON: the versions that AddTag added, newest first.
   public string LoaderCatalogue() => new JsonObject {
     ["id"] = GameSetup.LoaderRepository,
     ["versions"] = new JsonArray([
@@ -110,24 +98,29 @@ internal sealed class WorkspaceHarness {
     ]),
   }.ToJsonString();
 
-  /// Lists a version of LeviLamina in the file of LeviLamina in the catalogue as being for a
-  /// game, whatever its tag says, if it has one.
   public void ListLoader(string version, string game) =>
       _loaderVersions[version] = JsonNode.Parse($$"""
           { "": [ { "side": "server", "platform": "{{Platform}}",
                     "deps": { "{{VirtualGame.LegacyId}}": "{{game}}" } } ] }
           """)!;
 
-  /// Leaves a version of LeviLamina out of the file of LeviLamina in the catalogue, whatever
-  /// its tag.
   public void UnlistLoader(string version) => _loaderVersions.Remove(version);
+
+  /// Optional Host.IAssetHandler wired into McmodInstaller and McmodService by Restart.
+  public IAssetHandler? AssetHandler { get; set; } = new TestMcmodAssetHandler();
+
+  /// Optional Host.ISourceProvider wired into ArchiveProvider and McmodService by Restart.
+  public ISourceProvider? SourceProvider { get; set; }
 
   private Task<LoaderSupport> ReadLoaderSupport(CancellationToken cancellationToken) {
     LoaderCatalogueReads++;
-    return new ModCatalogClient((url, _) => LoaderCatalogueUnavailable
-            ? throw new HttpRequestException($"The test has no file at {url}.")
-            : Task.FromResult(LoaderCatalogue()))
-        .GetLoaderSupportAsync(cancellationToken);
+    if (LoaderCatalogueUnavailable) {
+      throw new LipException(
+          ErrorCodes.FetchLoaderDb,
+          $"The test has no file at {LoaderSupport.LoaderIndexUrl}.");
+    }
+
+    return Task.FromResult(LoaderSupport.Parse(LoaderCatalogue()));
   }
 
   /// Starts over with a new archive provider and service, as a new lip process does, so that
@@ -137,22 +130,25 @@ internal sealed class WorkspaceHarness {
   public void Restart(
       ArchiveMemory? memory = null,
       Lip.Sdk.Mcmod.Resolution.ResolverCache? resolverCache = null) {
-    ArchiveProvider = new ArchiveProvider(Git, Cache, Fs, Downloader.Object, memory: memory);
+    ArchiveProvider = new ArchiveProvider(
+        Git, Cache, Fs, Downloader.Object, memory: memory, sourceProvider: SourceProvider);
+    EngineOptions options = Engine ?? new EngineOptions("server", "win-x64", ProtectedDirs: ["mods"]);
     Service = new McmodService(
         Faults,
         Ui.Object,
         LockStore,
         ArchiveProvider,
         new ArchiveReader(),
-        new McmodInstaller(Faults, new HookRunner(CommandRunner.Object), Ui.Object),
+        new McmodInstaller(Faults, new HookRunner(CommandRunner.Object), Ui.Object, assetHandler: AssetHandler),
         workspaceRoot: () => Root,
         downloadServerBuilds: DownloadServerBuilds,
         resolverCache: resolverCache,
-        readCurseForge: ReadCurseForge,
         readLoaderSupport: ReadLoaderSupport,
         gameProvider: Games,
         confirmer: Confirmer,
-        engineOptions: Engine);
+        engineOptions: options,
+        assetHandler: AssetHandler,
+        sourceProvider: SourceProvider);
   }
 
   /// The environment of the engine (EngineOptions) that Restart creates the service with; that
@@ -549,7 +545,7 @@ internal sealed class SoloInstaller(
   }
 
   private WorkspaceView View(InstallContext context) =>
-      new(fs, paths: WorkspacePaths.For(context.Environment));
+      new(fs, paths: WorkspacePaths.For(context.Environment, context.ProtectedDirs));
 
   private async Task<IReadOnlyList<string>> Apply(PackagePlan plan, InstallContext context) {
     string root = context.WorkspaceRoot;
@@ -688,4 +684,53 @@ internal sealed class StubConfirmer(IUserInteraction ui) : Lip.Sdk.Host.IConfirm
     Asked.Add($"{current?.Build ?? "none"} -> {wanted.Build}");
     return Task.FromResult(Answer);
   }
+}
+
+/// Minimal test IAssetHandler handling "mcmod" assets for Core SDK installer/atomicity tests.
+internal sealed class TestMcmodAssetHandler : IAssetHandler {
+  public bool Handles(string assetType) => assetType == "mcmod";
+
+  public async Task<AssetPlanResult> PlanInstallAsync(
+      AssetPlanRequest request, CancellationToken cancellationToken) {
+    IReadOnlyList<string> files = request.Archive.Files();
+    if (!files.Contains("manifest.json", StringComparer.Ordinal)) {
+      throw new McmodInstallException(
+          $"Cannot install {request.PackageIdentity} {request.PackageVersion}: its asset of type"
+          + " \"mcmod\" has no manifest.json at the root of its archive.");
+    }
+
+    byte[] bytes = await request.Archive.OpenAsync("manifest.json", cancellationToken);
+    JsonDocument doc;
+    try {
+      doc = PackageFileParser.ParseJson(bytes, "manifest.json");
+    }
+    catch (PackageFormatException ex) {
+      throw new McmodInstallException(
+          $"Cannot install {request.PackageIdentity} {request.PackageVersion}: invalid manifest.json.", ex);
+    }
+
+    using (doc) {
+      if (doc.RootElement.ValueKind != JsonValueKind.Object
+          || !doc.RootElement.TryGetProperty("name", out JsonElement nameEl)
+          || nameEl.ValueKind != JsonValueKind.String
+          || !PackageNames.IsValid(nameEl.GetString()!)) {
+        throw new McmodInstallException(
+            $"Cannot install {request.PackageIdentity} {request.PackageVersion}: invalid manifest.json.");
+      }
+
+      string modName = nameEl.GetString()!;
+      List<PlannedWrite> writes = [
+        .. files.Select(f => new PlannedWrite($"mods/{modName}/{f}", SourceKey: f, Owned: true)),
+      ];
+      return new AssetPlanResult(writes);
+    }
+  }
+
+  public Task<IReadOnlyList<FileWrite>> FinalizeAssetsAsync(
+      AssetFinalizeRequest request, CancellationToken cancellationToken) =>
+      Task.FromResult<IReadOnlyList<FileWrite>>([]);
+
+  public Task<IReadOnlyList<AdoptedContent>> ScanUnownedAsync(
+      UnownedScanRequest request, CancellationToken cancellationToken) =>
+      Task.FromResult<IReadOnlyList<AdoptedContent>>([]);
 }

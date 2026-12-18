@@ -4,7 +4,7 @@
 //
 //	levimc://install/<module-path>[?variant=<variant>][&version=<semver>][&side=server|client]
 //
-// for example levimc://install/github.com/LiteLDev/Arke?version=0.1.6&side=client.
+// for example levimc://install/github.com/example/pkg?version=0.1.6&side=client.
 // Parse reads the parameters in any order; String writes them in this one.
 //
 // A link only ever names a catalogue mod, a version, a variant and the side of
@@ -43,8 +43,8 @@ const MaxLength = 2048
 type Request struct {
 	// Action is ActionInstall.
 	Action string `json:"action"`
-	// ModulePath is the mod's catalogue id, a Go module path with its case
-	// kept, such as github.com/LiteLDev/Arke.
+	// ModulePath is the package id, a Go module path with its case
+	// kept, such as github.com/example/pkg.
 	ModulePath string `json:"modulePath"`
 	// Version is a strict SemVer version without a leading "v", or "" for
 	// the latest.

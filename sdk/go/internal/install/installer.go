@@ -1,9 +1,12 @@
 package install
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -26,31 +29,9 @@ import (
 // Installer installs and uninstalls packages (prot/lip-workspace.7.scd,
 // "Installing and uninstalling").
 //
-// Installing writes the files of the assets of the entry, in order (step 2):
-// each asset is mounted at its index; "self" and "zip" assets carry out
-// their placements, "mcmod" assets are written whole into the mod directory
-// mods/<mod name>/, manifest.json included, as it is.
-//
-// Ownership: a file is owned by a package when the package wrote it. A file
-// that exists when it would be written and matches preserve is kept and not
-// written, so it is not owned by the package; whether it exists is decided
-// then, after the hook commands that ran before it.
-//
-// The write rules are checked twice: when planning, against the workspace as
-// the earlier changes of the operation are planned to leave it, so that a
-// failure changes nothing (prot/lip-workspace.7.scd, "Atomicity" rule 1); and
-// at each write, against the workspace and the owners as they are then
-// (FileOwners), which decides.
-//
-// The mods directory is never deleted, and purge never matches it (so a
-// directory pattern naming it removes nothing). .lip, which holds the state
-// file, is never written, deleted or matched. On Windows, these checks
-// and ownership see a path by its long names (longName), so that an 8.3
-// short name such as "package~1" cannot name .lip or a file of another package.
-// Elsewhere, on a file system that ignores case (as macOS does by default),
-// they see each name that exists as the file system spells it, so that
-// ".LIP" or "MODS" cannot name .lip or mods, nor "Mods/a.dll" a file
-// "mods/a.dll" of another package.
+// Built-in asset types are "self" and "zip" only. Every other asset type is
+// delegated to AssetHandler. ProtectedDirs are never matched by purge globs or
+// deleted by empty-directory cleanup.
 //
 // An Installer may be used for several operations, one at a time.
 type Installer struct {
@@ -60,10 +41,14 @@ type Installer struct {
 	// Runner runs hook commands (the host's shell); with none, a hook command
 	// fails without running.
 	Runner host.CommandRunner
+	// AssetHandler handles non-built-in asset types (any type other than
+	// "self" and "zip").
+	AssetHandler host.AssetHandler
+	// ProtectedDirs names workspace-relative root directories that purge globs
+	// and empty-directory cleanup never delete.
+	ProtectedDirs []string
 	// AppName is the host application name in messages; "" means "lip".
 	AppName string
-	// Layout is where Bedrock content goes; nil is ServerLayout.
-	Layout *BedrockLayout
 	// WindowsNames: the platform of the environment is a Windows platform,
 	// so the names Windows cannot hold are refused off Windows too, as the
 	// files are used through Wine there.
@@ -114,14 +99,10 @@ type Package struct {
 	// SelfErr, when set, is why the package has no asset of type "self",
 	// e.g. a package read from a local package file alone.
 	SelfErr error
-	// OpenAsset obtains an asset of type "zip" or "mcmod" from the first of
-	// its URLs that can be obtained. It fails with *archive.UnavailableError
-	// when none can. It should open each asset once (the mod name may have been read from the
-	// mcmod asset already).
+	// OpenAsset obtains a non-embedded, non-self asset from the first of its
+	// URLs that can be obtained. It fails with *archive.UnavailableError when
+	// none can.
 	OpenAsset func(urls []string) (archive.Source, error)
-	// ModName is the mod name of a mod (Candidate.GetModManifest), as the
-	// solver read it; nil reads it from the opened mcmod asset (ReadModName).
-	ModName func(ctx context.Context) (string, error)
 }
 
 // Identity is Package.Identity.
@@ -155,18 +136,61 @@ func stringMember(manifest any, name string) string {
 	return ""
 }
 
-// plannedWrite is McmodInstaller.PlannedWrite.
-type plannedWrite struct {
-	target   string
-	source   int // the asset
-	key      string
-	fullPath string
-	keep     bool
-	unowned  bool
+// sourceReader adapts archive.Source to host.ArchiveReader while retaining its
+// mounted asset index so writes from the same archive still benefit from batch
+// prefetching.
+type sourceReader struct {
+	src        archive.Source
+	assetIndex int
 }
 
-// mounted is the assets of a package mounted at their indexes
-// .
+func (r *sourceReader) Files() []string {
+	keys := r.src.Keys()
+	out := make([]string, len(keys))
+	copy(out, keys)
+	return out
+}
+
+func (r *sourceReader) Open(ctx context.Context, file string) ([]byte, error) {
+	if ctx != nil {
+		if err := ctx.Err(); err != nil {
+			return nil, &lip.Error{Code: lip.CodeTaskCancelled, Message: err.Error(), Err: err}
+		}
+	}
+	rc, err := r.src.Open(file)
+	if err != nil {
+		if errors.Is(err, archive.ErrNoFile) {
+			return nil, &lip.Error{Code: lip.CodeNotFound, Message: err.Error(), Err: err}
+		}
+		return nil, &lip.Error{Code: lip.CodeOperationFailed, Message: err.Error(), Err: err}
+	}
+	defer rc.Close()
+	data, err := io.ReadAll(rc)
+	if err != nil {
+		if ctx != nil && ctx.Err() != nil {
+			return nil, &lip.Error{Code: lip.CodeTaskCancelled, Message: ctx.Err().Error(), Err: ctx.Err()}
+		}
+		return nil, &lip.Error{Code: lip.CodeOperationFailed, Message: err.Error(), Err: err}
+	}
+	return data, nil
+}
+
+func (r *sourceReader) Close() error { return nil }
+
+// plannedWrite is one resolved file write during PlanInstall.
+type plannedWrite struct {
+	target       string
+	source       int                // >= 0 when backed by mounted asset i; -1 otherwise
+	reader       host.ArchiveReader // non-nil when backed by custom ArchiveReader
+	bytes        []byte             // used when source < 0 && reader == nil
+	key          string
+	fullPath     string
+	keep         bool
+	skipIfExists bool
+	unowned      bool
+}
+
+// mounted is the assets of a package mounted at their indexes.
 type mounted struct {
 	sources []archive.Source
 	mount   archive.Source
@@ -228,6 +252,41 @@ func describeAsset(entry *pkgmodel.Entry, i int) string {
 	return fmt.Sprintf("type \"%s\", from %s", asset.Type, strings.Join(asset.URLs, " or "))
 }
 
+func assetHint(asset pkgmodel.Asset) string {
+	if asset.Embedded() {
+		return asset.Src
+	}
+	if len(asset.URLs) > 0 {
+		return asset.URLs[0]
+	}
+	return ""
+}
+
+func entryAssetTypes(entry *pkgmodel.Entry) []string {
+	out := []string{}
+	if entry == nil {
+		return out
+	}
+	for _, a := range entry.Assets {
+		t := string(a.Type)
+		if !slices.Contains(out, t) {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+func cloneAssetData(in map[string]json.RawMessage) map[string]json.RawMessage {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make(map[string]json.RawMessage, len(in))
+	for k, v := range in {
+		out[k] = append(json.RawMessage(nil), v...)
+	}
+	return out
+}
+
 func compileAll(patterns []string) ([]*pathglob.Glob, error) {
 	globs := make([]*pathglob.Glob, 0, len(patterns))
 	for _, p := range patterns {
@@ -251,13 +310,11 @@ func matchesAny(globs []*pathglob.Glob, path string) bool {
 
 func (in *Installer) info(msg string) { orNop(in.Reporter).Info(msg) }
 
-// PlanInstall is McmodInstaller.PlanInstall: plans installing the package
-// into the workspace as the view shows it, and adds the planned writes to
-// the view. It obtains every asset first, and, unless DryRun, fetches the
-// content of the files to write, so that a failure changes nothing; a dry
-// run reports the plan instead. It fails with *Error when the package
-// cannot be installed, e.g. when a file is owned by another installed
-// package.
+// PlanInstall plans installing the package into the workspace as the view shows
+// it, and adds the planned writes to the view. It validates asset support and
+// obtains every asset first, and, unless DryRun, fetches the content of the
+// files to write, so that a failure changes nothing; a dry run reports the
+// plan instead.
 func (in *Installer) PlanInstall(ctx context.Context, view *View, opts Options, pkg *Package) (*Plan, error) {
 	entry := pkg.Entry
 	name := pkg.Identity()
@@ -265,6 +322,20 @@ func (in *Installer) PlanInstall(ctx context.Context, view *View, opts Options, 
 	root, err := filepath.Abs(opts.Root)
 	if err != nil {
 		return nil, err
+	}
+
+	// Early check: fail with ERR_PKG_UNSUPPORTED_ASSET before obtaining assets
+	// or mutating anything if any non-built-in asset type has no handler.
+	for _, asset := range entry.Assets {
+		if asset.Type != pkgmodel.AssetSelf && asset.Type != pkgmodel.AssetZip {
+			if in.AssetHandler == nil || !in.AssetHandler.Handles(string(asset.Type)) {
+				return nil, &Error{
+					Msg: fmt.Sprintf("Cannot install %s: asset type %q is not supported by this host.",
+						lbl, asset.Type),
+					Code: lip.CodeUnsupportedAsset,
+				}
+			}
+		}
 	}
 
 	// Every asset is obtained before anything is written or run.
@@ -293,18 +364,13 @@ func (in *Installer) PlanInstall(ctx context.Context, view *View, opts Options, 
 	}
 	m.mount = archive.Mount(m.sources...)
 
-	plan, bedrock, err := in.plan(ctx, pkg, m, root, opts, view)
+	plan, assetData, err := in.plan(ctx, pkg, m, root, opts, view)
 	if err != nil {
 		return nil, err
 	}
-	// Nested archives of Bedrock content are mounted after the assets.
-	m.mount = archive.Mount(m.sources...)
 	for _, w := range plan {
 		view.AddFile(w.fullPath)
 	}
-	// Whether a file matching preserve is kept is decided when it is
-	// written, after the hook commands before it (prot/lip-workspace.7.scd,
-	// "Installing and uninstalling"); the plan expects the workspace as it is.
 	preserve, err := compileAll(entry.Preserve)
 	if err != nil {
 		return nil, err
@@ -319,12 +385,14 @@ func (in *Installer) PlanInstall(ctx context.Context, view *View, opts Options, 
 			}
 		}
 	} else {
-		// Fetch content now, so that a fetch failure changes nothing. A file
-		// expected to be kept is fetched too: it is written when a hook
-		// command deleted it.
+		// Fetch content now for mounted archive writes, so that a fetch failure
+		// changes nothing.
 		var keys []string
 		seen := map[string]bool{}
 		for _, w := range plan {
+			if w.source < 0 {
+				continue
+			}
 			k := strconv.Itoa(w.source) + "/" + w.key
 			if !seen[k] {
 				seen[k] = true
@@ -347,9 +415,24 @@ func (in *Installer) PlanInstall(ctx context.Context, view *View, opts Options, 
 	}
 	owned := []string{}
 	for _, w := range plan {
-		steps = append(steps, &WriteStep{Target: w.target, FullPath: w.fullPath,
-			Source: m.mount, Key: strconv.Itoa(w.source) + "/" + w.key, Preserve: preserve,
-			PlannedKeep: w.keep, Unowned: w.unowned})
+		ws := &WriteStep{
+			Target:       w.target,
+			FullPath:     w.fullPath,
+			Preserve:     preserve,
+			PlannedKeep:  w.keep,
+			SkipIfExists: w.skipIfExists,
+			Unowned:      w.unowned,
+		}
+		if w.source >= 0 {
+			ws.Source = m.mount
+			ws.Key = strconv.Itoa(w.source) + "/" + w.key
+		} else if w.reader != nil {
+			ws.Reader = w.reader
+			ws.Key = w.key
+		} else {
+			ws.Bytes = w.bytes
+		}
+		steps = append(steps, ws)
 		if !w.keep && !w.unowned {
 			owned = append(owned, w.target)
 		}
@@ -358,67 +441,56 @@ func (in *Installer) PlanInstall(ctx context.Context, view *View, opts Options, 
 		steps = append(steps, &ScriptStep{Stage: "post_install", Commands: entry.Hooks.PostInstall})
 	}
 
-	return &Plan{Name: name, Version: pkg.Version, Root: root, OwnedFiles: owned, Steps: steps,
-		Packs: bedrock.packs, Worlds: bedrock.worlds, OverridableOwners: opts.OverridableOwners}, nil
+	return &Plan{
+		Name:              name,
+		Version:           pkg.Version,
+		Root:              root,
+		OwnedFiles:        owned,
+		Steps:             steps,
+		AssetTypes:        entryAssetTypes(entry),
+		AssetData:         assetData,
+		OverridableOwners: opts.OverridableOwners,
+	}, nil
 }
 
-// plan is McmodInstaller.Plan: the writes of step 2 of installing a package
+// plan computes the writes of step 2 of installing a package
 // (prot/lip-workspace.7.scd, "Installing and uninstalling").
 func (in *Installer) plan(ctx context.Context, pkg *Package, m *mounted, root string,
-	opts Options, view *View) ([]plannedWrite, *bedrockPlan, error) {
+	opts Options, view *View) ([]plannedWrite, map[string]json.RawMessage, error) {
 	entry := pkg.Entry
 	lbl := label(pkg.Identity(), pkg.Version)
 
-	// Each asset of type "mcmod" goes to mods/<its mod name>/; only the
-	// entry of a modpack has more than one. The first is the mod of the
-	// package, as the solver read it.
-	modDirectories := map[int]string{}
-	for n, mcmod := range entry.McmodAssets() {
-		var modName string
-		var err error
-		if n == 0 && pkg.ModName != nil {
-			modName, err = pkg.ModName(ctx)
-		} else {
-			modName, err = ReadModName(m.sources[mcmod], lbl)
-		}
-		if err != nil {
-			return nil, nil, err
-		}
-		modDirectories[mcmod] = pkgmodel.ModsDir + "/" + modName + "/"
-	}
-
-	// Target (workspace-relative) -> asset and key. Later writes of the same
-	// target win.
-	type source struct {
-		target  string
-		asset   int
-		key     string
-		unowned bool
+	type targetSpec struct {
+		target       string
+		asset        int
+		reader       host.ArchiveReader
+		bytes        []byte
+		key          string
+		unowned      bool
+		skipIfExists bool
+		allowAbs     bool
 	}
 	var order []string           // pathKeys, first seen first
 	first := map[string]string{} // pathKey -> the target as first spelled
-	targets := map[string]source{}
-	unowned := false
-	add := func(target string, asset int, key string) error {
-		// A path below a directory of the Bedrock layout outside the
-		// workspace is recorded as its absolute path.
-		if _, external := in.externalRoot(target); external {
-			cleaned, ok := in.cleanExternal(target)
+	targets := map[string]targetSpec{}
+
+	addSpec := func(spec targetSpec) error {
+		target := spec.target
+		if spec.allowAbs && isAbsoluteSlash(target) {
+			cleaned, ok := in.cleanAbsoluteTarget(root, target)
 			if !ok {
 				return &Error{Msg: fmt.Sprintf("Cannot install %s: it places a file at '%s', which is not a"+
 					" valid path. Report this to the author of the package.", lbl, target), Code: lip.CodeFileConflict}
 			}
+			spec.target = cleaned
 			k := pathKey(cleaned)
 			if _, ok := targets[k]; !ok {
 				order = append(order, k)
 				first[k] = cleaned
 			}
-			targets[k] = source{cleaned, asset, key, unowned}
+			targets[k] = spec
 			return nil
 		}
-		// "a/./b" is "a/b". Windows drops trailing dots and spaces, which
-		// would alias another path, e.g. one in .lip or owned by another
-		// package, and takes ':' for an alternate data stream.
 		var segments []string
 		if isSafeRelativePath(target) {
 			for _, s := range strings.Split(target, "/") {
@@ -450,32 +522,74 @@ func (in *Installer) plan(ctx context.Context, pkg *Package, m *mounted, root st
 				" inside %s, which is reserved for the package manager. Report this to the author of the package.",
 				lbl, target, pkgmodel.MetaDir), Code: lip.CodeFileConflict}
 		}
+		spec.target = target
 		k := pathKey(target)
 		if _, ok := targets[k]; !ok {
 			order = append(order, k)
 			first[k] = target
 		}
-		targets[k] = source{target, asset, key, unowned}
+		targets[k] = spec
 		return nil
 	}
 
-	bedrock := &bedrockPlan{}
-	layout := in.bedrockLayout()
-	worldExists := func(dir string) bool {
-		target := dir
-		if long, ok := in.longName(root, dir); ok {
-			target = long
-		}
-		full := fullPath(root, target)
-		return view.DirectoryExists(full) || view.FileExists(full)
-	}
+	assetData := map[string]json.RawMessage{}
 
-	// Step 2.
 	keys, err := archive.ListKeys(m.mount)
 	if err != nil {
 		return nil, nil, err
 	}
 	for i, asset := range entry.Assets {
+		if asset.Type != pkgmodel.AssetSelf && asset.Type != pkgmodel.AssetZip {
+			assetType := string(asset.Type)
+			reader := &sourceReader{src: m.sources[i], assetIndex: i}
+			req := host.AssetPlanRequest{
+				Workspace:       root,
+				PackageIdentity: pkg.Identity(),
+				PackageVersion:  pkg.Version,
+				AssetType:       assetType,
+				AssetHint:       assetHint(asset),
+				Archive:         reader,
+				ExistingState:   assetData[assetType],
+			}
+			res, err := in.AssetHandler.PlanInstall(ctx, req)
+			if err != nil {
+				if ctx != nil && ctx.Err() != nil {
+					return nil, nil, ctx.Err()
+				}
+				return nil, nil, &HostError{Err: err}
+			}
+			if res != nil {
+				if len(res.State) > 0 {
+					assetData[assetType] = append(json.RawMessage(nil), res.State...)
+				}
+				for _, pw := range res.Writes {
+					spec := targetSpec{
+						target:       pw.Dest,
+						asset:        -1,
+						unowned:      !pw.Owned,
+						skipIfExists: pw.SkipIfExists,
+						allowAbs:     true,
+					}
+					if pw.SourceKey != nil {
+						spec.key = *pw.SourceKey
+						if pw.SourceArchive == nil || pw.SourceArchive == reader {
+							spec.asset = i
+						} else if sr, ok := pw.SourceArchive.(*sourceReader); ok {
+							spec.asset = sr.assetIndex
+						} else {
+							spec.reader = pw.SourceArchive
+						}
+					} else {
+						spec.bytes = pw.Content
+					}
+					if err := addSpec(spec); err != nil {
+						return nil, nil, err
+					}
+				}
+			}
+			continue
+		}
+
 		prefix := strconv.Itoa(i) + "/"
 		var files []assetFile
 		for _, k := range keys {
@@ -505,49 +619,9 @@ func (in *Installer) plan(ctx context.Context, pkg *Package, m *mounted, root st
 			files = kept
 		}
 
-		if asset.Type == pkgmodel.AssetMcmod {
-			for _, f := range files {
-				if err := add(modDirectories[i]+f.path, i, f.path); err != nil {
-					return nil, nil, err
-				}
-			}
-			continue
-		}
-
-		// Bedrock content (the workspace protocol, "Bedrock content").
-		if asset.Type.IsBedrockContent() {
-			p, err := planBedrock(lbl, i, asset, m, files, layout, worldExists)
-			if err != nil {
-				return nil, nil, err
-			}
-			for _, w := range p.writes {
-				unowned = !w.owned
-				err := add(w.target, w.source, w.key)
-				unowned = false
-				if err != nil {
-					return nil, nil, err
-				}
-			}
-			for _, pack := range p.packs {
-				kept := bedrock.packs[:0]
-				for _, q := range bedrock.packs {
-					if q.ID != pack.ID {
-						kept = append(kept, q)
-					}
-				}
-				bedrock.packs = append(kept, pack)
-			}
-			for _, w := range p.worlds {
-				if !slices.Contains(bedrock.worlds, w) {
-					bedrock.worlds = append(bedrock.worlds, w)
-				}
-			}
-			continue
-		}
-
 		for _, placement := range asset.Place {
 			if err := planPlacement(lbl, i, placement, files, func(target, key string) error {
-				return add(target, i, key)
+				return addSpec(targetSpec{target: target, asset: i, key: key})
 			}); err != nil {
 				return nil, nil, err
 			}
@@ -564,8 +638,10 @@ func (in *Installer) plan(ctx context.Context, pkg *Package, m *mounted, root st
 		}
 		for _, recorded := range locked.Files {
 			file := normalizeRelative(recorded)
-			if long, ok := in.longName(root, file); ok {
-				file = long
+			if !isAbsoluteSlash(file) {
+				if long, ok := in.longName(root, file); ok {
+					file = long
+				}
 			}
 			// Packages are in installation order: the last one recording a
 			// file is its active owner.
@@ -598,8 +674,8 @@ func (in *Installer) plan(ctx context.Context, pkg *Package, m *mounted, root st
 	for _, k := range order {
 		s := targets[k]
 		full := fullPath(root, s.target)
-		bound := in.boundary(root, full)
-		if !isInside(bound, full) {
+		isAbsTarget := isAbsoluteSlash(s.target)
+		if !isAbsTarget && !isInside(root, full) {
 			return nil, nil, &Error{Msg: fmt.Sprintf("Cannot install %s: its package file places a file at"+
 				" '%s', which is outside the workspace. Report this to the author of the package.",
 				lbl, s.target), Code: lip.CodeFileConflict}
@@ -609,25 +685,38 @@ func (in *Installer) plan(ctx context.Context, pkg *Package, m *mounted, root st
 				" directory of that name is in the way. Move or delete that directory, then try"+
 				" again.", lbl, s.target)}
 		}
-		for parent, ok := parentDir(full); ok && isInside(bound, parent) &&
-			!checkedDirectories[pathKey(parent)]; parent, ok = parentDir(parent) {
-			checkedDirectories[pathKey(parent)] = true
-			if view.FileExists(parent) {
-				return nil, nil, &Error{Msg: fmt.Sprintf("Cannot install %s: it writes the file '%s', but"+
-					" '%s' is a file, not a directory. Move or delete that file, then try again.",
-					lbl, s.target, show(root, parent))}
+		if !isAbsTarget {
+			for parent, ok := parentDir(full); ok && isInside(root, parent) &&
+				!checkedDirectories[pathKey(parent)]; parent, ok = parentDir(parent) {
+				checkedDirectories[pathKey(parent)] = true
+				if view.FileExists(parent) {
+					return nil, nil, &Error{Msg: fmt.Sprintf("Cannot install %s: it writes the file '%s', but"+
+						" '%s' is a file, not a directory. Move or delete that file, then try again.",
+						lbl, s.target, show(root, parent))}
+				}
 			}
 		}
 
-		// A file this package overrides is written even if it matches
-		// preserve.
+		// A file this package overrides is written even if it matches preserve.
 		_, isOverride := owners[k]
 		isOverride = isOverride && !s.unowned
-		keep := !isOverride && view.FileExists(full) && matchesAny(preserve, s.target)
-		plan = append(plan, plannedWrite{target: s.target, source: s.asset, key: s.key,
-			fullPath: full, keep: keep, unowned: s.unowned})
+		keep := !isOverride && view.FileExists(full) && (s.skipIfExists || matchesAny(preserve, s.target))
+		plan = append(plan, plannedWrite{
+			target:       s.target,
+			source:       s.asset,
+			reader:       s.reader,
+			bytes:        s.bytes,
+			key:          s.key,
+			fullPath:     full,
+			keep:         keep,
+			skipIfExists: s.skipIfExists,
+			unowned:      s.unowned,
+		})
 	}
-	return plan, bedrock, nil
+	if len(assetData) == 0 {
+		assetData = nil
+	}
+	return plan, assetData, nil
 }
 
 // assetFile is a file of an asset: its path in the asset.
@@ -682,11 +771,9 @@ func planPlacement(lbl string, asset int, placement pkgmodel.Placement, files []
 	return nil
 }
 
-// PlanUninstall is McmodInstaller.PlanUninstall: plans uninstalling the
-// installed package, whose entry (McmodInstaller.LockedEntry: the entry of
-// its variant in its recorded package file for the environment) the caller
-// has selected, from the workspace as the view shows it, and adds the
-// planned deletions to the view. A dry run reports the plan.
+// PlanUninstall plans uninstalling the installed package from the workspace as
+// the view shows it, and adds the planned deletions to the view. A dry run
+// reports the plan.
 func (in *Installer) PlanUninstall(ctx context.Context, view *View, opts Options,
 	pkg *pkgmodel.LockedPackage, entry *pkgmodel.Entry) (*Plan, error) {
 	identity := LockedIdentity(pkg)
@@ -703,10 +790,6 @@ func (in *Installer) PlanUninstall(ctx context.Context, view *View, opts Options
 		return nil, err
 	}
 
-	// The paths to delete are planned against the workspace before
-	// pre_uninstall runs; a DeleteMatchesStep deletes what matches only after
-	// hook commands ran. Each deletion is checked again against the owners
-	// when it is carried out (Apply).
 	activeOwners := in.Owners(root, opts.Installed)
 	ownedByAnother := func(path string) bool {
 		owner, ok := activeOwners.OwnerOf(path)
@@ -715,8 +798,10 @@ func (in *Installer) PlanUninstall(ctx context.Context, view *View, opts Options
 	overrideByPath := map[string]pkgmodel.FileOverride{}
 	for _, o := range pkg.Overrides {
 		file := normalizeRelative(o.Path)
-		if long, ok := in.longName(root, file); ok {
-			file = long
+		if !isAbsoluteSlash(file) {
+			if long, ok := in.longName(root, file); ok {
+				file = long
+			}
 		}
 		overrideByPath[pathKey(file)] = o
 	}
@@ -733,19 +818,25 @@ func (in *Installer) PlanUninstall(ctx context.Context, view *View, opts Options
 	restoreSet := map[string]bool{}
 	ownedToDelete := []string{}
 	for _, recorded := range pkg.Files {
-		// A path whose long name cannot be read is not deleted: it might name
-		// .lip.
-		file, ok := in.longName(root, normalizeRelative(recorded))
-		if !ok {
-			file = ""
-		}
-		if _, external := in.externalRoot(file); external {
-			if file, ok = in.cleanExternal(file); !ok || ownedByAnother(file) {
+		file := normalizeRelative(recorded)
+		if isAbsoluteSlash(file) {
+			cleaned, ok := in.cleanAbsoluteTarget(root, file)
+			if !ok || ownedByAnother(cleaned) {
 				continue
 			}
-		} else if !isSafeRelativePath(file) || in.aliasesOnWindows(file) || IsMetaPath(file) ||
-			ownedByAnother(file) {
-			continue
+			file = cleaned
+		} else {
+			// A path whose long name cannot be read is not deleted: it might name
+			// .lip.
+			long, ok := in.longName(root, file)
+			if !ok {
+				continue
+			}
+			file = long
+			if !isSafeRelativePath(file) || in.aliasesOnWindows(file) || IsMetaPath(file) ||
+				ownedByAnother(file) {
+				continue
+			}
 		}
 		if matchesAny(preserve, file) {
 			continue
@@ -774,7 +865,7 @@ func (in *Installer) PlanUninstall(ctx context.Context, view *View, opts Options
 		}
 		for _, match := range matches {
 			if match.isDirectory {
-				if !IsModsDirectory(match.path) && !directorySet[pathKey(match.path)] {
+				if !in.isProtectedDir(match.path) && !directorySet[pathKey(match.path)] {
 					directorySet[pathKey(match.path)] = true
 					directories = append(directories, match.path)
 				}
@@ -839,7 +930,7 @@ func (in *Installer) PlanUninstall(ctx context.Context, view *View, opts Options
 	// 4. Directories that became empty because of the deletions above.
 	for _, path := range append(append([]string(nil), files...), directories...) {
 		full := fullPath(root, path)
-		for dir, ok := parentDir(full); ok && isInside(in.boundary(root, full), dir); dir, ok = parentDir(dir) {
+		for dir, ok := parentDir(full); ok && isInside(root, dir); dir, ok = parentDir(dir) {
 			if !view.DirectoryExists(dir) {
 				break
 			}
@@ -847,7 +938,7 @@ func (in *Installer) PlanUninstall(ctx context.Context, view *View, opts Options
 			if err != nil {
 				return nil, err
 			}
-			if !empty || IsModsDirectory(relativePath(root, dir)) {
+			if !empty || in.isProtectedDir(relativePath(root, dir)) {
 				break
 			}
 			view.DeleteDirectory(dir)
@@ -865,11 +956,15 @@ func (in *Installer) PlanUninstall(ctx context.Context, view *View, opts Options
 		steps = append(steps, &ScriptStep{Stage: "post_uninstall", Commands: entry.Hooks.PostUninstall})
 	}
 
-	var packs []BedrockPack
-	if hasBedrockPacks(entry) {
-		packs = OwnedPacks(pkg.Files, in.bedrockLayout())
-	}
-	return &Plan{Name: identity, Version: LockedVersion(pkg), Root: root, Steps: steps, Packs: packs}, nil
+	return &Plan{
+		Name:       identity,
+		Version:    LockedVersion(pkg),
+		Root:       root,
+		OwnedFiles: slices.Clone(pkg.Files),
+		Steps:      steps,
+		AssetTypes: entryAssetTypes(entry),
+		AssetData:  cloneAssetData(pkg.AssetData),
+	}, nil
 }
 
 // match is a path enumerateMatches found.
@@ -878,25 +973,19 @@ type match struct {
 	isDirectory bool
 }
 
-// enumerateMatches is McmodInstaller.EnumerateMatches: the workspace paths
-// matching the glob, as (workspace-relative path, is directory); everything
-// below a matched directory is included. Only the glob's literal leading
-// directory is walked, only as deep as the pattern can reach, and never
-// through links.
+// enumerateMatches returns the workspace paths matching glob, as
+// (workspace-relative path, is directory); everything below a matched
+// directory is included. Only the glob's literal leading directory is walked,
+// only as deep as the pattern can reach, and never through links.
 func (in *Installer) enumerateMatches(ctx context.Context, root string, glob *pathglob.Glob, view *View) ([]match, error) {
 	pattern := glob.Pattern()
 	segments := strings.Split(strings.TrimRight(pattern, "/"), "/")
 	for _, s := range segments {
 		if s == "." || s == ".." {
-			// No workspace-relative path has such a segment; never look
-			// outside the workspace.
 			return nil, nil
 		}
 	}
 	if startsWithDrive(pattern) || in.aliasesOnWindows(pattern) {
-		// Nor a name that Windows cannot hold, which full-path normalization
-		// would turn into another path (e.g. "mods./" into mods, ".lip./x" into
-		// .lip/x): matching it would hit what the pattern does not name.
 		return nil, nil
 	}
 
@@ -906,7 +995,6 @@ func (in *Installer) enumerateMatches(ctx context.Context, root string, glob *pa
 	}
 
 	if literal == len(segments) && !glob.MatchesDirectories() {
-		// A literal file path.
 		if file, ok := in.longName(root, pattern); ok && !IsMetaPath(file) &&
 			view.FileExists(fullPath(root, file)) {
 			return []match{{file, false}}, nil
@@ -914,9 +1002,6 @@ func (in *Installer) enumerateMatches(ctx context.Context, root string, glob *pa
 		return nil, nil
 	}
 
-	// The walk starts at the long name of the literal leading directory, so
-	// that the paths it finds are checked by their long names; the glob is
-	// matched against them as it spells that directory.
 	var start string
 	for _, s := range segments[:literal] {
 		start += s + "/"
@@ -953,10 +1038,6 @@ func (in *Installer) enumerateMatches(ctx context.Context, root string, glob *pa
 			if IsMetaPath(path) {
 				continue
 			}
-			// A path below the long name of the start is matched as the glob
-			// spells the start. A path that the start as spelled does not lead
-			// to, as when Windows drops the trailing dots of a name in it, is
-			// matched as it is.
 			spelled := path
 			if longStart != start && hasPathPrefix(path, longStart) {
 				spelled = start + path[len(longStart):]
@@ -965,13 +1046,19 @@ func (in *Installer) enumerateMatches(ctx context.Context, root string, glob *pa
 			if e.IsDirectory {
 				suffix = "/"
 			}
-			// A path below mods does not match only because mods does
+			// A protected directory never matches, and a path below a protected
+			// directory does not match only because the protected directory does
 			// (prot/lip-workspace.7.scd, "Installing and uninstalling").
-			minSegments := 0
-			if slash := strings.IndexByte(path, '/'); slash >= 0 && IsModsDirectory(path[:slash]) {
-				minSegments = 2
+			if e.IsDirectory && in.isProtectedDir(path) {
+				if !e.IsLink && (maxDepth == 0 || depth < maxDepth) {
+					if err := walk(e.FullName, false, depth+1); err != nil {
+						return err
+					}
+				}
+				continue
 			}
-			matched := all || (!(e.IsDirectory && IsModsDirectory(path)) && glob.IsMatchBelow(spelled+suffix, minSegments))
+			minSegments := in.protectedMinSegments(path)
+			matched := all || glob.IsMatchBelow(spelled+suffix, minSegments)
 			if matched {
 				result = append(result, match{path, e.IsDirectory})
 			}
@@ -985,9 +1072,9 @@ func (in *Installer) enumerateMatches(ctx context.Context, root string, glob *pa
 	}
 
 	if literal == len(segments) {
-		// A literal directory path. mods is never matched, so a pattern
-		// naming it removes nothing below it either.
-		if IsModsDirectory(longStart) {
+		// A literal directory path: protected directories are never matched,
+		// so a pattern naming one removes nothing below it either.
+		if in.isProtectedDir(longStart) {
 			return nil, nil
 		}
 		result = append(result, match{strings.TrimRight(longStart, "/"), true})
@@ -1003,17 +1090,9 @@ func (in *Installer) enumerateMatches(ctx context.Context, root string, glob *pa
 	return result, nil
 }
 
-// Apply is McmodInstaller.Apply: runs the steps of a plan, making every
-// file change through the transaction, and returns the files the package
-// owns afterwards and the files of other packages it overrode
-// (workspace-relative, '/'-separated; none for an uninstall). Each write is checked against the write rules as the
-// workspace and owners are then (prot/lip-workspace.7.scd, "Installing and
-// uninstalling"), and adds the file it writes to owners; a file that another
-// package owns then is not deleted. It fails with *Error when a step fails, or
-// with the context's error when ctx is cancelled; the caller then rolls the
-// transaction back. The plan's WrittenPaths should be among the transaction's
-// reserved paths from the start (txn.Options.Reserved) with those of every
-// other plan of the operation; Apply reserves them too.
+// Apply runs the steps of a plan, making every file change through the
+// transaction, and returns the files the package owns afterwards and the files
+// of other packages it overrode.
 func (in *Installer) Apply(ctx context.Context, tx *txn.Transaction, plan *Plan, owners *FileOwners) (*ApplyResult, error) {
 	owned := []string{}
 	ownedSet := map[string]bool{}
@@ -1053,8 +1132,6 @@ func (in *Installer) Apply(ctx context.Context, tx *txn.Transaction, plan *Plan,
 		case *ScriptStep:
 			closeBars()
 			if len(s.Commands) > 0 {
-				// A hook command runs only once the journal exists
-				// (prot/lip-workspace.7.scd, "Carrying out an operation").
 				if err := tx.Begin(); err != nil {
 					return nil, err
 				}
@@ -1067,21 +1144,24 @@ func (in *Installer) Apply(ctx context.Context, tx *txn.Transaction, plan *Plan,
 			if place == nil {
 				place, counter = in.openPlaceBar(pkg, plan)
 			}
-			// The write rules see the target by its long names as the
-			// workspace is now: a directory that an earlier write or a hook
-			// command created can give a short name in it a meaning it did not
-			// have when the plan was made (prot/lip-workspace.7.scd,
-			// "Installing and uninstalling").
-			target, ok := in.longName(plan.Root, s.Target)
-			if !ok {
-				return nil, &Error{Msg: fmt.Sprintf("Cannot install %s: the package manager cannot tell which file '%s'"+
-					" names, as it cannot read the long name of a short name in it, so it does not"+
-					" write it.", plan.Name, s.Target)}
-			}
-			if IsMetaPath(target) {
+			target := s.Target
+			if !isAbsoluteSlash(target) {
+				var ok bool
+				target, ok = in.longName(plan.Root, s.Target)
+				if !ok {
+					return nil, &Error{Msg: fmt.Sprintf("Cannot install %s: the package manager cannot tell which file '%s'"+
+						" names, as it cannot read the long name of a short name in it, so it does not"+
+						" write it.", plan.Name, s.Target)}
+				}
+				if IsMetaPath(target) {
+					return nil, &Error{Msg: fmt.Sprintf("Cannot install %s: it writes '%s', inside %s, which"+
+						" is reserved for the package manager. Report this to the author of the package.", plan.Name, target,
+						pkgmodel.MetaDir), Code: lip.CodeFileConflict}
+				}
+			} else if isMetaFullPath(plan.Root, fullPath(plan.Root, target)) {
 				return nil, &Error{Msg: fmt.Sprintf("Cannot install %s: it writes '%s', inside %s, which"+
-					" is reserved for the package manager. Report this to the author of the package.", plan.Name, target,
-					pkgmodel.MetaDir), Code: lip.CodeFileConflict}
+					" is reserved for the package manager.", plan.Name, target, pkgmodel.MetaDir),
+					Code: lip.CodeFileConflict}
 			}
 			overridden := ""
 			if owner, ok := owners.OwnerOf(target); ok && !s.Unowned && !ref.NamesEqual(owner, plan.Name) {
@@ -1101,10 +1181,10 @@ func (in *Installer) Apply(ctx context.Context, tx *txn.Transaction, plan *Plan,
 				place.update(int64(placed), s.Target)
 			}
 
-			// An existing file matching preserve is kept, as it is now, unless
+			// An existing file matching preserve or SkipIfExists is kept unless
 			// this write overrides a file of another package.
 			full := fullPath(plan.Root, target)
-			if overridden == "" && matchesAny(s.Preserve, target) && fileExists(full) {
+			if overridden == "" && (s.SkipIfExists || matchesAny(s.Preserve, target)) && fileExists(full) {
 				placed++
 				continue
 			}
@@ -1133,7 +1213,6 @@ func (in *Installer) Apply(ctx context.Context, tx *txn.Transaction, plan *Plan,
 					plan.Name, target), Err: err}
 			}
 			placed++
-			// The files of a world are owned by no package.
 			if s.Unowned {
 				continue
 			}
@@ -1165,8 +1244,6 @@ func (in *Installer) Apply(ctx context.Context, tx *txn.Transaction, plan *Plan,
 				remove = in.openRemoveBar(pkg, plan)
 			}
 			remove.update(int64(removed), show(plan.Root, s.FullPath))
-			// An earlier package of the operation may own it now, and a hook
-			// command may have deleted it.
 			if !in.ownedByAnother(plan, owners, s.FullPath) && fileExists(s.FullPath) {
 				if err := tx.DeleteFile(s.FullPath); err != nil {
 					if errors.Is(err, txn.ErrBug) {
@@ -1204,13 +1281,64 @@ func (in *Installer) Apply(ctx context.Context, tx *txn.Transaction, plan *Plan,
 	return &ApplyResult{OwnedFiles: owned, Overrides: overrides}, nil
 }
 
-// deleteMatches is McmodInstaller.DeleteMatches: deletes what uninstallation
-// steps 2-4 match in the workspace as it is now (prot/lip-workspace.7.scd,
-// "Atomicity" rule 4), beyond what the plan already deleted. A file that
-// another package owns now is kept, and so is a matched directory holding it.
+// WriteFinalizedFiles writes the journaled FileWrite outputs returned by
+// host.AssetHandler.FinalizeAssets through the active transaction.
+func (in *Installer) WriteFinalizedFiles(tx *txn.Transaction, root string, writes []host.FileWrite) error {
+	absRoot, err := filepath.Abs(root)
+	if err != nil {
+		return err
+	}
+	for _, fw := range writes {
+		p := strings.ReplaceAll(fw.Path, `\`, "/")
+		var full string
+		if isAbsoluteSlash(p) {
+			cleaned, ok := in.cleanAbsoluteTarget(absRoot, p)
+			if !ok {
+				return &Error{
+					Msg:  fmt.Sprintf("Cannot write finalized asset file '%s': invalid path.", fw.Path),
+					Code: lip.CodeFileConflict,
+				}
+			}
+			full = fullPath(absRoot, cleaned)
+		} else {
+			if !isSafeRelativePath(p) || in.aliasesOnWindows(p) || IsMetaPath(p) {
+				return &Error{
+					Msg:  fmt.Sprintf("Cannot write finalized asset file '%s': invalid path.", fw.Path),
+					Code: lip.CodeFileConflict,
+				}
+			}
+			long, ok := in.longName(absRoot, p)
+			if !ok || IsMetaPath(long) {
+				return &Error{
+					Msg:  fmt.Sprintf("Cannot write finalized asset file '%s': invalid path.", fw.Path),
+					Code: lip.CodeFileConflict,
+				}
+			}
+			full = fullPath(absRoot, long)
+			if !isInside(absRoot, full) {
+				return &Error{
+					Msg:  fmt.Sprintf("Cannot write finalized asset file '%s': outside workspace.", fw.Path),
+					Code: lip.CodeFileConflict,
+				}
+			}
+		}
+		tx.Reserve(full)
+		if err := tx.WriteFile(full, bytes.NewReader(fw.Content)); err != nil {
+			if isCancel(err) || errors.Is(err, txn.ErrBug) {
+				return err
+			}
+			return &Error{Msg: fmt.Sprintf("Cannot write finalized asset file '%s'.", fw.Path), Err: err}
+		}
+	}
+	return nil
+}
+
+// deleteMatches deletes what uninstallation steps 2-4 match when it runs
+// (prot/lip-workspace.7.scd, "Atomicity" rule 4), beyond what the plan already
+// deleted.
 func (in *Installer) deleteMatches(ctx context.Context, plan *Plan, step *DeleteMatchesStep,
 	tx *txn.Transaction, owners *FileOwners) error {
-	now := NewView(nil)
+	now := NewView()
 	files := append([]string(nil), step.OwnedFiles...)
 	var directories []string
 	for _, glob := range step.Purge {
@@ -1220,7 +1348,7 @@ func (in *Installer) deleteMatches(ctx context.Context, plan *Plan, step *Delete
 		}
 		for _, m := range matches {
 			if m.isDirectory {
-				if !IsModsDirectory(m.path) {
+				if !in.isProtectedDir(m.path) {
 					directories = append(directories, m.path)
 				}
 			} else {
@@ -1250,8 +1378,6 @@ func (in *Installer) deleteMatches(ctx context.Context, plan *Plan, step *Delete
 		deleted = append(deleted, file)
 	}
 
-	// Matched directories, and the directories these deletions leave empty,
-	// are deleted when the operation commits if they are empty then.
 	scheduled := map[string]bool{}
 	schedule := func(full string) error {
 		if scheduled[pathKey(full)] {
@@ -1277,8 +1403,8 @@ func (in *Installer) deleteMatches(ctx context.Context, plan *Plan, step *Delete
 	}
 	for _, path := range append(deleted, directories...) {
 		full := fullPath(plan.Root, path)
-		for dir, ok := parentDir(full); ok && isInside(in.boundary(plan.Root, full), dir); dir, ok = parentDir(dir) {
-			if IsModsDirectory(relativePath(plan.Root, dir)) {
+		for dir, ok := parentDir(full); ok && isInside(plan.Root, dir); dir, ok = parentDir(dir) {
+			if in.isProtectedDir(relativePath(plan.Root, dir)) {
 				break
 			}
 			if err := schedule(dir); err != nil {
@@ -1289,29 +1415,35 @@ func (in *Installer) deleteMatches(ctx context.Context, plan *Plan, step *Delete
 	return nil
 }
 
-// ownedByAnother is McmodInstaller.OwnedByAnother: whether a package other
-// than the one of the plan owns the file now, so that uninstalling the
-// package keeps it (prot/lip-workspace.7.scd, "Installing and uninstalling").
+// ownedByAnother reports whether a package other than the one of the plan owns
+// the file now.
 func (in *Installer) ownedByAnother(plan *Plan, owners *FileOwners, full string) bool {
 	owner, ok := owners.OwnerOf(relativePath(plan.Root, full))
 	return ok && !ref.NamesEqual(owner, plan.Name)
 }
 
-// writeFile writes the file of a write step through the transaction,
-// counting the bytes read from the source; the copy also stops when ctx is
-// cancelled (the transaction's own context aside).
+// writeFile writes the file of a write step through the transaction, counting
+// the bytes read from the source.
 func writeFile(ctx context.Context, tx *txn.Transaction, s *WriteStep, full string, count func(int64)) error {
-	r, err := s.Source.Open(s.Key)
-	if err != nil {
-		return err
+	if s.Source != nil {
+		r, err := s.Source.Open(s.Key)
+		if err != nil {
+			return err
+		}
+		defer r.Close()
+		return tx.WriteFile(full, &countingReader{ctx: ctx, r: r, add: count})
 	}
-	defer r.Close()
-	return tx.WriteFile(full, &countingReader{ctx: ctx, r: r, add: count})
+	if s.Reader != nil {
+		data, err := s.Reader.Open(ctx, s.Key)
+		if err != nil {
+			return err
+		}
+		return tx.WriteFile(full, &countingReader{ctx: ctx, r: bytes.NewReader(data), add: count})
+	}
+	return tx.WriteFile(full, &countingReader{ctx: ctx, r: bytes.NewReader(s.Bytes), add: count})
 }
 
-// openPlaceBar opens the StagePlace bar of the writes of a plan: bytes when
-// the size of every written file is known (and the total positive), files
-// otherwise.
+// openPlaceBar opens the StagePlace bar of the writes of a plan.
 func (in *Installer) openPlaceBar(pkg string, plan *Plan) (*progressBar, *byteCounter) {
 	var total int64
 	files := 0
@@ -1319,11 +1451,18 @@ func (in *Installer) openPlaceBar(pkg string, plan *Plan) (*progressBar, *byteCo
 	for _, step := range plan.Steps {
 		if w, ok := step.(*WriteStep); ok {
 			files++
-			n, ok := w.Source.Size(w.Key)
-			if !ok || n < 0 {
+			switch {
+			case w.Source != nil:
+				n, ok := w.Source.Size(w.Key)
+				if !ok || n < 0 {
+					sized = false
+				}
+				total += n
+			case w.Reader != nil:
 				sized = false
+			default:
+				total += int64(len(w.Bytes))
 			}
-			total += n
 		}
 	}
 	if sized && total > 0 {
@@ -1352,9 +1491,7 @@ func (in *Installer) appName() string {
 	return "lip"
 }
 
-// runScripts is McmodInstaller.RunScripts: runs the commands of a hook in
-// turn in the workspace root, reporting a StageScripts bar over the commands
-// finished and their output as Info lines.
+// runScripts runs the commands of a hook in turn in the workspace root.
 func (in *Installer) runScripts(ctx context.Context, pkg, name, stage string, commands []string, root string) error {
 	rep := orNop(in.Reporter)
 	bar := in.newBar(pkg, report.StageScripts, report.UnitCommands,
@@ -1377,9 +1514,7 @@ func (in *Installer) runScripts(ctx context.Context, pkg, name, stage string, co
 	return nil
 }
 
-// runCommand runs one hook command through the host's CommandRunner: a
-// command that cannot be run or exits with a non-zero code is a
-// *CommandFailedError; a cancelled one is the context's error.
+// runCommand runs one hook command through the host's CommandRunner.
 func (in *Installer) runCommand(ctx context.Context, dir, command string, output host.Reporter) error {
 	if err := ctx.Err(); err != nil {
 		return err

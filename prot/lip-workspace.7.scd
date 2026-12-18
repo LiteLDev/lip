@@ -28,7 +28,7 @@ Each operation has one environment: it resolves sources for it ("Valid states"),
 
 *.lip* at the workspace root is the directory of "The .lip directory".
 
-Mod directories are below *mods* at the workspace root, the game directory LeviLamina loads mods from. Before an operation changes the workspace, it creates *mods* as a directory when it is missing; when *mods* is a link, it is a failure.
+In LeviMC workspaces (*lip* and the launchers), mod directories are below *mods* at the workspace root, the game directory LeviLamina loads mods from; hosts protect *mods* via *EngineOptions.protectedDirs* (*lip-sdk*(3), "engine") so that *purge* and empty-directory cleanup never delete it. When *mods* is a link, it is a failure for LeviMC hosts. The Core SDK itself has no built-in knowledge of *mods* or any game-specific directory.
 
 When the platform of the environment is a Windows platform and *lip* does not run on Windows, the paths of the workspace are *case-insensitive*, as they are to the programs that Wine runs ("Running programs"):
 
@@ -133,13 +133,14 @@ A package *owns* every file it writes to the workspace by the steps below. The k
 
 . Run *hooks.pre\_install*.
 . Write the files of each asset of the entry, in order. The archive of an asset is the archive of P for *"self"*; when the source of P is a local package file (*lip-package*(7), "Local paths"), a *"self"* asset is a failure, and its message should say to install the package from a ZIP archive or a directory. The archive of an embedded asset (*lip.toml*(5)) is the file *src* of the archive of P, read as a ZIP archive (*lip-package*(7), "Terms"); when the source of P is a local package file, like a *"self"* asset, when the archive of P has no file *src*, or when that file is not a ZIP archive, it is a failure. The archive of any other asset is the ZIP archive downloaded over HTTPS from the first of its *urls* that can be obtained; when none can, it is a failure.
-	- *"self"* and *"zip"*: every member of *place* is carried out, in order, its *src* a path in the archive of the asset:
+	- *"self"* and *"zip"* (built into the Core SDK): every member of *place* is carried out, in order, its *src* a path in the archive of the asset:
 		- File form: the file *src* is written to *dest*; without that file, it is a failure.
 		- Directory form: every file below the directory *src* is written into *dest*, at its path relative to *src*; without a file below *src*, it is a failure.
 		- Glob form: every file whose path matches the glob *src* is written into *dest*, at its path relative to the leading segments of *src* containing none of *\**, *?* and *[*. A glob matching no file writes nothing.
 		- The package file of P is never written.
-	- *"mcmod"*: every file of the archive of the asset is written into the mod directory of the asset, at its path in the archive.
-	- *"mcpack"*, *"mcaddon"* and *"mcworld"*: the files that "Bedrock content" names are written.
+	- Any other asset type, including *"mcmod"*, *"mcpack"*, *"mcaddon"* and *"mcworld"*: delegated to the host's *AssetHandler* (*lip-sdk*(3), "Host interfaces"). When no *AssetHandler* handles the asset type, the operation fails early with *ERR\_PKG\_UNSUPPORTED\_ASSET*, changing nothing. For LeviMC hosts:
+		- *"mcmod"*: every file of the archive of the asset is written into the mod directory of the asset, at its path in the archive, owned by P.
+		- *"mcpack"*, *"mcaddon"* and *"mcworld"*: the files that "Bedrock content" names are written.
 
 	When two members of *place* or two assets write the same path, the later one wins.
 . Run *hooks.post\_install*.
@@ -165,10 +166,10 @@ A file of an *"mcworld"* asset is not owned by P ("Bedrock content").
 . For each file owned by P that matches no glob of its *preserve*:
 	- When P overrode that file of another package O, restore the saved copy from *.lip/overrides/* (with its executable bit off Windows) and return ownership of the file to O.
 	- Otherwise delete the file.
-. Delete each path that matches a glob of its *purge* and is not owned by another package; a directory is deleted with everything below it. *mods* and *.lip* at the workspace root, and everything below *.lip*, never match, and a path below *mods* does not match a glob only because *mods* does.
+. Delete each path that matches a glob of its *purge* and is not owned by another package; a directory is deleted with everything below it. *.lip* at the workspace root, everything below *.lip*, and each directory named in *EngineOptions.protectedDirs* (including *mods* for LeviMC hosts) never match, and a path below a protected directory does not match a glob only because that directory does.
 . Run *hooks.post\_uninstall*.
 
-Each directory that steps 2 and 3 left empty, except *mods*, is deleted when the operation completes, if it is empty then (*journal*(5), "Recovery").
+Each directory that steps 2 and 3 left empty, except those in *EngineOptions.protectedDirs* (such as *mods* for LeviMC hosts), is deleted when the operation completes, if it is empty then (*journal*(5), "Recovery").
 
 *Updating* a package uninstalls the old package, then installs the new one. When an operation replaces a package O that another kept package P overrides, P is also uninstalled before O and installed again after O, so that P overrides the files of the new O.
 
@@ -192,6 +193,8 @@ When packages need a confirmation, *lip* writes, as messages, each of them with 
 The new state file records as confirmed the hooks hash of each package that the operation installs and whose *hooks* have a hook command, when the operation may run hooks and the package needed no confirmation or the answer was yes, or when the state file before the operation recorded that hash as confirmed for the package of the same identity. Every other package keeps what the state file recorded for it.
 
 ## Bedrock content
+
+This section binds hosts that handle *"mcpack"*, *"mcaddon"* and *"mcworld"* assets (*lip* and the launchers) through *host.AssetHandler* (*lip-sdk*(3), "Host interfaces"); the Core SDK implements none of these asset types itself.
 
 A *pack* is a directory of an archive that has a file *manifest.json*, a JSON <https://www.rfc-editor.org/rfc/rfc8259> object, optionally with *//* and */\* \*/* comments and trailing commas, whose *header.uuid* is a string in the 8-4-4-4-12 hexadecimal form of a UUID and whose *header.version* is present. Its *pack id* is that *header.uuid* with *A*–*F* replaced by *a*–*f*. Its *kinds* are, for each member of its *modules* array whose *type* is:
 
@@ -247,7 +250,7 @@ Within an operation, the candidates of Resolve(s, R, environment), s being a rem
 
 ## Adoption
 
-*Adopting* content records the content of the workspace that no installed package owns as explicitly installed content packages. These are adopted, in this order, each in ordinal order of *<m>* or *<d>*:
+*Adopting* content records the content of the workspace that no installed package owns as explicitly installed content packages. The Core SDK delegates unowned content discovery to the host's *AssetHandler.scanUnowned* (*lip-sdk*(3), "Host interfaces") and persists each returned item's archive in *.lip/local* and record in *state.json*. LeviMC hosts adopt these, in this order, each in ordinal order of *<m>* or *<d>*:
 
 . Each directory *mods/<m>/* that has a mod manifest (*lip-package*(7), "Content packages"), and below which no installed package owns a file: the content package of the mod read from that directory, which owns every file below it.
 . Each directory *behavior\_packs/<d>/* and *resource\_packs/<d>/* that has a *manifest.json* that is a pack ("Bedrock content"), and below which no installed package owns a file: the content package of the pack read from that directory, which owns every file below it and below each other such directory of the same pack id, those of *behavior\_packs* first.
@@ -330,7 +333,7 @@ An operation does, in order:
 . When the operation changes the game, install the new game with the game provider of the host, and write the state file with it, through *.lip/state.json.tmp* ("The game"). A failure here fails the operation, and no package changes.
 . When the operation makes no change and runs no hook command, write the new state file to *.lip/state.json.tmp*, rename it to *.lip/state.json*, and go to step 12.
 . Create *.lip/journal* with a *"Begin"* record. A journal that already exists is never overwritten.
-. Make the changes and run the hook commands ("Environment and layout", "Installing and uninstalling"), then activate packs ("Bedrock content"), each change after its record. When a step fails or the operation is cancelled, undo the operation (*journal*(5), "Recovery") and fail.
+. Make the changes and run the hook commands ("Environment and layout", "Installing and uninstalling"), then run *AssetHandler.finalizeAssets* (e.g. activating packs for Bedrock hosts, "Bedrock content"), each change after its record. When a step fails or the operation is cancelled, undo the operation (*journal*(5), "Recovery") and fail.
 . Write the new state file to *.lip/state.json.tmp*.
 . Append a *"Commit"* record to the journal, and flush it to the operating system.
 . Rename *.lip/state.json.tmp* to *.lip/state.json*, then complete the operation (*journal*(5), "Recovery").

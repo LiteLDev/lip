@@ -1,4 +1,3 @@
-using Lip.Sdk.Catalog;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod.Install;
 using Lip.Sdk.Mcmod.Resolution;
@@ -209,17 +208,20 @@ internal partial class McmodService {
   }
 
   /// The versions of LeviLamina for the games, as the file of LeviLamina in the catalogue tells
-  /// (prot/lip-catalog.7.scd, "Compatibility of the server"). Fails when the file cannot be
-  /// read: lip then cannot choose a version of LeviLamina, which the user may name instead.
+  /// (prot/lip-setup.1.scd, "The loader"). Fails when the file cannot be read: lip then cannot
+  /// choose a version of LeviLamina, which the user may name instead.
   private async Task<LoaderSupport> ReadLoaderSupport() {
     try {
       return await _readLoaderSupport(CancellationToken.None);
     }
-    catch (CatalogUnavailableException ex) {
+    catch (LipException ex) when (ex.Code == ErrorCodes.FetchLoaderDb) {
+      throw;
+    }
+    catch (Exception ex) when (ex is not OperationCanceledException) {
       throw new LipException(
           ErrorCodes.FetchLoaderDb,
-          "Cannot choose the version of LeviLamina because the catalogue file of LeviLamina"
-          + $" ({ModCatalogClient.DetailUrl(GameSetup.LoaderRepository)}) cannot be read:"
+          "Cannot choose the version of LeviLamina because the loader index"
+          + $" ({LoaderSupport.LoaderIndexUrl}) cannot be read:"
           + $" {ex.Message} Specify the loader version explicitly or try again later.",
           ex);
     }
@@ -635,15 +637,15 @@ internal partial class McmodService {
   /// lip sets up the game for a package that names what it needs, and the loader only when a
   /// package needs it.
   private static void RequireGame(IReadOnlyList<string> arguments, Candidate candidate) {
-    bool mod = candidate.Package.Entry.McmodAsset is not null;
-    if (!mod && !VirtualGame.Is(candidate.Package.Id)
+    bool nonCoreAsset = candidate.Package.Entry.Assets.Any(a => !a.IsBuiltIn);
+    if (!nonCoreAsset && !VirtualGame.Is(candidate.Package.Id)
         && !GameSetup.IsLoaderRepository(candidate.Package.Id)) {
       return;
     }
 
     string named = string.Join(' ', arguments);
     string what = PackageDisplay.NameAndVersion(candidate) + (
-        mod ? ", a mod, which needs a game"
+        nonCoreAsset ? ", which needs a game"
         : GameSetup.IsLoaderRepository(candidate.Package.Id) ? ", the loader, which needs a game"
         : ", the game");
     throw new LipException(

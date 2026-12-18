@@ -97,11 +97,73 @@ public static class Sources {
   }
 }
 
-/// A directory or ZIP archive source (prot/lip-sdk.3.scd, "sources").
-public interface IArchiveSource : IDisposable {
-  IReadOnlyList<string> Files();
+/// A directory or ZIP archive source (prot/lip-sdk.3.scd, "sources"), extending IArchiveReader.
+public interface IArchiveSource : Host.IArchiveReader {
+}
 
-  Task<byte[]> OpenAsync(string file, CancellationToken cancellationToken = default);
+/// Adapts an internal ISource to the public Lip.Sdk.Host.IArchiveReader interface.
+internal sealed class SourceArchiveReader(ISource inner, IReadOnlyList<string>? files = null)
+    : Host.IArchiveReader {
+  private readonly ISource _inner = inner;
+  private readonly IReadOnlyList<string> _files = files ?? [.. inner.Keys];
+
+  public IReadOnlyList<string> Files() => _files;
+
+  public async Task<byte[]> OpenAsync(string file, CancellationToken cancellationToken = default) {
+    cancellationToken.ThrowIfCancellationRequested();
+    await using Stream stream = await _inner.OpenRead(file);
+    using MemoryStream ms = new();
+    await stream.CopyToAsync(ms, cancellationToken);
+    return ms.ToArray();
+  }
+
+  public void Dispose() { }
+}
+
+/// Adapts a host Lip.Sdk.Host.IArchiveReader to the internal ISource interface.
+internal sealed class ArchiveReaderSource(Host.IArchiveReader inner) : ISource {
+  private readonly Host.IArchiveReader _inner = inner;
+
+  public IEnumerable<string> Keys => _inner.Files();
+
+  public async Task<Stream> OpenRead(string key) {
+    byte[] bytes = await _inner.OpenAsync(key, CancellationToken.None);
+    return new MemoryStream(bytes, writable: false);
+  }
+}
+
+/// A composite ISource combining an explicit manifest with optional additional archive files.
+internal sealed class ProvidedPackageSource(byte[] manifest, Host.IArchiveReader? archive) : ISource {
+  private readonly byte[] _manifest = manifest;
+  private readonly Host.IArchiveReader? _archive = archive;
+
+  public IEnumerable<string> Keys {
+    get {
+      yield return Mcmod.PackageFormat.FileName;
+      if (_archive is null) {
+        yield break;
+      }
+
+      foreach (string file in _archive.Files()) {
+        if (!string.Equals(file, Mcmod.PackageFormat.FileName, StringComparison.Ordinal)) {
+          yield return file;
+        }
+      }
+    }
+  }
+
+  public async Task<Stream> OpenRead(string key) {
+    if (string.Equals(key, Mcmod.PackageFormat.FileName, StringComparison.Ordinal)) {
+      return new MemoryStream(_manifest, writable: false);
+    }
+
+    if (_archive is null) {
+      throw new FileNotFoundException($"The package has no file '{key}'.");
+    }
+
+    byte[] bytes = await _archive.OpenAsync(key, CancellationToken.None);
+    return new MemoryStream(bytes, writable: false);
+  }
 }
 
 /// In-memory cache of git objects fetched by GitRemote; writes no file (prot/lip-sdk.3.scd,

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -41,29 +42,30 @@ type engineOpts struct {
 	Side               string
 	Platform           string
 	LegacyRoleVariants bool
-	BedrockLayout      *install.BedrockLayout
-	CurseForgeAPIKey   string
+	ProtectedDirs      []string
 	Game               host.GameProvider
 	Runner             host.CommandRunner
 	Confirmer          host.Confirmer
+	AssetHandler       host.AssetHandler
+	SourceProvider     host.SourceProvider
 	Env                host.Environment
 }
 
 // InstalledPackage is an installed package read from the state file
 // (prot/lip-sdk.3.scd, "engine").
 type InstalledPackage struct {
-	Identity    string   `json:"identity"`
-	ID          string   `json:"id"`
-	Variant     string   `json:"variant"`
-	Version     string   `json:"version"`
-	Name        *string  `json:"name,omitempty"`
-	Description *string  `json:"description,omitempty"`
-	Logo        *string  `json:"logo,omitempty"`
-	Tags        []string `json:"tags"`
-	Explicit    bool     `json:"explicit"`
-	Ref         string   `json:"ref"`
-	Files       []string `json:"files"`
-	Worlds      []string `json:"worlds,omitempty"`
+	Identity    string                     `json:"identity"`
+	ID          string                     `json:"id"`
+	Variant     string                     `json:"variant"`
+	Version     string                     `json:"version"`
+	Name        *string                    `json:"name,omitempty"`
+	Description *string                    `json:"description,omitempty"`
+	Logo        *string                    `json:"logo,omitempty"`
+	Tags        []string                   `json:"tags"`
+	Explicit    bool                       `json:"explicit"`
+	Ref         string                     `json:"ref"`
+	Files       []string                   `json:"files"`
+	AssetData   map[string]json.RawMessage `json:"assetData,omitempty"`
 }
 
 // InstalledList splits installed packages into explicit and implicit
@@ -78,17 +80,16 @@ type InstalledList struct {
 type Engine struct {
 	dir string
 
-	opts           engineOpts
-	env            host.Environment
-	side           string
-	rep            host.Reporter
-	client         *http.Client
-	cache          *fetch.HTTPCache
-	git            gitRemote
-	inst           *install.Installer
-	newID          func() string
-	levimc         *levimcClient
-	readCurseForge curseForgeReader
+	opts   engineOpts
+	env    host.Environment
+	side   string
+	rep    host.Reporter
+	client *http.Client
+	cache  *fetch.HTTPCache
+	git    gitRemote
+	inst   *install.Installer
+	newID  func() string
+	levimc *levimcClient
 }
 
 func newEngine(dir string, opts engineOpts, r host.Reporter) *Engine {
@@ -119,12 +120,15 @@ func newEngine(dir string, opts engineOpts, r host.Reporter) *Engine {
 		rep:    rep,
 		client: client,
 		cache:  cache,
-		inst:   &install.Installer{Reporter: rep, Runner: opts.Runner, Layout: opts.BedrockLayout, AppName: appName},
+		inst: &install.Installer{
+			Reporter:      rep,
+			Runner:        opts.Runner,
+			AssetHandler:  opts.AssetHandler,
+			ProtectedDirs: slices.Clone(opts.ProtectedDirs),
+			AppName:       appName,
+		},
 		newID:  newGUID,
 		levimc: &levimcClient{client: client},
-	}
-	if opts.CurseForgeAPIKey != "" {
-		e.readCurseForge = curseForgeKeyReader(client, opts.CurseForgeAPIKey)
 	}
 	e.git = &remoteGit{
 		client: &gitproto.RemoteClient{
@@ -240,7 +244,8 @@ func (s *mappedSequence) Next(ctx context.Context) (graph.Candidate, bool, error
 // newProvider returns the archive provider of one operation.
 func (e *Engine) newProvider() archiveProvider {
 	p := newProvider(e.git, e.cache, e.opts.GithubProxy, e.client)
-	p.readCurseForge = e.readCurseForge
+	p.sourceProvider = e.opts.SourceProvider
+	p.side = e.side
 	p.platform = e.opts.Platform
 	if p.platform == "" {
 		p.platform = hostenv.Platform(e.env)
@@ -672,7 +677,6 @@ func (e *Engine) Packages(ctx context.Context) ([]InstalledPackage, error) {
 		if files == nil {
 			files = []string{}
 		}
-		worlds := slices.Clone(p.Worlds)
 		out = append(out, InstalledPackage{
 			Identity:    install.LockedIdentity(p),
 			ID:          stringMember(p.Manifest, "id"),
@@ -685,7 +689,7 @@ func (e *Engine) Packages(ctx context.Context) ([]InstalledPackage, error) {
 			Explicit:    p.Explicit,
 			Ref:         p.Ref,
 			Files:       files,
-			Worlds:      worlds,
+			AssetData:   cloneAssetDataMap(p.AssetData),
 		})
 	}
 	return out, nil
@@ -733,8 +737,15 @@ func (e *Engine) openWorkspace(ctx context.Context) (*workspace, error) {
 	env.GameVersion = game
 	p := e.newProvider()
 	if pp, ok := p.(*provider); ok {
-		pp.platform = env.Platform // the platform of the entries of CurseForge
-		pp.gameVersion = game      // the files of CurseForge made for it
+		pp.side = env.Side
+		pp.platform = env.Platform
+		if gameVersion != nil {
+			cp := *gameVersion
+			pp.gameVersion = &cp
+		} else if game != "" {
+			gv := gameOfBuild(game, "")
+			pp.gameVersion = &gv
+		}
 	}
 	if recorded == nil {
 		if recorded, err = e.readToothLock(ctx, root, env, p, true); err != nil {
@@ -1520,15 +1531,7 @@ type plannedChange struct {
 // (prot/lip-workspace.7.scd, "Atomicity"). In a dry run, reports the plans
 // instead.
 func (e *Engine) execute(ctx context.Context, ws *workspace, op operation, cs changeSet) error {
-	// The changes are planned against the layout an operation that changes
-	// the workspace makes first; it is checked and made only when the
-	// operation may change the workspace (prot/lip-workspace.7.scd,
-	// "Environment and layout").
-	layout, err := install.PlanLayout(ws.root)
-	if err != nil {
-		return err
-	}
-	view := install.NewView(layout)
+	view := install.NewView()
 	remaining := make([]remainingPackage, len(ws.lock.Packages))
 	for i, p := range ws.lock.Packages {
 		remaining[i] = remainingPackage{pkg: p, origin: i}
@@ -1548,6 +1551,7 @@ func (e *Engine) execute(ctx context.Context, ws *workspace, op operation, cs ch
 	// The game the packages planned need (game.go), confirmed before the
 	// hook commands are asked about.
 	if cs.game == nil {
+		var err error
 		if cs.game, err = e.planGame(ctx, ws, op, e.plannedEntries(ws, cs)); err != nil {
 			return err
 		}
@@ -1565,6 +1569,7 @@ func (e *Engine) execute(ctx context.Context, ws *workspace, op operation, cs ch
 
 	var plans []plannedChange
 	installs := map[*install.Plan]bool{}
+	localStores := map[string]*archiveHandle{} // folded identity -> archiveHandle needing .lip/local storage
 	for ci, c := range cs.changes {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -1609,8 +1614,11 @@ func (e *Engine) execute(ctx context.Context, ws *workspace, op operation, cs ch
 			plans = append(plans, plannedChange{message: "Installing" + what,
 				pkg: cand.Identity() + "@" + cand.version.String(), plan: pl})
 			installs[pl] = true
+			if cand.archive != nil && cand.archive.localStore {
+				localStores[ref.Fold(cand.Identity())] = cand.archive
+			}
 			pkg := locked(cand, c.explicit, pl.OwnedFiles)
-			pkg.Worlds = slices.Clone(pl.Worlds)
+			pkg.AssetData = cloneAssetDataMap(pl.AssetData)
 			pkg.HooksConfirmed = hooks.confirmed[ci]
 			remaining = append(remaining, remainingPackage{pkg: pkg, origin: -1})
 		case markExplicitChange:
@@ -1632,19 +1640,6 @@ func (e *Engine) execute(ctx context.Context, ws *workspace, op operation, cs ch
 		}
 	}
 
-	hooksRun := slices.ContainsFunc(plans, func(p plannedChange) bool { return p.plan.RunsHooks() })
-	changesWorkspace := slices.ContainsFunc(plans, func(p plannedChange) bool { return p.plan.MayChange(hooksRun) })
-	if changesWorkspace {
-		if err := install.CheckLayout(layout); err != nil {
-			return err
-		}
-		if op.dryRun {
-			for _, m := range layout.DryRunMessages() {
-				e.info(m)
-			}
-		}
-	}
-
 	finalPackages := installed()
 	if cs.finish != nil {
 		finalPackages = cs.finish(finalPackages)
@@ -1662,6 +1657,27 @@ func (e *Engine) execute(ctx context.Context, ws *workspace, op operation, cs ch
 
 	if err := ctx.Err(); err != nil {
 		return err
+	}
+	// Persist archives returned by SourceProvider.ReadLocal with LocalStore == true
+	// into .lip/local/<sha256> before mutating the workspace (prot/lip-workspace.7.scd,
+	// "Content packages").
+	if len(localStores) > 0 {
+		for i := range final.Packages {
+			key := ref.Fold(install.LockedIdentity(&final.Packages[i]))
+			ah, ok := localStores[key]
+			if !ok {
+				continue
+			}
+			stored, err := storeLocalZip(ctx, ws.root, ah.providedManifest, ah.providedArchive)
+			if err != nil {
+				return err
+			}
+			source, err := ref.FromFile(stored, final.Packages[i].Variant)
+			if err != nil {
+				return err
+			}
+			final.Packages[i].Ref = source.String()
+		}
 	}
 	// The game is installed before the transaction: a failed transaction
 	// after a successful install leaves the new game in place.
@@ -1691,11 +1707,6 @@ func (e *Engine) execute(ctx context.Context, ws *workspace, op operation, cs ch
 	applied := int64(0)
 	defer func() { bar.doneAt(applied) }()
 	err = func() error {
-		if changesWorkspace {
-			if err := install.ApplyLayout(tx, layout); err != nil {
-				return err
-			}
-		}
 		// The files each package installed owns as its writes happened: hook
 		// commands may have changed which files matching preserve were kept
 		// (prot/lip-workspace.7.scd, "Installing and uninstalling"). Each
@@ -1717,18 +1728,57 @@ func (e *Engine) execute(ctx context.Context, ws *workspace, op operation, cs ch
 			applied++
 			bar.update(applied, "")
 		}
-		// Activating packs, after every package of the operation
-		// (prot/lip-workspace.7.scd, "Bedrock content").
-		var installPlans, uninstallPlans []*install.Plan
-		for _, p := range plans {
-			if installs[p.plan] {
-				installPlans = append(installPlans, p.plan)
-			} else {
-				uninstallPlans = append(uninstallPlans, p.plan)
+		// Phase 2 of AssetHandler: run FinalizeAssets inside the active
+		// transaction before commit and write returned FileWrites through the
+		// journal so any failure rolls back atomically.
+		if e.opts.AssetHandler != nil {
+			installedStates := []host.PackageAssetState{}
+			uninstalledStates := []host.PackageAssetState{}
+			for _, p := range plans {
+				types := slices.Clone(p.plan.AssetTypes)
+				if types == nil {
+					types = []string{}
+				}
+				if installs[p.plan] {
+					files := []string{}
+					if res := owned[ref.Fold(p.plan.Name)]; res != nil && res.OwnedFiles != nil {
+						files = slices.Clone(res.OwnedFiles)
+					}
+					installedStates = append(installedStates, host.PackageAssetState{
+						Identity:   p.plan.Name,
+						Files:      files,
+						AssetTypes: types,
+						AssetData:  cloneAssetDataMap(p.plan.AssetData),
+					})
+				} else {
+					files := slices.Clone(p.plan.OwnedFiles)
+					if files == nil {
+						files = []string{}
+					}
+					uninstalledStates = append(uninstalledStates, host.PackageAssetState{
+						Identity:   p.plan.Name,
+						Files:      files,
+						AssetTypes: types,
+						AssetData:  cloneAssetDataMap(p.plan.AssetData),
+					})
+				}
 			}
-		}
-		if err := e.inst.ActivatePacks(tx, ws.root, installPlans, uninstallPlans); err != nil {
-			return err
+			writes, err := e.opts.AssetHandler.FinalizeAssets(ctx, host.AssetFinalizeRequest{
+				Workspace:   ws.root,
+				Installed:   installedStates,
+				Uninstalled: uninstalledStates,
+			})
+			if err != nil {
+				if ctx != nil && ctx.Err() != nil {
+					return ctx.Err()
+				}
+				return &hostErr{err: err}
+			}
+			if len(writes) > 0 {
+				if err := e.inst.WriteFinalizedFiles(tx, ws.root, writes); err != nil {
+					return err
+				}
+			}
 		}
 		packages := make([]pkgmodel.LockedPackage, len(final.Packages))
 		for i, p := range final.Packages {
@@ -1859,11 +1909,11 @@ func (e *Engine) pinnedCandidate(ctx context.Context, ws *workspace, p *pkgmodel
 		if err != nil {
 			return nil, err
 		}
-		// The packages of CurseForge are in no repository and have no commit,
-		// nor have the content packages of levimc.internal (internal.go).
-		cf := source.Kind == ref.KindSpec && isCurseForge(source.Target)
+		// Packages from a host SourceProvider have no commit, nor do content
+		// packages of levimc.internal (internal.go).
+		provided := source.Kind == ref.KindSpec && ws.provider.IsProvided(source.Target)
 		internal := source.Kind == ref.KindSpec && pkgmodel.IsInternalID(source.Target)
-		spec := source.Kind == ref.KindSpec && !cf && !internal
+		spec := source.Kind == ref.KindSpec && !provided && !internal
 		if spec && p.Commit == "" {
 			return nil, &pkgfile.LockFormatError{Message: fmt.Sprintf("The entry of '%s' has no \"commit\""+
 				" field, which every package from a remote repository (%s) must have.",
@@ -1888,8 +1938,8 @@ func (e *Engine) pinnedCandidate(ctx context.Context, ws *workspace, p *pkgmodel
 					return nil, perr
 				}
 				h, err = provider.Open(ctx, plain)
-			} else if cf {
-				h, err = provider.OpenVersion(ctx, source.Target, specVersion{Version: version, Tag: version.String()})
+			} else if provided {
+				h, err = provider.OpenVersion(ctx, source.Target, p.Variant, specVersion{Version: version, Tag: version.String()})
 			} else if spec {
 				h, err = provider.OpenCommit(ctx, source.Target, commit)
 			} else {

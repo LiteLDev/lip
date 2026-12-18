@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -22,10 +23,10 @@ import java.util.regex.Pattern;
 /**
  * The state file {@code .lip/state.json} (workspace 7.1, state.schema.json). Immutable.
  * <p>
- * Rewriting it keeps what this engine does not change (state.json(5), "Members"): the {@code overrides} of a package
- * that the operation keeps installed, and the members of the file and of its packages that state.json(5) does not
- * describe, which are written back after the described ones. A package that the operation installs records the
- * files that it overrode.
+ * Rewriting it keeps what this engine does not change (state.json(5), "Members"): {@code asset_data},
+ * {@code overrides}, {@code hooks_confirmed}, and the members of the file and of its packages that state.json(5) does
+ * not describe, which are written back after the described ones. Legacy top-level {@code worlds} is normalized on read
+ * into {@code asset_data["mcworld"]} and never written back out.
  */
 final class StateFile {
     static final String PATH = ".lip/state.json";
@@ -33,13 +34,9 @@ final class StateFile {
     private static final Pattern SHA256 = Pattern.compile("[0-9a-f]{64}");
     private static final Set<String> FILE_MEMBERS = new HashSet<>(Arrays.asList("format", "side", "platform", "game", "packages"));
     private static final Set<String> PACKAGE_MEMBERS = new HashSet<>(Arrays.asList(
-            "manifest", "variant", "explicit", "ref", "commit", "files", "worlds", "hooks_confirmed", "overrides"));
+            "manifest", "variant", "explicit", "ref", "commit", "files", "asset_data", "worlds", "hooks_confirmed", "overrides"));
 
     final String side, platform;
-    /**
-     * The game of the workspace ({@code game}, lip-workspace(7), "The game"): its build and build hint; null when the
-     * file records none.
-     */
     final Game game;
     /** Installed packages in installation order. */
     final List<Pkg> packages;
@@ -53,20 +50,17 @@ final class StateFile {
         final boolean explicit;
         /** Owned files, workspace-relative and '/'-separated. */
         final List<String> files;
-        /** World directories written by "mcworld" assets of the package. */
-        final List<String> worlds;
+        /** Opaque per-asset-type JSON objects persisted by host AssetHandlers; null when absent. */
+        final Map<String, String> assetData;
         /** The hooks hash the user let run ({@code hooks_confirmed}, {@link Hooks}); null when none. */
         final String hooksConfirmed;
-        /**
-         * The files of other packages that this package overrode ({@code overrides}, lip-workspace(7), "Installing and
-         * uninstalling"), as read or as the operation that installed it recorded them; null when none.
-         */
+        /** The files of other packages that this package overrode; null when none. */
         final JsonArray overrides;
         /** The members of the package that state.json(5) does not describe, kept as read. */
         private final JsonObject unknown;
 
         Pkg(Manifest manifest, String variant, boolean explicit, String ref, String commit, List<String> files) {
-            this(manifest, variant, explicit, ref, commit, files, null);
+            this(manifest, variant, explicit, ref, commit, files, null, null, null, null);
         }
 
         Pkg(Manifest manifest, String variant, boolean explicit, String ref, String commit, List<String> files,
@@ -74,29 +68,27 @@ final class StateFile {
             this(manifest, variant, explicit, ref, commit, files, null, hooksConfirmed, null, null);
         }
 
-        /** A package an operation installs, with the files of other packages that it overrode ({@code overrides}, or null). */
         Pkg(Manifest manifest, String variant, boolean explicit, String ref, String commit, List<String> files,
-            String hooksConfirmed, JsonArray overrides) {
-            this(manifest, variant, explicit, ref, commit, files, null, hooksConfirmed,
+            Map<String, String> assetData, String hooksConfirmed, JsonArray overrides) {
+            this(manifest, variant, explicit, ref, commit, files, assetData, hooksConfirmed,
                     overrides == null || overrides.size() == 0 ? null : overrides, null);
         }
 
         private Pkg(Manifest manifest, String variant, boolean explicit, String ref, String commit, List<String> files,
-                    List<String> worlds, String hooksConfirmed, JsonArray overrides, JsonObject unknown) {
-            this.hooksConfirmed = hooksConfirmed;
-            this.overrides = overrides == null ? null : overrides.deepCopy();
-            this.unknown = unknown == null ? new JsonObject() : unknown.deepCopy();
+                    Map<String, String> assetData, String hooksConfirmed, JsonArray overrides, JsonObject unknown) {
             this.manifest = manifest;
             this.variant = variant;
             this.explicit = explicit;
             this.ref = ref;
             this.commit = commit;
             this.files = Collections.unmodifiableList(new ArrayList<>(files));
-            this.worlds = worlds == null ? Collections.<String>emptyList()
-                    : Collections.unmodifiableList(new ArrayList<>(worlds));
+            this.assetData = assetData == null || assetData.isEmpty() ? null
+                    : Collections.unmodifiableMap(new LinkedHashMap<>(assetData));
+            this.hooksConfirmed = hooksConfirmed;
+            this.overrides = overrides == null ? null : overrides.deepCopy();
+            this.unknown = unknown == null ? new JsonObject() : unknown.deepCopy();
         }
 
-        /** Its {@code overrides}, by path in the order recorded; empty when none. */
         List<Override> overrides() {
             List<Override> out = new ArrayList<>();
             if (overrides == null) return out;
@@ -109,26 +101,19 @@ final class StateFile {
             return out;
         }
 
-        /** The identity: id, then '#' and the variant when not "". */
         String identity() {
             return variant.isEmpty() ? manifest.id : manifest.id + "#" + variant;
         }
 
-        /** This package with the package file {@code m} recorded instead. */
         Pkg withManifest(Manifest m) {
-            return new Pkg(m, variant, explicit, ref, commit, files, worlds, hooksConfirmed, overrides, unknown);
+            return new Pkg(m, variant, explicit, ref, commit, files, assetData, hooksConfirmed, overrides, unknown);
         }
 
-        /**
-         * This package as an operation that keeps it installed records it: requested explicitly or not, from the
-         * source {@code ref}; everything else, {@code overrides} and the members not described included, is kept.
-         */
         Pkg kept(boolean explicit, String ref) {
-            return new Pkg(manifest, variant, explicit, ref, commit, files, worlds, hooksConfirmed, overrides, unknown);
+            return new Pkg(manifest, variant, explicit, ref, commit, files, assetData, hooksConfirmed, overrides, unknown);
         }
     }
 
-    /** The game that the state file records: a build ("1.21.132.1") and its build hint ("", "windows" or "linux"). */
     static final class Game {
         private static final Pattern BUILD = Pattern.compile("[vV]?[0-9]+\\.[0-9]+\\.[0-9]+(\\.[0-9]+)?");
         final String build, buildHint;
@@ -138,21 +123,15 @@ final class StateFile {
             this.buildHint = buildHint == null ? "" : buildHint;
         }
 
-        /** Whether {@code build} is a build as the state file writes it. */
         static boolean isBuild(String build) {
             return build != null && BUILD.matcher(build).matches();
         }
     }
 
-    /** A file of another installed package that a package overrode (a member of {@code overrides}). */
     static final class Override {
-        /** The path of the file, workspace-relative and '/'-separated. */
         final String path;
-        /** The identity of the package whose file it is. */
         final String owner;
-        /** The SHA-256 of the saved copy, {@code .lip/overrides/<backup>}. */
         final String backup;
-        /** Whether the saved copy had mode 0755 off Windows. */
         final boolean executable;
 
         Override(String path, String owner, String backup, boolean executable) {
@@ -184,17 +163,14 @@ final class StateFile {
         this.unknown = unknown == null ? new JsonObject() : unknown.deepCopy();
     }
 
-    /** This state file with {@code packages} installed instead, keeping the members not described. */
     StateFile with(List<Pkg> packages) {
         return new StateFile(side, platform, game, packages, unknown);
     }
 
-    /** This state file recording {@code game} instead (null: none). */
     StateFile with(Game game) {
         return new StateFile(side, platform, game, packages, unknown);
     }
 
-    /** Reads a state file; an invalid one is {@code INVALID_WORKSPACE}, worded as lip words it. */
     static StateFile parse(byte[] data) throws PackageException {
         boolean otherFormat = false;
         try {
@@ -203,7 +179,6 @@ final class StateFile {
             JsonObject o = v.getAsJsonObject();
             JsonElement format = o.get("format");
             if (!Manifest.isNumber(format, 4)) {
-                // lip: another integer is another format; a missing or non-integer one is an invalid file.
                 otherFormat = format != null && format.isJsonPrimitive() && format.getAsJsonPrimitive().isNumber()
                         && format.getAsBigDecimal().stripTrailingZeros().scale() <= 0;
                 throw new IllegalArgumentException("'format' is not 4");
@@ -244,20 +219,19 @@ final class StateFile {
                 if (commit != null && !COMMIT.matcher(commit).matches()) throw new IllegalArgumentException("commit '" + commit + "'");
                 List<String> files = Manifest.strings(p, "files");
                 if (files == null) throw new IllegalArgumentException("a package lacks files");
-                List<String> worlds = Manifest.strings(p, "worlds");
+                Map<String, String> assetData = parseAssetData(p);
                 String hooks = Manifest.string(p, "hooks_confirmed", false);
                 if (hooks != null && !Hooks.isHash(hooks)) throw new IllegalArgumentException("hooks_confirmed '" + hooks + "'");
                 JsonArray overrides = overrides(p);
                 String variant = Manifest.string(p, "variant", true), id = Manifest.string(manifest, "id", false);
                 if (id != null && SourceChecks.isGame(id)) {
-                    // An old record of the game as a package (bds): the game, not a package; its files stay.
                     String build = Virtual.build(Manifest.string(manifest, "version", false));
                     if (game == null && build != null) game = new Game(build, variant);
                     continue;
                 }
                 Manifest m = Manifest.of(manifest);
                 pkgs.add(new Pkg(m, variant, explicit.getAsBoolean(),
-                        Manifest.string(p, "ref", true), commit, files, worlds, hooks, overrides, unknown(p, PACKAGE_MEMBERS)));
+                        Manifest.string(p, "ref", true), commit, files, assetData, hooks, overrides, unknown(p, PACKAGE_MEMBERS)));
             }
             return new StateFile(side, platform, game, pkgs, unknown(o, FILE_MEMBERS));
         } catch (IllegalArgumentException | PackageException e) {
@@ -269,7 +243,31 @@ final class StateFile {
         }
     }
 
-    /** The {@code overrides} of a package, validated against state.schema.json; null when it has none. */
+    private static Map<String, String> parseAssetData(JsonObject p) {
+        Map<String, String> out = null;
+        JsonElement ad = p.get("asset_data");
+        if (ad != null) {
+            if (!ad.isJsonObject()) throw new IllegalArgumentException("'asset_data' is not an object");
+            out = new LinkedHashMap<>();
+            for (Map.Entry<String, JsonElement> e : ad.getAsJsonObject().entrySet()) {
+                if (!e.getValue().isJsonObject()) {
+                    throw new IllegalArgumentException("'asset_data'['" + e.getKey() + "'] is not an object");
+                }
+                out.put(e.getKey(), e.getValue().toString());
+            }
+        }
+        List<String> worlds = Manifest.strings(p, "worlds");
+        if (worlds != null && !worlds.isEmpty() && (out == null || !out.containsKey("mcworld"))) {
+            if (out == null) out = new LinkedHashMap<>();
+            JsonObject mcworld = new JsonObject();
+            JsonArray arr = new JsonArray();
+            for (String w : worlds) arr.add(w);
+            mcworld.add("worlds", arr);
+            out.put("mcworld", mcworld.toString());
+        }
+        return out == null || out.isEmpty() ? null : out;
+    }
+
     private static JsonArray overrides(JsonObject p) {
         JsonElement v = p.get("overrides");
         if (v == null) return null;
@@ -289,14 +287,13 @@ final class StateFile {
         return v.getAsJsonArray();
     }
 
-    /** The members of {@code o} whose names are not in {@code described}. */
     private static JsonObject unknown(JsonObject o, Set<String> described) {
         JsonObject out = new JsonObject();
         for (Map.Entry<String, JsonElement> e : o.entrySet()) if (!described.contains(e.getKey())) out.add(e.getKey(), e.getValue());
         return out;
     }
 
-    /** The state file as JSON (UTF-8, indented). */
+    /** The state file as JSON (UTF-8, indented). Emits {@code asset_data} only, never top-level {@code worlds}. */
     byte[] toJson() {
         JsonObject o = new JsonObject();
         o.addProperty("format", 4);
@@ -319,10 +316,16 @@ final class StateFile {
             JsonArray files = new JsonArray();
             for (String f : p.files) files.add(f);
             j.add("files", files);
-            if (!p.worlds.isEmpty()) {
-                JsonArray worlds = new JsonArray();
-                for (String w : p.worlds) worlds.add(w);
-                j.add("worlds", worlds);
+            if (p.assetData != null && !p.assetData.isEmpty()) {
+                JsonObject adObj = new JsonObject();
+                for (Map.Entry<String, String> e : p.assetData.entrySet()) {
+                    JsonElement parsed = TextFormats.parseJson(e.getValue().getBytes(StandardCharsets.UTF_8));
+                    if (!parsed.isJsonObject()) {
+                        throw new IllegalArgumentException("asset_data['" + e.getKey() + "'] is not a JSON object");
+                    }
+                    adObj.add(e.getKey(), parsed);
+                }
+                j.add("asset_data", adObj);
             }
             if (p.hooksConfirmed != null) j.addProperty("hooks_confirmed", p.hooksConfirmed);
             if (p.overrides != null) j.add("overrides", p.overrides.deepCopy());

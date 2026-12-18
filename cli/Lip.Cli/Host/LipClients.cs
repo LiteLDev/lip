@@ -1,9 +1,9 @@
 using System.IO.Abstractions;
 using Lip.Cli.Infrastructure;
+using Lip.Cli.Modules.Catalog;
+using Lip.Cli.Modules.CurseForge;
 using Lip.Sdk;
-using Lip.Sdk.Catalog;
 using Lip.Sdk.Config;
-using Lip.Sdk.CurseForge;
 using Lip.Sdk.Engine;
 using Lip.Sdk.Host;
 using Lip.Sdk.PackageFile;
@@ -13,6 +13,7 @@ namespace Lip.Cli.Host;
 /// Thin CLI host composition over lip-sdk(3) modules: holds HostServices, ConfigStore,
 /// CatalogClient, CurseForgeClient, and opens Engine instances for a workspace.
 public sealed class LipWorkspace {
+  private static readonly string[] s_protectedDirs = [CliAssetHandler.ModsDirectory];
   private readonly Func<Stream>? _hookOutput;
   private Engine? _engine;
   private string? _engineProxy;
@@ -29,9 +30,9 @@ public sealed class LipWorkspace {
     WorkspaceRoot = fileSystem.Path.GetFullPath(workspaceRoot);
     _hookOutput = hookOutput;
     ConfigStore = Config.Open(host, WorkspaceRoot);
-    Catalog = Lip.Sdk.Catalog.Catalog.Open(
+    Catalog = Lip.Cli.Modules.Catalog.Catalog.Open(
         new CatalogOptions("server", GameSetup.ServerPlatform), host);
-    CurseForge = Lip.Sdk.CurseForge.CurseForge.Open(CurseForgeApiKey.Value, host);
+    CurseForge = Lip.Cli.Modules.CurseForge.CurseForge.Open(CurseForgeApiKey.Value, host);
   }
 
   public IFileSystem FileSystem { get; }
@@ -58,7 +59,7 @@ public sealed class LipWorkspace {
     _engineProxy = effectiveProxy;
     _engine = EngineFactory.Open(
         WorkspaceRoot,
-        new EngineOptions("server", GameSetup.ServerPlatform, effectiveProxy),
+        new EngineOptions("server", GameSetup.ServerPlatform, effectiveProxy, ProtectedDirs: s_protectedDirs),
         Host);
     return _engine;
   }
@@ -68,7 +69,7 @@ public sealed class LipWorkspace {
     string effectiveProxy = await EffectiveGithubProxyAsync(cancellationToken);
     return EngineFactory.Open(
         WorkspaceRoot,
-        new EngineOptions("server", GameSetup.ServerPlatform, effectiveProxy),
+        new EngineOptions("server", GameSetup.ServerPlatform, effectiveProxy, ProtectedDirs: s_protectedDirs),
         Host);
   }
 
@@ -146,7 +147,9 @@ public static class LipClients {
         Confirmer: new UserInteractionConfirmer(
             userInteraction,
             systemPreparer,
-            () => workspace ?? fileSystem.Directory.GetCurrentDirectory()));
+            () => workspace ?? fileSystem.Directory.GetCurrentDirectory()),
+        AssetHandler: new CliAssetHandler(fileSystem),
+        SourceProvider: new CliSourceProvider(fileSystem, environment, CurseForgeApiKey.Value));
   }
 
   public static void UseOptions(

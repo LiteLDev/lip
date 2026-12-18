@@ -465,122 +465,42 @@ public class EngineTests {
   }
 
   [Fact]
-  public async Task ImportModFolderThenRelease_CopiesTheFolderAndOwnsNothing() {
+  public async Task ReleaseLocalOwner_DropsOnlyDroppableLocalOwnerAndTouchesNoContentFiles() {
     // Arrange
     WorkspaceHarness ws = new(withGame: true, hostGame: false);
-    string source = ws.Fs.Path.Join(ws.Root, "..", "incoming");
-    ws.Fs.AddFile(ws.Fs.Path.Join(source, "manifest.json"), new("{}"));
-    ws.Fs.AddFile(ws.Fs.Path.Join(source, "Mine.dll"), new("dll"));
+    string pkgDir = ws.Fs.Path.Join(ws.Root, "..", "localpkg");
+    ws.Fs.AddFile(ws.Fs.Path.Join(pkgDir, "lip.toml"), new(WorkspaceHarness.LipToml(
+        "example.com/localmod", "1.0.0",
+        WorkspaceHarness.SelfAsset("Mine.dll", "mods/Mine/Mine.dll"))));
+    ws.Fs.AddFile(ws.Fs.Path.Join(pkgDir, "Mine.dll"), new("dll"));
+    await ws.Service.Install([pkgDir], _accept);
+    Assert.True(ws.Exists("mods/Mine/Mine.dll"));
+
+    // Invalid prefixes return false and change nothing.
+    Assert.False(await ws.Service.ReleaseLocalOwner("", TestContext.Current.CancellationToken));
+    Assert.False(await ws.Service.ReleaseLocalOwner("../x", TestContext.Current.CancellationToken));
+    Assert.False(await ws.Service.ReleaseLocalOwner("mods\\Mine", TestContext.Current.CancellationToken));
+    Assert.False(await ws.Service.ReleaseLocalOwner(".lip/local", TestContext.Current.CancellationToken));
 
     // Act
-    bool imported = await ws.Service.ImportModFolder(
-        "Mine", source, _ => true, TestContext.Current.CancellationToken);
-    bool released = await ws.Service.ReleaseModFolder(
-        "Mine", TestContext.Current.CancellationToken);
+    bool released = await ws.Service.ReleaseLocalOwner("mods/Mine/", TestContext.Current.CancellationToken);
 
-    // Assert
-    Assert.True(imported);
+    // Assert: state record dropped, workspace files untouched.
     Assert.True(released);
+    Assert.DoesNotContain(await ws.List(), p => p.Identity == "example.com/localmod");
     Assert.Equal("dll", ws.Fs.File.ReadAllText(ws.Path("mods/Mine/Mine.dll")));
-    Assert.False(await ws.Service.ImportModFolder(
-        "../x", source, _ => true, TestContext.Current.CancellationToken));
-  }
-
-  [Fact]
-  public async Task ReleaseModFolder_OfAnImportedLocalMod_DropsItsRecordAndArchive() {
-    // Arrange (prot/lip-sdk.3.scd, "Mod folders")
-    WorkspaceHarness ws = new(withGame: true, hostGame: false);
-    string source = ws.Fs.Path.Join(ws.Root, "..", "incoming");
-    ws.Fs.AddFile(ws.Fs.Path.Join(source, "manifest.json"),
-        new("""{ "name": "Mine", "version": "1.0.0" }"""));
-    ws.Fs.AddFile(ws.Fs.Path.Join(source, "Mine.dll"), new("dll"));
-    string identity = await ws.Service.ImportLocalMod(source, _accept);
-
-    // Act
-    bool released = await ws.Service.ReleaseModFolder(
-        "Mine", TestContext.Current.CancellationToken);
-
-    // Assert: the files stay, owned by no package; the archive is no longer recorded.
-    Assert.True(released);
-    Assert.DoesNotContain(await ws.List(), p => p.Identity == identity);
-    Assert.Equal("dll", ws.Fs.File.ReadAllText(ws.Path("mods/Mine/Mine.dll")));
-    Assert.False(ws.Fs.Directory.Exists(ws.Path(".lip/local")));
   }
 
   [Theory]
   [InlineData("client", WorkspaceHarness.Platform)]
   [InlineData("server", "linux-arm64")]
-  public async Task ModFolder_StateFileOfAnotherSideOrPlatform_IsFalseAndChangesNothing(
+  public async Task ReleaseLocalOwner_StateFileOfAnotherSideOrPlatform_ReturnsFalse(
       string side, string platform) {
-    // Arrange (prot/lip-sdk.3.scd, "Mod folders")
     WorkspaceHarness ws = new(hostGame: false);
     ws.AddFile(".lip/state.json",
         $$"""{ "format": 4, "side": "{{side}}", "platform": "{{platform}}", "packages": [] }""");
-    string source = ws.Fs.Path.Join(ws.Root, "..", "incoming");
-    ws.Fs.AddFile(ws.Fs.Path.Join(source, "Mine.dll"), new("dll"));
 
-    // Act
-    bool imported = await ws.Service.ImportModFolder(
-        "Mine", source, _ => true, TestContext.Current.CancellationToken);
-    bool released = await ws.Service.ReleaseModFolder(
-        "Mine", TestContext.Current.CancellationToken);
-
-    // Assert
-    Assert.False(imported);
-    Assert.False(released);
-    Assert.False(ws.Exists("mods/Mine/Mine.dll"));
-  }
-
-  [Fact]
-  public async Task ImportLocalModThenRelease_InstallsAndUninstallsItsContentPackage() {
-    // Arrange (prot/lip-workspace.7.scd, "Content packages")
-    WorkspaceHarness ws = new(withGame: true, hostGame: false);
-    string source = ws.Fs.Path.Join(ws.Root, "..", "incoming");
-    ws.Fs.AddFile(ws.Fs.Path.Join(source, "manifest.json"),
-        new("""{ "name": "Mine", "version": "1.0.0" }"""));
-    ws.Fs.AddFile(ws.Fs.Path.Join(source, "Mine.dll"), new("dll"));
-
-    // Act
-    string identity = await ws.Service.ImportLocalMod(source, _accept);
-
-    // Assert: installed explicitly from its archive in .lip/local.
-    Assert.Equal("levimc.internal/mcmod/Mine", identity);
-    Assert.Equal("dll", ws.Fs.File.ReadAllText(ws.Path("mods/Mine/Mine.dll")));
-    InstalledPackage installed = Assert.Single(await ws.List(), p => p.Identity == identity);
-    Assert.True(installed.Explicit);
-    Assert.Equal("1.0.0", installed.Version);
-    Assert.StartsWith(ws.Fs.Path.Join(ws.Root, ".lip", "local"), Ref.Parse(installed.Source!, allowFile: true).LocalPath);
-
-    // Act: another version of the mod replaces it.
-    ws.Fs.AddFile(ws.Fs.Path.Join(source, "manifest.json"),
-        new("""{ "name": "Mine", "version": "1.1.0" }"""));
-    await ws.Service.ImportLocalMod(source, _accept);
-
-    // Assert
-    Assert.Equal("1.1.0", Assert.Single(await ws.List(), p => p.Identity == identity).Version);
-
-    // Act
-    await ws.Service.ReleaseLocalMod(identity, _accept);
-
-    // Assert
-    Assert.DoesNotContain(await ws.List(), p => p.Identity == identity);
-    Assert.False(ws.Exists("mods/Mine/Mine.dll"));
-  }
-
-  [Fact]
-  public async Task ImportLocalMod_NotAMod_FailsAndChangesNothing() {
-    // Arrange
-    WorkspaceHarness ws = new(withGame: true, hostGame: false);
-    string source = ws.Fs.Path.Join(ws.Root, "..", "incoming");
-    ws.Fs.AddFile(ws.Fs.Path.Join(source, "readme.txt"), new("text"));
-    string before = ws.Fs.File.ReadAllText(ws.LockPath);
-
-    // Act & Assert
-    await Assert.ThrowsAsync<ArchiveUnavailableException>(
-        () => ws.Service.ImportLocalMod(source, _accept));
-    await Assert.ThrowsAsync<LipException>(
-        () => ws.Service.ReleaseLocalMod("example.com/pack", _accept));
-    Assert.Equal(before, ws.Fs.File.ReadAllText(ws.LockPath));
+    Assert.False(await ws.Service.ReleaseLocalOwner("mods/Mine/", TestContext.Current.CancellationToken));
   }
 
   #endregion

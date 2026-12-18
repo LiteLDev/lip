@@ -6,7 +6,6 @@ package org.levimc.lip.engine;
 
 import java.io.File;
 
-import org.levimc.lip.Cancel;
 import org.levimc.lip.LipException;
 import org.levimc.lip.host.Host;
 
@@ -15,6 +14,4 @@ public final class EngineFactory {
     private EngineFactory() { throw new UnsupportedOperationException(); }
 
     public static Engine open(File workspace, EngineOptions options, Host host) throws LipException { throw new UnsupportedOperationException(); }
-
-    public static LocalPackage readLocal(File path, String side, String platform, Cancel cancel) throws LipException { throw new UnsupportedOperationException(); }
 }

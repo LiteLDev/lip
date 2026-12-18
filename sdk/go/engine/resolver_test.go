@@ -144,7 +144,9 @@ func (f *fakeArchives) Open(_ context.Context, target ref.Ref) (*archiveHandle, 
 	return handle(target.Target, content, ""), nil
 }
 
-func (f *fakeArchives) ListVersions(_ context.Context, spec string) ([]specVersion, error) {
+func (f *fakeArchives) IsProvided(string) bool { return false }
+
+func (f *fakeArchives) ListVersions(_ context.Context, spec, _ string) ([]specVersion, error) {
 	f.listCount++
 	var out []specVersion
 	for tag := range f.repo(spec).tags {
@@ -159,7 +161,7 @@ func (f *fakeArchives) ListVersions(_ context.Context, spec string) ([]specVersi
 	return out, nil
 }
 
-func (f *fakeArchives) OpenVersion(_ context.Context, spec string, v specVersion) (*archiveHandle, error) {
+func (f *fakeArchives) OpenVersion(_ context.Context, spec, _ string, v specVersion) (*archiveHandle, error) {
 	f.opened = append(f.opened, spec+"@"+v.Tag)
 	c := f.repo(spec).tags[v.Tag]
 	content := f.repo(spec).commits[c]

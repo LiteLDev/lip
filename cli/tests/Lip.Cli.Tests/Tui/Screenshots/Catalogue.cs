@@ -1,5 +1,5 @@
 using System.Text.Json.Nodes;
-using Lip.Sdk.Catalog;
+using Lip.Cli.Modules.Catalog;
 using Semver;
 
 namespace Lip.Cli.Tests.Tui.Screenshots;

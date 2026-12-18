@@ -137,25 +137,13 @@ public class ResolverTest {
     @Test
     public void urlAndLocalSourcesAndModNames() throws Exception {
         server.files.put("example.com/mod.zip", TestHttps.zip("manifest.json", "{\"name\": \"CoolMod\"}", "libx.so", "x"));
-        server.files.put("example.com/bad.zip", TestHttps.zip("manifest.json", "{\"name\": \"-bad\"}"));
-        server.files.put("example.com/p.zip", TestHttps.zip("lip.toml", TestHttps.toml("example.com/p", "1.0.0", mcmod("https://example.com/mod.zip"))));
+        server.files.put("example.com/p.zip", TestHttps.zip("lip.toml", TestHttps.toml("example.com/p", "1.0.0", "")));
         Resolver.Candidate c = resolve("https://example.com/p.zip", null).get(0);
-        assertEquals("CoolMod", c.modName());
         assertEquals("example.com/p", c.identity);
-        int requests = server.requests.size(); // an installed mod's name comes from its mods/<name>/manifest.json
-        StateFile.Pkg p = new StateFile.Pkg(c.manifest, "", true, c.source.toString(), null,
-                Arrays.asList("mods/aaa/settings.json", "mods/CoolMod/libx.so", "mods/CoolMod/manifest.json"));
-        assertEquals("CoolMod", newResolver().installed(p).modName());
-        assertEquals(requests, server.requests.size());
         File dir = tmp.newFolder("local");
         Files.write(new File(dir, "lip.toml").toPath(),
-                TestHttps.toml("example.com/q", "1.0.0", mcmod("https://example.com/bad.zip")).getBytes(StandardCharsets.UTF_8));
-        try {
-            resolve(dir.getPath(), null).get(0).modName();
-            fail();
-        } catch (PackageException e) {
-            assertEquals(PackageException.Kind.INVALID_PACKAGE, e.kind);
-        }
+                TestHttps.toml("example.com/q", "1.0.0", "").getBytes(StandardCharsets.UTF_8));
+        assertEquals("1.0.0", resolve(dir.getPath(), null).get(0).version());
         File zip = new File(tmp.getRoot(), "q.zip");
         Files.write(zip.toPath(), TestHttps.zip("lip.toml", TestHttps.toml("example.com/q", "2.0.0", "")));
         expect(PackageException.Kind.NO_ENTRY_FOR_ENVIRONMENT, resolve(zip.getPath() + "#client", null));
@@ -224,16 +212,6 @@ public class ResolverTest {
         List<String> out = new ArrayList<>();
         for (Resolver.Member m : resolver.solve(Collections.singletonList(update), installed)) out.add(m.candidate.identity + "@" + m.candidate.version());
         assertEquals(Arrays.asList(C + "@2.0.0", B + "@2.0.0"), out);
-    }
-
-    @Test
-    public void modNameClashesBacktrack() throws Exception {
-        server.files.put("example.com/same.zip", TestHttps.zip("manifest.json", "{\"name\": \"Same\"}"));
-        server.files.put("example.com/other.zip", TestHttps.zip("manifest.json", "{\"name\": \"other\"}"));
-        pub(A, "1.0.0", mcmod("https://example.com/other.zip"));
-        pub(A, "2.0.0", mcmod("https://example.com/same.zip"));
-        pub(B, "1.0.0", mcmod("https://example.com/same.zip"));
-        assertEquals(Arrays.asList(A + "@1.0.0!", B + "@1.0.0!"), solve(Collections.emptyList(), B, A));
     }
 
     @Test

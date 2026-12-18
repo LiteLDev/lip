@@ -162,6 +162,46 @@ public final class LocalSources {
     }
 
     /**
+     * Writes a deterministic ZIP archive containing the given relative entry paths and byte payloads to
+     * {@code <workspace>/.lip/local/<sha256>} and returns that file.
+     */
+    public static File importEntries(File workspace, java.util.Map<String, byte[]> entries) throws IOException {
+        File base = localDir(workspace);
+        if (!base.isDirectory() && !base.mkdirs()) throw new IOException("cannot create " + base);
+        File tmp = new File(base, ".tmp-" + UUID.randomUUID());
+        try {
+            MessageDigest digest = sha256();
+            List<String> keys = new ArrayList<>(entries.keySet());
+            java.util.Collections.sort(keys);
+            try (OutputStream out = new DigestOutputStream(new FileOutputStream(tmp), digest);
+                 ZipOutputStream zip = new ZipOutputStream(out)) {
+                for (String key : keys) {
+                    ZipEntry e = new ZipEntry(key);
+                    e.setTime(entryTime());
+                    zip.putNextEntry(e);
+                    byte[] data = entries.get(key);
+                    if (data != null && data.length > 0) zip.write(data);
+                    zip.closeEntry();
+                }
+                zip.finish();
+            }
+            return store(base, tmp, hex(digest.digest()));
+        } finally {
+            Files.deleteIfExists(tmp.toPath());
+        }
+    }
+
+    /** Zips a directory into deterministic ZIP bytes in memory (used for wrapping adopted content). */
+    public static byte[] zipDirectoryToBytes(File directory) throws IOException {
+        java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream();
+        try (ZipOutputStream zip = new ZipOutputStream(baos)) {
+            zipTree(fileNode(directory), zip, "", 0);
+            zip.finish();
+        }
+        return baos.toByteArray();
+    }
+
+    /**
      * The time of every entry of a ZIP archive the store writes, so that the same files give the same archive:
      * 1980-01-01 00:00 local time, which ZipEntry writes as that DOS time whatever the time zone.
      */

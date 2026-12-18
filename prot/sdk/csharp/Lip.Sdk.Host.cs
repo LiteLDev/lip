@@ -16,6 +16,7 @@
 
 using Lip.Sdk.Versions;
 using System.Net.Http;
+using System.Text.Json;
 
 namespace Lip.Sdk.Host;
 
@@ -69,6 +70,171 @@ public sealed record HookConfirmation(
     string Version,
     bool Uninstall,
     IReadOnlyList<string> Commands);
+
+/// <summary>
+/// Read-only archive interface exchanged between the SDK and host interfaces
+/// (prot/lip-sdk.3.scd, "host").
+/// </summary>
+public interface IArchiveReader : IDisposable {
+  IReadOnlyList<string> Files();
+
+  Task<byte[]> OpenAsync(string file, CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// Request passed to IAssetHandler.PlanInstallAsync during early validation
+/// (prot/lip-sdk.3.scd, "Host interfaces").
+/// </summary>
+public sealed record AssetPlanRequest(
+    string Workspace,
+    string PackageIdentity,
+    string PackageVersion,
+    string AssetType,
+    string AssetHint,
+    IArchiveReader Archive,
+    JsonElement? ExistingState = null);
+
+/// <summary>
+/// One file write planned by IAssetHandler.PlanInstallAsync (prot/lip-sdk.3.scd, "Host
+/// interfaces").
+/// </summary>
+public sealed record PlannedWrite(
+    string Dest,
+    IArchiveReader? SourceArchive = null,
+    string? SourceKey = null,
+    byte[]? Content = null,
+    bool Owned = true,
+    bool SkipIfExists = false);
+
+/// <summary>
+/// Result returned by IAssetHandler.PlanInstallAsync (prot/lip-sdk.3.scd, "Host interfaces").
+/// </summary>
+public sealed record AssetPlanResult(
+    IReadOnlyList<PlannedWrite> Writes,
+    JsonElement? State = null);
+
+/// <summary>
+/// One package's files, asset types and persisted asset_data passed to
+/// IAssetHandler.FinalizeAssetsAsync and ScanUnownedAsync.
+/// </summary>
+public sealed record PackageAssetState(
+    string Identity,
+    IReadOnlyList<string> Files,
+    IReadOnlyList<string> AssetTypes,
+    IReadOnlyDictionary<string, JsonElement>? AssetData = null);
+
+/// <summary>
+/// Request passed to IAssetHandler.FinalizeAssetsAsync inside the active transaction before
+/// commit (prot/lip-sdk.3.scd, "Host interfaces").
+/// </summary>
+public sealed record AssetFinalizeRequest(
+    string Workspace,
+    IReadOnlyList<PackageAssetState> Installed,
+    IReadOnlyList<PackageAssetState> Uninstalled);
+
+/// <summary>
+/// One journaled file write returned by IAssetHandler.FinalizeAssetsAsync (prot/lip-sdk.3.scd,
+/// "Host interfaces").
+/// </summary>
+public sealed record FileWrite(string Path, byte[] Content);
+
+/// <summary>
+/// Request passed to IAssetHandler.ScanUnownedAsync during Engine.AdoptAsync
+/// (prot/lip-sdk.3.scd, "Host interfaces").
+/// </summary>
+public sealed record UnownedScanRequest(
+    string Workspace,
+    string Side,
+    string Platform,
+    IReadOnlyList<PackageAssetState> Installed);
+
+/// <summary>
+/// One unowned content item returned by IAssetHandler.ScanUnownedAsync (prot/lip-sdk.3.scd,
+/// "Host interfaces").
+/// </summary>
+public sealed record AdoptedContent(
+    string Id,
+    string Version,
+    string Name,
+    string AssetType,
+    string Label,
+    byte[] Manifest,
+    string ContentPath,
+    string ContentFileName,
+    IReadOnlyList<string> Files,
+    IReadOnlyDictionary<string, JsonElement>? AssetData = null);
+
+/// <summary>
+/// Handles non-built-in asset types (any asset type other than "self" and "zip") in two
+/// transactional phases and discovers unowned content during Engine.AdoptAsync
+/// (prot/lip-sdk.3.scd, "Host interfaces").
+/// </summary>
+public interface IAssetHandler {
+  bool Handles(string assetType);
+
+  Task<AssetPlanResult> PlanInstallAsync(
+      AssetPlanRequest request,
+      CancellationToken cancellationToken);
+
+  Task<IReadOnlyList<FileWrite>> FinalizeAssetsAsync(
+      AssetFinalizeRequest request,
+      CancellationToken cancellationToken);
+
+  Task<IReadOnlyList<AdoptedContent>> ScanUnownedAsync(
+      UnownedScanRequest request,
+      CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// Remote source location and workspace environment passed to ISourceProvider
+/// (prot/lip-sdk.3.scd, "Host interfaces").
+/// </summary>
+public sealed record SourceQuery(
+    string Location,
+    string Variant,
+    string Side,
+    string Platform,
+    GameVersion? GameVersion = null);
+
+/// <summary>
+/// One candidate version returned by ISourceProvider.ListVersionsAsync (prot/lip-sdk.3.scd,
+/// "Host interfaces").
+/// </summary>
+public sealed record ProvidedVersion(string Version);
+
+/// <summary>
+/// Synthetic package returned by ISourceProvider.ReadPackageAsync or ReadLocalAsync
+/// (prot/lip-sdk.3.scd, "Host interfaces").
+/// </summary>
+public sealed record ProvidedPackage(
+    byte[] Manifest,
+    IArchiveReader? Archive = null,
+    bool LocalStore = false,
+    string? ContentType = null,
+    string? Name = null);
+
+/// <summary>
+/// Resolves third-party remote sources (such as CurseForge) and local content packages not
+/// natively recognized by the core SDK (prot/lip-sdk.3.scd, "Host interfaces").
+/// </summary>
+public interface ISourceProvider {
+  bool HandlesLocation(string location);
+
+  Task<IReadOnlyList<ProvidedVersion>> ListVersionsAsync(
+      SourceQuery query,
+      CancellationToken cancellationToken);
+
+  Task<ProvidedPackage> ReadPackageAsync(
+      SourceQuery query,
+      string version,
+      CancellationToken cancellationToken);
+
+  Task<ProvidedPackage?> ReadLocalAsync(
+      string path,
+      string side,
+      string platform,
+      CancellationToken cancellationToken);
+}
 
 /// <summary>
 /// The game of a workspace (prot/lip-sdk.3.scd, "Host interfaces"; prot/lip-package.7.scd, "The
@@ -202,4 +368,6 @@ public sealed record HostServices(
     IGameProvider? GameProvider = null,
     ICommandRunner? CommandRunner = null,
     IReporter? Reporter = null,
-    IConfirmer? Confirmer = null);
+    IConfirmer? Confirmer = null,
+    IAssetHandler? AssetHandler = null,
+    ISourceProvider? SourceProvider = null);

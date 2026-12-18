@@ -63,7 +63,7 @@ public class ManifestTest {
         assertNull(m.entry("", "client", "win-x64"));
         assertNull(m.entry("client", "client", "android-arm64"));
         assertEquals("1.4.*", e.deps.get("github.com/LiteLDev/LeviLamina#client"));
-        assertEquals("https://github.com/Example/Mod/releases/download/v1.2.0/mod.zip", e.mcmod().urls.get(0));
+        assertEquals("https://github.com/Example/Mod/releases/download/v1.2.0/mod.zip", e.assets.get(0).urls.get(0));
         assertEquals(Arrays.asList("echo 1.2.0"), e.postInstall);
         Manifest.Asset self = e.assets.get(1);
         assertEquals(Manifest.Place.Form.DIRECTORY, self.place.get(0).form);
@@ -148,11 +148,11 @@ public class ManifestTest {
                 + " { type = \"mcworld\", urls = [\"https://example.com/w.mcworld\"] }, { type = \"mcaddon\", src = \"a.mcaddon\" },"
                 + " { type = \"mcmod\", src = \"mods/m.zip\" }]").entry("", "client", "android-arm64");
         assertEquals("content/packs/a.mcpack", e.assets.get(0).src);
-        assertTrue(e.assets.get(0).embedded() && e.assets.get(0).bedrock() && e.assets.get(0).urls.isEmpty());
+        assertTrue(e.assets.get(0).embedded() && !e.assets.get(0).isBuiltIn() && e.assets.get(0).urls.isEmpty());
         assertFalse(e.assets.get(1).embedded());
         assertEquals("https://example.com/w.mcworld", e.assets.get(1).urls.get(0));
-        assertTrue(e.hasPacks());
-        assertEquals("mods/m.zip", e.mcmod().src);
+        assertTrue(e.hasAssetType("mcpack"));
+        assertEquals("mods/m.zip", e.assets.get(3).src);
         String[] bad = {
                 "{ type = \"mcpack\" }", // neither
                 "{ type = \"mcpack\", src = \"a.mcpack\", urls = [\"https://example.com/a\"] }", // both

@@ -126,9 +126,11 @@ public class EngineTest {
 
     @Test
     public void placesFilesAndUninstallsWithPreserveAndPurge() throws Exception {
-        server.files.put("example.com/mod.zip", TestHttps.zip("manifest.json", "{\"name\": \"CoolMod\"}", "libcool.so", "c"));
+        engine.protectedDirs(Collections.singletonList("mods"));
+        server.files.put("example.com/extra.zip", TestHttps.zip("libcool.so", "c"));
         String entry = "preserve = [\"config/*.json\"]\npurge = [\"logs/\", \"cache/*.tmp\"]\n" + self("bin/a.so", "lib/a.so",
-                "data/", "res/", "cfg/*.json", "config/").replace("] }]", "] }, { type = \"mcmod\", urls = [\"https://example.com/mod.zip\"] }]");
+                "data/", "res/", "cfg/*.json", "config/").replace("] }]",
+                "] }, { type = \"zip\", urls = [\"https://example.com/extra.zip\"], place = [{ src = \"libcool.so\", dest = \"mods/CoolMod/libcool.so\" }] }]");
         String p = local("p1", "example.com/p/one", "1.0.0", entry, "bin/a.so", "a", "data/x.txt", "x", "data/sub/y.txt", "y",
                 "cfg/main.json", "new", "cfg/other.json", "o", "cfg/readme.md", "r");
         write(ws, "config/main.json", "user");
@@ -144,7 +146,6 @@ public class EngineTest {
         InstalledPackage one = s.packages().get(0);
         assertTrue(one.explicit());
         assertEquals(Source.fileUri(p), one.source());
-        assertEquals("CoolMod", one.modName());
         assertFalse(one.files().contains("config/main.json"));
         assertTrue(one.files().contains("mods/CoolMod/libcool.so"));
         assertFalse(Engine.hasJournal(ws));
@@ -209,7 +210,7 @@ public class EngineTest {
     public void theGameOfTheInstanceSatisfiesTheClientGameWhichIsNeverFetched() throws Exception {
         // lip-package(7), "The client game": a virtual package; the instance's game must satisfy the range.
         Engine game = TestGame.on(new Engine(ws, new Config(tmp.newFolder("c-game"), new File(tmp.getRoot(), "cache")),
-                server.client, "android-arm64", null, null), "1.21.132.1");
+                server.client, "android-arm64", null), "1.21.132.1");
         String mod = local("g", "example.com/p/game-mod", "1.0.0", "deps = { \"github.com/litelDev/Minecraft\" = \">=1.21.130 <1.22.0\" }\n"
                 + self("g.txt", "g.txt"), "g.txt", "g");
         game.reporter(listener).install(Collections.singletonList(mod), new OperationOptions(false, false, false), new Cancel());
@@ -221,7 +222,7 @@ public class EngineTest {
         game.reporter(listener).install(Collections.singletonList(patch), new OperationOptions(false, false, false), new Cancel());
 
         Engine old = TestGame.on(new Engine(tmp.newFolder("ws-old"), new Config(tmp.newFolder("c-old"), new File(tmp.getRoot(), "cache")),
-                server.client, "android-arm64", null, null), "1.21.120.2");
+                server.client, "android-arm64", null), "1.21.120.2");
         // The host is asked for another game, which this one cannot install.
         PackageException e = failure(PackageException.Kind.GAME_VERSION_UNSUPPORTED,
                 () -> old.reporter(listener).install(Collections.singletonList(mod), new OperationOptions(false, false, false), new Cancel()));
@@ -268,7 +269,7 @@ public class EngineTest {
         assertTrue(exists("hook-ran")); // hook commands are not undone
         assertArrayEquals(state, Files.readAllBytes(new File(ws, StateFile.PATH).toPath()));
         assertFalse(Engine.hasJournal(ws));
-        assertArrayEquals(new String[] {".lip", "h.txt", "hook-ran", "mods"}, sorted(ws.list()));
+        assertArrayEquals(new String[] {".lip", "h.txt", "hook-ran"}, sorted(ws.list()));
 
         engine.reporter(listener).update(Collections.<String>emptyList(), new OperationOptions(false, true, false), new Cancel()); // scripts off
         assertEquals("v2", read("h.txt"));
@@ -435,14 +436,6 @@ public class EngineTest {
         assertFalse(exists("marker") || exists("y.txt"));
         assertEquals("x", read("shared.txt"));
         assertArrayEquals(state, Files.readAllBytes(new File(ws, StateFile.PATH).toPath()));
-
-        File other = tmp.newFolder("linked");
-        Files.createSymbolicLink(new File(other, "mods").toPath(), tmp.newFolder("elsewhere").toPath());
-        Engine e = new Engine(other, new Config(tmp.newFolder("c2"), tmp.newFolder("k2")), server.client, "android-arm64", null);
-        failure(PackageException.Kind.INVALID_WORKSPACE, () -> e.reporter(listener).install(Collections.singletonList(
-                local("w", "example.com/p/w", "1.0.0", self("w.txt", "w.txt"), "w.txt", "w")), new OperationOptions(false, false, false), new Cancel()));
-        assertFalse(new File(other, "w.txt").exists());
-        assertTrue(e.reporter(listener).updateWithPlan(Collections.emptyList(), new OperationOptions(false, false, false), new Cancel()).isEmpty()); // no change: mods is not checked
     }
 
     @Test

@@ -13,12 +13,12 @@
 
 using Lip.Sdk.Host;
 using Lip.Sdk.Versions;
+using System.Text.Json;
 
 namespace Lip.Sdk.Engine;
 
 /// <summary>
-/// Operations of the module engine (prot/lip-sdk.3.scd, "engine"): opening an Engine and reading
-/// a local content package.
+/// Operations of the module engine (prot/lip-sdk.3.scd, "engine"): opening an Engine.
 /// </summary>
 public static class EngineFactory {
   /// <summary>
@@ -26,16 +26,6 @@ public static class EngineFactory {
   /// </summary>
   public static Engine Open(string workspace, EngineOptions options, HostServices host) =>
       throw null!;
-
-  /// <summary>
-  /// Reads a local path as a content package for side and platform (prot/lip-package.7.scd,
-  /// "Content packages", "Local paths").
-  /// </summary>
-  public static Task<LocalPackage> ReadLocalAsync(
-      string path,
-      string side,
-      string platform,
-      CancellationToken cancellationToken = default) => throw null!;
 }
 
 /// <summary>
@@ -130,11 +120,19 @@ public sealed class Engine {
   public Task RecoverAsync(CancellationToken cancellationToken = default) => throw null!;
 
   /// <summary>
-  /// Adopts unowned content in the workspace and returns the adopted identities
-  /// (prot/lip-workspace.7.scd, "Adoption").
+  /// Delegates unowned content discovery to Host.AssetHandler.ScanUnownedAsync and records
+  /// adopted packages in state.json (prot/lip-workspace.7.scd, "Adoption").
   /// </summary>
   public Task<IReadOnlyList<string>> AdoptAsync(CancellationToken cancellationToken = default) =>
       throw null!;
+
+  /// <summary>
+  /// Reads a local path as a content package through Host.SourceProvider.ReadLocalAsync
+  /// (prot/lip-sdk.3.scd, "engine").
+  /// </summary>
+  public Task<LocalPackage> ReadLocalAsync(
+      string path,
+      CancellationToken cancellationToken = default) => throw null!;
 
   /// <summary>
   /// Stores a content package archive at &lt;workspace&gt;/.lip/local/&lt;sha256&gt; and returns
@@ -145,36 +143,11 @@ public sealed class Engine {
       CancellationToken cancellationToken = default) => throw null!;
 
   /// <summary>
-  /// Installs the content package of a local mod at path and returns its identity
-  /// (prot/lip-workspace.7.scd, "Content packages").
+  /// Drops the state record of a droppable locally-sourced package owning files under pathPrefix
+  /// without touching workspace files (prot/lip-sdk.3.scd, "Local package ownership").
   /// </summary>
-  public Task<string> ImportLocalModAsync(
-      string path,
-      CancellationToken cancellationToken = default) => throw null!;
-
-  /// <summary>
-  /// Uninstalls the content package of a local mod by identity.
-  /// </summary>
-  public Task ReleaseLocalModAsync(
-      string identity,
-      CancellationToken cancellationToken = default) => throw null!;
-
-  /// <summary>
-  /// Copies directory into mods/&lt;folder&gt;/ and drops any droppable local-mod owner in one
-  /// transaction (prot/lip-sdk.3.scd, "Mod folders").
-  /// </summary>
-  public Task<bool> ImportModFolderAsync(
-      string folder,
-      string directory,
-      Func<string, bool> replace,
-      CancellationToken cancellationToken = default) => throw null!;
-
-  /// <summary>
-  /// Drops the state record of a droppable local-mod owner of mods/&lt;folder&gt;/ before
-  /// deletion (prot/lip-sdk.3.scd, "Mod folders").
-  /// </summary>
-  public Task<bool> ReleaseModFolderAsync(
-      string folder,
+  public Task<bool> ReleaseLocalOwnerAsync(
+      string pathPrefix,
       CancellationToken cancellationToken = default) => throw null!;
 
   /// <summary>
@@ -197,21 +170,7 @@ public sealed record EngineOptions(
     string Platform,
     string? GithubProxy = null,
     bool LegacyRoleVariants = false,
-    BedrockLayout? BedrockLayout = null,
-    string? CurseForgeApiKey = null);
-
-/// <summary>
-/// Directories of Bedrock content in a workspace (prot/lip-workspace.7.scd, "Bedrock content").
-/// </summary>
-public sealed record BedrockLayout(
-    string BehaviorPacks,
-    string ResourcePacks,
-    string Worlds,
-    bool ActivatesLevel = false,
-    string? UnavailableReason = null,
-    string SkinPacks = "",
-    string? WorldsUnavailableReason = null,
-    IReadOnlyList<string>? TargetWorlds = null);
+    IReadOnlyList<string>? ProtectedDirs = null);
 
 /// <summary>
 /// Options for InstallAsync, UpdateAsync, UninstallAsync and SetupAsync (prot/lip-sdk.3.scd,
@@ -276,10 +235,10 @@ public sealed record InstalledPackage(
     bool Explicit,
     string Ref,
     IReadOnlyList<string> Files,
-    IReadOnlyList<string>? Worlds = null);
+    IReadOnlyDictionary<string, JsonElement>? AssetData = null);
 
 /// <summary>
-/// A local content package read by EngineFactory.ReadLocalAsync (prot/lip-sdk.3.scd, "engine").
+/// A local content package read by Engine.ReadLocalAsync (prot/lip-sdk.3.scd, "engine").
 /// </summary>
 public sealed record LocalPackage(
     string Id,

@@ -47,6 +47,10 @@ func toLipError(err error) error {
 	if errors.As(err, &he) {
 		return he.err
 	}
+	var ihe *install.HostError
+	if errors.As(err, &ihe) {
+		return ihe.Err
+	}
 	var le *lip.Error
 	if errors.As(err, &le) && le == err {
 		return err
@@ -110,7 +114,7 @@ func codeOfOne(err error) string {
 		return lip.CodeWorkspaceLocked
 	case *pkgfile.LockFormatError:
 		return lip.CodeInvalidState
-	case *pkgfile.FormatError, *pkgfile.InstallError, *compat.FormatError, *archive.NotPackageError,
+	case *pkgfile.FormatError, *compat.FormatError, *archive.NotPackageError,
 		*archive.DamagedError:
 		return lip.CodeInvalidPackage
 	case *graph.ResolutionError:
@@ -144,16 +148,14 @@ var codes = map[string]bool{}
 
 func init() {
 	for _, c := range []string{
-		lip.CodeTaskCancelled, lip.CodeIndexTimeout, lip.CodeIndexUnavailable, lip.CodeNotFound,
-		lip.CodeVersionNotFound, lip.CodeQueryFailed, lip.CodeFetchLLDB, lip.CodeGameVersionUnsupported,
-		lip.CodeLLNoCompatibleVersion, lip.CodeLLVersionUnsupported, lip.CodeNoAndroidBuild,
+		lip.CodeTaskCancelled, lip.CodeNotFound, lip.CodeVersionNotFound, lip.CodeFetchLLDB,
+		lip.CodeGameVersionUnsupported, lip.CodeLLNoCompatibleVersion, lip.CodeLLVersionUnsupported,
 		lip.CodeLocalNotFound, lip.CodeLocalNotAPackage, lip.CodeNotAModpack, lip.CodeInvalidGithubProxy,
 		lip.CodeWorkspaceLocked, lip.CodeInterrupted, lip.CodeInvalidArgument, lip.CodeInvalidPackage,
 		lip.CodeInvalidState, lip.CodeTOMLParse, lip.CodeJSONParse, lip.CodeAlreadyInstalled,
 		lip.CodeNotInstalled, lip.CodeUnresolved, lip.CodeClientVariantInTOML, lip.CodeClientVariantInTooth,
 		lip.CodeClientBuildInRole, lip.CodeRoleBuildClash, lip.CodeDownloadFailed, lip.CodeFileConflict,
-		lip.CodeHookFailed, lip.CodeOperationFailed, lip.CodeModcfgPath, lip.CodeModcfgRead,
-		lip.CodeModcfgParse, lip.CodeModcfgValue, lip.CodeModcfgWrite,
+		lip.CodeHookFailed, lip.CodeUnsupportedAsset, lip.CodeOperationFailed,
 	} {
 		codes[c] = true
 	}

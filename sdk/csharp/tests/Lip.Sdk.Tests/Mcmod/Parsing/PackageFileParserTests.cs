@@ -92,8 +92,6 @@ public class PackageFileParserTests {
     Assert.Empty(entry.Hooks.PostInstall);
     Assert.Empty(entry.Hooks.PreUninstall);
     Assert.Empty(entry.Hooks.PostUninstall);
-    Assert.Null(entry.McmodAsset);
-    Assert.Null(entry.McmodAsset);
     Assert.Equal("server", entry.Json.GetProperty("side").GetString());
     Assert.Equal(4, file.Json.GetProperty("format").GetInt32());
   }
@@ -198,8 +196,7 @@ public class PackageFileParserTests {
         entry.Assets[1].Placements);
     Assert.Equal(["https://a.example/x.mcmod"], entry.Assets[2].Urls);
     Assert.Empty(entry.Assets[2].Placements);
-    Assert.NotNull(entry.McmodAsset);
-    Assert.Equal(2, entry.McmodAsset);
+    Assert.Equal(AssetType.Mcmod, entry.Assets[2].Type);
 
     Assert.Equal(["config/**", "data/"], entry.PreserveFiles.Select(g => g.Pattern));
     Assert.Equal(["logs/"], entry.RemoveFiles.Select(g => g.Pattern));
@@ -984,7 +981,7 @@ public class PackageFileParserTests {
     PackageFileDocument file = Parse(document);
 
     // Assert
-    Assert.All(file.Variants[""], e => Assert.Equal(0, e.McmodAsset));
+    Assert.All(file.Variants[""], e => Assert.Equal(AssetType.Mcmod, e.Assets[0].Type));
   }
 
   [Theory]
@@ -1200,7 +1197,7 @@ public class PackageFileParserTests {
     Assert.Equal(
         [new EntryPlacement("a.dll", "b.dll")], entry.Assets[0].Placements);
     Assert.Equal(PlacementForm.File, entry.Assets[0].Placements[0].Form);
-    Assert.NotNull(entry.McmodAsset);
+    Assert.Equal(AssetType.Mcmod, entry.Assets[1].Type);
     Assert.Empty(entry.Hooks.PreInstall);
     Assert.Empty(entry.Hooks.PostInstall);
     Assert.True(entry.Json.TryGetProperty("x-entry", out _));

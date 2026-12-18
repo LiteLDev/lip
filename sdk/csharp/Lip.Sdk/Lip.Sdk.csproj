@@ -17,7 +17,6 @@
     <PackageReference Include="DotNet.Glob" />
     <PackageReference Include="Flurl" />
     <PackageReference Include="Flurl.Http" />
-    <PackageReference Include="JsonSchema.Net" />
     <PackageReference Include="Scriban" />
     <PackageReference Include="Semver" />
     <PackageReference Include="SharpCompress" />
@@ -42,11 +41,9 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- The modules ids, versions and curseforge of lip-sdk(3), which moved out of Lip.Sdk.Mcmod
-         and Lip.Sdk.Catalog. -->
+    <!-- The modules ids and versions of lip-sdk(3). -->
     <Using Include="Lip.Sdk.Ids" />
     <Using Include="Lip.Sdk.Versions" />
-    <Using Include="Lip.Sdk.CurseForge" />
   </ItemGroup>
 
 </Project>

@@ -7,22 +7,24 @@ lip-sdk - the API of the lip SDKs for C#, Go and Java, in neutral terms
 # SYNOPSIS
 
 ```
-C#    dotnet add package Lip.Sdk              using Lip.Sdk.Catalog;
-Go    go get github.com/LiteLDev/lip/sdk/go   import "github.com/LiteLDev/lip/sdk/go/catalog"
-Java  com.github.LiteLDev.lip:lip-sdk         import org.levimc.lip.catalog.Catalog;
+C#    dotnet add package Lip.Sdk              using Lip.Sdk.Engine;
+Go    go get github.com/LiteLDev/lip/sdk/go   import "github.com/LiteLDev/lip/sdk/go/engine"
+Java  com.github.LiteLDev.lip:lip-sdk         import org.levimc.lip.engine.Engine;
 ```
 
 # DESCRIPTION
 
-The lip SDKs for C# (*sdk/csharp*), Go (*sdk/go*) and Java (*sdk/java*) have one API. This page defines it in neutral terms: its modules, their operations and data types, its errors, its progress records and the interfaces of its host. *prot/sdk/csharp/*, *prot/sdk/go/* and *prot/sdk/java/* declare it in the language of each SDK, as "Spelling" defines (*lip-protocol*(7), "Interfaces"). What an operation does is what the page that this page names for it defines.
+The lip SDKs for C# (*sdk/csharp*), Go (*sdk/go*) and Java (*sdk/java*) have one API. This page defines it in neutral terms: its 7 core modules, their operations and data types, its errors, its progress records and the interfaces of its host. *prot/sdk/csharp/*, *prot/sdk/go/* and *prot/sdk/java/* declare it in the language of each SDK, as "Spelling" defines (*lip-protocol*(7), "Interfaces"). What an operation does is what the page that this page names for it defines.
 
-The three SDKs have the same capabilities: every item of this page is declared by all three, and an SDK declares no public item that this page lacks, other than the forms that its language requires of a type, such as releasing its resources (*Dispose*, *Close*), its text form (*ToString*, *String*) and its equality (*Equals*, *hashCode*). So *lip* and LeviLauncher could each be written on any of them.
+The three SDKs have the same capabilities: every item of this page is declared by all three, and an SDK declares no public item that this page lacks, other than the forms that its language requires of a type, such as releasing its resources (*Dispose*, *Close*), its text form (*ToString*, *String*) and its equality (*Equals*, *hashCode*).
+
+An SDK implements only the generic, game-agnostic core of the package manager: package identifiers, SemVer and game version matching, archives and Git remotes, *lip.toml* and *state.json*, configuration, host interfaces, and transactional workspace operations supporting built-in *"self"* and *"zip"* assets. All application- and game-specific behavior—handling *"mcmod"*, *"mcpack"*, *"mcaddon"*, *"mcworld"* or any other non-built-in asset type, resolving third-party sources (such as CurseForge) and local content packages, browsing the catalogue (*lip-catalog*(7)), editing mod configurations or server files, exporting modpacks and writing mod load order (*lip-modorder*(5))—belongs to the host application, integrating with the SDK through *host.AssetHandler* and *host.SourceProvider*.
 
 ## Terms
 
 - *SDK*: One of the lip SDKs for C#, Go and Java.
-- *host*: The program that embeds an SDK and gives it the interfaces of "Host interfaces": *lip*, which embeds the SDK for C#, and LeviLauncher and LeviLauncher for Android, the *launchers* (*lip-workspace*(7), "Workspaces of the client"). What depends on the system that the host runs on is done by the host, never by an SDK: an SDK is the part of the protocol that is the same on every system.
-- *module*: A named group of items, such as *catalog*.
+- *host*: The program that embeds an SDK and gives it the interfaces of "Host interfaces": *lip*, which embeds the SDK for C#, and LeviLauncher and LeviLauncher for Android, the *launchers* (*lip-workspace*(7), "Workspaces of the client"). What depends on the system or on the host application is done by the host, never by an SDK: an SDK is the generic core of the protocol that is the same on every system.
+- *module*: A named group of items, such as *engine*.
 - *item*: An operation, a data type, a field, a constant or an interface of a module.
 - *operation*: A function of a module, or a method of one of its data types.
 - *I/O operation*: An operation that may read or write a file, the network or the host; marked *async* below. Every other operation is pure: it computes its result from its arguments alone.
@@ -30,13 +32,13 @@ The three SDKs have the same capabilities: every item of this page is declared b
 
 ## Notation
 
-An operation is written *module.name(parameter: Type, ...) → Type*, a method *Type.name(...)*. *T?* is a *T* or absent; *[T]* a list of *T*, in its order; *{K: V}* a map from *K* to *V*; *string*, *bool*, *int* (a signed 64-bit integer), *number* (an IEEE 754 double), *bytes*, *path* (an absolute path of the local file system), *url* (an absolute URI) and *time* (an instant) are the plain types. An operation without *→* returns nothing. *"a" | "b"* is a string that is one of these.
+An operation is written *module.name(parameter: Type, ...) → Type*, a method *Type.name(...)*. *T?* is a *T* or absent; *[T]* a list of *T*, in its order; *{K: V}* a map from *K* to *V*; *string*, *bool*, *int* (a signed 64-bit integer), *number* (an IEEE 754 double), *bytes*, *jsonObject* (an opaque UTF-8 JSON object: *json.RawMessage* in Go, *JsonElement* in C#, *String* in Java), *path* (an absolute path of the local file system), *url* (an absolute URI) and *time* (an instant) are the plain types. An operation without *→* returns nothing. *"a" | "b"* is a string that is one of these.
 
 A field is written *name: Type*. Its *JSON form*, where a data type has one, is a JSON <https://www.rfc-editor.org/info/rfc8259> object whose member of each field has the name of the field as written here, an absent field being left out.
 
 ## Spelling
 
-Each SDK spells each item idiomatically, and keeps its words: the words of a name are the same in every language, only their case and the marks that the language requires differ. So the operation *catalog.search* is *catalog.Search* in Go, *Catalog.Search* (or *Catalog.SearchAsync*, an I/O operation) in C#, and *Catalog.search* in Java; the field *identifier* is *Identifier*, *Identifier* and *identifier()*.
+Each SDK spells each item idiomatically, and keeps its words: the words of a name are the same in every language, only their case and the marks that the language requires differ. So the operation *ids.parseSpec* is *ids.ParseSpec* in Go, *Ids.ParseSpec* in C#, and *Ids.parseSpec* in Java; the field *identity* is *Identity*, *Identity* and *identity()*.
 
 [[ *Item*
 :[ *Go*
@@ -86,6 +88,10 @@ Each SDK spells each item idiomatically, and keeps its words: the words of a nam
 :  *[]T*, *map[K]V*
 :  *IReadOnlyList<T>*, *IReadOnlyDictionary<K, V>*
 :  *List<T>*, *Map<K, V>*
+|  *jsonObject*
+:  *json.RawMessage*
+:  *System.Text.Json.JsonElement*
+:  *String*
 
 An operation that a pure operation of this page never fails is declared without the failure. Options of an operation, written *options: XOptions*, are a data type of their own in every SDK.
 
@@ -109,89 +115,56 @@ Each module has these names; a data type of a module is in the package, or the n
 :  *versions*
 :  *Lip.Sdk.Versions*, *Versions*
 :  *org.levimc.lip.versions*, *Versions*
-|  *catalog*
-:  *catalog*
-:  *Lip.Sdk.Catalog*, *Catalog*
-:  *org.levimc.lip.catalog*, *Catalog*
-|  *curseforge*
-:  *curseforge*
-:  *Lip.Sdk.CurseForge*, *CurseForge*
-:  *org.levimc.lip.curseforge*, *CurseForge*
-|  *packagefile*
-:  *packagefile*
-:  *Lip.Sdk.PackageFile*, *PackageFile*
-:  *org.levimc.lip.packagefile*, *PackageFile*
-|  *engine*
-:  *engine*
-:  *Lip.Sdk.Engine*, *EngineFactory*
-:  *org.levimc.lip.engine*, *EngineFactory*
-|  *config*
-:  *config*
-:  *Lip.Sdk.Config*, *Config*
-:  *org.levimc.lip.config*, *Config*
-|  *modconfig*
-:  *modconfig*
-:  *Lip.Sdk.ModConfig*, *ModConfig*
-:  *org.levimc.lip.modconfig*, *ModConfig*
-|  *serverfiles*
-:  *serverfiles*
-:  *Lip.Sdk.ServerFiles*, *ServerFiles*
-:  *org.levimc.lip.serverfiles*, *ServerFiles*
-|  *modpack*
-:  *modpack*
-:  *Lip.Sdk.Modpack*, *Modpack*
-:  *org.levimc.lip.modpack*, *Modpack*
-|  *modorder*
-:  *modorder*
-:  *Lip.Sdk.ModOrder*, *ModOrder*
-:  *org.levimc.lip.modorder*, *ModOrder*
 |  *sources*
 :  *sources*
 :  *Lip.Sdk.Sources*, *Sources*
 :  *org.levimc.lip.sources*, *Sources*
+|  *packagefile*
+:  *packagefile*
+:  *Lip.Sdk.PackageFile*, *PackageFile*
+:  *org.levimc.lip.packagefile*, *PackageFile*
+|  *config*
+:  *config*
+:  *Lip.Sdk.Config*, *Config*
+:  *org.levimc.lip.config*, *Config*
 |  *host*
 :  *host*
 :  *Lip.Sdk.Host*, no static class: the module has no operation
 :  *org.levimc.lip.host*, no class: the module has no operation
+|  *engine*
+:  *engine*
+:  *Lip.Sdk.Engine*, *EngineFactory*
+:  *org.levimc.lip.engine*, *EngineFactory*
 
 A few names would collide with the class, namespace or type of their module, or with a reserved word of Java, and so differ:
 
 - The data type *PackageFile*, the package file as a document and its editor, is *packagefile.Document* in Go and *PackageFileDocument* in C# and Java, so that the class *PackageFile* holds the operations of the module.
 - The class of the module *engine* is *EngineFactory* in C# and Java, so that the data type *Engine* keeps its name; in Go it is *engine.Engine*, and the operations are functions of the package.
 - The data type *Host* of the module *host* is *HostServices* in C#, so that it does not collide with the namespace *Lip.Sdk.Host*; in Go it is *host.Host*, and in Java *org.levimc.lip.host.Host*.
-- In Go, the operations *catalog.setupTarget*, *catalog.facets* and *packagefile.draft* are *catalog.FindSetupTarget*, *catalog.CollectFacets* and *packagefile.OpenDraft*, so that they do not collide with the structs *catalog.SetupTarget*, *catalog.Facets* and *packagefile.Draft* in the same package.
-- In Java, fields whose names are reserved words of Java are spelled *isShort()* (for *short* on *DependencyKey*) and *pkg()* (for *package* on *Progress* and *PlanInput*).
+- In Java, fields whose names are reserved words of Java are spelled *isShort()* (for *short* on *DependencyKey*) and *pkg()* (for *package* on *Progress*).
 
 Every other item is spelled as "Spelling" says.
 
 ## Errors
 
-A failure of an operation has a *code*, one of the codes below, and a message for people, which is not defined here. The codes are stable: they keep their meaning in every release of a major version, and a host maps them to its own texts. *conformance/sdk/errors.json* holds failures with their codes.
+A failure of an operation has a *code*, one of the 30 codes below, and a message for people, which is not defined here. The codes are stable: they keep their meaning in every release of a major version, and a host maps them to its own texts. *conformance/sdk/errors.json* holds failures with their codes.
 
 [[ *Code*
 :[ *The operation fails because*
 |  *ERR\_PKG\_TASK\_CANCELLED*
 :  it was cancelled ("Cancellation").
-|  *ERR\_PKG\_INDEX\_TIMEOUT*
-:  *index.json* of the catalogue was not received in time (*lip-catalog*(7), "Files").
-|  *ERR\_PKG\_INDEX\_UNAVAILABLE*
-:  *index.json* of the catalogue cannot be read, and the cache has none.
 |  *ERR\_PKG\_NOT\_FOUND*
-:  the catalogue has no file for that id (*lip-catalog*(7), "Files"), or no mod of it.
+:  a requested resource, package, ref or file was not found.
 |  *ERR\_PKG\_VERSION\_NOT\_FOUND*
 :  the version asked for is not a version of the package.
-|  *ERR\_PKG\_QUERY\_FAILED*
-:  whether the loader is installed cannot be told (*lip-catalog*(7), "Installing from the catalogue").
 |  *ERR\_FETCH\_LL\_DB*
-:  the loader list cannot be read (*lip-catalog*(7), "Compatibility of the client").
+:  the loader list cannot be read (*lip-setup*(1), "The loader").
 |  *ERR\_PKG\_GAME\_VERSION\_UNSUPPORTED*
 :  the version does not run on the game of the workspace; or an operation needs a game that the workspace does not have, and no build of the game satisfies it or the host does not agree to install it (*lip-workspace*(7), "The game").
 |  *ERR\_LL\_NO\_COMPATIBLE\_VERSION*
 :  no loader choice exists.
 |  *ERR\_LL\_VERSION\_UNSUPPORTED*
 :  the loader that was asked for is not a loader choice.
-|  *ERR\_PKG\_NO\_ANDROID\_BUILD*
-:  the version has no client entry for the platform of the instance, an Android platform.
 |  *ERR\_PKG\_LOCAL\_NOT\_FOUND*
 :  a local path names nothing.
 |  *ERR\_PKG\_LOCAL\_NOT\_A\_PACKAGE*
@@ -234,12 +207,12 @@ A failure of an operation has a *code*, one of the codes below, and a message fo
 :  a file to write is owned by another package that it may not override, is below *.lip*, or has a path that the platform forbids (*lip-workspace*(7), "Installing and uninstalling").
 |  *ERR\_PKG\_HOOK\_FAILED*
 :  a hook command exits with a code other than 0, or cannot be started (*lip-workspace*(7), "Running programs").
+|  *ERR\_PKG\_UNSUPPORTED\_ASSET*
+:  a package entry contains an asset whose type is not built into the core SDK (*"self"*, *"zip"*) and is not handled by the host's *AssetHandler* ("Host interfaces").
 |  *ERR\_PKG\_OPERATION\_FAILED*
 :  any other failure, such as a file of a workspace that cannot be written, a workspace operation that fails being undone (*lip-workspace*(7), "Atomicity").
-|  *ERR\_MODCFG\_PATH*, *ERR\_MODCFG\_READ*, *ERR\_MODCFG\_PARSE*, *ERR\_MODCFG\_VALUE*, *ERR\_MODCFG\_WRITE*
-:  a configuration file of a mod: its path is not one of the mod, it cannot be read, it cannot be parsed, a value is not valid, it cannot be written (*lip-tui*(1), "Configuration").
 
-Every failure of an operation of this page has one of these codes, *ERR\_PKG\_OPERATION\_FAILED* when no other names it, except a failure of the host's own interfaces, which keeps the code or the error that the host gave; a host must not match the text of a message. The spellings *ERR\_PACKAGE\_NOT\_FOUND*, *ERR\_PACKAGE\_QUERY\_FAILED* and *ERR\_PACKAGE\_VERSION\_NOT\_FOUND* are retired: no SDK reports them.
+Every failure of an operation of this page has one of these codes, *ERR\_PKG\_OPERATION\_FAILED* when no other names it, except a failure of the host's own interfaces, which keeps the code or the error that the host gave; a host must not match the text of a message. The spellings *ERR\_PACKAGE\_NOT\_FOUND* and *ERR\_PACKAGE\_VERSION\_NOT\_FOUND* are retired: no SDK reports them.
 
 ## Progress
 
@@ -309,13 +282,11 @@ An SDK keeps the archive of a content package at *<workspace>/.lip/local/<sha256
 
 ## Game versions
 
-*versions.parseGame* reads a build of the game as *lip-package*(7), "Game versions" defines, one rule for the server and the client, and *CatalogClient.gameVersions(side, platform)* gives the builds of the game of a side for a platform, in the order of their file, each as a *GameVersion*: for the side *"server"* the builds list (*lip-package*(7), "The server"), *server/win-x64* for the platform *"win-x64"* and *server/linux-x64* for *"linux-x64"*; for the side *"client"* the versions of the client (*lip-catalog*(7), "Versions of the client"). The SDK reads these files over HTTPS, as it reads the files of the catalogue (*lip-catalog*(7), "Files"). *conformance/versions/game.json* holds builds with their release and patch, and the builds and the versions of the real files.
+*versions.parseGame* reads a build of the game as *lip-package*(7), "Game versions" defines, one rule for the server and the client. For workspace operations and setup, the engine reads the builds list of the side over HTTPS (*lip-package*(7), "The server"; *lip-catalog*(7), "Versions of the client"). *conformance/versions/game.json* holds builds with their release and patch, and the builds and the versions of the real files.
 
 ## Version lists
 
-The versions of a package are those of its source (*lip-package*(7), "Resolution"): of a remote repository, its version tags; of a project of CurseForge, its files (*lip-package*(7), "CurseForge"). So it is for the packages of *github.com/LiteLDev/* too, LeviLamina included: no package id has a rule of its own. Only the game, *github.com/LiteLDev/minecraft* and *github.com/LiteLDev/bds*, has its versions from levimc.org, those of its builds ("Game versions"), and no program reads a repository of it.
-
-*CatalogClient.versionList(id)* is a read of the catalogue for a user interface: the *version* of each member of the *versions* of the file of the mod *id* (*lip-catalog*(7), "Files", "Members"), in its order; *ERR\_PKG\_NOT\_FOUND* when the catalogue has no file for it, and any other failure as *CatalogClient.detail* has. No operation resolves packages by it. *conformance/catalog/versionlist.json* holds files of the catalogue with the versions that they list.
+The versions of a package are those of its source (*lip-package*(7), "Resolution"): of a remote git repository, its version tags; of a source handled by the host's *SourceProvider* (such as CurseForge, *lip-package*(7), "CurseForge"), those returned by *SourceProvider.listVersions*. So it is for the packages of *github.com/LiteLDev/* too, LeviLamina included: no package id has a rule of its own. Only the game, *github.com/LiteLDev/minecraft* and *github.com/LiteLDev/bds*, has its versions from levimc.org, those of its builds ("Game versions"), and no program reads a repository of it.
 
 ## Modules
 
@@ -371,61 +342,16 @@ The versions of a package are those of its source (*lip-package*(7), "Resolution
 |  *GameVersion { build: string, release: string, patch: string?, buildHint: string, preview: bool }*
 :  A game: its build as listed, its release and its patch; its build hint (*lip-package*(7), "The game"), *""* from *parseGame*; and whether its file lists it as a preview ("Game versions").
 
-*catalog*: the catalogue of levimc.org (*lip-catalog*(7)).
+*sources*: archives and git repositories (*lip-package*(7), "Terms", "Remote repositories").
 
 [[ *Item*
 :[ *Defined by*
-|  *CatalogOptions { baseUrl: url?, side: "server" \| "client", platform: string, maxAge: int }*; *catalog.open(options: CatalogOptions, host: Host) → CatalogClient*; *CatalogClient { baseUrl: url, side: "server" \| "client", platform: string, maxAge: int }*
-:  A client of the catalogue for an environment, which keeps the files that it reads in the cache of its host (*lip-catalog*(7), "Files"); *baseUrl* defaults to *https://levimc.org/api/v5/mods/*, *maxAge* in seconds, 600 by default.
-|  *async CatalogClient.load(refresh: bool) → CatalogIndex*, *CatalogIndex { packages: [Package], fetched: time, stale: bool }*
-:  *index.json* and the files of its mods, as the client reads them; *stale* when a file was read from the cache because it could not be read again.
-|  *async CatalogClient.detail(id: string) → Detail*
-:  The file of the mod *id* (*ERR\_PKG\_NOT\_FOUND* without one).
-|  *async CatalogClient.stats() → {string: Stats}*, *Stats { stars: int, downloads: int?, percentile: number, heat: int }*
-:  *lip-catalog*(7), "Popularity". *conformance/catalog/heat.json*, *heat-edge.json*.
-|  *async CatalogClient.versionList(id: string) → [string]*
-:  "Version lists": the versions that the catalogue lists, for a user interface.
-|  *async CatalogClient.gameVersions(side: string, platform: string) → [GameVersion]*
-:  "Game versions". *conformance/mc/clientversions.json*.
-|  *async CatalogClient.loaderList() → LoaderList*, *LoaderList { versions(game: string) → [string], games() → [string] }*
-:  *lip-catalog*(7), "Compatibility of the client". *conformance/catalog/loaderlist.json*.
-|  *Package { identifier: string, name: string, description: string, owner: string, url: string, license: string?, licenseFamily: string, tags: [string], side: [string], platform: [string], deps: {string: string}, stars: int, downloads: int?, percentile: number, heat: int, updated: string, created: string, requiredBy: int, kinds: [string], modpack: bool, games: Games?, versions: [string], variants: [Variant], preferredVariant: string, readmes: [Readme] }*
-:  A mod as a client of the catalogue reads it (*lip-catalog*(7), "Members").
-|  *Detail { id: string, name: string, description: string, owner: string, url: string, repository: string, license: string?, tags: [string], side: [string], platform: [string], deps: {string: string}, stars: int, downloads: int?, updated: string, created: string, requiredBy: int, kinds: [string], games: Games?, latest: DetailLatest?, dependencies: {string: DetailDependency}, versions: [DetailVersion], readmes: [Readme] }*, *DetailLatest { version: string, variant: string }*, *DetailDependency { id: string, name: string, owner: string, url: string }*
-:  The file of a mod (*lip-catalog*(7), "Members").
-|  *DetailVersion { version: string, format: int?, released: string, variants: {string: [Entry]}, games: Games?, clientBuilds: [string] }*, *Entry { side: string, platform: string, deps: {string: string} }*, *Games { server: [string]?, client: [string]? }*, *Readme { lang: string, text: string }*, *Variant { key: string, packageArgument: string, versions: [VariantVersion] }*, *VariantVersion { version: string, prerelease: bool, deps: {string: string}, loaderRanges: [string], gameRanges: [string], games: [string]?, modpack: bool }*
-:  A version, an entry, *games*, a README, and an offered variant with its versions (*lip-catalog*(7), "Members", "Offered variants").
-|  *catalog.search(packages: [Package], query: Query) → [Package]*, *Query { text: string, category: [string], gameVersions: [string], tags: Facet, license: [string], deps: [string], authors: [string], loaderVersion: string?, loaders: LoaderList?, sort: string }*, *Facet { include: [string], exclude: [string] }*
-:  Search and filter, as levimc.org does; not defined here.
-|  *catalog.sorts*: *"relevance"*, *"popularity"*, *"updated"*, *"newest"*
-:  The orders of a search: that of *index.json*, "Popularity", *updated* and *created*, each the newest first.
-|  *catalog.facets(packages: [Package]) → Facets*, *Facets { category: [string], gameVersions: [string], tags: [string], license: [LicenseFacet], deps: [string], authors: [string] }*, *LicenseFacet { family: string, ids: [string] }*, *catalog.featuredTags*, *FeaturedTag { id: string, aliases: [string], labels: {string: string} }*, *catalog.categories(package: Package) → [string]*, *catalog.licenseFamily(license: string) → string*
-:  The values that a search can filter by: tags, featured tags with their labels (*"en"*, *"zh-Hans"*, *"zh-Hant"*), categories (*mod*, *modpack*, *addon*, *world* and *library*, from *kinds*, *lip-catalog*(7), "Members") and licence families; not defined here.
-|  *catalog.offeredVariants(version: DetailVersion, side: string, platform: string) → [string]*
-:  *lip-catalog*(7), "Offered variants". *conformance/catalog/offered.json*.
-|  *catalog.installVariant(detail: Detail, version: string, variant: string) → string*, *catalog.legacyClientBase(variant: string) → string?*
-:  *lip-catalog*(7), "Legacy client variants". *conformance/catalog/installvariant.json*.
-|  *catalog.fits(version: DetailVersion, variant: string, game: GameVersion?, loader: string?) → bool*
-:  *lip-catalog*(7), "Compatibility of the server". *conformance/catalog/compat.json*.
-|  *catalog.runsOn(version: DetailVersion, variant: string, game: GameVersion, loaders: LoaderList?) → bool*
-:  *lip-catalog*(7), "Compatibility of the client". *conformance/catalog/clientgame.json*.
-|  *catalog.decide(input: PlanInput) → InstallPlan*
-:  *lip-catalog*(7), "Installing from the catalogue": *PlanInput { variant: Variant, version: string?, game: GameVersion?, loaders: LoaderList?, loader: InstallState, package: InstallState, loaderVersion: string? }*, *InstallState { installed: bool, explicit: bool, version: string?, error: string? }*, *InstallPlan { version: string?, needsLoader: bool, loaderChoices: [string], loaderVersion: string?, loaderDowngrade: bool, action: "install" \| "upgrade" \| "downgrade" \| "mark" \| "reinstall", blocker: string? }*, *blocker* a code of "Errors".
-|  *catalog.setupTarget(loaderRanges: [string], gameRanges: [string], loaders: LoaderList?, games: [GameVersion]) → SetupTarget?*, *SetupTarget { game: GameVersion, loader: string? }*
-:  *lip-catalog*(7), "Setting up an instance"; and, for the side *"server"*, *lip-setup*(1), "The game version".
-
-*curseforge*: CurseForge (*lip-package*(7), "CurseForge"; *lip-tui*(1), "CurseForge"). The host gives the API key.
-
-[[ *Item*
-:[ *Defined by*
-|  *CurseForgeClient { apiKey: string }*; *curseforge.open(apiKey: string, host: Host) → CurseForgeClient*
-:  A client of the API of CurseForge with the key that the host gives.
-|  *async CurseForgeClient.packages(project: int) → [string]*
-:  The versions of the packages that *curseforge.com/<project>* names.
-|  *curseforge.fileVersion(fileId: int, releaseType: int) → string*, *curseforge.fileGroups(files: [CurseForgeFile]) → {int: [int]}*, *CurseForgeFile { id: int, fileName: string, releaseType: int, gameVersions: [string], fileDate: time }*
-:  The version of a file, and the releases of files released together.
-|  *CurseForgeFeed { items: [CurseForgeProject], total: int }*, *CurseForgeProject { id: string, name: string, summary: string, owner: string, tags: [string], gameVersions: [string], downloads: int?, updated: string, created: string, url: string }*; *async CurseForgeClient.browse(search: string?, sort: int, index: int) → CurseForgeFeed*
-:  *lip-tui*(1), "CurseForge": pages of 50 projects, at most 10000.
+|  *ArchiveSource* (extends *host.ArchiveReader*): *files() → [string]*, *async open(file: string) → bytes*; *sources.directory(path: path) → ArchiveSource*, *sources.zip(path: path) → ArchiveSource*
+:  A directory archive and a ZIP archive.
+|  *GitRemote { url: url, host: Host, githubProxy: string?, cache: ObjectCache? }*: *async listRefs(prefixes: [string]) → {string: string}*, *async listTree(commit: string) → [string]*, *async fetchBlobs(commit: string, paths: [string]) → {string: bytes}*
+:  A git repository over HTTPS, Git protocol version 2, with the User-Agent *git/2.0 (<appName>)*, *<appName>* that of the *Environment* of the host. *listRefs* asks only for the refs that start with one of *prefixes* (*ls-refs*).
+|  *ObjectCache*
+:  The git objects that a *GitRemote* has fetched, kept in memory for the lifetime of the *ObjectCache*; it writes no file.
 
 *packagefile*: the package file and the state file.
 
@@ -437,63 +363,14 @@ The versions of a package are those of its source (*lip-package*(7), "Resolution
 :  *lip.toml*(5), "Keys".
 |  *PackageFile.selectEntry(variant: string, side: string, platform: string) → Entry?*
 :  *lip-package*(7), "Resolution", step 2.
-|  *packagefile.readState(workspace: path) → StateFile?*, *StateFile { format: int, side: string, platform: string, game: StateGame?, packages: [StatePackage] }*, *StateGame { build: string, buildHint: "" \| "windows" \| "linux" }*, *StatePackage { manifest: PackageFile, variant: string, explicit: bool, ref: string, commit: string?, files: [string], hooksConfirmed: string?, overrides: [Override] }*, *Override { path: string, owner: string, backup: string, executable: bool }*
-:  *state.json*(5); the JSON form of the state file has the member names of *state.json*(5) (*build\_hint*, *hooks\_confirmed*), not those of these fields.
+|  *packagefile.readState(workspace: path) → StateFile?*, *StateFile { format: int, side: string, platform: string, game: StateGame?, packages: [StatePackage] }*, *StateGame { build: string, buildHint: "" \| "windows" \| "linux" }*, *StatePackage { manifest: PackageFile, variant: string, explicit: bool, ref: string, commit: string?, files: [string], assetData: {string: jsonObject}?, hooksConfirmed: string?, overrides: [Override] }*, *Override { path: string, owner: string, backup: string, executable: bool }*
+:  *state.json*(5); the JSON form of the state file has the member names of *state.json*(5) (*build\_hint*, *asset\_data*, *hooks\_confirmed*), not those of these fields.
 |  *packagefile.stateFileName*, *packagefile.journalFileName*, *packagefile.lockFileName*
 :  *.lip/state.json*, *.lip/journal*, *.lip/lock* (*lip-workspace*(7), "The .lip directory").
 |  *async packagefile.init(directory: path, options: InitOptions) → PackageFile*, *InitOptions { id: string }*
 :  *lip-pkg*(1), "lip pkg init".
 |  *async packagefile.migrate(directory: path, answer: Asker) → PackageFile*, *Asker { askValid(question: string, validate: (string) → string?) → string?, note(note: string) }*
 :  *lip-compatibility*(7), "lip pkg migrate". *conformance/migrate/derive.jsonl.gz*.
-|  *packagefile.draft(text: bytes?) → Draft*, *Draft*, *Draft.check() → [Issue]*, *Draft.set(key: string, value: string?)*, *Draft.save() → bytes*, *Issue { key: string, message: string }*
-:  The editor of a package file: *lip-tui*(1), "Package file". *draft* opens an existing *lip.toml* or a new draft when *text* is absent.
-
-*engine*: the workspace operations of either side (*lip-workspace*(7)).
-
-[[ *Item*
-:[ *Defined by*
-|  *engine.open(workspace: path, options: EngineOptions, host: Host) → Engine*, *EngineOptions { side: "server" \| "client", platform: string, githubProxy: string?, legacyRoleVariants: bool, bedrockLayout: BedrockLayout?, curseForgeApiKey: string? }*, *BedrockLayout { behaviorPacks: string, resourcePacks: string, skinPacks: string, worlds: string, worldsUnavailableReason: string?, targetWorlds: [string], activatesLevel: bool, unavailableReason: string? }*
-:  The environment of the operations (*lip-workspace*(7), "Environment and layout"); *legacyRoleVariants* reads role variants as an instance does (*lip-workspace*(7), "Role variants"); *bedrockLayout* the directories of Bedrock content of an instance (when *targetWorlds* is non-empty, packs activate in those worlds; otherwise, when *activatesLevel* is true, the server world of *level-name* in *server.properties* activates); *curseForgeApiKey* the API key used when resolving *curseforge.com/<project>* packages (*lip-package*(7), "CurseForge").
-|  *OperationOptions { dryRun: bool, ignoreScripts: bool, noDependencies: bool }*
-:  A dry run (*lip*(1), "Dry run"); running no hook command (*lip-workspace*(7), "Confirming hook commands"); installing or uninstalling the requested packages without their dependencies. Whether an installation or an update may install or upgrade the game is the host's answer to *Confirmer.confirmGame* (*lip-workspace*(7), "The game").
-|  *async Engine.plan(requests: [string], update: bool) → [PlannedPackage]*, *PlannedPackage { identity: string, version: string, action: "install" \| "uninstall" \| "replace" \| "mark", fromToothJson: bool, game: GameVersion? }*
-:  What an operation would do: step 3 of *lip-workspace*(7), "Carrying out an operation".
-|  *async Engine.install(requests: [string], options: OperationOptions)*, *async Engine.update(requests: [string], options: OperationOptions)*, *async Engine.uninstall(requests: [string], options: OperationOptions)*
-:  *lip-install*(1), *lip-update*(1), *lip-uninstall*(1), as *lip-workspace*(7) defines them for the environment of the engine.
-|  *SetupRequest { game: string?, build: "" \| "windows" \| "linux", loader: bool, loaderVersion: string?, extraRequests: [string] }*, *SetupPlan { packages: [PlannedPackage], leftOut: [string] }*, *async Engine.planSetup(request: SetupRequest) → SetupPlan*, *async Engine.setup(request: SetupRequest, options: OperationOptions)*
-:  Single-transaction atomic workspace setup (*lip-setup*(1); "Workspace setup").
-|  *async Engine.list() → InstalledList*, *InstalledList { explicit: [string], implicit: [string] }*
-:  *lip-list*(1).
-|  *async Engine.packages() → [InstalledPackage]*, *InstalledPackage { identity: string, id: string, variant: string, version: string, name: string?, description: string?, logo: string?, tags: [string], explicit: bool, ref: string, files: [string], worlds: [string] }*
-:  The installed packages, from the state file.
-|  *async Engine.game() → GameVersion?*
-:  The game of the workspace (*lip-workspace*(7), "The game").
-|  *async Engine.hasJournal() → bool*, *async Engine.recover()*
-:  *journal*(5), "Recovery".
-|  *async Engine.adopt() → [string]*
-:  *lip-workspace*(7), "Adoption": the identities adopted.
-|  *async engine.readLocal(path: path, side: string, platform: string) → LocalPackage*, *LocalPackage { id: string, version: string, name: string, type: string, manifest: bytes }*, *async Engine.store(package: LocalPackage) → path*
-:  *lip-package*(7), "Content packages", "Local paths"; the archive kept as "Local content" says.
-|  *async Engine.importLocalMod(path: path) → string*, *async Engine.releaseLocalMod(identity: string)*
-:  Installing the content package of a local mod and uninstalling it, by the package argument of its archive in *.lip/local* (*lip-workspace*(7), "Content packages").
-|  *async Engine.importModFolder(folder: string, directory: path, replace: (string) → bool) → bool*, *async Engine.releaseModFolder(folder: string) → bool*
-:  "Mod folders".
-|  *async Engine.cacheClean()*, *async Engine.cacheSize() → int*
-:  *lip-cache*(1); the bytes of the files of the cache.
-
-*Workspace setup*
-
-*Engine.planSetup* and *Engine.setup* carry out *lip-setup*(1) as a single atomic workspace transaction. Given a *SetupRequest*, the engine chooses the game version and loader version per *lip-setup*(1) ("The loader", "The game version"), resolves all kept explicitly-installed packages together with *extraRequests*, and identifies in *SetupPlan.leftOut* any incompatible explicitly-installed kept packages that cannot coexist with the requested game, loader and *extraRequests*. *Engine.planSetup* changes nothing and calls neither *Confirmer.confirmGame* nor *Confirmer.confirmHooks*. *Engine.setup* never prompts about *leftOut* packages: a host that asks the user before dropping incompatible kept packages calls *Engine.planSetup* first, confirms *leftOut* with the user, and only then calls *Engine.setup*. When *Engine.setup* needs to install or change the game, it asks *Confirmer.confirmGame* before changing anything and installs the game through *GameProvider.install* before the package transaction; when declined, it fails with *ERR\_PKG\_GAME\_VERSION\_UNSUPPORTED*, changing nothing. Hook commands follow *options.ignoreScripts* and *Confirmer.confirmHooks*, and *options.dryRun* changes nothing without calling *Confirmer*.
-
-*Mod folders*
-
-*importModFolder* and *releaseModFolder* let a host treat the folder *mods/<folder>/* of a workspace as a mod that the user put there. *folder* must be one name: not empty, not *.* or *..*, and without */*, *\\* or U+0000. The *owner* of the folder is the one installed package that owns files below *mods/<folder>/* (*state.json*(5), *files*), compared as paths of the workspace are. It may be dropped only when it is an explicitly installed content package of a local mod (*lip-workspace*(7), "Content packages"): from a local path, its entry with one asset of type *"mcmod"*, no dependency, no hook command, no *preserve* or *purge*, owning no file outside *mods/<folder>/*, and needed by no other installed package. Each operation holds the workspace lock and first recovers an interrupted operation (*journal*(5), "Recovery"). It returns *false* and changes nothing when *folder* is not one name, when the state file is that of another side or platform, or when the files below the folder belong to more than one package or to an owner that may not be dropped.
-
-*importModFolder* copies every file below *directory*, recursively, to *mods/<folder>/<relative path>*. A file that exists there is replaced only when *replace* answers *true* for its relative path, written with */*. When *mods/<folder>/manifest.json.close* exists, the mod is disabled and stays so: the file *manifest.json* of *directory* is written as *manifest.json.close*, which it always replaces, and a *mods/<folder>/manifest.json* that exists is deleted. In the same transaction (*lip-workspace*(7), "Atomicity") it writes the state file without the record of the owner, or, when the workspace has no state file, a new one of the side and platform of the engine. The files of the folder then belong to no package, and the next operation adopts them (*lip-workspace*(7), "Adoption"). It returns *true*.
-
-*releaseModFolder* is called before the user deletes the whole folder. It writes the state file without the record of the owner, so that the state file records no file that is gone, and changes no file below *mods/*. It returns *true*: also when no package owns the folder, or the workspace has no state file; then it writes nothing.
-
-In both, the archive of the dropped content package in *.lip/local* ("Local content") is no longer recorded as a source. Like every file of *.lip/local* that the state file does not record, it is deleted when an operation on the workspace completes, this one included (*lip-workspace*(7), "Content packages").
 
 *config*: the configuration (*config.toml*(5)).
 
@@ -514,59 +391,6 @@ In both, the archive of the dropped content package in *.lip/local* ("Local cont
 |  *config.proxyFromEnvironment(url: url, getEnv: Environment) → url?*
 :  *lip*(1), ENVIRONMENT, from the variables that *Environment.getEnv* gives.
 
-*modconfig*: the configuration files of mods (*lip-tui*(1), "Configuration", "Schemas").
-
-[[ *Item*
-:[ *Defined by*
-|  *modconfig.files(modDirectory: path) → [string]*
-:  The configuration files of a mod.
-|  *async modconfig.read(source: SchemaSource, file: string) → ReadResult*, *async modconfig.check(source: SchemaSource, file: string, before: Node, after: Node, location: string) → CheckResult*, *async modconfig.save(source: SchemaSource, file: string, value: Node)*
-:  Reading, validating and saving a file. *SchemaSource { modDirectory: path, host: Host }*; *Node { type: "object" \| "array" \| "string" \| "number" \| "boolean" \| "null", text: string, bool: bool, keys: [string], children: [Node] }*; *ReadResult { format: "json" \| "toml", value: Node, schemaRef: string?, schemaError: string?, report: Report? }*; *CheckResult { reason: string?, report: Report? }*; *Report { titles: {string: string}, descriptions: {string: string}, errors: {string: [Issue]} }*; *Issue { key: string, message: string }*.
-|  *modconfig.edit(source: SchemaSource, file: string, read: ReadResult) → ConfigEditor*, *ConfigEditor { value: Node, report: Report? }*: *set(location: string, value: Node)*, *addMember(location: string, key: string)*, *addElement(location: string)*, *remove(location: string)*, *isReadOnly(location: string) → bool*
-:  The changes that a user makes to a value; an invalid edit fails with *ERR\_MODCFG\_VALUE*.
-
-*serverfiles*: the files of the server (*lip-tui*(1), "Configuration"). Pure text: they read and write no file.
-
-[[ *Item*
-:[ *Defined by*
-|  *serverfiles.parseProperties(text: string) → ServerProperties*, *ServerProperties.get(key: string) → string?*, *ServerProperties.set(key: string, value: string)*, *ServerProperties.serialize() → string*
-:  A *property* of *server.properties*; saving changes no other character.
-|  *serverfiles.properties*: *PropertyType { key: string, type: "string" \| "bool" \| "int" \| "enum", values: [string] }*
-:  The typed properties that the interface edits; not defined here.
-|  *serverfiles.addPlayer(text: string, list: "allowlist" \| "permissions", player: Player) → string*, *serverfiles.removePlayer(text: string, list: "allowlist" \| "permissions", name: string) → string*, *Player { name: string, xuid: string?, permission: string? }*
-:  Edits of *allowlist.json* and *permissions.json*.
-
-*modpack*: modpacks (*lip-pkg*(1), "lip pkg export").
-
-[[ *Item*
-:[ *Defined by*
-|  *Kind: "dependency" \| "mod" \| "behaviorPack" \| "resourcePack" \| "skinPack" \| "world" \| "config" \| "file"*; *ModpackItem { id: string, kind: Kind, name: string, detail: string?, size: int, files: [string], required: bool, owner: string? }*
-:  What a modpack can hold. Remote package dependencies are items of kind *"dependency"* (*id* *"dependency:<identity>"*), marked *required* when they are the loader.
-|  *PlanOptions { behaviorPacks: string, resourcePacks: string, skinPacks: string, worlds: string }*; *async modpack.plan(workspace: path, state: StateFile, game: GameVersion, options: PlanOptions?) → ModpackPlan*, *ModpackPlan { items: [ModpackItem], game: GameVersion, loader: string? }*
-:  The content of the workspace and what it needs. Empty fields in *options* (or absent *options*) default to *behavior\_packs*, *resource\_packs*, *skin\_packs* and *worlds* below *workspace*.
-|  *ModpackPlan.manifest(excluded: [string], meta: ModpackMeta, platform: string) → bytes*, *ModpackMeta { id: string, version: string, name: string, description: string }*
-:  The package file of the modpack; its game dependency is written *github.com/LiteLDev/minecraft* (*lip-package*(7), "Dependency kinds"). The selection is the set of the ids of the items left out.
-|  *async ModpackPlan.write(workspace: path, excluded: [string], meta: ModpackMeta, output: path, reporter: Reporter?)*
-:  The archive of the modpack, reporting byte progress to *reporter* when provided.
-
-*modorder*: the load order of mods (*lip-modorder*(5)). *conformance/modorder/cases.json*.
-
-[[ *Item*
-:[ *Defined by*
-|  *async modorder.compute(instance: path, preferred: [string]?) → [string]*, *async modorder.write(instance: path, preferred: [string]?)*, *async modorder.load(instance: path) → [string]*, *modorder.legacyPreferred(modsDirectory: path) → [string]*
-:  *lip-modorder*(5), "Writing", "Reading", "Preferred order".
-
-*sources*: archives and git repositories (*lip-package*(7), "Terms", "Remote repositories").
-
-[[ *Item*
-:[ *Defined by*
-|  *ArchiveSource*: *files() → [string]*, *async open(file: string) → bytes*; *sources.directory(path: path) → ArchiveSource*, *sources.zip(path: path) → ArchiveSource*
-:  A directory archive and a ZIP archive.
-|  *GitRemote { url: url, host: Host, githubProxy: string?, cache: ObjectCache? }*: *async listRefs(prefixes: [string]) → {string: string}*, *async listTree(commit: string) → [string]*, *async fetchBlobs(commit: string, paths: [string]) → {string: bytes}*
-:  A git repository over HTTPS, Git protocol version 2, with the User-Agent *git/2.0 (<appName>)*, *<appName>* that of the *Environment* of the host. *listRefs* asks only for the refs that start with one of *prefixes* (*ls-refs*).
-|  *ObjectCache*
-:  The git objects that a *GitRemote* has fetched, kept in memory for the lifetime of the *ObjectCache*; it writes no file.
-
 *host*: the interfaces and types of the host, below:
 
 [[ *Item*
@@ -575,10 +399,55 @@ In both, the archive of the dropped content package in *.lip/local* ("Local cont
 :  "Progress".
 |  *HookConfirmation { identity: string, version: string, uninstall: bool, commands: [string] }*
 :  A package that needs a confirmation (*lip-workspace*(7), "Confirming hook commands"), as the *Confirmer* of the host is asked.
-|  *Host { gameProvider: GameProvider?, commandRunner: CommandRunner?, reporter: Reporter?, confirmer: Confirmer?, environment: Environment }*
+|  *ArchiveReader*: *files() → [string]*, *async open(file: string) → bytes*
+:  Read-only archive interface exchanged between the SDK and host interfaces (*AssetHandler*, *SourceProvider*).
+|  *AssetPlanRequest { workspace: path, packageIdentity: string, packageVersion: string, assetType: string, assetHint: string, archive: ArchiveReader, existingState: jsonObject? }*, *PlannedWrite { dest: string, sourceArchive: ArchiveReader?, sourceKey: string?, content: bytes?, owned: bool, skipIfExists: bool }*, *AssetPlanResult { writes: [PlannedWrite], state: jsonObject? }*, *PackageAssetState { identity: string, files: [string], assetTypes: [string], assetData: {string: jsonObject}? }*, *AssetFinalizeRequest { workspace: path, installed: [PackageAssetState], uninstalled: [PackageAssetState] }*, *FileWrite { path: string, content: bytes }*, *UnownedScanRequest { workspace: path, side: string, platform: string, installed: [PackageAssetState] }*, *AdoptedContent { id: string, version: string, name: string, assetType: string, label: string, manifest: bytes, contentPath: path, contentFileName: string, files: [string], assetData: {string: jsonObject}? }*
+:  Request and response types of *AssetHandler* ("Host interfaces").
+|  *SourceQuery { location: string, variant: string, side: string, platform: string, gameVersion: GameVersion? }*, *ProvidedVersion { version: string }*, *ProvidedPackage { manifest: bytes, archive: ArchiveReader?, localStore: bool, contentType: string?, name: string? }*
+:  Request and response types of *SourceProvider* ("Host interfaces").
+|  *Host { gameProvider: GameProvider?, commandRunner: CommandRunner?, reporter: Reporter?, confirmer: Confirmer?, assetHandler: AssetHandler?, sourceProvider: SourceProvider?, environment: Environment }*
 :  The bundle of host interfaces passed to operations; in C#, *HostServices*.
-|  *GameProvider*, *CommandRunner*, *Reporter*, *Confirmer*, *Environment*, *Unattended*
+|  *GameProvider*, *CommandRunner*, *Reporter*, *Confirmer*, *AssetHandler*, *SourceProvider*, *Environment*, *Unattended*
 :  "Host interfaces" and "Unattended hosts".
+
+*engine*: the workspace operations of either side (*lip-workspace*(7)).
+
+[[ *Item*
+:[ *Defined by*
+|  *engine.open(workspace: path, options: EngineOptions, host: Host) → Engine*, *EngineOptions { side: "server" \| "client", platform: string, githubProxy: string?, legacyRoleVariants: bool, protectedDirs: [string] }*
+:  The environment of the operations (*lip-workspace*(7), "Environment and layout"); *legacyRoleVariants* reads role variants as an instance does (*lip-workspace*(7), "Role variants"); *protectedDirs* names workspace-relative root directories (such as *["mods"]* for LeviMC hosts) that *purge* globs and empty-directory cleanup never delete.
+|  *OperationOptions { dryRun: bool, ignoreScripts: bool, noDependencies: bool }*
+:  A dry run (*lip*(1), "Dry run"); running no hook command (*lip-workspace*(7), "Confirming hook commands"); installing or uninstalling the requested packages without their dependencies. Whether an installation or an update may install or upgrade the game is the host's answer to *Confirmer.confirmGame* (*lip-workspace*(7), "The game").
+|  *async Engine.plan(requests: [string], update: bool) → [PlannedPackage]*, *PlannedPackage { identity: string, version: string, action: "install" \| "uninstall" \| "replace" \| "mark", fromToothJson: bool, game: GameVersion? }*
+:  What an operation would do: step 3 of *lip-workspace*(7), "Carrying out an operation".
+|  *async Engine.install(requests: [string], options: OperationOptions)*, *async Engine.update(requests: [string], options: OperationOptions)*, *async Engine.uninstall(requests: [string], options: OperationOptions)*
+:  *lip-install*(1), *lip-update*(1), *lip-uninstall*(1), as *lip-workspace*(7) defines them for the environment of the engine.
+|  *SetupRequest { game: string?, build: "" \| "windows" \| "linux", loader: bool, loaderVersion: string?, extraRequests: [string] }*, *SetupPlan { packages: [PlannedPackage], leftOut: [string] }*, *async Engine.planSetup(request: SetupRequest) → SetupPlan*, *async Engine.setup(request: SetupRequest, options: OperationOptions)*
+:  Single-transaction atomic workspace setup (*lip-setup*(1); "Workspace setup").
+|  *async Engine.list() → InstalledList*, *InstalledList { explicit: [string], implicit: [string] }*
+:  *lip-list*(1).
+|  *async Engine.packages() → [InstalledPackage]*, *InstalledPackage { identity: string, id: string, variant: string, version: string, name: string?, description: string?, logo: string?, tags: [string], explicit: bool, ref: string, files: [string], assetData: {string: jsonObject}? }*
+:  The installed packages, from the state file.
+|  *async Engine.game() → GameVersion?*
+:  The game of the workspace (*lip-workspace*(7), "The game").
+|  *async Engine.hasJournal() → bool*, *async Engine.recover()*
+:  *journal*(5), "Recovery".
+|  *async Engine.adopt() → [string]*
+:  *lip-workspace*(7), "Adoption": delegates unowned content discovery to *Host.assetHandler.scanUnowned*, stores each archive in *.lip/local* and records it in *state.json*; returns the adopted identities (empty when *Host.assetHandler* is absent).
+|  *async Engine.readLocal(path: path) → LocalPackage*, *LocalPackage { id: string, version: string, name: string, type: string, manifest: bytes }*, *async Engine.store(package: LocalPackage) → path*
+:  *lip-package*(7), "Content packages", "Local paths": reads a local content package through *Host.sourceProvider.readLocal* (failing with *ERR\_PKG\_LOCAL\_NOT\_A\_PACKAGE* when *Host.sourceProvider* is absent or returns absent), and keeps its archive at *<workspace>/.lip/local/<sha256>* ("Local content").
+|  *async Engine.releaseLocalOwner(pathPrefix: string) → bool*
+:  "Local package ownership".
+|  *async Engine.cacheClean()*, *async Engine.cacheSize() → int*
+:  *lip-cache*(1); the bytes of the files of the cache.
+
+*Workspace setup*
+
+*Engine.planSetup* and *Engine.setup* carry out *lip-setup*(1) as a single atomic workspace transaction. Given a *SetupRequest*, the engine chooses the game version and loader version per *lip-setup*(1) ("The loader", "The game version"), resolves all kept explicitly-installed packages together with *extraRequests*, and identifies in *SetupPlan.leftOut* any incompatible explicitly-installed kept packages that cannot coexist with the requested game, loader and *extraRequests*. *Engine.planSetup* changes nothing and calls neither *Confirmer.confirmGame* nor *Confirmer.confirmHooks*. *Engine.setup* never prompts about *leftOut* packages: a host that asks the user before dropping incompatible kept packages calls *Engine.planSetup* first, confirms *leftOut* with the user, and only then calls *Engine.setup*. When *Engine.setup* needs to install or change the game, it asks *Confirmer.confirmGame* before changing anything and installs the game through *GameProvider.install* before the package transaction; when declined, it fails with *ERR\_PKG\_GAME\_VERSION\_UNSUPPORTED*, changing nothing. Hook commands follow *options.ignoreScripts* and *Confirmer.confirmHooks*, and *options.dryRun* changes nothing without calling *Confirmer*.
+
+*Local package ownership*
+
+*Engine.releaseLocalOwner(pathPrefix)* lets a host detach the state record of a locally-sourced content package owning files under *pathPrefix* (a workspace-relative */*-separated directory prefix, such as *"mods/MyMod/"*) before the host modifies or deletes those files on its own. *pathPrefix* must be non-empty, relative, without *..*, *\\* or U+0000, and must not target *.lip*. The *owner* is the single installed package that owns files below *pathPrefix* (*state.json*(5), *files*), compared as paths of the workspace are. It may be dropped only when it is an explicitly installed package from a local *file:* source, has no dependencies, no hook commands, no *preserve* or *purge*, owns no file outside *pathPrefix*, and is needed by no other installed package. The operation acquires the workspace lock and first recovers an interrupted operation (*journal*(5), "Recovery"). It returns *false* and changes nothing when *pathPrefix* is invalid, when the state file is that of another side or platform, or when the files below *pathPrefix* belong to more than one package or to an owner that may not be dropped. Otherwise it atomically writes the state file without the owner's record, prunes unreferenced files from *.lip/local* ("Local content"), touches no workspace file outside *.lip*, and returns *true* (including when no package owns *pathPrefix* or the workspace has no state file, in which case it writes nothing).
 
 ## Host interfaces
 
@@ -599,6 +468,12 @@ A host implements these interfaces, and gives them to the SDK; an SDK has no imp
 |  *Confirmer*
 :  *async confirmHooks(packages: [HookConfirmation]) → bool*; *async confirmGame(current: GameVersion?, wanted: GameVersion) → bool*
 :  Whether the user lets the hook commands of these packages run (*lip-workspace*(7), "Confirming hook commands"); and whether the game *current* of the workspace, or none, may be replaced by the game *wanted*, installed or upgraded (*lip-workspace*(7), "The game").
+|  *AssetHandler*
+:  *handles(assetType: string) → bool*; *async planInstall(request: AssetPlanRequest) → AssetPlanResult*; *async finalizeAssets(request: AssetFinalizeRequest) → [FileWrite]*; *async scanUnowned(request: UnownedScanRequest) → [AdoptedContent]*
+:  Two-phase transactional handler for all non-built-in asset types (any *asset.type* other than *"self"* and *"zip"*, such as *"mcmod"*, *"mcpack"*, *"mcaddon"* and *"mcworld"*). *planInstall* runs during early validation (including dry runs) over the archive mounted by the SDK and returns *PlannedWrite* entries (subject to the SDK's atomic journal, ownership, override and *preserve* rules when *owned* is true) plus an optional JSON object persisted in *state.json* under *asset\_data[assetType]* (receiving any *existingState* accumulated by earlier assets of the same type in the same package). *finalizeAssets* runs once per operation inside the active transaction after all package uninstalls and installs and before commit (skipped on dry runs); returned *FileWrite* entries (such as *world\_behavior\_packs.json*) are written through the SDK's journal so any error rolls back the entire transaction. *scanUnowned* discovers unowned host-managed content during *Engine.adopt*. When a package entry has a non-built-in asset type and *AssetHandler* is absent or *handles* returns *false*, the operation fails early with *ERR\_PKG\_UNSUPPORTED\_ASSET*, changing nothing.
+|  *SourceProvider*
+:  *handlesLocation(location: string) → bool*; *async listVersions(query: SourceQuery) → [ProvidedVersion]*; *async readPackage(query: SourceQuery, version: string) → ProvidedPackage*; *async readLocal(path: path, side: string, platform: string) → ProvidedPackage?*
+:  Provider for third-party remote sources (such as *curseforge.com/<project>*) and local content packages (such as *.mcmod*, *.mcpack*, *.mcaddon*, *.mcworld*). For any remote location where *handlesLocation* returns *true*, the SDK queries *listVersions* and *readPackage* instead of a git remote and records no *commit* in *state.json*. For local paths that the SDK does not recognize as a local package file (*\*.toml*), modpack file (*\*.mcmodpack*) or LeviMC package (*lip.toml* or *tooth.json* at root), the SDK calls *readLocal*; when it returns a *ProvidedPackage* with *localStore* true, the SDK stores its archive in *.lip/local/<sha256>* ("Local content").
 |  *Environment*
 :  *appName: string*, *userAgent: string*, *platform: string*, *configDir: path*, *cacheDir: path*, *dataDir: path*, *stateDir: path*, *timeZone: string*, *locales: [string]*, *proxyFor(url: url) → url?*, *getEnv(name: string) → string?*, *transport*
 :  What the SDK knows of the system through its host: the name of the host in messages, the User-Agent of its HTTP requests, the platform of the system, the directories of *lip-userspace*(7) or those of the host, the time zone and the locales of the user, the proxy of the system, the environment variables, and the HTTP transport (Go *http.RoundTripper*, C# *HttpMessageHandler*, Java *okhttp3.OkHttpClient*, since Android API 28, the lowest that the Java SDK supports, has no *java.net.http*) that sends every HTTP request of the SDK.
@@ -623,4 +498,4 @@ When an installation or an update needs a game that the workspace does not have,
 
 # SEE ALSO
 
-*lip*(1), *lip-setup*(1), *config.toml*(5), *lip.toml*(5), *state.json*(5), *lip-protocol*(7), *lip-package*(7), *lip-workspace*(7), *lip-catalog*(7), *lip-userspace*(7)
+*lip*(1), *lip-setup*(1), *config.toml*(5), *lip.toml*(5), *state.json*(5), *lip-protocol*(7), *lip-package*(7), *lip-workspace*(7), *lip-userspace*(7)

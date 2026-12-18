@@ -132,7 +132,8 @@ public class ToothInstallTests {
             Platform = (environment ?? _serverWin).Platform,
             Packages = [],
           },
-          dryRun);
+          dryRun,
+          ProtectedDirs: ["mods"]);
 
   private string Workspace(string relativePath) => _fileSystem.Path.Combine(
       _root, relativePath.Replace('/', Path.DirectorySeparatorChar));

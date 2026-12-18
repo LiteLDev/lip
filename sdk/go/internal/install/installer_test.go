@@ -71,12 +71,12 @@ func TestInstallDirectoryFormWritesFilesAtTheirPathRelativeToSrc(t *testing.T) {
 func TestInstallDirectoryFormDestRootWritesIntoWorkspaceRoot(t *testing.T) {
 	h := newHarness(t)
 	p := h.pkg(pkgmodel.Entry{Assets: selfAsset(place("defaults/", ""))},
-		src("defaults/server.properties", "props", "defaults/a/b.txt", "b"))
+		src("defaults/config.properties", "props", "defaults/a/b.txt", "b"))
 
 	owned := h.mustInstall(p, h.opts())
 
-	eq(t, "owned", sorted(owned), []string{"a/b.txt", "server.properties"})
-	eq(t, "props", h.read("server.properties"), "props")
+	eq(t, "owned", sorted(owned), []string{"a/b.txt", "config.properties"})
+	eq(t, "props", h.read("config.properties"), "props")
 }
 
 func TestInstallGlobFormKeepsPathsBelowTheFixedPrefix(t *testing.T) {
@@ -243,9 +243,9 @@ func TestInstallAssetUnavailableThrowsWithoutChangesOrScripts(t *testing.T) {
 	eq(t, "hook calls", len(h.calls), 0)
 }
 
-// Step 2: "mcmod" assets.
+// Step 2: zip assets & non-built-in asset handler delegation.
 
-func TestInstallMcmodWritesWholeArchiveIntoModDirectory(t *testing.T) {
+func TestInstallZipWritesWholeArchiveIntoTargetDirectory(t *testing.T) {
 	h := newHarness(t)
 	source := legacyMoneyFiles()
 
@@ -259,71 +259,28 @@ func TestInstallMcmodWritesWholeArchiveIntoModDirectory(t *testing.T) {
 	eq(t, "plugins exists", h.dirExists("plugins"), false)
 }
 
-func TestInstallMcmodManifestIsWrittenAsItIs(t *testing.T) {
-	for _, manifest := range []string{`{"name":"LegacyMoney"}`,
-		`{"name":"LegacyMoney","dependencies":[{"name":"Other"}],"extra":1}`} {
-		h := newHarness(t)
-		p := h.legacyMoney(pkgmodel.Entry{Deps: []pkgmodel.Dep{{Key: "example.com/a", Range: "^1.0.0"}}},
-			src("manifest.json", manifest, "LegacyMoney.dll", "dll"), "")
-
-		owned := h.mustInstall(p, h.opts())
-
-		eq(t, "manifest", h.read("mods/LegacyMoney/manifest.json"), manifest)
-		eq(t, "owned", owned, []string{"mods/LegacyMoney/manifest.json", "mods/LegacyMoney/LegacyMoney.dll"})
-	}
-}
-
-func TestInstallMcmodWithoutManifestThrowsWithoutChanges(t *testing.T) {
-	h := newHarness(t)
-	p := h.legacyMoney(pkgmodel.Entry{}, src("LegacyMoney.dll", "dll", "sub/manifest.json", "{}"), "")
-	before := h.snapshot()
-
-	_, err := h.install(p, h.opts())
-
-	wantInstallError(t, err, `Cannot install example.com/legacymoney 0.22.0: its asset of type "mcmod" has no`+
-		` manifest.json at the root of its archive, so the package manager cannot tell the mod name.`)
-	h.assertUnchanged(before)
-}
-
-func TestInstallInvalidModManifestThrowsWithoutChanges(t *testing.T) {
-	cases := map[string]string{
-		"not json":                `the package manager could not read the manifest.json of its asset of type "mcmod"`,
-		"[]":                      `but it is a JSON array.`,
-		`{"entry":"x.dll"}`:       `but it is an object without "name".`,
-		`{"name":1}`:              `but it is an object whose "name" is a number.`,
-		`{"name":".."}`:           `but it is an object whose "name" is "..".`,
-		`{"name":"a/b"}`:          `but it is an object whose "name" is "a/b".`,
-		`{"name":"x","name":"y"}`: `the package manager could not read the manifest.json`,
-	}
-	for manifest, msg := range cases {
-		t.Run(manifest, func(t *testing.T) {
-			h := newHarness(t)
-			p := h.legacyMoney(pkgmodel.Entry{}, src("manifest.json", manifest, "x.dll", "dll"), "")
-			before := h.snapshot()
-
-			_, err := h.install(p, h.opts())
-
-			wantInstallError(t, err, msg)
-			h.assertUnchanged(before)
-		})
-	}
-}
-
-func TestInstallModNameFromCallback(t *testing.T) {
-	h := newHarness(t)
-	p := h.legacyMoney(pkgmodel.Entry{}, nil, "")
-	p.ModName = func(context.Context) (string, error) { return "Renamed", nil }
-
-	owned := h.mustInstall(p, h.opts())
-
-	eq(t, "owned[0]", owned[0], "mods/Renamed/manifest.json")
-}
-
-func TestInstallSelfPlacementIntoModDirectoryAfterMcmodWins(t *testing.T) {
+func TestInstallNonBuiltinAssetWithoutHandlerReturnsUnsupportedAsset(t *testing.T) {
 	h := newHarness(t)
 	h.assets[legacyMoneyURL] = legacyMoneyFiles()
 	p := h.pkg(pkgmodel.Entry{Assets: []pkgmodel.Asset{
 		{Type: pkgmodel.AssetMcmod, URLs: []string{legacyMoneyURL}},
+	}}, nil)
+	before := h.snapshot()
+
+	_, err := h.install(p, h.opts())
+
+	ie := wantInstallError(t, err, `asset type "mcmod" is not supported`)
+	if ie.Code != "ERR_PKG_UNSUPPORTED_ASSET" {
+		t.Fatalf("code = %q, want ERR_PKG_UNSUPPORTED_ASSET", ie.Code)
+	}
+	h.assertUnchanged(before)
+}
+
+func TestInstallSelfPlacementAfterZipWins(t *testing.T) {
+	h := newHarness(t)
+	h.assets[legacyMoneyURL] = legacyMoneyFiles()
+	p := h.pkg(pkgmodel.Entry{Assets: []pkgmodel.Asset{
+		{Type: pkgmodel.AssetZip, URLs: []string{legacyMoneyURL}, Place: []pkgmodel.Placement{place("", "mods/LegacyMoney/")}},
 		{Type: pkgmodel.AssetSelf, Place: []pkgmodel.Placement{place("patch.dll", "mods/LegacyMoney/LegacyMoney.dll")}},
 	}}, src("patch.dll", "patched"))
 
@@ -1109,7 +1066,7 @@ func TestUpdateInOneOperationPlansAgainstTheView(t *testing.T) {
 	lockedV1 := locked(v1, h.mustInstall(v1, h.opts()))
 	v2 := h.pkgOf("example.com/pack", "2.0.0", pkgmodel.Entry{Assets: selfAsset(place("a/", "dir/"))}, src("a/x.txt", "2"))
 
-	view := NewView(nil)
+	view := NewView()
 	un, err := h.inst.PlanUninstall(context.Background(), view, h.opts(lockedV1), &lockedV1, v1.Entry)
 	if err != nil {
 		t.Fatal(err)
@@ -1120,7 +1077,7 @@ func TestUpdateInOneOperationPlansAgainstTheView(t *testing.T) {
 	}
 	// The uninstall deletes dir/ when it empties, so a write into it must
 	// keep it: the view has it again.
-	if err := h.apply(context.Background(), nil, un, in); err != nil {
+	if err := h.apply(context.Background(), un, in); err != nil {
 		t.Fatal(err)
 	}
 

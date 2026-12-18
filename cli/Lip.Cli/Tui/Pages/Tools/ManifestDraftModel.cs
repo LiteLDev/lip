@@ -6,8 +6,9 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using DotNet.Globbing;
 using Lip.Cli.Host;
+using Lip.Cli.Modules.Catalog;
+using Lip.Cli.PackageEditing;
 using Lip.Sdk;
-using Lip.Sdk.Catalog;
 using Lip.Sdk.Ids;
 using Lip.Sdk.PackageFile;
 using Lip.Sdk.Versions;
@@ -426,7 +427,7 @@ public static class PackageFileStore {
     }
 
     if (file.Text is not null && file.Written is not null) {
-      Draft d = PackageFile.Draft(Encoding.UTF8.GetBytes(file.Text));
+      Draft d = PackageDraftFactory.Open(Encoding.UTF8.GetBytes(file.Text));
       ApplyDiff(d, "", file.Written, next);
       string patched = Encoding.UTF8.GetString(d.Save());
       string fresh = SerializeToml(next);
@@ -510,7 +511,7 @@ public static class PackageFileStore {
   public static string Inline(JsonNode node) => node.ToJsonString();
 
   internal static string SerializeToml(JsonObject root) {
-    Draft d = PackageFile.Draft();
+    Draft d = PackageDraftFactory.Open();
     d.Set("format", "4");
     ApplyObject(d, "", root);
     return Encoding.UTF8.GetString(d.Save());

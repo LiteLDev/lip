@@ -168,35 +168,14 @@ public class ArchiveProviderTests {
     },
   };
 
-  [Theory]
-  [MemberData(nameof(ContentFiles))]
-  public async Task Open_LocalContentFile_IsTheContentPackageLipDefines(
-      string name, string file, string text, string id, string version) {
-    // Arrange: prot/lip-package.7.scd, "Content packages" and "Local paths".
-    byte[] content = Zip((file, text));
-    string path = Path.Combine(_workspace, name);
+  [Fact]
+  public async Task Open_LocalUnrecognizedFileWithoutSourceProvider_ThrowsArchiveUnavailable() {
+    byte[] content = Zip(("manifest.json", """{"header":{"uuid":"aaaaaaaa-1111-2222-3333-444444444444","version":[1,0,0]}}"""));
+    string path = Path.Combine(_workspace, "pack.mcpack");
     _fileSystem.AddFile(path, new MockFileData(content));
 
-    // Act
-    ArchiveHandle archive = await CreateProvider().Open(Ref.FromFile(path));
-    PackageDocument document = await new ArchiveReader().Read(archive);
-    PackageFileDocument packageFile =
-        document.ReadFor(new LipEnvironment(McmodSide.Server, "win-x64"), null);
-    PackageEntry entry =
-        packageFile.SelectEntry("", new LipEnvironment(McmodSide.Server, "win-x64"))!;
-
-    // Assert
-    Assert.Equal(id, document.Id);
-    Assert.Equal(version, document.Version.ToString());
-    EntryAsset asset = Assert.Single(entry.Assets);
-    string type = name[(name.LastIndexOf('.') + 1)..].ToLowerInvariant();
-    Assert.Equal(type, asset.Type.ToToml());
-    Assert.Equal($"{name[..name.LastIndexOf('.')]}.{type}", asset.Src);
-    using MemoryStream copy = new();
-    await (await archive.Source.OpenRead(asset.Src!)).CopyToAsync(
-        copy, TestContext.Current.CancellationToken);
-    Assert.Equal(content, copy.ToArray());
-    Assert.NotNull(archive.Content);
+    await Assert.ThrowsAsync<ArchiveUnavailableException>(
+        () => CreateProvider().Open(Ref.FromFile(path)));
   }
 
   [Fact]

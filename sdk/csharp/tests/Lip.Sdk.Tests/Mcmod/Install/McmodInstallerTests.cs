@@ -44,7 +44,9 @@ public class McmodInstallerTests {
                 : Task.FromException<ISource>(
                     new ArchiveUnavailableException($"none of {string.Join(", ", urls)}")));
     _installer = new SoloInstaller(
-        _fs, new McmodInstaller(_fs, new HookRunner(_commandRunner.Object), _ui.Object));
+        _fs, new McmodInstaller(
+            _fs, new HookRunner(_commandRunner.Object), _ui.Object,
+            assetHandler: new TestMcmodAssetHandler()));
   }
 
   private static readonly Dictionary<string, string> _legacyMoneyFiles = new() {
@@ -130,7 +132,7 @@ public class McmodInstallerTests {
       LipEnvironment? environment = null,
       LockFile? lockFile = null,
       bool dryRun = false) =>
-      new(_root, environment ?? _server, lockFile ?? Lock(), dryRun);
+      new(_root, environment ?? _server, lockFile ?? Lock(), dryRun, ProtectedDirs: ["mods"]);
 
   private SortedDictionary<string, string> Snapshot() {
     SortedDictionary<string, string> snapshot = new(StringComparer.Ordinal);
@@ -1013,7 +1015,8 @@ public class McmodInstallerTests {
             It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyDictionary<string, string>>(),
             It.IsAny<IReporter>(), It.IsAny<CancellationToken>()))
         .ThrowsAsync(failure);
-    SoloInstaller installer = new(_fs, new McmodInstaller(_fs, runner.Object, _ui.Object));
+    SoloInstaller installer = new(
+        _fs, new McmodInstaller(_fs, runner.Object, _ui.Object, assetHandler: new TestMcmodAssetHandler()));
 
     // Act
     InvalidOperationException thrown = await Assert.ThrowsAsync<InvalidOperationException>(
@@ -1249,7 +1252,8 @@ public class McmodInstallerTests {
     LockFile lockFile = Lock(Locked(b, []));
     McmodInstaller installer = new(_fs, new HookRunner(_commandRunner.Object), _ui.Object);
     WorkspaceView view = new(_fs);
-    PackagePlan install = await installer.PlanInstall(a, Context(lockFile: lockFile), view);
+    PackagePlan install = await installer.PlanInstall(
+        a, Context(lockFile: lockFile), view, TestContext.Current.CancellationToken);
     PackagePlan uninstall =
         await installer.PlanUninstall(Locked(b, []), Context(lockFile: lockFile), view);
     FileOwners owners = installer.Owners(_root, lockFile.Packages, _server);

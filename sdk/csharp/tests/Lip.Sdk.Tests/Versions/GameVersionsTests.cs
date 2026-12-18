@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Lip.Sdk.Catalog;
 
 namespace Lip.Sdk.Tests.Versions;
 
@@ -38,30 +37,6 @@ public class GameVersionsTests {
     Assert.Equal(equal, GameVersions.GamesEqual(a, b));
   }
 
-  /// The builds of the server are named by the same rule as those of the client: the versions
-  /// of the packages that conformance/server/packages.json lists are those that ParseGame gives
-  /// for the builds of conformance/server/bds-versions.json.
-  [Fact]
-  public void ParseGame_ServerBuilds_AreThePackagesOfTheServer() {
-    using JsonDocument packages = Conformance.Json("server", "packages.json");
-    string json = File.ReadAllText(Conformance.PathOf("server", "bds-versions.json"));
-    HashSet<string> named = [];
-    foreach (string platform in new[] { "win-x64", "linux-x64" }) {
-      foreach (GameVersionEntry build in GameVersionLists.Parse("server", platform, json)) {
-        GameVersionNames names = GameVersions.ParseGame(build.Version)!;
-        named.Add(names.Release);
-        if (names.Patch is { } patch) {
-          named.Add(patch);
-        }
-      }
-    }
-
-    Assert.Equal(
-        packages.RootElement.GetProperty("packages").EnumerateArray()
-            .Select(p => p.GetProperty("version").GetString()!).Order(StringComparer.Ordinal),
-        named.Order(StringComparer.Ordinal));
-  }
-
   [Theory]
   [InlineData("1.2.3", "1.2.3-rc.1", 1)]
   [InlineData("1.2.3-rc.10", "1.2.3-rc.9", 1)]
@@ -81,10 +56,9 @@ public class GameVersionsTests {
     Assert.Equal(inRange, VersionOrder.InRange(version, range));
   }
 
-  /// conformance/versions/game.json: "parse", the release and the patch of each string; and
-  /// "files", the builds of each list of levimc.org with their game versions.
+  /// conformance/versions/game.json: "parse", the release and the patch of each string.
   [Fact]
-  public void GameFixture_ParseAndFiles_Agree() {
+  public void GameFixture_Parse_Agrees() {
     using JsonDocument fixture = Conformance.Json("versions", "game.json");
     List<string> failures = [];
     int count = 0;
@@ -99,48 +73,6 @@ public class GameVersionsTests {
       }
     }
 
-    foreach (JsonElement f in fixture.RootElement.GetProperty("files").EnumerateArray()) {
-      count++;
-      string side = f.GetProperty("side").GetString()!;
-      string platform = f.GetProperty("platform").GetString()!;
-      string file = f.GetProperty("file").GetString()!;
-      IReadOnlyList<GameVersionEntry> read = GameVersionLists.Parse(
-          side, platform, File.ReadAllText(Conformance.PathOf(file.Split('/'))));
-      string[] want = [
-        .. f.GetProperty("builds").EnumerateArray().Select(b =>
-            $"{b.GetProperty("build").GetString()}{(b.GetProperty("preview").GetBoolean() ? "*" : "")}"
-            + $" {Conformance.StringOrNull(b, "release")} {Conformance.StringOrNull(b, "patch")}"),
-      ];
-      string[] got = [
-        .. read.Select(b => $"{b.Version}{(b.Preview ? "*" : "")}"
-            + $" {GameVersions.ParseGame(b.Version)?.Release} {GameVersions.ParseGame(b.Version)?.Patch}"),
-      ];
-      if (!want.SequenceEqual(got)) {
-        failures.Add($"{side} {platform} builds: {Difference(want, got)}");
-      }
-
-      string[] wantVersions = [
-        .. f.GetProperty("versions").EnumerateArray().Select(v =>
-            $"{v.GetProperty("version").GetString()} {v.GetProperty("build").GetString()}"),
-      ];
-      string[] gotVersions = [
-        .. GameVersionLists.GameVersionsOf(read).Select(v => $"{v.Version} {v.Build}"),
-      ];
-      if (!wantVersions.SequenceEqual(gotVersions)) {
-        failures.Add($"{side} {platform} versions: {Difference(wantVersions, gotVersions)}");
-      }
-    }
-
-    Conformance.AssertNone(failures, count, 29);
-  }
-
-  private static string Difference(string[] want, string[] got) {
-    int at = 0;
-    while (at < want.Length && at < got.Length && want[at] == got[at]) {
-      at++;
-    }
-
-    return $"{want.Length} wanted, {got.Length} read; first difference at {at}:"
-        + $" '{(at < want.Length ? want[at] : "")}' / '{(at < got.Length ? got[at] : "")}'";
+    Conformance.AssertNone(failures, count, 15);
   }
 }

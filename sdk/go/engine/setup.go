@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	lip "github.com/LiteLDev/lip/sdk/go"
-	"github.com/LiteLDev/lip/sdk/go/catalog"
+	"github.com/LiteLDev/lip/sdk/go/internal/depkind"
 	"github.com/LiteLDev/lip/sdk/go/internal/graph"
 	"github.com/LiteLDev/lip/sdk/go/internal/install"
 	"github.com/LiteLDev/lip/sdk/go/internal/pkgmodel"
@@ -500,7 +500,7 @@ func (e *Engine) chooseSetupTargets(ctx context.Context, ws *workspace, build, w
 	if err != nil {
 		return "", "", err
 	}
-	repoTags, err := ws.provider.ListVersions(ctx, loaderSourceID)
+	repoTags, err := ws.provider.ListVersions(ctx, loaderSourceID, "")
 	if err != nil {
 		return "", "", &engineError{
 			Msg:  fmt.Sprintf("Could not list version tags of %s.", loaderSourceID),
@@ -558,7 +558,26 @@ func parseSortedGameBuilds(builds []string) []gameBuild {
 	return out
 }
 
-func (e *Engine) fetchLeviLaminaCatalogVersions(ctx context.Context) ([]catalog.DetailVersion, error) {
+type loaderCatalogEntry struct {
+	Side     string            `json:"side"`
+	Platform string            `json:"platform"`
+	Deps     map[string]string `json:"deps"`
+}
+
+type loaderCatalogGames struct {
+	Server []string `json:"server,omitempty"`
+	Client []string `json:"client,omitempty"`
+}
+
+type loaderCatalogVersion struct {
+	Version      string                          `json:"version"`
+	Format       *int                            `json:"format"`
+	Variants     map[string][]loaderCatalogEntry `json:"variants"`
+	Games        *loaderCatalogGames             `json:"games"`
+	ClientBuilds []string
+}
+
+func (e *Engine) fetchLeviLaminaCatalogVersions(ctx context.Context) ([]loaderCatalogVersion, error) {
 	body, err := e.levimc.get(ctx, "mods/"+loaderSourceID+"/index.json")
 	if err != nil {
 		return nil, &engineError{
@@ -569,11 +588,10 @@ func (e *Engine) fetchLeviLaminaCatalogVersions(ctx context.Context) ([]catalog.
 	}
 	var raw struct {
 		Versions []struct {
-			Version  string                     `json:"version"`
-			Format   *int                       `json:"format"`
-			Released string                     `json:"released"`
-			Variants map[string][]catalog.Entry `json:"variants"`
-			Games    *catalog.Games             `json:"games"`
+			Version  string                          `json:"version"`
+			Format   *int                            `json:"format"`
+			Variants map[string][]loaderCatalogEntry `json:"variants"`
+			Games    *loaderCatalogGames             `json:"games"`
 			Builds   *struct {
 				Client []string `json:"client"`
 			} `json:"builds"`
@@ -586,15 +604,14 @@ func (e *Engine) fetchLeviLaminaCatalogVersions(ctx context.Context) ([]catalog.
 			Code: lip.CodeFetchLLDB,
 		}
 	}
-	out := make([]catalog.DetailVersion, 0, len(raw.Versions))
+	out := make([]loaderCatalogVersion, 0, len(raw.Versions))
 	for _, v := range raw.Versions {
 		if v.Version == "" {
 			continue
 		}
-		dv := catalog.DetailVersion{
+		dv := loaderCatalogVersion{
 			Version:  v.Version,
 			Format:   v.Format,
-			Released: v.Released,
 			Variants: v.Variants,
 			Games:    v.Games,
 		}
@@ -606,8 +623,8 @@ func (e *Engine) fetchLeviLaminaCatalogVersions(ctx context.Context) ([]catalog.
 	return out, nil
 }
 
-func sortStableFirstFileOrder(vers []catalog.DetailVersion) []catalog.DetailVersion {
-	var stable, pre []catalog.DetailVersion
+func sortStableFirstFileOrder(vers []loaderCatalogVersion) []loaderCatalogVersion {
+	var stable, pre []loaderCatalogVersion
 	for _, v := range vers {
 		if strings.Contains(v.Version, "-") {
 			pre = append(pre, v)
@@ -618,7 +635,7 @@ func sortStableFirstFileOrder(vers []catalog.DetailVersion) []catalog.DetailVers
 	return append(stable, pre...)
 }
 
-func loaderCatalogVersionFits(dv catalog.DetailVersion, side, build, hint string) bool {
+func loaderCatalogVersionFits(dv loaderCatalogVersion, side, build, hint string) bool {
 	if side == pkgmodel.SideClient {
 		for _, cb := range dv.ClientBuilds {
 			if versions.GamesEqual(cb, build) {
@@ -628,7 +645,54 @@ func loaderCatalogVersionFits(dv catalog.DetailVersion, side, build, hint string
 		return false
 	}
 	gv := gameOfBuild(build, hint)
-	return catalog.Fits(dv, "", &gv, nil)
+	hasServerGames := dv.Games != nil && dv.Games.Server != nil
+	if hasServerGames {
+		rel := gv.Release
+		if rel == "" {
+			return false
+		}
+		found := false
+		for _, g := range dv.Games.Server {
+			gr := g
+			if parsed, ok := versions.ParseGame(g); ok {
+				gr = parsed.Release
+			}
+			if versions.GamesEqual(gr, rel) || strings.EqualFold(gr, rel) {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return false
+		}
+	}
+	if dv.Variants == nil {
+		return true
+	}
+	entries := dv.Variants[""]
+	for _, e := range entries {
+		if e.Side != pkgmodel.SideServer || (e.Platform != "" && !strings.EqualFold(e.Platform, "win-x64")) {
+			continue
+		}
+		ok := true
+		for k, rng := range e.Deps {
+			ck := depkind.ClassifyDependency(k)
+			if ck.Kind != depkind.KindVirtual || hasServerGames {
+				continue
+			}
+			if _, err := semver.ParseRange(rng); err != nil {
+				continue
+			}
+			if !versions.GameSatisfies(gv, rng) {
+				ok = false
+				break
+			}
+		}
+		if ok {
+			return true
+		}
+	}
+	return false
 }
 
 func (e *Engine) pickLoaderForGame(ctx context.Context, side, build, hint string) (string, error) {

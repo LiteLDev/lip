@@ -501,7 +501,7 @@ public class ToothCompatTests {
     Assert.Empty(entry.Assets[0].Placements);
     Assert.Empty(entry.Assets[1].Urls);
     Assert.Equal([new EntryPlacement("d/", "plugins/d/")], entry.Assets[1].Placements);
-    Assert.Null(entry.McmodAsset);
+    Assert.All(entry.Assets, a => Assert.True(a.IsBuiltIn));
     Assert.Equal(
         ["**/config.json", "plugins/x/*.json"], entry.PreserveFiles.Select(g => g.Pattern));
     Assert.Equal(["logs", "logs/", "tmp/"], entry.RemoveFiles.Select(g => g.Pattern));

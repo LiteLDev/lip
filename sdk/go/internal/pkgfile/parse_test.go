@@ -695,9 +695,6 @@ func TestParseBedrockContentAssetsSeveralTimes(t *testing.T) {
 		if a.Type != want[i] || len(a.Place) != 0 {
 			t.Errorf("asset %d: %+v, want type %s without place", i, a, want[i])
 		}
-		if a.Type.IsBedrockContent() != (i < 4) {
-			t.Errorf("asset %d: IsBedrockContent = %v", i, a.Type.IsBedrockContent())
-		}
 	}
 	if e.Assets[3].URLs[0] != "https://a.example/d.mcworld" {
 		t.Errorf("urls: %v", e.Assets[3].URLs)

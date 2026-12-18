@@ -1,6 +1,6 @@
+using Lip.Cli.Modules.Modpack;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Widgets;
-using Lip.Sdk.Modpack;
 using Lip.Sdk.Versions;
 
 namespace Lip.Cli.Tui.Pages.Tools;

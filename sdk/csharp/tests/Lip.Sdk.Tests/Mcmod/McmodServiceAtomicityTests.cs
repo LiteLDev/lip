@@ -148,8 +148,9 @@ public class McmodServiceAtomicityTests {
         "b.zip", "B", manifest: """{ "name": "BASE", "entry": "B.dll", "type": "native" }"""));
 
     // Act & Assert
-    await Assert.ThrowsAsync<DependencyResolutionException>(
+    McmodInstallException ex = await Assert.ThrowsAsync<McmodInstallException>(
         () => _ws.Service.Install(["a.zip", "b.zip"], _options));
+    Assert.Equal(ErrorCodes.PkgFileConflict, ex.Code);
     VerifyNoCommandRan();
     Assert.Equal(before, WorkspaceSnapshot());
   }

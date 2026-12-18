@@ -192,6 +192,7 @@ public sealed class WorkspacePageTests {
         new MockFileData("level-name=Survival\ngamemode=creative\nserver-port=19140\n"));
     TestEnvironment env = new();
     SdkTestHooks.Bind(env, fs);
+    Lip.Cli.Internal.CliFileSystem.Bind(env, fs);
     await Config.Open(new HostServices(env), Root)
         .SetAsync(Scope.Workspace, ConfigStore.RestartKey, ConfigStore.RestartOnFailure, TestContext.Current.CancellationToken);
     using TuiHarness tui = Start(fs: fs);
@@ -565,6 +566,7 @@ public sealed class WorkspacePageTests {
     MockFileSystem fs = Files();
     TestEnvironment env = new();
     SdkTestHooks.Bind(env, fs);
+    Lip.Cli.Internal.CliFileSystem.Bind(env, fs);
     await Config.Open(new HostServices(env), Root)
         .SetAsync(Scope.User, ConfigStore.GithubProxyKey, proxy, TestContext.Current.CancellationToken);
     Probe probe = new(503);

@@ -269,11 +269,7 @@ func (d *e2eDriver) operation(t *testing.T, plan func(view *View) (*Plan, error)
 		return err
 	}
 	defer mutex.Close()
-	layout, err := PlanLayout(d.root)
-	if err != nil {
-		return err
-	}
-	view := NewView(layout)
+	view := NewView()
 	p, err := plan(view)
 	if err != nil {
 		return err
@@ -283,9 +279,7 @@ func (d *e2eDriver) operation(t *testing.T, plan func(view *View) (*Plan, error)
 		return err
 	}
 	defer tx.Close()
-	if err = ApplyLayout(tx, layout); err == nil {
-		_, err = d.inst.Apply(ctx, tx, p, d.inst.Owners(d.root, nil))
-	}
+	_, err = d.inst.Apply(ctx, tx, p, d.inst.Owners(d.root, nil))
 	if err != nil {
 		if undo := tx.Rollback(nil); len(undo) > 0 {
 			t.Errorf("rollback: %v", undo)
@@ -359,7 +353,7 @@ func TestE2EDifferentialAgainstReference(t *testing.T) {
 				}
 				writePairs(t, ws, c.setup)
 			}
-			driver := &e2eDriver{root: wsB, entries: map[string]*pkgmodel.Entry{}, inst: &Installer{}}
+			driver := &e2eDriver{root: wsB, entries: map[string]*pkgmodel.Entry{}, inst: &Installer{ProtectedDirs: []string{"mods"}}}
 
 			for i, step := range c.steps {
 				var refOK, ourOK bool
@@ -432,13 +426,10 @@ func diffTrees(a, b map[string]string) string {
 func compareMessage(t *testing.T, step int, err error, out []byte) {
 	t.Helper()
 	var ie *Error
-	var le *LayoutError
 	var msg string
 	switch {
 	case errors.As(err, &ie):
 		msg = ie.Msg
-	case errors.As(err, &le):
-		msg = le.Msg
 	default:
 		return
 	}

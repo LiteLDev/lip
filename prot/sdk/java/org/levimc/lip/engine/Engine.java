@@ -7,7 +7,6 @@ package org.levimc.lip.engine;
 import java.io.Closeable;
 import java.io.File;
 import java.util.List;
-import java.util.function.Predicate;
 
 import org.levimc.lip.Cancel;
 import org.levimc.lip.LipException;
@@ -53,15 +52,11 @@ public final class Engine implements Closeable {
 
     public List<String> adopt(Cancel cancel) throws LipException { throw new UnsupportedOperationException(); }
 
+    public LocalPackage readLocal(File path, Cancel cancel) throws LipException { throw new UnsupportedOperationException(); }
+
     public File store(LocalPackage pkg, Cancel cancel) throws LipException { throw new UnsupportedOperationException(); }
 
-    public String importLocalMod(File path, Cancel cancel) throws LipException { throw new UnsupportedOperationException(); }
-
-    public void releaseLocalMod(String identity, Cancel cancel) throws LipException { throw new UnsupportedOperationException(); }
-
-    public boolean importModFolder(String folder, File directory, Predicate<String> replace, Cancel cancel) throws LipException { throw new UnsupportedOperationException(); }
-
-    public boolean releaseModFolder(String folder, Cancel cancel) throws LipException { throw new UnsupportedOperationException(); }
+    public boolean releaseLocalOwner(String pathPrefix, Cancel cancel) throws LipException { throw new UnsupportedOperationException(); }
 
     public void cacheClean(Cancel cancel) throws LipException { throw new UnsupportedOperationException(); }
 

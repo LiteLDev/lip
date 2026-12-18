@@ -69,13 +69,13 @@ func (h *harness) addLocalDirectory(rel, version, content string) {
 	h.addFile(rel+"/x.txt", content)
 }
 
-// addMod: version 1.0.0 of a mod whose asset of type "mcmod" is
-// https://example.com/<name>.mcmod; entry holds extra members, each followed
-// by a comma.
+// addMod: version 1.0.0 of a package whose asset of type "zip" places its
+// files into mods/<name>/; entry holds extra members, each followed by a comma.
 func (h *harness) addMod(id, name, entry string) {
-	url := "https://example.com/" + name + ".mcmod"
+	url := "https://example.com/" + name + ".zip"
 	h.addDownload(url, mcmod(name))
-	h.addTag(id, "1.0.0", "lip.toml", pkgJSON(id, "1.0.0", entry+` "assets": [ { "type": "mcmod", "urls": [ "`+url+`" ] } ]`))
+	h.addTag(id, "1.0.0", "lip.toml", pkgJSON(id, "1.0.0",
+		entry+` "assets": [ { "type": "zip", "urls": [ "`+url+`" ], "place": [ { "src": "", "dest": "mods/`+name+`/" } ] } ]`))
 }
 
 func findPackage(t *testing.T, lf *pkgmodel.LockFile, id string) *pkgmodel.LockedPackage {
@@ -680,16 +680,16 @@ func TestInstallInstalledPackageWhoseTagMovedIsKeptWithItsRecordedPackageFile(t 
 	h := newHarness(t)
 	h.addMod("example.com/a", "A", "")
 	h.must(h.install("example.com/a"))
-	h.addDownload("https://example.com/moved.mcmod", mcmod("B"))
+	h.addDownload("https://example.com/moved.zip", mcmod("B"))
 	h.addTag("example.com/a", "1.0.0", "lip.toml", pkgJSON("example.com/a", "1.0.0",
-		`"assets": [ { "type": "mcmod", "urls": [ "https://example.com/moved.mcmod" ] } ]`))
+		`"assets": [ { "type": "zip", "urls": [ "https://example.com/moved.zip" ], "place": [ { "src": "", "dest": "mods/B/" } ] } ]`))
 	h.addMod("example.com/b", "B", "")
 	h.restart()
 	h.must(h.install("example.com/b"))
 	if !h.exists("mods/A/A.dll") || !h.exists("mods/B/B.dll") {
 		t.Fatal(h.snapshot())
 	}
-	if !strings.Contains(string(doc.MarshalJSONCompact(h.lock().Packages[0].Manifest)), "https://example.com/A.mcmod") {
+	if !strings.Contains(string(doc.MarshalJSONCompact(h.lock().Packages[0].Manifest)), "https://example.com/A.zip") {
 		t.Fatal("manifest changed")
 	}
 }
@@ -822,12 +822,12 @@ func TestInstallModWithDependencyWritesItsManifestAsItIs(t *testing.T) {
 	}
 }
 
-func TestInstallTwoModsOfOneModNameFails(t *testing.T) {
+func TestInstallTwoPackagesWritingSameFileFails(t *testing.T) {
 	h := newHarness(t)
 	h.addMod("example.com/a", "Same", "")
-	h.addDownload("https://example.com/other.mcmod", mcmod("same"))
+	h.addDownload("https://example.com/other.zip", mcmod("Same"))
 	h.addTag("example.com/b", "1.0.0", "lip.toml", pkgJSON("example.com/b", "1.0.0",
-		`"assets": [ { "type": "mcmod", "urls": [ "https://example.com/other.mcmod" ] } ]`))
+		`"assets": [ { "type": "zip", "urls": [ "https://example.com/other.zip" ], "place": [ { "src": "", "dest": "mods/Same/" } ] } ]`))
 	err := h.install("example.com/a", "example.com/b")
 	if err == nil {
 		t.Fatal("installed")

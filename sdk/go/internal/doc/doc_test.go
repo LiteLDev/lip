@@ -2,6 +2,7 @@ package doc
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -102,5 +103,32 @@ func TestObject(t *testing.T) {
 	zero.Set("k", nil)
 	if v, ok := zero.Get("k"); !ok || v != nil {
 		t.Error("zero Object")
+	}
+}
+
+func TestDecodeUTF16(t *testing.T) {
+	for _, tt := range []struct {
+		name      string
+		in        []byte
+		bigEndian bool
+		want      []uint16
+	}{
+		{"empty", nil, false, nil},
+		{"odd single byte", []byte{0x41}, false, []uint16{0xFFFD}},
+		{"le ascii", []byte{'a', 0, 'b', 0}, false, []uint16{'a', 'b'}},
+		{"be ascii", []byte{0, 'a', 0, 'b'}, true, []uint16{'a', 'b'}},
+		{"le ascii + odd", []byte{'a', 0, 0x99}, false, []uint16{'a', 0xFFFD}},
+		{"le valid surrogate pair", []byte{0x3D, 0xD8, 0x00, 0xDE}, false, []uint16{0xD83D, 0xDE00}},
+		{"be valid surrogate pair + odd", []byte{0xD8, 0x3D, 0xDE, 0x00, 0xAA}, true, []uint16{0xD83D, 0xDE00, 0xFFFD}},
+		{"unpaired high at end", []byte{0x3D, 0xD8}, false, []uint16{0xFFFD}},
+		{"unpaired high + odd", []byte{0x3D, 0xD8, 0xAA}, false, []uint16{0xFFFD, 0xFFFD}},
+		{"high followed by non-low", []byte{0x3D, 0xD8, 'x', 0}, false, []uint16{0xFFFD, 'x'}},
+		{"high followed by valid pair", []byte{0x00, 0xD8, 0x3D, 0xD8, 0x00, 0xDE}, false, []uint16{0xFFFD, 0xD83D, 0xDE00}},
+		{"lone low surrogate", []byte{0x00, 0xDC, 'a', 0}, false, []uint16{0xFFFD, 'a'}},
+	} {
+		got := decodeUTF16(tt.in, tt.bigEndian)
+		if !slices.Equal(got, tt.want) {
+			t.Errorf("%s: decodeUTF16(%x, %v) = %x, want %x", tt.name, tt.in, tt.bigEndian, got, tt.want)
+		}
 	}
 }

@@ -87,7 +87,7 @@ func TestApplyPurgeMatchingFileAnEarlierPackageWroteKeepsIt(t *testing.T) {
 			b := h.pkgOf("example.com/b", "1.0.0", pkgmodel.Entry{Purge: []string{pattern}}, nil)
 			lockedB := locked(b, nil)
 			opts := h.opts(lockedB)
-			view := NewView(nil)
+			view := NewView()
 			install, err := h.inst.PlanInstall(context.Background(), view, opts, a)
 			if err != nil {
 				t.Fatal(err)
@@ -98,7 +98,7 @@ func TestApplyPurgeMatchingFileAnEarlierPackageWroteKeepsIt(t *testing.T) {
 			}
 			h.installed = opts.Installed
 
-			if err := h.apply(context.Background(), nil, install, uninstall); err != nil {
+			if err := h.apply(context.Background(), install, uninstall); err != nil {
 				t.Fatal(err)
 			}
 
@@ -134,7 +134,7 @@ func TestUninstallIgnoringScriptsPlansNoDeletionAfterHooks(t *testing.T) {
 
 	opts := h.opts(self)
 	opts.IgnoreScripts = true
-	plan, err := h.inst.PlanUninstall(context.Background(), NewView(nil), opts, &self, p.Entry)
+	plan, err := h.inst.PlanUninstall(context.Background(), NewView(), opts, &self, p.Entry)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -229,7 +229,7 @@ func TestApplyDestThroughShortNameOfDirectoryEarlierPackageCreatedThrows(t *test
 		Assets: selfAsset(place("foo.dll", "pluginsdirectory/foo.dll"))}, src("foo.dll", "first"))
 	second := h.pkgOf("example.com/second", "1.0.0", pkgmodel.Entry{
 		Assets: selfAsset(place("foo.dll", short+"/foo.dll"))}, src("foo.dll", "second"))
-	view := NewView(nil)
+	view := NewView()
 	ctx := context.Background()
 	firstPlan, err := h.inst.PlanInstall(ctx, view, h.opts(), first)
 	if err != nil {

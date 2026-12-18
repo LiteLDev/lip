@@ -24,6 +24,4 @@ public final class PackageFile {
     public static PackageFileDocument init(File directory, InitOptions options, Cancel cancel) throws LipException { throw new UnsupportedOperationException(); }
 
     public static PackageFileDocument migrate(File directory, Asker answer, Cancel cancel) throws LipException { throw new UnsupportedOperationException(); }
-
-    public static Draft draft(byte[] text) throws LipException { throw new UnsupportedOperationException(); }
 }

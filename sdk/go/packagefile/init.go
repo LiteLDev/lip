@@ -2,19 +2,58 @@ package packagefile
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 
 	lip "github.com/LiteLDev/lip/sdk/go"
 	"github.com/LiteLDev/lip/sdk/go/internal/doc"
+	"github.com/LiteLDev/lip/sdk/go/internal/ref"
 )
 
 // InitOptions configures Init (prot/lip-pkg.1.scd, "lip pkg init").
 type InitOptions struct {
 	ID string `json:"id"`
+}
+
+func isTemplate(text string) bool {
+	return strings.Contains(text, "{{") || strings.Contains(text, "{%")
+}
+
+func checkID(id string) string {
+	if id == "" {
+		return "id is required"
+	}
+	if isTemplate(id) {
+		return ""
+	}
+	if err := ref.CheckModulePath(id); err != nil {
+		var mp *ref.ModulePathError
+		if errors.As(err, &mp) {
+			return mp.Reason
+		}
+		return err.Error()
+	}
+	return ""
+}
+
+func newBlankObject(id string) *doc.Object {
+	entry := doc.NewObject()
+	entry.Set("side", sideServer)
+	entry.Set("platform", "win-x64")
+	variants := doc.NewObject()
+	variants.Set("", []any{entry})
+	root := doc.NewObject()
+	root.Set(formatKey, json.Number(strconv.Itoa(formatVersion)))
+	root.Set("id", id)
+	root.Set("version", "0.1.0")
+	root.Set("variants", variants)
+	return root
 }
 
 // Init initializes lip.toml in directory (prot/lip-pkg.1.scd, "lip pkg init").

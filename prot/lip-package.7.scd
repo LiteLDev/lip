@@ -173,7 +173,9 @@ A launcher is the game provider of its instances, whose side is *"client"*. It i
 
 ## CurseForge
 
-A source whose location is *curseforge.com/<project>*, compared ASCII case-insensitively, *<project>* a decimal number without leading zeros, names the files of the project *<project>* of CurseForge <https://www.curseforge.com/minecraft-bedrock>. It names no git repository: *lip* defines its packages itself, from the CurseForge API, and they are in no archive.
+This section binds hosts that resolve CurseForge projects (*lip* and launchers providing a *host.SourceProvider*, *lip-sdk*(3), "Host interfaces"); the Core SDK has no built-in CurseForge integration.
+
+A source whose location is *curseforge.com/<project>*, compared ASCII case-insensitively, *<project>* a decimal number without leading zeros, names the files of the project *<project>* of CurseForge <https://www.curseforge.com/minecraft-bedrock>. It names no git repository: the host defines its packages itself, from the CurseForge API, and they are in no archive.
 
 *lip* reads the API with HTTPS GET requests that have the header *x-api-key*, whose value is not defined here, following redirects. The *project* is the member *data* of the JSON <https://www.rfc-editor.org/info/rfc8259> response to *https://api.curseforge.com/v1/mods/<project>*. Its *files* are the members of the arrays *data* of the responses to *https://api.curseforge.com/v1/mods/<project>/files?index=<index>&pageSize=50*, *<index>* being 0, 50, 100 and so on, until a response has fewer than 50 of them. When a response cannot be obtained or is not of this form, or the *gameId* of the project is not 78022 (Minecraft Bedrock), the source names no package.
 
@@ -215,7 +217,9 @@ Wherever a program shows a package id or an identity to the user, it leaves out 
 
 *Content packages*
 
-A *content package* is an internal package whose id is *levimc.internal/<type>/<key>*, *<type>* one of the types of assets *mcmod*, *mcpack*, *mcaddon* and *mcworld*, that *lip* defines for *content* read from a local path ("Local paths"): an archive that is a mod, a pack, an addon or a world. The *name* of the content is the name of its file without its last extension, or the name of its directory.
+Content packages are defined by hosts through *host.SourceProvider.readLocal* and *host.AssetHandler.scanUnowned* (*lip-sdk*(3), "Host interfaces"); the Core SDK recognizes no content type itself and treats a content package as an ordinary local package stored in *.lip/local/<sha256>* (*lip-workspace*(7), "Content packages").
+
+A *content package* is an internal package whose id is *levimc.internal/<type>/<key>*, *<type>* one of the types of assets *mcmod*, *mcpack*, *mcaddon* and *mcworld*, that *lip* and the launchers define for *content* read from a local path ("Local paths"): an archive that is a mod, a pack, an addon or a world. The *name* of the content is the name of its file without its last extension, or the name of its directory.
 
 [[ *<type>*
 :[ *The content is*
@@ -260,6 +264,8 @@ The *archive of a content package* has two files: *lip.toml*, a package file tha
 Resolve of a remote repository source whose location is the id of a content package is empty, and reads nothing: a content package is taken only from what is installed in a workspace (*lip-workspace*(7), "Content packages").
 
 ## Local paths
+
+The Core SDK natively reads local package files (*\*.toml*), modpack files (*\*.mcmodpack*), and ZIP or directory archives that have *lip.toml* or *tooth.json* at their root. Any other local file or directory is delegated to the host's *SourceProvider.readLocal* (*lip-sdk*(3), "Host interfaces"). LeviMC hosts apply the full rules below.
 
 A *local file* is a local path naming a file, and a *local directory* one naming a directory. A local path is read by the name of the file, compared ASCII case-insensitively:
 

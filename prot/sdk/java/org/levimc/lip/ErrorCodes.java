@@ -5,22 +5,18 @@
 package org.levimc.lip;
 
 /**
- * The 38 stable error codes of the SDK (prot/lip-sdk.3.scd, "Errors"; conformance/sdk/errors.json).
+ * The 30 stable error codes of the SDK (prot/lip-sdk.3.scd, "Errors"; conformance/sdk/errors.json).
  */
 public final class ErrorCodes {
     private ErrorCodes() { throw new UnsupportedOperationException(); }
 
     public static final String ERR_PKG_TASK_CANCELLED = "ERR_PKG_TASK_CANCELLED";
-    public static final String ERR_PKG_INDEX_TIMEOUT = "ERR_PKG_INDEX_TIMEOUT";
-    public static final String ERR_PKG_INDEX_UNAVAILABLE = "ERR_PKG_INDEX_UNAVAILABLE";
     public static final String ERR_PKG_NOT_FOUND = "ERR_PKG_NOT_FOUND";
     public static final String ERR_PKG_VERSION_NOT_FOUND = "ERR_PKG_VERSION_NOT_FOUND";
-    public static final String ERR_PKG_QUERY_FAILED = "ERR_PKG_QUERY_FAILED";
     public static final String ERR_FETCH_LL_DB = "ERR_FETCH_LL_DB";
     public static final String ERR_PKG_GAME_VERSION_UNSUPPORTED = "ERR_PKG_GAME_VERSION_UNSUPPORTED";
     public static final String ERR_LL_NO_COMPATIBLE_VERSION = "ERR_LL_NO_COMPATIBLE_VERSION";
     public static final String ERR_LL_VERSION_UNSUPPORTED = "ERR_LL_VERSION_UNSUPPORTED";
-    public static final String ERR_PKG_NO_ANDROID_BUILD = "ERR_PKG_NO_ANDROID_BUILD";
     public static final String ERR_PKG_LOCAL_NOT_FOUND = "ERR_PKG_LOCAL_NOT_FOUND";
     public static final String ERR_PKG_LOCAL_NOT_A_PACKAGE = "ERR_PKG_LOCAL_NOT_A_PACKAGE";
     public static final String ERR_NOT_A_MODPACK = "ERR_NOT_A_MODPACK";
@@ -42,10 +38,6 @@ public final class ErrorCodes {
     public static final String ERR_PKG_DOWNLOAD_FAILED = "ERR_PKG_DOWNLOAD_FAILED";
     public static final String ERR_PKG_FILE_CONFLICT = "ERR_PKG_FILE_CONFLICT";
     public static final String ERR_PKG_HOOK_FAILED = "ERR_PKG_HOOK_FAILED";
+    public static final String ERR_PKG_UNSUPPORTED_ASSET = "ERR_PKG_UNSUPPORTED_ASSET";
     public static final String ERR_PKG_OPERATION_FAILED = "ERR_PKG_OPERATION_FAILED";
-    public static final String ERR_MODCFG_PATH = "ERR_MODCFG_PATH";
-    public static final String ERR_MODCFG_READ = "ERR_MODCFG_READ";
-    public static final String ERR_MODCFG_PARSE = "ERR_MODCFG_PARSE";
-    public static final String ERR_MODCFG_VALUE = "ERR_MODCFG_VALUE";
-    public static final String ERR_MODCFG_WRITE = "ERR_MODCFG_WRITE";
 }

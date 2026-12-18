@@ -2,10 +2,10 @@ using System.IO.Abstractions;
 using Lip.Cli.Commands;
 using Lip.Cli.Host;
 using Lip.Cli.Infrastructure;
+using Lip.Cli.Modules.Modpack;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Widgets;
 using Lip.Sdk;
-using Lip.Sdk.Modpack;
 using Lip.Sdk.PackageFile;
 using Lip.Sdk.Versions;
 

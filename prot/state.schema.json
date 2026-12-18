@@ -57,7 +57,15 @@
               "type": "string"
             }
           },
+          "asset_data": {
+            "description": "Opaque per-asset-type state persisted by host AssetHandlers (lip-sdk(3), \"Host interfaces\").",
+            "type": "object",
+            "additionalProperties": {
+              "type": "object"
+            }
+          },
           "worlds": {
+            "description": "Deprecated read-only legacy field (state.json(5)). New writes persist world directories in asset_data.",
             "type": "array",
             "items": {
               "type": "string"

@@ -39,8 +39,8 @@ internal record InstalledPackage(string Identity, string Version, bool Explicit)
   /// The files it owns, as the state file records them.
   public IReadOnlyList<string> Files { get; init; } = [];
 
-  /// The world directories its "mcworld" assets wrote, as the state file records them.
-  public IReadOnlyList<string> Worlds { get; init; } = [];
+  /// Per-asset-type opaque state persisted by host AssetHandlers, as the state file records it.
+  public IReadOnlyDictionary<string, System.Text.Json.JsonElement>? AssetData { get; init; }
 
   /// The identity as it is shown (prot/lip.1.scd, "Output"): without levimc.internal/.
   public string DisplayName => InternalPackages.Display(Identity);

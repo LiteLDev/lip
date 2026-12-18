@@ -49,8 +49,7 @@ public class GameDependencyTest {
             if (!chain.request().url().toString().contains("/api/v5/mc/")) requests.incrementAndGet();
             throw new IOException("no network in this test: " + chain.request().url());
         }).build();
-        return TestGame.on(new Engine(ws, new Config(tmp.newFolder(), new File(tmp.getRoot(), "cache")), offline, PLATFORM, null,
-                null), gameVersion);
+        return TestGame.on(new Engine(ws, new Config(tmp.newFolder(), new File(tmp.getRoot(), "cache")), offline, PLATFORM, null), gameVersion);
     }
 
     private static String modpack(String id, String clientDeps) {

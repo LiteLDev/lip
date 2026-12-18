@@ -1,10 +1,10 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
+using Lip.Cli.Modules.Catalog;
 using Lip.Cli.Tui;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Pages.GetMods;
 using Lip.Cli.Tui.Widgets;
-using Lip.Sdk.Catalog;
 
 namespace Lip.Cli.Tests.Tui.Screenshots.Scenarios;
 

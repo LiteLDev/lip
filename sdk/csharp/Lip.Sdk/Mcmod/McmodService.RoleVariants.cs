@@ -77,7 +77,9 @@ internal partial class McmodService {
   private async Task<PackageOrigin> ReadOrigin(LockedPackage package) {
     try {
       Ref source = ParseRecordedSource(package);
-      if (CurseForge.IsCurseForge(source) || InternalPackages.IsContent(package.Id)) {
+      if ((source.Kind == RefKind.Spec && _sourceProvider is not null
+          && _sourceProvider.HandlesLocation(source.Target))
+          || InternalPackages.IsContent(package.Id)) {
         return PackageOrigin.PackageFile;
       }
 

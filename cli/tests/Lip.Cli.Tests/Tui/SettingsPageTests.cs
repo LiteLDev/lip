@@ -652,6 +652,7 @@ public sealed class SettingsPageTests {
     tui.Fs.AddDirectory(other);
     TestEnvironment env = new();
     SdkTestHooks.Bind(env, tui.Fs);
+    Lip.Cli.Internal.CliFileSystem.Bind(env, tui.Fs);
     await Config.Open(new HostServices(env), other).SetAsync(
         Scope.Workspace, ConfigStore.RestartKey, ConfigStore.RestartOnFailure,
         TestContext.Current.CancellationToken);

@@ -1,7 +1,7 @@
 using Lip.Cli.Host;
+using Lip.Cli.Modules.Catalog;
 using Lip.Cli.Tui.Widgets;
 using Lip.Sdk;
-using Lip.Sdk.Catalog;
 using Lip.Sdk.Ids;
 using Lip.Sdk.Sources;
 using Lip.Sdk.Versions;

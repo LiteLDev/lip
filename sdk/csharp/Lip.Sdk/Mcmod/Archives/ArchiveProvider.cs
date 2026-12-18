@@ -3,7 +3,9 @@ using System.IO.Abstractions;
 using System.Runtime.ExceptionServices;
 using Flurl;
 using Lip.Sdk.Git;
+using Lip.Sdk.Host;
 using Lip.Sdk.Infrastructure;
+using Lip.Sdk.Mcmod.Compat;
 using Lip.Sdk.Services;
 using Lip.Sdk.Sources;
 using Semver;
@@ -15,21 +17,21 @@ namespace Lip.Sdk.Mcmod;
 ///
 /// Downloaded ZIP archives and assets are cached under the key of their URL (CacheKeys.Http), so a
 /// URL is downloaded once until Forget, and read into memory when opened. Local ZIP files are
-/// read into memory, not cached. Local
-/// directories are read where they are. git
-/// archives are lazy GitTreeSources: only the tree is listed, and only the blobs read are fetched,
-/// on every read, never through the cache. A ref
-/// (branch, tag) is resolved with ls-refs; a rev must be a full commit id, since an abbreviated
-/// one cannot be resolved without fetching the history.
+/// read into memory, not cached. Local directories are read where they are. git archives are lazy
+/// GitTreeSources: only the tree is listed, and only the blobs read are fetched, on every read,
+/// never through the cache. A ref (branch, tag) is resolved with ls-refs; a rev must be a full
+/// commit id, since an abbreviated one cannot be resolved without fetching the history.
 ///
-/// The providers of one session (PublicApi.OperationSession) are given the same ArchiveMemory:
-/// the version tags that one listed and the URLs that one forgot are those of the others.
+/// Local paths that the Core SDK does not natively recognize (*.toml, *.mcmodpack, or ZIP/directory
+/// archives with lip.toml or tooth.json at their root) are delegated to Host.ISourceProvider
+/// (prot/lip-sdk.3.scd, "Host interfaces").
 internal class ArchiveProvider(
     IGitRemoteClient gitRemoteClient,
     ICacheService cacheService,
     IFileSystem fileSystem,
     IFileDownloader fileDownloader,
-    ArchiveMemory? memory = null) : IArchiveProvider {
+    ArchiveMemory? memory = null,
+    ISourceProvider? sourceProvider = null) : IArchiveProvider {
   private const string _headsRefPrefix = "refs/heads/";
   private const string _tagsRefPrefix = "refs/tags/";
   private const string _versionTagRefPrefix = $"{_tagsRefPrefix}v";
@@ -38,12 +40,11 @@ internal class ArchiveProvider(
   private readonly ICacheService _cacheService = cacheService;
   private readonly IFileSystem _fileSystem = fileSystem;
   private readonly IFileDownloader _fileDownloader = fileDownloader;
+  private readonly ISourceProvider? _sourceProvider = sourceProvider;
 
   private readonly ArchiveMemory _memory = memory ?? new ArchiveMemory();
 
-  /// The environment that the package files of the content packages of local paths have their
-  /// entry for (prot/lip-package.7.scd, "Content packages"): that of the workspace, which the
-  /// engine sets; without it, the side server and the platform win-x64.
+  /// The environment passed to ISourceProvider.ReadLocalAsync for local content packages.
   internal LipEnvironment? ContentEnvironment { get; set; }
 
   public async Task<ArchiveHandle> Open(Ref target) {
@@ -275,78 +276,112 @@ internal class ArchiveProvider(
         key, new SingleFileSource(PackageFormat.FileName, content), PackageFile: path);
   }
 
-  /// Opens a local path (prot/lip-package.7.scd, "Local paths"): a local package file, a
-  /// modpack file, a LeviMC package (a ZIP file or a directory with lip.toml or tooth.json at its
-  /// root), or else the archive of the content package of the mod, pack, addon or world it is.
+  /// Whether an archive is natively recognized as a LeviMC package: lip.toml or tooth.json at root.
+  internal static bool IsPackage(ISource source) =>
+      source.Keys.Any(k => k is PackageFormat.FileName or ToothCompat.ToothFileName);
+
+  /// Opens a local path (prot/lip-package.7.scd, "Local paths"): a local package file (*.toml),
+  /// a modpack file (*.mcmodpack), a LeviMC package (a ZIP file or a directory with lip.toml or
+  /// tooth.json at its root), or else delegated to Host.ISourceProvider.ReadLocalAsync.
   private async Task<ArchiveHandle> OpenLocal(string key, string path) {
     if (_fileSystem.Directory.Exists(path)) {
       ArchiveHandle directory = OpenDirectory(key, path);
-      if (LocalContent.IsPackage(directory.Source)) {
+      if (IsPackage(directory.Source)) {
         return directory;
       }
 
-      string name = _fileSystem.Path.GetFileName(
-          _fileSystem.Path.TrimEndingDirectorySeparator(_fileSystem.Path.GetFullPath(path)));
-      return await OpenContent(
-          key, directory.Source, name, null, () => LocalContent.Zip(directory.Source),
-          $"The local directory {path}");
+      return await OpenProvidedLocal(
+          key, path, directory.Source.Keys, $"The local directory {path}");
     }
 
     if (IsPackageFile(path)) {
       return OpenPackageFile(key, path);
     }
 
-    (ArchiveHandle file, byte[] content) = OpenFile(key, path);
-    AssetType? type = LocalContent.TypeOfName(path);
-    if (GameDependency.IsModpackFile(Ref.FromFile(path))
-        || (type is null or AssetType.Mcmod && LocalContent.IsPackage(file.Source))) {
-      return file;
+    if (GameDependency.IsModpackFile(Ref.FromFile(path))) {
+      (ArchiveHandle modpack, _) = OpenFile(key, path);
+      return modpack;
     }
 
-    string fileName = _fileSystem.Path.GetFileName(path);
-    int dot = fileName.LastIndexOf('.');
-    return await OpenContent(
-        key, file.Source, dot > 0 ? fileName[..dot] : fileName, type,
-        () => Task.FromResult(content), $"The local file {path}");
+    // Read file once; if it is a valid ZIP with lip.toml or tooth.json at root, open natively.
+    byte[] content = ReadLocalFile(path);
+    string subject = $"The local file {path}";
+    ZipSource? zip = null;
+    ArchiveUnavailableException? zipError = null;
+    try {
+      using (MemoryStream stream = new(content, writable: false)) {
+        ZipValidator.Validate(stream, subject);
+      }
+
+      zip = new ZipSource(content, $"the local file {path}");
+    }
+    catch (ArchiveUnavailableException ex) {
+      zipError = ex;
+    }
+
+    if (zip is not null && IsPackage(zip)) {
+      // If the host SourceProvider wants to override non-native extensions (e.g. .mcpack even if
+      // containing a lip.toml), let native LeviMC packages win per lip-sdk(3) ("For local paths
+      // that the SDK does not recognize as a local package file (*.toml), modpack file
+      // (*.mcmodpack) or LeviMC package (lip.toml or tooth.json at root), the SDK calls readLocal").
+      return new ArchiveHandle(key, zip);
+    }
+
+    if (_sourceProvider is not null) {
+      if (await TryOpenProvidedLocal(key, path, subject) is { } provided) {
+        return provided;
+      }
+    }
+
+    if (zipError is not null) {
+      ExceptionDispatchInfo.Throw(zipError);
+    }
+
+    throw ArchiveReader.NotAPackage(subject, zip?.Keys ?? []);
   }
 
-  /// Opens the archive of the content package of the files of source, named name, of the type
-  /// given or of the type they are (prot/lip-package.7.scd, "Content packages"). Throws
-  /// ArchiveUnavailableException when they are not such content.
-  private async Task<ArchiveHandle> OpenContent(
-      string key, ISource source, string name, AssetType? type, Func<Task<byte[]>> content,
-      string subject) {
-    LocalContentPackage? package;
+  private async Task<ArchiveHandle> OpenProvidedLocal(
+      string key, string path, IEnumerable<string> keys, string subject) {
+    if (_sourceProvider is not null
+        && await TryOpenProvidedLocal(key, path, subject) is { } provided) {
+      return provided;
+    }
+
+    throw ArchiveReader.NotAPackage(subject, keys);
+  }
+
+  private async Task<ArchiveHandle?> TryOpenProvidedLocal(
+      string key, string path, string subject) {
+    LipEnvironment env = ContentEnvironment ?? new LipEnvironment(McmodSide.Server, McmodService.Platform);
+    string fullPath = _fileSystem.Path.GetFullPath(path);
+    ProvidedPackage? provided;
     try {
-      package = await LocalContent.Read(source, name, type);
+      provided = await _sourceProvider!.ReadLocalAsync(
+          fullPath, env.Side.ToSpecString(), env.Platform, CancellationToken.None);
+    }
+    catch (LipException) {
+      throw;
     }
     catch (Exception ex) when (IsUnavailable(ex)) {
       throw new ArchiveUnavailableException($"Could not read {Lower(subject)}.", ex);
     }
 
-    if (package is null) {
-      throw type is null
-          ? ArchiveReader.NotAPackage(
-              subject, source.Keys,
-              ", and it is no mod, world, addon or pack that lip can install")
-          : new ArchiveUnavailableException(type == AssetType.Mcmod
-              ? $"{subject} is not a mod: it has neither a {PackageFormat.FileName} nor a"
-                + $" {PackageFormat.ModManifestFileName} whose \"name\" is a mod name at its root."
-              : $"{subject} is not {type switch {
-                AssetType.Mcpack => "a pack: it has no manifest.json of a pack",
-                AssetType.Mcaddon => "an addon: it holds no pack",
-                _ => "a world: it has no level.dat",
-              }}.");
+    if (provided is null) {
+      return null;
     }
 
-    if (ContentEnvironment is { } environment) {
-      package = package with { Environment = environment };
+    if (provided.LocalStore) {
+      try {
+        byte[] archive = await LocalArchiveBuilder.BuildAsync(provided.Manifest, provided.Archive);
+        RunTrace.Write("archive", $"{subject} resolved via SourceProvider (local store, {archive.Length} bytes)");
+        return new ArchiveHandle(key, new ZipSource(archive, Lower(subject))) { Content = archive };
+      }
+      finally {
+        provided.Archive?.Dispose();
+      }
     }
 
-    byte[] archive = LocalContent.Archive(package, await content());
-    RunTrace.Write("archive", $"{subject} is the content package {package.Id}"
-        + $" {package.Version} ({archive.Length} bytes)");
-    return new ArchiveHandle(key, new ZipSource(archive, Lower(subject))) { Content = archive };
+    return new ArchiveHandle(key, new ProvidedPackageSource(provided.Manifest, provided.Archive));
   }
 
   private static string Lower(string subject) => char.ToLowerInvariant(subject[0]) + subject[1..];

@@ -74,10 +74,10 @@ internal record LockedPackage {
   [JsonPropertyName("files")]
   public required List<string> Files { get; init; }
 
-  /// World directories written by "mcworld" assets of the package (prot/state.json.5.scd).
-  [JsonPropertyName("worlds")]
+  /// Opaque per-asset-type state persisted by host IAssetHandler (prot/state.json.5.scd).
+  [JsonPropertyName("asset_data")]
   [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-  public List<string>? Worlds { get; init; }
+  public Dictionary<string, JsonElement>? AssetData { get; init; }
 
   /// The hooks hash of the package whose hook commands the user let run (prot/lip-workspace.7.scd,
   /// "Confirming hook commands"), or null.

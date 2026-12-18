@@ -25,6 +25,15 @@ type Error struct {
 func (e *Error) Error() string { return e.Msg }
 func (e *Error) Unwrap() error { return e.Err }
 
+// HostError wraps an error returned directly by a host interface (such as
+// host.AssetHandler) so engine.toLipError preserves it untouched.
+type HostError struct {
+	Err error
+}
+
+func (e *HostError) Error() string { return e.Err.Error() }
+func (e *HostError) Unwrap() error { return e.Err }
+
 // isCancel reports whether err is a cancellation, which is
 // never wrapped in an *Error.
 func isCancel(err error) bool {
@@ -48,10 +57,52 @@ func hasPathPrefix(p, prefix string) bool {
 	return len(p) >= len(prefix) && pathsEqual(p[:len(prefix)], prefix)
 }
 
-// IsModsDirectory reports whether a workspace-relative path is mods itself,
-// which is never deleted.
-func IsModsDirectory(path string) bool {
-	return pathsEqual(strings.TrimRight(path, "/"), pkgmodel.ModsDir)
+// normalizedProtectedDirs returns the configured ProtectedDirs normalized to
+// '/'-separated relative paths without leading or trailing '/'.
+func (in *Installer) normalizedProtectedDirs() []string {
+	if in == nil || len(in.ProtectedDirs) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(in.ProtectedDirs))
+	for _, d := range in.ProtectedDirs {
+		d = strings.Trim(strings.ReplaceAll(d, `\`, "/"), "/")
+		if d != "" && d != "." && !strings.Contains(d, "..") {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
+// isProtectedDir reports whether a workspace-relative path equals one of
+// EngineOptions.ProtectedDirs.
+func (in *Installer) isProtectedDir(path string) bool {
+	trimmed := strings.TrimRight(path, "/")
+	if trimmed == "" {
+		return false
+	}
+	for _, d := range in.normalizedProtectedDirs() {
+		if pathsEqual(trimmed, d) {
+			return true
+		}
+	}
+	return false
+}
+
+// protectedMinSegments returns the minimum segment depth required for a glob
+// to match a path below a protected directory (so matching the protected
+// directory itself never cascades to its children), or 0 if path is not below
+// any protected directory.
+func (in *Installer) protectedMinSegments(path string) int {
+	minSeg := 0
+	for _, d := range in.normalizedProtectedDirs() {
+		if hasPathPrefix(path, d+"/") {
+			segs := strings.Count(d, "/") + 2
+			if segs > minSeg {
+				minSeg = segs
+			}
+		}
+	}
+	return minSeg
 }
 
 // IsMetaPath reports whether a workspace-relative path is .lip or below it,
@@ -62,17 +113,25 @@ func IsMetaPath(path string) bool {
 		hasPathPrefix(path, pkgmodel.MetaDir+"/")
 }
 
+// isMetaFullPath reports whether an absolute path targets <root>/.lip or
+// anything below it.
+func isMetaFullPath(root, full string) bool {
+	rel, err := filepath.Rel(root, full)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+		return false
+	}
+	return IsMetaPath(filepath.ToSlash(rel))
+}
+
 // fullPath is McmodInstaller.ToFullPath: the absolute path of a
-// workspace-relative path ("" or "/"-only is the root). Path.GetFullPath
-// (GetFullPathName on Windows, which filepath.Abs also calls) resolves it.
+// workspace-relative path ("" or "/"-only is the root), or an already-absolute
+// path cleaned for OS use.
 func fullPath(root, relative string) string {
 	relative = strings.TrimRight(relative, "/")
 	if relative == "" {
 		return root
 	}
 	if isAbsoluteSlash(relative) {
-		// A path below a directory of the Bedrock layout outside the
-		// workspace (Installer.externalRoot).
 		return filepath.Clean(filepath.FromSlash(relative))
 	}
 	p := filepath.Join(root, filepath.FromSlash(relative))
@@ -112,8 +171,7 @@ func parentDir(p string) (string, bool) {
 }
 
 // relativePath is Path.GetRelativePath(root, path), '/'-separated; a path
-// outside the workspace (below a directory of the Bedrock layout outside it)
-// is its absolute path, '/'-separated, as the state file records it.
+// outside the workspace is returned as its absolute '/'-separated path.
 func relativePath(root, path string) string {
 	rel, err := filepath.Rel(root, path)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
@@ -122,74 +180,38 @@ func relativePath(root, path string) string {
 	return strings.ReplaceAll(rel, string(filepath.Separator), "/")
 }
 
-// isAbsoluteSlash reports whether a '/'-separated path is absolute: a path
-// outside the workspace, which only a directory of the Bedrock layout may
-// name (BedrockLayout).
+// isAbsoluteSlash reports whether a '/'-separated path is absolute.
 func isAbsoluteSlash(p string) bool {
 	return p != "" && filepath.IsAbs(filepath.FromSlash(p))
 }
 
-// externalRoots are the directories of the Bedrock layout outside the
-// workspace: absolute and '/'-separated, without a trailing '/'.
-func (in *Installer) externalRoots() []string {
-	layout := in.bedrockLayout()
-	var out []string
-	for _, d := range []string{layout.BehaviorPacks, layout.ResourcePacks, layout.SkinPacks, layout.Worlds} {
-		if d = strings.TrimRight(d, "/"); isAbsoluteSlash(d) {
-			out = append(out, d)
-		}
-	}
-	return out
-}
-
-// externalRoot is the directory of the Bedrock layout outside the workspace
-// that a path (absolute, '/'- or OS-separated) is strictly below, as an OS
-// path; false for every other path.
-func (in *Installer) externalRoot(p string) (string, bool) {
-	q := filepath.ToSlash(p)
-	for _, r := range in.externalRoots() {
-		if len(q) > len(r)+1 && hasPathPrefix(q, r+"/") {
-			return filepath.FromSlash(r), true
-		}
-	}
-	return "", false
-}
-
-// cleanExternal is a path below a directory of the Bedrock layout outside
-// the workspace with "." segments dropped; false when the part below that
-// directory is not a safe relative path or names what Windows cannot hold.
-func (in *Installer) cleanExternal(p string) (string, bool) {
-	r, ok := in.externalRoot(p)
-	if !ok {
+// cleanAbsoluteTarget validates and normalizes an absolute path returned by a
+// host AssetHandler, rejecting ".." segments, invalid Windows segments, or
+// paths targeting <root>/.lip.
+func (in *Installer) cleanAbsoluteTarget(root, target string) (string, bool) {
+	if !isAbsoluteSlash(target) || strings.Contains(target, `\`) {
 		return "", false
 	}
-	base := filepath.ToSlash(r)
-	rest := filepath.ToSlash(p)[len(base)+1:]
-	trailing := strings.HasSuffix(rest, "/")
-	var segments []string
-	for _, s := range strings.Split(strings.TrimRight(rest, "/"), "/") {
-		if s != "." {
-			segments = append(segments, s)
+	for _, s := range strings.Split(target, "/") {
+		if s == ".." {
+			return "", false
 		}
 	}
-	joined := strings.Join(segments, "/")
-	if !isSafeRelativePath(joined) || in.aliasesOnWindows(joined) {
+	cleaned := filepath.Clean(filepath.FromSlash(target))
+	if isMetaFullPath(root, cleaned) {
 		return "", false
 	}
-	if trailing {
-		joined += "/"
+	slash := filepath.ToSlash(cleaned)
+	// Check Windows-invalid segments on the path part after volume/root.
+	checkPart := slash
+	if vol := filepath.ToSlash(filepath.VolumeName(cleaned)); vol != "" {
+		checkPart = strings.TrimPrefix(checkPart, vol)
 	}
-	return base + "/" + joined, true
-}
-
-// boundary is the directory a full path must stay strictly inside: the
-// directory of the Bedrock layout outside the workspace it is below, or
-// else the workspace root.
-func (in *Installer) boundary(root, full string) string {
-	if r, ok := in.externalRoot(full); ok {
-		return r
+	checkPart = strings.TrimLeft(checkPart, "/")
+	if checkPart != "" && in.aliasesOnWindows(checkPart) {
+		return "", false
 	}
-	return root
+	return slash, true
 }
 
 // show is WorkspaceErrors.Show: a path relative to the workspace root and

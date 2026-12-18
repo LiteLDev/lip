@@ -10,8 +10,4 @@ internal static class PackageFormat {
   public const int Format = 4;
 
   public const string FormatKey = "format";
-
-  /// The LeviLamina manifest at the root of the mcmod asset of a mod, whose "name" is the mod name
-  /// (prot/lip-package.7.scd, "Resolution"). lip reads nothing else of it and never writes it.
-  public const string ModManifestFileName = "manifest.json";
 }

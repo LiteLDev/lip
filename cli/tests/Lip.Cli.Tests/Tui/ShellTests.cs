@@ -1248,6 +1248,7 @@ public sealed class ShellTests {
         TuiHarness.DefaultRoot);
     TestEnvironment env = new();
     Lip.Sdk.Infrastructure.SdkTestHooks.Bind(env, fs);
+    Lip.Cli.Internal.CliFileSystem.Bind(env, fs);
     await Config.Open(new Lip.Sdk.Host.HostServices(env), TuiHarness.DefaultRoot)
         .SetAsync(Scope.User, ConfigStore.LanguageKey, "zh-Hant", TestContext.Current.CancellationToken);
 

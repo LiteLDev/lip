@@ -2,11 +2,12 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Lip.Cli.Host;
+using Lip.Cli.Internal;
+using Lip.Cli.Modules.ModConfig;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Widgets;
 using Lip.Sdk;
 using Lip.Sdk.Engine;
-using Lip.Sdk.ModConfig;
 
 namespace Lip.Cli.Tui.Pages.ModConfig;
 
@@ -212,7 +213,7 @@ public sealed class ModConfigEditor {
           List<FileItem> items = [];
           foreach (string mod in modNames.Order(StringComparer.OrdinalIgnoreCase)) {
             string modDir = client.FileSystem.Path.Join(root, "mods", mod);
-            IReadOnlyList<string> files = Lip.Sdk.ModConfig.ModConfig.Files(modDir);
+            IReadOnlyList<string> files = Lip.Cli.Modules.ModConfig.ModConfig.Files(modDir);
             if (files.Count == 0) {
               items.Add(new FileItem(mod, modDir, null));
             } else {
@@ -294,10 +295,10 @@ public sealed class ModConfigEditor {
 
           string rawText = await client.FileSystem.File.ReadAllTextAsync(fullPath, Encoding.UTF8);
           try {
-            ReadResult result = await Lip.Sdk.ModConfig.ModConfig.ReadAsync(source, rel);
+            ReadResult result = await Lip.Cli.Modules.ModConfig.ModConfig.ReadAsync(source, rel);
             return (Text: (string?)rawText, Read: (ReadResult?)result, ParseError: (string?)null);
           }
-          catch (LipException ex) when (ex.Code == ErrorCodes.ModConfigParse) {
+          catch (LipException ex) when (ex.Code == CliErrorCodes.ModConfigParse) {
             return (Text: (string?)rawText, Read: (ReadResult?)null, ParseError: (string?)ex.Message);
           }
         },
@@ -331,7 +332,7 @@ public sealed class ModConfigEditor {
     }
 
     if (read is not null) {
-      ConfigEditor editor = Lip.Sdk.ModConfig.ModConfig.Edit(source, rel, read);
+      ConfigEditor editor = Lip.Cli.Modules.ModConfig.ModConfig.Edit(source, rel, read);
       _tree = new JsonTree(editor, read.Format, read.SchemaRef);
       _rows.Items = _tree.Rows();
       _rows.Selected = 0;
@@ -387,7 +388,7 @@ public sealed class ModConfigEditor {
             return Saved.Changed;
           }
 
-          await Lip.Sdk.ModConfig.ModConfig.SaveAsync(schemaSource, rel, value, ct);
+          await Lip.Cli.Modules.ModConfig.ModConfig.SaveAsync(schemaSource, rel, value, ct);
           writtenText = await client.FileSystem.File.ReadAllTextAsync(fullPath, Encoding.UTF8, ct);
           return Saved.Written;
         },

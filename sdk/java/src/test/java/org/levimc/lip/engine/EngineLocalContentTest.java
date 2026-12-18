@@ -14,9 +14,14 @@ import org.junit.rules.TemporaryFolder;
 import org.levimc.lip.Cancel;
 import org.levimc.lip.ErrorCodes;
 import org.levimc.lip.LipException;
+import org.levimc.lip.host.ArchiveReader;
 import org.levimc.lip.host.Host;
 import org.levimc.lip.host.Progress;
+import org.levimc.lip.host.ProvidedPackage;
+import org.levimc.lip.host.ProvidedVersion;
 import org.levimc.lip.host.Reporter;
+import org.levimc.lip.host.SourceProvider;
+import org.levimc.lip.host.SourceQuery;
 import org.levimc.lip.internal.HostInternals;
 import org.levimc.lip.versions.GameVersion;
 
@@ -29,9 +34,8 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * The engine members of lip-sdk(3) for local content and the workspace: {@code engine.readLocal}, {@code Engine.store},
- * {@code importLocalMod}, {@code releaseLocalMod}, {@code adopt()}, {@code hasJournal()} and {@code game()}; and
- * {@code engine.open} with a {@code Host}.
+ * The engine members of lip-sdk(3) for local content and the workspace: {@code Engine.readLocal}, {@code Engine.store},
+ * {@code Engine.releaseLocalOwner}, {@code adopt()}, {@code hasJournal()} and {@code game()}; and {@code EngineFactory.open}.
  */
 public class EngineLocalContentTest {
     private static final String PLATFORM = "android-arm64";
@@ -45,14 +49,6 @@ public class EngineLocalContentTest {
         }).build();
         return TestGame.on(new Engine(ws, new Config(tmp.newFolder(), new File(tmp.getRoot(), "cache")), offline,
                 PLATFORM, null), game);
-    }
-
-    private File modFolder(String name, String version) throws Exception {
-        File d = tmp.newFolder(name + "-" + version);
-        Files.write(new File(d, "manifest.json").toPath(), ("{\"name\": \"" + name + "\", \"version\": \"" + version
-                + "\", \"type\": \"preload-native\", \"entry\": \"lib.so\"}").getBytes(StandardCharsets.UTF_8));
-        Files.write(new File(d, "lib.so").toPath(), name.getBytes(StandardCharsets.UTF_8));
-        return d;
     }
 
     @Test
@@ -69,7 +65,7 @@ public class EngineLocalContentTest {
         };
         Host host = new Host(null, null, recording, null,
                 new TestHostEnvironment(tmp.newFolder("host-config"), cache, new OkHttpClient()));
-        Engine e = EngineFactory.open(tmp.newFolder("ws"), new EngineOptions("server", "linux-x64", null, false, null), host);
+        Engine e = EngineFactory.open(tmp.newFolder("ws"), new EngineOptions("server", "linux-x64", null, false), host);
         assertEquals("server", e.side());
         assertEquals(7, e.cacheSize(new Cancel()));
         e.cacheClean(new Cancel());
@@ -77,7 +73,7 @@ public class EngineLocalContentTest {
         assertTrue(progress.get(progress.size() - 1).done());
         assertEquals(0, e.cacheSize(new Cancel()));
         try {
-            EngineFactory.open(tmp.newFolder("ws2"), new EngineOptions("client", "", null, false, null), host);
+            EngineFactory.open(tmp.newFolder("ws2"), new EngineOptions("client", "", null, false), host);
             fail("no platform");
         } catch (LipException expected) {
             assertEquals(ErrorCodes.ERR_PKG_INVALID_ARGUMENT, expected.code());
@@ -85,100 +81,85 @@ public class EngineLocalContentTest {
     }
 
     @Test
-    public void readLocalAndStore() throws Exception {
+    public void readLocalAndStoreNativeAndDelegated() throws Exception {
         File ws = tmp.newFolder("ws");
-        LocalPackage p = EngineFactory.readLocal(modFolder("Hand", "1.2.3"), "client", PLATFORM, new Cancel());
-        assertEquals("levimc.internal/mcmod/Hand", p.id());
-        assertEquals("1.2.3", p.version());
-        assertEquals("mcmod", p.type());
-        String toml = new String(p.manifest(), StandardCharsets.UTF_8);
-        assertTrue(toml, toml.contains("side = \"client\"") && toml.contains("platform = \"android-arm64\""));
-        assertEquals("server", new String(EngineFactory.readLocal(modFolder("Srv", "1.0.0"), "server", "linux-x64", new Cancel()).manifest(),
-                StandardCharsets.UTF_8).replaceAll("(?s).*side = \"([a-z]+)\".*", "$1"));
-        File stored = engine(ws, null).store(p, new Cancel());
-        assertEquals(new File(ws, ".lip/local").getCanonicalFile(), stored.getParentFile().getCanonicalFile());
-        assertTrue(stored.getName().matches("[0-9a-f]{64}"));
-        assertEquals(stored, engine(ws, null).store(p, new Cancel())); // the same content, the same file
+        Engine e = engine(ws, null);
 
+        // Native .toml file
         File toml2 = tmp.newFile("x.toml");
         Files.write(toml2.toPath(), TestHttps.toml("example.com/a/b", "2.0.0", "").getBytes(StandardCharsets.UTF_8));
-        LocalPackage q = EngineFactory.readLocal(toml2, "client", PLATFORM, new Cancel());
+        LocalPackage q = e.readLocal(toml2, new Cancel());
         assertEquals(LocalPackage.PACKAGE, q.type());
         assertEquals("example.com/a/b", q.id());
         assertArrayEquals(Files.readAllBytes(toml2.toPath()), q.manifest());
-        assertTrue(engine(ws, null).store(q, new Cancel()).isFile());
+        File storedToml = e.store(q, new Cancel());
+        assertEquals(new File(ws, ".lip/local").getCanonicalFile(), storedToml.getParentFile().getCanonicalFile());
+        assertTrue(storedToml.getName().matches("[0-9a-f]{64}"));
+        assertEquals(storedToml, e.store(q, new Cancel()));
 
+        // Native directory with lip.toml
+        File pkgDir = tmp.newFolder("pkg-dir");
+        Files.write(new File(pkgDir, "lip.toml").toPath(),
+                TestHttps.toml("example.com/a/dir", "1.0.0",
+                        "assets = [{ type = \"self\", place = [{ src = \"a.txt\", dest = \"a.txt\" }] }]")
+                        .getBytes(StandardCharsets.UTF_8));
+        Files.write(new File(pkgDir, "a.txt").toPath(), "hello".getBytes(StandardCharsets.UTF_8));
+        LocalPackage d = e.readLocal(pkgDir, new Cancel());
+        assertEquals("example.com/a/dir", d.id());
+        assertTrue(e.store(d, new Cancel()).isFile());
+
+        // Missing file -> ERR_PKG_LOCAL_NOT_FOUND
         try {
-            EngineFactory.readLocal(new File(tmp.getRoot(), "none"), "client", PLATFORM, new Cancel());
+            e.readLocal(new File(tmp.getRoot(), "none"), new Cancel());
             fail();
-        } catch (PackageException e) {
-            assertEquals("ERR_PKG_LOCAL_NOT_FOUND", e.code());
+        } catch (LipException ex) {
+            assertEquals(ErrorCodes.ERR_PKG_LOCAL_NOT_FOUND, ex.code());
         }
+
+        // Unrecognized file without SourceProvider -> ERR_PKG_LOCAL_NOT_A_PACKAGE
+        File empty = tmp.newFolder("empty");
         try {
-            EngineFactory.readLocal(tmp.newFolder("empty"), "client", PLATFORM, new Cancel());
+            e.readLocal(empty, new Cancel());
             fail();
-        } catch (PackageException e) {
-            assertEquals("ERR_PKG_LOCAL_NOT_A_PACKAGE", e.code());
+        } catch (LipException ex) {
+            assertEquals(ErrorCodes.ERR_PKG_LOCAL_NOT_A_PACKAGE, ex.code());
         }
+
+        // Unrecognized file delegated to SourceProvider.readLocal
+        byte[] synthToml = TestHttps.toml("levimc.internal/custom/Hand", "1.2.3",
+                "assets = [{ type = \"self\", place = [{ src = \"data.bin\", dest = \"custom/data.bin\" }] }]")
+                .getBytes(StandardCharsets.UTF_8);
+        SourceProvider sp = new SourceProvider() {
+            @Override public boolean handlesLocation(String location) { return false; }
+            @Override public List<ProvidedVersion> listVersions(SourceQuery query, Cancel cancel) { return Collections.emptyList(); }
+            @Override public ProvidedPackage readPackage(SourceQuery query, String version, Cancel cancel) { return null; }
+            @Override public ProvidedPackage readLocal(File path, String side, String platform, Cancel cancel) {
+                if (!path.equals(empty.getAbsoluteFile())) return null;
+                ArchiveReader ar = new ArchiveReader() {
+                    @Override public List<String> files() { return Collections.singletonList("data.bin"); }
+                    @Override public byte[] open(String file, Cancel c) { return "payload".getBytes(StandardCharsets.UTF_8); }
+                    @Override public void close() { }
+                };
+                return new ProvidedPackage(synthToml, ar, true, "custom", "Hand");
+            }
+        };
+        Engine delegated = engine(ws, null).sourceProvider(sp);
+        LocalPackage lp = delegated.readLocal(empty, new Cancel());
+        assertEquals("levimc.internal/custom/Hand", lp.id());
+        assertEquals("1.2.3", lp.version());
+        assertEquals("Hand", lp.name());
+        assertEquals("custom", lp.type());
+        File stored = delegated.store(lp, new Cancel());
+        assertTrue(stored.isFile());
+        assertEquals(stored, delegated.store(lp, new Cancel()));
     }
 
     @Test
-    public void importAndReleaseALocalMod() throws Exception {
+    public void adoptWithoutAssetHandlerReturnsEmpty() throws Exception {
         File ws = tmp.newFolder("ws");
-        Engine e = engine(ws, "1.21.132.01");
-        assertEquals("levimc.internal/mcmod/Hand", e.reporter(quiet).importLocalMod(modFolder("Hand", "1.0.0"), new Cancel()));
-        assertEquals("Hand", new String(Files.readAllBytes(new File(ws, "mods/Hand/lib.so").toPath()), StandardCharsets.UTF_8));
-        InstalledPackage p = e.packages(new Cancel()).get(0);
-        assertTrue(p.explicit());
-        assertTrue(p.source(), p.source().contains(".lip/local/"));
-        // A new version replaces it.
-        File v11 = modFolder("Hand", "1.1.0");
-        e.reporter(quiet).importLocalMod(v11, new Cancel());
-        assertEquals("1.1.0", e.packages(new Cancel()).get(0).version());
-        // The same version again is an update, which does not fail and keeps it.
-        String source = e.packages(new Cancel()).get(0).source();
-        e.reporter(quiet).importLocalMod(v11, new Cancel());
-        assertEquals(source, e.packages(new Cancel()).get(0).source());
-        assertEquals("1.1.0", e.packages(new Cancel()).get(0).version());
-        e.reporter(quiet).releaseLocalMod("levimc.internal/mcmod/Hand", new Cancel());
-        assertTrue(e.packages(new Cancel()).isEmpty());
-        assertFalse(new File(ws, "mods/Hand").exists());
-        assertFalse(new File(ws, ".lip/local").exists());
-        try {
-            e.reporter(quiet).releaseLocalMod("levimc.internal/mcmod/Hand", new Cancel());
-            fail();
-        } catch (PackageException x) {
-            assertEquals(PackageException.Kind.NOT_INSTALLED, x.kind);
-        }
-    }
-
-    @Test
-    public void adoptWithoutArgumentsScansTheWorkspace() throws Exception {
-        File ws = tmp.newFolder("ws");
-        File lib = new File(ws, "mods/Hand/lib.so");
-        lib.getParentFile().mkdirs();
-        Files.write(lib.toPath(), "hand".getBytes(StandardCharsets.UTF_8));
-        Files.write(new File(ws, "mods/Hand/manifest.json").toPath(),
-                "{\"name\": \"Hand\", \"type\": \"preload-native\", \"entry\": \"lib.so\"}".getBytes(StandardCharsets.UTF_8));
         Engine e = engine(ws, null);
         assertFalse(e.hasJournal(new Cancel()));
-        assertEquals(Collections.singletonList("levimc.internal/mcmod/Hand"), e.reporter(quiet).adopt(new Cancel()));
         assertEquals(Collections.emptyList(), e.reporter(quiet).adopt(new Cancel()));
-        assertEquals("hand", new String(Files.readAllBytes(lib.toPath()), StandardCharsets.UTF_8));
-        assertTrue(e.packages(new Cancel()).get(0).explicit());
-    }
-
-    @Test
-    public void adoptionOnAServerRecordsTheEntryOfTheServer() throws Exception {
-        File ws = tmp.newFolder("srv");
-        File lib = new File(ws, "mods/Hand/lib.so");
-        lib.getParentFile().mkdirs();
-        Files.write(lib.toPath(), "hand".getBytes(StandardCharsets.UTF_8));
-        Files.write(new File(ws, "mods/Hand/manifest.json").toPath(),
-                "{\"name\": \"Hand\", \"type\": \"preload-native\", \"entry\": \"lib.so\"}".getBytes(StandardCharsets.UTF_8));
-        Engine e = engine(ws, null).side("server");
-        assertEquals(Collections.singletonList("levimc.internal/mcmod/Hand"), e.reporter(quiet).adopt(new Cancel()));
-        assertEquals("server", e.state().side());
     }
 
     @Test

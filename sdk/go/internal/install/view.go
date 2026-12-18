@@ -37,19 +37,14 @@ type Entry struct {
 	IsLink      bool
 }
 
-// NewView is the workspace as it is, with the layout the plan establishes
-// (none when layout is nil).
-func NewView(layout *LayoutPlan) *View {
-	v := &View{
+// NewView returns a view of the workspace as it is.
+func NewView() *View {
+	return &View{
 		files:       map[string]bool{},
 		directories: map[string]bool{},
 		changed:     map[string]map[string]string{},
 		listings:    map[string][]Entry{},
 	}
-	if layout != nil && layout.CreateMods {
-		v.setDirectory(trimEndingSeparator(layout.Mods), true)
-	}
-	return v
 }
 
 // FileExists is File.Exists over the view.

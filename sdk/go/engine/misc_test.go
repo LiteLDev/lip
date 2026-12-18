@@ -270,7 +270,7 @@ func TestProviderResolveGitRefMessages(t *testing.T) {
 	if !isUnavailable(err) || err.Error() != "Could not look up the branch 'main' of "+libID+" (https://"+libID+".git)." {
 		t.Fatalf("err = %v", err)
 	}
-	if _, err := p.ListVersions(context.Background(), libID); !isUnavailable(err) ||
+	if _, err := p.ListVersions(context.Background(), libID, ""); !isUnavailable(err) ||
 		err.Error() != "Could not list the versions of "+libID+" (the tags of https://"+libID+".git)." {
 		t.Fatalf("err = %v", err)
 	}

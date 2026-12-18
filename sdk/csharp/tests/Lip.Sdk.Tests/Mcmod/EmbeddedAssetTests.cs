@@ -1,44 +1,23 @@
 using System.IO.Abstractions.TestingHelpers;
 using System.Text;
+using System.Text.Json;
+using Lip.Sdk.Host;
 using Lip.Sdk.Mcmod;
-using Lip.Sdk.Mcmod.Install;
 using Lip.Sdk.PackageFile;
 
 namespace Lip.Sdk.Tests.Mcmod;
 
-/// Assets of the types "mcmod", "mcpack", "mcaddon" and "mcworld" whose ZIP archive is a file of
-/// the archive of the package, named by "src" (prot/lip.toml.5.scd, "Keys";
-/// prot/lip-workspace.7.scd, "Installing and uninstalling" step 2).
+/// Embedded assets (src instead of urls) delegated to Host.IAssetHandler
+/// (prot/lip.toml.5.scd, "Keys"; prot/lip-workspace.7.scd, "Installing and uninstalling" step 2).
 public class EmbeddedAssetTests {
   private const string Pkg = "example.com/pkg";
-  private const string Bp = "11111111-1111-1111-1111-111111111111";
-  private const string Rp = "22222222-2222-2222-2222-222222222222";
-
   private static readonly OperationOptions _options = new();
-
-  private static byte[] Pack(string uuid, string type) => WorkspaceHarness.Zip(new() {
-    ["manifest.json"] = $$"""
-        { "header": { "uuid": "{{uuid}}", "version": [1, 0, 0] }, "modules": [ { "type": "{{type}}" } ] }
-        """,
-    ["pack_icon.png"] = $"icon of {uuid}",
-  });
-
-  private static byte[] World(string? levelName) {
-    Dictionary<string, string> files = new() { ["level.dat"] = "level", ["db/CURRENT"] = "db" };
-    if (levelName is not null) {
-      files["levelname.txt"] = levelName;
-    }
-
-    return WorkspaceHarness.Zip(files);
-  }
 
   private static string Assets(params (string Type, string Src)[] assets) =>
       "\"assets\": [ " + string.Join(", ", assets.Select(a => $$"""
           { "type": "{{a.Type}}", "src": "{{a.Src}}" }
           """)) + " ]";
 
-  /// Adds the package as a ZIP file pkg.zip, or as the directory pkg/, holding lip.toml and the
-  /// given files; returns the package argument.
   private static string AddPackage(
       WorkspaceHarness h, bool directory, string entry, Dictionary<string, byte[]> files) {
     files["lip.toml"] = Encoding.UTF8.GetBytes(WorkspaceHarness.LipToml(Pkg, "1.0.0", entry));
@@ -62,60 +41,34 @@ public class EmbeddedAssetTests {
   [Theory]
   [InlineData(false)]
   [InlineData(true)]
-  public async Task Install_EmbeddedBedrockContent_WritesItAsDownloadedAssetsAre(bool directory) {
+  public async Task Install_EmbeddedAssetWithHandler_ExtractsAndPassesToAssetHandler(bool directory) {
     // Arrange
-    WorkspaceHarness h = new();
-    byte[] addon = WorkspaceHarness.ZipBytes(new() { ["RP.mcpack"] = Pack(Rp, "resources") });
+    WorkspaceHarness h = new() { AssetHandler = new EchoAssetHandler() };
+    h.Restart();
     string argument = AddPackage(h, directory,
-        Assets(
-            ("mcpack", "content/packs/bp.mcpack"),
-            ("mcaddon", "content/addon.mcaddon"),
-            ("mcworld", "content/worlds/Survival.mcworld")),
+        Assets(("mcpack", "content/packs/bp.mcpack"), ("mcmod", "content/mod.zip")),
         new() {
-          ["content/packs/bp.mcpack"] = Pack(Bp, "data"),
-          ["content/addon.mcaddon"] = addon,
-          ["content/worlds/Survival.mcworld"] = World(null),
+          ["content/packs/bp.mcpack"] = WorkspaceHarness.Zip(new() { ["pack.txt"] = "pack-data" }),
+          ["content/mod.zip"] = WorkspaceHarness.Zip(new() { ["mod.dll"] = "mod-data" }),
         });
 
     // Act
     await h.Service.Install([argument], _options);
 
     // Assert
-    Assert.Equal($"icon of {Bp}",
-        h.Fs.File.ReadAllText(h.Path($"behavior_packs/{Bp}/pack_icon.png")));
-    Assert.True(h.Exists($"resource_packs/{Rp}/manifest.json"));
-    // Without levelname.txt the world is named after the file of src.
-    Assert.Equal("level", h.Fs.File.ReadAllText(h.Path("worlds/Survival/level.dat")));
-    Assert.True(h.Exists("worlds/Survival/world_behavior_packs.json"));
+    Assert.Equal("pack-data", h.Fs.File.ReadAllText(h.Path("handled/mcpack/pack.txt")));
+    Assert.Equal("mod-data", h.Fs.File.ReadAllText(h.Path("handled/mcmod/mod.dll")));
     Assert.False(h.Exists("content/packs/bp.mcpack"));
     LockedPackage package = Assert.Single((await h.Lock()).Packages);
-    Assert.Contains($"behavior_packs/{Bp}/manifest.json", package.Files);
-    Assert.DoesNotContain(package.Files, f => f.StartsWith("worlds/", StringComparison.Ordinal));
-  }
-
-  [Theory]
-  [InlineData(false)]
-  [InlineData(true)]
-  public async Task Install_EmbeddedMcmod_WritesTheModDirectory(bool directory) {
-    // Arrange
-    WorkspaceHarness h = new(withGame: true);
-    string argument = AddPackage(h, directory, Assets(("mcmod", "mod.zip")), new() {
-      ["mod.zip"] = WorkspaceHarness.Mcmod("Embedded"),
-    });
-
-    // Act
-    await h.Service.Install([argument], _options);
-
-    // Assert
-    Assert.Equal("Embedded binary",
-        h.Fs.File.ReadAllText(h.Path("mods/Embedded/Embedded.dll")));
-    Assert.True(h.Exists("mods/Embedded/manifest.json"));
+    Assert.Contains("handled/mcpack/pack.txt", package.Files);
+    Assert.Contains("handled/mcmod/mod.dll", package.Files);
   }
 
   [Fact]
   public async Task Install_EmbeddedAssetFromLocalPackageFile_FailsWithoutChanges() {
     // Arrange
-    WorkspaceHarness h = new();
+    WorkspaceHarness h = new() { AssetHandler = new EchoAssetHandler() };
+    h.Restart();
     h.AddFile("a.toml", WorkspaceHarness.LipToml(
         Pkg, "1.0.0", Assets(("mcpack", "content/packs/bp.mcpack"))));
     SortedDictionary<string, string> before = Workspace(h);
@@ -135,7 +88,8 @@ public class EmbeddedAssetTests {
   public async Task Install_EmbeddedAssetNotObtained_FailsWithoutChanges(
       string src, string reason) {
     // Arrange
-    WorkspaceHarness h = new();
+    WorkspaceHarness h = new() { AssetHandler = new EchoAssetHandler() };
+    h.Restart();
     string argument = AddPackage(h, false, Assets(("mcpack", src)), new() {
       ["content/not-a-zip.mcpack"] = Encoding.UTF8.GetBytes("not a zip"),
     });
@@ -150,8 +104,25 @@ public class EmbeddedAssetTests {
     Assert.Equal(before, Workspace(h));
   }
 
-  [Fact]
-  public void WorldName_OfSrc_IsItsFileNameWithoutExtension() {
-    Assert.Equal("My 50% #1", BedrockContent.WorldName(null, "My 50% #1.mcworld", isUrl: false));
+  private sealed class EchoAssetHandler : IAssetHandler {
+    public bool Handles(string assetType) => assetType is "mcmod" or "mcpack" or "mcaddon" or "mcworld";
+
+    public Task<AssetPlanResult> PlanInstallAsync(
+        AssetPlanRequest request, CancellationToken cancellationToken) {
+      List<PlannedWrite> writes = [
+        .. request.Archive.Files().Select(
+            f => new PlannedWrite($"handled/{request.AssetType}/{f}", SourceKey: f, Owned: true)),
+      ];
+      using JsonDocument state = JsonDocument.Parse($$"""{"hint":"{{request.AssetHint}}"}""");
+      return Task.FromResult(new AssetPlanResult(writes, state.RootElement.Clone()));
+    }
+
+    public Task<IReadOnlyList<FileWrite>> FinalizeAssetsAsync(
+        AssetFinalizeRequest request, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<FileWrite>>([]);
+
+    public Task<IReadOnlyList<AdoptedContent>> ScanUnownedAsync(
+        UnownedScanRequest request, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<AdoptedContent>>([]);
   }
 }

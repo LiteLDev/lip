@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
+using Lip.Cli.Modules.ModConfig;
 using Lip.Sdk;
-using Lip.Sdk.ModConfig;
 
 namespace Lip.Cli.Tui.Pages.ModConfig;
 

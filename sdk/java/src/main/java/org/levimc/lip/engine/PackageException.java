@@ -22,7 +22,7 @@ final class PackageException extends LipException {
         NOT_EXPLICIT,
         /** No valid set of packages satisfies the requests (workspace 3). */
         UNSATISFIABLE,
-        /** A file owned by another package, a duplicate identity or mod name. */
+        /** A file owned by another package, a duplicate identity or unsafe path. */
         CONFLICT,
         INVALID_ARGUMENT,
         INVALID_PACKAGE,
@@ -32,6 +32,10 @@ final class PackageException extends LipException {
         WORKSPACE_LOCKED,
         NETWORK,
         HOOK_FAILED,
+        /** Asset type not built into Core SDK and not handled by Host.assetHandler (ERR_PKG_UNSUPPORTED_ASSET). */
+        UNSUPPORTED_ASSET,
+        /** Modpack file is not a modpack with a game dependency (ERR_NOT_A_MODPACK). */
+        NOT_A_MODPACK,
         IO,
         RECOVERY_FAILED,
         CANCELLED,
@@ -47,28 +51,9 @@ final class PackageException extends LipException {
      * an application can act on, as the Go and C# engines tell them.
      */
     public enum RoleFailure {
-        /**
-         * A request of a role variant ("X#client", "X#client_<y>") whose every release looked at is read from a
-         * package file without that variant: the release keeps its client build in "X" ("X#<y>"), which an
-         * application requests instead. Its kind is {@link Kind#NO_ENTRY_FOR_ENVIRONMENT}.
-         */
         CLIENT_VARIANT_NOT_IN_PACKAGE_FILE,
-        /**
-         * A request of a role variant whose every release looked at is read from a tooth.json without that label;
-         * their "" may well be a build of the server. Its kind is {@link Kind#NO_ENTRY_FOR_ENVIRONMENT}.
-         */
         CLIENT_VARIANT_NOT_IN_TOOTH_JSON,
-        /**
-         * A request "X" ("X#<y>") over an installed "X" read from a package file, whose candidate is read from a
-         * tooth.json that keeps its client build in "X#client" ("X#client_<y>"), which an application requests
-         * instead. Its kind is {@link Kind#INVALID_ARGUMENT}.
-         */
         CLIENT_BUILD_IN_ROLE_VARIANT,
-        /**
-         * No set of packages was found because a tooth.json "X#client" and a package file's "X", two builds of one
-         * package, cannot both be installed (rule 2): dropping the build that blocked the other lets it be chosen. Its
-         * kind is {@link Kind#UNSATISFIABLE}.
-         */
         ROLE_BUILD_CLASH,
     }
 
@@ -96,10 +81,43 @@ final class PackageException extends LipException {
         this.roleFailure = roleFailure;
     }
 
-    /**
-     * The {@code ERR_*} code of a kind (lip-sdk(3), "Errors"): {@code ERR_PKG_OPERATION_FAILED} for {@link Kind#IO},
-     * which no other code names.
-     */
+    private PackageException(String explicitCode, Kind kind, String argument, String message, Throwable cause) {
+        super(explicitCode, message, cause);
+        this.kind = kind;
+        this.argument = argument;
+        this.roleFailure = null;
+    }
+
+    /** Preserves the exact error code thrown by a host interface (prot/lip-sdk.3.scd, "Errors"). */
+    static PackageException fromHost(String context, LipException e) {
+        if (e instanceof PackageException) return (PackageException) e;
+        if (e.getCause() instanceof PackageException) return (PackageException) e.getCause();
+        Kind kind = kindForCode(e.code());
+        String msg = e.getMessage() != null && !e.getMessage().isEmpty()
+                ? e.getMessage()
+                : (context != null ? context : e.code());
+        return new PackageException(e.code(), kind, null, msg, e);
+    }
+
+    private static Kind kindForCode(String code) {
+        if (code == null) return Kind.IO;
+        switch (code) {
+            case ErrorCodes.ERR_PKG_TASK_CANCELLED: return Kind.CANCELLED;
+            case ErrorCodes.ERR_PKG_DOWNLOAD_FAILED: return Kind.NETWORK;
+            case ErrorCodes.ERR_PKG_INVALID_PACKAGE: return Kind.INVALID_PACKAGE;
+            case ErrorCodes.ERR_PKG_INVALID_ARGUMENT: return Kind.INVALID_ARGUMENT;
+            case ErrorCodes.ERR_PKG_FILE_CONFLICT: return Kind.CONFLICT;
+            case ErrorCodes.ERR_PKG_HOOK_FAILED: return Kind.HOOK_FAILED;
+            case ErrorCodes.ERR_PKG_UNSUPPORTED_ASSET: return Kind.UNSUPPORTED_ASSET;
+            case ErrorCodes.ERR_PKG_LOCAL_NOT_FOUND: return Kind.LOCAL_NOT_FOUND;
+            case ErrorCodes.ERR_PKG_LOCAL_NOT_A_PACKAGE: return Kind.LOCAL_NOT_A_PACKAGE;
+            case ErrorCodes.ERR_NOT_A_MODPACK: return Kind.NOT_A_MODPACK;
+            case ErrorCodes.ERR_PKG_GAME_VERSION_UNSUPPORTED: return Kind.GAME_VERSION_UNSUPPORTED;
+            case ErrorCodes.ERR_PKG_VERSION_NOT_FOUND: return Kind.VERSION_NOT_FOUND;
+            default: return Kind.IO;
+        }
+    }
+
     static void checkCancel(Cancel cancel) throws PackageException {
         if (cancel == null || !cancel.isCancelled()) return;
         try {
@@ -140,6 +158,8 @@ final class PackageException extends LipException {
             case WORKSPACE_LOCKED: return ErrorCodes.ERR_PKG_WORKSPACE_LOCKED;
             case NETWORK: return ErrorCodes.ERR_PKG_DOWNLOAD_FAILED;
             case HOOK_FAILED: return ErrorCodes.ERR_PKG_HOOK_FAILED;
+            case UNSUPPORTED_ASSET: return ErrorCodes.ERR_PKG_UNSUPPORTED_ASSET;
+            case NOT_A_MODPACK: return ErrorCodes.ERR_NOT_A_MODPACK;
             case RECOVERY_FAILED: return ErrorCodes.ERR_PKG_INTERRUPTED;
             case CANCELLED:
             case TIMEOUT: return ErrorCodes.ERR_PKG_TASK_CANCELLED;
@@ -149,17 +169,15 @@ final class PackageException extends LipException {
         }
     }
 
-    /** The same failure, as the failure {@code role} of the role variants. */
     PackageException withRoleFailure(RoleFailure role) {
         PackageException e = new PackageException(kind, argument, getMessage(), getCause(), role);
         e.setStackTrace(getStackTrace());
         return e;
     }
 
-    /** The same failure, now naming {@code argument} (kept when this one already names one). */
     public PackageException withArgument(String argument) {
         if (this.argument != null) return this;
-        PackageException e = new PackageException(kind, argument, getMessage(), getCause(), roleFailure);
+        PackageException e = new PackageException(code(), kind, argument, getMessage(), getCause());
         e.setStackTrace(getStackTrace());
         return e;
     }
