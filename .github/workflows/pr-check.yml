@@ -4,7 +4,6 @@ name: PR Check
 # repository ruleset, so checks skipped for unaffected paths do not block merge.
 on:
   pull_request:
-  merge_group:
   workflow_dispatch:
 
 concurrency:
