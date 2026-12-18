@@ -123,16 +123,17 @@ for C#, and `gofmt` / `go vet` for `sdk/go/`.
 
 ### CI
 
-Pull requests are checked by path-scoped workflows under `.github/workflows/`:
+Pull requests are checked by `.github/workflows/pr-check.yml`, which runs path-filtered jobs and exposes a single
+`Merge Ready` status check for the repository ruleset:
 
-- `pr-check-prot.yml` validates `prot/*.scd` with `scdoc` and `prot/*effects.yaml` with `scripts/check-prot-effects.py`.
-- `pr-check-cli.yml` lints (`dotnet format`, `shellcheck`, analyzer build), publishes trimmed binaries, and tests `cli/` across Linux, macOS, and Windows.
-- `pr-check-sdk-csharp.yml` lints and tests `sdk/csharp/` across Linux, macOS, and Windows.
-- `pr-check-sdk-go.yml` runs `gofmt`, `go vet`, and `go test` for `sdk/go/` on Linux, macOS, and Windows.
-- `pr-check-sdk-java.yml` runs `./gradlew check` for `sdk/java/` on Linux.
+- `prot` validates `prot/*.scd` with `scdoc` and `prot/*effects.yaml` with `scripts/check-prot-effects.py`.
+- `cli / lint`, `cli / build`, and `cli / test` lint (`dotnet format`, `shellcheck`, analyzer build), publish trimmed binaries, and test `cli/` across Linux, macOS, and Windows.
+- `sdk-csharp / lint` and `sdk-csharp / test` lint and test `sdk/csharp/` across Linux, macOS, and Windows.
+- `sdk-go / test` runs `gofmt`, `go vet`, and `go test` for `sdk/go/` on Linux, macOS, and Windows.
+- `sdk-java / test` runs `./gradlew check` for `sdk/java/` on Linux.
 
 `sdk/java/conformance-known-failures.txt` may only shrink ([sdk/java/README.md](sdk/java/README.md)): on a pull
-request, `pr-check-sdk-java.yml` fails when the file lists a case that the file on the base branch does not. Fix the
+request, `sdk-java / test` fails when the file lists a case that the file on the base branch does not. Fix the
 case instead of listing it.
 
 `.github/workflows/push-check.yml` runs on every push to `main` or a `release/*` branch, and cancels the run of the same
