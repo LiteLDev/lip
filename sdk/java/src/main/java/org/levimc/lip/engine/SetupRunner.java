@@ -1,22 +1,16 @@
 package org.levimc.lip.engine;
 
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
-
 import org.levimc.lip.Cancel;
 import org.levimc.lip.ErrorCodes;
 import org.levimc.lip.LipException;
-import org.levimc.lip.catalog.Catalog;
-import org.levimc.lip.catalog.Detail;
-import org.levimc.lip.catalog.DetailVersion;
-import org.levimc.lip.catalog.Entry;
-import org.levimc.lip.catalog.Games;
+import org.levimc.lip.host.AssetPlanResult;
 import org.levimc.lip.host.Confirmer;
 import org.levimc.lip.host.Reporter;
+import org.levimc.lip.ids.DependencyKey;
+import org.levimc.lip.ids.Ids;
+import org.levimc.lip.internal.LoaderIndexWire;
 import org.levimc.lip.internal.SemVerCore;
 import org.levimc.lip.internal.SourceChecks;
-import org.levimc.lip.internal.VersionsInternal;
-import org.levimc.lip.internal.catalog.CatalogWire;
 import org.levimc.lip.internal.toml.TextFormats;
 import org.levimc.lip.versions.GameVersion;
 import org.levimc.lip.versions.Versions;
@@ -28,7 +22,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -39,7 +32,7 @@ import java.util.TreeMap;
  * (prot/lip-setup.1.scd; prot/lip-sdk.3.scd, "Workspace setup").
  */
 final class SetupRunner {
-    private static final String LEVILAMINA_CATALOG_URL =
+    private static final String LEVILAMINA_INDEX_URL =
             "https://levimc.org/api/v5/mods/github.com/LiteLDev/LeviLamina/index.json";
 
     private SetupRunner() {
@@ -80,7 +73,7 @@ final class SetupRunner {
         Http http = new Http(engine.httpClient(), engine.config().cacheDir(),
                 proxy != null ? proxy : engine.defaultGithubProxy(), cancel, listener);
 
-        Journal journal = dryRun ? null : Journal.lock(engine.workspaceRoot(), Journal.outsideRoots(engine.layout()));
+        Journal journal = dryRun ? null : Journal.lock(engine.workspaceRoot());
         try {
             if (Journal.exists(engine.workspaceRoot())) {
                 if (journal != null) journal.recover(listener);
@@ -111,7 +104,9 @@ final class SetupRunner {
             String targetGame;
             String targetLoaderVersion = null;
             try (Resolver probe = new Resolver(side, old.platform, http, currentGameStr)) {
-                probe.curseForge = engine.curseForgeReader();
+                probe.sourceProvider = engine.sourceProvider();
+                probe.gameVersion = current;
+                probe.cancel = cancel;
                 probe.gameInstallable = true;
                 probe.gameHint = build;
                 probe.roleVariants = engine.isLegacyRoleVariants() && Manifest.SIDE_CLIENT.equals(side);
@@ -138,7 +133,7 @@ final class SetupRunner {
                         }
                         targetLoaderVersion = loaderCand.version();
                     } else {
-                        String[] pair = chooseNewestLoaderAndGame(http, probe, offered, side, build);
+                        String[] pair = chooseNewestLoaderAndGame(http, offered, side, build);
                         targetGame = pair[0];
                         targetLoaderVersion = pair[1];
                     }
@@ -170,8 +165,10 @@ final class SetupRunner {
 
             // 3. Solve with target game G, build B, loader V, extraRequests, and kept packages.
             try (Resolver r = new Resolver(side, old.platform, http, targetPrecise)) {
-                r.curseForge = engine.curseForgeReader();
-                r.gameInstallable = false; // target game is fixed to (targetGame, build)
+                r.sourceProvider = engine.sourceProvider();
+                r.gameVersion = Engine.gameVersion(targetGameBuild != null ? targetGameBuild : targetPrecise, build);
+                r.cancel = cancel;
+                r.gameInstallable = false;
                 r.gameHint = build;
                 r.roleVariants = engine.isLegacyRoleVariants() && Manifest.SIDE_CLIENT.equals(side);
 
@@ -221,7 +218,6 @@ final class SetupRunner {
                     members = r.solve(all, installed);
                     requireNoLoader(members, request.loader());
                 } catch (PackageException firstFailure) {
-                    // Check each kept package individually with setupReqs alone (allowing version change).
                     List<StateFile.Pkg> compatibleKept = new ArrayList<>();
                     for (StateFile.Pkg p : kept) {
                         try {
@@ -286,6 +282,22 @@ final class SetupRunner {
                     if (!keptKeys.contains(Resolver.key(p.identity()))) removed.add(0, p);
                 }
 
+                Engine.checkSupportedAssets(added, engine.assetHandler());
+
+                if (planOnly) {
+                    Engine.dryRunPlan(old, members, added, removed, plan, listener);
+                    Engine.plannedPackages(plan, old, added, currentGameStr, r);
+                    return new SetupPlan(plan.packages(), leftOut);
+                }
+
+                Map<String, Set<String>> overridable = Engine.overridable(members);
+                Map<String, AssetPlanResult> planCache = new HashMap<>();
+                Workspace planned = new Workspace(engine.workspaceRoot(), old.platform, old.packages, null, false,
+                        cancel, listener, engine.protectedDirs(), engine.assetHandler(), planCache);
+                planned.overridable(overridable);
+                Map<String, List<String>> files = Engine.steps(planned, r, removed, added);
+                PackageException.checkCancel(cancel);
+
                 if (dryRun) {
                     Engine.dryRunPlan(old, members, added, removed, plan, listener);
                     Engine.plannedPackages(plan, old, added, currentGameStr, r);
@@ -305,13 +317,7 @@ final class SetupRunner {
                     }
                 }
 
-                // 6. Plan files and confirm hooks.
-                Map<String, Set<String>> overridable = Engine.overridable(members);
-                Workspace planned = new Workspace(engine.workspaceRoot(), old.packages, null, false,
-                        cancel, listener, engine.layout(), engine.config().cacheDir());
-                planned.overridable(overridable);
-                Map<String, List<String>> files = Engine.steps(planned, r, removed, added, Collections.<String>emptySet());
-                PackageException.checkCancel(cancel);
+                // 6. Confirm hooks.
                 Engine.HookAnswer hooks = Engine.confirmHooks(opts.ignoreScripts(), r, removed, added, byKey,
                         engine.currentConfirmer(), engine.commandRunner() != null, listener, cancel);
                 PackageException.checkCancel(cancel);
@@ -335,13 +341,14 @@ final class SetupRunner {
                     journal.begin();
                     StateFile next;
                     try {
-                        Workspace w = new Workspace(engine.workspaceRoot(), old.packages, journal,
-                                !opts.ignoreScripts(), cancel, listener, engine.layout(), engine.config().cacheDir());
+                        Workspace w = new Workspace(engine.workspaceRoot(), old.platform, old.packages, journal,
+                                !opts.ignoreScripts(), cancel, listener, engine.protectedDirs(), engine.assetHandler(), planCache);
                         w.commandRunner(engine.commandRunner());
                         w.skipHooks(hooks.skipInstall, hooks.skipUninstall);
                         w.overridable(overridable);
-                        files = Engine.steps(w, r, removed, added, Collections.<String>emptySet());
-                        next = Engine.newState(old, members, byKey, files, w, plan, hooks, r);
+                        files = Engine.steps(w, r, removed, added);
+                        w.finalizeAssets();
+                        next = Engine.newState(old, members, byKey, files, null, w, plan, hooks, r);
                         journal.commit(next.toJson());
                     } catch (PackageException | RuntimeException e) {
                         try {
@@ -356,7 +363,7 @@ final class SetupRunner {
                 } else {
                     try {
                         TextFormats.writeAtomically(new File(engine.workspaceRoot(), StateFile.PATH),
-                                Engine.newState(old, members, byKey, files, planned, plan, hooks, r).toJson());
+                                Engine.newState(old, members, byKey, files, null, planned, plan, hooks, r).toJson());
                     } catch (IOException e) {
                         throw Journal.io("Cannot write the state file", e);
                     }
@@ -435,80 +442,54 @@ final class SetupRunner {
         return range != null && Virtual.satisfies(gameVersion, range);
     }
 
-    private static Detail fetchLeviLaminaDetail(Http http) throws LipException {
+    private static LoaderIndexWire.LoaderDoc fetchLeviLaminaIndex(Http http) throws LipException {
         try {
-            byte[] body = http.getOrNull(LEVILAMINA_CATALOG_URL);
+            byte[] body = http.getOrNull(LEVILAMINA_INDEX_URL);
             if (body == null) {
                 throw new LipException(ErrorCodes.ERR_FETCH_LL_DB,
-                        "Cannot read LeviLamina from the catalogue (" + LEVILAMINA_CATALOG_URL + ")");
+                        "Cannot read LeviLamina loader list (" + LEVILAMINA_INDEX_URL + ")");
             }
-            CatalogWire.DetailDoc doc = CatalogWire.GSON.fromJson(
-                    new String(body, StandardCharsets.UTF_8), CatalogWire.DetailDoc.class);
+            LoaderIndexWire.LoaderDoc doc = LoaderIndexWire.GSON.fromJson(
+                    new String(body, StandardCharsets.UTF_8), LoaderIndexWire.LoaderDoc.class);
             if (doc == null) {
-                throw new LipException(ErrorCodes.ERR_FETCH_LL_DB, "Empty LeviLamina catalogue file");
+                throw new LipException(ErrorCodes.ERR_FETCH_LL_DB, "Empty LeviLamina loader list");
             }
-            return toDetail(doc);
+            return doc;
         } catch (PackageException e) {
             if (e.kind == PackageException.Kind.CANCELLED || e.kind == PackageException.Kind.TIMEOUT) throw e;
             throw new LipException(ErrorCodes.ERR_FETCH_LL_DB, e.getMessage(), e);
         } catch (RuntimeException e) {
-            throw new LipException(ErrorCodes.ERR_FETCH_LL_DB, "Invalid LeviLamina catalogue file: " + e.getMessage(), e);
+            throw new LipException(ErrorCodes.ERR_FETCH_LL_DB, "Invalid LeviLamina loader list: " + e.getMessage(), e);
         }
-    }
-
-    private static Detail toDetail(CatalogWire.DetailDoc d) {
-        List<DetailVersion> versions = new ArrayList<>();
-        for (CatalogWire.VersionDoc v : CatalogWire.list(d.versions)) {
-            if (v == null) continue;
-            Map<String, List<Entry>> vars = null;
-            if (v.variants != null) {
-                vars = new LinkedHashMap<>();
-                for (Map.Entry<String, List<CatalogWire.EntryDoc>> ve : v.variants.entrySet()) {
-                    List<Entry> es = new ArrayList<>();
-                    for (CatalogWire.EntryDoc ed : CatalogWire.list(ve.getValue())) {
-                        if (ed != null) es.add(new Entry(ed.side, ed.platform, ed.deps));
-                    }
-                    vars.put(ve.getKey(), es);
-                }
-            }
-            Games g = v.games == null ? null : new Games(v.games.server, v.games.client);
-            List<String> builds = v.builds == null ? Collections.<String>emptyList() : CatalogWire.list(v.builds.client);
-            versions.add(new DetailVersion(v.version, v.format, v.released, vars, g, builds));
-        }
-        return new Detail(d.id, d.name, d.description, d.owner, d.url, d.repository, d.license,
-                d.tags, d.side, d.platform, Collections.<String, String>emptyMap(), 0, null,
-                d.updated, d.created, 0, d.kinds, null, null, null, versions, null);
     }
 
     private static String chooseLoaderForGame(Http http, String targetGame, String targetBuild, String side)
             throws LipException {
-        Detail detail = fetchLeviLaminaDetail(http);
+        LoaderIndexWire.LoaderDoc doc = fetchLeviLaminaIndex(http);
         GameVersion gv = Versions.parseGame(targetBuild != null ? targetBuild : targetGame);
-        List<DetailVersion> ordered = orderedDetailVersions(detail);
-        for (DetailVersion dv : ordered) {
-            if (detailVersionFits(dv, gv, side)) return dv.version();
+        for (LoaderIndexWire.VersionDoc dv : orderedLoaderVersions(doc)) {
+            if (loaderVersionFits(dv, gv, side)) return dv.version;
         }
         throw new LipException(ErrorCodes.ERR_LL_NO_COMPATIBLE_VERSION,
-                "No version of LeviLamina in the catalogue supports game " + targetGame);
+                "No version of LeviLamina supports game " + targetGame);
     }
 
-    private static String[] chooseNewestLoaderAndGame(Http http, Resolver probe, Map<String, String> offered,
-            String side, String build) throws LipException {
-        Detail detail = fetchLeviLaminaDetail(http);
-        List<DetailVersion> ordered = orderedDetailVersions(detail);
-        // Check git version tags of LeviLamina per lip-setup(1): "that are versions of the package, its version tags".
+    private static String[] chooseNewestLoaderAndGame(Http http, Map<String, String> offered,
+                                                      String side, String build) throws LipException {
+        LoaderIndexWire.LoaderDoc doc = fetchLeviLaminaIndex(http);
+        List<LoaderIndexWire.VersionDoc> ordered = orderedLoaderVersions(doc);
         Set<String> availableTags = readLoaderTags(http);
-        for (DetailVersion dv : ordered) {
-            if (availableTags != null && !availableTags.contains(dv.version())) continue;
+        for (LoaderIndexWire.VersionDoc dv : ordered) {
+            if (availableTags != null && !availableTags.contains(dv.version)) continue;
             for (Map.Entry<String, String> ge : offered.entrySet()) {
                 GameVersion gv = Versions.parseGame(ge.getValue());
-                if (detailVersionFits(dv, gv, side)) {
-                    return new String[] {ge.getKey(), dv.version()};
+                if (loaderVersionFits(dv, gv, side)) {
+                    return new String[] {ge.getKey(), dv.version};
                 }
             }
         }
         throw new LipException(ErrorCodes.ERR_LL_NO_COMPATIBLE_VERSION,
-                "No version of LeviLamina in the catalogue supports any available game of build '" + build + "'");
+                "No version of LeviLamina supports any available game of build '" + build + "'");
     }
 
     private static Set<String> readLoaderTags(Http http) throws LipException {
@@ -529,31 +510,73 @@ final class SetupRunner {
         }
     }
 
-    private static List<DetailVersion> orderedDetailVersions(Detail detail) {
-        List<DetailVersion> stable = new ArrayList<>();
-        List<DetailVersion> pre = new ArrayList<>();
-        for (DetailVersion dv : detail.versions()) {
-            if (dv == null || SemVerCore.parse(dv.version()) == null) continue;
-            if (Versions.isStable(dv.version())) stable.add(dv);
+    private static List<LoaderIndexWire.VersionDoc> orderedLoaderVersions(LoaderIndexWire.LoaderDoc doc) {
+        List<LoaderIndexWire.VersionDoc> stable = new ArrayList<>();
+        List<LoaderIndexWire.VersionDoc> pre = new ArrayList<>();
+        for (LoaderIndexWire.VersionDoc dv : LoaderIndexWire.list(doc.versions)) {
+            if (dv == null || dv.version == null || SemVerCore.parse(dv.version) == null) continue;
+            if (Versions.isStable(dv.version)) stable.add(dv);
             else pre.add(dv);
         }
-        List<DetailVersion> out = new ArrayList<>(stable.size() + pre.size());
+        List<LoaderIndexWire.VersionDoc> out = new ArrayList<>(stable.size() + pre.size());
         out.addAll(stable);
         out.addAll(pre);
         return out;
     }
 
-    private static boolean detailVersionFits(DetailVersion dv, GameVersion gv, String side) {
-        if (gv == null) return false;
+    private static boolean loaderVersionFits(LoaderIndexWire.VersionDoc dv, GameVersion gv, String side) {
+        if (dv == null || gv == null) return false;
         if (Manifest.SIDE_SERVER.equals(side)) {
-            return Catalog.fits(dv, "", gv, null);
+            List<String> serverGames = dv.games == null ? null : dv.games.server;
+            if (serverGames != null && !inGameReleaseList(serverGames, gv)) return false;
+            if (dv.variants == null) return serverGames != null;
+            List<LoaderIndexWire.EntryDoc> entries = dv.variants.get("");
+            if (entries == null) return false;
+            for (LoaderIndexWire.EntryDoc entry : entries) {
+                if (entry == null || !"server".equals(entry.side)) continue;
+                String plat = entry.platform == null ? "" : entry.platform;
+                if (!plat.isEmpty() && !SourceChecks.asciiEqualsIgnoreCase(plat, "win-x64")) continue;
+                if (serverGames != null) return true;
+                if (entry.deps != null) {
+                    boolean matched = true;
+                    boolean sawGame = false;
+                    for (Map.Entry<String, String> dep : entry.deps.entrySet()) {
+                        DependencyKey k;
+                        try {
+                            k = Ids.classifyDependency(dep.getKey(), dep.getValue());
+                        } catch (LipException invalid) {
+                            continue;
+                        }
+                        if ("virtual".equals(k.kind())) {
+                            sawGame = true;
+                            if (!Versions.gameSatisfies(gv, dep.getValue())) matched = false;
+                        }
+                    }
+                    if (sawGame && matched) return true;
+                }
+            }
+            return false;
         }
-        // Client: check clientBuilds or games.client or client entries.
-        for (String b : dv.clientBuilds()) {
-            if (Versions.gamesEqual(b, gv.build()) || Versions.gamesEqual(b, gv.release())) return true;
+        // Client: check builds.client or games.client.
+        if (dv.builds != null && dv.builds.client != null) {
+            for (String b : dv.builds.client) {
+                if (Versions.gamesEqual(b, gv.build()) || Versions.gamesEqual(b, gv.release())) return true;
+            }
         }
-        if (dv.games() != null && dv.games().client() != null) {
-            return dv.games().client().contains(gv.release());
+        if (dv.games != null && dv.games.client != null) {
+            return inGameReleaseList(dv.games.client, gv);
+        }
+        return false;
+    }
+
+    private static boolean inGameReleaseList(List<String> list, GameVersion gv) {
+        if (list == null || gv == null) return false;
+        for (String item : list) {
+            if (item == null) continue;
+            if (item.equals(gv.release()) || (gv.patch() != null && item.equals(gv.patch()))
+                    || Versions.gamesEqual(item, gv.build()) || Versions.gamesEqual(item, gv.release())) {
+                return true;
+            }
         }
         return false;
     }

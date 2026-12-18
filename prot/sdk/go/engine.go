@@ -14,6 +14,7 @@ package engine // import "github.com/LiteLDev/lip/sdk/go/engine"
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/LiteLDev/lip/sdk/go/host"
 	"github.com/LiteLDev/lip/sdk/go/versions"
@@ -22,25 +23,11 @@ import (
 // EngineOptions configures the environment of an Engine (prot/lip-sdk.3.scd,
 // "engine"): Side is "server" or "client".
 type EngineOptions struct {
-	Side               string         `json:"side"`
-	Platform           string         `json:"platform"`
-	GithubProxy        *string        `json:"githubProxy,omitempty"`
-	LegacyRoleVariants bool           `json:"legacyRoleVariants"`
-	BedrockLayout      *BedrockLayout `json:"bedrockLayout,omitempty"`
-	CurseForgeAPIKey   *string        `json:"curseForgeApiKey,omitempty"`
-}
-
-// BedrockLayout specifies the directories of Bedrock content in a workspace
-// (prot/lip-workspace.7.scd, "Bedrock content").
-type BedrockLayout struct {
-	BehaviorPacks           string   `json:"behaviorPacks"`
-	ResourcePacks           string   `json:"resourcePacks"`
-	SkinPacks               string   `json:"skinPacks"`
-	Worlds                  string   `json:"worlds"`
-	WorldsUnavailableReason *string  `json:"worldsUnavailableReason,omitempty"`
-	TargetWorlds            []string `json:"targetWorlds,omitempty"`
-	ActivatesLevel          bool     `json:"activatesLevel"`
-	UnavailableReason       *string  `json:"unavailableReason,omitempty"`
+	Side               string   `json:"side"`
+	Platform           string   `json:"platform"`
+	GithubProxy        *string  `json:"githubProxy,omitempty"`
+	LegacyRoleVariants bool     `json:"legacyRoleVariants"`
+	ProtectedDirs      []string `json:"protectedDirs,omitempty"`
 }
 
 // OperationOptions configures Install, Update, Uninstall and Setup
@@ -91,21 +78,21 @@ type InstalledList struct {
 // InstalledPackage is an installed package read from the state file
 // (prot/lip-sdk.3.scd, "engine").
 type InstalledPackage struct {
-	Identity    string   `json:"identity"`
-	ID          string   `json:"id"`
-	Variant     string   `json:"variant"`
-	Version     string   `json:"version"`
-	Name        *string  `json:"name,omitempty"`
-	Description *string  `json:"description,omitempty"`
-	Logo        *string  `json:"logo,omitempty"`
-	Tags        []string `json:"tags"`
-	Explicit    bool     `json:"explicit"`
-	Ref         string   `json:"ref"`
-	Files       []string `json:"files"`
-	Worlds      []string `json:"worlds,omitempty"`
+	Identity    string                     `json:"identity"`
+	ID          string                     `json:"id"`
+	Variant     string                     `json:"variant"`
+	Version     string                     `json:"version"`
+	Name        *string                    `json:"name,omitempty"`
+	Description *string                    `json:"description,omitempty"`
+	Logo        *string                    `json:"logo,omitempty"`
+	Tags        []string                   `json:"tags"`
+	Explicit    bool                       `json:"explicit"`
+	Ref         string                     `json:"ref"`
+	Files       []string                   `json:"files"`
+	AssetData   map[string]json.RawMessage `json:"assetData,omitempty"`
 }
 
-// LocalPackage is a content package read from a local path by ReadLocal
+// LocalPackage is a content package read from a local path by Engine.ReadLocal
 // (prot/lip-sdk.3.scd, "engine").
 type LocalPackage struct {
 	ID       string `json:"id"`
@@ -119,12 +106,6 @@ type LocalPackage struct {
 // Open opens an Engine for workspace in the environment of options with host
 // interfaces h (prot/lip-sdk.3.scd, "engine").
 func Open(workspace string, options EngineOptions, h host.Host) (*Engine, error) { panic("stub") }
-
-// ReadLocal reads a local path as a content package for side and platform
-// (prot/lip-package.7.scd, "Content packages", "Local paths").
-func ReadLocal(ctx context.Context, path, side, platform string) (*LocalPackage, error) {
-	panic("stub")
-}
 
 // Engine executes workspace operations on one workspace (prot/lip-sdk.3.scd,
 // "engine"; prot/lip-workspace.7.scd).
@@ -191,30 +172,27 @@ func (e *Engine) HasJournal(ctx context.Context) (bool, error) { panic("stub") }
 // (prot/journal.5.scd, "Recovery").
 func (e *Engine) Recover(ctx context.Context) error { panic("stub") }
 
-// Adopt adopts unowned content in the workspace and returns the adopted
-// identities (prot/lip-workspace.7.scd, "Adoption").
+// Adopt delegates unowned content discovery to Host.AssetHandler.ScanUnowned
+// and records adopted packages in state.json (prot/lip-workspace.7.scd,
+// "Adoption").
 func (e *Engine) Adopt(ctx context.Context) ([]string, error) { panic("stub") }
+
+// ReadLocal reads a local path as a content package through
+// Host.SourceProvider.ReadLocal (prot/lip-sdk.3.scd, "engine").
+func (e *Engine) ReadLocal(ctx context.Context, path string) (*LocalPackage, error) {
+	panic("stub")
+}
 
 // Store keeps a content package archive at <workspace>/.lip/local/<sha256> and
 // returns its absolute path (prot/lip-sdk.3.scd, "Local content").
 func (e *Engine) Store(ctx context.Context, pkg *LocalPackage) (string, error) { panic("stub") }
 
-// ImportLocalMod installs the content package of a local mod at path and
-// returns its identity (prot/lip-workspace.7.scd, "Content packages").
-func (e *Engine) ImportLocalMod(ctx context.Context, path string) (string, error) { panic("stub") }
-
-// ReleaseLocalMod uninstalls the content package of a local mod by identity.
-func (e *Engine) ReleaseLocalMod(ctx context.Context, identity string) error { panic("stub") }
-
-// ImportModFolder copies directory into mods/<folder>/ and drops any droppable
-// local-mod owner in one transaction (prot/lip-sdk.3.scd, "Mod folders").
-func (e *Engine) ImportModFolder(ctx context.Context, folder, directory string, replace func(string) bool) (bool, error) {
+// ReleaseLocalOwner drops the state record of a droppable locally-sourced
+// package owning files under pathPrefix without touching workspace files
+// (prot/lip-sdk.3.scd, "Local package ownership").
+func (e *Engine) ReleaseLocalOwner(ctx context.Context, pathPrefix string) (bool, error) {
 	panic("stub")
 }
-
-// ReleaseModFolder drops the state record of a droppable local-mod owner of
-// mods/<folder>/ before deletion (prot/lip-sdk.3.scd, "Mod folders").
-func (e *Engine) ReleaseModFolder(ctx context.Context, folder string) (bool, error) { panic("stub") }
 
 // CacheClean deletes the cache directory (prot/lip-cache.1.scd).
 func (e *Engine) CacheClean(ctx context.Context) error { panic("stub") }

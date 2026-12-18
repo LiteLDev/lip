@@ -1,5 +1,5 @@
 using Lip.Cli.Host;
-using Lip.Sdk.Catalog;
+using Lip.Cli.Modules.Catalog;
 using Lip.Sdk.Engine;
 using Lip.Sdk.Versions;
 using Semver;

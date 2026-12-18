@@ -103,10 +103,6 @@ public final class PackageFile {
         }
     }
 
-    public static Draft draft(byte[] text) throws LipException {
-        return new Draft(text);
-    }
-
     /** Fails with {@code ERR_PKG_TASK_CANCELLED} once {@code cancel} fired. */
     static void check(Cancel cancel) throws LipException {
         if (cancel != null) cancel.check();

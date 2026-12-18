@@ -1,4 +1,3 @@
-using Lip.Sdk.Infrastructure;
 using Lip.Sdk.PackageFile;
 
 namespace Lip.Sdk.Mcmod;
@@ -16,13 +15,26 @@ namespace Lip.Sdk.Mcmod;
 /// The Windows rules for names (WindowsNames) apply when lip runs on Windows or the platform is a
 /// Windows platform.
 internal sealed class WorkspacePaths {
-  private WorkspacePaths(bool onWindows, bool windowsPlatform) {
+  private readonly IReadOnlyList<string> _protectedDirs;
+
+  private WorkspacePaths(
+      bool onWindows,
+      bool windowsPlatform,
+      IReadOnlyList<string>? protectedDirs = null) {
     OnWindows = onWindows;
     IgnoresCase = windowsPlatform && !onWindows;
     WindowsNames = onWindows || windowsPlatform;
     Comparer = onWindows
         ? StringComparer.OrdinalIgnoreCase
         : IgnoresCase ? AsciiIgnoreCaseComparer.Instance : StringComparer.Ordinal;
+    _protectedDirs = protectedDirs is null or { Count: 0 }
+        ? []
+        : [
+          .. protectedDirs
+              .Select(d => d.Replace('\\', '/').Trim('/'))
+              .Where(d => d.Length > 0)
+              .Distinct(Comparer),
+        ];
   }
 
   /// The rules of a workspace whose environment is not known, as when an interrupted operation
@@ -30,8 +42,11 @@ internal sealed class WorkspacePaths {
   public static WorkspacePaths Host { get; } = new(OperatingSystem.IsWindows(), false);
 
   /// The rules of a workspace for the environment of an operation on it.
-  public static WorkspacePaths For(LipEnvironment environment) =>
-      new(OperatingSystem.IsWindows(), environment.Platform.StartsWith("win", StringComparison.Ordinal));
+  public static WorkspacePaths For(
+      LipEnvironment environment, IReadOnlyList<string>? protectedDirs = null) =>
+      new(OperatingSystem.IsWindows(),
+          environment.Platform.StartsWith("win", StringComparison.Ordinal),
+          protectedDirs);
 
   /// Whether lip runs on Windows.
   public bool OnWindows { get; }
@@ -54,9 +69,33 @@ internal sealed class WorkspacePaths {
   public bool StartsWith(string path, string prefix) =>
       path.Length >= prefix.Length && Comparer.Equals(path[..prefix.Length], prefix);
 
-  /// Whether a workspace-relative path is mods itself, which lip never deletes.
-  public bool IsModsDirectory(string path) =>
-      AreEqual(path.TrimEnd('/'), WorkspaceLayout.ModsDirectory);
+  /// Whether a workspace-relative path is a protected root directory configured via
+  /// EngineOptions.ProtectedDirs (prot/lip-sdk.3.scd, "engine"), which purge globs and
+  /// empty-directory cleanup never delete.
+  public bool IsProtectedDirectory(string path) {
+    string trimmed = path.TrimEnd('/');
+    foreach (string dir in _protectedDirs) {
+      if (AreEqual(trimmed, dir)) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  /// Whether a workspace-relative path is strictly below a protected root directory.
+  public bool IsBelowProtectedDirectory(string path, out int minSegments) {
+    string trimmed = path.TrimEnd('/');
+    foreach (string dir in _protectedDirs) {
+      if (StartsWith(trimmed, dir + "/")) {
+        minSegments = dir.Count(c => c == '/') + 2;
+        return true;
+      }
+    }
+
+    minSegments = 0;
+    return false;
+  }
 
   /// Whether a workspace-relative path is .lip or below it, where lip keeps its own files (the
   /// lock): packages never write there, and purge never matches it.

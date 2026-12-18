@@ -1,14 +1,10 @@
-using System.Text.Json;
-using System.Text.Json.Serialization;
-using Lip.Sdk.Infrastructure;
-using Lip.Sdk.Mcmod.Install;
 using Lip.Sdk.PackageFile;
 using Lip.Sdk.Sources;
 
 namespace Lip.Sdk.Mcmod;
 
 /// An asset of a candidate (prot/lip-workspace.7.scd, "Installing and uninstalling" step 2),
-/// opened on first use: the archive of the package for "self", otherwise downloaded.
+/// opened on first use: the archive of the package for "self", otherwise embedded or downloaded.
 internal sealed class AssetHandle {
   private readonly Lazy<Task<ISource>> _open;
 
@@ -91,8 +87,6 @@ internal record Candidate(
     ArchiveHandle Archive,
     Ref Source,
     IReadOnlyList<AssetHandle> Assets) {
-  private Task<IReadOnlyList<ModManifest>>? _modManifests;
-
   /// Whether the package file of the package was read from a tooth.json
   /// (prot/lip-compatibility.7.scd, "tooth.json"); for an installed package, as far as it is
   /// known without reading its archive (Origin tells the rest).
@@ -104,97 +98,6 @@ internal record Candidate(
   /// For an installed package with role variants (RoleVariants), the file its package file was
   /// read from, read when first needed; null otherwise.
   internal LazyOrigin? Origin { get; init; }
-
-  /// The mod manifest of a mod (prot/lip-package.7.scd, "Resolution"): the manifest.json at the
-  /// root of the archive of its first asset of type "mcmod"; null for a package that is not a
-  /// mod. Obtains that asset. Throws McmodInstallException when the asset cannot be obtained or the
-  /// mod manifest is missing or invalid.
-  public async Task<ModManifest?> GetModManifest() =>
-      (await GetModManifests()).FirstOrDefault();
-
-  /// The mod manifests of the assets of type "mcmod" of a mod, in order (the entry of a modpack
-  /// may have several, prot/lip.toml.5.scd, "Keys"); none for a package that is not a mod. Obtains
-  /// those assets. Throws McmodInstallException when one cannot be obtained, when a mod manifest is
-  /// missing or invalid, or when two have the same mod name.
-  public Task<IReadOnlyList<ModManifest>> GetModManifests() =>
-      _modManifests ??= LoadModManifests();
-
-  private async Task<IReadOnlyList<ModManifest>> LoadModManifests() {
-    List<ModManifest> manifests = [];
-    for (int index = 0; index < Package.Entry.Assets.Count; index++) {
-      if (Package.Entry.Assets[index].Type != AssetType.Mcmod) {
-        continue;
-      }
-
-      ModManifest manifest = await LoadModManifest(index);
-      if (manifests.FirstOrDefault(m => PackageNames.AreEqual(m.Name, manifest.Name))
-          is { } other) {
-        throw new McmodInstallException(
-            $"Cannot install {InternalPackages.Display(Package.Identity)} {Package.Version}: its"
-            + " assets of type \"mcmod\""
-            + $" {other.Asset} and {index} are mods of the same mod name '{manifest.Name}', which"
-            + " would share one mod directory. This is a problem of the package; report it to its"
-            + " author.");
-      }
-
-      manifests.Add(manifest);
-    }
-
-    return manifests;
-  }
-
-  private async Task<ModManifest> LoadModManifest(int index) {
-    string name = Package.Identity;
-    string label = $"{InternalPackages.Display(name)} {Package.Version}";
-    string manifestFile = PackageFormat.ModManifestFileName;
-    RunTrace.Write("install", $"Reading the mod name of {name}@{Package.Version} from the"
-        + $" {manifestFile} of its asset of type mcmod ({index}).");
-    ISource source;
-    try {
-      source = await Assets[index].Open();
-    }
-    catch (ArchiveUnavailableException ex) {
-      throw new AssetUnavailableException(
-          $"Cannot install {label}: lip could not obtain its asset of type \"mcmod\" ({index}) to"
-          + $" read the mod name from its {manifestFile}.",
-          ex,
-          this);
-    }
-
-    try {
-      if (!source.Keys.Contains(manifestFile)) {
-        throw new McmodInstallException(
-            $"Cannot install {label}: its asset of type \"mcmod\" has no {manifestFile} at the"
-            + " root of its archive, so lip cannot tell the mod name. This is a problem of the"
-            + " package; report it to its author.");
-      }
-
-      await using Stream stream = await source.OpenRead(manifestFile);
-      using MemoryStream memory = new();
-      await stream.CopyToAsync(memory);
-      using JsonDocument json = PackageFileParser.ParseJson(memory.ToArray(), manifestFile);
-      if (ModManifest.ReadName(json.RootElement, out string found) is not string modName) {
-        throw new McmodInstallException(
-            $"Cannot install {label}: the {manifestFile} of its asset of type \"mcmod\" must be a"
-            + " JSON object"
-            + " whose \"name\" is the mod name (letters, digits, '.', '_' and '-', starting with"
-            + $" a letter or digit), but it is {found}. This is a problem of the package; report"
-            + " it to its author.");
-      }
-
-      RunTrace.Write("install", $"The mod name of {name} is '{modName}'.");
-      return new ModManifest(modName) { Asset = index };
-    }
-    catch (Exception ex) when (ex is ArchiveUnavailableException or PackageFormatException
-        or FormatException or IOException or InvalidDataException) {
-      // The asset was obtained, but its files cannot be read.
-      // The resolver keeps this exception, so the reason reaches the user as its cause.
-      throw new McmodInstallException(
-          $"Cannot install {label}: lip could not read the {manifestFile} of its asset of type"
-          + " \"mcmod\" to tell the mod name.",
-          ex);
-    }
-  }
 
   /// The candidate of a package in an archive, whose assets are downloaded when first needed.
   public static Candidate Create(
@@ -209,41 +112,6 @@ internal record Candidate(
                 ? AssetHandle.Embedded(archive, a)
                 : AssetHandle.Download(provider, a)),
           ]);
-}
-
-/// The manifest.json at the root of an mcmod asset of a mod (prot/lip-package.7.scd,
-/// "Resolution"), of which lip reads only the mod name, its "name"; Asset is the index of that
-/// asset in its entry.
-internal record ModManifest(string Name) {
-  public int Asset { get; init; }
-
-  /// The mod name of the value of a manifest.json: its "name" when it is a JSON object whose
-  /// "name" is a mod name; otherwise null, and found says what it is instead, such as "an object
-  /// without \"name\"".
-  public static string? ReadName(JsonElement root, out string found) {
-    found = root.ValueKind != JsonValueKind.Object
-        ? $"a JSON {Kind(root)}"
-        : !root.TryGetProperty("name", out JsonElement value)
-            ? "an object without \"name\""
-            : value.ValueKind != JsonValueKind.String
-                ? $"an object whose \"name\" is a {Kind(value)}"
-                : $"an object whose \"name\" is \"{value.GetString()}\"";
-    return root.ValueKind == JsonValueKind.Object
-        && root.TryGetProperty("name", out JsonElement name)
-        && name.ValueKind == JsonValueKind.String
-        && PackageNames.IsValid(name.GetString()!)
-            ? name.GetString()!
-            : null;
-  }
-
-  private static string Kind(JsonElement element) => element.ValueKind switch {
-    JsonValueKind.Array => "array",
-    JsonValueKind.String => "string",
-    JsonValueKind.Number => "number",
-    JsonValueKind.True or JsonValueKind.False => "boolean",
-    JsonValueKind.Null => "null",
-    _ => "object",
-  };
 }
 
 /// Resolve(source, range, environment) (prot/lip-package.7.scd, "Resolution").
@@ -354,7 +222,5 @@ internal record InstallContext(
     LipEnvironment Environment,
     LockFile Lock,
     bool DryRun,
-    IReadOnlySet<string>? OverridableOwners = null) {
-  /// The directories of Bedrock content of the workspace (Engine.EngineOptions.BedrockLayout).
-  public Engine.BedrockLayout Bedrock { get; init; } = Engine.BedrockLayout.Server;
-}
+    IReadOnlySet<string>? OverridableOwners = null,
+    IReadOnlyList<string>? ProtectedDirs = null);

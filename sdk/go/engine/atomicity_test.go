@@ -20,13 +20,13 @@ import (
 // (prot/lip-workspace.7.scd, "Atomicity" and "The .lip directory").
 
 // addModZip writes <name>.zip, a package example.com/<name> whose asset of
-// type "mcmod" is https://example.com/<name>.mcmod; extra holds members of
+// type "zip" places its files into mods/<name>/; extra holds members of
 // the entry, each followed by a comma.
 func (h *harness) addModZip(name, extra string) {
-	url := "https://example.com/" + name + ".mcmod"
+	url := "https://example.com/" + name + ".zip"
 	h.addDownload(url, mcmod(name))
 	h.addZip(strings.ToLower(name)+".zip", "lip.toml", pkgJSON("example.com/"+strings.ToLower(name), "1.0.0",
-		extra+` "assets": [ { "type": "mcmod", "urls": [ "`+url+`" ] } ]`))
+		extra+` "assets": [ { "type": "zip", "urls": [ "`+url+`" ], "place": [ { "src": "", "dest": "mods/`+name+`/" } ] } ]`))
 }
 
 func hooks(stage, command string) string {

@@ -5,8 +5,8 @@
 # maps.
 -keepattributes Signature,InnerClasses,EnclosingMethod
 
-# The catalogue wire DTOs (catalog.v5.json cache, index.json, and <id>/index.json mod detail documents).
--keep class org.levimc.lip.internal.catalog.CatalogWire$* { <fields>; <init>(); }
+# The LeviLamina loader index wire DTOs used by Engine.setup / Engine.planSetup.
+-keep class org.levimc.lip.internal.LoaderIndexWire$* { <fields>; <init>(); }
 
 # Hook commands are killed with their descendants through java.lang.ProcessHandle only where the runtime has it, as a
 # JVM does and Android does not; the annotation that marks that code for Animal Sniffer is not in the JAR.

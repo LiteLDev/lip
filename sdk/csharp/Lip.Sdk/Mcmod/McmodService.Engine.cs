@@ -2,12 +2,11 @@ using System.Runtime.CompilerServices;
 using Lip.Sdk.Engine;
 using Lip.Sdk.Mcmod.Install;
 using Lip.Sdk.PackageFile;
-using Semver;
 
 namespace Lip.Sdk.Mcmod;
 
 /// The operations of the engine beside install, uninstall, update and list (prot/lip-sdk.3.scd,
-/// "engine"): plan, recover, hasJournal, adopt, and the local mods of the folders of mods/.
+/// "engine"): plan, recover, hasJournal, adopt, and ReleaseLocalOwner.
 internal partial class McmodService {
   /// The changes that the dry run of Plan would make, in the flow of Plan only.
   private readonly AsyncLocal<StrongBox<IReadOnlyList<PlannedPackage>?>?> _planned = new();
@@ -116,8 +115,8 @@ internal partial class McmodService {
   }
 
   /// Adopts the content of the workspace that no package owns (prot/lip-workspace.7.scd,
-  /// "Adoption"), as every operation does first, and writes the state file when it adopted
-  /// something. Returns the identities of the packages adopted.
+  /// "Adoption"), delegating discovery to Host.IAssetHandler.ScanUnownedAsync, and writes the
+  /// state file when it adopted something. Returns the identities of the packages adopted.
   public async Task<IReadOnlyList<string>> Adopt(CancellationToken cancellationToken = default) {
     using WorkspaceMutex? mutex =
         await BeginOperation(new OperationOptions(CancellationToken: cancellationToken));
@@ -129,7 +128,7 @@ internal partial class McmodService {
       Platform = environment.Platform,
       Packages = [],
     };
-    LockFile adopted = await Adopt(root, lockFile, environment);
+    LockFile adopted = await Adopt(root, lockFile, environment, cancellationToken);
     if (ReferenceEquals(adopted, lockFile)) {
       return [];
     }
@@ -143,94 +142,12 @@ internal partial class McmodService {
     return [.. adopted.Packages.Skip(lockFile.Packages.Count).Select(p => p.Identity)];
   }
 
-  /// Copies the files of a directory into the folder mods/&lt;folder&gt; of the workspace, as a
-  /// mod that the user put there, in one transaction: the record of the content package of the
-  /// mod that owns the folder, if any, is dropped first, so that the files belong to no package
-  /// afterwards (and the next operation adopts them). A file that exists is replaced only when
-  /// replace says so for its path relative to the directory; a manifest.json disabled as
-  /// manifest.json.close stays disabled. Returns false, changing nothing, when folder is not the
-  /// name of a folder, the state file is that of another side or platform, or the folder is
-  /// owned by another package than such a content package, or by more than one.
-  public async Task<bool> ImportModFolder(
-      string folder, string directory, Func<string, bool> replace,
-      CancellationToken cancellationToken = default) {
-    if (!IsFolderName(folder)) {
-      return false;
-    }
-
-    using WorkspaceMutex? mutex =
-        await BeginOperation(new OperationOptions(CancellationToken: cancellationToken));
-    string root = _fs.Path.GetFullPath(_workspaceRoot());
-    LockFile? recorded = await _lockStore.Load(root);
-    if (!OfThisEngine(recorded)) {
-      return false;
-    }
-
-    LipEnvironment environment = DetermineEnvironment(recorded);
-    LockFile lockFile = recorded ?? new LockFile {
-      Side = environment.Side.ToSpecString(),
-      Platform = environment.Platform,
-      Packages = [],
-    };
-    if (WithoutLocalModOwner(lockFile, folder, environment) is not { } next) {
-      return false;
-    }
-
-    string source = _fs.Path.GetFullPath(directory);
-    string target = _fs.Path.Join(root, "mods", folder);
-    string manifest = _fs.Path.Join(target, PackageFormat.ModManifestFileName);
-    string disabled = manifest + ".close";
-    bool wasDisabled = _fs.File.Exists(disabled);
-    using WorkspaceTransaction transaction = new(_fs, JournalPath(root));
-    try {
-      foreach (string file in _fs.Directory.EnumerateFiles(
-          source, "*", SearchOption.AllDirectories)) {
-        cancellationToken.ThrowIfCancellationRequested();
-        string relative = _fs.Path.GetRelativePath(source, file).Replace('\\', '/');
-        string destination = _fs.Path.Join(target, relative);
-        bool disabledManifest = wasDisabled && _fs.Path.GetFullPath(destination) == manifest;
-        if (disabledManifest) {
-          destination = disabled;
-        }
-
-        if (!disabledManifest && _fs.File.Exists(destination) && !replace(relative)) {
-          continue;
-        }
-
-        await using Stream content = _fs.File.OpenRead(file);
-        await transaction.WriteFile(destination, content, cancellationToken);
-      }
-
-      if (wasDisabled && _fs.File.Exists(manifest)) {
-        transaction.DeleteFile(manifest);
-      }
-
-      cancellationToken.ThrowIfCancellationRequested();
-      await _lockStore.Stage(root, next);
-      transaction.Commit();
-      _lockStore.CommitStaged(root);
-    }
-    catch {
-      transaction.Rollback(() => _lockStore.DiscardStaged(root));
-      throw;
-    }
-
-    foreach (Exception error in transaction.Complete()
-        .Concat(_localContent.Prune(root, next))) {
-      await _ui.PrintWarning(error.Message);
-    }
-
-    return true;
-  }
-
-  /// Drops the record of the content package of the mod that owns the folder mods/&lt;folder&gt;,
-  /// before the user deletes the whole folder, so that the state file does not record files that
-  /// are gone. Returns false, changing nothing, when folder is not the name of a folder, the
-  /// state file is that of another side or platform, or the folder is owned by another package than such a content package, or by more than one; true
-  /// otherwise, also when no package owns it.
-  public async Task<bool> ReleaseModFolder(
-      string folder, CancellationToken cancellationToken = default) {
-    if (!IsFolderName(folder)) {
+  /// Drops the state record of a droppable locally-sourced package owning files under pathPrefix
+  /// without touching any workspace file outside .lip (prot/lip-sdk.3.scd, "Local package
+  /// ownership").
+  public async Task<bool> ReleaseLocalOwner(
+      string pathPrefix, CancellationToken cancellationToken = default) {
+    if (!TryNormalizePathPrefix(pathPrefix, out string prefix)) {
       return false;
     }
 
@@ -245,15 +162,19 @@ internal partial class McmodService {
       return false;
     }
 
-    if (WithoutLocalModOwner(lockFile, folder, DetermineEnvironment(lockFile)) is not { } next) {
+    LipEnvironment environment = DetermineEnvironment(lockFile);
+    WorkspacePaths paths = WorkspacePaths.For(environment, _engine.ProtectedDirs);
+    if (paths.IsLipPath(prefix)) {
+      return false;
+    }
+
+    if (WithoutDroppableLocalOwner(lockFile, prefix, environment, paths) is not { } next) {
       return false;
     }
 
     if (!ReferenceEquals(next, lockFile)) {
       cancellationToken.ThrowIfCancellationRequested();
       await _lockStore.Save(root, next);
-      // The archive of the dropped package is no longer recorded (prot/lip-workspace.7.scd,
-      // "Content packages").
       foreach (Exception error in _localContent.Prune(root, next)) {
         await _ui.PrintWarning(error.Message);
       }
@@ -267,21 +188,50 @@ internal partial class McmodService {
       lockFile is null
       || (lockFile.Side == _side.ToSpecString() && lockFile.Platform == _engine.Platform);
 
-  private static bool IsFolderName(string folder) =>
-      folder is { Length: > 0 } and not ("." or "..")
-      && folder.IndexOfAny(['/', '\\', '\0']) < 0;
+  /// Validates and normalizes pathPrefix (prot/lip-sdk.3.scd, "Local package ownership"):
+  /// non-empty, relative, without '..', '\' or U+0000, not targeting .lip, and normalized with a
+  /// trailing '/'.
+  private static bool TryNormalizePathPrefix(string? pathPrefix, out string normalized) {
+    normalized = "";
+    if (string.IsNullOrEmpty(pathPrefix)
+        || pathPrefix.IndexOfAny(['\\', '\0']) >= 0
+        || pathPrefix.StartsWith('/')
+        || (pathPrefix.Length >= 2 && char.IsAsciiLetter(pathPrefix[0]) && pathPrefix[1] == ':')) {
+      return false;
+    }
 
-  /// The lock without the content package of the mod that owns the files below mods/folder/:
-  /// the lock itself when no package owns any; null when they are owned by more than one, or by
-  /// a package that is not the explicitly installed content package of a local mod, from a local
-  /// path, with one asset of type mcmod, no dependencies, hooks, preserve or purge, and no file
-  /// elsewhere, that no other package depends on.
-  private static LockFile? WithoutLocalModOwner(
-      LockFile lockFile, string folder, LipEnvironment environment) {
-    string prefix = $"mods/{folder}/";
+    string trimmed = pathPrefix.TrimEnd('/');
+    if (trimmed.Length == 0) {
+      return false;
+    }
+
+    string[] segments = trimmed.Split('/');
+    foreach (string seg in segments) {
+      if (seg is "" or "." or "..") {
+        return false;
+      }
+    }
+
+    if (segments[0].Equals(LockStore.LipDirectory, StringComparison.OrdinalIgnoreCase)) {
+      return false;
+    }
+
+    normalized = trimmed + "/";
+    return true;
+  }
+
+  /// Returns lockFile without the single droppable local-file package owning files under prefix,
+  /// lockFile itself when no package owns files under prefix, or null when multiple packages own
+  /// files under prefix or the single owner is not droppable (prot/lip-sdk.3.scd, "Local package
+  /// ownership").
+  private static LockFile? WithoutDroppableLocalOwner(
+      LockFile lockFile, string prefix, LipEnvironment environment, WorkspacePaths paths) {
+    static string NormFile(string f) =>
+        string.Join('/', f.Replace('\\', '/').Split('/').Where(s => s != "."));
+
     LockedPackage? owner = null;
     foreach (LockedPackage package in lockFile.Packages) {
-      if (package.Files.Any(f => f.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))) {
+      if (package.Files.Any(f => paths.StartsWith(NormFile(f), prefix))) {
         if (owner is not null) {
           return null;
         }
@@ -294,12 +244,10 @@ internal partial class McmodService {
       return lockFile;
     }
 
-    if (!owner.Explicit || owner.Variant != ""
-        || !owner.Id.StartsWith(
-            $"{InternalPackages.Domain}/mcmod/", StringComparison.OrdinalIgnoreCase)
+    if (!owner.Explicit
         || !Ref.TryParse(owner.Ref, allowFile: true, out Ref? source, out _)
         || source.Kind != RefKind.File
-        || !owner.Files.All(f => f.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))) {
+        || !owner.Files.All(f => paths.StartsWith(NormFile(f), prefix))) {
       return null;
     }
 
@@ -311,21 +259,25 @@ internal partial class McmodService {
       return null;
     }
 
-    if (entry.Modpack || entry.Dependencies.Count > 0 || entry.Assets.Count != 1
-        || entry.Assets[0].Type != AssetType.Mcmod
+    if (entry.Dependencies.Count > 0
         || entry.Hooks is not {
           PreInstall.Count: 0, PostInstall.Count: 0, PreUninstall.Count: 0,
           PostUninstall.Count: 0
         }
-        || entry.PreserveFiles.Count > 0 || entry.RemoveFiles.Count > 0) {
+        || entry.PreserveFiles.Count > 0
+        || entry.RemoveFiles.Count > 0) {
       return null;
     }
 
     foreach (LockedPackage other in lockFile.Packages.Where(p => p != owner)) {
+      if (VirtualGame.Is(other.Id)) {
+        continue;
+      }
+
       try {
         if (McmodInstaller.LockedEntry(other, environment).Dependencies.Any(
             d => d.Source.Kind == RefKind.Spec
-                && PackageNames.AreEqual(d.Source.Target, owner.Id))) {
+                && SameIdentity(Package.GetIdentity(d.Source.Target, d.Source.Variant), owner.Identity))) {
           return null;
         }
       }
@@ -335,43 +287,6 @@ internal partial class McmodService {
     }
 
     return lockFile with { Packages = [.. lockFile.Packages.Where(p => p != owner)] };
-  }
-
-  /// Installs the content package of a local mod, a directory or a ZIP file whose root has a
-  /// mod manifest (prot/lip-package.7.scd, "Content packages"), by the package argument of its
-  /// archive in .lip/local (prot/lip-workspace.7.scd, "Content packages"): its package file has
-  /// its entry for the environment of the workspace, and an installed content package of the
-  /// same mod is replaced when it differs in version. Returns the identity of the package.
-  /// A relative path is relative to the workspace root. Throws ArchiveUnavailableException,
-  /// changing nothing, when path is no local mod (a LeviMC package is installed by its path),
-  /// and fails as the installation fails.
-  public async Task<string> ImportLocalMod(
-      string path, OperationOptions options) {
-    string root = _fs.Path.GetFullPath(_workspaceRoot());
-    LipEnvironment environment = DetermineEnvironment(await _lockStore.Load(root));
-    (LocalContentPackage package, _, byte[] archive) = await LocalContent.ReadPath(
-        _fs, _fs.Path.GetFullPath(path, root), environment, AssetType.Mcmod);
-    options.CancellationToken.ThrowIfCancellationRequested();
-    // Kept before the operation, which changes the workspace (prot/lip-workspace.7.scd, "Content
-    // packages"); an archive that no installed package has as its source is deleted by the next
-    // operation.
-    string stored = StoreLocal(root, archive);
-    await Install([stored], options);
-    return package.Id;
-  }
-
-  /// Uninstalls the content package of a local mod (ImportLocalMod) by its identity. Throws
-  /// LipException (ERR_PKG_INVALID_ARGUMENT), changing nothing, when identity is not that of
-  /// the content package of a mod (levimc.internal/mcmod/&lt;mod name&gt;), and fails as the
-  /// uninstallation fails, such as when it is not installed.
-  public async Task ReleaseLocalMod(string identity, OperationOptions options) {
-    if (InternalPackages.ContentType(identity) != AssetType.Mcmod) {
-      throw new LipException(ErrorCodes.PkgInvalidArgument,
-          $"'{identity}' is not the identity of the content package of a mod"
-          + $" ({InternalPackages.Prefix}mcmod/<mod name>).");
-    }
-
-    await Uninstall([identity], options);
   }
 
   /// Keeps the archive of a content package in .lip/local of the workspace at root

@@ -2,6 +2,7 @@ using System.IO.Abstractions;
 using System.Text;
 using Lip.Cli.Host;
 using Lip.Cli.Infrastructure;
+using Lip.Cli.Modules.ServerFiles;
 using Lip.Cli.Servers;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Pages.Server;
@@ -11,7 +12,6 @@ using Lip.Cli.Tui.Widgets;
 using Lip.Cli.Workspaces;
 using Lip.Sdk.Config;
 using Lip.Sdk.Engine;
-using Lip.Sdk.ServerFiles;
 using Lip.Sdk.Versions;
 using SdkConfig = Lip.Sdk.Config.Config;
 

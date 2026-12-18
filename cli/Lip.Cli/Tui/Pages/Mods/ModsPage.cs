@@ -1,9 +1,9 @@
 using System.Text.RegularExpressions;
 using Lip.Cli.Host;
+using Lip.Cli.Modules.Catalog;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Widgets;
 using Lip.Cli.Workspaces;
-using Lip.Sdk.Catalog;
 using Lip.Sdk.Engine;
 using Lip.Sdk.Ids;
 using Lip.Sdk.PackageFile;

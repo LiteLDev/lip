@@ -55,14 +55,17 @@ A member of *packages*:
 :  required
 :  A string: the source of the package, a local path recorded as the *file:* URI <https://www.rfc-editor.org/info/rfc8089> of its absolute path.
 |  *commit*
-:  for a remote repository
-:  A string of 40 lowercase hexadecimal digits: the commit the archive of the package was at. A package of *lip-package*(7), "CurseForge" has none.
+:  for a remote git repository
+:  A string of 40 lowercase hexadecimal digits: the commit the archive of the package was at. A package resolved through a host *SourceProvider* (such as *lip-package*(7), "CurseForge"), or from a URL or local path, has none.
 |  *files*
 :  required
 :  An array of strings: the paths of the files the package owns.
-|  *worlds*
+|  *asset\_data*
 :  optional
-:  An array of strings: the world directories that the package's *"mcworld"* assets wrote (*lip-workspace*(7), "Bedrock content"), each workspace-relative (or absolute for a client layout outside the workspace) and */*-separated without a trailing */*.
+:  An object mapping asset type names (strings) to opaque JSON objects persisted by the host's *AssetHandler* (*lip-sdk*(3), "Host interfaces"), such as pack metadata or world directories. The Core SDK preserves *asset\_data* verbatim without interpreting its members.
+|  *worlds*
+:  optional (legacy, read-only)
+:  Deprecated legacy member: an array of strings recording world directories written by *"mcworld"* assets. When reading a state file that records *worlds* and has no *asset\_data["mcworld"]*, readers normalize it into *asset\_data["mcworld"]* as *{"worlds": <worlds>}*. New writes emit *asset\_data* only and never write top-level *worlds*.
 |  *hooks\_confirmed*
 :  optional
 :  A string of 64 lowercase hexadecimal digits: the hooks hash of the package whose hook commands the user let run (*lip-workspace*(7), "Confirming hook commands").

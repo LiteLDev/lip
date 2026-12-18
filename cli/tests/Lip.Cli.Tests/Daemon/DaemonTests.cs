@@ -9,11 +9,11 @@ using Lip.Cli.Commands;
 using Lip.Cli.Daemon;
 using Lip.Cli.Host;
 using Lip.Cli.Infrastructure;
+using Lip.Cli.Modules.Catalog;
 using Lip.Cli.Servers;
 using Lip.Cli.Tui;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Workspaces;
-using Lip.Sdk.Catalog;
 using Lip.Sdk.Host;
 using Lip.Sdk.Mcmod.Install;
 

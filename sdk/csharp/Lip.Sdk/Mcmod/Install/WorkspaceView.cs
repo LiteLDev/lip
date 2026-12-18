@@ -24,11 +24,9 @@ internal sealed class WorkspaceView {
   // paths equal each other ignoring case each have their own entries.
   private readonly Dictionary<string, List<Entry>> _listings;
 
-  /// The workspace as it is, with the layout the plan establishes (none when null), its paths
-  /// compared by the rules given (the host's when null).
+  /// The workspace as it is, its paths compared by the rules given (the host's when null).
   public WorkspaceView(
       IFileSystem fileSystem,
-      WorkspaceLayout.LayoutPlan? layout = null,
       WorkspacePaths? paths = null) {
     _fs = fileSystem;
     _comparer = (paths ?? WorkspacePaths.Host).Comparer;
@@ -36,9 +34,6 @@ internal sealed class WorkspaceView {
     _directories = new(_comparer);
     _changed = new(_comparer);
     _listings = new(StringComparer.Ordinal);
-    if (layout is { CreateMods: true }) {
-      SetDirectory(Trim(layout.Mods), true);
-    }
   }
 
   /// An entry of a directory: its absolute path, and whether it is a directory or a link.

@@ -675,29 +675,15 @@ func TestInstallPackageWritingNothingDryRunReportsNoMods(t *testing.T) {
 	}
 }
 
-func TestInstallPackageWritingFilesCreatesMods(t *testing.T) {
+func TestInstallPackageWritingFilesDoesNotCreateMods(t *testing.T) {
 	h := newHarness(t)
 	h.addLib("1.0.0", false)
 
 	h.must(h.install(libID))
 
-	if !h.dirExists("mods") || !h.exists("lib/lib.dll") {
-		t.Fatal("not created")
+	if h.dirExists("mods") || !h.exists("lib/lib.dll") {
+		t.Fatal("unexpected mods dir or missing lib/lib.dll")
 	}
-}
-
-func TestInstallPackageWritingFilesModsIsALinkThrowsWithoutChanges(t *testing.T) {
-	h := newHarness(t)
-	h.addLib("1.0.0", false)
-	h.linkMods()
-
-	err := h.install(libID)
-
-	var le *install.LayoutError
-	if !errors.As(err, &le) {
-		t.Fatalf("err = %v", err)
-	}
-	h.unchangedThroughLink("")
 }
 
 func TestUninstallPackageOwningNothingCreatesNoMods(t *testing.T) {
@@ -712,48 +698,12 @@ func TestUninstallPackageOwningNothingCreatesNoMods(t *testing.T) {
 	}
 }
 
-func TestUninstallPackageOwningNothingModsIsALinkSucceeds(t *testing.T) {
-	h := newHarness(t)
-	h.addEmptyLib("")
-	h.must(h.install(libID))
-	h.linkMods()
-
-	h.must(h.uninstall(libID))
-
-	if len(h.lock().Packages) != 0 {
-		t.Fatal(h.lock().Packages)
-	}
-}
-
-func TestUninstallPackageWithPurgeAndHooksModsIsALinkThrowsWithoutChanges(t *testing.T) {
-	// purge matches when it runs (prot/lip-workspace.7.scd, "Atomicity" rule
-	// 4), after hook commands that may create what it matches, so it may change
-	// the workspace even when nothing matches now.
-	h := newHarness(t)
-	h.addEmptyLib(`"purge": [ "cache/" ], "hooks": { "pre_uninstall": [ "make-cache" ] }`)
-	h.must(h.install(libID))
-	h.linkMods()
-	before := h.read(".lip/state.json")
-
-	err := h.uninstall(libID)
-
-	var le *install.LayoutError
-	if !errors.As(err, &le) {
-		t.Fatalf("err = %v", err)
-	}
-	h.unchangedThroughLink(before)
-	if h.ran("make-cache") != 0 {
-		t.Fatal("hook ran")
-	}
-}
-
 func TestUninstallPackageWithPurgeMatchingNothingNoHooksCreatesNoMods(t *testing.T) {
 	// Without hook commands the workspace stays as planned, and purge matches
 	// nothing.
 	h := newHarness(t)
 	h.addEmptyLib(`"purge": [ "cache/" ]`)
 	h.must(h.install(libID))
-	h.linkMods()
 
 	h.must(h.uninstall(libID))
 

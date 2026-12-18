@@ -6,7 +6,6 @@ import (
 
 	"github.com/LiteLDev/lip/sdk/go/internal/archive"
 	"github.com/LiteLDev/lip/sdk/go/internal/graph"
-	"github.com/LiteLDev/lip/sdk/go/internal/pkgmodel"
 	"github.com/LiteLDev/lip/sdk/go/internal/ref"
 )
 
@@ -151,14 +150,6 @@ func (r *resolver) prefetchFirst(source ref.Ref, rng graph.Constraint, stop, slo
 			return
 		}
 		first = c
-		// A mod in its own archive is read for its mod name before it is
-		// tried.
-		if index := c.entry.McmodAsset(); index >= 0 && c.entry.Assets[index].Type == pkgmodel.AssetSelf &&
-			c.archive.Source != nil && hasKey(c.archive.Source, pkgmodel.ModManifestFileName) {
-			if rc, err := c.archive.Source.Open(pkgmodel.ModManifestFileName); err == nil {
-				rc.Close()
-			}
-		}
 	}()
 	if first == nil {
 		return
@@ -175,7 +166,7 @@ func (r *resolver) prefetchFirst(source ref.Ref, rng graph.Constraint, stop, slo
 
 // prefetchTag reads ahead, in the background, the archive of a version tag
 // and its package file.
-func (r *resolver) prefetchTag(spec string, v specVersion) {
+func (r *resolver) prefetchTag(spec, variant string, v specVersion) {
 	stop := r.stopped()
 	if stop == nil {
 		return
@@ -185,8 +176,12 @@ func (r *resolver) prefetchTag(spec string, v specVersion) {
 		if isClosed(stop) {
 			return
 		}
-		a, err := r.archives.do(spec+"@"+v.Tag, func() (*archiveHandle, error) {
-			return r.provider.OpenVersion(ctx, spec, v)
+		archKey := spec + "@" + v.Tag
+		if r.provider.IsProvided(spec) && variant != "" {
+			archKey = spec + "#" + variant + "@" + v.Tag
+		}
+		a, err := r.archives.do(archKey, func() (*archiveHandle, error) {
+			return r.provider.OpenVersion(ctx, spec, variant, v)
 		})
 		if err != nil || isClosed(stop) {
 			return
@@ -212,19 +207,10 @@ func (r *resolver) lookAhead(s *sequence, position int) {
 		s.prefetchedUpTo = position + 1
 	}
 	for ; s.prefetchedUpTo < min(len(s.matching), position+1+window); s.prefetchedUpTo++ {
-		r.prefetchTag(s.w.source.Target, s.matching[s.prefetchedUpTo])
+		r.prefetchTag(s.w.source.Target, s.w.source.Variant, s.matching[s.prefetchedUpTo])
 	}
 }
 
 // smallArchive reports whether an archive has at most maxLookaheadFiles
 // files.
 func smallArchive(src archive.Source) bool { return len(src.Keys()) <= maxLookaheadFiles }
-
-func hasKey(src archive.Source, key string) bool {
-	for _, k := range src.Keys() {
-		if k == key {
-			return true
-		}
-	}
-	return false
-}

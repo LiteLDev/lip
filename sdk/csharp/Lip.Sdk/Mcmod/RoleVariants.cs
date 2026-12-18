@@ -128,7 +128,7 @@ internal static class RoleVariants {
 
     foreach (IReadOnlyList<PackageEntry> entries in document.Variants.Values) {
       if (entries.Count != 1 || !entries[0].Contains(environment)
-          || entries[0].McmodAsset is not null) {
+          || entries[0].Assets.Any(a => !a.IsBuiltIn)) {
         return PackageOrigin.PackageFile;
       }
     }

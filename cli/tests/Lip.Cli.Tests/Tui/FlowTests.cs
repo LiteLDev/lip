@@ -1,4 +1,5 @@
 using System.IO.Abstractions.TestingHelpers;
+using Lip.Cli.Modules.Catalog;
 using Lip.Cli.Servers;
 using Lip.Cli.Tui;
 using Lip.Cli.Tui.I18n;
@@ -9,7 +10,6 @@ using Lip.Cli.Tui.Pages.Settings;
 using Lip.Cli.Tui.Pages.Workspace;
 using Lip.Cli.Tui.Pages.Workspaces;
 using Lip.Cli.Tui.Widgets;
-using Lip.Sdk.Catalog;
 using Lip.Sdk.Config;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod;

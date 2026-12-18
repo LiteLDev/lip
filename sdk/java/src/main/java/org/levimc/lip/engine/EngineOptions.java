@@ -1,5 +1,8 @@
 package org.levimc.lip.engine;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Objects;
 
 /** Environment options for {@link EngineFactory#open} (prot/lip-sdk.3.scd, "engine"): {@link #side()} is "server" or "client". */
@@ -8,42 +11,54 @@ public final class EngineOptions {
     private final String platform;
     private final String githubProxy;
     private final boolean legacyRoleVariants;
-    private final BedrockLayout bedrockLayout;
-    private final String curseForgeApiKey;
+    private final List<String> protectedDirs;
 
     public EngineOptions(String side, String platform, String githubProxy,
-            boolean legacyRoleVariants, BedrockLayout bedrockLayout) {
-        this(side, platform, githubProxy, legacyRoleVariants, bedrockLayout, null);
+            boolean legacyRoleVariants) {
+        this(side, platform, githubProxy, legacyRoleVariants, null);
     }
 
     public EngineOptions(String side, String platform, String githubProxy,
-            boolean legacyRoleVariants, BedrockLayout bedrockLayout, String curseForgeApiKey) {
+            boolean legacyRoleVariants, List<String> protectedDirs) {
         this.side = side == null ? "" : side;
         this.platform = platform == null ? "" : platform;
         this.githubProxy = githubProxy;
         this.legacyRoleVariants = legacyRoleVariants;
-        this.bedrockLayout = bedrockLayout;
-        this.curseForgeApiKey = curseForgeApiKey;
+        if (protectedDirs == null || protectedDirs.isEmpty()) {
+            this.protectedDirs = Collections.emptyList();
+        } else {
+            List<String> norm = new ArrayList<>();
+            for (String d : protectedDirs) {
+                if (d == null) continue;
+                String s = d.trim();
+                while (s.startsWith("/")) s = s.substring(1);
+                while (s.endsWith("/")) s = s.substring(0, s.length() - 1);
+                if (!s.isEmpty() && !norm.contains(s)) norm.add(s);
+            }
+            this.protectedDirs = Collections.unmodifiableList(norm);
+        }
     }
 
     public String side() { return side; }
+
     public String platform() { return platform; }
+
     public String githubProxy() { return githubProxy; }
+
     public boolean legacyRoleVariants() { return legacyRoleVariants; }
-    public BedrockLayout bedrockLayout() { return bedrockLayout; }
-    public String curseForgeApiKey() { return curseForgeApiKey; }
+
+    public List<String> protectedDirs() { return protectedDirs; }
 
     @Override
     public boolean equals(Object o) {
         if (!(o instanceof EngineOptions)) return false;
         EngineOptions e = (EngineOptions) o;
         return legacyRoleVariants == e.legacyRoleVariants && side.equals(e.side) && platform.equals(e.platform)
-                && Objects.equals(githubProxy, e.githubProxy) && Objects.equals(bedrockLayout, e.bedrockLayout)
-                && Objects.equals(curseForgeApiKey, e.curseForgeApiKey);
+                && Objects.equals(githubProxy, e.githubProxy) && protectedDirs.equals(e.protectedDirs);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(side, platform, githubProxy, legacyRoleVariants, bedrockLayout, curseForgeApiKey);
+        return Objects.hash(side, platform, githubProxy, legacyRoleVariants, protectedDirs);
     }
 }

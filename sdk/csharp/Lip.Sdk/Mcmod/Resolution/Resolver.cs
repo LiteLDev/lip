@@ -1,6 +1,8 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
+using Lip.Sdk.Host;
 using Lip.Sdk.Infrastructure;
+using Lip.Sdk.Sources;
 using Semver;
 
 namespace Lip.Sdk.Mcmod.Resolution;
@@ -75,7 +77,8 @@ internal class Resolver(
     Action<string>? onWarning = null,
     Func<Task<string>>? downloadServerBuilds = null,
     ResolverCache? cache = null,
-    Func<string, Task<string>>? readCurseForge = null)
+    ISourceProvider? sourceProvider = null,
+    Versions.GameVersion? currentGame = null)
     : ICausalResolver, ISpeculativeResolver, IRoleVariantResolver {
   /// How many archives that follow the one a candidate sequence is at are read ahead at most,
   /// once the sequence has moved past its first archive; the window doubles with each archive
@@ -107,8 +110,11 @@ internal class Resolver(
   private readonly Func<Task<string>> _downloadServerBuilds =
       downloadServerBuilds ?? BedrockServer.Download;
 
-  /// Reads a URL of the CurseForge API (prot/lip-package.7.scd, "CurseForge").
-  private readonly Func<string, Task<string>> _readCurseForge = readCurseForge ?? CurseForge.Get;
+  /// Optional host SourceProvider for third-party remote sources (prot/lip-sdk.3.scd, "Host interfaces").
+  private readonly ISourceProvider? _sourceProvider = sourceProvider;
+
+  /// Current game version of the workspace, forwarded in SourceQuery.
+  private readonly Versions.GameVersion? _currentGame = currentGame;
 
   /// The commits that version refs are pinned to (PinCommit).
   private readonly ConcurrentDictionary<string, string> _pinned = new();
@@ -247,14 +253,6 @@ internal class Resolver(
           first = candidate;
           break;
         }
-
-        // A mod in its own archive is read for its mod name before it is tried.
-        if (first is { Package.Entry.McmodAsset: int index }
-            && first.Assets[index].Type == AssetType.Self
-            && first.Archive.Source.Keys.Contains(PackageFormat.ModManifestFileName)) {
-          await using Stream _ = await first.Archive.Source.OpenRead(
-              PackageFormat.ModManifestFileName);
-        }
       }
       finally {
         _prefetchSlots.Release();
@@ -331,8 +329,9 @@ internal class Resolver(
       yield break;
     }
 
-    if (CurseForge.IsCurseForge(source)) {
-      await foreach (Candidate candidate in ResolveCurseForge(walk)) {
+    if (source.Kind == RefKind.Spec && _sourceProvider is not null
+        && _sourceProvider.HandlesLocation(source.Target)) {
+      await foreach (Candidate candidate in ResolveProvided(walk)) {
         yield return candidate;
       }
 
@@ -533,29 +532,41 @@ internal class Resolver(
         []);
   }
 
-  /// The files of a project of CurseForge, read once. Throws ArchiveUnavailableException when
-  /// they cannot be obtained.
-  public Task<CurseForge> CurseForgeProject(string location) => Cached(
-      _remote.CurseForgeProjects, CurseForge.ProjectId(location),
-      () => CurseForge.Load(location, _readCurseForge));
+  /// Lists candidate versions of a remote source handled by Host.ISourceProvider.
+  public async Task<IReadOnlyList<SemVersion>> ProvidedVersions(
+      string location, string variant, LipEnvironment environment, CancellationToken cancellationToken = default) {
+    SourceQuery query = new(
+        location, variant, environment.Side.ToSpecString(), environment.Platform, _currentGame);
+    string key = $"{PackageNames.Fold(location)}#{variant}|{query.Side}|{query.Platform}";
+    return await Cached(_remote.ProvidedVersions, key, async () => {
+      IReadOnlyList<ProvidedVersion> versions =
+          await _sourceProvider!.ListVersionsAsync(query, cancellationToken);
+      List<SemVersion> parsed = [];
+      foreach (ProvidedVersion pv in versions) {
+        if (SemVersion.TryParse(pv.Version, SemVersionStyles.Strict, out SemVersion? sv)) {
+          parsed.Add(sv);
+        }
+      }
 
-  /// The candidates of a source of CurseForge (prot/lip-package.7.scd, "CurseForge"): the
-  /// packages lip defines for the installable files of the project, from highest to lowest.
-  private async IAsyncEnumerable<Candidate> ResolveCurseForge(Walk walk) {
+      return (IReadOnlyList<SemVersion>)parsed;
+    });
+  }
+
+  /// Resolves candidates of a remote source handled by Host.ISourceProvider (prot/lip-sdk.3.scd,
+  /// "Host interfaces"). Packages from SourceProvider record no commit in state.json.
+  private async IAsyncEnumerable<Candidate> ResolveProvided(Walk walk) {
     Ref source = walk.Source;
     if (source.GitRef is { Kind: not GitRefKind.Version }) {
       walk.Report(source.ToString(),
-          "lip installs a package of CurseForge by version only (e.g."
-          + $" '{source.Target}@1234567.0.0', the version of the file 1234567), not by branch,"
-          + " tag or commit");
+          $"'{source.Target}' is resolved by version only, not by branch, tag or commit");
       yield break;
     }
 
-    CurseForge project;
+    IReadOnlyList<SemVersion> versions;
     try {
-      project = await CurseForgeProject(source.Target);
+      versions = await ProvidedVersions(source.Target, source.Variant, walk.Environment, walk.Stop);
     }
-    catch (ArchiveUnavailableException ex) {
+    catch (Exception ex) when (ex is not OperationCanceledException) {
       walk.Report(source.ToString(), ex.Message, ex);
       yield break;
     }
@@ -564,36 +575,59 @@ internal class Resolver(
         ? SemVersion.Parse(gitRef.Name, SemVersionStyles.Strict)
         : null;
     List<SemVersion> matching = [
-      .. project.Versions.Where(v => (only is null || v.Equals(only))
+      .. versions.Where(v => (only is null || v.Equals(only))
           && (walk.Range?.IsSatisfiedBy(v) ?? true)),
     ];
     if (matching.Count == 0) {
-      walk.Report(source.ToString(), project.Versions.Count == 0
-          ? "the project has no file that lip can install (a .mcaddon, .mcpack or .mcworld file"
-              + " that CurseForge lets other programs download); download it from the website of"
-              + " CurseForge and install the file instead"
-          : $"the project has no version {(only is null ? $"that satisfies {walk.Range}" : only)};"
-              + " it has the versions " + string.Join(", ", project.Versions.Take(10))
-              + (project.Versions.Count > 10
-                  ? $" and {project.Versions.Count - 10} older ones"
-                  : "")
-              + " (newest first; the version of the file 1234567 is 1234567.0.0)");
+      walk.Report(source.ToString(), versions.Count == 0
+          ? $"the source '{source.Target}' has no installable version"
+          : $"the source '{source.Target}' has no version {(only is null ? $"that satisfies {walk.Range}" : only)};"
+              + " it has the versions " + string.Join(", ", versions.Take(10))
+              + (versions.Count > 10 ? $" and {versions.Count - 10} older ones" : ""));
       yield break;
     }
 
+    SourceQuery query = new(
+        source.Target,
+        source.Variant,
+        walk.Environment.Side.ToSpecString(),
+        walk.Environment.Platform,
+        _currentGame);
     foreach (SemVersion version in matching) {
-      JsonElement json = project.PackageFile(version)!.Value;
-      PackageFileDocument packageFile = PackageFileParser.Parse(json);
-      ArchiveHandle archive = CurseForge.Archive(source.Target, version);
-      PackageEntry? entry = packageFile.SelectEntry(source.Variant, walk.Environment);
-      if (entry is null) {
-        ReportNoEntry(walk, archive, packageFile, "package file", source.Variant);
+      walk.Stop.ThrowIfCancellationRequested();
+      ProvidedPackage provided;
+      try {
+        string pkgKey = $"{PackageNames.Fold(source.Target)}#{source.Variant}|{query.Side}|{query.Platform}@{version}";
+        provided = await Cached(_remote.ProvidedPackages, pkgKey,
+            () => _sourceProvider!.ReadPackageAsync(query, version.ToString(), walk.Stop));
+      }
+      catch (Exception ex) when (ex is not OperationCanceledException) {
+        walk.Report($"{source.Target}@{version}", ex.Message, ex);
         continue;
       }
 
-      walk.Trace($"Candidate {packageFile.Id}@{version}, defined by lip from CurseForge");
+      PackageFileDocument packageFile;
+      try {
+        packageFile = PackageFileParser.Parse(provided.Manifest);
+      }
+      catch (PackageFormatException ex) {
+        walk.Report($"{source.Target}@{version}", ex.Message, ex);
+        continue;
+      }
+
+      ArchiveHandle archive = new(
+          $"{source.Target}@{version}",
+          new ProvidedPackageSource(provided.Manifest, provided.Archive),
+          Commit: null);
+      PackageEntry? entry = packageFile.SelectEntry(source.Variant, walk.Environment);
+      if (entry is null) {
+        ReportNoEntry(walk, archive, packageFile, PackageFormat.FileName, source.Variant);
+        continue;
+      }
+
+      walk.Trace($"Candidate {packageFile.Id}@{version} from SourceProvider");
       yield return Candidate.Create(
-          new Package(packageFile.Id, source.Variant, version, entry) { Manifest = json },
+          new Package(packageFile.Id, source.Variant, version, entry) { Manifest = packageFile.Json },
           archive,
           source,
           _archiveProvider);
@@ -855,8 +889,11 @@ internal sealed class ResolverCache {
 
   internal ConcurrentDictionary<string, Lazy<Task<BedrockServer>>> Server { get; } = new();
 
-  /// By project id, the files of a project of CurseForge.
-  internal ConcurrentDictionary<string, Lazy<Task<CurseForge>>> CurseForgeProjects { get; } = new();
+  /// By source query key, the versions listed by Host.ISourceProvider.
+  internal ConcurrentDictionary<string, Lazy<Task<IReadOnlyList<SemVersion>>>> ProvidedVersions { get; } = new();
+
+  /// By source query + version key, the synthetic packages read from Host.ISourceProvider.
+  internal ConcurrentDictionary<string, Lazy<Task<ProvidedPackage>>> ProvidedPackages { get; } = new();
 
   /// By "spec@ref", the commit that the ref was resolved to.
   internal ConcurrentDictionary<string, Lazy<Task<string>>> Commits { get; } = new();

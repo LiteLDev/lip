@@ -9,7 +9,7 @@ public class LipException(string code, string message, Exception? inner = null)
   public string Code { get; } = code;
 }
 
-/// The stable error codes of the SDK, the table of lip-sdk(3), "Errors" and of
+/// The 30 stable error codes of the SDK, the table of lip-sdk(3), "Errors" and of
 /// conformance/sdk/errors.json, in its order: the same strings in the SDKs of every language. They
 /// keep their meaning in every release of a major version. A failure that no other code names has
 /// PkgOperationFailed; a failure of the host's own interfaces keeps the host's code.
@@ -17,20 +17,11 @@ public static class ErrorCodes {
   /// The operation was cancelled.
   public const string PkgTaskCancelled = "ERR_PKG_TASK_CANCELLED";
 
-  /// index.json of the catalogue was not received in time.
-  public const string PkgIndexTimeout = "ERR_PKG_INDEX_TIMEOUT";
-
-  /// index.json of the catalogue cannot be read, and the cache has none.
-  public const string PkgIndexUnavailable = "ERR_PKG_INDEX_UNAVAILABLE";
-
-  /// The catalogue has no file for that id, or no mod of it.
+  /// A requested resource, package, ref or file was not found.
   public const string PkgNotFound = "ERR_PKG_NOT_FOUND";
 
   /// The version asked for is not a version of the package.
   public const string PkgVersionNotFound = "ERR_PKG_VERSION_NOT_FOUND";
-
-  /// Whether the loader is installed cannot be told.
-  public const string PkgQueryFailed = "ERR_PKG_QUERY_FAILED";
 
   /// The loader list cannot be read.
   public const string FetchLoaderDb = "ERR_FETCH_LL_DB";
@@ -44,9 +35,6 @@ public static class ErrorCodes {
 
   /// The loader that was asked for is not a loader choice.
   public const string LoaderVersionUnsupported = "ERR_LL_VERSION_UNSUPPORTED";
-
-  /// The version has no client entry for the platform of the instance, an Android platform.
-  public const string PkgNoAndroidBuild = "ERR_PKG_NO_ANDROID_BUILD";
 
   /// A local path names nothing.
   public const string PkgLocalNotFound = "ERR_PKG_LOCAL_NOT_FOUND";
@@ -117,21 +105,10 @@ public static class ErrorCodes {
   /// A hook command exits with a code other than 0, or cannot be started.
   public const string PkgHookFailed = "ERR_PKG_HOOK_FAILED";
 
+  /// A package entry contains an asset whose type is not built into the core SDK ("self", "zip")
+  /// and is not handled by the host's IAssetHandler.
+  public const string PkgUnsupportedAsset = "ERR_PKG_UNSUPPORTED_ASSET";
+
   /// Any other failure; the code of a failure that no other code names.
   public const string PkgOperationFailed = "ERR_PKG_OPERATION_FAILED";
-
-  /// A configuration file of a mod: its path is not one of the mod.
-  public const string ModConfigPath = "ERR_MODCFG_PATH";
-
-  /// A configuration file of a mod: it cannot be read.
-  public const string ModConfigRead = "ERR_MODCFG_READ";
-
-  /// A configuration file of a mod: it cannot be parsed.
-  public const string ModConfigParse = "ERR_MODCFG_PARSE";
-
-  /// A configuration file of a mod: a value is not valid.
-  public const string ModConfigValue = "ERR_MODCFG_VALUE";
-
-  /// A configuration file of a mod: it cannot be written.
-  public const string ModConfigWrite = "ERR_MODCFG_WRITE";
 }

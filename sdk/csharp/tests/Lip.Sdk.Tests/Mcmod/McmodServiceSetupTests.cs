@@ -1,15 +1,11 @@
 using Flurl;
-using Lip.Sdk.Catalog;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod;
 using Lip.Sdk.Mcmod.Resolution;
-using Lip.Sdk.Modpack;
 using Lip.Sdk.PackageFile;
-using Lip.Sdk.ServerFiles;
 using Moq;
 using Semver;
 using GameVersion = Lip.Sdk.Mcmod.GameVersion;
-using ModpackPlan = Lip.Sdk.Modpack.InternalModpackPlan;
 
 namespace Lip.Sdk.Tests.Mcmod;
 
@@ -286,8 +282,9 @@ public class McmodServiceSetupTests {
     _ws.LoaderCatalogueUnavailable = true;
 
     // Act & Assert
-    await Assert.ThrowsAsync<CatalogUnavailableException>(
+    LipException ex = await Assert.ThrowsAsync<LipException>(
         () => _ws.Service.LoaderVersions(_new, TestContext.Current.CancellationToken));
+    Assert.Equal(ErrorCodes.FetchLoaderDb, ex.Code);
   }
 
   [Fact]
@@ -443,7 +440,7 @@ public class McmodServiceSetupTests {
     LipException ex = await Assert.ThrowsAsync<LipException>(
         () => _ws.Service.Setup(
             new SetupRequest(game ? _new : null, GameBuild.Windows, Loader: true), _accept));
-    Assert.Contains(ModCatalogClient.DetailUrl(LeviLamina), ex.Message);
+    Assert.Contains(LoaderSupport.LoaderIndexUrl, ex.Message);
     Assert.Equal(ErrorCodes.FetchLoaderDb, ex.Code);
     Assert.False(_ws.Fs.File.Exists(_ws.LockPath));
     VerifyServerNotDownloaded();
@@ -1055,120 +1052,6 @@ public class McmodServiceSetupTests {
         () => _ws.Service.Install([pack], _accept));
     Assert.Contains("@modpack", ex.Message);
     Assert.False(_ws.Exists("bedrock_server.exe"));
-  }
-
-  [Fact]
-  public async Task Install_ExportedModpack_SetsUpTheWorkspaceElsewhere() {
-    // Arrange: a server with LeviLamina, a mod with its configuration, a mod folder and a pack
-    // added by hand, a world, and a package installed from a local ZIP file that needs the mod.
-    const string pack = "11111111-1111-1111-1111-111111111111";
-    await _ws.Service.Setup(new SetupRequest(_new, GameBuild.Windows, Loader: true), _accept);
-    await _ws.Service.Install([Mod], _accept);
-    string outside = _ws.Root + "-out";
-    _ws.Fs.AddFile(_ws.Fs.Path.Combine(outside, "local.zip"), new(WorkspaceHarness.Zip(new() {
-      ["lip.toml"] = WorkspaceHarness.LipToml("example.com/local", "0.1.0",
-          $$""" "deps": { "{{Mod}}": "^1.0.0" }, """
-          + WorkspaceHarness.SelfAsset("x.txt", "plugins/x.txt")),
-      ["x.txt"] = "local",
-    })));
-    await _ws.Service.Install([_ws.Fs.Path.Combine(outside, "local.zip")], new OperationOptions());
-    _ws.AddFile("mods/Mod/config/config.json", "{ \"tuned\": true }");
-    _ws.AddFile("mods/Hand/Hand.dll", "hand");
-    _ws.AddFile("mods/Hand/config.toml", "a = 1");
-    _ws.AddFile($"behavior_packs/hand/manifest.json", $$"""
-        { "header": { "uuid": "{{pack}}", "version": [1, 0, 0] }, "modules": [ { "type": "data" } ] }
-        """);
-    _ws.AddFile("worlds/Bedrock level/level.dat", "level");
-    _ws.AddFile("worlds/Bedrock level/levelname.txt", "Bedrock level");
-    ModpackPlan plan = ModpackExport.Plan(
-        _ws.Fs, _ws.Root, await _ws.Lock(), new ModpackOptions(Id: "example.com/exported"));
-    string archive = _ws.Fs.Path.Combine(outside, "pack.zip");
-    await ModpackExport.WriteAsync(_ws.Fs, _ws.Root, plan, archive, TestContext.Current.CancellationToken);
-
-    // Act: in an empty workspace.
-    _ws.Fs.Directory.Delete(_ws.Root, recursive: true);
-    _ws.Fs.AddDirectory(_ws.Root);
-    await _ws.Service.Install([archive], _accept);
-
-    // Assert
-    Dictionary<string, LockedPackage> packages = await Packages();
-    Assert.Equal("1.21.0", packages[Game].Version);
-    Assert.Equal("2.0.0", packages[LeviLamina].Version);
-    Assert.Equal("1.0.0", packages[Mod].Version);
-    Assert.True(packages["example.com/exported"].Explicit);
-    Assert.DoesNotContain("example.com/local", packages.Keys);
-    Assert.Equal("{ \"tuned\": true }",
-        _ws.Fs.File.ReadAllText(_ws.Path("mods/Mod/config/config.json")));
-    Assert.Equal("Mod binary", _ws.Fs.File.ReadAllText(_ws.Path("mods/Mod/Mod.dll")));
-    Assert.Equal("hand", _ws.Fs.File.ReadAllText(_ws.Path("mods/Hand/Hand.dll")));
-    Assert.Equal("a = 1", _ws.Fs.File.ReadAllText(_ws.Path("mods/Hand/config.toml")));
-    Assert.Equal("local", _ws.Fs.File.ReadAllText(_ws.Path("plugins/x.txt")));
-    Assert.True(_ws.Exists($"behavior_packs/{pack}/manifest.json"));
-    Assert.Equal("level", _ws.Fs.File.ReadAllText(_ws.Path("worlds/Bedrock level/level.dat")));
-    Assert.Contains(pack, _ws.Fs.File.ReadAllText(
-        _ws.Path("worlds/Bedrock level/world_behavior_packs.json")));
-  }
-
-  [Fact]
-  public async Task Install_ExportedModpackWithContentPackages_EmbedsAndRestoresThem() {
-    // Arrange: a server, two mods and an addon installed from local files and folders, which
-    // become content packages, and a mod folder that a later operation adopts
-    // (prot/lip-workspace.7.scd, "Content packages" and "Adoption").
-    const string bp = "11111111-1111-1111-1111-111111111111";
-    const string rp = "22222222-2222-2222-2222-222222222222";
-    await _ws.Service.Setup(new SetupRequest(_new, GameBuild.Windows, Loader: true), _accept);
-    string outside = _ws.Root + "-out";
-    _ws.Fs.AddFile(_ws.Fs.Path.Combine(outside, "a.mcmod"), new(WorkspaceHarness.Mcmod("A")));
-    _ws.Fs.AddFile(_ws.Fs.Path.Combine(outside, "B", "manifest.json"),
-        new("""{ "name": "B", "version": "1.2.3" }"""));
-    _ws.Fs.AddFile(_ws.Fs.Path.Combine(outside, "B", "B.dll"), new("B binary"));
-    _ws.Fs.AddFile(_ws.Fs.Path.Combine(outside, "Both.mcaddon"), new(WorkspaceHarness.Zip(new() {
-      ["bp/manifest.json"] = $$"""
-          { "header": { "uuid": "{{bp}}", "version": [1, 0, 0] }, "modules": [ { "type": "data" } ] }
-          """,
-      ["rp/manifest.json"] = $$"""
-          { "header": { "uuid": "{{rp}}", "version": [1, 1, 0] }, "modules": [ { "type": "resources" } ] }
-          """,
-    })));
-    await _ws.Service.Install(
-        [_ws.Fs.Path.Combine(outside, "a.mcmod"), _ws.Fs.Path.Combine(outside, "B"),
-          _ws.Fs.Path.Combine(outside, "Both.mcaddon")],
-        new OperationOptions());
-    _ws.AddFile("mods/C/manifest.json", """{ "name": "C" }""");
-    await _ws.Service.Uninstall(["mcmod/A"], new OperationOptions());
-    await _ws.Service.Install([_ws.Fs.Path.Combine(outside, "a.mcmod")], new OperationOptions());
-    Dictionary<string, LockedPackage> installed = await Packages();
-    Assert.Equal("1.2.3", installed["levimc.internal/mcmod/B"].Version);
-    Assert.Equal("1.1.0", installed["levimc.internal/mcaddon/both"].Version);
-    Assert.True(installed["levimc.internal/mcmod/C"].Explicit);
-    ModpackPlan plan = ModpackExport.Plan(
-        _ws.Fs, _ws.Root, await _ws.Lock(), new ModpackOptions(Id: "example.com/exported"));
-    string archive = _ws.Fs.Path.Combine(outside, "pack.mcmodpack");
-    await ModpackExport.WriteAsync(_ws.Fs, _ws.Root, plan, archive, TestContext.Current.CancellationToken);
-
-    // Act: in an empty workspace.
-    _ws.Fs.Directory.Delete(_ws.Root, recursive: true);
-    _ws.Fs.AddDirectory(_ws.Root);
-    await _ws.Service.Install([archive], _accept);
-
-    // Assert: the content is embedded, never a dependency (prot/lip-pkg.1.scd).
-    PackageEntry entry = Assert.Single(PackageFileParser.Parse(
-        System.Text.Encoding.UTF8.GetBytes(plan.PackageFile)).Variants[""]);
-    Assert.DoesNotContain(entry.Dependencies, d => InternalPackages.IsContent(d.Source));
-    Assert.Equal(
-        [(AssetType.Mcmod, "content/mcmod/A.mcmod"), (AssetType.Mcmod, "content/mcmod/B.mcmod"),
-          (AssetType.Mcmod, "content/mcmod/C.mcmod"),
-          (AssetType.Mcaddon, "content/mcaddon/both.mcaddon")],
-        entry.Assets.Select(a => (a.Type, a.Src)));
-    Assert.Empty(plan.Files);
-    Dictionary<string, LockedPackage> packages = await Packages();
-    Assert.True(packages["example.com/exported"].Explicit);
-    Assert.DoesNotContain(packages.Keys, InternalPackages.IsContent);
-    Assert.Equal("A binary", _ws.Fs.File.ReadAllText(_ws.Path("mods/A/A.dll")));
-    Assert.Equal("B binary", _ws.Fs.File.ReadAllText(_ws.Path("mods/B/B.dll")));
-    Assert.True(_ws.Exists("mods/C/manifest.json"));
-    Assert.True(_ws.Exists($"behavior_packs/{bp}/manifest.json"));
-    Assert.True(_ws.Exists($"resource_packs/{rp}/manifest.json"));
   }
 
   #endregion

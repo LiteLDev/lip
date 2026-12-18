@@ -56,30 +56,24 @@ final class Manifest {
         final List<String> preInstall = new ArrayList<>(), postInstall = new ArrayList<>();
         final List<String> preUninstall = new ArrayList<>(), postUninstall = new ArrayList<>();
 
-        /** Whether it has an asset of the type "mcpack" or "mcaddon" (lip-workspace(7), "Bedrock content"). */
-        boolean hasPacks() {
-            for (Asset a : assets) if (a.type.equals("mcpack") || a.type.equals("mcaddon")) return true;
-            return false;
-        }
-
-        /** The asset of type "mcmod", or null; the first one of a modpack entry, which may have several. */
-        Asset mcmod() {
-            for (Asset a : assets) if (a.type.equals("mcmod")) return a;
-            return null;
-        }
-
-        /** The assets of type "mcmod", in order. */
-        List<Asset> mcmods() {
-            List<Asset> out = new ArrayList<>();
-            for (Asset a : assets) if (a.type.equals("mcmod")) out.add(a);
+        /** Distinct asset types of this entry, in order. */
+        List<String> assetTypes() {
+            List<String> out = new ArrayList<>();
+            for (Asset a : assets) if (!out.contains(a.type)) out.add(a.type);
             return out;
+        }
+
+        /** Whether this entry declares an asset of type {@code type}. */
+        boolean hasAssetType(String type) {
+            for (Asset a : assets) if (a.type.equals(type)) return true;
+            return false;
         }
     }
 
     /** The asset types whose archive is downloaded from {@code urls} or embedded by {@code src}. */
     static final String TYPED = "mcmod|mcpack|mcaddon|mcworld";
 
-    /** An asset: type "self", "zip", "mcmod", "mcpack", "mcaddon" or "mcworld". */
+    /** An asset: built-in ("self", "zip") or host-delegated (e.g. "mcmod", "mcpack", "mcaddon", "mcworld"). */
     static final class Asset {
         String type;
         final List<String> urls = new ArrayList<>();
@@ -90,9 +84,8 @@ final class Manifest {
             return src != null;
         }
 
-        /** Whether it is Bedrock content (lip-workspace(7), "Bedrock content"). */
-        boolean bedrock() {
-            return type.equals("mcpack") || type.equals("mcaddon") || type.equals("mcworld");
+        boolean isBuiltIn() {
+            return "self".equals(type) || "zip".equals(type);
         }
 
         /** How messages name it: its type and where its archive comes from. */

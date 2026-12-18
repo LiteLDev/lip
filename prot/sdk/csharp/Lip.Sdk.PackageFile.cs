@@ -11,6 +11,8 @@
 // Task is asynchronous). A class none of whose constructors is part of the API lists an internal
 // one, so that it gets no default one.
 
+using System.Text.Json;
+
 namespace Lip.Sdk.PackageFile;
 
 /// <summary>
@@ -59,12 +61,6 @@ public static class PackageFile {
       string directory,
       IAsker answer,
       CancellationToken cancellationToken = default) => throw null!;
-
-  /// <summary>
-  /// Opens a Draft editor over an existing lip.toml, or a new draft when text is null
-  /// (prot/lip-tui.1.scd, "Package file").
-  /// </summary>
-  public static Draft Draft(byte[]? text = null) => throw null!;
 }
 
 /// <summary>
@@ -179,7 +175,7 @@ public sealed record StatePackage(
     IReadOnlyList<string> Files,
     string? HooksConfirmed,
     IReadOnlyList<Override> Overrides,
-    IReadOnlyList<string>? Worlds = null);
+    IReadOnlyDictionary<string, JsonElement>? AssetData = null);
 
 /// <summary>
 /// A file of another installed package overridden by a package (prot/state.json.5.scd).
@@ -200,21 +196,3 @@ public interface IAsker {
 
   void Note(string note);
 }
-
-/// <summary>
-/// Editor of a package file (prot/lip-tui.1.scd, "Package file").
-/// </summary>
-public sealed class Draft {
-  internal Draft() => throw null!;
-
-  public IReadOnlyList<Issue> Check() => throw null!;
-
-  public void Set(string key, string? value) => throw null!;
-
-  public byte[] Save() => throw null!;
-}
-
-/// <summary>
-/// A validation issue reported by Draft.Check (prot/lip-sdk.3.scd, "packagefile").
-/// </summary>
-public sealed record Issue(string Key, string Message);

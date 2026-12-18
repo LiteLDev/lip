@@ -77,12 +77,13 @@ public class ProgressTests {
   }
 
   [Fact]
-  public void ErrorCodes_AreThe38CodesOfTheTable() {
-    // lip-sdk(3), "Errors": 38 codes, ERR_PKG_OPERATION_FAILED when no other names a failure.
+  public void ErrorCodes_AreThe30CodesOfTheTable() {
+    // lip-sdk(3), "Errors": 30 codes, ERR_PKG_OPERATION_FAILED when no other names a failure.
     string[] declared = [
       .. typeof(ErrorCodes).GetFields().Select(f => (string)f.GetRawConstantValue()!),
     ];
-    Assert.Equal(38, declared.Distinct().Count());
+    Assert.Equal(30, declared.Distinct().Count());
+    Assert.Contains("ERR_PKG_UNSUPPORTED_ASSET", declared);
     Assert.Contains("ERR_PKG_OPERATION_FAILED", declared);
     Assert.DoesNotContain("ERR_CANNOT_ASK", declared);
     Assert.DoesNotContain("ERR_PKG_SERVER_RUNNING", declared);
@@ -94,7 +95,6 @@ public class ProgressTests {
     Assert.Equal("ERR_PKG_INVALID_STATE", new LockFormatException("m").Code);
     Assert.Equal("ERR_PKG_INVALID_PACKAGE", new PackageFormatException("m").Code);
     Assert.Equal("ERR_PKG_INVALID_PACKAGE", new NewerPackageFormatException("m").Code);
-    Assert.Equal("ERR_PKG_INVALID_PACKAGE", new PackageDraftException("m").Code);
     Assert.Equal("ERR_TOML_PARSE", new TomlFormatException("m").Code);
     Assert.Equal("ERR_PKG_UNRESOLVED", new DependencyResolutionException("m").Code);
     Assert.Equal(
@@ -104,12 +104,9 @@ public class ProgressTests {
     Assert.Equal(
         "ERR_PKG_INVALID_PACKAGE",
         new ArchiveUnavailableException("m", new PackageFormatException("n")).Code);
-    Assert.Equal(
-        "ERR_PKG_INDEX_UNAVAILABLE", new Lip.Sdk.Catalog.CatalogUnavailableException("m").Code);
     Assert.Equal("ERR_PKG_OPERATION_FAILED", new CannotAskException("m").Code);
     Assert.Equal("ERR_X", new CannotAskException("m", "ERR_X").Code);
     Assert.Equal("ERR_PKG_HOOK_FAILED", new CommandFailedException("m").Code);
-    Assert.Equal("ERR_PKG_OPERATION_FAILED", new WorkspaceLayoutException("m").Code);
   }
 
   private static Progress Bar(long current, bool done) =>

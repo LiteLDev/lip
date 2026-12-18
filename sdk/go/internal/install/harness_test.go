@@ -135,7 +135,7 @@ func newHarness(t *testing.T) *harness {
 	}
 	h := &harness{t: t, root: root, assets: map[string]archive.Source{}, fail: map[string]bool{},
 		rep: &recReporter{}}
-	h.inst = &Installer{Reporter: h.rep, Runner: runFunc(h.run)}
+	h.inst = &Installer{Reporter: h.rep, Runner: runFunc(h.run), ProtectedDirs: []string{"mods"}}
 	return h
 }
 
@@ -258,15 +258,14 @@ func (h *harness) pkgOf(id, version string, entry pkgmodel.Entry, self archive.S
 	}
 }
 
-const legacyMoneyURL = "https://example.com/LegacyMoney.mcmod"
+const legacyMoneyURL = "https://example.com/LegacyMoney.zip"
 
 func legacyMoneyFiles() *memSource {
 	return src("manifest.json", `{"name":"LegacyMoney"}`, "LegacyMoney.dll", "dll",
 		"lang/en_US.json", "{}")
 }
 
-// legacyMoney is the mod LegacyMoney (an asset of type "mcmod") with the
-// given extra entry members.
+// legacyMoney is a package whose zip asset places files into mods/LegacyMoney/.
 func (h *harness) legacyMoney(extra pkgmodel.Entry, files *memSource, version string) *Package {
 	if files == nil {
 		files = legacyMoneyFiles()
@@ -275,8 +274,11 @@ func (h *harness) legacyMoney(extra pkgmodel.Entry, files *memSource, version st
 		version = "0.22.0"
 	}
 	h.assets[legacyMoneyURL] = files
-	extra.Assets = append([]pkgmodel.Asset{{Type: pkgmodel.AssetMcmod, URLs: []string{legacyMoneyURL}}},
-		extra.Assets...)
+	extra.Assets = append([]pkgmodel.Asset{{
+		Type:  pkgmodel.AssetZip,
+		URLs:  []string{legacyMoneyURL},
+		Place: []pkgmodel.Placement{{Src: "", Dest: "mods/LegacyMoney/"}},
+	}}, extra.Assets...)
 	return h.pkgOf("example.com/legacymoney", version, extra, nil)
 }
 
@@ -303,7 +305,7 @@ func (h *harness) opts(installed ...pkgmodel.LockedPackage) Options {
 // apply is SoloInstaller.Apply: applies plans through one transaction
 // journaled in .lip, and commits it or rolls it back; leaves no .lip that
 // was not there before.
-func (h *harness) apply(ctx context.Context, layout *LayoutPlan, plans ...*Plan) error {
+func (h *harness) apply(ctx context.Context, plans ...*Plan) error {
 	h.t.Helper()
 	metaDir := filepath.Join(h.root, ".metaDir")
 	pkgExisted := dirExists(metaDir)
@@ -330,7 +332,6 @@ func (h *harness) apply(ctx context.Context, layout *LayoutPlan, plans ...*Plan)
 		h.t.Fatal(err)
 	}
 	defer tx.Close()
-	err = ApplyLayout(tx, layout)
 	owners := h.inst.Owners(h.root, h.installed)
 	h.owned = nil
 	for _, p := range plans {
@@ -360,7 +361,7 @@ func (h *harness) apply(ctx context.Context, layout *LayoutPlan, plans ...*Plan)
 // install is SoloInstaller.Install: returns the files the package owns.
 func (h *harness) install(p *Package, opts Options) ([]string, error) {
 	h.t.Helper()
-	plan, err := h.inst.PlanInstall(context.Background(), NewView(nil), opts, p)
+	plan, err := h.inst.PlanInstall(context.Background(), NewView(), opts, p)
 	if err != nil {
 		return nil, err
 	}
@@ -369,7 +370,7 @@ func (h *harness) install(p *Package, opts Options) ([]string, error) {
 	}
 	h.installed = opts.Installed
 	defer func() { h.installed = nil }()
-	if err := h.apply(context.Background(), nil, plan); err != nil {
+	if err := h.apply(context.Background(), plan); err != nil {
 		return nil, err
 	}
 	return h.owned[0], nil
@@ -387,7 +388,7 @@ func (h *harness) mustInstall(p *Package, opts Options) []string {
 // uninstall is SoloInstaller.Uninstall.
 func (h *harness) uninstall(p *pkgmodel.LockedPackage, entry *pkgmodel.Entry, opts Options) error {
 	h.t.Helper()
-	plan, err := h.inst.PlanUninstall(context.Background(), NewView(nil), opts, p, entry)
+	plan, err := h.inst.PlanUninstall(context.Background(), NewView(), opts, p, entry)
 	if err != nil {
 		return err
 	}
@@ -396,7 +397,7 @@ func (h *harness) uninstall(p *pkgmodel.LockedPackage, entry *pkgmodel.Entry, op
 	}
 	h.installed = opts.Installed
 	defer func() { h.installed = nil }()
-	return h.apply(context.Background(), nil, plan)
+	return h.apply(context.Background(), plan)
 }
 
 func (h *harness) mustUninstall(p *pkgmodel.LockedPackage, entry *pkgmodel.Entry, opts Options) {

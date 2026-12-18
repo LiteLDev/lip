@@ -1,7 +1,7 @@
 using System.IO.Abstractions;
 using System.IO.Compression;
 using Lip.Cli.Infrastructure;
-using Lip.Sdk.Catalog;
+using Lip.Cli.Modules.Catalog;
 using Lip.Sdk.Host;
 using Lip.Sdk.PackageFile;
 using Lip.Sdk.Versions;

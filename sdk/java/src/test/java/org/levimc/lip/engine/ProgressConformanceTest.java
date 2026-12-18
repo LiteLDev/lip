@@ -93,12 +93,14 @@ public class ProgressConformanceTest {
         }).build();
         Engine e = TestGame.on(new Engine(ws, new Config(tmp.newFolder("config"), new File(tmp.getRoot(), "cache")),
                 offline, "android-arm64", null), "1.21.132.01").reporter(recording);
-        File mod = tmp.newFolder("Hand");
-        Files.write(new File(mod, "manifest.json").toPath(), ("{\"name\": \"Hand\", \"version\": \"1.0.0\", \"type\":"
-                + " \"preload-native\", \"entry\": \"lib.so\"}").getBytes(StandardCharsets.UTF_8));
-        Files.write(new File(mod, "lib.so").toPath(), new byte[] {1});
-        String id = e.importLocalMod(mod, new Cancel());
-        e.releaseLocalMod(id, new Cancel());
+        File pkg = tmp.newFolder("Hand");
+        Files.write(new File(pkg, "lip.toml").toPath(),
+                TestHttps.toml("example.com/p/hand", "1.0.0",
+                        "assets = [{ type = \"self\", place = [{ src = \"lib.so\", dest = \"lib.so\" }] }]")
+                        .getBytes(StandardCharsets.UTF_8));
+        Files.write(new File(pkg, "lib.so").toPath(), new byte[] {1});
+        e.install(Collections.singletonList(pkg.getPath()), new OperationOptions(false, false, false), new Cancel());
+        e.uninstall(Collections.singletonList("example.com/p/hand"), new OperationOptions(false, false, false), new Cancel());
         e.cacheClean(new Cancel());
 
         assertFalse(records.isEmpty());

@@ -68,9 +68,9 @@ func TestCodeOf(t *testing.T) {
 		// A download failure gives way to the more specific code of its cause.
 		{&install.Error{Msg: "m", Err: notPackage, Code: lip.CodeDownloadFailed}, lip.CodeInvalidPackage},
 		{&install.Error{Msg: "m", Err: errors.New("x"), Code: lip.CodeDownloadFailed}, lip.CodeDownloadFailed},
-		// The errors whose text starts with their code (catalog, localcontent).
+		// The errors whose text starts with their code.
 		{fmt.Errorf("read: %w", errors.New("ERR_PKG_NOT_FOUND")), lip.CodeNotFound},
-		{errors.New("ERR_PKG_INDEX_TIMEOUT: the mod catalogue did not respond in time"), lip.CodeIndexTimeout},
+		{errors.New("ERR_PKG_UNSUPPORTED_ASSET: unsupported"), lip.CodeUnsupportedAsset},
 		{errors.New("ERR_PACKAGE_NOT_FOUND"), f.Fallback},
 	} {
 		if got := codeOf(c.err); got != c.want {

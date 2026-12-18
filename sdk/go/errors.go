@@ -99,16 +99,12 @@ func codeOfOne(err error) string {
 
 var knownCodes = map[string]bool{
 	CodeTaskCancelled:          true,
-	CodeIndexTimeout:           true,
-	CodeIndexUnavailable:       true,
 	CodeNotFound:               true,
 	CodeVersionNotFound:        true,
-	CodeQueryFailed:            true,
 	CodeFetchLLDB:              true,
 	CodeGameVersionUnsupported: true,
 	CodeLLNoCompatibleVersion:  true,
 	CodeLLVersionUnsupported:   true,
-	CodeNoAndroidBuild:         true,
 	CodeLocalNotFound:          true,
 	CodeLocalNotAPackage:       true,
 	CodeNotAModpack:            true,
@@ -130,28 +126,20 @@ var knownCodes = map[string]bool{
 	CodeDownloadFailed:         true,
 	CodeFileConflict:           true,
 	CodeHookFailed:             true,
+	CodeUnsupportedAsset:       true,
 	CodeOperationFailed:        true,
-	CodeModcfgPath:             true,
-	CodeModcfgRead:             true,
-	CodeModcfgParse:            true,
-	CodeModcfgValue:            true,
-	CodeModcfgWrite:            true,
 }
 
-// The 38 stable error codes of the SDK (prot/lip-sdk.3.scd, "Errors";
+// The 30 stable error codes of the SDK (prot/lip-sdk.3.scd, "Errors";
 // conformance/sdk/errors.json).
 const (
 	CodeTaskCancelled          = "ERR_PKG_TASK_CANCELLED"
-	CodeIndexTimeout           = "ERR_PKG_INDEX_TIMEOUT"
-	CodeIndexUnavailable       = "ERR_PKG_INDEX_UNAVAILABLE"
 	CodeNotFound               = "ERR_PKG_NOT_FOUND"
 	CodeVersionNotFound        = "ERR_PKG_VERSION_NOT_FOUND"
-	CodeQueryFailed            = "ERR_PKG_QUERY_FAILED"
 	CodeFetchLLDB              = "ERR_FETCH_LL_DB"
 	CodeGameVersionUnsupported = "ERR_PKG_GAME_VERSION_UNSUPPORTED"
 	CodeLLNoCompatibleVersion  = "ERR_LL_NO_COMPATIBLE_VERSION"
 	CodeLLVersionUnsupported   = "ERR_LL_VERSION_UNSUPPORTED"
-	CodeNoAndroidBuild         = "ERR_PKG_NO_ANDROID_BUILD"
 	CodeLocalNotFound          = "ERR_PKG_LOCAL_NOT_FOUND"
 	CodeLocalNotAPackage       = "ERR_PKG_LOCAL_NOT_A_PACKAGE"
 	CodeNotAModpack            = "ERR_NOT_A_MODPACK"
@@ -173,10 +161,6 @@ const (
 	CodeDownloadFailed         = "ERR_PKG_DOWNLOAD_FAILED"
 	CodeFileConflict           = "ERR_PKG_FILE_CONFLICT"
 	CodeHookFailed             = "ERR_PKG_HOOK_FAILED"
+	CodeUnsupportedAsset       = "ERR_PKG_UNSUPPORTED_ASSET"
 	CodeOperationFailed        = "ERR_PKG_OPERATION_FAILED"
-	CodeModcfgPath             = "ERR_MODCFG_PATH"
-	CodeModcfgRead             = "ERR_MODCFG_READ"
-	CodeModcfgParse            = "ERR_MODCFG_PARSE"
-	CodeModcfgValue            = "ERR_MODCFG_VALUE"
-	CodeModcfgWrite            = "ERR_MODCFG_WRITE"
 )

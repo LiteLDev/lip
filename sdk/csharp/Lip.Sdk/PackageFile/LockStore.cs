@@ -341,6 +341,7 @@ internal partial class LockStore(IFileSystem fs) {
       LockFile lockFile = ReflectionJson.Deserialize<LockFile>(root, _readOptions)
           ?? throw new LockFormatException(
               "The file is null instead of a JSON object.");
+      lockFile = NormalizeLegacyWorlds(root, lockFile);
       Validate(lockFile);
       return FromFile(lockFile);
     }
@@ -404,9 +405,14 @@ internal partial class LockStore(IFileSystem fs) {
   /// Game when that package names one of its game versions with its build hint, otherwise the
   /// build of the version of that package (VirtualGame.BuildOf).
   public static LockFile ToFile(LockFile lockFile) {
+    List<LockedPackage> cleanPackages = [
+      .. lockFile.Packages
+          .Where(p => !VirtualGame.Is(p.Id))
+          .Select(p => p.AssetData is { Count: 0 } ? p with { AssetData = null } : p),
+    ];
     LockedPackage? game = lockFile.Packages.FirstOrDefault(p => VirtualGame.Is(p.Id));
     if (game is null) {
-      return lockFile with { Game = null };
+      return lockFile with { Packages = cleanPackages, Game = null };
     }
 
     McmodSideExtensions.TryParse(lockFile.Side, out McmodSide side);
@@ -414,7 +420,7 @@ internal partial class LockStore(IFileSystem fs) {
         Ref.TryParse(game.Ref, out Ref? source, out _) ? source.Variant : "", side);
     SemVersion version = SemVersion.Parse(game.Version, SemVersionStyles.Strict);
     return lockFile with {
-      Packages = [.. lockFile.Packages.Where(p => !VirtualGame.Is(p.Id))],
+      Packages = cleanPackages,
       Game = lockFile.Game is { } recorded && recorded.BuildHint == hint
           && VirtualGame.IsGameVersionOf(recorded.Build, version)
           ? recorded
@@ -486,6 +492,15 @@ internal partial class LockStore(IFileSystem fs) {
             + " digits.");
       }
 
+      if (package.AssetData is not null) {
+        foreach ((string assetType, JsonElement data) in package.AssetData) {
+          if (data.ValueKind != JsonValueKind.Object) {
+            throw new LockFormatException(
+                $"{at}.asset_data[\"{assetType}\"] must be a JSON object.");
+          }
+        }
+      }
+
       if (package.Overrides is not null) {
         for (int j = 0; j < package.Overrides.Count; j++) {
           FileOverride item = package.Overrides[j]
@@ -507,6 +522,70 @@ internal partial class LockStore(IFileSystem fs) {
         }
       }
     }
+  }
+
+  /// Normalizes deprecated legacy top-level "worlds" arrays into asset_data["mcworld"] =
+  /// {"worlds": [...]} when asset_data["mcworld"] is absent (prot/state.json.5.scd), and clones
+  /// JsonElement values so they outlive the parsed JsonDocument.
+  private static LockFile NormalizeLegacyWorlds(JsonElement root, LockFile lockFile) {
+    if (!root.TryGetProperty("packages", out JsonElement packagesEl)
+        || packagesEl.ValueKind != JsonValueKind.Array
+        || lockFile.Packages is null) {
+      return lockFile;
+    }
+
+    List<LockedPackage> normalized = new(lockFile.Packages.Count);
+    int i = 0;
+    foreach (JsonElement pkgEl in packagesEl.EnumerateArray()) {
+      if (i >= lockFile.Packages.Count) {
+        break;
+      }
+
+      LockedPackage pkg = lockFile.Packages[i];
+      if (pkg is null) {
+        normalized.Add(pkg!);
+        i++;
+        continue;
+      }
+
+      Dictionary<string, JsonElement>? assetData = pkg.AssetData is { Count: > 0 }
+          ? pkg.AssetData.ToDictionary(kv => kv.Key, kv => kv.Value.Clone(), StringComparer.Ordinal)
+          : null;
+
+      if (pkgEl.ValueKind == JsonValueKind.Object
+          && pkgEl.TryGetProperty("worlds", out JsonElement worldsEl)
+          && worldsEl.ValueKind != JsonValueKind.Null) {
+        if (worldsEl.ValueKind != JsonValueKind.Array) {
+          throw new LockFormatException($"packages[{i}].worlds must be an array of strings.");
+        }
+
+        List<string> worlds = [];
+        int wIdx = 0;
+        foreach (JsonElement w in worldsEl.EnumerateArray()) {
+          if (w.ValueKind != JsonValueKind.String) {
+            throw new LockFormatException($"packages[{i}].worlds[{wIdx}] must be a string.");
+          }
+
+          worlds.Add(w.GetString()!);
+          wIdx++;
+        }
+
+        if (worlds.Count > 0 && (assetData is null || !assetData.ContainsKey("mcworld"))) {
+          assetData ??= new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+          System.Text.Json.Nodes.JsonObject mcworldObj = new() {
+            ["worlds"] = new System.Text.Json.Nodes.JsonArray(
+                [.. worlds.Select(w => (System.Text.Json.Nodes.JsonNode)w)]),
+          };
+          using JsonDocument doc = JsonDocument.Parse(mcworldObj.ToJsonString());
+          assetData["mcworld"] = doc.RootElement.Clone();
+        }
+      }
+
+      normalized.Add(pkg with { AssetData = assetData });
+      i++;
+    }
+
+    return lockFile with { Packages = normalized };
   }
 
   /// The identity and version of a package for messages, as far as its manifest tells.

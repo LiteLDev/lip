@@ -53,19 +53,6 @@ internal record PackageEntry {
 
   public bool Contains(LipEnvironment environment) =>
       Side == environment.Side && Platform == environment.Platform;
-
-  /// The index of the asset of type "mcmod", or null.
-  public int? McmodAsset {
-    get {
-      for (int i = 0; i < Assets.Count; i++) {
-        if (Assets[i].Type == AssetType.Mcmod) {
-          return i;
-        }
-      }
-
-      return null;
-    }
-  }
 }
 
 /// A dependency (prot/lip-package.7.scd, "Resolution"): the source of the key, and the range of
@@ -82,9 +69,10 @@ internal enum AssetType {
 }
 
 internal static class AssetTypeExtensions {
-  /// Whether the asset is Bedrock content (prot/lip-workspace.7.scd, "Bedrock content").
-  public static bool IsBedrockContent(this AssetType type) =>
-      type is AssetType.Mcpack or AssetType.Mcaddon or AssetType.Mcworld;
+  /// Whether the asset type is built into the Core SDK ("self" and "zip"). All other asset types
+  /// are delegated to Host.IAssetHandler (prot/lip-sdk.3.scd, "Host interfaces").
+  public static bool IsBuiltIn(this AssetType type) =>
+      type is AssetType.Self or AssetType.Zip;
 
   /// The "type" of the asset as lip.toml writes it.
   public static string ToToml(this AssetType type) => type switch {
@@ -105,8 +93,11 @@ internal record EntryAsset(
     IReadOnlyList<string> Urls,
     IReadOnlyList<EntryPlacement> Placements,
     string? Src = null) {
-  /// The name of the file the asset is, for messages and for the world name of an "mcworld"
-  /// asset (prot/lip-workspace.7.scd, "Bedrock content"): the first URL, or the src.
+  /// Whether this asset type is natively handled by the Core SDK ("self" or "zip").
+  public bool IsBuiltIn => Type.IsBuiltIn();
+
+  /// The name of the file the asset is, for messages and for AssetPlanRequest.AssetHint: the first
+  /// URL, or the src.
   public string Origin => Src ?? (Urls.Count > 0 ? Urls[0] : "");
 
   /// Where the asset comes from, for messages: its URLs, or its file in the archive of the

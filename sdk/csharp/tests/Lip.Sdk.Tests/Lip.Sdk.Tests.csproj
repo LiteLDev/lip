@@ -7,21 +7,11 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Include="ServerFiles\server.properties" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\..\..\..\conformance\catalog\heat.json" Link="conformance\catalog\heat.json" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\..\..\..\conformance\catalog\heat-edge.json" Link="conformance\catalog\heat-edge.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\..\conformance\catalog\mods\**\*.json" Link="conformance\catalog\mods\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\..\..\..\conformance\catalog\offered.json" Link="conformance\catalog\offered.json" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\..\..\..\conformance\catalog\compat.json" Link="conformance\catalog\compat.json" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\..\..\..\conformance\catalog\installvariant.json" Link="conformance\catalog\installvariant.json" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\..\..\..\conformance\catalog\loaderlist.json" Link="conformance\catalog\loaderlist.json" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\..\..\..\conformance\catalog\clientgame.json" Link="conformance\catalog\clientgame.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\..\conformance\mc\gdk-versions.json" Link="conformance\mc\gdk-versions.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\..\conformance\mc\android-versions.json" Link="conformance\mc\android-versions.json" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\..\..\..\conformance\mc\clientversions.json" Link="conformance\mc\clientversions.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\..\conformance\server\bds-versions.json" Link="conformance\server\bds-versions.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\..\conformance\server\packages.json" Link="conformance\server\packages.json" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\..\..\..\conformance\catalog\versionlist.json" Link="conformance\catalog\versionlist.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\..\conformance\ids\depkinds.json" Link="conformance\ids\depkinds.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\..\conformance\ids\library.json" Link="conformance\ids\library.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\..\conformance\versions\game.json" Link="conformance\versions\game.json" CopyToOutputDirectory="PreserveNewest" />
@@ -31,7 +21,6 @@
     <None Include="..\..\..\..\conformance\sdk\progress.json" Link="conformance\sdk\progress.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\..\conformance\parse\tomlparse.jsonl.gz" Link="conformance\parse\tomlparse.jsonl.gz" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\..\conformance\parse\templates.jsonl" Link="conformance\parse\templates.jsonl" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\..\..\..\conformance\modorder\cases.json" Link="conformance\modorder\cases.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\..\conformance\migrate\derive.jsonl.gz" Link="conformance\migrate\derive.jsonl.gz" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
@@ -40,11 +29,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- The modules ids, versions and curseforge of lip-sdk(3), which moved out of Lip.Sdk.Mcmod
-         and Lip.Sdk.Catalog. -->
+    <!-- The modules ids and versions of lip-sdk(3). -->
     <Using Include="Lip.Sdk.Ids" />
     <Using Include="Lip.Sdk.Versions" />
-    <Using Include="Lip.Sdk.CurseForge" />
   </ItemGroup>
 
 </Project>

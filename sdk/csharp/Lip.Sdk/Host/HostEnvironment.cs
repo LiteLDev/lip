@@ -10,7 +10,6 @@ namespace Lip.Sdk.Host;
 internal static class HostEnvironment {
   private static readonly AsyncLocal<IEnvironment?> s_current = new();
   private static readonly ConditionalWeakTable<HttpMessageHandler, FlurlClient> s_clients = new();
-  private static readonly ConditionalWeakTable<IEnvironment, string> s_curseForgeApiKeys = new();
 
   public static IEnvironment? Default { get; set; }
 
@@ -21,15 +20,6 @@ internal static class HostEnvironment {
   public static IEnvironment? TryCurrent => s_current.Value ?? Default;
 
   public static void Use(IEnvironment environment) => s_current.Value = environment;
-
-  public static void SetCurseForgeApiKey(IEnvironment environment, string apiKey) {
-    s_curseForgeApiKeys.AddOrUpdate(environment, apiKey ?? "");
-  }
-
-  public static string GetCurseForgeApiKey(IEnvironment? environment = null) {
-    IEnvironment? env = environment ?? TryCurrent;
-    return env is not null && s_curseForgeApiKeys.TryGetValue(env, out string? key) ? key : "";
-  }
 
   /// Creates an IFlurlRequest backed by environment.Transport with tracing and HTTP/2.
   public static IFlurlRequest Request(Url url, IEnvironment? environment = null) {

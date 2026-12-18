@@ -10,21 +10,15 @@
 
 // Package lip is the root package of the Go SDK of lip (prot/lip-sdk.3.scd):
 // its structured error type Error, CodeOf, and the stable error code constants
-// Code* shared across all modules:
+// Code* shared across all 7 core modules:
 //
 //	ids          package ids, package specs, dependency kinds and levimc: links
 //	versions     SemVer versions, ranges and game versions
-//	catalog      the levimc.org mod catalogue, search, compatibility and planning
-//	curseforge   CurseForge API client, file versions and file groups
-//	packagefile  lip.toml, state.json, init, migrate and the package file editor
-//	engine       workspace operations (install, update, uninstall, setup, list)
-//	config       config.toml of both scopes, GitHub proxy and mainland China rule
-//	modconfig    mod configuration files, JSON Schema validation and editor
-//	serverfiles  server.properties, allowlist.json and permissions.json
-//	modpack      modpack export planning and writing
-//	modorder     mod load order (prot/lip-modorder.5.scd)
 //	sources      directory archives, ZIP archives and Git protocol v2 remotes
-//	host         host interfaces (GameProvider, CommandRunner, Reporter, Confirmer, Environment)
+//	packagefile  lip.toml, state.json, init and migrate
+//	config       config.toml of both scopes, GitHub proxy and mainland China rule
+//	host         host interfaces (GameProvider, CommandRunner, Reporter, Confirmer, AssetHandler, SourceProvider, Environment)
+//	engine       workspace operations (install, update, uninstall, setup, list)
 package lip // import "github.com/LiteLDev/lip/sdk/go"
 
 // Error is a structured failure of an SDK operation (prot/lip-sdk.3.scd,
@@ -37,7 +31,6 @@ type Error struct {
 }
 
 func (e *Error) Error() string { panic("stub") }
-
 func (e *Error) Unwrap() error { panic("stub") }
 
 // CodeOf returns the stable error code (one of Code*) of err, or "" for nil.
@@ -45,20 +38,16 @@ func (e *Error) Unwrap() error { panic("stub") }
 // code returns CodeOperationFailed.
 func CodeOf(err error) string { panic("stub") }
 
-// The 38 stable error codes of the SDK (prot/lip-sdk.3.scd, "Errors";
+// The 30 stable error codes of the SDK (prot/lip-sdk.3.scd, "Errors";
 // conformance/sdk/errors.json).
 const (
 	CodeTaskCancelled          = "ERR_PKG_TASK_CANCELLED"
-	CodeIndexTimeout           = "ERR_PKG_INDEX_TIMEOUT"
-	CodeIndexUnavailable       = "ERR_PKG_INDEX_UNAVAILABLE"
 	CodeNotFound               = "ERR_PKG_NOT_FOUND"
 	CodeVersionNotFound        = "ERR_PKG_VERSION_NOT_FOUND"
-	CodeQueryFailed            = "ERR_PKG_QUERY_FAILED"
 	CodeFetchLLDB              = "ERR_FETCH_LL_DB"
 	CodeGameVersionUnsupported = "ERR_PKG_GAME_VERSION_UNSUPPORTED"
 	CodeLLNoCompatibleVersion  = "ERR_LL_NO_COMPATIBLE_VERSION"
 	CodeLLVersionUnsupported   = "ERR_LL_VERSION_UNSUPPORTED"
-	CodeNoAndroidBuild         = "ERR_PKG_NO_ANDROID_BUILD"
 	CodeLocalNotFound          = "ERR_PKG_LOCAL_NOT_FOUND"
 	CodeLocalNotAPackage       = "ERR_PKG_LOCAL_NOT_A_PACKAGE"
 	CodeNotAModpack            = "ERR_NOT_A_MODPACK"
@@ -80,10 +69,6 @@ const (
 	CodeDownloadFailed         = "ERR_PKG_DOWNLOAD_FAILED"
 	CodeFileConflict           = "ERR_PKG_FILE_CONFLICT"
 	CodeHookFailed             = "ERR_PKG_HOOK_FAILED"
+	CodeUnsupportedAsset       = "ERR_PKG_UNSUPPORTED_ASSET"
 	CodeOperationFailed        = "ERR_PKG_OPERATION_FAILED"
-	CodeModcfgPath             = "ERR_MODCFG_PATH"
-	CodeModcfgRead             = "ERR_MODCFG_READ"
-	CodeModcfgParse            = "ERR_MODCFG_PARSE"
-	CodeModcfgValue            = "ERR_MODCFG_VALUE"
-	CodeModcfgWrite            = "ERR_MODCFG_WRITE"
 )

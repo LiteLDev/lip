@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -62,7 +63,7 @@ public final class StateFile {
     private static final Pattern SHA256 = Pattern.compile("[0-9a-f]{64}");
     private static final Set<String> FILE_MEMBERS = new HashSet<>(Arrays.asList("format", "side", "platform", "game", "packages"));
     private static final Set<String> PACKAGE_MEMBERS = new HashSet<>(Arrays.asList(
-            "manifest", "variant", "explicit", "ref", "commit", "files", "worlds", "hooks_confirmed", "overrides"));
+            "manifest", "variant", "explicit", "ref", "commit", "files", "asset_data", "worlds", "hooks_confirmed", "overrides"));
 
     private final int format;
     private final String side;
@@ -190,7 +191,7 @@ public final class StateFile {
         }
         List<String> files = Json.strings(p, "files");
         if (files == null) throw new IllegalArgumentException("A package lacks \"files\".");
-        List<String> worlds = Json.strings(p, "worlds");
+        Map<String, String> assetData = parseAssetData(p);
         String hooks = Json.string(p, "hooks_confirmed", false);
         if (hooks != null && !SHA256.matcher(hooks).matches()) {
             throw new IllegalArgumentException("\"hooks_confirmed\" is \"" + hooks + "\".");
@@ -215,7 +216,32 @@ public final class StateFile {
         }
         return new StatePackage(new PackageFileDocument(PackageFileParser.parse(manifest)),
                 Json.string(p, "variant", true), explicit.getAsBoolean(),
-                Json.string(p, "ref", true), commit, files, worlds, hooks, overrides, unknown(p, PACKAGE_MEMBERS));
+                Json.string(p, "ref", true), commit, files, assetData, hooks, overrides, unknown(p, PACKAGE_MEMBERS));
+    }
+
+    private static Map<String, String> parseAssetData(JsonObject p) {
+        Map<String, String> out = null;
+        JsonElement ad = p.get("asset_data");
+        if (ad != null) {
+            if (!ad.isJsonObject()) throw new IllegalArgumentException("\"asset_data\" is not an object.");
+            out = new LinkedHashMap<>();
+            for (Map.Entry<String, JsonElement> e : ad.getAsJsonObject().entrySet()) {
+                if (!e.getValue().isJsonObject()) {
+                    throw new IllegalArgumentException("\"asset_data\"[\"" + e.getKey() + "\"] is not an object.");
+                }
+                out.put(e.getKey(), e.getValue().toString());
+            }
+        }
+        List<String> worlds = Json.strings(p, "worlds");
+        if (worlds != null && !worlds.isEmpty() && (out == null || !out.containsKey("mcworld"))) {
+            if (out == null) out = new LinkedHashMap<>();
+            JsonObject mcworld = new JsonObject();
+            JsonArray arr = new JsonArray();
+            for (String w : worlds) arr.add(w);
+            mcworld.add("worlds", arr);
+            out.put("mcworld", mcworld.toString());
+        }
+        return out == null || out.isEmpty() ? null : out;
     }
 
     private static JsonObject unknown(JsonObject o, Set<String> described) {
@@ -249,10 +275,17 @@ public final class StateFile {
             JsonArray files = new JsonArray();
             for (String f : p.files()) files.add(f);
             j.add("files", files);
-            if (!p.worlds().isEmpty()) {
-                JsonArray worlds = new JsonArray();
-                for (String w : p.worlds()) worlds.add(w);
-                j.add("worlds", worlds);
+            Map<String, String> ad = p.assetData();
+            if (ad != null && !ad.isEmpty()) {
+                JsonObject adObj = new JsonObject();
+                for (Map.Entry<String, String> e : ad.entrySet()) {
+                    JsonElement parsed = TextFormats.parseJson(e.getValue().getBytes(StandardCharsets.UTF_8));
+                    if (!parsed.isJsonObject()) {
+                        throw new IllegalArgumentException("asset_data[\"" + e.getKey() + "\"] is not a JSON object");
+                    }
+                    adObj.add(e.getKey(), parsed);
+                }
+                j.add("asset_data", adObj);
             }
             if (p.hooksConfirmed() != null) j.addProperty("hooks_confirmed", p.hooksConfirmed());
             if (!p.overrides().isEmpty()) {

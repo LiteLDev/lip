@@ -4,7 +4,9 @@ import com.google.gson.JsonObject;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /** An installed package of a state file (a member of {@code packages}, prot/state.json.5.scd). Immutable. */
 public final class StatePackage {
@@ -14,24 +16,21 @@ public final class StatePackage {
     private final String ref;
     private final String commit;
     private final List<String> files;
-    private final List<String> worlds;
+    private final Map<String, String> assetData;
     private final String hooksConfirmed;
     private final List<Override> overrides;
     /** The members of the package that prot/state.json.5.scd does not describe, as read. */
     final JsonObject unknown;
 
     public StatePackage(PackageFileDocument manifest, String variant, boolean explicit, String ref,
-            String commit, List<String> files, String hooksConfirmed, List<Override> overrides) {
-        this(manifest, variant, explicit, ref, commit, files, null, hooksConfirmed, overrides, null);
-    }
-
-    public StatePackage(PackageFileDocument manifest, String variant, boolean explicit, String ref,
-            String commit, List<String> files, List<String> worlds, String hooksConfirmed, List<Override> overrides) {
-        this(manifest, variant, explicit, ref, commit, files, worlds, hooksConfirmed, overrides, null);
+            String commit, List<String> files, Map<String, String> assetData, String hooksConfirmed,
+            List<Override> overrides) {
+        this(manifest, variant, explicit, ref, commit, files, assetData, hooksConfirmed, overrides, null);
     }
 
     StatePackage(PackageFileDocument manifest, String variant, boolean explicit, String ref, String commit,
-                 List<String> files, List<String> worlds, String hooksConfirmed, List<Override> overrides, JsonObject unknown) {
+                 List<String> files, Map<String, String> assetData, String hooksConfirmed, List<Override> overrides,
+                 JsonObject unknown) {
         this.manifest = manifest;
         this.variant = variant == null ? "" : variant;
         this.explicit = explicit;
@@ -39,8 +38,8 @@ public final class StatePackage {
         this.commit = commit;
         this.files = files == null ? Collections.<String>emptyList()
                 : Collections.unmodifiableList(new ArrayList<>(files));
-        this.worlds = worlds == null ? Collections.<String>emptyList()
-                : Collections.unmodifiableList(new ArrayList<>(worlds));
+        this.assetData = assetData == null || assetData.isEmpty() ? null
+                : Collections.unmodifiableMap(new LinkedHashMap<>(assetData));
         this.hooksConfirmed = hooksConfirmed;
         this.overrides = overrides == null ? Collections.<Override>emptyList()
                 : Collections.unmodifiableList(new ArrayList<>(overrides));
@@ -77,9 +76,9 @@ public final class StatePackage {
         return files;
     }
 
-    /** The world directories written by its "mcworld" assets. */
-    public List<String> worlds() {
-        return worlds;
+    /** Opaque per-asset-type JSON objects persisted by host AssetHandlers; null when absent. */
+    public Map<String, String> assetData() {
+        return assetData;
     }
 
     /** The hooks hash whose hook commands the user let run; null when none. */
@@ -99,9 +98,9 @@ public final class StatePackage {
 
     /**
      * This package as an operation that keeps it installed records it: requested explicitly or not, from the source
-     * {@code ref}; everything else, the members not described included, is kept.
+     * {@code ref}; everything else, {@code asset_data}, {@code overrides} and the members not described included, is kept.
      */
     StatePackage kept(boolean explicit, String ref) {
-        return new StatePackage(manifest, variant, explicit, ref, commit, files, worlds, hooksConfirmed, overrides, unknown);
+        return new StatePackage(manifest, variant, explicit, ref, commit, files, assetData, hooksConfirmed, overrides, unknown);
     }
 }

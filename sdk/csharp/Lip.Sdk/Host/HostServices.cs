@@ -7,4 +7,6 @@ public sealed record HostServices(
     IGameProvider? GameProvider = null,
     ICommandRunner? CommandRunner = null,
     IReporter? Reporter = null,
-    IConfirmer? Confirmer = null);
+    IConfirmer? Confirmer = null,
+    IAssetHandler? AssetHandler = null,
+    ISourceProvider? SourceProvider = null);

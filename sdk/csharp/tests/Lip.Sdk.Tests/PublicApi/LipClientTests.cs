@@ -1,30 +1,21 @@
 using System.Text;
-using Lip.Sdk.Catalog;
 using Lip.Sdk.Config;
-using Lip.Sdk.CurseForge;
 using Lip.Sdk.Engine;
 using Lip.Sdk.Host;
 using Lip.Sdk.Ids;
-using Lip.Sdk.ModConfig;
-using Lip.Sdk.Modpack;
 using Lip.Sdk.PackageFile;
-using Lip.Sdk.ServerFiles;
 using Lip.Sdk.Sources;
 using Lip.Sdk.Versions;
-using CatalogApi = Lip.Sdk.Catalog.Catalog;
 using ConfigApi = Lip.Sdk.Config.Config;
-using CurseForgeApi = Lip.Sdk.CurseForge.CurseForge;
 using IdsApi = Lip.Sdk.Ids.Ids;
-using ModConfigApi = Lip.Sdk.ModConfig.ModConfig;
 using PackageFileApi = Lip.Sdk.PackageFile.PackageFile;
-using ServerFilesApi = Lip.Sdk.ServerFiles.ServerFiles;
 using SourcesApi = Lip.Sdk.Sources.Sources;
 using VersionsApi = Lip.Sdk.Versions.Versions;
 
 namespace Lip.Sdk.Tests.PublicApi;
 
-/// Black-box acceptance tests exercising the aligned lip-sdk(3) public API surface across all 13
-/// modules.
+/// Black-box acceptance tests exercising the aligned lip-sdk(3) public API surface across all 7
+/// core modules.
 public sealed class LipSdkPublicApiTests : IDisposable {
   private readonly string _root =
       Directory.CreateTempSubdirectory("lip-sdk-public-api-").FullName;
@@ -90,22 +81,7 @@ public sealed class LipSdkPublicApiTests : IDisposable {
   }
 
   [Fact]
-  public void CurseForge_FileVersionAndFileGroups_WorkEndToEnd() {
-    Assert.Equal("42.0.0", CurseForgeApi.FileVersion(42, 1));
-    Assert.Equal("42.0.0-beta", CurseForgeApi.FileVersion(42, 2));
-    Assert.Equal("42.0.0-alpha", CurseForgeApi.FileVersion(42, 3));
-
-    DateTimeOffset t = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
-    IReadOnlyDictionary<long, IReadOnlyList<long>> groups = CurseForgeApi.FileGroups([
-      new CurseForgeFile(10, "MyPack_BP_v1.mcpack", 1, ["1.21.0"], t),
-      new CurseForgeFile(20, "MyPack_RP_v1.mcpack", 1, ["1.21.0"], t.AddMinutes(5)),
-    ]);
-    Assert.Equal([10L, 20L], groups[10]);
-    Assert.Equal([10L, 20L], groups[20]);
-  }
-
-  [Fact]
-  public async Task PackageFile_InitParseAndDraft_WorkEndToEnd() {
+  public async Task PackageFile_InitAndParse_WorkEndToEnd() {
     PackageFileDocument doc = await PackageFileApi.InitAsync(
         _root, new InitOptions("github.com/owner/repo"), TestContext.Current.CancellationToken);
     Assert.Equal("github.com/owner/repo", doc.Id);
@@ -115,51 +91,6 @@ public sealed class LipSdkPublicApiTests : IDisposable {
     byte[] serialized = doc.Serialize();
     PackageFileDocument reparsed = PackageFileApi.Parse(serialized);
     Assert.Equal(doc.Id, reparsed.Id);
-
-    Draft draft = PackageFileApi.Draft(serialized);
-    draft.Set("version", "\"2.0.0\"");
-    Assert.Empty(draft.Check());
-    PackageFileDocument saved = PackageFileApi.Parse(draft.Save());
-    Assert.Equal("2.0.0", saved.Version);
-  }
-
-  [Fact]
-  public void ServerFiles_PropertiesAndPlayerLists_WorkEndToEnd() {
-    Assert.NotEmpty(ServerFilesApi.Properties);
-    ServerProperties props = ServerFilesApi.ParseProperties(
-        "server-name=Old\nallow-cheats=false\n# Allowed values: \"true\" or \"false\"\n");
-    Assert.Equal("Old", props.Get("server-name"));
-    props.Set("server-name", "New");
-    props.Set("allow-cheats", "true");
-    Assert.Contains("server-name=New", props.Serialize(), StringComparison.Ordinal);
-    Assert.Contains("allow-cheats=true", props.Serialize(), StringComparison.Ordinal);
-
-    string allow = ServerFilesApi.AddPlayer(
-        "[]", "allowlist", new Player("Steve", "12345", null));
-    Assert.Contains("Steve", allow, StringComparison.Ordinal);
-    string removed = ServerFilesApi.RemovePlayer(allow, "allowlist", "steve");
-    Assert.DoesNotContain("Steve", removed, StringComparison.Ordinal);
-  }
-
-  [Fact]
-  public async Task ModConfig_ReadEditSave_WorksEndToEnd() {
-    string modDir = Path.Join(_root, "mods", "demo");
-    Directory.CreateDirectory(modDir);
-    File.WriteAllText(Path.Join(modDir, "config.json"), """{ "enabled": false, "limit": 5 }""");
-    HostServices host = new(TestEnvironment.Instance);
-    SchemaSource source = new(modDir, host);
-
-    Assert.Equal(["config.json"], ModConfigApi.Files(modDir));
-    ReadResult read = await ModConfigApi.ReadAsync(
-        source, "config.json", TestContext.Current.CancellationToken);
-    ConfigEditor editor = ModConfigApi.Edit(source, "config.json", read);
-    editor.Set("/enabled", new Node("boolean", "true", true, [], []));
-    await ModConfigApi.SaveAsync(
-        source, "config.json", editor.Value, TestContext.Current.CancellationToken);
-
-    ReadResult reread = await ModConfigApi.ReadAsync(
-        source, "config.json", TestContext.Current.CancellationToken);
-    Assert.True(reread.Value.Children[0].Bool);
   }
 
   [Fact]
@@ -169,27 +100,6 @@ public sealed class LipSdkPublicApiTests : IDisposable {
     Assert.Equal(["hello.txt"], src.Files());
     byte[] bytes = await src.OpenAsync("hello.txt", TestContext.Current.CancellationToken);
     Assert.Equal("world", Encoding.UTF8.GetString(bytes));
-  }
-
-  [Fact]
-  public void Catalog_FacetsAndSearch_WorkEndToEnd() {
-    Package p = new(
-        "github.com/owner/demo", "Demo Mod", "A helpful tool", "owner",
-        "https://github.com/owner/demo", "MIT", "permissive", ["utility"],
-        ["server"], ["win-x64"], new Dictionary<string, string>(),
-        10, 100, 0.1, 30, "2026-01-01T00:00:00Z", "2025-01-01T00:00:00Z",
-        0, ["mod"], false, new Games(["1.21.130"], null), [], [], "", []);
-
-    Facets facets = CatalogApi.Facets([p]);
-    Assert.Equal(["mod"], facets.Category);
-    Assert.Equal(["1.21.130"], facets.GameVersions);
-    Assert.Equal(["utility"], facets.Tags);
-    Assert.Equal(["owner"], facets.Authors);
-
-    IReadOnlyList<Package> found = CatalogApi.Search(
-        [p],
-        new Query("demo", ["mod"], ["1.21.130"], new Facet(["utility"], []), ["permissive"], [], [], null, null, "relevance"));
-    Assert.Single(found);
   }
 
   [Fact]

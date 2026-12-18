@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"unicode"
 
@@ -244,8 +245,29 @@ func (lf *lockFile) toModel() *pkgmodel.LockFile {
 		for j, f := range p.files {
 			files[j] = *f
 		}
+		var assetData map[string]json.RawMessage
+		if len(p.assetData) > 0 {
+			assetData = make(map[string]json.RawMessage, len(p.assetData))
+			for k, v := range p.assetData {
+				assetData[k] = append(json.RawMessage(nil), v...)
+			}
+		}
+		// Backward-compat normalization (prot/state.json.5.scd): when reading a
+		// legacy state file with top-level "worlds" and no asset_data["mcworld"],
+		// normalize into asset_data["mcworld"] = {"worlds": <worlds>}.
+		if len(p.worlds) > 0 {
+			if _, has := assetData["mcworld"]; !has {
+				if assetData == nil {
+					assetData = map[string]json.RawMessage{}
+				}
+				raw, _ := json.Marshal(struct {
+					Worlds []string `json:"worlds"`
+				}{Worlds: p.worlds})
+				assetData["mcworld"] = json.RawMessage(raw)
+			}
+		}
 		lp := pkgmodel.LockedPackage{Manifest: p.manifest, Variant: p.variant, Explicit: p.explicit,
-			Ref: p.ref, Files: files, Worlds: p.worlds, HooksConfirmed: p.hooksConfirmed}
+			Ref: p.ref, Files: files, AssetData: assetData, HooksConfirmed: p.hooksConfirmed}
 		for _, o := range p.overrides {
 			lp.Overrides = append(lp.Overrides, pkgmodel.FileOverride{Path: o.path, Owner: o.owner,
 				Backup: o.backup, Executable: o.executable})
@@ -509,6 +531,15 @@ func ValidateWorkspace(lf *pkgmodel.LockFile) error {
 				return err
 			}
 		}
+		for k, raw := range p.AssetData {
+			v, err := doc.ParseJSONFile(raw)
+			if err != nil {
+				return lockErr(fmt.Sprintf("%s.asset_data.%s is not valid JSON.", at, k), err)
+			}
+			if _, ok := v.(*doc.Object); !ok {
+				return lockErr(fmt.Sprintf("%s.asset_data.%s is %s, but it must be an object.", at, k, valueKind(v)), nil)
+			}
+		}
 	}
 	return nil
 }
@@ -538,10 +569,10 @@ func describePackage(manifest any, variant string) string {
 // MarshalWorkspace is the bytes LockStore.Stage writes for a state file:
 // format, side, platform, game (left out when nil; its build_hint left out
 // when "") and packages; for each package its manifest (as
-// it is), variant, explicit, ref, commit (left out when ""), files and
+// it is), variant, explicit, ref, commit (left out when ""), files,
+// asset_data (left out when empty), hooks_confirmed (left out when "") and
 // overrides (left out when empty; an override's executable left out when
-// false), worlds (left out when empty) and hooks_confirmed (left out when
-// "").
+// false). Top-level worlds is never emitted.
 func MarshalWorkspace(lf *pkgmodel.LockFile) []byte {
 	root := doc.NewObject()
 	root.Set(pkgmodel.FormatKey, json.Number(fmt.Sprint(lf.Format)))
@@ -570,6 +601,22 @@ func MarshalWorkspace(lf *pkgmodel.LockFile) []byte {
 			files[j] = f
 		}
 		o.Set("files", files)
+		if len(p.AssetData) > 0 {
+			keys := make([]string, 0, len(p.AssetData))
+			for k := range p.AssetData {
+				keys = append(keys, k)
+			}
+			sort.Strings(keys)
+			ad := doc.NewObject()
+			for _, k := range keys {
+				if v, err := doc.ParseJSONFile(p.AssetData[k]); err == nil {
+					ad.Set(k, v)
+				}
+			}
+			if ad.Len() > 0 {
+				o.Set("asset_data", ad)
+			}
+		}
 		if p.HooksConfirmed != "" {
 			o.Set("hooks_confirmed", p.HooksConfirmed)
 		}
@@ -586,13 +633,6 @@ func MarshalWorkspace(lf *pkgmodel.LockFile) []byte {
 				overrides[j] = item
 			}
 			o.Set("overrides", overrides)
-		}
-		if len(p.Worlds) > 0 {
-			worlds := make([]any, len(p.Worlds))
-			for j, w := range p.Worlds {
-				worlds[j] = w
-			}
-			o.Set("worlds", worlds)
 		}
 		packages[i] = o
 	}

@@ -2,29 +2,32 @@ package org.levimc.lip.engine;
 
 import java.io.File;
 import java.util.Arrays;
+import java.util.Map;
 import java.util.Objects;
 
-/** A content package read from a local path by {@link EngineFactory#readLocal} (prot/lip-sdk.3.scd, "engine"). */
+/** A local package read from a local path by {@link Engine#readLocal} (prot/lip-sdk.3.scd, "engine"). */
 public final class LocalPackage {
     static final String PACKAGE = "package";
 
     private final String id, version, name, type;
     private final byte[] manifest;
     final File path;
+    final Map<String, byte[]> archiveEntries;
     final String side, platform;
 
     public LocalPackage(String id, String version, String name, String type, byte[] manifest) {
-        this(id, version, name, type, manifest == null ? new byte[0] : manifest.clone(), null, null, null);
+        this(id, version, name, type, manifest == null ? new byte[0] : manifest.clone(), null, null, null, null);
     }
 
-    LocalPackage(String id, String version, String name, String type, byte[] manifest, File path, String side,
-                 String platform) {
+    LocalPackage(String id, String version, String name, String type, byte[] manifest, File path,
+                 Map<String, byte[]> archiveEntries, String side, String platform) {
         this.id = id;
         this.version = version;
         this.name = name;
         this.type = type;
         this.manifest = manifest;
         this.path = path;
+        this.archiveEntries = archiveEntries;
         this.side = side;
         this.platform = platform;
     }

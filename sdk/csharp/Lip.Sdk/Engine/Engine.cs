@@ -1,7 +1,5 @@
 using System.IO.Abstractions;
-using System.Text;
 using Flurl;
-using Lip.Sdk.Catalog;
 using Lip.Sdk.Config;
 using Lip.Sdk.Git;
 using Lip.Sdk.Host;
@@ -18,8 +16,7 @@ using McmodSetupRequest = Lip.Sdk.Mcmod.SetupRequest;
 
 namespace Lip.Sdk.Engine;
 
-/// Operations of the module engine (prot/lip-sdk.3.scd, "engine"): opening an Engine and reading
-/// a local content package.
+/// Operations of the module engine (prot/lip-sdk.3.scd, "engine"): opening an Engine.
 public static class EngineFactory {
   /// Opens an Engine for workspace in the environment of options with host interfaces host.
   public static Engine Open(string workspace, EngineOptions options, HostServices host) {
@@ -36,40 +33,6 @@ public static class EngineFactory {
 
     return new Engine(SdkTestHooks.FileSystemFor(host.Environment), workspace, options, host);
   }
-
-  /// Reads a local path as a content package for side and platform (prot/lip-package.7.scd,
-  /// "Content packages", "Local paths").
-  public static Task<LocalPackage> ReadLocalAsync(
-      string path,
-      string side,
-      string platform,
-      CancellationToken cancellationToken = default) =>
-      ReadLocal(SdkTestHooks.FileSystemForPath(path), path, new EngineOptions(side, platform), cancellationToken);
-
-  internal static async Task<LocalPackage> ReadLocal(
-      IFileSystem fs,
-      string path,
-      EngineOptions environment,
-      CancellationToken cancellationToken) {
-    ArgumentNullException.ThrowIfNull(path);
-    LipEnvironment target = new(McmodService.SideOf(environment), environment.Platform);
-    if (cancellationToken.IsCancellationRequested) {
-      throw new LipException(ErrorCodes.PkgTaskCancelled, "Reading local package was cancelled.");
-    }
-
-    try {
-      (LocalContentPackage package, string name, byte[] archive) =
-          await LocalContent.ReadPath(fs, path, target);
-      return new LocalPackage(
-          package.Id, package.Version.ToString(), name, package.Type.ToToml(),
-          Encoding.UTF8.GetBytes(package.PackageFile)) {
-        Archive = archive,
-      };
-    }
-    catch (OperationCanceledException ex) when (cancellationToken.IsCancellationRequested) {
-      throw new LipException(ErrorCodes.PkgTaskCancelled, "Reading local package was cancelled.", ex);
-    }
-  }
 }
 
 /// Workspace operations of either side on one workspace (prot/lip-sdk.3.scd, "engine";
@@ -79,7 +42,6 @@ public sealed class Engine {
   private readonly HostServices _host;
   private readonly IUserInteraction _ui;
   private readonly NetworkCache _network;
-  private readonly ModCatalogClient _catalog;
   private readonly CacheService _cache;
 
   internal Engine(IFileSystem fs, string workspace, EngineOptions options, HostServices host) {
@@ -90,7 +52,6 @@ public sealed class Engine {
     Options = options;
     _ui = new ReporterUserInteraction(host.Reporter);
     _cache = new CacheService(fs, _ui, host.Environment.CacheDir);
-    _catalog = new ModCatalogClient(cache: _cache);
     string? proxy = options.GithubProxy;
     Url? proxyUrl = string.IsNullOrEmpty(proxy) ? null : Url.Parse(proxy);
     _network = new NetworkCache(proxy, proxyUrl, host.Environment);
@@ -182,7 +143,7 @@ public sealed class Engine {
         return [
           .. packages.Select(p => new InstalledPackage(
               p.Identity, p.Id, p.Variant, p.Version, p.Name, p.Description, p.Logo, p.Tags,
-              p.Explicit, p.Source ?? "", p.Files, p.Worlds)),
+              p.Explicit, p.Source ?? "", p.Files, p.AssetData)),
         ];
       }, cancellationToken);
 
@@ -203,10 +164,77 @@ public sealed class Engine {
   public Task RecoverAsync(CancellationToken cancellationToken = default) =>
       Run(async s => { _ = await s.Recover(cancellationToken); }, cancellationToken);
 
-  /// Adopts unowned content in the workspace and returns the adopted identities
-  /// (prot/lip-workspace.7.scd, "Adoption").
+  /// Delegates unowned content discovery to Host.AssetHandler.ScanUnownedAsync and records
+  /// adopted packages in state.json (prot/lip-workspace.7.scd, "Adoption").
   public Task<IReadOnlyList<string>> AdoptAsync(CancellationToken cancellationToken = default) =>
       Run(s => s.Adopt(cancellationToken), cancellationToken);
+
+  /// Reads a local path as a content package through Host.SourceProvider.ReadLocalAsync
+  /// (prot/lip-sdk.3.scd, "engine").
+  public async Task<LocalPackage> ReadLocalAsync(
+      string path,
+      CancellationToken cancellationToken = default) {
+    ArgumentNullException.ThrowIfNull(path);
+    if (cancellationToken.IsCancellationRequested) {
+      throw new LipException(ErrorCodes.PkgTaskCancelled, "Reading local package was cancelled.");
+    }
+
+    HostEnvironment.Use(_host.Environment);
+    string fullPath = _fs.Path.GetFullPath(path, Workspace);
+    if (!_fs.File.Exists(fullPath) && !_fs.Directory.Exists(fullPath)) {
+      throw new LipException(
+          ErrorCodes.PkgLocalNotFound,
+          $"There is no file or directory '{path}'.");
+    }
+
+    if (_host.SourceProvider is null) {
+      throw new LipException(
+          ErrorCodes.PkgLocalNotAPackage,
+          $"'{path}' cannot be read as a content package because the host provides no SourceProvider.");
+    }
+
+    ProvidedPackage? provided;
+    try {
+      provided = await _host.SourceProvider.ReadLocalAsync(
+          fullPath, Options.Side, Options.Platform, cancellationToken);
+    }
+    catch (OperationCanceledException ex) when (cancellationToken.IsCancellationRequested) {
+      throw new LipException(ErrorCodes.PkgTaskCancelled, "Reading local package was cancelled.", ex);
+    }
+
+    if (provided is null) {
+      throw new LipException(
+          ErrorCodes.PkgLocalNotAPackage,
+          $"'{path}' does not name a recognized content package.");
+    }
+
+    try {
+      Mcmod.PackageFileDocument parsed = PackageFileParser.Parse(provided.Manifest);
+      byte[] archive = await LocalArchiveBuilder.BuildAsync(
+          provided.Manifest, provided.Archive, cancellationToken);
+      string fallbackName = _fs.Directory.Exists(fullPath)
+          ? _fs.Path.GetFileName(_fs.Path.TrimEndingDirectorySeparator(fullPath))
+          : _fs.Path.GetFileNameWithoutExtension(fullPath);
+      string type = provided.ContentType
+          ?? parsed.SelectEntry("", new LipEnvironment(McmodService.SideOf(Options), Options.Platform))
+              ?.Assets.FirstOrDefault()?.Type.ToToml()
+          ?? "";
+      return new LocalPackage(
+          parsed.Id,
+          parsed.Version.ToString(),
+          provided.Name ?? fallbackName,
+          type,
+          provided.Manifest) {
+        Archive = archive,
+      };
+    }
+    catch (OperationCanceledException ex) when (cancellationToken.IsCancellationRequested) {
+      throw new LipException(ErrorCodes.PkgTaskCancelled, "Reading local package was cancelled.", ex);
+    }
+    finally {
+      provided.Archive?.Dispose();
+    }
+  }
 
   /// Stores a content package archive at &lt;workspace&gt;/.lip/local/&lt;sha256&gt; and returns
   /// its absolute path (prot/lip-sdk.3.scd, "Local content").
@@ -217,7 +245,7 @@ public sealed class Engine {
     if (package.Archive is not { } archive) {
       throw new LipException(
           ErrorCodes.PkgInvalidArgument,
-          "LocalPackage must be obtained from EngineFactory.ReadLocalAsync to be stored.");
+          "LocalPackage must be obtained from Engine.ReadLocalAsync to be stored.");
     }
 
     return Run(s => {
@@ -226,36 +254,12 @@ public sealed class Engine {
     }, cancellationToken);
   }
 
-  /// Installs the content package of a local mod at path and returns its identity
-  /// (prot/lip-workspace.7.scd, "Content packages").
-  public Task<string> ImportLocalModAsync(
-      string path,
+  /// Drops the state record of a droppable locally-sourced package owning files under pathPrefix
+  /// without touching workspace files (prot/lip-sdk.3.scd, "Local package ownership").
+  public Task<bool> ReleaseLocalOwnerAsync(
+      string pathPrefix,
       CancellationToken cancellationToken = default) =>
-      Run(s => s.ImportLocalMod(path, ToMcmod(new OperationOptions(), cancellationToken)),
-          cancellationToken);
-
-  /// Uninstalls the content package of a local mod by identity.
-  public Task ReleaseLocalModAsync(
-      string identity,
-      CancellationToken cancellationToken = default) =>
-      Run(s => s.ReleaseLocalMod(identity, ToMcmod(new OperationOptions(), cancellationToken)),
-          cancellationToken);
-
-  /// Copies directory into mods/&lt;folder&gt;/ and drops any droppable local-mod owner in one
-  /// transaction (prot/lip-sdk.3.scd, "Mod folders").
-  public Task<bool> ImportModFolderAsync(
-      string folder,
-      string directory,
-      Func<string, bool> replace,
-      CancellationToken cancellationToken = default) =>
-      Run(s => s.ImportModFolder(folder, directory, replace, cancellationToken), cancellationToken);
-
-  /// Drops the state record of a droppable local-mod owner of mods/&lt;folder&gt;/ before
-  /// deletion (prot/lip-sdk.3.scd, "Mod folders").
-  public Task<bool> ReleaseModFolderAsync(
-      string folder,
-      CancellationToken cancellationToken = default) =>
-      Run(s => s.ReleaseModFolder(folder, cancellationToken), cancellationToken);
+      Run(s => s.ReleaseLocalOwner(pathPrefix, cancellationToken), cancellationToken);
 
   /// Deletes the cache directory (prot/lip-cache.1.scd).
   public Task CacheCleanAsync(CancellationToken cancellationToken = default) =>
@@ -354,20 +358,23 @@ public sealed class Engine {
         : Url.Parse(_network.GithubProxyValue);
     FileDownloader fileDownloader = new(_ui, githubProxy, _host.Environment);
     IArchiveProvider archiveProvider = SdkTestHooks.ArchiveProviderFor(_host.Environment)
-        ?? new ArchiveProvider(_network.Git, _cache, _fs, fileDownloader, _network.Archives);
+        ?? new ArchiveProvider(
+            _network.Git, _cache, _fs, fileDownloader, _network.Archives, _host.SourceProvider);
     return new McmodService(
         _fs,
         _ui,
         new LockStore(_fs),
         archiveProvider,
         new ArchiveReader(),
-        new McmodInstaller(_fs, _host.CommandRunner, _ui, _host.Reporter),
+        new McmodInstaller(_fs, _host.CommandRunner, _ui, _host.Reporter, _host.AssetHandler),
         () => Workspace,
         resolverCache: _network.Resolver,
-        readLoaderSupport: _catalog.GetLoaderSupportAsync,
+        readLoaderSupport: ct => LoaderSupport.ReadAsync(_cache, ct),
         gameProvider: _host.GameProvider,
         confirmer: _host.Confirmer,
-        engineOptions: Options);
+        engineOptions: Options,
+        assetHandler: _host.AssetHandler,
+        sourceProvider: _host.SourceProvider);
   }
 
   internal sealed class NetworkCache(

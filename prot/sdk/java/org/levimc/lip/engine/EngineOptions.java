@@ -4,13 +4,15 @@
 // UnsupportedOperationException. A class has no constructors but those declared here.
 package org.levimc.lip.engine;
 
+import java.util.List;
+
 /** Environment options for {@link EngineFactory#open} (prot/lip-sdk.3.scd, "engine"): {@link #side()} is "server" or "client". */
 public final class EngineOptions {
     public EngineOptions(String side, String platform, String githubProxy,
-            boolean legacyRoleVariants, BedrockLayout bedrockLayout) { throw new UnsupportedOperationException(); }
+            boolean legacyRoleVariants) { throw new UnsupportedOperationException(); }
 
     public EngineOptions(String side, String platform, String githubProxy,
-            boolean legacyRoleVariants, BedrockLayout bedrockLayout, String curseForgeApiKey) { throw new UnsupportedOperationException(); }
+            boolean legacyRoleVariants, List<String> protectedDirs) { throw new UnsupportedOperationException(); }
 
     public String side() { throw new UnsupportedOperationException(); }
 
@@ -20,7 +22,5 @@ public final class EngineOptions {
 
     public boolean legacyRoleVariants() { throw new UnsupportedOperationException(); }
 
-    public BedrockLayout bedrockLayout() { throw new UnsupportedOperationException(); }
-
-    public String curseForgeApiKey() { throw new UnsupportedOperationException(); }
+    public List<String> protectedDirs() { throw new UnsupportedOperationException(); }
 }

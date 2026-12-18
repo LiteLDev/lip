@@ -32,12 +32,9 @@ public static class Sources {
 }
 
 /// <summary>
-/// A directory or ZIP archive source (prot/lip-sdk.3.scd, "sources").
+/// A directory or ZIP archive source (prot/lip-sdk.3.scd, "sources"), extending IArchiveReader.
 /// </summary>
-public interface IArchiveSource : IDisposable {
-  IReadOnlyList<string> Files();
-
-  Task<byte[]> OpenAsync(string file, CancellationToken cancellationToken = default);
+public interface IArchiveSource : IArchiveReader {
 }
 
 /// <summary>

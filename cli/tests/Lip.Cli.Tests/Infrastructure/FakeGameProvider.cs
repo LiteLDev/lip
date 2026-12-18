@@ -33,7 +33,8 @@ public sealed class FakeGameProvider(IFileSystem fileSystem) : IGameProvider {
       return Task.FromResult<GameVersion?>(null);
     }
 
-    using (Lip.Sdk.Infrastructure.SdkTestHooks.Use(fileSystem)) {
+    using (Lip.Sdk.Infrastructure.SdkTestHooks.Use(fileSystem))
+    using (Lip.Cli.Internal.CliFileSystem.Use(fileSystem)) {
       StateFile? state = PackageFile.ReadState(workspace);
       if (state?.Game is { } record && Versions.ParseGame(record.Build) is { } parsed) {
         return Task.FromResult<GameVersion?>(parsed with { BuildHint = record.BuildHint });

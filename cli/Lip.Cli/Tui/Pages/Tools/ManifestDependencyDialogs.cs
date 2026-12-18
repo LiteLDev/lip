@@ -1,6 +1,6 @@
+using Lip.Cli.Modules.Catalog;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Widgets;
-using Lip.Sdk.Catalog;
 using Lip.Sdk.Versions;
 using Semver;
 

@@ -21,19 +21,12 @@ import (
 // and hook commands, with operations driven as the engine drives them: plan everything against one view, then apply every plan
 // through one transaction.
 
-// operation plans the uninstalls, then the installs, against one view with
-// the layout, and applies them in one transaction.
+// operation plans the uninstalls, then the installs, against one view and
+// applies them in one transaction.
 func (h *harness) operation(ctx context.Context, uninstall []pkgmodel.LockedPackage,
 	uninstallEntries []*pkgmodel.Entry, install []*Package, installed []pkgmodel.LockedPackage) error {
 	h.t.Helper()
-	layout, err := PlanLayout(h.root)
-	if err == nil {
-		err = CheckLayout(layout)
-	}
-	if err != nil {
-		return err
-	}
-	view := NewView(layout)
+	view := NewView()
 	remaining := append([]pkgmodel.LockedPackage(nil), installed...)
 	var plans []*Plan
 	for i := range uninstall {
@@ -57,77 +50,10 @@ func (h *harness) operation(ctx context.Context, uninstall []pkgmodel.LockedPack
 		plans = append(plans, plan)
 		remaining = append(remaining, locked(p, plan.OwnedFiles))
 	}
-	return h.apply(ctx, layout, plans...)
+	return h.apply(ctx, plans...)
 }
 
-func TestLayoutEmptyWorkspaceCreatesMods(t *testing.T) {
-	h := newHarness(t)
-	layout, err := PlanLayout(h.root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	eq(t, "layout", *layout, LayoutPlan{Mods: filepath.Join(h.root, "mods"), CreateMods: true})
-	eq(t, "dry run", layout.DryRunMessages(), []string{"Dry run: would create the directory mods/"})
-	eq(t, "mods exists", h.dirExists("mods"), false)
-
-	if err := h.apply(context.Background(), layout); err != nil {
-		t.Fatal(err)
-	}
-	eq(t, "mods exists", h.dirExists("mods"), true)
-
-	layout, err = PlanLayout(h.root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	eq(t, "create", layout.CreateMods, false)
-	eq(t, "dry run", len(layout.DryRunMessages()), 0)
-}
-
-func TestLayoutModsIsALinkThrowsWithoutChanges(t *testing.T) {
-	h := newHarness(t)
-	h.addDir("shared")
-	if err := makeDirLink(h.full("shared"), h.full("mods")); err != nil {
-		t.Skipf("cannot create a link: %v", err)
-	}
-	before := h.snapshot()
-
-	layout, err := PlanLayout(h.root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	err = CheckLayout(layout)
-
-	var le *LayoutError
-	if !errors.As(err, &le) {
-		t.Fatalf("err = %v", err)
-	}
-	if !strings.HasPrefix(le.Msg, "The mods directory '"+h.full("mods")+"' is a link to '") ||
-		!strings.HasSuffix(le.Msg, "', but the package manager only installs into a real directory, so that it never writes"+
-			" outside the workspace. Replace the link with a directory (move the mods into it), then try again.") {
-		t.Errorf("message %q", le.Msg)
-	}
-	h.assertUnchanged(before)
-}
-
-func TestLayoutFileNamedModsInTheWay(t *testing.T) {
-	h := newHarness(t)
-	h.addFile("mods", "x")
-	layout, err := PlanLayout(h.root)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	err = h.apply(context.Background(), layout)
-
-	var le *LayoutError
-	if !errors.As(err, &le) {
-		t.Fatalf("err = %v", err)
-	}
-	eq(t, "message", le.Msg, "Cannot create the mods directory '"+h.full("mods")+"'. A file named mods is in"+
-		" the way: move or delete it, then try again.")
-}
-
-func TestOperationInstallCreatesModsAndPluginsIsOrdinary(t *testing.T) {
+func TestOperationInstallCreatesTargetAndPluginsIsOrdinary(t *testing.T) {
 	h := newHarness(t)
 	h.addFile("plugins/Old/Old.dll", "old")
 	mod := h.legacyMoney(pkgmodel.Entry{}, nil, "")
@@ -196,10 +122,10 @@ func updateFailingAt(t *testing.T, n int) (*harness, bool) {
 	h := newHarness(t)
 	h.addFile("plugins/Old/Old.dll", "old")
 	h.addFile("plugins/loose.txt", "loose")
-	h.assets["https://example.com/demo-1.0.0.mcmod"] = src("manifest.json", `{"name":"Demo"}`,
+	h.assets["https://example.com/demo-1.0.0.zip"] = src("manifest.json", `{"name":"Demo"}`,
 		"Demo.dll", "dll 1", "data/a.txt", "a 1", "data/b.txt", "b 1")
 	v1 := h.pkgOf("example.com/demo", "1.0.0", pkgmodel.Entry{
-		Assets: []pkgmodel.Asset{{Type: pkgmodel.AssetMcmod, URLs: []string{"https://example.com/demo-1.0.0.mcmod"}}},
+		Assets: []pkgmodel.Asset{{Type: pkgmodel.AssetZip, URLs: []string{"https://example.com/demo-1.0.0.zip"}, Place: []pkgmodel.Placement{place("", "mods/Demo/")}}},
 		Hooks:  pkgmodel.Hooks{PreUninstall: []string{"pre"}},
 	}, nil)
 	if err := h.operation(context.Background(), nil, nil, []*Package{v1}, nil); err != nil {
@@ -208,10 +134,10 @@ func updateFailingAt(t *testing.T, n int) (*harness, bool) {
 	lockedV1 := locked(v1, []string{"mods/Demo/manifest.json", "mods/Demo/Demo.dll", "mods/Demo/data/a.txt",
 		"mods/Demo/data/b.txt"})
 	h.addFile("mods/Demo/config.json", "user")
-	h.assets["https://example.com/demo-2.0.0.mcmod"] = src("manifest.json", `{"name":"Demo"}`,
+	h.assets["https://example.com/demo-2.0.0.zip"] = src("manifest.json", `{"name":"Demo"}`,
 		"Demo.dll", "dll 2", "data/a.txt", "a 2", "new/c.txt", "c 2", "config.json", "default")
 	v2 := h.pkgOf("example.com/demo", "2.0.0", pkgmodel.Entry{
-		Assets:   []pkgmodel.Asset{{Type: pkgmodel.AssetMcmod, URLs: []string{"https://example.com/demo-2.0.0.mcmod"}}},
+		Assets:   []pkgmodel.Asset{{Type: pkgmodel.AssetZip, URLs: []string{"https://example.com/demo-2.0.0.zip"}, Place: []pkgmodel.Placement{place("", "mods/Demo/")}}},
 		Preserve: []string{"mods/Demo/config.json"},
 	}, nil)
 	before := h.snapshot()
@@ -327,12 +253,12 @@ func TestApplyCancelledHookCommandReturnsContextError(t *testing.T) {
 		return ctx.Err()
 	})
 	a := h.pkg(pkgmodel.Entry{Hooks: pkgmodel.Hooks{PreInstall: []string{"x"}}}, nil)
-	plan, err := h.inst.PlanInstall(ctx, NewView(nil), h.opts(), a)
+	plan, err := h.inst.PlanInstall(ctx, NewView(), h.opts(), a)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	err = h.apply(ctx, nil, plan)
+	err = h.apply(ctx, plan)
 
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("err = %v", err)
@@ -341,7 +267,7 @@ func TestApplyCancelledHookCommandReturnsContextError(t *testing.T) {
 
 func TestPlanInstallAddsWritesToTheView(t *testing.T) {
 	h := newHarness(t)
-	view := NewView(nil)
+	view := NewView()
 	a := h.pkg(pkgmodel.Entry{Assets: selfAsset(place("a.txt", "x/a.txt"))}, src("a.txt", "a"))
 	plan, err := h.inst.PlanInstall(context.Background(), view, h.opts(), a)
 	if err != nil {
@@ -370,7 +296,7 @@ func TestViewIsCaseInsensitiveOnWindows(t *testing.T) {
 	}
 	h := newHarness(t)
 	h.addFile("Dir/File.txt", "x")
-	view := NewView(nil)
+	view := NewView()
 	view.DeleteFile(h.full("DIR/FILE.TXT"))
 
 	eq(t, "file", view.FileExists(h.full("dir/file.txt")), false)
@@ -459,7 +385,7 @@ func TestInstallAndUninstallRealCommandRunnerRunsHooksInWorkspaceRoot(t *testing
 		pre, post, done = "echo pre > pre_install.txt", "echo post > post_install.txt", "echo done > post_uninstall.txt"
 	}
 	p := h.pkgOf("example.com/legacymoney", "0.22.0", pkgmodel.Entry{
-		Assets: []pkgmodel.Asset{{Type: pkgmodel.AssetMcmod, URLs: []string{legacyMoneyURL}}},
+		Assets: []pkgmodel.Asset{{Type: pkgmodel.AssetZip, URLs: []string{legacyMoneyURL}, Place: []pkgmodel.Placement{place("", "mods/LegacyMoney/")}}},
 		Purge:  []string{"mods/LegacyMoney/data/"},
 		Hooks: pkgmodel.Hooks{PreInstall: []string{pre}, PostInstall: []string{post},
 			PostUninstall: []string{done}},

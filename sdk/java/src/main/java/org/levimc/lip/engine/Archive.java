@@ -1,7 +1,12 @@
 package org.levimc.lip.engine;
 
+import org.levimc.lip.Cancel;
+import org.levimc.lip.ErrorCodes;
+import org.levimc.lip.LipException;
+import org.levimc.lip.host.ArchiveReader;
 import org.levimc.lip.internal.toml.TextFormats;
 
+import java.io.ByteArrayInputStream;
 import java.io.Closeable;
 import java.io.File;
 import java.io.FileInputStream;
@@ -14,7 +19,9 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
@@ -23,7 +30,8 @@ import okio.Okio;
 
 /**
  * An archive (package 1): a tree of regular files named by '/'-separated paths from its root. A ZIP
- * archive ({@link #zip}), a directory archive ({@link #directory}) or a git archive ({@link Git}).
+ * archive ({@link #zip}), a directory archive ({@link #directory}), an in-memory archive ({@link #inMemory}),
+ * a host {@link ArchiveReader} ({@link #fromReader}), or a git archive ({@link Git}).
  */
 abstract class Archive implements Closeable {
     private Set<String> fileSet;
@@ -53,6 +61,100 @@ abstract class Archive implements Closeable {
         try (InputStream in = open(path)) {
             return readAll(in);
         }
+    }
+
+    /** Adapts this archive as a read-only {@link ArchiveReader} (closing it does not close the underlying Archive). */
+    final ArchiveReader asReader() {
+        return new ReaderView(this);
+    }
+
+    static final class ReaderView implements ArchiveReader {
+        final Archive delegate;
+
+        ReaderView(Archive delegate) {
+            this.delegate = delegate;
+        }
+
+        @Override
+        public List<String> files() {
+            return Collections.unmodifiableList(delegate.files());
+        }
+
+        @Override
+        public byte[] open(String file, Cancel cancel) throws LipException {
+            PackageException.checkCancel(cancel);
+            if (!delegate.isFile(file)) {
+                throw new LipException(ErrorCodes.ERR_PKG_NOT_FOUND, file + " is not in the archive");
+            }
+            try {
+                byte[] bytes = delegate.read(file);
+                if (bytes == null) throw new LipException(ErrorCodes.ERR_PKG_NOT_FOUND, file + " is not in the archive");
+                return bytes;
+            } catch (IOException e) {
+                throw new LipException(ErrorCodes.ERR_PKG_OPERATION_FAILED, "Cannot read " + file + ": " + e.getMessage(), e);
+            }
+        }
+
+        @Override
+        public void close() {
+            // Lifecycle is managed by Resolver.
+        }
+    }
+
+    /** Wraps a host-supplied {@link ArchiveReader} as an internal {@link Archive}. */
+    static Archive fromReader(ArchiveReader reader, Cancel cancel) {
+        if (reader == null) return inMemory(Collections.<String, byte[]>emptyMap());
+        if (reader instanceof ReaderView) return ((ReaderView) reader).delegate;
+        List<String> files = reader.files() == null ? Collections.<String>emptyList()
+                : Collections.unmodifiableList(new ArrayList<>(reader.files()));
+        return new Archive() {
+            @Override
+            List<String> files() {
+                return files;
+            }
+
+            @Override
+            InputStream open(String path) throws IOException, PackageException {
+                try {
+                    byte[] data = reader.open(path, cancel);
+                    return new ByteArrayInputStream(data == null ? new byte[0] : data);
+                } catch (LipException e) {
+                    throw PackageException.fromHost("Cannot read " + path + " from host archive", e);
+                }
+            }
+
+            @Override
+            public void close() {
+                try {
+                    reader.close();
+                } catch (IOException ignored) {
+                }
+            }
+        };
+    }
+
+    /** An in-memory archive from exact relative paths to file bytes. */
+    static Archive inMemory(Map<String, byte[]> entries) {
+        Map<String, byte[]> copy = new LinkedHashMap<>();
+        if (entries != null) {
+            for (Map.Entry<String, byte[]> e : entries.entrySet()) {
+                copy.put(e.getKey(), e.getValue() == null ? new byte[0] : e.getValue().clone());
+            }
+        }
+        List<String> files = Collections.unmodifiableList(new ArrayList<>(copy.keySet()));
+        return new Archive() {
+            @Override
+            List<String> files() {
+                return files;
+            }
+
+            @Override
+            InputStream open(String path) throws IOException {
+                byte[] b = copy.get(path);
+                if (b == null) throw new IOException(path + " is not in the archive");
+                return new ByteArrayInputStream(b);
+            }
+        };
     }
 
     static byte[] readAll(InputStream in) throws IOException {
@@ -98,11 +200,6 @@ abstract class Archive implements Closeable {
         }
     }
 
-    /**
-     * A ZIP archive, recognised by content. Its central directory is checked first: every entry a
-     * regular file or directory, with a valid UTF-8 '/'-separated path (not empty, no leading '/',
-     * no '..' segment, no '\').
-     */
     static Archive zip(File file) throws PackageException {
         List<String> files;
         ZipFile zip = null;
@@ -114,7 +211,6 @@ abstract class Archive implements Closeable {
             if (zip != null) try {
                 zip.close();
             } catch (IOException ignored) {
-                // already failing
             }
             throw invalid(file.getPath(), String.valueOf(e.getMessage()));
         }
@@ -138,17 +234,15 @@ abstract class Archive implements Closeable {
                 try {
                     z.close();
                 } catch (IOException ignored) {
-                    // nothing was written
                 }
             }
         };
     }
 
     /**
-     * The ZIP archive that the file {@code path} of {@code outer} is (an embedded asset, or an .mcpack of an
-     * .mcaddon), copied to a temporary file that closing deletes: a {@code <N>.tmp} file of the cache directory
-     * {@code cacheDir} under a name no other process uses (lip-userspace(7), "Cache"), never of the system temporary
-     * directory. {@code what} names the file in the message when it is not a ZIP archive ({@code INVALID_PACKAGE}).
+     * The ZIP archive that the file {@code path} of {@code outer} is (an embedded asset), copied to a temporary file
+     * that closing deletes: a {@code <N>.tmp} file of the cache directory {@code cacheDir} under a name no other
+     * process uses (lip-userspace(7), "Cache"), never of the system temporary directory.
      */
     static Archive nested(Archive outer, String path, String what, File cacheDir) throws PackageException {
         File tmp = null;
@@ -191,7 +285,6 @@ abstract class Archive implements Closeable {
         };
     }
 
-    /** Reads the central directory: the regular files, or IOException when the archive is invalid. */
     private static List<String> scan(File file) throws IOException {
         try (RandomAccessFile f = new RandomAccessFile(file, "r")) {
             long len = f.length();
@@ -240,7 +333,6 @@ abstract class Archive implements Closeable {
         }
     }
 
-    /** The little-endian unsigned integer of {@code n} bytes at {@code at}. */
     private static long le(byte[] b, int at, int n) {
         long v = 0;
         for (int i = n - 1; i >= 0; i--) v = v << 8 | (b[at + i] & 0xff);

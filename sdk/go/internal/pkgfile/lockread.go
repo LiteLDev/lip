@@ -154,6 +154,7 @@ type lockedPackage struct {
 	files    []*string
 	// overrides may hold nils, for JSON null items.
 	overrides []*fileOverride
+	assetData map[string]json.RawMessage
 	worlds    []string
 	// hooksConfirmed is "hooks_confirmed" when it is a hooks hash, else "".
 	hooksConfirmed string
@@ -302,6 +303,8 @@ func deserializePackage(o *doc.Object, at string, start offset) (*lockedPackage,
 			p.files, err = deserializeFiles(v, path, pos)
 		case "overrides":
 			p.overrides, err = deserializeOverrides(v, path)
+		case "asset_data":
+			p.assetData, err = deserializeAssetData(v, path)
 		case "worlds":
 			p.worlds, err = deserializeWorlds(v, path)
 		case "hooks_confirmed":
@@ -319,6 +322,30 @@ func deserializePackage(o *doc.Object, at string, start offset) (*lockedPackage,
 		return nil, err
 	}
 	return p, checkRequired(lockedPackageTyp, seen, "manifest", "variant", "explicit", "ref", "files")
+}
+
+// deserializeAssetData reads a package's "asset_data": null or an object
+// mapping asset type names to opaque JSON objects (prot/state.json.5.scd).
+func deserializeAssetData(v any, path string) (map[string]json.RawMessage, error) {
+	if v == nil {
+		return nil, nil
+	}
+	obj, ok := v.(*doc.Object)
+	if !ok {
+		return nil, lockErr(fmt.Sprintf("%s is %s, but it must be an object.", path, valueKind(v)), nil)
+	}
+	if obj.Len() == 0 {
+		return nil, nil
+	}
+	out := make(map[string]json.RawMessage, obj.Len())
+	for _, k := range obj.Keys() {
+		item, _ := obj.Get(k)
+		if _, ok := item.(*doc.Object); !ok {
+			return nil, lockErr(fmt.Sprintf("%s.%s is %s, but it must be an object.", path, k, valueKind(item)), nil)
+		}
+		out[k] = json.RawMessage(doc.MarshalJSONCompact(item))
+	}
+	return out, nil
 }
 
 // deserializeWorlds reads a package's "worlds": null or an array of

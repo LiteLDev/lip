@@ -5,28 +5,16 @@
       "meaning": "it was cancelled (\"Cancellation\")."
     },
     {
-      "code": "ERR_PKG_INDEX_TIMEOUT",
-      "meaning": "index.json of the catalogue was not received in time (lip-catalog(7), \"Files\")."
-    },
-    {
-      "code": "ERR_PKG_INDEX_UNAVAILABLE",
-      "meaning": "index.json of the catalogue cannot be read, and the cache has none."
-    },
-    {
       "code": "ERR_PKG_NOT_FOUND",
-      "meaning": "the catalogue has no file for that id (lip-catalog(7), \"Files\"), or no mod of it."
+      "meaning": "a requested resource, package, ref or file was not found."
     },
     {
       "code": "ERR_PKG_VERSION_NOT_FOUND",
       "meaning": "the version asked for is not a version of the package."
     },
     {
-      "code": "ERR_PKG_QUERY_FAILED",
-      "meaning": "whether the loader is installed cannot be told (lip-catalog(7), \"Installing from the catalogue\")."
-    },
-    {
       "code": "ERR_FETCH_LL_DB",
-      "meaning": "the loader list cannot be read (lip-catalog(7), \"Compatibility of the client\")."
+      "meaning": "the loader list cannot be read (lip-setup(1), \"The loader\")."
     },
     {
       "code": "ERR_PKG_GAME_VERSION_UNSUPPORTED",
@@ -39,10 +27,6 @@
     {
       "code": "ERR_LL_VERSION_UNSUPPORTED",
       "meaning": "the loader that was asked for is not a loader choice."
-    },
-    {
-      "code": "ERR_PKG_NO_ANDROID_BUILD",
-      "meaning": "the version has no client entry for the platform of the instance, an Android platform."
     },
     {
       "code": "ERR_PKG_LOCAL_NOT_FOUND",
@@ -129,34 +113,17 @@
       "meaning": "a hook command exits with a code other than 0, or cannot be started (lip-workspace(7), \"Running programs\")."
     },
     {
+      "code": "ERR_PKG_UNSUPPORTED_ASSET",
+      "meaning": "a package entry contains an asset whose type is not built into the core SDK (\"self\", \"zip\") and is not handled by the host's AssetHandler (lip-sdk(3), \"Host interfaces\")."
+    },
+    {
       "code": "ERR_PKG_OPERATION_FAILED",
       "meaning": "any other failure, such as a file of a workspace that cannot be written, a workspace operation that fails being undone (lip-workspace(7), \"Atomicity\")."
-    },
-    {
-      "code": "ERR_MODCFG_PATH",
-      "meaning": "a configuration file of a mod: its path is not one of the mod (lip-tui(1), \"Configuration\")."
-    },
-    {
-      "code": "ERR_MODCFG_READ",
-      "meaning": "a configuration file of a mod: it cannot be read (lip-tui(1), \"Configuration\")."
-    },
-    {
-      "code": "ERR_MODCFG_PARSE",
-      "meaning": "a configuration file of a mod: it cannot be parsed (lip-tui(1), \"Configuration\")."
-    },
-    {
-      "code": "ERR_MODCFG_VALUE",
-      "meaning": "a configuration file of a mod: a value is not valid (lip-tui(1), \"Configuration\")."
-    },
-    {
-      "code": "ERR_MODCFG_WRITE",
-      "meaning": "a configuration file of a mod: it cannot be written (lip-tui(1), \"Configuration\")."
     }
   ],
   "fallback": "ERR_PKG_OPERATION_FAILED",
   "retired": {
     "ERR_PACKAGE_NOT_FOUND": "ERR_PKG_NOT_FOUND",
-    "ERR_PACKAGE_QUERY_FAILED": "ERR_PKG_QUERY_FAILED",
     "ERR_PACKAGE_VERSION_NOT_FOUND": "ERR_PKG_VERSION_NOT_FOUND"
   }
 }

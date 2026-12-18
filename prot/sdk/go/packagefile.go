@@ -8,13 +8,15 @@
 // { panic("stub") }, struct types list only their exported fields, and this
 // file is not part of any Go build (prot/ has no go.mod).
 
-// Package packagefile parses and serializes lip.toml, reads state.json, runs
-// lip pkg init and lip pkg migrate, and edits lip.toml drafts
-// (prot/lip-sdk.3.scd, "packagefile"; prot/lip.toml.5.scd;
-// prot/state.json.5.scd).
+// Package packagefile parses and serializes lip.toml, reads state.json, and
+// runs lip pkg init and lip pkg migrate (prot/lip-sdk.3.scd, "packagefile";
+// prot/lip.toml.5.scd; prot/state.json.5.scd).
 package packagefile // import "github.com/LiteLDev/lip/sdk/go/packagefile"
 
-import "context"
+import (
+	"context"
+	"encoding/json"
+)
 
 // File paths relative to a workspace root (prot/lip-workspace.7.scd, "The .lip
 // directory").
@@ -114,15 +116,15 @@ type StateGame struct {
 
 // StatePackage is an installed package in a state file (prot/state.json.5.scd).
 type StatePackage struct {
-	Manifest       *Document  `json:"manifest"`
-	Variant        string     `json:"variant"`
-	Explicit       bool       `json:"explicit"`
-	Ref            string     `json:"ref"`
-	Commit         *string    `json:"commit,omitempty"`
-	Files          []string   `json:"files"`
-	Worlds         []string   `json:"worlds,omitempty"`
-	HooksConfirmed *string    `json:"hooks_confirmed,omitempty"`
-	Overrides      []Override `json:"overrides,omitempty"`
+	Manifest       *Document                  `json:"manifest"`
+	Variant        string                     `json:"variant"`
+	Explicit       bool                       `json:"explicit"`
+	Ref            string                     `json:"ref"`
+	Commit         *string                    `json:"commit,omitempty"`
+	Files          []string                   `json:"files"`
+	AssetData      map[string]json.RawMessage `json:"asset_data,omitempty"`
+	HooksConfirmed *string                    `json:"hooks_confirmed,omitempty"`
+	Overrides      []Override                 `json:"overrides,omitempty"`
 }
 
 // Override is a file of another installed package overridden by a package
@@ -146,26 +148,6 @@ type Asker interface {
 	Note(note string)
 }
 
-// Draft edits a lip.toml package file (prot/lip-tui.1.scd, "Package file").
-type Draft struct {
-	// contains filtered or unexported fields
-}
-
-// Check validates the draft and returns all issues found.
-func (d *Draft) Check() []Issue { panic("stub") }
-
-// Set sets key to a TOML value, or removes key when value is nil.
-func (d *Draft) Set(key string, value *string) error { panic("stub") }
-
-// Save serializes the draft to TOML bytes, preserving unchanged text.
-func (d *Draft) Save() []byte { panic("stub") }
-
-// Issue is a validation issue reported by Draft.Check.
-type Issue struct {
-	Key     string `json:"key"`
-	Message string `json:"message"`
-}
-
 // Parse reads a lip.toml document with templates rendered (prot/lip.toml.5.scd).
 func Parse(text []byte) (*Document, error) { panic("stub") }
 
@@ -183,7 +165,3 @@ func Init(ctx context.Context, directory string, options InitOptions) (*Document
 func Migrate(ctx context.Context, directory string, answer Asker) (*Document, error) {
 	panic("stub")
 }
-
-// OpenDraft opens a Draft editor over an existing lip.toml, or a new draft
-// when text is nil (spelled packagefile.draft in prot/lip-sdk.3.scd).
-func OpenDraft(text []byte) (*Draft, error) { panic("stub") }

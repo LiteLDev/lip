@@ -6,10 +6,13 @@
 #
 # An entry whose comment starts with "host (lip)" may be used only by lip, as the host of its
 # workspaces (lip-protocol(7); lip-sdk(3), "Effects"): its platform code, game provider (the server),
-# command runner, environment, daemon, interface and self-update. The SDKs use only the other
+# command runner, asset handler (mcmod, mcpack, mcaddon, mcworld), source provider (CurseForge and
+# local content), catalogue client, mod config editor, modpack exporter, server files editor, package
+# file draft editor, environment, daemon, interface and self-update. The Core SDKs use only the other
 # entries, and those only through their host (lip-sdk(3), "Host interfaces"): files below the
-# directories that the host gives and the workspace, HTTP through the transport of the host,
-# environment variables only as Environment.getEnv gives them, and no program.
+# directories that the host gives and the workspace (.lip/ and generic self/zip placements), HTTP
+# through the transport of the host, environment variables only as Environment.getEnv gives them, and
+# no program.
 #
 # Placeholders:
 #   <config>     config directory:  %APPDATA%\lip            | ${XDG_CONFIG_HOME}/lip      (lip-userspace(7))
@@ -44,8 +47,9 @@ filesystem:
     - "<state>/workspaces.json"                      # host (lip); lip-tui(1), "Workspaces"
     - "<state>/**"                                   # host (lip); lip-userspace(7) (files of the daemon)
     - "<daemon>/**"                                  # host (lip); lip-daemon(1), "Endpoint"
-    - "<workspace>/**"                               # lip-workspace(7): state, journal, adoption, Bedrock content, server.properties,
-                                                     #   tooth_lock.json, lip.toml, tooth.json; lip-tui(1), "Configuration"
+    - "<workspace>/**"                               # lip-workspace(7): state, journal, tooth_lock.json, lip.toml, tooth.json,
+                                                     #   self/zip assets (Core SDK); mods/, Bedrock content, server.properties,
+                                                     #   allowlist.json, permissions.json, mod configs (host (lip) / AssetHandler)
     - "<arg>/**"                                     # lip(1), "Package arguments"; lip-package(7), "Local paths"; lip-uri(7), "Opening a file"
     - "<install>/install.json"                       # host (lip); lip-self-update(1), FILES
     - "<install>/**"                                 # host (lip); lip-self-update(1), "Updating" (P, P.old)
@@ -81,12 +85,13 @@ filesystem:
     - "<state>/workspaces.json"                      # host (lip); lip-tui(1), "Workspaces" (atomically, via .tmp)
     - "<state>/**"                                   # host (lip); lip-userspace(7) (files of the daemon)
     - "<daemon>/**"                                  # host (lip); lip-daemon(1), "Endpoint" (mode 0700; daemon.sock 0600)
-    - "<workspace>/**"                               # lip-workspace(7), "Installing and uninstalling", "Bedrock content",
-                                                     #   "Activating packs"; lip-tui(1), "Configuration", "Package file"
+    - "<workspace>/**"                               # lip-workspace(7), "Installing and uninstalling" (self/zip in Core SDK;
+                                                     #   mcmod/Bedrock content/pack activation via host AssetHandler);
+                                                     #   host (lip): lip-tui(1), "Configuration", "Package file"
     - "<workspace>/.lip/**"                          # lip-workspace(7), "The .lip directory": state.json(.tmp), lock,
                                                      #   server.lock, journal, logs/, wine/, config.toml, overrides/, local/
-    - "<workspace>/lip.toml"                         # lip-pkg(1); lip-compatibility(7), "lip pkg migrate"; lip-tui(1)
-    - "<arg>"                                        # lip-pkg(1), "lip pkg export" <FILE>, via a temporary file beside it
+    - "<workspace>/lip.toml"                         # lip-pkg(1); lip-compatibility(7), "lip pkg migrate"; host (lip): lip-tui(1)
+    - "<arg>"                                        # host (lip); lip-pkg(1), "lip pkg export" <FILE>, via a temporary file beside it
     - "<install>/**"                                 # host (lip); lip-self-update(1), "Updating" (P.tmp -> P, P -> P.old)
   create:
     - "<config>/"                                    # config.toml(5)
@@ -94,9 +99,9 @@ filesystem:
     - "<data>/**"                                    # host (lip); lip-userspace(7), "Data directory"
     - "<state>/**"                                   # host (lip); lip-userspace(7)
     - "<daemon>/daemon.sock"                         # host (lip); lip-daemon(1), "Endpoint"
-    - "<workspace>/**"                               # lip-workspace(7) (including mods/, .lip/, worlds/<name>/)
+    - "<workspace>/**"                               # lip-workspace(7) (Core SDK: .lip/ and self/zip targets; host: mods/, packs, worlds/)
     - "<arg>/"                                       # host (lip); lip-tui(1), "Workspaces" (a new workspace directory, with parents)
-    - "<arg>"                                        # lip-pkg(1), "lip pkg export"
+    - "<arg>"                                        # host (lip); lip-pkg(1), "lip pkg export"
     - "<install>/**"                                 # host (lip); lip-self-update(1)
   delete:
     - "<cache>"                                      # lip-cache(1) (the whole directory)
@@ -116,7 +121,8 @@ filesystem:
 network:
   outbound:
     # levimc.org
-    - "https://levimc.org:443/api/v5/mods/*"                      # lip-catalog(7), "Files" (index.json, <id>/index.json; lip-sdk(3), "Version lists")
+    - "https://levimc.org:443/api/v5/mods/github.com/LiteLDev/LeviLamina/index.json"  # lip-setup(1), "The loader" (Core SDK Setup)
+    - "https://levimc.org:443/api/v5/mods/*"                      # host (lip); lip-catalog(7), "Files" (index.json, <id>/index.json)
     - "https://levimc.org:443/api/v5/mc/bds/versions/index.json"  # lip-package(7), "The server" (builds list); lip-sdk(3), "Game versions"
     - "https://levimc.org:443/api/v5/mc/gdk/versions/index.json"  # lip-catalog(7), "Versions of the client" (launchers); lip-sdk(3), "Game versions"
     - "https://levimc.org:443/api/v5/mc/android/versions/index.json"  # lip-catalog(7), "Versions of the client" (launchers); lip-sdk(3), "Game versions"
@@ -135,7 +141,7 @@ network:
     - "https://www.minecraft.net:443/bedrockdedicatedserver/bin-win/*"    # host (lip); lip-package(7), "The server"
     - "https://www.minecraft.net:443/bedrockdedicatedserver/bin-linux/*"  # host (lip); lip-package(7), "The server"
     # CurseForge
-    - "https://api.curseforge.com:443/v1/*"                        # lip-package(7), "CurseForge"; lip-tui(1), "CurseForge"
+    - "https://api.curseforge.com:443/v1/*"                        # host (lip); lip-package(7), "CurseForge"; lip-tui(1), "CurseForge"
     # System dependencies: "Which files these are is not defined here" (lip-workspace(7),
     # "System dependencies"); the code pins these. The two Wine builds come from repositories of
     # individuals, against the rule that no download of lip depends on an individual; to be moved to
@@ -144,8 +150,8 @@ network:
     - "https://github.com:443/Gcenx/macOS_Wine_builds/releases/download/11.21/*"     # host (lip); Wine of lip, macOS
     - "https://download.visualstudio.microsoft.com:443/download/pr/*"               # host (lip); Visual C++ runtime, Windows
     # Any HTTPS URL, any host and port, by design:
-    - "https://*:*/*"   # lip-package(7), "URLs" (URL sources, asset urls incl. CurseForge downloadUrl, redirects);
-                        # lip-tui(1), "Schemas" (schema references); lip.toml(5)
+    - "https://*:*/*"   # lip-package(7), "URLs" (URL sources, asset urls, redirects in Core SDK);
+                        # host (lip): CurseForge downloadUrl, lip-tui(1), "Schemas" (schema references); lip.toml(5)
     # Every request above may go through a proxy instead (lip(1), ENVIRONMENT):
     - "<proxy that http_proxy, https_proxy or all_proxy names, or the proxy of the system>"  # lip(1), ENVIRONMENT
   # The daemon listens on a named pipe or a Unix domain socket, not on the network: see subprocess.ipc.

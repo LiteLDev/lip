@@ -5,6 +5,7 @@
 package pkgmodel
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -20,9 +21,6 @@ const (
 	Format = 4
 	// FormatKey is the key of the format (PackageFormat.FormatKey).
 	FormatKey = "format"
-	// ModManifestFileName is the manifest.json at the root of the mcmod asset
-	// of a mod (PackageFormat.ModManifestFileName).
-	ModManifestFileName = "manifest.json"
 	// MetaDir is the directory of the package state in a workspace.
 	MetaDir = ".lip"
 	// OverridesDir is the directory below MetaDir of the saved copies of
@@ -30,8 +28,6 @@ const (
 	OverridesDir = "overrides"
 	// WorkspaceFile is the state file, relative to the workspace root.
 	WorkspaceFile = ".lip/state.json"
-	// ModsDir is the directory mods are installed into.
-	ModsDir = "mods"
 )
 
 // Sides.
@@ -332,17 +328,9 @@ const (
 	// AssetMcaddon is a ZIP archive downloaded from its URLs holding Bedrock
 	// packs, as .mcpack files or as directories.
 	AssetMcaddon AssetType = "mcaddon"
-	// AssetMcworld is a ZIP archive downloaded from its URLs holding a
-	// Bedrock world, written into the worlds directory unless a world of its
-	// name is there.
+	// AssetMcworld is an asset type handled by host AssetHandlers.
 	AssetMcworld AssetType = "mcworld"
 )
-
-// IsBedrockContent reports whether the asset is of the type "mcpack",
-// "mcaddon" or "mcworld" (prot/lip-workspace.7.scd, "Bedrock content").
-func (t AssetType) IsBedrockContent() bool {
-	return t == AssetMcpack || t == AssetMcaddon || t == AssetMcworld
-}
 
 // Asset is an asset of an entry (EntryAsset).
 type Asset struct {
@@ -448,17 +436,14 @@ type LockedPackage struct {
 	// Commit is, for a package from a remote repository, the commit its
 	// archive was at (lowercase hex); "" when absent.
 	Commit string
-	// Files are the owned files, workspace-relative, '/'-separated and in the
-	// mods/ form.
+	// Files are the owned files, workspace-relative, '/'-separated.
 	Files []string
 	// Overrides are the files of other installed packages that this package
 	// overrode, backed up under .lip/overrides/; nil when it overrode none.
 	Overrides []FileOverride
-	// Worlds are the world directories (workspace-relative, '/'-separated)
-	// that its "mcworld" assets went to (the state file's "worlds", left out
-	// when empty). A world is not owned: uninstalling the package keeps it;
-	// they only say which worlds came from it.
-	Worlds []string
+	// AssetData maps asset type names to opaque JSON objects persisted by
+	// host AssetHandlers (state.json(5), asset_data).
+	AssetData map[string]json.RawMessage
 	// HooksConfirmed is the hooks hash (HooksHash) of the package whose hook
 	// commands the user let run (the state file's "hooks_confirmed", as lip
 	// writes it); "" when none.

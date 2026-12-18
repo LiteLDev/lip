@@ -5,14 +5,13 @@
 package org.levimc.lip.packagefile;
 
 import java.util.List;
+import java.util.Map;
 
 /** An installed package in a state file (prot/state.json.5.scd). */
 public final class StatePackage {
     public StatePackage(PackageFileDocument manifest, String variant, boolean explicit, String ref,
-            String commit, List<String> files, String hooksConfirmed, List<Override> overrides) { throw new UnsupportedOperationException(); }
-
-    public StatePackage(PackageFileDocument manifest, String variant, boolean explicit, String ref,
-            String commit, List<String> files, List<String> worlds, String hooksConfirmed, List<Override> overrides) { throw new UnsupportedOperationException(); }
+            String commit, List<String> files, Map<String, String> assetData, String hooksConfirmed,
+            List<Override> overrides) { throw new UnsupportedOperationException(); }
 
     public PackageFileDocument manifest() { throw new UnsupportedOperationException(); }
 
@@ -26,7 +25,7 @@ public final class StatePackage {
 
     public List<String> files() { throw new UnsupportedOperationException(); }
 
-    public List<String> worlds() { throw new UnsupportedOperationException(); }
+    public Map<String, String> assetData() { throw new UnsupportedOperationException(); }
 
     public String hooksConfirmed() { throw new UnsupportedOperationException(); }
 

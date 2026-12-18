@@ -1,6 +1,9 @@
 package install
 
 import (
+	"encoding/json"
+
+	"github.com/LiteLDev/lip/sdk/go/host"
 	"github.com/LiteLDev/lip/sdk/go/internal/archive"
 	"github.com/LiteLDev/lip/sdk/go/internal/pathglob"
 	"github.com/LiteLDev/lip/sdk/go/internal/pkgmodel"
@@ -23,13 +26,13 @@ type Plan struct {
 	// happened.
 	OwnedFiles []string
 	Steps      []Step
-	// Packs are, for an install, the packs its Bedrock content assets write;
-	// for an uninstall, the packs of the package (the workspace protocol,
-	// "Bedrock content").
-	Packs []BedrockPack
-	// Worlds are, for an install, the world directories of its "mcworld"
-	// assets (workspace-relative).
-	Worlds []string
+	// AssetTypes are the distinct asset types declared by the package's
+	// selected entry, in order of first appearance.
+	AssetTypes []string
+	// AssetData maps asset type names to opaque JSON objects returned by
+	// AssetHandler.PlanInstall (for an install) or read from state.json (for
+	// an uninstall).
+	AssetData map[string]json.RawMessage
 	// OverridableOwners are, for an install, the folded identities of the
 	// installed packages whose files it may override (Options).
 	OverridableOwners map[string]bool
@@ -101,19 +104,23 @@ type ScriptStep struct {
 	Commands []string
 }
 
-// WriteStep writes the file Key of Source, replacing what is there. Target
-// is workspace-relative. Preserve are the globs of preserve of the package:
-// a file there when the step runs that matches one is kept instead.
+// WriteStep writes the file Key of Source (or Reader, or inline Bytes),
+// replacing what is there. Target is workspace-relative (or absolute when
+// planned by a host AssetHandler). Preserve are the globs of preserve of the
+// package: a file there when the step runs that matches one is kept instead.
 // PlannedKeep is whether the file is kept with the workspace as planned,
 // i.e. unless hook commands change it.
 type WriteStep struct {
-	Target      string
-	FullPath    string
-	Source      archive.Source
-	Key         string
-	Preserve    []*pathglob.Glob
-	PlannedKeep bool
-	// Unowned is true for the files of a world, which no package owns.
+	Target       string
+	FullPath     string
+	Source       archive.Source
+	Reader       host.ArchiveReader
+	Bytes        []byte
+	Key          string
+	Preserve     []*pathglob.Glob
+	PlannedKeep  bool
+	SkipIfExists bool
+	// Unowned is true for writes planned with Owned=false, which no package owns.
 	Unowned bool
 }
 

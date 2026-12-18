@@ -1,6 +1,5 @@
 package org.levimc.lip.engine;
 
-import org.levimc.lip.Cancel;
 import org.levimc.lip.ErrorCodes;
 import org.levimc.lip.LipException;
 import org.levimc.lip.host.Environment;
@@ -48,35 +47,15 @@ public final class EngineFactory {
             String ua = r.header("Git-Protocol") != null ? "git/2.0 (" + effectiveAppName + ")" : userAgent;
             return chain.proceed(ua == null || ua.isEmpty() ? r : r.newBuilder().header("User-Agent", ua).build());
         }).build();
-        Engine engine = new Engine(workspace, new Config(env.configDir(), env.cacheDir()), http, options.platform(),
-                options.githubProxy(), options.bedrockLayout(), host)
-                .side(options.side()).legacyRoleVariants(options.legacyRoleVariants())
-                .gameProvider(host.gameProvider()).commandRunner(host.commandRunner())
-                .confirmer(host.confirmer()).reporter(host.reporter());
-        if (options.curseForgeApiKey() != null && !options.curseForgeApiKey().isEmpty()) {
-            String key = options.curseForgeApiKey();
-            engine.curseForge(url -> {
-                Request req = new Request.Builder().url(url)
-                        .header("x-api-key", key)
-                        .header("Accept", "application/json")
-                        .build();
-                try (okhttp3.Response resp = http.newCall(req).execute()) {
-                    if (!resp.isSuccessful()) {
-                        throw new java.io.IOException("CurseForge answered HTTP " + resp.code());
-                    }
-                    return resp.body() != null ? resp.body().bytes() : new byte[0];
-                }
-            });
-        }
-        return engine;
-    }
-
-    public static LocalPackage readLocal(File path, String side, String platform, Cancel cancel) throws LipException {
-        if (cancel != null) cancel.check();
-        if (!Manifest.SIDE_CLIENT.equals(side) && !Manifest.SIDE_SERVER.equals(side)) {
-            throw new LipException(ErrorCodes.ERR_PKG_INVALID_ARGUMENT,
-                    "the side is \"server\" or \"client\", not \"" + side + "\"");
-        }
-        return Engine.readLocal(path, side, platform);
+        return new Engine(workspace, new Config(env.configDir(), env.cacheDir()), http, options.platform(),
+                options.githubProxy(), options.protectedDirs(), host)
+                .side(options.side())
+                .legacyRoleVariants(options.legacyRoleVariants())
+                .gameProvider(host.gameProvider())
+                .commandRunner(host.commandRunner())
+                .confirmer(host.confirmer())
+                .reporter(host.reporter())
+                .assetHandler(host.assetHandler())
+                .sourceProvider(host.sourceProvider());
     }
 }

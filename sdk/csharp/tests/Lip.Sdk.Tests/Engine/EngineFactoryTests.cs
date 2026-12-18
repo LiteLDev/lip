@@ -1,23 +1,24 @@
+using System.IO.Compression;
 using System.Text;
+using System.Text.Json;
 using Lip.Sdk.Engine;
 using Lip.Sdk.Host;
 using Lip.Sdk.Mcmod;
-using Lip.Sdk.Mcmod.Install;
+using Lip.Sdk.PackageFile;
 using Moq;
 using GameVersion = Lip.Sdk.Versions.GameVersion;
 using OperationOptions = Lip.Sdk.Engine.OperationOptions;
 
 namespace Lip.Sdk.Tests.Engine;
 
-/// The module engine (prot/lip-sdk.3.scd, "engine"): opening an engine, reading and keeping
-/// local content, the directories of Bedrock content, and the confirmer of an unattended host,
-/// on a workspace in a temporary directory.
+/// Core SDK engine boundary tests (prot/lip-sdk.3.scd): EngineFactory.Open, Unattended,
+/// IAssetHandler (two-phase transaction, ERR_PKG_UNSUPPORTED_ASSET, FinalizeAssetsAsync rollback,
+/// ScanUnownedAsync), ISourceProvider (remote without commit, Engine.ReadLocalAsync / StoreAsync),
+/// Engine.ReleaseLocalOwnerAsync, EngineOptions.ProtectedDirs, and state.json asset_data +
+/// legacy worlds normalization.
 public sealed class EngineFactoryTests : IDisposable {
-  private const string PackId = "0b1e9f2a-4c3d-4e5f-8a9b-0c1d2e3f4a5b";
-
   private readonly string _root =
       Path.Join(Path.GetTempPath(), "lip-engine-" + Guid.NewGuid().ToString("N"));
-
   private readonly string _incoming;
 
   public EngineFactoryTests() {
@@ -34,13 +35,16 @@ public sealed class EngineFactoryTests : IDisposable {
     }
   }
 
-  /// A host whose game provider reports the game Game in every workspace, and installs none.
-  private static HostServices Host() => new(
+  private static readonly GameVersion Game = new("1.21.130.4", "1.21.130", "1.21.130-patch.4", "");
+
+  private static HostServices Host(
+      IAssetHandler? assetHandler = null,
+      ISourceProvider? sourceProvider = null) => new(
       TestEnvironment.Instance,
       GameProvider: new InstalledGame(),
-      CommandRunner: Mock.Of<ICommandRunner>());
-
-  private static readonly GameVersion Game = new("1.21.130.4", "1.21.130", "1.21.130-patch.4", "");
+      CommandRunner: Mock.Of<ICommandRunner>(),
+      AssetHandler: assetHandler,
+      SourceProvider: sourceProvider);
 
   private sealed class InstalledGame : IGameProvider {
     public Task<GameVersion?> InstalledAsync(string workspace, CancellationToken cancellationToken) =>
@@ -52,17 +56,28 @@ public sealed class EngineFactoryTests : IDisposable {
         throw new InvalidOperationException("The tests install no game.");
   }
 
-  private string Pack() {
-    string pack = Path.Join(_incoming, "My Pack");
-    Directory.CreateDirectory(pack);
-    File.WriteAllText(Path.Join(pack, "manifest.json"), $$"""
-        { "format_version": 2,
-          "header": { "uuid": "{{PackId}}", "version": [1, 2, 0], "name": "P" },
-          "modules": [ { "type": "resources", "uuid": "1b1e9f2a-4c3d-4e5f-8a9b-0c1d2e3f4a5b",
-            "version": [1, 2, 0] } ] }
-        """);
-    File.WriteAllText(Path.Join(pack, "pack_icon.png"), "icon");
-    return pack;
+  private static byte[] MakeZip(Dictionary<string, string> entries) {
+    using MemoryStream ms = new();
+    using (ZipArchive zip = new(ms, ZipArchiveMode.Create, leaveOpen: true)) {
+      foreach ((string name, string content) in entries) {
+        using Stream s = zip.CreateEntry(name).Open();
+        s.Write(Encoding.UTF8.GetBytes(content));
+      }
+    }
+
+    return ms.ToArray();
+  }
+
+  private static byte[] MakeZipBytes(Dictionary<string, byte[]> entries) {
+    using MemoryStream ms = new();
+    using (ZipArchive zip = new(ms, ZipArchiveMode.Create, leaveOpen: true)) {
+      foreach ((string name, byte[] content) in entries) {
+        using Stream s = zip.CreateEntry(name).Open();
+        s.Write(content);
+      }
+    }
+
+    return ms.ToArray();
   }
 
   [Fact]
@@ -81,7 +96,6 @@ public sealed class EngineFactoryTests : IDisposable {
 
   [Fact]
   public async Task Unattended_LetsHooksRun_AndNeverTheGame() {
-    // prot/lip-sdk.3.scd, "Unattended hosts"
     Unattended confirmer = new();
     GameVersion game = new("1.21.130.4", "1.21.130", "1.21.130-patch.4", "windows");
 
@@ -91,91 +105,365 @@ public sealed class EngineFactoryTests : IDisposable {
   }
 
   [Fact]
-  public async Task ReadLocalStoreInstall_PackOfAClient_GoesToTheGameDataOfTheLayout() {
-    // Arrange
+  public async Task Install_NonBuiltInAssetWithoutHandler_FailsEarlyWithUnsupportedAsset() {
+    string pkgZip = Path.Join(_incoming, "modpkg.zip");
+    File.WriteAllBytes(pkgZip, MakeZipBytes(new() {
+      ["lip.toml"] = Encoding.UTF8.GetBytes("""
+          format = 4
+          id = "example.com/modpkg"
+          version = "1.0.0"
+          [[variants.""]]
+          side = "server"
+          platform = "win-x64"
+          [[variants."".assets]]
+          type = "mcmod"
+          src = "inner.zip"
+          """),
+      ["inner.zip"] = MakeZip(new() { ["hello.txt"] = "hi" }),
+    }));
+
+    Lip.Sdk.Engine.Engine engine = EngineFactory.Open(
+        _root, new EngineOptions("server", "win-x64"), Host());
+    CancellationToken ct = TestContext.Current.CancellationToken;
+
+    LipException ex = await Assert.ThrowsAsync<LipException>(
+        () => engine.InstallAsync([pkgZip], new OperationOptions(), ct));
+    Assert.Equal(ErrorCodes.PkgUnsupportedAsset, ex.Code);
+    Assert.False(File.Exists(Path.Join(_root, ".lip", "state.json")));
+  }
+
+  [Fact]
+  public async Task AssetHandler_TwoPhaseInstallFinalizeAndRollback_IsAtomicAndPersistsAssetData() {
+    string pkgZip = Path.Join(_incoming, "custom.zip");
+    File.WriteAllBytes(pkgZip, MakeZipBytes(new() {
+      ["lip.toml"] = Encoding.UTF8.GetBytes("""
+          format = 4
+          id = "example.com/custom"
+          version = "1.0.0"
+          [[variants.""]]
+          side = "server"
+          platform = "win-x64"
+          [[variants."".assets]]
+          type = "mcpack"
+          src = "pack.zip"
+          """),
+      ["pack.zip"] = MakeZip(new() { ["data.txt"] = "payload" }),
+    }));
+
+    RecordingAssetHandler handler = new();
+    Lip.Sdk.Engine.Engine engine = EngineFactory.Open(
+        _root, new EngineOptions("server", "win-x64"), Host(assetHandler: handler));
+    CancellationToken ct = TestContext.Current.CancellationToken;
+
+    // 1. DryRun runs PlanInstallAsync but skips FinalizeAssetsAsync.
+    await engine.InstallAsync([pkgZip], new OperationOptions(DryRun: true), ct);
+    Assert.Equal(1, handler.PlanCalls);
+    Assert.Equal(0, handler.FinalizeCalls);
+    Assert.False(File.Exists(Path.Join(_root, "custom_out", "data.txt")));
+
+    // 2. Finalize failure rolls back entire transaction (written files + state.json).
+    handler.FailFinalize = true;
+    await Assert.ThrowsAsync<LipException>(
+        () => engine.InstallAsync([pkgZip], new OperationOptions(), ct));
+    Assert.False(File.Exists(Path.Join(_root, "custom_out", "data.txt")));
+    Assert.False(File.Exists(Path.Join(_root, "finalized.json")));
+    Assert.False(File.Exists(Path.Join(_root, ".lip", "state.json")));
+
+    // 3. Normal install commits both planned writes and finalized journaled writes + asset_data.
+    handler.FailFinalize = false;
+    await engine.InstallAsync([pkgZip], new OperationOptions(), ct);
+    Assert.Equal("payload", File.ReadAllText(Path.Join(_root, "custom_out", "data.txt")));
+    Assert.Equal("""{"activated":true}""", File.ReadAllText(Path.Join(_root, "finalized.json")));
+
+    StateFile? state = Lip.Sdk.PackageFile.PackageFile.ReadState(_root);
+    Assert.NotNull(state);
+    StatePackage pkg = Assert.Single(state.Packages);
+    Assert.NotNull(pkg.AssetData);
+    Assert.True(pkg.AssetData.TryGetValue("mcpack", out JsonElement packState));
+    Assert.Equal("ok", packState.GetProperty("marker").GetString());
+
+    Lip.Sdk.Engine.InstalledPackage listed =
+        Assert.Single(await engine.PackagesAsync(ct), p => !VirtualGame.Is(p.Id));
+    Assert.NotNull(listed.AssetData);
+    Assert.Equal("ok", listed.AssetData["mcpack"].GetProperty("marker").GetString());
+
+    // 4. Raw state.json never emits legacy top-level "worlds".
+    string rawState = File.ReadAllText(Path.Join(_root, ".lip", "state.json"));
+    Assert.Contains("\"asset_data\"", rawState, StringComparison.Ordinal);
+    Assert.DoesNotContain("\"worlds\"", rawState, StringComparison.Ordinal);
+  }
+
+  [Fact]
+  public async Task StateJson_LegacyWorlds_NormalizedIntoAssetDataAndNotReEmitted() {
+    Directory.CreateDirectory(Path.Join(_root, ".lip"));
+    File.WriteAllText(Path.Join(_root, ".lip", "state.json"), """
+        {
+          "format": 4,
+          "side": "server",
+          "platform": "win-x64",
+          "game": { "build": "1.21.130.4", "build_hint": "windows" },
+          "packages": [
+            {
+              "manifest": {
+                "format": 4,
+                "id": "example.com/worldpkg",
+                "version": "1.0.0",
+                "variants": { "": [ { "side": "server", "platform": "win-x64" } ] }
+              },
+              "variant": "",
+              "explicit": true,
+              "ref": "file:///tmp/worldpkg.zip",
+              "files": [],
+              "worlds": [ "worlds/MyWorld" ]
+            }
+          ]
+        }
+        """);
+
+    StateFile? state = Lip.Sdk.PackageFile.PackageFile.ReadState(_root);
+    Assert.NotNull(state);
+    StatePackage pkg = Assert.Single(state.Packages);
+    Assert.NotNull(pkg.AssetData);
+    Assert.True(pkg.AssetData.TryGetValue("mcworld", out JsonElement mcworld));
+    Assert.Equal(
+        ["worlds/MyWorld"],
+        mcworld.GetProperty("worlds").EnumerateArray().Select(e => e.GetString()));
+
+    // Installing another package preserves the untouched package's normalized asset_data and never
+    // re-emits top-level "worlds".
+    string otherDir = Path.Join(_incoming, "other");
+    Directory.CreateDirectory(otherDir);
+    File.WriteAllText(Path.Join(otherDir, "lip.toml"), """
+        format = 4
+        id = "example.com/other"
+        version = "1.0.0"
+        [[variants.""]]
+        side = "server"
+        platform = "win-x64"
+        [[variants."".assets]]
+        type = "self"
+        place = [{ src = "a.txt", dest = "a.txt" }]
+        """);
+    File.WriteAllText(Path.Join(otherDir, "a.txt"), "hello");
+
+    Lip.Sdk.Engine.Engine engine = EngineFactory.Open(
+        _root, new EngineOptions("server", "win-x64"), Host());
+    await engine.InstallAsync([otherDir], new OperationOptions(), TestContext.Current.CancellationToken);
+
+    using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(Path.Join(_root, ".lip", "state.json")));
+    JsonElement firstPkg = doc.RootElement.GetProperty("packages").EnumerateArray()
+        .First(p => p.GetProperty("manifest").GetProperty("id").GetString() == "example.com/worldpkg");
+    Assert.False(firstPkg.TryGetProperty("worlds", out _));
+    Assert.Equal(
+        "worlds/MyWorld",
+        firstPkg.GetProperty("asset_data").GetProperty("mcworld").GetProperty("worlds")[0].GetString());
+  }
+
+  [Fact]
+  public async Task SourceProvider_RemoteAndReadLocalAndStoreAndAdopt_WorkEndToEnd() {
+    string rawLocal = Path.Join(_incoming, "mycontent.bin");
+    File.WriteAllText(rawLocal, "raw-content");
+    StubSourceProvider sourceProvider = new();
+    RecordingAssetHandler assetHandler = new();
+
+    // Without SourceProvider, Engine.ReadLocalAsync fails with ERR_PKG_LOCAL_NOT_A_PACKAGE.
+    Lip.Sdk.Engine.Engine noProvider = EngineFactory.Open(
+        _root, new EngineOptions("server", "win-x64"), Host());
+    CancellationToken ct = TestContext.Current.CancellationToken;
+    LipException noProvEx = await Assert.ThrowsAsync<LipException>(
+        () => noProvider.ReadLocalAsync(rawLocal, ct));
+    Assert.Equal(ErrorCodes.PkgLocalNotAPackage, noProvEx.Code);
+
+    // Missing file fails with ERR_PKG_LOCAL_NOT_FOUND.
+    LipException missingEx = await Assert.ThrowsAsync<LipException>(
+        () => noProvider.ReadLocalAsync(Path.Join(_incoming, "does-not-exist.bin"), ct));
+    Assert.Equal(ErrorCodes.PkgLocalNotFound, missingEx.Code);
+
+    // With SourceProvider: ReadLocalAsync -> StoreAsync -> InstallAsync -> ReleaseLocalOwnerAsync.
     Lip.Sdk.Engine.Engine engine = EngineFactory.Open(
         _root,
-        new EngineOptions("client", "win-x64") {
-          BedrockLayout = BedrockLayout.GameData("games/com.mojang"),
-        },
-        Host());
-    CancellationToken cancel = TestContext.Current.CancellationToken;
+        new EngineOptions("server", "win-x64", ProtectedDirs: ["protected_dir"]),
+        Host(assetHandler: assetHandler, sourceProvider: sourceProvider));
 
-    // Act
-    LocalPackage package = await EngineFactory.ReadLocalAsync(Pack(), "client", "win-x64", cancel);
-    string stored = await engine.StoreAsync(package, cancel);
-    await engine.InstallAsync([stored], new OperationOptions(), cancel);
-
-    // Assert
-    Assert.Equal($"levimc.internal/mcpack/{PackId}", package.Id);
-    Assert.Equal("1.2.0", package.Version);
-    Assert.Equal("My Pack", package.Name);
-    Assert.Equal("mcpack", package.Type);
-    Assert.Contains("\"client\"", Encoding.UTF8.GetString(package.Manifest), StringComparison.Ordinal);
+    LocalPackage local = await engine.ReadLocalAsync(rawLocal, ct);
+    Assert.Equal("example.com/localcontent", local.Id);
+    Assert.Equal("1.0.0", local.Version);
+    string stored = await engine.StoreAsync(local, ct);
     Assert.Equal(Path.Join(_root, ".lip", "local"), Path.GetDirectoryName(stored));
-    Assert.True(File.Exists(Path.Join(
-        _root, "games", "com.mojang", "resource_packs", PackId, "pack_icon.png")));
-    Assert.False(Directory.Exists(Path.Join(_root, "resource_packs")));
-    Lip.Sdk.Engine.InstalledPackage installed =
-        Assert.Single(await engine.PackagesAsync(cancel), p => !VirtualGame.Is(p.Id));
-    Assert.Equal(package.Id, installed.Id);
-    Assert.True(installed.Explicit);
-    Assert.Contains($"{package.Id}@1.2.0", (await engine.ListAsync(cancel)).Explicit);
-    Assert.Equal(Game, await engine.GameAsync(cancel));
+
+    // Remote source from SourceProvider records no commit in state.json.
+    await engine.InstallAsync(["custom.host/42"], new OperationOptions(), ct);
+    StateFile? state = Lip.Sdk.PackageFile.PackageFile.ReadState(_root);
+    Assert.NotNull(state);
+    StatePackage remotePkg = Assert.Single(state.Packages, p => p.Manifest.Id == "custom.host/42");
+    Assert.Null(remotePkg.Commit);
+    Assert.Equal("from-provider", File.ReadAllText(Path.Join(_root, "provider_file.txt")));
+
+    // AdoptAsync delegates to AssetHandler.ScanUnownedAsync.
+    string unownedDir = Path.Join(_root, "unowned", "item1");
+    Directory.CreateDirectory(unownedDir);
+    File.WriteAllText(Path.Join(unownedDir, "f.txt"), "unowned");
+    assetHandler.UnownedToReturn.Add(new AdoptedContent(
+        "levimc.internal/mcpack/item1",
+        "1.0.0",
+        "item1",
+        "mcpack",
+        "item1",
+        Encoding.UTF8.GetBytes("""
+            format = 4
+            id = "levimc.internal/mcpack/item1"
+            version = "1.0.0"
+            [[variants.""]]
+            side = "server"
+            platform = "win-x64"
+            [[variants."".assets]]
+            type = "mcpack"
+            src = "item1.mcpack"
+            """),
+        unownedDir,
+        "item1.mcpack",
+        ["unowned/item1/f.txt"]));
+
+    IReadOnlyList<string> adopted = await engine.AdoptAsync(ct);
+    Assert.Equal(["levimc.internal/mcpack/item1"], adopted);
+    Assert.True(await engine.ReleaseLocalOwnerAsync("unowned/item1/", ct));
+    Assert.True(File.Exists(Path.Join(unownedDir, "f.txt")));
   }
 
   [Fact]
-  public async Task Install_PackWithoutAPlaceForBedrockContent_FailsAndChangesNothing() {
-    // Arrange
+  public async Task ProtectedDirs_PreventsPurgeAndEmptyDirCleanup() {
+    string pkgDir = Path.Join(_incoming, "purger");
+    Directory.CreateDirectory(pkgDir);
+    File.WriteAllText(Path.Join(pkgDir, "lip.toml"), """
+        format = 4
+        id = "example.com/purger"
+        version = "1.0.0"
+        [[variants.""]]
+        side = "server"
+        platform = "win-x64"
+        purge = ["keepme/", "removeme/"]
+        [[variants."".assets]]
+        type = "self"
+        place = [
+          { src = "a.txt", dest = "keepme/sub/a.txt" },
+          { src = "b.txt", dest = "removeme/b.txt" }
+        ]
+        """);
+    File.WriteAllText(Path.Join(pkgDir, "a.txt"), "a");
+    File.WriteAllText(Path.Join(pkgDir, "b.txt"), "b");
+
     Lip.Sdk.Engine.Engine engine = EngineFactory.Open(
         _root,
-        new EngineOptions("client", "win-x64") {
-          BedrockLayout = BedrockLayout.Unavailable("the instance has no game data"),
-        },
+        new EngineOptions("server", "win-x64", ProtectedDirs: ["keepme"]),
         Host());
-    CancellationToken cancel = TestContext.Current.CancellationToken;
-    LocalPackage package = await EngineFactory.ReadLocalAsync(Pack(), "client", "win-x64", cancel);
-    string stored = await engine.StoreAsync(package, cancel);
+    CancellationToken ct = TestContext.Current.CancellationToken;
 
-    // Act & Assert
-    McmodInstallException ex = await Assert.ThrowsAsync<McmodInstallException>(
-        () => engine.InstallAsync([stored], new OperationOptions(), cancel));
-    Assert.Contains("the instance has no game data", ex.Message, StringComparison.Ordinal);
-    Assert.DoesNotContain(await engine.PackagesAsync(cancel), p => p.Id == package.Id);
+    await engine.InstallAsync([pkgDir], new OperationOptions(), ct);
+    await engine.UninstallAsync(["example.com/purger"], new OperationOptions(), ct);
+
+    Assert.True(Directory.Exists(Path.Join(_root, "keepme")));
+    Assert.False(Directory.Exists(Path.Join(_root, "keepme", "sub")));
+    Assert.False(Directory.Exists(Path.Join(_root, "removeme")));
   }
 
-  [Fact]
-  public async Task ReadLocal_LeviMCPackage_IsNoContent() {
-    // Arrange
-    string package = Path.Join(_incoming, "package");
-    Directory.CreateDirectory(package);
-    File.WriteAllText(Path.Join(package, "lip.toml"), "format = 4");
+  private sealed class RecordingAssetHandler : IAssetHandler {
+    public int PlanCalls { get; private set; }
+    public int FinalizeCalls { get; private set; }
+    public bool FailFinalize { get; set; }
+    public List<AdoptedContent> UnownedToReturn { get; } = [];
 
-    // Act & Assert
-    await Assert.ThrowsAsync<ArchiveUnavailableException>(() => EngineFactory.ReadLocalAsync(
-        package, "server", "win-x64", TestContext.Current.CancellationToken));
+    public bool Handles(string assetType) => assetType == "mcpack";
+
+    public Task<AssetPlanResult> PlanInstallAsync(
+        AssetPlanRequest request, CancellationToken cancellationToken) {
+      PlanCalls++;
+      List<PlannedWrite> writes = [
+        .. request.Archive.Files().Select(f => new PlannedWrite($"custom_out/{f}", SourceKey: f, Owned: true)),
+      ];
+      using JsonDocument state = JsonDocument.Parse("""{"marker":"ok"}""");
+      return Task.FromResult(new AssetPlanResult(writes, state.RootElement.Clone()));
+    }
+
+    public Task<IReadOnlyList<FileWrite>> FinalizeAssetsAsync(
+        AssetFinalizeRequest request, CancellationToken cancellationToken) {
+      FinalizeCalls++;
+      if (FailFinalize) {
+        throw new LipException(ErrorCodes.PkgOperationFailed, "Simulated finalize failure.");
+      }
+
+      if (request.Installed.Count == 0) {
+        return Task.FromResult<IReadOnlyList<FileWrite>>([]);
+      }
+
+      return Task.FromResult<IReadOnlyList<FileWrite>>([
+        new FileWrite("finalized.json", Encoding.UTF8.GetBytes("""{"activated":true}""")),
+      ]);
+    }
+
+    public Task<IReadOnlyList<AdoptedContent>> ScanUnownedAsync(
+        UnownedScanRequest request, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<AdoptedContent>>(UnownedToReturn);
   }
 
-  [Fact]
-  public async Task ImportLocalModThenRelease_WithoutAConfirmer_InstallsAndUninstallsTheMod() {
-    // Arrange: a host without a confirmer is unattended.
-    string mod = Path.Join(_incoming, "Mine");
-    Directory.CreateDirectory(mod);
-    File.WriteAllText(Path.Join(mod, "manifest.json"), """{ "name": "Mine", "version": "1.0.0" }""");
-    File.WriteAllText(Path.Join(mod, "Mine.dll"), "dll");
-    Lip.Sdk.Engine.Engine engine = EngineFactory.Open(
-        _root, new EngineOptions("client", "win-x64"), Host());
-    CancellationToken cancel = TestContext.Current.CancellationToken;
+  private sealed class StubSourceProvider : ISourceProvider {
+    public bool HandlesLocation(string location) =>
+        location.StartsWith("custom.host/", StringComparison.OrdinalIgnoreCase);
 
-    // Act
-    string identity = await engine.ImportLocalModAsync(mod, cancel);
-    bool installed = File.Exists(Path.Join(_root, "mods", "Mine", "Mine.dll"));
-    await engine.ReleaseLocalModAsync(identity, cancel);
+    public Task<IReadOnlyList<ProvidedVersion>> ListVersionsAsync(
+        SourceQuery query, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<ProvidedVersion>>([new ProvidedVersion("2.0.0")]);
 
-    // Assert
-    Assert.Equal("levimc.internal/mcmod/Mine", identity);
-    Assert.True(installed);
-    Assert.False(File.Exists(Path.Join(_root, "mods", "Mine", "Mine.dll")));
-    Assert.DoesNotContain(await engine.PackagesAsync(cancel), p => p.Identity == identity);
+    public Task<ProvidedPackage> ReadPackageAsync(
+        SourceQuery query, string version, CancellationToken cancellationToken) {
+      byte[] manifest = Encoding.UTF8.GetBytes($$"""
+          format = 4
+          id = "{{query.Location}}"
+          version = "{{version}}"
+          [[variants.""]]
+          side = "{{query.Side}}"
+          platform = "{{query.Platform}}"
+          [[variants."".assets]]
+          type = "self"
+          place = [{ src = "provider_file.txt", dest = "provider_file.txt" }]
+          """);
+      return Task.FromResult(new ProvidedPackage(
+          manifest,
+          new InMemoryArchiveReader(new() { ["provider_file.txt"] = Encoding.UTF8.GetBytes("from-provider") }),
+          LocalStore: false));
+    }
+
+    public Task<ProvidedPackage?> ReadLocalAsync(
+        string path, string side, string platform, CancellationToken cancellationToken) {
+      if (!path.EndsWith(".bin", StringComparison.OrdinalIgnoreCase)) {
+        return Task.FromResult<ProvidedPackage?>(null);
+      }
+
+      byte[] manifest = Encoding.UTF8.GetBytes($$"""
+          format = 4
+          id = "example.com/localcontent"
+          version = "1.0.0"
+          [[variants.""]]
+          side = "{{side}}"
+          platform = "{{platform}}"
+          [[variants."".assets]]
+          type = "self"
+          place = [{ src = "data.bin", dest = "data/data.bin" }]
+          """);
+      return Task.FromResult<ProvidedPackage?>(new ProvidedPackage(
+          manifest,
+          new InMemoryArchiveReader(new() { ["data.bin"] = File.ReadAllBytes(path) }),
+          LocalStore: true,
+          ContentType: "self",
+          Name: "mycontent"));
+    }
+  }
+
+  private sealed class InMemoryArchiveReader(Dictionary<string, byte[]> files) : Host.IArchiveReader {
+    public IReadOnlyList<string> Files() => [.. files.Keys];
+
+    public Task<byte[]> OpenAsync(string file, CancellationToken cancellationToken = default) =>
+        Task.FromResult(files[file]);
+
+    public void Dispose() { }
   }
 }

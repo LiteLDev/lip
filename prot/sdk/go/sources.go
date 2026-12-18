@@ -21,11 +21,9 @@ import (
 )
 
 // ArchiveSource is a directory archive or ZIP archive (prot/lip-sdk.3.scd,
-// "sources").
+// "sources"), extending host.ArchiveReader.
 type ArchiveSource interface {
-	Files() []string
-	Open(ctx context.Context, file string) ([]byte, error)
-	Close() error
+	host.ArchiveReader
 }
 
 // Directory opens a directory archive at path.

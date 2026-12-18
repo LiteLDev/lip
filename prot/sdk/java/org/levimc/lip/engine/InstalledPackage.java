@@ -5,16 +5,13 @@
 package org.levimc.lip.engine;
 
 import java.util.List;
+import java.util.Map;
 
 /** An installed package from the state file (prot/lip-sdk.3.scd, "engine"). */
 public final class InstalledPackage {
     public InstalledPackage(String identity, String id, String variant, String version, String name,
             String description, String logo, List<String> tags, boolean explicit, String ref,
-            List<String> files) { throw new UnsupportedOperationException(); }
-
-    public InstalledPackage(String identity, String id, String variant, String version, String name,
-            String description, String logo, List<String> tags, boolean explicit, String ref,
-            List<String> files, List<String> worlds) { throw new UnsupportedOperationException(); }
+            List<String> files, Map<String, String> assetData) { throw new UnsupportedOperationException(); }
 
     public String identity() { throw new UnsupportedOperationException(); }
 
@@ -38,5 +35,5 @@ public final class InstalledPackage {
 
     public List<String> files() { throw new UnsupportedOperationException(); }
 
-    public List<String> worlds() { throw new UnsupportedOperationException(); }
+    public Map<String, String> assetData() { throw new UnsupportedOperationException(); }
 }

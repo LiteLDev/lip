@@ -33,7 +33,9 @@ internal sealed class BedrockServer {
   public static async Task<string> Download() {
     RunTrace.Write("download", $"Downloading the builds of the server from {BuildsUrl}");
     try {
-      return await BuildsUrl.WithTimeout(TimeSpan.FromSeconds(30)).GetStringAsync();
+      return await Host.HostEnvironment.Request(BuildsUrl)
+          .WithTimeout(TimeSpan.FromSeconds(30))
+          .GetStringAsync();
     }
     catch (FlurlHttpException ex) {
       throw new ArchiveUnavailableException(

@@ -93,6 +93,17 @@ func (h *harness) restart() {
 	}
 }
 
+// setAssetHandler configures a host.AssetHandler on the harness engine.
+func (h *harness) setAssetHandler(ah host.AssetHandler) {
+	h.e.opts.AssetHandler = ah
+	h.e.inst.AssetHandler = ah
+}
+
+// setSourceProvider configures a host.SourceProvider on the harness engine.
+func (h *harness) setSourceProvider(sp host.SourceProvider) {
+	h.e.opts.SourceProvider = sp
+}
+
 // withPlatform restarts with another platform override ("" for none).
 func (h *harness) withPlatform(rid string) *Engine {
 	h.platform = rid

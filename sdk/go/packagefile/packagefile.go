@@ -1,7 +1,6 @@
-// Package packagefile parses and serializes lip.toml, reads state.json, runs
-// lip pkg init and lip pkg migrate, and edits lip.toml drafts
-// (prot/lip-sdk.3.scd, "packagefile"; prot/lip.toml.5.scd;
-// prot/state.json.5.scd).
+// Package packagefile parses and serializes lip.toml, reads state.json, and
+// runs lip pkg init and lip pkg migrate (prot/lip-sdk.3.scd, "packagefile";
+// prot/lip.toml.5.scd; prot/state.json.5.scd).
 package packagefile
 
 import (
@@ -118,15 +117,15 @@ type StateGame struct {
 
 // StatePackage is an installed package in a state file (prot/state.json.5.scd).
 type StatePackage struct {
-	Manifest       *Document  `json:"manifest"`
-	Variant        string     `json:"variant"`
-	Explicit       bool       `json:"explicit"`
-	Ref            string     `json:"ref"`
-	Commit         *string    `json:"commit,omitempty"`
-	Files          []string   `json:"files"`
-	Worlds         []string   `json:"worlds,omitempty"`
-	HooksConfirmed *string    `json:"hooks_confirmed,omitempty"`
-	Overrides      []Override `json:"overrides,omitempty"`
+	Manifest       *Document                  `json:"manifest"`
+	Variant        string                     `json:"variant"`
+	Explicit       bool                       `json:"explicit"`
+	Ref            string                     `json:"ref"`
+	Commit         *string                    `json:"commit,omitempty"`
+	Files          []string                   `json:"files"`
+	AssetData      map[string]json.RawMessage `json:"asset_data,omitempty"`
+	HooksConfirmed *string                    `json:"hooks_confirmed,omitempty"`
+	Overrides      []Override                 `json:"overrides,omitempty"`
 }
 
 // Override is a file of another installed package overridden by a package
@@ -473,6 +472,13 @@ func ReadState(workspace string) (*StateFile, error) {
 				Executable: o.Executable,
 			})
 		}
+		var assetData map[string]json.RawMessage
+		if len(p.AssetData) > 0 {
+			assetData = make(map[string]json.RawMessage, len(p.AssetData))
+			for k, v := range p.AssetData {
+				assetData[k] = append(json.RawMessage(nil), v...)
+			}
+		}
 		sf.Packages = append(sf.Packages, StatePackage{
 			Manifest:       manifest,
 			Variant:        p.Variant,
@@ -480,7 +486,7 @@ func ReadState(workspace string) (*StateFile, error) {
 			Ref:            p.Ref,
 			Commit:         strPtrOrNil(p.Commit),
 			Files:          nonNilStrings(p.Files),
-			Worlds:         nonNilStrings(p.Worlds),
+			AssetData:      assetData,
 			HooksConfirmed: strPtrOrNil(p.HooksConfirmed),
 			Overrides:      overrides,
 		})

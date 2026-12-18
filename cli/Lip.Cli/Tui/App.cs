@@ -3,6 +3,8 @@ using System.Diagnostics;
 using System.Text;
 using Lip.Cli.Host;
 using Lip.Cli.Infrastructure;
+using Lip.Cli.Modules.Catalog;
+using Lip.Cli.Modules.CurseForge;
 using Lip.Cli.Servers;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Tui.Pages.GetMods;
@@ -10,9 +12,7 @@ using Lip.Cli.Tui.Pages.Workspace;
 using Lip.Cli.Tui.Pages.Workspaces;
 using Lip.Cli.Tui.Widgets;
 using Lip.Cli.Workspaces;
-using Lip.Sdk.Catalog;
 using Lip.Sdk.Config;
-using Lip.Sdk.CurseForge;
 using Lip.Sdk.Ids;
 
 namespace Lip.Cli.Tui;

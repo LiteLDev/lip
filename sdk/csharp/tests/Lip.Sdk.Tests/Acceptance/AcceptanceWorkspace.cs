@@ -245,19 +245,4 @@ internal sealed class TestAcceptanceClient(AcceptanceWorkspace ws) {
 
   public async Task<IReadOnlyList<Semver.SemVersion>> PackageVersions(string id) =>
       await ws.Engine.CreateService().PackageVersions(id);
-
-  public async Task<string> ExportModpack(
-      Lip.Sdk.Modpack.ModpackOptions options, string? file, bool dryRun) {
-    Lip.Sdk.PackageFile.LockFile? lockFile =
-        await new Lip.Sdk.PackageFile.LockStore(ws.Fs).Load(ws.Root);
-    Lip.Sdk.Modpack.InternalModpackPlan plan =
-        Lip.Sdk.Modpack.ModpackExport.Plan(ws.Fs, ws.Root, lockFile, options);
-    string path = ws.Fs.Path.GetFullPath(
-        ws.Fs.Path.Combine(ws.Root, file ?? plan.DefaultFileName));
-    if (!dryRun) {
-      await Lip.Sdk.Modpack.ModpackExport.WriteAsync(ws.Fs, ws.Root, plan, path);
-    }
-
-    return path;
-  }
 }

@@ -277,9 +277,6 @@ internal class GraphSolver(IResolver resolver) {
     /// With a package of the same identity that another package needs.
     Needed,
 
-    /// With a mod of the same mod name.
-    ModName,
-
     /// With another variant of the server.
     Server,
 
@@ -487,18 +484,6 @@ internal class GraphSolver(IResolver resolver) {
               + $" {ShowSource(candidate)} are both the server {VirtualGame.Id}, which a"
               + " workspace holds once. Uninstall the explicitly installed packages that need one"
               + " of them.");
-        }
-
-        foreach (string modName in await ModNames(candidate)) {
-          foreach (Member member in _members.Values) {
-            if ((await ModNames(member.Candidate)).Any(
-                otherName => PackageNames.AreEqual(modName, otherName))) {
-              throw Fail($"Installed packages {ShowSource(member.Candidate)} and "
-                  + $"{ShowSource(candidate)} are mods of the same mod name '{modName}', so they"
-                  + " would share one mod directory. Uninstall the explicitly installed packages"
-                  + " that need one of them.");
-            }
-          }
         }
 
         _members.Add(key.Identity, new Member(candidate, key, -1));
@@ -782,40 +767,7 @@ internal class GraphSolver(IResolver resolver) {
         return roleBuild;
       }
 
-      IReadOnlyList<ModManifest> manifests;
-      try {
-        manifests = await candidate.GetModManifests();
-      }
-      catch (McmodInstallException ex) {
-        // A missing or invalid mod manifest fails whatever the other members are.
-        Obstacle obstacle = new(ex.Message, Primary: true, Sentence: true);
-        _dead[key] = obstacle;
-        AddCause(ex);
-        return (-1, obstacle);
-      }
-
-      if (manifests.Count == 0) {
-        return null;
-      }
-
-      (int Level, Obstacle Obstacle)? best = null;
-      foreach (Member member in _members.Values) {
-        IReadOnlyList<string> others = await ModNames(member.Candidate);
-        if ((best is null || member.Level < best.Value.Level)
-            && manifests.Select(m => m.Name).FirstOrDefault(
-                n => others.Any(o => PackageNames.AreEqual(n, o))) is string modName) {
-          string why = Why(member).Text;
-          best = (member.Level, new Obstacle(
-              $"{PackageDisplay.NameAndVersion(candidate)} is a mod of the same mod name"
-                  + $" '{modName}' as {PackageDisplay.NameAndVersion(member.Candidate)}, which"
-                  + $" {why}",
-              Primary: true,
-              Clash: Clash.ModName,
-              Other: PackageDisplay.Name(member.Candidate)));
-        }
-      }
-
-      return best;
+      return null;
     }
 
     /// Rule 2 of prot/lip-workspace.7.scd, "Role variants": a tooth.json "X#client" and a
@@ -1030,17 +982,6 @@ internal class GraphSolver(IResolver resolver) {
 
     /// Whether a candidate is a package of the server (prot/lip-package.7.scd, "The server").
     private static bool IsServer(Candidate candidate) => VirtualGame.Is(candidate.Source);
-
-    /// The mod names of a candidate: none for a file package and for a mod whose mod manifests
-    /// cannot be read (which installing it reports).
-    private static async Task<IReadOnlyList<string>> ModNames(Candidate candidate) {
-      try {
-        return [.. (await candidate.GetModManifests()).Select(m => m.Name)];
-      }
-      catch (McmodInstallException) {
-        return [];
-      }
-    }
 
     private static bool IsPinned(Candidate candidate) {
       return candidate.Source is { Kind: RefKind.Spec, GitRef: not null };
@@ -1451,10 +1392,6 @@ internal class GraphSolver(IResolver resolver) {
           case Clash.Server:
             yield return $"A workspace holds one variant of the server only: install {target}"
                 + $" or {obstacle.Other}, not both.";
-            break;
-          case Clash.ModName:
-            yield return $"{target} and {obstacle.Other} are mods of the same mod name, so only"
-                + " one of them can be installed.";
             break;
           case Clash.RoleBuild:
             yield return $"{target} and {obstacle.Other} are two builds of one package: install"

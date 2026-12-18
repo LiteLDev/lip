@@ -45,64 +45,59 @@ internal class AmbiguousPathException(string path, IReadOnlyList<string> names)
 
 /// Installs and uninstalls packages (prot/lip-workspace.7.scd, "Installing and uninstalling").
 ///
-/// Installing writes the files of the assets of the entry, in order (step 2): each asset is
-/// mounted at its index; "self" and "zip" assets carry out their placements, "mcmod" assets are
-/// written whole into the mod directory. The mod directory is named by the mod
-/// name, the "name" of the manifest.json of the mcmod asset (Candidate.GetModManifests); lip
-/// writes that manifest.json as it is, like any other file. "mcpack", "mcaddon" and "mcworld"
-/// assets write the packs and the world they hold (BedrockContent); the files of a world are
-/// owned by no package.
+/// Built-in asset types are ONLY "self" and "zip" (carrying out their placements). Any other asset
+/// type is delegated to Host.IAssetHandler (prot/lip-sdk.3.scd, "Host interfaces"); if no handler
+/// is configured or Handles returns false, planning fails early with ERR_PKG_UNSUPPORTED_ASSET.
 ///
-/// Ownership: a file is owned by a package when the package wrote it. A file that exists when it
-/// would be written and matches preserve is kept and not written, so it is not owned by the
-/// package; whether it exists is decided then, after the hook commands that ran before it.
-///
-/// The write rules are checked twice: when planning, against the workspace as the earlier
-/// changes of the operation are planned to leave it, so that a failure changes nothing
-/// (prot/lip-workspace.7.scd, "Atomicity" rule 1); and at each write, against the workspace and
-/// the owners as they are then (FileOwners), which decides.
-///
-/// The mods directory is never deleted, and remove_files never matches it (so a directory
-/// pattern naming it removes nothing). .lip, where lip keeps the lock, is never written, deleted
-/// or matched. On Windows, these checks and ownership see a path by its long names (LongName),
-/// so that an 8.3 short name such as "LIP~1" cannot name .lip or a file of another package.
-/// Elsewhere, on a file system that ignores case (as macOS does by default), they see each name
-/// that exists as the file system spells it, so that ".LIP" or "MODS" cannot name .lip or mods,
-/// nor "Mods/a.dll" a file "mods/a.dll" of another package.
-///
-/// When the paths of the workspace are case-insensitive (WorkspacePaths.IgnoresCase: a Windows
-/// platform, and lip does not run on Windows), every path is compared and matched ignoring the
-/// case of A-Z, and each name in it that exists is spelled as the existing entry whose name
-/// equals it so, wherever the file system tells case apart: a file is written in place of the
-/// existing file and below the existing directories its path names, and a path naming more than
-/// one of them is a failure (prot/lip-workspace.7.scd, "Environment and layout").
+/// Protected directories (EngineOptions.ProtectedDirs) are never deleted by purge or
+/// empty-directory cleanup. .lip, where lip keeps the lock, is never written, deleted or matched.
 internal partial class McmodInstaller(
     IFileSystem fileSystem,
     ICommandRunner? commandRunner,
     IUserInteraction userInteraction,
-    IReporter? reporter = null) {
+    IReporter? reporter = null,
+    IAssetHandler? assetHandler = null) {
   private readonly IFileSystem _fs = fileSystem;
   private readonly ICommandRunner? _commandRunner = commandRunner;
   private readonly IUserInteraction _ui = userInteraction;
   private readonly IReporter _reporter = reporter ?? HostEnvironment.NullReporter;
+  private readonly IAssetHandler? _assetHandler = assetHandler;
 
   /// Whether the file system of each workspace root ignores case (IgnoresCase), once known.
   private readonly ConcurrentDictionary<string, bool> _ignoresCase = new(StringComparer.Ordinal);
 
   /// Plans installing the package into the workspace as the view shows it, and adds the planned
   /// writes to the view. Fetches the archive and the assets (a dry run reports the plan too).
-  /// Throws McmodInstallException when the package cannot be installed, e.g. when a file is
-  /// owned by another installed package.
+  /// Throws McmodInstallException when the package cannot be installed, e.g. when an asset type is
+  /// unsupported or a file is owned by another installed package.
   public async Task<PackagePlan> PlanInstall(
-      Candidate candidate, InstallContext context, WorkspaceView view) {
+      Candidate candidate,
+      InstallContext context,
+      WorkspaceView view,
+      CancellationToken cancellationToken = default) {
     Package package = candidate.Package;
     PackageEntry entry = package.Entry;
     string name = package.Identity;
     string label = Label(package);
     string root = _fs.Path.GetFullPath(context.WorkspaceRoot);
-    WorkspacePaths paths = WorkspacePaths.For(context.Environment);
+    WorkspacePaths paths = WorkspacePaths.For(context.Environment, context.ProtectedDirs);
     RunTrace.Write("install", $"Planning to install {label} from {candidate.Source}"
         + $" into {root} ({candidate.Assets.Count} assets)");
+
+    // Fail early with ERR_PKG_UNSUPPORTED_ASSET before downloading or writing anything if any
+    // non-built-in asset type is not handled by the host's IAssetHandler.
+    for (int i = 0; i < entry.Assets.Count; i++) {
+      EntryAsset asset = entry.Assets[i];
+      if (!asset.IsBuiltIn) {
+        string assetType = asset.Type.ToToml();
+        if (_assetHandler is null || !_assetHandler.Handles(assetType)) {
+          throw new LipException(
+              ErrorCodes.PkgUnsupportedAsset,
+              $"Cannot install {label}: asset {i} has type \"{assetType}\", which is not handled"
+              + " by the host's AssetHandler.");
+        }
+      }
+    }
 
     // Every asset is obtained before anything is written or run.
     List<(string Mount, ISource Source)> mounts = [];
@@ -120,23 +115,25 @@ internal partial class McmodInstaller(
     }
 
     MountSource source = new(mounts);
-    (List<PlannedWrite> plan, List<BedrockPack> packs, List<string> worlds) =
-        await Plan(candidate, source, root, context, view, paths);
-    foreach (PlannedWrite write in plan) {
-      view.AddFile(write.FullPath);
+    (List<InternalPlannedWrite> plan, Dictionary<string, JsonElement> assetData) =
+        await Plan(candidate, source, mounts, root, context, view, paths, cancellationToken);
+    foreach (InternalPlannedWrite write in plan) {
+      if (!write.Keep) {
+        view.AddFile(write.FullPath);
+      }
     }
 
     // Whether a file matching preserve is kept is decided when it is written, after the hook
     // commands before it (prot/lip-workspace.7.scd, "Installing and uninstalling"); the plan
     // expects the workspace as it is.
     RunTrace.Write("install", $"{name}: {plan.Count(w => !w.Keep)} files to write,"
-        + $" {plan.Count(w => w.Keep)} existing files matching preserve to keep");
+        + $" {plan.Count(w => w.Keep)} existing files to keep");
 
     if (context.DryRun) {
       // The caller tells the user what the package would install; the files are for the trace.
-      foreach (PlannedWrite write in plan) {
+      foreach (InternalPlannedWrite write in plan) {
         RunTrace.Write("install", write.Keep
-            ? $"Would keep {write.Target} (preserved)"
+            ? $"Would keep {write.Target}"
             : $"Would write {write.Target}");
       }
     } else {
@@ -162,26 +159,26 @@ internal partial class McmodInstaller(
 
     steps.AddRange(plan.Select(w => new WriteStep(
         w.Target, w.FullPath, w.Source, w.SourceKey, entry.PreserveFiles, w.Keep, false,
-        w.Owned)));
+        w.Owned, w.SkipIfExists)));
     if (entry.Hooks.PostInstall.Count > 0) {
       steps.Add(new ScriptStep("post_install", entry.Hooks.PostInstall));
     }
 
     return new PackagePlan(name, root, OwnedFiles(plan), steps, paths) {
       Hooks = entry.Hooks,
-      Packs = packs,
-      Worlds = worlds,
+      AssetData = assetData.Count > 0 ? assetData : null,
+      AssetTypes = [.. entry.Assets.Select(a => a.Type.ToToml()).Distinct(StringComparer.Ordinal)],
       OverridableOwners = context.OverridableOwners ?? new HashSet<string>(),
     };
   }
 
   /// Plans uninstalling the package from the workspace as the view shows it, and adds the
   /// planned deletions to the view. A dry run reports the plan.
-  public async Task<PackagePlan> PlanUninstall(
+  public Task<PackagePlan> PlanUninstall(
       LockedPackage package, InstallContext context, WorkspaceView view) {
     PackageEntry entry = LockedEntry(package, context.Environment);
     string root = _fs.Path.GetFullPath(context.WorkspaceRoot);
-    WorkspacePaths paths = WorkspacePaths.For(context.Environment);
+    WorkspacePaths paths = WorkspacePaths.For(context.Environment, context.ProtectedDirs);
     RunTrace.Write("install", $"Planning to uninstall {package.Identity} {package.Version}"
         + $" from {root} ({package.Files.Count} owned files recorded)");
 
@@ -239,7 +236,7 @@ internal partial class McmodInstaller(
     foreach (PathGlob glob in entry.RemoveFiles) {
       foreach ((string path, bool isDirectory) in EnumerateMatches(root, glob, view, paths)) {
         if (isDirectory) {
-          if (!paths.IsModsDirectory(path) && directorySet.Add(path)) {
+          if (!paths.IsProtectedDirectory(path) && directorySet.Add(path)) {
             directories.Add(path);
           }
         } else if (!IsOwnedByAnother(path) && !restoreSet.Contains(path) && fileSet.Add(path)) {
@@ -295,7 +292,7 @@ internal partial class McmodInstaller(
         string relative = _fs.Path.GetRelativePath(root, dir)
             .Replace(_fs.Path.DirectorySeparatorChar, '/');
         if (!view.DirectoryExists(dir) || !view.IsEmpty(dir)
-            || paths.IsModsDirectory(relative)) {
+            || paths.IsProtectedDirectory(relative)) {
           break;
         }
 
@@ -312,14 +309,11 @@ internal partial class McmodInstaller(
 
     RunTrace.Write("install", $"{package.Identity}: {files.Count} files and"
         + $" {steps.OfType<DeleteDirectoryStep>().Count()} directories to delete");
-    return new PackagePlan(package.Identity, root, [], steps, paths) {
+    return Task.FromResult(new PackagePlan(package.Identity, root, [], steps, paths) {
       Hooks = entry.Hooks,
-      // The packs to deactivate (prot/lip-workspace.7.scd, "Bedrock content").
-      Packs = entry.Assets.Any(a => a.Type is AssetType.Mcpack or AssetType.Mcaddon)
-          ? BedrockContent.OwnedPacks(
-              package.Files.Select(NormalizeRelative), paths, context.Bedrock)
-          : [],
-    };
+      AssetData = package.AssetData,
+      AssetTypes = [.. entry.Assets.Select(a => a.Type.ToToml()).Distinct(StringComparer.Ordinal)],
+    });
   }
 
   /// Runs the steps of a plan, making every file change through the transaction, and returns the
@@ -382,8 +376,13 @@ internal partial class McmodInstaller(
               overriddenOwner = owner;
             }
 
-            // An existing file matching preserve is kept, unless this write overrides another
-            // package's file (prot/lip-workspace.7.scd, "Installing and uninstalling").
+            // An existing file with SkipIfExists, or matching preserve (unless overriding another
+            // package's file), is kept (prot/lip-workspace.7.scd, "Installing and uninstalling").
+            if (write.SkipIfExists && _fs.File.Exists(full)) {
+              RunTrace.Write("install", $"{plan.Name}: keeping the existing {target} (skip_if_exists)");
+              break;
+            }
+
             if (overriddenOwner is null && MatchesAny(write.Preserve, target, paths)
                 && _fs.File.Exists(full)) {
               RunTrace.Write("install", $"{plan.Name}: keeping the existing {target} (preserve)");
@@ -564,7 +563,7 @@ internal partial class McmodInstaller(
     foreach (PathGlob glob in step.Purge) {
       foreach ((string path, bool isDirectory) in EnumerateMatches(plan.Root, glob, now, paths)) {
         if (isDirectory) {
-          if (!paths.IsModsDirectory(path)) {
+          if (!paths.IsProtectedDirectory(path)) {
             directories.Add(path);
           }
         } else {
@@ -606,7 +605,7 @@ internal partial class McmodInstaller(
           dir = _fs.Path.GetDirectoryName(dir)) {
         string relative = _fs.Path.GetRelativePath(plan.Root, dir)
             .Replace(_fs.Path.DirectorySeparatorChar, '/');
-        if (paths.IsModsDirectory(relative)) {
+        if (paths.IsProtectedDirectory(relative)) {
           break;
         }
         Schedule(dir);
@@ -707,32 +706,72 @@ internal partial class McmodInstaller(
   /// Where asset i is mounted in the source of a package.
   private static string Mount(int i) => i.ToString(CultureInfo.InvariantCulture);
 
+  /// Writes a journaled file returned by IAssetHandler.FinalizeAssetsAsync inside the active
+  /// transaction (prot/lip-sdk.3.scd, "Host interfaces").
+  public async Task WriteJournaledFileAsync(
+      string root,
+      string relativePath,
+      byte[] content,
+      WorkspacePaths paths,
+      WorkspaceTransaction transaction,
+      CancellationToken cancellationToken) {
+    string normalized = NormalizeRelative(relativePath);
+    string[] segments = IsSafeRelativePath(normalized)
+        ? [.. normalized.Split('/').Where(s => s != ".")]
+        : [];
+    if (segments.Length == 0) {
+      throw new McmodInstallException(
+          $"AssetHandler returned an invalid file path '{relativePath}'.",
+          code: ErrorCodes.PkgFileConflict);
+    }
+
+    if (segments.Any(paths.IsInvalidName)) {
+      throw new McmodInstallException(
+          $"AssetHandler returned a path '{relativePath}' that is invalid on Windows.",
+          code: ErrorCodes.PkgFileConflict);
+    }
+
+    string target = LongName(root, string.Join('/', segments), paths)
+        ?? throw new McmodInstallException(
+            $"Cannot resolve long name for '{relativePath}'.");
+    if (paths.IsLipPath(target)) {
+      throw new McmodInstallException(
+          $"AssetHandler attempted to write '{target}' inside {LockStore.LipDirectory}.",
+          code: ErrorCodes.PkgFileConflict);
+    }
+
+    string full = ToFullPath(root, target);
+    if (!IsInside(root, full)) {
+      throw new McmodInstallException(
+          $"AssetHandler attempted to write '{target}' outside the workspace.",
+          code: ErrorCodes.PkgFileConflict);
+    }
+
+    await using MemoryStream stream = new(content, writable: false);
+    await transaction.WriteFile(full, stream, cancellationToken);
+  }
+
   /// Plans the writes of step 2 of installing a package (prot/lip-workspace.7.scd, "Installing and
   /// uninstalling").
-  private async Task<(List<PlannedWrite> Writes, List<BedrockPack> Packs, List<string> Worlds)>
+  private async Task<(List<InternalPlannedWrite> Writes, Dictionary<string, JsonElement> AssetData)>
       Plan(
       Candidate candidate,
       MountSource source,
+      IReadOnlyList<(string Mount, ISource Source)> mounts,
       string root,
       InstallContext context,
       WorkspaceView view,
-      WorkspacePaths paths) {
+      WorkspacePaths paths,
+      CancellationToken cancellationToken) {
     Package package = candidate.Package;
     string label = Label(package);
     PackageEntry entry = package.Entry;
-    // The mod directory of each asset of type "mcmod" (prot/lip-workspace.7.scd, "Terms").
-    Dictionary<int, string> modDirectories = [];
-    foreach (ModManifest modManifest in await candidate.GetModManifests()) {
-      modDirectories[modManifest.Asset] = $"{WorkspaceLayout.ModsDirectory}/{modManifest.Name}/";
-      RunTrace.Write("install", $"{label}: the mod directory of asset {modManifest.Asset} is"
-          + $" {modDirectories[modManifest.Asset]}");
-    }
 
-    // Target (workspace-relative) -> source and key. Later writes of the same target win.
+    // Target (workspace-relative) -> source, key, owned, skipIfExists. Later writes win.
     List<string> order = [];
-    Dictionary<string, (string Target, ISource Source, string Key, bool Owned)> targets =
+    Dictionary<string, (string Target, ISource Source, string Key, bool Owned, bool SkipIfExists)> targets =
         new(paths.Comparer);
-    void Add(string target, ISource from, string key, bool owned = true) {
+    void Add(string target, ISource from, string key, bool owned = true, bool skipIfExists = false) {
       // "a/./b" is "a/b". Windows drops trailing dots and spaces, which would alias another
       // path, e.g. one in .lip or owned by another package, and takes ':' for an alternate data
       // stream; so does Wine for a Windows platform.
@@ -743,13 +782,15 @@ internal partial class McmodInstaller(
         throw new McmodInstallException(
             $"Cannot install {label}: its package file places a file at '{target}', which is not a"
             + " valid path inside the workspace (a relative path with '/' separators and without"
-            + " '..'). Report this to the author of the package.");
+            + " '..'). Report this to the author of the package.",
+            code: ErrorCodes.PkgFileConflict);
       }
       if (segments.Any(paths.IsInvalidName)) {
         throw new McmodInstallException(
             $"Cannot install {label}: its package file places a file at '{target}', which is not a"
             + " valid path on Windows (a name in it ends with '.' or a space, or contains ':')."
-            + " Report this to the author of the package.");
+            + " Report this to the author of the package.",
+            code: ErrorCodes.PkgFileConflict);
       }
       target = LongName(root, string.Join('/', segments), paths)
           ?? throw new McmodInstallException(
@@ -759,20 +800,16 @@ internal partial class McmodInstaller(
         throw new McmodInstallException(
             $"Cannot install {label}: its package file places a file at '{target}', inside"
             + $" {LockStore.LipDirectory}, which is reserved for lip. Report this to the author"
-            + " of the package.");
+            + " of the package.",
+            code: ErrorCodes.PkgFileConflict);
       }
       if (!targets.ContainsKey(target)) {
         order.Add(target);
       }
-      targets[target] = (target, from, key, owned);
+      targets[target] = (target, from, key, owned, skipIfExists);
     }
 
-    List<BedrockPack> packs = [];
-    List<string> worlds = [];
-    bool WorldExists(string directory) {
-      string full = ToFullPath(root, LongName(root, directory, paths) ?? directory);
-      return view.DirectoryExists(full) || view.FileExists(full);
-    }
+    Dictionary<string, JsonElement> assetData = new(StringComparer.Ordinal);
 
     // Step 2.
     List<string> keys = [.. source.Keys];
@@ -795,29 +832,47 @@ internal partial class McmodInstaller(
         files.RemoveAll(f => f.Path == packageFile);
       }
 
-      if (asset.Type == AssetType.Mcmod) {
-        foreach ((string path, string key) in files) {
-          Add($"{modDirectories[i]}{path}", source, key);
+      if (!asset.IsBuiltIn) {
+        string assetType = asset.Type.ToToml();
+        JsonElement? existingState = assetData.TryGetValue(assetType, out JsonElement prev)
+            ? prev
+            : null;
+        using SourceArchiveReader reader = new(mounts[i].Source);
+        AssetPlanResult result = await _assetHandler!.PlanInstallAsync(
+            new AssetPlanRequest(
+                root,
+                package.Identity,
+                package.Version.ToString(),
+                assetType,
+                asset.Origin,
+                reader,
+                existingState),
+            cancellationToken);
+        if (result.State is { ValueKind: JsonValueKind.Object } stateObj) {
+          assetData[assetType] = stateObj.Clone();
         }
 
-        continue;
-      }
+        foreach (Host.PlannedWrite pw in result.Writes) {
+          ISource writeSource;
+          string writeKey;
+          if (pw.Content is not null) {
+            writeKey = pw.SourceKey ?? pw.Dest;
+            writeSource = new SingleFileSource(writeKey, pw.Content);
+          } else if (pw.SourceArchive is not null && pw.SourceKey is not null) {
+            writeSource = new ArchiveReaderSource(pw.SourceArchive);
+            writeKey = pw.SourceKey;
+          } else if (pw.SourceKey is not null) {
+            writeSource = source;
+            writeKey = $"{prefix}{pw.SourceKey}";
+          } else {
+            throw new McmodInstallException(
+                $"Cannot install {label}: AssetHandler planned a write to '{pw.Dest}' with"
+                + " neither content nor source key.");
+          }
 
-      // Bedrock content (prot/lip-workspace.7.scd, "Bedrock content").
-      if (asset.Type.IsBedrockContent()) {
-        BedrockPlan bedrock = await BedrockContent.Plan(
-            label, i, asset, new BedrockContent.AssetFiles(source, files), WorldExists,
-            context.Bedrock);
-        foreach (BedrockWrite write in bedrock.Writes) {
-          Add(write.Target, write.Source, write.Key, write.Owned);
+          Add(pw.Dest, writeSource, writeKey, owned: pw.Owned, skipIfExists: pw.SkipIfExists);
         }
 
-        foreach (BedrockPack pack in bedrock.Packs) {
-          packs.RemoveAll(p => p.Id == pack.Id);
-          packs.Add(pack);
-        }
-
-        worlds.AddRange(bedrock.Worlds.Where(w => !worlds.Contains(w, paths.Comparer)));
         continue;
       }
 
@@ -849,15 +904,16 @@ internal partial class McmodInstaller(
           code: ErrorCodes.PkgFileConflict);
     }
 
-    List<PlannedWrite> plan = [];
+    List<InternalPlannedWrite> plan = [];
     HashSet<string> checkedDirectories = new(paths.Comparer);
     foreach (string normalized in order) {
-      (string target, ISource from, string key, bool owned) = targets[normalized];
+      (string target, ISource from, string key, bool owned, bool skipIfExists) = targets[normalized];
       string full = ToFullPath(root, target);
       if (!IsInside(root, full)) {
         throw new McmodInstallException(
             $"Cannot install {label}: its package file places a file at '{target}', which is"
-            + " outside the workspace. Report this to the author of the package.");
+            + " outside the workspace. Report this to the author of the package.",
+            code: ErrorCodes.PkgFileConflict);
       }
       if (view.DirectoryExists(full)) {
         throw new McmodInstallException(
@@ -876,12 +932,12 @@ internal partial class McmodInstaller(
       }
 
       bool isOverride = owned && owners.ContainsKey(normalized);
-      plan.Add(new PlannedWrite(
-          target, from, key, full,
-          !isOverride && MatchesAny(entry.PreserveFiles, target, paths) && view.FileExists(full),
-          owned));
+      bool keep = (skipIfExists && view.FileExists(full))
+          || (!isOverride && MatchesAny(entry.PreserveFiles, target, paths) && view.FileExists(full));
+      plan.Add(new InternalPlannedWrite(
+          target, from, key, full, keep, owned, skipIfExists));
     }
-    return (plan, packs, worlds);
+    return (plan, assetData);
   }
 
   /// Plans the writes of one placement of a "self" or "zip" asset (prot/lip-workspace.7.scd,
@@ -939,7 +995,7 @@ internal partial class McmodInstaller(
     }
   }
 
-  private static List<string> OwnedFiles(List<PlannedWrite> plan) =>
+  private static List<string> OwnedFiles(List<InternalPlannedWrite> plan) =>
       [.. plan.Where(w => !w.Keep && w.Owned).Select(w => w.Target)];
 
   // Hook commands get the environment variables of the host, and none of lip's own.
@@ -1025,9 +1081,9 @@ internal partial class McmodInstaller(
 
     int? maxDepth = segments[literal..].Contains("**") ? null : segments.Length - literal;
     if (literal == segments.Length) {
-      // A literal directory path. mods is never matched, so a pattern naming it removes nothing
-      // below it either.
-      if (paths.IsModsDirectory(longStart)) {
+      // A literal directory path. Protected directories are never matched, so a pattern naming
+      // one removes nothing below it either.
+      if (paths.IsProtectedDirectory(longStart)) {
         yield break;
       }
       yield return (longStart.TrimEnd('/'), true);
@@ -1073,14 +1129,13 @@ internal partial class McmodInstaller(
             ? start + path[longStart.Length..]
             : path;
         string suffix = info.IsDirectory ? "/" : "";
-        // A path below mods does not match only because mods does (prot/lip-workspace.7.scd,
-        // "Installing and uninstalling").
-        int slash = path.IndexOf('/', StringComparison.Ordinal);
-        bool belowMods = slash >= 0 && paths.IsModsDirectory(path[..slash]);
+        // A path below a protected directory does not match only because that directory does
+        // (prot/lip-workspace.7.scd, "Installing and uninstalling").
+        bool belowProtected = paths.IsBelowProtectedDirectory(path, out int minSegments);
         bool matched = all
-            || (!(info.IsDirectory && paths.IsModsDirectory(path))
+            || (!(info.IsDirectory && paths.IsProtectedDirectory(path))
                 && glob.IsMatch(
-                    spelled + suffix, minSegments: belowMods ? 2 : 0,
+                    spelled + suffix, minSegments: belowProtected ? minSegments : 0,
                     ignoreCase: paths.IgnoresCase));
         if (matched) {
           yield return (path, info.IsDirectory);
@@ -1307,11 +1362,12 @@ internal partial class McmodInstaller(
   private static bool StartsWithDrive(string path) =>
       path.Length >= 2 && char.IsAsciiLetter(path[0]) && path[1] == ':';
 
-  private record PlannedWrite(
+  private record InternalPlannedWrite(
       string Target,
       ISource Source,
       string SourceKey,
       string FullPath,
       bool Keep,
-      bool Owned = true);
+      bool Owned = true,
+      bool SkipIfExists = false);
 }

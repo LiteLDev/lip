@@ -4,23 +4,24 @@ using System.Net;
 using System.Text;
 using Lip.Cli.Host;
 using Lip.Cli.Infrastructure;
+using Lip.Cli.Internal;
+using Lip.Cli.Modules.Catalog;
+using Lip.Cli.Modules.CurseForge;
 using Lip.Cli.Servers;
 using Lip.Cli.Tests.Infrastructure;
 using Lip.Cli.Tui;
 using Lip.Cli.Tui.I18n;
 using Lip.Cli.Workspaces;
-using Lip.Sdk.Catalog;
 using Lip.Sdk.Config;
-using Lip.Sdk.CurseForge;
 using Lip.Sdk.Engine;
 using Lip.Sdk.Host;
 using Lip.Sdk.Ids;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Mcmod;
 using Semver;
+using CliCurseForge = Lip.Cli.Modules.CurseForge.CurseForge;
 using GameSetup = Lip.Cli.Host.GameSetup;
 using IUserInteraction = Lip.Cli.Infrastructure.IUserInteraction;
-using SdkCurseForge = Lip.Sdk.CurseForge.CurseForge;
 using TuiContext = Lip.Cli.Tui.AppContext;
 
 namespace Lip.Cli.Tests.Tui;
@@ -189,7 +190,8 @@ public sealed class TuiHarness : IDisposable {
         }
       },
     });
-    using (SdkTestHooks.Use(Fs)) {
+    using (SdkTestHooks.Use(Fs))
+    using (CliFileSystem.Use(Fs)) {
       Run = Task.Run(App.Run);
     }
   }
@@ -204,6 +206,7 @@ public sealed class TuiHarness : IDisposable {
       };
     }));
     SdkTestHooks.Bind(env, fs);
+    CliFileSystem.Bind(env, fs);
     return Catalog.Open(new CatalogOptions("server", GameSetup.ServerPlatform), new HostServices(env));
   }
 
@@ -213,7 +216,8 @@ public sealed class TuiHarness : IDisposable {
     if (read is null) {
       TestEnvironment disabled = new();
       SdkTestHooks.Bind(disabled, fs);
-      return SdkCurseForge.Open("", new HostServices(disabled));
+      CliFileSystem.Bind(disabled, fs);
+      return CliCurseForge.Open("", new HostServices(disabled));
     }
 
     TestEnvironment env = new(transport: new FakeHttpHandler((req, _) => {
@@ -225,7 +229,8 @@ public sealed class TuiHarness : IDisposable {
           : new HttpResponseMessage(HttpStatusCode.NotFound));
     }));
     SdkTestHooks.Bind(env, fs);
-    return SdkCurseForge.Open("test-api-key", new HostServices(env));
+    CliFileSystem.Bind(env, fs);
+    return CliCurseForge.Open("test-api-key", new HostServices(env));
   }
 
   /// Creates a LipWorkspace bound to fs and optional fake archive provider / config dir /
@@ -242,6 +247,7 @@ public sealed class TuiHarness : IDisposable {
       HttpMessageHandler? transport = null) {
     TestEnvironment env = new(configDir: configDir, transport: transport);
     SdkTestHooks.Bind(env, fs, archives);
+    CliFileSystem.Bind(env, fs);
     HostServices host = new(
         env,
         GameProvider: gameProvider ?? new FakeGameProvider(fs),
@@ -249,7 +255,9 @@ public sealed class TuiHarness : IDisposable {
         Reporter: new UserInteractionReporter(interaction),
         Confirmer: confirmer ?? new UserInteractionConfirmer(interaction, workspaceRoot: () => workspace) {
           Game = GameConsent.Always,
-        });
+        },
+        AssetHandler: new CliAssetHandler(fs),
+        SourceProvider: new CliSourceProvider(fs, env, CurseForgeApiKey.Value));
     return new LipWorkspace(fs, interaction, host, workspace, hookOutput);
   }
 
@@ -344,6 +352,7 @@ public sealed class TuiHarness : IDisposable {
     get {
       TestEnvironment env = new();
       SdkTestHooks.Bind(env, Fs);
+      CliFileSystem.Bind(env, Fs);
       return Lip.Sdk.Config.Config.Open(new HostServices(env), Root);
     }
   }
@@ -617,6 +626,7 @@ public static class TestClients {
         }
 
         SdkTestHooks.UnbindPath(root);
+        CliFileSystem.UnbindPath(root);
         return;
       }
       catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
@@ -694,6 +704,7 @@ public static class TestClients {
       FileSystem fs, IUserInteraction interaction, Func<Stream> hookOutput, string root,
       ISystemPreparer? systemPreparer = null) {
     SdkTestHooks.BindPath(root, fs);
+    CliFileSystem.BindPath(root, fs);
     return TuiHarness.CreateWorkspace(
         fs,
         interaction,

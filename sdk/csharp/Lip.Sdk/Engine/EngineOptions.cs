@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Lip.Sdk.Versions;
 
 namespace Lip.Sdk.Engine;
@@ -9,31 +10,8 @@ public sealed record EngineOptions(
     string Platform,
     string? GithubProxy = null,
     bool LegacyRoleVariants = false,
-    BedrockLayout? BedrockLayout = null,
-    string? CurseForgeApiKey = null) {
+    IReadOnlyList<string>? ProtectedDirs = null) {
   internal static EngineOptions Server { get; } = new("server", "win-x64");
-}
-
-/// Directories of Bedrock content in a workspace (prot/lip-workspace.7.scd, "Bedrock content").
-public sealed record BedrockLayout(
-    string BehaviorPacks,
-    string ResourcePacks,
-    string Worlds,
-    bool ActivatesLevel = false,
-    string? UnavailableReason = null,
-    string SkinPacks = "",
-    string? WorldsUnavailableReason = null,
-    IReadOnlyList<string>? TargetWorlds = null) {
-  internal static BedrockLayout Server { get; } =
-      new("behavior_packs", "resource_packs", "worlds", ActivatesLevel: true);
-
-  internal static BedrockLayout GameData(string directory) {
-    string prefix = directory.Trim('/') is { Length: > 0 } trimmed ? trimmed + "/" : "";
-    return new($"{prefix}behavior_packs", $"{prefix}resource_packs", $"{prefix}minecraftWorlds");
-  }
-
-  internal static BedrockLayout Unavailable(string reason) =>
-      new("behavior_packs", "resource_packs", "worlds", UnavailableReason: reason);
 }
 
 /// Options for InstallAsync, UpdateAsync, UninstallAsync and SetupAsync (prot/lip-sdk.3.scd,
@@ -96,9 +74,9 @@ public sealed record InstalledPackage(
     bool Explicit,
     string Ref,
     IReadOnlyList<string> Files,
-    IReadOnlyList<string>? Worlds = null);
+    IReadOnlyDictionary<string, JsonElement>? AssetData = null);
 
-/// A local content package read by EngineFactory.ReadLocalAsync (prot/lip-sdk.3.scd, "engine").
+/// A local content package read by Engine.ReadLocalAsync (prot/lip-sdk.3.scd, "engine").
 public sealed record LocalPackage(
     string Id,
     string Version,

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Lip.Sdk.PackageFile;
 using Lip.Sdk.Sources;
 
@@ -16,12 +17,12 @@ internal sealed record PackagePlan(
     IReadOnlyList<string> OwnedFiles,
     IReadOnlyList<PlannedStep> Steps,
     WorkspacePaths Paths) {
-  /// For an install, the packs its Bedrock content assets write; for an uninstall, the packs of
-  /// the package (prot/lip-workspace.7.scd, "Bedrock content").
-  public IReadOnlyList<BedrockPack> Packs { get; init; } = [];
+  /// Per-asset-type opaque state produced by IAssetHandler.PlanInstallAsync (for install) or read
+  /// from state.json (for uninstall).
+  public IReadOnlyDictionary<string, JsonElement>? AssetData { get; init; }
 
-  /// For an install, the world directories of its "mcworld" assets (workspace-relative).
-  public IReadOnlyList<string> Worlds { get; init; } = [];
+  /// Distinct asset types declared by the package's selected entry.
+  public IReadOnlyList<string> AssetTypes { get; init; } = [];
 
   /// Folded identities of installed packages whose files this package may override
   /// (strict transitive dependencies, prot/lip-workspace.7.scd, "Installing and uninstalling").
@@ -73,8 +74,8 @@ internal sealed record ScriptStep(string Stage, IReadOnlyList<string> Commands) 
 /// one is kept instead. PlannedKeep: whether the file is kept with the workspace as planned,
 /// i.e. unless hook commands change it. Executable: whether the file written gets the mode 0755
 /// when lip does not run on Windows (prot/lip-package.7.scd, "The server"). Owned: whether the
-/// package owns the file it writes; the files of a world are owned by no package
-/// (prot/lip-workspace.7.scd, "Bedrock content").
+/// package owns the file it writes. SkipIfExists: whether the write is skipped if the target
+/// already exists.
 internal sealed record WriteStep(
     string Target,
     string FullPath,
@@ -83,7 +84,8 @@ internal sealed record WriteStep(
     IReadOnlyList<PathGlob> Preserve,
     bool PlannedKeep = false,
     bool Executable = false,
-    bool Owned = true) : PlannedStep;
+    bool Owned = true,
+    bool SkipIfExists = false) : PlannedStep;
 
 /// Restores a file that the package being uninstalled had overridden, from its saved copy under
 /// .lip/overrides/&lt;Backup&gt;, returning ownership to Owner.
