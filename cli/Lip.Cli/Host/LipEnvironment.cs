@@ -7,9 +7,9 @@ using Lip.Sdk.Host;
 namespace Lip.Cli.Host;
 
 /// What lip tells the SDK about the system for an invocation (IEnvironment): its directories
-/// (LipDirectories, prot/lip-userspace.7.scd, "Directories"); the time zone of the system and, on
+/// (LipDirectories, protocol/lip-userspace.7.scd, "Directories"); the time zone of the system and, on
 /// Windows, the display language and the format locale of the user, elsewhere LC_ALL,
-/// LC_MESSAGES and LANG of the invocation (prot/config.toml.5.scd, "Region"); the proxy of the
+/// LC_MESSAGES and LANG of the invocation (protocol/config.toml.5.scd, "Region"); the proxy of the
 /// system; the environment variables of the invocation; and the HTTP transport.
 public sealed class LipEnvironment : IEnvironment {
   private readonly Invocation _invocation;
@@ -100,7 +100,7 @@ public sealed class LipEnvironment : IEnvironment {
     return proxy;
   }
 
-  /// Whether this invocation is in mainland China (prot/config.toml.5.scd, "Region").
+  /// Whether this invocation is in mainland China (protocol/config.toml.5.scd, "Region").
   public bool IsMainlandChina() => Config.IsMainlandChina(TimeZone, Locales);
 
   private static string HostPlatform() {

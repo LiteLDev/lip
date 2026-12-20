@@ -28,10 +28,10 @@ public sealed class AppOptions {
     get; init;
   }
 
-  /// Reads the catalogue (prot/lip-tui.1.scd, "Catalogue").
+  /// Reads the catalogue (protocol/lip-tui.1.scd, "Catalogue").
   public required CatalogClient Catalog { get; init; }
 
-  /// Reads CurseForge for Resources (prot/lip-tui.1.scd, "CurseForge").
+  /// Reads CurseForge for Resources (protocol/lip-tui.1.scd, "CurseForge").
   public CurseForgeClient? CurseForge { get; init; }
 
   /// The version of lip.
@@ -44,7 +44,7 @@ public sealed class AppOptions {
   public DeepLink? Link { get; init; }
 
   /// The absolute path of the file that the interface is started for by lip --open
-  /// (prot/lip-uri.7.scd, "Opening a file"), or null. As for a link, the working directory is
+  /// (protocol/lip-uri.7.scd, "Opening a file"), or null. As for a link, the working directory is
   /// not added to the workspace list. A modpack file adds a workspace from it on the Workspace
   /// page, the user choosing the folder only; any other file opens OpenFileDialog for it.
   public string? OpenFile { get; init; }
@@ -60,12 +60,12 @@ public sealed class AppOptions {
   public ServerSessions? Servers { get; init; }
 
   /// Whether the server lock of a workspace, an absolute path, is held
-  /// (prot/lip-workspace.7.scd, "Server lock"): whether a lip runs its server. Called off the
+  /// (protocol/lip-workspace.7.scd, "Server lock"): whether a lip runs its server. Called off the
   /// thread of the interface, about once a second for every workspace of the list.
   /// ServerLock.IsHeld on the file system of the workspaces when not given.
   public Func<string, bool>? ServerLockHeld { get; init; }
 
-  /// Checks that GitHub is reached (prot/lip-tui.1.scd, "GitHub reachability"); the check is
+  /// Checks that GitHub is reached (protocol/lip-tui.1.scd, "GitHub reachability"); the check is
   /// not made when not given.
   public Func<string?, CancellationToken, Task<string?>>? ProbeGithub { get; init; }
 
@@ -73,11 +73,11 @@ public sealed class AppOptions {
   public IServerSetup? ServerSetup { get; init; }
 
   /// Whether the servers that the interface starts are managed servers, which quitting leaves
-  /// running (prot/lip-tui.1.scd, "Server"): when not given, whether the daemon carries out
+  /// running (protocol/lip-tui.1.scd, "Server"): when not given, whether the daemon carries out
   /// the interface.
   public bool? ManagedServers { get; init; }
 
-  /// The client language (prot/lip-tui.1.scd, "Language"), or null when there is none.
+  /// The client language (protocol/lip-tui.1.scd, "Language"), or null when there is none.
   public Language? ClientLanguage { get; init; }
 
   /// lip self-update with the client, only checking when the flag is set.
@@ -102,7 +102,7 @@ public sealed class AppOptions {
   public Func<DateTimeOffset>? Now { get; init; }
 }
 
-/// The interface (prot/lip-tui.1.scd): the commands of lip, the catalogue and the server, in
+/// The interface (protocol/lip-tui.1.scd): the commands of lip, the catalogue and the server, in
 /// one full-screen program of a top bar, a sidebar of pages, the page shown, and dialogs above
 /// it. The top bar shows the selected workspace, which the Workspace page selects.
 /// Everything but the reading of keys and the work of the commands happens on the thread that
@@ -147,7 +147,7 @@ public sealed partial class App {
   private readonly List<Page> _pages = [];
   // The client of the selected workspace.
   private LipWorkspace _client;
-  // The selected workspace (prot/lip-tui.1.scd, "Workspaces").
+  // The selected workspace (protocol/lip-tui.1.scd, "Workspaces").
   private string _workspace;
   private Language? _configuredLanguage;
   private Task _languageSaved = Task.CompletedTask;
@@ -352,7 +352,7 @@ public sealed partial class App {
     _contentFocused = content;
   }
 
-  /// Opens the workspace picker (prot/lip-tui.1.scd, "Workspaces"): the workspace list of the
+  /// Opens the workspace picker (protocol/lip-tui.1.scd, "Workspaces"): the workspace list of the
   /// Workspace page in a dialog, for a flow that needs another workspace selected first.
   internal void ChooseWorkspace() => Show(new WorkspacePicker());
 
@@ -402,7 +402,7 @@ public sealed partial class App {
     }
   }
 
-  /// The interface language (prot/lip-tui.1.scd, "Language"): the value of language, read
+  /// The interface language (protocol/lip-tui.1.scd, "Language"): the value of language, read
   /// without writing a file, otherwise the client language, otherwise English.
   private void ReadLanguage() {
     try {
@@ -609,7 +609,7 @@ public sealed partial class App {
       });
 
   /// Quits the interface: at once when its servers are managed servers or none runs, otherwise
-  /// once the servers of this process, which it asks to stop, have exited (prot/lip-tui.1.scd,
+  /// once the servers of this process, which it asks to stop, have exited (protocol/lip-tui.1.scd,
   /// "Server").
   private void QuitOnceServersStopped() {
     IReadOnlyList<WorkspaceServer> running = _managed ? [] : _servers.Running();
@@ -855,7 +855,7 @@ public sealed partial class App {
 
   /// Starts the server of the selected workspace unless it runs: its managed server, or, when
   /// lip itself carries out the interface, a server that this process runs
-  /// (prot/lip-tui.1.scd, "Server"). A failure before the server starts is shown.
+  /// (protocol/lip-tui.1.scd, "Server"). A failure before the server starts is shown.
   internal void StartServer(string title) {
     string workspace = _workspace;
     Task? started = _servers.For(workspace).Start(

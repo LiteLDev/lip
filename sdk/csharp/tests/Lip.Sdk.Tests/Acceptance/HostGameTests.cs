@@ -4,10 +4,10 @@ using Semver;
 
 namespace Lip.Sdk.Tests.Acceptance;
 
-/// The game belongs to the host (D3′ and D6′ of the SDK alignment; prot/lip-sdk.3.scd, "Host
-/// interfaces"; prot/lip-workspace.7.scd, "The game"):
+/// The game belongs to the host (D3′ and D6′ of the SDK alignment; protocol/lip-sdk.3.scd, "Host
+/// interfaces"; protocol/lip-workspace.7.scd, "The game"):
 /// - The SDK never downloads a build of the game: the builds of the server, from
-///   www.minecraft.net, are an effect of the host lip (prot/effects.yaml).
+///   www.minecraft.net, are an effect of the host lip (protocol/effects.yaml).
 /// - The game is installed or changed only by a setup (lip setup, or lip install of a modpack),
 ///   through GameProvider.install before the transaction; plain lip install never changes it
 ///   (InstallWithoutGameTests).
@@ -35,7 +35,7 @@ public sealed class HostGameTests : IDisposable {
   }
 
   /// Every file of the workspace with its content, but the lock of the workspace, which any
-  /// operation may create (prot/lip-workspace.7.scd, "The .lip directory").
+  /// operation may create (protocol/lip-workspace.7.scd, "The .lip directory").
   private SortedDictionary<string, string> Snapshot() => new(
       _ws.Fs.AllFiles
           .Where(f => f.StartsWith(_ws.Root, StringComparison.Ordinal)
@@ -80,7 +80,7 @@ public sealed class HostGameTests : IDisposable {
   }
 
   /// lip install never changes the game: a package that needs another version of the game
-  /// than the workspace has cannot be installed, and nothing changes (prot/lip-install.1.scd,
+  /// than the workspace has cannot be installed, and nothing changes (protocol/lip-install.1.scd,
   /// "The game and the loader"). Changing the game is lip setup.
   [Theory]
   [InlineData("bds")]

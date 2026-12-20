@@ -4,7 +4,7 @@ using GithubProxy = Lip.Sdk.Config.GithubProxyHelper;
 
 namespace Lip.Sdk.Tests.Config;
 
-/// github_proxy (prot/config.toml.5.scd, "User configuration"): a GitHub request for the URL U
+/// github_proxy (protocol/config.toml.5.scd, "User configuration"): a GitHub request for the URL U
 /// is sent to the URI, followed by "/" unless it ends with "/", followed by U.
 public class GithubProxyTests {
   [Theory]

@@ -5,7 +5,7 @@ using Lip.Sdk.PackageFile;
 namespace Lip.Sdk.Tests.Mcmod;
 
 /// The build of the game of a workspace, as lip run chooses the server by it
-/// (prot/lip-run.1.scd; prot/lip-package.7.scd, "The game").
+/// (protocol/lip-run.1.scd; protocol/lip-package.7.scd, "The game").
 public class GameBuildTests {
   [Theory]
   // A state file of lip before the game record: the server package, by its variant.

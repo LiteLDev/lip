@@ -4,8 +4,8 @@ using Semver;
 
 namespace Lip.Sdk.Tests.Mcmod.Resolution;
 
-/// Resolve(source, range, environment) (prot/lip-package.7.scd, "Resolution"), with package files
-/// and with tooth.json files (prot/lip-compatibility.7.scd, "tooth.json"), over in-memory
+/// Resolve(source, range, environment) (protocol/lip-package.7.scd, "Resolution"), with package files
+/// and with tooth.json files (protocol/lip-compatibility.7.scd, "tooth.json"), over in-memory
 /// archives.
 public class ResolverTests {
   private const string Spec = "github.com/user/pkg";
@@ -71,7 +71,7 @@ public class ResolverTests {
   private static string MarkerOf(Candidate candidate) =>
       Assert.Single(candidate.Package.Entry.Dependencies).Source.Target["example.com/marker/".Length..];
 
-  // Entries (prot/lip-package.7.scd, "Resolution" step 2)
+  // Entries (protocol/lip-package.7.scd, "Resolution" step 2)
 
   [Fact]
   public async Task Resolve_Url_SelectsEntryOfExactSideAndPlatform() {
@@ -191,7 +191,7 @@ public class ResolverTests {
     Assert.Equal("example.com/local", Assert.Single(file.Candidates).Package.Identity);
   }
 
-  // Modpack files and the client game (prot/lip-package.7.scd, "Local paths", "The client
+  // Modpack files and the client game (protocol/lip-package.7.scd, "Local paths", "The client
   // game" and "Resolution")
 
   /// The file: source of a local file whose package file is lipToml.
@@ -249,7 +249,7 @@ public class ResolverTests {
   [Fact]
   public async Task Resolve_ClientModpackFile_NamesTheGameByEitherId() {
     // Arrange: github.com/LiteLDev/bds is an alias of the game github.com/LiteLDev/minecraft
-    // on either side (prot/lip-package.7.scd, "Dependency kinds").
+    // on either side (protocol/lip-package.7.scd, "Dependency kinds").
     Ref withGame = LocalFile("a.mcmodpack", LipToml("modpack.local/a", "1.0.0",
         $"\"\": [ {Entry("client", "win-x64", "\"deps\": { \"@modpack\": \"*\", \"github.com/LiteLDev/minecraft\": \"1.21.130\" }")} ]"));
     Ref withServer = LocalFile("b.mcmodpack", LipToml("modpack.local/b", "1.0.0",
@@ -352,7 +352,7 @@ public class ResolverTests {
     Assert.Single(second.Candidates);
   }
 
-  // Remote repositories (prot/lip-package.7.scd, "Remote repositories")
+  // Remote repositories (protocol/lip-package.7.scd, "Remote repositories")
 
   [Fact]
   public async Task Resolve_RemoteRepository_TakesEveryVersionTagInPrecedenceOrder() {
@@ -474,7 +474,7 @@ public class ResolverTests {
     Assert.Empty(_warnings);
   }
 
-  // Ranges (prot/lip-package.7.scd, "Terms": SemVersionRange.Parse semantics)
+  // Ranges (protocol/lip-package.7.scd, "Terms": SemVersionRange.Parse semantics)
 
   [Theory]
   [InlineData(">=1.0.0 <2.0.0", "1.5.0,1.0.0")]
@@ -709,7 +709,7 @@ public class ResolverTests {
     Assert.Equal(moved ? 1 : 0, _archives.Opened.Count - opened);
   }
 
-  // Refs (prot/lip-package.7.scd, "Remote repositories")
+  // Refs (protocol/lip-package.7.scd, "Remote repositories")
 
   [Fact]
   public async Task Resolve_VersionRef_OpensCommitOfTagByIdentity() {
@@ -847,7 +847,7 @@ public class ResolverTests {
 
   [Fact]
   public async Task PinCommit_VersionRef_ResolvesToRecordedCommitAfterTagMoved() {
-    // Arrange (prot/lip-workspace.7.scd, "Operations": @<version> gives the same commit when
+    // Arrange (protocol/lip-workspace.7.scd, "Operations": @<version> gives the same commit when
     // updating)
     string recorded = _archives.AddTag(Spec, "v1.0.0", Simple4(Spec, "1.0.0"));
     _archives.AddTag(Spec, "v1.0.0", Simple4(Spec, "1.0.0"));
@@ -867,7 +867,7 @@ public class ResolverTests {
   [InlineData("branch:main")]
   [InlineData("tag:v1.0.0")]
   public async Task PinCommit_BranchOrTagRef_IsIgnored(string gitRef) {
-    // Arrange (prot/lip-workspace.7.scd, "Operations": branch: and tag: give the commit they point
+    // Arrange (protocol/lip-workspace.7.scd, "Operations": branch: and tag: give the commit they point
     // to now)
     string old = _archives.AddTag(Spec, "v1.0.0", Simple4(Spec, "1.0.0"));
     _archives.AddBranch(Spec, "main", Simple4(Spec, "1.0.0"));
@@ -883,7 +883,7 @@ public class ResolverTests {
     Assert.Equal(now, Assert.Single(result.Candidates).Archive.Commit);
   }
 
-  // tooth.json (prot/lip-compatibility.7.scd, "tooth.json")
+  // tooth.json (protocol/lip-compatibility.7.scd, "tooth.json")
 
   [Fact]
   public async Task Resolve_Format3_DerivesEntryForEnvironment() {
@@ -1004,7 +1004,7 @@ public class ResolverTests {
   [InlineData("#windows")]
   [InlineData("#linux")]
   public async Task Resolve_Server_IsTheVirtualGame(string variant) {
-    // Act: the game is a virtual dependency (prot/lip-package.7.scd, "Dependency kinds"),
+    // Act: the game is a virtual dependency (protocol/lip-package.7.scd, "Dependency kinds"),
     // whose versions are those of the builds list that have a build for the build hint.
     ResolveResult result = await ServerResolver(Builds).Resolve(
         Source(Server + variant), VersionRange.Parse("<1.21.10"), s_server);

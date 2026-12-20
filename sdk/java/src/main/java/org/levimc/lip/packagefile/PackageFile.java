@@ -12,24 +12,24 @@ import java.io.IOException;
 import java.nio.file.Files;
 
 /**
- * The operations of the module {@code packagefile} (prot/lip-sdk.3.scd, "Modules"): the package file
- * (prot/lip.toml.5.scd) and the state file (prot/state.json.5.scd).
+ * The operations of the module {@code packagefile} (protocol/lip-sdk.3.scd, "Modules"): the package file
+ * (protocol/lip.toml.5.scd) and the state file (protocol/state.json.5.scd).
  */
 public final class PackageFile {
     private PackageFile() {
     }
 
-    /** The state file of a workspace, relative to it (prot/lip-workspace.7.scd, "The .lip directory"). */
+    /** The state file of a workspace, relative to it (protocol/lip-workspace.7.scd, "The .lip directory"). */
     public static final String STATE_FILE_NAME = ".lip/state.json";
 
-    /** The journal of a workspace, relative to it (prot/journal.5.scd). */
+    /** The journal of a workspace, relative to it (protocol/journal.5.scd). */
     public static final String JOURNAL_FILE_NAME = ".lip/journal";
 
     /** The file whose lock is the workspace lock, relative to the workspace. */
     public static final String LOCK_FILE_NAME = ".lip/lock";
 
     /**
-     * Reads a {@code lip.toml}: TOML, its templates rendered, validated (prot/lip.toml.5.scd). Fails with
+     * Reads a {@code lip.toml}: TOML, its templates rendered, validated (protocol/lip.toml.5.scd). Fails with
      * {@code ERR_TOML_PARSE} when it is not TOML and {@code ERR_PKG_INVALID_PACKAGE} when it is not a package file.
      */
     public static PackageFileDocument parse(byte[] text) throws LipException {
@@ -42,7 +42,7 @@ public final class PackageFile {
     }
 
     /**
-     * The state file of a workspace (prot/state.json.5.scd); null when it has none. Fails with
+     * The state file of a workspace (protocol/state.json.5.scd); null when it has none. Fails with
      * {@code ERR_PKG_INVALID_STATE} when it cannot be read.
      */
     public static StateFile readState(File workspace) throws LipException {
@@ -56,7 +56,7 @@ public final class PackageFile {
     }
 
     /**
-     * lip pkg init (prot/lip-pkg.1.scd, "lip pkg init"): writes {@code lip.toml} in a directory with exactly the
+     * lip pkg init (protocol/lip-pkg.1.scd, "lip pkg init"): writes {@code lip.toml} in a directory with exactly the
      * members {@code format}, {@code id} (of the options), {@code version} "0.1.0" and one entry for the server on
      * win-x64, and returns it. Fails with {@code ERR_PKG_INVALID_ARGUMENT} when the id is not a package id, and with
      * {@code ERR_PKG_OPERATION_FAILED}, writing nothing, when {@code lip.toml} exists or cannot be written.
@@ -76,7 +76,7 @@ public final class PackageFile {
     }
 
     /**
-     * lip pkg migrate (prot/lip-compatibility.7.scd, "lip pkg migrate"): writes atomically, as {@code lip.toml} in a
+     * lip pkg migrate (protocol/lip-compatibility.7.scd, "lip pkg migrate"): writes atomically, as {@code lip.toml} in a
      * directory, a package file migrated from the {@code tooth.json} there, deletes {@code tooth.json}, and returns
      * the package file. Values that the result needs are asked of {@code answer} before anything is written, and the
      * notes on what was dropped or converted are told to it. Fails, changing nothing, with

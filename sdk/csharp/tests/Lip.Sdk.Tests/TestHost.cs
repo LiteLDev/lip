@@ -6,7 +6,7 @@ using Lip.Sdk.Infrastructure;
 namespace Lip.Sdk.Tests;
 
 /// The host of the SDK in the tests (Host.IEnvironment): the directories of lip as the platform
-/// conventions place them for the user that runs the tests (prot/lip-userspace.7.scd,
+/// conventions place them for the user that runs the tests (protocol/lip-userspace.7.scd,
 /// "Directories"), and the environment variables of the process. It has no time zone or locale:
 /// the tests decide the region (TestRegion).
 internal sealed class TestEnvironment : IEnvironment {
@@ -98,7 +98,7 @@ internal sealed class HookRunner(IHookRunner hooks) : ICommandRunner {
 }
 
 /// Runs hook commands for real, as lip does on the system that runs the tests: cmd /s /c on
-/// Windows, sh -c elsewhere (prot/lip-workspace.7.scd, "Running programs"), without Wine.
+/// Windows, sh -c elsewhere (protocol/lip-workspace.7.scd, "Running programs"), without Wine.
 internal sealed class ShellCommandRunner : ICommandRunner {
   public async Task<int> RunAsync(
       string directory,

@@ -7,7 +7,7 @@ using Spectre.Console.Cli;
 
 namespace Lip.Cli.Commands;
 
-/// lip self-update (prot/lip-self-update.1.scd).
+/// lip self-update (protocol/lip-self-update.1.scd).
 public class SelfUpdateCommand(
     LipWorkspace workspace, IUserInteraction userInteraction, CommandOutput output)
     : AsyncCommand<SelfUpdateCommand.Settings> {

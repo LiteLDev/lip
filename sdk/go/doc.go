@@ -1,4 +1,4 @@
-// Package lip is the root package of the Go SDK of lip (prot/lip-sdk.3.scd):
+// Package lip is the root package of the Go SDK of lip (protocol/lip-sdk.3.scd):
 // its structured error type Error, CodeOf, and the stable error code constants
 // Code* shared across all 7 core modules:
 //

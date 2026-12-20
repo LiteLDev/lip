@@ -4,7 +4,7 @@ using Lip.Sdk;
 
 namespace Lip.Cli.PackageEditing;
 
-/// Thrown when a lip.toml cannot be edited as a PackageDraft: a key of prot/lip.toml.5.scd
+/// Thrown when a lip.toml cannot be edited as a PackageDraft: a key of protocol/lip.toml.5.scd
 /// holds a value of another type than the one it must have, which the editor has no field for.
 internal sealed class PackageDraftException(string message)
     : LipException(ErrorCodes.PkgInvalidPackage, message);
@@ -18,7 +18,7 @@ internal sealed class PackageDraft {
   public string Logo { get; set; } = "";
   public List<VariantDraft> Variants { get; set; } = [];
 
-  /// What lip pkg init writes (prot/lip-pkg.1.scd), with the id given: the version 0.1.0 and
+  /// What lip pkg init writes (protocol/lip-pkg.1.scd), with the id given: the version 0.1.0 and
   /// one entry of the default variant for the server on win-x64.
   public static PackageDraft New(string id = "") => new() {
     Id = id,
@@ -76,7 +76,7 @@ internal sealed class PackageDraft {
     result["version"] = Version;
 
     // A key that is set keeps its place among the keys; a new one goes after them, so the keys
-    // of a new file are in the order of prot/lip.toml.5.scd.
+    // of a new file are in the order of protocol/lip.toml.5.scd.
     JsonObject info = result["info"] as JsonObject ?? [];
     // A table that was empty already stays.
     bool emptyInfo = info.Parent is not null && info.Count == 0;
@@ -172,7 +172,7 @@ internal sealed class VariantDraft {
   public List<EntryDraft> Entries { get; set; } = [];
 }
 
-/// An entry of a variant (prot/lip.toml.5.scd, "Keys").
+/// An entry of a variant (protocol/lip.toml.5.scd, "Keys").
 internal sealed class EntryDraft {
   public string Side { get; set; } = "server";
   public string Platform { get; set; } = "win-x64";
@@ -188,7 +188,7 @@ internal sealed class EntryDraft {
   /// The entry as it was read, whose other keys ToJson keeps; null for a new entry.
   public JsonObject? Source { get; set; }
 
-  /// The names of the hooks, in the order of prot/lip.toml.5.scd.
+  /// The names of the hooks, in the order of protocol/lip.toml.5.scd.
   public static readonly string[] HookNames =
       ["pre_install", "post_install", "pre_uninstall", "post_uninstall"];
 
@@ -303,13 +303,13 @@ internal sealed class DependencyDraft {
   public string Range { get; set; } = "";
 
   /// The package id of the key, without its variant: a name without '/' stands for a
-  /// repository of LiteLDev (prot/lip.toml.5.scd, "Keys").
+  /// repository of LiteLDev (protocol/lip.toml.5.scd, "Keys").
   public string Id => CliDepKinds.ExpandShorthand(Package.Split('#')[0]);
 }
 
 /// An asset of an entry.
 internal sealed class AssetDraft {
-  /// The types of assets, in the order of prot/lip.toml.5.scd.
+  /// The types of assets, in the order of protocol/lip.toml.5.scd.
   public static readonly string[] Types = ["self", "zip", "mcmod", "mcpack", "mcaddon", "mcworld"];
 
   /// Whether an asset of the type may have place: "self" and "zip".
@@ -320,7 +320,7 @@ internal sealed class AssetDraft {
   public List<string> Urls { get; set; } = [];
   public List<PlaceDraft> Place { get; set; } = [];
 
-  /// The src of an embedded asset (prot/lip.toml.5.scd, "Keys"): the file of the archive of the
+  /// The src of an embedded asset (protocol/lip.toml.5.scd, "Keys"): the file of the archive of the
   /// package that the asset is; null when the asset has none.
   public string? Src { get; set; }
 

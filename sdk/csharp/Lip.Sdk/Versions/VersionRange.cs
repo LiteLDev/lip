@@ -7,7 +7,7 @@ internal interface IVersionConstraint {
   public bool IsSatisfiedBy(SemVersion version);
 }
 
-/// A range (prot/lip-package.7.scd, "Terms"): a string that SemVersionRange.Parse of Semver 3.0.0
+/// A range (protocol/lip-package.7.scd, "Terms"): a string that SemVersionRange.Parse of Semver 3.0.0
 /// accepts with its default options, with the matching semantics of that range.
 internal class VersionRange : IVersionConstraint {
   private VersionRange(string text, SemVersionRange range) {

@@ -3,7 +3,7 @@ using Semver;
 
 namespace Lip.Sdk.Tests.Mcmod;
 
-/// Ranges (prot/lip-package.7.scd, "Terms"): SemVersionRange.Parse of Semver 3.0.0 with its
+/// Ranges (protocol/lip-package.7.scd, "Terms"): SemVersionRange.Parse of Semver 3.0.0 with its
 /// default options.
 public class VersionRangeTests {
   [Theory]

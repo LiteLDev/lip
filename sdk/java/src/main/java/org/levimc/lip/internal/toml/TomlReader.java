@@ -18,7 +18,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Reads a TOML file as the JSON value it represents (prot/lip-protocol.7.scd, "Files"), as lip reads it: TOML 1.0
+ * Reads a TOML file as the JSON value it represents (protocol/lip-protocol.7.scd, "Files"), as lip reads it: TOML 1.0
  * with what lip's reader takes of TOML 1.1 ({@code \e} and {@code \xHH} escapes, inline tables over several lines
  * with a trailing comma, times without seconds). A date-time, a date or a time, and the floats inf and nan, are
  * invalid, and so is a table or an array nested 64 levels below the document, and any U+FFFD in the text. The bytes

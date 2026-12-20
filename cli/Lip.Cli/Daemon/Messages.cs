@@ -28,8 +28,8 @@ public sealed record Welcome(string Version, string Executable, int ProcessId, i
 }
 
 /// The payload of Start: the command and everything of the client that it is carried out with
-/// (prot/lip-daemon.1.scd, "Carrying out a command"). Language is the client language
-/// (prot/lip-tui.1.scd, "Language") as a value of the configuration key language, or empty
+/// (protocol/lip-daemon.1.scd, "Carrying out a command"). Language is the client language
+/// (protocol/lip-tui.1.scd, "Language") as a value of the configuration key language, or empty
 /// when there is none.
 public sealed record Start(
     IReadOnlyList<string> Arguments,

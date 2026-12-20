@@ -32,7 +32,7 @@ const headsRefPrefix = "refs/heads/"
 // archiveHandle is an opened archive: a key naming it in messages and
 // caches, its file tree, and, for a git archive, the commit (lowercase hex)
 // it is the tree of. PackageFile names the local package file
-// (prot/lip-package.7.scd, "Local paths") the archive is made of, whose
+// (protocol/lip-package.7.scd, "Local paths") the archive is made of, whose
 // package cannot have a "self" asset.
 type archiveHandle struct {
 	Key         string
@@ -49,7 +49,7 @@ type archiveHandle struct {
 
 // selfErr is why the archive cannot be the asset of type "self" of its
 // package, or nil: a package read from a local package file alone has no
-// files of its own (prot/lip-workspace.7.scd, "Installing and uninstalling").
+// files of its own (protocol/lip-workspace.7.scd, "Installing and uninstalling").
 func (a *archiveHandle) selfErr() error {
 	if a.PackageFile == "" {
 		return nil
@@ -67,7 +67,7 @@ type specVersion struct {
 }
 
 // archiveProvider obtains archives of sources and assets
-// (prot/lip-package.7.scd, "Sources" and "Resolution" step 1).
+// (protocol/lip-package.7.scd, "Sources" and "Resolution" step 1).
 type archiveProvider interface {
 	// IsProvided reports whether spec is handled by a host SourceProvider
 	// instead of a git remote.

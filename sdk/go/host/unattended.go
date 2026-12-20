@@ -7,7 +7,7 @@ import (
 )
 
 // Unattended is the ready-made Confirmer for hosts that can ask nobody and
-// assume yes (prot/lip-sdk.3.scd, "Unattended hosts"): ConfirmHooks answers
+// assume yes (protocol/lip-sdk.3.scd, "Unattended hosts"): ConfirmHooks answers
 // true and ConfirmGame answers false.
 var Unattended Confirmer = unattended{}
 

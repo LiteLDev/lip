@@ -4,14 +4,14 @@ using Flurl.Http.Testing;
 namespace Lip.Sdk.Tests.Acceptance;
 
 /// The network of a test of the public API: every HTTP request of the SDK goes through it and is
-/// recorded, with its body. The files of levimc.org that conformance/ holds are served as
-/// levimc.org serves them (conformance/README.md, "Sources"); every other URL answers 404, so
+/// recorded, with its body. The files of levimc.org that tests/sdk/conformance/ holds are served as
+/// levimc.org serves them (tests/sdk/conformance/README.md, "Sources"); every other URL answers 404, so
 /// that no test reaches a real host.
 internal sealed class RecordingNetwork : IDisposable {
-  /// Where the catalogue is (prot/lip-catalog.7.scd, "Files").
+  /// Where the catalogue is (protocol/lip-catalog.7.scd, "Files").
   public const string Mods = "https://levimc.org/api/v5/mods/";
 
-  /// The builds list of the server (prot/lip-package.7.scd, "The server").
+  /// The builds list of the server (protocol/lip-package.7.scd, "The server").
   public const string ServerBuilds = "https://levimc.org/api/v5/mc/bds/versions/index.json";
 
   /// The repositories that no program ever reads (D3, D5): the virtual dependencies.
@@ -33,7 +33,7 @@ internal sealed class RecordingNetwork : IDisposable {
   public void Serve(string url, string body) =>
       _http.ForCallsTo(url).RespondWith(() => new StringContent(body));
 
-  /// Serves the file of the catalogue of id from conformance/catalog/mods/.
+  /// Serves the file of the catalogue of id from tests/sdk/conformance/catalog/mods/.
   public void ServeCatalogueFile(string id) => Serve(
       $"{Mods}{id}/index.json",
       File.ReadAllText(Conformance.PathOf(["catalog", "mods", .. id.Split('/'), "index.json"])));
@@ -49,8 +49,8 @@ internal sealed class RecordingNetwork : IDisposable {
   public IReadOnlyList<string> Urls => [.. _http.CallLog.Select(c => c.Request.Url.ToString())];
 
   /// Whether a request named a repository, directly or through a GitHub proxy, which ends with
-  /// the URL it forwards (prot/config.toml.5.scd, "User configuration"), ASCII case-insensitively
-  /// (prot/lip-package.7.scd, "Terms"). The files of levimc.org about it are not the repository.
+  /// the URL it forwards (protocol/config.toml.5.scd, "User configuration"), ASCII case-insensitively
+  /// (protocol/lip-package.7.scd, "Terms"). The files of levimc.org about it are not the repository.
   public bool Contacted(string repository) => Urls.Any(url => NamesRepository(url, repository));
 
   private static bool NamesRepository(string url, string repository) {

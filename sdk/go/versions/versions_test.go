@@ -88,11 +88,11 @@ func TestParseSemVer(t *testing.T) {
 }
 
 // TestConformanceParseGame reads the cases "parse" of
-// conformance/versions/game.json, when the checkout has it.
+// tests/sdk/conformance/versions/game.json, when the checkout has it.
 func TestConformanceParseGame(t *testing.T) {
-	data, err := os.ReadFile(filepath.Join("..", "..", "..", "conformance", "versions", "game.json"))
+	data, err := os.ReadFile(filepath.Join("..", "..", "..", "tests", "sdk", "conformance", "versions", "game.json"))
 	if errors.Is(err, fs.ErrNotExist) {
-		t.Skip("conformance/versions/game.json is not in this checkout")
+		t.Skip("tests/sdk/conformance/versions/game.json is not in this checkout")
 	}
 	if err != nil {
 		t.Fatal(err)

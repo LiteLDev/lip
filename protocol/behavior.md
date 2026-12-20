@@ -1,0 +1,118 @@
+# Behavioral Specification — `lip`
+
+## Purpose
+
+`lip` (the CLI host and the C#, Go, and Java SDKs) manages Minecraft Bedrock workspaces, resolves and installs versioned packages atomically, parses and migrates package files, and exposes a uniform cross-language SDK contract governed by `protocol/`.
+
+## Out of Scope
+
+- `OOS-001`: `lip` and the SDKs SHALL NOT emit telemetry, analytics, or unsolicited network requests outside `protocol/effects.yaml`.
+- `OOS-002`: The SDKs SHALL NOT execute platform-specific host responsibilities (installing or running the game, reading system proxy/locale/directories, running external commands, or handling non-built-in asset types) directly; all such operations belong exclusively to the host via `lip-sdk(3)` host interfaces.
+- `OOS-003`: `lip` SHALL NOT write temporary files to the system temporary directory (`tmpdir: false` in `protocol/effects.yaml`).
+- `OOS-004`: `lip` SHALL NOT write diagnostic messages or logs to `stdout`; `stdout` is reserved strictly for command data output.
+
+## Requirements
+
+### Requirement: REQ-PKG-001 Package Identifier Validation
+WHEN a caller supplies a package identifier, the `lip` SDK SHALL accept only identifiers conforming to `lip-package(7)` ("Package ids") and reject all other strings with `INVALID_PACKAGE_ID`.
+
+#### Scenario: Valid canonical package identifier
+- **GIVEN** a package identifier string `github.com/LiteLDev/LeviOptimize`
+- **WHEN** the identifier is validated by any SDK
+- **THEN** the SDK accepts the identifier as valid
+
+#### Scenario: Invalid package identifier rejected
+- **GIVEN** a string containing whitespace, uppercase scheme prefix, or empty path segments
+- **WHEN** the identifier is validated by any SDK
+- **THEN** the SDK rejects the string with error code `INVALID_PACKAGE_ID`
+
+### Requirement: REQ-PKG-002 Dependency Key Classification
+WHEN a package file declares an entry in `deps`, the `lip` SDK SHALL expand short keys without `/` or leading `@` to `github.com/LiteLDev/<key>`, classify keys into `fake`, `ignored`, `virtual`, or `normal` per `lip-package(7)` ("Dependency kinds"), and reject invalid marker values or unsupported game variants.
+
+#### Scenario: Short dependency key expansion
+- **GIVEN** a `deps` entry `"LeviLamina" = "^1.0.0"`
+- **WHEN** the dependency key is classified
+- **THEN** it expands to `github.com/LiteLDev/LeviLamina` with kind `normal` and default variant `""`
+
+#### Scenario: Invalid fake dependency marker rejected
+- **GIVEN** a `deps` entry `"@library" = "^1.0.0"` whose value is not `"*"`
+- **WHEN** the dependency entry is validated
+- **THEN** the SDK rejects the package file as invalid
+
+### Requirement: REQ-VER-001 Game Build Version Parsing
+WHEN given a server or client game build string, the `lip` SDK SHALL derive its release version `a.b.c` and optional patch version `a.b.c-patch.d` without leading zeros according to `lip-package(7)` ("Game versions"), splitting `c >= 1000` into `c / 100` and `c % 100`.
+
+#### Scenario: Four-part build string
+- **GIVEN** a build string `1.21.90.03`
+- **WHEN** parsed by `parseGame`
+- **THEN** the release version is `1.21.90` and the patch version is `1.21.90-patch.3`
+
+#### Scenario: Non-build string yields no version
+- **GIVEN** a string `not-a-version`
+- **WHEN** parsed by `parseGame`
+- **THEN** both release and patch versions are absent (`null`)
+
+### Requirement: REQ-WKS-001 Atomic Workspace Operations
+IF a workspace install, update, uninstall, or setup operation fails after mutating workspace files, THEN the `lip` engine SHALL roll back all uncommitted mutations using `.lip/journal` and leave `.lip/state.json` consistent with the workspace on disk.
+
+#### Scenario: Rollback on mid-operation failure
+- **GIVEN** an initialized workspace with a valid `.lip/state.json`
+- **WHEN** an install operation fails while placing package assets
+- **THEN** the engine reverts placed files and restores the prior `.lip/state.json` state
+
+### Requirement: REQ-URI-001 Deep Link Round-Trip and Bounds
+WHEN parsing or formatting a `levimc://` URI, the `lip` SDK SHALL reject links exceeding 2048 characters or containing leading/trailing whitespace and format query parameters in canonical order `variant`, `version`, `side` per `lip-uri(7)`.
+
+#### Scenario: Canonical formatting round-trip
+- **GIVEN** a module path, variant, version, and side
+- **WHEN** formatted into a `levimc://` URI and parsed back
+- **THEN** the parsed fields equal the original inputs and parameters appear in `variant`, `version`, `side` order
+
+#### Scenario: Overlong URI rejected
+- **GIVEN** a `levimc://` URI longer than 2048 characters
+- **WHEN** parsed by any SDK
+- **THEN** parsing fails with an error
+
+### Requirement: REQ-SDK-001 Cross-SDK Error Code Parity
+The `lip` SDKs for C#, Go, and Java SHALL declare and report exclusively the canonical error codes defined in `lip-sdk(3)` ("Errors") and `tests/sdk/conformance/sdk/errors.json`, using `OPERATION_FAILED` as the fallback and never reporting retired codes.
+
+#### Scenario: SDK error code table matches conformance fixture
+- **GIVEN** `tests/sdk/conformance/sdk/errors.json`
+- **WHEN** the declared error codes of the C#, Go, and Java SDKs are inspected
+- **THEN** each SDK exposes the exact set of canonical codes and zero retired codes
+
+### Requirement: REQ-SDK-002 Cross-SDK Public API Fidelity
+The C#, Go, and Java SDKs SHALL expose the exact public types and members declared in `protocol/sdk/<language>/` with zero undeclared public API surface.
+
+#### Scenario: Public API audit against language stubs
+- **GIVEN** the compiled public surface of an SDK and its normative stub under `protocol/sdk/<language>/`
+- **WHEN** the public API surface audit runs
+- **THEN** every declared type and member matches with zero missing or undeclared public items
+
+### Requirement: REQ-CLI-001 Stream Separation and Exit Status
+WHEN any `lip` command executes, the `lip` CLI SHALL write command results exclusively to `stdout`, write user-facing diagnostics and errors exclusively to `stderr`, and exit with `0` on success or a documented non-zero status code per `lip(1)` on failure.
+
+#### Scenario: Usage error exits non-zero on stderr
+- **GIVEN** an invocation of `lip` with an unknown option
+- **WHEN** `lip` runs
+- **THEN** `stdout` is empty, an error message is written to `stderr`, and the exit status is non-zero
+
+## Invariants
+
+### Invariant: INV-URI-001 Deep Link Format-Parse Idempotency
+- **Category:** `idempotency`
+- **Verification:** `contract`
+
+The `lip` SDK SHALL guarantee that for every valid deep link tuple `(modulePath, variant, version, side)` within 2048 characters, `parse(format(x))` equals `x` identically across C#, Go, and Java.
+
+### Invariant: INV-WKS-001 State File Atomic Persistence
+- **Category:** `integrity`
+- **Verification:** `contract`
+
+The `lip` engine SHALL write `.lip/state.json` atomically via a `.tmp` sibling rename so no reader ever observes a partially written state file.
+
+### Invariant: INV-SDK-001 Deterministic Conformance Across SDKs
+- **Category:** `determinism`
+- **Verification:** `contract`
+
+The C#, Go, and Java SDKs SHALL produce identical outputs for every language-agnostic fixture in `tests/sdk/conformance/` covering behaviors they implement.

@@ -16,8 +16,8 @@ import java.util.List;
 import java.util.zip.GZIPInputStream;
 
 /**
- * The shared fixtures of the repository's conformance/ directory, which every SDK must pass. The build sets the
- * system property {@code lip.conformance} to it; without it, {@code ../../conformance} of the working directory.
+ * The shared fixtures of the repository's tests/sdk/conformance/ directory, which every SDK must pass. The build sets the
+ * system property {@code lip.conformance} to it; without it, {@code ../../tests/sdk/conformance} of the working directory.
  */
 public final class Conformance {
     private Conformance() {
@@ -25,7 +25,7 @@ public final class Conformance {
 
     public static File dir() {
         String p = System.getProperty("lip.conformance");
-        File d = p != null && !p.isEmpty() ? new File(p) : new File("../../conformance");
+        File d = p != null && !p.isEmpty() ? new File(p) : new File("../../tests/sdk/conformance");
         if (!d.isDirectory()) throw new IllegalStateException("no conformance directory at " + d.getAbsolutePath());
         return d;
     }

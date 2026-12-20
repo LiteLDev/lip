@@ -68,7 +68,7 @@ public sealed class ConnectionOutputStream(FrameWriter writer, byte stream) : St
 
 /// The standard input of the client: each read asks the client for at most as many bytes as it
 /// reads (InputWanted), so that only the bytes that lip reads are taken from the client
-/// (prot/lip-daemon.1.scd, "Carrying out a command").
+/// (protocol/lip-daemon.1.scd, "Carrying out a command").
 public sealed class ConnectionInput(FrameWriter writer) : Stream {
   private readonly object _gate = new();
   private readonly Queue<byte[]> _chunks = new();

@@ -1,7 +1,7 @@
 namespace Lip.Sdk.Sources;
 
 /// An archive of one file held in memory, e.g. the lip.toml of a local package file
-/// (prot/lip-package.7.scd, "Local paths").
+/// (protocol/lip-package.7.scd, "Local paths").
 internal class SingleFileSource(string key, byte[] content) : ISource {
   private readonly string _key = key;
   private readonly byte[] _content = content;

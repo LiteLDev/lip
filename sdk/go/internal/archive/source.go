@@ -1,5 +1,5 @@
 // Package archive holds the file trees packages and assets are installed from
-// (prot/lip-package.7.scd, "Terms" and "Local paths"): ZIP archives validated
+// (protocol/lip-package.7.scd, "Terms" and "Local paths"): ZIP archives validated
 // by content, directory archives, mounted and deferred sources, the package
 // file of an archive and packing a directory into an archive.
 package archive
@@ -20,7 +20,7 @@ type Source interface {
 }
 
 // UnavailableError reports an archive that
-// cannot be obtained or is invalid (prot/lip-package.7.scd, "Sources").
+// cannot be obtained or is invalid (protocol/lip-package.7.scd, "Sources").
 // Error() is only the message; the cause stays reachable through errors.Unwrap.
 type UnavailableError struct {
 	Message string

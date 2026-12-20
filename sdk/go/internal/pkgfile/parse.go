@@ -1,6 +1,6 @@
 // Package pkgfile holds the package file parser, the mod manifest reader
-// and the state file store (prot/lip.toml.5.scd, prot/lip-package.7.scd, "Resolution",
-// prot/state.json.5.scd, prot/lip-compatibility.7.scd, "tooth_lock.json",
+// and the state file store (protocol/lip.toml.5.scd, protocol/lip-package.7.scd, "Resolution",
+// protocol/state.json.5.scd, protocol/lip-compatibility.7.scd, "tooth_lock.json",
 // lip.schema.toml, state.schema.json).
 //
 // Documents are the JSON values of package doc (*doc.Object and friends);
@@ -24,7 +24,7 @@ import (
 )
 
 // FormatError is PackageFormatException: a package file, or an entry of one,
-// is not valid (prot/lip.toml.5.scd). Message is the message for the user;
+// is not valid (protocol/lip.toml.5.scd). Message is the message for the user;
 // Err is the inner exception (nil when none). Newer marks
 // NewerPackageFormatException: the package file is of a format newer than
 // this engine knows, and updating it helps.
@@ -97,7 +97,7 @@ func IntegerMember(root any, key string) (int64, bool) {
 }
 
 // ParseTOML is PackageFileParser.Parse(byte[]): reads lip.toml, a TOML file
-// (prot/lip-protocol.7.scd), and parses it as a package file. A file that is not a
+// (protocol/lip-protocol.7.scd), and parses it as a package file. A file that is not a
 // TOML file of the kind the engine reads is a *FormatError whose Err is the
 // *doc.TOMLError (whose Error() does not name the file).
 func ParseTOML(data []byte) (*pkgmodel.Document, error) {
@@ -109,7 +109,7 @@ func ParseTOML(data []byte) (*pkgmodel.Document, error) {
 		}
 	}
 	// Every string is a Scriban template, rendered before the file is
-	// validated (prot/lip.toml.5.scd): a template that cannot be rendered
+	// validated (protocol/lip.toml.5.scd): a template that cannot be rendered
 	// makes the file not a package file.
 	root, err = migrate.RenderDocument(root)
 	if err != nil {
@@ -122,7 +122,7 @@ func ParseTOML(data []byte) (*pkgmodel.Document, error) {
 }
 
 // Parse is PackageFileParser.Parse(JsonElement): parses and validates a
-// package file (lip.schema.toml, prot/lip.toml.5.scd), checking in a
+// package file (lip.schema.toml, protocol/lip.toml.5.scd), checking in a
 // fixed order and failing on the first problem. Keys the schema does not describe are
 // ignored. The errors are *FormatError.
 func Parse(root any) (*pkgmodel.Document, error) {

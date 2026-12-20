@@ -10,7 +10,7 @@ using Spectre.Console.Cli;
 
 namespace Lip.Cli.Commands;
 
-/// lip pkg export (prot/lip-pkg.1.scd, "lip pkg export").
+/// lip pkg export (protocol/lip-pkg.1.scd, "lip pkg export").
 public class PkgExportCommand(LipWorkspace workspace, IUserInteraction userInteraction)
     : AsyncCommand<PkgExportCommand.Settings> {
   private readonly LipWorkspace _workspace = workspace;

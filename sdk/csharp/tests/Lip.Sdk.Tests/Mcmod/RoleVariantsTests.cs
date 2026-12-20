@@ -8,8 +8,8 @@ using PlannedPackage = Lip.Sdk.Engine.PlannedPackage;
 
 namespace Lip.Sdk.Tests.Mcmod;
 
-/// The role variants of the workspaces of the client (prot/lip-workspace.7.scd, "Role variants";
-/// prot/state.json.5.scd, "The origin of a package file") through the whole pipeline of
+/// The role variants of the workspaces of the client (protocol/lip-workspace.7.scd, "Role variants";
+/// protocol/state.json.5.scd, "The origin of a package file") through the whole pipeline of
 /// WorkspaceHarness, with an engine of the side client (EngineOptions).
 public class RoleVariantsTests {
   /// A package released with a tooth.json at 1.0.0, its client build in "client", and with a
@@ -279,7 +279,7 @@ public class RoleVariantsTests {
   [Fact]
   public async Task Plan_ClientStateOfAnotherPlatform_IsReadForThatPlatform() {
     // Arrange: an instance whose state file records another platform than the engine gives
-    // (prot/lip-workspace.7.scd, "Workspaces of the client").
+    // (protocol/lip-workspace.7.scd, "Workspaces of the client").
     _ws.AddFile(".lip/state.json", """
         { "format": 4, "side": "client", "platform": "android-arm64", "packages": [] }
         """);

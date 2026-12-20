@@ -10,7 +10,7 @@ import (
 	"github.com/LiteLDev/lip/sdk/go/internal/pkgmodel"
 )
 
-// EngineOptions configures the environment of an Engine (prot/lip-sdk.3.scd,
+// EngineOptions configures the environment of an Engine (protocol/lip-sdk.3.scd,
 // "engine"): Side is "server" or "client".
 type EngineOptions struct {
 	Side               string   `json:"side"`
@@ -21,7 +21,7 @@ type EngineOptions struct {
 }
 
 // Open opens an Engine for workspace in the environment of options with host
-// interfaces h (prot/lip-sdk.3.scd, "engine").
+// interfaces h (protocol/lip-sdk.3.scd, "engine").
 func Open(workspace string, opts EngineOptions, h host.Host) (*Engine, error) {
 	switch opts.Side {
 	case "", pkgmodel.SideServer, pkgmodel.SideClient:

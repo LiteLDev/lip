@@ -12,6 +12,6 @@ internal static class CacheKeys {
       $"http-{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(url)))}";
 
   /// What says when and how the Http entry of a URL was received, to revalidate it: the Http key
-  /// followed by ".meta" (prot/lip-userspace.7.scd, "Cache").
+  /// followed by ".meta" (protocol/lip-userspace.7.scd, "Cache").
   public static string HttpMeta(string url) => Http(url) + ".meta";
 }

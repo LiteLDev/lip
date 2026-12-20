@@ -29,7 +29,7 @@ namespace Lip.Cli.Tests.Tui;
 /// What a test replaces of the interface that TuiHarness starts. Everything has a default
 /// that touches neither the network nor the disk.
 public sealed class TuiHarnessOptions {
-  /// The client language (prot/lip-tui.1.scd, "Language").
+  /// The client language (protocol/lip-tui.1.scd, "Language").
   public Language? Language { get; init; } = Lip.Cli.Tui.I18n.Language.En;
 
   /// The size of the terminal.

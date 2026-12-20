@@ -66,7 +66,7 @@ func (e *ResolutionError) Unwrap() []error { return e.Causes }
 // Is matches ErrBuildClash (clashBlocker).
 func (e *ResolutionError) Is(target error) bool { return e.buildClash && target == ErrBuildClash }
 
-// Solve finds the package set S of prot/lip-workspace.7.scd, "Valid states"
+// Solve finds the package set S of protocol/lip-workspace.7.scd, "Valid states"
 // and returns it in the installation order of "Operations"
 // (GraphSolver.SolveGraph). It fails with *ResolutionError when there is none;
 // other errors come from the resolver, the candidates or ctx.
@@ -93,7 +93,7 @@ func Solve(ctx context.Context, p Problem) (*Solution, error) {
 }
 
 // RequestCandidate is GraphSolver.RequestCandidate: how a package satisfies a
-// request (prot/lip-workspace.7.scd, "Valid states" rule 1): the candidate of
+// request (protocol/lip-workspace.7.scd, "Valid states" rule 1): the candidate of
 // the request with its identity, version and commit, or else the package itself
 // when it stands in for a candidate; nil when it does neither.
 func RequestCandidate(ctx context.Context, resolver Resolver, request Request, pkg Candidate) (Candidate, error) {
@@ -827,7 +827,7 @@ func (s *search) reportsClash(lines []string) bool {
 }
 
 // satisfyingMember returns the member that satisfies a requirement
-// (prot/lip-workspace.7.scd, "Valid states": a member that is one of the
+// (protocol/lip-workspace.7.scd, "Valid states": a member that is one of the
 // requirement's candidates, or stands in for one), or nil. It avoids loading
 // every candidate: the loaded candidates are checked first, then (for a remote
 // repository) each member whose identity is that of a loaded candidate is
@@ -967,7 +967,7 @@ func (s *search) preferredCandidate(r *requirement, ch *choices) (Candidate, err
 // candidateIdentities is the folded identities of the candidates of a
 // requirement, or nil when it has none. A remote repository has candidates
 // only of its own package id and the variant of the source
-// (prot/lip-package.7.scd, "Remote repositories"), so their identity is known
+// (protocol/lip-package.7.scd, "Remote repositories"), so their identity is known
 // without reading one, which would read the newest version of the repository
 // even when a member, such as an installed package, is the one to look up. For
 // other sources, and for the refs that the compatibility of tooth.json resolves
@@ -1017,7 +1017,7 @@ func (s *search) readAhead(from int) {
 
 // isPinnedSatisfier: whether a candidate resolved from a remote repository
 // with a ref stands in for a requirement without a ref
-// (prot/lip-workspace.7.scd, "Valid states"): same repository (ignoring ASCII
+// (protocol/lip-workspace.7.scd, "Valid states"): same repository (ignoring ASCII
 // case) and variant, a version in the requirement's range, and a candidate of
 // the requirement to stand in for, of which only one is loaded. A package of a
 // ref thus stands in for the tag versions of its repository, while a

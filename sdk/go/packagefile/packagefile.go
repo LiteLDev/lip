@@ -1,6 +1,6 @@
 // Package packagefile parses and serializes lip.toml, reads state.json, and
-// runs lip pkg init and lip pkg migrate (prot/lip-sdk.3.scd, "packagefile";
-// prot/lip.toml.5.scd; prot/state.json.5.scd).
+// runs lip pkg init and lip pkg migrate (protocol/lip-sdk.3.scd, "packagefile";
+// protocol/lip.toml.5.scd; protocol/state.json.5.scd).
 package packagefile
 
 import (
@@ -16,7 +16,7 @@ import (
 	"github.com/LiteLDev/lip/sdk/go/internal/pkgmodel"
 )
 
-// File paths relative to a workspace root (prot/lip-workspace.7.scd, "The .lip
+// File paths relative to a workspace root (protocol/lip-workspace.7.scd, "The .lip
 // directory").
 const (
 	StateFileName   = ".lip/state.json"
@@ -34,7 +34,7 @@ const (
 )
 
 // Document is a parsed package file with templates rendered
-// (prot/lip.toml.5.scd; spelled PackageFile in prot/lip-sdk.3.scd).
+// (protocol/lip.toml.5.scd; spelled PackageFile in protocol/lip-sdk.3.scd).
 type Document struct {
 	Format   int              `json:"format"`
 	ID       string           `json:"id"`
@@ -45,7 +45,7 @@ type Document struct {
 	raw *pkgmodel.Document
 }
 
-// Info is the info table of a package file (prot/lip.toml.5.scd, "Keys").
+// Info is the info table of a package file (protocol/lip.toml.5.scd, "Keys").
 type Info struct {
 	Name        *string  `json:"name,omitempty"`
 	Description *string  `json:"description,omitempty"`
@@ -59,7 +59,7 @@ type VariantEntries struct {
 	Entries []Entry `json:"entries"`
 }
 
-// Entry is one entry of a variant (prot/lip.toml.5.scd, "Keys").
+// Entry is one entry of a variant (protocol/lip.toml.5.scd, "Keys").
 type Entry struct {
 	Side     string       `json:"side"`
 	Platform string       `json:"platform"`
@@ -85,7 +85,7 @@ type Asset struct {
 	Place []Place  `json:"place"`
 }
 
-// Place is one placement mapping of an asset (prot/lip.toml.5.scd, "Places").
+// Place is one placement mapping of an asset (protocol/lip.toml.5.scd, "Places").
 type Place struct {
 	Src  string `json:"src"`
 	Dest string `json:"dest"`
@@ -99,7 +99,7 @@ type Hooks struct {
 	PostUninstall []string `json:"postUninstall"`
 }
 
-// StateFile is .lip/state.json (prot/state.json.5.scd).
+// StateFile is .lip/state.json (protocol/state.json.5.scd).
 type StateFile struct {
 	Format   int            `json:"format"`
 	Side     string         `json:"side"`
@@ -108,14 +108,14 @@ type StateFile struct {
 	Packages []StatePackage `json:"packages"`
 }
 
-// StateGame is the game recorded in a state file (prot/state.json.5.scd,
+// StateGame is the game recorded in a state file (protocol/state.json.5.scd,
 // game): BuildHint is "", "windows" or "linux".
 type StateGame struct {
 	Build     string `json:"build"`
 	BuildHint string `json:"build_hint,omitempty"`
 }
 
-// StatePackage is an installed package in a state file (prot/state.json.5.scd).
+// StatePackage is an installed package in a state file (protocol/state.json.5.scd).
 type StatePackage struct {
 	Manifest       *Document                  `json:"manifest"`
 	Variant        string                     `json:"variant"`
@@ -129,7 +129,7 @@ type StatePackage struct {
 }
 
 // Override is a file of another installed package overridden by a package
-// (prot/state.json.5.scd).
+// (protocol/state.json.5.scd).
 type Override struct {
 	Path       string `json:"path"`
 	Owner      string `json:"owner"`
@@ -371,7 +371,7 @@ func (d *Document) Serialize() ([]byte, error) {
 }
 
 // SelectEntry selects the entry of variant for side and platform
-// (prot/lip-package.7.scd, "Resolution", step 2); nil when none matches.
+// (protocol/lip-package.7.scd, "Resolution", step 2); nil when none matches.
 func (d *Document) SelectEntry(variant, side, platform string) *Entry {
 	if d == nil {
 		return nil
@@ -410,7 +410,7 @@ func (d *Document) SelectEntry(variant, side, platform string) *Entry {
 	return nil
 }
 
-// Parse reads a lip.toml document with templates rendered (prot/lip.toml.5.scd).
+// Parse reads a lip.toml document with templates rendered (protocol/lip.toml.5.scd).
 func Parse(text []byte) (*Document, error) {
 	m, err := pkgfile.ParseTOML(text)
 	if err != nil {
@@ -423,7 +423,7 @@ func Parse(text []byte) (*Document, error) {
 	return fromModelDocument(m), nil
 }
 
-// ReadState reads the state file of workspace (prot/state.json.5.scd); nil, nil
+// ReadState reads the state file of workspace (protocol/state.json.5.scd); nil, nil
 // when none exists.
 func ReadState(workspace string) (*StateFile, error) {
 	lf, ok, err := pkgfile.LoadWorkspace(workspace)

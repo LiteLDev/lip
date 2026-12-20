@@ -2,7 +2,7 @@ using System.Net.Http;
 
 namespace Lip.Sdk.Host;
 
-/// What the SDK knows of the system through its host (prot/lip-sdk.3.scd, "Host interfaces").
+/// What the SDK knows of the system through its host (protocol/lip-sdk.3.scd, "Host interfaces").
 /// The SDK reads no system directory, environment variable, registry or setting on its own.
 public interface IEnvironment {
   string AppName { get; }

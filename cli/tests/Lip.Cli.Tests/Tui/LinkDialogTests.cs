@@ -14,7 +14,7 @@ using GameSetup = Lip.Cli.Host.GameSetup;
 
 namespace Lip.Cli.Tests.Tui;
 
-/// The interface started for a levimc: link (prot/lip-uri.7.scd), driven by the keys of a fake
+/// The interface started for a levimc: link (protocol/lip-uri.7.scd), driven by the keys of a fake
 /// terminal: it asks before it installs anything, into a folder that the user chooses.
 public sealed class LinkDialogTests {
   private const string Index = """

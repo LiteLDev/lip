@@ -1,5 +1,5 @@
 // Package graph is the dependency solver: it finds the package set S of
-// prot/lip-workspace.7.scd, "Valid states" and orders it for installation
+// protocol/lip-workspace.7.scd, "Valid states" and orders it for installation
 // ("Operations").
 //
 // The resolver plugs in through small interfaces for what a Resolver

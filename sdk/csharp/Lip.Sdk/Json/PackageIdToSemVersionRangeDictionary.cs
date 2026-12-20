@@ -29,7 +29,7 @@ internal class PackageIdToSemVersionRangeDictionary : JsonConverter<Dictionary<P
           ?? throw new JsonException("Expected the name of a dependency, but found none.");
 
       // Any "@" key other than "@modpack" and "@library" is ignored, whatever its value
-      // (prot/lip-package.7.scd, "Dependency kinds").
+      // (protocol/lip-package.7.scd, "Dependency kinds").
       if (DependencyKinds.IsIgnored(propertyName)) {
         if (!reader.Read()) {
           throw new JsonException("The dependencies object ends unexpectedly.");

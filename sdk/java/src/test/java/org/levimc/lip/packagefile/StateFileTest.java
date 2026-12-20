@@ -16,7 +16,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Collections;
 
-/** The state file (prot/state.json.5.scd). */
+/** The state file (protocol/state.json.5.scd). */
 public class StateFileTest {
     private static final String STATE = """
             {

@@ -8,7 +8,7 @@ using Spectre.Console.Cli;
 
 namespace Lip.Cli.Commands;
 
-/// lip run (prot/lip-run.1.scd).
+/// lip run (protocol/lip-run.1.scd).
 public class RunCommand(LipWorkspace workspace) : AsyncCommand<RunCommand.Settings> {
   private readonly LipWorkspace _workspace = workspace;
 

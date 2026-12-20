@@ -1,6 +1,6 @@
 // Package ids holds what the SDK knows of package ids beyond their syntax
 // (which package ref checks): the kinds of the keys of "deps"
-// (prot/lip-package.7.scd, "Dependency kinds"), the short keys of
+// (protocol/lip-package.7.scd, "Dependency kinds"), the short keys of
 // github.com/LiteLDev packages, the virtual dependency on the game and its
 // legacy alias, the fake dependencies (the markers @modpack and @library),
 // and where the versions of a package are listed: the versions of the game
@@ -46,7 +46,7 @@ var ImplicitLibraries = []string{
 
 // HasImplicitLibrary reports whether the entries of the package of an id
 // (or identity, with "#<variant>") are read as if they declared
-// LibraryKey (prot/lip-package.7.scd, "Dependency kinds", the transitional
+// LibraryKey (protocol/lip-package.7.scd, "Dependency kinds", the transitional
 // rule): the id is one of ImplicitLibraries, compared as package ids are
 // (without the white space around it, ASCII case-insensitively).
 func HasImplicitLibrary(id string) bool {
@@ -179,7 +179,7 @@ func ExpandShort(key string) string {
 	return ShortPrefix + key
 }
 
-// ClassifyDependency classifies a key of "deps" (prot/lip-package.7.scd,
+// ClassifyDependency classifies a key of "deps" (protocol/lip-package.7.scd,
 // "Dependency kinds"), in this order: a key that starts with "@" (IsFake),
 // KindFake when it is exactly ModpackKey or LibraryKey and KindIgnored
 // otherwise; a short key,
@@ -283,7 +283,7 @@ func DependencyProblem(key, value string) string {
 type VersionSource int
 
 const (
-	// SourceGit: the version tags of its repository (prot/lip-package.7.scd,
+	// SourceGit: the version tags of its repository (protocol/lip-package.7.scd,
 	// "Remote repositories"), or for a project of CurseForge its files; for
 	// every package but the game, github.com/LiteLDev included.
 	SourceGit VersionSource = iota

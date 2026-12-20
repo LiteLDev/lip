@@ -6,7 +6,7 @@ import java.util.List;
 import org.levimc.lip.Cancel;
 import org.levimc.lip.LipException;
 
-/** Read-only archive interface exchanged between the SDK and host interfaces (prot/lip-sdk.3.scd, "host"). */
+/** Read-only archive interface exchanged between the SDK and host interfaces (protocol/lip-sdk.3.scd, "host"). */
 public interface ArchiveReader extends Closeable {
     List<String> files();
 

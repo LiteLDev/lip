@@ -393,7 +393,7 @@ func (f File) IsRegularFile() bool { return IsRegularFile(f.Mode) }
 // WalkTree lists every non-tree, non-gitlink entry under treeOID
 // recursively: symlinks (120000) and any other non-40000/160000 modes are
 // included. An entry named "", ".", ".." or containing "/" is an
-// UnusableRepositoryError (prot/lip-package.7.scd, "Terms"); a missing or
+// UnusableRepositoryError (protocol/lip-package.7.scd, "Terms"); a missing or
 // non-tree subtree is a ProtocolError.
 func (s *Store) WalkTree(treeOID string) ([]File, error) {
 	var out []File
@@ -466,7 +466,7 @@ func (s *Store) WalkFiles(treeOID string) ([]File, error) {
 }
 
 // isSafeEntryName rejects names a git archive cannot hold
-// (prot/lip-package.7.scd, "Terms").
+// (protocol/lip-package.7.scd, "Terms").
 func isSafeEntryName(name string) bool {
 	switch name {
 	case "", ".", "..":

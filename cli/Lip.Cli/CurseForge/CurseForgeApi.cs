@@ -13,7 +13,7 @@ using Semver;
 namespace Lip.Cli.Modules.CurseForge;
 
 /// The packages of a source curseforge.com/&lt;project&gt;, which lip defines itself from the
-/// files of that project of CurseForge (prot/lip-package.7.scd, "CurseForge").
+/// files of that project of CurseForge (protocol/lip-package.7.scd, "CurseForge").
 internal sealed partial class CurseForgeApi {
   public const string Host = "curseforge.com";
   public const string ApiUrl = "https://api.curseforge.com/v1";

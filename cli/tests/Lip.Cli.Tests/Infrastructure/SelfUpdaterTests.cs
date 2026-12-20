@@ -299,7 +299,7 @@ public class SelfUpdaterTests {
 
     await CreateUpdater().Run(SemVersion.Parse("1.0.0"), false);
 
-    // prot/lip-self-update.1.scd, "Terms": through github_proxy, which the downloader applies.
+    // protocol/lip-self-update.1.scd, "Terms": through github_proxy, which the downloader applies.
     _downloader.Verify(d => d.DownloadFile(
         It.Is<Url>(u => u.ToString() == AssetUrl("v1.1.0", "lip-1.1.0-win-x64.zip")),
         It.IsAny<IFileInfo>(), It.IsAny<Action<Url>?>()), Times.Once);

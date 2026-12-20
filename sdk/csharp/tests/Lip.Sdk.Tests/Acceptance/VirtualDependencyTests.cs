@@ -3,7 +3,7 @@ using Lip.Sdk.Mcmod;
 
 namespace Lip.Sdk.Tests.Acceptance;
 
-/// The virtual dependencies (D3′ of the SDK alignment; prot/lip-package.7.scd, "Dependency
+/// The virtual dependencies (D3′ of the SDK alignment; protocol/lip-package.7.scd, "Dependency
 /// kinds"): github.com/LiteLDev/minecraft[#v], the game of the workspace, v being its build
 /// ("", windows or linux), and its legacy alias github.com/LiteLDev/bds[#v], read as
 /// minecraft[#v]. Both are satisfied by the game that the workspace has, and neither repository

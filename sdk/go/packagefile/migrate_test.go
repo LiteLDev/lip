@@ -177,7 +177,7 @@ func clientBuildBase(label string) (string, bool) {
 }
 
 func TestMigrateAgreesWithDeriveConformance(t *testing.T) {
-	f, err := os.Open(filepath.Join("..", "..", "..", "conformance", "migrate", "derive.jsonl.gz"))
+	f, err := os.Open(filepath.Join("..", "..", "..", "tests", "sdk", "conformance", "migrate", "derive.jsonl.gz"))
 	if err != nil {
 		t.Fatal(err)
 	}

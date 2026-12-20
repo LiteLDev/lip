@@ -17,7 +17,7 @@ import (
 	"github.com/LiteLDev/lip/sdk/go/internal/dirs"
 )
 
-// HTTPCache is the package download cache (prot/lip-userspace.7.scd, "Cache")
+// HTTPCache is the package download cache (protocol/lip-userspace.7.scd, "Cache")
 // together with the download of ZIP archives into it.
 //
 // Entries live at <Root>/<EscapeKey(key)>. A missing entry is written
@@ -68,7 +68,7 @@ func (c *HTTPCache) rep() host.Reporter { return orNop(c.Reporter) }
 
 // checkRoot fails with dirs.ErrNoCacheDir when Root is "": the system
 // temporary directory, or the working directory, is never used instead
-// (prot/lip-userspace.7.scd).
+// (protocol/lip-userspace.7.scd).
 func (c *HTTPCache) checkRoot() error {
 	if c.Root == "" {
 		return dirs.ErrNoCacheDir

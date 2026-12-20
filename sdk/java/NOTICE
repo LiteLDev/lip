@@ -7,7 +7,7 @@ This SDK includes code that originates from LeviLauncher for Android
 (https://github.com/LiteLDev/LeviLauncher-Android), copyright the contributors to LeviLauncher for
 Android, licensed under the Apache License, version 2.0 (licenses/Apache-2.0.txt). That code was
 moved here and modified (packages renamed to org.levimc.lip, Android dependencies replaced by
-injected interfaces, behaviour aligned with prot/ of the lip repository). It is in:
+injected interfaces, behaviour aligned with protocol/ of the lip repository). It is in:
 
 - org.levimc.lip.engine      (from org.levimc.launcher.core.packages.engine)
 - org.levimc.lip.deeplink    (from org.levimc.launcher.core.packages.engine.DeepLink)

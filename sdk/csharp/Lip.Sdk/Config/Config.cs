@@ -6,8 +6,8 @@ using Lip.Sdk.Infrastructure;
 
 namespace Lip.Sdk.Config;
 
-/// Configuration key constants and operations of the module config (prot/lip-sdk.3.scd, "config";
-/// prot/config.toml.5.scd).
+/// Configuration key constants and operations of the module config (protocol/lip-sdk.3.scd, "config";
+/// protocol/config.toml.5.scd).
 public static class Config {
   public const string Language = "language";
 
@@ -46,7 +46,7 @@ public static class Config {
     }
   }
 
-  /// Whether value is a valid github_proxy value (prot/config.toml.5.scd, github_proxy).
+  /// Whether value is a valid github_proxy value (protocol/config.toml.5.scd, github_proxy).
   public static bool IsValidGithubProxy(string value) =>
       value is not null && GithubProxyHelper.IsValid(value);
 
@@ -74,7 +74,7 @@ public static class Config {
         : null;
   }
 
-  /// Checks GitHub reachability through proxy using host's HTTP transport (prot/lip-tui.1.scd,
+  /// Checks GitHub reachability through proxy using host's HTTP transport (protocol/lip-tui.1.scd,
   /// "GitHub reachability").
   public static async Task<bool> ProbeAsync(
       string proxy,
@@ -98,12 +98,12 @@ public static class Config {
     }
   }
 
-  /// Whether timeZone and locales indicate mainland China (prot/config.toml.5.scd, "Region").
+  /// Whether timeZone and locales indicate mainland China (protocol/config.toml.5.scd, "Region").
   public static bool IsMainlandChina(string timeZone, IReadOnlyList<string> locales) =>
       Region.IsMainlandChina(timeZone, locales ?? []);
 
   /// Resolves the HTTP proxy for url from environment variables via getEnv.GetEnv
-  /// (prot/lip.1.scd, ENVIRONMENT); null when none applies.
+  /// (protocol/lip.1.scd, ENVIRONMENT); null when none applies.
   public static Uri? ProxyFromEnvironment(Uri url, IEnvironment getEnv) =>
       HostProxy.FromEnvironment(url, getEnv);
 }

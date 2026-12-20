@@ -251,7 +251,7 @@ final class Manifest {
                 String key = written;
                 if (isVirtualDependency(key)) {
                     // Any "@" key other than "@modpack" and "@library" is ignored, whatever its value
-                    // (prot/lip-package.7.scd, "Dependency kinds"; prot/lip.schema.toml).
+                    // (protocol/lip-package.7.scd, "Dependency kinds"; protocol/schemas/lip.schema.toml).
                     if (!MODPACK_KEY.equals(key) && !LIBRARY_KEY.equals(key)) continue;
                     String range = string(deps, written, true);
                     String problem = checkVirtualDependency(key, range);

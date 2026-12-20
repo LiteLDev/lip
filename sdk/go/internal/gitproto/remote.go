@@ -62,14 +62,14 @@ const (
 type RemoteClient struct {
 	// HTTP is the client to use; nil means defaultHTTPClient.
 	HTTP *http.Client
-	// GithubProxy is the github_proxy setting (prot/config.toml.5.scd),
+	// GithubProxy is the github_proxy setting (protocol/config.toml.5.scd),
 	// e.g. "https://gh-proxy.org/https://github.com"; "" means none.
 	GithubProxy string
 	// TempDir is where fetched packs are written while they are read, as
 	// <guid>.tmp files deleted on close (the package engine passes its cache
 	// directory). It must be set: with "", fetching a pack fails with
 	// ErrNoTempDir (the system temporary directory is never used,
-	// prot/lip-userspace.7.scd).
+	// protocol/lip-userspace.7.scd).
 	TempDir string
 	// Objects keeps the immutable objects read; nil means a cache of the
 	// client's own.

@@ -1,7 +1,7 @@
 namespace Lip.Sdk.Mcmod;
 
 /// One package of the state file, as listed to the user. Variant, Source and Commit are what
-/// the state file records of it (prot/state.json.5.scd): the variant of its source, its
+/// the state file records of it (protocol/state.json.5.scd): the variant of its source, its
 /// source with a local path as a file: URI, and, for a remote repository, the commit its
 /// archive was at.
 internal record InstalledPackage(string Identity, string Version, bool Explicit) {
@@ -19,10 +19,10 @@ internal record InstalledPackage(string Identity, string Version, bool Explicit)
 
   public string? Commit { get; init; }
 
-  /// The package id (prot/lip-sdk.3.scd, "engine", InstalledPackage).
+  /// The package id (protocol/lip-sdk.3.scd, "engine", InstalledPackage).
   public string Id { get; init; } = "";
 
-  /// The "info" of its package file (prot/lip.toml.5.scd): name, description and logo, each
+  /// The "info" of its package file (protocol/lip.toml.5.scd): name, description and logo, each
   /// null when absent, and tags, empty when absent.
   public string? Name { get; init; }
 
@@ -33,7 +33,7 @@ internal record InstalledPackage(string Identity, string Version, bool Explicit)
   public IReadOnlyList<string> Tags { get; init; } = [];
 
   /// Whether its package file was read from a tooth.json, as the state file records it
-  /// (prot/state.json.5.scd, "The origin of a package file"); false when it records nothing.
+  /// (protocol/state.json.5.scd, "The origin of a package file"); false when it records nothing.
   public bool FromToothJson { get; init; }
 
   /// The files it owns, as the state file records them.
@@ -42,30 +42,30 @@ internal record InstalledPackage(string Identity, string Version, bool Explicit)
   /// Per-asset-type opaque state persisted by host AssetHandlers, as the state file records it.
   public IReadOnlyDictionary<string, System.Text.Json.JsonElement>? AssetData { get; init; }
 
-  /// The identity as it is shown (prot/lip.1.scd, "Output"): without levimc.internal/.
+  /// The identity as it is shown (protocol/lip.1.scd, "Output"): without levimc.internal/.
   public string DisplayName => InternalPackages.Display(Identity);
 
   /// The sources of the dependencies of the entry of its package file for the environment of
-  /// the workspace (prot/lip-package.7.scd, "Resolution"); none when that cannot be read.
+  /// the workspace (protocol/lip-package.7.scd, "Resolution"); none when that cannot be read.
   public IReadOnlyList<Ref> Needs { get; init; } = [];
 
   /// The recorded source, or null when what the state file records is no source.
   public Ref? Origin { get; private init; }
 
-  /// Whether the package is the game (prot/lip-setup.1.scd, "Terms").
+  /// Whether the package is the game (protocol/lip-setup.1.scd, "Terms").
   public bool IsGame => VirtualGame.Is(Location);
 
   /// The build hint that the game was installed with ("", "windows" or "linux"); "" for
-  /// any other package (prot/lip-package.7.scd, "Dependency kinds").
+  /// any other package (protocol/lip-package.7.scd, "Dependency kinds").
   public string BuildHint => IsGame && Origin is { } source ? VirtualGame.BuildHint(source) : "";
 
   /// Whether the package is the loader.
   public bool IsLoader => GameSetup.IsLoaderRepository(Location);
 
-  /// The package argument (prot/lip.1.scd, "Package arguments") with which lip update
+  /// The package argument (protocol/lip.1.scd, "Package arguments") with which lip update
   /// updates the package as the interface means it. A remote repository without a ref or at
   /// a version is named without the ref, which moves the package to the highest version tag
-  /// that fits the workspace (prot/lip-update.1.scd). Any other source is named as it is
+  /// that fits the workspace (protocol/lip-update.1.scd). Any other source is named as it is
   /// recorded: a package of a branch, a tag or a commit stays there, a URL is downloaded again
   /// and a local path is read again. The identity when the source cannot be read.
   public string UpdateArgument =>

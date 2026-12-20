@@ -16,7 +16,7 @@ using Spectre.Console.Cli;
 namespace Lip.Cli;
 
 /// Why a command failed: a summary, what the user can do about it, and the failure report
-/// (prot/lip.1.scd) or why it could not be written.
+/// (protocol/lip.1.scd) or why it could not be written.
 public sealed record Failure(
     string Summary,
     IReadOnlyList<string> Hints,
@@ -26,7 +26,7 @@ public sealed record Failure(
     bool Cancelled);
 
 /// Tells the user why a command failed, mapping LipException.Code to CLI-specific hints, and
-/// writes everything known about the failure to a failure report below .lip/logs (prot/lip.1.scd).
+/// writes everything known about the failure to a failure report below .lip/logs (protocol/lip.1.scd).
 public static class ErrorReporter {
   private const string IssuesUrl = "https://github.com/LiteLDev/lip/issues";
   private const int KeptReports = 20;

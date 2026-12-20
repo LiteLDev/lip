@@ -9,7 +9,7 @@ using GameVersion = Lip.Sdk.Versions.GameVersion;
 
 namespace Lip.Cli.Modules.Modpack;
 
-/// Operations of the CLI modpack exporter (prot/lip-pkg.1.scd, "lip pkg export").
+/// Operations of the CLI modpack exporter (protocol/lip-pkg.1.scd, "lip pkg export").
 public static class Modpack {
   public static Task<ModpackPlan> PlanAsync(
       string workspace,

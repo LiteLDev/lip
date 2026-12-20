@@ -32,7 +32,7 @@ var (
 )
 
 // hostErr marks an error returned directly by a host interface so toLipError
-// preserves the host's error untouched (prot/lip-sdk.3.scd, "Errors").
+// preserves the host's error untouched (protocol/lip-sdk.3.scd, "Errors").
 type hostErr struct{ err error }
 
 func (e *hostErr) Error() string { return e.err.Error() }

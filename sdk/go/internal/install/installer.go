@@ -26,7 +26,7 @@ import (
 	"github.com/LiteLDev/lip/sdk/go/internal/txn"
 )
 
-// Installer installs and uninstalls packages (prot/lip-workspace.7.scd,
+// Installer installs and uninstalls packages (protocol/lip-workspace.7.scd,
 // "Installing and uninstalling").
 //
 // Built-in asset types are "self" and "zip" only. Every other asset type is
@@ -79,7 +79,7 @@ type Options struct {
 	SkipHooks bool
 	// OverridableOwners are the folded identities (ref.Fold) of the
 	// installed packages whose files the package may override: its strict
-	// transitive dependencies (prot/lip-workspace.7.scd, "Installing and
+	// transitive dependencies (protocol/lip-workspace.7.scd, "Installing and
 	// uninstalling").
 	OverridableOwners map[string]bool
 }
@@ -91,7 +91,7 @@ type Package struct {
 	ID      string
 	Variant string
 	Version string
-	// Entry is the selected entry (prot/lip-package.7.scd, "Resolution" step
+	// Entry is the selected entry (protocol/lip-package.7.scd, "Resolution" step
 	// 2).
 	Entry *pkgmodel.Entry
 	// Archive is the archive of the package, the asset of type "self".
@@ -454,7 +454,7 @@ func (in *Installer) PlanInstall(ctx context.Context, view *View, opts Options, 
 }
 
 // plan computes the writes of step 2 of installing a package
-// (prot/lip-workspace.7.scd, "Installing and uninstalling").
+// (protocol/lip-workspace.7.scd, "Installing and uninstalling").
 func (in *Installer) plan(ctx context.Context, pkg *Package, m *mounted, root string,
 	opts Options, view *View) ([]plannedWrite, map[string]json.RawMessage, error) {
 	entry := pkg.Entry
@@ -599,7 +599,7 @@ func (in *Installer) plan(ctx context.Context, pkg *Package, m *mounted, root st
 		}
 
 		// The package file of the package is never written
-		// (prot/lip-workspace.7.scd, "Installing and uninstalling" step 2):
+		// (protocol/lip-workspace.7.scd, "Installing and uninstalling" step 2):
 		// its lip.toml, or, for an archive without one, the tooth.json it is
 		// read from.
 		if asset.Type == pkgmodel.AssetSelf {
@@ -723,7 +723,7 @@ func (in *Installer) plan(ctx context.Context, pkg *Package, m *mounted, root st
 type assetFile struct{ path string }
 
 // planPlacement is McmodInstaller.PlanPlacement: the writes of one placement
-// of a "self" or "zip" asset (prot/lip-workspace.7.scd, "Installing and
+// of a "self" or "zip" asset (protocol/lip-workspace.7.scd, "Installing and
 // uninstalling" step 2).
 func planPlacement(lbl string, asset int, placement pkgmodel.Placement, files []assetFile,
 	add func(target, key string) error) error {
@@ -1048,7 +1048,7 @@ func (in *Installer) enumerateMatches(ctx context.Context, root string, glob *pa
 			}
 			// A protected directory never matches, and a path below a protected
 			// directory does not match only because the protected directory does
-			// (prot/lip-workspace.7.scd, "Installing and uninstalling").
+			// (protocol/lip-workspace.7.scd, "Installing and uninstalling").
 			if e.IsDirectory && in.isProtectedDir(path) {
 				if !e.IsLink && (maxDepth == 0 || depth < maxDepth) {
 					if err := walk(e.FullName, false, depth+1); err != nil {
@@ -1334,7 +1334,7 @@ func (in *Installer) WriteFinalizedFiles(tx *txn.Transaction, root string, write
 }
 
 // deleteMatches deletes what uninstallation steps 2-4 match when it runs
-// (prot/lip-workspace.7.scd, "Atomicity" rule 4), beyond what the plan already
+// (protocol/lip-workspace.7.scd, "Atomicity" rule 4), beyond what the plan already
 // deleted.
 func (in *Installer) deleteMatches(ctx context.Context, plan *Plan, step *DeleteMatchesStep,
 	tx *txn.Transaction, owners *FileOwners) error {

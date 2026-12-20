@@ -1,6 +1,6 @@
 // Package sources provides directory archives, ZIP archives and Git protocol
-// version 2 HTTPS remotes (prot/lip-sdk.3.scd, "sources";
-// prot/lip-package.7.scd, "Terms", "Remote repositories").
+// version 2 HTTPS remotes (protocol/lip-sdk.3.scd, "sources";
+// protocol/lip-package.7.scd, "Terms", "Remote repositories").
 package sources
 
 import (
@@ -20,7 +20,7 @@ import (
 	"github.com/LiteLDev/lip/sdk/go/internal/httpclient"
 )
 
-// ArchiveSource is a directory archive or ZIP archive (prot/lip-sdk.3.scd,
+// ArchiveSource is a directory archive or ZIP archive (protocol/lip-sdk.3.scd,
 // "sources"), extending host.ArchiveReader.
 type ArchiveSource interface {
 	host.ArchiveReader
@@ -100,7 +100,7 @@ func Zip(path string) (ArchiveSource, error) {
 }
 
 // ObjectCache keeps git objects fetched by GitRemote in memory for the
-// lifetime of the cache; it writes no file (prot/lip-sdk.3.scd, "sources").
+// lifetime of the cache; it writes no file (protocol/lip-sdk.3.scd, "sources").
 type ObjectCache struct {
 	inner *gitproto.ObjectCache
 }
@@ -111,7 +111,7 @@ func NewObjectCache() *ObjectCache {
 }
 
 // GitRemote reads a git repository over HTTPS using Git protocol version 2
-// with User-Agent "git/2.0 (<appName>)" (prot/lip-sdk.3.scd, "sources").
+// with User-Agent "git/2.0 (<appName>)" (protocol/lip-sdk.3.scd, "sources").
 type GitRemote struct {
 	URL         *url.URL     `json:"url"`
 	Host        host.Host    `json:"-"`

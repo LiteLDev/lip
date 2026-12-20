@@ -5,8 +5,8 @@ using Semver;
 
 namespace Lip.Sdk.Tests.Acceptance;
 
-/// The game through the host (D6′ of the SDK alignment; prot/lip-sdk.3.scd, "Host interfaces";
-/// prot/lip-workspace.7.scd, "The game"; prot/lip-setup.1.scd): a setup, of lip setup or of
+/// The game through the host (D6′ of the SDK alignment; protocol/lip-sdk.3.scd, "Host interfaces";
+/// protocol/lip-workspace.7.scd, "The game"; protocol/lip-setup.1.scd): a setup, of lip setup or of
 /// lip install of a modpack, that needs a game the workspace does not have asks the host
 /// (Confirmer.confirmGame) and, when it agrees, has the host install the game
 /// (GameProvider.install) before the transaction; when it declines, the operation fails and
@@ -21,7 +21,7 @@ public sealed class GameProviderTests : IDisposable {
   public void Dispose() => _net.Dispose();
 
   /// Every file of the workspace with its content, but the lock of the workspace, which any
-  /// operation may create (prot/lip-workspace.7.scd, "The .lip directory").
+  /// operation may create (protocol/lip-workspace.7.scd, "The .lip directory").
   private SortedDictionary<string, string> Snapshot() => new(
       _ws.Fs.AllFiles
           .Where(f => f.StartsWith(_ws.Root, StringComparison.Ordinal)
@@ -167,7 +167,7 @@ public sealed class GameProviderTests : IDisposable {
   }
 
   /// A modpack whose game the workspace has keeps it: the host is asked nothing about the game
-  /// (prot/lip-setup.1.scd: the setup keeps a game of G and of the build B).
+  /// (protocol/lip-setup.1.scd: the setup keeps a game of G and of the build B).
   [Fact]
   public async Task Install_Modpack_GameOfTheWorkspace_IsKept() {
     // Arrange

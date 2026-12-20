@@ -187,7 +187,7 @@ func (h *harness) dirExists(rel string) bool  { return dirExists(h.full(rel)) }
 
 // snapshot is every file (content and hidden attribute), directory and
 // link below the root, except .lip and .lip/lock, whose creation is not a
-// change (prot/lip-workspace.7.scd, "The .lip directory").
+// change (protocol/lip-workspace.7.scd, "The .lip directory").
 func (h *harness) snapshot() map[string]string {
 	h.t.Helper()
 	snap := map[string]string{}

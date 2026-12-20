@@ -8,8 +8,8 @@ or an idea before a large change, so that we can agree on it first. `lip` follow
 
 | Directory | What it holds | License |
 |---|---|---|
-| `prot/` | The lip protocol | LGPL-3.0-only |
-| `conformance/` | Fixtures of the protocol, shared by every implementation | LGPL-3.0-only |
+| `protocol/` | The lip protocol | LGPL-3.0-only |
+| `tests/sdk/conformance/` | Fixtures of the protocol, shared by every implementation | LGPL-3.0-only |
 | `sdk/csharp/` | The C# SDK, the NuGet package `Lip.Sdk` | LGPL-3.0-only |
 | `sdk/go/` | The Go SDK, the module `github.com/LiteLDev/lip/sdk/go` | LGPL-3.0-only |
 | `sdk/java/` | The Java SDK, `com.github.LiteLDev.lip:lip-sdk` on JitPack | LGPL-3.0-only |
@@ -20,30 +20,30 @@ See [License](README.md#license) in the README.
 
 ## The protocol
 
-`prot/` describes what `lip` and the SDKs do as seen from outside: the commands of `lip`, its files, what it reads
-and writes on the disk and on the network. It is the single source of truth. A change of behavior changes `prot/`
+`protocol/` describes what `lip` and the SDKs do as seen from outside: the commands of `lip`, its files, what it reads
+and writes on the disk and on the network. It is the single source of truth. A change of behavior changes `protocol/`
 first, and the code and the documentation follow it; where they disagree with it, they are wrong.
 
-`conformance/` holds cases of the protocol that the CLI and all three SDKs must pass
-([conformance/README.md](conformance/README.md)).
+`tests/sdk/conformance/` holds cases of the protocol that the CLI and all three SDKs must pass
+([tests/sdk/conformance/README.md](tests/sdk/conformance/README.md)).
 
-The pages of `prot/` are manual pages in [scdoc(5)](https://git.sr.ht/~sircmpwn/scdoc) (`prot/<name>.<section>.scd`;
-`scdoc < prot/lip.1.scd > lip.1` builds one), and `prot/effects.yaml` lists every file, network endpoint,
-environment variable and program that `lip` and the SDKs may touch ([lip-protocol(7)](prot/lip-protocol.7.scd)).
-Work in this repository follows [Protocol Coding](https://github.com/futrime/prot-coding)
-(`.claude/skills/prot-coding/SKILL.md`).
+The pages of `protocol/` are manual pages in [scdoc(5)](https://git.sr.ht/~sircmpwn/scdoc) (`protocol/<name>.<section>.scd`;
+`scdoc < protocol/lip.1.scd > lip.1` builds one), `protocol/behavior.md` defines EARS requirements and invariants, and
+`protocol/effects.yaml` lists every file, network endpoint, environment variable and program that `lip` and the SDKs may
+touch ([lip-protocol(7)](protocol/lip-protocol.7.scd)). Work in this repository follows
+[Protocol Coding](https://github.com/futrime/protocol-coding) (`.claude/skills/protocol-coding/SKILL.md`).
 
 ## The SDKs
 
 The three SDKs have one set of capabilities: what one of them can do, the other two can do too, so that `lip` or a
-launcher could be built on any of them. [lip-sdk(3)](prot/lip-sdk.3.scd) defines their API in neutral terms (its
-modules, operations, data types, error codes, progress stages and host interfaces), `prot/sdk/<language>/` declares
+launcher could be built on any of them. [lip-sdk(3)](protocol/lip-sdk.3.scd) defines their API in neutral terms (its
+modules, operations, data types, error codes, progress stages and host interfaces), `protocol/sdk/<language>/` declares
 the spelling of each item in each language, and `sdk/*/README.md` introduces it; the three READMEs share one table of
 capabilities. Each SDK follows the conventions of its language, but names, data structures, paths and effects are the
 same in all three.
 
 - **A change to a capability lands in all three SDKs**, in the same pull request: in `lip-sdk(3)`, in the three
-  `prot/sdk/<language>/` declarations, in the three SDKs, in the fixtures of `conformance/` it concerns, and in the
+  `protocol/sdk/<language>/` declarations, in the three SDKs, in the fixtures of `tests/sdk/conformance/` it concerns, and in the
   table of capabilities of the three READMEs. A capability that only some SDKs have is a bug.
 - **No SDK declares a public item that `lip-sdk(3)` lacks**, except the forms its language requires (disposing or
   closing, `ToString`, equality).
@@ -82,7 +82,7 @@ dotnet publish cli/Lip.Cli -o bin -r win-x64 --self-contained -p:DebugType=embed
 
 ### The Go SDK
 
-The Go SDK (`sdk/go/`) needs the Go version that its `go.mod` names. Its tests read the fixtures in `conformance/`,
+The Go SDK (`sdk/go/`) needs the Go version that its `go.mod` names. Its tests read the fixtures in `tests/sdk/conformance/`,
 so they run in a checkout of the whole repository:
 
 ```
@@ -96,7 +96,7 @@ To try a change of it in LeviLauncher before a release, use a `go.work` there th
 
 ### The Java SDK
 
-The Java SDK (`sdk/java/`) needs JDK 21. Its tests read the fixtures in `conformance/` too:
+The Java SDK (`sdk/java/`) needs JDK 21. Its tests read the fixtures in `tests/sdk/conformance/` too:
 
 ```
 cd sdk/java
@@ -117,18 +117,18 @@ pre-commit install                              # or: prek install
 pre-commit run --all-files                      # run every hook manually
 ```
 
-Each hook runs only when matching files are staged: `scdoc` and `scripts/check-prot-effects.py` for `prot/`,
+Each hook runs only when matching files are staged: `scdoc` and `.claude/skills/protocol-coding/scripts/protocol_validate.py` for `protocol/`,
 `shellcheck` for `.sh` scripts, `dotnet format --verify-no-changes` and `dotnet build -warnaserror -p:EnforceCodeStyleInBuild=true`
 for C#, and `gofmt` / `go vet` for `sdk/go/`.
 
 ### CI
 
-Pull requests are checked by `.github/workflows/pr-check.yml`, which runs path-filtered jobs and exposes a single
-`Merge Ready` status check for the repository ruleset:
+Pull requests to `main` and `release/*` are checked by `.github/workflows/pr-check.yml`, which runs path-filtered,
+offline checks and exposes a single `Merge Ready` status check for the repository ruleset:
 
-- `prot` validates `prot/*.scd` with `scdoc` and `prot/*effects.yaml` with `scripts/check-prot-effects.py`.
-- `cli / lint`, `cli / build`, and `cli / test` lint (`dotnet format`, `shellcheck`, analyzer build), publish trimmed binaries, and test `cli/` across Linux, macOS, and Windows.
-- `sdk-csharp / lint` and `sdk-csharp / test` lint and test `sdk/csharp/` across Linux, macOS, and Windows.
+- `protocol` validates `protocol/*.scd` and `protocol/install.sh/*.scd` with `scdoc` and validates `protocol/` and `protocol/install.sh/` with `.claude/skills/protocol-coding/scripts/protocol_validate.py --strict-warnings`.
+- `cli / lint` and `cli / test` lint (`dotnet format`, `shellcheck`, analyzer build) and run offline `cli/` tests on Linux, macOS, and Windows.
+- `sdk-csharp / lint` and `sdk-csharp / test` lint (`Lip.Sdk`, `Lip.Sdk.Tests`, `Lip.Sdk.RegressionTests`) and run offline `Lip.Sdk.Tests` on Linux, macOS, and Windows.
 - `sdk-go / test` runs `gofmt`, `go vet`, and `go test` for `sdk/go/` on Linux, macOS, and Windows.
 - `sdk-java / test` runs `./gradlew check` for `sdk/java/` on Linux.
 
@@ -136,15 +136,17 @@ Pull requests are checked by `.github/workflows/pr-check.yml`, which runs path-f
 request, `sdk-java / test` fails when the file lists a case that the file on the base branch does not. Fix the
 case instead of listing it.
 
-`.github/workflows/push-check.yml` runs on every push to `main` or a `release/*` branch, and cancels the run of the same
-branch that has not finished. It builds `lip` and tests it end to end: it installs it as a user does (with `install.sh`
-on Linux and macOS, in new `ubuntu:latest` and `debian:stable-slim` containers on Linux, and with the Windows Installer
-package on Windows), as a user without administrator rights where it can, and runs a real server with it. It also
-installs the latest release with `install.sh` on Linux and macOS, and packs the C# (`dotnet pack`) and Java
+`.github/workflows/full-test.yml` runs the complete test suite nightly on `main`, on every push to a `release/*` branch
+(cancelling an earlier unfinished run on the same branch), on manual dispatch, and as the pre-release gate of
+`release.yml`. It runs all linters and unit/conformance tests across the full 6-runner matrix, the live-network
+`Lip.Sdk.RegressionTests`, trimmed self-contained builds for all 5 release targets, end-to-end tests of `lip`
+(installing it with `install.sh` in fresh `ubuntu:latest` and `debian:stable-slim` containers on Linux and as a
+standard user on macOS, or with the Windows Installer package as a standard user on Windows, and running a real
+LeviLamina server), `install.sh` against the latest release, and packaging checks for the C# (`dotnet pack`) and Java
 (`./gradlew publishToMavenLocal`) SDKs.
 
-Pull requests are squash-merged directly into `main` (e.g. `gh pr merge --squash`), so each one becomes a single commit
-on `main`. The title of a pull request follows [Conventional Commits](https://www.conventionalcommits.org/):
+Pull requests are squash-merged directly into `main` or `release/*` (e.g. `gh pr merge --squash`), so each one becomes
+a single commit. The title of a pull request follows [Conventional Commits](https://www.conventionalcommits.org/):
 the release notes, in the [Keep a Changelog](https://keepachangelog.com/) format, list it under Added (`feat`),
 Fixed (`fix`), Changed (`perf`, `refactor`, `revert`, and a breaking change, `type!`) or Removed (a breaking change
 that removes something), and leave out `docs`, `ci`, `test`, `chore`, `style` and `build`.
@@ -152,7 +154,10 @@ that removes something), and leave out `docs`, `ci`, `test`, `chore`, `style` an
 ## Releasing
 
 `lip` and the three SDKs share one version, `X.Y.Z` (with a suffix such as `-beta.1` for a prerelease), and are
-released together by pushing the tag `vX.Y.Z` to the commit to release. `.github/workflows/release.yml` then:
+released together by manually triggering `.github/workflows/release.yml` (`workflow_dispatch`) on a `release/*` branch
+with `version` set to `X.Y.Z` (without a leading `v`). Do not push `v*` or `sdk/go/v*` tags manually: `release.yml`
+validates the branch, SemVer version, unused tags, and Go module path, runs `.github/workflows/full-test.yml` against
+the exact commit being released, and only pushes the tags and publishes if every check passes:
 
 | What | Released as |
 |---|---|
@@ -181,7 +186,7 @@ release of `lip`, not `main`: a change reaches it after a release has the change
 from that release. The pictures of the interface are still made here, by the tests, and committed there (`content/lip/public/screenshots/`): see
 [cli/tests/Lip.Cli.Tests/Tui/Screenshots/README.md](cli/tests/Lip.Cli.Tests/Tui/Screenshots/README.md).
 
-`install.sh`, the script that installs `lip` on Linux and macOS ([install.sh(1)](prot/install.sh.1.scd)), is
+`install.sh`, the script that installs `lip` on Linux and macOS ([install.sh(1)](protocol/install.sh/install.sh.1.scd)), is
 written here, in `cli/install.sh`, and served from the website as `https://levimc.org/lip/install.sh`. When you change it, copy it to
 `content/lip/public/install.sh` there too, so that the website serves the same script.
 

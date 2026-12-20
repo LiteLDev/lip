@@ -48,7 +48,7 @@ internal static class CliHttp {
   }
 }
 
-/// Simple on-disk HTTP cache under IEnvironment.CacheDir (prot/lip-userspace.7.scd, "Cache").
+/// Simple on-disk HTTP cache under IEnvironment.CacheDir (protocol/lip-userspace.7.scd, "Cache").
 internal sealed class CliCache(IFileSystem fs, string cacheDir) {
   private readonly IFileSystem _fs = fs;
   private readonly string _cacheDir = cacheDir;

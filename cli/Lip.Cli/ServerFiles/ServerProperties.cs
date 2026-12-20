@@ -53,7 +53,7 @@ internal sealed record InternalPropertyType(
   }
 }
 
-/// A property of server.properties (prot/lip-tui.1.scd, "Configuration"): a line that does not
+/// A property of server.properties (protocol/lip-tui.1.scd, "Configuration"): a line that does not
 /// start with '#' and contains '='.
 internal sealed class ServerProperty {
   internal ServerProperty(
@@ -85,7 +85,7 @@ internal sealed class ServerProperty {
   public bool Changed => Value != Original;
 }
 
-/// Parsed server.properties document (prot/lip-sdk.3.scd, "serverfiles").
+/// Parsed server.properties document (protocol/lip-sdk.3.scd, "serverfiles").
 public sealed partial class ServerProperties {
   internal const string FileName = "server.properties";
 

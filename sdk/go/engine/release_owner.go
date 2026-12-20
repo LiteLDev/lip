@@ -34,7 +34,7 @@ func asciiEqualFold(a, b string) bool {
 }
 
 // normalizePathPrefix validates and normalizes pathPrefix per
-// prot/lip-sdk.3.scd, "Local package ownership": must be non-empty, relative,
+// protocol/lip-sdk.3.scd, "Local package ownership": must be non-empty, relative,
 // without "..", '\' or U+0000, and must not target ".lip". Returns the
 // normalized prefix ending with "/".
 func normalizePathPrefix(pathPrefix string) (string, bool) {
@@ -67,7 +67,7 @@ func normalizePathPrefix(pathPrefix string) (string, bool) {
 // withoutLocalOwner returns a copy of lf without the single droppable local
 // package owning files under prefix, lf itself when no package owns any file
 // under prefix, or nil when files under prefix belong to more than one package
-// or to an owner that may not be dropped (prot/lip-sdk.3.scd, "Local package
+// or to an owner that may not be dropped (protocol/lip-sdk.3.scd, "Local package
 // ownership").
 func (e *Engine) withoutLocalOwner(lf *pkgmodel.LockFile, prefix string) *pkgmodel.LockFile {
 	fold := runtime.GOOS == "windows" || isWindowsPlatform(lf.Platform)
@@ -136,7 +136,7 @@ func (e *Engine) withoutLocalOwner(lf *pkgmodel.LockFile, prefix string) *pkgmod
 
 // ReleaseLocalOwner drops the state record of a droppable locally-sourced
 // package owning files under pathPrefix without touching workspace files
-// (prot/lip-sdk.3.scd, "Local package ownership").
+// (protocol/lip-sdk.3.scd, "Local package ownership").
 func (e *Engine) ReleaseLocalOwner(ctx context.Context, pathPrefix string) (bool, error) {
 	if ctx != nil {
 		if err := ctx.Err(); err != nil {

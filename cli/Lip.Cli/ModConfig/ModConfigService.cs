@@ -53,14 +53,14 @@ internal sealed record ModConfigReadResult(
 internal sealed record ModConfigCheckResult(string? Reason, bool Null, ConfigReport Report);
 
 /// Reads, checks and writes the configuration files of an installed mod, as the interface of lip
-/// does (prot/lip-tui.1.scd, "Configuration" and "Schemas"): the .json and .toml files below the
+/// does (protocol/lip-tui.1.scd, "Configuration" and "Schemas"): the .json and .toml files below the
 /// mod's config/ directory and its config.json and config.toml, with an optional JSON Schema that
 /// describes and checks them. A JSON file may hold comments and trailing commas and is written
 /// back without them; a TOML file is changed only where its value changed, keeping its comments.
 ///
 /// modDirectory is the mod directory; a schema that is a file is inside it. fetch gets the body
 /// of an https URL that a schema reference names, null forbidding them; cache keeps what it got
-/// (the http-&lt;H&gt; entries of prot/lip-userspace.7.scd, "Cache") and is used when a request
+/// (the http-&lt;H&gt; entries of protocol/lip-userspace.7.scd, "Cache") and is used when a request
 /// fails, null for no cache.
 internal sealed class ModConfigService(
     IFileSystem fileSystem,
@@ -157,7 +157,7 @@ internal sealed class ModConfigService(
         report.NewErrorAtOrBelow(schema.Evaluate(before), location), false, report);
   }
 
-  /// Writes the value of a configuration file atomically (prot/lip-protocol.7.scd, "Files"). A
+  /// Writes the value of a configuration file atomically (protocol/lip-protocol.7.scd, "Files"). A
   /// JSON file is written as a JSON file, which holds no comments. A TOML file keeps its
   /// comments, and changes only where the value differs. Throws ModConfigException.
   public async Task SaveAsync(

@@ -2,7 +2,7 @@ package org.levimc.lip.host;
 
 import java.util.Objects;
 
-/** One candidate version returned by {@link SourceProvider#listVersions} (prot/lip-sdk.3.scd, "Host interfaces"). */
+/** One candidate version returned by {@link SourceProvider#listVersions} (protocol/lip-sdk.3.scd, "Host interfaces"). */
 public final class ProvidedVersion {
     private final String version;
 

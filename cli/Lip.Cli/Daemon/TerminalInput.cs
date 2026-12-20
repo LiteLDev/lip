@@ -1,6 +1,6 @@
 namespace Lip.Cli.Daemon;
 
-/// The client end of the interface that the daemon carries out (prot/lip-daemon.1.scd,
+/// The client end of the interface that the daemon carries out (protocol/lip-daemon.1.scd,
 /// "Carrying out a command"): passes on the keys that the user presses on the console of the
 /// client as Key frames, and the size of the console as Resize frames, at once and whenever it
 /// changes, until disposed. The console is polled, so that disposing stops the reading without

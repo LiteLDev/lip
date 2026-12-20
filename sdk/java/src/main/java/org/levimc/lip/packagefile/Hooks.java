@@ -2,7 +2,7 @@ package org.levimc.lip.packagefile;
 
 import java.util.List;
 
-/** The hook commands of an entry (prot/lip.toml.5.scd, "Keys"); a list is empty when the entry has none. */
+/** The hook commands of an entry (protocol/lip.toml.5.scd, "Keys"); a list is empty when the entry has none. */
 public final class Hooks {
     private final List<String> preInstall;
     private final List<String> postInstall;

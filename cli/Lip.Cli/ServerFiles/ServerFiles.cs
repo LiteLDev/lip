@@ -6,7 +6,7 @@ using Lip.Sdk;
 namespace Lip.Cli.Modules.ServerFiles;
 
 /// Pure text operations on server.properties, allowlist.json and permissions.json
-/// (prot/lip-sdk.3.scd, "serverfiles"; prot/lip-tui.1.scd, "Configuration").
+/// (protocol/lip-sdk.3.scd, "serverfiles"; protocol/lip-tui.1.scd, "Configuration").
 public static class ServerFiles {
   private const string Allowlist = "allowlist";
   private const string Permissions = "permissions";

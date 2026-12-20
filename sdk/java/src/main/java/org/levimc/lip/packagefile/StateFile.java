@@ -21,10 +21,10 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * The state file {@code .lip/state.json} of a workspace (prot/state.json.5.scd), and the names of the other files of
- * {@code .lip} (prot/lip-workspace.7.scd, prot/journal.5.scd). Immutable.
+ * The state file {@code .lip/state.json} of a workspace (protocol/state.json.5.scd), and the names of the other files of
+ * {@code .lip} (protocol/lip-workspace.7.scd, protocol/journal.5.scd). Immutable.
  * <p>
- * Writing the file back writes the members of the file and of its packages that prot/state.json.5.scd does not
+ * Writing the file back writes the members of the file and of its packages that protocol/state.json.5.scd does not
  * describe, after the described ones, as they were read.
  */
 public final class StateFile {
@@ -34,16 +34,16 @@ public final class StateFile {
     /** The state file, in {@link #LIP_DIRECTORY}. */
     static final String FILE_NAME = "state.json";
 
-    /** The file that the state file is written to first, then renamed (prot/state.json.5.scd). */
+    /** The file that the state file is written to first, then renamed (protocol/state.json.5.scd). */
     static final String STAGED_FILE_NAME = "state.json.tmp";
 
-    /** The file whose lock is the workspace lock (prot/lip-workspace.7.scd). */
+    /** The file whose lock is the workspace lock (protocol/lip-workspace.7.scd). */
     static final String MUTEX_FILE_NAME = "lock";
 
-    /** The file that a running server of the workspace holds locked (prot/lip-workspace.7.scd). */
+    /** The file that a running server of the workspace holds locked (protocol/lip-workspace.7.scd). */
     static final String SERVER_LOCK_FILE_NAME = "server.lock";
 
-    /** The journal of an operation (prot/journal.5.scd). */
+    /** The journal of an operation (protocol/journal.5.scd). */
     static final String JOURNAL_FILE_NAME = "journal";
 
     /** The directory of the saved copies of overridden files, by their SHA-256. */
@@ -52,7 +52,7 @@ public final class StateFile {
     /** The directory of the packages installed from local paths. */
     static final String LOCAL_DIRECTORY = "local";
 
-    /** The state file of lip before v0.40, in the workspace itself (prot/lip-compatibility.7.scd). */
+    /** The state file of lip before v0.40, in the workspace itself (protocol/lip-compatibility.7.scd). */
     static final String TOOTH_LOCK_FILE_NAME = "tooth_lock.json";
 
     /** The format that the state file records. */

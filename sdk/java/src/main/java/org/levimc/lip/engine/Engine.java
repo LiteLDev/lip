@@ -51,7 +51,7 @@ import java.util.Set;
 import okhttp3.OkHttpClient;
 
 /**
- * Workspace operations of either side on one workspace (prot/lip-sdk.3.scd, "engine"; prot/lip-workspace.7.scd).
+ * Workspace operations of either side on one workspace (protocol/lip-sdk.3.scd, "engine"; protocol/lip-workspace.7.scd).
  */
 public final class Engine implements Closeable {
     static final String SIDE = Manifest.SIDE_CLIENT;
@@ -352,7 +352,7 @@ public final class Engine implements Closeable {
 
     /**
      * Detaches the state record of a locally-sourced content package owning files under {@code pathPrefix}
-     * without touching any workspace file outside {@code .lip} (prot/lip-sdk.3.scd, "Local package ownership").
+     * without touching any workspace file outside {@code .lip} (protocol/lip-sdk.3.scd, "Local package ownership").
      */
     public boolean releaseLocalOwner(String pathPrefix, Cancel cancel) throws LipException {
         Reporter listener = this.reporter;
@@ -446,7 +446,7 @@ public final class Engine implements Closeable {
     }
 
     /**
-     * Reads a local package (prot/lip-package.7.scd, "Local paths"; prot/lip-sdk.3.scd, {@code Engine.readLocal}).
+     * Reads a local package (protocol/lip-package.7.scd, "Local paths"; protocol/lip-sdk.3.scd, {@code Engine.readLocal}).
      * Natively recognizes {@code *.toml}, {@code *.mcmodpack}, and ZIP/directory archives with {@code lip.toml} or
      * {@code tooth.json} at root; delegates all other local files/directories to {@link SourceProvider#readLocal}.
      */

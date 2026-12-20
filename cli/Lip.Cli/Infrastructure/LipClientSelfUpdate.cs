@@ -5,7 +5,7 @@ using Semver;
 
 namespace Lip.Cli.Infrastructure;
 
-/// lip self-update (prot/lip-self-update.1.scd) for a LipWorkspace.
+/// lip self-update (protocol/lip-self-update.1.scd) for a LipWorkspace.
 public static class LipClientSelfUpdate {
   extension(LipWorkspace workspace) {
     public async Task<SelfUpdateResult> SelfUpdate(SemVersion running, bool checkOnly) {

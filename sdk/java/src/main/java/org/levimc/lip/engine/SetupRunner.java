@@ -29,7 +29,7 @@ import java.util.TreeMap;
 
 /**
  * Package-private implementation of {@link Engine#planSetup} and {@link Engine#setup}
- * (prot/lip-setup.1.scd; prot/lip-sdk.3.scd, "Workspace setup").
+ * (protocol/lip-setup.1.scd; protocol/lip-sdk.3.scd, "Workspace setup").
  */
 final class SetupRunner {
     private static final String LEVILAMINA_INDEX_URL =

@@ -6,7 +6,7 @@ using Lip.Sdk.Tests.Infrastructure;
 
 namespace Lip.Sdk.Tests.SourceProviders;
 
-/// Directory archives (prot/lip-package.7.scd, "Terms") on the real file system.
+/// Directory archives (protocol/lip-package.7.scd, "Terms") on the real file system.
 public class DirectorySourceTests : IDisposable {
   private readonly string _root = UnixFileTypeTests.MakeTempRootPath();
 
@@ -58,7 +58,7 @@ public class DirectorySourceTests : IDisposable {
   public void Keys_NameWithBackslash_Throws(string path) {
     Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows names cannot contain '\\'.");
 
-    // Arrange: such a directory is not an archive (prot/lip-package.7.scd, "Terms").
+    // Arrange: such a directory is not an archive (protocol/lip-package.7.scd, "Terms").
     string full = Path.Join(_root, path);
     Directory.CreateDirectory(Path.GetDirectoryName(full)!);
     File.WriteAllText(full, "x");

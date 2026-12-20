@@ -11,7 +11,7 @@ using Semver;
 namespace Lip.Sdk.Tests.Mcmod.Compat;
 
 /// Converting tooth.json of format 1–3 to a package file (lip pkg migrate,
-/// prot/lip-compatibility.7.scd, "lip pkg migrate"), agreeing with prot/lip-compatibility.7.scd,
+/// protocol/lip-compatibility.7.scd, "lip pkg migrate"), agreeing with protocol/lip-compatibility.7.scd,
 /// "tooth.json".
 public class ToothMigratorTests {
   private const string _uuid3 = "289f771f-2c9a-4d73-9f3f-8492495a924d";
@@ -68,7 +68,7 @@ public class ToothMigratorTests {
   [Fact]
   public async Task Migrate_ServerDependency_IsWrittenAsMinecraft() {
     // Arrange: github.com/LiteLDev/bds[#v] is a legacy name of github.com/LiteLDev/minecraft[#v]
-    // (prot/lip-package.7.scd, "Dependency kinds").
+    // (protocol/lip-package.7.scd, "Dependency kinds").
     PackageManifest tooth = Parse($$"""
         {
           "format_version": 3, "format_uuid": "{{_uuid3}}",
@@ -109,7 +109,7 @@ public class ToothMigratorTests {
   [Fact]
   public async Task Migrate_ServerDependencyOfClientEntry_IsWrittenAsMinecraftWithoutVariant() {
     // Arrange: without LeviLamina the variant has server and client entries; a client entry
-    // takes no game variant (prot/lip.toml.5.scd).
+    // takes no game variant (protocol/lip.toml.5.scd).
     PackageManifest tooth = Parse($$"""
         {
           "format_version": 3, "format_uuid": "{{_uuid3}}",
@@ -138,7 +138,7 @@ public class ToothMigratorTests {
   [Fact]
   public async Task Migrate_EverySelectedEntry_AgreesWithDerive() {
     // Arrange: for every environment the migrated file has an entry for, it holds what
-    // prot/lip-compatibility.7.scd, "tooth.json" derives.
+    // protocol/lip-compatibility.7.scd, "tooth.json" derives.
     PackageManifest tooth = Parse($$"""
         {
           "format_version": 3, "format_uuid": "{{_uuid3}}",
@@ -427,7 +427,7 @@ public class ToothMigratorTests {
     ToothMigrator.Result result = await ToothMigrator.Migrate(tooth, new FakeUi());
 
     // Assert
-    // Assert: as prot/lip-compatibility.7.scd, "tooth.json" reads it, the variant has no entry for
+    // Assert: as protocol/lip-compatibility.7.scd, "tooth.json" reads it, the variant has no entry for
     // win-x64.
     Assert.StartsWith(
         "variants (label '', win-x64).assets[0]: lip.toml has no asset type \"tar\"",
@@ -802,7 +802,7 @@ public class ToothMigratorTests {
     ToothMigrator.Result result = await ToothMigrator.Migrate(tooth, new FakeUi());
 
     // Assert
-    // The info of T without its avatar_url (prot/lip-compatibility.7.scd, "tooth.json").
+    // The info of T without its avatar_url (protocol/lip-compatibility.7.scd, "tooth.json").
     Assert.StartsWith("info.avatar_url:", Assert.Single(result.Notes));
     Assert.Equal("{}", result.Document["info"]!.ToJsonString());
   }

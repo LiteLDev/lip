@@ -20,7 +20,7 @@ const (
 )
 
 // Probe checks GitHub reachability through proxy using host's HTTP transport
-// (prot/lip-tui.1.scd, "GitHub reachability").
+// (protocol/lip-tui.1.scd, "GitHub reachability").
 func Probe(ctx context.Context, proxy string, h host.Host) (bool, error) {
 	if err := checkCtx(ctx); err != nil {
 		return false, err

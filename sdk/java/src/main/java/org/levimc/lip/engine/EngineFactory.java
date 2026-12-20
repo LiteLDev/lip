@@ -12,7 +12,7 @@ import okhttp3.Request;
 
 import java.io.File;
 
-/** Operations of the module {@code engine} (prot/lip-sdk.3.scd, "engine"). */
+/** Operations of the module {@code engine} (protocol/lip-sdk.3.scd, "engine"). */
 public final class EngineFactory {
     private EngineFactory() {
     }

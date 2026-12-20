@@ -2,7 +2,7 @@ package org.levimc.lip.host;
 
 import org.levimc.lip.internal.HostInternals;
 
-/** Bundle of host interfaces passed explicitly to SDK operations (prot/lip-sdk.3.scd, "host"). */
+/** Bundle of host interfaces passed explicitly to SDK operations (protocol/lip-sdk.3.scd, "host"). */
 public final class Host {
     private final GameProvider gameProvider;
     private final CommandRunner commandRunner;

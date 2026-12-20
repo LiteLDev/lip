@@ -11,7 +11,7 @@ using OperationOptions = Lip.Sdk.Engine.OperationOptions;
 
 namespace Lip.Sdk.Tests.Engine;
 
-/// Core SDK engine boundary tests (prot/lip-sdk.3.scd): EngineFactory.Open, Unattended,
+/// Core SDK engine boundary tests (protocol/lip-sdk.3.scd): EngineFactory.Open, Unattended,
 /// IAssetHandler (two-phase transaction, ERR_PKG_UNSUPPORTED_ASSET, FinalizeAssetsAsync rollback,
 /// ScanUnownedAsync), ISourceProvider (remote without commit, Engine.ReadLocalAsync / StoreAsync),
 /// Engine.ReleaseLocalOwnerAsync, EngineOptions.ProtectedDirs, and state.json asset_data +

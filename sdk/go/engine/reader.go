@@ -11,9 +11,9 @@ import (
 	"github.com/LiteLDev/lip/sdk/go/internal/semver"
 )
 
-// packageDocument is what makes an archive a package (prot/lip-package.7.scd,
+// packageDocument is what makes an archive a package (protocol/lip-package.7.scd,
 // "Terms"): its package file (file), or, for an archive without one, its
-// tooth.json read as format 3 (legacy, prot/lip-compatibility.7.scd,
+// tooth.json read as format 3 (legacy, protocol/lip-compatibility.7.scd,
 // "tooth.json").
 type packageDocument struct {
 	file    *pkgmodel.Document

@@ -422,7 +422,7 @@ public sealed class WorkspacePickerTests {
     Assert.Equal(Root, await tui.Invoke(() => tui.Context.Workspace));
   }
 
-  /// "Add folder…" takes any folder, a new one too (prot/lip-tui.1.scd, "Workspaces"), and
+  /// "Add folder…" takes any folder, a new one too (protocol/lip-tui.1.scd, "Workspaces"), and
   /// says that the Server page sets it up.
   [Theory]
   [InlineData(Language.En, "The Server page sets it up.")]

@@ -2,7 +2,7 @@ using Lip.Sdk.Mcmod;
 
 namespace Lip.Sdk.Tests.Acceptance;
 
-/// lip install and the game (prot/lip-install.1.scd, "The game and the loader", as #537
+/// lip install and the game (protocol/lip-install.1.scd, "The game and the loader", as #537
 /// defines it): in a workspace without a game, lip install installs only a modpack, whose
 /// install is carried out as a setup. A mod, LeviLamina, a package that declares a dependency on
 /// the game or on the loader, or any other package fails before anything changes, with a message
@@ -17,7 +17,7 @@ public sealed class InstallWithoutGameTests : IDisposable {
   public void Dispose() => _net.Dispose();
 
   /// Every file of the workspace with its content, but the lock of the workspace, which any
-  /// operation may create (prot/lip-workspace.7.scd, "The .lip directory").
+  /// operation may create (protocol/lip-workspace.7.scd, "The .lip directory").
   private SortedDictionary<string, string> Snapshot() => new(
       _ws.Fs.AllFiles
           .Where(f => f.StartsWith(_ws.Root, StringComparison.Ordinal)

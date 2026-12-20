@@ -5,8 +5,8 @@ using Semver;
 namespace Lip.Sdk.Tests.Mcmod;
 
 /// The versions of the game that a builds list names, with the build of each platform,
-/// verified against conformance/server/packages.json, which holds those of the real builds list
-/// conformance/server/bds-versions.json.
+/// verified against tests/sdk/conformance/server/packages.json, which holds those of the real builds list
+/// tests/sdk/conformance/server/bds-versions.json.
 public class BedrockServerConformanceTests {
   [Fact]
   public void Parse_RealBuildsList_NamesThePackagesTheFixtureSays() {

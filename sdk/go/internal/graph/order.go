@@ -7,7 +7,7 @@ import (
 )
 
 // InstallOrder orders a package set for installation
-// (prot/lip-workspace.7.scd, "Operations"; GraphSolver.InstallOrder): every
+// (protocol/lip-workspace.7.scd, "Operations"; GraphSolver.InstallOrder): every
 // package comes after the packages it depends on; packages in a dependency
 // cycle, and remaining ties, are ordered by folded identity (ordinal), then
 // version (sort order), then commit. Packages of one PackageKey count once (the

@@ -26,7 +26,7 @@ import org.levimc.lip.internal.GithubProxyCore;
 import org.levimc.lip.internal.toml.TextFormats;
 import org.levimc.lip.internal.toml.TomlJson;
 
-/** Reads and writes user and workspace configuration files (prot/lip-config.1.scd; prot/config.toml.5.scd). */
+/** Reads and writes user and workspace configuration files (protocol/lip-config.1.scd; protocol/config.toml.5.scd). */
 public final class ConfigStore {
     static final String FILE_NAME = "config.toml";
     static final String LIPRC_FILE_NAME = "liprc.json";

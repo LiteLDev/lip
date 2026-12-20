@@ -3,7 +3,7 @@ package org.levimc.lip.versions;
 import org.levimc.lip.internal.SemVerCore;
 import org.levimc.lip.internal.VersionsInternal;
 
-/** Operations of the module {@code versions} (prot/lip-sdk.3.scd, "versions"). */
+/** Operations of the module {@code versions} (protocol/lip-sdk.3.scd, "versions"). */
 public final class Versions {
     private Versions() {
     }

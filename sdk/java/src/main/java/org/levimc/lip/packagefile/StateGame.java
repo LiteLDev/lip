@@ -1,6 +1,6 @@
 package org.levimc.lip.packagefile;
 
-/** The {@code game} of a state file (prot/state.json.5.scd, "Members"). */
+/** The {@code game} of a state file (protocol/state.json.5.scd, "Members"). */
 public final class StateGame {
     private final String build;
     private final String buildHint;

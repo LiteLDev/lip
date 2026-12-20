@@ -1,6 +1,6 @@
 // Package deeplink parses and formats levimc:// links, the install links of
 // levimc.org, which lip, LeviLauncher and LeviLauncher for Android read with
-// the same grammar (prot/lip-uri.7.scd):
+// the same grammar (protocol/lip-uri.7.scd):
 //
 //	levimc://install/<module-path>[?variant=<variant>][&version=<semver>][&side=server|client]
 //
@@ -34,7 +34,7 @@ const (
 // ActionInstall is the only action: open a mod's install view.
 const ActionInstall = "install"
 
-// MaxLength bounds the link, in characters (prot/lip-uri.7.scd, "Reading a link",
+// MaxLength bounds the link, in characters (protocol/lip-uri.7.scd, "Reading a link",
 // rule 1). Real links are well under 300 bytes; the limit keeps a crafted
 // argument or pipe line from being worked on at all.
 const MaxLength = 2048
@@ -59,7 +59,7 @@ type Request struct {
 // IsServer reports whether the link is for the server, which lip installs.
 func (r Request) IsServer() bool { return r.Side == SideServer }
 
-// PackageArgument is the package argument of the link (prot/lip-uri.7.scd, "Reading a
+// PackageArgument is the package argument of the link (protocol/lip-uri.7.scd, "Reading a
 // link"): the module path, then "#" and the variant unless it is the default
 // variant, then "@" and the version when the link names one.
 func (r Request) PackageArgument() string {
@@ -76,7 +76,7 @@ func (r Request) PackageArgument() string {
 	return b.String()
 }
 
-// String is the canonical form of the link (prot/lip-uri.7.scd, "Writing a link"),
+// String is the canonical form of the link (protocol/lip-uri.7.scd, "Writing a link"),
 // which Parse reads back as r: levimc://install/<module path>, then the
 // parameters variant, version and side that it names, in this order, their
 // values percent-encoded but for the unreserved characters of RFC 3986.
@@ -152,7 +152,7 @@ func IsURIFlag(arg string) bool {
 // the argument after --uri, the value of --uri=<link>, or else the first
 // argument that is a levimc: link, as Windows passes it ("%1"). The link is
 // returned as it is given, so that Parse rejects one with white space around
-// it (prot/lip-uri.7.scd, "Reading a link", rule 1).
+// it (protocol/lip-uri.7.scd, "Reading a link", rule 1).
 func FromArgs(args []string) (string, bool) {
 	for i, a := range args {
 		if strings.EqualFold(a, URIFlag) {
@@ -173,7 +173,7 @@ func FromArgs(args []string) (string, bool) {
 	return "", false
 }
 
-// Parse reads and validates a levimc:// link as prot/lip-uri.7.scd, "Reading a
+// Parse reads and validates a levimc:// link as protocol/lip-uri.7.scd, "Reading a
 // link", defines. The link is read as it is given: nothing, white space
 // included, is removed from it first. The order of the parameters does not
 // matter.

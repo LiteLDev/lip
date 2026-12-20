@@ -8,7 +8,7 @@ namespace Lip.Cli.Host;
 public class ServerRunningException(string message, Exception? inner = null)
     : LipException(ErrorCodes.PkgOperationFailed, message, inner);
 
-/// The server lock (prot/lip-workspace.7.scd, "Server lock"), held by the process that runs the
+/// The server lock (protocol/lip-workspace.7.scd, "Server lock"), held by the process that runs the
 /// server of a workspace for as long as lip run runs it, so that at most one server of the
 /// workspace runs. It is the file &lt;root&gt;/.lip/server.lock, opened without sharing.
 public sealed class ServerLock : IDisposable {

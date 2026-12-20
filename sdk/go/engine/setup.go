@@ -20,7 +20,7 @@ import (
 const loaderSourceID = "github.com/LiteLDev/LeviLamina"
 
 // SetupRequest requests a single-transaction atomic workspace setup
-// (prot/lip-setup.1.scd; prot/lip-sdk.3.scd, "Workspace setup"): Build is "",
+// (protocol/lip-setup.1.scd; protocol/lip-sdk.3.scd, "Workspace setup"): Build is "",
 // "windows" or "linux".
 type SetupRequest struct {
 	Game          *string  `json:"game,omitempty"`
@@ -30,7 +30,7 @@ type SetupRequest struct {
 	ExtraRequests []string `json:"extraRequests"`
 }
 
-// SetupPlan is returned by Engine.PlanSetup (prot/lip-sdk.3.scd, "Workspace
+// SetupPlan is returned by Engine.PlanSetup (protocol/lip-sdk.3.scd, "Workspace
 // setup"): Packages are the planned changes and LeftOut are identities of
 // incompatible explicitly-installed kept packages that would be uninstalled.
 type SetupPlan struct {
@@ -39,8 +39,8 @@ type SetupPlan struct {
 }
 
 // PlanSetup computes the single-transaction atomic setup plan without
-// modifying the workspace and without calling Confirmer (prot/lip-setup.1.scd;
-// prot/lip-sdk.3.scd, "Workspace setup").
+// modifying the workspace and without calling Confirmer (protocol/lip-setup.1.scd;
+// protocol/lip-sdk.3.scd, "Workspace setup").
 func (e *Engine) PlanSetup(ctx context.Context, request SetupRequest) (*SetupPlan, error) {
 	var planned []PlannedPackage
 	gotPlan := false
@@ -68,7 +68,7 @@ func (e *Engine) PlanSetup(ctx context.Context, request SetupRequest) (*SetupPla
 }
 
 // Setup carries out a single-transaction atomic workspace setup
-// (prot/lip-setup.1.scd; prot/lip-sdk.3.scd, "Workspace setup"). Host confirms
+// (protocol/lip-setup.1.scd; protocol/lip-sdk.3.scd, "Workspace setup"). Host confirms
 // SetupPlan.LeftOut from PlanSetup before calling; Confirmer.ConfirmGame is
 // asked before installing or changing the game.
 func (e *Engine) Setup(ctx context.Context, request SetupRequest, options OperationOptions) error {

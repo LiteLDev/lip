@@ -5,7 +5,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 
-/** Result returned by {@link AssetHandler#planInstall} (prot/lip-sdk.3.scd, "Host interfaces"). */
+/** Result returned by {@link AssetHandler#planInstall} (protocol/lip-sdk.3.scd, "Host interfaces"). */
 public final class AssetPlanResult {
     private final List<PlannedWrite> writes;
     private final String state;

@@ -20,7 +20,7 @@ import java.util.Set;
 
 /**
  * Converts a tooth.json of format 1–3 (already read as format 3, {@link ToothCompat#format3}) into a package file (lip
- * pkg migrate, prot/lip-compatibility.7.scd, "lip pkg migrate"), agreeing with how prot/lip-compatibility.7.scd,
+ * pkg migrate, protocol/lip-compatibility.7.scd, "lip pkg migrate"), agreeing with how protocol/lip-compatibility.7.scd,
  * "tooth.json" reads it for every environment it has an entry for. The notes list what is dropped or converted with
  * another meaning, each naming the field of format 3 it comes from. Missing values, and dependency ranges that are not
  * ranges of a package file, are asked for.
@@ -223,7 +223,7 @@ final class ToothMigrator {
     }
 
     /**
-     * The dependencies with the game dependency written as writers write it (prot/lip-package.7.scd, "Dependency
+     * The dependencies with the game dependency written as writers write it (protocol/lip-package.7.scd, "Dependency
      * kinds"): github.com/LiteLDev/bds[#v], the legacy alias, becomes github.com/LiteLDev/minecraft[#v], in its place.
      * One the entry also has under the canonical name is kept as it is.
      */
@@ -279,7 +279,7 @@ final class ToothMigrator {
     /**
      * Moves the migrated variants from the client variants of the tooth.json era to the form LeviLamina has had since
      * its first package file, which has no variant "client" and whose variant "" has an entry for each side
-     * (prot/lip-compatibility.7.scd, "lip pkg migrate"). Dependencies on client variants of other packages are kept,
+     * (protocol/lip-compatibility.7.scd, "lip pkg migrate"). Dependencies on client variants of other packages are kept,
      * with a note.
      */
     private static void moveToLeviLaminaPackageFile(JsonObject variants, List<String> notes) {

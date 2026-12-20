@@ -9,7 +9,7 @@ using Lip.Sdk.Host;
 
 namespace Lip.Cli.Modules.CurseForge;
 
-/// Operations of the CLI CurseForge module (prot/lip-package.7.scd, "CurseForge").
+/// Operations of the CLI CurseForge module (protocol/lip-package.7.scd, "CurseForge").
 public static partial class CurseForge {
   private static readonly HashSet<string> s_packMarks = [
     "b", "r", "bp", "rp", "beh", "res", "behavior", "behaviour", "behaviors", "resource",

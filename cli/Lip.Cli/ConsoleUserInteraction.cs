@@ -5,7 +5,7 @@ using Spectre.Console;
 
 namespace Lip.Cli;
 
-/// Messages on the standard error of an invocation (prot/lip.1.scd, "Output"), written through
+/// Messages on the standard error of an invocation (protocol/lip.1.scd, "Output"), written through
 /// console, and questions asked on its terminal.
 public class ConsoleUserInteraction(IAnsiConsole console, Invocation invocation) : IUserInteraction {
   private readonly IAnsiConsole _console = console;
@@ -45,7 +45,7 @@ public class ConsoleUserInteraction(IAnsiConsole console, Invocation invocation)
     }
 
     // The terminal of a client edits and echoes the line itself; the answer is the line it
-    // passes on (prot/lip-daemon.1.scd, "Carrying out a command").
+    // passes on (protocol/lip-daemon.1.scd, "Carrying out a command").
     _console.Markup(prompt + " ");
     return await ReadLine(_invocation.OpenStandardInput())
         ?? throw new CannotAskException(

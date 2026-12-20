@@ -2,10 +2,10 @@ using System.Net;
 
 namespace Lip.Sdk.Host;
 
-/// Internal proxy resolution from environment variables (prot/lip.1.scd, ENVIRONMENT).
+/// Internal proxy resolution from environment variables (protocol/lip.1.scd, ENVIRONMENT).
 internal static class HostProxy {
   /// Resolves the HTTP proxy for url from environment variables via getEnv.GetEnv
-  /// (prot/lip.1.scd, ENVIRONMENT); null when none applies.
+  /// (protocol/lip.1.scd, ENVIRONMENT); null when none applies.
   public static Uri? FromEnvironment(Uri url, IEnvironment getEnv) {
     ArgumentNullException.ThrowIfNull(url);
     ArgumentNullException.ThrowIfNull(getEnv);

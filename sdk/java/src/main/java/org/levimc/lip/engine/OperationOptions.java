@@ -2,7 +2,7 @@ package org.levimc.lip.engine;
 
 import java.util.Objects;
 
-/** Options for install, update, uninstall and setup (prot/lip-sdk.3.scd, "engine"). */
+/** Options for install, update, uninstall and setup (protocol/lip-sdk.3.scd, "engine"). */
 public final class OperationOptions {
     private final boolean dryRun;
     private final boolean ignoreScripts;

@@ -11,7 +11,7 @@ import (
 )
 
 // Error reports that installing or uninstalling a package failed
-// (prot/lip-workspace.7.scd, "Installing and uninstalling"). Error() is the
+// (protocol/lip-workspace.7.scd, "Installing and uninstalling"). Error() is the
 // user-facing message; the cause, if any, is reachable through errors.Unwrap. A
 // failure detected while planning leaves the workspace untouched.
 type Error struct {

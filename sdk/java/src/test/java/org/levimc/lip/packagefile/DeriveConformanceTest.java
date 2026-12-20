@@ -19,7 +19,7 @@ import java.util.Map;
 
 /**
  * The package file read from a tooth.json (lip-compatibility(7), "tooth.json"), against
- * conformance/migrate/derive.jsonl.gz: for each tooth.json and environment (with the tag version, when given, as the
+ * tests/sdk/conformance/migrate/derive.jsonl.gz: for each tooth.json and environment (with the tag version, when given, as the
  * version of the package), the package file, compared as the JSON value of its TOML, or a failure; the kind of the
  * failure is not compared. A case is {@code derive:} followed by the name of the row, its side and platform, and
  * {@code tag} and the tag version when given, separated by spaces.

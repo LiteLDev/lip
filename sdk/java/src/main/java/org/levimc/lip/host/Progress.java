@@ -3,7 +3,7 @@ package org.levimc.lip.host;
 import java.util.Locale;
 
 /**
- * One measured progress record reported to {@link Reporter} (prot/lip-sdk.3.scd, "Progress"): field {@code package} is
+ * One measured progress record reported to {@link Reporter} (protocol/lip-sdk.3.scd, "Progress"): field {@code package} is
  * spelled {@link #pkg()} in Java.
  */
 public final class Progress {

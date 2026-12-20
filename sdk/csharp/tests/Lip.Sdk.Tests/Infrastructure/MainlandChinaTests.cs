@@ -2,7 +2,7 @@ using Lip.Sdk.Infrastructure;
 
 namespace Lip.Sdk.Tests.Infrastructure;
 
-/// The region rule (prot/config.toml.5.scd, "Region").
+/// The region rule (protocol/config.toml.5.scd, "Region").
 public class MainlandChinaTests {
   [Theory]
   [InlineData("Asia/Shanghai", true)]

@@ -6,7 +6,7 @@ using Moq;
 
 namespace Lip.Sdk.Tests.Mcmod;
 
-/// The hook commands of a package run only when the user lets them (prot/lip-workspace.7.scd,
+/// The hook commands of a package run only when the user lets them (protocol/lip-workspace.7.scd,
 /// "Confirming hook commands").
 public class HookConfirmationTests {
   private readonly WorkspaceHarness _ws = new(withGame: true);
@@ -143,8 +143,8 @@ public class HookConfirmationTests {
     Assert.Contains(_ws.Infos, i => i.Contains("a-pre", StringComparison.Ordinal));
   }
 
-  // With the confirmer of a host (prot/lip-sdk.3.scd, "Host interfaces"): it is asked whenever the
-  // operation runs hook commands, before the journal (prot/lip-workspace.7.scd, "Carrying out an
+  // With the confirmer of a host (protocol/lip-sdk.3.scd, "Host interfaces"): it is asked whenever the
+  // operation runs hook commands, before the journal (protocol/lip-workspace.7.scd, "Carrying out an
   // operation", steps 3 and 4).
   private Mock<IConfirmer> UseConfirmer(bool answer, List<string>? events = null) {
     Mock<IConfirmer> confirmer = new();
@@ -266,7 +266,7 @@ public class HookConfirmationTests {
   [Fact]
   public async Task Confirmer_Fails_IsAnEarlyFailure() {
     // A failure of the host, such as preparing the system, is thrown as it is, and changes
-    // nothing (prot/lip-workspace.7.scd, "Atomicity", rule 1).
+    // nothing (protocol/lip-workspace.7.scd, "Atomicity", rule 1).
     AddA();
     InvalidOperationException failure = new("no Wine");
     Mock<IConfirmer> confirmer = new();

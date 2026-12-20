@@ -7,7 +7,7 @@ using Lip.Cli.Workspaces;
 
 namespace Lip.Cli.Tests.Tui;
 
-/// The interface started by lip --open for a file (prot/lip-uri.7.scd, "Opening a file"): it
+/// The interface started by lip --open for a file (protocol/lip-uri.7.scd, "Opening a file"): it
 /// adds no workspace, asks before it installs anything, and has a modpack file add a workspace.
 public sealed class OpenFileTests {
   private static readonly string Server =

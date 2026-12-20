@@ -4,14 +4,14 @@ using System.Text.RegularExpressions;
 namespace Lip.Sdk.Tests;
 
 /// Audits the exported public API surface of Lip.Sdk against the 14 normative stub files in
-/// prot/sdk/csharp/*.cs (AGENTS.md; prot/lip-protocol.7.scd; prot/lip-sdk.3.scd): zero undeclared
+/// protocol/sdk/csharp/*.cs (AGENTS.md; protocol/lip-protocol.7.scd; protocol/lip-sdk.3.scd): zero undeclared
 /// public types, namespaces, or members, and every declared public type and member present.
 public sealed partial class PublicApiAuditTests {
   private static string ProtCSharpDir {
     get {
       DirectoryInfo? dir = new(AppContext.BaseDirectory);
       while (dir is not null) {
-        string candidate = Path.Join(dir.FullName, "prot", "sdk", "csharp");
+        string candidate = Path.Join(dir.FullName, "protocol", "sdk", "csharp");
         if (Directory.Exists(candidate)) {
           return candidate;
         }
@@ -19,7 +19,7 @@ public sealed partial class PublicApiAuditTests {
         dir = dir.Parent;
       }
 
-      throw new DirectoryNotFoundException("Could not locate prot/sdk/csharp from test directory.");
+      throw new DirectoryNotFoundException("Could not locate protocol/sdk/csharp from test directory.");
     }
   }
 
@@ -60,7 +60,7 @@ public sealed partial class PublicApiAuditTests {
 
     Assert.True(
         extraTypes.Length == 0 && missingTypes.Length == 0,
-        $"Public type mismatch against prot/sdk/csharp/*.cs.\n"
+        $"Public type mismatch against protocol/sdk/csharp/*.cs.\n"
         + $"Extra public types: [{string.Join(", ", extraTypes)}]\n"
         + $"Missing public types: [{string.Join(", ", missingTypes)}]");
   }
@@ -87,7 +87,7 @@ public sealed partial class PublicApiAuditTests {
 
     Assert.True(
         mismatches.Count == 0,
-        "Public member mismatch against prot/sdk/csharp/*.cs:\n"
+        "Public member mismatch against protocol/sdk/csharp/*.cs:\n"
         + string.Join("\n", mismatches));
   }
 

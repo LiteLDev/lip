@@ -7,7 +7,7 @@ using Semver;
 
 namespace Lip.Sdk.Mcmod.Compat;
 
-/// The tooth_lock.json of lip v0.x at the root of a workspace (prot/lip-compatibility.7.scd,
+/// The tooth_lock.json of lip v0.x at the root of a workspace (protocol/lip-compatibility.7.scd,
 /// "tooth_lock.json"). A workspace without a state file whose tooth_lock.json is one Section 3
 /// reads (Read) has the state file Section 3 derives from it for its environment (Derive). A
 /// workspace operation writes that state file, then deletes tooth_lock.json
@@ -75,9 +75,9 @@ internal static class ToothLockMigration {
     return members;
   }
 
-  /// The state file prot/lip-compatibility.7.scd, "tooth_lock.json" derives from the members of a
+  /// The state file protocol/lip-compatibility.7.scd, "tooth_lock.json" derives from the members of a
   /// tooth_lock.json for an environment: for each member whose manifest
-  /// prot/lip-compatibility.7.scd, "tooth.json" reads, for the environment, with a variant
+  /// protocol/lip-compatibility.7.scd, "tooth.json" reads, for the environment, with a variant
   /// "variant", in installation order, a package with that manifest, its variant, "locked" as
   /// explicit, the source "&lt;tooth&gt;[#variant]", the commit commitOf gives for the tooth path
   /// and the version (the commit of the tag "v&lt;version&gt;"; it fails when that is null), and
@@ -138,7 +138,7 @@ internal static class ToothLockMigration {
           packageFile.Version));
     }
 
-    // Installation order (prot/lip-workspace.7.scd, "Operations"): a package after the packages
+    // Installation order (protocol/lip-workspace.7.scd, "Operations"): a package after the packages
     // that satisfy its dependencies.
     packages = [
       .. packages

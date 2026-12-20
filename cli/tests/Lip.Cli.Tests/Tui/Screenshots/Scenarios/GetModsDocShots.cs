@@ -378,7 +378,7 @@ public sealed class GetModsDocShots(ShotRun run) {
     await tui.WaitFor(GetModsText.Install);
     tui.Press(ConsoleKey.Enter);
     // The mod depends on LeviLamina, so its install sets the workspace up with the game that
-    // LeviLamina needs (prot/lip-install.1.scd, "Setting up"): its versions are offered, and
+    // LeviLamina needs (protocol/lip-install.1.scd, "Setting up"): its versions are offered, and
     // no server instead.
     await tui.WaitFor(GetModsText.Custom);
     await shot.Capture(

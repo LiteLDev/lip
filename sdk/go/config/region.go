@@ -8,7 +8,7 @@ var mainlandChinaTimeZones = []string{
 }
 
 // IsMainlandChina reports whether timeZone and locales indicate mainland China
-// (prot/config.toml.5.scd, "Region").
+// (protocol/config.toml.5.scd, "Region").
 func IsMainlandChina(timeZone string, locales []string) bool {
 	if isMainlandChinaTimeZone(timeZone) {
 		return true

@@ -6,7 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** In-memory cache of git objects fetched by {@link GitRemote}; writes no file (prot/lip-sdk.3.scd, "sources"). */
+/** In-memory cache of git objects fetched by {@link GitRemote}; writes no file (protocol/lip-sdk.3.scd, "sources"). */
 public final class ObjectCache {
     static final long DEFAULT_MAX_BYTES = 64L * 1024 * 1024;
     static final int MAX_BLOB_BYTES = 4 * 1024 * 1024;

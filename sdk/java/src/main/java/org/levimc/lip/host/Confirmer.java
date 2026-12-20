@@ -6,10 +6,10 @@ import org.levimc.lip.Cancel;
 import org.levimc.lip.LipException;
 import org.levimc.lip.versions.GameVersion;
 
-/** Asks the user before running hooks or installing/changing the game (prot/lip-sdk.3.scd, "Host interfaces"). */
+/** Asks the user before running hooks or installing/changing the game (protocol/lip-sdk.3.scd, "Host interfaces"). */
 public interface Confirmer {
     /**
-     * Ready-made confirmer for unattended hosts assuming yes (prot/lip-sdk.3.scd, "Unattended hosts"):
+     * Ready-made confirmer for unattended hosts assuming yes (protocol/lip-sdk.3.scd, "Unattended hosts"):
      * {@link #confirmHooks} returns {@code true} and {@link #confirmGame} returns {@code false}.
      */
     Confirmer UNATTENDED = new Confirmer() {

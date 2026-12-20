@@ -1,9 +1,9 @@
 // Package config reads and writes user and workspace configuration files,
 // evaluates GitHub proxy settings and checks mainland China region rules
-// (prot/lip-sdk.3.scd, "config"; prot/config.toml.5.scd).
+// (protocol/lip-sdk.3.scd, "config"; protocol/config.toml.5.scd).
 package config
 
-// Configuration keys (prot/config.toml.5.scd).
+// Configuration keys (protocol/config.toml.5.scd).
 const (
 	Language    = "language"
 	RunHooks    = "run_hooks"

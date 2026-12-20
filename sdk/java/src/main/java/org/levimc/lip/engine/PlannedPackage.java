@@ -4,7 +4,7 @@ import java.util.Objects;
 
 import org.levimc.lip.versions.GameVersion;
 
-/** One planned package or game change (prot/lip-sdk.3.scd, "engine"): {@link #action()} is "install", "uninstall", "replace" or "mark". */
+/** One planned package or game change (protocol/lip-sdk.3.scd, "engine"): {@link #action()} is "install", "uninstall", "replace" or "mark". */
 public final class PlannedPackage {
     static final String INSTALL = "install";
     static final String UNINSTALL = "uninstall";

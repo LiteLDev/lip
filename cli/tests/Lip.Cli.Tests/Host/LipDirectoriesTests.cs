@@ -4,7 +4,7 @@ using Lip.Sdk.Infrastructure;
 namespace Lip.Cli.Tests.Host;
 
 public class LipDirectoriesTests {
-  /// prot/lip-userspace.7.scd, "Directories": %APPDATA%\lip on Windows, $XDG_CONFIG_HOME/lip
+  /// protocol/lip-userspace.7.scd, "Directories": %APPDATA%\lip on Windows, $XDG_CONFIG_HOME/lip
   /// elsewhere, macOS included, where .NET names another folder for application data.
   [Fact]
   public void Config_FollowsPlatformConvention() {

@@ -5,7 +5,7 @@ using Semver;
 
 namespace Lip.Sdk.Mcmod;
 
-/// The builds list of the server of Minecraft (prot/lip-catalog.7.scd, "Versions of the game"):
+/// The builds list of the server of Minecraft (protocol/lip-catalog.7.scd, "Versions of the game"):
 /// a pure helper that reads the versions of the game that the list names. The SDK never installs
 /// the server; the host does (Host.IGameProvider), and the engine plans the game as a virtual
 /// dependency (VirtualGame), whose versions on the side server are those read here.
@@ -87,7 +87,7 @@ internal sealed class BedrockServer {
   /// game: win-x64 for windows, linux-x64 for linux.
   public bool HasBuild(GameBuild build, SemVersion version) => Build(build, version) is not null;
 
-  /// The build of a platform that a version names (prot/lip-package.7.scd, "The server"): the
+  /// The build of a platform that a version names (protocol/lip-package.7.scd, "The server"): the
   /// first one in the builds list whose release or patch it is; null when there is none.
   public string? Build(string platform, SemVersion version) =>
       _builds.GetValueOrDefault(platform)?.FirstOrDefault(

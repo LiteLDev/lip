@@ -5,7 +5,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 
-/** Environment options for {@link EngineFactory#open} (prot/lip-sdk.3.scd, "engine"): {@link #side()} is "server" or "client". */
+/** Environment options for {@link EngineFactory#open} (protocol/lip-sdk.3.scd, "engine"): {@link #side()} is "server" or "client". */
 public final class EngineOptions {
     private final String side;
     private final String platform;

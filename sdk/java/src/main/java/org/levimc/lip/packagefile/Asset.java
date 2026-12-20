@@ -2,7 +2,7 @@ package org.levimc.lip.packagefile;
 
 import java.util.List;
 
-/** An asset of an entry (prot/lip.toml.5.scd, "Keys"). */
+/** An asset of an entry (protocol/lip.toml.5.scd, "Keys"). */
 public final class Asset {
     private final String type;
     private final List<String> urls;

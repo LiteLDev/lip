@@ -6,8 +6,8 @@ using Scriban.Syntax;
 namespace Lip.Sdk.Tests.Infrastructure;
 
 /// Scriban templates rendered with the members of a JSON object as their variables, as lip renders
-/// those of a tooth.json of format 3 (prot/lip-compatibility.7.scd, "tooth.json"), verified
-/// against conformance/parse/templates.jsonl: what each template renders to, or the kind of
+/// those of a tooth.json of format 3 (protocol/lip-compatibility.7.scd, "tooth.json"), verified
+/// against tests/sdk/conformance/parse/templates.jsonl: what each template renders to, or the kind of
 /// exception that it fails with.
 public class ScribanModelConformanceTests {
   [Fact]

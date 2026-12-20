@@ -2,7 +2,7 @@ using Semver;
 
 namespace Lip.Sdk.Versions;
 
-/// SemVer versions, version ranges and game versions (prot/lip-sdk.3.scd, "versions").
+/// SemVer versions, version ranges and game versions (protocol/lip-sdk.3.scd, "versions").
 public static class Versions {
   /// Parses a strict SemVer 2.0.0 version without a leading "v"; null when version is not valid.
   public static SemVer? Parse(string version) {
@@ -32,16 +32,16 @@ public static class Versions {
     return VersionOrder.CompareSemverLike(a, b);
   }
 
-  /// Whether version is a prerelease (prot/lip-catalog.7.scd, "Versions and variants").
+  /// Whether version is a prerelease (protocol/lip-catalog.7.scd, "Versions and variants").
   public static bool IsPrerelease(string version) =>
       version is not null && version.Contains('-');
 
-  /// Whether version is stable (not a prerelease; prot/lip-catalog.7.scd, "Versions and
+  /// Whether version is stable (not a prerelease; protocol/lip-catalog.7.scd, "Versions and
   /// variants").
   public static bool IsStable(string version) =>
       version is not null && !version.Trim().Contains('-');
 
-  /// Whether version satisfies range (prot/lip-package.7.scd, "Terms", range). An invalid range
+  /// Whether version satisfies range (protocol/lip-package.7.scd, "Terms", range). An invalid range
   /// is satisfied by no version.
   public static bool Satisfies(string version, string range) =>
       version is not null
@@ -50,14 +50,14 @@ public static class Versions {
       && VersionRange.TryParse(range, out VersionRange? r)
       && r!.IsSatisfiedBy(parsed);
 
-  /// Parses a build of the game, one rule for the server and the client (prot/lip-package.7.scd,
+  /// Parses a build of the game, one rule for the server and the client (protocol/lip-package.7.scd,
   /// "Game versions"); null when build is not a build of the game.
   public static GameVersion? ParseGame(string build) =>
       build is not null && GameVersions.ParseGame(build) is { } names
           ? new GameVersion(build, names.Release, names.Patch, "", false)
           : null;
 
-  /// Whether game satisfies a game dependency range (prot/lip-package.7.scd, "Game versions").
+  /// Whether game satisfies a game dependency range (protocol/lip-package.7.scd, "Game versions").
   public static bool GameSatisfies(GameVersion game, string range) {
     ArgumentNullException.ThrowIfNull(game);
     if (range is null) {
@@ -70,13 +70,13 @@ public static class Versions {
             && VersionOrder.InRange(patch, range));
   }
 
-  /// Whether two game build strings name the same build (prot/lip-package.7.scd, "Game
+  /// Whether two game build strings name the same build (protocol/lip-package.7.scd, "Game
   /// versions").
   public static bool GamesEqual(string a, string b) =>
       a is not null && b is not null && GameVersions.GamesEqual(a, b);
 }
 
-/// A parsed SemVer 2.0.0 version (prot/lip-sdk.3.scd, "versions").
+/// A parsed SemVer 2.0.0 version (protocol/lip-sdk.3.scd, "versions").
 public sealed record SemVer(
     long Major,
     long Minor,

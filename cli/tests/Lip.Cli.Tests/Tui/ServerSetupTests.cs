@@ -11,7 +11,7 @@ using Semver;
 
 namespace Lip.Cli.Tests.Tui;
 
-/// The setup of the server on the Server page (prot/lip-tui.1.scd, "Server setup"), driven by
+/// The setup of the server on the Server page (protocol/lip-tui.1.scd, "Server setup"), driven by
 /// the keys of a fake terminal: in a workspace without a game, and to change the versions of
 /// one that has one.
 public sealed class ServerSetupTests {

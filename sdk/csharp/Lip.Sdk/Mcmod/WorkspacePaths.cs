@@ -3,7 +3,7 @@ using Lip.Sdk.PackageFile;
 namespace Lip.Sdk.Mcmod;
 
 /// How the paths of a workspace are compared, and which names in them are valid, for the
-/// environment of an operation (prot/lip-workspace.7.scd, "Environment and layout" and
+/// environment of an operation (protocol/lip-workspace.7.scd, "Environment and layout" and
 /// "Installing and uninstalling"):
 ///
 /// - On Windows, paths are compared ignoring case, as the file system does.
@@ -51,12 +51,12 @@ internal sealed class WorkspacePaths {
   /// Whether lip runs on Windows.
   public bool OnWindows { get; }
 
-  /// Whether the paths of the workspace are case-insensitive (prot/lip-workspace.7.scd,
+  /// Whether the paths of the workspace are case-insensitive (protocol/lip-workspace.7.scd,
   /// "Environment and layout"): the platform is a Windows platform and lip does not run on
   /// Windows.
   public bool IgnoresCase { get; }
 
-  /// Whether a name containing ':' or ending in '.' or a space is invalid (prot/lip-workspace.7.scd,
+  /// Whether a name containing ':' or ending in '.' or a space is invalid (protocol/lip-workspace.7.scd,
   /// "Installing and uninstalling").
   public bool WindowsNames { get; }
 
@@ -70,7 +70,7 @@ internal sealed class WorkspacePaths {
       path.Length >= prefix.Length && Comparer.Equals(path[..prefix.Length], prefix);
 
   /// Whether a workspace-relative path is a protected root directory configured via
-  /// EngineOptions.ProtectedDirs (prot/lip-sdk.3.scd, "engine"), which purge globs and
+  /// EngineOptions.ProtectedDirs (protocol/lip-sdk.3.scd, "engine"), which purge globs and
   /// empty-directory cleanup never delete.
   public bool IsProtectedDirectory(string path) {
     string trimmed = path.TrimEnd('/');
@@ -104,7 +104,7 @@ internal sealed class WorkspacePaths {
       || StartsWith(path, LockStore.LipDirectory + "/");
 
   /// Whether a segment of a path other than "." is invalid by the Windows rules for names, when
-  /// they apply (prot/lip-workspace.7.scd, "Installing and uninstalling"): it contains ':' or
+  /// they apply (protocol/lip-workspace.7.scd, "Installing and uninstalling"): it contains ':' or
   /// ends in '.' or a space.
   public bool IsInvalidName(string segment) =>
       WindowsNames && segment != "."
@@ -112,7 +112,7 @@ internal sealed class WorkspacePaths {
 }
 
 /// Compares strings ordinally, with the ASCII letters A-Z equal to a-z and no other characters
-/// folded (prot/lip-workspace.7.scd, "Environment and layout").
+/// folded (protocol/lip-workspace.7.scd, "Environment and layout").
 internal sealed class AsciiIgnoreCaseComparer : StringComparer {
   public static AsciiIgnoreCaseComparer Instance { get; } = new();
 

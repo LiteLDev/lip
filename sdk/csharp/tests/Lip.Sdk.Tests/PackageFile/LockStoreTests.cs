@@ -6,7 +6,7 @@ using Lip.Sdk.PackageFile;
 
 namespace Lip.Sdk.Tests.PackageFile;
 
-/// The state file (prot/state.json.5.scd, state.schema.json).
+/// The state file (protocol/state.json.5.scd, state.schema.json).
 public class LockStoreTests {
   private static readonly string _root = OperatingSystem.IsWindows()
       ? @"C:\lip-workspace"
@@ -219,7 +219,7 @@ public class LockStoreTests {
 
   [Fact]
   public async Task CommitStaged_FirstWorkspaceFileBesideToothLock_DeletesToothLock() {
-    // Arrange: the state file was derived from tooth_lock.json (prot/lip-compatibility.7.scd,
+    // Arrange: the state file was derived from tooth_lock.json (protocol/lip-compatibility.7.scd,
     // "tooth_lock.json").
     string toothLock = _fs.Path.Join(_root, "tooth_lock.json");
     _fs.AddFile(toothLock, new MockFileData(_toothLock));
@@ -362,7 +362,7 @@ public class LockStoreTests {
   [Fact]
   public async Task Load_PackageWithFakeDependencies_ReadsIt() {
     // Arrange: "@library" is "*" and any other undefined "@" key is ignored, in a package
-    // file kept in the state file as in one on disk (prot/lip-package.7.scd).
+    // file kept in the state file as in one on disk (protocol/lip-package.7.scd).
     _fs.AddFile(LipLockPath, new MockFileData($$"""
         {
           "format": 4,
@@ -395,9 +395,9 @@ public class LockStoreTests {
     Assert.Equal("github.com/a/b", package.Id);
   }
 
-  /// prot/state.json.5.scd: a workspace without a state file has no installed packages,
+  /// protocol/state.json.5.scd: a workspace without a state file has no installed packages,
   /// whatever other files it has; a tooth_lock.json is read by McmodService
-  /// (prot/lip-compatibility.7.scd, "tooth_lock.json").
+  /// (protocol/lip-compatibility.7.scd, "tooth_lock.json").
   [Theory]
   [InlineData(".lip/lock.json")]
   [InlineData(".lip/workspace.json")]

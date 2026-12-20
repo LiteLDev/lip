@@ -8,10 +8,10 @@ using Lip.Sdk.Versions;
 
 namespace Lip.Cli.Host;
 
-/// The game of lip, the server of Minecraft (IGameProvider; prot/lip-package.7.scd, "The server"):
+/// The game of lip, the server of Minecraft (IGameProvider; protocol/lip-package.7.scd, "The server"):
 /// its builds come from Lip.Sdk.Catalog.CatalogClient.GameVersionsAsync, and each build from its
 /// zip on www.minecraft.net. Installing it prepares the system for the Windows server
-/// (prot/lip-workspace.7.scd, "System dependencies").
+/// (protocol/lip-workspace.7.scd, "System dependencies").
 public sealed class BdsGameProvider(
     IFileSystem fileSystem,
     IUserInteraction userInteraction,
@@ -19,7 +19,7 @@ public sealed class BdsGameProvider(
     ISystemPreparer? systemPreparer = null,
     Func<string, CancellationToken, Task<IReadOnlyList<GameVersion>>>? listBuilds = null,
     CatalogClient? catalog = null) : IGameProvider {
-  /// The files that a new build does not replace (prot/lip-package.7.scd, "The server").
+  /// The files that a new build does not replace (protocol/lip-package.7.scd, "The server").
   private static readonly string[] _preserve =
       ["server.properties", "allowlist.json", "permissions.json"];
 

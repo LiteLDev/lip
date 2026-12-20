@@ -32,7 +32,7 @@ import java.util.Set;
 import java.util.TreeSet;
 
 /**
- * conformance/sdk/progress.json (lip-sdk(3), "Progress"): the stages and units of {@link Progress}, the members of its
+ * tests/sdk/conformance/sdk/progress.json (lip-sdk(3), "Progress"): the stages and units of {@link Progress}, the members of its
  * record, the unknown total, and that the records of engine operations count in the units of their stage.
  */
 public class ProgressConformanceTest {

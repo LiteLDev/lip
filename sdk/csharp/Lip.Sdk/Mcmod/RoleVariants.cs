@@ -5,7 +5,7 @@ using Lip.Sdk.Mcmod.Compat;
 
 namespace Lip.Sdk.Mcmod;
 
-/// The file that the package file of an installed package was read from (prot/lip-workspace.7.scd,
+/// The file that the package file of an installed package was read from (protocol/lip-workspace.7.scd,
 /// "Role variants", rule 4).
 internal enum PackageOrigin {
   /// Not known without reading the archive of the package.
@@ -21,8 +21,8 @@ internal enum PackageOrigin {
   Unreadable,
 }
 
-/// Role variants of the workspaces of the client (prot/lip-workspace.7.scd, "Workspaces of the
-/// client", "Role variants"; prot/state.json.5.scd, "The origin of a package file"), which the
+/// Role variants of the workspaces of the client (protocol/lip-workspace.7.scd, "Workspaces of the
+/// client", "Role variants"; protocol/state.json.5.scd, "The origin of a package file"), which the
 /// engine applies with EngineOptions.LegacyRoleVariants in a workspace of the client only.
 ///
 /// A package read from a tooth.json keeps its client build in its variant "client" (or
@@ -41,7 +41,7 @@ internal enum PackageOrigin {
 ///    archive, tells.
 internal static class RoleVariants {
   /// The member of the manifest of a package in the state file that names the file its package
-  /// file was read from (prot/state.json.5.scd, "The origin of a package file").
+  /// file was read from (protocol/state.json.5.scd, "The origin of a package file").
   public const string MarkerKey = "x-levilauncher-read-from";
 
   /// The role variant of the default variant.

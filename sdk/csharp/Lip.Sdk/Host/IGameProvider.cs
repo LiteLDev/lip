@@ -2,7 +2,7 @@ using Lip.Sdk.Versions;
 
 namespace Lip.Sdk.Host;
 
-/// The game of a workspace (prot/lip-sdk.3.scd, "Host interfaces"; prot/lip-package.7.scd, "The
+/// The game of a workspace (protocol/lip-sdk.3.scd, "Host interfaces"; protocol/lip-package.7.scd, "The
 /// game"). The SDK never uninstalls the game.
 public interface IGameProvider {
   /// The game installed in workspace, or null when none is.

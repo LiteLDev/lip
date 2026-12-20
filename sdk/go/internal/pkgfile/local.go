@@ -12,12 +12,12 @@ import (
 )
 
 // LocalDir is the directory, below the workspace root, of the archives of
-// content packages (prot/lip-workspace.7.scd, "Content packages").
+// content packages (protocol/lip-workspace.7.scd, "Content packages").
 const LocalDir = pkgmodel.MetaDir + "/local"
 
 // PruneLocal deletes each file of <root>/.lip/local that no package of the
 // state file records as its source, and the directory once it is empty
-// (prot/lip-workspace.7.scd, "Content packages"): what an operation does
+// (protocol/lip-workspace.7.scd, "Content packages"): what an operation does
 // when it completes. It is best effort and returns what could not be
 // deleted.
 func PruneLocal(root string, lf *pkgmodel.LockFile) []error {

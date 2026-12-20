@@ -2,12 +2,12 @@ using System.Globalization;
 
 namespace Lip.Sdk.Versions;
 
-/// The versions a build of the game is (prot/lip-package.7.scd, "Game versions"): its release
+/// The versions a build of the game is (protocol/lip-package.7.scd, "Game versions"): its release
 /// a.b.c, and its patch a.b.c-patch.d, null for a build without one.
 internal sealed record GameVersionNames(string Release, string? Patch);
 
-/// Game versions, one rule for the server and the client (prot/lip-package.7.scd, "Game
-/// versions"; prot/lip-catalog.7.scd, "Compatibility of the client").
+/// Game versions, one rule for the server and the client (protocol/lip-package.7.scd, "Game
+/// versions"; protocol/lip-catalog.7.scd, "Compatibility of the client").
 internal static class GameVersions {
   /// The versions of a build of the game: three or four decimal numbers separated by ".",
   /// optionally after "v" or "V", as given (white space is not trimmed), leading zeros dropped.
@@ -82,7 +82,7 @@ internal static class GameVersions {
       build.Trim().Length > 0 && ranges.Any(range => Satisfies(build, range));
 
   /// Whether a build of the game satisfies every one of ranges, as setting up an instance
-  /// requires (prot/lip-catalog.7.scd, "Setting up an instance").
+  /// requires (protocol/lip-catalog.7.scd, "Setting up an instance").
   public static bool SatisfiesAll(string build, IEnumerable<string> ranges) =>
       build.Trim().Length > 0 && ranges.All(range => Satisfies(build, range));
 

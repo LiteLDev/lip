@@ -14,8 +14,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * A package file read and validated, its templates rendered (prot/lip.toml.5.scd): the data type {@code PackageFile}
- * of prot/lip-sdk.3.scd, "Module names". Members that the protocol does not describe are kept, and
+ * A package file read and validated, its templates rendered (protocol/lip.toml.5.scd): the data type {@code PackageFile}
+ * of protocol/lip-sdk.3.scd, "Module names". Members that the protocol does not describe are kept, and
  * {@link #serialize} writes them back. Immutable.
  */
 public final class PackageFileDocument {
@@ -79,14 +79,14 @@ public final class PackageFileDocument {
         return variants;
     }
 
-    /** The package file as TOML (prot/lip-protocol.7.scd, "Files"), with every member it was read with. */
+    /** The package file as TOML (protocol/lip-protocol.7.scd, "Files"), with every member it was read with. */
     public byte[] serialize() throws LipException {
         return TomlJson.serializeToUtf8Bytes(document.json);
     }
 
     /**
      * The entry of the variant ("" for the default one) for the environment (side, platform), or null when it has
-     * none (prot/lip-package.7.scd, "Resolution", step 2).
+     * none (protocol/lip-package.7.scd, "Resolution", step 2).
      */
     public Entry selectEntry(String variant, String side, String platform) {
         for (VariantEntries v : variants) {

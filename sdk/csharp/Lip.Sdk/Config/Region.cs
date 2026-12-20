@@ -2,7 +2,7 @@ using Lip.Sdk.Mcmod;
 
 namespace Lip.Sdk.Config;
 
-/// The region rule of prot/config.toml.5.scd, "Region": whether the user is in mainland China,
+/// The region rule of protocol/config.toml.5.scd, "Region": whether the user is in mainland China,
 /// so that the GitHub requests go through the automatic proxy when github_proxy is not
 /// configured (GithubProxy.Effective). lip, LeviLauncher and LeviLauncher for Android decide the
 /// same way. It reads nothing of the system: the host passes the time zone and the locales.

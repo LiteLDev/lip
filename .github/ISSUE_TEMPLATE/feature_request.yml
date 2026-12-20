@@ -1,9 +1,0 @@
-name: Feature request
-description: Suggest an idea
-labels: ["enhancement"]
-body:
-  - type: textarea
-    attributes:
-      label: What do you need, and why?
-    validations:
-      required: true

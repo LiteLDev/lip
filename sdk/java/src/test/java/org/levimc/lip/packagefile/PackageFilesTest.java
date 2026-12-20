@@ -26,7 +26,7 @@ import java.util.Deque;
 import java.util.List;
 import java.util.function.Function;
 
-/** lip pkg init and lip pkg migrate (prot/lip-pkg.1.scd; prot/lip-compatibility.7.scd, "lip pkg migrate"). */
+/** lip pkg init and lip pkg migrate (protocol/lip-pkg.1.scd; protocol/lip-compatibility.7.scd, "lip pkg migrate"). */
 public class PackageFilesTest {
     private static final String UUID3 = "289f771f-2c9a-4d73-9f3f-8492495a924d";
 

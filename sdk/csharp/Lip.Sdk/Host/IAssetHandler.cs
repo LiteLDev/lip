@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace Lip.Sdk.Host;
 
 /// Request passed to IAssetHandler.PlanInstallAsync during early validation
-/// (prot/lip-sdk.3.scd, "Host interfaces").
+/// (protocol/lip-sdk.3.scd, "Host interfaces").
 public sealed record AssetPlanRequest(
     string Workspace,
     string PackageIdentity,
@@ -13,7 +13,7 @@ public sealed record AssetPlanRequest(
     IArchiveReader Archive,
     JsonElement? ExistingState = null);
 
-/// One file write planned by IAssetHandler.PlanInstallAsync (prot/lip-sdk.3.scd, "Host
+/// One file write planned by IAssetHandler.PlanInstallAsync (protocol/lip-sdk.3.scd, "Host
 /// interfaces").
 public sealed record PlannedWrite(
     string Dest,
@@ -23,7 +23,7 @@ public sealed record PlannedWrite(
     bool Owned = true,
     bool SkipIfExists = false);
 
-/// Result returned by IAssetHandler.PlanInstallAsync (prot/lip-sdk.3.scd, "Host interfaces").
+/// Result returned by IAssetHandler.PlanInstallAsync (protocol/lip-sdk.3.scd, "Host interfaces").
 public sealed record AssetPlanResult(
     IReadOnlyList<PlannedWrite> Writes,
     JsonElement? State = null);
@@ -37,25 +37,25 @@ public sealed record PackageAssetState(
     IReadOnlyDictionary<string, JsonElement>? AssetData = null);
 
 /// Request passed to IAssetHandler.FinalizeAssetsAsync inside the active transaction before
-/// commit (prot/lip-sdk.3.scd, "Host interfaces").
+/// commit (protocol/lip-sdk.3.scd, "Host interfaces").
 public sealed record AssetFinalizeRequest(
     string Workspace,
     IReadOnlyList<PackageAssetState> Installed,
     IReadOnlyList<PackageAssetState> Uninstalled);
 
-/// One journaled file write returned by IAssetHandler.FinalizeAssetsAsync (prot/lip-sdk.3.scd,
+/// One journaled file write returned by IAssetHandler.FinalizeAssetsAsync (protocol/lip-sdk.3.scd,
 /// "Host interfaces").
 public sealed record FileWrite(string Path, byte[] Content);
 
 /// Request passed to IAssetHandler.ScanUnownedAsync during Engine.AdoptAsync
-/// (prot/lip-sdk.3.scd, "Host interfaces").
+/// (protocol/lip-sdk.3.scd, "Host interfaces").
 public sealed record UnownedScanRequest(
     string Workspace,
     string Side,
     string Platform,
     IReadOnlyList<PackageAssetState> Installed);
 
-/// One unowned content item returned by IAssetHandler.ScanUnownedAsync (prot/lip-sdk.3.scd,
+/// One unowned content item returned by IAssetHandler.ScanUnownedAsync (protocol/lip-sdk.3.scd,
 /// "Host interfaces").
 public sealed record AdoptedContent(
     string Id,
@@ -71,7 +71,7 @@ public sealed record AdoptedContent(
 
 /// Handles non-built-in asset types (any asset type other than "self" and "zip") in two
 /// transactional phases and discovers unowned content during Engine.AdoptAsync
-/// (prot/lip-sdk.3.scd, "Host interfaces").
+/// (protocol/lip-sdk.3.scd, "Host interfaces").
 public interface IAssetHandler {
   bool Handles(string assetType);
 

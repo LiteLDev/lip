@@ -8,9 +8,9 @@ import (
 	"github.com/LiteLDev/lip/sdk/go/internal/pkgmodel"
 )
 
-// Tests of the game in the state file (prot/state.json.5.scd, game) and of
+// Tests of the game in the state file (protocol/state.json.5.scd, game) and of
 // the packages of the server of earlier versions
-// (prot/lip-compatibility.7.scd, "Packages of the server").
+// (protocol/lip-compatibility.7.scd, "Packages of the server").
 
 func TestGameRoundTripsAndIsLeftOutWhenNone(t *testing.T) {
 	root := t.TempDir()

@@ -5,7 +5,7 @@ import java.util.Arrays;
 import java.util.Map;
 import java.util.Objects;
 
-/** A local package read from a local path by {@link Engine#readLocal} (prot/lip-sdk.3.scd, "engine"). */
+/** A local package read from a local path by {@link Engine#readLocal} (protocol/lip-sdk.3.scd, "engine"). */
 public final class LocalPackage {
     static final String PACKAGE = "package";
 

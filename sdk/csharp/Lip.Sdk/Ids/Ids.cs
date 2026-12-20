@@ -2,13 +2,13 @@ using Lip.Sdk.Mcmod;
 
 namespace Lip.Sdk.Ids;
 
-/// Package ids, package specs, dependency kinds and levimc: links (prot/lip-sdk.3.scd, "ids").
+/// Package ids, package specs, dependency kinds and levimc: links (protocol/lip-sdk.3.scd, "ids").
 public static class Ids {
-  /// Whether id is a valid package id (prot/lip-package.7.scd, "Package ids").
+  /// Whether id is a valid package id (protocol/lip-package.7.scd, "Package ids").
   public static bool IsValidId(string id) =>
       id is not null && PackageIds.IsValid(id);
 
-  /// Whether variant is a valid variant name (prot/lip-package.7.scd, "Terms", variant).
+  /// Whether variant is a valid variant name (protocol/lip-package.7.scd, "Terms", variant).
   public static bool IsValidVariant(string variant) =>
       variant is not null && (variant.Length == 0 || Ref.IsValidVariant(variant));
 
@@ -18,21 +18,21 @@ public static class Ids {
     return PackageNames.Fold(id);
   }
 
-  /// The identity of a package of id in variant (prot/lip-package.7.scd, "Resolution").
+  /// The identity of a package of id in variant (protocol/lip-package.7.scd, "Resolution").
   public static string Identity(string id, string variant) {
     ArgumentNullException.ThrowIfNull(id);
     ArgumentNullException.ThrowIfNull(variant);
     return PackageIds.Identity(id, variant);
   }
 
-  /// The id without a leading levimc.internal/ (prot/lip.1.scd, "Output").
+  /// The id without a leading levimc.internal/ (protocol/lip.1.scd, "Output").
   public static string DisplayId(string id) {
     ArgumentNullException.ThrowIfNull(id);
     return InternalPackages.Display(id);
   }
 
   /// Parses a remote repository source &lt;id&gt;[#&lt;variant&gt;][@&lt;version&gt;]
-  /// (prot/lip-package.7.scd, "Sources"), expanding a short id; null when spec is not valid.
+  /// (protocol/lip-package.7.scd, "Sources"), expanding a short id; null when spec is not valid.
   public static PackageSpec? ParseSpec(string spec) {
     if (string.IsNullOrEmpty(spec)) {
       return null;
@@ -54,7 +54,7 @@ public static class Ids {
     return new PackageSpec(reference.Target, reference.Variant, reference.GitRef?.ToString());
   }
 
-  /// Classifies a key of deps with its value (prot/lip-sdk.3.scd, "Dependency kinds"). Throws
+  /// Classifies a key of deps with its value (protocol/lip-sdk.3.scd, "Dependency kinds"). Throws
   /// LipException (ERR_PKG_INVALID_ARGUMENT) when the key or value is not valid.
   public static DependencyKey ClassifyDependency(string key, string value) {
     if (key is null || value is null || key.Length == 0) {
@@ -122,7 +122,7 @@ public static class Ids {
     return new DependencyKey(key, "normal", isShort, expanded, rawId, variant, null, null);
   }
 
-  /// Parses a levimc: link (prot/lip-uri.7.scd, "Reading a link"). Throws LipException
+  /// Parses a levimc: link (protocol/lip-uri.7.scd, "Reading a link"). Throws LipException
   /// (ERR_PKG_INVALID_ARGUMENT) when the link is not valid.
   public static DeepLink ParseLink(string link) {
     if (link is null) {
@@ -143,7 +143,7 @@ public static class Ids {
         parsed.Side ?? "");
   }
 
-  /// Writes a levimc: link in canonical form (prot/lip-uri.7.scd, "Writing a link").
+  /// Writes a levimc: link in canonical form (protocol/lip-uri.7.scd, "Writing a link").
   public static string FormatLink(DeepLink link) {
     ArgumentNullException.ThrowIfNull(link);
     try {
@@ -163,16 +163,16 @@ public static class Ids {
       argument is not null && LipUri.IsDeepLink(argument);
 
   /// Extracts the link from an argument list (--uri &lt;link&gt;, --uri=&lt;link&gt;, or
-  /// &lt;link&gt;; prot/lip.1.scd, OPTIONS); null when none is present.
+  /// &lt;link&gt;; protocol/lip.1.scd, OPTIONS); null when none is present.
   public static string? LinkFromArgs(IReadOnlyList<string> arguments) =>
       LipUri.FromArgs(arguments);
 }
 
 /// A parsed remote repository package spec: id, variant ("" for the default variant) and
-/// optional version (prot/lip-sdk.3.scd, "ids").
+/// optional version (protocol/lip-sdk.3.scd, "ids").
 public sealed record PackageSpec(string Id, string Variant, string? Version);
 
-/// A classified key of deps (prot/lip-sdk.3.scd, "Dependency kinds"): Kind is "fake", "ignored",
+/// A classified key of deps (protocol/lip-sdk.3.scd, "Dependency kinds"): Kind is "fake", "ignored",
 /// "virtual" or "normal".
 public sealed record DependencyKey(
     string Key,
@@ -184,14 +184,14 @@ public sealed record DependencyKey(
     string? BuildHint,
     string? Canonical);
 
-/// A parsed levimc: link (prot/lip-uri.7.scd): Side is "server", "client" or "".
+/// A parsed levimc: link (protocol/lip-uri.7.scd): Side is "server", "client" or "".
 public sealed record DeepLink(
     string Action,
     string ModulePath,
     string Version,
     string Variant,
     string Side) {
-  /// The package argument of the link (prot/lip-uri.7.scd, "Opening a link").
+  /// The package argument of the link (protocol/lip-uri.7.scd, "Opening a link").
   public string PackageArgument() =>
       ModulePath
       + (Variant.Length == 0 ? "" : "#" + Variant)

@@ -20,7 +20,7 @@ import java.util.regex.Pattern;
 
 /**
  * Reads a {@code tooth.json} of format 1, 2 or 3 (lip v0.x) as the package file it stands for in an environment
- * (prot/lip-compatibility.7.scd, "tooth.json"). Formats 1 and 2 are first upgraded to format 3 as lip v0.37.0 does; a
+ * (protocol/lip-compatibility.7.scd, "tooth.json"). Formats 1 and 2 are first upgraded to format 3 as lip v0.37.0 does; a
  * format 3 file has its templates rendered with its own top-level members. Values are written as lip v0.37.0 writes
  * them back: dependency ranges as Semver.NET writes them ("^0.22.3" is "~0.22.3"), globs as DotNet.Glob writes them
  * ("[" is "[[]"). Failures are {@link IllegalArgumentException}: the archive is then not a package.

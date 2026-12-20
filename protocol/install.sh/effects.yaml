@@ -1,0 +1,83 @@
+# Effects manifest of the unit `install.sh`: the script that installs lip on Linux and macOS
+# (install.sh(1)). Default deny: an external side effect that is not listed here is not allowed.
+# Each entry cites the section of install.sh(1) that allows it.
+#
+# Placeholders:
+#   <install>   the installation directory: ${LIP_INSTALL_DIR}, else ${HOME}/.local/bin
+#   <tmp>       the new temporary directory of step 3 of "Installing"
+#   <apps>      ${XDG_DATA_HOME}/applications, or ${HOME}/.local/share/applications when
+#               XDG_DATA_HOME is unset, empty or not absolute ("Registration")
+#   <zdot>      ${ZDOTDIR}, or ${HOME} when it is unset or empty ("PATH")
+#   ${NAME}     the value of the environment variable NAME
+
+version: 1
+unit: install.sh
+
+filesystem:
+  read:
+    - "<tmp>/**"                                      # "Installing", steps 3-5
+    - "<zdot>/.zshenv, <zdot>/.zprofile, <zdot>/.zshrc, <zdot>/.zlogin"  # "PATH" (startup files)
+    - "${HOME}/.bash_profile, ${HOME}/.bash_login, ${HOME}/.profile, ${HOME}/.bashrc"  # "PATH"
+    - "${HOME}/.config/fish/config.fish"              # "PATH"
+    - "/dev/tty"                                      # "PATH", case 3 (the answer of the user)
+  write:
+    - "<tmp>/**"                                      # "Installing", steps 3-4
+    - "<install>/**"                                  # "Installing", step 5 (P.tmp renamed to P, made executable)
+    - "<apps>/lip.desktop"                            # "Registration" (Linux, through lip.desktop.tmp)
+    - "the rc file of the shell: <zdot>/.zshrc, ${HOME}/.bash_profile, ${HOME}/.bash_login, ${HOME}/.profile, ${HOME}/.bashrc or ${HOME}/.config/fish/config.fish"  # "PATH", case 3 (appended)
+    - "/dev/tty"                                      # "PATH", case 3 (the question)
+  create:
+    - "<tmp>/"                                        # "Installing", step 3
+    - "<install>/**"                                  # "Installing", step 5 (with parent directories)
+    - "<apps>/lip.desktop.tmp"                        # "Registration" (with parent directories)
+    - "the rc file of the shell, and its parent directories"  # "PATH", case 3
+  delete:
+    - "<tmp>/"                                        # "Installing", step 3 (when the script exits)
+  # The archive is downloaded to a new temporary directory, deleted when the script exits
+  # ("Installing", step 3).
+  tmpdir: true
+
+network:
+  outbound:
+    - "https://github.com:443/LiteLDev/lip/releases/latest"        # "Terms", "version" (HEAD, following redirects)
+    - "https://github.com:443/LiteLDev/lip/releases/download/*"    # "Terms", "release, asset"
+    - "https://*.githubusercontent.com:443/*"                       # redirects of the downloads above
+    - "https://<LIP_GITHUB_PROXY>/<GitHub-URL>"                     # "Environment", LIP_GITHUB_PROXY (any host the user names)
+  listen: []
+
+env:
+  read:
+    - LIP_VERSION         # "Environment"
+    - LIP_INSTALL_DIR     # "Environment"
+    - LIP_GITHUB_PROXY    # "Environment"
+    - LIP_NO_MODIFY_PATH  # "Environment"
+    - HOME                # "Environment"; "Installing", step 1
+    - SHELL               # "PATH"
+    - ZDOTDIR             # "PATH"
+    - PATH                # "PATH", case 1; finding the programs below
+    - XDG_DATA_HOME       # "Registration"
+  write: []
+
+subprocess:
+  exec:
+    - "curl"                                          # "Installing", steps 1-3
+    - "uname -s, uname -m"                            # "Terms", "platform"
+    - "sysctl -n sysctl.proc_translated"              # "Terms", "platform" (macOS)
+    - "xz (Linux, through tar)"                       # "Installing", steps 1 and 4
+    - "<install>/lip -v"                              # "Installing", step 6
+    - "xdg-mime default lip.desktop x-scheme-handler/levimc"  # "Registration" (when found)
+    - "update-desktop-database <apps>"                # "Registration" (when found)
+    # install.sh(1) states the effects of these, not the tools; the script uses them for those effects:
+    - "mktemp, tar, ditto (macOS), unzip, mkdir, mv, rm, chmod, dirname"
+  ipc: []
+
+system:
+  clock: false
+  random: true    # the name of the temporary directory (mktemp -d)
+  hardware:
+    - "operating system and processor architecture (uname, Rosetta 2 translation)"  # "Terms", "platform"
+
+observability:
+  stdout: true    # the messages of the script ("DESCRIPTION"); the script has no data output
+  stderr: true    # the message of a failure ("DESCRIPTION")
+  endpoints: []

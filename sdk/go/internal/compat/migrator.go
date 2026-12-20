@@ -16,7 +16,7 @@ import (
 
 // This file ports ToothMigrator: it converts a tooth.json of format 1–3
 // (already read as format 3) into a package file (lip pkg migrate,
-// prot/lip-compatibility.7.scd, "lip pkg migrate"), agreeing with how
+// protocol/lip-compatibility.7.scd, "lip pkg migrate"), agreeing with how
 // "tooth.json" reads it for every environment it has an entry for. The notes
 // list what is dropped or converted with another meaning, each naming the
 // field of format 3 it comes from. Missing values, and dependency ranges
@@ -37,7 +37,7 @@ import (
 //     first package file (moveToLeviLaminaPackageFile).
 //   - A dependency on the game written as github.com/LiteLDev/bds is written
 //     as github.com/LiteLDev/minecraft, the name writers use
-//     (prot/lip-package.7.scd, "Dependency kinds").
+//     (protocol/lip-package.7.scd, "Dependency kinds").
 
 // Asker asks the user for a value: it asks question until check returns ""
 // for the answer, and returns that answer. An error (such as no terminal to
@@ -429,7 +429,7 @@ func objectEntries(variants *doc.Object, label string) []any {
 
 // moveToLeviLaminaPackageFile moves the migrated variants from the client
 // variants of the tooth.json era to the form LeviLamina has had since its
-// first package file (prot/lip-compatibility.7.scd, "lip pkg migrate").
+// first package file (protocol/lip-compatibility.7.scd, "lip pkg migrate").
 // Dependencies on client variants of other packages are kept, with a note.
 func moveToLeviLaminaPackageFile(variants *doc.Object, notes []string) []string {
 	moved := map[*doc.Object]string{}

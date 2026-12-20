@@ -4,8 +4,8 @@ using DependencyKey = Lip.Sdk.Ids.InternalDependencyKey;
 
 namespace Lip.Sdk.Tests.Ids;
 
-/// The kinds of dependencies (prot/lip-package.7.scd, "Dependency kinds"), package ids
-/// (conformance/package-id/cases.json) and deep links on the command line (prot/lip-uri.7.scd).
+/// The kinds of dependencies (protocol/lip-package.7.scd, "Dependency kinds"), package ids
+/// (tests/sdk/conformance/package-id/cases.json) and deep links on the command line (protocol/lip-uri.7.scd).
 public class DependencyKindsTests {
   [Theory]
   [InlineData("@modpack", DependencyKind.Fake, "@modpack", "", "")]
@@ -138,7 +138,7 @@ public class DependencyKindsTests {
     Assert.Equal(link, LipUri.FromArgs(args));
   }
 
-  /// conformance/ids/depkinds.json: the kind of each key, and the members that are not valid.
+  /// tests/sdk/conformance/ids/depkinds.json: the kind of each key, and the members that are not valid.
   [Fact]
   public void DepkindsFixture_Keys_HaveTheirKinds() {
     using JsonDocument fixture = Conformance.Json("ids", "depkinds.json");
@@ -180,7 +180,7 @@ public class DependencyKindsTests {
     Conformance.AssertNone(failures, count, 48);
   }
 
-  /// conformance/ids/library.json: the transitional list, and whether each package is a
+  /// tests/sdk/conformance/ids/library.json: the transitional list, and whether each package is a
   /// library.
   [Fact]
   public void LibraryFixture_Packages_AreLibrariesWrittenOrTransitional() {

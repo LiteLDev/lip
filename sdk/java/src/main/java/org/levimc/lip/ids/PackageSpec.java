@@ -2,7 +2,7 @@ package org.levimc.lip.ids;
 
 import java.util.Objects;
 
-/** A parsed remote repository spec (prot/lip-sdk.3.scd, "ids"). */
+/** A parsed remote repository spec (protocol/lip-sdk.3.scd, "ids"). */
 public final class PackageSpec {
     private final String id;
     private final String variant;

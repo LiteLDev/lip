@@ -14,7 +14,7 @@ import org.levimc.lip.internal.EnvProxy;
 import org.levimc.lip.internal.GithubProxyCore;
 import org.levimc.lip.internal.RegionCore;
 
-/** Operations and constants of the module {@code config} (prot/lip-sdk.3.scd, "config"; prot/config.toml.5.scd). */
+/** Operations and constants of the module {@code config} (protocol/lip-sdk.3.scd, "config"; protocol/config.toml.5.scd). */
 public final class Config {
     public static final String LANGUAGE = "language";
     public static final String RUN_HOOKS = "run_hooks";

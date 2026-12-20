@@ -10,7 +10,7 @@ import com.google.gson.JsonObject;
 import org.junit.Test;
 import org.levimc.lip.Conformance;
 
-/** conformance/package-id/cases.json: package ids (lip-package(7), "Package ids"). */
+/** tests/sdk/conformance/package-id/cases.json: package ids (lip-package(7), "Package ids"). */
 public class PackageIdConformanceTest {
     private static JsonObject cases() {
         return Conformance.json("package-id/cases.json").getAsJsonObject();

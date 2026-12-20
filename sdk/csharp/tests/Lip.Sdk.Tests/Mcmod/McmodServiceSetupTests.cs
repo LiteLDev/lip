@@ -9,8 +9,8 @@ using GameVersion = Lip.Sdk.Mcmod.GameVersion;
 
 namespace Lip.Sdk.Tests.Mcmod;
 
-/// lip setup (prot/lip-setup.1.scd), lip install carried out as it, and the game and the loader
-/// in lip install and lip update (prot/lip-install.1.scd, prot/lip-update.1.scd).
+/// lip setup (protocol/lip-setup.1.scd), lip install carried out as it, and the game and the loader
+/// in lip install and lip update (protocol/lip-install.1.scd, protocol/lip-update.1.scd).
 public class McmodServiceSetupTests {
   private const string Bds = VirtualGame.LegacyId;
   private const string Game = VirtualGame.Id;
@@ -249,7 +249,7 @@ public class McmodServiceSetupTests {
     // Act
     IReadOnlyList<GameVersion> versions = await _ws.Service.GameVersions();
 
-    // Assert: prot/lip-tui.1.scd, "Server setup".
+    // Assert: protocol/lip-tui.1.scd, "Server setup".
     Assert.Equal(
         [
           "1.21.0 True True", "1.20.0 True False", "1.19.0 True False",
@@ -271,7 +271,7 @@ public class McmodServiceSetupTests {
     IReadOnlyList<SemVersion> loaders =
         await _ws.Service.LoaderVersions(_new, TestContext.Current.CancellationToken);
 
-    // Assert: prot/lip-tui.1.scd, "Server setup"; no tag is read.
+    // Assert: protocol/lip-tui.1.scd, "Server setup"; no tag is read.
     Assert.Equal(["2.0.0", "1.5.0", "2.1.0-rc.1"], loaders.Select(v => v.ToString()));
     Assert.Empty(_ws.Git.ListedRefs);
   }
@@ -312,7 +312,7 @@ public class McmodServiceSetupTests {
 
   [Fact]
   public async Task Setup_WithoutGameOrLoader_SetsUpTheNewestGameWithoutALoader() {
-    // Act: prot/lip-setup.1.scd, "The game version" and "The loader".
+    // Act: protocol/lip-setup.1.scd, "The game version" and "The loader".
     await _ws.Service.Setup(new SetupRequest(null, GameBuild.Windows, Loader: false), _accept);
 
     // Assert
@@ -404,7 +404,7 @@ public class McmodServiceSetupTests {
     AddLoader("2.5.0", "1.21.0");
     _ws.UnlistLoader("2.5.0");
 
-    // Act: prot/lip-setup.1.scd, "The loader".
+    // Act: protocol/lip-setup.1.scd, "The loader".
     await _ws.Service.Setup(new SetupRequest(_new, GameBuild.Windows, Loader: true), _accept);
 
     // Assert: the newest release for the game, from its tag.
@@ -420,7 +420,7 @@ public class McmodServiceSetupTests {
     AddLoader("2.1.0-rc.1", "1.21.0");
     _ws.UnlistLoader("2.0.0");
 
-    // Act: prot/lip-setup.1.scd, "The game version".
+    // Act: protocol/lip-setup.1.scd, "The game version".
     await _ws.Service.Setup(new SetupRequest(null, GameBuild.Windows, Loader: true), _accept);
 
     // Assert: releases first, so 1.0.0 for its game before the prerelease.
@@ -452,7 +452,7 @@ public class McmodServiceSetupTests {
     AddLoader("2.1.0", "1.20.0");
     _ws.ListLoader("2.1.0", "1.21.0");
 
-    // Act & Assert: prot/lip-setup.1.scd, "Setting up".
+    // Act & Assert: protocol/lip-setup.1.scd, "Setting up".
     LipException ex = await Assert.ThrowsAsync<LipException>(
         () => _ws.Service.Setup(new SetupRequest(_new, GameBuild.Windows, Loader: true), _accept));
     Assert.Contains("LeviLamina 2.1.0 does not support the game 1.21.0", ex.Message);
@@ -533,7 +533,7 @@ public class McmodServiceSetupTests {
   [InlineData(false)]
   public async Task Setup_HostAsksForTheLicense_InstallsOnlyWhenItAgrees(bool agrees) {
     // Arrange: the host asks for the license of the game when the setup asks it to install the
-    // game (prot/lip-setup.1.scd, "The license"; Host.IConfirmer.ConfirmGameAsync).
+    // game (protocol/lip-setup.1.scd, "The license"; Host.IConfirmer.ConfirmGameAsync).
     _ws.Confirmer.Answer = agrees;
     SortedDictionary<string, string> before = WorkspaceSnapshot();
 
@@ -656,7 +656,7 @@ public class McmodServiceSetupTests {
 
   [Fact]
   public async Task Setup_ModWithoutVersionForTheGame_AsksTheHostNothing() {
-    // Arrange (prot/lip-sdk.3.scd, "Packages that an operation uninstalls")
+    // Arrange (protocol/lip-sdk.3.scd, "Packages that an operation uninstalls")
     await _ws.Service.Setup(new SetupRequest(_new, GameBuild.Windows, Loader: true), _accept);
     await _ws.Service.Install([Mod, NewOnly], new OperationOptions());
     CannotAsk();
@@ -695,7 +695,7 @@ public class McmodServiceSetupTests {
     await _ws.Service.Setup(new SetupRequest(_new, GameBuild.Windows, Loader: true), _accept);
     await _ws.Service.Install([Mod], new OperationOptions());
 
-    // Act: the user confirmed the plan in the interface (prot/lip-tui.1.scd).
+    // Act: the user confirmed the plan in the interface (protocol/lip-tui.1.scd).
     await _ws.Service.Setup(
         new SetupRequest(_new, GameBuild.Windows, Loader: false),
         new OperationOptions(Confirmed: true));
@@ -717,7 +717,7 @@ public class McmodServiceSetupTests {
     const string plain = "example.com/plain";
     AddModWithDeps(plain, "Plain", "1.0.0", "");
 
-    // Act & Assert: prot/lip-install.1.scd, "The game and the loader". The message does not
+    // Act & Assert: protocol/lip-install.1.scd, "The game and the loader". The message does not
     // send the user to LeviLamina, which the mod does not need.
     LipException ex = await Assert.ThrowsAsync<LipException>(
         () => _ws.Service.Install([plain], _accept));
@@ -763,7 +763,7 @@ public class McmodServiceSetupTests {
   public async Task Install_NoPackWithoutGame_FailsNamingSetupAndModpackWithoutChanges(
       string argument) {
     // Act & Assert: without a game, lip install installs only a modpack
-    // (prot/lip-install.1.scd, "The game and the loader").
+    // (protocol/lip-install.1.scd, "The game and the loader").
     LipException ex = await Assert.ThrowsAsync<LipException>(
         () => _ws.Service.Install([argument], _accept));
     Assert.Contains("game", ex.Message);
@@ -778,7 +778,7 @@ public class McmodServiceSetupTests {
   [InlineData("github.com/LiteLDev/bds#linux", false)]
   [InlineData("minecraft", true)]
   public async Task Install_TheGame_FailsNamingSetup(string argument, bool withGame) {
-    // Arrange: the game is not a package (prot/lip-install.1.scd, "The game and the loader").
+    // Arrange: the game is not a package (protocol/lip-install.1.scd, "The game and the loader").
     if (withGame) {
       await _ws.Service.Setup(new SetupRequest(_new, GameBuild.Windows, Loader: false), _accept);
     }
@@ -809,7 +809,7 @@ public class McmodServiceSetupTests {
 
   [Fact]
   public async Task Install_ModNeedingTheLoaderWithoutLoader_FailsPointingToSetup() {
-    // Arrange: lip install adds no loader (prot/lip-install.1.scd, "The game and the loader").
+    // Arrange: lip install adds no loader (protocol/lip-install.1.scd, "The game and the loader").
     await _ws.Service.Setup(new SetupRequest(_new, GameBuild.Windows, Loader: false), _accept);
     SortedDictionary<string, string> before = WorkspaceSnapshot();
 
@@ -920,7 +920,7 @@ public class McmodServiceSetupTests {
     Assert.Equal("server-name=My Modpack Server", _ws.Fs.File.ReadAllText(_ws.Path("server.properties")));
 
     // Uninstalling the modpack deletes the file it wrote: the game, which the host installs,
-    // owns no file (prot/lip-workspace.7.scd, "Installing and uninstalling").
+    // owns no file (protocol/lip-workspace.7.scd, "Installing and uninstalling").
     await _ws.Service.Uninstall([pack], new OperationOptions());
     Assert.False(_ws.Exists("server.properties"));
   }
@@ -1056,7 +1056,7 @@ public class McmodServiceSetupTests {
 
   #endregion
 
-  #region Updating a pack (prot/lip-update.1.scd, "Updating a pack")
+  #region Updating a pack (protocol/lip-update.1.scd, "Updating a pack")
 
   private const string Pack = "example.com/modpack";
 

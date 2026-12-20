@@ -7,7 +7,7 @@ using Semver;
 
 namespace Lip.Sdk.Ids;
 
-/// A levimc: link (prot/lip-uri.7.scd): a link, such as one of a web page, that asks the
+/// A levimc: link (protocol/lip-uri.7.scd): a link, such as one of a web page, that asks the
 /// interface to install a remote repository. Parsing one installs nothing: it only says which
 /// package the link names, which the user is then asked to confirm.
 internal sealed partial record LipUri {
@@ -52,22 +52,22 @@ internal sealed partial record LipUri {
   /// the side of the program that reads it: for lip, the server.
   public string? Side { get; }
 
-  /// Whether the link is for the client, which lip does not install (prot/lip-uri.7.scd,
+  /// Whether the link is for the client, which lip does not install (protocol/lip-uri.7.scd,
   /// "Opening a link of the client").
   public bool IsForClient => Side == ClientSide;
 
-  /// The package argument that lip install is given for the link (prot/lip.1.scd, "Package
+  /// The package argument that lip install is given for the link (protocol/lip.1.scd, "Package
   /// arguments"): the module path, "#" and the variant unless it is the default, and "@" and
   /// the version when the link names one.
   public string PackageArgument =>
       ModulePath + (Variant == "" ? "" : "#" + Variant) + (Version is null ? "" : "@" + Version);
 
-  /// The canonical form of the link (prot/lip-uri.7.scd, "Writing a link"), which reads back as
+  /// The canonical form of the link (protocol/lip-uri.7.scd, "Writing a link"), which reads back as
   /// this link.
   public override string ToString() => Format(ModulePath, Version, Variant, Side);
 
   /// The canonical form of the link that names a module path, a version (null for none), a
-  /// variant ("" for the default variant) and a side (null for none) (prot/lip-uri.7.scd,
+  /// variant ("" for the default variant) and a side (null for none) (protocol/lip-uri.7.scd,
   /// "Writing a link"): "levimc://install/", the module path as it is, then the parameters
   /// variant, version and side that it names, in this order, their values percent-encoded.
   /// Reading a link does not depend on the order of its parameters.
@@ -122,7 +122,7 @@ internal sealed partial record LipUri {
   /// The link of a command line, or null when it has none: the argument after --uri ("" when
   /// none follows), the value of --uri=&lt;link&gt;, or else the first argument that is a
   /// levimc: link. The link is returned as it is given, so that Parse rejects one with white
-  /// space around it (prot/lip-uri.7.scd, "Reading a link").
+  /// space around it (protocol/lip-uri.7.scd, "Reading a link").
   public static string? FromArgs(IReadOnlyList<string> args) {
     ArgumentNullException.ThrowIfNull(args);
     for (int i = 0; i < args.Count; i++) {

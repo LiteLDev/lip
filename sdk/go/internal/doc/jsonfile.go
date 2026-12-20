@@ -19,7 +19,7 @@ func (e *JSONFileError) Error() string { return e.Message }
 func (e *JSONFileError) Unwrap() error { return e.Err }
 
 // ParseJSONFile reads a JSON file as the protocol describes
-// (prot/lip-protocol.7.scd "JSON file"): the bytes are decoded as .NET's
+// (protocol/lip-protocol.7.scd "JSON file"): the bytes are decoded as .NET's
 // StreamReader does with a strict UTF-8 encoding and byte order mark
 // detection (decodeText), then read as strict JSON (JsonDocument.Parse with
 // AllowDuplicateProperties = false: no comments, trailing commas or

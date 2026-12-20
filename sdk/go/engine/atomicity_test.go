@@ -17,7 +17,7 @@ import (
 )
 
 // Atomicity of operations: every operation is all or nothing
-// (prot/lip-workspace.7.scd, "Atomicity" and "The .lip directory").
+// (protocol/lip-workspace.7.scd, "Atomicity" and "The .lip directory").
 
 // addModZip writes <name>.zip, a package example.com/<name> whose asset of
 // type "zip" places its files into mods/<name>/; extra holds members of

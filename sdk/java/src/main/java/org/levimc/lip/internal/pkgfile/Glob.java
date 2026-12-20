@@ -5,7 +5,7 @@ package org.levimc.lip.internal.pkgfile;
  * FNM_PATHNAME and without FNM_PERIOD, matched segment by segment ({@code *}, {@code ?}, bracket
  * expressions, no escape character); a {@code **} segment matches zero or more segments; a trailing
  * {@code /} matches directories and everything below them. Paths are relative and '/'-separated; a
- * directory path is written with a trailing '/' (prot/lip.toml.5.scd, "Globs").
+ * directory path is written with a trailing '/' (protocol/lip.toml.5.scd, "Globs").
  */
 public final class Glob {
     private Glob() {

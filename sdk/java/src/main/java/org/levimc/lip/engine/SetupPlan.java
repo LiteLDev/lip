@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Setup plan returned by {@link Engine#planSetup} (prot/lip-sdk.3.scd, "Workspace setup"): {@link #packages()} are the
+ * Setup plan returned by {@link Engine#planSetup} (protocol/lip-sdk.3.scd, "Workspace setup"): {@link #packages()} are the
  * planned changes and {@link #leftOut()} are identities of incompatible kept packages that would be uninstalled.
  */
 public final class SetupPlan {

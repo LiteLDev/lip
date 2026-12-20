@@ -3,10 +3,10 @@ using System.Text.Json;
 
 namespace Lip.Sdk.Tests;
 
-/// The fixtures of conformance/ (conformance/README.md), which Lip.Sdk.Tests.csproj links into
+/// The fixtures of tests/sdk/conformance/ (tests/sdk/conformance/README.md), which Lip.Sdk.Tests.csproj links into
 /// the output directory below conformance/.
 internal static class Conformance {
-  /// The absolute path of a fixture, by its path below conformance/.
+  /// The absolute path of a fixture, by its path below tests/sdk/conformance/.
   public static string PathOf(params string[] parts) =>
       Path.Join([AppContext.BaseDirectory, "conformance", .. parts]);
 

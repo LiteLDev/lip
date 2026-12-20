@@ -6,13 +6,13 @@ using Semver;
 
 namespace Lip.Cli.Tui;
 
-/// A version of the game offered for server setup (prot/lip-tui.1.scd, "Server setup"): whether it
+/// A version of the game offered for server setup (protocol/lip-tui.1.scd, "Server setup"): whether it
 /// has Windows and/or Linux server builds.
 public sealed record ServerGameOption(SemVersion Version, bool Windows, bool Linux) {
   public bool Has(GameBuild build) => build == GameBuild.Linux ? Linux : Windows;
 }
 
-/// What the interface needs of lip to set up a server (prot/lip-tui.1.scd, "Server setup").
+/// What the interface needs of lip to set up a server (protocol/lip-tui.1.scd, "Server setup").
 public interface IServerSetup {
   Task<IReadOnlyList<ServerGameOption>> GameVersions(
       LipWorkspace workspace, CancellationToken cancellationToken = default);

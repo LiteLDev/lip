@@ -4,7 +4,7 @@ using Lip.Cli.Modules.ModConfig;
 
 namespace Lip.Cli.Modules.ServerFiles;
 
-/// allowlist.json and permissions.json of the server (prot/lip-tui.1.scd, "Configuration"):
+/// allowlist.json and permissions.json of the server (protocol/lip-tui.1.scd, "Configuration"):
 /// arrays of objects, read as [] when the file does not exist.
 internal static class PlayerLists {
   public const string AllowlistFileName = "allowlist.json";

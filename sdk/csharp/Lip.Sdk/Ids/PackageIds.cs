@@ -1,6 +1,6 @@
 namespace Lip.Sdk.Ids;
 
-/// Package ids (prot/lip-package.7.scd, "Package ids") and package specs
+/// Package ids (protocol/lip-package.7.scd, "Package ids") and package specs
 /// (id[#variant][@version]).
 internal static class PackageIds {
   /// Whether a string is a package id.

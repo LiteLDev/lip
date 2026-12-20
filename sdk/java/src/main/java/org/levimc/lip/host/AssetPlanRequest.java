@@ -3,7 +3,7 @@ package org.levimc.lip.host;
 import java.io.File;
 import java.util.Objects;
 
-/** Request passed to {@link AssetHandler#planInstall} during early validation (prot/lip-sdk.3.scd, "Host interfaces"). */
+/** Request passed to {@link AssetHandler#planInstall} during early validation (protocol/lip-sdk.3.scd, "Host interfaces"). */
 public final class AssetPlanRequest {
     private final File workspace;
     private final String packageIdentity;

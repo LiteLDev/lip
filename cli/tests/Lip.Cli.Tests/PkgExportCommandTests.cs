@@ -3,7 +3,7 @@ using System.Text;
 
 namespace Lip.Cli.Tests;
 
-/// lip pkg export (prot/lip-pkg.1.scd, "lip pkg export"), run as a user runs it.
+/// lip pkg export (protocol/lip-pkg.1.scd, "lip pkg export"), run as a user runs it.
 public sealed class PkgExportCommandTests(LipProcess lip) : IDisposable, IClassFixture<LipProcess> {
   private readonly string _workspace = Directory.CreateTempSubdirectory("lip-cli-tests-").FullName;
   private readonly LipProcess _lip = lip;

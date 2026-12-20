@@ -49,7 +49,7 @@ func (a *assetHandle) Open() (archive.Source, error) {
 	return a.src, a.err
 }
 
-// candidate is Candidate (prot/lip-package.7.scd, "Resolution"): a package
+// candidate is Candidate (protocol/lip-package.7.scd, "Resolution"): a package
 // with its selected entry, the archive it is in, the source it was resolved
 // for, and the assets of its entry, in order. It implements graph.Candidate.
 type candidate struct {
@@ -189,8 +189,8 @@ func (r *resolver) newCandidate(id, variant string, version semver.Version, entr
 }
 
 // resolver is Resolver: Resolve(source, range, environment) of
-// prot/lip-package.7.scd, "Resolution", reading an archive without a package
-// file as prot/lip-compatibility.7.scd, "tooth.json" does. It caches archives,
+// protocol/lip-package.7.scd, "Resolution", reading an archive without a package
+// file as protocol/lip-compatibility.7.scd, "tooth.json" does. It caches archives,
 // version lists, package files and ref commits for one operation.
 type resolver struct {
 	ctx       context.Context
@@ -263,7 +263,7 @@ func (r *resolver) sourceOf(g graph.Ref) (ref.Ref, error) {
 
 // PinCommit makes a version ref resolve to the commit a workspace recorded
 // for it, as updating it gives the same commit even when its tag has moved
-// since (prot/lip-workspace.7.scd, "Operations").
+// since (protocol/lip-workspace.7.scd, "Operations").
 func (r *resolver) PinCommit(source ref.Ref, commit string) {
 	if source.Kind != ref.KindSpec || source.GitRef == nil || source.GitRef.Kind != ref.GitRefVersion {
 		return
@@ -554,7 +554,7 @@ func (s *sequence) nextCandidate(ctx context.Context) (*candidate, error) {
 }
 
 // resolvePinned is step 1 for a remote repository with a ref
-// (prot/lip-package.7.scd, "Remote repositories"): the single archive of the
+// (protocol/lip-package.7.scd, "Remote repositories"): the single archive of the
 // commit the ref selects. Only a version tag gives it a tag version.
 func (r *resolver) resolvePinned(w *walk, gitRef ref.GitRef) (*candidate, error) {
 	source := w.source
@@ -628,7 +628,7 @@ func (r *resolver) resolveArchive(w *walk, a *archiveHandle, tagVersion *semver.
 		return nil, nil
 	}
 
-	// prot/lip-package.7.scd, "Remote repositories": the git archive of a
+	// protocol/lip-package.7.scd, "Remote repositories": the git archive of a
 	// remote repository is a package of its own package id, whose version is
 	// the tag version, if any.
 	fileName := d.fileName()
@@ -645,7 +645,7 @@ func (r *resolver) resolveArchive(w *walk, a *archiveHandle, tagVersion *semver.
 				" package author must make them match", fileName, version, tagVersion), nil)
 			return nil, nil
 		}
-		// prot/lip-compatibility.7.scd, "tooth.json": the version of a package
+		// protocol/lip-compatibility.7.scd, "tooth.json": the version of a package
 		// read from a tooth.json is its tag version.
 		if semver.ComparePrecedence(version, *tagVersion) != 0 && !w.speculative && r.warnOnce(a.Key) {
 			r.onWarning(fmt.Sprintf("%s: its tooth.json declares the version %s, but it is tagged as"+

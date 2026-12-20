@@ -17,9 +17,9 @@ import java.util.regex.Pattern;
 
 /**
  * Puts the templates of a tooth.json back into the package file migrated from it (lip pkg migrate,
- * prot/lip-compatibility.7.scd, "lip pkg migrate"). The migration converts the values of the tooth.json as rendered;
+ * protocol/lip-compatibility.7.scd, "lip pkg migrate"). The migration converts the values of the tooth.json as rendered;
  * this finds, in each string of the result, the rendered values of the templates of the tooth.json, also after the
- * conversions of paths, and writes the templates there instead (prot/lip.toml.5.scd, "Templates"), with the variable
+ * conversions of paths, and writes the templates there instead (protocol/lip.toml.5.scd, "Templates"), with the variable
  * of the package id (tooth, or path for formats 1 and 2) renamed to id.
  * <p>
  * A string is written as a template only when it renders, with the top-level members of the result as written as its
@@ -63,7 +63,7 @@ final class ToothTemplates {
         }
     }
 
-    /** The conversions of prot/lip-compatibility.7.scd, "tooth.json" to paths and globs, and the trailing '*' of a
+    /** The conversions of protocol/lip-compatibility.7.scd, "tooth.json" to paths and globs, and the trailing '*' of a
      * directory placement that formats 1 and 2 drop. */
     private static final List<UnaryOperator<String>> CONVERSIONS = new ArrayList<>();
 

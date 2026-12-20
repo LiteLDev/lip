@@ -2,7 +2,7 @@ using Lip.Cli.Infrastructure;
 
 namespace Lip.Cli.Tests.Infrastructure;
 
-/// Where lip finds LeviLauncher (prot/lip-uri.7.scd, "Opening a link of the client").
+/// Where lip finds LeviLauncher (protocol/lip-uri.7.scd, "Opening a link of the client").
 public class LeviLauncherTests {
   private static Func<string, string?> Env(Dictionary<string, string> values) =>
       name => values.GetValueOrDefault(name);

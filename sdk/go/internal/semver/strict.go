@@ -10,7 +10,7 @@ import (
 // ranges with their original text (VersionRange), exact constraints and
 // version tags (ParseVersionTag and the order of ListVersions), with the
 // equality and ordering of SemVersion.Equals / PrecedenceComparer /
-// SortOrderComparer of WalkerCodeRanger Semver 3.0.0 (prot/lip-package.7.scd,
+// SortOrderComparer of WalkerCodeRanger Semver 3.0.0 (protocol/lip-package.7.scd,
 // "Terms", "Remote repositories" and "Resolution").
 
 // ParseStrict parses s as SemVersion.Parse(s, SemVersionStyles.Strict):
@@ -60,7 +60,7 @@ const VersionRangeSyntax = "A version range is written like 1.2.3, ~1.2.0," +
 	" ^1.2.0, >=1.2.0 <2.0.0, 1.* or *, with SemVer versions without a leading 'v', and" +
 	" alternatives separated by ||."
 
-// VersionRange is a dependency version range (prot/lip-package.7.scd,
+// VersionRange is a dependency version range (protocol/lip-package.7.scd,
 // "Terms"): a string that SemVersionRange.Parse of Semver 3.0.0 accepts with
 // its default options (standard syntax, not npm), with the matching semantics
 // of that range. The text is kept exactly as written: String, cache keys and
@@ -140,7 +140,7 @@ const (
 	// TagsRefPrefix is the prefix of tag ref names.
 	TagsRefPrefix = "refs/tags/"
 	// VersionTagRefPrefix is the prefix of version tag ref names
-	// (prot/lip-package.7.scd, "Remote repositories": a tag named "v" followed
+	// (protocol/lip-package.7.scd, "Remote repositories": a tag named "v" followed
 	// by a version).
 	VersionTagRefPrefix = TagsRefPrefix + "v"
 )
@@ -169,7 +169,7 @@ type TagVersion struct {
 }
 
 // CompareTagVersions orders version tags the way ArchiveProvider.ListVersions
-// lists them (prot/lip-package.7.scd, "Resolution"): highest precedence first,
+// lists them (protocol/lip-package.7.scd, "Resolution"): highest precedence first,
 // and at equal precedence the ordinally greater tag name first. Tag is the name
 // below refs/tags/ of a ref ParseVersionTag accepted, so it is ASCII and the
 // byte order here equals C#'s UTF-16 ordinal order. For use with

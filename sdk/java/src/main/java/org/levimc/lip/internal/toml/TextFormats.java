@@ -22,7 +22,7 @@ import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 
 /**
- * JSON files and atomic writes (prot/lip-protocol.7.scd, "Files"): JSON files are UTF-8 with no two members of the
+ * JSON files and atomic writes (protocol/lip-protocol.7.scd, "Files"): JSON files are UTF-8 with no two members of the
  * same name in an object; a file is written atomically through {@code <name>.tmp}. Syntax errors are
  * {@link IllegalArgumentException}. TOML files are {@link TomlJson}. Not part of the API of the SDK.
  */

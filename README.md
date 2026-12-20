@@ -60,7 +60,7 @@ lip run                     # the server
 
 ## SDKs
 
-The packages, files and links that `lip` works with are defined by [the lip protocol](prot/lip-protocol.7.scd). The lip
+The packages, files and links that `lip` works with are defined by [the lip protocol](protocol/lip-protocol.7.scd). The lip
 SDKs implement it for programs other than `lip`, such as [LeviLauncher](https://github.com/LiteLDev/LeviLauncher) and
 [LeviLauncher for Android](https://github.com/LiteLDev/LeviLauncher-Android):
 
@@ -71,7 +71,7 @@ SDKs implement it for programs other than `lip`, such as [LeviLauncher](https://
 | Java | [`sdk/java`](sdk/java) | `com.github.LiteLDev.lip:lip-sdk:vX.Y.Z` from [JitPack](https://jitpack.io/#LiteLDev/lip) |
 
 The three SDKs have the same capabilities, with the same names in each language's casing, defined by
-[lip-sdk(3)](prot/lip-sdk.3.scd). They are released with `lip`, with the same version.
+[lip-sdk(3)](protocol/lip-sdk.3.scd). They are released with `lip`, with the same version.
 
 ## Contributing
 
@@ -90,7 +90,7 @@ This project exists thanks to all the people who contribute.
 © 2023-2026 LeviMC
 
 - `lip` (`cli/`), and everything in this repository not named below: [GPL-3.0-only](COPYING).
-- The lip SDKs (`sdk/`), the protocol (`prot/`) and its fixtures (`conformance/`):
+- The lip SDKs (`sdk/`), the protocol (`protocol/`) and its fixtures (`tests/sdk/conformance/`):
   [LGPL-3.0-only](COPYING.LESSER), the GNU Lesser General Public License version 3, which is a set of additional
   permissions on top of the [GNU General Public License version 3](COPYING). A program under another license may use
   the SDKs on the conditions of the LGPL.

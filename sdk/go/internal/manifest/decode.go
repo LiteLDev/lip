@@ -506,7 +506,7 @@ func (d *Dependencies) UnmarshalJSON(data []byte) error {
 		switch depkind.ClassifyDependency(key).Kind {
 		case depkind.KindIgnored:
 			// Any "@" key other than "@modpack" and "@library" is ignored, whatever its value
-			// (prot/lip-package.7.scd, "Dependency kinds").
+			// (protocol/lip-package.7.scd, "Dependency kinds").
 			var discard json.RawMessage
 			if err := dec.Decode(&discard); err != nil {
 				return err

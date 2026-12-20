@@ -14,7 +14,7 @@ import org.levimc.lip.ErrorCodes;
 import org.levimc.lip.LipException;
 import org.levimc.lip.host.Host;
 
-/** Git repository over HTTPS using Git protocol version 2 with User-Agent {@code git/2.0 (<appName>)} (prot/lip-sdk.3.scd, "sources"). */
+/** Git repository over HTTPS using Git protocol version 2 with User-Agent {@code git/2.0 (<appName>)} (protocol/lip-sdk.3.scd, "sources"). */
 public final class GitRemote {
     private final URI url;
     private final Host host;

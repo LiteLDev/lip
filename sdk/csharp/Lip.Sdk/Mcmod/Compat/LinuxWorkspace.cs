@@ -4,7 +4,7 @@ using Semver;
 namespace Lip.Sdk.Mcmod.Compat;
 
 /// The state files of earlier versions of lip that record the platform linux-x64
-/// (prot/lip-compatibility.7.scd, "Workspaces of linux-x64"). lip installs packages for win-x64
+/// (protocol/lip-compatibility.7.scd, "Workspaces of linux-x64"). lip installs packages for win-x64
 /// only, so such a state file is read as one of win-x64 whose game has the build hint "linux".
 /// Any other package cannot be read so.
 internal static class LinuxWorkspace {

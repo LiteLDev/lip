@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * A package file read and validated (prot/lip.toml.5.scd, prot/lip.schema.toml), its templates rendered: from a
+ * A package file read and validated (protocol/lip.toml.5.scd, protocol/schemas/lip.schema.toml), its templates rendered: from a
  * {@code lip.toml} or derived from a {@code tooth.json} ({@link PackageFileParser}). Members that the protocol does not
  * describe are kept in {@link #json} and otherwise ignored. Immutable.
  */
@@ -45,7 +45,7 @@ public final class PackageDocument {
 
     /**
      * The entry of the variant {@code variant} ("" for the default one) for the environment (side, platform), or
-     * null when it has none (prot/lip-package.7.scd, "Resolution").
+     * null when it has none (protocol/lip-package.7.scd, "Resolution").
      */
     public Entry entry(String variant, String side, String platform) {
         List<Entry> entries = variants.get(variant);
@@ -115,7 +115,7 @@ public final class PackageDocument {
         }
     }
 
-    /** A member of {@code place} (prot/lip.toml.5.scd, "Places"). */
+    /** A member of {@code place} (protocol/lip.toml.5.scd, "Places"). */
     public static final class Place {
         /** The form of a place: by its src. */
         public enum Form { FILE, DIRECTORY, GLOB }

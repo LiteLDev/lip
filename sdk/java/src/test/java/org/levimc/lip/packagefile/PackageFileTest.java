@@ -22,7 +22,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.function.Function;
 
-/** The operations of the module packagefile (prot/lip-sdk.3.scd, "Modules"). */
+/** The operations of the module packagefile (protocol/lip-sdk.3.scd, "Modules"). */
 public class PackageFileTest {
     private static final String FILE = "# the package\n"
             + "format = 4\n"

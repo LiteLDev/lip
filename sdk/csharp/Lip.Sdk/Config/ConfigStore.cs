@@ -7,8 +7,8 @@ using Lip.Sdk.Mcmod;
 
 namespace Lip.Sdk.Config;
 
-/// Reads and writes user and workspace configuration files (prot/lip-config.1.scd;
-/// prot/config.toml.5.scd).
+/// Reads and writes user and workspace configuration files (protocol/lip-config.1.scd;
+/// protocol/config.toml.5.scd).
 public sealed class ConfigStore {
   internal const string FileName = "config.toml";
   internal const string GithubProxyKey = "github_proxy";
@@ -406,7 +406,7 @@ public sealed class ConfigStore {
   }
 }
 
-/// Configuration scope: "user" or "workspace" (prot/config.toml.5.scd).
+/// Configuration scope: "user" or "workspace" (protocol/config.toml.5.scd).
 public enum Scope {
   User,
   Workspace,

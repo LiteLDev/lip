@@ -8,9 +8,9 @@ import (
 
 const (
 	// PackageFileName is the package file at the root of an archive
-	// (prot/lip-package.7.scd, "Terms").
+	// (protocol/lip-package.7.scd, "Terms").
 	PackageFileName = "lip.toml"
-	// ToothFileName is the legacy package file (prot/lip-compatibility.7.scd,
+	// ToothFileName is the legacy package file (protocol/lip-compatibility.7.scd,
 	// "tooth.json").
 	ToothFileName = "tooth.json"
 )
@@ -49,8 +49,8 @@ func (e *NotPackageError) As(target any) bool {
 }
 
 // ReadPackageFile reads the file that makes an archive a package
-// (prot/lip-package.7.scd, "Terms"): lip.toml at its root, or, when there is
-// none, tooth.json (prot/lip-compatibility.7.scd, "tooth.json"). The archive
+// (protocol/lip-package.7.scd, "Terms"): lip.toml at its root, or, when there is
+// none, tooth.json (protocol/lip-compatibility.7.scd, "tooth.json"). The archive
 // is called "The archive" in errors; ReadPackageFileOf names it ("" is "the
 // archive").
 func ReadPackageFile(src Source) (name string, data []byte, err error) {

@@ -2,7 +2,7 @@ using Lip.Sdk.Config;
 
 namespace Lip.Sdk.Tests.Config;
 
-/// The region rule (prot/config.toml.5.scd, "Region"), from the time zone and the locales that
+/// The region rule (protocol/config.toml.5.scd, "Region"), from the time zone and the locales that
 /// the host gives.
 public class RegionTests {
   [Theory]

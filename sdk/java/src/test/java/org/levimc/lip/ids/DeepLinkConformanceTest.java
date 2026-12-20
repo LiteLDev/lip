@@ -13,7 +13,7 @@ import org.levimc.lip.Conformance;
 import org.levimc.lip.ErrorCodes;
 import org.levimc.lip.LipException;
 
-/** conformance/deeplink/cases.json: reading and writing links (lip-uri(7)). */
+/** tests/sdk/conformance/deeplink/cases.json: reading and writing links (lip-uri(7)). */
 public class DeepLinkConformanceTest {
     private static JsonObject cases() {
         return Conformance.json("deeplink/cases.json").getAsJsonObject();

@@ -16,7 +16,7 @@ internal record ResolveDiagnostic(string Message, Exception? Cause) {
 }
 
 /// A resolver that reads a dependency on a role variant of a package read from a tooth.json as
-/// rule 1 of prot/lip-workspace.7.scd, "Role variants" says (RoleVariants): among the releases
+/// rule 1 of protocol/lip-workspace.7.scd, "Role variants" says (RoleVariants): among the releases
 /// read from a lip.toml, the candidates of the variant without the role, which have it as
 /// variant and source; among the releases read from a tooth.json, the role variant itself.
 internal interface IRoleVariantResolver {
@@ -52,8 +52,8 @@ internal interface ISpeculativeResolver {
   public void Prefetch(Ref source, IVersionConstraint? range, LipEnvironment environment);
 }
 
-/// Resolve(source, range, environment) (prot/lip-package.7.scd, "Resolution"), reading an archive
-/// without a package file as prot/lip-compatibility.7.scd, "tooth.json" does.
+/// Resolve(source, range, environment) (protocol/lip-package.7.scd, "Resolution"), reading an archive
+/// without a package file as protocol/lip-compatibility.7.scd, "tooth.json" does.
 ///
 /// One instance caches archives, version lists and package files by archive key, so a source
 /// reached on several paths (or resolved again by the graph solver) is fetched and read once.
@@ -106,11 +106,11 @@ internal class Resolver(
   /// this resolver opened: a local path may hold something else the next time.
   private readonly ResolverCache _local = new();
 
-  /// The builds list of the server (prot/lip-package.7.scd, "The server"), downloaded once.
+  /// The builds list of the server (protocol/lip-package.7.scd, "The server"), downloaded once.
   private readonly Func<Task<string>> _downloadServerBuilds =
       downloadServerBuilds ?? BedrockServer.Download;
 
-  /// Optional host SourceProvider for third-party remote sources (prot/lip-sdk.3.scd, "Host interfaces").
+  /// Optional host SourceProvider for third-party remote sources (protocol/lip-sdk.3.scd, "Host interfaces").
   private readonly ISourceProvider? _sourceProvider = sourceProvider;
 
   /// Current game version of the workspace, forwarded in SourceQuery.
@@ -130,7 +130,7 @@ internal class Resolver(
   private readonly SemaphoreSlim _prefetchSlots = new(MaxPrefetches);
 
   /// Makes a version ref resolve to the commit a workspace recorded for it, as updating it gives
-  /// the same commit even when its tag has moved since (prot/lip-workspace.7.scd, "Operations",
+  /// the same commit even when its tag has moved since (protocol/lip-workspace.7.scd, "Operations",
   /// "Updating").
   public void PinCommit(Ref reference, string commit) {
     if (reference is { Kind: RefKind.Spec, GitRef: { Kind: GitRefKind.Version } gitRef }) {
@@ -311,7 +311,7 @@ internal class Resolver(
     walk.Trace($"Resolving {source} {range?.ToString() ?? "(any version)"}"
         + $" for ({environment.Side.ToSpecString()}, {environment.Platform})");
 
-    // prot/lip-package.7.scd, "Dependency kinds": the game is never read from a repository.
+    // protocol/lip-package.7.scd, "Dependency kinds": the game is never read from a repository.
     if (VirtualGame.Is(source)) {
       await foreach (Candidate candidate in ResolveGame(walk)) {
         yield return candidate;
@@ -320,7 +320,7 @@ internal class Resolver(
       yield break;
     }
 
-    // prot/lip-package.7.scd, "Content packages": taken only from what is installed, which an
+    // protocol/lip-package.7.scd, "Content packages": taken only from what is installed, which an
     // operation answers (McmodService); never read from an archive or the network.
     if (InternalPackages.IsContent(source)) {
       walk.Report(source.ToString(), $"it is the content package {InternalPackages.Display(source.Target)},"
@@ -455,7 +455,7 @@ internal class Resolver(
   public Task<BedrockServer> Server() => Cached(
       _remote.Server, "", async () => BedrockServer.Parse(await _downloadServerBuilds()));
 
-  /// The candidates of the game (prot/lip-package.7.scd, "Dependency kinds"), a virtual
+  /// The candidates of the game (protocol/lip-package.7.scd, "Dependency kinds"), a virtual
   /// dependency, which is never read from a repository and has no archive: on the side server,
   /// one package without files for each version of the builds list that has a build for the
   /// build hint (linux-x64 for "linux", win-x64 otherwise), from highest to lowest; on the side
@@ -552,7 +552,7 @@ internal class Resolver(
     });
   }
 
-  /// Resolves candidates of a remote source handled by Host.ISourceProvider (prot/lip-sdk.3.scd,
+  /// Resolves candidates of a remote source handled by Host.ISourceProvider (protocol/lip-sdk.3.scd,
   /// "Host interfaces"). Packages from SourceProvider record no commit in state.json.
   private async IAsyncEnumerable<Candidate> ResolveProvided(Walk walk) {
     Ref source = walk.Source;
@@ -634,7 +634,7 @@ internal class Resolver(
     }
   }
 
-  /// Step 1 for a remote repository with a ref (prot/lip-package.7.scd, "Remote repositories"):
+  /// Step 1 for a remote repository with a ref (protocol/lip-package.7.scd, "Remote repositories"):
   /// the single archive of the commit the ref selects. Only a version tag gives it a tag version.
   private async Task<Candidate?> ResolvePinned(Walk walk, GitRef gitRef) {
     Ref source = walk.Source;
@@ -696,7 +696,7 @@ internal class Resolver(
       return null;
     }
 
-    // prot/lip-package.7.scd, "Remote repositories": the git archive of a remote repository is a
+    // protocol/lip-package.7.scd, "Remote repositories": the git archive of a remote repository is a
     // package of its own package id, whose version is the tag version, if any.
     string fileName = document.IsLegacy ? Compat.ToothCompat.ToothFileName : PackageFormat.FileName;
     if (source.Kind == RefKind.Spec && !PackageNames.AreEqual(document.Id, source.Target)) {
@@ -715,7 +715,7 @@ internal class Resolver(
         return null;
       }
 
-      // prot/lip-compatibility.7.scd, "tooth.json": the version of a package read from a
+      // protocol/lip-compatibility.7.scd, "tooth.json": the version of a package read from a
       // tooth.json is its tag version.
       if (!walk.Speculative
           && SemVersion.PrecedenceComparer.Compare(version, tagVersion) != 0
@@ -736,7 +736,7 @@ internal class Resolver(
       return null;
     }
 
-    // prot/lip-workspace.7.scd, "Role variants", rule 1: a release read from a lip.toml gives the
+    // protocol/lip-workspace.7.scd, "Role variants", rule 1: a release read from a lip.toml gives the
     // dependency of a package read from a tooth.json on "X#client" its "X".
     string variant = source.Variant;
     Ref candidateSource = source;
@@ -759,7 +759,7 @@ internal class Resolver(
       return null;
     }
 
-    // prot/lip-package.7.scd, "Resolution": a modpack file names only modpacks with a game
+    // protocol/lip-package.7.scd, "Resolution": a modpack file names only modpacks with a game
     // dependency.
     if (GameDependency.IsModpackFile(source) && !GameDependency.IsModpackWithGame(entry)) {
       walk.Report(archive.Key, entry.Modpack
@@ -792,7 +792,7 @@ internal class Resolver(
     string variantName = variant == "" ? "the default variant" : $"the variant \"{variant}\"";
     string wanted = $"no entry of {variantName} for the side"
         + $" {environment.Side.ToSpecString()} and the platform {environment.Platform}";
-    // prot/lip-compatibility.7.scd, "tooth.json": a tooth.json's client build is not read for
+    // protocol/lip-compatibility.7.scd, "tooth.json": a tooth.json's client build is not read for
     // the server.
     if (fileName == Compat.ToothCompat.ToothFileName && environment.Side == McmodSide.Server
         && Compat.ToothCompat.ClientBuildBase(variant) is string serverVariant) {
@@ -814,7 +814,7 @@ internal class Resolver(
     string available = string.Join(", ", entries.Select(
         e => $"({e.Side.ToSpecString()}, {e.Platform})"));
     // An entry for another platform of the same side: the package does not support the
-    // platform lip installs for, the only one (prot/lip.1.scd, "Environment").
+    // platform lip installs for, the only one (protocol/lip.1.scd, "Environment").
     string platformNote = entries.Any(e => e.Side == environment.Side)
         ? $"; it does not support the platform {environment.Platform}, the only platform lip"
           + " installs packages for"

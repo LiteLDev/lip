@@ -1,8 +1,8 @@
 # lip SDK for Java
 
 The Java SDK of [lip](https://github.com/LiteLDev/lip): pure JVM code (Java 21 bytecode, Android API 28 compatible)
-that LeviLauncher for Android uses for its packages. What it does is what the lip protocol ([`prot/`](../../prot))
-defines, and the fixtures of [`conformance/`](../../conformance) check it.
+that LeviLauncher for Android uses for its packages. What it does is what the lip protocol ([`protocol/`](../../protocol))
+defines, and the fixtures of [`tests/sdk/conformance/`](../../tests/sdk/conformance) check it.
 
 ## Using it
 
@@ -58,10 +58,10 @@ consumer rules for R8 and ProGuard (`META-INF/proguard/lip-sdk.pro`) that keep t
 
 ## API
 
-[`lip-sdk(3)`](../../prot/lip-sdk.3.scd) defines the API of every SDK of lip in neutral terms: its modules,
+[`lip-sdk(3)`](../../protocol/lip-sdk.3.scd) defines the API of every SDK of lip in neutral terms: its modules,
 operations, data types, error codes, progress stages and host interfaces. It is normative; this
 file only introduces it, and where the two disagree, `lip-sdk(3)` is right.
-[`prot/sdk/java/`](../../prot/sdk/java) declares the Java spelling of each item.
+[`protocol/sdk/java/`](../../protocol/sdk/java) declares the Java spelling of each item.
 
 The C#, Go and Java SDKs have the same capabilities: every item of `lip-sdk(3)` is in all three,
 with the same names (in each language's casing), the same data structures and the same effects
@@ -130,12 +130,12 @@ and — marks an item that it does not have yet.
   `blobs`, `bytes`, `files` and `commands`. A `total` of 0 means unknown.
 - **Cancellation**: every I/O operation has a final `org.levimc.lip.Cancel` parameter. A cancelled operation fails with
   `ERR_PKG_TASK_CANCELLED`; a workspace operation that is cancelled while it changes the
-  workspace is undone ([`lip-workspace(7)`](../../prot/lip-workspace.7.scd), "Atomicity").
+  workspace is undone ([`lip-workspace(7)`](../../protocol/lip-workspace.7.scd), "Atomicity").
 
 ## Dependency kinds
 
 Each key of the `deps` of an entry, with its value, is classified by the first of these rules that
-applies ([`lip-package(7)`](../../prot/lip-package.7.scd), "Dependency kinds"); `Ids.classifyDependency`
+applies ([`lip-package(7)`](../../protocol/lip-package.7.scd), "Dependency kinds"); `Ids.classifyDependency`
 does it:
 
 | Kind | Key | Meaning |
@@ -153,7 +153,7 @@ A program that writes a game dependency, or a game request, writes `github.com/L
 with `#windows` or `#linux` when it names a build, and reads `github.com/LiteLDev/bds` as well. A
 modpack that `lip pkg export` writes depends on `github.com/LiteLDev/minecraft`, or on
 `github.com/LiteLDev/minecraft#linux` when the build hint of the game of the workspace is `linux`
-([`lip-pkg(1)`](../../prot/lip-pkg.1.scd), "lip pkg export").
+([`lip-pkg(1)`](../../protocol/lip-pkg.1.scd), "lip pkg export").
 
 ## The game
 
@@ -165,12 +165,12 @@ the operation fails with `ERR_PKG_GAME_VERSION_UNSUPPORTED` and changes nothing.
 is not part of the atomicity of the operation: when the operation fails after the game was
 installed, the new game stays, and the state file records it. No operation removes the game:
 uninstalling packages, all of them included, leaves the game, its files and its record
-([`lip-workspace(7)`](../../prot/lip-workspace.7.scd), "The game").
+([`lip-workspace(7)`](../../protocol/lip-workspace.7.scd), "The game").
 
 ## Game versions
 
 The server and the client name their versions by one rule
-([`lip-package(7)`](../../prot/lip-package.7.scd), "Game versions"), which `Versions.parseGame`
+([`lip-package(7)`](../../protocol/lip-package.7.scd), "Game versions"), which `Versions.parseGame`
 applies. `CatalogClient.gameVersions` gives the builds of the game of a side for a platform, from levimc.org:
 for the server the builds list, for the client the versions of the client.
 
@@ -189,7 +189,7 @@ for the server the builds list, for the client the versions of the client.
 The SDK is the platform-neutral part of lip: it computes no directory of the system, reads no
 environment variable, setting, registry or file of the system, runs no program and starts no
 process. It asks its host, which implements these interfaces; they are the same in the three SDKs
-([`lip-sdk(3)`](../../prot/lip-sdk.3.scd), "Host interfaces"):
+([`lip-sdk(3)`](../../protocol/lip-sdk.3.scd), "Host interfaces"):
 
 | Interface | Members | Is |
 |---|---|---|
@@ -204,7 +204,7 @@ of the game beforehand (as `--accept-eula` does for lip), and `confirmHooks` as 
 yes says. `Confirmer.UNATTENDED` is the ready-made confirmer of such a host: it answers `confirmGame` with
 `false` and `confirmHooks` with `true`.
 
-Of the effects in [`prot/effects.yaml`](../../prot/effects.yaml), an SDK uses only those that are
+Of the effects in [`protocol/effects.yaml`](../../protocol/effects.yaml), an SDK uses only those that are
 not marked `host (lip)`, and those only through its host. It never reads a git repository of
 `github.com/LiteLDev/minecraft` or `github.com/LiteLDev/bds`.
 

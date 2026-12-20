@@ -5,7 +5,7 @@ using Lip.Cli.Tui;
 namespace Lip.Cli.Daemon;
 
 /// The terminal of a client, for the interface that the daemon carries out for it
-/// (prot/lip-daemon.1.scd, "Carrying out a command"): what the interface writes goes to the
+/// (protocol/lip-daemon.1.scd, "Carrying out a command"): what the interface writes goes to the
 /// standard output of the client, and the keys and the sizes come from the Key and Resize frames
 /// of the client. Once the client is gone, ReadKey throws.
 public sealed class ClientTerminal(FrameWriter writer, int width, int height) : ITerminal {

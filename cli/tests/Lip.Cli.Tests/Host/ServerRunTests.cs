@@ -9,19 +9,19 @@ using Moq;
 
 namespace Lip.Cli.Tests.Host;
 
-/// lip run before the server starts (prot/lip-run.1.scd, steps 1 to 4), on the real file system,
+/// lip run before the server starts (protocol/lip-run.1.scd, steps 1 to 4), on the real file system,
 /// where the workspace lock is enforced.
 public class ServerRunTests : IDisposable {
-  // The platform of every environment (prot/lip.1.scd, "Environment").
+  // The platform of every environment (protocol/lip.1.scd, "Environment").
   private const string Platform = "win-x64";
 
   // The game whose server runs without Wine where the test runs: the Linux server on Linux on
-  // x64, otherwise the Windows server with a loader (prot/lip-run.1.scd).
+  // x64, otherwise the Windows server with a loader (protocol/lip-run.1.scd).
   private static readonly bool _linux = WorkspaceProgram.RunsLinuxServer;
 
   // The wine program that runs the server of the test, the Windows server where lip does not
   // run on Windows: null where the server of the test is the Linux server, on Windows, and on a
-  // system that has no Wine of lip (prot/lip-workspace.7.scd, "Running programs" and "System
+  // system that has no Wine of lip (protocol/lip-workspace.7.scd, "Running programs" and "System
   // dependencies").
   private static readonly string? _wine =
       _linux ? null : ManagedWine.Executable(LipDirectories.Data, SystemInfo.Current);
@@ -179,7 +179,7 @@ public class ServerRunTests : IDisposable {
   [InlineData(false)]
   [InlineData(true)]
   public async Task Run_NoGame_FailsPointingToSetup(bool stateFile) {
-    // Arrange: a server file, but no game (prot/lip-run.1.scd, step 4).
+    // Arrange: a server file, but no game (protocol/lip-run.1.scd, step 4).
     if (stateFile) {
       await SaveState(game: false, loader: true);
     }
@@ -241,7 +241,7 @@ public class ServerRunTests : IDisposable {
   public async Task Run_WindowsServer_PreparesTheSystemFirst() {
     SkipWhereTheServerCannotStart();
     Assert.SkipWhen(_linux, "The server of the test is the Linux server here.");
-    // Arrange (prot/lip-run.1.scd, step 5).
+    // Arrange (protocol/lip-run.1.scd, step 5).
     await SaveState();
     File.WriteAllText(ServerPath, "");
     _preparer.Setup(p => p.Prepare(
@@ -265,7 +265,7 @@ public class ServerRunTests : IDisposable {
   public async Task Run_PreparesTheSystemWithAcceptRosettaLicense(bool accept) {
     SkipWhereTheServerCannotStart();
     Assert.SkipWhen(_linux, "The server of the test is the Linux server here.");
-    // Arrange (--accept-rosetta-license, prot/lip-run.1.scd).
+    // Arrange (--accept-rosetta-license, protocol/lip-run.1.scd).
     await SaveState();
     File.WriteAllText(ServerPath, "");
     _preparer.Setup(p => p.Prepare(
@@ -389,7 +389,7 @@ public class ServerRunTests : IDisposable {
 
   [Fact]
   public async Task Run_ServerLockHeld_FailsWithoutStarting() {
-    // Arrange: another lip run runs the server (prot/lip-run.1.scd, step 1).
+    // Arrange: another lip run runs the server (protocol/lip-run.1.scd, step 1).
     await SaveState();
     File.WriteAllText(ServerPath, "");
     CreateLipDirectory();

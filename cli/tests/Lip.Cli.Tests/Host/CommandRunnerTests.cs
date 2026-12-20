@@ -6,7 +6,7 @@ namespace Lip.Cli.Tests.Host;
 
 public class CommandRunnerTests {
   // A platform whose hook commands run without Wine wherever the test runs
-  // (prot/lip-workspace.7.scd, "Running programs").
+  // (protocol/lip-workspace.7.scd, "Running programs").
   private static readonly string _hostPlatform =
       OperatingSystem.IsWindows() ? "win-x64" : "linux-x64";
 

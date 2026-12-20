@@ -15,7 +15,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Templates of package files (prot/lip.toml.5.scd, "Templates"): the subset of the Scriban language that package files
+ * Templates of package files (protocol/lip.toml.5.scd, "Templates"): the subset of the Scriban language that package files
  * use, rendered as lip renders it.
  *
  * <ul>
@@ -92,7 +92,7 @@ public final class PackageTemplates {
 
     /**
      * {@code value} with each string rendered as a template, with the members of {@code model} as variables:
-     * how a package file is read (prot/lip.toml.5.scd, "Templates"), with its own top-level members as {@code model}.
+     * how a package file is read (protocol/lip.toml.5.scd, "Templates"), with its own top-level members as {@code model}.
      */
     public static JsonElement render(JsonElement value, JsonObject model) {
         if (value.isJsonPrimitive() && value.getAsJsonPrimitive().isString()) {

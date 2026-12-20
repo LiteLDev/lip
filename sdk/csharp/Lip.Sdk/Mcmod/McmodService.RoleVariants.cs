@@ -4,7 +4,7 @@ using Lip.Sdk.PackageFile;
 
 namespace Lip.Sdk.Mcmod;
 
-/// What an operation with role variants failed of (prot/lip-workspace.7.scd, "Role variants"), so
+/// What an operation with role variants failed of (protocol/lip-workspace.7.scd, "Role variants"), so
 /// that an application can choose the identity to request.
 internal enum RoleVariantFailure {
   /// A request for a role variant ("X#client", "X#client_&lt;y&gt;") whose every release looked at
@@ -37,7 +37,7 @@ internal class RoleVariantException : LipException {
   public RoleVariantFailure Failure { get; }
 }
 
-/// Role variants of the workspaces of the client (prot/lip-workspace.7.scd, "Role variants";
+/// Role variants of the workspaces of the client (protocol/lip-workspace.7.scd, "Role variants";
 /// RoleVariants), which apply with EngineOptions.LegacyRoleVariants in a workspace of the client
 /// only (RoleVariantsOn): the origin of the installed packages (rule 4), and the packages that a
 /// request replaces in place (rule 3).
@@ -132,7 +132,7 @@ internal partial class McmodService {
           : candidate.FromToothJson;
 
   /// An entry of the state file that the operation writes, with the origin that it read of the
-  /// archive of the package when the manifest records none (prot/state.json.5.scd, "The origin of
+  /// archive of the package when the manifest records none (protocol/state.json.5.scd, "The origin of
   /// a package file").
   private static LockedPackage WithReadOrigin(Workspace workspace, LockedPackage package) =>
       workspace.Origins?.GetValueOrDefault(Fold(package.Identity)) is { ReadsArchive: true, Known: PackageOrigin.ToothJson or PackageOrigin.PackageFile } origin

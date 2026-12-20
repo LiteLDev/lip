@@ -7,21 +7,21 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Include="..\..\..\..\conformance\catalog\mods\**\*.json" Link="conformance\catalog\mods\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\..\..\..\conformance\mc\gdk-versions.json" Link="conformance\mc\gdk-versions.json" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\..\..\..\conformance\mc\android-versions.json" Link="conformance\mc\android-versions.json" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\..\..\..\conformance\server\bds-versions.json" Link="conformance\server\bds-versions.json" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\..\..\..\conformance\server\packages.json" Link="conformance\server\packages.json" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\..\..\..\conformance\ids\depkinds.json" Link="conformance\ids\depkinds.json" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\..\..\..\conformance\ids\library.json" Link="conformance\ids\library.json" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\..\..\..\conformance\versions\game.json" Link="conformance\versions\game.json" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\..\..\..\conformance\deeplink\cases.json" Link="conformance\deeplink\cases.json" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\..\..\..\conformance\package-id\cases.json" Link="conformance\package-id\cases.json" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\..\..\..\conformance\sdk\errors.json" Link="conformance\sdk\errors.json" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\..\..\..\conformance\sdk\progress.json" Link="conformance\sdk\progress.json" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\..\..\..\conformance\parse\tomlparse.jsonl.gz" Link="conformance\parse\tomlparse.jsonl.gz" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\..\..\..\conformance\parse\templates.jsonl" Link="conformance\parse\templates.jsonl" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\..\..\..\conformance\migrate\derive.jsonl.gz" Link="conformance\migrate\derive.jsonl.gz" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\..\tests\sdk\conformance\catalog\mods\**\*.json" Link="conformance\catalog\mods\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\..\tests\sdk\conformance\mc\gdk-versions.json" Link="conformance\mc\gdk-versions.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\..\tests\sdk\conformance\mc\android-versions.json" Link="conformance\mc\android-versions.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\..\tests\sdk\conformance\server\bds-versions.json" Link="conformance\server\bds-versions.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\..\tests\sdk\conformance\server\packages.json" Link="conformance\server\packages.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\..\tests\sdk\conformance\ids\depkinds.json" Link="conformance\ids\depkinds.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\..\tests\sdk\conformance\ids\library.json" Link="conformance\ids\library.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\..\tests\sdk\conformance\versions\game.json" Link="conformance\versions\game.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\..\tests\sdk\conformance\deeplink\cases.json" Link="conformance\deeplink\cases.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\..\tests\sdk\conformance\package-id\cases.json" Link="conformance\package-id\cases.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\..\tests\sdk\conformance\sdk\errors.json" Link="conformance\sdk\errors.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\..\tests\sdk\conformance\sdk\progress.json" Link="conformance\sdk\progress.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\..\tests\sdk\conformance\parse\tomlparse.jsonl.gz" Link="conformance\parse\tomlparse.jsonl.gz" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\..\tests\sdk\conformance\parse\templates.jsonl" Link="conformance\parse\templates.jsonl" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\..\tests\sdk\conformance\migrate\derive.jsonl.gz" Link="conformance\migrate\derive.jsonl.gz" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

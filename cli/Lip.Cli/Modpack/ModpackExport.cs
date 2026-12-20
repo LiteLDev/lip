@@ -14,7 +14,7 @@ using Semver;
 
 namespace Lip.Cli.Modules.Modpack;
 
-/// What lip pkg export asks for (prot/lip-pkg.1.scd, "lip pkg export"): the package id, the
+/// What lip pkg export asks for (protocol/lip-pkg.1.scd, "lip pkg export"): the package id, the
 /// version and info.name of the modpack, null for their defaults, and whether to leave out the
 /// worlds.
 ///
@@ -50,14 +50,14 @@ internal sealed record ExportedDirectory(
 /// A file of the workspace, workspace-relative, and its path in the archive.
 internal sealed record ExportedFile(string Path, string ArchivePath);
 
-/// An addon, an installed content package of the type mcaddon (prot/lip-pkg.1.scd, "What is
+/// An addon, an installed content package of the type mcaddon (protocol/lip-pkg.1.scd, "What is
 /// shared"), written into the archive as a ZIP archive of its own: its package id, the path of
 /// that ZIP archive, and its packs, each with the directory it has in that ZIP archive as its
 /// ArchivePath.
 internal sealed record ExportedAddon(
     string Id, string ArchivePath, IReadOnlyList<ExportedDirectory> Packs);
 
-/// The modpack archive of a workspace (prot/lip-pkg.1.scd, "lip pkg export"): what it shares,
+/// The modpack archive of a workspace (protocol/lip-pkg.1.scd, "lip pkg export"): what it shares,
 /// and its package file.
 internal sealed record InternalModpackPlan(
     string Id,
@@ -100,9 +100,9 @@ internal sealed record InternalModpackPlan(
 
   public string? SkinPacksDirectory { get; init; }
 
-  /// The version of the game dependency (prot/lip-package.7.scd, "Resolution"), the game
+  /// The version of the game dependency (protocol/lip-package.7.scd, "Resolution"), the game
   /// version of the workspace as the range of the dependency github.com/LiteLDev/minecraft (#linux
-  /// for the Linux server): its patch, or its release (prot/lip-pkg.1.scd, "lip pkg export");
+  /// for the Linux server): its patch, or its release (protocol/lip-pkg.1.scd, "lip pkg export");
   /// null when it is unknown.
   public string? Game { get; init; }
 
@@ -122,7 +122,7 @@ internal sealed record InternalModpackPlan(
       ?? Files.Count(f => f.Path.StartsWith(directory + "/", StringComparison.Ordinal));
 }
 
-/// What an item of a modpack plan is (prot/lip-sdk.3.scd, "modpack").
+/// What an item of a modpack plan is (protocol/lip-sdk.3.scd, "modpack").
 internal enum ModpackItemKind {
   /// A mod folder that no remote package installed, written as an "mcmod" asset.
   Mod,
@@ -155,7 +155,7 @@ internal enum ModpackItemKind {
 internal sealed record InternalModpackItem(
     string Id, ModpackItemKind Kind, string Name, string Path, long Size, string? Owner = null);
 
-/// Exports a workspace as a modpack archive (prot/lip-pkg.1.scd, "lip pkg export").
+/// Exports a workspace as a modpack archive (protocol/lip-pkg.1.scd, "lip pkg export").
 internal static class ModpackExport {
   /// The prefix of the default package id.
   public const string DefaultIdPrefix = "modpack.local/";
@@ -167,7 +167,7 @@ internal static class ModpackExport {
   private const string _worldsDirectory = "content/mcworld/";
   private const string _filesDirectory = "files/";
   // The configuration files of the mods, at config/mcmod/<m>/<path> for mods/<m>/<path>, as
-  // LeviLauncher and LeviLauncher for Android export them (prot/lip-pkg.1.scd).
+  // LeviLauncher and LeviLauncher for Android export them (protocol/lip-pkg.1.scd).
   private const string _configDirectory = "config/mcmod/";
   private const string _levelDat = "level.dat";
 
@@ -286,7 +286,7 @@ internal static class ModpackExport {
     mods.Sort((a, b) => string.CompareOrdinal(a.ArchivePath, b.ArchivePath));
 
     // The files of the bundled packages but the content packages, whose content is written as
-    // assets (prot/lip-pkg.1.scd, "What is shared").
+    // assets (protocol/lip-pkg.1.scd, "What is shared").
     string[] exported = [
       .. taken.Concat(worldsDirectory is null ? worlds : []).Concat(mods)
           .Select(d => d.Path + "/"),
@@ -506,7 +506,7 @@ internal static class ModpackExport {
           plan.Id, plan.Version, plan.Name, plan.Side, plan.Platform, plan.Pinned, plan.Mods,
           plan.Packs, plan.Addons, plan.Worlds, plan.Files, plan.Configs);
 
-  /// The mod name of the mod manifest of a mod directory (prot/lip-package.7.scd, "Content
+  /// The mod name of the mod manifest of a mod directory (protocol/lip-package.7.scd, "Content
   /// packages"), or null when it has none.
   private static string? ModName(IFileSystem fs, string root, string directory) {
     string manifest = Full(fs, root, $"{directory}/{CliAssetHandler.ManifestFileName}");
@@ -682,7 +682,7 @@ internal static class ModpackExport {
     return glob.ToString();
   }
 
-  /// A template that renders as the text (prot/lip.toml.5.scd, "Templates"): text with "{{" or
+  /// A template that renders as the text (protocol/lip.toml.5.scd, "Templates"): text with "{{" or
   /// "{%{" has each '{' written as code that renders it.
   internal static string Template(string text) =>
       text.Contains("{{", StringComparison.Ordinal) || text.Contains("{%{", StringComparison.Ordinal)
@@ -862,7 +862,7 @@ internal static class ModpackExport {
   }
 
   /// The range of the game dependency of a build: its patch, or its release when it has none
-  /// (prot/lip-package.7.scd, "Game versions"); a version that is not a build without its build
+  /// (protocol/lip-package.7.scd, "Game versions"); a version that is not a build without its build
   /// metadata.
   private static string GameRange(string build) =>
       Versions.ParseGame(build) is { } names ? names.Patch ?? names.Release : WithoutMetadata(build);

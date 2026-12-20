@@ -7,7 +7,7 @@ namespace Lip.Cli.Host;
 
 /// Prepares the system as the commands of lip do (SystemDependencies), downloading what it
 /// installs through the GitHub proxy that the configuration of the workspace gives
-/// (prot/config.toml.5.scd), as every download of a command does.
+/// (protocol/config.toml.5.scd), as every download of a command does.
 public sealed class WorkspaceSystemPreparer(
     IFileSystem fileSystem, IUserInteraction userInteraction) : ISystemPreparer {
   public async Task Prepare(

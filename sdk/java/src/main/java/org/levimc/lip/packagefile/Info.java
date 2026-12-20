@@ -2,7 +2,7 @@ package org.levimc.lip.packagefile;
 
 import java.util.List;
 
-/** The {@code info} of a package file (prot/lip.toml.5.scd, "Keys"). */
+/** The {@code info} of a package file (protocol/lip.toml.5.scd, "Keys"). */
 public final class Info {
     private final String name;
     private final String description;
