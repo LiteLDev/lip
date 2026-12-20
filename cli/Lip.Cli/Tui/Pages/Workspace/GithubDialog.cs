@@ -3,7 +3,7 @@ using Lip.Cli.Tui.Widgets;
 
 namespace Lip.Cli.Tui.Pages.Workspace;
 
-/// What the user answers to the GitHub question (prot/lip-tui.1.scd, "GitHub reachability").
+/// What the user answers to the GitHub question (protocol/lip-tui.1.scd, "GitHub reachability").
 public enum GithubAnswer {
   Proxy,
   Direct,

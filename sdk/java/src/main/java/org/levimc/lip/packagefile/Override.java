@@ -1,6 +1,6 @@
 package org.levimc.lip.packagefile;
 
-/** A file of another package that an installed package overrode (prot/state.json.5.scd, {@code overrides}). */
+/** A file of another package that an installed package overrode (protocol/state.json.5.scd, {@code overrides}). */
 public final class Override {
     private final String path;
     private final String owner;

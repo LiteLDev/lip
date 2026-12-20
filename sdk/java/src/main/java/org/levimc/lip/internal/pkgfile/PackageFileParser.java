@@ -16,9 +16,9 @@ import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
- * Reads package files (prot/lip.toml.5.scd, prot/lip.schema.toml): {@code lip.toml} as TOML with its templates
+ * Reads package files (protocol/lip.toml.5.scd, protocol/schemas/lip.schema.toml): {@code lip.toml} as TOML with its templates
  * rendered, or the package file that a {@code tooth.json} stands for in an environment
- * (prot/lip-compatibility.7.scd, "tooth.json"), validated. A file that is not valid is a
+ * (protocol/lip-compatibility.7.scd, "tooth.json"), validated. A file that is not valid is a
  * {@link PackageFormatException}.
  */
 public final class PackageFileParser {
@@ -37,7 +37,7 @@ public final class PackageFileParser {
 
     public static final String SIDE_CLIENT = "client";
 
-    /** The fake dependency that marks the entry of a modpack (prot/lip-package.7.scd, "Dependency kinds"). */
+    /** The fake dependency that marks the entry of a modpack (protocol/lip-package.7.scd, "Dependency kinds"). */
     public static final String MODPACK_KEY = "@modpack";
 
     /** The fake dependency that marks a prerequisite library; it has no effect on resolution. */
@@ -193,7 +193,7 @@ public final class PackageFileParser {
 
     /**
      * Null when {@code src} is a valid {@code src} of an embedded asset: a path of the file form of "Places"
-     * (prot/lip.toml.5.scd), with none of '*', '?' and '[', not empty and not ending with '/'; else why not.
+     * (protocol/lip.toml.5.scd), with none of '*', '?' and '[', not empty and not ending with '/'; else why not.
      */
     public static String checkSrc(String src) {
         if (src.isEmpty()) return "it is empty";
@@ -203,7 +203,7 @@ public final class PackageFileParser {
     }
 
     /**
-     * Whether {@code path} is a path of "Places" (prot/lip.toml.5.scd): it does not start with '/' or with an ASCII
+     * Whether {@code path} is a path of "Places" (protocol/lip.toml.5.scd): it does not start with '/' or with an ASCII
      * letter and ':', and contains no "//", no '\\' and no ".." segment.
      */
     public static boolean isPath(String path) {
@@ -213,7 +213,7 @@ public final class PackageFileParser {
                 && !("/" + path + "/").contains("/../");
     }
 
-    /** Null when (src, dest) is a valid member of place (prot/lip.toml.5.scd, "Places"), else why not. */
+    /** Null when (src, dest) is a valid member of place (protocol/lip.toml.5.scd, "Places"), else why not. */
     public static String checkPlace(String src, String dest) {
         for (String path : new String[] {src, dest}) {
             if (!isPath(path)) return "'" + path + "' is not a valid path";
@@ -287,7 +287,7 @@ public final class PackageFileParser {
             for (String written : d.keySet()) {
                 if (isFakeDependency(written)) {
                     // A fake dependency that is not defined is ignored, whatever its value
-                    // (prot/lip-package.7.scd, "Dependency kinds"; prot/lip.schema.toml).
+                    // (protocol/lip-package.7.scd, "Dependency kinds"; protocol/schemas/lip.schema.toml).
                     if (!isDefinedFakeDependency(written)) continue;
                     String range = Json.string(d, written, true);
                     String problem = checkFakeDependency(written, range);

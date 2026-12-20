@@ -4,7 +4,7 @@ using Spectre.Console.Cli;
 
 namespace Lip.Cli.Commands;
 
-/// lip daemon stop (prot/lip-daemon.1.scd, "Commands"): asks the daemon to exit and waits until
+/// lip daemon stop (protocol/lip-daemon.1.scd, "Commands"): asks the daemon to exit and waits until
 /// it has; fails when it carries out a command. Carried out by this process.
 public class DaemonStopCommand(IUserInteraction userInteraction)
     : AsyncCommand<DaemonStopCommand.Settings> {

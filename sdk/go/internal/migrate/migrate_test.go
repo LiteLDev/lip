@@ -16,7 +16,7 @@ import (
 // PackageManifestMigration.Migrate for format 1/2 inputs and serialized the
 // result with System.Text.Json (as its migrate command does); for
 // format 3 inputs it ran ParseV3's Scriban rendering pass; the shared
-// fixture conformance/parse/templates.jsonl was rendered with Scriban 7.5.0 against a Dictionary<string, object>
+// fixture tests/sdk/conformance/parse/templates.jsonl was rendered with Scriban 7.5.0 against a Dictionary<string, object>
 // model; ranges.json holds SemVersionRange.Parse/ParseNpm(...).ToString()
 // for every dependency range in the inputs (null when a range is rejected).
 // RuntimeInformation.RuntimeIdentifier was "win-x64".
@@ -199,7 +199,7 @@ func TestGoldenCases(t *testing.T) {
 }
 
 func TestGoldenTemplates(t *testing.T) {
-	f, err := os.Open(filepath.Join("..", "..", "..", "..", "conformance", "parse", "templates.jsonl"))
+	f, err := os.Open(filepath.Join("..", "..", "..", "..", "tests", "sdk", "conformance", "parse", "templates.jsonl"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -5,7 +5,7 @@ using Semver;
 namespace Lip.Sdk.RegressionTests.Mcmod;
 
 /// What the SDK reads from the network for a new server and for the reachability of GitHub
-/// (prot/lip-setup.1.scd; prot/lip-tui.1.scd, "GitHub reachability"), against the real services.
+/// (protocol/lip-setup.1.scd; protocol/lip-tui.1.scd, "GitHub reachability"), against the real services.
 public class NewServerTests(ITestOutputHelper output) {
   [Fact]
   public async Task BuildsList_NamesReleaseVersionsWithWindowsBuilds() {

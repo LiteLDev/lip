@@ -20,7 +20,7 @@ const (
 	actionMark      = "mark"
 )
 
-// PlannedPackage is one planned package or game change (prot/lip-sdk.3.scd,
+// PlannedPackage is one planned package or game change (protocol/lip-sdk.3.scd,
 // "engine", PlannedPackage): Action is "install", "uninstall", "replace" or
 // "mark".
 type PlannedPackage struct {
@@ -167,7 +167,7 @@ func gameOfBuild(build, hint string) versions.GameVersion {
 }
 
 // Game returns the game of the workspace, or nil when none is installed
-// (prot/lip-workspace.7.scd, "The game").
+// (protocol/lip-workspace.7.scd, "The game").
 func (e *Engine) Game(ctx context.Context) (*versions.GameVersion, error) {
 	if ctx != nil {
 		if err := ctx.Err(); err != nil {

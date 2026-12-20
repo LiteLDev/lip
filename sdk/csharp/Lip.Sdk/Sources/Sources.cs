@@ -7,7 +7,7 @@ using Lip.Sdk.Mcmod;
 
 namespace Lip.Sdk.Sources;
 
-/// Operations of the module sources (prot/lip-sdk.3.scd, "sources"; prot/lip-package.7.scd,
+/// Operations of the module sources (protocol/lip-sdk.3.scd, "sources"; protocol/lip-package.7.scd,
 /// "Terms", "Remote repositories").
 public static class Sources {
   /// Opens a directory archive at path.
@@ -97,7 +97,7 @@ public static class Sources {
   }
 }
 
-/// A directory or ZIP archive source (prot/lip-sdk.3.scd, "sources"), extending IArchiveReader.
+/// A directory or ZIP archive source (protocol/lip-sdk.3.scd, "sources"), extending IArchiveReader.
 public interface IArchiveSource : Host.IArchiveReader {
 }
 
@@ -166,7 +166,7 @@ internal sealed class ProvidedPackageSource(byte[] manifest, Host.IArchiveReader
   }
 }
 
-/// In-memory cache of git objects fetched by GitRemote; writes no file (prot/lip-sdk.3.scd,
+/// In-memory cache of git objects fetched by GitRemote; writes no file (protocol/lip-sdk.3.scd,
 /// "sources").
 public sealed class ObjectCache {
   internal GitObjectCache Inner { get; } = new();
@@ -175,7 +175,7 @@ public sealed class ObjectCache {
 }
 
 /// A git repository over HTTPS using Git protocol version 2 with User-Agent
-/// "git/2.0 (&lt;appName&gt;)" (prot/lip-sdk.3.scd, "sources").
+/// "git/2.0 (&lt;appName&gt;)" (protocol/lip-sdk.3.scd, "sources").
 public sealed class GitRemote {
   private readonly GitRemoteClient _client;
 

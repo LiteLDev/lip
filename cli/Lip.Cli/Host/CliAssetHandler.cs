@@ -16,7 +16,7 @@ namespace Lip.Cli.Host;
 
 /// Host IAssetHandler for the lip CLI: handles "mcmod", "mcpack", "mcaddon" and "mcworld"
 /// assets, activates Bedrock packs in FinalizeAssetsAsync, and discovers unowned mods/packs/worlds
-/// in ScanUnownedAsync (prot/lip-workspace.7.scd, "Bedrock content", "Adoption"; prot/lip-sdk.3.scd).
+/// in ScanUnownedAsync (protocol/lip-workspace.7.scd, "Bedrock content", "Adoption"; protocol/lip-sdk.3.scd).
 internal sealed partial class CliAssetHandler(IFileSystem fileSystem) : IAssetHandler {
   public const string ModsDirectory = "mods";
   public const string BehaviorPacksDirectory = "behavior_packs";
@@ -196,7 +196,7 @@ internal sealed partial class CliAssetHandler(IFileSystem fileSystem) : IAssetHa
 
   private async Task<AssetPlanResult> PlanMcmodAsync(
       AssetPlanRequest request, CancellationToken ct) {
-    // LeviMC hosts reject a symlinked mods/ directory (prot/lip-workspace.7.scd).
+    // LeviMC hosts reject a symlinked mods/ directory (protocol/lip-workspace.7.scd).
     string modsFull = _fs.Path.Join(request.Workspace, ModsDirectory);
     if (_fs.DirectoryInfo.New(modsFull).LinkTarget is { } target) {
       throw new LipException(

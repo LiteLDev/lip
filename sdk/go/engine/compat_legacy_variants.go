@@ -1,7 +1,7 @@
 package engine
 
-// Role variants of client workspaces (prot/lip-workspace.7.scd, "Workspaces
-// of the client" and its "Role variants"; prot/state.json.5.scd, "The origin
+// Role variants of client workspaces (protocol/lip-workspace.7.scd, "Workspaces
+// of the client" and its "Role variants"; protocol/state.json.5.scd, "The origin
 // of a package file").
 //
 // With Options.LegacyRoleVariants off (the default, and always on server
@@ -132,7 +132,7 @@ const roleVariantName = "client"
 
 // markerKey is the key of a recorded package file naming the file the
 // package was read from (compat.ToothFileName or pkgmodel.PackageFileName):
-// prot/state.json.5.scd, "The origin of a package file". Its name is kept
+// protocol/state.json.5.scd, "The origin of a package file". Its name is kept
 // for the state files already written.
 const markerKey = "x-levilauncher-read-from"
 

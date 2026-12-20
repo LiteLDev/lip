@@ -12,7 +12,7 @@ import (
 )
 
 // This file ports ToothTemplates: it puts the templates of a tooth.json back
-// into the package file migrated from it (prot/lip-compatibility.7.scd,
+// into the package file migrated from it (protocol/lip-compatibility.7.scd,
 // "lip pkg migrate"). The migration converts the values of the tooth.json
 // as rendered; this finds, in each string of the result, the rendered
 // values of the templates of the tooth.json, also after the conversions of

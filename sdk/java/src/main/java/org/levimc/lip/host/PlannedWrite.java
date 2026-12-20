@@ -3,7 +3,7 @@ package org.levimc.lip.host;
 import java.util.Arrays;
 import java.util.Objects;
 
-/** One file write planned by {@link AssetHandler#planInstall} (prot/lip-sdk.3.scd, "Host interfaces"). */
+/** One file write planned by {@link AssetHandler#planInstall} (protocol/lip-sdk.3.scd, "Host interfaces"). */
 public final class PlannedWrite {
     private final String dest;
     private final ArchiveReader sourceArchive;

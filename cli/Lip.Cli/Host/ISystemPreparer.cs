@@ -1,6 +1,6 @@
 namespace Lip.Cli.Host;
 
-/// Prepares the system to run the programs of a workspace (prot/lip-workspace.7.scd, "System
+/// Prepares the system to run the programs of a workspace (protocol/lip-workspace.7.scd, "System
 /// dependencies"): lip installs its Wine, the Visual C++ runtime and Rosetta 2. lip does so as the
 /// host of the SDK, not the SDK: before the first hook command of an operation (CommandRunner),
 /// before a setup of the Windows server, before it installs that server (BdsGameProvider), and

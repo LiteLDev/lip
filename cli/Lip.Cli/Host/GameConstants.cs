@@ -4,7 +4,7 @@ using Lip.Sdk.PackageFile;
 
 namespace Lip.Cli.Host;
 
-/// The build of the Minecraft Bedrock server (prot/lip-setup.1.scd, "Terms").
+/// The build of the Minecraft Bedrock server (protocol/lip-setup.1.scd, "Terms").
 public enum GameBuild {
   Windows,
   Linux,

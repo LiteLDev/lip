@@ -6,7 +6,7 @@ namespace Lip.Cli.Modules.Catalog;
 /// A version of a variant of a mod for one side and platform, as a launcher plans with it:
 /// what its entries for them depend on. LoaderRanges are the ranges of its dependencies on
 /// LeviLamina; GameRanges those of its dependencies on the game (virtual dependencies,
-/// prot/lip-package.7.scd, "Dependency kinds"); OtherDependencies the rest. Games are the
+/// protocol/lip-package.7.scd, "Dependency kinds"); OtherDependencies the rest. Games are the
 /// versions of the game (a.b.c) that the catalogue derives for the side, empty when it gives
 /// none.
 internal sealed record CatalogFile(
@@ -38,7 +38,7 @@ internal sealed record CatalogVariant(
       [.. Files.SelectMany(f => f.LoaderRanges).Distinct(StringComparer.Ordinal)];
 }
 
-/// The variants of a mod that a launcher or lip installs (prot/lip-catalog.7.scd, "Offered
+/// The variants of a mod that a launcher or lip installs (protocol/lip-catalog.7.scd, "Offered
 /// variants" and "Installing from the catalogue").
 internal static class CatalogVariants {
   /// The id of LeviLamina.

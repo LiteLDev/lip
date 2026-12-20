@@ -73,7 +73,7 @@ func StateDir(e host.Environment) string {
 	return strings.TrimSpace(e.StateDir())
 }
 
-// ProxyFor resolves the HTTP proxy for u according to prot/lip-sdk.3.scd:
+// ProxyFor resolves the HTTP proxy for u according to protocol/lip-sdk.3.scd:
 // proxy variables from e.GetEnv first, then e.ProxyFor.
 func ProxyFor(e host.Environment, u *url.URL) (*url.URL, error) {
 	if e == nil || u == nil {

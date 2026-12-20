@@ -2,7 +2,7 @@ package org.levimc.lip.versions;
 
 import java.util.Objects;
 
-/** A build of the game (prot/lip-sdk.3.scd, "Game versions"; prot/lip-package.7.scd, "Game versions"). */
+/** A build of the game (protocol/lip-sdk.3.scd, "Game versions"; protocol/lip-package.7.scd, "Game versions"). */
 public final class GameVersion {
     private final String build;
     private final String release;

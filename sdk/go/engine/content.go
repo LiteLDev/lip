@@ -34,7 +34,7 @@ import (
 var fixedArchiveTime = time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
 
 // LocalPackage is a content package read from a local path by Engine.ReadLocal
-// (prot/lip-sdk.3.scd, "engine").
+// (protocol/lip-sdk.3.scd, "engine").
 type LocalPackage struct {
 	ID       string `json:"id"`
 	Version  string `json:"version"`
@@ -46,7 +46,7 @@ type LocalPackage struct {
 }
 
 // ReadLocal reads a local path as a content package through
-// Host.SourceProvider.ReadLocal (prot/lip-sdk.3.scd, "engine").
+// Host.SourceProvider.ReadLocal (protocol/lip-sdk.3.scd, "engine").
 func (e *Engine) ReadLocal(ctx context.Context, path string) (*LocalPackage, error) {
 	if ctx != nil {
 		if err := ctx.Err(); err != nil {
@@ -123,7 +123,7 @@ func (e *Engine) ReadLocal(ctx context.Context, path string) (*LocalPackage, err
 }
 
 // Store keeps a content package archive at <workspace>/.lip/local/<sha256> and
-// returns its absolute path (prot/lip-sdk.3.scd, "Local content").
+// returns its absolute path (protocol/lip-sdk.3.scd, "Local content").
 func (e *Engine) Store(ctx context.Context, pkg *LocalPackage) (string, error) {
 	if ctx != nil {
 		if err := ctx.Err(); err != nil {
@@ -311,7 +311,7 @@ func storeZipAtomically(root string, writeFn func(io.Writer) error) (string, err
 }
 
 // Adopt delegates unowned content discovery to Host.AssetHandler.ScanUnowned
-// and records adopted packages in state.json (prot/lip-workspace.7.scd,
+// and records adopted packages in state.json (protocol/lip-workspace.7.scd,
 // "Adoption").
 func (e *Engine) Adopt(ctx context.Context) ([]string, error) {
 	if ctx != nil {

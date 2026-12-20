@@ -30,7 +30,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Integration tests for {@link Engine#planSetup} and {@link Engine#setup}
- * (prot/lip-setup.1.scd; prot/lip-sdk.3.scd, "Workspace setup").
+ * (protocol/lip-setup.1.scd; protocol/lip-sdk.3.scd, "Workspace setup").
  */
 public class EngineSetupTest {
     private static final String LL = "github.com/LiteLDev/LeviLamina";

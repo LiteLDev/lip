@@ -7,7 +7,7 @@ import org.levimc.lip.LipException;
 
 /**
  * Handles non-built-in asset types (any asset type other than "self" and "zip") in two transactional phases and
- * discovers unowned content during {@code Engine.adopt} (prot/lip-sdk.3.scd, "Host interfaces").
+ * discovers unowned content during {@code Engine.adopt} (protocol/lip-sdk.3.scd, "Host interfaces").
  */
 public interface AssetHandler {
     boolean handles(String assetType);

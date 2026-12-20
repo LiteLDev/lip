@@ -1,5 +1,5 @@
 // Package txn implements the workspace transaction, journal and lock
-// (prot/lip-workspace.7.scd, "Atomicity" and "The .lip directory").
+// (protocol/lip-workspace.7.scd, "Atomicity" and "The .lip directory").
 //
 // An operation applies all of its file changes through one Transaction, and
 // either commits them or rolls all of them back:

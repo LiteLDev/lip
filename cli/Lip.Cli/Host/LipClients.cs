@@ -171,7 +171,7 @@ public static class LipClients {
   }
 
   /// Before lip carries out a setup, confirms any left-out packages from Engine.PlanSetupAsync
-  /// (prot/lip-setup.1.scd, "Setting up"; prot/lip-sdk.3.scd, "Workspace setup").
+  /// (protocol/lip-setup.1.scd, "Setting up"; protocol/lip-sdk.3.scd, "Workspace setup").
   public static async Task ConfirmLeftOutAsync(
       LipWorkspace workspace,
       Engine engine,
@@ -182,7 +182,7 @@ public static class LipClients {
           () => engine.PlanSetupAsync(request, cancellationToken));
 
   /// Before lip install or lip update carries out a command that may trigger a modpack setup
-  /// (prot/lip-install.1.scd, "Setting up"; prot/lip-update.1.scd, "Updating a pack"), silently
+  /// (protocol/lip-install.1.scd, "Setting up"; protocol/lip-update.1.scd, "Updating a pack"), silently
   /// plans the operation and asks the user to confirm any currently explicitly installed
   /// non-loader packages that would be left out (uninstalled).
   public static Task ConfirmLeftOutForPlanAsync(

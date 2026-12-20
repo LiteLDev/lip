@@ -8,9 +8,9 @@ import (
 )
 
 // The shared fixtures of package ids (lip-package(7), "Package ids";
-// conformance/package-id/cases.json).
+// tests/sdk/conformance/package-id/cases.json).
 func TestPackageIDConformance(t *testing.T) {
-	data, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "conformance", "package-id", "cases.json"))
+	data, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "tests", "sdk", "conformance", "package-id", "cases.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

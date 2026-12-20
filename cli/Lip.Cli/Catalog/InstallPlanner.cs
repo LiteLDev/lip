@@ -65,7 +65,7 @@ internal sealed record InternalInstallPlan {
 /// (InstallPlanner.SetupTarget): Loader is null when no LeviLamina is set up.
 internal sealed record InternalSetupTarget(string Game, string? Loader);
 
-/// Installing from the catalogue (prot/lip-catalog.7.scd, "Installing from the catalogue" and
+/// Installing from the catalogue (protocol/lip-catalog.7.scd, "Installing from the catalogue" and
 /// "Setting up an instance"): what a launcher installs for a variant of a mod, with which
 /// LeviLamina, and the game and LeviLamina of a new instance for a modpack. The SDK installs no
 /// game: the host sets up what SetupTarget names.

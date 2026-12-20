@@ -8,7 +8,7 @@ public final class InitOptions {
         this.id = id;
     }
 
-    /** The package id of the package (prot/lip-package.7.scd, "Package ids"). */
+    /** The package id of the package (protocol/lip-package.7.scd, "Package ids"). */
     public String id() {
         return id;
     }

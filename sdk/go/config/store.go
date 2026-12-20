@@ -21,7 +21,7 @@ import (
 	"github.com/LiteLDev/lip/sdk/go/internal/txn"
 )
 
-// Scope selects user or workspace configuration (prot/config.toml.5.scd).
+// Scope selects user or workspace configuration (protocol/config.toml.5.scd).
 type Scope string
 
 const (
@@ -103,7 +103,7 @@ func keyOf(scope Scope, name string) (keyDef, error) {
 }
 
 // ConfigStore reads and writes configuration files of the two scopes
-// (prot/lip-config.1.scd; prot/config.toml.5.scd).
+// (protocol/lip-config.1.scd; protocol/config.toml.5.scd).
 type ConfigStore struct {
 	host      host.Host
 	workspace *string

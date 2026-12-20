@@ -88,7 +88,7 @@ final class PackageException extends LipException {
         this.roleFailure = null;
     }
 
-    /** Preserves the exact error code thrown by a host interface (prot/lip-sdk.3.scd, "Errors"). */
+    /** Preserves the exact error code thrown by a host interface (protocol/lip-sdk.3.scd, "Errors"). */
     static PackageException fromHost(String context, LipException e) {
         if (e instanceof PackageException) return (PackageException) e;
         if (e.getCause() instanceof PackageException) return (PackageException) e.getCause();

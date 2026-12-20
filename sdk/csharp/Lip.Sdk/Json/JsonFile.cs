@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace Lip.Sdk.Json;
 
-/// JSON files (prot/lip-protocol.7.scd, "JSON file"): a JSON text in UTF-8, with no two members of the
+/// JSON files (protocol/lip-protocol.7.scd, "JSON file"): a JSON text in UTF-8, with no two members of the
 /// same name in an object, as .lip/state.json is.
 internal static class JsonFile {
   private static readonly JsonDocumentOptions _readOptions = new() {

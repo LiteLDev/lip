@@ -3,7 +3,7 @@ using GameRules = Lip.Cli.Internal.CliGameVersions;
 
 namespace Lip.Cli.Modules.Catalog;
 
-/// The loader list (prot/lip-catalog.7.scd, "Compatibility of the client"): the versions of
+/// The loader list (protocol/lip-catalog.7.scd, "Compatibility of the client"): the versions of
 /// LeviLamina for each build of the client, as the file of LeviLamina in the catalogue tells.
 internal sealed class LoaderDb {
   private readonly Dictionary<string, List<string>> _games = new(StringComparer.Ordinal);

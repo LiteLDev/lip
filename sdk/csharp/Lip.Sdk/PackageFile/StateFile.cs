@@ -4,7 +4,7 @@ using Lip.Sdk.Mcmod;
 
 namespace Lip.Sdk.PackageFile;
 
-/// The state file (prot/state.json.5.scd, state.schema.json).
+/// The state file (protocol/state.json.5.scd, state.schema.json).
 internal record LockFile {
   [JsonPropertyName(PackageFormat.FormatKey)]
   public int Format { get; init; } = PackageFormat.Format;
@@ -23,7 +23,7 @@ internal record LockFile {
   [JsonPropertyName("packages")]
   public required List<LockedPackage> Packages { get; init; }
 
-  /// The game of the workspace (prot/lip-package.7.scd, "The game"), as the file holds it; null
+  /// The game of the workspace (protocol/lip-package.7.scd, "The game"), as the file holds it; null
   /// when it has none. In memory, the game the package of the game among Packages was read
   /// from, kept as it is while that package names one of its game versions.
   [JsonPropertyName("game")]
@@ -31,8 +31,8 @@ internal record LockFile {
   public LockedGame? Game { get; init; }
 }
 
-/// The game that the state file records (prot/state.json.5.scd, game): its build
-/// (prot/lip-package.7.scd, "Game versions") and its build hint: "windows" or "linux" in a
+/// The game that the state file records (protocol/state.json.5.scd, game): its build
+/// (protocol/lip-package.7.scd, "Game versions") and its build hint: "windows" or "linux" in a
 /// workspace of the server, "" in an instance.
 internal record LockedGame {
   [JsonPropertyName("build")]
@@ -42,10 +42,10 @@ internal record LockedGame {
   public string BuildHint { get; init; } = "";
 }
 
-/// An installed package in the state file (prot/state.json.5.scd).
+/// An installed package in the state file (protocol/state.json.5.scd).
 internal record LockedPackage {
-  /// Its package file, as prot/lip-package.7.scd, "Resolution" read it (for a package read from a
-  /// tooth.json, the one prot/lip-compatibility.7.scd, "tooth.json" derives from it for the
+  /// Its package file, as protocol/lip-package.7.scd, "Resolution" read it (for a package read from a
+  /// tooth.json, the one protocol/lip-compatibility.7.scd, "tooth.json" derives from it for the
   /// environment of the workspace). Its "id" is the package id and its "version" the version of the
   /// package.
   [JsonPropertyName("manifest")]
@@ -74,19 +74,19 @@ internal record LockedPackage {
   [JsonPropertyName("files")]
   public required List<string> Files { get; init; }
 
-  /// Opaque per-asset-type state persisted by host IAssetHandler (prot/state.json.5.scd).
+  /// Opaque per-asset-type state persisted by host IAssetHandler (protocol/state.json.5.scd).
   [JsonPropertyName("asset_data")]
   [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
   public Dictionary<string, JsonElement>? AssetData { get; init; }
 
-  /// The hooks hash of the package whose hook commands the user let run (prot/lip-workspace.7.scd,
+  /// The hooks hash of the package whose hook commands the user let run (protocol/lip-workspace.7.scd,
   /// "Confirming hook commands"), or null.
   [JsonPropertyName("hooks_confirmed")]
   [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
   public string? HooksConfirmed { get; init; }
 
   /// Files of other installed packages that this package overrode, backed up under .lip/overrides/
-  /// (prot/state.json.5.scd). Null or empty when the package overrode no files.
+  /// (protocol/state.json.5.scd). Null or empty when the package overrode no files.
   [JsonPropertyName("overrides")]
   [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
   public List<FileOverride>? Overrides { get; init; }
@@ -99,7 +99,7 @@ internal record LockedPackage {
   [JsonIgnore]
   public string Version => StringMember("version");
 
-  /// The identity (prot/lip-package.7.scd, "Resolution").
+  /// The identity (protocol/lip-package.7.scd, "Resolution").
   [JsonIgnore]
   public string Identity => Package.GetIdentity(Id, Variant);
 
@@ -111,7 +111,7 @@ internal record LockedPackage {
           : "";
 }
 
-/// One file of another installed package that a package overrode (prot/state.json.5.scd).
+/// One file of another installed package that a package overrode (protocol/state.json.5.scd).
 internal record FileOverride {
   /// Workspace-relative, '/'-separated path of the overridden file.
   [JsonPropertyName("path")]

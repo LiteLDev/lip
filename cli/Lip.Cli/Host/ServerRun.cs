@@ -7,7 +7,7 @@ using Lip.Sdk.PackageFile;
 
 namespace Lip.Cli.Host;
 
-/// lip run (prot/lip-run.1.scd): runs the server of a workspace, a program of the system that lip
+/// lip run (protocol/lip-run.1.scd): runs the server of a workspace, a program of the system that lip
 /// runs on, which the SDK does not run.
 public static class ServerRun {
   public static Task<int> Run(

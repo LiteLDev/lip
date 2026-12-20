@@ -16,7 +16,7 @@ import (
 	"github.com/LiteLDev/lip/sdk/go/internal/ref"
 )
 
-// InitOptions configures Init (prot/lip-pkg.1.scd, "lip pkg init").
+// InitOptions configures Init (protocol/lip-pkg.1.scd, "lip pkg init").
 type InitOptions struct {
 	ID string `json:"id"`
 }
@@ -56,7 +56,7 @@ func newBlankObject(id string) *doc.Object {
 	return root
 }
 
-// Init initializes lip.toml in directory (prot/lip-pkg.1.scd, "lip pkg init").
+// Init initializes lip.toml in directory (protocol/lip-pkg.1.scd, "lip pkg init").
 func Init(ctx context.Context, directory string, options InitOptions) (*Document, error) {
 	if err := checkCtx(ctx); err != nil {
 		return nil, err

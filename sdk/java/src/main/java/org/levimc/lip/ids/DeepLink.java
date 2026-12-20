@@ -2,7 +2,7 @@ package org.levimc.lip.ids;
 
 import java.util.Objects;
 
-/** A parsed {@code levimc:} link (prot/lip-uri.7.scd; prot/lip-sdk.3.scd, "ids"). */
+/** A parsed {@code levimc:} link (protocol/lip-uri.7.scd; protocol/lip-sdk.3.scd, "ids"). */
 public final class DeepLink {
     private final String action;
     private final String modulePath;

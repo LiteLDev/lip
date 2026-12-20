@@ -10,8 +10,8 @@ internal sealed record GameVersionEntry(string Version, bool Preview);
 /// A game version (a release or a patch) with the build that has it.
 internal sealed record GameVersionBuild(string Version, string Build);
 
-/// The lists of versions of the game on levimc.org (prot/lip-package.7.scd, "Game versions";
-/// prot/lip-catalog.7.scd, "Versions of the client"): the builds of the server from mc/bds, and
+/// The lists of versions of the game on levimc.org (protocol/lip-package.7.scd, "Game versions";
+/// protocol/lip-catalog.7.scd, "Versions of the client"): the builds of the server from mc/bds, and
 /// the versions of the client from mc/gdk (win-x64) and mc/android (android-arm64,
 /// android-arm, android-x64 and android-x86). ModCatalogClient.GetGameVersionsAsync reads them.
 internal static class GameVersionLists {
@@ -75,7 +75,7 @@ internal static class GameVersionLists {
 
       if (url == BdsUrl) {
         foreach (JsonElement build in Array(root, $"server/{platform.ToLowerInvariant()}")) {
-          // A build of the server is four decimal numbers (prot/lip-package.7.scd, "The
+          // A build of the server is four decimal numbers (protocol/lip-package.7.scd, "The
           // server").
           if (build.ValueKind == JsonValueKind.String && IsServerBuild(build.GetString()!)) {
             Add(result, build.GetString()!, false);
@@ -95,7 +95,7 @@ internal static class GameVersionLists {
     return result;
   }
 
-  /// The versions of the game a launcher can set up for an instance (prot/lip-catalog.7.scd,
+  /// The versions of the game a launcher can set up for an instance (protocol/lip-catalog.7.scd,
   /// "Setting up an instance"): those that are not previews, in their order.
   public static IReadOnlyList<string> SetupGames(IEnumerable<GameVersionEntry> versions) =>
       [.. versions.Where(v => !v.Preview).Select(v => v.Version)];
@@ -107,7 +107,7 @@ internal static class GameVersionLists {
     return game => games.Any(g => CliGameVersions.GamesEqual(g, game.Trim()));
   }
 
-  /// The game versions of builds (prot/lip-package.7.scd, "Game versions"): the release and
+  /// The game versions of builds (protocol/lip-package.7.scd, "Game versions"): the release and
   /// the patch of each, each once, from the highest SemVer precedence to the lowest, each with
   /// the first of the builds that has it.
   public static IReadOnlyList<GameVersionBuild> GameVersionsOf(IEnumerable<GameVersionEntry> builds) {

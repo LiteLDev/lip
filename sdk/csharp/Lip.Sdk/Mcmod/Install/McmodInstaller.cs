@@ -15,13 +15,13 @@ using Lip.Sdk.Sources;
 
 namespace Lip.Sdk.Mcmod.Install;
 
-/// Thrown when installing or uninstalling a package fails (prot/lip-workspace.7.scd, "Installing
+/// Thrown when installing or uninstalling a package fails (protocol/lip-workspace.7.scd, "Installing
 /// and uninstalling"). Failures detected while planning leave the workspace untouched.
 internal class McmodInstallException(
     string message, Exception? inner = null, string code = ErrorCodes.PkgOperationFailed)
     : LipException(code, message, inner);
 
-/// Thrown when an asset of a package cannot be obtained (prot/lip-workspace.7.scd, "Installing
+/// Thrown when an asset of a package cannot be obtained (protocol/lip-workspace.7.scd, "Installing
 /// and uninstalling" step 2). Name and Version: the package, as messages name it. IssuesUrl:
 /// where to report a problem of the package to its author, when known.
 internal class AssetUnavailableException(string message, Exception inner, Candidate candidate)
@@ -34,7 +34,7 @@ internal class AssetUnavailableException(string message, Exception inner, Candid
 }
 
 /// Thrown when a path of the workspace names more than one existing file or directory, its paths
-/// being case-insensitive (prot/lip-workspace.7.scd, "Environment and layout"). Names: the names
+/// being case-insensitive (protocol/lip-workspace.7.scd, "Environment and layout"). Names: the names
 /// of those files or directories, which equal each other ignoring case.
 internal class AmbiguousPathException(string path, IReadOnlyList<string> names)
     : McmodInstallException(
@@ -43,10 +43,10 @@ internal class AmbiguousPathException(string path, IReadOnlyList<string> names)
         + " a Windows platform, as they ignore case. Rename or merge them, then try again.",
         code: ErrorCodes.PkgFileConflict);
 
-/// Installs and uninstalls packages (prot/lip-workspace.7.scd, "Installing and uninstalling").
+/// Installs and uninstalls packages (protocol/lip-workspace.7.scd, "Installing and uninstalling").
 ///
 /// Built-in asset types are ONLY "self" and "zip" (carrying out their placements). Any other asset
-/// type is delegated to Host.IAssetHandler (prot/lip-sdk.3.scd, "Host interfaces"); if no handler
+/// type is delegated to Host.IAssetHandler (protocol/lip-sdk.3.scd, "Host interfaces"); if no handler
 /// is configured or Handles returns false, planning fails early with ERR_PKG_UNSUPPORTED_ASSET.
 ///
 /// Protected directories (EngineOptions.ProtectedDirs) are never deleted by purge or
@@ -124,7 +124,7 @@ internal partial class McmodInstaller(
     }
 
     // Whether a file matching preserve is kept is decided when it is written, after the hook
-    // commands before it (prot/lip-workspace.7.scd, "Installing and uninstalling"); the plan
+    // commands before it (protocol/lip-workspace.7.scd, "Installing and uninstalling"); the plan
     // expects the workspace as it is.
     RunTrace.Write("install", $"{name}: {plan.Count(w => !w.Keep)} files to write,"
         + $" {plan.Count(w => w.Keep)} existing files to keep");
@@ -320,7 +320,7 @@ internal partial class McmodInstaller(
   /// Runs the steps of a plan, making every file change through the transaction, and returns the
   /// files the package owns afterwards and any files of other packages it overrode
   /// (workspace-relative, '/'-separated; none for an uninstall). Each write is checked against
-  /// the write rules as the workspace and owners are then (prot/lip-workspace.7.scd, "Installing
+  /// the write rules as the workspace and owners are then (protocol/lip-workspace.7.scd, "Installing
   /// and uninstalling"), and adds the file it writes to owners; a file that another package owns
   /// then is not deleted. Throws McmodInstallException when a step fails; the caller rolls the
   /// transaction back.
@@ -343,7 +343,7 @@ internal partial class McmodInstaller(
       switch (step) {
         case ScriptStep script:
           if (script.Commands.Count > 0) {
-            // A hook command runs only once the journal exists (prot/lip-workspace.7.scd,
+            // A hook command runs only once the journal exists (protocol/lip-workspace.7.scd,
             // "Carrying out an operation").
             transaction.Begin();
           }
@@ -353,7 +353,7 @@ internal partial class McmodInstaller(
         case WriteStep write: {
             // The write rules see the target by its long names as the workspace is now: a
             // directory that an earlier write or a hook command created can give a short name in
-            // it a meaning it did not have when the plan was made (prot/lip-workspace.7.scd,
+            // it a meaning it did not have when the plan was made (protocol/lip-workspace.7.scd,
             // "Installing and uninstalling").
             string target = LongName(plan.Root, write.Target, paths, names)
                 ?? throw new McmodInstallException(
@@ -382,7 +382,7 @@ internal partial class McmodInstaller(
             }
 
             // An existing file with SkipIfExists, or matching preserve (unless overriding another
-            // package's file), is kept (prot/lip-workspace.7.scd, "Installing and uninstalling").
+            // package's file), is kept (protocol/lip-workspace.7.scd, "Installing and uninstalling").
             if (write.SkipIfExists && _fs.File.Exists(full)) {
               RunTrace.Write("install", $"{plan.Name}: keeping the existing {target} (skip_if_exists)");
               break;
@@ -556,7 +556,7 @@ internal partial class McmodInstaller(
   }
 
   /// Deletes what uninstallation steps 2–4 match in the workspace as it is now
-  /// (prot/lip-workspace.7.scd, "Atomicity" rule 4), beyond what the plan already deleted. A file
+  /// (protocol/lip-workspace.7.scd, "Atomicity" rule 4), beyond what the plan already deleted. A file
   /// that another package owns now is kept, and so is a matched directory holding it.
   private void DeleteMatches(
       PackagePlan plan,
@@ -636,7 +636,7 @@ internal partial class McmodInstaller(
   }
 
   /// Whether a package other than the one of the plan owns the file now, so that uninstalling
-  /// the package keeps it (prot/lip-workspace.7.scd, "Installing and uninstalling").
+  /// the package keeps it (protocol/lip-workspace.7.scd, "Installing and uninstalling").
   private bool OwnedByAnother(PackagePlan plan, FileOwners owners, string full) {
     string relative = _fs.Path.GetRelativePath(plan.Root, full)
         .Replace(_fs.Path.DirectorySeparatorChar, '/');
@@ -648,7 +648,7 @@ internal partial class McmodInstaller(
     return true;
   }
 
-  /// The owners of the files of the installed packages (prot/lip-workspace.7.scd, "Installing and
+  /// The owners of the files of the installed packages (protocol/lip-workspace.7.scd, "Installing and
   /// uninstalling"), by the long names of the files, compared as the paths of the workspace are
   /// for the environment; packages are recorded in installation order so that an overriding
   /// package becomes the active owner on top of the ownership stack.
@@ -667,7 +667,7 @@ internal partial class McmodInstaller(
     return owners;
   }
 
-  /// The entry of an installed package (prot/state.json.5.scd): the entry of its variant in
+  /// The entry of an installed package (protocol/state.json.5.scd): the entry of its variant in
   /// its recorded package file for the environment.
   public static PackageEntry LockedEntry(LockedPackage package, LipEnvironment environment) {
     PackageFileDocument manifest;
@@ -715,7 +715,7 @@ internal partial class McmodInstaller(
   private static string Mount(int i) => i.ToString(CultureInfo.InvariantCulture);
 
   /// Writes a journaled file returned by IAssetHandler.FinalizeAssetsAsync inside the active
-  /// transaction (prot/lip-sdk.3.scd, "Host interfaces").
+  /// transaction (protocol/lip-sdk.3.scd, "Host interfaces").
   public async Task WriteJournaledFileAsync(
       string root,
       string relativePath,
@@ -759,7 +759,7 @@ internal partial class McmodInstaller(
     await transaction.WriteFile(full, stream, cancellationToken);
   }
 
-  /// Plans the writes of step 2 of installing a package (prot/lip-workspace.7.scd, "Installing and
+  /// Plans the writes of step 2 of installing a package (protocol/lip-workspace.7.scd, "Installing and
   /// uninstalling").
   private async Task<(List<InternalPlannedWrite> Writes, Dictionary<string, JsonElement> AssetData)>
       Plan(
@@ -831,7 +831,7 @@ internal partial class McmodInstaller(
             .Select(k => (k[prefix.Length..], k)),
       ];
 
-      // The package file of the package is never written (prot/lip-workspace.7.scd, "Installing
+      // The package file of the package is never written (protocol/lip-workspace.7.scd, "Installing
       // and uninstalling" step 2): its lip.toml, or, for an archive without one, the tooth.json it
       // is read from.
       if (asset.Type == AssetType.Self) {
@@ -949,7 +949,7 @@ internal partial class McmodInstaller(
     return (plan, assetData);
   }
 
-  /// Plans the writes of one placement of a "self" or "zip" asset (prot/lip-workspace.7.scd,
+  /// Plans the writes of one placement of a "self" or "zip" asset (protocol/lip-workspace.7.scd,
   /// "Installing and uninstalling" step 2). files are the (path in the asset, key) pairs of the
   /// asset.
   private static void PlanPlacement(
@@ -1111,7 +1111,7 @@ internal partial class McmodInstaller(
       if (paths.IgnoresCase) {
         // Entries whose names equal each other ignoring case have one path when the paths of the
         // workspace are case-insensitive, a path naming more than one existing file or
-        // directory (prot/lip-workspace.7.scd, "Environment and layout").
+        // directory (protocol/lip-workspace.7.scd, "Environment and layout").
         foreach (IGrouping<string, string> group in infos
             .Select(e => _fs.Path.GetFileName(e.FullName))
             .GroupBy(n => n, paths.Comparer)) {
@@ -1139,7 +1139,7 @@ internal partial class McmodInstaller(
             : path;
         string suffix = info.IsDirectory ? "/" : "";
         // A path below a protected directory does not match only because that directory does
-        // (prot/lip-workspace.7.scd, "Installing and uninstalling").
+        // (protocol/lip-workspace.7.scd, "Installing and uninstalling").
         bool belowProtected = paths.IsBelowProtectedDirectory(path, out int minSegments);
         bool matched = all
             || (!(info.IsDirectory && paths.IsProtectedDirectory(path))
@@ -1310,7 +1310,7 @@ internal partial class McmodInstaller(
   /// A workspace-relative path with each name in it that exists spelled as the file system has
   /// it: "MODS/a.dll" is "mods/a.dll" when "mods" exists. When the paths of the workspace are
   /// case-insensitive, a name is the existing name equal to it ignoring the case of A-Z, and a
-  /// name equal to more than one so is a failure (prot/lip-workspace.7.scd, "Environment and
+  /// name equal to more than one so is a failure (protocol/lip-workspace.7.scd, "Environment and
   /// layout"); on a file system that ignores case, it is also the name the file system finds for
   /// it. Null when a directory on the way cannot be listed: such a path cannot be checked.
   private string? Spelled(

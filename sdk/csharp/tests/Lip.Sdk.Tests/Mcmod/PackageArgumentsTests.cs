@@ -3,7 +3,7 @@ using Lip.Sdk.Mcmod;
 
 namespace Lip.Sdk.Tests.Mcmod;
 
-/// Package arguments (prot/lip.1.scd, "Package arguments").
+/// Package arguments (protocol/lip.1.scd, "Package arguments").
 public class PackageArgumentsTests {
   private const string _commit = "0123456789abcdef0123456789abcdef01234567";
 

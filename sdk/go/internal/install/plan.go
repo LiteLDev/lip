@@ -11,7 +11,7 @@ import (
 
 // Plan is what installing or uninstalling one package does
 // to the workspace, planned and checked before anything changes
-// (prot/lip-workspace.7.scd, "Installing and uninstalling").
+// (protocol/lip-workspace.7.scd, "Installing and uninstalling").
 type Plan struct {
 	// Name is the package identity, for messages.
 	Name string
@@ -72,7 +72,7 @@ func (p *Plan) RunsHooks() bool {
 }
 
 // MayChange is PackagePlan.MayChange: whether the plan may change the
-// workspace (prot/lip-workspace.7.scd, "Terms"): it writes a file, deletes a
+// workspace (protocol/lip-workspace.7.scd, "Terms"): it writes a file, deletes a
 // file or a directory, or, when hook commands of the operation run (hooksRun),
 // writes a file planned to be kept or deletes what they leave matching when
 // it runs ("Atomicity" rule 4); without them the workspace stays as planned. Hook
@@ -144,7 +144,7 @@ type DeleteDirectoryStep struct{ FullPath string }
 
 // DeleteMatchesStep deletes what uninstallation steps 2-4 match when it runs
 // but the plan did not foresee, such as files that hook commands created
-// (prot/lip-workspace.7.scd, "Atomicity" rule 4): the owned files not matching
+// (protocol/lip-workspace.7.scd, "Atomicity" rule 4): the owned files not matching
 // preserve, and the paths matching purge, except what another package owns
 // then. Paths are relative.
 type DeleteMatchesStep struct {

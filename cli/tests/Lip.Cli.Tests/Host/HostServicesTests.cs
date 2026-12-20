@@ -27,7 +27,7 @@ public class HostServicesTests {
   [InlineData(GameConsent.Always, true)]
   public async Task ConfirmGame_OutsideASetupNever_InTheSetupOfLipUpdateAlways(
       GameConsent game, bool expected) {
-    // Arrange (prot/lip-workspace.7.scd, "The game"): -y answers no question about the game.
+    // Arrange (protocol/lip-workspace.7.scd, "The game"): -y answers no question about the game.
     UserInteractionConfirmer confirmer = new(_ui.Object) { AssumeYes = true, Game = game };
 
     // Act
@@ -43,7 +43,7 @@ public class HostServicesTests {
   [InlineData("yes", true)]
   [InlineData("no", false)]
   public async Task ConfirmGame_InASetup_AsksForTheLicense(string answer, bool expected) {
-    // Arrange (prot/lip-setup.1.scd, "The license")
+    // Arrange (protocol/lip-setup.1.scd, "The license")
     _ui.Setup(u => u.Ask(It.IsAny<string>())).ReturnsAsync(answer);
     UserInteractionConfirmer confirmer = new(_ui.Object) { Game = GameConsent.License };
 
@@ -72,7 +72,7 @@ public class HostServicesTests {
 
   [Fact]
   public async Task ConfirmGame_InASetupThatCannotAsk_DoesNotAgree() {
-    // Arrange (prot/lip-sdk.3.scd, "Unattended hosts")
+    // Arrange (protocol/lip-sdk.3.scd, "Unattended hosts")
     _ui.Setup(u => u.Ask(It.IsAny<string>())).ThrowsAsync(new CannotAskException("no terminal"));
     UserInteractionConfirmer confirmer = new(_ui.Object) { Game = GameConsent.License };
 
@@ -86,7 +86,7 @@ public class HostServicesTests {
   [InlineData(false, "yes")]
   [InlineData(false, null)]
   public async Task ConfirmHooks_Yes_PreparesTheSystemThere(bool assumeYes, string? answer) {
-    // Arrange (prot/lip-workspace.7.scd, "Carrying out an operation", step 4): with -y, with
+    // Arrange (protocol/lip-workspace.7.scd, "Carrying out an operation", step 4): with -y, with
     // the answer yes, and when no package needs a confirmation.
     _ui.Setup(u => u.Ask(It.IsAny<string>())).ReturnsAsync(answer!);
     Mock<ISystemPreparer> preparer = new();
@@ -160,7 +160,7 @@ public class HostServicesTests {
   [InlineData("windows", "bin-win/bedrock-server-1.21.0.04.zip", "bedrock_server.exe")]
   [InlineData("", "bin-win/bedrock-server-1.21.0.04.zip", "bedrock_server.exe")]
   public async Task Install_BuildHint_ChoosesTheBuild(string hint, string zip, string server) {
-    // Arrange (minecraft#linux and bds#linux name the Linux server, prot/lip-package.7.scd)
+    // Arrange (minecraft#linux and bds#linux name the Linux server, protocol/lip-package.7.scd)
     MockFileSystem fs = new();
     string root = fs.Path.GetFullPath("ws");
     fs.Directory.CreateDirectory(root);

@@ -21,7 +21,7 @@ import java.util.zip.ZipOutputStream;
 import okio.ByteString;
 
 /**
- * The local store of a workspace ({@code <workspace>/.lip/local}, prot/lip-workspace.7.scd "Content packages"): copies
+ * The local store of a workspace ({@code <workspace>/.lip/local}, protocol/lip-workspace.7.scd "Content packages"): copies
  * of the archives and folders the user picked, each a ZIP archive in the file {@code .lip/local/<h>}, {@code <h>} the
  * SHA-256 of its content in lowercase hexadecimal, so that the same content always has the same path and can be
  * installed again. An operation of the engine deletes the files of the store that its state file does not record.
@@ -111,7 +111,7 @@ public final class LocalSources {
 
     /**
      * Copies an archive into the store of {@code workspace} as the file {@code .lip/local/<h>}, {@code <h>} the SHA-256
-     * of its content (prot/lip-workspace.7.scd, "Content packages"); returns that file. {@code displayName} names the
+     * of its content (protocol/lip-workspace.7.scd, "Content packages"); returns that file. {@code displayName} names the
      * archive in messages only.
      */
     public static File importArchive(File workspace, String displayName, Opener opener) throws IOException {

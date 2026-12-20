@@ -5,7 +5,7 @@ using Lip.Cli.Tui.Widgets;
 
 namespace Lip.Cli.Tui.Pages.Config;
 
-/// The Config page: the configuration files of the selected workspace (prot/lip-tui.1.scd,
+/// The Config page: the configuration files of the selected workspace (protocol/lip-tui.1.scd,
 /// "Configuration"). A list at the left has two groups: Game, with the properties, the
 /// allowlist and the permissions of the server, and Mods, with the configuration files of the
 /// installed mods. The right side edits the selected section: the game part with

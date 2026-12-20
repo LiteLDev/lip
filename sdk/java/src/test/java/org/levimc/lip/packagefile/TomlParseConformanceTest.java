@@ -20,7 +20,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Reading TOML (prot/lip-protocol.7.scd, "TOML files"), against conformance/parse/tomlparse.jsonl.gz: an input of kind
+ * Reading TOML (protocol/lip-protocol.7.scd, "TOML files"), against tests/sdk/conformance/parse/tomlparse.jsonl.gz: an input of kind
  * {@code OK} must read as the JSON value of its {@code out}, and one of kind {@code ERR} must be rejected. The messages
  * of the failures are not compared: those of the fixture are lip's. A case is {@code tomlparse:} followed by
  * {@link KnownFailures#hash} of its input, as base64.

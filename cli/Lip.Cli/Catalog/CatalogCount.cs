@@ -8,7 +8,7 @@ internal static class CatalogCount {
   /// that large or larger is read as long.MaxValue.
   private const double _limit = 9223372036854775808.0;
 
-  /// A count as index.json gives it (prot/lip-catalog.7.scd, "Members"): a non-negative
+  /// A count as index.json gives it (protocol/lip-catalog.7.scd, "Members"): a non-negative
   /// integer, whether or not it is written with a fraction or an exponent (3.0 is 3, and 1e2 is
   /// 100); null for a value that is negative, has a fraction or is not a number, which is read
   /// as if it were missing.

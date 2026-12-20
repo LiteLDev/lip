@@ -3,7 +3,7 @@
 #
 #   curl -fsSL https://levimc.org/lip/install.sh | sh
 #
-# prot/install.sh.1.scd says what it does. In short: it downloads the release archive of lip for this
+# protocol/install.sh/install.sh.1.scd says what it does. In short: it downloads the release archive of lip for this
 # system from GitHub, puts lip in ~/.local/bin, and offers to add that directory to PATH. These
 # environment variables change what it does:
 #

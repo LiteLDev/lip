@@ -8,7 +8,7 @@ using Spectre.Console.Cli;
 
 namespace Lip.Cli.Commands;
 
-/// lip setup (prot/lip-setup.1.scd).
+/// lip setup (protocol/lip-setup.1.scd).
 public class SetupCommand(LipWorkspace workspace, IUserInteraction userInteraction)
     : AsyncCommand<SetupCommand.Settings> {
   private const string LoaderName = "levilamina";

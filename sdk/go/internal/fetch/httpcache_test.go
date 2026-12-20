@@ -541,7 +541,7 @@ func TestTransferReporterThrottle(t *testing.T) {
 }
 
 func TestHTTPCacheWithoutRootFails(t *testing.T) {
-	// prot/lip-userspace.7.scd: never the system temporary directory.
+	// protocol/lip-userspace.7.scd: never the system temporary directory.
 	c := NewHTTPCache("", nil)
 	if _, ok := c.TryGet("k"); ok {
 		t.Fatal("TryGet found an entry without a root")

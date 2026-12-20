@@ -12,7 +12,7 @@ import (
 )
 
 // HasJournal reports whether an interrupted operation left .lip/journal in the
-// workspace (prot/journal.5.scd).
+// workspace (protocol/journal.5.scd).
 func (e *Engine) HasJournal(ctx context.Context) (bool, error) {
 	if ctx != nil {
 		if err := ctx.Err(); err != nil {
@@ -23,7 +23,7 @@ func (e *Engine) HasJournal(ctx context.Context) (bool, error) {
 }
 
 // Recover acquires the workspace lock and recovers an interrupted operation
-// (prot/journal.5.scd, "Recovery").
+// (protocol/journal.5.scd, "Recovery").
 func (e *Engine) Recover(ctx context.Context) error {
 	if ctx != nil {
 		if err := ctx.Err(); err != nil {
@@ -42,7 +42,7 @@ func (e *Engine) Recover(ctx context.Context) error {
 }
 
 // CacheSize returns the total size in bytes of files in the cache directory
-// (prot/lip-cache.1.scd).
+// (protocol/lip-cache.1.scd).
 func (e *Engine) CacheSize(ctx context.Context) (int64, error) {
 	if ctx != nil {
 		if err := ctx.Err(); err != nil {

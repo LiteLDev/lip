@@ -709,7 +709,7 @@ func TestParse_RoundTripsSerializedRecords(t *testing.T) {
 }
 
 func TestJournal_BackupOfNameStartingWithDot_IsNotHidden(t *testing.T) {
-	// "hidden" is the Windows hidden attribute (prot/journal.5.scd),
+	// "hidden" is the Windows hidden attribute (protocol/journal.5.scd),
 	// though off Windows .NET reports every name starting with '.' as hidden.
 	f := newFixture(t)
 	f.addFile(".env", "env")
@@ -730,7 +730,7 @@ func TestRecover_NameWithBackslashOffWindows_RestoresIt(t *testing.T) {
 		t.Skip(`Windows names cannot contain '\'.`)
 	}
 	// Off Windows '\' is a character of a name, not a separator
-	// (prot/journal.5.scd: the paths of the journal are
+	// (protocol/journal.5.scd: the paths of the journal are
 	// '/'-separated).
 	f := newFixture(t)
 	f.addFile(`logs/a\b.txt`, "log")
@@ -779,7 +779,7 @@ func TestRecover_ChangeCannotBeUndone_KeepsTheStartTime(t *testing.T) {
 
 func TestRollback_AfterCommitOfOnlyHookCommands_DeletesTheJournal(t *testing.T) {
 	// An operation of only hook commands has a journal with no change
-	// (prot/lip-workspace.7.scd, "Carrying out an operation"); then the state
+	// (protocol/lip-workspace.7.scd, "Carrying out an operation"); then the state
 	// file cannot be renamed into place (step 10).
 	f := newFixture(t)
 	tx := f.begin(Options{})
@@ -788,7 +788,7 @@ func TestRollback_AfterCommitOfOnlyHookCommands_DeletesTheJournal(t *testing.T) 
 
 	errs := tx.Rollback(func() error { return nil })
 
-	// Every record was undone, so the journal is deleted (prot/journal.5.scd,
+	// Every record was undone, so the journal is deleted (protocol/journal.5.scd,
 	// "Recovery").
 	if len(errs) != 0 {
 		t.Fatal(errs)

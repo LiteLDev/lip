@@ -15,7 +15,7 @@ namespace Lip.Cli.Host;
 
 /// Host ISourceProvider for the lip CLI: resolves CurseForge projects (curseforge.com/&lt;id&gt;)
 /// and local content packages (.mcmod, .mcpack, .mcaddon, .mcworld, or directories/ZIPs holding
-/// LeviMC/Bedrock content) per prot/lip-package.7.scd and prot/lip-sdk.3.scd.
+/// LeviMC/Bedrock content) per protocol/lip-package.7.scd and protocol/lip-sdk.3.scd.
 internal sealed class CliSourceProvider(
     IFileSystem fileSystem,
     IEnvironment environment,
@@ -142,7 +142,7 @@ internal sealed class CliSourceProvider(
 }
 
 /// Content sniffing and synthetic package manifest generation for LeviMC content packages
-/// (prot/lip-package.7.scd, "Content packages", "Local paths").
+/// (protocol/lip-package.7.scd, "Content packages", "Local paths").
 internal static class ContentSniffer {
   private static readonly DateTimeOffset s_entryTime = new(1980, 1, 1, 0, 0, 0, TimeSpan.Zero);
   private static readonly string[] s_reservedNames = [

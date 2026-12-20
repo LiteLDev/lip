@@ -8,10 +8,10 @@ using Semver;
 
 namespace Lip.Cli.Daemon;
 
-/// The executable of this lip, and starting it as the daemon (prot/lip-daemon.1.scd, "Carrying
+/// The executable of this lip, and starting it as the daemon (protocol/lip-daemon.1.scd, "Carrying
 /// out a command", step 1).
 public static class DaemonProcess {
-  /// The argument that makes lip the daemon (prot/lip.1.scd, OPTIONS).
+  /// The argument that makes lip the daemon (protocol/lip.1.scd, OPTIONS).
   public const string Argument = "--daemon";
 
   // Windows process creation flags.

@@ -7,7 +7,7 @@ using Lip.Sdk.Migration.PackageManifests;
 
 namespace Lip.Sdk.Mcmod.Compat;
 
-/// The tooth.json of lip v0.x (prot/lip-compatibility.7.scd, "tooth.json"): a tooth.json of format
+/// The tooth.json of lip v0.x (protocol/lip-compatibility.7.scd, "tooth.json"): a tooth.json of format
 /// 1, 2 or 3 (1 and 2 are first read as 3 by PackageManifestMigration) is read, for an environment,
 /// as the package file that Section 2 derives from it (Derive). Nothing of format 3 is carried
 /// beyond that: the result is an ordinary package file.
@@ -29,7 +29,7 @@ internal static class ToothCompat {
   public static int? FormatVersion(JsonElement root) =>
       PackageFileParser.IntegerMember(root, FormatVersionKey);
 
-  /// Reads a tooth.json as format 3 (prot/lip-compatibility.7.scd, "tooth.json"). Throws
+  /// Reads a tooth.json as format 3 (protocol/lip-compatibility.7.scd, "tooth.json"). Throws
   /// PackageFormatException when it is not a JSON object with format_version 1, 2 or 3 that reads
   /// as format 3.
   public static PackageManifest ReadToothJson(JsonElement root) {
@@ -61,7 +61,7 @@ internal static class ToothCompat {
       : null;
 
   /// The package file that a tooth.json of format 3 is read as for an environment
-  /// (prot/lip-compatibility.7.scd, "tooth.json"), with the version of the package as its version:
+  /// (protocol/lip-compatibility.7.scd, "tooth.json"), with the version of the package as its version:
   /// version, or else the version of the tooth.json. Throws PackageFormatException when the
   /// variants of a label cannot be merged (lip v0.37.0 failed on them too), or when a derived entry
   /// is not valid in a package file.
@@ -70,7 +70,7 @@ internal static class ToothCompat {
     version ??= manifest.Version;
     Dictionary<string, JsonObject?> derived = new(StringComparer.Ordinal);
     foreach (string label in manifest.Variants.Select(v => v.Label).Distinct()) {
-      // prot/lip-compatibility.7.scd, "tooth.json": for the server, a label of a client build is
+      // protocol/lip-compatibility.7.scd, "tooth.json": for the server, a label of a client build is
       // not read; the server build is the label next to it.
       if (environment.Side == McmodSide.Server && ClientBuildBase(label) is not null) {
         RunTrace.Write("compat", $"{manifest.Path} {version}: variant '{label}' is the client build,"
@@ -158,7 +158,7 @@ internal static class ToothCompat {
   };
 
   /// The entry of a package file for the variants of a label merged for a platform
-  /// (prot/lip-compatibility.7.scd, "tooth.json"), for a side and the platform; null when an asset
+  /// (protocol/lip-compatibility.7.scd, "tooth.json"), for a side and the platform; null when an asset
   /// has the type tar, tgz or uncompressed, which makes the variant absent. Placements and globs
   /// that are not valid in a package file are left out; notes, when given, tell about them and
   /// about dropped variants, each prefixed by field.
@@ -244,7 +244,7 @@ internal static class ToothCompat {
     return entry;
   }
 
-  /// The member of place for a placement of format 3 (prot/lip-compatibility.7.scd, "tooth.json"):
+  /// The member of place for a placement of format 3 (protocol/lip-compatibility.7.scd, "tooth.json"):
   /// '\' becomes '/', empty and "." segments are removed; a "dir" placement has src and dest each
   /// followed by '/' unless empty, a "file" placement whose src has '*', '?' or '[' has dest
   /// followed by '/' unless empty, any other "file" placement is the file form.
@@ -282,7 +282,7 @@ internal static class ToothCompat {
     }
   }
 
-  /// The info of a package file for the info of format 3 (prot/lip-compatibility.7.scd,
+  /// The info of a package file for the info of format 3 (protocol/lip-compatibility.7.scd,
   /// "tooth.json"): its members as they are, with "avatar_url" as "logo" when it starts with
   /// "https://" and dropped otherwise.
   public static JsonObject Info(PackageManifestInfo info) {
@@ -318,7 +318,7 @@ internal static class ToothCompat {
   }
 
   /// The preserve of a package file for the patterns of preserve_files of format 3
-  /// (prot/lip-compatibility.7.scd, "tooth.json"): '\' becomes '/', and a pattern without '/' is
+  /// (protocol/lip-compatibility.7.scd, "tooth.json"): '\' becomes '/', and a pattern without '/' is
   /// prefixed by "**/".
   public static IEnumerable<string> PreserveFiles(IEnumerable<string> patterns) =>
       patterns
@@ -326,14 +326,14 @@ internal static class ToothCompat {
           .Select(p => p.Contains('/') ? p : $"**/{p}");
 
   /// The purge of a package file for the patterns of remove_files of format 3
-  /// (prot/lip-compatibility.7.scd, "tooth.json"): '\' becomes '/', and a pattern not ending with
+  /// (protocol/lip-compatibility.7.scd, "tooth.json"): '\' becomes '/', and a pattern not ending with
   /// '/' is also given with a trailing '/'.
   public static IEnumerable<string> RemoveFiles(IEnumerable<string> patterns) =>
       patterns
           .Select(p => p.Replace('\\', '/'))
           .SelectMany(p => p.EndsWith('/') ? [p] : new[] { p, p + "/" });
 
-  /// The hooks of the scripts of format 3 (prot/lip-compatibility.7.scd, "tooth.json"): "install"
+  /// The hooks of the scripts of format 3 (protocol/lip-compatibility.7.scd, "tooth.json"): "install"
   /// runs after the files were placed, together with "post_install", and "uninstall" before the
   /// files are removed, together with "pre_uninstall".
   public static Hooks ConvertScripts(PackageManifestScripts scripts) => new() {

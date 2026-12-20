@@ -16,10 +16,10 @@ import (
 	"github.com/LiteLDev/lip/sdk/go/internal/txn"
 )
 
-// TestCodeOf: every failure has a code of conformance/sdk/errors.json
-// (prot/lip-sdk.3.scd, "Errors"), the fallback when no other names it.
+// TestCodeOf: every failure has a code of tests/sdk/conformance/sdk/errors.json
+// (protocol/lip-sdk.3.scd, "Errors"), the fallback when no other names it.
 func TestCodeOf(t *testing.T) {
-	data, err := os.ReadFile(filepath.Join("..", "..", "..", "conformance", "sdk", "errors.json"))
+	data, err := os.ReadFile(filepath.Join("..", "..", "..", "tests", "sdk", "conformance", "sdk", "errors.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

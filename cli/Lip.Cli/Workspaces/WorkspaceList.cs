@@ -6,7 +6,7 @@ using Lip.Sdk.Infrastructure;
 
 namespace Lip.Cli.Workspaces;
 
-/// The workspace list (prot/lip-tui.1.scd, "Workspaces"): the absolute paths of the workspaces
+/// The workspace list (protocol/lip-tui.1.scd, "Workspaces"): the absolute paths of the workspaces
 /// that the user added to the interface, in order, kept in the file workspaces.json of the state
 /// directory. Every change reads the file again, so that the interfaces that run at once, in the
 /// daemon or in other processes, share it. Without a path, the list is kept in memory only.
@@ -118,7 +118,7 @@ public sealed class WorkspaceList(IFileSystem fileSystem, string? path) {
     return list;
   }
 
-  /// Writes the list atomically (prot/lip-protocol.7.scd, "Files").
+  /// Writes the list atomically (protocol/lip-protocol.7.scd, "Files").
   private void Save(List<string> list) {
     if (path is null) {
       _memory = list;

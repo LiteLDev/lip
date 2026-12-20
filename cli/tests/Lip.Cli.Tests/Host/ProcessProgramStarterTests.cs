@@ -5,7 +5,7 @@ using Lip.Sdk.Infrastructure;
 
 namespace Lip.Cli.Tests.Host;
 
-/// lip run with a real process as the server (prot/lip-run.1.scd, "Standard streams",
+/// lip run with a real process as the server (protocol/lip-run.1.scd, "Standard streams",
 /// "Stopping" and EXIT STATUS): a script that appends each line it reads to a file, and exits
 /// with code 3 after the line "stop".
 public class ProcessProgramStarterTests : IDisposable {
@@ -66,7 +66,7 @@ public class ProcessProgramStarterTests : IDisposable {
         await File.ReadAllLinesAsync(Path.Join(_root, "lines.txt"), TestContext.Current.CancellationToken));
   }
 
-  /// The server of the interface (prot/lip-tui.1.scd, "Server"): lip reads what it writes to
+  /// The server of the interface (protocol/lip-tui.1.scd, "Server"): lip reads what it writes to
   /// its standard output and its standard error.
   [Fact]
   public async Task Run_PipedServer_GivesItsOutputAndErrorToLip() {
@@ -112,7 +112,7 @@ public class ProcessProgramStarterTests : IDisposable {
   }
 
   /// A server that does not exit on the line "stop" is ended when lip is asked to stop again
-  /// once it had ForceDelay to exit (prot/lip-run.1.scd, "Stopping").
+  /// once it had ForceDelay to exit (protocol/lip-run.1.scd, "Stopping").
   [Fact]
   public async Task Run_ServerThatIgnoresStop_IsEndedWhenAskedAgain() {
     // Arrange: a server that never reads its standard input.

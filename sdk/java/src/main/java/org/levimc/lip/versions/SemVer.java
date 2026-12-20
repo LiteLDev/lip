@@ -5,7 +5,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 
-/** A parsed SemVer 2.0.0 version without a leading {@code v} (prot/lip-sdk.3.scd, "versions"). */
+/** A parsed SemVer 2.0.0 version without a leading {@code v} (protocol/lip-sdk.3.scd, "versions"). */
 public final class SemVer {
     private final long major;
     private final long minor;

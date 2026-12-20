@@ -5,7 +5,7 @@ using Lip.Sdk.Mcmod;
 
 namespace Lip.Sdk.Ids;
 
-/// Turns package arguments into requests (prot/lip.1.scd, "Package arguments"): a source with a
+/// Turns package arguments into requests (protocol/lip.1.scd, "Package arguments"): a source with a
 /// range matching every version.
 ///
 /// Accepted forms:
@@ -148,15 +148,15 @@ internal static partial class PackageArguments {
   }
 
   /// A remote repository whose location contains no '/' is a repository of LiteLDev: the
-  /// argument prefixed with "github.com/LiteLDev/" (prot/lip.1.scd, "Package arguments"). A key
-  /// of "deps" is read so too (prot/lip.toml.5.scd, "Keys"), so "bds", "minecraft" and
+  /// argument prefixed with "github.com/LiteLDev/" (protocol/lip.1.scd, "Package arguments"). A key
+  /// of "deps" is read so too (protocol/lip.toml.5.scd, "Keys"), so "bds", "minecraft" and
   /// "LeviLamina#x" stand for github.com/LiteLDev/bds, github.com/LiteLDev/minecraft and
   /// github.com/LiteLDev/LeviLamina#x.
   public static string ExpandShorthand(string argument) => DependencyKinds.ExpandShort(argument);
 
   /// The reverse of the shorthand: the location of a remote repository of LiteLDev without
   /// "github.com/LiteLDev/" (ignoring ASCII case), as a package argument may name it; that of an
-  /// internal package without "levimc.internal/", which is never shown (prot/lip.1.scd,
+  /// internal package without "levimc.internal/", which is never shown (protocol/lip.1.scd,
   /// "Output"); any other location as it is.
   public static string Abbreviate(string location) =>
       location.Length > _liteLDevPrefix.Length

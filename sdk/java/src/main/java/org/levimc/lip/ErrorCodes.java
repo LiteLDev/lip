@@ -1,7 +1,7 @@
 package org.levimc.lip;
 
 /**
- * The 30 stable error codes of the SDK (prot/lip-sdk.3.scd, "Errors"; conformance/sdk/errors.json).
+ * The 30 stable error codes of the SDK (protocol/lip-sdk.3.scd, "Errors"; tests/sdk/conformance/sdk/errors.json).
  */
 public final class ErrorCodes {
     private ErrorCodes() {

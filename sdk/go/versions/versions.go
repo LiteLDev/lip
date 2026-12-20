@@ -1,5 +1,5 @@
 // Package versions provides SemVer versions, version ranges and game versions
-// (prot/lip-sdk.3.scd, "versions").
+// (protocol/lip-sdk.3.scd, "versions").
 package versions
 
 import (
@@ -18,8 +18,8 @@ type SemVer struct {
 	Build      []string `json:"build"`
 }
 
-// GameVersion is a build of the game (prot/lip-sdk.3.scd, "Game versions";
-// prot/lip-package.7.scd, "Game versions").
+// GameVersion is a build of the game (protocol/lip-sdk.3.scd, "Game versions";
+// protocol/lip-package.7.scd, "Game versions").
 type GameVersion struct {
 	Build     string  `json:"build"`
 	Release   string  `json:"release"`
@@ -73,20 +73,20 @@ func Compare(a, b string) int {
 }
 
 // IsPrerelease reports whether version is a prerelease
-// (prot/lip-catalog.7.scd, "Versions and variants").
+// (protocol/lip-catalog.7.scd, "Versions and variants").
 func IsPrerelease(version string) bool {
 	v, err := semver.ParseStrict(version)
 	return err == nil && v.IsPrerelease()
 }
 
 // IsStable reports whether version is not a prerelease
-// (prot/lip-catalog.7.scd, "Versions and variants").
+// (protocol/lip-catalog.7.scd, "Versions and variants").
 func IsStable(version string) bool {
 	v, err := semver.ParseStrict(version)
 	return err == nil && !v.IsPrerelease()
 }
 
-// Satisfies reports whether version satisfies range (prot/lip-package.7.scd,
+// Satisfies reports whether version satisfies range (protocol/lip-package.7.scd,
 // "Terms", range). An invalid range is satisfied by no version.
 func Satisfies(version, rng string) bool {
 	v, err := semver.ParseStrict(version)
@@ -101,7 +101,7 @@ func Satisfies(version, rng string) bool {
 }
 
 // ParseGame parses a build of the game, one rule for the server and the client
-// (prot/lip-package.7.scd, "Game versions").
+// (protocol/lip-package.7.scd, "Game versions").
 func ParseGame(build string) (GameVersion, bool) {
 	s := build
 	if len(s) > 0 && (s[0] == 'v' || s[0] == 'V') {
@@ -145,7 +145,7 @@ func ParseGame(build string) (GameVersion, bool) {
 }
 
 // GameSatisfies reports whether game satisfies a game dependency range
-// (prot/lip-package.7.scd, "Game versions").
+// (protocol/lip-package.7.scd, "Game versions").
 func GameSatisfies(game GameVersion, rng string) bool {
 	if game.Release == "" {
 		if parsed, ok := ParseGame(game.Build); ok {
@@ -161,7 +161,7 @@ func GameSatisfies(game GameVersion, rng string) bool {
 }
 
 // GamesEqual reports whether two game build strings name the same build
-// (prot/lip-package.7.scd, "Game versions").
+// (protocol/lip-package.7.scd, "Game versions").
 func GamesEqual(a, b string) bool {
 	if _, ok := ParseGame(a); !ok {
 		return false

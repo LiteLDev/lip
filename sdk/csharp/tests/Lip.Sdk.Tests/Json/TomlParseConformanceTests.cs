@@ -4,8 +4,8 @@ using Lip.Sdk.Json;
 
 namespace Lip.Sdk.Tests.Json;
 
-/// Reading TOML (prot/lip-protocol.7.scd, "TOML files"), verified against
-/// conformance/parse/tomlparse.jsonl.gz: what each input reads as, or how reading it fails.
+/// Reading TOML (protocol/lip-protocol.7.scd, "TOML files"), verified against
+/// tests/sdk/conformance/parse/tomlparse.jsonl.gz: what each input reads as, or how reading it fails.
 ///
 /// A file that is not valid TOML is one that Tomlyn rejects, and the message that follows "The
 /// file is not valid TOML: " is Tomlyn's, which tells where and why in words of its own: only

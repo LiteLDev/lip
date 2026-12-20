@@ -7,7 +7,7 @@ using Lip.Sdk.Mcmod;
 namespace Lip.Sdk.Tests.Acceptance;
 
 /// One rule for the versions of the game, of the server and of the client alike (D4 of the SDK
-/// alignment; prot/lip-package.7.scd, "The server"; prot/lip-catalog.7.scd, "Compatibility of
+/// alignment; protocol/lip-package.7.scd, "The server"; protocol/lip-catalog.7.scd, "Compatibility of
 /// the client"): a build of 3 or 4 decimal numbers, optionally after v or V, is a build of the
 /// release a.b.c and, when it has a fourth number d, of the patch a.b.c-patch.d; when c is 1000
 /// or more, c is split into c / 100 and the rest, which is the d of the patch.
@@ -83,7 +83,7 @@ public sealed partial class GameVersionRuleTests : IDisposable {
   }
 
   /// The builds of the client, from the real lists of versions of the client
-  /// (conformance/mc/gdk-versions.json, conformance/mc/android-versions.json), name the versions
+  /// (tests/sdk/conformance/mc/gdk-versions.json, tests/sdk/conformance/mc/android-versions.json), name the versions
   /// that the same builds name for the server: one rule for both.
   [Fact]
   public async Task ClientBuilds_Real_FollowTheSameRule() {
@@ -102,7 +102,7 @@ public sealed partial class GameVersionRuleTests : IDisposable {
     }
 
     // A build of a patch that another build of the platform has too names no package
-    // (prot/lip-package.7.scd, "The server"), so each build is given once.
+    // (protocol/lip-package.7.scd, "The server"), so each build is given once.
     string[] distinct = [
       .. builds.GroupBy(b => Rule(b)?.Patch ?? b, StringComparer.Ordinal).Select(g => g.First()),
     ];
@@ -117,7 +117,7 @@ public sealed partial class GameVersionRuleTests : IDisposable {
   }
 
   /// Builds that only the client has had so far: three numbers, a leading v or V, and c of 1000
-  /// or more (prot/lip-catalog.7.scd: 1.21.13001.0 and 1.21.13001 are 1.21.130 and
+  /// or more (protocol/lip-catalog.7.scd: 1.21.13001.0 and 1.21.13001 are 1.21.130 and
   /// 1.21.130-patch.1).
   [Theory]
   [InlineData("1.21.70", "1.21.70")]

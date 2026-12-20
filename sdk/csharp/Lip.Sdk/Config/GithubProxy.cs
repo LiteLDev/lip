@@ -15,7 +15,7 @@ internal sealed class InvalidGithubProxyException : FormatException {
   public string Value { get; }
 }
 
-/// The `github_proxy` configuration key (prot/config.toml.5.scd, "User configuration"): a URI
+/// The `github_proxy` configuration key (protocol/config.toml.5.scd, "User configuration"): a URI
 /// that a GitHub request is sent through, as the URI followed by the whole URL of the request; an
 /// empty or absent one is no proxy.
 internal static partial class GithubProxyHelper {
@@ -39,7 +39,7 @@ internal static partial class GithubProxyHelper {
   [GeneratedRegex(@"^[A-Za-z][A-Za-z0-9+.-]*:[A-Za-z0-9\-._~:/?#\[\]@!$&'()*+,;=%]*$")]
   private static partial Regex UriSyntax();
 
-  /// The proxy that the GitHub requests go through (prot/config.toml.5.scd, "User
+  /// The proxy that the GitHub requests go through (protocol/config.toml.5.scd, "User
   /// configuration"): when github_proxy is configured (value is not null), its value, where ""
   /// sends them directly; when it is not, Automatic when the user is in mainland China, and ""
   /// (directly) otherwise. inMainlandChina is called only when github_proxy is not configured.

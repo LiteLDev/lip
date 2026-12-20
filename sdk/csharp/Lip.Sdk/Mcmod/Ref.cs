@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 
 namespace Lip.Sdk.Mcmod;
 
-/// The forms of a source (prot/lip-package.7.scd, "Sources").
+/// The forms of a source (protocol/lip-package.7.scd, "Sources").
 internal enum RefKind {
   /// "https://..." naming a ZIP archive (a URL).
   Url,
@@ -15,7 +15,7 @@ internal enum RefKind {
   Spec,
 
   /// "file:///..." naming a local ZIP file or a local directory (a local path). Requests have
-  /// local paths as the file: URI of their absolute path (prot/lip.1.scd, "Package arguments").
+  /// local paths as the file: URI of their absolute path (protocol/lip.1.scd, "Package arguments").
   File,
 }
 
@@ -27,7 +27,7 @@ internal enum GitRefKind {
   Rev,
 }
 
-/// The ref of a remote repository (prot/lip-package.7.scd, "Remote repositories"): a version,
+/// The ref of a remote repository (protocol/lip-package.7.scd, "Remote repositories"): a version,
 /// "branch:" name, "tag:" name or "rev:" commit id.
 internal sealed partial record GitRef {
   private GitRef(GitRefKind kind, string name) {
@@ -123,7 +123,7 @@ internal sealed partial record GitRef {
   private static partial Regex CommitIdRegex();
 }
 
-/// A source (prot/lip-package.7.scd, "Sources"): target [ "#" variant ], where a remote repository
+/// A source (protocol/lip-package.7.scd, "Sources"): target [ "#" variant ], where a remote repository
 /// may be followed by [ "@" ref ] after the variant.
 internal partial record Ref {
   private const string _fileScheme = "file:";

@@ -4,18 +4,17 @@
 repos:
   - repo: local
     hooks:
-      - id: prot-scdoc
-        name: prot scdoc
+      - id: protocol-scdoc
+        name: protocol scdoc
         entry: sh -c 'for f in "$@"; do scdoc < "$f" > /dev/null || exit 1; done' --
         language: system
-        files: ^prot/.*\.scd$
+        files: ^protocol/.*\.scd$
 
-      - id: prot-effects
-        name: prot effects manifest
-        entry: python scripts/check-prot-effects.py
-        language: python
-        additional_dependencies: [pyyaml]
-        files: ^prot/.*effects\.yaml$|^scripts/check-prot-effects\.py$
+      - id: protocol-validate
+        name: protocol coding validator
+        entry: sh -c 'python3 .claude/skills/protocol-coding/scripts/protocol_validate.py protocol/ --strict-warnings && python3 .claude/skills/protocol-coding/scripts/protocol_validate.py protocol/install.sh --strict-warnings'
+        language: system
+        files: ^protocol/|^\.claude/skills/protocol-coding/
         pass_filenames: false
 
       - id: shellcheck

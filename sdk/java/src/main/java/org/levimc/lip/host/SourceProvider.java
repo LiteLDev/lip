@@ -8,7 +8,7 @@ import org.levimc.lip.LipException;
 
 /**
  * Resolves third-party remote sources (such as CurseForge) and local content packages not natively recognized by the
- * core SDK (prot/lip-sdk.3.scd, "Host interfaces").
+ * core SDK (protocol/lip-sdk.3.scd, "Host interfaces").
  */
 public interface SourceProvider {
     boolean handlesLocation(String location);

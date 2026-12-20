@@ -17,7 +17,7 @@ func (h Hooks) HasUninstallCommands() bool {
 	return len(h.PreUninstall)+len(h.PostUninstall) > 0
 }
 
-// HooksHash is the hooks hash of lip (prot/lip-workspace.7.scd, "Confirming
+// HooksHash is the hooks hash of lip (protocol/lip-workspace.7.scd, "Confirming
 // hook commands"): the lowercase hexadecimal SHA-256 of the RFC 8785 (JCS)
 // JSON text of the object with the members post_install, post_uninstall,
 // pre_install and pre_uninstall, each an array of strings, empty when the

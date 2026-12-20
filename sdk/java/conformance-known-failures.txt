@@ -5,9 +5,9 @@
 # the cases that a fix makes pass, and never add a line for a case that a change breaks.
 #
 # Case ids:
-#   tomlparse:<hash>   conformance/parse/tomlparse.jsonl.gz; <hash> is the first 12 hexadecimal digits of the
+#   tomlparse:<hash>   tests/sdk/conformance/parse/tomlparse.jsonl.gz; <hash> is the first 12 hexadecimal digits of the
 #                      SHA-256 of the "in" member (the base64 text). Only acceptance and the value read are compared.
-#   templates:<hash>   conformance/parse/templates.jsonl; <hash> is that of the template, "\n" and the model.
+#   templates:<hash>   tests/sdk/conformance/parse/templates.jsonl; <hash> is that of the template, "\n" and the model.
 #   derive:<name> <side> <platform>[ tag <version>]
-#                      conformance/migrate/derive.jsonl.gz; the package file is compared as the JSON value of its TOML.
+#                      tests/sdk/conformance/migrate/derive.jsonl.gz; the package file is compared as the JSON value of its TOML.
 #

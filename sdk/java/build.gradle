@@ -49,7 +49,7 @@ publishing {
             pom {
                 name = 'lip SDK for Java'
                 description = 'The Java SDK of lip, the package installer of LeviMC: packages, workspaces, the catalogue,' +
-                        ' levimc:// links and the load order of mods, as prot/ of the lip repository describes them.'
+                        ' levimc:// links and the load order of mods, as protocol/ of the lip repository describes them.'
                 url = 'https://github.com/LiteLDev/lip'
                 licenses {
                     license {
@@ -190,9 +190,9 @@ tasks.named('check').configure {
     dependsOn tasks.named('animalsnifferMain')
 }
 
-// The shared fixtures of the repository (conformance/README.md), which the tests read through this property, and the
+// The shared fixtures of the repository (tests/sdk/conformance/README.md), which the tests read through this property, and the
 // cases of them that this SDK is known to fail (README.md, "Conformance").
-def conformanceDir = file('../../conformance')
+def conformanceDir = file('../../tests/sdk/conformance')
 def knownFailures = file('conformance-known-failures.txt')
 tasks.named('test', Test).configure {
     systemProperty 'lip.conformance', conformanceDir.absolutePath

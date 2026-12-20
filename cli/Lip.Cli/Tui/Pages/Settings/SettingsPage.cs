@@ -41,7 +41,7 @@ public sealed class SettingsPage : Page {
   // The value of github_proxy: null when it has none, "" for a direct connection.
   private string? _proxy;
   // The automatic proxy, which lip uses when github_proxy has no value, or null when lip then
-  // reaches GitHub directly (prot/config.toml.5.scd, "Region").
+  // reaches GitHub directly (protocol/config.toml.5.scd, "Region").
   private string? _automaticProxy;
   private bool _proxyLoaded;
   private string? _proxyError;

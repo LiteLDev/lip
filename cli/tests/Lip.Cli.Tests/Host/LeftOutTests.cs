@@ -11,8 +11,8 @@ using Moq;
 namespace Lip.Cli.Tests.Host;
 
 /// lip names the packages that a setup leaves out and asks the user whether to uninstall them,
-/// from Engine.PlanSetupAsync / Engine.PlanAsync (prot/lip-setup.1.scd, "Setting up";
-/// prot/lip-install.1.scd, "Setting up"; prot/lip-sdk.3.scd, "Workspace setup").
+/// from Engine.PlanSetupAsync / Engine.PlanAsync (protocol/lip-setup.1.scd, "Setting up";
+/// protocol/lip-install.1.scd, "Setting up"; protocol/lip-sdk.3.scd, "Workspace setup").
 public class LeftOutTests {
   private static readonly SetupPlan _leftOut = new([], ["example.com/alpha"]);
 

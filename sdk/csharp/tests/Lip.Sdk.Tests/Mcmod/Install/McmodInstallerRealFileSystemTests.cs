@@ -10,13 +10,13 @@ using Semver;
 
 namespace Lip.Sdk.Tests.Mcmod.Install;
 
-/// Installing and uninstalling a mod on the real file system (prot/lip-workspace.7.scd,
+/// Installing and uninstalling a mod on the real file system (protocol/lip-workspace.7.scd,
 /// "Environment and layout" and "Installing and uninstalling"), with the real command runner.
 public class McmodInstallerRealFileSystemTests : IDisposable {
   private const string ModUrl = "https://example.com/LegacyMoney.mcmod";
 
   // A platform whose hook commands run without Wine wherever the test runs
-  // (prot/lip-workspace.7.scd, "Running programs").
+  // (protocol/lip-workspace.7.scd, "Running programs").
   private static readonly string _hostPlatform = OperatingSystem.IsWindows() ? "win-x64" : "linux-x64";
 
   private readonly string _root =
@@ -122,7 +122,7 @@ public class McmodInstallerRealFileSystemTests : IDisposable {
   }
 
   // 8.3 short names (Windows): a path through the short name of a directory names what the long
-  // name does, so the write rules and purge see it by its long name (prot/lip-workspace.7.scd,
+  // name does, so the write rules and purge see it by its long name (protocol/lip-workspace.7.scd,
   // "Installing and uninstalling").
 
   [Fact]
@@ -335,7 +335,7 @@ public class McmodInstallerRealFileSystemTests : IDisposable {
 
   // A file system that ignores case (Windows, macOS by default): a path spelled in another case
   // names what the path does, so the write rules and purge see it as the file system spells it
-  // (prot/lip-workspace.7.scd, "Installing and uninstalling").
+  // (protocol/lip-workspace.7.scd, "Installing and uninstalling").
 
   [Fact]
   public async Task Install_DestInLipSpelledInAnotherCase_ThrowsWithoutWriting() {
@@ -433,7 +433,7 @@ public class McmodInstallerRealFileSystemTests : IDisposable {
 
   // A workspace for a Windows platform where lip does not run on Windows: its paths are
   // case-insensitive, as they are to the programs Wine runs, though the file system tells case
-  // apart (prot/lip-workspace.7.scd, "Environment and layout").
+  // apart (protocol/lip-workspace.7.scd, "Environment and layout").
 
   [Fact]
   public async Task Install_WindowsPlatformDestInAnotherCaseOfExistingDirectories_WritesBelowThem() {
@@ -629,7 +629,7 @@ public class McmodInstallerRealFileSystemTests : IDisposable {
   [InlineData("config/a:b.txt")]
   public async Task Install_WindowsPlatformAliasingDest_ThrowsWithoutWriting(string dest) {
     // Arrange: the Windows rules for names apply for a Windows platform wherever lip runs
-    // (prot/lip-workspace.7.scd, "Installing and uninstalling").
+    // (protocol/lip-workspace.7.scd, "Installing and uninstalling").
     Candidate candidate = SelfCandidate(
         "example.com/x", Place("a.txt", dest), "", new() { ["a.txt"] = "a" });
 

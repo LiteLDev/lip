@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace Lip.Sdk.Tests.Acceptance;
 
 /// Packages of LiteLDev are packages like any other (D5′ of the SDK alignment;
-/// prot/lip-package.7.scd, "Resolution"): their versions and archives come from their source,
+/// protocol/lip-package.7.scd, "Resolution"): their versions and archives come from their source,
 /// the version tags of their repository, as for third-party packages, and LeviLamina has no
 /// special case in resolution. Only the versions of the game come from levimc.org
 /// (VirtualDependencyTests, GameVersionRuleTests). The catalogue may list versions for user

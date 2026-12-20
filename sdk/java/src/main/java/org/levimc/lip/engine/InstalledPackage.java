@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
-/** An installed package from the state file (prot/lip-sdk.3.scd, "engine"). */
+/** An installed package from the state file (protocol/lip-sdk.3.scd, "engine"). */
 public final class InstalledPackage {
     private final String identity, id, variant, version, source, commit, ref;
     private final boolean explicit, remote, fromToothJson;

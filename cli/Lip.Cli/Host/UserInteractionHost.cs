@@ -76,7 +76,7 @@ public sealed class UserInteractionReporter(IUserInteraction userInteraction) : 
   }
 }
 
-/// When lip agrees that an operation changes the game (prot/lip-workspace.7.scd, "The game").
+/// When lip agrees that an operation changes the game (protocol/lip-workspace.7.scd, "The game").
 public enum GameConsent {
   Never,
   License,

@@ -12,7 +12,7 @@ using Semver;
 
 namespace Lip.Sdk.Tests.Mcmod.Install;
 
-/// Installing and uninstalling packages of format 4 (prot/lip-workspace.7.scd, "Installing and
+/// Installing and uninstalling packages of format 4 (protocol/lip-workspace.7.scd, "Installing and
 /// uninstalling").
 public class McmodInstallerTests {
   private const string Pack = "example.com/pack";
@@ -202,7 +202,7 @@ public class McmodInstallerTests {
     Assert.Equal("nested", Read("resource_packs/pack/lip.toml"));
     Assert.Equal("a", Read("copy/assets/a.txt"));
     Assert.Equal("nested", Read("copy/assets/lip.toml"));
-    // The package file of the package is never written (prot/lip-workspace.7.scd, "Installing and
+    // The package file of the package is never written (protocol/lip-workspace.7.scd, "Installing and
     // uninstalling" step 2).
     Assert.False(Exists("copy/lip.toml"));
     Assert.Equal(6, owned.Count);
@@ -304,7 +304,7 @@ public class McmodInstallerTests {
 
   [Fact]
   public async Task Install_ToothJsonOfArchiveWithoutPackageFile_IsNeverWritten() {
-    // Arrange: a package read from a tooth.json (prot/lip-compatibility.7.scd, "tooth.json") has
+    // Arrange: a package read from a tooth.json (protocol/lip-compatibility.7.scd, "tooth.json") has
     // it as its package file.
     Candidate candidate = Candidate(
         SelfPlacements(Placement("*.json", "cfg/")),
@@ -540,7 +540,7 @@ public class McmodInstallerTests {
   [InlineData(".LIP/x.txt")]
   public async Task Install_DestInLipDirectory_Throws(string dest) {
     // Arrange: the paths of a workspace for a Windows platform ignore case wherever lip runs
-    // (prot/lip-workspace.7.scd, "Environment and layout"), so .LIP is .lip.
+    // (protocol/lip-workspace.7.scd, "Environment and layout"), so .LIP is .lip.
     Candidate candidate = Candidate(
         SelfPlacements(Placement("a.txt", dest)), new() { ["a.txt"] = "a" });
     SortedDictionary<string, string> before = Snapshot();
@@ -558,7 +558,7 @@ public class McmodInstallerTests {
   public async Task Install_DestThroughNameWithTildeWhoseLongNameCannotBeRead_Throws() {
     // Arrange: "dir~1" exists, so it may be a short name, but the file system cannot give its
     // long name (the workspace exists only in memory); the write rules cannot be checked, so
-    // they fail (prot/lip-workspace.7.scd, "Installing and uninstalling").
+    // they fail (protocol/lip-workspace.7.scd, "Installing and uninstalling").
     Assert.SkipUnless(OperatingSystem.IsWindows(), "Only Windows has 8.3 short names.");
     _fs.AddDirectory(Full("dir~1"));
     Candidate candidate = Candidate(
@@ -581,7 +581,7 @@ public class McmodInstallerTests {
   public async Task Install_AliasingDestForWindowsPlatform_Throws(string dest) {
     // Arrange: Windows drops trailing dots and spaces, and takes ':' for an alternate data
     // stream, so the path would alias another one; the rule applies for a Windows platform
-    // wherever lip runs (prot/lip-workspace.7.scd, "Installing and uninstalling").
+    // wherever lip runs (protocol/lip-workspace.7.scd, "Installing and uninstalling").
     Candidate candidate = Candidate(
         SelfPlacements(Placement("a.txt", dest)), new() { ["a.txt"] = "a" });
     SortedDictionary<string, string> before = Snapshot();
@@ -861,7 +861,7 @@ public class McmodInstallerTests {
     IReadOnlyList<string> owned = await _installer.Install(candidate, Context(lockFile: lockFile));
 
     // Assert: a kept file is not written, so the package does not own it
-    // (prot/lip-workspace.7.scd, "Installing and uninstalling").
+    // (protocol/lip-workspace.7.scd, "Installing and uninstalling").
     Assert.Equal(["mods/LegacyMoney/manifest.json"], owned);
     Assert.Equal("user", Read("mods/LegacyMoney/config/config.json"));
   }
@@ -886,7 +886,7 @@ public class McmodInstallerTests {
   [Fact]
   public async Task Install_PreservedFileDeletedByPreInstall_IsWrittenAndOwned() {
     // Arrange: whether the file exists is decided when it is written, after pre_install
-    // (prot/lip-workspace.7.scd, "Installing and uninstalling").
+    // (protocol/lip-workspace.7.scd, "Installing and uninstalling").
     AddFile("cfg.ini", "user");
     Candidate candidate = Candidate(
         SelfPlacements(Placement("cfg.ini", "cfg.ini"))
@@ -926,7 +926,7 @@ public class McmodInstallerTests {
   [Fact]
   public async Task Install_PreservedFileDeletedByPreInstall_FailureUndoesTheWrite() {
     // Arrange: the file written in place of the deleted one is undone; the deletion by the hook
-    // command is not (prot/lip-workspace.7.scd, "Atomicity" rule 3).
+    // command is not (protocol/lip-workspace.7.scd, "Atomicity" rule 3).
     AddFile("cfg.ini", "user");
     Candidate candidate = Candidate(
         SelfPlacements(Placement("cfg.ini", "cfg.ini"))
@@ -1236,7 +1236,7 @@ public class McmodInstallerTests {
   public async Task Apply_PurgeMatchingFileAnEarlierPackageWrote_KeepsIt(string pattern) {
     // Arrange: a's preserved config/a.json exists when planned, but its pre_install deletes it,
     // so a writes and owns it; b, uninstalled later in the operation, purges config/. Whether
-    // another package owns a file is decided when it is deleted (prot/lip-workspace.7.scd,
+    // another package owns a file is decided when it is deleted (protocol/lip-workspace.7.scd,
     // "Installing and uninstalling" and "Atomicity").
     AddFile("config/a.json", "user");
     AddFile("config/b.json", "b");
@@ -1340,7 +1340,7 @@ public class McmodInstallerTests {
   [InlineData("**/mods")]
   public async Task Uninstall_PurgeNamingLayoutDirectories_RemovesNothingThroughThem(
       string pattern) {
-    // Arrange: a path below mods does not match only because mods does (prot/lip-workspace.7.scd,
+    // Arrange: a path below mods does not match only because mods does (protocol/lip-workspace.7.scd,
     // "Installing and uninstalling").
     Candidate candidate = Candidate($$""" "purge": [ "{{pattern}}" ] """);
     AddFile("mods/Other/other.dll", "dll");
@@ -1358,7 +1358,7 @@ public class McmodInstallerTests {
   [Fact]
   public async Task Uninstall_PurgeOfEveryDirectory_RemovesBelowModsOnlyWhatMatchesItself() {
     // Arrange: "**/*/" matches mods/Other/ itself, but mods/readme.txt only through mods
-    // (prot/lip-workspace.7.scd, "Installing and uninstalling").
+    // (protocol/lip-workspace.7.scd, "Installing and uninstalling").
     Candidate candidate = Candidate(""" "purge": [ "**/*/" ] """);
     AddFile("mods/Other/other.dll", "dll");
     AddFile("mods/readme.txt", "text");
@@ -1546,7 +1546,7 @@ public class McmodInstallerTests {
   }
 }
 
-/// Assets downloaded through the archive provider (prot/lip-workspace.7.scd, "Installing and
+/// Assets downloaded through the archive provider (protocol/lip-workspace.7.scd, "Installing and
 /// uninstalling" step 2).
 public class McmodInstallerAssetDownloadTests {
   private static readonly OperationOptions _options = new();

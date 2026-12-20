@@ -3,7 +3,7 @@ using Semver;
 
 namespace Lip.Sdk.Mcmod;
 
-/// A package file (prot/lip.toml.5.scd), or the one prot/lip-compatibility.7.scd, "tooth.json"
+/// A package file (protocol/lip.toml.5.scd), or the one protocol/lip-compatibility.7.scd, "tooth.json"
 /// derives from a tooth.json for an environment. Json is the package file as read (for lip.toml) or
 /// the derived one.
 internal record PackageFileDocument {
@@ -18,7 +18,7 @@ internal record PackageFileDocument {
   public required JsonElement Json { get; init; }
 
   /// The entry of a variant whose side and platform are those of the environment
-  /// (prot/lip-package.7.scd, "Resolution" step 2), or null. No two entries of one variant have
+  /// (protocol/lip-package.7.scd, "Resolution" step 2), or null. No two entries of one variant have
   /// the same side and platform, so there is at most one.
   public PackageEntry? SelectEntry(string variant, LipEnvironment environment) =>
       Variants.TryGetValue(variant, out IReadOnlyList<PackageEntry>? entries)
@@ -27,11 +27,11 @@ internal record PackageFileDocument {
 }
 
 /// An entry of a package file (lip.schema.toml, the items of "variants"). Json is the entry as
-/// written, which the state file records (prot/state.json.5.scd).
+/// written, which the state file records (protocol/state.json.5.scd).
 ///
 /// Dependencies, PreserveFiles and RemoveFiles are its "deps", "preserve" and "purge".
 /// Dependencies holds no fake dependency; Modpack is whether "deps" has "@modpack"
-/// (prot/lip-package.7.scd, "Dependency kinds").
+/// (protocol/lip-package.7.scd, "Dependency kinds").
 internal record PackageEntry {
   public required McmodSide Side { get; init; }
 
@@ -55,7 +55,7 @@ internal record PackageEntry {
       Side == environment.Side && Platform == environment.Platform;
 }
 
-/// A dependency (prot/lip-package.7.scd, "Resolution"): the source of the key, and the range of
+/// A dependency (protocol/lip-package.7.scd, "Resolution"): the source of the key, and the range of
 /// the value.
 internal record PackageDependency(Ref Source, VersionRange Range);
 
@@ -70,7 +70,7 @@ internal enum AssetType {
 
 internal static class AssetTypeExtensions {
   /// Whether the asset type is built into the Core SDK ("self" and "zip"). All other asset types
-  /// are delegated to Host.IAssetHandler (prot/lip-sdk.3.scd, "Host interfaces").
+  /// are delegated to Host.IAssetHandler (protocol/lip-sdk.3.scd, "Host interfaces").
   public static bool IsBuiltIn(this AssetType type) =>
       type is AssetType.Self or AssetType.Zip;
 
@@ -86,7 +86,7 @@ internal static class AssetTypeExtensions {
 }
 
 /// An asset of an entry (lip.schema.toml, the items of "assets"). Src is the path of the file of
-/// the archive of the package that an embedded asset is (prot/lip.toml.5.scd, "Keys"), or null;
+/// the archive of the package that an embedded asset is (protocol/lip.toml.5.scd, "Keys"), or null;
 /// an embedded asset has no Urls.
 internal record EntryAsset(
     AssetType Type,

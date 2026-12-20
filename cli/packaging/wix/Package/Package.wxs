@@ -95,7 +95,7 @@
     </Component>
 
     <!--
-      The URL scheme levimc (prot/lip-uri.7.scd): opening a levimc:// link, such as one of a web
+      The URL scheme levimc (protocol/lip-uri.7.scd): opening a levimc:// link, such as one of a web
       page, starts lip with its option uri and the link, in a console of its own; lip hands the
       links of the client to LeviLauncher, which registers the same scheme. Under HKMU, it is the
       scheme of every user, or of the user that installs lip. Uninstalling removes it. The scheme
@@ -112,7 +112,7 @@
     </Component>
 
     <!--
-      The files .mcmodpack, .mcmod, .mcpack, .mcaddon and .mcworld (prot/lip-uri.7.scd,
+      The files .mcmodpack, .mcmod, .mcpack, .mcaddon and .mcworld (protocol/lip-uri.7.scd,
       "Registration"): lip is a program that opens them, with its option open and the file, in a
       console of its own. Under HKMU, as the URL scheme. Uninstalling removes the program
       identifiers and the values below the extensions, not the keys of the extensions, which other
@@ -165,7 +165,7 @@
 
     <!--
       install.json tells lip self-update to download the .msi, and whether to run it as an
-      administrator (prot/lip-self-update.1.scd).
+      administrator (protocol/lip-self-update.1.scd).
     -->
     <Component
       Id="InstallJsonMsi"

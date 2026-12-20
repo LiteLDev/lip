@@ -9,7 +9,7 @@ using Semver;
 namespace Lip.Cli.Tui.Pages.Server;
 
 /// The choices of a setup of the selected workspace, one dialog after the other
-/// (prot/lip-tui.1.scd, "Server setup"): the game version, the build and the loader.
+/// (protocol/lip-tui.1.scd, "Server setup"): the game version, the build and the loader.
 internal sealed class ServerWizard(AppContext context, Func<bool> runsLinuxServer) {
   private static readonly TimeSpan _supportWait = TimeSpan.FromSeconds(3);
 

@@ -1,6 +1,6 @@
 // Package pkgmodel holds plain types for the format-4 package file
-// (prot/lip.schema.toml; Document and Entry) and the state file
-// (prot/state.schema.json; LockFile and LockedPackage). It does no
+// (protocol/schemas/lip.schema.toml; Document and Entry) and the state file
+// (protocol/schemas/state.schema.json; LockFile and LockedPackage). It does no
 // parsing or validation.
 package pkgmodel
 
@@ -36,8 +36,8 @@ const (
 	SideClient = "client"
 )
 
-// Document is a package file (prot/lip.toml.5.scd), or the one
-// prot/lip-compatibility.7.scd, "tooth.json" derives from a tooth.json for an
+// Document is a package file (protocol/lip.toml.5.scd), or the one
+// protocol/lip-compatibility.7.scd, "tooth.json" derives from a tooth.json for an
 // environment.
 type Document struct {
 	Format int
@@ -74,7 +74,7 @@ func (d *Document) EntriesOf(variant string) ([]Entry, bool) {
 }
 
 // SelectEntry is PackageFile.SelectEntry: the entry of a variant whose
-// side and platform are those of the environment (prot/lip-package.7.scd,
+// side and platform are those of the environment (protocol/lip-package.7.scd,
 // "Resolution" step 2), or nil.
 func (d *Document) SelectEntry(variant, side, platform string) *Entry {
 	entries, ok := d.EntriesOf(variant)
@@ -394,7 +394,7 @@ type Hooks struct {
 	PostUninstall []string
 }
 
-// LockFile is the state file (prot/state.json.5.scd).
+// LockFile is the state file (protocol/state.json.5.scd).
 type LockFile struct {
 	Format int
 	// Side is "server" or "client".
@@ -402,7 +402,7 @@ type LockFile struct {
 	// Platform is a .NET runtime identifier.
 	Platform string
 	// Game is the game of the workspace as the game provider of the host
-	// installed it last (prot/state.json.5.scd, game); nil when none is
+	// installed it last (protocol/state.json.5.scd, game); nil when none is
 	// recorded.
 	Game *LockedGame
 	// Packages are in installation order.
@@ -421,7 +421,7 @@ type LockedGame struct {
 
 // LockedPackage is an installed package in the state file.
 type LockedPackage struct {
-	// Manifest is its package file as prot/lip-package.7.scd, "Resolution"
+	// Manifest is its package file as protocol/lip-package.7.scd, "Resolution"
 	// read it (for a package read from a tooth.json, the derived one); a
 	// *doc.Object when set. Its "id" is the package id and its "version" the
 	// version.

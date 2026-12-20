@@ -1,7 +1,7 @@
 # The interface of lip
 
 This directory is the interactive interface that `lip` runs without arguments
-(`prot/lip-tui.1.scd`). This guide is for whoever writes a page.
+(`protocol/lip-tui.1.scd`). This guide is for whoever writes a page.
 
 ```
 Tui/
@@ -120,7 +120,7 @@ These hold on every page. Tests enforce some of them; reviewers check the rest.
   ends in a dialog titled `… · Cancelled`, in the colors of a message, not of a failure.
 - While the server of the selected workspace runs, nothing changes the workspace: no setup,
   install, uninstall or update, and no saving of `server.properties`, `allowlist.json` or
-  `permissions.json` (`prot/lip-tui.1.scd`, "Commands", "Configuration"). See "While the
+  `permissions.json` (`protocol/lip-tui.1.scd`, "Commands", "Configuration"). See "While the
   server runs" below.
 
 ### Copy rules
@@ -615,7 +615,7 @@ await tui.WaitFor($"{PathPickerText.Folder}  {path}"); // the path bar; then its
 ## Text and languages
 
 The interface has three languages: English, Simplified Chinese, Traditional Chinese
-(`prot/lip-tui.1.scd`, "Language"). There are no resource files; the compiler checks that
+(`protocol/lip-tui.1.scd`, "Language"). There are no resource files; the compiler checks that
 every text has all three:
 
 ```csharp

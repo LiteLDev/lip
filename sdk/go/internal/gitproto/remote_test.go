@@ -535,7 +535,7 @@ func TestRemoteGithubProxyFailsFallsBackForEachRequest(t *testing.T) {
 		t.Fatalf("%v %v", first, second)
 	}
 	// A request that fails through the proxy goes to GitHub directly; the
-	// next one tries the proxy again (prot/config.toml.5.scd). The first,
+	// next one tries the proxy again (protocol/config.toml.5.scd). The first,
 	// sent to the proxy as to a git server, reads what it offers (and fails
 	// again) before falling back.
 	if n := h.count(func(c call) bool {
@@ -796,7 +796,7 @@ func TestRemoteListTreeUnsafeEntryName(t *testing.T) {
 }
 
 func TestRemoteListTreeNameGitDoesNotCheckOutIsListed(t *testing.T) {
-	// prot/lip-package.7.scd, "Terms" puts no other restriction on the names
+	// protocol/lip-package.7.scd, "Terms" puts no other restriction on the names
 	// in a git archive.
 	for _, name := range []string{".git"} {
 		blob := strings.Repeat("a", 40)
@@ -1024,7 +1024,7 @@ func TestRemoteProgressAndTempFiles(t *testing.T) {
 	h := newHosts(map[string]http.HandlerFunc{"example.com": gitHandler(allFeatures, fixed(fetchResponse(b.build(), false)))})
 	c := h.client("")
 	c.TempDir = dir
-	// The pack is written to a <N>.tmp file in TempDir (prot/lip-userspace.7.scd,
+	// The pack is written to a <N>.tmp file in TempDir (protocol/lip-userspace.7.scd,
 	// "Cache"). The file never outlives the process: on Windows it is opened
 	// delete-on-close and stays visible while it is read; elsewhere it is unlinked
 	// as soon as it is created, so no entry is visible at all.
@@ -1232,7 +1232,7 @@ func TestObjectCacheDropsTheLeastRecentlyUsed(t *testing.T) {
 }
 
 func TestRemoteFetchWithoutTempDirFails(t *testing.T) {
-	// prot/lip-userspace.7.scd: never the system temporary directory.
+	// protocol/lip-userspace.7.scd: never the system temporary directory.
 	pack, tagID, _ := createRepositoryPack(false)
 	h := newHosts(map[string]http.HandlerFunc{"github.com": gitHandler(allFeatures, fixed(fetchResponse(pack, true)))})
 	c := h.client("")

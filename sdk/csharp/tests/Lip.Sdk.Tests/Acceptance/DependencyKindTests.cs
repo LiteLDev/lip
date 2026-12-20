@@ -6,8 +6,8 @@ using DependencyKey = Lip.Sdk.Ids.InternalDependencyKey;
 
 namespace Lip.Sdk.Tests.Acceptance;
 
-/// How a key of deps is classified (D3′ of the SDK alignment; prot/lip-package.7.scd,
-/// "Dependency kinds"; prot/lip.toml.5.scd, "Keys"): fake (any key starting with '@'), short
+/// How a key of deps is classified (D3′ of the SDK alignment; protocol/lip-package.7.scd,
+/// "Dependency kinds"; protocol/lip.toml.5.scd, "Keys"): fake (any key starting with '@'), short
 /// (no '/', for github.com/LiteLDev/&lt;key&gt;), virtual (minecraft, bds;
 /// VirtualDependencyTests) and normal.
 /// Observed through the requests that a dry run of lip install makes.
@@ -128,7 +128,7 @@ public sealed class DependencyKindTests : IDisposable {
         _net.Urls, url => url.StartsWith(RecordingNetwork.Mods, StringComparison.Ordinal));
   }
 
-  /// How the SDK classifies keys (prot/lip-sdk.3.scd, "ids"): an unknown @ key is of the kind
+  /// How the SDK classifies keys (protocol/lip-sdk.3.scd, "ids"): an unknown @ key is of the kind
   /// ignored; the game, by either name, is virtual, its canonical form
   /// github.com/LiteLDev/minecraft[#build].
   [Theory]

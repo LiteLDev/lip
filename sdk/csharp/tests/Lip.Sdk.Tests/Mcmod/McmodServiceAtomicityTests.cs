@@ -5,7 +5,7 @@ using Moq;
 
 namespace Lip.Sdk.Tests.Mcmod;
 
-/// Operations are all or nothing (prot/lip-workspace.7.scd, "Atomicity"): an early failure changes
+/// Operations are all or nothing (protocol/lip-workspace.7.scd, "Atomicity"): an early failure changes
 /// nothing and runs no hook command; a later failure undoes every change of the workspace, the
 /// layout and the state file.
 public class McmodServiceAtomicityTests {

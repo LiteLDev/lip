@@ -3,7 +3,7 @@ using Lip.Sdk.Sources;
 
 namespace Lip.Sdk.Mcmod;
 
-/// An asset of a candidate (prot/lip-workspace.7.scd, "Installing and uninstalling" step 2),
+/// An asset of a candidate (protocol/lip-workspace.7.scd, "Installing and uninstalling" step 2),
 /// opened on first use: the archive of the package for "self", otherwise embedded or downloaded.
 internal sealed class AssetHandle {
   private readonly Lazy<Task<ISource>> _open;
@@ -21,7 +21,7 @@ internal sealed class AssetHandle {
   public bool Downloaded { get; }
 
   /// The archive of the package itself. A package read from a local package file has none
-  /// (prot/lip-workspace.7.scd, "Installing and uninstalling" step 2).
+  /// (protocol/lip-workspace.7.scd, "Installing and uninstalling" step 2).
   public static AssetHandle Self(ArchiveHandle archive) =>
       new(AssetType.Self, () => archive.PackageFile is string file
           ? Task.FromException<ISource>(new ArchiveUnavailableException(
@@ -30,8 +30,8 @@ internal sealed class AssetHandle {
               + " holds its files and its lip.toml instead."))
           : Task.FromResult(archive.Source));
 
-  /// An embedded asset (prot/lip.toml.5.scd, "Keys"): the file src of the archive of the
-  /// package, read as a ZIP archive (prot/lip-workspace.7.scd, "Installing and uninstalling"
+  /// An embedded asset (protocol/lip.toml.5.scd, "Keys"): the file src of the archive of the
+  /// package, read as a ZIP archive (protocol/lip-workspace.7.scd, "Installing and uninstalling"
   /// step 2). A package read from a local package file has no archive to read it from.
   public static AssetHandle Embedded(ArchiveHandle archive, EntryAsset asset) =>
       new(asset.Type, () => OpenEmbedded(archive, asset));
@@ -80,7 +80,7 @@ internal sealed class AssetHandle {
   public Task<ISource> Open() => _open.Value;
 }
 
-/// A candidate (prot/lip-package.7.scd, "Resolution"): a package with its selected entry, the
+/// A candidate (protocol/lip-package.7.scd, "Resolution"): a package with its selected entry, the
 /// archive it is in, the source it was resolved for, and the assets of its entry, in order.
 internal record Candidate(
     Package Package,
@@ -88,7 +88,7 @@ internal record Candidate(
     Ref Source,
     IReadOnlyList<AssetHandle> Assets) {
   /// Whether the package file of the package was read from a tooth.json
-  /// (prot/lip-compatibility.7.scd, "tooth.json"); for an installed package, as far as it is
+  /// (protocol/lip-compatibility.7.scd, "tooth.json"); for an installed package, as far as it is
   /// known without reading its archive (Origin tells the rest).
   public bool FromToothJson { get; init; }
 
@@ -114,7 +114,7 @@ internal record Candidate(
           ]);
 }
 
-/// Resolve(source, range, environment) (prot/lip-package.7.scd, "Resolution").
+/// Resolve(source, range, environment) (protocol/lip-package.7.scd, "Resolution").
 internal interface IResolver {
   /// The candidate sequence, produced lazily: archives (e.g. older tags of a remote repository)
   /// are opened only when the caller asks for more candidates. Diagnostics, which explain every
@@ -126,10 +126,10 @@ internal interface IResolver {
       Action<string>? onDiagnostic = null);
 }
 
-/// A request (prot/lip-workspace.7.scd, "Terms"): a source and a range.
+/// A request (protocol/lip-workspace.7.scd, "Terms"): a source and a range.
 internal record PackageRequest(Ref Ref, IVersionConstraint? Range);
 
-/// Thrown when no package set satisfies the requests (prot/lip-workspace.7.scd, "Valid states").
+/// Thrown when no package set satisfies the requests (protocol/lip-workspace.7.scd, "Valid states").
 /// Reasons: why, one line each, organized by which package needs what. Hints: what the user can
 /// do about it, in plain sentences.
 internal class DependencyResolutionException(
@@ -147,7 +147,7 @@ internal class DependencyResolutionException(
   public IReadOnlyList<string> Hints { get; } = hints ?? [];
 
   /// Whether no package set was found only because a tooth.json "X#client" and a lip.toml "X",
-  /// two builds of one package, were not both chosen (prot/lip-workspace.7.scd, "Role variants",
+  /// two builds of one package, were not both chosen (protocol/lip-workspace.7.scd, "Role variants",
   /// rule 2): dropping the build that blocked the other lets it be chosen.
   public bool RoleBuildClash { get; init; } = roleBuildClash;
 }
@@ -163,9 +163,9 @@ internal record SolvedGraph(
     IReadOnlyList<string?>? Notes = null);
 
 /// How packages and sources are named in messages: as a package argument names them
-/// (prot/lip.1.scd, "Package arguments"), so a package of github.com/LiteLDev is named without
+/// (protocol/lip.1.scd, "Package arguments"), so a package of github.com/LiteLDev is named without
 /// that prefix, and with the casing of the source it was resolved for; an internal package
-/// without levimc.internal/ (prot/lip.1.scd, "Output").
+/// without levimc.internal/ (protocol/lip.1.scd, "Output").
 internal static class PackageDisplay {
   /// The name of a candidate, without its version.
   public static string Name(Candidate candidate) =>

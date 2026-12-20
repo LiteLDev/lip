@@ -1,0 +1,253 @@
+# Effects manifest of the unit `lip`: `lip` (cli/) and the lip SDKs for C# (sdk/csharp),
+# Go (sdk/go) and Java (sdk/java), which protocol/ governs together (lip-protocol(7)).
+# install.sh has its own unit manifest, protocol/install.sh/effects.yaml.
+# Default deny: an external side effect that is not listed here is
+# not allowed. Each entry cites the page of protocol/ that allows it, as name(N).
+#
+# An entry whose comment starts with "host (lip)" may be used only by lip, as the host of its
+# workspaces (lip-protocol(7); lip-sdk(3), "Effects"): its platform code, game provider (the server),
+# command runner, asset handler (mcmod, mcpack, mcaddon, mcworld), source provider (CurseForge and
+# local content), catalogue client, mod config editor, modpack exporter, server files editor, package
+# file draft editor, environment, daemon, interface and self-update. The Core SDKs use only the other
+# entries, and those only through their host (lip-sdk(3), "Host interfaces"): files below the
+# directories that the host gives and the workspace (.lip/ and generic self/zip placements), HTTP
+# through the transport of the host, environment variables only as Environment.getEnv gives them, and
+# no program.
+#
+# Placeholders:
+#   <config>     config directory:  %APPDATA%\lip            | ${XDG_CONFIG_HOME}/lip      (lip-userspace(7))
+#   <cache>      cache directory:   %LOCALAPPDATA%\lip\Cache | ${XDG_CACHE_HOME}/lip       (lip-userspace(7))
+#   <data>       data directory:    %LOCALAPPDATA%\lip\Data  | ${XDG_DATA_HOME}/lip        (lip-userspace(7))
+#   <state>      state directory:   %LOCALAPPDATA%\lip\State | ${XDG_STATE_HOME}/lip       (lip-userspace(7))
+#   <daemon>     daemon directory (not Windows): ${XDG_RUNTIME_DIR}/lip, else <state>      (lip-daemon(1))
+#                An XDG_* variable that is unset, empty or relative takes its XDG default below ${HOME}.
+#   <workspace>  the workspace: the working directory of the command (lip(1)), the
+#                selected workspace of the interface (lip-tui(1)), or an instance of a launcher
+#   <arg>        a path given as an argument (package argument, --open <file>, pkg export <FILE>,
+#                a directory or file the user chooses in the interface)
+#   <install>    installation directory: the directory of the running executable (lip-self-update(1))
+#   <exe>        the path of the running lip executable
+#   <wine>       the wine program of the Wine of lip, below <data> (lip-workspace(7))
+#   ${NAME}      the value of the environment variable NAME
+#   **           any depth; * one segment
+#   <...> in a URL names a value that comes from data (a package, the user, a response)
+#
+# Hosts named "any" are real: a package argument, a dependency key, an asset URL or a
+# schema reference may name any HTTPS URL or git repository, by the protocol's design.
+
+version: 1
+unit: lip
+
+filesystem:
+  read:
+    - "<config>/config.toml"                         # config.toml(5)
+    - "<config>/liprc.json"                          # lip-compatibility(7), "liprc.json"
+    - "<cache>/**"                                   # lip-userspace(7), "Cache"
+    - "<data>/**"                                    # host (lip); lip-userspace(7), "Data directory"
+    - "<state>/workspaces.json"                      # host (lip); lip-tui(1), "Workspaces"
+    - "<state>/**"                                   # host (lip); lip-userspace(7) (files of the daemon)
+    - "<daemon>/**"                                  # host (lip); lip-daemon(1), "Endpoint"
+    - "<workspace>/**"                               # lip-workspace(7): state, journal, tooth_lock.json, lip.toml, tooth.json,
+                                                     #   self/zip assets (Core SDK); mods/, Bedrock content, server.properties,
+                                                     #   allowlist.json, permissions.json, mod configs (host (lip) / AssetHandler)
+    - "<arg>/**"                                     # lip(1), "Package arguments"; lip-package(7), "Local paths"; lip-uri(7), "Opening a file"
+    - "<install>/install.json"                       # host (lip); lip-self-update(1), FILES
+    - "<install>/**"                                 # host (lip); lip-self-update(1), "Updating" (P, P.old)
+    - "<exe>.old"                                    # host (lip); lip-self-update(1), "Starting"
+    - "/Library/Apple/usr/libexec/oah/libRosettaRuntime"  # host (lip); lip-workspace(7), "System dependencies" (macOS)
+    - "libgnutls.so.30, libfreetype.so.6, libfontconfig.so.1 (via ld.so)"  # host (lip); lip-workspace(7), "System dependencies" (Linux)
+    - "/etc/ssl/certs/ca-certificates.crt"           # host (lip); lip-run(1) (existence, for SSL_CERT_FILE)
+    - "/etc/pki/tls/certs/ca-bundle.crt"             # host (lip); lip-run(1)
+    - "/etc/ssl/ca-bundle.pem"                       # host (lip); lip-run(1)
+    - "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem"  # host (lip); lip-run(1)
+    - "/etc/ssl/cert.pem"                            # host (lip); lip-run(1)
+    - "${PATH}/sh"                                   # host (lip); lip-workspace(7), "Running programs"
+    - "${PATH}/LeviLauncher[.exe]"                   # host (lip); lip-uri(7), "Opening a link of the client"
+    - "${LOCALAPPDATA}\\Programs\\LeviLauncher\\LeviLauncher.exe"  # host (lip); lip-uri(7)
+    - "${ProgramFiles}\\LeviLauncher\\LeviLauncher.exe"           # host (lip); lip-uri(7)
+    - "/Applications/LeviLauncher.app/Contents/MacOS/LeviLauncher"  # host (lip); lip-uri(7)
+    - "${HOME}/Applications/LeviLauncher.app/Contents/MacOS/LeviLauncher"  # host (lip); lip-uri(7)
+    - "system time zone (/etc/localtime, /etc/timezone)"  # host (lip); config.toml(5), "Region"
+    # Registry (no field in the schema): HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings, the proxy of the system on Windows (lip(1), ENVIRONMENT).
+    - "/etc/os-release"                              # host (lip); lip-workspace(7), "System dependencies" (install advice, Linux)
+    - "/usr/lib/os-release"                          # host (lip); lip-workspace(7), "System dependencies"
+    # Windows registry, which the schema has no field for: read of
+    #   HKLM\SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64 value Installed, 64- and 32-bit views
+    #   (lip-workspace(7), "System dependencies"). The Windows Installer package (not lip) writes
+    #   HKCU|HKLM\Software\Classes\levimc, \lip.<e>, \.<e>\OpenWithProgids (lip-uri(7), "Registration").
+  write:
+    - "<config>/config.toml"                         # config.toml(5); lip-config(1); lip-tui(1), "GitHub reachability"
+    - "<cache>/http-<H>"                             # lip-userspace(7), "Cache"
+    - "<cache>/http-<H>.meta"                        # lip-userspace(7), "Cache"
+    - "<cache>/<N>.tmp"                              # lip-userspace(7), "Cache"
+    - "<cache>/self-update/**"                       # host (lip); lip-self-update(1)
+    - "<data>/**"                                    # host (lip); lip-userspace(7), "Data directory" (Wine of lip, VC++ runtime directory)
+    - "<state>/workspaces.json"                      # host (lip); lip-tui(1), "Workspaces" (atomically, via .tmp)
+    - "<state>/**"                                   # host (lip); lip-userspace(7) (files of the daemon)
+    - "<daemon>/**"                                  # host (lip); lip-daemon(1), "Endpoint" (mode 0700; daemon.sock 0600)
+    - "<workspace>/**"                               # lip-workspace(7), "Installing and uninstalling" (self/zip in Core SDK;
+                                                     #   mcmod/Bedrock content/pack activation via host AssetHandler);
+                                                     #   host (lip): lip-tui(1), "Configuration", "Package file"
+    - "<workspace>/.lip/**"                          # lip-workspace(7), "The .lip directory": state.json(.tmp), lock,
+                                                     #   server.lock, journal, logs/, wine/, config.toml, overrides/, local/
+    - "<workspace>/lip.toml"                         # lip-pkg(1); lip-compatibility(7), "lip pkg migrate"; host (lip): lip-tui(1)
+    - "<arg>"                                        # host (lip); lip-pkg(1), "lip pkg export" <FILE>, via a temporary file beside it
+    - "<install>/**"                                 # host (lip); lip-self-update(1), "Updating" (P.tmp -> P, P -> P.old)
+  create:
+    - "<config>/"                                    # config.toml(5)
+    - "<cache>/**"                                   # lip-userspace(7), "Cache"
+    - "<data>/**"                                    # host (lip); lip-userspace(7), "Data directory"
+    - "<state>/**"                                   # host (lip); lip-userspace(7)
+    - "<daemon>/daemon.sock"                         # host (lip); lip-daemon(1), "Endpoint"
+    - "<workspace>/**"                               # lip-workspace(7) (Core SDK: .lip/ and self/zip targets; host: mods/, packs, worlds/)
+    - "<arg>/"                                       # host (lip); lip-tui(1), "Workspaces" (a new workspace directory, with parents)
+    - "<arg>"                                        # host (lip); lip-pkg(1), "lip pkg export"
+    - "<install>/**"                                 # host (lip); lip-self-update(1)
+  delete:
+    - "<cache>"                                      # lip-cache(1) (the whole directory)
+    - "<cache>/http-<H>, <cache>/http-<H>.meta, <cache>/<N>.tmp"  # lip-userspace(7), "Cache"
+    - "<cache>/self-update/**"                       # host (lip); lip-self-update(1)
+    - "<config>/liprc.json"                          # lip-compatibility(7), "liprc.json"
+    - "<daemon>/daemon.sock"                         # host (lip); lip-daemon(1), "Exiting"
+    - "<workspace>/**"                               # lip-workspace(7), "Installing and uninstalling" (owned files, purge globs), "Atomicity"
+    - "<workspace>/.lip/**"                          # lip-workspace(7) (journal, state.json.tmp, overrides/, local/, logs/)
+    - "<workspace>/tooth_lock.json"                  # lip-compatibility(7), "tooth_lock.json"
+    - "<workspace>/tooth.json"                       # lip-compatibility(7), "lip pkg migrate"
+    - "<install>/**.old"                             # host (lip); lip-self-update(1), "Updating"
+    - "<exe>.old"                                    # host (lip); lip-self-update(1), "Starting"
+  # lip never uses the system temporary directory (lip-userspace(7), "Directories").
+  tmpdir: false
+
+network:
+  outbound:
+    # levimc.org
+    - "https://levimc.org:443/api/v5/mods/github.com/LiteLDev/LeviLamina/index.json"  # lip-setup(1), "The loader" (Core SDK Setup)
+    - "https://levimc.org:443/api/v5/mods/*"                      # host (lip); lip-catalog(7), "Files" (index.json, <id>/index.json)
+    - "https://levimc.org:443/api/v5/mc/bds/versions/index.json"  # lip-package(7), "The server" (builds list); lip-sdk(3), "Game versions"
+    - "https://levimc.org:443/api/v5/mc/gdk/versions/index.json"  # lip-catalog(7), "Versions of the client" (launchers); lip-sdk(3), "Game versions"
+    - "https://levimc.org:443/api/v5/mc/android/versions/index.json"  # lip-catalog(7), "Versions of the client" (launchers); lip-sdk(3), "Game versions"
+    # git repositories: any host that a module path names, LiteLDev ones included (their versions are their
+    # version tags). github.com/LiteLDev/minecraft and github.com/LiteLDev/bds are never contacted: they name
+    # the game, whose versions come only from the mc/ lists above (lip-package(7), "The game").
+    - "https://<repo>.git/info/refs?service=git-upload-pack"      # lip-package(7), "Remote repositories" (any host)
+    - "https://<repo>.git/git-upload-pack"                         # lip-package(7), "Remote repositories" (any host)
+    # GitHub
+    - "https://github.com:443/LiteLDev/lip.git/info/refs?service=git-upload-pack"  # lip-tui(1), "GitHub reachability"
+    - "https://github.com:443/LiteLDev/lip/releases/download/*"   # host (lip); lip-self-update(1), "asset"
+    - "https://*.githubusercontent.com:443/*"                      # config.toml(5), "GitHub requests" (redirects of downloads)
+    - "https://<github_proxy>/<GitHub-URL>"                        # config.toml(5), "github_proxy" (user-configured, any host/scheme)
+    - "https://gh-proxy.org:443/https://github.com/*"              # config.toml(5), automatic proxy (mainland China)
+    # Mojang / Microsoft
+    - "https://www.minecraft.net:443/bedrockdedicatedserver/bin-win/*"    # host (lip); lip-package(7), "The server"
+    - "https://www.minecraft.net:443/bedrockdedicatedserver/bin-linux/*"  # host (lip); lip-package(7), "The server"
+    # CurseForge
+    - "https://api.curseforge.com:443/v1/*"                        # host (lip); lip-package(7), "CurseForge"; lip-tui(1), "CurseForge"
+    # System dependencies: "Which files these are is not defined here" (lip-workspace(7),
+    # "System dependencies"); the code pins these. The two Wine builds come from repositories of
+    # individuals, against the rule that no download of lip depends on an individual; to be moved to
+    # a host of LiteLDev.
+    - "https://github.com:443/Kron4ek/Wine-Builds/releases/download/11.21/*"         # host (lip); Wine of lip, Linux x64
+    - "https://github.com:443/Gcenx/macOS_Wine_builds/releases/download/11.21/*"     # host (lip); Wine of lip, macOS
+    - "https://download.visualstudio.microsoft.com:443/download/pr/*"               # host (lip); Visual C++ runtime, Windows
+    # Any HTTPS URL, any host and port, by design:
+    - "https://*:*/*"   # lip-package(7), "URLs" (URL sources, asset urls, redirects in Core SDK);
+                        # host (lip): CurseForge downloadUrl, lip-tui(1), "Schemas" (schema references); lip.toml(5)
+    # Every request above may go through a proxy instead (lip(1), ENVIRONMENT):
+    - "http://<proxy>:*/*"   # lip(1), ENVIRONMENT (http_proxy, https_proxy, all_proxy, or system proxy)
+    - "https://<proxy>:*/*"  # lip(1), ENVIRONMENT (http_proxy, https_proxy, all_proxy, or system proxy)
+  # The daemon listens on a named pipe or a Unix domain socket, not on the network: see subprocess.ipc.
+  listen: []
+
+env:
+  read:
+    - APPDATA            # host (lip); lip-userspace(7)
+    - LOCALAPPDATA       # host (lip); lip-userspace(7); lip-uri(7)
+    - PROGRAMFILES       # host (lip); lip-uri(7), "Opening a link of the client" (Windows env vars are case-insensitive: ProgramFiles)
+    - HOME               # host (lip); lip-userspace(7) (XDG defaults); lip-uri(7)
+    - XDG_CONFIG_HOME    # host (lip); lip-userspace(7)
+    - XDG_CACHE_HOME     # host (lip); lip-userspace(7)
+    - XDG_DATA_HOME      # host (lip); lip-userspace(7)
+    - XDG_STATE_HOME     # host (lip); lip-userspace(7)
+    - XDG_RUNTIME_DIR    # host (lip); lip-daemon(1)
+    - LC_ALL             # host (lip); config.toml(5), "Region"; lip-tui(1), "Language"
+    - LC_MESSAGES        # host (lip); config.toml(5), "Region"; lip-tui(1), "Language"
+    - LANG               # host (lip); config.toml(5), "Region"; lip-tui(1), "Language"
+    - PATH               # host (lip); lip-workspace(7), "Running programs"; lip-uri(7); lip-self-update(1) (tar)
+    - WINEPREFIX         # host (lip); lip-workspace(7), "Running programs"
+    - WINEDEBUG          # host (lip); lip-workspace(7), "Running programs"
+    - WINEDLLOVERRIDES   # host (lip); lip-workspace(7), "Running programs"
+    - LD_LIBRARY_PATH    # host (lip); lip-run(1)
+    - SSL_CERT_FILE      # host (lip); lip-run(1)
+    - HTTP_PROXY         # host (lip); lip(1), ENVIRONMENT (lowercase alias http_proxy also honored on POSIX)
+    - HTTPS_PROXY        # host (lip); lip(1), ENVIRONMENT (lowercase alias https_proxy also honored on POSIX)
+    - ALL_PROXY          # host (lip); lip(1), ENVIRONMENT (lowercase alias all_proxy also honored on POSIX)
+    - NO_PROXY           # host (lip); lip(1), ENVIRONMENT (lowercase alias no_proxy also honored on POSIX)
+    - GATEWAY_INTERFACE  # host (lip); lip(1), ENVIRONMENT (HTTP_PROXY is then ignored)
+    - TZ                 # host (lip); config.toml(5), "Region"
+    # The SDKs read no variable themselves: they see the proxy variables only as Environment.getEnv of
+    # their host gives them (lip(1), ENVIRONMENT; lip-sdk(3), "Host interfaces").
+    # Debug builds only (#if DEBUG), absent from release builds, which are what protocol/ governs:
+    - LIP_DAEMON_ENDPOINT          # host (lip); cli/Lip.Cli/Daemon/DaemonEndpoint.cs
+    - LIP_SELF_UPDATE_REPOSITORY   # host (lip); cli/Lip.Cli/Infrastructure/LipClientSelfUpdate.cs
+    - LIP_TEST_MAINLAND_CHINA      # host (lip); to move from sdk/csharp/Lip.Sdk/Infrastructure/MainlandChina.cs to cli/
+  # Variables set for the programs that lip runs (hook commands, the server, wine), never for lip itself.
+  # The daemon passes the whole environment of the client on to them (lip-daemon(1); lip-run(1),
+  # "Managed servers"; lip-workspace(7), "Running programs").
+  write:
+    - WINEPREFIX         # host (lip); lip-workspace(7), "Running programs" (when unset or empty: <workspace>/.lip/wine)
+    - WINEDEBUG          # host (lip); lip-workspace(7), "Running programs" (when unset: -all)
+    - WINEDLLOVERRIDES   # host (lip); lip-workspace(7), "Running programs" (when unset)
+    - PATH               # host (lip); lip-workspace(7), "Running programs" (Windows: VC++ runtime directory first)
+    - LD_LIBRARY_PATH    # host (lip); lip-run(1) (when unset or empty: .)
+    - SSL_CERT_FILE      # host (lip); lip-run(1) (when unset or empty: first CA bundle that exists)
+    # The daemon unsets the proxy variables in its own process, so that each command uses those of its
+    # client (lip(1), ENVIRONMENT; cli/Lip.Cli/Daemon/DaemonEntry.cs).
+
+subprocess:
+  exec:
+    # Arbitrary commands, declared by packages: the strings of `hooks` of every package installed or
+    # uninstalled, run after the user confirms them, unless --no-hooks or run_hooks = false.
+    - "<hook commands of packages> via: cmd /s /c \"<command>\" (Windows); sh -c <command>, sh found through ${PATH} (elsewhere)"  # host (lip); lip-workspace(7), "hook command", "Confirming hook commands"
+    - "<wine> cmd /s /c <command> (a hook command of a Windows platform, lip not on Windows)"  # host (lip); lip-workspace(7), "Running programs"
+    # The server of the workspace (a binary that a package installed):
+    - "<workspace>/bedrock_server_mod.exe"           # host (lip); lip-run(1)
+    - "<workspace>/bedrock_server.exe"               # host (lip); lip-run(1)
+    - "<workspace>/bedrock_server"                   # host (lip); lip-run(1) (Linux x64 only)
+    - "<wine> <workspace>/bedrock_server[_mod].exe"  # host (lip); lip-run(1); lip-workspace(7), "Running programs"
+    - "<wine>"                                       # host (lip); lip-workspace(7), "System dependencies" (below <data>)
+    - "/usr/sbin/softwareupdate --install-rosetta --agree-to-license"  # host (lip); lip-workspace(7), "Installing Rosetta 2"
+    - "msiexec /i <cache>/self-update/lip-V-<platform>.msi /qn /norestart (elevated with runas for scope machine)"  # host (lip); lip-self-update(1)
+    - "LeviLauncher[.exe] --uri <link>"              # host (lip); lip-uri(7), "Opening a link of the client"
+    - "<exe> --daemon"                               # host (lip); lip-daemon(1), "Carrying out a command" (start a daemon)
+    - "/bin/sh -c '\"$0\" \"$@\" </dev/null >/dev/null 2>&1 &' <exe> --daemon"  # host (lip); lip-daemon(1), "Carrying out a command" (not Windows)
+    - "tar -xJf <cache>/self-update/lip-V-<platform>.tar.xz -C <cache>/self-update/lip-V-<platform>"  # host (lip); lip-self-update(1), "Updating" (Linux)
+    - "open <URL> (macOS); xdg-open <URL> (elsewhere); the shell (Windows): an http(s) URL of a mod"  # host (lip); lip-tui(1), "Catalogue"
+    - "/usr/sbin/scutil --proxy"                     # host (lip); lip(1), ENVIRONMENT (the proxy of the system on macOS)
+  ipc:
+    - "pipe://./lip-<SID>"                         # host (lip); lip-daemon(1), "Endpoint" (Windows named pipe \\.\pipe\lip-<SID>, owner-only)
+    - "unix://<daemon>/daemon.sock"                # host (lip); lip-daemon(1), "Endpoint" (Unix domain socket, mode 0600)
+    - "flock://<workspace>/.lip/lock"              # lip-workspace(7), "Workspace lock" (flock LOCK_EX | CreateFileW share mode 0)
+    - "flock://<workspace>/.lip/server.lock"       # host (lip); lip-workspace(7), "Server lock" (flock LOCK_EX | CreateFileW share mode 0)
+    - "stdio://subprocess"                         # host (lip); lip-daemon(1); lip-run(1), "Standard streams" (pipes to hooks, server, wine)
+    - "signal://process"                           # host (lip); lip(1); lip-run(1), "Stopping", "Attaching" (SIGINT/SIGTERM/SIGHUP/SIGKILL/TerminateProcess)
+
+system:
+  clock: true    # lip-catalog(7) (10-minute freshness, If-Modified-Since); lip-userspace(7) (meta "fetched");
+                 # journal(5) ("Begin" time); lip-run(1) (5 s wait, 10 s stop, 5 restarts in 10 min);
+                 # lip-tui(1) (10 s reachability timeout); lip-daemon(1) (idle exit); lip.toml(5) (Scriban templates may read the date)
+  random: true   # names of .tmp files that no other process uses (lip-userspace(7), "Cache"; GUIDs in code);
+                 # not named as randomness by protocol/
+  hardware:
+    - "operating system and processor architecture of the process"     # host (lip); lip-self-update(1), "platform of lip"; lip-workspace(7)
+    - "Rosetta 2 presence (macOS arm64)"                                # host (lip); lip-workspace(7), "System dependencies"
+    - "terminal: whether stdin/stdout/stderr are terminals, terminal size, key input"  # host (lip); lip(1); lip-daemon(1); lip-tui(1)
+    - "identity of the user: Windows SID / owner of the named pipe"     # host (lip); lip-daemon(1), "Endpoint"
+    - "system time zone; Windows display language and format locale"    # host (lip); config.toml(5), "Region"; lip-tui(1), "Language"
+
+observability:
+  # stdout of lip carries data: results, help, the version, and the output of hook commands and of
+  # the server (lip(1), "Output"; lip-daemon(1); lip-run(1)), never messages.
+  stdout: false
+  stderr: true   # messages (lip(1), "Output")
+  # No telemetry. Failure reports are files below <workspace>/.lip/logs/ (lip(1), EXIT STATUS), not endpoints.
+  endpoints: []

@@ -5,7 +5,7 @@ using Lip.Sdk.PackageFile;
 
 namespace Lip.Sdk.Mcmod.Lock;
 
-/// The archives of content packages in .lip/local (prot/lip-workspace.7.scd, "Content
+/// The archives of content packages in .lip/local (protocol/lip-workspace.7.scd, "Content
 /// packages"): each in the file named by the SHA-256 of its content, in lowercase hexadecimal,
 /// which the state file records as the source of the package.
 internal sealed class LocalContentStore(IFileSystem fs) {

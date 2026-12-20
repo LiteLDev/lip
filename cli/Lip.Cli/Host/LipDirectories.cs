@@ -1,6 +1,6 @@
 namespace Lip.Cli.Host;
 
-/// lip's per-user directories (prot/lip-userspace.7.scd, "Directories"), following the platform
+/// lip's per-user directories (protocol/lip-userspace.7.scd, "Directories"), following the platform
 /// conventions: the known folders on Windows, the XDG Base Directory specification elsewhere, with
 /// the environment variables of the current invocation (Invocation), or of the one given.
 public static class LipDirectories {
@@ -14,16 +14,16 @@ public static class LipDirectories {
   /// has no cache folder of its own, and $XDG_CACHE_HOME/lip (default ~/.cache/lip) elsewhere.
   public static string Cache => CacheOf(Invocation.Current);
 
-  /// What lip installs to run programs, the Wine of lip among it (prot/lip-userspace.7.scd,
+  /// What lip installs to run programs, the Wine of lip among it (protocol/lip-userspace.7.scd,
   /// "Data directory"): %LOCALAPPDATA%\lip\Data on Windows, $XDG_DATA_HOME/lip (default
   /// ~/.local/share/lip) elsewhere, macOS included.
   public static string Data => DataOf(Invocation.Current);
 
-  /// The files of the daemon (prot/lip-userspace.7.scd): %LOCALAPPDATA%\lip\State on Windows,
+  /// The files of the daemon (protocol/lip-userspace.7.scd): %LOCALAPPDATA%\lip\State on Windows,
   /// $XDG_STATE_HOME/lip (default ~/.local/state/lip) elsewhere.
   public static string State => StateOf(Invocation.Current);
 
-  /// The daemon directory, elsewhere than on Windows (prot/lip-daemon.1.scd, "Terms"):
+  /// The daemon directory, elsewhere than on Windows (protocol/lip-daemon.1.scd, "Terms"):
   /// $XDG_RUNTIME_DIR/lip when XDG_RUNTIME_DIR is an absolute path, otherwise the state directory.
   public static string Daemon =>
       Invocation.Current.GetEnvironmentVariable("XDG_RUNTIME_DIR") is { Length: > 0 } runtime

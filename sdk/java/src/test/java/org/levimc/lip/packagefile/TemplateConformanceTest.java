@@ -18,7 +18,7 @@ import java.util.Map;
 
 /**
  * Templates rendered with the members of a JSON object as their variables (lip-compatibility(7), "tooth.json"),
- * against conformance/parse/templates.jsonl: a template with a {@code want} renders to it, and one with an
+ * against tests/sdk/conformance/parse/templates.jsonl: a template with a {@code want} renders to it, and one with an
  * {@code err} fails; the kind of the failure is not compared. A case is {@code templates:} followed by
  * {@link KnownFailures#hash} of the template, a line feed and the model.
  */

@@ -16,10 +16,10 @@ public sealed record ClientStreams(
 
 /// How a command that a client asked the daemon for ended: with an exit code; ended by a signal,
 /// which ends the client at once; or not carried out by a daemon, for the reason given
-/// (prot/lip-daemon.1.scd, "Fallback").
+/// (protocol/lip-daemon.1.scd, "Fallback").
 public sealed record ClientOutcome(int? ExitCode, PosixSignal? Signal, string? Fallback);
 
-/// A client of the daemon (prot/lip-daemon.1.scd): connects to the endpoint, starting a daemon
+/// A client of the daemon (protocol/lip-daemon.1.scd): connects to the endpoint, starting a daemon
 /// when none listens and replacing one of another version or executable, and has the daemon carry
 /// out its command. startDaemon starts a daemon, returning why it could not, or null.
 public sealed class DaemonClient(
@@ -37,7 +37,7 @@ public sealed class DaemonClient(
   private FrameWriter? _writer;
 
   /// Whether a daemon of another version or executable that does not exit when asked carries out
-  /// the command all the same, as it does for lip run --managed (prot/lip-daemon.1.scd,
+  /// the command all the same, as it does for lip run --managed (protocol/lip-daemon.1.scd,
   /// "Carrying out a command", step 2).
   public bool KeepsBusyDaemon { get; init; }
   // Why Connect found no daemon.
@@ -59,7 +59,7 @@ public sealed class DaemonClient(
     }
   }
 
-  /// Has the daemon carry out the command (prot/lip-daemon.1.scd, "Carrying out a command").
+  /// Has the daemon carry out the command (protocol/lip-daemon.1.scd, "Carrying out a command").
   /// For the interface, attach starts passing on the keys and the size of the terminal of the
   /// client with the writer of the connection, once the command is sent, until what it returns is
   /// disposed; a key read for a daemon that then refuses the command is lost.
@@ -130,7 +130,7 @@ public sealed class DaemonClient(
 
       if (greeted is not { } welcome) {
         // The daemon stopped listening as the client connected: it exits, and the client goes
-        // back to step 1 (prot/lip-daemon.1.scd, "Carrying out a command").
+        // back to step 1 (protocol/lip-daemon.1.scd, "Carrying out a command").
         await connection.DisposeAsync();
         started = false;
         closed = true;

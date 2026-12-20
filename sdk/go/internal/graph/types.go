@@ -10,7 +10,7 @@ import (
 
 // ClientLabel is ToothCompat.ClientLabel: the variant "client" that a
 // dependency of a tooth.json names, which stands for the variant "" of a
-// package that has a package file (prot/lip-compatibility.7.scd,
+// package that has a package file (protocol/lip-compatibility.7.scd,
 // "tooth.json").
 const ClientLabel = "client"
 
@@ -116,7 +116,7 @@ type Sequence interface {
 }
 
 // Resolver is IResolver: Resolve(source, range, environment) of
-// prot/lip-package.7.scd, "Resolution", producing candidates lazily and
+// protocol/lip-package.7.scd, "Resolution", producing candidates lazily and
 // reporting a diagnostic for every path that produced none.
 type Resolver interface {
 	ResolveLazy(ctx context.Context, source Ref, rng Constraint, onDiagnostic func(Diagnostic)) Sequence
@@ -162,7 +162,7 @@ func Fold(name string) string {
 func namesEqual(a, b string) bool { return Fold(a) == Fold(b) }
 
 // PackageKey is the "same package" identity of a candidate
-// (prot/lip-workspace.7.scd, "Operations"): its folded identity, version and
+// (protocol/lip-workspace.7.scd, "Operations"): its folded identity, version and
 // lowercase commit.
 type PackageKey struct {
 	Identity string

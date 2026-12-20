@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * TOML files (prot/lip-protocol.7.scd, "Files"): reading one as the JSON value it represents, as lip reads it, and
+ * TOML files (protocol/lip-protocol.7.scd, "Files"): reading one as the JSON value it represents, as lip reads it, and
  * writing a JSON object as TOML, as lip writes it.
  *
  * <p>Reading: TOML 1.0, with what lip's reader takes of TOML 1.1 ({@code \e} and {@code \xHH} escapes, inline tables

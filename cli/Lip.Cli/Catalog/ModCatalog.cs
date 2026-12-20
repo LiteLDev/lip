@@ -3,11 +3,11 @@ using Lip.Cli.Internal;
 
 namespace Lip.Cli.Modules.Catalog;
 
-/// A mod of the catalogue (prot/lip-tui.1.scd, "Catalogue"), as index.json lists it. Id is a
+/// A mod of the catalogue (protocol/lip-tui.1.scd, "Catalogue"), as index.json lists it. Id is a
 /// package argument that names the mod. GameVersions are the versions of the game that the mod
 /// is shown with and filtered by: the member server of its "games" for a mod of the catalogue,
 /// the versions of the game of its files for a project of CurseForge. Stars are a non-negative
-/// integer, 0 when index.json does not give one (prot/lip-catalog.7.scd, "Members").
+/// integer, 0 when index.json does not give one (protocol/lip-catalog.7.scd, "Members").
 internal sealed record CatalogMod(
     string Id,
     string Name,
@@ -25,7 +25,7 @@ internal sealed record CatalogMod(
     string Url,
     string? License = null) {
   /// How many times the mod was downloaded, a non-negative integer; null when index.json does
-  /// not give one, which is not the same as never (prot/lip-catalog.7.scd, "Members").
+  /// not give one, which is not the same as never (protocol/lip-catalog.7.scd, "Members").
   public long? Downloads { get; init; }
 
   /// Where the mod ranks among every mod of the catalogue by how popular it is, from 0 (none
@@ -37,7 +37,7 @@ internal sealed record CatalogMod(
   public long Heat { get; init; }
 
   /// Whether the latest version of the mod is a modpack: whether its Kinds have "modpack"
-  /// (prot/lip-catalog.7.scd, "Members"); false for a project of CurseForge.
+  /// (protocol/lip-catalog.7.scd, "Members"); false for a project of CurseForge.
   public bool Modpack => Kinds.Contains("modpack");
 
   /// What the latest version of the mod is, as index.json says with "kinds": "modpack" alone,
@@ -60,7 +60,7 @@ internal sealed record CatalogMod(
 /// default variant.
 internal sealed record CatalogBuild(
     string Variant, string Side, string Platform, IReadOnlyDictionary<string, string> Dependencies) {
-  /// Whether "deps" of the entry has the fake dependency "@modpack" (prot/lip-package.7.scd,
+  /// Whether "deps" of the entry has the fake dependency "@modpack" (protocol/lip-package.7.scd,
   /// "Dependency kinds").
   public bool Modpack { get; init; }
 
@@ -108,15 +108,15 @@ internal sealed record CatalogVersion(
 
   private readonly IReadOnlyList<string>? _variantNames;
 
-  /// The variants that the version offers to lip (prot/lip-catalog.7.scd, "Offered variants"):
+  /// The variants that the version offers to lip (protocol/lip-catalog.7.scd, "Offered variants"):
   /// those that have an entry for a server, the default variant ("") first, but for a variant
   /// "client" or "client_" followed by y of a version read from a tooth.json, which is for the
-  /// client only (prot/lip-compatibility.7.scd, "tooth.json"); the default variant alone when
+  /// client only (protocol/lip-compatibility.7.scd, "tooth.json"); the default variant alone when
   /// the version has no variants. A version whose variants have no entry for a server offers
   /// none.
   public IReadOnlyList<string> Variants => OfferedVariants("server");
 
-  /// The offered variants of the version for a side (prot/lip-catalog.7.scd, "Offered
+  /// The offered variants of the version for a side (protocol/lip-catalog.7.scd, "Offered
   /// variants"), with an entry for platform too when it is not "":
   /// - for the server, as lip offers them: the variants with an entry for a server, but a
   ///   legacy client variant of a version not of format 4: "", then the others in the order of
@@ -272,7 +272,7 @@ internal static class CatalogPopularity {
 
   /// The rank of each mod among mods, given by their stars and their downloads (null for not
   /// counted), in their order. Stars and downloads below 0 count as 0, as reading index.json
-  /// leaves them (prot/lip-catalog.7.scd, "Members").
+  /// leaves them (protocol/lip-catalog.7.scd, "Members").
   public static IReadOnlyList<Rank> Ranks(IReadOnlyList<(long Stars, long? Downloads)> mods) {
     long[] own = [.. mods.Select(mod => Math.Max(mod.Stars, 0))];
     long[] counts = [.. mods.Select(mod => Math.Max(mod.Downloads ?? 0, 0))];

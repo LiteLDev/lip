@@ -12,8 +12,8 @@ using Semver;
 
 namespace Lip.Sdk.Mcmod;
 
-/// Obtains archives of sources and assets (prot/lip-package.7.scd, "Sources" and "Resolution" step
-/// 1; prot/lip-workspace.7.scd, "Installing and uninstalling" step 2 and "Operations").
+/// Obtains archives of sources and assets (protocol/lip-package.7.scd, "Sources" and "Resolution" step
+/// 1; protocol/lip-workspace.7.scd, "Installing and uninstalling" step 2 and "Operations").
 ///
 /// Downloaded ZIP archives and assets are cached under the key of their URL (CacheKeys.Http), so a
 /// URL is downloaded once until Forget, and read into memory when opened. Local ZIP files are
@@ -24,7 +24,7 @@ namespace Lip.Sdk.Mcmod;
 ///
 /// Local paths that the Core SDK does not natively recognize (*.toml, *.mcmodpack, or ZIP/directory
 /// archives with lip.toml or tooth.json at their root) are delegated to Host.ISourceProvider
-/// (prot/lip-sdk.3.scd, "Host interfaces").
+/// (protocol/lip-sdk.3.scd, "Host interfaces").
 internal class ArchiveProvider(
     IGitRemoteClient gitRemoteClient,
     ICacheService cacheService,
@@ -168,7 +168,7 @@ internal class ArchiveProvider(
         + $" ({string.Join(", ", urls)}).",
         new AggregateException("Every URL of the asset failed.", failures));
   }
-  /// The git repository URL of a remote repository (prot/lip-package.7.scd, "Remote
+  /// The git repository URL of a remote repository (protocol/lip-package.7.scd, "Remote
   /// repositories"), without any GitHub proxy applied.
   public static string GetRepoUrl(string spec) => $"https://{spec}.git";
 
@@ -178,7 +178,7 @@ internal class ArchiveProvider(
   }
 
   /// The ZIP archive of a URL, from its cached download keyed by the URL without its fragment
-  /// (prot/lip-userspace.7.scd, "Cache"). A cached copy that is not a ZIP archive (e.g.
+  /// (protocol/lip-userspace.7.scd, "Cache"). A cached copy that is not a ZIP archive (e.g.
   /// truncated) is deleted and downloaded again, once ("Repairing"): a download that is not a ZIP
   /// archive either fails.
   ///
@@ -264,7 +264,7 @@ internal class ArchiveProvider(
     return new ArchiveHandle(key, new DirectorySource(_fileSystem, full));
   }
 
-  /// Whether a local file is a local package file (prot/lip-package.7.scd, "Local paths").
+  /// Whether a local file is a local package file (protocol/lip-package.7.scd, "Local paths").
   private static bool IsPackageFile(string path) =>
       path.EndsWith(".toml", StringComparison.OrdinalIgnoreCase);
 
@@ -280,7 +280,7 @@ internal class ArchiveProvider(
   internal static bool IsPackage(ISource source) =>
       source.Keys.Any(k => k is PackageFormat.FileName or ToothCompat.ToothFileName);
 
-  /// Opens a local path (prot/lip-package.7.scd, "Local paths"): a local package file (*.toml),
+  /// Opens a local path (protocol/lip-package.7.scd, "Local paths"): a local package file (*.toml),
   /// a modpack file (*.mcmodpack), a LeviMC package (a ZIP file or a directory with lip.toml or
   /// tooth.json at its root), or else delegated to Host.ISourceProvider.ReadLocalAsync.
   private async Task<ArchiveHandle> OpenLocal(string key, string path) {
@@ -470,7 +470,7 @@ internal class ArchiveProvider(
         .ThenByDescending(v => v.Version.Tag, StringComparer.Ordinal)];
   }
 
-  /// Parses a tag ref name into a version if the tag is a version tag (prot/lip-package.7.scd,
+  /// Parses a tag ref name into a version if the tag is a version tag (protocol/lip-package.7.scd,
   /// "Remote repositories").
   public static SemVersion? ParseVersionTag(string refName) {
     if (!refName.StartsWith(_versionTagRefPrefix, StringComparison.Ordinal)) {

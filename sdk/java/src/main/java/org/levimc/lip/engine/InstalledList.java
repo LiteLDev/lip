@@ -5,7 +5,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 
-/** Installed packages split into explicit and implicit {@code <identity>@<version>} lists (prot/lip-list.1.scd). */
+/** Installed packages split into explicit and implicit {@code <identity>@<version>} lists (protocol/lip-list.1.scd). */
 public final class InstalledList {
     private final List<String> explicit;
     private final List<String> implicit;

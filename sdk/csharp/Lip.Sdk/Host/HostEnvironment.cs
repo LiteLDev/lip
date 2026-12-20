@@ -6,7 +6,7 @@ using Lip.Sdk.Infrastructure;
 namespace Lip.Sdk.Host;
 
 /// Internal ambient environment holder and per-environment FlurlClient cache routing every SDK
-/// HTTP request through IEnvironment.Transport (prot/lip-sdk.3.scd, "Host interfaces").
+/// HTTP request through IEnvironment.Transport (protocol/lip-sdk.3.scd, "Host interfaces").
 internal static class HostEnvironment {
   private static readonly AsyncLocal<IEnvironment?> s_current = new();
   private static readonly ConditionalWeakTable<HttpMessageHandler, FlurlClient> s_clients = new();

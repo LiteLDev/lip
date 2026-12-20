@@ -6,7 +6,7 @@ using Lip.Sdk.Sources;
 namespace Lip.Sdk.Mcmod;
 
 /// Builds deterministic ZIP archives for locally-stored content packages kept in .lip/local/
-/// (prot/lip-workspace.7.scd, "Content packages"; prot/lip-sdk.3.scd, "Local content").
+/// (protocol/lip-workspace.7.scd, "Content packages"; protocol/lip-sdk.3.scd, "Local content").
 internal static class LocalArchiveBuilder {
   private static readonly DateTimeOffset s_entryTime = new(1980, 1, 1, 0, 0, 0, TimeSpan.Zero);
 

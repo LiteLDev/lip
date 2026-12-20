@@ -1,5 +1,5 @@
 // Package ids provides package ids, package specs, dependency kinds and
-// levimc: links (prot/lip-sdk.3.scd, "ids").
+// levimc: links (protocol/lip-sdk.3.scd, "ids").
 package ids
 
 import (
@@ -13,14 +13,14 @@ import (
 	"github.com/LiteLDev/lip/sdk/go/internal/ref"
 )
 
-// IsValidID reports whether id is a valid package id (prot/lip-package.7.scd,
+// IsValidID reports whether id is a valid package id (protocol/lip-package.7.scd,
 // "Package ids").
 func IsValidID(id string) bool {
 	return ref.CheckModulePath(id) == nil
 }
 
 // IsValidVariant reports whether variant is a valid variant name
-// (prot/lip-package.7.scd, "Terms", variant).
+// (protocol/lip-package.7.scd, "Terms", variant).
 func IsValidVariant(variant string) bool {
 	return ref.IsValidVariant(variant)
 }
@@ -31,13 +31,13 @@ func PackageKey(id string) string {
 }
 
 // Identity returns the package identity of id and variant
-// (prot/lip-package.7.scd, "Resolution").
+// (protocol/lip-package.7.scd, "Resolution").
 func Identity(id, variant string) string {
 	return ref.Identity(id, variant)
 }
 
 // DisplayID returns id without a leading "levimc.internal/"
-// (prot/lip.1.scd, "Output").
+// (protocol/lip.1.scd, "Output").
 func DisplayID(id string) string {
 	return pkgmodel.DisplayID(id)
 }
@@ -50,7 +50,7 @@ type PackageSpec struct {
 }
 
 // ParseSpec parses a remote repository source spec, expanding short ids; ok is
-// false when spec is not valid (prot/lip-package.7.scd, "Sources").
+// false when spec is not valid (protocol/lip-package.7.scd, "Sources").
 func ParseSpec(spec string) (PackageSpec, bool) {
 	if spec == "" || strings.TrimSpace(spec) != spec {
 		return PackageSpec{}, false
@@ -72,7 +72,7 @@ func ParseSpec(spec string) (PackageSpec, bool) {
 	}, true
 }
 
-// DependencyKey is a classified key of deps (prot/lip-sdk.3.scd, "Dependency
+// DependencyKey is a classified key of deps (protocol/lip-sdk.3.scd, "Dependency
 // kinds"): Kind is "fake", "ignored", "virtual" or "normal".
 type DependencyKey struct {
 	Key       string  `json:"key"`
@@ -86,7 +86,7 @@ type DependencyKey struct {
 }
 
 // ClassifyDependency classifies a key of deps with its value
-// (prot/lip-sdk.3.scd, "Dependency kinds"). Fails with ERR_PKG_INVALID_ARGUMENT
+// (protocol/lip-sdk.3.scd, "Dependency kinds"). Fails with ERR_PKG_INVALID_ARGUMENT
 // when the key or value is not valid.
 func ClassifyDependency(key, value string) (DependencyKey, error) {
 	if key == "" {
@@ -141,7 +141,7 @@ func ClassifyDependency(key, value string) (DependencyKey, error) {
 	}
 }
 
-// DeepLink is a parsed levimc: link (prot/lip-uri.7.scd): Side is "server",
+// DeepLink is a parsed levimc: link (protocol/lip-uri.7.scd): Side is "server",
 // "client" or "".
 type DeepLink struct {
 	Action     string `json:"action"`
@@ -152,7 +152,7 @@ type DeepLink struct {
 }
 
 // PackageArgument returns the package argument of the link
-// (prot/lip-uri.7.scd, "Opening a link").
+// (protocol/lip-uri.7.scd, "Opening a link").
 func (l DeepLink) PackageArgument() string {
 	return deeplink.Request{
 		Action:     l.Action,
@@ -163,7 +163,7 @@ func (l DeepLink) PackageArgument() string {
 	}.PackageArgument()
 }
 
-// ParseLink parses a levimc: link (prot/lip-uri.7.scd, "Reading a link").
+// ParseLink parses a levimc: link (protocol/lip-uri.7.scd, "Reading a link").
 // Fails with ERR_PKG_INVALID_ARGUMENT when link is not valid.
 func ParseLink(link string) (DeepLink, error) {
 	req, err := deeplink.Parse(link)
@@ -183,7 +183,7 @@ func ParseLink(link string) (DeepLink, error) {
 	}, nil
 }
 
-// FormatLink writes a levimc: link in canonical form (prot/lip-uri.7.scd,
+// FormatLink writes a levimc: link in canonical form (protocol/lip-uri.7.scd,
 // "Writing a link").
 func FormatLink(link DeepLink) string {
 	return deeplink.Request{
@@ -201,7 +201,7 @@ func IsLink(argument string) bool {
 }
 
 // LinkFromArgs extracts a levimc: link from command-line arguments
-// (--uri <link>, --uri=<link>, or <link>; prot/lip.1.scd, OPTIONS).
+// (--uri <link>, --uri=<link>, or <link>; protocol/lip.1.scd, OPTIONS).
 func LinkFromArgs(arguments []string) (string, bool) {
 	return deeplink.FromArgs(arguments)
 }

@@ -10,8 +10,8 @@ using Semver;
 
 namespace Lip.Sdk.Tests.Mcmod.Resolution;
 
-/// The package set S (prot/lip-workspace.7.scd, "Valid states") and the installation order
-/// (prot/lip-workspace.7.scd, "Operations").
+/// The package set S (protocol/lip-workspace.7.scd, "Valid states") and the installation order
+/// (protocol/lip-workspace.7.scd, "Operations").
 public class GraphSolverTests {
   private const string LeviLamina = "github.com/LiteLDev/LeviLamina";
 
@@ -96,7 +96,7 @@ public class GraphSolverTests {
     Assert.False(speculating.InScope);
   }
 
-  // Identities (prot/lip-package.7.scd, "Resolution", prot/lip-workspace.7.scd, "Valid states"
+  // Identities (protocol/lip-package.7.scd, "Resolution", protocol/lip-workspace.7.scd, "Valid states"
   // rule 3)
 
   [Fact]
@@ -147,7 +147,7 @@ public class GraphSolverTests {
   [InlineData("", "linux")]
   [InlineData("windows", "linux")]
   public async Task SolveGraph_TwoVariantsOfTheServerRequested_Fails(string first, string second) {
-    // Arrange: a workspace holds one package of the server (prot/lip-workspace.7.scd,
+    // Arrange: a workspace holds one package of the server (protocol/lip-workspace.7.scd,
     // "Valid states", rule 3).
     const string server = "github.com/LiteLDev/bds";
     FakeResolver resolver = new();
@@ -243,7 +243,7 @@ public class GraphSolverTests {
     Assert.Equal(["github.com/a/a@1.0.0", "github.com/b/b@2.0.0"], Names(result));
   }
 
-  // Mod names (prot/lip-package.7.scd, "Resolution", prot/lip-workspace.7.scd, "Valid states"
+  // Mod names (protocol/lip-package.7.scd, "Resolution", protocol/lip-workspace.7.scd, "Valid states"
   // rule 3)
 
   // Messages
@@ -459,7 +459,7 @@ public class GraphSolverTests {
     Assert.Equal([$"{LeviLamina}@1.0.0", "github.com/a/a@1.0.0"], Names(result));
   }
 
-  // Refs: stand-in (prot/lip-workspace.7.scd, "Valid states")
+  // Refs: stand-in (protocol/lip-workspace.7.scd, "Valid states")
 
   [Fact]
   public async Task Solve_DependencyWithoutRefBeforeRef_PackageOfRefSatisfiesBoth() {
@@ -749,7 +749,7 @@ public class GraphSolverTests {
     Assert.Equal("github.com/c/c0@1.0.0", Names(result)[^1]);
   }
 
-  // Installation order (prot/lip-workspace.7.scd, "Operations")
+  // Installation order (protocol/lip-workspace.7.scd, "Operations")
 
   [Fact]
   public async Task Solve_DependencyCycle_OrdersCycleByLowercaseIdentity() {

@@ -86,7 +86,7 @@ public class EngineTests {
 
   /// A workspace whose server has the game 1.21.130, with LeviLamina 2.0.0 for it and a pack
   /// that depends on the game by depKey and on LeviLamina, which lip install sets up
-  /// (prot/lip-install.1.scd, "Setting up").
+  /// (protocol/lip-install.1.scd, "Setting up").
   private static WorkspaceHarness GameWorkspace(string depKey, bool withLoader = true) {
     WorkspaceHarness ws = new(hostGame: false) {
       ServerBuilds = """{ "server/win-x64": ["1.21.130.4"], "server/linux-x64": ["1.21.130.4"] }""",
@@ -159,7 +159,7 @@ public class EngineTests {
 
   [Theory]
   [InlineData("minecraft", "windows")]
-  // What lip pkg migrate writes for github.com/LiteLDev/bds (prot/lip-package.7.scd,
+  // What lip pkg migrate writes for github.com/LiteLDev/bds (protocol/lip-package.7.scd,
   // "Dependency kinds"): the Windows server on the side server.
   [InlineData("github.com/LiteLDev/minecraft", "windows")]
   [InlineData("minecraft#windows", "windows")]

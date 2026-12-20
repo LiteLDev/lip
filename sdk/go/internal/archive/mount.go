@@ -10,7 +10,7 @@ import (
 
 // Mount makes several sources one: the files of source i
 // are under the directory "i", so its key k is "i/k". Used for the assets of
-// an entry (prot/lip-workspace.7.scd, "Installing and uninstalling" step 2).
+// an entry (protocol/lip-workspace.7.scd, "Installing and uninstalling" step 2).
 // Keys are in mount order, each source's keys in its own order.
 func Mount(sources ...Source) Source {
 	m := &mountSource{}

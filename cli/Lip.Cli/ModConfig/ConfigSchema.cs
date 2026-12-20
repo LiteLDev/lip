@@ -14,7 +14,7 @@ namespace Lip.Cli.Modules.ModConfig;
 internal sealed class ConfigSchemaException(string message, Exception? inner = null)
     : LipException(ErrorCodes.PkgOperationFailed, message, inner);
 
-/// The schema of a configuration file of a mod (prot/lip-tui.1.scd, "Schemas"): a JSON Schema
+/// The schema of a configuration file of a mod (protocol/lip-tui.1.scd, "Schemas"): a JSON Schema
 /// that the value of the file is validated against, and that gives its values titles and
 /// descriptions.
 internal sealed class ConfigSchema {
@@ -207,7 +207,7 @@ internal sealed class ConfigSchema {
     }
 
     /// The body of an HTTPS GET of the URL, kept in the cache; the cached one when the request
-    /// fails (prot/lip-userspace.7.scd, "Cache").
+    /// fails (protocol/lip-userspace.7.scd, "Cache").
     private byte[] Https(string url) {
       string key = CliCache.HttpKey(url);
       try {

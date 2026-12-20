@@ -3,7 +3,7 @@ using System.IO.Abstractions;
 namespace Lip.Sdk.Mcmod.Install;
 
 /// The workspace as it will be when the steps planned so far have run, for planning a whole
-/// operation before changing anything (prot/lip-workspace.7.scd, "Atomicity"): the file system,
+/// operation before changing anything (protocol/lip-workspace.7.scd, "Atomicity"): the file system,
 /// overlaid with the files the planned steps write and delete and with the layout the operation
 /// establishes first.
 ///

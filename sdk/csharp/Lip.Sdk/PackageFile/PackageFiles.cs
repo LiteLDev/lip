@@ -8,8 +8,8 @@ using Lip.Sdk.Mcmod.Compat;
 
 namespace Lip.Sdk.PackageFile;
 
-/// Creating package files: lip pkg init (prot/lip-pkg.1.scd, "lip pkg init") and lip pkg migrate
-/// (prot/lip-compatibility.7.scd, "lip pkg migrate").
+/// Creating package files: lip pkg init (protocol/lip-pkg.1.scd, "lip pkg init") and lip pkg migrate
+/// (protocol/lip-compatibility.7.scd, "lip pkg migrate").
 internal static class PackageFiles {
   /// The package file that lip pkg init writes for a package id: exactly
   /// { "format": 4, "id": id, "version": "0.1.0", "variants": { "": [ { "side": "server",
@@ -45,7 +45,7 @@ internal static class PackageFiles {
   }
 
   /// Writes the lip.toml of lip pkg init (InitDocument) in directory for a package id, which the
-  /// caller has checked to be one (prot/lip-package.7.scd, "Package ids"). Fails as CheckInit
+  /// caller has checked to be one (protocol/lip-package.7.scd, "Package ids"). Fails as CheckInit
   /// does, and with IOException when lip.toml is created meanwhile: lip.toml is never replaced.
   public static async Task InitAsync(
       IFileSystem fs, string directory, string id, CancellationToken cancellationToken = default) {
@@ -78,9 +78,9 @@ internal static class PackageFiles {
   }
 
   /// Migrates the tooth.json of format 1, 2 or 3 in directory to a lip.toml, then deletes the
-  /// tooth.json (prot/lip-compatibility.7.scd, "lip pkg migrate"), asking ui for what the
+  /// tooth.json (protocol/lip-compatibility.7.scd, "lip pkg migrate"), asking ui for what the
   /// tooth.json does not tell. A dependency on github.com/LiteLDev/bds[#v] is written as one on
-  /// github.com/LiteLDev/minecraft[#v] (prot/lip-package.7.scd, "Dependency kinds"). Returns the
+  /// github.com/LiteLDev/minecraft[#v] (protocol/lip-package.7.scd, "Dependency kinds"). Returns the
   /// notes of what was dropped or converted with another meaning, in English. cancellationToken is
   /// honoured before the migration starts; once it has, it runs to its end.
   public static Task<IReadOnlyList<string>> MigrateAsync(

@@ -8,8 +8,8 @@ using Lip.Sdk.Mcmod;
 
 namespace Lip.Sdk.PackageFile;
 
-/// Operations and constants of the module packagefile (prot/lip-sdk.3.scd, "packagefile";
-/// prot/lip.toml.5.scd; prot/state.json.5.scd).
+/// Operations and constants of the module packagefile (protocol/lip-sdk.3.scd, "packagefile";
+/// protocol/lip.toml.5.scd; protocol/state.json.5.scd).
 public static class PackageFile {
   /// The state file path relative to a workspace: .lip/state.json.
   public const string StateFileName = ".lip/state.json";
@@ -20,7 +20,7 @@ public static class PackageFile {
   /// The workspace lock file path relative to a workspace: .lip/lock.
   public const string LockFileName = ".lip/lock";
 
-  /// Parses a lip.toml document with its templates rendered (prot/lip.toml.5.scd).
+  /// Parses a lip.toml document with its templates rendered (protocol/lip.toml.5.scd).
   public static PackageFileDocument Parse(byte[] text) {
     ArgumentNullException.ThrowIfNull(text);
     using JsonDocument doc = PackageFileParser.ParseToml(text);
@@ -28,7 +28,7 @@ public static class PackageFile {
     return FromInternal(parsed);
   }
 
-  /// Reads the state file of workspace (prot/state.json.5.scd); null when none exists.
+  /// Reads the state file of workspace (protocol/state.json.5.scd); null when none exists.
   public static StateFile? ReadState(string workspace) {
     ArgumentNullException.ThrowIfNull(workspace);
     IFileSystem fs = SdkTestHooks.FileSystemForPath(workspace);
@@ -36,7 +36,7 @@ public static class PackageFile {
     return lockFile is null ? null : FromInternalState(lockFile);
   }
 
-  /// Initializes lip.toml in directory (prot/lip-pkg.1.scd, "lip pkg init").
+  /// Initializes lip.toml in directory (protocol/lip-pkg.1.scd, "lip pkg init").
   public static async Task<PackageFileDocument> InitAsync(
       string directory,
       InitOptions options,
@@ -67,7 +67,7 @@ public static class PackageFile {
     }
   }
 
-  /// Migrates tooth.json in directory to lip.toml (prot/lip-compatibility.7.scd, "lip pkg
+  /// Migrates tooth.json in directory to lip.toml (protocol/lip-compatibility.7.scd, "lip pkg
   /// migrate").
   public static async Task<PackageFileDocument> MigrateAsync(
       string directory,
@@ -253,7 +253,7 @@ public static class PackageFile {
   }
 }
 
-/// A parsed package file (prot/lip.toml.5.scd; spelled PackageFileDocument so class PackageFile
+/// A parsed package file (protocol/lip.toml.5.scd; spelled PackageFileDocument so class PackageFile
 /// holds the module operations).
 public sealed class PackageFileDocument {
   internal PackageFileDocument(
@@ -290,7 +290,7 @@ public sealed class PackageFileDocument {
     return Encoding.UTF8.GetBytes(toml);
   }
 
-  /// Selects the entry of variant for side and platform (prot/lip-package.7.scd, "Resolution",
+  /// Selects the entry of variant for side and platform (protocol/lip-package.7.scd, "Resolution",
   /// step 2); null when none matches.
   public Entry? SelectEntry(string variant, string side, string platform) {
     ArgumentNullException.ThrowIfNull(variant);
@@ -301,17 +301,17 @@ public sealed class PackageFileDocument {
   }
 }
 
-/// Human-readable metadata of a package file (prot/lip.toml.5.scd, "Keys").
+/// Human-readable metadata of a package file (protocol/lip.toml.5.scd, "Keys").
 public sealed record Info(
     string? Name,
     string? Description,
     IReadOnlyList<string> Tags,
     string? Logo);
 
-/// A variant name and its entries (prot/lip.toml.5.scd, "Keys").
+/// A variant name and its entries (protocol/lip.toml.5.scd, "Keys").
 public sealed record VariantEntries(string Name, IReadOnlyList<Entry> Entries);
 
-/// One entry of a variant (prot/lip.toml.5.scd, "Keys").
+/// One entry of a variant (protocol/lip.toml.5.scd, "Keys").
 public sealed record Entry(
     string Side,
     string Platform,
@@ -322,27 +322,27 @@ public sealed record Entry(
     IReadOnlyList<string> Purge,
     Hooks Hooks);
 
-/// A dependency key and version range (prot/lip.toml.5.scd, "Keys").
+/// A dependency key and version range (protocol/lip.toml.5.scd, "Keys").
 public sealed record Dependency(string Key, string Range);
 
-/// An asset of an entry (prot/lip.toml.5.scd, "Keys").
+/// An asset of an entry (protocol/lip.toml.5.scd, "Keys").
 public sealed record Asset(
     string Type,
     IReadOnlyList<string> Urls,
     string? Src,
     IReadOnlyList<Place> Place);
 
-/// One placement mapping of an asset (prot/lip.toml.5.scd, "Places").
+/// One placement mapping of an asset (protocol/lip.toml.5.scd, "Places").
 public sealed record Place(string Src, string Dest);
 
-/// Hook commands of an entry (prot/lip.toml.5.scd, "Keys").
+/// Hook commands of an entry (protocol/lip.toml.5.scd, "Keys").
 public sealed record Hooks(
     IReadOnlyList<string> PreInstall,
     IReadOnlyList<string> PostInstall,
     IReadOnlyList<string> PreUninstall,
     IReadOnlyList<string> PostUninstall);
 
-/// The state file .lip/state.json of a workspace (prot/state.json.5.scd).
+/// The state file .lip/state.json of a workspace (protocol/state.json.5.scd).
 public sealed record StateFile(
     int Format,
     string Side,
@@ -350,11 +350,11 @@ public sealed record StateFile(
     StateGame? Game,
     IReadOnlyList<StatePackage> Packages);
 
-/// The game recorded in a state file (prot/state.json.5.scd, game): BuildHint is "", "windows"
+/// The game recorded in a state file (protocol/state.json.5.scd, game): BuildHint is "", "windows"
 /// or "linux".
 public sealed record StateGame(string Build, string BuildHint);
 
-/// An installed package recorded in a state file (prot/state.json.5.scd).
+/// An installed package recorded in a state file (protocol/state.json.5.scd).
 public sealed record StatePackage(
     PackageFileDocument Manifest,
     string Variant,
@@ -366,13 +366,13 @@ public sealed record StatePackage(
     IReadOnlyList<Override> Overrides,
     IReadOnlyDictionary<string, JsonElement>? AssetData = null);
 
-/// A file of another installed package overridden by a package (prot/state.json.5.scd).
+/// A file of another installed package overridden by a package (protocol/state.json.5.scd).
 public sealed record Override(string Path, string Owner, string Backup, bool Executable);
 
-/// Options for PackageFile.InitAsync (prot/lip-pkg.1.scd, "lip pkg init").
+/// Options for PackageFile.InitAsync (protocol/lip-pkg.1.scd, "lip pkg init").
 public sealed record InitOptions(string Id);
 
-/// User prompt interface for PackageFile.MigrateAsync (prot/lip-compatibility.7.scd, "lip pkg
+/// User prompt interface for PackageFile.MigrateAsync (protocol/lip-compatibility.7.scd, "lip pkg
 /// migrate").
 public interface IAsker {
   string? AskValid(string question, Func<string, string?> validate);

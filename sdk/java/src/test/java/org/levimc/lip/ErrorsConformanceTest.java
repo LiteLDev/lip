@@ -15,7 +15,7 @@ import java.util.Set;
 import java.util.TreeSet;
 
 /**
- * conformance/sdk/errors.json (lip-sdk(3), "Errors"): {@link ErrorCodes} has an {@code ERR_*} constant for exactly
+ * tests/sdk/conformance/sdk/errors.json (lip-sdk(3), "Errors"): {@link ErrorCodes} has an {@code ERR_*} constant for exactly
  * its codes, the fallback code matches, and no retired spelling is declared.
  */
 public class ErrorsConformanceTest {

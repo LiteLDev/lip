@@ -1,6 +1,6 @@
 namespace Lip.Sdk.Ids;
 
-/// The kind of a key of "deps" (prot/lip-package.7.scd, "Dependency kinds").
+/// The kind of a key of "deps" (protocol/lip-package.7.scd, "Dependency kinds").
 internal enum DependencyKind {
   /// A package of a repository or of a URL, which is resolved.
   Normal,
@@ -54,7 +54,7 @@ internal sealed record InternalDependencyKey(
   public string? Canonical => IsGame ? DependencyKinds.GameKey(BuildHint) : null;
 }
 
-/// The kinds of dependencies (prot/lip-package.7.scd, "Dependency kinds"). A key of "deps" is
+/// The kinds of dependencies (protocol/lip-package.7.scd, "Dependency kinds"). A key of "deps" is
 /// classified in this order: fake ("@modpack", "@library") or ignored (any other key that
 /// starts with '@'), short (no '/'; expanded and classified again), virtual
 /// (github.com/LiteLDev/minecraft[#&lt;build&gt;], or github.com/LiteLDev/bds[#&lt;build&gt;] read
@@ -87,7 +87,7 @@ internal static class DependencyKinds {
   public static IReadOnlyList<string> GameBuilds { get; } = ["", "windows", "linux"];
 
   /// The packages whose every entry is read as if its "deps" had "@library" = "*", whether
-  /// their package files have it or not (prot/lip-package.7.scd, "Dependency kinds"). Transitional:
+  /// their package files have it or not (protocol/lip-package.7.scd, "Dependency kinds"). Transitional:
   /// the rule goes once their package files have "@library".
   public static IReadOnlyList<string> ImplicitLibraries { get; } = [
     "github.com/LiteLDev/LeviLamina",

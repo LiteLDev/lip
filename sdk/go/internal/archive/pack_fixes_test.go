@@ -68,8 +68,8 @@ func TestPackNameWithBackslashFailsWithoutWriting(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip(`Windows names cannot contain '\'.`)
 	}
-	// A ZIP entry cannot contain '\' (prot/lip-package.7.scd, "Terms"), so the
-	// file cannot be packed at its own path (prot/lip-pkg.1.scd, "lip pkg
+	// A ZIP entry cannot contain '\' (protocol/lip-package.7.scd, "Terms"), so the
+	// file cannot be packed at its own path (protocol/lip-pkg.1.scd, "lip pkg
 	// export").
 	for _, path := range []string{`a\b.txt`, `d\e/f.txt`} {
 		root := t.TempDir()
@@ -91,7 +91,7 @@ func TestPackNameWithBackslashFailsWithoutWriting(t *testing.T) {
 }
 
 func TestPackOutputThroughALinkToTheDirectoryIsLeftOut(t *testing.T) {
-	// Output is never part of the archive (prot/lip-pkg.1.scd, "lip pkg
+	// Output is never part of the archive (protocol/lip-pkg.1.scd, "lip pkg
 	// export"), whatever path reaches it; here a symbolic link (a junction on
 	// Windows) to the directory.
 	temp := t.TempDir()

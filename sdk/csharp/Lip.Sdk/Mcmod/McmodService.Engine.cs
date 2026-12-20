@@ -5,14 +5,14 @@ using Lip.Sdk.PackageFile;
 
 namespace Lip.Sdk.Mcmod;
 
-/// The operations of the engine beside install, uninstall, update and list (prot/lip-sdk.3.scd,
+/// The operations of the engine beside install, uninstall, update and list (protocol/lip-sdk.3.scd,
 /// "engine"): plan, recover, hasJournal, adopt, and ReleaseLocalOwner.
 internal partial class McmodService {
   /// The changes that the dry run of Plan would make, in the flow of Plan only.
   private readonly AsyncLocal<StrongBox<IReadOnlyList<PlannedPackage>?>?> _planned = new();
 
   /// Runs Install (or, with update, Update) of packages as a dry run, and returns what it would
-  /// do (step 3 of prot/lip-workspace.7.scd, "Carrying out an operation"), so that an application
+  /// do (step 3 of protocol/lip-workspace.7.scd, "Carrying out an operation"), so that an application
   /// can check it before it runs it: the game it installs, first, then the packages it
   /// uninstalls, those it installs or replaces in installation order, and those of which only
   /// whether they are explicitly installed changes. Fails as the operation would.
@@ -92,7 +92,7 @@ internal partial class McmodService {
   }
 
   /// Whether an installed package was read from a tooth.json: as its manifest records it, or,
-  /// with role variants, as its shape or its archive tells (prot/lip-workspace.7.scd, "Role
+  /// with role variants, as its shape or its archive tells (protocol/lip-workspace.7.scd, "Role
   /// variants", rule 4); false when nothing tells.
   private static async Task<bool> RecordedFromToothJson(Workspace workspace, LockedPackage package) =>
       RoleVariants.Recorded(package.Manifest) is var recorded and not PackageOrigin.Unknown
@@ -100,7 +100,7 @@ internal partial class McmodService {
           : await OriginOf(workspace, package) == PackageOrigin.ToothJson;
 
   /// Whether an interrupted operation left its journal in the workspace, which the next
-  /// operation finishes or undoes first (prot/lip-workspace.7.scd, "Carrying out an
+  /// operation finishes or undoes first (protocol/lip-workspace.7.scd, "Carrying out an
   /// operation").
   public bool HasJournal() =>
       _fs.File.Exists(JournalPath(_fs.Path.GetFullPath(_workspaceRoot())));
@@ -114,7 +114,7 @@ internal partial class McmodService {
     return hasJournal;
   }
 
-  /// Adopts the content of the workspace that no package owns (prot/lip-workspace.7.scd,
+  /// Adopts the content of the workspace that no package owns (protocol/lip-workspace.7.scd,
   /// "Adoption"), delegating discovery to Host.IAssetHandler.ScanUnownedAsync, and writes the
   /// state file when it adopted something. Returns the identities of the packages adopted.
   public async Task<IReadOnlyList<string>> Adopt(CancellationToken cancellationToken = default) {
@@ -143,7 +143,7 @@ internal partial class McmodService {
   }
 
   /// Drops the state record of a droppable locally-sourced package owning files under pathPrefix
-  /// without touching any workspace file outside .lip (prot/lip-sdk.3.scd, "Local package
+  /// without touching any workspace file outside .lip (protocol/lip-sdk.3.scd, "Local package
   /// ownership").
   public async Task<bool> ReleaseLocalOwner(
       string pathPrefix, CancellationToken cancellationToken = default) {
@@ -188,7 +188,7 @@ internal partial class McmodService {
       lockFile is null
       || (lockFile.Side == _side.ToSpecString() && lockFile.Platform == _engine.Platform);
 
-  /// Validates and normalizes pathPrefix (prot/lip-sdk.3.scd, "Local package ownership"):
+  /// Validates and normalizes pathPrefix (protocol/lip-sdk.3.scd, "Local package ownership"):
   /// non-empty, relative, without '..', '\' or U+0000, not targeting .lip, and normalized with a
   /// trailing '/'.
   private static bool TryNormalizePathPrefix(string? pathPrefix, out string normalized) {
@@ -222,7 +222,7 @@ internal partial class McmodService {
 
   /// Returns lockFile without the single droppable local-file package owning files under prefix,
   /// lockFile itself when no package owns files under prefix, or null when multiple packages own
-  /// files under prefix or the single owner is not droppable (prot/lip-sdk.3.scd, "Local package
+  /// files under prefix or the single owner is not droppable (protocol/lip-sdk.3.scd, "Local package
   /// ownership").
   private static LockFile? WithoutDroppableLocalOwner(
       LockFile lockFile, string prefix, LipEnvironment environment, WorkspacePaths paths) {
@@ -290,7 +290,7 @@ internal partial class McmodService {
   }
 
   /// Keeps the archive of a content package in .lip/local of the workspace at root
-  /// (prot/lip-sdk.3.scd, "Local content"), unless it is there, and returns its absolute path.
+  /// (protocol/lip-sdk.3.scd, "Local content"), unless it is there, and returns its absolute path.
   /// Throws LipException when it cannot be written.
   internal string StoreLocal(string root, byte[] archive) {
     try {

@@ -18,7 +18,7 @@ namespace Lip.Sdk.RegressionTests.Compatibility;
 /// Checks that every candidate entry of the corpus (<c>candidate && git_tag</c> in corpus.json;
 /// in the historical snapshot of the lipr/goproxy baseline, <c>baseline_installable && git_tag</c>:
 /// what lip v3 could install) still resolves and solves, read through
-/// prot/lip-compatibility.7.scd, "tooth.json":
+/// protocol/lip-compatibility.7.scd, "tooth.json":
 /// - Resolve(package, workspace, =version, (server, win-x64)) yields a candidate, unless the
 ///   tooth.json at the tag declares the variant only for other platforms (not installable on
 ///   win-x64, with or without lip v4);
@@ -204,7 +204,7 @@ public class CorpusTests {
         ex.Message.Contains("keeps the client build in the variant", StringComparison.Ordinal)) {
       // A client mod: it depends on the client build of a tooth.json (such as
       // LeviLamina#client), which lip does not install on a server
-      // (prot/lip-compatibility.7.scd, "tooth.json").
+      // (protocol/lip-compatibility.7.scd, "tooth.json").
       return null;
     }
     catch (DependencyResolutionException ex) {

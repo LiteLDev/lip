@@ -8,9 +8,9 @@ using Lip.Sdk.Host;
 namespace Lip.Sdk.Infrastructure;
 
 /// Downloads the body of a successful response to an HTTPS GET of a URL, following redirects
-/// (prot/lip-package.7.scd, "URLs", prot/lip-userspace.7.scd, "Cache"). A request to GitHub is
+/// (protocol/lip-package.7.scd, "URLs", protocol/lip-userspace.7.scd, "Cache"). A request to GitHub is
 /// sent through github_proxy first when one is set, then directly when that fails
-/// (prot/config.toml.5.scd, "User configuration"), so that every download of lip honours it.
+/// (protocol/config.toml.5.scd, "User configuration"), so that every download of lip honours it.
 ///
 /// validate, when given, checks what an address gave, named by the URL it was downloaded from,
 /// and throws when it is not what was asked for (e.g. a proxy's error page, or a file whose

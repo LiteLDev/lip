@@ -4,7 +4,7 @@ using Semver;
 
 namespace Lip.Sdk.Mcmod.Resolution;
 
-/// Finds the package set S of prot/lip-workspace.7.scd, "Valid states" and returns it in the
+/// Finds the package set S of protocol/lip-workspace.7.scd, "Valid states" and returns it in the
 /// installation order of Section 5.
 ///
 /// The search is a depth-first backtracking search over the open requirements (the requests,
@@ -41,7 +41,7 @@ internal class GraphSolver(IResolver resolver) {
   /// Pinned candidates (installed packages to keep) are members of S as they are; their
   /// dependencies must be satisfied too. Each preferred candidate (an installed package that may
   /// change version) is tried first for a requirement it satisfies, before the requirement's own
-  /// candidates. Returns S in installation order (prot/lip-workspace.7.scd, "Operations"), with
+  /// candidates. Returns S in installation order (protocol/lip-workspace.7.scd, "Operations"), with
   /// which member satisfies which dependency and request. Throws DependencyResolutionException.
   public async Task<SolvedGraph> SolveGraph(
       IReadOnlyList<PackageRequest> requests,
@@ -52,7 +52,7 @@ internal class GraphSolver(IResolver resolver) {
     return await search.Run(requests, pinned);
   }
 
-  /// How a package satisfies a request (prot/lip-workspace.7.scd, "Valid states" rule 1): the
+  /// How a package satisfies a request (protocol/lip-workspace.7.scd, "Valid states" rule 1): the
   /// candidate of the request with its identity, version and commit, or else the package itself
   /// when it stands in for a candidate; null when it does neither.
   public async Task<Candidate?> RequestCandidate(
@@ -61,7 +61,7 @@ internal class GraphSolver(IResolver resolver) {
     return await search.RequestCandidate(request, package);
   }
 
-  /// Orders a package set for installation (prot/lip-workspace.7.scd, "Operations"): every package
+  /// Orders a package set for installation (protocol/lip-workspace.7.scd, "Operations"): every package
   /// comes after the packages it depends on; packages in a dependency cycle are ordered by
   /// lowercase identity (ordinal); remaining ties are broken by lowercase identity as well.
   /// Dependencies outside the set are ignored. Reverse the result to get an uninstall order.
@@ -222,7 +222,7 @@ internal class GraphSolver(IResolver resolver) {
     return component;
   }
 
-  /// The "same package" identity of a candidate (prot/lip-workspace.7.scd, "Operations"): its
+  /// The "same package" identity of a candidate (protocol/lip-workspace.7.scd, "Operations"): its
   /// identity, version and commit.
   private readonly record struct PackageKey(string Identity, SemVersion Version, string Commit) {
     public static PackageKey Of(Candidate candidate) {
@@ -750,7 +750,7 @@ internal class GraphSolver(IResolver resolver) {
       }
 
       // A workspace holds one package of the server, whatever its variant
-      // (prot/lip-workspace.7.scd, "Valid states", rule 3).
+      // (protocol/lip-workspace.7.scd, "Valid states", rule 3).
       if (IsServer(candidate) && _members.Values.FirstOrDefault(m => IsServer(m.Candidate))
           is Member server) {
         string why = Why(server).Text;
@@ -770,7 +770,7 @@ internal class GraphSolver(IResolver resolver) {
       return null;
     }
 
-    /// Rule 2 of prot/lip-workspace.7.scd, "Role variants": a tooth.json "X#client" and a
+    /// Rule 2 of protocol/lip-workspace.7.scd, "Role variants": a tooth.json "X#client" and a
     /// lip.toml "X" are two builds of one package, which are not both chosen unless both are
     /// installed. The member that is the other build of the candidate, or null.
     private async Task<(int Level, Obstacle Obstacle)?> RoleBuildBlocker(Candidate candidate) {
@@ -862,7 +862,7 @@ internal class GraphSolver(IResolver resolver) {
           + $" {newestFailed}.";
     }
 
-    /// Returns the member that satisfies a requirement (prot/lip-workspace.7.scd, "Valid states":
+    /// Returns the member that satisfies a requirement (protocol/lip-workspace.7.scd, "Valid states":
     /// a member that is one of the requirement's candidates, or stands in for one), or null. See
     /// the class remarks for how this avoids loading every candidate.
     private async Task<Candidate?> SatisfyingMember(Requirement requirement, Choices choices) {
@@ -946,7 +946,7 @@ internal class GraphSolver(IResolver resolver) {
     }
 
     /// The folded identities of the candidates of a requirement, or null when it has none. A remote repository has candidates only of its own package id and the
-    /// variant of the source (prot/lip-package.7.scd, "Remote repositories"), so their identity
+    /// variant of the source (protocol/lip-package.7.scd, "Remote repositories"), so their identity
     /// is known without reading one, which would read the newest version of the repository even
     /// when a member, such as an installed package, is the one to look up. For other sources and
     /// the server, the loaded candidates tell.
@@ -980,7 +980,7 @@ internal class GraphSolver(IResolver resolver) {
       return null;
     }
 
-    /// Whether a candidate is a package of the server (prot/lip-package.7.scd, "The server").
+    /// Whether a candidate is a package of the server (protocol/lip-package.7.scd, "The server").
     private static bool IsServer(Candidate candidate) => VirtualGame.Is(candidate.Source);
 
     private static bool IsPinned(Candidate candidate) {
@@ -988,7 +988,7 @@ internal class GraphSolver(IResolver resolver) {
     }
 
     /// Whether a candidate resolved from a remote repository with a ref stands in for a
-    /// requirement without a ref (prot/lip-workspace.7.scd, "Valid states"): same repository
+    /// requirement without a ref (protocol/lip-workspace.7.scd, "Valid states"): same repository
     /// (ignoring ASCII case) and variant, a version in the requirement's range, and a candidate of
     /// the requirement to stand in for, of which only one is loaded. A package of a ref thus
     /// stands in for the tag versions of its repository, while a requirement with a ref still needs
@@ -1068,7 +1068,7 @@ internal class GraphSolver(IResolver resolver) {
 
     private void AddEdges(Candidate owner, int level, bool installed) {
       foreach (PackageDependency dependency in owner.Package.Entry.Dependencies) {
-        // Rule 1 of prot/lip-workspace.7.scd, "Role variants". An installed owner is read from a
+        // Rule 1 of protocol/lip-workspace.7.scd, "Role variants". An installed owner is read from a
         // tooth.json as far as McmodService knows it for its dependencies on a role variant.
         bool toothDependent = roleVariants && owner.FromToothJson
             && RoleVariants.IsRole(dependency.Source.Variant);

@@ -8,7 +8,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** An installed package of a state file (a member of {@code packages}, prot/state.json.5.scd). Immutable. */
+/** An installed package of a state file (a member of {@code packages}, protocol/state.json.5.scd). Immutable. */
 public final class StatePackage {
     private final PackageFileDocument manifest;
     private final String variant;
@@ -19,7 +19,7 @@ public final class StatePackage {
     private final Map<String, String> assetData;
     private final String hooksConfirmed;
     private final List<Override> overrides;
-    /** The members of the package that prot/state.json.5.scd does not describe, as read. */
+    /** The members of the package that protocol/state.json.5.scd does not describe, as read. */
     final JsonObject unknown;
 
     public StatePackage(PackageFileDocument manifest, String variant, boolean explicit, String ref,
@@ -46,7 +46,7 @@ public final class StatePackage {
         this.unknown = unknown == null ? new JsonObject() : unknown.deepCopy();
     }
 
-    /** Its package file as prot/lip-package.7.scd, "Resolution" read it; every member is kept. */
+    /** Its package file as protocol/lip-package.7.scd, "Resolution" read it; every member is kept. */
     public PackageFileDocument manifest() {
         return manifest;
     }

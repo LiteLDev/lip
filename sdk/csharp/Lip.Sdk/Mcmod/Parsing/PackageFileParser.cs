@@ -7,8 +7,8 @@ using Semver;
 
 namespace Lip.Sdk.Mcmod;
 
-/// Thrown when a package file, or an entry of one, is not valid (prot/lip.toml.5.scd), or when
-/// a tooth.json cannot be read (prot/lip-compatibility.7.scd, "tooth.json").
+/// Thrown when a package file, or an entry of one, is not valid (protocol/lip.toml.5.scd), or when
+/// a tooth.json cannot be read (protocol/lip-compatibility.7.scd, "tooth.json").
 internal class PackageFormatException(
     string message, Exception? inner = null)
     : LipException(ErrorCodes.PkgInvalidPackage, message, inner);
@@ -17,8 +17,8 @@ internal class PackageFormatException(
 internal sealed class NewerPackageFormatException(string message)
     : PackageFormatException(message);
 
-/// Parses and validates package files (lip.schema.toml and prot/lip.toml.5.scd), and entries,
-/// also those derived from a tooth.json (prot/lip-compatibility.7.scd, "tooth.json") that the
+/// Parses and validates package files (lip.schema.toml and protocol/lip.toml.5.scd), and entries,
+/// also those derived from a tooth.json (protocol/lip-compatibility.7.scd, "tooth.json") that the
 /// state file records. Keys the schema does not describe are ignored.
 internal static partial class PackageFileParser {
   private static readonly UTF8Encoding _strictUtf8 = new(
@@ -72,8 +72,8 @@ internal static partial class PackageFileParser {
           ? (int)value
           : null;
 
-  /// Reads lip.toml, a TOML file (prot/lip-protocol.7.scd), with its templates rendered
-  /// (prot/lip.toml.5.scd). The caller disposes the result. Throws PackageFormatException when
+  /// Reads lip.toml, a TOML file (protocol/lip-protocol.7.scd), with its templates rendered
+  /// (protocol/lip.toml.5.scd). The caller disposes the result. Throws PackageFormatException when
   /// it is not one, or a template cannot be rendered.
   public static JsonDocument ParseToml(byte[] toml) {
     JsonDocument written;
@@ -198,7 +198,7 @@ internal static partial class PackageFileParser {
 
     List<EntryAsset> assets = ReadOptional(element, "assets", path, ArrayOf(ReadAsset)) ?? [];
     Deps? deps = ReadOptional(element, "deps", path, ReadDependencies);
-    // The entry of a modpack may have any number of mods (prot/lip.toml.5.scd, "Keys").
+    // The entry of a modpack may have any number of mods (protocol/lip.toml.5.scd, "Keys").
     if (deps?.Modpack != true && assets.Count(a => a.Type == AssetType.Mcmod) > 1) {
       throw Invalid($"{path}.assets", "has more than one asset of type \"mcmod\", which only the"
           + $" entry of a modpack (with \"{DependencyKinds.Modpack}\" in \"deps\") may have");
@@ -206,7 +206,7 @@ internal static partial class PackageFileParser {
 
     McmodSide side = ReadRequired(element, "side", path, ReadSide);
     // A game dependency of an entry of the side "client" takes no build hint
-    // (prot/lip-package.7.scd, "Dependency kinds").
+    // (protocol/lip-package.7.scd, "Dependency kinds").
     if (side == McmodSide.Client && element.TryGetProperty("deps", out JsonElement keys)) {
       foreach (JsonProperty key in keys.EnumerateObject()) {
         if (!DependencyKinds.IsFake(key.Name)
@@ -264,7 +264,7 @@ internal static partial class PackageFileParser {
     foreach (JsonProperty property in element.EnumerateObject()) {
       string memberPath = $"{path}[\"{property.Name}\"]";
       // "@library" is a marker only, and any other fake key is ignored, whatever its value
-      // (prot/lip-package.7.scd, "Dependency kinds").
+      // (protocol/lip-package.7.scd, "Dependency kinds").
       if (DependencyKinds.IsIgnored(property.Name)) {
         continue;
       }
@@ -279,7 +279,7 @@ internal static partial class PackageFileParser {
         continue;
       }
 
-      // A name without '/' stands for a repository of LiteLDev (prot/lip.toml.5.scd, "Keys").
+      // A name without '/' stands for a repository of LiteLDev (protocol/lip.toml.5.scd, "Keys").
       if (!Ref.TryParse(
           PackageArguments.ExpandShorthand(property.Name), out Ref? source, out string? error)
           || source.Kind != RefKind.Spec || source.GitRef is not null) {
@@ -404,7 +404,7 @@ internal static partial class PackageFileParser {
     return reason is null ? value : throw Invalid(path, $"'{value}' {reason}");
   }
 
-  /// The src of an embedded asset (prot/lip.toml.5.scd, "Keys"): a path of the file form.
+  /// The src of an embedded asset (protocol/lip.toml.5.scd, "Keys"): a path of the file form.
   private static string ReadFilePath(JsonElement element, string path) {
     string value = ReadPath(element, path);
     string? reason = value switch {

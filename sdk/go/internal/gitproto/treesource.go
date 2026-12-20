@@ -21,7 +21,7 @@ import (
 //
 // Keys are '/'-separated paths relative to the root tree. Only regular files
 // (modes 100644/100755) are exposed, as in a git archive
-// (prot/lip-package.7.scd, "Terms"): symlinks, gitlinks and other modes are
+// (protocol/lip-package.7.scd, "Terms"): symlinks, gitlinks and other modes are
 // skipped.
 //
 // It satisfies archive.Source (Keys, Open, Size). Open uses the context the
@@ -325,7 +325,7 @@ const headsRefPrefix = "refs/heads/"
 // ListVersionTags lists the refs below "refs/tags/v" in the server's order.
 // Name is the tag without "refs/tags/" (e.g. "v1.2.3"), Version the rest of
 // the name after "v", unparsed (callers keep the tags whose Version is a
-// strict SemVer 2.0 version, prot/lip-package.7.scd, "Remote repositories"),
+// strict SemVer 2.0 version, protocol/lip-package.7.scd, "Remote repositories"),
 // and Commit the peeled commit of an annotated tag, else the ref's object id.
 func (c *RemoteClient) ListVersionTags(ctx context.Context, repoURL string) ([]TagRef, error) {
 	refs, err := c.ListRefs(ctx, repoURL, []string{tagPrefix})
@@ -343,7 +343,7 @@ func (c *RemoteClient) ListVersionTags(ctx context.Context, repoURL string) ([]T
 	return tags, nil
 }
 
-// RefKind is the kind of a ref of a remote repository (prot/lip-package.7.scd,
+// RefKind is the kind of a ref of a remote repository (protocol/lip-package.7.scd,
 // "Remote repositories").
 type RefKind int
 

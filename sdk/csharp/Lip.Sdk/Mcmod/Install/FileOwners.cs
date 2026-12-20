@@ -1,7 +1,7 @@
 namespace Lip.Sdk.Mcmod.Install;
 
 /// Which package owns each file of the workspace while an operation is applied
-/// (prot/lip-workspace.7.scd, "Installing and uninstalling"): the files of the installed packages,
+/// (protocol/lip-workspace.7.scd, "Installing and uninstalling"): the files of the installed packages,
 /// less those of the packages uninstalled so far, and the files written so far. Each path holds a
 /// stack of owners in installation order so that overriding a file pushes the overriding package on
 /// top and releasing it restores the previous owner. Paths are workspace-relative, '/'-separated

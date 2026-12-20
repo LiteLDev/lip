@@ -12,7 +12,7 @@ import (
 	"github.com/LiteLDev/lip/sdk/go/internal/semver"
 )
 
-// The shared fixture conformance/migrate/derive.jsonl.gz holds, for real-world tooth.json files and edge
+// The shared fixture tests/sdk/conformance/migrate/derive.jsonl.gz holds, for real-world tooth.json files and edge
 // cases, what the reference package manager derives from them (recorded by a
 // throwaway C# harness): the package file as TOML-compatible JSON, or the
 // kind of failure: "format" (a format error) or "other".
@@ -33,7 +33,7 @@ import (
 // unchanged.
 
 func TestDeriveGolden(t *testing.T) {
-	f, err := os.Open(filepath.Join("..", "..", "..", "..", "conformance", "migrate", "derive.jsonl.gz"))
+	f, err := os.Open(filepath.Join("..", "..", "..", "..", "tests", "sdk", "conformance", "migrate", "derive.jsonl.gz"))
 	if err != nil {
 		t.Fatal(err)
 	}

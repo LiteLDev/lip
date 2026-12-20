@@ -8,7 +8,7 @@ namespace Lip.Cli.Modules.Catalog;
 /// Variant (Fallback).
 internal sealed record VariantRequest(string Variant, bool Fallback);
 
-/// Legacy client variants (prot/lip-catalog.7.scd, "Legacy client variants"). A release read
+/// Legacy client variants (protocol/lip-catalog.7.scd, "Legacy client variants"). A release read
 /// from a tooth.json (format 3 and older) keeps its server build in the variant "" and its
 /// client build in "client", or in "client_&lt;y&gt;" next to "&lt;y&gt;"; a release read from
 /// a lip.toml (format 4) has both builds in "" (or "&lt;y&gt;"). The catalogue folds them, and
@@ -59,7 +59,7 @@ internal static class LegacyVariants {
       message.Replace("levimc.internal/", "", StringComparison.OrdinalIgnoreCase);
 
   /// The variant a launcher asks for when it installs variant of the version version of the
-  /// file detail (prot/lip-catalog.7.scd, "Legacy client variants"): for a version that is not
+  /// file detail (protocol/lip-catalog.7.scd, "Legacy client variants"): for a version that is not
   /// of format 4, its legacy client variant, falling back to variant when the release has no
   /// such variant; unless the version has a variant of that name, or variant is itself a legacy
   /// client variant. A version that detail does not have (or no detail) is asked for as named,

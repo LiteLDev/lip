@@ -4,9 +4,9 @@ using Lip.Cli.Host;
 
 namespace Lip.Cli.Tests;
 
-/// Invocation and usage errors (prot/lip.1.scd, "Terms"), checked by running lip in an empty
+/// Invocation and usage errors (protocol/lip.1.scd, "Terms"), checked by running lip in an empty
 /// directory: a usage error writes a message and exits with a non-zero code, without a failure
-/// report below .lip/logs. The commands are carried out by a daemon (prot/lip-daemon.1.scd).
+/// report below .lip/logs. The commands are carried out by a daemon (protocol/lip-daemon.1.scd).
 public sealed class UsageErrorTests(LipProcess lip) : IDisposable, IClassFixture<LipProcess> {
   private readonly string _workspace = Directory.CreateTempSubdirectory("lip-cli-tests-").FullName;
   private readonly LipProcess _lip = lip;
@@ -24,7 +24,7 @@ public sealed class UsageErrorTests(LipProcess lip) : IDisposable, IClassFixture
   [InlineData("--bogus", "pkg", "migrate", "--bogus")]
   [InlineData("--bogus", "config", "list", "--bogus")]
   [InlineData("--bogus", "run", "--bogus")]
-  // lip has no --platform: the platform is always win-x64 (prot/lip.1.scd, "Environment").
+  // lip has no --platform: the platform is always win-x64 (protocol/lip.1.scd, "Environment").
   [InlineData("--platform", "run", "--platform", "win-x64")]
   [InlineData("--platform", "install", "--platform", "win-x64", "x")]
   [InlineData("--platform", "install", "x", "--platform", "linux-x64")]
@@ -56,7 +56,7 @@ public sealed class UsageErrorTests(LipProcess lip) : IDisposable, IClassFixture
   [InlineData("setup", "--game")]
   [InlineData("setup", "--game", "1.21.0", "--loader")]
   [InlineData("setup", "--game", "--help")]
-  // An empty value is no value (prot/lip.1.scd, "Arguments"), so -h does not make it help.
+  // An empty value is no value (protocol/lip.1.scd, "Arguments"), so -h does not make it help.
   [InlineData("setup", "--game", "")]
   [InlineData("setup", "--game", "1.21.0", "--build", "", "--help")]
   public async Task OptionWithoutValue_IsUsageError(params string[] args) {
@@ -104,7 +104,7 @@ public sealed class UsageErrorTests(LipProcess lip) : IDisposable, IClassFixture
     Assert.Empty(Directory.EnumerateFileSystemEntries(_workspace));
   }
 
-  /// The values of the options of lip setup (prot/lip-setup.1.scd, OPTIONS).
+  /// The values of the options of lip setup (protocol/lip-setup.1.scd, OPTIONS).
   [Theory]
   [InlineData("not a version", "setup", "--game", "v1.21.0")]
   [InlineData("not a build", "setup", "--game", "1.21.0", "--build", "bsd")]
@@ -123,7 +123,7 @@ public sealed class UsageErrorTests(LipProcess lip) : IDisposable, IClassFixture
 
   [Fact]
   public async Task RunDetachWithoutManaged_IsUsageError() {
-    // prot/lip-run.1.scd, OPTIONS
+    // protocol/lip-run.1.scd, OPTIONS
     (int exitCode, string stdout, string stderr) = await Run("run", "--detach");
 
     Assert.NotEqual(0, exitCode);
@@ -167,7 +167,7 @@ public sealed class UsageErrorTests(LipProcess lip) : IDisposable, IClassFixture
   }
 
   /// lip --uri with a link that is not valid fails before it does anything, and so does one
-  /// with a valid link whose standard streams are not terminals (prot/lip-uri.7.scd).
+  /// with a valid link whose standard streams are not terminals (protocol/lip-uri.7.scd).
   [Theory]
   [InlineData("levimc://install/https://evil.example/x.zip", "cannot open the link")]
   [InlineData("levimc://install/github.com/a/b?version=branch:main", "cannot open the link")]
@@ -186,7 +186,7 @@ public sealed class UsageErrorTests(LipProcess lip) : IDisposable, IClassFixture
   }
 
   /// A link of the client is handed to LeviLauncher, found on PATH, whatever the standard streams
-  /// are (prot/lip-uri.7.scd, "Opening a link of the client").
+  /// are (protocol/lip-uri.7.scd, "Opening a link of the client").
   [Fact]
   public async Task Link_OfTheClient_IsHandedToLeviLauncher() {
     Assert.SkipWhen(OperatingSystem.IsWindows(), "The fake LeviLauncher is a shell script.");
@@ -243,8 +243,8 @@ public sealed class UsageErrorTests(LipProcess lip) : IDisposable, IClassFixture
 
   private const string LeviLauncherUrl = "https://levimc.org/LeviLauncher/";
 
-  /// The package development commands are only in the command group pkg (prot/lip.1.scd,
-  /// "Arguments"), which has no pack, view or versions (prot/lip-pkg.1.scd).
+  /// The package development commands are only in the command group pkg (protocol/lip.1.scd,
+  /// "Arguments"), which has no pack, view or versions (protocol/lip-pkg.1.scd).
   [Theory]
   [InlineData("init")]
   [InlineData("pack", "-o", "out.zip")]
@@ -264,7 +264,7 @@ public sealed class UsageErrorTests(LipProcess lip) : IDisposable, IClassFixture
     Assert.Empty(Directory.EnumerateFileSystemEntries(_workspace));
   }
 
-  /// prot/lip-run.1.scd, step 4.
+  /// protocol/lip-run.1.scd, step 4.
   [Fact]
   public async Task Run_WithoutServer_Fails() {
     // Act
@@ -276,7 +276,7 @@ public sealed class UsageErrorTests(LipProcess lip) : IDisposable, IClassFixture
     Assert.Contains("lip setup", stderr);
   }
 
-  /// prot/lip-run.1.scd, "Standard streams" and EXIT STATUS: the server reads the standard input
+  /// protocol/lip-run.1.scd, "Standard streams" and EXIT STATUS: the server reads the standard input
   /// of lip, and lip exits with the exit code of the server, without a failure report.
   [Fact]
   public async Task Run_Server_ReadsInputAndGivesItsExitCode() {
@@ -286,7 +286,7 @@ public sealed class UsageErrorTests(LipProcess lip) : IDisposable, IClassFixture
                 == System.Runtime.InteropServices.Architecture.X64,
         "lip runs a server of the test without Wine on Windows and on Linux on x64 only.");
     // Arrange: a server that exits with the code it reads; on Windows, LeviLamina's server of
-    // the Windows game, elsewhere the Linux game (prot/lip-run.1.scd).
+    // the Windows game, elsewhere the Linux game (protocol/lip-run.1.scd).
     bool windows = OperatingSystem.IsWindows();
     string server = Path.Join(_workspace, windows ? "bedrock_server_mod.exe" : "bedrock_server");
     Directory.CreateDirectory(Path.Join(_workspace, ".lip"));
@@ -314,7 +314,7 @@ public sealed class UsageErrorTests(LipProcess lip) : IDisposable, IClassFixture
 
   /// A result written as JSON reads as its text does: what JSON does not require to be
   /// escaped, such as the "+" of a version, is written as it is
-  /// (prot/lip.1.scd, "Output": the result as JSON).
+  /// (protocol/lip.1.scd, "Output": the result as JSON).
   [Fact]
   public async Task Json_OfAResult_EscapesOnlyWhatJsonRequires() {
     // Arrange
@@ -349,7 +349,7 @@ public sealed class UsageErrorTests(LipProcess lip) : IDisposable, IClassFixture
   private Task<(int ExitCode, string Stdout, string Stderr)> Run(params string[] args) =>
       Run(args, "");
 
-  /// prot/lip-config.1.scd: an empty value is an operand, not a missing one; an empty
+  /// protocol/lip-config.1.scd: an empty value is an operand, not a missing one; an empty
   /// github_proxy is written and read back as "", and a deleted one has no value, null in JSON.
   [Fact]
   public async Task Config_EmptyGithubProxy_IsSetAndToldApartFromNoValue() {
@@ -377,7 +377,7 @@ public sealed class UsageErrorTests(LipProcess lip) : IDisposable, IClassFixture
     Assert.Equal(JsonValueKind.Null, list.RootElement.GetProperty("github_proxy").ValueKind);
   }
 
-  /// prot/lip-config.1.scd: with --workspace, the keys are those of .lip/config.toml.
+  /// protocol/lip-config.1.scd: with --workspace, the keys are those of .lip/config.toml.
   [Fact]
   public async Task Config_Workspace_WritesLipConfigToml() {
     // Arrange
@@ -407,7 +407,7 @@ public sealed class UsageErrorTests(LipProcess lip) : IDisposable, IClassFixture
     Assert.False(Directory.Exists(Path.Join(configHome, "lip")));
   }
 
-  // The interface needs terminals (prot/lip-tui.1.scd); the standard streams here are pipes.
+  // The interface needs terminals (protocol/lip-tui.1.scd); the standard streams here are pipes.
   [Fact]
   public async Task NoArgument_NotOnATerminal_WritesHelp() {
     (int exitCode, string stdout, string stderr) = await Run([]);

@@ -10,7 +10,7 @@ using Lip.Sdk.PackageFile;
 namespace Lip.Sdk.Tests;
 
 /// The error codes and the progress record of the SDK (lip-sdk(3), "Errors" and "Progress"),
-/// verified against conformance/sdk/errors.json and conformance/sdk/progress.json.
+/// verified against tests/sdk/conformance/sdk/errors.json and tests/sdk/conformance/sdk/progress.json.
 public class SdkConformanceTests {
   private static string[] Strings(JsonElement array) =>
       [.. array.EnumerateArray().Select(e => e.GetString()!)];

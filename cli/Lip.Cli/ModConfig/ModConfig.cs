@@ -9,7 +9,7 @@ using Lip.Sdk.Host;
 
 namespace Lip.Cli.Modules.ModConfig;
 
-/// Operations of the module modconfig (prot/lip-tui.1.scd, "Configuration", "Schemas").
+/// Operations of the module modconfig (protocol/lip-tui.1.scd, "Configuration", "Schemas").
 public static class ModConfig {
   /// Lists the configuration files of modDirectory as '/'-separated relative paths.
   public static IReadOnlyList<string> Files(string modDirectory) {
@@ -272,7 +272,7 @@ public sealed record Report(
 /// One schema validation issue at a location.
 public sealed record Issue(string Key, string Message);
 
-/// Interactive editor over a mod configuration value (prot/lip-sdk.3.scd, "modconfig"). Invalid
+/// Interactive editor over a mod configuration value (protocol/lip-sdk.3.scd, "modconfig"). Invalid
 /// edits throw LipException (ERR_MODCFG_VALUE).
 public sealed class ConfigEditor {
   private readonly InternalConfigEditor _inner;

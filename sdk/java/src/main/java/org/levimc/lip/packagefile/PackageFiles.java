@@ -20,7 +20,7 @@ import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Creates the package file of a package repository: lip pkg init and lip pkg migrate (prot/lip-pkg.1.scd). */
+/** Creates the package file of a package repository: lip pkg init and lip pkg migrate (protocol/lip-pkg.1.scd). */
 final class PackageFiles {
     private PackageFiles() {
     }
@@ -55,13 +55,13 @@ final class PackageFiles {
         return document;
     }
 
-    /** Why a string is not a package id (prot/lip-package.7.scd, "Package ids"); null when it is one. */
+    /** Why a string is not a package id (protocol/lip-package.7.scd, "Package ids"); null when it is one. */
     static String checkId(String id) {
         return SourceChecks.checkModulePath(id);
     }
 
     /**
-     * lip pkg init (prot/lip-pkg.1.scd, "lip pkg init"): writes {@code lip.toml} in a directory with
+     * lip pkg init (protocol/lip-pkg.1.scd, "lip pkg init"): writes {@code lip.toml} in a directory with
      * {@link #initial} of the package id, which the caller asked the user for ({@link #checkId}). Throws
      * {@link PackageFileException} when the id is not a package id or when {@code lip.toml} exists, which it does not
      * replace, and {@link IOException} when it cannot be written.
@@ -101,13 +101,13 @@ final class PackageFiles {
     }
 
     /**
-     * lip pkg migrate (prot/lip-compatibility.7.scd, "lip pkg migrate"): writes atomically, as {@code lip.toml} in a
+     * lip pkg migrate (protocol/lip-compatibility.7.scd, "lip pkg migrate"): writes atomically, as {@code lip.toml} in a
      * directory, a package file migrated from the {@code tooth.json} there, then deletes {@code tooth.json}. Values
      * the result needs are asked for through the asker before anything is written. Returns notes on what was dropped
      * or converted with another meaning, each naming the field it comes from.
      * <p>
      * Throws {@link PackageFileException}, having changed nothing, when {@code lip.toml} exists, {@code tooth.json} is
-     * missing or is not one that prot/lip-compatibility.7.scd, "tooth.json" reads, the user cannot be asked, or the
+     * missing or is not one that protocol/lip-compatibility.7.scd, "tooth.json" reads, the user cannot be asked, or the
      * result would not be a valid package file; and {@link IOException} when a file cannot be read, written or
      * deleted.
      */
@@ -155,7 +155,7 @@ final class PackageFiles {
         }
         PackageFile.check(cancel);
 
-        // Written atomically (prot/lip-protocol.7.scd): a lip.toml created meanwhile is not replaced, and tooth.json is
+        // Written atomically (protocol/lip-protocol.7.scd): a lip.toml created meanwhile is not replaced, and tooth.json is
         // deleted only once lip.toml is in place.
         File temporary = new File(packageFile.getPath() + ".tmp");
         try {

@@ -4,7 +4,7 @@ using Lip.Sdk.Mcmod;
 
 namespace Lip.Sdk.Tests.Mcmod.Parsing;
 
-/// The templates of lip.toml (prot/lip.toml.5.scd).
+/// The templates of lip.toml (protocol/lip.toml.5.scd).
 public class PackageTemplatesTests {
   private const string _head = """
       format = 4

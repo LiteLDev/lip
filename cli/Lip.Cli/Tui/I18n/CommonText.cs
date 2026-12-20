@@ -121,7 +121,7 @@ public static class CommonText {
   public static string Empty => L.T("Nothing here.", "这里什么都没有。", "這裡什麼都沒有。");
   public static string Required => L.T("Required", "必填", "必填");
 
-  // The license of the game (prot/lip-setup.1.scd, "The license").
+  // The license of the game (protocol/lip-setup.1.scd, "The license").
   public static string EulaTitle => L.T("Minecraft EULA", "Minecraft EULA", "Minecraft EULA");
   public static string EulaIntro =>
       L.T(

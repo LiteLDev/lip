@@ -8,7 +8,7 @@ using Lip.Sdk.PackageFile;
 namespace Lip.Sdk.Tests.Mcmod;
 
 /// Embedded assets (src instead of urls) delegated to Host.IAssetHandler
-/// (prot/lip.toml.5.scd, "Keys"; prot/lip-workspace.7.scd, "Installing and uninstalling" step 2).
+/// (protocol/lip.toml.5.scd, "Keys"; protocol/lip-workspace.7.scd, "Installing and uninstalling" step 2).
 public class EmbeddedAssetTests {
   private const string Pkg = "example.com/pkg";
   private static readonly OperationOptions _options = new();

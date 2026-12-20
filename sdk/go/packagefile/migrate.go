@@ -15,7 +15,7 @@ import (
 )
 
 // Asker asks the user for values needed by Migrate and reports migration notes
-// (prot/lip-compatibility.7.scd, "lip pkg migrate").
+// (protocol/lip-compatibility.7.scd, "lip pkg migrate").
 type Asker interface {
 	AskValid(question string, validate func(answer string) *string) *string
 	Note(note string)
@@ -90,7 +90,7 @@ func migrateTooth(tooth []byte, ask compat.Asker) (text []byte, notes []string, 
 }
 
 // Migrate migrates tooth.json in directory to lip.toml
-// (prot/lip-compatibility.7.scd, "lip pkg migrate").
+// (protocol/lip-compatibility.7.scd, "lip pkg migrate").
 func Migrate(ctx context.Context, directory string, answer Asker) (*Document, error) {
 	if err := checkCtx(ctx); err != nil {
 		return nil, err

@@ -3,7 +3,7 @@ using Lip.Cli.Host;
 
 namespace Lip.Cli.Tests.Host;
 
-/// The server lock (prot/lip-workspace.7.scd, "Server lock"), on the real file system, whose
+/// The server lock (protocol/lip-workspace.7.scd, "Server lock"), on the real file system, whose
 /// sharing the lock is made of.
 public sealed class ServerLockTests : IDisposable {
   private readonly FileSystem _fs = new();

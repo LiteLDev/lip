@@ -19,7 +19,7 @@ import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 
-/** TOML and JSON files (prot/lip-protocol.7.scd, "Files") and templates (prot/lip.toml.5.scd, "Templates"). */
+/** TOML and JSON files (protocol/lip-protocol.7.scd, "Files") and templates (protocol/lip.toml.5.scd, "Templates"). */
 public class TextFormatsTest {
     @Rule
     public TemporaryFolder tmp = new TemporaryFolder();

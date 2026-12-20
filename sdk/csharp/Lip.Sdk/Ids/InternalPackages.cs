@@ -3,7 +3,7 @@ using Lip.Sdk.Mcmod;
 
 namespace Lip.Sdk.Ids;
 
-/// The internal packages (prot/lip-package.7.scd, "Internal packages"): the package ids below
+/// The internal packages (protocol/lip-package.7.scd, "Internal packages"): the package ids below
 /// levimc.internal, which lip and the launchers define themselves and which come from no
 /// repository; among them the content packages, levimc.internal/&lt;type&gt;/&lt;key&gt;.
 internal static class InternalPackages {
@@ -62,12 +62,12 @@ internal static class InternalPackages {
   public static string ContentId(AssetType type, string key) => $"{Prefix}{type.ToToml()}/{key}";
 
   /// A package id, an identity, or text that starts with one (such as "&lt;identity&gt;@&lt;
-  /// version&gt;"), as it is shown: without a leading levimc.internal/ (prot/lip.1.scd,
+  /// version&gt;"), as it is shown: without a leading levimc.internal/ (protocol/lip.1.scd,
   /// "Output").
   public static string Display(string text) =>
       IsInternal(text) && text.Length > Prefix.Length ? text[Prefix.Length..] : text;
 
-  /// The slug of a string (prot/lip-package.7.scd, "Content packages"): lowercase a-z and 0-9,
+  /// The slug of a string (protocol/lip-package.7.scd, "Content packages"): lowercase a-z and 0-9,
   /// each run of other characters one '-', without leading and trailing '-'; "content" when that
   /// is empty; followed by '-' when it would not be an element of a valid package id.
   public static string Slug(string text) {

@@ -11,7 +11,7 @@ using Semver;
 namespace Lip.Sdk.Mcmod;
 
 /// Lightweight reader of levimc.org/api/v5/mods/github.com/LiteLDev/LeviLamina/index.json used
-/// solely by Setup (prot/lip-setup.1.scd, "The loader"). Has no dependency on Catalog.
+/// solely by Setup (protocol/lip-setup.1.scd, "The loader"). Has no dependency on Catalog.
 internal sealed class LoaderSupport {
   public const string LoaderIndexUrl =
       "https://levimc.org/api/v5/mods/github.com/LiteLDev/LeviLamina/index.json";

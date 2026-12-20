@@ -8,7 +8,7 @@ import java.util.Map;
 
 /**
  * Minimal Gson-mapped wire DTOs for {@code https://levimc.org/api/v5/mods/github.com/LiteLDev/LeviLamina/index.json}
- * used only by {@code Engine.setup} / {@code Engine.planSetup} (prot/lip-setup.1.scd, "The loader"; prot/effects.yaml).
+ * used only by {@code Engine.setup} / {@code Engine.planSetup} (protocol/lip-setup.1.scd, "The loader"; protocol/effects.yaml).
  * Kept by META-INF/proguard/lip-sdk.pro.
  */
 public final class LoaderIndexWire {

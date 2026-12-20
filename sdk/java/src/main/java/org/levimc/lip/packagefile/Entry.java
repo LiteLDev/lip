@@ -2,7 +2,7 @@ package org.levimc.lip.packagefile;
 
 import java.util.List;
 
-/** An entry of a variant of a package file (prot/lip.toml.5.scd, "Keys"). */
+/** An entry of a variant of a package file (protocol/lip.toml.5.scd, "Keys"). */
 public final class Entry {
     private final String side;
     private final String platform;

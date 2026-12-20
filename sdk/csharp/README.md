@@ -4,8 +4,8 @@ The C# SDK of [lip](https://github.com/LiteLDev/lip): the package format, the ca
 levimc.org, `levimc://` links, and the operations on a workspace of a Minecraft Bedrock server or
 client, as `lip` carries them out. `lip` itself is built on this SDK.
 
-What the SDK does is what the lip protocol ([`prot/`](https://github.com/LiteLDev/lip/tree/main/prot))
-defines, and the fixtures of [`conformance/`](https://github.com/LiteLDev/lip/tree/main/conformance)
+What the SDK does is what the lip protocol ([`protocol/`](https://github.com/LiteLDev/lip/tree/main/prot))
+defines, and the fixtures of [`tests/sdk/conformance/`](https://github.com/LiteLDev/lip/tree/main/conformance)
 check it.
 
 ```shell
@@ -17,10 +17,10 @@ namespace `Lip.Sdk.<Module>`, such as `Lip.Sdk.Catalog`, with PascalCase names.
 
 ## API
 
-[`lip-sdk(3)`](https://github.com/LiteLDev/lip/blob/main/prot/lip-sdk.3.scd) defines the API of every SDK of lip in neutral terms: its modules,
+[`lip-sdk(3)`](https://github.com/LiteLDev/lip/blob/main/protocol/lip-sdk.3.scd) defines the API of every SDK of lip in neutral terms: its modules,
 operations, data types, error codes, progress stages and host interfaces. It is normative; this
 file only introduces it, and where the two disagree, `lip-sdk(3)` is right.
-[`prot/sdk/csharp/`](https://github.com/LiteLDev/lip/blob/main/prot/sdk/csharp) declares the C# spelling of each item.
+[`protocol/sdk/csharp/`](https://github.com/LiteLDev/lip/blob/main/protocol/sdk/csharp) declares the C# spelling of each item.
 
 The C#, Go and Java SDKs have the same capabilities: every item of `lip-sdk(3)` is in all three,
 with the same names (in each language's casing), the same data structures and the same effects
@@ -88,12 +88,12 @@ The same table is in the README of each SDK. The `lip-sdk(3)` column names each 
   `blobs`, `bytes`, `files` and `commands`. A `total` of 0 means unknown.
 - **Cancellation**: every I/O operation has a name that ends in `Async` and a final `CancellationToken`. A cancelled operation fails with
   `ERR_PKG_TASK_CANCELLED`; a workspace operation that is cancelled while it changes the
-  workspace is undone ([`lip-workspace(7)`](https://github.com/LiteLDev/lip/blob/main/prot/lip-workspace.7.scd), "Atomicity").
+  workspace is undone ([`lip-workspace(7)`](https://github.com/LiteLDev/lip/blob/main/protocol/lip-workspace.7.scd), "Atomicity").
 
 ## Dependency kinds
 
 Each key of the `deps` of an entry, with its value, is classified by the first of these rules that
-applies ([`lip-package(7)`](https://github.com/LiteLDev/lip/blob/main/prot/lip-package.7.scd), "Dependency kinds"); `Ids.ClassifyDependency`
+applies ([`lip-package(7)`](https://github.com/LiteLDev/lip/blob/main/protocol/lip-package.7.scd), "Dependency kinds"); `Ids.ClassifyDependency`
 does it:
 
 | Kind | Key | Meaning |
@@ -111,7 +111,7 @@ A program that writes a game dependency, or a game request, writes `github.com/L
 with `#windows` or `#linux` when it names a build, and reads `github.com/LiteLDev/bds` as well. A
 modpack that `lip pkg export` writes depends on `github.com/LiteLDev/minecraft`, or on
 `github.com/LiteLDev/minecraft#linux` when the build hint of the game of the workspace is `linux`
-([`lip-pkg(1)`](https://github.com/LiteLDev/lip/blob/main/prot/lip-pkg.1.scd), "lip pkg export").
+([`lip-pkg(1)`](https://github.com/LiteLDev/lip/blob/main/protocol/lip-pkg.1.scd), "lip pkg export").
 
 ## The game
 
@@ -123,12 +123,12 @@ the operation fails with `ERR_PKG_GAME_VERSION_UNSUPPORTED` and changes nothing.
 is not part of the atomicity of the operation: when the operation fails after the game was
 installed, the new game stays, and the state file records it. No operation removes the game:
 uninstalling packages, all of them included, leaves the game, its files and its record
-([`lip-workspace(7)`](https://github.com/LiteLDev/lip/blob/main/prot/lip-workspace.7.scd), "The game").
+([`lip-workspace(7)`](https://github.com/LiteLDev/lip/blob/main/protocol/lip-workspace.7.scd), "The game").
 
 ## Game versions
 
 The server and the client name their versions by one rule
-([`lip-package(7)`](https://github.com/LiteLDev/lip/blob/main/prot/lip-package.7.scd), "Game versions"), which `Versions.ParseGame`
+([`lip-package(7)`](https://github.com/LiteLDev/lip/blob/main/protocol/lip-package.7.scd), "Game versions"), which `Versions.ParseGame`
 applies. `CatalogClient.GameVersionsAsync` gives the builds of the game of a side for a platform, from levimc.org:
 for the server the builds list, for the client the versions of the client.
 
@@ -147,7 +147,7 @@ for the server the builds list, for the client the versions of the client.
 The SDK is the platform-neutral part of lip: it computes no directory of the system, reads no
 environment variable, setting, registry or file of the system, runs no program and starts no
 process. It asks its host, which implements these interfaces; they are the same in the three SDKs
-([`lip-sdk(3)`](https://github.com/LiteLDev/lip/blob/main/prot/lip-sdk.3.scd), "Host interfaces"):
+([`lip-sdk(3)`](https://github.com/LiteLDev/lip/blob/main/protocol/lip-sdk.3.scd), "Host interfaces"):
 
 | Interface | Members | Is |
 |---|---|---|
@@ -162,7 +162,7 @@ of the game beforehand (as `--accept-eula` does for lip), and `confirmHooks` as 
 yes says. `Unattended` is the ready-made confirmer of such a host: it answers `confirmGame` with
 `false` and `confirmHooks` with `true`.
 
-Of the effects in [`prot/effects.yaml`](https://github.com/LiteLDev/lip/blob/main/prot/effects.yaml), an SDK uses only those that are
+Of the effects in [`protocol/effects.yaml`](https://github.com/LiteLDev/lip/blob/main/protocol/effects.yaml), an SDK uses only those that are
 not marked `host (lip)`, and those only through its host. It never reads a git repository of
 `github.com/LiteLDev/minecraft` or `github.com/LiteLDev/bds`.
 
@@ -176,7 +176,7 @@ fails. Only the build of `lip` has a key; the NuGet package has none.
 
 The SDK has the version of `lip` that it is released with: `Lip.Sdk` X.Y.Z is the SDK of `lip`
 X.Y.Z, released from the same tag `vX.Y.Z`, and the Go and Java SDKs of the same version are of
-the same release. The protocol of a version is the `prot/` of its tag. A release changes the
+the same release. The protocol of a version is the `protocol/` of its tag. A release changes the
 behaviour of the SDK only as the protocol, and its own release notes, say.
 
 ## Tests
@@ -188,7 +188,7 @@ dotnet test sdk/csharp/tests/Lip.Sdk.Tests
 dotnet test sdk/csharp/tests/Lip.Sdk.RegressionTests
 ```
 
-The tests read the fixtures of `conformance/`. [CONTRIBUTING.md](https://github.com/LiteLDev/lip/blob/main/CONTRIBUTING.md)
+The tests read the fixtures of `tests/sdk/conformance/`. [CONTRIBUTING.md](https://github.com/LiteLDev/lip/blob/main/CONTRIBUTING.md)
 says how to run the tests of all three SDKs.
 
 ## License

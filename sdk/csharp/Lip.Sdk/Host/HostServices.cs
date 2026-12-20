@@ -1,6 +1,6 @@
 namespace Lip.Sdk.Host;
 
-/// The bundle of host interfaces passed to SDK operations (prot/lip-sdk.3.scd, "host", Host;
+/// The bundle of host interfaces passed to SDK operations (protocol/lip-sdk.3.scd, "host", Host;
 /// spelled HostServices in C# so it does not collide with namespace Lip.Sdk.Host).
 public sealed record HostServices(
     IEnvironment Environment,

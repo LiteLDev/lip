@@ -6,7 +6,7 @@ using Lip.Sdk.PackageFile;
 
 namespace Lip.Sdk.Tests.Mcmod;
 
-/// End-to-end tests of installing packages with a package file (prot/lip-workspace.7.scd,
+/// End-to-end tests of installing packages with a package file (protocol/lip-workspace.7.scd,
 /// "Installing and uninstalling").
 public class PackageInstallTests {
   private static readonly OperationOptions _options = new();

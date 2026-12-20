@@ -3,7 +3,7 @@ package org.levimc.lip.ids;
 import java.util.Objects;
 
 /**
- * A classified key of {@code deps} (prot/lip-sdk.3.scd, "Dependency kinds"): {@link #kind()} is "fake", "ignored",
+ * A classified key of {@code deps} (protocol/lip-sdk.3.scd, "Dependency kinds"): {@link #kind()} is "fake", "ignored",
  * "virtual" or "normal"; field {@code short} is spelled {@link #isShort()} in Java.
  */
 public final class DependencyKey {

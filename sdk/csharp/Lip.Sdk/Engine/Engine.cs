@@ -16,7 +16,7 @@ using McmodSetupRequest = Lip.Sdk.Mcmod.SetupRequest;
 
 namespace Lip.Sdk.Engine;
 
-/// Operations of the module engine (prot/lip-sdk.3.scd, "engine"): opening an Engine.
+/// Operations of the module engine (protocol/lip-sdk.3.scd, "engine"): opening an Engine.
 public static class EngineFactory {
   /// Opens an Engine for workspace in the environment of options with host interfaces host.
   public static Engine Open(string workspace, EngineOptions options, HostServices host) {
@@ -35,8 +35,8 @@ public static class EngineFactory {
   }
 }
 
-/// Workspace operations of either side on one workspace (prot/lip-sdk.3.scd, "engine";
-/// prot/lip-workspace.7.scd).
+/// Workspace operations of either side on one workspace (protocol/lip-sdk.3.scd, "engine";
+/// protocol/lip-workspace.7.scd).
 public sealed class Engine {
   private readonly IFileSystem _fs;
   private readonly HostServices _host;
@@ -71,7 +71,7 @@ public sealed class Engine {
           s => s.Plan(update, requests, ToMcmod(new OperationOptions(DryRun: true), cancellationToken)),
           cancellationToken);
 
-  /// Installs requests (prot/lip-install.1.scd).
+  /// Installs requests (protocol/lip-install.1.scd).
   public Task InstallAsync(
       IReadOnlyList<string> requests,
       OperationOptions options,
@@ -79,7 +79,7 @@ public sealed class Engine {
       Run(s => s.Install(requests, ToMcmod(options, cancellationToken)), cancellationToken);
 
   /// Updates requests, or all explicitly installed packages when requests is empty
-  /// (prot/lip-update.1.scd).
+  /// (protocol/lip-update.1.scd).
   public Task UpdateAsync(
       IReadOnlyList<string> requests,
       OperationOptions options,
@@ -93,7 +93,7 @@ public sealed class Engine {
     return Run(s => s.Update(requests, ToMcmod(options, cancellationToken)), cancellationToken);
   }
 
-  /// Uninstalls requests (prot/lip-uninstall.1.scd).
+  /// Uninstalls requests (protocol/lip-uninstall.1.scd).
   public Task UninstallAsync(
       IReadOnlyList<string> requests,
       OperationOptions options,
@@ -101,7 +101,7 @@ public sealed class Engine {
       Run(s => s.Uninstall(requests, ToMcmod(options, cancellationToken)), cancellationToken);
 
   /// Plans a single-transaction atomic workspace setup without modifying the workspace and
-  /// without calling Confirmer (prot/lip-setup.1.scd; prot/lip-sdk.3.scd, "Workspace setup").
+  /// without calling Confirmer (protocol/lip-setup.1.scd; protocol/lip-sdk.3.scd, "Workspace setup").
   public Task<SetupPlan> PlanSetupAsync(
       SetupRequest request,
       CancellationToken cancellationToken = default) {
@@ -111,8 +111,8 @@ public sealed class Engine {
         cancellationToken);
   }
 
-  /// Carries out a single-transaction atomic workspace setup (prot/lip-setup.1.scd;
-  /// prot/lip-sdk.3.scd, "Workspace setup").
+  /// Carries out a single-transaction atomic workspace setup (protocol/lip-setup.1.scd;
+  /// protocol/lip-sdk.3.scd, "Workspace setup").
   public Task SetupAsync(
       SetupRequest request,
       OperationOptions options,
@@ -124,7 +124,7 @@ public sealed class Engine {
   }
 
   /// Lists installed packages as explicit and implicit "&lt;identity&gt;@&lt;version&gt;"
-  /// (prot/lip-list.1.scd).
+  /// (protocol/lip-list.1.scd).
   public Task<InstalledList> ListAsync(CancellationToken cancellationToken = default) =>
       Run(async s => {
         IReadOnlyList<Mcmod.InstalledPackage> packages = await s.List();
@@ -147,30 +147,30 @@ public sealed class Engine {
         ];
       }, cancellationToken);
 
-  /// Returns the game of the workspace, or null when none is installed (prot/lip-workspace.7.scd,
+  /// Returns the game of the workspace, or null when none is installed (protocol/lip-workspace.7.scd,
   /// "The game").
   public Task<GameVersion?> GameAsync(CancellationToken cancellationToken = default) =>
       Run(s => s.Game(cancellationToken), cancellationToken);
 
-  /// Whether an interrupted operation left .lip/journal in the workspace (prot/journal.5.scd).
+  /// Whether an interrupted operation left .lip/journal in the workspace (protocol/journal.5.scd).
   public Task<bool> HasJournalAsync(CancellationToken cancellationToken = default) =>
       Run(s => {
         cancellationToken.ThrowIfCancellationRequested();
         return Task.FromResult(s.HasJournal());
       }, cancellationToken);
 
-  /// Acquires the workspace lock and recovers an interrupted operation (prot/journal.5.scd,
+  /// Acquires the workspace lock and recovers an interrupted operation (protocol/journal.5.scd,
   /// "Recovery").
   public Task RecoverAsync(CancellationToken cancellationToken = default) =>
       Run(async s => { _ = await s.Recover(cancellationToken); }, cancellationToken);
 
   /// Delegates unowned content discovery to Host.AssetHandler.ScanUnownedAsync and records
-  /// adopted packages in state.json (prot/lip-workspace.7.scd, "Adoption").
+  /// adopted packages in state.json (protocol/lip-workspace.7.scd, "Adoption").
   public Task<IReadOnlyList<string>> AdoptAsync(CancellationToken cancellationToken = default) =>
       Run(s => s.Adopt(cancellationToken), cancellationToken);
 
   /// Reads a local path as a content package through Host.SourceProvider.ReadLocalAsync
-  /// (prot/lip-sdk.3.scd, "engine").
+  /// (protocol/lip-sdk.3.scd, "engine").
   public async Task<LocalPackage> ReadLocalAsync(
       string path,
       CancellationToken cancellationToken = default) {
@@ -237,7 +237,7 @@ public sealed class Engine {
   }
 
   /// Stores a content package archive at &lt;workspace&gt;/.lip/local/&lt;sha256&gt; and returns
-  /// its absolute path (prot/lip-sdk.3.scd, "Local content").
+  /// its absolute path (protocol/lip-sdk.3.scd, "Local content").
   public Task<string> StoreAsync(
       LocalPackage package,
       CancellationToken cancellationToken = default) {
@@ -255,20 +255,20 @@ public sealed class Engine {
   }
 
   /// Drops the state record of a droppable locally-sourced package owning files under pathPrefix
-  /// without touching workspace files (prot/lip-sdk.3.scd, "Local package ownership").
+  /// without touching workspace files (protocol/lip-sdk.3.scd, "Local package ownership").
   public Task<bool> ReleaseLocalOwnerAsync(
       string pathPrefix,
       CancellationToken cancellationToken = default) =>
       Run(s => s.ReleaseLocalOwner(pathPrefix, cancellationToken), cancellationToken);
 
-  /// Deletes the cache directory (prot/lip-cache.1.scd).
+  /// Deletes the cache directory (protocol/lip-cache.1.scd).
   public Task CacheCleanAsync(CancellationToken cancellationToken = default) =>
       Run(_ => {
         cancellationToken.ThrowIfCancellationRequested();
         return _cache.Clean();
       }, cancellationToken);
 
-  /// Returns the size in bytes of the files in the cache directory (prot/lip-cache.1.scd).
+  /// Returns the size in bytes of the files in the cache directory (protocol/lip-cache.1.scd).
   public Task<long> CacheSizeAsync(CancellationToken cancellationToken = default) =>
       Run(_ => {
         cancellationToken.ThrowIfCancellationRequested();

@@ -219,9 +219,9 @@ func compareMap(t *testing.T, pkg, kind string, want, got map[string]string) {
 	}
 }
 
-// TestPublicAPISurface enforces prot/lip-sdk.3.scd and prot/sdk/go/*.go:
+// TestPublicAPISurface enforces protocol/lip-sdk.3.scd and protocol/sdk/go/*.go:
 //  1. Only root lip and the 7 lip-sdk(3) non-internal core packages exist in sdk/go.
-//  2. Every exported symbol in every public package matches prot/sdk/go/*.go
+//  2. Every exported symbol in every public package matches protocol/sdk/go/*.go
 //     verbatim with zero missing and zero undeclared public symbols.
 func TestPublicAPISurface(t *testing.T) {
 	expectedPkgs := []string{
@@ -266,8 +266,8 @@ func TestPublicAPISurface(t *testing.T) {
 		t.Fatalf("public Go packages mismatch:\n  got:  %v\n  want: %v", foundPkgs, expectedPkgs)
 	}
 
-	// 2. Compare each public package against prot/sdk/go/<name>.go.
-	protDir := filepath.Join("..", "..", "prot", "sdk", "go")
+	// 2. Compare each public package against protocol/sdk/go/<name>.go.
+	protDir := filepath.Join("..", "..", "protocol", "sdk", "go")
 	for _, relDir := range expectedPkgs {
 		stubName := relDir + ".go"
 		if relDir == "." {

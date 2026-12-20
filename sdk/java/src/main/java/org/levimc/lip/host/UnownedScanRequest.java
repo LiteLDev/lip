@@ -6,7 +6,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 
-/** Request passed to {@link AssetHandler#scanUnowned} during {@code Engine.adopt} (prot/lip-sdk.3.scd, "Host interfaces"). */
+/** Request passed to {@link AssetHandler#scanUnowned} during {@code Engine.adopt} (protocol/lip-sdk.3.scd, "Host interfaces"). */
 public final class UnownedScanRequest {
     private final File workspace;
     private final String side;

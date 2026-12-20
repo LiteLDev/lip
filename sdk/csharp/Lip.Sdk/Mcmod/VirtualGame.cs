@@ -10,10 +10,10 @@ using Semver;
 namespace Lip.Sdk.Mcmod;
 
 /// The game of a workspace as the engine sees it: the virtual dependencies
-/// github.com/LiteLDev/minecraft and github.com/LiteLDev/bds (prot/lip-package.7.scd,
+/// github.com/LiteLDev/minecraft and github.com/LiteLDev/bds (protocol/lip-package.7.scd,
 /// "Dependency kinds"), which are never resolved from a repository and have no archive. The
 /// engine plans the game as a package without files whose id is Id, and the state file records
-/// it as its "game" (prot/state.json.5.scd); the host installs it (Host.IGameProvider) and never
+/// it as its "game" (protocol/state.json.5.scd); the host installs it (Host.IGameProvider) and never
 /// removes it.
 internal static partial class VirtualGame {
   /// The canonical package id of the game.
@@ -45,7 +45,7 @@ internal static partial class VirtualGame {
   public static string BuildHint(Ref source) => source.Variant;
 
   /// The build hint of the game that a build hint h of a game dependency asks for on a side
-  /// (prot/lip-package.7.scd, "The game"): on the side server, "linux" for "linux" and
+  /// (protocol/lip-package.7.scd, "The game"): on the side server, "linux" for "linux" and
   /// "windows" otherwise, so that github.com/LiteLDev/minecraft is the Windows server as
   /// github.com/LiteLDev/bds was; on the side client, "".
   public static string GameBuildHint(string hint, McmodSide side) =>
@@ -71,11 +71,11 @@ internal static partial class VirtualGame {
 
   #region Builds
 
-  /// Whether a string is a build of the game (prot/lip-package.7.scd, "Game versions"): three or
+  /// Whether a string is a build of the game (protocol/lip-package.7.scd, "Game versions"): three or
   /// four decimal numbers separated by '.', optionally after 'v' or 'V'.
   public static bool IsBuild(string build) => BuildRegex().IsMatch(build);
 
-  /// The release and the patch, null for a build without one, of a build (prot/lip-package.7.scd,
+  /// The release and the patch, null for a build without one, of a build (protocol/lip-package.7.scd,
   /// "Game versions"); null when the string is not a build.
   public static (SemVersion Release, SemVersion? Patch)? GameVersions(string build) {
     Match match = BuildRegex().Match(build);
@@ -106,7 +106,7 @@ internal static partial class VirtualGame {
       GameVersions(build) is var (release, patch)
       && (release.Equals(version) || (patch?.Equals(version) ?? false));
 
-  /// Whether a game version satisfies a range (prot/lip-package.7.scd, "Game versions"): the
+  /// Whether a game version satisfies a range (protocol/lip-package.7.scd, "Game versions"): the
   /// version a.b.c-patch.d stands for the build a.b.c.d, which satisfies a range when its release
   /// a.b.c does, or when its patch does, which only a range that names a patch admits.
   public static bool Satisfies(IVersionConstraint? range, SemVersion version) =>
@@ -169,7 +169,7 @@ internal static partial class VirtualGame {
   /// The game as a package of the state file in memory: a package without files, explicit, as
   /// no operation removes it, whose source is Id for the Windows server and for the client, and
   /// Id#linux for the Linux server.
-  /// Its version is the release of the version given (prot/lip-package.7.scd, "Game versions").
+  /// Its version is the release of the version given (protocol/lip-package.7.scd, "Game versions").
   public static LockedPackage Locked(
       SemVersion version, string buildHint, LipEnvironment environment) => new() {
         Manifest = PackageFile(

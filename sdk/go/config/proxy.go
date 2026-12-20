@@ -98,7 +98,7 @@ func Rewrite(proxy string, u *url.URL) *url.URL {
 }
 
 // ProxyFromEnvironment resolves the HTTP proxy for u from environment
-// variables via getEnv.GetEnv (prot/lip.1.scd, ENVIRONMENT); nil when none
+// variables via getEnv.GetEnv (protocol/lip.1.scd, ENVIRONMENT); nil when none
 // applies.
 func ProxyFromEnvironment(u *url.URL, getEnv host.Environment) *url.URL {
 	if u == nil || getEnv == nil {

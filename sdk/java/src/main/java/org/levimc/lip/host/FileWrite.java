@@ -3,7 +3,7 @@ package org.levimc.lip.host;
 import java.util.Arrays;
 import java.util.Objects;
 
-/** One journaled file write returned by {@link AssetHandler#finalizeAssets} (prot/lip-sdk.3.scd, "Host interfaces"). */
+/** One journaled file write returned by {@link AssetHandler#finalizeAssets} (protocol/lip-sdk.3.scd, "Host interfaces"). */
 public final class FileWrite {
     private final String path;
     private final byte[] content;

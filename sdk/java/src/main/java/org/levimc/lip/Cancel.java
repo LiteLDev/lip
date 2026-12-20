@@ -6,7 +6,7 @@ import java.util.Timer;
 import java.util.TimerTask;
 
 /**
- * Cancellation token passed as the last parameter of every I/O operation (prot/lip-sdk.3.scd, "Cancellation").
+ * Cancellation token passed as the last parameter of every I/O operation (protocol/lip-sdk.3.scd, "Cancellation").
  * When cancelled, {@link #check()} throws {@link LipException} with {@link ErrorCodes#ERR_PKG_TASK_CANCELLED}.
  */
 public final class Cancel {

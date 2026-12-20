@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Request for {@link Engine#planSetup} and {@link Engine#setup} (prot/lip-setup.1.scd; prot/lip-sdk.3.scd,
+ * Request for {@link Engine#planSetup} and {@link Engine#setup} (protocol/lip-setup.1.scd; protocol/lip-sdk.3.scd,
  * "Workspace setup"): {@link #build()} is "", "windows" or "linux".
  */
 public final class SetupRequest {

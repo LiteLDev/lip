@@ -6,10 +6,10 @@ using Semver;
 
 namespace Lip.Sdk.Mcmod;
 
-/// What makes an archive a package (prot/lip-package.7.scd, "Terms"): its package file (File), or,
+/// What makes an archive a package (protocol/lip-package.7.scd, "Terms"): its package file (File), or,
 /// for an archive without one, its tooth.json of format 1, 2 or 3 read as format 3 (Legacy,
-/// prot/lip-compatibility.7.scd, "tooth.json"). Json is the file as read: lip.toml with its
-/// templates rendered (prot/lip.toml.5.scd), or tooth.json as written.
+/// protocol/lip-compatibility.7.scd, "tooth.json"). Json is the file as read: lip.toml with its
+/// templates rendered (protocol/lip.toml.5.scd), or tooth.json as written.
 internal record PackageDocument(PackageFileDocument? File, PackageManifest? Legacy, JsonElement Json) {
   /// The package id.
   public string Id => File?.Id ?? Legacy!.Path;
@@ -21,7 +21,7 @@ internal record PackageDocument(PackageFileDocument? File, PackageManifest? Lega
   public bool IsLegacy => File is null;
 
   /// The package file the package is read as for an environment: its own, or the one
-  /// prot/lip-compatibility.7.scd, "tooth.json" derives from its tooth.json, with version, when
+  /// protocol/lip-compatibility.7.scd, "tooth.json" derives from its tooth.json, with version, when
   /// given, as the version of the package (its tag version). Throws PackageFormatException when a
   /// tooth.json cannot be read so.
   public PackageFileDocument ReadFor(LipEnvironment environment, SemVersion? version = null) =>
@@ -34,7 +34,7 @@ internal record PackageDocument(PackageFileDocument? File, PackageManifest? Lega
         PackageFileParser.Parse(json.RootElement), null, json.RootElement.Clone());
   }
 
-  /// Reads a tooth.json (prot/lip-compatibility.7.scd, "tooth.json"). Throws
+  /// Reads a tooth.json (protocol/lip-compatibility.7.scd, "tooth.json"). Throws
   /// PackageFormatException when it is not a JSON object with format_version 1, 2 or 3 that reads
   /// as format 3.
   public static PackageDocument ParseToothJson(byte[] utf8Json) {
@@ -44,8 +44,8 @@ internal record PackageDocument(PackageFileDocument? File, PackageManifest? Lega
   }
 }
 
-/// Reads the file that makes an archive a package (prot/lip-package.7.scd, "Terms"): lip.toml at
-/// its root, or, when there is none, tooth.json (prot/lip-compatibility.7.scd, "tooth.json").
+/// Reads the file that makes an archive a package (protocol/lip-package.7.scd, "Terms"): lip.toml at
+/// its root, or, when there is none, tooth.json (protocol/lip-compatibility.7.scd, "tooth.json").
 internal interface IArchiveReader {
   /// Throws ArchiveUnavailableException when the archive is not a package: it has neither file,
   /// or the file it is read from is not valid.

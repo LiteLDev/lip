@@ -130,7 +130,7 @@ internal partial class LockStore(IFileSystem fs) {
     LockFile lockFile = Parse(bytes, path);
     RunTrace.Write("workspace", $"Read the state file {path}: side {lockFile.Side},"
         + $" platform {lockFile.Platform}, {lockFile.Packages.Count} packages");
-    // prot/lip-compatibility.7.scd, "Workspaces of linux-x64".
+    // protocol/lip-compatibility.7.scd, "Workspaces of linux-x64".
     return lockFile.Platform == LinuxWorkspace.Platform
         && lockFile.Side == McmodSide.Server.ToSpecString()
         ? LinuxWorkspace.Read(lockFile, path)
@@ -138,7 +138,7 @@ internal partial class LockStore(IFileSystem fs) {
   }
 
   /// Whether writing the lock would change the state file: whether there is none, or it holds
-  /// another value (prot/state.json.5.scd) than the lock, as it is in the file: that of
+  /// another value (protocol/state.json.5.scd) than the lock, as it is in the file: that of
   /// linux-x64 is another than what Load reads of it.
   public async Task<bool> Differs(string workspaceRoot, LockFile lockFile) {
     string path = LipPath(NormalizeRoot(workspaceRoot), FileName);
@@ -212,7 +212,7 @@ internal partial class LockStore(IFileSystem fs) {
   ///
   /// The first state file of a workspace whose state file was derived from its
   /// tooth_lock.json replaces it: tooth_lock.json is deleted once the state file is in place
-  /// (prot/lip-compatibility.7.scd, "tooth_lock.json").
+  /// (protocol/lip-compatibility.7.scd, "tooth_lock.json").
   public void CommitStaged(string workspaceRoot) {
     string root = NormalizeRoot(workspaceRoot);
     string path = LipPath(root, FileName);
@@ -366,7 +366,7 @@ internal partial class LockStore(IFileSystem fs) {
     LockedPackage? legacy = file.Packages.FirstOrDefault(p => VirtualGame.Is(p.Id));
     McmodSideExtensions.TryParse(file.Side, out McmodSide side);
     LockedGame? game = file.Game ?? (legacy is null ? null : new LockedGame {
-      // Its version, a game version (prot/lip-package.7.scd, "Game versions").
+      // Its version, a game version (protocol/lip-package.7.scd, "Game versions").
       Build = SemVersion.TryParse(legacy.Version, SemVersionStyles.Strict, out SemVersion? old)
           ? VirtualGame.BuildOf(old)
           : legacy.Version,
@@ -525,7 +525,7 @@ internal partial class LockStore(IFileSystem fs) {
   }
 
   /// Normalizes deprecated legacy top-level "worlds" arrays into asset_data["mcworld"] =
-  /// {"worlds": [...]} when asset_data["mcworld"] is absent (prot/state.json.5.scd), and clones
+  /// {"worlds": [...]} when asset_data["mcworld"] is absent (protocol/state.json.5.scd), and clones
   /// JsonElement values so they outlive the parsed JsonDocument.
   private static LockFile NormalizeLegacyWorlds(JsonElement root, LockFile lockFile) {
     if (!root.TryGetProperty("packages", out JsonElement packagesEl)

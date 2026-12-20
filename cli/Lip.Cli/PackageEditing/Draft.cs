@@ -7,12 +7,12 @@ using Lip.Sdk;
 
 namespace Lip.Cli.PackageEditing;
 
-/// Factory helper for opening a lip.toml Draft editor (prot/lip-tui.1.scd, "Package file").
+/// Factory helper for opening a lip.toml Draft editor (protocol/lip-tui.1.scd, "Package file").
 public static class PackageDraftFactory {
   public static Draft Open(byte[]? text = null) => new(text);
 }
 
-/// Editor of a package file (prot/lip-tui.1.scd, "Package file").
+/// Editor of a package file (protocol/lip-tui.1.scd, "Package file").
 public sealed class Draft {
   private const string KeySentinelValue = "lip draft key";
   private static readonly byte[] s_bom = [0xEF, 0xBB, 0xBF];
@@ -310,5 +310,5 @@ public sealed class Draft {
       new(ErrorCodes.PkgInvalidArgument, message);
 }
 
-/// A validation issue reported by Draft.Check (prot/lip-tui.1.scd, "Package file").
+/// A validation issue reported by Draft.Check (protocol/lip-tui.1.scd, "Package file").
 public sealed record Issue(string Key, string Message);

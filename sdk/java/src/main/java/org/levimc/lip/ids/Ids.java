@@ -13,7 +13,7 @@ import org.levimc.lip.internal.LegacyVariantsCore;
 import org.levimc.lip.internal.SemVerCore;
 import org.levimc.lip.internal.SourceChecks;
 
-/** Operations of the module {@code ids} (prot/lip-sdk.3.scd, "ids"). */
+/** Operations of the module {@code ids} (protocol/lip-sdk.3.scd, "ids"). */
 public final class Ids {
     private static final String SCHEME = "levimc";
     private static final String PREFIX = SCHEME + "://";

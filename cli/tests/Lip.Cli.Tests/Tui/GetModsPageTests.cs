@@ -749,7 +749,7 @@ public sealed class GetModsPageTests {
   [Fact]
   public async Task Install_InAWorkspaceWithoutAGame_OffersANewServerInstead() {
     // Alpha, as a mod that is no modpack, whose install cannot set the workspace up
-    // (prot/lip-install.1.scd, "The game and the loader").
+    // (protocol/lip-install.1.scd, "The game and the loader").
     MockFileSystem fs = Workspace(game: null, loader: null);
     using TuiHarness tui = TuiHarness.Start(new TuiHarnessOptions {
       FileSystem = fs,
@@ -789,7 +789,7 @@ public sealed class GetModsPageTests {
   [Fact]
   public async Task Install_OfAModThatNeedsTheLoader_InAWorkspaceWithoutAGame_OffersANewServer() {
     // Alpha depends on LeviLamina and names its games, but is no modpack: lip install installs
-    // only a modpack in a workspace without a game (prot/lip-install.1.scd, "The game and the
+    // only a modpack in a workspace without a game (protocol/lip-install.1.scd, "The game and the
     // loader"), so a server is offered instead of its versions.
     MockFileSystem fs = Workspace(game: null, loader: null);
     using TuiHarness tui = TuiHarness.Start(new TuiHarnessOptions {

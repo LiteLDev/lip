@@ -19,11 +19,11 @@ import (
 // over it (diffgen_test.go).
 
 // goldenPath is where the golden file name.gz is: tomlparse.jsonl is the
-// shared fixture conformance/parse/tomlparse.jsonl.gz; the others are only
+// shared fixture tests/sdk/conformance/parse/tomlparse.jsonl.gz; the others are only
 // Go's, in testdata/.
 func goldenPath(name string) string {
 	if name == "tomlparse.jsonl" {
-		return filepath.Join("..", "..", "..", "..", "conformance", "parse", name+".gz")
+		return filepath.Join("..", "..", "..", "..", "tests", "sdk", "conformance", "parse", name+".gz")
 	}
 	return filepath.Join("testdata", name+".gz")
 }

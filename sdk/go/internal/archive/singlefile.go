@@ -9,7 +9,7 @@ import (
 )
 
 // SingleFileSource is an archive of one file held in memory, such as the
-// lip.toml of a local package file (prot/lip-package.7.scd, "Local paths").
+// lip.toml of a local package file (protocol/lip-package.7.scd, "Local paths").
 type SingleFileSource struct {
 	key     string
 	content []byte

@@ -4,7 +4,7 @@ import java.util.function.Function;
 
 /**
  * The user that {@link PackageFile#migrate} asks for the values that the package file needs and tells what it dropped
- * or converted with another meaning (prot/lip-compatibility.7.scd, "lip pkg migrate").
+ * or converted with another meaning (protocol/lip-compatibility.7.scd, "lip pkg migrate").
  */
 public interface Asker {
     /**

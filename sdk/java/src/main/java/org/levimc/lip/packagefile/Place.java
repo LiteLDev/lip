@@ -1,6 +1,6 @@
 package org.levimc.lip.packagefile;
 
-/** A member of {@code place} of an asset (prot/lip.toml.5.scd, "Places"). */
+/** A member of {@code place} of an asset (protocol/lip.toml.5.scd, "Places"). */
 public final class Place {
     private final String src;
     private final String dest;

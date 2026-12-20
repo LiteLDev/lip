@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
-/** One unowned content item returned by {@link AssetHandler#scanUnowned} (prot/lip-sdk.3.scd, "Host interfaces"). */
+/** One unowned content item returned by {@link AssetHandler#scanUnowned} (protocol/lip-sdk.3.scd, "Host interfaces"). */
 public final class AdoptedContent {
     private final String id;
     private final String version;

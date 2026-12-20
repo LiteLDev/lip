@@ -59,7 +59,7 @@ internal sealed class WorkspaceHarness {
     }
   }
 
-  /// The builds list of the server (prot/lip-package.7.scd, "The server"); when null, it cannot
+  /// The builds list of the server (protocol/lip-package.7.scd, "The server"); when null, it cannot
   /// be obtained.
   public string? ServerBuilds { get; set; }
 
@@ -166,7 +166,7 @@ internal sealed class WorkspaceHarness {
   /// The host that installs the game (Lip.Sdk.Host.IGameProvider).
   /// By default, it reports the game 1.21.1 in a workspace whose state file records none, as
   /// lip install installs packages other than a pack only in a workspace with a game
-  /// (prot/lip-install.1.scd, "The game and the loader"); a test of a workspace without a game
+  /// (protocol/lip-install.1.scd, "The game and the loader"); a test of a workspace without a game
   /// sets DefaultGame to null.
   public StubGameProvider Games => _games ??= new StubGameProvider {
     OnInstall = InstallServer,
@@ -312,7 +312,7 @@ internal sealed class WorkspaceHarness {
   /// outside the workspace (lip's data directory) may be created.
   public SortedDictionary<string, string> Snapshot() {
     SortedDictionary<string, string> snapshot = new(StringComparer.Ordinal);
-    // Creating .lip and the workspace lock file in it is not a change (prot/lip-workspace.7.scd,
+    // Creating .lip and the workspace lock file in it is not a change (protocol/lip-workspace.7.scd,
     // "The .lip directory").
     string lip = Fs.Path.Join(Root, LockStore.LipDirectory);
     foreach (string path in Fs.AllPaths.Where(
@@ -334,7 +334,7 @@ internal sealed class WorkspaceHarness {
   public const string GameVersion = "1.21.0";
 
   /// Records in the state file the game GameVersion of the build windows, installed with no
-  /// file, so that mods can be installed (prot/lip-install.1.scd, "The game and the loader").
+  /// file, so that mods can be installed (protocol/lip-install.1.scd, "The game and the loader").
   /// Replaces the state file.
   public void AddGame() => AddFile(".lip/state.json", $$"""
       { "format": 4, "side": "server", "platform": "{{Platform}}", "packages": [ {

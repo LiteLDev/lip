@@ -14,8 +14,8 @@ using Moq;
 
 namespace Lip.Sdk.Tests.Mcmod.Archives;
 
-/// Archives of sources (prot/lip-package.7.scd, "Terms" and "Sources") and of assets
-/// (prot/lip-workspace.7.scd, "Installing and uninstalling" step 2).
+/// Archives of sources (protocol/lip-package.7.scd, "Terms" and "Sources") and of assets
+/// (protocol/lip-workspace.7.scd, "Installing and uninstalling" step 2).
 public class ArchiveProviderTests {
   private const string _spec = "example.com/owner/repo";
   private const string _repoUrl = "https://example.com/owner/repo.git";
@@ -131,7 +131,7 @@ public class ArchiveProviderTests {
   private string[] CachedFiles() =>
       [.. _fileSystem.Directory.GetFiles(LipDirectories.Cache).Select(Path.GetFileName)!];
 
-  // Local files and directories (prot/lip-package.7.scd, "Local paths").
+  // Local files and directories (protocol/lip-package.7.scd, "Local paths").
 
   [Fact]
   public async Task Open_LocalFile_ReturnsZipArchiveKeyedByFileUri() {
@@ -293,7 +293,7 @@ public class ArchiveProviderTests {
         () => CreateProvider().Open(Ref.Parse(_spec, allowFile: false)));
   }
 
-  // Remote repositories (prot/lip-package.7.scd, "Remote repositories").
+  // Remote repositories (protocol/lip-package.7.scd, "Remote repositories").
 
   [Theory]
   [InlineData("branch:main", "refs/heads/main")]
@@ -470,7 +470,7 @@ public class ArchiveProviderTests {
         () => CreateProvider().OpenCommit(_spec, _commit));
   }
 
-  // URLs (prot/lip-package.7.scd, "URLs") and ZIP validation (prot/lip-package.7.scd, "Terms").
+  // URLs (protocol/lip-package.7.scd, "URLs") and ZIP validation (protocol/lip-package.7.scd, "Terms").
 
   [Theory]
   [InlineData("../evil.txt", 0)]
@@ -511,7 +511,7 @@ public class ArchiveProviderTests {
 
   [Fact]
   public async Task Open_ZipWithDriveLetterEntry_Succeeds() {
-    // prot/lip-package.7.scd, "Terms" forbids only a leading '/', '..' segments and '\' in entry
+    // protocol/lip-package.7.scd, "Terms" forbids only a leading '/', '..' segments and '\' in entry
     // paths.
     _downloads[_url] = Zip(("lip.toml", "{}", 0), ("C:x", "x", 0));
 
@@ -576,7 +576,7 @@ public class ArchiveProviderTests {
     Assert.Empty(CachedFiles());
   }
 
-  // A dry run changes no file of the cache (prot/lip.1.scd, "Dry run").
+  // A dry run changes no file of the cache (protocol/lip.1.scd, "Dry run").
 
   // The providers of one session share an ArchiveMemory (PublicApi.OperationSession).
 
@@ -640,7 +640,7 @@ public class ArchiveProviderTests {
   [Fact]
   public async Task Open_CachedUrlTruncated_RedownloadsOnce() {
     // Arrange: an entry that is not a ZIP archive is deleted and downloaded again, once
-    // (prot/lip-userspace.7.scd, "Cache", "Repairing").
+    // (protocol/lip-userspace.7.scd, "Cache", "Repairing").
     byte[] zip = Zip(("lip.toml", "{}"));
     _downloads[_url] = zip;
     _fileSystem.AddFile(
@@ -673,7 +673,7 @@ public class ArchiveProviderTests {
 
   [Fact]
   public async Task Open_CacheEntryDeletedAfterOpen_StillServesTheOpenedArchive() {
-    // Arrange: another process may delete cache entries at any time (prot/lip-userspace.7.scd,
+    // Arrange: another process may delete cache entries at any time (protocol/lip-userspace.7.scd,
     // "Cache").
     _downloads[_url] = Zip(("lip.toml", "{}"));
     ArchiveHandle archive = await CreateProvider().Open(Ref.Parse(_url, allowFile: false));
@@ -743,7 +743,7 @@ public class ArchiveProviderTests {
     Assert.IsType<HttpRequestException>(ex.InnerException);
   }
 
-  // Assets (prot/lip-workspace.7.scd, "Installing and uninstalling" step 2).
+  // Assets (protocol/lip-workspace.7.scd, "Installing and uninstalling" step 2).
 
   [Fact]
   public async Task OpenAsset_Zip_ReturnsItsFiles() {
@@ -894,7 +894,7 @@ public class ArchiveProviderTests {
   [Fact]
   public async Task OpenAsset_CachedArchiveWithInvalidEntry_Redownloads() {
     // Arrange: a ZIP file with an entry that a ZIP archive must not have is not a ZIP archive
-    // (prot/lip-package.7.scd, "Terms").
+    // (protocol/lip-package.7.scd, "Terms").
     byte[] zip = Zip(("a.txt", "a"));
     _downloads[_url] = zip;
     _fileSystem.AddFile(
@@ -927,7 +927,7 @@ public class ArchiveProviderTests {
 
   [Fact]
   public async Task OpenAsset_UrlWithFragment_CachesUnderUrlWithoutFragment() {
-    // Arrange: http-<H> hashes the URL without its fragment (prot/lip-userspace.7.scd, "Cache").
+    // Arrange: http-<H> hashes the URL without its fragment (protocol/lip-userspace.7.scd, "Cache").
     _downloads[_url] = Zip(("a.txt", "a"));
 
     // Act

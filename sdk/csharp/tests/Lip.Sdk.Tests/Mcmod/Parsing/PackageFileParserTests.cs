@@ -7,8 +7,8 @@ using Semver;
 
 namespace Lip.Sdk.Tests.Mcmod.Parsing;
 
-/// Validation of package files (lip.schema.toml and prot/lip.toml.5.scd), which are TOML files
-/// (prot/lip-protocol.7.scd); the tests build them as JSON values, written as TOML. A value TOML cannot
+/// Validation of package files (lip.schema.toml and protocol/lip.toml.5.scd), which are TOML files
+/// (protocol/lip-protocol.7.scd); the tests build them as JSON values, written as TOML. A value TOML cannot
 /// hold (null, a root that is not a table) is validated as a JSON value.
 public class PackageFileParserTests {
   /// A minimal valid package file.
@@ -625,7 +625,7 @@ public class PackageFileParserTests {
   [InlineData(""" "@x": { "a": 1 } """)]
   public void Parse_LibraryOrUndefinedFakeDependency_IsNoDependencyAndNoModpack(string member) {
     // Arrange: "@library" marks a library; any other undefined "@" key is ignored, whatever
-    // its value (prot/lip-package.7.scd, "Dependency kinds").
+    // its value (protocol/lip-package.7.scd, "Dependency kinds").
     JsonObject document = WithMembers(
         $$""" "deps": { {{member}}, "example.com/a": "^1.0.0" } """);
 

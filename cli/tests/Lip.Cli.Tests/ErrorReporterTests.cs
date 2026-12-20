@@ -4,7 +4,7 @@ using Lip.Sdk;
 
 namespace Lip.Cli.Tests;
 
-/// What lip tells the user to do about a failure (prot/lip.1.scd, EXIT STATUS).
+/// What lip tells the user to do about a failure (protocol/lip.1.scd, EXIT STATUS).
 public class ErrorReporterTests {
   [Fact]
   public void Hints_PkgUnresolved_SuggestsOtherVersions() {
@@ -68,7 +68,7 @@ public class ErrorReporterTests {
 
   /// A failure report holds the journal of the workspace, which says what an operation was
   /// doing, and names the other entries of .lip without their content: the protocol defines
-  /// no file there whose name starts with "workspace." (prot/lip-workspace.7.scd, "The .lip
+  /// no file there whose name starts with "workspace." (protocol/lip-workspace.7.scd, "The .lip
   /// directory").
   [Fact]
   public void Describe_TheReport_HoldsTheJournal_AndNoOtherFileOfTheLipDirectory() {

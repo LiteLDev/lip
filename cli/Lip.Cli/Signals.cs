@@ -4,8 +4,8 @@ using Lip.Cli.Infrastructure;
 
 namespace Lip.Cli;
 
-/// The signals that interrupt lip or ask it to stop (prot/lip.1.scd, "Workspace operations";
-/// prot/lip-run.1.scd, "Stopping"): SIGINT, SIGQUIT, SIGTERM and SIGHUP, which .NET also raises
+/// The signals that interrupt lip or ask it to stop (protocol/lip.1.scd, "Workspace operations";
+/// protocol/lip-run.1.scd, "Stopping"): SIGINT, SIGQUIT, SIGTERM and SIGHUP, which .NET also raises
 /// for the console control signals of Windows.
 public static class Signals {
   private static readonly PosixSignal[] _signals = [

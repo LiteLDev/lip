@@ -12,7 +12,7 @@ import (
 	"testing"
 )
 
-// errorsFixture is conformance/sdk/errors.json (prot/lip-sdk.3.scd, "Errors").
+// errorsFixture is tests/sdk/conformance/sdk/errors.json (protocol/lip-sdk.3.scd, "Errors").
 type errorsFixture struct {
 	Codes []struct {
 		Code string `json:"code"`
@@ -53,11 +53,11 @@ func declaredCodes(t *testing.T, path string) (names, values []string) {
 }
 
 // TestConformanceErrors: the package declares a constant for exactly the
-// codes of conformance/sdk/errors.json, in its order, spelled as
-// prot/sdk/go/lip.go spells them; the fallback is CodeOperationFailed, and
+// codes of tests/sdk/conformance/sdk/errors.json, in its order, spelled as
+// protocol/sdk/go/lip.go spells them; the fallback is CodeOperationFailed, and
 // no retired spelling is declared.
 func TestConformanceErrors(t *testing.T) {
-	data, err := os.ReadFile(filepath.Join("..", "..", "conformance", "sdk", "errors.json"))
+	data, err := os.ReadFile(filepath.Join("..", "..", "tests", "sdk", "conformance", "sdk", "errors.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,9 +73,9 @@ func TestConformanceErrors(t *testing.T) {
 	if !slices.Equal(values, want) {
 		t.Errorf("declared codes = %q\nwant %q", values, want)
 	}
-	protNames, protValues := declaredCodes(t, filepath.Join("..", "..", "prot", "sdk", "go", "lip.go"))
+	protNames, protValues := declaredCodes(t, filepath.Join("..", "..", "protocol", "sdk", "go", "lip.go"))
 	if !slices.Equal(protNames, names) || !slices.Equal(protValues, values) {
-		t.Errorf("prot/sdk/go/lip.go declares %q = %q\nsdk/go declares %q = %q", protNames, protValues, names, values)
+		t.Errorf("protocol/sdk/go/lip.go declares %q = %q\nsdk/go declares %q = %q", protNames, protValues, names, values)
 	}
 	if f.Fallback != CodeOperationFailed {
 		t.Errorf("fallback = %q, CodeOperationFailed = %q", f.Fallback, CodeOperationFailed)

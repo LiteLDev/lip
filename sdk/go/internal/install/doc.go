@@ -1,6 +1,6 @@
 // Package install is the package installer: planning and applying the files
 // of packages, file ownership, the view of the workspace, and running hook
-// commands (prot/lip-workspace.7.scd, "Environment and layout", "Installing
+// commands (protocol/lip-workspace.7.scd, "Environment and layout", "Installing
 // and uninstalling", "Atomicity" and "The .lip directory").
 //
 // Built-in asset types are "self" and "zip" only; every other asset type is

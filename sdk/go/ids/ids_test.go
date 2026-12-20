@@ -51,9 +51,9 @@ func checkKind(t *testing.T, c kindCase) {
 }
 
 func TestConformanceDependencyKinds(t *testing.T) {
-	data, err := os.ReadFile(filepath.Join("..", "..", "..", "conformance", "ids", "depkinds.json"))
+	data, err := os.ReadFile(filepath.Join("..", "..", "..", "tests", "sdk", "conformance", "ids", "depkinds.json"))
 	if errors.Is(err, fs.ErrNotExist) {
-		t.Skip("conformance/ids/depkinds.json is not in this checkout")
+		t.Skip("tests/sdk/conformance/ids/depkinds.json is not in this checkout")
 	}
 	if err != nil {
 		t.Fatal(err)

@@ -5,7 +5,7 @@ using Lip.Sdk.Json;
 
 namespace Lip.Sdk.Tests.Json;
 
-/// TOML files (prot/lip-protocol.7.scd): a TOML document read as the JSON value it represents, and
+/// TOML files (protocol/lip-protocol.7.scd): a TOML document read as the JSON value it represents, and
 /// JSON objects written so that they read back as the same value.
 public class TomlJsonTests {
   private static string Read(string toml) {

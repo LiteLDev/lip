@@ -3,7 +3,7 @@ package org.levimc.lip.host;
 import java.util.Arrays;
 import java.util.Objects;
 
-/** Synthetic package returned by {@link SourceProvider#readPackage} or {@link SourceProvider#readLocal} (prot/lip-sdk.3.scd, "Host interfaces"). */
+/** Synthetic package returned by {@link SourceProvider#readPackage} or {@link SourceProvider#readLocal} (protocol/lip-sdk.3.scd, "Host interfaces"). */
 public final class ProvidedPackage {
     private final byte[] manifest;
     private final ArchiveReader archive;

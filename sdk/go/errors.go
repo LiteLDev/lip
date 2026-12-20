@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// Error is a structured failure of an SDK operation (prot/lip-sdk.3.scd,
+// Error is a structured failure of an SDK operation (protocol/lip-sdk.3.scd,
 // "Errors"): Code is one of the Code* constants below, Message is a detail for
 // people (match Code, never Message), and Err is the underlying cause if any.
 type Error struct {
@@ -130,8 +130,8 @@ var knownCodes = map[string]bool{
 	CodeOperationFailed:        true,
 }
 
-// The 30 stable error codes of the SDK (prot/lip-sdk.3.scd, "Errors";
-// conformance/sdk/errors.json).
+// The 30 stable error codes of the SDK (protocol/lip-sdk.3.scd, "Errors";
+// tests/sdk/conformance/sdk/errors.json).
 const (
 	CodeTaskCancelled          = "ERR_PKG_TASK_CANCELLED"
 	CodeNotFound               = "ERR_PKG_NOT_FOUND"

@@ -2,7 +2,7 @@ using System.IO.Abstractions;
 
 namespace Lip.Cli.Modules.ModConfig;
 
-/// Finds the configuration files of installed mods (prot/lip-tui.1.scd, "Configuration").
+/// Finds the configuration files of installed mods (protocol/lip-tui.1.scd, "Configuration").
 internal static class ModConfigs {
   private static readonly string[] _extensions = [".json", ".toml"];
 

@@ -14,7 +14,7 @@ import (
 	"github.com/LiteLDev/lip/sdk/go/versions"
 )
 
-// Tests of the dependency kinds (prot/lip-package.7.scd, "Dependency
+// Tests of the dependency kinds (protocol/lip-package.7.scd, "Dependency
 // kinds"): the game (minecraft, and its legacy alias bds) set up by the
 // host, never read from a repository and never removed; every other
 // package, those of LiteLDev included, from its git version tags.

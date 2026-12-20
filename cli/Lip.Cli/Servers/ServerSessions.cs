@@ -9,10 +9,10 @@ using Lip.Cli.Workspaces;
 
 namespace Lip.Cli.Servers;
 
-/// The managed servers of the daemon (prot/lip-run.1.scd, "Managed servers"), at most one per
+/// The managed servers of the daemon (protocol/lip-run.1.scd, "Managed servers"), at most one per
 /// workspace, which lip run --managed and the interfaces start and attach to; or, when lip itself
-/// carries out the interface (prot/lip-daemon.1.scd, "Fallback"), the servers that the interface
-/// runs (prot/lip-tui.1.scd, "Server"). They belong to the process, not to a client or an
+/// carries out the interface (protocol/lip-daemon.1.scd, "Fallback"), the servers that the interface
+/// runs (protocol/lip-tui.1.scd, "Server"). They belong to the process, not to a client or an
 /// interface.
 public sealed class ServerSessions(RestartPolicy? restart = null) {
   private readonly object _gate = new();
@@ -35,7 +35,7 @@ public sealed class ServerSessions(RestartPolicy? restart = null) {
   }
 
   /// The server of the workspace, the canonical form of an absolute path
-  /// (prot/lip-tui.1.scd, "Workspaces").
+  /// (protocol/lip-tui.1.scd, "Workspaces").
   public WorkspaceServer For(string workspace) {
     lock (_gate) {
       if (!_servers.TryGetValue(workspace, out WorkspaceServer? server)) {
@@ -63,7 +63,7 @@ public sealed class ServerSessions(RestartPolicy? restart = null) {
   }
 }
 
-/// The server of a workspace that lip run runs for no client (prot/lip-run.1.scd, "Managed
+/// The server of a workspace that lip run runs for no client (protocol/lip-run.1.scd, "Managed
 /// servers"): what it wrote, its standard input, and whether it runs. Lock Gate to read Log.
 public sealed class WorkspaceServer {
   /// How many bytes of what the server wrote a client that attaches gets first, at most.
@@ -100,13 +100,13 @@ public sealed class WorkspaceServer {
   public bool Running => _running;
 
   /// Whether lip run runs and has not started its server yet: it takes the locks, recovers,
-  /// and prepares the system first (prot/lip-run.1.scd, steps 1 to 6).
+  /// and prepares the system first (protocol/lip-run.1.scd, steps 1 to 6).
   public bool Starting => _starting;
 
   /// Whether lip was asked to stop since lip run started.
   public bool Stopping => _stopping;
 
-  /// Whether lip waits to restart the server (prot/lip-run.1.scd, "Restarting").
+  /// Whether lip waits to restart the server (protocol/lip-run.1.scd, "Restarting").
   public bool Restarting => _restarting;
 
   /// When the server that runs started, as Environment.TickCount64.
@@ -128,7 +128,7 @@ public sealed class WorkspaceServer {
   /// otherwise a task that completes once the server started, or fails with the failure of lip
   /// run before it did. listenForStop listens for what else asks lip to stop: for the servers of
   /// an interface that lip itself carries out, the signals of this process.
-  /// acceptRosettaLicense: --accept-rosetta-license (prot/lip-run.1.scd, "Managed servers").
+  /// acceptRosettaLicense: --accept-rosetta-license (protocol/lip-run.1.scd, "Managed servers").
   public Task? Start(
       Func<IUserInteraction, LipWorkspace> createClient,
       Invocation starter,
@@ -298,7 +298,7 @@ public sealed class WorkspaceServer {
     }
   }
 
-  /// Asks lip to stop (prot/lip-run.1.scd, "Stopping"): the server reads the line "stop" the
+  /// Asks lip to stop (protocol/lip-run.1.scd, "Stopping"): the server reads the line "stop" the
   /// first time; asked again, lip ends a server that has not exited in time.
   public void Stop() {
     Action[] listeners;
@@ -434,7 +434,7 @@ internal static class LogStyle {
   public static readonly Style Bad = Style.Of(Color.Red, bold: true);
 }
 
-/// A client attached to a managed server (prot/lip-run.1.scd, "Attaching"): what the server
+/// A client attached to a managed server (protocol/lip-run.1.scd, "Attaching"): what the server
 /// writes is passed on to write, in order, on a task of its own, so that a slow client does not
 /// hold the server up.
 public sealed class ServerAttachment {

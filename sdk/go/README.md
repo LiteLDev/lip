@@ -7,8 +7,8 @@ interfaces, and transactional workspace operations supporting built-in `"self"` 
 assets. Game- and application-specific capabilities integrate through `host.AssetHandler` and
 `host.SourceProvider`.
 
-What the SDK does is what the lip protocol ([`prot/`](../../prot)) defines, and the fixtures of
-[`conformance/`](../../conformance) check it.
+What the SDK does is what the lip protocol ([`protocol/`](../../protocol)) defines, and the fixtures of
+[`tests/sdk/conformance/`](../../tests/sdk/conformance) check it.
 
 ## Installing
 
@@ -31,10 +31,10 @@ and return an `error` last.
 
 ## API
 
-[`lip-sdk(3)`](../../prot/lip-sdk.3.scd) defines the API of every SDK of lip in neutral terms: its
+[`lip-sdk(3)`](../../protocol/lip-sdk.3.scd) defines the API of every SDK of lip in neutral terms: its
 7 core modules, operations, data types, error codes, progress stages and host interfaces. It is
 normative; this file only introduces it, and where the two disagree, `lip-sdk(3)` is right.
-[`prot/sdk/go/`](../../prot/sdk/go) declares the Go spelling of each item.
+[`protocol/sdk/go/`](../../protocol/sdk/go) declares the Go spelling of each item.
 
 The C#, Go and Java SDKs have the same capabilities: every item of `lip-sdk(3)` is in all three,
 with the same names (in each language's casing), the same data structures and the same effects
@@ -77,7 +77,7 @@ the public API.
   reported to the host's `host.Reporter`.
 - **Cancellation**: every I/O operation takes `context.Context` as its first parameter. A
   cancelled operation fails with `ERR_PKG_TASK_CANCELLED`; a workspace operation cancelled while
-  modifying the workspace is undone ([`lip-workspace(7)`](../../prot/lip-workspace.7.scd),
+  modifying the workspace is undone ([`lip-workspace(7)`](../../protocol/lip-workspace.7.scd),
   "Atomicity").
 
 ## Host interfaces
@@ -106,7 +106,7 @@ go vet ./...
 go test ./...
 ```
 
-Some tests read the fixtures of `conformance/` at the root of the repository, so they run in a
+Some tests read the fixtures of `tests/sdk/conformance/` at the root of the repository, so they run in a
 checkout of the whole repository. [CONTRIBUTING.md](../../CONTRIBUTING.md) says how to run the tests
 of all three SDKs.
 

@@ -4,7 +4,7 @@ import java.util.Objects;
 
 import org.levimc.lip.versions.GameVersion;
 
-/** Remote source location and workspace environment passed to {@link SourceProvider} (prot/lip-sdk.3.scd, "Host interfaces"). */
+/** Remote source location and workspace environment passed to {@link SourceProvider} (protocol/lip-sdk.3.scd, "Host interfaces"). */
 public final class SourceQuery {
     private final String location;
     private final String variant;

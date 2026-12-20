@@ -2,7 +2,7 @@ package doc
 
 // Differential golden generator: runs the corpus through the reference package
 // manager's own C# code and writes the golden files (goldenPath): the shared
-// conformance/parse/tomlparse.jsonl.gz and testdata/*.jsonl.gz. It only runs when
+// tests/sdk/conformance/parse/tomlparse.jsonl.gz and testdata/*.jsonl.gz. It only runs when
 // PKGCORE_DOC_HARNESS names a harness executable: a .NET console program
 // referencing that code (Tomlyn 2.10.2) that reads base64 inputs from stdin, one per line, and
 // per input writes "OK <result>", "ERR <base64 message>" (a

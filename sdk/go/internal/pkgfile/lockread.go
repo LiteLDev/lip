@@ -208,7 +208,7 @@ func deserializeLock(root *doc.Object) (*lockFile, error) {
 	return lf, nil
 }
 
-// readGame reads the "game" of a state file (prot/state.json.5.scd, game).
+// readGame reads the "game" of a state file (protocol/state.json.5.scd, game).
 func readGame(v any) (*pkgmodel.LockedGame, error) {
 	o, ok := v.(*doc.Object)
 	if !ok {
@@ -325,7 +325,7 @@ func deserializePackage(o *doc.Object, at string, start offset) (*lockedPackage,
 }
 
 // deserializeAssetData reads a package's "asset_data": null or an object
-// mapping asset type names to opaque JSON objects (prot/state.json.5.scd).
+// mapping asset type names to opaque JSON objects (protocol/state.json.5.scd).
 func deserializeAssetData(v any, path string) (map[string]json.RawMessage, error) {
 	if v == nil {
 		return nil, nil

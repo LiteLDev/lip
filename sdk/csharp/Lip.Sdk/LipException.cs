@@ -10,7 +10,7 @@ public class LipException(string code, string message, Exception? inner = null)
 }
 
 /// The 30 stable error codes of the SDK, the table of lip-sdk(3), "Errors" and of
-/// conformance/sdk/errors.json, in its order: the same strings in the SDKs of every language. They
+/// tests/sdk/conformance/sdk/errors.json, in its order: the same strings in the SDKs of every language. They
 /// keep their meaning in every release of a major version. A failure that no other code names has
 /// PkgOperationFailed; a failure of the host's own interfaces keeps the host's code.
 public static class ErrorCodes {

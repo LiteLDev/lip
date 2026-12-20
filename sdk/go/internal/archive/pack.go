@@ -15,7 +15,7 @@ import (
 )
 
 // Pack writes a ZIP archive of a directory to output, replacing it (the pack
-// command, prot/lip-pkg.1.scd, "lip pkg export"): every regular file below dir
+// command, protocol/lip-pkg.1.scd, "lip pkg export"): every regular file below dir
 // at its path relative to it, except output itself (whatever path reaches it)
 // and everything below .git/ and .lip/ at its root. Files are written in
 // ordinal order of their paths; links are not followed, special files (FIFOs,
@@ -84,7 +84,7 @@ func Pack(dir, output string) error {
 			}
 		}
 		// Outside Windows '\' is not a separator, so a name may contain it; a
-		// ZIP entry cannot (prot/lip-package.7.scd, "Terms"), so the file
+		// ZIP entry cannot (protocol/lip-package.7.scd, "Terms"), so the file
 		// cannot be packed at its own path.
 		if strings.ContainsRune(f.key, '\\') {
 			return errors.New("Cannot pack " + root + ": '" + f.path + `' has a '\' in its path, which a ZIP` +

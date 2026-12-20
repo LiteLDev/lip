@@ -1,6 +1,6 @@
 package org.levimc.lip.packagefile;
 
-/** A member of the {@code deps} of an entry (prot/lip.toml.5.scd, "Keys"), not a fake dependency. */
+/** A member of the {@code deps} of an entry (protocol/lip.toml.5.scd, "Keys"), not a fake dependency. */
 public final class Dependency {
     private final String key;
     private final String range;

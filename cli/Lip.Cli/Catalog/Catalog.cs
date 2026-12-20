@@ -15,8 +15,8 @@ using GameVersions = Lip.Cli.Internal.CliGameVersions;
 
 namespace Lip.Cli.Modules.Catalog;
 
-/// Operations and constants of the module catalog (prot/lip-sdk.3.scd, "catalog";
-/// prot/lip-catalog.7.scd).
+/// Operations and constants of the module catalog (protocol/lip-sdk.3.scd, "catalog";
+/// protocol/lip-catalog.7.scd).
 public static class Catalog {
   internal static readonly Uri DefaultBaseUrl = new("https://levimc.org/api/v5/mods/");
 
@@ -53,7 +53,7 @@ public static class Catalog {
   ];
 
   /// Opens a client of the catalogue for the environment of options, keeping cached files in the
-  /// cache of host (prot/lip-catalog.7.scd, "Files").
+  /// cache of host (protocol/lip-catalog.7.scd, "Files").
   public static CatalogClient Open(CatalogOptions options, HostServices host) {
     ArgumentNullException.ThrowIfNull(options);
     ArgumentNullException.ThrowIfNull(host);
@@ -222,7 +222,7 @@ public static class Catalog {
         : "other";
   }
 
-  /// The offered variants of version for side and platform (prot/lip-catalog.7.scd, "Offered
+  /// The offered variants of version for side and platform (protocol/lip-catalog.7.scd, "Offered
   /// variants").
   public static IReadOnlyList<string> OfferedVariants(
       DetailVersion version,
@@ -235,7 +235,7 @@ public static class Catalog {
   }
 
   /// The variant a launcher asks the engine for when installing variant of version of detail
-  /// (prot/lip-catalog.7.scd, "Legacy client variants").
+  /// (protocol/lip-catalog.7.scd, "Legacy client variants").
   public static string InstallVariant(Detail detail, string version, string variant) {
     ArgumentNullException.ThrowIfNull(detail);
     ArgumentNullException.ThrowIfNull(version);
@@ -244,14 +244,14 @@ public static class Catalog {
   }
 
   /// The base variant of a legacy client variant ("client" -> "", "client_&lt;y&gt;" ->
-  /// "&lt;y&gt;"); null for any other name (prot/lip-catalog.7.scd, "Legacy client variants").
+  /// "&lt;y&gt;"); null for any other name (protocol/lip-catalog.7.scd, "Legacy client variants").
   public static string? LegacyClientBase(string variant) {
     ArgumentNullException.ThrowIfNull(variant);
     return LegacyVariants.Base(variant);
   }
 
   /// Whether variant of version fits a server workspace with game and loader
-  /// (prot/lip-catalog.7.scd, "Compatibility of the server").
+  /// (protocol/lip-catalog.7.scd, "Compatibility of the server").
   public static bool Fits(
       DetailVersion version,
       string variant,
@@ -264,7 +264,7 @@ public static class Catalog {
         ToInternal(version), variant, new CatalogWorkspace(gameVersion, loader));
   }
 
-  /// Whether variant of version runs on client game with loaders (prot/lip-catalog.7.scd,
+  /// Whether variant of version runs on client game with loaders (protocol/lip-catalog.7.scd,
   /// "Compatibility of the client").
   public static bool RunsOn(
       DetailVersion version,
@@ -320,7 +320,7 @@ public static class Catalog {
         || (!db.IsEmpty && VersionOrder.CompatibleWithAny(loaderRanges, db.Versions(game.Build)));
   }
 
-  /// Decides what installing a variant from the catalogue does (prot/lip-catalog.7.scd,
+  /// Decides what installing a variant from the catalogue does (protocol/lip-catalog.7.scd,
   /// "Installing from the catalogue").
   public static InstallPlan Decide(PlanInput input) {
     ArgumentNullException.ThrowIfNull(input);
@@ -381,7 +381,7 @@ public static class Catalog {
   }
 
   /// Picks the game and optional loader for setting up an instance or server
-  /// (prot/lip-catalog.7.scd, "Setting up an instance"; prot/lip-setup.1.scd, "The game
+  /// (protocol/lip-catalog.7.scd, "Setting up an instance"; protocol/lip-setup.1.scd, "The game
   /// version"); null when none exists.
   public static SetupTarget? SetupTarget(
       IReadOnlyList<string> loaderRanges,
@@ -604,7 +604,7 @@ public static class Catalog {
       string.Join('.', version.Split('.').Select(part => part.PadLeft(6, '0')));
 }
 
-/// Options for opening a CatalogClient (prot/lip-sdk.3.scd, "catalog"). BaseUrl defaults to
+/// Options for opening a CatalogClient (protocol/lip-sdk.3.scd, "catalog"). BaseUrl defaults to
 /// https://levimc.org/api/v5/mods/; MaxAge is in seconds (600 by default).
 public sealed record CatalogOptions(
     string Side,
@@ -612,7 +612,7 @@ public sealed record CatalogOptions(
     Uri? BaseUrl = null,
     int MaxAge = 600);
 
-/// A client of the levimc.org catalogue (prot/lip-sdk.3.scd, "catalog"; prot/lip-catalog.7.scd).
+/// A client of the levimc.org catalogue (protocol/lip-sdk.3.scd, "catalog"; protocol/lip-catalog.7.scd).
 public sealed class CatalogClient {
   private static readonly TimeSpan s_timeout = TimeSpan.FromSeconds(20);
   private readonly HostServices _host;
@@ -671,7 +671,7 @@ public sealed class CatalogClient {
     return ParseDetail(cleanId, text);
   }
 
-  /// Reads popularity statistics for all mods in index.json (prot/lip-catalog.7.scd,
+  /// Reads popularity statistics for all mods in index.json (protocol/lip-catalog.7.scd,
   /// "Popularity").
   public async Task<IReadOnlyDictionary<string, Stats>> StatsAsync(
       CancellationToken cancellationToken = default) {
@@ -684,7 +684,7 @@ public sealed class CatalogClient {
     return result;
   }
 
-  /// Lists the versions from the catalogue file of id for a user interface (prot/lip-sdk.3.scd,
+  /// Lists the versions from the catalogue file of id for a user interface (protocol/lip-sdk.3.scd,
   /// "Version lists").
   public async Task<IReadOnlyList<string>> VersionListAsync(
       string id,
@@ -693,7 +693,7 @@ public sealed class CatalogClient {
     return [.. detail.Versions.Select(v => v.Version)];
   }
 
-  /// Lists the builds of the game for side and platform (prot/lip-sdk.3.scd, "Game versions").
+  /// Lists the builds of the game for side and platform (protocol/lip-sdk.3.scd, "Game versions").
   public async Task<IReadOnlyList<GameVersion>> GameVersionsAsync(
       string side,
       string platform,
@@ -720,7 +720,7 @@ public sealed class CatalogClient {
     return result;
   }
 
-  /// Reads the client loader list from the file of LeviLamina (prot/lip-catalog.7.scd,
+  /// Reads the client loader list from the file of LeviLamina (protocol/lip-catalog.7.scd,
   /// "Compatibility of the client").
   public async Task<LoaderList> LoaderListAsync(CancellationToken cancellationToken = default) {
     try {
@@ -1166,17 +1166,17 @@ public sealed class CatalogClient {
   }
 }
 
-/// A loaded catalogue index (prot/lip-sdk.3.scd, "catalog").
+/// A loaded catalogue index (protocol/lip-sdk.3.scd, "catalog").
 public sealed record CatalogIndex(
     IReadOnlyList<Package> Packages,
     DateTimeOffset Fetched,
     bool Stale);
 
-/// Popularity statistics of a mod (prot/lip-catalog.7.scd, "Popularity").
+/// Popularity statistics of a mod (protocol/lip-catalog.7.scd, "Popularity").
 public sealed record Stats(long Stars, long? Downloads, double Percentile, long Heat);
 
 /// The client loader list mapping client game builds to LeviLamina versions
-/// (prot/lip-catalog.7.scd, "Compatibility of the client").
+/// (protocol/lip-catalog.7.scd, "Compatibility of the client").
 public sealed class LoaderList {
   internal LoaderList(LoaderDb inner) => Inner = inner;
 
@@ -1189,7 +1189,7 @@ public sealed class LoaderList {
   public IReadOnlyList<string> Games() => Inner.GameVersions();
 }
 
-/// A mod of the catalogue as a client reads it (prot/lip-catalog.7.scd, "Members").
+/// A mod of the catalogue as a client reads it (protocol/lip-catalog.7.scd, "Members").
 public sealed record Package(
     string Identifier,
     string Name,
@@ -1217,7 +1217,7 @@ public sealed record Package(
     string PreferredVariant,
     IReadOnlyList<Readme> Readmes);
 
-/// The file of a mod (prot/lip-catalog.7.scd, "Members").
+/// The file of a mod (protocol/lip-catalog.7.scd, "Members").
 public sealed record Detail(
     string Id,
     string Name,
@@ -1242,13 +1242,13 @@ public sealed record Detail(
     IReadOnlyList<DetailVersion> Versions,
     IReadOnlyList<Readme> Readmes);
 
-/// The latest version and variant offered by a mod file (prot/lip-catalog.7.scd, "Members").
+/// The latest version and variant offered by a mod file (protocol/lip-catalog.7.scd, "Members").
 public sealed record DetailLatest(string Version, string Variant);
 
-/// A dependency entry in a mod file's dependencies map (prot/lip-catalog.7.scd, "Members").
+/// A dependency entry in a mod file's dependencies map (protocol/lip-catalog.7.scd, "Members").
 public sealed record DetailDependency(string Id, string Name, string Owner, string Url);
 
-/// One version in a mod file (prot/lip-catalog.7.scd, "Members").
+/// One version in a mod file (protocol/lip-catalog.7.scd, "Members").
 public sealed record DetailVersion(
     string Version,
     int? Format,
@@ -1257,16 +1257,16 @@ public sealed record DetailVersion(
     Games? Games,
     IReadOnlyList<string> ClientBuilds);
 
-/// One entry of a variant in a mod file (prot/lip-catalog.7.scd, "Members").
+/// One entry of a variant in a mod file (protocol/lip-catalog.7.scd, "Members").
 public sealed record Entry(string Side, string Platform, IReadOnlyDictionary<string, string> Deps);
 
-/// Game versions per side derived by the catalogue (prot/lip-catalog.7.scd, "Games").
+/// Game versions per side derived by the catalogue (protocol/lip-catalog.7.scd, "Games").
 public sealed record Games(IReadOnlyList<string>? Server, IReadOnlyList<string>? Client);
 
-/// A localized README of a mod (prot/lip-catalog.7.scd, "Members").
+/// A localized README of a mod (protocol/lip-catalog.7.scd, "Members").
 public sealed record Readme(string Lang, string Text);
 
-/// An offered variant of a package with its versions (prot/lip-catalog.7.scd, "Offered
+/// An offered variant of a package with its versions (protocol/lip-catalog.7.scd, "Offered
 /// variants").
 public sealed record Variant(
     string Key,
@@ -1274,7 +1274,7 @@ public sealed record Variant(
     IReadOnlyList<VariantVersion> Versions);
 
 /// One version of an offered variant with its resolved dependency ranges
-/// (prot/lip-catalog.7.scd, "Installing from the catalogue").
+/// (protocol/lip-catalog.7.scd, "Installing from the catalogue").
 public sealed record VariantVersion(
     string Version,
     bool Prerelease,
@@ -1284,7 +1284,7 @@ public sealed record VariantVersion(
     IReadOnlyList<string>? Games,
     bool Modpack);
 
-/// Search, filter and sort criteria for Catalog.Search (prot/lip-sdk.3.scd, "catalog").
+/// Search, filter and sort criteria for Catalog.Search (protocol/lip-sdk.3.scd, "catalog").
 public sealed record Query(
     string Text,
     IReadOnlyList<string> Category,
@@ -1300,7 +1300,7 @@ public sealed record Query(
 /// Included and excluded values of a tag filter.
 public sealed record Facet(IReadOnlyList<string> Include, IReadOnlyList<string> Exclude);
 
-/// Available filter values across a list of packages (prot/lip-sdk.3.scd, "catalog").
+/// Available filter values across a list of packages (protocol/lip-sdk.3.scd, "catalog").
 public sealed record Facets(
     IReadOnlyList<string> Category,
     IReadOnlyList<string> GameVersions,
@@ -1318,7 +1318,7 @@ public sealed record FeaturedTag(
     IReadOnlyList<string> Aliases,
     IReadOnlyDictionary<string, string> Labels);
 
-/// Input to Catalog.Decide (prot/lip-catalog.7.scd, "Installing from the catalogue").
+/// Input to Catalog.Decide (protocol/lip-catalog.7.scd, "Installing from the catalogue").
 public sealed record PlanInput(
     Variant Variant,
     string? Version,
@@ -1335,7 +1335,7 @@ public sealed record InstallState(
     string? Version,
     string? Error);
 
-/// The install decision returned by Catalog.Decide (prot/lip-catalog.7.scd, "Installing from
+/// The install decision returned by Catalog.Decide (protocol/lip-catalog.7.scd, "Installing from
 /// the catalogue"): Action is "install", "upgrade", "downgrade", "mark" or "reinstall", and
 /// Blocker is an ErrorCodes constant or null.
 public sealed record InstallPlan(

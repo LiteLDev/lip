@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace Lip.Sdk.Tests.Versions;
 
-/// Game versions, one rule for the server and the client (prot/lip-package.7.scd, "Game
+/// Game versions, one rule for the server and the client (protocol/lip-package.7.scd, "Game
 /// versions").
 public class GameVersionsTests {
   [Theory]
@@ -56,7 +56,7 @@ public class GameVersionsTests {
     Assert.Equal(inRange, VersionOrder.InRange(version, range));
   }
 
-  /// conformance/versions/game.json: "parse", the release and the patch of each string.
+  /// tests/sdk/conformance/versions/game.json: "parse", the release and the patch of each string.
   [Fact]
   public void GameFixture_Parse_Agrees() {
     using JsonDocument fixture = Conformance.Json("versions", "game.json");

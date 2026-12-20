@@ -3,8 +3,8 @@ using Lip.Sdk.Entities;
 
 namespace Lip.Sdk.Tests.Entities;
 
-/// Package ids (prot/lip-package.7.scd, "Package ids"), verified against
-/// conformance/package-id/cases.json.
+/// Package ids (protocol/lip-package.7.scd, "Package ids"), verified against
+/// tests/sdk/conformance/package-id/cases.json.
 public class PackageIdConformanceTests {
   private static TheoryData<string> Cases(string member) {
     TheoryData<string> data = [];

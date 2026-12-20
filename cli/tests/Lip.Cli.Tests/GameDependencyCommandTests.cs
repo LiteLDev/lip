@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 namespace Lip.Cli.Tests;
 
 /// The game as a dependency, run as a user runs lip (D3′ and D6′ of the SDK alignment;
-/// prot/lip-package.7.scd, "Dependency kinds"): github.com/LiteLDev/minecraft[#build], short
+/// protocol/lip-package.7.scd, "Dependency kinds"): github.com/LiteLDev/minecraft[#build], short
 /// minecraft, is the canonical name of the game of the workspace, and github.com/LiteLDev/bds,
 /// short bds, its legacy alias. lip reads both and writes minecraft. lip uninstall never removes
 /// the game. Neither repository is ever read: the commands here need no network, which is closed
@@ -27,7 +27,7 @@ public sealed partial class GameDependencyCommandTests(LipProcess lip)
     File.WriteAllText(path, content);
   }
 
-  /// The environment of lip: user directories of its own (prot/lip-userspace.7.scd), and every
+  /// The environment of lip: user directories of its own (protocol/lip-userspace.7.scd), and every
   /// request sent to a proxy that refuses it, so that a request to any host fails.
   private Dictionary<string, string> Environment() {
     Dictionary<string, string> environment = new() {
@@ -187,7 +187,7 @@ public sealed partial class GameDependencyCommandTests(LipProcess lip)
   }
 
   /// A package argument naming the game, by either name, always fails before anything changes,
-  /// naming lip setup (prot/lip-install.1.scd, "The game and the loader").
+  /// naming lip setup (protocol/lip-install.1.scd, "The game and the loader").
   [Theory]
   [InlineData("minecraft@1.21.0", true)]
   [InlineData("github.com/LiteLDev/minecraft", true)]

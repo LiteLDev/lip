@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// The shared fixtures of prot/lip-uri.7.scd (conformance/deeplink/cases.json).
+// The shared fixtures of protocol/lip-uri.7.scd (tests/sdk/conformance/deeplink/cases.json).
 type conformanceCases struct {
 	MaxLength int `json:"maxLength"`
 	Valid     []struct {
@@ -36,7 +36,7 @@ type conformanceCases struct {
 
 func loadConformance(t *testing.T) conformanceCases {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "conformance", "deeplink", "cases.json"))
+	data, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "tests", "sdk", "conformance", "deeplink", "cases.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +45,7 @@ func loadConformance(t *testing.T) conformanceCases {
 		t.Fatal(err)
 	}
 	if len(c.Valid) == 0 || len(c.Invalid) == 0 || len(c.Format) == 0 {
-		t.Fatal("conformance/deeplink/cases.json has an empty section")
+		t.Fatal("tests/sdk/conformance/deeplink/cases.json has an empty section")
 	}
 	return c
 }

@@ -15,7 +15,7 @@ using Spectre.Console.Cli;
 
 namespace Lip.Cli;
 
-/// Carries out a command (prot/lip.1.scd) for the current invocation (Invocation).
+/// Carries out a command (protocol/lip.1.scd) for the current invocation (Invocation).
 public static class LipApp {
   public const string DaemonGroup = "daemon";
 

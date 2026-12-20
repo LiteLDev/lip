@@ -194,7 +194,7 @@ func TestDeriveClientSideWithoutClientLabelKeepsVariantEmpty(t *testing.T) {
 }
 
 func TestDeriveServerSideDropsClientBuildLabels(t *testing.T) {
-	// prot/lip-compatibility.7.scd, "tooth.json": on the server, "client"
+	// protocol/lip-compatibility.7.scd, "tooth.json": on the server, "client"
 	// and "client_<y>" (y one or more characters) hold the client build and
 	// are not read; "client_" and other labels are.
 	d := derive(t, v3(`[ { "platform": "win-x64", "dependencies": { "github.com/user/s": "1.0.0" } },

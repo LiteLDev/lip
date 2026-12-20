@@ -11,7 +11,7 @@ import (
 )
 
 // ZIP validation: a file is a valid ZIP archive in the sense of
-// prot/lip-package.7.scd, "Terms" when it parses as ZIP (decided by content
+// protocol/lip-package.7.scd, "Terms" when it parses as ZIP (decided by content
 // only) and every entry path is '/'-separated, not absolute, without '..'
 // segments or '\', and only regular file and directory entries are present.
 

@@ -5,12 +5,12 @@ namespace Lip.Sdk.Mcmod;
 
 /// An opened archive: a key naming it in messages and caches, its file tree, and, for a git
 /// archive, the commit (lowercase hex) it is the tree of, which the state file records
-/// (prot/state.json.5.scd). Source keys are '/'-separated relative file paths, as for every
-/// ISource. PackageFile names the local package file (prot/lip-package.7.scd, "Local paths")
+/// (protocol/state.json.5.scd). Source keys are '/'-separated relative file paths, as for every
+/// ISource. PackageFile names the local package file (protocol/lip-package.7.scd, "Local paths")
 /// that the archive is made of, whose package cannot have a "self" asset. Content is, for the
 /// archive of a content package that lip defines for content read from a local path
-/// (prot/lip-package.7.scd, "Content packages"), the bytes of that archive, a ZIP archive, which
-/// an operation keeps below .lip/local (prot/lip-workspace.7.scd, "Content packages"); otherwise
+/// (protocol/lip-package.7.scd, "Content packages"), the bytes of that archive, a ZIP archive, which
+/// an operation keeps below .lip/local (protocol/lip-workspace.7.scd, "Content packages"); otherwise
 /// null.
 internal record ArchiveHandle(
     string Key, ISource Source, string? Commit = null, string? PackageFile = null) {
@@ -20,7 +20,7 @@ internal record ArchiveHandle(
 /// A version of a remote repository: a version tag "v" + version.
 internal record SpecVersion(SemVersion Version, string Tag);
 
-/// Thrown when an archive or an asset cannot be obtained or is invalid (prot/lip-package.7.scd,
+/// Thrown when an archive or an asset cannot be obtained or is invalid (protocol/lip-package.7.scd,
 /// "Sources"). For resolution this means "no candidate" on that path, not a failure of the whole
 /// operation.
 ///
@@ -34,7 +34,7 @@ internal class ArchiveUnavailableException(string message, Exception? inner = nu
         message,
         inner);
 
-/// Obtains archives of sources and assets (prot/lip-package.7.scd, "Sources" and "Resolution" step
+/// Obtains archives of sources and assets (protocol/lip-package.7.scd, "Sources" and "Resolution" step
 /// 1).
 internal interface IArchiveProvider {
   /// Opens the archive of a URL or a local path (a ZIP file, a package file or a directory). Throws
@@ -52,7 +52,7 @@ internal interface IArchiveProvider {
   /// Opens the git archive of one version of a remote repository. Its key is "spec@version".
   public Task<ArchiveHandle> OpenVersion(string spec, SpecVersion version);
 
-  /// Resolves the ref of a remote repository to a commit id (prot/lip-package.7.scd, "Remote
+  /// Resolves the ref of a remote repository to a commit id (protocol/lip-package.7.scd, "Remote
   /// repositories"): the tag of a version, the head of a branch, the commit a tag points to
   /// (peeled), or the commit id of a rev itself. Throws ArchiveUnavailableException when the
   /// repository has no such ref.
@@ -62,11 +62,11 @@ internal interface IArchiveProvider {
   public Task<ArchiveHandle> OpenCommit(string spec, string commit);
 
   /// Downloads the ZIP archive of an asset from the first of its https URLs that can be obtained
-  /// (prot/lip-workspace.7.scd, "Installing and uninstalling" step 2), cached under the key of
+  /// (protocol/lip-workspace.7.scd, "Installing and uninstalling" step 2), cached under the key of
   /// that URL like the archives of URLs. Throws ArchiveUnavailableException when none can.
   public Task<ISource> OpenAsset(IReadOnlyList<string> urls);
 
   /// Forgets the cached download of the archive of a URL, so that the next Open downloads it
-  /// again (prot/lip-workspace.7.scd, "Operations" "Updating").
+  /// again (protocol/lip-workspace.7.scd, "Operations" "Updating").
   public Task Forget(string url);
 }

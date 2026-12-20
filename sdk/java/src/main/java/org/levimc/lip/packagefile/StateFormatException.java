@@ -1,6 +1,6 @@
 package org.levimc.lip.packagefile;
 
-/** A state file that is not valid (prot/state.json.5.scd); the message says why. */
+/** A state file that is not valid (protocol/state.json.5.scd); the message says why. */
 class StateFormatException extends IllegalArgumentException {
     private static final long serialVersionUID = 1L;
 

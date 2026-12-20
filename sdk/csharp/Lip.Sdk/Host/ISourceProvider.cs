@@ -3,7 +3,7 @@ using Lip.Sdk.Versions;
 namespace Lip.Sdk.Host;
 
 /// Remote source location and workspace environment passed to ISourceProvider
-/// (prot/lip-sdk.3.scd, "Host interfaces").
+/// (protocol/lip-sdk.3.scd, "Host interfaces").
 public sealed record SourceQuery(
     string Location,
     string Variant,
@@ -11,12 +11,12 @@ public sealed record SourceQuery(
     string Platform,
     GameVersion? GameVersion = null);
 
-/// One candidate version returned by ISourceProvider.ListVersionsAsync (prot/lip-sdk.3.scd,
+/// One candidate version returned by ISourceProvider.ListVersionsAsync (protocol/lip-sdk.3.scd,
 /// "Host interfaces").
 public sealed record ProvidedVersion(string Version);
 
 /// Synthetic package returned by ISourceProvider.ReadPackageAsync or ReadLocalAsync
-/// (prot/lip-sdk.3.scd, "Host interfaces").
+/// (protocol/lip-sdk.3.scd, "Host interfaces").
 public sealed record ProvidedPackage(
     byte[] Manifest,
     IArchiveReader? Archive = null,
@@ -25,7 +25,7 @@ public sealed record ProvidedPackage(
     string? Name = null);
 
 /// Resolves third-party remote sources (such as CurseForge) and local content packages not
-/// natively recognized by the core SDK (prot/lip-sdk.3.scd, "Host interfaces").
+/// natively recognized by the core SDK (protocol/lip-sdk.3.scd, "Host interfaces").
 public interface ISourceProvider {
   bool HandlesLocation(string location);
 

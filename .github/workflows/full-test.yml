@@ -22,10 +22,10 @@ permissions:
   contents: read
 
 jobs:
-  # Validates prot/ against the standards of prot-coding: every manual page builds with scdoc,
-  # and every effects manifest declares all six surfaces.
-  prot:
-    name: prot
+  # Validates protocol/ against protocol-coding: every manual page builds with scdoc,
+  # and protocol_validate.py passes with --strict-warnings.
+  protocol:
+    name: protocol
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -33,11 +33,13 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y scdoc
 
       - run: |
-          for f in prot/*.scd; do
+          while IFS= read -r -d '' f; do
             scdoc < "$f" > /dev/null || { echo "::error file=$f::scdoc failed"; exit 1; }
-          done
+          done < <(find protocol -name '*.scd' -print0)
 
-      - run: python3 scripts/check-prot-effects.py
+      - run: |
+          python3 .claude/skills/protocol-coding/scripts/protocol_validate.py protocol/ --strict-warnings
+          python3 .claude/skills/protocol-coding/scripts/protocol_validate.py protocol/install.sh --strict-warnings
 
   cli-lint:
     name: cli / lint

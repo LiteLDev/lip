@@ -31,7 +31,7 @@ import java.util.regex.Pattern;
 
 /**
  * Verifies that the public Java API surface of {@code org.levimc.lip} (excluding {@code org.levimc.lip.internal.*})
- * matches {@code prot/sdk/java/org/levimc/lip/} verbatim: zero undeclared public types, zero missing types,
+ * matches {@code protocol/sdk/java/org/levimc/lip/} verbatim: zero undeclared public types, zero missing types,
  * and exact public constructors, fields, and methods on every public type.
  */
 public class ApiSurfaceTest {
@@ -42,10 +42,16 @@ public class ApiSurfaceTest {
 
     private static Path protJavaRoot() {
         String conformance = System.getProperty("lip.conformance");
-        Path repoRoot = conformance != null && !conformance.isEmpty()
-                ? new File(conformance).toPath().toAbsolutePath().normalize().getParent()
+        Path start = conformance != null && !conformance.isEmpty()
+                ? new File(conformance).toPath().toAbsolutePath().normalize()
                 : new File("../..").toPath().toAbsolutePath().normalize();
-        return repoRoot.resolve("prot/sdk/java");
+        for (Path dir = start; dir != null; dir = dir.getParent()) {
+            Path candidate = dir.resolve("protocol/sdk/java");
+            if (Files.isDirectory(candidate)) {
+                return candidate;
+            }
+        }
+        return start.resolve("protocol/sdk/java");
     }
 
     private static Path mainClassesRoot() throws Exception {
@@ -98,10 +104,10 @@ public class ApiSurfaceTest {
     @Test
     public void publicTypesMatchProtExactly() throws Exception {
         Path protRoot = protJavaRoot();
-        assertTrue("prot/sdk/java must exist: " + protRoot, Files.isDirectory(protRoot));
+        assertTrue("protocol/sdk/java must exist: " + protRoot, Files.isDirectory(protRoot));
 
         Set<String> expectedTopLevel = discoverNormativeTopLevelTypes(protRoot);
-        assertFalse("prot/sdk/java must declare public types", expectedTopLevel.isEmpty());
+        assertFalse("protocol/sdk/java must declare public types", expectedTopLevel.isEmpty());
 
         // Also collect public nested types declared in prot stubs (e.g. Cancel$Handle).
         Set<String> expectedAll = new TreeSet<>(expectedTopLevel);
@@ -128,7 +134,7 @@ public class ApiSurfaceTest {
         missing.removeAll(actualAll);
 
         assertEquals("Undeclared public types found outside org.levimc.lip.internal.*", Collections.emptySet(), undeclared);
-        assertEquals("Missing normative public types from prot/sdk/java", Collections.emptySet(), missing);
+        assertEquals("Missing normative public types from protocol/sdk/java", Collections.emptySet(), missing);
     }
 
     @Test
@@ -206,7 +212,7 @@ public class ApiSurfaceTest {
             }
         }
 
-        assertEquals("Public API member mismatches against prot/sdk/java", Collections.emptyList(), diffs);
+        assertEquals("Public API member mismatches against protocol/sdk/java", Collections.emptyList(), diffs);
     }
 
     private static String stripComments(String src) {

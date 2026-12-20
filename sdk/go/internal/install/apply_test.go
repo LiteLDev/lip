@@ -17,7 +17,7 @@ import (
 // Tests of deciding preserve and purge when a step runs, checking the write
 // rules at each write and by long names.
 
-// Preserve is decided when a file is written (prot/lip-workspace.7.scd,
+// Preserve is decided when a file is written (protocol/lip-workspace.7.scd,
 // "Installing and uninstalling").
 
 func TestInstallPreservedFileDeletedByPreInstallIsWrittenAndOwned(t *testing.T) {
@@ -48,7 +48,7 @@ func TestInstallPreservedFileCreatedByPreInstallIsKeptAndNotOwned(t *testing.T) 
 
 func TestInstallPreservedFileDeletedByPreInstallFailureUndoesTheWrite(t *testing.T) {
 	// The file written in place of the deleted one is undone; the deletion
-	// by the hook command is not (prot/lip-workspace.7.scd, "Atomicity" rule
+	// by the hook command is not (protocol/lip-workspace.7.scd, "Atomicity" rule
 	// 3).
 	h := newHarness(t)
 	h.addFile("cfg.ini", "user")
@@ -72,7 +72,7 @@ func TestApplyPurgeMatchingFileAnEarlierPackageWroteKeepsIt(t *testing.T) {
 	// a's preserved config/a.json exists when planned, but its pre_install
 	// deletes it, so a writes and owns it; b, uninstalled later in the
 	// operation, purges config/. Whether another package owns a file is
-	// decided when it is deleted (prot/lip-workspace.7.scd, "Installing and
+	// decided when it is deleted (protocol/lip-workspace.7.scd, "Installing and
 	// uninstalling" and "Atomicity").
 	for _, pattern := range []string{"config/*", "config/"} {
 		t.Run(pattern, func(t *testing.T) {
@@ -111,7 +111,7 @@ func TestApplyPurgeMatchingFileAnEarlierPackageWroteKeepsIt(t *testing.T) {
 func TestUninstallPurgeMatchingWhatPreUninstallCreatedDeletesIt(t *testing.T) {
 	// The paths purge matches are those that match when the step is carried
 	// out, including paths that hook commands of the operation created
-	// (prot/lip-workspace.7.scd, "Atomicity" rule 4).
+	// (protocol/lip-workspace.7.scd, "Atomicity" rule 4).
 	h := newHarness(t)
 	p := h.pkg(pkgmodel.Entry{Purge: []string{"bedrock_server.exe", "logs/"},
 		Hooks: pkgmodel.Hooks{PreUninstall: []string{"restore"}}}, nil)
@@ -163,7 +163,7 @@ func TestUninstallPurgeWithTrailingDotsInLiteralDirectoryMatchesNothing(t *testi
 
 // 8.3 short names (Windows): a path through the short name of a directory
 // names what the long name does, so the write rules and purge see it by its
-// long name (prot/lip-workspace.7.scd, "Installing and uninstalling").
+// long name (protocol/lip-workspace.7.scd, "Installing and uninstalling").
 
 func TestInstallDestThroughShortNameOfMetaThrowsWithoutWriting(t *testing.T) {
 	h := newHarness(t)
@@ -314,7 +314,7 @@ func TestInstallDestThroughShortNameInPathLongerThanMaxPathThrowsWhenOwned(t *te
 
 // A file system that ignores case (Windows, macOS by default): a path
 // spelled in another case names what the path does, so the write rules and
-// purge see it as the file system spells it (prot/lip-workspace.7.scd,
+// purge see it as the file system spells it (protocol/lip-workspace.7.scd,
 // "Installing and uninstalling").
 
 func TestInstallDestInMetaSpelledInAnotherCaseThrowsWithoutWriting(t *testing.T) {

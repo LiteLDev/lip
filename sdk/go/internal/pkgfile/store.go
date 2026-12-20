@@ -17,10 +17,10 @@ import (
 )
 
 // This file ports LockStore: the
-// state file <root>/.lip/state.json (prot/state.json.5.scd,
+// state file <root>/.lip/state.json (protocol/state.json.5.scd,
 // state.schema.json), a JSON file read and written through package doc.
 // A workspace without the state file has no installed packages, unless
-// it has a tooth_lock.json (prot/lip-compatibility.7.scd, "tooth_lock.json"),
+// it has a tooth_lock.json (protocol/lip-compatibility.7.scd, "tooth_lock.json"),
 // which the first state file written replaces (CommitStaged).
 //
 // Writing goes through a staged file: StageWorkspace writes
@@ -252,7 +252,7 @@ func (lf *lockFile) toModel() *pkgmodel.LockFile {
 				assetData[k] = append(json.RawMessage(nil), v...)
 			}
 		}
-		// Backward-compat normalization (prot/state.json.5.scd): when reading a
+		// Backward-compat normalization (protocol/state.json.5.scd): when reading a
 		// legacy state file with top-level "worlds" and no asset_data["mcworld"],
 		// normalize into asset_data["mcworld"] = {"worlds": <worlds>}.
 		if len(p.worlds) > 0 {
@@ -344,7 +344,7 @@ func validateEnvironment(side, platform string) error {
 // gameBuildRegex is the pattern of game.build in state.schema.json.
 var gameBuildRegex = regexp.MustCompile(`^[vV]?[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?$`)
 
-// validateGame checks the "game" of a state file (prot/state.json.5.scd,
+// validateGame checks the "game" of a state file (protocol/state.json.5.scd,
 // game); nil is none.
 func validateGame(side string, g *pkgmodel.LockedGame) error {
 	if g == nil {
@@ -369,7 +369,7 @@ func validateGame(side string, g *pkgmodel.LockedGame) error {
 }
 
 // ReadLegacyServer reads the packages of github.com/LiteLDev/bds that
-// earlier versions of lip recorded (prot/lip-compatibility.7.scd, "Packages
+// earlier versions of lip recorded (protocol/lip-compatibility.7.scd, "Packages
 // of the server"): lf without them, with the game that such a package stands
 // for unless lf records one. Their files are those of the server, which no
 // package owns. Two such packages are a *LockFormatError. LoadWorkspace and
@@ -426,7 +426,7 @@ func isServerRecord(p *pkgmodel.LockedPackage) bool {
 }
 
 // readLinuxX64 reads a state file of the server whose platform is
-// "linux-x64" (prot/lip-compatibility.7.scd, "Workspaces of linux-x64") as
+// "linux-x64" (protocol/lip-compatibility.7.scd, "Workspaces of linux-x64") as
 // the one with the platform "win-x64" in which the package of
 // github.com/LiteLDev/bds without a variant has the variant "linux"; true
 // when it did. Any other package, or such a package whose variants[""] has
@@ -681,7 +681,7 @@ func (s WorkspaceStore) StageWorkspace(root string, lf *pkgmodel.LockFile) error
 //
 // The first state file of a workspace whose state file was derived
 // from its tooth_lock.json replaces it: when no state file existed and
-// tooth_lock.json is one prot/lip-compatibility.7.scd, "tooth_lock.json"
+// tooth_lock.json is one protocol/lip-compatibility.7.scd, "tooth_lock.json"
 // reads, tooth_lock.json is deleted (best effort) once the state file is in
 // place.
 func (s WorkspaceStore) CommitStaged(root string) error {

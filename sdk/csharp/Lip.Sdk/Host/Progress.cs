@@ -67,7 +67,7 @@ public enum ProgressUnit {
   Commands,
 }
 
-/// The progress of a task of the SDK (prot/lip-sdk.3.scd, "Progress"), measured from counted
+/// The progress of a task of the SDK (protocol/lip-sdk.3.scd, "Progress"), measured from counted
 /// work, never from elapsed time: Id names the task (the bar), and records of the same Id replace
 /// each other; Package the package it is for ("<identity>@<version>"), if any; Current how much is
 /// done; Total how much there is, 0 when it is not known; Done is true once, when the task ends,

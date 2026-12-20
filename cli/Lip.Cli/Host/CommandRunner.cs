@@ -4,7 +4,7 @@ using Lip.Sdk.Host;
 
 namespace Lip.Cli.Host;
 
-/// Runs hook commands for the SDK (prot/lip-workspace.7.scd, "Terms" and "Running programs").
+/// Runs hook commands for the SDK (protocol/lip-workspace.7.scd, "Terms" and "Running programs").
 public class CommandRunner(Func<Stream>? openOutput = null, string platform = GameSetup.ServerPlatform)
     : ICommandRunner {
   public string Platform { get; } = platform;
