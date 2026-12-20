@@ -1,14 +1,18 @@
-name: Push Check
+name: Full Test
 
-# Runs after a change lands on main or release/*: end-to-end tests of lip on every platform it is
-# released for, install.sh against the latest release, and SDK packaging checks. A new push cancels
-# the run of the same branch that has not finished.
+# Runs the complete test suite:
+# - Nightly on main (schedule)
+# - On every push to release/* (cancelling an earlier unfinished run on the same branch)
+# - On demand (workflow_dispatch)
+# - As the pre-release gate invoked by release.yml (workflow_call)
 on:
+  schedule:
+    - cron: '0 0 * * *'
   push:
     branches:
-      - main
       - 'release/*'
   workflow_dispatch:
+  workflow_call:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -18,9 +22,191 @@ permissions:
   contents: read
 
 jobs:
+  # Validates prot/ against the standards of prot-coding: every manual page builds with scdoc,
+  # and every effects manifest declares all six surfaces.
+  prot:
+    name: prot
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - run: sudo apt-get update && sudo apt-get install -y scdoc
+
+      - run: |
+          for f in prot/*.scd; do
+            scdoc < "$f" > /dev/null || { echo "::error file=$f::scdoc failed"; exit 1; }
+          done
+
+      - run: python3 scripts/check-prot-effects.py
+
+  cli-lint:
+    name: cli / lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10
+
+      - run: |
+          dotnet format cli/Lip.Cli/Lip.Cli.csproj --verify-no-changes
+          dotnet format cli/tests/Lip.Cli.Tests/Lip.Cli.Tests.csproj --verify-no-changes
+
+      # install.sh runs in any POSIX shell (#!/bin/sh), so ShellCheck checks it as sh.
+      - run: shellcheck cli/install.sh
+
+      # Code style and the .NET analyzers at build time, with every warning failing the build.
+      - run: dotnet build cli/tests/Lip.Cli.Tests -warnaserror -p:EnforceCodeStyleInBuild=true
+
+  cli-test:
+    name: cli / test (${{ matrix.runs-on }})
+    runs-on: ${{ matrix.runs-on }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        runs-on:
+          - ubuntu-24.04-arm
+          - ubuntu-latest
+          - macos-15
+          - macos-15-intel
+          - windows-11-arm
+          - windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10
+
+      - run: dotnet test cli/tests/Lip.Cli.Tests --blame-hang --blame-hang-timeout 10m --blame-hang-dump-type none
+
+  sdk-csharp-lint:
+    name: sdk-csharp / lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10
+
+      - run: |
+          dotnet format sdk/csharp/Lip.Sdk/Lip.Sdk.csproj --verify-no-changes
+          dotnet format sdk/csharp/tests/Lip.Sdk.Tests/Lip.Sdk.Tests.csproj --verify-no-changes
+          dotnet format sdk/csharp/tests/Lip.Sdk.RegressionTests/Lip.Sdk.RegressionTests.csproj --verify-no-changes
+
+      - run: |
+          dotnet build sdk/csharp/Lip.Sdk -warnaserror -p:EnforceCodeStyleInBuild=true
+          dotnet build sdk/csharp/tests/Lip.Sdk.Tests -warnaserror -p:EnforceCodeStyleInBuild=true
+          dotnet build sdk/csharp/tests/Lip.Sdk.RegressionTests -warnaserror -p:EnforceCodeStyleInBuild=true
+
+  sdk-csharp-test:
+    name: sdk-csharp / test (${{ matrix.runs-on }})
+    runs-on: ${{ matrix.runs-on }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        runs-on:
+          - ubuntu-24.04-arm
+          - ubuntu-latest
+          - macos-15
+          - macos-15-intel
+          - windows-11-arm
+          - windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10
+
+      - run: dotnet test sdk/csharp/tests/Lip.Sdk.Tests --blame-hang --blame-hang-timeout 10m --blame-hang-dump-type none
+
+  # Live-network regression tests (GitHub, minecraft.net, upstream compatibility corpus).
+  sdk-csharp-regression:
+    name: sdk-csharp / regression (${{ matrix.runs-on }})
+    runs-on: ${{ matrix.runs-on }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        runs-on:
+          - ubuntu-latest
+          - macos-15
+          - windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10
+
+      - run: dotnet test sdk/csharp/tests/Lip.Sdk.RegressionTests --blame-hang --blame-hang-timeout 10m --blame-hang-dump-type none
+
+  sdk-go-test:
+    name: sdk-go / test (${{ matrix.runs-on }})
+    runs-on: ${{ matrix.runs-on }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        runs-on:
+          - ubuntu-latest
+          - macos-15
+          - windows-latest
+    defaults:
+      run:
+        working-directory: sdk/go
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: sdk/go/go.mod
+          cache-dependency-path: sdk/go/go.sum
+
+      - if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "::error::Unformatted Go files (run gofmt -w sdk/go):"
+            echo "$unformatted"
+            exit 1
+          fi
+
+      - run: go vet ./...
+
+      - run: go test ./...
+
+  sdk-java-test:
+    name: sdk-java / test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: sdk/java
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+          cache-dependency-path: |
+            sdk/java/*.gradle*
+            sdk/java/gradle/wrapper/gradle-wrapper.properties
+
+      - run: ./gradlew check
+
   # lip is not built for Linux on arm64: no Wine there runs a LeviLamina server (see the
   # job e2e).
   build:
+    name: cli / build (${{ matrix.runtime }}, ${{ matrix.runs-on }})
     runs-on: ${{ matrix.runs-on }}
     strategy:
       fail-fast: false
@@ -56,7 +242,7 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: lip-${{ github.sha }}-${{ matrix.runtime }}
+          name: lip-test-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.runtime }}
           path: bin/
 
   # The end-to-end test, on every system lip is released for: installs the lip that was built the
@@ -117,7 +303,7 @@ jobs:
 
       - uses: actions/download-artifact@v8
         with:
-          name: lip-${{ github.sha }}-${{ matrix.runtime }}
+          name: lip-test-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.runtime }}
           path: bin
 
       # The scripts the steps below run, in $RUNNER_TEMP/e2e, which every user can read.

@@ -123,12 +123,12 @@ for C#, and `gofmt` / `go vet` for `sdk/go/`.
 
 ### CI
 
-Pull requests are checked by `.github/workflows/pr-check.yml`, which runs path-filtered jobs and exposes a single
-`Merge Ready` status check for the repository ruleset:
+Pull requests to `main` and `release/*` are checked by `.github/workflows/pr-check.yml`, which runs path-filtered,
+offline checks and exposes a single `Merge Ready` status check for the repository ruleset:
 
 - `prot` validates `prot/*.scd` with `scdoc` and `prot/*effects.yaml` with `scripts/check-prot-effects.py`.
-- `cli / lint`, `cli / build`, and `cli / test` lint (`dotnet format`, `shellcheck`, analyzer build), publish trimmed binaries, and test `cli/` across Linux, macOS, and Windows.
-- `sdk-csharp / lint` and `sdk-csharp / test` lint and test `sdk/csharp/` across Linux, macOS, and Windows.
+- `cli / lint` and `cli / test` lint (`dotnet format`, `shellcheck`, analyzer build) and run offline `cli/` tests on Linux, macOS, and Windows.
+- `sdk-csharp / lint` and `sdk-csharp / test` lint (`Lip.Sdk`, `Lip.Sdk.Tests`, `Lip.Sdk.RegressionTests`) and run offline `Lip.Sdk.Tests` on Linux, macOS, and Windows.
 - `sdk-go / test` runs `gofmt`, `go vet`, and `go test` for `sdk/go/` on Linux, macOS, and Windows.
 - `sdk-java / test` runs `./gradlew check` for `sdk/java/` on Linux.
 
@@ -136,15 +136,17 @@ Pull requests are checked by `.github/workflows/pr-check.yml`, which runs path-f
 request, `sdk-java / test` fails when the file lists a case that the file on the base branch does not. Fix the
 case instead of listing it.
 
-`.github/workflows/push-check.yml` runs on every push to `main` or a `release/*` branch, and cancels the run of the same
-branch that has not finished. It builds `lip` and tests it end to end: it installs it as a user does (with `install.sh`
-on Linux and macOS, in new `ubuntu:latest` and `debian:stable-slim` containers on Linux, and with the Windows Installer
-package on Windows), as a user without administrator rights where it can, and runs a real server with it. It also
-installs the latest release with `install.sh` on Linux and macOS, and packs the C# (`dotnet pack`) and Java
+`.github/workflows/full-test.yml` runs the complete test suite nightly on `main`, on every push to a `release/*` branch
+(cancelling an earlier unfinished run on the same branch), on manual dispatch, and as the pre-release gate of
+`release.yml`. It runs all linters and unit/conformance tests across the full 6-runner matrix, the live-network
+`Lip.Sdk.RegressionTests`, trimmed self-contained builds for all 5 release targets, end-to-end tests of `lip`
+(installing it with `install.sh` in fresh `ubuntu:latest` and `debian:stable-slim` containers on Linux and as a
+standard user on macOS, or with the Windows Installer package as a standard user on Windows, and running a real
+LeviLamina server), `install.sh` against the latest release, and packaging checks for the C# (`dotnet pack`) and Java
 (`./gradlew publishToMavenLocal`) SDKs.
 
-Pull requests are squash-merged directly into `main` (e.g. `gh pr merge --squash`), so each one becomes a single commit
-on `main`. The title of a pull request follows [Conventional Commits](https://www.conventionalcommits.org/):
+Pull requests are squash-merged directly into `main` or `release/*` (e.g. `gh pr merge --squash`), so each one becomes
+a single commit. The title of a pull request follows [Conventional Commits](https://www.conventionalcommits.org/):
 the release notes, in the [Keep a Changelog](https://keepachangelog.com/) format, list it under Added (`feat`),
 Fixed (`fix`), Changed (`perf`, `refactor`, `revert`, and a breaking change, `type!`) or Removed (a breaking change
 that removes something), and leave out `docs`, `ci`, `test`, `chore`, `style` and `build`.
@@ -152,7 +154,10 @@ that removes something), and leave out `docs`, `ci`, `test`, `chore`, `style` an
 ## Releasing
 
 `lip` and the three SDKs share one version, `X.Y.Z` (with a suffix such as `-beta.1` for a prerelease), and are
-released together by pushing the tag `vX.Y.Z` to the commit to release. `.github/workflows/release.yml` then:
+released together by manually triggering `.github/workflows/release.yml` (`workflow_dispatch`) on a `release/*` branch
+with `version` set to `X.Y.Z` (without a leading `v`). Do not push `v*` or `sdk/go/v*` tags manually: `release.yml`
+validates the branch, SemVer version, unused tags, and Go module path, runs `.github/workflows/full-test.yml` against
+the exact commit being released, and only pushes the tags and publishes if every check passes:
 
 | What | Released as |
 |---|---|

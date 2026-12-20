@@ -187,7 +187,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - run: sudo apt-get install -y scdoc
+      - run: sudo apt-get update && sudo apt-get install -y scdoc
 
       - run: |
           for f in prot/*.scd; do
@@ -196,8 +196,9 @@ jobs:
 
       - run: python3 scripts/check-prot-effects.py
 
-  # Lints, builds (trimmed, self-contained), and tests lip (cli/) on pull requests affecting
-  # the CLI, the C# SDK it references, or the shared protocol/build files.
+  # Lints and tests lip (cli/) on pull requests affecting the CLI, the C# SDK it references, or
+  # the shared protocol/build files. Trimmed self-contained builds and the full 6-runner matrix run
+  # in full-test.yml.
   cli-lint:
     name: cli / lint
     needs: changes
@@ -220,43 +221,6 @@ jobs:
       # Code style and the .NET analyzers at build time, with every warning failing the build.
       - run: dotnet build cli/tests/Lip.Cli.Tests -warnaserror -p:EnforceCodeStyleInBuild=true
 
-  cli-build:
-    name: cli / build (${{ matrix.runtime }}, ${{ matrix.runs-on }})
-    needs: changes
-    if: needs.changes.outputs.cli == 'true'
-    runs-on: ${{ matrix.runs-on }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runtime: linux-x64
-            runs-on: ubuntu-latest
-          - runtime: osx-arm64
-            runs-on: macos-15
-          - runtime: osx-x64
-            runs-on: macos-15-intel
-          - runtime: win-arm64
-            runs-on: windows-11-arm
-          - runtime: win-x64
-            runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: 10
-
-      # Self-contained: lip needs no .NET runtime where it runs.
-      - run: dotnet publish cli/Lip.Cli -o bin -r ${{ matrix.runtime }} --self-contained -p:DebugType=embedded
-
-      # The tests that run lip as a program, with the lip published above: trimmed, as released.
-      - shell: bash
-        run: |
-          dir=$(cd bin && { pwd -W 2>/dev/null || pwd; })
-          exe=$( [ -f bin/lip.exe ] && echo lip.exe || echo lip )
-          LIP_TEST_EXECUTABLE="$dir/$exe" \
-            dotnet test cli/tests/Lip.Cli.Tests --filter FullyQualifiedName~UsageErrorTests
-
   cli-test:
     name: cli / test (${{ matrix.runs-on }})
     needs: changes
@@ -268,11 +232,8 @@ jobs:
       fail-fast: false
       matrix:
         runs-on:
-          - ubuntu-24.04-arm
           - ubuntu-latest
           - macos-15
-          - macos-15-intel
-          - windows-11-arm
           - windows-latest
     steps:
       - uses: actions/checkout@v7
@@ -285,8 +246,9 @@ jobs:
       # job fails.
       - run: dotnet test cli/tests/Lip.Cli.Tests --blame-hang --blame-hang-timeout 10m --blame-hang-dump-type none
 
-  # Lints and tests the C# SDK (sdk/csharp/) on pull requests affecting it or the shared
-  # protocol/build files. Packing Lip.Sdk runs in push-check.yml.
+  # Lints and runs offline tests for the C# SDK (sdk/csharp/) on pull requests affecting it or the
+  # shared protocol/build files. Live-network Lip.Sdk.RegressionTests, the full 6-runner matrix,
+  # and packing Lip.Sdk run in full-test.yml.
   sdk-csharp-lint:
     name: sdk-csharp / lint
     needs: changes
@@ -321,11 +283,8 @@ jobs:
       fail-fast: false
       matrix:
         runs-on:
-          - ubuntu-24.04-arm
           - ubuntu-latest
           - macos-15
-          - macos-15-intel
-          - windows-11-arm
           - windows-latest
     steps:
       - uses: actions/checkout@v7
@@ -336,9 +295,7 @@ jobs:
 
       # When no test ends within ten minutes, the tests that were running are named and the
       # job fails.
-      - run: |
-          dotnet test sdk/csharp/tests/Lip.Sdk.Tests --blame-hang --blame-hang-timeout 10m --blame-hang-dump-type none
-          dotnet test sdk/csharp/tests/Lip.Sdk.RegressionTests --blame-hang --blame-hang-timeout 10m --blame-hang-dump-type none
+      - run: dotnet test sdk/csharp/tests/Lip.Sdk.Tests --blame-hang --blame-hang-timeout 10m --blame-hang-dump-type none
 
   # Checks and tests the Go SDK (sdk/go/) on each system the launchers that use it run on.
   # Its tests read the shared fixtures in conformance/.
@@ -434,7 +391,6 @@ jobs:
       - changes
       - prot
       - cli-lint
-      - cli-build
       - cli-test
       - sdk-csharp-lint
       - sdk-csharp-test
@@ -447,7 +403,6 @@ jobs:
           RESULT_CHANGES: ${{ needs.changes.result }}
           RESULT_PROT: ${{ needs.prot.result }}
           RESULT_CLI_LINT: ${{ needs.cli-lint.result }}
-          RESULT_CLI_BUILD: ${{ needs.cli-build.result }}
           RESULT_CLI_TEST: ${{ needs.cli-test.result }}
           RESULT_SDK_CSHARP_LINT: ${{ needs.sdk-csharp-lint.result }}
           RESULT_SDK_CSHARP_TEST: ${{ needs.sdk-csharp-test.result }}
@@ -462,7 +417,6 @@ jobs:
               ("changes", os.environ["RESULT_CHANGES"], {"success"}),
               ("prot", os.environ["RESULT_PROT"], {"success", "skipped"}),
               ("cli / lint", os.environ["RESULT_CLI_LINT"], {"success", "skipped"}),
-              ("cli / build", os.environ["RESULT_CLI_BUILD"], {"success", "skipped"}),
               ("cli / test", os.environ["RESULT_CLI_TEST"], {"success", "skipped"}),
               ("sdk-csharp / lint", os.environ["RESULT_SDK_CSHARP_LINT"], {"success", "skipped"}),
               ("sdk-csharp / test", os.environ["RESULT_SDK_CSHARP_TEST"], {"success", "skipped"}),
