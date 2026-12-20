@@ -190,11 +190,12 @@ internal partial class McmodInstaller(
         activeOwners.OwnerOf(path) is string owner
         && !PackageNames.AreEqual(owner, package.Identity);
 
+    SpellingCache names = new(_fs);
     Dictionary<string, FileOverride> overrideByPath = new(paths.Comparer);
     if (package.Overrides is not null) {
       foreach (FileOverride item in package.Overrides) {
         string normalized = NormalizeRelative(item.Path);
-        string resolved = LongName(root, normalized, paths) ?? normalized;
+        string resolved = LongName(root, normalized, paths, names) ?? normalized;
         overrideByPath[resolved] = item;
       }
     }
@@ -207,7 +208,7 @@ internal partial class McmodInstaller(
     List<string> ownedToDelete = [];
     foreach (string recorded in package.Files.Select(NormalizeRelative)) {
       // A path whose long name cannot be read is not deleted: it might name .lip.
-      string file = LongName(root, recorded, paths) ?? "";
+      string file = LongName(root, recorded, paths, names) ?? "";
       if (!IsSafeRelativePath(file) || paths.IsLipPath(file)
           || IsOwnedByAnother(file)) {
         RunTrace.Write("install", $"{package.Identity}: not deleting {recorded}: it is not a"
@@ -333,7 +334,11 @@ internal partial class McmodInstaller(
     List<string> owned = [];
     HashSet<string> ownedSet = new(paths.Comparer);
     List<FileOverride> overrides = [];
+    SpellingCache names = new(_fs);
     foreach (PlannedStep step in plan.Steps) {
+      if (step is not WriteStep) {
+        names.Clear();
+      }
       cancellationToken.ThrowIfCancellationRequested();
       switch (step) {
         case ScriptStep script:
@@ -350,7 +355,7 @@ internal partial class McmodInstaller(
             // directory that an earlier write or a hook command created can give a short name in
             // it a meaning it did not have when the plan was made (prot/lip-workspace.7.scd,
             // "Installing and uninstalling").
-            string target = LongName(plan.Root, write.Target, paths)
+            string target = LongName(plan.Root, write.Target, paths, names)
                 ?? throw new McmodInstallException(
                     $"Cannot install {plan.Name}: lip cannot tell which file '{write.Target}'"
                     + " names, as it cannot read the long name of a short name in it, so it"
@@ -408,6 +413,8 @@ internal partial class McmodInstaller(
                   $"Cannot install {plan.Name}: lip cannot write '{target}'.", ex,
                   ErrorCodes.PkgOperationFailed);
             }
+
+            names.Written(plan.Root, target);
 
             // The files of a world are owned by no package.
             if (!write.Owned) {
@@ -649,10 +656,11 @@ internal partial class McmodInstaller(
       string root, IEnumerable<LockedPackage> packages, LipEnvironment environment) {
     string full = _fs.Path.GetFullPath(root);
     WorkspacePaths paths = WorkspacePaths.For(environment);
+    SpellingCache names = new(_fs);
     FileOwners owners = new(paths);
     foreach (LockedPackage package in packages) {
       foreach (string file in package.Files.Select(NormalizeRelative)) {
-        owners.Add(LongName(full, file, paths) ?? file, package.Identity);
+        owners.Add(LongName(full, file, paths, names) ?? file, package.Identity);
       }
     }
 
@@ -771,6 +779,7 @@ internal partial class McmodInstaller(
     List<string> order = [];
     Dictionary<string, (string Target, ISource Source, string Key, bool Owned, bool SkipIfExists)> targets =
         new(paths.Comparer);
+    SpellingCache names = new(_fs);
     void Add(string target, ISource from, string key, bool owned = true, bool skipIfExists = false) {
       // "a/./b" is "a/b". Windows drops trailing dots and spaces, which would alias another
       // path, e.g. one in .lip or owned by another package, and takes ':' for an alternate data
@@ -792,7 +801,7 @@ internal partial class McmodInstaller(
             + " Report this to the author of the package.",
             code: ErrorCodes.PkgFileConflict);
       }
-      target = LongName(root, string.Join('/', segments), paths)
+      target = LongName(root, string.Join('/', segments), paths, names)
           ?? throw new McmodInstallException(
               $"Cannot install {label}: lip cannot tell which file '{target}' names, as it"
               + " cannot read the long name of a short name in it.");
@@ -885,7 +894,7 @@ internal partial class McmodInstaller(
     foreach (LockedPackage locked in context.Lock.Packages
         .Where(p => !PackageNames.AreEqual(p.Identity, package.Identity))) {
       foreach (string file in locked.Files.Select(NormalizeRelative)) {
-        owners[LongName(root, file, paths) ?? file] = locked.Identity;
+        owners[LongName(root, file, paths, names) ?? file] = locked.Identity;
       }
     }
 
@@ -1163,6 +1172,89 @@ internal partial class McmodInstaller(
               root,
               relative.TrimEnd('/').Replace('/', _fs.Path.DirectorySeparatorChar)));
 
+  /// A SpellingCache belongs to one read-only pass or one uninterrupted run of writes. Never share
+  /// it between plans or across hook commands.
+  private sealed class SpellingCache(IFileSystem fs) {
+    private readonly Dictionary<string, DirectoryNames> _dirs = new(StringComparer.Ordinal);
+
+    public DirectoryNames? GetOrRead(string directory, WorkspacePaths paths, out bool failed) {
+      failed = false;
+      if (_dirs.TryGetValue(directory, out DirectoryNames? cached)) {
+        return cached;
+      }
+
+      DirectoryNames? entry = ReadDirectory(fs, directory, paths, out failed);
+      if (entry is not null) {
+        _dirs[directory] = entry;
+      }
+      return entry;
+    }
+
+    /// Remember newly created ancestors as well as the leaf. Directories not listed yet will pick
+    /// up their children on the first read.
+    public void Written(string root, string target) {
+      if (_dirs.Count == 0 || !IsSafeRelativePath(target)) {
+        return;
+      }
+
+      string directory = root;
+      foreach (string name in target.Split('/')) {
+        if (_dirs.TryGetValue(directory, out DirectoryNames? entry)) {
+          entry.Add(name);
+        }
+        directory = fs.Path.Join(directory, name);
+      }
+    }
+
+    public void Clear() => _dirs.Clear();
+  }
+
+  private sealed class DirectoryNames(WorkspacePaths paths) {
+    public HashSet<string> Exact { get; } = new(StringComparer.Ordinal);
+    public Dictionary<string, List<string>>? PathFolded { get; } =
+        paths.IgnoresCase ? new(paths.Comparer) : null;
+    public Dictionary<string, string> FileSystemFolded { get; } =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    public void Add(string name) {
+      if (!Exact.Add(name)) {
+        return;
+      }
+      if (PathFolded is not null) {
+        if (!PathFolded.TryGetValue(name, out List<string>? list)) {
+          list = [];
+          PathFolded[name] = list;
+        }
+        list.Add(name);
+      }
+      FileSystemFolded.TryAdd(name.Normalize(), name);
+    }
+  }
+
+  private static DirectoryNames? ReadDirectory(
+      IFileSystem fs, string directory, WorkspacePaths paths, out bool failed) {
+    failed = false;
+    List<string> names;
+    try {
+      if (!fs.Directory.Exists(directory)) {
+        return null;
+      }
+      names = [.. fs.Directory.EnumerateFileSystemEntries(directory)
+          .Select(p => fs.Path.GetFileName(p))];
+    }
+    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+      RunTrace.Write("install", $"Cannot list {directory}: {ex.Message}");
+      failed = true;
+      return null;
+    }
+
+    DirectoryNames entry = new(paths);
+    foreach (string name in names) {
+      entry.Add(name);
+    }
+    return entry;
+  }
+
   /// A workspace-relative path with each 8.3 short name in it replaced by the long name it
   /// stands for, on Windows: "LIP~1/state.json" is ".lip/state.json" when ".lip" has the
   /// short name "LIP~1". Only names that exist can be short names, and every short name contains
@@ -1174,14 +1266,15 @@ internal partial class McmodInstaller(
   /// case-insensitive, each name in the path that exists is spelled as the file system has it
   /// (Spelled): ".LIP/lock" is ".lip/lock" when ".lip" exists. Throws AmbiguousPathException when
   /// the path names more than one existing file or directory.
-  private string? LongName(string root, string relative, WorkspacePaths paths) {
+  private string? LongName(
+      string root, string relative, WorkspacePaths paths, SpellingCache? cache = null) {
     if (!IsSafeRelativePath(relative.TrimEnd('/'))) {
       return relative;
     }
     if (!paths.OnWindows) {
       bool fileSystemIgnoresCase = IgnoresCase(root);
       return fileSystemIgnoresCase || paths.IgnoresCase
-          ? Spelled(root, relative, paths, fileSystemIgnoresCase)
+          ? Spelled(root, relative, paths, fileSystemIgnoresCase, cache)
           : relative;
     }
     if (!relative.Contains('~')) {
@@ -1221,39 +1314,42 @@ internal partial class McmodInstaller(
   /// layout"); on a file system that ignores case, it is also the name the file system finds for
   /// it. Null when a directory on the way cannot be listed: such a path cannot be checked.
   private string? Spelled(
-      string root, string relative, WorkspacePaths paths, bool fileSystemIgnoresCase) {
+      string root,
+      string relative,
+      WorkspacePaths paths,
+      bool fileSystemIgnoresCase,
+      SpellingCache? cache = null) {
     string[] segments = relative.TrimEnd('/').Split('/');
     string directory = root;
     for (int i = 0; i < segments.Length; i++) {
-      List<string> names;
-      try {
-        if (!_fs.Directory.Exists(directory)) {
-          break;
-        }
-        names = [.. _fs.Directory.EnumerateFileSystemEntries(directory)
-            .Select(p => _fs.Path.GetFileName(p))];
-      }
-      catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
-        RunTrace.Write("install", $"Cannot list {directory} to spell {relative}: {ex.Message}");
+      DirectoryNames? entry = cache is not null
+          ? cache.GetOrRead(directory, paths, out bool failed)
+          : ReadDirectory(_fs, directory, paths, out failed);
+      if (failed) {
         return null;
+      }
+      if (entry is null) {
+        break;
       }
 
       string segment = segments[i];
       string? name;
       if (paths.IgnoresCase) {
-        List<string> equal = [.. names.Where(n => paths.AreEqual(n, segment))];
-        if (equal.Count > 1) {
-          throw new AmbiguousPathException(
-              string.Join('/', [.. segments[..i], segment]),
-              [.. equal.Order(StringComparer.Ordinal)]);
+        if (entry.PathFolded!.TryGetValue(segment, out List<string>? equal)) {
+          if (equal.Count > 1) {
+            throw new AmbiguousPathException(
+                string.Join('/', [.. segments[..i], segment]),
+                [.. equal.Order(StringComparer.Ordinal)]);
+          }
+          name = equal[0];
+        } else {
+          name = null;
         }
-        name = equal.FirstOrDefault();
       } else {
-        name = names.FirstOrDefault(n => n == segment);
+        name = entry.Exact.Contains(segment) ? segment : null;
       }
       if (name is null && fileSystemIgnoresCase) {
-        name = names.FirstOrDefault(n => string.Equals(
-            n.Normalize(), segment.Normalize(), StringComparison.OrdinalIgnoreCase));
+        entry.FileSystemFolded.TryGetValue(segment.Normalize(), out name);
       }
       if (name is null) {
         break;
