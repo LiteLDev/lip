@@ -473,6 +473,7 @@ func (in *Installer) plan(ctx context.Context, pkg *Package, m *mounted, root st
 	var order []string           // pathKeys, first seen first
 	first := map[string]string{} // pathKey -> the target as first spelled
 	targets := map[string]targetSpec{}
+	names := make(spellingCache)
 
 	addSpec := func(spec targetSpec) error {
 		target := spec.target
@@ -511,7 +512,7 @@ func (in *Installer) plan(ctx context.Context, pkg *Package, m *mounted, root st
 				" space, or contains ':'). Report this to the author of the package.", lbl, target),
 				Code: lip.CodeFileConflict}
 		}
-		long, ok := in.longName(root, strings.Join(segments, "/"))
+		long, ok := in.resolveName(root, strings.Join(segments, "/"), names)
 		if !ok {
 			return &Error{Msg: fmt.Sprintf("Cannot install %s: the package manager cannot tell which file '%s' names, as"+
 				" it cannot read the long name of a short name in it.", lbl, target)}
@@ -639,7 +640,7 @@ func (in *Installer) plan(ctx context.Context, pkg *Package, m *mounted, root st
 		for _, recorded := range locked.Files {
 			file := normalizeRelative(recorded)
 			if !isAbsoluteSlash(file) {
-				if long, ok := in.longName(root, file); ok {
+				if long, ok := in.resolveName(root, file, names); ok {
 					file = long
 				}
 			}
@@ -795,11 +796,12 @@ func (in *Installer) PlanUninstall(ctx context.Context, view *View, opts Options
 		owner, ok := activeOwners.OwnerOf(path)
 		return ok && !ref.NamesEqual(owner, identity)
 	}
+	names := make(spellingCache)
 	overrideByPath := map[string]pkgmodel.FileOverride{}
 	for _, o := range pkg.Overrides {
 		file := normalizeRelative(o.Path)
 		if !isAbsoluteSlash(file) {
-			if long, ok := in.longName(root, file); ok {
+			if long, ok := in.resolveName(root, file, names); ok {
 				file = long
 			}
 		}
@@ -828,7 +830,7 @@ func (in *Installer) PlanUninstall(ctx context.Context, view *View, opts Options
 		} else {
 			// A path whose long name cannot be read is not deleted: it might name
 			// .lip.
-			long, ok := in.longName(root, file)
+			long, ok := in.resolveName(root, file, names)
 			if !ok {
 				continue
 			}
@@ -1124,7 +1126,11 @@ func (in *Installer) Apply(ctx context.Context, tx *txn.Transaction, plan *Plan,
 	}
 	defer closeBars()
 
+	names := make(spellingCache)
 	for _, step := range plan.Steps {
+		if _, writing := step.(*WriteStep); !writing {
+			clear(names)
+		}
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
@@ -1147,7 +1153,7 @@ func (in *Installer) Apply(ctx context.Context, tx *txn.Transaction, plan *Plan,
 			target := s.Target
 			if !isAbsoluteSlash(target) {
 				var ok bool
-				target, ok = in.longName(plan.Root, s.Target)
+				target, ok = in.resolveName(plan.Root, s.Target, names)
 				if !ok {
 					return nil, &Error{Msg: fmt.Sprintf("Cannot install %s: the package manager cannot tell which file '%s'"+
 						" names, as it cannot read the long name of a short name in it, so it does not"+
@@ -1211,6 +1217,9 @@ func (in *Installer) Apply(ctx context.Context, tx *txn.Transaction, plan *Plan,
 				}
 				return nil, &Error{Msg: fmt.Sprintf("Cannot install %s: the package manager cannot write '%s'.",
 					plan.Name, target), Err: err}
+			}
+			if !isAbsoluteSlash(target) {
+				names.written(plan.Root, target)
 			}
 			placed++
 			if s.Unowned {
