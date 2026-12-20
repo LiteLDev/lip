@@ -196,7 +196,7 @@ public sealed class EngineFactoryTests : IDisposable {
   [Fact]
   public async Task StateJson_LegacyWorlds_NormalizedIntoAssetDataAndNotReEmitted() {
     Directory.CreateDirectory(Path.Join(_root, ".lip"));
-    string worldRef = new Uri(Path.Join(_incoming, "worldpkg.zip")).AbsoluteUri;
+    string worldPkgRef = new Uri(Path.Join(_incoming, "worldpkg.zip")).AbsoluteUri;
     File.WriteAllText(Path.Join(_root, ".lip", "state.json"), $$"""
         {
           "format": 4,
@@ -213,7 +213,7 @@ public sealed class EngineFactoryTests : IDisposable {
               },
               "variant": "",
               "explicit": true,
-              "ref": "{{worldRef}}",
+              "ref": "{{worldPkgRef}}",
               "files": [],
               "worlds": [ "worlds/MyWorld" ]
             }
