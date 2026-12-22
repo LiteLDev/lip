@@ -68,7 +68,7 @@ SDKs implement it for programs other than `lip`, such as [LeviLauncher](https://
 |---|---|---|
 | C# | [`sdk/csharp`](sdk/csharp) | NuGet [`Lip.Sdk`](https://www.nuget.org/packages/Lip.Sdk) |
 | Go | [`sdk/go`](sdk/go) | `go get github.com/LiteLDev/lip/sdk/go@vX.Y.Z` |
-| Java | [`sdk/java`](sdk/java) | `com.github.LiteLDev.lip:lip-sdk:vX.Y.Z` from [JitPack](https://jitpack.io/#LiteLDev/lip) |
+| Java | [`sdk/java`](sdk/java) | `com.github.LiteLDev:lip:vX.Y.Z` from [JitPack](https://jitpack.io/#LiteLDev/lip) |
 
 The three SDKs have the same capabilities, with the same names in each language's casing, defined by
 [lip-sdk(3)](protocol/lip-sdk.3.scd). They are released with `lip`, with the same version.
