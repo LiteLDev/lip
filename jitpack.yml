@@ -1,6 +1,9 @@
 # JitPack builds the Java SDK (sdk/java) from a tag of this repository and serves it as
-# com.github.LiteLDev.lip:lip-sdk:<tag> (sdk/java/README.md). $VERSION is the tag being built.
-jdk:
-  - openjdk21
+# com.github.LiteLDev:lip:<tag> (sdk/java/README.md).
+#
+# Avoid `jdk: - openjdk21`: JitPack's SDKMAN OpenJDK 21 mapping is unreliable (either resolving to an
+# unavailable version or getting reset back to JDK 17 by JitPack's default before_install). Instead,
+# download Eclipse Temurin 21 directly from Adoptium when the active JDK is not already 21.
 install:
-  - cd sdk/java && ./gradlew publishToMavenLocal -Pgroup=com.github.LiteLDev.lip -PlipVersion=$VERSION -x test
+  - 'if ! java -version 2>&1 | head -n 1 | grep -Fq ''"21.''; then curl -fsSL --retry 5 --retry-delay 5 -o /tmp/temurin21.tgz https://api.adoptium.net/v3/binary/latest/21/ga/linux/x64/jdk/hotspot/normal/eclipse && rm -rf /tmp/temurin21 && mkdir -p /tmp/temurin21 && tar -xzf /tmp/temurin21.tgz -C /tmp/temurin21 --strip-components=1; fi'
+  - 'if [ -d /tmp/temurin21 ]; then export JAVA_HOME=/tmp/temurin21 PATH="/tmp/temurin21/bin:$PATH"; fi; java -version && cd sdk/java && ./gradlew publishToMavenLocal -Pgroup="${GROUP:-com.github.LiteLDev}" -PlipArtifactId="${ARTIFACT:-lip}" -PlipVersion="${VERSION:-0.0.0-SNAPSHOT}" -x test --no-daemon'

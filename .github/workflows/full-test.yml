@@ -637,4 +637,11 @@ jobs:
             sdk/java/*.gradle*
             sdk/java/gradle/wrapper/gradle-wrapper.properties
 
-      - run: ./gradlew publishToMavenLocal -Pgroup=com.github.LiteLDev.lip -PlipVersion=0.0.0-SNAPSHOT -x test
+      - run: |
+          ./gradlew publishToMavenLocal \
+            -Pgroup=com.github.LiteLDev \
+            -PlipArtifactId=lip \
+            -PlipVersion=0.0.0-SNAPSHOT \
+            -x test
+          test -f "$HOME/.m2/repository/com/github/LiteLDev/lip/0.0.0-SNAPSHOT/lip-0.0.0-SNAPSHOT.jar"
+          test -f "$HOME/.m2/repository/com/github/LiteLDev/lip/0.0.0-SNAPSHOT/lip-0.0.0-SNAPSHOT.pom"

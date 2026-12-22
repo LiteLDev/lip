@@ -342,9 +342,10 @@ jobs:
           git tag "$TAG" "$GITHUB_SHA"
           git push origin "refs/tags/$TAG"
 
-  # The Java SDK: JitPack builds com.github.LiteLDev.lip:lip-sdk from the tag, with jitpack.yml, when
-  # it is first asked for. Asking for it here has the build ready for the launchers. A failure does not
-  # fail the release: JitPack builds it on the first request of a user anyway.
+  # The Java SDK: JitPack builds com.github.LiteLDev:lip from the tag, with jitpack.yml, when an
+  # artifact is first requested. Requesting the POM here triggers the build and has it ready for
+  # the launchers, then polling /api/builds verifies that JitPack finished with status "ok". A
+  # failure does not fail the release: JitPack builds on demand for consumers anyway.
   jitpack:
     runs-on: ubuntu-latest
     needs:
@@ -354,7 +355,32 @@ jobs:
       - env:
           TAG: ${{ needs.validate.outputs.tag }}
         run: |
-          url="https://jitpack.io/api/builds/com.github.LiteLDev/lip/$TAG"
-          if ! curl -fsS --retry 3 --max-time 900 "$url"; then
-            echo "::warning::JitPack did not build $TAG ($url)."
-          fi
+          pom_url="https://jitpack.io/com/github/LiteLDev/lip/$TAG/lip-$TAG.pom"
+          status_url="https://jitpack.io/api/builds/com.github.LiteLDev/lip/$TAG"
+          log_url="https://jitpack.io/com/github/LiteLDev/lip/$TAG/build.log"
+
+          echo "Triggering JitPack build via $pom_url"
+          curl -fsSL --retry 3 --max-time 600 "$pom_url" > /dev/null || true
+
+          status="unknown"
+          for attempt in $(seq 1 30); do
+            body="$(curl -fsSL --retry 3 --max-time 30 "$status_url" || true)"
+            status="$(python3 -c 'import json, sys
+          try:
+              print(json.loads(sys.argv[1]).get("status", "unknown"))
+          except Exception:
+              print("unknown")
+          ' "$body")"
+            echo "Attempt $attempt: JitPack build status for $TAG is '$status'"
+            if [ "$status" = "ok" ]; then
+              echo "JitPack build succeeded for com.github.LiteLDev:lip:$TAG"
+              exit 0
+            fi
+            if [ "$status" = "error" ] || [ "$status" = "Error" ]; then
+              echo "::warning::JitPack build failed for $TAG (status=$status). See $log_url"
+              exit 0
+            fi
+            sleep 15
+          done
+
+          echo "::warning::JitPack did not report status=ok for $TAG within timeout (last status=$status). See $log_url"

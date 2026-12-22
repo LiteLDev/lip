@@ -12,7 +12,7 @@ or an idea before a large change, so that we can agree on it first. `lip` follow
 | `tests/sdk/conformance/` | Fixtures of the protocol, shared by every implementation | LGPL-3.0-only |
 | `sdk/csharp/` | The C# SDK, the NuGet package `Lip.Sdk` | LGPL-3.0-only |
 | `sdk/go/` | The Go SDK, the module `github.com/LiteLDev/lip/sdk/go` | LGPL-3.0-only |
-| `sdk/java/` | The Java SDK, `com.github.LiteLDev.lip:lip-sdk` on JitPack | LGPL-3.0-only |
+| `sdk/java/` | The Java SDK, `com.github.LiteLDev:lip` on JitPack | LGPL-3.0-only |
 | `sdk/csharp/tests/` | The tests of the C# SDK | GPL-3.0-only |
 | `cli/` | `lip`, the command-line program, built on the C# SDK, with its tests, its installer and `install.sh` | GPL-3.0-only |
 
@@ -101,10 +101,10 @@ The Java SDK (`sdk/java/`) needs JDK 21. Its tests read the fixtures in `tests/s
 ```
 cd sdk/java
 ./gradlew check                                 # build, tests and checks
-./gradlew publishToMavenLocal -Pgroup=com.github.LiteLDev.lip -PlipVersion=0.0.0-SNAPSHOT   # as JitPack builds it
+./gradlew publishToMavenLocal -Pgroup=com.github.LiteLDev -PlipArtifactId=lip -PlipVersion=0.0.0-SNAPSHOT   # as JitPack builds it
 ```
 
-The second puts it in `~/.m2/repository/com/github/LiteLDev/lip/lip-sdk/`, where a Gradle build that has
+The second puts it in `~/.m2/repository/com/github/LiteLDev/lip/`, where a Gradle build that has
 `mavenLocal()` finds it.
 
 ### Pre-commit
@@ -164,7 +164,7 @@ the exact commit being released, and only pushes the tags and publishes if every
 | `lip` | The archives and Windows Installer packages of the GitHub release `vX.Y.Z` |
 | The C# SDK | The NuGet package `Lip.Sdk`, version `X.Y.Z`, on nuget.org (by trusted publishing; no secret) |
 | The Go SDK | `github.com/LiteLDev/lip/sdk/go`, version `vX.Y.Z`, by the tag `sdk/go/vX.Y.Z` that it pushes |
-| The Java SDK | `com.github.LiteLDev.lip:lip-sdk:vX.Y.Z`, which JitPack builds from the tag with `jitpack.yml` |
+| The Java SDK | `com.github.LiteLDev:lip:vX.Y.Z`, which JitPack builds from the tag with `jitpack.yml` |
 
 Only the build of `lip` gets the CurseForge API key (the secret `CURSEFORGE_API_KEY`, passed as
 `-p:CurseForgeApiKey`); the NuGet package is packed without it, and the workflow fails if it finds the key in it.

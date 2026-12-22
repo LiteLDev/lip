@@ -9,7 +9,7 @@ lip-sdk - the API of the lip SDKs for C#, Go and Java, in neutral terms
 ```
 C#    dotnet add package Lip.Sdk              using Lip.Sdk.Engine;
 Go    go get github.com/LiteLDev/lip/sdk/go   import "github.com/LiteLDev/lip/sdk/go/engine"
-Java  com.github.LiteLDev.lip:lip-sdk         import org.levimc.lip.engine.Engine;
+Java  com.github.LiteLDev:lip                 import org.levimc.lip.engine.Engine;
 ```
 
 # DESCRIPTION

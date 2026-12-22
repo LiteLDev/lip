@@ -20,12 +20,12 @@ dependencyResolutionManagement {
 
 // build.gradle
 dependencies {
-    implementation 'com.github.LiteLDev.lip:lip-sdk:vX.Y.Z'
+    implementation 'com.github.LiteLDev:lip:vX.Y.Z'
 }
 ```
 
 `jitpack.yml` at the root of the repository builds it: `./gradlew publishToMavenLocal
--Pgroup=com.github.LiteLDev.lip -PlipVersion=<tag>` in this directory. Without these properties the coordinates
+-Pgroup=com.github.LiteLDev -PlipArtifactId=lip -PlipVersion=<tag>` in this directory. Without these properties the coordinates
 are `org.levimc:lip-sdk:0.0.0-SNAPSHOT`. The SDK depends on Gson and OkHttp (`api` dependencies).
 
 Each module of `lip-sdk(3)` is the package `org.levimc.lip.<module>`, such as `org.levimc.lip.catalog`, with
@@ -41,7 +41,7 @@ substitute it for the published module, for example behind a property:
 if (providers.gradleProperty('lip.local').getOrElse('false') == 'true') {
     includeBuild('../lip/sdk/java') {
         dependencySubstitution {
-            substitute module('com.github.LiteLDev.lip:lip-sdk') using project(':')
+            substitute module('com.github.LiteLDev:lip') using project(':')
         }
     }
 }

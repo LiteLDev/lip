@@ -6,8 +6,9 @@ plugins {
     id 'ru.vyarus.animalsniffer' version '2.0.1'
 }
 
-// The coordinates: <group>:lip-sdk:<version>. JitPack (jitpack.yml) publishes with -Pgroup=com.github.LiteLDev.lip
-// and -PlipVersion=<the tag>; CLI and SDKs share one version number.
+// The coordinates: <group>:<artifactId>:<version>. JitPack (jitpack.yml) publishes as
+// com.github.LiteLDev:lip:<tag> with -Pgroup=com.github.LiteLDev -PlipArtifactId=lip -PlipVersion=<the tag>;
+// CLI and SDKs share one version number.
 group = providers.gradleProperty('group').getOrElse('org.levimc')
 version = providers.gradleProperty('lipVersion').getOrElse('0.0.0-SNAPSHOT')
 
@@ -45,7 +46,7 @@ publishing {
     publications {
         maven(MavenPublication) {
             from components.java
-            artifactId = 'lip-sdk'
+            artifactId = providers.gradleProperty('lipArtifactId').getOrElse('lip-sdk')
             pom {
                 name = 'lip SDK for Java'
                 description = 'The Java SDK of lip, the package installer of LeviMC: packages, workspaces, the catalogue,' +
