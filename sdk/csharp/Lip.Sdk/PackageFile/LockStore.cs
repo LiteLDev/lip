@@ -227,8 +227,10 @@ internal partial class LockStore(IFileSystem fs) {
       _fs.File.Move(tempPath, path, overwrite: true);
     }
     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
-      throw WorkspaceErrors.Wrap(
-          ex, $"Cannot replace the state file '{path}' with the new one '{tempPath}'.");
+      throw new LipException(
+          ErrorCodes.PkgOperationFailed,
+          $"Cannot replace the state file '{path}' with the new one '{tempPath}'.",
+          ex);
     }
 
     RunTrace.Write("workspace", $"Moved {tempPath} to {path}");
