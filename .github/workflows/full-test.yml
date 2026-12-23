@@ -2,6 +2,7 @@ name: Full Test
 
 # Runs the complete test suite:
 # - Nightly on main (schedule)
+# - On pull requests changing the live compatibility corpus
 # - On every push to release/* (cancelling an earlier unfinished run on the same branch)
 # - On demand (workflow_dispatch)
 # - As the pre-release gate invoked by release.yml (workflow_call)
@@ -11,6 +12,9 @@ on:
   push:
     branches:
       - 'release/*'
+  pull_request:
+    paths:
+      - 'sdk/csharp/tests/Lip.Sdk.RegressionTests/Compatibility/corpus.json'
   workflow_dispatch:
   workflow_call:
 
@@ -37,9 +41,8 @@ jobs:
             scdoc < "$f" > /dev/null || { echo "::error file=$f::scdoc failed"; exit 1; }
           done < <(find protocol -name '*.scd' -print0)
 
-      - run: |
-          python3 .agents/skills/protocol-coding/scripts/protocol_validate.py protocol/ --strict-warnings
-          python3 .agents/skills/protocol-coding/scripts/protocol_validate.py protocol/install.sh --strict-warnings
+      - run: python3 tests/check_protocol.py
+      - run: python3 tests/install.sh/test_install.py
 
   cli-lint:
     name: cli / lint

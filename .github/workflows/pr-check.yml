@@ -44,6 +44,13 @@ jobs:
               "protocol": (
                   "protocol/**",
                   ".agents/skills/protocol-coding/**",
+                  "tests/check_protocol.py",
+                  "tests/install.sh/**",
+                  "cli/install.sh",
+                  "cli/tests/**",
+                  "sdk/csharp/tests/**",
+                  "sdk/go/**",
+                  "sdk/java/src/test/**",
               ),
               "cli": (
                   "cli/**",
@@ -194,9 +201,8 @@ jobs:
             scdoc < "$f" > /dev/null || { echo "::error file=$f::scdoc failed"; exit 1; }
           done
 
-      - run: |
-          python3 .agents/skills/protocol-coding/scripts/protocol_validate.py protocol/ --strict-warnings
-          python3 .agents/skills/protocol-coding/scripts/protocol_validate.py protocol/install.sh --strict-warnings
+      - run: python3 tests/check_protocol.py
+      - run: python3 tests/install.sh/test_install.py
 
   # Lints and tests lip (cli/) on pull requests affecting the CLI, the C# SDK it references, or
   # the shared protocol/build files. Trimmed self-contained builds and the full 6-runner matrix run

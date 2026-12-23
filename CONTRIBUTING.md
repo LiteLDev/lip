@@ -117,16 +117,22 @@ pre-commit install                              # or: prek install
 pre-commit run --all-files                      # run every hook manually
 ```
 
-Each hook runs only when matching files are staged: `scdoc` and `.agents/skills/protocol-coding/scripts/protocol_validate.py` for `protocol/`,
+Each hook runs only when matching files are staged: `scdoc` for manual pages and `python3 tests/check_protocol.py` for protocol and test changes,
 `shellcheck` for `.sh` scripts, `dotnet format --verify-no-changes` and `dotnet build -warnaserror -p:EnforceCodeStyleInBuild=true`
 for C#, and `gofmt` / `go vet` for `sdk/go/`.
+
+Put the `REQ-*` and `INV-*` IDs next to the black-box tests that verify them. Stage new tests before running
+`python3 tests/check_protocol.py`: it passes tracked test sources to the validator in `.agents/skills/protocol-coding/`
+with `--strict-warnings` and `--tests`, separately for `protocol/` and `protocol/install.sh/`. Each unit must have
+100% traceability and no unknown IDs. On Linux, `python3 tests/install.sh/test_install.py` runs the installer
+against local archives and a simulated terminal without contacting GitHub.
 
 ### CI
 
 Pull requests to `main` and `release/*` are checked by `.github/workflows/pr-check.yml`, which runs path-filtered,
 offline checks and exposes a single `Merge Ready` status check for the repository ruleset:
 
-- `protocol` validates `protocol/*.scd` and `protocol/install.sh/*.scd` with `scdoc` and validates `protocol/` and `protocol/install.sh/` with `.agents/skills/protocol-coding/scripts/protocol_validate.py --strict-warnings`.
+- `protocol` compiles the manual pages with `scdoc`, checks both units and their test traceability, and runs the offline installer tests.
 - `cli / lint` and `cli / test` lint (`dotnet format`, `shellcheck`, analyzer build) and run offline `cli/` tests on Linux, macOS, and Windows.
 - `sdk-csharp / lint` and `sdk-csharp / test` lint (`Lip.Sdk`, `Lip.Sdk.Tests`, `Lip.Sdk.RegressionTests`) and run offline `Lip.Sdk.Tests` on Linux, macOS, and Windows.
 - `sdk-go / test` runs `gofmt`, `go vet`, and `go test` for `sdk/go/` on Linux, macOS, and Windows.
@@ -136,7 +142,8 @@ offline checks and exposes a single `Merge Ready` status check for the repositor
 request, `sdk-java / test` fails when the file lists a case that the file on the base branch does not. Fix the
 case instead of listing it.
 
-`.github/workflows/full-test.yml` runs the complete test suite nightly on `main`, on every push to a `release/*` branch
+`.github/workflows/full-test.yml` runs the complete test suite nightly on `main`, on pull requests changing the live
+compatibility `corpus.json` (the offline PR checks do not exercise it), on every push to a `release/*` branch
 (cancelling an earlier unfinished run on the same branch), on manual dispatch, and as the pre-release gate of
 `release.yml`. It runs all linters and unit/conformance tests across the full 6-runner matrix, the live-network
 `Lip.Sdk.RegressionTests`, trimmed self-contained builds for all 5 release targets, end-to-end tests of `lip`
