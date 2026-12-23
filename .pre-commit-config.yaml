@@ -12,9 +12,9 @@ repos:
 
       - id: protocol-validate
         name: protocol coding validator
-        entry: sh -c 'python3 .claude/skills/protocol-coding/scripts/protocol_validate.py protocol/ --strict-warnings && python3 .claude/skills/protocol-coding/scripts/protocol_validate.py protocol/install.sh --strict-warnings'
+        entry: sh -c 'python3 .agents/skills/protocol-coding/scripts/protocol_validate.py protocol/ --strict-warnings && python3 .agents/skills/protocol-coding/scripts/protocol_validate.py protocol/install.sh --strict-warnings'
         language: system
-        files: ^protocol/|^\.claude/skills/protocol-coding/
+        files: ^protocol/|^\.agents/skills/protocol-coding/
         pass_filenames: false
 
       - id: shellcheck

@@ -31,7 +31,7 @@ The pages of `protocol/` are manual pages in [scdoc(5)](https://git.sr.ht/~sircm
 `scdoc < protocol/lip.1.scd > lip.1` builds one), `protocol/behavior.md` defines EARS requirements and invariants, and
 `protocol/effects.yaml` lists every file, network endpoint, environment variable and program that `lip` and the SDKs may
 touch ([lip-protocol(7)](protocol/lip-protocol.7.scd)). Work in this repository follows
-[Protocol Coding](https://github.com/futrime/protocol-coding) (`.claude/skills/protocol-coding/SKILL.md`).
+[Protocol Coding](https://github.com/humanfia/protocol-coding) (`.agents/skills/protocol-coding/SKILL.md`).
 
 ## The SDKs
 
@@ -117,7 +117,7 @@ pre-commit install                              # or: prek install
 pre-commit run --all-files                      # run every hook manually
 ```
 
-Each hook runs only when matching files are staged: `scdoc` and `.claude/skills/protocol-coding/scripts/protocol_validate.py` for `protocol/`,
+Each hook runs only when matching files are staged: `scdoc` and `.agents/skills/protocol-coding/scripts/protocol_validate.py` for `protocol/`,
 `shellcheck` for `.sh` scripts, `dotnet format --verify-no-changes` and `dotnet build -warnaserror -p:EnforceCodeStyleInBuild=true`
 for C#, and `gofmt` / `go vet` for `sdk/go/`.
 
@@ -126,7 +126,7 @@ for C#, and `gofmt` / `go vet` for `sdk/go/`.
 Pull requests to `main` and `release/*` are checked by `.github/workflows/pr-check.yml`, which runs path-filtered,
 offline checks and exposes a single `Merge Ready` status check for the repository ruleset:
 
-- `protocol` validates `protocol/*.scd` and `protocol/install.sh/*.scd` with `scdoc` and validates `protocol/` and `protocol/install.sh/` with `.claude/skills/protocol-coding/scripts/protocol_validate.py --strict-warnings`.
+- `protocol` validates `protocol/*.scd` and `protocol/install.sh/*.scd` with `scdoc` and validates `protocol/` and `protocol/install.sh/` with `.agents/skills/protocol-coding/scripts/protocol_validate.py --strict-warnings`.
 - `cli / lint` and `cli / test` lint (`dotnet format`, `shellcheck`, analyzer build) and run offline `cli/` tests on Linux, macOS, and Windows.
 - `sdk-csharp / lint` and `sdk-csharp / test` lint (`Lip.Sdk`, `Lip.Sdk.Tests`, `Lip.Sdk.RegressionTests`) and run offline `Lip.Sdk.Tests` on Linux, macOS, and Windows.
 - `sdk-go / test` runs `gofmt`, `go vet`, and `go test` for `sdk/go/` on Linux, macOS, and Windows.

@@ -38,8 +38,8 @@ jobs:
           done < <(find protocol -name '*.scd' -print0)
 
       - run: |
-          python3 .claude/skills/protocol-coding/scripts/protocol_validate.py protocol/ --strict-warnings
-          python3 .claude/skills/protocol-coding/scripts/protocol_validate.py protocol/install.sh --strict-warnings
+          python3 .agents/skills/protocol-coding/scripts/protocol_validate.py protocol/ --strict-warnings
+          python3 .agents/skills/protocol-coding/scripts/protocol_validate.py protocol/install.sh --strict-warnings
 
   cli-lint:
     name: cli / lint

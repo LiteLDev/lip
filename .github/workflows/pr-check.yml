@@ -43,7 +43,7 @@ jobs:
           RULES = {
               "protocol": (
                   "protocol/**",
-                  ".claude/skills/protocol-coding/**",
+                  ".agents/skills/protocol-coding/**",
               ),
               "cli": (
                   "cli/**",
@@ -195,8 +195,8 @@ jobs:
           done
 
       - run: |
-          python3 .claude/skills/protocol-coding/scripts/protocol_validate.py protocol/ --strict-warnings
-          python3 .claude/skills/protocol-coding/scripts/protocol_validate.py protocol/install.sh --strict-warnings
+          python3 .agents/skills/protocol-coding/scripts/protocol_validate.py protocol/ --strict-warnings
+          python3 .agents/skills/protocol-coding/scripts/protocol_validate.py protocol/install.sh --strict-warnings
 
   # Lints and tests lip (cli/) on pull requests affecting the CLI, the C# SDK it references, or
   # the shared protocol/build files. Trimmed self-contained builds and the full 6-runner matrix run
