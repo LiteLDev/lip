@@ -41,6 +41,7 @@ public class ErrorsConformanceTest {
 
     @Test
     public void errorCodesHasExactlyTheCodes() throws Exception {
+        // REQ-SDK-001, INV-SDK-001: the shared table fixes both the set and the fallback.
         assertEquals(codes(), constants());
         assertEquals(ErrorCodes.ERR_PKG_OPERATION_FAILED, ERRORS.get("fallback").getAsString());
     }
@@ -48,6 +49,7 @@ public class ErrorsConformanceTest {
     @Test
     public void noRetiredSpellingIsAConstant() throws Exception {
         Set<String> constants = constants();
+        // REQ-SDK-001, INV-SDK-001: only the replacements are canonical.
         for (String retired : ERRORS.getAsJsonObject("retired").keySet()) {
             assertFalse(retired, constants.contains(retired));
             assertTrue(retired + " is replaced by a code", codes().contains(

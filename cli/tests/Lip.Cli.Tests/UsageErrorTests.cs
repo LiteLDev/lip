@@ -45,9 +45,11 @@ public sealed class UsageErrorTests(LipProcess lip) : IDisposable, IClassFixture
   [InlineData("--no-dependencies", "uninstall", "x", "--no-dependencies")]
   [InlineData("--ignore-scripts", "update", "--ignore-scripts")]
   public async Task UnknownOption_IsUsageError(string option, params string[] args) {
-    (int exitCode, _, string stderr) = await Run(args);
+    (int exitCode, string stdout, string stderr) = await Run(args);
 
+    // REQ-CLI-001: diagnostics for an unknown option go only to stderr.
     Assert.NotEqual(0, exitCode);
+    Assert.Empty(stdout);
     Assert.Contains($"Unknown option '{option}'", stderr);
     Assert.DoesNotContain("missing", stderr, StringComparison.OrdinalIgnoreCase);
     Assert.False(Directory.Exists(Path.Join(_workspace, ".lip")));
@@ -61,9 +63,11 @@ public sealed class UsageErrorTests(LipProcess lip) : IDisposable, IClassFixture
   [InlineData("setup", "--game", "")]
   [InlineData("setup", "--game", "1.21.0", "--build", "", "--help")]
   public async Task OptionWithoutValue_IsUsageError(params string[] args) {
-    (int exitCode, _, string stderr) = await Run(args);
+    (int exitCode, string stdout, string stderr) = await Run(args);
 
+    // REQ-CLI-001
     Assert.NotEqual(0, exitCode);
+    Assert.Empty(stdout);
     Assert.Contains("no value", stderr);
     Assert.False(Directory.Exists(Path.Join(_workspace, ".lip")));
     Assert.Empty(Directory.EnumerateFileSystemEntries(_workspace));
@@ -160,10 +164,12 @@ public sealed class UsageErrorTests(LipProcess lip) : IDisposable, IClassFixture
   [InlineData("pkg", "init", "--help")]
   [InlineData("run", "--help")]
   public async Task HelpAndVersion_ExitZero(params string[] args) {
-    (int exitCode, string stdout, _) = await Run(args);
+    (int exitCode, string stdout, string stderr) = await Run(args);
 
+    // REQ-CLI-001: help and version are command output, not diagnostics.
     Assert.Equal(0, exitCode);
     Assert.NotEqual("", stdout.Trim());
+    Assert.Empty(stderr);
     Assert.False(Directory.Exists(Path.Join(_workspace, ".lip")));
   }
 
@@ -247,6 +253,7 @@ public sealed class UsageErrorTests(LipProcess lip) : IDisposable, IClassFixture
   /// The package development commands are only in the command group pkg (protocol/lip.1.scd,
   /// "Arguments"), which has no pack, view or versions (protocol/lip-pkg.1.scd).
   [Theory]
+  [InlineData("--bogus")]
   [InlineData("init")]
   [InlineData("pack", "-o", "out.zip")]
   [InlineData("view", "x")]
@@ -256,9 +263,10 @@ public sealed class UsageErrorTests(LipProcess lip) : IDisposable, IClassFixture
   [InlineData("pkg", "pack", "-o", "out.zip")]
   [InlineData("pkg", "view", "x")]
   [InlineData("pkg", "bogus")]
-  public async Task UnknownCommand_IsUsageError(params string[] args) {
+  public async Task UnknownCommandOrOption_IsUsageError(params string[] args) {
     (int exitCode, string stdout, string stderr) = await Run(args);
 
+    // REQ-CLI-001
     Assert.NotEqual(0, exitCode);
     Assert.Equal("", stdout);
     Assert.NotEqual("", stderr.Trim());
@@ -330,14 +338,18 @@ public sealed class UsageErrorTests(LipProcess lip) : IDisposable, IClassFixture
     // Act
     (int exitCode, string stdout, string stderr) = await Run("list", "--json");
 
-    // Assert
+    // REQ-CLI-001: the entire stdout stream must be the JSON result with a line break.
     Assert.True(exitCode == 0, stderr);
+    Assert.EndsWith("\n", stdout);
     Assert.Contains("\"example.com/ab#x@1.0.0+build.5\"", stdout);
     Assert.DoesNotContain("\\u", stdout);
     using JsonDocument list = JsonDocument.Parse(stdout);
+    Assert.Equal(["ExplicitInstalled", "ImplicitInstalled"],
+        list.RootElement.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
     Assert.Equal(
         "example.com/ab#x@1.0.0+build.5",
-        list.RootElement.EnumerateObject().First().Value[0].GetString());
+        Assert.Single(list.RootElement.GetProperty("ExplicitInstalled").EnumerateArray()).GetString());
+    Assert.Empty(list.RootElement.GetProperty("ImplicitInstalled").EnumerateArray());
   }
 
   /// An entry of the state file for a package of an id and variant, without files.

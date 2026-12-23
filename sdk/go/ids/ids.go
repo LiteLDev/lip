@@ -184,15 +184,21 @@ func ParseLink(link string) (DeepLink, error) {
 }
 
 // FormatLink writes a levimc: link in canonical form (protocol/lip-uri.7.scd,
-// "Writing a link").
-func FormatLink(link DeepLink) string {
-	return deeplink.Request{
-		Action:     link.Action,
-		ModulePath: link.ModulePath,
-		Version:    link.Version,
-		Variant:    link.Variant,
-		Side:       link.Side,
-	}.String()
+// "Writing a link"). Returns "" and ERR_PKG_INVALID_ARGUMENT if the
+// canonical link is invalid or would not preserve the supplied fields.
+func FormatLink(link DeepLink) (string, error) {
+	if link.Action == "" || strings.EqualFold(link.Action, deeplink.ActionInstall) {
+		link.Action = deeplink.ActionInstall
+	}
+	raw := deeplink.Request(link).String()
+	parsed, err := ParseLink(raw)
+	if err != nil {
+		return "", err
+	}
+	if parsed != link {
+		return "", &lip.Error{Code: lip.CodeInvalidArgument, Message: "the link does not preserve its fields"}
+	}
+	return raw, nil
 }
 
 // IsLink reports whether argument is a link of the scheme levimc.

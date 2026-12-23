@@ -2,14 +2,40 @@ package ids
 
 import (
 	"encoding/json"
-	"errors"
-	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	lip "github.com/LiteLDev/lip/sdk/go"
 )
+
+func readFixture(t *testing.T, group, name string, dst any) {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("..", "..", "..", "tests", "sdk", "conformance", group, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(data, dst); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestConformancePackageIDs(t *testing.T) {
+	var f struct{ Valid, Invalid []string }
+	readFixture(t, "package-id", "cases.json", &f)
+	// REQ-PKG-001, INV-SDK-001: the Go validation API reports acceptance as a boolean.
+	for _, id := range f.Valid {
+		if !IsValidID(id) {
+			t.Errorf("rejected valid package ID %q", id)
+		}
+	}
+	for _, id := range f.Invalid {
+		if IsValidID(id) {
+			t.Errorf("accepted invalid package ID %q", id)
+		}
+	}
+}
 
 type kindCase struct {
 	Description string  `json:"description"`
@@ -51,13 +77,6 @@ func checkKind(t *testing.T, c kindCase) {
 }
 
 func TestConformanceDependencyKinds(t *testing.T) {
-	data, err := os.ReadFile(filepath.Join("..", "..", "..", "tests", "sdk", "conformance", "ids", "depkinds.json"))
-	if errors.Is(err, fs.ErrNotExist) {
-		t.Skip("tests/sdk/conformance/ids/depkinds.json is not in this checkout")
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
 	var f struct {
 		Cases   []kindCase `json:"cases"`
 		Invalid []struct {
@@ -66,9 +85,8 @@ func TestConformanceDependencyKinds(t *testing.T) {
 			Value       string `json:"value"`
 		} `json:"invalid"`
 	}
-	if err := json.Unmarshal(data, &f); err != nil {
-		t.Fatal(err)
-	}
+	readFixture(t, "ids", "depkinds.json", &f)
+	// REQ-PKG-002, INV-SDK-001: expansion, classification and invalid keys share one fixture.
 	for _, c := range f.Cases {
 		checkKind(t, c)
 	}
@@ -132,10 +150,76 @@ func TestLinks(t *testing.T) {
 	if dl.PackageArgument() != "github.com/LiteLDev/Arke@0.1.6" {
 		t.Errorf("PackageArgument = %q", dl.PackageArgument())
 	}
-	if FormatLink(dl) != raw {
-		t.Errorf("FormatLink = %q, want %q", FormatLink(dl), raw)
+	if got, err := FormatLink(dl); err != nil || got != raw {
+		t.Errorf("FormatLink = %q, %v, want %q", got, err, raw)
 	}
 	if _, err := ParseLink("http://invalid"); lip.CodeOf(err) != lip.CodeInvalidArgument {
 		t.Errorf("invalid link code = %q", lip.CodeOf(err))
+	}
+}
+
+func TestConformanceDeepLinks(t *testing.T) {
+	type linkCase struct {
+		DeepLink
+		Description, URI, PackageArgument string
+	}
+	var f struct {
+		MaxLength              int
+		Valid, Invalid, Format []linkCase
+	}
+	readFixture(t, "deeplink", "cases.json", &f)
+	// REQ-URI-001, INV-SDK-001: read shared links as supplied, including surrounding whitespace.
+	for _, c := range f.Valid {
+		got, err := ParseLink(c.URI)
+		if err != nil || got != c.DeepLink || got.PackageArgument() != c.PackageArgument {
+			t.Errorf("%s: ParseLink(%q) = %+v, %v; argument %q", c.Description, c.URI, got, err, got.PackageArgument())
+		}
+	}
+	for _, c := range f.Invalid {
+		if _, err := ParseLink(c.URI); lip.CodeOf(err) != lip.CodeInvalidArgument {
+			t.Errorf("%s: ParseLink(%q) error = %v", c.Description, c.URI, err)
+		}
+	}
+	// INV-URI-001: canonical formatting must preserve the full tuple on parsing.
+	for _, c := range f.Format {
+		c.Action = "install"
+		raw, err := FormatLink(c.DeepLink)
+		if err != nil || raw != c.URI {
+			t.Errorf("%s: FormatLink = %q, %v, want %q", c.Description, raw, err, c.URI)
+		}
+		if got, err := ParseLink(raw); err != nil || got != c.DeepLink {
+			t.Errorf("%s: round trip = %+v, %v; want %+v", c.Description, got, err, c.DeepLink)
+		}
+	}
+	if f.MaxLength != 2048 {
+		t.Fatalf("fixture maxLength = %d, want 2048", f.MaxLength)
+	}
+	const prefix = "levimc://install/example.com/"
+	atLimit := prefix + strings.Repeat("x", f.MaxLength-len(prefix))
+	got, err := ParseLink(atLimit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if raw, err := FormatLink(got); err != nil || raw != atLimit {
+		t.Errorf("2048-character link did not round-trip: %v", err)
+	}
+	if _, err := ParseLink(atLimit + "x"); lip.CodeOf(err) != lip.CodeInvalidArgument {
+		t.Errorf("2049-character link error = %v", err)
+	}
+}
+
+func TestFormatLinkRejectsInvalidOrLossyLinks(t *testing.T) {
+	// REQ-URI-001, REQ-SDK-001: check the length after percent encoding as well.
+	path := "example.com/" + strings.Repeat("x", 2048-len("levimc://install/example.com/"))
+	for _, link := range []DeepLink{
+		{ModulePath: path + "x"},
+		{ModulePath: path[:len(path)-12], Variant: "a/b"},
+		{ModulePath: " example.com/a"},
+		{ModulePath: "example.com/a "},
+		{ModulePath: "example.com/a/"},
+	} {
+		if raw, err := FormatLink(link); raw != "" || lip.CodeOf(err) != lip.CodeInvalidArgument {
+			t.Errorf("FormatLink(%+v) = %q, %v", link, raw, err)
+		}
 	}
 }

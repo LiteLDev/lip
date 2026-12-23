@@ -1,7 +1,7 @@
 name: PR Check
 
-# Runs path-filtered PR checks and exposes a single Merge Ready status check for the
-# repository ruleset, so checks skipped for unaffected paths do not block merge.
+# Runs path-filtered PR checks on Linux and Windows. The repository ruleset requires
+# only Merge Ready, so checks skipped for unaffected paths do not block merge.
 on:
   pull_request:
   workflow_dispatch:
@@ -43,7 +43,14 @@ jobs:
           RULES = {
               "protocol": (
                   "protocol/**",
-                  ".claude/skills/protocol-coding/**",
+                  ".agents/skills/protocol-coding/**",
+                  "tests/check_protocol.py",
+                  "tests/install.sh/**",
+                  "cli/install.sh",
+                  "cli/tests/**",
+                  "sdk/csharp/tests/**",
+                  "sdk/go/**",
+                  "sdk/java/src/test/**",
               ),
               "cli": (
                   "cli/**",
@@ -194,9 +201,8 @@ jobs:
             scdoc < "$f" > /dev/null || { echo "::error file=$f::scdoc failed"; exit 1; }
           done
 
-      - run: |
-          python3 .claude/skills/protocol-coding/scripts/protocol_validate.py protocol/ --strict-warnings
-          python3 .claude/skills/protocol-coding/scripts/protocol_validate.py protocol/install.sh --strict-warnings
+      - run: python3 tests/check_protocol.py
+      - run: python3 tests/install.sh/test_install.py
 
   # Lints and tests lip (cli/) on pull requests affecting the CLI, the C# SDK it references, or
   # the shared protocol/build files. Trimmed self-contained builds and the full 6-runner matrix run
@@ -235,7 +241,6 @@ jobs:
       matrix:
         runs-on:
           - ubuntu-latest
-          - macos-15
           - windows-latest
     steps:
       - uses: actions/checkout@v7
@@ -286,7 +291,6 @@ jobs:
       matrix:
         runs-on:
           - ubuntu-latest
-          - macos-15
           - windows-latest
     steps:
       - uses: actions/checkout@v7
@@ -299,7 +303,7 @@ jobs:
       # job fails.
       - run: dotnet test sdk/csharp/tests/Lip.Sdk.Tests --blame-hang --blame-hang-timeout 10m --blame-hang-dump-type none
 
-  # Checks and tests the Go SDK (sdk/go/) on each system the launchers that use it run on.
+  # Checks and tests the Go SDK (sdk/go/). Full Test also covers macOS.
   # Its tests read the shared fixtures in tests/sdk/conformance/.
   sdk-go-test:
     name: sdk-go / test (${{ matrix.runs-on }})
@@ -312,7 +316,6 @@ jobs:
       matrix:
         runs-on:
           - ubuntu-latest
-          - macos-15
           - windows-latest
     defaults:
       run:

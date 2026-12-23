@@ -2,8 +2,6 @@ package versions
 
 import (
 	"encoding/json"
-	"errors"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -21,6 +19,7 @@ func s(v string) *string { return &v }
 
 var parseCases = []parseCase{
 	{"four numbers", "1.21.130.4", s("1.21.130"), s("1.21.130-patch.4")},
+	{"zero-padded patch", "1.21.90.03", s("1.21.90"), s("1.21.90-patch.3")},
 	{"leading zeros", "01.021.050.007", s("1.21.50"), s("1.21.50-patch.7")},
 	{"v", "v1.21.50.07", s("1.21.50"), s("1.21.50-patch.7")},
 	{"V", "V1.21.50.07", s("1.21.50"), s("1.21.50-patch.7")},
@@ -38,11 +37,13 @@ var parseCases = []parseCase{
 	{"prerelease", "1.21.50-patch.7", nil, nil},
 	{"white space", " 1.21.50.7", nil, nil},
 	{"two prefixes", "vv1.21.50.7", nil, nil},
+	{"not a build", "not-a-version", nil, nil},
 	{"empty", "", nil, nil},
 }
 
 func checkParse(t *testing.T, c parseCase) {
 	t.Helper()
+	// REQ-VER-001: distinguish invalid builds, release-only builds and builds with a patch.
 	g, ok := ParseGame(c.Build)
 	if ok != (c.Release != nil) {
 		t.Fatalf("%s: ParseGame(%q) ok = %v", c.Description, c.Build, ok)
@@ -87,24 +88,28 @@ func TestParseSemVer(t *testing.T) {
 	}
 }
 
-// TestConformanceParseGame reads the cases "parse" of
-// tests/sdk/conformance/versions/game.json, when the checkout has it.
 func TestConformanceParseGame(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join("..", "..", "..", "tests", "sdk", "conformance", "versions", "game.json"))
-	if errors.Is(err, fs.ErrNotExist) {
-		t.Skip("tests/sdk/conformance/versions/game.json is not in this checkout")
-	}
 	if err != nil {
 		t.Fatal(err)
 	}
 	var f struct {
 		Parse []parseCase `json:"parse"`
+		Files []struct {
+			Builds []parseCase `json:"builds"`
+		} `json:"files"`
 	}
 	if err := json.Unmarshal(data, &f); err != nil {
 		t.Fatal(err)
 	}
+	// REQ-VER-001, INV-SDK-001: apply the same rule to edge cases and real client/server builds.
 	for _, c := range f.Parse {
 		checkParse(t, c)
+	}
+	for _, file := range f.Files {
+		for _, c := range file.Builds {
+			checkParse(t, c)
+		}
 	}
 }
 

@@ -24,7 +24,7 @@ The script reads these environment variables:
 - *LIP\_VERSION*: The version to install, with or without a leading *v*.
 - *LIP\_INSTALL\_DIR*: The installation directory.
 - *LIP\_GITHUB\_PROXY*: As *github\_proxy* with a URI as value (*config.toml*(5), "User configuration"), for the HTTPS requests to *github.com* of the script. Unset or empty, they are sent directly.
-- *LIP\_NO\_MODIFY\_PATH*: With the value *1*, the script changes no file outside the installation directory and the temporary directory: it neither sets up *PATH* nor registers the URL scheme.
+- *LIP\_NO\_MODIFY\_PATH*: With any non-empty value, the script neither asks to change *PATH* nor edits shell startup files. With the value *1*, it also skips URL scheme registration and changes no file outside the installation directory and the temporary directory.
 - *HOME*, *SHELL*, *ZDOTDIR*, *PATH*, *XDG\_DATA\_HOME*: As the sections below say.
 
 ## Terms
@@ -129,7 +129,7 @@ The script sets up *PATH* by the first case that applies:
 
 . The installation directory is an entry of *PATH*: it does nothing.
 . A startup file adds the installation directory: it changes no file, and writes that *lip* is on *PATH* in new shells, and the path to run it by until then.
-. *LIP\_NO\_MODIFY\_PATH* is not *1*, */dev/tty* can be opened, and the user, asked through */dev/tty*, answers *y*, *yes* or nothing (in any case): unless the rc file has a line that is the PATH line, it appends to the rc file, creating it and its parent directories, when the file is not empty a line break when it does not end with one and an empty line, then the line *# Added by the lip installer*, and the PATH line. It then writes that *lip* is on *PATH* in new shells, and the path to run it by until then.
+. *LIP\_NO\_MODIFY\_PATH* is unset or empty, */dev/tty* can be opened, and the user, asked through */dev/tty*, answers *y*, *yes* or nothing (in any case): unless the rc file has a line that is the PATH line, it appends to the rc file, creating it and its parent directories, when the file is not empty a line break when it does not end with one and an empty line, then the line *# Added by the lip installer*, and the PATH line. It then writes that *lip* is on *PATH* in new shells, and the path to run it by until then.
 . Otherwise it changes no file, and writes the PATH line and the rc file to add it to, and the path to run *lip* by.
 
 When the installation directory was an entry of *PATH*, and the first *lip* found on *PATH* is not in it, the script then writes the path of that *lip*.

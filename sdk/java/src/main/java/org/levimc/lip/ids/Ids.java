@@ -171,12 +171,12 @@ public final class Ids {
                 variant == null ? "" : variant, side == null ? "" : side);
     }
 
-    public static String formatLink(DeepLink link) {
-        if (link == null || link.modulePath() == null || link.modulePath().isEmpty()) {
-            throw new IllegalArgumentException("no module path");
+    public static String formatLink(DeepLink link) throws LipException {
+        if (link == null) throw invalidLink("no link");
+        if (!link.action().isEmpty() && !"install".equalsIgnoreCase(link.action())) {
+            throw invalidLink("its action is not install");
         }
-        String action = link.action() == null || link.action().isEmpty() ? "install" : link.action();
-        StringBuilder b = new StringBuilder(PREFIX).append(action).append('/');
+        StringBuilder b = new StringBuilder(PREFIX).append("install/");
         encode(b, link.modulePath(), true);
         char sep = '?';
         String[][] params = {{"variant", link.variant()}, {"version", link.version()}, {"side", link.side()}};
@@ -186,7 +186,13 @@ public final class Ids {
             encode(b, p[1], false);
             sep = '&';
         }
-        return b.toString();
+        String uri = b.toString();
+        DeepLink parsed = parseLink(uri);
+        if (!parsed.modulePath().equals(link.modulePath()) || !parsed.variant().equals(link.variant())
+                || !parsed.version().equals(link.version()) || !parsed.side().equals(link.side())) {
+            throw invalidLink("the link does not preserve its fields");
+        }
+        return uri;
     }
 
     public static boolean isLink(String argument) {

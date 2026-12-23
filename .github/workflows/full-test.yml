@@ -3,7 +3,6 @@ name: Full Test
 # Runs the complete test suite:
 # - Nightly on main (schedule)
 # - On every push to release/* (cancelling an earlier unfinished run on the same branch)
-# - On demand (workflow_dispatch)
 # - As the pre-release gate invoked by release.yml (workflow_call)
 on:
   schedule:
@@ -11,7 +10,6 @@ on:
   push:
     branches:
       - 'release/*'
-  workflow_dispatch:
   workflow_call:
 
 concurrency:
@@ -37,9 +35,8 @@ jobs:
             scdoc < "$f" > /dev/null || { echo "::error file=$f::scdoc failed"; exit 1; }
           done < <(find protocol -name '*.scd' -print0)
 
-      - run: |
-          python3 .claude/skills/protocol-coding/scripts/protocol_validate.py protocol/ --strict-warnings
-          python3 .claude/skills/protocol-coding/scripts/protocol_validate.py protocol/install.sh --strict-warnings
+      - run: python3 tests/check_protocol.py
+      - run: python3 tests/install.sh/test_install.py
 
   cli-lint:
     name: cli / lint

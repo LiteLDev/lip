@@ -16,11 +16,13 @@ unit: install.sh
 filesystem:
   read:
     - "<tmp>/**"                                      # "Installing", steps 3-5
+    - "<install>/lip"                                 # "Installing", step 6
     - "<zdot>/.zshenv, <zdot>/.zprofile, <zdot>/.zshrc, <zdot>/.zlogin"  # "PATH" (startup files)
     - "${HOME}/.bash_profile, ${HOME}/.bash_login, ${HOME}/.profile, ${HOME}/.bashrc"  # "PATH"
     - "${HOME}/.config/fish/config.fish"              # "PATH"
     - "/dev/tty"                                      # "PATH", case 3 (the answer of the user)
   write:
+    - "/dev/null"                                     # discard response bodies and command diagnostics
     - "<tmp>/**"                                      # "Installing", steps 3-4
     - "<install>/**"                                  # "Installing", step 5 (P.tmp renamed to P, made executable)
     - "<apps>/lip.desktop"                            # "Registration" (Linux, through lip.desktop.tmp)
@@ -33,6 +35,7 @@ filesystem:
     - "the rc file of the shell, and its parent directories"  # "PATH", case 3
   delete:
     - "<tmp>/"                                        # "Installing", step 3 (when the script exits)
+    - "<apps>/lip.desktop.tmp"                        # "Registration", cleanup after failure
   # The archive is downloaded to a new temporary directory, deleted when the script exits
   # ("Installing", step 3).
   tmpdir: true
@@ -56,7 +59,8 @@ env:
     - ZDOTDIR             # "PATH"
     - PATH                # "PATH", case 1; finding the programs below
     - XDG_DATA_HOME       # "Registration"
-  write: []
+  write:
+    - LIP_FORMS                                       # only for awk: forms of the directory in "PATH"
 
 subprocess:
   exec:
@@ -69,6 +73,11 @@ subprocess:
     - "update-desktop-database <apps>"                # "Registration" (when found)
     # install.sh(1) states the effects of these, not the tools; the script uses them for those effects:
     - "mktemp, tar, ditto (macOS), unzip, mkdir, mv, rm, chmod, dirname"
+    - "find"                                          # "Installing", step 5: list extracted regular files
+    - "cp"                                            # "Installing", step 5: copy each file to P.tmp
+    - "awk"                                           # "PATH": check startup files for directory forms
+    - "grep"                                          # "PATH": check for an existing PATH line
+    - "tail"                                          # "PATH": check for a trailing line break
   ipc: []
 
 system:

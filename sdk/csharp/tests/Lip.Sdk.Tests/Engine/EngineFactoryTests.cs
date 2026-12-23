@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -163,13 +164,16 @@ public sealed class EngineFactoryTests : IDisposable {
     Assert.Equal(0, handler.FinalizeCalls);
     Assert.False(File.Exists(Path.Join(_root, "custom_out", "data.txt")));
 
-    // 2. Finalize failure rolls back entire transaction (written files + state.json).
+    // REQ-WKS-001: finalization fails after placement, inside the active transaction.
     handler.FailFinalize = true;
-    await Assert.ThrowsAsync<LipException>(
+    LipException error = await Assert.ThrowsAsync<LipException>(
         () => engine.InstallAsync([pkgZip], new OperationOptions(), ct));
+    Assert.Equal(ErrorCodes.PkgOperationFailed, error.Code);
+    Assert.True(handler.SawJournalAndPayload);
     Assert.False(File.Exists(Path.Join(_root, "custom_out", "data.txt")));
     Assert.False(File.Exists(Path.Join(_root, "finalized.json")));
     Assert.False(File.Exists(Path.Join(_root, ".lip", "state.json")));
+    Assert.False(await engine.HasJournalAsync(ct));
 
     // 3. Normal install commits both planned writes and finalized journaled writes + asset_data.
     handler.FailFinalize = false;
@@ -193,6 +197,83 @@ public sealed class EngineFactoryTests : IDisposable {
     string rawState = File.ReadAllText(Path.Join(_root, ".lip", "state.json"));
     Assert.Contains("\"asset_data\"", rawState, StringComparison.Ordinal);
     Assert.DoesNotContain("\"worlds\"", rawState, StringComparison.Ordinal);
+  }
+
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+  private static extern bool CreateHardLinkW(string newPath, string existingPath, nint reserved);
+
+  [Theory]
+  [InlineData("state.json.tmp")]
+  [InlineData("state.json")]
+  [InlineData(null)]
+  public async Task Install_PublishesStateOnlyByReplacingFromItsSibling(string? blockedPath) {
+    string lip = Directory.CreateDirectory(Path.Join(_root, ".lip")).FullName;
+    string state = Path.Join(lip, "state.json");
+    string staged = state + ".tmp";
+    const string before = """
+        { "format": 4, "side": "server", "platform": "win-x64",
+          "game": { "build": "1.21.130.4", "build_hint": "windows" }, "packages": [] }
+        """;
+    if (blockedPath != "state.json") {
+      File.WriteAllText(state, before);
+    }
+    string target = Path.Join(_root, "data.txt");
+    File.WriteAllText(target, "original");
+    File.WriteAllText(Path.Join(_incoming, "data.txt"), "replacement");
+    File.WriteAllText(Path.Join(_incoming, "lip.toml"), """
+        format = 4
+        id = "example.com/data"
+        version = "1.0.0"
+        [[variants.""]]
+        side = "server"
+        platform = "win-x64"
+        [[variants."".assets]]
+        type = "self"
+        place = [{ src = "data.txt", dest = "data.txt" }]
+        """);
+    Lip.Sdk.Engine.Engine engine = EngineFactory.Open(
+        _root, new EngineOptions("server", "win-x64"), Host());
+    CancellationToken ct = TestContext.Current.CancellationToken;
+
+    if (blockedPath is not null) {
+      // INV-WKS-001: block either staging or the final rename.
+      Directory.CreateDirectory(Path.Join(lip, blockedPath));
+      Exception? error = await Record.ExceptionAsync(
+          () => engine.InstallAsync([_incoming], new OperationOptions(), ct));
+
+      // REQ-WKS-001, REQ-SDK-001: a workspace write failure must undo the replacement.
+      Assert.Equal("original", File.ReadAllText(target));
+      if (blockedPath == "state.json") {
+        Assert.True(Directory.Exists(state));
+        Assert.False(File.Exists(staged));
+      } else {
+        Assert.Equal(before, File.ReadAllText(state));
+      }
+      Assert.False(await engine.HasJournalAsync(ct));
+      Assert.Equal(ErrorCodes.PkgOperationFailed, Assert.IsAssignableFrom<LipException>(error).Code);
+      return;
+    }
+
+    // INV-WKS-001: pin the old file so an in-place write is observable. On Windows
+    // an open handle can prevent replacement even when it shares delete access.
+    if (OperatingSystem.IsWindows()) {
+      string snapshot = Path.Join(_root, "old-state");
+      Assert.True(CreateHardLinkW(snapshot, state, 0), Marshal.GetLastPInvokeErrorMessage());
+      await engine.InstallAsync([_incoming], new OperationOptions(), ct);
+      Assert.Equal(before, File.ReadAllText(snapshot));
+    } else {
+      using StreamReader previous = File.OpenText(state);
+      await engine.InstallAsync([_incoming], new OperationOptions(), ct);
+      Assert.Equal(before, await previous.ReadToEndAsync(ct));
+    }
+    Assert.Equal("replacement", File.ReadAllText(target));
+    StateFile? current = Lip.Sdk.PackageFile.PackageFile.ReadState(_root);
+    Assert.NotNull(current);
+    StatePackage package = Assert.Single(current.Packages);
+    Assert.Equal("example.com/data", package.Manifest.Id);
+    Assert.Equal(["data.txt"], package.Files);
+    Assert.False(File.Exists(staged));
+    Assert.False(await engine.HasJournalAsync(ct));
   }
 
   [Fact]
@@ -456,6 +537,7 @@ public sealed class EngineFactoryTests : IDisposable {
     public int PlanCalls { get; private set; }
     public int FinalizeCalls { get; private set; }
     public bool FailFinalize { get; set; }
+    public bool SawJournalAndPayload { get; private set; }
     public List<AdoptedContent> UnownedToReturn { get; } = [];
 
     public bool Handles(string assetType) => assetType == "mcpack";
@@ -474,6 +556,8 @@ public sealed class EngineFactoryTests : IDisposable {
         AssetFinalizeRequest request, CancellationToken cancellationToken) {
       FinalizeCalls++;
       if (FailFinalize) {
+        SawJournalAndPayload = File.Exists(Path.Join(request.Workspace, ".lip", "journal"))
+            && File.ReadAllText(Path.Join(request.Workspace, "custom_out", "data.txt")) == "payload";
         throw new LipException(ErrorCodes.PkgOperationFailed, "Simulated finalize failure.");
       }
 

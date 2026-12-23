@@ -10,7 +10,7 @@
 #   LIP_VERSION           the version to install, like 0.42.0 or v0.42.0; the latest release by default
 #   LIP_INSTALL_DIR       the directory to install lip to; ~/.local/bin by default
 #   LIP_GITHUB_PROXY      a URL that requests to GitHub go through, as lip's github_proxy
-#   LIP_NO_MODIFY_PATH=1  never change a shell startup file, nor register levimc:// links
+#   LIP_NO_MODIFY_PATH    any non-empty value skips the PATH prompt and edits; 1 also skips link registration
 #
 # The whole script is a function called on its last line, so that a download cut short runs nothing.
 
@@ -194,7 +194,7 @@ setup_path() {
 	*) rc=$HOME/.profile line="export PATH=\"$shown:\$PATH\"" ;;
 	esac
 
-	if [ "${LIP_NO_MODIFY_PATH:-}" != 1 ] && have_tty; then
+	if [ -z "${LIP_NO_MODIFY_PATH:-}" ] && have_tty; then
 		say ""
 		printf '%s is not on PATH. Add it to PATH in %s? [Y/n] ' "$dir" "$rc" >/dev/tty
 		answer=

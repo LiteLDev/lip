@@ -27,6 +27,7 @@ public class SdkConformanceTests {
           .Select(c => c.GetProperty("code").GetString()!),
     ];
 
+    // REQ-SDK-001, INV-SDK-001: the public constants are the entire canonical table.
     Assert.Equal(codes.Length, codes.Distinct().Count());
     Assert.Equal(codes, DeclaredCodes());
   }
@@ -36,6 +37,7 @@ public class SdkConformanceTests {
     using JsonDocument fixture = Conformance.Json("sdk", "errors.json");
     string[] declared = DeclaredCodes();
 
+    // REQ-SDK-001, INV-SDK-001
     Assert.Equal(
         ErrorCodes.PkgOperationFailed, fixture.RootElement.GetProperty("fallback").GetString());
     foreach (JsonProperty retired in fixture.RootElement.GetProperty("retired").EnumerateObject()) {
@@ -80,6 +82,7 @@ public class SdkConformanceTests {
 
     using JsonDocument json = JsonDocument.Parse(JsonSerializer.Serialize(progress));
 
+    // INV-SDK-001
     Assert.Equal(
         Strings(fixture.RootElement.GetProperty("fields")),
         json.RootElement.EnumerateObject().Select(p => p.Name));
@@ -89,6 +92,7 @@ public class SdkConformanceTests {
   public void ProgressStages_AreExactlyTheStagesOfTheFixture() {
     using JsonDocument fixture = Conformance.Json("sdk", "progress.json");
 
+    // INV-SDK-001
     Assert.Equal(
         Strings(fixture.RootElement.GetProperty("stages")),
         Enum.GetValues<ProgressStage>().Select(s => JsonSerializer.Serialize(s).Trim('"')));
@@ -98,6 +102,7 @@ public class SdkConformanceTests {
   public void ProgressUnits_AreExactlyTheUnitsOfTheFixture() {
     using JsonDocument fixture = Conformance.Json("sdk", "progress.json");
 
+    // INV-SDK-001
     Assert.Equal(
         Strings(fixture.RootElement.GetProperty("units")),
         Enum.GetValues<ProgressUnit>().Select(u => JsonSerializer.Serialize(u).Trim('"')));

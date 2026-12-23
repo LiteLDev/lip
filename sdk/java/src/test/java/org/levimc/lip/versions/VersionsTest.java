@@ -33,6 +33,8 @@ public class VersionsTest {
 
     @Test
     public void parseGame() {
+        // REQ-VER-001: normalize padded numbers, split at 1000 and reject non-builds.
+        parses("1.21.90.03", "1.21.90", "1.21.90-patch.3");
         parses("1.21.130.4", "1.21.130", "1.21.130-patch.4");
         parses("1.21.50.07", "1.21.50", "1.21.50-patch.7");
         parses("01.021.050.007", "1.21.50", "1.21.50-patch.7");
@@ -46,17 +48,17 @@ public class VersionsTest {
         parses("1.21.1000.9", "1.21.10", "1.21.10-patch.0");
         parses("1.21.13001", "1.21.130", "1.21.130-patch.1");
         for (String no : new String[]{"1.21", "1.21.50.7.1", "1.21.x.1", "1..50.7", "1.21.+50.7", "1.21.50-patch.7",
-                " 1.21.50.7", "vv1.21.50.7", "r1.21.50.7", ""}) {
+                " 1.21.50.7", "vv1.21.50.7", "r1.21.50.7", "not-a-version", ""}) {
             parses(no, null, null);
         }
     }
 
     @Test
     public void parseGameConformance() {
-        if (!Conformance.file("versions/game.json").isFile()) return;
         int n = 0;
         for (JsonElement e : Conformance.json("versions/game.json").getAsJsonObject().getAsJsonArray("parse")) {
             JsonObject c = e.getAsJsonObject();
+            // REQ-VER-001, INV-SDK-001: both release and optional patch must match the shared fixture.
             parses(c.get("build").getAsString(), str(c.get("release")), str(c.get("patch")));
             n++;
         }

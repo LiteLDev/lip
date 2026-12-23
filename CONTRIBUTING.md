@@ -31,7 +31,7 @@ The pages of `protocol/` are manual pages in [scdoc(5)](https://git.sr.ht/~sircm
 `scdoc < protocol/lip.1.scd > lip.1` builds one), `protocol/behavior.md` defines EARS requirements and invariants, and
 `protocol/effects.yaml` lists every file, network endpoint, environment variable and program that `lip` and the SDKs may
 touch ([lip-protocol(7)](protocol/lip-protocol.7.scd)). Work in this repository follows
-[Protocol Coding](https://github.com/futrime/protocol-coding) (`.claude/skills/protocol-coding/SKILL.md`).
+[Protocol Coding](https://github.com/humanfia/protocol-coding) (`.agents/skills/protocol-coding/SKILL.md`).
 
 ## The SDKs
 
@@ -117,28 +117,34 @@ pre-commit install                              # or: prek install
 pre-commit run --all-files                      # run every hook manually
 ```
 
-Each hook runs only when matching files are staged: `scdoc` and `.claude/skills/protocol-coding/scripts/protocol_validate.py` for `protocol/`,
+Each hook runs only when matching files are staged: `scdoc` for manual pages and `python3 tests/check_protocol.py` for protocol and test changes,
 `shellcheck` for `.sh` scripts, `dotnet format --verify-no-changes` and `dotnet build -warnaserror -p:EnforceCodeStyleInBuild=true`
 for C#, and `gofmt` / `go vet` for `sdk/go/`.
+
+Put the `REQ-*` and `INV-*` IDs next to the black-box tests that verify them. Stage new tests before running
+`python3 tests/check_protocol.py`: it passes tracked test sources to the validator in `.agents/skills/protocol-coding/`
+with `--strict-warnings` and `--tests`, separately for `protocol/` and `protocol/install.sh/`. Each unit must have
+100% traceability and no unknown IDs. On Linux, `python3 tests/install.sh/test_install.py` runs the installer
+against local archives and a simulated terminal without contacting GitHub.
 
 ### CI
 
 Pull requests to `main` and `release/*` are checked by `.github/workflows/pr-check.yml`, which runs path-filtered,
 offline checks and exposes a single `Merge Ready` status check for the repository ruleset:
 
-- `protocol` validates `protocol/*.scd` and `protocol/install.sh/*.scd` with `scdoc` and validates `protocol/` and `protocol/install.sh/` with `.claude/skills/protocol-coding/scripts/protocol_validate.py --strict-warnings`.
-- `cli / lint` and `cli / test` lint (`dotnet format`, `shellcheck`, analyzer build) and run offline `cli/` tests on Linux, macOS, and Windows.
-- `sdk-csharp / lint` and `sdk-csharp / test` lint (`Lip.Sdk`, `Lip.Sdk.Tests`, `Lip.Sdk.RegressionTests`) and run offline `Lip.Sdk.Tests` on Linux, macOS, and Windows.
-- `sdk-go / test` runs `gofmt`, `go vet`, and `go test` for `sdk/go/` on Linux, macOS, and Windows.
+- `protocol` compiles the manual pages with `scdoc`, checks both units and their test traceability, and runs the offline installer tests.
+- `cli / lint` and `cli / test` lint (`dotnet format`, `shellcheck`, analyzer build) on Linux and run offline `cli/` tests on Linux and Windows.
+- `sdk-csharp / lint` and `sdk-csharp / test` lint (`Lip.Sdk`, `Lip.Sdk.Tests`, `Lip.Sdk.RegressionTests`) on Linux and run offline `Lip.Sdk.Tests` on Linux and Windows.
+- `sdk-go / test` checks `gofmt` on Linux and runs `go vet` and `go test` for `sdk/go/` on Linux and Windows.
 - `sdk-java / test` runs `./gradlew check` for `sdk/java/` on Linux.
 
 `sdk/java/conformance-known-failures.txt` may only shrink ([sdk/java/README.md](sdk/java/README.md)): on a pull
 request, `sdk-java / test` fails when the file lists a case that the file on the base branch does not. Fix the
 case instead of listing it.
 
-`.github/workflows/full-test.yml` runs the complete test suite nightly on `main`, on every push to a `release/*` branch
-(cancelling an earlier unfinished run on the same branch), on manual dispatch, and as the pre-release gate of
-`release.yml`. It runs all linters and unit/conformance tests across the full 6-runner matrix, the live-network
+`.github/workflows/full-test.yml` runs only nightly on `main`, on every push to a `release/*` branch
+(cancelling an earlier unfinished run on the same branch), and as the pre-release gate of `release.yml`.
+It covers Linux, macOS and Windows, including the full 6-runner test matrix, lint checks, the live-network
 `Lip.Sdk.RegressionTests`, trimmed self-contained builds for all 5 release targets, end-to-end tests of `lip`
 (installing it with `install.sh` in fresh `ubuntu:latest` and `debian:stable-slim` containers on Linux and as a
 standard user on macOS, or with the Windows Installer package as a standard user on Windows, and running a real

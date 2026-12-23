@@ -36,6 +36,10 @@ and return an `error` last.
 normative; this file only introduces it, and where the two disagree, `lip-sdk(3)` is right.
 [`protocol/sdk/go/`](../../protocol/sdk/go) declares the Go spelling of each item.
 
+When migrating from the single-result `ids.FormatLink`, use `uri, err := ids.FormatLink(link)`
+and check `err` before using `uri`. An invalid link, including one longer than 2048 characters
+after encoding, returns `""` and an error with code `lip.CodeInvalidArgument`.
+
 The C#, Go and Java SDKs have the same capabilities: every item of `lip-sdk(3)` is in all three,
 with the same names (in each language's casing), the same data structures and the same effects
 on files and the network. Every non-`lip-sdk(3)` helper lives under `internal/` and is not part of

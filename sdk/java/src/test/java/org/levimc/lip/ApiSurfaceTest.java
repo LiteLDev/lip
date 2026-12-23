@@ -133,6 +133,7 @@ public class ApiSurfaceTest {
         Set<String> missing = new TreeSet<>(expectedAll);
         missing.removeAll(actualAll);
 
+        // REQ-SDK-002: public types must match the Java stubs in both directions.
         assertEquals("Undeclared public types found outside org.levimc.lip.internal.*", Collections.emptySet(), undeclared);
         assertEquals("Missing normative public types from protocol/sdk/java", Collections.emptySet(), missing);
     }
@@ -212,6 +213,7 @@ public class ApiSurfaceTest {
             }
         }
 
+        // REQ-SDK-002: constructors, fields, methods and enum constants.
         assertEquals("Public API member mismatches against protocol/sdk/java", Collections.emptyList(), diffs);
     }
 

@@ -14,17 +14,17 @@
 ## Requirements
 
 ### Requirement: REQ-PKG-001 Package Identifier Validation
-WHEN a caller supplies a package identifier, the `lip` SDK SHALL accept only identifiers conforming to `lip-package(7)` ("Package ids") and reject all other strings with `INVALID_PACKAGE_ID`.
+WHEN a caller validates a package identifier, the `lip` SDK SHALL return `true` for identifiers conforming to `lip-package(7)` ("Package ids") and `false` for all other strings.
 
 #### Scenario: Valid canonical package identifier
 - **GIVEN** a package identifier string `github.com/LiteLDev/LeviOptimize`
 - **WHEN** the identifier is validated by any SDK
-- **THEN** the SDK accepts the identifier as valid
+- **THEN** the SDK returns `true`
 
 #### Scenario: Invalid package identifier rejected
 - **GIVEN** a string containing whitespace, uppercase scheme prefix, or empty path segments
 - **WHEN** the identifier is validated by any SDK
-- **THEN** the SDK rejects the string with error code `INVALID_PACKAGE_ID`
+- **THEN** the SDK returns `false`
 
 ### Requirement: REQ-PKG-002 Dependency Key Classification
 WHEN a package file declares an entry in `deps`, the `lip` SDK SHALL expand short keys without `/` or leading `@` to `github.com/LiteLDev/<key>`, classify keys into `fake`, `ignored`, `virtual`, or `normal` per `lip-package(7)` ("Dependency kinds"), and reject invalid marker values or unsupported game variants.
@@ -61,7 +61,7 @@ IF a workspace install, update, uninstall, or setup operation fails after mutati
 - **THEN** the engine reverts placed files and restores the prior `.lip/state.json` state
 
 ### Requirement: REQ-URI-001 Deep Link Round-Trip and Bounds
-WHEN parsing or formatting a `levimc://` URI, the `lip` SDK SHALL reject links exceeding 2048 characters or containing leading/trailing whitespace and format query parameters in canonical order `variant`, `version`, `side` per `lip-uri(7)`.
+WHEN parsing or formatting a `levimc://` URI, the `lip` SDK SHALL reject invalid links, including links exceeding 2048 characters or containing leading/trailing whitespace, with `ERR_PKG_INVALID_ARGUMENT` and format query parameters in canonical order `variant`, `version`, `side` per `lip-uri(7)`.
 
 #### Scenario: Canonical formatting round-trip
 - **GIVEN** a module path, variant, version, and side
@@ -71,10 +71,15 @@ WHEN parsing or formatting a `levimc://` URI, the `lip` SDK SHALL reject links e
 #### Scenario: Overlong URI rejected
 - **GIVEN** a `levimc://` URI longer than 2048 characters
 - **WHEN** parsed by any SDK
-- **THEN** parsing fails with an error
+- **THEN** parsing fails with `ERR_PKG_INVALID_ARGUMENT`
+
+#### Scenario: Invalid formatting input rejected
+- **GIVEN** a module path with trailing whitespace or a tuple whose canonical URI exceeds 2048 characters
+- **WHEN** formatted by any SDK
+- **THEN** formatting fails with `ERR_PKG_INVALID_ARGUMENT` without returning a link
 
 ### Requirement: REQ-SDK-001 Cross-SDK Error Code Parity
-The `lip` SDKs for C#, Go, and Java SHALL declare and report exclusively the canonical error codes defined in `lip-sdk(3)` ("Errors") and `tests/sdk/conformance/sdk/errors.json`, using `OPERATION_FAILED` as the fallback and never reporting retired codes.
+The `lip` SDKs for C#, Go, and Java SHALL declare and report exclusively the canonical error codes defined in `lip-sdk(3)` ("Errors") and `tests/sdk/conformance/sdk/errors.json`, using `ERR_PKG_OPERATION_FAILED` as the fallback and never reporting retired codes.
 
 #### Scenario: SDK error code table matches conformance fixture
 - **GIVEN** `tests/sdk/conformance/sdk/errors.json`
