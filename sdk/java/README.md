@@ -31,6 +31,10 @@ are `org.levimc:lip-sdk:0.0.0-SNAPSHOT`. The SDK depends on Gson and OkHttp (`ap
 Each module of `lip-sdk(3)` is the package `org.levimc.lip.<module>`, such as `org.levimc.lip.catalog`, with
 camelCase names; failures are the checked `LipException`.
 
+When migrating callers of `Ids.formatLink(link)`, catch or declare `LipException` as for
+`Ids.parseLink(uri)`. An invalid link, including one longer than 2048 characters after encoding,
+fails with `ErrorCodes.ERR_PKG_INVALID_ARGUMENT`.
+
 ### Developing against a local copy
 
 To build an app against a checkout of this repository instead, include this directory as a composite build and

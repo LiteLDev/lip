@@ -28,7 +28,8 @@ public final class Ids {
 
     public static DeepLink parseLink(String link) throws LipException { throw new UnsupportedOperationException(); }
 
-    public static String formatLink(DeepLink link) { throw new UnsupportedOperationException(); }
+    /** Fails with ERR_PKG_INVALID_ARGUMENT if the canonical link is invalid or changes the supplied fields. */
+    public static String formatLink(DeepLink link) throws LipException { throw new UnsupportedOperationException(); }
 
     public static boolean isLink(String argument) { throw new UnsupportedOperationException(); }
 

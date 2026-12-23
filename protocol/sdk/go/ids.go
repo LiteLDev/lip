@@ -79,8 +79,9 @@ func (l DeepLink) PackageArgument() string { panic("stub") }
 func ParseLink(link string) (DeepLink, error) { panic("stub") }
 
 // FormatLink writes a levimc: link in canonical form (protocol/lip-uri.7.scd,
-// "Writing a link").
-func FormatLink(link DeepLink) string { panic("stub") }
+// "Writing a link"). Returns "" and ERR_PKG_INVALID_ARGUMENT if the
+// canonical link is invalid or would not preserve the supplied fields.
+func FormatLink(link DeepLink) (string, error) { panic("stub") }
 
 // IsLink reports whether argument is a link of the scheme levimc.
 func IsLink(argument string) bool { panic("stub") }

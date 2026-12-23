@@ -31,6 +31,7 @@ public class DeepLinkConformanceTest {
             JsonObject c = e.getAsJsonObject();
             String what = str(c, "description") + ": " + str(c, "uri");
             DeepLink l = Ids.parseLink(str(c, "uri"));
+            // REQ-URI-001, INV-SDK-001: reading preserves the tuple regardless of query order.
             assertEquals(what, str(c, "action"), l.action());
             assertEquals(what, str(c, "modulePath"), l.modulePath());
             assertEquals(what, str(c, "version") == null ? "" : str(c, "version"), l.version());
@@ -52,6 +53,7 @@ public class DeepLinkConformanceTest {
                 Ids.parseLink(str(c, "uri"));
                 fail("valid: " + str(c, "description") + ": " + str(c, "uri"));
             } catch (LipException expected) {
+                // REQ-URI-001, INV-SDK-001: invalid links include leading and trailing whitespace.
                 assertEquals(ErrorCodes.ERR_PKG_INVALID_ARGUMENT, expected.code());
                 n++;
             }
@@ -67,8 +69,12 @@ public class DeepLinkConformanceTest {
             String what = str(c, "description");
             String uri = str(c, "uri");
             DeepLink input = new DeepLink("install", str(c, "modulePath"), str(c, "version"), str(c, "variant"), str(c, "side"));
-            assertEquals(what, uri, Ids.formatLink(input));
-            DeepLink l = Ids.parseLink(uri);
+            // REQ-URI-001, INV-SDK-001: exact canonical query order and encoding.
+            String formatted = Ids.formatLink(input);
+            assertEquals(what, uri, formatted);
+            // INV-URI-001: parse the SDK's output, then check every field and reformat.
+            DeepLink l = Ids.parseLink(formatted);
+            assertEquals(what, input.action(), l.action());
             assertEquals(what, str(c, "modulePath"), l.modulePath());
             assertEquals(what, str(c, "version") == null ? "" : str(c, "version"), l.version());
             assertEquals(what, str(c, "variant"), l.variant());

@@ -62,6 +62,7 @@ public static class Ids {
 
   /// <summary>
   /// Writes a levimc: link in canonical form (protocol/lip-uri.7.scd, "Writing a link").
+  /// Throws LipException (ERR_PKG_INVALID_ARGUMENT) if the canonical link is invalid or changes the supplied fields.
   /// </summary>
   public static string FormatLink(DeepLink link) => throw null!;
 

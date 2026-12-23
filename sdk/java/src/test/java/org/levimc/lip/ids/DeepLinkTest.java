@@ -2,6 +2,7 @@ package org.levimc.lip.ids;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
@@ -33,6 +34,7 @@ public class DeepLinkTest {
         assertEquals("headless", l.variant());
         assertEquals("server", l.side());
         assertEquals("github.com/IceBlcokMC/PLand#headless@0.26.1", l.packageArgument());
+        // REQ-URI-001: formatting reorders a noncanonical query.
         assertEquals("written in its canonical form: variant, version, side",
                 "levimc://install/github.com/IceBlcokMC/PLand?variant=headless&version=0.26.1&side=server", Ids.formatLink(l));
 
@@ -81,8 +83,32 @@ public class DeepLinkTest {
         invalid("levimc://install/github.com/a/b%2");
         invalid("levimc://install/github.com/a/b%zz");
         invalid("levimc://install/github.com/a/%ff");
-        StringBuilder b = new StringBuilder("levimc://install/github.com/a/b?x=");
-        while (b.length() <= 2048) b.append('y');
-        invalid(b.toString());
+    }
+
+    @Test
+    public void linkLengthLimitIsInclusive() throws Exception {
+        // REQ-URI-001, INV-URI-001: the longest valid canonical link still round-trips.
+        String prefix = "levimc://install/github.com/a/";
+        String link = prefix + "b".repeat(2048 - prefix.length());
+        assertEquals(link, Ids.formatLink(ok(link)));
+        invalid(link + "b");
+        String query = "levimc://install/github.com/a/b?x=";
+        invalid(query + "y".repeat(2049 - query.length()));
+    }
+
+    @Test
+    public void formattingRejectsInvalidOrLossyLinks() {
+        // REQ-URI-001, REQ-SDK-001: check the length after percent encoding as well.
+        String path = "example.com/" + "x".repeat(2048 - "levimc://install/example.com/".length());
+        for (DeepLink input : new DeepLink[] {
+                new DeepLink("install", path + "x", "", "", ""),
+                new DeepLink("install", path.substring(0, path.length() - 12), "", "a/b", ""),
+                new DeepLink("install", " example.com/a", "", "", ""),
+                new DeepLink("install", "example.com/a ", "", "", ""),
+                new DeepLink("install", "example.com/a/", "", "", "")
+        }) {
+            LipException error = assertThrows(LipException.class, () -> Ids.formatLink(input));
+            assertEquals(ErrorCodes.ERR_PKG_INVALID_ARGUMENT, error.code());
+        }
     }
 }

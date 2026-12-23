@@ -315,7 +315,7 @@ The versions of a package are those of its source (*lip-package*(7), "Resolution
 |  *ids.parseLink(link: string) → DeepLink*
 :  *lip-uri*(7), "Reading a link". Fails with *ERR\_PKG\_INVALID\_ARGUMENT* for a link that is not valid. *tests/sdk/conformance/deeplink/cases.json*.
 |  *ids.formatLink(link: DeepLink) → string*
-:  *lip-uri*(7), "Writing a link".
+:  *lip-uri*(7), "Writing a link". Fails with *ERR\_PKG\_INVALID\_ARGUMENT* if the canonical URI is invalid (including longer than 2048 characters) or reading it back would change the module path, variant, version or side. On failure Go returns the empty string with the error.
 |  *ids.isLink(argument: string) → bool*, *ids.linkFromArgs(arguments: [string]) → string?*
 :  Whether an argument is a link of the scheme *levimc*; the link of an argument list *--uri <link>* or *<link>* (*lip*(1), OPTIONS).
 |  *DeepLink { action: string, modulePath: string, version: string, variant: string, side: "server" \| "client" \| "" }*
