@@ -33,49 +33,43 @@ internal static class LocalArchiveBuilder {
     return stream.ToArray();
   }
 
-  public static async Task<byte[]> BuildAdoptedAsync(
+  // Stream both ZIP layers directly to the store. A world, or even a single file in it,
+  // can be larger than the maximum size of a MemoryStream.
+  public static async Task WriteAdoptedAsync(
       IFileSystem fs,
       AdoptedContent item,
-      CancellationToken cancellationToken = default) {
-    byte[] contentBytes;
-    if (fs.Directory.Exists(item.ContentPath)) {
-      contentBytes = await ZipSourceAsync(new DirectorySource(fs, item.ContentPath), cancellationToken);
-    } else {
-      contentBytes = await fs.File.ReadAllBytesAsync(item.ContentPath, cancellationToken);
+      Stream destination,
+      CancellationToken cancellationToken) {
+    using ZipArchive zip = new(destination, ZipArchiveMode.Create, leaveOpen: true);
+    WriteEntry(zip, PackageFormat.FileName, item.Manifest, CompressionLevel.Optimal);
+    using Stream content = OpenEntry(zip, item.ContentFileName, CompressionLevel.NoCompression);
+    if (!fs.Directory.Exists(item.ContentPath)) {
+      await using Stream file = fs.File.OpenRead(item.ContentPath);
+      await file.CopyToAsync(content, cancellationToken);
+      return;
     }
 
-    using MemoryStream stream = new();
-    using (ZipArchive zip = new(stream, ZipArchiveMode.Create, leaveOpen: true)) {
-      WriteEntry(zip, PackageFormat.FileName, item.Manifest, CompressionLevel.Optimal);
-      WriteEntry(zip, item.ContentFileName, contentBytes, CompressionLevel.NoCompression);
+    DirectorySource source = new(fs, item.ContentPath);
+    using ZipArchive inner = new(content, ZipArchiveMode.Create, leaveOpen: true);
+    foreach (string key in source.Keys) {
+      cancellationToken.ThrowIfCancellationRequested();
+      await using Stream file = await source.OpenRead(key);
+      using Stream entry = OpenEntry(inner, key, CompressionLevel.Optimal);
+      await file.CopyToAsync(entry, cancellationToken);
     }
-
-    return stream.ToArray();
-  }
-
-  private static async Task<byte[]> ZipSourceAsync(
-      ISource source, CancellationToken cancellationToken) {
-    using MemoryStream stream = new();
-    using (ZipArchive zip = new(stream, ZipArchiveMode.Create, leaveOpen: true)) {
-      foreach (string key in source.Keys.Order(StringComparer.Ordinal)) {
-        cancellationToken.ThrowIfCancellationRequested();
-        await using Stream file = await source.OpenRead(key);
-        using MemoryStream content = new();
-        await file.CopyToAsync(content, cancellationToken);
-        WriteEntry(zip, key, content.ToArray(), CompressionLevel.Optimal);
-      }
-    }
-
-    return stream.ToArray();
   }
 
   private static void WriteEntry(
       ZipArchive zip, string path, byte[] content, CompressionLevel level) {
+    using Stream entryStream = OpenEntry(zip, path, level);
+    entryStream.Write(content);
+  }
+
+  private static Stream OpenEntry(ZipArchive zip, string path, CompressionLevel level) {
     ZipArchiveEntry entry = zip.CreateEntry(path, level);
     entry.LastWriteTime = s_entryTime;
     // Regular file of mode 0644, as ZipValidator requires of package archives.
     entry.ExternalAttributes = 0x81A4 << 16;
-    using Stream entryStream = entry.Open();
-    entryStream.Write(content);
+    return entry.Open();
   }
 }

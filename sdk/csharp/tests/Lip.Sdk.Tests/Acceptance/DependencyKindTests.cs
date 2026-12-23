@@ -6,6 +6,7 @@ using DependencyKey = Lip.Sdk.Ids.InternalDependencyKey;
 
 namespace Lip.Sdk.Tests.Acceptance;
 
+// REQ-PKG-002
 /// How a key of deps is classified (D3′ of the SDK alignment; protocol/lip-package.7.scd,
 /// "Dependency kinds"; protocol/lip.toml.5.scd, "Keys"): fake (any key starting with '@'), short
 /// (no '/', for github.com/LiteLDev/&lt;key&gt;), virtual (minecraft, bds;

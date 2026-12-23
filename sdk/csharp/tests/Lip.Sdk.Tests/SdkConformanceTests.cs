@@ -9,6 +9,7 @@ using Lip.Sdk.PackageFile;
 
 namespace Lip.Sdk.Tests;
 
+// REQ-SDK-001, INV-SDK-001
 /// The error codes and the progress record of the SDK (lip-sdk(3), "Errors" and "Progress"),
 /// verified against tests/sdk/conformance/sdk/errors.json and tests/sdk/conformance/sdk/progress.json.
 public class SdkConformanceTests {

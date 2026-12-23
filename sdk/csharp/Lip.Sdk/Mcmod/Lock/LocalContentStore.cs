@@ -1,5 +1,6 @@
 using System.IO.Abstractions;
 using System.Security.Cryptography;
+using Lip.Sdk.Host;
 using Lip.Sdk.Infrastructure;
 using Lip.Sdk.PackageFile;
 
@@ -44,6 +45,46 @@ internal sealed class LocalContentStore(IFileSystem fs) {
     }
 
     return Ref.FromFile(path);
+  }
+
+  /// Stage the archive in .lip/local until both ZIPs are closed and its final hash is known.
+  public async Task<Ref> StoreAdoptedAsync(
+      string root, AdoptedContent item, CancellationToken cancellationToken) {
+    string directory = Directory(root);
+    _fs.Directory.CreateDirectory(directory);
+    string temporary = _fs.Path.Join(directory, $"{Guid.NewGuid():N}.tmp");
+    Stream archive = _fs.File.Open(temporary, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None);
+    bool published = false;
+    try {
+      byte[] hash;
+      await using (archive) {
+        await LocalArchiveBuilder.WriteAdoptedAsync(_fs, item, archive, cancellationToken);
+        // ZipArchive seeks back to fill in headers, so hash the finished bytes.
+        archive.Position = 0;
+        hash = await SHA256.HashDataAsync(archive, cancellationToken);
+      }
+
+      cancellationToken.ThrowIfCancellationRequested();
+      string path = _fs.Path.Join(directory, Convert.ToHexStringLower(hash));
+      if (!_fs.File.Exists(path)) {
+        _fs.File.Move(temporary, path);
+        published = true;
+        RunTrace.Write("workspace", $"Kept the archive of a content package as {path}");
+      }
+
+      return Ref.FromFile(path);
+    }
+    finally {
+      if (!published) {
+        try {
+          _fs.File.Delete(temporary);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+          // Prune can retry. Do not mask the original error or cancellation.
+          RunTrace.Write("workspace", $"Cannot delete {temporary}: {ex.Message}");
+        }
+      }
+    }
   }
 
   /// Deletes the files of .lip/local that no package of the state file has as its source, and
