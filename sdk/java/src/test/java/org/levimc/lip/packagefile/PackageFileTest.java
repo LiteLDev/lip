@@ -105,6 +105,7 @@ public class PackageFileTest {
 
     @Test
     public void parseFailsWithTheCodeOfTheProblem() {
+        // REQ-SDK-001: distinguish invalid TOML from an invalid package.
         assertCode("ERR_TOML_PARSE", () -> PackageFile.parse(utf8("id = ")));
         assertCode("ERR_PKG_INVALID_PACKAGE", () -> PackageFile.parse(utf8("format = 4\nid = \"x\"\n")));
         assertNull(parseInfo("format = 4\nid = \"github.com/a/b\"\nversion = \"1.0.0\"\n"
@@ -144,6 +145,7 @@ public class PackageFileTest {
         assertEquals("github.com/a/b", file.id());
         assertEquals("0.1.0", file.version());
         assertEquals(file, PackageFile.parse(Files.readAllBytes(new File(directory, "lip.toml").toPath())));
+        // REQ-SDK-001: creating a package file over an existing one reports the fallback.
         assertCode("ERR_PKG_OPERATION_FAILED",
                 () -> PackageFile.init(directory, new InitOptions("github.com/a/b"), new Cancel()));
         assertCode("ERR_PKG_INVALID_ARGUMENT",
@@ -190,6 +192,15 @@ public class PackageFileTest {
     }
 
     @Test
+    public void rejectsInvalidDependencyEntries() {
+        // REQ-PKG-002: the package itself must be rejected, not just the standalone key.
+        for (String key : List.of("@library", "@modpack", "minecraft#android")) {
+            String invalid = FILE.replace("\"@modpack\" = \"*\"", "\"" + key + "\" = \"^1.0.0\"");
+            assertCode("ERR_PKG_INVALID_PACKAGE", () -> PackageFile.parse(utf8(invalid)));
+        }
+    }
+
+    @Test
     public void parseIgnoresUnknownAtDepsWithNonStringValues() throws Exception {
         String toml = "format = 4\nid = \"github.com/a/b\"\nversion = \"1.0.0\"\n"
                 + "[[variants.\"\"]]\nside = \"server\"\nplatform = \"win-x64\"\n"
@@ -202,6 +213,7 @@ public class PackageFileTest {
                 + "\"@Modpack\" = 42\n";
         PackageFileDocument doc = PackageFile.parse(utf8(toml));
         Entry entry = doc.selectEntry("", "server", "win-x64");
+        // REQ-PKG-002: ignored keys and markers are not normal dependencies.
         assertTrue(entry != null);
         assertFalse(entry.modpack());
         assertTrue(entry.deps().isEmpty());

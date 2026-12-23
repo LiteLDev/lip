@@ -2,6 +2,7 @@ package lip
 
 import (
 	"encoding/json"
+	"errors"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -70,6 +71,7 @@ func TestConformanceErrors(t *testing.T) {
 		want = append(want, c.Code)
 	}
 	names, values := declaredCodes(t, "errors.go")
+	// REQ-SDK-001, INV-SDK-001: the public codes and fallback must match the shared fixture.
 	if !slices.Equal(values, want) {
 		t.Errorf("declared codes = %q\nwant %q", values, want)
 	}
@@ -79,6 +81,9 @@ func TestConformanceErrors(t *testing.T) {
 	}
 	if f.Fallback != CodeOperationFailed {
 		t.Errorf("fallback = %q, CodeOperationFailed = %q", f.Fallback, CodeOperationFailed)
+	}
+	if got := CodeOf(errors.New("uncoded failure")); got != f.Fallback {
+		t.Errorf("CodeOf(uncoded failure) = %q, want %q", got, f.Fallback)
 	}
 	for retired, by := range f.Retired {
 		if slices.Contains(values, retired) || !slices.Contains(values, by) {

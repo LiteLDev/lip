@@ -52,6 +52,7 @@ public class ProgressConformanceTest {
         List<String> stages = new ArrayList<>(), units = new ArrayList<>();
         for (ProgressStage s : ProgressStage.values()) stages.add(s.name().toLowerCase(java.util.Locale.ROOT));
         for (ProgressUnit u : ProgressUnit.values()) units.add(u.name().toLowerCase(java.util.Locale.ROOT));
+        // INV-SDK-001: progress stages and units must match the shared vocabulary.
         assertEquals(strings("stages"), stages);
         assertEquals(strings("units"), units);
         assertEquals(new TreeSet<>(strings("stages")), new TreeSet<>(PROGRESS.getAsJsonObject("stageUnits").keySet()));
@@ -67,12 +68,14 @@ public class ProgressConformanceTest {
                 accessors.add(m.getName().equals("pkg") ? "package" : m.getName());
             }
         }
+        // REQ-SDK-002, INV-SDK-001: match the shared fields after Java's keyword mapping.
         assertEquals(new TreeSet<>(strings("fields")), accessors);
     }
 
     @Test
     public void anUnknownTotal() {
         long unknown = PROGRESS.get("unknownTotal").getAsLong();
+        // INV-SDK-001: the same unknown total is reported in each SDK.
         assertEquals(unknown, new Progress("x", ProgressStage.DOWNLOAD, "", ProgressUnit.BYTES, 1, -1, false).total());
     }
 

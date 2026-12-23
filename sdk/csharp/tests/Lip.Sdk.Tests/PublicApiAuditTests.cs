@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 namespace Lip.Sdk.Tests;
 
 // REQ-SDK-002
-/// Audits the exported public API surface of Lip.Sdk against the 14 normative stub files in
+/// Audits the exported public API surface of Lip.Sdk against the normative stub files in
 /// protocol/sdk/csharp/*.cs (AGENTS.md; protocol/lip-protocol.7.scd; protocol/lip-sdk.3.scd): zero undeclared
 /// public types, namespaces, or members, and every declared public type and member present.
 public sealed partial class PublicApiAuditTests {
@@ -44,6 +44,7 @@ public sealed partial class PublicApiAuditTests {
           .Order(StringComparer.Ordinal),
     ];
 
+    // REQ-SDK-002
     Assert.Equal(s_expectedNamespaces, actual);
   }
 
@@ -59,6 +60,7 @@ public sealed partial class PublicApiAuditTests {
     string[] extraTypes = [.. actualTypeNames.Except(expectedTypeNames).Order(StringComparer.Ordinal)];
     string[] missingTypes = [.. expectedTypeNames.Except(actualTypeNames).Order(StringComparer.Ordinal)];
 
+    // REQ-SDK-002: compare the exported types and the declarations in both directions.
     Assert.True(
         extraTypes.Length == 0 && missingTypes.Length == 0,
         $"Public type mismatch against protocol/sdk/csharp/*.cs.\n"
@@ -86,6 +88,7 @@ public sealed partial class PublicApiAuditTests {
       }
     }
 
+    // REQ-SDK-002: check for both missing and undeclared public members.
     Assert.True(
         mismatches.Count == 0,
         "Public member mismatch against protocol/sdk/csharp/*.cs:\n"

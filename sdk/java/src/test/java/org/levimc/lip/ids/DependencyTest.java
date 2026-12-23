@@ -72,22 +72,24 @@ public class DependencyTest {
 
     @Test
     public void conformance() throws Exception {
-        if (!Conformance.file("ids/depkinds.json").isFile()) return;
         JsonObject f = Conformance.json("ids/depkinds.json").getAsJsonObject();
         int n = 0;
         for (JsonElement e : f.getAsJsonArray("cases")) {
             JsonObject c = e.getAsJsonObject();
             String what = c.get("description").getAsString();
             DependencyKey d = Ids.classifyDependency(c.get("key").getAsString(), c.get("value").getAsString());
+            // REQ-PKG-002, INV-SDK-001: keep the written key alongside its classification and expansion.
+            assertEquals(what, c.get("key").getAsString(), d.key());
             assertEquals(what, c.get("kind").getAsString(), d.kind());
             assertEquals(what, c.get("short").getAsBoolean(), d.isShort());
             assertEquals(what, c.get("expanded").getAsString(), d.expanded());
             assertEquals(what, str(c.get("id")), d.id());
             assertEquals(what, str(c.get("variant")), d.variant());
             assertEquals(what, str(c.get("buildHint")), d.buildHint());
-            if (c.has("canonical")) assertEquals(what, str(c.get("canonical")), d.canonical());
+            assertEquals(what, str(c.get("canonical")), d.canonical());
             n++;
         }
+        // REQ-PKG-002, INV-SDK-001: invalid marker values and unsupported game variants.
         for (JsonElement e : f.getAsJsonArray("invalid")) {
             JsonObject c = e.getAsJsonObject();
             assertInvalidDep(c.get("key").getAsString(), c.get("value").getAsString());

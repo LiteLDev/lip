@@ -293,6 +293,7 @@ func TestPublicAPISurface(t *testing.T) {
 		sort.Strings(implFiles)
 		got := parseSurfaceFiles(t, implFiles)
 
+		// REQ-SDK-002: match every public declaration against the Go stubs in both directions.
 		label := fmt.Sprintf("package %s (%s)", want.pkgName, relDir)
 		if got.pkgName != want.pkgName {
 			t.Errorf("%s: package name = %q, want %q", label, got.pkgName, want.pkgName)

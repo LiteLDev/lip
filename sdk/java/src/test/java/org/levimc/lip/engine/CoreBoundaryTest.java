@@ -1,8 +1,10 @@
 package org.levimc.lip.engine;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import com.google.gson.JsonObject;
@@ -13,15 +15,19 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 import org.levimc.lip.Cancel;
+import org.levimc.lip.ErrorCodes;
 import org.levimc.lip.LipException;
 import org.levimc.lip.host.Host;
+import org.levimc.lip.packagefile.PackageFile;
 
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.List;
 
 /**
  * Tests {@code state.json} {@code asset_data} & legacy {@code worlds} normalization in the engine,
@@ -52,6 +58,40 @@ public class CoreBoundaryTest {
             Files.write(f.toPath(), files[i + 1].getBytes(StandardCharsets.UTF_8));
         }
         return d;
+    }
+
+    @Test
+    public void updatePublishesStateOnlyByReplacingThePreviousFile() throws Exception {
+        File ws = tmp.newFolder("ws");
+        String asset = "assets = [{ type = \"self\", place = [{ src = \"a.txt\", dest = \"a.txt\" }] }]";
+        File first = localPkg("first", "example.com/p/a", "1.0.0", asset, "a.txt", "old");
+        File next = localPkg("next", "example.com/p/a", "2.0.0", asset, "a.txt", "new");
+        OperationOptions options = new OperationOptions(false, false, false);
+        Path state = ws.toPath().resolve(PackageFile.STATE_FILE_NAME);
+        Path staged = state.resolveSibling("state.json.tmp");
+        try (Engine engine = openEngine(ws, "server", "win-x64", null)) {
+            engine.install(List.of(first.getPath()), options, new Cancel());
+            byte[] before = Files.readAllBytes(state);
+
+            // REQ-WKS-001, INV-WKS-001: block staging after placement; the old state and asset must survive.
+            Files.createDirectory(staged);
+            LipException failure = assertThrows(LipException.class,
+                    () -> engine.update(List.of(next.getPath()), options, new Cancel()));
+            assertEquals(ErrorCodes.ERR_PKG_OPERATION_FAILED, failure.code());
+            assertArrayEquals(before, Files.readAllBytes(state));
+            assertEquals("old", Files.readString(ws.toPath().resolve("a.txt")));
+            assertFalse(engine.hasJournal(new Cancel()));
+            Files.deleteIfExists(staged);
+
+            // INV-WKS-001: a reader opened before commit sees the old bytes, a fresh reader sees the new state.
+            try (var reader = Files.newInputStream(state)) {
+                engine.update(List.of(next.getPath()), options, new Cancel());
+                assertArrayEquals(before, reader.readAllBytes());
+            }
+            assertEquals("2.0.0", PackageFile.readState(ws).packages().get(0).manifest().version());
+            assertEquals("new", Files.readString(ws.toPath().resolve("a.txt")));
+            assertFalse(Files.exists(staged));
+        }
     }
 
     @Test

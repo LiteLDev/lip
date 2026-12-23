@@ -226,6 +226,10 @@ public class AssetHandlerTest {
             @Override
             public List<FileWrite> finalizeAssets(AssetFinalizeRequest req, Cancel cancel) throws LipException {
                 if (shouldFail.get()) {
+                    // REQ-WKS-001: force the failure after both kinds of assets were placed.
+                    assertTrue(new File(ws, "self.txt").isFile());
+                    assertTrue(new File(ws, "packs/p.txt").isFile());
+                    assertTrue(new File(ws, ".lip/journal").isFile());
                     throw new LipException(ErrorCodes.ERR_JSON_PARSE, "corrupt pack list");
                 }
                 return Collections.emptyList();
@@ -242,7 +246,7 @@ public class AssetHandlerTest {
             assertEquals("host error code must be preserved", ErrorCodes.ERR_JSON_PARSE, e.code());
         }
 
-        // Everything must be rolled back!
+        // REQ-WKS-001: neither the files nor the transaction may survive the failure.
         assertFalse("self.txt must be rolled back", new File(ws, "self.txt").exists());
         assertFalse("packs/p.txt must be rolled back", new File(ws, "packs/p.txt").exists());
         assertFalse("state.json must not be committed", new File(ws, ".lip/state.json").exists());
