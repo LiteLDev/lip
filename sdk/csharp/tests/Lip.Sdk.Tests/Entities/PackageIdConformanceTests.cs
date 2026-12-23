@@ -3,6 +3,7 @@ using Lip.Sdk.Entities;
 
 namespace Lip.Sdk.Tests.Entities;
 
+// REQ-PKG-001
 /// Package ids (protocol/lip-package.7.scd, "Package ids"), verified against
 /// tests/sdk/conformance/package-id/cases.json.
 public class PackageIdConformanceTests {

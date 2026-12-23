@@ -133,6 +133,7 @@ public sealed class EngineFactoryTests : IDisposable {
     Assert.False(File.Exists(Path.Join(_root, ".lip", "state.json")));
   }
 
+  // REQ-WKS-001
   [Fact]
   public async Task AssetHandler_TwoPhaseInstallFinalizeAndRollback_IsAtomicAndPersistsAssetData() {
     string pkgZip = Path.Join(_incoming, "custom.zip");
@@ -346,7 +347,7 @@ public sealed class EngineFactoryTests : IDisposable {
       src = "test.mcworld"
       """u8.ToArray(), path, "test.mcworld", []);
 
-  // REQ-WKS-001, INV-WKS-001: lip-workspace(7), "Adoption" and "Content packages".
+  // REQ-WKS-001: lip-workspace(7), "Adoption" and "Content packages".
   // Run with dotnet test --filter Adopt_LargeWorld -e DOTNET_GCHeapHardLimit=4000000 (64 MiB).
   [Fact]
   public async Task Adopt_LargeWorld_RecordsACompleteContentAddressedArchive() {

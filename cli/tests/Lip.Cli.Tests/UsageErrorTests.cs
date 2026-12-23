@@ -4,6 +4,7 @@ using Lip.Cli.Host;
 
 namespace Lip.Cli.Tests;
 
+// REQ-CLI-001
 /// Invocation and usage errors (protocol/lip.1.scd, "Terms"), checked by running lip in an empty
 /// directory: a usage error writes a message and exits with a non-zero code, without a failure
 /// report below .lip/logs. The commands are carried out by a daemon (protocol/lip-daemon.1.scd).

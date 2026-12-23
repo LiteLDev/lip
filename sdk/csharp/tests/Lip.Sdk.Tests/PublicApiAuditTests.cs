@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 
 namespace Lip.Sdk.Tests;
 
+// REQ-SDK-002
 /// Audits the exported public API surface of Lip.Sdk against the 14 normative stub files in
 /// protocol/sdk/csharp/*.cs (AGENTS.md; protocol/lip-protocol.7.scd; protocol/lip-sdk.3.scd): zero undeclared
 /// public types, namespaces, or members, and every declared public type and member present.

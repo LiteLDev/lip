@@ -3,6 +3,7 @@ using Lip.Sdk.Mcmod;
 
 namespace Lip.Sdk.Tests.Mcmod;
 
+// REQ-URI-001, INV-URI-001
 /// Links of the scheme levimc (protocol/lip-uri.7.scd), read and written, verified against
 /// tests/sdk/conformance/deeplink/cases.json.
 public class LipUriTests {

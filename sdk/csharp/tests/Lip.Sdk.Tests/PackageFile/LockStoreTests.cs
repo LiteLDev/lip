@@ -185,6 +185,7 @@ public class LockStoreTests {
     Assert.Empty(_fs.Directory.GetFiles(_root));
   }
 
+  // INV-WKS-001
   [Fact]
   public async Task Stage_ThenCommitStaged_RenamesStateJsonTmpOverStateJson() {
     // Arrange

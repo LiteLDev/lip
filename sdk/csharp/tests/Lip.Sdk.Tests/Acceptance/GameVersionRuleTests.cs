@@ -6,6 +6,7 @@ using Lip.Sdk.Mcmod;
 
 namespace Lip.Sdk.Tests.Acceptance;
 
+// REQ-VER-001
 /// One rule for the versions of the game, of the server and of the client alike (D4 of the SDK
 /// alignment; protocol/lip-package.7.scd, "The server"; protocol/lip-catalog.7.scd, "Compatibility of
 /// the client"): a build of 3 or 4 decimal numbers, optionally after v or V, is a build of the
