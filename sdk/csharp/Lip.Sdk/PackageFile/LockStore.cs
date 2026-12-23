@@ -200,7 +200,8 @@ internal partial class LockStore(IFileSystem fs) {
       }
 
       if (ex is IOException or UnauthorizedAccessException) {
-        throw WorkspaceErrors.Wrap(ex, $"Cannot write the new state file '{tempPath}'.");
+        throw new LipException(
+            ErrorCodes.PkgOperationFailed, $"Cannot write the new state file '{tempPath}'.", ex);
       }
 
       throw;
