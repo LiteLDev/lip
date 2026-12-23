@@ -1,7 +1,7 @@
 name: PR Check
 
-# Runs path-filtered PR checks and exposes a single Merge Ready status check for the
-# repository ruleset, so checks skipped for unaffected paths do not block merge.
+# Runs path-filtered PR checks on Linux and Windows. The repository ruleset requires
+# only Merge Ready, so checks skipped for unaffected paths do not block merge.
 on:
   pull_request:
   workflow_dispatch:
@@ -241,7 +241,6 @@ jobs:
       matrix:
         runs-on:
           - ubuntu-latest
-          - macos-15
           - windows-latest
     steps:
       - uses: actions/checkout@v7
@@ -292,7 +291,6 @@ jobs:
       matrix:
         runs-on:
           - ubuntu-latest
-          - macos-15
           - windows-latest
     steps:
       - uses: actions/checkout@v7
@@ -305,7 +303,7 @@ jobs:
       # job fails.
       - run: dotnet test sdk/csharp/tests/Lip.Sdk.Tests --blame-hang --blame-hang-timeout 10m --blame-hang-dump-type none
 
-  # Checks and tests the Go SDK (sdk/go/) on each system the launchers that use it run on.
+  # Checks and tests the Go SDK (sdk/go/). Full Test also covers macOS.
   # Its tests read the shared fixtures in tests/sdk/conformance/.
   sdk-go-test:
     name: sdk-go / test (${{ matrix.runs-on }})
@@ -318,7 +316,6 @@ jobs:
       matrix:
         runs-on:
           - ubuntu-latest
-          - macos-15
           - windows-latest
     defaults:
       run:

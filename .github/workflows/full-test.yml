@@ -2,9 +2,7 @@ name: Full Test
 
 # Runs the complete test suite:
 # - Nightly on main (schedule)
-# - On pull requests changing the live compatibility corpus
 # - On every push to release/* (cancelling an earlier unfinished run on the same branch)
-# - On demand (workflow_dispatch)
 # - As the pre-release gate invoked by release.yml (workflow_call)
 on:
   schedule:
@@ -12,10 +10,6 @@ on:
   push:
     branches:
       - 'release/*'
-  pull_request:
-    paths:
-      - 'sdk/csharp/tests/Lip.Sdk.RegressionTests/Compatibility/corpus.json'
-  workflow_dispatch:
   workflow_call:
 
 concurrency:
