@@ -966,12 +966,11 @@ internal partial class McmodService(
         continue;
       }
 
-      byte[] archive;
+      Ref source;
       PackageDocument document;
       try {
         document = PackageDocument.ParsePackageFile(item.Manifest);
-        archive = await LocalArchiveBuilder.BuildAdoptedAsync(_fs, item, cancellationToken);
-        _localContent.Store(root, archive);
+        source = await _localContent.StoreAdoptedAsync(root, item, cancellationToken);
       }
       catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
           or PackageFormatException or ArgumentException) {
@@ -983,7 +982,7 @@ internal partial class McmodService(
         Manifest = document.Json,
         Variant = "",
         Explicit = true,
-        Ref = Ref.FromFile(_localContent.PathOf(root, archive)).ToString(),
+        Ref = source.ToString(),
         Files = [.. item.Files],
         AssetData = CloneAssetData(item.AssetData),
       };

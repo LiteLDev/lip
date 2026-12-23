@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Lip.Sdk.Engine;
@@ -329,6 +330,89 @@ public sealed class EngineFactoryTests : IDisposable {
     Assert.Equal(["levimc.internal/mcpack/item1"], adopted);
     Assert.True(await engine.ReleaseLocalOwnerAsync("unowned/item1/", ct));
     Assert.True(File.Exists(Path.Join(unownedDir, "f.txt")));
+  }
+
+  private static AdoptedContent World(string path) => new(
+      "levimc.internal/mcworld/test", "1.0.0", "test", "mcworld", "test",
+      """
+      format = 4
+      id = "levimc.internal/mcworld/test"
+      version = "1.0.0"
+      [[variants.""]]
+      side = "server"
+      platform = "win-x64"
+      [[variants."".assets]]
+      type = "mcworld"
+      src = "test.mcworld"
+      """u8.ToArray(), path, "test.mcworld", []);
+
+  // REQ-WKS-001, INV-WKS-001: lip-workspace(7), "Adoption" and "Content packages".
+  // Run with dotnet test --filter Adopt_LargeWorld -e DOTNET_GCHeapHardLimit=4000000 (64 MiB).
+  [Fact]
+  public async Task Adopt_LargeWorld_RecordsACompleteContentAddressedArchive() {
+    CancellationToken ct = TestContext.Current.CancellationToken;
+    AdoptedContent world = World(Path.Join(_root, "worlds", "test"));
+    Directory.CreateDirectory(Path.Join(world.ContentPath, "db"));
+    File.WriteAllText(Path.Join(world.ContentPath, "level.dat"), "level");
+    string data = Path.Join(world.ContentPath, "db", "data");
+    using (FileStream file = File.Create(data)) {
+      // A block larger than the compression window keeps the archive large too.
+      byte[] block = new byte[256 * 1024];
+      new Random(42).NextBytes(block);
+      for (int i = 0; i < 64; i++) {
+        file.Write(block);
+      }
+    }
+
+    RecordingAssetHandler handler = new();
+    handler.UnownedToReturn.Add(world);
+    Lip.Sdk.Engine.Engine engine = EngineFactory.Open(
+        _root, new EngineOptions("server", "win-x64"), Host(assetHandler: handler));
+    Assert.Equal([world.Id], await engine.AdoptAsync(ct));
+    Assert.Empty(await engine.AdoptAsync(ct));
+
+    StatePackage package = Assert.Single(Lip.Sdk.PackageFile.PackageFile.ReadState(_root)!.Packages);
+    Assert.True(package.Explicit);
+    Assert.Empty(package.Files);
+    string path = Assert.Single(Directory.GetFiles(Path.Join(_root, ".lip", "local")));
+    Assert.Equal(path, new Uri(package.Ref).LocalPath);
+    using FileStream stored = File.OpenRead(path);
+    Assert.Equal(Path.GetFileName(path), Convert.ToHexStringLower(await SHA256.HashDataAsync(stored, ct)));
+    stored.Position = 0;
+    using ZipArchive outer = new(stored, ZipArchiveMode.Read);
+    using Stream manifest = outer.GetEntry("lip.toml")!.Open();
+    Assert.Equal(SHA256.HashData(world.Manifest), await SHA256.HashDataAsync(manifest, ct));
+    using Stream content = outer.GetEntry(world.ContentFileName)!.Open();
+    using FileStream copy = File.Create(Path.Join(_incoming, world.ContentFileName));
+    await content.CopyToAsync(copy, ct);
+    copy.Position = 0;
+    using ZipArchive inner = new(copy, ZipArchiveMode.Read);
+    Assert.Equal(["db/data", "level.dat"], inner.Entries.Select(entry => entry.FullName));
+    using Stream archived = inner.GetEntry("db/data")!.Open();
+    using FileStream original = File.OpenRead(data);
+    Assert.Equal(await SHA256.HashDataAsync(original, ct), await SHA256.HashDataAsync(archived, ct));
+  }
+
+  // REQ-WKS-001: unreadable content is left alone and can be adopted on a later attempt.
+  [Fact]
+  public async Task Adopt_MissingContent_LeavesNoPartialArchiveOrState() {
+    CancellationToken ct = TestContext.Current.CancellationToken;
+    AdoptedContent world = World(Path.Join(_root, "test.mcworld"));
+    RecordingAssetHandler handler = new();
+    handler.UnownedToReturn.Add(world);
+    Lip.Sdk.Engine.Engine engine = EngineFactory.Open(
+        _root, new EngineOptions("server", "win-x64"), Host(assetHandler: handler));
+    Assert.Empty(await engine.AdoptAsync(ct));
+    Assert.Null(Lip.Sdk.PackageFile.PackageFile.ReadState(_root));
+    string local = Path.Join(_root, ".lip", "local");
+    Assert.False(Directory.Exists(local) && Directory.EnumerateFiles(local).Any());
+
+    byte[] bytes = MakeZip(new() { ["level.dat"] = "level" });
+    File.WriteAllBytes(world.ContentPath, bytes);
+    Assert.Equal([world.Id], await engine.AdoptAsync(ct));
+    using ZipArchive zip = ZipFile.OpenRead(Assert.Single(Directory.GetFiles(local)));
+    using Stream entry = zip.GetEntry(world.ContentFileName)!.Open();
+    Assert.Equal(SHA256.HashData(bytes), await SHA256.HashDataAsync(entry, ct));
   }
 
   [Fact]
