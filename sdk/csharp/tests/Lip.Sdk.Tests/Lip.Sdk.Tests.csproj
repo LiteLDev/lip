@@ -8,6 +8,7 @@
 
   <ItemGroup>
     <None Include="..\..\..\..\tests\sdk\conformance\catalog\mods\**\*.json" Link="conformance\catalog\mods\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\..\tests\sdk\conformance\catalog\clientgame.json" Link="conformance\catalog\clientgame.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\..\tests\sdk\conformance\mc\gdk-versions.json" Link="conformance\mc\gdk-versions.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\..\tests\sdk\conformance\mc\android-versions.json" Link="conformance\mc\android-versions.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\..\tests\sdk\conformance\server\bds-versions.json" Link="conformance\server\bds-versions.json" CopyToOutputDirectory="PreserveNewest" />

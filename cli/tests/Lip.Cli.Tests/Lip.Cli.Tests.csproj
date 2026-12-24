@@ -6,6 +6,18 @@
 
   <ItemGroup>
     <None Include="Tui\server.properties" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\tests\sdk\conformance\catalog\mods\**\*.json" Link="conformance\catalog\mods\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\tests\sdk\conformance\catalog\heat.json" Link="conformance\catalog\heat.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\tests\sdk\conformance\catalog\heat-edge.json" Link="conformance\catalog\heat-edge.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\tests\sdk\conformance\catalog\offered.json" Link="conformance\catalog\offered.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\tests\sdk\conformance\catalog\installvariant.json" Link="conformance\catalog\installvariant.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\tests\sdk\conformance\catalog\loaderlist.json" Link="conformance\catalog\loaderlist.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\tests\sdk\conformance\catalog\compat.json" Link="conformance\catalog\compat.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\tests\sdk\conformance\catalog\versionlist.json" Link="conformance\catalog\versionlist.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\tests\sdk\conformance\mc\gdk-versions.json" Link="conformance\mc\gdk-versions.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\tests\sdk\conformance\mc\android-versions.json" Link="conformance\mc\android-versions.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\tests\sdk\conformance\mc\clientversions.json" Link="conformance\mc\clientversions.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\tests\sdk\conformance\server\bds-versions.json" Link="conformance\server\bds-versions.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
