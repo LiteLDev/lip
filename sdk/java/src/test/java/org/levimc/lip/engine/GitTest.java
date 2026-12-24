@@ -185,8 +185,10 @@ public class GitTest {
         assertTrue(server.requests.toString(), server.requests.get(0).startsWith("GET proxy.test/gh/https://github.com/o/r.git/info/refs"));
         assertTrue(server.requests.get(1).startsWith("GET github.com/o/r.git/info/refs"));
         server.requests.clear();
-        TestHttps.git(server.gitRoot, "clone", "-q", "--bare", "github.com/o/r.git", "proxy.test/gh/https_/github.com/o/r.git");
-        git("https://proxy.test/gh/github.com/").archive("github.com/o/r", c, "pkg");
-        for (String r : server.requests) assertTrue(r, r.contains("proxy.test/gh/https://github.com/o/r.git/"));
+        if (File.separatorChar == '/') {
+            TestHttps.git(server.gitRoot, "clone", "-q", "--bare", "github.com/o/r.git", "proxy.test/gh/https:/github.com/o/r.git");
+            git("https://proxy.test/gh/github.com/").archive("github.com/o/r", c, "pkg");
+            for (String r : server.requests) assertTrue(r, r.contains("proxy.test/gh/https://github.com/o/r.git/"));
+        }
     }
 }
