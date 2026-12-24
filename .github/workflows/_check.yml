@@ -452,3 +452,41 @@ jobs:
             -x test
           test -f "$HOME/.m2/repository/com/github/LiteLDev/lip/0.0.0-SNAPSHOT/lip-0.0.0-SNAPSHOT.jar"
           test -f "$HOME/.m2/repository/com/github/LiteLDev/lip/0.0.0-SNAPSHOT/lip-0.0.0-SNAPSHOT.pom"
+
+  pr-merge-ready:
+    name: PR Merge Ready
+    runs-on: ubuntu-latest
+    if: always()
+    needs:
+      - changes
+      - protocol
+      - cli-lint
+      - cli-test
+      - sdk-csharp-lint
+      - sdk-csharp-test
+      - sdk-go-lint
+      - sdk-go-test
+      - sdk-java-lint
+      - sdk-java-test
+      - sdk-csharp-regression
+      - build
+      - e2e
+      - msi-lifecycle
+      - install
+      - pack-sdk-csharp
+      - pack-sdk-java
+    steps:
+      - env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys
+          needs = json.loads(os.environ["NEEDS_JSON"])
+          bad = [
+              f"{k}={v['result']}"
+              for k, v in needs.items()
+              if v["result"] not in ({"success"} if k == "changes" else {"success", "skipped"})
+          ]
+          if bad:
+              sys.exit(f"::error::PR Merge Ready failed: {', '.join(bad)}")
+          PY
