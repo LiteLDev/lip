@@ -1,29 +1,89 @@
-name: Full Test
+name: Check (Internal)
 
-# Runs the complete test suite:
-# - Nightly on main (schedule)
-# - On every push to release/* (cancelling an earlier unfinished run on the same branch)
-# - As the pre-release gate invoked by release.yml (workflow_call)
+# Shared internal check workflow invoked by pr-check.yml (mode=pr) and full-check.yml (mode=full),
+# or manually via workflow_dispatch.
 on:
-  schedule:
-    - cron: '0 0 * * *'
-  push:
-    branches:
-      - 'release/*'
   workflow_call:
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+    inputs:
+      mode:
+        description: 'Check mode: pr (Linux + Windows, fast offline checks) or full (complete matrix, regression, e2e, MSI, packaging)'
+        required: true
+        type: string
+      protocol:
+        description: 'Run protocol validation and install.sh tests (used when mode=pr)'
+        required: false
+        type: boolean
+        default: true
+      cli:
+        description: 'Run CLI lint and tests (used when mode=pr)'
+        required: false
+        type: boolean
+        default: true
+      sdk_csharp:
+        description: 'Run C# SDK lint and tests (used when mode=pr)'
+        required: false
+        type: boolean
+        default: true
+      sdk_go:
+        description: 'Run Go SDK lint and tests (used when mode=pr)'
+        required: false
+        type: boolean
+        default: true
+      sdk_java:
+        description: 'Run Java SDK lint and tests (used when mode=pr)'
+        required: false
+        type: boolean
+        default: true
+      base_ref:
+        description: 'Pull request base branch for sdk/java/conformance-known-failures.txt shrink check'
+        required: false
+        type: string
+        default: ''
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Check mode'
+        required: true
+        default: pr
+        type: choice
+        options:
+          - pr
+          - full
+      protocol:
+        description: 'Run protocol validation and install.sh tests (used when mode=pr)'
+        required: false
+        type: boolean
+        default: true
+      cli:
+        description: 'Run CLI lint and tests (used when mode=pr)'
+        required: false
+        type: boolean
+        default: true
+      sdk_csharp:
+        description: 'Run C# SDK lint and tests (used when mode=pr)'
+        required: false
+        type: boolean
+        default: true
+      sdk_go:
+        description: 'Run Go SDK lint and tests (used when mode=pr)'
+        required: false
+        type: boolean
+        default: true
+      sdk_java:
+        description: 'Run Java SDK lint and tests (used when mode=pr)'
+        required: false
+        type: boolean
+        default: true
 
 permissions:
   contents: read
 
 jobs:
-  # Validates protocol/ against protocol-coding: every manual page builds with scdoc,
-  # and protocol_validate.py passes with --strict-warnings.
+  # Validates protocol/ against Protocol Coding: every manual page builds with scdoc,
+  # and protocol_validate.py validates Inbound specs, behavior.md, and effects.yaml.
   protocol:
     name: protocol
+    if: inputs.mode == 'full' || inputs.protocol
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -40,6 +100,7 @@ jobs:
 
   cli-lint:
     name: cli / lint
+    if: inputs.mode == 'full' || inputs.cli
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -60,18 +121,13 @@ jobs:
 
   cli-test:
     name: cli / test (${{ matrix.runs-on }})
+    if: inputs.mode == 'full' || inputs.cli
     runs-on: ${{ matrix.runs-on }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        runs-on:
-          - ubuntu-24.04-arm
-          - ubuntu-latest
-          - macos-15
-          - macos-15-intel
-          - windows-11-arm
-          - windows-latest
+        runs-on: ${{ fromJSON(inputs.mode == 'full' && '["ubuntu-24.04-arm", "ubuntu-latest", "macos-15", "macos-15-intel", "windows-11-arm", "windows-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
     steps:
       - uses: actions/checkout@v7
 
@@ -83,6 +139,7 @@ jobs:
 
   sdk-csharp-lint:
     name: sdk-csharp / lint
+    if: inputs.mode == 'full' || inputs.sdk_csharp
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -96,6 +153,7 @@ jobs:
           dotnet format sdk/csharp/tests/Lip.Sdk.Tests/Lip.Sdk.Tests.csproj --verify-no-changes
           dotnet format sdk/csharp/tests/Lip.Sdk.RegressionTests/Lip.Sdk.RegressionTests.csproj --verify-no-changes
 
+      # Code style and the .NET analyzers at build time, with every warning failing the build.
       - run: |
           dotnet build sdk/csharp/Lip.Sdk -warnaserror -p:EnforceCodeStyleInBuild=true
           dotnet build sdk/csharp/tests/Lip.Sdk.Tests -warnaserror -p:EnforceCodeStyleInBuild=true
@@ -103,18 +161,13 @@ jobs:
 
   sdk-csharp-test:
     name: sdk-csharp / test (${{ matrix.runs-on }})
+    if: inputs.mode == 'full' || inputs.sdk_csharp
     runs-on: ${{ matrix.runs-on }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        runs-on:
-          - ubuntu-24.04-arm
-          - ubuntu-latest
-          - macos-15
-          - macos-15-intel
-          - windows-11-arm
-          - windows-latest
+        runs-on: ${{ fromJSON(inputs.mode == 'full' && '["ubuntu-24.04-arm", "ubuntu-latest", "macos-15", "macos-15-intel", "windows-11-arm", "windows-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
     steps:
       - uses: actions/checkout@v7
 
@@ -124,29 +177,9 @@ jobs:
 
       - run: dotnet test sdk/csharp/tests/Lip.Sdk.Tests --blame-hang --blame-hang-timeout 10m --blame-hang-dump-type none
 
-  # Live-network regression tests (GitHub, minecraft.net, upstream compatibility corpus).
-  sdk-csharp-regression:
-    name: sdk-csharp / regression (${{ matrix.runs-on }})
-    runs-on: ${{ matrix.runs-on }}
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        runs-on:
-          - ubuntu-latest
-          - macos-15
-          - windows-latest
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: 10
-
-      - run: dotnet test sdk/csharp/tests/Lip.Sdk.RegressionTests --blame-hang --blame-hang-timeout 10m --blame-hang-dump-type none
-
   sdk-go-lint:
     name: sdk-go / lint
+    if: inputs.mode == 'full' || inputs.sdk_go
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -177,15 +210,13 @@ jobs:
 
   sdk-go-test:
     name: sdk-go / test (${{ matrix.runs-on }})
+    if: inputs.mode == 'full' || inputs.sdk_go
     runs-on: ${{ matrix.runs-on }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        runs-on:
-          - ubuntu-latest
-          - macos-15
-          - windows-latest
+        runs-on: ${{ fromJSON(inputs.mode == 'full' && '["ubuntu-latest", "macos-15", "windows-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
     defaults:
       run:
         working-directory: sdk/go
@@ -205,6 +236,7 @@ jobs:
 
   sdk-java-lint:
     name: sdk-java / lint
+    if: inputs.mode == 'full' || inputs.sdk_java
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -222,10 +254,32 @@ jobs:
             sdk/java/*.gradle*
             sdk/java/gradle/wrapper/gradle-wrapper.properties
 
+      # conformance-known-failures.txt may only shrink: a pull request must not list a case that its
+      # base branch does not list.
+      - if: inputs.base_ref != ''
+        env:
+          BASE_REF: ${{ inputs.base_ref }}
+        run: |
+          file=conformance-known-failures.txt
+          git fetch --no-tags --depth=1 origin "refs/heads/$BASE_REF"
+          if ! git cat-file -e "FETCH_HEAD:sdk/java/$file" 2>/dev/null; then
+            echo "::notice::$BASE_REF has no sdk/java/$file, so there is nothing to compare with."
+            exit 0
+          fi
+          # The case ids: every line that is neither blank nor a comment, without its " # " reason.
+          ids() { grep -v -e '^[[:space:]]*#' -e '^[[:space:]]*$' | sed -e 's/ # .*//' -e 's/[[:space:]]*$//' | LC_ALL=C sort -u; }
+          added=$(LC_ALL=C comm -13 <(git show "FETCH_HEAD:sdk/java/$file" | ids) <(ids < "$file"))
+          if [ -n "$added" ]; then
+            echo "::error file=sdk/java/$file::This pull request adds known failures; fix the cases instead:"
+            echo "$added"
+            exit 1
+          fi
+
       - run: ./gradlew compileJava compileTestJava animalsnifferMain checkAndroidApi28Compat
 
   sdk-java-test:
     name: sdk-java / test (${{ matrix.runs-on }})
+    if: inputs.mode == 'full' || inputs.sdk_java
     runs-on: ${{ matrix.runs-on }}
     timeout-minutes: 30
     strategy:
@@ -256,10 +310,35 @@ jobs:
         shell: pwsh
         run: .\gradlew.bat test
 
+  # --- Full-mode only jobs below ---
+
+  # Live-network regression tests (GitHub, minecraft.net, upstream compatibility corpus).
+  sdk-csharp-regression:
+    name: sdk-csharp / regression (${{ matrix.runs-on }})
+    if: inputs.mode == 'full'
+    runs-on: ${{ matrix.runs-on }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        runs-on:
+          - ubuntu-latest
+          - macos-15
+          - windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10
+
+      - run: dotnet test sdk/csharp/tests/Lip.Sdk.RegressionTests --blame-hang --blame-hang-timeout 10m --blame-hang-dump-type none
+
   # lip is not built for Linux on arm64: no Wine there runs a LeviLamina server (see the
   # job e2e).
   build:
     name: cli / build (${{ matrix.runtime }}, ${{ matrix.runs-on }})
+    if: inputs.mode == 'full'
     runs-on: ${{ matrix.runs-on }}
     strategy:
       fail-fast: false
@@ -300,27 +379,10 @@ jobs:
 
   # The end-to-end test, on every system lip is released for: installs the lip that was built the
   # way a user does, sets up the newest game that LeviLamina supports with LeviLamina, runs the
-  # server, has it answer list and stop, and checks that lip run exits with 0
-  # (e2e-server.sh below). Where the system is not Windows, the Wine that lip installs
-  # runs the server.
-  #
-  # - Linux: in a new container of each distribution below, where install.sh, run as in
-  #   curl -fsSL https://levimc.org/lip/install.sh | sh, installs lip, and a user without root runs
-  #   it. Only what install.sh needs is installed first, curl and xz.
-  # - macOS: install.sh installs lip, and a new standard user, not an administrator, runs it.
-  # - Windows: a new standard user, not an administrator, installs lip with its Windows Installer
-  #   package, which installs it for that user, and runs it from the PATH that the package set
-  #   (e2e-windows-user.ps1 below). lip installs the Visual C++ runtime for the user.
-  #
-  # install.sh downloads the lip that was built, as the archive of a release v0.0.0-ci, from a
-  # local server that LIP_GITHUB_PROXY points it to.
-  #
-  # Linux on arm64 is not among them. There, Hangover runs the server of Minecraft, but not the
-  # one LeviLamina has modified; the Wine for x64 loses the exit codes of Windows programs under
-  # box64, and under FEX ran a LeviLamina server in two of six attempts: PeEditor.exe was killed
-  # in two, and the server failed as it stopped in two.
+  # server, has it answer list and stop, and checks that lip run exits with 0.
   e2e:
     needs: build
+    if: inputs.mode == 'full'
     name: e2e (${{ matrix.name }})
     runs-on: ${{ matrix.runs-on }}
     timeout-minutes: 30
@@ -365,19 +427,12 @@ jobs:
           mkdir -p "$RUNNER_TEMP/e2e"
           cat > "$RUNNER_TEMP/e2e/e2e-server.sh" <<'EOF'
           #!/usr/bin/env bash
-          # Run by the user that runs lip: in a new directory, sets up the server with LeviLamina,
-          # runs the server with lip run, sends it list once it has started and stop once it has
-          # answered, and fails unless LeviLamina was loaded, the server started and answered list, and lip
-          # run exited with 0. Usage: e2e-server.sh LIP, where LIP is the lip to run.
-          # Without -e: the checks below say how lip run failed.
           set +e -uo pipefail
 
           lip=$1
           workspace=$(mktemp -d)
           cd "$workspace" || exit 1
 
-          # Runs the command; once it has run for $1 seconds, shows every process and stops it, so that a
-          # hang fails the job with what was running instead of letting it run out of time.
           with_deadline() {
             local seconds=$1
             shift
@@ -398,11 +453,9 @@ jobs:
             return "$code"
           }
 
-          # --accept-rosetta-license: nothing here can answer the question of lip on a Mac with Apple silicon.
           with_deadline 720 "$lip" setup --loader levilamina --accept-eula --accept-rosetta-license || exit 1
 
           : > server.log
-          # Waits up to ten minutes until server.log has the line $1; fails once lip run has exited.
           wait_for() {
             for ((i = 0; i < 600; i++)); do
               if grep -q "$1" server.log; then
@@ -415,7 +468,6 @@ jobs:
             done
             return 1
           }
-          # Writes list once the server has started, and stop once it has answered.
           feed() {
             if wait_for 'Server started'; then
               echo list
@@ -446,12 +498,6 @@ jobs:
           echo "LeviLamina was loaded, the server started and answered list, and lip run exited with 0."
           EOF
           cat > "$RUNNER_TEMP/e2e/e2e-windows-user.ps1" <<'EOF'
-          # Run as a new standard user, not an administrator: installs lip with its Windows Installer
-          # package for that user, as a double click of it does but without its dialogs, finds lip on the
-          # PATH of the user, as a new terminal would, and runs e2e-server.sh with it.
-          #
-          # Usage: e2e-windows-user.ps1 MSI DIR, where MSI is the package and DIR holds e2e-server.sh;
-          # writes what it does to DIR\out.txt, as Start-Process -Credential shows no output.
           param(
               [Parameter(Mandatory)]
               [string] $Msi,
@@ -464,10 +510,6 @@ jobs:
           Start-Transcript -Path (Join-Path $Dir 'out.txt') | Out-Null
           try {
               whoami
-              # Start-Process -Credential passes on the environment of the runner's user; a terminal of this
-              # user would have these. They come from the profile Windows made for this user, not from
-              # GetFolderPath, which expands the USERPROFILE it is passed on into the runner's folders. The
-              # folders of a new profile may not exist yet.
               $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
               $env:USERPROFILE = (Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\$sid").ProfileImagePath
               $env:HOME = $env:USERPROFILE
@@ -495,8 +537,6 @@ jobs:
                   throw "The package installed lip to $lip, not for the user."
               }
 
-              # The URL scheme levimc of the user, which opens a levimc:// link with lip --uri
-              # (prot/lip-uri.7.scd), and no scheme lip.
               $scheme = Get-ItemProperty 'HKCU:\Software\Classes\levimc'
               if ($scheme.'URL Protocol' -ne '') {
                   throw 'The package did not register the URL scheme levimc for the user.'
@@ -510,8 +550,6 @@ jobs:
                   throw 'The package registered the URL scheme lip.'
               }
 
-              # The files that lip opens with lip --open
-              # (prot/lip-uri.7.scd, "Registration").
               foreach ($ext in @('mcmodpack', 'mcmod', 'mcpack', 'mcaddon', 'mcworld')) {
                   $with = Get-ItemProperty "HKCU:\Software\Classes\.$ext\OpenWithProgids"
                   if ($null -eq $with."lip.$ext") {
@@ -526,8 +564,6 @@ jobs:
 
               $bash = Join-Path $env:ProgramFiles 'Git\bin\bash.exe'
               $lipPath = & $bash -c 'cygpath -u "$1"' _ $lip
-              # Windows PowerShell makes each line a native program writes to standard error an error
-              # record when 2>&1 takes it, which stops the script under Stop; lip writes its progress there.
               $ErrorActionPreference = 'Continue'
               & $bash (Join-Path $Dir 'e2e-server.sh') $lipPath 2>&1 | ForEach-Object { "$_" }
               $code = $LASTEXITCODE
@@ -553,8 +589,6 @@ jobs:
           EOF
           chmod -R a+rX "$RUNNER_TEMP/e2e"
 
-      # The archive of the release v0.0.0-ci, at the path that install.sh requests through
-      # LIP_GITHUB_PROXY, served by a local server.
       - if: runner.os != 'Windows'
         run: |
           chmod +x bin/lip
@@ -569,8 +603,6 @@ jobs:
           nohup python3 -m http.server 8765 --bind 127.0.0.1 --directory "$RUNNER_TEMP/proxy" \
             > "$RUNNER_TEMP/proxy.log" 2>&1 &
 
-      # In the container, as root: installs only what install.sh needs, curl and xz, and then, as a
-      # new user without root, installs lip with install.sh and runs e2e-server.sh with it.
       - if: runner.os == 'Linux'
         run: |
           docker run --rm --network host -v "$PWD:/repo:ro" -v "$RUNNER_TEMP/e2e:/e2e:ro" \
@@ -587,12 +619,10 @@ jobs:
               "
             '
 
-      # sysadminctl makes a standard user unless given -admin.
       - if: runner.os == 'macOS'
         run: |
           sudo sysadminctl -addUser player -password "$(openssl rand -hex 16)"
           sudo createhomedir -c -u player > /dev/null
-          # The checkout is in the home of the runner's user, which player cannot read.
           repo=$(mktemp -d /tmp/repo.XXXXXX)
           cp cli/install.sh "$RUNNER_TEMP/e2e/e2e-server.sh" "$repo"
           chmod -R a+rX "$repo"
@@ -605,8 +635,6 @@ jobs:
         with:
           dotnet-version: 10
 
-      # The runner has the Visual C++ runtime installed for the system. Its registry value says
-      # it is not, so that lip installs it for the user, as on a Windows without it.
       - if: runner.os == 'Windows'
         shell: pwsh
         run: |
@@ -618,8 +646,6 @@ jobs:
           Copy-Item "dist/lip-$env:LIP_VERSION-win-$arch.msi", "$env:RUNNER_TEMP/e2e/*" $dir
           icacls $dir /grant 'Users:(OI)(CI)F' | Out-Null
 
-          # Windows Server, unlike Windows 10 and 11, lets only administrators run a Windows
-          # Installer package by default (the policy DisableMSI).
           $policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Installer'
           New-Item -Force $policy | Out-Null
           Set-ItemProperty $policy DisableMSI 0 -Type DWord
@@ -639,9 +665,36 @@ jobs:
           Get-Content "$dir\out.txt"
           if ($p.ExitCode -ne 0) { throw "The test as a standard user exited with $($p.ExitCode)." }
 
-  # Installs the latest release of lip with install.sh, as curl -fsSL .../install.sh | sh does,
-  # without changing PATH, and runs it.
+  # Tests the Windows Installer (MSI) install, upgrade (0.0.1 -> 0.0.2), downgrade refusal (1603),
+  # and clean uninstall lifecycle using the freshly built win-x64 lip binary.
+  msi-lifecycle:
+    name: cli / msi (win-x64)
+    needs: build
+    if: inputs.mode == 'full'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: lip-test-${{ github.run_id }}-${{ github.run_attempt }}-win-x64
+          path: bin
+
+      - shell: pwsh
+        run: |
+          ./cli/packaging/wix/build.ps1 -Version 0.0.1 -Arch x64 -BinDir bin -OutDir dist
+          ./cli/packaging/wix/build.ps1 -Version 0.0.2 -Arch x64 -BinDir bin -OutDir dist
+          ./cli/packaging/wix/test.ps1 -ArtifactsDir dist -Arch x64 -Scenario Msi
+
+  # Installs the latest release of lip with install.sh, without changing PATH, and runs it.
   install:
+    name: install (${{ matrix.runs-on }})
+    if: inputs.mode == 'full'
     runs-on: ${{ matrix.runs-on }}
     strategy:
       fail-fast: false
@@ -660,6 +713,8 @@ jobs:
   # The NuGet package of the C# SDK, Lip.Sdk, as release.yml packs it: without -p:CurseForgeApiKey,
   # which only the CLI is built with.
   pack-sdk-csharp:
+    name: sdk-csharp / pack
+    if: inputs.mode == 'full'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -672,6 +727,8 @@ jobs:
 
   # The Java SDK Maven artifact, as jitpack.yml builds it.
   pack-sdk-java:
+    name: sdk-java / pack
+    if: inputs.mode == 'full'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -696,28 +753,3 @@ jobs:
             -x test
           test -f "$HOME/.m2/repository/com/github/LiteLDev/lip/0.0.0-SNAPSHOT/lip-0.0.0-SNAPSHOT.jar"
           test -f "$HOME/.m2/repository/com/github/LiteLDev/lip/0.0.0-SNAPSHOT/lip-0.0.0-SNAPSHOT.pom"
-
-  # Tests the Windows Installer (MSI) install, upgrade (0.0.1 -> 0.0.2), downgrade refusal (1603),
-  # and clean uninstall lifecycle using the freshly built win-x64 lip binary.
-  msi-lifecycle:
-    name: cli / msi (win-x64)
-    needs: build
-    runs-on: windows-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: 10
-
-      - uses: actions/download-artifact@v8
-        with:
-          name: lip-test-${{ github.run_id }}-${{ github.run_attempt }}-win-x64
-          path: bin
-
-      - shell: pwsh
-        run: |
-          ./cli/packaging/wix/build.ps1 -Version 0.0.1 -Arch x64 -BinDir bin -OutDir dist
-          ./cli/packaging/wix/build.ps1 -Version 0.0.2 -Arch x64 -BinDir bin -OutDir dist
-          ./cli/packaging/wix/test.ps1 -ArtifactsDir dist -Arch x64 -Scenario Msi

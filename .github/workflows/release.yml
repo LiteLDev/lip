@@ -5,7 +5,7 @@ name: Release
 #
 # Flow:
 #   validate (branch, SemVer, tag availability, Go v2+ module path)
-#     -> full-test (reusable full-test.yml; if any test fails, no tag is created)
+#     -> full-check (reusable full-check.yml; if any check fails, no tag is created)
 #     -> build (5 targets, versioned, with CurseForge API key)
 #     -> release (push vX.Y.Z tag on the tested commit and create GitHub Release)
 #     -> nuget / go (push sdk/go/vX.Y.Z) / jitpack
@@ -80,17 +80,17 @@ jobs:
             echo "go_tag=$go_tag"
           } >> "$GITHUB_OUTPUT"
 
-  # Runs the entire test suite on the exact commit being released. If anything fails, no tag
+  # Runs the entire check suite on the exact commit being released. If anything fails, no tag
   # is pushed and nothing is published.
-  full-test:
+  full-check:
     needs: validate
-    uses: ./.github/workflows/full-test.yml
+    uses: ./.github/workflows/full-check.yml
 
-  # Not for Linux on arm64, where a LeviLamina server does not run (see full-test.yml).
+  # Not for Linux on arm64, where a LeviLamina server does not run (see _check.yml).
   build:
     needs:
       - validate
-      - full-test
+      - full-check
     runs-on: ${{ matrix.runs-on }}
     strategy:
       fail-fast: false

@@ -129,27 +129,29 @@ against local archives and a simulated terminal without contacting GitHub.
 
 ### CI
 
-Pull requests to `main` and `release/*` are checked by `.github/workflows/pr-check.yml`, which runs path-filtered,
-offline checks and exposes a single `Merge Ready` status check for the repository ruleset:
+Pull requests to `main` and `release/*` are checked by `.github/workflows/pr-check.yml`, which calls the
+shared internal workflow `.github/workflows/_check.yml` (`mode: pr`) with path-filtered, offline checks on
+Linux and Windows and exposes a single `Merge Ready` status check for the repository ruleset:
 
 - `protocol` compiles the manual pages with `scdoc`, checks both units and their test traceability, and runs the offline installer tests.
-- `cli / lint`, `cli / test`, and `cli / wix` lint (`dotnet format`, `shellcheck`, analyzer build) on Linux, run offline `cli/` tests on Linux and Windows, and verify the MSI install/upgrade/downgrade/uninstall lifecycle on Windows when `cli/packaging/wix/` changes.
-- `sdk-csharp / lint` and `sdk-csharp / test` lint (`Lip.Sdk`, `Lip.Sdk.Tests`, `Lip.Sdk.RegressionTests`) and verify NuGet packing on Linux, and run offline `Lip.Sdk.Tests` on Linux and Windows.
+- `cli / lint` and `cli / test` lint (`dotnet format`, `shellcheck`, analyzer build) on Linux and run offline `cli/` tests on Linux and Windows.
+- `sdk-csharp / lint` and `sdk-csharp / test` lint (`Lip.Sdk`, `Lip.Sdk.Tests`, `Lip.Sdk.RegressionTests`) on Linux and run offline `Lip.Sdk.Tests` on Linux and Windows.
 - `sdk-go / lint` and `sdk-go / test` check `gofmt` and `go vet` (Linux and Windows targets) on Linux, and run `go test` (`-race` on Linux) on Linux and Windows.
-- `sdk-java / lint` and `sdk-java / test` check compilation, Android API 28 compatibility (`animalsnifferMain`, `checkAndroidApi28Compat`), `conformance-known-failures.txt` monotonicity, and JitPack Maven packaging on Linux, and run Gradle tests on Linux and Windows.
+- `sdk-java / lint` and `sdk-java / test` check compilation, Android API 28 compatibility (`animalsnifferMain`, `checkAndroidApi28Compat`), and `conformance-known-failures.txt` monotonicity on Linux, and run Gradle tests on Linux and Windows.
 
 `sdk/java/conformance-known-failures.txt` may only shrink ([sdk/java/README.md](sdk/java/README.md)): on a pull
-request, `sdk-java / test` fails when the file lists a case that the file on the base branch does not. Fix the
+request, `sdk-java / lint` fails when the file lists a case that the file on the base branch does not. Fix the
 case instead of listing it.
 
-`.github/workflows/full-test.yml` runs only nightly on `main`, on every push to a `release/*` branch
-(cancelling an earlier unfinished run on the same branch), and as the pre-release gate of `release.yml`.
-It covers Linux, macOS and Windows, including the full 6-runner test matrix, lint checks, the live-network
-`Lip.Sdk.RegressionTests`, trimmed self-contained builds for all 5 release targets, end-to-end tests of `lip`
-(installing it with `install.sh` in fresh `ubuntu:latest` and `debian:stable-slim` containers on Linux and as a
-standard user on macOS, or with the Windows Installer package as a standard user on Windows, and running a real
-LeviLamina server), `install.sh` against the latest release, and packaging checks for the C# (`dotnet pack`) and Java
-(`./gradlew publishToMavenLocal`) SDKs.
+`.github/workflows/full-check.yml` calls `.github/workflows/_check.yml` (`mode: full`) and runs nightly on
+`main`, on every push to a `release/*` branch (cancelling an earlier unfinished run on the same branch), and
+as the pre-release gate of `release.yml`. It covers Linux, macOS and Windows, including the full 6-runner test
+matrix, lint checks, the live-network `Lip.Sdk.RegressionTests`, trimmed self-contained builds for all 5
+release targets, end-to-end tests of `lip` (installing it with `install.sh` in fresh `ubuntu:latest` and
+`debian:stable-slim` containers on Linux and as a standard user on macOS, or with the Windows Installer package
+as a standard user on Windows, and running a real LeviLamina server), the Windows MSI install/upgrade/downgrade/uninstall
+lifecycle test (`cli / msi`), `install.sh` against the latest release, and packaging checks for the C#
+(`dotnet pack`) and Java (`./gradlew publishToMavenLocal`) SDKs.
 
 Pull requests are squash-merged directly into `main` or `release/*` (e.g. `gh pr merge --squash`), so each one becomes
 a single commit. The title of a pull request follows [Conventional Commits](https://www.conventionalcommits.org/):
@@ -162,7 +164,7 @@ that removes something), and leave out `docs`, `ci`, `test`, `chore`, `style` an
 `lip` and the three SDKs share one version, `X.Y.Z` (with a suffix such as `-beta.1` for a prerelease), and are
 released together by manually triggering `.github/workflows/release.yml` (`workflow_dispatch`) on a `release/*` branch
 with `version` set to `X.Y.Z` (without a leading `v`). Do not push `v*` or `sdk/go/v*` tags manually: `release.yml`
-validates the branch, SemVer version, unused tags, and Go module path, runs `.github/workflows/full-test.yml` against
+validates the branch, SemVer version, unused tags, and Go module path, runs `.github/workflows/full-check.yml` against
 the exact commit being released, and only pushes the tags and publishes if every check passes:
 
 | What | Released as |

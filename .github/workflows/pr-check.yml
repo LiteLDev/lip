@@ -1,7 +1,8 @@
 name: PR Check
 
-# Runs path-filtered PR checks on Linux and Windows. The repository ruleset requires
-# only Merge Ready, so checks skipped for unaffected paths do not block merge.
+# Runs path-filtered PR checks on Linux and Windows by delegating to _check.yml (mode=pr).
+# The repository ruleset requires only Merge Ready, so checks skipped for unaffected paths
+# do not block merge.
 on:
   pull_request:
   workflow_dispatch:
@@ -19,7 +20,6 @@ jobs:
     outputs:
       protocol: ${{ steps.filter.outputs.protocol }}
       cli: ${{ steps.filter.outputs.cli }}
-      wix: ${{ steps.filter.outputs.wix }}
       sdk_csharp: ${{ steps.filter.outputs.sdk_csharp }}
       sdk_go: ${{ steps.filter.outputs.sdk_go }}
       sdk_java: ${{ steps.filter.outputs.sdk_java }}
@@ -39,7 +39,7 @@ jobs:
           import os
           import subprocess
 
-          ALL_KEYS = ("protocol", "cli", "wix", "sdk_csharp", "sdk_go", "sdk_java")
+          ALL_KEYS = ("protocol", "cli", "sdk_csharp", "sdk_go", "sdk_java")
 
           RULES = {
               "protocol": (
@@ -64,9 +64,6 @@ jobs:
                   "lip.slnx",
                   ".editorconfig",
               ),
-              "wix": (
-                  "cli/packaging/wix/**",
-              ),
               "sdk_csharp": (
                   "sdk/csharp/**",
                   "protocol/**",
@@ -90,7 +87,10 @@ jobs:
               ),
           }
 
-          WORKFLOW = ".github/workflows/pr-check.yml"
+          WORKFLOWS = (
+              ".github/workflows/pr-check.yml",
+              ".github/workflows/_check.yml",
+          )
 
 
           def matches_rule(path: str, rule: str) -> bool:
@@ -100,7 +100,7 @@ jobs:
 
 
           def compute_outputs(changed_files: list[str]) -> dict[str, bool]:
-              if WORKFLOW in changed_files:
+              if any(w in changed_files for w in WORKFLOWS):
                   return {k: True for k in ALL_KEYS}
               return {
                   key: any(
@@ -188,335 +188,37 @@ jobs:
                   print(f"output {key}={val}")
           PY
 
-  # Validates protocol/ against Protocol Coding: every manual page builds with scdoc,
-  # and protocol_validate.py validates Inbound specs, behavior.md, and effects.yaml.
-  protocol:
-    name: protocol
+  check:
+    name: check
     needs: changes
-    if: needs.changes.outputs.protocol == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-
-      - run: sudo apt-get update && sudo apt-get install -y scdoc
-
-      - run: |
-          while IFS= read -r -d '' f; do
-            scdoc < "$f" > /dev/null || { echo "::error file=$f::scdoc failed"; exit 1; }
-          done < <(find protocol -name '*.scd' -print0)
-
-      - run: python3 tests/check_protocol.py
-      - run: python3 tests/install.sh/test_install.py
-
-  # Lints and tests lip (cli/) on pull requests affecting the CLI, the C# SDK it references, or
-  # the shared protocol/build files. Trimmed self-contained builds and the full 6-runner matrix run
-  # in full-test.yml.
-  cli-lint:
-    name: cli / lint
-    needs: changes
-    if: needs.changes.outputs.cli == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: 10
-
-      - run: |
-          dotnet format cli/Lip.Cli/Lip.Cli.csproj --verify-no-changes
-          dotnet format cli/tests/Lip.Cli.Tests/Lip.Cli.Tests.csproj --verify-no-changes
-
-      # install.sh runs in any POSIX shell (#!/bin/sh), so ShellCheck checks it as sh.
-      - run: shellcheck cli/install.sh
-
-      # Code style and the .NET analyzers at build time, with every warning failing the build.
-      - run: dotnet build cli/tests/Lip.Cli.Tests -warnaserror -p:EnforceCodeStyleInBuild=true
-
-  cli-test:
-    name: cli / test (${{ matrix.runs-on }})
-    needs: changes
-    if: needs.changes.outputs.cli == 'true'
-    runs-on: ${{ matrix.runs-on }}
-    # The tests take minutes. A test that never ends must not hold a runner for hours.
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        runs-on:
-          - ubuntu-latest
-          - windows-latest
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: 10
-
-      # When no test ends within ten minutes, the tests that were running are named and the
-      # job fails.
-      - run: dotnet test cli/tests/Lip.Cli.Tests --blame-hang --blame-hang-timeout 10m --blame-hang-dump-type none
-
-  # Lints and runs offline tests for the C# SDK (sdk/csharp/) on pull requests affecting it or the
-  # shared protocol/build files. Live-network Lip.Sdk.RegressionTests, the full 6-runner matrix,
-  # and packing Lip.Sdk run in full-test.yml.
-  sdk-csharp-lint:
-    name: sdk-csharp / lint
-    needs: changes
-    if: needs.changes.outputs.sdk_csharp == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: 10
-
-      - run: |
-          dotnet format sdk/csharp/Lip.Sdk/Lip.Sdk.csproj --verify-no-changes
-          dotnet format sdk/csharp/tests/Lip.Sdk.Tests/Lip.Sdk.Tests.csproj --verify-no-changes
-          dotnet format sdk/csharp/tests/Lip.Sdk.RegressionTests/Lip.Sdk.RegressionTests.csproj --verify-no-changes
-
-      # Code style and the .NET analyzers at build time, with every warning failing the build.
-      - run: |
-          dotnet build sdk/csharp/Lip.Sdk -warnaserror -p:EnforceCodeStyleInBuild=true
-          dotnet build sdk/csharp/tests/Lip.Sdk.Tests -warnaserror -p:EnforceCodeStyleInBuild=true
-          dotnet build sdk/csharp/tests/Lip.Sdk.RegressionTests -warnaserror -p:EnforceCodeStyleInBuild=true
-
-      # Verify NuGet packaging succeeds without -p:CurseForgeApiKey.
-      - run: dotnet pack sdk/csharp/Lip.Sdk -o nupkg
-
-  sdk-csharp-test:
-    name: sdk-csharp / test (${{ matrix.runs-on }})
-    needs: changes
-    if: needs.changes.outputs.sdk_csharp == 'true'
-    runs-on: ${{ matrix.runs-on }}
-    # The tests take minutes. A test that never ends must not hold a runner for hours.
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        runs-on:
-          - ubuntu-latest
-          - windows-latest
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: 10
-
-      # When no test ends within ten minutes, the tests that were running are named and the
-      # job fails.
-      - run: dotnet test sdk/csharp/tests/Lip.Sdk.Tests --blame-hang --blame-hang-timeout 10m --blame-hang-dump-type none
-
-  # Lints and tests the Go SDK (sdk/go/). Full Test also covers macOS.
-  # Its tests read the shared fixtures in tests/sdk/conformance/.
-  sdk-go-lint:
-    name: sdk-go / lint
-    needs: changes
-    if: needs.changes.outputs.sdk_go == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    defaults:
-      run:
-        working-directory: sdk/go
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: sdk/go/go.mod
-          cache-dependency-path: sdk/go/go.sum
-
-      - shell: bash
-        run: |
-          unformatted=$(gofmt -l .)
-          if [ -n "$unformatted" ]; then
-            echo "::error::Unformatted Go files (run gofmt -w sdk/go):"
-            echo "$unformatted"
-            exit 1
-          fi
-
-      - run: go vet ./...
-
-      - env:
-          GOOS: windows
-        run: go vet ./...
-
-  sdk-go-test:
-    name: sdk-go / test (${{ matrix.runs-on }})
-    needs: changes
-    if: needs.changes.outputs.sdk_go == 'true'
-    runs-on: ${{ matrix.runs-on }}
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        runs-on:
-          - ubuntu-latest
-          - windows-latest
-    defaults:
-      run:
-        working-directory: sdk/go
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: sdk/go/go.mod
-          cache-dependency-path: sdk/go/go.sum
-
-      - if: runner.os == 'Linux'
-        run: go test -race ./...
-
-      - if: runner.os != 'Linux'
-        run: go test ./...
-
-  # Lints, verifies Android API 28 compatibility and JitPack packaging, and enforces that
-  # conformance-known-failures.txt may only shrink for the Java SDK (sdk/java/).
-  sdk-java-lint:
-    name: sdk-java / lint
-    needs: changes
-    if: needs.changes.outputs.sdk_java == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    defaults:
-      run:
-        working-directory: sdk/java
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: 21
-          cache: gradle
-          cache-dependency-path: |
-            sdk/java/*.gradle*
-            sdk/java/gradle/wrapper/gradle-wrapper.properties
-
-      # conformance-known-failures.txt may only shrink: a pull request must not list a case that its
-      # base branch does not list. The checkout is the merge of the pull request into its base, so it
-      # is compared with the tip of the base branch; a manual run has nothing to compare with.
-      - if: github.event_name == 'pull_request' && github.base_ref != ''
-        env:
-          BASE_REF: ${{ github.base_ref }}
-        run: |
-          file=conformance-known-failures.txt
-          git fetch --no-tags --depth=1 origin "refs/heads/$BASE_REF"
-          if ! git cat-file -e "FETCH_HEAD:sdk/java/$file" 2>/dev/null; then
-            echo "::notice::$BASE_REF has no sdk/java/$file, so there is nothing to compare with."
-            exit 0
-          fi
-          # The case ids: every line that is neither blank nor a comment, without its " # " reason.
-          ids() { grep -v -e '^[[:space:]]*#' -e '^[[:space:]]*$' | sed -e 's/ # .*//' -e 's/[[:space:]]*$//' | LC_ALL=C sort -u; }
-          added=$(LC_ALL=C comm -13 <(git show "FETCH_HEAD:sdk/java/$file" | ids) <(ids < "$file"))
-          if [ -n "$added" ]; then
-            echo "::error file=sdk/java/$file::This pull request adds known failures; fix the cases instead:"
-            echo "$added"
-            exit 1
-          fi
-
-      - run: ./gradlew compileJava compileTestJava animalsnifferMain checkAndroidApi28Compat
-
-      - run: |
-          ./gradlew publishToMavenLocal \
-            -Pgroup=com.github.LiteLDev \
-            -PlipArtifactId=lip \
-            -PlipVersion=0.0.0-SNAPSHOT \
-            -x test
-          test -f "$HOME/.m2/repository/com/github/LiteLDev/lip/0.0.0-SNAPSHOT/lip-0.0.0-SNAPSHOT.jar"
-          test -f "$HOME/.m2/repository/com/github/LiteLDev/lip/0.0.0-SNAPSHOT/lip-0.0.0-SNAPSHOT.pom"
-
-  # Tests the Java SDK (sdk/java/) on Linux and Windows, reading the shared fixtures in
-  # tests/sdk/conformance/.
-  sdk-java-test:
-    name: sdk-java / test (${{ matrix.runs-on }})
-    needs: changes
-    if: needs.changes.outputs.sdk_java == 'true'
-    runs-on: ${{ matrix.runs-on }}
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        runs-on:
-          - ubuntu-latest
-          - windows-latest
-    defaults:
-      run:
-        working-directory: sdk/java
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: 21
-          cache: gradle
-          cache-dependency-path: |
-            sdk/java/*.gradle*
-            sdk/java/gradle/wrapper/gradle-wrapper.properties
-
-      - if: runner.os != 'Windows'
-        run: ./gradlew test
-
-      - if: runner.os == 'Windows'
-        shell: pwsh
-        run: .\gradlew.bat test
-
-  # Builds and verifies the Windows Installer (MSI) install/upgrade/downgrade/uninstall lifecycle
-  # when cli/packaging/wix/ changes.
-  cli-wix:
-    name: cli / wix
-    needs: changes
-    if: needs.changes.outputs.wix == 'true'
-    runs-on: windows-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: 10
-
-      - shell: pwsh
-        run: |
-          dotnet publish cli/Lip.Cli -o bin -r win-x64 --self-contained -p:DebugType=embedded
-          ./cli/packaging/wix/build.ps1 -Version 0.0.1 -Arch x64 -BinDir bin -OutDir dist
-          ./cli/packaging/wix/build.ps1 -Version 0.0.2 -Arch x64 -BinDir bin -OutDir dist
-          ./cli/packaging/wix/test.ps1 -ArtifactsDir dist -Arch x64 -Scenario Msi
+    if: >-
+      needs.changes.outputs.protocol == 'true' ||
+      needs.changes.outputs.cli == 'true' ||
+      needs.changes.outputs.sdk_csharp == 'true' ||
+      needs.changes.outputs.sdk_go == 'true' ||
+      needs.changes.outputs.sdk_java == 'true'
+    uses: ./.github/workflows/_check.yml
+    with:
+      mode: pr
+      protocol: ${{ needs.changes.outputs.protocol == 'true' }}
+      cli: ${{ needs.changes.outputs.cli == 'true' }}
+      sdk_csharp: ${{ needs.changes.outputs.sdk_csharp == 'true' }}
+      sdk_go: ${{ needs.changes.outputs.sdk_go == 'true' }}
+      sdk_java: ${{ needs.changes.outputs.sdk_java == 'true' }}
+      base_ref: ${{ github.event_name == 'pull_request' && github.base_ref || '' }}
 
   merge-ready:
     name: Merge Ready
     runs-on: ubuntu-latest
     needs:
       - changes
-      - protocol
-      - cli-lint
-      - cli-test
-      - cli-wix
-      - sdk-csharp-lint
-      - sdk-csharp-test
-      - sdk-go-lint
-      - sdk-go-test
-      - sdk-java-lint
-      - sdk-java-test
+      - check
     if: always()
     steps:
       - name: Verify required checks
         env:
           RESULT_CHANGES: ${{ needs.changes.result }}
-          RESULT_PROTOCOL: ${{ needs.protocol.result }}
-          RESULT_CLI_LINT: ${{ needs.cli-lint.result }}
-          RESULT_CLI_TEST: ${{ needs.cli-test.result }}
-          RESULT_CLI_WIX: ${{ needs.cli-wix.result }}
-          RESULT_SDK_CSHARP_LINT: ${{ needs.sdk-csharp-lint.result }}
-          RESULT_SDK_CSHARP_TEST: ${{ needs.sdk-csharp-test.result }}
-          RESULT_SDK_GO_LINT: ${{ needs.sdk-go-lint.result }}
-          RESULT_SDK_GO_TEST: ${{ needs.sdk-go-test.result }}
-          RESULT_SDK_JAVA_LINT: ${{ needs.sdk-java-lint.result }}
-          RESULT_SDK_JAVA_TEST: ${{ needs.sdk-java-test.result }}
+          RESULT_CHECK: ${{ needs.check.result }}
         run: |
           python3 - <<'PY'
           import os
@@ -524,16 +226,7 @@ jobs:
 
           checks = [
               ("changes", os.environ["RESULT_CHANGES"], {"success"}),
-              ("protocol", os.environ["RESULT_PROTOCOL"], {"success", "skipped"}),
-              ("cli / lint", os.environ["RESULT_CLI_LINT"], {"success", "skipped"}),
-              ("cli / test", os.environ["RESULT_CLI_TEST"], {"success", "skipped"}),
-              ("cli / wix", os.environ["RESULT_CLI_WIX"], {"success", "skipped"}),
-              ("sdk-csharp / lint", os.environ["RESULT_SDK_CSHARP_LINT"], {"success", "skipped"}),
-              ("sdk-csharp / test", os.environ["RESULT_SDK_CSHARP_TEST"], {"success", "skipped"}),
-              ("sdk-go / lint", os.environ["RESULT_SDK_GO_LINT"], {"success", "skipped"}),
-              ("sdk-go / test", os.environ["RESULT_SDK_GO_TEST"], {"success", "skipped"}),
-              ("sdk-java / lint", os.environ["RESULT_SDK_JAVA_LINT"], {"success", "skipped"}),
-              ("sdk-java / test", os.environ["RESULT_SDK_JAVA_TEST"], {"success", "skipped"}),
+              ("check", os.environ["RESULT_CHECK"], {"success", "skipped"}),
           ]
 
           lines = [
