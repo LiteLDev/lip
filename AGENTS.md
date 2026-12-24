@@ -11,4 +11,3 @@
 
 - SDK parity & neutrality: every SDK capability change MUST land in C#, Go, and Java in the same PR with matching `protocol/sdk/<language>/` declarations and `tests/sdk/conformance/` fixtures; SDKs MUST stay platform-neutral (host-only logic belongs in `cli/` or launchers).
 - Secrets & licensing: `CurseForgeApiKey` belongs only to `cli/` release builds (never in the repo or public SDK packages); `protocol/`, `tests/sdk/conformance/`, and `sdk/*` (except `sdk/csharp/tests/`) are `LGPL-3.0-only`, while `cli/` and `sdk/csharp/tests/` are `GPL-3.0-only`.
-- Documentation website (`LiteLDev/liteldev.github.io`, `content/lip/`, including `public/install.sh`) tracks the latest release, not `main`.
