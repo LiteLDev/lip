@@ -98,6 +98,13 @@ final class Source {
         }
     }
 
+    private static boolean isWindowsDrivePath(String s) {
+        return s.length() >= 3
+                && ((s.charAt(0) >= 'A' && s.charAt(0) <= 'Z') || (s.charAt(0) >= 'a' && s.charAt(0) <= 'z'))
+                && s.charAt(1) == ':'
+                && (s.charAt(2) == '\\' || s.charAt(2) == '/');
+    }
+
     private static Source of(String s) {
         if (s.startsWith("https://")) {
             int hash = s.indexOf('#');
@@ -105,10 +112,11 @@ final class Source {
             checkUrl(url);
             return new Source(Kind.URL, url, variantAfter(s, hash), null);
         }
-        if (s.startsWith("/") || s.regionMatches(true, 0, "file:", 0, 5)) {
-            int hash = s.startsWith("/") && new java.io.File(s).exists() ? -1 : s.lastIndexOf('#'); // cli 3 rule 2
+        boolean localPath = s.startsWith("/") || isWindowsDrivePath(s);
+        if (localPath || s.regionMatches(true, 0, "file:", 0, 5)) {
+            int hash = localPath && new java.io.File(s).exists() ? -1 : s.lastIndexOf('#'); // cli 3 rule 2
             String path = hash < 0 ? s : s.substring(0, hash);
-            if (!path.startsWith("/")) path = pathOf(path);
+            if (!localPath) path = pathOf(path);
             return new Source(Kind.LOCAL, path, variantAfter(s, hash), null);
         }
         if (s.matches("[A-Za-z][A-Za-z0-9+.-]*:.*")) {
@@ -147,7 +155,10 @@ final class Source {
     /** The {@code file:} URI of an absolute path (RFC 8089), ASCII only. */
     static String fileUri(String absolutePath) {
         try {
-            return new URI("file", "", absolutePath, null).toASCIIString();
+            String uriPath = isWindowsDrivePath(absolutePath)
+                    ? "/" + absolutePath.replace('\\', '/')
+                    : absolutePath;
+            return new URI("file", "", uriPath, null).toASCIIString();
         } catch (URISyntaxException e) {
             throw new IllegalArgumentException("'" + absolutePath + "' is not an absolute path");
         }
@@ -160,7 +171,11 @@ final class Source {
             String host = u.getRawAuthority();
             if ("file".equalsIgnoreCase(u.getScheme()) && u.getRawQuery() == null && u.getPath() != null
                     && u.getPath().startsWith("/") && (host == null || host.isEmpty() || host.equalsIgnoreCase("localhost"))) {
-                return u.getPath();
+                String path = u.getPath();
+                if (path.length() >= 4 && path.charAt(0) == '/' && isWindowsDrivePath(path.substring(1))) {
+                    return path.substring(1);
+                }
+                return path;
             }
         } catch (URISyntaxException ignored) {
             // invalid below

@@ -494,7 +494,7 @@ public class EngineTest {
         String tooth = "{\"format_version\": 3, \"format_uuid\": \"289f771f-2c9a-4d73-9f3f-8492495a924d\", \"tooth\": \"" + t
                 + "\", \"version\": \"1.0.0\", \"info\": {}, \"variants\": [{\"platform\": \"android-*\"}]}";
         write(ws, "tooth_lock.json", "{\"format_version\": 3, \"packages\": [{\"manifest\": " + tooth + ", \"variant\": \"\","
-                + " \"locked\": true, \"files\": [\"plugins/t.txt\", \"" + new File(ws, "plugins/u.txt").getAbsolutePath()
+                + " \"locked\": true, \"files\": [\"plugins/t.txt\", \"" + new File(ws, "plugins/u.txt").getAbsolutePath().replace("\\", "\\\\")
                 + "\", \"/elsewhere/x\"]}, {\"manifest\": " + tooth.replace("android-*", "win-*") + ", \"variant\": \"\","
                 + " \"locked\": true, \"files\": []}]}");
         write(ws, "plugins/t.txt", "t");

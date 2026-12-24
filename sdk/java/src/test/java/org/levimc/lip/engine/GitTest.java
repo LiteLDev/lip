@@ -161,12 +161,14 @@ public class GitTest {
 
     @Test
     public void rejectsBackslashNamesAndUnknownCommits() throws Exception {
-        String c = server.commit(REPO, null, "a\\b", "x");
-        try {
-            git(null).archive(REPO, c, "pkg");
-            fail();
-        } catch (PackageException e) {
-            assertEquals(PackageException.Kind.INVALID_PACKAGE, e.kind);
+        if (File.separatorChar == '/') {
+            String c = server.commit(REPO, null, "a\\b", "x");
+            try {
+                git(null).archive(REPO, c, "pkg");
+                fail();
+            } catch (PackageException e) {
+                assertEquals(PackageException.Kind.INVALID_PACKAGE, e.kind);
+            }
         }
         try {
             git(null).archive(REPO, "0123456789012345678901234567890123456789", "pkg");
@@ -183,7 +185,7 @@ public class GitTest {
         assertTrue(server.requests.toString(), server.requests.get(0).startsWith("GET proxy.test/gh/https://github.com/o/r.git/info/refs"));
         assertTrue(server.requests.get(1).startsWith("GET github.com/o/r.git/info/refs"));
         server.requests.clear();
-        TestHttps.git(server.gitRoot, "clone", "-q", "--bare", "github.com/o/r.git", "proxy.test/gh/https:/github.com/o/r.git");
+        TestHttps.git(server.gitRoot, "clone", "-q", "--bare", "github.com/o/r.git", "proxy.test/gh/https_/github.com/o/r.git");
         git("https://proxy.test/gh/github.com/").archive("github.com/o/r", c, "pkg");
         for (String r : server.requests) assertTrue(r, r.contains("proxy.test/gh/https://github.com/o/r.git/"));
     }

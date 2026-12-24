@@ -100,6 +100,7 @@ public class JournalTest {
 
     @Test
     public void changesThatCannotBeUndoneStayInTheJournal() throws Exception {
+        assumeTrue(File.separatorChar == '/');
         assumeTrue(!"root".equals(System.getProperty("user.name")));
         try (Journal j = Journal.lock(ws)) {
             j.begin();

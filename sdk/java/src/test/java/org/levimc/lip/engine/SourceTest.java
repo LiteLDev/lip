@@ -38,6 +38,11 @@ public class SourceTest {
         assertEquals("/data/a b#1.zip", Source.parse(l.toString()).location);
         assertEquals("/x", Source.pathOf("file:/x"));
         assertEquals("/x", Source.pathOf("file://localhost/x"));
+        Source w = Source.parse("C:\\data\\a b#1.zip#client");
+        assertEquals(Source.Kind.LOCAL, w.kind);
+        assertEquals("C:\\data\\a b#1.zip", w.location);
+        assertEquals("file:///C:/data/a%20b%231.zip#client", w.toString());
+        assertEquals("C:/data/a b#1.zip", Source.parse(w.toString()).location);
     }
 
     @Test
