@@ -188,8 +188,7 @@ dotnet test sdk/csharp/tests/Lip.Sdk.Tests
 dotnet test sdk/csharp/tests/Lip.Sdk.RegressionTests
 ```
 
-The tests read the fixtures of `tests/sdk/conformance/`. [CONTRIBUTING.md](https://github.com/LiteLDev/lip/blob/main/CONTRIBUTING.md)
-says how to run the tests of all three SDKs.
+The tests read the fixtures of `tests/sdk/conformance/`.
 
 ## License
 

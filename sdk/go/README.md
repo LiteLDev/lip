@@ -111,8 +111,7 @@ go test ./...
 ```
 
 Some tests read the fixtures of `tests/sdk/conformance/` at the root of the repository, so they run in a
-checkout of the whole repository. [CONTRIBUTING.md](../../CONTRIBUTING.md) says how to run the tests
-of all three SDKs.
+checkout of the whole repository.
 
 ## License
 
