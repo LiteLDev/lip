@@ -133,10 +133,10 @@ Pull requests to `main` and `release/*` are checked by `.github/workflows/pr-che
 offline checks and exposes a single `Merge Ready` status check for the repository ruleset:
 
 - `protocol` compiles the manual pages with `scdoc`, checks both units and their test traceability, and runs the offline installer tests.
-- `cli / lint` and `cli / test` lint (`dotnet format`, `shellcheck`, analyzer build) on Linux and run offline `cli/` tests on Linux and Windows.
-- `sdk-csharp / lint` and `sdk-csharp / test` lint (`Lip.Sdk`, `Lip.Sdk.Tests`, `Lip.Sdk.RegressionTests`) on Linux and run offline `Lip.Sdk.Tests` on Linux and Windows.
-- `sdk-go / test` checks `gofmt` on Linux and runs `go vet` and `go test` for `sdk/go/` on Linux and Windows.
-- `sdk-java / test` runs `./gradlew check` for `sdk/java/` on Linux.
+- `cli / lint`, `cli / test`, and `cli / wix` lint (`dotnet format`, `shellcheck`, analyzer build) on Linux, run offline `cli/` tests on Linux and Windows, and verify the MSI install/upgrade/downgrade/uninstall lifecycle on Windows when `cli/packaging/wix/` changes.
+- `sdk-csharp / lint` and `sdk-csharp / test` lint (`Lip.Sdk`, `Lip.Sdk.Tests`, `Lip.Sdk.RegressionTests`) and verify NuGet packing on Linux, and run offline `Lip.Sdk.Tests` on Linux and Windows.
+- `sdk-go / lint` and `sdk-go / test` check `gofmt` and `go vet` (Linux and Windows targets) on Linux, and run `go test` (`-race` on Linux) on Linux and Windows.
+- `sdk-java / lint` and `sdk-java / test` check compilation, Android API 28 compatibility (`animalsnifferMain`, `checkAndroidApi28Compat`), `conformance-known-failures.txt` monotonicity, and JitPack Maven packaging on Linux, and run Gradle tests on Linux and Windows.
 
 `sdk/java/conformance-known-failures.txt` may only shrink ([sdk/java/README.md](sdk/java/README.md)): on a pull
 request, `sdk-java / test` fails when the file lists a case that the file on the base branch does not. Fix the

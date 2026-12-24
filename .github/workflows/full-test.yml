@@ -145,6 +145,36 @@ jobs:
 
       - run: dotnet test sdk/csharp/tests/Lip.Sdk.RegressionTests --blame-hang --blame-hang-timeout 10m --blame-hang-dump-type none
 
+  sdk-go-lint:
+    name: sdk-go / lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: sdk/go
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: sdk/go/go.mod
+          cache-dependency-path: sdk/go/go.sum
+
+      - shell: bash
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "::error::Unformatted Go files (run gofmt -w sdk/go):"
+            echo "$unformatted"
+            exit 1
+          fi
+
+      - run: go vet ./...
+
+      - env:
+          GOOS: windows
+        run: go vet ./...
+
   sdk-go-test:
     name: sdk-go / test (${{ matrix.runs-on }})
     runs-on: ${{ matrix.runs-on }}
@@ -168,21 +198,13 @@ jobs:
           cache-dependency-path: sdk/go/go.sum
 
       - if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          unformatted=$(gofmt -l .)
-          if [ -n "$unformatted" ]; then
-            echo "::error::Unformatted Go files (run gofmt -w sdk/go):"
-            echo "$unformatted"
-            exit 1
-          fi
+        run: go test -race ./...
 
-      - run: go vet ./...
+      - if: runner.os != 'Linux'
+        run: go test ./...
 
-      - run: go test ./...
-
-  sdk-java-test:
-    name: sdk-java / test
+  sdk-java-lint:
+    name: sdk-java / lint
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -200,7 +222,39 @@ jobs:
             sdk/java/*.gradle*
             sdk/java/gradle/wrapper/gradle-wrapper.properties
 
-      - run: ./gradlew check
+      - run: ./gradlew compileJava compileTestJava animalsnifferMain checkAndroidApi28Compat
+
+  sdk-java-test:
+    name: sdk-java / test (${{ matrix.runs-on }})
+    runs-on: ${{ matrix.runs-on }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        runs-on:
+          - ubuntu-latest
+          - windows-latest
+    defaults:
+      run:
+        working-directory: sdk/java
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+          cache-dependency-path: |
+            sdk/java/*.gradle*
+            sdk/java/gradle/wrapper/gradle-wrapper.properties
+
+      - if: runner.os != 'Windows'
+        run: ./gradlew test
+
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: .\gradlew.bat test
 
   # lip is not built for Linux on arm64: no Wine there runs a LeviLamina server (see the
   # job e2e).
@@ -642,3 +696,28 @@ jobs:
             -x test
           test -f "$HOME/.m2/repository/com/github/LiteLDev/lip/0.0.0-SNAPSHOT/lip-0.0.0-SNAPSHOT.jar"
           test -f "$HOME/.m2/repository/com/github/LiteLDev/lip/0.0.0-SNAPSHOT/lip-0.0.0-SNAPSHOT.pom"
+
+  # Tests the Windows Installer (MSI) install, upgrade (0.0.1 -> 0.0.2), downgrade refusal (1603),
+  # and clean uninstall lifecycle using the freshly built win-x64 lip binary.
+  msi-lifecycle:
+    name: cli / msi (win-x64)
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: lip-test-${{ github.run_id }}-${{ github.run_attempt }}-win-x64
+          path: bin
+
+      - shell: pwsh
+        run: |
+          ./cli/packaging/wix/build.ps1 -Version 0.0.1 -Arch x64 -BinDir bin -OutDir dist
+          ./cli/packaging/wix/build.ps1 -Version 0.0.2 -Arch x64 -BinDir bin -OutDir dist
+          ./cli/packaging/wix/test.ps1 -ArtifactsDir dist -Arch x64 -Scenario Msi

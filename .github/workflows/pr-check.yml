@@ -19,6 +19,7 @@ jobs:
     outputs:
       protocol: ${{ steps.filter.outputs.protocol }}
       cli: ${{ steps.filter.outputs.cli }}
+      wix: ${{ steps.filter.outputs.wix }}
       sdk_csharp: ${{ steps.filter.outputs.sdk_csharp }}
       sdk_go: ${{ steps.filter.outputs.sdk_go }}
       sdk_java: ${{ steps.filter.outputs.sdk_java }}
@@ -38,7 +39,7 @@ jobs:
           import os
           import subprocess
 
-          ALL_KEYS = ("protocol", "cli", "sdk_csharp", "sdk_go", "sdk_java")
+          ALL_KEYS = ("protocol", "cli", "wix", "sdk_csharp", "sdk_go", "sdk_java")
 
           RULES = {
               "protocol": (
@@ -62,6 +63,9 @@ jobs:
                   "global.json",
                   "lip.slnx",
                   ".editorconfig",
+              ),
+              "wix": (
+                  "cli/packaging/wix/**",
               ),
               "sdk_csharp": (
                   "sdk/csharp/**",
@@ -197,9 +201,9 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y scdoc
 
       - run: |
-          for f in protocol/*.scd protocol/install.sh/*.scd; do
+          while IFS= read -r -d '' f; do
             scdoc < "$f" > /dev/null || { echo "::error file=$f::scdoc failed"; exit 1; }
-          done
+          done < <(find protocol -name '*.scd' -print0)
 
       - run: python3 tests/check_protocol.py
       - run: python3 tests/install.sh/test_install.py
@@ -279,6 +283,9 @@ jobs:
           dotnet build sdk/csharp/tests/Lip.Sdk.Tests -warnaserror -p:EnforceCodeStyleInBuild=true
           dotnet build sdk/csharp/tests/Lip.Sdk.RegressionTests -warnaserror -p:EnforceCodeStyleInBuild=true
 
+      # Verify NuGet packaging succeeds without -p:CurseForgeApiKey.
+      - run: dotnet pack sdk/csharp/Lip.Sdk -o nupkg
+
   sdk-csharp-test:
     name: sdk-csharp / test (${{ matrix.runs-on }})
     needs: changes
@@ -303,8 +310,40 @@ jobs:
       # job fails.
       - run: dotnet test sdk/csharp/tests/Lip.Sdk.Tests --blame-hang --blame-hang-timeout 10m --blame-hang-dump-type none
 
-  # Checks and tests the Go SDK (sdk/go/). Full Test also covers macOS.
+  # Lints and tests the Go SDK (sdk/go/). Full Test also covers macOS.
   # Its tests read the shared fixtures in tests/sdk/conformance/.
+  sdk-go-lint:
+    name: sdk-go / lint
+    needs: changes
+    if: needs.changes.outputs.sdk_go == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: sdk/go
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: sdk/go/go.mod
+          cache-dependency-path: sdk/go/go.sum
+
+      - shell: bash
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "::error::Unformatted Go files (run gofmt -w sdk/go):"
+            echo "$unformatted"
+            exit 1
+          fi
+
+      - run: go vet ./...
+
+      - env:
+          GOOS: windows
+        run: go vet ./...
+
   sdk-go-test:
     name: sdk-go / test (${{ matrix.runs-on }})
     needs: changes
@@ -329,23 +368,15 @@ jobs:
           cache-dependency-path: sdk/go/go.sum
 
       - if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          unformatted=$(gofmt -l .)
-          if [ -n "$unformatted" ]; then
-            echo "::error::Unformatted Go files (run gofmt -w sdk/go):"
-            echo "$unformatted"
-            exit 1
-          fi
+        run: go test -race ./...
 
-      - run: go vet ./...
+      - if: runner.os != 'Linux'
+        run: go test ./...
 
-      - run: go test ./...
-
-  # Builds and tests the Java SDK (sdk/java/), which reads the shared fixtures in tests/sdk/conformance/,
-  # and enforces that conformance-known-failures.txt may only shrink.
-  sdk-java-test:
-    name: sdk-java / test
+  # Lints, verifies Android API 28 compatibility and JitPack packaging, and enforces that
+  # conformance-known-failures.txt may only shrink for the Java SDK (sdk/java/).
+  sdk-java-lint:
+    name: sdk-java / lint
     needs: changes
     if: needs.changes.outputs.sdk_java == 'true'
     runs-on: ubuntu-latest
@@ -387,7 +418,74 @@ jobs:
             exit 1
           fi
 
-      - run: ./gradlew check
+      - run: ./gradlew compileJava compileTestJava animalsnifferMain checkAndroidApi28Compat
+
+      - run: |
+          ./gradlew publishToMavenLocal \
+            -Pgroup=com.github.LiteLDev \
+            -PlipArtifactId=lip \
+            -PlipVersion=0.0.0-SNAPSHOT \
+            -x test
+          test -f "$HOME/.m2/repository/com/github/LiteLDev/lip/0.0.0-SNAPSHOT/lip-0.0.0-SNAPSHOT.jar"
+          test -f "$HOME/.m2/repository/com/github/LiteLDev/lip/0.0.0-SNAPSHOT/lip-0.0.0-SNAPSHOT.pom"
+
+  # Tests the Java SDK (sdk/java/) on Linux and Windows, reading the shared fixtures in
+  # tests/sdk/conformance/.
+  sdk-java-test:
+    name: sdk-java / test (${{ matrix.runs-on }})
+    needs: changes
+    if: needs.changes.outputs.sdk_java == 'true'
+    runs-on: ${{ matrix.runs-on }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        runs-on:
+          - ubuntu-latest
+          - windows-latest
+    defaults:
+      run:
+        working-directory: sdk/java
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+          cache-dependency-path: |
+            sdk/java/*.gradle*
+            sdk/java/gradle/wrapper/gradle-wrapper.properties
+
+      - if: runner.os != 'Windows'
+        run: ./gradlew test
+
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: .\gradlew.bat test
+
+  # Builds and verifies the Windows Installer (MSI) install/upgrade/downgrade/uninstall lifecycle
+  # when cli/packaging/wix/ changes.
+  cli-wix:
+    name: cli / wix
+    needs: changes
+    if: needs.changes.outputs.wix == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10
+
+      - shell: pwsh
+        run: |
+          dotnet publish cli/Lip.Cli -o bin -r win-x64 --self-contained -p:DebugType=embedded
+          ./cli/packaging/wix/build.ps1 -Version 0.0.1 -Arch x64 -BinDir bin -OutDir dist
+          ./cli/packaging/wix/build.ps1 -Version 0.0.2 -Arch x64 -BinDir bin -OutDir dist
+          ./cli/packaging/wix/test.ps1 -ArtifactsDir dist -Arch x64 -Scenario Msi
 
   merge-ready:
     name: Merge Ready
@@ -397,9 +495,12 @@ jobs:
       - protocol
       - cli-lint
       - cli-test
+      - cli-wix
       - sdk-csharp-lint
       - sdk-csharp-test
+      - sdk-go-lint
       - sdk-go-test
+      - sdk-java-lint
       - sdk-java-test
     if: always()
     steps:
@@ -409,9 +510,12 @@ jobs:
           RESULT_PROTOCOL: ${{ needs.protocol.result }}
           RESULT_CLI_LINT: ${{ needs.cli-lint.result }}
           RESULT_CLI_TEST: ${{ needs.cli-test.result }}
+          RESULT_CLI_WIX: ${{ needs.cli-wix.result }}
           RESULT_SDK_CSHARP_LINT: ${{ needs.sdk-csharp-lint.result }}
           RESULT_SDK_CSHARP_TEST: ${{ needs.sdk-csharp-test.result }}
+          RESULT_SDK_GO_LINT: ${{ needs.sdk-go-lint.result }}
           RESULT_SDK_GO_TEST: ${{ needs.sdk-go-test.result }}
+          RESULT_SDK_JAVA_LINT: ${{ needs.sdk-java-lint.result }}
           RESULT_SDK_JAVA_TEST: ${{ needs.sdk-java-test.result }}
         run: |
           python3 - <<'PY'
@@ -423,9 +527,12 @@ jobs:
               ("protocol", os.environ["RESULT_PROTOCOL"], {"success", "skipped"}),
               ("cli / lint", os.environ["RESULT_CLI_LINT"], {"success", "skipped"}),
               ("cli / test", os.environ["RESULT_CLI_TEST"], {"success", "skipped"}),
+              ("cli / wix", os.environ["RESULT_CLI_WIX"], {"success", "skipped"}),
               ("sdk-csharp / lint", os.environ["RESULT_SDK_CSHARP_LINT"], {"success", "skipped"}),
               ("sdk-csharp / test", os.environ["RESULT_SDK_CSHARP_TEST"], {"success", "skipped"}),
+              ("sdk-go / lint", os.environ["RESULT_SDK_GO_LINT"], {"success", "skipped"}),
               ("sdk-go / test", os.environ["RESULT_SDK_GO_TEST"], {"success", "skipped"}),
+              ("sdk-java / lint", os.environ["RESULT_SDK_JAVA_LINT"], {"success", "skipped"}),
               ("sdk-java / test", os.environ["RESULT_SDK_JAVA_TEST"], {"success", "skipped"}),
           ]
 
