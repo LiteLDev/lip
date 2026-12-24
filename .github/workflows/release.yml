@@ -27,8 +27,6 @@ permissions:
   contents: read
 
 jobs:
-  # Fail fast before running the full test suite: require a release/* branch, valid SemVer,
-  # unused tags, and (for v2+) the matching Go module major-version path.
   validate:
     name: validate
     runs-on: ubuntu-latest
@@ -38,51 +36,13 @@ jobs:
       go_tag: ${{ steps.check.outputs.go_tag }}
     steps:
       - uses: actions/checkout@v7
-
       - id: check
         env:
           REF: ${{ github.ref }}
           REF_TYPE: ${{ github.ref_type }}
           VERSION: ${{ inputs.version }}
-        run: |
-          if [ "$REF_TYPE" != "branch" ] || [[ "$REF" != refs/heads/release/* ]]; then
-            echo "::error::release.yml may only be triggered from a release/* branch (got $REF_TYPE: $REF)."
-            exit 1
-          fi
+        run: bash .github/scripts/release-validate.sh
 
-          semver='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'
-          if [[ ! "$VERSION" =~ $semver ]]; then
-            echo "::error::Invalid version '$VERSION'. Expected SemVer without leading v (e.g. 0.51.0 or 0.51.0-beta.1)."
-            exit 1
-          fi
-
-          tag="v$VERSION"
-          go_tag="sdk/go/v$VERSION"
-
-          if git ls-remote --exit-code --tags origin "refs/tags/$tag" > /dev/null 2>&1; then
-            echo "::error::Tag $tag already exists on origin."
-            exit 1
-          fi
-          if git ls-remote --exit-code --tags origin "refs/tags/$go_tag" > /dev/null 2>&1; then
-            echo "::error::Tag $go_tag already exists on origin."
-            exit 1
-          fi
-
-          major=${VERSION%%.*}
-          module=$(sed -n 's/^module[[:space:]]*//p' sdk/go/go.mod)
-          if [ "$major" -ge 2 ] && [ "$module" != "github.com/LiteLDev/lip/sdk/go/v$major" ]; then
-            echo "::error::sdk/go/go.mod declares the module $module; $tag needs github.com/LiteLDev/lip/sdk/go/v$major."
-            exit 1
-          fi
-
-          {
-            echo "version=$VERSION"
-            echo "tag=$tag"
-            echo "go_tag=$go_tag"
-          } >> "$GITHUB_OUTPUT"
-
-  # Runs the entire check suite on the exact commit being released. If anything fails, no tag
-  # is pushed and nothing is published.
   full-check:
     name: full-check
     needs: validate
@@ -111,21 +71,15 @@ jobs:
             runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
-
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10
-
       - shell: bash
         env:
           VERSION: ${{ needs.validate.outputs.version }}
         run: |
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           echo "NAME=lip-$VERSION-${{ matrix.runtime }}" >> "$GITHUB_ENV"
-
-      # Self-contained: lip needs no .NET runtime where it runs. The CurseForge API key goes into
-      # the build of the CLI only (cli/Lip.Cli/Lip.Cli.csproj), never into the repository or the SDK
-      # package (job nuget).
       - shell: bash
         env:
           CURSEFORGE_API_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
@@ -138,14 +92,11 @@ jobs:
             -p:Version="$VERSION" \
             -p:CurseForgeApiKey="$CURSEFORGE_API_KEY"
           mkdir dist
-
       - if: runner.os == 'Linux'
         run: tar -cJf "dist/$NAME.tar.xz" -C bin .
-
       - if: runner.os == 'macOS'
         working-directory: bin
         run: zip -r9 "../dist/$NAME.zip" .
-
       - if: runner.os == 'Windows'
         shell: pwsh
         run: |
@@ -155,7 +106,6 @@ jobs:
             -Arch ('${{ matrix.runtime }}' -replace '^win-') `
             -BinDir bin `
             -OutDir dist
-
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ env.NAME }}
@@ -173,100 +123,17 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-
       - uses: actions/download-artifact@v8
         with:
           pattern: lip-${{ needs.validate.outputs.version }}-*
           path: dist
           merge-multiple: true
-
-      # Tags the exact tested commit ($GITHUB_SHA) and creates the GitHub Release.
-      # The notes follow Keep a Changelog (https://keepachangelog.com/en/1.1.0/). They list the pull
-      # requests since the newest stable release below the tag's version, which need not be an ancestor
-      # of the tag (v0.37.0 was released from a rollback branch), sorted by the Conventional Commits type
-      # of their titles: feat under Added, fix under Fixed, perf, refactor and revert under Changed, and a
-      # breaking change (type!) under Changed, or Removed when it removes something. docs, ci, test,
-      # chore, style and build change nothing a user sees and are left out.
       - env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.validate.outputs.tag }}
           VERSION: ${{ needs.validate.outputs.version }}
-        run: |
-          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" > /dev/null 2>&1; then
-            echo "::error::Tag $TAG already exists on origin."
-            exit 1
-          fi
-          git tag "$TAG" "$GITHUB_SHA"
-          git push origin "refs/tags/$TAG"
+        run: bash .github/scripts/release-create.sh
 
-          if [[ "$TAG" == *-* ]]; then
-            flags=(--prerelease)
-          elif [[ "$(git tag --list 'v*' | grep -vF -- - | sort -V | tail -1)" == "$TAG" ]]; then
-            flags=(--latest)
-          else
-            flags=(--latest=false)
-          fi
-          base="${TAG%%-*}"
-          previous=$({ git tag --list 'v*' | grep -vF -- - | grep -vxF "$base"; echo "$base"; } \
-            | sort -V | grep -B1 -xF "$base" | grep -vxF "$base" || true)
-
-          added='' changed='' removed='' fixed=''
-          pr='^\* (.+) by @[^ ]+ in (https://[^ ]+/pull/([0-9]+))$'
-          conventional='^([a-z]+)(\([^)]*\))?(!?): *(.+)$'
-          while IFS= read -r line; do
-            [[ $line =~ $pr ]] || continue
-            title=${BASH_REMATCH[1]} url=${BASH_REMATCH[2]} number=${BASH_REMATCH[3]}
-            section=changed text=$title breaking=
-            if [[ $title =~ $conventional ]]; then
-              breaking=${BASH_REMATCH[3]} text=${BASH_REMATCH[4]}
-              case ${BASH_REMATCH[1]} in
-                feat) section=added ;;
-                fix) section=fixed ;;
-                perf | refactor | revert) ;;
-                docs | ci | test | chore | style | build) [ -n "$breaking" ] || continue ;;
-                *) text=$title ;;
-              esac
-            fi
-            if [ -n "$breaking" ]; then
-              section=changed
-              shopt -s nocasematch
-              [[ $text == remove* ]] && section=removed
-              shopt -u nocasematch
-            fi
-            text="$(tr '[:lower:]' '[:upper:]' <<< "${text:0:1}")${text:1}"
-            text=${text//</\\<}
-            [ -z "$breaking" ] || text="**Breaking:** $text"
-            printf -v "$section" '%s- %s ([#%s](%s))\n' "${!section}" "$text" "$number" "$url"
-          done < <(gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
-            -f tag_name="$TAG" ${previous:+-f previous_tag_name="$previous"} -q .body)
-
-          if [ -n "$previous" ]; then
-            link="https://github.com/$GITHUB_REPOSITORY/compare/$previous...$TAG"
-          else
-            link="https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG"
-          fi
-          {
-            echo "## [$VERSION] - $(date -u +%F)"
-            [ -n "$added$changed$removed$fixed" ] || changed=$'- No user-facing changes.\n'
-            for section in Added Changed Removed Fixed; do
-              entries=$(tr '[:upper:]' '[:lower:]' <<< "$section")
-              entries=${!entries}
-              [ -z "$entries" ] || printf '\n### %s\n\n%s' "$section" "$entries"
-            done
-            printf '\n[%s]: %s\n' "$VERSION" "$link"
-          } > "$RUNNER_TEMP/notes.md"
-          cat "$RUNNER_TEMP/notes.md"
-
-          gh release create "$TAG" dist/* \
-            --verify-tag \
-            --title "$TAG" \
-            --notes-file "$RUNNER_TEMP/notes.md" \
-            "${flags[@]}"
-
-  # The C# SDK: packs Lip.Sdk with the version of the release and pushes it to nuget.org by trusted
-  # publishing: nuget.org trusts this workflow of LiteLDev/lip through a policy of the nuget.org account
-  # Futrime, and NuGet/login trades the OIDC token of the job for a short-lived API key. Never with
-  # -p:CurseForgeApiKey: the package is public, and the key belongs to the build of the CLI only.
   nuget:
     name: nuget
     runs-on: ubuntu-latest
@@ -278,37 +145,17 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@v7
-
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10
-
       - run: dotnet pack sdk/csharp/Lip.Sdk -o nupkg -p:Version="${{ needs.validate.outputs.version }}"
-
-      # Fails if the CurseForge API key got into the package anyway, as ASCII or as UTF-16 (the
-      # string literals of .NET assemblies).
       - env:
           CURSEFORGE_API_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
-        run: |
-          python3 - nupkg/*.nupkg <<'EOF'
-          import os, sys, zipfile
-          key = os.environ.get('CURSEFORGE_API_KEY', '')
-          if key:
-              needles = (key.encode(), key.encode('utf-16-le'))
-              for name in sys.argv[1:]:
-                  with zipfile.ZipFile(name) as package:
-                      for entry in package.namelist():
-                          data = package.read(entry)
-                          if any(needle in data for needle in needles):
-                              sys.exit(f'::error::{name} has the CurseForge API key in {entry}.')
-          EOF
-
+        run: python3 .github/scripts/check-nupkg-secrets.py nupkg/*.nupkg
       - uses: NuGet/login@v1
         id: login
         with:
           user: Futrime
-
-      # --skip-duplicate: a rerun of the job does not fail on the version it pushed before.
       - env:
           NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
         run: |
@@ -317,9 +164,6 @@ jobs:
             --source https://api.nuget.org/v3/index.json \
             --skip-duplicate
 
-  # The Go SDK: a module in a subdirectory gets its versions from tags that start with that
-  # subdirectory, so v1.2.3 of github.com/LiteLDev/lip/sdk/go is the tag sdk/go/v1.2.3, on the commit
-  # of v1.2.3.
   go:
     name: go
     runs-on: ubuntu-latest
@@ -330,28 +174,11 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v7
-
       - env:
           TAG: ${{ needs.validate.outputs.go_tag }}
           VERSION: ${{ needs.validate.outputs.version }}
-        run: |
-          major=${VERSION%%.*}
-          module=$(sed -n 's/^module[[:space:]]*//p' sdk/go/go.mod)
-          if [ "$major" -ge 2 ] && [ "$module" != "github.com/LiteLDev/lip/sdk/go/v$major" ]; then
-            echo "::error::sdk/go/go.mod declares the module $module; v$VERSION needs github.com/LiteLDev/lip/sdk/go/v$major."
-            exit 1
-          fi
-          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" > /dev/null 2>&1; then
-            echo "::notice::The tag $TAG exists already."
-            exit 0
-          fi
-          git tag "$TAG" "$GITHUB_SHA"
-          git push origin "refs/tags/$TAG"
+        run: bash .github/scripts/release-go-tag.sh
 
-  # The Java SDK: JitPack builds com.github.LiteLDev:lip from the tag, with jitpack.yml, when an
-  # artifact is first requested. Requesting the POM here triggers the build and has it ready for
-  # the launchers, then polling /api/builds verifies that JitPack finished with status "ok". A
-  # failure does not fail the release: JitPack builds on demand for consumers anyway.
   jitpack:
     name: jitpack
     runs-on: ubuntu-latest
@@ -359,35 +186,10 @@ jobs:
       - validate
       - release
     steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+          sparse-checkout-cone-mode: false
       - env:
           TAG: ${{ needs.validate.outputs.tag }}
-        run: |
-          pom_url="https://jitpack.io/com/github/LiteLDev/lip/$TAG/lip-$TAG.pom"
-          status_url="https://jitpack.io/api/builds/com.github.LiteLDev/lip/$TAG"
-          log_url="https://jitpack.io/com/github/LiteLDev/lip/$TAG/build.log"
-
-          echo "Triggering JitPack build via $pom_url"
-          curl -fsSL --retry 3 --max-time 600 "$pom_url" > /dev/null || true
-
-          status="unknown"
-          for attempt in $(seq 1 30); do
-            body="$(curl -fsSL --retry 3 --max-time 30 "$status_url" || true)"
-            status="$(python3 -c 'import json, sys
-          try:
-              print(json.loads(sys.argv[1]).get("status", "unknown"))
-          except Exception:
-              print("unknown")
-          ' "$body")"
-            echo "Attempt $attempt: JitPack build status for $TAG is '$status'"
-            if [ "$status" = "ok" ]; then
-              echo "JitPack build succeeded for com.github.LiteLDev:lip:$TAG"
-              exit 0
-            fi
-            if [ "$status" = "error" ] || [ "$status" = "Error" ]; then
-              echo "::warning::JitPack build failed for $TAG (status=$status). See $log_url"
-              exit 0
-            fi
-            sleep 15
-          done
-
-          echo "::warning::JitPack did not report status=ok for $TAG within timeout (last status=$status). See $log_url"
+        run: bash .github/scripts/release-jitpack.sh
