@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   check:
-    name: check
+    name: Check
     uses: ./.github/workflows/_check.yml
     with:
       mode: pr

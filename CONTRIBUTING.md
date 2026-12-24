@@ -133,14 +133,14 @@ Pull requests to `main` and `release/*` are checked by `.github/workflows/pr-che
 shared internal workflow `.github/workflows/_check.yml` (`mode: pr`) with path-filtered, offline checks on
 Linux and Windows and exposes a single `Merge Ready` status check for the repository ruleset:
 
-- `protocol` compiles the manual pages with `scdoc`, checks both units and their test traceability, and runs the offline installer tests.
-- `cli / lint` and `cli / test` lint (`dotnet format`, `shellcheck`, analyzer build) on Linux and run offline `cli/` tests on Linux and Windows.
-- `sdk-csharp / lint` and `sdk-csharp / test` lint (`Lip.Sdk`, `Lip.Sdk.Tests`, `Lip.Sdk.RegressionTests`) on Linux and run offline `Lip.Sdk.Tests` on Linux and Windows.
-- `sdk-go / lint` and `sdk-go / test` check `gofmt` and `go vet` (Linux and Windows targets) on Linux, and run `go test` (`-race` on Linux) on Linux and Windows.
-- `sdk-java / lint` and `sdk-java / test` check compilation, Android API 28 compatibility (`animalsnifferMain`, `checkAndroidApi28Compat`), and `conformance-known-failures.txt` monotonicity on Linux, and run Gradle tests on Linux and Windows.
+- `Protocol` compiles the manual pages with `scdoc`, checks both units and their test traceability, and runs the offline installer tests.
+- `CLI / Lint` and `CLI / Test` lint (`dotnet format`, `shellcheck`, analyzer build) on Linux and run offline `cli/` tests on Linux and Windows.
+- `C# SDK / Lint` and `C# SDK / Test` lint (`Lip.Sdk`, `Lip.Sdk.Tests`, `Lip.Sdk.RegressionTests`) on Linux and run offline `Lip.Sdk.Tests` on Linux and Windows.
+- `Go SDK / Lint` and `Go SDK / Test` check `gofmt` and `go vet` (Linux and Windows targets) on Linux, and run `go test` (`-race` on Linux) on Linux and Windows.
+- `Java SDK / Lint` and `Java SDK / Test` check compilation, Android API 28 compatibility (`animalsnifferMain`, `checkAndroidApi28Compat`), and `conformance-known-failures.txt` monotonicity on Linux, and run Gradle tests on Linux and Windows.
 
 `sdk/java/conformance-known-failures.txt` may only shrink ([sdk/java/README.md](sdk/java/README.md)): on a pull
-request, `sdk-java / lint` fails when the file lists a case that the file on the base branch does not. Fix the
+request, `Java SDK / Lint` fails when the file lists a case that the file on the base branch does not. Fix the
 case instead of listing it.
 
 `.github/workflows/full-check.yml` calls `.github/workflows/_check.yml` (`mode: full`) and runs nightly on
@@ -150,7 +150,7 @@ matrix, lint checks, the live-network `Lip.Sdk.RegressionTests`, trimmed self-co
 release targets, end-to-end tests of `lip` (installing it with `install.sh` in fresh `ubuntu:latest` and
 `debian:stable-slim` containers on Linux and as a standard user on macOS, or with the Windows Installer package
 as a standard user on Windows, and running a real LeviLamina server), the Windows MSI install/upgrade/downgrade/uninstall
-lifecycle test (`cli / msi`), `install.sh` against the latest release, and packaging checks for the C#
+lifecycle test (`CLI / MSI`), `install.sh` against the latest release, and packaging checks for the C#
 (`dotnet pack`) and Java (`./gradlew publishToMavenLocal`) SDKs.
 
 Pull requests are squash-merged directly into `main` or `release/*` (e.g. `gh pr merge --squash`), so each one becomes

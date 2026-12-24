@@ -25,7 +25,7 @@ permissions:
 
 jobs:
   changes:
-    name: changes
+    name: Changes
     runs-on: ubuntu-latest
     outputs:
       protocol: ${{ steps.filter.outputs.protocol }}
@@ -46,7 +46,7 @@ jobs:
         run: python3 .github/scripts/detect-changes.py
 
   protocol:
-    name: protocol
+    name: Protocol
     needs: changes
     if: needs.changes.outputs.protocol == 'true'
     runs-on: ubuntu-latest
@@ -58,7 +58,7 @@ jobs:
       - run: python3 tests/install.sh/test_install.py
 
   cli-lint:
-    name: cli / lint
+    name: CLI / Lint
     needs: changes
     if: needs.changes.outputs.cli == 'true'
     runs-on: ubuntu-latest
@@ -74,7 +74,7 @@ jobs:
       - run: dotnet build cli/tests/Lip.Cli.Tests -warnaserror -p:EnforceCodeStyleInBuild=true
 
   cli-test:
-    name: cli / test (${{ matrix.runs-on }})
+    name: CLI / Test (${{ matrix.runs-on }})
     needs: changes
     if: needs.changes.outputs.cli == 'true'
     runs-on: ${{ matrix.runs-on }}
@@ -91,7 +91,7 @@ jobs:
       - run: dotnet test cli/tests/Lip.Cli.Tests --blame-hang --blame-hang-timeout 10m --blame-hang-dump-type none
 
   sdk-csharp-lint:
-    name: sdk-csharp / lint
+    name: C# SDK / Lint
     needs: changes
     if: needs.changes.outputs.sdk_csharp == 'true'
     runs-on: ubuntu-latest
@@ -110,7 +110,7 @@ jobs:
           dotnet build sdk/csharp/tests/Lip.Sdk.RegressionTests -warnaserror -p:EnforceCodeStyleInBuild=true
 
   sdk-csharp-test:
-    name: sdk-csharp / test (${{ matrix.runs-on }})
+    name: C# SDK / Test (${{ matrix.runs-on }})
     needs: changes
     if: needs.changes.outputs.sdk_csharp == 'true'
     runs-on: ${{ matrix.runs-on }}
@@ -127,7 +127,7 @@ jobs:
       - run: dotnet test sdk/csharp/tests/Lip.Sdk.Tests --blame-hang --blame-hang-timeout 10m --blame-hang-dump-type none
 
   sdk-go-lint:
-    name: sdk-go / lint
+    name: Go SDK / Lint
     needs: changes
     if: needs.changes.outputs.sdk_go == 'true'
     runs-on: ubuntu-latest
@@ -149,7 +149,7 @@ jobs:
         run: go vet ./...
 
   sdk-go-test:
-    name: sdk-go / test (${{ matrix.runs-on }})
+    name: Go SDK / Test (${{ matrix.runs-on }})
     needs: changes
     if: needs.changes.outputs.sdk_go == 'true'
     runs-on: ${{ matrix.runs-on }}
@@ -173,7 +173,7 @@ jobs:
         run: go test ./...
 
   sdk-java-lint:
-    name: sdk-java / lint
+    name: Java SDK / Lint
     needs: changes
     if: needs.changes.outputs.sdk_java == 'true'
     runs-on: ubuntu-latest
@@ -198,7 +198,7 @@ jobs:
       - run: ./gradlew compileJava compileTestJava animalsnifferMain checkAndroidApi28Compat
 
   sdk-java-test:
-    name: sdk-java / test (${{ matrix.runs-on }})
+    name: Java SDK / Test (${{ matrix.runs-on }})
     needs: changes
     if: needs.changes.outputs.sdk_java == 'true'
     runs-on: ${{ matrix.runs-on }}
@@ -231,7 +231,7 @@ jobs:
   # --- Full-mode only jobs below ---
 
   sdk-csharp-regression:
-    name: sdk-csharp / regression (${{ matrix.runs-on }})
+    name: C# SDK / Regression (${{ matrix.runs-on }})
     if: inputs.mode == 'full'
     runs-on: ${{ matrix.runs-on }}
     timeout-minutes: 30
@@ -251,7 +251,7 @@ jobs:
 
   # lip is not built for Linux on arm64: no Wine there runs a LeviLamina server (see e2e).
   build:
-    name: cli / build (${{ matrix.runtime }}, ${{ matrix.runs-on }})
+    name: CLI / Build (${{ matrix.runtime }}, ${{ matrix.runs-on }})
     if: inputs.mode == 'full'
     runs-on: ${{ matrix.runs-on }}
     strategy:
@@ -286,7 +286,7 @@ jobs:
           path: bin/
 
   e2e:
-    name: e2e (${{ matrix.name }})
+    name: CLI / E2E (${{ matrix.name }})
     needs: build
     if: inputs.mode == 'full'
     runs-on: ${{ matrix.runs-on }}
@@ -379,7 +379,7 @@ jobs:
         run: ./.github/scripts/e2e-windows.ps1 -Runtime '${{ matrix.runtime }}'
 
   msi-lifecycle:
-    name: cli / msi (win-x64)
+    name: CLI / MSI (win-x64)
     needs: build
     if: inputs.mode == 'full'
     runs-on: windows-latest
@@ -400,7 +400,7 @@ jobs:
           ./cli/packaging/wix/test.ps1 -ArtifactsDir dist -Arch x64 -Scenario Msi
 
   install:
-    name: install (${{ matrix.runs-on }})
+    name: CLI / Install (${{ matrix.runs-on }})
     if: inputs.mode == 'full'
     runs-on: ${{ matrix.runs-on }}
     strategy:
@@ -417,7 +417,7 @@ jobs:
           "$dir/lip" -v
 
   pack-sdk-csharp:
-    name: sdk-csharp / pack
+    name: C# SDK / Pack
     if: inputs.mode == 'full'
     runs-on: ubuntu-latest
     steps:
@@ -428,7 +428,7 @@ jobs:
       - run: dotnet pack sdk/csharp/Lip.Sdk -o nupkg
 
   pack-sdk-java:
-    name: sdk-java / pack
+    name: Java SDK / Pack
     if: inputs.mode == 'full'
     runs-on: ubuntu-latest
     defaults:

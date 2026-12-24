@@ -7,7 +7,7 @@ import sys
 
 def main() -> None:
     checks = [
-        ("check", os.environ["RESULT_CHECK"], {"success", "skipped"}),
+        ("Check", os.environ["RESULT_CHECK"], {"success", "skipped"}),
     ]
 
     lines = [

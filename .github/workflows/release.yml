@@ -28,7 +28,7 @@ permissions:
 
 jobs:
   validate:
-    name: validate
+    name: Validate
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.check.outputs.version }}
@@ -44,13 +44,13 @@ jobs:
         run: bash .github/scripts/release-validate.sh
 
   full-check:
-    name: full-check
+    name: Full Check
     needs: validate
     uses: ./.github/workflows/full-check.yml
 
   # Not for Linux on arm64, where a LeviLamina server does not run (see _check.yml).
   build:
-    name: build (${{ matrix.runtime }}, ${{ matrix.runs-on }})
+    name: CLI / Build (${{ matrix.runtime }}, ${{ matrix.runs-on }})
     needs:
       - validate
       - full-check
@@ -112,7 +112,7 @@ jobs:
           path: dist/
 
   release:
-    name: release
+    name: GitHub Release
     runs-on: ubuntu-latest
     needs:
       - validate
@@ -135,7 +135,7 @@ jobs:
         run: bash .github/scripts/release-create.sh
 
   nuget:
-    name: nuget
+    name: C# SDK / NuGet
     runs-on: ubuntu-latest
     needs:
       - validate
@@ -165,7 +165,7 @@ jobs:
             --skip-duplicate
 
   go:
-    name: go
+    name: Go SDK / Tag
     runs-on: ubuntu-latest
     needs:
       - validate
@@ -180,7 +180,7 @@ jobs:
         run: bash .github/scripts/release-go-tag.sh
 
   jitpack:
-    name: jitpack
+    name: Java SDK / JitPack
     runs-on: ubuntu-latest
     needs:
       - validate
