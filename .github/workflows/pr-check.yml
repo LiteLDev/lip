@@ -16,6 +16,7 @@ permissions:
 
 jobs:
   changes:
+    name: changes
     runs-on: ubuntu-latest
     outputs:
       protocol: ${{ steps.filter.outputs.protocol }}
