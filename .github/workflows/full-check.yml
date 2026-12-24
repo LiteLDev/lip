@@ -1,0 +1,29 @@
+name: Full Check
+
+# Runs the complete check suite by delegating to _check.yml (mode=full):
+# - Nightly on main (schedule)
+# - On every push to release/* (cancelling an earlier unfinished run on the same branch)
+# - As the pre-release gate invoked by release.yml (workflow_call)
+# - Manually via workflow_dispatch
+on:
+  schedule:
+    - cron: '0 0 * * *'
+  push:
+    branches:
+      - 'release/*'
+  workflow_call:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check
+    uses: ./.github/workflows/_check.yml
+    with:
+      mode: full

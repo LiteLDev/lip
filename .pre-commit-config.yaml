@@ -49,3 +49,10 @@ repos:
         language: system
         files: ^sdk/go/.*\.go$|^sdk/go/go\.(mod|sum)$
         pass_filenames: false
+
+      - id: java-lint
+        name: java lint (compile & API 28 check)
+        entry: sh -c 'cd sdk/java && ./gradlew compileJava compileTestJava animalsnifferMain checkAndroidApi28Compat'
+        language: system
+        files: ^sdk/java/.*\.(java|gradle)$
+        pass_filenames: false

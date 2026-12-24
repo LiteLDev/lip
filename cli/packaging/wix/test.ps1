@@ -73,7 +73,11 @@ function Get-Artifact([string] $Version, [string] $Suffix) {
 function Invoke-Msi([string] $Action, [string] $Version, [int] $ExpectedExitCode = 0) {
     $msi = Get-Artifact $Version '.msi'
     $log = Join-Path $logDir "msi-$($Action.TrimStart('/'))-$Version-$(Get-Random).log"
-    Invoke-Installer "msiexec $Action lip $Version" 'msiexec.exe' @($Action, "`"$msi`"", '/qn', '/norestart', '/l*v', "`"$log`"") $ExpectedExitCode
+    $args = @($Action, "`"$msi`"", '/qn', '/norestart', '/l*v', "`"$log`"")
+    if ($Action -eq '/i') {
+        $args += @('ALLUSERS=1', 'MSIINSTALLPERUSER=""')
+    }
+    Invoke-Installer "msiexec $Action lip $Version" 'msiexec.exe' $args $ExpectedExitCode
 }
 
 function Get-LipEntries {

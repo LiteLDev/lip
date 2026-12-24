@@ -75,4 +75,25 @@ public class GameVersionsTests {
 
     Conformance.AssertNone(failures, count, 15);
   }
+
+  /// tests/sdk/conformance/catalog/clientgame.json: game builds satisfying version ranges (INV-SDK-001).
+  [Fact]
+  public void ClientGameFixture_Satisfies_Agrees() {
+    using JsonDocument fixture = Conformance.Json("catalog", "clientgame.json");
+    List<string> failures = [];
+    int count = 0;
+    foreach (JsonElement c in fixture.RootElement.GetProperty("cases").EnumerateArray()) {
+      count++;
+      string description = c.GetProperty("description").GetString()!;
+      string game = c.GetProperty("game").GetString()!;
+      string range = c.GetProperty("range").GetString()!;
+      bool expected = c.GetProperty("satisfies").GetBoolean();
+      bool actual = GameVersions.Satisfies(game, range);
+      if (actual != expected) {
+        failures.Add($"{description}: Satisfies('{game}', '{range}') = {actual}, not {expected}");
+      }
+    }
+
+    Conformance.AssertNone(failures, count, 10);
+  }
 }

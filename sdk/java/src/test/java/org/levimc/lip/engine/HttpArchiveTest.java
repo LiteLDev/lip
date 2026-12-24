@@ -87,8 +87,10 @@ public class HttpArchiveTest {
             assertEquals(Arrays.asList("lip.toml", "sub/f.txt"), a.files());
             assertArrayEquals(new byte[] {1}, a.read("sub/f.txt"));
         }
-        Files.write(new File(dir, "a\\b").toPath(), new byte[0]);
-        assertInvalid(dir);
+        if (File.separatorChar == '/') {
+            Files.write(new File(dir, "a\\b").toPath(), new byte[0]);
+            assertInvalid(dir);
+        }
     }
 
     @Test

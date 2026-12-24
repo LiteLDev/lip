@@ -1,0 +1,454 @@
+name: Check (Internal)
+
+# Shared internal check workflow invoked by pr-check.yml (mode=pr) and full-check.yml (mode=full),
+# or manually via workflow_dispatch.
+on:
+  workflow_call:
+    inputs:
+      mode:
+        description: 'Check mode: pr (Linux + Windows, path-filtered offline checks) or full (complete matrix, regression, e2e, MSI, packaging)'
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Check mode'
+        required: true
+        default: pr
+        type: choice
+        options:
+          - pr
+          - full
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    name: Changes
+    runs-on: ubuntu-latest
+    outputs:
+      protocol: ${{ steps.filter.outputs.protocol }}
+      cli: ${{ steps.filter.outputs.cli }}
+      sdk_csharp: ${{ steps.filter.outputs.sdk_csharp }}
+      sdk_go: ${{ steps.filter.outputs.sdk_go }}
+      sdk_java: ${{ steps.filter.outputs.sdk_java }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: filter
+        env:
+          MODE: ${{ inputs.mode }}
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_REF: ${{ github.base_ref }}
+        run: python3 .github/scripts/detect-changes.py
+
+  protocol:
+    name: Protocol
+    needs: changes
+    if: needs.changes.outputs.protocol == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y scdoc
+      - run: bash .github/scripts/check-scdoc.sh
+      - run: python3 tests/check_protocol.py
+      - run: python3 tests/install.sh/test_install.py
+
+  cli-lint:
+    name: CLI / Lint
+    needs: changes
+    if: needs.changes.outputs.cli == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10
+      - run: |
+          dotnet format cli/Lip.Cli/Lip.Cli.csproj --verify-no-changes
+          dotnet format cli/tests/Lip.Cli.Tests/Lip.Cli.Tests.csproj --verify-no-changes
+      - run: shellcheck cli/install.sh
+      - run: dotnet build cli/tests/Lip.Cli.Tests -warnaserror -p:EnforceCodeStyleInBuild=true
+
+  cli-test:
+    name: CLI / Test (${{ matrix.runs-on }})
+    needs: changes
+    if: needs.changes.outputs.cli == 'true'
+    runs-on: ${{ matrix.runs-on }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        runs-on: ${{ fromJSON(inputs.mode == 'full' && '["ubuntu-24.04-arm", "ubuntu-latest", "macos-15", "macos-15-intel", "windows-11-arm", "windows-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10
+      - run: dotnet test cli/tests/Lip.Cli.Tests --blame-hang --blame-hang-timeout 10m --blame-hang-dump-type none
+
+  sdk-csharp-lint:
+    name: C# SDK / Lint
+    needs: changes
+    if: needs.changes.outputs.sdk_csharp == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10
+      - run: |
+          dotnet format sdk/csharp/Lip.Sdk/Lip.Sdk.csproj --verify-no-changes
+          dotnet format sdk/csharp/tests/Lip.Sdk.Tests/Lip.Sdk.Tests.csproj --verify-no-changes
+          dotnet format sdk/csharp/tests/Lip.Sdk.RegressionTests/Lip.Sdk.RegressionTests.csproj --verify-no-changes
+      - run: |
+          dotnet build sdk/csharp/Lip.Sdk -warnaserror -p:EnforceCodeStyleInBuild=true
+          dotnet build sdk/csharp/tests/Lip.Sdk.Tests -warnaserror -p:EnforceCodeStyleInBuild=true
+          dotnet build sdk/csharp/tests/Lip.Sdk.RegressionTests -warnaserror -p:EnforceCodeStyleInBuild=true
+
+  sdk-csharp-test:
+    name: C# SDK / Test (${{ matrix.runs-on }})
+    needs: changes
+    if: needs.changes.outputs.sdk_csharp == 'true'
+    runs-on: ${{ matrix.runs-on }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        runs-on: ${{ fromJSON(inputs.mode == 'full' && '["ubuntu-24.04-arm", "ubuntu-latest", "macos-15", "macos-15-intel", "windows-11-arm", "windows-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10
+      - run: dotnet test sdk/csharp/tests/Lip.Sdk.Tests --blame-hang --blame-hang-timeout 10m --blame-hang-dump-type none
+
+  sdk-go-lint:
+    name: Go SDK / Lint
+    needs: changes
+    if: needs.changes.outputs.sdk_go == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: sdk/go
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: sdk/go/go.mod
+          cache-dependency-path: sdk/go/go.sum
+      - shell: bash
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/check-gofmt.sh"
+      - run: go vet ./...
+      - env:
+          GOOS: windows
+        run: go vet ./...
+
+  sdk-go-test:
+    name: Go SDK / Test (${{ matrix.runs-on }})
+    needs: changes
+    if: needs.changes.outputs.sdk_go == 'true'
+    runs-on: ${{ matrix.runs-on }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        runs-on: ${{ fromJSON(inputs.mode == 'full' && '["ubuntu-latest", "macos-15", "windows-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
+    defaults:
+      run:
+        working-directory: sdk/go
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: sdk/go/go.mod
+          cache-dependency-path: sdk/go/go.sum
+      - if: runner.os == 'Linux'
+        run: go test -race ./...
+      - if: runner.os != 'Linux'
+        run: go test ./...
+
+  sdk-java-lint:
+    name: Java SDK / Lint
+    needs: changes
+    if: needs.changes.outputs.sdk_java == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: sdk/java
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+          cache-dependency-path: |
+            sdk/java/*.gradle*
+            sdk/java/gradle/wrapper/gradle-wrapper.properties
+      - if: github.event_name == 'pull_request' && github.base_ref != ''
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/check-java-known-failures.sh"
+      - run: ./gradlew compileJava compileTestJava animalsnifferMain checkAndroidApi28Compat
+
+  sdk-java-test:
+    name: Java SDK / Test (${{ matrix.runs-on }})
+    needs: changes
+    if: needs.changes.outputs.sdk_java == 'true'
+    runs-on: ${{ matrix.runs-on }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        runs-on:
+          - ubuntu-latest
+          - windows-latest
+    defaults:
+      run:
+        working-directory: sdk/java
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+          cache-dependency-path: |
+            sdk/java/*.gradle*
+            sdk/java/gradle/wrapper/gradle-wrapper.properties
+      - if: runner.os != 'Windows'
+        run: ./gradlew test
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: .\gradlew.bat test
+
+  # --- Full-mode only jobs below ---
+
+  sdk-csharp-regression:
+    name: C# SDK / Regression (${{ matrix.runs-on }})
+    if: inputs.mode == 'full'
+    runs-on: ${{ matrix.runs-on }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        runs-on:
+          - ubuntu-latest
+          - macos-15
+          - windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10
+      - run: dotnet test sdk/csharp/tests/Lip.Sdk.RegressionTests --blame-hang --blame-hang-timeout 10m --blame-hang-dump-type none
+
+  # lip is not built for Linux on arm64: no Wine there runs a LeviLamina server (see e2e).
+  build:
+    name: CLI / Build (${{ matrix.runtime }}, ${{ matrix.runs-on }})
+    if: inputs.mode == 'full'
+    runs-on: ${{ matrix.runs-on }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runtime: linux-x64
+            runs-on: ubuntu-latest
+          - runtime: osx-arm64
+            runs-on: macos-15
+          - runtime: osx-x64
+            runs-on: macos-15-intel
+          - runtime: win-arm64
+            runs-on: windows-11-arm
+          - runtime: win-x64
+            runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10
+      - run: dotnet publish cli/Lip.Cli -o bin -r ${{ matrix.runtime }} --self-contained -p:DebugType=embedded
+      - shell: bash
+        run: |
+          dir=$(cd bin && { pwd -W 2>/dev/null || pwd; })
+          exe=$( [ -f bin/lip.exe ] && echo lip.exe || echo lip )
+          LIP_TEST_EXECUTABLE="$dir/$exe" \
+            dotnet test cli/tests/Lip.Cli.Tests --filter FullyQualifiedName~UsageErrorTests
+      - uses: actions/upload-artifact@v7
+        with:
+          name: lip-test-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.runtime }}
+          path: bin/
+
+  e2e:
+    name: CLI / E2E (${{ matrix.name }})
+    needs: build
+    if: inputs.mode == 'full'
+    runs-on: ${{ matrix.runs-on }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x64, ubuntu:latest
+            runtime: linux-x64
+            runs-on: ubuntu-latest
+            image: ubuntu:latest
+          - name: linux-x64, debian:stable-slim
+            runtime: linux-x64
+            runs-on: ubuntu-latest
+            image: debian:stable-slim
+          - name: osx-arm64
+            runtime: osx-arm64
+            runs-on: macos-15
+          - name: osx-x64
+            runtime: osx-x64
+            runs-on: macos-15-intel
+          - name: win-arm64
+            runtime: win-arm64
+            runs-on: windows-11-arm
+          - name: win-x64
+            runtime: win-x64
+            runs-on: windows-latest
+    env:
+      LIP_VERSION: 0.0.0-ci
+      LIP_GITHUB_PROXY: http://127.0.0.1:8765/
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: lip-test-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.runtime }}
+          path: bin
+
+      - if: runner.os != 'Windows'
+        run: |
+          mkdir -p "$RUNNER_TEMP/e2e"
+          cp .github/scripts/e2e-server.sh "$RUNNER_TEMP/e2e/"
+          chmod -R a+rX "$RUNNER_TEMP/e2e"
+          chmod +x bin/lip
+          release="$RUNNER_TEMP/proxy/https:/github.com/LiteLDev/lip/releases/download/v$LIP_VERSION"
+          mkdir -p "$release"
+          name=lip-$LIP_VERSION-${{ matrix.runtime }}
+          if [ "$RUNNER_OS" = Linux ]; then
+            tar -cJf "$release/$name.tar.xz" -C bin .
+          else
+            (cd bin && zip -qr9 "$release/$name.zip" .)
+          fi
+          nohup python3 -m http.server 8765 --bind 127.0.0.1 --directory "$RUNNER_TEMP/proxy" \
+            > "$RUNNER_TEMP/proxy.log" 2>&1 &
+
+      - if: runner.os == 'Linux'
+        run: |
+          docker run --rm --network host -v "$PWD:/repo:ro" -v "$RUNNER_TEMP/e2e:/e2e:ro" \
+            -e LIP_VERSION -e LIP_GITHUB_PROXY \
+            ${{ matrix.image }} sh -euc '
+              head -n 2 /etc/os-release
+              apt-get update -qq
+              DEBIAN_FRONTEND=noninteractive apt-get install -y -qq curl xz-utils > /dev/null
+              useradd -m -s /bin/bash player
+              su - player -c "
+                set -eu
+                LIP_VERSION=$LIP_VERSION LIP_GITHUB_PROXY=$LIP_GITHUB_PROXY sh < /repo/cli/install.sh
+                bash /e2e/e2e-server.sh \$HOME/.local/bin/lip
+              "
+            '
+
+      - if: runner.os == 'macOS'
+        run: |
+          sudo sysadminctl -addUser player -password "$(openssl rand -hex 16)"
+          sudo createhomedir -c -u player > /dev/null
+          repo=$(mktemp -d /tmp/repo.XXXXXX)
+          cp cli/install.sh "$RUNNER_TEMP/e2e/e2e-server.sh" "$repo"
+          chmod -R a+rX "$repo"
+          sudo -u player -H env LIP_VERSION="$LIP_VERSION" LIP_GITHUB_PROXY="$LIP_GITHUB_PROXY" \
+            bash -c 'cd && sh < "$1/install.sh" && bash "$1/e2e-server.sh" "$HOME/.local/bin/lip"' \
+            _ "$repo"
+
+      - if: runner.os == 'Windows'
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10
+
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./.github/scripts/e2e-windows.ps1 -Runtime '${{ matrix.runtime }}'
+
+  msi-lifecycle:
+    name: CLI / MSI (win-x64)
+    needs: build
+    if: inputs.mode == 'full'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10
+      - uses: actions/download-artifact@v8
+        with:
+          name: lip-test-${{ github.run_id }}-${{ github.run_attempt }}-win-x64
+          path: bin
+      - shell: pwsh
+        run: |
+          ./cli/packaging/wix/build.ps1 -Version 0.0.1 -Arch x64 -BinDir bin -OutDir dist
+          ./cli/packaging/wix/build.ps1 -Version 0.0.2 -Arch x64 -BinDir bin -OutDir dist
+          ./cli/packaging/wix/test.ps1 -ArtifactsDir dist -Arch x64 -Scenario Msi
+
+  install:
+    name: CLI / Install (${{ matrix.runs-on }})
+    if: inputs.mode == 'full'
+    runs-on: ${{ matrix.runs-on }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runs-on:
+          - ubuntu-latest
+          - macos-15
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          dir=$(mktemp -d)
+          LIP_INSTALL_DIR="$dir" LIP_NO_MODIFY_PATH=1 sh cli/install.sh < /dev/null
+          "$dir/lip" -v
+
+  pack-sdk-csharp:
+    name: C# SDK / Pack
+    if: inputs.mode == 'full'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10
+      - run: dotnet pack sdk/csharp/Lip.Sdk -o nupkg
+
+  pack-sdk-java:
+    name: Java SDK / Pack
+    if: inputs.mode == 'full'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sdk/java
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+          cache-dependency-path: |
+            sdk/java/*.gradle*
+            sdk/java/gradle/wrapper/gradle-wrapper.properties
+      - run: |
+          ./gradlew publishToMavenLocal \
+            -Pgroup=com.github.LiteLDev \
+            -PlipArtifactId=lip \
+            -PlipVersion=0.0.0-SNAPSHOT \
+            -x test
+          test -f "$HOME/.m2/repository/com/github/LiteLDev/lip/0.0.0-SNAPSHOT/lip-0.0.0-SNAPSHOT.jar"
+          test -f "$HOME/.m2/repository/com/github/LiteLDev/lip/0.0.0-SNAPSHOT/lip-0.0.0-SNAPSHOT.pom"

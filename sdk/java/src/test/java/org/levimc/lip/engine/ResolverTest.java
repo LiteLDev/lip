@@ -147,7 +147,7 @@ public class ResolverTest {
         File zip = new File(tmp.getRoot(), "q.zip");
         Files.write(zip.toPath(), TestHttps.zip("lip.toml", TestHttps.toml("example.com/q", "2.0.0", "")));
         expect(PackageException.Kind.NO_ENTRY_FOR_ENVIRONMENT, resolve(zip.getPath() + "#client", null));
-        assertEquals("2.0.0", resolve("file://" + zip.getPath(), null).get(0).version());
+        assertEquals("2.0.0", resolve(zip.toURI().toASCIIString(), null).get(0).version());
         try {
             resolve(new File(tmp.getRoot(), "gone.zip").getPath(), null).get(0);
             fail();

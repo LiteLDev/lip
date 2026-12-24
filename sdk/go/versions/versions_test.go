@@ -158,3 +158,34 @@ func TestCompare(t *testing.T) {
 		t.Error("IsPrerelease/IsStable")
 	}
 }
+
+// INV-SDK-001: GameSatisfies matches tests/sdk/conformance/catalog/clientgame.json.
+func TestConformanceClientGame(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "..", "tests", "sdk", "conformance", "catalog", "clientgame.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var f struct {
+		Cases []struct {
+			Description string `json:"description"`
+			Game        string `json:"game"`
+			Range       string `json:"range"`
+			Satisfies   bool   `json:"satisfies"`
+		} `json:"cases"`
+	}
+	if err := json.Unmarshal(data, &f); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.Cases) < 10 {
+		t.Fatalf("only %d cases in clientgame.json", len(f.Cases))
+	}
+	for _, c := range f.Cases {
+		g, _ := ParseGame(c.Game)
+		if g.Build == "" {
+			g = GameVersion{Build: c.Game}
+		}
+		if got := GameSatisfies(g, c.Range); got != c.Satisfies {
+			t.Errorf("%s: GameSatisfies(%q, %q) = %v, want %v", c.Description, c.Game, c.Range, got, c.Satisfies)
+		}
+	}
+}

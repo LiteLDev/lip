@@ -219,7 +219,6 @@ not marked `host (lip)`, and those only through its host. It never reads a git r
 ```
 
 `check` runs the tests, Animal Sniffer and the check of the packages that the classes refer to.
-[CONTRIBUTING.md](../../CONTRIBUTING.md) says how to run the tests of all three SDKs.
 
 ### Conformance
 

@@ -83,11 +83,13 @@ public class CoreBoundaryTest {
             assertFalse(engine.hasJournal(new Cancel()));
             Files.deleteIfExists(staged);
 
-            // INV-WKS-001: a reader opened before commit sees the old bytes, a fresh reader sees the new state.
-            try (var reader = Files.newInputStream(state)) {
-                engine.update(List.of(next.getPath()), options, new Cancel());
-                assertArrayEquals(before, reader.readAllBytes());
-            }
+            // INV-WKS-001: pin the old file via a hard link so an in-place write is observable on both
+            // POSIX and Windows (an open InputStream on Windows blocks atomic rename).
+            Path snapshot = state.resolveSibling("old-state.json");
+            Files.createLink(snapshot, state);
+            engine.update(List.of(next.getPath()), options, new Cancel());
+            assertArrayEquals(before, Files.readAllBytes(snapshot));
+            Files.deleteIfExists(snapshot);
             assertEquals("2.0.0", PackageFile.readState(ws).packages().get(0).manifest().version());
             assertEquals("new", Files.readString(ws.toPath().resolve("a.txt")));
             assertFalse(Files.exists(staged));
