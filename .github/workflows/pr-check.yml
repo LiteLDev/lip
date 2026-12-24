@@ -1,8 +1,6 @@
 name: PR Check
 
 # Runs path-filtered PR checks on Linux and Windows by delegating to _check.yml (mode=pr).
-# The repository ruleset requires only Merge Ready, so checks skipped for unaffected paths
-# do not block merge.
 on:
   pull_request:
   workflow_dispatch:
@@ -20,19 +18,3 @@ jobs:
     uses: ./.github/workflows/_check.yml
     with:
       mode: pr
-
-  merge-ready:
-    name: Merge Ready
-    runs-on: ubuntu-latest
-    needs: check
-    if: always()
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          sparse-checkout: .github/scripts
-          sparse-checkout-cone-mode: false
-
-      - name: Verify required checks
-        env:
-          RESULT_CHECK: ${{ needs.check.result }}
-        run: python3 .github/scripts/merge-ready.py

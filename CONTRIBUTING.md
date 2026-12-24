@@ -131,7 +131,7 @@ against local archives and a simulated terminal without contacting GitHub.
 
 Pull requests to `main` and `release/*` are checked by `.github/workflows/pr-check.yml`, which calls the
 shared internal workflow `.github/workflows/_check.yml` (`mode: pr`) with path-filtered, offline checks on
-Linux and Windows and exposes a single `Merge Ready` status check for the repository ruleset:
+Linux and Windows:
 
 - `Protocol` compiles the manual pages with `scdoc`, checks both units and their test traceability, and runs the offline installer tests.
 - `CLI / Lint` and `CLI / Test` lint (`dotnet format`, `shellcheck`, analyzer build) on Linux and run offline `cli/` tests on Linux and Windows.
