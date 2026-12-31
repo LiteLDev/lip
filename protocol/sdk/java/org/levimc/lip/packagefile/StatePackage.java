@@ -1,13 +1,10 @@
-// The normative public API of the lip SDK for Java (sdk/java): every item of protocol/lip-sdk.3.scd is declared here, and
-// no public item outside it is part of the API (protocol/lip-protocol.7.scd). Behaviour is defined by the pages of protocol/.
-// A stub: interfaces and abstract declarations are as they are; concrete methods and constructors throw
-// UnsupportedOperationException. A class has no constructors but those declared here.
+// The declarations of the lip SDK for Java. What they do is defined by protocol/lip-sdk.3.scd.
 package org.levimc.lip.packagefile;
 
 import java.util.List;
 import java.util.Map;
 
-/** An installed package in a state file (protocol/state.json.5.scd). */
+/** An installed package in a state file. */
 public final class StatePackage {
     public StatePackage(PackageFileDocument manifest, String variant, boolean explicit, String ref,
             String commit, List<String> files, Map<String, String> assetData, String hooksConfirmed,

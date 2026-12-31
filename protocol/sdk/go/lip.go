@@ -1,29 +1,22 @@
-// The public API of the Go SDK of lip: this file is normative. It declares
-// every exported identifier of this package that the SDK promises, with its
-// exact signature; an identifier of the package that is not declared here is
-// not part of the API (protocol/lip-protocol.7.scd). What the declarations do is
-// defined by protocol/lip-sdk.3.scd and the other pages of protocol/.
-//
-// This is an interface stub, not code: every function and method body is
-// { panic("stub") }, struct types list only their exported fields, and this
-// file is not part of any Go build (protocol/ has no go.mod).
+// The declarations of the lip SDK for Go. What they do is defined by
+// protocol/lip-sdk.3.scd.
 
-// Package lip is the root package of the Go SDK of lip (protocol/lip-sdk.3.scd):
+// Package lip is the root package of the Go SDK of lip:
 // its structured error type Error, CodeOf, and the stable error code constants
 // Code* shared across all 7 core modules:
 //
 //	ids          package ids, package specs, dependency kinds and levimc: links
 //	versions     SemVer versions, ranges and game versions
-//	sources      directory archives, ZIP archives and Git protocol v2 remotes
+//	sources      directory archives, ZIP archives and git repositories
 //	packagefile  lip.toml, state.json, init and migrate
 //	config       config.toml of both scopes, GitHub proxy and mainland China rule
 //	host         host interfaces (GameProvider, CommandRunner, Reporter, Confirmer, AssetHandler, SourceProvider, Environment)
 //	engine       workspace operations (install, update, uninstall, setup, list)
 package lip // import "github.com/LiteLDev/lip/sdk/go"
 
-// Error is a structured failure of an SDK operation (protocol/lip-sdk.3.scd,
-// "Errors"): Code is one of the Code* constants below, Message is a detail for
-// people (match Code, never Message), and Err is the underlying cause if any.
+// Error is a structured failure of an SDK operation: Code is one of the Code*
+// constants below, Message is a detail for people (match Code, never Message),
+// and Err is the underlying cause if any.
 type Error struct {
 	Code    string
 	Message string
@@ -38,8 +31,7 @@ func (e *Error) Unwrap() error { panic("stub") }
 // code returns CodeOperationFailed.
 func CodeOf(err error) string { panic("stub") }
 
-// The 30 stable error codes of the SDK (protocol/lip-sdk.3.scd, "Errors";
-// tests/sdk/conformance/sdk/errors.json).
+// The 30 stable error codes of the SDK.
 const (
 	CodeTaskCancelled          = "ERR_PKG_TASK_CANCELLED"
 	CodeNotFound               = "ERR_PKG_NOT_FOUND"

@@ -1,54 +1,28 @@
-// The public API of the C# SDK of lip (package Lip.Sdk, assembly Lip.Sdk): namespace
-// Lip.Sdk.Sources (protocol/lip-sdk.3.scd, "sources").
-//
-// The files of protocol/sdk/csharp/ are the normative API of the C# SDK: every item of
-// protocol/lip-sdk.3.scd is declared here, and no public item outside it is part of the API
-// (protocol/lip-protocol.7.scd). What each operation does is defined by the pages of protocol/ named in
-// the doc comments.
-//
-// Convention: declarations only. Every member with a body has the body `=> throw null!;`;
-// initializers of fields and properties are left out, and so is `async` (a method that returns
-// Task is asynchronous). A class none of whose constructors is part of the API lists an internal
-// one, so that it gets no default one.
+// The declarations of the lip SDK for C#. What they do is defined by protocol/lip-sdk.3.scd.
 
 using Lip.Sdk.Host;
 
 namespace Lip.Sdk.Sources;
 
-/// <summary>
-/// Operations of the module sources (protocol/lip-sdk.3.scd, "sources"; protocol/lip-package.7.scd,
-/// "Terms", "Remote repositories").
-/// </summary>
+/// <summary>Operations of the module sources.</summary>
 public static class Sources {
-  /// <summary>
-  /// Opens a directory archive at path.
-  /// </summary>
+  /// <summary>Opens a directory archive at path.</summary>
   public static IArchiveSource Directory(string path) => throw null!;
 
-  /// <summary>
-  /// Opens a ZIP archive at path.
-  /// </summary>
+  /// <summary>Opens a ZIP archive at path.</summary>
   public static IArchiveSource Zip(string path) => throw null!;
 }
 
-/// <summary>
-/// A directory or ZIP archive source (protocol/lip-sdk.3.scd, "sources"), extending IArchiveReader.
-/// </summary>
+/// <summary>A directory or ZIP archive source, extending IArchiveReader.</summary>
 public interface IArchiveSource : IArchiveReader {
 }
 
-/// <summary>
-/// In-memory cache of git objects fetched by GitRemote; writes no file (protocol/lip-sdk.3.scd,
-/// "sources").
-/// </summary>
+/// <summary>In-memory cache of git objects fetched by GitRemote; writes no file.</summary>
 public sealed class ObjectCache {
   public ObjectCache() => throw null!;
 }
 
-/// <summary>
-/// A git repository over HTTPS using Git protocol version 2 with User-Agent
-/// "git/2.0 (&lt;appName&gt;)" (protocol/lip-sdk.3.scd, "sources").
-/// </summary>
+/// <summary>A git repository over HTTPS.</summary>
 public sealed class GitRemote {
   public GitRemote(
       Uri url,

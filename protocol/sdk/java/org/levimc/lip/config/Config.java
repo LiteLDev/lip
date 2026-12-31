@@ -1,7 +1,4 @@
-// The normative public API of the lip SDK for Java (sdk/java): every item of protocol/lip-sdk.3.scd is declared here, and
-// no public item outside it is part of the API (protocol/lip-protocol.7.scd). Behaviour is defined by the pages of protocol/.
-// A stub: interfaces and abstract declarations are as they are; concrete methods and constructors throw
-// UnsupportedOperationException. A class has no constructors but those declared here.
+// The declarations of the lip SDK for Java. What they do is defined by protocol/lip-sdk.3.scd.
 package org.levimc.lip.config;
 
 import java.io.File;
@@ -13,7 +10,7 @@ import org.levimc.lip.LipException;
 import org.levimc.lip.host.Environment;
 import org.levimc.lip.host.Host;
 
-/** Operations and constants of the module {@code config} (protocol/lip-sdk.3.scd, "config"; protocol/config.toml.5.scd). */
+/** Operations and constants of the module {@code config}. */
 public final class Config {
     private Config() { throw new UnsupportedOperationException(); }
 

@@ -1,16 +1,8 @@
-// The public API of the Go SDK of lip: this file is normative. It declares
-// every exported identifier of this package that the SDK promises, with its
-// exact signature; an identifier of the package that is not declared here is
-// not part of the API (protocol/lip-protocol.7.scd). What the declarations do is
-// defined by protocol/lip-sdk.3.scd and the other pages of protocol/.
-//
-// This is an interface stub, not code: every function and method body is
-// { panic("stub") }, struct types list only their exported fields, and this
-// file is not part of any Go build (protocol/ has no go.mod).
+// The declarations of the lip SDK for Go. What they do is defined by
+// protocol/lip-sdk.3.scd.
 
 // Package packagefile parses and serializes lip.toml, reads state.json, and
-// runs lip pkg init and lip pkg migrate (protocol/lip-sdk.3.scd, "packagefile";
-// protocol/lip.toml.5.scd; protocol/state.json.5.scd).
+// runs lip pkg init and lip pkg migrate.
 package packagefile // import "github.com/LiteLDev/lip/sdk/go/packagefile"
 
 import (
@@ -18,16 +10,14 @@ import (
 	"encoding/json"
 )
 
-// File paths relative to a workspace root (protocol/lip-workspace.7.scd, "The .lip
-// directory").
+// File paths relative to a workspace root.
 const (
 	StateFileName   = ".lip/state.json"
 	JournalFileName = ".lip/journal"
 	LockFileName    = ".lip/lock"
 )
 
-// Document is a parsed package file with templates rendered
-// (protocol/lip.toml.5.scd; spelled PackageFile in protocol/lip-sdk.3.scd).
+// Document is a parsed package file with templates rendered.
 type Document struct {
 	Format   int              `json:"format"`
 	ID       string           `json:"id"`
@@ -40,11 +30,11 @@ type Document struct {
 // Serialize writes the package file as TOML bytes.
 func (d *Document) Serialize() ([]byte, error) { panic("stub") }
 
-// SelectEntry selects the entry of variant for side and platform
-// (protocol/lip-package.7.scd, "Resolution", step 2); nil when none matches.
+// SelectEntry selects the entry of variant for side and platform; nil when none
+// matches.
 func (d *Document) SelectEntry(variant, side, platform string) *Entry { panic("stub") }
 
-// Info is the info table of a package file (protocol/lip.toml.5.scd, "Keys").
+// Info is the info table of a package file.
 type Info struct {
 	Name        *string  `json:"name,omitempty"`
 	Description *string  `json:"description,omitempty"`
@@ -58,7 +48,7 @@ type VariantEntries struct {
 	Entries []Entry `json:"entries"`
 }
 
-// Entry is one entry of a variant (protocol/lip.toml.5.scd, "Keys").
+// Entry is one entry of a variant.
 type Entry struct {
 	Side     string       `json:"side"`
 	Platform string       `json:"platform"`
@@ -84,7 +74,7 @@ type Asset struct {
 	Place []Place  `json:"place"`
 }
 
-// Place is one placement mapping of an asset (protocol/lip.toml.5.scd, "Places").
+// Place is one placement mapping of an asset.
 type Place struct {
 	Src  string `json:"src"`
 	Dest string `json:"dest"`
@@ -98,7 +88,7 @@ type Hooks struct {
 	PostUninstall []string `json:"postUninstall"`
 }
 
-// StateFile is .lip/state.json (protocol/state.json.5.scd).
+// StateFile is .lip/state.json.
 type StateFile struct {
 	Format   int            `json:"format"`
 	Side     string         `json:"side"`
@@ -107,14 +97,14 @@ type StateFile struct {
 	Packages []StatePackage `json:"packages"`
 }
 
-// StateGame is the game recorded in a state file (protocol/state.json.5.scd,
-// game): BuildHint is "", "windows" or "linux".
+// StateGame is the game recorded in a state file: BuildHint is "", "windows" or
+// "linux".
 type StateGame struct {
 	Build     string `json:"build"`
 	BuildHint string `json:"build_hint,omitempty"`
 }
 
-// StatePackage is an installed package in a state file (protocol/state.json.5.scd).
+// StatePackage is an installed package in a state file.
 type StatePackage struct {
 	Manifest       *Document                  `json:"manifest"`
 	Variant        string                     `json:"variant"`
@@ -127,8 +117,7 @@ type StatePackage struct {
 	Overrides      []Override                 `json:"overrides,omitempty"`
 }
 
-// Override is a file of another installed package overridden by a package
-// (protocol/state.json.5.scd).
+// Override is a file of another installed package overridden by a package.
 type Override struct {
 	Path       string `json:"path"`
 	Owner      string `json:"owner"`
@@ -136,32 +125,29 @@ type Override struct {
 	Executable bool   `json:"executable,omitempty"`
 }
 
-// InitOptions configures Init (protocol/lip-pkg.1.scd, "lip pkg init").
+// InitOptions configures Init.
 type InitOptions struct {
 	ID string `json:"id"`
 }
 
-// Asker asks the user for values needed by Migrate and reports migration notes
-// (protocol/lip-compatibility.7.scd, "lip pkg migrate").
+// Asker asks the user for values needed by Migrate and reports migration notes.
 type Asker interface {
 	AskValid(question string, validate func(answer string) *string) *string
 	Note(note string)
 }
 
-// Parse reads a lip.toml document with templates rendered (protocol/lip.toml.5.scd).
+// Parse reads a lip.toml document with templates rendered.
 func Parse(text []byte) (*Document, error) { panic("stub") }
 
-// ReadState reads the state file of workspace (protocol/state.json.5.scd); nil, nil
-// when none exists.
+// ReadState reads the state file of workspace; nil, nil when none exists.
 func ReadState(workspace string) (*StateFile, error) { panic("stub") }
 
-// Init initializes lip.toml in directory (protocol/lip-pkg.1.scd, "lip pkg init").
+// Init initializes lip.toml in directory.
 func Init(ctx context.Context, directory string, options InitOptions) (*Document, error) {
 	panic("stub")
 }
 
-// Migrate migrates tooth.json in directory to lip.toml
-// (protocol/lip-compatibility.7.scd, "lip pkg migrate").
+// Migrate migrates tooth.json in directory to lip.toml.
 func Migrate(ctx context.Context, directory string, answer Asker) (*Document, error) {
 	panic("stub")
 }

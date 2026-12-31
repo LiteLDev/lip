@@ -1,16 +1,8 @@
-// The public API of the Go SDK of lip: this file is normative. It declares
-// every exported identifier of this package that the SDK promises, with its
-// exact signature; an identifier of the package that is not declared here is
-// not part of the API (protocol/lip-protocol.7.scd). What the declarations do is
-// defined by protocol/lip-sdk.3.scd and the other pages of protocol/.
-//
-// This is an interface stub, not code: every function and method body is
-// { panic("stub") }, struct types list only their exported fields, and this
-// file is not part of any Go build (protocol/ has no go.mod).
+// The declarations of the lip SDK for Go. What they do is defined by
+// protocol/lip-sdk.3.scd.
 
 // Package sources provides directory archives, ZIP archives and Git protocol
-// version 2 HTTPS remotes (protocol/lip-sdk.3.scd, "sources";
-// protocol/lip-package.7.scd, "Terms", "Remote repositories").
+// version 2 HTTPS remotes.
 package sources // import "github.com/LiteLDev/lip/sdk/go/sources"
 
 import (
@@ -20,8 +12,8 @@ import (
 	"github.com/LiteLDev/lip/sdk/go/host"
 )
 
-// ArchiveSource is a directory archive or ZIP archive (protocol/lip-sdk.3.scd,
-// "sources"), extending host.ArchiveReader.
+// ArchiveSource is a directory archive or ZIP archive, extending
+// host.ArchiveReader.
 type ArchiveSource interface {
 	host.ArchiveReader
 }
@@ -32,8 +24,8 @@ func Directory(path string) (ArchiveSource, error) { panic("stub") }
 // Zip opens a ZIP archive at path.
 func Zip(path string) (ArchiveSource, error) { panic("stub") }
 
-// ObjectCache keeps git objects fetched by GitRemote in memory for the
-// lifetime of the cache; it writes no file (protocol/lip-sdk.3.scd, "sources").
+// ObjectCache keeps git objects fetched by GitRemote in memory for the lifetime
+// of the cache; it writes no file.
 type ObjectCache struct {
 	// contains filtered or unexported fields
 }
@@ -41,8 +33,8 @@ type ObjectCache struct {
 // NewObjectCache creates an empty in-memory ObjectCache.
 func NewObjectCache() *ObjectCache { panic("stub") }
 
-// GitRemote reads a git repository over HTTPS using Git protocol version 2
-// with User-Agent "git/2.0 (<appName>)" (protocol/lip-sdk.3.scd, "sources").
+// GitRemote reads a git repository over HTTPS using Git protocol version 2 with
+// User-Agent "git/2.0 (<appName>)".
 type GitRemote struct {
 	URL         *url.URL     `json:"url"`
 	Host        host.Host    `json:"-"`
