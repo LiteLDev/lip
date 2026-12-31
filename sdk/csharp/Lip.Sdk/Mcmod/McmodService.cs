@@ -758,6 +758,7 @@ internal partial class McmodService(
       Platform = environment.Platform,
       Packages = [],
     };
+    LockFile stored = lockFile;
     lockFile = await WithInstalledGame(root, lockFile, environment, options.CancellationToken);
     // The content packages of local paths have their entry for the environment
     // (protocol/lip-package.7.scd, "Content packages").
@@ -793,6 +794,8 @@ internal partial class McmodService(
     }) {
       RoleVariants = roleVariants,
       Origins = roleVariants ? ReadOrigins(lockFile, environment) : null,
+      RecordedGame = stored.Packages.FirstOrDefault(p => VirtualGame.Is(p.Id)),
+      RecordedGameBuild = stored.Game,
     };
     resolver.SatisfiedLocally =
         (source, range) => MaySatisfyLocally(workspace, source, range);
@@ -1987,8 +1990,10 @@ internal partial class McmodService(
         await ConfirmHooks(workspace, options, plans, installs);
 
     LockFile final = LockWith(workspace, await changeSet.Finish(remaining));
+    final = gameRecord is null
+        ? WithRecordedGame(workspace, final)
+        : final with { Game = gameRecord };
     final = final with {
-      Game = gameRecord ?? final.Game,
       Packages = [
         .. final.Packages.Select(p => confirmedHooks.TryGetValue(Fold(p.Identity), out string? hash)
             ? p with { HooksConfirmed = hash }
@@ -2449,6 +2454,19 @@ internal partial class McmodService(
         _engine.ProtectedDirs) { Owners = owners };
   }
 
+  /// The state file of an operation that installs no game, which keeps the game that the state
+  /// file records, or its absence, whatever game the host reports (protocol/state.json.5.scd,
+  /// "game"; protocol/lip-workspace.7.scd, "The game").
+  private static LockFile WithRecordedGame(Workspace workspace, LockFile lockFile) {
+    IEnumerable<LockedPackage> packages = lockFile.Packages.Where(p => !VirtualGame.Is(p.Id));
+    return lockFile with {
+      Packages = [
+        .. workspace.RecordedGame is { } game ? packages.Prepend(game) : packages,
+      ],
+      Game = workspace.RecordedGameBuild,
+    };
+  }
+
   /// The state file with the given packages and the environment, once known.
   private static LockFile LockWith(Workspace workspace, List<LockedPackage> packages) {
     return workspace.Lock with {
@@ -2662,6 +2680,13 @@ internal partial class McmodService(
 
     /// Whether the role variants of the workspaces of the client apply (RoleVariantsOn).
     public bool RoleVariants { get; init; }
+
+    /// The game that the state file records, which Lock, with the game that the host reports,
+    /// may not have (WithInstalledGame); null when it records none.
+    public LockedPackage? RecordedGame { get; init; }
+
+    /// LockFile.Game of the state file, as RecordedGame.
+    public LockedGame? RecordedGameBuild { get; init; }
 
     /// With role variants, the origin of each installed package, by folded identity.
     public IReadOnlyDictionary<string, LazyOrigin>? Origins { get; init; }

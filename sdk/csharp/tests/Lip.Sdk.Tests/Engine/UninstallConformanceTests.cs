@@ -16,8 +16,8 @@ public sealed class UninstallConformanceTests {
   });
 
   private static readonly string[] s_caseKeys = [
-    "name", "requirements", "side", "legacyRoleVariants", "game", "available", "installed",
-    "operation", "requests", "dryRun", "expect",
+    "name", "requirements", "side", "legacyRoleVariants", "game", "reportedGame", "available",
+    "installed", "operation", "requests", "dryRun", "noDependencies", "expect",
   ];
 
   private static readonly string[] s_packageKeys = [
@@ -41,9 +41,13 @@ public sealed class UninstallConformanceTests {
     string? game = fixture.TryGetProperty("game", out _)
         ? Conformance.StringOrNull(fixture, "game")
         : "1.26.60.6";
+    string? reportedGame = fixture.TryGetProperty("reportedGame", out _)
+        ? Conformance.StringOrNull(fixture, "reportedGame")
+        : game;
     using ConformanceEngine ws = new(
         String(fixture, "side") ?? "server",
         game,
+        reportedGame,
         Flag(fixture, "legacyRoleVariants"),
         [.. Items(fixture, "available").Select(Package)],
         serveBuilds: operation == "planSetup");
@@ -60,7 +64,8 @@ public sealed class UninstallConformanceTests {
     JsonObject before = ws.ReadState();
 
     string[] requests = [.. Strings(fixture, "requests")];
-    OperationOptions options = new(DryRun: Flag(fixture, "dryRun"));
+    OperationOptions options = new(
+        DryRun: Flag(fixture, "dryRun"), NoDependencies: Flag(fixture, "noDependencies"));
     CancellationToken ct = TestContext.Current.CancellationToken;
     IReadOnlyList<PlannedPackage> plan = [];
     Exception? error = await Record.ExceptionAsync(async () => {

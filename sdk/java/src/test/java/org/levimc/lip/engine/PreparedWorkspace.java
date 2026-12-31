@@ -63,6 +63,8 @@ final class PreparedWorkspace {
 
     final File root, ws;
     final String side, game;
+    /** The game that the host reports; the state file records {@link #game}. */
+    String reportedGame;
     final List<JsonObject> available = new ArrayList<>();
     final JsonArray installed = new JsonArray();
     final List<String> requests = new CopyOnWriteArrayList<>();
@@ -77,6 +79,7 @@ final class PreparedWorkspace {
         this.ws = new File(root, "ws");
         this.side = side;
         this.game = game;
+        this.reportedGame = game;
         ws.mkdirs();
     }
 
@@ -369,8 +372,8 @@ final class PreparedWorkspace {
 
     private final GameProvider games = new GameProvider() {
         @Override public GameVersion installed(File workspace, Cancel cancel) {
-            if (game == null) return null;
-            GameVersion g = Versions.parseGame(game);
+            if (reportedGame == null) return null;
+            GameVersion g = Versions.parseGame(reportedGame);
             return new GameVersion(g.build(), g.release(), g.patch(), buildHint(), false);
         }
         @Override public void install(File workspace, GameVersion wanted, String buildHint, Reporter progress, Cancel cancel) {

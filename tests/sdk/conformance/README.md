@@ -212,7 +212,8 @@ exist. The expected values of `catalog/offered.json`, `catalog/installvariant.js
   `"requirements"` names the requirements of `protocol/behavior.md` that the case covers.
   - Workspace: `side` (default `"server"`), platform `"win-x64"`, `legacyRoleVariants` (default
     false), and `game` (default `"1.26.60.6"`, `null` for none; build hint `"windows"` on the
-    server, `""` on the client), recorded in `.lip/state.json` and reported by a `GameProvider`.
+    server, `""` on the client), recorded in `.lip/state.json`. A `GameProvider` reports
+    `reportedGame` (default: `game`; `null` for none) with the same build hint.
   - A package `{id, version, variant?, deps?, assets?, hook?}` has one entry for the environment.
     `n` is the last element of `id`. Its assets are, in order, a `"self"` asset placing `data`
     at `pkgs/<n>/data`, then for each type in `assets` an asset of that type with the URL
@@ -229,8 +230,8 @@ exist. The expected values of `catalog/offered.json`, `catalog/installvariant.js
     `Confirmer` agrees to hooks and refuses game changes; a `CommandRunner` succeeds. The
     transport serves every `https://assets.example/` URL as a ZIP holding `data` and, for
     `planSetup` only, `server/bds-versions.json` as the builds list; every other request fails.
-  - `operation`: `install`, `update`, `uninstall` (with `dryRun`), `plan`, `planUpdate`, or
-    `planSetup` (the workspace game's build and build hint, no loader, `requests` as extra requests).
+  - `operation`: `install`, `update`, `uninstall` (with `dryRun` and `noDependencies`), `plan`,
+    `planUpdate`, or `planSetup` (the workspace game's build and build hint, no loader, `requests` as extra requests).
   - `expect`: `error` is the error code, and the state is unchanged. Otherwise `packages` is the
     resulting state as `{identity, version, explicit}`, in order for `uninstall` (unless
     `unordered`) and as a set otherwise; the files of removed packages are gone and the game record is unchanged.

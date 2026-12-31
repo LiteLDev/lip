@@ -36,7 +36,8 @@ import java.util.Set;
 @RunWith(Parameterized.class)
 public class UninstallConformanceTest {
     private static final Set<String> CASE_KEYS = new HashSet<>(Arrays.asList("name", "requirements", "side",
-            "legacyRoleVariants", "game", "available", "installed", "operation", "requests", "dryRun", "expect"));
+            "legacyRoleVariants", "game", "reportedGame", "available", "installed", "operation", "requests", "dryRun",
+            "noDependencies", "expect"));
     private static final Set<String> EXPECT_KEYS = new HashSet<>(Arrays.asList("error", "packages", "offline",
             "noNetwork", "queried", "notQueried", "plan", "noAssets", "assetsUsed", "reports", "unordered"));
 
@@ -86,6 +87,7 @@ public class UninstallConformanceTest {
         String op = c.get("operation").getAsString();
         PreparedWorkspace w = new PreparedWorkspace(tmp.getRoot(), str(c, "side", "server"),
                 c.has("game") ? str(c, "game", null) : "1.26.60.6");
+        if (c.has("reportedGame")) w.reportedGame = str(c, "reportedGame", null);
         w.serveBuilds = op.equals("planSetup");
         w.available.addAll(objects(c, "available"));
         for (JsonObject p : objects(c, "installed")) w.add(p);
@@ -93,7 +95,7 @@ public class UninstallConformanceTest {
         JsonObject before = w.state();
 
         List<String> requests = strings(c, "requests");
-        OperationOptions options = new OperationOptions(flag(c, "dryRun"), false, false);
+        OperationOptions options = new OperationOptions(flag(c, "dryRun"), false, flag(c, "noDependencies"));
         List<PlannedPackage> plan = null;
         LipException error = null;
         List<String> after = new ArrayList<>();
