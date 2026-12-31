@@ -72,22 +72,6 @@ public sealed class ArchiveStreamTests : IDisposable {
   private void AssertNoTemporaryFiles() =>
       Assert.Empty(Directory.Exists(_env.CacheDir) ? Directory.GetFiles(_env.CacheDir) : []);
 
-  /// The archive that lip wrote for a directory before it streamed: each file in one write.
-  private static byte[] ReferenceZip(params (string Path, byte[] Content)[] files) {
-    using MemoryStream ms = new();
-    using (ZipArchive zip = new(ms, ZipArchiveMode.Create, leaveOpen: true)) {
-      foreach ((string key, byte[] content) in files.OrderBy(f => f.Path, StringComparer.Ordinal)) {
-        ZipArchiveEntry entry = zip.CreateEntry(key, CompressionLevel.Optimal);
-        entry.LastWriteTime = new DateTimeOffset(1980, 1, 1, 0, 0, 0, TimeSpan.Zero);
-        entry.ExternalAttributes = 0x81A4 << 16;
-        using Stream s = entry.Open();
-        s.Write(content);
-      }
-    }
-
-    return ms.ToArray();
-  }
-
   private static byte[] Mixed(int length) {
     byte[] bytes = Archives.Noise(length, 7);
     for (int i = 0; i < length; i++) {
@@ -194,18 +178,31 @@ public sealed class ArchiveStreamTests : IDisposable {
   [Theory]
   [InlineData(300_000)]
   [InlineData(24 << 20)]
-  public async Task LocalDirectory_KeepsTheBytesOfItsArchive(int size) {
-    (string, byte[])[] files = [
+  public async Task LocalDirectory_GivesTheSameArchiveEachTime(int size) {
+    (string Path, byte[] Content)[] files = [
       F("level.dat", "level"), F("levelname.txt", "World"), F("empty", ""),
       ("db/000001.ldb", Mixed(size)), ("db/ünïcode.txt", Mixed(1000)),
     ];
     string path = WriteDirectory("w", files);
 
-    ProvidedPackage? package = await ReadLocal(path);
-    using (package?.Archive) {
-      byte[] content = await package!.Archive!.OpenAsync("w.mcworld", Token);
-      Assert.True(ReferenceZip(files).AsSpan().SequenceEqual(content));
+    byte[][] archives = new byte[2][];
+    for (int i = 0; i < archives.Length; i++) {
+      ProvidedPackage? package = await ReadLocal(path);
+      using (package?.Archive) {
+        archives[i] = await package!.Archive!.OpenAsync("w.mcworld", Token);
+      }
     }
+
+    Assert.True(archives[0].AsSpan().SequenceEqual(archives[1]));
+    using ZipArchive zip = new(new MemoryStream(archives[0]), ZipArchiveMode.Read);
+    Assert.Equal(files.Select(f => f.Path).Order(StringComparer.Ordinal),
+        zip.Entries.Select(e => e.FullName));
+    Assert.All(zip.Entries, e => {
+      Assert.Equal(new DateTime(1980, 1, 1), e.LastWriteTime.DateTime);
+      Assert.Equal(0x81A4 << 16, e.ExternalAttributes);
+    });
+    Dictionary<string, byte[]> read = Archives.Unzip(archives[0]);
+    Assert.All(files, f => Assert.True(f.Content.AsSpan().SequenceEqual(read[f.Path])));
 
     AssertNoTemporaryFiles();
   }

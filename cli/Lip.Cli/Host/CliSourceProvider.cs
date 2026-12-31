@@ -268,10 +268,15 @@ internal static class ContentSniffer {
       entry.LastWriteTime = s_entryTime;
       entry.ExternalAttributes = 0x81A4 << 16;
       using Stream s = entry.Open();
+      // Compressed bytes may depend on how writes are split, so every chunk but the last is full.
       int read;
-      while ((read = await content.ReadAsync(buffer, ct)) > 0) {
-        s.Write(buffer, 0, read);
+      do {
+        read = await content.ReadAtLeastAsync(buffer, buffer.Length, throwOnEndOfStream: false, ct);
+        if (read > 0) {
+          s.Write(buffer, 0, read);
+        }
       }
+      while (read == buffer.Length);
     }
   }
 
