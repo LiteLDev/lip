@@ -1,5 +1,6 @@
 using System.IO.Abstractions;
 using Lip.Cli.Host;
+using Lip.Sdk.Tests.PackageFile;
 
 namespace Lip.Cli.Tests.Host;
 
@@ -70,5 +71,45 @@ public sealed class ServerLockTests : IDisposable {
     using ServerLock held = Acquire();
 
     Assert.Throws<ServerRunningException>(Acquire);
+  }
+
+  private LockProcess StartOther() {
+    Assert.SkipUnless(
+        OperatingSystem.IsLinux(), "Only Linux has locks of two kinds that ignore each other.");
+    return LockProcess.Start(ServerLock.GetPath(_fs, _root));
+  }
+
+  [Theory]
+  [InlineData(false)]
+  [InlineData(true)]
+  public void Acquire_HeldByAProcessOfTheJavaSdk_ThrowsUntilItEnds(bool killed) {
+    using LockProcess other = StartOther();
+    Assert.True(other.Held);
+
+    Assert.True(ServerLock.IsHeld(_fs, _root));
+    Assert.Throws<ServerRunningException>(Acquire);
+
+    if (killed) {
+      other.Kill();
+    } else {
+      other.Dispose();
+    }
+
+    Assert.False(ServerLock.IsHeld(_fs, _root));
+    Acquire().Dispose();
+  }
+
+  [Fact]
+  public void Acquire_KeepsAProcessOfTheJavaSdkOut_AlsoAfterIsHeldAndARefusedAcquire() {
+    using (Acquire()) {
+      Assert.True(ServerLock.IsHeld(_fs, _root));
+      Assert.Throws<ServerRunningException>(Acquire);
+
+      using LockProcess other = StartOther();
+      Assert.False(other.Held);
+    }
+
+    using LockProcess after = StartOther();
+    Assert.True(after.Held);
   }
 }

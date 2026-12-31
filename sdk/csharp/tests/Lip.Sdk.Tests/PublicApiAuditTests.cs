@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 
 namespace Lip.Sdk.Tests;
@@ -134,7 +135,13 @@ public sealed partial class PublicApiAuditTests {
       }
 
       if (isRecord && method.Name is "Equals" or "GetHashCode" or "ToString"
-          or "<Clone>$" or "Deconstruct") {
+          or "<Clone>$") {
+        continue;
+      }
+
+      // The Deconstruct of the primary constructor of a record; any other one is declared.
+      if (isRecord && method.Name == "Deconstruct"
+          && method.IsDefined(typeof(CompilerGeneratedAttribute))) {
         continue;
       }
 
@@ -324,7 +331,7 @@ public sealed partial class PublicApiAuditTests {
   [GeneratedRegex(@"(?<pub>public\s+)?(?:static\s+)?[A-Za-z0-9_<>?.,]+\s+(?<name>[A-Za-z0-9_]+)\s*\{\s*get;")]
   private static partial Regex PropertyRegex();
 
-  [GeneratedRegex(@"public\s+(?<name>[A-Za-z0-9_]+)\s*\((?<params>[^)]*)\)\s*=>", RegexOptions.Singleline)]
+  [GeneratedRegex(@"public\s+(?<name>[A-Za-z0-9_]+)\s*\((?<params>[^)]*)\)\s*(?::\s*this\([^)]*\)\s*)?=>", RegexOptions.Singleline)]
   private static partial Regex PublicCtorRegex();
 
   [GeneratedRegex(

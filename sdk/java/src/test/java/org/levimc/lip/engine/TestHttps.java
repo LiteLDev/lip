@@ -61,6 +61,7 @@ public final class TestHttps implements Closeable {
     private final ExecutorService pool = Executors.newCachedThreadPool();
 
     public TestHttps(File dir) throws Exception {
+        ObjectStore.clear(); // commits of different tests may be equal
         gitRoot = new File(dir, "git");
         File ks = new File(dir, "test.p12");
         Process p = new ProcessBuilder(new File(System.getProperty("java.home"), "bin/keytool").getPath(), "-genkeypair",

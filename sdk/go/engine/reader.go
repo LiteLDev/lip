@@ -5,6 +5,7 @@ import (
 
 	"github.com/LiteLDev/lip/sdk/go/internal/archive"
 	"github.com/LiteLDev/lip/sdk/go/internal/compat"
+	"github.com/LiteLDev/lip/sdk/go/internal/gitproto"
 	"github.com/LiteLDev/lip/sdk/go/internal/pkgfile"
 	"github.com/LiteLDev/lip/sdk/go/internal/pkgmodel"
 	"github.com/LiteLDev/lip/sdk/go/internal/ref"
@@ -54,15 +55,35 @@ func (d *packageDocument) readFor(side, platform string, version *semver.Version
 // package is an ArchiveUnavailableException (*archive.UnavailableError or
 // *archive.NotPackageError).
 func readArchive(a *archiveHandle) (*packageDocument, error) {
+	// The package file of a commit never changes: parsed ones are shared
+	// by the engines of the process.
+	var shared *gitproto.ObjectCache
+	key := ""
+	if t, ok := a.Source.(*treeSource); ok && a.Commit != "" {
+		shared, key = t.git.client.Objects, "manifest "+t.ObjectKey()
+		if shared != nil {
+			if v, ok := shared.Value(key); ok {
+				return v.(*packageDocument), nil
+			}
+		}
+	}
+	d, size, err := parseArchive(a)
+	if err == nil && shared != nil && size <= 256<<10 {
+		shared.AddValue(key, d, int64(1024+8*size))
+	}
+	return d, err
+}
+
+func parseArchive(a *archiveHandle) (*packageDocument, int, error) {
 	name := describeArchive(a.Key)
 	fileName, data, err := archive.ReadPackageFileOf(a.Source, name)
 	if err != nil {
 		// Cancellation is not a failure of the archive (ArchiveReader lets
 		// OperationCanceledException through).
 		if c := contextErrorOf(err); c != nil {
-			return nil, c
+			return nil, 0, c
 		}
-		return nil, err
+		return nil, 0, err
 	}
 
 	var d *packageDocument
@@ -83,7 +104,7 @@ func readArchive(a *archiveHandle) (*packageDocument, error) {
 	}
 	if err != nil {
 		if isContextError(err) {
-			return nil, err
+			return nil, 0, err
 		}
 		local := hasFilePrefix(a.Key)
 		advice := " Ask the package author to fix it."
@@ -94,10 +115,10 @@ func readArchive(a *archiveHandle) (*packageDocument, error) {
 		case local:
 			advice = " Fix the " + fileName + " in " + name + "."
 		}
-		return nil, &archive.UnavailableError{
+		return nil, 0, &archive.UnavailableError{
 			Message: "The " + fileName + " of " + name + " is not valid." + advice, Err: err}
 	}
-	return d, nil
+	return d, len(data), nil
 }
 
 // describeArchive is ArchiveReader.Describe: the archive as the user knows

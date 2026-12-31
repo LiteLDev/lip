@@ -14,7 +14,7 @@ type engineBar struct {
 func (e *Engine) newBar(stage report.Stage, unit report.Unit, message string, total int64) *engineBar {
 	b := &engineBar{
 		rep: e.rep,
-		p:   report.Progress{ID: e.newID(), Stage: stage, Message: message, Total: total, Unit: unit},
+		p:   report.Progress{ID: e.barID(), Stage: stage, Message: message, Total: total, Unit: unit},
 	}
 	b.rep.Progress(b.p.ToHost())
 	return b

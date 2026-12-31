@@ -181,6 +181,8 @@ A file of an *"mcworld"* asset is not owned by P ("Bedrock content").
 
 Each directory that steps 2 and 3 left empty, except those in *EngineOptions.protectedDirs* (such as *mods* for LeviMC hosts), is deleted when the operation completes, if it is empty then (*journal*(5), "Recovery").
 
+An operation fetches independent assets in parallel. What it installs, and the failure it reports, are those of fetching them one after another in installation order.
+
 *Updating* a package uninstalls the old package, then installs the new one. When an operation replaces a package O that another kept package P overrides, P is also uninstalled before O and installed again after O, so that P overrides the files of the new O. When an operation uninstalls O without replacing it, P stays installed as it is and owns those files, and the state file no longer records that override; except that when O itself overrode such a file of another package Q that stays, P takes over the override of O, with the copy that O saved, so that P overrides that file of Q.
 
 ## Confirming hook commands
@@ -322,15 +324,15 @@ Creating *.lip* and writing *.lip/config.toml* (*config.toml*(5)) is not a chang
 
 ## Workspace lock
 
-The *workspace lock* is held on *.lip/lock*. To take it, a process creates *.lip* and the empty file *.lip/lock* when they do not exist, opens *.lip/lock*, and keeps it open with a share mode of 0 (CreateFileW <https://learn.microsoft.com/windows/win32/api/fileapi/nf-fileapi-createfilew>) on Windows, or takes an exclusive *flock* lock (*LOCK\_EX*, *flock*(2) <https://man7.org/linux/man-pages/man2/flock.2.html>) on it elsewhere. When this fails because another process has the file open with a share mode of 0 or holds a *flock* lock on it, another process holds the workspace lock. Closing the file releases the lock.
+The *workspace lock* of a workspace has at most one holder at a time among all processes, whether they run *lip*(1) or a program that uses an SDK in any language (*lip-sdk*(3)). It ends when its holder releases it or the process of its holder ends, also by a crash.
 
-*.lip/lock* must not be deleted, renamed or replaced while the workspace lock is held. Its content is not defined here.
+It is held on the file *.lip/lock*, which is created empty, with *.lip*, when it does not exist. *.lip/lock* must not be deleted, renamed or replaced while the workspace lock is held. Its content is not defined here.
 
 A process that only reads the state file need not take the workspace lock.
 
 ## Server lock
 
-The *server lock* is held on *.lip/server.lock* by the process that runs the server of the workspace (*lip-run*(1)), so that at most one server of the workspace runs. It is taken, held and released as the workspace lock is ("Workspace lock"), on *.lip/server.lock* instead of *.lip/lock*; *.lip/server.lock* must not be deleted, renamed or replaced while the server lock is held, and its content is not defined here.
+The *server lock* is held by the process that runs the server of the workspace (*lip-run*(1)), so that at most one server of the workspace runs. What "Workspace lock" says of the workspace lock and *.lip/lock* holds for the server lock and *.lip/server.lock*.
 
 The server lock and the workspace lock are independent: holding one neither takes nor waits for the other, and an operation does not take the server lock.
 
@@ -338,7 +340,7 @@ The server lock and the workspace lock are independent: holding one neither take
 
 An operation does, in order:
 
-. Take the workspace lock. When another process holds it, it is a failure.
+. Take the workspace lock. When another process holds it, it is a failure, except for an engine with *concurrent* (*lip-sdk*(3), "Concurrent operations"), which fetches beforehand and waits for the lock.
 . When *.lip/journal* exists, recover (*journal*(5), "Recovery").
 . Read the state file, adopt content ("Adoption"), and decide what the operation does ("Valid states", "The game", "Installing and uninstalling", "Operations"), which hook commands it runs ("Confirming hook commands"), and, when it changes the game, whether the host agrees ("The game"). A failure here is an early failure ("Atomicity", rule 1).
 . When the operation runs a hook command and the host is *lip* and the platform of its environment is a Windows platform, prepare the system ("System dependencies"). A failure here is an early failure ("Atomicity", rule 1).

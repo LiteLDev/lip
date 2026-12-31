@@ -35,7 +35,8 @@ tests/sdk/conformance/
 │   ├── errors.json               # The error codes of the SDKs (lip-sdk.md, "Errors")
 │   └── progress.json             # The progress record, its stages and units (lip-sdk.md, "Progress")
 ├── engine/
-│   └── uninstall.json            # Uninstall, local dependency reuse and planning (lip-workspace(7), lip-sdk(3))
+│   ├── uninstall.json            # Uninstall, local dependency reuse and planning (lip-workspace(7), lip-sdk(3))
+│   └── concurrency.json          # Concurrent operations and parallel fetching (lip-sdk(3), lip-workspace(7))
 ├── deeplink/
 │   └── cases.json                # levimc:// links: reading and writing (lip-uri.md)
 ├── package-id/
@@ -240,6 +241,31 @@ exist. The expected values of `catalog/offered.json`, `catalog/installvariant.js
     not asked for. `plan`: the planned packages. `noAssets`: no asset URL requested and no
     `planInstall` call. `assetsUsed`: both happened. `reports`: text in some reporter message.
     No uninstall case may call `confirmGame` or `GameProvider.install`.
+- **`engine/concurrency.json`**: an object with `"cases"` of operations run at the same time on
+  one workspace (lip-sdk(3), "Concurrent operations"; lip-workspace(7), "Installing and
+  uninstalling").
+  - Workspace: side `"server"`, platform `"win-x64"`, game `"1.26.60.6"` (build hint
+    `"windows"`), recorded and reported by a `GameProvider`. Engines use `concurrent`; each call
+    has its own engine unless `sharedEngine`. All share one cache directory and transport.
+  - A package `{name, version, deps?, asset?, dest?, missing?, badPlace?, hook?}` has the id
+    `provided.example/<name>`, served by a thread-safe `SourceProvider`. Each of `deps` is a
+    dependency with range `"*"`. Its only asset is a `"zip"` at
+    `https://assets.example/<asset>.zip` (`asset` defaults to `name`) placing `data` (or
+    `absent` with `badPlace`) at `dest` (default `pkgs/<name>/data`). The ZIP holds `data`. With
+    `missing` the URL answers 404. `hook` is a `post_install` command; the `Confirmer` agrees
+    and the `CommandRunner` exits 1 for `fail`. `installed` packages are installed beforehand.
+    The transport also serves `server/bds-versions.json` as the builds list.
+  - `calls` start together. `requests` are package names; `setup` keeps the workspace game,
+    without loader, with `requests` as extra requests.
+  - `barrier`: the transport holds requests for these assets until all of them have arrived
+    (failing the test after a generous timeout). Calls with `cancel` are cancelled once the
+    barrier is reached, and the held requests are released after that call has returned.
+    `delay`: these assets answer after every other asset has answered.
+  - `expect.outcomes`: `"ok"` or the error code of each call, compared as a sorted list.
+    `installed`: the resulting `<name>@<version>` set, or one of `installedOneOf`; each
+    installed package's file exists, no other file below `pkgs/` exists, and no journal is left.
+    `sameAsSerial`: with the outcome `"*"`, the error code equals that of installing only the
+    first request.
 - **`package-id/cases.json`**: an object with `"valid"`, strings that are package ids, and
   `"invalid"`, strings that are not (lip-package(7), "Package ids"). Each SDK must accept exactly
   the strings of `"valid"` as a package id.
@@ -289,7 +315,7 @@ test resources or elsewhere. Each SDK reads every fixture of the behaviors it im
 | `ids/depkinds.json`, `ids/library.json` | yes | yes | yes |
 | `catalog/versionlist.json` | yes | yes | yes |
 | `sdk/errors.json`, `sdk/progress.json` | yes | yes | yes |
-| `engine/uninstall.json` | yes | yes | yes |
+| `engine/uninstall.json`, `engine/concurrency.json` | yes | yes | yes |
 | `deeplink/cases.json` | yes | yes | yes |
 | `package-id/cases.json` | yes | yes | yes |
 | `modorder/cases.json` | yes | yes | yes |

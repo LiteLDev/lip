@@ -19,7 +19,9 @@ internal sealed record FixturePackage(
     IReadOnlyList<KeyValuePair<string, string>>? Deps = null,
     IReadOnlyList<string>? Assets = null,
     string? Hook = null,
-    string? Dest = null) {
+    string? Dest = null,
+    JsonArray? OnlyAssets = null,
+    string? AssetsToml = null) {
   public string Name => Id[(Id.LastIndexOf('/') + 1)..];
 
   public string Identity => Variant == "" ? Id : $"{Id}#{Variant}";
@@ -27,7 +29,8 @@ internal sealed record FixturePackage(
   public string File => Dest ?? $"pkgs/{Name}/data";
 
   public JsonObject Manifest(string side) {
-    JsonArray assets = [new JsonObject { ["type"] = "self", ["place"] = Place(File) }];
+    JsonArray assets = OnlyAssets?.DeepClone().AsArray()
+        ?? [new JsonObject { ["type"] = "self", ["place"] = Place(File) }];
     foreach (string type in Assets ?? []) {
       JsonObject asset = new() {
         ["type"] = type,
@@ -81,8 +84,12 @@ internal sealed record FixturePackage(
       toml.Append($"hooks = {{ post_install = [\"{Hook}\"] }}\n");
     }
 
-    toml.Append($"[[{entry}.assets]]\ntype = \"self\"\n")
-        .Append($"place = [{{ src = \"data\", dest = \"{File}\" }}]\n");
+    if (AssetsToml is not null) {
+      toml.Append(AssetsToml);
+    } else {
+      toml.Append($"[[{entry}.assets]]\ntype = \"self\"\n")
+          .Append($"place = [{{ src = \"data\", dest = \"{File}\" }}]\n");
+    }
     foreach (string type in Assets ?? []) {
       toml.Append($"[[{entry}.assets]]\ntype = \"{type}\"\n")
           .Append($"urls = [\"{ConformanceEngine.AssetsUrl}{Name}-{type}.zip\"]\n");
@@ -115,6 +122,7 @@ internal sealed class ConformanceEngine
       Path.Join(Path.GetTempPath(), "lip-conformance-" + Guid.NewGuid().ToString("N"));
   private readonly IReadOnlyList<FixturePackage> _available;
   private readonly GameVersion? _game;
+  private readonly string? _cacheDir;
   private int _planInstallCalls;
   private int _gameCalls;
   private int _packageReads;
@@ -124,8 +132,9 @@ internal sealed class ConformanceEngine
       string? game = "1.26.60.6",
       bool legacyRoleVariants = false,
       IReadOnlyList<FixturePackage>? available = null,
-      bool serveBuilds = false)
-      : this(side, game, game, legacyRoleVariants, available, serveBuilds) {
+      bool serveBuilds = false,
+      string? cacheDir = null)
+      : this(side, game, game, legacyRoleVariants, available, serveBuilds, cacheDir) {
   }
 
   /// A workspace whose state file records game and whose host reports reportedGame.
@@ -135,7 +144,9 @@ internal sealed class ConformanceEngine
       string? reportedGame,
       bool legacyRoleVariants,
       IReadOnlyList<FixturePackage>? available,
-      bool serveBuilds) {
+      bool serveBuilds,
+      string? cacheDir = null) {
+    _cacheDir = cacheDir;
     Side = side;
     _available = available ?? [];
     GameBuild = game;
@@ -146,11 +157,36 @@ internal sealed class ConformanceEngine
 
     Workspace = Directory.CreateDirectory(Path.Join(_base, "ws")).FullName;
     Transport = new RecordingTransport(this, serveBuilds);
-    Engine = EngineFactory.Open(
-        Workspace,
-        new EngineOptions(side, Platform, LegacyRoleVariants: legacyRoleVariants),
-        new HostServices(this, this, this, this, this, this, this));
+    Engine = Open(new EngineOptions(side, Platform, LegacyRoleVariants: legacyRoleVariants));
   }
+
+  /// Another engine on the same workspace, with the same host, cache and transport.
+  public Lip.Sdk.Engine.Engine Open(EngineOptions options) => EngineFactory.Open(
+      Workspace, options, new HostServices(this, this, this, this, this, this, this));
+
+  /// Answers requests in place of the transport, when set and when it returns a response.
+  public Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage?>>? Serve {
+    get; set;
+  }
+
+  /// What the source provider gives for a package, when set.
+  public Func<FixturePackage, ProvidedPackage>? Provide { get; set; }
+
+  public Func<string, ProvidedPackage?>? ProvideLocal { get; set; }
+
+  /// Runs before the source provider answers a query.
+  public Func<string, Task>? BeforeQuery { get; set; }
+
+  public Func<AssetPlanRequest, Task<AssetPlanResult>>? PlanAsset { get; set; }
+
+  public Func<string, Task<int>>? RunHook { get; set; }
+
+  public bool AcceptGame { get; set; }
+
+  /// The calls of the confirmer, the asset handler and IGameProvider.InstallAsync, by name.
+  public ConcurrentQueue<string> HostCalls { get; } = new();
+
+  public ConcurrentQueue<Progress> ProgressRecords { get; } = new();
 
   public string Side { get; }
 
@@ -263,7 +299,9 @@ internal sealed class ConformanceEngine
   private static string FileUri(string path, string variant) =>
       new Uri(path).AbsoluteUri + (variant == "" ? "" : $"#{variant}");
 
-  private static byte[] Zip(params (string Name, byte[] Content)[] entries) {
+  public static byte[] AssetZip => s_assetZip;
+
+  public static byte[] Zip(params (string Name, byte[] Content)[] entries) {
     using MemoryStream stream = new();
     using (ZipArchive zip = new(stream, ZipArchiveMode.Create, leaveOpen: true)) {
       foreach ((string name, byte[] content) in entries) {
@@ -279,7 +317,7 @@ internal sealed class ConformanceEngine
   public string UserAgent => "lip";
   string IEnvironment.Platform => Platform;
   public string ConfigDir => Path.Join(_base, "config");
-  public string CacheDir => Path.Join(_base, "cache");
+  public string CacheDir => _cacheDir ?? Path.Join(_base, "cache");
   public string DataDir => Path.Join(_base, "data");
   public string StateDir => Path.Join(_base, "state");
   public string TimeZone => "";
@@ -295,70 +333,91 @@ internal sealed class ConformanceEngine
       string workspace, GameVersion version, string build, IReporter progress,
       CancellationToken cancellationToken) {
     Interlocked.Increment(ref _gameCalls);
+    HostCalls.Enqueue("GameProvider.install");
     return Task.CompletedTask;
   }
 
   public Task<int> RunAsync(
       string directory, string command, IReadOnlyDictionary<string, string> env,
-      IReporter output, CancellationToken cancellationToken) => Task.FromResult(0);
+      IReporter output, CancellationToken cancellationToken) =>
+      RunHook?.Invoke(command) ?? Task.FromResult(0);
 
   public void Info(string message) => Messages.Enqueue(message);
   public void Success(string message) => Messages.Enqueue(message);
   public void Warning(string message) => Messages.Enqueue(message);
   public void Error(string message) => Messages.Enqueue(message);
-  public void Progress(Progress record) { }
+  public void Progress(Progress record) => ProgressRecords.Enqueue(record);
 
   public Task<bool> ConfirmHooksAsync(
-      IReadOnlyList<HookConfirmation> packages, CancellationToken cancellationToken) =>
-      Task.FromResult(true);
+      IReadOnlyList<HookConfirmation> packages, CancellationToken cancellationToken) {
+    HostCalls.Enqueue("Confirmer.confirmHooks");
+    return Task.FromResult(true);
+  }
 
   public Task<bool> ConfirmGameAsync(
       GameVersion? current, GameVersion wanted, CancellationToken cancellationToken) {
     Interlocked.Increment(ref _gameCalls);
-    return Task.FromResult(false);
+    HostCalls.Enqueue("Confirmer.confirmGame");
+    return Task.FromResult(AcceptGame);
   }
 
-  public bool Handles(string assetType) => assetType == "mcpack";
+  public bool Handles(string assetType) {
+    HostCalls.Enqueue("AssetHandler.handles");
+    return assetType == "mcpack";
+  }
 
   public Task<AssetPlanResult> PlanInstallAsync(
       AssetPlanRequest request, CancellationToken cancellationToken) {
     Interlocked.Increment(ref _planInstallCalls);
-    return Task.FromResult(new AssetPlanResult([]));
+    HostCalls.Enqueue("AssetHandler.planInstall");
+    return PlanAsset?.Invoke(request) ?? Task.FromResult(new AssetPlanResult([]));
   }
 
   public Task<IReadOnlyList<FileWrite>> FinalizeAssetsAsync(
-      AssetFinalizeRequest request, CancellationToken cancellationToken) =>
-      Task.FromResult<IReadOnlyList<FileWrite>>([]);
+      AssetFinalizeRequest request, CancellationToken cancellationToken) {
+    HostCalls.Enqueue("AssetHandler.finalize");
+    return Task.FromResult<IReadOnlyList<FileWrite>>([]);
+  }
 
   public Task<IReadOnlyList<AdoptedContent>> ScanUnownedAsync(
-      UnownedScanRequest request, CancellationToken cancellationToken) =>
-      Task.FromResult<IReadOnlyList<AdoptedContent>>([]);
+      UnownedScanRequest request, CancellationToken cancellationToken) {
+    HostCalls.Enqueue("AssetHandler.scanUnowned");
+    return Task.FromResult<IReadOnlyList<AdoptedContent>>([]);
+  }
 
   public bool HandlesLocation(string location) =>
       location.StartsWith("provided.example/", StringComparison.Ordinal);
 
-  public Task<IReadOnlyList<ProvidedVersion>> ListVersionsAsync(
+  public async Task<IReadOnlyList<ProvidedVersion>> ListVersionsAsync(
       SourceQuery query, CancellationToken cancellationToken) {
     Queried.Enqueue(query.Location);
-    return Task.FromResult<IReadOnlyList<ProvidedVersion>>([
+    if (BeforeQuery is not null) {
+      await BeforeQuery(query.Location);
+    }
+
+    return [
       .. _available.Where(p => p.Id == query.Location).Select(p => new ProvidedVersion(p.Version)),
-    ]);
+    ];
   }
 
-  public Task<ProvidedPackage> ReadPackageAsync(
+  public async Task<ProvidedPackage> ReadPackageAsync(
       SourceQuery query, string version, CancellationToken cancellationToken) {
     Queried.Enqueue(query.Location);
+    if (BeforeQuery is not null) {
+      await BeforeQuery(query.Location);
+    }
+
     Interlocked.Increment(ref _packageReads);
     FixturePackage package = _available.FirstOrDefault(
         p => p.Id == query.Location && p.Version == version)
         ?? throw new LipException(
             ErrorCodes.PkgVersionNotFound, $"{query.Location}@{version} is not available.");
-    return Task.FromResult(new ProvidedPackage(package.Toml(Side), new DataArchive()));
+    return Provide?.Invoke(package) ?? new ProvidedPackage(package.Toml(Side), new DataArchive());
   }
 
   public Task<ProvidedPackage?> ReadLocalAsync(
       string path, string side, string platform, CancellationToken cancellationToken) =>
-      Task.FromResult<ProvidedPackage?>(null);
+      Task.FromResult(ProvideLocal?.Invoke(path));
 
   private sealed class DataArchive : IArchiveReader {
     public IReadOnlyList<string> Files() => ["data"];
@@ -371,19 +430,23 @@ internal sealed class ConformanceEngine
 
   private sealed class RecordingTransport(ConformanceEngine owner, bool serveBuilds)
       : HttpMessageHandler {
-    protected override Task<HttpResponseMessage> SendAsync(
+    protected override async Task<HttpResponseMessage> SendAsync(
         HttpRequestMessage request, CancellationToken cancellationToken) {
       string url = request.RequestUri!.AbsoluteUri;
       owner.Requests.Enqueue(url);
+      if (owner.Serve is not null && await owner.Serve(request, cancellationToken) is { } served) {
+        served.RequestMessage = request;
+        return served;
+      }
+
       byte[]? body = url.StartsWith(AssetsUrl, StringComparison.Ordinal) ? s_assetZip
           : serveBuilds && url == BuildsUrl
               ? File.ReadAllBytes(Conformance.PathOf("server", "bds-versions.json"))
               : null;
-      return Task.FromResult(new HttpResponseMessage(
-          body is null ? HttpStatusCode.NotFound : HttpStatusCode.OK) {
+      return new HttpResponseMessage(body is null ? HttpStatusCode.NotFound : HttpStatusCode.OK) {
         RequestMessage = request,
         Content = new ByteArrayContent(body ?? []),
-      });
+      };
     }
   }
 }

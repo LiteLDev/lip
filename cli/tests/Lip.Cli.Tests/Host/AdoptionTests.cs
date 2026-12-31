@@ -3,7 +3,6 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using Flurl;
 using Lip.Cli.Host;
 using Lip.Cli.Tests.Infrastructure;
 using Lip.Cli.Tests.Tui;
@@ -12,7 +11,6 @@ using Lip.Sdk.Host;
 using Lip.Sdk.Infrastructure;
 using Moq;
 using GameVersion = Lip.Sdk.Versions.GameVersion;
-using IFileDownloader = Lip.Cli.Infrastructure.IFileDownloader;
 using IUserInteraction = Lip.Cli.Infrastructure.IUserInteraction;
 
 namespace Lip.Cli.Tests.Host;
@@ -29,7 +27,7 @@ public sealed class AdoptionTests {
 
   private readonly RecordingFileSystem _fs = new();
   private readonly string _root;
-  private byte[] _zip = [];
+  private int _installs;
 
   public AdoptionTests() {
     _root = _fs.Path.GetFullPath("ws");
@@ -98,14 +96,12 @@ public sealed class AdoptionTests {
   }
 
   private async Task Install(params (string Path, string Content)[] files) {
-    _zip = Zip(files);
-    Mock<IFileDownloader> downloader = new();
-    downloader
-        .Setup(d => d.Download(It.IsAny<Url>(), It.IsAny<Action<byte[], Url>?>(), It.IsAny<bool>()))
-        .ReturnsAsync(() => _zip);
+    byte[] zip = Zip(files);
+    // Each install has a cache of its own, so that it gets the archive given.
+    string cache = _fs.Path.GetFullPath($"downloads{++_installs}");
     GameVersion game = Versions.ParseGame(Build)!;
     BdsGameProvider provider = new(
-        _fs, Mock.Of<IUserInteraction>(), downloader.Object,
+        _fs, Mock.Of<IUserInteraction>(), BodyServer.Downloader(cache, () => zip),
         listBuilds: (_, _) => Task.FromResult<IReadOnlyList<GameVersion>>([game]));
     await provider.InstallAsync(_root, game, "windows", Mock.Of<IReporter>(), Token);
   }
@@ -141,7 +137,7 @@ public sealed class AdoptionTests {
     Assert.Equal(
         ["bedrock_server.exe", "behavior_packs/vanilla/manifest.json"],
         Recorded().Order(StringComparer.Ordinal));
-    (string from, string to) = Assert.Single(_fs.Moves);
+    (string from, string to) = Assert.Single(_fs.Moves, m => m.To.Contains(".lip/"));
     Assert.EndsWith(Record, to);
     Assert.Equal(to + ".tmp", from);
     Assert.False(_fs.File.Exists(Full(Record + ".tmp")));

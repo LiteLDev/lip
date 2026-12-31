@@ -152,3 +152,21 @@ func ListKeys(src Source) ([]string, error) {
 	}
 	return src.Keys(), nil
 }
+
+// Concurrent reports whether the file key of src can be read in parallel
+// with others: it comes from an archive of this package.
+func Concurrent(src Source, key string) bool {
+	switch s := src.(type) {
+	case *ZipSource, *DirectorySource:
+		return true
+	case *mountSource:
+		inner, k, err := s.resolve(key)
+		return err == nil && Concurrent(inner, k)
+	case *DeferredSource:
+		inner, err := s.Load()
+		return err == nil && Concurrent(inner, key)
+	case interface{ ConcurrentReads() bool }:
+		return s.ConcurrentReads()
+	}
+	return false
+}

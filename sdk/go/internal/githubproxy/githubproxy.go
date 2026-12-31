@@ -5,8 +5,10 @@
 package githubproxy
 
 import (
+	"context"
 	"net/url"
 	"strings"
+	"sync/atomic"
 )
 
 // endings are endings of a github_proxy value that it is read without, so
@@ -58,4 +60,26 @@ func Rewrite(proxy, rawURL string) (string, bool) {
 		return "", false
 	}
 	return proxied, true
+}
+
+type stateKey struct{}
+
+// WithState returns a context of one operation: once a request through the
+// proxy failed to connect or timed out (MarkDown), the later requests made
+// with it skip the proxy (protocol/config.toml.5.scd).
+func WithState(ctx context.Context) context.Context {
+	return context.WithValue(ctx, stateKey{}, new(atomic.Bool))
+}
+
+// MarkDown records that the proxy cannot be reached in this operation.
+func MarkDown(ctx context.Context) {
+	if s, ok := ctx.Value(stateKey{}).(*atomic.Bool); ok {
+		s.Store(true)
+	}
+}
+
+// Down reports whether MarkDown was called in this operation.
+func Down(ctx context.Context) bool {
+	s, ok := ctx.Value(stateKey{}).(*atomic.Bool)
+	return ok && s.Load()
 }

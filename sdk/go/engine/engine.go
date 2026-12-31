@@ -43,6 +43,7 @@ type engineOpts struct {
 	Platform           string
 	LegacyRoleVariants bool
 	ProtectedDirs      []string
+	Concurrent         bool
 	Game               host.GameProvider
 	Runner             host.CommandRunner
 	Confirmer          host.Confirmer
@@ -90,6 +91,9 @@ type Engine struct {
 	inst   *install.Installer
 	newID  func() string
 	levimc *levimcClient
+	state  *engineState
+	// session is that of the call this copy of the engine serves.
+	session *session
 }
 
 func newEngine(dir string, opts engineOpts, r host.Reporter) *Engine {
@@ -112,6 +116,7 @@ func newEngine(dir string, opts engineOpts, r host.Reporter) *Engine {
 	appName := hostenv.AppName(opts.Env)
 	cache := fetch.NewHTTPCache(cacheDir, rep)
 	cache.AppName = appName
+	cache.Shared = true
 	e := &Engine{
 		dir:    abs,
 		opts:   opts,
@@ -129,6 +134,7 @@ func newEngine(dir string, opts engineOpts, r host.Reporter) *Engine {
 		},
 		newID:  newGUID,
 		levimc: &levimcClient{client: client},
+		state:  &engineState{},
 	}
 	e.git = &remoteGit{
 		client: &gitproto.RemoteClient{
@@ -136,13 +142,20 @@ func newEngine(dir string, opts engineOpts, r host.Reporter) *Engine {
 			GithubProxy: opts.GithubProxy,
 			TempDir:     cacheDir,
 			Objects:     gitproto.SharedObjects,
+			Shared:      true,
 			UserAgent:   "git/2.0 (" + appName + ")",
 			AppName:     appName,
 		},
 		rep: rep,
-		ids: func() string { return e.newID() },
+		ids: e.barID,
 	}
 	return e
+}
+
+func (e *Engine) barID() string {
+	e.state.idMu.Lock()
+	defer e.state.idMu.Unlock()
+	return e.newID()
 }
 
 func (e *Engine) appName() string { return hostenv.AppName(e.env) }
@@ -176,6 +189,9 @@ type operation struct {
 	onPlan func(ws *workspace, cs changeSet, final *pkgmodel.LockFile)
 	// uninstall: the operation is an uninstall.
 	uninstall bool
+	// prepare: the operation only resolves and downloads, before it takes
+	// the workspace lock (session.go).
+	prepare bool
 }
 
 // request is a package argument and the request it makes (PackageRequest,
@@ -251,6 +267,11 @@ func (s *mappedSequence) Next(ctx context.Context) (graph.Candidate, bool, error
 // newProvider returns the archive provider of one operation.
 func (e *Engine) newProvider() archiveProvider {
 	p := newProvider(e.git, e.cache, e.opts.GithubProxy, e.client)
+	if e.session != nil {
+		p.session = e.session
+		p.git = sessionGit{gitRemote: e.git, s: e.session}
+	}
+	p.parallelHost = e.opts.Concurrent
 	p.sourceProvider = e.opts.SourceProvider
 	p.side = e.side
 	p.platform = e.opts.Platform
@@ -275,12 +296,13 @@ func (e *Engine) Install(ctx context.Context, requests []string, options Operati
 }
 
 func (e *Engine) installOp(ctx context.Context, packages []string, op operation) error {
+	return e.run(ctx, op, true, func(e *Engine, ctx context.Context, op operation) error {
+		return e.installLocked(ctx, packages, op)
+	})
+}
+
+func (e *Engine) installLocked(ctx context.Context, packages []string, op operation) error {
 	noDependencies := op.noDependencies
-	release, err := e.beginOperation(op)
-	if err != nil {
-		return err
-	}
-	defer release()
 	ws, err := e.openWorkspace(ctx)
 	if err != nil {
 		return err
@@ -364,11 +386,12 @@ func (e *Engine) Uninstall(ctx context.Context, requests []string, options Opera
 }
 
 func (e *Engine) uninstallOp(ctx context.Context, packages []string, op operation) error {
-	release, err := e.beginOperation(op)
-	if err != nil {
-		return err
-	}
-	defer release()
+	return e.run(ctx, op, false, func(e *Engine, ctx context.Context, op operation) error {
+		return e.uninstallLocked(ctx, packages, op)
+	})
+}
+
+func (e *Engine) uninstallLocked(ctx context.Context, packages []string, op operation) error {
 	ws, err := e.openWorkspace(ctx)
 	if err != nil {
 		return err
@@ -483,11 +506,12 @@ func (e *Engine) Update(ctx context.Context, requests []string, options Operatio
 }
 
 func (e *Engine) updateOp(ctx context.Context, packages []string, op operation) error {
-	release, err := e.beginOperation(op)
-	if err != nil {
-		return err
-	}
-	defer release()
+	return e.run(ctx, op, true, func(e *Engine, ctx context.Context, op operation) error {
+		return e.updateLocked(ctx, packages, op)
+	})
+}
+
+func (e *Engine) updateLocked(ctx context.Context, packages []string, op operation) error {
 	ws, err := e.openWorkspace(ctx)
 	if err != nil {
 		return err
@@ -744,7 +768,11 @@ func (e *Engine) openWorkspace(ctx context.Context) (*workspace, error) {
 	if err != nil {
 		return nil, err
 	}
-	e.inst.WindowsNames = isWindowsPlatform(env.Platform)
+	var storage *archive.Storage
+	if e.session != nil {
+		storage = e.session.storage
+	}
+	e.inst = e.inst.ForOperation(isWindowsPlatform(env.Platform), storage)
 	gameVersion, game, err := e.installedGame(ctx, recorded)
 	if err != nil {
 		return nil, err
@@ -775,6 +803,10 @@ func (e *Engine) openWorkspace(ctx context.Context) (*workspace, error) {
 	}
 	res := newResolver(ctx, p, env, e.warning)
 	res.compat = e.legacyVariantsOn(env) // compat_legacy_variants.go
+	res.parallelHost, res.storage = e.opts.Concurrent, storage
+	if e.session != nil {
+		e.session.track(res)
+	}
 	for i := range lf.Packages {
 		pkg := &lf.Packages[i]
 		if pkg.Commit == "" {
@@ -874,7 +906,7 @@ func (e *Engine) readToothLock(ctx context.Context, root string, env environment
 // beginOperation is BeginOperation: takes the workspace lock, then finishes
 // or undoes what an interrupted operation left in the journal. A dry run
 // writes nothing, so it takes no lock and only reports the journal.
-func (e *Engine) beginOperation(op operation) (release func(), err error) {
+func (e *Engine) beginOperation(ctx context.Context, op operation) (release func(), err error) {
 	root := e.dir
 	if op.dryRun {
 		if err := e.recoverInterrupted(root, op); err != nil {
@@ -885,15 +917,15 @@ func (e *Engine) beginOperation(op operation) (release func(), err error) {
 	if err := txn.EnsureMetaDir(root); err != nil {
 		return nil, err
 	}
-	mutex, err := txn.Lock(root)
+	release, err = e.lock(ctx)
 	if err != nil {
 		return nil, err
 	}
 	if err := e.recoverInterrupted(root, op); err != nil {
-		mutex.Close()
+		release()
 		return nil, err
 	}
-	return func() { mutex.Close() }, nil
+	return release, nil
 }
 
 func (e *Engine) recoverInterrupted(root string, op operation) error {
@@ -987,6 +1019,15 @@ func (e *Engine) requestedCandidates(ctx context.Context, ws *workspace, request
 	if len(requests) > 0 {
 		bar = e.newBar(report.StageResolve, report.UnitPackages, "Resolving packages", int64(len(requests)))
 		defer bar.done()
+	}
+	if len(requests) > 1 {
+		var ahead []ref.Ref
+		for _, r := range requests {
+			if ws.localRequest(r.source, update) == nil {
+				ahead = append(ahead, r.source)
+			}
+		}
+		defer ws.resolver.readAhead(ahead)()
 	}
 	var out []*candidate
 	for i, r := range requests {
@@ -1591,6 +1632,17 @@ type plannedChange struct {
 // (protocol/lip-workspace.7.scd, "Atomicity"). In a dry run, reports the plans
 // instead.
 func (e *Engine) execute(ctx context.Context, ws *workspace, op operation, cs changeSet) error {
+	if op.prepare {
+		if cs.game == nil && e.opts.Game != nil {
+			if _, err := e.planGame(ctx, ws, op, e.plannedEntries(ws, cs)); err != nil {
+				return err
+			}
+		}
+		f := e.startFetching(ctx, ws, cs, false, true)
+		defer f.stop()
+		f.waitAll()
+		return ctx.Err()
+	}
 	view := install.NewView()
 	remaining := make([]remainingPackage, len(ws.lock.Packages))
 	for i, p := range ws.lock.Packages {
@@ -1650,6 +1702,11 @@ func (e *Engine) execute(ctx context.Context, ws *workspace, op operation, cs ch
 	}
 
 	var plans []plannedChange
+	ahead := &fetcher{cancel: func() {}}
+	if !planOnly {
+		ahead = e.startFetching(ctx, ws, cs, true, !op.dryRun)
+		defer ahead.stop()
+	}
 	installs := map[*install.Plan]bool{}
 	localStores := map[string]*archiveHandle{} // folded identity -> archiveHandle needing .lip/local storage
 	for ci, c := range cs.changes {
@@ -1700,6 +1757,7 @@ func (e *Engine) execute(ctx context.Context, ws *workspace, op operation, cs ch
 			}
 			opts := options(c.overridable)
 			opts.SkipHooks = hooks.skip[ci]
+			ahead.wait(ci)
 			pl, err := e.inst.PlanInstall(ctx, view, opts, cand.installPackage())
 			if err != nil {
 				return err

@@ -30,6 +30,24 @@ internal partial class LockStore(IFileSystem fs) {
 
   private readonly IFileSystem _fs = fs;
 
+  // Keeps reads of this process apart from replacing a state file, which fails on Windows while
+  // the file is open.
+  private static readonly SemaphoreSlim s_replacing = new(1);
+
+  private async Task<byte[]> ReadBytes(string path) {
+    if (_fs is not FileSystem) {
+      return await _fs.File.ReadAllBytesAsync(path);
+    }
+
+    await s_replacing.WaitAsync();
+    try {
+      return await _fs.File.ReadAllBytesAsync(path);
+    }
+    finally {
+      s_replacing.Release();
+    }
+  }
+
   /// The path of the workspace lock file (WorkspaceMutex), &lt;root&gt;/.lip/lock.
   public string GetMutexPath(string workspaceRoot) => LipPath(workspaceRoot, MutexFileName);
 
@@ -98,7 +116,7 @@ internal partial class LockStore(IFileSystem fs) {
 
     byte[] bytes;
     try {
-      bytes = await _fs.File.ReadAllBytesAsync(path);
+      bytes = await ReadBytes(path);
     }
     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
       throw WorkspaceErrors.Wrap(ex, $"Cannot read the state file '{path}'.");
@@ -117,7 +135,17 @@ internal partial class LockStore(IFileSystem fs) {
 
     byte[] bytes;
     try {
-      bytes = _fs.File.ReadAllBytes(path);
+      if (_fs is FileSystem) {
+        s_replacing.Wait();
+        try {
+          bytes = _fs.File.ReadAllBytes(path);
+        }
+        finally {
+          s_replacing.Release();
+        }
+      } else {
+        bytes = _fs.File.ReadAllBytes(path);
+      }
     }
     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
       throw WorkspaceErrors.Wrap(ex, $"Cannot read the state file '{path}'.");
@@ -224,7 +252,28 @@ internal partial class LockStore(IFileSystem fs) {
 
     bool migrated = !_fs.File.Exists(path) && ToothLockMigration.Read(_fs, root) is not null;
     try {
-      _fs.File.Move(tempPath, path, overwrite: true);
+      if (_fs is FileSystem) {
+        s_replacing.Wait();
+        try {
+          // A reader of another process, or of the host, may hold the file for a moment.
+          for (int attempt = 0; ; attempt++) {
+            try {
+              _fs.File.Move(tempPath, path, overwrite: true);
+              break;
+            }
+            catch (Exception ex) when (attempt < 5 && OperatingSystem.IsWindows()
+                && ex is IOException or UnauthorizedAccessException
+                && ex is not FileNotFoundException and not DirectoryNotFoundException) {
+              Thread.Sleep(10 << attempt);
+            }
+          }
+        }
+        finally {
+          s_replacing.Release();
+        }
+      } else {
+        _fs.File.Move(tempPath, path, overwrite: true);
+      }
     }
     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
       throw new LipException(

@@ -22,7 +22,7 @@ import org.levimc.lip.LipException;
 /**
  * A directory archive (lip-package(7), "Terms"): package-private implementation of {@link ArchiveSource}.
  */
-final class DirectorySource implements ArchiveSource {
+final class DirectorySource implements ArchiveSource, org.levimc.lip.host.StreamArchiveReader {
     private final File root;
     private final List<String> keys;
     private final Map<String, Long> sizes = new HashMap<>();
@@ -60,7 +60,40 @@ final class DirectorySource implements ArchiveSource {
 
     @Override
     public byte[] open(String file, Cancel cancel) throws LipException {
-        return readAll(this, file, cancel);
+        return DirectorySource.readAll(this, file, cancel);
+    }
+
+    @Override
+    public InputStream openStream(String file, Cancel cancel) throws LipException {
+        return DirectorySource.openStream(this, file, cancel);
+    }
+
+    static InputStream openStream(ArchiveSource src, String file, Cancel cancel) throws LipException {
+        if (cancel != null && cancel.isCancelled()) {
+            throw new LipException(ErrorCodes.ERR_PKG_TASK_CANCELLED, "the operation was cancelled");
+        }
+        try {
+            InputStream in = src instanceof DirectorySource ? ((DirectorySource) src).stream(file) : ((ZipSource) src).stream(file);
+            return new java.io.FilterInputStream(in) {
+                private void check() throws IOException {
+                    if (cancel != null && cancel.isCancelled()) throw new java.io.InterruptedIOException("the operation was cancelled");
+                }
+
+                @Override
+                public int read() throws IOException {
+                    check();
+                    return in.read();
+                }
+
+                @Override
+                public int read(byte[] b, int off, int len) throws IOException {
+                    check();
+                    return in.read(b, off, len);
+                }
+            };
+        } catch (IOException | IllegalStateException e) {
+            throw new LipException(ErrorCodes.ERR_PKG_OPERATION_FAILED, "cannot read " + file + ": " + e.getMessage(), e);
+        }
     }
 
     static byte[] readAll(ArchiveSource src, String file, Cancel cancel) throws LipException {

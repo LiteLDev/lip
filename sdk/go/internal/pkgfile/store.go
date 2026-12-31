@@ -131,10 +131,16 @@ func (s WorkspaceStore) LoadWorkspace(root string) (*pkgmodel.LockFile, bool, er
 	if err != nil {
 		return nil, false, err
 	}
-	if !s.fileExists(path) {
+	var data []byte
+	exists := false
+	txn.ReadState(func() {
+		if exists = s.fileExists(path); exists {
+			data, err = s.fs().ReadFile(path)
+		}
+	})
+	if !exists {
 		return nil, false, nil
 	}
-	data, err := s.fs().ReadFile(path)
 	if err != nil {
 		return nil, false, &txn.Error{Msg: fmt.Sprintf("Cannot read the state file '%s'.", path), Err: err}
 	}

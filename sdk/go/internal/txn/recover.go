@@ -137,7 +137,7 @@ func CommitStaged(fsys FS, root string) error {
 	if !fileExists(fsys, temp) {
 		return nil
 	}
-	if err := fsys.Rename(temp, path); err != nil {
+	if err := replaceState(fsys, temp, path); err != nil {
 		return wrap(err, fmt.Sprintf("Cannot replace the state file '%s' with the new one '%s'.",
 			path, temp))
 	}

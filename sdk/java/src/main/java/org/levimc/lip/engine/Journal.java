@@ -1,6 +1,7 @@
 package org.levimc.lip.engine;
 
 import org.levimc.lip.internal.toml.TextFormats;
+import org.levimc.lip.Cancel;
 import org.levimc.lip.host.Reporter;
 
 import com.google.gson.JsonElement;
@@ -13,13 +14,18 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.RandomAccessFile;
+import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.security.SecureRandom;
 import java.time.Instant;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -39,8 +45,6 @@ final class Journal implements Closeable {
     static final String DIR = ".lip", FILE = DIR + "/journal", STATE_TMP = DIR + "/state.json.tmp";
     private static final LinkOption NOFOLLOW = LinkOption.NOFOLLOW_LINKS;
     private static final SecureRandom RANDOM = new SecureRandom();
-    /** The {@code .lip} directories whose lock this process holds. */
-    private static final Set<String> HELD = Collections.synchronizedSet(new HashSet<>());
 
     final File root;
     private final String key;
@@ -48,6 +52,7 @@ final class Journal implements Closeable {
     private final List<JsonObject> records = new ArrayList<>();
     private final Set<String> onCommit = new HashSet<>();
     private OutputStream out;
+    private boolean closed;
 
     private Journal(File root, String key, RandomAccessFile lockFile) {
         this.root = root;
@@ -55,39 +60,160 @@ final class Journal implements Closeable {
         this.lockFile = lockFile;
     }
 
+    /** The operations of this process that hold or wait for the lock of one workspace. */
+    private static final class Gate {
+        boolean held;
+        final ArrayDeque<Object> queue = new ArrayDeque<>();
+    }
+
+    private static final Map<String, Gate> GATES = new HashMap<>();
+
+    private static String key(File root) throws PackageException {
+        try {
+            String key = new File(root, DIR).getCanonicalPath();
+            return File.separatorChar == '\\' ? key.toLowerCase(Locale.ROOT) : key;
+        } catch (IOException e) {
+            throw io("Cannot lock the workspace " + root, e);
+        }
+    }
+
+    private static PackageException locked(File root) {
+        return new PackageException(PackageException.Kind.WORKSPACE_LOCKED, null, "Another operation holds the workspace " + root);
+    }
+
+    private static void release(String key) {
+        synchronized (GATES) {
+            Gate g = GATES.get(key);
+            if (g == null) return;
+            g.held = false;
+            if (g.queue.isEmpty()) GATES.remove(key);
+            GATES.notifyAll();
+        }
+    }
+
+    /** Whether an operation of this process holds the lock of {@code root}. */
+    static boolean heldHere(File root) {
+        try {
+            String key = key(root);
+            synchronized (GATES) {
+                Gate g = GATES.get(key);
+                return g != null && g.held;
+            }
+        } catch (PackageException e) {
+            return false;
+        }
+    }
+
     /**
      * Takes the workspace lock: {@code WORKSPACE_LOCKED} when another process or operation holds it.
      */
     static Journal lock(File root) throws PackageException {
-        File dir = new File(root, DIR);
-        String key;
+        String key = key(root);
+        synchronized (GATES) {
+            if (GATES.containsKey(key)) throw locked(root);
+            Gate g = new Gate();
+            g.held = true;
+            GATES.put(key, g);
+        }
+        Journal j = null;
         try {
-            key = dir.getCanonicalPath();
-        } catch (IOException e) {
-            throw io("Cannot lock the workspace " + root, e);
+            j = take(root, key);
+            if (j == null) throw locked(root);
+            return j;
+        } finally {
+            if (j == null) release(key);
         }
-        if (!HELD.add(key)) {
-            throw new PackageException(PackageException.Kind.WORKSPACE_LOCKED, null, "Another operation holds the workspace " + root);
+    }
+
+    /**
+     * Takes the workspace lock, waiting behind the operations of this process that wait already and while another
+     * process holds it (lip-sdk(3), "Concurrent operations").
+     */
+    static Journal lockWaiting(File root, Cancel cancel) throws PackageException {
+        PackageException.checkCancel(cancel);
+        String key = key(root);
+        Object turn = new Object();
+        Runnable wake = () -> {
+            synchronized (GATES) {
+                GATES.notifyAll();
+            }
+        };
+        try (Cancel.Handle ignored = Parallel.onCancel(cancel, wake)) {
+            synchronized (GATES) {
+                Gate g = GATES.get(key);
+                if (g == null) GATES.put(key, g = new Gate());
+                g.queue.add(turn);
+                boolean mine = false;
+                try {
+                    while (g.held || g.queue.peek() != turn) {
+                        PackageException.checkCancel(cancel);
+                        GATES.wait();
+                    }
+                    PackageException.checkCancel(cancel);
+                    g.held = mine = true;
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new PackageException(PackageException.Kind.CANCELLED, "The task was cancelled");
+                } finally {
+                    g.queue.remove(turn);
+                    if (!mine) {
+                        if (!g.held && g.queue.isEmpty()) GATES.remove(key);
+                        GATES.notifyAll();
+                    }
+                }
+            }
         }
+        Journal j = null;
+        try {
+            for (long pause = 10; (j = take(root, key)) == null; pause = Math.min(pause * 2, 250)) {
+                Parallel.sleep(pause, cancel);
+            }
+            return j;
+        } finally {
+            if (j == null) release(key);
+        }
+    }
+
+    /** The lock on the file, or null when another process holds it. */
+    private static Journal take(File root, String key) throws PackageException {
+        File dir = new File(root, DIR), file = new File(dir, "lock");
         RandomAccessFile f = null;
         boolean acquired = false;
         try {
-            if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("cannot create " + dir);
-            f = new RandomAccessFile(new File(dir, "lock"), "rw");
+            if (!dir.isDirectory() && !dir.mkdirs() && !dir.isDirectory()) throw new IOException("cannot create " + dir);
+            try {
+                f = new RandomAccessFile(file, "rw");
+            } catch (java.io.FileNotFoundException e) {
+                if (heldUnshared(file)) return null;
+                throw e;
+            }
             if (f.getChannel().tryLock() != null) {
                 acquired = true;
                 return new Journal(root, key, f);
             }
-        } catch (java.nio.channels.OverlappingFileLockException ignored) {
+            return null;
+        } catch (java.nio.channels.OverlappingFileLockException e) {
+            return null;
         } catch (IOException e) {
             throw io("Cannot lock the workspace " + root, e);
         } finally {
-            if (!acquired) {
-                closeQuietly(f);
-                HELD.remove(key);
-            }
+            if (!acquired) closeQuietly(f);
         }
-        throw new PackageException(PackageException.Kind.WORKSPACE_LOCKED, null, "Another operation holds the workspace " + root);
+    }
+
+    /**
+     * Whether opening {@code file}, which failed, did so because another process has it open with a share mode of 0
+     * (Windows), rather than because it is missing or access to it is denied.
+     */
+    private static boolean heldUnshared(File file) {
+        if (File.separatorChar != '\\') return false;
+        try (FileChannel ignored = FileChannel.open(file.toPath(), StandardOpenOption.READ, StandardOpenOption.WRITE)) {
+            return true; // It was closed just now.
+        } catch (NoSuchFileException | AccessDeniedException e) {
+            return false;
+        } catch (IOException e) {
+            return true;
+        }
     }
 
     static boolean exists(File root) {
@@ -205,6 +331,64 @@ final class Journal implements Closeable {
         } catch (IOException e) {
             throw io("Cannot write " + path, e);
         }
+    }
+
+    interface Content {
+        InputStream open() throws IOException, PackageException;
+    }
+
+    /**
+     * Writes files that do not overlap: records all of them at once, then writes several at a time. Returns when
+     * every write has ended; the failure of the earliest is thrown, and {@link #undo} undoes them all.
+     */
+    void writeFiles(List<String> paths, List<Content> contents, Cancel cancel) throws PackageException {
+        String[] backups = new String[paths.size()];
+        List<JsonObject> batch = new ArrayList<>();
+        for (int i = 0; i < paths.size(); i++) {
+            String path = paths.get(i);
+            check(path);
+            if (Files.exists(file(path).toPath(), NOFOLLOW)) {
+                do {
+                    backups[i] = path + String.format(Locale.ROOT, ".%08x.bak", RANDOM.nextInt());
+                } while (Files.exists(file(backups[i]).toPath(), NOFOLLOW));
+                batch.add(record("Backup", path, backups[i]));
+            }
+            batch.add(record("CreateFile", path, null));
+        }
+        StringBuilder b = new StringBuilder();
+        for (JsonObject r : batch) b.append(r).append('\n');
+        try {
+            out.write(b.toString().getBytes(StandardCharsets.UTF_8));
+            out.flush();
+            records.addAll(batch);
+        } catch (IOException e) {
+            throw io("Cannot write the journal", e);
+        }
+        List<Parallel.Task> tasks = new ArrayList<>();
+        for (int i = 0; i < paths.size(); i++) {
+            String path = paths.get(i), to = backups[i];
+            Content content = contents.get(i);
+            tasks.add(() -> {
+                try (InputStream src = content.open()) {
+                    Path at = file(path).toPath();
+                    if (to != null) {
+                        try {
+                            Files.move(at, file(to).toPath(), StandardCopyOption.ATOMIC_MOVE);
+                        } catch (IOException e) {
+                            throw io("Cannot delete or replace " + path, e);
+                        }
+                    }
+                    try {
+                        Files.copy(src, at);
+                    } catch (IOException e) {
+                        throw io("Cannot write " + path, e);
+                    }
+                } catch (IOException e) {
+                    throw io("Cannot write " + path, e);
+                }
+            });
+        }
+        Parallel.each(tasks, cancel);
     }
 
     /** Deletes a file (or link) by renaming it to a backup that is deleted when the operation completes. */
@@ -394,6 +578,9 @@ final class Journal implements Closeable {
     public void close() {
         closeOut();
         closeQuietly(lockFile);
-        HELD.remove(key);
+        if (!closed) {
+            closed = true;
+            release(key);
+        }
     }
 }

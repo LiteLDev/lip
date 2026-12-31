@@ -137,7 +137,12 @@ internal partial class McmodService(
   private const string WorkspaceFile = LockStore.LipDirectory + "/" + LockStore.FileName;
 
   private readonly IFileSystem _fs = fileSystem;
-  private readonly IUserInteraction _ui = userInteraction;
+  private readonly IUserInteraction _messages = userInteraction;
+  private IUserInteraction? _shown;
+
+  private IUserInteraction _ui => _engine.Concurrent
+      ? _shown ??= new PreparingInteraction(_messages, () => _preparing)
+      : _messages;
   private readonly LockStore _lockStore = lockStore;
   private readonly IArchiveProvider _archiveProvider = archiveProvider;
   private readonly IArchiveReader _archiveReader = archiveReader;
@@ -164,7 +169,11 @@ internal partial class McmodService(
           : throw new LipException(ErrorCodes.PkgInvalidArgument,
               $"The side of an engine is \"server\" or \"client\", not \"{options.Side}\".");
 
-  public async Task<OperationResult> Install(
+  public Task<OperationResult> Install(
+      IReadOnlyList<string> packages, OperationOptions options) =>
+      Prepared(options, () => InstallCore(packages, options));
+
+  private async Task<OperationResult> InstallCore(
       IReadOnlyList<string> packages, OperationOptions options) {
     RecordedManifests.Begin();
     using WorkspaceMutex? mutex = await BeginOperation(options);
@@ -217,11 +226,13 @@ internal partial class McmodService(
 
     // A pack makes the install a setup (protocol/lip-install.1.scd, "Setting up").
     List<PackDeclaration> packs = [];
-    foreach ((string argument, PackageRequest request) in requests) {
-      Candidate candidate = await FirstCandidate(workspace, argument, request);
-      if (GameSetup.PackDependency(candidate) is { } serverDep) {
-        packs.Add(new PackDeclaration(
-            argument, candidate, serverDep, GameSetup.LoaderDependency(candidate)));
+    using (ReadAhead(workspace, requests.Select(r => r.Request))) {
+      foreach ((string argument, PackageRequest request) in requests) {
+        Candidate candidate = await FirstCandidate(workspace, argument, request);
+        if (GameSetup.PackDependency(candidate) is { } serverDep) {
+          packs.Add(new PackDeclaration(
+              argument, candidate, serverDep, GameSetup.LoaderDependency(candidate)));
+        }
       }
     }
 
@@ -398,7 +409,11 @@ internal partial class McmodService(
     return await Execute(workspace, options, await Changes(workspace, options, plan));
   }
 
-  public async Task<OperationResult> Update(
+  public Task<OperationResult> Update(
+      IReadOnlyList<string> packages, OperationOptions options) =>
+      Prepared(options, () => UpdateCore(packages, options));
+
+  private async Task<OperationResult> UpdateCore(
       IReadOnlyList<string> packages, OperationOptions options) {
     RecordedManifests.Begin();
     using WorkspaceMutex? mutex = await BeginOperation(options);
@@ -768,7 +783,7 @@ internal partial class McmodService(
 
     // The content that no package owns is adopted at the start of every workspace operation, but
     // not by a dry run (protocol/lip-workspace.7.scd, "Adoption").
-    if (!options.DryRun) {
+    if (!options.DryRun && !_preparing) {
       lockFile = await Adopt(root, lockFile, environment, options.CancellationToken);
     }
 
@@ -930,9 +945,9 @@ internal partial class McmodService(
       _archiveReader,
       message => RunTrace.Write("resolve", message),
       _downloadServerBuilds,
-      _resolverCache,
+      _memo ?? _resolverCache,
       _sourceProvider,
-      currentGame);
+      currentGame) { PrefetchProvided = _engine.Concurrent };
 
   /// The installed package with the identity, version and commit of a candidate, with the
   /// source of the candidate; otherwise the candidate. Such a package is not replaced
@@ -1206,6 +1221,10 @@ internal partial class McmodService(
   /// journal. A dry run writes nothing, so it takes no lock and only reports the journal.
   private async Task<WorkspaceMutex?> BeginOperation(OperationOptions options) {
     string root = _fs.Path.GetFullPath(_workspaceRoot());
+    if (_preparing) {
+      return null;
+    }
+
     if (options.DryRun) {
       // A dry run changes no file but the entries of the cache (protocol/lip.1.scd, "Dry run").
       await RecoverInterrupted(root, options);
@@ -1213,7 +1232,7 @@ internal partial class McmodService(
     }
 
     _lockStore.CreateLipDirectory(root);
-    WorkspaceMutex mutex = WorkspaceMutex.Acquire(_fs, _lockStore.GetMutexPath(root), root);
+    WorkspaceMutex mutex = await TakeLock(root, options);
     RunTrace.Write("workspace", $"Took the workspace lock {_lockStore.GetMutexPath(root)}");
     try {
       await RecoverInterrupted(root, options);
@@ -1348,6 +1367,7 @@ internal partial class McmodService(
       List<(string Argument, PackageRequest Request)> requests,
       bool allowSameIdentity = false) {
     List<Candidate> candidates = [];
+    using IDisposable? ahead = ReadAhead(workspace, requests.Select(r => r.Request));
     foreach ((string argument, PackageRequest request) in requests) {
       Candidate candidate = await FirstCandidate(workspace, argument, request);
       await CheckClientBuild(workspace, argument, candidate);
@@ -1394,6 +1414,7 @@ internal partial class McmodService(
 
   private async Task<Candidate> FirstCandidate(
       Workspace workspace, string argument, PackageRequest request) {
+    OperationScope.Token.ThrowIfCancellationRequested();
     // A remote repository is named as every other message names its package.
     string named = request.Ref.Kind == RefKind.Spec ? PackageDisplay.Name(request.Ref) : argument;
     await _ui.PrintInfo($"Resolving {named}...");
@@ -1774,53 +1795,6 @@ internal partial class McmodService(
     };
   }
 
-  /// How many assets PrefetchAssets downloads at once.
-  private const int MaxAssetPrefetches = 4;
-
-  /// Starts to obtain the downloaded assets of the packages that the changes install, in order,
-  /// a few at a time, while the packages are planned one after another: planning a package
-  /// awaits the download of its assets, which then is under way or done. A failure is left for
-  /// planning to report, in order.
-  private static void PrefetchAssets(ChangeSet changeSet, CancellationToken cancellationToken) {
-    List<AssetHandle> assets = [.. changeSet.Changes
-        .OfType<InstallChange>()
-        .SelectMany(change => change.Candidate.Assets)
-        .Where(asset => asset.Downloaded)];
-    if (assets.Count < 2) {
-      return;
-    }
-
-    _ = Task.Run(async () => {
-      using SemaphoreSlim slots = new(MaxAssetPrefetches);
-      List<Task> opening = [];
-      foreach (AssetHandle asset in assets) {
-        try {
-          await slots.WaitAsync(cancellationToken);
-        }
-        catch (OperationCanceledException) {
-          break;
-        }
-
-        opening.Add(Prefetch(asset, slots));
-      }
-
-      await Task.WhenAll(opening);
-    }, CancellationToken.None);
-  }
-
-  private static async Task Prefetch(AssetHandle asset, SemaphoreSlim slots) {
-    try {
-      await asset.Open();
-    }
-    catch (Exception ex) {
-      RunTrace.Write("download", $"Obtaining an asset ahead failed: {ex.GetType().Name}:"
-          + $" {ex.Message}");
-    }
-    finally {
-      slots.Release();
-    }
-  }
-
   /// Plans every change against a view of the workspace as the earlier changes leave it, so
   /// that every check and every fetch happens before anything changes; then applies the plans
   /// in one transaction and writes the state file last. A failure while applying (or
@@ -1829,6 +1803,10 @@ internal partial class McmodService(
   /// what it changed, or, in a dry run, would change.
   private async Task<OperationResult> Execute(
       Workspace workspace, OperationOptions options, ChangeSet changeSet) {
+    if (_preparing) {
+      return await FetchPrepared(changeSet, options.CancellationToken);
+    }
+
     WorkspacePaths paths = WorkspacePaths.For(workspace.Environment, _engine.ProtectedDirs);
     WorkspaceView view = new(_fs, paths);
     List<LockedPackage> remaining = [.. workspace.Lock.Packages];
@@ -1837,7 +1815,7 @@ internal partial class McmodService(
     Dictionary<PackagePlan, LockedPackage> uninstalledByPlan =
         new(ReferenceEqualityComparer.Instance);
     // The archives of the content packages installed, to keep below .lip/local.
-    List<byte[]> contentArchives = [];
+    List<ArchiveHandle> contentArchives = [];
     // The game, which the host installs outside the transaction (protocol/lip-workspace.7.scd,
     // "The game"): the version to install, and the game it replaces. No operation removes it.
     Candidate? gameInstall = null;
@@ -1848,12 +1826,14 @@ internal partial class McmodService(
     // A plan obtains no asset and checks no file (protocol/lip-sdk.3.scd, "Planning").
     bool planOnly = options.DryRun && PlanOnly;
     FileOwners? plannedOwners = null;
+    Task prefetched = Task.CompletedTask;
     if (!planOnly) {
-      PrefetchAssets(changeSet, prefetching.Token);
       if (changeSet.Changes.Count > 0) {
         plannedOwners = _installer.Owners(
             workspace.Root, workspace.Lock.Packages, workspace.Environment);
       }
+
+      prefetched = PrefetchAssets(changeSet, options.DryRun, prefetching.Token);
     }
 
     HashSet<string> uninstalled = [];
@@ -1950,6 +1930,7 @@ internal partial class McmodService(
     }
     finally {
       await prefetching.CancelAsync();
+      await prefetched;
     }
 
     Forget();
@@ -2052,9 +2033,13 @@ internal partial class McmodService(
 
     // The archives of the content packages, which their sources name, are kept before anything
     // changes (protocol/lip-workspace.7.scd, "Content packages").
-    foreach (byte[] archive in contentArchives) {
+    foreach (ArchiveHandle archive in contentArchives) {
       try {
-        _localContent.Store(workspace.Root, archive);
+        if (archive.StoredContent is var (blob, hash)) {
+          await _localContent.StoreAsync(workspace.Root, blob, hash, options.CancellationToken);
+        } else {
+          _localContent.Store(workspace.Root, archive.Content!);
+        }
       }
       catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
         throw WorkspaceErrors.Wrap(ex, "Cannot keep the archive of a content package in"
@@ -2400,15 +2385,23 @@ internal partial class McmodService(
   /// are added to archives to be written there (protocol/lip-workspace.7.scd, "Content packages"), or,
   /// when the candidate is the installed package resolved for a dependency, the source recorded for
   /// it.
-  private Candidate ContentSource(Workspace workspace, Candidate candidate, List<byte[]> archives) {
+  private Candidate ContentSource(
+      Workspace workspace, Candidate candidate, List<ArchiveHandle> archives) {
     if (_localContent.Holds(workspace.Root, candidate.Source)) {
       return candidate;
     }
 
     if (candidate.Archive.Content is byte[] archive) {
-      archives.Add(archive);
+      archives.Add(candidate.Archive);
       return candidate with {
         Source = Ref.FromFile(_localContent.PathOf(workspace.Root, archive)),
+      };
+    }
+
+    if (candidate.Archive.StoredContent is var (_, hash)) {
+      archives.Add(candidate.Archive);
+      return candidate with {
+        Source = Ref.FromFile(_localContent.PathOfHash(workspace.Root, hash)),
       };
     }
 
@@ -2491,9 +2484,7 @@ internal partial class McmodService(
       return known;
     }
 
-    Candidate rebuilt = Rebuild(workspace, package);
-    workspace.Index.Remember(folded, rebuilt);
-    return rebuilt;
+    return workspace.Index.Remember(folded, Rebuild(workspace, package));
   }
 
   private Candidate Rebuild(Workspace workspace, LockedPackage package) {
@@ -2538,7 +2529,7 @@ internal partial class McmodService(
                     workspace.Environment.Platform,
                     GameOf(workspace.Lock)),
                 rebuilt.Version.ToString(),
-                CancellationToken.None);
+                OperationScope.Token);
             return new Lip.Sdk.Sources.ProvidedPackageSource(pkg.Manifest, pkg.Archive);
           })
           : new DeferredSource(async () => (source.Kind == RefKind.Spec

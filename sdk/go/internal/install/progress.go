@@ -32,7 +32,7 @@ func (in *Installer) newBar(pkg string, stage report.Stage, unit report.Unit, me
 	b := &progressBar{
 		rep: orNop(in.Reporter),
 		p: report.Progress{
-			ID:      fmt.Sprintf("%s:%s:%d", stage, pkg, in.barSeq.Add(1)),
+			ID:      fmt.Sprintf("%s:%s:%d", stage, pkg, in.nextBar()),
 			Stage:   stage,
 			Package: pkg,
 			Message: message,
@@ -42,6 +42,13 @@ func (in *Installer) newBar(pkg string, stage report.Stage, unit report.Unit, me
 	}
 	b.send()
 	return b
+}
+
+func (in *Installer) nextBar() int64 {
+	if in.shared != nil {
+		return in.shared.nextBar()
+	}
+	return in.barSeq.Add(1)
 }
 
 func (b *progressBar) send() { b.rep.Progress(b.p.ToHost()) }

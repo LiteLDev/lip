@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.IO.Abstractions;
 using System.IO.Compression;
 using System.Text;
@@ -23,8 +22,6 @@ internal sealed class CliSourceProvider(
   private readonly IFileSystem _fs = fileSystem;
   private readonly IEnvironment _environment = environment;
   private readonly string _apiKey = apiKey ?? "";
-  private readonly ConcurrentDictionary<string, Lazy<Task<CurseForgeApi>>> _projects =
-      new(StringComparer.OrdinalIgnoreCase);
 
   public bool HandlesLocation(string location) => CurseForgeApi.IsRepository(location);
 
@@ -55,21 +52,41 @@ internal sealed class CliSourceProvider(
     cancellationToken.ThrowIfCancellationRequested();
     string full = _fs.Path.TrimEndingDirectorySeparator(_fs.Path.GetFullPath(path));
 
+    SpoolDirectory spool = new(_fs, _environment.CacheDir);
+
     if (_fs.Directory.Exists(full)) {
-      using DirectoryArchiveReader reader = new(_fs, full);
       string name = _fs.Path.GetFileName(full);
-      ContentSniffer.DetectedContent? detected =
-          await ContentSniffer.ReadAsync(reader, name, forcedType: null, cancellationToken);
+      // A mod, a world or a pack at the root decides what the directory is.
+      ContentSniffer.DetectedContent? detected = await ContentSniffer.ReadAsync(
+          new DirectoryArchiveReader(_fs, full, topLevelOnly: true), name, forcedType: null,
+          cancellationToken);
+      DirectoryArchiveReader? reader = null;
       if (detected is null) {
-        return null;
+        reader = new DirectoryArchiveReader(_fs, full);
+        detected = await ContentSniffer.ReadAsync(
+            reader, name, forcedType: null, cancellationToken, spool);
+        if (detected is null) {
+          return null;
+        }
       }
 
-      byte[] contentZip = await ContentSniffer.ZipReaderAsync(reader, cancellationToken);
       byte[] manifest = ContentSniffer.BuildManifest(
           detected.Id, detected.Version, detected.Type, detected.ContentFileName, side, platform);
       return new ProvidedPackage(
           manifest,
-          new SingleFileArchiveReader(detected.ContentFileName, contentZip),
+          new SingleFileArchiveReader(detected.ContentFileName, async ct => {
+            SpoolStream content = new(spool);
+            try {
+              await ContentSniffer.ZipReaderAsync(
+                  reader ?? new DirectoryArchiveReader(_fs, full), content, ct);
+              content.Position = 0;
+              return new SharedContent(content);
+            }
+            catch {
+              await content.DisposeAsync();
+              throw;
+            }
+          }),
           LocalStore: true,
           ContentType: detected.Type,
           Name: name);
@@ -80,21 +97,30 @@ internal sealed class CliSourceProvider(
     }
 
     string? forcedType = ContentSniffer.TypeOfExtension(full);
-    byte[] rawBytes = await _fs.File.ReadAllBytesAsync(full, cancellationToken);
+    Stream source = _fs.File.OpenRead(full);
     ZipArchiveReader zipReader;
     try {
-      zipReader = ZipArchiveReader.FromBytes(rawBytes, path);
+      zipReader = ZipArchiveReader.Open(source, path);
     }
     catch (LipException) {
       return null;
     }
 
+    // The file stays open until the archive returned is disposed, so that what is installed
+    // is what was read here.
     using (zipReader) {
       string fileName = _fs.Path.GetFileName(full);
       int dot = fileName.LastIndexOf('.');
       string name = dot > 0 ? fileName[..dot] : fileName;
-      ContentSniffer.DetectedContent? detected =
-          await ContentSniffer.ReadAsync(zipReader, name, forcedType, cancellationToken);
+      ContentSniffer.DetectedContent? detected;
+      try {
+        detected = await ContentSniffer.ReadAsync(
+            zipReader, name, forcedType, cancellationToken, spool);
+      }
+      catch (LipException) {
+        return null;
+      }
+
       if (detected is null) {
         return null;
       }
@@ -103,7 +129,7 @@ internal sealed class CliSourceProvider(
           detected.Id, detected.Version, detected.Type, detected.ContentFileName, side, platform);
       return new ProvidedPackage(
           manifest,
-          new SingleFileArchiveReader(detected.ContentFileName, rawBytes),
+          new SingleFileArchiveReader(detected.ContentFileName, zipReader.ShareWhole()),
           LocalStore: true,
           ContentType: detected.Type,
           Name: name);
@@ -112,32 +138,18 @@ internal sealed class CliSourceProvider(
 
   private async Task<CurseForgeApi> LoadProjectAsync(string location, CancellationToken ct) {
     string projectId = CurseForgeApi.ProjectId(location);
-    Lazy<Task<CurseForgeApi>> lazy = _projects.GetOrAdd(
-        projectId,
-        _ => new(() => CurseForgeApi.Load(
-            location, url => CurseForgeApi.Get(url, _apiKey, _environment, ct))));
-    try {
-      return await lazy.Value;
-    }
-    catch {
-      _projects.TryRemove(new KeyValuePair<string, Lazy<Task<CurseForgeApi>>>(projectId, lazy));
-      throw;
-    }
-  }
-
-  private sealed class SingleFileArchiveReader(string fileName, byte[] content) : IArchiveReader {
-    private readonly IReadOnlyList<string> _files = [fileName];
-
-    public IReadOnlyList<string> Files() => _files;
-
-    public Task<byte[]> OpenAsync(string file, CancellationToken cancellationToken = default) {
-      cancellationToken.ThrowIfCancellationRequested();
-      return string.Equals(file, fileName, StringComparison.Ordinal)
-          ? Task.FromResult(content)
-          : throw new FileNotFoundException($"Archive has no file '{file}'.");
+    if (_apiKey.Length == 0) {
+      throw new LipException(
+          ErrorCodes.PkgDownloadFailed,
+          "This build has no CurseForge API key, so it cannot read"
+          + $" {CurseForgeApi.ApiUrl}/mods/{projectId}.");
     }
 
-    public void Dispose() { }
+    return await CurseForgeApi.LoadShared(
+        location, _apiKey, _environment, TimeSpan.FromSeconds(30),
+        (url, ex) => new LipException(
+            ErrorCodes.PkgDownloadFailed, $"Could not read {url} of CurseForge.", ex),
+        ct);
   }
 }
 
@@ -164,7 +176,8 @@ internal static class ContentSniffer {
   }
 
   public static async Task<DetectedContent?> ReadAsync(
-      IArchiveReader reader, string name, string? forcedType, CancellationToken ct) {
+      IArchiveReader reader, string name, string? forcedType, CancellationToken ct,
+      SpoolDirectory? spool = null) {
     DetectedContent? Make(string foundType, string key, SemVersion version) {
       string id = $"levimc.internal/{foundType}/{key}";
       return Ids.IsValidId(id)
@@ -205,7 +218,7 @@ internal static class ContentSniffer {
     }
 
     List<(CliAssetHandler.BedrockPack Pack, bool InFile)> addonPacks =
-        await ReadAddonPacksAsync(reader, ct);
+        await ReadAddonPacksAsync(reader, spool, ct);
     DetectedContent? Addon() => addonPacks.Count == 0
         ? null
         : Make("mcaddon", Slug(name), addonPacks
@@ -242,21 +255,29 @@ internal static class ContentSniffer {
     return Encoding.UTF8.GetBytes(TomlJson.Serialize(doc));
   }
 
-  public static async Task<byte[]> ZipReaderAsync(IArchiveReader reader, CancellationToken ct) {
-    using MemoryStream ms = new();
-    using (ZipArchive zip = new(ms, ZipArchiveMode.Create, leaveOpen: true)) {
-      foreach (string key in reader.Files().Order(StringComparer.Ordinal)) {
-        ct.ThrowIfCancellationRequested();
-        byte[] content = await reader.OpenAsync(key, ct);
-        ZipArchiveEntry entry = zip.CreateEntry(key, CompressionLevel.Optimal);
-        entry.LastWriteTime = s_entryTime;
-        entry.ExternalAttributes = 0x81A4 << 16;
-        using Stream s = entry.Open();
-        s.Write(content);
+  /// Writes a ZIP archive of the files of reader to destination, which must be seekable: the
+  /// same files give the same bytes.
+  public static async Task ZipReaderAsync(
+      IArchiveReader reader, Stream destination, CancellationToken ct) {
+    using ZipArchive zip = new(destination, ZipArchiveMode.Create, leaveOpen: true);
+    byte[] buffer = new byte[ArchiveStreams.BufferSize];
+    foreach (string key in reader.Files().Order(StringComparer.Ordinal)) {
+      ct.ThrowIfCancellationRequested();
+      await using Stream content = await reader.OpenContentAsync(key, ct);
+      ZipArchiveEntry entry = zip.CreateEntry(key, CompressionLevel.Optimal);
+      entry.LastWriteTime = s_entryTime;
+      entry.ExternalAttributes = 0x81A4 << 16;
+      using Stream s = entry.Open();
+      // Compressed bytes may depend on how writes are split, so every chunk but the last is full.
+      int read;
+      do {
+        read = await content.ReadAtLeastAsync(buffer, buffer.Length, throwOnEndOfStream: false, ct);
+        if (read > 0) {
+          s.Write(buffer, 0, read);
+        }
       }
+      while (read == buffer.Length);
     }
-
-    return ms.ToArray();
   }
 
   private static async Task<(string Name, SemVersion Version)?> ReadModAsync(
@@ -266,7 +287,7 @@ internal static class ContentSniffer {
     }
 
     try {
-      byte[] bytes = await reader.OpenAsync(CliAssetHandler.ManifestFileName, ct);
+      byte[] bytes = await reader.ReadAllAsync(CliAssetHandler.ManifestFileName, ct);
       ReadOnlyMemory<byte> mem = bytes;
       if (mem.Span.StartsWith(Encoding.UTF8.Preamble)) {
         mem = mem[Encoding.UTF8.Preamble.Length..];
@@ -292,25 +313,21 @@ internal static class ContentSniffer {
   }
 
   private static async Task<List<(CliAssetHandler.BedrockPack Pack, bool InFile)>> ReadAddonPacksAsync(
-      IArchiveReader reader, CancellationToken ct) {
+      IArchiveReader reader, SpoolDirectory? spool, CancellationToken ct) {
     List<(CliAssetHandler.BedrockPack, bool)> found = [];
     IReadOnlyList<string> files = reader.Files();
     foreach (string path in files
         .Where(f => f.EndsWith(".mcpack", StringComparison.OrdinalIgnoreCase))
         .OrderBy(f => f, StringComparer.Ordinal)) {
-      byte[] bytes = await reader.OpenAsync(path, ct);
-      ZipArchiveReader nested;
       try {
-        nested = ZipArchiveReader.FromBytes(bytes, path);
-      }
-      catch (LipException) {
-        continue;
-      }
-
-      using (nested) {
+        using ZipArchiveReader nested =
+            await ZipArchiveReader.OpenNestedAsync(reader, path, spool, detach: false, ct);
         if (await CliAssetHandler.FindPackAsync(nested, ct) is { } pack) {
           found.Add((pack.Pack, true));
         }
+      }
+      catch (LipException ex) when (ex.Code == ErrorCodes.PkgInvalidPackage) {
+        // Not an archive of a pack.
       }
     }
 

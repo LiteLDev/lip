@@ -33,28 +33,32 @@ public static class Sources {
           ErrorCodes.PkgLocalNotFound, $"The ZIP archive '{path}' does not exist.");
     }
 
-    byte[] bytes;
+    Blob content;
     try {
-      bytes = fs.File.ReadAllBytes(full);
+      content = fs.FileInfo.New(full).Length >= BlobStore.DefaultLargeFrom
+          ? new FileBlob(BlobStore.OpenShared(fs, full))
+          : new MemoryBlob(fs.File.ReadAllBytes(full));
     }
     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
       throw new LipException(
           ErrorCodes.PkgOperationFailed, $"Cannot read ZIP archive '{path}': {ex.Message}", ex);
     }
 
-    ZipSource source = new(bytes, $"the ZIP archive '{path}'");
+    ZipSource source = new(content, $"the ZIP archive '{path}'");
     try {
       // Validate ZIP structure up front.
       _ = source.Keys;
     }
     catch (InvalidDataException ex) {
+      content.Dispose();
       throw new LipException(ErrorCodes.PkgInvalidPackage, ex.Message, ex);
     }
 
-    return new SourceAdapter(source);
+    return new SourceAdapter(source, content);
   }
 
-  private sealed class SourceAdapter(ISource inner) : IArchiveSource {
+  private sealed class SourceAdapter(ISource inner, IDisposable? owned = null)
+      : IArchiveSource, IStreamArchiveReader {
     private bool _disposed;
 
     public IReadOnlyList<string> Files() {
@@ -71,13 +75,24 @@ public static class Sources {
     }
 
     public async Task<byte[]> OpenAsync(string file, CancellationToken cancellationToken = default) {
+      await using Stream stream = await OpenStreamAsync(file, cancellationToken);
+      try {
+        return await ArchiveStreams.ReadAll(stream, cancellationToken);
+      }
+      catch (OperationCanceledException ex) when (cancellationToken.IsCancellationRequested) {
+        throw new LipException(ErrorCodes.PkgTaskCancelled, "Reading archive entry was cancelled.", ex);
+      }
+      catch (Exception ex) when (ex is not LipException) {
+        throw new LipException(ErrorCodes.PkgOperationFailed, ex.Message, ex);
+      }
+    }
+
+    public async Task<Stream> OpenStreamAsync(
+        string file, CancellationToken cancellationToken = default) {
       ObjectDisposedException.ThrowIf(_disposed, this);
       cancellationToken.ThrowIfCancellationRequested();
       try {
-        await using Stream stream = await inner.OpenRead(file);
-        using MemoryStream ms = new();
-        await stream.CopyToAsync(ms, cancellationToken);
-        return ms.ToArray();
+        return await inner.OpenRead(file);
       }
       catch (OperationCanceledException ex) when (cancellationToken.IsCancellationRequested) {
         throw new LipException(ErrorCodes.PkgTaskCancelled, "Reading archive entry was cancelled.", ex);
@@ -93,7 +108,10 @@ public static class Sources {
       }
     }
 
-    public void Dispose() => _disposed = true;
+    public void Dispose() {
+      _disposed = true;
+      owned?.Dispose();
+    }
   }
 }
 
@@ -101,20 +119,44 @@ public static class Sources {
 public interface IArchiveSource : Host.IArchiveReader {
 }
 
+/// Reads the files of archives exchanged with the host (protocol/lip-sdk.3.scd, "host").
+internal static class ArchiveStreams {
+  /// The content of a file of a host's archive: through OpenStreamAsync when it has that.
+  public static async Task<Stream> Open(
+      Host.IArchiveReader archive, string file, CancellationToken cancellationToken) =>
+      archive is IStreamArchiveReader streams
+          ? await streams.OpenStreamAsync(file, cancellationToken)
+          : new MemoryStream(await archive.OpenAsync(file, cancellationToken), writable: false);
+
+  public static async Task<byte[]> ReadAll(Stream stream, CancellationToken cancellationToken) {
+    using MemoryStream ms = stream.CanSeek && stream.Length <= Array.MaxLength
+        ? new MemoryStream((int)stream.Length)
+        : new MemoryStream();
+    await stream.CopyToAsync(ms, cancellationToken);
+    return ms.Length == ms.Capacity ? ms.GetBuffer() : ms.ToArray();
+  }
+}
+
 /// Adapts an internal ISource to the public Lip.Sdk.Host.IArchiveReader interface.
 internal sealed class SourceArchiveReader(ISource inner, IReadOnlyList<string>? files = null)
-    : Host.IArchiveReader {
+    : IStreamArchiveReader {
   private readonly ISource _inner = inner;
   private readonly IReadOnlyList<string> _files = files ?? [.. inner.Keys];
+
+  /// The source that this reader gives.
+  public ISource Inner => _inner;
 
   public IReadOnlyList<string> Files() => _files;
 
   public async Task<byte[]> OpenAsync(string file, CancellationToken cancellationToken = default) {
     cancellationToken.ThrowIfCancellationRequested();
     await using Stream stream = await _inner.OpenRead(file);
-    using MemoryStream ms = new();
-    await stream.CopyToAsync(ms, cancellationToken);
-    return ms.ToArray();
+    return await ArchiveStreams.ReadAll(stream, cancellationToken);
+  }
+
+  public Task<Stream> OpenStreamAsync(string file, CancellationToken cancellationToken = default) {
+    cancellationToken.ThrowIfCancellationRequested();
+    return _inner.OpenRead(file);
   }
 
   public void Dispose() { }
@@ -126,10 +168,8 @@ internal sealed class ArchiveReaderSource(Host.IArchiveReader inner) : ISource {
 
   public IEnumerable<string> Keys => _inner.Files();
 
-  public async Task<Stream> OpenRead(string key) {
-    byte[] bytes = await _inner.OpenAsync(key, CancellationToken.None);
-    return new MemoryStream(bytes, writable: false);
-  }
+  public Task<Stream> OpenRead(string key) =>
+      ArchiveStreams.Open(_inner, key, OperationScope.Token);
 }
 
 /// A composite ISource combining an explicit manifest with optional additional archive files.
@@ -161,8 +201,7 @@ internal sealed class ProvidedPackageSource(byte[] manifest, Host.IArchiveReader
       throw new FileNotFoundException($"The package has no file '{key}'.");
     }
 
-    byte[] bytes = await _archive.OpenAsync(key, CancellationToken.None);
-    return new MemoryStream(bytes, writable: false);
+    return await ArchiveStreams.Open(_archive, key, OperationScope.Token);
   }
 }
 
@@ -214,6 +253,7 @@ public sealed class GitRemote {
       CancellationToken cancellationToken = default) {
     ArgumentNullException.ThrowIfNull(prefixes);
     HostEnvironment.Use(Host.Environment);
+    OperationScope.UseToken(cancellationToken);
     try {
       cancellationToken.ThrowIfCancellationRequested();
       IReadOnlyList<GitRemoteRef> refs = await _client.ListRefs(
@@ -242,6 +282,7 @@ public sealed class GitRemote {
       CancellationToken cancellationToken = default) {
     ArgumentNullException.ThrowIfNull(commit);
     HostEnvironment.Use(Host.Environment);
+    OperationScope.UseToken(cancellationToken);
     try {
       cancellationToken.ThrowIfCancellationRequested();
       IReadOnlyList<GitTreeEntry> entries = await _client.ListTree(
@@ -270,6 +311,7 @@ public sealed class GitRemote {
     ArgumentNullException.ThrowIfNull(commit);
     ArgumentNullException.ThrowIfNull(paths);
     HostEnvironment.Use(Host.Environment);
+    OperationScope.UseToken(cancellationToken);
     try {
       cancellationToken.ThrowIfCancellationRequested();
       Url repoUrl = Flurl.Url.Parse(Url.AbsoluteUri);

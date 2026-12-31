@@ -19,7 +19,14 @@ internal sealed partial class CurseForgeApi {
   public const string ApiUrl = "https://api.curseforge.com/v1";
   public const int BedrockGameId = 78022;
   private const int PageSize = 50;
+  private const int PagesAtOnce = 6;
+
+  // CurseForge lists at most 10000 files; pages past that are read one after another.
+  private const int MaxAhead = 10000 - PageSize;
   private const string VirtualGameId = "github.com/LiteLDev/minecraft";
+
+  private static readonly CurseForgeCache<CurseForgeApi> s_cache =
+      new(TimeSpan.FromMinutes(2), capacity: 64);
 
   private static readonly string[] s_types = ["mcaddon", "mcpack", "mcworld"];
 
@@ -34,70 +41,121 @@ internal sealed partial class CurseForgeApi {
   public static string ProjectId(string location) =>
       LocationRegex().Match(location).Groups[1].Value;
 
-  public static async Task<string> Get(
-      string url, string apiKey, IEnvironment environment, CancellationToken ct = default) {
-    if (apiKey.Length == 0) {
-      throw new LipException(
-          ErrorCodes.PkgDownloadFailed,
-          $"This build has no CurseForge API key, so it cannot read {url}.");
-    }
-
-    RunTrace.Write("download", $"Reading {url}");
+  /// The packages of the project at location, read with apiKey or kept from a recent read.
+  /// failure makes the error of the caller for a URL that could not be read.
+  public static async Task<CurseForgeApi> LoadShared(
+      string location,
+      string apiKey,
+      IEnvironment environment,
+      TimeSpan timeout,
+      Func<string, Exception, LipException> failure,
+      CancellationToken ct) {
     try {
-      return await CliHttp.Request(url, environment)
-          .WithHeader("x-api-key", apiKey)
-          .WithTimeout(TimeSpan.FromSeconds(30))
-          .GetStringAsync(cancellationToken: ct);
+      return await s_cache.GetAsync(
+          environment.Transport,
+          apiKey,
+          ProjectId(location),
+          shared => Load(location, (url, token) => Get(url, apiKey, environment, timeout, token), shared),
+          ct);
     }
     catch (OperationCanceledException ex) when (ct.IsCancellationRequested) {
       throw new LipException(ErrorCodes.PkgTaskCancelled, "CurseForge request was cancelled.", ex);
     }
-    catch (FlurlHttpException ex) {
-      throw new LipException(ErrorCodes.PkgDownloadFailed, $"Could not read {url} of CurseForge.", ex);
+    catch (ReadFailedException ex) {
+      throw failure(ex.Url, ex.InnerException!);
     }
   }
 
-  public static async Task<CurseForgeApi> Load(string location, Func<string, Task<string>> get) {
+  private static async Task<string> Get(
+      string url, string apiKey, IEnvironment environment, TimeSpan timeout, CancellationToken ct) {
+    RunTrace.Write("download", $"Reading {url}");
+    try {
+      return await CliHttp.Request(url, environment)
+          .WithHeader("x-api-key", apiKey)
+          .WithTimeout(timeout)
+          .GetStringAsync(cancellationToken: ct);
+    }
+    catch (Exception ex) {
+      ct.ThrowIfCancellationRequested();
+      throw new ReadFailedException(url, ex);
+    }
+  }
+
+  private sealed class ReadFailedException(string url, Exception inner)
+      : Exception(inner.Message, inner) {
+    public string Url { get; } = url;
+  }
+
+  private static async Task<CurseForgeApi> Load(
+      string location, Func<string, CancellationToken, Task<string>> get, CancellationToken ct) {
     string project = ProjectId(location);
     string id = $"{Host}/{project}";
-    JsonElement data = Data(await get($"{ApiUrl}/mods/{project}"), id);
-    if (data.ValueKind != JsonValueKind.Object
-        || !data.TryGetProperty("gameId", out JsonElement gameId)
-        || gameId.ValueKind != JsonValueKind.Number) {
-      throw new LipException(
-          ErrorCodes.PkgDownloadFailed,
-          $"CurseForge describes the project {id} in a form lip does not read.");
+    using CancellationTokenSource stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+    List<Task<string>> started = [];
+
+    Task<string> Start(string url) {
+      Task<string> request = get(url, stop.Token);
+      started.Add(request);
+      return request;
     }
 
-    if (!gameId.TryGetInt32(out int game) || game != BedrockGameId) {
-      throw new LipException(
-          ErrorCodes.PkgDownloadFailed,
-          $"The project {id} of CurseForge is not one of Minecraft Bedrock.");
-    }
+    Task<string> Page(int index) =>
+        Start($"{ApiUrl}/mods/{project}/files?index={index}&pageSize={PageSize}");
 
-    string? name = data.TryGetProperty("name", out JsonElement n)
-        && n.ValueKind == JsonValueKind.String
-        ? n.GetString()
-        : null;
-
+    string? name;
     List<CurseForgeFileInfo> installable = [];
-    for (int index = 0; ; index += PageSize) {
-      JsonElement files = Data(
-          await get($"{ApiUrl}/mods/{project}/files?index={index}&pageSize={PageSize}"), id);
-      if (files.ValueKind != JsonValueKind.Array) {
-        throw new LipException(
-            ErrorCodes.PkgDownloadFailed,
-            $"CurseForge lists the files of {id} in a form lip does not read.");
-      }
+    try {
+      Task<string> described = Start($"{ApiUrl}/mods/{project}");
+      Task<string> page = Page(0);
+      name = ProjectName(Data(await described, id), id);
 
-      foreach (JsonElement file in files.EnumerateArray()) {
-        if (Installable(file) is { } f) {
-          installable.Add(f);
+      // The pages after the one at hand, read ahead when the total is known.
+      Queue<Task<string>> ahead = new();
+      int next = PageSize;
+      int known = 0;
+      for (bool first = true; ; first = false) {
+        (JsonElement files, long? total) = Response(await page, id);
+        if (files.ValueKind != JsonValueKind.Array) {
+          throw new LipException(
+              ErrorCodes.PkgDownloadFailed,
+              $"CurseForge lists the files of {id} in a form lip does not read.");
         }
-      }
 
-      if (files.GetArrayLength() < PageSize) {
-        break;
+        foreach (JsonElement file in files.EnumerateArray()) {
+          if (Installable(file) is { } f) {
+            installable.Add(f);
+          }
+        }
+
+        if (files.GetArrayLength() < PageSize) {
+          break;
+        }
+
+        if (first && total is long count) {
+          // The page that ends the list holds fewer than PageSize files.
+          known = (int)(Math.Min(count, MaxAhead) / PageSize * PageSize);
+        }
+
+        while (next <= known && ahead.Count < PagesAtOnce) {
+          ahead.Enqueue(Page(next));
+          next += PageSize;
+        }
+
+        if (!ahead.TryDequeue(out Task<string>? following)) {
+          following = Page(next);
+          next += PageSize;
+        }
+
+        page = following;
+      }
+    }
+    finally {
+      await stop.CancelAsync();
+      try {
+        await Task.WhenAll(started);
+      }
+      catch (Exception) {
+        // What failed first is what the caller hears of.
       }
     }
 
@@ -122,12 +180,44 @@ internal sealed partial class CurseForgeApi {
     return null;
   }
 
-  private static JsonElement Data(string json, string id) {
+  private static string? ProjectName(JsonElement data, string id) {
+    if (data.ValueKind != JsonValueKind.Object
+        || !data.TryGetProperty("gameId", out JsonElement gameId)
+        || gameId.ValueKind != JsonValueKind.Number) {
+      throw new LipException(
+          ErrorCodes.PkgDownloadFailed,
+          $"CurseForge describes the project {id} in a form lip does not read.");
+    }
+
+    if (!gameId.TryGetInt32(out int game) || game != BedrockGameId) {
+      throw new LipException(
+          ErrorCodes.PkgDownloadFailed,
+          $"The project {id} of CurseForge is not one of Minecraft Bedrock.");
+    }
+
+    return data.TryGetProperty("name", out JsonElement n)
+        && n.ValueKind == JsonValueKind.String
+        ? n.GetString()
+        : null;
+  }
+
+  private static JsonElement Data(string json, string id) => Response(json, id).Data;
+
+  /// The member data of a response, and pagination.totalCount when it has one.
+  private static (JsonElement Data, long? Total) Response(string json, string id) {
     try {
       using JsonDocument document = JsonDocument.Parse(json);
-      if (document.RootElement.ValueKind == JsonValueKind.Object
-          && document.RootElement.TryGetProperty("data", out JsonElement data)) {
-        return data.Clone();
+      JsonElement root = document.RootElement;
+      if (root.ValueKind == JsonValueKind.Object
+          && root.TryGetProperty("data", out JsonElement data)) {
+        long? total = root.TryGetProperty("pagination", out JsonElement pagination)
+            && pagination.ValueKind == JsonValueKind.Object
+            && pagination.TryGetProperty("totalCount", out JsonElement count)
+            && count.ValueKind == JsonValueKind.Number
+            && count.TryGetInt64(out long n) && n >= 0
+            ? n
+            : null;
+        return (data.Clone(), total);
       }
     }
     catch (JsonException) {

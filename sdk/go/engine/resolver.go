@@ -49,6 +49,11 @@ func (a *assetHandle) Open() (archive.Source, error) {
 	return a.src, a.err
 }
 
+// settle keeps what fetching ahead found for the asset.
+func (a *assetHandle) settle(src archive.Source, err error) {
+	a.once.Do(func() { a.src, a.err = src, err })
+}
+
 // candidate is Candidate (protocol/lip-package.7.scd, "Resolution"): a package
 // with its selected entry, the archive it is in, the source it was resolved
 // for, and the assets of its entry, in order. It implements graph.Candidate.
@@ -145,7 +150,7 @@ func (r *resolver) newCandidate(id, variant string, version semver.Version, entr
 				if err := a.selfErr(); err != nil {
 					return nil, err
 				}
-				return archive.OpenEmbeddedZip(a.Source, src)
+				return r.storage.OpenEmbeddedZip(a.Source, src)
 			}
 		} else {
 			urls := asset.URLs
@@ -229,6 +234,9 @@ type resolver struct {
 	// checkGame: the operation chooses a game, so an installed package is
 	// a candidate only when it fits that game (installed.go).
 	checkGame bool
+	// parallelHost: the SourceProvider may be called in the background.
+	parallelHost bool
+	storage      *archive.Storage
 }
 
 func newResolver(ctx context.Context, p archiveProvider, env environment, onWarning func(string)) *resolver {
@@ -332,14 +340,14 @@ func (r *resolver) unfitInstalled(w *walk, c *candidate) bool {
 }
 
 // installedAt is installedFor the tag of a version of a remote repository.
-func (r *resolver) installedAt(source ref.Ref, v specVersion) *candidate {
+func (r *resolver) installedAt(ctx context.Context, source ref.Ref, v specVersion) *candidate {
 	r.installedMu.Lock()
 	none := len(r.installed) == 0
 	r.installedMu.Unlock()
 	if none {
 		return nil
 	}
-	commit, err := r.provider.VersionCommit(r.ctx, source.Target, v)
+	commit, err := r.provider.VersionCommit(ctx, source.Target, v)
 	if err != nil {
 		return nil
 	}
@@ -439,7 +447,7 @@ func (s *sequence) nextCandidate(ctx context.Context) (*candidate, error) {
 			if err != nil {
 				return nil, err
 			}
-			a, err := r.archives.do(source.Target, func() (*archiveHandle, error) {
+			a, err := r.archives.doCtx(w.ctx, source.Target, func() (*archiveHandle, error) {
 				return r.provider.Open(w.ctx, plain)
 			})
 			if err != nil {
@@ -479,7 +487,7 @@ func (s *sequence) nextCandidate(ctx context.Context) (*candidate, error) {
 		if provided && source.Variant != "" {
 			versKey += "#" + source.Variant
 		}
-		versions, err := r.versions.do(versKey, func() ([]specVersion, error) {
+		versions, err := r.versions.doCtx(w.ctx, versKey, func() ([]specVersion, error) {
 			return r.provider.ListVersions(w.ctx, source.Target, source.Variant)
 		})
 		if err != nil {
@@ -535,7 +543,7 @@ func (s *sequence) nextCandidate(ctx context.Context) (*candidate, error) {
 			r.lookAhead(s, position)
 		}
 		if !w.toothDependent {
-			if c := r.installedAt(source, v); c != nil {
+			if c := r.installedAt(w.ctx, source, v); c != nil {
 				s.lastArchiveSmall = false
 				if r.unfitInstalled(w, c) {
 					continue
@@ -547,7 +555,7 @@ func (s *sequence) nextCandidate(ctx context.Context) (*candidate, error) {
 		if r.provider.IsProvided(source.Target) && source.Variant != "" {
 			archKey = source.Target + "#" + source.Variant + "@" + v.Tag
 		}
-		a, err := r.archives.do(archKey, func() (*archiveHandle, error) {
+		a, err := r.archives.doCtx(w.ctx, archKey, func() (*archiveHandle, error) {
 			return r.provider.OpenVersion(w.ctx, source.Target, source.Variant, v)
 		})
 		if err != nil {
@@ -573,7 +581,7 @@ func (s *sequence) nextCandidate(ctx context.Context) (*candidate, error) {
 // commit the ref selects. Only a version tag gives it a tag version.
 func (r *resolver) resolvePinned(w *walk, gitRef ref.GitRef) (*candidate, error) {
 	source := w.source
-	commit, err := r.commits.do(ref.Fold(source.Target)+"@"+gitRef.String(), func() (string, error) {
+	commit, err := r.commits.doCtx(w.ctx, ref.Fold(source.Target)+"@"+gitRef.String(), func() (string, error) {
 		return r.provider.ResolveGitRef(w.ctx, source.Target, gitRef)
 	})
 	var a *archiveHandle
@@ -591,7 +599,7 @@ func (r *resolver) resolvePinned(w *walk, gitRef ref.GitRef) (*candidate, error)
 		if gitRef.Kind == ref.GitRefVersion {
 			// The archive of a version ref is named like that of the same
 			// version without a ref.
-			a, err = r.archives.do(source.Target+"@"+gitRef.String()+" "+commit, func() (*archiveHandle, error) {
+			a, err = r.archives.doCtx(w.ctx, source.Target+"@"+gitRef.String()+" "+commit, func() (*archiveHandle, error) {
 				h, err := r.provider.OpenCommit(w.ctx, source.Target, commit)
 				if err != nil {
 					return nil, err
@@ -601,7 +609,7 @@ func (r *resolver) resolvePinned(w *walk, gitRef ref.GitRef) (*candidate, error)
 				return &named, nil
 			})
 		} else {
-			a, err = r.archives.do(source.Target+"@rev:"+commit, func() (*archiveHandle, error) {
+			a, err = r.archives.doCtx(w.ctx, source.Target+"@rev:"+commit, func() (*archiveHandle, error) {
 				return r.provider.OpenCommit(w.ctx, source.Target, commit)
 			})
 		}
@@ -632,7 +640,7 @@ func (r *resolver) resolvePinned(w *walk, gitRef ref.GitRef) (*candidate, error)
 // or nil.
 func (r *resolver) resolveArchive(w *walk, a *archiveHandle, tagVersion *semver.Version) (*candidate, error) {
 	source := w.source
-	d, err := r.documents.do(a.Key, func() (*packageDocument, error) {
+	d, err := r.documents.doCtx(w.ctx, a.Key, func() (*packageDocument, error) {
 		if f := r.onRead.Load(); f != nil {
 			(*f)(a.Key)
 		}

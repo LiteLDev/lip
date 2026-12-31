@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 	"unicode/utf16"
@@ -162,7 +163,9 @@ func (t *Transaction) WriteFile(rel string, content io.Reader) error {
 // copy is Stream.CopyToAsync with a cancellation token: chunks of 81920
 // bytes.
 func (t *Transaction) copy(w io.Writer, r io.Reader) error {
-	buf := make([]byte, 81920)
+	bp := copyBuffers.Get().(*[]byte)
+	defer copyBuffers.Put(bp)
+	buf := *bp
 	for {
 		if err := t.opts.Context.Err(); err != nil {
 			return err
@@ -184,6 +187,8 @@ func (t *Transaction) copy(w io.Writer, r io.Reader) error {
 		}
 	}
 }
+
+var copyBuffers = sync.Pool{New: func() any { b := make([]byte, 81920); return &b }}
 
 // DeleteFile deletes a file: renames it to a backup, deleted at commit.
 func (t *Transaction) DeleteFile(rel string) error { return t.backup(t.abs(rel)) }

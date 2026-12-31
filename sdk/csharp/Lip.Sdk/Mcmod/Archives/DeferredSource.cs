@@ -15,5 +15,12 @@ internal class DeferredSource(Func<Task<ISource>> open) : ISource {
 
   public async Task Prefetch(IEnumerable<string> keys) => await (await GetSource()).Prefetch(keys);
 
+  /// The source, opened now unless it is.
+  public Task<ISource> Opened() => GetSource();
+
+  /// The source when it has been opened; null otherwise.
+  public ISource? IfOpened =>
+      _source.IsValueCreated && _source.Value.IsCompletedSuccessfully ? _source.Value.Result : null;
+
   private Task<ISource> GetSource() => _source.Value;
 }

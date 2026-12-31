@@ -69,14 +69,15 @@ public sealed class Engine {
       CancellationToken cancellationToken = default) =>
       Run(
           s => s.Plan(update, requests, ToMcmod(new OperationOptions(DryRun: true), cancellationToken)),
-          cancellationToken);
+          cancellationToken, Phase.Plan);
 
   /// Installs requests (protocol/lip-install.1.scd).
   public Task InstallAsync(
       IReadOnlyList<string> requests,
       OperationOptions options,
       CancellationToken cancellationToken = default) =>
-      Run(s => s.Install(requests, ToMcmod(options, cancellationToken)), cancellationToken);
+      Run(s => s.Install(requests, ToMcmod(options, cancellationToken)), cancellationToken,
+          PhaseOf(options));
 
   /// Updates requests, or all explicitly installed packages when requests is empty
   /// (protocol/lip-update.1.scd).
@@ -90,7 +91,8 @@ public sealed class Engine {
           "An update has no form without dependencies.");
     }
 
-    return Run(s => s.Update(requests, ToMcmod(options, cancellationToken)), cancellationToken);
+    return Run(s => s.Update(requests, ToMcmod(options, cancellationToken)), cancellationToken,
+          PhaseOf(options));
   }
 
   /// Uninstalls requests (protocol/lip-uninstall.1.scd).
@@ -98,7 +100,8 @@ public sealed class Engine {
       IReadOnlyList<string> requests,
       OperationOptions options,
       CancellationToken cancellationToken = default) =>
-      Run(s => s.Uninstall(requests, ToMcmod(options, cancellationToken)), cancellationToken);
+      Run(s => s.Uninstall(requests, ToMcmod(options, cancellationToken)), cancellationToken,
+          PhaseOf(options));
 
   /// Plans a single-transaction atomic workspace setup without modifying the workspace and
   /// without calling Confirmer (protocol/lip-setup.1.scd; protocol/lip-sdk.3.scd, "Workspace setup").
@@ -108,7 +111,7 @@ public sealed class Engine {
     (McmodSetupRequest internalReq, IReadOnlyList<string> extras) = ParseSetupRequest(request);
     return Run(
         s => s.PlanSetup(internalReq, extras, ToMcmod(new OperationOptions(DryRun: true), cancellationToken)),
-        cancellationToken);
+        cancellationToken, Phase.Plan);
   }
 
   /// Carries out a single-transaction atomic workspace setup (protocol/lip-setup.1.scd;
@@ -120,7 +123,7 @@ public sealed class Engine {
     (McmodSetupRequest internalReq, IReadOnlyList<string> extras) = ParseSetupRequest(request);
     return Run(
         s => s.Setup(internalReq, extras, ToMcmod(options, cancellationToken)),
-        cancellationToken);
+        cancellationToken, PhaseOf(options));
   }
 
   /// Lists installed packages as explicit and implicit "&lt;identity&gt;@&lt;version&gt;"
@@ -331,35 +334,62 @@ public sealed class Engine {
       new(options.DryRun, cancellationToken, IgnoreScripts: options.IgnoreScripts,
           NoDependencies: options.NoDependencies);
 
-  private async Task Run(Func<McmodService, Task> operation, CancellationToken cancellationToken) =>
+  private static Phase PhaseOf(OperationOptions options) =>
+      options is { DryRun: true } ? Phase.Plan : Phase.Apply;
+
+  private async Task Run(
+      Func<McmodService, Task> operation, CancellationToken cancellationToken,
+      Phase phase = Phase.Other) =>
       await Run<bool>(async service => {
         await operation(service);
         return true;
-      }, cancellationToken);
+      }, cancellationToken, phase);
 
   private async Task<T> Run<T>(
-      Func<McmodService, Task<T>> operation, CancellationToken cancellationToken) {
+      Func<McmodService, Task<T>> operation, CancellationToken cancellationToken,
+      Phase phase = Phase.Other) {
     HostEnvironment.Use(_host.Environment);
-    McmodService service = CreateService();
+    Session session = phase == Phase.Other ? new Session() : _network.Take(() => new Session());
+    McmodService service = CreateService(session);
+    OperationScope scope = new(
+        cancellationToken, new BlobStore(_fs, _host.Environment.CacheDir));
+    scope.Enter();
     try {
-      return await operation(service);
+      T result = await operation(service);
+      if (phase == Phase.Plan) {
+        _network.Keep(new Session(session.Archives.Handover(), session.Resolver.Handover()));
+      }
+
+      return result;
     }
     catch (OperationCanceledException ex) when (cancellationToken.IsCancellationRequested) {
+      throw new LipException(ErrorCodes.PkgTaskCancelled, "The operation was cancelled.", ex);
+    }
+    catch (Exception ex) when (Options.Concurrent && cancellationToken.IsCancellationRequested
+        && ex is not LipException { Code: ErrorCodes.PkgTaskCancelled }) {
+      // What a host or the network threw because the call was cancelled.
       throw new LipException(ErrorCodes.PkgTaskCancelled, "The operation was cancelled.", ex);
     }
     catch (ArgumentException ex) {
       throw new LipException(ErrorCodes.PkgInvalidArgument, ex.Message, ex);
     }
+    finally {
+      await scope.End();
+    }
   }
 
-  internal McmodService CreateService() {
+  internal McmodService CreateService() => CreateService(new Session());
+
+  private McmodService CreateService(Session session) {
     Url? githubProxy = string.IsNullOrEmpty(_network.GithubProxyValue)
         ? null
         : Url.Parse(_network.GithubProxyValue);
     FileDownloader fileDownloader = new(_ui, githubProxy, _host.Environment);
     IArchiveProvider archiveProvider = SdkTestHooks.ArchiveProviderFor(_host.Environment)
         ?? new ArchiveProvider(
-            _network.Git, _cache, _fs, fileDownloader, _network.Archives, _host.SourceProvider);
+            _network.Git, _cache, _fs, fileDownloader, session.Archives, _host.SourceProvider) {
+          Memoize = true,
+        };
     return new McmodService(
         _fs,
         _ui,
@@ -368,7 +398,7 @@ public sealed class Engine {
         new ArchiveReader(),
         new McmodInstaller(_fs, _host.CommandRunner, _ui, _host.Reporter, _host.AssetHandler),
         () => Workspace,
-        resolverCache: _network.Resolver,
+        resolverCache: session.Resolver,
         readLoaderSupport: ct => LoaderSupport.ReadAsync(_cache, ct),
         gameProvider: _host.GameProvider,
         confirmer: _host.Confirmer,
@@ -377,11 +407,30 @@ public sealed class Engine {
         sourceProvider: _host.SourceProvider);
   }
 
+  private enum Phase {
+    Other,
+    Plan,
+    Apply,
+  }
+
+  /// What one operation read of the network that may change: version tags and the like.
+  private sealed record Session(ArchiveMemory Archives, ResolverCache Resolver) {
+    public Session() : this(new ArchiveMemory(), new ResolverCache()) {
+    }
+  }
+
+  /// What the operations of an engine share. Version tags and other changeable answers are
+  /// reused only within one operation and from a plan by the operation that follows it.
   internal sealed class NetworkCache(
       string? githubProxyValue, Url? githubProxy, IEnvironment environment) {
+    private object? _planned;
+
     public string? GithubProxyValue { get; } = githubProxyValue;
     public GitRemoteClient Git { get; } = new(githubProxy, GitObjectCache.Shared, environment);
-    public ArchiveMemory Archives { get; } = new();
-    public ResolverCache Resolver { get; } = new();
+
+    internal T Take<T>(Func<T> fresh) where T : class =>
+        Interlocked.Exchange(ref _planned, null) as T ?? fresh();
+
+    internal void Keep(object planned) => Volatile.Write(ref _planned, planned);
   }
 }

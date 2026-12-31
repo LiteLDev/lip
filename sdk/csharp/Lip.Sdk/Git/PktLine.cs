@@ -12,7 +12,7 @@ internal enum PktLineType {
 }
 
 /// Reads git pkt-lines. The payload of the last data line is valid until the next read.
-internal sealed class PktLineReader(Stream stream) {
+internal sealed class PktLineReader(Stream stream, CancellationToken cancellationToken = default) {
   public const int MaxLineLength = 65520;
 
   private readonly Stream _stream = stream;
@@ -35,7 +35,8 @@ internal sealed class PktLineReader(Stream stream) {
   public async Task<PktLineType> Read() {
     Payload = ReadOnlyMemory<byte>.Empty;
 
-    int headerLength = await _stream.ReadAtLeastAsync(_header, 4, throwOnEndOfStream: false);
+    int headerLength = await _stream.ReadAtLeastAsync(
+        _header, 4, throwOnEndOfStream: false, cancellationToken);
     if (headerLength == 0) {
       return PktLineType.EndOfStream;
     }
@@ -66,7 +67,7 @@ internal sealed class PktLineReader(Stream stream) {
     }
 
     try {
-      await _stream.ReadExactlyAsync(_buffer.AsMemory(0, length - 4));
+      await _stream.ReadExactlyAsync(_buffer.AsMemory(0, length - 4), cancellationToken);
     }
     catch (EndOfStreamException ex) {
       throw new GitProtocolException("The response ended in the middle of a pkt-line payload.", ex);

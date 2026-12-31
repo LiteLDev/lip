@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/LiteLDev/lip/sdk/go/internal/par"
 )
 
 // ZipSource is the files of a ZIP archive, read strictly as
@@ -34,7 +36,11 @@ type ZipSource struct {
 	keys    []string
 	entries map[string]*zipEntry
 	// prefetched are the files extracted by Prefetch, by key.
-	prefetched map[string][]byte
+	prefetched map[string]*blob
+	// storage holds extracted data beyond memory; fixed: the content never
+	// changes.
+	storage *Storage
+	fixed   bool
 }
 
 // zipOpener opens the archive: its content, size, identity and a closer.
@@ -143,31 +149,50 @@ func NewCachedZipSource(content []byte, description string) (*ZipSource, error) 
 // Prefetch is ZipSource.Prefetch: extracts the given files now, so that a
 // damaged file or one compressed with an unsupported method fails
 // here rather than when it is read.
-func (s *ZipSource) Prefetch(_ context.Context, keys []string) error {
+func (s *ZipSource) Prefetch(ctx context.Context, keys []string) error {
+	var todo []string
+	seen := map[string]bool{}
+	s.mu.Lock()
 	for _, key := range keys {
-		s.mu.Lock()
-		_, done := s.prefetched[key]
-		s.mu.Unlock()
-		if done {
-			continue
+		if _, done := s.prefetched[key]; !done && !seen[key] {
+			seen[key] = true
+			todo = append(todo, key)
 		}
+	}
+	s.mu.Unlock()
+	limit := 1
+	if len(todo) >= 4 {
+		limit = par.Workers()
+	}
+	return par.ForEach(len(todo), limit, func(i int) error {
+		if ctx != nil && s.storage != nil {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+		}
+		key := todo[i]
 		r, err := s.open1(key)
 		if err != nil {
 			return err
 		}
-		content, err := io.ReadAll(r)
-		r.Close()
-		if err != nil {
-			return err
+		defer r.Close()
+		var content *blob
+		if w, size, ok := s.window(key); ok && s.storage != nil {
+			content = &blob{view: w, size: size}
+		} else {
+			hint, _ := s.Size(key)
+			if content, err = s.storage.store(r, hint); err != nil {
+				return err
+			}
 		}
 		s.mu.Lock()
 		if s.prefetched == nil {
-			s.prefetched = map[string][]byte{}
+			s.prefetched = map[string]*blob{}
 		}
 		s.prefetched[key] = content
 		s.mu.Unlock()
-	}
-	return nil
+		return nil
+	})
 }
 
 func fileOpener(path string) zipOpener {
@@ -307,7 +332,7 @@ func (s *ZipSource) Open(key string) (io.ReadCloser, error) {
 	content, ok := s.prefetched[key]
 	s.mu.Unlock()
 	if ok {
-		return io.NopCloser(bytes.NewReader(content)), nil
+		return content.reader(), nil
 	}
 	return s.open1(key)
 }

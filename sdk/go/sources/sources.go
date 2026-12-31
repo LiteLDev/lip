@@ -17,6 +17,7 @@ import (
 	"github.com/LiteLDev/lip/sdk/go/internal/archive"
 	"github.com/LiteLDev/lip/sdk/go/internal/gitproto"
 	"github.com/LiteLDev/lip/sdk/go/internal/hostenv"
+	"github.com/LiteLDev/lip/sdk/go/internal/hoststream"
 	"github.com/LiteLDev/lip/sdk/go/internal/httpclient"
 )
 
@@ -57,6 +58,22 @@ func (a *archiveAdapter) Open(ctx context.Context, file string) ([]byte, error) 
 	}
 	return data, nil
 }
+
+// OpenStream implements host.StreamArchiveReader.
+func (a *archiveAdapter) OpenStream(ctx context.Context, file string) (io.ReadCloser, error) {
+	if ctx != nil {
+		if err := ctx.Err(); err != nil {
+			return nil, &lip.Error{Code: lip.CodeTaskCancelled, Message: err.Error(), Err: err}
+		}
+	}
+	rc, err := a.src.Open(file)
+	if err != nil {
+		return nil, wrapArchiveError(err)
+	}
+	return hoststream.Stream(ctx, rc, wrapArchiveError), nil
+}
+
+var _ host.StreamArchiveReader = (*archiveAdapter)(nil)
 
 func (a *archiveAdapter) Close() error { return nil }
 

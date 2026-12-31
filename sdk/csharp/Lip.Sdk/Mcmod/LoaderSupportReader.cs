@@ -145,18 +145,26 @@ internal sealed class LoaderSupport {
     }
 
     try {
-      IFlurlRequest request = HostEnvironment.Request(url)
-          .WithTimeout(s_timeout)
-          .AllowHttpStatus(304);
-      if (cached is not null && etag is not null) {
-        request = request.WithHeader("If-None-Match", etag);
+      using IFlurlResponse response = await HttpRetry.Send(() => {
+        IFlurlRequest request = HostEnvironment.Request(url)
+            .WithTimeout(s_timeout)
+            .AllowHttpStatus("304,429,503");
+        if (cached is not null && etag is not null) {
+          request = request.WithHeader("If-None-Match", etag);
+        }
+
+        if (cached is not null && lastModified is not null) {
+          request = request.WithHeader("If-Modified-Since", lastModified);
+        }
+
+        return request.GetAsync(cancellationToken: cancellationToken);
+      }, cancellationToken);
+      if (HttpRetry.IsRetryable(response.StatusCode)) {
+        throw new HttpRequestException(
+            $"The server answered HTTP {response.StatusCode}.", null,
+            (System.Net.HttpStatusCode)response.StatusCode);
       }
 
-      if (cached is not null && lastModified is not null) {
-        request = request.WithHeader("If-Modified-Since", lastModified);
-      }
-
-      using IFlurlResponse response = await request.GetAsync(cancellationToken: cancellationToken);
       string? resEtag = response.Headers.TryGetFirst("ETag", out string? e) ? e : null;
       string? resLm = response.Headers.TryGetFirst("Last-Modified", out string? lm) ? lm : null;
       if (response.StatusCode == 304 && cached is not null) {

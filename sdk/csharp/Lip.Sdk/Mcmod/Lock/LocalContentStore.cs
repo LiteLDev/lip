@@ -38,13 +38,77 @@ internal sealed class LocalContentStore(IFileSystem fs) {
     string path = PathOf(root, archive);
     if (!_fs.File.Exists(path)) {
       _fs.Directory.CreateDirectory(Directory(root));
-      string temporary = path + ".tmp";
-      _fs.File.WriteAllBytes(temporary, archive);
-      _fs.File.Move(temporary, path, overwrite: true);
-      RunTrace.Write("workspace", $"Kept the archive of a content package as {path}");
+      string temporary = TemporaryPath(root);
+      try {
+        _fs.File.WriteAllBytes(temporary, archive);
+        Publish(temporary, path);
+      }
+      finally {
+        Discard(temporary);
+      }
     }
 
     return Ref.FromFile(path);
+  }
+
+  /// The file that holds the archive of a SHA-256.
+  public string PathOfHash(string root, string hash) => _fs.Path.Join(Directory(root), hash);
+
+  /// Store, copying the archive from a blob whose SHA-256 is hash.
+  public async Task<Ref> StoreAsync(
+      string root, Blob archive, string hash, CancellationToken cancellationToken) {
+    string path = PathOfHash(root, hash);
+    if (!_fs.File.Exists(path)) {
+      _fs.Directory.CreateDirectory(Directory(root));
+      string temporary = TemporaryPath(root);
+      try {
+        await using (Stream output = _fs.File.Open(
+            temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None)) {
+          await using Stream content = archive.Open();
+          await content.CopyToAsync(output, cancellationToken);
+        }
+
+        Publish(temporary, path);
+      }
+      finally {
+        Discard(temporary);
+      }
+    }
+
+    return Ref.FromFile(path);
+  }
+
+  /// The SHA-256 of an archive in lowercase hexadecimal.
+  public static async Task<string> HashAsync(Blob archive, CancellationToken cancellationToken) {
+    await using Stream content = archive.Open();
+    return Convert.ToHexStringLower(await SHA256.HashDataAsync(content, cancellationToken));
+  }
+
+  private string TemporaryPath(string root) =>
+      _fs.Path.Join(Directory(root), $"{Guid.NewGuid():N}.tmp");
+
+  private void Publish(string temporary, string path) {
+    try {
+      _fs.File.Move(temporary, path, overwrite: true);
+    }
+    catch (Exception ex) when (FileSystemExtensions.IsFileError(ex) && _fs.File.Exists(path)) {
+      // Another writer stored the same archive meanwhile.
+      return;
+    }
+
+    RunTrace.Write("workspace", $"Kept the archive of a content package as {path}");
+  }
+
+  private void Discard(string temporary) {
+    try {
+      if (_fs.File.Exists(temporary)) {
+        _fs.File.Delete(temporary);
+      }
+    }
+    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+      // Prune can retry. Do not mask the original error or cancellation.
+      RunTrace.Write("workspace", $"Cannot delete {temporary}: {ex.Message}");
+    }
   }
 
   /// Stage the archive in .lip/local until both ZIPs are closed and its final hash is known.

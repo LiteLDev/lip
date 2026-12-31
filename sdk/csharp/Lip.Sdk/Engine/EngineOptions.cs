@@ -1,16 +1,41 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Lip.Sdk.Versions;
 
 namespace Lip.Sdk.Engine;
 
 /// Environment options for opening an Engine (protocol/lip-sdk.3.scd, "engine"): Side is "server" or
-/// "client".
+/// "client". Concurrent lets operations on one workspace overlap (protocol/lip-sdk.3.scd,
+/// "Concurrent operations").
+[method: JsonConstructor]
 public sealed record EngineOptions(
     string Side,
     string Platform,
     string? GithubProxy = null,
     bool LegacyRoleVariants = false,
-    IReadOnlyList<string>? ProtectedDirs = null) {
+    IReadOnlyList<string>? ProtectedDirs = null,
+    bool Concurrent = false) {
+  /// The options without Concurrent, which is false. It is kept for hosts compiled against an SDK
+  /// without Concurrent, and has no optional parameter: calls that leave one out choose the other
+  /// constructor.
+  public EngineOptions(
+      string Side,
+      string Platform,
+      string? GithubProxy,
+      bool LegacyRoleVariants,
+      IReadOnlyList<string>? ProtectedDirs)
+      : this(Side, Platform, GithubProxy, LegacyRoleVariants, ProtectedDirs, false) {
+  }
+
+  /// Every member but Concurrent, for the same hosts.
+  public void Deconstruct(
+      out string Side,
+      out string Platform,
+      out string? GithubProxy,
+      out bool LegacyRoleVariants,
+      out IReadOnlyList<string>? ProtectedDirs) =>
+      (Side, Platform, GithubProxy, LegacyRoleVariants, ProtectedDirs, _) = this;
+
   internal static EngineOptions Server { get; } = new("server", "win-x64");
 }
 

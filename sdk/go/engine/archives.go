@@ -20,6 +20,7 @@ import (
 	"github.com/LiteLDev/lip/sdk/go/internal/dirs"
 	"github.com/LiteLDev/lip/sdk/go/internal/fetch"
 	"github.com/LiteLDev/lip/sdk/go/internal/gitproto"
+	"github.com/LiteLDev/lip/sdk/go/internal/hoststream"
 	"github.com/LiteLDev/lip/sdk/go/internal/pkgmodel"
 	"github.com/LiteLDev/lip/sdk/go/internal/ref"
 	"github.com/LiteLDev/lip/sdk/go/internal/report"
@@ -122,6 +123,29 @@ type provider struct {
 	side           string
 	platform       string
 	gameVersion    *versions.GameVersion
+	// session is that of the call, or nil.
+	session *session
+	// parallelHost: the SourceProvider may be called concurrently.
+	parallelHost bool
+}
+
+func (p *provider) storage() *archive.Storage {
+	if p.session == nil {
+		return nil
+	}
+	return p.session.storage
+}
+
+func (p *provider) providedMemo() *providedMemo {
+	if p.session == nil {
+		return nil
+	}
+	return p.session.provided
+}
+
+// queryKey names a query of the SourceProvider.
+func (p *provider) queryKey(spec, variant string) string {
+	return spec + "#" + variant + " " + p.side + " " + p.platform + " " + gameString(p.gameVersion)
 }
 
 func newProvider(git gitRemote, cache *fetch.HTTPCache, proxy string, client *http.Client) *provider {
@@ -152,6 +176,7 @@ func (p *provider) sourceQuery(spec, variant string) host.SourceQuery {
 type providedArchiveSource struct {
 	manifest []byte
 	inner    host.ArchiveReader
+	ctx      context.Context
 }
 
 func (s *providedArchiveSource) Keys() []string {
@@ -178,11 +203,19 @@ func (s *providedArchiveSource) Open(key string) (io.ReadCloser, error) {
 	if s.inner == nil {
 		return nil, archive.ErrNoFile
 	}
-	data, err := s.inner.Open(context.Background(), key)
-	if err != nil {
-		return nil, err
+	ctx := s.ctx
+	if ctx == nil {
+		ctx = context.Background()
 	}
-	return io.NopCloser(bytes.NewReader(data)), nil
+	return hoststream.Open(ctx, s.inner, key)
+}
+
+// callContext is the context of the whole call, for reads that outlive ctx.
+func (p *provider) callContext(ctx context.Context) context.Context {
+	if p.session != nil {
+		return p.session.ctx
+	}
+	return context.Background()
 }
 
 func (s *providedArchiveSource) Size(key string) (int64, bool) {
@@ -215,9 +248,9 @@ func (p *provider) Open(ctx context.Context, target ref.Ref) (*archiveHandle, er
 				return openPackageFile(target.Target, path)
 			}
 			if isModpackFile(path) {
-				return openFile(target.Target, path)
+				return p.openFile(target.Target, path)
 			}
-			if h, err := openFile(target.Target, path); err == nil {
+			if h, err := p.openFile(target.Target, path); err == nil {
 				if sourceHasPackageFile(h.Source) || p.sourceProvider == nil {
 					return h, nil
 				}
@@ -235,7 +268,7 @@ func (p *provider) Open(ctx context.Context, target ref.Ref) (*archiveHandle, er
 		if isPackageFile(path) {
 			return openPackageFile(target.Target, path)
 		}
-		return openFile(target.Target, path)
+		return p.openFile(target.Target, path)
 	default:
 		return nil, fmt.Errorf("Internal error: %s is a remote repository, which the package manager opens by version or"+
 			" commit, not as a URL or local path.", target)
@@ -244,6 +277,24 @@ func (p *provider) Open(ctx context.Context, target ref.Ref) (*archiveHandle, er
 
 func (p *provider) openLocalProvidedOrFallback(ctx context.Context, key, path string,
 	fallback func() (*archiveHandle, error)) (*archiveHandle, error) {
+	read := func() (*archiveHandle, error) { return p.readLocalProvided(ctx, key, path) }
+	var h *archiveHandle
+	var err error
+	if m := p.providedMemo(); m != nil {
+		h, err = m.packages.doCtx(ctx, "local "+p.queryKey(key, ""), read)
+	} else {
+		h, err = read()
+	}
+	if err != nil {
+		return nil, err
+	}
+	if h == nil {
+		return fallback()
+	}
+	return h, nil
+}
+
+func (p *provider) readLocalProvided(ctx context.Context, key, path string) (*archiveHandle, error) {
 	provided, err := p.sourceProvider.ReadLocal(ctx, path, p.side, p.platform)
 	if err != nil {
 		if ctx != nil && ctx.Err() != nil {
@@ -252,9 +303,9 @@ func (p *provider) openLocalProvidedOrFallback(ctx context.Context, key, path st
 		return nil, &hostErr{err: err}
 	}
 	if provided == nil {
-		return fallback()
+		return nil, nil
 	}
-	src := &providedArchiveSource{manifest: bytes.Clone(provided.Manifest), inner: provided.Archive}
+	src := &providedArchiveSource{manifest: bytes.Clone(provided.Manifest), inner: provided.Archive, ctx: p.callContext(ctx)}
 	return &archiveHandle{
 		Key:              key,
 		Source:           src,
@@ -332,27 +383,12 @@ func (p *provider) OpenCommit(ctx context.Context, spec, commit string) (*archiv
 
 func (p *provider) ListVersions(ctx context.Context, spec, variant string) ([]specVersion, error) {
 	if p.IsProvided(spec) {
-		pvs, err := p.sourceProvider.ListVersions(ctx, p.sourceQuery(spec, variant))
-		if err != nil {
-			if ctx != nil && ctx.Err() != nil {
-				return nil, ctx.Err()
-			}
-			return nil, &hostErr{err: err}
+		if m := p.providedMemo(); m != nil {
+			return m.versions.doCtx(ctx, p.queryKey(spec, variant), func() ([]specVersion, error) {
+				return p.listProvided(ctx, spec, variant)
+			})
 		}
-		var out []specVersion
-		for _, pv := range pvs {
-			v, err := semver.ParseStrict(strings.TrimPrefix(strings.TrimSpace(pv.Version), "v"))
-			if err != nil {
-				continue
-			}
-			out = append(out, specVersion{Version: v, Tag: pv.Version})
-		}
-		slices.SortStableFunc(out, func(a, b specVersion) int {
-			return semver.CompareTagVersions(
-				semver.TagVersion{Version: a.Version, Tag: a.Tag},
-				semver.TagVersion{Version: b.Version, Tag: b.Tag})
-		})
-		return out, nil
+		return p.listProvided(ctx, spec, variant)
 	}
 	tagged, err := p.taggedVersions(ctx, spec)
 	if err != nil {
@@ -365,24 +401,38 @@ func (p *provider) ListVersions(ctx context.Context, spec, variant string) ([]sp
 	return out, nil
 }
 
+func (p *provider) listProvided(ctx context.Context, spec, variant string) ([]specVersion, error) {
+	pvs, err := p.sourceProvider.ListVersions(ctx, p.sourceQuery(spec, variant))
+	if err != nil {
+		if ctx != nil && ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, &hostErr{err: err}
+	}
+	var out []specVersion
+	for _, pv := range pvs {
+		v, err := semver.ParseStrict(strings.TrimPrefix(strings.TrimSpace(pv.Version), "v"))
+		if err != nil {
+			continue
+		}
+		out = append(out, specVersion{Version: v, Tag: pv.Version})
+	}
+	slices.SortStableFunc(out, func(a, b specVersion) int {
+		return semver.CompareTagVersions(
+			semver.TagVersion{Version: a.Version, Tag: a.Tag},
+			semver.TagVersion{Version: b.Version, Tag: b.Tag})
+	})
+	return out, nil
+}
+
 func (p *provider) OpenVersion(ctx context.Context, spec, variant string, version specVersion) (*archiveHandle, error) {
 	if p.IsProvided(spec) {
-		pkg, err := p.sourceProvider.ReadPackage(ctx, p.sourceQuery(spec, variant), version.Tag)
-		if err != nil {
-			if ctx != nil && ctx.Err() != nil {
-				return nil, ctx.Err()
-			}
-			return nil, &hostErr{err: err}
+		if m := p.providedMemo(); m != nil {
+			return m.packages.doCtx(ctx, p.queryKey(spec, variant)+"@"+version.Tag, func() (*archiveHandle, error) {
+				return p.readProvided(ctx, spec, variant, version)
+			})
 		}
-		if pkg == nil {
-			return nil, unavailablef(nil, "%s has no version %s.", spec, version.Version)
-		}
-		src := &providedArchiveSource{manifest: bytes.Clone(pkg.Manifest), inner: pkg.Archive}
-		return &archiveHandle{
-			Key:    spec + "@" + version.Version.String(),
-			Source: src,
-			Commit: "", // packages from SourceProvider have no commit in state.json
-		}, nil
+		return p.readProvided(ctx, spec, variant, version)
 	}
 	tagged, err := p.taggedVersions(ctx, spec)
 	if err != nil {
@@ -396,51 +446,114 @@ func (p *provider) OpenVersion(ctx context.Context, spec, variant string, versio
 	return nil, unavailablef(nil, "%s has no version tag %s (any more). Check the version.", spec, version.Tag)
 }
 
-func (p *provider) Forget(url string) error { return p.cache.Forget(url) }
+func (p *provider) readProvided(ctx context.Context, spec, variant string, version specVersion) (*archiveHandle, error) {
+	pkg, err := p.sourceProvider.ReadPackage(ctx, p.sourceQuery(spec, variant), version.Tag)
+	if err != nil {
+		if ctx != nil && ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, &hostErr{err: err}
+	}
+	if pkg == nil {
+		return nil, unavailablef(nil, "%s has no version %s.", spec, version.Version)
+	}
+	src := &providedArchiveSource{manifest: bytes.Clone(pkg.Manifest), inner: pkg.Archive, ctx: p.callContext(ctx)}
+	return &archiveHandle{
+		Key:    spec + "@" + version.Version.String(),
+		Source: src,
+		Commit: "", // packages from SourceProvider have no commit in state.json
+	}, nil
+}
+
+// Forget forgets the cached download of url, once per call.
+func (p *provider) Forget(url string) error {
+	if s := p.session; s != nil {
+		s.mu.Lock()
+		done := s.forgotten[url]
+		s.mu.Unlock()
+		if done {
+			return nil
+		}
+		if err := p.cache.Forget(url); err != nil {
+			return err
+		}
+		s.mu.Lock()
+		if s.forgotten == nil {
+			s.forgotten = map[string]bool{}
+		}
+		s.forgotten[url] = true
+		s.mu.Unlock()
+		return nil
+	}
+	return p.cache.Forget(url)
+}
 
 func (p *provider) OpenAsset(ctx context.Context, urls []string) (archive.Source, error) {
-	var opened string
-	validate, content := readValidatedZip()
-	path, err := p.cache.DownloadZipNamed(ctx, urls, p.proxy, p.client, validate)
-	if err != nil {
-		return nil, archiveError(err)
-	}
-	for _, u := range urls {
-		if base, _, _ := strings.Cut(u, "#"); p.cache.Path(fetch.HTTPKey(base)) == path {
-			opened = u
-			break
+	open := func() (archive.Source, error) {
+		var opened string
+		v := &validatedZip{storage: p.storage()}
+		path, err := p.cache.DownloadZipNamed(ctx, urls, p.proxy, p.client, v.validate)
+		if err != nil {
+			return nil, archiveError(err)
 		}
+		for _, u := range urls {
+			if base, _, _ := strings.Cut(u, "#"); p.cache.Path(fetch.HTTPKey(base)) == path {
+				opened = u
+				break
+			}
+		}
+		src, err := v.zip.Source(path, fmt.Sprintf("the download of %s (%s)", opened, path))
+		if err != nil {
+			return nil, err
+		}
+		return src, nil
 	}
-	return archive.NewCachedZipSource(*content, fmt.Sprintf("the download of %s (%s)", opened, path))
+	if p.session == nil {
+		return open()
+	}
+	return p.session.zips.doCtx(ctx, strings.Join(urls, "\n"), open)
 }
 
 func (p *provider) openURL(ctx context.Context, url string) (*archiveHandle, error) {
-	validate, content := readValidatedZip()
-	path, err := p.cache.DownloadZipURLNamed(ctx, url, p.proxy, p.client, validate)
-	if err != nil {
-		return nil, archiveError(err)
+	open := func() (archive.Source, error) {
+		v := &validatedZip{storage: p.storage()}
+		path, err := p.cache.DownloadZipURLNamed(ctx, url, p.proxy, p.client, v.validate)
+		if err != nil {
+			return nil, archiveError(err)
+		}
+		src, err := v.zip.Source(path, fmt.Sprintf("the download of %s (%s)", url, path))
+		if err != nil {
+			return nil, err
+		}
+		return src, nil
 	}
-	src, err := archive.NewCachedZipSource(*content, fmt.Sprintf("the download of %s (%s)", url, path))
+	var src archive.Source
+	var err error
+	if p.session == nil {
+		src, err = open()
+	} else {
+		src, err = p.session.zips.doCtx(ctx, "url "+url, open)
+	}
 	if err != nil {
 		return nil, err
 	}
 	return &archiveHandle{Key: url, Source: src}, nil
 }
 
-func readValidatedZip() (validate fetch.ValidateFunc, content *[]byte) {
-	content = new([]byte)
-	validate = func(path, subject string) error {
-		b, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		if err := archive.ValidateZipReader(bytes.NewReader(b), int64(len(b)), subject); err != nil {
-			return err
-		}
-		*content = b
-		return nil
+// validatedZip keeps the download that passed validation.
+type validatedZip struct {
+	storage *archive.Storage
+	zip     *archive.CachedZip
+}
+
+func (v *validatedZip) validate(path, subject string) error {
+	// A download just made is moved into the cache after validation.
+	z, err := v.storage.ReadCachedZip(path, subject, !strings.HasSuffix(path, ".tmp"))
+	if err != nil {
+		return err
 	}
-	return validate, content
+	v.zip = z
+	return nil
 }
 
 func openDirectory(key, path string) (*archiveHandle, error) {
@@ -471,8 +584,8 @@ func openPackageFile(key, path string) (*archiveHandle, error) {
 	return &archiveHandle{Key: key, Source: src, PackageFile: path}, nil
 }
 
-func openFile(key, path string) (*archiveHandle, error) {
-	src, err := archive.OpenLocalZip(path)
+func (p *provider) openFile(key, path string) (*archiveHandle, error) {
+	src, err := p.storage().OpenLocalZip(path)
 	if err != nil {
 		return nil, err
 	}
@@ -508,7 +621,7 @@ func (p *provider) VersionCommit(ctx context.Context, spec string, version specV
 }
 
 func (p *provider) taggedVersions(ctx context.Context, spec string) ([]taggedVersion, error) {
-	return p.tags.do(spec, func() ([]taggedVersion, error) { return p.listTaggedVersions(ctx, spec) })
+	return p.tags.doCtx(ctx, spec, func() ([]taggedVersion, error) { return p.listTaggedVersions(ctx, spec) })
 }
 
 func (p *provider) listTaggedVersions(ctx context.Context, spec string) ([]taggedVersion, error) {
@@ -592,14 +705,36 @@ type memoEntry[T any] struct {
 }
 
 func (c *memo[T]) do(key string, fn func() (T, error)) (T, error) {
+	return c.doCtx(nil, key, fn)
+}
+
+// doCtx is do for a caller with ctx: when the computation it waited for
+// was cancelled by another caller, it computes the value itself.
+func (c *memo[T]) doCtx(ctx context.Context, key string, fn func() (T, error)) (T, error) {
 	c.mu.Lock()
 	if c.m == nil {
 		c.m = map[string]*memoEntry[T]{}
 	}
-	if e, ok := c.m[key]; ok {
+	for {
+		e, ok := c.m[key]
+		if !ok {
+			break
+		}
 		c.mu.Unlock()
-		<-e.done
-		return e.val, e.err
+		if ctx == nil {
+			<-e.done
+			return e.val, e.err
+		}
+		select {
+		case <-e.done:
+		case <-ctx.Done():
+			var zero T
+			return zero, ctx.Err()
+		}
+		if e.err == nil || !isContextError(e.err) || ctx.Err() != nil {
+			return e.val, e.err
+		}
+		c.mu.Lock()
 	}
 	e := &memoEntry[T]{done: make(chan struct{})}
 	c.m[key] = e
@@ -621,6 +756,23 @@ func (c *memo[T]) do(key string, fn func() (T, error)) (T, error) {
 	e.val, e.err = fn()
 	ok = true
 	return e.val, e.err
+}
+
+func (c *memo[T]) put(key string, v T) {
+	_, _ = c.do(key, func() (T, error) { return v, nil })
+}
+
+// snapshot is the values computed so far.
+func (c *memo[T]) snapshot() map[string]T {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := map[string]T{}
+	for k, e := range c.m {
+		if isClosed(e.done) && e.err == nil {
+			out[k] = e.val
+		}
+	}
+	return out
 }
 
 type remoteGit struct {
@@ -666,6 +818,9 @@ func (t *treeSource) Prefetch(ctx context.Context, keys []string) error {
 	}
 	return t.TreeSource.Prefetch(ctx, keys)
 }
+
+// remoteFiles marks a source whose files are downloaded.
+func (*treeSource) remoteFiles() {}
 
 func ptr[T any](v T) *T { return &v }
 

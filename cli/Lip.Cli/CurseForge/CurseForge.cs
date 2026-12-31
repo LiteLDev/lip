@@ -118,9 +118,10 @@ public sealed partial class CurseForgeClient {
           ErrorCodes.PkgInvalidArgument, $"'{project}' is not a valid CurseForge project id.");
     }
 
+    RequireKey();
     string location = $"{CurseForgeApi.Host}/{project}";
-    CurseForgeApi loaded = await CurseForgeApi.Load(
-        location, url => ReadTextAsync(url, cancellationToken));
+    CurseForgeApi loaded = await CurseForgeApi.LoadShared(
+        location, ApiKey, _host.Environment, s_timeout, ReadFailure, cancellationToken);
     return [.. loaded.Versions.Select(v => v.ToString())];
   }
 
@@ -301,12 +302,20 @@ public sealed partial class CurseForgeClient {
     }
   }
 
-  private async Task<string> ReadTextAsync(string url, CancellationToken cancellationToken) {
+  private void RequireKey() {
     if (ApiKey.Length == 0) {
       throw new LipException(
           CliErrorCodes.PkgIndexUnavailable,
           "No CurseForge API key is configured.");
     }
+  }
+
+  private static LipException ReadFailure(string url, Exception ex) => new(
+      CliErrorCodes.PkgIndexUnavailable,
+      $"Could not read {url} of CurseForge: {ex.Message}", ex);
+
+  private async Task<string> ReadTextAsync(string url, CancellationToken cancellationToken) {
+    RequireKey();
 
     try {
       return await CliHttp.Request(url, _host.Environment)
@@ -314,13 +323,11 @@ public sealed partial class CurseForgeClient {
           .WithTimeout(s_timeout)
           .GetStringAsync(cancellationToken: cancellationToken);
     }
-    catch (OperationCanceledException ex) when (cancellationToken.IsCancellationRequested) {
+    catch (Exception ex) when (cancellationToken.IsCancellationRequested) {
       throw new LipException(ErrorCodes.PkgTaskCancelled, "CurseForge request was cancelled.", ex);
     }
     catch (Exception ex) {
-      throw new LipException(
-          CliErrorCodes.PkgIndexUnavailable,
-          $"Could not read {url} of CurseForge: {ex.Message}", ex);
+      throw ReadFailure(url, ex);
     }
   }
 

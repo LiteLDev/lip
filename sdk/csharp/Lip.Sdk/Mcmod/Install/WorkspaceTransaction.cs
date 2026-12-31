@@ -79,6 +79,7 @@ internal sealed class WorkspaceTransaction : IDisposable {
   public void HookRuns() {
     HooksRan = true;
     _names.Clear();
+    _linked.Clear();
   }
 
   #region Changes
@@ -113,6 +114,103 @@ internal sealed class WorkspaceTransaction : IDisposable {
 
     Record(new JournalEntry(JournalOp.CreateFile, path));
     Named(path, true);
+    await WriteContent(path, content, cancellationToken, executable);
+  }
+
+  /// Whether files may be written side by side (WriteFiles).
+  public bool WritesInParallel => _fs is FileSystem;
+
+  /// Writes several files whose paths neither equal nor contain one another, as WriteFile writes
+  /// each: their directories are created and their existing files backed up one after another,
+  /// then every creation is recorded at once and the contents are written side by side. Returns
+  /// once every write has ended; the failure thrown is that of the earliest file that failed,
+  /// with its index given to failed.
+  public async Task WriteFiles(
+      IReadOnlyList<(string Path, Stream Content, bool Executable)> files,
+      CancellationToken cancellationToken,
+      Func<int, Exception, Exception> failed) {
+    List<JournalEntry> created = [];
+    for (int i = 0; i < files.Count; i++) {
+      try {
+        CreateDirectory(_fs.Path.GetDirectoryName(files[i].Path)!);
+        if (_fs.File.Exists(files[i].Path)) {
+          Backup(files[i].Path);
+        }
+      }
+      catch (Exception ex) when (ex is not OperationCanceledException) {
+        throw failed(i, ex);
+      }
+
+      created.Add(new JournalEntry(JournalOp.CreateFile, files[i].Path));
+    }
+
+    Begin();
+    StringBuilder text = new();
+    foreach (JournalEntry entry in created) {
+      text.Append(Serialize(ToJournal(_fs, _root, entry))).Append('\n');
+    }
+
+    try {
+      _journal!.Write(Encoding.UTF8.GetBytes(text.ToString()));
+      _journal.Flush();
+    }
+    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+      throw failed(0, WorkspaceErrors.Wrap(
+          ex,
+          $"Cannot write to the journal '{Show(_journalPath)}', where lip records its changes so"
+          + " that they can be undone."));
+    }
+
+    _entries.AddRange(created);
+    foreach ((string path, _, _) in files) {
+      Named(path, true);
+    }
+
+    Exception?[] failures = new Exception?[files.Count];
+    // Through a link, two paths may name one file: those are written one after another.
+    bool linked = files.Select(f => _fs.Path.GetDirectoryName(f.Path)!).Distinct().Any(Linked);
+    await Parallel.ForEachAsync(
+        Enumerable.Range(0, files.Count),
+        new ParallelOptions { MaxDegreeOfParallelism = linked ? 1 : 4 },
+        async (i, _) => {
+          try {
+            cancellationToken.ThrowIfCancellationRequested();
+            await WriteContent(files[i].Path, files[i].Content, cancellationToken,
+                files[i].Executable);
+          }
+          catch (Exception ex) {
+            failures[i] = ex is OperationCanceledException ? ex : failed(i, ex);
+          }
+        });
+    if (failures.FirstOrDefault(e => e is not null) is { } failure) {
+      System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(failure);
+    }
+  }
+
+  private readonly Dictionary<string, bool> _linked = new(StringComparer.Ordinal);
+
+  private bool Linked(string directory) {
+    if (directory.Length <= _root.Length) {
+      return false;
+    }
+
+    if (!_linked.TryGetValue(directory, out bool linked)) {
+      try {
+        linked = _fs.File.GetAttributes(directory).HasFlag(FileAttributes.ReparsePoint)
+            || Linked(_fs.Path.GetDirectoryName(directory)!);
+      }
+      catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+        linked = true;
+      }
+
+      _linked[directory] = linked;
+    }
+
+    return linked;
+  }
+
+  private async Task WriteContent(
+      string path, Stream content, CancellationToken cancellationToken, bool executable) {
     await using (FileSystemStream output = _fs.File.Create(path)) {
       await content.CopyToAsync(output, cancellationToken);
       RunTrace.Write("workspace", $"Wrote {Show(path)} ({output.Length} bytes)");

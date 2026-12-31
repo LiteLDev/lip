@@ -1,6 +1,7 @@
 using System.IO.Abstractions;
 using System.IO.Compression;
 using Lip.Sdk.Host;
+using Lip.Sdk.Infrastructure;
 using Lip.Sdk.Sources;
 
 namespace Lip.Sdk.Mcmod;
@@ -15,7 +16,27 @@ internal static class LocalArchiveBuilder {
       Host.IArchiveReader? archive,
       CancellationToken cancellationToken = default) {
     using MemoryStream stream = new();
-    using (ZipArchive zip = new(stream, ZipArchiveMode.Create, leaveOpen: true)) {
+    await WriteAsync(manifest, archive, stream, cancellationToken);
+    return stream.ToArray();
+  }
+
+  /// The archive that BuildAsync builds, in a temporary file of the cache when it is large.
+  public static async Task<Blob> BuildBlobAsync(
+      byte[] manifest,
+      Host.IArchiveReader? archive,
+      CancellationToken cancellationToken = default) {
+    using SpillStream stream = new(BlobStore.Current, BlobStore.Current?.LargeFrom ?? long.MaxValue);
+    await WriteAsync(manifest, archive, stream, cancellationToken);
+    return stream.Seal();
+  }
+
+  /// Writes the archive to destination, a seekable stream, copying each file as a stream.
+  public static async Task WriteAsync(
+      byte[] manifest,
+      Host.IArchiveReader? archive,
+      Stream destination,
+      CancellationToken cancellationToken = default) {
+    using (ZipArchive zip = new(destination, ZipArchiveMode.Create, leaveOpen: true)) {
       WriteEntry(zip, PackageFormat.FileName, manifest, CompressionLevel.Optimal);
       if (archive is not null) {
         foreach (string file in archive.Files().Order(StringComparer.Ordinal)) {
@@ -24,13 +45,13 @@ internal static class LocalArchiveBuilder {
             continue;
           }
 
-          byte[] content = await archive.OpenAsync(file, cancellationToken);
-          WriteEntry(zip, file, content, CompressionLevel.NoCompression);
+          await using Stream content =
+              await ArchiveStreams.Open(archive, file, cancellationToken);
+          await using Stream entry = OpenEntry(zip, file, CompressionLevel.NoCompression);
+          await content.CopyToAsync(entry, cancellationToken);
         }
       }
     }
-
-    return stream.ToArray();
   }
 
   // Stream both ZIP layers directly to the store. A world, or even a single file in it,
