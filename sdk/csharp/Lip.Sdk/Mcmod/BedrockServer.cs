@@ -33,9 +33,26 @@ internal sealed class BedrockServer {
   public static async Task<string> Download() {
     RunTrace.Write("download", $"Downloading the builds of the server from {BuildsUrl}");
     try {
-      return await Host.HostEnvironment.Request(BuildsUrl)
-          .WithTimeout(TimeSpan.FromSeconds(30))
-          .GetStringAsync();
+      CancellationToken cancellationToken = OperationScope.Token;
+      using IFlurlResponse response = await HttpRetry.Send(
+          () => Host.HostEnvironment.Request(BuildsUrl)
+              .WithTimeout(TimeSpan.FromSeconds(30))
+              .AllowHttpStatus("429,503")
+              .GetAsync(cancellationToken: cancellationToken),
+          cancellationToken);
+      if (HttpRetry.IsRetryable(response.StatusCode)) {
+        throw new ArchiveUnavailableException(
+            $"Could not download the list of the builds of the server from {BuildsUrl}, which"
+            + " the game is installed from.",
+            new HttpRequestException(
+                $"The server answered HTTP {response.StatusCode}.", null,
+                (System.Net.HttpStatusCode)response.StatusCode));
+      }
+
+      return await response.GetStringAsync();
+    }
+    catch (FlurlHttpException ex) when (OperationScope.Token.IsCancellationRequested) {
+      throw new OperationCanceledException(ex.Message, ex, OperationScope.Token);
     }
     catch (FlurlHttpException ex) {
       throw new ArchiveUnavailableException(

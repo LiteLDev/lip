@@ -182,8 +182,8 @@ public class GitTest {
     public void triesTheGithubProxyFirst() throws Exception {
         String c = server.commit("github.com/o/r", "v1.0.0", "f", "1");
         assertEquals(c, git("https://proxy.test/gh").lsRefs("github.com/o/r").get(0).commit);
-        assertTrue(server.requests.toString(), server.requests.get(0).startsWith("GET proxy.test/gh/https://github.com/o/r.git/info/refs"));
-        assertTrue(server.requests.get(1).startsWith("GET github.com/o/r.git/info/refs"));
+        assertEquals(Arrays.asList("POST proxy.test/gh/https://github.com/o/r.git/git-upload-pack",
+                "GET proxy.test/gh/https://github.com/o/r.git/info/refs", "POST github.com/o/r.git/git-upload-pack"), server.requests);
         server.requests.clear();
         if (File.separatorChar == '/') {
             TestHttps.git(server.gitRoot, "clone", "-q", "--bare", "github.com/o/r.git", "proxy.test/gh/https:/github.com/o/r.git");

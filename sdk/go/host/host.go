@@ -7,6 +7,7 @@ package host
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/url"
 
@@ -69,6 +70,14 @@ type ArchiveReader interface {
 	Files() []string
 	Open(ctx context.Context, file string) ([]byte, error)
 	Close() error
+}
+
+// StreamArchiveReader is an optional ArchiveReader that gives the content of a
+// file as a stream of the bytes Open returns; the caller closes it
+// (protocol/lip-sdk.3.scd, "host").
+type StreamArchiveReader interface {
+	ArchiveReader
+	OpenStream(ctx context.Context, file string) (io.ReadCloser, error)
 }
 
 // AssetPlanRequest is passed to AssetHandler.PlanInstall during early

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/LiteLDev/lip/sdk/go/internal/httpclient"
 	"github.com/LiteLDev/lip/sdk/go/internal/pkgmodel"
 )
 
@@ -21,6 +22,8 @@ const levimcAPI = "https://levimc.org/api/v5/"
 // levimcClient reads the API of levimc.org with the engine's HTTP client.
 type levimcClient struct {
 	client *http.Client
+	// docs, when set, keeps the documents read in one call.
+	docs *memo[[]byte]
 }
 
 // errNotListed is a document that levimc.org does not have (404).
@@ -30,12 +33,19 @@ func (e *errNotListed) Error() string { return e.url + " does not exist" }
 
 // get reads a document of the API, path relative to levimcAPI.
 func (c *levimcClient) get(ctx context.Context, path string) ([]byte, error) {
+	if c.docs == nil {
+		return c.fetch(ctx, path)
+	}
+	return c.docs.doCtx(ctx, path, func() ([]byte, error) { return c.fetch(ctx, path) })
+}
+
+func (c *levimcClient) fetch(ctx context.Context, path string) ([]byte, error) {
 	url := levimcAPI + path
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
 	}
-	resp, err := c.client.Do(req)
+	resp, err := httpclient.Do(c.client, req, nil)
 	if err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return nil, ctxErr

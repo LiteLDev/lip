@@ -25,6 +25,10 @@ internal class CacheService(
   private readonly IDirectoryInfo _cacheDirectory =
       fileSystem.DirectoryInfo.New(cacheDirectory ?? Host.HostEnvironment.Current.CacheDir);
 
+  // The entries that this process is creating, so that callers asking for one at once share it.
+  private static readonly SharedWorkTable<(object Scope, string Path), bool> s_creating =
+      new(keep: false);
+
   private readonly IFileSystem _fileSystem = fileSystem;
   private readonly IUserInteraction _userInteraction = userInteraction;
 
@@ -68,8 +72,37 @@ internal class CacheService(
 
   /// Writes a missing entry atomically (protocol/lip-userspace.7.scd, "Cache"): the factory writes a
   /// uniquely named &lt;N&gt;.tmp file in the cache directory, which is then renamed to the entry.
-  public async Task<IFileInfo> GetOrCreateFile(string key, Func<IFileInfo, Task> factory) {
+  public Task<IFileInfo> GetOrCreateFile(string key, Func<IFileInfo, Task> factory) =>
+      Create(key, GetCacheFile(key), factory);
+
+  /// GetOrCreateFile, sharing the creation of an entry with every other caller of the process
+  /// that asks for it meanwhile. factory must not ask for the same entry itself.
+  public async Task<IFileInfo> GetOrCreateShared(string key, Func<IFileInfo, Task> factory) {
     IFileInfo cacheFile = GetCacheFile(key);
+    if (cacheFile.Exists) {
+      return await Create(key, cacheFile, factory);
+    }
+
+    string path = OperatingSystem.IsWindows()
+        ? cacheFile.FullName.ToUpperInvariant()
+        : cacheFile.FullName;
+    object scope = _fileSystem is FileSystem ? typeof(FileSystem) : _fileSystem;
+    IFileInfo? created = null;
+    await s_creating.Run((scope, path), async _ => {
+      created = await Create(key, cacheFile, factory);
+      return true;
+    }, OperationScope.Token);
+    if (created is not null) {
+      return created;
+    }
+
+    IFileInfo shared = GetCacheFile(key);
+    return shared.Exists ? shared : await Create(key, shared, factory);
+  }
+
+  private async Task<IFileInfo> Create(
+      string key, IFileInfo cacheFile, Func<IFileInfo, Task> factory) {
+    cacheFile.Refresh();
 
     if (cacheFile.Exists) {
       RunTrace.Write("cache", $"Hit for {key}: {cacheFile.FullName}");

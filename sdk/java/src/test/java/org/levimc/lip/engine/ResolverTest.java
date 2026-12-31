@@ -90,11 +90,11 @@ public class ResolverTest {
         server.commit(A, "vx", "lip.toml", TestHttps.toml(A, "5.0.0", ""));
         Resolver.Candidates cs = resolve(A, null);
         assertEquals("2.0.0-beta", cs.get(0).version());
-        assertEquals(4, posts()); // ls-refs, then v4.0.0, v3.0.0 (not packages) and v2.0.0-beta
+        assertEquals(5, posts()); // ls-refs, a filtered fetch that this server refuses, then v4.0.0, v3.0.0 (not packages) and v2.0.0-beta
         assertEquals(Arrays.asList("2.0.0-beta", "1.1.0+b", "1.1.0", "1.0.0"), versions(cs));
         assertEquals(Arrays.asList("1.1.0+b", "1.1.0", "1.0.0"), versions(resolve(A, "1.*")));
         assertEquals(A, cs.get(0).identity);
-        assertEquals(7, posts());
+        assertEquals(8, posts());
     }
 
     @Test

@@ -21,13 +21,15 @@ import (
 )
 
 // EngineOptions configures the environment of an Engine (protocol/lip-sdk.3.scd,
-// "engine"): Side is "server" or "client".
+// "engine"): Side is "server" or "client". Concurrent lets operations on one
+// workspace overlap (protocol/lip-sdk.3.scd, "Concurrent operations").
 type EngineOptions struct {
 	Side               string   `json:"side"`
 	Platform           string   `json:"platform"`
 	GithubProxy        *string  `json:"githubProxy,omitempty"`
 	LegacyRoleVariants bool     `json:"legacyRoleVariants"`
 	ProtectedDirs      []string `json:"protectedDirs,omitempty"`
+	Concurrent         bool     `json:"concurrent,omitempty"`
 }
 
 // OperationOptions configures Install, Update, Uninstall and Setup

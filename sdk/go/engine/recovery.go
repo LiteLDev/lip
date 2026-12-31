@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"os"
 	"path/filepath"
 
 	lip "github.com/LiteLDev/lip/sdk/go"
@@ -30,10 +31,15 @@ func (e *Engine) Recover(ctx context.Context) error {
 			return &lip.Error{Code: lip.CodeTaskCancelled, Message: err.Error(), Err: err}
 		}
 	}
-	if !txn.HasJournal(e.dir) {
+	if !e.opts.Concurrent && !txn.HasJournal(e.dir) {
 		return nil
 	}
-	release, err := e.beginOperation(operation{})
+	if e.opts.Concurrent {
+		if _, err := os.Stat(filepath.Join(e.dir, txn.MetaDirectory)); err != nil {
+			return nil
+		}
+	}
+	release, err := e.beginOperation(ctx, operation{})
 	if err != nil {
 		return toLipError(err)
 	}

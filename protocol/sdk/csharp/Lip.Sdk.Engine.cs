@@ -163,14 +163,16 @@ public sealed class Engine {
 
 /// <summary>
 /// Environment options for opening an Engine (protocol/lip-sdk.3.scd, "engine"): Side is "server" or
-/// "client".
+/// "client". Concurrent lets operations on one workspace overlap (protocol/lip-sdk.3.scd,
+/// "Concurrent operations").
 /// </summary>
 public sealed record EngineOptions(
     string Side,
     string Platform,
     string? GithubProxy = null,
     bool LegacyRoleVariants = false,
-    IReadOnlyList<string>? ProtectedDirs = null);
+    IReadOnlyList<string>? ProtectedDirs = null,
+    bool Concurrent = false);
 
 /// <summary>
 /// Options for InstallAsync, UpdateAsync, UninstallAsync and SetupAsync (protocol/lip-sdk.3.scd,

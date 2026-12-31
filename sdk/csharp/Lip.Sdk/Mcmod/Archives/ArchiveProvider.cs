@@ -16,8 +16,8 @@ namespace Lip.Sdk.Mcmod;
 /// 1; protocol/lip-workspace.7.scd, "Installing and uninstalling" step 2 and "Operations").
 ///
 /// Downloaded ZIP archives and assets are cached under the key of their URL (CacheKeys.Http), so a
-/// URL is downloaded once until Forget, and read into memory when opened. Local ZIP files are
-/// read into memory, not cached. Local directories are read where they are. git archives are lazy
+/// URL is downloaded once until Forget, and read into memory when opened, or from its file when
+/// large. Local ZIP files are copied, not cached. Local directories are read where they are. git archives are lazy
 /// GitTreeSources: only the tree is listed, and only the blobs read are fetched, on every read,
 /// never through the cache. A ref (branch, tag) is resolved with ls-refs; a rev must be a full
 /// commit id, since an abbreviated one cannot be resolved without fetching the history.
@@ -44,13 +44,28 @@ internal class ArchiveProvider(
 
   private readonly ArchiveMemory _memory = memory ?? new ArchiveMemory();
 
+  /// Whether the provider reads from the network through clients made for use side by side.
+  internal bool ReadsAhead =>
+      _gitRemoteClient is GitRemoteClient && _fileDownloader is FileDownloader;
+
+  /// Whether the archives opened are kept for the rest of the operation, so that what was read
+  /// before the workspace lock was taken is reused under it.
+  internal bool Memoize { get; set; }
+
+  private readonly SharedWorkTable<string, ZipSource> _zips = new(keep: true);
+  private readonly SharedWorkTable<string, ArchiveHandle> _locals = new(keep: true);
+  private readonly SharedWorkTable<string, ArchiveHandle> _commits = new(keep: true);
+
   /// The environment passed to ISourceProvider.ReadLocalAsync for local content packages.
   internal LipEnvironment? ContentEnvironment { get; set; }
 
   public async Task<ArchiveHandle> Open(Ref target) {
     return target.Kind switch {
       RefKind.Url => await OpenUrl(target.Target),
-      RefKind.File => await OpenLocal(target.Target, target.LocalPath),
+      RefKind.File => Memoize
+          ? await _locals.Run(
+              target.Target, _ => OpenLocal(target.Target, target.LocalPath), OperationScope.Token)
+          : await OpenLocal(target.Target, target.LocalPath),
       _ => throw new ArgumentException(
           $"Internal error: {target} is a remote repository, which lip opens by version or"
           + " commit, not as a URL or local path."),
@@ -125,6 +140,7 @@ internal class ArchiveProvider(
       return;
     }
 
+    _zips.Forget(url);
     IFileInfo? file = await _cacheService.TryGetFile(CacheKeys.Http(url));
     if (file is null) {
       RunTrace.Write("cache", $"{url} is not cached: nothing to forget");
@@ -186,13 +202,26 @@ internal class ArchiveProvider(
   /// exactly what was validated, even if another process deletes or replaces the cache entry
   /// meanwhile.
   ///
-  private async Task<ZipSource> DownloadZip(string url) {
+  private Task<ZipSource> DownloadZip(string url) {
     url = WithoutFragment(url);
+    return Memoize
+        ? _zips.Run(url, _ => ReadZip(url), OperationScope.Token)
+        : ReadZip(url);
+  }
+
+  private async Task<ZipSource> ReadZip(string url) {
     IFileInfo? file = await _cacheService.TryGetFile(CacheKeys.Http(url));
     if (file is not null) {
       try {
-        byte[] content = _fileSystem.File.ReadAllBytes(file.FullName);
-        ValidateZip(content, $"The cached download of {url} ({file.FullName})");
+        Blob content = ReadCached(file);
+        try {
+          ValidateZip(content, $"The cached download of {url} ({file.FullName})");
+        }
+        catch {
+          content.Dispose();
+          throw;
+        }
+
         RunTrace.Write("cache", $"Using the cached download of {url}: {file.FullName}");
         return CachedZipSource(url, file, content);
       }
@@ -219,9 +248,9 @@ internal class ArchiveProvider(
     // Download validates what it downloads; the content read back is validated again, since
     // another process may have replaced the file meanwhile.
     IFileInfo downloaded = await Download(url);
-    byte[] downloadedContent;
+    Blob downloadedContent;
     try {
-      downloadedContent = _fileSystem.File.ReadAllBytes(downloaded.FullName);
+      downloadedContent = ReadCached(downloaded);
     }
     catch (Exception ex) when (IsUnavailable(ex)) {
       throw new ArchiveUnavailableException(
@@ -229,17 +258,34 @@ internal class ArchiveProvider(
           + " the file or clear the cache, then try again.", ex);
     }
 
-    ValidateZip(downloadedContent, $"The download of {url} ({downloaded.FullName})");
+    try {
+      ValidateZip(downloadedContent, $"The download of {url} ({downloaded.FullName})");
+    }
+    catch {
+      downloadedContent.Dispose();
+      throw;
+    }
+
     return CachedZipSource(url, downloaded, downloadedContent);
   }
 
+  /// A small download in memory; a large one through a handle held open for the operation,
+  /// which keeps what was validated even if the entry is deleted or replaced meanwhile.
+  private Blob ReadCached(IFileInfo file) =>
+      BlobStore.Current is { } store && file.Length >= store.LargeFrom
+          ? new FileBlob(BlobStore.OpenShared(_fileSystem, file.FullName))
+          : new MemoryBlob(_fileSystem.File.ReadAllBytes(file.FullName));
+
   private static string WithoutFragment(string url) => url.Split('#', 2)[0];
 
-  private static ZipSource CachedZipSource(string url, IFileInfo file, byte[] content) =>
-      new(content, $"the download of {url} ({file.FullName})", cachedDownload: true);
+  private static ZipSource CachedZipSource(string url, IFileInfo file, Blob content) =>
+      new(BlobStore.Hold(content), $"the download of {url} ({file.FullName})",
+          cachedDownload: true);
 
-  private static void ValidateZip(byte[] content, string subject) {
-    using MemoryStream stream = new(content, writable: false);
+  private static void ValidateZip(Blob content, string subject) {
+    using Stream stream = content is MemoryBlob memory
+        ? new MemoryStream(memory.Bytes, writable: false)
+        : new BufferedStream(content.Open(), 16384);
     ZipValidator.Validate(stream, subject);
   }
 
@@ -299,19 +345,16 @@ internal class ArchiveProvider(
     }
 
     if (GameDependency.IsModpackFile(Ref.FromFile(path))) {
-      (ArchiveHandle modpack, _) = OpenFile(key, path);
-      return modpack;
+      return await OpenFile(key, path);
     }
 
     // Read file once; if it is a valid ZIP with lip.toml or tooth.json at root, open natively.
-    byte[] content = ReadLocalFile(path);
+    Blob content = await SnapshotLocalFile(path);
     string subject = $"The local file {path}";
     ZipSource? zip = null;
     ArchiveUnavailableException? zipError = null;
     try {
-      using (MemoryStream stream = new(content, writable: false)) {
-        ZipValidator.Validate(stream, subject);
-      }
+      ValidateZip(content, subject);
 
       zip = new ZipSource(content, $"the local file {path}");
     }
@@ -329,6 +372,7 @@ internal class ArchiveProvider(
 
     if (_sourceProvider is not null) {
       if (await TryOpenProvidedLocal(key, path, subject) is { } provided) {
+        content.Dispose();
         return provided;
       }
     }
@@ -357,7 +401,7 @@ internal class ArchiveProvider(
     ProvidedPackage? provided;
     try {
       provided = await _sourceProvider!.ReadLocalAsync(
-          fullPath, env.Side.ToSpecString(), env.Platform, CancellationToken.None);
+          fullPath, env.Side.ToSpecString(), env.Platform, OperationScope.Token);
     }
     catch (LipException) {
       throw;
@@ -372,9 +416,16 @@ internal class ArchiveProvider(
 
     if (provided.LocalStore) {
       try {
-        byte[] archive = await LocalArchiveBuilder.BuildAsync(provided.Manifest, provided.Archive);
+        Blob archive = await LocalArchiveBuilder.BuildBlobAsync(
+            provided.Manifest, provided.Archive, OperationScope.Token);
         RunTrace.Write("archive", $"{subject} resolved via SourceProvider (local store, {archive.Length} bytes)");
-        return new ArchiveHandle(key, new ZipSource(archive, Lower(subject))) { Content = archive };
+        ArchiveHandle handle = new(key, new ZipSource(archive, Lower(subject)));
+        return archive is MemoryBlob memory
+            ? handle with { Content = memory.Bytes }
+            : handle with {
+              StoredContent = (archive,
+                  await Lock.LocalContentStore.HashAsync(archive, OperationScope.Token)),
+            };
       }
       finally {
         provided.Archive?.Dispose();
@@ -386,17 +437,45 @@ internal class ArchiveProvider(
 
   private static string Lower(string subject) => char.ToLowerInvariant(subject[0]) + subject[1..];
 
-  /// Opens a local ZIP file, with its bytes.
-  private (ArchiveHandle, byte[]) OpenFile(string key, string path) {
+  /// Opens a local ZIP file.
+  private async Task<ArchiveHandle> OpenFile(string key, string path) {
     // Read once, so that the files installed are exactly the bytes validated and hashed, even if
     // the file changes meanwhile.
-    byte[] content = ReadLocalFile(path);
+    Blob content = await SnapshotLocalFile(path);
     RunTrace.Write("archive", $"Opening the local ZIP file {path} ({content.Length} bytes)");
-    using (MemoryStream stream = new(content, writable: false)) {
-      ZipValidator.Validate(stream, $"The local file {path}");
+    ValidateZip(content, $"The local file {path}");
+    return new ArchiveHandle(key, new ZipSource(content, $"the local file {path}"));
+  }
+
+  /// A copy of a local file: in memory when small, otherwise in a temporary file of the cache.
+  private async Task<Blob> SnapshotLocalFile(string path) {
+    if (BlobStore.Current is { } store) {
+      try {
+        IFileInfo file = _fileSystem.FileInfo.New(path);
+        if (file.Exists && file.Length >= store.LargeFrom) {
+          await using Stream input = BlobStore.OpenShared(_fileSystem, path);
+          (string, Stream) temporary = store.CreateTemporary();
+          try {
+            await input.CopyToAsync(temporary.Item2, OperationScope.Token);
+          }
+          catch {
+            store.Discard(temporary);
+            throw;
+          }
+
+          return store.Seal(temporary);
+        }
+      }
+      catch (Exception ex) when (ex is not (FileNotFoundException or DirectoryNotFoundException)
+          && IsUnavailable(ex)) {
+        throw new ArchiveUnavailableException($"Could not read the local file {path}.", ex);
+      }
+      catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) {
+        // Reported as for a small file.
+      }
     }
 
-    return (new ArchiveHandle(key, new ZipSource(content, $"the local file {path}")), content);
+    return new MemoryBlob(ReadLocalFile(path));
   }
 
   /// The bytes of a local file. Throws ArchiveUnavailableException when it cannot be read.
@@ -415,6 +494,16 @@ internal class ArchiveProvider(
   }
 
   private async Task<ArchiveHandle> OpenGit(string key, string spec, string commit) {
+    if (!Memoize) {
+      return await OpenTree(key, spec, commit);
+    }
+
+    ArchiveHandle shared = await _commits.Run(
+        $"{spec} {commit}", _ => OpenTree(key, spec, commit), OperationScope.Token);
+    return shared.Key == key ? shared : shared with { Key = key };
+  }
+
+  private async Task<ArchiveHandle> OpenTree(string key, string spec, string commit) {
     string repoUrl = GetRepoUrl(spec);
     RunTrace.Write("archive", $"Opening the git archive {key}: commit {commit} of {repoUrl}");
     try {
@@ -429,19 +518,9 @@ internal class ArchiveProvider(
     }
   }
 
-  private async Task<IReadOnlyList<TaggedVersion>> GetTaggedVersions(string spec) {
-    Lazy<Task<IReadOnlyList<TaggedVersion>>> lazy = _memory.Tags.GetOrAdd(
-        spec, _ => new(() => ListTaggedVersions(spec)));
-
-    try {
-      return await lazy.Value;
-    }
-    catch {
-      // Do not keep failures (e.g. network errors) cached so that later calls can retry.
-      _memory.Tags.TryRemove(new(spec, lazy));
-      throw;
-    }
-  }
+  // Failures (e.g. network errors) are not kept, so that later calls can retry.
+  private Task<IReadOnlyList<TaggedVersion>> GetTaggedVersions(string spec) =>
+      _memory.Tags.Run(spec, _ => ListTaggedVersions(spec), OperationScope.Token);
 
   private async Task<IReadOnlyList<TaggedVersion>> ListTaggedVersions(string spec) {
     string repoUrl = GetRepoUrl(spec);
@@ -489,12 +568,15 @@ internal class ArchiveProvider(
   /// is not a valid ZIP archive (e.g. a proxy error page) is not taken.
   private async Task<IFileInfo> Download(string url) {
     try {
-      return await _cacheService.GetOrCreateFile(CacheKeys.Http(url), destination =>
+      Task Fetch(IFileInfo destination) =>
           Downloading(url, () => _fileDownloader.DownloadFile(
               url,
               destination,
               downloadUrl => ZipValidator.Validate(
-                  destination, $"The file downloaded from {downloadUrl}"))));
+                  destination, $"The file downloaded from {downloadUrl}")));
+      return _cacheService is CacheService cache
+          ? await cache.GetOrCreateShared(CacheKeys.Http(url), Fetch)
+          : await _cacheService.GetOrCreateFile(CacheKeys.Http(url), Fetch);
     }
     catch (Exception ex) when (IsUnavailable(ex)) {
       throw new ArchiveUnavailableException(
@@ -531,9 +613,15 @@ internal sealed record TaggedVersion(SpecVersion Version, string Commit);
 /// What the archive providers of one session (PublicApi.OperationSession) share, in memory: the
 /// version tags listed and the URLs forgotten.
 internal sealed class ArchiveMemory {
-  internal ConcurrentDictionary<string, Lazy<Task<IReadOnlyList<TaggedVersion>>>> Tags { get; } =
-      new();
+  internal SharedWorkTable<string, IReadOnlyList<TaggedVersion>> Tags { get; private init; } =
+      new(keep: true);
 
   /// The URLs whose cached download was forgotten (deleted) in the session.
-  internal ConcurrentDictionary<string, bool> Forgotten { get; } = new();
+  internal ConcurrentDictionary<string, bool> Forgotten { get; private init; } = new();
+
+  /// What was read so far, for the operation that follows a plan.
+  internal ArchiveMemory Handover() => new() {
+    Tags = Tags.CopyResults(),
+    Forgotten = new ConcurrentDictionary<string, bool>(Forgotten),
+  };
 }

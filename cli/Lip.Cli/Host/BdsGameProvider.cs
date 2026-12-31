@@ -1,6 +1,7 @@
 using System.IO.Abstractions;
 using System.IO.Compression;
 using Lip.Cli.Infrastructure;
+using Lip.Cli.Internal;
 using Lip.Cli.Modules.Catalog;
 using Lip.Sdk.Host;
 using Lip.Sdk.PackageFile;
@@ -99,8 +100,9 @@ public sealed class BdsGameProvider(
     }
 
     Report(progress, ProgressStage.Download, done: false);
-    byte[] zip = await _downloader.Download(archiveUrl);
+    await using Stream zip = await OpenArchive(archiveUrl, cancellationToken);
     cancellationToken.ThrowIfCancellationRequested();
+    using ZipArchive entries = new(zip, ZipArchiveMode.Read, leaveOpen: true);
     Report(progress, ProgressStage.Extract, done: false);
     foreach (string purged in _purge.Skip(gameBuild == GameBuild.Windows ? 0 : 1)) {
       string path = _fs.Path.Join(workspace, purged.TrimEnd('/'));
@@ -111,9 +113,9 @@ public sealed class BdsGameProvider(
       }
     }
 
-    using ZipArchive entries = new(new MemoryStream(zip), ZipArchiveMode.Read);
     List<string> written = [];
     foreach (ZipArchiveEntry entry in entries.Entries) {
+      cancellationToken.ThrowIfCancellationRequested();
       if (ServerFileRecord.EntryPath(entry.FullName) is not string name) {
         continue;
       }
@@ -130,9 +132,15 @@ public sealed class BdsGameProvider(
       }
 
       _fs.Directory.CreateDirectory(_fs.Path.GetDirectoryName(target)!);
-      using (Stream source = entry.Open())
-      using (Stream destination = _fs.File.Create(target)) {
+      try {
+        using Stream source = entry.Open();
+        using Stream destination = _fs.File.Create(target);
         await source.CopyToAsync(destination, cancellationToken);
+      }
+      catch (InvalidDataException) {
+        // The next install downloads it again.
+        (_downloader as ICachedFileDownloader)?.Forget(archiveUrl, _fs);
+        throw;
       }
 
       written.Add(name);
@@ -148,6 +156,58 @@ public sealed class BdsGameProvider(
     RunTrace.Write("game", $"Installed the {GameSetup.Name(gameBuild)} server {matched.Build} in {workspace}");
     Report(progress, ProgressStage.Extract, done: true);
     _ = _ui;
+  }
+
+  /// The archive of the server, read from its file in the cache once it is checked, so that
+  /// what is no archive changes nothing in the workspace.
+  private async Task<Stream> OpenArchive(string url, CancellationToken cancellationToken) {
+    if (_downloader is ICachedFileDownloader cached) {
+      return await cached.OpenCachedAsync(
+          url, _fs, (content, unsure, ct) => CheckArchive(url, content, unsure, ct),
+          cancellationToken);
+    }
+
+    MemoryStream bytes = new(await _downloader.Download(url), writable: false);
+    await CheckArchive(url, bytes, everyFile: false, cancellationToken);
+    bytes.Position = 0;
+    return bytes;
+  }
+
+  /// Checks that content is a ZIP archive and, with everyFile, that each of its files is whole.
+  private static async Task CheckArchive(
+      string url, Stream content, bool everyFile, CancellationToken ct) {
+    try {
+      using ZipArchive zip = new(content, ZipArchiveMode.Read, leaveOpen: true);
+      IReadOnlyList<ZipArchiveEntry> entries = zip.Entries;
+      if (!everyFile) {
+        return;
+      }
+
+      byte[] buffer = new byte[81920];
+      foreach (ZipArchiveEntry entry in entries) {
+        ct.ThrowIfCancellationRequested();
+        if (entry.FullName.EndsWith('/') || ServerFileRecord.EntryPath(entry.FullName) is null) {
+          continue;
+        }
+
+        await using Stream stream = entry.Open();
+        Crc32 crc = new();
+        long length = 0;
+        int read;
+        while ((read = await stream.ReadAsync(buffer, ct)) > 0) {
+          crc.Append(buffer.AsSpan(0, read));
+          length += read;
+        }
+
+        if (length != entry.Length || crc.Value != entry.Crc32) {
+          throw new InvalidDataException($"The file '{entry.FullName}' in it is damaged.");
+        }
+      }
+    }
+    catch (InvalidDataException ex) {
+      throw new InvalidDataException(
+          $"The archive of the server from {url} is not a valid ZIP archive: {ex.Message}", ex);
+    }
   }
 
   private static GameBuild BuildOf(string buildHint) => buildHint switch {

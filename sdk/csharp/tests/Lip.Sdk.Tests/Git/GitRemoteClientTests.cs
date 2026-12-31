@@ -206,7 +206,6 @@ public class GitRemoteClientTests {
 
   [Theory]
   [InlineData(404)]
-  [InlineData(429)]
   [InlineData(502)]
   public async Task ListRefs_HttpError_DoesNotRetry(int status) {
     using HttpTest httpTest = new();
@@ -216,6 +215,36 @@ public class GitRemoteClientTests {
     await Assert.ThrowsAsync<HttpRequestException>(() => client.ListRefs(new Url(RepoUrl), []));
 
     httpTest.ShouldHaveCalled($"{RepoUrl}/info/refs*").Times(1);
+  }
+
+  [Theory]
+  [InlineData(429)]
+  [InlineData(503)]
+  public async Task ListRefs_ServerBusy_RetriesAFewTimesWithoutDiscovery(int status) {
+    using HttpTest httpTest = new();
+    httpTest.RespondWith("busy", status, new { Retry_After = "0" });
+    GitRemoteClient client = new(githubProxy: null);
+
+    HttpRequestException ex = await Assert.ThrowsAsync<HttpRequestException>(
+        () => client.ListRefs(new Url(RepoUrl), []));
+
+    Assert.Equal(status, (int)ex.StatusCode!);
+    httpTest.ShouldHaveCalled($"{RepoUrl}/git-upload-pack")
+        .Times(1 + Lip.Sdk.Infrastructure.HttpRetry.MaxRetries);
+    httpTest.ShouldNotHaveCalled($"{RepoUrl}/info/refs*");
+  }
+
+  [Fact]
+  public async Task ListRefs_Timeout_DoesNotReadTheAdvertisement() {
+    using HttpTest httpTest = new();
+    httpTest.SimulateTimeout();
+    GitRemoteClient client = new(githubProxy: null);
+
+    HttpRequestException ex = await Assert.ThrowsAsync<HttpRequestException>(
+        () => client.ListRefs(new Url(RepoUrl), []));
+
+    Assert.Contains("did not answer in time", ex.Message);
+    Assert.Single(httpTest.CallLog);
   }
 
   [Fact]

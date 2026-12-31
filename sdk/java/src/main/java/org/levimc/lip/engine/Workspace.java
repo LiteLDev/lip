@@ -98,6 +98,11 @@ final class Workspace {
     private Map<String, List<Removal>> removals = new HashMap<>();
     private List<Removal> recording;
     private boolean hookRan;
+    /** Writes decided but not yet made, in order; made together before anything looks at them. */
+    private final List<String> pendingPaths = new ArrayList<>();
+    private final List<Journal.Content> pending = new ArrayList<>();
+    private final Set<String> pendingKeys = new HashSet<>(), pendingParents = new HashSet<>();
+    private static final int BATCH = 256;
 
     Workspace(File root, String platform, List<StateFile.Pkg> installed, Journal journal, boolean runHooks,
               Cancel cancel, Reporter listener, List<String> protectedDirs, AssetHandler assetHandler,
@@ -166,6 +171,10 @@ final class Workspace {
         removals = planned.removals;
         parents.putAll(planned.parents);
         if (!planned.ownersChanged && planned.owners != null) owners = planned.owners;
+    }
+
+    boolean planning() {
+        return journal == null;
     }
 
     private boolean isWindowsPlatform() {
@@ -390,9 +399,7 @@ final class Workspace {
                 }
                 int n = 0;
                 for (String f : files) {
-                    boolean hit = pl.form == Manifest.Place.Form.FILE ? f.equals(pl.src)
-                            : pl.form == Manifest.Place.Form.DIRECTORY ? f.startsWith(pl.src) : Glob.matches(pl.src, f);
-                    if (!hit) continue;
+                    if (!hits(pl, f)) continue;
                     n++;
                     String dest = pl.form == Manifest.Place.Form.FILE ? pl.dest : pl.dest + f.substring(prefix.length());
                     putWrite(writes, dest, new WriteOp(archive, null, f, null, true, false));
@@ -410,28 +417,121 @@ final class Workspace {
         List<String> owned = new ArrayList<>();
         overrides.remove(me);
         int writtenCount = 0;
+        List<WriteOp> toCheck = new ArrayList<>();
+        boolean batching = journal != null && writes.size() > 1;
         for (Map.Entry<String, WriteOp> entry : writes.entrySet()) {
             PackageException.checkCancel(cancel);
             Http.progress(listener, "place:" + c.identity, ProgressStage.PLACE, c.identity, ProgressUnit.FILES, writtenCount++, writes.size(), false);
             String dest = entry.getKey();
             WriteOp op = entry.getValue();
+            boolean later = batching && (op.archive != null ? op.archive.concurrentReads() : op.reader == null);
+            if (!pending.isEmpty() && (!later || pending.size() >= BATCH || overlaps(dest))) flush();
             String overridden = checkWrite(dest, op.owned ? c.identity : null);
             boolean exists = kind(dest) == FILE;
             if (op.skipIfExists && exists) continue;
             if (overridden == null && exists && op.owned && matchesAny(e.preserve, dest)) continue;
-            if (overridden != null && exists) saveOverride(c.identity, dest, overridden);
+            if (overridden != null && exists) {
+                flush();
+                saveOverride(c.identity, dest, overridden);
+            }
             createParents(dest);
-            writeOp(dest, op);
+            if (journal == null) toCheck.add(op);
+            if (later) defer(dest, op);
+            else writeOp(dest, op);
             if (!op.owned) continue;
             addOwner(dest, c.identity);
             owned.add(dest);
         }
+        flush();
+        validate(toCheck);
         if (!pkgAssetData.isEmpty()) installedAssetData.put(me, pkgAssetData);
         installedStates.add(new PackageAssetState(c.identity, owned, e.assetTypes(),
                 pkgAssetData.isEmpty() ? null : pkgAssetData));
         Http.progress(listener, "place:" + c.identity, ProgressStage.PLACE, c.identity, ProgressUnit.FILES, writes.size(), writes.size(), true);
         if (installHooks) hooks(e.postInstall, c.identity, "post_install");
         return owned;
+    }
+
+    private static boolean hits(Manifest.Place pl, String f) {
+        return pl.form == Manifest.Place.Form.FILE ? f.equals(pl.src)
+                : pl.form == Manifest.Place.Form.DIRECTORY ? f.startsWith(pl.src) : Glob.matches(pl.src, f);
+    }
+
+    /** The files of {@code archive} that the built-in asset {@code a} places. */
+    static Set<String> placed(Archive archive, Resolver.Candidate c, Manifest.Asset a) {
+        Set<String> out = new LinkedHashSet<>();
+        for (Manifest.Place pl : a.place) {
+            for (String f : archive.files()) {
+                if (a.type.equals("self") && f.equals(c.manifest.packageFile)) continue;
+                if (hits(pl, f)) out.add(f);
+            }
+        }
+        return out;
+    }
+
+    /** Checks, several at a time, that the files to write can be extracted whole. */
+    private void validate(java.util.Collection<WriteOp> writes) throws PackageException {
+        List<Parallel.Task> tasks = new ArrayList<>();
+        for (WriteOp op : writes) {
+            if (op.archive == null || !op.archive.checkable(op.sourceKey)) continue;
+            tasks.add(() -> {
+                try {
+                    op.archive.check(op.sourceKey);
+                } catch (IOException e) {
+                    throw Journal.io("Cannot extract " + op.sourceKey + " of an archive", e);
+                }
+            });
+        }
+        Parallel.each(tasks, cancel);
+    }
+
+    /** Whether {@code dest} may be the same file as a pending write, or lie above or below one. */
+    private boolean overlaps(String dest) {
+        String k = Resolver.key(dest);
+        if (pendingKeys.contains(k) || pendingParents.contains(k)) return true;
+        for (int i = k.indexOf('/'); i >= 0; i = k.indexOf('/', i + 1)) if (pendingKeys.contains(k.substring(0, i))) return true;
+        return false;
+    }
+
+    private void defer(String path, WriteOp op) {
+        String k = Resolver.key(path);
+        pendingKeys.add(k);
+        for (int i = k.lastIndexOf('/'); i > 0 && pendingParents.add(k.substring(0, i)); i = k.lastIndexOf('/', i - 1)) {
+            // every directory above
+        }
+        pendingPaths.add(path);
+        if (op.archive != null) {
+            pending.add(() -> {
+                try {
+                    return op.archive.open(op.sourceKey);
+                } catch (IOException e) {
+                    throw Journal.io("Cannot read " + op.sourceKey + " of an archive", e);
+                }
+            });
+        } else {
+            pending.add(() -> new ByteArrayInputStream(op.content == null ? new byte[0] : op.content));
+        }
+    }
+
+    /** Makes the pending writes. */
+    private void flush() throws PackageException {
+        if (pending.isEmpty()) return;
+        try {
+            if (pending.size() == 1) {
+                try {
+                    journal.writeFile(pendingPaths.get(0), pending.get(0).open());
+                } catch (IOException e) {
+                    throw Journal.io("Cannot write " + pendingPaths.get(0), e);
+                }
+            } else {
+                journal.writeFiles(pendingPaths, pending, cancel);
+            }
+        } finally {
+            pending.clear();
+            pendingPaths.clear();
+            pendingKeys.clear();
+            pendingParents.clear();
+        }
     }
 
     /**
@@ -727,13 +827,13 @@ final class Workspace {
                 throw Journal.io("Cannot read " + op.sourceKey + " of an archive", e);
             }
         } else if (op.reader != null) {
-            byte[] data;
+            InputStream data;
             try {
-                data = op.reader.open(op.sourceKey, cancel);
+                data = Archive.hostStream(op.reader, op.sourceKey, cancel);
             } catch (LipException e) {
                 throw PackageException.fromHost("Cannot read " + op.sourceKey + " from host archive", e);
             }
-            journal.writeFile(path, new ByteArrayInputStream(data == null ? new byte[0] : data));
+            journal.writeFile(path, data);
         } else {
             journal.writeFile(path, new ByteArrayInputStream(op.content == null ? new byte[0] : op.content));
         }
@@ -762,6 +862,7 @@ final class Workspace {
 
     private void hooks(List<String> commands, String pkg, String member) throws PackageException {
         if (!runHooks || commands.isEmpty()) return;
+        flush();
         hookRan = true;
         parents.clear();
         String bar = "script:" + pkg + ":" + member;

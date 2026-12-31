@@ -15,6 +15,9 @@ namespace Lip.Sdk.Mcmod;
 internal record ArchiveHandle(
     string Key, ISource Source, string? Commit = null, string? PackageFile = null) {
   public byte[]? Content { get; init; }
+
+  /// Content when it is kept in a file, with its SHA-256 in lowercase hexadecimal.
+  internal (Infrastructure.Blob Blob, string Hash)? StoredContent { get; init; }
 }
 
 /// A version of a remote repository: a version tag "v" + version.

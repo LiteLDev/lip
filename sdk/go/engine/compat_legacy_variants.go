@@ -688,7 +688,7 @@ func (ws *workspace) readRecordArchive(p *pkgmodel.LockedPackage) *packageDocume
 	if err != nil {
 		return nil
 	}
-	d, err := r.documents.do(h.Key, func() (*packageDocument, error) { return readArchive(h) })
+	d, err := r.documents.doCtx(r.ctx, h.Key, func() (*packageDocument, error) { return readArchive(h) })
 	if err != nil || !ref.NamesEqual(d.id(), stringMember(p.Manifest, "id")) {
 		return nil
 	}

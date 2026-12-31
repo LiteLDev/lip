@@ -2,6 +2,7 @@ package engine
 
 import (
 	"archive/zip"
+	"bufio"
 	"bytes"
 	"compress/flate"
 	"context"
@@ -24,6 +25,7 @@ import (
 	"github.com/LiteLDev/lip/sdk/go/internal/compat"
 	"github.com/LiteLDev/lip/sdk/go/internal/doc"
 	"github.com/LiteLDev/lip/sdk/go/internal/hostenv"
+	"github.com/LiteLDev/lip/sdk/go/internal/hoststream"
 	"github.com/LiteLDev/lip/sdk/go/internal/install"
 	"github.com/LiteLDev/lip/sdk/go/internal/pkgfile"
 	"github.com/LiteLDev/lip/sdk/go/internal/pkgmodel"
@@ -170,29 +172,41 @@ func storeLocalZip(ctx context.Context, root string, manifest []byte, reader hos
 						return err
 					}
 				}
-				data, err := reader.Open(ctx, name)
-				if err != nil {
-					return err
-				}
-				method := zip.Deflate
-				if isZipBytes(data) {
-					method = zip.Store
-				}
-				entry, err := zw.CreateHeader(&zip.FileHeader{
-					Name:     name,
-					Method:   method,
-					Modified: fixedArchiveTime,
-				})
-				if err != nil {
-					return err
-				}
-				if _, err := entry.Write(data); err != nil {
+				if err := storeEntry(ctx, zw, reader, name); err != nil {
 					return err
 				}
 			}
 		}
 		return zw.Close()
 	})
+}
+
+// storeEntry copies one file of reader into zw.
+func storeEntry(ctx context.Context, zw *zip.Writer, reader host.ArchiveReader, name string) error {
+	rc, err := hoststream.Open(ctx, reader, name)
+	if err != nil {
+		return err
+	}
+	defer rc.Close()
+	in := bufio.NewReaderSize(rc, 64<<10)
+	head, err := in.Peek(4)
+	if err != nil && err != io.EOF {
+		return err
+	}
+	method := zip.Deflate
+	if isZipBytes(head) {
+		method = zip.Store
+	}
+	entry, err := zw.CreateHeader(&zip.FileHeader{
+		Name:     name,
+		Method:   method,
+		Modified: fixedArchiveTime,
+	})
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(entry, in)
+	return err
 }
 
 func isZipBytes(b []byte) bool {
@@ -343,17 +357,17 @@ func (e *Engine) Adopt(ctx context.Context) ([]string, error) {
 	if err != nil || !info.IsDir() {
 		return []string{}, nil
 	}
-	if txn.HasJournal(e.dir) {
+	if !e.opts.Concurrent && txn.HasJournal(e.dir) {
 		return []string{}, nil
 	}
 	if err := txn.EnsureMetaDir(e.dir); err != nil {
 		return nil, toLipError(err)
 	}
-	mutex, err := txn.Lock(e.dir)
+	release, err := e.lock(ctx)
 	if err != nil {
 		return nil, toLipError(err)
 	}
-	defer mutex.Close()
+	defer release()
 
 	if txn.HasJournal(e.dir) {
 		return []string{}, nil

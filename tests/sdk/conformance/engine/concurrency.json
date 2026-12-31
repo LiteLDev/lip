@@ -1,0 +1,645 @@
+{
+  "cases": [
+    {
+      "name": "independent installs overlap",
+      "requirements": [
+        "REQ-WKS-006"
+      ],
+      "concurrent": true,
+      "barrier": [
+        "a",
+        "b"
+      ],
+      "available": [
+        {
+          "name": "a",
+          "version": "1.0.0"
+        },
+        {
+          "name": "b",
+          "version": "1.0.0"
+        }
+      ],
+      "calls": [
+        {
+          "op": "install",
+          "requests": [
+            "a"
+          ]
+        },
+        {
+          "op": "install",
+          "requests": [
+            "b"
+          ]
+        }
+      ],
+      "expect": {
+        "outcomes": [
+          "ok",
+          "ok"
+        ],
+        "installed": [
+          "a@1.0.0",
+          "b@1.0.0"
+        ]
+      }
+    },
+    {
+      "name": "installs on one shared engine overlap",
+      "requirements": [
+        "REQ-WKS-006"
+      ],
+      "concurrent": true,
+      "barrier": [
+        "a",
+        "b"
+      ],
+      "sharedEngine": true,
+      "available": [
+        {
+          "name": "a",
+          "version": "1.0.0"
+        },
+        {
+          "name": "b",
+          "version": "1.0.0"
+        }
+      ],
+      "calls": [
+        {
+          "op": "install",
+          "requests": [
+            "a"
+          ]
+        },
+        {
+          "op": "install",
+          "requests": [
+            "b"
+          ]
+        }
+      ],
+      "expect": {
+        "outcomes": [
+          "ok",
+          "ok"
+        ],
+        "installed": [
+          "a@1.0.0",
+          "b@1.0.0"
+        ]
+      }
+    },
+    {
+      "name": "independent updates overlap",
+      "requirements": [
+        "REQ-WKS-006"
+      ],
+      "concurrent": true,
+      "installed": [
+        {
+          "name": "a",
+          "version": "1.0.0"
+        },
+        {
+          "name": "b",
+          "version": "1.0.0"
+        }
+      ],
+      "barrier": [
+        "a",
+        "b"
+      ],
+      "available": [
+        {
+          "name": "a",
+          "version": "1.1.0"
+        },
+        {
+          "name": "b",
+          "version": "1.1.0"
+        }
+      ],
+      "calls": [
+        {
+          "op": "update",
+          "requests": [
+            "a"
+          ]
+        },
+        {
+          "op": "update",
+          "requests": [
+            "b"
+          ]
+        }
+      ],
+      "expect": {
+        "outcomes": [
+          "ok",
+          "ok"
+        ],
+        "installed": [
+          "a@1.1.0",
+          "b@1.1.0"
+        ]
+      }
+    },
+    {
+      "name": "setup prepares outside the lock",
+      "requirements": [
+        "REQ-WKS-006"
+      ],
+      "concurrent": true,
+      "barrier": [
+        "a",
+        "b"
+      ],
+      "available": [
+        {
+          "name": "a",
+          "version": "1.0.0"
+        },
+        {
+          "name": "b",
+          "version": "1.0.0"
+        }
+      ],
+      "calls": [
+        {
+          "op": "setup",
+          "requests": [
+            "a"
+          ]
+        },
+        {
+          "op": "install",
+          "requests": [
+            "b"
+          ]
+        }
+      ],
+      "expect": {
+        "outcomes": [
+          "ok",
+          "ok"
+        ],
+        "installed": [
+          "a@1.0.0",
+          "b@1.0.0"
+        ]
+      }
+    },
+    {
+      "name": "same package twice",
+      "requirements": [
+        "REQ-WKS-007"
+      ],
+      "concurrent": true,
+      "available": [
+        {
+          "name": "a",
+          "version": "1.0.0"
+        }
+      ],
+      "calls": [
+        {
+          "op": "install",
+          "requests": [
+            "a"
+          ]
+        },
+        {
+          "op": "install",
+          "requests": [
+            "a"
+          ]
+        }
+      ],
+      "expect": {
+        "outcomes": [
+          "ERR_PKG_ALREADY_INSTALLED",
+          "ok"
+        ],
+        "installed": [
+          "a@1.0.0"
+        ]
+      }
+    },
+    {
+      "name": "shared dependency installed once",
+      "requirements": [
+        "REQ-WKS-007"
+      ],
+      "concurrent": true,
+      "barrier": [
+        "a",
+        "b"
+      ],
+      "available": [
+        {
+          "name": "lib",
+          "version": "1.0.0"
+        },
+        {
+          "name": "a",
+          "version": "1.0.0",
+          "deps": [
+            "lib"
+          ]
+        },
+        {
+          "name": "b",
+          "version": "1.0.0",
+          "deps": [
+            "lib"
+          ]
+        }
+      ],
+      "calls": [
+        {
+          "op": "install",
+          "requests": [
+            "a"
+          ]
+        },
+        {
+          "op": "install",
+          "requests": [
+            "b"
+          ]
+        }
+      ],
+      "expect": {
+        "outcomes": [
+          "ok",
+          "ok"
+        ],
+        "installed": [
+          "a@1.0.0",
+          "b@1.0.0",
+          "lib@1.0.0"
+        ]
+      }
+    },
+    {
+      "name": "file conflict between calls",
+      "requirements": [
+        "REQ-WKS-007"
+      ],
+      "concurrent": true,
+      "barrier": [
+        "a",
+        "b"
+      ],
+      "available": [
+        {
+          "name": "a",
+          "version": "1.0.0",
+          "dest": "shared"
+        },
+        {
+          "name": "b",
+          "version": "1.0.0",
+          "dest": "shared"
+        }
+      ],
+      "calls": [
+        {
+          "op": "install",
+          "requests": [
+            "a"
+          ]
+        },
+        {
+          "op": "install",
+          "requests": [
+            "b"
+          ]
+        }
+      ],
+      "expect": {
+        "outcomes": [
+          "ERR_PKG_FILE_CONFLICT",
+          "ok"
+        ],
+        "installedOneOf": [
+          [
+            "a@1.0.0"
+          ],
+          [
+            "b@1.0.0"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "failed download is isolated",
+      "requirements": [
+        "REQ-WKS-008"
+      ],
+      "concurrent": true,
+      "barrier": [
+        "a",
+        "b"
+      ],
+      "available": [
+        {
+          "name": "a",
+          "version": "1.0.0",
+          "missing": true
+        },
+        {
+          "name": "b",
+          "version": "1.0.0"
+        }
+      ],
+      "calls": [
+        {
+          "op": "install",
+          "requests": [
+            "a"
+          ]
+        },
+        {
+          "op": "install",
+          "requests": [
+            "b"
+          ]
+        }
+      ],
+      "expect": {
+        "outcomes": [
+          "ERR_PKG_DOWNLOAD_FAILED",
+          "ok"
+        ],
+        "installed": [
+          "b@1.0.0"
+        ]
+      }
+    },
+    {
+      "name": "failed hook is isolated",
+      "requirements": [
+        "REQ-WKS-008"
+      ],
+      "concurrent": true,
+      "barrier": [
+        "a",
+        "b"
+      ],
+      "available": [
+        {
+          "name": "a",
+          "version": "1.0.0",
+          "hook": "fail"
+        },
+        {
+          "name": "b",
+          "version": "1.0.0"
+        }
+      ],
+      "calls": [
+        {
+          "op": "install",
+          "requests": [
+            "a"
+          ]
+        },
+        {
+          "op": "install",
+          "requests": [
+            "b"
+          ]
+        }
+      ],
+      "expect": {
+        "outcomes": [
+          "ERR_PKG_HOOK_FAILED",
+          "ok"
+        ],
+        "installed": [
+          "b@1.0.0"
+        ]
+      }
+    },
+    {
+      "name": "cancellation is isolated",
+      "requirements": [
+        "REQ-WKS-008"
+      ],
+      "concurrent": true,
+      "barrier": [
+        "a",
+        "b"
+      ],
+      "available": [
+        {
+          "name": "a",
+          "version": "1.0.0"
+        },
+        {
+          "name": "b",
+          "version": "1.0.0"
+        }
+      ],
+      "calls": [
+        {
+          "op": "install",
+          "requests": [
+            "a"
+          ],
+          "cancel": true
+        },
+        {
+          "op": "install",
+          "requests": [
+            "b"
+          ]
+        }
+      ],
+      "expect": {
+        "outcomes": [
+          "ERR_PKG_TASK_CANCELLED",
+          "ok"
+        ],
+        "installed": [
+          "b@1.0.0"
+        ]
+      }
+    },
+    {
+      "name": "cancelling a shared download",
+      "requirements": [
+        "REQ-WKS-008"
+      ],
+      "concurrent": true,
+      "barrier": [
+        "same"
+      ],
+      "available": [
+        {
+          "name": "a",
+          "version": "1.0.0",
+          "asset": "same"
+        },
+        {
+          "name": "b",
+          "version": "1.0.0",
+          "asset": "same"
+        }
+      ],
+      "calls": [
+        {
+          "op": "install",
+          "requests": [
+            "a"
+          ],
+          "cancel": true
+        },
+        {
+          "op": "install",
+          "requests": [
+            "b"
+          ]
+        }
+      ],
+      "expect": {
+        "outcomes": [
+          "ERR_PKG_TASK_CANCELLED",
+          "ok"
+        ],
+        "installed": [
+          "b@1.0.0"
+        ]
+      }
+    },
+    {
+      "name": "uninstall beside install",
+      "requirements": [
+        "REQ-WKS-007"
+      ],
+      "concurrent": true,
+      "installed": [
+        {
+          "name": "a",
+          "version": "1.0.0"
+        }
+      ],
+      "available": [
+        {
+          "name": "b",
+          "version": "1.0.0"
+        }
+      ],
+      "calls": [
+        {
+          "op": "uninstall",
+          "requests": [
+            "a"
+          ]
+        },
+        {
+          "op": "install",
+          "requests": [
+            "b"
+          ]
+        }
+      ],
+      "expect": {
+        "outcomes": [
+          "ok",
+          "ok"
+        ],
+        "installed": [
+          "b@1.0.0"
+        ]
+      }
+    },
+    {
+      "name": "assets of one install overlap",
+      "requirements": [
+        "REQ-WKS-009"
+      ],
+      "concurrent": false,
+      "barrier": [
+        "a",
+        "b",
+        "c"
+      ],
+      "available": [
+        {
+          "name": "a",
+          "version": "1.0.0"
+        },
+        {
+          "name": "b",
+          "version": "1.0.0"
+        },
+        {
+          "name": "c",
+          "version": "1.0.0"
+        }
+      ],
+      "calls": [
+        {
+          "op": "install",
+          "requests": [
+            "a",
+            "b",
+            "c"
+          ]
+        }
+      ],
+      "expect": {
+        "outcomes": [
+          "ok"
+        ],
+        "installed": [
+          "a@1.0.0",
+          "b@1.0.0",
+          "c@1.0.0"
+        ]
+      }
+    },
+    {
+      "name": "first error in installation order",
+      "requirements": [
+        "REQ-WKS-009"
+      ],
+      "concurrent": false,
+      "delay": [
+        "a"
+      ],
+      "available": [
+        {
+          "name": "a",
+          "version": "1.0.0",
+          "badPlace": true
+        },
+        {
+          "name": "b",
+          "version": "1.0.0",
+          "missing": true
+        }
+      ],
+      "calls": [
+        {
+          "op": "install",
+          "requests": [
+            "a",
+            "b"
+          ]
+        }
+      ],
+      "expect": {
+        "outcomes": [
+          "*"
+        ],
+        "sameAsSerial": true,
+        "installed": []
+      }
+    }
+  ]
+}

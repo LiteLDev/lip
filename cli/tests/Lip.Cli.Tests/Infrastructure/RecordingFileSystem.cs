@@ -8,6 +8,7 @@ namespace Lip.Cli.Tests.Infrastructure;
 /// walked recursively.
 internal sealed class RecordingFileSystem(MockFileSystem inner) : IFileSystem {
   private readonly ConcurrentQueue<string> _reads = new();
+  private readonly ConcurrentQueue<string> _opens = new();
   private readonly ConcurrentQueue<string> _walks = new();
   private readonly ConcurrentQueue<(string From, string To)> _moves = new();
 
@@ -25,7 +26,12 @@ internal sealed class RecordingFileSystem(MockFileSystem inner) : IFileSystem {
 
   public int ReadsOf(string suffix) => _reads.Count(r => r.EndsWith(suffix, StringComparison.Ordinal));
 
+  /// How often a file was read whole or opened for reading.
+  public int AccessesOf(string suffix) =>
+      ReadsOf(suffix) + _opens.Count(r => r.EndsWith(suffix, StringComparison.Ordinal));
+
   public void Clear() {
+    _opens.Clear();
     _reads.Clear();
     _walks.Clear();
     _moves.Clear();
@@ -63,6 +69,15 @@ internal sealed class RecordingFileSystem(MockFileSystem inner) : IFileSystem {
         string path, CancellationToken cancellationToken = default) {
       owner._reads.Enqueue(Slashes(path));
       return fs.File.ReadAllBytesAsync(path, cancellationToken);
+    }
+
+    public override FileSystemStream Open(
+        string path, FileMode mode, FileAccess access, FileShare share) {
+      if (access == FileAccess.Read) {
+        owner._opens.Enqueue(Slashes(path));
+      }
+
+      return base.Open(path, mode, access, share);
     }
 
     public override void Move(string sourceFileName, string destFileName, bool overwrite) {

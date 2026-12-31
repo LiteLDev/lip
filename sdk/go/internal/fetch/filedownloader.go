@@ -30,7 +30,9 @@ const downloadBufferSize = 81920
 
 // DownloadFile writes the body of a successful (2xx) response to one GET of
 // rawURL, following redirects (httpclient.CheckRedirect unless client has its
-// own policy), to dest, creating or truncating it. There are no retries.
+// own policy), to dest, creating or truncating it. Answers 429 and 503 are
+// retried a few times. A large file whose server accepts ranges is
+// downloaded in segments, falling back to one stream when that fails.
 //
 // Once the server answered 2xx, the download is reported to r as one
 // measured StageDownload bar "Downloading <rawURL>": bytes received out of
@@ -59,17 +61,18 @@ func DownloadFile(ctx context.Context, client *http.Client, rawURL, dest string,
 	if err != nil {
 		return &URLFormatError{URL: rawURL, Err: err}
 	}
-	resp, err := httpclient.WithRedirects(client).Do(req)
+	client = httpclient.WithRedirects(client)
+	resp, err := httpclient.Do(client, req, func() { timer.Reset(idle) })
 	if err != nil {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
 		if errors.Is(context.Cause(reqCtx), errIdle) {
 			return &DownloadError{Message: fmt.Sprintf(
-				"Could not download %s: the server did not answer in time.", rawURL), Err: err}
+				"Could not download %s: the server did not answer in time.", rawURL), Err: err, unreachable: true}
 		}
 		return &DownloadError{Message: fmt.Sprintf(
-			"Could not download %s: the connection to the server failed.", rawURL), Err: err}
+			"Could not download %s: the connection to the server failed.", rawURL), Err: err, unreachable: true}
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
@@ -103,6 +106,44 @@ func DownloadFile(ctx context.Context, client *http.Client, rawURL, dest string,
 				"Could not write the download of %s to %s.", rawURL, dest), cerr)
 		}
 	}()
+
+	if canSegment(resp) {
+		timer.Stop()
+		serr := downloadSegments(ctx, client, rawURL, resp, file, tr)
+		if serr == nil {
+			return nil
+		}
+		var fe *FileError
+		if errors.As(serr, &fe) {
+			return fe
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		// Fall back to one stream.
+		resp.Body.Close()
+		if err := file.Truncate(0); err != nil {
+			return wrapFileError(fmt.Sprintf("Could not write the download of %s to %s.", rawURL, dest), err)
+		}
+		tr.reset()
+		timer.Reset(idle)
+		again, _ := http.NewRequestWithContext(reqCtx, http.MethodGet, rawURL, nil)
+		next, derr := httpclient.Do(client, again, func() { timer.Reset(idle) })
+		if derr != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			return &DownloadError{Message: fmt.Sprintf(
+				"Could not download %s: the connection to the server failed.", rawURL), Err: derr}
+		}
+		resp = next
+		defer resp.Body.Close()
+		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+			return &DownloadError{Message: describeStatus(rawURL, resp), StatusCode: resp.StatusCode}
+		}
+		length = resp.ContentLength
+		tr.t.Total = max(length, 0)
+	}
 
 	var total int64
 	buf := make([]byte, downloadBufferSize)
@@ -220,6 +261,8 @@ func (r *transferReporter) update(current int64) {
 	r.last = current
 	r.fn(r.t)
 }
+
+func (r *transferReporter) reset() { r.t.Current, r.last = 0, 0 }
 
 func (r *transferReporter) finish(err error) {
 	if r.fn == nil {

@@ -10,6 +10,8 @@ import (
 	"io/fs"
 	"strings"
 	"sync"
+
+	"github.com/LiteLDev/lip/sdk/go/internal/par"
 )
 
 // TreeSource is a source backed by the tree of a remote git commit. The tree is
@@ -75,6 +77,24 @@ func createTreeSource(c treeClient, ctx context.Context, repoURL, commitish stri
 		return nil, err
 	}
 	return s, nil
+}
+
+// WithContext returns a source of the same tree, sharing what was
+// downloaded, whose Open uses ctx.
+func (s *TreeSource) WithContext(ctx context.Context) *TreeSource {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	t := newTreeSource(s.client, ctx, s.repoURL, s.commitish)
+	t.entries = s.entries
+	for k, v := range s.prefetched {
+		t.prefetched[k] = v
+	}
+	return t
+}
+
+// ObjectKey names the commit of the repository the source reads.
+func (s *TreeSource) ObjectKey() string {
+	return RepoKey(s.repoURL) + "@" + strings.ToLower(s.commitish)
 }
 
 // Keys returns the paths of the regular files in tree order. It lists the
@@ -178,16 +198,27 @@ func (s *TreeSource) fetchBlobs(ctx context.Context, objectIDs []string) (map[st
 		wanted[oid] = true
 	}
 	blobs := map[string][]byte{}
+	var order []string
 	err = s.client.FetchBlobs(ctx, s.repoURL, objectIDs, func(oid string, data []byte) error {
 		if _, done := blobs[oid]; !wanted[oid] || done {
 			return nil
 		}
-		if err := s.verifyBlob(oid, data, e); err != nil {
-			return err
+		if len(objectIDs) == 1 {
+			if err := s.verifyBlob(oid, data, e); err != nil {
+				return err
+			}
 		}
 		blobs[oid] = data
+		order = append(order, oid)
 		return nil
 	})
+	if len(objectIDs) > 1 {
+		if verr := par.ForEach(len(order), par.Workers(), func(i int) error {
+			return s.verifyBlob(order[i], blobs[order[i]], e)
+		}); verr != nil {
+			return nil, verr
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -415,3 +446,6 @@ func (c *RemoteClient) OpenCommit(ctx context.Context, repoURL, commit string) (
 	}
 	return c.CreateTreeSource(ctx, repoURL, normalized)
 }
+
+// ConcurrentReads: files of a tree can be read in parallel.
+func (s *TreeSource) ConcurrentReads() bool { return true }

@@ -4,13 +4,15 @@ using Lip.Sdk.Versions;
 namespace Lip.Sdk.Engine;
 
 /// Environment options for opening an Engine (protocol/lip-sdk.3.scd, "engine"): Side is "server" or
-/// "client".
+/// "client". Concurrent lets operations on one workspace overlap (protocol/lip-sdk.3.scd,
+/// "Concurrent operations").
 public sealed record EngineOptions(
     string Side,
     string Platform,
     string? GithubProxy = null,
     bool LegacyRoleVariants = false,
-    IReadOnlyList<string>? ProtectedDirs = null) {
+    IReadOnlyList<string>? ProtectedDirs = null,
+    bool Concurrent = false) {
   internal static EngineOptions Server { get; } = new("server", "win-x64");
 }
 

@@ -164,6 +164,81 @@ WHEN `Engine.plan` or `Engine.planSetup` runs, the `lip` engine SHALL return the
 - **WHEN** `Engine.install` runs with `dryRun`
 - **THEN** `AssetHandler.planInstall` is called
 
+### Requirement: REQ-WKS-006 Concurrent Preparation Outside the Lock
+WHERE `EngineOptions.concurrent` is enabled, WHEN `Engine.install`, `Engine.update`, or `Engine.setup` runs without `dryRun` and no interrupted operation left `.lip/journal`, the `lip` engine SHALL resolve the requests and download their assets into the cache before taking the workspace lock, without writing to the workspace or calling `Confirmer`, `AssetHandler`, or `GameProvider.install`.
+
+#### Scenario: Overlapping downloads on one workspace
+- **GIVEN** two engines with `concurrent` enabled on the same workspace
+- **WHEN** each installs a different package at the same time
+- **THEN** both asset downloads are in progress at once and both packages end up installed
+
+#### Scenario: Preparation skipped while a journal exists
+- **GIVEN** an engine with `concurrent` enabled and a workspace holding `.lip/journal` of an interrupted operation
+- **WHEN** an install runs
+- **THEN** the engine downloads nothing before it holds the workspace lock and has recovered the journal
+
+### Requirement: REQ-WKS-007 Concurrent Operations Queue for the Lock
+WHERE `EngineOptions.concurrent` is enabled, WHEN another operation holds the workspace lock, the `lip` engine SHALL wait for the lock in arrival order within the process until it is free or the call is cancelled, and then carry out the whole operation on the state read under the lock, discarding errors seen before the lock was taken.
+
+#### Scenario: Waiting instead of failing
+- **GIVEN** an engine with `concurrent` enabled and another operation holding the workspace lock
+- **WHEN** `install`, `update`, `uninstall`, `setup`, `adopt`, `recover`, or `releaseLocalOwner` is called
+- **THEN** the call waits and proceeds once the lock is released
+
+#### Scenario: Cancelled while waiting
+- **GIVEN** a call waiting for the workspace lock
+- **WHEN** the call is cancelled
+- **THEN** it fails with `ERR_PKG_TASK_CANCELLED` and changes nothing
+
+#### Scenario: Same package installed twice
+- **GIVEN** two concurrent installs of the same package
+- **WHEN** both run
+- **THEN** one succeeds and the other fails with `ERR_PKG_ALREADY_INSTALLED`
+
+#### Scenario: Default mode still fails at once
+- **GIVEN** an engine without `concurrent` and another operation holding the workspace lock
+- **WHEN** an install runs
+- **THEN** it fails at once with `ERR_PKG_WORKSPACE_LOCKED`
+
+### Requirement: REQ-WKS-008 Isolation of Concurrent Operations
+IF one of several concurrent operations on a workspace fails or is cancelled, THEN the `lip` engine SHALL undo only that operation's changes and let every other operation complete.
+
+#### Scenario: One download fails
+- **GIVEN** two concurrent installs, one of whose assets cannot be downloaded
+- **WHEN** both run
+- **THEN** that install fails and the other package is installed
+
+#### Scenario: Cancelling a shared download
+- **GIVEN** two concurrent installs that need the same asset URL
+- **WHEN** one is cancelled during the download
+- **THEN** the cancelled install fails with `ERR_PKG_TASK_CANCELLED` and the other succeeds
+
+### Requirement: REQ-WKS-009 Parallel Fetching Within an Operation
+WHEN one operation needs several independent asset downloads, the `lip` engine SHALL fetch them in parallel and report the same result, and the same first error in installation order, as fetching them one after another.
+
+#### Scenario: Assets of one install overlap
+- **GIVEN** an install of two packages with separate assets
+- **WHEN** the install runs
+- **THEN** both downloads are in progress at once
+
+#### Scenario: Deterministic error
+- **GIVEN** an install whose packages fail in different ways
+- **WHEN** the later package's download fails first
+- **THEN** the engine reports the error of the earlier package in installation order
+
+### Requirement: REQ-SDK-003 Streamed Archive Access
+WHERE an `ArchiveReader` also implements `StreamArchiveReader`, the `lip` engine SHALL read its files through `openStream`, whose bytes equal those that `open` returns.
+
+#### Scenario: Host-provided stream
+- **GIVEN** a `SourceProvider` whose archive implements `StreamArchiveReader`
+- **WHEN** a package from it is installed
+- **THEN** the engine reads through `openStream` and installs the same content
+
+#### Scenario: SDK-provided stream
+- **GIVEN** an archive that the SDK passes to `AssetHandler.planInstall`
+- **WHEN** the host reads a file through `openStream`
+- **THEN** the bytes equal those of `open`
+
 ## Invariants
 
 ### Invariant: INV-URI-001 Deep Link Format-Parse Idempotency
@@ -189,3 +264,9 @@ The C#, Go, and Java SDKs SHALL produce identical outputs for every language-agn
 - **Verification:** `pbt`
 
 The `lip` engine SHALL guarantee that an uninstall decided from recorded state leaves every kept package record unchanged, except `explicit` of a demoted package and the members that `lip-workspace(7)` ("Operations") changes, and keeps the relative order of kept packages.
+
+### Invariant: INV-WKS-003 Serializable Concurrent Operations
+- **Category:** `integrity`
+- **Verification:** `pbt`
+
+The `lip` engine SHALL guarantee that the workspace state and the outcomes of concurrent operations equal those of some serial execution of the same operations.

@@ -401,6 +401,8 @@ The versions of a package are those of its source (*lip-package*(7), "Resolution
 :  A package that needs a confirmation (*lip-workspace*(7), "Confirming hook commands"), as the *Confirmer* of the host is asked.
 |  *ArchiveReader*: *files() → [string]*, *async open(file: string) → bytes*
 :  Read-only archive interface exchanged between the SDK and host interfaces (*AssetHandler*, *SourceProvider*).
+|  *StreamArchiveReader* (extends *ArchiveReader*): *async openStream(file: string) → stream*
+:  An optional *ArchiveReader* that gives the content of a file as a stream of the same bytes that *open* returns (Go *io.ReadCloser*, C# *System.IO.Stream*, Java *java.io.InputStream*), which the caller closes. Every *ArchiveReader* that an SDK gives implements it, and an SDK reads a host's *StreamArchiveReader* through *openStream*.
 |  *AssetPlanRequest { workspace: path, packageIdentity: string, packageVersion: string, assetType: string, assetHint: string, archive: ArchiveReader, existingState: jsonObject? }*, *PlannedWrite { dest: string, sourceArchive: ArchiveReader?, sourceKey: string?, content: bytes?, owned: bool, skipIfExists: bool }*, *AssetPlanResult { writes: [PlannedWrite], state: jsonObject? }*, *PackageAssetState { identity: string, files: [string], assetTypes: [string], assetData: {string: jsonObject}? }*, *AssetFinalizeRequest { workspace: path, installed: [PackageAssetState], uninstalled: [PackageAssetState] }*, *FileWrite { path: string, content: bytes }*, *UnownedScanRequest { workspace: path, side: string, platform: string, installed: [PackageAssetState] }*, *AdoptedContent { id: string, version: string, name: string, assetType: string, label: string, manifest: bytes, contentPath: path, contentFileName: string, files: [string], assetData: {string: jsonObject}? }*
 :  Request and response types of *AssetHandler* ("Host interfaces").
 |  *SourceQuery { location: string, variant: string, side: string, platform: string, gameVersion: GameVersion? }*, *ProvidedVersion { version: string }*, *ProvidedPackage { manifest: bytes, archive: ArchiveReader?, localStore: bool, contentType: string?, name: string? }*
@@ -414,8 +416,8 @@ The versions of a package are those of its source (*lip-package*(7), "Resolution
 
 [[ *Item*
 :[ *Defined by*
-|  *engine.open(workspace: path, options: EngineOptions, host: Host) → Engine*, *EngineOptions { side: "server" \| "client", platform: string, githubProxy: string?, legacyRoleVariants: bool, protectedDirs: [string] }*
-:  The environment of the operations (*lip-workspace*(7), "Environment and layout"); *legacyRoleVariants* reads role variants as an instance does (*lip-workspace*(7), "Role variants"); *protectedDirs* names workspace-relative root directories (such as *["mods"]* for LeviMC hosts) that *purge* globs and empty-directory cleanup never delete.
+|  *engine.open(workspace: path, options: EngineOptions, host: Host) → Engine*, *EngineOptions { side: "server" \| "client", platform: string, githubProxy: string?, legacyRoleVariants: bool, protectedDirs: [string], concurrent: bool }*
+:  The environment of the operations (*lip-workspace*(7), "Environment and layout"); *legacyRoleVariants* reads role variants as an instance does (*lip-workspace*(7), "Role variants"); *protectedDirs* names workspace-relative root directories (such as *["mods"]* for LeviMC hosts) that *purge* globs and empty-directory cleanup never delete; *concurrent* (default *false*) lets operations on one workspace overlap ("Concurrent operations").
 |  *OperationOptions { dryRun: bool, ignoreScripts: bool, noDependencies: bool }*
 :  A dry run (*lip*(1), "Dry run"); running no hook command (*lip-workspace*(7), "Confirming hook commands"); installing or uninstalling the requested packages without their dependencies. Whether an installation or an update may install or upgrade the game is the host's answer to *Confirmer.confirmGame* (*lip-workspace*(7), "The game").
 |  *async Engine.plan(requests: [string], update: bool) → [PlannedPackage]*, *PlannedPackage { identity: string, version: string, action: "install" \| "uninstall" \| "replace" \| "mark", fromToothJson: bool, game: GameVersion? }*
@@ -444,6 +446,16 @@ The versions of a package are those of its source (*lip-package*(7), "Resolution
 *Planning*
 
 *Engine.plan* and *Engine.planSetup* decide which packages an operation installs, replaces, uninstalls and marks, and which game it installs, and return that without obtaining or validating assets: they download no asset, call no *AssetHandler.planInstall* and check no file conflict. They fail with *ERR\_PKG\_UNSUPPORTED\_ASSET* when a package to install has an asset type that is neither built in nor handled, and report to the *Reporter* the planned changes and the hook commands that would need a confirmation. A dry run (*OperationOptions.dryRun*) still obtains and validates every asset.
+
+*Concurrent operations*
+
+With *EngineOptions.concurrent*, several operations may run on one workspace at the same time, from one engine or from several. *tests/sdk/conformance/engine/concurrency.json* holds cases of it.
+
+. *Preparing.* Before it takes the workspace lock, *Engine.install*, *Engine.update* or *Engine.setup* reads the state file, resolves its requests and downloads the assets that it expects to need into the cache. Preparing writes nothing in the workspace and calls neither *Confirmer* nor *AssetHandler* nor *GameProvider.install*; it may report progress. It is skipped when *.lip/journal* exists and no operation of the same process holds the lock. A failure while preparing is discarded; only cancellation ends the call.
+. *Waiting.* Every operation that takes the workspace lock, *Engine.uninstall*, *Engine.adopt*, *Engine.recover* and *Engine.releaseLocalOwner* included, waits while another operation holds it. Operations of one process get it in the order in which they began to wait. Cancelling a waiting call fails it with *ERR\_PKG\_TASK\_CANCELLED*.
+. *Carrying out.* Holding the lock, the operation reads the state file again and does every step of *lip-workspace*(7), "Carrying out an operation". It may reuse the version tags, package files and archives that preparing read.
+
+Each operation stays one atomic transaction: a failure or cancellation undoes only its own changes, and the outcome of concurrent operations is that of some serial order of them. *SourceProvider* and *GameProvider.installed* may then be called from several threads at once. Without *concurrent*, an operation that finds the lock held fails at once with *ERR\_PKG\_WORKSPACE\_LOCKED*. Dry runs and *Engine.plan* take no lock either way.
 
 *Workspace setup*
 

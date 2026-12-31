@@ -82,6 +82,14 @@ public interface IArchiveReader : IDisposable {
 }
 
 /// <summary>
+/// Optional IArchiveReader that gives the content of a file as a stream of the bytes OpenAsync
+/// returns; the caller disposes it (protocol/lip-sdk.3.scd, "host").
+/// </summary>
+public interface IStreamArchiveReader : IArchiveReader {
+  Task<Stream> OpenStreamAsync(string file, CancellationToken cancellationToken = default);
+}
+
+/// <summary>
 /// Request passed to IAssetHandler.PlanInstallAsync during early validation
 /// (protocol/lip-sdk.3.scd, "Host interfaces").
 /// </summary>

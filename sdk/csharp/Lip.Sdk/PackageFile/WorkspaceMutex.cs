@@ -11,6 +11,9 @@ internal class WorkspaceBusyException(string message, Exception? inner = null)
 internal sealed class WorkspaceMutex : IDisposable {
   private FileSystemStream? _stream;
 
+  /// Called once the lock file is released.
+  internal Action? Released { get; set; }
+
   private WorkspaceMutex(FileSystemStream stream) {
     _stream = stream;
   }
@@ -54,5 +57,8 @@ internal sealed class WorkspaceMutex : IDisposable {
 
     _stream?.Dispose();
     _stream = null;
+    Action? released = Released;
+    Released = null;
+    released?.Invoke();
   }
 }

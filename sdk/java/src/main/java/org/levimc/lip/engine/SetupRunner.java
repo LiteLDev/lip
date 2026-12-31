@@ -69,313 +69,328 @@ final class SetupRunner {
                     "'" + reqLoaderVer + "' is not a valid loader version");
         }
 
-        String proxy = engine.config().githubProxy();
-        Http http = new Http(engine.httpClient(), engine.config().cacheDir(),
-                proxy != null ? proxy : engine.defaultGithubProxy(), cancel, listener);
+        return Operation.<SetupPlan, LipException>run(engine, cancel, listener, dryRun, planOnly, true,
+                (http, reports, journal, preparing) -> carryOut(engine, request, opts, cancel, planOnly, dryRun, reports,
+                        side, build, reqGame, reqLoaderVer, http, journal, preparing));
+    }
 
-        Journal journal = dryRun ? null : Journal.lock(engine.workspaceRoot());
-        try {
-            if (Journal.exists(engine.workspaceRoot())) {
-                if (journal != null) journal.recover(listener);
-                else listener.warning("An operation on this workspace was interrupted; the dry run plans with the workspace as it is");
+    private static SetupPlan carryOut(Engine engine, SetupRequest request, OperationOptions opts, Cancel cancel,
+                                      boolean planOnly, boolean dryRun, Reporter listener, String side, String build,
+                                      String reqGame, String reqLoaderVer, Http http, Journal journal, boolean preparing)
+            throws LipException {
+        if (!preparing && Journal.exists(engine.workspaceRoot())) {
+            if (journal != null) journal.recover(listener);
+            else listener.warning("An operation on this workspace was interrupted; the dry run plans with the workspace as it is");
+        }
+        StateFile old = engine.loadState(new Git(http));
+        boolean migrated = old != null && !new File(engine.workspaceRoot(), StateFile.PATH).exists();
+        if (old == null) old = new StateFile(side, engine.devicePlatform(), Collections.<StateFile.Pkg>emptyList());
+        if (!old.side.equals(side)) {
+            throw new PackageException(PackageException.Kind.ENV_MISMATCH, null, "The state file " + StateFile.PATH
+                    + " records the side \"" + old.side + "\" in its \"side\" field, but this is a " + side
+                    + " workspace (\"" + side + "\").");
+        }
+
+        // 1. Read offered game builds for B, sorted highest version to lowest.
+        prefetchAhead(engine, http, old, request, reqGame, reqLoaderVer);
+        List<String> builds = Engine.gameBuilds(http, side, old.platform, build);
+        Map<String, String> offered = new TreeMap<>((a, b) -> SemVerCore.parse(b).compareTo(SemVerCore.parse(a)));
+        for (String b : builds) {
+            for (String v : Virtual.versionsOf(b)) {
+                if (!offered.containsKey(v)) offered.put(v, b);
             }
-            StateFile old = engine.loadState(new Git(http));
-            boolean migrated = old != null && !new File(engine.workspaceRoot(), StateFile.PATH).exists();
-            if (old == null) old = new StateFile(side, engine.devicePlatform(), Collections.<StateFile.Pkg>emptyList());
-            if (!old.side.equals(side)) {
-                throw new PackageException(PackageException.Kind.ENV_MISMATCH, null, "The state file " + StateFile.PATH
-                        + " records the side \"" + old.side + "\" in its \"side\" field, but this is a " + side
-                        + " workspace (\"" + side + "\").");
-            }
+        }
 
-            // 1. Read offered game builds for B, sorted highest version to lowest.
-            List<String> builds = Engine.gameBuilds(http, side, old.platform, build);
-            Map<String, String> offered = new TreeMap<>((a, b) -> SemVerCore.parse(b).compareTo(SemVerCore.parse(a)));
-            for (String b : builds) {
-                for (String v : Virtual.versionsOf(b)) {
-                    if (!offered.containsKey(v)) offered.put(v, b);
-                }
-            }
+        GameVersion current = engine.installedGameVersion(cancel);
+        String currentGameStr = Engine.gameVersionString(current);
 
-            GameVersion current = engine.installedGameVersion(cancel);
-            String currentGameStr = Engine.gameVersionString(current);
+        // 2. Choose target game G and loader version V per lip-setup(1).
+        String targetGame;
+        String targetLoaderVersion = null;
+        try (Resolver probe = new Resolver(side, old.platform, http, currentGameStr).sharing()) {
+            probe.sourceProvider = engine.sourceProvider();
+            probe.gameVersion = current;
+            probe.cancel = cancel;
+            probe.gameInstallable = true;
+            probe.gameHint = build;
+            probe.roleVariants = engine.isLegacyRoleVariants() && Manifest.SIDE_CLIENT.equals(side);
 
-            // 2. Choose target game G and loader version V per lip-setup(1).
-            String targetGame;
-            String targetLoaderVersion = null;
-            try (Resolver probe = new Resolver(side, old.platform, http, currentGameStr)) {
-                probe.sourceProvider = engine.sourceProvider();
-                probe.gameVersion = current;
-                probe.cancel = cancel;
-                probe.gameInstallable = true;
-                probe.gameHint = build;
-                probe.roleVariants = engine.isLegacyRoleVariants() && Manifest.SIDE_CLIENT.equals(side);
-
-                if (reqGame.isEmpty()) {
-                    if (!request.loader()) {
-                        targetGame = firstStableGame(offered);
-                        if (targetGame == null) {
-                            throw new LipException(ErrorCodes.ERR_PKG_GAME_VERSION_UNSUPPORTED,
-                                    "No game version found for build '" + build + "'");
-                        }
-                    } else if (!reqLoaderVer.isEmpty()) {
-                        Resolver.Candidate loaderCand = resolveLoaderCandidate(probe, reqLoaderVer);
-                        String gameRange = loaderGameRange(loaderCand);
-                        if (gameRange == null) {
-                            throw new LipException(ErrorCodes.ERR_PKG_GAME_VERSION_UNSUPPORTED,
-                                    "LeviLamina " + reqLoaderVer + " does not declare a game dependency");
-                        }
-                        targetGame = firstMatchingGame(offered, gameRange);
-                        if (targetGame == null) {
-                            throw new LipException(ErrorCodes.ERR_PKG_GAME_VERSION_UNSUPPORTED,
-                                    "No game version for build '" + build + "' satisfies LeviLamina "
-                                            + reqLoaderVer + " (" + gameRange + ")");
-                        }
-                        targetLoaderVersion = loaderCand.version();
-                    } else {
-                        String[] pair = chooseNewestLoaderAndGame(http, offered, side, build);
-                        targetGame = pair[0];
-                        targetLoaderVersion = pair[1];
-                    }
-                } else {
-                    targetGame = matchOfferedGame(offered, reqGame);
+            if (reqGame.isEmpty()) {
+                if (!request.loader()) {
+                    targetGame = firstStableGame(offered);
                     if (targetGame == null) {
                         throw new LipException(ErrorCodes.ERR_PKG_GAME_VERSION_UNSUPPORTED,
-                                "Game version '" + reqGame + "' is not available for build '" + build + "'");
+                                "No game version found for build '" + build + "'");
                     }
-                    if (request.loader()) {
-                        if (reqLoaderVer.isEmpty()) {
-                            targetLoaderVersion = chooseLoaderForGame(http, targetGame, offered.get(targetGame), side);
-                        } else {
-                            targetLoaderVersion = reqLoaderVer;
-                        }
-                        Resolver.Candidate loaderCand = resolveLoaderCandidate(probe, targetLoaderVersion);
-                        if (!loaderFitsGame(loaderCand, targetGame)) {
-                            throw new LipException(ErrorCodes.ERR_LL_VERSION_UNSUPPORTED,
-                                    "LeviLamina " + targetLoaderVersion + " does not support game " + targetGame);
-                        }
-                        targetLoaderVersion = loaderCand.version();
+                } else if (!reqLoaderVer.isEmpty()) {
+                    Resolver.Candidate loaderCand = resolveLoaderCandidate(probe, reqLoaderVer);
+                    String gameRange = loaderGameRange(loaderCand);
+                    if (gameRange == null) {
+                        throw new LipException(ErrorCodes.ERR_PKG_GAME_VERSION_UNSUPPORTED,
+                                "LeviLamina " + reqLoaderVer + " does not declare a game dependency");
                     }
+                    targetGame = firstMatchingGame(offered, gameRange);
+                    if (targetGame == null) {
+                        throw new LipException(ErrorCodes.ERR_PKG_GAME_VERSION_UNSUPPORTED,
+                                "No game version for build '" + build + "' satisfies LeviLamina "
+                                        + reqLoaderVer + " (" + gameRange + ")");
+                    }
+                    targetLoaderVersion = loaderCand.version();
+                } else {
+                    String[] pair = chooseNewestLoaderAndGame(http, offered, side, build);
+                    targetGame = pair[0];
+                    targetLoaderVersion = pair[1];
+                }
+            } else {
+                targetGame = matchOfferedGame(offered, reqGame);
+                if (targetGame == null) {
+                    throw new LipException(ErrorCodes.ERR_PKG_GAME_VERSION_UNSUPPORTED,
+                            "Game version '" + reqGame + "' is not available for build '" + build + "'");
+                }
+                if (request.loader()) {
+                    if (reqLoaderVer.isEmpty()) {
+                        targetLoaderVersion = chooseLoaderForGame(http, targetGame, offered.get(targetGame), side);
+                    } else {
+                        targetLoaderVersion = reqLoaderVer;
+                    }
+                    Resolver.Candidate loaderCand = resolveLoaderCandidate(probe, targetLoaderVersion);
+                    if (!loaderFitsGame(loaderCand, targetGame)) {
+                        throw new LipException(ErrorCodes.ERR_LL_VERSION_UNSUPPORTED,
+                                "LeviLamina " + targetLoaderVersion + " does not support game " + targetGame);
+                    }
+                    targetLoaderVersion = loaderCand.version();
+                }
+            }
+        }
+
+        String targetGameBuild = offered.get(targetGame);
+        String targetPrecise = targetGameBuild != null ? Virtual.version(targetGameBuild) : targetGame;
+        if (targetPrecise == null) targetPrecise = targetGame;
+
+        // 3. Solve with target game G, build B, loader V, extraRequests, and kept packages.
+        try (Resolver r = new Resolver(side, old.platform, http, targetPrecise).sharing()) {
+            r.sourceProvider = engine.sourceProvider();
+            r.gameVersion = Engine.gameVersion(targetGameBuild != null ? targetGameBuild : targetPrecise, build);
+            r.cancel = cancel;
+            r.gameInstallable = false;
+            r.gameHint = build;
+            r.roleVariants = engine.isLegacyRoleVariants() && Manifest.SIDE_CLIENT.equals(side);
+
+            List<Resolver.Request> setupReqs = new ArrayList<>();
+            if (targetLoaderVersion != null) {
+                setupReqs.add(new Resolver.Request(
+                        Source.parse(SourceChecks.LEVILAMINA + "@" + targetLoaderVersion),
+                        null, true, false, false, null));
+            }
+
+            List<Resolver.Request> extraReqs = new ArrayList<>();
+            Set<String> extraKeys = new HashSet<>();
+            for (String arg : request.extraRequests()) {
+                Source s = Source.parse(Source.expandBare(arg));
+                if (Virtual.is(s)) {
+                    throw new LipException(ErrorCodes.ERR_PKG_INVALID_ARGUMENT,
+                            "extraRequests must not name the game: " + arg);
+                }
+                String identity = s.kind == Source.Kind.REPO ? s.identity(s.location) : firstIdentity(r, s);
+                String k = Resolver.key(identity);
+                if (!extraKeys.add(k)) {
+                    throw new LipException(ErrorCodes.ERR_PKG_INVALID_ARGUMENT,
+                            "Two extra requests name " + identity);
+                }
+                extraReqs.add(new Resolver.Request(s, null, true, false, false, null));
+            }
+
+            List<StateFile.Pkg> kept = new ArrayList<>();
+            for (StateFile.Pkg p : old.packages) {
+                if (!p.explicit) continue;
+                if (SourceChecks.asciiEqualsIgnoreCase(p.manifest.id, SourceChecks.LEVILAMINA)) continue;
+                if (extraKeys.contains(Resolver.key(p.identity()))) continue;
+                kept.add(p);
+            }
+
+            List<Resolver.Candidate> installed = new ArrayList<>();
+            for (StateFile.Pkg p : old.packages) installed.add(r.installed(p));
+            r.present(installed);
+
+            List<String> leftOut = new ArrayList<>();
+            List<Resolver.Member> members;
+            try {
+                List<Resolver.Request> all = new ArrayList<>(setupReqs);
+                all.addAll(extraReqs);
+                for (StateFile.Pkg p : kept) {
+                    all.add(new Resolver.Request(Source.parse(p.ref), null, true, false, true, null));
+                }
+                members = r.solve(all, installed);
+                requireNoLoader(members, request.loader());
+            } catch (PackageException firstFailure) {
+                if (firstFailure.kind == PackageException.Kind.CANCELLED || firstFailure.kind == PackageException.Kind.TIMEOUT) {
+                    throw firstFailure;
+                }
+                List<Resolver.Request> ahead = new ArrayList<>();
+                for (StateFile.Pkg p : kept) {
+                    Source src = Source.parse(p.ref);
+                    if (src.kind == Source.Kind.REPO) ahead.add(new Resolver.Request(src, null, true, true, false, null));
+                }
+                r.prefetch(ahead, Engine.indexed(installed), Collections.<String>emptySet(), true);
+                List<StateFile.Pkg> compatibleKept = new ArrayList<>();
+                for (StateFile.Pkg p : kept) {
+                    try {
+                        List<Resolver.Request> solo = new ArrayList<>(setupReqs);
+                        Source src = Source.parse(p.ref);
+                        solo.add(new Resolver.Request(src, null, true, src.kind == Source.Kind.REPO, false, null));
+                        List<Resolver.Member> soloMembers = r.solve(solo, installed);
+                        requireNoLoader(soloMembers, request.loader());
+                        compatibleKept.add(p);
+                    } catch (PackageException incompatible) {
+                        leftOut.add(p.identity());
+                    }
+                }
+                List<Resolver.Request> combined = new ArrayList<>(setupReqs);
+                combined.addAll(extraReqs);
+                for (StateFile.Pkg p : compatibleKept) {
+                    Source src = Source.parse(p.ref);
+                    combined.add(new Resolver.Request(src, null, true, src.kind == Source.Kind.REPO, true, null));
+                }
+                members = r.solve(combined, installed);
+                requireNoLoader(members, request.loader());
+            }
+
+            // 4. Compute diff & whether the game changes.
+            Map<String, StateFile.Pkg> byKey = new HashMap<>();
+            for (StateFile.Pkg p : old.packages) byKey.put(Resolver.key(p.identity()), p);
+            Set<String> keptKeys = new HashSet<>();
+            for (Resolver.Member m : members) {
+                String key = Resolver.key(m.candidate.identity);
+                StateFile.Pkg o = byKey.get(key);
+                if (o != null && m.candidate.sameAs(o)) keptKeys.add(key);
+            }
+            Engine.keepOverriders(old, keptKeys, members);
+            List<Resolver.Member> added = new ArrayList<>();
+            Engine.Plan plan = new Engine.Plan();
+
+            String currentHint = current != null && !current.buildHint().isEmpty()
+                    ? current.buildHint()
+                    : (old.game != null ? old.game.buildHint : "");
+            boolean sameHint = build.equals(currentHint) || (build.isEmpty() && currentHint.isEmpty());
+            boolean sameGame = current != null && sameHint
+                    && (targetGame.equals(current.release()) || targetGame.equals(current.patch())
+                    || (targetGameBuild != null && Versions.gamesEqual(current.build(), targetGameBuild)));
+            if (!sameGame) {
+                plan.game = targetPrecise;
+                plan.gameBuild = targetGameBuild;
+                plan.gameBuildHint = build;
+            }
+
+            for (Resolver.Member m : members) {
+                String key = Resolver.key(m.candidate.identity);
+                StateFile.Pkg o = byKey.get(key);
+                if (!keptKeys.contains(key)) {
+                    added.add(m);
+                    continue;
+                }
+                if (m.explicit && !o.explicit) plan.markExplicit().add(o.identity());
+                if (!m.explicit && o.explicit) plan.unmarkExplicit().add(o.identity());
+            }
+            List<StateFile.Pkg> removed = Engine.removed(old, keptKeys, members);
+
+            if (preparing) {
+                r.prefetchAssets(added);
+                return null;
+            }
+            Engine.checkSupportedAssets(added, engine.assetHandler());
+
+            if (planOnly) {
+                Engine.dryRunPlan(old, members, added, removed, plan, listener);
+                Engine.reportHooks(opts.ignoreScripts(), r, removed, added, byKey, listener);
+                Engine.plannedPackages(plan, old, added, currentGameStr, r);
+                return new SetupPlan(plan.packages(), leftOut);
+            }
+
+            Map<String, Set<String>> overridable = added.isEmpty() ? Collections.<String, Set<String>>emptyMap()
+                    : Engine.overridable(members);
+            Map<String, AssetPlanResult> planCache = new HashMap<>();
+            Workspace planned = new Workspace(engine.workspaceRoot(), old.platform, old.packages, null, false,
+                    cancel, listener, engine.protectedDirs(), engine.assetHandler(), planCache);
+            planned.overridable(overridable);
+            Map<String, List<String>> files = Engine.steps(planned, r, removed, added);
+            PackageException.checkCancel(cancel);
+
+            if (dryRun) {
+                Engine.dryRunPlan(old, members, added, removed, plan, listener);
+                Engine.reportHooks(opts.ignoreScripts(), r, removed, added, byKey, listener);
+                Engine.plannedPackages(plan, old, added, currentGameStr, r);
+                return new SetupPlan(plan.packages(), leftOut);
+            }
+
+            // 5. Confirm game installation BEFORE changing anything.
+            if (plan.game != null) {
+                if (engine.gameProvider() == null) {
+                    throw new LipException(ErrorCodes.ERR_PKG_GAME_VERSION_UNSUPPORTED,
+                            "Cannot install game " + plan.game + ": no GameProvider is configured");
+                }
+                Confirmer confirmer = engine.currentConfirmer();
+                if (!confirmer.confirmGame(current, Engine.wantedGame(plan), cancel)) {
+                    throw new LipException(ErrorCodes.ERR_PKG_GAME_VERSION_UNSUPPORTED,
+                            "The game " + plan.game + " was not installed: the user declined");
                 }
             }
 
-            String targetGameBuild = offered.get(targetGame);
-            String targetPrecise = targetGameBuild != null ? Virtual.version(targetGameBuild) : targetGame;
-            if (targetPrecise == null) targetPrecise = targetGame;
+            // 6. Confirm hooks.
+            Engine.HookAnswer hooks = Engine.confirmHooks(opts.ignoreScripts(), r, removed, added, byKey,
+                    engine.currentConfirmer(), engine.commandRunner() != null, listener, cancel);
+            PackageException.checkCancel(cancel);
 
-            // 3. Solve with target game G, build B, loader V, extraRequests, and kept packages.
-            try (Resolver r = new Resolver(side, old.platform, http, targetPrecise)) {
-                r.sourceProvider = engine.sourceProvider();
-                r.gameVersion = Engine.gameVersion(targetGameBuild != null ? targetGameBuild : targetPrecise, build);
-                r.cancel = cancel;
-                r.gameInstallable = false;
-                r.gameHint = build;
-                r.roleVariants = engine.isLegacyRoleVariants() && Manifest.SIDE_CLIENT.equals(side);
-
-                List<Resolver.Request> setupReqs = new ArrayList<>();
-                if (targetLoaderVersion != null) {
-                    setupReqs.add(new Resolver.Request(
-                            Source.parse(SourceChecks.LEVILAMINA + "@" + targetLoaderVersion),
-                            null, true, false, false, null));
-                }
-
-                List<Resolver.Request> extraReqs = new ArrayList<>();
-                Set<String> extraKeys = new HashSet<>();
-                for (String arg : request.extraRequests()) {
-                    Source s = Source.parse(Source.expandBare(arg));
-                    if (Virtual.is(s)) {
-                        throw new LipException(ErrorCodes.ERR_PKG_INVALID_ARGUMENT,
-                                "extraRequests must not name the game: " + arg);
-                    }
-                    String identity = s.kind == Source.Kind.REPO ? s.identity(s.location) : firstIdentity(r, s);
-                    String k = Resolver.key(identity);
-                    if (!extraKeys.add(k)) {
-                        throw new LipException(ErrorCodes.ERR_PKG_INVALID_ARGUMENT,
-                                "Two extra requests name " + identity);
-                    }
-                    extraReqs.add(new Resolver.Request(s, null, true, false, false, null));
-                }
-
-                List<StateFile.Pkg> kept = new ArrayList<>();
-                for (StateFile.Pkg p : old.packages) {
-                    if (!p.explicit) continue;
-                    if (SourceChecks.asciiEqualsIgnoreCase(p.manifest.id, SourceChecks.LEVILAMINA)) continue;
-                    if (extraKeys.contains(Resolver.key(p.identity()))) continue;
-                    kept.add(p);
-                }
-
-                List<Resolver.Candidate> installed = new ArrayList<>();
-                for (StateFile.Pkg p : old.packages) installed.add(r.installed(p));
-
-                List<String> leftOut = new ArrayList<>();
-                List<Resolver.Member> members;
-                try {
-                    List<Resolver.Request> all = new ArrayList<>(setupReqs);
-                    all.addAll(extraReqs);
-                    for (StateFile.Pkg p : kept) {
-                        all.add(new Resolver.Request(Source.parse(p.ref), null, true, false, true, null));
-                    }
-                    members = r.solve(all, installed);
-                    requireNoLoader(members, request.loader());
-                } catch (PackageException firstFailure) {
-                    List<StateFile.Pkg> compatibleKept = new ArrayList<>();
-                    for (StateFile.Pkg p : kept) {
-                        try {
-                            List<Resolver.Request> solo = new ArrayList<>(setupReqs);
-                            Source src = Source.parse(p.ref);
-                            solo.add(new Resolver.Request(src, null, true, src.kind == Source.Kind.REPO, false, null));
-                            List<Resolver.Member> soloMembers = r.solve(solo, installed);
-                            requireNoLoader(soloMembers, request.loader());
-                            compatibleKept.add(p);
-                        } catch (PackageException incompatible) {
-                            leftOut.add(p.identity());
-                        }
-                    }
-                    List<Resolver.Request> combined = new ArrayList<>(setupReqs);
-                    combined.addAll(extraReqs);
-                    for (StateFile.Pkg p : compatibleKept) {
-                        Source src = Source.parse(p.ref);
-                        combined.add(new Resolver.Request(src, null, true, src.kind == Source.Kind.REPO, true, null));
-                    }
-                    members = r.solve(combined, installed);
-                    requireNoLoader(members, request.loader());
-                }
-
-                // 4. Compute diff & whether the game changes.
-                Map<String, StateFile.Pkg> byKey = new HashMap<>();
-                for (StateFile.Pkg p : old.packages) byKey.put(Resolver.key(p.identity()), p);
-                Set<String> keptKeys = new HashSet<>();
-                for (Resolver.Member m : members) {
-                    String key = Resolver.key(m.candidate.identity);
-                    StateFile.Pkg o = byKey.get(key);
-                    if (o != null && m.candidate.sameAs(o)) keptKeys.add(key);
-                }
-                Engine.keepOverriders(old, keptKeys, members);
-                List<Resolver.Member> added = new ArrayList<>();
-                Engine.Plan plan = new Engine.Plan();
-
-                String currentHint = current != null && !current.buildHint().isEmpty()
-                        ? current.buildHint()
-                        : (old.game != null ? old.game.buildHint : "");
-                boolean sameHint = build.equals(currentHint) || (build.isEmpty() && currentHint.isEmpty());
-                boolean sameGame = current != null && sameHint
-                        && (targetGame.equals(current.release()) || targetGame.equals(current.patch())
-                        || (targetGameBuild != null && Versions.gamesEqual(current.build(), targetGameBuild)));
-                if (!sameGame) {
-                    plan.game = targetPrecise;
-                    plan.gameBuild = targetGameBuild;
-                    plan.gameBuildHint = build;
-                }
-
-                for (Resolver.Member m : members) {
-                    String key = Resolver.key(m.candidate.identity);
-                    StateFile.Pkg o = byKey.get(key);
-                    if (!keptKeys.contains(key)) {
-                        added.add(m);
-                        continue;
-                    }
-                    if (m.explicit && !o.explicit) plan.markExplicit().add(o.identity());
-                    if (!m.explicit && o.explicit) plan.unmarkExplicit().add(o.identity());
-                }
-                List<StateFile.Pkg> removed = Engine.removed(old, keptKeys, members);
-
-                Engine.checkSupportedAssets(added, engine.assetHandler());
-
-                if (planOnly) {
-                    Engine.dryRunPlan(old, members, added, removed, plan, listener);
-                    Engine.reportHooks(opts.ignoreScripts(), r, removed, added, byKey, listener);
-                    Engine.plannedPackages(plan, old, added, currentGameStr, r);
-                    return new SetupPlan(plan.packages(), leftOut);
-                }
-
-                Map<String, Set<String>> overridable = added.isEmpty() ? Collections.<String, Set<String>>emptyMap()
-                        : Engine.overridable(members);
-                Map<String, AssetPlanResult> planCache = new HashMap<>();
-                Workspace planned = new Workspace(engine.workspaceRoot(), old.platform, old.packages, null, false,
-                        cancel, listener, engine.protectedDirs(), engine.assetHandler(), planCache);
-                planned.overridable(overridable);
-                Map<String, List<String>> files = Engine.steps(planned, r, removed, added);
-                PackageException.checkCancel(cancel);
-
-                if (dryRun) {
-                    Engine.dryRunPlan(old, members, added, removed, plan, listener);
-                    Engine.reportHooks(opts.ignoreScripts(), r, removed, added, byKey, listener);
-                    Engine.plannedPackages(plan, old, added, currentGameStr, r);
-                    return new SetupPlan(plan.packages(), leftOut);
-                }
-
-                // 5. Confirm game installation BEFORE changing anything.
-                if (plan.game != null) {
-                    if (engine.gameProvider() == null) {
-                        throw new LipException(ErrorCodes.ERR_PKG_GAME_VERSION_UNSUPPORTED,
-                                "Cannot install game " + plan.game + ": no GameProvider is configured");
-                    }
-                    Confirmer confirmer = engine.currentConfirmer();
-                    if (!confirmer.confirmGame(current, Engine.wantedGame(plan), cancel)) {
-                        throw new LipException(ErrorCodes.ERR_PKG_GAME_VERSION_UNSUPPORTED,
-                                "The game " + plan.game + " was not installed: the user declined");
-                    }
-                }
-
-                // 6. Confirm hooks.
-                Engine.HookAnswer hooks = Engine.confirmHooks(opts.ignoreScripts(), r, removed, added, byKey,
-                        engine.currentConfirmer(), engine.commandRunner() != null, listener, cancel);
-                PackageException.checkCancel(cancel);
-
-                // 7. Install game before package transaction (stays if package transaction fails).
-                if (plan.game != null) {
-                    engine.installGame(plan, cancel, listener);
-                    if (plan.gameBuild != null) {
-                        old = old.with(new StateFile.Game(plan.gameBuild,
-                                Engine.recordedHint(old.side, old.platform, plan.gameBuildHint)));
-                        try {
-                            TextFormats.writeAtomically(new File(engine.workspaceRoot(), StateFile.PATH), old.toJson());
-                        } catch (IOException e) {
-                            throw Journal.io("Cannot write the state file", e);
-                        }
-                    }
-                }
-
-                // 8. Execute package changes in one atomic transaction.
-                StateFile next;
-                if (!removed.isEmpty() || !added.isEmpty()) {
-                    journal.begin();
+            // 7. Install game before package transaction (stays if package transaction fails).
+            if (plan.game != null) {
+                engine.installGame(plan, cancel, listener);
+                if (plan.gameBuild != null) {
+                    old = old.with(new StateFile.Game(plan.gameBuild,
+                            Engine.recordedHint(old.side, old.platform, plan.gameBuildHint)));
                     try {
-                        Workspace w = new Workspace(engine.workspaceRoot(), old.platform, old.packages, journal,
-                                !opts.ignoreScripts(), cancel, listener, engine.protectedDirs(), engine.assetHandler(), planCache);
-                        w.commandRunner(engine.commandRunner());
-                        w.skipHooks(hooks.skipInstall, hooks.skipUninstall);
-                        w.overridable(overridable);
-                        if (plan.game == null) w.replay(planned);
-                        files = Engine.steps(w, r, removed, added);
-                        w.finalizeAssets();
-                        next = Engine.newState(old, members, byKey, files, null, w, plan, hooks, r);
-                        journal.commit(next.toJson());
-                    } catch (PackageException | RuntimeException e) {
-                        try {
-                            journal.undo();
-                            Workspace.pruneOverrides(engine.workspaceRoot(), old, listener);
-                        } catch (PackageException u) {
-                            e.addSuppressed(u);
-                        }
-                        throw e;
-                    }
-                    Workspace.pruneOverrides(engine.workspaceRoot(), next, listener);
-                } else {
-                    try {
-                        next = Engine.newState(old, members, byKey, files, null, planned, plan, hooks, r);
-                        TextFormats.writeAtomically(new File(engine.workspaceRoot(), StateFile.PATH), next.toJson());
+                        TextFormats.writeAtomically(new File(engine.workspaceRoot(), StateFile.PATH), old.toJson());
                     } catch (IOException e) {
                         throw Journal.io("Cannot write the state file", e);
                     }
                 }
-                Engine.plannedPackages(plan, old, added, currentGameStr, r);
-                if (migrated) new File(engine.workspaceRoot(), Engine.TOOTH_LOCK).delete();
-                engine.pruneLocalStore(next, listener);
-                return new SetupPlan(plan.packages(), leftOut);
             }
-        } finally {
-            if (journal != null) journal.close();
+
+            // 8. Execute package changes in one atomic transaction.
+            StateFile next;
+            if (!removed.isEmpty() || !added.isEmpty()) {
+                journal.begin();
+                try {
+                    Workspace w = new Workspace(engine.workspaceRoot(), old.platform, old.packages, journal,
+                            !opts.ignoreScripts(), cancel, listener, engine.protectedDirs(), engine.assetHandler(), planCache);
+                    w.commandRunner(engine.commandRunner());
+                    w.skipHooks(hooks.skipInstall, hooks.skipUninstall);
+                    w.overridable(overridable);
+                    if (plan.game == null) w.replay(planned);
+                    files = Engine.steps(w, r, removed, added);
+                    w.finalizeAssets();
+                    next = Engine.newState(old, members, byKey, files, null, w, plan, hooks, r);
+                    journal.commit(next.toJson());
+                } catch (PackageException | RuntimeException e) {
+                    try {
+                        journal.undo();
+                        Workspace.pruneOverrides(engine.workspaceRoot(), old, listener);
+                    } catch (PackageException u) {
+                        e.addSuppressed(u);
+                    }
+                    throw e;
+                }
+                Workspace.pruneOverrides(engine.workspaceRoot(), next, listener);
+            } else {
+                try {
+                    next = Engine.newState(old, members, byKey, files, null, planned, plan, hooks, r);
+                    TextFormats.writeAtomically(new File(engine.workspaceRoot(), StateFile.PATH), next.toJson());
+                } catch (IOException e) {
+                    throw Journal.io("Cannot write the state file", e);
+                }
+            }
+            Engine.plannedPackages(plan, old, added, currentGameStr, r);
+            if (migrated) new File(engine.workspaceRoot(), Engine.TOOTH_LOCK).delete();
+            engine.pruneLocalStore(next, listener);
+            return new SetupPlan(plan.packages(), leftOut);
         }
     }
 
@@ -495,9 +510,8 @@ final class SetupRunner {
 
     private static Set<String> readLoaderTags(Http http) throws LipException {
         try {
-            Git git = new Git(http);
             Set<String> tags = new HashSet<>();
-            for (Git.Ref ref : git.lsRefs(SourceChecks.LEVILAMINA, Collections.singletonList("refs/tags/v"))) {
+            for (Git.Ref ref : loaderRefs(http)) {
                 if (ref.name.startsWith("refs/tags/v")) {
                     String ver = ref.name.substring("refs/tags/v".length());
                     if (SemVerCore.parse(ver) != null) tags.add(ver);
@@ -509,6 +523,59 @@ final class SetupRunner {
             throw new LipException(ErrorCodes.ERR_FETCH_LL_DB,
                     "Cannot read version tags of LeviLamina: " + e.getMessage(), e);
         }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Git.Ref> loaderRefs(Http http) throws PackageException {
+        String k = Resolver.key(SourceChecks.LEVILAMINA);
+        Object known = http.memo.refs.get(k);
+        if (known instanceof List) return (List<Git.Ref>) known;
+        List<Git.Ref> refs = new Git(http).lsRefs(SourceChecks.LEVILAMINA);
+        http.memo.refs.put(k, refs);
+        return refs;
+    }
+
+    /**
+     * Reads at once what the setup is about to read one after another: the builds list, the loader's index and
+     * tags, the loader candidate asked for, and the extra requests. Failures are left to the steps themselves.
+     */
+    private static void prefetchAhead(Engine engine, Http http, StateFile old, SetupRequest request, String reqGame,
+                                      String reqLoaderVer) throws PackageException {
+        org.levimc.lip.host.SourceProvider provider = engine.sourceProvider();
+        List<Parallel.Task> tasks = new ArrayList<>();
+        String platform = old.platform;
+        if (request.loader() && (provider == null || !provider.handlesLocation(SourceChecks.LEVILAMINA))) {
+            if (reqLoaderVer.isEmpty()) {
+                tasks.add(() -> http.getOrNull(LEVILAMINA_INDEX_URL));
+                tasks.add(() -> loaderRefs(http));
+            } else {
+                tasks.add(() -> {
+                    Resolver r = new Resolver(engine.side(), platform, http).sharing();
+                    r.noDependencies = true;
+                    r.exploreOne(new Resolver.Request(Source.parse(SourceChecks.LEVILAMINA + "@" + reqLoaderVer),
+                            null, true, false, false, null));
+                });
+            }
+        }
+        List<Resolver.Request> extra = new ArrayList<>();
+        for (String arg : request.extraRequests()) {
+            try {
+                extra.add(new Resolver.Request(Source.parse(Source.expandBare(arg)), null, true, false, false, null));
+            } catch (PackageException e) {
+                break;
+            }
+        }
+        if (extra.size() > (tasks.isEmpty() ? 1 : 0)) {
+            tasks.add(() -> {
+                Resolver r = new Resolver(engine.side(), platform, http).sharing();
+                r.sourceProvider = provider;
+                r.explore(extra);
+            });
+        }
+        if (tasks.isEmpty()) return;
+        tasks.add(0, () -> Engine.gameBuilds(http, engine.side(), platform, ""));
+        Parallel.all(tasks, http.cancel);
+        PackageException.checkCancel(http.cancel);
     }
 
     private static List<LoaderIndexWire.VersionDoc> orderedLoaderVersions(LoaderIndexWire.LoaderDoc doc) {

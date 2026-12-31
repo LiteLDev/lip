@@ -19,6 +19,7 @@ import (
 	"github.com/LiteLDev/lip/sdk/go/host"
 	"github.com/LiteLDev/lip/sdk/go/internal/archive"
 	"github.com/LiteLDev/lip/sdk/go/internal/doc"
+	"github.com/LiteLDev/lip/sdk/go/internal/hoststream"
 	"github.com/LiteLDev/lip/sdk/go/internal/pathglob"
 	"github.com/LiteLDev/lip/sdk/go/internal/pkgmodel"
 	"github.com/LiteLDev/lip/sdk/go/internal/ref"
@@ -53,11 +54,22 @@ type Installer struct {
 	// so the names Windows cannot hold are refused off Windows too, as the
 	// files are used through Wine there.
 	WindowsNames bool
+	// Storage, when set, holds large extracted archives on disk.
+	Storage *archive.Storage
 
+	shared *Installer
 	barSeq atomic.Int64
 	// caseInsensitive caches whether the file system of each workspace root
 	// ignores case (ignoresCase), once known.
 	caseInsensitive sync.Map
+}
+
+// ForOperation returns an Installer of its own for one operation, which
+// shares the numbering of progress bars with in.
+func (in *Installer) ForOperation(windowsNames bool, storage *archive.Storage) *Installer {
+	return &Installer{Reporter: in.Reporter, Runner: in.Runner, AssetHandler: in.AssetHandler,
+		ProtectedDirs: in.ProtectedDirs, AppName: in.AppName, WindowsNames: windowsNames,
+		Storage: storage, shared: in}
 }
 
 // Options is what InstallContext carries besides the environment.
@@ -178,6 +190,29 @@ func (r *sourceReader) Open(ctx context.Context, file string) ([]byte, error) {
 	}
 	return data, nil
 }
+
+// OpenStream implements host.StreamArchiveReader.
+func (r *sourceReader) OpenStream(ctx context.Context, file string) (io.ReadCloser, error) {
+	wrap := func(err error) error {
+		if ctx != nil && ctx.Err() != nil {
+			return &lip.Error{Code: lip.CodeTaskCancelled, Message: ctx.Err().Error(), Err: ctx.Err()}
+		}
+		return &lip.Error{Code: lip.CodeOperationFailed, Message: err.Error(), Err: err}
+	}
+	if ctx != nil && ctx.Err() != nil {
+		return nil, wrap(ctx.Err())
+	}
+	rc, err := r.src.Open(file)
+	if err != nil {
+		if errors.Is(err, archive.ErrNoFile) {
+			return nil, &lip.Error{Code: lip.CodeNotFound, Message: err.Error(), Err: err}
+		}
+		return nil, &lip.Error{Code: lip.CodeOperationFailed, Message: err.Error(), Err: err}
+	}
+	return hoststream.Stream(ctx, rc, wrap), nil
+}
+
+var _ host.StreamArchiveReader = (*sourceReader)(nil)
 
 func (r *sourceReader) Close() error { return nil }
 
@@ -362,7 +397,7 @@ func (in *Installer) PlanInstall(ctx context.Context, view *View, opts Options, 
 			src, err = pkg.Archive, pkg.SelfErr
 		} else if asset.Embedded() {
 			if err = pkg.SelfErr; err == nil {
-				src, err = archive.OpenEmbeddedZip(pkg.Archive, asset.Src)
+				src, err = in.Storage.OpenEmbeddedZip(pkg.Archive, asset.Src)
 			}
 		} else {
 			src, err = pkg.OpenAsset(asset.URLs)
@@ -1141,7 +1176,8 @@ func (in *Installer) Apply(ctx context.Context, tx *txn.Transaction, plan *Plan,
 	defer closeBars()
 
 	names := make(spellingCache)
-	for _, step := range plan.Steps {
+	for si := 0; si < len(plan.Steps); si++ {
+		step := plan.Steps[si]
 		if _, writing := step.(*WriteStep); !writing {
 			clear(names)
 		}
@@ -1164,6 +1200,36 @@ func (in *Installer) Apply(ctx context.Context, tx *txn.Transaction, plan *Plan,
 		case *WriteStep:
 			if place == nil {
 				place, counter = in.openPlaceBar(pkg, plan)
+			}
+			if batch := in.batchOf(plan, plan.Steps[si:], owners, names); batch != nil {
+				var count func(int64)
+				if counter != nil {
+					counter.startFile(s.Target)
+					count = counter.add
+				} else {
+					place.update(int64(placed), s.Target)
+				}
+				if i, err := writeBatch(ctx, tx, batch, count); err != nil {
+					if isCancel(err) {
+						return nil, err
+					}
+					return nil, &Error{Msg: fmt.Sprintf("Cannot install %s: the package manager cannot write '%s'.",
+						plan.Name, batch[i].target), Err: err}
+				}
+				for _, b := range batch {
+					names.written(plan.Root, b.target)
+					placed++
+					if b.step.Unowned {
+						continue
+					}
+					owners.Add(b.target, plan.Name)
+					if !ownedSet[pathKey(b.target)] {
+						ownedSet[pathKey(b.target)] = true
+						owned = append(owned, b.target)
+					}
+				}
+				si += len(batch) - 1
+				continue
 			}
 			target := s.Target
 			if !isAbsoluteSlash(target) {
@@ -1466,11 +1532,12 @@ func writeFile(ctx context.Context, tx *txn.Transaction, s *WriteStep, full stri
 		return tx.WriteFile(full, &countingReader{ctx: ctx, r: r, add: count})
 	}
 	if s.Reader != nil {
-		data, err := s.Reader.Open(ctx, s.Key)
+		r, err := hoststream.Open(ctx, s.Reader, s.Key)
 		if err != nil {
 			return err
 		}
-		return tx.WriteFile(full, &countingReader{ctx: ctx, r: bytes.NewReader(data), add: count})
+		defer r.Close()
+		return tx.WriteFile(full, &countingReader{ctx: ctx, r: r, add: count})
 	}
 	return tx.WriteFile(full, &countingReader{ctx: ctx, r: bytes.NewReader(s.Bytes), add: count})
 }

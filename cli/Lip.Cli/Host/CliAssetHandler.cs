@@ -1,5 +1,4 @@
 using System.IO.Abstractions;
-using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -233,7 +232,7 @@ internal sealed partial class CliAssetHandler(
           + $" \"mcmod\" has no {ManifestFileName} at the root of its archive.");
     }
 
-    byte[] manifestBytes = await request.Archive.OpenAsync(ManifestFileName, ct);
+    byte[] manifestBytes = await request.Archive.ReadAllAsync(ManifestFileName, ct);
     string modName = ReadModName(manifestBytes, request.PackageIdentity, request.PackageVersion);
 
     List<string> existingMods = [];
@@ -291,19 +290,31 @@ internal sealed partial class CliAssetHandler(
     foreach (string path in files
         .Where(f => f.EndsWith(".mcpack", StringComparison.OrdinalIgnoreCase))
         .OrderBy(f => f, StringComparer.Ordinal)) {
-      byte[] bytes = await request.Archive.OpenAsync(path, ct);
-      ZipArchiveReader nested = ZipArchiveReader.FromBytes(bytes, path);
-      (string Dir, BedrockPack Pack)? pack = await FindPackAsync(nested, ct);
-      if (pack is null) {
-        nested.Dispose();
-        throw new LipException(
-            ErrorCodes.PkgOperationFailed,
-            $"Cannot install {request.PackageIdentity} {request.PackageVersion}: asset of type"
-            + $" \"mcaddon\" holds '{path}', which has no manifest.json of a pack.");
-      }
+      // The SDK reads the files of the pack after it has closed request.Archive, and need not
+      // dispose the archive given here: its content is copied to memory, never to a file.
+      ZipArchiveReader nested = await ZipArchiveReader.OpenNestedAsync(
+          request.Archive, path, spool: null, detach: true, ct);
+      try {
+        (string Dir, BedrockPack Pack)? pack = await FindPackAsync(nested, ct);
+        if (pack is null) {
+          throw new LipException(
+              ErrorCodes.PkgOperationFailed,
+              $"Cannot install {request.PackageIdentity} {request.PackageVersion}: asset of type"
+              + $" \"mcaddon\" holds '{path}', which has no manifest.json of a pack.");
+        }
 
-      AddPackWrites(nested, nested, pack.Value.Dir, pack.Value.Pack, writes, packs);
-      found++;
+        int before = writes.Count;
+        AddPackWrites(nested, nested, pack.Value.Dir, pack.Value.Pack, writes, packs);
+        if (writes.Count == before) {
+          nested.Dispose();
+        }
+
+        found++;
+      }
+      catch {
+        nested.Dispose();
+        throw;
+      }
     }
 
     List<string> packDirs = [];
@@ -566,7 +577,7 @@ internal sealed partial class CliAssetHandler(
       return null;
     }
 
-    byte[] bytes = await archive.OpenAsync(path, ct);
+    byte[] bytes = await archive.ReadAllAsync(path, ct);
     return ParsePack(Encoding.UTF8.GetString(bytes));
   }
 
@@ -615,8 +626,8 @@ internal sealed partial class CliAssetHandler(
       return null;
     }
 
-    byte[] bytes = await archive.OpenAsync(path, ct);
-    using StreamReader reader = new(new MemoryStream(bytes, writable: false), Encoding.UTF8);
+    await using Stream stream = await archive.OpenContentAsync(path, ct);
+    using StreamReader reader = new(stream, Encoding.UTF8);
     return (await reader.ReadLineAsync(ct))?.TrimStart('\uFEFF');
   }
 
@@ -813,86 +824,4 @@ internal sealed partial class CliAssetHandler(
   private static partial Regex ModNamePattern();
 
   internal sealed record BedrockPack(string Id, JsonNode? Version, bool Behavior, bool Resource);
-}
-
-/// In-memory ZIP IArchiveReader for nested .mcpack archives inside .mcaddon files and local files.
-internal sealed class ZipArchiveReader : IArchiveReader {
-  private readonly Dictionary<string, byte[]> _entries;
-  private readonly IReadOnlyList<string> _files;
-
-  private ZipArchiveReader(Dictionary<string, byte[]> entries) {
-    _entries = entries;
-    _files = [.. entries.Keys.Order(StringComparer.Ordinal)];
-  }
-
-  public static ZipArchiveReader FromBytes(byte[] zipBytes, string label) {
-    try {
-      using ZipArchive zip = new(new MemoryStream(zipBytes, writable: false), ZipArchiveMode.Read);
-      Dictionary<string, byte[]> entries = new(StringComparer.Ordinal);
-      foreach (ZipArchiveEntry entry in zip.Entries) {
-        if (entry.FullName.EndsWith('/')) {
-          continue;
-        }
-
-        string key = entry.FullName;
-        if (key.Length == 0 || key.StartsWith('/') || key.Contains('\\')
-            || key.Split('/').Contains("..")) {
-          throw new LipException(
-              ErrorCodes.PkgInvalidPackage,
-              $"Archive '{label}' contains invalid entry path '{key}'.");
-        }
-
-        using Stream s = entry.Open();
-        using MemoryStream ms = new();
-        s.CopyTo(ms);
-        entries[key] = ms.ToArray();
-      }
-
-      return new ZipArchiveReader(entries);
-    }
-    catch (InvalidDataException ex) {
-      throw new LipException(
-          ErrorCodes.PkgInvalidPackage, $"Archive '{label}' is not a valid ZIP archive.", ex);
-    }
-  }
-
-  public IReadOnlyList<string> Files() => _files;
-
-  public Task<byte[]> OpenAsync(string file, CancellationToken cancellationToken = default) {
-    cancellationToken.ThrowIfCancellationRequested();
-    return _entries.TryGetValue(file, out byte[]? bytes)
-        ? Task.FromResult(bytes)
-        : throw new FileNotFoundException($"Archive has no file '{file}'.");
-  }
-
-  public void Dispose() { }
-}
-
-/// Directory IArchiveReader backed by IFileSystem.
-internal sealed class DirectoryArchiveReader : IArchiveReader {
-  private readonly IFileSystem _fs;
-  private readonly string _root;
-  private readonly IReadOnlyList<string> _files;
-
-  /// With topLevelOnly, only the files at the root of the directory.
-  public DirectoryArchiveReader(IFileSystem fs, string root, bool topLevelOnly = false) {
-    _fs = fs;
-    _root = fs.Path.TrimEndingDirectorySeparator(fs.Path.GetFullPath(root));
-    _files = [
-      .. fs.Directory.EnumerateFiles(
-              _root, "*", topLevelOnly ? SearchOption.TopDirectoryOnly : SearchOption.AllDirectories)
-          .Select(f => fs.Path.GetRelativePath(_root, f).Replace('\\', '/'))
-          .Order(StringComparer.Ordinal),
-    ];
-  }
-
-  public IReadOnlyList<string> Files() => _files;
-
-  public Task<byte[]> OpenAsync(string file, CancellationToken cancellationToken = default) {
-    cancellationToken.ThrowIfCancellationRequested();
-    string full = _fs.Path.Combine([_root, .. file.Split('/')]);
-    return _fs.File.ReadAllBytesAsync(full, cancellationToken);
-  }
-
-  public void Dispose() { }
 }

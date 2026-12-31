@@ -58,6 +58,20 @@ internal sealed class CliCache(IFileSystem fs, string cacheDir) {
 
   public static string HttpMetaKey(string url) => HttpKey(url) + ".meta";
 
+  /// A path for a &lt;N&gt;.tmp file in cacheDir that no other process uses.
+  public static string TemporaryPath(IFileSystem fs, string cacheDir) =>
+      fs.Path.Join(cacheDir, $"{Guid.NewGuid():N}.tmp");
+
+  public static void TryDelete(IFileSystem fs, string path) {
+    try {
+      if (fs.File.Exists(path)) {
+        fs.File.Delete(path);
+      }
+    }
+    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+    }
+  }
+
   public Task<IFileInfo?> TryGetFileAsync(string key) {
     string path = _fs.Path.Join(_cacheDir, key);
     return Task.FromResult<IFileInfo?>(_fs.File.Exists(path) ? _fs.FileInfo.New(path) : null);

@@ -14,6 +14,10 @@ public final class EngineOptions {
     public EngineOptions(String side, String platform, String githubProxy,
             boolean legacyRoleVariants, List<String> protectedDirs) { throw new UnsupportedOperationException(); }
 
+    /** {@code concurrent} lets operations on one workspace overlap (protocol/lip-sdk.3.scd, "Concurrent operations"). */
+    public EngineOptions(String side, String platform, String githubProxy,
+            boolean legacyRoleVariants, List<String> protectedDirs, boolean concurrent) { throw new UnsupportedOperationException(); }
+
     public String side() { throw new UnsupportedOperationException(); }
 
     public String platform() { throw new UnsupportedOperationException(); }
@@ -23,4 +27,6 @@ public final class EngineOptions {
     public boolean legacyRoleVariants() { throw new UnsupportedOperationException(); }
 
     public List<String> protectedDirs() { throw new UnsupportedOperationException(); }
+
+    public boolean concurrent() { throw new UnsupportedOperationException(); }
 }

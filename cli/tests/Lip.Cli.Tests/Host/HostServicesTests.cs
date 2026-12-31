@@ -1,8 +1,8 @@
 using System.IO.Abstractions.TestingHelpers;
 using System.IO.Compression;
-using Flurl;
 using Lip.Cli.Host;
 using Lip.Cli.Infrastructure;
+using Lip.Cli.Tests.Infrastructure;
 using Lip.Sdk.Host;
 using Lip.Sdk.Versions;
 using Moq;
@@ -164,14 +164,12 @@ public class HostServicesTests {
     MockFileSystem fs = new();
     string root = fs.Path.GetFullPath("ws");
     fs.Directory.CreateDirectory(root);
-    Mock<IFileDownloader> downloader = new();
-    downloader
-        .Setup(d => d.Download(
-            It.IsAny<Url>(), It.IsAny<Action<byte[], Url>?>(), It.IsAny<bool>()))
-        .ReturnsAsync(Zip(server));
+    List<string> downloaded = [];
+    IFileDownloader downloader = BodyServer.Downloader(
+        fs.Path.GetFullPath("downloads"), () => Zip(server), downloaded.Add);
     Mock<ISystemPreparer> preparer = new();
     BdsGameProvider provider = new(
-        fs, _ui.Object, downloader.Object, preparer.Object,
+        fs, _ui.Object, downloader, preparer.Object,
         listBuilds: (platform, _) => Task.FromResult<IReadOnlyList<GameVersion>>(
             platform == "linux-x64"
                 ? [Versions.ParseGame("1.21.0.03")!]
@@ -182,9 +180,7 @@ public class HostServicesTests {
         root, _game, hint, Mock.Of<IReporter>(), TestContext.Current.CancellationToken);
 
     // Assert
-    downloader.Verify(d => d.Download(
-        It.Is<Url>(u => u.ToString() == "https://www.minecraft.net/bedrockdedicatedserver/" + zip),
-        It.IsAny<Action<byte[], Url>?>(), It.IsAny<bool>()));
+    Assert.Equal(["https://www.minecraft.net/bedrockdedicatedserver/" + zip], downloaded);
     Assert.True(fs.File.Exists(fs.Path.Join(root, server)));
     // Only the Windows server needs the system prepared.
     preparer.Verify(

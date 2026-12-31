@@ -104,7 +104,7 @@ internal class Resolver(
 
   /// What was read of the URLs and the local paths, whose archives the archive provider of
   /// this resolver opened: a local path may hold something else the next time.
-  private readonly ResolverCache _local = new();
+  private readonly ResolverCache _local = cache?.Local ?? new ResolverCache();
 
   /// The builds list of the server (protocol/lip-package.7.scd, "The server"), downloaded once.
   private readonly Func<Task<string>> _downloadServerBuilds =
@@ -231,18 +231,70 @@ internal class Resolver(
   /// Whether an installed package may satisfy a dependency locally, so that it is not read ahead.
   public Func<Ref, IVersionConstraint?, bool>? SatisfiedLocally { get; set; }
 
+  /// Whether sources of Host.ISourceProvider may be read ahead, which calls it from several
+  /// threads at once (EngineOptions.Concurrent).
+  public bool PrefetchProvided { get; set; }
+
+  /// Reads ahead a request of the operation, also one of a URL, whose archive is needed anyway.
+  public void PrefetchRequest(Ref source, IVersionConstraint? range, LipEnvironment environment) {
+    if (source.Kind == RefKind.Url && Speculating() is CancellationToken token) {
+      if (_prefetched.TryAdd($"{source} {range}", 0)) {
+        Spawn(() => PrefetchFirst(source, range, environment, token));
+      }
+
+      return;
+    }
+
+    Prefetch(source, range, environment);
+  }
+
+  /// Reads ahead the archives of the first count versions of a remote repository that satisfy
+  /// range, whatever their size.
+  public void PrefetchVersions(string spec, IVersionConstraint? range, int count) {
+    if (Speculating() is not CancellationToken token) {
+      return;
+    }
+
+    Spawn(async () => {
+      try {
+        IReadOnlyList<SpecVersion> versions = await Cached(
+            _remote.Versions, spec, () => _archiveProvider.ListVersions(spec));
+        foreach (SpecVersion version in versions
+            .Where(v => range?.IsSatisfiedBy(v.Version) ?? true).Take(count)) {
+          token.ThrowIfCancellationRequested();
+          PrefetchTag(spec, version);
+        }
+      }
+      catch (Exception ex) {
+        RunTrace.Write("prefetch", $"Stopped reading ahead {spec}: {ex.GetType().Name}:"
+            + $" {ex.Message}");
+      }
+    });
+  }
+
+  private void Spawn(Func<Task> work) {
+    if (OperationScope.Current is { } scope
+        && _archiveProvider is ArchiveProvider { ReadsAhead: true }) {
+      scope.Spawn(_ => work());
+    } else {
+      _ = Task.Run(work, CancellationToken.None);
+    }
+  }
+
   public void Prefetch(Ref source, IVersionConstraint? range, LipEnvironment environment) {
     // The game of the workspace mostly satisfies its dependencies: the builds list is read only
     // when the search needs it.
     if (Speculating() is not CancellationToken token
         || source.Kind != RefKind.Spec || InternalPackages.IsContent(source)
         || VirtualGame.Is(source) || (SatisfiedLocally?.Invoke(source, range) ?? false)
+        || (!PrefetchProvided && _sourceProvider is not null
+            && _sourceProvider.HandlesLocation(source.Target))
         || !_prefetched.TryAdd(
             $"{source} {range} {environment.Side.ToSpecString()} {environment.Platform}", 0)) {
       return;
     }
 
-    _ = Task.Run(() => PrefetchFirst(source, range, environment, token), CancellationToken.None);
+    Spawn(() => PrefetchFirst(source, range, environment, token));
   }
 
   private async Task PrefetchFirst(
@@ -281,20 +333,37 @@ internal class Resolver(
       return;
     }
 
-    _ = Task.Run(async () => {
+    Spawn(async () => {
       try {
         token.ThrowIfCancellationRequested();
         ArchiveHandle archive = await Cached(
             _remote.Archives, $"{spec}@{version.Tag}",
             () => _archiveProvider.OpenVersion(spec, version));
         token.ThrowIfCancellationRequested();
-        await Cached(_remote.Documents, DocumentKey(archive), () => _archiveReader.Read(archive));
+        await Cached(_remote.Documents, DocumentKey(archive), () => ReadDocument(archive));
       }
       catch (Exception ex) {
         RunTrace.Write("prefetch", $"Stopped reading ahead {spec}@{version.Tag}:"
             + $" {ex.GetType().Name}: {ex.Message}");
       }
-    }, CancellationToken.None);
+    });
+  }
+
+  /// The package file of an archive; that of a commit read from the network is parsed once per
+  /// process.
+  private async Task<PackageDocument> ReadDocument(ArchiveHandle archive) {
+    if (_archiveReader is not ArchiveReader
+        || archive.Source is not GitTreeSource { Immutable: var (cache, key) }) {
+      return await _archiveReader.Read(archive);
+    }
+
+    if (cache.TryGetDerived($"manifest {key}", out PackageDocument known)) {
+      return known;
+    }
+
+    PackageDocument document = await _archiveReader.Read(archive);
+    cache.AddDerived($"manifest {key}", document, 1024 + (8L * document.Json.GetRawText().Length));
+    return document;
   }
 
   private sealed class SpeculationScope(Resolver resolver) : IDisposable {
@@ -538,15 +607,18 @@ internal class Resolver(
         []);
   }
 
+  private string GameKey => _currentGame is { } game ? $"{game.Build}/{game.BuildHint}" : "";
+
   /// Lists candidate versions of a remote source handled by Host.ISourceProvider.
   public async Task<IReadOnlyList<SemVersion>> ProvidedVersions(
       string location, string variant, LipEnvironment environment, CancellationToken cancellationToken = default) {
     SourceQuery query = new(
         location, variant, environment.Side.ToSpecString(), environment.Platform, _currentGame);
-    string key = $"{PackageNames.Fold(location)}#{variant}|{query.Side}|{query.Platform}";
-    return await Cached(_remote.ProvidedVersions, key, async () => {
+    string key = $"{PackageNames.Fold(location)}#{variant}|{query.Side}|{query.Platform}"
+        + $"|{GameKey}";
+    return await Cached(_remote.ProvidedVersions, key, async shared => {
       IReadOnlyList<ProvidedVersion> versions =
-          await _sourceProvider!.ListVersionsAsync(query, cancellationToken);
+          await _sourceProvider!.ListVersionsAsync(query, shared);
       List<SemVersion> parsed = [];
       foreach (ProvidedVersion pv in versions) {
         if (SemVersion.TryParse(pv.Version, SemVersionStyles.Strict, out SemVersion? sv)) {
@@ -572,7 +644,8 @@ internal class Resolver(
     try {
       versions = await ProvidedVersions(source.Target, source.Variant, walk.Environment, walk.Stop);
     }
-    catch (Exception ex) when (ex is not OperationCanceledException) {
+    catch (Exception ex) when (ex is not OperationCanceledException
+        && !OperationScope.Token.IsCancellationRequested) {
       walk.Report(source.ToString(), ex.Message, ex);
       yield break;
     }
@@ -603,11 +676,13 @@ internal class Resolver(
       walk.Stop.ThrowIfCancellationRequested();
       ProvidedPackage provided;
       try {
-        string pkgKey = $"{PackageNames.Fold(source.Target)}#{source.Variant}|{query.Side}|{query.Platform}@{version}";
+        string pkgKey = $"{PackageNames.Fold(source.Target)}#{source.Variant}|{query.Side}|{query.Platform}"
+            + $"|{GameKey}@{version}";
         provided = await Cached(_remote.ProvidedPackages, pkgKey,
-            () => _sourceProvider!.ReadPackageAsync(query, version.ToString(), walk.Stop));
+            shared => _sourceProvider!.ReadPackageAsync(query, version.ToString(), shared));
       }
-      catch (Exception ex) when (ex is not OperationCanceledException) {
+      catch (Exception ex) when (ex is not OperationCanceledException
+          && !OperationScope.Token.IsCancellationRequested) {
         walk.Report($"{source.Target}@{version}", ex.Message, ex);
         continue;
       }
@@ -695,7 +770,7 @@ internal class Resolver(
     PackageDocument document;
     try {
       // A version ref names its archive like the version, whatever commit it is pinned to.
-      document = await Cached(cache.Documents, DocumentKey(archive), () => _archiveReader.Read(archive));
+      document = await Cached(cache.Documents, DocumentKey(archive), () => ReadDocument(archive));
     }
     catch (ArchiveUnavailableException ex) {
       walk.Report(archive.Key, ex.Message, ex);
@@ -839,20 +914,16 @@ internal class Resolver(
   }
 
   /// Shares one task per key. Failed tasks are evicted so that a transient failure is retried
-  /// by the next caller.
-  private static async Task<T> Cached<T>(
-      ConcurrentDictionary<string, Lazy<Task<T>>> cache,
+  /// by the next caller. A caller that cancels does not cancel the task for the others.
+  private static Task<T> Cached<T>(
+      SharedWorkTable<string, T> cache,
       string key,
-      Func<Task<T>> factory) {
-    Lazy<Task<T>> entry = cache.GetOrAdd(key, _ => new Lazy<Task<T>>(factory));
-    try {
-      return await entry.Value;
-    }
-    catch {
-      cache.TryRemove(new KeyValuePair<string, Lazy<Task<T>>>(key, entry));
-      throw;
-    }
-  }
+      Func<Task<T>> factory) => cache.Run(key, _ => factory(), OperationScope.Token);
+
+  private static Task<T> Cached<T>(
+      SharedWorkTable<string, T> cache,
+      string key,
+      Func<CancellationToken, Task<T>> factory) => cache.Run(key, factory, OperationScope.Token);
 
   /// The parameters shared by a whole Resolve call. A speculative one reads ahead (Prefetch):
   /// it traces nothing of what it decides, which the search traces when it gets there.
@@ -885,22 +956,39 @@ internal class Resolver(
 /// version lists and the package files read of the remote repositories, the commits that their
 /// branches and tags were resolved to, and the builds list of the server.
 internal sealed class ResolverCache {
-  internal ConcurrentDictionary<string, Lazy<Task<ArchiveHandle>>> Archives { get; } = new();
+  internal SharedWorkTable<string, ArchiveHandle> Archives { get; private init; } = new(keep: true);
 
-  internal ConcurrentDictionary<string, Lazy<Task<IReadOnlyList<SpecVersion>>>> Versions {
-    get;
-  } = new();
+  internal SharedWorkTable<string, IReadOnlyList<SpecVersion>> Versions { get; private init; } =
+      new(keep: true);
 
-  internal ConcurrentDictionary<string, Lazy<Task<PackageDocument>>> Documents { get; } = new();
+  internal SharedWorkTable<string, PackageDocument> Documents { get; private init; } =
+      new(keep: true);
 
-  internal ConcurrentDictionary<string, Lazy<Task<BedrockServer>>> Server { get; } = new();
+  internal SharedWorkTable<string, BedrockServer> Server { get; private init; } = new(keep: true);
 
   /// By source query key, the versions listed by Host.ISourceProvider.
-  internal ConcurrentDictionary<string, Lazy<Task<IReadOnlyList<SemVersion>>>> ProvidedVersions { get; } = new();
+  internal SharedWorkTable<string, IReadOnlyList<SemVersion>> ProvidedVersions {
+    get; private init;
+  } = new(keep: true);
 
   /// By source query + version key, the synthetic packages read from Host.ISourceProvider.
-  internal ConcurrentDictionary<string, Lazy<Task<ProvidedPackage>>> ProvidedPackages { get; } = new();
+  internal SharedWorkTable<string, ProvidedPackage> ProvidedPackages { get; private init; } =
+      new(keep: true);
 
   /// By "spec@ref", the commit that the ref was resolved to.
-  internal ConcurrentDictionary<string, Lazy<Task<string>>> Commits { get; } = new();
+  internal SharedWorkTable<string, string> Commits { get; private init; } = new(keep: true);
+
+  /// What was read of URLs and local paths, when the resolvers of one operation share it.
+  internal ResolverCache? Local { get; set; }
+
+  /// What was read so far, for the operation that follows a plan.
+  internal ResolverCache Handover() => new() {
+    Archives = Archives.CopyResults(),
+    Versions = Versions.CopyResults(),
+    Documents = Documents.CopyResults(),
+    Server = Server.CopyResults(),
+    ProvidedVersions = ProvidedVersions.CopyResults(),
+    ProvidedPackages = ProvidedPackages.CopyResults(),
+    Commits = Commits.CopyResults(),
+  };
 }

@@ -24,7 +24,7 @@ import org.levimc.lip.LipException;
 /**
  * Package-private ZIP implementation of {@link ArchiveSource}.
  */
-final class ZipSource implements ArchiveSource {
+final class ZipSource implements ArchiveSource, org.levimc.lip.host.StreamArchiveReader {
     private final File file;
     private final ZipFile zip;
     private final List<String> keys;
@@ -58,6 +58,11 @@ final class ZipSource implements ArchiveSource {
     @Override
     public byte[] open(String file, Cancel cancel) throws LipException {
         return DirectorySource.readAll(this, file, cancel);
+    }
+
+    @Override
+    public InputStream openStream(String file, Cancel cancel) throws LipException {
+        return DirectorySource.openStream(this, file, cancel);
     }
 
     InputStream stream(String key) throws IOException {

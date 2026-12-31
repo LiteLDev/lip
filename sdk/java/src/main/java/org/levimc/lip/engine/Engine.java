@@ -74,6 +74,12 @@ public final class Engine implements Closeable {
     private SourceProvider sourceProvider;
     private Confirmer confirmer = Confirmer.UNATTENDED;
     private volatile Reporter reporter = HostInternals.NOOP_REPORTER;
+    private boolean concurrent;
+    /** The tag lists of the last plan, for the operation that follows it on this engine. */
+    private final java.util.concurrent.atomic.AtomicReference<Map<String, Object>> plannedTags =
+            new java.util.concurrent.atomic.AtomicReference<>();
+    private volatile long plannedAt;
+    private static final long PLANNED_TAGS_NANOS = 60L * 1000000000L;
 
     Engine(File workspace, Config config, OkHttpClient client, String devicePlatform, String defaultGithubProxy) {
         this(workspace, config, client, devicePlatform, defaultGithubProxy, Collections.<String>emptyList(), null);
@@ -108,6 +114,30 @@ public final class Engine implements Closeable {
     SourceProvider sourceProvider() { return sourceProvider; }
     Confirmer currentConfirmer() { return confirmer; }
     Reporter currentReporter() { return reporter; }
+
+    Engine concurrent(boolean on) {
+        this.concurrent = on;
+        return this;
+    }
+
+    boolean isConcurrent() {
+        return concurrent;
+    }
+
+    Journal lock(Cancel cancel) throws PackageException {
+        return concurrent ? Journal.lockWaiting(root, cancel) : Journal.lock(root);
+    }
+
+    Map<String, Object> takePlannedTags() {
+        Map<String, Object> tags = plannedTags.getAndSet(null);
+        if (tags == null || System.nanoTime() - plannedAt > PLANNED_TAGS_NANOS) return Collections.emptyMap();
+        return tags;
+    }
+
+    void keepPlannedTags(Map<String, Object> tags) {
+        plannedAt = System.nanoTime();
+        plannedTags.set(tags.isEmpty() ? null : tags);
+    }
 
     Engine side(String side) {
         checkSide(side);
@@ -237,7 +267,12 @@ public final class Engine implements Closeable {
         Reporter reporter = this.reporter;
         PackageException.checkCancel(cancel);
         Http.progress(reporter, "cache_clean", ProgressStage.CACHE_CLEAN, "", ProgressUnit.FILES, 0, 0, false);
-        config.cacheClean();
+        try {
+            config.cacheClean();
+        } catch (PackageException | RuntimeException e) {
+            Http.progress(reporter, "cache_clean", ProgressStage.CACHE_CLEAN, "", ProgressUnit.FILES, 0, 0, true);
+            throw e;
+        }
         Http.progress(reporter, "cache_clean", ProgressStage.CACHE_CLEAN, "", ProgressUnit.FILES, 1, 1, true);
     }
 
@@ -253,7 +288,7 @@ public final class Engine implements Closeable {
     boolean recoverWithResult(Cancel cancel) throws PackageException {
         Reporter listener = this.reporter;
         PackageException.checkCancel(cancel);
-        try (Journal j = Journal.lock(root)) {
+        try (Journal j = lock(cancel)) {
             if (!Journal.exists(root)) return false;
             j.recover(listener);
             return true;
@@ -270,7 +305,7 @@ public final class Engine implements Closeable {
         PackageException.checkCancel(cancel);
         if (assetHandler == null) return Collections.emptyList();
         List<String> adopted = new ArrayList<>();
-        try (Journal journal = Journal.lock(root)) {
+        try (Journal journal = lock(cancel)) {
             if (Journal.exists(root)) journal.recover(listener);
             File stateFile = new File(root, StateFile.PATH);
             if (!stateFile.exists() && new File(root, TOOTH_LOCK).exists()) return adopted;
@@ -338,17 +373,24 @@ public final class Engine implements Closeable {
     }
 
     private File storeAdoptedContent(AdoptedContent item) throws IOException {
-        Map<String, byte[]> entries = new LinkedHashMap<>();
-        entries.put(Manifest.FILE, item.manifest());
+        Map<String, LocalSources.Opener> entries = new LinkedHashMap<>();
+        entries.put(Manifest.FILE, LocalSources.bytes(item.manifest()));
         File contentPath = item.contentPath();
         String contentFileName = item.contentFileName();
-        if (contentPath != null && contentFileName != null && !contentFileName.isEmpty()) {
-            byte[] contentBytes = contentPath.isDirectory()
-                    ? LocalSources.zipDirectoryToBytes(contentPath)
-                    : Files.readAllBytes(contentPath.toPath());
-            entries.put(contentFileName, contentBytes);
+        File zipped = null;
+        try {
+            if (contentPath != null && contentFileName != null && !contentFileName.isEmpty()) {
+                if (contentPath.isDirectory()) {
+                    zipped = LocalSources.tempFile(root);
+                    LocalSources.zipDirectory(contentPath, zipped);
+                }
+                File content = zipped != null ? zipped : contentPath;
+                entries.put(contentFileName, () -> new FileInputStream(content));
+            }
+            return LocalSources.importStreams(root, entries);
+        } finally {
+            if (zipped != null) zipped.delete();
         }
-        return LocalSources.importEntries(root, entries);
     }
 
     /**
@@ -360,7 +402,7 @@ public final class Engine implements Closeable {
         PackageException.checkCancel(cancel);
         String prefix = normalizePathPrefix(pathPrefix);
         if (prefix == null) return false;
-        try (Journal journal = Journal.lock(root)) {
+        try (Journal journal = lock(cancel)) {
             if (Journal.exists(root)) journal.recover(listener);
             StateFile old = load(null);
             if (old == null) return true;
@@ -512,22 +554,40 @@ public final class Engine implements Closeable {
             }
             Manifest m = Manifest.parseToml(pp.manifest());
             Map<String, byte[]> entries = null;
+            boolean reread = false;
             ArchiveReader reader = pp.archive();
             if (reader != null) {
                 entries = new LinkedHashMap<>();
+                long held = 0;
                 try {
                     for (String f : reader.files()) {
                         PackageException.checkCancel(cancel);
-                        entries.put(f, reader.open(f, cancel));
+                        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+                        try (java.io.InputStream in = Archive.hostStream(reader, f, cancel)) {
+                            byte[] buf = new byte[65536];
+                            for (int n; (n = in.read(buf)) >= 0; ) {
+                                held += n;
+                                if (held > Storage.budget) {
+                                    reread = true;
+                                    break;
+                                }
+                                out.write(buf, 0, n);
+                            }
+                        }
+                        if (reread) break;
+                        entries.put(f, out.toByteArray());
                     }
                 } finally {
                     reader.close();
                 }
+                if (reread) entries = null;
             }
             String name = pp.name() != null ? pp.name() : infoName(m);
             String type = pp.contentType() != null && !pp.contentType().isEmpty()
                     ? pp.contentType() : LocalPackage.PACKAGE;
-            return new LocalPackage(m.id, m.version, name, type, pp.manifest(), abs, entries, side, plat);
+            LocalPackage local = new LocalPackage(m.id, m.version, name, type, pp.manifest(), abs, entries, side, plat);
+            local.reread = reread;
+            return local;
         } catch (LipException e) {
             throw e;
         } catch (IOException | IllegalArgumentException e) {
@@ -551,6 +611,7 @@ public final class Engine implements Closeable {
         if (p == null) {
             throw new PackageException(PackageException.Kind.INVALID_ARGUMENT, null, "LocalPackage is required");
         }
+        if (p.reread) return storeAgain(p, cancel);
         try {
             if (p.archiveEntries != null) {
                 Map<String, byte[]> entries = new LinkedHashMap<>();
@@ -573,16 +634,51 @@ public final class Engine implements Closeable {
         }
     }
 
+    /** Stores a package too large to hold since {@link #readLocal}: its provider gives it again, streamed to disk. */
+    private File storeAgain(LocalPackage p, Cancel cancel) throws LipException {
+        ProvidedPackage pp = sourceProvider == null ? null : sourceProvider.readLocal(p.path, p.side, p.platform, cancel);
+        if (pp == null || pp.manifest() == null || pp.archive() == null) {
+            throw new PackageException(PackageException.Kind.LOCAL_NOT_A_PACKAGE, p.path.getPath(), p.path + " is not a package");
+        }
+        Archive a = Archive.fromReader(pp.archive(), cancel);
+        try {
+            if (!java.util.Arrays.equals(pp.manifest(), p.manifest())) {
+                throw new PackageException(PackageException.Kind.IO, p.path.getPath(), p.path + " changed since it was read");
+            }
+            return storeArchive(p.manifest(), a, cancel);
+        } catch (IOException e) {
+            throw Journal.io("Cannot keep " + p.path + " in " + LocalSources.DIR_NAME, e);
+        } finally {
+            a.close();
+        }
+    }
+
+    private File storeArchive(byte[] manifest, Archive a, Cancel cancel) throws IOException, PackageException {
+        Map<String, LocalSources.Opener> entries = new LinkedHashMap<>();
+        entries.put(Manifest.FILE, LocalSources.bytes(manifest));
+        for (String f : a.files()) {
+            if (Manifest.FILE.equals(f)) continue;
+            entries.put(f, () -> {
+                try {
+                    PackageException.checkCancel(cancel);
+                    return a.open(f);
+                } catch (PackageException e) {
+                    throw new IOException(e.getMessage(), e);
+                }
+            });
+        }
+        try {
+            return LocalSources.importStreams(root, entries);
+        } catch (IOException e) {
+            if (e.getCause() instanceof PackageException) throw (PackageException) e.getCause();
+            throw e;
+        }
+    }
+
     private File storeProvidedCandidate(Resolver.Candidate c) throws PackageException {
         try {
-            Map<String, byte[]> entries = new LinkedHashMap<>();
-            entries.put(Manifest.FILE, c.rawManifest != null ? c.rawManifest
-                    : c.manifest.json.toString().getBytes(StandardCharsets.UTF_8));
-            Archive a = c.archive();
-            for (String f : a.files()) {
-                if (!Manifest.FILE.equals(f)) entries.put(f, a.read(f));
-            }
-            return LocalSources.importEntries(root, entries);
+            return storeArchive(c.rawManifest != null ? c.rawManifest
+                    : c.manifest.json.toString().getBytes(StandardCharsets.UTF_8), c.archive(), null);
         } catch (IOException e) {
             throw Journal.io("Cannot keep " + c.identity + " in " + LocalSources.DIR_NAME, e);
         }
@@ -772,12 +868,16 @@ public final class Engine implements Closeable {
                      boolean planOnly) throws PackageException {
         PackageException.checkCancel(cancel);
         boolean dryRun = planOnly || options.dryRun();
-        String proxy = config.githubProxy();
-        Http http = new Http(client, config.cacheDir(), proxy != null ? proxy : defaultGithubProxy, cancel, listener);
-        Journal journal = dryRun ? null : Journal.lock(root);
+        return Operation.<Plan, PackageException>run(this, cancel, listener, dryRun, planOnly, op != Action.UNINSTALL,
+                (http, reports, journal, preparing) -> carryOut(op, args, options, cancel, reports, planOnly, http, journal, preparing));
+    }
+
+    private Plan carryOut(Action op, List<String> args, OperationOptions options, Cancel cancel, Reporter listener,
+                          boolean planOnly, Http http, Journal journal, boolean preparing) throws PackageException {
+        boolean dryRun = planOnly || options.dryRun();
         boolean storedLocal = false;
         try {
-            if (Journal.exists(root)) {
+            if (!preparing && Journal.exists(root)) {
                 if (journal != null) journal.recover(listener);
                 else listener.warning("An operation on this workspace was interrupted; the dry run plans with the workspace as it is");
             }
@@ -789,10 +889,10 @@ public final class Engine implements Closeable {
                         + " records the side \"" + old.side + "\" in its \"side\" field, but this is a " + side
                         + " workspace (\"" + side + "\").");
             }
-            if (!dryRun) old = migrateLocalSources(old, listener);
+            if (!dryRun && !preparing) old = migrateLocalSources(old, listener);
             GameVersion current = installedGameVersion(cancel);
             String game = gameVersionString(current);
-            try (Resolver r = new Resolver(side, old.platform, http, game)) {
+            try (Resolver r = new Resolver(side, old.platform, http, game).sharing()) {
                 r.sourceProvider = sourceProvider;
                 r.gameVersion = current;
                 r.cancel = cancel;
@@ -828,6 +928,10 @@ public final class Engine implements Closeable {
                     }
                     List<StateFile.Pkg> removed = removed(old, kept, members);
 
+                    if (preparing) {
+                        r.prefetchAssets(added);
+                        return plan;
+                    }
                     checkSupportedAssets(added, assetHandler);
 
                     if (planOnly) {
@@ -933,8 +1037,6 @@ public final class Engine implements Closeable {
         } catch (PackageException | RuntimeException e) {
             if (storedLocal && !Journal.exists(root)) pruneLocalStore(listener);
             throw e;
-        } finally {
-            if (journal != null) journal.close();
         }
     }
 
@@ -1278,6 +1380,7 @@ public final class Engine implements Closeable {
     /** The steps of an operation (design 1.5): uninstalls in reverse installation order, then installs in order. */
     static Map<String, List<String>> steps(Workspace w, Resolver r, List<StateFile.Pkg> removed,
                                            List<Resolver.Member> added) throws PackageException {
+        if (w.planning()) r.prefetchAssets(added);
         for (StateFile.Pkg p : removed) w.uninstall(p, r.installed(p).entry);
         Map<String, List<String>> files = new HashMap<>();
         for (Resolver.Member m : added) {
@@ -1417,6 +1520,29 @@ public final class Engine implements Closeable {
         Set<String> targets = new HashSet<>();
         Set<String> replaced = new HashSet<>();
         Map<String, StateFile.Pkg> byKey = byKey(old);
+        if (op != Action.UNINSTALL) {
+            List<Resolver.Candidate> present = new ArrayList<>();
+            try {
+                for (StateFile.Pkg p : old.packages) present.add(r.installed(p));
+                r.present(present);
+            } catch (PackageException e) {
+                present.clear(); // reported below, in its order
+            }
+            List<Resolver.Request> ahead = new ArrayList<>();
+            for (String a : args) {
+                try {
+                    if (virtualArgument(a) != null) continue;
+                    Source s = Source.parse(a);
+                    if (localCandidate(op, s, old, byKey, r) != null) continue;
+                    StateFile.Pkg p = s.kind == Source.Kind.REPO ? byKey.get(Resolver.key(s.identity(s.location))) : null;
+                    if (s.kind == Source.Kind.REPO && (op == Action.INSTALL ? p != null && p.explicit : p == null && !r.roleVariants)) break;
+                    ahead.add(new Resolver.Request(s, null, true, op == Action.UPDATE, false, null));
+                } catch (PackageException e) {
+                    break;
+                }
+            }
+            if (ahead.size() > 1) r.prefetch(ahead, indexed(present), Collections.<String>emptySet(), true);
+        }
         for (String a : args) {
             Source game = virtualArgument(a);
             if (game != null) {
@@ -1507,6 +1633,12 @@ public final class Engine implements Closeable {
             requests.add(q);
         }
         return solveForGame(requests, installed, r, builds);
+    }
+
+    static Map<String, Resolver.Candidate> indexed(List<Resolver.Candidate> installed) {
+        Map<String, Resolver.Candidate> out = new HashMap<>();
+        for (Resolver.Candidate c : installed) out.put(c.key, c);
+        return out;
     }
 
     /**

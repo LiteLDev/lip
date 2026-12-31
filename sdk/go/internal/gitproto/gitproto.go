@@ -55,12 +55,13 @@ const (
 	gitProtocolHeader = "version=2"
 	// discoveryTimeout is Flurl's default request timeout (100 s).
 	discoveryTimeout = 100 * time.Second
-	// commandTimeout is the timeout for upload-pack POSTs.
-	commandTimeout = 30 * time.Minute
 
 	tagsRefPrefix = "refs/tags/"
 	tagPrefix     = tagsRefPrefix + "v"
 )
+
+// commandTimeout is the timeout for upload-pack POSTs. A variable for tests.
+var commandTimeout = 30 * time.Minute
 
 // remoteInfo is the result of discovery.
 type remoteInfo struct {

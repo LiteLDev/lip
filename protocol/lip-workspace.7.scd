@@ -181,6 +181,8 @@ A file of an *"mcworld"* asset is not owned by P ("Bedrock content").
 
 Each directory that steps 2 and 3 left empty, except those in *EngineOptions.protectedDirs* (such as *mods* for LeviMC hosts), is deleted when the operation completes, if it is empty then (*journal*(5), "Recovery").
 
+An operation fetches independent assets in parallel. What it installs, and the failure it reports, are those of fetching them one after another in installation order.
+
 *Updating* a package uninstalls the old package, then installs the new one. When an operation replaces a package O that another kept package P overrides, P is also uninstalled before O and installed again after O, so that P overrides the files of the new O. When an operation uninstalls O without replacing it, P stays installed as it is and owns those files, and the state file no longer records that override; except that when O itself overrode such a file of another package Q that stays, P takes over the override of O, with the copy that O saved, so that P overrides that file of Q.
 
 ## Confirming hook commands
@@ -338,7 +340,7 @@ The server lock and the workspace lock are independent: holding one neither take
 
 An operation does, in order:
 
-. Take the workspace lock. When another process holds it, it is a failure.
+. Take the workspace lock. When another process holds it, it is a failure, except for an engine with *concurrent* (*lip-sdk*(3), "Concurrent operations"), which fetches beforehand and waits for the lock.
 . When *.lip/journal* exists, recover (*journal*(5), "Recovery").
 . Read the state file, adopt content ("Adoption"), and decide what the operation does ("Valid states", "The game", "Installing and uninstalling", "Operations"), which hook commands it runs ("Confirming hook commands"), and, when it changes the game, whether the host agrees ("The game"). A failure here is an early failure ("Atomicity", rule 1).
 . When the operation runs a hook command and the host is *lip* and the platform of its environment is a Windows platform, prepare the system ("System dependencies"). A failure here is an early failure ("Atomicity", rule 1).

@@ -155,7 +155,11 @@ internal partial class McmodService {
       SetupRequest request, OperationOptions options) =>
       await Setup(request, [], options);
 
-  public async Task<OperationResult> Setup(
+  public Task<OperationResult> Setup(
+      SetupRequest request, IReadOnlyList<string> extraRequests, OperationOptions options) =>
+      Prepared(options, () => SetupCore(request, extraRequests, options));
+
+  private async Task<OperationResult> SetupCore(
       SetupRequest request, IReadOnlyList<string> extraRequests, OperationOptions options) {
     RecordedManifests.Begin();
     using WorkspaceMutex? mutex = await BeginOperation(options);
@@ -163,6 +167,12 @@ internal partial class McmodService {
     List<(string Argument, PackageRequest Request)> others = LocalInstallRequests(workspace, [
       .. extraRequests.Select(arg => (arg, PackageArguments.Parse(arg, workspace.Root, _fs))),
     ]);
+    using IDisposable? ahead = ReadAhead(workspace, [
+      .. request is { Loader: true, LoaderVersion: { } loader, Build: GameBuild.Windows }
+          ? [new PackageRequest(GameSetup.LoaderSource(loader), null)]
+          : Array.Empty<PackageRequest>(),
+      .. others.Select(o => o.Request),
+    ], least: 1);
     return await SetUp(workspace, await WithGame(workspace, request), others, options);
   }
 
@@ -213,7 +223,7 @@ internal partial class McmodService {
   /// choose a version of LeviLamina, which the user may name instead.
   private async Task<LoaderSupport> ReadLoaderSupport() {
     try {
-      return await _readLoaderSupport(CancellationToken.None);
+      return await _readLoaderSupport(OperationScope.Token);
     }
     catch (LipException ex) when (ex.Code == ErrorCodes.FetchLoaderDb) {
       throw;
@@ -269,6 +279,7 @@ internal partial class McmodService {
   /// instead when the loader names no game.
   private async Task<(SemVersion Game, SemVersion Loader)> GameForLoader(
       Workspace workspace, GameBuild build, string argument, Ref loaderSource) {
+    ReadServerAhead(workspace);
     Candidate candidate = await FirstCandidate(
         workspace, argument, new PackageRequest(loaderSource, null));
     VersionRange range = GameSetup.GameRange(candidate)
@@ -367,6 +378,12 @@ internal partial class McmodService {
 
     IVersionConstraint? loaderRange = AllVersionConstraints.Of(
         new[] { pack.LoaderDep.Range }.OfType<VersionRange>());
+    // The search may pass several versions of the loader: the next few are read ahead.
+    using IDisposable? ahead = ReadsAhead ? workspace.Resolver.BeginSpeculation() : null;
+    if (ahead is not null) {
+      workspace.Resolver.PrefetchVersions(GameSetup.LoaderRepository, loaderRange, 4);
+    }
+
     await foreach (Candidate loaderCandidate in workspace.Resolver.ResolveLazy(
         GameSetup.LoaderSource(null), loaderRange, workspace.Environment)) {
       VersionRange? loaderGameRange = GameSetup.GameRange(loaderCandidate);
@@ -407,6 +424,30 @@ internal partial class McmodService {
         request.Build,
         request.Game
             ?? throw new ArgumentException("The setup has no game version.", nameof(request)));
+    using (ReadAhead(workspace, [
+      .. request is { Loader: true, LoaderVersion: { } wanted }
+          ? [new PackageRequest(GameSetup.LoaderSource(wanted), null)]
+          : Array.Empty<PackageRequest>(),
+      .. others.Select(o => o.Request),
+    ], least: 1)) {
+      return await SetUpWith(workspace, request, gameSource, others, options, updated);
+    }
+  }
+
+  /// Starts downloading the builds list of the server, which the setup needs next.
+  private void ReadServerAhead(Workspace workspace) {
+    if (ReadsAhead && workspace.Environment.Side == McmodSide.Server) {
+      OperationScope.Current?.Spawn(_ => workspace.Resolver.Server());
+    }
+  }
+
+  private async Task<OperationResult> SetUpWith(
+      Workspace workspace,
+      SetupRequest request,
+      Ref gameSource,
+      List<(string Argument, PackageRequest Request)> others,
+      OperationOptions options,
+      List<string>? updated) {
     Candidate game = await FirstCandidate(
         workspace, PackageDisplay.Name(gameSource), new PackageRequest(gameSource, null));
     workspace.Solver.ChosenGame = new ChosenGame(
@@ -456,6 +497,7 @@ internal partial class McmodService {
       List<(LockedPackage Package, PackageRequest Request)> keptRequests = [
         .. kept.Select(p => (p, new PackageRequest(ParseRecordedSource(p), null))),
       ];
+      using IDisposable? ahead = ReadAhead(workspace, keptRequests.Select(k => k.Request));
       foreach ((LockedPackage package, PackageRequest keptRequest) in keptRequests) {
         try {
           RequireNoLoader(await MakePlan(

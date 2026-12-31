@@ -15,6 +15,8 @@ import (
 
 	"github.com/LiteLDev/lip/sdk/go/host"
 	"github.com/LiteLDev/lip/sdk/go/internal/dirs"
+	"github.com/LiteLDev/lip/sdk/go/internal/githubproxy"
+	"github.com/LiteLDev/lip/sdk/go/internal/par"
 )
 
 // HTTPCache is the package download cache (protocol/lip-userspace.7.scd, "Cache")
@@ -34,7 +36,13 @@ type HTTPCache struct {
 	Reporter host.Reporter
 	// AppName is the host application name in user-facing messages; "" means "lip".
 	AppName string
+	// Shared makes concurrent downloads of one entry of this process, from
+	// any HTTPCache with Shared, one download. A caller that joined
+	// another's download validates the entry itself.
+	Shared bool
 }
+
+var downloads par.Group[string, string]
 
 func (c *HTTPCache) appName() string {
 	if s := strings.TrimSpace(c.AppName); s != "" {
@@ -334,15 +342,55 @@ func (c *HTTPCache) DownloadZipURLNamed(ctx context.Context, rawURL, proxy strin
 	return c.download(ctx, rawURL, proxy, client, validate)
 }
 
-// download is ArchiveProvider.Download.
+// download is ArchiveProvider.Download, shared with concurrent callers.
 func (c *HTTPCache) download(ctx context.Context, rawURL, proxy string, client *http.Client, validate ValidateFunc) (string, error) {
 	if err := c.checkRoot(); err != nil {
 		return "", err
 	}
+	if !c.Shared {
+		return c.downloadOnce(ctx, rawURL, proxy, client, validate)
+	}
+	key := c.Path(HTTPKey(rawURL))
+	if abs, err := filepath.Abs(key); err == nil {
+		key = abs
+	}
+	for {
+		if err := ctx.Err(); err != nil {
+			return "", err
+		}
+		call, leader := downloads.Start(ctx, key, func(work context.Context) (string, error) {
+			return c.downloadOnce(work, rawURL, proxy, client, validate)
+		})
+		path, err := call.Wait(ctx)
+		if leader {
+			return path, err
+		}
+		if err != nil {
+			if ctx.Err() == nil && par.IsCancel(err) {
+				continue
+			}
+			return "", err
+		}
+		err = validate(path, fmt.Sprintf("The cached download of %s (%s)", rawURL, path))
+		if err == nil {
+			return path, nil
+		}
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		return "", unavailable(fmt.Sprintf(
+			"Could not read the cached download of %s (%s). If a program is using the file,"+
+				" close it; otherwise delete the file or run 'the package cache clean', then try again.",
+			rawURL, path), err)
+	}
+}
+
+func (c *HTTPCache) downloadOnce(ctx context.Context, rawURL, proxy string, client *http.Client, validate ValidateFunc) (string, error) {
 	candidates := []string{rawURL}
-	if proxied, ok := RewriteGithub(proxy, rawURL); ok {
+	if proxied, ok := RewriteGithub(proxy, rawURL); ok && !githubproxy.Down(ctx) {
 		candidates = []string{proxied, rawURL}
 	}
+	validated := false
 	path, err := c.GetOrCreate(HTTPKey(rawURL), func(dest string) error {
 		var errs []error
 		for i, u := range candidates {
@@ -352,10 +400,15 @@ func (c *HTTPCache) download(ctx context.Context, rawURL, proxy string, client *
 			viaProxy := len(candidates) > 1 && i == 0
 			err := c.downloadCandidate(ctx, u, dest, client, validate)
 			if err == nil {
+				validated = true
 				return nil
 			}
 			if ctx.Err() != nil {
 				return ctx.Err()
+			}
+			var de *DownloadError
+			if viaProxy && errors.As(err, &de) && de.unreachable {
+				githubproxy.MarkDown(ctx)
 			}
 			var fe *URLFormatError
 			if viaProxy && errors.As(err, &fe) {
@@ -381,6 +434,12 @@ func (c *HTTPCache) download(ctx context.Context, rawURL, proxy string, client *
 		}
 		return "", unavailable(fmt.Sprintf(
 			"Could not store the download of %s in the package cache (%s).", rawURL, c.Root), err)
+	}
+	if !validated && c.Shared {
+		// The entry appeared meanwhile.
+		if err := validate(path, fmt.Sprintf("The cached download of %s (%s)", rawURL, path)); err != nil {
+			return "", unavailable(fmt.Sprintf("Could not read the cached download of %s (%s).", rawURL, path), err)
+		}
 	}
 	return path, nil
 }

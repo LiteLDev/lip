@@ -159,6 +159,34 @@ internal partial class McmodInstaller(
     };
   }
 
+  /// The files of an asset that installing a package will likely read, for fetching them ahead:
+  /// those that its placements name, or the file embedded in it. Reads nothing.
+  internal static List<string> LikelyKeys(EntryAsset asset, ISource source) {
+    List<string> keys = [];
+    if (!asset.IsBuiltIn) {
+      return keys;
+    }
+
+    List<(string Path, string Key)> files = [.. source.Keys.Select(k => (k, k))];
+    if (asset.Type == AssetType.Self) {
+      string packageFile = files.Any(f => f.Path == PackageFormat.FileName)
+          ? PackageFormat.FileName
+          : ToothCompat.ToothFileName;
+      files.RemoveAll(f => f.Path == packageFile);
+    }
+
+    foreach (EntryPlacement placement in asset.Placements) {
+      try {
+        PlanPlacement("", 0, placement, files, (_, key) => keys.Add(key));
+      }
+      catch (McmodInstallException) {
+        // Reported when the package is planned.
+      }
+    }
+
+    return keys;
+  }
+
   /// Fails early with ERR_PKG_UNSUPPORTED_ASSET before downloading or writing anything if any
   /// non-built-in asset type is not handled by the host's IAssetHandler.
   private void CheckAssetTypes(Package package) {
@@ -399,8 +427,39 @@ internal partial class McmodInstaller(
     HashSet<string> ownedSet = new(paths.Comparer);
     List<FileOverride> overrides = [];
     SpellingCache names = new(_fs);
+    WriteBatch batch = new(transaction, plan.Name, cancellationToken);
+    try {
+      await ApplySteps(plan, transaction, owners, owned, ownedSet, overrides, names, batch,
+          cancellationToken);
+      await batch.Flush();
+    }
+    catch (Exception ex) when (batch.Count > 0 && ex is not OperationCanceledException) {
+      // A failure of an earlier write comes first, as when files are written one by one.
+      await batch.Flush();
+      throw;
+    }
+    finally {
+      batch.Dispose();
+    }
+
+    return new ApplyResult(owned, overrides);
+  }
+
+  private async Task ApplySteps(
+      PackagePlan plan,
+      WorkspaceTransaction transaction,
+      FileOwners owners,
+      List<string> owned,
+      HashSet<string> ownedSet,
+      List<FileOverride> overrides,
+      SpellingCache names,
+      WriteBatch batch,
+      CancellationToken cancellationToken) {
+    WorkspacePaths paths = plan.Paths;
     foreach (PlannedStep step in plan.Steps) {
       if (step is not WriteStep) {
+        // Hook commands and every other step see the files written before them.
+        await batch.Flush();
         names.Clear();
       }
       cancellationToken.ThrowIfCancellationRequested();
@@ -419,6 +478,14 @@ internal partial class McmodInstaller(
 
           break;
         case WriteStep write: {
+            if (batch.Count > 0 && (batch.Full || batch.Overlaps(write.Target)
+                || write.Target.Contains('~') || write.SkipIfExists
+                || MatchesAny(write.Preserve, write.Target, paths)
+                || (owners.OwnerOf(write.Target) is string before
+                    && !PackageNames.AreEqual(before, plan.Name)))) {
+              await batch.Flush();
+            }
+
             // The write rules see the target by its long names as the workspace is now: a
             // directory that an earlier write or a hook command created can give a short name in
             // it a meaning it did not have when the plan was made (protocol/lip-workspace.7.scd,
@@ -472,9 +539,19 @@ internal partial class McmodInstaller(
                   + $" backup {saved.Backup})");
             }
 
+            bool batched = batch.Enabled && overriddenOwner is null && !target.Contains('~')
+                && ReadsSideBySide(write.Source, write.Key);
+            if (!batched) {
+              await batch.Flush();
+            }
+
             try {
-              await using Stream content = await write.Source.OpenRead(write.Key);
-              await transaction.WriteFile(full, content, cancellationToken, write.Executable);
+              if (batched) {
+                batch.Add(target, full, await write.Source.OpenRead(write.Key), write.Executable);
+              } else {
+                await using Stream content = await write.Source.OpenRead(write.Key);
+                await transaction.WriteFile(full, content, cancellationToken, write.Executable);
+              }
             }
             catch (Exception ex) when (ex is not OperationCanceledException) {
               throw new McmodInstallException(
@@ -576,8 +653,99 @@ internal partial class McmodInstaller(
               nameof(plan));
       }
     }
+  }
 
-    return new ApplyResult(owned, overrides);
+  /// Whether the content of a file is held by the SDK, so that it may be read beside others.
+  /// Archives of the host are read one file after another.
+  private static bool ReadsSideBySide(ISource source, string key) => source switch {
+    ZipSource or GitTreeSource or SingleFileSource => true,
+    MountSource mounts => mounts.Inner(key) is var (inner, innerKey) && inner is not null
+        && ReadsSideBySide(inner, innerKey),
+    DeferredSource { IfOpened: { } opened } => ReadsSideBySide(opened, key),
+    _ => false,
+  };
+
+  /// Writes of files that do not overlap, held back to be written side by side.
+  private sealed class WriteBatch(
+      WorkspaceTransaction transaction, string name, CancellationToken cancellationToken)
+      : IDisposable {
+    private const int MaxFiles = 32;
+
+    private readonly List<(string Target, string Path, Stream Content, bool Executable)> _files = [];
+    private readonly HashSet<string> _paths = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _parents = new(StringComparer.OrdinalIgnoreCase);
+
+    public bool Enabled => transaction.WritesInParallel;
+
+    public int Count => _files.Count;
+
+    public bool Full => _files.Count >= MaxFiles;
+
+    private static string Folded(string target) {
+      try {
+        return target.Normalize();
+      }
+      catch (ArgumentException) {
+        return target;
+      }
+    }
+
+    private static IEnumerable<string> Parents(string target) {
+      for (int slash = target.IndexOf('/'); slash > 0; slash = target.IndexOf('/', slash + 1)) {
+        yield return target[..slash];
+      }
+    }
+
+    public bool Overlaps(string target) {
+      string folded = Folded(target);
+      return _paths.Contains(folded) || _parents.Contains(folded)
+          || Parents(folded).Any(_paths.Contains);
+    }
+
+    public void Add(string target, string path, Stream content, bool executable) {
+      string folded = Folded(target);
+      _files.Add((target, path, content, executable));
+      _paths.Add(folded);
+      _parents.UnionWith(Parents(folded));
+    }
+
+    public async Task Flush() {
+      if (_files.Count == 0) {
+        return;
+      }
+
+      Exception Failed(int i, Exception ex) => new McmodInstallException(
+          $"Cannot install {name}: lip cannot write '{_files[i].Target}'.", ex,
+          ErrorCodes.PkgOperationFailed);
+      try {
+        if (_files.Count == 1) {
+          try {
+            await transaction.WriteFile(
+                _files[0].Path, _files[0].Content, cancellationToken, _files[0].Executable);
+          }
+          catch (Exception ex) when (ex is not OperationCanceledException) {
+            throw Failed(0, ex);
+          }
+        } else {
+          await transaction.WriteFiles(
+              [.. _files.Select(f => (f.Path, f.Content, f.Executable))], cancellationToken,
+              Failed);
+        }
+      }
+      finally {
+        Dispose();
+      }
+    }
+
+    public void Dispose() {
+      foreach ((_, _, Stream content, _) in _files) {
+        content.Dispose();
+      }
+
+      _files.Clear();
+      _paths.Clear();
+      _parents.Clear();
+    }
   }
 
   /// Saves a content-addressed copy of an overridden file into &lt;root&gt;/.lip/overrides/&lt;sha256&gt;.
@@ -588,8 +756,11 @@ internal partial class McmodInstaller(
       string owner,
       CancellationToken cancellationToken) {
     try {
-      byte[] data = await _fs.File.ReadAllBytesAsync(full, cancellationToken);
-      string hash = Convert.ToHexStringLower(SHA256.HashData(data));
+      string hash;
+      await using (Stream original = _fs.File.OpenRead(full)) {
+        hash = Convert.ToHexStringLower(await SHA256.HashDataAsync(original, cancellationToken));
+      }
+
       bool executable = !OperatingSystem.IsWindows()
           && _fs.File.GetUnixFileMode(full).HasFlag(UnixFileMode.UserExecute);
       string directory = _fs.Path.Join(root, LockStore.LipDirectory, LockStore.OverridesDirectory);
@@ -598,7 +769,11 @@ internal partial class McmodInstaller(
         _fs.Directory.CreateDirectory(directory);
         string tempPath = _fs.Path.Join(directory, $".{hash}.{Guid.NewGuid():N}.tmp");
         try {
-          await _fs.File.WriteAllBytesAsync(tempPath, data, cancellationToken);
+          await using (Stream original = _fs.File.OpenRead(full))
+          await using (Stream copy = _fs.File.Create(tempPath)) {
+            await original.CopyToAsync(copy, cancellationToken);
+          }
+
           _fs.File.Move(tempPath, backupPath, overwrite: true);
         }
         catch {
@@ -942,7 +1117,10 @@ internal partial class McmodInstaller(
             writeKey = pw.SourceKey ?? pw.Dest;
             writeSource = new SingleFileSource(writeKey, pw.Content);
           } else if (pw.SourceArchive is not null && pw.SourceKey is not null) {
-            writeSource = new ArchiveReaderSource(pw.SourceArchive);
+            writeSource = ReferenceEquals(pw.SourceArchive, reader)
+                && reader.Files().Contains(pw.SourceKey)
+                ? reader.Inner
+                : new ArchiveReaderSource(pw.SourceArchive);
             writeKey = pw.SourceKey;
           } else if (pw.SourceKey is not null) {
             writeSource = source;

@@ -50,6 +50,7 @@ public final class EngineFactory {
         return new Engine(workspace, new Config(env.configDir(), env.cacheDir()), http, options.platform(),
                 options.githubProxy(), options.protectedDirs(), host)
                 .side(options.side())
+                .concurrent(options.concurrent())
                 .legacyRoleVariants(options.legacyRoleVariants())
                 .gameProvider(host.gameProvider())
                 .commandRunner(host.commandRunner())

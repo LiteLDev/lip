@@ -19,6 +19,25 @@ internal sealed class GitObjectCache(long maxBytes = GitObjectCache.DefaultMaxBy
 
   public static GitObjectCache Shared { get; } = new();
 
+  /// The trees that the clients sharing this cache are fetching.
+  internal Infrastructure.SharedWorkTable<string, IReadOnlyList<GitTreeEntry>> TreesUnderWay {
+    get;
+  } = new(keep: false);
+
+  /// The batches of blobs that the clients sharing this cache are fetching.
+  internal Infrastructure.SharedWorkTable<string, IReadOnlyDictionary<string, byte[]>>
+      BlobsUnderWay { get; } = new(keep: false);
+
+  /// A value derived from immutable objects, such as the parsed package file of a commit.
+  public bool TryGetDerived<T>(string key, out T value) where T : class {
+    bool found = TryGet($"derived {key}", out object? kept) && kept is T;
+    value = found ? (T)kept! : null!;
+    return found;
+  }
+
+  public void AddDerived<T>(string key, T value, long size) where T : class =>
+      Add($"derived {key}", value, size);
+
   private readonly long _maxBytes = maxBytes;
   private readonly Lock _gate = new();
   private readonly Dictionary<string, LinkedListNode<Entry>> _entries = [];

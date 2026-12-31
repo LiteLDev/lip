@@ -12,7 +12,8 @@ internal partial class McmodService {
   /// The installed packages of a workspace by folded identity, each rebuilt once.
   private sealed class InstalledIndex {
     private readonly Dictionary<string, LockedPackage> _packages = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, Candidate> _candidates = new(StringComparer.Ordinal);
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, Candidate>
+        _candidates = new(StringComparer.Ordinal);
 
     public InstalledIndex(IEnumerable<LockedPackage> packages) {
       foreach (LockedPackage package in packages) {
@@ -24,7 +25,8 @@ internal partial class McmodService {
 
     public Candidate? Rebuilt(string key) => _candidates.GetValueOrDefault(key);
 
-    public void Remember(string key, Candidate candidate) => _candidates[key] = candidate;
+    public Candidate Remember(string key, Candidate candidate) =>
+        _candidates.GetOrAdd(key, candidate);
   }
 
   /// The installed package of an identity, rebuilt; null when there is none or it cannot be

@@ -23,7 +23,17 @@ internal class GitTreeSource(IGitRemoteClient gitRemoteClient, Url repoUrl, stri
   private Task<IReadOnlyDictionary<string, string>>? _entries;
 
   // Blobs downloaded by Prefetch, by object id.
-  private readonly ConcurrentDictionary<string, byte[]> _prefetched = new();
+  private readonly ConcurrentDictionary<string, Blob> _prefetched = new();
+
+  // One prefetch at a time, so that one started ahead and the one that needs it share a fetch.
+  private readonly SemaphoreSlim _prefetching = new(1);
+
+  /// The cache of immutable objects that the client of this source shares, with the key of this
+  /// commit in it; null when the client is not one of the network.
+  internal (GitObjectCache Cache, string Key)? Immutable =>
+      _gitRemoteClient is GitRemoteClient client && GitObject.IsObjectId(_commitish)
+          ? (client.Objects, $"{GitRemoteClient.GetRepoKey(_repoUrl)}@{_commitish.ToLowerInvariant()}")
+          : null;
 
   // Blocks on the first access unless the tree was listed already, e.g. via Create().
   public IEnumerable<string> Keys => Task.Run(GetEntries).GetAwaiter().GetResult().Keys;
@@ -43,58 +53,108 @@ internal class GitTreeSource(IGitRemoteClient gitRemoteClient, Url repoUrl, stri
   public async Task<Stream> OpenRead(string key) {
     string objectId = await GetObjectId(key);
 
-    if (_prefetched.TryGetValue(objectId, out byte[]? prefetched)) {
-      return new MemoryStream(prefetched, writable: false);
+    // A source that a plan hands over outlives the files of that plan.
+    if (_prefetched.TryGetValue(objectId, out Blob? prefetched) && !prefetched.Released) {
+      return Mcmod.ZipSource.OpenBlob(prefetched);
     }
 
-    Dictionary<string, byte[]> blobs = await FetchBlobs([objectId]);
-    return new MemoryStream(blobs[objectId], writable: false);
+    Dictionary<string, Blob> blobs = await FetchBlobs([objectId], keep: false);
+    return Mcmod.ZipSource.OpenBlob(blobs[objectId]);
   }
 
   /// Downloads all blobs of the given keys that are not downloaded yet with a single request.
   public async Task Prefetch(IEnumerable<string> keys) {
     IReadOnlyDictionary<string, string> entries = await GetEntries();
 
-    HashSet<string> objectIds = [.. keys
+    string[] wanted = [.. keys
         .Select(k => entries.TryGetValue(k, out string? oid)
             ? oid
-            : throw new ArgumentException(NotInCommit(k)))
-        .Where(oid => !_prefetched.ContainsKey(oid))];
+            : throw new ArgumentException(NotInCommit(k)))];
+    await _prefetching.WaitAsync(OperationScope.Token);
+    try {
+      HashSet<string> objectIds = [.. wanted.Where(
+          oid => !_prefetched.TryGetValue(oid, out Blob? held) || held.Released)];
+      if (objectIds.Count == 0) {
+        return;
+      }
 
-    if (objectIds.Count == 0) {
-      return;
+      RunTrace.Write("git", $"Prefetch {objectIds.Count} files of commit {_commitish} in {_repoUrl}");
+      foreach ((string objectId, Blob content) in await FetchBlobs(objectIds, keep: true)) {
+        _prefetched[objectId] = content;
+      }
     }
-
-    RunTrace.Write("git", $"Prefetch {objectIds.Count} files of commit {_commitish} in {_repoUrl}");
-    foreach ((string objectId, byte[] content) in await FetchBlobs(objectIds)) {
-      _prefetched.TryAdd(objectId, content);
+    finally {
+      _prefetching.Release();
     }
   }
 
   // Fetches the given blobs with a single request and verifies each against its object id.
-  private async Task<Dictionary<string, byte[]>> FetchBlobs(IReadOnlyCollection<string> objectIds) {
+  private async Task<Dictionary<string, Blob>> FetchBlobs(
+      IReadOnlyCollection<string> objectIds, bool keep) {
     IReadOnlyDictionary<string, string> entries = await GetEntries();
-    Dictionary<string, byte[]> blobs = [];
+    List<(string Id, byte[] Content)> received = [];
+    HashSet<string> seen = [];
 
     await _gitRemoteClient.FetchBlobs(_repoUrl, objectIds, async (oid, stream) => {
-      if (!objectIds.Contains(oid) || blobs.ContainsKey(oid)) {
+      if (!objectIds.Contains(oid) || !seen.Add(oid)) {
         await stream.CopyToAsync(Stream.Null);
         return;
       }
 
       using MemoryStream memory = new();
       await stream.CopyToAsync(memory);
-      byte[] content = memory.ToArray();
-      VerifyBlob(oid, content, entries);
-      blobs[oid] = content;
+      received.Add((oid, memory.ToArray()));
     });
 
-    string[] missing = [.. objectIds.Where(oid => !blobs.ContainsKey(oid))];
+    // The contents are checked side by side; the first damaged one received is reported.
+    if (received.Count > 8) {
+      Exception?[] failures = new Exception?[received.Count];
+      Parallel.For(0, received.Count, i => {
+        try {
+          VerifyBlob(received[i].Id, received[i].Content, entries);
+        }
+        catch (InvalidDataException ex) {
+          failures[i] = ex;
+        }
+      });
+      if (failures.FirstOrDefault(e => e is not null) is { } failure) {
+        System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(failure);
+      }
+    } else {
+      foreach ((string id, byte[] content) in received) {
+        VerifyBlob(id, content, entries);
+      }
+    }
+
+    string[] missing = [.. objectIds.Where(oid => !seen.Contains(oid))];
     if (missing.Length > 0) {
       throw new InvalidOperationException(
           $"The git server did not send {missing.Length} of the files lip asked for from commit"
           + $" {_commitish} in {_repoUrl}: {string.Join(", ", PathsOf(missing, entries))}. Try"
           + " again later.");
+    }
+
+    Dictionary<string, Blob> blobs = [];
+    OperationScope? scope = keep ? OperationScope.Current : null;
+    for (int i = 0; i < received.Count; i++) {
+      (string id, byte[] content) = received[i];
+      if (scope?.Store is { } store
+          && (content.Length >= store.LargeFrom
+          || (!scope.Reserve(content.Length) && content.Length >= store.SpillFrom))) {
+        (string, Stream) temporary = store.CreateTemporary();
+        try {
+          await temporary.Item2.WriteAsync(content);
+          blobs[id] = store.Seal(temporary);
+        }
+        catch {
+          store.Discard(temporary);
+          throw;
+        }
+      } else {
+        blobs[id] = new MemoryBlob(content);
+      }
+
+      received[i] = default;
     }
 
     return blobs;
