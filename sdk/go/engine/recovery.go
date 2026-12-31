@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"os"
 	"path/filepath"
 
 	lip "github.com/LiteLDev/lip/sdk/go"
@@ -12,7 +13,7 @@ import (
 )
 
 // HasJournal reports whether an interrupted operation left .lip/journal in the
-// workspace (protocol/journal.5.scd).
+// workspace (protocol/lip-workspace.7.scd, "Atomicity", rule 5).
 func (e *Engine) HasJournal(ctx context.Context) (bool, error) {
 	if ctx != nil {
 		if err := ctx.Err(); err != nil {
@@ -23,17 +24,22 @@ func (e *Engine) HasJournal(ctx context.Context) (bool, error) {
 }
 
 // Recover acquires the workspace lock and recovers an interrupted operation
-// (protocol/journal.5.scd, "Recovery").
+// (protocol/lip-workspace.7.scd, "Atomicity", rule 5).
 func (e *Engine) Recover(ctx context.Context) error {
 	if ctx != nil {
 		if err := ctx.Err(); err != nil {
 			return &lip.Error{Code: lip.CodeTaskCancelled, Message: err.Error(), Err: err}
 		}
 	}
-	if !txn.HasJournal(e.dir) {
+	if !e.opts.Concurrent && !txn.HasJournal(e.dir) {
 		return nil
 	}
-	release, err := e.beginOperation(operation{})
+	if e.opts.Concurrent {
+		if _, err := os.Stat(filepath.Join(e.dir, txn.MetaDirectory)); err != nil {
+			return nil
+		}
+	}
+	release, err := e.beginOperation(ctx, operation{})
 	if err != nil {
 		return toLipError(err)
 	}

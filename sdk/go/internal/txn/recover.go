@@ -33,7 +33,7 @@ type RecoverOptions struct {
 }
 
 // Recover finishes or undoes the operation the journal of root left behind
-// (protocol/journal.5.scd, "Recovery"), then deletes the journal; it returns nil
+// (sdk/INTERNALS.md, "Recovery"), then deletes the journal; it returns nil
 // when there is no journal. The caller must hold the workspace lock.
 func Recover(root string) (*RecoveryResult, error) {
 	return RecoverWith(root, RecoverOptions{})
@@ -137,7 +137,7 @@ func CommitStaged(fsys FS, root string) error {
 	if !fileExists(fsys, temp) {
 		return nil
 	}
-	if err := fsys.Rename(temp, path); err != nil {
+	if err := replaceState(fsys, temp, path); err != nil {
 		return wrap(err, fmt.Sprintf("Cannot replace the state file '%s' with the new one '%s'.",
 			path, temp))
 	}

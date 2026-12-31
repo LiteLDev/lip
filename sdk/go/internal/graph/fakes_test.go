@@ -5,7 +5,6 @@ import (
 	"crypto/sha1"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"strings"
 	"testing"
 
@@ -41,13 +40,7 @@ type fakeCandidate struct {
 	archiveKey  string
 	commit      string
 	deps        []Dependency
-
-	mod       func() (string, error)
-	loaded    bool
-	modName   string
-	modErr    error
-	downloads *[]string
-	modURL    string
+	clash       string
 }
 
 func (c *fakeCandidate) Identity() string {
@@ -62,28 +55,14 @@ func (c *fakeCandidate) Commit() string             { return c.commit }
 func (c *fakeCandidate) ArchiveKey() string         { return c.archiveKey }
 func (c *fakeCandidate) Source() Ref                { return c.source }
 func (c *fakeCandidate) Dependencies() []Dependency { return c.deps }
-func (c *fakeCandidate) ModName(context.Context) (string, error) {
-	if c.mod == nil {
-		return "", nil
-	}
-	if !c.loaded {
-		c.loaded = true
-		if c.downloads != nil {
-			*c.downloads = append(*c.downloads, c.modURL)
-		}
-		c.modName, c.modErr = c.mod()
-	}
-	return c.modName, c.modErr
-}
+func (c *fakeCandidate) ClashKey() string           { return Fold(c.clash) }
+func (c *fakeCandidate) Installed() bool            { return false }
 
 type pkgOpts struct {
-	source    string
-	variant   string
-	deps      []Dependency
-	mod       string
-	mcmod     func(label string) (string, error) // a mod manifest that fails or names a mod
-	legacy    bool
-	downloads *[]string
+	source  string
+	variant string
+	deps    []Dependency
+	clash   string // a ClashKey, which clashes whatever the identities
 }
 
 // pkg is TestCandidates.Make.
@@ -101,35 +80,9 @@ func pkg(id, version string, o pkgOpts) *fakeCandidate {
 	c := &fakeCandidate{
 		id: id, variant: o.variant, version: semver.MustParse(version), source: ref,
 		archiveKey: key, commit: hex.EncodeToString(sum[:]), deps: o.deps,
-		downloads: o.downloads, modURL: fmt.Sprintf("https://example.com/%s/%s.mcmod", id, version),
-	}
-	label := id + " " + version
-	switch {
-	case o.mod != "":
-		name := o.mod
-		c.mod = func() (string, error) { return name, nil }
-	case o.mcmod != nil:
-		c.mod = func() (string, error) { return o.mcmod(label) }
+		clash: o.clash,
 	}
 	return c
-}
-
-// Mod manifests that cannot be read, as Candidate.GetModManifest reports
-// them.
-func missingManifest(label string) (string, error) {
-	return "", fmt.Errorf("Cannot install %s: its asset of type \"mcmod\" has no manifest.json at"+
-		" the root of its archive, so the package manager cannot tell the mod name. This is a problem of the"+
-		" package; report it to its author.", label)
-}
-
-func invalidManifest(label string) (string, error) {
-	return "", fmt.Errorf("Cannot install %s: the manifest.json of its asset of type \"mcmod\" must"+
-		" be a JSON object whose \"name\" is the mod name", label)
-}
-
-func unavailableAsset(label string) (string, error) {
-	return "", fmt.Errorf("Cannot install %s: the package manager could not read the manifest.json of its asset of"+
-		" type \"mcmod\" to tell the mod name.: %w", label, errors.New("404"))
 }
 
 func dep(source string, rng string) Dependency {

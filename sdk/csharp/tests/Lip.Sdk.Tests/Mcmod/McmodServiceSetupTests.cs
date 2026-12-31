@@ -656,7 +656,7 @@ public class McmodServiceSetupTests {
 
   [Fact]
   public async Task Setup_ModWithoutVersionForTheGame_AsksTheHostNothing() {
-    // Arrange (protocol/lip-sdk.3.scd, "Packages that an operation uninstalls")
+    // Arrange (protocol/lip-sdk.3.scd, "Host interfaces")
     await _ws.Service.Setup(new SetupRequest(_new, GameBuild.Windows, Loader: true), _accept);
     await _ws.Service.Install([Mod, NewOnly], new OperationOptions());
     CannotAsk();

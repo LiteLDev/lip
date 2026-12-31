@@ -55,6 +55,8 @@ type DownloadError struct {
 	Message    string
 	StatusCode int
 	Err        error
+	// unreachable: no response came, as connecting failed or timed out.
+	unreachable bool
 }
 
 func (e *DownloadError) Error() string { return e.Message }

@@ -204,9 +204,8 @@ public sealed class GetModsPage : Page {
     LipWorkspace client = Context.Client;
     Context.Background(
         async () => {
-          Engine engine = client.OpenEngine();
-          GameVersion? game = await engine.GameAsync();
-          IReadOnlyList<InstalledPackage> packages = await engine.PackagesAsync();
+          (GameVersion? game, IReadOnlyList<InstalledPackage> packages, _) =
+              await client.ReadInstalledAsync();
           return (game, packages);
         },
         data => {
@@ -684,9 +683,8 @@ public sealed class GetModsPage : Page {
     Context.RunOperation(
         mod.Name,
         async ct => {
-          Engine engine = client.OpenEngine();
-          GameVersion? game = await engine.GameAsync(ct);
-          IReadOnlyList<InstalledPackage> packages = await engine.PackagesAsync(ct);
+          (GameVersion? game, IReadOnlyList<InstalledPackage> packages, _) =
+              await client.ReadInstalledAsync(cancellationToken: ct);
           string? loader = packages.FirstOrDefault(p => GameSetup.IsLoaderRepository(p.Id))?.Version;
           return new WorkspaceTarget(game, loader);
         },

@@ -27,6 +27,9 @@ type View struct {
 	// The entries of directories as they are now; the workspace does not
 	// change while an operation is planned.
 	listings map[string][]Entry
+	// gone counts, by directory, the leading entries of its listing that
+	// the plan deleted, so that IsEmpty does not scan them again.
+	gone map[string]int
 }
 
 // Entry is WorkspaceView.Entry: an entry of a directory, its absolute path,
@@ -44,6 +47,7 @@ func NewView() *View {
 		directories: map[string]bool{},
 		changed:     map[string]map[string]string{},
 		listings:    map[string][]Entry{},
+		gone:        map[string]int{},
 	}
 }
 
@@ -136,12 +140,16 @@ func (v *View) IsEmpty(directory string) (bool, error) {
 		}
 		return p
 	}
-	for _, e := range listing {
-		if present(pathKey(filepath.Join(directory, filepath.Base(e.FullName))), true) {
+	dirKey := pathKey(directory)
+	i := v.gone[dirKey]
+	for ; i < len(listing); i++ {
+		if present(pathKey(filepath.Join(directory, filepath.Base(listing[i].FullName))), true) {
+			v.gone[dirKey] = i
 			return false, nil
 		}
 	}
-	for key := range v.changed[pathKey(directory)] {
+	v.gone[dirKey] = i
+	for key := range v.changed[dirKey] {
 		if present(key, false) {
 			return false, nil
 		}
@@ -167,18 +175,21 @@ func (v *View) DeleteDirectory(path string) { v.setDirectory(trimEndingSeparator
 
 func (v *View) setFile(path string, exists bool) {
 	v.files[pathKey(path)] = exists
-	v.addChanged(path)
+	v.addChanged(path, exists)
 }
 
 func (v *View) setDirectory(path string, exists bool) {
 	v.directories[pathKey(path)] = exists
-	v.addChanged(path)
+	v.addChanged(path, exists)
 }
 
-func (v *View) addChanged(path string) {
+func (v *View) addChanged(path string, exists bool) {
 	parent, ok := parentDir(path)
 	if !ok {
 		return
+	}
+	if exists {
+		delete(v.gone, pathKey(parent))
 	}
 	children := v.changed[pathKey(parent)]
 	if children == nil {

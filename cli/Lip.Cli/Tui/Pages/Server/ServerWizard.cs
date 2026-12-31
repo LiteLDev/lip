@@ -116,9 +116,8 @@ internal sealed class ServerWizard(AppContext context, Func<bool> runsLinuxServe
 
   private static async Task<Installed> ReadInstalled(LipWorkspace client, CancellationToken ct) {
     try {
-      Engine engine = client.OpenEngine();
-      GameVersion? game = await engine.GameAsync(ct);
-      IReadOnlyList<InstalledPackage> packages = await engine.PackagesAsync(ct);
+      (GameVersion? game, IReadOnlyList<InstalledPackage> packages, _) =
+          await client.ReadInstalledAsync(cancellationToken: ct);
       InstalledPackage? loader = packages.FirstOrDefault(
           p => GameSetup.IsLoaderRepository(p.Id));
       GameBuild? build = game is null ? null

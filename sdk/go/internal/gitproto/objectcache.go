@@ -3,6 +3,8 @@ package gitproto
 import (
 	"container/list"
 	"sync"
+
+	"github.com/LiteLDev/lip/sdk/go/internal/par"
 )
 
 // ObjectCache keeps what a git remote client read of immutable objects: the
@@ -21,7 +23,18 @@ type ObjectCache struct {
 	entries map[string]*list.Element
 	order   *list.List // front: used most recently
 	bytes   int64
+
+	// Fetches in flight of the clients sharing this cache.
+	treeFlights par.Group[string, []TreeEntry]
+	blobFlights par.Group[string, []byte]
 }
+
+// Value is a value derived from an immutable object, kept by AddValue.
+func (c *ObjectCache) Value(key string) (any, bool) { return c.get("value " + key) }
+
+// AddValue keeps a value derived from an immutable object, of about size
+// bytes.
+func (c *ObjectCache) AddValue(key string, v any, size int64) { c.add("value "+key, v, size) }
 
 // DefaultObjectCacheBytes bounds SharedObjects.
 const DefaultObjectCacheBytes = 64 << 20

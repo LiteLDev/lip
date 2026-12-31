@@ -180,7 +180,7 @@ public class ServerRunTests : IDisposable {
   [InlineData(false)]
   [InlineData(true)]
   public async Task Run_NoGame_FailsPointingToSetup(bool stateFile) {
-    // Arrange: a server file, but no game (protocol/lip-run.1.scd, step 4).
+    // Arrange: a server file, but no game (protocol/lip-run.1.scd, step 3).
     if (stateFile) {
       await SaveState(game: false, loader: true);
     }
@@ -242,7 +242,7 @@ public class ServerRunTests : IDisposable {
   public async Task Run_WindowsServer_PreparesTheSystemFirst() {
     SkipWhereTheServerCannotStart();
     Assert.SkipWhen(_linux, "The server of the test is the Linux server here.");
-    // Arrange (protocol/lip-run.1.scd, step 5).
+    // Arrange (protocol/lip-run.1.scd, step 4).
     await SaveState();
     File.WriteAllText(ServerPath, "");
     _preparer.Setup(p => p.Prepare(

@@ -45,7 +45,7 @@ See *lip*(1), ENVIRONMENT.
 
 # FILES
 
-- *.lip/state.json*, *.lip/journal*, *.lip/lock* and the installed files in the workspace: *lip-workspace*(7).
+- *.lip* and the installed files in the workspace: *lip-workspace*(7).
 
 # EXAMPLES
 

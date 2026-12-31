@@ -12,6 +12,7 @@ public final class EngineOptions {
     private final String githubProxy;
     private final boolean legacyRoleVariants;
     private final List<String> protectedDirs;
+    private final boolean concurrent;
 
     public EngineOptions(String side, String platform, String githubProxy,
             boolean legacyRoleVariants) {
@@ -20,6 +21,13 @@ public final class EngineOptions {
 
     public EngineOptions(String side, String platform, String githubProxy,
             boolean legacyRoleVariants, List<String> protectedDirs) {
+        this(side, platform, githubProxy, legacyRoleVariants, protectedDirs, false);
+    }
+
+    /** {@code concurrent} lets operations on one workspace overlap (protocol/lip-sdk.3.scd, "Concurrent operations"). */
+    public EngineOptions(String side, String platform, String githubProxy,
+            boolean legacyRoleVariants, List<String> protectedDirs, boolean concurrent) {
+        this.concurrent = concurrent;
         this.side = side == null ? "" : side;
         this.platform = platform == null ? "" : platform;
         this.githubProxy = githubProxy;
@@ -49,16 +57,18 @@ public final class EngineOptions {
 
     public List<String> protectedDirs() { return protectedDirs; }
 
+    public boolean concurrent() { return concurrent; }
+
     @Override
     public boolean equals(Object o) {
         if (!(o instanceof EngineOptions)) return false;
         EngineOptions e = (EngineOptions) o;
-        return legacyRoleVariants == e.legacyRoleVariants && side.equals(e.side) && platform.equals(e.platform)
+        return concurrent == e.concurrent && legacyRoleVariants == e.legacyRoleVariants && side.equals(e.side) && platform.equals(e.platform)
                 && Objects.equals(githubProxy, e.githubProxy) && protectedDirs.equals(e.protectedDirs);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(side, platform, githubProxy, legacyRoleVariants, protectedDirs);
+        return Objects.hash(side, platform, githubProxy, legacyRoleVariants, protectedDirs, concurrent);
     }
 }

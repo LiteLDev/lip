@@ -48,11 +48,19 @@ internal class GitRemoteClient(
   private readonly Url? _githubProxy = githubProxy;
   private readonly GitObjectCache _objects = objects ?? new GitObjectCache();
   private readonly Host.IEnvironment? _environment = environment;
-  private readonly ConcurrentDictionary<string, Lazy<Task<RemoteInfo>>> _remotes = new();
+  private readonly SharedWorkTable<string, RemoteInfo> _remotes = new(keep: true);
   private readonly ConcurrentDictionary<string, byte> _notAssumable = new();
   private readonly Lock _treesLock = new();
-  private readonly Dictionary<string, Lazy<Task<IReadOnlyList<GitTreeEntry>>>> _trees = [];
+  private readonly Dictionary<string, IReadOnlyList<GitTreeEntry>> _trees = [];
   private readonly Queue<string> _treeOrder = new();
+
+  /// The cache that this client keeps immutable objects in.
+  internal GitObjectCache Objects => _objects;
+
+  private static bool Cancelled(Exception ex) =>
+      OperationScope.Token.IsCancellationRequested
+      && ex is OperationCanceledException or FlurlHttpException or IOException
+          or HttpRequestException;
 
   private string EffectiveUserAgent =>
       (_environment ?? Host.HostEnvironment.TryCurrent)?.AppName is { Length: > 0 } app
@@ -60,6 +68,36 @@ internal class GitRemoteClient(
           : UserAgent;
 
   public async Task<IReadOnlyList<GitRemoteRef>> ListRefs(Url repoUrl, IEnumerable<string> refPrefixes) {
+    try {
+      return await ListRefsCore(repoUrl, refPrefixes);
+    }
+    catch (Exception ex) when (Cancelled(ex) && ex is not OperationCanceledException) {
+      throw new OperationCanceledException(ex.Message, ex, OperationScope.Token);
+    }
+  }
+
+  public async Task<IReadOnlyList<GitTreeEntry>> ListTree(Url repoUrl, string commitish) {
+    try {
+      return await ListTreeCore(repoUrl, commitish);
+    }
+    catch (Exception ex) when (Cancelled(ex) && ex is not OperationCanceledException) {
+      throw new OperationCanceledException(ex.Message, ex, OperationScope.Token);
+    }
+  }
+
+  public async Task FetchBlobs(
+      Url repoUrl,
+      IReadOnlyCollection<string> blobObjectIds,
+      Func<string, Stream, Task> onBlob) {
+    try {
+      await FetchBlobsCore(repoUrl, blobObjectIds, onBlob);
+    }
+    catch (Exception ex) when (Cancelled(ex) && ex is not OperationCanceledException) {
+      throw new OperationCanceledException(ex.Message, ex, OperationScope.Token);
+    }
+  }
+
+  private async Task<IReadOnlyList<GitRemoteRef>> ListRefsCore(Url repoUrl, IEnumerable<string> refPrefixes) {
     List<string> prefixes = [.. refPrefixes];
     RunTrace.Write("git", prefixes.Count == 0
         ? $"List all refs of {repoUrl}"
@@ -109,42 +147,39 @@ internal class GitRemoteClient(
     return matching;
   }
 
-  public async Task<IReadOnlyList<GitTreeEntry>> ListTree(Url repoUrl, string commitish) {
+  private async Task<IReadOnlyList<GitTreeEntry>> ListTreeCore(Url repoUrl, string commitish) {
     string objectId = NormalizeObjectId(commitish);
 
-    // Object ids are immutable, so a listed tree can be reused for the client's lifetime. Lazy
-    // makes concurrent callers share one fetch; the oldest trees are evicted to bound memory
-    // when many versions are inspected (e.g. during dependency solving).
+    // Object ids are immutable, so a listed tree can be reused for the client's lifetime.
+    // Concurrent callers, of every client sharing the object cache, share one fetch; the oldest
+    // trees are evicted to bound memory when many versions are inspected (e.g. during dependency
+    // solving).
     string key = $"{GetRepoKey(repoUrl)}@{objectId}";
-    Lazy<Task<IReadOnlyList<GitTreeEntry>>> lazy;
     lock (_treesLock) {
-      if (_trees.TryGetValue(key, out lazy!)) {
+      if (_trees.TryGetValue(key, out IReadOnlyList<GitTreeEntry>? known)) {
         RunTrace.Write("git", $"Reuse the file list of commit {objectId} in {repoUrl} fetched earlier");
-      } else {
-        lazy = new(() => FetchTree(repoUrl, objectId));
-        _trees[key] = lazy;
-        _treeOrder.Enqueue(key);
-        while (_treeOrder.Count > MaxCachedTrees) {
-          _trees.Remove(_treeOrder.Dequeue());
-        }
+        return known;
       }
     }
 
-    try {
-      return await lazy.Value;
-    }
-    catch {
-      // Do not keep failures cached, so a later call can retry.
-      lock (_treesLock) {
-        if (_trees.TryGetValue(key, out Lazy<Task<IReadOnlyList<GitTreeEntry>>>? current) && current == lazy) {
-          _trees.Remove(key);
-        }
+    IReadOnlyList<GitTreeEntry> tree = await _objects.TreesUnderWay.Run(
+        key, _ => FetchTree(repoUrl, objectId), OperationScope.Token);
+    lock (_treesLock) {
+      if (_trees.TryGetValue(key, out IReadOnlyList<GitTreeEntry>? known)) {
+        return known;
       }
-      throw;
+
+      _trees[key] = tree;
+      _treeOrder.Enqueue(key);
+      while (_treeOrder.Count > MaxCachedTrees) {
+        _trees.Remove(_treeOrder.Dequeue());
+      }
     }
+
+    return tree;
   }
 
-  public async Task FetchBlobs(
+  private async Task FetchBlobsCore(
       Url repoUrl,
       IReadOnlyCollection<string> blobObjectIds,
       Func<string, Stream, Task> onBlob) {
@@ -168,8 +203,43 @@ internal class GitRemoteClient(
 
     List<Exception> errors = [];
     foreach (string[] batch in remaining.ToList().Chunk(MaxWantsPerRequest)) {
-      if (await FetchBlobBatch(repoUrl, batch, remaining, onBlob) is Exception error) {
-        errors.Add(error);
+      // Callers asking for the same blobs at once share one fetch.
+      string key = $"{repoKey} {string.Join(',', batch.Order(StringComparer.Ordinal))}";
+      Dictionary<string, byte[]> fetched = [];
+      Exception? error = null;
+      bool mine = false;
+      IReadOnlyDictionary<string, byte[]> blobs;
+      try {
+        blobs = await _objects.BlobsUnderWay.Run(key, async _ => {
+          mine = true;
+          HashSet<string> wanted = [.. batch];
+          error = await FetchBlobBatch(repoUrl, batch, wanted, async (id, stream) => {
+            using MemoryStream copy = new();
+            await stream.CopyToAsync(copy);
+            fetched[id] = copy.ToArray();
+          });
+          return error is null ? fetched : throw new BatchFailedException(error);
+        }, OperationScope.Token);
+      }
+      catch (BatchFailedException ex) {
+        error ??= ex.InnerException!;
+        blobs = fetched;
+      }
+
+      foreach ((string id, byte[] content) in blobs) {
+        remaining.Remove(id);
+        using MemoryStream stream = new(content, writable: false);
+        await onBlob(id, stream);
+      }
+
+      if (error is not null) {
+        if (!mine) {
+          error = await FetchBlobBatch(repoUrl, batch, remaining, onBlob);
+        }
+
+        if (error is not null) {
+          errors.Add(error);
+        }
       }
     }
 
@@ -210,8 +280,8 @@ internal class GitRemoteClient(
       try {
         pack = await WithRemote(url, remote => FetchPack(remote, wanted, deepen: false, filterBlobs: false));
       }
-      catch (Exception ex) {
-        errors.Add(Explain(ex, url, repoUrl, purpose, notFound));
+      catch (Exception ex) when (!Cancelled(ex)) {
+        errors.Add(Failed(ex, url, repoUrl, purpose, notFound));
         continue;
       }
 
@@ -309,8 +379,8 @@ internal class GitRemoteClient(
       try {
         return await operation(url);
       }
-      catch (Exception ex) {
-        errors.Add(Explain(ex, url, repoUrl, purpose, notFound));
+      catch (Exception ex) when (!Cancelled(ex)) {
+        errors.Add(Failed(ex, url, repoUrl, purpose, notFound));
       }
     }
 
@@ -318,6 +388,15 @@ internal class GitRemoteClient(
       ExceptionDispatchInfo.Throw(errors[0]);
     }
     throw new AggregateException(FallbackSummary(purpose, candidates[0]), errors);
+  }
+
+  private static Exception Failed(
+      Exception ex, Url url, Url repoUrl, string purpose, string? notFound) {
+    if (url.ToString() != repoUrl.ToString()) {
+      HttpRetry.ProxyFailed(ex);
+    }
+
+    return Explain(ex, url, repoUrl, purpose, notFound);
   }
 
   private static string FallbackSummary(string purpose, Url proxied) =>
@@ -449,7 +528,9 @@ internal class GitRemoteClient(
 
   /// The URLs to try for a repository: the GitHub proxy (if applicable), then the original URL.
   private IEnumerable<Url> GetCandidateUrls(Url repoUrl) {
-    Url? proxied = Config.GithubProxyHelper.Rewrite(_githubProxy, repoUrl);
+    Url? proxied = HttpRetry.SkipProxy
+        ? null
+        : Config.GithubProxyHelper.Rewrite(_githubProxy, repoUrl);
     if (proxied is not null) {
       yield return proxied;
     }
@@ -474,11 +555,14 @@ internal class GitRemoteClient(
   /// does, as it would have without the assumption.
   private async Task<T> WithRemote<T>(Url repoUrl, Func<RemoteInfo, Task<T>> operation) {
     string key = GetRepoKey(repoUrl);
-    if (!_remotes.ContainsKey(key) && !_notAssumable.ContainsKey(key)) {
+    if (!_notAssumable.ContainsKey(key)) {
       try {
         return await operation(new RemoteInfo(repoUrl, SupportsFilter: true, SupportsShallow: true));
       }
-      catch (Exception ex) when (ex is not OperationCanceledException || ex.InnerException is TimeoutException) {
+      catch (Exception ex) when (!Cancelled(ex) && !HttpRetry.IsTimeout(ex)
+          && !(ex is HttpRequestException { StatusCode: { } status }
+              && HttpRetry.IsRetryable((int)status))
+          && ex is not OperationCanceledException) {
         _notAssumable[key] = 0;
         RunTrace.Write("git", $"{repoUrl} did not answer as a git protocol version 2 server"
             + $" ({ex.GetType().Name}: {ex.Message}); read what it offers and try again");
@@ -489,17 +573,8 @@ internal class GitRemoteClient(
 
   /// The capabilities of the remote at repoUrl, read once per client; concurrent callers share
   /// one request, and a failure is not kept.
-  private async Task<RemoteInfo> Discover(Url repoUrl) {
-    string key = GetRepoKey(repoUrl);
-    Lazy<Task<RemoteInfo>> lazy = _remotes.GetOrAdd(key, _ => new(() => ReadAdvertisement(repoUrl)));
-    try {
-      return await lazy.Value;
-    }
-    catch {
-      _remotes.TryRemove(new(key, lazy));
-      throw;
-    }
-  }
+  private Task<RemoteInfo> Discover(Url repoUrl) => _remotes.Run(
+      GetRepoKey(repoUrl), _ => ReadAdvertisement(repoUrl), OperationScope.Token);
 
   private async Task<RemoteInfo> ReadAdvertisement(Url repoUrl) {
 
@@ -508,12 +583,14 @@ internal class GitRemoteClient(
         .SetQueryParam("service", "git-upload-pack");
     // Flurl drops request headers on redirect by default; without Git-Protocol the redirect
     // target answers with protocol version 0. Authorization is still never forwarded.
-    using IFlurlResponse response = await Host.HostEnvironment.Request(url, _environment)
+    CancellationToken cancellationToken = OperationScope.Token;
+    using IFlurlResponse response = await HttpRetry.Send(() => Host.HostEnvironment
+        .Request(url, _environment)
         .WithHeader("Git-Protocol", GitProtocolHeader)
         .WithHeader("User-Agent", EffectiveUserAgent)
         .WithSettings(settings => settings.Redirects.ForwardHeaders = true)
         .AllowAnyHttpStatus()
-        .GetAsync(HttpCompletionOption.ResponseHeadersRead);
+        .GetAsync(HttpCompletionOption.ResponseHeadersRead, cancellationToken), cancellationToken);
     await EnsureSuccess(response, "GET", url);
 
     // Follow redirects (e.g. renamed repositories) for subsequent POSTs, like git does.
@@ -530,7 +607,8 @@ internal class GitRemoteClient(
     }
 
     await using Stream body = await response.GetStreamAsync();
-    Dictionary<string, string?> capabilities = await ReadCapabilities(new PktLineReader(body), repoUrl);
+    Dictionary<string, string?> capabilities = await ReadCapabilities(
+        new PktLineReader(body, cancellationToken), repoUrl);
     RunTrace.Write("git", $"{repoUrl} offers: " + string.Join(", ", capabilities.Select(
         c => c.Value is null ? c.Key : $"{c.Key}={c.Value}")));
 
@@ -681,21 +759,24 @@ internal class GitRemoteClient(
 
   private async Task PostCommand(RemoteInfo remote, byte[] body, Func<PktLineReader, Task> handle) {
     Url url = remote.Endpoint.Clone().AppendPathSegment("git-upload-pack");
-    ByteArrayContent content = new(body);
-    content.Headers.ContentType = new MediaTypeHeaderValue("application/x-git-upload-pack-request");
-
-    using IFlurlResponse response = await Host.HostEnvironment.Request(url, _environment)
-        .WithHeader("Git-Protocol", GitProtocolHeader)
-        .WithHeader("User-Agent", EffectiveUserAgent)
-        .WithHeader("Accept", "application/x-git-upload-pack-result")
-        .WithSettings(settings => settings.Redirects.ForwardHeaders = true)
-        .WithTimeout(TimeSpan.FromMinutes(30))
-        .AllowAnyHttpStatus()
-        .PostAsync(content, HttpCompletionOption.ResponseHeadersRead);
+    CancellationToken cancellationToken = OperationScope.Token;
+    using IFlurlResponse response = await HttpRetry.Send(() => {
+      ByteArrayContent content = new(body);
+      content.Headers.ContentType =
+          new MediaTypeHeaderValue("application/x-git-upload-pack-request");
+      return Host.HostEnvironment.Request(url, _environment)
+          .WithHeader("Git-Protocol", GitProtocolHeader)
+          .WithHeader("User-Agent", EffectiveUserAgent)
+          .WithHeader("Accept", "application/x-git-upload-pack-result")
+          .WithSettings(settings => settings.Redirects.ForwardHeaders = true)
+          .WithTimeout(TimeSpan.FromMinutes(30))
+          .AllowAnyHttpStatus()
+          .PostAsync(content, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+    }, cancellationToken);
     await EnsureSuccess(response, "POST", url);
 
     await using Stream stream = await response.GetStreamAsync();
-    await handle(new PktLineReader(stream));
+    await handle(new PktLineReader(stream, cancellationToken));
   }
 
   private static List<GitTreeEntry> WalkTree(Dictionary<string, GitObject> objects, string objectId) {
@@ -788,7 +869,7 @@ internal class GitRemoteClient(
       await using Stream stream = await response.GetStreamAsync();
       using StreamReader reader = new(stream);
       char[] buffer = new char[MaxErrorBodyChars + 1];
-      int length = await reader.ReadBlockAsync(buffer);
+      int length = await reader.ReadBlockAsync(buffer, OperationScope.Token);
       exception.Data["Response body"] = length > MaxErrorBodyChars
           ? new string(buffer, 0, MaxErrorBodyChars) + "..."
           : new string(buffer, 0, length);
@@ -799,7 +880,7 @@ internal class GitRemoteClient(
     throw exception;
   }
 
-  // A <N>.tmp file in the cache directory (protocol/lip-userspace.7.scd, "Cache"), since lip keeps
+  // A <N>.tmp file in the cache directory (sdk/INTERNALS.md, "Cache"), since lip keeps
   // nothing in the system temp directory.
   private FileStream CreateTempFile() {
     string cacheDir = (_environment ?? Host.HostEnvironment.Current).CacheDir;
@@ -812,6 +893,9 @@ internal class GitRemoteClient(
         bufferSize: 81920,
         FileOptions.DeleteOnClose);
   }
+
+  /// A shared batch of blobs that failed.
+  private sealed class BatchFailedException(Exception inner) : Exception(inner.Message, inner);
 
   private record RemoteInfo(Url Endpoint, bool SupportsFilter, bool SupportsShallow);
 

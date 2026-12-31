@@ -61,7 +61,7 @@ The script, in order:
 . Finds the platform and the version.
 . Downloads the archive to a new temporary directory, which it deletes when it exits.
 . Extracts the archive, and fails unless it has the file *lip* at its root.
-. Creates the installation directory with its parent directories. For each regular file of the archive, at the path P relative to its root, writes it to *P.tmp* in the installation directory, creating its parent directories, makes it executable, and renames it to P, replacing any file of that name. Files of the installation directory that are not in the archive are kept.
+. Installs each regular file of the archive at its path in the installation directory, executable, replacing any file of that name atomically (*lip-protocol*(7), "Files"). Files of the installation directory that are not in the archive are kept.
 . Runs *<installation directory>/lip -v*, and fails when it does not exit with code 0. Otherwise it writes the path of *lip* and the output of *lip -v*.
 . Sets up *PATH* ("PATH").
 . On Linux, registers the URL scheme *levimc* ("Registration").
@@ -73,7 +73,7 @@ The script writes no *install.json*, so the installation kind of the *lip* it in
 
 ## Registration
 
-On Linux, unless *LIP\_NO\_MODIFY\_PATH* is *1*, the script registers *lip* as the program that opens the links of the URL scheme *levimc* (*lip-uri*(7)). It writes the desktop entry <https://specifications.freedesktop.org/desktop-entry-spec/latest/> *lip.desktop* into the directory *applications* of the data directory, *$XDG\_DATA\_HOME*, or *$HOME/.local/share* when *XDG\_DATA\_HOME* is unset, empty or not an absolute path, creating its parent directories, through *lip.desktop.tmp* renamed to it, replacing any file of that name. Its lines are:
+On Linux, unless *LIP\_NO\_MODIFY\_PATH* is *1*, the script registers *lip* as the program that opens the links of the URL scheme *levimc* (*lip-uri*(7)). It writes the desktop entry <https://specifications.freedesktop.org/desktop-entry-spec/latest/> *lip.desktop* into the directory *applications* of the data directory, *$XDG\_DATA\_HOME*, or *$HOME/.local/share* when *XDG\_DATA\_HOME* is unset, empty or not an absolute path, replacing any file of that name. Its lines are:
 
 ```
 [Desktop Entry]
@@ -85,7 +85,7 @@ NoDisplay=true
 MimeType=x-scheme-handler/levimc;
 ```
 
-When *xdg-mime* is found, the script then runs *xdg-mime default lip.desktop x-scheme-handler/levimc*; when *update-desktop-database* is found, it runs it with the directory *applications* as its argument. A failure of either, or of writing the entry, is not a failure of the script: it writes a message that links do not open *lip*, and goes on. The script registers no file type, and on macOS registers nothing.
+It then makes that entry the one that opens the links of the scheme, when the system has the programs for it (*xdg-mime*, *update-desktop-database*). A failure of this, or of writing the entry, is not a failure of the script: it writes a message that links do not open *lip*, and goes on. The script registers no file type, and on macOS registers nothing.
 
 ## PATH
 

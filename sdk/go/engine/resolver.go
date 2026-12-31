@@ -49,6 +49,11 @@ func (a *assetHandle) Open() (archive.Source, error) {
 	return a.src, a.err
 }
 
+// settle keeps what fetching ahead found for the asset.
+func (a *assetHandle) settle(src archive.Source, err error) {
+	a.once.Do(func() { a.src, a.err = src, err })
+}
+
 // candidate is Candidate (protocol/lip-package.7.scd, "Resolution"): a package
 // with its selected entry, the archive it is in, the source it was resolved
 // for, and the assets of its entry, in order. It implements graph.Candidate.
@@ -63,10 +68,6 @@ type candidate struct {
 	gsource  graph.Ref
 	assets   []*assetHandle
 	deps     []graph.Dependency
-	// mod is the mod name, read once and shared by the copies of the
-	// candidate (withSource), as Candidate.GetModManifest is by records
-	// copied with "with".
-	mod *modState
 	// compat, fromTooth, installed and origin: compat_legacy_variants.go.
 	compat, fromTooth, installed bool
 	origin                       *lazyOrigin
@@ -76,20 +77,12 @@ type candidate struct {
 	recordRef string
 }
 
-type modState struct {
-	once sync.Once
-	name string
-	err  error
-}
-
 // withSource is `candidate with { Source = source }`: the candidate as
 // resolved for another source.
 func (c *candidate) withSource(r *resolver, source ref.Ref) *candidate {
-	copied := &candidate{id: c.id, variant: c.variant, version: c.version, entry: c.entry,
-		manifest: c.manifest, archive: c.archive, source: source, gsource: r.graphRef(source),
-		assets: c.assets, deps: c.deps, mod: c.mod,
-		compat: c.compat, fromTooth: c.fromTooth, installed: c.installed, origin: c.origin, // compat_legacy_variants.go: from compat on
-		recordRef: c.recordRef}
+	copied := &candidate{}
+	*copied = *c
+	copied.source, copied.gsource = source, r.graphRef(source)
 	if copied.recordRef == "" && c.source.Kind == ref.KindFile && source.Kind == ref.KindSpec &&
 		pkgmodel.IsInternalID(source.Target) {
 		copied.recordRef = c.source.String() // internal.go
@@ -97,19 +90,17 @@ func (c *candidate) withSource(r *resolver, source ref.Ref) *candidate {
 	return copied
 }
 
-func (c *candidate) Identity() string                 { return ref.Identity(c.id, c.variant) }
-func (c *candidate) Version() semver.Version          { return c.version }
-func (c *candidate) Variant() string                  { return c.variant }
-func (c *candidate) Commit() string                   { return c.archive.Commit }
-func (c *candidate) ArchiveKey() string               { return c.archive.Key }
-func (c *candidate) Source() graph.Ref                { return c.gsource }
-func (c *candidate) Dependencies() []graph.Dependency { return c.deps }
-
-// ModName implements graph.Candidate. Core SDK does not interpret
-// application-specific mod manifests; file ownership conflicts are caught
-// during PlanInstall.
-func (c *candidate) ModName(ctx context.Context) (string, error) {
-	return "", nil
+func (c *candidate) Identity() string        { return ref.Identity(c.id, c.variant) }
+func (c *candidate) Version() semver.Version { return c.version }
+func (c *candidate) Variant() string         { return c.variant }
+func (c *candidate) Commit() string          { return c.archive.Commit }
+func (c *candidate) ArchiveKey() string      { return c.archive.Key }
+func (c *candidate) Source() graph.Ref       { return c.gsource }
+func (c *candidate) Dependencies() []graph.Dependency {
+	if c.origin != nil {
+		return c.lazyDependencies() // compat_legacy_variants.go
+	}
+	return c.deps
 }
 
 // installPackage is the candidate as the installer takes it.
@@ -139,7 +130,7 @@ func (r *resolver) newCandidate(id, variant string, version semver.Version, entr
 	manifest any, a *archiveHandle, source ref.Ref, fromTooth bool) *candidate {
 	c := &candidate{
 		id: id, variant: variant, version: version, entry: entry, manifest: manifest,
-		archive: a, source: source, gsource: r.graphRef(source), mod: &modState{},
+		archive: a, source: source, gsource: r.graphRef(source),
 		compat: r.compat, fromTooth: fromTooth && r.compat,
 	}
 	for _, asset := range entry.Assets {
@@ -159,7 +150,7 @@ func (r *resolver) newCandidate(id, variant string, version semver.Version, entr
 				if err := a.selfErr(); err != nil {
 					return nil, err
 				}
-				return archive.OpenEmbeddedZip(a.Source, src)
+				return r.storage.OpenEmbeddedZip(a.Source, src)
 			}
 		} else {
 			urls := asset.URLs
@@ -167,6 +158,13 @@ func (r *resolver) newCandidate(id, variant string, version semver.Version, entr
 		}
 		c.assets = append(c.assets, h)
 	}
+	c.deps = r.dependencies(entry, c.fromTooth)
+	return c
+}
+
+// dependencies are the dependencies of an entry as the solver sees them.
+func (r *resolver) dependencies(entry *pkgmodel.Entry, fromTooth bool) []graph.Dependency {
+	var deps []graph.Dependency
 	for _, d := range entry.Deps {
 		// The game is a virtual dependency (game.go, gameProblem): the
 		// game of the workspace satisfies it, and the solver never
@@ -182,10 +180,10 @@ func (r *resolver) newCandidate(id, variant string, version semver.Version, entr
 		if err != nil {
 			continue
 		}
-		c.deps = append(c.deps, graph.Dependency{
-			Source: r.dependencyRef(dep, c.fromTooth), Range: versionRange{rng}}) // r.graphRef(dep) without compat_legacy_variants.go
+		deps = append(deps, graph.Dependency{
+			Source: r.dependencyRef(dep, fromTooth), Range: versionRange{rng}}) // r.graphRef(dep) without compat_legacy_variants.go
 	}
-	return c
+	return deps
 }
 
 // resolver is Resolver: Resolve(source, range, environment) of
@@ -226,10 +224,19 @@ type resolver struct {
 	// speculation: speculation.go.
 	spec speculation
 
-	// installedLocal gives the sources (local paths) of the installed
-	// packages of a package id, from which the content packages of
-	// levimc.internal resolve (internal.go); nil knows none.
-	installedLocal func(id string) []ref.Ref
+	// installedContent are the installed content packages of
+	// levimc.internal, by folded identity (internal.go).
+	installedContent map[string]contentCandidate
+
+	// localDeps are the installed packages that satisfy dependencies
+	// locally (installed.go), by folded identity, which reading ahead skips.
+	localDeps map[string]semver.Version
+	// checkGame: the operation chooses a game, so an installed package is
+	// a candidate only when it fits that game (installed.go).
+	checkGame bool
+	// parallelHost: the SourceProvider may be called in the background.
+	parallelHost bool
+	storage      *archive.Storage
 }
 
 func newResolver(ctx context.Context, p archiveProvider, env environment, onWarning func(string)) *resolver {
@@ -319,15 +326,28 @@ func (r *resolver) installedFor(source ref.Ref, version semver.Version, commit, 
 	return resolved
 }
 
+// unfitInstalled reports whether c, an installed package found again, does
+// not fit the game that the operation chooses, and tells w why.
+func (r *resolver) unfitInstalled(w *walk, c *candidate) bool {
+	if !r.checkGame {
+		return false
+	}
+	problem := r.gameProblem(c.entry)
+	if problem != "" {
+		w.report(c.archive.Key, problem, nil)
+	}
+	return problem != ""
+}
+
 // installedAt is installedFor the tag of a version of a remote repository.
-func (r *resolver) installedAt(source ref.Ref, v specVersion) *candidate {
+func (r *resolver) installedAt(ctx context.Context, source ref.Ref, v specVersion) *candidate {
 	r.installedMu.Lock()
 	none := len(r.installed) == 0
 	r.installedMu.Unlock()
 	if none {
 		return nil
 	}
-	commit, err := r.provider.VersionCommit(r.ctx, source.Target, v)
+	commit, err := r.provider.VersionCommit(ctx, source.Target, v)
 	if err != nil {
 		return nil
 	}
@@ -427,7 +447,7 @@ func (s *sequence) nextCandidate(ctx context.Context) (*candidate, error) {
 			if err != nil {
 				return nil, err
 			}
-			a, err := r.archives.do(source.Target, func() (*archiveHandle, error) {
+			a, err := r.archives.doCtx(w.ctx, source.Target, func() (*archiveHandle, error) {
 				return r.provider.Open(w.ctx, plain)
 			})
 			if err != nil {
@@ -467,7 +487,7 @@ func (s *sequence) nextCandidate(ctx context.Context) (*candidate, error) {
 		if provided && source.Variant != "" {
 			versKey += "#" + source.Variant
 		}
-		versions, err := r.versions.do(versKey, func() ([]specVersion, error) {
+		versions, err := r.versions.doCtx(w.ctx, versKey, func() ([]specVersion, error) {
 			return r.provider.ListVersions(w.ctx, source.Target, source.Variant)
 		})
 		if err != nil {
@@ -523,8 +543,11 @@ func (s *sequence) nextCandidate(ctx context.Context) (*candidate, error) {
 			r.lookAhead(s, position)
 		}
 		if !w.toothDependent {
-			if c := r.installedAt(source, v); c != nil {
+			if c := r.installedAt(w.ctx, source, v); c != nil {
 				s.lastArchiveSmall = false
+				if r.unfitInstalled(w, c) {
+					continue
+				}
 				return c, nil
 			}
 		}
@@ -532,7 +555,7 @@ func (s *sequence) nextCandidate(ctx context.Context) (*candidate, error) {
 		if r.provider.IsProvided(source.Target) && source.Variant != "" {
 			archKey = source.Target + "#" + source.Variant + "@" + v.Tag
 		}
-		a, err := r.archives.do(archKey, func() (*archiveHandle, error) {
+		a, err := r.archives.doCtx(w.ctx, archKey, func() (*archiveHandle, error) {
 			return r.provider.OpenVersion(w.ctx, source.Target, source.Variant, v)
 		})
 		if err != nil {
@@ -558,13 +581,16 @@ func (s *sequence) nextCandidate(ctx context.Context) (*candidate, error) {
 // commit the ref selects. Only a version tag gives it a tag version.
 func (r *resolver) resolvePinned(w *walk, gitRef ref.GitRef) (*candidate, error) {
 	source := w.source
-	commit, err := r.commits.do(ref.Fold(source.Target)+"@"+gitRef.String(), func() (string, error) {
+	commit, err := r.commits.doCtx(w.ctx, ref.Fold(source.Target)+"@"+gitRef.String(), func() (string, error) {
 		return r.provider.ResolveGitRef(w.ctx, source.Target, gitRef)
 	})
 	var a *archiveHandle
 	if err == nil && gitRef.Kind == ref.GitRefVersion && !w.toothDependent {
 		if v, perr := semver.ParseStrict(gitRef.Name); perr == nil {
 			if c := r.installedFor(source, v, commit, source.Target+"@"+gitRef.String()); c != nil {
+				if r.unfitInstalled(w, c) {
+					return nil, nil
+				}
 				return c, nil
 			}
 		}
@@ -573,7 +599,7 @@ func (r *resolver) resolvePinned(w *walk, gitRef ref.GitRef) (*candidate, error)
 		if gitRef.Kind == ref.GitRefVersion {
 			// The archive of a version ref is named like that of the same
 			// version without a ref.
-			a, err = r.archives.do(source.Target+"@"+gitRef.String()+" "+commit, func() (*archiveHandle, error) {
+			a, err = r.archives.doCtx(w.ctx, source.Target+"@"+gitRef.String()+" "+commit, func() (*archiveHandle, error) {
 				h, err := r.provider.OpenCommit(w.ctx, source.Target, commit)
 				if err != nil {
 					return nil, err
@@ -583,7 +609,7 @@ func (r *resolver) resolvePinned(w *walk, gitRef ref.GitRef) (*candidate, error)
 				return &named, nil
 			})
 		} else {
-			a, err = r.archives.do(source.Target+"@rev:"+commit, func() (*archiveHandle, error) {
+			a, err = r.archives.doCtx(w.ctx, source.Target+"@rev:"+commit, func() (*archiveHandle, error) {
 				return r.provider.OpenCommit(w.ctx, source.Target, commit)
 			})
 		}
@@ -614,7 +640,7 @@ func (r *resolver) resolvePinned(w *walk, gitRef ref.GitRef) (*candidate, error)
 // or nil.
 func (r *resolver) resolveArchive(w *walk, a *archiveHandle, tagVersion *semver.Version) (*candidate, error) {
 	source := w.source
-	d, err := r.documents.do(a.Key, func() (*packageDocument, error) {
+	d, err := r.documents.doCtx(w.ctx, a.Key, func() (*packageDocument, error) {
 		if f := r.onRead.Load(); f != nil {
 			(*f)(a.Key)
 		}

@@ -9,8 +9,9 @@ import (
 )
 
 // acquire opens the lock file and takes an exclusive flock on it, as .NET
-// does for FileShare.None. Every failure but a missing directory or a denied
-// access counts as another process holding it (WorkspaceMutex.IsLocked).
+// does for FileShare.None, and the lock of lockRecords. Every failure but a
+// missing directory or a denied access counts as another process holding it
+// (WorkspaceMutex.IsLocked).
 func acquire(path string) (*os.File, bool, error) {
 	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o666)
 	if err != nil {
@@ -19,6 +20,10 @@ func acquire(path string) (*os.File, bool, error) {
 	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		f.Close()
 		return nil, true, &os.PathError{Op: "flock", Path: path, Err: err}
+	}
+	if err := lockRecords(f); err != nil {
+		f.Close()
+		return nil, true, &os.PathError{Op: "fcntl", Path: path, Err: err}
 	}
 	return f, false, nil
 }

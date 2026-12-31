@@ -44,6 +44,11 @@ internal class FileDownloader(
   /// How many ranges a large body is downloaded as.
   public const int Segments = 8;
 
+  /// How many connections beyond the first of each download the process opens for ranges.
+  public const int ExtraConnections = 16;
+
+  private static readonly SemaphoreSlim s_extra = new(ExtraConnections);
+
   private readonly IUserInteraction _userInteraction = userInteraction;
   private readonly Url? _githubProxy = githubProxy;
   private readonly IEnvironment? _environment = environment;
@@ -90,7 +95,9 @@ internal class FileDownloader(
   /// The result of attempt for the first address of url for which it succeeds: through the
   /// GitHub proxy, when it applies and direct is false, then url itself.
   private async Task<T> FromFirstAddress<T>(Url url, bool direct, Func<Url, Task<T>> attempt) {
-    Url? proxied = direct ? null : Config.GithubProxyHelper.Rewrite(_githubProxy, url);
+    Url? proxied = direct || HttpRetry.SkipProxy
+        ? null
+        : Config.GithubProxyHelper.Rewrite(_githubProxy, url);
     if (proxied is null) {
       return await attempt(url);
     }
@@ -101,6 +108,7 @@ internal class FileDownloader(
       return await attempt(proxied);
     }
     catch (Exception ex) when (IsFailureOfAddress(ex)) {
+      HttpRetry.ProxyFailed(ex);
       RunTrace.Write("download", $"Downloading from {proxied} failed, trying {url}:"
           + $" {ex.GetType().Name}: {ex.Message}");
       proxyFailure = HasUriFormatCause(ex)
@@ -139,23 +147,34 @@ internal class FileDownloader(
   /// naming it destinationName in messages.
   private async Task Download(
       Url url, Func<Stream> open, bool disposeDestination, string destinationName) {
-    IFlurlResponse response = await Get(url);
+    CancellationToken cancellationToken = OperationScope.Token;
+    IFlurlResponse response = await Get(url, cancellationToken: cancellationToken);
     try {
 
       long? length = response.ResponseMessage.Content.Headers.ContentLength;
-      if (length >= _segmentedFrom && length >= Segments && length <= Array.MaxLength
-          && response.ResponseMessage.Headers.AcceptRanges.Contains("bytes")) {
-        Url located = response.ResponseMessage.RequestMessage?.RequestUri is { } uri
-            ? new Url(uri)
-            : url;
-        byte[]? body = await DownloadSegmented(url, located, length.Value);
-        if (body is not null) {
-          await WriteBody(url, body, open, disposeDestination, destinationName);
+      if (length >= _segmentedFrom && length >= Segments
+          && (disposeDestination || length <= Array.MaxLength)
+          && response.ResponseMessage.Headers.AcceptRanges.Contains("bytes")
+          && TakeConnections() is > 0 and var extra) {
+        bool whole;
+        try {
+          Url located = response.ResponseMessage.RequestMessage?.RequestUri is { } uri
+              ? new Url(uri)
+              : url;
+          whole = await DownloadSegmented(
+              url, located, length.Value, extra + 1, open, disposeDestination, destinationName,
+              cancellationToken);
+        }
+        finally {
+          s_extra.Release(extra);
+        }
+
+        if (whole) {
           return;
         }
 
         response.Dispose();
-        response = await Get(url);
+        response = await Get(url, cancellationToken: cancellationToken);
       }
 
       long total = 0;
@@ -167,7 +186,7 @@ internal class FileDownloader(
           while (true) {
             int read;
             try {
-              read = await body.ReadAsync(buffer);
+              read = await body.ReadAsync(buffer, cancellationToken);
             }
             catch (Exception ex) when (ex is IOException or HttpRequestException) {
               throw new HttpRequestException(
@@ -259,16 +278,22 @@ internal class FileDownloader(
       Url url, string? range = null, CancellationToken cancellationToken = default) {
     IFlurlResponse response;
     try {
-      IFlurlRequest request = HostEnvironment.Request(url, _environment).AllowAnyHttpStatus();
-      if (range is not null) {
-        // Over HTTP/1.1, so that each range has a connection of its own: the ranges of one
-        // HTTP/2 connection share what the server sends that connection (Host.HostEnvironment.ConfigureHttp).
-        request = request.WithHeader("Range", range)
-            .WithSettings(settings => settings.HttpVersion = "1.1");
-      }
+      response = await HttpRetry.Send(() => {
+        IFlurlRequest request = HostEnvironment.Request(url, _environment).AllowAnyHttpStatus();
+        if (range is not null) {
+          // Over HTTP/1.1, so that each range has a connection of its own: the ranges of one
+          // HTTP/2 connection share what the server sends that connection (Host.HostEnvironment.ConfigureHttp).
+          request = request.WithHeader("Range", range)
+              .WithSettings(settings => settings.HttpVersion = "1.1");
+        }
 
-      response = await request.GetAsync(
-          HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        return request.GetAsync(HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+      }, cancellationToken);
+    }
+    catch (Exception ex) when (cancellationToken.IsCancellationRequested
+        && ex is FlurlHttpException or OperationCanceledException) {
+      throw new OperationCanceledException($"The download of {url} was cancelled.", ex,
+          cancellationToken);
     }
     catch (FlurlHttpTimeoutException ex) {
       throw new HttpRequestException(
@@ -289,91 +314,145 @@ internal class FileDownloader(
     return response;
   }
 
-  /// The body of url, of length bytes, downloaded from located (where url redirected to) as
-  /// Segments ranges at once; null when a range is not given as asked, or fails.
-  private async Task<byte[]?> DownloadSegmented(Url url, Url located, long length) {
-    RunTrace.Write("download", $"Downloading {url} ({length} bytes) as {Segments} ranges at once");
-    byte[] body = new byte[length];
+  /// Takes as many extra connections as are free, up to what Segments ranges need.
+  private static int TakeConnections() {
+    int taken = 0;
+    while (taken < Segments - 1 && s_extra.Wait(0)) {
+      taken++;
+    }
+
+    return taken;
+  }
+
+  /// Downloads the body of url, of length bytes, from located (where url redirected to) as
+  /// Segments ranges, connections of them at once, each written at its offset in the stream that
+  /// open gives; false when a range is not given as asked, or fails.
+  private async Task<bool> DownloadSegmented(
+      Url url, Url located, long length, int connections, Func<Stream> open,
+      bool disposeDestination, string destinationName, CancellationToken cancellationToken) {
+    RunTrace.Write("download", $"Downloading {url} ({length} bytes) as {Segments} ranges,"
+        + $" {connections} at once");
     long size = (length + Segments - 1) / Segments;
     long total = 0;
     bool whole = false;
-    await WithProgress(url, length, async progress => {
-      using CancellationTokenSource failed = new();
-      async Task<bool> Range(int i) {
-        long from = i * size;
-        long to = Math.Min(length, from + size) - 1;
+    Stream file = open();
+    try {
+      try {
+        file.SetLength(length);
+      }
+      catch (Exception ex) when (FileSystemExtensions.IsFileError(ex)) {
+        throw FileSystemExtensions.WrapFileError(
+            $"Could not write the download of {url} to {destinationName}.", ex);
+      }
+
+      using SemaphoreSlim writing = new(1);
+      using SemaphoreSlim slots = new(connections);
+      Exception? writeFailure = null;
+
+      async Task WriteAt(ReadOnlyMemory<byte> bytes, long at) {
         try {
-          using IFlurlResponse response = await Get(located, $"bytes={from}-{to}", failed.Token);
-          System.Net.Http.Headers.ContentRangeHeaderValue? given =
-              response.ResponseMessage.Content.Headers.ContentRange;
-          if (response.StatusCode != 206 || given?.From != from || given.To != to
-              || given.Length is { } all && all != length) {
-            RunTrace.Write("download", $"{located} did not give the bytes {from}-{to} as asked"
-                + $" (HTTP {response.StatusCode}, {given})");
-            return false;
+          await writing.WaitAsync(CancellationToken.None);
+          try {
+            file.Position = at;
+            await file.WriteAsync(bytes, CancellationToken.None);
           }
-
-          await using Stream stream = await response.GetStreamAsync();
-          long at = from;
-          while (at <= to) {
-            int read = await stream.ReadAsync(
-                body.AsMemory((int)at, (int)Math.Min(81920, to + 1 - at)), failed.Token);
-            if (read == 0) {
-              RunTrace.Write("download", $"The bytes {from}-{to} of {located} broke off at {at}");
-              return false;
-            }
-
-            at += read;
-            await progress(Interlocked.Add(ref total, read));
+          finally {
+            writing.Release();
           }
-
-          return true;
         }
-        catch (Exception ex) when (ex is HttpRequestException or IOException
-            or OperationCanceledException) {
-          RunTrace.Write("download", $"The bytes {from}-{to} of {located} failed:"
-              + $" {ex.GetType().Name}: {ex.Message}");
-          return false;
+        catch (Exception ex) when (FileSystemExtensions.IsFileError(ex)) {
+          Interlocked.CompareExchange(ref writeFailure, FileSystemExtensions.WrapFileError(
+              $"Could not write the download of {url} to {destinationName}.", ex), null);
+          throw;
         }
       }
 
-      // The first range that fails stops the others.
-      bool[] complete = await Task.WhenAll(Enumerable.Range(0, Segments).Select(async i => {
-        bool ok = await Range(i);
-        if (!ok) {
-          await failed.CancelAsync();
+      await WithProgress(url, length, async progress => {
+        using CancellationTokenSource failed =
+            CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        async Task<bool> Range(int i) {
+          long from = i * size;
+          long to = Math.Min(length, from + size) - 1;
+          if (from > to) {
+            return true;
+          }
+
+          byte[] buffer = new byte[81920];
+          try {
+            await slots.WaitAsync(failed.Token);
+          }
+          catch (OperationCanceledException) {
+            return false;
+          }
+
+          try {
+            using IFlurlResponse response = await Get(located, $"bytes={from}-{to}", failed.Token);
+            System.Net.Http.Headers.ContentRangeHeaderValue? given =
+                response.ResponseMessage.Content.Headers.ContentRange;
+            if (response.StatusCode != 206 || given?.From != from || given.To != to
+                || given.Length is { } all && all != length) {
+              RunTrace.Write("download", $"{located} did not give the bytes {from}-{to} as asked"
+                  + $" (HTTP {response.StatusCode}, {given})");
+              return false;
+            }
+
+            await using Stream stream = await response.GetStreamAsync();
+            long at = from;
+            while (at <= to) {
+              int read = await stream.ReadAsync(
+                  buffer.AsMemory(0, (int)Math.Min(buffer.Length, to + 1 - at)), failed.Token);
+              if (read == 0) {
+                RunTrace.Write("download", $"The bytes {from}-{to} of {located} broke off at {at}");
+                return false;
+              }
+
+              await WriteAt(buffer.AsMemory(0, read), at);
+              at += read;
+              await progress(Interlocked.Add(ref total, read));
+            }
+
+            return true;
+          }
+          catch (Exception ex) when (ex is HttpRequestException or IOException
+              or UnauthorizedAccessException or OperationCanceledException) {
+            RunTrace.Write("download", $"The bytes {from}-{to} of {located} failed:"
+                + $" {ex.GetType().Name}: {ex.Message}");
+            return false;
+          }
+          finally {
+            slots.Release();
+          }
         }
 
-        return ok;
-      }));
-      whole = complete.All(ok => ok);
-    });
+        // The first range that fails stops the others.
+        bool[] complete = await Task.WhenAll(Enumerable.Range(0, Segments).Select(async i => {
+          bool ok = await Range(i);
+          if (!ok) {
+            await failed.CancelAsync();
+          }
 
-    if (!whole) {
-      RunTrace.Write("download", $"Downloading {url} again, whole");
-      return null;
-    }
+          return ok;
+        }));
+        whole = complete.All(ok => ok);
+        cancellationToken.ThrowIfCancellationRequested();
+      });
 
-    RunTrace.Write("download", $"Downloaded {length} bytes from {url}");
-    return body;
-  }
-
-  /// Writes a body downloaded whole to the stream that open gives.
-  private static async Task WriteBody(
-      Url url, byte[] body, Func<Stream> open, bool disposeDestination, string destinationName) {
-    Stream file = open();
-    try {
-      await file.WriteAsync(body);
-    }
-    catch (Exception ex) when (FileSystemExtensions.IsFileError(ex)) {
-      throw FileSystemExtensions.WrapFileError(
-          $"Could not write the download of {url} to {destinationName}.", ex);
+      if (writeFailure is not null) {
+        System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(writeFailure);
+      }
     }
     finally {
       if (disposeDestination) {
         await file.DisposeAsync();
+      } else if (!whole) {
+        file.SetLength(0);
       }
     }
+
+    RunTrace.Write("download", whole
+        ? $"Downloaded {length} bytes from {url}"
+        : $"Downloading {url} again, whole");
+    return whole;
   }
 
   /// The message for a response of a status other than 2xx: the URL, the status, and what the

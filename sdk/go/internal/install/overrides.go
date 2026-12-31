@@ -88,3 +88,6 @@ func restoreOverride(tx *txn.Transaction, root string, s *RestoreFileStep) error
 	}
 	return nil
 }
+
+// OverrideKey is the key under which the paths of overrides name one file.
+func OverrideKey(path string) string { return pathKey(normalizeRelative(path)) }

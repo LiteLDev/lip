@@ -242,9 +242,8 @@ public sealed class WorkspacePage : Page {
   }
 
   private static async Task<Info> ReadInfo(LipWorkspace client, IFileSystem fileSystem, string path) {
-    Engine engine = client.OpenEngine();
-    GameVersion? game = await engine.GameAsync();
-    IReadOnlyList<InstalledPackage> packages = await engine.PackagesAsync();
+    (GameVersion? game, IReadOnlyList<InstalledPackage> packages, _) =
+        await client.ReadInstalledAsync();
     bool? restart = null;
     try {
       restart = await client.ConfigStore.GetAsync(Scope.Workspace, SdkConfig.Restart) == "on-failure";

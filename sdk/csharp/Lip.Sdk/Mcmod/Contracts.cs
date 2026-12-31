@@ -1,3 +1,4 @@
+using Lip.Sdk.Infrastructure;
 using Lip.Sdk.PackageFile;
 using Lip.Sdk.Sources;
 
@@ -6,12 +7,20 @@ namespace Lip.Sdk.Mcmod;
 /// An asset of a candidate (protocol/lip-workspace.7.scd, "Installing and uninstalling" step 2),
 /// opened on first use: the archive of the package for "self", otherwise embedded or downloaded.
 internal sealed class AssetHandle {
-  private readonly Lazy<Task<ISource>> _open;
+  private readonly Func<Task<ISource>> _open;
+  private readonly System.Threading.Lock _gate = new();
+  private Task<ISource>? _task;
+  private SharedWork<ISource>? _shared;
 
-  private AssetHandle(AssetType type, Func<Task<ISource>> open, bool downloaded = false) {
+  private readonly bool _cancellable;
+
+  private AssetHandle(
+      AssetType type, Func<Task<ISource>> open, bool downloaded = false,
+      bool cancellable = false) {
+    _cancellable = cancellable;
     Type = type;
     Downloaded = downloaded;
-    _open = new(open);
+    _open = open;
   }
 
   public AssetType Type { get; }
@@ -52,12 +61,19 @@ internal sealed class AssetHandle {
           + " of the package; report it to its author.");
     }
 
-    byte[] content;
+    Blob content;
     try {
-      await using Stream stream = await archive.Source.OpenRead(src);
-      using MemoryStream memory = new();
-      await stream.CopyToAsync(memory);
-      content = memory.ToArray();
+      ISource source = archive.Source is DeferredSource deferred
+          ? await deferred.Opened()
+          : archive.Source;
+      if (source is ZipSource outer && outer.StoredWindow(src) is { } window) {
+        content = window;
+      } else {
+        await using Stream stream = await source.OpenRead(src);
+        content = await BlobStore.CopyAsync(
+            stream, stream.CanSeek ? stream.Length : null,
+            cancellationToken: OperationScope.Token);
+      }
     }
     catch (Exception ex) when (ex is IOException or InvalidDataException) {
       throw new ArchiveUnavailableException(
@@ -65,8 +81,8 @@ internal sealed class AssetHandle {
           ex);
     }
 
-    using (MemoryStream memory = new(content, writable: false)) {
-      ZipValidator.Validate(memory, $"The file '{src}' of the package");
+    using (Stream stream = ZipSource.OpenBlob(content)) {
+      ZipValidator.Validate(stream, $"The file '{src}' of the package");
     }
 
     return new ZipSource(content, $"the file '{src}' of the package");
@@ -74,10 +90,27 @@ internal sealed class AssetHandle {
 
   /// An asset downloaded from the first of its URLs that can be obtained.
   public static AssetHandle Download(IArchiveProvider provider, EntryAsset asset) =>
-      new(asset.Type, () => provider.OpenAsset(asset.Urls), downloaded: true);
+      new(asset.Type, () => provider.OpenAsset(asset.Urls), downloaded: true,
+          cancellable: provider is ArchiveProvider { ReadsAhead: true });
 
   /// The files of the asset. Throws ArchiveUnavailableException when it cannot be obtained.
-  public Task<ISource> Open() => _open.Value;
+  public Task<ISource> Open() {
+    lock (_gate) {
+      if (!_cancellable || OperationScope.Current is null) {
+        return _task ??= _open();
+      }
+
+      // A download started ahead is shared with whoever needs it, and goes on while one does.
+      while (true) {
+        _shared ??= new SharedWork<ISource>(_ => _open());
+        if (_shared.TryJoin(OperationScope.Token) is { } joined) {
+          return joined;
+        }
+
+        _shared = null;
+      }
+    }
+  }
 }
 
 /// A candidate (protocol/lip-package.7.scd, "Resolution"): a package with its selected entry, the
@@ -94,6 +127,10 @@ internal record Candidate(
 
   /// Whether the candidate is an installed package as the state file records it.
   internal bool Installed { get; init; }
+
+  /// For an installed package, the source that the state file records for it, whatever source
+  /// it is resolved for now.
+  internal Ref? RecordedSource { get; init; }
 
   /// For an installed package with role variants (RoleVariants), the file its package file was
   /// read from, read when first needed; null otherwise.
@@ -127,7 +164,12 @@ internal interface IResolver {
 }
 
 /// A request (protocol/lip-workspace.7.scd, "Terms"): a source and a range.
-internal record PackageRequest(Ref Ref, IVersionConstraint? Range);
+internal record PackageRequest(Ref Ref, IVersionConstraint? Range) {
+  /// The installed package that satisfies the request locally, its only candidate
+  /// (protocol/lip-workspace.7.scd, "Valid states", "Installed packages"); null when it is
+  /// resolved from its source.
+  internal Candidate? Local { get; init; }
+}
 
 /// Thrown when no package set satisfies the requests (protocol/lip-workspace.7.scd, "Valid states").
 /// Reasons: why, one line each, organized by which package needs what. Hints: what the user can
@@ -223,4 +265,8 @@ internal record InstallContext(
     LockFile Lock,
     bool DryRun,
     IReadOnlySet<string>? OverridableOwners = null,
-    IReadOnlyList<string>? ProtectedDirs = null);
+    IReadOnlyList<string>? ProtectedDirs = null) {
+  /// The owners of the files of Lock, kept up to date over the plans of one operation; null
+  /// when each plan builds its own.
+  internal Install.FileOwners? Owners { get; init; }
+}

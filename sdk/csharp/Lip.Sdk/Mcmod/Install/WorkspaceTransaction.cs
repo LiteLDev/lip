@@ -18,7 +18,7 @@ namespace Lip.Sdk.Mcmod.Install;
 ///   also get the hidden attribute.
 /// - A directory that empties is deleted only at commit, since backups are still in it.
 ///
-/// Every change is appended to the journal (&lt;root&gt;/.lip/journal, protocol/journal.5.scd;
+/// Every change is appended to the journal (&lt;root&gt;/.lip/journal, sdk/INTERNALS.md;
 /// one JSON object per line, its paths relative to &lt;root&gt; and '/'-separated)
 /// and flushed to the operating system before it is made, so that a later process can undo the
 /// changes of a process that was killed (Recover). Commit appends a "Commit" line; from then on
@@ -37,6 +37,9 @@ internal sealed class WorkspaceTransaction : IDisposable {
   private readonly WorkspacePaths _paths;
   private readonly HashSet<string> _reserved;
   private readonly List<JournalEntry> _entries = [];
+
+  // The names in each directory that a backup was made in, when paths are case-insensitive.
+  private readonly Dictionary<string, HashSet<string>> _names;
   private Stream? _journal;
   private string? _started;
   private bool _committed;
@@ -55,6 +58,7 @@ internal sealed class WorkspaceTransaction : IDisposable {
     _root = JournalRoot(fileSystem, journalPath);
     _paths = paths ?? WorkspacePaths.Host;
     _reserved = new(reserved ?? [], _paths.Comparer);
+    _names = new(_paths.Comparer);
     Interlocked.Increment(ref _open.Value);
   }
 
@@ -66,6 +70,17 @@ internal sealed class WorkspaceTransaction : IDisposable {
   /// Whether a transaction of the work of an environment is open (AnyOpen).
   public static bool AnyOpenFor(Host.IEnvironment environment) =>
       s_open.TryGetValue(environment, out StrongBox<int>? open) && Volatile.Read(ref open.Value) > 0;
+
+  /// Whether a hook command ran in the operation, which may have changed the workspace behind
+  /// the transaction.
+  public bool HooksRan { get; private set; }
+
+  /// Notes that a hook command runs: the names read of directories may be outdated.
+  public void HookRuns() {
+    HooksRan = true;
+    _names.Clear();
+    _linked.Clear();
+  }
 
   #region Changes
 
@@ -80,6 +95,7 @@ internal sealed class WorkspaceTransaction : IDisposable {
     foreach (string directory in Enumerable.Reverse(missing)) {
       Record(new JournalEntry(JournalOp.CreateDirectory, directory));
       _fs.Directory.CreateDirectory(directory);
+      Named(directory, true);
       RunTrace.Write("workspace", $"Created the directory {Show(directory)}");
     }
   }
@@ -97,6 +113,104 @@ internal sealed class WorkspaceTransaction : IDisposable {
     }
 
     Record(new JournalEntry(JournalOp.CreateFile, path));
+    Named(path, true);
+    await WriteContent(path, content, cancellationToken, executable);
+  }
+
+  /// Whether files may be written side by side (WriteFiles).
+  public bool WritesInParallel => _fs is FileSystem;
+
+  /// Writes several files whose paths neither equal nor contain one another, as WriteFile writes
+  /// each: their directories are created and their existing files backed up one after another,
+  /// then every creation is recorded at once and the contents are written side by side. Returns
+  /// once every write has ended; the failure thrown is that of the earliest file that failed,
+  /// with its index given to failed.
+  public async Task WriteFiles(
+      IReadOnlyList<(string Path, Stream Content, bool Executable)> files,
+      CancellationToken cancellationToken,
+      Func<int, Exception, Exception> failed) {
+    List<JournalEntry> created = [];
+    for (int i = 0; i < files.Count; i++) {
+      try {
+        CreateDirectory(_fs.Path.GetDirectoryName(files[i].Path)!);
+        if (_fs.File.Exists(files[i].Path)) {
+          Backup(files[i].Path);
+        }
+      }
+      catch (Exception ex) when (ex is not OperationCanceledException) {
+        throw failed(i, ex);
+      }
+
+      created.Add(new JournalEntry(JournalOp.CreateFile, files[i].Path));
+    }
+
+    Begin();
+    StringBuilder text = new();
+    foreach (JournalEntry entry in created) {
+      text.Append(Serialize(ToJournal(_fs, _root, entry))).Append('\n');
+    }
+
+    try {
+      _journal!.Write(Encoding.UTF8.GetBytes(text.ToString()));
+      _journal.Flush();
+    }
+    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+      throw failed(0, WorkspaceErrors.Wrap(
+          ex,
+          $"Cannot write to the journal '{Show(_journalPath)}', where lip records its changes so"
+          + " that they can be undone."));
+    }
+
+    _entries.AddRange(created);
+    foreach ((string path, _, _) in files) {
+      Named(path, true);
+    }
+
+    Exception?[] failures = new Exception?[files.Count];
+    // Through a link, two paths may name one file: those are written one after another.
+    bool linked = files.Select(f => _fs.Path.GetDirectoryName(f.Path)!).Distinct().Any(Linked);
+    await Parallel.ForEachAsync(
+        Enumerable.Range(0, files.Count),
+        new ParallelOptions { MaxDegreeOfParallelism = linked ? 1 : 4 },
+        async (i, _) => {
+          try {
+            cancellationToken.ThrowIfCancellationRequested();
+            await WriteContent(files[i].Path, files[i].Content, cancellationToken,
+                files[i].Executable);
+          }
+          catch (Exception ex) {
+            failures[i] = ex is OperationCanceledException ? ex : failed(i, ex);
+          }
+        });
+    if (failures.FirstOrDefault(e => e is not null) is { } failure) {
+      System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(failure);
+    }
+  }
+
+  private readonly Dictionary<string, bool> _linked = new(StringComparer.Ordinal);
+
+  private bool Linked(string directory) {
+    if (directory.Length <= _root.Length) {
+      return false;
+    }
+
+    if (!_linked.TryGetValue(directory, out bool linked)) {
+      try {
+        linked = _fs.File.GetAttributes(directory).HasFlag(FileAttributes.ReparsePoint)
+            || Linked(_fs.Path.GetDirectoryName(directory)!);
+      }
+      catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+        linked = true;
+      }
+
+      _linked[directory] = linked;
+    }
+
+    return linked;
+  }
+
+  private async Task WriteContent(
+      string path, Stream content, CancellationToken cancellationToken, bool executable) {
     await using (FileSystemStream output = _fs.File.Create(path)) {
       await content.CopyToAsync(output, cancellationToken);
       RunTrace.Write("workspace", $"Wrote {Show(path)} ({output.Length} bytes)");
@@ -126,12 +240,14 @@ internal sealed class WorkspaceTransaction : IDisposable {
 
   private void Backup(string path) {
     string backup = BackupPath(path);
-    // "hidden" is the Windows hidden attribute (protocol/journal.5.scd); elsewhere .NET
+    // "hidden" is the Windows hidden attribute (sdk/INTERNALS.md); elsewhere .NET
     // reports every name starting with '.' as hidden.
     bool wasHidden = OperatingSystem.IsWindows()
         && _fs.File.GetAttributes(path).HasFlag(FileAttributes.Hidden);
     Record(new JournalEntry(JournalOp.Backup, path, backup, wasHidden));
     _fs.File.Move(path, backup);
+    Named(path, false);
+    Named(backup, true);
     RunTrace.Write("workspace", $"Moved {Show(path)} to the backup {Show(backup)}");
     _fs.SetHidden(backup, true);
   }
@@ -145,19 +261,33 @@ internal sealed class WorkspaceTransaction : IDisposable {
     string directory = _fs.Path.GetDirectoryName(path)!;
     string name = $".{_fs.Path.GetFileName(path)}.bak";
     // When paths are case-insensitive, a name equal to an existing one so is taken.
-    HashSet<string> names = _paths.IgnoresCase
-        ? new(_fs.Directory.EnumerateFileSystemEntries(directory).Select(_fs.Path.GetFileName)
-            .OfType<string>(), _paths.Comparer)
-        : [];
+    HashSet<string>? names = null;
+    if (_paths.IgnoresCase && !_names.TryGetValue(directory, out names)) {
+      names = new(_fs.Directory.EnumerateFileSystemEntries(directory).Select(_fs.Path.GetFileName)
+          .OfType<string>(), _paths.Comparer);
+      _names[directory] = names;
+    }
+
     string backup = _fs.Path.Join(directory, name);
     for (int i = 1;
         _fs.File.Exists(backup) || _fs.Directory.Exists(backup) || _reserved.Contains(backup)
-            || names.Contains(_fs.Path.GetFileName(backup));
+            || (names?.Contains(_fs.Path.GetFileName(backup)) ?? false);
         i++) {
       backup = _fs.Path.Join(directory, $"{name}{i}");
     }
 
     return backup;
+  }
+
+  private void Named(string path, bool exists) {
+    if (_names.Count > 0 && _fs.Path.GetDirectoryName(path) is string directory
+        && _names.TryGetValue(directory, out HashSet<string>? names)) {
+      if (exists) {
+        names.Add(_fs.Path.GetFileName(path));
+      } else {
+        names.Remove(_fs.Path.GetFileName(path));
+      }
+    }
   }
 
   #endregion
@@ -193,11 +323,11 @@ internal sealed class WorkspaceTransaction : IDisposable {
     return errors;
   }
 
-  /// Undoes the operation (protocol/journal.5.scd, "Recovery"): discardLock throws its result away,
+  /// Undoes the operation (sdk/INTERNALS.md, "Recovery"): discardLock throws its result away,
   /// then every change is undone in reverse order. Best effort; returns what could not be undone,
   /// in which case the journal keeps those changes so that the next operation tries again. Also
   /// undoes a committed transaction whose result could not be made durable: the journal loses its
-  /// "Commit" record first (protocol/lip-workspace.7.scd, "Carrying out an operation"), so that
+  /// "Commit" record first (sdk/INTERNALS.md, "State file and commit"), so that
   /// recovery undoes it too; when it cannot, nothing is undone and the journal is left for the next
   /// operation to complete.
   public IReadOnlyList<Exception> Rollback(Action discardLock) {
@@ -228,6 +358,7 @@ internal sealed class WorkspaceTransaction : IDisposable {
     errors.AddRange(undoErrors);
     CloseJournal(left, committed: false, errors);
     _entries.Clear();
+    _names.Clear();
     _committed = false;
     RunTrace.Write("journal", $"Rolled back the operation ({left.Count} changes left to undo)");
     return errors;
@@ -255,7 +386,7 @@ internal sealed class WorkspaceTransaction : IDisposable {
   }
 
   /// Creates the journal with its "Begin" record unless it exists: before the first change or
-  /// hook command of the operation (protocol/lip-workspace.7.scd, "Carrying out an operation" step 6).
+  /// hook command of the operation (sdk/INTERNALS.md, "State file and commit" step 1).
   public void Begin() {
     if (_committed) {
       throw new InvalidOperationException(
@@ -399,7 +530,7 @@ internal sealed class WorkspaceTransaction : IDisposable {
     };
   }
 
-  /// A record as a line of the journal, with only the members its op has (protocol/journal.5.scd).
+  /// A record as a line of the journal, with only the members its op has (sdk/INTERNALS.md).
   private static string Serialize(JournalEntry entry) {
     JsonObject record = new() { ["op"] = entry.Op.ToString() };
     if (entry.Op != JournalOp.Commit) {
@@ -417,7 +548,7 @@ internal sealed class WorkspaceTransaction : IDisposable {
     return record.ToJsonString();
   }
 
-  /// A line of the journal as a record, or null when it is none (protocol/journal.5.scd): a
+  /// A line of the journal as a record, or null when it is none (sdk/INTERNALS.md): a
   /// JSON object whose op is one of the table, with the members of that op of their types.
   private static JournalEntry? Parse(ReadOnlyMemory<byte> line) {
     try {

@@ -38,6 +38,14 @@ internal class GraphSolver(IResolver resolver) {
   /// two builds of one package are not both chosen unless both are installed.
   public bool LegacyRoleVariants { get; init; }
 
+  /// Whether installed packages among the members and the preferred candidates satisfy
+  /// dependencies without their sources being read.
+  public LocalSatisfaction Local { get; init; }
+
+  /// The game that the operation chooses, which an installed package must fit to satisfy a
+  /// dependency locally; null when it chooses none.
+  public ChosenGame? ChosenGame { get; set; }
+
   /// Pinned candidates (installed packages to keep) are members of S as they are; their
   /// dependencies must be satisfied too. Each preferred candidate (an installed package that may
   /// change version) is tried first for a requirement it satisfies, before the requirement's own
@@ -48,7 +56,8 @@ internal class GraphSolver(IResolver resolver) {
       IReadOnlyList<Candidate> pinned,
       LipEnvironment environment,
       IReadOnlyList<Candidate>? preferred = null) {
-    Search search = new(resolver, environment, preferred ?? [], LegacyRoleVariants);
+    Search search = new(
+        resolver, environment, preferred ?? [], LegacyRoleVariants, Local, ChosenGame);
     return await search.Run(requests, pinned);
   }
 
@@ -57,7 +66,11 @@ internal class GraphSolver(IResolver resolver) {
   /// when it stands in for a candidate; null when it does neither.
   public async Task<Candidate?> RequestCandidate(
       PackageRequest request, Candidate package, LipEnvironment environment) {
-    Search search = new(resolver, environment, [], LegacyRoleVariants);
+    if (request.Local is { } local) {
+      return PackageKey.Of(local) == PackageKey.Of(package) ? local : null;
+    }
+
+    Search search = new(resolver, environment, [], LegacyRoleVariants, Local, ChosenGame);
     return await search.RequestCandidate(request, package);
   }
 
@@ -262,7 +275,9 @@ internal class GraphSolver(IResolver resolver) {
       IVersionConstraint? Range,
       bool Deferred = false,
       bool OwnerInstalled = false,
-      bool ToothDependent = false);
+      bool ToothDependent = false,
+      bool OriginPending = false,
+      Candidate? Local = null);
 
   /// How a candidate clashes with a member, for the hints of a failure.
   private enum Clash {
@@ -410,7 +425,9 @@ internal class GraphSolver(IResolver resolver) {
       IResolver resolver,
       LipEnvironment environment,
       IReadOnlyList<Candidate> preferred,
-      bool roleVariants) {
+      bool roleVariants,
+      LocalSatisfaction local,
+      ChosenGame? chosenGame) {
     private const int MaxRecordedFailures = 100;
 
     // The search can take very many steps; tracing them all would push the lines that explain
@@ -434,6 +451,19 @@ internal class GraphSolver(IResolver resolver) {
     /// Members by case-folded identity.
     private readonly Dictionary<string, Member> _members = new(StringComparer.Ordinal);
     private readonly List<Requirement> _agenda = [];
+
+    /// The preferred candidates by case-folded identity.
+    private readonly Dictionary<string, Candidate> _preferred = PreferredByIdentity(preferred);
+
+    private static Dictionary<string, Candidate> PreferredByIdentity(
+        IReadOnlyList<Candidate> candidates) {
+      Dictionary<string, Candidate> byIdentity = new(StringComparer.Ordinal);
+      foreach (Candidate candidate in candidates) {
+        byIdentity.TryAdd(PackageNames.Fold(candidate.Package.Identity), candidate);
+      }
+
+      return byIdentity;
+    }
 
     /// Candidates proven to fail whatever else is chosen, with the reason.
     private readonly Dictionary<PackageKey, Obstacle> _dead = [];
@@ -505,9 +535,15 @@ internal class GraphSolver(IResolver resolver) {
       Dictionary<PackageKey, List<Candidate>> dependencies =
           _members.Values.ToDictionary(m => m.Key, _ => new List<Candidate>());
       List<Candidate?> requestSatisfiers = [];
-      foreach (Requirement requirement in _agenda.Where(r => !r.Deferred)) {
-        Candidate? satisfier = await SatisfyingMember(requirement, await GetChoices(requirement))
-            ?? await MemberAmongCandidates(await GetChoices(requirement));
+      foreach (Requirement decided in _agenda.Where(r => !r.Deferred)) {
+        Requirement requirement = await Decided(decided);
+        Candidate? satisfier = await SatisfyingMember(requirement, await GetChoices(requirement));
+        if (satisfier is null && decided.OriginPending) {
+          requirement = await Remote(requirement);
+          satisfier = await SatisfyingMember(requirement, await GetChoices(requirement));
+        }
+
+        satisfier ??= await MemberAmongCandidates(await GetChoices(requirement));
         if (requirement.Owner is Candidate owner) {
           if (satisfier is not null) {
             dependencies[PackageKey.Of(owner)].Add(satisfier);
@@ -553,13 +589,54 @@ internal class GraphSolver(IResolver resolver) {
               : null);
     }
 
-    private static Requirement RequestRequirement(PackageRequest request) => new(
-        ResolveKey.Of(request.Ref, request.Range),
-        null,
-        $"You requested {ShowRequirement(request.Ref, request.Range)}",
-        -1,
-        request.Ref,
-        request.Range);
+    private static Requirement RequestRequirement(PackageRequest request) {
+      ResolveKey key = ResolveKey.Of(request.Ref, request.Range);
+      return new(
+          request.Local is null ? key : key with { Ref = "installed " + key.Ref },
+          null,
+          $"You requested {ShowRequirement(request.Ref, request.Range)}",
+          -1,
+          request.Ref,
+          request.Range,
+          Local: request.Local);
+    }
+
+    /// The installed member that satisfies a dependency locally, or null.
+    private ValueTask<Candidate?> LocalMember(Requirement requirement) =>
+        requirement.Owner is { } owner
+            ? LocalDependencies.Find(
+                local, roleVariants, owner, requirement.Ref, requirement.Range,
+                identity => _members.GetValueOrDefault(identity)?.Candidate, chosenGame)
+            : default;
+
+    /// The preferred installed package that satisfies a dependency locally, or null.
+    private ValueTask<Candidate?> LocalPreferred(Requirement requirement) =>
+        requirement.Owner is { } owner && _preferred.Count > 0
+            ? LocalDependencies.Find(
+                local, roleVariants, owner, requirement.Ref, requirement.Range,
+                identity => _preferred.GetValueOrDefault(identity), chosenGame)
+            : default;
+
+    /// A requirement whose owner's origin was not known, as that origin has it read, which is
+    /// read now only when no installed package satisfies the requirement locally.
+    private async ValueTask<Requirement> Decided(Requirement requirement) {
+      if (!requirement.OriginPending) {
+        return requirement;
+      }
+
+      if (await LocalMember(requirement) is not null
+          || await LocalPreferred(requirement) is not null) {
+        return requirement with { OriginPending = false };
+      }
+
+      return await LocalDependencies.Origin(requirement.Owner!) == PackageOrigin.ToothJson
+          ? requirement with {
+            Key = ResolveKey.Of(requirement.Ref, requirement.Range, toothDependent: true),
+            ToothDependent = true,
+            OriginPending = false,
+          }
+          : requirement with { OriginPending = false };
+    }
 
     /// Satisfies the open requirements from agenda position index on. Returns null on success
     /// (the members then form S), or the decision levels whose choices together caused the
@@ -579,6 +656,10 @@ internal class GraphSolver(IResolver resolver) {
         }
 
         requirement = _agenda[index];
+        if (requirement.OriginPending) {
+          requirement = _agenda[index] = await Decided(requirement);
+        }
+
         choices = await GetChoices(requirement);
         if (await SatisfyingMember(requirement, choices) is null) {
           if (!requirement.Deferred || _agenda.Skip(index + 1).All(r => r.Deferred)) {
@@ -601,13 +682,29 @@ internal class GraphSolver(IResolver resolver) {
       string? newestFailed = null;
       _pinnedClashes.Remove(level);
       // A preferred candidate is tried first (as index -1), and not again in its place.
+      Candidate? reused = choices.Unsatisfiable || requirement.Local is not null
+          ? null
+          : await LocalPreferred(requirement);
       Candidate? first = choices.Unsatisfiable
           ? null
-          : await PreferredCandidate(requirement, choices);
+          : reused ?? await PreferredCandidate(requirement, choices);
       PackageKey? firstKey = first is null ? null : PackageKey.Of(first);
       for (int i = first is null ? 0 : -1;
-          !choices.Unsatisfiable && (i < 0 || await choices.Has(i));
+          !choices.Unsatisfiable;
           i++) {
+        if (i == 0 && reused is not null) {
+          // Keeping the installed package leads to no valid state: resolve from the source.
+          requirement = await Remote(requirement);
+          choices = await GetChoices(requirement);
+          if (choices.Unsatisfiable) {
+            break;
+          }
+        }
+
+        if (i >= 0 && !await choices.Has(i)) {
+          break;
+        }
+
         Candidate candidate = i < 0 ? first! : choices.Candidates[i];
         PackageKey key = i < 0 ? firstKey!.Value : choices.CandidateKeys[i];
         if (i >= 0 && key == firstKey) {
@@ -633,7 +730,8 @@ internal class GraphSolver(IResolver resolver) {
         }
 
         bool newest = i == 0
-            || (i < 0 && await choices.Has(0) && choices.CandidateKeys[0] == key);
+            || (i < 0 && reused is null && await choices.Has(0)
+                && choices.CandidateKeys[0] == key);
         if (await Blocker(candidate, key) is (int blockerLevel, Obstacle obstacle)) {
           if (blockerLevel >= 0) {
             blame.Add(blockerLevel);
@@ -650,6 +748,14 @@ internal class GraphSolver(IResolver resolver) {
                 ? obstacle.Text
                 : $"{PackageDisplay.NameAndVersion(candidate)} cannot be installed, as"
                     + $" {obstacle.Text}";
+          }
+
+          if (i >= 0 && await TakenForGood(requirement, key)) {
+            if (_members[key.Identity].Level is >= 0 and var taken) {
+              blame.Add(taken);
+            }
+
+            break;
           }
 
           continue;
@@ -729,6 +835,33 @@ internal class GraphSolver(IResolver resolver) {
       return blame;
     }
 
+    /// A dependency that an installed package satisfied locally, as it is resolved from its
+    /// source.
+    private async ValueTask<Requirement> Remote(Requirement requirement) =>
+        roleVariants && !requirement.ToothDependent && requirement.Owner is { Origin: not null }
+            && RoleVariants.IsRole(requirement.Ref.Variant)
+            && await LocalDependencies.Origin(requirement.Owner) == PackageOrigin.ToothJson
+            ? requirement with {
+              Key = ResolveKey.Of(requirement.Ref, requirement.Range, toothDependent: true),
+              ToothDependent = true,
+            }
+            : requirement;
+
+    /// Whether every candidate of a requirement has the identity of the rejected candidate key,
+    /// as those of a remote repository do, and a member that cannot satisfy the requirement has
+    /// that identity: no later candidate can be chosen.
+    private async ValueTask<bool> TakenForGood(Requirement requirement, PackageKey key) {
+      if (requirement.Ref.Kind != RefKind.Spec || requirement.ToothDependent
+          || requirement.Local is not null || VirtualGame.Is(requirement.Ref)
+          || key.Identity != Identity(requirement.Ref)
+          || !_members.TryGetValue(key.Identity, out Member? member)) {
+        return false;
+      }
+
+      return !(requirement.Range?.IsSatisfiedBy(member.Key.Version) ?? true)
+          || !await IsCandidate(requirement, member);
+    }
+
     /// Returns why a candidate cannot join the current members, with the decision level of the
     /// member responsible (-1 when no member or only fixed ones are), or null when it can.
     private async Task<(int Level, Obstacle Obstacle)?> Blocker(
@@ -774,14 +907,18 @@ internal class GraphSolver(IResolver resolver) {
     /// lip.toml "X" are two builds of one package, which are not both chosen unless both are
     /// installed. The member that is the other build of the candidate, or null.
     private async Task<(int Level, Obstacle Obstacle)?> RoleBuildBlocker(Candidate candidate) {
-      if (!roleVariants || await BuildKey(candidate) is not string key) {
+      if (!roleVariants || VirtualGame.Is(candidate.Source)) {
         return null;
       }
 
+      // The origins are read only for two packages that may be two builds of one.
+      string possible = PossibleBuildKey(candidate);
       foreach (Member member in _members.Values) {
         if (!PackageNames.AreEqual(member.Candidate.Package.Id, candidate.Package.Id)
             || PackageNames.AreEqual(member.Candidate.Package.Identity, candidate.Package.Identity)
             || (candidate.Installed && member.Candidate.Installed)
+            || PossibleBuildKey(member.Candidate) != possible
+            || await BuildKey(candidate) is not string key
             || await BuildKey(member.Candidate) != key) {
           continue;
         }
@@ -799,6 +936,11 @@ internal class GraphSolver(IResolver resolver) {
 
       return null;
     }
+
+    /// The build key that a candidate has when its origin gives it one.
+    private static string PossibleBuildKey(Candidate candidate) => RoleVariants.BuildKey(
+        candidate.Package.Id, candidate.Package.Variant,
+        RoleVariants.IsRole(candidate.Package.Variant))!;
 
     /// RoleVariants.BuildKey of a candidate, with the origin of an installed package read when
     /// needed; null for the game and for an installed package whose archive cannot be read.
@@ -870,6 +1012,17 @@ internal class GraphSolver(IResolver resolver) {
         return null;
       }
 
+      if (requirement.Local is { } installed) {
+        PackageKey key = PackageKey.Of(installed);
+        return _members.TryGetValue(key.Identity, out Member? same) && same.Key == key
+            ? same.Candidate
+            : null;
+      }
+
+      if (await LocalMember(requirement) is { } reused) {
+        return reused;
+      }
+
       for (int i = 0; i < choices.Candidates.Count; i++) {
         if (_members.TryGetValue(choices.CandidateKeys[i].Identity, out Member? member)
             && member.Key == choices.CandidateKeys[i]) {
@@ -924,8 +1077,19 @@ internal class GraphSolver(IResolver resolver) {
         return null;
       }
 
+      if (requirement.Local is { } installed) {
+        PackageKey key = PackageKey.Of(installed);
+        return _preferred.GetValueOrDefault(key.Identity) is { } same
+            && PackageKey.Of(same) == key ? installed : null;
+      }
+
+      // An installed package that does not fit the game chosen is not tried ahead of the
+      // candidates of the source of a dependency.
+      bool Unfit(Candidate candidate) => chosenGame is not null && requirement.Owner is not null
+          && candidate.Installed && !chosenGame.Fits(candidate);
+
       foreach (Candidate candidate in preferred) {
-        if (await IsPinnedSatisfier(requirement, choices, candidate)) {
+        if (!Unfit(candidate) && await IsPinnedSatisfier(requirement, choices, candidate)) {
           return candidate;
         }
       }
@@ -936,7 +1100,7 @@ internal class GraphSolver(IResolver resolver) {
 
       foreach (Candidate candidate in preferred) {
         PackageKey key = PackageKey.Of(candidate);
-        if (identities.Contains(key.Identity)
+        if (identities.Contains(key.Identity) && !Unfit(candidate)
             && await CandidateWithKey(requirement, key) is not null) {
           return candidate;
         }
@@ -1068,10 +1232,15 @@ internal class GraphSolver(IResolver resolver) {
 
     private void AddEdges(Candidate owner, int level, bool installed) {
       foreach (PackageDependency dependency in owner.Package.Entry.Dependencies) {
-        // Rule 1 of protocol/lip-workspace.7.scd, "Role variants". An installed owner is read from a
-        // tooth.json as far as McmodService knows it for its dependencies on a role variant.
-        bool toothDependent = roleVariants && owner.FromToothJson
-            && RoleVariants.IsRole(dependency.Source.Variant);
+        if (local == LocalSatisfaction.Uninstall && VirtualGame.Is(dependency.Source)) {
+          continue;
+        }
+
+        // Rule 1 of protocol/lip-workspace.7.scd, "Role variants". The origin of an installed owner
+        // is read when the requirement is decided, if it matters (Decided).
+        bool role = roleVariants && RoleVariants.IsRole(dependency.Source.Variant);
+        PackageOrigin origin = role ? LocalDependencies.KnownOrigin(owner) : default;
+        bool toothDependent = role && origin == PackageOrigin.ToothJson;
         _agenda.Add(new Requirement(
             ResolveKey.Of(dependency.Source, dependency.Range, toothDependent),
             owner,
@@ -1081,7 +1250,8 @@ internal class GraphSolver(IResolver resolver) {
             dependency.Source,
             dependency.Range,
             OwnerInstalled: installed,
-            ToothDependent: toothDependent));
+            ToothDependent: toothDependent,
+            OriginPending: role && origin == PackageOrigin.Unknown));
       }
     }
 
@@ -1092,6 +1262,10 @@ internal class GraphSolver(IResolver resolver) {
         for (int i = from; i < _agenda.Count; i++) {
           Requirement requirement = _agenda[i];
           IVersionConstraint? range = requirement.Range;
+          if (requirement.Local is not null || MayBeLocal(requirement)) {
+            continue;
+          }
+
           // A member that may satisfy it is looked up by its version (SatisfyingMember), not by
           // the newest candidate.
           if (requirement.Ref is { Kind: RefKind.Spec, GitRef: null }
@@ -1106,10 +1280,34 @@ internal class GraphSolver(IResolver resolver) {
       }
     }
 
+    /// Whether an installed package may satisfy a dependency locally, so that it is not read
+    /// ahead.
+    private bool MayBeLocal(Requirement requirement) {
+      if (requirement.Owner is null || !LocalDependencies.Applies(local, requirement.Ref)) {
+        return false;
+      }
+
+      bool Fitting(string identity) =>
+          (_members.GetValueOrDefault(identity)?.Candidate
+              ?? _preferred.GetValueOrDefault(identity)) is { } candidate
+          && LocalDependencies.Fits(
+              local, candidate, requirement.Ref, requirement.Range, chosenGame);
+
+      return Fitting(Identity(requirement.Ref))
+          || (roleVariants && RoleVariants.IsRole(requirement.Ref.Variant)
+              && Fitting(LocalDependencies.CanonicalIdentity(requirement.Ref)));
+    }
+
+    private static async IAsyncEnumerable<Candidate> Only(Candidate candidate) {
+      await Task.CompletedTask;
+      yield return candidate;
+    }
+
     private Task<Choices> GetChoices(Requirement requirement) {
       if (!_choices.TryGetValue(requirement.Key, out Choices? choices)) {
-        choices = new Choices(
-            Resolve(requirement.Ref, requirement.Range, requirement.ToothDependent));
+        choices = new Choices(requirement.Local is { } installed
+            ? new LazySequence(_ => Only(installed))
+            : Resolve(requirement.Ref, requirement.Range, requirement.ToothDependent));
         _choices[requirement.Key] = choices;
       }
 

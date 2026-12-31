@@ -23,7 +23,7 @@ lip-package - archives, packages, sources and resolution
 - *side*: *"server"* or *"client"*.
 - *platform*: A .NET runtime identifier (RID <https://learn.microsoft.com/dotnet/core/rid-catalog>).
 - *environment*: A pair (side, platform) for which packages are resolved.
-- *host*: The program that carries out the operations on a workspace with an SDK, and provides its game (*lip-sdk*(3), "Host interfaces"): *lip* for a workspace of the server, a launcher for an instance (*lip-workspace*(7), "Workspaces of the client").
+- *host*: *lip* for a workspace of the server, a launcher for an instance (*lip-workspace*(7), "Workspaces of the client").
 
 ## Package ids
 
@@ -119,13 +119,13 @@ Each key of the *deps* of an entry (*lip.toml*(5)), with its value, is classifie
 
 . *Fake dependency*: the key *@modpack* or *@library*, compared exactly, case-sensitively. It names nothing, and is never resolved:
 	- *@modpack*, whose value must be *"\*"*, marks the entry as that of a modpack ("Resolution");
-	- *@library*, whose value must be *"\*"*, marks the package as a *library*, a package that other packages need, such as a loader or a runtime; it changes nothing that a program does with the package, and a client of the catalogue or a launcher may show it as such (*lip-catalog*(7), "Members"). By a transitional rule, every entry of a package whose id is one of *github.com/LiteLDev/LeviLamina*, *github.com/LiteLDev/CrashLogger*, *github.com/LiteLDev/bedrock-runtime-data*, *github.com/LiteLDev/PeEditor* and *github.com/LiteLDev/PreLoader* (compared as package ids are) is read as if it had *"@library" = "\*"*, whether its package file has it or not; the rule is to be removed once their package files have it;
-. *Ignored key*: any other key that starts with *@*, whatever its value, such as *@foo* or *@Modpack*. It names nothing, is never resolved, and is ignored.
-. *Short dependency*: a key whose location contains no */*. It stands for *github.com/LiteLDev/* followed by the key, its variant kept, which these rules classify again: *LeviLamina#lua* is the normal dependency *github.com/LiteLDev/LeviLamina#lua*, and *minecraft* and *bds#linux* are virtual dependencies.
-. *Virtual dependency*: a key whose location is *github.com/LiteLDev/minecraft*, the canonical name, or *github.com/LiteLDev/bds*, a legacy alias, read as *github.com/LiteLDev/minecraft* with the same variant: *bds#linux* is *minecraft#linux*. Its variant must be *""*, *"windows"* or *"linux"*: it is the *build hint* of the dependency, the build of the server that it needs; a dependency of an entry of the side *"client"* takes only *""*. Its value is a range. It depends on the game of the workspace ("The game"), and is never read from a repository.
+	- *@library*, whose value must be *"\*"*, marks the package as a *library*, one that other packages need, such as a loader or a runtime; it only affects how a program shows the package. Until their package files have it, it is implied for *github.com/LiteLDev/LeviLamina*, *github.com/LiteLDev/CrashLogger*, *github.com/LiteLDev/bedrock-runtime-data*, *github.com/LiteLDev/PeEditor* and *github.com/LiteLDev/PreLoader*;
+. *Ignored key*: any other key that starts with *@*, such as *@foo* or *@Modpack*, whatever its value.
+. *Short dependency*: a key whose location contains no */*. It stands for *github.com/LiteLDev/* followed by the key, classified again: *LeviLamina#lua* is the normal dependency *github.com/LiteLDev/LeviLamina#lua*, and *bds#linux* a virtual one.
+. *Virtual dependency*: a key whose location is *github.com/LiteLDev/minecraft*, or its legacy alias *github.com/LiteLDev/bds*, which means the same. Its variant must be *""*, *"windows"* or *"linux"*: it is the *build hint* of the dependency, the build of the server that it needs; a dependency of an entry of the side *"client"* takes only *""*. Its value is a range. It depends on the game of the workspace ("The game"), and is never read from a repository.
 . *Normal dependency*: any other key: *<id>* or *<id>#<variant>*, *<id>* a package id and *<variant>* a variant other than *""*, whose value is a range. It depends on the packages of the remote repository source that the key is ("Resolution").
 
-A key that none of these rules accepts, a virtual dependency with another variant, and *@modpack* or *@library* with another value, are not valid. Every program classifies a key so, wherever it reads one: in a package file, in the catalogue (*lip-catalog*(7), "Members"), and in a *tooth.json* (*lip-compatibility*(7), "tooth.json"). A program that writes a game dependency, or a game request, writes it as *github.com/LiteLDev/minecraft*, with *#windows* or *#linux* when it names a build; it reads *github.com/LiteLDev/bds* as well. *tests/sdk/conformance/ids/depkinds.json* holds keys with their kinds, and keys that are not valid.
+A key that none of these rules accepts, a virtual dependency with another variant, and *@modpack* or *@library* with another value, are not valid. Keys are classified so wherever they are read: in a package file, in the catalogue and in a *tooth.json*. A program writes a game dependency or a game request as *github.com/LiteLDev/minecraft*, never as the alias. *tests/sdk/conformance/ids/depkinds.json* holds keys with their kinds, and keys that are not valid.
 
 ## Game versions
 
@@ -133,51 +133,42 @@ A *build* of the game is a string of three or four decimal numbers separated by 
 
 A build *satisfies* a range when its release does, or when the range contains *-patch* and its patch does; its patch is compared with no other range. A string that is not a build satisfies no range. Two builds are *equal* when they have as many numbers and each number of one equals that of the other as a number: *1.21.132.1* equals *1.21.132.01*, and does not equal *1.21.132*.
 
-The builds of the server and those of the client follow this one rule. *tests/sdk/conformance/versions/game.json* holds builds with their release and patch, and *tests/sdk/conformance/catalog/clientgame.json* builds and ranges with whether each build satisfies each range.
+The rule is the same for the server and the client. *tests/sdk/conformance/versions/game.json* and *tests/sdk/conformance/catalog/clientgame.json* hold cases.
 
 ## The game
 
-The *game* of a workspace is the program of Minecraft that its packages are for: in a workspace of the server, the Bedrock Dedicated Server ("The server"); in an instance, the client of the game ("The client game"). It is not a package. *github.com/LiteLDev/minecraft* and *github.com/LiteLDev/bds* name no git repository and no archive, no program reads a repository of either, and Resolve of a source whose location is either is empty.
+The *game* of a workspace is the program of Minecraft that its packages are for: in a workspace of the server, the Bedrock Dedicated Server ("The server"); in an instance, the client of the game ("The client game"). It is not a package: *github.com/LiteLDev/minecraft* and *github.com/LiteLDev/bds* name no git repository, and Resolve of either is empty and reads nothing.
 
-The host provides the game: its *game provider* (*lip-sdk*(3), "Host interfaces") tells which game a workspace has, and installs a game into it, replacing the one it has. No program that this protocol describes uninstalls the game: uninstalling packages leaves the game, its files and its record in place. A game has a build and a *build hint*: *""* for the client; for the server, *"windows"* or *"linux"*, the build of the server (*lip-setup*(1), "Terms"), a recorded *""* being read as *"windows"*. The game of a workspace is the one that its game provider reports; the state file records it as well (*state.json*(5), *game*). A workspace without one *has no game*.
+The host provides the game: its *game provider* (*lip-sdk*(3), "Host interfaces") tells which game a workspace has, and installs one, replacing the one it has. Nothing uninstalls the game. A game has a build and a *build hint*: *""* for the client; for the server, *"windows"* or *"linux"*, the build of the server (*lip-setup*(1), "Terms"), a recorded *""* being read as *"windows"*. The state file records the game as well (*state.json*(5), *game*). A workspace without one *has no game*.
 
 A game dependency (k, R) with the build hint h is *satisfied* by a game when the build of the game satisfies R ("Game versions"), and:
 
-- for the side *"server"*: the build hint of the game is *"linux"* when h is *"linux"*, and *"windows"* when h is *""* or *"windows"*; so *minecraft* in a workspace of the server depends on the Windows server, as *bds* did;
+- for the side *"server"*: the build hint of the game is *"linux"* when h is *"linux"*, and *"windows"* when h is *""* or *"windows"*;
 - for the side *"client"*: h is *""*.
 
-How an operation installs or upgrades the game, outside its transaction, is defined by *lip-workspace*(7), "The game".
+*lip-workspace*(7), "The game" defines when an operation changes the game.
 
 *The server*
 
-*lip* is the game provider of its workspaces, whose side is *"server"*. This section binds *lip* as a host; the SDKs provide no game (*lip-sdk*(3)).
+*lip* is the game provider of the workspaces of the server. This section binds *lip* as a host.
 
-The *builds list* is the response body of an HTTPS GET of *https://levimc.org/api/v5/mc/bds/versions/index.json*, following redirects: a JSON <https://www.rfc-editor.org/info/rfc8259> object. Its members *server/win-x64* and *server/linux-x64*, when they are arrays, hold the builds of the server of the build hints *"windows"* and *"linux"*: each string of them that is a build ("Game versions"), in their order. Anything else in the builds list is ignored. A builds list that cannot be obtained, or is not a JSON object, has no builds. The *game versions of* a build hint are the releases and the patches of its builds, each once, from the highest SemVer <https://semver.org/spec/v2.0.0.html> precedence to the lowest, and the *build of* such a version V is the first of its builds whose release or patch is V. *tests/sdk/conformance/server/packages.json* holds the versions that the builds list *tests/sdk/conformance/server/bds-versions.json* names, from the highest to the lowest, with the build of each: those of the build hint *"windows"* as its variants *""* and *"windows"*, and those of *"linux"* as its variant *"linux"*.
+The *builds list* is the response body of an HTTPS GET of *https://levimc.org/api/v5/mc/bds/versions/index.json*, following redirects: a JSON <https://www.rfc-editor.org/info/rfc8259> object. Its members *server/win-x64* and *server/linux-x64*, when they are arrays, hold the builds of the server of the build hints *"windows"* and *"linux"*: each string of them that is a build ("Game versions"), in their order. Anything else in the builds list is ignored. A builds list that cannot be obtained, or is not a JSON object, has no builds. The *game versions of* a build hint are the releases and the patches of its builds, each once, from the highest SemVer <https://semver.org/spec/v2.0.0.html> precedence to the lowest, and the *build of* such a version V is the first of its builds whose release or patch is V. *tests/sdk/conformance/server/packages.json* holds cases.
 
-*Installing the server* of a build B with the build hint h into a workspace is, in order:
+*Installing the server* of a build B with the build hint h downloads the ZIP archive *https://www.minecraft.net/bedrockdedicatedserver/bin-win/bedrock-server-B.zip*, or the same with *bin-linux* for *bin-win* when h is *"linux"*, and writes its files, the *files of the server*, at their paths in the workspace, where *lip* can run them. When the archive cannot be obtained, it is a failure, and nothing changes. The *preserved files*, *server.properties*, *allowlist.json* and *permissions.json*, are kept when they exist. A file of the server that a package then writes is no longer one (*lip-workspace*(7), "Installing and uninstalling").
 
-. Download the ZIP archive *https://www.minecraft.net/bedrockdedicatedserver/bin-win/bedrock-server-B.zip* when h is *"windows"*, and the same with *bin-linux* for *bin-win* when h is *"linux"*, over HTTPS, following redirects. When it cannot be obtained, it is a failure, and nothing changes.
-. Remove the server that the workspace has, if any, as below.
-. Write each file of the archive at its path in the workspace, except that *server.properties*, *allowlist.json* and *permissions.json*, the *preserved files*, are kept when they exist.
-. When *lip* does not run on Windows, give the file *bedrock\_server* that the archive of *"linux"* wrote the mode 0755 (*chmod*(2) <https://man7.org/linux/man-pages/man2/chmod.2.html>). On Windows its mode is not defined here.
+It first removes the server that the workspace has: each file of the server other than the preserved files, and each path that matches one of these globs (*lip.toml*(5), "Globs") and that no package owns: *bedrock\_server.exe.bak* (only for the build hint *"windows"*), *packet-statistics.txt*, *valid\_known\_packs.json*, *behavior\_packs/*, *config/*, *definitions/*, *development\_behavior\_packs/*, *development\_resource\_packs/*, *development\_skin\_packs/*, *resource\_packs/* and *world\_templates/*; then each directory that it left empty.
 
-The files that it wrote are the *files of the server*; *lip* records them below *.lip*, in a way that is not defined here. A file of the server that a package then writes is no longer one (*lip-workspace*(7), "Installing and uninstalling").
-
-*Removing the server*, which only installing another one does, deletes each file of the server other than the preserved files, and each path below the workspace that matches one of these globs (*lip.toml*(5), "Globs") and that no package owns: *bedrock\_server.exe.bak* (only for the build hint *"windows"*), *packet-statistics.txt*, *valid\_known\_packs.json*, *behavior\_packs/*, *config/*, *definitions/*, *development\_behavior\_packs/*, *development\_resource\_packs/*, *development\_skin\_packs/*, *resource\_packs/* and *world\_templates/*; then each directory that it left empty.
-
-The game that *lip* reports for a workspace is the build and the build hint of the server that it installed last into it, as the state file records them (*state.json*(5), *game*).
+The game that *lip* reports for a workspace is the one that the state file records.
 
 *The client game*
 
-A launcher is the game provider of its instances, whose side is *"client"*. It installs into an instance the client of one of the versions of the client of the platform of the instance (*lip-catalog*(7), "Versions of the client"); how is not defined here. The build hint of a game of the client is *""*.
+A launcher is the game provider of its instances. It installs one of the versions of the client of the platform of the instance (*lip-catalog*(7), "Versions of the client"); how is not defined here. The build hint of a game of the client is *""*.
 
 ## CurseForge
 
-This section binds hosts that resolve CurseForge projects (*lip* and launchers providing a *host.SourceProvider*, *lip-sdk*(3), "Host interfaces"); the Core SDK has no built-in CurseForge integration.
+This section binds hosts that resolve CurseForge projects, through *SourceProvider* (*lip-sdk*(3), "Host interfaces").
 
-A source whose location is *curseforge.com/<project>*, compared ASCII case-insensitively, *<project>* a decimal number without leading zeros, names the files of the project *<project>* of CurseForge <https://www.curseforge.com/minecraft-bedrock>. It names no git repository: the host defines its packages itself, from the CurseForge API, and they are in no archive.
-
-*lip* reads the API with HTTPS GET requests that have the header *x-api-key*, whose value is not defined here, following redirects. The *project* is the member *data* of the JSON <https://www.rfc-editor.org/info/rfc8259> response to *https://api.curseforge.com/v1/mods/<project>*. Its *files* are the members of the arrays *data* of the responses to *https://api.curseforge.com/v1/mods/<project>/files?index=<index>&pageSize=50*, *<index>* being 0, 50, 100 and so on, until a response has fewer than 50 of them. When a response cannot be obtained or is not of this form, or the *gameId* of the project is not 78022 (Minecraft Bedrock), the source names no package.
+A source whose location is *curseforge.com/<project>*, compared ASCII case-insensitively, *<project>* a decimal number without leading zeros, names the files of the project *<project>* of CurseForge <https://www.curseforge.com/minecraft-bedrock>. The host defines their packages from what the CurseForge API gives. When the project cannot be read, or the *gameId* of the project is not 78022 (Minecraft Bedrock), the source names no package.
 
 A file F is *installable* when its *isAvailable* is *true*, its *downloadUrl* is a string starting with *https://*, and its *fileName* ends with *.mcaddon*, *.mcpack* or *.mcworld*, compared ASCII case-insensitively. The source names one package for each installable file, without a tag version and without a commit. Its version is *<id>.0.0* when the *releaseType* of F is 1 (release), *<id>.0.0-beta* when it is 2 (beta), and *<id>.0.0-alpha* otherwise, *<id>* being the *id* of F. Its package file has *format* 4, the *id* *curseforge.com/<project>*, that version, an *info* that is not defined here, and one variant, *""*, with one entry:
 
@@ -199,11 +190,11 @@ Many projects publish the behavior pack and the resource pack of one release as 
 - each has a *fileDate* that is an RFC 3339 <https://www.rfc-editor.org/info/rfc3339> date-time, and these are at most 30 minutes apart;
 - their *base names* are equal and not empty. The base name of a file is its *fileName* without *.mcpack*, in ASCII lowercase, split into words at every character that is not an ASCII letter or digit, without the words *b*, *r*, *bp*, *rp*, *beh*, *res*, *behavior*, *behaviour*, *behaviors*, *resource*, *resources* and *pack* and without the words that match *v?[0-9]+*, the remaining words joined with one space.
 
-The *release* of F is F and every installable file that is connected to F through a chain of files released together. For example, *Frontline\_BP\_v1.2.mcpack* and *Frontline\_RP\_v1.2.mcpack* uploaded together are one release, so installing either version installs both packs; *Furniture Lite.mcpack* and *Furniture Full.mcpack* are not.
+The *release* of F is F and every installable file that is connected to F through a chain of files released together. For example, *Frontline\_BP\_v1.2.mcpack* and *Frontline\_RP\_v1.2.mcpack* uploaded together are one release; *Furniture Lite.mcpack* and *Furniture Full.mcpack* are not.
 
 The *game lines* of F are read from the strings of its *gameVersions*. A string that is two or three decimal numbers separated by *.*, each read without its leading zeros, names a game version: *1.B.C* for *1.B* and *1.B.C*, and *1.A.B* for *A.B* and *A.B.C* when A is not 1 (CurseForge names the game *1.26.60* as *26.60*). Every other string is ignored. The game line of a game version *1.X.P* is *>=1.X.L <1.X.M*, L being P rounded down to a multiple of 10 and M being L + 10: the version and its hotfixes, such as *1.26.60* to *1.26.69* for *26.60* and *26.62*. The *game range* of F is its distinct game lines, from the highest to the lowest, joined with * || *; for example *>=1.26.60 <1.26.70 || >=1.21.130 <1.21.140*.
 
-Without a ref, the source names these packages from the highest version to the lowest; with the ref *<version>*, the package of that version; with any other ref, none. Where a page names the archive of such a package, it is an archive without files.
+Without a ref, the source names these packages from the highest version to the lowest; with the ref *<version>*, the package of that version; with any other ref, none. The archive of such a package has no files.
 
 ## URLs
 
@@ -211,15 +202,11 @@ A *URL* names the ZIP archive in the response body of an HTTPS GET of the locati
 
 ## Internal packages
 
-The package ids whose first element is *levimc.internal*, compared ASCII case-insensitively, name *internal packages*: packages that *lip* and the launchers define themselves, and that come from no repository. A remote repository source whose location is such a package id names no git repository, and no program reads the network for it.
-
-Wherever a program shows a package id or an identity to the user, it leaves out a leading *levimc.internal/* (*lip*(1), "Output").
+The package ids whose first element is *levimc.internal*, compared ASCII case-insensitively, name *internal packages*: packages that *lip* and the launchers define themselves. No program reads the network for one. Wherever a program shows a package id or an identity to the user, it leaves out a leading *levimc.internal/*.
 
 *Content packages*
 
-Content packages are defined by hosts through *host.SourceProvider.readLocal* and *host.AssetHandler.scanUnowned* (*lip-sdk*(3), "Host interfaces"); the Core SDK recognizes no content type itself and treats a content package as an ordinary local package stored in *.lip/local/<sha256>* (*lip-workspace*(7), "Content packages").
-
-A *content package* is an internal package whose id is *levimc.internal/<type>/<key>*, *<type>* one of the types of assets *mcmod*, *mcpack*, *mcaddon* and *mcworld*, that *lip* and the launchers define for *content* read from a local path ("Local paths"): an archive that is a mod, a pack, an addon or a world. The *name* of the content is the name of its file without its last extension, or the name of its directory.
+A *content package* is an internal package whose id is *levimc.internal/<type>/<key>*, *<type>* one of the types of assets *mcmod*, *mcpack*, *mcaddon* and *mcworld*, that a host defines for *content* (*lip-sdk*(3), "Host interfaces"): an archive that is a mod, a pack, an addon or a world, read from a local path ("Local paths"). The *name* of the content is the name of its file without its last extension, or the name of its directory.
 
 [[ *<type>*
 :[ *The content is*
@@ -261,11 +248,11 @@ The *archive of a content package* has two files: *lip.toml*, a package file tha
 |  *variants*
 :  *""* with one entry: *side* *"server"*, *platform* *"win-x64"*, and *assets* with one asset, whose *type* is *<type>* and whose *src* is the content file. A launcher defines it with the side and the platform of its instance instead.
 
-Resolve of a remote repository source whose location is the id of a content package is empty, and reads nothing: a content package is taken only from what is installed in a workspace (*lip-workspace*(7), "Content packages").
+Resolve of a remote repository source whose location is the id of a content package is empty.
 
 ## Local paths
 
-The Core SDK natively reads local package files (*\*.toml*), modpack files (*\*.mcmodpack*), and ZIP or directory archives that have *lip.toml* or *tooth.json* at their root. Any other local file or directory is delegated to the host's *SourceProvider.readLocal* (*lip-sdk*(3), "Host interfaces"). LeviMC hosts apply the full rules below.
+An SDK reads local package files, modpack files and LeviMC packages itself, and asks its host for any other local path (*lip-sdk*(3), "Host interfaces", *SourceProvider*).
 
 A *local file* is a local path naming a file, and a *local directory* one naming a directory. A local path is read by the name of the file, compared ASCII case-insensitively:
 
@@ -315,7 +302,7 @@ A member (key k, range R) of the *deps* of the selected entry whose key is a nor
 
 A candidate is a *modpack* when the *deps* of its selected entry has the fake dependency *@modpack*.
 
-The *game dependency of a modpack* is the game dependency in the *deps* of its selected entry. A modpack is set up from it (*lip-install*(1), "Setting up"); a launcher sets up the game of a modpack whose entry has the side *"client"* as that section sets up the server of a pack, with the versions of the client that it can set up (*lip-catalog*(7), "Setting up an instance") for the game versions of the build hint.
+The *game dependency of a modpack* is the game dependency in the *deps* of its selected entry. A modpack is set up from it (*lip-install*(1), "Setting up"; *lip-catalog*(7), "Setting up an instance").
 
 A candidate is a *mod* when its selected entry has an asset of type *"mcmod"*. The archive of each such asset must have at its root a *manifest.json* that is a JSON <https://www.rfc-editor.org/info/rfc8259> object whose *name* matches *^[A-Za-z0-9][A-Za-z0-9.\_-]\*$*: the *mod name* of the asset, compared ASCII case-insensitively. The *mod names* of a mod are those of its assets of type *"mcmod"*, which must differ from each other; the entry of a modpack may have any number of them (*lip.toml*(5)), any other entry at most one.
 

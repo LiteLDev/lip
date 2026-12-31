@@ -19,7 +19,7 @@ Each of *<PACKAGES>* names installed packages; it is not a package argument. It 
 
 When an operand names no installed package, the command fails.
 
-Every named package must be explicitly installed; otherwise the command fails. The named packages stop being explicitly installed. Each package that no remaining explicitly installed package needs is uninstalled; the others stay installed.
+Every named package must be explicitly installed; otherwise the command fails. The named packages stop being explicitly installed. Each package that no remaining explicitly installed package needs is uninstalled; the others stay installed. Which packages are needed is decided from the state file, without reading the network, unless a dependency has no installed package that satisfies it (*lip-workspace*(7), "Operations").
 
 ## The game
 
@@ -42,7 +42,7 @@ See *lip*(1), ENVIRONMENT.
 
 # FILES
 
-- *.lip/state.json*, *.lip/journal*, *.lip/lock* and the owned files in the workspace: *lip-workspace*(7).
+- *.lip* and the owned files in the workspace: *lip-workspace*(7).
 
 # EXAMPLES
 

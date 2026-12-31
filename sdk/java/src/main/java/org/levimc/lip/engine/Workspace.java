@@ -26,8 +26,11 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
+import java.nio.file.Path;
 import java.nio.file.LinkOption;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.security.DigestInputStream;
@@ -39,6 +42,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -70,7 +74,11 @@ final class Workspace {
     /**
      * Owned path to the identities of the packages that own it, in installation order: the last is its active owner.
      */
-    private final Map<String, List<String>> owners = new HashMap<>();
+    private Map<String, List<String>> owners;
+    private boolean ownersChanged;
+    /** Packages uninstalled by replay before the owners were needed. */
+    private final List<StateFile.Pkg> released = new ArrayList<>();
+    private final List<StateFile.Pkg> installed;
     private final Map<String, Set<String>> overridable = new HashMap<>();
     private final Map<String, JsonArray> overrides = new HashMap<>();
     /** Per-package asset_data returned by AssetHandler.planInstall (keyed by lowercase identity). */
@@ -80,6 +88,21 @@ final class Workspace {
     private final List<PackageAssetState> uninstalledStates = new ArrayList<>();
     /** Planning: what the earlier steps made of a path (it overrides the disk). */
     private final Map<String, Integer> simulated = new HashMap<>();
+    /** Planning: the names below each directory that {@link #simulated} holds. */
+    private final Map<String, Set<String>> simulatedChildren = new HashMap<>();
+    /** What the disk holds at the directories above the paths looked at, until a hook command runs. */
+    private final Map<String, Integer> parents = new HashMap<>();
+    /** The directories already recorded for deletion at completion. */
+    private final Set<String> emptied = new HashSet<>();
+    /** Planning: what each uninstallation did, by package; execution: what the planning pass found. */
+    private Map<String, List<Removal>> removals = new HashMap<>();
+    private List<Removal> recording;
+    private boolean hookRan;
+    /** Writes decided but not yet made, in order; made together before anything looks at them. */
+    private final List<String> pendingPaths = new ArrayList<>();
+    private final List<Journal.Content> pending = new ArrayList<>();
+    private final Set<String> pendingKeys = new HashSet<>(), pendingParents = new HashSet<>();
+    private static final int BATCH = 256;
 
     Workspace(File root, String platform, List<StateFile.Pkg> installed, Journal journal, boolean runHooks,
               Cancel cancel, Reporter listener, List<String> protectedDirs, AssetHandler assetHandler,
@@ -108,7 +131,50 @@ final class Workspace {
         }
         this.protectedDirs = pd;
         this.protectedDirsLower = pdLow;
-        for (StateFile.Pkg p : installed) for (String f : p.files) addOwner(f, p.identity());
+        this.installed = installed;
+    }
+
+    private Map<String, List<String>> owners() {
+        if (owners == null) {
+            owners = new HashMap<>();
+            for (StateFile.Pkg p : installed) {
+                String identity = p.identity(), key = Resolver.key(identity);
+                for (String f : p.files) addOwner(f, identity, key);
+            }
+            for (StateFile.Pkg p : released) {
+                String key = Resolver.key(p.identity());
+                for (String f : p.files) releaseOwner(f, key);
+            }
+            released.clear();
+        }
+        return owners;
+    }
+
+    /** One step of an uninstallation, as the planning pass decided it. */
+    private static final class Removal {
+        final String path;
+        final StateFile.Override restore;
+        final boolean directory;
+
+        Removal(String path, StateFile.Override restore, boolean directory) {
+            this.path = path;
+            this.restore = restore;
+            this.directory = directory;
+        }
+    }
+
+    /**
+     * Takes over what the planning pass {@code planned} of the same steps found: its uninstallations are carried out
+     * as planned for as long as no hook command ran.
+     */
+    void replay(Workspace planned) {
+        removals = planned.removals;
+        parents.putAll(planned.parents);
+        if (!planned.ownersChanged && planned.owners != null) owners = planned.owners;
+    }
+
+    boolean planning() {
+        return journal == null;
     }
 
     private boolean isWindowsPlatform() {
@@ -145,26 +211,58 @@ final class Workspace {
 
     /** Uninstalls an installed package (workspace 4). */
     void uninstall(StateFile.Pkg p, Manifest.Entry e) throws PackageException {
-        String me = Resolver.key(p.identity());
-        uninstalledStates.add(new PackageAssetState(p.identity(), p.files, e.assetTypes(), p.assetData));
+        String identity = p.identity(), me = Resolver.key(identity), bar = "remove:" + identity;
+        uninstalledStates.add(new PackageAssetState(identity, p.files, e.assetTypes(), p.assetData));
         boolean uninstallHooks = !skipUninstallHooks.contains(me);
-        if (uninstallHooks) hooks(e.preUninstall, p.identity(), "pre_uninstall");
+        if (uninstallHooks) hooks(e.preUninstall, identity, "pre_uninstall");
+        List<Removal> planned = journal != null && !hookRan ? removals.get(me) : null;
+        if (planned != null) {
+            if (owners != null) for (String f : p.files) releaseOwner(f, me);
+            else released.add(p);
+            int done = 0;
+            for (Removal x : planned) {
+                PackageException.checkCancel(cancel);
+                if (done < p.files.size()) {
+                    Http.progress(listener, bar, ProgressStage.REMOVE, identity, ProgressUnit.FILES, done++, p.files.size(), false);
+                }
+                if (x.restore != null) restore(identity, x.restore);
+                else if (x.directory) deleteOnCommit(x.path);
+                else if (Files.exists(Journal.resolve(root, x.path).toPath(), LinkOption.NOFOLLOW_LINKS)) delete(x.path);
+            }
+            for (; done < p.files.size(); done++) {
+                Http.progress(listener, bar, ProgressStage.REMOVE, identity, ProgressUnit.FILES, done, p.files.size(), false);
+            }
+        } else {
+            if (journal == null) removals.put(me, recording = new ArrayList<>());
+            remove(p, e, identity, me, bar);
+            recording = null;
+        }
+        Http.progress(listener, bar, ProgressStage.REMOVE, identity, ProgressUnit.FILES, p.files.size(), p.files.size(), true);
+        if (uninstallHooks) hooks(e.postUninstall, identity, "post_uninstall");
+    }
+
+    private void remove(StateFile.Pkg p, Manifest.Entry e, String identity, String me, String bar) throws PackageException {
         Map<String, StateFile.Override> overridden = new HashMap<>();
         for (StateFile.Override o : p.overrides()) overridden.put(o.path, o);
         Set<String> mine = new HashSet<>();
         for (String f : p.files) {
             String active = ownerOf(f);
-            if (active == null || Resolver.key(active).equals(me)) mine.add(f);
+            if (active == null || active.equals(identity) || Resolver.key(active).equals(me)) mine.add(f);
             releaseOwner(f, me);
         }
         int done = 0;
         for (String f : p.files) {
             PackageException.checkCancel(cancel);
-            Http.progress(listener, "remove:" + p.identity(), ProgressStage.REMOVE, p.identity(), ProgressUnit.FILES, done++, p.files.size(), false);
+            Http.progress(listener, bar, ProgressStage.REMOVE, identity, ProgressUnit.FILES, done++, p.files.size(), false);
             if (!mine.contains(f) || matchesAny(e.preserve, f)) continue;
             StateFile.Override o = overridden.get(f);
-            if (o != null) restore(p.identity(), o);
-            else if (kind(f) == FILE) delete(f);
+            if (o != null) {
+                if (recording != null) recording.add(new Removal(f, o, false));
+                restore(identity, o);
+            } else if (kind(f) == FILE) {
+                if (recording != null) recording.add(new Removal(f, null, false));
+                delete(f);
+            }
         }
         for (String glob : e.purge) {
             String[] segs = (glob.endsWith("/") ? glob.substring(0, glob.length() - 1) : glob).split("/");
@@ -174,8 +272,6 @@ final class Workspace {
             int depth = glob.contains("**") ? Integer.MAX_VALUE : segs.length - literal;
             if (base.isEmpty() || kind(base) == DIR) purge(glob, base, depth);
         }
-        Http.progress(listener, "remove:" + p.identity(), ProgressStage.REMOVE, p.identity(), ProgressUnit.FILES, p.files.size(), p.files.size(), true);
-        if (uninstallHooks) hooks(e.postUninstall, p.identity(), "post_uninstall");
     }
 
     /** Deletes the paths below {@code dir} that match {@code glob} exactly, {@code depth} levels down. */
@@ -196,11 +292,15 @@ final class Workspace {
     private void deleteAll(String path, boolean isDir) throws PackageException {
         PackageException.checkCancel(cancel);
         if (!isDir) {
-            if (!owners.containsKey(path)) delete(path);
+            if (!owners().containsKey(path)) {
+                if (recording != null) recording.add(new Removal(path, null, false));
+                delete(path);
+            }
             return;
         }
         if (isProtectedDir(path)) return;
         for (String name : list(path)) deleteAll(path + "/" + name, kind(path + "/" + name) == DIR);
+        if (recording != null) recording.add(new Removal(path, null, true));
         deleteOnCommit(path);
     }
 
@@ -299,9 +399,7 @@ final class Workspace {
                 }
                 int n = 0;
                 for (String f : files) {
-                    boolean hit = pl.form == Manifest.Place.Form.FILE ? f.equals(pl.src)
-                            : pl.form == Manifest.Place.Form.DIRECTORY ? f.startsWith(pl.src) : Glob.matches(pl.src, f);
-                    if (!hit) continue;
+                    if (!hits(pl, f)) continue;
                     n++;
                     String dest = pl.form == Manifest.Place.Form.FILE ? pl.dest : pl.dest + f.substring(prefix.length());
                     putWrite(writes, dest, new WriteOp(archive, null, f, null, true, false));
@@ -319,28 +417,121 @@ final class Workspace {
         List<String> owned = new ArrayList<>();
         overrides.remove(me);
         int writtenCount = 0;
+        List<WriteOp> toCheck = new ArrayList<>();
+        boolean batching = journal != null && writes.size() > 1;
         for (Map.Entry<String, WriteOp> entry : writes.entrySet()) {
             PackageException.checkCancel(cancel);
             Http.progress(listener, "place:" + c.identity, ProgressStage.PLACE, c.identity, ProgressUnit.FILES, writtenCount++, writes.size(), false);
             String dest = entry.getKey();
             WriteOp op = entry.getValue();
+            boolean later = batching && (op.archive != null ? op.archive.concurrentReads() : op.reader == null);
+            if (!pending.isEmpty() && (!later || pending.size() >= BATCH || overlaps(dest))) flush();
             String overridden = checkWrite(dest, op.owned ? c.identity : null);
             boolean exists = kind(dest) == FILE;
             if (op.skipIfExists && exists) continue;
             if (overridden == null && exists && op.owned && matchesAny(e.preserve, dest)) continue;
-            if (overridden != null && exists) saveOverride(c.identity, dest, overridden);
+            if (overridden != null && exists) {
+                flush();
+                saveOverride(c.identity, dest, overridden);
+            }
             createParents(dest);
-            writeOp(dest, op);
+            if (journal == null) toCheck.add(op);
+            if (later) defer(dest, op);
+            else writeOp(dest, op);
             if (!op.owned) continue;
             addOwner(dest, c.identity);
             owned.add(dest);
         }
+        flush();
+        validate(toCheck);
         if (!pkgAssetData.isEmpty()) installedAssetData.put(me, pkgAssetData);
         installedStates.add(new PackageAssetState(c.identity, owned, e.assetTypes(),
                 pkgAssetData.isEmpty() ? null : pkgAssetData));
         Http.progress(listener, "place:" + c.identity, ProgressStage.PLACE, c.identity, ProgressUnit.FILES, writes.size(), writes.size(), true);
         if (installHooks) hooks(e.postInstall, c.identity, "post_install");
         return owned;
+    }
+
+    private static boolean hits(Manifest.Place pl, String f) {
+        return pl.form == Manifest.Place.Form.FILE ? f.equals(pl.src)
+                : pl.form == Manifest.Place.Form.DIRECTORY ? f.startsWith(pl.src) : Glob.matches(pl.src, f);
+    }
+
+    /** The files of {@code archive} that the built-in asset {@code a} places. */
+    static Set<String> placed(Archive archive, Resolver.Candidate c, Manifest.Asset a) {
+        Set<String> out = new LinkedHashSet<>();
+        for (Manifest.Place pl : a.place) {
+            for (String f : archive.files()) {
+                if (a.type.equals("self") && f.equals(c.manifest.packageFile)) continue;
+                if (hits(pl, f)) out.add(f);
+            }
+        }
+        return out;
+    }
+
+    /** Checks, several at a time, that the files to write can be extracted whole. */
+    private void validate(java.util.Collection<WriteOp> writes) throws PackageException {
+        List<Parallel.Task> tasks = new ArrayList<>();
+        for (WriteOp op : writes) {
+            if (op.archive == null || !op.archive.checkable(op.sourceKey)) continue;
+            tasks.add(() -> {
+                try {
+                    op.archive.check(op.sourceKey);
+                } catch (IOException e) {
+                    throw Journal.io("Cannot extract " + op.sourceKey + " of an archive", e);
+                }
+            });
+        }
+        Parallel.each(tasks, cancel);
+    }
+
+    /** Whether {@code dest} may be the same file as a pending write, or lie above or below one. */
+    private boolean overlaps(String dest) {
+        String k = Resolver.key(dest);
+        if (pendingKeys.contains(k) || pendingParents.contains(k)) return true;
+        for (int i = k.indexOf('/'); i >= 0; i = k.indexOf('/', i + 1)) if (pendingKeys.contains(k.substring(0, i))) return true;
+        return false;
+    }
+
+    private void defer(String path, WriteOp op) {
+        String k = Resolver.key(path);
+        pendingKeys.add(k);
+        for (int i = k.lastIndexOf('/'); i > 0 && pendingParents.add(k.substring(0, i)); i = k.lastIndexOf('/', i - 1)) {
+            // every directory above
+        }
+        pendingPaths.add(path);
+        if (op.archive != null) {
+            pending.add(() -> {
+                try {
+                    return op.archive.open(op.sourceKey);
+                } catch (IOException e) {
+                    throw Journal.io("Cannot read " + op.sourceKey + " of an archive", e);
+                }
+            });
+        } else {
+            pending.add(() -> new ByteArrayInputStream(op.content == null ? new byte[0] : op.content));
+        }
+    }
+
+    /** Makes the pending writes. */
+    private void flush() throws PackageException {
+        if (pending.isEmpty()) return;
+        try {
+            if (pending.size() == 1) {
+                try {
+                    journal.writeFile(pendingPaths.get(0), pending.get(0).open());
+                } catch (IOException e) {
+                    throw Journal.io("Cannot write " + pendingPaths.get(0), e);
+                }
+            } else {
+                journal.writeFiles(pendingPaths, pending, cancel);
+            }
+        } finally {
+            pending.clear();
+            pendingPaths.clear();
+            pendingKeys.clear();
+            pendingParents.clear();
+        }
     }
 
     /**
@@ -418,20 +609,35 @@ final class Workspace {
     }
 
     private String ownerOf(String path) {
-        List<String> stack = owners.get(path);
+        List<String> stack = owners().get(path);
         return stack == null ? null : stack.get(stack.size() - 1);
     }
 
     private void addOwner(String path, String identity) {
-        List<String> stack = owners.computeIfAbsent(path, k -> new ArrayList<>());
-        String key = Resolver.key(identity);
-        stack.removeIf(o -> Resolver.key(o).equals(key));
+        owners();
+        ownersChanged = true;
+        addOwner(path, identity, Resolver.key(identity));
+    }
+
+    private void addOwner(String path, String identity, String key) {
+        List<String> stack = owners.get(path);
+        if (stack == null) {
+            owners.put(path, stack = new ArrayList<>(1));
+        } else {
+            stack.removeIf(o -> Resolver.key(o).equals(key));
+        }
         stack.add(identity);
     }
 
     private void releaseOwner(String path, String key) {
+        Map<String, List<String>> owners = owners();
         List<String> stack = owners.get(path);
         if (stack == null) return;
+        ownersChanged = true;
+        if (stack.size() == 1) {
+            if (Resolver.key(stack.get(0)).equals(key)) owners.remove(path);
+            return;
+        }
         stack.removeIf(o -> Resolver.key(o).equals(key));
         if (stack.isEmpty()) owners.remove(path);
     }
@@ -500,7 +706,7 @@ final class Workspace {
         if (kind(o.path) == DIR) throw conflict(o.path + " is a directory in the workspace");
         createParents(o.path);
         if (journal == null) {
-            simulated.put(o.path, FILE);
+            simulate(o.path, FILE);
             return;
         }
         try {
@@ -553,38 +759,65 @@ final class Workspace {
     private int kind(String path) {
         Integer k = simulated.get(path);
         if (k != null) return k;
+        k = parents.get(path);
+        if (k != null) return k;
         int slash = path.lastIndexOf('/');
-        if (slash > 0 && kind(path.substring(0, slash)) != DIR) return NONE;
-        File f = Journal.resolve(root, path);
-        return Files.isDirectory(f.toPath(), LinkOption.NOFOLLOW_LINKS) ? DIR : Files.exists(f.toPath(), LinkOption.NOFOLLOW_LINKS) ? FILE : NONE;
+        if (slash > 0 && parentKind(path.substring(0, slash)) != DIR) return NONE;
+        return onDisk(path);
+    }
+
+    private int parentKind(String dir) {
+        Integer k = simulated.get(dir);
+        if (k != null) return k;
+        k = parents.get(dir);
+        if (k == null) parents.put(dir, k = kind(dir));
+        return k;
+    }
+
+    private int onDisk(String path) {
+        Path f = Journal.resolve(root, path).toPath();
+        try {
+            return Files.readAttributes(f, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS)
+                    .isDirectory() ? DIR : FILE;
+        } catch (NoSuchFileException e) {
+            return NONE;
+        } catch (IOException e) {
+            return Files.isDirectory(f, LinkOption.NOFOLLOW_LINKS) ? DIR : Files.exists(f, LinkOption.NOFOLLOW_LINKS) ? FILE : NONE;
+        }
+    }
+
+    private void simulate(String path, int kind) {
+        if (simulated.put(path, kind) != null) return;
+        int slash = path.lastIndexOf('/');
+        simulatedChildren.computeIfAbsent(slash < 0 ? "" : path.substring(0, slash), d -> new LinkedHashSet<>())
+                .add(path.substring(slash + 1));
     }
 
     private List<String> list(String dir) {
-        List<String> names = new ArrayList<>();
+        Set<String> names = new HashSet<>();
         String[] onDisk = dir.isEmpty() || kind(dir) == DIR ? Journal.resolve(root, dir).list() : null;
         if (onDisk != null) names.addAll(Arrays.asList(onDisk));
+        Set<String> changed = simulatedChildren.get(dir);
+        if (changed != null) names.addAll(changed);
         String prefix = dir.isEmpty() ? "" : dir + "/";
-        for (String p : simulated.keySet()) {
-            if (p.startsWith(prefix) && p.indexOf('/', prefix.length()) < 0 && !names.contains(p.substring(prefix.length()))) {
-                names.add(p.substring(prefix.length()));
-            }
-        }
-        names.removeIf(n -> kind(prefix + n) == NONE);
-        names.sort(null);
-        return names;
+        List<String> out = new ArrayList<>(names.size());
+        for (String n : names) if (kind(prefix + n) != NONE) out.add(n);
+        out.sort(null);
+        return out;
     }
 
     private void mkdir(String path) throws PackageException {
         if (journal == null) {
-            simulated.put(path, DIR);
+            simulate(path, DIR);
         } else {
             journal.createDirectory(path);
+            parents.put(path, DIR);
         }
     }
 
     private void writeOp(String path, WriteOp op) throws PackageException {
         if (journal == null) {
-            simulated.put(path, FILE);
+            simulate(path, FILE);
             return;
         }
         if (op.archive != null) {
@@ -594,13 +827,13 @@ final class Workspace {
                 throw Journal.io("Cannot read " + op.sourceKey + " of an archive", e);
             }
         } else if (op.reader != null) {
-            byte[] data;
+            InputStream data;
             try {
-                data = op.reader.open(op.sourceKey, cancel);
+                data = Archive.hostStream(op.reader, op.sourceKey, cancel);
             } catch (LipException e) {
                 throw PackageException.fromHost("Cannot read " + op.sourceKey + " from host archive", e);
             }
-            journal.writeFile(path, new ByteArrayInputStream(data == null ? new byte[0] : data));
+            journal.writeFile(path, data);
         } else {
             journal.writeFile(path, new ByteArrayInputStream(op.content == null ? new byte[0] : op.content));
         }
@@ -609,8 +842,12 @@ final class Workspace {
     /** Deletes a file; directories above it, except protectedDirs, go when the operation completes if empty. */
     private void delete(String path) throws PackageException {
         if (!Journal.isSafe(path)) throw conflict("A package operation cannot delete " + path);
-        if (journal == null) simulated.put(path, NONE);
-        else journal.deleteFile(path);
+        if (journal == null) {
+            simulate(path, NONE);
+            return;
+        }
+        journal.deleteFile(path);
+        parents.remove(path);
         if (path.indexOf('/') > 0) deleteOnCommit(path.substring(0, path.lastIndexOf('/')));
     }
 
@@ -618,12 +855,16 @@ final class Workspace {
     private void deleteOnCommit(String dir) throws PackageException {
         for (int i = dir.length(); journal != null && i > 0; i = dir.lastIndexOf('/', i - 1)) {
             String d = dir.substring(0, i);
+            if (!emptied.add(d)) return;
             if (!isProtectedDir(d)) journal.deleteDirectoryOnCommit(d);
         }
     }
 
     private void hooks(List<String> commands, String pkg, String member) throws PackageException {
         if (!runHooks || commands.isEmpty()) return;
+        flush();
+        hookRan = true;
+        parents.clear();
         String bar = "script:" + pkg + ":" + member;
         for (int i = 0; i < commands.size(); i++) {
             String command = commands.get(i);

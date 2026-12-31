@@ -516,4 +516,26 @@ public class EngineTest {
         uninstall(t);
         assertFalse(exists("plugins/t.txt"));
     }
+
+    @Test
+    public void purgeSeesWhatAnEarlierHookCreated() throws Exception {
+        assumeTrue(!isWindows());
+        String a = local("pa", "example.com/p/a", "1.0.0", "purge = [\"gen/*.tmp\"]\n" + self("a.txt", "a/a.txt"), "a.txt", "a");
+        String b = local("pb", "example.com/p/b", "1.0.0",
+                "hooks = { post_uninstall = [\"mkdir -p gen && echo x > gen/x.tmp\"] }\n" + self("b.txt", "b/b.txt"), "b.txt", "b");
+        String c = local("pc", "example.com/p/c", "1.0.0", "purge = [\"old/\"]\n" + self("c.txt", "c/c.txt"), "c.txt", "c");
+        install(a, b, c);
+        write(ws, "old/sub/o.txt", "o");
+        uninstall("example.com/p/a", "example.com/p/b", "example.com/p/c");
+        for (String d : new String[] {"a", "b", "c", "gen", "old"}) assertFalse(d, exists(d));
+    }
+
+    @Test
+    public void dryRunNamesTheHookCommands() throws Exception {
+        String p = local("dh", "example.com/p/dh", "1.0.0", "hooks = { post_install = [\"echo dry-hook\"] }\n");
+        engine.reporter(listener).install(Collections.singletonList(p), new OperationOptions(true, true, false), new Cancel());
+        assertFalse(log.toString(), log.toString().contains("dry-hook"));
+        engine.reporter(listener).install(Collections.singletonList(p), new OperationOptions(true, false, false), new Cancel());
+        assertTrue(log.toString(), log.toString().contains("echo dry-hook"));
+    }
 }

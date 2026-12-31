@@ -19,6 +19,87 @@ import (
 
 const loaderSourceID = "github.com/LiteLDev/LeviLamina"
 
+const loaderCatalog = "mods/" + loaderSourceID + "/index.json"
+
+// readLoaderAhead reads what choosing the loader needs while the builds of
+// the game are read.
+func (e *Engine) readLoaderAhead(ws *workspace, wantGame string, hasLoader bool, loaderVer string) {
+	if !hasLoader {
+		return
+	}
+	r := ws.resolver
+	if loaderVer != "" {
+		if reqs, err := e.parseRequests([]string{loaderSourceID + "@" + loaderVer}); err == nil && r.mayReadAhead(reqs[0].source) {
+			src := reqs[0].source
+			r.background(func(ctx context.Context) {
+				if src.GitRef == nil || r.provider.IsProvided(src.Target) {
+					return
+				}
+				commit, err := r.commits.doCtx(ctx, ref.Fold(src.Target)+"@"+src.GitRef.String(), func() (string, error) {
+					return r.provider.ResolveGitRef(ctx, src.Target, *src.GitRef)
+				})
+				if err == nil {
+					r.readCommitAhead(ctx, src, commit)
+				}
+			})
+		}
+		return
+	}
+	r.background(func(ctx context.Context) { _, _ = e.levimc.get(ctx, loaderCatalog) })
+	if wantGame == "" && r.mayReadAhead(ref.Ref{Kind: ref.KindSpec, Target: loaderSourceID}) {
+		r.background(func(ctx context.Context) { _, _ = ws.provider.ListVersions(ctx, loaderSourceID, "") })
+	}
+}
+
+// readCommitAhead reads the archive and package file of a version ref.
+func (r *resolver) readCommitAhead(ctx context.Context, src ref.Ref, commit string) {
+	if src.GitRef.Kind != ref.GitRefVersion {
+		return
+	}
+	if v, err := semver.ParseStrict(src.GitRef.Name); err == nil &&
+		r.installedFor(src, v, commit, src.Target+"@"+src.GitRef.String()) != nil {
+		return
+	}
+	a, err := r.archives.doCtx(ctx, src.Target+"@"+src.GitRef.String()+" "+commit, func() (*archiveHandle, error) {
+		h, err := r.provider.OpenCommit(quiet(ctx), src.Target, commit)
+		if err != nil {
+			return nil, err
+		}
+		named := *h
+		named.Key = src.Target + "@" + src.GitRef.String()
+		return &named, nil
+	})
+	if err == nil {
+		_, _ = r.documents.doCtx(ctx, a.Key, func() (*packageDocument, error) { return readArchive(a) })
+	}
+}
+
+// readSetupAhead reads the loader, the kept packages and the extra requests
+// of a setup in parallel.
+func (e *Engine) readSetupAhead(ws *workspace, req SetupRequest, hasLoader bool, chosenLoader string) func() {
+	var sources []ref.Ref
+	if hasLoader {
+		if reqs, err := e.parseRequests([]string{loaderSourceID + "@" + chosenLoader}); err == nil {
+			sources = append(sources, reqs[0].source)
+		}
+	}
+	for i := range ws.lock.Packages {
+		p := &ws.lock.Packages[i]
+		if !p.Explicit || isLoaderID(install.LockedIdentity(p)) {
+			continue
+		}
+		if src, err := parseRecordedSource(p); err == nil && src.Kind == ref.KindSpec {
+			sources = append(sources, src)
+		}
+	}
+	if reqs, err := e.parseRequests(req.ExtraRequests); err == nil {
+		for _, r := range reqs {
+			sources = append(sources, r.source)
+		}
+	}
+	return ws.resolver.readAhead(sources)
+}
+
 // SetupRequest requests a single-transaction atomic workspace setup
 // (protocol/lip-setup.1.scd; protocol/lip-sdk.3.scd, "Workspace setup"): Build is "",
 // "windows" or "linux".
@@ -121,11 +202,16 @@ func (e *Engine) setupOp(ctx context.Context, req SetupRequest, op operation) ([
 			return nil, err
 		}
 	}
-	release, err := e.beginOperation(op)
-	if err != nil {
-		return nil, err
-	}
-	defer release()
+	var leftOut []string
+	err := e.run(ctx, op, true, func(e *Engine, ctx context.Context, op operation) error {
+		var err error
+		leftOut, err = e.setupLocked(ctx, req, op)
+		return err
+	})
+	return leftOut, err
+}
+
+func (e *Engine) setupLocked(ctx context.Context, req SetupRequest, op operation) ([]string, error) {
 
 	ws, err := e.openWorkspace(ctx)
 	if err != nil {
@@ -152,6 +238,7 @@ func (e *Engine) setupOp(ctx context.Context, req SetupRequest, op operation) ([
 		wantGame = strings.TrimSpace(*req.Game)
 	}
 
+	e.readLoaderAhead(ws, wantGame, hasLoader, loaderVer)
 	targetBuild, chosenLoader, err := e.chooseSetupTargets(ctx, ws, build, wantGame, hasLoader, loaderVer)
 	if err != nil {
 		return nil, err
@@ -172,6 +259,8 @@ func (e *Engine) setupOp(ctx context.Context, req SetupRequest, op operation) ([
 		gc = &gameChange{Version: targetBuild, BuildHint: build, Installed: ws.installedGame}
 	}
 	ws.setGame(activeGame)
+
+	defer e.readSetupAhead(ws, req, hasLoader, chosenLoader)()
 
 	// Build base requests: loader (if any) + extra requests.
 	var loaderReq *request
@@ -230,12 +319,12 @@ func (e *Engine) setupOp(ctx context.Context, req SetupRequest, op operation) ([
 		if !hasLoader && isLoaderID(install.LockedIdentity(p)) {
 			continue
 		}
-		if c, err := e.pinnedCandidate(ctx, ws, p); err == nil {
+		if c, err := e.pinnedCandidate(ctx, ws, p); err == nil && !ws.unfitForChosenGame(c) {
 			preferred = append(preferred, c)
 		}
 	}
 
-	// Identify leftOut explicitly-installed kept packages (excluding the loader).
+	// The explicitly-installed packages to keep (excluding the loader).
 	var keptReqs []request
 	var leftOut []string
 	for i := range ws.lock.Packages {
@@ -254,29 +343,38 @@ func (e *Engine) setupOp(ctx context.Context, req SetupRequest, op operation) ([
 		if err != nil {
 			return nil, err
 		}
-		keptReq := request{arg: ident, source: src}
-		testReqs := []request{}
+		keptReqs = append(keptReqs, request{arg: ident, source: src})
+	}
+
+	// Solve the combined setup set: loader + kept packages + extraRequests.
+	solveWith := func(kept []request, extra []request) (*plan, error) {
+		var all []request
 		if loaderReq != nil {
-			testReqs = append(testReqs, *loaderReq)
+			all = append(all, *loaderReq)
 		}
-		testReqs = append(testReqs, keptReq)
-		testPlan, err := e.solveSetupSet(ctx, ws, testReqs, preferred, hasLoader)
-		if err != nil || testPlan == nil {
-			leftOut = append(leftOut, ident)
-			continue
+		all = append(all, kept...)
+		all = append(all, extra...)
+		return e.solveSetupSet(ctx, ws, all, preferred, hasLoader)
+	}
+	finalPlan, err := solveWith(keptReqs, extraReqs)
+	if err != nil && len(keptReqs) > 0 {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, ctxErr
 		}
-		keptReqs = append(keptReqs, keptReq)
+		// Leave out each kept package that cannot be kept on its own.
+		var fitting []request
+		for _, keptReq := range keptReqs {
+			testPlan, err := solveWith([]request{keptReq}, nil)
+			if err != nil || testPlan == nil {
+				leftOut = append(leftOut, keptReq.arg)
+				continue
+			}
+			fitting = append(fitting, keptReq)
+		}
+		if len(leftOut) > 0 {
+			finalPlan, err = solveWith(fitting, extraReqs)
+		}
 	}
-
-	// Solve the combined setup set: loader + non-leftOut kept packages + extraRequests.
-	var allReqs []request
-	if loaderReq != nil {
-		allReqs = append(allReqs, *loaderReq)
-	}
-	allReqs = append(allReqs, keptReqs...)
-	allReqs = append(allReqs, extraReqs...)
-
-	finalPlan, err := e.solveSetupSet(ctx, ws, allReqs, preferred, hasLoader)
 	if err != nil {
 		return leftOut, err
 	}
@@ -584,7 +682,7 @@ type loaderCatalogVersion struct {
 }
 
 func (e *Engine) fetchLeviLaminaCatalogVersions(ctx context.Context) ([]loaderCatalogVersion, error) {
-	body, err := e.levimc.get(ctx, "mods/"+loaderSourceID+"/index.json")
+	body, err := e.levimc.get(ctx, loaderCatalog)
 	if err != nil {
 		return nil, &engineError{
 			Msg:  "Could not read LeviLamina's catalogue file.",

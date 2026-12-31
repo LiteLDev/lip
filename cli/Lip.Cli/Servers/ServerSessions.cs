@@ -100,7 +100,7 @@ public sealed class WorkspaceServer {
   public bool Running => _running;
 
   /// Whether lip run runs and has not started its server yet: it takes the locks, recovers,
-  /// and prepares the system first (protocol/lip-run.1.scd, steps 1 to 6).
+  /// and prepares the system first (protocol/lip-run.1.scd, steps 1 to 4).
   public bool Starting => _starting;
 
   /// Whether lip was asked to stop since lip run started.

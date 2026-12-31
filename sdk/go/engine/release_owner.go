@@ -147,7 +147,7 @@ func (e *Engine) ReleaseLocalOwner(ctx context.Context, pathPrefix string) (bool
 	if !ok {
 		return false, nil
 	}
-	release, err := e.beginOperation(operation{})
+	release, err := e.beginOperation(ctx, operation{})
 	if err != nil {
 		return false, toLipError(err)
 	}

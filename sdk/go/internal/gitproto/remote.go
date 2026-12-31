@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -21,6 +22,8 @@ import (
 
 	"github.com/LiteLDev/lip/sdk/go/internal/githubproxy"
 	"github.com/LiteLDev/lip/sdk/go/internal/gitpack"
+	"github.com/LiteLDev/lip/sdk/go/internal/httpclient"
+	"github.com/LiteLDev/lip/sdk/go/internal/par"
 )
 
 // Limits of RemoteClient.
@@ -46,8 +49,10 @@ const (
 // repository is never cloned in full.
 //
 // Every call tries the GitHub proxy (when GithubProxy is set and the
-// repository is on github.com) and then the original URL; nothing is
-// retried otherwise, and a failed proxy is tried again by the next call.
+// repository is on github.com) and then the original URL. Answers 429 and
+// 503 are retried a few times. A failed proxy is tried again by the next
+// call, unless it could not be reached in an operation whose context
+// githubproxy.WithState made.
 // Every failure names what the client was trying to do and with which
 // server; the technical detail is kept as the wrapped error.
 //
@@ -78,6 +83,9 @@ type RemoteClient struct {
 	UserAgent string
 	// AppName is the host application name in user-facing messages; "" means "lip".
 	AppName string
+	// Shared makes concurrent fetches of one object by the clients sharing
+	// Objects one fetch, which ends only when all its callers cancel.
+	Shared bool
 
 	remotesMu    sync.Mutex
 	remotes      map[string]*remoteCall // repo key -> discovery, shared by concurrent callers
@@ -226,6 +234,14 @@ func (c *RemoteClient) ListTree(ctx context.Context, repoURL, commitish string) 
 	}
 
 	key := RepoKey(repoURL) + "@" + objectID
+	if c.Shared && c.TempDir != "" {
+		if tree, ok := c.objects().Tree(RepoKey(repoURL), objectID); ok {
+			return tree, nil
+		}
+		return c.objects().treeFlights.Do(ctx, key, func(work context.Context) ([]TreeEntry, error) {
+			return c.fetchTree(work, repoURL, objectID)
+		})
+	}
 	for {
 		c.treesMu.Lock()
 		if c.trees == nil {
@@ -362,6 +378,69 @@ func (c *RemoteClient) FetchBlobs(ctx context.Context, repoURL string, blobObjec
 	if remaining.len() == 0 {
 		return nil
 	}
+	if c.Shared && c.TempDir != "" {
+		return c.fetchSharedBlobs(ctx, repoURL, repoKey, remaining.list(), onBlob)
+	}
+	return c.fetchMissingBlobs(ctx, repoURL, remaining, onBlob)
+}
+
+// fetchSharedBlobs fetches blobs together with the other callers that want
+// them.
+func (c *RemoteClient) fetchSharedBlobs(ctx context.Context, repoURL, repoKey string, ids []string,
+	onBlob func(string, []byte) error) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	prefix := repoKey + "@"
+	keys := make([]string, len(ids))
+	for i, id := range ids {
+		keys[i] = prefix + id
+	}
+	calls := c.objects().blobFlights.Batch(ctx, keys, func(work context.Context, keys []string, put func(string, []byte)) error {
+		missing := newOrderedSet()
+		for _, k := range keys {
+			id := k[len(prefix):]
+			if data, ok := c.objects().Blob(repoKey, id); ok {
+				put(k, data)
+				continue
+			}
+			missing.add(id)
+		}
+		if missing.len() == 0 {
+			return nil
+		}
+		return c.fetchMissingBlobs(work, repoURL, missing, func(id string, data []byte) error {
+			put(prefix+id, data)
+			return nil
+		})
+	})
+	var failed error
+	again := newOrderedSet()
+	err := par.Settle(ctx, calls, func(i int, data []byte, err error) error {
+		switch {
+		case err == nil:
+			return onBlob(ids[i], data)
+		case par.IsCancel(err):
+			again.add(ids[i])
+		case failed == nil:
+			failed = err
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	if failed != nil {
+		return failed
+	}
+	if again.len() > 0 {
+		return c.fetchMissingBlobs(ctx, repoURL, again, onBlob)
+	}
+	return nil
+}
+
+func (c *RemoteClient) fetchMissingBlobs(ctx context.Context, repoURL string, remaining *orderedSet,
+	onBlob func(objectID string, data []byte) error) error {
 	requested := remaining.len()
 
 	var errs []error
@@ -403,7 +482,7 @@ func (c *RemoteClient) fetchBlobBatch(ctx context.Context, repoURL string, batch
 	notFound := fmt.Sprintf("The git repository %s does not have some of the files the package manager asked"+
 		" for; the commit may have been removed from it (for example by a force push). Try"+
 		" again, and if this keeps happening, pick another version of the package.", repoURL)
-	candidates := c.candidateURLs(repoURL)
+	candidates := c.candidateURLs(ctx, repoURL)
 	var errs []error
 
 	for _, url := range candidates {
@@ -421,6 +500,7 @@ func (c *RemoteClient) fetchBlobBatch(ctx context.Context, repoURL string, batch
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
+			noteProxyFailure(ctx, url, repoURL, err)
 			errs = append(errs, c.explain(err, url, repoURL, purpose, notFound))
 			continue
 		}
@@ -478,7 +558,7 @@ func (c *RemoteClient) fetchBlobBatch(ctx context.Context, repoURL string, batch
 // if not empty, explains a server error about missing objects.
 func withProxyFallback[T any](c *RemoteClient, ctx context.Context, repoURL, purpose, notFound string,
 	op func(url string) (T, error)) (T, error) {
-	candidates := c.candidateURLs(repoURL)
+	candidates := c.candidateURLs(ctx, repoURL)
 	var errs []error
 	var zero T
 	for _, url := range candidates {
@@ -489,6 +569,7 @@ func withProxyFallback[T any](c *RemoteClient, ctx context.Context, repoURL, pur
 		if ctx.Err() != nil {
 			return zero, ctx.Err()
 		}
+		noteProxyFailure(ctx, url, repoURL, err)
 		errs = append(errs, c.explain(err, url, repoURL, purpose, notFound))
 	}
 	if len(errs) == 1 {
@@ -682,11 +763,40 @@ func upperFirst(s string) string {
 
 // candidateURLs returns the URLs to try for a repository: the GitHub proxy
 // (if applicable), then the original URL.
-func (c *RemoteClient) candidateURLs(repoURL string) []string {
+func (c *RemoteClient) candidateURLs(ctx context.Context, repoURL string) []string {
+	if githubproxy.Down(ctx) {
+		return []string{repoURL}
+	}
 	if proxied, ok := rewriteGithub(c.GithubProxy, repoURL); ok {
 		return []string{proxied, repoURL}
 	}
 	return []string{repoURL}
+}
+
+// noteProxyFailure skips the proxy for the rest of the operation when it
+// could not be reached.
+func noteProxyFailure(ctx context.Context, url, repoURL string, err error) {
+	if url == repoURL {
+		return
+	}
+	var transport *transportError
+	if isTimeout(err) || (errors.As(err, &transport) && !transport.body) {
+		githubproxy.MarkDown(ctx)
+	}
+}
+
+// isTimeout reports whether a request timed out.
+func isTimeout(err error) bool {
+	var timeout *timeoutError
+	if errors.As(err, &timeout) {
+		return true
+	}
+	var transport *transportError
+	if !errors.As(err, &transport) {
+		return false
+	}
+	var ne net.Error
+	return errors.As(transport.err, &ne) && ne.Timeout()
 }
 
 // rewriteGithub is the URL of a GitHub request sent through the proxy
@@ -777,7 +887,9 @@ func withRemote[T any](c *RemoteClient, ctx context.Context, url string, op func
 		if err == nil {
 			return result, nil
 		}
-		if ctx.Err() != nil {
+		var status *StatusError
+		if ctx.Err() != nil || isTimeout(err) || (errors.As(err, &status) && httpclient.Retryable(status.StatusCode)) {
+			// Reading the advertisement would only wait again.
 			var zero T
 			return zero, err
 		}
@@ -1100,7 +1212,7 @@ func (c *RemoteClient) fetchPack(ctx context.Context, url string, remote remoteI
 func do(ctx context.Context, client *http.Client, req *http.Request, timeout time.Duration) (*http.Response, context.CancelFunc, error) {
 	reqCtx, cancel := context.WithTimeout(ctx, timeout)
 	req = req.WithContext(reqCtx)
-	resp, err := client.Do(req)
+	resp, err := httpclient.Do(client, req, nil)
 	if err != nil {
 		cancel()
 		return nil, nil, classifyNetError(ctx, reqCtx, req.URL.String(), err, false)

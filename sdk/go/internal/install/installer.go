@@ -19,6 +19,7 @@ import (
 	"github.com/LiteLDev/lip/sdk/go/host"
 	"github.com/LiteLDev/lip/sdk/go/internal/archive"
 	"github.com/LiteLDev/lip/sdk/go/internal/doc"
+	"github.com/LiteLDev/lip/sdk/go/internal/hoststream"
 	"github.com/LiteLDev/lip/sdk/go/internal/pathglob"
 	"github.com/LiteLDev/lip/sdk/go/internal/pkgmodel"
 	"github.com/LiteLDev/lip/sdk/go/internal/ref"
@@ -53,11 +54,22 @@ type Installer struct {
 	// so the names Windows cannot hold are refused off Windows too, as the
 	// files are used through Wine there.
 	WindowsNames bool
+	// Storage, when set, holds large extracted archives on disk.
+	Storage *archive.Storage
 
+	shared *Installer
 	barSeq atomic.Int64
 	// caseInsensitive caches whether the file system of each workspace root
 	// ignores case (ignoresCase), once known.
 	caseInsensitive sync.Map
+}
+
+// ForOperation returns an Installer of its own for one operation, which
+// shares the numbering of progress bars with in.
+func (in *Installer) ForOperation(windowsNames bool, storage *archive.Storage) *Installer {
+	return &Installer{Reporter: in.Reporter, Runner: in.Runner, AssetHandler: in.AssetHandler,
+		ProtectedDirs: in.ProtectedDirs, AppName: in.AppName, WindowsNames: windowsNames,
+		Storage: storage, shared: in}
 }
 
 // Options is what InstallContext carries besides the environment.
@@ -68,6 +80,10 @@ type Options struct {
 	// planned before this one leave it (InstallContext.Lock.Packages): their
 	// files are owned by them.
 	Installed []pkgmodel.LockedPackage
+	// Owners, when set, are the owners of the files as the changes planned
+	// before this one leave them, kept by the caller for the whole
+	// operation; Installed is then not read.
+	Owners *FileOwners
 	// DryRun reports the plan and fetches no content.
 	DryRun bool
 	// IgnoreScripts drops the hooks of the package.
@@ -174,6 +190,29 @@ func (r *sourceReader) Open(ctx context.Context, file string) ([]byte, error) {
 	}
 	return data, nil
 }
+
+// OpenStream implements host.StreamArchiveReader.
+func (r *sourceReader) OpenStream(ctx context.Context, file string) (io.ReadCloser, error) {
+	wrap := func(err error) error {
+		if ctx != nil && ctx.Err() != nil {
+			return &lip.Error{Code: lip.CodeTaskCancelled, Message: ctx.Err().Error(), Err: ctx.Err()}
+		}
+		return &lip.Error{Code: lip.CodeOperationFailed, Message: err.Error(), Err: err}
+	}
+	if ctx != nil && ctx.Err() != nil {
+		return nil, wrap(ctx.Err())
+	}
+	rc, err := r.src.Open(file)
+	if err != nil {
+		if errors.Is(err, archive.ErrNoFile) {
+			return nil, &lip.Error{Code: lip.CodeNotFound, Message: err.Error(), Err: err}
+		}
+		return nil, &lip.Error{Code: lip.CodeOperationFailed, Message: err.Error(), Err: err}
+	}
+	return hoststream.Stream(ctx, rc, wrap), nil
+}
+
+var _ host.StreamArchiveReader = (*sourceReader)(nil)
 
 func (r *sourceReader) Close() error { return nil }
 
@@ -310,6 +349,26 @@ func matchesAny(globs []*pathglob.Glob, path string) bool {
 
 func (in *Installer) info(msg string) { orNop(in.Reporter).Info(msg) }
 
+// CheckAssets fails with ERR_PKG_UNSUPPORTED_ASSET when an asset type of
+// the entry of a package is neither built in nor handled.
+func (in *Installer) CheckAssets(identity, version string, entry *pkgmodel.Entry) error {
+	if entry == nil {
+		return nil
+	}
+	for _, asset := range entry.Assets {
+		if asset.Type != pkgmodel.AssetSelf && asset.Type != pkgmodel.AssetZip {
+			if in.AssetHandler == nil || !in.AssetHandler.Handles(string(asset.Type)) {
+				return &Error{
+					Msg: fmt.Sprintf("Cannot install %s: asset type %q is not supported by this host.",
+						label(identity, version), asset.Type),
+					Code: lip.CodeUnsupportedAsset,
+				}
+			}
+		}
+	}
+	return nil
+}
+
 // PlanInstall plans installing the package into the workspace as the view shows
 // it, and adds the planned writes to the view. It validates asset support and
 // obtains every asset first, and, unless DryRun, fetches the content of the
@@ -326,16 +385,8 @@ func (in *Installer) PlanInstall(ctx context.Context, view *View, opts Options, 
 
 	// Early check: fail with ERR_PKG_UNSUPPORTED_ASSET before obtaining assets
 	// or mutating anything if any non-built-in asset type has no handler.
-	for _, asset := range entry.Assets {
-		if asset.Type != pkgmodel.AssetSelf && asset.Type != pkgmodel.AssetZip {
-			if in.AssetHandler == nil || !in.AssetHandler.Handles(string(asset.Type)) {
-				return nil, &Error{
-					Msg: fmt.Sprintf("Cannot install %s: asset type %q is not supported by this host.",
-						lbl, asset.Type),
-					Code: lip.CodeUnsupportedAsset,
-				}
-			}
-		}
+	if err := in.CheckAssets(name, pkg.Version, entry); err != nil {
+		return nil, err
 	}
 
 	// Every asset is obtained before anything is written or run.
@@ -346,7 +397,7 @@ func (in *Installer) PlanInstall(ctx context.Context, view *View, opts Options, 
 			src, err = pkg.Archive, pkg.SelfErr
 		} else if asset.Embedded() {
 			if err = pkg.SelfErr; err == nil {
-				src, err = archive.OpenEmbeddedZip(pkg.Archive, asset.Src)
+				src, err = in.Storage.OpenEmbeddedZip(pkg.Archive, asset.Src)
 			}
 		} else {
 			src, err = pkg.OpenAsset(asset.URLs)
@@ -629,33 +680,19 @@ func (in *Installer) plan(ctx context.Context, pkg *Package, m *mounted, root st
 		}
 	}
 
-	owners := map[string]string{}
 	identity := pkg.Identity()
-	for idx := range opts.Installed {
-		locked := &opts.Installed[idx]
-		lockedIdentity := LockedIdentity(locked)
-		if ref.NamesEqual(lockedIdentity, identity) {
-			continue
-		}
-		for _, recorded := range locked.Files {
-			file := normalizeRelative(recorded)
-			if !isAbsoluteSlash(file) {
-				if long, ok := in.resolveName(root, file, names); ok {
-					file = long
-				}
-			}
-			// Packages are in installation order: the last one recording a
-			// file is its active owner.
-			owners[pathKey(file)] = lockedIdentity
-		}
+	owners := opts.Owners
+	if owners == nil {
+		owners = in.Owners(root, opts.Installed)
 	}
+	ownerOf := func(k string) (string, bool) { return owners.ownerOfKey(k, identity) }
 
 	var conflicts []string
 	for _, k := range order {
 		if targets[k].unowned {
 			continue
 		}
-		if owner, ok := owners[k]; ok && !opts.OverridableOwners[ref.Fold(owner)] {
+		if owner, ok := ownerOf(k); ok && !opts.OverridableOwners[ref.Fold(owner)] {
 			conflicts = append(conflicts, fmt.Sprintf("%s (owned by %s)", first[k], owner))
 		}
 	}
@@ -699,7 +736,7 @@ func (in *Installer) plan(ctx context.Context, pkg *Package, m *mounted, root st
 		}
 
 		// A file this package overrides is written even if it matches preserve.
-		_, isOverride := owners[k]
+		_, isOverride := ownerOf(k)
 		isOverride = isOverride && !s.unowned
 		keep := !isOverride && view.FileExists(full) && (s.skipIfExists || matchesAny(preserve, s.target))
 		plan = append(plan, plannedWrite{
@@ -791,7 +828,10 @@ func (in *Installer) PlanUninstall(ctx context.Context, view *View, opts Options
 		return nil, err
 	}
 
-	activeOwners := in.Owners(root, opts.Installed)
+	activeOwners := opts.Owners
+	if activeOwners == nil {
+		activeOwners = in.Owners(root, opts.Installed)
+	}
 	ownedByAnother := func(path string) bool {
 		owner, ok := activeOwners.OwnerOf(path)
 		return ok && !ref.NamesEqual(owner, identity)
@@ -929,9 +969,18 @@ func (in *Installer) PlanUninstall(ctx context.Context, view *View, opts Options
 		}
 	}
 
-	// 4. Directories that became empty because of the deletions above.
+	// 4. Directories that became empty because of the deletions above. The
+	// walk starts once from each parent directory; an ancestor found not
+	// empty is checked again when a directory below it is deleted later.
+	checked := map[string]bool{}
 	for _, path := range append(append([]string(nil), files...), directories...) {
 		full := fullPath(root, path)
+		if parent, ok := parentDir(full); ok {
+			if checked[pathKey(parent)] {
+				continue
+			}
+			checked[pathKey(parent)] = true
+		}
 		for dir, ok := parentDir(full); ok && isInside(root, dir); dir, ok = parentDir(dir) {
 			if !view.DirectoryExists(dir) {
 				break
@@ -949,7 +998,7 @@ func (in *Installer) PlanUninstall(ctx context.Context, view *View, opts Options
 	}
 
 	// Without hook commands, the workspace is as planned when the deletions
-	// run.
+	// run; Apply skips the step until one has run.
 	if !opts.IgnoreScripts {
 		steps = append(steps, &DeleteMatchesStep{OwnedFiles: ownedToDelete, Purge: purge})
 	}
@@ -1127,7 +1176,8 @@ func (in *Installer) Apply(ctx context.Context, tx *txn.Transaction, plan *Plan,
 	defer closeBars()
 
 	names := make(spellingCache)
-	for _, step := range plan.Steps {
+	for si := 0; si < len(plan.Steps); si++ {
+		step := plan.Steps[si]
 		if _, writing := step.(*WriteStep); !writing {
 			clear(names)
 		}
@@ -1141,6 +1191,7 @@ func (in *Installer) Apply(ctx context.Context, tx *txn.Transaction, plan *Plan,
 				if err := tx.Begin(); err != nil {
 					return nil, err
 				}
+				owners.hooksRan = true
 			}
 			if err := in.runScripts(ctx, pkg, plan.Name, s.Stage, s.Commands, plan.Root); err != nil {
 				return nil, err
@@ -1149,6 +1200,36 @@ func (in *Installer) Apply(ctx context.Context, tx *txn.Transaction, plan *Plan,
 		case *WriteStep:
 			if place == nil {
 				place, counter = in.openPlaceBar(pkg, plan)
+			}
+			if batch := in.batchOf(plan, plan.Steps[si:], owners, names); batch != nil {
+				var count func(int64)
+				if counter != nil {
+					counter.startFile(s.Target)
+					count = counter.add
+				} else {
+					place.update(int64(placed), s.Target)
+				}
+				if i, err := writeBatch(ctx, tx, batch, count); err != nil {
+					if isCancel(err) {
+						return nil, err
+					}
+					return nil, &Error{Msg: fmt.Sprintf("Cannot install %s: the package manager cannot write '%s'.",
+						plan.Name, batch[i].target), Err: err}
+				}
+				for _, b := range batch {
+					names.written(plan.Root, b.target)
+					placed++
+					if b.step.Unowned {
+						continue
+					}
+					owners.Add(b.target, plan.Name)
+					if !ownedSet[pathKey(b.target)] {
+						ownedSet[pathKey(b.target)] = true
+						owned = append(owned, b.target)
+					}
+				}
+				si += len(batch) - 1
+				continue
 			}
 			target := s.Target
 			if !isAbsoluteSlash(target) {
@@ -1279,6 +1360,9 @@ func (in *Installer) Apply(ctx context.Context, tx *txn.Transaction, plan *Plan,
 			removed++
 
 		case *DeleteMatchesStep:
+			if !owners.hooksRan {
+				continue
+			}
 			if err := in.deleteMatches(ctx, plan, s, tx, owners); err != nil {
 				return nil, err
 			}
@@ -1410,9 +1494,14 @@ func (in *Installer) deleteMatches(ctx context.Context, plan *Plan, step *Delete
 			return err
 		}
 	}
+	walked := map[string]bool{}
 	for _, path := range append(deleted, directories...) {
 		full := fullPath(plan.Root, path)
 		for dir, ok := parentDir(full); ok && isInside(plan.Root, dir); dir, ok = parentDir(dir) {
+			if walked[pathKey(dir)] {
+				break
+			}
+			walked[pathKey(dir)] = true
 			if in.isProtectedDir(relativePath(plan.Root, dir)) {
 				break
 			}
@@ -1443,11 +1532,12 @@ func writeFile(ctx context.Context, tx *txn.Transaction, s *WriteStep, full stri
 		return tx.WriteFile(full, &countingReader{ctx: ctx, r: r, add: count})
 	}
 	if s.Reader != nil {
-		data, err := s.Reader.Open(ctx, s.Key)
+		r, err := hoststream.Open(ctx, s.Reader, s.Key)
 		if err != nil {
 			return err
 		}
-		return tx.WriteFile(full, &countingReader{ctx: ctx, r: bytes.NewReader(data), add: count})
+		defer r.Close()
+		return tx.WriteFile(full, &countingReader{ctx: ctx, r: r, add: count})
 	}
 	return tx.WriteFile(full, &countingReader{ctx: ctx, r: bytes.NewReader(s.Bytes), add: count})
 }

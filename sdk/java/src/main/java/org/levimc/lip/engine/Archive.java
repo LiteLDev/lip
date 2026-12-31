@@ -4,7 +4,7 @@ import org.levimc.lip.Cancel;
 import org.levimc.lip.ErrorCodes;
 import org.levimc.lip.LipException;
 import org.levimc.lip.host.ArchiveReader;
-import org.levimc.lip.internal.toml.TextFormats;
+import org.levimc.lip.host.StreamArchiveReader;
 
 import java.io.ByteArrayInputStream;
 import java.io.Closeable;
@@ -12,7 +12,6 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.RandomAccessFile;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -34,7 +33,7 @@ import okio.Okio;
  * a host {@link ArchiveReader} ({@link #fromReader}), or a git archive ({@link Git}).
  */
 abstract class Archive implements Closeable {
-    private Set<String> fileSet;
+    private volatile Set<String> fileSet;
 
     /** The regular files, in archive order. */
     abstract List<String> files();
@@ -44,6 +43,30 @@ abstract class Archive implements Closeable {
 
     /** Makes the files available before they are opened (one request for a git archive). */
     void prefetch(Collection<String> paths) throws PackageException {
+    }
+
+    /** Whether several threads may open and read its files at once. */
+    boolean concurrentReads() {
+        return false;
+    }
+
+    /** The size of the file {@code path}, or -1 when not known. */
+    long size(String path) {
+        return -1;
+    }
+
+    /** The bytes of the file {@code path} where they are stored, or null when they have to be extracted. */
+    Bytes window(String path) throws IOException {
+        return null;
+    }
+
+    /** Whether {@link #check} has something to check of the file {@code path}. */
+    boolean checkable(String path) {
+        return false;
+    }
+
+    /** Extracts the file {@code path} once to check that it is whole. */
+    void check(String path) throws IOException {
     }
 
     @Override
@@ -68,7 +91,7 @@ abstract class Archive implements Closeable {
         return new ReaderView(this);
     }
 
-    static final class ReaderView implements ArchiveReader {
+    static final class ReaderView implements StreamArchiveReader {
         final Archive delegate;
 
         ReaderView(Archive delegate) {
@@ -96,9 +119,32 @@ abstract class Archive implements Closeable {
         }
 
         @Override
+        public InputStream openStream(String file, Cancel cancel) throws LipException {
+            PackageException.checkCancel(cancel);
+            if (!delegate.isFile(file)) {
+                throw new LipException(ErrorCodes.ERR_PKG_NOT_FOUND, file + " is not in the archive");
+            }
+            try {
+                return delegate.open(file);
+            } catch (IOException e) {
+                throw new LipException(ErrorCodes.ERR_PKG_OPERATION_FAILED, "Cannot read " + file + ": " + e.getMessage(), e);
+            }
+        }
+
+        @Override
         public void close() {
             // Lifecycle is managed by Resolver.
         }
+    }
+
+    /** The content of a file of a host's archive: through its stream when it gives one (lip-sdk(3), "host"). */
+    static InputStream hostStream(ArchiveReader reader, String file, Cancel cancel) throws LipException {
+        if (reader instanceof StreamArchiveReader) {
+            InputStream in = ((StreamArchiveReader) reader).openStream(file, cancel);
+            return in == null ? new ByteArrayInputStream(new byte[0]) : in;
+        }
+        byte[] data = reader.open(file, cancel);
+        return new ByteArrayInputStream(data == null ? new byte[0] : data);
     }
 
     /** Wraps a host-supplied {@link ArchiveReader} as an internal {@link Archive}. */
@@ -116,8 +162,7 @@ abstract class Archive implements Closeable {
             @Override
             InputStream open(String path) throws IOException, PackageException {
                 try {
-                    byte[] data = reader.open(path, cancel);
-                    return new ByteArrayInputStream(data == null ? new byte[0] : data);
+                    return hostStream(reader, path, cancel);
                 } catch (LipException e) {
                     throw PackageException.fromHost("Cannot read " + path + " from host archive", e);
                 }
@@ -149,6 +194,23 @@ abstract class Archive implements Closeable {
             }
 
             @Override
+            boolean concurrentReads() {
+                return true;
+            }
+
+            @Override
+            long size(String path) {
+                byte[] b = copy.get(path);
+                return b == null ? -1 : b.length;
+            }
+
+            @Override
+            Bytes window(String path) {
+                byte[] b = copy.get(path);
+                return b == null ? null : Bytes.of(b);
+            }
+
+            @Override
             InputStream open(String path) throws IOException {
                 byte[] b = copy.get(path);
                 if (b == null) throw new IOException(path + " is not in the archive");
@@ -170,6 +232,29 @@ abstract class Archive implements Closeable {
         return f.isDirectory() ? directory(f) : zip(f);
     }
 
+    /**
+     * The archive of a file or directory that the user gave. A large ZIP archive is copied to a temporary file of
+     * {@code cacheDir} first, so that what is installed is what was checked; a small one is held in memory.
+     */
+    static Archive snapshot(File f, File cacheDir) throws PackageException {
+        if (f.isDirectory()) return directory(f);
+        if (cacheDir == null || f.length() <= Bytes.inMemory) return zip(f);
+        try (InputStream in = new FileInputStream(f)) {
+            byte[] head = new byte[4];
+            int n = 0;
+            for (int r; n < 4 && (r = in.read(head, n, 4 - n)) > 0; ) n += r;
+            if (n < 4 || head[0] != 'P' || head[1] != 'K') return zip(f);
+            File tmp = Bytes.spill(in, head, n, cacheDir);
+            try {
+                return zip(Bytes.temporary(tmp), tmp.getPath(), tmp);
+            } catch (PackageException e) {
+                throw invalid(f.getPath(), e.getMessage());
+            }
+        } catch (IOException e) {
+            throw invalid(f.getPath(), String.valueOf(e.getMessage()));
+        }
+    }
+
     /** A directory archive; links are not part of it. */
     static Archive directory(File root) throws PackageException {
         List<String> files = new ArrayList<>();
@@ -178,6 +263,16 @@ abstract class Archive implements Closeable {
             @Override
             List<String> files() {
                 return files;
+            }
+
+            @Override
+            boolean concurrentReads() {
+                return true;
+            }
+
+            @Override
+            long size(String path) {
+                return new File(root, path).length();
             }
 
             @Override
@@ -201,141 +296,121 @@ abstract class Archive implements Closeable {
     }
 
     static Archive zip(File file) throws PackageException {
-        List<String> files;
+        Bytes b;
+        try {
+            b = Bytes.of(file);
+        } catch (IOException | RuntimeException e) {
+            throw invalid(file.getPath(), String.valueOf(e.getMessage()));
+        }
+        return zip(b, file.getPath(), file);
+    }
+
+    /** The ZIP archive in {@code b}, which it closes; {@code file} is where {@code b} is kept, or null. */
+    private static Archive zip(Bytes b, String what, File file) throws PackageException {
+        try {
+            return new ZipArchive(b, what);
+        } catch (ZipArchive.Unsupported e) {
+            if (file == null) {
+                b.close();
+                throw invalid(what, String.valueOf(e.getMessage()));
+            }
+            return platformZip(b, file);
+        } catch (IOException | RuntimeException e) {
+            b.close();
+            throw invalid(what, String.valueOf(e.getMessage()));
+        }
+    }
+
+    /** An archive laid out in a way that only the ZIP reader of the platform reads. */
+    private static Archive platformZip(Bytes b, File file) throws PackageException {
         ZipFile zip = null;
         try {
-            files = scan(file);
             zip = new ZipFile(file);
-            for (String name : files) if (zip.getEntry(name) == null) throw new IOException("entry " + name + " not found");
+            List<String> files = new ArrayList<>();
+            for (java.util.Enumeration<? extends ZipEntry> all = zip.entries(); all.hasMoreElements(); ) {
+                ZipEntry e = all.nextElement();
+                String name = e.getName();
+                if (name.isEmpty() || name.startsWith("/") || name.indexOf('\\') >= 0 || ("/" + name + "/").contains("/../")) {
+                    throw new IOException("invalid entry path '" + name + "'");
+                }
+                if (!e.isDirectory()) files.add(name);
+            }
+            ZipFile z = zip;
+            List<String> list = Collections.unmodifiableList(files);
+            return new Archive() {
+                @Override
+                List<String> files() {
+                    return list;
+                }
+
+                @Override
+                boolean concurrentReads() {
+                    return true;
+                }
+
+                @Override
+                InputStream open(String path) throws IOException {
+                    ZipEntry e = z.getEntry(path);
+                    if (e == null) throw new IOException(path + " is not in " + file);
+                    return z.getInputStream(e);
+                }
+
+                @Override
+                public void close() {
+                    try {
+                        z.close();
+                    } catch (IOException ignored) {
+                    }
+                    b.close();
+                }
+            };
         } catch (IOException | RuntimeException e) {
             if (zip != null) try {
                 zip.close();
             } catch (IOException ignored) {
             }
+            b.close();
             throw invalid(file.getPath(), String.valueOf(e.getMessage()));
         }
-        ZipFile z = zip;
-        List<String> list = Collections.unmodifiableList(files);
-        return new Archive() {
-            @Override
-            List<String> files() {
-                return list;
-            }
-
-            @Override
-            InputStream open(String path) throws IOException {
-                ZipEntry e = z.getEntry(path);
-                if (e == null) throw new IOException(path + " is not in " + file);
-                return z.getInputStream(e);
-            }
-
-            @Override
-            public void close() {
-                try {
-                    z.close();
-                } catch (IOException ignored) {
-                }
-            }
-        };
     }
 
     /**
-     * The ZIP archive that the file {@code path} of {@code outer} is (an embedded asset), copied to a temporary file
-     * that closing deletes: a {@code <N>.tmp} file of the cache directory {@code cacheDir} under a name no other
-     * process uses (lip-userspace(7), "Cache"), never of the system temporary directory.
+     * The ZIP archive that the file {@code path} of {@code outer} is (an embedded asset): read in place when it is
+     * stored uncompressed, else copied to a temporary file that closing deletes: a {@code <N>.tmp} file of the cache
+     * directory {@code cacheDir} under a name no other process uses (lip-userspace(7), "Cache"), never of the system
+     * temporary directory.
      */
     static Archive nested(Archive outer, String path, String what, File cacheDir) throws PackageException {
+        Bytes window;
         File tmp = null;
         try {
-            if (!cacheDir.isDirectory() && !cacheDir.mkdirs() && !cacheDir.isDirectory()) {
-                throw new IOException("cannot create " + cacheDir);
+            window = outer.window(path);
+            if (window != null) {
+                try {
+                    return new ZipArchive(window, what);
+                } catch (ZipArchive.Unsupported e) {
+                    // read from a copy
+                } catch (IOException | RuntimeException e) {
+                    throw new PackageException(PackageException.Kind.INVALID_PACKAGE, null, what + " is not a ZIP archive", e);
+                }
             }
-            tmp = new File(cacheDir, java.util.UUID.randomUUID() + ".tmp");
+            Bytes.temp(cacheDir);
             try (InputStream in = outer.open(path)) {
-                Files.copy(in, tmp.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                tmp = Bytes.spill(in, null, 0, cacheDir);
             }
         } catch (IOException e) {
-            if (tmp != null) tmp.delete();
             throw new PackageException(PackageException.Kind.IO, null, "Cannot read " + what + ": " + e.getMessage(), e);
         }
-        Archive z;
         try {
-            z = zip(tmp);
+            Bytes b;
+            try {
+                b = Bytes.temporary(tmp);
+            } catch (IOException e) {
+                throw invalid(what, String.valueOf(e.getMessage()));
+            }
+            return zip(b, what, tmp);
         } catch (PackageException e) {
-            tmp.delete();
             throw new PackageException(PackageException.Kind.INVALID_PACKAGE, null, what + " is not a ZIP archive", e);
         }
-        File file = tmp;
-        return new Archive() {
-            @Override
-            List<String> files() {
-                return z.files();
-            }
-
-            @Override
-            InputStream open(String p) throws IOException, PackageException {
-                return z.open(p);
-            }
-
-            @Override
-            public void close() {
-                z.close();
-                file.delete();
-            }
-        };
-    }
-
-    private static List<String> scan(File file) throws IOException {
-        try (RandomAccessFile f = new RandomAccessFile(file, "r")) {
-            long len = f.length();
-            byte[] head = new byte[4];
-            if (len < 22) throw new IOException("not a ZIP file");
-            f.readFully(head);
-            if (le(head, 0, 4) != 0x04034b50 && le(head, 0, 4) != 0x06054b50) throw new IOException("not a ZIP file");
-            byte[] tail = new byte[(int) Math.min(len, 65557)];
-            f.seek(len - tail.length);
-            f.readFully(tail);
-            int e = tail.length - 22;
-            while (e >= 0 && le(tail, e, 4) != 0x06054b50) e--;
-            if (e < 0) throw new IOException("no end of central directory");
-            long count = le(tail, e + 10, 2), size = le(tail, e + 12, 4), offset = le(tail, e + 16, 4);
-            if ((count == 0xffff || size == 0xffffffffL || offset == 0xffffffffL) && e >= 20 && le(tail, e - 20, 4) == 0x07064b50) {
-                byte[] z64 = new byte[56];
-                f.seek(le(tail, e - 12, 8));
-                f.readFully(z64);
-                if (le(z64, 0, 4) != 0x06064b50) throw new IOException("bad ZIP64 end of central directory");
-                count = le(z64, 32, 8);
-                size = le(z64, 40, 8);
-                offset = le(z64, 48, 8);
-            }
-            if (size > len || offset > len - size || size > Integer.MAX_VALUE) throw new IOException("bad central directory");
-            byte[] cd = new byte[(int) size];
-            f.seek(offset);
-            f.readFully(cd);
-            List<String> files = new ArrayList<>();
-            int p = 0;
-            for (long i = 0; i < count; i++) {
-                if (p + 46 > cd.length || le(cd, p, 4) != 0x02014b50) throw new IOException("bad central directory entry");
-                int nameLen = (int) le(cd, p + 28, 2), skip = (int) (le(cd, p + 30, 2) + le(cd, p + 32, 2));
-                if (p + 46 + nameLen > cd.length) throw new IOException("bad central directory entry");
-                String name = TextFormats.utf8(Arrays.copyOfRange(cd, p + 46, p + 46 + nameLen));
-                long mode = le(cd, p + 5, 1) == 3 ? le(cd, p + 38, 4) >>> 16 & 0170000 : 0;
-                if (mode != 0 && mode != 0100000 && mode != 0040000) throw new IOException("'" + name + "' is not a regular file or directory");
-                if (name.isEmpty() || name.startsWith("/") || name.indexOf('\\') >= 0 || ("/" + name + "/").contains("/../")) {
-                    throw new IOException("invalid entry path '" + name + "'");
-                }
-                if (!name.endsWith("/") && mode != 0040000) files.add(name);
-                p += 46 + nameLen + skip;
-            }
-            return files;
-        } catch (IllegalArgumentException e) {
-            throw new IOException("an entry path is not UTF-8");
-        }
-    }
-
-    private static long le(byte[] b, int at, int n) {
-        long v = 0;
-        for (int i = n - 1; i >= 0; i--) v = v << 8 | (b[at + i] & 0xff);
-        return v;
     }
 }

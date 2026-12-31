@@ -97,6 +97,7 @@ func RoundTripper(e host.Environment) http.RoundTripper {
 	}
 	if base == nil {
 		t := http.DefaultTransport.(*http.Transport).Clone()
+		t.MaxIdleConnsPerHost = 16
 		t.Proxy = func(req *http.Request) (*url.URL, error) {
 			return ProxyFor(e, req.URL)
 		}

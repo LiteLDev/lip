@@ -1,2 +1,2 @@
-/** Module {@code config}: user and workspace configuration, GitHub proxy and region rules (protocol/lip-sdk.3.scd). */
+/** Module {@code config}: user and workspace configuration, GitHub proxy and region rules. */
 package org.levimc.lip.config;

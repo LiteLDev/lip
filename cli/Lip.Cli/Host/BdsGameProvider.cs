@@ -1,6 +1,7 @@
 using System.IO.Abstractions;
 using System.IO.Compression;
 using Lip.Cli.Infrastructure;
+using Lip.Cli.Internal;
 using Lip.Cli.Modules.Catalog;
 using Lip.Sdk.Host;
 using Lip.Sdk.PackageFile;
@@ -59,13 +60,17 @@ public sealed class BdsGameProvider(
       return Task.FromResult<GameVersion?>(null);
     }
 
-    StateFile? state = PackageFile.ReadState(workspace);
+    return Task.FromResult(GameOf(PackageFile.ReadState(workspace)));
+  }
+
+  /// The game that a state file records.
+  internal static GameVersion? GameOf(StateFile? state) {
     if (state?.Game is not { } record) {
-      return Task.FromResult<GameVersion?>(null);
+      return null;
     }
 
     GameVersion? parsed = Versions.ParseGame(record.Build);
-    return Task.FromResult(parsed is null ? null : parsed with { BuildHint = record.BuildHint });
+    return parsed is null ? null : parsed with { BuildHint = record.BuildHint };
   }
 
   public async Task InstallAsync(
@@ -87,10 +92,7 @@ public sealed class BdsGameProvider(
           + $" {version.Patch ?? version.Release}.");
     }
 
-    string directory = gameBuild == GameBuild.Linux ? "bin-linux" : "bin-win";
-    string archiveUrl =
-        $"https://www.minecraft.net/bedrockdedicatedserver/{directory}/bedrock-server-"
-        + $"{matched.Build.TrimStart('v', 'V')}.zip";
+    string archiveUrl = ServerFileRecord.ArchiveUrl(gameBuild, matched.Build);
 
     if (gameBuild == GameBuild.Windows && _systemPreparer is not null) {
       await _systemPreparer.Prepare(
@@ -98,8 +100,9 @@ public sealed class BdsGameProvider(
     }
 
     Report(progress, ProgressStage.Download, done: false);
-    byte[] zip = await _downloader.Download(archiveUrl);
+    await using Stream zip = await OpenArchive(archiveUrl, cancellationToken);
     cancellationToken.ThrowIfCancellationRequested();
+    using ZipArchive entries = new(zip, ZipArchiveMode.Read, leaveOpen: true);
     Report(progress, ProgressStage.Extract, done: false);
     foreach (string purged in _purge.Skip(gameBuild == GameBuild.Windows ? 0 : 1)) {
       string path = _fs.Path.Join(workspace, purged.TrimEnd('/'));
@@ -110,11 +113,14 @@ public sealed class BdsGameProvider(
       }
     }
 
-    using ZipArchive entries = new(new MemoryStream(zip), ZipArchiveMode.Read);
+    List<string> written = [];
     foreach (ZipArchiveEntry entry in entries.Entries) {
-      if (Target(workspace, entry) is not string target) {
+      cancellationToken.ThrowIfCancellationRequested();
+      if (ServerFileRecord.EntryPath(entry.FullName) is not string name) {
         continue;
       }
+
+      string target = _fs.Path.Join(workspace, name);
 
       if (entry.FullName.EndsWith('/')) {
         _fs.Directory.CreateDirectory(target);
@@ -126,10 +132,18 @@ public sealed class BdsGameProvider(
       }
 
       _fs.Directory.CreateDirectory(_fs.Path.GetDirectoryName(target)!);
-      using (Stream source = entry.Open())
-      using (Stream destination = _fs.File.Create(target)) {
+      try {
+        using Stream source = entry.Open();
+        using Stream destination = _fs.File.Create(target);
         await source.CopyToAsync(destination, cancellationToken);
       }
+      catch (InvalidDataException) {
+        // The next install downloads it again.
+        (_downloader as ICachedFileDownloader)?.Forget(archiveUrl, _fs);
+        throw;
+      }
+
+      written.Add(name);
 
       if (gameBuild == GameBuild.Linux && entry.FullName == WorkspaceProgram.LinuxServerFileName
           && !OperatingSystem.IsWindows()) {
@@ -138,9 +152,62 @@ public sealed class BdsGameProvider(
       }
     }
 
+    await ServerFileRecord.WriteAsync(_fs, workspace, written);
     RunTrace.Write("game", $"Installed the {GameSetup.Name(gameBuild)} server {matched.Build} in {workspace}");
     Report(progress, ProgressStage.Extract, done: true);
     _ = _ui;
+  }
+
+  /// The archive of the server, read from its file in the cache once it is checked, so that
+  /// what is no archive changes nothing in the workspace.
+  private async Task<Stream> OpenArchive(string url, CancellationToken cancellationToken) {
+    if (_downloader is ICachedFileDownloader cached) {
+      return await cached.OpenCachedAsync(
+          url, _fs, (content, unsure, ct) => CheckArchive(url, content, unsure, ct),
+          cancellationToken);
+    }
+
+    MemoryStream bytes = new(await _downloader.Download(url), writable: false);
+    await CheckArchive(url, bytes, everyFile: false, cancellationToken);
+    bytes.Position = 0;
+    return bytes;
+  }
+
+  /// Checks that content is a ZIP archive and, with everyFile, that each of its files is whole.
+  private static async Task CheckArchive(
+      string url, Stream content, bool everyFile, CancellationToken ct) {
+    try {
+      using ZipArchive zip = new(content, ZipArchiveMode.Read, leaveOpen: true);
+      IReadOnlyList<ZipArchiveEntry> entries = zip.Entries;
+      if (!everyFile) {
+        return;
+      }
+
+      byte[] buffer = new byte[81920];
+      foreach (ZipArchiveEntry entry in entries) {
+        ct.ThrowIfCancellationRequested();
+        if (entry.FullName.EndsWith('/') || ServerFileRecord.EntryPath(entry.FullName) is null) {
+          continue;
+        }
+
+        await using Stream stream = entry.Open();
+        Crc32 crc = new();
+        long length = 0;
+        int read;
+        while ((read = await stream.ReadAsync(buffer, ct)) > 0) {
+          crc.Append(buffer.AsSpan(0, read));
+          length += read;
+        }
+
+        if (length != entry.Length || crc.Value != entry.Crc32) {
+          throw new InvalidDataException($"The file '{entry.FullName}' in it is damaged.");
+        }
+      }
+    }
+    catch (InvalidDataException ex) {
+      throw new InvalidDataException(
+          $"The archive of the server from {url} is not a valid ZIP archive: {ex.Message}", ex);
+    }
   }
 
   private static GameBuild BuildOf(string buildHint) => buildHint switch {
@@ -149,16 +216,6 @@ public sealed class BdsGameProvider(
     _ => throw new ArgumentException(
         $"'{buildHint}' is not a build of the server: it is windows or linux.", nameof(buildHint)),
   };
-
-  private string? Target(string workspace, ZipArchiveEntry entry) {
-    string name = entry.FullName.Replace('\\', '/');
-    if (name.Length == 0 || name.StartsWith('/') || name.Contains(':')
-        || name.Split('/').Any(s => s is "." or "..")) {
-      return null;
-    }
-
-    return _fs.Path.Join(workspace, name);
-  }
 
   private static void Report(IReporter progress, ProgressStage stage, bool done) =>
       progress.Progress(new Progress("game", stage, Package: null, ProgressUnit.Bytes, 0, 0, done));

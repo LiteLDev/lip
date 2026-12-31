@@ -47,12 +47,12 @@ filesystem:
     - "<state>/workspaces.json"                      # host (lip); lip-tui(1), "Workspaces"
     - "<state>/**"                                   # host (lip); lip-userspace(7) (files of the daemon)
     - "<daemon>/**"                                  # host (lip); lip-daemon(1), "Endpoint"
-    - "<workspace>/**"                               # lip-workspace(7): state, journal, tooth_lock.json, lip.toml, tooth.json,
+    - "<workspace>/**"                               # lip-workspace(7): .lip/, tooth_lock.json, lip.toml, tooth.json,
                                                      #   self/zip assets (Core SDK); mods/, Bedrock content, server.properties,
                                                      #   allowlist.json, permissions.json, mod configs (host (lip) / AssetHandler)
     - "<arg>/**"                                     # lip(1), "Package arguments"; lip-package(7), "Local paths"; lip-uri(7), "Opening a file"
     - "<install>/install.json"                       # host (lip); lip-self-update(1), FILES
-    - "<install>/**"                                 # host (lip); lip-self-update(1), "Updating" (P, P.old)
+    - "<install>/**"                                 # host (lip); lip-self-update(1), "Updating"
     - "<exe>.old"                                    # host (lip); lip-self-update(1), "Starting"
     - "/Library/Apple/usr/libexec/oah/libRosettaRuntime"  # host (lip); lip-workspace(7), "System dependencies" (macOS)
     - "libgnutls.so.30, libfreetype.so.6, libfontconfig.so.1 (via ld.so)"  # host (lip); lip-workspace(7), "System dependencies" (Linux)
@@ -77,23 +77,18 @@ filesystem:
     #   HKCU|HKLM\Software\Classes\levimc, \lip.<e>, \.<e>\OpenWithProgids (lip-uri(7), "Registration").
   write:
     - "<config>/config.toml"                         # host (lip); config.toml(5); lip-config(1); lip-tui(1), "GitHub reachability"
-    - "<cache>/http-<H>"                             # lip-userspace(7), "Cache"
-    - "<cache>/http-<H>.meta"                        # lip-userspace(7), "Cache"
-    - "<cache>/<N>.tmp"                              # lip-userspace(7), "Cache"
-    - "<cache>/self-update/**"                       # host (lip); lip-self-update(1)
+    - "<cache>/**"                                   # lip-userspace(7), "Cache"; host (lip): lip-self-update(1)
     - "<data>/**"                                    # host (lip); lip-userspace(7), "Data directory" (Wine of lip, VC++ runtime directory)
-    - "<state>/workspaces.json"                      # host (lip); lip-tui(1), "Workspaces" (atomically, via .tmp)
+    - "<state>/workspaces.json"                      # host (lip); lip-tui(1), "Workspaces"
     - "<state>/**"                                   # host (lip); lip-userspace(7) (files of the daemon)
-    - "<daemon>/**"                                  # host (lip); lip-daemon(1), "Endpoint" (mode 0700; daemon.sock 0600)
+    - "<daemon>/**"                                  # host (lip); lip-daemon(1), "Endpoint" (accessible only to its user)
     - "<workspace>/**"                               # lip-workspace(7), "Installing and uninstalling" (self/zip in Core SDK;
                                                      #   mcmod/Bedrock content/pack activation via host AssetHandler);
                                                      #   host (lip): lip-tui(1), "Configuration", "Package file"
-    - "<workspace>/.lip/**"                          # lip-workspace(7), "The .lip directory": state.json(.tmp), lock,
-                                                     #   server.lock, journal, logs/, wine/, overrides/, local/;
-                                                     #   host (lip): config.toml
+    - "<workspace>/.lip/**"                          # lip-workspace(7), "The .lip directory"; host (lip): config.toml
     - "<workspace>/lip.toml"                         # lip-pkg(1); lip-compatibility(7), "lip pkg migrate"; host (lip): lip-tui(1)
     - "<arg>"                                        # host (lip); lip-pkg(1), "lip pkg export" <FILE>, via a temporary file beside it
-    - "<install>/**"                                 # host (lip); lip-self-update(1), "Updating" (P.tmp -> P, P -> P.old)
+    - "<install>/**"                                 # host (lip); lip-self-update(1), "Updating"
   create:
     - "<config>/"                                    # host (lip); config.toml(5)
     - "<cache>/**"                                   # lip-userspace(7), "Cache"
@@ -105,13 +100,12 @@ filesystem:
     - "<arg>"                                        # host (lip); lip-pkg(1), "lip pkg export"
     - "<install>/**"                                 # host (lip); lip-self-update(1)
   delete:
+    - "<cache>/**"                                   # lip-userspace(7), "Cache"; host (lip): lip-self-update(1)
     - "<cache>"                                      # lip-cache(1) (the whole directory)
-    - "<cache>/http-<H>, <cache>/http-<H>.meta, <cache>/<N>.tmp"  # lip-userspace(7), "Cache"
-    - "<cache>/self-update/**"                       # host (lip); lip-self-update(1)
     - "<config>/liprc.json"                          # host (lip); lip-compatibility(7), "liprc.json"
     - "<daemon>/daemon.sock"                         # host (lip); lip-daemon(1), "Exiting"
     - "<workspace>/**"                               # lip-workspace(7), "Installing and uninstalling" (owned files, purge globs), "Atomicity"
-    - "<workspace>/.lip/**"                          # lip-workspace(7) (journal, state.json.tmp, overrides/, local/, logs/)
+    - "<workspace>/.lip/**"                          # lip-workspace(7), "The .lip directory"
     - "<workspace>/tooth_lock.json"                  # lip-compatibility(7), "tooth_lock.json"
     - "<workspace>/tooth.json"                       # lip-compatibility(7), "lip pkg migrate"
     - "<install>/**.old"                             # host (lip); lip-self-update(1), "Updating"
@@ -134,17 +128,16 @@ network:
     - "https://<repo>.git/git-upload-pack"                         # lip-package(7), "Remote repositories" (any host)
     # GitHub
     - "https://github.com:443/LiteLDev/lip.git/info/refs?service=git-upload-pack"  # lip-tui(1), "GitHub reachability"
-    - "https://github.com:443/LiteLDev/lip/releases/download/*"   # host (lip); lip-self-update(1), "asset"
-    - "https://*.githubusercontent.com:443/*"                      # config.toml(5), "GitHub requests" (redirects of downloads)
-    - "https://<github_proxy>/<GitHub-URL>"                        # config.toml(5), "github_proxy" (user-configured, any host/scheme)
+    - "https://github.com:443/LiteLDev/lip/releases/download/*"   # host (lip); lip-self-update(1), "Terms"
+    - "https://*.githubusercontent.com:443/*"                      # config.toml(5), "User configuration" (redirects of downloads)
+    - "https://<github_proxy>/<GitHub-URL>"                        # config.toml(5), "User configuration" (user-configured, any host/scheme)
     - "https://gh-proxy.org:443/https://github.com/*"              # config.toml(5), automatic proxy (mainland China)
     # Mojang / Microsoft
     - "https://www.minecraft.net:443/bedrockdedicatedserver/bin-win/*"    # host (lip); lip-package(7), "The server"
     - "https://www.minecraft.net:443/bedrockdedicatedserver/bin-linux/*"  # host (lip); lip-package(7), "The server"
     # CurseForge
     - "https://api.curseforge.com:443/v1/*"                        # host (lip); lip-package(7), "CurseForge"; lip-tui(1), "CurseForge"
-    # System dependencies: "Which files these are is not defined here" (lip-workspace(7),
-    # "System dependencies"); the code pins these. The two Wine builds come from repositories of
+    # System dependencies (lip-workspace(7), "System dependencies"); the code pins their files. The two Wine builds come from repositories of
     # individuals, against the rule that no download of lip depends on an individual; to be moved to
     # a host of LiteLDev.
     - "https://github.com:443/Kron4ek/Wine-Builds/releases/download/11.21/*"         # host (lip); Wine of lip, Linux x64
@@ -208,7 +201,7 @@ subprocess:
   exec:
     # Arbitrary commands, declared by packages: the strings of `hooks` of every package installed or
     # uninstalled, run after the user confirms them, unless --no-hooks or run_hooks = false.
-    - "<hook commands of packages> via: cmd /s /c \"<command>\" (Windows); sh -c <command>, sh found through ${PATH} (elsewhere)"  # host (lip); lip-workspace(7), "hook command", "Confirming hook commands"
+    - "<hook commands of packages> via: cmd /s /c \"<command>\" (Windows); sh -c <command>, sh found through ${PATH} (elsewhere)"  # host (lip); lip-workspace(7), "Running programs", "Confirming hook commands"
     - "<wine> cmd /s /c <command> (a hook command of a Windows platform, lip not on Windows)"  # host (lip); lip-workspace(7), "Running programs"
     # The server of the workspace (a binary that a package installed):
     - "<workspace>/bedrock_server_mod.exe"           # host (lip); lip-run(1)
@@ -216,8 +209,8 @@ subprocess:
     - "<workspace>/bedrock_server"                   # host (lip); lip-run(1) (Linux x64 only)
     - "<wine> <workspace>/bedrock_server[_mod].exe"  # host (lip); lip-run(1); lip-workspace(7), "Running programs"
     - "<wine>"                                       # host (lip); lip-workspace(7), "System dependencies" (below <data>)
-    - "/usr/sbin/softwareupdate --install-rosetta --agree-to-license"  # host (lip); lip-workspace(7), "Installing Rosetta 2"
-    - "msiexec /i <cache>/self-update/lip-V-<platform>.msi /qn /norestart (elevated with runas for scope machine)"  # host (lip); lip-self-update(1)
+    - "/usr/sbin/softwareupdate --install-rosetta --agree-to-license"  # host (lip); lip-workspace(7), "System dependencies"
+    - "msiexec /i <cache>/self-update/lip-V-<platform>.msi /qn /norestart (elevated with runas for scope machine)"  # host (lip); lip-self-update(1), "Updating"
     - "LeviLauncher[.exe] --uri <link>"              # host (lip); lip-uri(7), "Opening a link of the client"
     - "<exe> --daemon"                               # host (lip); lip-daemon(1), "Carrying out a command" (start a daemon)
     - "/bin/sh -c '\"$0\" \"$@\" </dev/null >/dev/null 2>&1 &' <exe> --daemon"  # host (lip); lip-daemon(1), "Carrying out a command" (not Windows)
@@ -225,21 +218,20 @@ subprocess:
     - "open <URL> (macOS); xdg-open <URL> (elsewhere); the shell (Windows): an http(s) URL of a mod"  # host (lip); lip-tui(1), "Catalogue"
     - "/usr/sbin/scutil --proxy"                     # host (lip); lip(1), ENVIRONMENT (the proxy of the system on macOS)
   ipc:
-    - "pipe://./lip-<SID>"                         # host (lip); lip-daemon(1), "Endpoint" (Windows named pipe \\.\pipe\lip-<SID>, owner-only)
-    - "unix://<daemon>/daemon.sock"                # host (lip); lip-daemon(1), "Endpoint" (Unix domain socket, mode 0600)
-    - "flock://<workspace>/.lip/lock"              # lip-workspace(7), "Workspace lock" (flock LOCK_EX | CreateFileW share mode 0)
-    - "flock://<workspace>/.lip/server.lock"       # host (lip); lip-workspace(7), "Server lock" (flock LOCK_EX | CreateFileW share mode 0)
+    - "pipe://./lip-<SID>"                         # host (lip); lip-daemon(1), "Endpoint" (Windows; accessible only to its user)
+    - "unix://<daemon>/daemon.sock"                # host (lip); lip-daemon(1), "Endpoint" (elsewhere; accessible only to its user)
+    - "lock://<workspace>/.lip/lock"               # lip-workspace(7), "Workspace lock"
+    - "lock://<workspace>/.lip/server.lock"        # host (lip); lip-workspace(7), "Server lock"
     - "stdio://subprocess"                         # host (lip); lip-daemon(1); lip-run(1), "Standard streams" (pipes to hooks, server, wine)
-    - "signal://process"                           # host (lip); lip(1); lip-run(1), "Stopping", "Attaching" (SIGINT/SIGTERM/SIGHUP/SIGKILL/TerminateProcess)
+    - "signal://process"                           # host (lip); lip(1); lip-run(1), "Stopping", "Attaching"
 
 system:
-  clock: true    # lip-catalog(7) (10-minute freshness, If-Modified-Since); lip-userspace(7) (meta "fetched");
-                 # journal(5) ("Begin" time); lip-run(1) (5 s wait, 10 s stop, 5 restarts in 10 min);
-                 # lip-tui(1) (10 s reachability timeout); lip-daemon(1) (idle exit); lip.toml(5) (Scriban templates may read the date)
-  random: true   # names of .tmp files that no other process uses (lip-userspace(7), "Cache"; GUIDs in code);
-                 # not named as randomness by protocol/
+  clock: true    # lip-catalog(7), "Files" (10 minutes); lip-run(1) (5 s wait, 10 s stop, 5 restarts in 10 min);
+                 # lip-tui(1) (10 s reachability timeout); lip-daemon(1) (idle exit); lip.toml(5) (templates may read
+                 # the date); the time that an operation started
+  random: true   # names of files that no other process uses
   hardware:
-    - "operating system and processor architecture of the process"     # host (lip); lip-self-update(1), "platform of lip"; lip-workspace(7)
+    - "operating system and processor architecture of the process"     # host (lip); lip-self-update(1), "Terms"; lip-workspace(7)
     - "Rosetta 2 presence (macOS arm64)"                                # host (lip); lip-workspace(7), "System dependencies"
     - "terminal: whether stdin/stdout/stderr are terminals, terminal size, key input"  # host (lip); lip(1); lip-daemon(1); lip-tui(1)
     - "identity of the user: Windows SID / owner of the named pipe"     # host (lip); lip-daemon(1), "Endpoint"

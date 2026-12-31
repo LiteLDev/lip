@@ -4,7 +4,6 @@ import org.levimc.lip.host.ProgressStage;
 import org.levimc.lip.host.ProgressUnit;
 import org.levimc.lip.internal.toml.TextFormats;
 
-import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.EOFException;
 import java.io.IOException;
@@ -15,10 +14,14 @@ import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.zip.DataFormatException;
 import java.util.zip.Inflater;
 
@@ -59,16 +62,29 @@ final class Git {
         }
     }
 
+    private static final Parallel.Flights<Map<String, String>> TREES = new Parallel.Flights<>();
+    private static final Parallel.Flights<Map<String, Obj>> BLOBS = new Parallel.Flights<>();
+    private static final int BATCH = 512;
+
     private final Http http;
     /** Whether a repository URL (as sent, proxied or not) supports {@code filter}. */
-    private final Map<String, Boolean> filter = new HashMap<>();
+    private final Map<String, Boolean> filter;
 
     Git(Http http) {
         this.http = http;
+        this.filter = http.memo.filter;
     }
 
     static String url(String repo) {
         return "https://" + repo + ".git";
+    }
+
+    private static String treeKey(String repo, String commit) {
+        return "tree " + Resolver.key(repo) + " " + commit;
+    }
+
+    private static String blobKey(String repo, String id) {
+        return "blob " + Resolver.key(repo) + " " + id;
     }
 
     /** The branches and tags of the remote repository {@code repo} (a module path). */
@@ -84,72 +100,212 @@ final class Git {
         List<String> args = new ArrayList<>();
         args.add("peel");
         for (String p : prefixes) args.add("ref-prefix " + p);
-        return http.withProxy(url(repo), base -> {
-            capabilities(base);
-            return post(base, "ls-refs", args, (in, length) -> {
-                List<Ref> refs = new ArrayList<>();
-                for (byte[] line; (line = pkt(in)) != FLUSH; ) {
-                    String[] f = text(line).split(" ");
-                    if (f.length < 2 || !f[0].matches("[0-9a-f]{40}")) throw new IOException("bad ls-refs line '" + text(line) + "'");
-                    String commit = f[0];
-                    for (int i = 2; i < f.length; i++) if (f[i].startsWith("peeled:")) commit = f[i].substring(7);
-                    boolean wanted = false;
-                    for (String p : prefixes) wanted |= f[1].startsWith(p);
-                    if (wanted && (f[1].startsWith("refs/heads/") || f[1].startsWith("refs/tags/"))) refs.add(new Ref(f[1], commit));
-                }
-                return refs;
-            });
-        });
+        return http.withProxy(url(repo), base -> command(base, f -> post(base, "ls-refs", args, (in, length) -> {
+            List<Ref> refs = new ArrayList<>();
+            for (byte[] line; (line = pkt(in)) != FLUSH; ) {
+                String[] f2 = text(line).split(" ");
+                if (f2.length < 2 || !f2[0].matches("[0-9a-f]{40}")) throw new IOException("bad ls-refs line '" + text(line) + "'");
+                String commit = f2[0];
+                for (int i = 2; i < f2.length; i++) if (f2[i].startsWith("peeled:")) commit = f2[i].substring(7);
+                boolean wanted = false;
+                for (String p : prefixes) wanted |= f2[1].startsWith(p);
+                if (wanted && (f2[1].startsWith("refs/heads/") || f2[1].startsWith("refs/tags/"))) refs.add(new Ref(f2[1], commit));
+            }
+            return refs;
+        })));
+    }
+
+    private interface Command<T> {
+        T run(boolean filter) throws IOException, PackageException;
+    }
+
+    /**
+     * Sends a command assuming a server with protocol version 2 and partial fetches. When that fails, other than by
+     * a timeout or an unreachable server, the capabilities are read and the command is sent as they allow.
+     */
+    private <T> T command(String base, Command<T> c) throws IOException, PackageException {
+        Boolean known = filter.get(base);
+        if (known != null) return c.run(known);
+        try {
+            return c.run(true);
+        } catch (IOException e) {
+            PackageException.checkCancel(http.cancel);
+            if (Http.unreachable(e)) throw e;
+            return c.run(capabilities(base));
+        }
     }
 
     /**
      * The git archive of {@code commit} of {@code repo}; one whose tree breaks package 1 is INVALID_PACKAGE.
-     * Only its file list is kept: the trees are dropped after the walk, and a blob is held from its
-     * fetch until it is opened, so archives read while resolving cost no more than their paths.
+     * A blob is held from its fetch until the archive is closed.
      */
     Archive archive(String repo, String commit, String pkg) throws PackageException {
-        Map<String, Obj> got = fetch(repo, Arrays.asList(commit), true, pkg);
-        Obj c = got.get(commit);
-        if (c == null || c.type != COMMIT || !text(c.data).startsWith("tree ")) {
-            throw new PackageException(PackageException.Kind.INVALID_PACKAGE, null, commit + " of " + repo + " is not a commit");
-        }
-        Map<String, String> files = new LinkedHashMap<>();
-        walk(got, repo, text(c.data).substring(5, 45), "", files);
-        Map<String, Obj> blobs = new HashMap<>(); // sent with the commit by a server without filter
-        for (String id : files.values()) if (got.get(id) != null && got.get(id).type == BLOB) blobs.put(id, got.get(id));
-        List<String> paths = new ArrayList<>(files.keySet());
-        return new Archive() {
-            @Override
-            List<String> files() {
-                return paths;
-            }
-
-            @Override
-            void prefetch(Collection<String> wanted) throws PackageException {
-                List<String> ids = new ArrayList<>();
-                for (String p : wanted) {
-                    String id = files.get(p);
-                    if (id != null && !blobs.containsKey(id) && !ids.contains(id)) ids.add(id);
+        Map<String, Storage.Blob> blobs = new ConcurrentHashMap<>(); // sent with the commit by a server without filter
+        String key = treeKey(repo, commit);
+        Map<String, String> files = ObjectStore.get(key);
+        if (files == null) {
+            files = TREES.run(key + " " + http.route(), http.cancel, shared -> {
+                Map<String, String> known = ObjectStore.get(key);
+                if (known != null) return known;
+                Map<String, Obj> got = new Git(http.with(shared)).fetch(repo, Arrays.asList(commit), true, pkg);
+                Obj c = got.get(commit);
+                if (c == null || c.type != COMMIT || !text(c.data).startsWith("tree ") || c.data.length < 45) {
+                    throw new PackageException(PackageException.Kind.INVALID_PACKAGE, null, commit + " of " + repo + " is not a commit");
                 }
-                if (!ids.isEmpty()) blobs.putAll(fetch(repo, ids, false, pkg));
-            }
-
-            @Override
-            InputStream open(String path) throws IOException, PackageException {
-                prefetch(Arrays.asList(path));
-                Obj blob = blobs.remove(files.get(path));
-                if (blob == null || blob.type != BLOB) throw new IOException("the server did not send " + path);
-                return new ByteArrayInputStream(blob.data);
-            }
-
-            @Override
-            public void close() {
-                blobs.clear();
-            }
-        };
+                Map<String, String> tree = new LinkedHashMap<>();
+                walk(got, repo, text(c.data).substring(5, 45), "", tree);
+                long size = 64;
+                for (Map.Entry<String, String> e : tree.entrySet()) {
+                    size += 2L * e.getKey().length() + 200;
+                    Obj o = got.get(e.getValue());
+                    if (o != null && o.type == BLOB && !blobs.containsKey(e.getValue())) {
+                        ObjectStore.put(blobKey(repo, e.getValue()), o.data, o.data.length);
+                        blobs.put(e.getValue(), http.memo.storage.keep(o.data));
+                    }
+                }
+                Map<String, String> fixed = Collections.unmodifiableMap(tree);
+                ObjectStore.put(key, fixed, size);
+                return fixed;
+            });
+        }
+        return new GitArchive(repo, pkg, files, blobs);
     }
 
-    private void walk(Map<String, Obj> objects, String repo, String tree, String prefix, Map<String, String> out) throws PackageException {
+    /** The files of one commit. */
+    final class GitArchive extends Archive {
+        final String repo, pkg;
+        private final Map<String, String> files;
+        private final Map<String, Storage.Blob> blobs;
+        private final List<String> paths;
+
+        GitArchive(String repo, String pkg, Map<String, String> files, Map<String, Storage.Blob> blobs) {
+            this.repo = repo;
+            this.pkg = pkg;
+            this.files = files;
+            this.blobs = blobs;
+            this.paths = Collections.unmodifiableList(new ArrayList<>(files.keySet()));
+        }
+
+        @Override
+        List<String> files() {
+            return paths;
+        }
+
+        @Override
+        boolean concurrentReads() {
+            return true;
+        }
+
+        private Storage.Blob blob(String id) {
+            Storage.Blob b = blobs.get(id);
+            if (b != null) return b;
+            byte[] data = ObjectStore.get(blobKey(repo, id));
+            if (data == null) return null;
+            blobs.put(id, b = http.memo.storage.keep(data));
+            return b;
+        }
+
+        /** Adds the blobs of {@code wanted} that have to be fetched to {@code ids}. */
+        void missing(Collection<String> wanted, Set<String> ids) {
+            for (String p : wanted) {
+                String id = files.get(p);
+                if (id != null && blob(id) == null) ids.add(id);
+            }
+        }
+
+        void take(Map<String, Obj> got) {
+            for (String id : files.values()) {
+                Obj o = got.get(id);
+                if (o != null && o.type == BLOB && !blobs.containsKey(id)) blobs.put(id, http.memo.storage.keep(o.data));
+            }
+        }
+
+        @Override
+        void prefetch(Collection<String> wanted) throws PackageException {
+            Set<String> ids = new LinkedHashSet<>();
+            missing(wanted, ids);
+            if (!ids.isEmpty()) take(blobs(repo, new ArrayList<>(ids), pkg));
+        }
+
+        @Override
+        long size(String path) {
+            String id = files.get(path);
+            Storage.Blob b = id == null ? null : blobs.get(id);
+            return b == null ? -1 : b.size();
+        }
+
+        @Override
+        Bytes window(String path) {
+            String id = files.get(path);
+            Storage.Blob b = id == null ? null : blobs.get(id);
+            return b == null ? null : b.bytes();
+        }
+
+        @Override
+        InputStream open(String path) throws IOException, PackageException {
+            String id = files.get(path);
+            if (id == null) throw new IOException("the server did not send " + path);
+            Storage.Blob b = blob(id);
+            if (b == null) {
+                prefetch(Arrays.asList(path));
+                b = blob(id);
+            }
+            if (b == null) throw new IOException("the server did not send " + path);
+            return b.open();
+        }
+
+        @Override
+        public void close() {
+            blobs.clear();
+        }
+    }
+
+    /** Fetches the blobs that the archives want, in one request per repository. */
+    void prefetch(Map<GitArchive, ? extends Collection<String>> wanted) throws PackageException {
+        Map<String, Set<String>> ids = new LinkedHashMap<>();
+        Map<String, List<GitArchive>> byRepo = new LinkedHashMap<>();
+        for (Map.Entry<GitArchive, ? extends Collection<String>> e : wanted.entrySet()) {
+            String k = Resolver.key(e.getKey().repo);
+            Set<String> s = ids.get(k);
+            if (s == null) {
+                ids.put(k, s = new LinkedHashSet<>());
+                byRepo.put(k, new ArrayList<>());
+            }
+            byRepo.get(k).add(e.getKey());
+            e.getKey().missing(e.getValue(), s);
+        }
+        List<Parallel.Task> tasks = new ArrayList<>();
+        for (Map.Entry<String, Set<String>> e : ids.entrySet()) {
+            if (e.getValue().isEmpty()) continue;
+            List<GitArchive> archives = byRepo.get(e.getKey());
+            tasks.add(() -> {
+                Map<String, Obj> got = blobs(archives.get(0).repo, new ArrayList<>(e.getValue()), archives.get(0).pkg);
+                for (GitArchive a : archives) a.take(got);
+            });
+        }
+        Parallel.each(tasks, http.cancel);
+    }
+
+    private Map<String, Obj> blobs(String repo, List<String> ids, String pkg) throws PackageException {
+        Map<String, Obj> all = new HashMap<>();
+        for (int i = 0; i < ids.size(); i += BATCH) {
+            List<String> batch = new ArrayList<>(ids.subList(i, Math.min(ids.size(), i + BATCH)));
+            List<String> sorted = new ArrayList<>(batch);
+            Collections.sort(sorted);
+            String key = Resolver.key(repo) + " " + http.route() + " " + String.join(",", sorted);
+            all.putAll(BLOBS.run(key, http.cancel, shared -> {
+                Map<String, Obj> got = new Git(http.with(shared)).fetch(repo, batch, false, pkg);
+                for (String id : batch) {
+                    Obj o = got.get(id);
+                    if (o != null && o.type == BLOB) ObjectStore.put(blobKey(repo, id), o.data, o.data.length);
+                }
+                return got;
+            }));
+        }
+        return all;
+    }
+
+    private static void walk(Map<String, Obj> objects, String repo, String tree, String prefix, Map<String, String> out) throws PackageException {
         Obj t = objects.get(tree);
         if (t == null || t.type != TREE) {
             throw new PackageException(PackageException.Kind.NETWORK, null, "The server of " + repo + " did not send the tree " + tree);
@@ -177,17 +333,15 @@ final class Git {
 
     /** Fetches {@code ids}: a commit with its trees ({@code commit}), or blobs; returns the objects by id. */
     private Map<String, Obj> fetch(String repo, List<String> ids, boolean commit, String pkg) throws PackageException {
-        return http.withProxy(url(repo), base -> {
+        return http.withProxy(url(repo), base -> command(base, partial -> {
             List<String> args = new ArrayList<>(Arrays.asList("no-progress", "ofs-delta"));
             if (commit) {
                 args.add("deepen 1");
-                if (capabilities(base)) args.add("filter blob:none");
-            } else {
-                capabilities(base);
+                if (partial) args.add("filter blob:none");
             }
             for (String id : ids) args.add("want " + id);
             args.add("done");
-            return post(base, "fetch", args, (in, length) -> {
+            Map<String, Obj> got = post(base, "fetch", args, (in, length) -> {
                 for (byte[] line; (line = pkt(in)) != FLUSH; ) {
                     if (line == DELIM || line == END) continue;
                     String section = text(line);
@@ -199,7 +353,17 @@ final class Git {
                 }
                 throw new IOException("the fetch response has no packfile");
             });
-        });
+            if (commit && partial && !filter.containsKey(base)) {
+                // A server that sends blobs all the same ignores the filter.
+                for (Obj o : got.values()) {
+                    if (o.type == BLOB) {
+                        filter.put(base, false);
+                        break;
+                    }
+                }
+            }
+            return got;
+        }));
     }
 
     /** Reads the capability advertisement of {@code base}; returns whether {@code fetch} supports {@code filter}. */
@@ -313,10 +477,18 @@ final class Git {
         byte[] head = in.bytes(12);
         if (!text(Arrays.copyOf(head, 4)).equals("PACK") || head[7] != 2 && head[7] != 3) throw new IOException("not a git pack");
         long count = (head[8] & 0xffL) << 24 | (head[9] & 0xff) << 16 | (head[10] & 0xff) << 8 | head[11] & 0xff;
+        try {
+            return readObjects(in, count, bar, pkg);
+        } catch (IOException | PackageException | RuntimeException e) {
+            if (in.reported > 0) Http.progress(http.listener, bar, ProgressStage.GIT_FETCH, pkg, ProgressUnit.OBJECTS, in.offset, 0, true);
+            throw e;
+        }
+    }
+
+    private Map<String, Obj> readObjects(PackInput in, long count, String bar, String pkg) throws IOException, PackageException {
         Map<Long, Obj> byOffset = new HashMap<>();
         Map<String, Obj> byId = new HashMap<>();
         List<Object[]> deltas = new ArrayList<>(); // {offset, base offset or base id, delta}
-        long reported = 0;
         for (long i = 0; i < count; i++) {
             long offset = in.offset;
             int c = in.read(), type = c >> 4 & 7;
@@ -341,14 +513,15 @@ final class Git {
                 byOffset.put(offset, o);
                 byId.put(id(o), o);
             }
-            if (in.offset - reported >= 256 * 1024) {
+            if (in.offset - in.reported >= 256 * 1024) {
                 PackageException.checkCancel(http.cancel);
-                Http.progress(http.listener, bar, ProgressStage.GIT_FETCH, pkg, ProgressUnit.OBJECTS, reported = in.offset, 0, false);
+                Http.progress(http.listener, bar, ProgressStage.GIT_FETCH, pkg, ProgressUnit.OBJECTS, in.reported = in.offset, 0, false);
             }
         }
         byte[] digest = in.sha1.digest(), trailer = in.bytes(20);
         if (!Arrays.equals(digest, trailer)) throw new IOException("the pack's checksum does not match");
         Http.progress(http.listener, bar, ProgressStage.GIT_FETCH, pkg, ProgressUnit.OBJECTS, in.offset, in.offset, true);
+        in.reported = 0;
         for (boolean progress = true; progress && !deltas.isEmpty(); ) {
             progress = false;
             for (int i = 0; i < deltas.size(); i++) {
@@ -372,7 +545,7 @@ final class Git {
         final MessageDigest sha1;
         final byte[] buf = new byte[65536];
         int pos, lim;
-        long offset;
+        long offset, reported;
 
         PackInput(InputStream in) {
             this.in = in;

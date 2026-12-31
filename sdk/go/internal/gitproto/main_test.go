@@ -4,6 +4,9 @@ import (
 	"fmt"
 	"os"
 	"testing"
+	"time"
+
+	"github.com/LiteLDev/lip/sdk/go/internal/httpclient"
 )
 
 // testPackDir is the RemoteClient.TempDir of the tests that have no
@@ -17,6 +20,7 @@ func TestMain(m *testing.M) {
 		os.Exit(1)
 	}
 	testPackDir = dir
+	httpclient.RetryBackoff = time.Millisecond
 	code := m.Run()
 	os.RemoveAll(dir)
 	os.Exit(code)

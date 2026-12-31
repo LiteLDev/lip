@@ -39,8 +39,8 @@ func (e *BusyError) Unwrap() error { return e.Err }
 
 // Mutex is the workspace lock (protocol/lip-workspace.7.scd, "Workspace lock"):
 // the file <root>/.lip/lock held open without sharing on Windows, and under an
-// exclusive flock elsewhere. The file is never deleted. A killed process
-// releases it with its handles.
+// exclusive flock elsewhere, on Linux with a record lock beside it. The file is
+// never deleted. A killed process releases it with its handles.
 type Mutex struct {
 	f    *os.File
 	path string

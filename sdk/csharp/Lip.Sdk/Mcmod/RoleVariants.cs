@@ -120,7 +120,7 @@ internal static class RoleVariants {
 
     PackageFileDocument document;
     try {
-      document = PackageFileParser.Parse(manifest);
+      document = RecordedManifests.Parse(manifest);
     }
     catch (PackageFormatException) {
       return PackageOrigin.PackageFile;
@@ -134,17 +134,6 @@ internal static class RoleVariants {
     }
 
     return PackageOrigin.Unknown;
-  }
-
-  /// Whether an entry of the package file of a manifest depends on a role variant.
-  public static bool DependsOnRole(JsonElement manifest) {
-    try {
-      return PackageFileParser.Parse(manifest).Variants.Values.Any(
-          entries => entries.Any(e => e.Dependencies.Any(d => IsRole(d.Source.Variant))));
-    }
-    catch (PackageFormatException) {
-      return false;
-    }
   }
 
   /// The key that tells two builds of one package (rule 2): the folded "X" for a role variant

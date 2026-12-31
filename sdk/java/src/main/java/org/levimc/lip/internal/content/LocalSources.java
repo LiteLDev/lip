@@ -116,7 +116,7 @@ public final class LocalSources {
      */
     public static File importArchive(File workspace, String displayName, Opener opener) throws IOException {
         File base = localDir(workspace);
-        if (!base.isDirectory() && !base.mkdirs()) throw new IOException("cannot create " + base);
+        if (!base.isDirectory() && !base.mkdirs() && !base.isDirectory()) throw new IOException("cannot create " + base);
         File tmp = new File(base, ".tmp-" + UUID.randomUUID());
         try {
             MessageDigest digest = sha256();
@@ -139,7 +139,7 @@ public final class LocalSources {
             throw new IOException(folder.name() + " is not a folder");
         }
         File base = localDir(workspace);
-        if (!base.isDirectory() && !base.mkdirs()) throw new IOException("cannot create " + base);
+        if (!base.isDirectory() && !base.mkdirs() && !base.isDirectory()) throw new IOException("cannot create " + base);
         File tmp = new File(base, ".tmp-" + UUID.randomUUID());
         try {
             MessageDigest digest = sha256();
@@ -157,7 +157,13 @@ public final class LocalSources {
     /** Moves {@code tmp} to {@code base/<h>} unless that file exists; returns it. */
     private static File store(File base, File tmp, String h) throws IOException {
         File dest = new File(base, h);
-        if (!dest.isFile()) Files.move(tmp.toPath(), dest.toPath(), StandardCopyOption.REPLACE_EXISTING);
+        if (!dest.isFile()) {
+            try {
+                Files.move(tmp.toPath(), dest.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            } catch (IOException e) {
+                if (!dest.isFile()) throw e; // another import of the same content was first
+            }
+        }
         return dest;
     }
 
@@ -166,21 +172,36 @@ public final class LocalSources {
      * {@code <workspace>/.lip/local/<sha256>} and returns that file.
      */
     public static File importEntries(File workspace, java.util.Map<String, byte[]> entries) throws IOException {
+        java.util.Map<String, Opener> openers = new java.util.LinkedHashMap<>();
+        for (java.util.Map.Entry<String, byte[]> e : entries.entrySet()) openers.put(e.getKey(), bytes(e.getValue()));
+        return importStreams(workspace, openers);
+    }
+
+    /** An opener of {@code data}. */
+    public static Opener bytes(byte[] data) {
+        return () -> new java.io.ByteArrayInputStream(data == null ? new byte[0] : data);
+    }
+
+    /** As {@link #importEntries}, copying each entry from its stream to the file. */
+    public static File importStreams(File workspace, java.util.Map<String, Opener> entries) throws IOException {
         File base = localDir(workspace);
-        if (!base.isDirectory() && !base.mkdirs()) throw new IOException("cannot create " + base);
+        if (!base.isDirectory() && !base.mkdirs() && !base.isDirectory()) throw new IOException("cannot create " + base);
         File tmp = new File(base, ".tmp-" + UUID.randomUUID());
         try {
             MessageDigest digest = sha256();
             List<String> keys = new ArrayList<>(entries.keySet());
             java.util.Collections.sort(keys);
-            try (OutputStream out = new DigestOutputStream(new FileOutputStream(tmp), digest);
+            try (OutputStream out = new DigestOutputStream(new java.io.BufferedOutputStream(new FileOutputStream(tmp), 65536), digest);
                  ZipOutputStream zip = new ZipOutputStream(out)) {
+                byte[] buf = new byte[65536];
                 for (String key : keys) {
                     ZipEntry e = new ZipEntry(key);
                     e.setTime(entryTime());
                     zip.putNextEntry(e);
-                    byte[] data = entries.get(key);
-                    if (data != null && data.length > 0) zip.write(data);
+                    try (InputStream in = entries.get(key).open()) {
+                        if (in == null) throw new IOException("cannot open " + key);
+                        for (int n; (n = in.read(buf)) >= 0; ) zip.write(buf, 0, n);
+                    }
                     zip.closeEntry();
                 }
                 zip.finish();
@@ -191,14 +212,23 @@ public final class LocalSources {
         }
     }
 
-    /** Zips a directory into deterministic ZIP bytes in memory (used for wrapping adopted content). */
-    public static byte[] zipDirectoryToBytes(File directory) throws IOException {
-        java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream();
-        try (ZipOutputStream zip = new ZipOutputStream(baos)) {
+    /**
+     * Writes a deterministic ZIP archive of a directory to {@code to} (used for wrapping adopted content), with the
+     * fastest compression, as such content is often large.
+     */
+    public static void zipDirectory(File directory, File to) throws IOException {
+        try (ZipOutputStream zip = new ZipOutputStream(new java.io.BufferedOutputStream(new FileOutputStream(to), 65536))) {
+            zip.setLevel(java.util.zip.Deflater.BEST_SPEED);
             zipTree(fileNode(directory), zip, "", 0);
             zip.finish();
         }
-        return baos.toByteArray();
+    }
+
+    /** A new temporary file name in the store of {@code workspace}, which is created when missing. */
+    public static File tempFile(File workspace) throws IOException {
+        File base = localDir(workspace);
+        if (!base.isDirectory() && !base.mkdirs() && !base.isDirectory()) throw new IOException("cannot create " + base);
+        return new File(base, ".tmp-" + UUID.randomUUID());
     }
 
     /**

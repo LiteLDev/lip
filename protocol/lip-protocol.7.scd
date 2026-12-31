@@ -10,7 +10,7 @@ The lip protocol is the content of the directory *protocol/* of this repository:
 
 It governs *lip*, the command-line program of this repository, and the lip SDKs for C# (*sdk/csharp*), Go (*sdk/go*) and Java (*sdk/java*), on which LeviLauncher and LeviLauncher for Android are built: every behavior of them that it describes, they have, whichever of them carries it out. The fixtures of *tests/sdk/conformance/* hold cases of it that each of them must pass.
 
-The program that embeds an SDK is its *host*: *lip* for the SDK for C#, and the launchers for the SDKs for Go and Java (*lip-sdk*(3), "Terms"). The SDKs are the generic, game-agnostic core of the package manager protocol that is the same on every system; what depends on the system or on the host application—such as installing and running the game, finding the directories of the user, reading the proxy, the time zone or the locales of the system, running programs, preparing Wine, handling non-built-in asset types (*mcmod*, *mcpack*, *mcaddon*, *mcworld*), resolving third-party package sources (such as CurseForge) and local content packages, browsing the catalogue, editing mod configurations or server files, exporting modpacks and writing mod load order—is done by the host, integrating with the SDK through the interfaces that *lip-sdk*(3), "Host interfaces" defines. A page, or a part of one, that says it binds *lip* as a host binds *lip*, and not the SDKs.
+The program that embeds an SDK is its *host*: *lip* for the SDK for C#, and the launchers for the SDKs for Go and Java. What depends on the system, the game or the application is done by the host (*lip-sdk*(3)). A page, or a part of one, that says it binds *lip* as a host binds *lip*, and not the SDKs.
 
 ## Interfaces
 
@@ -44,9 +44,9 @@ The interfaces of the protocol are:
 :  The effect manifest of Protocol Coding
 :  *protocol/install.sh/effects.yaml*
 
-*lip-sdk*(3) defines the one API of the three SDKs: its modules, operations, data types, errors, progress records and host interfaces. Every item of *lip-sdk*(3) is declared by all three SDKs, and an SDK declares no public item that *lip-sdk*(3) lacks, other than the forms that its language requires (*lip-sdk*(3), "Spelling"). The declarations of *protocol/sdk/* define the API of each SDK in its language: its public types and members, their names and signatures, spelled from *lip-sdk*(3) as its "Spelling" defines; what calling them does is what the pages define. A public type or member of an SDK that *protocol/sdk/* does not declare is not part of its API.
+A public type or member of an SDK that *protocol/sdk/* does not declare is not part of its API (*lip-sdk*(3)).
 
-*protocol/effects.yaml* lists every file, network endpoint, environment variable, program, clock, randomness and output stream that *lip* and the SDKs may use; they use no other. An entry marked *host (lip)* may be used by *lip* only, as a host; an SDK uses only the others, through its host (*lip-sdk*(3), "Effects"). What they do with each is what the pages define. *protocol/install.sh/effects.yaml* does the same for *install.sh*.
+*protocol/effects.yaml* lists every file, network endpoint, environment variable, program, clock, randomness and output stream that *lip* and the SDKs may use; they use no other. An entry marked *host (lip)* may be used by *lip* only. *protocol/install.sh/effects.yaml* does the same for *install.sh*.
 
 ## Pages
 
@@ -59,6 +59,8 @@ The pages are written in scdoc(5), and laid out as manual pages (man-pages(7) <h
 Every statement of a page is a requirement, with two exceptions: "should" states a recommendation, and "may" states a permission.
 
 "Not defined here" means not defined by the page that says it.
+
+The protocol states what a caller, a user, a package author or another program can observe of *lip* and the SDKs, and the scope of what they may touch (*protocol/effects.yaml*). It does not state how they do it: which locks, system calls, temporary files, internal formats or order of internal steps an implementation uses is its own matter, as long as every statement of the pages holds. Implementations that share files with each other agree on their format outside the protocol (*sdk/INTERNALS.md*).
 
 ## Terms
 
@@ -91,7 +93,7 @@ A *TOML file* is a TOML <https://toml.io/en/v1.0.0> document in UTF-8, read as t
 
 A *JSON file* is a JSON <https://www.rfc-editor.org/info/rfc8259> text in UTF-8, with no two members of the same name in an object. The JSON schemas (*\*.schema.json*) are JSON Schemas (draft-07) written as JSON files, and constrain its value.
 
-A file is *written atomically* by writing its whole content to another file in the same directory, whose name ends in *.tmp*, then renaming that file to its name.
+A file is *written atomically* when a process that reads it, at any time, reads either its whole old content or its whole new content.
 
 # SEE ALSO
 
@@ -149,9 +151,6 @@ File formats (section 5):
 |  *state.json*(5)
 :  The state file of a workspace.
 :  *state.schema.json*
-|  *journal*(5)
-:  The journal of a workspace, and recovery from it.
-:[
 |  *lip-modorder*(5)
 :  The load order of the mods of an instance of a launcher.
 :[

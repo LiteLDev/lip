@@ -11,13 +11,15 @@ import (
 )
 
 // EngineOptions configures the environment of an Engine (protocol/lip-sdk.3.scd,
-// "engine"): Side is "server" or "client".
+// "engine"): Side is "server" or "client". Concurrent lets operations on one
+// workspace overlap (protocol/lip-sdk.3.scd, "Concurrent operations").
 type EngineOptions struct {
 	Side               string   `json:"side"`
 	Platform           string   `json:"platform"`
 	GithubProxy        *string  `json:"githubProxy,omitempty"`
 	LegacyRoleVariants bool     `json:"legacyRoleVariants"`
 	ProtectedDirs      []string `json:"protectedDirs,omitempty"`
+	Concurrent         bool     `json:"concurrent,omitempty"`
 }
 
 // Open opens an Engine for workspace in the environment of options with host
@@ -50,6 +52,7 @@ func Open(workspace string, opts EngineOptions, h host.Host) (*Engine, error) {
 		Platform:           opts.Platform,
 		LegacyRoleVariants: opts.LegacyRoleVariants,
 		ProtectedDirs:      slices.Clone(opts.ProtectedDirs),
+		Concurrent:         opts.Concurrent,
 		Game:               h.GameProvider,
 		Runner:             h.CommandRunner,
 		Confirmer:          h.Confirmer,

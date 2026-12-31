@@ -7,7 +7,7 @@
 //
 //	Resolver.ResolveLazy(ctx, source, range, onDiagnostic) Sequence
 //	Candidate  identity, version, variant, commit, archive key, source Ref,
-//	           dependencies, ModName (may download)
+//	           dependencies
 //	Ref        text, remote repository (Spec), with a git ref (Pinned),
 //	           repository (Target), variant
 //	Constraint nil (any version), Range (VersionRange) or ExactVersion; the

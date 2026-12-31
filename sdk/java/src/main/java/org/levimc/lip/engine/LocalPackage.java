@@ -14,6 +14,8 @@ public final class LocalPackage {
     final File path;
     final Map<String, byte[]> archiveEntries;
     final String side, platform;
+    /** Whether the archive was too large to hold, so that storing it reads it again. */
+    boolean reread;
 
     public LocalPackage(String id, String version, String name, String type, byte[] manifest) {
         this(id, version, name, type, manifest == null ? new byte[0] : manifest.clone(), null, null, null, null);

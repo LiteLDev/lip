@@ -6,6 +6,8 @@ import (
 
 	"github.com/LiteLDev/lip/sdk/go/internal/archive"
 	"github.com/LiteLDev/lip/sdk/go/internal/graph"
+	"github.com/LiteLDev/lip/sdk/go/internal/par"
+	"github.com/LiteLDev/lip/sdk/go/internal/pkgmodel"
 	"github.com/LiteLDev/lip/sdk/go/internal/ref"
 )
 
@@ -37,6 +39,49 @@ type speculation struct {
 	stop       chan struct{} // closed when the last scope ends; nil outside one
 	prefetched map[string]bool
 	slots      chan struct{}
+	// ctx ends with the reads ahead when the phase of the call ends.
+	ctx    context.Context
+	cancel context.CancelFunc
+	wg     sync.WaitGroup
+	ended  bool
+}
+
+// background runs fn in the background until stopSpeculation.
+func (r *resolver) background(fn func(ctx context.Context)) {
+	sp := &r.spec
+	sp.mu.Lock()
+	defer sp.mu.Unlock()
+	if sp.ended {
+		return
+	}
+	if sp.ctx == nil {
+		sp.ctx, sp.cancel = context.WithCancel(r.ctx)
+	}
+	ctx := sp.ctx
+	sp.wg.Go(func() {
+		_ = par.Safe(func() error { fn(ctx); return nil })
+	})
+}
+
+// stopSpeculation cancels the reads ahead and waits for them.
+func (r *resolver) stopSpeculation() {
+	sp := &r.spec
+	sp.mu.Lock()
+	sp.ended = true
+	if sp.cancel != nil {
+		sp.cancel()
+	}
+	sp.mu.Unlock()
+	sp.wg.Wait()
+}
+
+// mayReadAhead reports whether source may be read in the background: a
+// remote repository, or, with Concurrent, a source of the SourceProvider.
+func (r *resolver) mayReadAhead(source ref.Ref) bool {
+	if source.Kind != ref.KindSpec || isGameID(source.Target) || pkgmodel.IsInternalID(source.Target) {
+		return false
+	}
+	return r.parallelHost || !r.provider.IsProvided(source.Target)
 }
 
 // quietKey marks a context whose git reads report no progress.
@@ -112,8 +157,14 @@ func (r *resolver) Prefetch(source graph.Ref, rng graph.Constraint) {
 }
 
 func (r *resolver) prefetchSource(source ref.Ref, rng graph.Constraint, stop chan struct{}) {
-	if source.Kind != ref.KindSpec {
+	if !r.mayReadAhead(source) {
 		return
+	}
+	// A dependency that an installed package satisfies is not read.
+	if rng != nil && source.GitRef == nil {
+		if v, ok := r.localDeps[ref.Fold(ref.Identity(source.Target, source.Variant))]; ok && rng.Contains(v) {
+			return
+		}
 	}
 	key := source.String() + " "
 	if rng != nil {
@@ -127,15 +178,15 @@ func (r *resolver) prefetchSource(source ref.Ref, rng graph.Constraint, stop cha
 	r.spec.prefetched[key] = true
 	slots := r.spec.slots
 	r.spec.mu.Unlock()
-	go r.prefetchFirst(source, rng, stop, slots)
+	r.background(func(ctx context.Context) { r.prefetchFirst(ctx, source, rng, stop, slots) })
 }
 
-func (r *resolver) prefetchFirst(source ref.Ref, rng graph.Constraint, stop, slots chan struct{}) {
+func (r *resolver) prefetchFirst(ctx context.Context, source ref.Ref, rng graph.Constraint, stop, slots chan struct{}) {
 	select {
 	case slots <- struct{}{}:
 	case <-stop:
 		return
-	case <-r.ctx.Done():
+	case <-ctx.Done():
 		return
 	}
 	var first *candidate
@@ -144,8 +195,8 @@ func (r *resolver) prefetchFirst(source ref.Ref, rng graph.Constraint, stop, slo
 		if isClosed(stop) {
 			return
 		}
-		seq := &sequence{r: r, w: walk{source: source, rng: rng, speculative: true, ctx: quiet(r.ctx), stop: stop}}
-		c, err := seq.nextCandidate(r.ctx)
+		seq := &sequence{r: r, w: walk{source: source, rng: rng, speculative: true, ctx: quiet(ctx), stop: stop}}
+		c, err := seq.nextCandidate(ctx)
 		if err != nil || c == nil {
 			return
 		}
@@ -171,8 +222,11 @@ func (r *resolver) prefetchTag(spec, variant string, v specVersion) {
 	if stop == nil {
 		return
 	}
-	ctx := quiet(r.ctx)
-	go func() {
+	if !r.parallelHost && r.provider.IsProvided(spec) {
+		return
+	}
+	r.background(func(ctx context.Context) {
+		ctx = quiet(ctx)
 		if isClosed(stop) {
 			return
 		}
@@ -180,19 +234,62 @@ func (r *resolver) prefetchTag(spec, variant string, v specVersion) {
 		if r.provider.IsProvided(spec) && variant != "" {
 			archKey = spec + "#" + variant + "@" + v.Tag
 		}
-		a, err := r.archives.do(archKey, func() (*archiveHandle, error) {
+		a, err := r.archives.doCtx(ctx, archKey, func() (*archiveHandle, error) {
 			return r.provider.OpenVersion(ctx, spec, variant, v)
 		})
 		if err != nil || isClosed(stop) {
 			return
 		}
-		_, _ = r.documents.do(a.Key, func() (*packageDocument, error) {
+		_, _ = r.documents.doCtx(ctx, a.Key, func() (*packageDocument, error) {
 			if f := r.onRead.Load(); f != nil {
 				(*f)(a.Key)
 			}
 			return readArchive(a)
 		})
-	}()
+	})
+}
+
+// readAhead starts reading the first candidates of independent sources in
+// parallel, so that resolving them one after another finds them read. The
+// returned function ends it.
+func (r *resolver) readAhead(sources []ref.Ref) func() {
+	var todo []ref.Ref
+	for _, s := range sources {
+		if s.Kind == ref.KindURL {
+			if p, ok := r.provider.(*provider); ok && p.session != nil {
+				todo = append(todo, s)
+			}
+		} else if r.mayReadAhead(s) {
+			todo = append(todo, s)
+		}
+	}
+	if len(todo) < 2 {
+		return func() {}
+	}
+	end := r.BeginSpeculation()
+	stop := r.stopped()
+	r.spec.mu.Lock()
+	slots := r.spec.slots
+	r.spec.mu.Unlock()
+	for _, s := range todo {
+		if s.Kind == ref.KindURL {
+			r.background(func(ctx context.Context) {
+				select {
+				case slots <- struct{}{}:
+				case <-stop:
+					return
+				case <-ctx.Done():
+					return
+				}
+				defer func() { <-slots }()
+				seq := &sequence{r: r, w: walk{source: s, speculative: true, ctx: quiet(ctx), stop: stop}}
+				_, _ = seq.nextCandidate(ctx)
+			})
+			continue
+		}
+		r.prefetchSource(s, nil, stop)
+	}
+	return end
 }
 
 // lookAhead reads ahead the archives that follow the one a sequence of a

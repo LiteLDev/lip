@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net;
 using System.Runtime.InteropServices;
+using System.Text;
 using Lip.Sdk.Config;
 using Lip.Sdk.Host;
 
@@ -11,17 +12,22 @@ namespace Lip.Cli.Host;
 /// Windows, the display language and the format locale of the user, elsewhere LC_ALL,
 /// LC_MESSAGES and LANG of the invocation (protocol/config.toml.5.scd, "Region"); the proxy of the
 /// system; the environment variables of the invocation; and the HTTP transport.
-public sealed class LipEnvironment : IEnvironment {
-  private readonly Invocation _invocation;
-  private readonly HttpMessageHandler _transport;
+public sealed class LipEnvironment(Invocation invocation) : IEnvironment {
+  /// The variables that decide the proxy of an invocation (protocol/lip.1.scd, ENVIRONMENT).
+  private static readonly string[] s_proxyVariables = [
+    "http_proxy", "HTTP_PROXY", "https_proxy", "HTTPS_PROXY", "all_proxy", "ALL_PROXY",
+    "no_proxy", "NO_PROXY", "GATEWAY_INTERFACE",
+  ];
 
-  public LipEnvironment(Invocation invocation) {
-    _invocation = invocation;
-    _transport = new OpenSslCheckingHandler(new SocketsHttpHandler {
-      Proxy = new InvocationProxy(this),
-      UseProxy = true,
-    });
-  }
+  private const int MaxTransports = 16;
+
+  // The transports of the process by the proxy settings they were made for, so that the
+  // commands of a daemon reuse connections without using the proxy of another client.
+  private static readonly Dictionary<string, HttpMessageHandler> s_transports =
+      new(StringComparer.Ordinal);
+
+  private readonly Invocation _invocation = invocation;
+  private HttpMessageHandler? _transport;
 
   public string AppName => "lip";
 
@@ -74,7 +80,8 @@ public sealed class LipEnvironment : IEnvironment {
     }
   }
 
-  public HttpMessageHandler Transport => _transport;
+  public HttpMessageHandler Transport =>
+      LazyInitializer.EnsureInitialized(ref _transport, SharedTransport);
 
   public string? GetEnv(string name) => _invocation.GetEnvironmentVariable(name);
 
@@ -98,6 +105,43 @@ public sealed class LipEnvironment : IEnvironment {
     return proxy;
   }
 
+  private HttpMessageHandler SharedTransport() {
+    Dictionary<string, string> settings = new(StringComparer.Ordinal);
+    StringBuilder key = new();
+    foreach (string name in s_proxyVariables) {
+      string? value = GetEnv(name);
+      if (value is not null) {
+        settings[name] = value;
+      }
+
+      key.Append(value is null ? "-" : $"{value.Length}:{value}").Append(';');
+    }
+
+    string id = key.ToString();
+    lock (s_transports) {
+      if (s_transports.TryGetValue(id, out HttpMessageHandler? shared)) {
+        return shared;
+      }
+
+      HttpMessageHandler transport = new SharedHandler(new SocketsHttpHandler {
+        Proxy = new InvocationProxy(new Invocation("", settings) {
+          OpenStandardInput = () => Stream.Null,
+          OpenStandardOutput = () => Stream.Null,
+          OpenStandardError = () => Stream.Null,
+        }.Environment),
+        UseProxy = true,
+        PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+      });
+      if (s_transports.Count >= MaxTransports) {
+        // Commands still using a forgotten transport keep it until they end.
+        s_transports.Clear();
+      }
+
+      s_transports[id] = transport;
+      return transport;
+    }
+  }
+
   /// Whether this invocation is in mainland China (protocol/config.toml.5.scd, "Region").
   public bool IsMainlandChina() => Config.IsMainlandChina(TimeZone, Locales);
 
@@ -113,12 +157,15 @@ public sealed class LipEnvironment : IEnvironment {
     return $"{os}-{architecture}";
   }
 
-  private sealed class OpenSslCheckingHandler(HttpMessageHandler inner) : DelegatingHandler(inner) {
+  private sealed class SharedHandler(HttpMessageHandler inner) : DelegatingHandler(inner) {
     protected override Task<HttpResponseMessage> SendAsync(
         HttpRequestMessage request, CancellationToken cancellationToken) {
       OpenSsl.EnsureLoadable();
       return base.SendAsync(request, cancellationToken);
     }
+
+    // Other commands use it too.
+    protected override void Dispose(bool disposing) { }
   }
 
   private sealed class InvocationProxy(LipEnvironment env) : IWebProxy {

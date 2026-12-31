@@ -48,7 +48,7 @@ final class Hooks {
     }
 
     /**
-     * The hooks hash: the lowercase hexadecimal SHA-256 of the UTF-8 octets of the RFC 8785 (JCS) text of the object
+     * The hooks hash (sdk/INTERNALS.md, "Hooks hash"): the lowercase hexadecimal SHA-256 of the UTF-8 octets of the RFC 8785 (JCS) text of the object
      * with the members pre_install, post_install, pre_uninstall and post_uninstall, each an array of strings.
      */
     public static String hash(List<String> preInstall, List<String> postInstall, List<String> preUninstall, List<String> postUninstall) {

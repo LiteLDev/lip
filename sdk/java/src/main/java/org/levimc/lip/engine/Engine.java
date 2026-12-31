@@ -33,6 +33,7 @@ import org.levimc.lip.internal.toml.TextFormats;
 import org.levimc.lip.versions.GameVersion;
 import org.levimc.lip.versions.Versions;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
@@ -78,6 +79,12 @@ public final class Engine implements Closeable {
     private SourceProvider sourceProvider;
     private Confirmer confirmer = Confirmer.UNATTENDED;
     private volatile Reporter reporter = HostInternals.NOOP_REPORTER;
+    private boolean concurrent;
+    /** The tag lists of the last plan, for the operation that follows it on this engine. */
+    private final java.util.concurrent.atomic.AtomicReference<Map<String, Object>> plannedTags =
+            new java.util.concurrent.atomic.AtomicReference<>();
+    private volatile long plannedAt;
+    private static final long PLANNED_TAGS_NANOS = 60L * 1000000000L;
 
     Engine(File workspace, Cache cache, OkHttpClient client, String devicePlatform, String githubProxy) {
         this(workspace, cache, client, devicePlatform, githubProxy, Collections.<String>emptyList(), null);
@@ -100,6 +107,8 @@ public final class Engine implements Closeable {
     }
 
     File workspaceRoot() { return root; }
+    Cache cache() { return cache; }
+    OkHttpClient httpClient() { return client; }
     String devicePlatform() { return devicePlatform; }
     List<String> protectedDirs() { return protectedDirs; }
     boolean isLegacyRoleVariants() { return legacyRoleVariants; }
@@ -109,6 +118,30 @@ public final class Engine implements Closeable {
     SourceProvider sourceProvider() { return sourceProvider; }
     Confirmer currentConfirmer() { return confirmer; }
     Reporter currentReporter() { return reporter; }
+
+    Engine concurrent(boolean on) {
+        this.concurrent = on;
+        return this;
+    }
+
+    boolean isConcurrent() {
+        return concurrent;
+    }
+
+    Journal lock(Cancel cancel) throws PackageException {
+        return concurrent ? Journal.lockWaiting(root, cancel) : Journal.lock(root);
+    }
+
+    Map<String, Object> takePlannedTags() {
+        Map<String, Object> tags = plannedTags.getAndSet(null);
+        if (tags == null || System.nanoTime() - plannedAt > PLANNED_TAGS_NANOS) return Collections.emptyMap();
+        return tags;
+    }
+
+    void keepPlannedTags(Map<String, Object> tags) {
+        plannedAt = System.nanoTime();
+        plannedTags.set(tags.isEmpty() ? null : tags);
+    }
 
     Engine side(String side) {
         checkSide(side);
@@ -238,7 +271,12 @@ public final class Engine implements Closeable {
         Reporter reporter = this.reporter;
         PackageException.checkCancel(cancel);
         Http.progress(reporter, "cache_clean", ProgressStage.CACHE_CLEAN, "", ProgressUnit.FILES, 0, 0, false);
-        cache.clean();
+        try {
+            cache.clean();
+        } catch (PackageException | RuntimeException e) {
+            Http.progress(reporter, "cache_clean", ProgressStage.CACHE_CLEAN, "", ProgressUnit.FILES, 0, 0, true);
+            throw e;
+        }
         Http.progress(reporter, "cache_clean", ProgressStage.CACHE_CLEAN, "", ProgressUnit.FILES, 1, 1, true);
     }
 
@@ -254,7 +292,7 @@ public final class Engine implements Closeable {
     boolean recoverWithResult(Cancel cancel) throws PackageException {
         Reporter listener = this.reporter;
         PackageException.checkCancel(cancel);
-        try (Journal j = Journal.lock(root)) {
+        try (Journal j = lock(cancel)) {
             if (!Journal.exists(root)) return false;
             j.recover(listener);
             return true;
@@ -271,7 +309,7 @@ public final class Engine implements Closeable {
         PackageException.checkCancel(cancel);
         if (assetHandler == null) return Collections.emptyList();
         List<String> adopted = new ArrayList<>();
-        try (Journal journal = Journal.lock(root)) {
+        try (Journal journal = lock(cancel)) {
             if (Journal.exists(root)) journal.recover(listener);
             File stateFile = new File(root, StateFile.PATH);
             if (!stateFile.exists() && new File(root, TOOTH_LOCK).exists()) return adopted;
@@ -339,17 +377,24 @@ public final class Engine implements Closeable {
     }
 
     private File storeAdoptedContent(AdoptedContent item) throws IOException {
-        Map<String, byte[]> entries = new LinkedHashMap<>();
-        entries.put(Manifest.FILE, item.manifest());
+        Map<String, LocalSources.Opener> entries = new LinkedHashMap<>();
+        entries.put(Manifest.FILE, LocalSources.bytes(item.manifest()));
         File contentPath = item.contentPath();
         String contentFileName = item.contentFileName();
-        if (contentPath != null && contentFileName != null && !contentFileName.isEmpty()) {
-            byte[] contentBytes = contentPath.isDirectory()
-                    ? LocalSources.zipDirectoryToBytes(contentPath)
-                    : Files.readAllBytes(contentPath.toPath());
-            entries.put(contentFileName, contentBytes);
+        File zipped = null;
+        try {
+            if (contentPath != null && contentFileName != null && !contentFileName.isEmpty()) {
+                if (contentPath.isDirectory()) {
+                    zipped = LocalSources.tempFile(root);
+                    LocalSources.zipDirectory(contentPath, zipped);
+                }
+                File content = zipped != null ? zipped : contentPath;
+                entries.put(contentFileName, () -> new FileInputStream(content));
+            }
+            return LocalSources.importStreams(root, entries);
+        } finally {
+            if (zipped != null) zipped.delete();
         }
-        return LocalSources.importEntries(root, entries);
     }
 
     /**
@@ -361,7 +406,7 @@ public final class Engine implements Closeable {
         PackageException.checkCancel(cancel);
         String prefix = normalizePathPrefix(pathPrefix);
         if (prefix == null) return false;
-        try (Journal journal = Journal.lock(root)) {
+        try (Journal journal = lock(cancel)) {
             if (Journal.exists(root)) journal.recover(listener);
             StateFile old = load(null);
             if (old == null) return true;
@@ -513,22 +558,40 @@ public final class Engine implements Closeable {
             }
             Manifest m = Manifest.parseToml(pp.manifest());
             Map<String, byte[]> entries = null;
+            boolean reread = false;
             ArchiveReader reader = pp.archive();
             if (reader != null) {
                 entries = new LinkedHashMap<>();
+                long held = 0;
                 try {
                     for (String f : reader.files()) {
                         PackageException.checkCancel(cancel);
-                        entries.put(f, reader.open(f, cancel));
+                        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+                        try (java.io.InputStream in = Archive.hostStream(reader, f, cancel)) {
+                            byte[] buf = new byte[65536];
+                            for (int n; (n = in.read(buf)) >= 0; ) {
+                                held += n;
+                                if (held > Storage.budget) {
+                                    reread = true;
+                                    break;
+                                }
+                                out.write(buf, 0, n);
+                            }
+                        }
+                        if (reread) break;
+                        entries.put(f, out.toByteArray());
                     }
                 } finally {
                     reader.close();
                 }
+                if (reread) entries = null;
             }
             String name = pp.name() != null ? pp.name() : infoName(m);
             String type = pp.contentType() != null && !pp.contentType().isEmpty()
                     ? pp.contentType() : LocalPackage.PACKAGE;
-            return new LocalPackage(m.id, m.version, name, type, pp.manifest(), abs, entries, side, plat);
+            LocalPackage local = new LocalPackage(m.id, m.version, name, type, pp.manifest(), abs, entries, side, plat);
+            local.reread = reread;
+            return local;
         } catch (LipException e) {
             throw e;
         } catch (IOException | IllegalArgumentException e) {
@@ -552,6 +615,7 @@ public final class Engine implements Closeable {
         if (p == null) {
             throw new PackageException(PackageException.Kind.INVALID_ARGUMENT, null, "LocalPackage is required");
         }
+        if (p.reread) return storeAgain(p, cancel);
         try {
             if (p.archiveEntries != null) {
                 Map<String, byte[]> entries = new LinkedHashMap<>();
@@ -574,16 +638,51 @@ public final class Engine implements Closeable {
         }
     }
 
+    /** Stores a package too large to hold since {@link #readLocal}: its provider gives it again, streamed to disk. */
+    private File storeAgain(LocalPackage p, Cancel cancel) throws LipException {
+        ProvidedPackage pp = sourceProvider == null ? null : sourceProvider.readLocal(p.path, p.side, p.platform, cancel);
+        if (pp == null || pp.manifest() == null || pp.archive() == null) {
+            throw new PackageException(PackageException.Kind.LOCAL_NOT_A_PACKAGE, p.path.getPath(), p.path + " is not a package");
+        }
+        Archive a = Archive.fromReader(pp.archive(), cancel);
+        try {
+            if (!java.util.Arrays.equals(pp.manifest(), p.manifest())) {
+                throw new PackageException(PackageException.Kind.IO, p.path.getPath(), p.path + " changed since it was read");
+            }
+            return storeArchive(p.manifest(), a, cancel);
+        } catch (IOException e) {
+            throw Journal.io("Cannot keep " + p.path + " in " + LocalSources.DIR_NAME, e);
+        } finally {
+            a.close();
+        }
+    }
+
+    private File storeArchive(byte[] manifest, Archive a, Cancel cancel) throws IOException, PackageException {
+        Map<String, LocalSources.Opener> entries = new LinkedHashMap<>();
+        entries.put(Manifest.FILE, LocalSources.bytes(manifest));
+        for (String f : a.files()) {
+            if (Manifest.FILE.equals(f)) continue;
+            entries.put(f, () -> {
+                try {
+                    PackageException.checkCancel(cancel);
+                    return a.open(f);
+                } catch (PackageException e) {
+                    throw new IOException(e.getMessage(), e);
+                }
+            });
+        }
+        try {
+            return LocalSources.importStreams(root, entries);
+        } catch (IOException e) {
+            if (e.getCause() instanceof PackageException) throw (PackageException) e.getCause();
+            throw e;
+        }
+    }
+
     private File storeProvidedCandidate(Resolver.Candidate c) throws PackageException {
         try {
-            Map<String, byte[]> entries = new LinkedHashMap<>();
-            entries.put(Manifest.FILE, c.rawManifest != null ? c.rawManifest
-                    : c.manifest.json.toString().getBytes(StandardCharsets.UTF_8));
-            Archive a = c.archive();
-            for (String f : a.files()) {
-                if (!Manifest.FILE.equals(f)) entries.put(f, a.read(f));
-            }
-            return LocalSources.importEntries(root, entries);
+            return storeArchive(c.rawManifest != null ? c.rawManifest
+                    : c.manifest.json.toString().getBytes(StandardCharsets.UTF_8), c.archive(), null);
         } catch (IOException e) {
             throw Journal.io("Cannot keep " + c.identity + " in " + LocalSources.DIR_NAME, e);
         }
@@ -712,32 +811,45 @@ public final class Engine implements Closeable {
             plan.packages.add(new PlannedPackage(SourceChecks.MINECRAFT, plan.game, current == null ? PlannedPackage.INSTALL
                     : PlannedPackage.REPLACE, false, g));
         }
+        Map<String, StateFile.Pkg> byKey = byKey(old);
         Set<String> addedKeys = new HashSet<>();
-        for (Resolver.Member m : added) addedKeys.add(Resolver.key(m.candidate.identity));
+        for (Resolver.Member m : added) addedKeys.add(m.candidate.key);
         for (InstalledPackage p : plan.uninstall) {
             if (addedKeys.contains(Resolver.key(p.identity()))) continue;
-            plan.packages.add(new PlannedPackage(p.identity(), p.version(), PlannedPackage.UNINSTALL, fromTooth(old, p.identity(), r), null));
+            plan.packages.add(new PlannedPackage(p.identity(), p.version(), PlannedPackage.UNINSTALL,
+                    fromTooth(byKey.get(Resolver.key(p.identity())), r), null));
         }
         for (Resolver.Member m : added) {
             Resolver.Candidate c = m.candidate;
-            boolean was = find(old, c.identity) != null;
+            boolean was = byKey.containsKey(c.key);
+            boolean tooth = c.record ? fromTooth(byKey.get(c.key), r) : c.manifest.packageFile.equals(ToothCompat.FILE);
             plan.packages.add(new PlannedPackage(c.identity, c.version(), was ? PlannedPackage.REPLACE : PlannedPackage.INSTALL,
-                    c.manifest.packageFile.equals(ToothCompat.FILE), null));
+                    tooth, null));
         }
         List<String> marks = new ArrayList<>(plan.markExplicit);
         marks.addAll(plan.unmarkExplicit);
         for (String i : marks) {
             if (addedKeys.contains(Resolver.key(i))) continue;
-            StateFile.Pkg p = find(old, i);
-            plan.packages.add(new PlannedPackage(p.identity(), p.manifest.version, PlannedPackage.MARK, fromTooth(old, i, r), null));
+            StateFile.Pkg p = byKey.get(Resolver.key(i));
+            plan.packages.add(new PlannedPackage(p.identity(), p.manifest.version, PlannedPackage.MARK, fromTooth(p, r), null));
         }
     }
 
-    private static boolean fromTooth(StateFile old, String identity, Resolver r) {
-        StateFile.Pkg p = find(old, identity);
-        if (p.manifest.json.has(Resolver.READ_FROM) || !r.roleVariants) return new InstalledPackage(p, old.side, old.platform).fromToothJson();
+    static Map<String, StateFile.Pkg> byKey(StateFile s) {
+        Map<String, StateFile.Pkg> byKey = new HashMap<>();
+        for (StateFile.Pkg p : s.packages) byKey.put(Resolver.key(p.identity()), p);
+        return byKey;
+    }
+
+    /** Whether an installed package was read from a tooth.json, as far as is known without reading its archive. */
+    private static boolean fromTooth(StateFile.Pkg p, Resolver r) {
+        if (p == null) return false;
+        JsonElement marker = p.manifest.json.get(Resolver.READ_FROM);
+        if (marker != null || !r.roleVariants) {
+            return marker != null && marker.isJsonPrimitive() && ToothCompat.FILE.equals(marker.getAsString());
+        }
         try {
-            return r.installed(p).origin() == Resolver.Origin.TOOTH_JSON;
+            return r.installed(p).knownOrigin() == Resolver.Origin.TOOTH_JSON;
         } catch (PackageException e) {
             return false;
         }
@@ -758,42 +870,47 @@ public final class Engine implements Closeable {
 
     /** What the user configuration says of one operation (lip-sdk(3), "Configuration of an operation"). */
     static final class Configured {
-        final Http http;
-        final boolean runHooks;
+        final String githubProxy;
+        final OperationOptions options;
 
-        private Configured(Http http, boolean runHooks) {
-            this.http = http;
-            this.runHooks = runHooks;
+        private Configured(String githubProxy, OperationOptions options) {
+            this.githubProxy = githubProxy;
+            this.options = options;
         }
     }
 
-    /** Reads the user configuration at the start of an operation. */
-    Configured configured(Cancel cancel, Reporter listener) throws LipException {
-        String proxy = githubProxy;
-        boolean runHooks = true;
-        if (host != null && host.configProvider() != null) {
-            Map<String, String> settings = new HashMap<>();
-            for (Setting s : Config.open(host, null).list(Scope.USER, cancel)) settings.put(s.key(), s.value());
-            runHooks = !"false".equals(settings.get(Config.RUN_HOOKS));
-            if (proxy == null) {
-                String value = settings.get(Config.GITHUB_PROXY);
-                proxy = GithubProxyCore.effective(value, value != null, () -> RegionCore.isMainlandChina(host.environment()));
-            }
+    /** Applies the user configuration at the start of an operation to its options. */
+    Configured configured(OperationOptions options, Cancel cancel) throws LipException {
+        if (host == null || host.configProvider() == null) return new Configured(githubProxy, options);
+        Map<String, String> settings = new HashMap<>();
+        for (Setting s : Config.open(host, null).list(Scope.USER, cancel)) settings.put(s.key(), s.value());
+        if ("false".equals(settings.get(Config.RUN_HOOKS))) {
+            options = new OperationOptions(options.dryRun(), true, options.noDependencies());
         }
-        return new Configured(new Http(client, cache.dir(), proxy, cancel, listener), runHooks);
+        String proxy = githubProxy;
+        if (proxy == null) {
+            String value = settings.get(Config.GITHUB_PROXY);
+            proxy = GithubProxyCore.effective(value, value != null, () -> RegionCore.isMainlandChina(host.environment()));
+        }
+        return new Configured(proxy, options);
     }
 
     private Plan run(Action op, List<String> args, OperationOptions options, Cancel cancel, Reporter listener,
                      boolean planOnly) throws LipException {
         PackageException.checkCancel(cancel);
         boolean dryRun = planOnly || options.dryRun();
-        Configured configured = configured(cancel, listener);
-        Http http = configured.http;
-        boolean ignoreScripts = options.ignoreScripts() || !configured.runHooks;
-        Journal journal = dryRun ? null : Journal.lock(root);
+        Configured configured = configured(options, cancel);
+        return Operation.<Plan, PackageException>run(this, configured.githubProxy, cancel, listener, dryRun, planOnly,
+                op != Action.UNINSTALL,
+                (http, reports, journal, preparing) -> carryOut(op, args, configured.options, cancel, reports, planOnly, http, journal, preparing));
+    }
+
+    private Plan carryOut(Action op, List<String> args, OperationOptions options, Cancel cancel, Reporter listener,
+                          boolean planOnly, Http http, Journal journal, boolean preparing) throws PackageException {
+        boolean dryRun = planOnly || options.dryRun();
         boolean storedLocal = false;
         try {
-            if (Journal.exists(root)) {
+            if (!preparing && Journal.exists(root)) {
                 if (journal != null) journal.recover(listener);
                 else listener.warning("An operation on this workspace was interrupted; the dry run plans with the workspace as it is");
             }
@@ -805,10 +922,10 @@ public final class Engine implements Closeable {
                         + " records the side \"" + old.side + "\" in its \"side\" field, but this is a " + side
                         + " workspace (\"" + side + "\").");
             }
-            if (!dryRun) old = migrateLocalSources(old, listener);
+            if (!dryRun && !preparing) old = migrateLocalSources(old, listener);
             GameVersion current = installedGameVersion(cancel);
             String game = gameVersionString(current);
-            try (Resolver r = new Resolver(side, old.platform, http, game)) {
+            try (Resolver r = new Resolver(side, old.platform, http, game).sharing()) {
                 r.sourceProvider = sourceProvider;
                 r.gameVersion = current;
                 r.cancel = cancel;
@@ -816,21 +933,22 @@ public final class Engine implements Closeable {
                 if (old.game != null) r.gameHint = old.game.buildHint;
                 r.noDependencies = options.noDependencies();
                 r.roleVariants = legacyRoleVariants && Manifest.SIDE_CLIENT.equals(side);
+                r.uninstalling = op == Action.UNINSTALL;
                 {
+                    Map<String, List<String>> builds = new HashMap<>();
                     List<Resolver.Member> members = solve(op, args, old, r, options.noDependencies(),
-                            gameProvider != null);
-                    Map<String, StateFile.Pkg> byKey = new HashMap<>();
-                    for (StateFile.Pkg p : old.packages) byKey.put(Resolver.key(p.identity()), p);
+                            gameProvider != null, builds);
+                    Map<String, StateFile.Pkg> byKey = byKey(old);
                     Set<String> kept = new HashSet<>();
                     for (Resolver.Member m : members) {
                         String key = Resolver.key(m.candidate.identity);
                         StateFile.Pkg o = byKey.get(key);
                         if (o != null && m.candidate.sameAs(o)) kept.add(key);
                     }
-                    keepOverriders(old, kept);
+                    keepOverriders(old, kept, members);
                     List<Resolver.Member> added = new ArrayList<>();
                     Plan plan = new Plan();
-                    gameChange(r.gameNeeds, plan, http, old.side, old.platform, game);
+                    if (op != Action.UNINSTALL) gameChange(r.gameNeeds, plan, http, old.side, old.platform, game, builds);
                     for (Resolver.Member m : members) {
                         String key = Resolver.key(m.candidate.identity);
                         StateFile.Pkg o = byKey.get(key);
@@ -841,18 +959,23 @@ public final class Engine implements Closeable {
                         if (m.explicit && !o.explicit) plan.markExplicit.add(o.identity());
                         if (!m.explicit && o.explicit) plan.unmarkExplicit.add(o.identity());
                     }
-                    List<StateFile.Pkg> removed = new ArrayList<>();
-                    for (StateFile.Pkg p : old.packages) if (!kept.contains(Resolver.key(p.identity()))) removed.add(0, p);
+                    List<StateFile.Pkg> removed = removed(old, kept, members);
 
+                    if (preparing) {
+                        r.prefetchAssets(added);
+                        return plan;
+                    }
                     checkSupportedAssets(added, assetHandler);
 
                     if (planOnly) {
                         dryRunPlan(old, members, added, removed, plan, listener);
+                        reportHooks(options.ignoreScripts(), r, removed, added, byKey, listener);
                         plannedPackages(plan, old, added, game, r);
                         return plan;
                     }
 
-                    Map<String, Set<String>> overridable = overridable(members);
+                    Map<String, Set<String>> overridable = added.isEmpty() ? Collections.<String, Set<String>>emptyMap()
+                            : overridable(members);
                     Map<String, AssetPlanResult> planCache = new HashMap<>();
                     Workspace planned = new Workspace(root, old.platform, old.packages, null, false, cancel, listener,
                             protectedDirs, assetHandler, planCache);
@@ -862,6 +985,7 @@ public final class Engine implements Closeable {
 
                     if (dryRun) {
                         dryRunPlan(old, members, added, removed, plan, listener);
+                        reportHooks(options.ignoreScripts(), r, removed, added, byKey, listener);
                         plannedPackages(plan, old, added, game, r);
                         return plan;
                     }
@@ -880,7 +1004,7 @@ public final class Engine implements Closeable {
                         }
                     }
                     listener.info("Uninstalling " + removed.size() + ", installing " + added.size() + " packages");
-                    HookAnswer hooks = confirmHooks(ignoreScripts, r, removed, added, byKey, confirmer,
+                    HookAnswer hooks = confirmHooks(options.ignoreScripts(), r, removed, added, byKey, confirmer,
                             commandRunner != null, listener, cancel);
                     PackageException.checkCancel(cancel);
 
@@ -904,15 +1028,16 @@ public final class Engine implements Closeable {
                             }
                         }
                     }
+                    StateFile next;
                     if (!removed.isEmpty() || !added.isEmpty()) {
                         journal.begin();
-                        StateFile next;
                         try {
-                            Workspace w = new Workspace(root, old.platform, old.packages, journal, !ignoreScripts,
+                            Workspace w = new Workspace(root, old.platform, old.packages, journal, !options.ignoreScripts(),
                                     cancel, listener, protectedDirs, assetHandler, planCache);
                             w.commandRunner(commandRunner);
                             w.skipHooks(hooks.skipInstall, hooks.skipUninstall);
                             w.overridable(overridable);
+                            if (plan.game == null) w.replay(planned);
                             files = steps(w, r, removed, added);
                             w.finalizeAssets();
                             next = newState(old, members, byKey, files, storedRefs, w, plan, hooks, r);
@@ -929,8 +1054,8 @@ public final class Engine implements Closeable {
                         Workspace.pruneOverrides(root, next, listener);
                     } else {
                         try {
-                            TextFormats.writeAtomically(new File(root, StateFile.PATH),
-                                    newState(old, members, byKey, files, storedRefs, planned, plan, hooks, r).toJson());
+                            next = newState(old, members, byKey, files, storedRefs, planned, plan, hooks, r);
+                            TextFormats.writeAtomically(new File(root, StateFile.PATH), next.toJson());
                         } catch (IOException e) {
                             throw Journal.io("Cannot write the state file", e);
                         }
@@ -938,25 +1063,28 @@ public final class Engine implements Closeable {
                     for (StateFile.Pkg p : removed) plan.uninstall.add(new InstalledPackage(p, old.side, old.platform));
                     plannedPackages(plan, old, added, game, r);
                     if (migrated) new File(root, TOOTH_LOCK).delete();
-                    pruneLocalStore(listener);
+                    pruneLocalStore(next, listener);
                     return plan;
                 }
             }
         } catch (PackageException | RuntimeException e) {
             if (storedLocal && !Journal.exists(root)) pruneLocalStore(listener);
             throw e;
-        } finally {
-            if (journal != null) journal.close();
         }
     }
 
     void pruneLocalStore(Reporter listener) {
+        pruneLocalStore(null, listener);
+    }
+
+    /** Deletes the files of the local store that {@code written}, the state just written (null: read it), does not record. */
+    void pruneLocalStore(StateFile written, Reporter listener) {
         File dir = LocalSources.localDir(root);
         String[] names = dir.list();
         if (names == null) return;
         Set<String> recorded = new HashSet<>();
         try {
-            StateFile state = load(null);
+            StateFile state = written != null ? written : load(null);
             if (state != null) {
                 for (StateFile.Pkg p : state.packages) {
                     Source s = Source.parse(p.ref);
@@ -1016,7 +1144,7 @@ public final class Engine implements Closeable {
     }
 
     private static void gameChange(List<Resolver.GameNeed> needs, Plan plan, Http http, String side, String platform,
-                                   String current) throws PackageException {
+                                   String current, Map<String, List<String>> known) throws PackageException {
         boolean change = false;
         for (Resolver.GameNeed n : needs) change |= !n.satisfied;
         if (!change) return;
@@ -1037,7 +1165,8 @@ public final class Engine implements Closeable {
         Map<String, String> offered = new java.util.TreeMap<>((a, b) -> SemVerCore.parse(b).compareTo(SemVerCore.parse(a)));
         List<String> builds;
         try {
-            builds = gameBuilds(http, side, platform, hint);
+            builds = known.get(hint);
+            if (builds == null) known.put(hint, builds = gameBuilds(http, side, platform, hint));
         } catch (PackageException e) {
             if (exact == null || e.kind != PackageException.Kind.NETWORK) throw e;
             builds = Collections.emptyList();
@@ -1110,8 +1239,7 @@ public final class Engine implements Closeable {
             listener.info("Would uninstall " + p.identity() + " " + p.manifest.version);
         }
         if (plan.game != null) listener.info("Would install the game " + plan.game);
-        for (Resolver.Member m : members) {
-            if (!added.contains(m)) continue;
+        for (Resolver.Member m : added) {
             Resolver.Candidate c = m.candidate;
             StateFile.Pkg p = new StateFile.Pkg(c.manifest, c.source.variant, m.explicit, c.source.toString(), c.commit,
                     Collections.<String>emptyList());
@@ -1146,17 +1274,110 @@ public final class Engine implements Closeable {
         return changed ? old.with(pkgs) : old;
     }
 
-    static void keepOverriders(StateFile old, Set<String> kept) {
-        Set<String> installed = new HashSet<>();
-        for (StateFile.Pkg p : old.packages) installed.add(Resolver.key(p.identity()));
+    /**
+     * The installed packages that are not kept, in reverse installation order. Each takes over the overrides of the
+     * owners below it that the operation uninstalls without replacing, so that it restores the file of the owner
+     * that stays whatever the recorded order.
+     */
+    static List<StateFile.Pkg> removed(StateFile old, Set<String> kept, List<Resolver.Member> members) {
+        List<StateFile.Pkg> removed = new ArrayList<>();
+        OverrideChains chains = null;
+        for (int i = old.packages.size() - 1; i >= 0; i--) {
+            StateFile.Pkg p = old.packages.get(i);
+            if (kept.contains(Resolver.key(p.identity()))) continue;
+            if (p.overrides != null) {
+                if (chains == null) chains = new OverrideChains(byKey(old), selected(members));
+                p = chains.settle(p, true);
+            }
+            removed.add(p);
+        }
+        return removed;
+    }
+
+    private static Set<String> selected(List<Resolver.Member> members) {
+        Set<String> selected = new HashSet<>();
+        for (Resolver.Member m : members) selected.add(m.candidate.key);
+        return selected;
+    }
+
+    /**
+     * The overrides of the installed packages once an operation has uninstalled the owners that it does not replace
+     * (lip-workspace(7), "Installing and uninstalling"): an override of such an owner becomes that owner's own
+     * override of the same file, through any number of such owners, or is dropped when one of them has none.
+     */
+    private static final class OverrideChains {
+        final Map<String, StateFile.Pkg> byKey;
+        final Set<String> selected;
+        private final Map<String, Map<String, JsonObject>> byPath = new HashMap<>();
+
+        OverrideChains(Map<String, StateFile.Pkg> byKey, Set<String> selected) {
+            this.byKey = byKey;
+            this.selected = selected;
+        }
+
+        static String owner(JsonObject o) {
+            return Resolver.key(o.get("owner").getAsString());
+        }
+
+        private boolean gone(String owner) {
+            return byKey.containsKey(owner) && !selected.contains(owner);
+        }
+
+        private JsonObject below(String owner, String path) {
+            Map<String, JsonObject> m = byPath.get(owner);
+            if (m == null) {
+                byPath.put(owner, m = new HashMap<>());
+                JsonArray a = byKey.get(owner).overrides;
+                if (a != null) for (JsonElement e : a) m.put(e.getAsJsonObject().get("path").getAsString(), e.getAsJsonObject());
+            }
+            return m.get(path);
+        }
+
+        /** What becomes of the override {@code o}: itself, the one it takes over, or null when it is dropped. */
+        JsonObject effective(JsonObject o) {
+            String owner = owner(o);
+            if (!gone(owner)) return o;
+            String path = o.get("path").getAsString();
+            Set<String> seen = new HashSet<>();
+            JsonObject at = o;
+            while (gone(owner)) {
+                if (!seen.add(owner)) return null;
+                at = below(owner, path);
+                if (at == null) return null;
+                owner = owner(at);
+            }
+            return selected.contains(owner) ? at : null;
+        }
+
+        StateFile.Pkg settle(StateFile.Pkg p, boolean keepDropped) {
+            if (p.overrides == null) return p;
+            JsonArray left = new JsonArray();
+            boolean changed = false;
+            for (JsonElement e : p.overrides) {
+                JsonObject o = e.getAsJsonObject(), now = effective(o);
+                if (now == null && keepDropped) now = o;
+                changed |= now != o;
+                if (now != null) left.add(now);
+            }
+            return changed ? p.withOverrides(left) : p;
+        }
+    }
+
+    /** Has each kept package that overrides a replaced package installed again (lip-workspace(7), "Installing and uninstalling"). */
+    static void keepOverriders(StateFile old, Set<String> kept, List<Resolver.Member> members) {
+        Set<String> selected = selected(members);
+        OverrideChains chains = new OverrideChains(byKey(old), selected);
         for (boolean changed = true; changed; ) {
             changed = false;
             for (StateFile.Pkg p : old.packages) {
+                if (p.overrides == null) continue;
                 String key = Resolver.key(p.identity());
                 if (!kept.contains(key)) continue;
-                for (StateFile.Override o : p.overrides()) {
-                    String owner = Resolver.key(o.owner);
-                    if (installed.contains(owner) && !kept.contains(owner)) {
+                for (JsonElement o : p.overrides) {
+                    JsonObject now = chains.effective(o.getAsJsonObject());
+                    if (now == null) continue;
+                    String owner = OverrideChains.owner(now);
+                    if (chains.byKey.containsKey(owner) && !kept.contains(owner) && selected.contains(owner)) {
                         kept.remove(key);
                         changed = true;
                         break;
@@ -1192,6 +1413,7 @@ public final class Engine implements Closeable {
     /** The steps of an operation (design 1.5): uninstalls in reverse installation order, then installs in order. */
     static Map<String, List<String>> steps(Workspace w, Resolver r, List<StateFile.Pkg> removed,
                                            List<Resolver.Member> added) throws PackageException {
+        if (w.planning()) r.prefetchAssets(added);
         for (StateFile.Pkg p : removed) w.uninstall(p, r.installed(p).entry);
         Map<String, List<String>> files = new HashMap<>();
         for (Resolver.Member m : added) {
@@ -1210,6 +1432,42 @@ public final class Engine implements Closeable {
         }
     }
 
+    private static List<HookConfirmation> hookAsks(Resolver r, List<StateFile.Pkg> removed, List<Resolver.Member> added,
+                                                   Map<String, StateFile.Pkg> byKey) throws PackageException {
+        List<HookConfirmation> asks = new ArrayList<>();
+        for (StateFile.Pkg p : removed) {
+            Manifest.Entry e = r.installed(p).entry;
+            if (Hooks.hasUninstallCommands(e) && !Hooks.hash(e).equals(p.hooksConfirmed)) {
+                asks.add(Hooks.confirmation(p.identity(), p.manifest.version, true, e));
+            }
+        }
+        for (Resolver.Member m : added) {
+            Manifest.Entry e = m.candidate.entry;
+            StateFile.Pkg o = byKey.get(m.candidate.key);
+            if (Hooks.hasCommands(e) && (o == null || !Hooks.hash(e).equals(o.hooksConfirmed))) {
+                asks.add(Hooks.confirmation(m.candidate.identity, m.candidate.version(), false, e));
+            }
+        }
+        return asks;
+    }
+
+    private static void reportHooks(List<HookConfirmation> asks, Reporter listener) {
+        StringBuilder text = new StringBuilder("These packages have hook commands that need your confirmation:");
+        for (HookConfirmation q : asks) {
+            text.append("\n  ").append(q.identity()).append(q.uninstall() ? " (uninstalling)" : "");
+            for (String c : q.commands()) text.append("\n    ").append(c);
+        }
+        listener.info(text.toString());
+    }
+
+    /** Names the hook commands that the operation would ask about, asking nothing (lip-sdk(3), "Planning"). */
+    static void reportHooks(boolean ignoreScripts, Resolver r, List<StateFile.Pkg> removed, List<Resolver.Member> added,
+                            Map<String, StateFile.Pkg> byKey, Reporter listener) throws PackageException {
+        if (ignoreScripts) return;
+        List<HookConfirmation> asks = hookAsks(r, removed, added, byKey);
+        if (!asks.isEmpty()) reportHooks(asks, listener);
+    }
+
     static HookAnswer confirmHooks(boolean ignoreScripts, Resolver r, List<StateFile.Pkg> removed,
                                    List<Resolver.Member> added, Map<String, StateFile.Pkg> byKey,
                                    Confirmer confirmer, boolean hasRunner, Reporter listener, Cancel cancel)
@@ -1222,31 +1480,11 @@ public final class Engine implements Closeable {
             }
             for (Resolver.Member m : added) if (Hooks.hasCommands(m.candidate.entry)) throw noRunner(m.candidate.identity);
         }
-        List<HookConfirmation> asks = new ArrayList<>();
-        Set<String> install = new HashSet<>(), uninstall = new HashSet<>();
-        for (StateFile.Pkg p : removed) {
-            Manifest.Entry e = r.installed(p).entry;
-            if (Hooks.hasUninstallCommands(e) && !Hooks.hash(e).equals(p.hooksConfirmed)) {
-                asks.add(Hooks.confirmation(p.identity(), p.manifest.version, true, e));
-                uninstall.add(Resolver.key(p.identity()));
-            }
-        }
-        for (Resolver.Member m : added) {
-            Manifest.Entry e = m.candidate.entry;
-            String key = Resolver.key(m.candidate.identity);
-            StateFile.Pkg o = byKey.get(key);
-            if (Hooks.hasCommands(e) && (o == null || !Hooks.hash(e).equals(o.hooksConfirmed))) {
-                asks.add(Hooks.confirmation(m.candidate.identity, m.candidate.version(), false, e));
-                install.add(key);
-            }
-        }
+        List<HookConfirmation> asks = hookAsks(r, removed, added, byKey);
         if (asks.isEmpty()) return a;
-        StringBuilder text = new StringBuilder("These packages have hook commands that need your confirmation:");
-        for (HookConfirmation q : asks) {
-            text.append("\n  ").append(q.identity()).append(q.uninstall() ? " (uninstalling)" : "");
-            for (String c : q.commands()) text.append("\n    ").append(c);
-        }
-        listener.info(text.toString());
+        Set<String> install = new HashSet<>(), uninstall = new HashSet<>();
+        for (HookConfirmation q : asks) (q.uninstall() ? uninstall : install).add(Resolver.key(q.identity()));
+        reportHooks(asks, listener);
         boolean hooksOk;
         try {
             hooksOk = confirmer.confirmHooks(Collections.unmodifiableList(asks), cancel);
@@ -1267,6 +1505,7 @@ public final class Engine implements Closeable {
                               Map<String, List<String>> files, Map<String, String> storedRefs,
                               Workspace w, Plan plan, HookAnswer hooks, Resolver r) throws PackageException {
         List<StateFile.Pkg> pkgs = new ArrayList<>();
+        OverrideChains chains = new OverrideChains(byKey, selected(members));
         for (Resolver.Member m : members) {
             Resolver.Candidate c = m.candidate;
             String key = Resolver.key(c.identity);
@@ -1275,8 +1514,9 @@ public final class Engine implements Closeable {
             String recorded = o == null ? null : o.hooksConfirmed;
             String confirmed = f != null && Hooks.hasCommands(c.entry) && hooks.mayRun && !hooks.skipInstall.contains(key)
                     ? Hooks.hash(c.entry) : recorded;
-            String ref = storedRefs != null && storedRefs.containsKey(key) ? storedRefs.get(key) : c.source.toString();
-            StateFile.Pkg p = f == null ? o.kept(m.explicit, ref)
+            String ref = m.ref != null ? m.ref : c.record ? c.recordedRef
+                    : storedRefs != null && storedRefs.containsKey(key) ? storedRefs.get(key) : c.source.toString();
+            StateFile.Pkg p = f == null ? chains.settle(o.kept(m.explicit, ref), false)
                     : new StateFile.Pkg(r.roleVariants ? marked(c.manifest, readFrom(c)) : c.manifest,
                     c.source.variant, m.explicit, ref, c.commit, f, w.assetDataOf(key), confirmed, w.overridesOf(key));
             String readFrom = f == null && r.roleVariants ? r.readFrom(o) : null;
@@ -1305,12 +1545,37 @@ public final class Engine implements Closeable {
         return Manifest.of(json);
     }
 
-    private static List<Resolver.Member> solve(Action op, List<String> args, StateFile old, Resolver r,
-                                               boolean noDependencies, boolean hostGame)
+    private List<Resolver.Member> solve(Action op, List<String> args, StateFile old, Resolver r,
+                                               boolean noDependencies, boolean hostGame,
+                                               Map<String, List<String>> builds)
             throws PackageException {
         List<Resolver.Request> requests = new ArrayList<>();
         Set<String> targets = new HashSet<>();
         Set<String> replaced = new HashSet<>();
+        Map<String, StateFile.Pkg> byKey = byKey(old);
+        if (op != Action.UNINSTALL) {
+            List<Resolver.Candidate> present = new ArrayList<>();
+            try {
+                for (StateFile.Pkg p : old.packages) present.add(r.installed(p));
+                r.present(present);
+            } catch (PackageException e) {
+                present.clear(); // reported below, in its order
+            }
+            List<Resolver.Request> ahead = new ArrayList<>();
+            for (String a : args) {
+                try {
+                    if (virtualArgument(a) != null) continue;
+                    Source s = Source.parse(a);
+                    if (localCandidate(op, s, old, byKey, r) != null) continue;
+                    StateFile.Pkg p = s.kind == Source.Kind.REPO ? byKey.get(Resolver.key(s.identity(s.location))) : null;
+                    if (s.kind == Source.Kind.REPO && (op == Action.INSTALL ? p != null && p.explicit : p == null && !r.roleVariants)) break;
+                    ahead.add(new Resolver.Request(s, null, true, op == Action.UPDATE, false, null));
+                } catch (PackageException e) {
+                    break;
+                }
+            }
+            if (ahead.size() > 1) r.prefetch(ahead, indexed(present), Collections.<String>emptySet(), true);
+        }
         for (String a : args) {
             Source game = virtualArgument(a);
             if (game != null) {
@@ -1331,9 +1596,12 @@ public final class Engine implements Closeable {
                 continue;
             }
             Source s = op == Action.UNINSTALL ? null : Source.parse(a);
-            String identity = s == null ? a : s.kind == Source.Kind.REPO ? s.identity(s.location) : first(r.resolve(s, null, op == Action.UPDATE));
-            StateFile.Pkg p = find(old, identity);
-            Resolver.Candidate first = s == null || !r.roleVariants ? null : r.resolve(s, null, op == Action.UPDATE).get(0);
+            Resolver.Candidate local = s == null ? null : localCandidate(op, s, old, byKey, r);
+            String identity = s == null ? a : local != null ? local.identity
+                    : s.kind == Source.Kind.REPO ? s.identity(s.location) : first(r.resolve(s, null, op == Action.UPDATE));
+            StateFile.Pkg p = byKey.get(Resolver.key(identity));
+            Resolver.Candidate first = s == null || !r.roleVariants ? null
+                    : local != null ? local : r.resolve(s, null, op == Action.UPDATE).get(0);
             String replaces = first == null ? null : roleReplaced(a, old, r, first);
             String range = null;
             if (replaces != null) {
@@ -1364,7 +1632,28 @@ public final class Engine implements Closeable {
             if (!targets.add(key) && s != null) {
                 throw new PackageException(PackageException.Kind.INVALID_ARGUMENT, a, "Two package arguments request " + identity);
             }
-            if (s != null) requests.add(new Resolver.Request(s, range, true, op == Action.UPDATE, op == Action.INSTALL || p == null, null));
+            if (s != null) {
+                Resolver.Request q = new Resolver.Request(s, range, true, op == Action.UPDATE, op == Action.INSTALL || p == null, null);
+                q.local = local;
+                if (local != null && op == Action.INSTALL) q.localRef = s.toString();
+                requests.add(q);
+            }
+        }
+        List<Resolver.Candidate> installed = new ArrayList<>();
+        for (StateFile.Pkg p : old.packages) installed.add(r.installed(p));
+        if (op == Action.UNINSTALL) {
+            Set<String> roots = new HashSet<>();
+            List<Resolver.Member> rest = new ArrayList<>();
+            for (int i = 0; i < installed.size(); i++) {
+                StateFile.Pkg p = old.packages.get(i);
+                Resolver.Candidate c = installed.get(i);
+                if (targets.contains(c.key)) continue;
+                if (noDependencies) rest.add(new Resolver.Member(c, p.explicit));
+                else if (p.explicit) roots.add(c.key);
+            }
+            if (noDependencies) return rest;
+            List<Resolver.Member> members = r.reachable(installed, roots);
+            if (members != null) return members;
         }
         for (StateFile.Pkg p : old.packages) {
             if (!p.explicit && !noDependencies || targets.contains(Resolver.key(p.identity()))
@@ -1372,22 +1661,135 @@ public final class Engine implements Closeable {
             Source s = Source.parse(p.ref);
             boolean update = op == Action.UPDATE && args.isEmpty() && p.explicit
                     && (s.kind != Source.Kind.LOCAL || new File(s.location).exists());
-            requests.add(new Resolver.Request(s, null, p.explicit, update, !update, null));
+            Resolver.Request q = new Resolver.Request(s, null, p.explicit, update, !update, null);
+            if (update) q.local = localCandidate(op, s, old, byKey, r);
+            requests.add(q);
         }
-        List<Resolver.Candidate> installed = new ArrayList<>();
-        for (StateFile.Pkg p : old.packages) installed.add(r.installed(p));
+        return solveForGame(requests, installed, r, builds);
+    }
+
+    static Map<String, Resolver.Candidate> indexed(List<Resolver.Candidate> installed) {
+        Map<String, Resolver.Candidate> out = new HashMap<>();
+        for (Resolver.Candidate c : installed) out.put(c.key, c);
+        return out;
+    }
+
+    /**
+     * Solves the requests. When one of them is a game request, the installed packages that satisfy dependencies must
+     * fit the game that it chooses; when that gives no valid state, the requests are solved without that condition.
+     */
+    private static List<Resolver.Member> solveForGame(List<Resolver.Request> requests, List<Resolver.Candidate> installed,
+                                                      Resolver r, Map<String, List<String>> builds) throws PackageException {
+        Resolver.Request game = null;
+        for (Resolver.Request q : requests) if (Virtual.is(q.source)) game = q;
+        if (game == null || r.noDependencies || !r.validGame(game)) return r.solve(requests, installed);
+        boolean any = false;
+        for (Resolver.Candidate c : installed) any |= Resolver.hasGameDependency(c.entry);
+        if (!any) return r.solve(requests, installed);
+        try {
+            chooseGame(game, requests, installed, r, builds);
+        } catch (PackageException e) {
+            if (interrupted(e)) throw e;
+            return r.solve(requests, installed);
+        }
+        any = false;
+        for (Resolver.Candidate c : installed) any |= !r.fitsChosenGame(c);
+        if (any) {
+            try {
+                List<Resolver.Member> members = r.solve(requests, installed);
+                if (r.passedOver) gameChange(r.gameNeeds, new Plan(), r.http, r.side, r.platform, r.game, builds);
+                r.chosenGame = null;
+                return members;
+            } catch (PackageException e) {
+                if (!r.passedOver || interrupted(e)) throw e;
+            }
+        }
+        r.chosenGame = null;
         return r.solve(requests, installed);
     }
 
+    private static boolean interrupted(PackageException e) {
+        return e.kind == PackageException.Kind.CANCELLED || e.kind == PackageException.Kind.TIMEOUT;
+    }
+
+    /**
+     * Sets the game that the game request {@code game} chooses: the one that the operation would end with for that
+     * request and the game dependencies of the packages that the other requests ask for first.
+     */
+    private static void chooseGame(Resolver.Request game, List<Resolver.Request> requests,
+                                   List<Resolver.Candidate> installed, Resolver r, Map<String, List<String>> builds)
+            throws PackageException {
+        List<Resolver.GameNeed> needs = new ArrayList<>();
+        needs.add(r.need(game));
+        for (Resolver.Request q : requests) {
+            if (q == game) continue;
+            Resolver.Candidate c = q.local;
+            if (c == null && q.keep) {
+                for (Resolver.Candidate i : installed) if (Resolver.satisfies(i, q)) c = i;
+            }
+            if (c == null && !Resolver.isContent(q.source)) c = r.resolve(q.source, q.range, q.fresh).get(0);
+            if (c != null) for (Resolver.Request d : Resolver.gameDependencies(c)) needs.add(r.need(d));
+        }
+        Plan plan = new Plan();
+        try {
+            gameChange(needs, plan, r.http, r.side, r.platform, r.game, builds);
+        } catch (PackageException e) {
+            if (game.source.version == null || interrupted(e) || e.kind == PackageException.Kind.NETWORK) throw e;
+            needs = needs.subList(0, 1);
+            gameChange(needs, plan, r.http, r.side, r.platform, r.game, builds);
+        }
+        String hint = Virtual.buildHint(game.source);
+        for (Resolver.GameNeed n : needs) if (hint.isEmpty()) hint = Virtual.buildHint(n.request.source);
+        r.chosenGame = plan.game != null ? plan.game : r.game;
+        r.chosenHint = !hint.isEmpty() ? hint : plan.game != null ? recordedHint(r.side, r.platform, "") : r.gameHint;
+    }
+
+    /** The installed package that satisfies the request {@code s} locally (lip-workspace(7), "Installed packages"), or null. */
+    private Resolver.Candidate localCandidate(Action op, Source s, StateFile old, Map<String, StateFile.Pkg> byKey,
+                                              Resolver r) throws PackageException {
+        if (op == Action.INSTALL) {
+            if (s.kind != Source.Kind.REPO || s.version == null || Resolver.isContent(s)) return null;
+            StateFile.Pkg p = byKey.get(Resolver.key(s.identity(s.location)));
+            if (p == null || p.explicit) return null;
+            SemVerCore v = SemVerCore.parse(p.manifest.version);
+            if (v == null || !v.toString().equals(s.version.toString())) return null;
+            Resolver.Candidate c = r.installed(p);
+            Source from = c.source;
+            if (from.kind != Source.Kind.REPO || !Resolver.key(from.location).equals(Resolver.key(s.location))
+                    || !from.variant.equals(s.variant)) return null;
+            if (from.hasRef() && (from.version == null || !from.version.toString().equals(s.version.toString()))) return null;
+            return c;
+        }
+        if (op != Action.UPDATE) return null;
+        if (s.kind == Source.Kind.REPO) {
+            if (s.rev == null) return null;
+            StateFile.Pkg p = byKey.get(Resolver.key(s.identity(s.location)));
+            if (p == null || !s.rev.equals(p.commit)) return null;
+            Resolver.Candidate c = r.installed(p);
+            return c.source.kind == Source.Kind.REPO && s.rev.equals(c.source.rev)
+                    && Resolver.key(c.source.location).equals(Resolver.key(s.location)) ? c : null;
+        }
+        if (s.kind != Source.Kind.LOCAL) return null;
+        for (StateFile.Pkg p : old.packages) {
+            Resolver.Candidate c = r.installed(p);
+            if (c.source.kind != Source.Kind.LOCAL || !c.source.toString().equals(s.toString())) continue;
+            File f = new File(s.location);
+            String store = canonical(LocalSources.localDir(root)) + File.separator;
+            return f.isFile() && canonical(f).startsWith(store) ? c : null;
+        }
+        return null;
+    }
+
     private static String roleReplaced(String a, StateFile old, Resolver r, Resolver.Candidate c) throws PackageException {
-        if (c == null || find(old, c.identity) != null && !(c.fromTooth() && !Resolver.isRoleVariant(c.source.variant))) return null;
+        if (c == null) return null;
         String variant = c.source.variant;
         boolean role = Resolver.isRoleVariant(variant);
-        if (c.fromTooth() && !role) {
-            StateFile.Pkg same = find(old, c.identity);
+        StateFile.Pkg same = find(old, c.identity);
+        if (same != null) {
+            if (role) return null;
             String client = Resolver.roleOf(variant);
-            if (same != null && Source.isVariant(client) && r.installed(same).origin() == Resolver.Origin.PACKAGE_FILE
-                    && c.manifest.entry(client, r.side, r.platform) != null) {
+            if (Source.isVariant(client) && c.manifest.entry(client, r.side, r.platform) != null && c.fromTooth()
+                    && r.installed(same).origin() == Resolver.Origin.PACKAGE_FILE) {
                 String want = c.source.withVariant(client).identity(c.manifest.id);
                 throw new PackageException(PackageException.Kind.INVALID_ARGUMENT, a, "Cannot use " + a + ": " + c.identity
                         + " " + c.version() + " is read from a tooth.json, which keeps its client build in " + want
@@ -1397,20 +1799,13 @@ public final class Engine implements Closeable {
             return null;
         }
 
-        String other;
-        Resolver.Origin want;
-        if (!c.fromTooth() && !role && c.origin() == Resolver.Origin.PACKAGE_FILE) {
-            other = Resolver.roleOf(variant);
-            want = Resolver.Origin.TOOTH_JSON;
-        } else if (c.fromTooth() && role) {
-            other = Resolver.roleCanonical(variant);
-            want = Resolver.Origin.PACKAGE_FILE;
-        } else {
-            return null;
-        }
+        String other = role ? Resolver.roleCanonical(variant) : Resolver.roleOf(variant);
         if (!other.isEmpty() && !Source.isVariant(other)) return null;
         StateFile.Pkg p = find(old, other.isEmpty() ? c.manifest.id : c.manifest.id + "#" + other);
-        return p != null && r.installed(p).origin() == want ? p.identity() : null;
+        if (p == null) return null;
+        Resolver.Origin mine = role ? Resolver.Origin.TOOTH_JSON : Resolver.Origin.PACKAGE_FILE;
+        Resolver.Origin want = role ? Resolver.Origin.PACKAGE_FILE : Resolver.Origin.TOOTH_JSON;
+        return Resolver.Candidate.origins(c, mine, r.installed(p), want) ? p.identity() : null;
     }
 
     private static Source virtualArgument(String a) {

@@ -90,7 +90,10 @@ internal sealed record RunWorkspace(string Root, LockFile? Lock, LipEnvironment 
 /// of an installed package is that installed package, which is not replaced. If the request
 /// cannot be satisfied with every installed package pinned, it is solved again with only the
 /// explicitly installed packages pinned, so that
-/// dependencies may change version; their installed versions are tried first. An update solves
+/// dependencies may change version; their installed versions are tried first. An installed
+/// package satisfies a dependency on its repository without that repository being read
+/// (protocol/lip-workspace.7.scd, "Valid states", "Installed packages"), and an uninstall decides
+/// from the recorded dependencies alone while they are satisfied. An update solves
 /// so from the start, so that the dependency packages give way to the newest versions of the
 /// requested packages. Packages that no explicitly installed package needs any more are removed.
 ///
@@ -134,7 +137,12 @@ internal partial class McmodService(
   private const string WorkspaceFile = LockStore.LipDirectory + "/" + LockStore.FileName;
 
   private readonly IFileSystem _fs = fileSystem;
-  private readonly IUserInteraction _ui = userInteraction;
+  private readonly IUserInteraction _messages = userInteraction;
+  private IUserInteraction? _shown;
+
+  private IUserInteraction _ui => _engine.Concurrent
+      ? _shown ??= new PreparingInteraction(_messages, () => _preparing)
+      : _messages;
   private readonly LockStore _lockStore = lockStore;
   private readonly IArchiveProvider _archiveProvider = archiveProvider;
   private readonly IArchiveReader _archiveReader = archiveReader;
@@ -161,8 +169,13 @@ internal partial class McmodService(
           : throw new LipException(ErrorCodes.PkgInvalidArgument,
               $"The side of an engine is \"server\" or \"client\", not \"{options.Side}\".");
 
-  public async Task<OperationResult> Install(
+  public Task<OperationResult> Install(
+      IReadOnlyList<string> packages, OperationOptions options) =>
+      Prepared(options, () => InstallCore(packages, options));
+
+  private async Task<OperationResult> InstallCore(
       IReadOnlyList<string> packages, OperationOptions options) {
+    RecordedManifests.Begin();
     using WorkspaceMutex? mutex = await BeginOperation(options);
     Workspace workspace = await OpenWorkspace(options);
     List<(string Argument, PackageRequest Request)> requests = ParseRequests(packages);
@@ -176,6 +189,7 @@ internal partial class McmodService(
       }
     }
 
+    requests = LocalInstallRequests(workspace, requests);
     bool hasGame = GameSetup.Game(workspace.Lock) is not null;
     if (options.NoDependencies) {
       if (!hasGame) {
@@ -212,11 +226,13 @@ internal partial class McmodService(
 
     // A pack makes the install a setup (protocol/lip-install.1.scd, "Setting up").
     List<PackDeclaration> packs = [];
-    foreach ((string argument, PackageRequest request) in requests) {
-      Candidate candidate = await FirstCandidate(workspace, argument, request);
-      if (GameSetup.PackDependency(candidate) is { } serverDep) {
-        packs.Add(new PackDeclaration(
-            argument, candidate, serverDep, GameSetup.LoaderDependency(candidate)));
+    using (ReadAhead(workspace, requests.Select(r => r.Request))) {
+      foreach ((string argument, PackageRequest request) in requests) {
+        Candidate candidate = await FirstCandidate(workspace, argument, request);
+        if (GameSetup.PackDependency(candidate) is { } serverDep) {
+          packs.Add(new PackDeclaration(
+              argument, candidate, serverDep, GameSetup.LoaderDependency(candidate)));
+        }
       }
     }
 
@@ -337,10 +353,12 @@ internal partial class McmodService(
 
   public async Task<OperationResult> Uninstall(
       IReadOnlyList<string> packages, OperationOptions options) {
+    RecordedManifests.Begin();
     using WorkspaceMutex? mutex = await BeginOperation(options);
-    Workspace workspace = await OpenWorkspace(options);
+    Workspace workspace = await OpenWorkspace(options, uninstall: true);
 
     List<LockedPackage> targets = [];
+    HashSet<string> removed = [];
     foreach (string package in packages) {
       List<LockedPackage> matched = MatchInstalled(workspace, package);
       if (matched.Count == 0) {
@@ -363,27 +381,24 @@ internal partial class McmodService(
       if (!options.NoDependencies
           && matched.FirstOrDefault(p => !p.Explicit) is { } dependency) {
         throw new LipException(
-            ErrorCodes.PkgInvalidArgument,
+            ErrorCodes.PkgNotInstalled,
             $"Package '{InternalPackages.Display(dependency.Identity)}' was installed as a"
             + " dependency of other packages, not"
             + " requested by you, so lip uninstalls it by itself once no package needs it.");
       }
 
-      targets.AddRange(matched.Where(p => !targets.Contains(p)));
+      targets.AddRange(matched.Where(p => removed.Add(Fold(p.Identity))));
     }
 
     if (options.NoDependencies) {
       return await Execute(workspace, options, await WithoutDependencies(workspace, [], targets));
     }
 
-    HashSet<string> removed = [.. targets.Select(p => Fold(p.Identity))];
-    SetPlan plan = await MakePlan(
-        workspace,
-        [],
-        unpinned: [],
-        explicitIdentities: [
-          .. ExplicitIdentities(workspace.Lock).Where(i => !removed.Contains(Fold(i))),
-        ]);
+    List<string> explicitIdentities = [
+      .. ExplicitIdentities(workspace.Lock).Where(i => !removed.Contains(Fold(i))),
+    ];
+    SetPlan plan = await KeptByUninstall(workspace, [.. explicitIdentities.Select(Fold)])
+        ?? await MakePlan(workspace, [], unpinned: [], explicitIdentities: explicitIdentities);
 
     foreach (Candidate kept in plan.Members.Where(c => removed.Contains(Fold(c.Package.Identity)))) {
       await _ui.PrintInfo(
@@ -394,8 +409,13 @@ internal partial class McmodService(
     return await Execute(workspace, options, await Changes(workspace, options, plan));
   }
 
-  public async Task<OperationResult> Update(
+  public Task<OperationResult> Update(
+      IReadOnlyList<string> packages, OperationOptions options) =>
+      Prepared(options, () => UpdateCore(packages, options));
+
+  private async Task<OperationResult> UpdateCore(
       IReadOnlyList<string> packages, OperationOptions options) {
+    RecordedManifests.Begin();
     using WorkspaceMutex? mutex = await BeginOperation(options);
     Workspace workspace = await OpenWorkspace(options);
 
@@ -448,6 +468,7 @@ internal partial class McmodService(
       }
     }
 
+    requests = LocalUpdateRequests(workspace, requests);
     List<Candidate> candidates = await RequestedCandidates(
         workspace, requests, allowSameIdentity: true);
     List<string> identities = [];
@@ -676,7 +697,7 @@ internal partial class McmodService(
 
     try {
       return [
-        .. PackageFileParser.Parse(package.Manifest)
+        .. RecordedManifests.Parse(package.Manifest)
             .SelectEntry(package.Variant, new LipEnvironment(side, lockFile.Platform))
             ?.Dependencies.Select(d => d.Source) ?? [],
       ];
@@ -735,7 +756,7 @@ internal partial class McmodService(
 
   #region Planning
 
-  private async Task<Workspace> OpenWorkspace(OperationOptions options) {
+  private async Task<Workspace> OpenWorkspace(OperationOptions options, bool uninstall = false) {
     string root = _fs.Path.GetFullPath(_workspaceRoot());
     LockFile? recorded = await _lockStore.Load(root);
     LipEnvironment environment = DetermineEnvironment(recorded);
@@ -752,6 +773,7 @@ internal partial class McmodService(
       Platform = environment.Platform,
       Packages = [],
     };
+    LockFile stored = lockFile;
     lockFile = await WithInstalledGame(root, lockFile, environment, options.CancellationToken);
     // The content packages of local paths have their entry for the environment
     // (protocol/lip-package.7.scd, "Content packages").
@@ -761,7 +783,7 @@ internal partial class McmodService(
 
     // The content that no package owns is adopted at the start of every workspace operation, but
     // not by a dry run (protocol/lip-workspace.7.scd, "Adoption").
-    if (!options.DryRun) {
+    if (!options.DryRun && !_preparing) {
       lockFile = await Adopt(root, lockFile, environment, options.CancellationToken);
     }
 
@@ -778,17 +800,23 @@ internal partial class McmodService(
     workspace = new Workspace(root, lockFile, environment, resolver, new GraphSolver(
         new InstalledPackageResolver(
             resolver, c => AsInstalled(workspace!, c),
-            (source, range) => InstalledContent(workspace!, source, range))) {
+            (source, range) => InstalledContent(workspace!, source, range), uninstall)) {
       LegacyRoleVariants = roleVariants,
+      Local = uninstall ? LocalSatisfaction.Uninstall
+          : recorded is not null && recorded.Side == environment.Side.ToSpecString()
+              && recorded.Platform == environment.Platform ? LocalSatisfaction.Installed
+          : LocalSatisfaction.None,
     }) {
       RoleVariants = roleVariants,
-      Origins = roleVariants ? await ReadOrigins(lockFile, environment) : null,
+      Origins = roleVariants ? ReadOrigins(lockFile, environment) : null,
+      RecordedGame = stored.Packages.FirstOrDefault(p => VirtualGame.Is(p.Id)),
+      RecordedGameBuild = stored.Game,
     };
+    resolver.SatisfiedLocally =
+        (source, range) => MaySatisfyLocally(workspace, source, range);
     // The installed packages are the candidates of the tags that still point to their commits,
-    // which the resolver then need not read again (an uninstall, above all, reads only tags).
-    if (recorded is not null
-        && recorded.Side == environment.Side.ToSpecString()
-        && recorded.Platform == environment.Platform) {
+    // which the resolver then need not read again.
+    if (!uninstall && workspace.Solver.Local == LocalSatisfaction.Installed) {
       foreach (LockedPackage package in lockFile.Packages) {
         try {
           resolver.KnowInstalled(PinnedCandidate(workspace, package));
@@ -917,9 +945,9 @@ internal partial class McmodService(
       _archiveReader,
       message => RunTrace.Write("resolve", message),
       _downloadServerBuilds,
-      _resolverCache,
+      _memo ?? _resolverCache,
       _sourceProvider,
-      currentGame);
+      currentGame) { PrefetchProvided = _engine.Concurrent };
 
   /// The installed package with the identity, version and commit of a candidate, with the
   /// source of the candidate; otherwise the candidate. Such a package is not replaced
@@ -928,7 +956,8 @@ internal partial class McmodService(
   private Candidate AsInstalled(Workspace workspace, Candidate candidate) =>
       // The game has no files to pin, and its candidates keep the game version they are.
       !VirtualGame.Is(candidate.Source)
-      && workspace.Lock.Packages.FirstOrDefault(p => IsSamePackage(workspace.Lock, p, candidate)) is { } installed
+      && workspace.Index.Find(candidate.Package.Identity) is { } installed
+      && IsSamePackage(workspace.Lock, installed, candidate)
           ? PinnedCandidate(workspace, installed) with { Source = candidate.Source }
           : candidate;
 
@@ -999,7 +1028,7 @@ internal partial class McmodService(
       LockedPackage package, LipEnvironment environment) {
     IReadOnlyList<string> assetTypes = [];
     try {
-      PackageEntry? entry = PackageFileParser.Parse(package.Manifest)
+      PackageEntry? entry = RecordedManifests.Parse(package.Manifest)
           .SelectEntry(package.Variant, environment);
       if (entry is not null) {
         assetTypes = [.. entry.Assets.Select(a => a.Type.ToToml()).Distinct(StringComparer.Ordinal)];
@@ -1050,11 +1079,13 @@ internal partial class McmodService(
   }
 
   /// A resolver whose candidates are mapped, for the graph solver; the candidates of a content
-  /// package are those that installed gives.
+  /// package are those that installed gives. An uninstall has no other game than the installed
+  /// one.
   private sealed class InstalledPackageResolver(
       IResolver resolver,
       Func<Candidate, Candidate> map,
-      Func<Ref, IVersionConstraint?, IEnumerable<Candidate>?> installed)
+      Func<Ref, IVersionConstraint?, IEnumerable<Candidate>?> installed,
+      bool uninstall)
       : ICausalResolver, ISpeculativeResolver, IRoleVariantResolver {
     // A dependency on a role variant of a package read from a tooth.json is the wrapped
     // resolver's, when it reads role variants (RoleVariants); no content package and no game is
@@ -1083,13 +1114,16 @@ internal partial class McmodService(
     public IDisposable BeginSpeculation() =>
         resolver is ISpeculativeResolver speculative ? speculative.BeginSpeculation() : NoScope.Instance;
 
-    public void Prefetch(Ref source, IVersionConstraint? range, LipEnvironment environment) =>
+    public void Prefetch(Ref source, IVersionConstraint? range, LipEnvironment environment) {
+      if (!VirtualGame.Is(source) && !InternalPackages.IsContent(source)) {
         (resolver as ISpeculativeResolver)?.Prefetch(source, range, environment);
+      }
+    }
 
     /// Whether the candidates that installed gives for a source are followed by those of the
     /// resolver: for the game on the side server, whose other versions the builds list names.
-    private static bool AlsoResolved(Ref source, LipEnvironment environment) =>
-        VirtualGame.Is(source) && environment.Side == McmodSide.Server;
+    private bool AlsoResolved(Ref source, LipEnvironment environment) =>
+        !uninstall && VirtualGame.Is(source) && environment.Side == McmodSide.Server;
 
     private sealed class NoScope : IDisposable {
       public static readonly NoScope Instance = new();
@@ -1108,7 +1142,8 @@ internal partial class McmodService(
         yield return map(candidate);
       }
 
-      if (given.Count > 0 && !AlsoResolved(source, environment)) {
+      if ((given.Count > 0 || (uninstall && VirtualGame.Is(source)))
+          && !AlsoResolved(source, environment)) {
         yield break;
       }
 
@@ -1131,7 +1166,8 @@ internal partial class McmodService(
         yield return map(candidate);
       }
 
-      if (given.Count > 0 && !AlsoResolved(source, environment)) {
+      if ((given.Count > 0 || (uninstall && VirtualGame.Is(source)))
+          && !AlsoResolved(source, environment)) {
         yield break;
       }
 
@@ -1185,6 +1221,10 @@ internal partial class McmodService(
   /// journal. A dry run writes nothing, so it takes no lock and only reports the journal.
   private async Task<WorkspaceMutex?> BeginOperation(OperationOptions options) {
     string root = _fs.Path.GetFullPath(_workspaceRoot());
+    if (_preparing) {
+      return null;
+    }
+
     if (options.DryRun) {
       // A dry run changes no file but the entries of the cache (protocol/lip.1.scd, "Dry run").
       await RecoverInterrupted(root, options);
@@ -1192,7 +1232,7 @@ internal partial class McmodService(
     }
 
     _lockStore.CreateLipDirectory(root);
-    WorkspaceMutex mutex = WorkspaceMutex.Acquire(_fs, _lockStore.GetMutexPath(root), root);
+    WorkspaceMutex mutex = await TakeLock(root, options);
     RunTrace.Write("workspace", $"Took the workspace lock {_lockStore.GetMutexPath(root)}");
     try {
       await RecoverInterrupted(root, options);
@@ -1327,6 +1367,7 @@ internal partial class McmodService(
       List<(string Argument, PackageRequest Request)> requests,
       bool allowSameIdentity = false) {
     List<Candidate> candidates = [];
+    using IDisposable? ahead = ReadAhead(workspace, requests.Select(r => r.Request));
     foreach ((string argument, PackageRequest request) in requests) {
       Candidate candidate = await FirstCandidate(workspace, argument, request);
       await CheckClientBuild(workspace, argument, candidate);
@@ -1373,9 +1414,16 @@ internal partial class McmodService(
 
   private async Task<Candidate> FirstCandidate(
       Workspace workspace, string argument, PackageRequest request) {
+    OperationScope.Token.ThrowIfCancellationRequested();
     // A remote repository is named as every other message names its package.
     string named = request.Ref.Kind == RefKind.Spec ? PackageDisplay.Name(request.Ref) : argument;
     await _ui.PrintInfo($"Resolving {named}...");
+    if (request.Local is { } local) {
+      RunTrace.Write("resolve", $"'{argument}' is the installed {local.Package.Identity}"
+          + $"@{local.Package.Version}");
+      return local;
+    }
+
     List<ResolveDiagnostic> diagnostics = [];
     await foreach (Candidate candidate in workspace.Resolver.ResolveLazyWithCauses(
         request.Ref, request.Range, workspace.Environment, diagnostics.Add)) {
@@ -1510,8 +1558,21 @@ internal partial class McmodService(
 
     // Strict transitive dependencies for each member in needed: P may override files of O when
     // P reaches O in the dependency graph and O does not reach P (protocol/lip-workspace.7.scd).
+    // Only the members that may be installed need them: all of them when a kept package may be
+    // installed again for an override.
+    bool overrides = workspace.Lock.Packages.Any(p => p.Overrides is { Count: > 0 });
+    List<int> installing = [
+      .. needed.Where(i => overrides
+          || workspace.Index.Find(graph.Order[i].Package.Identity) is not { } installed
+          || !IsSamePackage(workspace.Lock, installed, graph.Order[i])),
+    ];
     Dictionary<int, HashSet<int>> reachable = [];
-    foreach (int start in needed) {
+    Stack<int> unvisited = new(installing);
+    while (unvisited.TryPop(out int start)) {
+      if (reachable.ContainsKey(start)) {
+        continue;
+      }
+
       HashSet<int> visited = [];
       Stack<int> stack = new(graph.Dependencies[start]);
       while (stack.TryPop(out int dep)) {
@@ -1522,10 +1583,15 @@ internal partial class McmodService(
         }
       }
       reachable[start] = visited;
+      foreach (int dep in visited) {
+        if (!reachable.ContainsKey(dep)) {
+          unvisited.Push(dep);
+        }
+      }
     }
 
     Dictionary<string, HashSet<string>> overridableOwners = new(StringComparer.Ordinal);
-    foreach (int i in needed) {
+    foreach (int i in installing) {
       HashSet<string> strict = new(StringComparer.Ordinal);
       foreach (int j in reachable[i]) {
         if (j != i && !reachable[j].Contains(i)) {
@@ -1577,9 +1643,13 @@ internal partial class McmodService(
           .Select(p => Fold(p.Identity)),
     ];
 
-    // When a replaced or uninstalled package O is overridden by a kept package P, reinstall P so
-    // it cleanly re-overrides O's new files (protocol/lip-workspace.7.scd, "Installing and
-    // uninstalling").
+    // When a replaced package O is overridden by a kept package P, reinstall P so it cleanly
+    // re-overrides O's new files. When O is only uninstalled, P stays and drops that override,
+    // or takes over the override that O had of the same file, which counts as P's own
+    // (protocol/lip-workspace.7.scd, "Installing and uninstalling").
+    GoneOwners gone = new(workspace, [
+      .. workspace.Lock.Packages.Select(p => Fold(p.Identity)).Where(k => !members.ContainsKey(k)),
+    ]);
     bool changed;
     do {
       changed = false;
@@ -1589,7 +1659,9 @@ internal partial class McmodService(
           continue;
         }
 
-        if (package.Overrides.Any(o => !kept.Contains(Fold(o.Owner)))) {
+        if (package.Overrides.Any(o => gone.Effective(o) is { } effective
+            && Fold(effective.Owner) is var owner
+            && !kept.Contains(owner) && members.ContainsKey(owner))) {
           kept.Remove(key);
           changed = true;
         }
@@ -1600,7 +1672,7 @@ internal partial class McmodService(
     List<Change> changes = [];
     foreach (LockedPackage package in Enumerable.Reverse(workspace.Lock.Packages)) {
       if (!kept.Contains(Fold(package.Identity))) {
-        changes.Add(new UninstallChange(package));
+        changes.Add(new UninstallChange(gone.Uninstalled(package)));
       }
     }
 
@@ -1618,8 +1690,12 @@ internal partial class McmodService(
     async Task<List<LockedPackage>> Finish(List<LockedPackage> remaining) {
       // The state file lists the members of the new set in installation order.
       List<LockedPackage> final = [];
-      foreach (LockedPackage package in plan.Members.Select(c => remaining.First(
-          p => SameIdentity(p.Identity, c.Package.Identity)))) {
+      Dictionary<string, LockedPackage> left = new(StringComparer.Ordinal);
+      foreach (LockedPackage package in remaining) {
+        left.TryAdd(Fold(package.Identity), package);
+      }
+
+      foreach (LockedPackage package in plan.Members.Select(c => left[Fold(c.Package.Identity)])) {
         string key = Fold(package.Identity);
         bool isExplicit = plan.Explicit.Contains(key);
         if (isExplicit != package.Explicit && kept.Contains(key)) {
@@ -1629,11 +1705,16 @@ internal partial class McmodService(
         }
 
         LockedPackage entry = package with { Explicit = isExplicit };
+        if (kept.Contains(key)) {
+          entry = gone.Kept(entry);
+        }
+
         // A kept package requested by another source, e.g. "<repo>@<version>" for a package
         // installed from "<repo>", records the source it is requested by now; but a content
         // package keeps the file below .lip/local that holds its archive (protocol/
         // lip-workspace.md, "Content packages").
-        if (isExplicit && kept.Contains(key) && !InternalPackages.IsContent(package.Id)
+        if (!plan.AsRecorded && isExplicit && kept.Contains(key)
+            && !InternalPackages.IsContent(package.Id)
             && members.TryGetValue(key, out Candidate? member)
             && member.Source.ToString() != package.Ref) {
           entry = entry with { Ref = member.Source.ToString() };
@@ -1660,9 +1741,12 @@ internal partial class McmodService(
     await _ui.PrintWarning(
         "Without dependencies, the packages that the workspace keeps may miss some of theirs.");
     List<Change> changes = [];
+    HashSet<string> gone = [.. targets.Select(p => Fold(p.Identity))];
+    HashSet<string> explicitNow = [.. requested.Select(c => Fold(c.Package.Identity))];
+    GoneOwners goneOwners = new(workspace, [.. gone.Where(k => !explicitNow.Contains(k))]);
     foreach (LockedPackage package in Enumerable.Reverse(workspace.Lock.Packages)) {
-      if (targets.Contains(package)) {
-        changes.Add(new UninstallChange(package));
+      if (gone.Contains(Fold(package.Identity))) {
+        changes.Add(new UninstallChange(goneOwners.Uninstalled(package)));
       }
     }
 
@@ -1674,16 +1758,16 @@ internal partial class McmodService(
       }
 
       if (installed is not null) {
-        changes.Add(new UninstallChange(installed));
+        changes.Add(new UninstallChange(goneOwners.Uninstalled(installed)));
       }
 
       changes.Add(new InstallChange(candidate, true));
     }
 
-    HashSet<string> explicitNow = [.. requested.Select(c => Fold(c.Package.Identity))];
     HashSet<string> explicitNoMore = [.. (unmarked ?? []).Select(Fold)];
     return new ChangeSet(changes, remaining => Task.FromResult<List<LockedPackage>>([
-      .. remaining.Select(p => explicitNow.Contains(Fold(p.Identity)) ? p with { Explicit = true }
+      .. remaining.Select(goneOwners.Kept)
+          .Select(p => explicitNow.Contains(Fold(p.Identity)) ? p with { Explicit = true }
           : explicitNoMore.Contains(Fold(p.Identity)) ? p with { Explicit = false }
           : p),
     ]));
@@ -1693,65 +1777,22 @@ internal partial class McmodService(
   /// recorded for it, nor its place in the list: each package that recorded has too with the
   /// source that recorded has for it, in the order of recorded, then the others.
   private static LockFile AsRecorded(LockFile lockFile, LockFile recorded) {
-    int Place(LockedPackage package) {
-      int place = recorded.Packages.FindIndex(r => SameIdentity(r.Identity, package.Identity));
-      return place < 0 ? int.MaxValue : place;
+    Dictionary<string, int> places = new(StringComparer.Ordinal);
+    for (int i = 0; i < recorded.Packages.Count; i++) {
+      places.TryAdd(Fold(recorded.Packages[i].Identity), i);
     }
+
+    int Place(LockedPackage package) =>
+        places.TryGetValue(Fold(package.Identity), out int place) ? place : int.MaxValue;
 
     return lockFile with {
       Packages = [
         .. lockFile.Packages.OrderBy(Place).Select(
-            p => recorded.Packages.FirstOrDefault(r => SameIdentity(r.Identity, p.Identity))
-                is { } before ? p with { Ref = before.Ref } : p),
+            p => Place(p) is var place && place != int.MaxValue
+                ? p with { Ref = recorded.Packages[place].Ref }
+                : p),
       ],
     };
-  }
-
-  /// How many assets PrefetchAssets downloads at once.
-  private const int MaxAssetPrefetches = 4;
-
-  /// Starts to obtain the downloaded assets of the packages that the changes install, in order,
-  /// a few at a time, while the packages are planned one after another: planning a package
-  /// awaits the download of its assets, which then is under way or done. A failure is left for
-  /// planning to report, in order.
-  private static void PrefetchAssets(ChangeSet changeSet, CancellationToken cancellationToken) {
-    List<AssetHandle> assets = [.. changeSet.Changes
-        .OfType<InstallChange>()
-        .SelectMany(change => change.Candidate.Assets)
-        .Where(asset => asset.Downloaded)];
-    if (assets.Count < 2) {
-      return;
-    }
-
-    _ = Task.Run(async () => {
-      using SemaphoreSlim slots = new(MaxAssetPrefetches);
-      List<Task> opening = [];
-      foreach (AssetHandle asset in assets) {
-        try {
-          await slots.WaitAsync(cancellationToken);
-        }
-        catch (OperationCanceledException) {
-          break;
-        }
-
-        opening.Add(Prefetch(asset, slots));
-      }
-
-      await Task.WhenAll(opening);
-    }, CancellationToken.None);
-  }
-
-  private static async Task Prefetch(AssetHandle asset, SemaphoreSlim slots) {
-    try {
-      await asset.Open();
-    }
-    catch (Exception ex) {
-      RunTrace.Write("download", $"Obtaining an asset ahead failed: {ex.GetType().Name}:"
-          + $" {ex.Message}");
-    }
-    finally {
-      slots.Release();
-    }
   }
 
   /// Plans every change against a view of the workspace as the earlier changes leave it, so
@@ -1762,6 +1803,10 @@ internal partial class McmodService(
   /// what it changed, or, in a dry run, would change.
   private async Task<OperationResult> Execute(
       Workspace workspace, OperationOptions options, ChangeSet changeSet) {
+    if (_preparing) {
+      return await FetchPrepared(changeSet, options.CancellationToken);
+    }
+
     WorkspacePaths paths = WorkspacePaths.For(workspace.Environment, _engine.ProtectedDirs);
     WorkspaceView view = new(_fs, paths);
     List<LockedPackage> remaining = [.. workspace.Lock.Packages];
@@ -1770,7 +1815,7 @@ internal partial class McmodService(
     Dictionary<PackagePlan, LockedPackage> uninstalledByPlan =
         new(ReferenceEqualityComparer.Instance);
     // The archives of the content packages installed, to keep below .lip/local.
-    List<byte[]> contentArchives = [];
+    List<ArchiveHandle> contentArchives = [];
     // The game, which the host installs outside the transaction (protocol/lip-workspace.7.scd,
     // "The game"): the version to install, and the game it replaces. No operation removes it.
     Candidate? gameInstall = null;
@@ -1778,7 +1823,27 @@ internal partial class McmodService(
     // Assets are obtained ahead only while the changes are planned.
     using CancellationTokenSource prefetching =
         CancellationTokenSource.CreateLinkedTokenSource(options.CancellationToken);
-    PrefetchAssets(changeSet, prefetching.Token);
+    // A plan obtains no asset and checks no file (protocol/lip-sdk.3.scd, "Planning").
+    bool planOnly = options.DryRun && PlanOnly;
+    FileOwners? plannedOwners = null;
+    Task prefetched = Task.CompletedTask;
+    if (!planOnly) {
+      if (changeSet.Changes.Count > 0) {
+        plannedOwners = _installer.Owners(
+            workspace.Root, workspace.Lock.Packages, workspace.Environment);
+      }
+
+      prefetched = PrefetchAssets(changeSet, options.DryRun, prefetching.Token);
+    }
+
+    HashSet<string> uninstalled = [];
+    void Forget() {
+      if (uninstalled.Count > 0) {
+        remaining.RemoveAll(p => uninstalled.Contains(Fold(p.Identity)));
+        uninstalled.Clear();
+      }
+    }
+
     try {
       foreach (Change change in changeSet.Changes) {
         options.CancellationToken.ThrowIfCancellationRequested();
@@ -1797,8 +1862,10 @@ internal partial class McmodService(
             break;
           case UninstallChange(LockedPackage package): {
               string what = $" {PackageDisplay.Name(package)} {package.Version}";
-              PackagePlan plan = await _installer.PlanUninstall(
-                  package, Context(workspace, options, remaining), view)
+              PackagePlan plan = (planOnly
+                  ? _installer.PreviewUninstall(package, workspace.Root, workspace.Environment, paths)
+                  : await _installer.PlanUninstall(
+                      package, Context(workspace, options, plannedOwners!), view))
                   with { Version = package.Version };
               if (options.DryRun) {
                 await _ui.PrintInfo($"Dry run: would uninstall {PackageDisplay.Name(package)}"
@@ -1807,13 +1874,15 @@ internal partial class McmodService(
 
               plans.Add(("Uninstalling" + what, plan));
               uninstalledByPlan[plan] = package;
-              remaining.Remove(package);
+              uninstalled.Add(Fold(package.Identity));
+              plannedOwners?.Release(package.Identity);
               break;
             }
           case InstallChange(Candidate installed, bool isExplicit, _, var overridable) install: {
+              Forget();
               // The state file records the origin of each package installed (protocol/state.json.5.scd,
               // "The origin of a package file").
-              if (workspace.RoleVariants && installed.Origin is LazyOrigin origin) {
+              if (workspace.RoleVariants && !planOnly && installed.Origin is LazyOrigin origin) {
                 await origin.Get();
               }
 
@@ -1824,11 +1893,15 @@ internal partial class McmodService(
                   ? ""
                   : $" from {candidate.Archive.Key}";
               string what = $" {PackageDisplay.NameAndVersion(candidate)}{from}";
-              PackagePlan plan = await _installer.PlanInstall(
-                  candidate, Context(workspace, options, remaining, overridable), view,
-                  options.CancellationToken)
+              PackagePlan plan = (planOnly
+                  ? _installer.PreviewInstall(candidate, workspace.Root, paths)
+                  : await _installer.PlanInstall(
+                      candidate, Context(workspace, options, plannedOwners!, overridable), view,
+                      options.CancellationToken))
                   with { Version = candidate.Package.Version.ToString() };
-              if (options.DryRun) {
+              if (planOnly) {
+                await _ui.PrintInfo($"Dry run: would install{what}");
+              } else if (options.DryRun) {
                 // The files are listed in the run trace only (McmodInstaller.PlanInstall).
                 await _ui.PrintInfo(
                     $"Dry run: would install{what} ({Files(plan.OwnedFiles.Count)})");
@@ -1842,6 +1915,10 @@ internal partial class McmodService(
               plans.Add(("Installing" + what, plan));
               installs.Add(plan);
               remaining.Add(Locked(workspace, candidate, isExplicit, plan.OwnedFiles, plan.AssetData));
+              foreach (string file in plan.OwnedFiles) {
+                plannedOwners?.Add(file, candidate.Package.Identity);
+              }
+
               break;
             }
           default:
@@ -1853,8 +1930,10 @@ internal partial class McmodService(
     }
     finally {
       await prefetching.CancelAsync();
+      await prefetched;
     }
 
+    Forget();
     // The game stays unless another one replaces it, in the place of the one it replaces.
     LockedGame? gameRecord = null;
     if (gameInstall is not null) {
@@ -1892,14 +1971,24 @@ internal partial class McmodService(
         await ConfirmHooks(workspace, options, plans, installs);
 
     LockFile final = LockWith(workspace, await changeSet.Finish(remaining));
+    final = gameRecord is null
+        ? WithRecordedGame(workspace, final)
+        : final with { Game = gameRecord };
     final = final with {
-      Game = gameRecord ?? final.Game,
       Packages = [
         .. final.Packages.Select(p => confirmedHooks.TryGetValue(Fold(p.Identity), out string? hash)
             ? p with { HooksConfirmed = hash }
             : p).Select(p => WithReadOrigin(workspace, p)),
       ],
     };
+    if (planOnly) {
+      _planned.Value!.Value = Planned(
+          workspace, changeSet.Changes, final, gameInstall, gameReplaced, gameRecord);
+      return plans.Count > 0 || gameInstall is not null
+          ? OperationResult.Changed
+          : OperationResult.Unchanged;
+    }
+
     // Without a change to a package, the state file is all that the operation writes.
     OperationResult result = plans.Count > 0 || gameInstall is not null
         ? OperationResult.Changed
@@ -1915,11 +2004,6 @@ internal partial class McmodService(
         + (result.OnlySources ? "; the sources that the state file records change"
             : result.OnlyStateFile ? "; the state file changes" : ""));
     if (options.DryRun) {
-      if (_planned.Value is { } planned) {
-        planned.Value = await Planned(
-            workspace, changeSet.Changes, final, gameInstall, gameReplaced, gameRecord);
-      }
-
       return result;
     }
 
@@ -1949,9 +2033,13 @@ internal partial class McmodService(
 
     // The archives of the content packages, which their sources name, are kept before anything
     // changes (protocol/lip-workspace.7.scd, "Content packages").
-    foreach (byte[] archive in contentArchives) {
+    foreach (ArchiveHandle archive in contentArchives) {
       try {
-        _localContent.Store(workspace.Root, archive);
+        if (archive.StoredContent is var (blob, hash)) {
+          await _localContent.StoreAsync(workspace.Root, blob, hash, options.CancellationToken);
+        } else {
+          _localContent.Store(workspace.Root, archive.Content!);
+        }
       }
       catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
         throw WorkspaceErrors.Wrap(ex, "Cannot keep the archive of a content package in"
@@ -2297,15 +2385,23 @@ internal partial class McmodService(
   /// are added to archives to be written there (protocol/lip-workspace.7.scd, "Content packages"), or,
   /// when the candidate is the installed package resolved for a dependency, the source recorded for
   /// it.
-  private Candidate ContentSource(Workspace workspace, Candidate candidate, List<byte[]> archives) {
+  private Candidate ContentSource(
+      Workspace workspace, Candidate candidate, List<ArchiveHandle> archives) {
     if (_localContent.Holds(workspace.Root, candidate.Source)) {
       return candidate;
     }
 
     if (candidate.Archive.Content is byte[] archive) {
-      archives.Add(archive);
+      archives.Add(candidate.Archive);
       return candidate with {
         Source = Ref.FromFile(_localContent.PathOf(workspace.Root, archive)),
+      };
+    }
+
+    if (candidate.Archive.StoredContent is var (_, hash)) {
+      archives.Add(candidate.Archive);
+      return candidate with {
+        Source = Ref.FromFile(_localContent.PathOfHash(workspace.Root, hash)),
       };
     }
 
@@ -2340,15 +2436,28 @@ internal partial class McmodService(
   private InstallContext Context(
       Workspace workspace,
       OperationOptions options,
-      List<LockedPackage> remaining,
+      FileOwners owners,
       IReadOnlySet<string>? overridableOwners = null) {
     return new InstallContext(
         workspace.Root,
         workspace.Environment,
-        LockWith(workspace, remaining),
+        workspace.Lock,
         options.DryRun,
         overridableOwners,
-        _engine.ProtectedDirs);
+        _engine.ProtectedDirs) { Owners = owners };
+  }
+
+  /// The state file of an operation that installs no game, which keeps the game that the state
+  /// file records, or its absence, whatever game the host reports (protocol/state.json.5.scd,
+  /// "game"; protocol/lip-workspace.7.scd, "The game").
+  private static LockFile WithRecordedGame(Workspace workspace, LockFile lockFile) {
+    IEnumerable<LockedPackage> packages = lockFile.Packages.Where(p => !VirtualGame.Is(p.Id));
+    return lockFile with {
+      Packages = [
+        .. workspace.RecordedGame is { } game ? packages.Prepend(game) : packages,
+      ],
+      Game = workspace.RecordedGameBuild,
+    };
   }
 
   /// The state file with the given packages and the environment, once known.
@@ -2370,6 +2479,15 @@ internal partial class McmodService(
   /// opened when first needed. Fails when it is no candidate in the environment, e.g. when its
   /// package file has no entry for it (protocol/lip-workspace.7.scd, "Valid states").
   private Candidate PinnedCandidate(Workspace workspace, LockedPackage package) {
+    string folded = Fold(package.Identity);
+    if (workspace.Index.Rebuilt(folded) is { } known) {
+      return known;
+    }
+
+    return workspace.Index.Remember(folded, Rebuild(workspace, package));
+  }
+
+  private Candidate Rebuild(Workspace workspace, LockedPackage package) {
     // The game has no files: it is planned as the game version of its build that satisfies the
     // most ranges.
     if (VirtualGame.Is(package.Id)
@@ -2411,7 +2529,7 @@ internal partial class McmodService(
                     workspace.Environment.Platform,
                     GameOf(workspace.Lock)),
                 rebuilt.Version.ToString(),
-                CancellationToken.None);
+                OperationScope.Token);
             return new Lip.Sdk.Sources.ProvidedPackageSource(pkg.Manifest, pkg.Archive);
           })
           : new DeferredSource(async () => (source.Kind == RefKind.Spec
@@ -2421,7 +2539,8 @@ internal partial class McmodService(
       LazyOrigin? origin = workspace.Origins?.GetValueOrDefault(Fold(package.Identity));
       return Candidate.Create(rebuilt, archive, source, _archiveProvider) with {
         Installed = true,
-        // Read now when it decides how its dependencies are read (ReadOrigins).
+        RecordedSource = source,
+        // As far as it is known now; Origin tells the rest when a decision needs it.
         FromToothJson = origin?.Known == PackageOrigin.ToothJson
             || (origin is null && RoleVariants.RecordsToothJson(package.Manifest)),
         Origin = origin,
@@ -2548,8 +2667,17 @@ internal partial class McmodService(
       LipEnvironment Environment,
       Resolver Resolver,
       GraphSolver Solver) {
+    public InstalledIndex Index { get; } = new(Lock.Packages);
+
     /// Whether the role variants of the workspaces of the client apply (RoleVariantsOn).
     public bool RoleVariants { get; init; }
+
+    /// The game that the state file records, which Lock, with the game that the host reports,
+    /// may not have (WithInstalledGame); null when it records none.
+    public LockedPackage? RecordedGame { get; init; }
+
+    /// LockFile.Game of the state file, as RecordedGame.
+    public LockedGame? RecordedGameBuild { get; init; }
 
     /// With role variants, the origin of each installed package, by folded identity.
     public IReadOnlyDictionary<string, LazyOrigin>? Origins { get; init; }
@@ -2562,5 +2690,9 @@ internal partial class McmodService(
       IReadOnlyList<Candidate> Members,
       HashSet<string> Explicit,
       IReadOnlyDictionary<string, string> Notes,
-      IReadOnlyDictionary<string, HashSet<string>> OverridableOwners);
+      IReadOnlyDictionary<string, HashSet<string>> OverridableOwners) {
+    /// Whether an uninstall decided the set from the recorded state alone, whose records stay
+    /// as they are.
+    public bool AsRecorded { get; init; }
+  }
 }

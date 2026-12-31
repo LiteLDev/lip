@@ -44,21 +44,16 @@ Otherwise, without *--check*, *lip self-update* updates *lip* to the latest rele
 :  *lip-V-<platform>.zip*
 
 	where *<platform>* is the platform of lip. When the installation kind is *"msi"* and *lip* does not run on Windows, it fails.
-. It deletes the directory *self-update* of the cache directory (*lip-userspace*(7)) with every file of it that it can delete, and creates that directory.
-. It downloads the update asset to a file of its name in *self-update*, written atomically. When the download fails, among others because the latest release has no update asset, it fails.
+. It downloads the update asset. When the download fails, among others because the latest release has no update asset, it fails.
 . It installs the update asset, by the installation kind:
-	- *"msi"*: it starts *msiexec* with the arguments */i*, the path of the file, */qn* and */norestart*: elevated, as administrator, when the installation scope is *"machine"*, and as the user that runs *lip* when it is *"user"*.
-	- *"portable"*: it extracts the archive to the directory *self-update/lip-V-<platform>*, a *.tar.xz* archive by running *tar -xJf* with the archive, *-C* and that directory (*tar*(1), found through *PATH*), whose exit code other than 0 is a failure. Then, for each regular file F of the archive, at the path P relative to the root of the archive, it renames the file at P in the installation directory, when one exists, to *P.old*, replacing any file of that name; and writes F atomically to P in the installation directory, creating its parent directories. When a step fails, it renames each file it renamed to *P.old* back to P, deleting the file written in its place and any *P.tmp* file it wrote, and fails. Once every file is written, it deletes each *P.old* file that it can delete, and the directory *self-update*.
+	- *"msi"*: it starts the Windows Installer with the package, without a user interface: elevated, as administrator, when the installation scope is *"machine"*, and as the user that runs *lip* when it is *"user"*. When the user declines the elevation, or the installer does not start, it fails; otherwise it writes a message that the installer runs, and exits with code 0 without waiting for the installer to end. The installer replaces *lip* in the installation directory.
+	- *"portable"*: it replaces each file of the installation directory that the archive has by that of the archive, and adds the others. It replaces all of them or, when it fails, none.
 
-	For *"msi"*, when the user declines the elevation, or the program does not start, it fails; otherwise *lip self-update* writes a message that the installer runs, and exits with code 0 without waiting for the installer to end. The installer replaces *lip* in the installation directory.
-
-Files of the installation directory that are not in the archive are kept.
-
-A failure in steps 1 to 4 changes no file of the installation directory.
+Files of the installation directory that are not in the archive are kept, and a failure changes no file of the installation directory.
 
 ## Starting
 
-Every time *lip* starts, before it reads its arguments, it deletes the file *<executable>.old*, where *<executable>* is the path of its executable file, when that file exists and it can delete it. On Windows this deletes the executable that a portable update could not delete because it was running.
+A portable update may leave replaced files beside the new ones, such as the executable of a *lip* that was running, under names that end in *.old*. *lip* deletes that of its executable when it starts, if it can.
 
 # OPTIONS
 
@@ -75,7 +70,6 @@ See *lip*(1), ENVIRONMENT.
 # FILES
 
 - *install.json* in the installation directory: a JSON file, *{"kind": "msi", "scope": "user"}* or *{"kind": "msi", "scope": "machine"}*; the Windows installer of earlier versions wrote *{"kind": "msi"}*. The Windows installer writes it; *lip* never writes it.
-- *self-update* in the cache directory: the files that *lip self-update* downloads and extracts.
 
 # EXAMPLES
 

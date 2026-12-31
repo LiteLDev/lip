@@ -1,7 +1,4 @@
-// The normative public API of the lip SDK for Java (sdk/java): every item of protocol/lip-sdk.3.scd is declared here, and
-// no public item outside it is part of the API (protocol/lip-protocol.7.scd). Behaviour is defined by the pages of protocol/.
-// A stub: interfaces and abstract declarations are as they are; concrete methods and constructors throw
-// UnsupportedOperationException. A class has no constructors but those declared here.
+// The declarations of the lip SDK for Java. What they do is defined by protocol/lip-sdk.3.scd.
 package org.levimc.lip.engine;
 
 import java.io.Closeable;
@@ -12,7 +9,7 @@ import org.levimc.lip.Cancel;
 import org.levimc.lip.LipException;
 import org.levimc.lip.versions.GameVersion;
 
-/** Workspace operations of either side on one workspace (protocol/lip-sdk.3.scd, "engine"; protocol/lip-workspace.7.scd). */
+/** Workspace operations of either side on one workspace. */
 public final class Engine implements Closeable {
     private Engine() { throw new UnsupportedOperationException(); }
 
@@ -27,15 +24,11 @@ public final class Engine implements Closeable {
 
     public void uninstall(List<String> requests, OperationOptions options, Cancel cancel) throws LipException { throw new UnsupportedOperationException(); }
 
-    /**
-     * Plans a single-transaction atomic workspace setup without modifying the workspace and without calling
-     * {@code Confirmer} (protocol/lip-setup.1.scd; protocol/lip-sdk.3.scd, "Workspace setup").
-     */
+    /** Plans a workspace setup without modifying the workspace and without calling {@code Confirmer}. */
     public SetupPlan planSetup(SetupRequest request, Cancel cancel) throws LipException { throw new UnsupportedOperationException(); }
 
     /**
-     * Carries out a single-transaction atomic workspace setup (protocol/lip-setup.1.scd; protocol/lip-sdk.3.scd, "Workspace
-     * setup"). Host confirms {@link SetupPlan#leftOut()} from {@link #planSetup} before calling;
+     * Carries out a workspace setup. Host confirms {@link SetupPlan#leftOut()} from {@link #planSetup} before calling;
      * {@code Confirmer.confirmGame} is called before installing or changing the game.
      */
     public void setup(SetupRequest request, OperationOptions options, Cancel cancel) throws LipException { throw new UnsupportedOperationException(); }

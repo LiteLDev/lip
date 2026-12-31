@@ -1,2 +1,2 @@
-/** Module {@code sources}: directory archives, ZIP archives and Git protocol v2 remotes (protocol/lip-sdk.3.scd). */
+/** Module {@code sources}: directory archives, ZIP archives and git repositories. */
 package org.levimc.lip.sources;

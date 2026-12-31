@@ -149,15 +149,16 @@ public sealed class Engine {
   public Task<GameVersion?> GameAsync(CancellationToken cancellationToken = default) =>
       Run(s => s.Game(cancellationToken), cancellationToken);
 
-  /// Whether an interrupted operation left .lip/journal in the workspace (protocol/journal.5.scd).
+  /// Whether an interrupted operation left .lip/journal in the workspace
+  /// (protocol/lip-workspace.7.scd, "Atomicity", rule 5).
   public Task<bool> HasJournalAsync(CancellationToken cancellationToken = default) =>
       Run(s => {
         cancellationToken.ThrowIfCancellationRequested();
         return Task.FromResult(s.HasJournal());
       }, cancellationToken);
 
-  /// Acquires the workspace lock and recovers an interrupted operation (protocol/journal.5.scd,
-  /// "Recovery").
+  /// Acquires the workspace lock and recovers an interrupted operation
+  /// (protocol/lip-workspace.7.scd, "Atomicity", rule 5).
   public Task RecoverAsync(CancellationToken cancellationToken = default) =>
       Run(async s => { _ = await s.Recover(cancellationToken); }, cancellationToken);
 
@@ -365,38 +366,63 @@ public sealed class Engine {
         options.DryRun, cancellationToken, IgnoreScripts: options.IgnoreScripts || !runHooks,
         NoDependencies: options.NoDependencies);
     return await Run(
-        service => operation(service, internalOptions), cancellationToken, network);
+        service => operation(service, internalOptions), cancellationToken, PhaseOf(options), network);
   }
 
-  private async Task Run(Func<McmodService, Task> operation, CancellationToken cancellationToken) =>
+  private static Phase PhaseOf(OperationOptions options) =>
+      options is { DryRun: true } ? Phase.Plan : Phase.Apply;
+
+  private async Task Run(
+      Func<McmodService, Task> operation, CancellationToken cancellationToken,
+      Phase phase = Phase.Other) =>
       await Run<bool>(async service => {
         await operation(service);
         return true;
-      }, cancellationToken);
+      }, cancellationToken, phase);
 
   private async Task<T> Run<T>(
-      Func<McmodService, Task<T>> operation,
-      CancellationToken cancellationToken,
-      NetworkCache? network = null) {
+      Func<McmodService, Task<T>> operation, CancellationToken cancellationToken,
+      Phase phase = Phase.Other, NetworkCache? network = null) {
     HostEnvironment.Use(_host.Environment);
-    McmodService service = CreateService(network);
+    network ??= _network;
+    Session session = phase == Phase.Other ? new Session() : network.Take(() => new Session());
+    McmodService service = CreateService(session, network);
+    OperationScope scope = new(
+        cancellationToken, new BlobStore(_fs, _host.Environment.CacheDir));
+    scope.Enter();
     try {
-      return await operation(service);
+      T result = await operation(service);
+      if (phase == Phase.Plan) {
+        network.Keep(new Session(session.Archives.Handover(), session.Resolver.Handover()));
+      }
+
+      return result;
     }
     catch (OperationCanceledException ex) when (cancellationToken.IsCancellationRequested) {
+      throw new LipException(ErrorCodes.PkgTaskCancelled, "The operation was cancelled.", ex);
+    }
+    catch (Exception ex) when (Options.Concurrent && cancellationToken.IsCancellationRequested
+        && ex is not LipException { Code: ErrorCodes.PkgTaskCancelled }) {
+      // What a host or the network threw because the call was cancelled.
       throw new LipException(ErrorCodes.PkgTaskCancelled, "The operation was cancelled.", ex);
     }
     catch (ArgumentException ex) {
       throw new LipException(ErrorCodes.PkgInvalidArgument, ex.Message, ex);
     }
+    finally {
+      await scope.End();
+    }
   }
 
-  internal McmodService CreateService(NetworkCache? network = null) {
-    network ??= _network;
+  internal McmodService CreateService() => CreateService(new Session(), _network);
+
+  private McmodService CreateService(Session session, NetworkCache network) {
     FileDownloader fileDownloader = new(_ui, network.GithubProxyUrl, _host.Environment);
     IArchiveProvider archiveProvider = SdkTestHooks.ArchiveProviderFor(_host.Environment)
         ?? new ArchiveProvider(
-            network.Git, _cache, _fs, fileDownloader, network.Archives, _host.SourceProvider);
+            network.Git, _cache, _fs, fileDownloader, session.Archives, _host.SourceProvider) {
+          Memoize = true,
+        };
     return new McmodService(
         _fs,
         _ui,
@@ -405,7 +431,7 @@ public sealed class Engine {
         new ArchiveReader(),
         new McmodInstaller(_fs, _host.CommandRunner, _ui, _host.Reporter, _host.AssetHandler),
         () => Workspace,
-        resolverCache: network.Resolver,
+        resolverCache: session.Resolver,
         readLoaderSupport: ct => LoaderSupport.ReadAsync(_cache, ct),
         gameProvider: _host.GameProvider,
         confirmer: _host.Confirmer,
@@ -414,14 +440,33 @@ public sealed class Engine {
         sourceProvider: _host.SourceProvider);
   }
 
-  /// What the operations with one GitHub proxy ("" for none) share.
+  private enum Phase {
+    Other,
+    Plan,
+    Apply,
+  }
+
+  /// What one operation read of the network that may change: version tags and the like.
+  private sealed record Session(ArchiveMemory Archives, ResolverCache Resolver) {
+    public Session() : this(new ArchiveMemory(), new ResolverCache()) {
+    }
+  }
+
+  /// What the operations of an engine with one GitHub proxy ("" for none) share. Version tags and
+  /// other changeable answers are reused only within one operation and from a plan by the
+  /// operation that follows it.
   internal sealed class NetworkCache(string githubProxy, IEnvironment environment) {
+    private object? _planned;
+
     public string GithubProxy { get; } = githubProxy;
     public Url? GithubProxyUrl => UrlOf(GithubProxy);
     public GitRemoteClient Git { get; } =
         new(UrlOf(githubProxy), GitObjectCache.Shared, environment);
-    public ArchiveMemory Archives { get; } = new();
-    public ResolverCache Resolver { get; } = new();
+
+    internal T Take<T>(Func<T> fresh) where T : class =>
+        Interlocked.Exchange(ref _planned, null) as T ?? fresh();
+
+    internal void Keep(object planned) => Volatile.Write(ref _planned, planned);
 
     private static Url? UrlOf(string proxy) => proxy.Length == 0 ? null : Url.Parse(proxy);
   }

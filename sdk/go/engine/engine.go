@@ -44,6 +44,7 @@ type engineOpts struct {
 	Platform           string
 	LegacyRoleVariants bool
 	ProtectedDirs      []string
+	Concurrent         bool
 	Game               host.GameProvider
 	Runner             host.CommandRunner
 	Confirmer          host.Confirmer
@@ -92,6 +93,9 @@ type Engine struct {
 	inst   *install.Installer
 	newID  func() string
 	levimc *levimcClient
+	state  *engineState
+	// session is that of the call this copy of the engine serves.
+	session *session
 }
 
 func newEngine(dir string, opts engineOpts, r host.Reporter) *Engine {
@@ -114,6 +118,7 @@ func newEngine(dir string, opts engineOpts, r host.Reporter) *Engine {
 	appName := hostenv.AppName(opts.Env)
 	cache := fetch.NewHTTPCache(cacheDir, rep)
 	cache.AppName = appName
+	cache.Shared = true
 	e := &Engine{
 		dir:    abs,
 		opts:   opts,
@@ -131,6 +136,7 @@ func newEngine(dir string, opts engineOpts, r host.Reporter) *Engine {
 		},
 		newID:  newGUID,
 		levimc: &levimcClient{client: client},
+		state:  &engineState{},
 	}
 	e.git = e.newRemoteGit()
 	return e
@@ -144,12 +150,19 @@ func (e *Engine) newRemoteGit() *remoteGit {
 			GithubProxy: e.opts.GithubProxy,
 			TempDir:     dirs.CacheDir(e.env),
 			Objects:     gitproto.SharedObjects,
+			Shared:      true,
 			UserAgent:   "git/2.0 (" + appName + ")",
 			AppName:     appName,
 		},
 		rep: e.rep,
-		ids: func() string { return e.newID() },
+		ids: e.barID,
 	}
+}
+
+func (e *Engine) barID() string {
+	e.state.idMu.Lock()
+	defer e.state.idMu.Unlock()
+	return e.newID()
 }
 
 func (e *Engine) appName() string { return hostenv.AppName(e.env) }
@@ -177,10 +190,15 @@ func (e *Engine) warning(msg string) { e.rep.Warning(msg) }
 // operation is OperationOptions.
 type operation struct {
 	dryRun, ignoreScripts, noDependencies bool
-	// onPlan receives what a dry run would do (OperationOptions.onPlan).
+	// onPlan receives what Plan or PlanSetup would do. Such an operation
+	// stops after deciding the changes: it obtains and validates no asset
+	// (protocol/lip-sdk.3.scd, "Planning").
 	onPlan func(ws *workspace, cs changeSet, final *pkgmodel.LockFile)
 	// uninstall: the operation is an uninstall.
 	uninstall bool
+	// prepare: the operation only resolves and downloads, before it takes
+	// the workspace lock (session.go).
+	prepare bool
 }
 
 // request is a package argument and the request it makes (PackageRequest,
@@ -188,6 +206,9 @@ type operation struct {
 type request struct {
 	arg    string
 	source ref.Ref
+	// local is the installed package that satisfies the request locally
+	// (installed.go), or nil.
+	local *candidate
 }
 
 // workspace is McmodService.Workspace: what an operation works on.
@@ -206,6 +227,8 @@ type workspace struct {
 	installedGameVersion *versions.GameVersion
 	game                 *gameRequest
 	gameTarget           string
+	// installed: installed.go.
+	installed *installedSet
 }
 
 // solverResolver is the resolver of the graph solver
@@ -251,6 +274,11 @@ func (s *mappedSequence) Next(ctx context.Context) (graph.Candidate, bool, error
 // newProvider returns the archive provider of one operation.
 func (e *Engine) newProvider() archiveProvider {
 	p := newProvider(e.git, e.cache, e.opts.GithubProxy, e.client)
+	if e.session != nil {
+		p.session = e.session
+		p.git = sessionGit{gitRemote: e.git, s: e.session}
+	}
+	p.parallelHost = e.opts.Concurrent
 	p.sourceProvider = e.opts.SourceProvider
 	p.side = e.side
 	p.platform = e.opts.Platform
@@ -277,12 +305,13 @@ func (e *Engine) Install(ctx context.Context, requests []string, options Operati
 }
 
 func (e *Engine) installOp(ctx context.Context, packages []string, op operation) error {
+	return e.run(ctx, op, true, func(e *Engine, ctx context.Context, op operation) error {
+		return e.installLocked(ctx, packages, op)
+	})
+}
+
+func (e *Engine) installLocked(ctx context.Context, packages []string, op operation) error {
 	noDependencies := op.noDependencies
-	release, err := e.beginOperation(op)
-	if err != nil {
-		return err
-	}
-	defer release()
 	ws, err := e.openWorkspace(ctx)
 	if err != nil {
 		return err
@@ -308,14 +337,11 @@ func (e *Engine) installOp(ctx context.Context, packages []string, op operation)
 	}
 	for i, c := range candidates {
 		identity := c.Identity()
-		for j := range ws.lock.Packages {
-			p := &ws.lock.Packages[j]
-			if p.Explicit && ref.NamesEqual(install.LockedIdentity(p), identity) {
-				return &engineError{Msg: fmt.Sprintf("Cannot install '%s': package '%s' is already explicitly"+
-					" installed (version %s). To change its version, update '%s' instead.",
-					requests[i].arg, identity, install.LockedVersion(p), requests[i].arg),
-					kind: errAlreadyExplicitlyInstalled}
-			}
+		if p := ws.installedPackage(identity); p != nil && p.Explicit {
+			return &engineError{Msg: fmt.Sprintf("Cannot install '%s': package '%s' is already explicitly"+
+				" installed (version %s). To change its version, update '%s' instead.",
+				requests[i].arg, identity, install.LockedVersion(p), requests[i].arg),
+				kind: errAlreadyExplicitlyInstalled}
 		}
 	}
 
@@ -326,14 +352,12 @@ func (e *Engine) installOp(ctx context.Context, packages []string, op operation)
 	var unpinned []string
 	for i, c := range candidates {
 		identity := c.Identity()
-		var dependency *pkgmodel.LockedPackage
-		for j := range ws.lock.Packages {
-			if ref.NamesEqual(install.LockedIdentity(&ws.lock.Packages[j]), identity) {
-				dependency = &ws.lock.Packages[j]
-				break
-			}
-		}
+		dependency := ws.installedPackage(identity)
 		if dependency == nil {
+			continue
+		}
+		if requests[i].local != nil {
+			requested[ref.Fold(identity)] = requests[i].local
 			continue
 		}
 		installed, err := e.pinnedCandidate(ctx, ws, dependency)
@@ -373,11 +397,12 @@ func (e *Engine) Uninstall(ctx context.Context, requests []string, options Opera
 }
 
 func (e *Engine) uninstallOp(ctx context.Context, packages []string, op operation) error {
-	release, err := e.beginOperation(op)
-	if err != nil {
-		return err
-	}
-	defer release()
+	return e.run(ctx, op, false, func(e *Engine, ctx context.Context, op operation) error {
+		return e.uninstallLocked(ctx, packages, op)
+	})
+}
+
+func (e *Engine) uninstallLocked(ctx context.Context, packages []string, op operation) error {
 	ws, err := e.openWorkspace(ctx)
 	if err != nil {
 		return err
@@ -406,6 +431,7 @@ func (e *Engine) uninstallOp(ctx context.Context, packages []string, op operatio
 	}
 
 	var targets []int
+	targetSet := map[int]bool{}
 	for _, arg := range packages {
 		matched, err := e.matchInstalled(ws, arg)
 		if err != nil {
@@ -426,7 +452,8 @@ func (e *Engine) uninstallOp(ctx context.Context, packages []string, op operatio
 			}
 		}
 		for _, i := range matched {
-			if !slices.Contains(targets, i) {
+			if !targetSet[i] {
+				targetSet[i] = true
 				targets = append(targets, i)
 			}
 		}
@@ -436,7 +463,7 @@ func (e *Engine) uninstallOp(ctx context.Context, packages []string, op operatio
 		e.warning("--no-dependencies is enabled. This operation may result in a broken workspace.")
 		var changes []change
 		for i := len(ws.lock.Packages) - 1; i >= 0; i-- {
-			if slices.Contains(targets, i) {
+			if targetSet[i] {
 				changes = append(changes, change{kind: uninstallChange, origin: i})
 			}
 		}
@@ -448,6 +475,17 @@ func (e *Engine) uninstallOp(ctx context.Context, packages []string, op operatio
 			}})
 	}
 
+	cs, ok, err := e.recordedUninstall(ws, op, targetSet)
+	if err != nil {
+		return err
+	}
+	if ok {
+		return e.execute(ctx, ws, op, cs)
+	}
+
+	// A dependency that no installed package satisfies: resolve the kept
+	// packages.
+	ws.matchByIdentity()
 	removed := map[string]bool{}
 	for _, i := range targets {
 		removed[ref.Fold(install.LockedIdentity(&ws.lock.Packages[i]))] = true
@@ -481,11 +519,12 @@ func (e *Engine) Update(ctx context.Context, requests []string, options Operatio
 }
 
 func (e *Engine) updateOp(ctx context.Context, packages []string, op operation) error {
-	release, err := e.beginOperation(op)
-	if err != nil {
-		return err
-	}
-	defer release()
+	return e.run(ctx, op, true, func(e *Engine, ctx context.Context, op operation) error {
+		return e.updateLocked(ctx, packages, op)
+	})
+}
+
+func (e *Engine) updateLocked(ctx context.Context, packages []string, op operation) error {
 	ws, err := e.openWorkspace(ctx)
 	if err != nil {
 		return err
@@ -562,7 +601,7 @@ func (e *Engine) updateOp(ctx context.Context, packages []string, op operation) 
 			if !ref.NamesEqual(requests[i].arg, identity) {
 				replaced = append(replaced, requests[i].arg)
 			}
-		} else if installedPackage(ws.lock, identity) == nil && len(ws.roleRecordsReplacedBy([]*candidate{c})) == 0 {
+		} else if ws.installedPackage(identity) == nil && len(ws.roleRecordsReplacedBy([]*candidate{c})) == 0 {
 			// (compat_legacy_variants.go: the second test.)
 			return &engineError{Msg: fmt.Sprintf("Cannot update '%s': package '%s' is not installed in this"+
 				" workspace. To install it, install '%s'.", requests[i].arg, identity, requests[i].arg),
@@ -612,7 +651,7 @@ func (e *Engine) updateOp(ctx context.Context, packages []string, op operation) 
 			}
 			var matches bool
 			if byRecordedSource {
-				installed := installedPackage(ws.lock, c.Identity())
+				installed := ws.installedPackage(c.Identity())
 				matches = installed != nil && (installed.Ref == c.source.String() || installed.Ref == c.recordRef) &&
 					isSamePackage(installed, c)
 			} else {
@@ -742,7 +781,11 @@ func (e *Engine) openWorkspace(ctx context.Context) (*workspace, error) {
 	if err != nil {
 		return nil, err
 	}
-	e.inst.WindowsNames = isWindowsPlatform(env.Platform)
+	var storage *archive.Storage
+	if e.session != nil {
+		storage = e.session.storage
+	}
+	e.inst = e.inst.ForOperation(isWindowsPlatform(env.Platform), storage)
 	gameVersion, game, err := e.installedGame(ctx, recorded)
 	if err != nil {
 		return nil, err
@@ -773,7 +816,10 @@ func (e *Engine) openWorkspace(ctx context.Context) (*workspace, error) {
 	}
 	res := newResolver(ctx, p, env, e.warning)
 	res.compat = e.legacyVariantsOn(env) // compat_legacy_variants.go
-	res.installedLocal = func(id string) []ref.Ref { return installedLocalSources(lf.Packages, id) }
+	res.parallelHost, res.storage = e.opts.Concurrent, storage
+	if e.session != nil {
+		e.session.track(res)
+	}
 	for i := range lf.Packages {
 		pkg := &lf.Packages[i]
 		if pkg.Commit == "" {
@@ -788,20 +834,28 @@ func (e *Engine) openWorkspace(ctx context.Context) (*workspace, error) {
 	ws.asInstalled = func(ctx context.Context, c *candidate) (*candidate, error) {
 		return e.asInstalled(ctx, ws, c)
 	}
+	sameEnv := recorded != nil && recorded.Side == env.Side && recorded.Platform == env.Platform
+	ws.installed = e.newInstalledSet(ctx, ws, sameEnv)
+	res.installedContent = ws.installedContent()
 	// The installed packages are the candidates of the tags that still point
-	// to their commits, which the resolver then need not read again (an
-	// uninstall, above all, reads only tags). Packages that the
-	// compatibility of tooth.json may read otherwise are left out.
-	if recorded != nil && recorded.Side == env.Side && recorded.Platform == env.Platform {
+	// to their commits, which the resolver then need not read again.
+	// Packages that the compatibility of tooth.json may read otherwise are
+	// left out.
+	if sameEnv {
+		res.localDeps = map[string]semver.Version{}
 		for i := range lf.Packages {
 			pkg := &lf.Packages[i]
-			if res.compat && (ws.knownOrigin(pkg) != originPackageToml || isRoleVariant(pkg.Variant) ||
-				ws.recordDependsOnRole(pkg)) {
+			c, err := e.pinnedCandidate(ctx, ws, pkg)
+			if err != nil {
 				continue
 			}
-			if c, err := e.pinnedCandidate(ctx, ws, pkg); err == nil {
-				res.knowInstalled(c)
+			if c.source.Kind == ref.KindSpec {
+				res.localDeps[ref.Fold(ref.Identity(c.source.Target, c.source.Variant))] = c.version
 			}
+			if res.compat && (ws.knownOrigin(pkg) != originPackageToml || isRoleVariant(pkg.Variant)) {
+				continue
+			}
+			res.knowInstalled(c)
 		}
 	}
 	return ws, nil
@@ -813,14 +867,12 @@ func (e *Engine) openWorkspace(ctx context.Context) (*workspace, error) {
 // (protocol/lip-workspace.7.scd, "Operations"), so it is planned with the package
 // file the state file records, whatever the package file of the candidate says.
 func (e *Engine) asInstalled(ctx context.Context, ws *workspace, c *candidate) (*candidate, error) {
-	for i := range ws.lock.Packages {
-		if isSamePackage(&ws.lock.Packages[i], c) {
-			installed, err := e.pinnedCandidate(ctx, ws, &ws.lock.Packages[i])
-			if err != nil {
-				return nil, err
-			}
-			return installed.withSource(ws.resolver, c.source), nil
+	if p := ws.installedPackage(c.Identity()); p != nil && isSamePackage(p, c) {
+		installed, err := e.pinnedCandidate(ctx, ws, p)
+		if err != nil {
+			return nil, err
 		}
+		return installed.withSource(ws.resolver, c.source), nil
 	}
 	return c, nil
 }
@@ -867,7 +919,7 @@ func (e *Engine) readToothLock(ctx context.Context, root string, env environment
 // beginOperation is BeginOperation: takes the workspace lock, then finishes
 // or undoes what an interrupted operation left in the journal. A dry run
 // writes nothing, so it takes no lock and only reports the journal.
-func (e *Engine) beginOperation(op operation) (release func(), err error) {
+func (e *Engine) beginOperation(ctx context.Context, op operation) (release func(), err error) {
 	root := e.dir
 	if op.dryRun {
 		if err := e.recoverInterrupted(root, op); err != nil {
@@ -878,15 +930,15 @@ func (e *Engine) beginOperation(op operation) (release func(), err error) {
 	if err := txn.EnsureMetaDir(root); err != nil {
 		return nil, err
 	}
-	mutex, err := txn.Lock(root)
+	release, err = e.lock(ctx)
 	if err != nil {
 		return nil, err
 	}
 	if err := e.recoverInterrupted(root, op); err != nil {
-		mutex.Close()
+		release()
 		return nil, err
 	}
-	return func() { mutex.Close() }, nil
+	return release, nil
 }
 
 func (e *Engine) recoverInterrupted(root string, op operation) error {
@@ -972,24 +1024,39 @@ func (e *Engine) determineEnvironment(lf *pkgmodel.LockFile) (environment, error
 
 // requestedCandidates is RequestedCandidates: the first candidate of every
 // request. Fails when a request has no candidate, or, unless
-// allowSameIdentity, when two requests name the same package
+// update, when two requests name the same package
 // (protocol/lip-install.1.scd).
 func (e *Engine) requestedCandidates(ctx context.Context, ws *workspace, requests []request,
-	allowSameIdentity bool) ([]*candidate, error) {
+	update bool) ([]*candidate, error) {
 	var bar *engineBar
 	if len(requests) > 0 {
 		bar = e.newBar(report.StageResolve, report.UnitPackages, "Resolving packages", int64(len(requests)))
 		defer bar.done()
 	}
-	var out []*candidate
-	for _, r := range requests {
-		bar.update(int64(len(out)), r.arg)
-		c, err := e.firstCandidate(ctx, ws, r)
-		if err != nil {
-			return nil, err
+	if len(requests) > 1 {
+		var ahead []ref.Ref
+		for _, r := range requests {
+			if ws.localRequest(r.source, update) == nil {
+				ahead = append(ahead, r.source)
+			}
 		}
-		if err := ws.checkClientBuild(r, c); err != nil { // compat_legacy_variants.go
-			return nil, err
+		defer ws.resolver.readAhead(ahead)()
+	}
+	var out []*candidate
+	for i, r := range requests {
+		bar.update(int64(len(out)), r.arg)
+		// An installed package may satisfy the request locally.
+		c := ws.localRequest(r.source, update)
+		if c != nil {
+			requests[i].local = c
+		} else {
+			var err error
+			if c, err = e.firstCandidate(ctx, ws, r); err != nil {
+				return nil, err
+			}
+			if err := ws.checkClientBuild(r, c); err != nil { // compat_legacy_variants.go
+				return nil, err
+			}
 		}
 		identity := c.Identity()
 		earlier := -1
@@ -999,7 +1066,7 @@ func (e *Engine) requestedCandidates(ctx context.Context, ws *workspace, request
 				break
 			}
 		}
-		if !allowSameIdentity && earlier >= 0 {
+		if !update && earlier >= 0 {
 			return nil, &engineError{Msg: fmt.Sprintf("The arguments '%s' and '%s' both name the package '%s'."+
 				" Request each package once.", requests[earlier].arg, r.arg, identity), Code: lip.CodeAlreadyInstalled}
 		}
@@ -1106,6 +1173,9 @@ func (e *Engine) makePlan(ctx context.Context, ws *workspace, requests []request
 		if err != nil {
 			return nil, err
 		}
+		if !explicitSet[key] && ws.unfitForChosenGame(c) {
+			continue // chosen again for the game of the operation
+		}
 		pinnedAll = append(pinnedAll, c)
 	}
 	var pinnedExplicit, preferred []graph.Candidate
@@ -1119,6 +1189,9 @@ func (e *Engine) makePlan(ctx context.Context, ws *workspace, requests []request
 	greqs := make([]graph.Request, len(requests))
 	for i, r := range requests {
 		greqs[i] = graph.Request{Source: ws.resolver.graphRef(r.source)}
+		if r.local != nil {
+			greqs[i].Local = r.local
+		}
 	}
 
 	var solution *graph.Solution
@@ -1241,7 +1314,7 @@ func (e *Engine) solve(ctx context.Context, ws *workspace, requests []graph.Requ
 		mu.Unlock()
 	}()
 	return graph.Solve(ctx, graph.Problem{Requests: requests, Pinned: pinned, Preferred: preferred,
-		Resolver: ws.solverResolver()})
+		Local: ws.localFor(pinned, preferred), Resolver: ws.solverResolver()})
 }
 
 // #endregion
@@ -1298,22 +1371,46 @@ func (e *Engine) changes(ws *workspace, op operation, p *plan) changeSet {
 		}
 	}
 	// A kept package that overrides files of a package the operation
-	// replaces or uninstalls is uninstalled before it and installed again
-	// after it, so that it overrides the files of the new one
+	// replaces is uninstalled before it and installed again after it, so
+	// that it overrides the files of the new one. When the owner is only
+	// uninstalled, the package stays and takes over the owner's override of
+	// the same file, if any, so that it counts as an overrider of the owner
+	// below (execute drops or hands over the override)
 	// (protocol/lip-workspace.7.scd, "Installing and uninstalling").
-	for changed := true; changed; {
-		changed = false
-		for i := range ws.lock.Packages {
-			pkg := &ws.lock.Packages[i]
-			key := ref.Fold(install.LockedIdentity(pkg))
-			if !kept[key] {
-				continue
+	var removed map[string]bool
+	for i := range ws.lock.Packages {
+		if key := ref.Fold(install.LockedIdentity(&ws.lock.Packages[i])); members[key] == nil {
+			if removed == nil {
+				removed = map[string]bool{}
 			}
-			for _, o := range pkg.Overrides {
-				if !kept[ref.Fold(o.Owner)] {
+			removed[key] = true
+		}
+	}
+	overrides := newRemovedOverrides(ws.lock.Packages, removed)
+	overriders := map[string][]string{}
+	for i := range ws.lock.Packages {
+		pkg := &ws.lock.Packages[i]
+		for _, o := range pkg.Overrides {
+			if o, ok := overrides.resolve(o); ok {
+				owner := ref.Fold(o.Owner)
+				overriders[owner] = append(overriders[owner], ref.Fold(install.LockedIdentity(pkg)))
+			}
+		}
+	}
+	if len(overriders) > 0 {
+		var replaced []string
+		for owner := range overriders {
+			if _, ok := members[owner]; ok && !kept[owner] {
+				replaced = append(replaced, owner)
+			}
+		}
+		for len(replaced) > 0 {
+			owner := replaced[len(replaced)-1]
+			replaced = replaced[:len(replaced)-1]
+			for _, key := range overriders[owner] {
+				if kept[key] {
 					delete(kept, key)
-					changed = true
-					break
+					replaced = append(replaced, key)
 				}
 			}
 		}
@@ -1336,28 +1433,23 @@ func (e *Engine) changes(ws *workspace, op operation, p *plan) changeSet {
 	finish := func(remaining []pkgmodel.LockedPackage) []pkgmodel.LockedPackage {
 		// The state file lists the members of the new set in installation
 		// order.
-		var final []pkgmodel.LockedPackage
+		final := make([]pkgmodel.LockedPackage, 0, len(p.members))
+		byKey := make(map[string]int, len(remaining))
+		for i := range remaining {
+			key := ref.Fold(install.LockedIdentity(&remaining[i]))
+			if _, ok := byKey[key]; !ok {
+				byKey[key] = i
+			}
+		}
 		for _, c := range p.members {
 			var pkg pkgmodel.LockedPackage
-			for _, r := range remaining {
-				if ref.NamesEqual(install.LockedIdentity(&r), c.Identity()) {
-					pkg = r
-					break
-				}
+			if i, ok := byKey[ref.Fold(c.Identity())]; ok {
+				pkg = remaining[i]
 			}
 			key := ref.Fold(install.LockedIdentity(&pkg))
 			isExplicit := p.explicit[key]
 			if isExplicit != pkg.Explicit && kept[key] {
-				verb := "Marking"
-				if op.dryRun {
-					verb = "Dry run: would mark"
-				}
-				state := "not explicitly installed."
-				if isExplicit {
-					state = "explicitly installed."
-				}
-				e.info(fmt.Sprintf("%s package '%s' version %s as %s", verb, install.LockedIdentity(&pkg),
-					install.LockedVersion(&pkg), state))
+				e.reportMark(op, &pkg, isExplicit)
 			}
 			entry := pkg
 			entry.Explicit = isExplicit
@@ -1401,6 +1493,7 @@ func (e *Engine) installWithoutDependencies(ctx context.Context, ws *workspace, 
 			dependencies: c.entry.Deps, candidate: c, fromTooth: c.fromTooth})
 	}
 	var candidates []*candidate
+	ws.readOrderOrigins(nodes) // compat_legacy_variants.go
 	for _, n := range installationOrder(nodes) {
 		if n.candidate != nil {
 			candidates = append(candidates, n.candidate)
@@ -1414,13 +1507,7 @@ func (e *Engine) installWithoutDependencies(ctx context.Context, ws *workspace, 
 		}
 	}
 	for _, c := range candidates {
-		existing := -1
-		for i := range ws.lock.Packages {
-			if ref.NamesEqual(install.LockedIdentity(&ws.lock.Packages[i]), c.Identity()) {
-				existing = i
-				break
-			}
-		}
+		existing := ws.installedIndex(c.Identity())
 		if existing >= 0 && isSamePackage(&ws.lock.Packages[existing], c) {
 			changes = append(changes, change{kind: markExplicitChange, origin: existing})
 			continue
@@ -1449,6 +1536,7 @@ func (ws *workspace) inInstallationOrder(packages []pkgmodel.LockedPackage) []pk
 	for i := range packages {
 		nodes[i] = ws.lockedOrderNode(&packages[i])
 	}
+	ws.readOrderOrigins(nodes) // compat_legacy_variants.go
 	out := make([]pkgmodel.LockedPackage, 0, len(packages))
 	for _, n := range installationOrder(nodes) {
 		out = append(out, *n.locked)
@@ -1474,7 +1562,7 @@ type orderNode struct {
 // (ws, not env, as the receiver, and fromTooth: compat_legacy_variants.go.)
 func (ws *workspace) lockedOrderNode(p *pkgmodel.LockedPackage) orderNode {
 	n := orderNode{identity: install.LockedIdentity(p), locked: p, fromTooth: ws.orderFromTooth(p)}
-	if entry, err := lockedEntry(p, ws.env); err == nil {
+	if entry, err := ws.entry(p); err == nil {
 		n.dependencies = entry.Deps
 	}
 	if v, err := semver.ParseStrict(install.LockedVersion(p)); err == nil {
@@ -1492,6 +1580,11 @@ func installationOrder(nodes []orderNode) []orderNode {
 	slices.SortStableFunc(sorted, func(a, b orderNode) int {
 		return compareOrdinal(ref.Fold(a.identity), ref.Fold(b.identity))
 	})
+	index := make(map[string][]int, len(sorted))
+	for i := range sorted {
+		key := ref.Fold(sorted[i].identity)
+		index[key] = append(index[key], i)
+	}
 	order := graph.InstallOrderIndices(len(sorted), func(i int) []int {
 		var deps []int
 		for _, d := range sorted[i].dependencies {
@@ -1503,14 +1596,22 @@ func installationOrder(nodes []orderNode) []orderNode {
 			if err != nil {
 				continue
 			}
-			identity := ref.Identity(source.Target, source.Variant)
-			stripped := sorted[i].strippedIdentity(source) // compat_legacy_variants.go
-			for j := range sorted {
-				if (ref.NamesEqual(sorted[j].identity, identity) || sorted[j].isStripped(stripped)) &&
-					sorted[j].version != nil && rng.Contains(*sorted[j].version) {
-					deps = append(deps, j)
+			fits := func(j int) bool { return sorted[j].version != nil && rng.Contains(*sorted[j].version) }
+			var found []int
+			for _, j := range index[ref.Fold(ref.Identity(source.Target, source.Variant))] {
+				if fits(j) {
+					found = append(found, j)
 				}
 			}
+			if stripped := sorted[i].strippedIdentity(source); stripped != "" { // compat_legacy_variants.go
+				for _, j := range index[ref.Fold(stripped)] {
+					if sorted[j].isStripped(stripped) && fits(j) {
+						found = append(found, j)
+					}
+				}
+				slices.Sort(found)
+			}
+			deps = append(deps, found...)
 		}
 		return deps
 	})
@@ -1544,26 +1645,59 @@ type plannedChange struct {
 // (protocol/lip-workspace.7.scd, "Atomicity"). In a dry run, reports the plans
 // instead.
 func (e *Engine) execute(ctx context.Context, ws *workspace, op operation, cs changeSet) error {
+	if op.prepare {
+		if cs.game == nil && e.opts.Game != nil {
+			if _, err := e.planGame(ctx, ws, op, e.plannedEntries(ws, cs)); err != nil {
+				return err
+			}
+		}
+		f := e.startFetching(ctx, ws, cs, false, true)
+		defer f.stop()
+		f.waitAll()
+		return ctx.Err()
+	}
 	view := install.NewView()
 	remaining := make([]remainingPackage, len(ws.lock.Packages))
 	for i, p := range ws.lock.Packages {
 		remaining[i] = remainingPackage{pkg: p, origin: i}
 	}
+	gone := make([]bool, len(ws.lock.Packages))
 	installed := func() []pkgmodel.LockedPackage {
-		out := make([]pkgmodel.LockedPackage, len(remaining))
-		for i, r := range remaining {
-			out[i] = r.pkg
+		out := make([]pkgmodel.LockedPackage, 0, len(remaining))
+		for _, r := range remaining {
+			if r.origin < 0 || !gone[r.origin] {
+				out = append(out, r.pkg)
+			}
 		}
 		return out
 	}
+	// planOnly: Plan and PlanSetup obtain and validate no asset.
+	planOnly := op.onPlan != nil
+	var owners *install.FileOwners
 	options := func(overridable map[string]bool) install.Options {
-		return install.Options{Root: ws.root, Installed: installed(), DryRun: op.dryRun,
+		if owners == nil {
+			owners = e.inst.Owners(ws.root, ws.lock.Packages)
+		}
+		return install.Options{Root: ws.root, Owners: owners, DryRun: op.dryRun,
 			IgnoreScripts: op.ignoreScripts, OverridableOwners: overridable}
 	}
+	// removed are the identities uninstalled and not installed again.
+	removed := map[string]bool{}
+	for _, c := range cs.changes {
+		if c.kind == uninstallChange {
+			removed[ref.Fold(install.LockedIdentity(&ws.lock.Packages[c.origin]))] = true
+		}
+	}
+	for _, c := range cs.changes {
+		if c.kind == installChange {
+			delete(removed, ref.Fold(c.candidate.Identity()))
+		}
+	}
+	overrides := newRemovedOverrides(ws.lock.Packages, removed)
 
 	// The game the packages planned need (game.go), confirmed before the
 	// hook commands are asked about.
-	if cs.game == nil {
+	if cs.game == nil && e.opts.Game != nil && !op.uninstall {
 		var err error
 		if cs.game, err = e.planGame(ctx, ws, op, e.plannedEntries(ws, cs)); err != nil {
 			return err
@@ -1581,6 +1715,11 @@ func (e *Engine) execute(ctx context.Context, ws *workspace, op operation, cs ch
 	}
 
 	var plans []plannedChange
+	ahead := &fetcher{cancel: func() {}}
+	if !planOnly {
+		ahead = e.startFetching(ctx, ws, cs, true, !op.dryRun)
+		defer ahead.stop()
+	}
 	installs := map[*install.Plan]bool{}
 	localStores := map[string]*archiveHandle{} // folded identity -> archiveHandle needing .lip/local storage
 	for ci, c := range cs.changes {
@@ -1594,32 +1733,44 @@ func (e *Engine) execute(ctx context.Context, ws *workspace, op operation, cs ch
 			if op.dryRun {
 				e.info("Dry run: would uninstall" + what)
 			}
-			entry, err := lockedEntry(&pkg, ws.env)
+			entry, err := ws.entry(&pkg)
 			if err != nil {
 				return err
 			}
+			gone[c.origin] = true
+			if planOnly {
+				continue
+			}
 			opts := options(nil)
 			opts.SkipHooks = hooks.skip[ci]
+			if len(pkg.Overrides) > 0 && len(removed) > 0 {
+				one := []pkgmodel.LockedPackage{pkg}
+				overrides.apply(one)
+				pkg = one[0]
+			}
 			pl, err := e.inst.PlanUninstall(ctx, view, opts, &pkg, entry)
 			if err != nil {
 				return err
 			}
+			owners.Release(pl.Name)
 			plans = append(plans, plannedChange{message: "Uninstalling" + what,
 				pkg: install.LockedIdentity(&pkg) + "@" + install.LockedVersion(&pkg), plan: pl})
-			for i, r := range remaining {
-				if r.origin == c.origin {
-					remaining = append(remaining[:i:i], remaining[i+1:]...)
-					break
-				}
-			}
 		case installChange:
 			cand := c.candidate
 			what := fmt.Sprintf(" package '%s' version %s from %s", cand.Identity(), cand.version, cand.archive.Key)
 			if op.dryRun {
 				e.info("Dry run: would install" + what)
 			}
+			if planOnly {
+				if err := e.inst.CheckAssets(cand.Identity(), cand.version.String(), cand.entry); err != nil {
+					return err
+				}
+				remaining = append(remaining, remainingPackage{pkg: locked(cand, c.explicit, nil), origin: -1})
+				continue
+			}
 			opts := options(c.overridable)
 			opts.SkipHooks = hooks.skip[ci]
+			ahead.wait(ci)
 			pl, err := e.inst.PlanInstall(ctx, view, opts, cand.installPackage())
 			if err != nil {
 				return err
@@ -1629,6 +1780,9 @@ func (e *Engine) execute(ctx context.Context, ws *workspace, op operation, cs ch
 			installs[pl] = true
 			if cand.archive != nil && cand.archive.localStore {
 				localStores[ref.Fold(cand.Identity())] = cand.archive
+			}
+			for _, f := range pl.OwnedFiles {
+				owners.Add(f, pl.Name)
 			}
 			pkg := locked(cand, c.explicit, pl.OwnedFiles)
 			pkg.AssetData = cloneAssetDataMap(pl.AssetData)
@@ -1644,16 +1798,12 @@ func (e *Engine) execute(ctx context.Context, ws *workspace, op operation, cs ch
 				e.info(fmt.Sprintf("%s package '%s' version %s as explicitly installed.", verb,
 					install.LockedIdentity(&pkg), install.LockedVersion(&pkg)))
 			}
-			for i := range remaining {
-				if remaining[i].origin == c.origin {
-					remaining[i].pkg.Explicit = true
-					break
-				}
-			}
+			remaining[c.origin].pkg.Explicit = true
 		}
 	}
 
 	finalPackages := installed()
+	overrides.apply(finalPackages)
 	if cs.finish != nil {
 		finalPackages = cs.finish(finalPackages)
 	}
@@ -1875,7 +2025,7 @@ func locked(c *candidate, explicit bool, files []string) pkgmodel.LockedPackage 
 		source = c.recordRef // a content package of levimc.internal (internal.go)
 	}
 	return pkgmodel.LockedPackage{
-		Manifest: c.manifest,
+		Manifest: c.recorded(), // compat_legacy_variants.go: c.manifest without it
 		Variant:  c.variant,
 		Explicit: explicit,
 		Ref:      source,
@@ -1909,12 +2059,16 @@ func lockWith(ws *workspace, packages []pkgmodel.LockedPackage) *pkgmodel.LockFi
 // remote repository, otherwise the archive its source names now, opened when
 // first needed.
 func (e *Engine) pinnedCandidate(ctx context.Context, ws *workspace, p *pkgmodel.LockedPackage) (*candidate, error) {
+	return ws.candidate(p)
+}
+
+func (e *Engine) buildPinnedCandidate(ctx context.Context, ws *workspace, p *pkgmodel.LockedPackage) (*candidate, error) {
 	c, err := func() (*candidate, error) {
 		version, err := semver.ParseStrict(install.LockedVersion(p))
 		if err != nil {
 			return nil, err
 		}
-		entry, err := lockedEntry(p, ws.env)
+		entry, err := ws.entry(p)
 		if err != nil {
 			return nil, err
 		}
@@ -1974,6 +2128,7 @@ func (e *Engine) pinnedCandidate(ctx context.Context, ws *workspace, p *pkgmodel
 		c := ws.resolver.newCandidate(stringMember(p.Manifest, "id"), p.Variant, version, entry, p.Manifest, a,
 			source, fromTooth)
 		c.installed, c.origin = true, origin // compat_legacy_variants.go
+		ws.prepareLazyDependencies(c)        // compat_legacy_variants.go
 		return c, nil
 	}()
 	if err == nil {
@@ -1997,8 +2152,12 @@ func (e *Engine) pinnedCandidate(ctx context.Context, ws *workspace, p *pkgmodel
 // lockedEntry is McmodInstaller.LockedEntry: the entry of the variant of an
 // installed package in its recorded package file for the environment.
 func lockedEntry(p *pkgmodel.LockedPackage, env environment) (*pkgmodel.Entry, error) {
-	identity, version := install.LockedIdentity(p), install.LockedVersion(p)
 	doc, err := pkgfile.Parse(p.Manifest)
+	return selectLockedEntry(p, env, doc, err)
+}
+
+func selectLockedEntry(p *pkgmodel.LockedPackage, env environment, doc *pkgmodel.Document, err error) (*pkgmodel.Entry, error) {
+	identity, version := install.LockedIdentity(p), install.LockedVersion(p)
 	if err != nil {
 		return nil, &install.Error{Msg: fmt.Sprintf("The package file that the state file (%s) records"+
 			" for %s %s is invalid. If you edited the state file by hand, undo the change.",
@@ -2092,16 +2251,6 @@ func isSamePackage(p *pkgmodel.LockedPackage, c *candidate) bool {
 func isSameCandidate(a, b *candidate) bool {
 	return ref.NamesEqual(a.Identity(), b.Identity()) && a.version.String() == b.version.String() &&
 		strings.EqualFold(commitOf(a), commitOf(b))
-}
-
-// installedPackage is the first installed package of the identity, or nil.
-func installedPackage(lf *pkgmodel.LockFile, identity string) *pkgmodel.LockedPackage {
-	for i := range lf.Packages {
-		if ref.NamesEqual(install.LockedIdentity(&lf.Packages[i]), identity) {
-			return &lf.Packages[i]
-		}
-	}
-	return nil
 }
 
 // compareOrdinal compares strings by UTF-16 code units
@@ -2219,7 +2368,7 @@ func (e *Engine) confirmHooks(ctx context.Context, ws *workspace, op operation, 
 			}
 		case uninstallChange:
 			pkg := ws.lock.Packages[c.origin]
-			entry, err := lockedEntry(&pkg, ws.env)
+			entry, err := ws.entry(&pkg)
 			if err != nil {
 				return d, err
 			}

@@ -432,7 +432,7 @@ func TestRemoteListRefsServerWithoutV2(t *testing.T) {
 }
 
 func TestRemoteListRefsHTTPErrorDoesNotRetry(t *testing.T) {
-	for _, status := range []int{404, 429, 502} {
+	for _, status := range []int{404, 500, 502} {
 		h := newHosts(map[string]http.HandlerFunc{"example.com": statusHandler(status, "error")})
 		_, err := h.client("").ListRefs(context.Background(), testRepoURL, nil)
 		var re *RequestError

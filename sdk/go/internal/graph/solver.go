@@ -36,7 +36,13 @@ type Problem struct {
 	// first for a requirement it satisfies, before the requirement's own
 	// candidates.
 	Preferred []Candidate
-	Resolver  Resolver
+	// Local, when set, is the installed package that satisfies a dependency
+	// locally (protocol/lip-workspace.7.scd, "Installed packages"), or nil. As a
+	// member it satisfies the dependency, and as a preferred candidate it is
+	// tried first, without asking the resolver. When keeping it fails, the
+	// dependency's candidates come from the resolver.
+	Local    func(source Ref, rng Constraint) Candidate
+	Resolver Resolver
 	// Trace, when set, receives the trace lines of RunTrace.Write("resolve").
 	Trace func(message string)
 }
@@ -80,8 +86,7 @@ func (e *ResolutionError) Is(target error) bool { return e.buildClash && target 
 // requirement is decided without enumerating every candidate (see
 // satisfyingMember).
 //
-// Two members clash when they have the same identity, or are both mods of
-// the same mod name. A member resolved from a remote repository with a ref
+// Two members clash when they have the same identity. A member resolved from a remote repository with a ref
 // stands in for the versions of that repository, but its candidates are not
 // candidates of a source without the ref. When a requirement without a ref
 // is decided before one with a ref for the same repository, its choice
@@ -89,7 +94,9 @@ func (e *ResolutionError) Is(target error) bool { return e.buildClash && target 
 // the requirement is deferred to the end of the agenda, where that package
 // may satisfy it.
 func Solve(ctx context.Context, p Problem) (*Solution, error) {
-	return newSearch(ctx, p.Resolver, p.Trace, p.Preferred).run(p.Requests, p.Pinned)
+	s := newSearch(ctx, p.Resolver, p.Trace, p.Preferred)
+	s.local = p.Local
+	return s.run(p.Requests, p.Pinned)
 }
 
 // RequestCandidate is GraphSolver.RequestCandidate: how a package satisfies a
@@ -126,13 +133,18 @@ func newSearch(ctx context.Context, resolver Resolver, trace func(string), prefe
 }
 
 func requestRequirement(r Request) *requirement {
-	return &requirement{
+	req := &requirement{
 		key:         keyOf(r.Source, r.Range),
 		description: "You requested " + showRequirement(r.Source, r.Range),
 		ownerLevel:  -1,
 		ref:         r.Source,
 		rng:         r.Range,
+		local:       r.Local,
 	}
+	if r.Local != nil {
+		req.key.local = true
+	}
+	return req
 }
 
 // resolveKey identifies a candidate sequence by what determines it: the
@@ -142,6 +154,8 @@ type resolveKey struct {
 	rng string
 	// compat is Ref.Compat (engine, compat_legacy_variants.go).
 	compat string
+	// local marks the sequence of a request satisfied locally.
+	local bool
 }
 
 func keyOf(source Ref, rng Constraint) resolveKey {
@@ -149,7 +163,7 @@ func keyOf(source Ref, rng Constraint) resolveKey {
 	if rng != nil {
 		k = rng.Key()
 	}
-	return resolveKey{source.Text, k, source.Compat}
+	return resolveKey{ref: source.Text, rng: k, compat: source.Compat}
 }
 
 // requirement is an open obligation: a request (owner nil), or a dependency
@@ -163,6 +177,8 @@ type requirement struct {
 	ref         Ref
 	rng         Constraint
 	deferred    bool
+	// local is Request.Local.
+	local Candidate
 }
 
 // lazySequence is the candidate sequence of one Resolve call, produced on
@@ -312,6 +328,7 @@ type search struct {
 	trace       func(string)
 	tracedSteps int
 	preferred   []Candidate
+	local       func(Ref, Constraint) Candidate
 
 	resolved map[resolveKey]*lazySequence
 	choices  map[resolveKey]*choices
@@ -351,7 +368,11 @@ func (s *search) run(requests []Request, pinned []Candidate) (*Solution, error) 
 	s.traceLine(fmt.Sprintf("Solving %d requests with %d installed packages kept",
 		len(requests), len(pinned)))
 	for _, r := range requests {
-		s.agenda = append(s.agenda, requestRequirement(r))
+		req := requestRequirement(r)
+		if r.Local != nil {
+			s.resolved[req.key] = &lazySequence{items: []Candidate{r.Local}, complete: true}
+		}
+		s.agenda = append(s.agenda, req)
 	}
 
 	for _, c := range pinned {
@@ -365,24 +386,6 @@ func (s *search) run(requests []Request, pinned []Candidate) (*Solution, error) 
 				" same identity, which the state file .lip/state.json must not record."+
 				" Uninstall them with --no-dependencies and install the one you want again.",
 				showSource(other.candidate), showSource(c))}
-		}
-		modName, err := s.modName(c)
-		if err != nil {
-			return nil, err
-		}
-		if modName != "" {
-			for _, m := range s.members.values() {
-				otherName, err := s.modName(m.candidate)
-				if err != nil {
-					return nil, err
-				}
-				if otherName != "" && namesEqual(modName, otherName) {
-					return nil, &ResolutionError{Message: fmt.Sprintf("Installed packages %s and %s"+
-						" are mods of the same mod name '%s', so they would share one mod"+
-						" directory. Uninstall one of them with --no-dependencies.",
-						showSource(m.candidate), showSource(c), modName)}
-				}
-			}
 		}
 		s.members.add(key.Identity, &member{c, key, -1})
 		s.addEdges(c, -1, " (installed)")
@@ -415,7 +418,7 @@ func (s *search) run(requests []Request, pinned []Candidate) (*Solution, error) 
 		}
 		if len(lines) == 0 {
 			lines = append(lines, "Every combination of versions has two packages of the same"+
-				" identity, or two mods of the same mod name.")
+				" identity.")
 		}
 		s.traceLine(fmt.Sprintf("No package set found; %d reasons recorded", len(lines)))
 		var b strings.Builder
@@ -588,10 +591,7 @@ func (s *search) solve(index, level int) (nogood, error) {
 			break
 		}
 
-		blockerLevel, reason, isBlocked, err := s.blocker(candidate, key)
-		if err != nil {
-			return nil, err
-		}
+		blockerLevel, reason, isBlocked := s.blocker(candidate, key)
 		if isBlocked {
 			if blockerLevel >= 0 {
 				blame[blockerLevel] = true
@@ -603,6 +603,19 @@ func (s *search) solve(index, level int) (nogood, error) {
 			}
 			s.traceStep(fmt.Sprintf("%s: rejected %s: %s", r.description, show(candidate), reason))
 			blocked = append(blocked, reason)
+			// Every candidate of a remote repository has one identity: once a
+			// member that does not satisfy the requirement holds it, no later
+			// candidate can join.
+			if clash := s.members.get(key.Identity); clash != nil && fixedIdentity(r.ref) &&
+				key.Identity == specIdentity(r.ref) {
+				if clash.level >= 0 {
+					blame[clash.level] = true
+					if isPinned(candidate) {
+						s.pinnedClashes[clash.level] = true
+					}
+				}
+				break
+			}
 			continue
 		}
 
@@ -678,53 +691,18 @@ func (s *search) onlyDeferredAfter(index int) bool {
 // blocker returns why a candidate cannot join the current members, with the
 // decision level of the member responsible (-1 when no member or only fixed
 // ones are); isBlocked is false when it can join.
-func (s *search) blocker(c Candidate, key PackageKey) (level int, reason string, isBlocked bool,
-	err error) {
+func (s *search) blocker(c Candidate, key PackageKey) (level int, reason string, isBlocked bool) {
 	if dead, ok := s.dead[key]; ok {
-		return -1, dead, true, nil
+		return -1, dead, true
 	}
 	if same := s.members.get(key.Identity); same != nil {
 		return same.level, fmt.Sprintf("%s has the same identity as %s%s", showSource(c),
-			showSource(same.candidate), installedSuffix(same.level)), true, nil
+			showSource(same.candidate), installedSuffix(same.level)), true
 	}
 	// The role variants of client workspaces (engine,
 	// compat_legacy_variants.go): two builds of one package under different
 	// identities.
-	if level, reason, isBlocked := s.clashBlocker(c); isBlocked {
-		return level, reason, true, nil
-	}
-
-	modName, err := c.ModName(s.ctx)
-	if err != nil {
-		if isContextError(err) {
-			return 0, "", false, err
-		}
-		// A missing or invalid mod manifest fails whatever the other members are.
-		s.dead[key] = err.Error()
-		s.addCause(err)
-		return -1, err.Error(), true, nil
-	}
-	if modName == "" {
-		return 0, "", false, nil
-	}
-
-	found := false
-	for _, m := range s.members.values() {
-		if found && m.level >= level {
-			continue
-		}
-		other, err := s.modName(m.candidate)
-		if err != nil {
-			return 0, "", false, err
-		}
-		if other != "" && namesEqual(modName, other) {
-			found = true
-			level = m.level
-			reason = fmt.Sprintf("%s is a mod of the same mod name '%s' as %s%s", showSource(c),
-				modName, showSource(m.candidate), installedSuffix(m.level))
-		}
-	}
-	return level, reason, found, nil
+	return s.clashBlocker(c)
 }
 
 // clashKeyer is implemented by the candidates of the role variants of client
@@ -736,6 +714,12 @@ func (s *search) blocker(c Candidate, key PackageKey) (level int, reason string,
 type clashKeyer interface {
 	ClashKey() string
 	Installed() bool
+}
+
+// clashHinter is a clashKeyer that tells, without finding its ClashKey,
+// whether it may clash with another candidate.
+type clashHinter interface {
+	MayClash(other Candidate) bool
 }
 
 // ErrBuildClash matches (errors.Is) a ResolutionError whose reasons include
@@ -766,6 +750,9 @@ func (s *search) clashBlocker(c Candidate) (level int, reason string, isBlocked 
 		}
 		if namesEqual(m.candidate.Identity(), c.Identity()) || !namesEqual(packageIDOf(m.candidate), id) ||
 			isInstalled(c) && isInstalled(m.candidate) {
+			continue
+		}
+		if h, ok := c.(clashHinter); ok && !h.MayClash(m.candidate) {
 			continue
 		}
 		if key == "" {
@@ -836,13 +823,26 @@ func (s *search) satisfyingMember(r *requirement, ch *choices) (Candidate, error
 	if s.members.len() == 0 {
 		return nil, nil
 	}
+	if r.local != nil {
+		key := KeyOf(r.local)
+		if m := s.members.get(key.Identity); m != nil && m.key == key {
+			return m.candidate, nil
+		}
+		return nil, nil
+	}
+	if c := s.localCandidate(r); c != nil {
+		key := KeyOf(c)
+		if m := s.members.get(key.Identity); m != nil && m.key == key {
+			return m.candidate, nil
+		}
+	}
 	for i := range ch.candidates {
 		if m := s.members.get(ch.candidateKeys[i].Identity); m != nil && m.key == ch.candidateKeys[i] {
 			return m.candidate, nil
 		}
 	}
 	if r.ref.specWithoutRef() {
-		for _, m := range s.members.values() {
+		for _, m := range s.membersNamed(r.ref) {
 			stands, err := s.isPinnedSatisfier(r, ch, m.candidate)
 			if err != nil {
 				return nil, err
@@ -876,7 +876,7 @@ func (s *search) satisfyingMember(r *requirement, ch *choices) (Candidate, error
 	if err != nil || identities == nil {
 		return nil, err
 	}
-	for _, m := range s.members.values() {
+	for _, m := range s.membersNamed(r.ref) {
 		if !identities[m.key.Identity] {
 			continue
 		}
@@ -905,21 +905,31 @@ func (s *search) memberAmongCandidates(ch *choices) (Candidate, error) {
 	}
 }
 
-// modName is the mod name of a candidate, or "" for a file package and for a
-// mod whose mod manifest cannot be read (which installing it reports).
-func (s *search) modName(c Candidate) (string, error) {
-	name, err := c.ModName(s.ctx)
-	if err != nil {
-		if isContextError(err) {
-			return "", err
-		}
-		return "", nil
+// localCandidate is the installed package that satisfies a dependency
+// locally (Problem.Local), or nil.
+func (s *search) localCandidate(r *requirement) Candidate {
+	if s.local == nil || r.owner == nil {
+		return nil
 	}
-	return name, nil
+	return s.local(r.ref, r.rng)
 }
 
-func isContextError(err error) bool {
-	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
+// fixedIdentity reports whether every candidate of a ref has the identity
+// specIdentity.
+func fixedIdentity(r Ref) bool {
+	return r.Spec && r.Compat == "" && r.Variant != ClientLabel
+}
+
+// membersNamed are the members that may satisfy a requirement of ref: the
+// one of its identity when that is fixed, otherwise all.
+func (s *search) membersNamed(ref Ref) []*member {
+	if !fixedIdentity(ref) {
+		return s.members.values()
+	}
+	if m := s.members.get(specIdentity(ref)); m != nil {
+		return []*member{m}
+	}
+	return nil
 }
 
 func isPinned(c Candidate) bool {
@@ -934,6 +944,17 @@ func isPinned(c Candidate) bool {
 func (s *search) preferredCandidate(r *requirement, ch *choices) (Candidate, error) {
 	if len(s.preferred) == 0 {
 		return nil, nil
+	}
+	if r.local != nil {
+		return nil, nil // its only candidate
+	}
+	if c := s.localCandidate(r); c != nil {
+		key := KeyOf(c)
+		for _, p := range s.preferred {
+			if KeyOf(p) == key {
+				return p, nil
+			}
+		}
 	}
 	for _, c := range s.preferred {
 		stands, err := s.isPinnedSatisfier(r, ch, c)
@@ -973,7 +994,7 @@ func (s *search) preferredCandidate(r *requirement, ch *choices) (Candidate, err
 // other sources, and for the refs that the compatibility of tooth.json resolves
 // to other identities, the loaded candidates tell.
 func (s *search) candidateIdentities(r *requirement, ch *choices) (map[string]bool, error) {
-	if r.ref.Spec && r.ref.Compat == "" && r.ref.Variant != ClientLabel {
+	if fixedIdentity(r.ref) {
 		return map[string]bool{specIdentity(r.ref): true}, nil
 	}
 	if ok, err := ch.has(s.ctx, 0); err != nil || !ok {
@@ -1004,9 +1025,19 @@ func (s *search) readAhead(from int) {
 	}
 	for _, r := range s.agenda[from:] {
 		rng := r.rng
+		if r.local != nil {
+			continue
+		}
+		// What an installed package satisfies locally is not read.
+		if c := s.localCandidate(r); c != nil {
+			key := KeyOf(c)
+			if m := s.members.get(key.Identity); m == nil || m.key == key {
+				continue
+			}
+		}
 		// A member that may satisfy it is looked up by its version
 		// (satisfyingMember), not by the newest candidate.
-		if r.ref.specWithoutRef() && r.ref.Compat == "" && r.ref.Variant != ClientLabel {
+		if r.ref.specWithoutRef() && fixedIdentity(r.ref) {
 			if m := s.members.get(specIdentity(r.ref)); m != nil && (rng == nil || rng.Contains(m.candidate.Version())) {
 				rng = ExactVersion{m.candidate.Version()}
 			}
@@ -1094,7 +1125,11 @@ func (s *search) addEdges(owner Candidate, level int, suffix string) {
 func (s *search) getChoices(r *requirement) *choices {
 	ch, ok := s.choices[r.key]
 	if !ok {
-		ch = &choices{sequence: s.resolve(r.ref, r.rng), keys: map[PackageKey]bool{}}
+		seq, ok := s.resolved[r.key]
+		if !ok {
+			seq = s.resolve(r.ref, r.rng)
+		}
+		ch = &choices{sequence: seq, keys: map[PackageKey]bool{}}
 		s.choices[r.key] = ch
 	}
 	return ch
