@@ -356,10 +356,6 @@ func (e *Engine) requestGame(ctx context.Context, ws *workspace, op operation, r
 		return requests, err
 	}
 	ws.game = game
-	if op.uninstall {
-		return nil, &engineError{Msg: fmt.Sprintf("Cannot uninstall '%s': %s never removes the game of a workspace;"+
-			" uninstalling packages leaves it as it is.", game.arg, e.appName()), Code: lip.CodeInvalidArgument}
-	}
 	if ws.gameTarget, err = e.targetGame(ctx, ws, game); err != nil {
 		return nil, err
 	}
