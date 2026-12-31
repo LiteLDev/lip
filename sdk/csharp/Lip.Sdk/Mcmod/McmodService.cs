@@ -373,7 +373,7 @@ internal partial class McmodService(
       // The game is not a package: no operation removes it (protocol/lip-package.7.scd, "The game").
       if (matched.Any(p => VirtualGame.Is(p.Id))) {
         throw new LipException(
-            ErrorCodes.PkgInvalidArgument,
+            ErrorCodes.PkgNotInstalled,
             $"'{package}' is the game {VirtualGame.Id}, which is not a package: lip uninstall"
             + " leaves the game, its files and its record as they are.");
       }

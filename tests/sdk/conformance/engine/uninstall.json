@@ -1234,6 +1234,349 @@
       }
     },
     {
+      "name": "the game is no installed package",
+      "requirements": [
+        "REQ-WKS-004",
+        "INV-SDK-001"
+      ],
+      "installed": [
+        {
+          "id": "example.com/target",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "32eb410ac7d2f0cb843f1d29476fb5079dcd8662"
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "minecraft"
+      ],
+      "expect": {
+        "error": "ERR_PKG_NOT_INSTALLED",
+        "offline": true
+      }
+    },
+    {
+      "name": "the game is no installed package, no game reported",
+      "requirements": [
+        "REQ-WKS-004",
+        "INV-SDK-001"
+      ],
+      "reportedGame": null,
+      "installed": [
+        {
+          "id": "example.com/target",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "32eb410ac7d2f0cb843f1d29476fb5079dcd8662"
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "minecraft"
+      ],
+      "expect": {
+        "error": "ERR_PKG_NOT_INSTALLED",
+        "offline": true
+      }
+    },
+    {
+      "name": "the game is no installed package, no game",
+      "requirements": [
+        "REQ-WKS-004",
+        "INV-SDK-001"
+      ],
+      "game": null,
+      "installed": [
+        {
+          "id": "example.com/target",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "32eb410ac7d2f0cb843f1d29476fb5079dcd8662"
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "minecraft"
+      ],
+      "expect": {
+        "error": "ERR_PKG_NOT_INSTALLED",
+        "offline": true
+      }
+    },
+    {
+      "name": "the game is no installed package, on client",
+      "requirements": [
+        "REQ-WKS-004",
+        "INV-SDK-001"
+      ],
+      "side": "client",
+      "installed": [
+        {
+          "id": "example.com/target",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "32eb410ac7d2f0cb843f1d29476fb5079dcd8662"
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "minecraft"
+      ],
+      "expect": {
+        "error": "ERR_PKG_NOT_INSTALLED",
+        "offline": true
+      }
+    },
+    {
+      "name": "the game is no installed package, by its location",
+      "requirements": [
+        "REQ-WKS-004",
+        "INV-SDK-001"
+      ],
+      "installed": [
+        {
+          "id": "example.com/target",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "32eb410ac7d2f0cb843f1d29476fb5079dcd8662"
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "github.com/liteldev/MINECRAFT"
+      ],
+      "expect": {
+        "error": "ERR_PKG_NOT_INSTALLED",
+        "offline": true
+      }
+    },
+    {
+      "name": "the game is no installed package, by its legacy name",
+      "requirements": [
+        "REQ-WKS-004",
+        "INV-SDK-001"
+      ],
+      "installed": [
+        {
+          "id": "example.com/target",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "32eb410ac7d2f0cb843f1d29476fb5079dcd8662"
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "bds"
+      ],
+      "expect": {
+        "error": "ERR_PKG_NOT_INSTALLED",
+        "offline": true
+      }
+    },
+    {
+      "name": "the game is no installed package, by its version",
+      "requirements": [
+        "REQ-WKS-004",
+        "INV-SDK-001"
+      ],
+      "installed": [
+        {
+          "id": "example.com/target",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "32eb410ac7d2f0cb843f1d29476fb5079dcd8662"
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "minecraft@1.26.60"
+      ],
+      "expect": {
+        "error": "ERR_PKG_NOT_INSTALLED",
+        "offline": true
+      }
+    },
+    {
+      "name": "the game is no installed package, by another version",
+      "requirements": [
+        "REQ-WKS-004",
+        "INV-SDK-001"
+      ],
+      "installed": [
+        {
+          "id": "example.com/target",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "32eb410ac7d2f0cb843f1d29476fb5079dcd8662"
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "minecraft@1.20.0"
+      ],
+      "expect": {
+        "error": "ERR_PKG_NOT_INSTALLED",
+        "offline": true
+      }
+    },
+    {
+      "name": "the game is no installed package, by its build",
+      "requirements": [
+        "REQ-WKS-004",
+        "INV-SDK-001"
+      ],
+      "installed": [
+        {
+          "id": "example.com/target",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "32eb410ac7d2f0cb843f1d29476fb5079dcd8662"
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "minecraft#windows"
+      ],
+      "expect": {
+        "error": "ERR_PKG_NOT_INSTALLED",
+        "offline": true
+      }
+    },
+    {
+      "name": "the game is no installed package, by an unknown build",
+      "requirements": [
+        "REQ-WKS-004",
+        "INV-SDK-001"
+      ],
+      "installed": [
+        {
+          "id": "example.com/target",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "32eb410ac7d2f0cb843f1d29476fb5079dcd8662"
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "minecraft#other"
+      ],
+      "expect": {
+        "error": "ERR_PKG_NOT_INSTALLED",
+        "offline": true
+      }
+    },
+    {
+      "name": "the game is no installed package, named twice",
+      "requirements": [
+        "REQ-WKS-004",
+        "INV-SDK-001"
+      ],
+      "installed": [
+        {
+          "id": "example.com/target",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "32eb410ac7d2f0cb843f1d29476fb5079dcd8662"
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "minecraft",
+        "bds"
+      ],
+      "expect": {
+        "error": "ERR_PKG_NOT_INSTALLED",
+        "offline": true
+      }
+    },
+    {
+      "name": "the game is no installed package, beside an installed package",
+      "requirements": [
+        "REQ-WKS-004",
+        "INV-SDK-001"
+      ],
+      "installed": [
+        {
+          "id": "example.com/target",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "32eb410ac7d2f0cb843f1d29476fb5079dcd8662"
+        }
+      ],
+      "operation": "uninstall",
+      "requests": [
+        "example.com/target",
+        "minecraft"
+      ],
+      "expect": {
+        "error": "ERR_PKG_NOT_INSTALLED",
+        "offline": true
+      }
+    },
+    {
+      "name": "the game is no installed package, dry run",
+      "requirements": [
+        "REQ-WKS-004",
+        "INV-SDK-001"
+      ],
+      "installed": [
+        {
+          "id": "example.com/target",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "32eb410ac7d2f0cb843f1d29476fb5079dcd8662"
+        }
+      ],
+      "operation": "uninstall",
+      "dryRun": true,
+      "requests": [
+        "minecraft"
+      ],
+      "expect": {
+        "error": "ERR_PKG_NOT_INSTALLED",
+        "offline": true
+      }
+    },
+    {
+      "name": "the game is no installed package, without dependencies",
+      "requirements": [
+        "REQ-WKS-004",
+        "INV-SDK-001"
+      ],
+      "installed": [
+        {
+          "id": "example.com/target",
+          "version": "1.0.0",
+          "explicit": true,
+          "source": "git",
+          "commit": "32eb410ac7d2f0cb843f1d29476fb5079dcd8662"
+        }
+      ],
+      "operation": "uninstall",
+      "noDependencies": true,
+      "requests": [
+        "minecraft"
+      ],
+      "expect": {
+        "error": "ERR_PKG_NOT_INSTALLED",
+        "offline": true
+      }
+    },
+    {
       "name": "missing dependency falls back to resolution",
       "requirements": [
         "REQ-WKS-003"

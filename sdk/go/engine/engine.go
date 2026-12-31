@@ -396,32 +396,15 @@ func (e *Engine) uninstallLocked(ctx context.Context, packages []string, op oper
 	if err != nil {
 		return err
 	}
-	var gameArgs []request
-	var rest []string
+	var targets []int
+	targetSet := map[int]bool{}
 	for _, arg := range packages {
 		// A state file of an older lip that records bds as a package is read
 		// with the game instead (pkgfile, readLegacyServer).
 		if isGameKey(arg) {
-			source, err := ref.Parse(pkgmodel.ExpandBare(arg), false)
-			if err != nil {
-				return err
-			}
-			gameArgs = append(gameArgs, request{arg: arg, source: source})
-		} else {
-			rest = append(rest, arg)
+			return &engineError{Msg: fmt.Sprintf("Cannot uninstall '%s': %s never removes the game of a workspace;"+
+				" uninstalling packages leaves it as it is.", arg, e.appName()), Code: lip.CodeNotInstalled}
 		}
-	}
-	if _, err := e.requestGame(ctx, ws, op, gameArgs); err != nil {
-		return err
-	}
-	packages = rest
-	if len(packages) == 0 && ws.game != nil {
-		return e.execute(ctx, ws, op, changeSet{})
-	}
-
-	var targets []int
-	targetSet := map[int]bool{}
-	for _, arg := range packages {
 		matched, err := e.matchInstalled(ws, arg)
 		if err != nil {
 			return err

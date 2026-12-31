@@ -239,7 +239,7 @@ public class GameAndDependencyKindsTest {
             engine.reporter(reporter).uninstall(Collections.singletonList("minecraft"), new OperationOptions(false, false, false), new Cancel());
             fail("uninstalled the game");
         } catch (PackageException e) {
-            assertEquals(PackageException.Kind.INVALID_ARGUMENT, e.kind);
+            assertEquals(PackageException.Kind.NOT_INSTALLED, e.kind);
         }
         assertEquals("1.21.132.1", game.game);
     }

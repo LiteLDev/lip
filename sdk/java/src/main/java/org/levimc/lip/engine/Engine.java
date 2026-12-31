@@ -1547,7 +1547,7 @@ public final class Engine implements Closeable {
             Source game = virtualArgument(a);
             if (game != null) {
                 if (op == Action.UNINSTALL) {
-                    throw new PackageException(PackageException.Kind.INVALID_ARGUMENT, a, a + " is the game, which is no"
+                    throw new PackageException(PackageException.Kind.NOT_INSTALLED, a, a + " is the game, which is no"
                             + " package: uninstalling leaves the game of the workspace as it is");
                 }
                 if (!hostGame) {
