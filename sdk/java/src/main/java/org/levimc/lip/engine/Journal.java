@@ -14,11 +14,15 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.RandomAccessFile;
+import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.ArrayDeque;
@@ -113,7 +117,7 @@ final class Journal implements Closeable {
         }
         Journal j = null;
         try {
-            j = take(root, key, false);
+            j = take(root, key);
             if (j == null) throw locked(root);
             return j;
         } finally {
@@ -161,7 +165,7 @@ final class Journal implements Closeable {
         }
         Journal j = null;
         try {
-            for (long pause = 10; (j = take(root, key, true)) == null; pause = Math.min(pause * 2, 250)) {
+            for (long pause = 10; (j = take(root, key)) == null; pause = Math.min(pause * 2, 250)) {
                 Parallel.sleep(pause, cancel);
             }
             return j;
@@ -171,7 +175,7 @@ final class Journal implements Closeable {
     }
 
     /** The lock on the file, or null when another process holds it. */
-    private static Journal take(File root, String key, boolean waiting) throws PackageException {
+    private static Journal take(File root, String key) throws PackageException {
         File dir = new File(root, DIR), file = new File(dir, "lock");
         RandomAccessFile f = null;
         boolean acquired = false;
@@ -180,8 +184,7 @@ final class Journal implements Closeable {
             try {
                 f = new RandomAccessFile(file, "rw");
             } catch (java.io.FileNotFoundException e) {
-                // On Windows a process that opened the file with a share mode of 0 makes opening it fail.
-                if (waiting && File.separatorChar == '\\' && file.isFile() && file.canWrite()) return null;
+                if (heldUnshared(file)) return null;
                 throw e;
             }
             if (f.getChannel().tryLock() != null) {
@@ -195,6 +198,21 @@ final class Journal implements Closeable {
             throw io("Cannot lock the workspace " + root, e);
         } finally {
             if (!acquired) closeQuietly(f);
+        }
+    }
+
+    /**
+     * Whether opening {@code file}, which failed, did so because another process has it open with a share mode of 0
+     * (Windows), rather than because it is missing or access to it is denied.
+     */
+    private static boolean heldUnshared(File file) {
+        if (File.separatorChar != '\\') return false;
+        try (FileChannel ignored = FileChannel.open(file.toPath(), StandardOpenOption.READ, StandardOpenOption.WRITE)) {
+            return true; // It was closed just now.
+        } catch (NoSuchFileException | AccessDeniedException e) {
+            return false;
+        } catch (IOException e) {
+            return true;
         }
     }
 
