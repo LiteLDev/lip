@@ -1,6 +1,7 @@
 package org.levimc.lip.engine;
 
 import org.levimc.lip.Cancel;
+import org.levimc.lip.LipException;
 import org.levimc.lip.host.Reporter;
 import org.levimc.lip.internal.HostInternals;
 import org.levimc.lip.internal.SourceChecks;
@@ -41,7 +42,7 @@ public class InternalPackagesTest {
             if (!chain.request().url().toString().contains("/api/v5/mc/")) requests.incrementAndGet();
             throw new IOException("no network in this test: " + chain.request().url());
         }).build();
-        return TestGame.on(new Engine(ws, new Config(tmp.newFolder(), new File(tmp.getRoot(), "cache")), offline, PLATFORM, null),
+        return TestGame.on(new Engine(ws, new Cache(new File(tmp.getRoot(), "cache")), offline, PLATFORM, null),
                 "1.21.132.01");
     }
 
@@ -58,7 +59,7 @@ public class InternalPackagesTest {
         return d.getPath();
     }
 
-    private void install(Engine e, String source) throws PackageException {
+    private void install(Engine e, String source) throws LipException {
         e.reporter(quiet).installWithPlan(Collections.singletonList(source), new OperationOptions(false, false, false), new Cancel());
     }
 
@@ -170,7 +171,7 @@ public class InternalPackagesTest {
                 + "{\"op\":\"CreateFile\",\"path\":\"../../escaped.txt\"}\n"
                 + "{\"op\":\"CreateFile\",\"path\":\"sub/ok.txt\"}\n";
         Files.write(new File(lip, "journal").toPath(), journal.getBytes(StandardCharsets.UTF_8));
-        Engine e = new Engine(ws, new Config(new File(tmp.getRoot(), "config"), new File(tmp.getRoot(), "cache")),
+        Engine e = new Engine(ws, new Cache(new File(tmp.getRoot(), "cache")),
                 new OkHttpClient(), PLATFORM, null);
         assertTrue(e.reporter(quiet).recoverWithResult(new Cancel()));
         assertTrue(victim.isFile());

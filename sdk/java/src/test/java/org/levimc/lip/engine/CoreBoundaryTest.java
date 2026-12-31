@@ -43,7 +43,7 @@ public class CoreBoundaryTest {
             throw new IOException("no network in this test: " + chain.request().url());
         }).build();
         Host host = new Host(null, null, null, null, null, null,
-                new TestHostEnvironment(tmp.newFolder(), new File(tmp.getRoot(), "cache"), offline));
+                new TestHostEnvironment(new File(tmp.getRoot(), "cache"), offline));
         return EngineFactory.open(ws, new EngineOptions(side, platform, null, false, protectedDirs), host);
     }
 

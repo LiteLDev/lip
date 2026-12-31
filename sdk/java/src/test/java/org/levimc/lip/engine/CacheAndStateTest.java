@@ -7,10 +7,6 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 import org.junit.Rule;
-import org.levimc.lip.config.ConfigStore;
-import org.levimc.lip.config.Scope;
-import org.levimc.lip.host.Host;
-import org.levimc.lip.host.TestEnvironment;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
@@ -20,8 +16,8 @@ import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.Collections;
 
-/** config.toml with liprc.json migration (userspace 2, compatibility 4), the cache, and state.json (workspace 7.1). */
-public class ConfigAndStateTest {
+/** The cache and state.json (workspace 7.1). */
+public class CacheAndStateTest {
     @Rule
     public TemporaryFolder tmp = new TemporaryFolder();
 
@@ -34,52 +30,16 @@ public class ConfigAndStateTest {
     }
 
     @Test
-    public void readsAndWritesGithubProxy() throws Exception {
-        File dir = tmp.newFolder("config");
-        Config c = new Config(dir, tmp.newFolder("cache"));
-        assertNull(c.githubProxy());
-        Host h = new Host(null, null, null, null, new TestEnvironment("UTC", Collections.<String>emptyList()).dirs(dir, null));
-        ConfigStore store = org.levimc.lip.config.Config.open(h, null);
-        store.set(Scope.USER, org.levimc.lip.config.Config.GITHUB_PROXY, "https://ghproxy.example/", null);
-        assertEquals("https://ghproxy.example/", c.githubProxy());
-        assertEquals("format = 4\ngithub_proxy = \"https://ghproxy.example/\"\n", read(new File(dir, "config.toml")));
-        store.delete(Scope.USER, org.levimc.lip.config.Config.GITHUB_PROXY, null);
-        assertNull(c.githubProxy());
-        assertEquals("format = 4\n", read(new File(dir, "config.toml")));
-        for (String invalid : new String[] {"format = 3\ngithub_proxy = \"https://x/\"", "github_proxy = \"https://x/\"",
-                "format = 4\ngithub_proxy = 1", "format = 4\ngithub_proxy = \"not a uri\"", "not toml"}) {
-            write(new File(dir, "config.toml"), invalid);
-            assertNull(invalid, c.githubProxy());
-        }
-        write(new File(dir, "config.toml"), "format = 4\ngithub_proxy = \"https://x/\"\nother = 1\n");
-        assertEquals("https://x/", c.githubProxy());
-    }
-
-    @Test
-    public void migratesLegacyConfig() throws Exception {
-        File dir = tmp.newFolder("config");
-        Config c = new Config(dir, tmp.newFolder("cache"));
-        write(new File(dir, "liprc.json"), "{\"format_version\":3,\"github_proxy\":\"https://p.example\",\"cache_dir\":\"x\"}");
-        assertEquals("https://p.example", c.githubProxy());
-        assertFalse(new File(dir, "liprc.json").exists());
-        assertTrue(new File(dir, "config.toml").isFile());
-        new File(dir, "config.toml").delete();
-        write(new File(dir, "liprc.json"), "{\"format_version\":2,\"github_proxy\":\"https://p.example\"}");
-        assertNull(c.githubProxy());
-        assertTrue(new File(dir, "liprc.json").exists());
-    }
-
-    @Test
     public void cleansCache() throws Exception {
         File cache = tmp.newFolder("cache");
         write(new File(cache, "http-abc"), "12345");
         new File(cache, "sub").mkdir();
         write(new File(cache, "sub/x.tmp"), "12");
-        Config c = new Config(tmp.newFolder("config"), cache);
-        assertEquals(7, c.cacheSize());
-        c.cacheClean();
+        Cache c = new Cache(cache);
+        assertEquals(7, c.size());
+        c.clean();
         assertFalse(cache.exists());
-        assertEquals(0, c.cacheSize());
+        assertEquals(0, c.size());
     }
 
     @Test

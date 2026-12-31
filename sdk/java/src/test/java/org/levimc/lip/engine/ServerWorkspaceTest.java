@@ -54,7 +54,7 @@ public class ServerWorkspaceTest {
         server = new TestHttps(tmp.newFolder("server"));
         ws = tmp.newFolder("ws");
         game = TestGame.installable(null);
-        engine = new Engine(ws, new Config(tmp.newFolder("config"), new File(tmp.getRoot(), "cache")), server.client,
+        engine = new Engine(ws, new Cache(new File(tmp.getRoot(), "cache")), server.client,
                 "linux-x64", null).side("server").gameProvider(game).confirmer(new Confirmer() {
                     @Override
                     public boolean confirmHooks(List<HookConfirmation> hooks, Cancel cancel) {

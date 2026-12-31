@@ -24,9 +24,12 @@ public final class Config {
     private Config() {
     }
 
+    /**
+     * Opens the configuration that {@code host.configProvider()} stores; {@code workspace} may be null when the
+     * workspace scope is not used.
+     */
     public static ConfigStore open(Host host, File workspace) {
-        Environment env = host.environment();
-        return new ConfigStore(env.configDir(), workspace).inMainlandChina(() -> RegionCore.isMainlandChina(env));
+        return new ConfigStore(host.configProvider(), host.reporter(), workspace);
     }
 
     public static String normalizeGithubProxy(String value) throws LipException {

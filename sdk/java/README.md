@@ -108,7 +108,7 @@ and — marks an item that it does not have yet.
 | `engine` | Mod folders | `Engine.importModFolder`, `Engine.releaseModFolder` | `Engine.importModFolder`, `Engine.releaseModFolder` |
 | `engine` | Cache | `Engine.cacheClean`, `Engine.cacheSize` | `Engine.cacheClean`, `Engine.cacheSize` |
 | `engine` | Hook confirmation | `HookConfirmation` | `host.HookConfirmation` |
-| `config` | `config.toml` of both scopes | `config.open`, `ConfigStore.get`, `ConfigStore.list`, `ConfigStore.set`, `ConfigStore.delete`, `Scope`, `config.language`, `config.runHooks`, `config.restart`, `config.githubProxy` | `Config.open`, `ConfigStore.get`, `ConfigStore.list`, `ConfigStore.set`, `ConfigStore.delete`, `Scope`, `Config.LANGUAGE`, `Config.RUN_HOOKS`, `Config.RESTART`, `Config.GITHUB_PROXY` |
+| `config` | The configuration of both scopes, which the host stores | `config.open`, `ConfigStore.get`, `ConfigStore.list`, `ConfigStore.set`, `ConfigStore.delete`, `Scope`, `config.language`, `config.runHooks`, `config.restart`, `config.githubProxy` | `Config.open`, `ConfigStore.get`, `ConfigStore.list`, `ConfigStore.set`, `ConfigStore.delete`, `Scope`, `Config.LANGUAGE`, `Config.RUN_HOOKS`, `Config.RESTART`, `Config.GITHUB_PROXY` |
 | `config` | GitHub proxy | `config.normalizeGithubProxy`, `config.isValidGithubProxy`, `config.describeGithubProxy`, `config.effectiveGithubProxy`, `config.rewrite`, `config.probe` | `Config.normalizeGithubProxy`, `Config.isValidGithubProxy`, `Config.describeGithubProxy`, `Config.effectiveGithubProxy`, `Config.rewrite`, `Config.probe` |
 | `config` | Region and the proxy of environment variables (pure) | `config.isMainlandChina`, `config.proxyFromEnvironment` | `Config.isMainlandChina`, `Config.proxyFromEnvironment` |
 | `modconfig` | Configuration files of mods | `modconfig.files`, `modconfig.read`, `modconfig.check`, `modconfig.save`, `SchemaSource`, `Report` | `ModConfig.files`, `ModConfig.read`, `ModConfig.check`, `ModConfig.save`, `SchemaSource`, `Report` |
@@ -119,7 +119,7 @@ and — marks an item that it does not have yet.
 | `modorder` | Load order of mods (`mods/.load_order.json`) | `modorder.compute`, `modorder.write`, `modorder.load`, `modorder.legacyPreferred` | `ModOrder.compute`, `ModOrder.write`, `ModOrder.load`, `ModOrder.legacyPreferred` |
 | `sources` | Archive sources (directory, zip) | `sources.directory`, `sources.zip`, `ArchiveSource` | `Sources.directory`, `Sources.zip`, `ArchiveSource` |
 | `sources` | Git remote (User-Agent `git/2.0 (<appName>)`), in-memory object cache | `GitRemote.listRefs`, `GitRemote.listTree`, `GitRemote.fetchBlobs`, `GitRemote`, `ObjectCache` | `GitRemote.listRefs`, `GitRemote.listTree`, `GitRemote.fetchBlobs`, `GitRemote`, `ObjectCache` |
-| `host` | Host interfaces (below) | `Host`, `GameProvider`, `CommandRunner`, `Reporter`, `Confirmer`, `Environment`, `Unattended` | `Host`, `GameProvider`, `CommandRunner`, `Reporter`, `Confirmer`, `Environment`, `Confirmer.UNATTENDED` |
+| `host` | Host interfaces (below) | `Host`, `GameProvider`, `CommandRunner`, `Reporter`, `Confirmer`, `ConfigProvider`, `Environment`, `Unattended` | `Host`, `GameProvider`, `CommandRunner`, `Reporter`, `Confirmer`, `ConfigProvider`, `Environment`, `Confirmer.UNATTENDED` |
 | every module | Errors (`ERR_*` codes) | `Error` | `LipException`, `ErrorCodes` |
 | every module | Progress | `Progress` | `Progress`, `ProgressStage`, `ProgressUnit` |
 
@@ -201,7 +201,8 @@ process. It asks its host, which implements these interfaces; they are the same 
 | `CommandRunner` | `run(directory, command, env, output, cancel) → int` | Running a hook command in a workspace; lip runs it with `sh`, `cmd` or Wine. |
 | `Reporter` | `info`, `success`, `warning`, `error`, `progress` | Messages for people, and progress. It must be safe to call from several threads. |
 | `Confirmer` | `confirmHooks(packages, cancel) → boolean`; `confirmGame(current, wanted, cancel) → boolean (current null for none)` | Whether the user lets the hook commands of packages run, and whether the game of the workspace, or none, may be replaced by the game the operation needs. |
-| `Environment` | `appName`, `userAgent`, `platform`, `configDir`, `cacheDir`, `dataDir`, `stateDir`, `timeZone`, `locales`, `proxyFor`, `getEnv`, `transport` (an `OkHttpClient`) | What the SDK knows of the system: the name of the host, its User-Agent and platform, the directories, the time zone and locales, the proxy of the system, the environment variables, and the HTTP transport of every request. |
+| `ConfigProvider` | `get(workspace, key, cancel) → String (null for none)`; `list(workspace, cancel) → Map<String, String>`; `set(workspace, key, value, cancel)`; `delete(workspace, key, cancel)` | The configuration as the host stores it: of the user when `workspace` is null, otherwise of that workspace. The SDK checks keys and values and uses no configuration file. lip keeps it in `config.toml`. |
+| `Environment` | `appName`, `userAgent`, `platform`, `cacheDir`, `dataDir`, `stateDir`, `timeZone`, `locales`, `proxyFor`, `getEnv`, `transport` (an `OkHttpClient`) | What the SDK knows of the system: the name of the host, its User-Agent and platform, the directories, the time zone and locales, the proxy of the system, the environment variables, and the HTTP transport of every request. |
 
 A host that can ask nobody answers `confirmGame` with `false`, unless the user accepted the license
 of the game beforehand (as `--accept-eula` does for lip), and `confirmHooks` as its setting to assume

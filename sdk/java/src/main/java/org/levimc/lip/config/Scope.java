@@ -2,9 +2,9 @@ package org.levimc.lip.config;
 
 /** The scope of a configuration key (config.toml(5)). */
 public enum Scope {
-    /** The user configuration: {@code config.toml} in the config directory. */
+    /** The user configuration: that of the user of the host. */
     USER("the user configuration"),
-    /** The workspace configuration: {@code .lip/config.toml} in a workspace. */
+    /** The workspace configuration: that of one workspace. */
     WORKSPACE("the workspace configuration");
 
     private final String description;

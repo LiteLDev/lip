@@ -47,7 +47,7 @@ public class EngineLocalContentTest {
         OkHttpClient offline = new OkHttpClient.Builder().addInterceptor(chain -> {
             throw new IOException("no network in this test: " + chain.request().url());
         }).build();
-        return TestGame.on(new Engine(ws, new Config(tmp.newFolder(), new File(tmp.getRoot(), "cache")), offline,
+        return TestGame.on(new Engine(ws, new Cache(new File(tmp.getRoot(), "cache")), offline,
                 PLATFORM, null), game);
     }
 
@@ -64,7 +64,7 @@ public class EngineLocalContentTest {
             @Override public void progress(Progress p) { progress.add(p); }
         };
         Host host = new Host(null, null, recording, null,
-                new TestHostEnvironment(tmp.newFolder("host-config"), cache, new OkHttpClient()));
+                new TestHostEnvironment(cache, new OkHttpClient()));
         Engine e = EngineFactory.open(tmp.newFolder("ws"), new EngineOptions("server", "linux-x64", null, false), host);
         assertEquals("server", e.side());
         assertEquals(7, e.cacheSize(new Cancel()));

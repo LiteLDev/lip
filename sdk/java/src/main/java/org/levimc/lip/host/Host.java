@@ -10,6 +10,7 @@ public final class Host {
     private final Confirmer confirmer;
     private final AssetHandler assetHandler;
     private final SourceProvider sourceProvider;
+    private final ConfigProvider configProvider;
     private final Environment environment;
 
     public Host(GameProvider gameProvider, CommandRunner commandRunner, Reporter reporter,
@@ -20,6 +21,12 @@ public final class Host {
     public Host(GameProvider gameProvider, CommandRunner commandRunner, Reporter reporter,
             Confirmer confirmer, AssetHandler assetHandler, SourceProvider sourceProvider,
             Environment environment) {
+        this(gameProvider, commandRunner, reporter, confirmer, assetHandler, sourceProvider, null, environment);
+    }
+
+    public Host(GameProvider gameProvider, CommandRunner commandRunner, Reporter reporter,
+            Confirmer confirmer, AssetHandler assetHandler, SourceProvider sourceProvider,
+            ConfigProvider configProvider, Environment environment) {
         if (environment == null) throw new NullPointerException("environment");
         this.gameProvider = gameProvider;
         this.commandRunner = commandRunner;
@@ -27,6 +34,7 @@ public final class Host {
         this.confirmer = confirmer == null ? Confirmer.UNATTENDED : confirmer;
         this.assetHandler = assetHandler;
         this.sourceProvider = sourceProvider;
+        this.configProvider = configProvider;
         this.environment = environment;
     }
 
@@ -52,6 +60,11 @@ public final class Host {
 
     public SourceProvider sourceProvider() {
         return sourceProvider;
+    }
+
+    /** Null when the host stores no configuration. */
+    public ConfigProvider configProvider() {
+        return configProvider;
     }
 
     public Environment environment() {

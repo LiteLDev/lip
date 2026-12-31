@@ -47,7 +47,7 @@ public final class EngineFactory {
             String ua = r.header("Git-Protocol") != null ? "git/2.0 (" + effectiveAppName + ")" : userAgent;
             return chain.proceed(ua == null || ua.isEmpty() ? r : r.newBuilder().header("User-Agent", ua).build());
         }).build();
-        return new Engine(workspace, new Config(env.configDir(), env.cacheDir()), http, options.platform(),
+        return new Engine(workspace, new Cache(env.cacheDir()), http, options.platform(),
                 options.githubProxy(), options.protectedDirs(), host)
                 .side(options.side())
                 .legacyRoleVariants(options.legacyRoleVariants())

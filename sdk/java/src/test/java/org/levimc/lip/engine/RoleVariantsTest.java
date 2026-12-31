@@ -13,6 +13,7 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 import org.levimc.lip.Cancel;
+import org.levimc.lip.LipException;
 import org.levimc.lip.host.Host;
 import org.levimc.lip.host.Reporter;
 
@@ -44,7 +45,7 @@ public class RoleVariantsTest {
         ws = tmp.newFolder("ws");
         engine = EngineFactory.open(ws, new EngineOptions("client", "android-arm64", null, true, null),
                 new Host(null, null, null, null,
-                        new TestHostEnvironment(tmp.newFolder("config"), new File(tmp.getRoot(), "cache"), server.client)));
+                        new TestHostEnvironment(new File(tmp.getRoot(), "cache"), server.client)));
         server.commit(LIB, "v1.0.0", "lip.toml", "format = 4\nid = \"" + LIB + "\"\nversion = \"1.0.0\"\n"
                 + "[info]\nname = \"Lib\"\ndescription = \"A library\"\nlogo = \"https://example.com/lib.png\"\ntags = [\"a\", \"b\"]\n"
                 + "[[variants.\"\"]]\nside = \"client\"\nplatform = \"android-arm64\"\n"
@@ -74,7 +75,7 @@ public class RoleVariantsTest {
                 + "\", \"dest\": \"" + file + "\"}]}]}]}";
     }
 
-    private Engine.Plan install(String... args) throws PackageException {
+    private Engine.Plan install(String... args) throws LipException {
         return engine.reporter(reporter).installWithPlan(Arrays.asList(args), new OperationOptions(false, false, false), new Cancel());
     }
 

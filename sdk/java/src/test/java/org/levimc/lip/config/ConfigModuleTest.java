@@ -6,14 +6,11 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
-import java.io.File;
 import java.net.URI;
 import java.util.Arrays;
 import java.util.Collections;
 
-import org.junit.Rule;
 import org.junit.Test;
-import org.junit.rules.TemporaryFolder;
 import org.levimc.lip.Cancel;
 import org.levimc.lip.LipException;
 import org.levimc.lip.host.Host;
@@ -22,44 +19,19 @@ import org.levimc.lip.internal.GithubProxyCore;
 
 /** The operations of the module config (lip-sdk(3), "config"). */
 public class ConfigModuleTest {
-    @Rule
-    public TemporaryFolder tmp = new TemporaryFolder();
-
-    private Host host(String timeZone) throws Exception {
-        TestEnvironment env = new TestEnvironment(timeZone, Collections.<String>emptyList())
-                .dirs(tmp.newFolder(), tmp.newFolder());
-        return new Host(null, null, null, null, env);
-    }
-
     @Test
-    public void opensTheConfigurationOfTheHostAndItsRegion() throws Exception {
-        Host host = host("Asia/Shanghai");
-        ConfigStore store = Config.open(host, tmp.newFolder("ws"));
-        store.set(Scope.USER, Config.LANGUAGE, "zh-Hans", null);
-        assertEquals("zh-Hans", store.get(Scope.USER, Config.LANGUAGE, null));
-        assertTrue(new File(host.environment().configDir(), ConfigStore.FILE_NAME).isFile());
-        assertEquals(GithubProxyCore.AUTOMATIC, store.effectiveGithubProxy());
-        assertEquals("", Config.open(host("Europe/Berlin"), null).effectiveGithubProxy());
-        store.delete(Scope.USER, Config.LANGUAGE, null);
-        assertNull(store.get(Scope.USER, Config.LANGUAGE, null));
+    public void theKeys() {
         assertEquals(Arrays.asList("language", "run_hooks", "restart", "github_proxy"),
                 Arrays.asList(Config.LANGUAGE, Config.RUN_HOOKS, Config.RESTART, Config.GITHUB_PROXY));
     }
 
     @Test
-    public void aCancelledOperationChangesNothing() throws Exception {
-        ConfigStore store = Config.open(host("UTC"), null);
+    public void aCancelledProbeFails() {
         Cancel cancel = new Cancel();
         cancel.cancel();
         try {
-            store.set(Scope.USER, Config.LANGUAGE, "en", cancel);
-            fail();
-        } catch (LipException e) {
-            assertEquals("ERR_PKG_TASK_CANCELLED", e.code());
-        }
-        assertNull(store.get(Scope.USER, Config.LANGUAGE, null));
-        try {
-            Config.probe("", host("UTC"), cancel);
+            Config.probe("", new Host(null, null, null, null,
+                    new TestEnvironment("UTC", Collections.<String>emptyList())), cancel);
             fail();
         } catch (LipException e) {
             assertEquals("ERR_PKG_TASK_CANCELLED", e.code());

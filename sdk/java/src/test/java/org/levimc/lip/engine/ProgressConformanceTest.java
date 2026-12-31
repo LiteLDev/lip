@@ -94,7 +94,7 @@ public class ProgressConformanceTest {
         OkHttpClient offline = new OkHttpClient.Builder().addInterceptor(chain -> {
             throw new IOException("no network in this test: " + chain.request().url());
         }).build();
-        Engine e = TestGame.on(new Engine(ws, new Config(tmp.newFolder("config"), new File(tmp.getRoot(), "cache")),
+        Engine e = TestGame.on(new Engine(ws, new Cache(new File(tmp.getRoot(), "cache")),
                 offline, "android-arm64", null), "1.21.132.01").reporter(recording);
         File pkg = tmp.newFolder("Hand");
         Files.write(new File(pkg, "lip.toml").toPath(),

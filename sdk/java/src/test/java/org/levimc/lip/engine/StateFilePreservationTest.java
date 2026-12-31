@@ -103,7 +103,7 @@ public class StateFilePreservationTest {
     @Test
     public void uninstallKeepsOverridesOfTheOtherPackages() throws Exception {
         File ws = tmp.newFolder("ws");
-        Engine engine = new Engine(ws, new Config(tmp.newFolder("config"), new File(tmp.getRoot(), "cache")),
+        Engine engine = new Engine(ws, new Cache(new File(tmp.getRoot(), "cache")),
                 new OkHttpClient(), "android-arm64", null);
         Reporter listener = HostInternals.NOOP_REPORTER;
         String a = local("a", "example.com/p/a", "a.txt"), b = local("b", "example.com/p/b", "b.txt");

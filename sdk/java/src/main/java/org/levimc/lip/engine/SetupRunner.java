@@ -69,9 +69,9 @@ final class SetupRunner {
                     "'" + reqLoaderVer + "' is not a valid loader version");
         }
 
-        String proxy = engine.config().githubProxy();
-        Http http = new Http(engine.httpClient(), engine.config().cacheDir(),
-                proxy != null ? proxy : engine.defaultGithubProxy(), cancel, listener);
+        Engine.Configured configured = engine.configured(cancel, listener);
+        Http http = configured.http;
+        boolean ignoreScripts = opts.ignoreScripts() || !configured.runHooks;
 
         Journal journal = dryRun ? null : Journal.lock(engine.workspaceRoot());
         try {
@@ -318,7 +318,7 @@ final class SetupRunner {
                 }
 
                 // 6. Confirm hooks.
-                Engine.HookAnswer hooks = Engine.confirmHooks(opts.ignoreScripts(), r, removed, added, byKey,
+                Engine.HookAnswer hooks = Engine.confirmHooks(ignoreScripts, r, removed, added, byKey,
                         engine.currentConfirmer(), engine.commandRunner() != null, listener, cancel);
                 PackageException.checkCancel(cancel);
 
@@ -342,7 +342,7 @@ final class SetupRunner {
                     StateFile next;
                     try {
                         Workspace w = new Workspace(engine.workspaceRoot(), old.platform, old.packages, journal,
-                                !opts.ignoreScripts(), cancel, listener, engine.protectedDirs(), engine.assetHandler(), planCache);
+                                !ignoreScripts, cancel, listener, engine.protectedDirs(), engine.assetHandler(), planCache);
                         w.commandRunner(engine.commandRunner());
                         w.skipHooks(hooks.skipInstall, hooks.skipUninstall);
                         w.overridable(overridable);
