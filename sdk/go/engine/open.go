@@ -45,6 +45,7 @@ func Open(workspace string, opts EngineOptions, h host.Host) (*Engine, error) {
 	}
 	return newEngine(abs, engineOpts{
 		GithubProxy:        proxy,
+		GithubProxyGiven:   opts.GithubProxy != nil,
 		Side:               opts.Side,
 		Platform:           opts.Platform,
 		LegacyRoleVariants: opts.LegacyRoleVariants,
@@ -54,6 +55,7 @@ func Open(workspace string, opts EngineOptions, h host.Host) (*Engine, error) {
 		Confirmer:          h.Confirmer,
 		AssetHandler:       h.AssetHandler,
 		SourceProvider:     h.SourceProvider,
+		Config:             h.ConfigProvider,
 		Env:                h.Environment,
 	}, h.Reporter), nil
 }

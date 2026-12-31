@@ -2,10 +2,13 @@ package config
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	lip "github.com/LiteLDev/lip/sdk/go"
@@ -15,105 +18,170 @@ import (
 
 func strPtr(s string) *string { return &s }
 
-func newTestStore(t *testing.T) (*ConfigStore, string, string) {
-	t.Helper()
-	cfgDir := filepath.Join(t.TempDir(), "config")
-	wsDir := t.TempDir()
-	h := host.Host{Environment: &hosttest.Env{Config: cfgDir}}
-	return Open(h, &wsDir), cfgDir, wsDir
+// storeCase is a case of "store" of tests/sdk/conformance/config/cases.json.
+type storeCase struct {
+	Description string
+	Stored      map[string]map[string]string
+	Operation   string
+	Scope       Scope
+	Key, Value  string
+	NoWorkspace bool
+	Result      json.RawMessage
+	Error       string
+	Warnings    []string
+	After       map[string]map[string]string
 }
 
-func readFile(t *testing.T, path string) string {
-	t.Helper()
-	b, err := os.ReadFile(path)
+// REQ-CFG-001, REQ-CFG-002, REQ-CFG-003, REQ-CFG-004, INV-SDK-001: the shared cases.
+func TestStoreConformance(t *testing.T) {
+	data, err := os.ReadFile("../../../tests/sdk/conformance/config/cases.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	return string(b)
+	var fixture struct{ Store []storeCase }
+	if err := json.Unmarshal(data, &fixture); err != nil {
+		t.Fatal(err)
+	}
+	if len(fixture.Store) == 0 {
+		t.Fatal("no cases")
+	}
+	for _, c := range fixture.Store {
+		t.Run(c.Description, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			ws, err := filepath.Abs("ws")
+			if err != nil {
+				t.Fatal(err)
+			}
+			rep := &hosttest.Reporter{}
+			h := host.Host{Environment: &hosttest.Env{}, Reporter: rep}
+			var p *hosttest.Config
+			if c.Stored != nil {
+				p = hosttest.NewConfig(c.Stored["user"])
+				p.SetWorkspace(ws, c.Stored["workspace"])
+				h.ConfigProvider = p
+			}
+			relative := "ws"
+			workspace := &relative
+			if c.NoWorkspace {
+				workspace = nil
+			}
+			s := Open(h, workspace)
+			var got any
+			switch c.Operation {
+			case "get":
+				got, err = s.Get(t.Context(), c.Scope, c.Key)
+			case "list":
+				var list []Setting
+				list, err = s.List(t.Context(), c.Scope)
+				values := map[string]*string{}
+				for _, setting := range list {
+					values[setting.Key] = setting.Value
+				}
+				got = values
+			case "set":
+				err = s.Set(t.Context(), c.Scope, c.Key, c.Value)
+			case "delete":
+				err = s.Delete(t.Context(), c.Scope, c.Key)
+			default:
+				t.Fatalf("unknown operation %q", c.Operation)
+			}
+
+			if lip.CodeOf(err) != c.Error {
+				t.Fatalf("error = %v (%s), want %q", err, lip.CodeOf(err), c.Error)
+			}
+			if c.Error != "" && p != nil && p.Calls() != 0 {
+				t.Errorf("the provider was called %d times", p.Calls())
+			}
+			if c.Error == "" && got != nil {
+				var gotValue, want any
+				data, err := json.Marshal(got)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := errors.Join(json.Unmarshal(data, &gotValue), json.Unmarshal(c.Result, &want)); err != nil {
+					t.Fatal(err)
+				}
+				if !reflect.DeepEqual(gotValue, want) {
+					t.Errorf("result = %s, want %s", data, c.Result)
+				}
+			}
+			warnings := rep.Warnings()
+			if len(warnings) != len(c.Warnings) {
+				t.Fatalf("warnings = %q, want one for each of %q", warnings, c.Warnings)
+			}
+			for i, key := range c.Warnings {
+				if !strings.Contains(warnings[i], key) {
+					t.Errorf("the warning %q does not name %s", warnings[i], key)
+				}
+			}
+			if p != nil {
+				after := c.After
+				if after == nil {
+					after = c.Stored
+				}
+				if got := p.Values(nil); !reflect.DeepEqual(got, after["user"]) {
+					t.Errorf("user values = %v, want %v", got, after["user"])
+				}
+				if got := p.Values(&ws); !reflect.DeepEqual(got, after["workspace"]) {
+					t.Errorf("workspace values = %v, want %v", got, after["workspace"])
+				}
+			}
+			if entries, err := os.ReadDir("."); err != nil || len(entries) != 0 {
+				t.Errorf("the SDK made files: %v, %v", entries, err)
+			}
+		})
+	}
 }
 
-func TestMissingFilesGiveTheDefaults(t *testing.T) {
-	ctx := context.Background()
-	s, cfgDir, _ := newTestStore(t)
-	list, err := s.List(ctx, ScopeUser)
-	if err != nil {
+// REQ-CFG-001: the configuration file of lip in the workspace says nothing to the SDK.
+func TestConfigurationFilesAreNotRead(t *testing.T) {
+	ws := t.TempDir()
+	path := filepath.Join(ws, ".lip", "config.toml")
+	const text = "format = 4\nrestart = \"on-failure\"\n"
+	if err := errors.Join(os.Mkdir(filepath.Dir(path), 0o755), os.WriteFile(path, []byte(text), 0o644)); err != nil {
 		t.Fatal(err)
 	}
-	want := []Setting{
-		{Key: GithubProxy, Value: nil},
-		{Key: Language, Value: nil},
-		{Key: RunHooks, Value: strPtr("true")},
+	s := Open(host.Host{ConfigProvider: hosttest.NewConfig(nil)}, &ws)
+	if v, err := s.Get(t.Context(), ScopeWorkspace, Restart); err != nil || v == nil || *v != "never" {
+		t.Fatalf("restart = %v, %v", v, err)
 	}
-	if !reflect.DeepEqual(list, want) {
-		t.Fatalf("List = %+v, want %+v", list, want)
+	if err := s.Set(t.Context(), ScopeWorkspace, Restart, "never"); err != nil {
+		t.Fatal(err)
 	}
-	if v, err := s.Get(ctx, ScopeWorkspace, Restart); err != nil || v == nil || *v != "never" {
-		t.Fatalf("Restart = %v, %v", v, err)
-	}
-	if _, err := os.Stat(cfgDir); !os.IsNotExist(err) {
-		t.Fatalf("reading created config dir: %v", err)
+	if got, err := os.ReadFile(path); err != nil || string(got) != text {
+		t.Fatalf("config.toml = %q, %v", got, err)
 	}
 }
 
-func TestSetAndDelete(t *testing.T) {
-	ctx := context.Background()
-	s, cfgDir, wsDir := newTestStore(t)
-	if err := s.Set(ctx, ScopeUser, GithubProxy, "https://proxy.example/"); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.Set(ctx, ScopeUser, RunHooks, "false"); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.Set(ctx, ScopeUser, Language, "zh-Hans"); err != nil {
-		t.Fatal(err)
-	}
-	path := filepath.Join(cfgDir, fileName)
-	want := "format = 4\ngithub_proxy = \"https://proxy.example/\"\nlanguage = \"zh-Hans\"\nrun_hooks = false\n"
-	if got := readFile(t, path); got != want {
-		t.Fatalf("config.toml =\n%s\nwant\n%s", got, want)
-	}
-	if err := s.Set(ctx, ScopeUser, RunHooks, "true"); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.Delete(ctx, ScopeUser, Language); err != nil {
-		t.Fatal(err)
-	}
-	if got := readFile(t, path); got != "format = 4\ngithub_proxy = \"https://proxy.example/\"\n" {
-		t.Fatalf("config.toml =\n%s", got)
-	}
-	if err := s.Set(ctx, ScopeWorkspace, Restart, "on-failure"); err != nil {
-		t.Fatal(err)
-	}
-	if v, err := s.Get(ctx, ScopeWorkspace, Restart); err != nil || v == nil || *v != "on-failure" {
-		t.Fatalf("Restart = %v, %v", v, err)
-	}
-	if _, err := os.Stat(filepath.Join(wsDir, ".lip", fileName)); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.Set(ctx, ScopeUser, GithubProxy, "not a url"); lip.CodeOf(err) != lip.CodeInvalidGithubProxy {
-		t.Fatalf("invalid github_proxy code = %q", lip.CodeOf(err))
-	}
-	if err := s.Set(ctx, ScopeUser, "unknown", "x"); lip.CodeOf(err) != lip.CodeInvalidArgument {
-		t.Fatalf("unknown key code = %q", lip.CodeOf(err))
+// REQ-CFG-007: the error of the host reaches the caller.
+func TestFailureOfTheProvider(t *testing.T) {
+	p := hosttest.NewConfig(nil)
+	p.Err = &lip.Error{Code: "ERR_HOST_CONFIG", Message: "no settings"}
+	s := Open(host.Host{ConfigProvider: p}, nil)
+	_, getErr := s.Get(t.Context(), ScopeUser, Language)
+	_, listErr := s.List(t.Context(), ScopeUser)
+	for operation, err := range map[string]error{
+		"get":    getErr,
+		"list":   listErr,
+		"set":    s.Set(t.Context(), ScopeUser, Language, "en"),
+		"delete": s.Delete(t.Context(), ScopeUser, Language),
+	} {
+		if !errors.Is(err, p.Err) || lip.CodeOf(err) != "ERR_HOST_CONFIG" {
+			t.Errorf("%s: error = %v (%s)", operation, err, lip.CodeOf(err))
+		}
 	}
 }
 
-func TestLiprcMigration(t *testing.T) {
-	ctx := context.Background()
-	s, cfgDir, _ := newTestStore(t)
-	if err := os.MkdirAll(cfgDir, 0o755); err != nil {
-		t.Fatal(err)
+func TestCancelledStoreCallsNoProvider(t *testing.T) {
+	p := hosttest.NewConfig(nil)
+	s := Open(host.Host{ConfigProvider: p}, nil)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := s.Set(ctx, ScopeUser, Language, "en"); lip.CodeOf(err) != lip.CodeTaskCancelled {
+		t.Fatalf("Set = %v", err)
 	}
-	liprc := filepath.Join(cfgDir, liprcFileName)
-	if err := os.WriteFile(liprc, []byte(`{"format_version": 3, "github_proxy": "https://p.example/"}`), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	v, err := s.Get(ctx, ScopeUser, GithubProxy)
-	if err != nil || v == nil || *v != "https://p.example/" {
-		t.Fatalf("Get after liprc migration = %v, %v", v, err)
-	}
-	if _, err := os.Stat(liprc); !os.IsNotExist(err) {
-		t.Fatal("liprc.json should have been deleted")
+	if p.Calls() != 0 {
+		t.Fatal("the provider was called")
 	}
 }
 

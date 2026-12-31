@@ -51,7 +51,11 @@ func (e *Engine) PlanSetup(ctx context.Context, request SetupRequest) (*SetupPla
 			planned = plannedPackages(ws, cs, final)
 		},
 	}
-	leftOut, err := e.setupOp(ctx, request, op)
+	var leftOut []string
+	err := e.configured(ctx, op, func(e *Engine, op operation) (err error) {
+		leftOut, err = e.setupOp(ctx, request, op)
+		return err
+	})
 	if err != nil {
 		return nil, toLipError(err)
 	}
@@ -77,8 +81,10 @@ func (e *Engine) Setup(ctx context.Context, request SetupRequest, options Operat
 		ignoreScripts:  options.IgnoreScripts,
 		noDependencies: options.NoDependencies,
 	}
-	_, err := e.setupOp(ctx, request, op)
-	return toLipError(err)
+	return toLipError(e.configured(ctx, op, func(e *Engine, op operation) error {
+		_, err := e.setupOp(ctx, request, op)
+		return err
+	}))
 }
 
 func isLoaderID(id string) bool {

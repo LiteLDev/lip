@@ -43,12 +43,12 @@ func (e *Engine) Plan(ctx context.Context, requests []string, update bool) ([]Pl
 			out = plannedPackages(ws, cs, final)
 		},
 	}
-	var err error
-	if update {
-		err = e.updateOp(ctx, requests, op)
-	} else {
-		err = e.installOp(ctx, requests, op)
-	}
+	err := e.configured(ctx, op, func(e *Engine, op operation) error {
+		if update {
+			return e.updateOp(ctx, requests, op)
+		}
+		return e.installOp(ctx, requests, op)
+	})
 	if err == nil && !planned {
 		err = &lip.Error{Code: lip.CodeOperationFailed, Message: "internal error: the dry run planned nothing"}
 	}
